@@ -8,7 +8,6 @@
 | K2 | آلية توقيع ETA العملية وقواعد الإيصال بدون إنترنت غير مؤكدة | COMPLIANCE |
 | K3 | الوضع القانوني لاستضافة البيانات خارج مصر والسعودية | SECURITY، RISKS |
 | K4 | Next.js على Cloudflare عبر OpenNext لم يُجرّب | ARCHITECTURE |
-| K5 | قيم بعض ألوان الوضع الداكن تُنقل من ملف المستشفى | DESIGN_SYSTEM |
 | K6 | مصدر أسعار الصرف الآلي لم يُختر | INTEGRATIONS |
 | K7 | عينات ملفات تصدير من قيود ودفترة غير متوفرة | INTEGRATIONS |
 | K8 | Meta Tech Provider يحتاج توثيق نشاط تجاري | INTEGRATIONS |

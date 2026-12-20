@@ -155,7 +155,7 @@ Transactions + Idempotency Keys + Outbox Pattern + Retry + Audit Trail + Reconci
 
 عربي/إنجليزي، RTL/LTR، Responsive، Accessibility (WCAG 2.1 AA)، لوحة تحكم حسب الصلاحية والوحدات.
 
-**[قرار المالك]** نفس ألوان نظام المستشفى: أسلوب macOS، لون تمييز أزرق واحد، وضع فاتح وداكن، خط Almarai للعربي. التفاصيل في [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md). **[مفتوح]** تخطيط الشاشات بنموذج تفاعلي قبل التنفيذ.
+**[قرار المالك]** نفس ألوان نظام المستشفى: أسلوب macOS، لون تمييز أزرق واحد، وضع فاتح وداكن، خط Almarai للعربي. التفاصيل في [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md). **[قرار المالك]** التنقل بشريط عائم سفلي مطور عن المستشفى. باقي تفاصيل الشاشات بنموذج تفاعلي قبل التنفيذ.
 
 ---
 
@@ -228,4 +228,4 @@ Transactions + Idempotency Keys + Outbox Pattern + Retry + Audit Trail + Reconci
 
 ## الاعتماد
 
-المرحلة B لا تبدأ قبل اعتماد المالك للبنود الموجودة في [DECISIONS_FOR_APPROVAL.md](DECISIONS_FOR_APPROVAL.md).
+اعتمد المالك قرارات ما قبل المرحلة B (D1 إلى D6) في 2026-12-20. باقي البنود في [DECISIONS_FOR_APPROVAL.md](DECISIONS_FOR_APPROVAL.md) تُحسم قبل مراحلها.
