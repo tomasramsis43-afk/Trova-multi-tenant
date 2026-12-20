@@ -1,0 +1,144 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import pg from 'pg';
+import {
+  createPrismaClient,
+  withTenant,
+  TenantContextError,
+  type PrismaClient,
+} from '../src/index.js';
+import { createTestDb, type TestDb } from './setup-db.js';
+
+// Release-blocking tests: one company must never read or write another's data.
+// docs/MULTI_TENANCY.md section 5.
+
+let db: TestDb;
+let prisma: PrismaClient;
+const A = randomUUID();
+const B = randomUUID();
+let branchA = '';
+let branchB = '';
+
+async function seedTenant(url: string, tenantId: string, name: string): Promise<string> {
+  const c = new pg.Client({ connectionString: url });
+  await c.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
+    await c.query(
+      `INSERT INTO tenants (id, legal_name, country_code, base_currency, timezone, updated_at)
+       VALUES ($1, $2, 'SA', 'SAR', 'Asia/Riyadh', now())`,
+      [tenantId, name],
+    );
+    const branchId = randomUUID();
+    await c.query(
+      `INSERT INTO branches (id, tenant_id, code, name_ar, name_en, updated_at)
+       VALUES ($1, $2, 'HQ', 'الرئيسي', 'Head office', now())`,
+      [branchId, tenantId],
+    );
+    await c.query('COMMIT');
+    return branchId;
+  } finally {
+    await c.end();
+  }
+}
+
+beforeAll(async () => {
+  db = await createTestDb();
+  branchA = await seedTenant(db.appUrl, A, 'Company A');
+  branchB = await seedTenant(db.appUrl, B, 'Company B');
+  prisma = createPrismaClient(db.appUrl);
+}, 120_000);
+
+afterAll(async () => {
+  await prisma?.$disconnect();
+  await db?.drop();
+});
+
+describe('tenant isolation (RLS)', () => {
+  it('a tenant sees only its own branches', async () => {
+    const rows = await withTenant(prisma, A, (tx) => tx.branch.findMany());
+    expect(rows.map((r) => r.id)).toEqual([branchA]);
+  });
+
+  it("reading another tenant's record by its real id returns nothing", async () => {
+    const row = await withTenant(prisma, A, (tx) =>
+      tx.branch.findUnique({ where: { id: branchB } }),
+    );
+    expect(row).toBeNull();
+  });
+
+  it("updating another tenant's record by id changes nothing", async () => {
+    const res = await withTenant(prisma, A, (tx) =>
+      tx.branch.updateMany({ where: { id: branchB }, data: { nameEn: 'hacked' } }),
+    );
+    expect(res.count).toBe(0);
+    const still = await withTenant(prisma, B, (tx) =>
+      tx.branch.findUnique({ where: { id: branchB } }),
+    );
+    expect(still?.nameEn).toBe('Head office');
+  });
+
+  it("deleting another tenant's record by id changes nothing", async () => {
+    const res = await withTenant(prisma, A, (tx) =>
+      tx.branch.deleteMany({ where: { id: branchB } }),
+    );
+    expect(res.count).toBe(0);
+  });
+
+  it("inserting a row tagged with another tenant's id is rejected", async () => {
+    await expect(
+      withTenant(prisma, A, (tx) =>
+        tx.branch.create({ data: { tenantId: B, code: 'X', nameAr: 'س', nameEn: 'X' } }),
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('a tenant sees only its own tenant row', async () => {
+    const rows = await withTenant(prisma, B, (tx) => tx.tenant.findMany());
+    expect(rows.map((r) => r.id)).toEqual([B]);
+  });
+
+  it('without a tenant context the app role sees nothing', async () => {
+    const rows = await prisma.branch.findMany();
+    expect(rows).toEqual([]);
+    const tenants = await prisma.tenant.findMany();
+    expect(tenants).toEqual([]);
+  });
+
+  it('the tenant setting does not leak to the next transaction', async () => {
+    await withTenant(prisma, A, (tx) => tx.branch.findMany());
+    const rows = await prisma.branch.findMany();
+    expect(rows).toEqual([]);
+  });
+
+  it('rejects a malformed tenant id before touching the database', async () => {
+    await expect(
+      withTenant(prisma, "x' OR 1=1 --", (tx) => tx.branch.findMany()),
+    ).rejects.toBeInstanceOf(TenantContextError);
+  });
+
+  it('the app role cannot bypass RLS', async () => {
+    const c = new pg.Client({ connectionString: db.appUrl });
+    await c.connect();
+    try {
+      const r = await c.query(
+        'SELECT rolbypassrls, rolsuper FROM pg_roles WHERE rolname = current_user',
+      );
+      expect(r.rows[0]).toEqual({ rolbypassrls: false, rolsuper: false });
+    } finally {
+      await c.end();
+    }
+  });
+
+  it('the app role cannot rewrite the audit log', async () => {
+    await withTenant(prisma, A, (tx) =>
+      tx.auditLog.create({
+        data: { tenantId: A, actorType: 'system', action: 'test', entity: 'branch' },
+      }),
+    );
+    await expect(
+      withTenant(prisma, A, (tx) => tx.auditLog.deleteMany({ where: { tenantId: A } })),
+    ).rejects.toThrow();
+  });
+});

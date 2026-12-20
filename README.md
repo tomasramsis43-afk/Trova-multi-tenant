@@ -1,25 +1,35 @@
-# JENOVA
+# Trova
 
 منصة ERP سحابية متعددة الشركات والوحدات (Multi-Tenant Modular ERP SaaS) للسوق السعودي والمصري.
 
-> **الحالة الحالية: المرحلة A (التحليل والتخطيط).** المستودع فيه وثائق التأسيس فقط. ممنوع كتابة كود التطبيق قبل اعتماد التصميم.
+> **الحالة: المرحلة B (إعداد المشروع).** وثائق التأسيس في [docs/](docs/)، والقرارات المعتمدة في [docs/DECISIONS_FOR_APPROVAL.md](docs/DECISIONS_FOR_APPROVAL.md).
 
-## ابدأ من هنا
+## الهيكل
 
-| الملف | المحتوى |
+| المسار | المحتوى |
 |---|---|
-| [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) | الخطة الرئيسية بعد تعديلها بقرارات المالك |
-| [docs/DECISIONS_FOR_APPROVAL.md](docs/DECISIONS_FOR_APPROVAL.md) | القرارات اللي محتاجة اعتماد قبل المرحلة B |
-| [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md) | نظرة عامة |
-| [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | المتطلبات الوظيفية وغير الوظيفية |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | المعمارية |
-| [docs/RISKS.md](docs/RISKS.md) | سجل المخاطر وتقدير التكلفة |
+| `apps/api` | الخادم (NestJS): فحوص الصحة، اتصال قاعدة البيانات بسياق الشركة |
+| `apps/web` | الواجهة (Next.js): هيكل بالألوان المعتمدة، والشاشات بعد اعتماد النموذج |
+| `packages/db` | مخطط Prisma، الـ migrations، عزل الشركات بـ RLS واختباراته |
+| `packages/money` | حسابات المبالغ بدون Float، الضريبة، التوزيع، التقريب |
+| `docs/` | وثائق المرحلة A |
 
-باقي الوثائق في مجلد [docs/](docs/).
+## التشغيل المحلي
 
-## الحقائق الأساسية
+المتطلبات: Node 22، pnpm 10، Postgres 16.
 
-- علامة تجارية مستقلة (مش تحت Trova)، لكنها تُعرض وتُباع من موقع Trova.
-- الأسواق: السعودية ومصر معًا. اللغات: العربية والإنجليزية.
-- التقنيات المقترحة: TypeScript، Next.js، NestJS، PostgreSQL (Neon)، Prisma.
-- الفريق: المالك + Claude.
+```bash
+pnpm install
+cp .env.example .env        # واملأ القيم
+pnpm build                  # يولّد Prisma client أولًا
+pnpm --filter @trova/db migrate:deploy
+pnpm test                   # يحتاج TEST_DATABASE_ADMIN_URL لسوبر يوزر Postgres محلي
+```
+
+## قواعد ثابتة
+
+- لا أسرار في Git. القيم الحقيقية في متغيرات البيئة فقط.
+- لا Float للمبالغ: استخدم `@trova/money`.
+- أي وصول لبيانات شركة يمر بـ `withTenant` / `PrismaService.forTenant`.
+- أي جدول شركة جديد لازم له سياسة RLS واختبار عزل.
+- لا نشر للإنتاج إلا بـ Tag يدوي بعد نجاح Staging.

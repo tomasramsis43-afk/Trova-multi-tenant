@@ -1,0 +1,142 @@
+import { Decimal } from 'decimal.js';
+
+/**
+ * Money arithmetic for JENOVA. Never use JS numbers for amounts:
+ * every amount is a decimal string in and out (e.g. "1250.5000").
+ * See docs/ACCOUNTING_RULES.md.
+ */
+
+const D = Decimal.clone({ precision: 40, rounding: Decimal.ROUND_HALF_UP });
+
+export type RoundingMode = 'half-up' | 'half-even' | 'down' | 'up';
+
+const MODES: Record<RoundingMode, Decimal.Rounding> = {
+  'half-up': Decimal.ROUND_HALF_UP,
+  'half-even': Decimal.ROUND_HALF_EVEN,
+  down: Decimal.ROUND_DOWN,
+  up: Decimal.ROUND_UP,
+};
+
+/** Minor-unit digits per ISO 4217 currency we support. */
+export const CURRENCY_DECIMALS: Readonly<Record<string, number>> = Object.freeze({
+  SAR: 2,
+  EGP: 2,
+  USD: 2,
+  EUR: 2,
+  AED: 2,
+  KWD: 3,
+  BHD: 3,
+  OMR: 3,
+});
+
+const AMOUNT_RE = /^-?\d+(\.\d+)?$/;
+
+export class MoneyError extends Error {}
+
+function parse(value: string): Decimal {
+  if (typeof value !== 'string' || !AMOUNT_RE.test(value)) {
+    throw new MoneyError(`Invalid decimal amount: ${String(value)}`);
+  }
+  return new D(value);
+}
+
+export function currencyDecimals(currency: string): number {
+  const d = CURRENCY_DECIMALS[currency];
+  if (d === undefined) throw new MoneyError(`Unsupported currency: ${currency}`);
+  return d;
+}
+
+export function add(...values: string[]): string {
+  return values.reduce((acc, v) => acc.plus(parse(v)), new D(0)).toFixed();
+}
+
+export function sub(a: string, b: string): string {
+  return parse(a).minus(parse(b)).toFixed();
+}
+
+export function mul(a: string, b: string): string {
+  return parse(a).times(parse(b)).toFixed();
+}
+
+/** Division always takes an explicit scale, so no hidden rounding. */
+export function div(a: string, b: string, scale: number, mode: RoundingMode = 'half-up'): string {
+  const divisor = parse(b);
+  if (divisor.isZero()) throw new MoneyError('Division by zero');
+  return parse(a).div(divisor).toDecimalPlaces(scale, MODES[mode]).toFixed(scale);
+}
+
+export function round(value: string, scale: number, mode: RoundingMode = 'half-up'): string {
+  return parse(value).toDecimalPlaces(scale, MODES[mode]).toFixed(scale);
+}
+
+export function roundToCurrency(
+  value: string,
+  currency: string,
+  mode: RoundingMode = 'half-up',
+): string {
+  return round(value, currencyDecimals(currency), mode);
+}
+
+export function compare(a: string, b: string): -1 | 0 | 1 {
+  return parse(a).comparedTo(parse(b)) as -1 | 0 | 1;
+}
+
+export function isZero(value: string): boolean {
+  return parse(value).isZero();
+}
+
+/** Convert an amount with a rate, rounded to the target currency. */
+export function convert(amount: string, rate: string, toCurrency: string): string {
+  return roundToCurrency(mul(amount, rate), toCurrency);
+}
+
+/**
+ * Split `total` into parts proportional to `weights` so that the rounded
+ * parts always sum exactly to `total` (largest-remainder method).
+ */
+export function allocate(total: string, weights: string[], scale: number): string[] {
+  if (weights.length === 0) throw new MoneyError('No weights');
+  const t = new D(round(total, scale));
+  const ws = weights.map(parse);
+  if (ws.some((w) => w.isNegative())) throw new MoneyError('Negative weight');
+  const wSum = ws.reduce((a, w) => a.plus(w), new D(0));
+  if (wSum.isZero()) throw new MoneyError('Weights sum to zero');
+
+  const unit = new D(1).div(new D(10).pow(scale));
+  const raw = ws.map((w) => t.times(w).div(wSum));
+  // ROUND_DOWN truncates toward zero for both signs, so |floored| <= |raw|.
+  const floored = raw.map((r) => r.toDecimalPlaces(scale, Decimal.ROUND_DOWN));
+  let remainder = t.minus(floored.reduce((a, f) => a.plus(f), new D(0)));
+  const order = raw
+    .map((r, i) => ({ i, frac: r.minus(floored[i]!).abs() }))
+    .sort((a, b) => b.frac.comparedTo(a.frac) || a.i - b.i);
+  const step = t.isNegative() ? unit.negated() : unit;
+  const maxSteps = order.length;
+  for (let k = 0; !remainder.isZero(); k++) {
+    if (k >= maxSteps) throw new MoneyError('Allocation did not converge');
+    const idx = order[k]!.i;
+    floored[idx] = floored[idx]!.plus(step);
+    remainder = remainder.minus(step);
+  }
+  return floored.map((f) => f.toFixed(scale));
+}
+
+export interface TaxBreakdown {
+  net: string;
+  tax: string;
+  gross: string;
+}
+
+/** Tax on a net amount (rate as a decimal string, e.g. "0.15"), line-level rounding. */
+export function taxFromNet(net: string, rate: string, currency: string): TaxBreakdown {
+  const n = roundToCurrency(net, currency);
+  const tax = roundToCurrency(mul(n, rate), currency);
+  return { net: n, tax, gross: roundToCurrency(add(n, tax), currency) };
+}
+
+/** Split a tax-inclusive gross amount into net + tax so that net + tax === gross. */
+export function taxFromGross(gross: string, rate: string, currency: string): TaxBreakdown {
+  const g = roundToCurrency(gross, currency);
+  const net = div(g, add('1', rate), currencyDecimals(currency));
+  return { net, tax: roundToCurrency(sub(g, net), currency), gross: g };
+}
