@@ -24,7 +24,7 @@
 
 Problem Details (RFC 9457):
 ```json
-{ "type": "https://errors.jenova.app/stock/insufficient", "title": "Insufficient stock",
+{ "type": "https://errors.<trova-domain>/stock/insufficient", "title": "Insufficient stock",
   "status": 409, "code": "STOCK_INSUFFICIENT", "detail": "...", "traceId": "..." }
 ```
 `code` ثابت ويُترجم في الواجهة. لا تفاصيل داخلية في الإنتاج.

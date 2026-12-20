@@ -31,7 +31,7 @@
 ## 3. هيكل المستودع المقترح
 
 ```
-JENOVA/
+Trova/
 ├── apps/
 │   ├── web/            # Next.js: تطبيق العميل
 │   ├── pos/            # PWA نقطة البيع (أو داخل web كمسار منفصل)
@@ -87,12 +87,12 @@ JENOVA/
 
 | المضيف | الاستخدام |
 |---|---|
-| `www.<trova-domain>/jenova` | صفحة المنتج على موقع Trova |
-| `app.<jenova-domain>` | تطبيق العميل |
-| `pos.<jenova-domain>` | PWA نقطة البيع (أو مسار داخل app) |
-| `api.<jenova-domain>` | الخادم |
-| `owner.<jenova-domain>` | لوحة المالك (خلف IP allowlist + MFA) |
-| `status.<jenova-domain>` | صفحة حالة الخدمة |
+| `www.<trova-domain>/erp` | صفحة المنتج على موقع Trova |
+| `app.<trova-domain>` | تطبيق العميل |
+| `pos.<trova-domain>` | PWA نقطة البيع (أو مسار داخل app) |
+| `api.<trova-domain>` | الخادم |
+| `owner.<trova-domain>` | لوحة المالك (خلف IP allowlist + MFA) |
+| `status.<trova-domain>` | صفحة حالة الخدمة |
 
 ## 8. الاستضافة أثناء التطوير **[مقترح، غير معتمد]**
 
