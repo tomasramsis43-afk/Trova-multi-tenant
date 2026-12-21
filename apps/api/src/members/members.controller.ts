@@ -400,6 +400,21 @@ export class MembersController {
         role.key,
       );
       await this.checkBranches(tx, [body]);
+      const sub = await tx.subscription.findUnique({
+        where: { tenantId },
+        select: { userLimit: true },
+      });
+      if (sub?.userLimit != null) {
+        const [active, pending] = await Promise.all([
+          tx.membership.count({ where: { status: 'active' } }),
+          tx.invitation.count({
+            where: { acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
+          }),
+        ]);
+        if (active + pending >= sub.userLimit) {
+          throw new ConflictException({ code: 'USER_LIMIT_REACHED', limit: sub.userLimit });
+        }
+      }
       const tenant = await tx.tenant.findUniqueOrThrow({
         where: { id: tenantId },
         select: { legalName: true },
@@ -458,8 +473,16 @@ export class MembersController {
     @Body(new ZodPipe(AcceptBody)) body: z.infer<typeof AcceptBody>,
   ) {
     this.limiter.hit(`accept:${req.auth!.userId}`, 10, 15 * 60 * 1000);
-    const rows = await this.prisma.client.$queryRaw<{ tenant_id: string | null }[]>`
+    let rows: { tenant_id: string | null }[];
+    try {
+      rows = await this.prisma.client.$queryRaw<{ tenant_id: string | null }[]>`
       SELECT auth_accept_invitation(${hashToken(body.token)}, ${req.auth!.tokenHash}) AS tenant_id`;
+    } catch (err) {
+      if (String((err as Error).message).includes('USER_LIMIT_REACHED')) {
+        throw new ConflictException({ code: 'USER_LIMIT_REACHED' });
+      }
+      throw err;
+    }
     const tenantId = rows[0]?.tenant_id;
     if (!tenantId) throw new BadRequestException({ code: 'INVITATION_INVALID' });
     await this.auth.setActiveTenant(req.auth!.tokenHash, tenantId);

@@ -10,6 +10,8 @@ export type TenantTx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0
 export interface RequestContext {
   tenantId?: string | null;
   userId?: string | null;
+  /** Owner-panel code path only. The database also checks the user is a platform admin. */
+  platform?: boolean;
 }
 
 /**
@@ -26,7 +28,7 @@ export async function withContext<T>(
     if (id != null && !UUID_RE.test(id)) throw new TenantContextError('Invalid context id');
   }
   return prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT set_config('app.tenant_id', ${ctx.tenantId ?? ''}, true), set_config('app.user_id', ${ctx.userId ?? ''}, true)`;
+    await tx.$executeRaw`SELECT set_config('app.tenant_id', ${ctx.tenantId ?? ''}, true), set_config('app.user_id', ${ctx.userId ?? ''}, true), set_config('app.platform', ${ctx.platform ? 'on' : ''}, true)`;
     return fn(tx);
   });
 }

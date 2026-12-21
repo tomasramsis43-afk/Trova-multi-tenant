@@ -48,10 +48,13 @@ model Tenant {
   createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  branches    Branch[]
-  memberships Membership[]
-  roles       Role[]
-  invitations Invitation[]
+  branches           Branch[]
+  memberships        Membership[]
+  roles              Role[]
+  invitations        Invitation[]
+  subscription       Subscription?
+  modules            TenantModule[]
+  subscriptionEvents SubscriptionEvent[]
 
   @@map("tenants")
 }
@@ -94,6 +97,7 @@ model User {
   emailTokens         EmailVerificationToken[]
   passwordResetTokens PasswordResetToken[]
   mfaBackupCodes      MfaBackupCode[]
+  platformAdmin       PlatformAdmin?
 
   @@map("users")
 }
@@ -269,4 +273,98 @@ model Invitation {
 
   @@index([tenantId, email])
   @@map("invitations")
+}
+
+// docs/SUBSCRIPTIONS.md. Effective status (trial over, grace period) is computed by the API.
+enum SubscriptionStatus {
+  trialing
+  active
+  past_due
+  suspended
+  cancelled
+}
+
+// Prices are data, set from the owner panel. Global table, readable by everyone (public pricing).
+model Plan {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  key             String
+  nameAr          String   @map("name_ar")
+  nameEn          String   @map("name_en")
+  countryCode     String   @map("country_code") @db.Char(2)
+  currency        String   @db.Char(3)
+  basePrice       Decimal  @map("base_price") @db.Decimal(14, 2)
+  perUserPrice    Decimal  @map("per_user_price") @db.Decimal(14, 2)
+  includedUsers   Int      @map("included_users")
+  maxUsers        Int?     @map("max_users")
+  modules         String[]
+  billingInterval String   @map("billing_interval")
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  subscriptions Subscription[]
+
+  @@unique([key, countryCode])
+  @@map("plans")
+}
+
+model Subscription {
+  id               String             @id @default(uuid(7)) @db.Uuid
+  tenantId         String             @unique @map("tenant_id") @db.Uuid
+  planId           String?            @map("plan_id") @db.Uuid
+  status           SubscriptionStatus @default(trialing)
+  trialEndsAt      DateTime?          @map("trial_ends_at") @db.Timestamptz(6)
+  currentPeriodEnd DateTime?          @map("current_period_end") @db.Timestamptz(6)
+  // null = no limit.
+  userLimit        Int?               @map("user_limit")
+  suspendedAt      DateTime?          @map("suspended_at") @db.Timestamptz(6)
+  cancelledAt      DateTime?          @map("cancelled_at") @db.Timestamptz(6)
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  plan   Plan?  @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@map("subscriptions")
+}
+
+model TenantModule {
+  tenantId  String   @map("tenant_id") @db.Uuid
+  moduleKey String   @map("module_key")
+  enabledAt DateTime @default(now()) @map("enabled_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, moduleKey])
+  @@map("tenant_modules")
+}
+
+// Every manual change made from the owner panel, with its reason and payment reference.
+model SubscriptionEvent {
+  id         String              @id @default(uuid(7)) @db.Uuid
+  tenantId   String              @map("tenant_id") @db.Uuid
+  action     String
+  fromStatus SubscriptionStatus? @map("from_status")
+  toStatus   SubscriptionStatus  @map("to_status")
+  planId     String?             @map("plan_id") @db.Uuid
+  periodEnd  DateTime?           @map("period_end") @db.Timestamptz(6)
+  reason     String
+  paymentRef String?             @map("payment_ref")
+  actorId    String              @map("actor_id") @db.Uuid
+  at         DateTime            @default(now()) @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, at])
+  @@map("subscription_events")
+}
+
+// Trova staff who use the owner panel. Added only by a migrator-run script, never through the API.
+model PlatformAdmin {
+  userId    String   @id @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@map("platform_admins")
 }

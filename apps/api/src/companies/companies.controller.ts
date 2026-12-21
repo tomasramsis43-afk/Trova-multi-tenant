@@ -15,6 +15,7 @@ import type { AuthedRequest } from '../auth/auth.types.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { OWNER_ROLE, SYSTEM_ROLES } from '../authz/permissions.js';
+import { MODULES, MODULE_KEYS, TRIAL_DAYS } from '../billing/modules.js';
 
 // Country defaults (docs/REQUIREMENTS.md FR-CORE-01). Tax rates live in data, not here.
 const COUNTRY_DEFAULTS = {
@@ -30,6 +31,11 @@ const CreateCompanyBody = z.strictObject({
   crNumber: z.string().trim().max(32).optional(),
   sector: z.string().trim().max(64).optional(),
   defaultLocale: z.enum(['ar', 'en']).default('ar'),
+  // Modules to try during the trial. Default: all of them.
+  modules: z
+    .array(z.string().refine((k) => MODULE_KEYS.has(k), 'Unknown module'))
+    .max(MODULES.length)
+    .optional(),
 });
 
 const SwitchBody = z.strictObject({ companyId: z.string().uuid() });
@@ -55,14 +61,26 @@ export class CompaniesController {
     const { userId, tokenHash } = req.auth!;
     const tenantId = randomUUID();
     const defaults = COUNTRY_DEFAULTS[body.countryCode];
+    const { modules = MODULES.map((m) => m.key), ...company } = body;
     await this.prisma.forContext({ tenantId, userId }, async (tx) => {
       await tx.tenant.create({
-        data: { id: tenantId, ...body, ...defaults },
+        data: { id: tenantId, ...company, ...defaults },
         select: { id: true },
       });
       await tx.branch.create({
         data: { tenantId, code: 'HQ', nameAr: 'المركز الرئيسي', nameEn: 'Head office' },
         select: { id: true },
+      });
+      await tx.subscription.create({
+        data: {
+          tenantId,
+          status: 'trialing',
+          trialEndsAt: new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000),
+        },
+        select: { id: true },
+      });
+      await tx.tenantModule.createMany({
+        data: [...new Set(modules)].map((moduleKey) => ({ tenantId, moduleKey })),
       });
       const membership = await tx.membership.create({
         data: { tenantId, userId, status: 'active', joinedAt: new Date() },
