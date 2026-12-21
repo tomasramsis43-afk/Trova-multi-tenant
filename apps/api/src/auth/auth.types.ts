@@ -5,6 +5,7 @@ export interface AuthContext {
   userId: string;
   tenantId: string | null;
   tokenHash: string;
+  mfaPending: boolean;
 }
 
 export type AuthedRequest = Request & { auth?: AuthContext };
@@ -17,3 +18,5 @@ export const CSRF_HEADER = 'x-csrf-token';
 export const SESSION_IDLE = '12 hours';
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const EMAIL_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+export const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
+export const ALLOW_MFA_PENDING = 'trova:allowMfaPending';

@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import { randomBytes } from 'node:crypto';
+import { totpAt, currentStep } from '../src/auth/totp.js';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -16,7 +18,7 @@ const PASSWORD = 'correct horse battery';
 
 function tokenFromLastMail(to: string): string {
   const mail = [...mailer.sent].reverse().find((m) => m.to === to);
-  const m = mail?.text.match(/token=([A-Za-z0-9_-]+)/);
+  const m = mail?.text.match(/token=([A-Za-z0-9_%-]+)/);
   if (!m?.[1]) throw new Error(`no verification mail for ${to}`);
   return decodeURIComponent(m[1]);
 }
@@ -52,7 +54,13 @@ async function signUpAndIn(email: string): Promise<{ cookie: string; csrf: strin
 
 beforeAll(async () => {
   db = await createTestDb();
-  app = await createApp(loadEnv({ NODE_ENV: 'test', DATABASE_URL: db.appUrl }));
+  app = await createApp(
+    loadEnv({
+      NODE_ENV: 'test',
+      DATABASE_URL: db.appUrl,
+      FIELD_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
+    }),
+  );
   await app.init();
   mailer = app.get(MemoryMailer);
 }, 120_000);
@@ -250,5 +258,169 @@ describe('companies', () => {
     const meB = await request(server).get('/v1/me').set('Cookie', b.cookie).expect(200);
     expect(meB.body.companies).toEqual([]);
     expect(meB.body.activeCompanyId).toBeNull();
+  });
+});
+
+function cookieHeader(res: request.Response): { cookie: string; csrf: string } {
+  const c = cookiesOf(res);
+  return {
+    cookie: `trova_session=${c.trova_session}; trova_csrf=${c.trova_csrf}`,
+    csrf: c.trova_csrf!,
+  };
+}
+
+describe('two-step sign-in (MFA)', () => {
+  it('enables MFA, then requires a code at the next sign-in', async () => {
+    const server = app.getHttpServer();
+    const email = 'mfa@example.com';
+    const s1 = await signUpAndIn(email);
+
+    const setup = await request(server)
+      .post('/v1/me/mfa/setup')
+      .set('Cookie', s1.cookie)
+      .set('x-csrf-token', s1.csrf)
+      .expect(200);
+    expect(setup.body.otpauthUri).toMatch(/^otpauth:\/\/totp\/Trova/);
+    const secret: string = setup.body.secret;
+
+    await request(server)
+      .post('/v1/me/mfa/enable')
+      .set('Cookie', s1.cookie)
+      .set('x-csrf-token', s1.csrf)
+      .send({ code: '000000' })
+      .expect(400);
+
+    const enabled = await request(server)
+      .post('/v1/me/mfa/enable')
+      .set('Cookie', s1.cookie)
+      .set('x-csrf-token', s1.csrf)
+      .send({ code: totpAt(secret, currentStep()) })
+      .expect(200);
+    expect(enabled.body.backupCodes).toHaveLength(10);
+
+    // Next sign-in: password alone gives a half session that cannot reach anything.
+    const login = await request(server)
+      .post('/v1/auth/login')
+      .send({ email, password: PASSWORD })
+      .expect(200);
+    expect(login.body.status).toBe('mfa_required');
+    const s2 = cookieHeader(login);
+    const blocked = await request(server).get('/v1/me').set('Cookie', s2.cookie);
+    expect(blocked.status).toBe(401);
+    expect(blocked.body.code).toBe('MFA_REQUIRED');
+
+    // The code already used to enable MFA cannot be replayed.
+    await request(server)
+      .post('/v1/auth/mfa/verify')
+      .set('Cookie', s2.cookie)
+      .set('x-csrf-token', s2.csrf)
+      .send({ code: totpAt(secret, currentStep()) })
+      .expect(401);
+
+    // A backup code works once.
+    const backup: string = enabled.body.backupCodes[0];
+    await request(server)
+      .post('/v1/auth/mfa/verify')
+      .set('Cookie', s2.cookie)
+      .set('x-csrf-token', s2.csrf)
+      .send({ code: backup })
+      .expect(200);
+    await request(server).get('/v1/me').set('Cookie', s2.cookie).expect(200);
+
+    const login3 = await request(server)
+      .post('/v1/auth/login')
+      .send({ email, password: PASSWORD })
+      .expect(200);
+    const s3 = cookieHeader(login3);
+    await request(server)
+      .post('/v1/auth/mfa/verify')
+      .set('Cookie', s3.cookie)
+      .set('x-csrf-token', s3.csrf)
+      .send({ code: backup })
+      .expect(401);
+  });
+
+  it('stores the TOTP secret encrypted', async () => {
+    const { default: pg } = await import('pg');
+    const c = new pg.Client({ connectionString: db.migratorUrl });
+    await c.connect();
+    try {
+      const r = await c.query("SELECT mfa_secret_enc FROM users WHERE email = 'mfa@example.com'");
+      expect(r.rows[0].mfa_secret_enc).toMatch(/^v1\./);
+    } finally {
+      await c.end();
+    }
+  });
+});
+
+describe('password reset', () => {
+  it('sets a new password, signs out everywhere, and the link works once', async () => {
+    const server = app.getHttpServer();
+    const email = 'reset@example.com';
+    const s1 = await signUpAndIn(email);
+    await request(server).post('/v1/auth/forgot-password').send({ email }).expect(202);
+    const token = tokenFromLastMail(email);
+    const NEW = 'a brand new passphrase';
+    await request(server)
+      .post('/v1/auth/reset-password')
+      .send({ token, password: NEW })
+      .expect(200);
+    await request(server)
+      .post('/v1/auth/reset-password')
+      .send({ token, password: NEW })
+      .expect(400);
+    await request(server).get('/v1/me').set('Cookie', s1.cookie).expect(401);
+    await request(server).post('/v1/auth/login').send({ email, password: PASSWORD }).expect(401);
+    await request(server).post('/v1/auth/login').send({ email, password: NEW }).expect(200);
+  });
+
+  it('answers the same for an unknown email and sends nothing', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/v1/auth/forgot-password')
+      .send({ email: 'ghost@example.com' });
+    expect(res.status).toBe(202);
+    expect(mailer.sent).toHaveLength(0);
+  });
+});
+
+describe('my devices', () => {
+  it('lists my sessions and lets me sign out another device', async () => {
+    const server = app.getHttpServer();
+    const email = 'devices@example.com';
+    const phone = await signUpAndIn(email);
+    const laptopLogin = await request(server)
+      .post('/v1/auth/login')
+      .set('User-Agent', 'Laptop')
+      .send({ email, password: PASSWORD })
+      .expect(200);
+    const laptop = cookieHeader(laptopLogin);
+
+    const list = await request(server)
+      .get('/v1/me/sessions')
+      .set('Cookie', laptop.cookie)
+      .expect(200);
+    expect(list.body).toHaveLength(2);
+    const other = list.body.find((s: { current: boolean }) => !s.current);
+
+    await request(server)
+      .delete(`/v1/me/sessions/${other.id}`)
+      .set('Cookie', laptop.cookie)
+      .set('x-csrf-token', laptop.csrf)
+      .expect(204);
+    await request(server).get('/v1/me').set('Cookie', phone.cookie).expect(401);
+    await request(server).get('/v1/me').set('Cookie', laptop.cookie).expect(200);
+  });
+
+  it("cannot sign out someone else's session", async () => {
+    const server = app.getHttpServer();
+    const a = await signUpAndIn('dev-a@example.com');
+    const b = await signUpAndIn('dev-b@example.com');
+    const listB = await request(server).get('/v1/me/sessions').set('Cookie', b.cookie).expect(200);
+    await request(server)
+      .delete(`/v1/me/sessions/${listB.body[0].id}`)
+      .set('Cookie', a.cookie)
+      .set('x-csrf-token', a.csrf)
+      .expect(404);
+    await request(server).get('/v1/me').set('Cookie', b.cookie).expect(200);
   });
 });
