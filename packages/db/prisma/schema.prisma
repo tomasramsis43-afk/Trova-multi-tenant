@@ -55,6 +55,7 @@ model Tenant {
   subscription       Subscription?
   modules            TenantModule[]
   subscriptionEvents SubscriptionEvent[]
+  notifications      Notification[]
 
   @@map("tenants")
 }
@@ -98,6 +99,7 @@ model User {
   passwordResetTokens PasswordResetToken[]
   mfaBackupCodes      MfaBackupCode[]
   platformAdmin       PlatformAdmin?
+  notifications       Notification[]
 
   @@map("users")
 }
@@ -367,4 +369,56 @@ model PlatformAdmin {
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@map("platform_admins")
+}
+
+// docs/ARCHITECTURE.md: background work runs from a Postgres queue (decision D3).
+// The app role has no direct access; it uses the jobs_* functions only.
+enum JobStatus {
+  queued
+  running
+  done
+  dead
+}
+
+model Job {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  tenantId    String?   @map("tenant_id") @db.Uuid
+  queue       String
+  payload     Json
+  status      JobStatus @default(queued)
+  runAt       DateTime  @default(now()) @map("run_at") @db.Timestamptz(6)
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5) @map("max_attempts")
+  lockedAt    DateTime? @map("locked_at") @db.Timestamptz(6)
+  lockedBy    String?   @map("locked_by")
+  lastError   String?   @map("last_error")
+  // Optional: the same key is queued once.
+  dedupeKey   String?   @unique @map("dedupe_key")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, queue, runAt])
+  @@map("jobs")
+}
+
+// In-app notifications, one row per user per company.
+model Notification {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  kind      String
+  titleAr   String    @map("title_ar")
+  titleEn   String    @map("title_en")
+  bodyAr    String?   @map("body_ar")
+  bodyEn    String?   @map("body_en")
+  // In-app path such as /members; never an outside address.
+  link      String?
+  readAt    DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, userId, createdAt])
+  @@map("notifications")
 }

@@ -318,4 +318,22 @@ describe('tenant isolation (RLS)', () => {
       ),
     ).rejects.toThrow();
   });
+
+  it("the app role cannot read the job queue or another user's notifications directly", async () => {
+    const c = new pg.Client({ connectionString: db.appUrl });
+    await c.connect();
+    try {
+      await expect(c.query('SELECT * FROM jobs')).rejects.toThrow(/permission denied/);
+      await expect(c.query("UPDATE notifications SET title_en = 'x'")).rejects.toThrow(
+        /permission denied/,
+      );
+    } finally {
+      await c.end();
+    }
+    const other = randomUUID();
+    const seen = await withContext(prisma, { tenantId: A, userId: other }, (tx) =>
+      tx.notification.count(),
+    );
+    expect(seen).toBe(0);
+  });
 });
