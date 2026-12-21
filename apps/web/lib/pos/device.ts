@@ -1,0 +1,104 @@
+/**
+ * Device identity and the signed hash chain (docs/POS_OFFLINE.md, apps/api/src/pos/pos.service.ts).
+ * The private key is created non-extractable, so it can sign but never leave the browser.
+ */
+
+export interface DeviceKeys {
+  privateKey: CryptoKey;
+  publicKey: CryptoKey;
+}
+
+export interface ChainState {
+  /** Last sale number used on this device. 0 before the first sale. */
+  seq: number;
+  /** SHA-256 hex of the last signed payload, '' before the first sale. */
+  hash: string;
+}
+
+export interface SaleContext {
+  deviceId: string;
+  shiftId: string;
+}
+
+export interface SignedSale {
+  payload: string;
+  signature: string;
+}
+
+export interface SaleLinePayload {
+  itemId: string;
+  qty: string;
+  unitPrice: string;
+  discount?: string;
+  taxCodeId: string;
+}
+
+export async function generateDeviceKeys(): Promise<DeviceKeys> {
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, [
+    'sign',
+    'verify',
+  ]);
+  return { privateKey: pair.privateKey, publicKey: pair.publicKey };
+}
+
+/** SPKI, base64: the format the server's device registration expects. */
+export async function exportPublicKey(key: CryptoKey): Promise<string> {
+  return toBase64(new Uint8Array(await crypto.subtle.exportKey('spki', key)));
+}
+
+export async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function toBase64(bytes: Uint8Array): string {
+  let s = '';
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s);
+}
+
+export interface SaleInput {
+  clientTxnId: string;
+  soldAt: Date;
+  total: string;
+  lines: SaleLinePayload[];
+}
+
+/**
+ * Sign the next sale in the chain. The payload is the exact text that is stored and sent; the
+ * server hashes and verifies those same bytes, so it is never re-serialised after signing.
+ * Key order is fixed here, which keeps the text stable.
+ */
+export async function signSale(
+  keys: DeviceKeys,
+  ctx: SaleContext,
+  state: ChainState,
+  sale: SaleInput,
+): Promise<{ signed: SignedSale; next: ChainState }> {
+  const seq = state.seq + 1;
+  const payload = JSON.stringify({
+    deviceId: ctx.deviceId,
+    shiftId: ctx.shiftId,
+    clientTxnId: sale.clientTxnId,
+    seq,
+    prevHash: state.hash,
+    soldAt: sale.soldAt.toISOString(),
+    total: sale.total,
+    lines: sale.lines.map((l) => ({
+      itemId: l.itemId,
+      qty: l.qty,
+      unitPrice: l.unitPrice,
+      ...(l.discount !== undefined ? { discount: l.discount } : {}),
+      taxCodeId: l.taxCodeId,
+    })),
+  });
+  const signature = await crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    keys.privateKey,
+    new TextEncoder().encode(payload),
+  );
+  return {
+    signed: { payload, signature: toBase64(new Uint8Array(signature)) },
+    next: { seq, hash: await sha256Hex(payload) },
+  };
+}
