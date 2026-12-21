@@ -130,7 +130,12 @@ export class SalesInvoiceService implements OnModuleInit {
   }
 
   /** Issue the stock, write the journal entry, number the invoice and close it. */
-  async post(tx: TenantTx, ctx: StockCtx, id: string): Promise<string> {
+  async post(
+    tx: TenantTx,
+    ctx: StockCtx,
+    id: string,
+    opts: { allowNegativeStock?: boolean } = {},
+  ): Promise<string> {
     await tx.$executeRaw`SELECT 1 FROM sales_invoices WHERE id = ${id}::uuid FOR UPDATE`;
     const doc = await tx.salesInvoice.findUnique({
       where: { id },
@@ -185,6 +190,7 @@ export class SalesInvoiceService implements OnModuleInit {
         sourceType: 'sales_invoice',
         sourceId: id,
         qty: l.qty.toFixed(),
+        allowNegative: opts.allowNegativeStock,
         lotCode: l.lotCode ?? undefined,
         idempotencyKey: `inv:${id}:${l.lineNo}`,
       });

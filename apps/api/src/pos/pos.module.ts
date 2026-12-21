@@ -1,0 +1,14 @@
+import { Module } from '@nestjs/common';
+import { AuthModule } from '../auth/auth.module.js';
+import { AuthzService } from '../authz/authz.service.js';
+import { PermissionGuard } from '../authz/permission.guard.js';
+import { SalesModule } from '../sales/sales.module.js';
+import { PosController } from './pos.controller.js';
+import { PosService } from './pos.service.js';
+
+@Module({
+  imports: [AuthModule, SalesModule],
+  controllers: [PosController],
+  providers: [PosService, AuthzService, PermissionGuard],
+})
+export class PosModule {}

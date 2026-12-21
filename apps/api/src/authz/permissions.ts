@@ -275,6 +275,24 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Run depreciation',
   },
   {
+    key: 'pos.devices.manage',
+    module: 'pos',
+    nameAr: 'إدارة أجهزة نقاط البيع',
+    nameEn: 'Manage POS devices',
+  },
+  {
+    key: 'pos.sales.create',
+    module: 'pos',
+    nameAr: 'البيع وفتح وإغلاق الوردية',
+    nameEn: 'Sell and run shifts',
+  },
+  {
+    key: 'pos.sales.view',
+    module: 'pos',
+    nameAr: 'عرض مبيعات نقاط البيع',
+    nameEn: 'View POS sales',
+  },
+  {
     key: 'inventory.adjustments.view',
     module: 'inventory',
     nameAr: 'عرض تسويات المخزون',
