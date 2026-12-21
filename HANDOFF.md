@@ -12,7 +12,7 @@
 
 ## الحالة الحالية
 
-- **D3b وD3c اكتملوا** (الفرعان `feat/d3b-stock-adjustments` و`feat/d3c-inventory`)، وصاحب المشروع طلب دمجهما في `main`.
+- **D3 المخزون اكتمل واندمج في `main`** (PR #31 وPR #32)، وكل فحوصات GitHub Actions ناجحة.
 - الخطوة التالية: **D4 المبيعات**، أو شاشات المخزون بعد عرض نموذج تفاعلي على صاحب المشروع.
 - لسه ناقص في المخزون: مستند تحويل بين المستودعات (المحرك `transfer` جاهز بدون نقطة API).
 - هجرات `20261221100000` إلى `20261221130000` لم تُطبق على Neon.
@@ -34,7 +34,7 @@
 | 1 | قاعدة البيانات: جداول `stock_adjustments` و`stock_adjustment_lines`، RLS، قيود، منع تعديل المستند بعد الترحيل/الرفض | ✅ مدفوعة | ملف `packages/db/prisma/migrations/20261221100000_stock_adjustments/migration.sql`، نماذج في `schema.prisma`، اختبار `packages/db/test/stock-adjustments.test.ts` (5 ناجحة) |
 | 2 | الخدمة `StockAdjustmentService` + `JournalService.postSystemEntry` + ربط الموافقات + الصلاحيات | ✅ مدفوعة | `apps/api/src/inventory/stock-adjustment.service.ts`، تصدير `JournalService`، صلاحيات `inventory.adjustments.*`، وإلغاء طلب الموافقة بيرجّع المستند مسودة (hook للحالة `cancelled`). typecheck وlint نظيفين و48 اختبار قديم ناجح. اختبارات الخدمة نفسها في الخطوة 4 |
 | 3 | نقاط API: `GET/POST /v1/inventory/adjustments`، `GET/PUT/DELETE /:id`، `POST /:id/post` | ✅ مدفوعة | `apps/api/src/inventory/stock-adjustments.controller.ts`، مسجّل في `InventoryModule`. typecheck وlint نظيفين. لم تُختبر بعد (الخطوة 4) |
-| 4 | اختبارات e2e (15) + تحديث `PLAN.md` و`docs/CHANGELOG.md` + فتح PR | ✅ مدفوعة | `apps/api/test/inventory-adjustments.e2e.test.ts`. النتيجة: API 114 ناجح، DB 25 ناجح، typecheck/eslint/prettier نظيفين. PR مفتوح لـ `main` وفي انتظار مراجعة ودمج صاحب المشروع |
+| 4 | اختبارات e2e (15) + تحديث `PLAN.md` و`docs/CHANGELOG.md` + فتح PR | ✅ مدفوعة | `apps/api/test/inventory-adjustments.e2e.test.ts`. النتيجة: API 114 ناجح، DB 25 ناجح، typecheck/eslint/prettier نظيفين. اندمج في PR #31 |
 
 ## تصميم الخطوة 2 (المعتمد للتنفيذ)
 
