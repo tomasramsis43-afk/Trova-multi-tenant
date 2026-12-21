@@ -573,3 +573,74 @@ describe('units of measure', () => {
     await send(c.o.s, 'put', path, { units: [{ unit: 'box', factor: '0' }] }).expect(400);
   });
 });
+
+describe('stock counts', () => {
+  const start = (c: Co, over: Record<string, unknown> = {}) =>
+    send(c.o.s, 'post', '/v1/inventory/counts', {
+      warehouseId: c.wh,
+      date: '2027-01-20',
+      offsetAccountId: c.expense,
+      ...over,
+    });
+  const record = (c: Co, id: string, lines: object[]) =>
+    send(c.o.s, 'put', `/v1/inventory/counts/${id}/lines`, { lines });
+  const complete = (c: Co, id: string) =>
+    send(c.o.s, 'post', `/v1/inventory/counts/${id}/complete`);
+  async function postDoc(c: Co, over: Record<string, unknown> = {}) {
+    const d = await send(c.o.s, 'post', '/v1/inventory/adjustments', body(c, over)).expect(201);
+    await send(c.o.s, 'post', `/v1/inventory/adjustments/${d.body.id}/post`).expect(200);
+  }
+
+  it('freezes the books, counts in cartons and keeps moves made during the count', async () => {
+    const c = await company();
+    await postDoc(c);
+    await send(c.o.s, 'put', `/v1/inventory/items/${c.itemB}/units`, {
+      units: [{ unit: 'carton', factor: '6' }],
+    }).expect(200);
+    const id = (await start(c).expect(201)).body.id as string;
+    await start(c).expect(409);
+
+    // Three of A leave the warehouse after the freeze.
+    await postDoc(c, {
+      kind: 'adjustment',
+      date: '2027-01-20',
+      offsetAccountId: c.expense,
+      lines: [{ itemId: c.itemA, qty: '-3' }],
+    });
+
+    await complete(c, id).expect(409);
+    // A: 9 found where the books said 10. B: one carton where they said 4 pieces.
+    await record(c, id, [
+      { itemId: c.itemA, qty: '9' },
+      { itemId: c.itemB, qty: '1', unit: 'carton' },
+    ]).expect(204);
+    const done = await complete(c, id).expect(200);
+    const adj = done.body.adjustmentId as string;
+    await send(c.o.s, 'put', `/v1/inventory/adjustments/${adj}`, body(c)).expect(409);
+    await send(c.o.s, 'post', `/v1/inventory/adjustments/${adj}/post`).expect(200);
+
+    expect(Number((await stockOf(c, c.itemA)).qty)).toBe(6);
+    expect(Number((await stockOf(c, c.itemB)).qty)).toBe(6);
+    await record(c, id, [{ itemId: c.itemA, qty: '1' }]).expect(409);
+  });
+
+  it('writes no document when nothing differs, and lets the draft be thrown away', async () => {
+    const c = await company();
+    await postDoc(c);
+    const same = (await start(c, { itemIds: [c.itemA] }).expect(201)).body.id as string;
+    await record(c, same, [{ itemId: c.itemB, qty: '1' }]).expect(400);
+    await record(c, same, [{ itemId: c.itemA, qty: '10' }]).expect(204);
+    expect((await complete(c, same).expect(200)).body.adjustmentId).toBeNull();
+
+    const off = (await start(c, { itemIds: [c.itemA] }).expect(201)).body.id as string;
+    await record(c, off, [{ itemId: c.itemA, qty: '8' }]).expect(204);
+    const adj = (await complete(c, off).expect(200)).body.adjustmentId as string;
+    await send(c.o.s, 'delete', `/v1/inventory/adjustments/${adj}`).expect(204);
+    const after = await get(c.o.s, `/v1/inventory/counts/${off}`).expect(200);
+    expect(after.body).toMatchObject({ status: 'completed', adjustmentId: null });
+
+    const dropped = (await start(c).expect(201)).body.id as string;
+    await send(c.o.s, 'post', `/v1/inventory/counts/${dropped}/cancel`).expect(204);
+    await complete(c, dropped).expect(409);
+  });
+});

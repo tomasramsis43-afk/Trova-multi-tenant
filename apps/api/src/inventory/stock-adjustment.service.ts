@@ -95,6 +95,9 @@ export class StockAdjustmentService implements OnModuleInit {
     input: AdjustmentInput,
   ): Promise<void> {
     await this.editable(tx, id);
+    if (await tx.stockCount.findFirst({ where: { adjustmentId: id }, select: { id: true } })) {
+      throw new ConflictException({ code: 'FROM_STOCK_COUNT' });
+    }
     const branchId = await this.validate(tx, input);
     await tx.stockAdjustment.update({
       where: { id },
@@ -114,6 +117,8 @@ export class StockAdjustmentService implements OnModuleInit {
 
   async deleteDraft(tx: TenantTx, id: string): Promise<void> {
     await this.editable(tx, id);
+    // Throwing the draft away voids the count's result; the count itself stays closed.
+    await tx.stockCount.updateMany({ where: { adjustmentId: id }, data: { adjustmentId: null } });
     await tx.stockAdjustment.delete({ where: { id }, select: { id: true } });
   }
 
