@@ -1,0 +1,353 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  type OnModuleInit,
+} from '@nestjs/common';
+import type { TenantTx } from '@trova/db';
+import { add, compare, div, isZero, mul, roundToCurrency, sub } from '@trova/money';
+import { JournalService, type LineInput } from '../accounting/journal.service.js';
+import { ApprovalsService } from '../approvals/approvals.service.js';
+import { writeAudit } from '../common/audit.js';
+import { StockService, type StockCtx } from '../inventory/stock.service.js';
+import { controlAccount, nextSalesNumber } from '../sales/posting.js';
+
+export const PURCHASE_DOC = 'purchases.invoice';
+
+export interface PurchaseLineInput {
+  itemId: string;
+  description?: string;
+  /** Base unit. */
+  qty: string;
+  /** Before tax. */
+  unitPrice: string;
+  /** Amount off the whole line, before tax. */
+  discount?: string;
+  taxCodeId: string;
+  lotCode?: string;
+  expiryDate?: Date;
+}
+
+export interface PurchaseInput {
+  supplierId: string;
+  supplierRef: string;
+  warehouseId: string;
+  date: Date;
+  memo?: string;
+  lines: PurchaseLineInput[];
+}
+
+export type PurchasePostResult =
+  { status: 'posted'; number: string } | { status: 'pending_approval'; requestId: string };
+
+/**
+ * Purchase invoices that receive the goods directly (no GRN yet). Posting receives the stock at
+ * the line's net value and writes one entry: stock or expense and input VAT against payable.
+ */
+@Injectable()
+export class PurchaseInvoiceService implements OnModuleInit {
+  constructor(
+    private readonly stock: StockService,
+    private readonly journal: JournalService,
+    private readonly approvals: ApprovalsService,
+  ) {}
+
+  onModuleInit(): void {
+    this.approvals.onDecided(PURCHASE_DOC, async (tx, req) => {
+      if (req.status === 'approved') {
+        await this.post(tx, { tenantId: req.tenantId, userId: req.requestedBy }, req.docId);
+        return;
+      }
+      const status =
+        req.status === 'rejected' ? 'rejected' : req.status === 'cancelled' ? 'draft' : null;
+      if (status) {
+        await tx.purchaseInvoice.update({
+          where: { id: req.docId },
+          data: { status },
+          select: { id: true },
+        });
+      }
+    });
+  }
+
+  async createDraft(tx: TenantTx, ctx: StockCtx, input: PurchaseInput): Promise<{ id: string }> {
+    const { header, lines } = await this.build(tx, ctx.tenantId, input);
+    const doc = await tx.purchaseInvoice.create({
+      data: { ...header, tenantId: ctx.tenantId, createdBy: ctx.userId },
+      select: { id: true },
+    });
+    await tx.purchaseInvoiceLine.createMany({
+      data: lines.map((l) => ({ ...l, tenantId: ctx.tenantId, invoiceId: doc.id })),
+    });
+    return doc;
+  }
+
+  async replaceDraft(tx: TenantTx, ctx: StockCtx, id: string, input: PurchaseInput): Promise<void> {
+    await this.editable(tx, id);
+    const { header, lines } = await this.build(tx, ctx.tenantId, input, id);
+    await tx.purchaseInvoice.update({ where: { id }, data: header, select: { id: true } });
+    await tx.purchaseInvoiceLine.deleteMany({ where: { invoiceId: id } });
+    await tx.purchaseInvoiceLine.createMany({
+      data: lines.map((l) => ({ ...l, tenantId: ctx.tenantId, invoiceId: id })),
+    });
+  }
+
+  async deleteDraft(tx: TenantTx, id: string): Promise<void> {
+    await this.editable(tx, id);
+    await tx.purchaseInvoice.delete({ where: { id }, select: { id: true } });
+  }
+
+  /** Post now, or send for approval when a company policy covers it. */
+  async postOrSubmit(tx: TenantTx, ctx: StockCtx, id: string): Promise<PurchasePostResult> {
+    await this.editable(tx, id);
+    const doc = await tx.purchaseInvoice.findUniqueOrThrow({
+      where: { id },
+      select: { branchId: true, total: true },
+    });
+    const tenant = await tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+      select: { baseCurrency: true },
+    });
+    const res = await this.approvals.submit(tx, {
+      tenantId: ctx.tenantId,
+      docType: PURCHASE_DOC,
+      docId: id,
+      facts: {
+        amount: doc.total.toFixed(),
+        currency: tenant.baseCurrency,
+        branchId: doc.branchId,
+      },
+      requestedBy: ctx.userId,
+    });
+    if (res.status === 'pending') {
+      await tx.purchaseInvoice.update({
+        where: { id },
+        data: { status: 'pending_approval' },
+        select: { id: true },
+      });
+      return { status: 'pending_approval', requestId: res.requestId! };
+    }
+    return { status: 'posted', number: await this.post(tx, ctx, id) };
+  }
+
+  /** Receive the stock, write the journal entry, number the invoice and close it. */
+  async post(tx: TenantTx, ctx: StockCtx, id: string): Promise<string> {
+    await tx.$executeRaw`SELECT 1 FROM purchase_invoices WHERE id = ${id}::uuid FOR UPDATE`;
+    const doc = await tx.purchaseInvoice.findUnique({
+      where: { id },
+      select: {
+        status: true,
+        date: true,
+        branchId: true,
+        warehouseId: true,
+        supplierId: true,
+        memo: true,
+        taxTotal: true,
+        total: true,
+        lines: { orderBy: { lineNo: 'asc' } },
+      },
+    });
+    if (!doc) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
+    if (doc.status !== 'draft' && doc.status !== 'pending_approval') {
+      throw new ConflictException({ code: 'INVOICE_NOT_OPEN' });
+    }
+    const branch = await tx.branch.findUniqueOrThrow({
+      where: { id: doc.branchId },
+      select: { code: true },
+    });
+
+    const stocked = new Set(
+      (
+        await tx.item.findMany({
+          where: { id: { in: doc.lines.map((l) => l.itemId) }, isStocked: true },
+          select: { id: true },
+        })
+      ).map((i) => i.id),
+    );
+    let stockValue = '0';
+    let expense = '0';
+    for (const l of doc.lines) {
+      const net = l.net.toFixed();
+      if (!stocked.has(l.itemId)) {
+        expense = add(expense, net);
+        continue;
+      }
+      await this.stock.receive(tx, ctx, {
+        kind: 'purchase_receipt',
+        itemId: l.itemId,
+        warehouseId: doc.warehouseId,
+        date: doc.date,
+        sourceType: 'purchase_invoice',
+        sourceId: id,
+        qty: l.qty.toFixed(),
+        totalCost: net,
+        lotCode: l.lotCode ?? undefined,
+        expiryDate: l.expiryDate ?? undefined,
+        idempotencyKey: `pinv:${id}:${l.lineNo}`,
+      });
+      stockValue = add(stockValue, net);
+    }
+
+    const total = doc.total.toFixed();
+    const lines: LineInput[] = [];
+    if (!isZero(stockValue)) {
+      lines.push({ accountId: await controlAccount(tx, 'inventory'), debit: stockValue });
+    }
+    if (!isZero(expense)) {
+      const settings = await tx.purchaseSettings.findUnique({
+        where: { tenantId: ctx.tenantId },
+      });
+      if (!settings) throw new ConflictException({ code: 'PURCHASE_SETTINGS_MISSING' });
+      lines.push({ accountId: settings.expenseAccountId, debit: expense });
+    }
+    if (!isZero(doc.taxTotal.toFixed())) {
+      lines.push({
+        accountId: await controlAccount(tx, 'vat_input'),
+        debit: doc.taxTotal.toFixed(),
+      });
+    }
+    lines.push({
+      accountId: await controlAccount(tx, 'ap'),
+      credit: total,
+      partyType: 'supplier',
+      partyId: doc.supplierId,
+      description: 'Purchase invoice',
+    });
+    const entry = await this.journal.postSystemEntry(tx, ctx, {
+      date: doc.date,
+      branchId: doc.branchId,
+      sourceType: PURCHASE_DOC,
+      sourceId: id,
+      memo: doc.memo ?? undefined,
+      lines,
+    });
+    const number = await nextSalesNumber(
+      tx,
+      ctx.tenantId,
+      doc.branchId,
+      branch.code,
+      'PINV',
+      doc.date.getUTCFullYear(),
+    );
+    await tx.purchaseInvoice.update({
+      where: { id },
+      data: {
+        status: 'posted',
+        number,
+        journalEntryId: entry.id,
+        postedBy: ctx.userId,
+        postedAt: new Date(),
+      },
+      select: { id: true },
+    });
+    await writeAudit(tx, {
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'purchases.invoice.post',
+      entity: 'purchase_invoice',
+      entityId: id,
+      after: { number, journalNumber: entry.number, total },
+    });
+    return number;
+  }
+
+  // ---------- internals ----------
+
+  private async editable(tx: TenantTx, id: string): Promise<void> {
+    await tx.$executeRaw`SELECT 1 FROM purchase_invoices WHERE id = ${id}::uuid FOR UPDATE`;
+    const doc = await tx.purchaseInvoice.findUnique({ where: { id }, select: { status: true } });
+    if (!doc) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
+    if (doc.status === 'pending_approval') {
+      throw new ConflictException({ code: 'AWAITING_APPROVAL' });
+    }
+    if (doc.status !== 'draft') throw new ConflictException({ code: 'INVOICE_NOT_DRAFT' });
+  }
+
+  /** Checks the invoice against the company's data and works out every amount on the server. */
+  async build(tx: TenantTx, tenantId: string, input: PurchaseInput, id?: string) {
+    const tenant = await tx.tenant.findUniqueOrThrow({
+      where: { id: tenantId },
+      select: { baseCurrency: true },
+    });
+    const wh = await tx.warehouse.findUnique({
+      where: { id: input.warehouseId },
+      select: { isActive: true, branchId: true },
+    });
+    if (!wh?.isActive) throw new BadRequestException({ code: 'WAREHOUSE_NOT_FOUND' });
+    const supplier = await tx.supplier.findUnique({
+      where: { id: input.supplierId },
+      select: { isActive: true, paymentTermsDays: true },
+    });
+    if (!supplier?.isActive) throw new BadRequestException({ code: 'SUPPLIER_NOT_FOUND' });
+
+    const duplicate = await tx.purchaseInvoice.findFirst({
+      where: {
+        supplierId: input.supplierId,
+        supplierRef: input.supplierRef,
+        status: { not: 'rejected' },
+        ...(id ? { id: { not: id } } : {}),
+      },
+      select: { id: true },
+    });
+    if (duplicate) throw new ConflictException({ code: 'SUPPLIER_REF_TAKEN' });
+
+    const itemIds = [...new Set(input.lines.map((l) => l.itemId))];
+    const items = await tx.item.count({ where: { id: { in: itemIds }, isActive: true } });
+    if (items !== itemIds.length) throw new BadRequestException({ code: 'ITEM_NOT_FOUND' });
+    const taxes = new Map(
+      (
+        await tx.taxCode.findMany({
+          where: { id: { in: input.lines.map((l) => l.taxCodeId) }, isActive: true },
+          select: { id: true, rate: true },
+        })
+      ).map((t) => [t.id, t.rate.toFixed()]),
+    );
+
+    const lines = input.lines.map((l, i) => {
+      const rate = taxes.get(l.taxCodeId);
+      if (rate === undefined) throw new BadRequestException({ code: 'TAX_CODE_NOT_FOUND' });
+      const discount = l.discount ?? '0';
+      const gross = sub(mul(l.qty, l.unitPrice), discount);
+      if (compare(l.qty, '0') <= 0) throw new BadRequestException({ code: 'QTY_INVALID' });
+      if (compare(gross, '0') < 0) throw new BadRequestException({ code: 'DISCOUNT_TOO_LARGE' });
+      const net = roundToCurrency(gross, tenant.baseCurrency);
+      const tax = roundToCurrency(mul(net, div(rate, '100', 5)), tenant.baseCurrency);
+      return {
+        lineNo: i + 1,
+        itemId: l.itemId,
+        description: l.description ?? null,
+        qty: l.qty,
+        unitPrice: l.unitPrice,
+        discount,
+        taxCodeId: l.taxCodeId,
+        taxRate: rate,
+        net,
+        tax,
+        lotCode: l.lotCode ?? null,
+        expiryDate: l.expiryDate ?? null,
+      };
+    });
+    const netTotal = add('0', ...lines.map((l) => l.net));
+    const taxTotal = add('0', ...lines.map((l) => l.tax));
+    const total = add(netTotal, taxTotal);
+    if (isZero(total)) throw new BadRequestException({ code: 'ZERO_VALUE_INVOICE' });
+    const dueDate = new Date(input.date);
+    dueDate.setUTCDate(dueDate.getUTCDate() + supplier.paymentTermsDays);
+    return {
+      header: {
+        branchId: wh.branchId,
+        warehouseId: input.warehouseId,
+        supplierId: input.supplierId,
+        supplierRef: input.supplierRef,
+        date: input.date,
+        dueDate,
+        memo: input.memo ?? null,
+        netTotal,
+        taxTotal,
+        total,
+      },
+      lines,
+    };
+  }
+}

@@ -3,7 +3,7 @@ import type { TenantTx } from '@trova/db';
 
 export async function controlAccount(
   tx: TenantTx,
-  controlKind: 'ar' | 'vat_output' | 'inventory',
+  controlKind: 'ar' | 'ap' | 'vat_input' | 'vat_output' | 'inventory',
 ): Promise<string> {
   const a = await tx.account.findFirst({
     where: { controlKind, isPostable: true, isActive: true },
@@ -20,7 +20,7 @@ export async function nextSalesNumber(
   tenantId: string,
   branchId: string,
   branchCode: string,
-  prefix: 'INV' | 'CRN' | 'RCV' | 'QUO' | 'SO',
+  prefix: 'INV' | 'CRN' | 'RCV' | 'QUO' | 'SO' | 'PINV',
   year: number,
 ): Promise<string> {
   await tx.$executeRaw`
