@@ -9,11 +9,17 @@ import { StockAdjustmentsController } from './stock-adjustments.controller.js';
 import { StockCountsController } from './stock-counts.controller.js';
 import { StockCountService } from './stock-count.service.js';
 import { StockAdjustmentService } from './stock-adjustment.service.js';
+import { StockTransfersController } from './stock-transfers.controller.js';
 import { StockService } from './stock.service.js';
 
 @Module({
   imports: [AuthModule, AccountingModule, ApprovalsModule],
-  controllers: [InventoryController, StockAdjustmentsController, StockCountsController],
+  controllers: [
+    InventoryController,
+    StockAdjustmentsController,
+    StockCountsController,
+    StockTransfersController,
+  ],
   providers: [
     StockService,
     StockAdjustmentService,
