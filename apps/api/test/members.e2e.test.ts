@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { randomBytes } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
+import pg from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { currentStep, totpAt } from '../src/auth/totp.js';
@@ -290,6 +291,60 @@ describe('permissions', () => {
     expect((await send(o.s, 'post', `/v1/members/${myId}/disable`)).body.code).toBe(
       'CANNOT_DISABLE_SELF',
     );
+  });
+
+  it('two owners cannot disable each other at the same moment', async () => {
+    const o = await owner('duel-a@example.com', 'Duel Co');
+    const b = await join(o.s, 'duel-b@example.com', o.roles.owner!);
+    await enableMfa(b);
+    const list = (await get(o.s, '/v1/members').expect(200)).body as {
+      id: string;
+      email: string;
+    }[];
+    const idOf = (email: string) => list.find((m) => m.email === email)!.id;
+    const c = new pg.Client({ connectionString: db.appUrl });
+    await c.connect();
+    try {
+      // The first owner's request, half way: b is disabled but not committed yet.
+      await c.query('BEGIN');
+      await c.query("SELECT set_config('app.tenant_id', $1, true)", [o.companyId]);
+      await c.query("UPDATE memberships SET status = 'disabled' WHERE id = $1", [
+        idOf('duel-b@example.com'),
+      ]);
+      const second = send(b, 'post', `/v1/members/${idOf('duel-a@example.com')}/disable`).then(
+        (r) => r,
+      );
+      await new Promise((r) => setTimeout(r, 700));
+      await c.query('COMMIT');
+      expect((await second).body).toMatchObject({ code: 'LAST_OWNER' });
+    } finally {
+      await c.end();
+    }
+  });
+
+  it('inviting a disabled owner back gives only the invited role', async () => {
+    const o = await owner('back-a@example.com', 'Back Co');
+    const email = 'back-b@example.com';
+    await join(o.s, email, o.roles.owner!);
+    const find = async () =>
+      ((await get(o.s, '/v1/members').expect(200)).body as { id: string; email: string }[]).find(
+        (m) => m.email === email,
+      )!;
+    await send(o.s, 'post', `/v1/members/${(await find()).id}/disable`).expect(200);
+    await send(o.s, 'post', '/v1/invitations', {
+      email,
+      roleId: o.roles.auditor,
+      scopeType: 'tenant',
+    }).expect(201);
+    const token = tokenFromLastMail(email);
+    const back = sessOf(
+      await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .send({ email, password: PASSWORD })
+        .expect(200),
+    );
+    await send(back, 'post', '/v1/invitations/accept', { token }).expect(200);
+    expect(await find()).toMatchObject({ status: 'active', roles: [{ roleKey: 'auditor' }] });
   });
 
   it('a disabled member loses access at once', async () => {

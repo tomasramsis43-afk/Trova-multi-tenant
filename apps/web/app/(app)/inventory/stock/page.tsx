@@ -34,6 +34,7 @@ const MOVE_KIND: Record<string, string> = {
   transfer_out: 'تحويل صادر',
   adjustment_out: 'تسوية نقص',
   internal_use: 'استخدام داخلي',
+  cost_adjustment: 'تسوية تكلفة',
 };
 
 interface Balance {

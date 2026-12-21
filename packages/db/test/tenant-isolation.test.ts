@@ -337,3 +337,20 @@ describe('tenant isolation (RLS)', () => {
     expect(seen).toBe(0);
   });
 });
+
+describe('transaction options', () => {
+  it('stops a transaction at the timeout it was given', async () => {
+    const slow = (timeout: number) =>
+      withContext(
+        prisma,
+        {},
+        async (tx) => {
+          await new Promise((r) => setTimeout(r, 400));
+          return tx.tenant.count();
+        },
+        { timeout },
+      );
+    await expect(slow(100)).rejects.toMatchObject({ code: 'P2028' });
+    expect(await slow(5_000)).toBe(0);
+  });
+});

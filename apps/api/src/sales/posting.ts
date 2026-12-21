@@ -1,5 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
+import { compare, isZero, roundToCurrency, sub } from '@trova/money';
+import type { LineInput } from '../accounting/journal.service.js';
 
 export async function controlAccount(
   tx: TenantTx,
@@ -12,6 +14,36 @@ export async function controlAccount(
   });
   if (!a) throw new ConflictException({ code: 'CONTROL_ACCOUNT_MISSING', controlKind });
   return a.id;
+}
+
+/**
+ * Journal lines for MoveResult.costAdjustment: stock sold before it was received turned out to
+ * cost more (or less) than estimated, so the difference moves from inventory to cost of sales.
+ */
+export async function costAdjustmentLines(
+  tx: TenantTx,
+  tenantId: string,
+  amount: string,
+  currency: string,
+): Promise<LineInput[]> {
+  const value = roundToCurrency(amount, currency);
+  if (isZero(value)) return [];
+  const settings = await tx.salesSettings.findUnique({
+    where: { tenantId },
+    select: { cogsAccountId: true },
+  });
+  if (!settings) throw new ConflictException({ code: 'SALES_SETTINGS_MISSING' });
+  const inventory = await controlAccount(tx, 'inventory');
+  const description = 'Cost of stock sold before receipt';
+  return compare(value, '0') > 0
+    ? [
+        { accountId: settings.cogsAccountId, debit: value, description },
+        { accountId: inventory, credit: value, description },
+      ]
+    : [
+        { accountId: inventory, debit: sub('0', value), description },
+        { accountId: settings.cogsAccountId, credit: sub('0', value), description },
+      ];
 }
 
 /** Gapless, like journal numbers: the counter row is locked and rolls back with the transaction. */

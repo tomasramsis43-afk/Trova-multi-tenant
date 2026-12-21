@@ -360,6 +360,100 @@ describe('fiscal periods', () => {
   });
 });
 
+describe('races with a close', () => {
+  /**
+   * Another request, half way: holds its locks while `during` is sent, then commits.
+   * `during` must not have looked at the data before that.
+   */
+  async function halfWay(
+    b: Books,
+    statements: [string, unknown[]][],
+    during: () => request.Test,
+  ): Promise<request.Response> {
+    const { default: pg } = await import('pg');
+    const c = new pg.Client({ connectionString: db.appUrl });
+    await c.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query("SELECT set_config('app.tenant_id', $1, true)", [b.o.companyId]);
+      for (const [q, params] of statements) await c.query(q, params);
+      const pending = during().then((r) => r);
+      await new Promise((r) => setTimeout(r, 700));
+      await c.query('COMMIT');
+      return await pending;
+    } finally {
+      await c.end();
+    }
+  }
+  const newDraft = (b: Books, date: string): [string, unknown[]] => [
+    `INSERT INTO journal_entries (id, tenant_id, branch_id, date, source_type, created_by, updated_at)
+     SELECT gen_random_uuid(), tenant_id, id, $1, 'manual', gen_random_uuid(), now() FROM branches LIMIT 1`,
+    [date],
+  ];
+  const lockPeriod = (id: string): [string, unknown[]] => [
+    'SELECT 1 FROM fiscal_periods WHERE id = $1 FOR SHARE',
+    [id],
+  ];
+
+  it('posting waits for a period being closed, then is refused', async () => {
+    const b = await books();
+    const jan = (await get(b.o.s, '/v1/accounting/fiscal-years')).body[0].periods[0].id as string;
+    const id = await draft(b.o.s, b, '2027-01-05', '10');
+    const res = await halfWay(
+      b,
+      [["UPDATE fiscal_periods SET status = 'closed' WHERE id = $1", [jan]]],
+      () => send(b.o.s, 'post', `/v1/accounting/journal/${id}/post`),
+    );
+    expect(res.body).toMatchObject({ code: 'PERIOD_CLOSED' });
+  });
+
+  it('closing a period or a year waits for work already in it', async () => {
+    const b = await books();
+    const year = (await get(b.o.s, '/v1/accounting/fiscal-years')).body[0];
+    const ids = year.periods.map((p: { id: string }) => p.id) as string[];
+    const period = await halfWay(b, [lockPeriod(ids[0]!), newDraft(b, '2027-01-05')], () =>
+      send(b.o.s, 'patch', `/v1/accounting/periods/${ids[0]}`, { status: 'closed' }),
+    );
+    expect(period.body).toMatchObject({ code: 'PERIOD_HAS_DRAFTS' });
+
+    const b2 = await books();
+    const y2 = (await get(b2.o.s, '/v1/accounting/fiscal-years')).body[0];
+    const p2 = y2.periods.map((p: { id: string }) => p.id) as string[];
+    for (const id of p2.slice(0, 11)) {
+      await send(b2.o.s, 'patch', `/v1/accounting/periods/${id}`, { status: 'closed' }).expect(200);
+    }
+    const res = await halfWay(b2, [lockPeriod(p2[11]!), newDraft(b2, '2027-12-05')], () =>
+      send(b2.o.s, 'post', `/v1/accounting/fiscal-years/${y2.id}/close`, {
+        retainedEarningsAccountId: b2.acc['3102'],
+      }),
+    );
+    expect(res.body).toMatchObject({ code: 'YEAR_HAS_DRAFTS' });
+  });
+
+  it('an entry being sent for approval cannot be edited underneath it', async () => {
+    const b = await books();
+    const id = await draft(b.o.s, b, '2027-01-05', '10');
+    const res = await halfWay(
+      b,
+      [
+        ['SELECT 1 FROM journal_entries WHERE id = $1 FOR UPDATE', [id]],
+        [
+          `WITH p AS (
+             INSERT INTO approval_policies (id, tenant_id, doc_type, name, updated_at)
+             SELECT gen_random_uuid(), tenant_id, 'accounting.journal', 'All', now()
+               FROM journal_entries WHERE id = $1::text::uuid RETURNING id, tenant_id)
+           INSERT INTO approval_requests (id, tenant_id, doc_type, doc_id, policy_id, levels, facts, requested_by)
+           SELECT gen_random_uuid(), tenant_id, 'accounting.journal', $1::text, id, '[]', '{}', gen_random_uuid()
+             FROM p`,
+          [id],
+        ],
+      ],
+      () => send(b.o.s, 'delete', `/v1/accounting/journal/${id}`),
+    );
+    expect(res.body).toMatchObject({ code: 'AWAITING_APPROVAL' });
+  });
+});
+
 describe('database rules', () => {
   it('the database itself refuses edits to posted lines and unbalanced posted entries', async () => {
     const b = await books();

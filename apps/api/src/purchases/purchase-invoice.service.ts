@@ -11,7 +11,7 @@ import { JournalService, type LineInput } from '../accounting/journal.service.js
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
 import { StockService, type StockCtx } from '../inventory/stock.service.js';
-import { controlAccount, nextSalesNumber } from '../sales/posting.js';
+import { controlAccount, costAdjustmentLines, nextSalesNumber } from '../sales/posting.js';
 
 export const PURCHASE_DOC = 'purchases.invoice';
 
@@ -156,6 +156,10 @@ export class PurchaseInvoiceService implements OnModuleInit {
       where: { id: doc.branchId },
       select: { code: true },
     });
+    const tenant = await tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+      select: { baseCurrency: true },
+    });
 
     const stocked = new Set(
       (
@@ -167,13 +171,14 @@ export class PurchaseInvoiceService implements OnModuleInit {
     );
     let stockValue = '0';
     let expense = '0';
+    let adjustment = '0';
     for (const l of doc.lines) {
       const net = l.net.toFixed();
       if (!stocked.has(l.itemId)) {
         expense = add(expense, net);
         continue;
       }
-      await this.stock.receive(tx, ctx, {
+      const r = await this.stock.receive(tx, ctx, {
         kind: 'purchase_receipt',
         itemId: l.itemId,
         warehouseId: doc.warehouseId,
@@ -187,6 +192,7 @@ export class PurchaseInvoiceService implements OnModuleInit {
         idempotencyKey: `pinv:${id}:${l.lineNo}`,
       });
       stockValue = add(stockValue, net);
+      adjustment = add(adjustment, r.costAdjustment);
     }
 
     const total = doc.total.toFixed();
@@ -214,6 +220,7 @@ export class PurchaseInvoiceService implements OnModuleInit {
       partyId: doc.supplierId,
       description: 'Purchase invoice',
     });
+    lines.push(...(await costAdjustmentLines(tx, ctx.tenantId, adjustment, tenant.baseCurrency)));
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: doc.date,
       branchId: doc.branchId,

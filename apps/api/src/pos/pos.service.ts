@@ -5,11 +5,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { captureException } from '@sentry/nestjs';
 import { createHash, createPublicKey, verify, type KeyObject } from 'node:crypto';
 import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
-import { compare } from '@trova/money';
+import { compare, mul, roundToCurrency } from '@trova/money';
 import { writeAudit } from '../common/audit.js';
+import { isTransientDbError } from '../common/db-errors.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { ReceiptService } from '../sales/receipt.service.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
@@ -57,6 +59,15 @@ export type SaleResult =
 /** Offline sales older than this when they arrive are marked late (ZATCA simplified window). */
 const LATE_MS = 24 * 60 * 60 * 1000;
 
+/** A long sale on a busy database: far above the 5 second default, which would fail it for good. */
+const POST_TX = { timeout: 60_000, maxWait: 10_000 };
+/** How often a posting that met a database conflict is tried before the device must come back. */
+const POST_ATTEMPTS = 3;
+/** A cashier's own discount limit, as a share of the line. Above it the sale is flagged. */
+const DISCOUNT_LIMIT = '0.1';
+
+const REVOKED = 'DEVICE_REVOKED';
+
 export function parsePublicKey(spki: string): KeyObject {
   try {
     const key = createPublicKey({ key: Buffer.from(spki, 'base64'), format: 'der', type: 'spki' });
@@ -70,7 +81,8 @@ export function parsePublicKey(spki: string): KeyObject {
 /**
  * Point of sale (docs/POS_OFFLINE.md). A sale is first stored exactly as signed, then posted as
  * an ordinary invoice and cash receipt. The money is already taken, so a sale that cannot post is
- * kept as failed for review, never dropped. Only a broken signature or chain is refused.
+ * kept as failed for review, never dropped. Only a broken signature or chain is refused, and what
+ * was refused is kept too.
  */
 @Injectable()
 export class PosService {
@@ -86,46 +98,117 @@ export class PosService {
     for (const sale of sales) {
       const stored = await this.prisma.forContext(ctx, (tx) => this.store(tx, ctx, deviceId, sale));
       if ('errorCode' in stored) {
-        await this.prisma.forContext(ctx, (tx) =>
-          this.audit(tx, ctx, 'sale_rejected', deviceId, { code: stored.errorCode }),
-        );
+        await this.prisma.forContext(ctx, async (tx) => {
+          await this.keepRefused(tx, ctx, deviceId, sale, stored.errorCode);
+          await this.audit(tx, ctx, 'sale_rejected', deviceId, { code: stored.errorCode });
+        });
         results.push({ status: 'rejected', errorCode: stored.errorCode });
         break;
       }
-      results.push(await this.process(ctx, stored.id));
+      results.push(stored.held ?? (await this.process(ctx, stored.id)));
     }
     return results;
   }
 
-  /** Post a stored sale. Safe to call again: a posted sale is returned as it is. */
+  /**
+   * Post a stored sale. Safe to call again: a posted sale is returned as it is.
+   * A sale that cannot post is marked failed so the ones behind it go on. Only a passing
+   * database problem is thrown: the sale stays pending and the device sends it again.
+   */
   async process(ctx: Ctx, id: string): Promise<SaleResult> {
-    try {
-      return await this.prisma.forContext(ctx, (tx) => this.post(tx, ctx, id));
-    } catch (err) {
-      if (!(err instanceof HttpException)) throw err;
-      const body = err.getResponse() as { code?: string };
-      const errorCode = body.code ?? 'POST_FAILED';
-      const row = await this.prisma.forContext(ctx, (tx) =>
-        tx.posSale.update({
-          where: { id },
-          data: { status: 'failed', errorCode },
-          select: { seq: true },
-        }),
-      );
-      return { status: 'failed', seq: row.seq, id, errorCode };
+    let errorCode = 'POST_FAILED';
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.prisma.forContext(ctx, (tx) => this.post(tx, ctx, id), POST_TX);
+      } catch (err) {
+        if (err instanceof HttpException) {
+          errorCode = (err.getResponse() as { code?: string }).code ?? errorCode;
+          if (errorCode === 'SALE_NOT_FOUND') throw err;
+          break;
+        }
+        if (!isTransientDbError(err)) {
+          captureException(err);
+          break;
+        }
+        if (attempt === POST_ATTEMPTS) throw err;
+        await new Promise((r) => setTimeout(r, attempt * 100));
+      }
     }
+    return this.prisma.forContext(ctx, async (tx) => {
+      // Not when another request posted it in the meantime.
+      await tx.posSale.updateMany({
+        where: { id, status: { not: 'posted' } },
+        data: { status: 'failed', errorCode },
+      });
+      const row = await tx.posSale.findUniqueOrThrow({
+        where: { id },
+        select: { seq: true, status: true },
+      });
+      if (row.status === 'posted') return { status: 'posted', seq: row.seq, id };
+      return { status: 'failed', seq: row.seq, id, errorCode };
+    });
   }
 
+  /** The same sale refused for the same reason is kept once, however often it is sent. */
+  private async keepRefused(
+    tx: TenantTx,
+    ctx: Ctx,
+    deviceId: string,
+    sale: SignedSale,
+    errorCode: string,
+  ): Promise<void> {
+    const hash = createHash('sha256').update(`${sale.signature}\n${sale.payload}`).digest('hex');
+    await tx.posRefusedSale.createMany({
+      data: { tenantId: ctx.tenantId, deviceId, ...sale, hash, errorCode, syncedBy: ctx.userId },
+      skipDuplicates: true,
+    });
+  }
+
+  /** What to look at later. The customer has left with the goods, so none of it refuses the sale. */
+  private async flags(tx: TenantTx, ctx: Ctx, lines: Payload['lines']): Promise<string[]> {
+    const tenant = await tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+      select: { baseCurrency: true },
+    });
+    const items = await tx.item.findMany({
+      where: { id: { in: lines.map((l) => l.itemId) } },
+      select: { id: true, salePrice: true },
+    });
+    const prices = new Map(items.map((i) => [i.id, i.salePrice?.toFixed()]));
+    const flags: string[] = [];
+    if (
+      lines.some((l) => {
+        const price = prices.get(l.itemId);
+        return price === undefined || compare(price, l.unitPrice) !== 0;
+      })
+    ) {
+      flags.push('PRICE_DIFFERS');
+    }
+    if (
+      lines.some((l) => {
+        // Rounded as the device rounds it, so exactly 10% is never flagged for a fraction.
+        const limit = mul(mul(l.qty, l.unitPrice), DISCOUNT_LIMIT);
+        return compare(l.discount ?? '0', roundToCurrency(limit, tenant.baseCurrency)) > 0;
+      })
+    ) {
+      flags.push('DISCOUNT_HIGH');
+    }
+    return flags;
+  }
+
+  /**
+   * Keep a sale as signed. A revoked device's sales are kept as well, if made before that, but
+   * `held` for a manager to post: the device may have been stolen and its clock turned back.
+   */
   private async store(
     tx: TenantTx,
     ctx: Ctx,
     deviceId: string,
     sale: SignedSale,
-  ): Promise<{ id: string } | { errorCode: string }> {
+  ): Promise<{ id: string; held?: SaleResult } | { errorCode: string }> {
     await tx.$executeRaw`SELECT 1 FROM pos_devices WHERE id = ${deviceId}::uuid FOR UPDATE`;
     const device = await tx.posDevice.findUnique({ where: { id: deviceId } });
     if (!device) throw new NotFoundException({ code: 'DEVICE_NOT_FOUND' });
-    if (!device.isActive) throw new ConflictException({ code: 'DEVICE_REVOKED' });
 
     const signed = verify(
       'sha256',
@@ -145,9 +228,20 @@ export class PosService {
     const hash = createHash('sha256').update(sale.payload).digest('hex');
     const known = await tx.posSale.findFirst({
       where: { clientTxnId: parsed.clientTxnId },
-      select: { id: true, hash: true },
+      select: { id: true, hash: true, seq: true, status: true, errorCode: true },
     });
-    if (known) return known.hash === hash ? { id: known.id } : { errorCode: 'TXN_REUSED' };
+    if (known) {
+      if (known.hash !== hash) return { errorCode: 'TXN_REUSED' };
+      if (device.isActive || known.status === 'posted') return { id: known.id };
+      if (known.status === 'pending') {
+        await tx.posSale.update({
+          where: { id: known.id },
+          data: { status: 'review', errorCode: REVOKED },
+          select: { id: true },
+        });
+      }
+      return this.held(known.id, known.seq, known.errorCode ?? REVOKED);
+    }
 
     const last = await tx.posSale.findFirst({
       where: { deviceId },
@@ -168,7 +262,8 @@ export class PosService {
     });
 
     const soldAt = new Date(parsed.soldAt);
-    return tx.posSale.create({
+    if (device.revokedAt && soldAt > device.revokedAt) return { errorCode: REVOKED };
+    const created = await tx.posSale.create({
       data: {
         tenantId: ctx.tenantId,
         deviceId,
@@ -180,12 +275,20 @@ export class PosService {
         payload: sale.payload,
         hash,
         signature: sale.signature,
-        status: 'pending',
+        status: device.isActive ? 'pending' : 'review',
+        errorCode: device.isActive ? null : REVOKED,
         late: Date.now() - soldAt.getTime() > LATE_MS,
+        flags: await this.flags(tx, ctx, parsed.lines),
         syncedBy: ctx.userId,
       },
       select: { id: true },
     });
+    return device.isActive ? created : this.held(created.id, parsed.seq, REVOKED);
+  }
+
+  /** Reported to the device as failed: it is received, and only a manager can take it further. */
+  private held(id: string, seq: number, errorCode: string): { id: string; held: SaleResult } {
+    return { id, held: { status: 'failed', seq, id, errorCode } };
   }
 
   private async post(tx: TenantTx, ctx: Ctx, id: string): Promise<SaleResult> {

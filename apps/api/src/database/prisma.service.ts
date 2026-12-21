@@ -6,6 +6,7 @@ import {
   type PrismaClient,
   type RequestContext,
   type TenantTx,
+  type TxOptions,
 } from '@trova/db';
 import { ENV, type Env } from '../config/env.js';
 
@@ -23,8 +24,12 @@ export class PrismaService implements OnModuleDestroy {
   }
 
   /** A signed-in user with or without an active company. */
-  forContext<T>(ctx: RequestContext, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
-    return withContext(this.client, ctx, fn);
+  forContext<T>(
+    ctx: RequestContext,
+    fn: (tx: TenantTx) => Promise<T>,
+    options?: TxOptions,
+  ): Promise<T> {
+    return withContext(this.client, ctx, fn, options);
   }
 
   /** The user's own row and memberships, across companies. */
