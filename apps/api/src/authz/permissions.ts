@@ -227,6 +227,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Run stock counts',
   },
   {
+    key: 'inventory.transfers.create',
+    module: 'inventory',
+    nameAr: 'تحويل المخزون بين المستودعات',
+    nameEn: 'Transfer stock between warehouses',
+  },
+  {
     key: 'inventory.settings.manage',
     module: 'inventory',
     nameAr: 'إعدادات المخزون (طريقة التكلفة والرصيد السالب)',
