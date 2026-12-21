@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const nav = vi.hoisted(() => ({
@@ -13,6 +13,8 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => nav.params,
 }));
 
+import NewJournalPage from '../app/(app)/accounting/journal/new/page';
+import ApprovalsPage from '../app/(app)/approvals/page';
 import LoginPage from '../app/(public)/login/page';
 import { Dock } from '../components/shell/dock';
 import { loadSession, SessionProvider } from '../lib/session';
@@ -190,5 +192,103 @@ describe('dock and search', () => {
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['الأمان والأجهزة']);
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(nav.push).toHaveBeenCalledWith('/account/security');
+  });
+});
+
+describe('approvals inbox', () => {
+  const REQUEST = {
+    id: 'r1',
+    docType: 'accounting.journal',
+    docId: 'j1',
+    status: 'pending',
+    currentLevel: 1,
+    levels: [{ level: 1, approverType: 'user', approverId: 'u1', minApprovals: 1 }],
+    facts: { amount: '2500', currency: 'SAR' },
+    requestedBy: 'u2',
+  };
+
+  function mount(ui: React.ReactNode) {
+    replies['GET /v1/me'] = { status: 200, body: ME };
+    replies['GET /v1/me/access'] = { status: 200, body: { access: ACCESS } };
+    render(
+      <SessionProvider fallback={<p>loading</p>} failed={() => <p>failed</p>}>
+        {ui}
+      </SessionProvider>,
+    );
+  }
+
+  it('lists what waits for the user and approves with the CSRF header', async () => {
+    replies['GET /v1/approvals/inbox'] = { status: 200, body: [REQUEST] };
+    replies['POST /v1/approvals/requests/r1/approve'] = { status: 200, body: {} };
+    mount(<ApprovalsPage />);
+    expect(await screen.findByText('قيد يومية')).toBeTruthy();
+    expect(screen.getByText(/2,500\.00 SAR/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'اعتماد' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'اعتماد' }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.path.endsWith('/approve'))).toMatchObject({
+        method: 'POST',
+        csrf: 'abc123',
+      }),
+    );
+  });
+
+  it('will not reject without a reason', async () => {
+    replies['GET /v1/approvals/inbox'] = { status: 200, body: [REQUEST] };
+    mount(<ApprovalsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'رفض' }));
+    const dialog = screen.getByRole('dialog');
+    const submit = within(dialog).getByRole('button', { name: 'رفض' }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText('سبب الرفض'), { target: { value: 'مكرر' } });
+    expect(submit.disabled).toBe(false);
+  });
+});
+
+describe('journal editor', () => {
+  it('saves only when debits equal credits', async () => {
+    replies['GET /v1/me'] = { status: 200, body: ME };
+    replies['GET /v1/me/access'] = { status: 200, body: { access: ACCESS } };
+    const acct = (id: string, code: string) => ({
+      id,
+      code,
+      nameAr: `حساب ${code}`,
+      nameEn: code,
+      type: 'asset',
+      parentId: null,
+      isPostable: true,
+      controlKind: null,
+      currency: null,
+      isActive: true,
+      version: 1,
+    });
+    replies['GET /v1/accounting/accounts'] = {
+      status: 200,
+      body: [acct('a1', '1101'), acct('a2', '1102')],
+    };
+    replies['POST /v1/accounting/journal'] = { status: 201, body: { id: 'j9' } };
+    render(
+      <SessionProvider fallback={<p>loading</p>} failed={() => <p>failed</p>}>
+        <NewJournalPage />
+      </SessionProvider>,
+    );
+    const save = (await screen.findByRole('button', { name: 'حفظ كمسودة' })) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('الحساب، السطر 1'), { target: { value: 'a1' } });
+    fireEvent.change(screen.getByLabelText('الحساب، السطر 2'), { target: { value: 'a2' } });
+    fireEvent.change(screen.getByLabelText('مدين، السطر 1'), { target: { value: '100.50' } });
+    fireEvent.change(screen.getByLabelText('دائن، السطر 2'), { target: { value: '100' } });
+    expect(save.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('دائن، السطر 2'), { target: { value: '100.5' } });
+    expect(save.disabled).toBe(false);
+    fireEvent.click(save);
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith('/accounting/journal/j9'));
+    const post = calls.find((c) => c.method === 'POST' && c.path === '/v1/accounting/journal');
+    expect(post?.body).toMatchObject({
+      lines: [
+        { accountId: 'a1', debit: '100.50' },
+        { accountId: 'a2', credit: '100.5' },
+      ],
+    });
   });
 });
