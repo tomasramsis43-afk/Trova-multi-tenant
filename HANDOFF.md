@@ -15,7 +15,7 @@
 |---|---|---|---|
 | 1 | قاعدة البيانات: جداول `stock_adjustments` و`stock_adjustment_lines`، RLS، قيود، منع تعديل المستند بعد الترحيل/الرفض | ✅ مدفوعة | ملف `packages/db/prisma/migrations/20261221100000_stock_adjustments/migration.sql`، نماذج في `schema.prisma`، اختبار `packages/db/test/stock-adjustments.test.ts` (5 ناجحة) |
 | 2 | الخدمة `StockAdjustmentService` + `JournalService.postSystemEntry` + ربط الموافقات + الصلاحيات | ✅ مدفوعة | `apps/api/src/inventory/stock-adjustment.service.ts`، تصدير `JournalService`، صلاحيات `inventory.adjustments.*`، وإلغاء طلب الموافقة بيرجّع المستند مسودة (hook للحالة `cancelled`). typecheck وlint نظيفين و48 اختبار قديم ناجح. اختبارات الخدمة نفسها في الخطوة 4 |
-| 3 | نقاط API (قائمة/تفاصيل/إنشاء مسودة/تعديل/حذف/ترحيل) | ⏳ | |
+| 3 | نقاط API: `GET/POST /v1/inventory/adjustments`، `GET/PUT/DELETE /:id`، `POST /:id/post` | ✅ مدفوعة | `apps/api/src/inventory/stock-adjustments.controller.ts`، مسجّل في `InventoryModule`. typecheck وlint نظيفين. لم تُختبر بعد (الخطوة 4) |
 | 4 | اختبارات الخدمة والـ e2e، تحديث `PLAN.md` و`docs/CHANGELOG.md`، فتح PR | ⏳ | |
 
 ## تصميم الخطوة 2 (المعتمد للتنفيذ)

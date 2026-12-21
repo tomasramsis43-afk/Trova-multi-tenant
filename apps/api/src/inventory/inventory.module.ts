@@ -5,12 +5,13 @@ import { AuthModule } from '../auth/auth.module.js';
 import { AuthzService } from '../authz/authz.service.js';
 import { PermissionGuard } from '../authz/permission.guard.js';
 import { InventoryController } from './inventory.controller.js';
+import { StockAdjustmentsController } from './stock-adjustments.controller.js';
 import { StockAdjustmentService } from './stock-adjustment.service.js';
 import { StockService } from './stock.service.js';
 
 @Module({
   imports: [AuthModule, AccountingModule, ApprovalsModule],
-  controllers: [InventoryController],
+  controllers: [InventoryController, StockAdjustmentsController],
   providers: [StockService, StockAdjustmentService, AuthzService, PermissionGuard],
   exports: [StockService, StockAdjustmentService],
 })
