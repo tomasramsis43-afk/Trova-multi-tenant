@@ -119,6 +119,22 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['صلاحيات', 'roles'],
   },
   {
+    id: 'company',
+    title: 'بيانات الشركة',
+    href: '/settings/company',
+    group: 'settings',
+    anyOf: ['company.settings.view'],
+    keywords: ['الشركة', 'الرقم الضريبي', 'السجل التجاري', 'company'],
+  },
+  {
+    id: 'branches',
+    title: 'الفروع',
+    href: '/settings/branches',
+    group: 'settings',
+    anyOf: ['branches.view'],
+    keywords: ['فرع', 'branches'],
+  },
+  {
     id: 'security',
     title: 'الأمان والأجهزة',
     href: '/account/security',
