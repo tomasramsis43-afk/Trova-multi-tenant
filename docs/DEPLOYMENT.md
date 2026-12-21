@@ -1,0 +1,51 @@
+# DEPLOYMENT — النشر
+
+## 1. البيئات
+
+| البيئة | الواجهة | الخادم | القاعدة | البيانات |
+|---|---|---|---|---|
+| Development | محلي | محلي | Neon branch `dev` أو Postgres محلي | وهمية |
+| Testing (CI) | — | داخل CI | Postgres في حاوية CI | تُنشأ وتُمسح لكل تشغيل |
+| Staging | Preview | Render | Neon branch `staging` | وهمية/مجهّلة |
+| Production | Cloudflare **[مقترح]** | Render | Neon `main` | حقيقية |
+
+**ممنوع** استخدام قاعدة الإنتاج في أي اختبار. ممنوع نسخ بيانات إنتاج غير مجهّلة لأي بيئة.
+
+## 2. حقائق الاستضافة (تم التحقق 2026-12-20)
+
+**Render المجاني** ([render.com/docs/free](https://render.com/docs/free)):
+- ينام بعد 15 دقيقة بدون طلبات؛ الاستيقاظ ~دقيقة.
+- 750 ساعة مجانية لكل workspace شهريًا، ولو خلصت كل الخدمات المجانية تتوقف حتى الشهر التالي.
+- ملفات النظام تُمسح مع كل إعادة تشغيل؛ مثيل واحد فقط.
+- Postgres المجاني ينتهي بعد 30 يوم وبدون نسخ احتياطي — **لن يُستخدم**.
+
+**Neon** ([neon.com/pricing](https://neon.com/pricing)):
+- Free: 100 CU-hours/مشروع، 1 GB تخزين لكل مشروع، Autosuspend بعد 5 دقائق، نافذة استرجاع 6 ساعات.
+- Launch: دفع حسب الاستخدام، نافذة استرجاع حتى 7 أيام.
+- Scale: نافذة حتى 30 يوم، Autosuspend قابل للتعطيل.
+- المناطق: لا توجد منطقة في الشرق الأوسط؛ الأقرب Frankfurt.
+
+## 3. خط النشر (CI/CD)
+
+1. Pull Request ← lint + typecheck + unit + integration + اختبارات العزل والصلاحيات + secret scan + audit.
+2. الدمج في `main` ← نشر تلقائي على Staging + تشغيل migrations على فرع staging + E2E.
+3. الإنتاج ← **يدوي** بإنشاء Tag `vX.Y.Z` بعد نجاح Staging (شرط في الخطة: لا نشر تلقائي للإنتاج).
+4. Migrations الإنتاج: فرع Neon مؤقت من الإنتاج ← تجربة الـ migration عليه ← ثم التطبيق على الإنتاج. Migrations متوافقة للخلف دائمًا (expand/contract).
+
+## 4. متغيرات البيئة
+
+`.env.example` في المستودع بالأسماء فقط. القيم في Render/Cloudflare. أمثلة: `DATABASE_URL` (pooled)، `DIRECT_DATABASE_URL` (migrations)، `FIELD_ENCRYPTION_KEY`، `PAYMOB_*`، `META_WA_*`، `SMTP_*`/`RESEND_API_KEY`، `SENTRY_DSN`.
+
+## 5. Health Checks
+
+`/health/live` (العملية شغالة) و`/health/ready` (القاعدة متاحة + migrations محدثة). Render يستخدم `ready`.
+
+## 6. الدومين وHTTPS **[مفتوح: الدومين لم يُشترَ]**
+
+HTTPS تلقائي من Render وCloudflare. DNS على Cloudflare.
+
+## 7. التحويل للمدفوع
+
+**[قرار المالك]** عند أول عميل يدفع. **[مقترح]** عند أول عميل **تجريبي** حقيقي، لأن الخادم النائم (دقيقة استيقاظ) والاسترجاع 6 ساعات لا يناسبان عميلًا حقيقيًا.
+
+تكلفة تقديرية في [RISKS.md](RISKS.md).

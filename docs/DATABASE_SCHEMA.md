@@ -1,0 +1,103 @@
+# DATABASE_SCHEMA — مسودة مخطط قاعدة البيانات
+
+> **حالة:** مسودة للمرحلة A. المخطط النهائي يُكتب في Prisma في المرحلة B/C ويُراجع مقابل هذه الوثيقة.
+
+## 1. قواعد عامة
+
+| القاعدة | التفاصيل |
+|---|---|
+| المعرفات | `uuid` (v7 مرتب زمنيًا) لكل الجداول |
+| الشركة | كل جدول بيانات عميل فيه `tenant_id uuid not null` + فهرس يبدأ به |
+| المبالغ | `numeric(19,4)` للمبالغ، `numeric(19,6)` لأسعار الصرف وتكلفة الوحدة، `numeric(19,4)` للكميات. **لا Float.** |
+| العملة | `char(3)` بكود ISO 4217 بجوار كل مبلغ |
+| الوقت | `timestamptz` بالتوقيت العالمي؛ العرض حسب منطقة الشركة |
+| التواريخ المحاسبية | `date` (ميلادي فقط) |
+| الحذف | لا حذف فعلي للمستندات المرحّلة؛ `status` + مستندات عكسية |
+| التدقيق | `created_at`, `created_by`, `updated_at`, `updated_by`, `version` (Optimistic Locking) |
+| RLS | مفعّل على كل جدول فيه `tenant_id` |
+
+## 2. الجداول الأساسية حسب الوحدة
+
+### tenancy / identity / authz
+- `tenants` (id, legal_name, trade_name, country_code, base_currency, timezone, default_locale, vat_number, cr_number, sector, status, cell, created_at)
+- `branches` (id, tenant_id, code, name_ar, name_en, address, vat_branch_settings, is_active)
+- `departments` (id, tenant_id, branch_id?, name_ar, name_en, parent_id)
+- `users` (id, email, phone, password_hash[argon2id], mfa_secret_enc, email_verified_at, status) — مستخدم عالمي
+- `memberships` (id, tenant_id, user_id, status, invited_by, joined_at) — ربط المستخدم بالشركة
+- `sessions` (id, user_id, tenant_id, device_label, ip_hash, user_agent, created_at, last_seen_at, revoked_at)
+- `roles` (id, tenant_id?, key, name_ar, name_en, is_system)
+- `permissions` (key مثل `sales.invoice.approve`, module_id)
+- `role_permissions` (role_id, permission_key)
+- `membership_roles` (membership_id, role_id, scope_type[tenant|branch|department], scope_id)
+- `abac_policies` (id, tenant_id, permission_key, condition_json)
+- `employees` (id, tenant_id, membership_id?, code, name, department_id, branch_id, title, status)
+
+### modules-registry / billing
+- `modules` (id, key, name_ar, name_en, version, depends_on[], status[available|beta|planned])
+- `plans` (id, key[starter|professional|enterprise], country_code, currency, base_price, per_user_price, included_users, billing_period, is_active, effective_from)
+- `plan_modules` (plan_id, module_key, is_included, addon_price)
+- `subscriptions` (id, tenant_id, plan_id, status[trialing|active|past_due|suspended|cancelled|pending_deletion|deleted], trial_ends_at, current_period_end, users_limit, activated_by[payment|manual], manual_reference)
+- `tenant_modules` (tenant_id, module_key, enabled, enabled_at)
+- `payment_orders` (id, tenant_id, amount, currency, provider, provider_order_id, status, idempotency_key)
+- `payment_events` (id, provider, provider_event_id UNIQUE, payload_json, signature_valid, processed_at)
+- `trial_fingerprints` (id, kind[email_domain|phone|vat|cr|device], value_hash, tenant_id)
+
+### accounting
+- `accounts` (id, tenant_id, code, name_ar, name_en, type[asset|liability|equity|revenue|expense], parent_id, is_postable, currency?, is_control[ar|ap|inventory|...])
+- `cost_centers` (id, tenant_id, code, name, parent_id)
+- `fiscal_years`, `fiscal_periods` (id, tenant_id, start_date, end_date, status[open|soft_closed|closed])
+- `journal_entries` (id, tenant_id, number, date, period_id, source_type, source_id, status[draft|posted|reversed], posted_at, posted_by, reversal_of?, idempotency_key UNIQUE per tenant)
+- `journal_lines` (id, entry_id, tenant_id, account_id, debit, credit, currency, fx_rate, debit_base, credit_base, cost_center_id?, party_type?, party_id?, description)
+  - **قيد قاعدة بيانات:** `CHECK (debit >= 0 AND credit >= 0 AND NOT (debit > 0 AND credit > 0))`
+  - **قيد التوازن:** Constraint Trigger مؤجل (`DEFERRABLE INITIALLY DEFERRED`) يتحقق إن مجموع `debit_base = credit_base` لكل قيد مرحّل عند نهاية المعاملة.
+- `cash_boxes`, `bank_accounts` (مرتبطة بحساب في الدليل)
+- `receipts`, `payments` (سندات القبض والصرف)
+- `fx_rates` (tenant_id?, from, to, date, rate, source[auto|manual])
+
+### numbering
+- `number_sequences` (tenant_id, branch_id, doc_type, fiscal_year, prefix, next_value) — PK مركب، يُحجز بـ `UPDATE ... RETURNING` داخل المعاملة
+- `pos_number_blocks` (id, tenant_id, device_id, doc_type, range_start, range_end, consumed_upto, status)
+
+### inventory
+- `items` (id, tenant_id, sku, barcode[], name_ar, name_en, category_id, base_uom_id, type[stock|service|non_stock], track_serial, track_batch, reorder_level)
+- `uoms`, `item_uom_conversions`
+- `warehouses` (id, tenant_id, branch_id, code, name)
+- `stock_moves` (id, tenant_id, item_id, warehouse_id, qty (موجب/سالب), unit_cost, total_cost, source_type, source_id, batch_id?, serial_id?, moved_at) — **سجل لا يُعدَّل**
+- `stock_balances` (tenant_id, item_id, warehouse_id, qty_on_hand, avg_cost, version) — مشتق ويُعاد بناؤه من stock_moves
+- `fifo_layers` (id, tenant_id, item_id, warehouse_id, qty_remaining, unit_cost, received_at)
+- `batches`, `serials`, `stock_counts`, `stock_count_lines`
+- `tenant_settings.costing_method` (weighted_average|fifo) + `costing_locked_at`
+
+### sales / purchasing (نفس النمط)
+- `customers`, `suppliers` (مع حساب تحكم وحد ائتمان)
+- `quotations`, `sales_orders`, `sales_invoices`, `sales_returns` + `_lines`
+- `purchase_requests`, `supplier_quotes`, `purchase_orders`, `goods_receipts`, `supplier_invoices`, `purchase_returns` + `_lines`
+- كل مستند: `number`, `status`, `currency`, `fx_rate`, `subtotal`, `discount_total`, `tax_total`, `grand_total`, `journal_entry_id`
+
+### fixed-assets
+- `asset_categories` (طريقة الإهلاك الافتراضية، العمر، الحسابات)
+- `assets` (id, tenant_id, code, category_id, acquisition_date, cost, salvage_value, useful_life_months, method, status)
+- `depreciation_runs`, `depreciation_lines`
+
+### approvals
+- `approval_policies` (id, tenant_id, doc_type, condition_json, is_active)
+- `approval_levels` (policy_id, level, approver_type[user|role|manager], approver_id, min_approvals)
+- `approval_requests`, `approval_actions`, `approval_delegations`
+
+### einvoice
+- `einvoice_devices` (tenant_id, branch_id, country, csid_enc / eseal_ref, status, onboarded_at) — EGS للسعودية
+- `einvoice_documents` (tenant_id, source_type, source_id, country, uuid, icv, pih, hash, xml_or_json_ref, qr, status[pending|reported|cleared|rejected|accepted], attempts, last_error)
+
+### platform
+- `audit_logs` (id, tenant_id?, actor_id, actor_type[user|owner|system], action, entity, entity_id, before_json, after_json, ip_hash, at) — append-only
+- `outbox_events` (id, tenant_id, type, payload, created_at, dispatched_at, attempts)
+- `idempotency_keys` (tenant_id, key, request_hash, response_json, created_at)
+- `support_tickets`, `support_messages`
+- `notification_channels` (tenant_id, kind[email|whatsapp], config_enc)
+- `import_jobs`, `import_mappings`
+- `deletion_schedule` (tenant_id, scheduled_for, warnings_sent[])
+
+## 3. مفتوح
+
+- مكان تخزين مفاتيح ZATCA الخاصة (KMS مدفوع مقابل تشفير بمفتاح من متغير بيئة). **[مفتوح]**
+- تقسيم `stock_moves` و`journal_lines` (Partitioning) عند تجاوز الملايين — ليس في البداية.
