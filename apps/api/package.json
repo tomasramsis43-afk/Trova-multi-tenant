@@ -16,6 +16,7 @@
     "@nestjs/platform-express": "12.7.3",
     "@node-rs/argon2": "2.2.2",
     "@trova/db": "workspace:*",
+    "@trova/money": "workspace:*",
     "cookie-parser": "1.4.7",
     "helmet": "^9.0.0",
     "reflect-metadata": "0.2.2",

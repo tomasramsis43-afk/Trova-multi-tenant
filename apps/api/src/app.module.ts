@@ -6,6 +6,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { MembersModule } from './members/members.module.js';
 import { PlatformModule } from './platform/platform.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
+import { ApprovalsModule } from './approvals/approvals.module.js';
 
 @Module({})
 export class AppModule {
@@ -19,6 +20,7 @@ export class AppModule {
         AuthModule,
         NotificationsModule,
         MembersModule,
+        ApprovalsModule,
         PlatformModule,
       ],
       providers: [{ provide: ENV, useValue: env }],

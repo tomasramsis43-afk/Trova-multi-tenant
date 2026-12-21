@@ -34,6 +34,24 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   { key: 'roles.view', module: 'core', nameAr: 'عرض الأدوار', nameEn: 'View roles' },
   { key: 'roles.manage', module: 'core', nameAr: 'إدارة الأدوار', nameEn: 'Manage roles' },
   { key: 'audit.view', module: 'core', nameAr: 'عرض سجل التدقيق', nameEn: 'View audit log' },
+  {
+    key: 'approvals.policies.view',
+    module: 'core',
+    nameAr: 'عرض سياسات الموافقة',
+    nameEn: 'View approval policies',
+  },
+  {
+    key: 'approvals.policies.manage',
+    module: 'core',
+    nameAr: 'إدارة سياسات الموافقة',
+    nameEn: 'Manage approval policies',
+  },
+  {
+    key: 'approvals.requests.view',
+    module: 'core',
+    nameAr: 'عرض كل طلبات الموافقة',
+    nameEn: 'View all approval requests',
+  },
 ] as const;
 
 export const PERMISSION_KEYS = new Set(PERMISSIONS.map((p) => p.key));
