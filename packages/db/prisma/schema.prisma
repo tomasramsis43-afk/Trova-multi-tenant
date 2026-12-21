@@ -1556,3 +1556,74 @@ model AssetDisposal {
   @@unique([tenantId, id])
   @@map("asset_disposals")
 }
+
+model PosDevice {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  code          String
+  name          String
+  branchId      String   @map("branch_id") @db.Uuid
+  warehouseId   String   @map("warehouse_id") @db.Uuid
+  cashAccountId String   @map("cash_account_id") @db.Uuid
+  customerId    String   @map("customer_id") @db.Uuid
+  publicKey     String   @map("public_key")
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("pos_devices")
+}
+
+model PosShift {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  deviceId     String    @map("device_id") @db.Uuid
+  openedBy     String    @map("opened_by") @db.Uuid
+  openedAt     DateTime  @default(now()) @map("opened_at") @db.Timestamptz(6)
+  openingCash  Decimal   @map("opening_cash") @db.Decimal(20, 6)
+  closedAt     DateTime? @map("closed_at") @db.Timestamptz(6)
+  closedBy     String?   @map("closed_by") @db.Uuid
+  countedCash  Decimal?  @map("counted_cash") @db.Decimal(20, 6)
+  expectedCash Decimal?  @map("expected_cash") @db.Decimal(20, 6)
+
+  @@unique([tenantId, id])
+  @@map("pos_shifts")
+}
+
+model PosNumberBlock {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  deviceId   String   @map("device_id") @db.Uuid
+  rangeStart Int      @map("range_start")
+  rangeEnd   Int      @map("range_end")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, deviceId, rangeStart])
+  @@map("pos_number_blocks")
+}
+
+model PosSale {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  deviceId    String   @map("device_id") @db.Uuid
+  shiftId     String?  @map("shift_id") @db.Uuid
+  clientTxnId String   @map("client_txn_id") @db.Uuid
+  seq         Int
+  soldAt      DateTime @map("sold_at") @db.Timestamptz(6)
+  total       Decimal  @db.Decimal(20, 6)
+  payload     String
+  hash        String
+  signature   String
+  status      String
+  errorCode   String?  @map("error_code")
+  invoiceId   String?  @map("invoice_id") @db.Uuid
+  late        Boolean
+  syncedBy    String   @map("synced_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, clientTxnId])
+  @@unique([tenantId, deviceId, seq])
+  @@map("pos_sales")
+}

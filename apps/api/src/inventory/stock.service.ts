@@ -35,6 +35,8 @@ export interface ReceiptInput extends MoveBase {
 
 export interface IssueInput extends MoveBase {
   kind: 'sale_issue' | 'return_out' | 'transfer_out' | 'adjustment_out' | 'internal_use';
+  /** For sales that already happened (offline POS): record them whatever the policy says. */
+  allowNegative?: boolean;
   /** Base-unit quantity, above zero. */
   qty: string;
 }
@@ -131,7 +133,7 @@ export class StockService {
     const onHand = compare(bal.qty, '0') > 0 ? bal.qty : '0';
     const short = compare(qty, onHand) > 0 ? sub(qty, onHand) : '0';
     const negative = compare(short, '0') > 0;
-    if (negative && policy === 'block') {
+    if (negative && policy === 'block' && !input.allowNegative) {
       throw new ConflictException({
         code: 'INSUFFICIENT_STOCK',
         itemId: input.itemId,

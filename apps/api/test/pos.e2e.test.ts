@@ -1,0 +1,312 @@
+import 'reflect-metadata';
+import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
+import type { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { currentStep, totpAt } from '../src/auth/totp.js';
+import { createApp } from '../src/bootstrap.js';
+import { RateLimiter } from '../src/common/rate-limiter.js';
+import { loadEnv } from '../src/config/env.js';
+import { MemoryMailer } from '../src/mail/mailer.js';
+import { createTestDb, type TestDb } from '../../../packages/db/test/setup-db.js';
+
+let db: TestDb;
+let app: INestApplication;
+let mailer: MemoryMailer;
+
+const PASSWORD = 'correct horse battery';
+type Sess = { cookie: string; csrf: string };
+
+function tokenFromLastMail(to: string): string {
+  const mail = [...mailer.sent].reverse().find((m) => m.to === to);
+  const m = mail?.text.match(/token=([A-Za-z0-9_%-]+)/);
+  if (!m?.[1]) throw new Error(`no mail with a token for ${to}`);
+  return decodeURIComponent(m[1]);
+}
+
+function sessOf(res: request.Response): Sess {
+  const raw = res.headers['set-cookie'] as unknown as string[] | undefined;
+  const c: Record<string, string> = {};
+  for (const line of raw ?? []) {
+    const [pair] = line.split(';');
+    const [k, ...v] = pair!.split('=');
+    c[k!] = v.join('=');
+  }
+  return {
+    cookie: `trova_session=${c.trova_session}; trova_csrf=${c.trova_csrf}`,
+    csrf: c.trova_csrf!,
+  };
+}
+
+const get = (s: Sess, path: string) =>
+  request(app.getHttpServer()).get(path).set('Cookie', s.cookie);
+function send(s: Sess, method: 'post' | 'put' | 'patch' | 'delete', path: string, body?: object) {
+  const agent = request(app.getHttpServer());
+  const req = agent[method](path);
+  return req.set('Cookie', s.cookie).set('x-csrf-token', s.csrf).send(body);
+}
+
+async function signUpAndIn(email: string): Promise<Sess> {
+  const server = app.getHttpServer();
+  await request(server).post('/v1/auth/register').send({ email, password: PASSWORD }).expect(202);
+  await request(server)
+    .post('/v1/auth/verify-email')
+    .send({ token: tokenFromLastMail(email) })
+    .expect(200);
+  return sessOf(
+    await request(server).post('/v1/auth/login').send({ email, password: PASSWORD }).expect(200),
+  );
+}
+
+async function enableMfa(s: Sess): Promise<void> {
+  const setup = await send(s, 'post', '/v1/me/mfa/setup').expect(200);
+  await send(s, 'post', '/v1/me/mfa/enable', {
+    code: totpAt(setup.body.secret, currentStep()),
+  }).expect(200);
+}
+
+async function ownerOf(
+  email: string,
+  company: string,
+): Promise<{ s: Sess; companyId: string; roles: Record<string, string> }> {
+  const s = await signUpAndIn(email);
+  const created = await send(s, 'post', '/v1/companies', {
+    legalName: company,
+    countryCode: 'SA',
+  }).expect(201);
+  await enableMfa(s);
+  const roles = await get(s, '/v1/roles').expect(200);
+  return {
+    s,
+    companyId: created.body.id,
+    roles: Object.fromEntries(
+      (roles.body as { key: string; id: string }[]).map((r) => [r.key, r.id]),
+    ),
+  };
+}
+
+beforeAll(async () => {
+  db = await createTestDb();
+  app = await createApp(
+    loadEnv({
+      NODE_ENV: 'test',
+      DATABASE_URL: db.appUrl,
+      FIELD_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
+    }),
+  );
+  await app.init();
+  mailer = app.get(MemoryMailer);
+}, 120_000);
+
+afterAll(async () => {
+  await app?.close();
+  await db?.drop();
+});
+
+beforeEach(() => {
+  mailer.sent.length = 0;
+  app.get(RateLimiter).clear();
+});
+
+interface Co {
+  o: Awaited<ReturnType<typeof ownerOf>>;
+  acc: Record<string, string>;
+  expense: string;
+  branch: string;
+  wh: string;
+  itemA: string;
+  itemB: string;
+}
+
+let seq = 0;
+async function company(): Promise<Co> {
+  seq += 1;
+  const o = await ownerOf(`sale${seq}@pos.example.com`, `Pos Co ${seq}`);
+  await send(o.s, 'post', '/v1/accounting/setup', { firstYearStart: '2027-01-01' }).expect(201);
+  const accounts = (await get(o.s, '/v1/accounting/accounts').expect(200)).body as {
+    code: string;
+    id: string;
+    type: string;
+    isPostable: boolean;
+    controlKind: string | null;
+  }[];
+  const acc = Object.fromEntries(accounts.map((a) => [a.code, a.id]));
+  const expense = accounts.find((a) => a.type === 'expense' && a.isPostable && !a.controlKind)!.id;
+  const branch = ((await get(o.s, '/v1/branches').expect(200)).body as { id: string }[])[0]!.id;
+  const wh = (
+    await send(o.s, 'post', '/v1/inventory/warehouses', {
+      branchId: branch,
+      code: 'MAIN',
+      nameAr: 'الرئيسي',
+      nameEn: 'Main',
+    }).expect(201)
+  ).body.id as string;
+  const mk = async (sku: string) =>
+    (
+      await send(o.s, 'post', '/v1/inventory/items', {
+        sku,
+        nameAr: sku,
+        nameEn: sku,
+        baseUnit: 'pcs',
+      }).expect(201)
+    ).body.id as string;
+  return { o, acc, expense, branch, wh, itemA: await mk('A'), itemB: await mk('B') };
+}
+
+async function setup() {
+  const c = await company();
+  const s = c.o.s;
+  const accounts = (await get(s, '/v1/accounting/accounts').expect(200)).body as {
+    id: string;
+    type: string;
+    isPostable: boolean;
+    controlKind: string | null;
+  }[];
+  const revenue = accounts.find((a) => a.type === 'revenue' && a.isPostable && !a.controlKind)!.id;
+  await send(s, 'put', '/v1/sales/settings', {
+    revenueAccountId: revenue,
+    returnsAccountId: revenue,
+    cogsAccountId: c.expense,
+  }).expect(200);
+  const tax = (
+    await send(s, 'post', '/v1/sales/tax-codes', {
+      code: 'S15',
+      nameAr: 'أساسية',
+      nameEn: 'Standard',
+      rate: '15',
+      category: 'S',
+    }).expect(201)
+  ).body.id as string;
+  const customer = (
+    await send(s, 'post', '/v1/sales/customers', {
+      code: 'C1',
+      nameAr: 'عميل',
+      nameEn: 'Customer',
+      paymentTermsDays: 30,
+      creditLimit: '200',
+    }).expect(201)
+  ).body.id as string;
+  const opening = (
+    await send(s, 'post', '/v1/inventory/adjustments', {
+      kind: 'opening',
+      warehouseId: c.wh,
+      date: '2027-01-05',
+      offsetAccountId: c.acc['3101'],
+      lines: [{ itemId: c.itemA, qty: '10', unitCost: '5' }],
+    }).expect(201)
+  ).body.id;
+  await send(s, 'post', `/v1/inventory/adjustments/${opening}/post`).expect(200);
+  const invoice = (qty: string, unitPrice = '20', itemId = c.itemA) => ({
+    customerId: customer,
+    warehouseId: c.wh,
+    date: '2027-01-10',
+    lines: [{ itemId, qty, unitPrice, taxCodeId: tax }],
+  });
+  const draft = async (body: object) =>
+    (await send(s, 'post', '/v1/sales/invoices', body).expect(201)).body.id as string;
+  return { ...c, s, customer, revenue, tax, invoice, draft };
+}
+
+async function stockQty(s: Sess, itemId: string) {
+  const rows = (await get(s, `/v1/inventory/stock?itemId=${itemId}`).expect(200)).body;
+  return rows[0]?.qty ?? '0';
+}
+
+async function closing(c: { o: Co['o'] }, code: string): Promise<string> {
+  const res = await get(c.o.s, '/v1/accounting/reports/trial-balance?to=2027-12-31').expect(200);
+  const row = res.body.rows.find((r: { code: string }) => r.code === code);
+  return row?.closing ?? '0.00';
+}
+
+async function till() {
+  const c = await setup();
+  const walkIn = (
+    await send(c.s, 'post', '/v1/sales/customers', {
+      code: 'CASH',
+      nameAr: 'عميل نقدي',
+      nameEn: 'Walk-in',
+    }).expect(201)
+  ).body.id as string;
+  const keys = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const device = (
+    await send(c.s, 'post', '/v1/pos/devices', {
+      code: 'T1',
+      name: 'Till 1',
+      warehouseId: c.wh,
+      cashAccountId: c.acc['1101'],
+      customerId: walkIn,
+      publicKey: keys.publicKey.export({ type: 'spki', format: 'der' }).toString('base64'),
+    }).expect(201)
+  ).body.id as string;
+  await send(c.s, 'post', `/v1/pos/devices/${device}/blocks`, { size: 10 }).expect(201);
+  const shiftId = (
+    await send(c.s, 'post', `/v1/pos/devices/${device}/shifts`, { cash: '100' }).expect(201)
+  ).body.id as string;
+  let prevHash = '';
+  let n = 0;
+  /** Signs the next sale in the chain, as the device would offline. 20 + 15% tax per unit. */
+  const sale = (qty: string, total: string) => {
+    n += 1;
+    const payload = JSON.stringify({
+      deviceId: device,
+      shiftId,
+      clientTxnId: randomUUID(),
+      seq: n,
+      prevHash,
+      soldAt: '2027-01-10T09:00:00.000Z',
+      total,
+      lines: [{ itemId: c.itemA, qty, unitPrice: '20', taxCodeId: c.tax }],
+    });
+    prevHash = createHash('sha256').update(payload).digest('hex');
+    const signature = sign('sha256', Buffer.from(payload), {
+      key: keys.privateKey,
+      dsaEncoding: 'ieee-p1363',
+    }).toString('base64');
+    return { payload, signature };
+  };
+  const sync = (sales: object[]) =>
+    send(c.s, 'post', `/v1/pos/devices/${device}/sync`, { sales }).expect(200);
+  return { ...c, device, shiftId, sale, sync };
+}
+
+describe('point of sale', () => {
+  it('posts signed sales once, keeps the ones that fail, and closes the drawer', async () => {
+    const t = await till();
+    const first = t.sale('2', '46');
+    // More than the 10 in stock: it was already sold, so it is recorded.
+    const second = t.sale('12', '276');
+    const wrong = t.sale('1', '20');
+    const res = await t.sync([first, second, wrong]);
+    expect(res.body.results).toMatchObject([
+      { status: 'posted', seq: 1 },
+      { status: 'posted', seq: 2 },
+      { status: 'failed', seq: 3, errorCode: 'TOTAL_MISMATCH' },
+    ]);
+    expect(Number(await stockQty(t.s, t.itemA))).toBe(-4);
+    expect(await closing(t, '1101')).toBe('322.00');
+
+    const again = await t.sync([first]);
+    expect(again.body.results).toMatchObject([{ status: 'posted', seq: 1 }]);
+    expect(await closing(t, '1101')).toBe('322.00');
+
+    const closed = await send(t.s, 'post', `/v1/pos/shifts/${t.shiftId}/close`, {
+      cash: '440',
+    }).expect(200);
+    expect(closed.body).toEqual({ expected: '442', counted: '440', difference: '-2' });
+  });
+
+  it('refuses tampering, a broken chain and a revoked device', async () => {
+    const t = await till();
+    const one = t.sale('1', '23');
+    const two = t.sale('1', '23');
+    const forged = { ...one, payload: one.payload.replace('"23"', '"1"') };
+    expect((await t.sync([forged])).body.results).toEqual([
+      { status: 'rejected', errorCode: 'BAD_SIGNATURE' },
+    ]);
+    expect((await t.sync([two, one])).body.results).toEqual([
+      { status: 'rejected', errorCode: 'CHAIN_BROKEN' },
+    ]);
+    await send(t.s, 'post', `/v1/pos/devices/${t.device}/revoke`).expect(200);
+    await send(t.s, 'post', `/v1/pos/devices/${t.device}/sync`, { sales: [one] }).expect(409);
+  });
+});

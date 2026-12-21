@@ -1,0 +1,295 @@
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  Get,
+  HttpCode,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { z } from 'zod';
+import type { TenantTx } from '@trova/db';
+import { add, compare, roundToCurrency, sub } from '@trova/money';
+import { SessionGuard } from '../auth/session.guard.js';
+import {
+  PermissionGuard,
+  RequireModule,
+  RequirePermission,
+  type AuthzRequest,
+} from '../authz/permission.guard.js';
+import { ZodPipe } from '../common/zod.pipe.js';
+import { PrismaService } from '../database/prisma.service.js';
+import { parsePublicKey, PosService } from './pos.service.js';
+
+const money = z.string().regex(/^\d{1,14}(\.\d{1,6})?$/);
+const DeviceBody = z.strictObject({
+  code: z
+    .string()
+    .trim()
+    .regex(/^[0-9A-Za-z_-]{1,12}$/),
+  name: z.string().trim().min(1).max(100),
+  warehouseId: z.string().uuid(),
+  cashAccountId: z.string().uuid(),
+  customerId: z.string().uuid(),
+  publicKey: z.string().max(200),
+});
+const BlockBody = z.strictObject({ size: z.number().int().min(1).max(1000).default(500) });
+const CashBody = z.strictObject({ cash: money });
+const SyncBody = z.strictObject({
+  sales: z
+    .array(z.strictObject({ payload: z.string().max(100_000), signature: z.string().max(200) }))
+    .min(1)
+    .max(100),
+});
+const SalesQuery = z.strictObject({
+  status: z.enum(['pending', 'posted', 'failed']).optional(),
+  shiftId: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+@Controller('pos')
+@UseGuards(SessionGuard, PermissionGuard)
+@RequireModule('pos')
+export class PosController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly pos: PosService,
+  ) {}
+
+  private ctx(req: AuthzRequest) {
+    return { tenantId: req.auth!.tenantId!, userId: req.auth!.userId };
+  }
+
+  private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
+    return this.prisma.forContext(this.ctx(req), fn);
+  }
+
+  private async device(tx: TenantTx, id: string) {
+    await tx.$executeRaw`SELECT 1 FROM pos_devices WHERE id = ${id}::uuid FOR UPDATE`;
+    const d = await tx.posDevice.findUnique({ where: { id } });
+    if (!d) throw new NotFoundException({ code: 'DEVICE_NOT_FOUND' });
+    if (!d.isActive) throw new ConflictException({ code: 'DEVICE_REVOKED' });
+    return d;
+  }
+
+  @Post('devices')
+  @HttpCode(201)
+  @RequirePermission('pos.devices.manage')
+  register(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(DeviceBody)) body: z.infer<typeof DeviceBody>,
+  ) {
+    parsePublicKey(body.publicKey);
+    return this.inTenant(req, async (tx) => {
+      const wh = await tx.warehouse.findUnique({
+        where: { id: body.warehouseId },
+        select: { branchId: true, isActive: true },
+      });
+      if (!wh?.isActive) throw new BadRequestException({ code: 'WAREHOUSE_NOT_FOUND' });
+      const account = await tx.account.findUnique({ where: { id: body.cashAccountId } });
+      if (
+        !account?.isActive ||
+        !account.isPostable ||
+        account.controlKind ||
+        account.type !== 'asset'
+      ) {
+        throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
+      }
+      const customer = await tx.customer.findUnique({ where: { id: body.customerId } });
+      // The walk-in customer: a credit limit would block cash sales.
+      if (!customer?.isActive || customer.creditLimit) {
+        throw new BadRequestException({ code: 'CUSTOMER_INVALID' });
+      }
+      if (await tx.posDevice.findFirst({ where: { code: body.code }, select: { id: true } })) {
+        throw new ConflictException({ code: 'DEVICE_CODE_TAKEN' });
+      }
+      const d = await tx.posDevice.create({
+        data: { ...body, branchId: wh.branchId, tenantId: req.auth!.tenantId! },
+        select: { id: true },
+      });
+      await this.pos.audit(tx, this.ctx(req), 'device_register', d.id, { code: body.code });
+      return d;
+    });
+  }
+
+  @Post('devices/:id/revoke')
+  @HttpCode(200)
+  @RequirePermission('pos.devices.manage')
+  revoke(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, async (tx) => {
+      await this.device(tx, id);
+      await tx.posDevice.update({ where: { id }, data: { isActive: false }, select: { id: true } });
+      await this.pos.audit(tx, this.ctx(req), 'device_revoke', id, {});
+      return { id };
+    });
+  }
+
+  /** Where the chain stands, so a device that lost its storage can carry on. */
+  @Get('devices/:id/state')
+  @RequirePermission('pos.sales.create')
+  state(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, async (tx) => {
+      await this.device(tx, id);
+      const last = await tx.posSale.findFirst({
+        where: { deviceId: id },
+        orderBy: { seq: 'desc' },
+      });
+      const block = await tx.posNumberBlock.findFirst({
+        where: { deviceId: id },
+        orderBy: { rangeStart: 'desc' },
+      });
+      const shift = await tx.posShift.findFirst({
+        where: { deviceId: id, closedAt: null },
+        select: { id: true },
+      });
+      return {
+        lastSeq: last?.seq ?? 0,
+        lastHash: last?.hash ?? '',
+        reservedTo: block?.rangeEnd ?? 0,
+        openShiftId: shift?.id ?? null,
+      };
+    });
+  }
+
+  @Post('devices/:id/blocks')
+  @HttpCode(201)
+  @RequirePermission('pos.sales.create')
+  reserve(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(BlockBody)) body: z.infer<typeof BlockBody>,
+  ) {
+    return this.inTenant(req, async (tx) => {
+      await this.device(tx, id);
+      const last = await tx.posNumberBlock.findFirst({
+        where: { deviceId: id },
+        orderBy: { rangeStart: 'desc' },
+      });
+      const rangeStart = (last?.rangeEnd ?? 0) + 1;
+      const rangeEnd = rangeStart + body.size - 1;
+      await tx.posNumberBlock.create({
+        data: { tenantId: req.auth!.tenantId!, deviceId: id, rangeStart, rangeEnd },
+      });
+      return { rangeStart, rangeEnd };
+    });
+  }
+
+  @Post('devices/:id/shifts')
+  @HttpCode(201)
+  @RequirePermission('pos.sales.create')
+  open(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(CashBody)) body: z.infer<typeof CashBody>,
+  ) {
+    return this.inTenant(req, async (tx) => {
+      await this.device(tx, id);
+      if (await tx.posShift.findFirst({ where: { deviceId: id, closedAt: null } })) {
+        throw new ConflictException({ code: 'SHIFT_ALREADY_OPEN' });
+      }
+      return tx.posShift.create({
+        data: {
+          tenantId: req.auth!.tenantId!,
+          deviceId: id,
+          openedBy: req.auth!.userId,
+          openingCash: body.cash,
+        },
+        select: { id: true },
+      });
+    });
+  }
+
+  /** The device syncs first; expected cash counts every sale received, posted or not. */
+  @Post('shifts/:id/close')
+  @HttpCode(200)
+  @RequirePermission('pos.sales.create')
+  close(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(CashBody)) body: z.infer<typeof CashBody>,
+  ) {
+    return this.inTenant(req, async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM pos_shifts WHERE id = ${id}::uuid FOR UPDATE`;
+      const shift = await tx.posShift.findUnique({ where: { id } });
+      if (!shift) throw new NotFoundException({ code: 'SHIFT_NOT_FOUND' });
+      if (shift.closedAt) throw new ConflictException({ code: 'SHIFT_CLOSED' });
+      const tenant = await tx.tenant.findUniqueOrThrow({
+        where: { id: req.auth!.tenantId! },
+        select: { baseCurrency: true },
+      });
+      if (compare(body.cash, roundToCurrency(body.cash, tenant.baseCurrency)) !== 0) {
+        throw new BadRequestException({ code: 'AMOUNT_INVALID' });
+      }
+      const sum = await tx.posSale.aggregate({ where: { shiftId: id }, _sum: { total: true } });
+      const expected = add(shift.openingCash.toFixed(), sum._sum.total?.toFixed() ?? '0');
+      await tx.posShift.update({
+        where: { id },
+        data: {
+          closedAt: new Date(),
+          closedBy: req.auth!.userId,
+          countedCash: body.cash,
+          expectedCash: expected,
+        },
+        select: { id: true },
+      });
+      const result = { expected, counted: body.cash, difference: sub(body.cash, expected) };
+      await this.pos.audit(tx, this.ctx(req), 'shift_close', shift.deviceId, result);
+      return result;
+    });
+  }
+
+  @Post('devices/:id/sync')
+  @HttpCode(200)
+  @RequirePermission('pos.sales.create')
+  async sync(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(SyncBody)) body: z.infer<typeof SyncBody>,
+  ) {
+    return { results: await this.pos.sync(this.ctx(req), id, body.sales) };
+  }
+
+  @Get('sales')
+  @RequirePermission('pos.sales.view')
+  async sales(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(SalesQuery)) q: z.infer<typeof SalesQuery>,
+  ) {
+    const rows = await this.inTenant(req, (tx) =>
+      tx.posSale.findMany({
+        where: {
+          ...(q.status ? { status: q.status } : {}),
+          ...(q.shiftId ? { shiftId: q.shiftId } : {}),
+        },
+        select: {
+          id: true,
+          deviceId: true,
+          shiftId: true,
+          seq: true,
+          soldAt: true,
+          total: true,
+          status: true,
+          errorCode: true,
+          invoiceId: true,
+          late: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: q.limit,
+      }),
+    );
+    return rows.map((r) => ({ ...r, total: r.total.toFixed() }));
+  }
+
+  @Post('sales/:id/retry')
+  @HttpCode(200)
+  @RequirePermission('pos.devices.manage')
+  retry(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.pos.process(this.ctx(req), id);
+  }
+}
