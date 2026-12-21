@@ -79,6 +79,7 @@ model Branch {
   tenant         Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   journalEntries JournalEntry[]
   warehouses     Warehouse[]
+  stockAdjustments StockAdjustment[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -561,6 +562,7 @@ model Account {
   createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
   journalLines JournalLine[]
+  adjustments  StockAdjustment[]
 
   parent   Account?  @relation("AccountTree", fields: [tenantId, parentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "accounts_parent_fkey")
   children Account[] @relation("AccountTree")
@@ -676,6 +678,7 @@ model JournalEntry {
   reversalOf  JournalEntry?  @relation("Reversal", fields: [tenantId, reversalOfId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "journal_entries_reversal_fkey")
   closesYears FiscalYear[]   @relation("YearClose")
   reversals   JournalEntry[] @relation("Reversal")
+  stockAdjustments StockAdjustment[]
   branch      Branch         @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "journal_entries_branch_fkey")
 
   @@unique([tenantId, id])
@@ -770,6 +773,7 @@ model Warehouse {
   moves     StockMove[]
   balances  StockBalance[]
   layers    FifoLayer[]
+  adjustments StockAdjustment[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -795,6 +799,7 @@ model Item {
   moves    StockMove[]
   balances StockBalance[]
   layers   FifoLayer[]
+  adjustmentLines StockAdjustmentLine[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, sku])
@@ -870,4 +875,68 @@ model FifoLayer {
   @@unique([tenantId, id])
   @@index([tenantId, itemId, warehouseId, receivedDate])
   @@map("fifo_layers")
+}
+
+enum StockAdjustmentKind {
+  opening
+  adjustment
+}
+
+enum StockAdjustmentStatus {
+  draft
+  pending_approval
+  posted
+  rejected
+}
+
+// Opening balances and corrections (docs/INVENTORY_RULES.md section 2). Posting writes the
+// stock moves and one journal entry; after that the document never changes.
+model StockAdjustment {
+  id              String                @id @default(uuid(7)) @db.Uuid
+  tenantId        String                @map("tenant_id") @db.Uuid
+  branchId        String                @map("branch_id") @db.Uuid
+  warehouseId     String                @map("warehouse_id") @db.Uuid
+  kind            StockAdjustmentKind
+  number          String?
+  date            DateTime              @db.Date
+  // The other side of the journal entry: opening balance equity, stock loss or gain.
+  offsetAccountId String                @map("offset_account_id") @db.Uuid
+  memo            String?
+  status          StockAdjustmentStatus @default(draft)
+  journalEntryId  String?               @map("journal_entry_id") @db.Uuid
+  createdBy       String                @map("created_by") @db.Uuid
+  postedBy        String?               @map("posted_by") @db.Uuid
+  postedAt        DateTime?             @map("posted_at") @db.Timestamptz(6)
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  lines         StockAdjustmentLine[]
+  branch        Branch                @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_adjustments_branch_fkey")
+  warehouse     Warehouse             @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_adjustments_warehouse_fkey")
+  offsetAccount Account               @relation(fields: [tenantId, offsetAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_adjustments_offset_account_fkey")
+  journalEntry  JournalEntry?         @relation(fields: [tenantId, journalEntryId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_adjustments_journal_fkey")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@index([tenantId, date])
+  @@map("stock_adjustments")
+}
+
+model StockAdjustmentLine {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  adjustmentId String   @map("adjustment_id") @db.Uuid
+  lineNo       Int      @map("line_no")
+  itemId       String   @map("item_id") @db.Uuid
+  // Signed, base unit: above zero adds stock, below zero removes it.
+  qty          Decimal  @db.Decimal(20, 4)
+  // Cost of one unit received. Lines that remove stock take the engine's cost instead.
+  unitCost     Decimal? @map("unit_cost") @db.Decimal(20, 6)
+
+  adjustment StockAdjustment @relation(fields: [tenantId, adjustmentId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "stock_adjustment_lines_adjustment_fkey")
+  item       Item            @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_adjustment_lines_item_fkey")
+
+  @@unique([adjustmentId, lineNo])
+  @@index([tenantId, adjustmentId])
+  @@map("stock_adjustment_lines")
 }
