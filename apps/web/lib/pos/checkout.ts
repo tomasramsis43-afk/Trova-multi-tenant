@@ -3,7 +3,7 @@ import { priceSale, type CartLine, type PricedSale } from './sale';
 import type { PosStore, StoredSale } from './store';
 
 export class PosError extends Error {
-  constructor(readonly code: 'DEVICE_NOT_REGISTERED' | 'NO_OPEN_SHIFT' | 'NUMBER_RANGE_EXHAUSTED') {
+  constructor(readonly code: 'DEVICE_NOT_REGISTERED' | 'NO_OPEN_SHIFT' | 'NUMBER_RANGE_EXHAUSTED' | 'SALE_REJECTED') {
     super(code);
   }
 }
@@ -43,6 +43,7 @@ export function checkout(store: PosStore, input: CheckoutInput): Promise<Checkou
     const device = await store.loadDevice();
     if (!device) throw new PosError('DEVICE_NOT_REGISTERED');
     if (!device.shiftId) throw new PosError('NO_OPEN_SHIFT');
+    if ((await store.listSales('rejected')).length) throw new PosError('SALE_REJECTED');
     if (device.chain.seq + 1 > device.reservedTo) throw new PosError('NUMBER_RANGE_EXHAUSTED');
 
     const priced = priceSale(input.lines, input.currency);

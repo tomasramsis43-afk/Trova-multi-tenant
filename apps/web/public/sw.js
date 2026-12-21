@@ -41,11 +41,13 @@ async function cacheFirst(request) {
   return response;
 }
 
+// A slow or broken host must not keep the till closed: fall back to the saved page.
 async function shellNetworkFirst(request) {
   try {
-    const response = await fetch(request);
+    const response = await fetch(request, { signal: AbortSignal.timeout(4000) });
     if (response.ok) (await caches.open(CACHE)).put(SHELL, response.clone());
-    return response;
+    if (response.status < 500) return response;
+    return (await caches.match(SHELL)) ?? response;
   } catch {
     return (await caches.match(SHELL)) ?? Response.error();
   }
