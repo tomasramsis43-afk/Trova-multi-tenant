@@ -5,11 +5,13 @@ import { AuthModule } from '../auth/auth.module.js';
 import { AuthzService } from '../authz/authz.service.js';
 import { PermissionGuard } from '../authz/permission.guard.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
+import { SalesInvoiceService } from './sales-invoice.service.js';
+import { SalesInvoicesController } from './sales-invoices.controller.js';
 import { SalesMasterController } from './sales-master.controller.js';
 
 @Module({
   imports: [AuthModule, AccountingModule, ApprovalsModule, InventoryModule],
-  controllers: [SalesMasterController],
-  providers: [AuthzService, PermissionGuard],
+  controllers: [SalesMasterController, SalesInvoicesController],
+  providers: [SalesInvoiceService, AuthzService, PermissionGuard],
 })
 export class SalesModule {}

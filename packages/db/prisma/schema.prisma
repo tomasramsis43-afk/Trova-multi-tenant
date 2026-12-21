@@ -1066,3 +1066,61 @@ model SalesSettings {
 
   @@map("sales_settings")
 }
+
+enum SalesDocStatus {
+  draft
+  pending_approval
+  posted
+  rejected
+}
+
+model SalesInvoice {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  tenantId       String             @map("tenant_id") @db.Uuid
+  branchId       String             @map("branch_id") @db.Uuid
+  warehouseId    String             @map("warehouse_id") @db.Uuid
+  customerId     String             @map("customer_id") @db.Uuid
+  number         String?
+  date           DateTime           @db.Date
+  dueDate        DateTime           @map("due_date") @db.Date
+  memo           String?
+  status         SalesDocStatus     @default(draft)
+  netTotal       Decimal            @map("net_total") @db.Decimal(20, 6)
+  taxTotal       Decimal            @map("tax_total") @db.Decimal(20, 6)
+  total          Decimal            @db.Decimal(20, 6)
+  journalEntryId String?            @map("journal_entry_id") @db.Uuid
+  createdBy      String             @map("created_by") @db.Uuid
+  postedBy       String?            @map("posted_by") @db.Uuid
+  postedAt       DateTime?          @map("posted_at") @db.Timestamptz(6)
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  lines          SalesInvoiceLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@index([tenantId, date])
+  @@index([tenantId, customerId])
+  @@map("sales_invoices")
+}
+
+model SalesInvoiceLine {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  tenantId    String       @map("tenant_id") @db.Uuid
+  invoiceId   String       @map("invoice_id") @db.Uuid
+  lineNo      Int          @map("line_no")
+  itemId      String       @map("item_id") @db.Uuid
+  description String?
+  qty         Decimal      @db.Decimal(20, 4)
+  unitPrice   Decimal      @map("unit_price") @db.Decimal(20, 6)
+  discount    Decimal      @default(0) @db.Decimal(20, 6)
+  taxCodeId   String       @map("tax_code_id") @db.Uuid
+  taxRate     Decimal      @map("tax_rate") @db.Decimal(6, 3)
+  net         Decimal      @db.Decimal(20, 6)
+  tax         Decimal      @db.Decimal(20, 6)
+  lotCode     String?      @map("lot_code")
+  invoice     SalesInvoice @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "sales_invoice_lines_invoice_fkey")
+
+  @@unique([invoiceId, lineNo])
+  @@index([tenantId, invoiceId])
+  @@map("sales_invoice_lines")
+}
