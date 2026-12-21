@@ -161,6 +161,18 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Post stock adjustments',
   },
   {
+    key: 'inventory.counts.view',
+    module: 'inventory',
+    nameAr: 'عرض جرد المخزون',
+    nameEn: 'View stock counts',
+  },
+  {
+    key: 'inventory.counts.manage',
+    module: 'inventory',
+    nameAr: 'إجراء جرد المخزون',
+    nameEn: 'Run stock counts',
+  },
+  {
     key: 'inventory.settings.manage',
     module: 'inventory',
     nameAr: 'إعدادات المخزون (طريقة التكلفة والرصيد السالب)',

@@ -20,6 +20,8 @@ export interface AdjustmentLineInput {
   qty: string;
   /** Cost of one unit received. Required when adding, not allowed when removing. */
   unitCost?: string;
+  lotCode?: string;
+  expiryDate?: Date;
 }
 
 export interface AdjustmentInput {
@@ -95,6 +97,9 @@ export class StockAdjustmentService implements OnModuleInit {
     input: AdjustmentInput,
   ): Promise<void> {
     await this.editable(tx, id);
+    if (await tx.stockCount.findFirst({ where: { adjustmentId: id }, select: { id: true } })) {
+      throw new ConflictException({ code: 'FROM_STOCK_COUNT' });
+    }
     const branchId = await this.validate(tx, input);
     await tx.stockAdjustment.update({
       where: { id },
@@ -114,6 +119,8 @@ export class StockAdjustmentService implements OnModuleInit {
 
   async deleteDraft(tx: TenantTx, id: string): Promise<void> {
     await this.editable(tx, id);
+    // Throwing the draft away voids the count's result; the count itself stays closed.
+    await tx.stockCount.updateMany({ where: { adjustmentId: id }, data: { adjustmentId: null } });
     await tx.stockAdjustment.delete({ where: { id }, select: { id: true } });
   }
 
@@ -197,6 +204,8 @@ export class StockAdjustmentService implements OnModuleInit {
         date: doc.date,
         sourceType: 'stock_adjustment',
         sourceId: id,
+        lotCode: l.lotCode ?? undefined,
+        expiryDate: l.expiryDate ?? undefined,
         idempotencyKey: `adj:${id}:${l.lineNo}`,
       };
       if (compare(qty, '0') > 0) {
@@ -302,12 +311,15 @@ export class StockAdjustmentService implements OnModuleInit {
 
     if (input.lines.length === 0) throw new BadRequestException({ code: 'ADJUSTMENT_NEEDS_LINES' });
     const ids = input.lines.map((l) => l.itemId);
-    if (new Set(ids).size !== ids.length) throw new BadRequestException({ code: 'DUPLICATE_ITEM' });
+    const keys = new Set(input.lines.map((l) => `${l.itemId} ${l.lotCode ?? ''}`));
+    if (keys.size !== input.lines.length) {
+      throw new BadRequestException({ code: 'DUPLICATE_ITEM' });
+    }
     const items = await tx.item.findMany({
       where: { id: { in: ids } },
       select: { id: true, isActive: true, isStocked: true },
     });
-    if (items.length !== ids.length || items.some((i) => !i.isActive || !i.isStocked)) {
+    if (items.length !== new Set(ids).size || items.some((i) => !i.isActive || !i.isStocked)) {
       throw new BadRequestException({ code: 'ITEM_NOT_STOCKABLE' });
     }
     for (const l of input.lines) {
@@ -341,6 +353,8 @@ export class StockAdjustmentService implements OnModuleInit {
         itemId: l.itemId,
         qty: l.qty,
         unitCost: l.unitCost ?? null,
+        lotCode: l.lotCode ?? null,
+        expiryDate: l.expiryDate ?? null,
       })),
     });
   }

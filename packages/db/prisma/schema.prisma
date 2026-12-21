@@ -566,6 +566,7 @@ model Account {
 
   parent   Account?  @relation("AccountTree", fields: [tenantId, parentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "accounts_parent_fkey")
   children Account[] @relation("AccountTree")
+  stockCounts StockCount[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -774,6 +775,7 @@ model Warehouse {
   balances  StockBalance[]
   layers    FifoLayer[]
   adjustments StockAdjustment[]
+  counts      StockCount[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -791,6 +793,7 @@ model Item {
   baseUnit    String   @map("base_unit")
   // Stock items move through warehouses; services and fees do not.
   isStocked   Boolean  @default(true) @map("is_stocked")
+  tracking    ItemTracking @default(none)
   reorderLevel Decimal? @map("reorder_level") @db.Decimal(20, 4)
   isActive    Boolean  @default(true) @map("is_active")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -800,6 +803,8 @@ model Item {
   balances StockBalance[]
   layers   FifoLayer[]
   adjustmentLines StockAdjustmentLine[]
+  units           ItemUnit[]
+  countLines      StockCountLine[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, sku])
@@ -822,6 +827,8 @@ model StockMove {
   sourceType     String        @map("source_type")
   sourceId       String?       @map("source_id")
   journalEntryId String?       @map("journal_entry_id") @db.Uuid
+  lotCode        String?       @map("lot_code")
+  expiryDate     DateTime?     @map("expiry_date") @db.Date
   memo           String?
   idempotencyKey String?       @map("idempotency_key")
   createdBy      String        @map("created_by") @db.Uuid
@@ -835,6 +842,7 @@ model StockMove {
   @@unique([tenantId, idempotencyKey])
   @@index([tenantId, itemId, warehouseId, date])
   @@index([tenantId, sourceType, sourceId])
+  @@index([tenantId, itemId, lotCode])
   @@map("stock_moves")
 }
 
@@ -915,6 +923,7 @@ model StockAdjustment {
   warehouse     Warehouse             @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_adjustments_warehouse_fkey")
   offsetAccount Account               @relation(fields: [tenantId, offsetAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_adjustments_offset_account_fkey")
   journalEntry  JournalEntry?         @relation(fields: [tenantId, journalEntryId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_adjustments_journal_fkey")
+  counts        StockCount[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, number])
@@ -932,6 +941,8 @@ model StockAdjustmentLine {
   qty          Decimal  @db.Decimal(20, 4)
   // Cost of one unit received. Lines that remove stock take the engine's cost instead.
   unitCost     Decimal? @map("unit_cost") @db.Decimal(20, 6)
+  lotCode    String?   @map("lot_code")
+  expiryDate DateTime? @map("expiry_date") @db.Date
 
   adjustment StockAdjustment @relation(fields: [tenantId, adjustmentId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "stock_adjustment_lines_adjustment_fkey")
   item       Item            @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_adjustment_lines_item_fkey")
@@ -939,4 +950,67 @@ model StockAdjustmentLine {
   @@unique([adjustmentId, lineNo])
   @@index([tenantId, adjustmentId])
   @@map("stock_adjustment_lines")
+}
+
+// Alternative units of an item. factor = base units in one of this unit (carton = 12).
+model ItemUnit {
+  tenantId String  @map("tenant_id") @db.Uuid
+  itemId   String  @map("item_id") @db.Uuid
+  unit     String
+  factor   Decimal @db.Decimal(20, 6)
+
+  item Item @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "item_units_item_fkey")
+
+  @@id([tenantId, itemId, unit])
+  @@map("item_units")
+}
+
+enum ItemTracking {
+  none
+  batch
+  serial
+}
+
+enum StockCountStatus {
+  open
+  completed
+  cancelled
+}
+
+// Physical count: book quantities frozen at the start, differences go to an adjustment.
+model StockCount {
+  id              String           @id @default(uuid(7)) @db.Uuid
+  tenantId        String           @map("tenant_id") @db.Uuid
+  warehouseId     String           @map("warehouse_id") @db.Uuid
+  date            DateTime         @db.Date
+  offsetAccountId String           @map("offset_account_id") @db.Uuid
+  memo            String?
+  status          StockCountStatus @default(open)
+  adjustmentId    String?          @map("adjustment_id") @db.Uuid
+  createdBy       String           @map("created_by") @db.Uuid
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  lines         StockCountLine[]
+  warehouse     Warehouse        @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_counts_warehouse_fkey")
+  offsetAccount Account          @relation(fields: [tenantId, offsetAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_counts_offset_account_fkey")
+  adjustment    StockAdjustment? @relation(fields: [tenantId, adjustmentId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction, map: "stock_counts_adjustment_fkey")
+
+  @@unique([tenantId, id])
+  @@map("stock_counts")
+}
+
+model StockCountLine {
+  tenantId   String   @map("tenant_id") @db.Uuid
+  countId    String   @map("count_id") @db.Uuid
+  itemId     String   @map("item_id") @db.Uuid
+  bookQty    Decimal  @map("book_qty") @db.Decimal(20, 4)
+  unitCost   Decimal  @map("unit_cost") @db.Decimal(20, 6)
+  countedQty Decimal? @map("counted_qty") @db.Decimal(20, 4)
+  lotCode    String   @default("") @map("lot_code")
+
+  count StockCount @relation(fields: [tenantId, countId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "stock_count_lines_count_fkey")
+  item  Item       @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_count_lines_item_fkey")
+
+  @@id([tenantId, countId, itemId, lotCode])
+  @@map("stock_count_lines")
 }
