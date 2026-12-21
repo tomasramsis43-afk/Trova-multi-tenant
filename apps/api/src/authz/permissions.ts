@@ -197,6 +197,18 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Sales and tax settings',
   },
   {
+    key: 'purchases.suppliers.view',
+    module: 'purchases',
+    nameAr: 'عرض الموردين',
+    nameEn: 'View suppliers',
+  },
+  {
+    key: 'purchases.suppliers.manage',
+    module: 'purchases',
+    nameAr: 'إدارة الموردين',
+    nameEn: 'Manage suppliers',
+  },
+  {
     key: 'inventory.adjustments.view',
     module: 'inventory',
     nameAr: 'عرض تسويات المخزون',
