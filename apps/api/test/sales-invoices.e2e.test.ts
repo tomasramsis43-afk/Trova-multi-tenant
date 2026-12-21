@@ -366,3 +366,68 @@ describe('credit notes', () => {
     expect(tooMany.body.code).toBe('RETURN_EXCEEDS_SOLD');
   });
 });
+
+describe('receipts', () => {
+  async function owing() {
+    const c = await setup();
+    const invoiceId = await c.draft(c.invoice('4'));
+    await send(c.s, 'post', `/v1/sales/invoices/${invoiceId}/post`).expect(200);
+    const receipt = (amount: string, allocated = amount) => ({
+      requestId: crypto.randomUUID(),
+      customerId: c.customer,
+      branchId: c.branch,
+      accountId: c.acc['1101']!,
+      date: '2027-01-15',
+      amount,
+      allocations: [{ invoiceId, amount: allocated }],
+    });
+    const pay = (body: object) => send(c.s, 'post', '/v1/sales/receipts', body);
+    const open = async () =>
+      (await get(c.s, `/v1/sales/receipts/open-invoices?customerId=${c.customer}`).expect(200))
+        .body as { open: string }[];
+    return { ...c, invoiceId, receipt, pay, open };
+  }
+
+  it('pays an invoice in parts and frees the credit limit', async () => {
+    const c = await owing();
+    const res = await c.pay(c.receipt('50')).expect(201);
+    expect(res.body.number).toMatch(/^RCV-.+-2027-000001$/);
+    expect(await c.open()).toMatchObject([{ open: '42' }]);
+    expect(await closing(c, '1101')).toBe('50.00');
+    expect(await closing(c, '1103')).toBe('42.00');
+    await c.pay(c.receipt('42')).expect(201);
+    expect(await c.open()).toEqual([]);
+    const next = await c.draft(c.invoice('5'));
+    await send(c.s, 'post', `/v1/sales/invoices/${next}/post`).expect(200);
+  });
+
+  it('never allocates more than is open, counting credit notes', async () => {
+    const c = await owing();
+    const note = (
+      await send(c.s, 'post', '/v1/sales/credit-notes', {
+        invoiceId: c.invoiceId,
+        date: '2027-01-12',
+        reason: 'Damaged',
+        lines: [{ invoiceLineNo: 1, qty: '1' }],
+      }).expect(201)
+    ).body.id;
+    await send(c.s, 'post', `/v1/sales/credit-notes/${note}/post`).expect(200);
+    const res = await c.pay(c.receipt('70'));
+    expect(res.body).toMatchObject({ code: 'ALLOCATION_EXCEEDS_OPEN', open: '69' });
+    // The extra stays on the account as an advance.
+    await c.pay(c.receipt('80', '69')).expect(201);
+    expect(await c.open()).toEqual([]);
+  });
+
+  it('the same request sent twice takes the money once', async () => {
+    const c = await owing();
+    const body = c.receipt('10');
+    const first = await c.pay(body).expect(201);
+    const second = await c.pay(body).expect(201);
+    expect(second.body).toEqual(first.body);
+    expect(await closing(c, '1101')).toBe('10.00');
+    expect((await c.pay({ ...body, amount: '11' })).body.code).toBe('REQUEST_ID_REUSED');
+    expect((await c.pay(c.receipt('5', '6'))).body.code).toBe('ALLOCATED_MORE_THAN_RECEIVED');
+    expect((await c.pay(c.receipt('1.005'))).body.code).toBe('AMOUNT_INVALID');
+  });
+});

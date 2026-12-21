@@ -1168,3 +1168,40 @@ model SalesCreditNoteLine {
   @@index([tenantId, creditNoteId])
   @@map("sales_credit_note_lines")
 }
+
+model SalesReceipt {
+  id             String                   @id @default(uuid(7)) @db.Uuid
+  tenantId       String                   @map("tenant_id") @db.Uuid
+  branchId       String                   @map("branch_id") @db.Uuid
+  customerId     String                   @map("customer_id") @db.Uuid
+  accountId      String                   @map("account_id") @db.Uuid
+  number         String
+  date           DateTime                 @db.Date
+  amount         Decimal                  @db.Decimal(20, 6)
+  reference      String?
+  memo           String?
+  requestId      String                   @map("request_id") @db.Uuid
+  journalEntryId String                   @map("journal_entry_id") @db.Uuid
+  createdBy      String                   @map("created_by") @db.Uuid
+  createdAt      DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  allocations    SalesReceiptAllocation[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@unique([tenantId, requestId])
+  @@index([tenantId, customerId])
+  @@map("sales_receipts")
+}
+
+model SalesReceiptAllocation {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  tenantId  String       @map("tenant_id") @db.Uuid
+  receiptId String       @map("receipt_id") @db.Uuid
+  invoiceId String       @map("invoice_id") @db.Uuid
+  amount    Decimal      @db.Decimal(20, 6)
+  receipt   SalesReceipt @relation(fields: [tenantId, receiptId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "sales_receipt_allocations_receipt_fkey")
+
+  @@unique([receiptId, invoiceId])
+  @@index([tenantId, invoiceId])
+  @@map("sales_receipt_allocations")
+}
