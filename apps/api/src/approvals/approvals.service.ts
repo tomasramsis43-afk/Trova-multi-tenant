@@ -243,6 +243,9 @@ export class ApprovalsService {
       entityId: req.docId,
       after: { requestId },
     });
+    // The document goes back to its owner (a stock adjustment returns to draft).
+    const hook = this.hooks.get(req.docType);
+    if (hook) await hook(tx, { ...req, status: 'cancelled' });
   }
 
   /** Pending requests the user can act on now, directly or for someone who delegated. */

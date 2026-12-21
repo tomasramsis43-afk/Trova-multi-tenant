@@ -14,7 +14,7 @@
 | # | الخطوة | الحالة | الكوميت/الملاحظة |
 |---|---|---|---|
 | 1 | قاعدة البيانات: جداول `stock_adjustments` و`stock_adjustment_lines`، RLS، قيود، منع تعديل المستند بعد الترحيل/الرفض | ✅ مدفوعة | ملف `packages/db/prisma/migrations/20261221100000_stock_adjustments/migration.sql`، نماذج في `schema.prisma`، اختبار `packages/db/test/stock-adjustments.test.ts` (5 ناجحة) |
-| 2 | الخدمة `StockAdjustmentService` + `JournalService.postSystemEntry` + ربط الموافقات + الصلاحيات | ⏳ لم تبدأ كتابة الكود | التصميم تحت |
+| 2 | الخدمة `StockAdjustmentService` + `JournalService.postSystemEntry` + ربط الموافقات + الصلاحيات | ✅ مدفوعة | `apps/api/src/inventory/stock-adjustment.service.ts`، تصدير `JournalService`، صلاحيات `inventory.adjustments.*`، وإلغاء طلب الموافقة بيرجّع المستند مسودة (hook للحالة `cancelled`). typecheck وlint نظيفين و48 اختبار قديم ناجح. اختبارات الخدمة نفسها في الخطوة 4 |
 | 3 | نقاط API (قائمة/تفاصيل/إنشاء مسودة/تعديل/حذف/ترحيل) | ⏳ | |
 | 4 | اختبارات الخدمة والـ e2e، تحديث `PLAN.md` و`docs/CHANGELOG.md`، فتح PR | ⏳ | |
 
@@ -34,7 +34,7 @@
 
 ## ثغرات معروفة لازم تتقفل
 
-1. **إلغاء طلب الموافقة**: `ApprovalsService.cancel` لا يستدعي أي hook، فالمستند يفضل `pending_approval` للأبد. الحل المقترح: إما استدعاء hook للحالة `cancelled` من الخدمة (يرجّع المستند `draft`)، أو تعديل صغير في الخدمة. نفس المشكلة موجودة أصلًا مع القيود اليدوية (`accounting.journal`) وتحتاج مراجعة.
+1. ~~إلغاء طلب الموافقة~~ اتقفلت في الخطوة 2: `ApprovalsService.cancel` بقى يستدعي hook بحالة `cancelled`. لسه: القيود اليدوية (`accounting.journal`) بتتجاهل هذه الحالة، فالقيد يفضل مسودة معلّقة بعد الإلغاء. تحتاج مراجعة منفصلة.
 2. الجرد الفعلي (Stocktake) والدفعات/التسلسلي ووحدات القياس والتقارير (تحت حد الطلب، الراكد): D3c لاحقًا.
 3. شاشات الويب للمخزون: ضمن W4 بعد اكتمال الخادم، ولازم نموذج تفاعلي يُعرض على صاحب المشروع قبل بناء أي شاشة (قاعدة الخطة 2.4).
 
