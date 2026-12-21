@@ -27,6 +27,6 @@ import { SessionGuard } from './session.guard.js';
         env.RESEND_API_KEY ? resend : memory,
     },
   ],
-  exports: [AuthService, SessionGuard],
+  exports: [AuthService, SessionGuard, Mailer, RateLimiter],
 })
 export class AuthModule {}

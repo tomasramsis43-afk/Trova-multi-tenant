@@ -50,6 +50,8 @@ model Tenant {
 
   branches    Branch[]
   memberships Membership[]
+  roles       Role[]
+  invitations Invitation[]
 
   @@map("tenants")
 }
@@ -104,9 +106,11 @@ model Membership {
   joinedAt  DateTime?        @map("joined_at") @db.Timestamptz(6)
   createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user   User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  roles  MembershipRole[]
 
+  @@unique([tenantId, id])
   @@unique([tenantId, userId])
   @@index([userId])
   @@map("memberships")
@@ -187,4 +191,82 @@ model MfaBackupCode {
 
   @@unique([userId, codeHash])
   @@map("mfa_backup_codes")
+}
+
+enum ScopeType {
+  tenant
+  branch
+}
+
+// docs/AUTHORIZATION.md. Permission keys come from the code catalogue
+// (apps/api/src/authz/permissions.ts); the database stores only keys.
+model Role {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  key       String
+  nameAr    String   @map("name_ar")
+  nameEn    String   @map("name_en")
+  isSystem  Boolean  @default(false) @map("is_system")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  permissions RolePermission[]
+  members     MembershipRole[]
+  invitations Invitation[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, key])
+  @@map("roles")
+}
+
+model RolePermission {
+  tenantId      String @map("tenant_id") @db.Uuid
+  roleId        String @map("role_id") @db.Uuid
+  permissionKey String @map("permission_key")
+
+  role Role @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([roleId, permissionKey])
+  @@index([tenantId])
+  @@map("role_permissions")
+}
+
+model MembershipRole {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  membershipId String    @map("membership_id") @db.Uuid
+  roleId       String    @map("role_id") @db.Uuid
+  scopeType    ScopeType @default(tenant) @map("scope_type")
+  // Branch id when scopeType = branch.
+  scopeId      String?   @map("scope_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  membership Membership @relation(fields: [tenantId, membershipId], references: [tenantId, id], onDelete: Cascade)
+  role       Role       @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([membershipId, roleId, scopeType, scopeId])
+  @@index([tenantId])
+  @@map("membership_roles")
+}
+
+model Invitation {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  email      String
+  roleId     String    @map("role_id") @db.Uuid
+  scopeType  ScopeType @default(tenant) @map("scope_type")
+  scopeId    String?   @map("scope_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash") @db.Char(64)
+  invitedBy  String    @map("invited_by") @db.Uuid
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  acceptedAt DateTime? @map("accepted_at") @db.Timestamptz(6)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  role   Role   @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, email])
+  @@map("invitations")
 }

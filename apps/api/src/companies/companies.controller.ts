@@ -14,6 +14,7 @@ import { SessionGuard } from '../auth/session.guard.js';
 import type { AuthedRequest } from '../auth/auth.types.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { OWNER_ROLE, SYSTEM_ROLES } from '../authz/permissions.js';
 
 // Country defaults (docs/REQUIREMENTS.md FR-CORE-01). Tax rates live in data, not here.
 const COUNTRY_DEFAULTS = {
@@ -63,8 +64,29 @@ export class CompaniesController {
         data: { tenantId, code: 'HQ', nameAr: 'المركز الرئيسي', nameEn: 'Head office' },
         select: { id: true },
       });
-      await tx.membership.create({
+      const membership = await tx.membership.create({
         data: { tenantId, userId, status: 'active', joinedAt: new Date() },
+        select: { id: true },
+      });
+      let ownerRoleId = '';
+      for (const r of SYSTEM_ROLES) {
+        const role = await tx.role.create({
+          data: { tenantId, key: r.key, nameAr: r.nameAr, nameEn: r.nameEn, isSystem: true },
+          select: { id: true },
+        });
+        if (r.permissions.length > 0) {
+          await tx.rolePermission.createMany({
+            data: r.permissions.map((permissionKey) => ({
+              tenantId,
+              roleId: role.id,
+              permissionKey,
+            })),
+          });
+        }
+        if (r.key === OWNER_ROLE) ownerRoleId = role.id;
+      }
+      await tx.membershipRole.create({
+        data: { tenantId, membershipId: membership.id, roleId: ownerRoleId, scopeType: 'tenant' },
         select: { id: true },
       });
       await tx.auditLog.create({

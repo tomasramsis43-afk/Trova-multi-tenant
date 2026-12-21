@@ -1,0 +1,338 @@
+import 'reflect-metadata';
+import { randomBytes } from 'node:crypto';
+import type { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { currentStep, totpAt } from '../src/auth/totp.js';
+import { createApp } from '../src/bootstrap.js';
+import { RateLimiter } from '../src/common/rate-limiter.js';
+import { loadEnv } from '../src/config/env.js';
+import { MemoryMailer } from '../src/mail/mailer.js';
+import { createTestDb, type TestDb } from '../../../packages/db/test/setup-db.js';
+
+let db: TestDb;
+let app: INestApplication;
+let mailer: MemoryMailer;
+
+const PASSWORD = 'correct horse battery';
+type Sess = { cookie: string; csrf: string };
+
+function tokenFromLastMail(to: string): string {
+  const mail = [...mailer.sent].reverse().find((m) => m.to === to);
+  const m = mail?.text.match(/token=([A-Za-z0-9_%-]+)/);
+  if (!m?.[1]) throw new Error(`no mail with a token for ${to}`);
+  return decodeURIComponent(m[1]);
+}
+
+function sessOf(res: request.Response): Sess {
+  const raw = res.headers['set-cookie'] as unknown as string[] | undefined;
+  const c: Record<string, string> = {};
+  for (const line of raw ?? []) {
+    const [pair] = line.split(';');
+    const [k, ...v] = pair!.split('=');
+    c[k!] = v.join('=');
+  }
+  return {
+    cookie: `trova_session=${c.trova_session}; trova_csrf=${c.trova_csrf}`,
+    csrf: c.trova_csrf!,
+  };
+}
+
+const get = (s: Sess, path: string) =>
+  request(app.getHttpServer()).get(path).set('Cookie', s.cookie);
+function send(s: Sess, method: 'post' | 'put' | 'patch' | 'delete', path: string, body?: object) {
+  const agent = request(app.getHttpServer());
+  const req = agent[method](path);
+  return req.set('Cookie', s.cookie).set('x-csrf-token', s.csrf).send(body);
+}
+
+async function signUpAndIn(email: string): Promise<Sess> {
+  const server = app.getHttpServer();
+  await request(server).post('/v1/auth/register').send({ email, password: PASSWORD }).expect(202);
+  await request(server)
+    .post('/v1/auth/verify-email')
+    .send({ token: tokenFromLastMail(email) })
+    .expect(200);
+  return sessOf(
+    await request(server).post('/v1/auth/login').send({ email, password: PASSWORD }).expect(200),
+  );
+}
+
+async function enableMfa(s: Sess): Promise<void> {
+  const setup = await send(s, 'post', '/v1/me/mfa/setup').expect(200);
+  await send(s, 'post', '/v1/me/mfa/enable', {
+    code: totpAt(setup.body.secret, currentStep()),
+  }).expect(200);
+}
+
+async function owner(
+  email: string,
+  company: string,
+): Promise<{ s: Sess; companyId: string; roles: Record<string, string> }> {
+  const s = await signUpAndIn(email);
+  const created = await send(s, 'post', '/v1/companies', {
+    legalName: company,
+    countryCode: 'SA',
+  }).expect(201);
+  await enableMfa(s);
+  const roles = await get(s, '/v1/roles').expect(200);
+  return {
+    s,
+    companyId: created.body.id,
+    roles: Object.fromEntries(
+      (roles.body as { key: string; id: string }[]).map((r) => [r.key, r.id]),
+    ),
+  };
+}
+
+/** Owner invites `email` with `roleId`; the invitee signs up and accepts. */
+async function join(o: Sess, email: string, roleId: string): Promise<Sess> {
+  await send(o, 'post', '/v1/invitations', { email, roleId, scopeType: 'tenant' }).expect(201);
+  const token = tokenFromLastMail(email);
+  const s = await signUpAndIn(email);
+  await send(s, 'post', '/v1/invitations/accept', { token }).expect(200);
+  return s;
+}
+
+beforeAll(async () => {
+  db = await createTestDb();
+  app = await createApp(
+    loadEnv({
+      NODE_ENV: 'test',
+      DATABASE_URL: db.appUrl,
+      FIELD_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
+    }),
+  );
+  await app.init();
+  mailer = app.get(MemoryMailer);
+}, 120_000);
+
+afterAll(async () => {
+  await app?.close();
+  await db?.drop();
+});
+
+beforeEach(() => {
+  mailer.sent.length = 0;
+  app.get(RateLimiter).clear();
+});
+
+describe('owner and system roles', () => {
+  it('the owner must turn on MFA before managing the company', async () => {
+    const s = await signUpAndIn('nomfa@example.com');
+    await send(s, 'post', '/v1/companies', { legalName: 'No MFA Co', countryCode: 'EG' }).expect(
+      201,
+    );
+    const blocked = await get(s, '/v1/roles');
+    expect(blocked.status).toBe(403);
+    expect(blocked.body.code).toBe('MFA_SETUP_REQUIRED');
+
+    await enableMfa(s);
+    const roles = await get(s, '/v1/roles').expect(200);
+    const keys = (roles.body as { key: string; isSystem: boolean }[]).map((r) => r.key).sort();
+    expect(keys).toEqual(['auditor', 'owner']);
+  });
+
+  it('a route needing a company answers NO_ACTIVE_COMPANY without one', async () => {
+    const s = await signUpAndIn('nocompany@example.com');
+    const res = await get(s, '/v1/members');
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('NO_ACTIVE_COMPANY');
+  });
+
+  it('system roles cannot be edited or deleted', async () => {
+    const o = await owner('sys-owner@example.com', 'Sys Co');
+    expect(
+      (await send(o.s, 'patch', `/v1/roles/${o.roles.auditor}`, { nameEn: 'X' })).body.code,
+    ).toBe('SYSTEM_ROLE_LOCKED');
+    expect((await send(o.s, 'delete', `/v1/roles/${o.roles.owner}`)).status).toBe(403);
+  });
+});
+
+describe('invitations', () => {
+  it('only the invited email can accept, and a link works once', async () => {
+    const o = await owner('inv-owner@example.com', 'Invite Co');
+    await send(o.s, 'post', '/v1/invitations', {
+      email: 'Emp@Example.com',
+      roleId: o.roles.auditor,
+      scopeType: 'tenant',
+    }).expect(201);
+    const token = tokenFromLastMail('emp@example.com');
+
+    const stranger = await signUpAndIn('stranger@example.com');
+    const wrong = await send(stranger, 'post', '/v1/invitations/accept', { token });
+    expect(wrong.status).toBe(400);
+    expect(wrong.body.code).toBe('INVITATION_INVALID');
+
+    const emp = await signUpAndIn('emp@example.com');
+    const ok = await send(emp, 'post', '/v1/invitations/accept', { token }).expect(200);
+    expect(ok.body.companyId).toBe(o.companyId);
+    await send(emp, 'post', '/v1/invitations/accept', { token }).expect(400);
+
+    const members = await get(emp, '/v1/members').expect(200);
+    expect((members.body as { email: string }[]).map((m) => m.email).sort()).toEqual([
+      'emp@example.com',
+      'inv-owner@example.com',
+    ]);
+  });
+
+  it('a revoked invitation cannot be used', async () => {
+    const o = await owner('rev-owner@example.com', 'Revoke Co');
+    const inv = await send(o.s, 'post', '/v1/invitations', {
+      email: 'late@example.com',
+      roleId: o.roles.auditor,
+      scopeType: 'tenant',
+    }).expect(201);
+    const token = tokenFromLastMail('late@example.com');
+    await send(o.s, 'delete', `/v1/invitations/${inv.body.id}`).expect(204);
+    const late = await signUpAndIn('late@example.com');
+    await send(late, 'post', '/v1/invitations/accept', { token }).expect(400);
+  });
+});
+
+describe('permissions', () => {
+  it('a view-only member cannot invite, manage members or create roles', async () => {
+    const o = await owner('perm-owner@example.com', 'Perm Co');
+    const viewer = await join(o.s, 'viewer@example.com', o.roles.auditor!);
+    const inv = await send(viewer, 'post', '/v1/invitations', {
+      email: 'x@example.com',
+      roleId: o.roles.auditor,
+      scopeType: 'tenant',
+    });
+    expect(inv.status).toBe(403);
+    expect(inv.body).toMatchObject({ code: 'PERMISSION_DENIED', permission: 'members.invite' });
+    expect(
+      (
+        await send(viewer, 'post', '/v1/roles', {
+          key: 'x',
+          nameAr: 'x',
+          nameEn: 'x',
+          permissions: [],
+        })
+      ).status,
+    ).toBe(403);
+  });
+
+  it('nobody hands out a permission they lack, and only an owner makes an owner', async () => {
+    const o = await owner('hr-owner@example.com', 'HR Co');
+    const unknown = await send(o.s, 'post', '/v1/roles', {
+      key: 'bad',
+      nameAr: 'خطأ',
+      nameEn: 'Bad',
+      permissions: ['everything.all'],
+    });
+    expect(unknown.status).toBe(400);
+
+    const hrRole = await send(o.s, 'post', '/v1/roles', {
+      key: 'hr',
+      nameAr: 'موارد بشرية',
+      nameEn: 'HR',
+      permissions: ['members.view', 'members.invite', 'members.manage', 'roles.view'],
+    }).expect(201);
+    const hr = await join(o.s, 'hr@example.com', hrRole.body.id);
+    const emp = await join(o.s, 'hr-emp@example.com', hrRole.body.id);
+    const members = (await get(hr, '/v1/members').expect(200)).body as {
+      id: string;
+      email: string;
+    }[];
+    const empId = members.find((m) => m.email === 'hr-emp@example.com')!.id;
+
+    const toOwner = await send(hr, 'put', `/v1/members/${empId}/roles`, {
+      roles: [{ roleId: o.roles.owner, scopeType: 'tenant' }],
+    });
+    expect(toOwner.body.code).toBe('ONLY_OWNER_CAN_GRANT_OWNER');
+
+    const toAuditor = await send(hr, 'put', `/v1/members/${empId}/roles`, {
+      roles: [{ roleId: o.roles.auditor, scopeType: 'tenant' }],
+    });
+    expect(toAuditor.status).toBe(403);
+    expect(toAuditor.body.code).toBe('CANNOT_GRANT_PERMISSION');
+
+    const inviteOwner = await send(hr, 'post', '/v1/invitations', {
+      email: 'boss@example.com',
+      roleId: o.roles.owner,
+      scopeType: 'tenant',
+    });
+    expect(inviteOwner.body.code).toBe('ONLY_OWNER_CAN_GRANT_OWNER');
+
+    // A branch that is not this company's is refused.
+    const badBranch = await send(o.s, 'put', `/v1/members/${empId}/roles`, {
+      roles: [
+        {
+          roleId: o.roles.auditor,
+          scopeType: 'branch',
+          scopeId: '00000000-0000-7000-8000-000000000000',
+        },
+      ],
+    });
+    expect(badBranch.body.code).toBe('BRANCH_NOT_FOUND');
+    void emp;
+
+    // HR cannot strip or disable the owner.
+    const ownerId = members.find((m) => m.email === 'hr-owner@example.com')!.id;
+    const strip = await send(hr, 'put', `/v1/members/${ownerId}/roles`, {
+      roles: [{ roleId: hrRole.body.id, scopeType: 'tenant' }],
+    });
+    expect(strip.body.code).toBe('ONLY_OWNER_CAN_CHANGE_OWNER');
+    const off = await send(hr, 'post', `/v1/members/${ownerId}/disable`);
+    expect(off.body.code).toBe('ONLY_OWNER_CAN_CHANGE_OWNER');
+  });
+
+  it('the company always keeps an owner', async () => {
+    const o = await owner('last-owner@example.com', 'Last Co');
+    const me = (await get(o.s, '/v1/members').expect(200)).body as { id: string }[];
+    const myId = me[0]!.id;
+    const demote = await send(o.s, 'put', `/v1/members/${myId}/roles`, {
+      roles: [{ roleId: o.roles.auditor, scopeType: 'tenant' }],
+    });
+    expect(demote.status).toBe(409);
+    expect(demote.body.code).toBe('LAST_OWNER');
+    expect((await send(o.s, 'post', `/v1/members/${myId}/disable`)).body.code).toBe(
+      'CANNOT_DISABLE_SELF',
+    );
+  });
+
+  it('a disabled member loses access at once', async () => {
+    const o = await owner('dis-owner@example.com', 'Disable Co');
+    const emp = await join(o.s, 'dis-emp@example.com', o.roles.auditor!);
+    await get(emp, '/v1/members').expect(200);
+    const list = (await get(o.s, '/v1/members').expect(200)).body as {
+      id: string;
+      email: string;
+    }[];
+    const empId = list.find((m) => m.email === 'dis-emp@example.com')!.id;
+    await send(o.s, 'post', `/v1/members/${empId}/disable`).expect(200);
+    const after = await get(emp, '/v1/members');
+    expect(after.status).toBe(403);
+    expect(after.body.code).toBe('NOT_A_MEMBER');
+  });
+});
+
+describe('isolation between companies', () => {
+  it("one company cannot see or change another company's members, roles or invitations", async () => {
+    const a = await owner('iso-a@example.com', 'Iso A');
+    const b = await owner('iso-b@example.com', 'Iso B');
+    const aMember = ((await get(a.s, '/v1/members').expect(200)).body as { id: string }[])[0]!.id;
+    const aInv = await send(a.s, 'post', '/v1/invitations', {
+      email: 'iso-x@example.com',
+      roleId: a.roles.auditor,
+      scopeType: 'tenant',
+    }).expect(201);
+
+    const bMembers = (await get(b.s, '/v1/members').expect(200)).body as { email: string }[];
+    expect(bMembers.map((m) => m.email)).toEqual(['iso-b@example.com']);
+    expect((await get(b.s, '/v1/invitations').expect(200)).body).toEqual([]);
+
+    await send(b.s, 'put', `/v1/members/${aMember}/roles`, {
+      roles: [{ roleId: b.roles.auditor, scopeType: 'tenant' }],
+    }).expect(404);
+    await send(b.s, 'delete', `/v1/invitations/${aInv.body.id}`).expect(404);
+    await send(b.s, 'patch', `/v1/roles/${a.roles.auditor}`, { nameEn: 'hijack' }).expect(404);
+    // B cannot invite into its own company with A's role.
+    await send(b.s, 'post', '/v1/invitations', {
+      email: 'iso-y@example.com',
+      roleId: a.roles.auditor,
+      scopeType: 'tenant',
+    }).expect(400);
+  });
+});
