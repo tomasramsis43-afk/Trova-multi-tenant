@@ -103,4 +103,10 @@ describe('allocate', () => {
       ),
     );
   });
+
+  it('compares exact decimals', () => {
+    expect(compare('10000.00', '10000')).toBe(0);
+    expect(compare('0.1', '0.10000000000000001')).toBe(-1);
+    expect(compare('-5', '-6')).toBe(1);
+  });
 });

@@ -422,3 +422,105 @@ model Notification {
   @@index([tenantId, userId, createdAt])
   @@map("notifications")
 }
+
+// docs/REQUIREMENTS.md FR-CORE-10: approvals set up by each company.
+enum ApprovalStatus {
+  pending
+  approved
+  rejected
+  cancelled
+}
+
+model ApprovalPolicy {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  docType    String   @map("doc_type")
+  name       String
+  // Lower runs first; the first active policy whose conditions all match applies.
+  priority   Int      @default(100)
+  // [{ field, op, value }], checked by the API (apps/api/src/approvals/conditions.ts).
+  conditions Json     @default("[]")
+  isActive   Boolean  @default(true) @map("is_active")
+  version    Int      @default(1)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  levels ApprovalLevel[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, docType, priority])
+  @@map("approval_policies")
+}
+
+model ApprovalLevel {
+  id           String @id @default(uuid(7)) @db.Uuid
+  tenantId     String @map("tenant_id") @db.Uuid
+  policyId     String @map("policy_id") @db.Uuid
+  level        Int
+  // role or user
+  approverType String @map("approver_type")
+  approverId   String @map("approver_id") @db.Uuid
+  minApprovals Int    @default(1) @map("min_approvals")
+
+  policy ApprovalPolicy @relation(fields: [tenantId, policyId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([policyId, level])
+  @@index([tenantId])
+  @@map("approval_levels")
+}
+
+model ApprovalRequest {
+  id           String         @id @default(uuid(7)) @db.Uuid
+  tenantId     String         @map("tenant_id") @db.Uuid
+  docType      String         @map("doc_type")
+  docId        String         @map("doc_id")
+  policyId     String         @map("policy_id") @db.Uuid
+  // The levels as they were when the request was made; later policy edits do not change it.
+  levels       Json
+  facts        Json
+  status       ApprovalStatus @default(pending)
+  currentLevel Int            @default(1) @map("current_level")
+  requestedBy  String         @map("requested_by") @db.Uuid
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  decidedAt    DateTime?      @map("decided_at") @db.Timestamptz(6)
+
+  actions ApprovalAction[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status])
+  @@index([tenantId, docType, docId])
+  @@map("approval_requests")
+}
+
+model ApprovalAction {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  requestId  String   @map("request_id") @db.Uuid
+  level      Int
+  actorId    String   @map("actor_id") @db.Uuid
+  // Set when the actor acted for someone who delegated to them.
+  onBehalfOf String?  @map("on_behalf_of") @db.Uuid
+  decision   String
+  comment    String?
+  at         DateTime @default(now()) @db.Timestamptz(6)
+
+  request ApprovalRequest @relation(fields: [tenantId, requestId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([requestId, actorId])
+  @@index([tenantId])
+  @@map("approval_actions")
+}
+
+model ApprovalDelegation {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  fromUser  String    @map("from_user") @db.Uuid
+  toUser    String    @map("to_user") @db.Uuid
+  startsAt  DateTime  @map("starts_at") @db.Timestamptz(6)
+  endsAt    DateTime  @map("ends_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([tenantId, toUser])
+  @@map("approval_delegations")
+}

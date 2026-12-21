@@ -47,6 +47,9 @@ importers:
       '@trova/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@trova/money':
+        specifier: workspace:*
+        version: link:../../packages/money
       cookie-parser:
         specifier: 1.4.7
         version: 1.4.7
