@@ -156,7 +156,7 @@ async function team(): Promise<Team> {
     members.map((m) => [m.email.split('@')[0]!.replace(/\d+$/, ''), m.userId]),
   );
   const policy = await send(o.s, 'post', '/v1/approval-policies', {
-    docType: 'sales.invoice',
+    docType: 'purchases.invoice',
     name: 'Big invoices',
     conditions: [{ field: 'amount', op: 'gte', value: '10000' }],
     levels: [
@@ -173,7 +173,7 @@ async function submit(t: Team, docId: string, amount: string) {
   return prisma.forContext({ tenantId: t.o.companyId, userId: t.ids['ap-req']! }, (tx) =>
     svc.submit(tx, {
       tenantId: t.o.companyId,
-      docType: 'sales.invoice',
+      docType: 'purchases.invoice',
       docId,
       facts: { amount, currency: 'SAR' },
       requestedBy: t.ids['ap-req']!,
@@ -188,7 +188,7 @@ describe('approval policies', () => {
   it('checks the approvers and who may manage policies', async () => {
     const t = await team();
     const bad = await send(t.o.s, 'post', '/v1/approval-policies', {
-      docType: 'sales.invoice',
+      docType: 'purchases.invoice',
       name: 'x',
       levels: [{ approverType: 'role', approverId: '00000000-0000-7000-8000-000000000000' }],
     });
@@ -201,7 +201,7 @@ describe('approval policies', () => {
     expect(
       (
         await send(t.m1, 'post', '/v1/approval-policies', {
-          docType: 'sales.invoice',
+          docType: 'purchases.invoice',
           name: 'x',
           levels: [{ approverType: 'user', approverId: t.ids['ap-cfo'] }],
         })

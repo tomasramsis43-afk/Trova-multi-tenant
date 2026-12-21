@@ -1,0 +1,317 @@
+import 'reflect-metadata';
+import { randomBytes } from 'node:crypto';
+import type { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { currentStep, totpAt } from '../src/auth/totp.js';
+import { createApp } from '../src/bootstrap.js';
+import { RateLimiter } from '../src/common/rate-limiter.js';
+import { loadEnv } from '../src/config/env.js';
+import { MemoryMailer } from '../src/mail/mailer.js';
+import { createTestDb, type TestDb } from '../../../packages/db/test/setup-db.js';
+
+let db: TestDb;
+let app: INestApplication;
+let mailer: MemoryMailer;
+
+const PASSWORD = 'correct horse battery';
+type Sess = { cookie: string; csrf: string };
+
+function tokenFromLastMail(to: string): string {
+  const mail = [...mailer.sent].reverse().find((m) => m.to === to);
+  const m = mail?.text.match(/token=([A-Za-z0-9_%-]+)/);
+  if (!m?.[1]) throw new Error(`no mail with a token for ${to}`);
+  return decodeURIComponent(m[1]);
+}
+
+function sessOf(res: request.Response): Sess {
+  const raw = res.headers['set-cookie'] as unknown as string[] | undefined;
+  const c: Record<string, string> = {};
+  for (const line of raw ?? []) {
+    const [pair] = line.split(';');
+    const [k, ...v] = pair!.split('=');
+    c[k!] = v.join('=');
+  }
+  return {
+    cookie: `trova_session=${c.trova_session}; trova_csrf=${c.trova_csrf}`,
+    csrf: c.trova_csrf!,
+  };
+}
+
+const get = (s: Sess, path: string) =>
+  request(app.getHttpServer()).get(path).set('Cookie', s.cookie);
+function send(s: Sess, method: 'post' | 'put' | 'patch' | 'delete', path: string, body?: object) {
+  const agent = request(app.getHttpServer());
+  const req = agent[method](path);
+  return req.set('Cookie', s.cookie).set('x-csrf-token', s.csrf).send(body);
+}
+
+async function signUpAndIn(email: string): Promise<Sess> {
+  const server = app.getHttpServer();
+  await request(server).post('/v1/auth/register').send({ email, password: PASSWORD }).expect(202);
+  await request(server)
+    .post('/v1/auth/verify-email')
+    .send({ token: tokenFromLastMail(email) })
+    .expect(200);
+  return sessOf(
+    await request(server).post('/v1/auth/login').send({ email, password: PASSWORD }).expect(200),
+  );
+}
+
+async function enableMfa(s: Sess): Promise<void> {
+  const setup = await send(s, 'post', '/v1/me/mfa/setup').expect(200);
+  await send(s, 'post', '/v1/me/mfa/enable', {
+    code: totpAt(setup.body.secret, currentStep()),
+  }).expect(200);
+}
+
+async function ownerOf(
+  email: string,
+  company: string,
+): Promise<{ s: Sess; companyId: string; roles: Record<string, string> }> {
+  const s = await signUpAndIn(email);
+  const created = await send(s, 'post', '/v1/companies', {
+    legalName: company,
+    countryCode: 'SA',
+  }).expect(201);
+  await enableMfa(s);
+  const roles = await get(s, '/v1/roles').expect(200);
+  return {
+    s,
+    companyId: created.body.id,
+    roles: Object.fromEntries(
+      (roles.body as { key: string; id: string }[]).map((r) => [r.key, r.id]),
+    ),
+  };
+}
+
+beforeAll(async () => {
+  db = await createTestDb();
+  app = await createApp(
+    loadEnv({
+      NODE_ENV: 'test',
+      DATABASE_URL: db.appUrl,
+      FIELD_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
+    }),
+  );
+  await app.init();
+  mailer = app.get(MemoryMailer);
+}, 120_000);
+
+afterAll(async () => {
+  await app?.close();
+  await db?.drop();
+});
+
+beforeEach(() => {
+  mailer.sent.length = 0;
+  app.get(RateLimiter).clear();
+});
+
+async function join(o: Sess, email: string, roleId: string): Promise<Sess> {
+  await send(o, 'post', '/v1/invitations', { email, roleId, scopeType: 'tenant' }).expect(201);
+  const token = tokenFromLastMail(email);
+  const s = await signUpAndIn(email);
+  await send(s, 'post', '/v1/invitations/accept', { token }).expect(200);
+  return s;
+}
+
+interface Co {
+  o: Awaited<ReturnType<typeof ownerOf>>;
+  acc: Record<string, string>;
+  expense: string;
+  branch: string;
+  wh: string;
+  itemA: string;
+  itemB: string;
+}
+
+let seq = 0;
+async function company(): Promise<Co> {
+  seq += 1;
+  const o = await ownerOf(`sale${seq}@example.com`, `Sales Co ${seq}`);
+  await send(o.s, 'post', '/v1/accounting/setup', { firstYearStart: '2027-01-01' }).expect(201);
+  const accounts = (await get(o.s, '/v1/accounting/accounts').expect(200)).body as {
+    code: string;
+    id: string;
+    type: string;
+    isPostable: boolean;
+    controlKind: string | null;
+  }[];
+  const acc = Object.fromEntries(accounts.map((a) => [a.code, a.id]));
+  const expense = accounts.find((a) => a.type === 'expense' && a.isPostable && !a.controlKind)!.id;
+  const branch = ((await get(o.s, '/v1/branches').expect(200)).body as { id: string }[])[0]!.id;
+  const wh = (
+    await send(o.s, 'post', '/v1/inventory/warehouses', {
+      branchId: branch,
+      code: 'MAIN',
+      nameAr: 'الرئيسي',
+      nameEn: 'Main',
+    }).expect(201)
+  ).body.id as string;
+  const mk = async (sku: string) =>
+    (
+      await send(o.s, 'post', '/v1/inventory/items', {
+        sku,
+        nameAr: sku,
+        nameEn: sku,
+        baseUnit: 'pcs',
+      }).expect(201)
+    ).body.id as string;
+  return { o, acc, expense, branch, wh, itemA: await mk('A'), itemB: await mk('B') };
+}
+
+async function setup() {
+  const c = await company();
+  const s = c.o.s;
+  const accounts = (await get(s, '/v1/accounting/accounts').expect(200)).body as {
+    id: string;
+    type: string;
+    isPostable: boolean;
+    controlKind: string | null;
+  }[];
+  const revenue = accounts.find((a) => a.type === 'revenue' && a.isPostable && !a.controlKind)!.id;
+  await send(s, 'put', '/v1/sales/settings', {
+    revenueAccountId: revenue,
+    returnsAccountId: revenue,
+    cogsAccountId: c.expense,
+  }).expect(200);
+  const tax = (
+    await send(s, 'post', '/v1/sales/tax-codes', {
+      code: 'S15',
+      nameAr: 'أساسية',
+      nameEn: 'Standard',
+      rate: '15',
+      category: 'S',
+    }).expect(201)
+  ).body.id as string;
+  const customer = (
+    await send(s, 'post', '/v1/sales/customers', {
+      code: 'C1',
+      nameAr: 'عميل',
+      nameEn: 'Customer',
+      paymentTermsDays: 30,
+      creditLimit: '200',
+    }).expect(201)
+  ).body.id as string;
+  const opening = (
+    await send(s, 'post', '/v1/inventory/adjustments', {
+      kind: 'opening',
+      warehouseId: c.wh,
+      date: '2027-01-05',
+      offsetAccountId: c.acc['3101'],
+      lines: [{ itemId: c.itemA, qty: '10', unitCost: '5' }],
+    }).expect(201)
+  ).body.id;
+  await send(s, 'post', `/v1/inventory/adjustments/${opening}/post`).expect(200);
+  const invoice = (qty: string, unitPrice = '20', itemId = c.itemA) => ({
+    customerId: customer,
+    warehouseId: c.wh,
+    date: '2027-01-10',
+    lines: [{ itemId, qty, unitPrice, taxCodeId: tax }],
+  });
+  const draft = async (body: object) =>
+    (await send(s, 'post', '/v1/sales/invoices', body).expect(201)).body.id as string;
+  return { ...c, s, customer, revenue, tax, invoice, draft };
+}
+
+async function stockQty(s: Sess, itemId: string) {
+  const rows = (await get(s, `/v1/inventory/stock?itemId=${itemId}`).expect(200)).body;
+  return rows[0]?.qty ?? '0';
+}
+
+describe('sales invoices', () => {
+  it('posting issues stock and writes one balanced entry', async () => {
+    const c = await setup();
+    const id = await c.draft(c.invoice('4'));
+    const res = await send(c.s, 'post', `/v1/sales/invoices/${id}/post`).expect(200);
+    expect(res.body.number).toMatch(/^INV-.+-2027-000001$/);
+
+    const doc = (await get(c.s, `/v1/sales/invoices/${id}`).expect(200)).body;
+    expect(doc).toMatchObject({ netTotal: '80', taxTotal: '12', total: '92' });
+    expect(doc.dueDate).toBe('2027-02-09');
+    const je = (await get(c.s, `/v1/accounting/journal/${doc.journalEntryId}`).expect(200)).body;
+    const by = je.lines.map((l: { debitBase: string; creditBase: string }) => [
+      l.debitBase,
+      l.creditBase,
+    ]);
+    expect(by).toEqual([
+      ['92.00', '0.00'],
+      ['0.00', '80.00'],
+      ['0.00', '12.00'],
+      ['20.00', '0.00'],
+      ['0.00', '20.00'],
+    ]);
+    expect(await stockQty(c.s, c.itemA)).toBe('6');
+
+    const again = await send(c.s, 'post', `/v1/sales/invoices/${id}/post`);
+    expect(again.status).toBe(409);
+    await send(c.s, 'delete', `/v1/sales/invoices/${id}`).expect(409);
+  });
+
+  it('refuses a sale over the credit limit and leaves nothing behind', async () => {
+    const c = await setup();
+    const first = await c.draft(c.invoice('4'));
+    await send(c.s, 'post', `/v1/sales/invoices/${first}/post`).expect(200);
+    const second = await c.draft(c.invoice('5'));
+    const res = await send(c.s, 'post', `/v1/sales/invoices/${second}/post`);
+    expect(res.body.code).toBe('CREDIT_LIMIT_EXCEEDED');
+    expect(await stockQty(c.s, c.itemA)).toBe('6');
+  });
+
+  it('refuses a sale without enough stock and uses no number', async () => {
+    const c = await setup();
+    const big = await c.draft(c.invoice('11', '1'));
+    const res = await send(c.s, 'post', `/v1/sales/invoices/${big}/post`);
+    expect(res.status).toBe(409);
+    expect(await stockQty(c.s, c.itemA)).toBe('10');
+    const ok = await c.draft(c.invoice('1'));
+    const posted = await send(c.s, 'post', `/v1/sales/invoices/${ok}/post`).expect(200);
+    expect(posted.body.number).toMatch(/000001$/);
+  });
+
+  it('checks what the invoice says before it is saved', async () => {
+    const c = await setup();
+    const bad = async (body: object, code: string) => {
+      const res = await send(c.s, 'post', '/v1/sales/invoices', body);
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe(code);
+    };
+    await bad(c.invoice('0'), 'QTY_INVALID');
+    await bad(c.invoice('1', '0'), 'ZERO_VALUE_INVOICE');
+    const line = c.invoice('1').lines[0]!;
+    await bad({ ...c.invoice('1'), lines: [{ ...line, discount: '21' }] }, 'DISCOUNT_TOO_LARGE');
+  });
+
+  it('another company cannot see or post the invoice', async () => {
+    const a = await setup();
+    const id = await a.draft(a.invoice('1'));
+    const b = await setup();
+    await get(b.s, `/v1/sales/invoices/${id}`).expect(404);
+    await send(b.s, 'post', `/v1/sales/invoices/${id}/post`).expect(404);
+  });
+
+  it('a large invoice waits for approval, then posts when approved', async () => {
+    const c = await setup();
+    const roles = c.o.roles;
+    const manager = roles.company_admin ?? Object.values(roles)[0]!;
+    const approver = await join(c.s, `approver-${seq}@example.com`, manager);
+    await enableMfa(approver);
+    await send(c.s, 'post', '/v1/approval-policies', {
+      docType: 'sales.invoice',
+      name: 'Big sales',
+      conditions: [{ field: 'amount', op: 'gte', value: '50' }],
+      levels: [{ approverType: 'role', approverId: manager }],
+    }).expect(201);
+    const id = await c.draft(c.invoice('4'));
+    const res = await send(c.s, 'post', `/v1/sales/invoices/${id}/post`).expect(200);
+    expect(res.body.status).toBe('pending_approval');
+    expect(await stockQty(c.s, c.itemA)).toBe('10');
+    await send(approver, 'post', `/v1/approvals/requests/${res.body.requestId}/approve`, {}).expect(
+      200,
+    );
+    const doc = (await get(c.s, `/v1/sales/invoices/${id}`).expect(200)).body;
+    expect(doc.status).toBe('posted');
+    expect(await stockQty(c.s, c.itemA)).toBe('6');
+  });
+});
