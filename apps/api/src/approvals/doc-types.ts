@@ -20,6 +20,12 @@ export const DOC_TYPES: readonly DocTypeDef[] = [
     nameAr: 'فاتورة مشتريات',
     nameEn: 'Purchase invoice',
   },
+  {
+    key: 'purchases.return',
+    module: 'purchases',
+    nameAr: 'مرتجع مشتريات',
+    nameEn: 'Purchase return',
+  },
   { key: 'payments.payment', module: 'accounting', nameAr: 'سند صرف', nameEn: 'Payment' },
   { key: 'accounting.journal', module: 'accounting', nameAr: 'قيد يومية', nameEn: 'Journal entry' },
   {

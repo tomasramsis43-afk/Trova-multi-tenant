@@ -9,17 +9,26 @@ import { PaymentService } from './payment.service.js';
 import { PaymentsController } from './payments.controller.js';
 import { PurchaseInvoiceService } from './purchase-invoice.service.js';
 import { PurchaseInvoicesController } from './purchase-invoices.controller.js';
+import { PurchaseReturnService } from './purchase-return.service.js';
+import { PurchaseReturnsController } from './purchase-returns.controller.js';
 import { PurchaseSettingsController } from './purchase-settings.controller.js';
 import { SuppliersController } from './suppliers.controller.js';
 
 @Module({
   imports: [AuthModule, AccountingModule, ApprovalsModule, InventoryModule],
   controllers: [
+    PurchaseReturnsController,
     SuppliersController,
     PurchaseInvoicesController,
     PurchaseSettingsController,
     PaymentsController,
   ],
-  providers: [PaymentService, PurchaseInvoiceService, AuthzService, PermissionGuard],
+  providers: [
+    PurchaseReturnService,
+    PaymentService,
+    PurchaseInvoiceService,
+    AuthzService,
+    PermissionGuard,
+  ],
 })
 export class PurchasesModule {}
