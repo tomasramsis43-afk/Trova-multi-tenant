@@ -185,6 +185,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Record customer receipts',
   },
   {
+    key: 'sales.receipts.reverse',
+    module: 'sales',
+    nameAr: 'عكس سندات القبض',
+    nameEn: 'Reverse customer receipts',
+  },
+  {
     key: 'sales.settings.manage',
     module: 'sales',
     nameAr: 'إعدادات المبيعات والضريبة',

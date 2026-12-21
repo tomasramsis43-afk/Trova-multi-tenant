@@ -42,6 +42,14 @@ const ReceiptBody = z.strictObject({
     .default([]),
 });
 
+const AllocateBody = z.strictObject({
+  allocations: z
+    .array(z.strictObject({ invoiceId: z.string().uuid(), amount: money }))
+    .min(1)
+    .max(200),
+});
+const ReverseBody = z.strictObject({ date: DateOnly, reason: z.string().trim().min(1).max(500) });
+
 const ListQuery = z.strictObject({
   customerId: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -59,6 +67,10 @@ export class ReceiptsController {
 
   private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
     return this.prisma.forContext({ tenantId: req.auth!.tenantId!, userId: req.auth!.userId }, fn);
+  }
+
+  private ctx(req: AuthzRequest) {
+    return { tenantId: req.auth!.tenantId!, userId: req.auth!.userId };
   }
 
   @Get()
@@ -106,6 +118,7 @@ export class ReceiptsController {
           memo: true,
           journalEntryId: true,
           allocations: { select: { invoiceId: true, amount: true } },
+          reversal: { select: { date: true, reason: true, journalEntryId: true } },
         },
       }),
     );
@@ -114,6 +127,7 @@ export class ReceiptsController {
       ...d,
       date: fmt(d.date),
       amount: d.amount.toFixed(),
+      reversal: d.reversal ? { ...d.reversal, date: fmt(d.reversal.date) } : null,
       allocations: d.allocations.map((a) => ({ ...a, amount: a.amount.toFixed() })),
     };
   }
@@ -127,11 +141,38 @@ export class ReceiptsController {
     @Body(new ZodPipe(ReceiptBody)) body: z.infer<typeof ReceiptBody>,
   ) {
     return this.inTenant(req, (tx) =>
-      this.receipts.create(
-        tx,
-        { tenantId: req.auth!.tenantId!, userId: req.auth!.userId },
-        { ...body, date: toDate(body.date) },
-      ),
+      this.receipts.create(tx, this.ctx(req), { ...body, date: toDate(body.date) }),
     );
+  }
+
+  @Post(':id/allocations')
+  @HttpCode(200)
+  @RequirePermission('sales.receipts.create')
+  async allocate(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(AllocateBody)) body: z.infer<typeof AllocateBody>,
+  ) {
+    await this.inTenant(req, (tx) =>
+      this.receipts.allocate(tx, this.ctx(req), id, body.allocations),
+    );
+    return { id };
+  }
+
+  @Post(':id/reverse')
+  @HttpCode(200)
+  @RequirePermission('sales.receipts.reverse')
+  async reverse(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(ReverseBody)) body: z.infer<typeof ReverseBody>,
+  ) {
+    await this.inTenant(req, (tx) =>
+      this.receipts.reverse(tx, this.ctx(req), id, {
+        date: toDate(body.date),
+        reason: body.reason,
+      }),
+    );
+    return { id };
   }
 }

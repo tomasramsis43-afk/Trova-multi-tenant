@@ -1185,6 +1185,7 @@ model SalesReceipt {
   createdBy      String                   @map("created_by") @db.Uuid
   createdAt      DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
   allocations    SalesReceiptAllocation[]
+  reversal       SalesReceiptReversal?
 
   @@unique([tenantId, id])
   @@unique([tenantId, number])
@@ -1204,4 +1205,19 @@ model SalesReceiptAllocation {
   @@unique([receiptId, invoiceId])
   @@index([tenantId, invoiceId])
   @@map("sales_receipt_allocations")
+}
+
+model SalesReceiptReversal {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  tenantId       String       @map("tenant_id") @db.Uuid
+  receiptId      String       @map("receipt_id") @db.Uuid
+  date           DateTime     @db.Date
+  reason         String
+  journalEntryId String       @map("journal_entry_id") @db.Uuid
+  createdBy      String       @map("created_by") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  receipt        SalesReceipt @relation(fields: [tenantId, receiptId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "sales_receipt_reversals_receipt_fkey")
+
+  @@unique([tenantId, receiptId])
+  @@map("sales_receipt_reversals")
 }

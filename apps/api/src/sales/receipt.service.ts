@@ -1,4 +1,9 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
 import { add, compare, roundToCurrency, sub } from '@trova/money';
 import { JournalService } from '../accounting/journal.service.js';
@@ -187,7 +192,7 @@ export class ReceiptService {
     });
     const paid = await tx.salesReceiptAllocation.groupBy({
       by: ['invoiceId'],
-      where: { invoiceId: { in: ids } },
+      where: { invoiceId: { in: ids }, receipt: { reversal: { is: null } } },
       _sum: { amount: true },
     });
     const off = new Map(credited.map((c) => [c.invoiceId, c._sum.total?.toFixed() ?? '0']));
@@ -200,5 +205,122 @@ export class ReceiptService {
         open: sub(sub(i.total.toFixed(), off.get(i.id) ?? '0'), got.get(i.id) ?? '0'),
       }))
       .filter((i) => compare(i.open, '0') > 0);
+  }
+
+  /** Set more of an earlier advance against invoices. The ledger does not change. */
+  async allocate(
+    tx: TenantTx,
+    ctx: StockCtx,
+    id: string,
+    allocations: { invoiceId: string; amount: string }[],
+  ): Promise<void> {
+    const r = await this.lockLive(tx, id);
+    const used = add('0', ...r.allocations.map((a) => a.amount.toFixed()));
+    const left = sub(r.amount.toFixed(), used);
+    const asked = add('0', ...allocations.map((a) => a.amount));
+    if (compare(asked, left) > 0) {
+      throw new ConflictException({ code: 'ALLOCATED_MORE_THAN_RECEIVED', unallocated: left });
+    }
+    const ids = allocations.map((a) => a.invoiceId);
+    if (new Set(ids).size !== ids.length || r.allocations.some((a) => ids.includes(a.invoiceId))) {
+      throw new ConflictException({ code: 'ALREADY_ALLOCATED' });
+    }
+    for (const invoiceId of [...ids].sort()) {
+      await tx.$executeRaw`SELECT 1 FROM sales_invoices WHERE id = ${invoiceId}::uuid FOR UPDATE`;
+    }
+    const open = new Map(
+      (await this.openInvoices(tx, r.customerId, ids)).map((i) => [i.id, i.open]),
+    );
+    for (const a of allocations) {
+      const due = open.get(a.invoiceId);
+      if (due === undefined) {
+        throw new ConflictException({ code: 'INVOICE_NOT_OPEN', invoiceId: a.invoiceId });
+      }
+      if (compare(a.amount, '0') <= 0) throw new BadRequestException({ code: 'AMOUNT_INVALID' });
+      if (compare(a.amount, due) > 0) {
+        throw new ConflictException({ code: 'ALLOCATION_EXCEEDS_OPEN', open: due });
+      }
+    }
+    await tx.salesReceiptAllocation.createMany({
+      data: allocations.map((a) => ({ ...a, tenantId: ctx.tenantId, receiptId: id })),
+    });
+    await writeAudit(tx, {
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'sales.receipt.allocate',
+      entity: 'sales_receipt',
+      entityId: id,
+      after: { allocations },
+    });
+  }
+
+  /** Bounced cheque or a mistake: the money comes off again and the invoices reopen. */
+  async reverse(
+    tx: TenantTx,
+    ctx: StockCtx,
+    id: string,
+    input: { date: Date; reason: string },
+  ): Promise<void> {
+    const r = await this.lockLive(tx, id);
+    if (input.date < r.date) throw new BadRequestException({ code: 'REVERSAL_BEFORE_RECEIPT' });
+    const entry = await this.journal.postSystemEntry(tx, ctx, {
+      date: input.date,
+      branchId: r.branchId,
+      sourceType: 'sales.receipt_reversal',
+      sourceId: id,
+      memo: input.reason,
+      lines: [
+        {
+          accountId: await controlAccount(tx, 'ar'),
+          debit: r.amount.toFixed(),
+          partyType: 'customer',
+          partyId: r.customerId,
+          description: 'Receipt reversal',
+        },
+        { accountId: r.accountId, credit: r.amount.toFixed(), description: 'Receipt reversal' },
+      ],
+    });
+    await tx.salesReceiptReversal.create({
+      data: {
+        ...input,
+        tenantId: ctx.tenantId,
+        receiptId: id,
+        journalEntryId: entry.id,
+        createdBy: ctx.userId,
+      },
+      select: { id: true },
+    });
+    await writeAudit(tx, {
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'sales.receipt.reverse',
+      entity: 'sales_receipt',
+      entityId: id,
+      after: { reason: input.reason, journalNumber: entry.number },
+    });
+  }
+
+  /** Locks the customer (receipts have no UPDATE right to lock them) and returns a live receipt. */
+  private async lockLive(tx: TenantTx, id: string) {
+    const first = await tx.salesReceipt.findUnique({
+      where: { id },
+      select: { customerId: true },
+    });
+    if (!first) throw new NotFoundException({ code: 'RECEIPT_NOT_FOUND' });
+    await tx.$executeRaw`SELECT 1 FROM customers WHERE id = ${first.customerId}::uuid FOR UPDATE`;
+    const r = await tx.salesReceipt.findUniqueOrThrow({
+      where: { id },
+      select: {
+        customerId: true,
+        branchId: true,
+        accountId: true,
+        date: true,
+        amount: true,
+        allocations: { select: { invoiceId: true, amount: true } },
+        reversal: { select: { id: true } },
+      },
+    });
+    if (r.reversal) throw new ConflictException({ code: 'RECEIPT_REVERSED' });
+    return r;
   }
 }
