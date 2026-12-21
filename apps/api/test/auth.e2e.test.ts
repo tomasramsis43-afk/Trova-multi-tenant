@@ -325,7 +325,9 @@ describe('two-step sign-in (MFA)', () => {
       .set('x-csrf-token', s2.csrf)
       .send({ code: backup })
       .expect(200);
-    await request(server).get('/v1/me').set('Cookie', s2.cookie).expect(200);
+    const me = await request(server).get('/v1/me').set('Cookie', s2.cookie).expect(200);
+    expect(me.body.user.mfaEnabled).toBe(true);
+    expect(me.body.user).not.toHaveProperty('mfaEnabledAt');
 
     const login3 = await request(server)
       .post('/v1/auth/login')

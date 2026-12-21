@@ -94,6 +94,8 @@ Trova/
 | `owner.<trova-domain>` | لوحة المالك (خلف IP allowlist + MFA) |
 | `status.<trova-domain>` | صفحة حالة الخدمة |
 
+**[منفذ في W1]** المتصفح يكلّم أصلًا واحدًا فقط هو `app.<trova-domain>`. الواجهة تُمرّر كل طلب `/v1/*` إلى الخادم (إعداد `API_ORIGIN` وقت البناء في `apps/web/next.config.ts`). السبب: كوكي الجلسة تبقى من نفس الموقع (SameSite=Lax يعمل)، وكوكي CSRF مقروءة للواجهة، ولا حاجة لـ CORS في المتصفح.
+
 ## 8. الاستضافة أثناء التطوير **[مقترح، غير معتمد]**
 
 - الواجهة على Cloudflare (Next.js عبر محول OpenNext لـ Cloudflare **[يُتحقق منه في المرحلة B]**).

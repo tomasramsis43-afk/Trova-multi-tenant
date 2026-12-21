@@ -146,7 +146,7 @@ describe('notifications', () => {
     expect(mine.body.unreadCount).toBe(1);
     expect(mine.body.items[0]).toMatchObject({
       kind: 'member.joined',
-      link: '/members',
+      link: '/settings/members',
       readAt: null,
     });
     expect(mine.body.items[0].bodyEn).toContain('notify-emp@example.com');

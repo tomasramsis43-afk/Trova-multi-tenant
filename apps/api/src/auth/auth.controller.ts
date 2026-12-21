@@ -162,7 +162,7 @@ export class AuthController {
     return this.prisma.forUser(userId, async (tx) => {
       const user = await tx.user.findUniqueOrThrow({
         where: { id: userId },
-        select: { id: true, email: true, phone: true, emailVerifiedAt: true },
+        select: { id: true, email: true, phone: true, emailVerifiedAt: true, mfaEnabledAt: true },
       });
       const memberships = await tx.membership.findMany({
         where: { userId, status: 'active' },
@@ -171,8 +171,9 @@ export class AuthController {
         },
         orderBy: { createdAt: 'asc' },
       });
+      const { mfaEnabledAt, ...rest } = user;
       return {
-        user,
+        user: { ...rest, mfaEnabled: Boolean(mfaEnabledAt) },
         companies: memberships.map((m) => m.tenant),
         activeCompanyId: tenantId,
       };

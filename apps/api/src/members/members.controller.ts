@@ -501,7 +501,7 @@ export class MembersController {
         titleEn: 'A new user joined',
         bodyAr: `${me.email} قبل الدعوة وانضم للشركة.`,
         bodyEn: `${me.email} accepted the invitation and joined.`,
-        link: '/members',
+        link: '/settings/members',
         email: true,
       });
     });

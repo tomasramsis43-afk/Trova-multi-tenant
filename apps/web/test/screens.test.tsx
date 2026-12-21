@@ -1,0 +1,194 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const nav = vi.hoisted(() => ({
+  replace: vi.fn(),
+  push: vi.fn(),
+  path: '/',
+  params: new URLSearchParams(),
+}));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: nav.replace, push: nav.push }),
+  usePathname: () => nav.path,
+  useSearchParams: () => nav.params,
+}));
+
+import LoginPage from '../app/(public)/login/page';
+import { Dock } from '../components/shell/dock';
+import { loadSession, SessionProvider } from '../lib/session';
+
+type Reply = { status: number; body?: unknown };
+let replies: Record<string, Reply>;
+let calls: { method: string; path: string; body: unknown; csrf: string | null }[];
+
+beforeEach(() => {
+  nav.replace.mockReset();
+  nav.push.mockReset();
+  nav.path = '/';
+  nav.params = new URLSearchParams();
+  calls = [];
+  replies = {};
+  document.cookie = 'trova_csrf=abc123';
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string, init: RequestInit) => {
+      const method = init.method ?? 'GET';
+      const headers = init.headers as Record<string, string>;
+      calls.push({
+        method,
+        path,
+        body: init.body ? JSON.parse(String(init.body)) : undefined,
+        csrf: headers['x-csrf-token'] ?? null,
+      });
+      const r = replies[`${method} ${path}`] ?? { status: 404, body: { code: 'NOT_FOUND' } };
+      return new Response(r.body === undefined ? null : JSON.stringify(r.body), {
+        status: r.status,
+      });
+    }),
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const ME = {
+  user: {
+    id: 'u1',
+    email: 'owner@example.com',
+    phone: null,
+    emailVerifiedAt: 'x',
+    mfaEnabled: true,
+  },
+  companies: [{ id: 'c1', legalName: 'Co', tradeName: null, countryCode: 'SA' }],
+  activeCompanyId: 'c1',
+};
+const ACCESS = {
+  companyId: 'c1',
+  company: { legalName: 'Co', tradeName: null, countryCode: 'SA', baseCurrency: 'SAR' },
+  isOwner: true,
+  mfaSetupRequired: false,
+  permissions: [],
+  modules: [],
+  subscription: { status: 'trialing', writable: true, trialEndsAt: null },
+};
+
+describe('sign-in page', () => {
+  function fill() {
+    fireEvent.change(screen.getByLabelText('البريد الإلكتروني'), {
+      target: { value: 'a@example.com' },
+    });
+    fireEvent.change(screen.getByLabelText('كلمة المرور'), { target: { value: 'secret-pass' } });
+    fireEvent.click(screen.getByRole('button', { name: 'دخول' }));
+  }
+
+  it('signs in and returns to the page asked for, with the CSRF header', async () => {
+    nav.params = new URLSearchParams('next=/notifications');
+    replies['POST /v1/auth/login'] = { status: 200, body: { status: 'signed_in' } };
+    render(<LoginPage />);
+    fill();
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/notifications'));
+    expect(calls[0]).toMatchObject({
+      method: 'POST',
+      path: '/v1/auth/login',
+      body: { email: 'a@example.com', password: 'secret-pass' },
+      csrf: 'abc123',
+    });
+  });
+
+  it('asks for the second step when MFA is on', async () => {
+    replies['POST /v1/auth/login'] = { status: 200, body: { status: 'mfa_required' } };
+    render(<LoginPage />);
+    fill();
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/login/mfa?next=%2F'));
+  });
+
+  it('never follows a link to another site after sign-in', async () => {
+    nav.params = new URLSearchParams('next=//evil.example');
+    replies['POST /v1/auth/login'] = { status: 200, body: { status: 'signed_in' } };
+    render(<LoginPage />);
+    fill();
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/'));
+  });
+
+  it('explains a wrong password, and offers a new link to an unverified email', async () => {
+    replies['POST /v1/auth/login'] = { status: 401, body: { code: 'INVALID_CREDENTIALS' } };
+    render(<LoginPage />);
+    fill();
+    expect(await screen.findByText('البريد الإلكتروني أو كلمة المرور غير صحيحة.')).toBeTruthy();
+
+    replies['POST /v1/auth/login'] = { status: 403, body: { code: 'EMAIL_NOT_VERIFIED' } };
+    replies['POST /v1/auth/resend-verification'] = { status: 202, body: { status: 'check_email' } };
+    fireEvent.click(screen.getByRole('button', { name: 'دخول' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'أرسل رسالة التأكيد مرة أخرى' }));
+    expect(await screen.findByText('أرسلنا رسالة تأكيد جديدة إلى بريدك.')).toBeTruthy();
+  });
+});
+
+describe('opening the app', () => {
+  it('sends a signed-out visit to sign in, keeping the page', async () => {
+    replies['GET /v1/me'] = { status: 401, body: { code: 'NOT_SIGNED_IN' } };
+    expect(await loadSession('/notifications')).toEqual({
+      kind: 'redirect',
+      to: '/login?next=%2Fnotifications',
+    });
+  });
+
+  it('sends a half-signed-in visit to the second step', async () => {
+    replies['GET /v1/me'] = { status: 401, body: { code: 'MFA_REQUIRED' } };
+    expect(await loadSession('/')).toEqual({ kind: 'redirect', to: '/login/mfa?next=%2F' });
+  });
+
+  it('asks for a company first, then MFA for an owner without it', async () => {
+    replies['GET /v1/me'] = { status: 200, body: { ...ME, activeCompanyId: null } };
+    expect(await loadSession('/')).toEqual({ kind: 'redirect', to: '/onboarding' });
+
+    replies['GET /v1/me'] = { status: 200, body: ME };
+    replies['GET /v1/me/access'] = {
+      status: 200,
+      body: { access: { ...ACCESS, mfaSetupRequired: true } },
+    };
+    expect(await loadSession('/')).toEqual({
+      kind: 'redirect',
+      to: '/account/security?required=1',
+    });
+    expect((await loadSession('/account/security')).kind).toBe('ok');
+  });
+
+  it('reports a server that does not answer as an error, not a sign-out', async () => {
+    replies['GET /v1/me'] = { status: 502 };
+    expect((await loadSession('/')).kind).toBe('error');
+  });
+});
+
+describe('dock and search', () => {
+  async function renderDock() {
+    replies['GET /v1/me'] = { status: 200, body: ME };
+    replies['GET /v1/me/access'] = { status: 200, body: { access: ACCESS } };
+    render(
+      <SessionProvider fallback={<p>loading</p>} failed={() => <p>failed</p>}>
+        <Dock badges={{}} />
+      </SessionProvider>,
+    );
+    await screen.findByRole('navigation', { name: 'التنقل الرئيسي' });
+  }
+
+  it('shows only groups with screens the user can open', async () => {
+    await renderDock();
+    expect(screen.getByRole('link', { name: 'الرئيسية' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'المحاسبة' })).toBeNull();
+  });
+
+  it('opens search with Ctrl K, filters, and opens the picked screen with Enter', async () => {
+    await renderDock();
+    act(() => {
+      fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
+    });
+    const box = await screen.findByRole('combobox');
+    fireEvent.change(box, { target: { value: 'الامان' } });
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['الأمان والأجهزة']);
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(nav.push).toHaveBeenCalledWith('/account/security');
+  });
+});
