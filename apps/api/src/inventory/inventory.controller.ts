@@ -1,0 +1,391 @@
+import {
+  Body,
+  ConflictException,
+  Controller,
+  Get,
+  HttpCode,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { z } from 'zod';
+import type { TenantTx } from '@trova/db';
+import { add, round } from '@trova/money';
+import { SessionGuard } from '../auth/session.guard.js';
+import {
+  PermissionGuard,
+  RequireModule,
+  RequirePermission,
+  type AuthzRequest,
+} from '../authz/permission.guard.js';
+import { writeAudit } from '../common/audit.js';
+import { ZodPipe } from '../common/zod.pipe.js';
+import { PrismaService } from '../database/prisma.service.js';
+
+const code = z
+  .string()
+  .trim()
+  .regex(/^[0-9A-Za-z._-]{1,40}$/);
+const qty = z.string().regex(/^\d{1,16}(\.\d{1,4})?$/);
+
+const WarehouseBody = z.strictObject({
+  branchId: z.string().uuid(),
+  code,
+  nameAr: z.string().trim().min(1).max(160),
+  nameEn: z.string().trim().min(1).max(160),
+});
+const WarehousePatch = z.strictObject({
+  nameAr: z.string().trim().min(1).max(160).optional(),
+  nameEn: z.string().trim().min(1).max(160).optional(),
+  isActive: z.boolean().optional(),
+});
+const ItemBody = z.strictObject({
+  sku: code,
+  barcode: z.string().trim().min(1).max(64).nullable().default(null),
+  nameAr: z.string().trim().min(1).max(200),
+  nameEn: z.string().trim().min(1).max(200),
+  baseUnit: z.string().trim().min(1).max(20),
+  isStocked: z.boolean().default(true),
+  reorderLevel: qty.nullable().default(null),
+});
+const ItemPatch = z.strictObject({
+  barcode: z.string().trim().min(1).max(64).nullable().optional(),
+  nameAr: z.string().trim().min(1).max(200).optional(),
+  nameEn: z.string().trim().min(1).max(200).optional(),
+  reorderLevel: qty.nullable().optional(),
+  isActive: z.boolean().optional(),
+});
+const SettingsBody = z.strictObject({
+  costingMethod: z.enum(['weighted_average', 'fifo']).optional(),
+  negativeStockPolicy: z.enum(['block', 'allow_with_warning']).optional(),
+});
+const StockQuery = z.strictObject({
+  itemId: z.string().uuid().optional(),
+  warehouseId: z.string().uuid().optional(),
+});
+const MovesQuery = z.strictObject({
+  itemId: z.string().uuid(),
+  warehouseId: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+const ItemsQuery = z.strictObject({
+  q: z.string().trim().min(1).max(100).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+/** Master data, settings and read-only stock views. Moves come from documents (D3b onward). */
+@Controller('inventory')
+@UseGuards(SessionGuard, PermissionGuard)
+@RequireModule('inventory')
+export class InventoryController {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
+    return this.prisma.forContext({ tenantId: req.auth!.tenantId!, userId: req.auth!.userId }, fn);
+  }
+
+  // ---------- settings ----------
+
+  @Get('settings')
+  @RequirePermission('inventory.stock.view')
+  async settings(@Req() req: AuthzRequest) {
+    return this.inTenant(req, (tx) =>
+      tx.tenant.findUniqueOrThrow({
+        where: { id: req.auth!.tenantId! },
+        select: { costingMethod: true, costingLockedAt: true, negativeStockPolicy: true },
+      }),
+    );
+  }
+
+  @Patch('settings')
+  @RequirePermission('inventory.settings.manage')
+  async updateSettings(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(SettingsBody)) body: z.infer<typeof SettingsBody>,
+  ) {
+    const tenantId = req.auth!.tenantId!;
+    return this.inTenant(req, async (tx) => {
+      const before = await tx.tenant.findUniqueOrThrow({
+        where: { id: tenantId },
+        select: { costingMethod: true, costingLockedAt: true, negativeStockPolicy: true },
+      });
+      if (
+        body.costingMethod !== undefined &&
+        body.costingMethod !== before.costingMethod &&
+        before.costingLockedAt
+      ) {
+        throw new ConflictException({ code: 'COSTING_LOCKED' });
+      }
+      const after = await tx.tenant.update({
+        where: { id: tenantId },
+        data: body,
+        select: { costingMethod: true, costingLockedAt: true, negativeStockPolicy: true },
+      });
+      await writeAudit(tx, {
+        tenantId,
+        actorId: req.auth!.userId,
+        action: 'inventory.settings',
+        entity: 'tenant',
+        entityId: tenantId,
+        before: {
+          costingMethod: before.costingMethod,
+          negativeStockPolicy: before.negativeStockPolicy,
+        },
+        after: {
+          costingMethod: after.costingMethod,
+          negativeStockPolicy: after.negativeStockPolicy,
+        },
+      });
+      return after;
+    });
+  }
+
+  // ---------- warehouses ----------
+
+  @Get('warehouses')
+  @RequirePermission('inventory.warehouses.view')
+  async warehouses(@Req() req: AuthzRequest) {
+    return this.inTenant(req, (tx) =>
+      tx.warehouse.findMany({
+        select: {
+          id: true,
+          branchId: true,
+          code: true,
+          nameAr: true,
+          nameEn: true,
+          isActive: true,
+        },
+        orderBy: { code: 'asc' },
+      }),
+    );
+  }
+
+  @Post('warehouses')
+  @HttpCode(201)
+  @RequirePermission('inventory.warehouses.manage')
+  async createWarehouse(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(WarehouseBody)) body: z.infer<typeof WarehouseBody>,
+  ) {
+    const tenantId = req.auth!.tenantId!;
+    return this.inTenant(req, async (tx) => {
+      if (!(await tx.branch.findUnique({ where: { id: body.branchId }, select: { id: true } }))) {
+        throw new NotFoundException({ code: 'BRANCH_NOT_FOUND' });
+      }
+      if (await tx.warehouse.findFirst({ where: { code: body.code }, select: { id: true } })) {
+        throw new ConflictException({ code: 'WAREHOUSE_CODE_TAKEN' });
+      }
+      const w = await tx.warehouse.create({
+        data: { tenantId, ...body },
+        select: { id: true, code: true },
+      });
+      await writeAudit(tx, {
+        tenantId,
+        actorId: req.auth!.userId,
+        action: 'inventory.warehouse.create',
+        entity: 'warehouse',
+        entityId: w.id,
+        after: { code: w.code },
+      });
+      return w;
+    });
+  }
+
+  @Patch('warehouses/:id')
+  @RequirePermission('inventory.warehouses.manage')
+  async updateWarehouse(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(WarehousePatch)) body: z.infer<typeof WarehousePatch>,
+  ) {
+    return this.inTenant(req, async (tx) => {
+      if (!(await tx.warehouse.findUnique({ where: { id }, select: { id: true } }))) {
+        throw new NotFoundException({ code: 'WAREHOUSE_NOT_FOUND' });
+      }
+      if (body.isActive === false) {
+        const held = await tx.stockBalance.count({ where: { warehouseId: id, qty: { not: 0 } } });
+        if (held > 0) throw new ConflictException({ code: 'WAREHOUSE_HAS_STOCK' });
+      }
+      return tx.warehouse.update({
+        where: { id },
+        data: body,
+        select: { id: true, code: true, nameAr: true, nameEn: true, isActive: true },
+      });
+    });
+  }
+
+  // ---------- items ----------
+
+  @Get('items')
+  @RequirePermission('inventory.items.view')
+  async items(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(ItemsQuery)) q: z.infer<typeof ItemsQuery>,
+  ) {
+    return this.inTenant(req, (tx) =>
+      tx.item.findMany({
+        where: q.q
+          ? {
+              OR: [
+                { sku: { contains: q.q, mode: 'insensitive' } },
+                { barcode: q.q },
+                { nameAr: { contains: q.q, mode: 'insensitive' } },
+                { nameEn: { contains: q.q, mode: 'insensitive' } },
+              ],
+            }
+          : undefined,
+        select: {
+          id: true,
+          sku: true,
+          barcode: true,
+          nameAr: true,
+          nameEn: true,
+          baseUnit: true,
+          isStocked: true,
+          reorderLevel: true,
+          isActive: true,
+        },
+        orderBy: { sku: 'asc' },
+        take: q.limit,
+      }),
+    );
+  }
+
+  @Post('items')
+  @HttpCode(201)
+  @RequirePermission('inventory.items.manage')
+  async createItem(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(ItemBody)) body: z.infer<typeof ItemBody>,
+  ) {
+    const tenantId = req.auth!.tenantId!;
+    return this.inTenant(req, async (tx) => {
+      if (await tx.item.findFirst({ where: { sku: body.sku }, select: { id: true } })) {
+        throw new ConflictException({ code: 'SKU_TAKEN' });
+      }
+      if (
+        body.barcode &&
+        (await tx.item.findFirst({ where: { barcode: body.barcode }, select: { id: true } }))
+      ) {
+        throw new ConflictException({ code: 'BARCODE_TAKEN' });
+      }
+      const item = await tx.item.create({
+        data: { tenantId, ...body },
+        select: { id: true, sku: true },
+      });
+      await writeAudit(tx, {
+        tenantId,
+        actorId: req.auth!.userId,
+        action: 'inventory.item.create',
+        entity: 'item',
+        entityId: item.id,
+        after: { sku: item.sku },
+      });
+      return item;
+    });
+  }
+
+  @Patch('items/:id')
+  @RequirePermission('inventory.items.manage')
+  async updateItem(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(ItemPatch)) body: z.infer<typeof ItemPatch>,
+  ) {
+    return this.inTenant(req, async (tx) => {
+      if (!(await tx.item.findUnique({ where: { id }, select: { id: true } }))) {
+        throw new NotFoundException({ code: 'ITEM_NOT_FOUND' });
+      }
+      if (body.barcode) {
+        const other = await tx.item.findFirst({
+          where: { barcode: body.barcode, NOT: { id } },
+          select: { id: true },
+        });
+        if (other) throw new ConflictException({ code: 'BARCODE_TAKEN' });
+      }
+      if (body.isActive === false) {
+        const held = await tx.stockBalance.count({ where: { itemId: id, qty: { not: 0 } } });
+        if (held > 0) throw new ConflictException({ code: 'ITEM_HAS_STOCK' });
+      }
+      return tx.item.update({
+        where: { id },
+        data: body,
+        select: { id: true, sku: true, isActive: true },
+      });
+    });
+  }
+
+  // ---------- stock views ----------
+
+  /** Quantity and value on hand, one row per item and warehouse. */
+  @Get('stock')
+  @RequirePermission('inventory.stock.view')
+  async stock(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(StockQuery)) q: z.infer<typeof StockQuery>,
+  ) {
+    return this.inTenant(req, async (tx) => {
+      const rows = await tx.stockBalance.findMany({
+        where: { itemId: q.itemId, warehouseId: q.warehouseId, NOT: { qty: 0 } },
+        select: { itemId: true, warehouseId: true, qty: true, value: true },
+        orderBy: [{ itemId: 'asc' }, { warehouseId: 'asc' }],
+      });
+      return rows.map((r) => ({
+        itemId: r.itemId,
+        warehouseId: r.warehouseId,
+        qty: r.qty.toString(),
+        value: r.value.toString(),
+        avgCost: r.qty.isZero() ? '0.000000' : round(r.value.div(r.qty).toString(), 6),
+      }));
+    });
+  }
+
+  /** Stock value of the whole company: the figure that must equal the inventory account. */
+  @Get('valuation')
+  @RequirePermission('inventory.stock.view')
+  async valuation(@Req() req: AuthzRequest) {
+    return this.inTenant(req, async (tx) => {
+      const rows = await tx.stockBalance.findMany({ select: { value: true } });
+      return { total: rows.reduce((s, r) => add(s, r.value.toString()), '0') };
+    });
+  }
+
+  @Get('moves')
+  @RequirePermission('inventory.stock.view')
+  async moves(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(MovesQuery)) q: z.infer<typeof MovesQuery>,
+  ) {
+    return this.inTenant(req, async (tx) => {
+      const rows = await tx.stockMove.findMany({
+        where: { itemId: q.itemId, warehouseId: q.warehouseId },
+        select: {
+          id: true,
+          warehouseId: true,
+          kind: true,
+          date: true,
+          qty: true,
+          unitCost: true,
+          totalCost: true,
+          sourceType: true,
+          sourceId: true,
+          memo: true,
+        },
+        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+        take: q.limit,
+      });
+      return rows.map((m) => ({
+        ...m,
+        date: m.date.toISOString().slice(0, 10),
+        qty: m.qty.toString(),
+        unitCost: m.unitCost.toString(),
+        totalCost: m.totalCost.toString(),
+      }));
+    });
+  }
+}

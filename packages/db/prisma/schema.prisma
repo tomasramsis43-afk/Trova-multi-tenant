@@ -43,6 +43,11 @@ model Tenant {
   vatNumber     String?      @map("vat_number")
   crNumber      String?      @map("cr_number")
   sector        String?
+  // Inventory (docs/INVENTORY_RULES.md section 1 and 3). The costing method is fixed
+  // by the first stock move: costing_locked_at is set then and the database refuses a change.
+  costingMethod       CostingMethod       @default(weighted_average) @map("costing_method")
+  costingLockedAt     DateTime?           @map("costing_locked_at") @db.Timestamptz(6)
+  negativeStockPolicy NegativeStockPolicy @default(block) @map("negative_stock_policy")
   status        TenantStatus @default(trialing)
   cell          String       @default("default")
   createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -73,6 +78,7 @@ model Branch {
 
   tenant         Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   journalEntries JournalEntry[]
+  warehouses     Warehouse[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -720,4 +726,148 @@ model FxRate {
 
   @@unique([tenantId, currency, rateDate])
   @@map("fx_rates")
+}
+
+// ---------------------------------------------------------------------------
+// D3: inventory (docs/INVENTORY_RULES.md)
+// ---------------------------------------------------------------------------
+
+enum CostingMethod {
+  weighted_average
+  fifo
+}
+
+enum NegativeStockPolicy {
+  block
+  allow_with_warning
+}
+
+enum StockMoveKind {
+  opening
+  purchase_receipt
+  sale_issue
+  return_in
+  return_out
+  transfer_out
+  transfer_in
+  adjustment_in
+  adjustment_out
+  internal_use
+}
+
+model Warehouse {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  branchId  String   @map("branch_id") @db.Uuid
+  code      String
+  nameAr    String   @map("name_ar")
+  nameEn    String   @map("name_en")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  branch    Branch         @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "warehouses_branch_fkey")
+  moves     StockMove[]
+  balances  StockBalance[]
+  layers    FifoLayer[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("warehouses")
+}
+
+// One row per product. Quantities are always in the base unit (section 6).
+model Item {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  sku         String
+  barcode     String?
+  nameAr      String   @map("name_ar")
+  nameEn      String   @map("name_en")
+  baseUnit    String   @map("base_unit")
+  // Stock items move through warehouses; services and fees do not.
+  isStocked   Boolean  @default(true) @map("is_stocked")
+  reorderLevel Decimal? @map("reorder_level") @db.Decimal(20, 4)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  moves    StockMove[]
+  balances StockBalance[]
+  layers   FifoLayer[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, sku])
+  @@map("items")
+}
+
+// Immutable log. qty is signed (+ in, - out); total_cost has the same sign.
+// The balance is derived from it and the two are checked against each other.
+model StockMove {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  tenantId       String        @map("tenant_id") @db.Uuid
+  itemId         String        @map("item_id") @db.Uuid
+  warehouseId    String        @map("warehouse_id") @db.Uuid
+  kind           StockMoveKind
+  date           DateTime      @db.Date
+  qty            Decimal       @db.Decimal(20, 4)
+  unitCost       Decimal       @map("unit_cost") @db.Decimal(20, 6)
+  totalCost      Decimal       @map("total_cost") @db.Decimal(20, 6)
+  // The document that caused the move (section 2).
+  sourceType     String        @map("source_type")
+  sourceId       String?       @map("source_id")
+  journalEntryId String?       @map("journal_entry_id") @db.Uuid
+  memo           String?
+  idempotencyKey String?       @map("idempotency_key")
+  createdBy      String        @map("created_by") @db.Uuid
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  item      Item      @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_moves_item_fkey")
+  warehouse Warehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_moves_warehouse_fkey")
+  layers    FifoLayer[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, itemId, warehouseId, date])
+  @@index([tenantId, sourceType, sourceId])
+  @@map("stock_moves")
+}
+
+// Current quantity and value per item and warehouse. Locked with FOR UPDATE by
+// every move so two sales of the same stock cannot both pass the check (section 3).
+model StockBalance {
+  tenantId    String   @map("tenant_id") @db.Uuid
+  itemId      String   @map("item_id") @db.Uuid
+  warehouseId String   @map("warehouse_id") @db.Uuid
+  qty         Decimal  @default(0) @db.Decimal(20, 4)
+  // Total value on hand. Average cost is value / qty.
+  value       Decimal  @default(0) @db.Decimal(20, 6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  item      Item      @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_balances_item_fkey")
+  warehouse Warehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_balances_warehouse_fkey")
+
+  @@id([tenantId, itemId, warehouseId])
+  @@map("stock_balances")
+}
+
+// FIFO only: each receipt opens a layer, issues use the oldest layers first.
+model FifoLayer {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  itemId       String   @map("item_id") @db.Uuid
+  warehouseId  String   @map("warehouse_id") @db.Uuid
+  moveId       String   @map("move_id") @db.Uuid
+  receivedDate DateTime @map("received_date") @db.Date
+  qtyRemaining Decimal  @map("qty_remaining") @db.Decimal(20, 4)
+  unitCost     Decimal  @map("unit_cost") @db.Decimal(20, 6)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  item      Item      @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fifo_layers_item_fkey")
+  warehouse Warehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fifo_layers_warehouse_fkey")
+  move      StockMove @relation(fields: [tenantId, moveId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fifo_layers_move_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, itemId, warehouseId, receivedDate])
+  @@map("fifo_layers")
 }
