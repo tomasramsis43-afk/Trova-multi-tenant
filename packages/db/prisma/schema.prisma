@@ -567,6 +567,9 @@ model Account {
   parent   Account?  @relation("AccountTree", fields: [tenantId, parentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "accounts_parent_fkey")
   children Account[] @relation("AccountTree")
   stockCounts StockCount[]
+  salesRevenueOf SalesSettings[] @relation("salesRevenue")
+  salesReturnsOf SalesSettings[] @relation("salesReturns")
+  salesCogsOf    SalesSettings[] @relation("salesCogs")
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -1013,4 +1016,53 @@ model StockCountLine {
 
   @@id([tenantId, countId, itemId, lotCode])
   @@map("stock_count_lines")
+}
+
+model Customer {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  code             String
+  nameAr           String   @map("name_ar")
+  nameEn           String   @map("name_en")
+  vatNumber        String?  @map("vat_number")
+  email            String?
+  phone            String?
+  address          String?
+  paymentTermsDays Int      @default(0) @map("payment_terms_days")
+  creditLimit      Decimal? @map("credit_limit") @db.Decimal(20, 6)
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("customers")
+}
+
+model TaxCode {
+  id       String  @id @default(uuid(7)) @db.Uuid
+  tenantId String  @map("tenant_id") @db.Uuid
+  code     String
+  nameAr   String  @map("name_ar")
+  nameEn   String  @map("name_en")
+  rate     Decimal @db.Decimal(6, 3)
+  category String
+  isActive Boolean @default(true) @map("is_active")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("tax_codes")
+}
+
+model SalesSettings {
+  tenantId         String @id @map("tenant_id") @db.Uuid
+  revenueAccountId String @map("revenue_account_id") @db.Uuid
+  returnsAccountId String @map("returns_account_id") @db.Uuid
+  cogsAccountId    String @map("cogs_account_id") @db.Uuid
+
+  revenue Account @relation("salesRevenue", fields: [tenantId, revenueAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "sales_settings_revenue_fkey")
+  returns Account @relation("salesReturns", fields: [tenantId, returnsAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "sales_settings_returns_fkey")
+  cogs    Account @relation("salesCogs", fields: [tenantId, cogsAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "sales_settings_cogs_fkey")
+
+  @@map("sales_settings")
 }
