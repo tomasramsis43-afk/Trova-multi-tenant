@@ -23,9 +23,27 @@ import { planView, type PlanView } from '../billing/subscription.controller.js';
 import { deletionDueAt, effectiveStatus } from '../billing/subscription-status.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { NotifyService } from '../notifications/notify.service.js';
 import { PlatformGuard } from './platform.guard.js';
 
 const DAY = 24 * 60 * 60 * 1000;
+
+const SUBSCRIPTION_NOTICES = {
+  activate: { titleAr: 'تم تفعيل اشتراكك', titleEn: 'Your subscription is active' },
+  extend_trial: { titleAr: 'تم تمديد الفترة التجريبية', titleEn: 'Your trial was extended' },
+  suspend: {
+    titleAr: 'تم إيقاف اشتراكك',
+    titleEn: 'Your subscription is suspended',
+    bodyAr: 'بياناتك متاحة للعرض والتصدير. تواصل معنا لإعادة التفعيل.',
+    bodyEn: 'You can still view and export your data. Contact us to reactivate.',
+  },
+  cancel: {
+    titleAr: 'تم إلغاء اشتراكك',
+    titleEn: 'Your subscription was cancelled',
+    bodyAr: 'بياناتك متاحة للعرض والتصدير لمدة 90 يومًا.',
+    bodyEn: 'You can view and export your data for 90 days.',
+  },
+} as const;
 const money = z.string().regex(/^\d{1,10}(\.\d{1,2})?$/);
 const moduleList = z
   .array(z.string().refine((k) => MODULE_KEYS.has(k), 'Unknown module'))
@@ -119,7 +137,10 @@ export interface CompanyDetail {
 @Controller('platform')
 @UseGuards(SessionGuard, PlatformGuard)
 export class PlatformController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifier: NotifyService,
+  ) {}
 
   private run<T>(req: AuthedRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
     return this.prisma.forContext({ userId: req.auth!.userId, platform: true }, fn);
@@ -376,6 +397,13 @@ export class PlatformController {
           ...event,
         },
         select: { id: true },
+      });
+      const notice = SUBSCRIPTION_NOTICES[body.action];
+      await this.notifier.notify(tx, id, await this.notifier.owners(tx, id), {
+        kind: `subscription.${body.action}`,
+        ...notice,
+        link: '/settings/subscription',
+        email: true,
       });
       return { status: event.toStatus };
     });

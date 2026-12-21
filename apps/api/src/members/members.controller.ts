@@ -36,6 +36,7 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { ENV, type Env } from '../config/env.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { Mailer } from '../mail/mailer.js';
+import { NotifyService } from '../notifications/notify.service.js';
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -104,6 +105,7 @@ export class MembersController {
     private readonly mailer: Mailer,
     private readonly limiter: RateLimiter,
     @Inject(ENV) private readonly env: Env,
+    private readonly notifier: NotifyService,
   ) {}
 
   // ---------- permissions and roles ----------
@@ -486,6 +488,23 @@ export class MembersController {
     const tenantId = rows[0]?.tenant_id;
     if (!tenantId) throw new BadRequestException({ code: 'INVITATION_INVALID' });
     await this.auth.setActiveTenant(req.auth!.tokenHash, tenantId);
+    const userId = req.auth!.userId;
+    await this.prisma.forContext({ tenantId, userId }, async (tx) => {
+      const me = await tx.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: { email: true },
+      });
+      const owners = (await this.notifier.owners(tx, tenantId)).filter((id) => id !== userId);
+      await this.notifier.notify(tx, tenantId, owners, {
+        kind: 'member.joined',
+        titleAr: 'انضم مستخدم جديد',
+        titleEn: 'A new user joined',
+        bodyAr: `${me.email} قبل الدعوة وانضم للشركة.`,
+        bodyEn: `${me.email} accepted the invitation and joined.`,
+        link: '/members',
+        email: true,
+      });
+    });
     return { companyId: tenantId };
   }
 
