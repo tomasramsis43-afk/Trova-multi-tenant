@@ -43,6 +43,7 @@ const LinesBody = z.strictObject({
           .string()
           .regex(/^\d{1,12}(\.\d{1,6})?$/)
           .optional(),
+        lotCode: z.string().trim().min(1).max(80).optional(),
       }),
     )
     .min(1)
@@ -94,8 +95,14 @@ export class StockCountsController {
           memo: true,
           adjustmentId: true,
           lines: {
-            select: { itemId: true, bookQty: true, countedQty: true, unitCost: true },
-            orderBy: { itemId: 'asc' },
+            select: {
+              itemId: true,
+              lotCode: true,
+              bookQty: true,
+              countedQty: true,
+              unitCost: true,
+            },
+            orderBy: [{ itemId: 'asc' }, { lotCode: 'asc' }],
           },
         },
       }),
@@ -106,6 +113,7 @@ export class StockCountsController {
       date: fmt(c.date),
       lines: c.lines.map((l) => ({
         itemId: l.itemId,
+        lotCode: l.lotCode || null,
         bookQty: l.bookQty.toFixed(),
         countedQty: l.countedQty?.toFixed() ?? null,
         unitCost: l.unitCost.toFixed(),

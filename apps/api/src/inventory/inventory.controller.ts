@@ -52,9 +52,11 @@ const ItemBody = z.strictObject({
   nameEn: z.string().trim().min(1).max(200),
   baseUnit: z.string().trim().min(1).max(20),
   isStocked: z.boolean().default(true),
+  tracking: z.enum(['none', 'batch', 'serial']).default('none'),
   reorderLevel: qty.nullable().default(null),
 });
 const ItemPatch = z.strictObject({
+  tracking: z.enum(['none', 'batch', 'serial']).optional(),
   barcode: z.string().trim().min(1).max(64).nullable().optional(),
   nameAr: z.string().trim().min(1).max(200).optional(),
   nameEn: z.string().trim().min(1).max(200).optional(),
@@ -86,6 +88,11 @@ const MovesQuery = z.strictObject({
   itemId: z.string().uuid(),
   warehouseId: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+const LotsQuery = z.strictObject({
+  itemId: z.string().uuid().optional(),
+  warehouseId: z.string().uuid().optional(),
+  expiringWithinDays: z.coerce.number().int().min(0).max(3650).optional(),
 });
 const SlowQuery = z.strictObject({
   days: z.coerce.number().int().min(1).max(3650).default(90),
@@ -264,6 +271,7 @@ export class InventoryController {
           nameEn: true,
           baseUnit: true,
           isStocked: true,
+          tracking: true,
           reorderLevel: true,
           isActive: true,
         },
@@ -317,6 +325,15 @@ export class InventoryController {
     return this.inTenant(req, async (tx) => {
       if (!(await tx.item.findUnique({ where: { id }, select: { id: true } }))) {
         throw new NotFoundException({ code: 'ITEM_NOT_FOUND' });
+      }
+      if (body.tracking !== undefined) {
+        const item = await tx.item.findUniqueOrThrow({
+          where: { id },
+          select: { tracking: true, moves: { select: { id: true }, take: 1 } },
+        });
+        if (item.tracking !== body.tracking && item.moves.length > 0) {
+          throw new ConflictException({ code: 'TRACKING_LOCKED' });
+        }
       }
       if (body.barcode) {
         const other = await tx.item.findFirst({
@@ -481,6 +498,38 @@ export class InventoryController {
                  min(m.date)
                ) < CURRENT_DATE - ${q.days}::int
          ORDER BY b.value DESC`,
+    );
+  }
+
+  /** Batches and serials on hand, first expiring first (FEFO). */
+  @Get('lots')
+  @RequirePermission('inventory.stock.view')
+  async lots(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(LotsQuery)) q: z.infer<typeof LotsQuery>,
+  ) {
+    return this.inTenant(
+      req,
+      (tx) => tx.$queryRaw<
+        {
+          itemId: string;
+          warehouseId: string;
+          lotCode: string;
+          qty: string;
+          expiryDate: string | null;
+        }[]
+      >`
+        SELECT item_id AS "itemId", warehouse_id AS "warehouseId", lot_code AS "lotCode",
+               sum(qty)::text AS qty, max(expiry_date)::text AS "expiryDate"
+          FROM stock_moves
+         WHERE lot_code IS NOT NULL
+           AND (${q.itemId ?? null}::uuid IS NULL OR item_id = ${q.itemId ?? null}::uuid)
+           AND (${q.warehouseId ?? null}::uuid IS NULL OR warehouse_id = ${q.warehouseId ?? null}::uuid)
+         GROUP BY item_id, warehouse_id, lot_code
+        HAVING sum(qty) > 0
+           AND (${q.expiringWithinDays ?? null}::int IS NULL
+                OR max(expiry_date) <= CURRENT_DATE + ${q.expiringWithinDays ?? null}::int)
+         ORDER BY max(expiry_date) NULLS LAST, lot_code`,
     );
   }
 

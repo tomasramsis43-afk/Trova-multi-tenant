@@ -16,6 +16,9 @@ interface MoveBase {
   sourceId?: string;
   journalEntryId?: string;
   memo?: string;
+  /** Batch code or serial number; required exactly when the item is tracked. */
+  lotCode?: string;
+  expiryDate?: Date;
   /** The same key twice returns the first result and moves nothing. */
   idempotencyKey?: string;
 }
@@ -72,6 +75,8 @@ export class StockService {
     const { method } = await this.setup(tx, ctx, input);
     const bal = await this.lockBalance(tx, ctx.tenantId, input.itemId, input.warehouseId);
 
+    await this.checkLot(tx, ctx.tenantId, input, qty, 'in');
+
     const total =
       input.totalCost !== undefined
         ? round(input.totalCost, COST_SCALE)
@@ -120,6 +125,8 @@ export class StockService {
     const qty = this.positive(input.qty, 'QTY_INVALID');
     const { method, policy } = await this.setup(tx, ctx, input);
     const bal = await this.lockBalance(tx, ctx.tenantId, input.itemId, input.warehouseId);
+
+    await this.checkLot(tx, ctx.tenantId, input, qty, 'out');
 
     const onHand = compare(bal.qty, '0') > 0 ? bal.qty : '0';
     const short = compare(qty, onHand) > 0 ? sub(qty, onHand) : '0';
@@ -266,6 +273,44 @@ export class StockService {
     return rows[0]!;
   }
 
+  /** A tracked item never goes negative, whatever the company's policy says. */
+  private async checkLot(
+    tx: TenantTx,
+    tenantId: string,
+    input: { itemId: string; warehouseId: string; lotCode?: string },
+    qty: string,
+    direction: 'in' | 'out',
+  ): Promise<void> {
+    const item = await tx.item.findUniqueOrThrow({
+      where: { id: input.itemId },
+      select: { tracking: true },
+    });
+    if (item.tracking === 'none') {
+      if (input.lotCode) throw new ConflictException({ code: 'LOT_NOT_TRACKED' });
+      return;
+    }
+    if (!input.lotCode) throw new ConflictException({ code: 'LOT_REQUIRED' });
+    const serial = item.tracking === 'serial';
+    if (serial && compare(qty, '1') !== 0) {
+      throw new ConflictException({ code: 'SERIAL_QTY_MUST_BE_ONE' });
+    }
+    if (direction === 'in') {
+      if (!serial) return;
+      // Two receipts of one serial into different warehouses must queue up on the item.
+      await tx.$executeRaw`SELECT 1 FROM items WHERE id = ${input.itemId}::uuid FOR NO KEY UPDATE`;
+    }
+    const [row] = await tx.$queryRaw<{ qty: string }[]>`
+      SELECT COALESCE(sum(qty), 0)::text AS qty FROM stock_moves
+       WHERE tenant_id = ${tenantId}::uuid AND item_id = ${input.itemId}::uuid
+         AND lot_code = ${input.lotCode}
+         AND (${direction === 'in'} OR warehouse_id = ${input.warehouseId}::uuid)`;
+    if (direction === 'in') {
+      if (compare(row!.qty, '0') > 0) throw new ConflictException({ code: 'SERIAL_IN_STOCK' });
+    } else if (compare(row!.qty, qty) < 0) {
+      throw new ConflictException({ code: 'LOT_INSUFFICIENT', available: row!.qty });
+    }
+  }
+
   private async writeBalance(
     tx: TenantTx,
     tenantId: string,
@@ -310,6 +355,8 @@ export class StockService {
         sourceId: input.sourceId ?? null,
         journalEntryId: input.journalEntryId ?? null,
         memo: input.memo ?? null,
+        lotCode: input.lotCode ?? null,
+        expiryDate: input.expiryDate ?? null,
         idempotencyKey: input.idempotencyKey ?? null,
         createdBy: ctx.userId,
       },

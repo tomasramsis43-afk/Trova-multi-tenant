@@ -26,6 +26,8 @@ export interface CountedLine {
   unit?: string;
   /** Per the same unit; replaces the cost frozen at the start. */
   unitCost?: string;
+  /** Batch or serial of a tracked item. A lot the books do not know is added to the count. */
+  lotCode?: string;
 }
 
 /**
@@ -60,7 +62,7 @@ export class StockCountService {
     const wanted = input.itemIds ? [...new Set(input.itemIds)] : undefined;
     const items = await tx.item.findMany({
       where: { isActive: true, isStocked: true, ...(wanted ? { id: { in: wanted } } : {}) },
-      select: { id: true },
+      select: { id: true, tracking: true },
     });
     if (wanted && items.length !== wanted.length) {
       throw new BadRequestException({ code: 'ITEM_NOT_STOCKABLE' });
@@ -84,6 +86,11 @@ export class StockCountService {
       ).map((r) => [r.item_id, r.cost]),
     );
 
+    const lots = await tx.$queryRaw<{ item_id: string; lot: string; qty: string }[]>`
+      SELECT item_id, lot_code AS lot, sum(qty)::text AS qty FROM stock_moves
+       WHERE warehouse_id = ${input.warehouseId}::uuid AND lot_code IS NOT NULL
+       GROUP BY item_id, lot_code HAVING sum(qty) <> 0`;
+
     const count = await tx.stockCount.create({
       data: {
         tenantId: ctx.tenantId,
@@ -96,16 +103,19 @@ export class StockCountService {
       select: { id: true },
     });
     await tx.stockCountLine.createMany({
-      data: items.map(({ id }) => {
+      data: items.flatMap(({ id, tracking }) => {
         const bal = balances.get(id);
         const onHand = bal && compare(bal.qty, '0') > 0;
-        return {
+        const line = {
           tenantId: ctx.tenantId,
           countId: count.id,
           itemId: id,
-          bookQty: bal?.qty ?? '0',
           unitCost: onHand ? round(div(bal.value, bal.qty, 10), 6) : (lastCosts.get(id) ?? '0'),
         };
+        if (tracking === 'none') return [{ ...line, bookQty: bal?.qty ?? '0' }];
+        return lots
+          .filter((l) => l.item_id === id)
+          .map((l) => ({ ...line, lotCode: l.lot, bookQty: l.qty }));
       }),
     });
     return count;
@@ -129,12 +139,41 @@ export class StockCountService {
         qty = round(mul(qty, factor), 4);
         if (unitCost !== undefined) unitCost = round(div(unitCost, factor, 10), 6);
       }
+      const data = { countedQty: qty, ...(unitCost === undefined ? {} : { unitCost }) };
       const { count } = await tx.stockCountLine.updateMany({
-        where: { countId, itemId: l.itemId },
-        data: { countedQty: qty, ...(unitCost === undefined ? {} : { unitCost }) },
+        where: { countId, itemId: l.itemId, lotCode: l.lotCode ?? '' },
+        data,
       });
-      if (count === 0) throw new BadRequestException({ code: 'ITEM_NOT_IN_COUNT' });
+      if (count === 0) await this.addFoundLot(tx, ctx, countId, l, data);
     }
+  }
+
+  private async addFoundLot(
+    tx: TenantTx,
+    ctx: StockCtx,
+    countId: string,
+    line: CountedLine,
+    data: { countedQty: string; unitCost?: string },
+  ): Promise<void> {
+    const item = await tx.item.findUnique({
+      where: { id: line.itemId },
+      select: { tracking: true, isActive: true },
+    });
+    if (!line.lotCode || !item?.isActive || item.tracking === 'none') {
+      throw new BadRequestException({ code: 'ITEM_NOT_IN_COUNT' });
+    }
+    await tx.stockCountLine.create({
+      data: {
+        tenantId: ctx.tenantId,
+        countId,
+        itemId: line.itemId,
+        lotCode: line.lotCode,
+        bookQty: '0',
+        unitCost: '0',
+        ...data,
+      },
+      select: { itemId: true },
+    });
   }
 
   /**
@@ -154,7 +193,7 @@ export class StockCountService {
         date: true,
         offsetAccountId: true,
         memo: true,
-        lines: { orderBy: { itemId: 'asc' } },
+        lines: { orderBy: [{ itemId: 'asc' }, { lotCode: 'asc' }] },
       },
     });
     const differences: AdjustmentLineInput[] = [];
@@ -166,6 +205,7 @@ export class StockCountService {
       differences.push({
         itemId: l.itemId,
         qty: diff,
+        ...(l.lotCode ? { lotCode: l.lotCode } : {}),
         ...(sign > 0 ? { unitCost: l.unitCost.toFixed() } : {}),
       });
     }

@@ -42,6 +42,8 @@ const AdjustmentBody = z.strictObject({
         itemId: z.string().uuid(),
         qty: signedQty,
         unitCost: cost.optional(),
+        lotCode: z.string().trim().min(1).max(80).optional(),
+        expiryDate: DateOnly.optional(),
       }),
     )
     .min(1)
@@ -80,7 +82,10 @@ export class StockAdjustmentsController {
       date: toDate(body.date),
       offsetAccountId: body.offsetAccountId,
       memo: body.memo,
-      lines: body.lines,
+      lines: body.lines.map(({ expiryDate, ...l }) => ({
+        ...l,
+        ...(expiryDate ? { expiryDate: toDate(expiryDate) } : {}),
+      })),
     };
   }
 
@@ -134,7 +139,14 @@ export class StockAdjustmentsController {
           journalEntryId: true,
           postedAt: true,
           lines: {
-            select: { lineNo: true, itemId: true, qty: true, unitCost: true },
+            select: {
+              lineNo: true,
+              itemId: true,
+              qty: true,
+              unitCost: true,
+              lotCode: true,
+              expiryDate: true,
+            },
             orderBy: { lineNo: 'asc' },
           },
         },
@@ -148,6 +160,7 @@ export class StockAdjustmentsController {
         ...l,
         qty: l.qty.toFixed(),
         unitCost: l.unitCost?.toFixed() ?? null,
+        expiryDate: l.expiryDate ? fmt(l.expiryDate) : null,
       })),
     };
   }

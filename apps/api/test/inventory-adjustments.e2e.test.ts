@@ -666,3 +666,72 @@ describe('inventory reports', () => {
     expect(Number(v.ledger)).toBe(Number(v.total));
   });
 });
+
+describe('batches and serials', () => {
+  async function tracked(c: Co, sku: string, tracking: 'batch' | 'serial') {
+    const res = await send(c.o.s, 'post', '/v1/inventory/items', {
+      sku,
+      nameAr: sku,
+      nameEn: sku,
+      baseUnit: 'pcs',
+      tracking,
+    }).expect(201);
+    return res.body.id as string;
+  }
+  async function post(c: Co, lines: object[], status = 200) {
+    const d = await send(
+      c.o.s,
+      'post',
+      '/v1/inventory/adjustments',
+      body(c, { kind: 'adjustment', offsetAccountId: c.expense, lines }),
+    ).expect(201);
+    return send(c.o.s, 'post', `/v1/inventory/adjustments/${d.body.id}/post`).expect(status);
+  }
+
+  it('keeps each batch on its own balance and lists the first to expire first', async () => {
+    const c = await company();
+    const item = await tracked(c, 'MILK', 'batch');
+    await post(c, [{ itemId: item, qty: '5', unitCost: '1' }], 409);
+    await post(c, [
+      { itemId: item, qty: '5', unitCost: '1', lotCode: 'LATE', expiryDate: '2027-09-01' },
+      { itemId: item, qty: '3', unitCost: '1', lotCode: 'SOON', expiryDate: '2027-03-01' },
+    ]);
+    await post(c, [{ itemId: item, qty: '-4', lotCode: 'SOON' }], 409);
+    await post(c, [{ itemId: item, qty: '-2', lotCode: 'SOON' }]);
+    const lots = (await get(c.o.s, `/v1/inventory/lots?itemId=${item}`).expect(200)).body;
+    expect(lots.map((l: { lotCode: string; qty: string }) => [l.lotCode, Number(l.qty)])).toEqual([
+      ['SOON', 1],
+      ['LATE', 5],
+    ]);
+    await send(c.o.s, 'patch', `/v1/inventory/items/${item}`, { tracking: 'none' }).expect(409);
+  });
+
+  it('holds a serial once and counts it, including one the books did not know', async () => {
+    const c = await company();
+    const item = await tracked(c, 'PHONE', 'serial');
+    await post(c, [{ itemId: item, qty: '2', unitCost: '100', lotCode: 'S1' }], 409);
+    await post(c, [{ itemId: item, qty: '1', unitCost: '100', lotCode: 'S1' }]);
+    await post(c, [{ itemId: item, qty: '1', unitCost: '100', lotCode: 'S1' }], 409);
+
+    const id = (
+      await send(c.o.s, 'post', '/v1/inventory/counts', {
+        warehouseId: c.wh,
+        date: '2027-01-20',
+        offsetAccountId: c.expense,
+        itemIds: [item],
+      }).expect(201)
+    ).body.id as string;
+    await send(c.o.s, 'put', `/v1/inventory/counts/${id}/lines`, {
+      lines: [
+        { itemId: item, qty: '0', lotCode: 'S1' },
+        { itemId: item, qty: '1', lotCode: 'S2', unitCost: '100' },
+      ],
+    }).expect(204);
+    const done = await send(c.o.s, 'post', `/v1/inventory/counts/${id}/complete`).expect(200);
+    await send(c.o.s, 'post', `/v1/inventory/adjustments/${done.body.adjustmentId}/post`).expect(
+      200,
+    );
+    const lots = (await get(c.o.s, `/v1/inventory/lots?itemId=${item}`).expect(200)).body;
+    expect(lots.map((l: { lotCode: string }) => l.lotCode)).toEqual(['S2']);
+  });
+});

@@ -793,6 +793,7 @@ model Item {
   baseUnit    String   @map("base_unit")
   // Stock items move through warehouses; services and fees do not.
   isStocked   Boolean  @default(true) @map("is_stocked")
+  tracking    ItemTracking @default(none)
   reorderLevel Decimal? @map("reorder_level") @db.Decimal(20, 4)
   isActive    Boolean  @default(true) @map("is_active")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -826,6 +827,8 @@ model StockMove {
   sourceType     String        @map("source_type")
   sourceId       String?       @map("source_id")
   journalEntryId String?       @map("journal_entry_id") @db.Uuid
+  lotCode        String?       @map("lot_code")
+  expiryDate     DateTime?     @map("expiry_date") @db.Date
   memo           String?
   idempotencyKey String?       @map("idempotency_key")
   createdBy      String        @map("created_by") @db.Uuid
@@ -839,6 +842,7 @@ model StockMove {
   @@unique([tenantId, idempotencyKey])
   @@index([tenantId, itemId, warehouseId, date])
   @@index([tenantId, sourceType, sourceId])
+  @@index([tenantId, itemId, lotCode])
   @@map("stock_moves")
 }
 
@@ -937,6 +941,8 @@ model StockAdjustmentLine {
   qty          Decimal  @db.Decimal(20, 4)
   // Cost of one unit received. Lines that remove stock take the engine's cost instead.
   unitCost     Decimal? @map("unit_cost") @db.Decimal(20, 6)
+  lotCode    String?   @map("lot_code")
+  expiryDate DateTime? @map("expiry_date") @db.Date
 
   adjustment StockAdjustment @relation(fields: [tenantId, adjustmentId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "stock_adjustment_lines_adjustment_fkey")
   item       Item            @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_adjustment_lines_item_fkey")
@@ -957,6 +963,12 @@ model ItemUnit {
 
   @@id([tenantId, itemId, unit])
   @@map("item_units")
+}
+
+enum ItemTracking {
+  none
+  batch
+  serial
 }
 
 enum StockCountStatus {
@@ -994,10 +1006,11 @@ model StockCountLine {
   bookQty    Decimal  @map("book_qty") @db.Decimal(20, 4)
   unitCost   Decimal  @map("unit_cost") @db.Decimal(20, 6)
   countedQty Decimal? @map("counted_qty") @db.Decimal(20, 4)
+  lotCode    String   @default("") @map("lot_code")
 
   count StockCount @relation(fields: [tenantId, countId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "stock_count_lines_count_fkey")
   item  Item       @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_count_lines_item_fkey")
 
-  @@id([tenantId, countId, itemId])
+  @@id([tenantId, countId, itemId, lotCode])
   @@map("stock_count_lines")
 }
