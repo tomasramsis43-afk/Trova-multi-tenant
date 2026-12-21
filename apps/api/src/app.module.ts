@@ -4,6 +4,7 @@ import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { MembersModule } from './members/members.module.js';
+import { PlatformModule } from './platform/platform.module.js';
 
 @Module({})
 export class AppModule {
@@ -11,7 +12,7 @@ export class AppModule {
     return {
       module: AppModule,
       global: true,
-      imports: [DatabaseModule, HealthModule, AuthModule, MembersModule],
+      imports: [DatabaseModule, HealthModule, AuthModule, MembersModule, PlatformModule],
       providers: [{ provide: ENV, useValue: env }],
       exports: [ENV],
     };

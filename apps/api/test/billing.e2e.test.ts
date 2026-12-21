@@ -1,0 +1,307 @@
+import 'reflect-metadata';
+import { randomBytes } from 'node:crypto';
+import type { INestApplication } from '@nestjs/common';
+import pg from 'pg';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { currentStep, totpAt } from '../src/auth/totp.js';
+import { createApp } from '../src/bootstrap.js';
+import { RateLimiter } from '../src/common/rate-limiter.js';
+import { loadEnv } from '../src/config/env.js';
+import { MemoryMailer } from '../src/mail/mailer.js';
+import { createTestDb, type TestDb } from '../../../packages/db/test/setup-db.js';
+
+let db: TestDb;
+let app: INestApplication;
+let mailer: MemoryMailer;
+
+const PASSWORD = 'correct horse battery';
+type Sess = { cookie: string; csrf: string };
+
+function tokenFromLastMail(to: string): string {
+  const mail = [...mailer.sent].reverse().find((m) => m.to === to);
+  const m = mail?.text.match(/token=([A-Za-z0-9_%-]+)/);
+  if (!m?.[1]) throw new Error(`no mail with a token for ${to}`);
+  return decodeURIComponent(m[1]);
+}
+
+function sessOf(res: request.Response): Sess {
+  const raw = res.headers['set-cookie'] as unknown as string[] | undefined;
+  const c: Record<string, string> = {};
+  for (const line of raw ?? []) {
+    const [pair] = line.split(';');
+    const [k, ...v] = pair!.split('=');
+    c[k!] = v.join('=');
+  }
+  return {
+    cookie: `trova_session=${c.trova_session}; trova_csrf=${c.trova_csrf}`,
+    csrf: c.trova_csrf!,
+  };
+}
+
+const get = (s: Sess, path: string) =>
+  request(app.getHttpServer()).get(path).set('Cookie', s.cookie);
+function send(s: Sess, method: 'post' | 'put' | 'patch' | 'delete', path: string, body?: object) {
+  const agent = request(app.getHttpServer());
+  const req = agent[method](path);
+  return req.set('Cookie', s.cookie).set('x-csrf-token', s.csrf).send(body);
+}
+
+async function signUpAndIn(email: string): Promise<Sess> {
+  const server = app.getHttpServer();
+  await request(server).post('/v1/auth/register').send({ email, password: PASSWORD }).expect(202);
+  await request(server)
+    .post('/v1/auth/verify-email')
+    .send({ token: tokenFromLastMail(email) })
+    .expect(200);
+  return sessOf(
+    await request(server).post('/v1/auth/login').send({ email, password: PASSWORD }).expect(200),
+  );
+}
+
+async function enableMfa(s: Sess): Promise<void> {
+  const setup = await send(s, 'post', '/v1/me/mfa/setup').expect(200);
+  await send(s, 'post', '/v1/me/mfa/enable', {
+    code: totpAt(setup.body.secret, currentStep()),
+  }).expect(200);
+}
+
+async function ownerOf(
+  email: string,
+  company: string,
+): Promise<{ s: Sess; companyId: string; roles: Record<string, string> }> {
+  const s = await signUpAndIn(email);
+  const created = await send(s, 'post', '/v1/companies', {
+    legalName: company,
+    countryCode: 'SA',
+  }).expect(201);
+  await enableMfa(s);
+  const roles = await get(s, '/v1/roles').expect(200);
+  return {
+    s,
+    companyId: created.body.id,
+    roles: Object.fromEntries(
+      (roles.body as { key: string; id: string }[]).map((r) => [r.key, r.id]),
+    ),
+  };
+}
+
+beforeAll(async () => {
+  db = await createTestDb();
+  app = await createApp(
+    loadEnv({
+      NODE_ENV: 'test',
+      DATABASE_URL: db.appUrl,
+      FIELD_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
+    }),
+  );
+  await app.init();
+  mailer = app.get(MemoryMailer);
+}, 120_000);
+
+afterAll(async () => {
+  await app?.close();
+  await db?.drop();
+});
+
+beforeEach(() => {
+  mailer.sent.length = 0;
+  app.get(RateLimiter).clear();
+});
+
+async function sql(text: string, params: unknown[] = []): Promise<pg.QueryResult> {
+  const c = new pg.Client({ connectionString: db.migratorUrl });
+  await c.connect();
+  try {
+    return await c.query(text, params);
+  } finally {
+    await c.end();
+  }
+}
+
+async function makePlatformAdmin(email: string): Promise<Sess> {
+  const s = await signUpAndIn(email);
+  await enableMfa(s);
+  await sql('INSERT INTO platform_admins (user_id) SELECT id FROM users WHERE email = $1', [email]);
+  return s;
+}
+
+const PLAN = {
+  key: 'starter',
+  nameAr: 'المبتدئة',
+  nameEn: 'Starter',
+  countryCode: 'SA',
+  currency: 'SAR',
+  basePrice: '250.00',
+  perUserPrice: '30',
+  includedUsers: 2,
+  maxUsers: 2,
+  modules: ['accounting', 'sales'],
+  billingInterval: 'month',
+};
+
+describe('trial', () => {
+  it('a new company starts a 14-day trial with every module', async () => {
+    const o = await ownerOf('trial@example.com', 'Trial Co');
+    const sub = await get(o.s, '/v1/subscription').expect(200);
+    expect(sub.body.status).toBe('trialing');
+    expect(sub.body.modules).toHaveLength(8);
+    expect(sub.body.deletionDueAt).toBeNull();
+    const days = (new Date(sub.body.trialEndsAt).getTime() - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(13.9);
+    expect(days).toBeLessThanOrEqual(14);
+  });
+
+  it('during the trial the company picks its modules', async () => {
+    const o = await ownerOf('mods@example.com', 'Mods Co');
+    await send(o.s, 'put', '/v1/subscription/modules', { modules: ['payroll'] }).expect(400);
+    const res = await send(o.s, 'put', '/v1/subscription/modules', {
+      modules: ['sales', 'accounting', 'sales'],
+    }).expect(200);
+    expect(res.body.modules).toEqual(['accounting', 'sales']);
+    expect((await get(o.s, '/v1/subscription')).body.modules).toEqual(['accounting', 'sales']);
+  });
+
+  it('after the trial ends the company can read but not change data', async () => {
+    const o = await ownerOf('expired@example.com', 'Expired Co');
+    await sql(
+      "UPDATE subscriptions SET trial_ends_at = now() - interval '1 day' WHERE tenant_id = $1",
+      [o.companyId],
+    );
+    const write = await send(o.s, 'post', '/v1/invitations', {
+      email: 'late-hire@example.com',
+      roleId: o.roles.auditor,
+      scopeType: 'tenant',
+    });
+    expect(write.status).toBe(403);
+    expect(write.body).toMatchObject({ code: 'SUBSCRIPTION_INACTIVE', status: 'suspended' });
+    await get(o.s, '/v1/members').expect(200);
+    const sub = await get(o.s, '/v1/subscription').expect(200);
+    expect(sub.body.status).toBe('suspended');
+    const due = (new Date(sub.body.deletionDueAt).getTime() - Date.now()) / 86_400_000;
+    expect(Math.round(due)).toBe(89);
+  });
+});
+
+describe('owner panel', () => {
+  it('is invisible to everyone who is not Trova staff with MFA', async () => {
+    const o = await ownerOf('curious@example.com', 'Curious Co');
+    expect((await get(o.s, '/v1/platform/companies')).status).toBe(404);
+
+    const s = await signUpAndIn('staff-nomfa@example.com');
+    await sql(
+      "INSERT INTO platform_admins (user_id) SELECT id FROM users WHERE email = 'staff-nomfa@example.com'",
+    );
+    expect((await get(s, '/v1/platform/companies')).status).toBe(404);
+
+    // Public price list needs no sign-in.
+    await request(app.getHttpServer()).get('/v1/plans').expect(200);
+  });
+
+  it('activates a company by hand and the plan sets its modules and user limit', async () => {
+    const admin = await makePlatformAdmin('staff@example.com');
+    const o = await ownerOf('customer@example.com', 'Customer Co');
+
+    const plan = await send(admin, 'post', '/v1/platform/plans', PLAN).expect(201);
+    await send(admin, 'post', '/v1/platform/plans', PLAN).expect(409);
+    const pub = await request(app.getHttpServer()).get('/v1/plans?country=SA').expect(200);
+    expect(pub.body).toEqual([
+      expect.objectContaining({ key: 'starter', basePrice: '250.00', perUserPrice: '30.00' }),
+    ]);
+    expect((await request(app.getHttpServer()).get('/v1/plans?country=EG')).body).toEqual([]);
+
+    const list = await get(admin, '/v1/platform/companies?search=customer').expect(200);
+    expect(list.body).toEqual([
+      expect.objectContaining({ id: o.companyId, status: 'trialing', activeUsers: 1 }),
+    ]);
+
+    await send(admin, 'post', `/v1/platform/companies/${o.companyId}/subscription`, {
+      action: 'activate',
+      planId: plan.body.id,
+      periodEnd: new Date(Date.now() - 1000).toISOString(),
+      reason: 'bank transfer',
+      paymentRef: 'TRX-1',
+    }).expect(400);
+    const periodEnd = new Date(Date.now() + 30 * 86_400_000).toISOString();
+    await send(admin, 'post', `/v1/platform/companies/${o.companyId}/subscription`, {
+      action: 'activate',
+      planId: plan.body.id,
+      periodEnd,
+      reason: 'bank transfer received',
+      paymentRef: 'TRX-1',
+    }).expect(200);
+
+    const sub = await get(o.s, '/v1/subscription').expect(200);
+    expect(sub.body).toMatchObject({
+      status: 'active',
+      userLimit: 2,
+      modules: ['accounting', 'sales'],
+      plan: expect.objectContaining({ key: 'starter' }),
+    });
+    expect(sub.body.history[0]).toMatchObject({ action: 'activate', toStatus: 'active' });
+
+    const detail = await get(admin, `/v1/platform/companies/${o.companyId}`).expect(200);
+    expect(detail.body.ownerEmails).toEqual(['customer@example.com']);
+    expect(detail.body.history[0]).toMatchObject({
+      reason: 'bank transfer received',
+      paymentRef: 'TRX-1',
+    });
+
+    // Limit 2: the owner plus one invitation.
+    await send(o.s, 'post', '/v1/invitations', {
+      email: 'first@example.com',
+      roleId: o.roles.auditor,
+      scopeType: 'tenant',
+    }).expect(201);
+    const over = await send(o.s, 'post', '/v1/invitations', {
+      email: 'second@example.com',
+      roleId: o.roles.auditor,
+      scopeType: 'tenant',
+    });
+    expect(over.status).toBe(409);
+    expect(over.body.code).toBe('USER_LIMIT_REACHED');
+
+    // Suspend, then the company is read-only.
+    await send(admin, 'post', `/v1/platform/companies/${o.companyId}/subscription`, {
+      action: 'suspend',
+      reason: 'payment reversed',
+    }).expect(200);
+    expect(
+      (
+        await send(o.s, 'post', '/v1/roles', {
+          key: 'x1',
+          nameAr: 'x',
+          nameEn: 'x',
+          permissions: [],
+        })
+      ).body.code,
+    ).toBe('SUBSCRIPTION_INACTIVE');
+  });
+
+  it('extends an expired trial', async () => {
+    const admin = await makePlatformAdmin('staff2@example.com');
+    const o = await ownerOf('slow@example.com', 'Slow Co');
+    await sql(
+      "UPDATE subscriptions SET trial_ends_at = now() - interval '2 days' WHERE tenant_id = $1",
+      [o.companyId],
+    );
+    await send(admin, 'post', `/v1/platform/companies/${o.companyId}/subscription`, {
+      action: 'extend_trial',
+      days: 7,
+      reason: 'customer asked for more time',
+    }).expect(200);
+    const sub = await get(o.s, '/v1/subscription').expect(200);
+    expect(sub.body.status).toBe('trialing');
+  });
+
+  it('staff see other companies only through the panel, not through the company routes', async () => {
+    const admin = await makePlatformAdmin('staff3@example.com');
+    await send(admin, 'post', '/v1/companies', {
+      legalName: 'Staff Own Co',
+      countryCode: 'SA',
+    }).expect(201);
+    await ownerOf('neighbour@example.com', 'Neighbour Co');
+    const members = (await get(admin, '/v1/members').expect(200)).body as { email: string }[];
+    expect(members.map((m) => m.email)).toEqual(['staff3@example.com']);
+  });
+});

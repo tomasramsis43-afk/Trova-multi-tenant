@@ -263,4 +263,59 @@ describe('tenant isolation (RLS)', () => {
       ),
     ).rejects.toThrow();
   });
+
+  it('the owner-panel switch alone opens nothing: the user must also be a platform admin', async () => {
+    const userId = randomUUID();
+    const c = new pg.Client({ connectionString: db.migratorUrl });
+    await c.connect();
+    try {
+      await c.query(
+        `INSERT INTO users (id, email, password_hash, updated_at) VALUES ($1, $2, 'x', now())`,
+        [userId, `staff-${userId}@example.com`],
+      );
+      const asStaff = () =>
+        withContext(prisma, { userId, platform: true }, (tx) => tx.tenant.count());
+      expect(await asStaff()).toBe(0);
+
+      await c.query('INSERT INTO platform_admins (user_id) VALUES ($1)', [userId]);
+      expect(await asStaff()).toBe(0); // no MFA yet
+
+      await c.query('UPDATE users SET mfa_enabled_at = now() WHERE id = $1', [userId]);
+      expect(await asStaff()).toBe(2);
+      // Without the switch, the same admin sees no company.
+      expect(await withContext(prisma, { userId }, (tx) => tx.tenant.count())).toBe(0);
+    } finally {
+      await c.end();
+    }
+  });
+
+  it('the app role cannot read or write the platform admin list', async () => {
+    const c = new pg.Client({ connectionString: db.appUrl });
+    await c.connect();
+    try {
+      await expect(c.query('SELECT * FROM platform_admins')).rejects.toThrow(/permission denied/);
+      await expect(
+        c.query('INSERT INTO platform_admins (user_id) VALUES ($1)', [randomUUID()]),
+      ).rejects.toThrow(/permission denied/);
+    } finally {
+      await c.end();
+    }
+  });
+
+  it('a company cannot write its own subscription history', async () => {
+    await expect(
+      withTenant(prisma, A, (tx) =>
+        tx.subscriptionEvent.create({
+          data: {
+            tenantId: A,
+            action: 'activate',
+            toStatus: 'active',
+            reason: 'self',
+            actorId: randomUUID(),
+          },
+          select: { id: true },
+        }),
+      ),
+    ).rejects.toThrow();
+  });
 });
