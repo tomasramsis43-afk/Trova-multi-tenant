@@ -108,6 +108,14 @@ beforeEach(() => {
   app.get(RateLimiter).clear();
 });
 
+async function join(o: Sess, email: string, roleId: string): Promise<Sess> {
+  await send(o, 'post', '/v1/invitations', { email, roleId, scopeType: 'tenant' }).expect(201);
+  const token = tokenFromLastMail(email);
+  const s = await signUpAndIn(email);
+  await send(s, 'post', '/v1/invitations/accept', { token }).expect(200);
+  return s;
+}
+
 interface Co {
   o: Awaited<ReturnType<typeof ownerOf>>;
   acc: Record<string, string>;
@@ -242,5 +250,39 @@ describe('purchase invoices', () => {
     expect(Number(await closing(c, '1104'))).toBe(0);
     const doc = await get(c.s, `/v1/purchases/invoices/${id}`).expect(200);
     expect(doc.body.total).toBe('115');
+  });
+
+  it('waits for approval, then posts when approved', async () => {
+    const c = await setup();
+    const roleId = (
+      await send(c.s, 'post', '/v1/roles', {
+        key: 'approver',
+        nameAr: 'معتمد',
+        nameEn: 'Approver',
+        permissions: [],
+      }).expect(201)
+    ).body.id as string;
+    const approver = await join(c.s, 'pinv-approver@example.com', roleId);
+    await send(c.s, 'post', '/v1/approval-policies', {
+      docType: 'purchases.invoice',
+      name: 'All purchases',
+      levels: [{ approverType: 'role', approverId: roleId }],
+    }).expect(201);
+
+    const id = await c.draft(c.invoice('A-1'));
+    const sent = await send(c.s, 'post', `/v1/purchases/invoices/${id}/post`).expect(200);
+    expect(sent.body.status).toBe('pending_approval');
+    await send(c.s, 'put', `/v1/purchases/invoices/${id}`, c.invoice('A-1')).expect(409);
+    expect(Number(await closing(c, '1104'))).toBe(0);
+
+    await send(
+      approver,
+      'post',
+      `/v1/approvals/requests/${sent.body.requestId}/approve`,
+      {},
+    ).expect(200);
+    const doc = await get(c.s, `/v1/purchases/invoices/${id}`).expect(200);
+    expect(doc.body.status).toBe('posted');
+    expect(Number(await closing(c, '1104'))).toBe(50);
   });
 });

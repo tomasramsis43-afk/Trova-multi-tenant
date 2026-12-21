@@ -1,5 +1,6 @@
 import {
   Body,
+  ConflictException,
   Controller,
   Delete,
   Get,
@@ -58,6 +59,14 @@ const ListQuery = z.strictObject({
   supplierId: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
+
+/** Two requests can pass the duplicate check together; the unique index stops the second. */
+function supplierRefTaken(err: unknown): never {
+  if ((err as { code?: string }).code === 'P2002') {
+    throw new ConflictException({ code: 'SUPPLIER_REF_TAKEN' });
+  }
+  throw err;
+}
 
 @Controller('purchases/invoices')
 @UseGuards(SessionGuard, PermissionGuard)
@@ -193,7 +202,7 @@ export class PurchaseInvoicesController {
   ) {
     return this.inTenant(req, (tx) =>
       this.invoices.createDraft(tx, this.ctx(req), this.input(body)),
-    );
+    ).catch(supplierRefTaken);
   }
 
   @Put(':id')
@@ -205,7 +214,7 @@ export class PurchaseInvoicesController {
   ): Promise<{ id: string }> {
     await this.inTenant(req, (tx) =>
       this.invoices.replaceDraft(tx, this.ctx(req), id, this.input(body)),
-    );
+    ).catch(supplierRefTaken);
     return { id };
   }
 
