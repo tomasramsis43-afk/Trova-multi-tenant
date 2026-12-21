@@ -471,3 +471,38 @@ describe('receipt reversal and advances', () => {
     expect((await allocate('1')).body.code).toBe('RECEIPT_REVERSED');
   });
 });
+
+describe('quotes and sales orders', () => {
+  it('quote to order to invoice, each step once, and stock moves only at posting', async () => {
+    const c = await setup();
+    const quote = (await send(c.s, 'post', '/v1/sales/quotes', c.invoice('4')).expect(201)).body.id;
+    const q = await send(c.s, 'post', `/v1/sales/quotes/${quote}/confirm`).expect(200);
+    expect(q.body.number).toMatch(/^QUO-.+-2027-000001$/);
+    const convert = (path: string, id: string) =>
+      send(c.s, 'post', `/v1/sales/${path}/${id}/convert`, { date: '2027-01-12' });
+    const order = (await convert('quotes', quote).expect(201)).body.id;
+    expect((await convert('quotes', quote)).body.code).toBe('WRONG_STATUS');
+
+    expect((await convert('orders', order)).body.code).toBe('WRONG_STATUS');
+    const o = await send(c.s, 'post', `/v1/sales/orders/${order}/confirm`).expect(200);
+    expect(o.body.number).toMatch(/^SO-.+-2027-000001$/);
+    expect((await send(c.s, 'put', `/v1/sales/orders/${order}`, c.invoice('1'))).status).toBe(409);
+    const invoice = (await convert('orders', order).expect(201)).body.id;
+    expect((await convert('orders', order)).body.code).toBe('ORDER_ALREADY_INVOICED');
+    expect(await stockQty(c.s, c.itemA)).toBe('10');
+    await send(c.s, 'post', `/v1/sales/invoices/${invoice}/post`).expect(200);
+    expect(await stockQty(c.s, c.itemA)).toBe('6');
+  });
+
+  it('a discarded draft invoice frees the order; a quote is not an order', async () => {
+    const c = await setup();
+    const order = (await send(c.s, 'post', '/v1/sales/orders', c.invoice('1')).expect(201)).body.id;
+    await get(c.s, `/v1/sales/quotes/${order}`).expect(404);
+    await send(c.s, 'post', `/v1/sales/orders/${order}/confirm`).expect(200);
+    const make = () =>
+      send(c.s, 'post', `/v1/sales/orders/${order}/convert`, { date: '2027-01-12' });
+    const invoice = (await make().expect(201)).body.id;
+    await send(c.s, 'delete', `/v1/sales/invoices/${invoice}`).expect(204);
+    await make().expect(201);
+  });
+});

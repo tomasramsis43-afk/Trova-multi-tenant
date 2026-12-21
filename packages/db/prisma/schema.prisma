@@ -1221,3 +1221,67 @@ model SalesReceiptReversal {
   @@unique([tenantId, receiptId])
   @@map("sales_receipt_reversals")
 }
+
+enum SalesOrderKind {
+  quote
+  order
+}
+
+enum SalesOrderStatus {
+  draft
+  pending_approval
+  confirmed
+  rejected
+  cancelled
+  converted
+}
+
+model SalesOrder {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  tenantId    String           @map("tenant_id") @db.Uuid
+  kind        SalesOrderKind
+  branchId    String           @map("branch_id") @db.Uuid
+  warehouseId String           @map("warehouse_id") @db.Uuid
+  customerId  String           @map("customer_id") @db.Uuid
+  number      String?
+  date        DateTime         @db.Date
+  validUntil  DateTime?        @map("valid_until") @db.Date
+  memo        String?
+  status      SalesOrderStatus @default(draft)
+  netTotal    Decimal          @map("net_total") @db.Decimal(20, 6)
+  taxTotal    Decimal          @map("tax_total") @db.Decimal(20, 6)
+  total       Decimal          @db.Decimal(20, 6)
+  sourceId    String?          @map("source_id") @db.Uuid
+  invoiceId   String?          @map("invoice_id") @db.Uuid
+  createdBy   String           @map("created_by") @db.Uuid
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  lines       SalesOrderLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@unique([tenantId, sourceId])
+  @@index([tenantId, date])
+  @@map("sales_orders")
+}
+
+model SalesOrderLine {
+  id          String     @id @default(uuid(7)) @db.Uuid
+  tenantId    String     @map("tenant_id") @db.Uuid
+  orderId     String     @map("order_id") @db.Uuid
+  lineNo      Int        @map("line_no")
+  itemId      String     @map("item_id") @db.Uuid
+  description String?
+  qty         Decimal    @db.Decimal(20, 4)
+  unitPrice   Decimal    @map("unit_price") @db.Decimal(20, 6)
+  discount    Decimal    @default(0) @db.Decimal(20, 6)
+  taxCodeId   String     @map("tax_code_id") @db.Uuid
+  taxRate     Decimal    @map("tax_rate") @db.Decimal(6, 3)
+  net         Decimal    @db.Decimal(20, 6)
+  tax         Decimal    @db.Decimal(20, 6)
+  lotCode     String?    @map("lot_code")
+  order       SalesOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "sales_order_lines_order_fkey")
+
+  @@unique([orderId, lineNo])
+  @@map("sales_order_lines")
+}
