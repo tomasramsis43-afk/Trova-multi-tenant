@@ -1124,3 +1124,47 @@ model SalesInvoiceLine {
   @@index([tenantId, invoiceId])
   @@map("sales_invoice_lines")
 }
+
+model SalesCreditNote {
+  id             String                @id @default(uuid(7)) @db.Uuid
+  tenantId       String                @map("tenant_id") @db.Uuid
+  invoiceId      String                @map("invoice_id") @db.Uuid
+  branchId       String                @map("branch_id") @db.Uuid
+  warehouseId    String                @map("warehouse_id") @db.Uuid
+  customerId     String                @map("customer_id") @db.Uuid
+  number         String?
+  date           DateTime              @db.Date
+  reason         String
+  status         SalesDocStatus        @default(draft)
+  netTotal       Decimal               @map("net_total") @db.Decimal(20, 6)
+  taxTotal       Decimal               @map("tax_total") @db.Decimal(20, 6)
+  total          Decimal               @db.Decimal(20, 6)
+  journalEntryId String?               @map("journal_entry_id") @db.Uuid
+  createdBy      String                @map("created_by") @db.Uuid
+  postedBy       String?               @map("posted_by") @db.Uuid
+  postedAt       DateTime?             @map("posted_at") @db.Timestamptz(6)
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  lines          SalesCreditNoteLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@index([tenantId, invoiceId])
+  @@map("sales_credit_notes")
+}
+
+model SalesCreditNoteLine {
+  id            String          @id @default(uuid(7)) @db.Uuid
+  tenantId      String          @map("tenant_id") @db.Uuid
+  creditNoteId  String          @map("credit_note_id") @db.Uuid
+  lineNo        Int             @map("line_no")
+  invoiceLineNo Int             @map("invoice_line_no")
+  qty           Decimal         @db.Decimal(20, 4)
+  net           Decimal         @db.Decimal(20, 6)
+  tax           Decimal         @db.Decimal(20, 6)
+  creditNote    SalesCreditNote @relation(fields: [tenantId, creditNoteId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "sales_credit_note_lines_note_fkey")
+
+  @@unique([creditNoteId, lineNo])
+  @@index([tenantId, creditNoteId])
+  @@map("sales_credit_note_lines")
+}
