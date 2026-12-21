@@ -9,6 +9,7 @@ import { NotificationsModule } from './notifications/notifications.module.js';
 import { ApprovalsModule } from './approvals/approvals.module.js';
 import { AccountingModule } from './accounting/accounting.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
+import { SalesModule } from './sales/sales.module.js';
 
 @Module({})
 export class AppModule {
@@ -25,6 +26,7 @@ export class AppModule {
         ApprovalsModule,
         AccountingModule,
         InventoryModule,
+        SalesModule,
         PlatformModule,
       ],
       providers: [{ provide: ENV, useValue: env }],

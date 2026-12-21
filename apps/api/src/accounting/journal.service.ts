@@ -20,6 +20,8 @@ export interface LineInput {
   fxRate?: string;
   costCenterId?: string;
   description?: string;
+  partyType?: 'customer';
+  partyId?: string;
 }
 
 export interface EntryInput {
@@ -243,6 +245,7 @@ export class JournalService implements OnModuleInit {
         status: true,
         number: true,
         branchId: true,
+        sourceType: true,
         reversalOfId: true,
         branch: { select: { code: true } },
         lines: { orderBy: { lineNo: 'asc' } },
@@ -250,6 +253,8 @@ export class JournalService implements OnModuleInit {
     });
     if (!orig) throw new NotFoundException({ code: 'ENTRY_NOT_FOUND' });
     if (orig.status !== 'posted') throw new ConflictException({ code: 'ENTRY_NOT_POSTED' });
+    // A document's entry is corrected by its own counter-document, or the two would disagree.
+    if (orig.sourceType !== 'manual') throw new ConflictException({ code: 'ENTRY_FROM_DOCUMENT' });
     if (orig.reversalOfId) throw new ConflictException({ code: 'CANNOT_REVERSE_A_REVERSAL' });
 
     const period = await this.periodFor(tx, date, allowSoftClosed);
@@ -604,6 +609,8 @@ export class JournalService implements OnModuleInit {
         creditBase: roundToCurrency(mul(credit, rate), base),
         costCenterId: l.costCenterId ?? null,
         description: l.description ?? null,
+        partyType: l.partyType ?? null,
+        partyId: l.partyId ?? null,
       };
     });
   }
