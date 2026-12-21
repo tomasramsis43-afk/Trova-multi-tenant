@@ -71,7 +71,8 @@ model Branch {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
   version   Int      @default(1)
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant         Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  journalEntries JournalEntry[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -523,4 +524,178 @@ model ApprovalDelegation {
 
   @@index([tenantId, toUser])
   @@map("approval_delegations")
+}
+
+// ---------- Accounting (docs/ACCOUNTING_RULES.md) ----------
+
+enum AccountType {
+  asset
+  liability
+  equity
+  revenue
+  expense
+}
+
+model Account {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  tenantId     String        @map("tenant_id") @db.Uuid
+  code         String
+  nameAr       String        @map("name_ar")
+  nameEn       String        @map("name_en")
+  type         AccountType
+  parentId     String?       @map("parent_id") @db.Uuid
+  // Group accounts only add up their children; lines go to postable accounts.
+  isPostable   Boolean       @default(true) @map("is_postable")
+  // ar, ap, inventory, vat_output, vat_input, grni: fed by documents, not by hand.
+  controlKind  String?       @map("control_kind")
+  // Set for accounts kept in one foreign currency (a USD bank account).
+  currency     String?       @db.Char(3)
+  isActive     Boolean       @default(true) @map("is_active")
+  version      Int           @default(1)
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  journalLines JournalLine[]
+
+  parent   Account?  @relation("AccountTree", fields: [tenantId, parentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "accounts_parent_fkey")
+  children Account[] @relation("AccountTree")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("accounts")
+}
+
+model CostCenter {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  code      String
+  nameAr    String   @map("name_ar")
+  nameEn    String   @map("name_en")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  lines JournalLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("cost_centers")
+}
+
+enum PeriodStatus {
+  open
+  soft_closed
+  closed
+}
+
+model FiscalYear {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  name      String
+  startDate DateTime @map("start_date") @db.Date
+  endDate   DateTime @map("end_date") @db.Date
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  periods FiscalPeriod[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, startDate])
+  @@map("fiscal_years")
+}
+
+model FiscalPeriod {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  tenantId  String       @map("tenant_id") @db.Uuid
+  yearId    String       @map("year_id") @db.Uuid
+  number    Int
+  startDate DateTime     @map("start_date") @db.Date
+  endDate   DateTime     @map("end_date") @db.Date
+  status    PeriodStatus @default(open)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  year    FiscalYear     @relation(fields: [tenantId, yearId], references: [tenantId, id], onDelete: Restrict)
+  entries JournalEntry[]
+
+  @@unique([tenantId, id])
+  @@unique([yearId, number])
+  @@index([tenantId, startDate])
+  @@map("fiscal_periods")
+}
+
+// Gapless numbers: taken with UPDATE ... RETURNING inside the posting transaction.
+model NumberSequence {
+  tenantId   String @map("tenant_id") @db.Uuid
+  branchId   String @map("branch_id") @db.Uuid
+  docType    String @map("doc_type")
+  fiscalYear Int    @map("fiscal_year")
+  prefix     String
+  nextValue  Int    @default(1) @map("next_value")
+
+  @@id([tenantId, branchId, docType, fiscalYear])
+  @@map("number_sequences")
+}
+
+enum JournalStatus {
+  draft
+  posted
+  reversed
+}
+
+model JournalEntry {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  tenantId       String        @map("tenant_id") @db.Uuid
+  branchId       String        @map("branch_id") @db.Uuid
+  // Given when posted; drafts have none.
+  number         String?
+  date           DateTime      @db.Date
+  periodId       String?       @map("period_id") @db.Uuid
+  // manual, or the document that produced it (sales.invoice ...).
+  sourceType     String        @map("source_type")
+  sourceId       String?       @map("source_id")
+  purpose        String        @default("main")
+  memo           String?
+  status         JournalStatus @default(draft)
+  reversalOfId   String?       @map("reversal_of_id") @db.Uuid
+  idempotencyKey String?       @map("idempotency_key")
+  createdBy      String        @map("created_by") @db.Uuid
+  postedBy       String?       @map("posted_by") @db.Uuid
+  postedAt       DateTime?     @map("posted_at") @db.Timestamptz(6)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  lines      JournalLine[]
+  period     FiscalPeriod?  @relation(fields: [tenantId, periodId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "journal_entries_period_fkey")
+  reversalOf JournalEntry?  @relation("Reversal", fields: [tenantId, reversalOfId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "journal_entries_reversal_fkey")
+  reversals  JournalEntry[] @relation("Reversal")
+  branch     Branch         @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "journal_entries_branch_fkey")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, date])
+  @@map("journal_entries")
+}
+
+model JournalLine {
+  id           String  @id @default(uuid(7)) @db.Uuid
+  tenantId     String  @map("tenant_id") @db.Uuid
+  entryId      String  @map("entry_id") @db.Uuid
+  lineNo       Int     @map("line_no")
+  accountId    String  @map("account_id") @db.Uuid
+  debit        Decimal @default(0) @db.Decimal(20, 6)
+  credit       Decimal @default(0) @db.Decimal(20, 6)
+  currency     String  @db.Char(3)
+  fxRate       Decimal @default(1) @map("fx_rate") @db.Decimal(20, 10)
+  debitBase    Decimal @default(0) @map("debit_base") @db.Decimal(20, 6)
+  creditBase   Decimal @default(0) @map("credit_base") @db.Decimal(20, 6)
+  costCenterId String? @map("cost_center_id") @db.Uuid
+  partyType    String? @map("party_type")
+  partyId      String? @map("party_id") @db.Uuid
+  description  String?
+
+  entry      JournalEntry @relation(fields: [tenantId, entryId], references: [tenantId, id], onDelete: Cascade)
+  account    Account      @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "journal_lines_account_fkey")
+  costCenter CostCenter?  @relation(fields: [tenantId, costCenterId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "journal_lines_cost_center_fkey")
+
+  @@unique([entryId, lineNo])
+  @@index([tenantId, accountId])
+  @@map("journal_lines")
 }

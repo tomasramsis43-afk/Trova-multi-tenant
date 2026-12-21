@@ -52,6 +52,66 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameAr: 'عرض كل طلبات الموافقة',
     nameEn: 'View all approval requests',
   },
+  {
+    key: 'accounting.accounts.view',
+    module: 'accounting',
+    nameAr: 'عرض دليل الحسابات',
+    nameEn: 'View chart of accounts',
+  },
+  {
+    key: 'accounting.accounts.manage',
+    module: 'accounting',
+    nameAr: 'إدارة دليل الحسابات ومراكز التكلفة',
+    nameEn: 'Manage chart of accounts and cost centers',
+  },
+  {
+    key: 'accounting.journal.view',
+    module: 'accounting',
+    nameAr: 'عرض القيود',
+    nameEn: 'View journal entries',
+  },
+  {
+    key: 'accounting.journal.create',
+    module: 'accounting',
+    nameAr: 'إنشاء مسودات القيود',
+    nameEn: 'Create draft journal entries',
+  },
+  {
+    key: 'accounting.journal.post',
+    module: 'accounting',
+    nameAr: 'ترحيل القيود',
+    nameEn: 'Post journal entries',
+  },
+  {
+    key: 'accounting.journal.reverse',
+    module: 'accounting',
+    nameAr: 'عكس القيود المرحلة',
+    nameEn: 'Reverse posted entries',
+  },
+  {
+    key: 'accounting.journal.control',
+    module: 'accounting',
+    nameAr: 'قيود يدوية على حسابات التحكم',
+    nameEn: 'Manual lines on control accounts',
+  },
+  {
+    key: 'accounting.periods.manage',
+    module: 'accounting',
+    nameAr: 'إدارة السنوات والفترات المالية',
+    nameEn: 'Manage fiscal years and periods',
+  },
+  {
+    key: 'accounting.period.post_soft_closed',
+    module: 'accounting',
+    nameAr: 'الترحيل في فترة مقفلة مبدئيًا',
+    nameEn: 'Post in a soft-closed period',
+  },
+  {
+    key: 'accounting.reports.view',
+    module: 'accounting',
+    nameAr: 'عرض التقارير المحاسبية',
+    nameEn: 'View accounting reports',
+  },
 ] as const;
 
 export const PERMISSION_KEYS = new Set(PERMISSIONS.map((p) => p.key));
