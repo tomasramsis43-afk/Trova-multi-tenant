@@ -1,0 +1,178 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { z } from 'zod';
+import type { TenantTx } from '@trova/db';
+import { DateOnly, fmt, toDate } from '../accounting/dates.js';
+import { SessionGuard } from '../auth/session.guard.js';
+import {
+  PermissionGuard,
+  RequireModule,
+  RequirePermission,
+  type AuthzRequest,
+} from '../authz/permission.guard.js';
+import { ZodPipe } from '../common/zod.pipe.js';
+import { PrismaService } from '../database/prisma.service.js';
+import { PaymentService } from './payment.service.js';
+
+const money = z.string().regex(/^\d{1,14}(\.\d{1,6})?$/);
+
+const PaymentBody = z.strictObject({
+  requestId: z.string().uuid(),
+  supplierId: z.string().uuid(),
+  branchId: z.string().uuid(),
+  accountId: z.string().uuid(),
+  date: DateOnly,
+  amount: money,
+  reference: z.string().trim().min(1).max(100).optional(),
+  memo: z.string().trim().max(500).optional(),
+  allocations: z
+    .array(z.strictObject({ invoiceId: z.string().uuid(), amount: money }))
+    .max(200)
+    .default([]),
+});
+
+const AllocateBody = z.strictObject({
+  allocations: z
+    .array(z.strictObject({ invoiceId: z.string().uuid(), amount: money }))
+    .min(1)
+    .max(200),
+});
+const ReverseBody = z.strictObject({ date: DateOnly, reason: z.string().trim().min(1).max(500) });
+
+const ListQuery = z.strictObject({
+  supplierId: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+const OpenQuery = z.strictObject({ supplierId: z.string().uuid() });
+
+@Controller('purchases/payments')
+@UseGuards(SessionGuard, PermissionGuard)
+@RequireModule('purchases')
+export class PaymentsController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly payments: PaymentService,
+  ) {}
+
+  private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
+    return this.prisma.forContext({ tenantId: req.auth!.tenantId!, userId: req.auth!.userId }, fn);
+  }
+
+  private ctx(req: AuthzRequest) {
+    return { tenantId: req.auth!.tenantId!, userId: req.auth!.userId };
+  }
+
+  @Get()
+  @RequirePermission('purchases.payments.view')
+  async list(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>,
+  ) {
+    const rows = await this.inTenant(req, (tx) =>
+      tx.supplierPayment.findMany({
+        where: q.supplierId ? { supplierId: q.supplierId } : {},
+        select: { id: true, number: true, date: true, supplierId: true, amount: true },
+        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+        take: q.limit,
+      }),
+    );
+    return rows.map((r) => ({ ...r, date: fmt(r.date), amount: r.amount.toFixed() }));
+  }
+
+  @Get('open-invoices')
+  @RequirePermission('purchases.payments.view')
+  async open(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(OpenQuery)) q: z.infer<typeof OpenQuery>,
+  ) {
+    const rows = await this.inTenant(req, (tx) => this.payments.openInvoices(tx, q.supplierId));
+    return rows.map((r) => ({ ...r, date: fmt(r.date), dueDate: fmt(r.dueDate) }));
+  }
+
+  @Get(':id')
+  @RequirePermission('purchases.payments.view')
+  async one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const d = await this.inTenant(req, (tx) =>
+      tx.supplierPayment.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          number: true,
+          date: true,
+          branchId: true,
+          supplierId: true,
+          accountId: true,
+          amount: true,
+          reference: true,
+          memo: true,
+          journalEntryId: true,
+          allocations: { select: { invoiceId: true, amount: true } },
+          reversal: { select: { date: true, reason: true, journalEntryId: true } },
+        },
+      }),
+    );
+    if (!d) throw new NotFoundException({ code: 'PAYMENT_NOT_FOUND' });
+    return {
+      ...d,
+      date: fmt(d.date),
+      amount: d.amount.toFixed(),
+      reversal: d.reversal ? { ...d.reversal, date: fmt(d.reversal.date) } : null,
+      allocations: d.allocations.map((a) => ({ ...a, amount: a.amount.toFixed() })),
+    };
+  }
+
+  /** Saved and posted in one step: there is no draft of money already received. */
+  @Post()
+  @HttpCode(201)
+  @RequirePermission('purchases.payments.create')
+  async create(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(PaymentBody)) body: z.infer<typeof PaymentBody>,
+  ) {
+    return this.inTenant(req, (tx) =>
+      this.payments.create(tx, this.ctx(req), { ...body, date: toDate(body.date) }),
+    );
+  }
+
+  @Post(':id/allocations')
+  @HttpCode(200)
+  @RequirePermission('purchases.payments.create')
+  async allocate(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(AllocateBody)) body: z.infer<typeof AllocateBody>,
+  ) {
+    await this.inTenant(req, (tx) =>
+      this.payments.allocate(tx, this.ctx(req), id, body.allocations),
+    );
+    return { id };
+  }
+
+  @Post(':id/reverse')
+  @HttpCode(200)
+  @RequirePermission('purchases.payments.reverse')
+  async reverse(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(ReverseBody)) body: z.infer<typeof ReverseBody>,
+  ) {
+    await this.inTenant(req, (tx) =>
+      this.payments.reverse(tx, this.ctx(req), id, {
+        date: toDate(body.date),
+        reason: body.reason,
+      }),
+    );
+    return { id };
+  }
+}

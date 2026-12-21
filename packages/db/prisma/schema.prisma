@@ -1372,3 +1372,56 @@ model PurchaseInvoiceLine {
   @@index([tenantId, invoiceId])
   @@map("purchase_invoice_lines")
 }
+
+model SupplierPayment {
+  id             String                   @id @default(uuid(7)) @db.Uuid
+  tenantId       String                   @map("tenant_id") @db.Uuid
+  branchId       String                   @map("branch_id") @db.Uuid
+  supplierId     String                   @map("supplier_id") @db.Uuid
+  accountId      String                   @map("account_id") @db.Uuid
+  number         String
+  date           DateTime                 @db.Date
+  amount         Decimal                  @db.Decimal(20, 6)
+  reference      String?
+  memo           String?
+  requestId      String                   @map("request_id") @db.Uuid
+  journalEntryId String                   @map("journal_entry_id") @db.Uuid
+  createdBy      String                   @map("created_by") @db.Uuid
+  createdAt      DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  allocations    SupplierPaymentAllocation[]
+  reversal       SupplierPaymentReversal?
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@unique([tenantId, requestId])
+  @@index([tenantId, supplierId])
+  @@map("supplier_payments")
+}
+
+model SupplierPaymentAllocation {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  tenantId  String       @map("tenant_id") @db.Uuid
+  paymentId String       @map("payment_id") @db.Uuid
+  invoiceId String       @map("invoice_id") @db.Uuid
+  amount    Decimal      @db.Decimal(20, 6)
+  payment   SupplierPayment @relation(fields: [tenantId, paymentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "supplier_payment_allocations_payment_fkey")
+
+  @@unique([paymentId, invoiceId])
+  @@index([tenantId, invoiceId])
+  @@map("supplier_payment_allocations")
+}
+
+model SupplierPaymentReversal {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  tenantId       String       @map("tenant_id") @db.Uuid
+  paymentId      String       @map("payment_id") @db.Uuid
+  date           DateTime     @db.Date
+  reason         String
+  journalEntryId String       @map("journal_entry_id") @db.Uuid
+  createdBy      String       @map("created_by") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  payment        SupplierPayment @relation(fields: [tenantId, paymentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "supplier_payment_reversals_payment_fkey")
+
+  @@unique([tenantId, paymentId])
+  @@map("supplier_payment_reversals")
+}

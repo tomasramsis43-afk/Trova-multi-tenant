@@ -233,6 +233,24 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Purchase settings',
   },
   {
+    key: 'purchases.payments.view',
+    module: 'purchases',
+    nameAr: 'عرض سندات الصرف',
+    nameEn: 'View supplier payments',
+  },
+  {
+    key: 'purchases.payments.create',
+    module: 'purchases',
+    nameAr: 'تسجيل سندات الصرف',
+    nameEn: 'Record supplier payments',
+  },
+  {
+    key: 'purchases.payments.reverse',
+    module: 'purchases',
+    nameAr: 'عكس سندات الصرف',
+    nameEn: 'Reverse supplier payments',
+  },
+  {
     key: 'inventory.adjustments.view',
     module: 'inventory',
     nameAr: 'عرض تسويات المخزون',
