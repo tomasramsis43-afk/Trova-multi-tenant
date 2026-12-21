@@ -227,3 +227,37 @@ describe('audit log', () => {
     expect(JSON.stringify(seen)).not.toContain('SECRET');
   });
 });
+
+describe('my access in the active company', () => {
+  it('is empty before a company, then tells the owner to set up MFA', async () => {
+    const s = await signUpAndIn('access-owner@example.com');
+    expect((await get(s, '/v1/me/access').expect(200)).body).toEqual({ access: null });
+
+    await send(s, 'post', '/v1/companies', { legalName: 'Access Co', countryCode: 'EG' }).expect(
+      201,
+    );
+    const before = (await get(s, '/v1/me/access').expect(200)).body.access;
+    expect(before).toMatchObject({
+      isOwner: true,
+      mfaSetupRequired: true,
+      company: { legalName: 'Access Co', countryCode: 'EG', baseCurrency: 'EGP' },
+      subscription: { status: 'trialing', writable: true },
+    });
+    expect(before.modules).toContain('accounting');
+    expect(before.permissions).toContain('accounting.journal.post');
+
+    await enableMfa(s);
+    const after = (await get(s, '/v1/me/access').expect(200)).body.access;
+    expect(after.mfaSetupRequired).toBe(false);
+  });
+
+  it('lists only what a member was given', async () => {
+    const o = await ownerOf('access-o2@example.com', 'Access Two');
+    const viewer = await join(o.s, 'access-viewer@example.com', o.roles.auditor!);
+    const a = (await get(viewer, '/v1/me/access').expect(200)).body.access;
+    expect(a.isOwner).toBe(false);
+    expect(a.mfaSetupRequired).toBe(false);
+    expect(a.permissions.every((p: string) => p.endsWith('.view'))).toBe(true);
+    expect(a.permissions).not.toContain('accounting.journal.post');
+  });
+});

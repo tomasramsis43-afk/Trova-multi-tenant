@@ -1,0 +1,152 @@
+'use client';
+
+import { usePathname, useRouter } from 'next/navigation';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { api, ApiError } from './api';
+import type { Access } from './nav';
+
+export interface Company {
+  id: string;
+  legalName: string;
+  tradeName: string | null;
+  countryCode: string;
+}
+
+export interface Me {
+  user: {
+    id: string;
+    email: string;
+    phone: string | null;
+    emailVerifiedAt: string | null;
+    mfaEnabled: boolean;
+  };
+  companies: Company[];
+  activeCompanyId: string | null;
+}
+
+interface SessionValue {
+  me: Me;
+  access: Access;
+  refresh: () => Promise<void>;
+  switchCompany: (companyId: string) => Promise<void>;
+  signOut: () => Promise<void>;
+}
+
+const SessionContext = createContext<SessionValue | null>(null);
+
+export function useSession(): SessionValue {
+  const v = useContext(SessionContext);
+  if (!v) throw new Error('useSession outside SessionProvider');
+  return v;
+}
+
+export function loginPath(next: string): string {
+  return next && next !== '/' ? `/login?next=${encodeURIComponent(next)}` : '/login';
+}
+
+/**
+ * Where a signed-in visit has to go before the app opens: sign in, finish the
+ * second step, pick or create a company, or (company owners) turn on MFA.
+ */
+export type Gate =
+  | { kind: 'ok'; me: Me; access: Access }
+  | { kind: 'redirect'; to: string }
+  | { kind: 'error'; error: unknown };
+
+export async function loadSession(path: string): Promise<Gate> {
+  try {
+    const me = await api<Me>('/v1/me');
+    if (!me.activeCompanyId) return { kind: 'redirect', to: '/onboarding' };
+    const { access } = await api<{ access: Access | null }>('/v1/me/access');
+    if (!access) return { kind: 'redirect', to: '/onboarding' };
+    if (access.mfaSetupRequired && path !== '/account/security') {
+      return { kind: 'redirect', to: '/account/security?required=1' };
+    }
+    return { kind: 'ok', me, access };
+  } catch (err) {
+    if (err instanceof ApiError && err.code === 'MFA_REQUIRED') {
+      return { kind: 'redirect', to: `/login/mfa?next=${encodeURIComponent(path)}` };
+    }
+    if (err instanceof ApiError && (err.status === 401 || err.code === 'NOT_SIGNED_IN')) {
+      return { kind: 'redirect', to: loginPath(path) };
+    }
+    return { kind: 'error', error: err };
+  }
+}
+
+export function SessionProvider({
+  children,
+  fallback,
+  failed,
+}: {
+  children: ReactNode;
+  fallback: ReactNode;
+  failed: (retry: () => void) => ReactNode;
+}) {
+  const router = useRouter();
+  const path = usePathname();
+  const [state, setState] = useState<{ me: Me; access: Access } | null>(null);
+  const [error, setError] = useState(false);
+
+  const pathRef = useRef(path);
+  pathRef.current = path;
+
+  const load = useCallback(async () => {
+    const gate = await loadSession(pathRef.current);
+    if (gate.kind === 'redirect') {
+      router.replace(gate.to);
+      return;
+    }
+    if (gate.kind === 'error') {
+      setError(true);
+      return;
+    }
+    setError(false);
+    setState({ me: gate.me, access: gate.access });
+  }, [router]);
+
+  // Read the session once; moving between pages keeps it.
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // A company owner without MFA can open the security page only.
+  useEffect(() => {
+    if (state?.access.mfaSetupRequired && path !== '/account/security') {
+      router.replace('/account/security?required=1');
+    }
+  }, [state, path, router]);
+
+  const value = useMemo<SessionValue | null>(() => {
+    if (!state) return null;
+    return {
+      ...state,
+      refresh: load,
+      switchCompany: async (companyId: string) => {
+        await api('/v1/session/company', { method: 'POST', body: { companyId } });
+        router.replace('/');
+        await load();
+      },
+      signOut: async () => {
+        try {
+          await api('/v1/auth/logout', { method: 'POST' });
+        } finally {
+          window.location.assign('/login');
+        }
+      },
+    };
+  }, [state, load, router]);
+
+  if (error) return failed(() => void load());
+  if (!value) return fallback;
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+}
