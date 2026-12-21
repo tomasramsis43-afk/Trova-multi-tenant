@@ -1469,3 +1469,90 @@ model PurchaseReturnLine {
   @@index([tenantId, returnId])
   @@map("purchase_return_lines")
 }
+
+model AssetCategory {
+  id                   String @id @default(uuid(7)) @db.Uuid
+  tenantId             String @map("tenant_id") @db.Uuid
+  code                 String
+  nameAr               String @map("name_ar")
+  nameEn               String @map("name_en")
+  method               String
+  usefulLifeMonths     Int    @map("useful_life_months")
+  assetAccountId       String @map("asset_account_id") @db.Uuid
+  accumulatedAccountId String @map("accumulated_account_id") @db.Uuid
+  expenseAccountId     String @map("expense_account_id") @db.Uuid
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("asset_categories")
+}
+
+model Asset {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  tenantId          String   @map("tenant_id") @db.Uuid
+  categoryId        String   @map("category_id") @db.Uuid
+  branchId          String   @map("branch_id") @db.Uuid
+  code              String
+  name              String
+  acquisitionDate   DateTime @map("acquisition_date") @db.Date
+  depreciationStart DateTime @map("depreciation_start") @db.Date
+  method            String
+  usefulLifeMonths  Int      @map("useful_life_months")
+  cost              Decimal  @db.Decimal(20, 6)
+  salvageValue      Decimal  @map("salvage_value") @db.Decimal(20, 6)
+  accumulated       Decimal  @db.Decimal(20, 6)
+  monthsDepreciated Int      @map("months_depreciated")
+  status            String   @default("active")
+  journalEntryId    String?  @map("journal_entry_id") @db.Uuid
+  createdBy         String   @map("created_by") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("assets")
+}
+
+model DepreciationRun {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  branchId       String   @map("branch_id") @db.Uuid
+  month          DateTime @db.Date
+  total          Decimal  @db.Decimal(20, 6)
+  journalEntryId String   @map("journal_entry_id") @db.Uuid
+  createdBy      String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@map("depreciation_runs")
+}
+
+model DepreciationLine {
+  id       String   @id @default(uuid(7)) @db.Uuid
+  tenantId String   @map("tenant_id") @db.Uuid
+  runId    String   @map("run_id") @db.Uuid
+  assetId  String   @map("asset_id") @db.Uuid
+  month    DateTime @db.Date
+  amount   Decimal  @db.Decimal(20, 6)
+
+  @@unique([tenantId, assetId, month])
+  @@map("depreciation_lines")
+}
+
+model AssetDisposal {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  tenantId          String   @map("tenant_id") @db.Uuid
+  assetId           String   @map("asset_id") @db.Uuid
+  date              DateTime @db.Date
+  proceeds          Decimal  @db.Decimal(20, 6)
+  vatAmount         Decimal  @map("vat_amount") @db.Decimal(20, 6)
+  proceedsAccountId String?  @map("proceeds_account_id") @db.Uuid
+  gainLossAccountId String   @map("gain_loss_account_id") @db.Uuid
+  reason            String
+  status            String
+  journalEntryId    String?  @map("journal_entry_id") @db.Uuid
+  createdBy         String   @map("created_by") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@map("asset_disposals")
+}
