@@ -3,7 +3,10 @@ import { priceSale, type CartLine, type PricedSale } from './sale';
 import type { PosStore, StoredSale } from './store';
 
 export class PosError extends Error {
-  constructor(readonly code: 'DEVICE_NOT_REGISTERED' | 'NO_OPEN_SHIFT' | 'NUMBER_RANGE_EXHAUSTED' | 'SALE_REJECTED') {
+  constructor(
+    readonly code:
+      'DEVICE_NOT_REGISTERED' | 'NO_OPEN_SHIFT' | 'NUMBER_RANGE_EXHAUSTED' | 'SALE_REJECTED',
+  ) {
     super(code);
   }
 }
