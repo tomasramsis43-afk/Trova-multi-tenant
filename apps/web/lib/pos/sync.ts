@@ -81,10 +81,7 @@ export async function reserveBlock(
     `/v1/pos/devices/${device.deviceId}/blocks`,
     { method: 'POST', body: { size: size ?? device.blockSize } },
   );
-  await store.saveDevice({
-    ...device,
-    reservedTo: block.rangeEnd,
-    blockSize: size ?? device.blockSize,
-  });
+  // Only these fields: a sale may have moved the chain while the request was in flight.
+  await store.updateDevice({ reservedTo: block.rangeEnd, blockSize: size ?? device.blockSize });
   return block;
 }

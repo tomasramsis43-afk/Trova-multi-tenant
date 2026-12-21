@@ -1,0 +1,84 @@
+import { ApiError } from '../api';
+import { exportPublicKey, generateDeviceKeys } from './device';
+import type { PosStore } from './store';
+import { reserveBlock, syncPending, type Post } from './sync';
+
+/** Any API call the POS makes; the real one is `api` from ../api. */
+export type Call = <T>(path: string, init?: { method: 'POST'; body?: unknown }) => Promise<T>;
+
+export class ShiftError extends Error {
+  constructor(readonly code: 'DEVICE_NOT_REGISTERED' | 'NO_OPEN_SHIFT' | 'UNSYNCED_SALES') {
+    super(code);
+  }
+}
+
+export interface DeviceForm {
+  code: string;
+  name: string;
+  warehouseId: string;
+  cashAccountId: string;
+  customerId: string;
+}
+
+const DEFAULT_BLOCK = 500;
+
+export async function registerDevice(store: PosStore, call: Call, form: DeviceForm): Promise<void> {
+  const keys = await generateDeviceKeys();
+  const { id } = await call<{ id: string }>('/v1/pos/devices', {
+    method: 'POST',
+    body: { ...form, publicKey: await exportPublicKey(keys.publicKey) },
+  });
+  await store.saveDevice({
+    deviceId: id,
+    keys,
+    chain: { seq: 0, hash: '' },
+    shiftId: null,
+    reservedTo: 0,
+    blockSize: DEFAULT_BLOCK,
+  });
+}
+
+export async function openShift(store: PosStore, call: Call, cash: string): Promise<void> {
+  const device = await store.loadDevice();
+  if (!device) throw new ShiftError('DEVICE_NOT_REGISTERED');
+  const base = `/v1/pos/devices/${device.deviceId}`;
+  let shiftId: string;
+  try {
+    ({ id: shiftId } = await call<{ id: string }>(`${base}/shifts`, {
+      method: 'POST',
+      body: { cash },
+    }));
+  } catch (err) {
+    // The answer to an earlier request was lost: carry on with the shift the server holds.
+    if (!(err instanceof ApiError) || err.code !== 'SHIFT_ALREADY_OPEN') throw err;
+    const state = await call<{ openShiftId: string | null }>(`${base}/state`);
+    if (!state.openShiftId) throw err;
+    shiftId = state.openShiftId;
+  }
+  await store.updateDevice({ shiftId });
+  if (device.chain.seq >= device.reservedTo) await reserveBlock(store, call as Post);
+}
+
+export interface ShiftResult {
+  expected: string;
+  counted: string;
+  difference: string;
+}
+
+/**
+ * The server's expected cash counts only the sales it has received, so the queue must be empty
+ * before a shift is closed.
+ */
+export async function closeShift(store: PosStore, call: Call, cash: string): Promise<ShiftResult> {
+  const device = await store.loadDevice();
+  if (!device) throw new ShiftError('DEVICE_NOT_REGISTERED');
+  if (!device.shiftId) throw new ShiftError('NO_OPEN_SHIFT');
+  await syncPending(store, call as Post, device.deviceId);
+  if ((await store.listSales('pending')).length > 0) throw new ShiftError('UNSYNCED_SALES');
+  const result = await call<ShiftResult>(`/v1/pos/shifts/${device.shiftId}/close`, {
+    method: 'POST',
+    body: { cash },
+  });
+  await store.updateDevice({ shiftId: null });
+  return result;
+}

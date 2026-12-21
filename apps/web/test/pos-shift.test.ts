@@ -1,0 +1,171 @@
+// @vitest-environment node
+import 'fake-indexeddb/auto';
+import { describe, expect, it } from 'vitest';
+import { ApiError } from '../lib/api';
+import { checkout } from '../lib/pos/checkout';
+import { generateDeviceKeys } from '../lib/pos/device';
+import { filterCatalog, findByCode, toCartLines, type CatalogItem } from '../lib/pos/cart';
+import { hashPin, verifyPin } from '../lib/pos/pin';
+import { closeShift, openShift, registerDevice, type Call } from '../lib/pos/shift';
+import { openPosStore, type PosStore } from '../lib/pos/store';
+import { reserveBlock } from '../lib/pos/sync';
+
+const DEVICE = '33333333-3333-4333-8333-333333333333';
+const SHIFT = '44444444-4444-4444-8444-444444444444';
+const ITEM: CatalogItem = {
+  id: '22222222-2222-4222-8222-222222222221',
+  sku: 'WAT-600',
+  barcode: '6281001',
+  nameAr: 'مياه معدنية',
+  nameEn: 'Water',
+  baseUnit: 'pc',
+  unitPrice: '10',
+  taxCodeId: '11111111-1111-4111-8111-111111111111',
+  taxRate: '15',
+};
+
+let n = 0;
+async function store(shiftId: string | null = SHIFT, reservedTo = 10): Promise<PosStore> {
+  const s = await openPosStore(`shift-${++n}`);
+  await s.saveDevice({
+    deviceId: DEVICE,
+    keys: await generateDeviceKeys(),
+    chain: { seq: 0, hash: '' },
+    shiftId,
+    reservedTo,
+    blockSize: 10,
+  });
+  return s;
+}
+const sell = (s: PosStore) =>
+  checkout(s, { lines: toCartLines([{ item: ITEM, qty: 1 }]), currency: 'SAR', receipt: null });
+
+type Handler = (path: string, body: unknown) => unknown;
+const fake = (handler: Handler): Call =>
+  (async (path: string, init?: { body?: unknown }) => handler(path, init?.body)) as Call;
+
+describe('reserveBlock', () => {
+  it('keeps the chain position of a sale taken while the request was in flight', async () => {
+    const s = await store();
+    await reserveBlock(
+      s,
+      fake(async () => {
+        await sell(s);
+        return { rangeStart: 11, rangeEnd: 20 };
+      }),
+    );
+    const device = (await s.loadDevice())!;
+    expect(device.chain.seq).toBe(1);
+    expect(device.reservedTo).toBe(20);
+  });
+});
+
+describe('registerDevice', () => {
+  it('sends the public key and stores a fresh device with no shift', async () => {
+    const s = await openPosStore(`shift-${++n}`);
+    let sent: Record<string, unknown> = {};
+    await registerDevice(s, fake((_p, body) => ((sent = body as never), { id: DEVICE })), {
+      code: 'POS01',
+      name: 'الكاشير 1',
+      warehouseId: 'w',
+      cashAccountId: 'a',
+      customerId: 'c',
+    });
+    expect(typeof sent.publicKey).toBe('string');
+    expect(await s.loadDevice()).toMatchObject({
+      deviceId: DEVICE,
+      shiftId: null,
+      reservedTo: 0,
+      chain: { seq: 0, hash: '' },
+    });
+  });
+});
+
+describe('openShift', () => {
+  it('opens a shift and reserves numbers when none are left', async () => {
+    const s = await store(null, 0);
+    await openShift(
+      s,
+      fake((path) =>
+        path.endsWith('/shifts') ? { id: SHIFT } : { rangeStart: 1, rangeEnd: 500 },
+      ),
+      '100',
+    );
+    expect(await s.loadDevice()).toMatchObject({ shiftId: SHIFT, reservedTo: 500 });
+  });
+
+  it('adopts the shift the server already has open', async () => {
+    const s = await store(null);
+    await openShift(
+      s,
+      fake((path) => {
+        if (path.endsWith('/shifts')) throw new ApiError(409, 'SHIFT_ALREADY_OPEN');
+        return { openShiftId: SHIFT };
+      }),
+      '0',
+    );
+    expect((await s.loadDevice())!.shiftId).toBe(SHIFT);
+  });
+});
+
+describe('closeShift', () => {
+  it('refuses while a sale is still waiting to reach the server', async () => {
+    const s = await store();
+    await sell(s);
+    const offline = fake(() => {
+      throw new ApiError(0, 'NETWORK_ERROR');
+    });
+    await expect(closeShift(s, offline, '11.5')).rejects.toMatchObject({ code: 'UNSYNCED_SALES' });
+    expect((await s.loadDevice())!.shiftId).toBe(SHIFT);
+  });
+
+  it('syncs first, then closes and clears the shift', async () => {
+    const s = await store();
+    await sell(s);
+    const calls: string[] = [];
+    const result = await closeShift(
+      s,
+      fake((path) => {
+        calls.push(path);
+        return path.endsWith('/sync')
+          ? { results: [{ status: 'posted', seq: 1, id: 'x' }] }
+          : { expected: '11.5', counted: '11.5', difference: '0' };
+      }),
+      '11.5',
+    );
+    expect(calls).toEqual([`/v1/pos/devices/${DEVICE}/sync`, `/v1/pos/shifts/${SHIFT}/close`]);
+    expect(result.difference).toBe('0');
+    expect((await s.loadDevice())!.shiftId).toBeNull();
+  });
+});
+
+describe('meta', () => {
+  it('keeps values such as the catalogue across reopen', async () => {
+    const s = await openPosStore('meta-test');
+    await s.setMeta('catalog', [ITEM]);
+    const again = await openPosStore('meta-test');
+    expect(await again.getMeta('catalog')).toEqual([ITEM]);
+  });
+});
+
+describe('pin', () => {
+  it('accepts only the right PIN and does not store it', async () => {
+    const record = await hashPin('4821');
+    expect(JSON.stringify(record)).not.toContain('4821');
+    expect(await verifyPin('4821', record)).toBe(true);
+    expect(await verifyPin('4822', record)).toBe(false);
+  });
+  it('refuses a PIN that is not 4 to 6 digits', async () => {
+    await expect(hashPin('12')).rejects.toThrow('PIN_INVALID');
+  });
+});
+
+describe('cart', () => {
+  it('finds by barcode or sku, and searches Arabic names loosely', () => {
+    expect(findByCode([ITEM], '6281001')).toBe(ITEM);
+    expect(findByCode([ITEM], 'wat-600')).toBe(ITEM);
+    expect(findByCode([ITEM], '999')).toBeNull();
+    expect(filterCatalog([ITEM], 'معدنيه')).toEqual([ITEM]);
+    expect(filterCatalog([ITEM], 'قهوة')).toEqual([]);
+  });
+});

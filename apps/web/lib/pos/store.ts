@@ -26,6 +26,11 @@ export interface DeviceRecord {
 export interface PosStore {
   loadDevice(): Promise<DeviceRecord | null>;
   saveDevice(device: DeviceRecord): Promise<void>;
+  /** Changes some fields in one transaction, so a sale saved meanwhile is not undone. */
+  updateDevice(patch: Partial<Omit<DeviceRecord, 'chain' | 'keys' | 'deviceId'>>): Promise<void>;
+  /** Small values kept for offline use: catalogue, device settings, PIN, held sales. */
+  getMeta<T>(key: string): Promise<T | null>;
+  setMeta(key: string, value: unknown): Promise<void>;
   /** The sale and the new chain position are written together or not at all. */
   commitSale(sale: StoredSale, chain: ChainState): Promise<void>;
   listSales(status?: SaleStatus): Promise<StoredSale[]>;
@@ -51,10 +56,13 @@ function done(tx: IDBTransaction): Promise<void> {
 
 export function openPosStore(name = DB_NAME): Promise<PosStore> {
   return new Promise((resolve, reject) => {
-    const open = indexedDB.open(name, 1);
-    open.onupgradeneeded = () => {
-      open.result.createObjectStore('device');
-      open.result.createObjectStore('sales', { keyPath: 'seq' });
+    const open = indexedDB.open(name, 2);
+    open.onupgradeneeded = (e) => {
+      if (e.oldVersion < 1) {
+        open.result.createObjectStore('device');
+        open.result.createObjectStore('sales', { keyPath: 'seq' });
+      }
+      open.result.createObjectStore('meta');
     };
     open.onerror = () => reject(open.error);
     open.onsuccess = () => resolve(indexedDbStore(open.result));
@@ -71,6 +79,29 @@ function indexedDbStore(db: IDBDatabase): PosStore {
     async saveDevice(device) {
       const tx = db.transaction('device', 'readwrite');
       tx.objectStore('device').put(device, 'main');
+      await done(tx);
+    },
+
+    async updateDevice(patch) {
+      const tx = db.transaction('device', 'readwrite');
+      const devices = tx.objectStore('device');
+      const current = (await wrap(devices.get('main'))) as DeviceRecord | undefined;
+      if (!current) {
+        tx.abort();
+        throw new Error('DEVICE_NOT_REGISTERED');
+      }
+      devices.put({ ...current, ...patch }, 'main');
+      await done(tx);
+    },
+
+    async getMeta<T>(key: string) {
+      const row = await wrap(db.transaction('meta').objectStore('meta').get(key));
+      return (row as T | undefined) ?? null;
+    },
+
+    async setMeta(key, value) {
+      const tx = db.transaction('meta', 'readwrite');
+      tx.objectStore('meta').put(value, key);
       await done(tx);
     },
 
