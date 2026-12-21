@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { errorCode, readCookie } from '../lib/api';
 import { daysText, daysUntil, formatAmount, formatDate } from '../lib/format';
+import { balanceOf, isValidAmount, sum } from '../lib/ledger';
 import {
+  can,
   dockGroups,
   groupOfPath,
   normalize,
@@ -137,5 +139,59 @@ describe('navigation', () => {
     expect(safeNext('//evil.example')).toBe('/');
     expect(safeNext('/\\evil.example')).toBe('/');
     expect(safeNext(null)).toBe('/');
+  });
+});
+
+describe('ledger decimals', () => {
+  it('sums without float error', () => {
+    expect(sum(['0.1', '0.2'])).toBe('0.3');
+    expect(sum(['1000000.000001', '0.000009'])).toBe('1000000.00001');
+  });
+
+  it('detects unbalanced drafts', () => {
+    const lines = [
+      { debit: '100.10', credit: '' },
+      { debit: '', credit: '100.1' },
+    ];
+    expect(balanceOf(lines).balanced).toBe(true);
+    expect(balanceOf([...lines, { debit: '0.01', credit: '' }]).difference).toBe('0.01');
+  });
+
+  it('validates amounts', () => {
+    expect(isValidAmount('12.345678')).toBe(true);
+    expect(isValidAmount('12.3456789')).toBe(false);
+    expect(isValidAmount('-5')).toBe(false);
+    expect(isValidAmount('1e3')).toBe(false);
+  });
+});
+
+describe('accounting screens', () => {
+  const base = {
+    companyId: 'c1',
+    company: { legalName: 'Co', tradeName: null, countryCode: 'SA', baseCurrency: 'SAR' },
+    isOwner: false,
+    mfaSetupRequired: false,
+    permissions: ['accounting.journal.view'],
+    modules: ['accounting'],
+    subscription: { status: 'active', writable: true, trialEndsAt: null },
+  };
+
+  it('shows only what the permissions allow', () => {
+    const ids = visibleScreens(base).map((s) => s.id);
+    expect(ids).toContain('journal');
+    expect(ids).toContain('periods');
+    expect(ids).not.toContain('journal-new');
+    expect(ids).not.toContain('reports');
+    expect(ids).toContain('approvals');
+  });
+
+  it('hides accounting when the module is off', () => {
+    const ids = visibleScreens({ ...base, modules: [] }).map((s) => s.id);
+    expect(ids).not.toContain('journal');
+  });
+
+  it('owners hold every permission', () => {
+    expect(can({ ...base, isOwner: true, permissions: [] }, 'accounting.journal.post')).toBe(true);
+    expect(can(base, 'accounting.journal.post')).toBe(false);
   });
 });

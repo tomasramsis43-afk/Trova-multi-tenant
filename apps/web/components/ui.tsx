@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useId, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Icon } from './icon';
 
 export function Field({
@@ -106,6 +106,70 @@ export function Loading({ label = 'جارٍ التحميل' }: { label?: string 
     <div className="t-empty" role="status" aria-live="polite">
       <span className="t-spin" aria-hidden="true" />
       <p>{label}</p>
+    </div>
+  );
+}
+
+export function Dialog({
+  title,
+  onClose,
+  children,
+  footer,
+  wide,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  footer: ReactNode;
+  wide?: boolean;
+}) {
+  const titleId = useId();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div className="t-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div
+        className="t-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        style={wide ? { width: 'min(640px, 100%)' } : undefined}
+      >
+        <div className="t-dialog-b">
+          <h2 id={titleId} style={{ margin: 0, fontSize: 18 }}>
+            {title}
+          </h2>
+          {children}
+        </div>
+        <div className="t-dialog-f">{footer}</div>
+      </div>
+    </div>
+  );
+}
+
+export function SelectField({
+  label,
+  error,
+  children,
+  ...select
+}: {
+  label: string;
+  error?: string | null;
+  children: ReactNode;
+} & React.SelectHTMLAttributes<HTMLSelectElement>) {
+  const id = useId();
+  return (
+    <div className="t-field">
+      <label className="t-label" htmlFor={id}>
+        {label}
+      </label>
+      <select id={id} className="t-select" aria-invalid={error ? true : undefined} {...select}>
+        {children}
+      </select>
+      {error ? <span className="t-error">{error}</span> : null}
     </div>
   );
 }

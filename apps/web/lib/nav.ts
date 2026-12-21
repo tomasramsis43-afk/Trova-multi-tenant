@@ -50,6 +50,59 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['تنبيهات', 'notifications'],
   },
   {
+    id: 'accounts',
+    title: 'دليل الحسابات',
+    href: '/accounting/accounts',
+    group: 'accounting',
+    anyOf: ['accounting.accounts.view'],
+    module: 'accounting',
+    keywords: ['الحسابات', 'شجرة الحسابات', 'chart of accounts'],
+  },
+  {
+    id: 'journal',
+    title: 'قيود اليومية',
+    href: '/accounting/journal',
+    group: 'accounting',
+    anyOf: ['accounting.journal.view'],
+    module: 'accounting',
+    keywords: ['القيود', 'يومية', 'journal'],
+  },
+  {
+    id: 'journal-new',
+    title: 'قيد جديد',
+    href: '/accounting/journal/new',
+    group: 'accounting',
+    anyOf: ['accounting.journal.create'],
+    module: 'accounting',
+    keywords: ['إضافة قيد', 'new entry'],
+    create: true,
+  },
+  {
+    id: 'periods',
+    title: 'السنوات والفترات',
+    href: '/accounting/periods',
+    group: 'accounting',
+    anyOf: ['accounting.journal.view'],
+    module: 'accounting',
+    keywords: ['الفترات المالية', 'إقفال', 'السنة المالية', 'periods'],
+  },
+  {
+    id: 'reports',
+    title: 'التقارير المالية',
+    href: '/accounting/reports',
+    group: 'accounting',
+    anyOf: ['accounting.reports.view'],
+    module: 'accounting',
+    keywords: ['ميزان المراجعة', 'دفتر الأستاذ', 'قائمة الدخل', 'الميزانية', 'reports'],
+  },
+  {
+    id: 'approvals',
+    title: 'صندوق الموافقات',
+    href: '/approvals',
+    group: 'approvals',
+    keywords: ['الموافقات', 'اعتماد', 'approvals'],
+  },
+  {
     id: 'security',
     title: 'الأمان والأجهزة',
     href: '/account/security',
@@ -140,4 +193,9 @@ export function groupOfPath(path: string, screens: readonly Screen[] = SCREENS):
 export function safeNext(next: string | null | undefined): string {
   if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return '/';
   return next;
+}
+
+/** Owners hold every permission; everyone else needs it listed. */
+export function can(access: Access, permission: string): boolean {
+  return access.isOwner || access.permissions.includes(permission);
 }
