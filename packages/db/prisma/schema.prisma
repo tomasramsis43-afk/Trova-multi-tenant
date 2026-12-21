@@ -587,14 +587,18 @@ enum PeriodStatus {
 }
 
 model FiscalYear {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  tenantId  String   @map("tenant_id") @db.Uuid
-  name      String
-  startDate DateTime @map("start_date") @db.Date
-  endDate   DateTime @map("end_date") @db.Date
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id             String    @id @default(uuid(7)) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  name           String
+  startDate      DateTime  @map("start_date") @db.Date
+  endDate        DateTime  @map("end_date") @db.Date
+  // Set when the year is closed: revenue and expenses moved to retained earnings.
+  closedAt       DateTime? @map("closed_at") @db.Timestamptz(6)
+  closingEntryId String?   @map("closing_entry_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  periods FiscalPeriod[]
+  closingEntry JournalEntry?  @relation("YearClose", fields: [tenantId, closingEntryId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fiscal_years_closing_entry_fkey")
+  periods      FiscalPeriod[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, startDate])
@@ -661,11 +665,12 @@ model JournalEntry {
   createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  lines      JournalLine[]
-  period     FiscalPeriod?  @relation(fields: [tenantId, periodId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "journal_entries_period_fkey")
-  reversalOf JournalEntry?  @relation("Reversal", fields: [tenantId, reversalOfId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "journal_entries_reversal_fkey")
-  reversals  JournalEntry[] @relation("Reversal")
-  branch     Branch         @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "journal_entries_branch_fkey")
+  lines       JournalLine[]
+  period      FiscalPeriod?  @relation(fields: [tenantId, periodId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "journal_entries_period_fkey")
+  reversalOf  JournalEntry?  @relation("Reversal", fields: [tenantId, reversalOfId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "journal_entries_reversal_fkey")
+  closesYears FiscalYear[]   @relation("YearClose")
+  reversals   JournalEntry[] @relation("Reversal")
+  branch      Branch         @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "journal_entries_branch_fkey")
 
   @@unique([tenantId, id])
   @@unique([tenantId, number])
@@ -698,4 +703,21 @@ model JournalLine {
   @@unique([entryId, lineNo])
   @@index([tenantId, accountId])
   @@map("journal_lines")
+}
+
+// Exchange rates to the company's base currency (owner's decision: daily automatic
+// fetch with manual override; the automatic source is still open).
+model FxRate {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  currency  String   @db.Char(3)
+  rateDate  DateTime @map("rate_date") @db.Date
+  // Base currency units for one unit of `currency`.
+  rate      Decimal  @db.Decimal(20, 10)
+  source    String
+  createdBy String?  @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, currency, rateDate])
+  @@map("fx_rates")
 }

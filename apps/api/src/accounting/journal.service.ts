@@ -62,7 +62,7 @@ export class JournalService implements OnModuleInit {
   }
 
   async createDraft(tx: TenantTx, ctx: Ctx, input: EntryInput): Promise<{ id: string }> {
-    const lines = await this.buildLines(tx, ctx.tenantId, input.lines);
+    const lines = await this.buildLines(tx, ctx.tenantId, input.lines, input.date);
     await this.checkBranch(tx, input.branchId);
     const entry = await tx.journalEntry.create({
       data: {
@@ -88,7 +88,7 @@ export class JournalService implements OnModuleInit {
 
   async replaceDraft(tx: TenantTx, ctx: Ctx, id: string, input: EntryInput): Promise<void> {
     await this.editableDraft(tx, id);
-    const lines = await this.buildLines(tx, ctx.tenantId, input.lines);
+    const lines = await this.buildLines(tx, ctx.tenantId, input.lines, input.date);
     await this.checkBranch(tx, input.branchId);
     await tx.journalEntry.update({
       where: { id },
@@ -280,6 +280,171 @@ export class JournalService implements OnModuleInit {
     return { id: rev.id, number };
   }
 
+  /**
+   * Year-end close (docs/ACCOUNTING_RULES.md section 3): one entry on the last day moves
+   * every revenue and expense balance of the year to retained earnings, then the last
+   * period and the year are closed. Periods 1 to 11 must already be closed.
+   */
+  async closeYear(
+    tx: TenantTx,
+    ctx: Ctx,
+    yearId: string,
+    retainedEarningsId: string,
+  ): Promise<{ closingEntryId: string | null; number: string | null; netIncome: string }> {
+    await tx.$executeRaw`SELECT 1 FROM fiscal_years WHERE id = ${yearId}::uuid FOR UPDATE`;
+    const year = await tx.fiscalYear.findUnique({
+      where: { id: yearId },
+      select: {
+        startDate: true,
+        endDate: true,
+        closedAt: true,
+        periods: { select: { id: true, number: true, status: true }, orderBy: { number: 'asc' } },
+      },
+    });
+    if (!year) throw new NotFoundException({ code: 'YEAR_NOT_FOUND' });
+    if (year.closedAt) throw new ConflictException({ code: 'YEAR_ALREADY_CLOSED' });
+    const open = year.periods.filter(
+      (p) => p.number < year.periods.length && p.status !== 'closed',
+    );
+    if (open.length > 0) {
+      throw new ConflictException({
+        code: 'CLOSE_EARLIER_PERIODS_FIRST',
+        periods: open.map((p) => p.number),
+      });
+    }
+    const last = year.periods[year.periods.length - 1]!;
+    if (last.status === 'closed') throw new ConflictException({ code: 'LAST_PERIOD_CLOSED' });
+    const drafts = await tx.journalEntry.count({
+      where: { status: 'draft', date: { gte: year.startDate, lte: year.endDate } },
+    });
+    if (drafts > 0) throw new ConflictException({ code: 'YEAR_HAS_DRAFTS', drafts });
+
+    const re = await tx.account.findUnique({
+      where: { id: retainedEarningsId },
+      select: { type: true, isPostable: true, isActive: true },
+    });
+    if (!re || re.type !== 'equity' || !re.isPostable || !re.isActive) {
+      throw new BadRequestException({ code: 'RETAINED_EARNINGS_ACCOUNT_INVALID' });
+    }
+
+    const balances = await tx.$queryRaw<{ account_id: string; balance: string }[]>`
+      SELECT l.account_id, sum(l.debit_base - l.credit_base)::text AS balance
+        FROM journal_lines l
+        JOIN journal_entries e ON e.id = l.entry_id
+        JOIN accounts a ON a.id = l.account_id
+       WHERE e.status IN ('posted', 'reversed')
+         AND e.date BETWEEN ${year.startDate}::date AND ${year.endDate}::date
+         AND a.type IN ('revenue', 'expense')
+       GROUP BY l.account_id
+      HAVING sum(l.debit_base - l.credit_base) <> 0`;
+
+    const branch = await tx.branch.findFirst({
+      where: { isActive: true },
+      select: { id: true, code: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    let net = '0';
+    let entryId: string | null = null;
+    let number: string | null = null;
+    if (balances.length > 0) {
+      const entry = await tx.journalEntry.create({
+        data: {
+          tenantId: ctx.tenantId,
+          branchId: branch!.id,
+          date: year.endDate,
+          sourceType: 'year_close',
+          sourceId: yearId,
+          purpose: 'closing',
+          memo: `Year-end close ${fmt(year.startDate)} to ${fmt(year.endDate)}`,
+          createdBy: ctx.userId,
+        },
+        select: { id: true },
+      });
+      const lines = balances.map((b, i) => {
+        // A debit balance (expense) is closed with a credit, and the other way round.
+        const debitBalance = compare(b.balance, '0') > 0;
+        const amt = debitBalance ? b.balance : b.balance.replace(/^-/, '');
+        net = add(net, b.balance);
+        return {
+          tenantId: ctx.tenantId,
+          entryId: entry.id,
+          lineNo: i + 1,
+          accountId: b.account_id,
+          debit: debitBalance ? '0' : amt,
+          credit: debitBalance ? amt : '0',
+          currency: 'XXX',
+          debitBase: debitBalance ? '0' : amt,
+          creditBase: debitBalance ? amt : '0',
+          description: 'Closing',
+        };
+      });
+      // net > 0 means expenses exceeded revenue: a loss, debited to retained earnings.
+      const netAbs = net.replace(/^-/, '');
+      if (!isZero(net)) {
+        const loss = compare(net, '0') > 0;
+        lines.push({
+          tenantId: ctx.tenantId,
+          entryId: entry.id,
+          lineNo: lines.length + 1,
+          accountId: retainedEarningsId,
+          debit: loss ? netAbs : '0',
+          credit: loss ? '0' : netAbs,
+          currency: 'XXX',
+          debitBase: loss ? netAbs : '0',
+          creditBase: loss ? '0' : netAbs,
+          description: 'Net result for the year',
+        });
+      }
+      const tenant = await tx.tenant.findUniqueOrThrow({
+        where: { id: ctx.tenantId },
+        select: { baseCurrency: true },
+      });
+      await tx.journalLine.createMany({
+        data: lines.map((l) => ({ ...l, currency: tenant.baseCurrency })),
+      });
+      number = await this.nextNumber(
+        tx,
+        ctx.tenantId,
+        branch!.id,
+        branch!.code,
+        year.startDate.getUTCFullYear(),
+      );
+      await tx.journalEntry.update({
+        where: { id: entry.id },
+        data: {
+          status: 'posted',
+          number,
+          periodId: last.id,
+          postedBy: ctx.userId,
+          postedAt: new Date(),
+        },
+        select: { id: true },
+      });
+      entryId = entry.id;
+    }
+    await tx.fiscalPeriod.update({
+      where: { id: last.id },
+      data: { status: 'closed' },
+      select: { id: true },
+    });
+    await tx.fiscalYear.update({
+      where: { id: yearId },
+      data: { closedAt: new Date(), closingEntryId: entryId },
+      select: { id: true },
+    });
+    // Profit is credit-side: report it as a positive number.
+    const netIncome = isZero(net) ? '0' : net.startsWith('-') ? net.slice(1) : `-${net}`;
+    await writeAudit(tx, {
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'fiscal_year.close',
+      entity: 'fiscal_year',
+      entityId: yearId,
+      after: { closingEntryId: entryId, number, netIncome },
+    });
+    return { closingEntryId: entryId, number, netIncome };
+  }
+
   // ---------- internals ----------
 
   private async editableDraft(tx: TenantTx, id: string): Promise<{ branchId: string }> {
@@ -333,7 +498,7 @@ export class JournalService implements OnModuleInit {
     return { debit, credit };
   }
 
-  private async buildLines(tx: TenantTx, tenantId: string, input: LineInput[]) {
+  private async buildLines(tx: TenantTx, tenantId: string, input: LineInput[], date: Date) {
     const tenant = await tx.tenant.findUniqueOrThrow({
       where: { id: tenantId },
       select: { baseCurrency: true },
@@ -355,6 +520,24 @@ export class JournalService implements OnModuleInit {
       throw new BadRequestException({ code: 'COST_CENTER_NOT_FOUND' });
     }
     const accountCurrency = new Map(accounts.map((a) => [a.id, a.currency]));
+    // The latest saved rate on or before the entry date, for lines that give none.
+    const foreign = [
+      ...new Set(
+        input
+          .filter((l) => !l.fxRate)
+          .map((l) => l.currency ?? accountCurrency.get(l.accountId) ?? base)
+          .filter((c) => c !== base),
+      ),
+    ];
+    const rates = new Map<string, string>();
+    for (const c of foreign) {
+      const r = await tx.fxRate.findFirst({
+        where: { currency: c, rateDate: { lte: date } },
+        select: { rate: true },
+        orderBy: { rateDate: 'desc' },
+      });
+      if (r) rates.set(c, r.rate.toFixed());
+    }
     return input.map((l) => {
       const currency = l.currency ?? accountCurrency.get(l.accountId) ?? base;
       const fixed = accountCurrency.get(l.accountId);
@@ -366,8 +549,10 @@ export class JournalService implements OnModuleInit {
       }
       let rate = '1';
       if (currency !== base) {
-        if (!l.fxRate) throw new BadRequestException({ code: 'FX_RATE_REQUIRED', currency });
-        rate = l.fxRate;
+        const known = rates.get(currency);
+        if (!l.fxRate && !known)
+          throw new BadRequestException({ code: 'FX_RATE_REQUIRED', currency });
+        rate = l.fxRate ?? known!;
       }
       const debit = l.debit ?? '0';
       const credit = l.credit ?? '0';
