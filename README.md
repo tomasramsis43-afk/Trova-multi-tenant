@@ -4,6 +4,8 @@
 
 > **الحالة: المرحلة B (إعداد المشروع).** وثائق التأسيس في [docs/](docs/)، والقرارات المعتمدة في [docs/DECISIONS_FOR_APPROVAL.md](docs/DECISIONS_FOR_APPROVAL.md).
 
+**الخطة كاملة في ملف واحد:** [PLAN.md](PLAN.md)
+
 ## الهيكل
 
 | المسار | المحتوى |
