@@ -1,0 +1,54 @@
+# HANDOFF: سجل التسليم بين الجلسات
+
+الغرض: أي جلسة جديدة (أو شخص جديد) تقدر تكمل من نفس النقطة بدون ما تسأل. يتحدّث بعد **كل خطوة** ويتدفع مع الكود.
+**ممنوع** كتابة أي توكن أو سر في الملف ده أو في Git. التوكن بيتبعت في الجلسة بس، وبعد الانتهاء يُلغى من إعدادات GitHub (Settings > Developer settings > Tokens).
+
+## الحالة الحالية
+
+- الفرع الشغال: `feat/d3b-stock-adjustments` (متفرع من `main` عند `e527d15`).
+- المرحلة: **D3b**: مستندات تسوية المخزون والرصيد الافتتاحي (بعد D3a اللي اندمجت).
+- لم يُفتح PR بعد. `main` محمي، فالدمج بـ PR بعد اكتمال الخطوات واجتياز الاختبارات.
+
+## سجل الخطوات
+
+| # | الخطوة | الحالة | الكوميت/الملاحظة |
+|---|---|---|---|
+| 1 | قاعدة البيانات: جداول `stock_adjustments` و`stock_adjustment_lines`، RLS، قيود، منع تعديل المستند بعد الترحيل/الرفض | ✅ مدفوعة | ملف `packages/db/prisma/migrations/20261221100000_stock_adjustments/migration.sql`، نماذج في `schema.prisma`، اختبار `packages/db/test/stock-adjustments.test.ts` (5 ناجحة) |
+| 2 | الخدمة `StockAdjustmentService` + `JournalService.postSystemEntry` + ربط الموافقات + الصلاحيات | ⏳ لم تبدأ كتابة الكود | التصميم تحت |
+| 3 | نقاط API (قائمة/تفاصيل/إنشاء مسودة/تعديل/حذف/ترحيل) | ⏳ | |
+| 4 | اختبارات الخدمة والـ e2e، تحديث `PLAN.md` و`docs/CHANGELOG.md`، فتح PR | ⏳ | |
+
+## تصميم الخطوة 2 (المعتمد للتنفيذ)
+
+- المستند: نوعان `opening` (رصيد افتتاحي، كميات موجبة فقط وتكلفة إلزامية) و`adjustment` (سطر موجب = وارد بتكلفة إلزامية، سطر سالب = منصرف بتكلفة المحرك ويُرفض لو أُرسلت له تكلفة).
+- الفرع يُؤخذ من المستودع، مش من العميل. لا تكرار لنفس الصنف داخل المستند. الأصناف لازم تكون مخزنية ونشطة.
+- حساب المقابل (`offsetAccountId`): قابل للقيد، نشط، غير حساب رقابة. في الرصيد الافتتاحي لازم يكون `equity`.
+- حساب المخزون: حساب الشركة اللي `control_kind = 'inventory'` (كود 1104 في القالب)، وإلا خطأ `NO_INVENTORY_ACCOUNT`.
+- الترحيل داخل معاملة واحدة: حركات المخزون عبر `StockService.receive/issue` (`sourceType: 'stock_adjustment'`، مفتاح تكرار `adj:<id>:<lineNo>`) ثم قيد واحد:
+  - وارد: مدين المخزون / دائن المقابل. منصرف: مدين المقابل / دائن المخزون.
+  - قيمة صفرية إجمالية ← رفض `ZERO_VALUE_ADJUSTMENT`.
+- القيد عبر دالة جديدة `JournalService.postSystemEntry` (مصدر `inventory.adjustment`، `allowControl: true`)، ويجب تصدير `JournalService` من `AccountingModule` واستيراد `AccountingModule` و`ApprovalsModule` في `InventoryModule`.
+- الترقيم: جدول `number_sequences` بنوع `OPN` أو `ADJ`، الصيغة `PREFIX-فرع-سنة-000001`.
+- الموافقات: نوع المستند `inventory.adjustment` (موجود في `doc-types.ts`). عند وجود سياسة تتحول الحالة `pending_approval`؛ وhook `onDecided` يرحّل عند الموافقة ويضع `rejected` عند الرفض.
+- صلاحيات جديدة في `apps/api/src/authz/permissions.ts`: `inventory.adjustments.view` و`inventory.adjustments.create` و`inventory.adjustments.post`.
+
+## ثغرات معروفة لازم تتقفل
+
+1. **إلغاء طلب الموافقة**: `ApprovalsService.cancel` لا يستدعي أي hook، فالمستند يفضل `pending_approval` للأبد. الحل المقترح: إما استدعاء hook للحالة `cancelled` من الخدمة (يرجّع المستند `draft`)، أو تعديل صغير في الخدمة. نفس المشكلة موجودة أصلًا مع القيود اليدوية (`accounting.journal`) وتحتاج مراجعة.
+2. الجرد الفعلي (Stocktake) والدفعات/التسلسلي ووحدات القياس والتقارير (تحت حد الطلب، الراكد): D3c لاحقًا.
+3. شاشات الويب للمخزون: ضمن W4 بعد اكتمال الخادم، ولازم نموذج تفاعلي يُعرض على صاحب المشروع قبل بناء أي شاشة (قاعدة الخطة 2.4).
+
+## إعداد البيئة لتشغيل الاختبارات (الجلسة السحابية)
+
+- `npm i -g pnpm@10.28.0` ثم `pnpm install --frozen-lockfile`.
+- بيئة Claude السحابية **لا تصل** إلى `binaries.prisma.sh`، فمحرك Prisma لا يتحمل. الحل المحلي فقط (لا يُرفع للمستودع):
+  - توليد العميل: `PRISMA_SCHEMA_ENGINE_BINARY=/tmp/fake-engine pnpm exec prisma generate` (الملف سكربت فاضي تنفيذي)، ثم `pnpm exec tsc -p tsconfig.build.json` داخل `packages/db`، وبناء `packages/money`.
+  - تطبيق الهجرات في قاعدة الاختبار: غلاف `pnpm` في `PATH` يستبدل `prisma migrate deploy` بتشغيل ملفات `migration.sql` بالترتيب عبر `psql`.
+- Postgres 16 محلي: `apt-get install postgresql` ثم `initdb` وتشغيله على المنفذ 5433، والمتغير `TEST_DATABASE_ADMIN_URL=postgresql://postgres@localhost:5433/postgres`.
+- على جهازك العادي كل ده مش لازم: `pnpm build` و`pnpm test` يشتغلوا عادي.
+- أمر الاختبار: `pnpm --filter @trova/api exec vitest run test/<file>` (الاختبارات متتابعة، `fileParallelism: false`).
+- الأساس قبل أي تغيير: `stock.test.ts` = 13 اختبار ناجح.
+
+## طريقة الدفع
+
+كل خطوة: كوميت واحد بوضوح، ثم push إلى `feat/d3b-stock-adjustments`. التوكن يُمرَّر في رابط الدفع للجلسة فقط ولا يُحفظ في `git config`.
