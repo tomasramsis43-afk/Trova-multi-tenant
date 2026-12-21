@@ -1,0 +1,22 @@
+import type { ADJ_KIND, ADJ_STATUS } from './common';
+
+export interface Adjustment {
+  id: string;
+  number: string | null;
+  kind: keyof typeof ADJ_KIND;
+  status: keyof typeof ADJ_STATUS;
+  date: string;
+  warehouseId: string;
+  offsetAccountId: string;
+  memo: string | null;
+  journalEntryId: string | null;
+  postedAt: string | null;
+  lines: {
+    lineNo: number;
+    itemId: string;
+    qty: string;
+    unitCost: string | null;
+    lotCode: string | null;
+    expiryDate: string | null;
+  }[];
+}
