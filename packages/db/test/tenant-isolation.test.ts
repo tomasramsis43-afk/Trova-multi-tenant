@@ -131,6 +131,43 @@ describe('tenant isolation (RLS)', () => {
     }
   });
 
+  it('a tenant cannot see users who are not its members', async () => {
+    const userA = randomUUID();
+    const userB = randomUUID();
+    await withTenant(prisma, A, async (tx) => {
+      // createMany: INSERT without RETURNING, since the row is invisible until the membership exists.
+      await tx.user.createMany({
+        data: [{ id: userA, email: `a-${userA}@example.com`, passwordHash: 'x' }],
+      });
+      await tx.membership.create({ data: { tenantId: A, userId: userA, status: 'active' } });
+    });
+    await withTenant(prisma, B, async (tx) => {
+      await tx.user.createMany({
+        data: [{ id: userB, email: `b-${userB}@example.com`, passwordHash: 'x' }],
+      });
+      await tx.membership.create({ data: { tenantId: B, userId: userB, status: 'active' } });
+    });
+
+    const seenByA = await withTenant(prisma, A, (tx) => tx.user.findMany({ select: { id: true } }));
+    expect(seenByA.map((u) => u.id)).toEqual([userA]);
+
+    const leak = await withTenant(prisma, A, (tx) =>
+      tx.user.findUnique({ where: { email: `b-${userB}@example.com` } }),
+    );
+    expect(leak).toBeNull();
+
+    const upd = await withTenant(prisma, A, (tx) =>
+      tx.user.updateMany({ where: { id: userB }, data: { phone: '000' } }),
+    );
+    expect(upd.count).toBe(0);
+
+    expect(await prisma.user.findMany()).toEqual([]);
+  });
+
+  it('the app role cannot delete users', async () => {
+    await expect(withTenant(prisma, A, (tx) => tx.user.deleteMany({}))).rejects.toThrow();
+  });
+
   it('the app role cannot rewrite the audit log', async () => {
     await withTenant(prisma, A, (tx) =>
       tx.auditLog.create({
