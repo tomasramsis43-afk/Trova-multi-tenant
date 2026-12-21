@@ -243,6 +243,56 @@ describe('negative stock', () => {
   });
 });
 
+describe('a receipt covering negative stock', () => {
+  for (const costing of [undefined, 'fifo'] as const) {
+    const name = costing ?? 'average';
+    const receive = (co: Co, qty: string, unitCost: string, date = D) =>
+      run(co, (tx) =>
+        stock.receive(tx, ctx(co), {
+          ...base(co, co.wh1),
+          kind: 'purchase_receipt',
+          qty,
+          unitCost,
+          date,
+        }),
+      );
+    /** Ends 5 short, booked at the last cost of 10. */
+    const short = async () => {
+      const co = await seedCompany({ costing, policy: 'allow_with_warning' });
+      await receive(co, '1', '10');
+      await run(co, (tx) =>
+        stock.issue(tx, ctx(co), { ...base(co, co.wh1), kind: 'sale_issue', qty: '6' }),
+      );
+      expect(await balance(co, co.wh1)).toEqual({ qty: '-5', value: '-50' });
+      return co;
+    };
+
+    it(`exactly: the difference is handed back and nothing is left (${name})`, async () => {
+      const co = await short();
+      const r = await receive(co, '5', '12');
+      expect(Number(r.costAdjustment)).toBe(10);
+      expect(await balance(co, co.wh1)).toEqual({ qty: '0', value: '0' });
+      await reconcile(co, costing === 'fifo');
+    });
+
+    it(`in part: the rest of the deficit keeps its estimated cost (${name})`, async () => {
+      const co = await short();
+      const r = await receive(co, '2', '7');
+      expect(Number(r.costAdjustment)).toBe(-6);
+      expect(await balance(co, co.wh1)).toEqual({ qty: '-3', value: '-30' });
+      await reconcile(co, costing === 'fifo');
+    });
+
+    it(`with stock left over: it is valued at what it cost, even when cheaper (${name})`, async () => {
+      const co = await short();
+      const r = await receive(co, '6', '2');
+      expect(Number(r.costAdjustment)).toBe(-40);
+      expect(await balance(co, co.wh1)).toEqual({ qty: '1', value: '2' });
+      await reconcile(co, costing === 'fifo');
+    });
+  }
+});
+
 describe('transfers', () => {
   it('moves quantity and value without profit', async () => {
     const co = await seedCompany();

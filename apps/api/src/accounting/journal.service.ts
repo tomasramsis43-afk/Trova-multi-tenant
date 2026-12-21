@@ -192,6 +192,7 @@ export class JournalService implements OnModuleInit {
 
   /** Give the entry its number and post it. */
   async post(tx: TenantTx, ctx: Ctx, id: string, opts: PostOptions): Promise<string> {
+    await tx.$executeRaw`SELECT 1 FROM journal_entries WHERE id = ${id}::uuid FOR UPDATE`;
     const entry = await tx.journalEntry.findUnique({
       where: { id },
       select: { status: true, date: true, branchId: true, branch: { select: { code: true } } },
@@ -335,6 +336,9 @@ export class JournalService implements OnModuleInit {
     retainedEarningsId: string,
   ): Promise<{ closingEntryId: string | null; number: string | null; netIncome: string }> {
     await tx.$executeRaw`SELECT 1 FROM fiscal_years WHERE id = ${yearId}::uuid FOR UPDATE`;
+    // Postings hold their period FOR SHARE: wait for them, so their drafts and balances count.
+    await tx.$executeRaw`
+      SELECT 1 FROM fiscal_periods WHERE year_id = ${yearId}::uuid ORDER BY number FOR UPDATE`;
     const year = await tx.fiscalYear.findUnique({
       where: { id: yearId },
       select: {
@@ -490,7 +494,9 @@ export class JournalService implements OnModuleInit {
 
   // ---------- internals ----------
 
+  /** Locks the entry: an edit and a submit for approval must see each other's result. */
   private async editableDraft(tx: TenantTx, id: string): Promise<{ branchId: string }> {
+    await tx.$executeRaw`SELECT 1 FROM journal_entries WHERE id = ${id}::uuid FOR UPDATE`;
     const e = await tx.journalEntry.findUnique({
       where: { id },
       select: { status: true, sourceType: true, branchId: true },
@@ -615,11 +621,15 @@ export class JournalService implements OnModuleInit {
     });
   }
 
+  /** The period stays locked until the transaction ends, so it cannot close under a posting. */
   private async periodFor(
     tx: TenantTx,
     date: Date,
     allowSoftClosed: boolean,
   ): Promise<{ id: string; year: number }> {
+    await tx.$executeRaw`
+      SELECT 1 FROM fiscal_periods
+       WHERE start_date <= ${date}::date AND end_date >= ${date}::date FOR SHARE`;
     const p = await tx.fiscalPeriod.findFirst({
       where: { startDate: { lte: date }, endDate: { gte: date } },
       select: { id: true, status: true, year: { select: { startDate: true } } },

@@ -17,7 +17,17 @@ export interface Access {
   subscription: { status: string; writable: boolean; trialEndsAt: string | null };
 }
 
-export type GroupId = 'home' | 'accounting' | 'approvals' | 'settings' | 'account';
+export type GroupId =
+  | 'home'
+  | 'pos'
+  | 'sales'
+  | 'purchases'
+  | 'inventory'
+  | 'assets'
+  | 'accounting'
+  | 'approvals'
+  | 'settings'
+  | 'account';
 
 export interface Screen {
   id: string;
@@ -48,6 +58,186 @@ export const SCREENS: readonly Screen[] = [
     href: '/notifications',
     group: 'home',
     keywords: ['تنبيهات', 'notifications'],
+  },
+  {
+    id: 'cashier',
+    title: 'الكاشير',
+    href: '/pos',
+    group: 'pos',
+    anyOf: ['pos.sales.create'],
+    module: 'pos',
+    keywords: ['نقطة البيع', 'بيع', 'pos'],
+  },
+  {
+    id: 'sales-invoices',
+    title: 'فواتير المبيعات',
+    href: '/sales/invoices',
+    group: 'sales',
+    anyOf: ['sales.invoices.view'],
+    module: 'sales',
+    keywords: ['فاتورة', 'invoice'],
+  },
+  {
+    id: 'customers',
+    title: 'العملاء',
+    href: '/sales/customers',
+    group: 'sales',
+    anyOf: ['sales.customers.view'],
+    module: 'sales',
+    keywords: ['عميل', 'customers'],
+  },
+  {
+    id: 'sales-orders',
+    title: 'عروض الأسعار وأوامر البيع',
+    href: '/sales/orders',
+    group: 'sales',
+    anyOf: ['sales.invoices.view'],
+    module: 'sales',
+    keywords: ['عرض سعر', 'أمر بيع', 'quotation'],
+  },
+  {
+    id: 'credit-notes',
+    title: 'الإشعارات الدائنة',
+    href: '/sales/credit-notes',
+    group: 'sales',
+    anyOf: ['sales.invoices.view'],
+    module: 'sales',
+    keywords: ['مرتجع', 'credit note'],
+  },
+  {
+    id: 'receipts',
+    title: 'سندات القبض',
+    href: '/sales/receipts',
+    group: 'sales',
+    anyOf: ['sales.receipts.view'],
+    module: 'sales',
+    keywords: ['تحصيل', 'receipt'],
+  },
+  {
+    id: 'sales-settings',
+    title: 'إعدادات المبيعات والضرائب',
+    href: '/sales/settings',
+    group: 'sales',
+    anyOf: ['sales.settings.manage'],
+    module: 'sales',
+    keywords: ['ضريبة', 'tax'],
+  },
+  {
+    id: 'purchase-invoices',
+    title: 'فواتير الشراء',
+    href: '/purchases/invoices',
+    group: 'purchases',
+    anyOf: ['purchases.invoices.view'],
+    module: 'purchases',
+    keywords: ['شراء', 'bill'],
+  },
+  {
+    id: 'suppliers',
+    title: 'الموردون',
+    href: '/purchases/suppliers',
+    group: 'purchases',
+    anyOf: ['purchases.suppliers.view'],
+    module: 'purchases',
+    keywords: ['مورد', 'suppliers'],
+  },
+  {
+    id: 'payments',
+    title: 'سندات الصرف',
+    href: '/purchases/payments',
+    group: 'purchases',
+    anyOf: ['purchases.payments.view'],
+    module: 'purchases',
+    keywords: ['دفع', 'payment'],
+  },
+  {
+    id: 'purchase-returns',
+    title: 'مرتجعات الشراء',
+    href: '/purchases/returns',
+    group: 'purchases',
+    anyOf: ['purchases.invoices.view'],
+    module: 'purchases',
+    keywords: ['مرتجع', 'return'],
+  },
+  {
+    id: 'items',
+    title: 'الأصناف',
+    href: '/inventory/items',
+    group: 'inventory',
+    anyOf: ['inventory.items.view'],
+    module: 'inventory',
+    keywords: ['صنف', 'منتج', 'باركود', 'items'],
+  },
+  {
+    id: 'warehouses',
+    title: 'المستودعات',
+    href: '/inventory/warehouses',
+    group: 'inventory',
+    anyOf: ['inventory.warehouses.view'],
+    module: 'inventory',
+    keywords: ['مخزن', 'warehouse'],
+  },
+  {
+    id: 'stock',
+    title: 'أرصدة المخزون والتقارير',
+    href: '/inventory/stock',
+    group: 'inventory',
+    anyOf: ['inventory.stock.view'],
+    module: 'inventory',
+    keywords: ['رصيد', 'تقييم', 'stock'],
+  },
+  {
+    id: 'adjustments',
+    title: 'تسويات المخزون',
+    href: '/inventory/adjustments',
+    group: 'inventory',
+    anyOf: ['inventory.adjustments.view'],
+    module: 'inventory',
+    keywords: ['رصيد افتتاحي', 'تسوية'],
+  },
+  {
+    id: 'counts',
+    title: 'الجرد الفعلي',
+    href: '/inventory/counts',
+    group: 'inventory',
+    anyOf: ['inventory.counts.view'],
+    module: 'inventory',
+    keywords: ['جرد', 'count'],
+  },
+  {
+    id: 'transfers',
+    title: 'تحويل بين المستودعات',
+    href: '/inventory/transfers',
+    group: 'inventory',
+    anyOf: ['inventory.transfers.create'],
+    module: 'inventory',
+    keywords: ['تحويل', 'transfer'],
+  },
+  {
+    id: 'assets',
+    title: 'سجل الأصول الثابتة',
+    href: '/assets',
+    group: 'assets',
+    anyOf: ['fixed_assets.assets.view'],
+    module: 'fixed_assets',
+    keywords: ['أصول', 'إهلاك', 'assets'],
+  },
+  {
+    id: 'asset-categories',
+    title: 'فئات الأصول',
+    href: '/assets/categories',
+    group: 'assets',
+    anyOf: ['fixed_assets.assets.view'],
+    module: 'fixed_assets',
+    keywords: ['فئة'],
+  },
+  {
+    id: 'depreciation',
+    title: 'الإهلاك',
+    href: '/assets/depreciation',
+    group: 'assets',
+    anyOf: ['fixed_assets.depreciation.run'],
+    module: 'fixed_assets',
+    keywords: ['إهلاك', 'depreciation'],
   },
   {
     id: 'accounts',
@@ -177,9 +367,14 @@ export interface Group {
 
 export const GROUPS: readonly Group[] = [
   { id: 'home', title: 'الرئيسية', hint: '', key: 'Alt 1' },
-  { id: 'accounting', title: 'المحاسبة', hint: 'القيود والتقارير المالية', key: 'Alt 2' },
-  { id: 'approvals', title: 'الموافقات', hint: 'المستندات بانتظار قرارك', key: 'Alt 3' },
-  { id: 'settings', title: 'الإعدادات', hint: 'الشركة والمستخدمون والاشتراك', key: 'Alt 4' },
+  { id: 'pos', title: 'نقطة البيع', hint: 'شاشة الكاشير', key: 'Alt 2' },
+  { id: 'sales', title: 'المبيعات', hint: 'العملاء والفواتير والتحصيل', key: 'Alt 3' },
+  { id: 'purchases', title: 'المشتريات', hint: 'الموردون والفواتير والمدفوعات', key: 'Alt 4' },
+  { id: 'inventory', title: 'المخزون', hint: 'الأصناف والأرصدة والجرد', key: 'Alt 5' },
+  { id: 'accounting', title: 'المحاسبة', hint: 'القيود والتقارير المالية', key: 'Alt 6' },
+  { id: 'assets', title: 'الأصول', hint: 'الأصول الثابتة والإهلاك', key: 'Alt 7' },
+  { id: 'approvals', title: 'الموافقات', hint: 'المستندات بانتظار قرارك', key: 'Alt 8' },
+  { id: 'settings', title: 'الإعدادات', hint: 'الشركة والمستخدمون والاشتراك', key: 'Alt 9' },
 ];
 
 export function canSee(screen: Screen, access: Access | null): boolean {

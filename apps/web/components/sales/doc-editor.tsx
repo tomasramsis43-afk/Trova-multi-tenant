@@ -1,0 +1,441 @@
+'use client';
+
+import { add, compare, isZero } from '@trova/money';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState, type FormEvent } from 'react';
+import { api } from '../../lib/api';
+import { today } from '../../lib/ledger';
+import { priceSale, SaleError, type PricedSale } from '../../lib/pos/sale';
+import { Alert, Field, Loading, SelectField } from '../ui';
+import { PRICE, QTY } from './amounts';
+import { fieldGrid, latin, Messages, qtyText, salesMessage, useAction, useMoney } from './common';
+import {
+  CUSTOMERS,
+  customerLabel,
+  itemLabel,
+  ITEMS,
+  useSearchList,
+  type Customer,
+  type Invoice,
+  type Item,
+  type Order,
+  type TaxCode,
+  type Warehouse,
+} from './data';
+
+export type DocKind = 'invoice' | 'quote' | 'order';
+
+export const DOC_KIND: Record<DocKind, { api: string; one: string; page: (id: string) => string }> =
+  {
+    invoice: {
+      api: '/v1/sales/invoices',
+      one: 'فاتورة مبيعات',
+      page: (id) => `/sales/invoices/${id}`,
+    },
+    quote: {
+      api: '/v1/sales/quotes',
+      one: 'عرض سعر',
+      page: (id) => `/sales/orders/${id}?kind=quote`,
+    },
+    order: {
+      api: '/v1/sales/orders',
+      one: 'أمر بيع',
+      page: (id) => `/sales/orders/${id}?kind=order`,
+    },
+  };
+
+interface Line {
+  key: number;
+  itemId: string;
+  description: string;
+  qty: string;
+  unitPrice: string;
+  discount: string;
+  taxCodeId: string;
+  lotCode: string;
+}
+
+let nextKey = 1;
+const blank = (): Line => ({
+  key: nextKey++,
+  itemId: '',
+  description: '',
+  qty: '1',
+  unitPrice: '',
+  discount: '',
+  taxCodeId: '',
+  lotCode: '',
+});
+
+const lineOk = (l: Line) =>
+  Boolean(l.itemId && l.taxCodeId) &&
+  QTY.test(l.qty) &&
+  PRICE.test(l.unitPrice) &&
+  (!l.discount || PRICE.test(l.discount));
+
+const PRICE_ERROR: Record<string, string> = {
+  QTY_INVALID: 'الكمية يجب أن تكون أكبر من صفر.',
+  DISCOUNT_TOO_LARGE: 'الخصم أكبر من قيمة السطر.',
+  ZERO_VALUE: 'لا يمكن حفظ مستند قيمته صفر.',
+};
+
+/** New and draft editing for invoices, quotes and sales orders: the three share one body. */
+export function DocEditor({ kind, editId }: { kind: DocKind; editId: string | null }) {
+  const router = useRouter();
+  const { currency, money } = useMoney();
+  const meta = DOC_KIND[kind];
+  const customers = useSearchList<Customer>(CUSTOMERS);
+  const items = useSearchList<Item>(ITEMS);
+  const [warehouses, setWarehouses] = useState<Warehouse[] | null>(null);
+  const [taxes, setTaxes] = useState<TaxCode[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [ready, setReady] = useState(!editId);
+  const [customerId, setCustomerId] = useState('');
+  const [warehouseId, setWarehouseId] = useState('');
+  const [date, setDate] = useState(today());
+  const [validUntil, setValidUntil] = useState('');
+  const [memo, setMemo] = useState('');
+  const [lines, setLines] = useState<Line[]>(() => [blank()]);
+  const { busy, error, run } = useAction();
+
+  useEffect(() => {
+    let stop = false;
+    (async () => {
+      try {
+        const [w, t, doc] = await Promise.all([
+          api<Warehouse[]>('/v1/inventory/warehouses'),
+          api<TaxCode[]>('/v1/sales/tax-codes'),
+          editId ? api<Invoice | Order>(`${meta.api}/${editId}`) : null,
+        ]);
+        if (stop) return;
+        const active = w.filter((x) => x.isActive);
+        setWarehouses(active);
+        setTaxes(t);
+        if (doc) {
+          setCustomerId(doc.customerId);
+          setWarehouseId(doc.warehouseId);
+          setDate(doc.date);
+          setValidUntil(('validUntil' in doc && doc.validUntil) || '');
+          setMemo(doc.memo ?? '');
+          setLines(
+            doc.lines.map((l) => ({
+              key: nextKey++,
+              itemId: l.itemId,
+              description: l.description ?? '',
+              qty: qtyText(l.qty),
+              unitPrice: l.unitPrice,
+              discount: isZero(l.discount) ? '' : l.discount,
+              taxCodeId: l.taxCodeId,
+              lotCode: l.lotCode ?? '',
+            })),
+          );
+          setReady(true);
+        } else if (active.length === 1) {
+          setWarehouseId(active[0]!.id);
+        }
+      } catch (err) {
+        if (!stop) setLoadError(salesMessage(err));
+      }
+    })();
+    return () => {
+      stop = true;
+    };
+  }, [editId, meta.api]);
+
+  const rateOf = (id: string) => taxes?.find((t) => t.id === id)?.rate;
+  const update = (key: number, patch: Partial<Line>) =>
+    setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+
+  function pickItem(key: number, itemId: string) {
+    const item = items.byId.get(itemId);
+    update(key, {
+      itemId,
+      ...(item?.salePrice != null ? { unitPrice: String(item.salePrice) } : {}),
+      ...(item?.saleTaxCodeId && rateOf(item.saleTaxCodeId) !== undefined
+        ? { taxCodeId: item.saleTaxCodeId }
+        : {}),
+    });
+  }
+
+  // The same arithmetic as the server, so what is shown is what gets saved.
+  let priced: PricedSale | null = null;
+  let priceError = '';
+  if (lines.every((l) => lineOk(l) && rateOf(l.taxCodeId) !== undefined)) {
+    try {
+      priced = priceSale(
+        lines.map((l) => ({
+          itemId: l.itemId,
+          qty: l.qty,
+          unitPrice: l.unitPrice,
+          discount: l.discount || undefined,
+          taxCodeId: l.taxCodeId,
+          taxRate: rateOf(l.taxCodeId)!,
+        })),
+        currency,
+      );
+    } catch (e) {
+      priceError = e instanceof SaleError ? (PRICE_ERROR[e.code] ?? '') : salesMessage(e);
+    }
+  }
+  const badDate = kind !== 'invoice' && validUntil !== '' && validUntil < date;
+  const valid = Boolean(customerId && warehouseId && date && priced) && !badDate;
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!valid) return;
+    const body = {
+      customerId,
+      warehouseId,
+      date,
+      ...(kind !== 'invoice' && validUntil ? { validUntil } : {}),
+      ...(memo.trim() ? { memo: memo.trim() } : {}),
+      lines: lines.map((l) => ({
+        itemId: l.itemId,
+        ...(l.description.trim() ? { description: l.description.trim() } : {}),
+        qty: l.qty,
+        unitPrice: l.unitPrice,
+        ...(l.discount && compare(l.discount, '0') > 0 ? { discount: l.discount } : {}),
+        taxCodeId: l.taxCodeId,
+        ...(l.lotCode.trim() ? { lotCode: l.lotCode.trim() } : {}),
+      })),
+    };
+    void run(async () => {
+      const r = await api<{ id: string }>(editId ? `${meta.api}/${editId}` : meta.api, {
+        method: editId ? 'PUT' : 'POST',
+        body,
+      });
+      router.push(meta.page(r.id));
+    });
+  }
+
+  const failed = loadError ?? customers.error ?? items.error;
+  if (!ready || !warehouses || !taxes || !customers.ready || !items.ready) {
+    return failed ? <Alert tone="bad" title={failed} /> : <Loading />;
+  }
+  const newTitle = kind === 'invoice' ? 'فاتورة مبيعات جديدة' : `${meta.one} جديد`;
+
+  return (
+    <form onSubmit={submit}>
+      <div className="t-ph">
+        <h1>{editId ? `تعديل مسودة ${meta.one}` : newTitle}</h1>
+      </div>
+      <Messages error={error ?? failed} />
+      {warehouses.length === 0 ? <Alert tone="warn" title="أضف مستودعًا نشطًا أولًا." /> : null}
+      {!taxes.some((t) => t.isActive) ? (
+        <Alert tone="warn" title="أضف رمز ضريبة نشطًا من إعدادات المبيعات أولًا." />
+      ) : null}
+      <section className="t-panel">
+        <div className="t-panel-b" style={fieldGrid}>
+          <Field
+            label="بحث عن عميل"
+            placeholder="الرمز أو الاسم أو الجوال"
+            maxLength={100}
+            onChange={(e) => void customers.search(e.target.value)}
+          />
+          <SelectField
+            label="العميل"
+            value={customerId}
+            required
+            onChange={(e) => setCustomerId(e.target.value)}
+          >
+            <option value="">اختر العميل</option>
+            {customers.rows
+              .filter((c) => c.isActive || c.id === customerId)
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {customerLabel(c)}
+                </option>
+              ))}
+          </SelectField>
+          <SelectField
+            label="المستودع"
+            value={warehouseId}
+            required
+            onChange={(e) => setWarehouseId(e.target.value)}
+          >
+            <option value="">اختر المستودع</option>
+            {warehouses.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.code} {w.nameAr}
+              </option>
+            ))}
+          </SelectField>
+          <Field
+            label="التاريخ"
+            type="date"
+            value={date}
+            required
+            onChange={(e) => setDate(e.target.value)}
+          />
+          {kind !== 'invoice' ? (
+            <Field
+              label="صالح حتى"
+              type="date"
+              value={validUntil}
+              error={badDate ? 'قبل تاريخ المستند' : null}
+              onChange={(e) => setValidUntil(e.target.value)}
+            />
+          ) : null}
+          <Field
+            label="ملاحظات"
+            value={memo}
+            maxLength={500}
+            onChange={(e) => setMemo(e.target.value)}
+          />
+          <Field
+            label="بحث عن صنف"
+            placeholder="الرمز أو الاسم أو الباركود"
+            maxLength={100}
+            onChange={(e) => void items.search(e.target.value)}
+          />
+        </div>
+        <div className="t-tablewrap">
+          <table className="t-table">
+            <thead>
+              <tr>
+                <th style={{ minWidth: 220 }}>الصنف</th>
+                <th style={{ minWidth: 90 }}>الكمية</th>
+                <th style={{ minWidth: 110 }}>سعر الوحدة</th>
+                <th style={{ minWidth: 90 }}>خصم</th>
+                <th style={{ minWidth: 130 }}>الضريبة</th>
+                <th style={{ minWidth: 120 }}>تشغيلة / مسلسل</th>
+                <th style={{ minWidth: 160 }}>الوصف</th>
+                <th className="n">الصافي</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map((l, i) => {
+                const n = i + 1;
+                const num = (field: 'qty' | 'unitPrice' | 'discount', label: string) => (
+                  <input
+                    className="t-input t-num"
+                    inputMode="decimal"
+                    dir="ltr"
+                    aria-label={`${label}، السطر ${n}`}
+                    value={l[field]}
+                    aria-invalid={
+                      l[field] && !(field === 'qty' ? QTY : PRICE).test(l[field]) ? true : undefined
+                    }
+                    onChange={(e) => update(l.key, { [field]: latin(e.target.value) })}
+                  />
+                );
+                const item = items.byId.get(l.itemId);
+                return (
+                  <tr key={l.key}>
+                    <td>
+                      <select
+                        className="t-select"
+                        aria-label={`الصنف، السطر ${n}`}
+                        value={l.itemId}
+                        onChange={(e) => pickItem(l.key, e.target.value)}
+                      >
+                        <option value="">اختر صنفًا</option>
+                        {items.rows
+                          .filter((x) => x.isActive || x.id === l.itemId)
+                          .map((x) => (
+                            <option key={x.id} value={x.id}>
+                              {itemLabel(x)}
+                            </option>
+                          ))}
+                      </select>
+                    </td>
+                    <td>{num('qty', 'الكمية')}</td>
+                    <td>{num('unitPrice', 'سعر الوحدة')}</td>
+                    <td>{num('discount', 'خصم')}</td>
+                    <td>
+                      <select
+                        className="t-select"
+                        aria-label={`الضريبة، السطر ${n}`}
+                        value={l.taxCodeId}
+                        onChange={(e) => update(l.key, { taxCodeId: e.target.value })}
+                      >
+                        <option value="">اختر</option>
+                        {taxes
+                          .filter((t) => t.isActive || t.id === l.taxCodeId)
+                          .map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.nameAr} ({t.rate}%)
+                            </option>
+                          ))}
+                      </select>
+                    </td>
+                    <td>
+                      <input
+                        className="t-input"
+                        dir="ltr"
+                        maxLength={80}
+                        aria-label={`تشغيلة، السطر ${n}`}
+                        value={l.lotCode}
+                        placeholder={item && item.tracking !== 'none' ? 'مطلوب' : ''}
+                        onChange={(e) => update(l.key, { lotCode: e.target.value })}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        className="t-input"
+                        maxLength={500}
+                        aria-label={`الوصف، السطر ${n}`}
+                        value={l.description}
+                        onChange={(e) => update(l.key, { description: e.target.value })}
+                      />
+                    </td>
+                    <td className="n t-num">{priced ? money(priced.lines[i]!.net) : ''}</td>
+                    <td>
+                      {lines.length > 1 ? (
+                        <button
+                          type="button"
+                          className="t-btn t-btn-icon t-btn-ghost"
+                          aria-label={`حذف السطر ${n}`}
+                          onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}
+                        >
+                          ×
+                        </button>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <div className="t-panel-b t-row">
+          <button
+            type="button"
+            className="t-btn t-btn-ghost t-btn-sm"
+            disabled={lines.length >= 500}
+            onClick={() => setLines((ls) => [...ls, blank()])}
+          >
+            إضافة سطر
+          </button>
+          <div className="t-push" role="status" aria-label="الإجماليات">
+            {priced ? (
+              <span className="t-num">
+                الصافي {money(priced.net)} · الضريبة {money(priced.tax)} ·{' '}
+                <b>
+                  الإجمالي {money(add(priced.net, priced.tax))} {currency}
+                </b>
+              </span>
+            ) : (
+              <span className="t-muted">{priceError || 'أكمل السطور لحساب الإجمالي'}</span>
+            )}
+          </div>
+        </div>
+        <div className="t-panel-f">
+          <button type="submit" className="t-btn t-btn-primary" disabled={busy || !valid}>
+            حفظ كمسودة
+          </button>
+          <Link
+            href={
+              editId ? meta.page(editId) : kind === 'invoice' ? '/sales/invoices' : '/sales/orders'
+            }
+            className="t-btn t-btn-ghost"
+          >
+            إلغاء
+          </Link>
+        </div>
+      </section>
+    </form>
+  );
+}

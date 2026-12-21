@@ -549,6 +549,13 @@ export class MembersController {
 
   /** The company must keep at least one active owner. */
   private async ensureAnotherOwner(tx: TenantTx, membershipId: string): Promise<void> {
+    // Two owners removing each other queue up here; the second then sees the first one's result.
+    await tx.$executeRaw`
+      SELECT 1 FROM memberships
+       WHERE id IN (SELECT mr.membership_id FROM membership_roles mr
+                      JOIN roles r ON r.id = mr.role_id
+                     WHERE r.key = ${OWNER_ROLE} AND mr.scope_type = 'tenant')
+       ORDER BY id FOR UPDATE`;
     const isOwner = await tx.membershipRole.count({
       where: { membershipId, scopeType: 'tenant', role: { key: OWNER_ROLE } },
     });

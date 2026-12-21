@@ -14,6 +14,13 @@ export interface RequestContext {
   platform?: boolean;
 }
 
+export interface TxOptions {
+  /** How long the transaction may run, in milliseconds. Prisma's default is 5 seconds. */
+  timeout?: number;
+  /** How long to wait for a free connection, in milliseconds. Prisma's default is 2 seconds. */
+  maxWait?: number;
+}
+
 /**
  * Run `fn` in one transaction with the given tenant and user set for RLS
  * (`app.tenant_id`, `app.user_id`, both LOCAL to the transaction).
@@ -23,6 +30,7 @@ export async function withContext<T>(
   prisma: PrismaClient,
   ctx: RequestContext,
   fn: (tx: TenantTx) => Promise<T>,
+  options?: TxOptions,
 ): Promise<T> {
   for (const id of [ctx.tenantId, ctx.userId]) {
     if (id != null && !UUID_RE.test(id)) throw new TenantContextError('Invalid context id');
@@ -30,7 +38,7 @@ export async function withContext<T>(
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT set_config('app.tenant_id', ${ctx.tenantId ?? ''}, true), set_config('app.user_id', ${ctx.userId ?? ''}, true), set_config('app.platform', ${ctx.platform ? 'on' : ''}, true)`;
     return fn(tx);
-  });
+  }, options);
 }
 
 /**

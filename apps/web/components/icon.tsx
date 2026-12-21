@@ -22,6 +22,9 @@ const PATHS = {
     'M3 21h18M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2',
   logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
   device: 'M4 5h16v11H4zM8 20h8M12 16v4',
+  sales: 'M3 17l6-6 4 4 8-8M15 7h6v6',
+  purchases: 'M3 4h2l2.4 11h10.2L20 7H6M9 20h.01M17 20h.01',
+  inventory: 'M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8',
 } as const;
 
 export type IconName = keyof typeof PATHS;

@@ -6,6 +6,7 @@ import {
   type OnApplicationBootstrap,
   type OnModuleDestroy,
 } from '@nestjs/common';
+import { captureException } from '@sentry/nestjs';
 import { ENV, type Env } from '../config/env.js';
 import { PrismaService } from '../database/prisma.service.js';
 
@@ -62,6 +63,7 @@ export class JobWorker implements OnApplicationBootstrap, OnModuleDestroy {
         // keep going while there is work
       }
     } catch (err) {
+      captureException(err);
       this.log.error(`Job poll failed: ${(err as Error).message}`);
     } finally {
       this.running = false;
@@ -83,8 +85,10 @@ export class JobWorker implements OnApplicationBootstrap, OnModuleDestroy {
         const retry = `${job.attempts * job.attempts * 30} seconds`;
         const rows = await this.prisma.client.$queryRaw<{ s: string | null }[]>`
           SELECT jobs_fail(${job.id}::uuid, ${this.workerId}, ${(err as Error).message ?? 'error'}, ${retry}::interval) AS s`;
-        if (rows[0]?.s === 'dead')
+        if (rows[0]?.s === 'dead') {
+          captureException(err);
           this.log.error(`Job ${job.id} (${job.queue}) gave up after ${job.attempts} tries`);
+        }
       }
     }
     return jobs.length;

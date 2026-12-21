@@ -364,6 +364,8 @@ export class AccountingController {
   ): Promise<{ id: string; status: string }> {
     const { tenantId, userId } = this.ctx(req);
     return this.inTenant(req, async (tx) => {
+      // Postings hold their period FOR SHARE: wait for them before looking for drafts.
+      await tx.$executeRaw`SELECT 1 FROM fiscal_periods WHERE id = ${id}::uuid FOR UPDATE`;
       const p = await tx.fiscalPeriod.findUnique({
         where: { id },
         select: { status: true, year: { select: { closedAt: true } } },

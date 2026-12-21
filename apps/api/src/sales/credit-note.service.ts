@@ -11,7 +11,7 @@ import { JournalService, type LineInput } from '../accounting/journal.service.js
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
 import { StockService, type StockCtx } from '../inventory/stock.service.js';
-import { controlAccount, nextSalesNumber } from './posting.js';
+import { controlAccount, costAdjustmentLines, nextSalesNumber } from './posting.js';
 import type { InvoicePostResult } from './sales-invoice.service.js';
 
 export const CREDIT_NOTE_DOC = 'sales.credit_note';
@@ -169,6 +169,7 @@ export class CreditNoteService implements OnModuleInit {
     });
 
     let cost = '0';
+    let adjustment = '0';
     for (const l of fresh) {
       const sold = await tx.stockMove.findFirst({
         where: { idempotencyKey: `inv:${doc.invoiceId}:${l.invoiceLineNo}` },
@@ -196,6 +197,7 @@ export class CreditNoteService implements OnModuleInit {
         idempotencyKey: `crn:${id}:${l.lineNo}`,
       });
       cost = add(cost, r.totalCost);
+      adjustment = add(adjustment, r.costAdjustment);
     }
     const costAmount = roundToCurrency(cost, tenant.baseCurrency);
 
@@ -218,6 +220,7 @@ export class CreditNoteService implements OnModuleInit {
       lines.push({ accountId: await controlAccount(tx, 'inventory'), debit: costAmount });
       lines.push({ accountId: settings.cogsAccountId, credit: costAmount });
     }
+    lines.push(...(await costAdjustmentLines(tx, ctx.tenantId, adjustment, tenant.baseCurrency)));
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: doc.date,
       branchId: header.branchId,

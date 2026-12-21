@@ -96,6 +96,27 @@ export class SuppliersController {
     });
   }
 
+  /** The codes a purchase line needs, for a role or company without the sales module. */
+  @Get('tax-codes')
+  @RequirePermission('purchases.invoices.view')
+  async taxCodes(@Req() req: AuthzRequest) {
+    const rows = await this.inTenant(req, (tx) =>
+      tx.taxCode.findMany({
+        select: {
+          id: true,
+          code: true,
+          nameAr: true,
+          nameEn: true,
+          rate: true,
+          category: true,
+          isActive: true,
+        },
+        orderBy: { code: 'asc' },
+      }),
+    );
+    return rows.map((r) => ({ ...r, rate: r.rate.toFixed() }));
+  }
+
   @Get('suppliers')
   @RequirePermission('purchases.suppliers.view')
   async suppliers(

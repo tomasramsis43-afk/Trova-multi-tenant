@@ -10,6 +10,7 @@ import { add, compare, div, isZero, mul, round, roundToCurrency } from '@trova/m
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
+import { costAdjustmentLines } from '../sales/posting.js';
 import { StockService, type StockCtx } from './stock.service.js';
 
 export const ADJUSTMENT_DOC = 'inventory.adjustment';
@@ -196,6 +197,7 @@ export class StockAdjustmentService implements OnModuleInit {
 
     let valueIn = '0';
     let valueOut = '0';
+    let adjustment = '0';
     for (const l of doc.lines) {
       const qty = l.qty.toFixed();
       const common = {
@@ -216,6 +218,7 @@ export class StockAdjustmentService implements OnModuleInit {
           unitCost: l.unitCost!.toFixed(),
         });
         valueIn = add(valueIn, r.totalCost);
+        adjustment = add(adjustment, r.costAdjustment);
       } else {
         const r = await this.stock.issue(tx, ctx, {
           ...common,
@@ -239,6 +242,7 @@ export class StockAdjustmentService implements OnModuleInit {
       lines.push({ accountId: doc.offsetAccountId, debit: outAmt, description: 'Stock out' });
       lines.push({ accountId: inventory.id, credit: outAmt, description: 'Stock out' });
     }
+    lines.push(...(await costAdjustmentLines(tx, ctx.tenantId, adjustment, tenant.baseCurrency)));
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: doc.date,
       branchId: doc.branchId,

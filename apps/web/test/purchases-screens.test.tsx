@@ -1,0 +1,407 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const nav = vi.hoisted(() => ({ params: new URLSearchParams() }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  usePathname: () => '/',
+  useSearchParams: () => nav.params,
+}));
+
+import AssetsPage from '../app/(app)/assets/page';
+import DepreciationPage from '../app/(app)/assets/depreciation/page';
+import InvoicesPage from '../app/(app)/purchases/invoices/page';
+import PaymentsPage from '../app/(app)/purchases/payments/page';
+import ReturnsPage from '../app/(app)/purchases/returns/page';
+import SuppliersPage from '../app/(app)/purchases/suppliers/page';
+import { lineAmounts } from '../components/purchases/invoice-editor';
+import { share } from '../components/purchases/return-preview';
+import { SessionProvider } from '../lib/session';
+
+type Reply = { status: number; body?: unknown };
+let replies: Record<string, Reply>;
+let calls: { method: string; path: string; body: unknown }[];
+
+const ok = (body: unknown, status = 200): Reply => ({ status, body });
+
+beforeEach(() => {
+  nav.params = new URLSearchParams();
+  calls = [];
+  replies = {
+    'GET /v1/me': ok({
+      user: { id: 'u1', email: 'a@b.co', mfaEnabled: true, emailVerifiedAt: 'x' },
+      companies: [{ id: 'c1', legalName: 'Co', tradeName: null, countryCode: 'SA' }],
+      activeCompanyId: 'c1',
+    }),
+    'GET /v1/me/access': ok({
+      access: {
+        companyId: 'c1',
+        company: { legalName: 'Co', tradeName: null, countryCode: 'SA', baseCurrency: 'SAR' },
+        isOwner: true,
+        mfaSetupRequired: false,
+        permissions: [],
+        modules: [],
+        subscription: { status: 'trialing', writable: true, trialEndsAt: null },
+      },
+    }),
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string, init: RequestInit) => {
+      const method = init.method ?? 'GET';
+      calls.push({ method, path, body: init.body ? JSON.parse(String(init.body)) : undefined });
+      const r = replies[`${method} ${path}`] ?? { status: 404, body: { code: 'NOT_FOUND' } };
+      return new Response(r.body === undefined ? null : JSON.stringify(r.body), {
+        status: r.status,
+      });
+    }),
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const mount = (ui: React.ReactNode) =>
+  render(
+    <SessionProvider fallback={<p>loading</p>} failed={() => <p>failed</p>}>
+      {ui}
+    </SessionProvider>,
+  );
+const change = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const sent = (method: string, path: string) =>
+  calls.find((c) => c.method === method && c.path === path);
+const account = (id: string, type: string) => ({
+  id,
+  code: id,
+  nameAr: id,
+  type,
+  isPostable: true,
+  isActive: true,
+  controlKind: null,
+});
+const SUPPLIER = { id: 's1', code: 'S1', nameAr: 'مورد', isActive: true, paymentTermsDays: 0 };
+
+describe('previews round like the server', () => {
+  it('rounds net then tax per line', () => {
+    expect(lineAmounts({ qty: '3', unitPrice: '0.335', discount: '' }, '15', 'SAR')).toEqual({
+      net: '1.01',
+      tax: '0.15',
+    });
+    expect(lineAmounts({ qty: '1', unitPrice: '1', discount: '2' }, '15', 'SAR')).toBeNull();
+  });
+
+  it('shares a return so that all parts add up to the line', () => {
+    expect(share('10.00', '3', '0', '1', 'SAR')).toBe('3.33');
+    expect(share('10.00', '3', '1', '1', 'SAR')).toBe('3.34');
+    expect(share('10.00', '3', '2', '1', 'SAR')).toBe('3.33');
+  });
+});
+
+describe('suppliers', () => {
+  it('creates a supplier with nulls for empty fields, and explains a taken code', async () => {
+    replies['GET /v1/purchases/suppliers?limit=200'] = ok([]);
+    replies['POST /v1/purchases/suppliers'] = ok({ code: 'SUPPLIER_CODE_TAKEN' }, 409);
+    mount(<SuppliersPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'مورد جديد' }));
+    change('الرمز', 'S1');
+    change('الاسم بالعربية', 'مورد');
+    change('الاسم بالإنجليزية', 'Supplier');
+    click('حفظ');
+    expect(await screen.findByText('رمز المورد مستخدم من قبل.')).toBeTruthy();
+    expect(sent('POST', '/v1/purchases/suppliers')?.body).toEqual({
+      code: 'S1',
+      nameAr: 'مورد',
+      nameEn: 'Supplier',
+      vatNumber: null,
+      email: null,
+      phone: null,
+      address: null,
+      paymentTermsDays: 0,
+    });
+  });
+});
+
+describe('purchase invoices', () => {
+  beforeEach(() => {
+    replies['GET /v1/purchases/suppliers?limit=200'] = ok([SUPPLIER]);
+    replies['GET /v1/purchases/invoices?limit=200'] = ok([]);
+    replies['GET /v1/inventory/warehouses'] = ok([
+      { id: 'w1', code: 'W', nameAr: 'رئيسي', isActive: true },
+    ]);
+    replies['GET /v1/inventory/items?limit=200'] = ok([
+      { id: 'i1', sku: 'A', nameAr: 'صنف', tracking: 'none', isActive: true },
+    ]);
+    replies['GET /v1/purchases/tax-codes'] = ok([
+      { id: 't1', code: 'V', nameAr: 'ضريبة', rate: '15', isActive: true },
+    ]);
+  });
+
+  it('saves a draft in the shape the API takes', async () => {
+    replies['POST /v1/purchases/invoices'] = ok({ id: 'p1' }, 201);
+    mount(<InvoicesPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'فاتورة جديدة' }));
+    await screen.findByLabelText('المورد');
+    change('المورد', 's1');
+    change('رقم فاتورة المورد', 'INV-7');
+    change('المستودع', 'w1');
+    change('تاريخ الفاتورة', '2026-12-01');
+    change('الصنف، السطر 1', 'i1');
+    change('الكمية، السطر 1', '2');
+    change('سعر الوحدة، السطر 1', '10.5');
+    change('الضريبة، السطر 1', 't1');
+    expect(screen.getByText('24.15')).toBeTruthy();
+    click('حفظ كمسودة');
+    await waitFor(() =>
+      expect(sent('POST', '/v1/purchases/invoices')?.body).toEqual({
+        supplierId: 's1',
+        supplierRef: 'INV-7',
+        warehouseId: 'w1',
+        date: '2026-12-01',
+        lines: [{ itemId: 'i1', qty: '2', unitPrice: '10.5', taxCodeId: 't1' }],
+      }),
+    );
+  });
+
+  it('asks before posting, then posts', async () => {
+    const draft = {
+      id: 'p1',
+      number: null,
+      supplierRef: 'INV-7',
+      status: 'draft',
+      date: '2026-12-01',
+      dueDate: '2026-12-01',
+      supplierId: 's1',
+      total: '24.15',
+    };
+    replies['GET /v1/purchases/invoices?limit=200'] = ok([draft]);
+    replies['GET /v1/purchases/invoices/p1'] = ok({
+      ...draft,
+      memo: null,
+      netTotal: '21',
+      taxTotal: '3.15',
+      lines: [],
+    });
+    replies['POST /v1/purchases/invoices/p1/post'] = ok({ status: 'posted', number: 'PINV-1' });
+    mount(<InvoicesPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'عرض فاتورة INV-7' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'ترحيل' }));
+    expect(sent('POST', '/v1/purchases/invoices/p1/post')).toBeUndefined();
+    click('تأكيد الترحيل');
+    expect(await screen.findByText('رُحّلت الفاتورة برقم PINV-1.')).toBeTruthy();
+  });
+
+  it('saves the expense account', async () => {
+    replies['GET /v1/purchases/settings'] = ok({ expenseAccountId: null });
+    replies['GET /v1/accounting/accounts'] = ok([account('e1', 'expense')]);
+    replies['PUT /v1/purchases/settings'] = ok({ expenseAccountId: 'e1' });
+    mount(<InvoicesPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'إعدادات المشتريات' }));
+    await screen.findByLabelText('حساب مصروف المشتريات');
+    change('حساب مصروف المشتريات', 'e1');
+    click('حفظ');
+    expect(await screen.findByText('حُفظت إعدادات المشتريات.')).toBeTruthy();
+    expect(sent('PUT', '/v1/purchases/settings')?.body).toEqual({ expenseAccountId: 'e1' });
+  });
+});
+
+describe('supplier payments', () => {
+  it('spreads the amount over open invoices and posts after a second click', async () => {
+    replies['GET /v1/purchases/suppliers?limit=200'] = ok([SUPPLIER]);
+    replies['GET /v1/purchases/payments?limit=200'] = ok([]);
+    replies['GET /v1/branches'] = ok([{ id: 'b1', nameAr: 'فرع', isActive: true }]);
+    replies['GET /v1/accounting/accounts'] = ok([account('cash', 'asset')]);
+    replies['GET /v1/purchases/payments/open-invoices?supplierId=s1'] = ok([
+      { id: 'p1', number: 'PINV-1', dueDate: '2026-12-01', open: '60' },
+      { id: 'p2', number: 'PINV-2', dueDate: '2026-12-02', open: '60' },
+    ]);
+    replies['POST /v1/purchases/payments'] = ok({ id: 'x', number: 'PAY-1' }, 201);
+    mount(<PaymentsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'سند صرف جديد' }));
+    await screen.findByLabelText('المورد');
+    change('المورد', 's1');
+    change('حساب الصندوق أو البنك', 'cash');
+    change('التاريخ', '2026-12-05');
+    change('المبلغ', '100');
+    await screen.findByLabelText('المبلغ المسدد للفاتورة PINV-1');
+    click('توزيع على الأقدم استحقاقًا');
+    click('ترحيل السند');
+    expect(sent('POST', '/v1/purchases/payments')).toBeUndefined();
+    click('تأكيد الصرف والترحيل');
+    expect(await screen.findByText('رُحّل سند الصرف برقم PAY-1.')).toBeTruthy();
+    expect(sent('POST', '/v1/purchases/payments')?.body).toEqual({
+      requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      supplierId: 's1',
+      branchId: 'b1',
+      accountId: 'cash',
+      date: '2026-12-05',
+      amount: '100',
+      allocations: [
+        { invoiceId: 'p1', amount: '60' },
+        { invoiceId: 'p2', amount: '40' },
+      ],
+    });
+  });
+
+  it('allocates an advance, then reverses with a date and reason', async () => {
+    replies['GET /v1/purchases/suppliers?limit=200'] = ok([SUPPLIER]);
+    const row = { id: 'x', number: 'PAY-1', date: '2026-12-01', supplierId: 's1', amount: '10' };
+    replies['GET /v1/purchases/payments?limit=200'] = ok([row]);
+    replies['GET /v1/purchases/payments/x'] = ok({ ...row, allocations: [], reversal: null });
+    replies['GET /v1/purchases/payments/open-invoices?supplierId=s1'] = ok([
+      { id: 'p1', number: 'PINV-1', dueDate: '2026-12-01', open: '60' },
+    ]);
+    replies['POST /v1/purchases/payments/x/allocations'] = ok({ id: 'x' });
+    replies['POST /v1/purchases/payments/x/reverse'] = ok({ id: 'x' });
+    mount(<PaymentsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'PAY-1' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'توزيع الرصيد' }));
+    change('المبلغ المسدد للفاتورة PINV-1', '10');
+    click('حفظ التوزيع');
+    expect(await screen.findByText('حُفظ التوزيع.')).toBeTruthy();
+    expect(sent('POST', '/v1/purchases/payments/x/allocations')?.body).toEqual({
+      allocations: [{ invoiceId: 'p1', amount: '10' }],
+    });
+    click('عكس السند');
+    change('تاريخ العكس', '2026-12-02');
+    change('سبب العكس', 'شيك مرتد');
+    click('تأكيد عكس السند');
+    await waitFor(() =>
+      expect(sent('POST', '/v1/purchases/payments/x/reverse')?.body).toEqual({
+        date: '2026-12-02',
+        reason: 'شيك مرتد',
+      }),
+    );
+  });
+});
+
+describe('purchase returns', () => {
+  it('opens from an invoice and limits the quantity to what is left', async () => {
+    nav.params = new URLSearchParams('invoice=p1');
+    replies['GET /v1/purchases/returns?limit=200'] = ok([]);
+    replies['GET /v1/purchases/invoices?status=posted&limit=200'] = ok([
+      { id: 'p1', number: 'PINV-1', supplierRef: 'R' },
+    ]);
+    replies['GET /v1/purchases/invoices/p1'] = ok({
+      id: 'p1',
+      lines: [{ lineNo: 1, itemId: 'i1', qty: '3', net: '10', tax: '1.5' }],
+    });
+    replies['GET /v1/purchases/returns?invoiceId=p1&limit=200'] = ok([]);
+    replies['POST /v1/purchases/returns'] = ok({ id: 'r1' }, 201);
+    mount(<ReturnsPage />);
+    const qty = await screen.findByLabelText('الكمية المرتجعة، السطر 1');
+    change('تاريخ المرتجع', '2026-12-03');
+    change('سبب الإرجاع', 'تالف');
+    const save = screen.getByRole('button', { name: 'حفظ' }) as HTMLButtonElement;
+    fireEvent.change(qty, { target: { value: '4' } });
+    expect(save.disabled).toBe(true);
+    fireEvent.change(qty, { target: { value: '1' } });
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(sent('POST', '/v1/purchases/returns')?.body).toEqual({
+        invoiceId: 'p1',
+        date: '2026-12-03',
+        reason: 'تالف',
+        lines: [{ invoiceLineNo: 1, qty: '1' }],
+      }),
+    );
+  });
+});
+
+describe('fixed assets', () => {
+  const ASSET = {
+    id: 'a1',
+    code: 'CAR',
+    name: 'سيارة',
+    status: 'active',
+    method: 'straight_line',
+    usefulLifeMonths: 60,
+    monthsDepreciated: 0,
+    acquisitionDate: '2026-01-01',
+    depreciationStart: '2026-02-01',
+    cost: '1000',
+    salvageValue: '0',
+    accumulated: '200',
+  };
+
+  it('registers an existing asset without purchase fields', async () => {
+    replies['GET /v1/fixed-assets/assets?limit=200'] = ok([]);
+    replies['GET /v1/fixed-assets/categories'] = ok([{ id: 'c', code: 'C', nameAr: 'سيارات' }]);
+    replies['GET /v1/branches'] = ok([{ id: 'b1', nameAr: 'فرع', isActive: true }]);
+    replies['GET /v1/accounting/accounts'] = ok([]);
+    replies['POST /v1/fixed-assets/assets'] = ok({ id: 'a1' }, 201);
+    mount(<AssetsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'أصل جديد' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'أصل قائم' }));
+    change('الفئة', 'c');
+    change('رمز الأصل', 'CAR');
+    change('اسم الأصل', 'سيارة');
+    change('تاريخ الاقتناء', '2026-01-01');
+    change('التكلفة قبل الضريبة', '1000');
+    change('الإهلاك المتراكم سابقًا', '200');
+    change('الأشهر المهلكة سابقًا', '12');
+    click('حفظ');
+    await waitFor(() =>
+      expect(sent('POST', '/v1/fixed-assets/assets')?.body).toEqual({
+        categoryId: 'c',
+        branchId: 'b1',
+        code: 'CAR',
+        name: 'سيارة',
+        acquisitionDate: '2026-01-01',
+        cost: '1000',
+        salvageValue: '0',
+        openingAccumulated: '200',
+        openingMonths: 12,
+      }),
+    );
+  });
+
+  it('disposes of a sold asset after confirmation', async () => {
+    replies['GET /v1/fixed-assets/assets?limit=200'] = ok([ASSET]);
+    replies['GET /v1/fixed-assets/assets/a1'] = ok({ ...ASSET, depreciation: [] });
+    replies['GET /v1/accounting/accounts'] = ok([
+      account('cash', 'asset'),
+      account('gl', 'revenue'),
+    ]);
+    replies['POST /v1/fixed-assets/assets/a1/dispose'] = ok({ id: 'd', status: 'posted' });
+    mount(<AssetsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'CAR' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'استبعاد الأصل' }));
+    await screen.findByLabelText('حساب الأرباح والخسائر');
+    change('تاريخ الاستبعاد', '2026-12-10');
+    change('قيمة البيع قبل الضريبة', '900');
+    change('حساب التحصيل', 'cash');
+    change('حساب الأرباح والخسائر', 'gl');
+    change('السبب', 'بيع');
+    expect(within(screen.getByRole('dialog')).getByRole('status').textContent).toContain('100.00');
+    click('استبعاد');
+    click('تأكيد الاستبعاد');
+    expect(await screen.findByText('استُبعد الأصل ورُحّل القيد.')).toBeTruthy();
+    expect(sent('POST', '/v1/fixed-assets/assets/a1/dispose')?.body).toEqual({
+      date: '2026-12-10',
+      proceeds: '900',
+      vatAmount: '0',
+      proceedsAccountId: 'cash',
+      gainLossAccountId: 'gl',
+      reason: 'بيع',
+    });
+  });
+
+  it('runs depreciation and names the month that is missing', async () => {
+    replies['GET /v1/branches'] = ok([]);
+    replies['POST /v1/fixed-assets/depreciation'] = ok(
+      { code: 'DEPRECIATION_GAP', month: '2026-03' },
+      409,
+    );
+    mount(<DepreciationPage />);
+    await screen.findByLabelText('الشهر');
+    change('الشهر', '2026-05');
+    click('تشغيل الإهلاك');
+    click('تأكيد التشغيل');
+    expect(await screen.findByText(/أقدم شهر مستحق: 2026-03/)).toBeTruthy();
+    expect(sent('POST', '/v1/fixed-assets/depreciation')?.body).toEqual({ month: '2026-05' });
+  });
+});

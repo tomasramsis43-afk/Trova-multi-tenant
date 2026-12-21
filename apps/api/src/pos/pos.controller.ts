@@ -41,17 +41,21 @@ const DeviceBody = z.strictObject({
 });
 const BlockBody = z.strictObject({ size: z.number().int().min(1).max(1000).default(500) });
 const CashBody = z.strictObject({ cash: money });
+/** Postgres cannot store NUL, and no device sends it: JSON escapes it. */
+const SignedText = z.string().regex(/^[^\0]*$/);
 const SyncBody = z.strictObject({
   sales: z
-    .array(z.strictObject({ payload: z.string().max(100_000), signature: z.string().max(200) }))
+    .array(z.strictObject({ payload: SignedText.max(100_000), signature: SignedText.max(200) }))
     .min(1)
     .max(100),
 });
 const SalesQuery = z.strictObject({
-  status: z.enum(['pending', 'posted', 'failed']).optional(),
+  status: z.enum(['pending', 'posted', 'failed', 'review']).optional(),
   shiftId: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
+
+const RefusedQuery = SalesQuery.pick({ limit: true });
 
 @Controller('pos')
 @UseGuards(SessionGuard, PermissionGuard)
@@ -124,7 +128,11 @@ export class PosController {
   revoke(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
     return this.inTenant(req, async (tx) => {
       await this.device(tx, id);
-      await tx.posDevice.update({ where: { id }, data: { isActive: false }, select: { id: true } });
+      await tx.posDevice.update({
+        where: { id },
+        data: { isActive: false, revokedAt: new Date() },
+        select: { id: true },
+      });
       await this.pos.audit(tx, this.ctx(req), 'device_revoke', id, {});
       return { id };
     });
@@ -239,7 +247,10 @@ export class PosController {
     });
   }
 
-  /** The device syncs first; expected cash counts every sale received, posted or not. */
+  /**
+   * The device syncs first; expected cash counts every sale received, posted or not.
+   * Closing again (the first answer got lost) gives the result on record.
+   */
   @Post('shifts/:id/close')
   @HttpCode(200)
   @RequirePermission('pos.sales.create')
@@ -252,7 +263,10 @@ export class PosController {
       await tx.$executeRaw`SELECT 1 FROM pos_shifts WHERE id = ${id}::uuid FOR UPDATE`;
       const shift = await tx.posShift.findUnique({ where: { id } });
       if (!shift) throw new NotFoundException({ code: 'SHIFT_NOT_FOUND' });
-      if (shift.closedAt) throw new ConflictException({ code: 'SHIFT_CLOSED' });
+      if (shift.closedAt) {
+        const [was, counted] = [shift.expectedCash!.toFixed(), shift.countedCash!.toFixed()];
+        return { expected: was, counted, difference: sub(counted, was) };
+      }
       const tenant = await tx.tenant.findUniqueOrThrow({
         where: { id: req.auth!.tenantId! },
         select: { baseCurrency: true },
@@ -312,6 +326,7 @@ export class PosController {
           errorCode: true,
           invoiceId: true,
           late: true,
+          flags: true,
         },
         orderBy: { createdAt: 'desc' },
         take: q.limit,
@@ -320,6 +335,30 @@ export class PosController {
     return rows.map((r) => ({ ...r, total: r.total.toFixed() }));
   }
 
+  /** Sales that were not accepted, exactly as sent: money was taken, so someone must look. */
+  @Get('refused-sales')
+  @RequirePermission('pos.sales.view')
+  refused(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(RefusedQuery)) q: z.infer<typeof RefusedQuery>,
+  ) {
+    return this.inTenant(req, (tx) =>
+      tx.posRefusedSale.findMany({
+        select: {
+          id: true,
+          deviceId: true,
+          errorCode: true,
+          payload: true,
+          signature: true,
+          createdAt: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: q.limit,
+      }),
+    );
+  }
+
+  /** Posts a failed sale, or one held for review because its device was revoked. */
   @Post('sales/:id/retry')
   @HttpCode(200)
   @RequirePermission('pos.devices.manage')

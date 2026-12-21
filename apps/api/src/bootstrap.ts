@@ -1,9 +1,10 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
+import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { AppModule } from './app.module.js';
+import { SentryFilter } from './common/sentry.filter.js';
 import type { Env } from './config/env.js';
 
 export async function createApp(env: Env): Promise<INestApplication> {
@@ -20,6 +21,7 @@ export async function createApp(env: Env): Promise<INestApplication> {
     allowedHeaders: ['content-type', 'x-csrf-token'],
   });
   app.setGlobalPrefix('v1', { exclude: ['health/live', 'health/ready'] });
+  app.useGlobalFilters(new SentryFilter(app.get(HttpAdapterHost).httpAdapter));
   app.enableShutdownHooks();
   return app;
 }

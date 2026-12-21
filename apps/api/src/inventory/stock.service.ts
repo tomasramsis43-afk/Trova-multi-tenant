@@ -48,6 +48,12 @@ export interface MoveResult {
   totalCost: string;
   /** True when the issue took stock the warehouse did not hold (policy allow_with_warning). */
   negative: boolean;
+  /**
+   * Receipts only. Covering negative stock, what the covered units really cost minus what their
+   * issue was booked at. The caller posts it with costAdjustmentLines, or the inventory account
+   * and the stock value drift apart. Signed; '0' when nothing was covered.
+   */
+  costAdjustment: string;
   /** True when the idempotency key had been used and nothing new was written. */
   replayed: boolean;
 }
@@ -91,10 +97,35 @@ export class StockService {
 
     const move = await this.insertMove(tx, ctx, input, qty, unit, total);
 
+    // A receipt first covers any deficit left by negative stock. Those units were issued at an
+    // estimated cost; now the real one is known, and the difference leaves the stock value.
+    const deficit = compare(bal.qty, '0') < 0 ? sub('0', bal.qty) : '0';
+    const covered = compare(qty, deficit) < 0 ? qty : deficit;
+    const costAdjustment = isZero(covered)
+      ? '0'
+      : sub(this.portion(total, covered, qty), this.portion(sub('0', bal.value), covered, deficit));
+    if (!isZero(costAdjustment)) {
+      await tx.stockMove.create({
+        data: {
+          tenantId: ctx.tenantId,
+          itemId: input.itemId,
+          warehouseId: input.warehouseId,
+          kind: 'cost_adjustment',
+          date: input.date,
+          qty: '0',
+          unitCost: '0',
+          totalCost: sub('0', costAdjustment),
+          sourceType: input.sourceType,
+          sourceId: input.sourceId ?? null,
+          createdBy: ctx.userId,
+        },
+        select: { id: true },
+      });
+    }
+
     if (method === 'fifo') {
-      // A receipt first covers any deficit left by negative stock; only the rest is a layer.
-      const deficit = compare(bal.qty, '0') < 0 ? sub('0', bal.qty) : '0';
-      const layerQty = compare(qty, deficit) > 0 ? sub(qty, deficit) : '0';
+      // Only what is left after the deficit is a layer.
+      const layerQty = sub(qty, covered);
       if (compare(layerQty, '0') > 0) {
         await tx.fifoLayer.create({
           data: {
@@ -110,13 +141,20 @@ export class StockService {
         });
       }
     }
-    await this.writeBalance(tx, ctx.tenantId, input, add(bal.qty, qty), add(bal.value, total));
+    await this.writeBalance(
+      tx,
+      ctx.tenantId,
+      input,
+      add(bal.qty, qty),
+      sub(add(bal.value, total), costAdjustment),
+    );
     return {
       moveId: move,
       qty,
       unitCost: unit,
       totalCost: total,
       negative: false,
+      costAdjustment,
       replayed: false,
     };
   }
@@ -166,7 +204,15 @@ export class StockService {
 
     const move = await this.insertMove(tx, ctx, input, sub('0', qty), unit, sub('0', total));
     await this.writeBalance(tx, ctx.tenantId, input, sub(bal.qty, qty), sub(bal.value, total));
-    return { moveId: move, qty, unitCost: unit, totalCost: total, negative, replayed: false };
+    return {
+      moveId: move,
+      qty,
+      unitCost: unit,
+      totalCost: total,
+      negative,
+      costAdjustment: '0',
+      replayed: false,
+    };
   }
 
   /**
@@ -212,6 +258,11 @@ export class StockService {
     return v;
   }
 
+  /** The value of `part` units out of `whole`; all of them take the exact amount. */
+  private portion(value: string, part: string, whole: string): string {
+    return compare(part, whole) === 0 ? value : round(div(mul(value, part), whole, 10), COST_SCALE);
+  }
+
   private async replay(tx: TenantTx, key?: string): Promise<MoveResult | null> {
     if (!key) return null;
     const m = await tx.stockMove.findFirst({
@@ -225,6 +276,7 @@ export class StockService {
       unitCost: m.unitCost.toString(),
       totalCost: m.totalCost.abs().toString(),
       negative: false,
+      costAdjustment: '0',
       replayed: true,
     };
   }

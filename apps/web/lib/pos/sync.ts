@@ -29,6 +29,9 @@ export async function syncPending(
 ): Promise<SyncOutcome> {
   const out: SyncOutcome = { synced: 0, failed: 0, stopped: null };
   for (;;) {
+    // Every later sale chains onto a refused one, so sending them would only get them refused too.
+    const [refused] = await store.listSales('rejected');
+    if (refused) return { ...out, stopped: 'rejected', errorCode: refused.errorCode };
     const batch = (await store.listSales('pending')).slice(0, BATCH);
     if (batch.length === 0) return out;
     let results: SaleResult[];
@@ -81,10 +84,7 @@ export async function reserveBlock(
     `/v1/pos/devices/${device.deviceId}/blocks`,
     { method: 'POST', body: { size: size ?? device.blockSize } },
   );
-  await store.saveDevice({
-    ...device,
-    reservedTo: block.rangeEnd,
-    blockSize: size ?? device.blockSize,
-  });
+  // Only these fields: a sale may have moved the chain while the request was in flight.
+  await store.updateDevice({ reservedTo: block.rangeEnd, blockSize: size ?? device.blockSize });
   return block;
 }
