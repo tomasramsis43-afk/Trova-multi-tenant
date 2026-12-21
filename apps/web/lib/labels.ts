@@ -64,3 +64,34 @@ export const SUBSCRIPTION_STATUS: Record<string, { text: string; tone: string }>
 };
 
 export const BILLING_INTERVAL: Record<string, string> = { month: 'شهريًا', year: 'سنويًا' };
+
+export const MODULE_CHOICES = [
+  'accounting',
+  'sales',
+  'purchases',
+  'inventory',
+  'pos',
+  'fixed_assets',
+  'approvals',
+  'e_invoicing',
+] as const;
+
+export const SUBSCRIPTION_ACTION: Record<string, string> = {
+  activate: 'تفعيل الاشتراك',
+  extend_trial: 'تمديد الفترة التجريبية',
+  suspend: 'إيقاف',
+  cancel: 'إلغاء',
+};
+
+export const AUDIT_ACTION: Record<string, string> = {
+  'company.update': 'تعديل بيانات الشركة',
+  'member.disable': 'إيقاف مستخدم',
+  'role.update': 'تعديل دور',
+  'role.delete': 'حذف دور',
+  'invitation.create': 'دعوة مستخدم',
+  'period.status': 'تغيير حالة فترة',
+  'fx_rate.set': 'تحديد سعر صرف',
+  'accounting.setup': 'إعداد المحاسبة',
+  'subscription.modules.set': 'تحديد وحدات الاشتراك',
+  'approval_delegation.create': 'تفويض موافقات',
+};

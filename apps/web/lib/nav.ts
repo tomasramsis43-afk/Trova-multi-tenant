@@ -135,6 +135,22 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['فرع', 'branches'],
   },
   {
+    id: 'subscription',
+    title: 'الاشتراك',
+    href: '/settings/subscription',
+    group: 'settings',
+    anyOf: ['company.settings.view'],
+    keywords: ['الباقة', 'الوحدات', 'الفوترة', 'subscription', 'plan'],
+  },
+  {
+    id: 'audit',
+    title: 'سجل التدقيق',
+    href: '/settings/audit',
+    group: 'settings',
+    anyOf: ['audit.view'],
+    keywords: ['سجل', 'تدقيق', 'audit'],
+  },
+  {
     id: 'security',
     title: 'الأمان والأجهزة',
     href: '/account/security',
