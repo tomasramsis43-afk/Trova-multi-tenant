@@ -1,20 +1,34 @@
 import {
+  SetMetadata,
   type CanActivate,
   type ExecutionContext,
   ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { safeEqual } from '../common/tokens.js';
 import { AuthService } from './auth.service.js';
-import { CSRF_COOKIE, CSRF_HEADER, SESSION_COOKIE, type AuthedRequest } from './auth.types.js';
+import {
+  ALLOW_MFA_PENDING,
+  CSRF_COOKIE,
+  CSRF_HEADER,
+  SESSION_COOKIE,
+  type AuthedRequest,
+} from './auth.types.js';
+
+/** Lets a half-signed-in session (password done, second factor not yet) reach a route. */
+export const AllowMfaPending = () => SetMetadata(ALLOW_MFA_PENDING, true);
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /** Requires a live session cookie, and a matching CSRF header on any write. */
 @Injectable()
 export class SessionGuard implements CanActivate {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly reflector: Reflector,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<AuthedRequest>();
@@ -31,6 +45,12 @@ export class SessionGuard implements CanActivate {
     }
     const session = await this.auth.resolveSession(token);
     if (!session) throw new UnauthorizedException({ code: 'SESSION_EXPIRED' });
+    if (
+      session.mfaPending &&
+      !this.reflector.get<boolean>(ALLOW_MFA_PENDING, context.getHandler())
+    ) {
+      throw new UnauthorizedException({ code: 'MFA_REQUIRED' });
+    }
     req.auth = session;
     return true;
   }

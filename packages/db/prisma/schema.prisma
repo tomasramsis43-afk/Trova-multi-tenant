@@ -78,13 +78,20 @@ model User {
   phone           String?
   passwordHash    String     @map("password_hash")
   emailVerifiedAt DateTime?  @map("email_verified_at") @db.Timestamptz(6)
+  // TOTP secret, AES-256-GCM encrypted by the app (FIELD_ENCRYPTION_KEY). Never stored in clear.
+  mfaSecretEnc    String?    @map("mfa_secret_enc")
+  mfaEnabledAt    DateTime?  @map("mfa_enabled_at") @db.Timestamptz(6)
+  // Last accepted TOTP time step, so a code cannot be used twice.
+  mfaLastStep     BigInt?    @map("mfa_last_step")
   status          UserStatus @default(active)
   createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  memberships Membership[]
-  sessions    Session[]
-  emailTokens EmailVerificationToken[]
+  memberships         Membership[]
+  sessions            Session[]
+  emailTokens         EmailVerificationToken[]
+  passwordResetTokens PasswordResetToken[]
+  mfaBackupCodes      MfaBackupCode[]
 
   @@map("users")
 }
@@ -133,6 +140,8 @@ model Session {
   lastSeenAt DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
   expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
   revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  // True between the password step and the second factor.
+  mfaPending Boolean   @default(false) @map("mfa_pending")
 
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 
@@ -152,4 +161,30 @@ model EmailVerificationToken {
 
   @@index([userId])
   @@map("email_verification_tokens")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+model MfaBackupCode {
+  id       String    @id @default(uuid(7)) @db.Uuid
+  userId   String    @map("user_id") @db.Uuid
+  codeHash String    @map("code_hash") @db.Char(64)
+  usedAt   DateTime? @map("used_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, codeHash])
+  @@map("mfa_backup_codes")
 }

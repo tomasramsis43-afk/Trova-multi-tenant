@@ -10,8 +10,23 @@ const EnvSchema = z
     TROVA_SITE_ORIGIN: z.union([z.string().url(), z.literal('')]).default(''),
     RESEND_API_KEY: z.string().default(''),
     MAIL_FROM: z.string().default('Trova <no-reply@localhost>'),
+    FIELD_ENCRYPTION_KEY: z.string().default(''),
   })
   .superRefine((env, ctx) => {
+    if (env.FIELD_ENCRYPTION_KEY && Buffer.from(env.FIELD_ENCRYPTION_KEY, 'base64').length !== 32) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['FIELD_ENCRYPTION_KEY'],
+        message: 'must be 32 bytes, base64',
+      });
+    }
+    if (env.NODE_ENV === 'production' && !env.FIELD_ENCRYPTION_KEY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['FIELD_ENCRYPTION_KEY'],
+        message: 'required in production',
+      });
+    }
     if (env.NODE_ENV === 'production' && !env.RESEND_API_KEY) {
       ctx.addIssue({ code: 'custom', path: ['RESEND_API_KEY'], message: 'required in production' });
     }

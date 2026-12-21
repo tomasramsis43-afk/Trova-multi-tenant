@@ -7,10 +7,19 @@ import { hashToken, newToken } from '../common/tokens.js';
 import { PasswordService } from './password.service.js';
 import {
   EMAIL_TOKEN_TTL_MS,
+  RESET_TOKEN_TTL_MS,
   SESSION_IDLE,
   SESSION_TTL_MS,
   type AuthContext,
 } from './auth.types.js';
+
+export interface SessionRow {
+  id: string;
+  user_agent: string | null;
+  created_at: Date;
+  last_seen_at: Date;
+  is_current: boolean;
+}
 
 export class InvalidCredentialsError extends Error {}
 export class EmailNotVerifiedError extends Error {}
@@ -62,9 +71,15 @@ export class AuthService {
     email: string,
     password: string,
     userAgent: string | undefined,
-  ): Promise<{ token: string }> {
+  ): Promise<{ token: string; mfaRequired: boolean }> {
     const rows = await this.prisma.client.$queryRaw<
-      { user_id: string; password_hash: string; active: boolean; email_verified: boolean }[]
+      {
+        user_id: string;
+        password_hash: string;
+        active: boolean;
+        email_verified: boolean;
+        mfa_enabled: boolean;
+      }[]
     >`SELECT * FROM auth_login_lookup(${email})`;
     const user = rows[0];
     const ok = user
@@ -76,18 +91,24 @@ export class AuthService {
     const token = newToken();
     await this.prisma.client.$executeRaw`
       SELECT auth_create_session(${randomUUID()}::uuid, ${user.user_id}::uuid, ${hashToken(token)},
-        ${new Date(Date.now() + SESSION_TTL_MS)}::timestamptz, ${userAgent ?? null})`;
-    return { token };
+        ${new Date(Date.now() + SESSION_TTL_MS)}::timestamptz, ${userAgent ?? null}, ${user.mfa_enabled})`;
+    return { token, mfaRequired: user.mfa_enabled };
   }
 
   async resolveSession(token: string): Promise<AuthContext | null> {
     const tokenHash = hashToken(token);
     const rows = await this.prisma.client.$queryRaw<
-      { session_id: string; user_id: string; tenant_id: string | null }[]
+      { session_id: string; user_id: string; tenant_id: string | null; mfa_pending: boolean }[]
     >`SELECT * FROM auth_resolve_session(${tokenHash}, ${SESSION_IDLE}::interval)`;
     const row = rows[0];
     return row
-      ? { sessionId: row.session_id, userId: row.user_id, tenantId: row.tenant_id, tokenHash }
+      ? {
+          sessionId: row.session_id,
+          userId: row.user_id,
+          tenantId: row.tenant_id,
+          tokenHash,
+          mfaPending: row.mfa_pending,
+        }
       : null;
   }
 
@@ -99,6 +120,57 @@ export class AuthService {
     const rows = await this.prisma.client.$queryRaw<{ ok: boolean }[]>`
       SELECT auth_set_session_tenant(${tokenHash}, ${tenantId}::uuid) AS ok`;
     return Boolean(rows[0]?.ok);
+  }
+
+  async completeMfa(tokenHash: string): Promise<boolean> {
+    const rows = await this.prisma.client.$queryRaw<{ ok: boolean }[]>`
+      SELECT auth_complete_mfa(${tokenHash}) AS ok`;
+    return Boolean(rows[0]?.ok);
+  }
+
+  /** Mails a reset link if the account exists. Same answer either way. */
+  async requestPasswordReset(email: string): Promise<void> {
+    const token = newToken();
+    const issued = await this.prisma.client.$queryRaw<{ ok: boolean }[]>`
+      SELECT auth_issue_reset_token(${email}, ${randomUUID()}::uuid, ${hashToken(token)},
+        ${new Date(Date.now() + RESET_TOKEN_TTL_MS)}::timestamptz) AS ok`;
+    if (!issued[0]?.ok) return;
+    const link = `${this.env.WEB_ORIGIN}/reset-password?token=${encodeURIComponent(token)}`;
+    try {
+      await this.mailer.send({
+        to: email,
+        subject: 'إعادة تعيين كلمة السر في Trova',
+        text: `مرحبًا،\n\nلتعيين كلمة سر جديدة افتح الرابط ده خلال 30 دقيقة:\n${link}\n\nلو ما طلبتش ده، تجاهل الرسالة، وكلمة السر الحالية هتفضل زي ما هي.`,
+      });
+    } catch (err) {
+      this.log.error(`Reset mail failed: ${(err as Error).message}`);
+    }
+  }
+
+  /** Sets the new password and signs the user out everywhere. */
+  async resetPassword(token: string, password: string): Promise<boolean> {
+    const passwordHash = await this.passwords.hash(password);
+    const rows = await this.prisma.client.$queryRaw<{ user_id: string | null }[]>`
+      SELECT auth_reset_password(${hashToken(token)}, ${passwordHash}) AS user_id`;
+    return Boolean(rows[0]?.user_id);
+  }
+
+  async listSessions(tokenHash: string): Promise<SessionRow[]> {
+    return this.prisma.client.$queryRaw<
+      SessionRow[]
+    >`SELECT * FROM auth_list_sessions(${tokenHash})`;
+  }
+
+  async revokeOwnSession(tokenHash: string, sessionId: string): Promise<boolean> {
+    const rows = await this.prisma.client.$queryRaw<{ ok: boolean }[]>`
+      SELECT auth_revoke_own_session(${tokenHash}, ${sessionId}::uuid) AS ok`;
+    return Boolean(rows[0]?.ok);
+  }
+
+  async revokeOtherSessions(tokenHash: string): Promise<number> {
+    const rows = await this.prisma.client.$queryRaw<{ n: number }[]>`
+      SELECT auth_revoke_other_sessions(${tokenHash}) AS n`;
+    return rows[0]?.n ?? 0;
   }
 
   private async sendVerification(email: string, token: string): Promise<void> {
