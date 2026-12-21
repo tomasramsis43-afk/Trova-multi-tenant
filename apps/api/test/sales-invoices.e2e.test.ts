@@ -220,6 +220,12 @@ async function stockQty(s: Sess, itemId: string) {
   return rows[0]?.qty ?? '0';
 }
 
+async function closing(c: { o: Co['o'] }, code: string): Promise<string> {
+  const res = await get(c.o.s, '/v1/accounting/reports/trial-balance?to=2027-12-31').expect(200);
+  const row = res.body.rows.find((r: { code: string }) => r.code === code);
+  return row?.closing ?? '0.00';
+}
+
 describe('sales invoices', () => {
   it('posting issues stock and writes one balanced entry', async () => {
     const c = await setup();
@@ -313,5 +319,50 @@ describe('sales invoices', () => {
     const doc = (await get(c.s, `/v1/sales/invoices/${id}`).expect(200)).body;
     expect(doc.status).toBe('posted');
     expect(await stockQty(c.s, c.itemA)).toBe('6');
+  });
+});
+
+describe('credit notes', () => {
+  async function sold(qty = '3', unitPrice = '10.01') {
+    const c = await setup();
+    const invoiceId = await c.draft(c.invoice(qty, unitPrice));
+    await send(c.s, 'post', `/v1/sales/invoices/${invoiceId}/post`).expect(200);
+    const note = (q: string) => ({
+      invoiceId,
+      date: '2027-01-20',
+      reason: 'Damaged',
+      lines: [{ invoiceLineNo: 1, qty: q }],
+    });
+    const save = async (q: string) =>
+      (await send(c.s, 'post', '/v1/sales/credit-notes', note(q)).expect(201)).body.id as string;
+    const post = (id: string) => send(c.s, 'post', `/v1/sales/credit-notes/${id}/post`);
+    return { ...c, note, save, post };
+  }
+
+  it('returns in parts add up to the invoice exactly, in money and in stock', async () => {
+    const c = await sold();
+    for (const q of ['1', '1', '1']) await c.post(await c.save(q)).expect(200);
+    const notes = (await get(c.s, '/v1/sales/credit-notes').expect(200)).body as {
+      number: string;
+      total: string;
+    }[];
+    expect(notes.map((n) => n.number.slice(-6)).sort()).toEqual(['000001', '000002', '000003']);
+    // 30.03 net + 4.50 tax on the invoice.
+    const total = notes.reduce((a, n) => a + Math.round(Number(n.total) * 100), 0);
+    expect(total).toBe(3453);
+    expect(await stockQty(c.s, c.itemA)).toBe('10');
+    expect(await closing(c, '1104')).toBe('50.00');
+  });
+
+  it('cannot return more than was sold, even from two drafts', async () => {
+    const c = await sold('3', '10');
+    const first = await c.save('2');
+    const second = await c.save('2');
+    await c.post(first).expect(200);
+    const res = await c.post(second);
+    expect(res.body.code).toBe('RETURN_EXCEEDS_SOLD');
+    expect(await stockQty(c.s, c.itemA)).toBe('9');
+    const tooMany = await send(c.s, 'post', '/v1/sales/credit-notes', c.note('2'));
+    expect(tooMany.body.code).toBe('RETURN_EXCEEDS_SOLD');
   });
 });

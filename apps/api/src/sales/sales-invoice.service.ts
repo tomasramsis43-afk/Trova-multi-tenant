@@ -11,6 +11,7 @@ import { JournalService, type LineInput } from '../accounting/journal.service.js
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
 import { StockService, type StockCtx } from '../inventory/stock.service.js';
+import { controlAccount, nextSalesNumber } from './posting.js';
 
 export const INVOICE_DOC = 'sales.invoice';
 
@@ -162,7 +163,7 @@ export class SalesInvoiceService implements OnModuleInit {
     if (!settings) throw new ConflictException({ code: 'SALES_SETTINGS_MISSING' });
 
     const total = doc.total.toFixed();
-    const receivable = await this.controlAccount(tx, 'ar');
+    const receivable = await controlAccount(tx, 'ar');
     await this.checkCredit(tx, doc.customerId, receivable, total);
 
     const stocked = new Set(
@@ -205,13 +206,13 @@ export class SalesInvoiceService implements OnModuleInit {
     }
     if (!isZero(doc.taxTotal.toFixed())) {
       lines.push({
-        accountId: await this.controlAccount(tx, 'vat_output'),
+        accountId: await controlAccount(tx, 'vat_output'),
         credit: doc.taxTotal.toFixed(),
       });
     }
     if (!isZero(costAmount)) {
       lines.push({ accountId: settings.cogsAccountId, debit: costAmount });
-      lines.push({ accountId: await this.controlAccount(tx, 'inventory'), credit: costAmount });
+      lines.push({ accountId: await controlAccount(tx, 'inventory'), credit: costAmount });
     }
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: doc.date,
@@ -221,11 +222,12 @@ export class SalesInvoiceService implements OnModuleInit {
       memo: doc.memo ?? undefined,
       lines,
     });
-    const number = await this.nextNumber(
+    const number = await nextSalesNumber(
       tx,
       ctx.tenantId,
       doc.branchId,
       branch.code,
+      'INV',
       doc.date.getUTCFullYear(),
     );
     await tx.salesInvoice.update({
@@ -336,19 +338,6 @@ export class SalesInvoiceService implements OnModuleInit {
     };
   }
 
-  private async controlAccount(
-    tx: TenantTx,
-    controlKind: 'ar' | 'vat_output' | 'inventory',
-  ): Promise<string> {
-    const a = await tx.account.findFirst({
-      where: { controlKind, isPostable: true, isActive: true },
-      select: { id: true },
-      orderBy: { code: 'asc' },
-    });
-    if (!a) throw new ConflictException({ code: 'CONTROL_ACCOUNT_MISSING', controlKind });
-    return a.id;
-  }
-
   /** The customer row is locked, so two invoices posted together cannot both pass the limit. */
   private async checkCredit(
     tx: TenantTx,
@@ -375,24 +364,5 @@ export class SalesInvoiceService implements OnModuleInit {
     if (compare(add(owed, amount), c.creditLimit.toFixed()) > 0) {
       throw new ConflictException({ code: 'CREDIT_LIMIT_EXCEEDED', owed });
     }
-  }
-
-  private async nextNumber(
-    tx: TenantTx,
-    tenantId: string,
-    branchId: string,
-    branchCode: string,
-    year: number,
-  ): Promise<string> {
-    await tx.$executeRaw`
-      INSERT INTO number_sequences (tenant_id, branch_id, doc_type, fiscal_year, prefix, next_value)
-      VALUES (${tenantId}::uuid, ${branchId}::uuid, 'INV', ${year}, 'INV', 1)
-      ON CONFLICT DO NOTHING`;
-    const rows = await tx.$queryRaw<{ n: number }[]>`
-      UPDATE number_sequences SET next_value = next_value + 1
-       WHERE tenant_id = ${tenantId}::uuid AND branch_id = ${branchId}::uuid
-         AND doc_type = 'INV' AND fiscal_year = ${year}
-      RETURNING next_value - 1 AS n`;
-    return `INV-${branchCode}-${year}-${String(rows[0]!.n).padStart(6, '0')}`;
   }
 }
