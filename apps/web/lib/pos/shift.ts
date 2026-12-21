@@ -74,11 +74,21 @@ export async function closeShift(store: PosStore, call: Call, cash: string): Pro
   if (!device) throw new ShiftError('DEVICE_NOT_REGISTERED');
   if (!device.shiftId) throw new ShiftError('NO_OPEN_SHIFT');
   await syncPending(store, call as Post, device.deviceId);
-  if ((await store.listSales('pending')).length > 0) throw new ShiftError('UNSYNCED_SALES');
-  const result = await call<ShiftResult>(`/v1/pos/shifts/${device.shiftId}/close`, {
-    method: 'POST',
-    body: { cash },
-  });
+  const unsent = [...(await store.listSales('pending')), ...(await store.listSales('rejected'))];
+  if (unsent.length > 0) throw new ShiftError('UNSYNCED_SALES');
+  let result: ShiftResult;
+  try {
+    result = await call<ShiftResult>(`/v1/pos/shifts/${device.shiftId}/close`, {
+      method: 'POST',
+      body: { cash },
+    });
+  } catch (err) {
+    // Closed already (the earlier reply was lost): do not keep selling into it.
+    if (err instanceof ApiError && err.code === 'SHIFT_CLOSED') {
+      await store.updateDevice({ shiftId: null });
+    }
+    throw err;
+  }
   await store.updateDevice({ shiftId: null });
   return result;
 }

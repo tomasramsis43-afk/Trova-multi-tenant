@@ -3,6 +3,7 @@
 import { add, compare, mul, roundToCurrency, sub } from '@trova/money';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { currencyLabel, formatAmount } from '../../lib/format';
+import { ApiError } from '../../lib/api';
 import { messageFor } from '../../lib/errors';
 import {
   filterCatalog,
@@ -12,7 +13,7 @@ import {
   type CatalogItem,
 } from '../../lib/pos/cart';
 import { checkout, rangeStatus } from '../../lib/pos/checkout';
-import { MAX_DISCOUNT, type PosConfig, type ReceiptData } from '../../lib/pos/config';
+import { MAX_DISCOUNT, MAX_LINES, type PosConfig, type ReceiptData } from '../../lib/pos/config';
 import { discountLines, priceSale } from '../../lib/pos/sale';
 import { closeShift, type Call, type ShiftResult } from '../../lib/pos/shift';
 import type { DeviceRecord, PosStore, StoredSale } from '../../lib/pos/store';
@@ -89,8 +90,8 @@ export function Cashier({
       if (!d) return;
       const out = await syncPending(store, call as Post, d.deviceId);
       setOnline(out.stopped !== 'network');
-      if (out.stopped === 'rejected') {
-        setMessage('رفض الخادم عملية بيع. أوقف البيع على هذا الجهاز وتواصل مع الدعم.');
+      if (out.stopped === 'error') {
+        setMessage(messageFor(new ApiError(400, out.errorCode ?? 'REQUEST_FAILED')));
       }
       // Top the numbers up while the network is there, before the block runs out.
       if (out.stopped === null && rangeStatus((await store.loadDevice())!).low) {
@@ -136,7 +137,8 @@ export function Cashier({
   const shiftSales = sales.filter(
     (s) => (JSON.parse(s.payload) as { shiftId: string }).shiftId === device?.shiftId,
   );
-  const canPay = cart.length > 0 && discountOk && !range?.exhausted;
+  const refused = sales.some((s) => s.status === 'rejected');
+  const canPay = cart.length > 0 && discountOk && !range?.exhausted && !refused;
 
   function setQty(id: string, qty: number) {
     setCart((c) =>
@@ -147,6 +149,10 @@ export function Cashier({
   }
   function addItem(item: CatalogItem) {
     setMessage('');
+    // The server takes at most this many lines in one sale.
+    if (cart.length >= MAX_LINES && !cart.some((l) => l.item.id === item.id)) {
+      return setMessage(`الحد الأقصى ${MAX_LINES} صنف في الفاتورة الواحدة.`);
+    }
     setCart((c) =>
       c.some((l) => l.item.id === item.id)
         ? c.map((l) => (l.item.id === item.id ? { ...l, qty: Math.min(999, l.qty + 1) } : l))
@@ -313,6 +319,12 @@ export function Cashier({
         </button>
       </header>
 
+      {refused ? (
+        <p className="pos-message" role="alert">
+          رفض الخادم عملية بيع، فتوقف البيع على هذا الجهاز. المبيعات محفوظة عليه: لا تمسح بيانات
+          المتصفح، وتواصل مع مدير الشركة.
+        </p>
+      ) : null}
       {message ? (
         <p className="pos-message" role="alert">
           {message}

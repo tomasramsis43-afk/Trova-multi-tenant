@@ -1,3 +1,6 @@
+/** Lines per sale the server accepts (apps/api/src/pos/pos.service.ts). */
+export const MAX_LINES = 200;
+
 /** What the till needs to know about itself while offline. */
 export interface PosConfig {
   companyId: string;

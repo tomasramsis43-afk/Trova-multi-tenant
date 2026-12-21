@@ -8,7 +8,7 @@ import { filterCatalog, findByCode, toCartLines, type CatalogItem } from '../lib
 import { hashPin, verifyPin } from '../lib/pos/pin';
 import { closeShift, openShift, registerDevice, type Call } from '../lib/pos/shift';
 import { openPosStore, type PosStore } from '../lib/pos/store';
-import { reserveBlock } from '../lib/pos/sync';
+import { reserveBlock, syncPending, type Post } from '../lib/pos/sync';
 
 const DEVICE = '33333333-3333-4333-8333-333333333333';
 const SHIFT = '44444444-4444-4444-8444-444444444444';
@@ -169,5 +169,51 @@ describe('cart', () => {
     expect(findByCode([ITEM], '999')).toBeNull();
     expect(filterCatalog([ITEM], 'معدنيه')).toEqual([ITEM]);
     expect(filterCatalog([ITEM], 'قهوة')).toEqual([]);
+  });
+});
+
+describe('after the server refuses a sale', () => {
+  async function refused() {
+    const s = await store();
+    await sell(s);
+    await sell(s);
+    const sent: number[] = [];
+    const call = fake((_p, body) => {
+      const n = (body as { sales: unknown[] }).sales.length;
+      sent.push(n);
+      return { results: [{ status: 'rejected', errorCode: 'CHAIN_BROKEN' }] };
+    });
+    await syncPending(s, call as Post, DEVICE);
+    return { s, sent, call };
+  }
+
+  it('sends nothing more, so later sales stay pending on the device', async () => {
+    const { s, sent, call } = await refused();
+    const again = await syncPending(s, call as Post, DEVICE);
+    expect(again.stopped).toBe('rejected');
+    expect(sent).toEqual([2]);
+    expect(await s.listSales('pending')).toHaveLength(1);
+  });
+
+  it('takes no new sale and does not close the shift', async () => {
+    const { s, call } = await refused();
+    await expect(sell(s)).rejects.toMatchObject({ code: 'SALE_REJECTED' });
+    await expect(closeShift(s, call, '23')).rejects.toMatchObject({ code: 'UNSYNCED_SALES' });
+  });
+});
+
+describe('closeShift with a lost reply', () => {
+  it('clears the shift when the server says it is already closed', async () => {
+    const s = await store();
+    await expect(
+      closeShift(
+        s,
+        fake(() => {
+          throw new ApiError(409, 'SHIFT_CLOSED');
+        }),
+        '0',
+      ),
+    ).rejects.toMatchObject({ code: 'SHIFT_CLOSED' });
+    expect((await s.loadDevice())!.shiftId).toBeNull();
   });
 });

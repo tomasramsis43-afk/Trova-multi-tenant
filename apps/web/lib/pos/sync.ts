@@ -29,6 +29,9 @@ export async function syncPending(
 ): Promise<SyncOutcome> {
   const out: SyncOutcome = { synced: 0, failed: 0, stopped: null };
   for (;;) {
+    // Every later sale chains onto a refused one, so sending them would only get them refused too.
+    const [refused] = await store.listSales('rejected');
+    if (refused) return { ...out, stopped: 'rejected', errorCode: refused.errorCode };
     const batch = (await store.listSales('pending')).slice(0, BATCH);
     if (batch.length === 0) return out;
     let results: SaleResult[];
