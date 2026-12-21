@@ -364,8 +364,12 @@ export class AccountingController {
   ): Promise<{ id: string; status: string }> {
     const { tenantId, userId } = this.ctx(req);
     return this.inTenant(req, async (tx) => {
-      const p = await tx.fiscalPeriod.findUnique({ where: { id }, select: { status: true } });
+      const p = await tx.fiscalPeriod.findUnique({
+        where: { id },
+        select: { status: true, year: { select: { closedAt: true } } },
+      });
       if (!p) throw new NotFoundException({ code: 'PERIOD_NOT_FOUND' });
+      if (p.year.closedAt) throw new ConflictException({ code: 'YEAR_CLOSED' });
       // Reopening a closed period changes reported figures: owner only.
       if (p.status === 'closed' && body.status !== 'closed' && !req.grants!.isOwner) {
         throw new ForbiddenException({ code: 'ONLY_OWNER_CAN_REOPEN' });
