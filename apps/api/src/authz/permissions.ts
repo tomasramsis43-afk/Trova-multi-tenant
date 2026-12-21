@@ -251,6 +251,30 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Reverse supplier payments',
   },
   {
+    key: 'fixed_assets.assets.view',
+    module: 'fixed_assets',
+    nameAr: 'عرض الأصول الثابتة',
+    nameEn: 'View fixed assets',
+  },
+  {
+    key: 'fixed_assets.assets.manage',
+    module: 'fixed_assets',
+    nameAr: 'إدارة الأصول الثابتة وفئاتها',
+    nameEn: 'Manage fixed assets and categories',
+  },
+  {
+    key: 'fixed_assets.assets.dispose',
+    module: 'fixed_assets',
+    nameAr: 'استبعاد وبيع الأصول',
+    nameEn: 'Dispose of assets',
+  },
+  {
+    key: 'fixed_assets.depreciation.run',
+    module: 'fixed_assets',
+    nameAr: 'تشغيل الإهلاك',
+    nameEn: 'Run depreciation',
+  },
+  {
     key: 'inventory.adjustments.view',
     module: 'inventory',
     nameAr: 'عرض تسويات المخزون',

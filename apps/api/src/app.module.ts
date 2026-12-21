@@ -9,6 +9,7 @@ import { NotificationsModule } from './notifications/notifications.module.js';
 import { ApprovalsModule } from './approvals/approvals.module.js';
 import { AccountingModule } from './accounting/accounting.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
+import { FixedAssetsModule } from './fixed-assets/fixed-assets.module.js';
 import { PurchasesModule } from './purchases/purchases.module.js';
 import { SalesModule } from './sales/sales.module.js';
 
@@ -29,6 +30,7 @@ export class AppModule {
         InventoryModule,
         SalesModule,
         PurchasesModule,
+        FixedAssetsModule,
         PlatformModule,
       ],
       providers: [{ provide: ENV, useValue: env }],
