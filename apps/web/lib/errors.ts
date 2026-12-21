@@ -1,7 +1,15 @@
 import { ApiError } from './api';
+import { ASSETS_ERRORS } from './messages/assets';
+import { INVENTORY_ERRORS } from './messages/inventory';
+import { PURCHASES_ERRORS } from './messages/purchases';
+import { SALES_ERRORS } from './messages/sales';
 
 // What a person reads when a call fails. Codes come from the API (docs/API_CONVENTIONS.md).
 const MESSAGES: Record<string, string> = {
+  ...ASSETS_ERRORS,
+  ...INVENTORY_ERRORS,
+  ...PURCHASES_ERRORS,
+  ...SALES_ERRORS,
   NETWORK_ERROR: 'تعذّر الاتصال بالخادم. تحقق من الإنترنت ثم أعد المحاولة.',
   SERVER_ERROR: 'حدث خطأ في الخادم. أعد المحاولة بعد قليل.',
   REQUEST_FAILED: 'لم يكتمل الطلب. أعد المحاولة.',
