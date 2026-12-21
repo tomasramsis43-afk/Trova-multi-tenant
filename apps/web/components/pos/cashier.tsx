@@ -14,7 +14,7 @@ import {
 } from '../../lib/pos/cart';
 import { checkout, rangeStatus } from '../../lib/pos/checkout';
 import { MAX_DISCOUNT, MAX_LINES, type PosConfig, type ReceiptData } from '../../lib/pos/config';
-import { discountLines, priceSale } from '../../lib/pos/sale';
+import { discountLines, priceSale, SaleError } from '../../lib/pos/sale';
 import { closeShift, type Call, type ShiftResult } from '../../lib/pos/shift';
 import type { DeviceRecord, PosStore, StoredSale } from '../../lib/pos/store';
 import { reserveBlock, syncPending, type Post } from '../../lib/pos/sync';
@@ -127,7 +127,13 @@ export function Cashier({
     const lines = discountOk
       ? discountLines(toCartLines(cart), discount || '0', config.currency)
       : toCartLines(cart);
-    return priceSale(lines, config.currency);
+    // A cart worth nothing (a free item alone) cannot be sold; it must not take the screen down.
+    try {
+      return priceSale(lines, config.currency);
+    } catch (err) {
+      if (err instanceof SaleError && err.code === 'ZERO_VALUE') return null;
+      throw err;
+    }
   }, [cart, discount, discountOk, config.currency]);
   const total = priced?.total ?? '0';
   const pieces = cart.reduce((a, l) => a + l.qty, 0);
@@ -138,7 +144,8 @@ export function Cashier({
     (s) => (JSON.parse(s.payload) as { shiftId: string }).shiftId === device?.shiftId,
   );
   const refused = sales.some((s) => s.status === 'rejected');
-  const canPay = cart.length > 0 && discountOk && !range?.exhausted && !refused;
+  const worthless = cart.length > 0 && priced === null;
+  const canPay = priced !== null && discountOk && !range?.exhausted && !refused;
 
   function setQty(id: string, qty: number) {
     setCart((c) =>
@@ -323,6 +330,11 @@ export function Cashier({
         <p className="pos-message" role="alert">
           رفض الخادم عملية بيع، فتوقف البيع على هذا الجهاز. المبيعات محفوظة عليه: لا تمسح بيانات
           المتصفح، وتواصل مع مدير الشركة.
+        </p>
+      ) : null}
+      {worthless ? (
+        <p className="pos-message" role="alert">
+          قيمة الفاتورة صفر، ولا يمكن إتمام بيعها. أضف صنفًا له سعر.
         </p>
       ) : null}
       {message ? (

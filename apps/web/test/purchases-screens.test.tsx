@@ -135,7 +135,7 @@ describe('purchase invoices', () => {
     replies['GET /v1/inventory/items?limit=200'] = ok([
       { id: 'i1', sku: 'A', nameAr: 'صنف', tracking: 'none', isActive: true },
     ]);
-    replies['GET /v1/sales/tax-codes'] = ok([
+    replies['GET /v1/purchases/tax-codes'] = ok([
       { id: 't1', code: 'V', nameAr: 'ضريبة', rate: '15', isActive: true },
     ]);
   });

@@ -220,6 +220,20 @@ describe('purchase invoices', () => {
     }).expect(409);
   });
 
+  it('gives a purchasing clerk the tax codes without any sales permission', async () => {
+    const c = await setup();
+    const role = await send(c.s, 'post', '/v1/roles', {
+      key: 'clerk',
+      nameAr: 'مشتريات',
+      nameEn: 'Clerk',
+      permissions: ['purchases.invoices.view'],
+    }).expect(201);
+    const clerk = await join(c.s, `clerk-${c.o.companyId}@example.com`, role.body.id as string);
+    await get(clerk, '/v1/sales/tax-codes').expect(403);
+    const codes = await get(clerk, '/v1/purchases/tax-codes').expect(200);
+    expect(codes.body).toMatchObject([{ code: 'S15', rate: '15', isActive: true }]);
+  });
+
   it('refuses the same supplier reference twice and keeps companies apart', async () => {
     const a = await setup();
     const b = await setup();

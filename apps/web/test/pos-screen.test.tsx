@@ -25,7 +25,7 @@ const offline = (async () => {
 }) as Call;
 
 let n = 0;
-async function setup() {
+async function setup(catalog: CatalogItem[] = [ITEM]) {
   const store = await openPosStore(`screen-${++n}`);
   await store.saveDevice({
     deviceId: '33333333-3333-4333-8333-333333333333',
@@ -39,7 +39,7 @@ async function setup() {
     <Cashier
       store={store}
       call={offline}
-      catalog={[ITEM]}
+      catalog={catalog}
       config={{
         companyId: 'c',
         companyName: 'متجر',
@@ -69,6 +69,13 @@ describe('cashier', () => {
     scan('6281001');
     scan('6281001');
     expect(screen.getByTestId('total').textContent).toContain('23.00');
+  });
+
+  it('stays up and blocks payment when the cart is worth nothing', async () => {
+    await setup([{ ...ITEM, unitPrice: '0' }]);
+    scan('6281001');
+    expect(screen.getByRole('alert').textContent).toContain('صفر');
+    expect(payButton().disabled).toBe(true);
   });
 
   it('blocks payment when the discount is above the cashier limit', async () => {

@@ -65,7 +65,7 @@ export function InvoiceEditor({
       api<Supplier[]>('/v1/purchases/suppliers?limit=200'),
       api<Named[]>('/v1/inventory/warehouses'),
       api<Item[]>('/v1/inventory/items?limit=200'),
-      api<TaxCode[]>('/v1/sales/tax-codes'),
+      api<TaxCode[]>('/v1/purchases/tax-codes'),
     ]);
     return { suppliers, warehouses, items, taxes };
   });
