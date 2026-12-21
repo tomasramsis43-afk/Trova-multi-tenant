@@ -1,6 +1,7 @@
 ---
 name: backend
 description: Implements API and database changes in apps/api and packages
+model: sonnet
 tools: Read, Grep, Glob, Edit, Write, Bash
 ---
 

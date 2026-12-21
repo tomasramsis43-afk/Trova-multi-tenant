@@ -1,6 +1,7 @@
 ---
 name: frontend
 description: Implements screens and UX in apps/web
+model: sonnet
 tools: Read, Grep, Glob, Edit, Write, Bash
 ---
 

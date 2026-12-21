@@ -1,6 +1,7 @@
 ---
 name: architect
 description: Plans a feature and splits it into tasks before coding
+model: opus
 tools: Read, Grep, Glob
 ---
 

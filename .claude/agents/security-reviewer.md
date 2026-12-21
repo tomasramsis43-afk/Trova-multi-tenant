@@ -1,6 +1,7 @@
 ---
 name: security-reviewer
 description: Reviews changes for security and permission flaws
+model: opus
 tools: Read, Grep, Glob
 ---
 

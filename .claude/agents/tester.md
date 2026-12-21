@@ -1,6 +1,7 @@
 ---
 name: tester
 description: Writes and runs tests, especially tenant isolation
+model: sonnet
 tools: Read, Grep, Glob, Edit, Write, Bash
 ---
 

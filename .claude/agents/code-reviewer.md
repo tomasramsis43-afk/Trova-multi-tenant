@@ -1,6 +1,7 @@
 ---
 name: code-reviewer
 description: Reviews code before merge and drafts the handoff entry
+model: sonnet
 tools: Read, Grep, Glob, Bash
 ---
 
