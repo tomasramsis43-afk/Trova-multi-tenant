@@ -7,7 +7,8 @@
 
 - الفرع الشغال: `feat/d3b-stock-adjustments` (متفرع من `main` عند `e527d15`).
 - المرحلة: **D3b**: مستندات تسوية المخزون والرصيد الافتتاحي (بعد D3a اللي اندمجت).
-- لم يُفتح PR بعد. `main` محمي، فالدمج بـ PR بعد اكتمال الخطوات واجتياز الاختبارات.
+- PR مفتوح من `feat/d3b-stock-adjustments` إلى `main` (راجع قائمة PRs). لم يُدمج بعد. فحوصات GitHub Actions مش شغالة على الحساب، فالتحقق بيتم محليًا (النتائج في الجدول).
+- بعد الدمج: الخطوة التالية **D3c** (الجرد الفعلي، الدفعات والتسلسلي، وحدات القياس، تقارير المخزون)، أو **W4** شاشات المخزون (بعد عرض نموذج تفاعلي).
 
 ## سجل الخطوات
 
@@ -16,7 +17,7 @@
 | 1 | قاعدة البيانات: جداول `stock_adjustments` و`stock_adjustment_lines`، RLS، قيود، منع تعديل المستند بعد الترحيل/الرفض | ✅ مدفوعة | ملف `packages/db/prisma/migrations/20261221100000_stock_adjustments/migration.sql`، نماذج في `schema.prisma`، اختبار `packages/db/test/stock-adjustments.test.ts` (5 ناجحة) |
 | 2 | الخدمة `StockAdjustmentService` + `JournalService.postSystemEntry` + ربط الموافقات + الصلاحيات | ✅ مدفوعة | `apps/api/src/inventory/stock-adjustment.service.ts`، تصدير `JournalService`، صلاحيات `inventory.adjustments.*`، وإلغاء طلب الموافقة بيرجّع المستند مسودة (hook للحالة `cancelled`). typecheck وlint نظيفين و48 اختبار قديم ناجح. اختبارات الخدمة نفسها في الخطوة 4 |
 | 3 | نقاط API: `GET/POST /v1/inventory/adjustments`، `GET/PUT/DELETE /:id`، `POST /:id/post` | ✅ مدفوعة | `apps/api/src/inventory/stock-adjustments.controller.ts`، مسجّل في `InventoryModule`. typecheck وlint نظيفين. لم تُختبر بعد (الخطوة 4) |
-| 4 | اختبارات الخدمة والـ e2e، تحديث `PLAN.md` و`docs/CHANGELOG.md`، فتح PR | ⏳ | |
+| 4 | اختبارات e2e (15) + تحديث `PLAN.md` و`docs/CHANGELOG.md` + فتح PR | ✅ مدفوعة | `apps/api/test/inventory-adjustments.e2e.test.ts`. النتيجة: API 114 ناجح، DB 25 ناجح، typecheck/eslint/prettier نظيفين. PR مفتوح لـ `main` وفي انتظار مراجعة ودمج صاحب المشروع |
 
 ## تصميم الخطوة 2 (المعتمد للتنفيذ)
 
