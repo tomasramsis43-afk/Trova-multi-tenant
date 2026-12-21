@@ -1039,6 +1039,26 @@ model Customer {
   @@map("customers")
 }
 
+model Supplier {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  code             String
+  nameAr           String   @map("name_ar")
+  nameEn           String   @map("name_en")
+  vatNumber        String?  @map("vat_number")
+  email            String?
+  phone            String?
+  address          String?
+  paymentTermsDays Int      @default(0) @map("payment_terms_days")
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("suppliers")
+}
+
 model TaxCode {
   id       String  @id @default(uuid(7)) @db.Uuid
   tenantId String  @map("tenant_id") @db.Uuid
