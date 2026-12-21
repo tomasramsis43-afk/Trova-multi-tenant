@@ -3,11 +3,12 @@ import { AuthModule } from '../auth/auth.module.js';
 import { AuthzService } from '../authz/authz.service.js';
 import { PermissionGuard } from '../authz/permission.guard.js';
 import { PlansController, SubscriptionController } from '../billing/subscription.controller.js';
+import { CompanyController } from '../companies/company.controller.js';
 import { MembersController } from './members.controller.js';
 
 @Module({
   imports: [AuthModule],
-  controllers: [MembersController, SubscriptionController, PlansController],
+  controllers: [MembersController, CompanyController, SubscriptionController, PlansController],
   providers: [AuthzService, PermissionGuard],
 })
 export class MembersModule {}
