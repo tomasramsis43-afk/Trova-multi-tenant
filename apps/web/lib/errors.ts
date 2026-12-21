@@ -83,6 +83,11 @@ const MESSAGES: Record<string, string> = {
   SYSTEM_ROLE_LOCKED: 'أدوار النظام لا تُعدّل.',
   UNKNOWN_PERMISSION: 'صلاحية غير معروفة.',
   USER_LIMIT_REACHED: 'وصلت الشركة إلى الحد الأقصى للمستخدمين في باقتها.',
+  POLICY_NOT_FOUND: 'السياسة غير موجودة.',
+  APPROVER_NOT_FOUND: 'أحد المعتمدين غير موجود في الشركة.',
+  USER_LEVEL_NEEDS_ONE_APPROVAL: 'مرحلة المعتمد الفرد تحتاج موافقة واحدة فقط.',
+  CANNOT_DELEGATE_TO_SELF: 'لا يمكنك التفويض لنفسك.',
+  DELEGATION_NOT_FOUND: 'التفويض غير موجود.',
   INVITATION_INVALID: 'الدعوة غير صالحة أو انتهت صلاحيتها.',
 };
 

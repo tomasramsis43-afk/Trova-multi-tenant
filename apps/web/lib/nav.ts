@@ -151,6 +151,14 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['سجل', 'تدقيق', 'audit'],
   },
   {
+    id: 'approval-policies',
+    title: 'سياسات الموافقة',
+    href: '/settings/approval-policies',
+    group: 'settings',
+    anyOf: ['approvals.policies.view'],
+    keywords: ['موافقات', 'مستويات الاعتماد', 'policies'],
+  },
+  {
     id: 'security',
     title: 'الأمان والأجهزة',
     href: '/account/security',
