@@ -1,0 +1,19 @@
+import type { Request } from 'express';
+
+export interface AuthContext {
+  sessionId: string;
+  userId: string;
+  tenantId: string | null;
+  tokenHash: string;
+}
+
+export type AuthedRequest = Request & { auth?: AuthContext };
+
+export const SESSION_COOKIE = 'trova_session';
+export const CSRF_COOKIE = 'trova_csrf';
+export const CSRF_HEADER = 'x-csrf-token';
+
+/** docs/SECURITY.md: idle timeout 12 hours, absolute 30 days. */
+export const SESSION_IDLE = '12 hours';
+export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const EMAIL_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;

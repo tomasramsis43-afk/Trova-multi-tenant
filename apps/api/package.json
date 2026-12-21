@@ -14,7 +14,9 @@
     "@nestjs/common": "12.7.3",
     "@nestjs/core": "12.7.3",
     "@nestjs/platform-express": "12.7.3",
+    "@node-rs/argon2": "2.2.2",
     "@trova/db": "workspace:*",
+    "cookie-parser": "1.4.7",
     "helmet": "^9.0.0",
     "reflect-metadata": "0.2.2",
     "rxjs": "^7.8.2",
@@ -23,9 +25,12 @@
   "devDependencies": {
     "@nestjs/testing": "12.7.3",
     "@swc/core": "^1.16.32",
+    "@types/cookie-parser": "^1.4.10",
     "@types/express": "^5.0.6",
     "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
     "@types/supertest": "^7.2.1",
+    "pg": "^8.23.1",
     "supertest": "^7.3.2",
     "unplugin-swc": "^2.0.0",
     "vitest": "^5.1.2"

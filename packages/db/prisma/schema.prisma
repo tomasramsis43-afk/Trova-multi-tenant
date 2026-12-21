@@ -33,20 +33,20 @@ enum UserStatus {
 }
 
 model Tenant {
-  id             String       @id @default(uuid(7)) @db.Uuid
-  legalName      String       @map("legal_name")
-  tradeName      String?      @map("trade_name")
-  countryCode    String       @map("country_code") @db.Char(2)
-  baseCurrency   String       @map("base_currency") @db.Char(3)
-  timezone       String
-  defaultLocale  String       @default("ar") @map("default_locale")
-  vatNumber      String?      @map("vat_number")
-  crNumber       String?      @map("cr_number")
-  sector         String?
-  status         TenantStatus @default(trialing)
-  cell           String       @default("default")
-  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id            String       @id @default(uuid(7)) @db.Uuid
+  legalName     String       @map("legal_name")
+  tradeName     String?      @map("trade_name")
+  countryCode   String       @map("country_code") @db.Char(2)
+  baseCurrency  String       @map("base_currency") @db.Char(3)
+  timezone      String
+  defaultLocale String       @default("ar") @map("default_locale")
+  vatNumber     String?      @map("vat_number")
+  crNumber      String?      @map("cr_number")
+  sector        String?
+  status        TenantStatus @default(trialing)
+  cell          String       @default("default")
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   branches    Branch[]
   memberships Membership[]
@@ -83,6 +83,8 @@ model User {
   updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   memberships Membership[]
+  sessions    Session[]
+  emailTokens EmailVerificationToken[]
 
   @@map("users")
 }
@@ -117,4 +119,37 @@ model AuditLog {
 
   @@index([tenantId, at])
   @@map("audit_logs")
+}
+
+// Sessions and email tokens are reached only through SECURITY DEFINER auth_*
+// functions (see the identity migration). The app role has no grants on them.
+model Session {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  tenantId   String?   @map("tenant_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash") @db.Char(64)
+  userAgent  String?   @map("user_agent")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastSeenAt DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@map("email_verification_tokens")
 }

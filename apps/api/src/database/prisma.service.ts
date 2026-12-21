@@ -1,5 +1,12 @@
 import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
-import { createPrismaClient, withTenant, type PrismaClient, type TenantTx } from '@trova/db';
+import {
+  createPrismaClient,
+  withContext,
+  withTenant,
+  type PrismaClient,
+  type RequestContext,
+  type TenantTx,
+} from '@trova/db';
 import { ENV, type Env } from '../config/env.js';
 
 @Injectable()
@@ -13,6 +20,16 @@ export class PrismaService implements OnModuleDestroy {
   /** The only way services touch tenant data. */
   forTenant<T>(tenantId: string, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
     return withTenant(this.client, tenantId, fn);
+  }
+
+  /** A signed-in user with or without an active company. */
+  forContext<T>(ctx: RequestContext, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
+    return withContext(this.client, ctx, fn);
+  }
+
+  /** The user's own row and memberships, across companies. */
+  forUser<T>(userId: string, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
+    return withContext(this.client, { userId }, fn);
   }
 
   async ping(): Promise<void> {

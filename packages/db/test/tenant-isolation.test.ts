@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import {
   createPrismaClient,
+  withContext,
   withTenant,
   TenantContextError,
   type PrismaClient,
@@ -166,6 +167,40 @@ describe('tenant isolation (RLS)', () => {
 
   it('the app role cannot delete users', async () => {
     await expect(withTenant(prisma, A, (tx) => tx.user.deleteMany({}))).rejects.toThrow();
+  });
+
+  it('the app role cannot read sessions or email tokens directly', async () => {
+    const c = new pg.Client({ connectionString: db.appUrl });
+    await c.connect();
+    try {
+      await expect(c.query('SELECT * FROM sessions')).rejects.toThrow(/permission denied/);
+      await expect(c.query('SELECT * FROM email_verification_tokens')).rejects.toThrow(
+        /permission denied/,
+      );
+    } finally {
+      await c.end();
+    }
+  });
+
+  it('a user context alone sees only that user and their own memberships', async () => {
+    const userX = randomUUID();
+    await withTenant(prisma, A, async (tx) => {
+      await tx.user.createMany({
+        data: [{ id: userX, email: `x-${userX}@example.com`, passwordHash: 'x' }],
+      });
+      await tx.membership.create({ data: { tenantId: A, userId: userX, status: 'active' } });
+    });
+    const seen = await withContext(prisma, { userId: userX }, async (tx) => ({
+      users: await tx.user.findMany({ select: { id: true } }),
+      memberships: await tx.membership.findMany({ select: { tenantId: true } }),
+      tenants: await tx.tenant.findMany({ select: { id: true } }),
+      branches: await tx.branch.findMany(),
+    }));
+    expect(seen.users.map((u) => u.id)).toEqual([userX]);
+    expect(seen.memberships.map((m) => m.tenantId)).toEqual([A]);
+    expect(seen.tenants.map((t) => t.id)).toEqual([A]);
+    // Company data still needs the company context, not just membership.
+    expect(seen.branches).toEqual([]);
   });
 
   it('the app role cannot rewrite the audit log', async () => {

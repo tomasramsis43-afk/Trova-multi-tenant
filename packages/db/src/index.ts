@@ -1,3 +1,9 @@
 export { createPrismaClient } from './client.js';
-export { withTenant, TenantContextError, type TenantTx } from './tenant.js';
+export {
+  withTenant,
+  withContext,
+  TenantContextError,
+  type TenantTx,
+  type RequestContext,
+} from './tenant.js';
 export { PrismaClient, Prisma } from './generated/prisma/client.js';

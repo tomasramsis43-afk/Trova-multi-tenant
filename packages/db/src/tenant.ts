@@ -7,6 +7,30 @@ export class TenantContextError extends Error {}
 /** A Prisma client bound to one transaction, as passed to `$transaction` callbacks. */
 export type TenantTx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0];
 
+export interface RequestContext {
+  tenantId?: string | null;
+  userId?: string | null;
+}
+
+/**
+ * Run `fn` in one transaction with the given tenant and user set for RLS
+ * (`app.tenant_id`, `app.user_id`, both LOCAL to the transaction).
+ * Either may be omitted: a signed-in user with no company yet has only a user id.
+ */
+export async function withContext<T>(
+  prisma: PrismaClient,
+  ctx: RequestContext,
+  fn: (tx: TenantTx) => Promise<T>,
+): Promise<T> {
+  for (const id of [ctx.tenantId, ctx.userId]) {
+    if (id != null && !UUID_RE.test(id)) throw new TenantContextError('Invalid context id');
+  }
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT set_config('app.tenant_id', ${ctx.tenantId ?? ''}, true), set_config('app.user_id', ${ctx.userId ?? ''}, true)`;
+    return fn(tx);
+  });
+}
+
 /**
  * Run `fn` in one transaction scoped to `tenantId`.
  * Postgres RLS uses the `app.tenant_id` setting, set LOCAL to this transaction,
