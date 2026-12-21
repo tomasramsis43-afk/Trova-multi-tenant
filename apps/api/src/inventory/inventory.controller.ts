@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   UseGuards,
@@ -59,6 +60,19 @@ const ItemPatch = z.strictObject({
   nameEn: z.string().trim().min(1).max(200).optional(),
   reorderLevel: qty.nullable().optional(),
   isActive: z.boolean().optional(),
+});
+const UnitsBody = z.strictObject({
+  units: z
+    .array(
+      z.strictObject({
+        unit: z.string().trim().min(1).max(20),
+        factor: z
+          .string()
+          .regex(/^\d{1,14}(\.\d{1,6})?$/)
+          .refine((v) => Number(v) > 0),
+      }),
+    )
+    .max(20),
 });
 const SettingsBody = z.strictObject({
   costingMethod: z.enum(['weighted_average', 'fifo']).optional(),
@@ -317,6 +331,56 @@ export class InventoryController {
         data: body,
         select: { id: true, sku: true, isActive: true },
       });
+    });
+  }
+
+  // ---------- units of measure ----------
+
+  @Get('items/:id/units')
+  @RequirePermission('inventory.items.view')
+  async units(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, async (tx) => {
+      if (!(await tx.item.findUnique({ where: { id }, select: { id: true } }))) {
+        throw new NotFoundException({ code: 'ITEM_NOT_FOUND' });
+      }
+      const rows = await tx.itemUnit.findMany({
+        where: { itemId: id },
+        select: { unit: true, factor: true },
+        orderBy: { factor: 'asc' },
+      });
+      return rows.map((r) => ({ unit: r.unit, factor: r.factor.toFixed() }));
+    });
+  }
+
+  /** Replaces the whole list. Posted documents already hold base quantities, so nothing moves. */
+  @Put('items/:id/units')
+  @RequirePermission('inventory.items.manage')
+  async setUnits(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(UnitsBody)) body: z.infer<typeof UnitsBody>,
+  ) {
+    const tenantId = req.auth!.tenantId!;
+    return this.inTenant(req, async (tx) => {
+      const item = await tx.item.findUnique({ where: { id }, select: { baseUnit: true } });
+      if (!item) throw new NotFoundException({ code: 'ITEM_NOT_FOUND' });
+      const names = body.units.map((u) => u.unit);
+      if (new Set(names).size !== names.length || names.includes(item.baseUnit)) {
+        throw new ConflictException({ code: 'DUPLICATE_UNIT' });
+      }
+      await tx.itemUnit.deleteMany({ where: { itemId: id } });
+      await tx.itemUnit.createMany({
+        data: body.units.map((u) => ({ tenantId, itemId: id, ...u })),
+      });
+      await writeAudit(tx, {
+        tenantId,
+        actorId: req.auth!.userId,
+        action: 'inventory.item.units',
+        entity: 'item',
+        entityId: id,
+        after: { units: body.units },
+      });
+      return body.units;
     });
   }
 

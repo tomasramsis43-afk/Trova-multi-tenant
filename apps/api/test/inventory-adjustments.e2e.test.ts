@@ -555,3 +555,21 @@ describe('approval and access', () => {
     expect(res.body).toMatchObject({ code: 'MODULE_DISABLED', module: 'inventory' });
   });
 });
+
+describe('units of measure', () => {
+  it('replaces the unit list and refuses the base unit, a repeat or a zero factor', async () => {
+    const c = await company();
+    const path = `/v1/inventory/items/${c.itemA}/units`;
+    await send(c.o.s, 'put', path, { units: [{ unit: 'carton', factor: '12' }] }).expect(200);
+    await send(c.o.s, 'put', path, { units: [{ unit: 'box', factor: '6' }] }).expect(200);
+    expect((await get(c.o.s, path).expect(200)).body).toEqual([{ unit: 'box', factor: '6' }]);
+    await send(c.o.s, 'put', path, { units: [{ unit: 'pcs', factor: '2' }] }).expect(409);
+    await send(c.o.s, 'put', path, {
+      units: [
+        { unit: 'box', factor: '6' },
+        { unit: 'box', factor: '8' },
+      ],
+    }).expect(409);
+    await send(c.o.s, 'put', path, { units: [{ unit: 'box', factor: '0' }] }).expect(400);
+  });
+});

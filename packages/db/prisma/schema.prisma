@@ -800,6 +800,7 @@ model Item {
   balances StockBalance[]
   layers   FifoLayer[]
   adjustmentLines StockAdjustmentLine[]
+  units           ItemUnit[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, sku])
@@ -939,4 +940,17 @@ model StockAdjustmentLine {
   @@unique([adjustmentId, lineNo])
   @@index([tenantId, adjustmentId])
   @@map("stock_adjustment_lines")
+}
+
+// Alternative units of an item. factor = base units in one of this unit (carton = 12).
+model ItemUnit {
+  tenantId String  @map("tenant_id") @db.Uuid
+  itemId   String  @map("item_id") @db.Uuid
+  unit     String
+  factor   Decimal @db.Decimal(20, 6)
+
+  item Item @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "item_units_item_fkey")
+
+  @@id([tenantId, itemId, unit])
+  @@map("item_units")
 }
