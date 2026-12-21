@@ -88,6 +88,16 @@ const MESSAGES: Record<string, string> = {
   USER_LEVEL_NEEDS_ONE_APPROVAL: 'مرحلة المعتمد الفرد تحتاج موافقة واحدة فقط.',
   CANNOT_DELEGATE_TO_SELF: 'لا يمكنك التفويض لنفسك.',
   DELEGATION_NOT_FOUND: 'التفويض غير موجود.',
+  DEVICE_NOT_FOUND: 'الجهاز غير مسجل في هذه الشركة.',
+  DEVICE_REVOKED: 'تم إيقاف هذا الجهاز. تواصل مع مدير الشركة.',
+  DEVICE_CODE_TAKEN: 'رمز الجهاز مستخدم من قبل.',
+  WAREHOUSE_NOT_FOUND: 'المستودع غير موجود أو موقوف.',
+  ACCOUNT_INVALID: 'اختر حساب صندوق من الأصول يقبل الترحيل.',
+  CUSTOMER_INVALID: 'اختر عميلًا نقديًا نشطًا بدون حد ائتمان.',
+  SHIFT_ALREADY_OPEN: 'توجد وردية مفتوحة على هذا الجهاز.',
+  SHIFT_CLOSED: 'الوردية مغلقة بالفعل.',
+  SHIFT_NOT_FOUND: 'الوردية غير موجودة.',
+  AMOUNT_INVALID: 'المبلغ يحتوي على كسور أكثر مما تقبله العملة.',
   INVITATION_INVALID: 'الدعوة غير صالحة أو انتهت صلاحيتها.',
 };
 

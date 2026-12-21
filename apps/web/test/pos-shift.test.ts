@@ -64,13 +64,17 @@ describe('registerDevice', () => {
   it('sends the public key and stores a fresh device with no shift', async () => {
     const s = await openPosStore(`shift-${++n}`);
     let sent: Record<string, unknown> = {};
-    await registerDevice(s, fake((_p, body) => ((sent = body as never), { id: DEVICE })), {
-      code: 'POS01',
-      name: 'الكاشير 1',
-      warehouseId: 'w',
-      cashAccountId: 'a',
-      customerId: 'c',
-    });
+    await registerDevice(
+      s,
+      fake((_p, body) => ((sent = body as never), { id: DEVICE })),
+      {
+        code: 'POS01',
+        name: 'الكاشير 1',
+        warehouseId: 'w',
+        cashAccountId: 'a',
+        customerId: 'c',
+      },
+    );
     expect(typeof sent.publicKey).toBe('string');
     expect(await s.loadDevice()).toMatchObject({
       deviceId: DEVICE,
@@ -86,9 +90,7 @@ describe('openShift', () => {
     const s = await store(null, 0);
     await openShift(
       s,
-      fake((path) =>
-        path.endsWith('/shifts') ? { id: SHIFT } : { rangeStart: 1, rangeEnd: 500 },
-      ),
+      fake((path) => (path.endsWith('/shifts') ? { id: SHIFT } : { rangeStart: 1, rangeEnd: 500 })),
       '100',
     );
     expect(await s.loadDevice()).toMatchObject({ shiftId: SHIFT, reservedTo: 500 });

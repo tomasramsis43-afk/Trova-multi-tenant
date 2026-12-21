@@ -16,6 +16,7 @@ import { Icon, type IconName } from '../icon';
 
 const GROUP_ICON: Record<GroupId, IconName> = {
   home: 'home',
+  pos: 'device',
   accounting: 'accounting',
   approvals: 'approvals',
   settings: 'settings',

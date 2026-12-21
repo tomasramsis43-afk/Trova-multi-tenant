@@ -17,7 +17,7 @@ export interface Access {
   subscription: { status: string; writable: boolean; trialEndsAt: string | null };
 }
 
-export type GroupId = 'home' | 'accounting' | 'approvals' | 'settings' | 'account';
+export type GroupId = 'home' | 'pos' | 'accounting' | 'approvals' | 'settings' | 'account';
 
 export interface Screen {
   id: string;
@@ -48,6 +48,15 @@ export const SCREENS: readonly Screen[] = [
     href: '/notifications',
     group: 'home',
     keywords: ['تنبيهات', 'notifications'],
+  },
+  {
+    id: 'cashier',
+    title: 'الكاشير',
+    href: '/pos',
+    group: 'pos',
+    anyOf: ['pos.sales.create'],
+    module: 'pos',
+    keywords: ['نقطة البيع', 'بيع', 'pos'],
   },
   {
     id: 'accounts',
@@ -177,9 +186,10 @@ export interface Group {
 
 export const GROUPS: readonly Group[] = [
   { id: 'home', title: 'الرئيسية', hint: '', key: 'Alt 1' },
-  { id: 'accounting', title: 'المحاسبة', hint: 'القيود والتقارير المالية', key: 'Alt 2' },
-  { id: 'approvals', title: 'الموافقات', hint: 'المستندات بانتظار قرارك', key: 'Alt 3' },
-  { id: 'settings', title: 'الإعدادات', hint: 'الشركة والمستخدمون والاشتراك', key: 'Alt 4' },
+  { id: 'pos', title: 'نقطة البيع', hint: 'شاشة الكاشير', key: 'Alt 2' },
+  { id: 'accounting', title: 'المحاسبة', hint: 'القيود والتقارير المالية', key: 'Alt 3' },
+  { id: 'approvals', title: 'الموافقات', hint: 'المستندات بانتظار قرارك', key: 'Alt 4' },
+  { id: 'settings', title: 'الإعدادات', hint: 'الشركة والمستخدمون والاشتراك', key: 'Alt 5' },
 ];
 
 export function canSee(screen: Screen, access: Access | null): boolean {

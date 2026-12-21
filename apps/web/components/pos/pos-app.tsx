@@ -1,0 +1,188 @@
+'use client';
+
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+import { api, ApiError } from '../../lib/api';
+import { messageFor } from '../../lib/errors';
+import type { CatalogItem } from '../../lib/pos/cart';
+import type { PosConfig } from '../../lib/pos/config';
+import type { PinRecord } from '../../lib/pos/pin';
+import { openShift, type Call, type DeviceForm } from '../../lib/pos/shift';
+import { openPosStore, type PosStore } from '../../lib/pos/store';
+import { Alert, Loading } from '../ui';
+import { Cashier } from './cashier';
+import { LockScreen, OpenShift, RegisterDevice } from './gates';
+
+interface Access {
+  companyId: string;
+  company: {
+    legalName: string;
+    tradeName: string | null;
+    countryCode: string;
+    baseCurrency: string;
+  };
+}
+
+type View =
+  | { kind: 'loading' }
+  | { kind: 'signed-out' }
+  | { kind: 'other-company' }
+  | { kind: 'problem'; text: string }
+  | { kind: 'register'; access: Access }
+  | {
+      kind: 'ready';
+      config: PosConfig;
+      catalog: CatalogItem[];
+      pin: PinRecord;
+      catalogAt: number;
+      hasShift: boolean;
+    };
+
+/** Older than this, the cashier is told the prices may have changed. */
+const STALE_MS = 24 * 60 * 60 * 1000;
+
+export function PosApp({ store: given, call = api as Call }: { store?: PosStore; call?: Call }) {
+  const [store, setStore] = useState<PosStore | null>(given ?? null);
+  const [view, setView] = useState<View>({ kind: 'loading' });
+  const [unlocked, setUnlocked] = useState(false);
+
+  useEffect(() => {
+    if (given) return;
+    openPosStore().then(setStore, () =>
+      setView({ kind: 'problem', text: 'هذا المتصفح لا يسمح بالتخزين المحلي المطلوب للكاشير.' }),
+    );
+    // Ask the browser not to clear unsynced sales when it runs short of space.
+    void navigator.storage?.persist?.();
+  }, [given]);
+
+  const load = useCallback(async () => {
+    if (!store) return;
+    let access: Access | null = null;
+    let signedOut = false;
+    let failure = '';
+    try {
+      access = (await call<{ access: Access | null }>('/v1/me/access')).access;
+    } catch (err) {
+      signedOut = err instanceof ApiError && err.status === 401;
+      failure = messageFor(err);
+    }
+    const [device, saved, pin] = await Promise.all([
+      store.loadDevice(),
+      store.getMeta<PosConfig>('config'),
+      store.getMeta<PinRecord>('pin'),
+    ]);
+    if (!device || !saved || !pin) {
+      if (access) return setView({ kind: 'register', access });
+      return setView(signedOut ? { kind: 'signed-out' } : { kind: 'problem', text: failure });
+    }
+    // Sales and prices belong to one company; never sell them under another.
+    if (access && access.companyId !== saved.companyId) return setView({ kind: 'other-company' });
+    if (access) {
+      try {
+        await store.setMeta('catalog', await call<CatalogItem[]>('/v1/pos/catalog'));
+        await store.setMeta('catalogAt', Date.now());
+      } catch {
+        /* the copy on the device still works */
+      }
+    }
+    setView({
+      kind: 'ready',
+      config: saved,
+      pin,
+      catalog: (await store.getMeta<CatalogItem[]>('catalog')) ?? [],
+      catalogAt: (await store.getMeta<number>('catalogAt')) ?? Date.now(),
+      hasShift: device.shiftId !== null,
+    });
+  }, [store, call]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const onRegistered = async (access: Access, form: DeviceForm) => {
+    await store!.setMeta('config', {
+      companyId: access.companyId,
+      companyName: access.company.tradeName ?? access.company.legalName,
+      currency: access.company.baseCurrency,
+      countryCode: access.company.countryCode,
+      deviceName: form.name.trim(),
+      deviceCode: form.code.trim(),
+    } satisfies PosConfig);
+    setUnlocked(true);
+    await load();
+  };
+
+  const notice = (title: string, body: string, link?: [string, string]) => (
+    <main className="t-auth">
+      <section className="t-auth-card">
+        <Alert tone="warn" title={title}>
+          {body}
+        </Alert>
+        {link ? (
+          <Link className="t-btn t-btn-primary t-btn-lg" href={link[0]}>
+            {link[1]}
+          </Link>
+        ) : null}
+        <button type="button" className="t-btn t-btn-secondary" onClick={() => void load()}>
+          إعادة المحاولة
+        </button>
+      </section>
+    </main>
+  );
+
+  switch (view.kind) {
+    case 'loading':
+      return <Loading label="جارٍ فتح الكاشير" />;
+    case 'signed-out':
+      return notice('سجّل الدخول أولًا.', 'تحتاج حسابًا بصلاحية إدارة أجهزة البيع.', [
+        '/login?next=/pos',
+        'تسجيل الدخول',
+      ]);
+    case 'other-company':
+      return notice(
+        'هذا الجهاز مسجل لشركة أخرى.',
+        'بدّل إلى الشركة التي سُجل لها الجهاز ثم أعد المحاولة.',
+        ['/', 'العودة للبرنامج'],
+      );
+    case 'problem':
+      return notice('تعذّر فتح الكاشير.', view.text);
+    case 'register':
+      return (
+        <RegisterDevice
+          store={store!}
+          call={call}
+          onDone={(form) => onRegistered(view.access, form)}
+        />
+      );
+    case 'ready':
+      if (!unlocked) return <LockScreen pin={view.pin} onUnlock={() => setUnlocked(true)} />;
+      if (!view.hasShift) {
+        return (
+          <OpenShift
+            note="فتح الوردية يحتاج إنترنت."
+            onOpen={async (cash) => {
+              await openShift(store!, call, cash);
+              await load();
+            }}
+          />
+        );
+      }
+      return (
+        <>
+          {Date.now() - view.catalogAt > STALE_MS ? (
+            <p className="pos-message" role="status">
+              الأسعار على الجهاز لم تتحدث منذ أكثر من 24 ساعة. اتصل بالإنترنت ثم أعد فتح الشاشة.
+            </p>
+          ) : null}
+          <Cashier
+            store={store!}
+            call={call}
+            catalog={view.catalog}
+            config={view.config}
+            onShiftClosed={() => void load()}
+            onLock={() => setUnlocked(false)}
+          />
+        </>
+      );
+  }
+}
