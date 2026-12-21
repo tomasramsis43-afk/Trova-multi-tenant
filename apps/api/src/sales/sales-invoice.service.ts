@@ -265,7 +265,7 @@ export class SalesInvoiceService implements OnModuleInit {
   }
 
   /** Checks the invoice against the company's data and works out every amount on the server. */
-  private async build(tx: TenantTx, tenantId: string, input: InvoiceInput) {
+  async build(tx: TenantTx, tenantId: string, input: InvoiceInput) {
     const tenant = await tx.tenant.findUniqueOrThrow({
       where: { id: tenantId },
       select: { baseCurrency: true },

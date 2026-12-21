@@ -10,6 +10,7 @@ export interface DocTypeDef {
 
 export const DOC_TYPES: readonly DocTypeDef[] = [
   { key: 'sales.quote', module: 'sales', nameAr: 'عرض سعر', nameEn: 'Sales quote' },
+  { key: 'sales.order', module: 'sales', nameAr: 'أمر بيع', nameEn: 'Sales order' },
   { key: 'sales.invoice', module: 'sales', nameAr: 'فاتورة مبيعات', nameEn: 'Sales invoice' },
   { key: 'sales.credit_note', module: 'sales', nameAr: 'إشعار دائن', nameEn: 'Credit note' },
   { key: 'purchases.order', module: 'purchases', nameAr: 'أمر شراء', nameEn: 'Purchase order' },
