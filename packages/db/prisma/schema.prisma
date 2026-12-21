@@ -1425,3 +1425,47 @@ model SupplierPaymentReversal {
   @@unique([tenantId, paymentId])
   @@map("supplier_payment_reversals")
 }
+
+model PurchaseReturn {
+  id             String                @id @default(uuid(7)) @db.Uuid
+  tenantId       String                @map("tenant_id") @db.Uuid
+  invoiceId      String                @map("invoice_id") @db.Uuid
+  branchId       String                @map("branch_id") @db.Uuid
+  warehouseId    String                @map("warehouse_id") @db.Uuid
+  supplierId     String                @map("supplier_id") @db.Uuid
+  number         String?
+  date           DateTime              @db.Date
+  reason         String
+  status         PurchaseDocStatus        @default(draft)
+  netTotal       Decimal               @map("net_total") @db.Decimal(20, 6)
+  taxTotal       Decimal               @map("tax_total") @db.Decimal(20, 6)
+  total          Decimal               @db.Decimal(20, 6)
+  journalEntryId String?               @map("journal_entry_id") @db.Uuid
+  createdBy      String                @map("created_by") @db.Uuid
+  postedBy       String?               @map("posted_by") @db.Uuid
+  postedAt       DateTime?             @map("posted_at") @db.Timestamptz(6)
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  lines          PurchaseReturnLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@index([tenantId, invoiceId])
+  @@map("purchase_returns")
+}
+
+model PurchaseReturnLine {
+  id            String          @id @default(uuid(7)) @db.Uuid
+  tenantId      String          @map("tenant_id") @db.Uuid
+  returnId  String          @map("return_id") @db.Uuid
+  lineNo        Int             @map("line_no")
+  invoiceLineNo Int             @map("invoice_line_no")
+  qty           Decimal         @db.Decimal(20, 4)
+  net           Decimal         @db.Decimal(20, 6)
+  tax           Decimal         @db.Decimal(20, 6)
+  purchaseReturn    PurchaseReturn @relation(fields: [tenantId, returnId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "purchase_return_lines_return_fkey")
+
+  @@unique([returnId, lineNo])
+  @@index([tenantId, returnId])
+  @@map("purchase_return_lines")
+}

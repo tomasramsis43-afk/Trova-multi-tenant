@@ -102,7 +102,7 @@ export class PaymentService {
       throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
     }
 
-    // Sorted, so two payments cannot deadlock.
+    // Same lock a purchase return takes. Sorted, so two payments cannot deadlock.
     const ids = input.allocations.map((a) => a.invoiceId).sort();
     for (const id of ids) {
       await tx.$executeRaw`SELECT 1 FROM purchase_invoices WHERE id = ${id}::uuid FOR UPDATE`;
@@ -177,7 +177,7 @@ export class PaymentService {
     return { id, number };
   }
 
-  /** Posted invoices with something left to pay: total less payments. */
+  /** Posted invoices with something left to pay: total, less returns, less payments. */
   async openInvoices(tx: TenantTx, supplierId: string, only?: string[]): Promise<OpenInvoice[]> {
     const invoices = await tx.purchaseInvoice.findMany({
       where: { supplierId, status: 'posted', ...(only ? { id: { in: only } } : {}) },
@@ -185,18 +185,24 @@ export class PaymentService {
       orderBy: [{ dueDate: 'asc' }, { number: 'asc' }],
     });
     const ids = invoices.map((i) => i.id);
+    const returned = await tx.purchaseReturn.groupBy({
+      by: ['invoiceId'],
+      where: { invoiceId: { in: ids }, status: 'posted' },
+      _sum: { total: true },
+    });
     const paid = await tx.supplierPaymentAllocation.groupBy({
       by: ['invoiceId'],
       where: { invoiceId: { in: ids }, payment: { reversal: { is: null } } },
       _sum: { amount: true },
     });
+    const off = new Map(returned.map((r) => [r.invoiceId, r._sum.total?.toFixed() ?? '0']));
     const got = new Map(paid.map((p) => [p.invoiceId, p._sum.amount?.toFixed() ?? '0']));
     return invoices
       .map((i) => ({
         ...i,
         number: i.number!,
         total: i.total.toFixed(),
-        open: sub(i.total.toFixed(), got.get(i.id) ?? '0'),
+        open: sub(sub(i.total.toFixed(), off.get(i.id) ?? '0'), got.get(i.id) ?? '0'),
       }))
       .filter((i) => compare(i.open, '0') > 0);
   }
