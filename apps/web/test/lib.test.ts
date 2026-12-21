@@ -195,3 +195,21 @@ describe('accounting screens', () => {
     expect(can(base, 'accounting.journal.post')).toBe(false);
   });
 });
+
+describe('settings screens', () => {
+  const base = {
+    companyId: 'c1',
+    company: { legalName: 'Co', tradeName: null, countryCode: 'SA', baseCurrency: 'SAR' },
+    isOwner: false,
+    mfaSetupRequired: false,
+    permissions: ['members.view'],
+    modules: [],
+    subscription: { status: 'active', writable: true, trialEndsAt: null },
+  };
+
+  it('lists members and roles only with their permissions', () => {
+    const ids = visibleScreens(base).map((s) => s.id);
+    expect(ids).toContain('members');
+    expect(ids).not.toContain('roles');
+  });
+});

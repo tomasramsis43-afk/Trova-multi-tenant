@@ -103,6 +103,22 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['الموافقات', 'اعتماد', 'approvals'],
   },
   {
+    id: 'members',
+    title: 'المستخدمون والدعوات',
+    href: '/settings/members',
+    group: 'settings',
+    anyOf: ['members.view'],
+    keywords: ['الموظفين', 'دعوة', 'users', 'members'],
+  },
+  {
+    id: 'roles',
+    title: 'الأدوار والصلاحيات',
+    href: '/settings/roles',
+    group: 'settings',
+    anyOf: ['roles.view'],
+    keywords: ['صلاحيات', 'roles'],
+  },
+  {
     id: 'security',
     title: 'الأمان والأجهزة',
     href: '/account/security',
