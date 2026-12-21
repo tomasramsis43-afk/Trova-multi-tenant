@@ -1,11 +1,15 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { Confirm, useLoad, type Warehouse } from '../../../../components/inventory/common';
+import {
+  Confirm,
+  useLoad,
+  type Warehouse,
+  inventoryMessage,
+} from '../../../../components/inventory/common';
 import { StockSettings } from '../../../../components/inventory/settings';
 import { Alert, Dialog, Empty, Field, Loading, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
-import { messageFor } from '../../../../lib/errors';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 
@@ -58,7 +62,7 @@ export default function WarehousesPage() {
       setDialog(null);
       await list.reload();
     } catch (err) {
-      setDialogError(messageFor(err));
+      setDialogError(inventoryMessage(err));
     } finally {
       setBusy(false);
     }
@@ -74,7 +78,7 @@ export default function WarehousesPage() {
       });
       await list.reload();
     } catch (err) {
-      setError(messageFor(err));
+      setError(inventoryMessage(err));
     } finally {
       setBusy(false);
       setToggling(null);

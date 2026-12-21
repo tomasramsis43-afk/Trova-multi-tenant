@@ -2,11 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api';
-import { messageFor } from '../../lib/errors';
 import { can } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { Alert, Loading, SelectField } from '../ui';
-import { Confirm, useLoad } from './common';
+import { Confirm, useLoad, inventoryMessage } from './common';
 
 interface Settings {
   costingMethod: 'weighted_average' | 'fifo';
@@ -50,7 +49,7 @@ export function StockSettings() {
       setSaved(true);
       await reload();
     } catch (err) {
-      setFailed(messageFor(err));
+      setFailed(inventoryMessage(err));
     } finally {
       setBusy(false);
       setConfirming(false);

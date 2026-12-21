@@ -17,10 +17,10 @@ import {
   type Account,
   type Item,
   type Warehouse,
+  inventoryMessage,
 } from '../../../../../components/inventory/common';
 import { Alert, Field, Loading, SelectField } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
-import { messageFor } from '../../../../../lib/errors';
 import { today } from '../../../../../lib/ledger';
 
 interface Line {
@@ -95,7 +95,7 @@ function Editor() {
         );
         setReady(true);
       })
-      .catch((err) => !stop && setError(messageFor(err)));
+      .catch((err) => !stop && setError(inventoryMessage(err)));
     return () => {
       stop = true;
     };
@@ -155,7 +155,7 @@ function Editor() {
         router.push(`/inventory/adjustments/${r.id}`);
       }
     } catch (err) {
-      setError(messageFor(err));
+      setError(inventoryMessage(err));
       setBusy(false);
     }
   }

@@ -1,0 +1,421 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const nav = vi.hoisted(() => ({
+  replace: vi.fn(),
+  push: vi.fn(),
+  params: new URLSearchParams(),
+  id: 'x1',
+}));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: nav.replace, push: nav.push }),
+  usePathname: () => '/sales',
+  useSearchParams: () => nav.params,
+  useParams: () => ({ id: nav.id }),
+}));
+
+import CreditNoteNewPage from '../app/(app)/sales/credit-notes/new/page';
+import CustomersPage from '../app/(app)/sales/customers/page';
+import InvoicePage from '../app/(app)/sales/invoices/[id]/page';
+import NewInvoicePage from '../app/(app)/sales/invoices/new/page';
+import OrderPage from '../app/(app)/sales/orders/[id]/page';
+import ReceiptPage from '../app/(app)/sales/receipts/[id]/page';
+import NewReceiptPage from '../app/(app)/sales/receipts/new/page';
+import SettingsPage from '../app/(app)/sales/settings/page';
+import { SessionProvider } from '../lib/session';
+
+type Reply = { status: number; body?: unknown };
+let replies: Record<string, Reply>;
+let calls: { method: string; path: string; body: unknown }[];
+
+const CUSTOMER = {
+  id: 'c1',
+  code: 'C1',
+  nameAr: 'عميل أول',
+  nameEn: 'First',
+  vatNumber: null,
+  email: null,
+  phone: null,
+  address: null,
+  paymentTermsDays: 0,
+  creditLimit: null,
+  isActive: true,
+};
+const ITEM = {
+  id: 'i1',
+  sku: 'SKU1',
+  nameAr: 'صنف',
+  baseUnit: 'pc',
+  tracking: 'none',
+  salePrice: '10.05',
+  saleTaxCodeId: 't1',
+  isActive: true,
+};
+const TAX = {
+  id: 't1',
+  code: 'VAT',
+  nameAr: 'قيمة مضافة',
+  nameEn: 'VAT',
+  rate: '15',
+  category: 'S',
+  isActive: true,
+};
+const INVOICE = {
+  id: 'x1',
+  number: null as string | null,
+  status: 'draft',
+  date: '2026-12-01',
+  dueDate: '2026-12-01',
+  warehouseId: 'w1',
+  customerId: 'c1',
+  memo: null,
+  netTotal: '100.00',
+  taxTotal: '15.00',
+  total: '115.00',
+  lines: [
+    {
+      lineNo: 1,
+      itemId: 'i1',
+      description: null,
+      qty: '3',
+      unitPrice: '33.3333',
+      discount: '0',
+      taxCodeId: 't1',
+      taxRate: '15',
+      net: '100.00',
+      tax: '15.00',
+      lotCode: null,
+    },
+  ],
+};
+
+beforeEach(() => {
+  nav.replace.mockReset();
+  nav.push.mockReset();
+  nav.params = new URLSearchParams();
+  nav.id = 'x1';
+  calls = [];
+  replies = {
+    'GET /v1/me': {
+      status: 200,
+      body: {
+        user: { id: 'u1', email: 'a@b.co', phone: null, emailVerifiedAt: 'x', mfaEnabled: true },
+        companies: [],
+        activeCompanyId: 'co',
+      },
+    },
+    'GET /v1/me/access': {
+      status: 200,
+      body: {
+        access: {
+          companyId: 'co',
+          company: { legalName: 'Co', tradeName: null, countryCode: 'SA', baseCurrency: 'SAR' },
+          isOwner: true,
+          mfaSetupRequired: false,
+          permissions: [],
+          modules: ['sales'],
+          subscription: { status: 'active', writable: true, trialEndsAt: null },
+        },
+      },
+    },
+    'GET /v1/sales/customers?limit=200': { status: 200, body: [CUSTOMER] },
+    'GET /v1/inventory/items?limit=200': { status: 200, body: [ITEM] },
+    'GET /v1/sales/tax-codes': { status: 200, body: [TAX] },
+    'GET /v1/inventory/warehouses': {
+      status: 200,
+      body: [{ id: 'w1', branchId: 'b1', code: 'W1', nameAr: 'رئيسي', isActive: true }],
+    },
+  };
+  document.cookie = 'trova_csrf=abc123';
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string, init: RequestInit) => {
+      const method = init.method ?? 'GET';
+      calls.push({ method, path, body: init.body ? JSON.parse(String(init.body)) : undefined });
+      const r = replies[`${method} ${path}`] ?? { status: 404, body: { code: 'NOT_FOUND' } };
+      return new Response(r.body === undefined ? null : JSON.stringify(r.body), {
+        status: r.status,
+      });
+    }),
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+function mount(ui: React.ReactNode) {
+  render(
+    <SessionProvider fallback={<p>loading</p>} failed={() => <p>failed</p>}>
+      {ui}
+    </SessionProvider>,
+  );
+}
+const type = (label: string | RegExp, value: string, root: HTMLElement = document.body) =>
+  fireEvent.change(within(root).getByLabelText(label), { target: { value } });
+const click = (name: string, root: HTMLElement = document.body) =>
+  fireEvent.click(within(root).getByRole('button', { name }));
+const sent = (method: string, path: string) =>
+  waitFor(() => {
+    const c = calls.find((x) => x.method === method && x.path === path);
+    expect(c).toBeTruthy();
+    return c!;
+  });
+
+describe('customers', () => {
+  it('creates with the exact body, empty optionals as null', async () => {
+    replies['POST /v1/sales/customers'] = { status: 201, body: { id: 'c2', code: 'C2' } };
+    mount(<CustomersPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'عميل جديد' }));
+    const d = screen.getByRole('dialog');
+    type('الرمز', 'C2', d);
+    type('الاسم بالعربية', 'ثان', d);
+    type('الاسم بالإنجليزية', 'Second', d);
+    type('الحد الائتماني (اختياري)', '٥٠٠', d);
+    click('حفظ', d);
+    expect((await sent('POST', '/v1/sales/customers')).body).toEqual({
+      code: 'C2',
+      nameAr: 'ثان',
+      nameEn: 'Second',
+      vatNumber: null,
+      email: null,
+      phone: null,
+      address: null,
+      paymentTermsDays: 0,
+      creditLimit: '500',
+    });
+  });
+
+  it('deactivates only after confirmation', async () => {
+    replies['PATCH /v1/sales/customers/c1'] = { status: 200, body: { id: 'c1' } };
+    mount(<CustomersPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'إيقاف' }));
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+    click('إيقاف', screen.getByRole('dialog'));
+    expect((await sent('PATCH', '/v1/sales/customers/c1')).body).toEqual({ isActive: false });
+  });
+});
+
+describe('settings', () => {
+  it('saves a zero-rated tax code', async () => {
+    replies['GET /v1/accounting/accounts'] = { status: 200, body: [] };
+    replies['POST /v1/sales/tax-codes'] = { status: 201, body: {} };
+    mount(<SettingsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'رمز جديد' }));
+    const d = screen.getByRole('dialog');
+    type('الرمز', 'Z0', d);
+    type('الاسم بالعربية', 'صفرية', d);
+    type('الاسم بالإنجليزية', 'Zero', d);
+    type('الفئة', 'Z', d);
+    click('حفظ', d);
+    expect((await sent('POST', '/v1/sales/tax-codes')).body).toEqual({
+      code: 'Z0',
+      nameAr: 'صفرية',
+      nameEn: 'Zero',
+      rate: '0',
+      category: 'Z',
+    });
+  });
+});
+
+describe('invoices', () => {
+  it('shows server rounding and saves the draft body', async () => {
+    replies['POST /v1/sales/invoices'] = { status: 201, body: { id: 'n1' } };
+    mount(<NewInvoicePage />);
+    await screen.findByLabelText('العميل');
+    type('العميل', 'c1');
+    type('الصنف، السطر 1', 'i1');
+    // 10.05 net, 1.5075 tax rounds to 1.51, as the server does.
+    expect(screen.getByRole('status', { name: 'الإجماليات' }).textContent).toContain('11.56');
+    type('التاريخ', '2026-12-05');
+    click('حفظ كمسودة');
+    expect((await sent('POST', '/v1/sales/invoices')).body).toEqual({
+      customerId: 'c1',
+      warehouseId: 'w1',
+      date: '2026-12-05',
+      lines: [{ itemId: 'i1', qty: '1', unitPrice: '10.05', taxCodeId: 't1' }],
+    });
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith('/sales/invoices/n1'));
+  });
+
+  it('confirms before posting and reports approval', async () => {
+    replies['GET /v1/sales/invoices/x1'] = { status: 200, body: INVOICE };
+    replies['POST /v1/sales/invoices/x1/post'] = {
+      status: 200,
+      body: { status: 'pending_approval', requestId: 'r' },
+    };
+    mount(<InvoicePage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'ترحيل' }));
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+    click('تأكيد الترحيل', screen.getByRole('dialog'));
+    expect(await screen.findByText(/أُرسلت الفاتورة للموافقة/)).toBeTruthy();
+  });
+
+  it('deletes a draft after confirmation', async () => {
+    replies['GET /v1/sales/invoices/x1'] = { status: 200, body: INVOICE };
+    replies['DELETE /v1/sales/invoices/x1'] = { status: 204 };
+    mount(<InvoicePage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'حذف' }));
+    click('حذف نهائيًا', screen.getByRole('dialog'));
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/sales/invoices'));
+  });
+
+  it('explains a refused posting in Arabic', async () => {
+    replies['GET /v1/sales/invoices/x1'] = { status: 200, body: INVOICE };
+    replies['POST /v1/sales/invoices/x1/post'] = {
+      status: 409,
+      body: { code: 'CREDIT_LIMIT_EXCEEDED', owed: '900' },
+    };
+    mount(<InvoicePage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'ترحيل' }));
+    click('تأكيد الترحيل', screen.getByRole('dialog'));
+    expect(await screen.findByText(/للعميل\. المستحق على العميل: 900/)).toBeTruthy();
+  });
+});
+
+describe('orders', () => {
+  it('converts a confirmed order to an invoice with a date', async () => {
+    nav.params = new URLSearchParams('kind=order');
+    replies['GET /v1/sales/orders/x1'] = {
+      status: 200,
+      body: { ...INVOICE, status: 'confirmed', validUntil: null, invoiceId: null, sourceId: null },
+    };
+    replies['POST /v1/sales/orders/x1/convert'] = { status: 201, body: { id: 'inv9' } };
+    mount(<OrderPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'إصدار فاتورة' }));
+    const d = screen.getByRole('dialog');
+    type('تاريخ الفاتورة', '2026-12-10', d);
+    click('إنشاء المسودة', d);
+    expect((await sent('POST', '/v1/sales/orders/x1/convert')).body).toEqual({
+      date: '2026-12-10',
+    });
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith('/sales/invoices/inv9'));
+  });
+});
+
+describe('credit notes', () => {
+  it('prices a partial return like the server, counting earlier returns', async () => {
+    nav.params = new URLSearchParams('invoice=x1');
+    replies['GET /v1/sales/invoices?status=posted&limit=200'] = { status: 200, body: [] };
+    replies['GET /v1/sales/invoices/x1'] = {
+      status: 200,
+      body: { ...INVOICE, status: 'posted', number: 'INV-1' },
+    };
+    replies['GET /v1/sales/credit-notes?invoiceId=x1&limit=200'] = {
+      status: 200,
+      body: [{ id: 'n1', status: 'posted' }],
+    };
+    replies['GET /v1/sales/credit-notes/n1'] = {
+      status: 200,
+      body: { lines: [{ invoiceLineNo: 1, qty: '1' }] },
+    };
+    replies['POST /v1/sales/credit-notes'] = { status: 201, body: { id: 'n2' } };
+    mount(<CreditNoteNewPage />);
+    await screen.findByLabelText('كمية المرتجع، السطر 1');
+    type('كمية المرتجع، السطر 1', '1');
+    // The second third of 100.00 is 66.67 - 33.33 = 33.34; its tax is 10.00 - 5.00.
+    expect(screen.getByRole('status', { name: 'الإجماليات' }).textContent).toContain('38.34');
+    type('سبب الإشعار', 'تالف');
+    type('تاريخ الإشعار', '2026-12-05');
+    click('حفظ كمسودة');
+    expect((await sent('POST', '/v1/sales/credit-notes')).body).toEqual({
+      invoiceId: 'x1',
+      date: '2026-12-05',
+      reason: 'تالف',
+      lines: [{ invoiceLineNo: 1, qty: '1' }],
+    });
+  });
+});
+
+describe('receipts', () => {
+  const OPEN = [
+    {
+      id: 'x1',
+      number: 'INV-1',
+      date: '2026-12-01',
+      dueDate: '2026-12-01',
+      total: '115',
+      open: '115',
+    },
+  ];
+
+  it('spreads the money and posts after confirmation', async () => {
+    nav.params = new URLSearchParams('customer=c1');
+    replies['GET /v1/branches'] = {
+      status: 200,
+      body: [{ id: 'b1', code: 'B1', nameAr: 'فرع', isActive: true }],
+    };
+    replies['GET /v1/accounting/accounts'] = {
+      status: 200,
+      body: [
+        {
+          id: 'a1',
+          code: '1101',
+          nameAr: 'صندوق',
+          type: 'asset',
+          isActive: true,
+          isPostable: true,
+        },
+      ],
+    };
+    replies['GET /v1/sales/receipts/open-invoices?customerId=c1'] = { status: 200, body: OPEN };
+    replies['POST /v1/sales/receipts'] = { status: 201, body: { id: 'r1', number: 'RCV-1' } };
+    mount(<NewReceiptPage />);
+    await screen.findByLabelText('المبلغ الموزع على INV-1');
+    type('الصندوق أو البنك', 'a1');
+    type(/^المبلغ \(SAR\)/, '200');
+    type('التاريخ', '2026-12-05');
+    click('توزيع على الأقدم');
+    click('حفظ وترحيل');
+    click('تأكيد القبض', screen.getByRole('dialog'));
+    expect((await sent('POST', '/v1/sales/receipts')).body).toEqual({
+      requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      customerId: 'c1',
+      branchId: 'b1',
+      accountId: 'a1',
+      date: '2026-12-05',
+      amount: '200',
+      allocations: [{ invoiceId: 'x1', amount: '115' }],
+    });
+  });
+
+  it('allocates an advance and reverses', async () => {
+    nav.id = 'r1';
+    replies['GET /v1/sales/receipts/r1'] = {
+      status: 200,
+      body: {
+        id: 'r1',
+        number: 'RCV-1',
+        date: '2026-12-01',
+        customerId: 'c1',
+        amount: '200',
+        accountId: 'a1',
+        branchId: 'b1',
+        reference: null,
+        memo: null,
+        allocations: [],
+        reversal: null,
+      },
+    };
+    replies['GET /v1/sales/receipts/open-invoices?customerId=c1'] = { status: 200, body: OPEN };
+    replies['POST /v1/sales/receipts/r1/allocations'] = { status: 200, body: { id: 'r1' } };
+    replies['POST /v1/sales/receipts/r1/reverse'] = { status: 200, body: { id: 'r1' } };
+    mount(<ReceiptPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'توزيع على فواتير' }));
+    type('المبلغ الموزع على INV-1', '50', await screen.findByRole('dialog'));
+    click('تأكيد التوزيع', screen.getByRole('dialog'));
+    expect((await sent('POST', '/v1/sales/receipts/r1/allocations')).body).toEqual({
+      allocations: [{ invoiceId: 'x1', amount: '50' }],
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'عكس السند' }));
+    const d = screen.getByRole('dialog');
+    type('تاريخ العكس', '2026-12-02', d);
+    type('سبب العكس', 'شيك مرتجع', d);
+    click('تأكيد العكس', d);
+    expect((await sent('POST', '/v1/sales/receipts/r1/reverse')).body).toEqual({
+      date: '2026-12-02',
+      reason: 'شيك مرتجع',
+    });
+  });
+});

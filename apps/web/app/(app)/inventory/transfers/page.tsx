@@ -13,10 +13,10 @@ import {
   useLoad,
   type Item,
   type Warehouse,
+  inventoryMessage,
 } from '../../../../components/inventory/common';
 import { Alert, Field, Loading, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
-import { messageFor } from '../../../../lib/errors';
 import { formatAmount } from '../../../../lib/format';
 import { today } from '../../../../lib/ledger';
 import { can } from '../../../../lib/nav';
@@ -133,7 +133,7 @@ export default function TransfersPage() {
       setMemo('');
       await Promise.all([balances.reload(), lots.reload()]);
     } catch (err) {
-      setError(messageFor(err));
+      setError(inventoryMessage(err));
     } finally {
       setBusy(false);
       setAsking(false);

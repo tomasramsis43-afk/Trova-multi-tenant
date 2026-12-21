@@ -17,7 +17,17 @@ export interface Access {
   subscription: { status: string; writable: boolean; trialEndsAt: string | null };
 }
 
-export type GroupId = 'home' | 'pos' | 'sales' | 'purchases' | 'inventory' | 'assets' | 'accounting' | 'approvals' | 'settings' | 'account';
+export type GroupId =
+  | 'home'
+  | 'pos'
+  | 'sales'
+  | 'purchases'
+  | 'inventory'
+  | 'assets'
+  | 'accounting'
+  | 'approvals'
+  | 'settings'
+  | 'account';
 
 export interface Screen {
   id: string;

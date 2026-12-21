@@ -16,10 +16,10 @@ import {
   useLoad,
   type Item,
   type Warehouse,
+  inventoryMessage,
 } from '../../../../../components/inventory/common';
 import { Alert, Empty, Field, Loading, SelectField } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
-import { messageFor } from '../../../../../lib/errors';
 import { formatAmount, formatDate } from '../../../../../lib/format';
 import { can } from '../../../../../lib/nav';
 import { useSession } from '../../../../../lib/session';
@@ -183,7 +183,7 @@ export default function CountPage() {
       setNotice('حُفظت الكميات.');
       return true;
     } catch (err) {
-      setError(messageFor(err));
+      setError(inventoryMessage(err));
       return false;
     } finally {
       setBusy(false);
@@ -208,7 +208,7 @@ export default function CountPage() {
       }
       await count.reload();
     } catch (err) {
-      setError(messageFor(err));
+      setError(inventoryMessage(err));
     } finally {
       setBusy(false);
       setAsking(null);
@@ -221,7 +221,7 @@ export default function CountPage() {
       const rows = await api<{ unit: string }[]>(`/v1/inventory/items/${itemId}/units`);
       setUnits((u) => ({ ...u, [itemId]: rows.map((r) => r.unit) }));
     } catch (err) {
-      setError(messageFor(err));
+      setError(inventoryMessage(err));
     }
   }
 

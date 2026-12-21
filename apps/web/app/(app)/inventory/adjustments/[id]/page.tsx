@@ -14,10 +14,10 @@ import {
   useLoad,
   type Account,
   type Warehouse,
+  inventoryMessage,
 } from '../../../../../components/inventory/common';
 import { Alert, Loading } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
-import { messageFor } from '../../../../../lib/errors';
 import { formatAmount, formatDate, formatDateTime } from '../../../../../lib/format';
 import { can } from '../../../../../lib/nav';
 import { useSession } from '../../../../../lib/session';
@@ -50,7 +50,7 @@ export default function AdjustmentPage() {
       );
       await doc.reload();
     } catch (err) {
-      setError(messageFor(err));
+      setError(inventoryMessage(err));
     } finally {
       setBusy(false);
       setAsking(null);
@@ -64,7 +64,7 @@ export default function AdjustmentPage() {
       await api(`/v1/inventory/adjustments/${id}`, { method: 'DELETE' });
       router.replace('/inventory/adjustments');
     } catch (err) {
-      setError(messageFor(err));
+      setError(inventoryMessage(err));
       setBusy(false);
       setAsking(null);
     }

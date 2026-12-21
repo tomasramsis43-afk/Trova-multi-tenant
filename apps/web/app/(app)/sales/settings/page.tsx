@@ -1,0 +1,323 @@
+'use client';
+
+import { useState, type FormEvent } from 'react';
+import {
+  ConfirmDialog,
+  fieldGrid,
+  latin,
+  Messages,
+  useAction,
+  useLoad,
+} from '../../../../components/sales/common';
+import type { TaxCode } from '../../../../components/sales/data';
+import { Alert, Dialog, Empty, Field, Loading, SelectField } from '../../../../components/ui';
+import { api } from '../../../../lib/api';
+import { can } from '../../../../lib/nav';
+import { useSession } from '../../../../lib/session';
+import type { Account } from '../../../../lib/types';
+
+const CATEGORY = { S: 'خاضعة', Z: 'صفرية', E: 'معفاة', O: 'خارج النطاق' } as const;
+const EMPTY = {
+  code: '',
+  nameAr: '',
+  nameEn: '',
+  rate: '15',
+  category: 'S' as TaxCode['category'],
+};
+
+const ACCOUNT_FIELDS = [
+  ['revenueAccountId', 'حساب إيرادات المبيعات', 'revenue'],
+  ['returnsAccountId', 'حساب مردودات المبيعات', 'revenue'],
+  ['cogsAccountId', 'حساب تكلفة المبيعات', 'expense'],
+] as const;
+
+function PostingAccounts() {
+  const accounts = useLoad(() => api<Account[]>('/v1/accounting/accounts'), 'accounts');
+  const [form, setForm] = useState({
+    revenueAccountId: '',
+    returnsAccountId: '',
+    cogsAccountId: '',
+  });
+  const [confirming, setConfirming] = useState(false);
+  const { busy, error, notice, run } = useAction();
+  const complete = Object.values(form).every(Boolean);
+
+  async function save() {
+    await run(async () => {
+      await api('/v1/sales/settings', { method: 'PUT', body: form });
+      return 'حُفظت حسابات الترحيل.';
+    });
+    setConfirming(false);
+  }
+
+  return (
+    <section className="t-panel">
+      <div className="t-panel-h">
+        <b>حسابات ترحيل المبيعات</b>
+      </div>
+      <div className="t-panel-b">
+        <Messages error={accounts.error ?? error} notice={notice} />
+        <p className="t-muted">
+          الحسابات المحفوظة سابقًا لا تُعرض هنا. اختر الثلاثة معًا ثم احفظ لاستبدالها.
+        </p>
+        {!accounts.data ? (
+          accounts.error ? null : (
+            <Loading />
+          )
+        ) : (
+          <div style={fieldGrid}>
+            {ACCOUNT_FIELDS.map(([key, label, type]) => (
+              <SelectField
+                key={key}
+                label={label}
+                value={form[key]}
+                onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
+              >
+                <option value="">اختر حسابًا</option>
+                {accounts
+                  .data!.filter(
+                    (a) => a.type === type && a.isActive && a.isPostable && !a.controlKind,
+                  )
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.code} {a.nameAr}
+                    </option>
+                  ))}
+              </SelectField>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="t-panel-f">
+        <button
+          type="button"
+          className="t-btn t-btn-primary"
+          disabled={!complete || busy}
+          onClick={() => setConfirming(true)}
+        >
+          حفظ الحسابات
+        </button>
+      </div>
+      {confirming ? (
+        <ConfirmDialog
+          title="حفظ حسابات الترحيل"
+          confirm="حفظ"
+          busy={busy}
+          onClose={() => setConfirming(false)}
+          onConfirm={() => void save()}
+        >
+          ستُرحَّل الفواتير والإشعارات القادمة على هذه الحسابات.
+        </ConfirmDialog>
+      ) : null}
+    </section>
+  );
+}
+
+function TaxCodes() {
+  const list = useLoad(() => api<TaxCode[]>('/v1/sales/tax-codes'), 'tax');
+  const [adding, setAdding] = useState(false);
+  const [toggling, setToggling] = useState<TaxCode | null>(null);
+  const [form, setForm] = useState(EMPTY);
+  const { busy, error, notice, run } = useAction();
+
+  const codeOk = /^[0-9A-Za-z._-]{1,40}$/.test(form.code.trim());
+  // The API: up to 100%, and only the standard category carries a rate.
+  const rateOk =
+    /^\d{1,3}(\.\d{1,3})?$/.test(form.rate) &&
+    Number(form.rate) <= 100 &&
+    (form.category === 'S' || Number(form.rate) === 0);
+  const valid = codeOk && rateOk && form.nameAr.trim() && form.nameEn.trim();
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (!valid) return;
+    const ok = await run(async () => {
+      await api('/v1/sales/tax-codes', {
+        method: 'POST',
+        body: {
+          code: form.code.trim(),
+          nameAr: form.nameAr.trim(),
+          nameEn: form.nameEn.trim(),
+          rate: form.rate,
+          category: form.category,
+        },
+      });
+      return 'أُضيف رمز الضريبة.';
+    });
+    if (ok) {
+      setAdding(false);
+      setForm(EMPTY);
+      list.reload();
+    }
+  }
+
+  async function toggle(t: TaxCode) {
+    await run(async () => {
+      await api(`/v1/sales/tax-codes/${t.id}`, {
+        method: 'PATCH',
+        body: { isActive: !t.isActive },
+      });
+      return t.isActive ? 'أوقف الرمز.' : 'فُعّل الرمز.';
+    });
+    setToggling(null);
+    list.reload();
+  }
+
+  return (
+    <section className="t-panel">
+      <div className="t-panel-h t-row">
+        <b>رموز الضريبة</b>
+        <button
+          type="button"
+          className="t-btn t-btn-primary t-push"
+          onClick={() => setAdding(true)}
+        >
+          رمز جديد
+        </button>
+      </div>
+      <Messages error={list.error ?? (adding ? null : error)} notice={notice} />
+      {!list.data ? (
+        list.error ? null : (
+          <Loading />
+        )
+      ) : list.data.length === 0 ? (
+        <Empty title="لا توجد رموز ضريبة" icon="info" />
+      ) : (
+        <div className="t-tablewrap">
+          <table className="t-table">
+            <thead>
+              <tr>
+                <th>الرمز</th>
+                <th>الاسم</th>
+                <th className="n">النسبة</th>
+                <th>الفئة</th>
+                <th>الحالة</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {list.data.map((t) => (
+                <tr key={t.id}>
+                  <td className="t-num">{t.code}</td>
+                  <td>{t.nameAr}</td>
+                  <td className="n t-num">{t.rate}%</td>
+                  <td>{CATEGORY[t.category]}</td>
+                  <td>
+                    <span className={`t-badge ${t.isActive ? 'is-ok' : 'is-bad'}`}>
+                      {t.isActive ? 'نشط' : 'موقوف'}
+                    </span>
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="t-btn t-btn-ghost t-btn-sm"
+                      onClick={() => setToggling(t)}
+                    >
+                      {t.isActive ? 'إيقاف' : 'تفعيل'}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {adding ? (
+        <Dialog
+          title="رمز ضريبة جديد"
+          onClose={() => setAdding(false)}
+          footer={
+            <>
+              <button type="button" className="t-btn t-btn-ghost" onClick={() => setAdding(false)}>
+                إلغاء
+              </button>
+              <button
+                type="submit"
+                form="tax-form"
+                className="t-btn t-btn-primary"
+                disabled={busy || !valid}
+              >
+                حفظ
+              </button>
+            </>
+          }
+        >
+          <Messages error={error} />
+          <Alert tone="info">النسبة لا تتغير بعد الحفظ: أضف رمزًا جديدًا وأوقف القديم.</Alert>
+          <form id="tax-form" onSubmit={save} style={fieldGrid}>
+            <Field
+              label="الرمز"
+              dir="ltr"
+              maxLength={40}
+              value={form.code}
+              onChange={(e) => setForm({ ...form, code: e.target.value })}
+            />
+            <Field
+              label="الاسم بالعربية"
+              maxLength={200}
+              value={form.nameAr}
+              onChange={(e) => setForm({ ...form, nameAr: e.target.value })}
+            />
+            <Field
+              label="الاسم بالإنجليزية"
+              dir="ltr"
+              maxLength={200}
+              value={form.nameEn}
+              onChange={(e) => setForm({ ...form, nameEn: e.target.value })}
+            />
+            <SelectField
+              label="الفئة"
+              value={form.category}
+              onChange={(e) => {
+                const category = e.target.value as TaxCode['category'];
+                setForm({ ...form, category, rate: category === 'S' ? form.rate : '0' });
+              }}
+            >
+              {Object.entries(CATEGORY).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </SelectField>
+            <Field
+              label="النسبة %"
+              dir="ltr"
+              inputMode="decimal"
+              value={form.rate}
+              error={form.rate && !rateOk ? 'نسبة غير صحيحة لهذه الفئة' : null}
+              onChange={(e) => setForm({ ...form, rate: latin(e.target.value) })}
+            />
+          </form>
+        </Dialog>
+      ) : null}
+      {toggling ? (
+        <ConfirmDialog
+          title={toggling.isActive ? 'إيقاف رمز الضريبة' : 'تفعيل رمز الضريبة'}
+          confirm={toggling.isActive ? 'إيقاف' : 'تفعيل'}
+          danger={toggling.isActive}
+          busy={busy}
+          onClose={() => setToggling(null)}
+          onConfirm={() => void toggle(toggling)}
+        >
+          {toggling.nameAr} ({toggling.rate}%)
+        </ConfirmDialog>
+      ) : null}
+    </section>
+  );
+}
+
+export default function SalesSettingsPage() {
+  const { access } = useSession();
+  if (!can(access, 'sales.settings.manage')) {
+    return <Alert tone="warn" title="ليست لديك صلاحية إعدادات المبيعات." />;
+  }
+  return (
+    <>
+      <div className="t-ph">
+        <h1>إعدادات المبيعات والضرائب</h1>
+      </div>
+      <PostingAccounts />
+      <TaxCodes />
+    </>
+  );
+}

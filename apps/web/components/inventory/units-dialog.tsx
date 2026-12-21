@@ -3,9 +3,8 @@
 import { compare } from '@trova/money';
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api';
-import { messageFor } from '../../lib/errors';
 import { Alert, Dialog, Loading } from '../ui';
-import { latin, PRICE_RE, type Item } from './common';
+import { latin, PRICE_RE, type Item, inventoryMessage } from './common';
 
 interface Row {
   key: number;
@@ -24,7 +23,7 @@ export function UnitsDialog({ item, onClose }: { item: Item; onClose: () => void
     let stop = false;
     api<{ unit: string; factor: string }[]>(`/v1/inventory/items/${item.id}/units`)
       .then((u) => !stop && setRows(u.map((r) => ({ key: nextKey++, ...r }))))
-      .catch((err) => !stop && setError(messageFor(err)));
+      .catch((err) => !stop && setError(inventoryMessage(err)));
     return () => {
       stop = true;
     };
@@ -49,7 +48,7 @@ export function UnitsDialog({ item, onClose }: { item: Item; onClose: () => void
       });
       onClose();
     } catch (err) {
-      setError(messageFor(err));
+      setError(inventoryMessage(err));
       setBusy(false);
     }
   }

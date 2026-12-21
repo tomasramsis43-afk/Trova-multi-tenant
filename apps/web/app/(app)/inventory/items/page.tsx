@@ -10,11 +10,11 @@ import {
   TRACKING,
   useLoad,
   type Item,
+  inventoryMessage,
 } from '../../../../components/inventory/common';
 import { Alert, Dialog, Empty, Field, Loading, SelectField } from '../../../../components/ui';
 import { UnitsDialog } from '../../../../components/inventory/units-dialog';
 import { api } from '../../../../lib/api';
-import { messageFor } from '../../../../lib/errors';
 import { formatAmount } from '../../../../lib/format';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
@@ -124,7 +124,7 @@ export default function ItemsPage() {
       setDialog(null);
       await list.reload();
     } catch (err) {
-      setDialogError(messageFor(err));
+      setDialogError(inventoryMessage(err));
     } finally {
       setBusy(false);
     }
@@ -140,7 +140,7 @@ export default function ItemsPage() {
       });
       await list.reload();
     } catch (err) {
-      setError(messageFor(err));
+      setError(inventoryMessage(err));
     } finally {
       setBusy(false);
       setToggling(null);

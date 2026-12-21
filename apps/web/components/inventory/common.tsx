@@ -3,10 +3,17 @@
 import { compare } from '@trova/money';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '../../lib/api';
+import { ApiError } from '../../lib/api';
 import { messageFor } from '../../lib/errors';
+import { INVENTORY_ERRORS } from '../../lib/messages/inventory';
 import { formatAmount } from '../../lib/format';
 import { useSession } from '../../lib/session';
 import { Dialog } from '../ui';
+
+/** Module wording first: the shared map lets another module's text win for the same code. */
+export function inventoryMessage(err: unknown): string {
+  return (err instanceof ApiError && INVENTORY_ERRORS[err.code]) || messageFor(err);
+}
 
 export interface Item {
   id: string;
@@ -124,7 +131,7 @@ export function useLoad<T>(path: string | null) {
       setData(res);
       setError(null);
     } catch (err) {
-      if (mine === latest.current) setError(messageFor(err));
+      if (mine === latest.current) setError(inventoryMessage(err));
     }
   }, [path]);
   useEffect(() => {
@@ -181,7 +188,7 @@ export function ItemFinder({
       else if (rows.length === 1) pick(rows[0]!);
       else setHits(rows);
     } catch (err) {
-      setError(messageFor(err));
+      setError(inventoryMessage(err));
     }
   }
 

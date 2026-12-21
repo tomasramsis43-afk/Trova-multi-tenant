@@ -1,0 +1,94 @@
+'use client';
+
+import Link from 'next/link';
+import { useState } from 'react';
+import { Messages, useLoad, useMoney } from '../../../../components/sales/common';
+import {
+  CUSTOMERS,
+  customerLabel,
+  useSearchList,
+  type Customer,
+  type ReceiptRow,
+} from '../../../../components/sales/data';
+import { Empty, Loading } from '../../../../components/ui';
+import { api } from '../../../../lib/api';
+import { formatDate } from '../../../../lib/format';
+import { can } from '../../../../lib/nav';
+import { useSession } from '../../../../lib/session';
+
+export default function ReceiptsPage() {
+  const { access } = useSession();
+  const { money } = useMoney();
+  const [customerId, setCustomerId] = useState('');
+  const customers = useSearchList<Customer>(CUSTOMERS);
+  const list = useLoad(() => {
+    const p = new URLSearchParams({ limit: '200' });
+    if (customerId) p.set('customerId', customerId);
+    return api<ReceiptRow[]>(`/v1/sales/receipts?${p}`);
+  }, customerId);
+
+  return (
+    <>
+      <div className="t-ph">
+        <h1>سندات القبض</h1>
+        {can(access, 'sales.receipts.create') ? (
+          <div className="t-row t-push">
+            <Link href="/sales/receipts/new" className="t-btn t-btn-primary">
+              سند قبض جديد
+            </Link>
+          </div>
+        ) : null}
+      </div>
+      <Messages error={list.error} />
+      <section className="t-panel">
+        <div className="t-panel-h">
+          <select
+            className="t-select"
+            aria-label="تصفية بالعميل"
+            value={customerId}
+            onChange={(e) => setCustomerId(e.target.value)}
+          >
+            <option value="">كل العملاء</option>
+            {customers.rows.map((c) => (
+              <option key={c.id} value={c.id}>
+                {customerLabel(c)}
+              </option>
+            ))}
+          </select>
+        </div>
+        {!list.data ? (
+          list.error ? null : (
+            <Loading />
+          )
+        ) : list.data.length === 0 ? (
+          <Empty title="لا توجد سندات قبض" icon="info" />
+        ) : (
+          <div className="t-tablewrap">
+            <table className="t-table">
+              <thead>
+                <tr>
+                  <th>الرقم</th>
+                  <th>العميل</th>
+                  <th>التاريخ</th>
+                  <th className="n">المبلغ</th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.data.map((r) => (
+                  <tr key={r.id}>
+                    <td className="t-num">
+                      <Link href={`/sales/receipts/${r.id}`}>{r.number}</Link>
+                    </td>
+                    <td>{customerLabel(customers.byId.get(r.customerId))}</td>
+                    <td className="t-num">{formatDate(r.date)}</td>
+                    <td className="n t-num">{money(r.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </>
+  );
+}

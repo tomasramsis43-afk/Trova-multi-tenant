@@ -12,10 +12,10 @@ import {
   useLoad,
   type Account,
   type Warehouse,
+  inventoryMessage,
 } from '../../../../components/inventory/common';
 import { Alert, Dialog, Empty, Field, Loading, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
-import { messageFor } from '../../../../lib/errors';
 import { formatDate } from '../../../../lib/format';
 import { today } from '../../../../lib/ledger';
 import { can } from '../../../../lib/nav';
@@ -66,7 +66,7 @@ function StartDialog({ warehouses, onClose }: { warehouses: Warehouse[]; onClose
       });
       router.push(`/inventory/counts/${r.id}`);
     } catch (err) {
-      setError(messageFor(err));
+      setError(inventoryMessage(err));
       setBusy(false);
     }
   }

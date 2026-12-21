@@ -1,0 +1,172 @@
+'use client';
+
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { compare, currencyDecimals, roundToCurrency } from '@trova/money';
+import { Alert, Dialog, Loading } from '../ui';
+import { ApiError, api } from '../../lib/api';
+import { messageFor } from '../../lib/errors';
+import { formatAmount } from '../../lib/format';
+import { PURCHASES_ERRORS } from '../../lib/messages/purchases';
+import { useSession } from '../../lib/session';
+import type { Account } from '../../lib/types';
+
+/** This module's own wording wins over the shared one for the same code. */
+export function errorText(err: unknown, own: Record<string, string> = PURCHASES_ERRORS): string {
+  return (err instanceof ApiError && own[err.code]) || messageFor(err);
+}
+
+/** Loads once per company and per `key`; `reload` runs it again. */
+export function useLoad<T>(load: () => Promise<T>, key = '', own?: Record<string, string>) {
+  const { access } = useSession();
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    let stop = false;
+    load().then(
+      (d) => {
+        if (stop) return;
+        setData(d);
+        setError(null);
+      },
+      (err) => {
+        if (!stop) setError(errorText(err, own));
+      },
+    );
+    return () => {
+      stop = true;
+    };
+    // `key` stands for everything `load` reads.
+  }, [key, tick, access.companyId]);
+  const reload = useCallback(() => setTick((t) => t + 1), []);
+  return { data, error, reload };
+}
+
+/** Loading or failure of a first load, with a way to try again. */
+export function Pending({ error, retry }: { error: string | null; retry: () => void }) {
+  if (!error) return <Loading />;
+  return (
+    <>
+      <Alert tone="bad" title={error} />
+      <button type="button" className="t-btn t-btn-secondary" onClick={retry}>
+        إعادة المحاولة
+      </button>
+    </>
+  );
+}
+
+export function ConfirmDialog({
+  title,
+  confirm,
+  danger,
+  busy,
+  onConfirm,
+  onClose,
+  children,
+}: {
+  title: string;
+  confirm: string;
+  danger?: boolean;
+  busy: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Dialog
+      title={title}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
+            تراجع
+          </button>
+          <button
+            type="button"
+            className={`t-btn ${danger ? 't-btn-danger' : 't-btn-primary'}`}
+            onClick={onConfirm}
+            disabled={busy}
+          >
+            {confirm}
+          </button>
+        </>
+      }
+    >
+      <p style={{ margin: 0 }}>{children}</p>
+    </Dialog>
+  );
+}
+
+export function DialogButtons({
+  onClose,
+  onSave,
+  disabled,
+  label = 'حفظ',
+}: {
+  onClose: () => void;
+  onSave: () => void;
+  disabled: boolean;
+  label?: string;
+}) {
+  return (
+    <>
+      <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
+        إلغاء
+      </button>
+      <button type="button" className="t-btn t-btn-primary" onClick={onSave} disabled={disabled}>
+        {label}
+      </button>
+    </>
+  );
+}
+
+export const grid = {
+  display: 'grid',
+  gap: 12,
+  gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+} as const;
+
+export const isQty = (v: string) => /^\d{1,12}(\.\d{1,4})?$/.test(v);
+export const isPrice = (v: string) => /^\d{1,12}(\.\d{1,6})?$/.test(v);
+export const isDecimal = (v: string) => /^\d{1,14}(\.\d{1,6})?$/.test(v);
+export const positive = (v: string) => isDecimal(v) && compare(v, '0') > 0;
+/** No more decimals than the currency has, as the server requires of money received or paid. */
+export const exact = (v: string, currency: string) =>
+  isDecimal(v) && compare(v, roundToCurrency(v, currency)) === 0;
+
+export function money(value: string, currency: string): string {
+  return formatAmount(value, currencyDecimals(currency));
+}
+
+export const DOC_STATUS: Record<string, { text: string; tone: string }> = {
+  draft: { text: 'مسودة', tone: '' },
+  pending_approval: { text: 'بانتظار الموافقة', tone: 'is-warn' },
+  posted: { text: 'مرحّل', tone: 'is-ok' },
+  rejected: { text: 'مرفوض', tone: 'is-bad' },
+};
+
+export function StatusBadge({ status }: { status: string }) {
+  const s = DOC_STATUS[status] ?? { text: status, tone: '' };
+  return <span className={`t-badge ${s.tone}`}>{s.text}</span>;
+}
+
+/** Accounts a person may pick: live, postable, not fed by documents. */
+export async function loadAccounts(): Promise<Account[]> {
+  const list = await api<Account[]>('/v1/accounting/accounts');
+  return list.filter((a) => a.isPostable && a.isActive && !a.controlKind);
+}
+
+export function AccountOptions({ accounts, types }: { accounts: Account[]; types?: string[] }) {
+  return (
+    <>
+      <option value="">اختر حسابًا</option>
+      {accounts
+        .filter((a) => !types || types.includes(a.type))
+        .map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.code} {a.nameAr}
+          </option>
+        ))}
+    </>
+  );
+}

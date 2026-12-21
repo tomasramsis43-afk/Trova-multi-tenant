@@ -1252,7 +1252,8 @@
 @media print {
   .t-dockzone,
   .t-top .t-ctx,
-  .t-sync {
+  .t-sync,
+  .t-pagehead button {
     display: none !important;
   }
 }
