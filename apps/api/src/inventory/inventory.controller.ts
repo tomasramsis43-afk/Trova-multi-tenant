@@ -87,6 +87,9 @@ const MovesQuery = z.strictObject({
   warehouseId: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
+const SlowQuery = z.strictObject({
+  days: z.coerce.number().int().min(1).max(3650).default(90),
+});
 const ItemsQuery = z.strictObject({
   q: z.string().trim().min(1).max(100).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -415,8 +418,70 @@ export class InventoryController {
   async valuation(@Req() req: AuthzRequest) {
     return this.inTenant(req, async (tx) => {
       const rows = await tx.stockBalance.findMany({ select: { value: true } });
-      return { total: rows.reduce((s, r) => add(s, r.value.toString()), '0') };
+      const [ledger] = await tx.$queryRaw<{ total: string }[]>`
+        SELECT COALESCE(sum(l.debit_base - l.credit_base), 0)::text AS total
+          FROM journal_lines l
+          JOIN journal_entries e ON e.tenant_id = l.tenant_id AND e.id = l.entry_id
+          JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+         WHERE e.status <> 'draft' AND a.control_kind = 'inventory'`;
+      return {
+        total: rows.reduce((s, r) => add(s, r.value.toString()), '0'),
+        ledger: ledger!.total,
+      };
     });
+  }
+
+  /** Active items whose quantity across all warehouses is at or under the reorder level. */
+  @Get('reports/low-stock')
+  @RequirePermission('inventory.stock.view')
+  async lowStock(@Req() req: AuthzRequest) {
+    return this.inTenant(
+      req,
+      (tx) => tx.$queryRaw<{ itemId: string; sku: string; qty: string; reorderLevel: string }[]>`
+        SELECT i.id AS "itemId", i.sku, COALESCE(sum(b.qty), 0)::text AS qty,
+               i.reorder_level::text AS "reorderLevel"
+          FROM items i
+          LEFT JOIN stock_balances b ON b.tenant_id = i.tenant_id AND b.item_id = i.id
+         WHERE i.is_active AND i.is_stocked AND i.reorder_level IS NOT NULL
+         GROUP BY i.id
+        HAVING COALESCE(sum(b.qty), 0) <= i.reorder_level
+         ORDER BY i.sku`,
+    );
+  }
+
+  /** Stock on hand that nothing has been sold or used from in the last `days` days. */
+  @Get('reports/slow-moving')
+  @RequirePermission('inventory.stock.view')
+  async slowMoving(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(SlowQuery)) q: z.infer<typeof SlowQuery>,
+  ) {
+    return this.inTenant(
+      req,
+      (tx) => tx.$queryRaw<
+        {
+          itemId: string;
+          warehouseId: string;
+          qty: string;
+          value: string;
+          lastOut: string | null;
+        }[]
+      >`
+        SELECT b.item_id AS "itemId", b.warehouse_id AS "warehouseId", b.qty::text AS qty,
+               b.value::text AS value,
+               max(m.date) FILTER (WHERE m.kind IN ('sale_issue', 'internal_use'))::text AS "lastOut"
+          FROM stock_balances b
+          LEFT JOIN stock_moves m
+            ON m.tenant_id = b.tenant_id AND m.item_id = b.item_id
+           AND m.warehouse_id = b.warehouse_id
+         WHERE b.qty > 0
+         GROUP BY b.tenant_id, b.item_id, b.warehouse_id
+        HAVING COALESCE(
+                 max(m.date) FILTER (WHERE m.kind IN ('sale_issue', 'internal_use')),
+                 min(m.date)
+               ) < CURRENT_DATE - ${q.days}::int
+         ORDER BY b.value DESC`,
+    );
   }
 
   @Get('moves')

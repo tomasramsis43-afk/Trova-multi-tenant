@@ -644,3 +644,25 @@ describe('stock counts', () => {
     await complete(c, dropped).expect(409);
   });
 });
+
+describe('inventory reports', () => {
+  it('lists low and idle stock and puts the valuation next to the ledger', async () => {
+    const c = await company();
+    await send(c.o.s, 'patch', `/v1/inventory/items/${c.itemA}`, { reorderLevel: '10' }).expect(
+      200,
+    );
+    await send(c.o.s, 'patch', `/v1/inventory/items/${c.itemB}`, { reorderLevel: '1' }).expect(200);
+    // Books open in 2027; a receipt that early is never older than `days` against today.
+    const d = await send(c.o.s, 'post', '/v1/inventory/adjustments', body(c)).expect(201);
+    await send(c.o.s, 'post', `/v1/inventory/adjustments/${d.body.id}/post`).expect(200);
+
+    const low = (await get(c.o.s, '/v1/inventory/reports/low-stock').expect(200)).body;
+    expect(low.map((r: { itemId: string }) => r.itemId)).toEqual([c.itemA]);
+
+    const idle = await get(c.o.s, '/v1/inventory/reports/slow-moving?days=1').expect(200);
+    expect(idle.body).toEqual([]);
+
+    const v = (await get(c.o.s, '/v1/inventory/valuation').expect(200)).body;
+    expect(Number(v.ledger)).toBe(Number(v.total));
+  });
+});
