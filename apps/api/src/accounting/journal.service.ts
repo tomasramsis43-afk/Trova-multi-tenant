@@ -20,7 +20,7 @@ export interface LineInput {
   fxRate?: string;
   costCenterId?: string;
   description?: string;
-  partyType?: 'customer';
+  partyType?: 'customer' | 'supplier';
   partyId?: string;
 }
 
