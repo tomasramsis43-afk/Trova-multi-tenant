@@ -11,5 +11,6 @@ import { AccountingReportsController } from './reports.controller.js';
   imports: [AuthModule, ApprovalsModule],
   controllers: [AccountingController, AccountingReportsController],
   providers: [JournalService, AuthzService, PermissionGuard],
+  exports: [JournalService],
 })
 export class AccountingModule {}

@@ -86,6 +86,44 @@ export class JournalService implements OnModuleInit {
     return entry;
   }
 
+  /**
+   * An entry written by a document (stock adjustment, invoice ...) rather than by hand:
+   * created and posted in one step, control accounts allowed, closed periods still refused.
+   */
+  async postSystemEntry(
+    tx: TenantTx,
+    ctx: Ctx,
+    input: EntryInput & { sourceType: string; sourceId: string },
+  ): Promise<{ id: string; number: string }> {
+    const lines = await this.buildLines(tx, ctx.tenantId, input.lines, input.date);
+    await this.checkBranch(tx, input.branchId);
+    const entry = await tx.journalEntry.create({
+      data: {
+        tenantId: ctx.tenantId,
+        branchId: input.branchId,
+        date: input.date,
+        sourceType: input.sourceType,
+        sourceId: input.sourceId,
+        memo: input.memo ?? null,
+        createdBy: ctx.userId,
+      },
+      select: { id: true },
+    });
+    await tx.journalLine.createMany({
+      data: lines.map((l, i) => ({
+        ...l,
+        tenantId: ctx.tenantId,
+        entryId: entry.id,
+        lineNo: i + 1,
+      })),
+    });
+    const number = await this.post(tx, ctx, entry.id, {
+      allowSoftClosed: false,
+      allowControl: true,
+    });
+    return { id: entry.id, number };
+  }
+
   async replaceDraft(tx: TenantTx, ctx: Ctx, id: string, input: EntryInput): Promise<void> {
     await this.editableDraft(tx, id);
     const lines = await this.buildLines(tx, ctx.tenantId, input.lines, input.date);

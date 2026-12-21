@@ -143,6 +143,24 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'View stock balances and moves',
   },
   {
+    key: 'inventory.adjustments.view',
+    module: 'inventory',
+    nameAr: 'عرض تسويات المخزون',
+    nameEn: 'View stock adjustments',
+  },
+  {
+    key: 'inventory.adjustments.create',
+    module: 'inventory',
+    nameAr: 'إنشاء تسويات المخزون',
+    nameEn: 'Create stock adjustments',
+  },
+  {
+    key: 'inventory.adjustments.post',
+    module: 'inventory',
+    nameAr: 'ترحيل تسويات المخزون',
+    nameEn: 'Post stock adjustments',
+  },
+  {
     key: 'inventory.settings.manage',
     module: 'inventory',
     nameAr: 'إعدادات المخزون (طريقة التكلفة والرصيد السالب)',
