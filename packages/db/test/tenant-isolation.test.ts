@@ -213,4 +213,54 @@ describe('tenant isolation (RLS)', () => {
       withTenant(prisma, A, (tx) => tx.auditLog.deleteMany({ where: { tenantId: A } })),
     ).rejects.toThrow();
   });
+
+  it('roles, role permissions and invitations stay inside their company', async () => {
+    const roleA = await withTenant(prisma, A, (tx) =>
+      tx.role.create({
+        data: { tenantId: A, key: 'clerk', nameAr: 'كاتب', nameEn: 'Clerk' },
+        select: { id: true },
+      }),
+    );
+    await withTenant(prisma, A, (tx) =>
+      tx.rolePermission.create({
+        data: { tenantId: A, roleId: roleA.id, permissionKey: 'branches.view' },
+      }),
+    );
+    await withTenant(prisma, A, (tx) =>
+      tx.invitation.create({
+        data: {
+          tenantId: A,
+          email: 'a-invite@example.com',
+          roleId: roleA.id,
+          tokenHash: 'a'.repeat(64),
+          invitedBy: randomUUID(),
+          expiresAt: new Date(Date.now() + 60_000),
+        },
+        select: { id: true },
+      }),
+    );
+
+    const seenByB = await withTenant(prisma, B, async (tx) => ({
+      roles: await tx.role.count(),
+      perms: await tx.rolePermission.count(),
+      invites: await tx.invitation.count(),
+    }));
+    expect(seenByB).toEqual({ roles: 0, perms: 0, invites: 0 });
+
+    // B cannot attach A's role to anything in B: the composite key ties a role to its company.
+    await expect(
+      withTenant(prisma, B, (tx) =>
+        tx.rolePermission.create({ data: { tenantId: B, roleId: roleA.id, permissionKey: 'x' } }),
+      ),
+    ).rejects.toThrow();
+    // Nor write a row tagged with A's id.
+    await expect(
+      withTenant(prisma, B, (tx) =>
+        tx.role.create({
+          data: { tenantId: A, key: 'evil', nameAr: 'x', nameEn: 'x' },
+          select: { id: true },
+        }),
+      ),
+    ).rejects.toThrow();
+  });
 });
