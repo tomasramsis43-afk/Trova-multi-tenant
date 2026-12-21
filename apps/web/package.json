@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@trova/money": "workspace:*",
     "next": "16.5.3",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
