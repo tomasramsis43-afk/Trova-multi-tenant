@@ -431,3 +431,43 @@ describe('receipts', () => {
     expect((await c.pay(c.receipt('1.005'))).body.code).toBe('AMOUNT_INVALID');
   });
 });
+
+describe('receipt reversal and advances', () => {
+  it('an advance is allocated later, and a reversal reopens the invoice once', async () => {
+    const c = await setup();
+    const invoiceId = await c.draft(c.invoice('4'));
+    await send(c.s, 'post', `/v1/sales/invoices/${invoiceId}/post`).expect(200);
+    const receipt = (
+      await send(c.s, 'post', '/v1/sales/receipts', {
+        requestId: crypto.randomUUID(),
+        customerId: c.customer,
+        branchId: c.branch,
+        accountId: c.acc['1101'],
+        date: '2027-01-15',
+        amount: '100',
+      }).expect(201)
+    ).body.id;
+    const open = async () =>
+      (await get(c.s, `/v1/sales/receipts/open-invoices?customerId=${c.customer}`).expect(200))
+        .body as { open: string }[];
+    const allocate = (amount: string) =>
+      send(c.s, 'post', `/v1/sales/receipts/${receipt}/allocations`, {
+        allocations: [{ invoiceId, amount }],
+      });
+    await allocate('92').expect(200);
+    expect(await open()).toEqual([]);
+    expect((await allocate('1')).body.code).toBe('ALREADY_ALLOCATED');
+
+    const reverse = () =>
+      send(c.s, 'post', `/v1/sales/receipts/${receipt}/reverse`, {
+        date: '2027-01-20',
+        reason: 'Bounced cheque',
+      });
+    await reverse().expect(200);
+    expect(await open()).toMatchObject([{ open: '92' }]);
+    expect(await closing(c, '1101')).toBe('0.00');
+    expect(await closing(c, '1103')).toBe('92.00');
+    expect((await reverse()).body.code).toBe('RECEIPT_REVERSED');
+    expect((await allocate('1')).body.code).toBe('RECEIPT_REVERSED');
+  });
+});
