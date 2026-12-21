@@ -14,6 +14,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 import NewJournalPage from '../app/(app)/accounting/journal/new/page';
+import PoliciesPage from '../app/(app)/settings/approval-policies/page';
 import ApprovalsPage from '../app/(app)/approvals/page';
 import LoginPage from '../app/(public)/login/page';
 import { Dock } from '../components/shell/dock';
@@ -289,6 +290,59 @@ describe('journal editor', () => {
         { accountId: 'a1', debit: '100.50' },
         { accountId: 'a2', credit: '100.5' },
       ],
+    });
+  });
+});
+
+describe('approval policies', () => {
+  it('sends the amount condition and levels without level numbers', async () => {
+    replies['GET /v1/me'] = { status: 200, body: ME };
+    replies['GET /v1/me/access'] = { status: 200, body: { access: ACCESS } };
+    replies['GET /v1/approval-policies'] = { status: 200, body: [] };
+    replies['GET /v1/approval-doc-types'] = {
+      status: 200,
+      body: [{ key: 'accounting.journal', module: 'accounting', nameAr: 'قيد يومية', nameEn: 'J' }],
+    };
+    replies['GET /v1/roles'] = {
+      status: 200,
+      body: [
+        {
+          id: 'r1',
+          key: 'acc',
+          nameAr: 'محاسب',
+          nameEn: 'Acc',
+          isSystem: false,
+          permissions: [],
+          memberCount: 0,
+        },
+      ],
+    };
+    replies['GET /v1/members'] = { status: 200, body: [] };
+    replies['POST /v1/approval-policies'] = { status: 201, body: {} };
+    render(
+      <SessionProvider fallback={<p>loading</p>} failed={() => <p>failed</p>}>
+        <PoliciesPage />
+      </SessionProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'سياسة جديدة' }));
+    const dialog = screen.getByRole('dialog');
+    const save = within(dialog).getByRole('button', { name: 'حفظ' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText('اسم السياسة'), { target: { value: 'كبيرة' } });
+    fireEvent.change(within(dialog).getByLabelText('المبلغ'), { target: { value: '5000' } });
+    fireEvent.change(within(dialog).getByLabelText('المعتمد، المرحلة 1'), {
+      target: { value: 'r1' },
+    });
+    expect(save.disabled).toBe(false);
+    fireEvent.click(save);
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
+      docType: 'accounting.journal',
+      name: 'كبيرة',
+      priority: 100,
+      isActive: true,
+      conditions: [{ field: 'amount', op: 'gte', value: '5000' }],
+      levels: [{ approverType: 'role', approverId: 'r1', minApprovals: 1 }],
     });
   });
 });

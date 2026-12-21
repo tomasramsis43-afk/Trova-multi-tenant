@@ -260,3 +260,34 @@ export interface SubscriptionView {
   modules: string[];
   history: { action: string; toStatus: string; periodEnd: string | null; at: string }[];
 }
+
+export interface DocTypeDef {
+  key: string;
+  module: string;
+  nameAr: string;
+  nameEn: string;
+}
+
+export type PolicyCondition =
+  | { field: 'amount'; op: 'gt' | 'gte' | 'lt' | 'lte' | 'eq'; value: string }
+  | { field: 'currency'; op: 'in'; value: string[] }
+  | { field: 'branchId'; op: 'in'; value: string[] };
+
+export interface PolicyView {
+  id: string;
+  docType: string;
+  name: string;
+  priority: number;
+  conditions: PolicyCondition[];
+  isActive: boolean;
+  version: number;
+  levels: ApprovalLevel[];
+}
+
+export interface DelegationView {
+  id: string;
+  fromUser: string;
+  toUser: string;
+  startsAt: string;
+  endsAt: string;
+}
