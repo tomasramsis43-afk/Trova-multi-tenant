@@ -36,3 +36,7 @@ Thumbs.db
 # Prisma
 prisma/*.db
 prisma/*.db-journal
+
+# Generated Prisma client
+packages/db/src/generated/
+next-env.d.ts

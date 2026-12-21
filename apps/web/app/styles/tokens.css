@@ -1,0 +1,63 @@
+/* Trova design tokens — same palette as the Hospital system (owner's decision, 2026-12-20).
+   Source: Hospital apps/web/assets/css/tokens.css. Full table: docs/DESIGN_SYSTEM.md. */
+:root {
+  --color-bg: #f5f5f7;
+  --color-surface: #ffffff;
+  --color-surface-soft: #f5f5f7;
+  --color-surface-tint: #ececf0;
+  --color-text-primary: #1d1d1f;
+  --color-text-secondary: #3a3a3c;
+  --color-text-muted: #55555a;
+  --color-border: #e5e5ea;
+  --color-border-strong: #d2d2d7;
+  --color-accent: #0a63d1;
+  --color-accent-soft: #e6f0fd;
+  --color-success: #1b6b34;
+  --color-warning: #8a4b00;
+  --color-danger: #a4161a;
+  --color-success-soft: #e6f5ea;
+  --color-warning-soft: #fff1e0;
+  --color-danger-soft: #fdecec;
+  --color-on-accent: #ffffff;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-pill: 999px;
+
+  --font-ar: 'Almarai', -apple-system, BlinkMacSystemFont, 'Segoe UI', Tahoma, sans-serif;
+  --font-en: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
+  --font-family: var(--font-ar);
+}
+
+:root[lang='en'] {
+  --font-family: var(--font-en);
+}
+
+[data-theme='dark'] {
+  --color-bg: #1e1e20;
+  --color-surface: #2a2a2d;
+  --color-surface-soft: #232326;
+  --color-surface-tint: #343438;
+  --color-text-primary: #f5f5f7;
+  --color-text-secondary: #d1d1d6;
+  --color-text-muted: #b4b4ba;
+  --color-border: #3a3a3e;
+  --color-border-strong: #4a4a50;
+  --color-accent: #4da3ff;
+  --color-accent-soft: #14304f;
+  --color-success: #5fd07f;
+  --color-warning: #ffb454;
+  --color-danger: #ff7a73;
+  --color-success-soft: #173324;
+  --color-warning-soft: #3a2a12;
+  --color-danger-soft: #3d1b1c;
+}

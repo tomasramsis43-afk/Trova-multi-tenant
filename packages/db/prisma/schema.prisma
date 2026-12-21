@@ -1,0 +1,120 @@
+// Trova — core platform schema (Phase B foundation).
+// Conventions: docs/DATABASE_SCHEMA.md. Tenant isolation: docs/MULTI_TENANCY.md.
+// Every tenant-owned table has tenant_id and a Postgres RLS policy
+// (see the *_rls migration). Never add a tenant table without its policy.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TenantStatus {
+  trialing
+  active
+  suspended
+  pending_deletion
+  deleted
+}
+
+enum MembershipStatus {
+  invited
+  active
+  disabled
+}
+
+enum UserStatus {
+  active
+  disabled
+}
+
+model Tenant {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  legalName      String       @map("legal_name")
+  tradeName      String?      @map("trade_name")
+  countryCode    String       @map("country_code") @db.Char(2)
+  baseCurrency   String       @map("base_currency") @db.Char(3)
+  timezone       String
+  defaultLocale  String       @default("ar") @map("default_locale")
+  vatNumber      String?      @map("vat_number")
+  crNumber       String?      @map("cr_number")
+  sector         String?
+  status         TenantStatus @default(trialing)
+  cell           String       @default("default")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  branches    Branch[]
+  memberships Membership[]
+
+  @@map("tenants")
+}
+
+model Branch {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  code      String
+  nameAr    String   @map("name_ar")
+  nameEn    String   @map("name_en")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version   Int      @default(1)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("branches")
+}
+
+model User {
+  id              String     @id @default(uuid(7)) @db.Uuid
+  email           String     @unique
+  phone           String?
+  passwordHash    String     @map("password_hash")
+  emailVerifiedAt DateTime?  @map("email_verified_at") @db.Timestamptz(6)
+  status          UserStatus @default(active)
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  memberships Membership[]
+
+  @@map("users")
+}
+
+model Membership {
+  id        String           @id @default(uuid(7)) @db.Uuid
+  tenantId  String           @map("tenant_id") @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  status    MembershipStatus @default(invited)
+  joinedAt  DateTime?        @map("joined_at") @db.Timestamptz(6)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, userId])
+  @@index([userId])
+  @@map("memberships")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String?  @map("tenant_id") @db.Uuid
+  actorId   String?  @map("actor_id") @db.Uuid
+  actorType String   @map("actor_type")
+  action    String
+  entity    String
+  entityId  String?  @map("entity_id")
+  before    Json?
+  after     Json?
+  at        DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([tenantId, at])
+  @@map("audit_logs")
+}
