@@ -7,3 +7,4 @@ export {
   type RequestContext,
 } from './tenant.js';
 export { PrismaClient, Prisma } from './generated/prisma/client.js';
+export * from './generated/prisma/enums.js';

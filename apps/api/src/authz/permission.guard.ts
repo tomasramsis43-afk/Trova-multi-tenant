@@ -101,7 +101,10 @@ export class PermissionGuard implements CanActivate {
     ) {
       throw new ForbiddenException({ code: 'SUBSCRIPTION_INACTIVE', status });
     }
-    const moduleKey = this.reflector.get<string>(MODULE, handler);
+    const moduleKey = this.reflector.getAllAndOverride<string | undefined>(MODULE, [
+      handler,
+      context.getClass(),
+    ]);
     if (moduleKey && !access.modules.has(moduleKey)) {
       throw new ForbiddenException({ code: 'MODULE_DISABLED', module: moduleKey });
     }
