@@ -1,0 +1,34 @@
+name: strix-security-scan
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    # Findings appear in the job log, so never run while the repo is public.
+    # Fork PRs get no secrets, so they are skipped.
+    if: >-
+      github.event.repository.private &&
+      (github.event_name == 'workflow_dispatch' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Strix
+        run: curl -sSL https://strix.ai/install | bash
+
+      - name: Run Strix
+        env:
+          STRIX_LLM: anthropic/claude-sonnet-5-5
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          SCAN_MODE: ${{ github.event_name == 'pull_request' && 'quick' || 'standard' }}
+        run: strix -n -t ./ --scan-mode "$SCAN_MODE"
