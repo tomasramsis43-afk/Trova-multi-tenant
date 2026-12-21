@@ -1,5 +1,6 @@
 import {
   Body,
+  BadRequestException,
   ConflictException,
   Controller,
   Get,
@@ -54,6 +55,12 @@ const ItemBody = z.strictObject({
   isStocked: z.boolean().default(true),
   tracking: z.enum(['none', 'batch', 'serial']).default('none'),
   reorderLevel: qty.nullable().default(null),
+  salePrice: z
+    .string()
+    .regex(/^\d{1,14}(\.\d{1,6})?$/)
+    .nullable()
+    .default(null),
+  saleTaxCodeId: z.string().uuid().nullable().default(null),
 });
 const ItemPatch = z.strictObject({
   tracking: z.enum(['none', 'batch', 'serial']).optional(),
@@ -61,6 +68,12 @@ const ItemPatch = z.strictObject({
   nameAr: z.string().trim().min(1).max(200).optional(),
   nameEn: z.string().trim().min(1).max(200).optional(),
   reorderLevel: qty.nullable().optional(),
+  salePrice: z
+    .string()
+    .regex(/^\d{1,14}(\.\d{1,6})?$/)
+    .nullable()
+    .optional(),
+  saleTaxCodeId: z.string().uuid().nullable().optional(),
   isActive: z.boolean().optional(),
 });
 const UnitsBody = z.strictObject({
@@ -245,6 +258,12 @@ export class InventoryController {
 
   // ---------- items ----------
 
+  private async assertTaxCode(tx: TenantTx, id: string | null | undefined) {
+    if (id && !(await tx.taxCode.findFirst({ where: { id, isActive: true } }))) {
+      throw new BadRequestException({ code: 'TAX_CODE_NOT_FOUND' });
+    }
+  }
+
   @Get('items')
   @RequirePermission('inventory.items.view')
   async items(
@@ -273,6 +292,8 @@ export class InventoryController {
           isStocked: true,
           tracking: true,
           reorderLevel: true,
+          salePrice: true,
+          saleTaxCodeId: true,
           isActive: true,
         },
         orderBy: { sku: 'asc' },
@@ -299,6 +320,7 @@ export class InventoryController {
       ) {
         throw new ConflictException({ code: 'BARCODE_TAKEN' });
       }
+      await this.assertTaxCode(tx, body.saleTaxCodeId);
       const item = await tx.item.create({
         data: { tenantId, ...body },
         select: { id: true, sku: true },
@@ -326,6 +348,7 @@ export class InventoryController {
       if (!(await tx.item.findUnique({ where: { id }, select: { id: true } }))) {
         throw new NotFoundException({ code: 'ITEM_NOT_FOUND' });
       }
+      await this.assertTaxCode(tx, body.saleTaxCodeId);
       if (body.tracking !== undefined) {
         const item = await tx.item.findUniqueOrThrow({
           where: { id },

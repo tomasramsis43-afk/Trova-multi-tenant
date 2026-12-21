@@ -130,6 +130,40 @@ export class PosController {
     });
   }
 
+  /** What a device keeps locally to sell offline. Prices are before tax. */
+  @Get('catalog')
+  @RequirePermission('pos.sales.create')
+  catalog(@Req() req: AuthzRequest) {
+    return this.inTenant(req, async (tx) => {
+      const items = await tx.item.findMany({
+        // Lot and serial items cannot be sold at the POS yet.
+        where: {
+          isActive: true,
+          tracking: 'none',
+          salePrice: { not: null },
+          saleTaxCode: { is: { isActive: true } },
+        },
+        select: {
+          id: true,
+          sku: true,
+          barcode: true,
+          nameAr: true,
+          nameEn: true,
+          baseUnit: true,
+          salePrice: true,
+          saleTaxCode: { select: { id: true, rate: true } },
+        },
+        orderBy: { sku: 'asc' },
+      });
+      return items.map(({ salePrice, saleTaxCode, ...item }) => ({
+        ...item,
+        unitPrice: salePrice!.toFixed(),
+        taxCodeId: saleTaxCode!.id,
+        taxRate: saleTaxCode!.rate.toFixed(),
+      }));
+    });
+  }
+
   /** Where the chain stands, so a device that lost its storage can carry on. */
   @Get('devices/:id/state')
   @RequirePermission('pos.sales.create')
