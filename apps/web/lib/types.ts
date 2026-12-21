@@ -160,3 +160,103 @@ export interface ApprovalDetail extends ApprovalRequest {
     at: string;
   }[];
 }
+
+export interface PermissionDef {
+  key: string;
+  module: string;
+  nameAr: string;
+  nameEn: string;
+}
+
+export interface RoleView {
+  id: string;
+  key: string;
+  nameAr: string;
+  nameEn: string;
+  isSystem: boolean;
+  permissions: string[];
+  memberCount: number;
+}
+
+export interface MemberView {
+  id: string;
+  userId: string;
+  email: string;
+  status: string;
+  joinedAt: string | null;
+  roles: {
+    roleId: string;
+    roleKey: string;
+    scopeType: 'tenant' | 'branch';
+    scopeId: string | null;
+  }[];
+}
+
+export interface InvitationView {
+  id: string;
+  email: string;
+  roleId: string;
+  scopeType: string;
+  scopeId: string | null;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface CompanyView {
+  id: string;
+  legalName: string;
+  tradeName: string | null;
+  countryCode: string;
+  baseCurrency: string;
+  timezone: string;
+  defaultLocale: 'ar' | 'en';
+  vatNumber: string | null;
+  crNumber: string | null;
+  sector: string | null;
+}
+
+export interface BranchView {
+  id: string;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  isActive: boolean;
+  version: number;
+}
+
+export interface AuditRow {
+  id: string;
+  at: string;
+  action: string;
+  entity: string;
+  entityId: string | null;
+  actorId: string | null;
+  actorEmail: string | null;
+  before: unknown;
+  after: unknown;
+}
+
+export interface PlanView {
+  id: string;
+  key: string;
+  nameAr: string;
+  nameEn: string;
+  currency: string;
+  basePrice: string;
+  perUserPrice: string;
+  includedUsers: number;
+  maxUsers: number | null;
+  billingInterval: string;
+}
+
+export interface SubscriptionView {
+  status: string;
+  trialEndsAt: string | null;
+  currentPeriodEnd: string | null;
+  deletionDueAt: string | null;
+  plan: PlanView | null;
+  userLimit: number | null;
+  activeUsers: number;
+  modules: string[];
+  history: { action: string; toStatus: string; periodEnd: string | null; at: string }[];
+}

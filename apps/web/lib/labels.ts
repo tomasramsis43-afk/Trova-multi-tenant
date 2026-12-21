@@ -36,3 +36,31 @@ export const DOC_TYPE: Record<string, string> = {
   'inventory.adjustment': 'تسوية مخزون',
   'fixed_assets.disposal': 'استبعاد أصل',
 };
+
+export const MEMBER_STATUS: Record<string, { text: string; tone: string }> = {
+  active: { text: 'نشط', tone: 'is-ok' },
+  disabled: { text: 'موقوف', tone: 'is-bad' },
+  invited: { text: 'مدعو', tone: 'is-info' },
+};
+
+export const MODULE_NAME: Record<string, string> = {
+  core: 'النواة',
+  accounting: 'المحاسبة',
+  sales: 'المبيعات',
+  purchases: 'المشتريات',
+  inventory: 'المخزون',
+  pos: 'نقاط البيع',
+  fixed_assets: 'الأصول الثابتة',
+  approvals: 'الموافقات',
+  e_invoicing: 'الفوترة الإلكترونية',
+};
+
+export const SUBSCRIPTION_STATUS: Record<string, { text: string; tone: string }> = {
+  trialing: { text: 'فترة تجريبية', tone: 'is-info' },
+  active: { text: 'نشط', tone: 'is-ok' },
+  past_due: { text: 'متأخر السداد', tone: 'is-warn' },
+  suspended: { text: 'متوقف', tone: 'is-bad' },
+  cancelled: { text: 'ملغي', tone: 'is-bad' },
+};
+
+export const BILLING_INTERVAL: Record<string, string> = { month: 'شهريًا', year: 'سنويًا' };
