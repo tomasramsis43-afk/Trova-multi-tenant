@@ -112,6 +112,42 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameAr: 'عرض التقارير المحاسبية',
     nameEn: 'View accounting reports',
   },
+  {
+    key: 'inventory.items.view',
+    module: 'inventory',
+    nameAr: 'عرض الأصناف',
+    nameEn: 'View items',
+  },
+  {
+    key: 'inventory.items.manage',
+    module: 'inventory',
+    nameAr: 'إدارة الأصناف',
+    nameEn: 'Manage items',
+  },
+  {
+    key: 'inventory.warehouses.view',
+    module: 'inventory',
+    nameAr: 'عرض المستودعات',
+    nameEn: 'View warehouses',
+  },
+  {
+    key: 'inventory.warehouses.manage',
+    module: 'inventory',
+    nameAr: 'إدارة المستودعات',
+    nameEn: 'Manage warehouses',
+  },
+  {
+    key: 'inventory.stock.view',
+    module: 'inventory',
+    nameAr: 'عرض أرصدة المخزون وحركاته',
+    nameEn: 'View stock balances and moves',
+  },
+  {
+    key: 'inventory.settings.manage',
+    module: 'inventory',
+    nameAr: 'إعدادات المخزون (طريقة التكلفة والرصيد السالب)',
+    nameEn: 'Inventory settings (costing method, negative stock)',
+  },
 ] as const;
 
 export const PERMISSION_KEYS = new Set(PERMISSIONS.map((p) => p.key));
