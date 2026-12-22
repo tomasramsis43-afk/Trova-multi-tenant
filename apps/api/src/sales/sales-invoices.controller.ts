@@ -58,6 +58,7 @@ const ListQuery = z.strictObject({
   status: z.enum(['draft', 'pending_approval', 'posted', 'rejected']).optional(),
   customerId: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
 
 @Controller('sales/invoices')
@@ -102,8 +103,9 @@ export class SalesInvoicesController {
           customerId: true,
           total: true,
         },
-        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
         take: q.limit,
+        skip: q.offset,
       }),
     );
     return rows.map((r) => ({

@@ -23,6 +23,7 @@ import { api } from '../../../../lib/api';
 import { formatDate } from '../../../../lib/format';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { MoreRows, useMore } from '../../../../components/paged';
 
 type Kind = 'quote' | 'order';
 
@@ -33,12 +34,15 @@ function Orders() {
   const [kind, setKind] = useState<Kind>(initial);
   const [status, setStatus] = useState('');
   const customers = useSearchList<Customer>(CUSTOMERS);
-  const list = useLoad(async () => {
+  const fetchRows = (offset = 0) => {
     const p = new URLSearchParams({ limit: '200' });
     if (status) p.set('status', status);
-    return { kind, rows: await api<ListRow[]>(`${DOC_KIND[kind].api}?${p}`) };
-  }, `${kind}|${status}`);
-  const rows = list.data?.kind === kind ? list.data.rows : null;
+    if (offset) p.set('offset', String(offset));
+    return api<ListRow[]>(`${DOC_KIND[kind].api}?${p}`);
+  };
+  const list = useLoad(async () => ({ kind, rows: await fetchRows() }), `${kind}|${status}`);
+  const older = useMore(list.data?.kind === kind ? list.data.rows : null, fetchRows);
+  const rows = older.rows;
 
   return (
     <>
@@ -115,6 +119,7 @@ function Orders() {
             </table>
           </div>
         )}
+        <MoreRows list={older} />
       </section>
     </>
   );

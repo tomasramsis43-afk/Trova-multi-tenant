@@ -102,6 +102,7 @@ const MovesQuery = z.strictObject({
   itemId: z.string().uuid(),
   warehouseId: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
 const LotsQuery = z.strictObject({
   itemId: z.string().uuid().optional(),
@@ -114,6 +115,7 @@ const SlowQuery = z.strictObject({
 const ItemsQuery = z.strictObject({
   q: z.string().trim().min(1).max(100).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
 
 /** Master data, settings and read-only stock views. Moves come from documents (D3b onward). */
@@ -299,6 +301,7 @@ export class InventoryController {
         },
         orderBy: { sku: 'asc' },
         take: q.limit,
+        skip: q.offset,
       }),
     );
   }
@@ -592,6 +595,7 @@ export class InventoryController {
         },
         orderBy: [{ date: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
         take: q.limit,
+        skip: q.offset,
       });
       return rows.map((m) => ({
         ...m,

@@ -14,12 +14,16 @@ import { api } from '../../../../lib/api';
 import { formatDate } from '../../../../lib/format';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { MoreRows, useMore } from '../../../../components/paged';
 
 export default function CreditNotesPage() {
   const { access } = useSession();
   const { money } = useMoney();
   const customers = useSearchList<Customer>(CUSTOMERS);
-  const list = useLoad(() => api<ListRow[]>('/v1/sales/credit-notes?limit=200'), 'all');
+  const fetchRows = (offset = 0) =>
+    api<ListRow[]>(`/v1/sales/credit-notes?limit=200${offset ? `&offset=${offset}` : ''}`);
+  const list = useLoad(() => fetchRows(), 'all');
+  const older = useMore(list.data, fetchRows);
 
   return (
     <>
@@ -35,11 +39,11 @@ export default function CreditNotesPage() {
       </div>
       <Messages error={list.error} />
       <section className="t-panel">
-        {!list.data ? (
+        {!older.rows ? (
           list.error ? null : (
             <Loading />
           )
-        ) : list.data.length === 0 ? (
+        ) : older.rows.length === 0 ? (
           <Empty title="لا توجد إشعارات دائنة" icon="info" />
         ) : (
           <div className="t-tablewrap">
@@ -55,7 +59,7 @@ export default function CreditNotesPage() {
                 </tr>
               </thead>
               <tbody>
-                {list.data.map((r) => (
+                {older.rows.map((r) => (
                   <tr key={r.id}>
                     <td className="t-num">
                       <Link href={`/sales/credit-notes/${r.id}`}>{r.number ?? 'مسودة'}</Link>
@@ -75,6 +79,7 @@ export default function CreditNotesPage() {
             </table>
           </div>
         )}
+        <MoreRows list={older} />
       </section>
     </>
   );

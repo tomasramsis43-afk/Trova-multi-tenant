@@ -227,6 +227,18 @@ async function closing(c: { o: Co['o'] }, code: string): Promise<string> {
 }
 
 describe('sales invoices', () => {
+  it('pages through the list with limit and offset', async () => {
+    const c = await setup();
+    const ids = [await c.draft(c.invoice('1')), await c.draft(c.invoice('2'))];
+    const page = async (offset: number) =>
+      (await get(c.s, `/v1/sales/invoices?limit=1&offset=${offset}`).expect(200)).body.map(
+        (r: { id: string }) => r.id,
+      );
+    expect([...(await page(0)), ...(await page(1))].sort()).toEqual([...ids].sort());
+    expect(await page(2)).toEqual([]);
+    await get(c.s, '/v1/sales/invoices?offset=-1').expect(400);
+  });
+
   it('posting issues stock and writes one balanced entry', async () => {
     const c = await setup();
     const id = await c.draft(c.invoice('4'));

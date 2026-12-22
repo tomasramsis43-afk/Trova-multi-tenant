@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Empty, Loading } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { messageFor } from '../../../../lib/errors';
@@ -10,6 +10,7 @@ import { ENTRY_STATUS, SOURCE_TYPE } from '../../../../lib/labels';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import type { JournalRow } from '../../../../lib/types';
+import { MoreRows, useMore } from '../../../../components/paged';
 
 type Filter = '' | JournalRow['status'];
 
@@ -21,18 +22,32 @@ export default function JournalPage() {
   const [rows, setRows] = useState<JournalRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const fetchRows = useCallback(
+    (offset = 0) => {
+      const q = new URLSearchParams({ limit: '100' });
+      if (status) q.set('status', status);
+      if (from) q.set('from', from);
+      if (to) q.set('to', to);
+      if (offset) q.set('offset', String(offset));
+      return api<JournalRow[]>(`/v1/accounting/journal?${q}`);
+    },
+    [status, from, to],
+  );
+  const older = useMore(rows, fetchRows, 100);
+  const latest = useRef(0);
+
   const load = useCallback(async () => {
-    const q = new URLSearchParams({ limit: '100' });
-    if (status) q.set('status', status);
-    if (from) q.set('from', from);
-    if (to) q.set('to', to);
+    // A slower, older answer must not replace a newer one.
+    const mine = ++latest.current;
     try {
-      setRows(await api<JournalRow[]>(`/v1/accounting/journal?${q}`));
+      const res = await fetchRows();
+      if (mine !== latest.current) return;
+      setRows(res);
       setError(null);
     } catch (err) {
-      setError(messageFor(err));
+      if (mine === latest.current) setError(messageFor(err));
     }
-  }, [status, from, to]);
+  }, [fetchRows]);
 
   useEffect(() => {
     void load();
@@ -43,7 +58,9 @@ export default function JournalPage() {
       <div className="t-ph">
         <div>
           <h1>قيود اليومية</h1>
-          <p className="t-muted">{rows ? `${rows.length} قيدًا` : ' '}</p>
+          <p className="t-muted">
+            {older.rows ? `${older.rows.length}${older.hasMore ? '+' : ''} قيدًا` : ' '}
+          </p>
         </div>
         {can(access, 'accounting.journal.create') ? (
           <div className="t-row t-push">
@@ -96,9 +113,9 @@ export default function JournalPage() {
             />
           </div>
         </div>
-        {!rows ? (
+        {!older.rows ? (
           <Loading />
-        ) : rows.length === 0 ? (
+        ) : older.rows.length === 0 ? (
           <Empty title="لا توجد قيود" icon="info" />
         ) : (
           <div className="t-tablewrap">
@@ -113,7 +130,7 @@ export default function JournalPage() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
+                {older.rows.map((r) => (
                   <tr key={r.id}>
                     <td className="t-num">
                       <Link href={`/accounting/journal/${r.id}`}>{r.number ?? 'مسودة'}</Link>
@@ -132,6 +149,7 @@ export default function JournalPage() {
             </table>
           </div>
         )}
+        <MoreRows list={older} />
       </section>
     </>
   );

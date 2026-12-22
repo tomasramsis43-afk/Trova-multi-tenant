@@ -24,6 +24,7 @@ import { Dialog, Empty, Field, Loading, SelectField } from '../../../../componen
 import { api } from '../../../../lib/api';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { MoreRows, useMore } from '../../../../components/paged';
 
 const EMPTY = {
   code: '',
@@ -58,11 +59,14 @@ export default function CustomersPage() {
     const t = setTimeout(() => setSearch(q.trim()), 300);
     return () => clearTimeout(t);
   }, [q]);
-  const list = useLoad(() => {
+  const fetchRows = (offset = 0) => {
     const p = new URLSearchParams({ limit: '200' });
     if (search) p.set('q', search);
+    if (offset) p.set('offset', String(offset));
     return api<Customer[]>(`${CUSTOMERS}?${p}`);
-  }, search);
+  };
+  const list = useLoad(() => fetchRows(), search);
+  const older = useMore(list.data, fetchRows);
 
   const [editing, setEditing] = useState<Customer | 'new' | null>(null);
   const [toggling, setToggling] = useState<Customer | null>(null);
@@ -189,11 +193,11 @@ export default function CustomersPage() {
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
-        {!list.data ? (
+        {!older.rows ? (
           list.error ? null : (
             <Loading />
           )
-        ) : list.data.length === 0 ? (
+        ) : older.rows.length === 0 ? (
           <Empty title="لا يوجد عملاء" icon="info" />
         ) : (
           <div className="t-tablewrap">
@@ -210,7 +214,7 @@ export default function CustomersPage() {
                 </tr>
               </thead>
               <tbody>
-                {list.data.map((c) => (
+                {older.rows.map((c) => (
                   <tr key={c.id}>
                     <td className="t-num">{c.code}</td>
                     <td>{c.nameAr}</td>
@@ -248,6 +252,7 @@ export default function CustomersPage() {
             </table>
           </div>
         )}
+        <MoreRows list={older} />
       </section>
       {editing ? (
         <Dialog

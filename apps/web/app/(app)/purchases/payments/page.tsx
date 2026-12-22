@@ -33,6 +33,7 @@ import { formatDate } from '../../../../lib/format';
 import { today } from '../../../../lib/ledger';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { MoreRows, useMore } from '../../../../components/paged';
 
 interface Branch {
   id: string;
@@ -51,11 +52,14 @@ export default function PaymentsPage() {
   const [showing, setShowing] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const suppliers = useLoad(() => api<Supplier[]>('/v1/purchases/suppliers?limit=200'));
-  const list = useLoad(() => {
+  const fetchRows = (offset = 0) => {
     const p = new URLSearchParams({ limit: '200' });
     if (supplierId) p.set('supplierId', supplierId);
+    if (offset) p.set('offset', String(offset));
     return api<PaymentRow[]>(`/v1/purchases/payments?${p}`);
-  }, supplierId);
+  };
+  const list = useLoad(() => fetchRows(), supplierId);
+  const older = useMore(list.data, fetchRows);
   const names = new Map(suppliers.data?.map((s) => [s.id, s.nameAr]));
 
   return (
@@ -63,7 +67,9 @@ export default function PaymentsPage() {
       <div className="t-ph">
         <div>
           <h1>سندات الصرف</h1>
-          <p className="t-muted">{list.data ? `${list.data.length} سندًا` : ' '}</p>
+          <p className="t-muted">
+            {older.rows ? `${older.rows.length}${older.hasMore ? '+' : ''} سندًا` : ' '}
+          </p>
         </div>
         {can(access, 'purchases.payments.create') ? (
           <div className="t-row t-push">
@@ -98,13 +104,13 @@ export default function PaymentsPage() {
             ))}
           </select>
         </div>
-        {!list.data ? (
+        {!older.rows ? (
           list.error ? (
             <Pending error={list.error} retry={list.reload} />
           ) : (
             <Loading />
           )
-        ) : list.data.length === 0 ? (
+        ) : older.rows.length === 0 ? (
           <Empty title="لا توجد سندات صرف" icon="info" />
         ) : (
           <div className="t-tablewrap">
@@ -118,7 +124,7 @@ export default function PaymentsPage() {
                 </tr>
               </thead>
               <tbody>
-                {list.data.map((r) => (
+                {older.rows.map((r) => (
                   <tr key={r.id}>
                     <td>
                       <button
@@ -141,6 +147,7 @@ export default function PaymentsPage() {
             </table>
           </div>
         )}
+        <MoreRows list={older} />
       </section>
       {creating ? (
         <NewPayment

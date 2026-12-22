@@ -20,6 +20,7 @@ import { api } from '../../../../lib/api';
 import { formatAmount } from '../../../../lib/format';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { MoreRows, useMore } from '../../../../components/paged';
 
 interface TaxCode {
   id: string;
@@ -48,7 +49,9 @@ export default function ItemsPage() {
   const [q, setQ] = useState('');
   const query = new URLSearchParams({ limit: '200' });
   if (q) query.set('q', q);
-  const list = useLoad<Item[]>(`/v1/inventory/items?${query}`);
+  const path = `/v1/inventory/items?${query}`;
+  const list = useLoad<Item[]>(path);
+  const older = useMore(list.data, (offset) => api<Item[]>(`${path}&offset=${offset}`));
   // Needs sales permission and module; without it the price is saved without a tax code.
   const taxes = useLoad<TaxCode[]>('/v1/sales/tax-codes');
   const [dialog, setDialog] = useState<{ edit: Item | null } | null>(null);
@@ -150,14 +153,14 @@ export default function ItemsPage() {
   }
 
   const taxName = new Map((taxes.data ?? []).map((t) => [t.id, t]));
-  const rows = list.data;
+  const rows = older.rows;
 
   return (
     <>
       <div className="t-ph">
         <div>
           <h1>الأصناف</h1>
-          <p className="t-muted">{rows ? `${rows.length} صنفًا` : ' '}</p>
+          <p className="t-muted">{rows ? `${rows.length}${older.hasMore ? '+' : ''} صنفًا` : ' '}</p>
         </div>
         <div className="t-row t-push">
           <Link className="t-btn t-btn-ghost" href="/inventory/labels">
@@ -196,9 +199,6 @@ export default function ItemsPage() {
             بحث
           </button>
         </form>
-        {rows && rows.length === 200 ? (
-          <div className="t-panel-b t-muted">تظهر أول 200 نتيجة. ضيّق البحث لرؤية غيرها.</div>
-        ) : null}
         {!rows ? (
           list.error ? null : (
             <Loading />
@@ -281,6 +281,7 @@ export default function ItemsPage() {
             </table>
           </div>
         )}
+        <MoreRows list={older} />
       </section>
       {dialog ? (
         <Dialog

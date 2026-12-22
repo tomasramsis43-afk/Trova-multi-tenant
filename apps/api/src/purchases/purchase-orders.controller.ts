@@ -59,6 +59,7 @@ const ListQuery = z.strictObject({
     .optional(),
   supplierId: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
 
 type Part = 'none' | 'partial' | 'full';
@@ -115,8 +116,9 @@ export class PurchaseOrdersController {
           total: true,
           lines: { select: { id: true, qty: true, isStocked: true } },
         },
-        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
         take: q.limit,
+        skip: q.offset,
       });
       const progress = await orderProgress(
         tx,

@@ -14,6 +14,7 @@ import { Alert, Dialog, Empty, Field, Loading } from '../../../../components/ui'
 import { api } from '../../../../lib/api';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { MoreRows, useMore } from '../../../../components/paged';
 
 interface Form {
   id: string | null;
@@ -44,11 +45,14 @@ const EMPTY: Form = {
 export default function SuppliersPage() {
   const { access } = useSession();
   const [q, setQ] = useState('');
-  const { data, error, reload } = useLoad(() => {
+  const fetchRows = (offset = 0) => {
     const p = new URLSearchParams({ limit: '200' });
     if (q.trim()) p.set('q', q.trim());
+    if (offset) p.set('offset', String(offset));
     return api<Supplier[]>(`/v1/purchases/suppliers?${p}`);
-  }, q);
+  };
+  const { data, error, reload } = useLoad(() => fetchRows(), q);
+  const older = useMore(data, fetchRows);
   const [form, setForm] = useState<Form | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -113,7 +117,9 @@ export default function SuppliersPage() {
       <div className="t-ph">
         <div>
           <h1>الموردون</h1>
-          <p className="t-muted">{data ? `${data.length} موردًا` : ' '}</p>
+          <p className="t-muted">
+            {older.rows ? `${older.rows.length}${older.hasMore ? '+' : ''} موردًا` : ' '}
+          </p>
         </div>
         {manage ? (
           <div className="t-row t-push">
@@ -138,13 +144,13 @@ export default function SuppliersPage() {
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
-        {!data ? (
+        {!older.rows ? (
           error ? (
             <Pending error={error} retry={reload} />
           ) : (
             <Loading />
           )
-        ) : data.length === 0 ? (
+        ) : older.rows.length === 0 ? (
           <Empty title="لا يوجد موردون" icon="info">
             أضف أول مورد لتسجيل فواتير الشراء.
           </Empty>
@@ -163,7 +169,7 @@ export default function SuppliersPage() {
                 </tr>
               </thead>
               <tbody>
-                {data.map((s) => (
+                {older.rows.map((s) => (
                   <tr key={s.id}>
                     <td className="t-num">{s.code}</td>
                     <td>{s.nameAr}</td>
@@ -208,6 +214,7 @@ export default function SuppliersPage() {
             </table>
           </div>
         )}
+        <MoreRows list={older} />
       </section>
       {form ? (
         <Dialog

@@ -102,6 +102,7 @@ const ListQuery = z.strictObject({
   from: DateOnly.optional(),
   to: DateOnly.optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
 const TbQuery = z.strictObject({ from: DateOnly.optional(), to: DateOnly });
 
@@ -436,8 +437,9 @@ export class AccountingController {
           memo: true,
           reversalOfId: true,
         },
-        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
         take: q.limit,
+        skip: q.offset,
       }),
     );
     return rows.map((r) => ({ ...r, date: fmt(r.date) }));

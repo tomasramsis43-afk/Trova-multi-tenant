@@ -30,6 +30,7 @@ import { api } from '../../../../lib/api';
 import { formatDate } from '../../../../lib/format';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { MoreRows, useMore } from '../../../../components/paged';
 
 type View =
   | { kind: 'list' }
@@ -57,12 +58,15 @@ function Invoices() {
   const [settings, setSettings] = useState(false);
   const currency = access.company.baseCurrency;
   const suppliers = useLoad(() => api<Supplier[]>('/v1/purchases/suppliers?limit=200'));
-  const list = useLoad(() => {
+  const fetchRows = (offset = 0) => {
     const p = new URLSearchParams({ limit: '200' });
     if (status) p.set('status', status);
     if (supplierId) p.set('supplierId', supplierId);
+    if (offset) p.set('offset', String(offset));
     return api<InvoiceRow[]>(`/v1/purchases/invoices?${p}`);
-  }, `${status}|${supplierId}`);
+  };
+  const list = useLoad(() => fetchRows(), `${status}|${supplierId}`);
+  const older = useMore(list.data, fetchRows);
   const names = new Map(suppliers.data?.map((s) => [s.id, s.nameAr]));
   const back = () => {
     setView({ kind: 'list' });
@@ -109,7 +113,9 @@ function Invoices() {
       <div className="t-ph">
         <div>
           <h1>فواتير الشراء</h1>
-          <p className="t-muted">{list.data ? `${list.data.length} فاتورة` : ' '}</p>
+          <p className="t-muted">
+            {older.rows ? `${older.rows.length}${older.hasMore ? '+' : ''} فاتورة` : ' '}
+          </p>
         </div>
         <div className="t-row t-push">
           {can(access, 'purchases.settings.manage') ? (
@@ -169,13 +175,13 @@ function Invoices() {
             </select>
           </div>
         </div>
-        {!list.data ? (
+        {!older.rows ? (
           list.error ? (
             <Pending error={list.error} retry={list.reload} />
           ) : (
             <Loading />
           )
-        ) : list.data.length === 0 ? (
+        ) : older.rows.length === 0 ? (
           <Empty title="لا توجد فواتير شراء" icon="info" />
         ) : (
           <div className="t-tablewrap">
@@ -192,7 +198,7 @@ function Invoices() {
                 </tr>
               </thead>
               <tbody>
-                {list.data.map((r) => (
+                {older.rows.map((r) => (
                   <tr key={r.id}>
                     <td>
                       <button
@@ -221,6 +227,7 @@ function Invoices() {
             </table>
           </div>
         )}
+        <MoreRows list={older} />
       </section>
       {settings ? (
         <SettingsDialog
