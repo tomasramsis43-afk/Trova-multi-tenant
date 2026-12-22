@@ -46,7 +46,7 @@ const CustomerFields = {
   paymentTermsDays: z.number().int().min(0).max(365),
   creditLimit: money.nullable(),
 };
-const CustomerBody = z.strictObject({
+export const CustomerBody = z.strictObject({
   ...CustomerFields,
   code,
   vatNumber: CustomerFields.vatNumber.default(null),

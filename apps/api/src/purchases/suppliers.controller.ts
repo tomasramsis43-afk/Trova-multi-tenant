@@ -41,7 +41,7 @@ const SupplierFields = {
   address: optionalText(500),
   paymentTermsDays: z.number().int().min(0).max(365),
 };
-const SupplierBody = z.strictObject({
+export const SupplierBody = z.strictObject({
   ...SupplierFields,
   code,
   vatNumber: SupplierFields.vatNumber.default(null),

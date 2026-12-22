@@ -45,7 +45,7 @@ const SetupBody = z.strictObject({ firstYearStart: DateOnly });
 const YearBody = z.strictObject({ startDate: DateOnly });
 const PeriodPatch = z.strictObject({ status: z.enum(['open', 'soft_closed', 'closed']) });
 
-const AccountBody = z.strictObject({
+export const AccountBody = z.strictObject({
   code,
   nameAr: z.string().trim().min(1).max(160),
   nameEn: z.string().trim().min(1).max(160),
@@ -457,6 +457,7 @@ export class AccountingController {
           branchId: true,
           sourceType: true,
           sourceId: true,
+          purpose: true,
           memo: true,
           reversalOfId: true,
           postedAt: true,

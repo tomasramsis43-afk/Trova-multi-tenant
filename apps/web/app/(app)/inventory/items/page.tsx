@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { ImportLink } from '../../../../components/import/import-link';
 import {
   Confirm,
   formatQty,
@@ -159,6 +160,7 @@ export default function ItemsPage() {
         </div>
         {manage ? (
           <div className="t-row t-push">
+            <ImportLink kind="items" />
             <button type="button" className="t-btn t-btn-primary" onClick={() => open(null)}>
               صنف جديد
             </button>

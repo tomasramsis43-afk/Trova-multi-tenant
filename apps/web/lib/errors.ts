@@ -1,11 +1,13 @@
 import { ApiError } from './api';
 import { ASSETS_ERRORS } from './messages/assets';
+import { IMPORT_ERRORS } from './messages/import';
 import { INVENTORY_ERRORS } from './messages/inventory';
 import { PURCHASES_ERRORS } from './messages/purchases';
 import { SALES_ERRORS } from './messages/sales';
 
 // What a person reads when a call fails. Codes come from the API (docs/API_CONVENTIONS.md).
 const MESSAGES: Record<string, string> = {
+  ...IMPORT_ERRORS,
   ...ASSETS_ERRORS,
   ...INVENTORY_ERRORS,
   ...PURCHASES_ERRORS,

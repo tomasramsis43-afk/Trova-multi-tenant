@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
+import { json, type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module.js';
 import { SentryFilter } from './common/sentry.filter.js';
@@ -20,6 +21,12 @@ export async function createApp(env: Env): Promise<INestApplication> {
     credentials: true,
     allowedHeaders: ['content-type', 'x-csrf-token'],
   });
+  // A spreadsheet's rows need more than the default 100 KB. Only these routes accept it.
+  // Wrapped: Nest skips its own body parser when it finds a middleware named jsonParser.
+  const importJson = json({ limit: '4mb' });
+  app.use('/v1/imports', (req: Request, res: Response, next: NextFunction) =>
+    importJson(req, res, next),
+  );
   app.setGlobalPrefix('v1', { exclude: ['health/live', 'health/ready'] });
   app.useGlobalFilters(new SentryFilter(app.get(HttpAdapterHost).httpAdapter));
   app.enableShutdownHooks();
