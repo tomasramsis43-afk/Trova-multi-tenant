@@ -123,16 +123,15 @@ export const APP_GROUPS: readonly AppGroup[] = [
       {
         key: 'hr',
         name: 'الموظفون',
-        hint: 'الملفات والحضور والإجازات',
+        hint: 'ملفات الموظفين والإجازات',
         icon: 'badge',
-        soon: true,
       },
       {
         key: 'payroll',
         name: 'الرواتب',
-        hint: 'مسيرات الرواتب وقيودها',
+        hint: 'المسيرات والتأمينات والسلف وقيودها',
         icon: 'wallet',
-        soon: true,
+        needs: ['hr', 'accounting'],
       },
     ],
   },
@@ -247,7 +246,7 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
   {
     title: 'التجزئة',
     items: [
-      industry('grocery', 'بقالة أو سوبرماركت', SHOP, ['hr', 'shop']),
+      industry('grocery', 'بقالة أو سوبرماركت', [...SHOP, 'hr'], ['shop']),
       industry('clothing', 'ملابس وأحذية', SHOP, ['shop', 'marketing']),
       industry('electronics', 'إلكترونيات وجوالات', SHOP, ['shop', 'maintenance']),
       industry('furniture', 'أثاث ومفروشات', SHOP, ['shop', 'manufacturing']),
@@ -258,26 +257,26 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
   {
     title: 'الأغذية والضيافة',
     items: [
-      industry('restaurant', 'مطعم', [...SHOP, 'fixed_assets'], ['restaurant', 'hr', 'payroll']),
-      industry('cafe', 'مقهى', [...SHOP, 'fixed_assets'], ['restaurant', 'hr']),
+      industry('restaurant', 'مطعم', [...SHOP, 'fixed_assets', 'payroll'], ['restaurant']),
+      industry('cafe', 'مقهى', [...SHOP, 'fixed_assets', 'hr'], ['restaurant']),
       industry('bakery', 'مخبز أو حلويات', [...SHOP, 'fixed_assets'], ['manufacturing', 'shop']),
-      industry('hotel', 'فندق أو شقق مفروشة', TRADE, ['maintenance', 'hr', 'website']),
+      industry('hotel', 'فندق أو شقق مفروشة', [...TRADE, 'hr'], ['maintenance', 'website']),
     ],
   },
   {
     title: 'الصحة والعناية',
     items: [
-      industry('pharmacy', 'صيدلية', SHOP, ['shop', 'hr']),
-      industry('clinic', 'عيادة أو مركز طبي', TRADE, ['hr', 'payroll']),
+      industry('pharmacy', 'صيدلية', [...SHOP, 'hr'], ['shop']),
+      industry('clinic', 'عيادة أو مركز طبي', [...TRADE, 'payroll']),
       industry('optics', 'نظارات وبصريات', [...SHOP, 'crm'], ['shop']),
-      industry('salon', 'صالون أو مركز تجميل', SHOP, ['hr', 'marketing']),
+      industry('salon', 'صالون أو مركز تجميل', [...SHOP, 'hr'], ['marketing']),
       industry('gym', 'نادٍ رياضي', [...SHOP, 'fixed_assets', 'crm'], ['maintenance']),
     ],
   },
   {
     title: 'المقاولات والعقارات',
     items: [
-      industry('contracting', 'مقاولات', TRADE, ['projects', 'hr', 'payroll']),
+      industry('contracting', 'مقاولات', [...TRADE, 'payroll'], ['projects']),
       industry('engineering', 'مكتب هندسي', [...SERVICE, 'crm'], ['projects']),
       industry(
         'real_estate',
@@ -290,8 +289,8 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
   {
     title: 'الجملة والتصنيع',
     items: [
-      industry('wholesale', 'تجارة جملة وتوزيع', [...TRADE, 'crm'], ['hr']),
-      industry('factory', 'مصنع', TRADE, ['manufacturing', 'maintenance', 'payroll']),
+      industry('wholesale', 'تجارة جملة وتوزيع', [...TRADE, 'crm', 'hr']),
+      industry('factory', 'مصنع', [...TRADE, 'payroll'], ['manufacturing', 'maintenance']),
       industry('workshop', 'ورشة', TRADE, ['manufacturing', 'maintenance']),
     ],
   },
@@ -301,8 +300,8 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
       industry('consulting', 'محاسبة أو استشارات', [...SERVICE, 'crm'], ['projects']),
       industry('law', 'محاماة', [...SERVICE, 'crm'], ['projects']),
       industry('agency', 'تسويق أو تصميم', [...SERVICE, 'crm'], ['projects', 'marketing']),
-      industry('field_service', 'صيانة ونظافة', [...SERVICE, 'purchases'], ['maintenance', 'hr']),
-      industry('nonprofit', 'جمعية غير ربحية', ['purchases', 'fixed_assets'], ['projects', 'hr']),
+      industry('field_service', 'صيانة ونظافة', [...SERVICE, 'purchases', 'hr'], ['maintenance']),
+      industry('nonprofit', 'جمعية غير ربحية', ['purchases', 'fixed_assets', 'hr'], ['projects']),
       industry(
         'other',
         'نشاط آخر',

@@ -195,6 +195,11 @@ export class PayrollController {
       const e = await tx.employee.findUnique({
         where: { id },
         select: {
+          code: true,
+          nameAr: true,
+          jobTitle: true,
+          hireDate: true,
+          endDate: true,
           pay: true,
           salaries: { orderBy: { effectiveFrom: 'desc' } },
           loans: { orderBy: { date: 'desc' } },
@@ -220,6 +225,11 @@ export class PayrollController {
         e.loans.map((l) => l.id),
       );
       return {
+        code: e.code,
+        nameAr: e.nameAr,
+        jobTitle: e.jobTitle,
+        hireDate: fmt(e.hireDate),
+        endDate: e.endDate ? fmt(e.endDate) : null,
         pay: e.pay && {
           insuranceScheme: e.pay.insuranceScheme,
           insuredWage: e.pay.insuredWage?.toFixed() ?? null,

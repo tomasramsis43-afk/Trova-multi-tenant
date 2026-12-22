@@ -20,10 +20,10 @@ import {
   MAX_FILE_BYTES,
   openTable,
   TableError,
-  writeXlsx,
   type SheetRow,
   type TableFile,
 } from '../../lib/import/table';
+import { saveXlsx } from '../../lib/import/save';
 import { today } from '../../lib/ledger';
 import { FILE_ERRORS, IMPORT_ERRORS, ROW_ERRORS } from '../../lib/messages/import';
 import { can } from '../../lib/nav';
@@ -59,19 +59,6 @@ const grid = {
   gap: 12,
   gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))',
 } as const;
-
-function download(name: string, bytes: Uint8Array) {
-  const url = URL.createObjectURL(
-    new Blob([bytes as BlobPart], {
-      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    }),
-  );
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 export function ImportScreen({ initial }: { initial: string | null }) {
   const { access } = useSession();
@@ -312,9 +299,7 @@ export function ImportScreen({ initial }: { initial: string | null }) {
             <button
               type="button"
               className="t-btn t-btn-secondary"
-              onClick={() =>
-                download(`trova-${type.kind}.xlsx`, writeXlsx(type.title, templateRows(type)))
-              }
+              onClick={() => saveXlsx(`trova-${type.kind}.xlsx`, type.title, templateRows(type))}
             >
               تحميل القالب
             </button>

@@ -25,7 +25,7 @@ interface Seller extends Address {
 }
 
 /** One line, building first. Empty when the parts are not filled in. */
-const addressLine = (s: Address) =>
+export const addressLine = (s: Address) =>
   [
     [s.buildingNo, s.street].filter(Boolean).join(' '),
     s.district,
@@ -57,7 +57,7 @@ function useQr(text: string | null | undefined): string | null {
  * The seller's printed details. The second address is for a server that has not been
  * redeployed yet; it needs company.settings.view.
  */
-function useSeller(): Seller {
+export function useSeller(): Seller {
   const { access } = useSession();
   const [seller, setSeller] = useState<Seller | null>(null);
   useEffect(() => {
