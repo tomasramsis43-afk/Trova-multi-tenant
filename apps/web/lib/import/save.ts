@@ -1,7 +1,7 @@
-import { writeXlsx } from './table';
+import { writeXlsx, type Cell } from './table';
 
-/** Hands the user an Excel file of text cells. */
-export function saveXlsx(name: string, sheet: string, rows: string[][]): void {
+/** Hands the user an Excel file. */
+export function saveXlsx(name: string, sheet: string, rows: Cell[][]): void {
   const url = URL.createObjectURL(
     new Blob([writeXlsx(sheet, rows) as BlobPart], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

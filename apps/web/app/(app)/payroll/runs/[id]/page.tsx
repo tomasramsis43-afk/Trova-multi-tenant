@@ -30,6 +30,7 @@ import { Alert } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
 import { formatDate } from '../../../../../lib/format';
 import { saveXlsx } from '../../../../../lib/import/save';
+import type { Cell } from '../../../../../lib/import/table';
 import { PAYROLL_WORDING } from '../../../../../lib/messages/hr';
 
 type Asking =
@@ -38,10 +39,10 @@ type Asking =
   | { what: 'unpay'; id: string; amount: string };
 
 /** The columns banks ask for; each bank's own layout still has to be matched by hand. */
-function transferSheet(run: Run, money: (v: string) => string): string[][] {
+function transferSheet(run: Run, money: (v: string) => string): Cell[][] {
   const of = (s: Slip, ...kinds: string[]) =>
     add('0', ...s.items.filter((i) => kinds.includes(i.kind)).map((i) => i.amount));
-  const plain = (v: string) => money(v).replace(/,/g, '');
+  const plain = (v: string) => ({ amount: money(v).replace(/,/g, '') });
   return [
     [
       ...['رقم الموظف', 'الاسم', 'رقم الهوية', 'طريقة الدفع', 'البنك', 'الآيبان'],

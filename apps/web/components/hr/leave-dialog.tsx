@@ -39,7 +39,8 @@ export function LeaveDialog({
       : 0;
   const daysOk = !days || (/^\d{1,3}(\.\d{1,2})?$/.test(days) && Number(days) > 0);
   const percentOk = /^\d{0,3}$/.test(percent) && Number(percent || 0) <= 100;
-  const valid = calendar > 0 && daysOk && Number(days || 0) <= calendar && percentOk;
+  const fits = daysOk && (calendar <= 0 || Number(days || 0) <= calendar);
+  const valid = calendar > 0 && fits && percentOk;
   return (
     <Dialog
       title={`إجازة ${employee.nameAr}`}
@@ -103,7 +104,7 @@ export function LeaveDialog({
           placeholder={calendar > 0 ? String(calendar) : ''}
           value={days}
           hint="عدّلها لو في المدة عطلات لا تُحسب."
-          error={valid || !days ? null : 'لا تزيد على أيام المدة'}
+          error={fits ? null : 'لا تزيد على أيام المدة'}
           onChange={(e) => setDays(latin(e.target.value))}
         />
         {type === 'unpaid' ? null : (

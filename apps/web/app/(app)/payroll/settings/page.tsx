@@ -75,7 +75,11 @@ export default function PayrollSettingsPage() {
         </Alert>
       ) : null}
       <section className="t-panel">
-        <div className="t-panel-b" style={grid}>
+        <div
+          className="t-panel-b"
+          // Account names are long: wider cells than the usual form grid.
+          style={{ ...grid, gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}
+        >
           {fields.map(([key, label, type]) => (
             <SelectField
               key={key}

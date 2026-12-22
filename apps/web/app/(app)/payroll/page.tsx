@@ -137,7 +137,9 @@ export default function PayrollPage() {
                   <tr key={r.id}>
                     <td>
                       <Link href={`/payroll/runs/${r.id}`}>{runTitle(r, r.employee)}</Link>{' '}
-                      <span className="t-num t-muted">{r.number ?? ''}</span>
+                      <span className="t-num t-muted" style={{ whiteSpace: 'nowrap' }}>
+                        {r.number ?? ''}
+                      </span>
                     </td>
                     <td className="t-num">{monthText(r.month)}</td>
                     {several ? <td>{branchName(r.branchId)}</td> : null}

@@ -63,6 +63,11 @@ export function EmployeeDialog({
   const countryOk = /^([A-Z]{2})?$/.test(f.nationality);
   // Leave owed on an unknown day cannot be added up.
   const openingOk = !Number(f.openingLeaveDays) || Boolean(f.openingLeaveDate);
+  // Years of leave already taken elsewhere would count as owed, and a final settlement pays them.
+  const oldHire =
+    Boolean(f.hireDate) &&
+    Date.now() - new Date(f.hireDate).getTime() > 365 * 86_400_000 &&
+    !f.openingLeaveDate;
   const valid =
     Boolean(f.code.trim() && f.nameAr.trim() && branchId && f.hireDate) &&
     daysOk &&
@@ -248,6 +253,11 @@ export function EmployeeDialog({
           />
         </div>
         <h3 style={{ margin: 0, fontSize: 15 }}>الإجازة السنوية</h3>
+        {oldHire ? (
+          <Alert tone="warn" title="حدد رصيد الإجازات السابق وتاريخه.">
+            بدونهما يُحسب كل ما استحقه الموظف منذ التعيين رصيدًا متبقيًا، ويُصرف في التصفية النهائية.
+          </Alert>
+        ) : null}
         <div style={grid}>
           <Field
             label="أيام الإجازة في السنة"

@@ -71,7 +71,7 @@ export default function LeavesPage() {
                     </td>
                     <td>{l.employee.department ?? ''}</td>
                     <td>{LEAVE_TYPE[l.type]}</td>
-                    <td className="t-num">{span(l.startDate, l.endDate)}</td>
+                    <td>{span(l.startDate, l.endDate)}</td>
                     <td className="n t-num">{l.days}</td>
                     <td>{l.notes ?? ''}</td>
                   </tr>

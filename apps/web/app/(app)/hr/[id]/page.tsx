@@ -147,7 +147,7 @@ export default function EmployeePage() {
                   {e.leaves.map((l) => (
                     <tr key={l.id}>
                       <td>{LEAVE_TYPE[l.type]}</td>
-                      <td className="t-num">{span(l.startDate, l.endDate)}</td>
+                      <td>{span(l.startDate, l.endDate)}</td>
                       <td className="n t-num">{l.days}</td>
                       <td>{l.payPercent === null ? 'حسب النظام' : `${l.payPercent}%`}</td>
                       <td>{l.notes ?? ''}</td>

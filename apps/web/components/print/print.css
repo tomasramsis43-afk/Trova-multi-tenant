@@ -6,6 +6,10 @@
   background: #fff;
 }
 @media print {
+  /* The page below a short document is painted by <html>, which carries the app's grey. */
+  html:has(> body > .print-portal) {
+    background: #fff;
+  }
   body:has(> .print-portal) {
     margin: 0;
     background: #fff;
