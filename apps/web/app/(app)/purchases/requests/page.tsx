@@ -470,7 +470,7 @@ function RequestView({
           <button type="button" className="t-btn t-btn-ghost" onClick={onBack}>
             رجوع
           </button>
-          {['draft', 'submitted', 'approved'].includes(d.status) ? (
+          {['draft', 'submitted'].includes(d.status) || open ? (
             <button
               type="button"
               className="t-btn t-btn-danger-quiet"
@@ -614,7 +614,7 @@ function RequestView({
           ) : null}
         </section>
       ) : null}
-      {d.status === 'approved' && buys ? <QuoteForm doc={d} onSaved={doc.reload} /> : null}
+      {open && buys && d.quotes ? <QuoteForm doc={d} onSaved={doc.reload} /> : null}
       {asking ? (
         <ConfirmDialog
           title="إلغاء الطلب"

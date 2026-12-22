@@ -182,22 +182,7 @@ async function setup() {
       paymentTermsDays: 30,
     }).expect(201)
   ).body.id as string;
-  const invoice = (supplierRef: string, qty = '10', unitPrice = '5') => ({
-    supplierId: supplier,
-    supplierRef,
-    warehouseId: c.wh,
-    date: '2027-01-10',
-    lines: [{ itemId: c.itemA, qty, unitPrice, taxCodeId: tax }],
-  });
-  const draft = async (body: object) =>
-    (await send(s, 'post', '/v1/purchases/invoices', body).expect(201)).body.id as string;
-  return { ...c, s, supplier, tax, invoice, draft };
-}
-
-async function closing(c: { o: Co['o'] }, code: string): Promise<string> {
-  const res = await get(c.o.s, '/v1/accounting/reports/trial-balance?to=2027-12-31').expect(200);
-  const row = res.body.rows.find((r: { code: string }) => r.code === code);
-  return row?.closing ?? '0.00';
+  return { ...c, s, supplier, tax };
 }
 
 describe('purchase requests', () => {
@@ -276,9 +261,43 @@ describe('purchase requests', () => {
     });
     expect(await t.one()).toMatchObject({ status: 'ordered', order: { id: orderId } });
     await order().expect(409);
-    // Calling the order off frees the request.
+    // Calling the order off frees the request: a new price, then another order.
+    await send(t.s, 'put', `${t.path}/quotes`, quote(t.supplier, '3', '7')).expect(409);
     await send(t.s, 'post', `/v1/purchases/orders/${orderId}/cancel`).expect(200);
+    await send(t.s, 'put', `${t.path}/quotes`, {
+      ...quote(t.supplier, '3', '7'),
+      validUntil: '2027-01-08',
+    }).expect(200);
+    const late = await send(t.s, 'post', `${t.path}/order`, {
+      quoteId: seen.quotes[0].id,
+      date: '2027-01-09',
+    }).expect(409);
+    expect(late.body.code).toBe('QUOTE_EXPIRED');
     await order().expect(201);
+  });
+
+  it('lets nobody but the owner approve their own request, or send another one', async () => {
+    const t = await ready();
+    const roleId = (
+      await send(t.s, 'post', '/v1/roles', {
+        key: `boss_${seq}`,
+        nameAr: 'معتمد',
+        nameEn: 'Approver',
+        permissions: [
+          'purchases.requests.view',
+          'purchases.requests.create',
+          'purchases.requests.approve',
+        ],
+      }).expect(201)
+    ).body.id as string;
+    const boss = await join(t.s, `boss${seq}@rq.example.com`, roleId);
+    await send(boss, 'put', t.path, t.body).expect(403);
+    await send(boss, 'post', `${t.path}/submit`).expect(403);
+    const own = (await send(boss, 'post', '/v1/purchases/requests', t.body).expect(201)).body.id;
+    await send(boss, 'post', `/v1/purchases/requests/${own}/submit`).expect(200);
+    const res = await send(boss, 'post', `/v1/purchases/requests/${own}/approve`).expect(403);
+    expect(res.body.code).toBe('CANNOT_APPROVE_OWN');
+    await send(t.s, 'post', `/v1/purchases/requests/${own}/approve`).expect(200);
   });
 
   it('is rejected with a reason, withdrawn by its owner, and stays inside its company', async () => {

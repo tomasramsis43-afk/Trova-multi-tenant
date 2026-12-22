@@ -29,6 +29,15 @@ export interface QuoteInput {
 
 type Status = 'draft' | 'submitted' | 'approved' | 'ordered' | 'rejected' | 'cancelled';
 
+const REOPENED = 'reopened';
+
+/** A draft is edited and sent by whoever wrote it. */
+function mine(doc: { createdBy: string }, ctx: StockCtx, isOwner: boolean): void {
+  if (doc.createdBy !== ctx.userId && !isOwner) {
+    throw new ForbiddenException({ code: 'NOT_YOUR_REQUEST' });
+  }
+}
+
 /**
  * What a company needs before it is priced: asked for, approved, quoted by suppliers, and
  * turned into a purchase order from the chosen quote. Moves no stock and no money.
@@ -49,8 +58,14 @@ export class PurchaseRequestService {
     return doc;
   }
 
-  async replaceDraft(tx: TenantTx, ctx: StockCtx, id: string, input: RequestInput): Promise<void> {
-    await this.expect(tx, id, 'draft');
+  async replaceDraft(
+    tx: TenantTx,
+    ctx: StockCtx,
+    id: string,
+    input: RequestInput,
+    isOwner: boolean,
+  ): Promise<void> {
+    mine(await this.expect(tx, id, 'draft'), ctx, isOwner);
     const { header, lines } = await this.build(tx, input);
     await tx.purchaseRequest.update({ where: { id }, data: header, select: { id: true } });
     await tx.purchaseRequestLine.deleteMany({ where: { requestId: id } });
@@ -59,8 +74,14 @@ export class PurchaseRequestService {
     });
   }
 
-  async submit(tx: TenantTx, ctx: StockCtx, id: string): Promise<{ number: string }> {
+  async submit(
+    tx: TenantTx,
+    ctx: StockCtx,
+    id: string,
+    isOwner: boolean,
+  ): Promise<{ number: string }> {
     const doc = await this.expect(tx, id, 'draft');
+    mine(doc, ctx, isOwner);
     const branch = await tx.branch.findUniqueOrThrow({
       where: { id: doc.branchId },
       select: { code: true },
@@ -82,8 +103,19 @@ export class PurchaseRequestService {
     return { number };
   }
 
-  async decide(tx: TenantTx, ctx: StockCtx, id: string, approve: boolean, reason?: string) {
-    await this.expect(tx, id, 'submitted');
+  async decide(
+    tx: TenantTx,
+    ctx: StockCtx,
+    id: string,
+    by: { isOwner: boolean },
+    approve: boolean,
+    reason?: string,
+  ) {
+    const doc = await this.expect(tx, id, 'submitted');
+    // Nobody approves their own request (docs/APPROVALS.md). The owner answers to no one.
+    if (approve && doc.createdBy === ctx.userId && !by.isOwner) {
+      throw new ForbiddenException({ code: 'CANNOT_APPROVE_OWN' });
+    }
     const status = approve ? ('approved' as const) : ('rejected' as const);
     await tx.purchaseRequest.update({
       where: { id },
@@ -100,7 +132,7 @@ export class PurchaseRequestService {
 
   /** The one who asked may withdraw it; so may whoever can approve. */
   async cancel(tx: TenantTx, ctx: StockCtx, id: string, mayDecide: boolean): Promise<void> {
-    const doc = await this.expect(tx, id, 'draft', 'submitted', 'approved');
+    const doc = await this.expect(tx, id, 'draft', 'submitted', 'approved', REOPENED);
     if (!mayDecide && doc.createdBy !== ctx.userId) {
       throw new ForbiddenException({ code: 'ONLY_REQUESTER_CAN_CANCEL' });
     }
@@ -114,7 +146,10 @@ export class PurchaseRequestService {
 
   /** One quote per supplier: saving again replaces it. */
   async saveQuote(tx: TenantTx, ctx: StockCtx, id: string, input: QuoteInput): Promise<void> {
-    await this.expect(tx, id, 'approved');
+    await this.expect(tx, id, 'approved', REOPENED);
+    if (input.validUntil && input.validUntil < input.date) {
+      throw new BadRequestException({ code: 'QUOTE_ALREADY_EXPIRED' });
+    }
     const supplier = await tx.supplier.findUnique({
       where: { id: input.supplierId },
       select: { isActive: true },
@@ -148,6 +183,8 @@ export class PurchaseRequestService {
       update: data,
       select: { id: true },
     });
+    // Without the prices: more people read the audit log than may see them.
+    await this.audit(tx, ctx, id, 'purchases.request.quote', { supplierId: input.supplierId });
   }
 
   /** The chosen quote becomes a draft purchase order, confirmed like any other. */
@@ -158,23 +195,16 @@ export class PurchaseRequestService {
     quoteId: string,
     date: Date,
   ): Promise<{ orderId: string }> {
-    await tx.$executeRaw`SELECT 1 FROM purchase_requests WHERE id = ${id}::uuid FOR UPDATE`;
-    const doc = await tx.purchaseRequest.findUnique({
+    await this.expect(tx, id, 'approved', REOPENED);
+    const doc = await tx.purchaseRequest.findUniqueOrThrow({
       where: { id },
       include: { lines: { orderBy: { lineNo: 'asc' } } },
     });
-    if (!doc) throw new NotFoundException({ code: 'REQUEST_NOT_FOUND' });
-    // An order that was called off leaves the request free to be ordered again.
-    const dropped =
-      doc.status === 'ordered' &&
-      (await tx.purchaseOrder.count({
-        where: { id: doc.orderId!, status: { in: ['cancelled', 'rejected'] } },
-      })) > 0;
-    if (doc.status !== 'approved' && !dropped) {
-      throw new ConflictException({ code: 'WRONG_STATUS', status: doc.status });
-    }
     const quote = await tx.supplierQuote.findFirst({ where: { id: quoteId, requestId: id } });
     if (!quote) throw new NotFoundException({ code: 'QUOTE_NOT_FOUND' });
+    if (quote.validUntil && quote.validUntil < date) {
+      throw new ConflictException({ code: 'QUOTE_EXPIRED' });
+    }
     const prices = new Map(
       (quote.prices as unknown as QuoteInput['prices']).map((p) => [p.requestLineId, p]),
     );
@@ -232,15 +262,24 @@ export class PurchaseRequestService {
     };
   }
 
-  /** Locks the request and checks it is in one of the given states. */
-  private async expect(tx: TenantTx, id: string, ...states: Status[]) {
+  /**
+   * Locks the request and checks it is in one of the given states. An ordered request whose
+   * order was called off or refused counts as REOPENED.
+   */
+  private async expect(tx: TenantTx, id: string, ...states: (Status | typeof REOPENED)[]) {
     await tx.$executeRaw`SELECT 1 FROM purchase_requests WHERE id = ${id}::uuid FOR UPDATE`;
     const doc = await tx.purchaseRequest.findUnique({
       where: { id },
-      select: { status: true, branchId: true, date: true, createdBy: true },
+      select: { status: true, branchId: true, date: true, createdBy: true, orderId: true },
     });
     if (!doc) throw new NotFoundException({ code: 'REQUEST_NOT_FOUND' });
-    if (!states.includes(doc.status)) {
+    const reopened =
+      doc.status === 'ordered' &&
+      states.includes(REOPENED) &&
+      (await tx.purchaseOrder.count({
+        where: { id: doc.orderId!, status: { in: ['cancelled', 'rejected'] } },
+      })) > 0;
+    if (!reopened && !(states as string[]).includes(doc.status)) {
       throw new ConflictException({ code: 'WRONG_STATUS', status: doc.status });
     }
     return doc;

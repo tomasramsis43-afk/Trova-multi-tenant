@@ -230,7 +230,7 @@ export class PurchaseRequestsController {
     @Body(new ZodPipe(RequestBody)) body: z.infer<typeof RequestBody>,
   ): Promise<{ id: string }> {
     await this.inTenant(req, (tx) =>
-      this.requests.replaceDraft(tx, this.ctx(req), id, this.input(body)),
+      this.requests.replaceDraft(tx, this.ctx(req), id, this.input(body), req.grants!.isOwner),
     );
     return { id };
   }
@@ -239,14 +239,18 @@ export class PurchaseRequestsController {
   @HttpCode(200)
   @RequirePermission('purchases.requests.create')
   async submit(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    return this.inTenant(req, (tx) => this.requests.submit(tx, this.ctx(req), id));
+    return this.inTenant(req, (tx) =>
+      this.requests.submit(tx, this.ctx(req), id, req.grants!.isOwner),
+    );
   }
 
   @Post(':id/approve')
   @HttpCode(200)
   @RequirePermission('purchases.requests.approve')
   async approve(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    await this.inTenant(req, (tx) => this.requests.decide(tx, this.ctx(req), id, true));
+    await this.inTenant(req, (tx) =>
+      this.requests.decide(tx, this.ctx(req), id, req.grants!, true),
+    );
     return { id };
   }
 
@@ -259,7 +263,7 @@ export class PurchaseRequestsController {
     @Body(new ZodPipe(RejectBody)) body: z.infer<typeof RejectBody>,
   ) {
     await this.inTenant(req, (tx) =>
-      this.requests.decide(tx, this.ctx(req), id, false, body.reason),
+      this.requests.decide(tx, this.ctx(req), id, req.grants!, false, body.reason),
     );
     return { id };
   }
