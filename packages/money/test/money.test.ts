@@ -12,6 +12,7 @@ import {
   sub,
   taxFromGross,
   taxFromNet,
+  shareOf,
 } from '../src/index.js';
 
 describe('money basics', () => {
@@ -108,5 +109,11 @@ describe('allocate', () => {
     expect(compare('10000.00', '10000')).toBe(0);
     expect(compare('0.1', '0.10000000000000001')).toBe(-1);
     expect(compare('-5', '-6')).toBe(1);
+  });
+
+  it('shares an amount over units taken bit by bit, down to the last cent', () => {
+    const parts = ['0', '1', '2'].map((before) => shareOf('10', '3', before, '1', 2));
+    expect(parts).toEqual(['3.33', '3.34', '3.33']);
+    expect(shareOf('10', '3', '0', '3', 2)).toBe('10');
   });
 });

@@ -296,12 +296,8 @@ async function till() {
   ).body.id as string;
   let prevHash = '';
   let n = 0;
-  /** Signs the next sale in the chain, as the device would offline. 20 + 15% tax per unit. */
-  const sale = (
-    qty: string,
-    total: string,
-    line: { unitPrice?: string; discount?: string; itemId?: string } = {},
-  ) => {
+  /** Signs the next document in the chain, as the device would offline. */
+  const document = (body: { total: string; lines: object[] } & Record<string, unknown>) => {
     n += 1;
     const payload = JSON.stringify({
       deviceId: device,
@@ -310,8 +306,7 @@ async function till() {
       seq: n,
       prevHash,
       soldAt: '2027-01-10T09:00:00.000Z',
-      total,
-      lines: [{ itemId: c.itemA, qty, unitPrice: '20', taxCodeId: c.tax, ...line }],
+      ...body,
     });
     prevHash = createHash('sha256').update(payload).digest('hex');
     const signature = sign('sha256', Buffer.from(payload), {
@@ -320,9 +315,27 @@ async function till() {
     }).toString('base64');
     return { payload, signature };
   };
+  /** 20 + 15% tax per unit. */
+  const sale = (
+    qty: string,
+    total: string,
+    line: { unitPrice?: string; discount?: string; itemId?: string } = {},
+  ) =>
+    document({
+      total,
+      lines: [{ itemId: c.itemA, qty, unitPrice: '20', taxCodeId: c.tax, ...line }],
+    });
+  const giveBack = (of: { payload: string }, qty: string, total: string) =>
+    document({
+      kind: 'return',
+      originalTxnId: JSON.parse(of.payload).clientTxnId,
+      reason: 'Damaged',
+      total,
+      lines: [{ lineNo: 1, qty }],
+    });
   const sync = (sales: object[]) =>
     send(c.s, 'post', `/v1/pos/devices/${device}/sync`, { sales }).expect(200);
-  return { ...c, device, shiftId, sale, sync };
+  return { ...c, device, shiftId, walkIn, sale, giveBack, sync };
 }
 
 afterEach(() => {
@@ -626,5 +639,150 @@ describe('point of sale', () => {
     // Each unit left at 5; the last one short was booked at 5 as well.
     await send(t.s, 'post', `/v1/sales/credit-notes/${note}/post`).expect(200);
     expect(await books(t)).toEqual({ gl: 28, stock: 28 });
+  });
+
+  it('takes goods back: credit note, stock, and cash out of the drawer', async () => {
+    const t = await till();
+    const sold = t.sale('3', '69');
+    const back = t.giveBack(sold, '1', '23');
+    const rest = t.giveBack(sold, '2', '46');
+    const res = await t.sync([sold, back]);
+    expect(res.body.results).toMatchObject([{ status: 'posted' }, { status: 'posted', seq: 2 }]);
+    expect(Number(await stockQty(t.s, t.itemA))).toBe(8);
+    expect(await closing(t, '1101')).toBe('46.00');
+    expect(await books(t)).toEqual({ gl: 40, stock: 40 });
+
+    // Sent again, it is not paid out twice.
+    await t.sync([back]);
+    expect(await closing(t, '1101')).toBe('46.00');
+    const lookUp = () => get(t.s, `/v1/pos/devices/${t.device}/returnable?number=T1-1`);
+    expect((await lookUp().expect(200)).body).toMatchObject({
+      txnId: JSON.parse(sold.payload).clientTxnId,
+      lines: [{ lineNo: 1, name: 'A', qty: '3', net: '60', tax: '9', returned: '1' }],
+    });
+
+    expect((await t.sync([rest])).body.results).toMatchObject([{ status: 'posted' }]);
+    expect(await closing(t, '1101')).toBe('0.00');
+    const [owed] = await sql(
+      t.o.companyId,
+      `SELECT sum(debit_base - credit_base)::float AS v FROM journal_lines WHERE party_id = $1`,
+      [t.walkIn],
+    );
+    expect(owed.v).toBe(0);
+
+    const list = (await get(t.s, '/v1/pos/sales?kind=return').expect(200)).body;
+    expect(list).toHaveLength(2);
+    expect(list[0]).toMatchObject({
+      kind: 'return',
+      status: 'posted',
+      original: { deviceId: t.device, seq: 1 },
+      creditNoteId: expect.any(String),
+    });
+    const closed = await send(t.s, 'post', `/v1/pos/shifts/${t.shiftId}/close`, { cash: '100' });
+    expect(closed.body).toEqual({ expected: '100', counted: '100', difference: '0' });
+  });
+
+  it('splits an amount that does not divide evenly the way the till does', async () => {
+    const t = await till();
+    // 3 for 10.00 + 1.50 tax: 3.33 + 0.50, then 3.34 + 0.50.
+    const sold = t.sale('3', '11.5', { unitPrice: '3.3333' });
+    const res = await t.sync([
+      sold,
+      t.giveBack(sold, '1', '3.83'),
+      t.giveBack(sold, '1', '3.84'),
+      t.giveBack(sold, '1', '3.83'),
+    ]);
+    expect(res.body.results.map((r: { status: string }) => r.status)).toEqual(
+      Array(4).fill('posted'),
+    );
+    expect(await closing(t, '1101')).toBe('0.00');
+  });
+
+  it('keeps a return it cannot post, counts its cash, and blocks returning the goods again', async () => {
+    const t = await till();
+    const sold = t.sale('2', '46');
+    const res = await t.sync([
+      sold,
+      t.giveBack(sold, '3', '69'),
+      t.giveBack(sold, '1', '20'),
+      t.giveBack({ payload: JSON.stringify({ clientTxnId: randomUUID() }) }, '1', '23'),
+    ]);
+    expect(res.body.results).toMatchObject([
+      { status: 'posted' },
+      { status: 'failed', errorCode: 'RETURN_EXCEEDS_SOLD' },
+      { status: 'failed', errorCode: 'TOTAL_MISMATCH' },
+      { status: 'failed', errorCode: 'ORIGINAL_NOT_FOUND' },
+    ]);
+    // Nothing of the failed ones stays in the books.
+    expect(await closing(t, '1101')).toBe('46.00');
+    expect((await get(t.s, '/v1/sales/credit-notes').expect(200)).body).toEqual([]);
+    const [line] = (
+      await get(t.s, `/v1/pos/devices/${t.device}/returnable?number=T1-1`).expect(200)
+    ).body.lines;
+    expect(line.returned).toBe('4');
+    const closed = await send(t.s, 'post', `/v1/pos/shifts/${t.shiftId}/close`, { cash: '34' });
+    expect(closed.body.expected).toBe('34');
+  });
+
+  it('posts a return once its sale, which had failed, is posted', async () => {
+    const t = await till();
+    vi.spyOn(app.get(SalesInvoiceService), 'createDraft').mockRejectedValueOnce(new Error('boom'));
+    const sold = t.sale('1', '23');
+    const { results } = (await t.sync([sold, t.giveBack(sold, '1', '23')])).body;
+    expect(results).toMatchObject([
+      { status: 'failed' },
+      { status: 'failed', errorCode: 'ORIGINAL_NOT_POSTED' },
+    ]);
+    const lookUp = () => get(t.s, `/v1/pos/devices/${t.device}/returnable?number=T1-1`);
+    expect((await lookUp().expect(409)).body.code).toBe('ORIGINAL_NOT_POSTED');
+    for (const r of results) {
+      const again = await send(t.s, 'post', `/v1/pos/sales/${r.id}/retry`).expect(200);
+      expect(again.body.status).toBe('posted');
+    }
+  });
+
+  it('tells a cashier what the receipt needs and that returns are taken', async () => {
+    const t = await till();
+    await sql(t.o.companyId, "UPDATE tenants SET vat_number = '300000000000003' WHERE id = $1", [
+      t.o.companyId,
+    ]);
+    const cashier = await member(t.o, `receipt${seq}@pos.example.com`, ['pos.sales.create']);
+    const state = await get(cashier, `/v1/pos/devices/${t.device}/state`).expect(200);
+    expect(state.body).toMatchObject({ vatNumber: '300000000000003', acceptsReturns: true });
+  });
+
+  it('looks up a sale only for its own company and warehouse', async () => {
+    const t = await till();
+    await t.sync([t.sale('1', '23')]);
+    const other = await till();
+    const find = (s: Sess, device: string, number: string) =>
+      get(s, `/v1/pos/devices/${device}/returnable?number=${number}`);
+    expect((await find(other.s, other.device, 'T1-1').expect(404)).body.code).toBe(
+      'SALE_NOT_FOUND',
+    );
+    await find(other.s, t.device, 'T1-1').expect(404);
+    await find(t.s, t.device, 'T1-2').expect(404);
+    await find(t.s, t.device, 'nonsense').expect(400);
+
+    const wh2 = (
+      await send(t.s, 'post', '/v1/inventory/warehouses', {
+        branchId: t.branch,
+        code: 'W2',
+        nameAr: 'ثان',
+        nameEn: 'Second',
+      }).expect(201)
+    ).body.id;
+    const key = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).publicKey;
+    const second = (
+      await send(t.s, 'post', '/v1/pos/devices', {
+        code: 'T-2',
+        name: 'Till 2',
+        warehouseId: wh2,
+        cashAccountId: t.acc['1101'],
+        customerId: t.walkIn,
+        publicKey: key.export({ type: 'spki', format: 'der' }).toString('base64'),
+      }).expect(201)
+    ).body.id;
+    expect((await find(t.s, second, 'T1-1').expect(409)).body.code).toBe('RETURN_OTHER_WAREHOUSE');
   });
 });

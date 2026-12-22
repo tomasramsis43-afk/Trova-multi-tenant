@@ -23,6 +23,7 @@ export const PERIOD_STATUS: Record<FiscalPeriod['status'], { text: string; tone:
 export const SOURCE_TYPE: Record<string, string> = {
   year_close: 'إقفال السنة',
   reversal: 'قيد عكسي',
+  'pos.refund': 'رد نقدي من الكاشير',
 };
 
 export const DOC_TYPE: Record<string, string> = {
