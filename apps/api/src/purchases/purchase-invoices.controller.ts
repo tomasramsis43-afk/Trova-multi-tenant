@@ -36,6 +36,7 @@ const InvoiceBody = z.strictObject({
   supplierRef: z.string().trim().min(1).max(80),
   warehouseId: z.string().uuid(),
   date: DateOnly,
+  orderId: z.string().uuid().optional(),
   memo: z.string().trim().max(500).optional(),
   lines: z
     .array(
@@ -48,6 +49,8 @@ const InvoiceBody = z.strictObject({
         taxCodeId: z.string().uuid(),
         lotCode: z.string().trim().min(1).max(80).optional(),
         expiryDate: DateOnly.optional(),
+        receiptLineId: z.string().uuid().optional(),
+        orderLineId: z.string().uuid().optional(),
       }),
     )
     .min(1)
@@ -57,6 +60,7 @@ const InvoiceBody = z.strictObject({
 const ListQuery = z.strictObject({
   status: z.enum(['draft', 'pending_approval', 'posted', 'rejected']).optional(),
   supplierId: z.string().uuid().optional(),
+  orderId: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 
@@ -107,6 +111,7 @@ export class PurchaseInvoicesController {
         where: {
           ...(q.status ? { status: q.status } : {}),
           ...(q.supplierId ? { supplierId: q.supplierId } : {}),
+          ...(q.orderId ? { orderId: q.orderId } : {}),
         },
         select: {
           id: true,
@@ -146,6 +151,7 @@ export class PurchaseInvoicesController {
           branchId: true,
           warehouseId: true,
           supplierId: true,
+          orderId: true,
           memo: true,
           netTotal: true,
           taxTotal: true,
@@ -166,6 +172,9 @@ export class PurchaseInvoicesController {
               tax: true,
               lotCode: true,
               expiryDate: true,
+              orderLineId: true,
+              receiptLineId: true,
+              receivedValue: true,
             },
             orderBy: { lineNo: 'asc' },
           },
@@ -189,6 +198,7 @@ export class PurchaseInvoicesController {
         net: l.net.toFixed(),
         tax: l.tax.toFixed(),
         expiryDate: l.expiryDate ? fmt(l.expiryDate) : null,
+        receivedValue: l.receivedValue?.toFixed() ?? null,
       })),
     };
   }

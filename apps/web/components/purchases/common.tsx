@@ -145,8 +145,29 @@ export const DOC_STATUS: Record<string, { text: string; tone: string }> = {
   rejected: { text: 'مرفوض', tone: 'is-bad' },
 };
 
-export function StatusBadge({ status }: { status: string }) {
-  const s = DOC_STATUS[status] ?? { text: status, tone: '' };
+export const ORDER_STATUS: typeof DOC_STATUS = {
+  draft: { text: 'مسودة', tone: '' },
+  pending_approval: { text: 'بانتظار الموافقة', tone: 'is-warn' },
+  confirmed: { text: 'مؤكد', tone: 'is-ok' },
+  closed: { text: 'مقفل', tone: 'is-info' },
+  rejected: { text: 'مرفوض', tone: 'is-bad' },
+  cancelled: { text: 'ملغي', tone: 'is-bad' },
+};
+
+export const RECEIPT_STATUS: typeof DOC_STATUS = {
+  draft: { text: 'مسودة', tone: '' },
+  posted: { text: 'مرحّل', tone: 'is-ok' },
+  reversed: { text: 'معكوس', tone: 'is-warn' },
+};
+
+export function StatusBadge({
+  status,
+  of = DOC_STATUS,
+}: {
+  status: string;
+  of?: typeof DOC_STATUS;
+}) {
+  const s = of[status] ?? { text: status, tone: '' };
   return <span className={`t-badge ${s.tone}`}>{s.text}</span>;
 }
 

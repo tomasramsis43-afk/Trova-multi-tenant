@@ -5,7 +5,7 @@ import type { LineInput } from '../accounting/journal.service.js';
 
 export async function controlAccount(
   tx: TenantTx,
-  controlKind: 'ar' | 'ap' | 'vat_input' | 'vat_output' | 'inventory',
+  controlKind: 'ar' | 'ap' | 'vat_input' | 'vat_output' | 'inventory' | 'grni',
 ): Promise<string> {
   const a = await tx.account.findFirst({
     where: { controlKind, isPostable: true, isActive: true },
@@ -52,7 +52,7 @@ export async function nextSalesNumber(
   tenantId: string,
   branchId: string,
   branchCode: string,
-  prefix: 'INV' | 'CRN' | 'RCV' | 'QUO' | 'SO' | 'PINV' | 'PAY' | 'PRET',
+  prefix: 'INV' | 'CRN' | 'RCV' | 'QUO' | 'SO' | 'PO' | 'GRN' | 'PINV' | 'PAY' | 'PRET',
   year: number,
 ): Promise<string> {
   await tx.$executeRaw`
