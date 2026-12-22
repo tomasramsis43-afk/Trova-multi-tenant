@@ -127,7 +127,7 @@ export function Receipt({
       {data.taxQr && data.vatNumber ? (
         <TaxQr
           text={taxQrText({
-            seller: data.companyName,
+            seller: data.legalName ?? data.companyName,
             vatNumber: data.vatNumber,
             at: data.at,
             total: data.total,

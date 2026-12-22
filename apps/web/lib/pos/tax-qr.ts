@@ -10,7 +10,13 @@ export function taxQrText(f: {
   tax: string;
 }): string {
   const bytes: number[] = [];
-  [f.seller, f.vatNumber, f.at, f.total, f.tax].forEach((value, i) => {
+  // Seconds only, and always two decimals.
+  const time = f.at.replace(/\.\d+Z$/, 'Z');
+  const money = (v: string) => {
+    const [whole, part = ''] = v.split('.');
+    return `${whole}.${part.padEnd(2, '0')}`;
+  };
+  [f.seller, f.vatNumber, time, money(f.total), money(f.tax)].forEach((value, i) => {
     let v = new TextEncoder().encode(value);
     // One byte holds the length; only a very long name can pass it.
     while (v.length > 255) v = new TextEncoder().encode((value = value.slice(0, -1)));

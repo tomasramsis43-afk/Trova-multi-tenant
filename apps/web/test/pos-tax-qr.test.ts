@@ -7,8 +7,8 @@ describe('the tax code on a receipt', () => {
       seller: 'متجر',
       vatNumber: '300000000000003',
       at: '2026-12-01T10:00:00.000Z',
-      total: '115.00',
-      tax: '15.00',
+      total: '115',
+      tax: '15.5',
     });
     const bytes = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
     const fields: [number, string][] = [];
@@ -19,9 +19,9 @@ describe('the tax code on a receipt', () => {
     expect(fields).toEqual([
       [1, 'متجر'],
       [2, '300000000000003'],
-      [3, '2026-12-01T10:00:00.000Z'],
+      [3, '2026-12-01T10:00:00Z'],
       [4, '115.00'],
-      [5, '15.00'],
+      [5, '15.50'],
     ]);
   });
 });

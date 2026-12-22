@@ -12,6 +12,8 @@ export interface PosConfig {
   /** Printed on receipts. Absent until the server has been asked for it. */
   vatNumber?: string | null;
   logo?: string | null;
+  /** The registered name, which the tax code carries. */
+  legalName?: string;
   /** Saudi simplified invoices carry the tax code. */
   taxQr?: boolean;
 }
