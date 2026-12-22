@@ -64,6 +64,8 @@ model Tenant {
   invitations        Invitation[]
   subscription       Subscription?
   modules            TenantModule[]
+  paymentOrders      PaymentOrder[]
+  paymentEvents      PaymentEvent[]
   subscriptionEvents SubscriptionEvent[]
   notifications      Notification[]
   supportTickets SupportTicket[]
@@ -329,6 +331,7 @@ model Plan {
   updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   subscriptions Subscription[]
+  paymentOrders PaymentOrder[]
 
   @@unique([key, countryCode])
   @@map("plans")
@@ -363,6 +366,53 @@ model TenantModule {
 
   @@id([tenantId, moduleKey])
   @@map("tenant_modules")
+}
+
+// A payment a company started for its subscription. Paymob settles it (apps/api/src/payments).
+model PaymentOrder {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  tenantId        String    @map("tenant_id") @db.Uuid
+  planId          String    @map("plan_id") @db.Uuid
+  seats           Int
+  amount          Decimal   @db.Decimal(14, 2)
+  currency        String    @db.Char(3)
+  region          String    @db.Char(2)
+  isTest          Boolean   @map("is_test")
+  status          String    @default("pending")
+  providerOrderId String?   @map("provider_order_id")
+  transactionId   String?   @map("transaction_id")
+  paidAt          DateTime? @map("paid_at") @db.Timestamptz(6)
+  periodEnd       DateTime? @map("period_end") @db.Timestamptz(6)
+  needsReview     Boolean   @default(false) @map("needs_review")
+  createdBy       String    @map("created_by") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  plan   Plan           @relation(fields: [planId], references: [id], onDelete: Restrict)
+  events PaymentEvent[]
+
+  @@unique([tenantId, id], map: "payment_orders_tenant_id")
+  @@unique([region, providerOrderId], map: "payment_orders_provider_order")
+  @@unique([region, transactionId], map: "payment_orders_transaction")
+  @@index([tenantId, createdAt(sort: Desc)], map: "payment_orders_recent")
+  @@map("payment_orders")
+}
+
+model PaymentEvent {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  orderId       String   @map("order_id") @db.Uuid
+  transactionId String   @map("transaction_id")
+  kind          String
+  amountCents   BigInt   @map("amount_cents")
+  via           String
+  at            DateTime @default(now()) @db.Timestamptz(6)
+
+  tenant Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  order  PaymentOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([orderId, transactionId, kind], map: "payment_events_once")
+  @@map("payment_events")
 }
 
 // Every manual change made from the owner panel, with its reason and payment reference.

@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { SubscriptionPayment } from '../../../../components/subscription-payment';
 import { Alert, Loading } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { isOn, READY } from '../../../../lib/apps';
@@ -91,6 +92,9 @@ export default function SubscriptionPage() {
           </div>
         </div>
       </section>
+      {can(access, 'company.settings.manage') ? (
+        <SubscriptionPayment onPaid={() => void load()} />
+      ) : null}
       <section className="t-panel" style={{ marginBottom: 16 }}>
         <div className="t-panel-h">
           <b>الأقسام المفعّلة</b>

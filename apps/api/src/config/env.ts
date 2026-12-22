@@ -31,6 +31,23 @@ const EnvSchema = z
       .default('')
       .transform((v) => v.split(',').flatMap((e) => e.trim() || []))
       .pipe(z.array(z.enum(['preprod']))),
+    // Paymob (subscription payments). One account per country. Empty = card payment is off.
+    // docs/PAYMENT_SYSTEM.md lists what to do before filling these in.
+    PAYMOB_SA_SECRET_KEY: z.string().default(''),
+    PAYMOB_SA_PUBLIC_KEY: z.string().default(''),
+    PAYMOB_SA_HMAC_SECRET: z.string().default(''),
+    PAYMOB_SA_API_KEY: z.string().default(''),
+    PAYMOB_SA_INTEGRATION_IDS: z.string().default(''),
+    PAYMOB_EG_SECRET_KEY: z.string().default(''),
+    PAYMOB_EG_PUBLIC_KEY: z.string().default(''),
+    PAYMOB_EG_HMAC_SECRET: z.string().default(''),
+    PAYMOB_EG_API_KEY: z.string().default(''),
+    PAYMOB_EG_INTEGRATION_IDS: z.string().default(''),
+    // Live keys (real money) are refused unless this is on.
+    PAYMOB_LIVE: z.enum(['on', 'off']).default('off'),
+    // With test keys anyone could "pay" with a test card, so only these companies (ids,
+    // comma separated) are offered payment while the keys are test keys.
+    PAYMOB_TEST_COMPANIES: z.string().default(''),
     // Shared with the web app, so the API can trust the client address it reports.
     PROXY_SHARED_SECRET: z.union([z.string().min(32), z.literal('')]).optional(),
   })
@@ -48,6 +65,30 @@ const EnvSchema = z
         path: ['FIELD_ENCRYPTION_KEY'],
         message: 'required in production',
       });
+    }
+    for (const region of ['SA', 'EG'] as const) {
+      const keys = (
+        ['SECRET_KEY', 'PUBLIC_KEY', 'HMAC_SECRET', 'API_KEY', 'INTEGRATION_IDS'] as const
+      ).map((k) => `PAYMOB_${region}_${k}` as const);
+      if (keys.every((k) => !env[k])) continue;
+      for (const k of keys) {
+        if (!env[k])
+          ctx.addIssue({ code: 'custom', path: [k], message: 'set all of the region or none' });
+      }
+      const ids = env[`PAYMOB_${region}_INTEGRATION_IDS`];
+      if (ids && !/^\s*\d+(\s*,\s*\d+)*\s*$/.test(ids)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [`PAYMOB_${region}_INTEGRATION_IDS`],
+          message: 'numbers separated by commas',
+        });
+      }
+      // Both keys must be test keys, or live payment must be allowed on purpose.
+      for (const k of [`PAYMOB_${region}_SECRET_KEY`, `PAYMOB_${region}_PUBLIC_KEY`] as const) {
+        if (env[k] && !env[k].includes('_test_') && env.PAYMOB_LIVE !== 'on') {
+          ctx.addIssue({ code: 'custom', path: [k], message: 'live keys need PAYMOB_LIVE=on' });
+        }
+      }
     }
     if (env.NODE_ENV === 'production' && !env.RESEND_API_KEY) {
       ctx.addIssue({ code: 'custom', path: ['RESEND_API_KEY'], message: 'required in production' });

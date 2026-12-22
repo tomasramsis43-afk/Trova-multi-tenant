@@ -22,6 +22,8 @@ const PUBLIC = [
   'GET /health/live',
   'GET /health/ready',
   'GET /v1/plans',
+  // Paymob's servers have no session; the HMAC signature is checked instead.
+  'POST /v1/payments/paymob/webhook',
   'POST /v1/auth/forgot-password',
   'POST /v1/auth/login',
   'POST /v1/auth/register',

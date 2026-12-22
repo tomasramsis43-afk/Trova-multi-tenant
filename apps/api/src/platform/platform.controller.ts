@@ -21,6 +21,7 @@ import { SessionGuard } from '../auth/session.guard.js';
 import { MODULES, MODULE_KEYS } from '../billing/modules.js';
 import { planView, type PlanView } from '../billing/subscription.controller.js';
 import { companiesWhere, deletionDueAt, effectiveStatus } from '../billing/subscription-status.js';
+import { paymentRow, type PaymentRow } from '../payments/payments.service.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { NotifyService } from '../notifications/notify.service.js';
@@ -157,6 +158,7 @@ export interface CompanyDetail {
     deletionDueAt: Date | null;
   } | null;
   history: HistoryRow[];
+  payments: PaymentRow[];
 }
 
 const EVENT_SELECT = {
@@ -330,6 +332,11 @@ export class PlatformController {
             },
           },
           modules: { select: { moduleKey: true } },
+          paymentOrders: {
+            where: { OR: [{ status: { not: 'pending' } }, { providerOrderId: { not: null } }] },
+            orderBy: { createdAt: 'desc' },
+            take: 20,
+          },
           subscriptionEvents: {
             select: EVENT_SELECT,
             orderBy: { at: 'desc' },
@@ -376,6 +383,19 @@ export class PlatformController {
             }
           : null,
         history: await withActors(tx, t.subscriptionEvents),
+        payments: t.paymentOrders.map((p) =>
+          paymentRow({
+            id: p.id,
+            amount: p.amount,
+            currency: p.currency,
+            seats: p.seats,
+            status: p.status,
+            isTest: p.isTest,
+            needsReview: p.needsReview,
+            createdAt: p.createdAt,
+            paidAt: p.paidAt,
+          }),
+        ),
       };
     });
   }

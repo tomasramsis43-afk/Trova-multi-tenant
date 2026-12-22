@@ -1,3 +1,4 @@
+import type { PaymentRow } from './types';
 // Shapes and small rules of the owner panel (docs/OWNER_PANEL.md).
 import type { PlanView } from './types';
 
@@ -69,6 +70,7 @@ export interface CompanyDetail {
     deletionDueAt: string | null;
   } | null;
   history: HistoryRow[];
+  payments: PaymentRow[];
 }
 
 export const COUNTRY: Record<string, string> = { SA: 'السعودية', EG: 'مصر' };

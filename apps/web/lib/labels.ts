@@ -118,6 +118,14 @@ export const SUBSCRIPTION_ACTION: Record<string, string> = {
   extend_trial: 'تمديد الفترة التجريبية',
   suspend: 'إيقاف',
   cancel: 'إلغاء',
+  payment: 'دفع إلكتروني',
+};
+
+export const PAYMENT_STATUS: Record<string, { text: string; tone: string }> = {
+  pending: { text: 'لم يكتمل', tone: '' },
+  paid: { text: 'مدفوع', tone: 'is-ok' },
+  failed: { text: 'فشل', tone: 'is-bad' },
+  refunded: { text: 'مسترد', tone: 'is-warn' },
 };
 
 export const AUDIT_ACTION: Record<string, string> = {
