@@ -5,6 +5,7 @@
 - الواجهة على Vercel (`apps/web`، أمر البناء يبني `@trova/money` ثم `@trova/web`). المتغيرات: `API_ORIGIN` و`NEXT_PUBLIC_SENTRY_DSN`.
 - الخادم على Render: البناء `pnpm install --prod=false` ثم بناء `money` و`db` و`api` ثم `migrate:deploy`. التشغيل `env -u DIRECT_DATABASE_URL node --import ./apps/api/dist/instrument.js apps/api/dist/main.js` عشان عملية الخادم ماتشوفش حساب مالك الجداول.
 - المتغيرات على Render: `NODE_ENV` و`NODE_VERSION` و`API_PORT` و`DATABASE_URL` و`DIRECT_DATABASE_URL` و`FIELD_ENCRYPTION_KEY` و`RESEND_API_KEY` و`MAIL_FROM` و`WEB_ORIGIN` و`SENTRY_DSN`.
+- `PROXY_SHARED_SECRET`: نفس القيمة (32 حرف عشوائي على الأقل) على Vercel وRender.
 - لا يوجد بيئة staging لسه، والنشر من `main` مباشرة (الخطة المستقبلية في الأقسام التالية).
 
 ## 1. البيئات
