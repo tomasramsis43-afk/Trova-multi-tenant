@@ -28,6 +28,7 @@ import {
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { SettlementService } from '../restaurant/settlement.service.js';
 import { checkMoneyAccount } from './pos-settings.controller.js';
 import { parsePublicKey, PosService } from './pos.service.js';
 
@@ -79,6 +80,7 @@ export class PosController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly pos: PosService,
+    private readonly restaurant: SettlementService,
   ) {}
 
   private ctx(req: AuthzRequest) {
@@ -260,7 +262,22 @@ export class PosController {
         acceptsReturns: true,
         // The same goes for payments: a till that never saw this list takes cash only.
         paymentMethods,
+        // And for restaurant orders: a sale names one only once this was true.
+        restaurantOrders: req.access!.modules.has('restaurant'),
       };
+    });
+  }
+
+  /** The branch's restaurant orders that have something to pay. */
+  @Get('devices/:id/orders')
+  @RequirePermission('pos.sales.create')
+  restaurantOrders(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    if (!req.access!.modules.has('restaurant')) {
+      throw new ForbiddenException({ code: 'MODULE_DISABLED', module: 'restaurant' });
+    }
+    return this.inTenant(req, async (tx) => {
+      const device = await this.device(tx, id);
+      return this.restaurant.tillOrders(tx, device.branchId);
     });
   }
 

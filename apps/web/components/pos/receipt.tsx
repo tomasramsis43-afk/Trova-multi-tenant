@@ -34,6 +34,7 @@ export function Receipt({
       <p className="pos-muted pos-center t-num">
         <span data-testid="receipt-number">{number}</span> {formatDateTime(data.at)}
       </p>
+      {data.order ? <p className="pos-center pos-strong">{data.order}</p> : null}
       {back ? (
         <p className="pos-muted pos-center">
           مرتجع من الفاتورة <span className="t-num">{back.number}</span>، السبب: {back.reason}

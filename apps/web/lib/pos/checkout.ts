@@ -1,4 +1,4 @@
-import { signReturn, signSale } from './device';
+import { signReturn, signSale, type SaleInput } from './device';
 import { priceSale, type CartLine, type PricedSale } from './sale';
 import type { DeviceRecord, PosStore, StoredSale } from './store';
 
@@ -26,6 +26,7 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
 export interface CheckoutInput {
   lines: CartLine[];
   payments?: { methodId: string; amount: string }[];
+  order?: SaleInput['order'];
   currency: string;
   receipt: unknown;
   now?: Date;
@@ -86,6 +87,7 @@ export async function checkout(store: PosStore, input: CheckoutInput): Promise<C
       ...doc,
       lines: priced.lines,
       payments: input.payments,
+      order: input.order,
     }),
   );
   return { sale, priced };

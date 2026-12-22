@@ -490,6 +490,36 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameAr: 'ربط الفوترة الإلكترونية وتشغيلها',
     nameEn: 'Connect and switch e-invoicing',
   },
+  {
+    key: 'restaurant.orders.view',
+    module: 'restaurant',
+    nameAr: 'عرض الطلبات والطاولات',
+    nameEn: 'View orders and tables',
+  },
+  {
+    key: 'restaurant.orders.manage',
+    module: 'restaurant',
+    nameAr: 'أخذ الطلبات وتعديلها',
+    nameEn: 'Take and edit orders',
+  },
+  {
+    key: 'restaurant.orders.void',
+    module: 'restaurant',
+    nameAr: 'إلغاء أصناف وصلت المطبخ',
+    nameEn: 'Void items sent to the kitchen',
+  },
+  {
+    key: 'restaurant.kitchen.manage',
+    module: 'restaurant',
+    nameAr: 'شاشة المطبخ',
+    nameEn: 'Kitchen screen',
+  },
+  {
+    key: 'restaurant.settings.manage',
+    module: 'restaurant',
+    nameAr: 'القائمة والطاولات ومحطات المطبخ',
+    nameEn: 'Menu, tables and kitchen stations',
+  },
 ] as const;
 
 export const PERMISSION_KEYS = new Set(PERMISSIONS.map((p) => p.key));

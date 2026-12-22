@@ -36,4 +36,6 @@ export const POS_ERRORS: Record<string, string> = {
 export const POS_FLAG: Record<string, string> = {
   PRICE_DIFFERS: 'السعر يخالف سعر الصنف',
   DISCOUNT_HIGH: 'خصم أعلى من 10%',
+  ORDER_PAID_TWICE: 'أصناف الطلب دُفعت أكثر من مرة',
+  ORDER_MISMATCH: 'طلب المطعم المرتبط بالبيعة غير موجود',
 };

@@ -7,6 +7,7 @@ import { IMPORT_ERRORS } from './messages/import';
 import { INVENTORY_ERRORS } from './messages/inventory';
 import { PROJECTS_ERRORS } from './messages/projects';
 import { PURCHASES_ERRORS } from './messages/purchases';
+import { RESTAURANT_ERRORS } from './messages/restaurant';
 import { SALES_ERRORS } from './messages/sales';
 
 // What a person reads when a call fails. Codes come from the API (docs/API_CONVENTIONS.md).
@@ -17,6 +18,7 @@ const MESSAGES: Record<string, string> = {
   ...ASSETS_ERRORS,
   ...CRM_ERRORS,
   ...HR_ERRORS,
+  ...RESTAURANT_ERRORS,
   ...INVENTORY_ERRORS,
   ...PURCHASES_ERRORS,
   ...SALES_ERRORS,

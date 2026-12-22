@@ -22,6 +22,7 @@ export interface Access {
 export type GroupId =
   | 'home'
   | 'pos'
+  | 'restaurant'
   | 'sales'
   | 'purchases'
   | 'inventory'
@@ -96,6 +97,51 @@ export const SCREENS: readonly Screen[] = [
     anyOf: ['pos.devices.manage', 'pos.sales.view'],
     module: 'pos',
     keywords: ['أجهزة', 'مبيعات مرفوضة', 'إيقاف جهاز', 'devices'],
+  },
+  {
+    id: 'restaurant',
+    title: 'الطاولات والطلبات',
+    href: '/restaurant',
+    group: 'restaurant',
+    anyOf: ['restaurant.orders.view'],
+    module: 'restaurant',
+    keywords: ['مطعم', 'طاولة', 'سفري', 'توصيل', 'restaurant'],
+  },
+  {
+    id: 'restaurant-orders',
+    title: 'سجل الطلبات',
+    href: '/restaurant/orders',
+    group: 'restaurant',
+    anyOf: ['restaurant.orders.view'],
+    module: 'restaurant',
+    keywords: ['طلبات', 'orders'],
+  },
+  {
+    id: 'kitchen',
+    title: 'شاشة المطبخ',
+    href: '/kitchen',
+    group: 'restaurant',
+    anyOf: ['restaurant.kitchen.manage'],
+    module: 'restaurant',
+    keywords: ['مطبخ', 'kitchen'],
+  },
+  {
+    id: 'restaurant-menu',
+    title: 'قائمة الطعام',
+    href: '/restaurant/menu',
+    group: 'restaurant',
+    anyOf: ['restaurant.settings.manage', 'restaurant.orders.manage'],
+    module: 'restaurant',
+    keywords: ['منيو', 'خيارات', 'خلص', 'menu'],
+  },
+  {
+    id: 'restaurant-setup',
+    title: 'الطاولات والمحطات',
+    href: '/restaurant/setup',
+    group: 'restaurant',
+    anyOf: ['restaurant.settings.manage'],
+    module: 'restaurant',
+    keywords: ['منطقة', 'محطة', 'إعدادات المطعم'],
   },
   {
     id: 'crm',
@@ -573,6 +619,7 @@ export interface Group {
 export const GROUPS: readonly Group[] = [
   { id: 'home', title: 'الرئيسية', hint: '' },
   { id: 'pos', title: 'نقطة البيع', hint: 'الكاشير والأجهزة' },
+  { id: 'restaurant', title: 'المطاعم', hint: 'الطاولات والطلبات والمطبخ' },
   { id: 'sales', title: 'المبيعات', hint: 'العملاء والفواتير والتحصيل' },
   { id: 'purchases', title: 'المشتريات', hint: 'الموردون والفواتير والمدفوعات' },
   { id: 'inventory', title: 'المخزون', hint: 'الأصناف والأرصدة والجرد' },

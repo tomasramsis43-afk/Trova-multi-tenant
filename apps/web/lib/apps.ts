@@ -78,7 +78,7 @@ export const APP_GROUPS: readonly AppGroup[] = [
         name: 'المطاعم',
         hint: 'الطاولات وطلبات المطبخ',
         icon: 'meal',
-        soon: true,
+        needs: ['pos'],
       },
     ],
   },
@@ -256,8 +256,8 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
   {
     title: 'الأغذية والضيافة',
     items: [
-      industry('restaurant', 'مطعم', [...SHOP, 'fixed_assets', 'payroll'], ['restaurant']),
-      industry('cafe', 'مقهى', [...SHOP, 'fixed_assets', 'hr'], ['restaurant']),
+      industry('restaurant', 'مطعم', [...SHOP, 'restaurant', 'fixed_assets', 'payroll']),
+      industry('cafe', 'مقهى', [...SHOP, 'restaurant', 'fixed_assets', 'hr']),
       industry('bakery', 'مخبز أو حلويات', [...SHOP, 'fixed_assets'], ['manufacturing', 'shop']),
       industry('hotel', 'فندق أو شقق مفروشة', [...TRADE, 'hr'], ['maintenance', 'website']),
     ],

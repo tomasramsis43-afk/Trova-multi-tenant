@@ -146,7 +146,7 @@ describe('trial', () => {
     const o = await ownerOf('trial@example.com', 'Trial Co');
     const sub = await get(o.s, '/v1/subscription').expect(200);
     expect(sub.body.status).toBe('trialing');
-    expect(sub.body.modules).toHaveLength(12);
+    expect(sub.body.modules).toHaveLength(13);
     expect(sub.body.deletionDueAt).toBeNull();
     const days = (new Date(sub.body.trialEndsAt).getTime() - Date.now()) / 86_400_000;
     expect(days).toBeGreaterThan(13.9);

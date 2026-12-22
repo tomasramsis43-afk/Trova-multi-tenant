@@ -24,6 +24,13 @@ import {
   type PosConfig,
   type ReceiptData,
 } from '../../lib/pos/config';
+import {
+  agrees,
+  orderCart,
+  orderTitle,
+  type OrderLink,
+  type TillOrder,
+} from '../../lib/pos/orders';
 import { isExpired, lotsLeft, unitsOf } from '../../lib/pos/lots';
 import { DEFAULT_PRINT, printReceipt, type PrintSettings } from '../../lib/pos/print';
 import { discountLines, priceSale, SaleError } from '../../lib/pos/sale';
@@ -33,6 +40,7 @@ import { reserveBlock, syncPending, type Post } from '../../lib/pos/sync';
 import { Dialog, SelectField } from '../ui';
 import { ThemeToggle } from '../../app/theme-toggle';
 import { LotDialog } from './lot-dialog';
+import { OrdersDialog } from './orders-dialog';
 import { PayDialog, type Paid } from './pay-dialog';
 import { Receipt } from './receipt';
 import { ReturnDialog } from './return-dialog';
@@ -47,6 +55,7 @@ interface Held {
   at: string;
   cart: CartItem[];
   discount: string;
+  order?: OrderLink;
 }
 
 type Open =
@@ -59,6 +68,7 @@ type Open =
   | { kind: 'print' }
   | { kind: 'held' }
   | { kind: 'return' }
+  | { kind: 'orders'; orderId?: string }
   | { kind: 'close' }
   | { kind: 'closed'; result: ShiftResult };
 
@@ -76,6 +86,9 @@ export function Cashier({
   config,
   returns = false,
   methods = NO_METHODS,
+  restaurant = false,
+  openOrder = null,
+  onOrderOpened,
   onRefresh = NO_REFRESH,
   onShiftClosed,
   onLock,
@@ -90,6 +103,11 @@ export function Cashier({
   returns?: boolean;
   /** Ways to pay besides cash. Empty until the server is known to take them. */
   methods?: PaymentMethod[];
+  /** The server is known to take restaurant orders. */
+  restaurant?: boolean;
+  /** An order to show in the orders list as soon as the till is open. */
+  openOrder?: string | null;
+  onOrderOpened?: () => void;
   /** Fetches the catalogue again; false when it could not. */
   onRefresh?: () => Promise<boolean>;
   onShiftClosed: () => void;
@@ -98,6 +116,8 @@ export function Cashier({
   const [cart, setCart] = useState<CartItem[]>([]);
   const [query, setQuery] = useState('');
   const [discount, setDiscount] = useState('');
+  /** Set while the cart pays a restaurant order: its items and quantities are then fixed. */
+  const [order, setOrder] = useState<OrderLink | null>(null);
   const [counted, setCounted] = useState('');
   const [held, setHeld] = useState<Held[]>([]);
   const [open, setOpen] = useState<Open | null>(null);
@@ -108,7 +128,7 @@ export function Cashier({
   const [device, setDevice] = useState<DeviceRecord | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const syncing = useRef(false);
+  const syncing = useRef<Promise<void> | null>(null);
   const paying = useRef(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -117,27 +137,30 @@ export function Cashier({
     setDevice(await store.loadDevice());
   }, [store]);
 
-  const sync = useCallback(async () => {
-    if (syncing.current) return;
-    syncing.current = true;
-    try {
-      const d = await store.loadDevice();
-      if (!d) return;
-      const out = await syncPending(store, call as Post, d.deviceId);
-      setOnline(out.stopped !== 'network');
-      if (out.stopped === 'error') {
-        setMessage(messageFor(new ApiError(400, out.errorCode ?? 'REQUEST_FAILED')));
+  const sync = useCallback(() => {
+    // A second caller waits for the run under way, so what it reads next is up to date.
+    syncing.current ??= (async () => {
+      try {
+        const d = await store.loadDevice();
+        if (!d) return;
+        const out = await syncPending(store, call as Post, d.deviceId);
+        setOnline(out.stopped !== 'network');
+        if (out.stopped === 'error') {
+          setMessage(messageFor(new ApiError(400, out.errorCode ?? 'REQUEST_FAILED')));
+        }
+        // Top the numbers up while the network is there, before the block runs out.
+        if (out.stopped === null && rangeStatus((await store.loadDevice())!).low) {
+          await reserveBlock(store, call as Post);
+        }
+      } catch (err) {
+        setMessage(messageFor(err));
+      } finally {
+        await refresh();
       }
-      // Top the numbers up while the network is there, before the block runs out.
-      if (out.stopped === null && rangeStatus((await store.loadDevice())!).low) {
-        await reserveBlock(store, call as Post);
-      }
-    } catch (err) {
-      setMessage(messageFor(err));
-    } finally {
-      syncing.current = false;
-      await refresh();
-    }
+    })().finally(() => {
+      syncing.current = null;
+    });
+    return syncing.current;
   }, [store, call, refresh]);
 
   useEffect(() => {
@@ -193,9 +216,13 @@ export function Cashier({
           unitsOf(lotsLeft(fresh(l.item), sales, catalogSince).find((x) => x.code === l.lotCode)),
         );
   const short = cart.find((l) => l.qty > roomFor(l));
-  const canPay = priced !== null && discountOk && canSign && !short;
+  /** A linked cart is signed only as the order's lines bill it, and only when the server takes it. */
+  const badLink = order !== null && (!restaurant || !agrees(cart, order));
+  const canPay = priced !== null && discountOk && canSign && !short && !badLink;
+  const LOCKED = 'الأصناف مقفلة أثناء دفع طلب. ألغِ ربط الطلب لتبدأ بيعًا آخر.';
 
   function setQty(line: CartItem, qty: number) {
+    if (order) return;
     const most = roomFor(line);
     setCart((c) =>
       c
@@ -206,6 +233,7 @@ export function Cashier({
     );
   }
   function addLine(item: CatalogItem, lotCode?: string) {
+    if (order) return setMessage(LOCKED);
     setMessage('');
     const line: CartItem = { item, qty: 1, ...(lotCode !== undefined ? { lotCode } : {}) };
     const same = cart.find((l) => lineKey(l) === lineKey(line));
@@ -217,6 +245,7 @@ export function Cashier({
     setCart((c) => [...c, line]);
   }
   function addItem(item: CatalogItem) {
+    if (order) return setMessage(LOCKED);
     if (!isTracked(item)) return addLine(item);
     if (item.tracking === 'batch') {
       // Another unit of the batch already being sold, or of the only one there is.
@@ -254,13 +283,21 @@ export function Cashier({
   function reset() {
     setCart([]);
     setDiscount('');
+    setOrder(null);
   }
   async function saveHeld(next: Held[]) {
     setHeld(next);
     await store.setMeta('held', next);
   }
+  /** The sale on screen, as it is kept aside. */
+  const onScreen = (): Held => ({
+    at: new Date().toISOString(),
+    cart,
+    discount,
+    ...(order ? { order } : {}),
+  });
   async function hold() {
-    await saveHeld([...held, { at: new Date().toISOString(), cart, discount }]);
+    await saveHeld([...held, onScreen()]);
     reset();
   }
   function resume(i: number) {
@@ -268,13 +305,49 @@ export function Cashier({
     // The sale on screen takes the resumed one's place, so nothing is lost.
     const next =
       cart.length > 0
-        ? held.map((h, j) => (j === i ? { ...h, cart, discount } : h))
+        ? held.map((h, j) => (j === i ? { ...onScreen(), at: h.at } : h))
         : held.filter((_, j) => j !== i);
     setCart(sale.cart);
     setDiscount(sale.discount);
+    setOrder(sale.order ?? null);
     setOpen(null);
     void saveHeld(next);
   }
+
+  /** Makes the chosen lines the cart. Answers why when it cannot. */
+  async function loadOrder(
+    picked: TillOrder,
+    pick: Record<string, number>,
+  ): Promise<string | null> {
+    let made = orderCart(picked, pick, catalog);
+    // An item priced since the catalogue was fetched: fetch it once before giving up.
+    if (!made.ok && made.reason === 'missing' && (await onRefresh())) {
+      made = orderCart(picked, pick, (await store.getMeta<CatalogItem[]>('catalog')) ?? catalog);
+    }
+    if (!made.ok) {
+      if (made.reason === 'missing') {
+        return `لا يمكن بيع هذه الأصناف من الكاشير: ${made.names.join('، ')}. تأكد أن لها سعر بيع ورمز ضريبة وأنها غير متتبعة.`;
+      }
+      return made.reason === 'empty'
+        ? 'اختر صنفًا واحدًا على الأقل.'
+        : 'الأصناف كثيرة على فاتورة واحدة. ادفع الطلب على دفعتين.';
+    }
+    // An ordinary sale on screen is put aside, not lost. A linked one is simply replaced.
+    if (cart.length > 0 && !order) await saveHeld([...held, onScreen()]);
+    setCart(made.cart);
+    setOrder(made.link);
+    setDiscount('');
+    setMessage('');
+    setOpen(null);
+    return null;
+  }
+
+  useEffect(() => {
+    if (!openOrder) return;
+    if (restaurant) setOpen({ kind: 'orders', orderId: openOrder });
+    else setMessage('طلبات المطعم غير متاحة على هذا الجهاز. اتصل بالإنترنت ثم أعد فتح الشاشة.');
+    onOrderOpened?.();
+  }, [openOrder, restaurant, onOrderOpened]);
 
   function notSaved(err: unknown, what: string) {
     setMessage(
@@ -287,7 +360,7 @@ export function Cashier({
 
   async function confirmPay(paid: Paid) {
     // A second Enter must not take the same money twice.
-    if (!priced || paying.current) return;
+    if (!priced || badLink || paying.current) return;
     paying.current = true;
     setBusy(true);
     try {
@@ -305,6 +378,7 @@ export function Cashier({
         net: priced.net,
         tax: priced.tax,
         total: priced.total,
+        ...(order ? { order: orderTitle(order) } : {}),
         ...(paid.payments.length
           ? { payments: paid.payments.map(({ name, amount }) => ({ name, amount })) }
           : {}),
@@ -317,6 +391,14 @@ export function Cashier({
       const { sale } = await checkout(store, {
         lines,
         payments: paid.payments,
+        ...(order
+          ? {
+              order: {
+                id: order.id,
+                lines: order.lines.map(({ id, qty }) => ({ id, qty })),
+              },
+            }
+          : {}),
         currency: config.currency,
         receipt: data,
       });
@@ -458,6 +540,11 @@ export function Cashier({
           آخر.
         </p>
       ) : null}
+      {badLink ? (
+        <p className="pos-message" role="alert">
+          لا يمكن دفع هذا الطلب من الجهاز الآن. ألغِ ربط الطلب ثم أعد تحميله من «الطلبات».
+        </p>
+      ) : null}
       {message ? (
         <p className="pos-message" role="alert">
           {message}
@@ -488,7 +575,13 @@ export function Cashier({
           {list.length ? (
             <div className="pos-items">
               {list.map((i) => (
-                <button type="button" className="pos-item" key={i.id} onClick={() => addItem(i)}>
+                <button
+                  type="button"
+                  className="pos-item"
+                  key={i.id}
+                  disabled={order !== null}
+                  onClick={() => addItem(i)}
+                >
                   <b>{i.nameAr}</b>
                   <small className="t-num">{i.barcode ?? i.sku}</small>
                   <span className="pos-price t-num">{money(i.unitPrice)}</span>
@@ -506,9 +599,19 @@ export function Cashier({
 
         <aside className="pos-panel pos-sale" aria-label="البيع الحالي">
           <div className="pos-sale-head">
-            <b>بيع جديد</b>
+            <b>{order ? orderTitle(order) : 'بيع جديد'}</b>
             <span className="t-badge">{pieces} قطعة</span>
             <span className="pos-spacer" />
+            {restaurant ? (
+              <button
+                type="button"
+                className="t-btn t-btn-secondary t-btn-sm"
+                disabled={!canSign}
+                onClick={() => setOpen({ kind: 'orders' })}
+              >
+                الطلبات
+              </button>
+            ) : null}
             {returns ? (
               <button
                 type="button"
@@ -527,6 +630,14 @@ export function Cashier({
               المعلّقة{held.length ? ` (${held.length})` : ''}
             </button>
           </div>
+          {order ? (
+            <div className="pos-linked">
+              <span className="pos-muted">الأصناف من الطلب ولا تُعدّل هنا.</span>
+              <button type="button" className="pos-remove" onClick={reset}>
+                إلغاء ربط الطلب
+              </button>
+            </div>
+          ) : null}
           <div className="pos-lines">
             {cart.length ? (
               cart.map((line) => {
@@ -547,7 +658,7 @@ export function Cashier({
                       </div>
                     </div>
                     <b className="t-num">{money(mul(item.unitPrice, String(qty)))}</b>
-                    {item.tracking === 'serial' ? (
+                    {order || item.tracking === 'serial' ? (
                       <span />
                     ) : (
                       <div className="pos-qty">
@@ -577,9 +688,11 @@ export function Cashier({
                         </button>
                       </div>
                     )}
-                    <button type="button" className="pos-remove" onClick={() => setQty(line, 0)}>
-                      حذف
-                    </button>
+                    {order ? null : (
+                      <button type="button" className="pos-remove" onClick={() => setQty(line, 0)}>
+                        حذف
+                      </button>
+                    )}
                   </div>
                 );
               })
@@ -721,6 +834,17 @@ export function Cashier({
         />
       ) : null}
 
+      {open?.kind === 'orders' ? (
+        <OrdersDialog
+          store={store}
+          call={call}
+          orderId={open.orderId}
+          beforeFetch={sync}
+          onPick={loadOrder}
+          onClose={closeDialog}
+        />
+      ) : null}
+
       {open?.kind === 'receipts' ? (
         <Dialog
           title="آخر الإيصالات"
@@ -823,6 +947,7 @@ export function Cashier({
                 key={h.at}
                 onClick={() => resume(i)}
               >
+                {h.order ? `${orderTitle(h.order)}، ` : ''}
                 {h.cart.reduce((a, l) => a + l.qty, 0)} قطعة، الساعة{' '}
                 {new Date(h.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
               </button>

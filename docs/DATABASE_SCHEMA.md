@@ -83,6 +83,12 @@
 - `crm_activities` (lead_id, kind[call|meeting|message|task|note], summary, due_date, done_at)
 - `sales_orders.lead_id`: الفرصة اللي صدر لها عرض السعر
 
+### restaurant
+- `restaurant_areas` (branch_id, name, position)، `restaurant_tables` (area_id, name, seats, is_active)، `restaurant_stations`: الصالة ومحطات المطبخ
+- `restaurant_menu_sections`، `restaurant_menu_items` (item_id من الأصناف، section_id, station_id?)، `restaurant_option_groups` (min/max)، `restaurant_options` (item_id? للإضافة المدفوعة)، `restaurant_menu_item_groups`، `restaurant_sold_out` (لكل فرع)
+- `restaurant_orders` (branch_id, day, number، kind[dine_in|takeaway|delivery]، table_id?، status[open|paid|cancelled]): طلب مفتوح واحد لكل طاولة
+- `restaurant_order_lines` (id من العميل، item_id، options، qty، paid_qty، status[new|sent|preparing|ready|served|cancelled]): بدون مبالغ، الدفع بفاتورة كاشير عادية تحدد السطور
+
 ### projects
 - `projects` (code, name, customer_id?, manager_id?, status[active|on_hold|done|cancelled], start_date?, due_date?, contract_value?, budget?, hourly_cost?, cost_center_id): لكل مشروع مركز تكلفة خاص به، وأرقامه من `journal_lines` على المركز ده
 - `project_milestones` (name, due_date?, amount?, reached_at?)، و`project_tasks` (milestone_id?, title, status[todo|doing|review|done], high_priority, assignee_id?, due_date?, estimated_minutes?)

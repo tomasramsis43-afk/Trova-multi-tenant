@@ -36,6 +36,7 @@ type View =
       pin: PinRecord;
       hasShift: boolean;
       returns: boolean;
+      restaurant: boolean;
       methods: PaymentMethod[];
     };
 
@@ -46,6 +47,18 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
   const [store, setStore] = useState<PosStore | null>(given ?? null);
   const [view, setView] = useState<View>({ kind: 'loading' });
   const [unlocked, setUnlocked] = useState(false);
+  /** From `/pos?order=`: waits for the PIN and the shift, then is opened once. */
+  const [wanted, setWanted] = useState<string | null>(null);
+
+  useEffect(() => {
+    // In an effect: after a move inside the app the address is only current by now.
+    setWanted(new URLSearchParams(window.location.search).get('order'));
+  }, []);
+  const opened = useCallback(() => {
+    setWanted(null);
+    // A reload must not open it again.
+    window.history.replaceState(window.history.state, '', window.location.pathname);
+  }, []);
 
   useEffect(() => {
     if (given) return;
@@ -90,10 +103,13 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
       try {
         const state = await call<{
           acceptsReturns?: boolean;
+          restaurantOrders?: boolean;
           vatNumber?: string | null;
           paymentMethods?: PaymentMethod[];
         }>(`/v1/pos/devices/${device.deviceId}/state`);
         await store.setMeta('acceptsReturns', state.acceptsReturns === true);
+        // Only a server that says so takes an order on a sale.
+        await store.setMeta('restaurantOrders', state.restaurantOrders === true);
         // An older server sends no list, and would refuse a sale that names a method.
         await store.setMeta('paymentMethods', state.paymentMethods ?? []);
         if (state.vatNumber !== undefined) {
@@ -111,6 +127,7 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
       catalog: await loadCatalog(store),
       hasShift: device.shiftId !== null,
       returns: (await store.getMeta<boolean>('acceptsReturns')) ?? false,
+      restaurant: (await store.getMeta<boolean>('restaurantOrders')) ?? false,
       methods: (await store.getMeta<PaymentMethod[]>('paymentMethods')) ?? [],
     });
   }, [store, call]);
@@ -211,6 +228,9 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
             catalogSince={view.catalog.since}
             config={view.config}
             returns={view.returns}
+            restaurant={view.restaurant}
+            openOrder={wanted}
+            onOrderOpened={opened}
             methods={view.methods}
             onRefresh={refreshCatalog}
             onShiftClosed={() => void load()}

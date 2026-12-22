@@ -14,6 +14,7 @@ import { JournalService } from '../accounting/journal.service.js';
 import { writeAudit } from '../common/audit.js';
 import { isTransientDbError } from '../common/db-errors.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { SettlementService } from '../restaurant/settlement.service.js';
 import { CreditNoteService } from '../sales/credit-note.service.js';
 import { controlAccount } from '../sales/posting.js';
 import { ReceiptService } from '../sales/receipt.service.js';
@@ -60,6 +61,16 @@ const salePayload = z.strictObject({
     .array(z.strictObject({ methodId: z.string().uuid(), amount }))
     .min(1)
     .max(10)
+    .optional(),
+  /** The restaurant order this sale pays for, and how much of each of its lines. */
+  order: z
+    .strictObject({
+      id: z.string().uuid(),
+      lines: z
+        .array(z.strictObject({ id: z.string().uuid(), qty: z.number().int().min(1) }))
+        .min(1)
+        .max(MAX_LINES),
+    })
     .optional(),
 });
 const SalePayload = salePayload.refine((p) => compare(paidOtherwise(p), p.total) <= 0);
@@ -149,6 +160,7 @@ export class PosService {
     private readonly receipts: ReceiptService,
     private readonly notes: CreditNoteService,
     private readonly journal: JournalService,
+    private readonly restaurant: SettlementService,
   ) {}
 
   /** Sales are taken in order; the first refused one stops the batch so the chain holds. */
@@ -323,6 +335,18 @@ export class PosService {
     const soldAt = new Date(parsed.soldAt);
     if (device.revokedAt && soldAt > device.revokedAt) return { errorCode: REVOKED };
     const original = isReturn(parsed) ? await this.original(tx, parsed.originalTxnId) : null;
+    // Only here, where the sale is new: sending it again must not pay the order again.
+    const flags = isReturn(parsed)
+      ? []
+      : [
+          ...(await this.flags(tx, ctx, parsed.lines)),
+          ...(parsed.order
+            ? await this.restaurant.settle(tx, parsed.order, {
+                branchId: device.branchId,
+                lines: parsed.lines,
+              })
+            : []),
+        ];
     const created = await tx.posSale.create({
       data: {
         tenantId: ctx.tenantId,
@@ -341,7 +365,7 @@ export class PosService {
         status: device.isActive ? 'pending' : 'review',
         errorCode: device.isActive ? null : REVOKED,
         late: Date.now() - soldAt.getTime() > LATE_MS,
-        flags: isReturn(parsed) ? [] : await this.flags(tx, ctx, parsed.lines),
+        flags,
         syncedBy: ctx.userId,
       },
       select: { id: true },
