@@ -118,6 +118,18 @@ export class SalesMasterController {
     });
   }
 
+  /** The seller's details on printed documents, for users without the company settings. */
+  @Get('print-header')
+  @RequirePermission('sales.invoices.view')
+  async printHeader(@Req() req: AuthzRequest) {
+    return this.inTenant(req, (tx) =>
+      tx.tenant.findUniqueOrThrow({
+        where: { id: req.auth!.tenantId! },
+        select: { legalName: true, tradeName: true, vatNumber: true, crNumber: true },
+      }),
+    );
+  }
+
   @Get('customers')
   @RequirePermission('sales.customers.view')
   async customers(

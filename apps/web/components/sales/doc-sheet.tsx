@@ -1,10 +1,9 @@
 'use client';
 
 import { isZero } from '@trova/money';
-import { useEffect, useState } from 'react';
-import { api } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { useSession } from '../../lib/session';
+import { A4Document } from '../print/a4-document';
 import { qtyText, useMoney } from './common';
 import {
   CUSTOMERS,
@@ -23,32 +22,25 @@ export function DocSheet({
   totals,
   memo,
   dates,
+  print,
 }: {
   customerId: string;
   lines: DocLine[];
   totals: { netTotal: string; taxTotal: string; total: string };
   memo: string | null;
   dates: [string, string | null | undefined][];
+  print: { title: string; number: string | null; warning: string | null };
 }) {
   const { access } = useSession();
   const { money, currency } = useMoney();
   const customers = useSearchList<Customer>(CUSTOMERS);
   const items = useSearchList<Item>(ITEMS);
-  const [vat, setVat] = useState<string | null>(null);
-  useEffect(() => {
-    // Needs company.settings.view; without it the sheet prints without the number.
-    api<{ vatNumber: string | null }>('/v1/company').then(
-      (c) => setVat(c.vatNumber),
-      () => setVat(null),
-    );
-  }, [access.companyId]);
   const c = customers.byId.get(customerId);
   return (
     <section className="t-panel">
       <div className="t-panel-b t-row" style={{ alignItems: 'flex-start', gap: 32 }}>
         <div>
           <b>{access.company.legalName}</b>
-          {vat ? <div className="t-muted">الرقم الضريبي: {vat}</div> : null}
         </div>
         <div>
           <b>العميل: {c ? c.nameAr : '—'}</b>
@@ -121,6 +113,23 @@ export function DocSheet({
         </table>
       </div>
       {memo ? <div className="t-panel-f t-muted">{memo}</div> : null}
+      <A4Document
+        {...print}
+        dates={dates}
+        customer={c ?? null}
+        lines={lines.map((l) => ({
+          key: l.lineNo,
+          name: l.description ?? itemLabel(items.byId.get(l.itemId)),
+          qty: l.qty,
+          unitPrice: l.unitPrice,
+          discount: l.discount,
+          net: l.net,
+          tax: l.tax,
+          taxRate: l.taxRate,
+        }))}
+        totals={totals}
+        notes={[memo]}
+      />
     </section>
   );
 }

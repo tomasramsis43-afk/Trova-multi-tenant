@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { ImportLink } from '../../../../components/import/import-link';
 import {
@@ -158,14 +159,19 @@ export default function ItemsPage() {
           <h1>الأصناف</h1>
           <p className="t-muted">{rows ? `${rows.length} صنفًا` : ' '}</p>
         </div>
-        {manage ? (
-          <div className="t-row t-push">
-            <ImportLink kind="items" />
-            <button type="button" className="t-btn t-btn-primary" onClick={() => open(null)}>
-              صنف جديد
-            </button>
-          </div>
-        ) : null}
+        <div className="t-row t-push">
+          <Link className="t-btn t-btn-ghost" href="/inventory/labels">
+            ملصقات الباركود
+          </Link>
+          {manage ? (
+            <>
+              <ImportLink kind="items" />
+              <button type="button" className="t-btn t-btn-primary" onClick={() => open(null)}>
+                صنف جديد
+              </button>
+            </>
+          ) : null}
+        </div>
       </div>
       {(error ?? list.error) ? <Alert tone="bad" title={error ?? list.error!} /> : null}
       <section className="t-panel">
