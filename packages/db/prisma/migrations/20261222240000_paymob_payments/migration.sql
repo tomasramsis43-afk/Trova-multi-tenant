@@ -23,6 +23,7 @@ CREATE TABLE "payment_orders" (
   "created_by" UUID NOT NULL,
   "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT now()
 );
+CREATE UNIQUE INDEX "payment_orders_tenant_id" ON "payment_orders"("tenant_id","id");
 CREATE INDEX "payment_orders_recent" ON "payment_orders"("tenant_id","created_at" DESC);
 CREATE UNIQUE INDEX "payment_orders_provider_order" ON "payment_orders"("region","provider_order_id");
 
@@ -31,12 +32,14 @@ CREATE UNIQUE INDEX "payment_orders_provider_order" ON "payment_orders"("region"
 CREATE TABLE "payment_events" (
   "id" UUID PRIMARY KEY,
   "tenant_id" UUID NOT NULL REFERENCES "tenants"("id") ON DELETE RESTRICT,
-  "order_id" UUID NOT NULL REFERENCES "payment_orders"("id") ON DELETE RESTRICT,
+  "order_id" UUID NOT NULL,
   "transaction_id" TEXT NOT NULL,
   "kind" TEXT NOT NULL CHECK ("kind" IN ('paid','failed','refunded','duplicate','mismatch')),
   "amount_cents" BIGINT NOT NULL,
   "via" TEXT NOT NULL CHECK ("via" IN ('webhook','check')),
-  "at" TIMESTAMPTZ(6) NOT NULL DEFAULT now()
+  "at" TIMESTAMPTZ(6) NOT NULL DEFAULT now(),
+  -- With the company, so a row can never point at another company's order.
+  FOREIGN KEY ("tenant_id","order_id") REFERENCES "payment_orders"("tenant_id","id") ON DELETE RESTRICT
 );
 CREATE UNIQUE INDEX "payment_events_once" ON "payment_events"("order_id","transaction_id","kind");
 
