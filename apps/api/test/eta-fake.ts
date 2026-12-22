@@ -90,8 +90,9 @@ export class FakeEta {
 
   async fetch(input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> {
     const url = String(input);
-    const path = url.replace(ID, '').replace(API, '').split('?')[0]!;
-    if (!url.startsWith(ID) && !url.startsWith(API)) throw new Error(`Unexpected ${url}`);
+    const base = [ID, API].find((b) => url.startsWith(`${b}/`));
+    if (!base) throw new Error(`Unexpected ${url}`);
+    const path = url.slice(base.length).split('?')[0]!;
     this.requests.push(`${init!.method} ${path}`);
     const at = this.replies.findIndex((r) => path.includes(r.path));
     const reply = at < 0 ? null : this.replies.splice(at, 1)[0]!.reply;
