@@ -139,6 +139,19 @@ describe('company settings', () => {
     });
   });
 
+  it('keeps a small logo, refuses anything that is not a picture, and logs no bytes', async () => {
+    const o = await ownerOf('logo@example.com', 'Logo Co');
+    const logo = 'data:image/png;base64,iVBORw0KGgo=';
+    const after = await send(o.s, 'patch', '/v1/company', { logo }).expect(200);
+    expect(after.body.logo).toBe(logo);
+    for (const bad of ['javascript:alert(1)', 'data:image/svg+xml;base64,PHN2Zz4=']) {
+      await send(o.s, 'patch', '/v1/company', { logo: bad }).expect(400);
+    }
+    const log = await get(o.s, '/v1/audit-log?action=company.update').expect(200);
+    expect(JSON.stringify(log.body)).not.toContain('iVBOR');
+    await send(o.s, 'patch', '/v1/company', { logo: null }).expect(200);
+  });
+
   it('a view-only member can read but not change the settings', async () => {
     const o = await ownerOf('settings2@example.com', 'Settings Two');
     const viewer = await join(o.s, 'settings-viewer@example.com', o.roles.auditor!);

@@ -14,6 +14,11 @@ import { SALES_ERRORS } from './messages/sales';
 import { SHOP_ERRORS } from './messages/shop';
 
 // What a person reads when a call fails. Codes come from the API (docs/API_CONVENTIONS.md).
+const LOGO_ERRORS = {
+  IMAGE_UNREADABLE: 'تعذّرت قراءة الصورة. اختر ملف صورة آخر.',
+  IMAGE_TOO_LARGE: 'تعذّر تصغير الصورة بما يكفي. اختر صورة أبسط.',
+};
+
 const MESSAGES: Record<string, string> = {
   // First, so the codes they share keep the wording of the older modules.
   ...SHOP_ERRORS,
@@ -22,6 +27,7 @@ const MESSAGES: Record<string, string> = {
   ...PROJECTS_ERRORS,
   ...E_INVOICING_ERRORS,
   ...IMPORT_ERRORS,
+  ...LOGO_ERRORS,
   ...ASSETS_ERRORS,
   ...CRM_ERRORS,
   ...HR_ERRORS,

@@ -41,6 +41,12 @@
   border-bottom: 2px solid #000;
   padding-bottom: 4mm;
 }
+.a4-logo {
+  display: block;
+  max-width: 45mm;
+  max-height: 22mm;
+  margin-bottom: 2mm;
+}
 .a4 h1 {
   margin: 0;
   font-size: 17pt;

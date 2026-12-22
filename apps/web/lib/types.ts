@@ -223,6 +223,7 @@ export interface CompanyView {
   vatNumber: string | null;
   crNumber: string | null;
   sector: string | null;
+  logo?: string | null;
   // Missing on a server that has not been redeployed yet.
   street?: string | null;
   buildingNo?: string | null;

@@ -13,6 +13,7 @@ import { messageFor } from '../../../../lib/errors';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import type { CompanyView } from '../../../../lib/types';
+import { logoFromFile } from '../../../../components/print/logo';
 
 const COUNTRY: Record<string, string> = { SA: 'السعودية', EG: 'مصر' };
 
@@ -51,6 +52,8 @@ export default function CompanyPage() {
     if (nullable(form.crNumber) !== company.crNumber) body.crNumber = nullable(form.crNumber);
     if (nullable(form.sector) !== company.sector) body.sector = nullable(form.sector);
     if (form.defaultLocale !== company.defaultLocale) body.defaultLocale = form.defaultLocale;
+    // A server that has not been redeployed yet does not send or take a logo.
+    if (company.logo !== undefined && form.logo !== company.logo) body.logo = form.logo;
     if (company.street !== undefined) {
       for (const [k, v] of Object.entries(addressBody(addressForm(form)))) {
         if (v !== company[k as keyof CompanyView]) body[k] = v;
@@ -74,7 +77,7 @@ export default function CompanyPage() {
   }
 
   if (!form) return error ? <Alert tone="bad" title={error} /> : <Loading />;
-  const set = (patch: Partial<CompanyView>) => setForm({ ...form, ...patch });
+  const set = (patch: Partial<CompanyView>) => setForm((f) => (f ? { ...f, ...patch } : f));
 
   return (
     <>
@@ -116,6 +119,45 @@ export default function CompanyPage() {
               dir="ltr"
               inputMode="numeric"
             />
+            {form.logo === undefined ? null : (
+              <div className="t-row" style={{ alignItems: 'center' }}>
+                {form.logo ? (
+                  <img src={form.logo} alt="شعار الشركة" style={{ maxHeight: 56, maxWidth: 160 }} />
+                ) : null}
+                {manage ? (
+                  <>
+                    <label className="t-btn t-btn-secondary">
+                      {form.logo ? 'تغيير الشعار' : 'رفع شعار'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="t-sr"
+                        aria-label="شعار الشركة على المطبوعات"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (file) {
+                            logoFromFile(file).then(
+                              (logo) => set({ logo }),
+                              (err) => setError(messageFor(err)),
+                            );
+                          }
+                        }}
+                      />
+                    </label>
+                    {form.logo ? (
+                      <button
+                        type="button"
+                        className="t-btn t-btn-ghost"
+                        onClick={() => set({ logo: null })}
+                      >
+                        إزالة
+                      </button>
+                    ) : null}
+                  </>
+                ) : null}
+              </div>
+            )}
             <SectorField
               value={form.sector ?? ''}
               onChange={(sector) => set({ sector })}
