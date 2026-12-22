@@ -44,7 +44,7 @@ const CategoryBody = z.strictObject({
   accumulatedAccountId: z.string().uuid(),
   expenseAccountId: z.string().uuid(),
 });
-const AssetBody = z.strictObject({
+export const AssetBody = z.strictObject({
   categoryId: z.string().uuid(),
   branchId: z.string().uuid(),
   code,
@@ -70,7 +70,7 @@ const DisposeBody = z.strictObject({
 });
 const ListQuery = z.strictObject({
   status: z.enum(['active', 'disposed']).optional(),
-  limit: z.coerce.number().int().min(1).max(200).default(50),
+  limit: z.coerce.number().int().min(1).max(5000).default(50),
 });
 
 @Controller('fixed-assets')
@@ -173,8 +173,11 @@ export class FixedAssetsController {
   @HttpCode(200)
   @RequirePermission('fixed_assets.depreciation.run')
   run(@Req() req: AuthzRequest, @Body(new ZodPipe(RunBody)) body: z.infer<typeof RunBody>) {
-    return this.inTenant(req, (tx) =>
-      this.assets.depreciate(tx, this.ctx(req), toDate(`${body.month}-01`)),
+    // Two queries per asset: a register of a few hundred passes Prisma's five seconds.
+    return this.prisma.forContext(
+      this.ctx(req),
+      (tx) => this.assets.depreciate(tx, this.ctx(req), toDate(`${body.month}-01`)),
+      { timeout: 60_000 },
     );
   }
 

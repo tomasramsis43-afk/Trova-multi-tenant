@@ -1,11 +1,13 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
-import type { TenantTx } from '@trova/db';
+import type { Prisma, TenantTx } from '@trova/db';
 import { add, compare, isZero, mul, round, roundToCurrency, sub } from '@trova/money';
 import type { z } from 'zod';
 import { AccountBody } from '../accounting/accounting.controller.js';
 import { fmt, toDate } from '../accounting/dates.js';
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { writeAudit } from '../common/audit.js';
+import { AssetBody } from '../fixed-assets/fixed-assets.controller.js';
+import { monthStart } from '../fixed-assets/fixed-assets.service.js';
 import { ItemBody } from '../inventory/inventory.controller.js';
 import {
   StockAdjustmentService,
@@ -30,6 +32,11 @@ export interface ImportOptions {
 export interface MasterOptions extends ImportOptions {
   /** Rows whose code is already in the company are left alone instead of refused. */
   skipExisting: boolean;
+}
+
+export interface AssetOptions extends MasterOptions {
+  /** The first day on Trova: depreciation carries on from its month. */
+  date: string;
 }
 
 export interface OpeningOptions extends ImportOptions {
@@ -62,6 +69,17 @@ interface Ctx {
 }
 
 type Values = Record<string, string>;
+
+const AssetRow = AssetBody.pick({
+  code: true,
+  name: true,
+  acquisitionDate: true,
+  cost: true,
+  salvageValue: true,
+  openingAccumulated: true,
+  openingMonths: true,
+});
+const MAX_LIFE_MONTHS = 1200;
 
 const MAX_ERRORS_SHOWN = 200;
 const WRITE_CHUNK = 1000;
@@ -431,6 +449,185 @@ export class ImportService {
         }
       }
     });
+  }
+
+  // ---------- fixed assets ----------
+
+  /**
+   * Assets the company already owns, with what was depreciated before Trova. Register only: their
+   * cost and accumulated depreciation reach the ledger with the opening balances.
+   */
+  async assets(
+    tx: TenantTx,
+    ctx: Ctx,
+    rows: ImportRow[],
+    opts: AssetOptions,
+  ): Promise<ImportResult> {
+    await this.lock(tx, ctx);
+    const opening = await this.openDate(tx, opts.date);
+    const currency = await this.baseCurrency(tx, ctx);
+    const report = new Report();
+    const taken = new Set((await tx.asset.findMany({ select: { code: true } })).map((a) => a.code));
+    const categories = await tx.assetCategory.findMany();
+    const branches = await tx.branch.findMany({
+      where: { isActive: true },
+      select: { id: true, code: true, nameAr: true, nameEn: true },
+    });
+    const seen = new Set<string>();
+    const ready: Prisma.AssetCreateManyInput[] = [];
+    let cost = '0';
+    let accumulated = '0';
+
+    for (const { row, values: v } of rows) {
+      const code = n.code(v.code);
+      if (code !== null) {
+        if (seen.has(code)) {
+          report.add(row, 'code', 'DUPLICATE_IN_FILE');
+          continue;
+        }
+        seen.add(code);
+        if (taken.has(code)) {
+          this.exists(report, opts, row, 'code');
+          continue;
+        }
+      }
+      const category = this.named(v.category, categories);
+      if (!category) {
+        report.add(row, 'category', n.text(v.category) ? 'CATEGORY_NOT_FOUND' : 'REQUIRED');
+      }
+      const branch =
+        n.text(v.branch) === null && branches.length === 1
+          ? branches[0]
+          : this.named(v.branch, branches);
+      if (!branch) report.add(row, 'branch', n.text(v.branch) ? 'BRANCH_NOT_FOUND' : 'REQUIRED');
+
+      const amount = (field: string) => {
+        const value = this.money(v[field], field, report, row);
+        return value === null ? null : roundToCurrency(value, currency);
+      };
+      const assetCost = amount('cost');
+      const salvageValue = amount('salvageValue') ?? '0';
+      const opened = amount('openingAccumulated');
+      const givenMonths = this.number(v.openingMonths, 'openingMonths', report, row);
+      const life = this.assetLife(v, report, row) ?? category?.usefulLifeMonths ?? null;
+
+      const acquired = n.date(v.acquisitionDate);
+      if (acquired === undefined) report.add(row, 'acquisitionDate', 'VALUE_INVALID');
+      const bought = acquired ? toDate(acquired) : null;
+      // A purchase from that day on needs its own entry, which the register screen writes.
+      if (bought && bought >= opening) report.add(row, 'acquisitionDate', 'ACQUIRED_AFTER_START');
+
+      // Depreciation starts the month after purchase, as for an asset added by hand.
+      const first = bought ? monthStart(bought, 1) : null;
+      const start = first && first > monthStart(opening) ? first : monthStart(opening);
+      const passed = first
+        ? (start.getUTCFullYear() - first.getUTCFullYear()) * 12 +
+          start.getUTCMonth() -
+          first.getUTCMonth()
+        : 0;
+      // An old asset without this figure is more likely a missed column than one never depreciated.
+      if (opened === null && passed > 0 && !report.isBad(row)) {
+        report.add(row, 'openingAccumulated', 'ACCUMULATED_REQUIRED');
+      }
+      const past = opened ?? '0';
+      const months =
+        givenMonths !== null
+          ? Number(givenMonths)
+          : isZero(past)
+            ? 0
+            : Math.min(passed, life ?? passed, MAX_LIFE_MONTHS);
+
+      const asset = this.check(
+        AssetRow,
+        {
+          code,
+          name: n.text(v.name),
+          acquisitionDate: acquired === undefined ? '2000-01-01' : acquired,
+          // Text that is not a number has its error already.
+          cost: assetCost ?? (n.text(v.cost) === null ? null : '1'),
+          salvageValue,
+          openingAccumulated: past,
+          openingMonths: months,
+        },
+        report,
+        row,
+      );
+      if (!asset || !category || !branch || !bought || life === null) continue;
+      const covered = add(asset.salvageValue, asset.openingAccumulated);
+      if (isZero(asset.cost)) report.add(row, 'cost', 'MUST_BE_POSITIVE');
+      else if (compare(covered, asset.cost) > 0) {
+        report.add(row, 'openingAccumulated', 'DEPRECIATED_OVER_COST');
+      } else if (months >= life && compare(covered, asset.cost) < 0) {
+        report.add(row, 'openingMonths', 'LIFE_ENDED');
+      }
+      if (report.isBad(row)) continue;
+      cost = add(cost, asset.cost);
+      accumulated = add(accumulated, asset.openingAccumulated);
+      ready.push({
+        tenantId: ctx.tenantId,
+        categoryId: category.id,
+        branchId: branch.id,
+        code: asset.code,
+        name: asset.name,
+        acquisitionDate: bought,
+        depreciationStart: start,
+        method: category.method,
+        usefulLifeMonths: life,
+        cost: asset.cost,
+        salvageValue: asset.salvageValue,
+        accumulated: asset.openingAccumulated,
+        monthsDepreciated: months,
+        createdBy: ctx.userId,
+      });
+    }
+    return this.finish(
+      tx,
+      ctx,
+      'assets',
+      rows,
+      ready,
+      report,
+      opts,
+      async () => {
+        for (const part of chunks(ready)) await tx.asset.createMany({ data: part });
+      },
+      {
+        cost: roundToCurrency(cost, currency),
+        accumulated: roundToCurrency(accumulated, currency),
+      },
+    );
+  }
+
+  /** The useful life in months, from either column; null leaves the category's own. */
+  private assetLife(v: Values, report: Report, row: number): number | null {
+    const months = this.number(v.usefulLifeMonths, 'usefulLifeMonths', report, row);
+    const years = this.number(v.usefulLifeYears, 'usefulLifeYears', report, row);
+    if (months === null && years === null) return null;
+    const field = months === null ? 'usefulLifeYears' : 'usefulLifeMonths';
+    const life = months ?? mul(years!, '12');
+    const whole = Number(life);
+    if (!Number.isInteger(whole) || whole < 1 || whole > MAX_LIFE_MONTHS) {
+      report.add(row, field, 'VALUE_INVALID');
+      return null;
+    }
+    if (months !== null && years !== null && compare(months, mul(years, '12')) !== 0) {
+      report.add(row, 'usefulLifeYears', 'LIFE_MISMATCH');
+    }
+    return whole;
+  }
+
+  /** By code, or by a name that only one record has. */
+  private named<T extends { code: string; nameAr: string; nameEn: string }>(
+    value: string | undefined,
+    list: T[],
+  ): T | undefined {
+    const v = n.code(value);
+    if (v === null) return undefined;
+    const byCode = list.find((r) => r.code.toLowerCase() === v.toLowerCase());
+    if (byCode) return byCode;
+    const key = n.fold(n.text(value)!);
+    const same = list.filter((r) => n.fold(r.nameAr) === key || n.fold(r.nameEn) === key);
+    return same.length === 1 ? same[0] : undefined;
   }
 
   // ---------- opening stock ----------

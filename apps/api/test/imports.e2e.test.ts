@@ -503,11 +503,138 @@ describe('opening balances', () => {
   });
 });
 
+describe('fixed assets', () => {
+  const at = { date: '2027-01-01' };
+  async function register() {
+    const c = await company();
+    await send(c.s, 'post', '/v1/fixed-assets/categories', {
+      code: 'CARS',
+      nameAr: 'سيارات',
+      nameEn: 'Vehicles',
+      method: 'straight_line',
+      usefulLifeMonths: 48,
+      assetAccountId: c.acc['1201'],
+      accumulatedAccountId: c.acc['1202'],
+      expenseAccountId: c.acc['5103'],
+    }).expect(201);
+    return c;
+  }
+  const car = {
+    code: 'FA-1',
+    name: 'سيارة نقل',
+    category: 'سيارات',
+    acquisitionDate: '15/1/2024',
+    cost: '60,000',
+    openingAccumulated: '35000',
+    usefulLifeYears: '5',
+  };
+
+  it('registers owned assets without an entry, and depreciation carries on', async () => {
+    const c = await register();
+    const list = [
+      car,
+      // Bought the month before: depreciation has not started, and nothing needs stating.
+      {
+        ...car,
+        code: 'FA-2',
+        acquisitionDate: '2026-12-20',
+        openingAccumulated: '',
+        cost: '4800',
+        usefulLifeYears: '',
+      },
+      // Fully depreciated, long past its life.
+      {
+        ...car,
+        code: 'FA-3',
+        acquisitionDate: '2010-01-01',
+        cost: '900',
+        openingAccumulated: '900',
+      },
+    ];
+    const dry = await run(c.s, 'assets', list, { ...at, dryRun: true }).expect(200);
+    expect(dry.body).toMatchObject({
+      ready: 3,
+      errorCount: 0,
+      totals: { cost: '65700.00', accumulated: '35900.00' },
+    });
+    expect((await get(c.s, '/v1/fixed-assets/assets').expect(200)).body).toHaveLength(0);
+
+    await run(c.s, 'assets', list, at).expect(200);
+    const saved = (await get(c.s, '/v1/fixed-assets/assets').expect(200)).body;
+    expect(saved).toMatchObject([
+      {
+        code: 'FA-1',
+        usefulLifeMonths: 60,
+        monthsDepreciated: 35,
+        depreciationStart: '2027-01-01',
+        journalEntryId: null,
+      },
+      { code: 'FA-2', usefulLifeMonths: 48, monthsDepreciated: 0, depreciationStart: '2027-01-01' },
+      { code: 'FA-3', monthsDepreciated: 60 },
+    ]);
+    expect((await get(c.s, '/v1/accounting/journal').expect(200)).body).toEqual([]);
+
+    // (60000 - 35000) / 25 months left, and 4800 / 48.
+    const month = await send(c.s, 'post', '/v1/fixed-assets/depreciation', {
+      month: '2027-01',
+    }).expect(200);
+    expect(month.body.runs).toMatchObject([{ total: '1100' }]);
+
+    const again = await run(c.s, 'assets', list, { ...at, skipExisting: true, dryRun: true });
+    expect(again.body).toMatchObject({ ready: 0, skipped: 3, errorCount: 0 });
+  });
+
+  it('says what is wrong with each row', async () => {
+    const c = await register();
+    const row = (code: string, over: object) => ({ ...car, code, ...over });
+    const res = await run(
+      c.s,
+      'assets',
+      [
+        row('A', { category: 'أثاث' }),
+        row('B', { acquisitionDate: '2027-01-01' }),
+        row('C', { openingAccumulated: undefined }),
+        row('D', { openingAccumulated: '59000', salvageValue: '2000' }),
+        row('E', { usefulLifeYears: '2' }),
+        row('F', { usefulLifeMonths: '36' }),
+        row('G', { cost: 'x' }),
+        row('H', { cost: '', branch: 'فرع آخر' }),
+        row('A', {}),
+        row('I', { cost: '0', openingAccumulated: '0' }),
+        row('J', { acquisitionDate: '31/2/2024' }),
+        row('K', { usefulLifeYears: '1.3' }),
+      ],
+      { ...at, dryRun: true },
+    ).expect(200);
+    expect(errorsOf(res)).toEqual([
+      '2 category CATEGORY_NOT_FOUND',
+      '3 acquisitionDate ACQUIRED_AFTER_START',
+      '4 openingAccumulated ACCUMULATED_REQUIRED',
+      '5 openingAccumulated DEPRECIATED_OVER_COST',
+      '6 openingMonths LIFE_ENDED',
+      '7 usefulLifeYears LIFE_MISMATCH',
+      '8 cost NUMBER_INVALID',
+      '9 branch BRANCH_NOT_FOUND',
+      '9 cost REQUIRED',
+      '10 code DUPLICATE_IN_FILE',
+      '11 cost MUST_BE_POSITIVE',
+      '12 acquisitionDate VALUE_INVALID',
+      '13 usefulLifeYears VALUE_INVALID',
+    ]);
+    await run(c.s, 'assets', [car], { date: '2030-01-01' }).expect(409);
+    // Another company has neither the category nor the asset.
+    const other = await company();
+    const seen = await run(other.s, 'assets', [car], { ...at, dryRun: true }).expect(200);
+    expect(errorsOf(seen)).toEqual(['2 category CATEGORY_NOT_FOUND']);
+  });
+});
+
 describe('access', () => {
   const KINDS = {
     customers: 'sales.customers.manage',
     suppliers: 'purchases.suppliers.manage',
     items: 'inventory.items.manage',
+    assets: 'fixed_assets.assets.manage',
     accounts: 'accounting.accounts.manage',
     'opening-stock': 'inventory.adjustments.create',
     'opening-balances': 'accounting.journal.create',

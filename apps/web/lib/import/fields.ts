@@ -5,7 +5,13 @@ import type { SheetRow } from './table';
 // exported elsewhere maps itself. The server checks every value (apps/api/src/imports).
 
 export type ImportKind =
-  'accounts' | 'customers' | 'suppliers' | 'items' | 'opening-stock' | 'opening-balances';
+  | 'accounts'
+  | 'customers'
+  | 'suppliers'
+  | 'items'
+  | 'assets'
+  | 'opening-stock'
+  | 'opening-balances';
 
 export interface ImportField {
   key: string;
@@ -26,6 +32,8 @@ export interface ImportType {
   maxRows: number;
   /** Opening files take a date and an equity account, and make drafts to post. */
   opening?: boolean;
+  /** Takes the first day on Trova, without making drafts. */
+  dated?: boolean;
   /** Where the new records are listed. */
   href: string;
   fields: ImportField[];
@@ -366,6 +374,112 @@ export const IMPORT_TYPES: readonly ImportType[] = [
           'minimum stock',
         ],
         example: '10',
+      },
+    ],
+  },
+  {
+    kind: 'assets',
+    title: 'الأصول الثابتة',
+    about:
+      'الأصول التي تملكها الشركة قبل البرنامج، بإهلاكها السابق. تُسجَّل في سجل الأصول بدون قيد، فأدخل رصيد حساب الأصل ومجمع الإهلاك من ملف الأرصدة الافتتاحية. أنشئ فئات الأصول أولًا.',
+    permission: 'fixed_assets.assets.manage',
+    module: 'fixed_assets',
+    maxRows: 5000,
+    dated: true,
+    href: '/assets',
+    fields: [
+      {
+        key: 'code',
+        label: 'رمز الأصل',
+        required: true,
+        aliases: [
+          'الرمز',
+          'الكود',
+          'كود الأصل',
+          'رقم الأصل',
+          'code',
+          'asset code',
+          'asset number',
+          'asset id',
+        ],
+        example: 'FA-001',
+      },
+      {
+        key: 'name',
+        label: 'اسم الأصل',
+        required: true,
+        aliases: ['الأصل', ...NAME_AR, 'asset name', 'asset'],
+        example: 'سيارة نقل',
+      },
+      {
+        key: 'category',
+        label: 'الفئة',
+        required: true,
+        hint: 'رمز الفئة أو اسمها كما في «فئات الأصول».',
+        aliases: ['فئة الأصل', 'التصنيف', 'نوع الأصل', 'category', 'asset category', 'asset type'],
+        example: 'CARS',
+      },
+      {
+        key: 'branch',
+        label: 'الفرع',
+        hint: 'رمز الفرع أو اسمه. لازم لو عندك أكثر من فرع.',
+        aliases: ['رمز الفرع', 'اسم الفرع', 'branch', 'branch code'],
+        example: '',
+      },
+      {
+        key: 'acquisitionDate',
+        label: 'تاريخ الاقتناء',
+        required: true,
+        aliases: ['تاريخ الشراء', 'تاريخ التملك', 'purchase date', 'acquisition date'],
+        example: '2024-01-15',
+      },
+      {
+        key: 'cost',
+        label: 'التكلفة',
+        required: true,
+        aliases: [
+          'تكلفة الأصل',
+          'سعر الشراء',
+          'قيمة الشراء',
+          'cost',
+          'purchase price',
+          'purchase value',
+          'acquisition cost',
+        ],
+        example: '60000',
+      },
+      {
+        key: 'openingAccumulated',
+        label: 'مجمع الإهلاك',
+        hint: 'الإهلاك حتى نهاية الشهر السابق للبدء. اكتب 0 لو الأصل لم يُهلك.',
+        aliases: ['الإهلاك المتراكم', 'مجمع الاستهلاك', 'accumulated depreciation'],
+        example: '35000',
+      },
+      {
+        key: 'salvageValue',
+        label: 'قيمة الخردة',
+        aliases: ['القيمة التخريدية', 'القيمة المتبقية', 'salvage value', 'residual value'],
+        example: '0',
+      },
+      {
+        key: 'usefulLifeYears',
+        label: 'العمر بالسنوات',
+        hint: 'لو لم تربط العمر بالسنوات أو بالأشهر يُستخدم عمر الفئة.',
+        aliases: ['العمر الإنتاجي بالسنوات', 'عدد سنوات الإهلاك', 'useful life years'],
+        example: '5',
+      },
+      {
+        key: 'usefulLifeMonths',
+        label: 'العمر بالأشهر',
+        aliases: ['العمر الإنتاجي بالأشهر', 'العمر بالشهور', 'useful life months'],
+        example: '',
+      },
+      {
+        key: 'openingMonths',
+        label: 'الأشهر المهلكة سابقًا',
+        hint: 'لو فارغ يُحسب من تاريخ الاقتناء.',
+        aliases: ['عدد الأشهر المهلكة', 'months depreciated'],
+        example: '',
       },
     ],
   },

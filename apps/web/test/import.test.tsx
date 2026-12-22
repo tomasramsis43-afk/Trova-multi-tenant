@@ -278,6 +278,31 @@ describe('screen', () => {
     expect(calls[1]!.body).toMatchObject({ dryRun: false, offsetAccountId: 'eq' });
   });
 
+  it('takes the first day on Trova with assets, and no offset account', async () => {
+    current = access({
+      modules: ['fixed_assets'],
+      permissions: ['fixed_assets.assets.manage'],
+    });
+    nav.params = new URLSearchParams({ type: 'assets' });
+    mount();
+    await upload('Asset Code,Asset Name,Category,Purchase Date,Cost\nA1,سيارة,CARS,2024-01-01,900');
+    fireEvent.change(screen.getByLabelText('تاريخ بدء العمل'), {
+      target: { value: '2027-01-01' },
+    });
+    expect(screen.queryByLabelText('الحساب المقابل')).toBeNull();
+    answers.push({
+      status: 200,
+      body: result({ totals: { cost: '900.00', accumulated: '300.00' } }),
+    });
+    fireEvent.click(button('فحص الملف'));
+    await screen.findByText('مجموع مجمع الإهلاك');
+    expect(button('استيراد 1 صف').disabled).toBe(false);
+    expect(calls[0]).toMatchObject({
+      path: '/v1/imports/assets',
+      body: { dryRun: true, date: '2027-01-01', skipExisting: true },
+    });
+  });
+
   it('offers only what the user may add', async () => {
     mount();
     const select = await screen.findByLabelText<HTMLSelectElement>('نوع البيانات');

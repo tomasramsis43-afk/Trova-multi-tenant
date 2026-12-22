@@ -518,7 +518,7 @@ describe('fixed assets', () => {
   };
 
   it('registers an existing asset without purchase fields', async () => {
-    replies['GET /v1/fixed-assets/assets?limit=200'] = ok([]);
+    replies['GET /v1/fixed-assets/assets?limit=5000'] = ok([]);
     replies['GET /v1/fixed-assets/categories'] = ok([{ id: 'c', code: 'C', nameAr: 'سيارات' }]);
     replies['GET /v1/branches'] = ok([{ id: 'b1', nameAr: 'فرع', isActive: true }]);
     replies['GET /v1/accounting/accounts'] = ok([]);
@@ -550,7 +550,7 @@ describe('fixed assets', () => {
   });
 
   it('disposes of a sold asset after confirmation', async () => {
-    replies['GET /v1/fixed-assets/assets?limit=200'] = ok([ASSET]);
+    replies['GET /v1/fixed-assets/assets?limit=5000'] = ok([ASSET]);
     replies['GET /v1/fixed-assets/assets/a1'] = ok({ ...ASSET, depreciation: [] });
     replies['GET /v1/accounting/accounts'] = ok([
       account('cash', 'asset'),
