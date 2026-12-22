@@ -77,6 +77,8 @@ export const MODULE_NAME: Record<string, string> = {
   fixed_assets: 'الأصول الثابتة',
   approvals: 'الموافقات',
   e_invoicing: 'الفوترة الإلكترونية',
+  website: 'الموقع',
+  shop: 'المتجر الإلكتروني',
 };
 
 export const SUBSCRIPTION_STATUS: Record<string, { text: string; tone: string }> = {
@@ -105,6 +107,8 @@ export const MODULE_CHOICES = [
   'fixed_assets',
   'approvals',
   'e_invoicing',
+  'website',
+  'shop',
 ] as const;
 
 export const SUBSCRIPTION_ACTION: Record<string, string> = {
@@ -226,4 +230,25 @@ export const AUDIT_ACTION: Record<string, string> = {
   'e_invoicing.codes': 'تعديل أكواد مصلحة الضرائب',
   'e_invoicing.switch': 'تشغيل أو إيقاف الفوترة الإلكترونية',
   'e_invoicing.retry': 'إعادة إرسال فاتورة إلكترونية',
+  'website.site.save': 'حفظ موقع الشركة',
+  'website.page.create': 'إضافة صفحة للموقع',
+  'website.page.update': 'تعديل صفحة في الموقع',
+  'website.page.delete': 'حذف صفحة من الموقع',
+  'website.message.update': 'تحديث رسالة زائر',
+  'website.message.delete': 'حذف رسالة زائر',
+  'website.image.create': 'رفع صورة للموقع أو المتجر',
+  'shop.settings.save': 'حفظ إعدادات المتجر',
+  'shop.delivery_method.create': 'إضافة طريقة توصيل',
+  'shop.delivery_method.update': 'تعديل طريقة توصيل',
+  'shop.delivery_method.delete': 'حذف طريقة توصيل',
+  'shop.category.create': 'إضافة تصنيف في المتجر',
+  'shop.category.update': 'تعديل تصنيف في المتجر',
+  'shop.category.delete': 'حذف تصنيف من المتجر',
+  'shop.product.add': 'إضافة أصناف للمتجر',
+  'shop.product.update': 'تعديل منتج في المتجر',
+  'shop.product.delete': 'إزالة منتج من المتجر',
+  'shop.order.accept': 'قبول طلب المتجر',
+  'shop.order.ship': 'شحن طلب المتجر',
+  'shop.order.deliver': 'تسليم طلب المتجر',
+  'shop.order.cancel': 'إلغاء طلب المتجر',
 };

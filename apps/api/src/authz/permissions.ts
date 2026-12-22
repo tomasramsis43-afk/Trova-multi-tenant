@@ -610,6 +610,48 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameAr: 'حساب الصيانة',
     nameEn: 'Maintenance account',
   },
+  {
+    key: 'website.site.view',
+    module: 'website',
+    nameAr: 'عرض الموقع',
+    nameEn: 'View the website',
+  },
+  {
+    key: 'website.site.manage',
+    module: 'website',
+    nameAr: 'إدارة الموقع وصفحاته',
+    nameEn: 'Manage the website and its pages',
+  },
+  {
+    key: 'website.messages.manage',
+    module: 'website',
+    nameAr: 'رسائل الزوار',
+    nameEn: 'Visitor messages',
+  },
+  {
+    key: 'shop.orders.view',
+    module: 'shop',
+    nameAr: 'عرض طلبات المتجر',
+    nameEn: 'View shop orders',
+  },
+  {
+    key: 'shop.orders.manage',
+    module: 'shop',
+    nameAr: 'إدارة طلبات المتجر',
+    nameEn: 'Manage shop orders',
+  },
+  {
+    key: 'shop.products.manage',
+    module: 'shop',
+    nameAr: 'إدارة منتجات المتجر',
+    nameEn: 'Manage shop products',
+  },
+  {
+    key: 'shop.settings.manage',
+    module: 'shop',
+    nameAr: 'إعدادات المتجر',
+    nameEn: 'Shop settings',
+  },
 ] as const;
 
 export const PERMISSION_KEYS = new Set(PERMISSIONS.map((p) => p.key));

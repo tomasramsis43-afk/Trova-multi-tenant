@@ -112,6 +112,7 @@ describe('the catalogue', () => {
       'maintenance',
       'payroll',
       'projects',
+      'website',
     ]);
     const pay = toggleApp(new Set(), 'payroll');
     expect([...pay.next].sort()).toEqual(['accounting', 'hr', 'payroll']);
@@ -123,7 +124,7 @@ describe('choosing apps in settings', () => {
   it('shows planned apps without a way to switch them on', async () => {
     company(['accounting']);
     mount();
-    const tile = (await screen.findByText('الموقع')).closest('label')!;
+    const tile = (await screen.findByText('التسويق')).closest('label')!;
     expect(within(tile).getByText('قريبًا')).toBeTruthy();
     expect(within(tile).queryByRole('checkbox')).toBeNull();
     expect(box('الموافقات اعتماد المستندات بمستويات وتفويض أساسي').disabled).toBe(true);
@@ -152,6 +153,8 @@ describe('choosing apps in settings', () => {
         'pos',
         'purchases',
         'sales',
+        'shop',
+        'website',
       ].sort(),
     );
     expect(await screen.findByText('حُفظت التغييرات.')).toBeTruthy();

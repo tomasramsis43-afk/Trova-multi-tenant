@@ -6,7 +6,7 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
-import { add, compare, div, isZero, mul, roundToCurrency, sub } from '@trova/money';
+import { add, compare, isZero, roundToCurrency, sub } from '@trova/money';
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
@@ -14,6 +14,7 @@ import { queueEInvoice } from '../e-invoicing/queue.js';
 import { StockService, type StockCtx } from '../inventory/stock.service.js';
 import { consumeRecipes } from '../manufacturing/recipe-consumption.js';
 import { checkProject, tagProject } from '../projects/project-link.js';
+import { lineAmounts } from './line-math.js';
 import { controlAccount, nextSalesNumber } from './posting.js';
 
 export const INVOICE_DOC = 'sales.invoice';
@@ -339,11 +340,15 @@ export class SalesInvoiceService implements OnModuleInit {
       const rate = taxes.get(l.taxCodeId);
       if (rate === undefined) throw new BadRequestException({ code: 'TAX_CODE_NOT_FOUND' });
       const discount = l.discount ?? '0';
-      const gross = sub(mul(l.qty, l.unitPrice), discount);
+      const { gross, net, tax } = lineAmounts(
+        l.qty,
+        l.unitPrice,
+        discount,
+        rate,
+        tenant.baseCurrency,
+      );
       if (compare(l.qty, '0') <= 0) throw new BadRequestException({ code: 'QTY_INVALID' });
       if (compare(gross, '0') < 0) throw new BadRequestException({ code: 'DISCOUNT_TOO_LARGE' });
-      const net = roundToCurrency(gross, tenant.baseCurrency);
-      const tax = roundToCurrency(mul(net, div(rate, '100', 5)), tenant.baseCurrency);
       return {
         lineNo: i + 1,
         itemId: l.itemId,
