@@ -181,7 +181,7 @@ describe('customers and suppliers', () => {
       '3 email VALUE_INVALID',
       '3 nameAr REQUIRED',
       '4 code DUPLICATE_IN_FILE',
-      '5 code VALUE_INVALID',
+      '5 code CODE_INVALID',
       '5 creditLimit NUMBER_INVALID',
       '5 paymentTermsDays NEGATIVE_NOT_ALLOWED',
     ]);

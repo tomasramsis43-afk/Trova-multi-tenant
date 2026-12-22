@@ -773,7 +773,13 @@ export class ImportService {
       for (const field of new Set(parsed.error.issues.map((i) => String(i.path[0] ?? '')))) {
         // Both names are missing together (see names()): one message is enough.
         if (field === 'nameEn' && value.nameAr === null) continue;
-        report.add(row, field || null, value[field] === null ? 'REQUIRED' : 'VALUE_INVALID');
+        const code =
+          value[field] === null
+            ? 'REQUIRED'
+            : field === 'sku' || field === 'code'
+              ? 'CODE_INVALID'
+              : 'VALUE_INVALID';
+        report.add(row, field || null, code);
       }
     }
     return parsed.success && !report.isBad(row) ? parsed.data : null;

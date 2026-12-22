@@ -16,6 +16,7 @@ export const IMPORT_ERRORS: Record<string, string> = {
 export const ROW_ERRORS: Record<string, string> = {
   REQUIRED: 'القيمة مطلوبة',
   VALUE_INVALID: 'قيمة غير مقبولة',
+  CODE_INVALID: 'الرمز يقبل حروفًا إنجليزية وأرقامًا والعلامات . _ - فقط، بدون مسافات',
   NUMBER_INVALID: 'ليست رقمًا صحيحًا',
   NEGATIVE_NOT_ALLOWED: 'لا تقبل قيمة سالبة',
   WORD_UNKNOWN: 'كلمة غير معروفة',

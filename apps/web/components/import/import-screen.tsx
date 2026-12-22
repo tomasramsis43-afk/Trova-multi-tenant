@@ -288,10 +288,12 @@ export function ImportScreen({ initial }: { initial: string | null }) {
                 accept=".xlsx,.csv,.txt"
                 disabled={!!busy}
                 style={{ paddingBlock: 8 }}
+                // Cleared on opening the picker, so the same file can be picked again once corrected.
+                onClick={(e) => {
+                  e.currentTarget.value = '';
+                }}
                 onChange={(e) => {
                   const picked = e.target.files?.[0];
-                  // The same file can be picked again after it is corrected.
-                  e.target.value = '';
                   if (picked) void pick(type, picked);
                 }}
               />
