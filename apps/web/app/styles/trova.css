@@ -187,19 +187,20 @@
   font-size: var(--fs-14);
   font-weight: 700;
 }
-.t-app button,
-.t-app input,
-.t-app select,
-.t-app textarea {
+/* :where() keeps these element defaults weaker than any component class. */
+.t-app :where(button, input, select, textarea) {
   font: inherit;
   color: inherit;
 }
-.t-app a {
+.t-app :where(a) {
   color: var(--accent);
   text-decoration: none;
 }
-.t-app a:hover {
+.t-app :where(a:hover) {
   text-decoration: underline;
+}
+.t-app a.t-btn:hover {
+  text-decoration: none;
 }
 .t-app :focus-visible {
   outline: 2px solid var(--accent);
