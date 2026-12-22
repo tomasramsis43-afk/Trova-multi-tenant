@@ -235,7 +235,13 @@ export class PosController {
         where: { deviceId: id, closedAt: null },
         select: { id: true },
       });
+      const tenant = await tx.tenant.findUniqueOrThrow({
+        where: { id: req.auth!.tenantId! },
+        select: { vatNumber: true },
+      });
       return {
+        // For the receipts: a cashier may not read the company settings.
+        vatNumber: tenant.vatNumber,
         lastSeq: last?.seq ?? 0,
         lastHash: last?.hash ?? '',
         reservedTo: block?.rangeEnd ?? 0,

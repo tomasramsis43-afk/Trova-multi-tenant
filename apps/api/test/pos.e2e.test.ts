@@ -741,6 +741,16 @@ describe('point of sale', () => {
     }
   });
 
+  it('tells a cashier what the receipt needs and that returns are taken', async () => {
+    const t = await till();
+    await sql(t.o.companyId, "UPDATE tenants SET vat_number = '300000000000003' WHERE id = $1", [
+      t.o.companyId,
+    ]);
+    const cashier = await member(t.o, `receipt${seq}@pos.example.com`, ['pos.sales.create']);
+    const state = await get(cashier, `/v1/pos/devices/${t.device}/state`).expect(200);
+    expect(state.body).toMatchObject({ vatNumber: '300000000000003', acceptsReturns: true });
+  });
+
   it('looks up a sale only for its own company and warehouse', async () => {
     const t = await till();
     await t.sync([t.sale('1', '23')]);

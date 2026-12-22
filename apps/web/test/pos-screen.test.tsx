@@ -1,7 +1,7 @@
 // The cashier screen, on a real IndexedDB store and real signing keys.
 import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Cashier } from '../components/pos/cashier';
 import { ApiError } from '../lib/api';
 import type { CatalogItem } from '../lib/pos/cart';
@@ -173,5 +173,37 @@ describe('cashier', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'زيادة مرتجع شاي' }));
     // The second of three units of 10.00 + 1.50: 3.34 + 0.50, as the server's credit note has it.
     expect(screen.getByTestId('refund').textContent).toContain('3.84');
+  });
+
+  it('prints the receipt on its own page, by itself when asked to, and again from the list', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    const store = await setup();
+    await sellThree();
+    expect(print).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'الإيصالات' }));
+    fireEvent.click(screen.getByRole('button', { name: 'إعدادات الطباعة' }));
+    fireEvent.change(screen.getByLabelText('عرض ورق الطابعة'), { target: { value: '58' } });
+    fireEvent.click(screen.getByLabelText(/تلقائيًا/));
+    fireEvent.click(screen.getByRole('button', { name: 'تم' }));
+    await waitFor(async () =>
+      expect(await store.getMeta('print')).toEqual({ paper: 58, auto: true }),
+    );
+
+    await sellThree();
+    expect(print).toHaveBeenCalledTimes(1);
+    const slips = document.querySelectorAll('body > .pos-print');
+    expect(slips).toHaveLength(1);
+    expect(slips[0]!.textContent).toContain('POS01-2');
+    expect(document.getElementById('pos-print-page')!.textContent).toMatch(/size: 58mm \d+mm/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'الإيصالات' }));
+    fireEvent.click(screen.getByRole('button', { name: /POS01-1/ }));
+    // Opening an old receipt prints nothing until asked.
+    expect(print).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'طباعة' }));
+    expect(print).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('.pos-print')!.textContent).toContain('POS01-1');
+    print.mockRestore();
   });
 });

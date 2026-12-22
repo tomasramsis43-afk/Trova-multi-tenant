@@ -25,6 +25,11 @@ export function Receipt({
     <div className="pos-receipt">
       <h3>{title}</h3>
       <p className="pos-muted pos-center">{data.companyName}</p>
+      {data.vatNumber ? (
+        <p className="pos-muted pos-center">
+          الرقم الضريبي <span className="t-num">{data.vatNumber}</span>
+        </p>
+      ) : null}
       <p className="pos-muted pos-center t-num">
         <span data-testid="receipt-number">{number}</span> {formatDateTime(data.at)}
       </p>

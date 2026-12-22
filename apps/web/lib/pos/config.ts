@@ -9,6 +9,8 @@ export interface PosConfig {
   countryCode: string;
   deviceName: string;
   deviceCode: string;
+  /** Printed on receipts. Absent until the server has been asked for it. */
+  vatNumber?: string | null;
 }
 
 /** Highest discount a cashier may give without a supervisor (approved prototype). */
@@ -27,4 +29,5 @@ export interface ReceiptData {
   tendered: string;
   change: string;
   companyName: string;
+  vatNumber?: string | null;
 }

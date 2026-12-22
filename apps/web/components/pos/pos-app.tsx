@@ -67,11 +67,12 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
       signedOut = err instanceof ApiError && err.status === 401;
       failure = messageFor(err);
     }
-    const [device, saved, pin] = await Promise.all([
+    const [device, stored, pin] = await Promise.all([
       store.loadDevice(),
       store.getMeta<PosConfig>('config'),
       store.getMeta<PinRecord>('pin'),
     ]);
+    let saved = stored;
     if (!device || !saved || !pin) {
       if (access) return setView({ kind: 'register', access });
       return setView(signedOut ? { kind: 'signed-out' } : { kind: 'problem', text: failure });
@@ -88,10 +89,14 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
     }
     if (access) {
       try {
-        const state = await call<{ acceptsReturns?: boolean }>(
+        const state = await call<{ acceptsReturns?: boolean; vatNumber?: string | null }>(
           `/v1/pos/devices/${device.deviceId}/state`,
         );
         await store.setMeta('acceptsReturns', state.acceptsReturns === true);
+        if (state.vatNumber !== undefined) {
+          saved = { ...saved, vatNumber: state.vatNumber };
+          await store.setMeta('config', saved);
+        }
       } catch {
         /* what was learned last time still holds */
       }

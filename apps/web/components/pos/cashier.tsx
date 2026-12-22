@@ -2,7 +2,7 @@
 
 import { add, compare, mul, roundToCurrency, sub } from '@trova/money';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { currencyLabel, formatAmount } from '../../lib/format';
+import { currencyLabel, formatAmount, formatDateTime } from '../../lib/format';
 import { ApiError } from '../../lib/api';
 import { messageFor } from '../../lib/errors';
 import {
@@ -14,16 +14,19 @@ import {
 } from '../../lib/pos/cart';
 import { checkout, rangeStatus } from '../../lib/pos/checkout';
 import { MAX_DISCOUNT, MAX_LINES, type PosConfig, type ReceiptData } from '../../lib/pos/config';
+import { DEFAULT_PRINT, printReceipt, type PrintSettings } from '../../lib/pos/print';
 import { discountLines, priceSale, SaleError } from '../../lib/pos/sale';
 import { closeShift, type Call, type ShiftResult } from '../../lib/pos/shift';
 import type { DeviceRecord, PosStore, StoredSale } from '../../lib/pos/store';
 import { reserveBlock, syncPending, type Post } from '../../lib/pos/sync';
-import { Dialog } from '../ui';
+import { Dialog, SelectField } from '../ui';
 import { ThemeToggle } from '../../app/theme-toggle';
 import { Receipt } from './receipt';
 import { ReturnDialog } from './return-dialog';
 
 const SYNC_EVERY_MS = 60_000;
+/** Receipts offered for printing again. */
+const RECENT = 30;
 
 interface Held {
   at: string;
@@ -33,7 +36,10 @@ interface Held {
 
 type Open =
   | { kind: 'pay' }
-  | { kind: 'receipt'; number: string; data: ReceiptData }
+  /** `fresh` when just saved, rather than opened again from the list. */
+  | { kind: 'receipt'; number: string; data: ReceiptData; fresh: boolean }
+  | { kind: 'receipts' }
+  | { kind: 'print' }
   | { kind: 'held' }
   | { kind: 'return' }
   | { kind: 'close' }
@@ -73,6 +79,8 @@ export function Cashier({
   const [counted, setCounted] = useState('');
   const [held, setHeld] = useState<Held[]>([]);
   const [open, setOpen] = useState<Open | null>(null);
+  const [printing, setPrinting] = useState<PrintSettings>(DEFAULT_PRINT);
+  const receiptRef = useRef<HTMLDivElement>(null);
   const [online, setOnline] = useState(true);
   const [sales, setSales] = useState<StoredSale[]>([]);
   const [device, setDevice] = useState<DeviceRecord | null>(null);
@@ -113,6 +121,7 @@ export function Cashier({
   useEffect(() => {
     void refresh();
     void store.getMeta<Held[]>('held').then((h) => h && setHeld(h));
+    void store.getMeta<PrintSettings>('print').then((p) => p && setPrinting(p));
     void sync();
     const id = window.setInterval(() => void sync(), SYNC_EVERY_MS);
     const up = () => void sync();
@@ -239,6 +248,7 @@ export function Cashier({
         tendered: tendered!,
         change: sub(tendered!, priced.total),
         companyName: config.companyName,
+        vatNumber: config.vatNumber,
       };
       const lines = discountLines(toCartLines(cart), discount || '0', config.currency);
       const { sale } = await checkout(store, {
@@ -247,7 +257,9 @@ export function Cashier({
         receipt: data,
       });
       reset();
-      setOpen({ kind: 'receipt', number: `${config.deviceCode}-${sale.seq}`, data });
+      setOpen({ kind: 'receipt', number: `${config.deviceCode}-${sale.seq}`, data, fresh: true });
+      // On screen at once: with a poor network the sync can take long.
+      void refresh();
       void sync();
     } catch (err) {
       notSaved(err, 'البيع');
@@ -293,6 +305,22 @@ export function Cashier({
     return () => window.removeEventListener('keydown', onKey);
   }, [canPay, open]);
 
+  const print = useCallback(() => {
+    if (receiptRef.current) printReceipt(receiptRef.current.firstElementChild!, printing.paper);
+  }, [printing.paper]);
+  const autoPrinted = useRef('');
+  useEffect(() => {
+    if (open?.kind !== 'receipt' || !open.fresh || !printing.auto) return;
+    // Once for each receipt, whatever else makes this run again.
+    if (autoPrinted.current === open.number) return;
+    autoPrinted.current = open.number;
+    print();
+  }, [open, printing.auto, print]);
+  function savePrinting(next: PrintSettings) {
+    setPrinting(next);
+    void store.setMeta('print', next);
+  }
+
   const closeDialog = useCallback(() => setOpen(null), []);
   const money = (v: string) => formatAmount(v);
   const list = filterCatalog(catalog, query);
@@ -326,6 +354,13 @@ export function Cashier({
         {problems ? <span className="t-badge is-bad">عمليات تحتاج مراجعة {problems}</span> : null}
         {range?.low ? <span className="t-badge is-warn">متبقي {range.left} رقم فاتورة</span> : null}
         <ThemeToggle />
+        <button
+          type="button"
+          className="t-btn t-btn-secondary t-btn-sm"
+          onClick={() => setOpen({ kind: 'receipts' })}
+        >
+          الإيصالات
+        </button>
         <button type="button" className="t-btn t-btn-secondary t-btn-sm" onClick={onLock}>
           قفل الشاشة
         </button>
@@ -593,15 +628,17 @@ export function Cashier({
 
       {open?.kind === 'receipt' ? (
         <Dialog
-          title={open.data.returnOf ? 'تم تسجيل المرتجع' : 'تم البيع'}
+          title={
+            !open.fresh
+              ? `إيصال ${open.number}`
+              : open.data.returnOf
+                ? 'تم تسجيل المرتجع'
+                : 'تم البيع'
+          }
           onClose={closeDialog}
           footer={
             <>
-              <button
-                type="button"
-                className="t-btn t-btn-secondary"
-                onClick={() => window.print()}
-              >
+              <button type="button" className="t-btn t-btn-secondary" onClick={print}>
                 طباعة
               </button>
               <button type="button" className="t-btn t-btn-primary" autoFocus onClick={closeDialog}>
@@ -610,7 +647,9 @@ export function Cashier({
             </>
           }
         >
-          <Receipt number={open.number} data={open.data} config={config} />
+          <div ref={receiptRef}>
+            <Receipt number={open.number} data={open.data} config={config} />
+          </div>
         </Dialog>
       ) : null}
 
@@ -623,10 +662,95 @@ export function Cashier({
           onClose={closeDialog}
           onFail={(err) => notSaved(err, 'المرتجع')}
           onDone={(number, data) => {
-            setOpen({ kind: 'receipt', number, data });
+            setOpen({ kind: 'receipt', number, data, fresh: true });
+            void refresh();
             void sync();
           }}
         />
+      ) : null}
+
+      {open?.kind === 'receipts' ? (
+        <Dialog
+          title="آخر الإيصالات"
+          onClose={closeDialog}
+          footer={
+            <>
+              <button
+                type="button"
+                className="t-btn t-btn-secondary"
+                onClick={() => setOpen({ kind: 'print' })}
+              >
+                إعدادات الطباعة
+              </button>
+              <button type="button" className="t-btn t-btn-primary" onClick={closeDialog}>
+                إغلاق
+              </button>
+            </>
+          }
+        >
+          {sales.length ? (
+            <div className="pos-lines pos-receipt-list">
+              {sales
+                .slice(-RECENT)
+                .reverse()
+                .map((s) => {
+                  const number = `${config.deviceCode}-${s.seq}`;
+                  const data = s.receipt as ReceiptData;
+                  return (
+                    <button
+                      type="button"
+                      className="pos-receipt-row"
+                      key={s.seq}
+                      onClick={() => setOpen({ kind: 'receipt', number, data, fresh: false })}
+                    >
+                      <b className="t-num">{number}</b>
+                      <span className="pos-muted t-num">{formatDateTime(s.soldAt)}</span>
+                      {s.kind === 'return' ? <span className="t-badge">مرتجع</span> : null}
+                      <span className="pos-spacer" />
+                      <b className="t-num">{money(s.total)}</b>
+                    </button>
+                  );
+                })}
+            </div>
+          ) : (
+            <p className="pos-empty">لا توجد إيصالات على هذا الجهاز</p>
+          )}
+        </Dialog>
+      ) : null}
+
+      {open?.kind === 'print' ? (
+        <Dialog
+          title="إعدادات الطباعة"
+          onClose={closeDialog}
+          footer={
+            <button type="button" className="t-btn t-btn-primary" onClick={closeDialog}>
+              تم
+            </button>
+          }
+        >
+          <SelectField
+            label="عرض ورق الطابعة"
+            value={printing.paper}
+            onChange={(e) =>
+              savePrinting({ ...printing, paper: e.target.value === '58' ? 58 : 80 })
+            }
+          >
+            <option value={80}>80 مم</option>
+            <option value={58}>58 مم</option>
+          </SelectField>
+          <label className="t-check">
+            <input
+              type="checkbox"
+              checked={printing.auto}
+              onChange={(e) => savePrinting({ ...printing, auto: e.target.checked })}
+            />
+            اطبع الإيصال تلقائيًا بعد كل عملية
+          </label>
+          <p className="pos-muted" style={{ margin: 0 }}>
+            اختر الطابعة الحرارية كطابعة افتراضية على الجهاز. للطباعة بدون نافذة المتصفح، شغّل Chrome
+            أو Edge بالخيار <bdi dir="ltr">--kiosk-printing</bdi>.
+          </p>
+        </Dialog>
       ) : null}
 
       {open?.kind === 'held' ? (

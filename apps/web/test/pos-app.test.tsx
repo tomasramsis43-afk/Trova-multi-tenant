@@ -102,7 +102,8 @@ describe('PosApp', () => {
         return path.endsWith('/state') ? state : [];
       }) as Call;
     expect(await open(server({ lastSeq: 0 }))).toBeNull();
-    expect(await open(server({ acceptsReturns: true }))).not.toBeNull();
+    expect(await open(server({ acceptsReturns: true, vatNumber: '3001' }))).not.toBeNull();
     expect(await open(offline)).not.toBeNull();
+    expect(await store.getMeta('config')).toMatchObject({ deviceCode: 'POS01', vatNumber: '3001' });
   });
 });

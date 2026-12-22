@@ -106,6 +106,27 @@
 .pos-lines {
   overflow: auto;
 }
+.pos-receipt-list {
+  max-height: 50vh;
+}
+.pos-receipt-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  min-height: 48px;
+  padding: var(--s2) var(--s1);
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+.pos-receipt-row:hover {
+  background: var(--bg);
+}
 .pos-return-lines {
   max-height: 40vh;
   border: 1px solid var(--border);
@@ -229,9 +250,13 @@
   width: 100%;
   border-collapse: collapse;
 }
+.pos-receipt :is(th, td):not(:first-child) {
+  white-space: nowrap;
+  padding-inline-start: var(--s3);
+}
 .pos-receipt th,
 .pos-receipt td {
-  padding: var(--s1) 0;
+  padding-block: var(--s1);
   border-bottom: 1px dashed var(--border-strong);
   text-align: start;
 }
@@ -244,33 +269,45 @@
     max-height: none;
   }
 }
-/* Printing: the receipt alone, 80mm paper. */
+/* The slip for the thermal printer (lib/pos/print.ts): laid out off screen, printed alone. */
+.pos-print {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: -10000px;
+  padding-block-start: 2mm;
+  visibility: hidden;
+  color: #000;
+  background: #fff;
+}
+.pos-print .pos-receipt {
+  max-height: none;
+  overflow: visible;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+/* Thermal heads print one colour: grey text comes out as dots. */
+.pos-print * {
+  color: #000 !important;
+  border-color: #000 !important;
+  font-size: inherit;
+}
+.pos-print .pos-receipt h3 {
+  font-size: 15px;
+}
+.pos-print .pos-strong {
+  font-size: 15px;
+}
 @media print {
-  @page {
-    size: 80mm auto;
-    margin: 3mm;
+  body:has(> .pos-print) {
+    margin: 0;
+    background: #fff;
   }
-  body * {
-    visibility: hidden;
+  body:has(> .pos-print) > :not(.pos-print) {
+    display: none;
   }
-  .pos-receipt,
-  .pos-receipt * {
-    visibility: visible;
-    color: #000;
-  }
-  .pos-receipt {
-    position: fixed;
-    inset-block-start: 0;
-    inset-inline: 0;
-    max-height: none;
-    overflow: visible;
-    font-size: 12px;
-  }
-  .t-scrim,
-  .t-dialog {
+  .pos-print {
     position: static;
-    background: none;
-    box-shadow: none;
-    padding: 0;
+    visibility: visible;
   }
 }
