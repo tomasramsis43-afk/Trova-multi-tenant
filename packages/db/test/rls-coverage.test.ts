@@ -14,6 +14,16 @@ const NO_APP_ACCESS = [
   'sessions',
 ];
 
+/** Their owner-run functions (sweeps, sign-in) have to read across companies. */
+const NOT_FORCED = [...NO_APP_ACCESS, 'depreciation_schedules', 'maint_plans'].sort();
+
+/** Policies that open a user's own rows across companies, pinned to their exact text. */
+const OWN_ROWS: Record<string, string> = {
+  'memberships.memberships_select_self': 'SELECT (user_id = current_app_user_id())',
+  'tenants.tenants_select_member':
+    'SELECT (id IN ( SELECT memberships.tenant_id FROM memberships WHERE (memberships.user_id = current_app_user_id())))',
+};
+
 let db: TestDb;
 let c: pg.Client;
 
@@ -49,6 +59,43 @@ describe('schema isolation coverage', () => {
     ).toEqual([]);
   });
 
+  it('row level security binds the table owner too, with named exceptions', async () => {
+    expect(
+      await names(`
+        SELECT c.relname AS name FROM pg_class c
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+           AND c.relname <> '_prisma_migrations' AND NOT c.relforcerowsecurity
+         ORDER BY 1`),
+    ).toEqual(NOT_FORCED);
+  });
+
+  it('every policy the app can use is tied to the company', async () => {
+    const { rows } = await c.query<{
+      tablename: string;
+      policyname: string;
+      cmd: string;
+      expr: string;
+    }>(`
+      SELECT p.tablename, p.policyname, p.cmd, e.expr
+        FROM pg_policies p, LATERAL (VALUES (p.qual), (p.with_check)) e(expr)
+       WHERE p.schemaname = 'public' AND p.permissive = 'PERMISSIVE' AND e.expr IS NOT NULL
+         AND p.roles && ARRAY['public', 'app_user']::name[]
+         AND (p.tablename = 'tenants' OR p.tablename IN (
+               SELECT t.relname FROM (${TENANT_TABLES}) t))`);
+    const bad = rows.filter(({ tablename, policyname, cmd, expr }) => {
+      // The owner panel: the database checks the user is a platform admin with MFA.
+      if (expr === 'is_platform_admin()') return false;
+      if (expr.startsWith('(is_platform_admin() AND ') && !expr.includes(' OR ')) return false;
+      if (OWN_ROWS[`${tablename}.${policyname}`] === `${cmd} ${expr.replace(/\s+/g, ' ')}`) {
+        return false;
+      }
+      const column = tablename === 'tenants' ? 'id' : 'tenant_id';
+      return !(expr.includes(`(${column} = current_tenant_id())`) && !expr.includes(' OR '));
+    });
+    expect(bad).toEqual([]);
+  });
+
   it('tables without a policy are closed to the app role', async () => {
     const open = await names(`
       SELECT c.relname AS name FROM pg_class c
@@ -59,7 +106,8 @@ describe('schema isolation coverage', () => {
     expect(open).toEqual(NO_APP_ACCESS);
     for (const table of open) {
       const r = await c.query<{ any: boolean }>(
-        `SELECT has_table_privilege('app_user', $1, 'SELECT, INSERT, UPDATE, DELETE') AS any`,
+        `SELECT has_table_privilege('app_user', $1, 'SELECT, INSERT, UPDATE, DELETE')
+             OR has_any_column_privilege('app_user', $1, 'SELECT, INSERT, UPDATE') AS any`,
         [`public.${table}`],
       );
       expect({ table, any: r.rows[0]!.any }).toEqual({ table, any: false });

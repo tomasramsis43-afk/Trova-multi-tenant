@@ -14,7 +14,10 @@ import { createTestDb, type TestDb } from '../../../packages/db/test/setup-db.js
 // without sign-in, CSRF and permission checks. A route that is meant to be open goes
 // in one of the lists below, with a reason.
 
-/** Anyone on the internet: signing in and health checks. */
+/**
+ * Anyone on the internet: signing in, health checks, published sites and shops, and the
+ * unsubscribe link in a campaign (a signed token).
+ */
 const PUBLIC = [
   'GET /health/live',
   'GET /health/ready',
@@ -25,9 +28,19 @@ const PUBLIC = [
   'POST /v1/auth/resend-verification',
   'POST /v1/auth/reset-password',
   'POST /v1/auth/verify-email',
+  'GET /v1/public/sites/:slug',
+  'GET /v1/public/sites/:slug/checkout',
+  'GET /v1/public/sites/:slug/images/:id',
+  'GET /v1/public/sites/:slug/orders/:key',
+  'GET /v1/public/sites/:slug/pages/:page',
+  'GET /v1/public/sites/:slug/products',
+  'GET /v1/public/sites/:slug/products/:id',
+  'POST /v1/public/sites/:slug/cart',
+  'POST /v1/public/sites/:slug/messages',
+  'POST /v1/public/sites/:slug/orders',
+  'GET /v1/public/unsubscribe/:token',
+  'POST /v1/public/unsubscribe/:token',
 ];
-/** Published sites and shops, and the unsubscribe link in a campaign (a signed token). */
-const PUBLIC_PREFIXES = ['/v1/public/sites/:slug', '/v1/public/unsubscribe/:token'];
 
 /**
  * Signed in, but no single permission: the user's own account, or the service
@@ -142,8 +155,7 @@ async function signUpAndIn(email: string): Promise<Sess> {
   );
 }
 
-const isPublic = (r: Route) =>
-  PUBLIC.includes(r.name) || PUBLIC_PREFIXES.some((p) => r.path.startsWith(p));
+const isPublic = (r: Route) => PUBLIC.includes(r.name);
 
 /** `METHOD path → status` for every route whose answer is not the expected one. */
 async function failures(
@@ -231,7 +243,10 @@ beforeEach(() => app.get(RateLimiter).clear());
 describe('every route', () => {
   it('is found', () => {
     expect(routes.length).toBeGreaterThan(300);
-    for (const name of PUBLIC) expect(routes.map((r) => r.name)).toContain(name);
+    // A stale entry would quietly exempt a route added later under the same name.
+    for (const name of [...PUBLIC, ...ANY_MEMBER]) {
+      expect(routes.map((r) => r.name)).toContain(name);
+    }
   });
 
   it('refuses a visitor unless it is meant to be public', async () => {
@@ -260,7 +275,11 @@ describe('every route', () => {
         routes.filter((r) => !isPublic(r) && !ANY_MEMBER.includes(r.name)),
         (r) => call(r, nobody),
         // The owner panel answers 404 so that it does not reveal itself.
-        (res, r) => res.status === 403 || (res.status === 404 && r.path.startsWith('/v1/platform')),
+        (res, r) =>
+          r.path.startsWith('/v1/platform')
+            ? // The guard's 404 carries no code; a missing record's 404 does.
+              res.status === 404 && res.body.code === undefined
+            : res.status === 403 && res.body.code === 'PERMISSION_DENIED',
       ),
     ).toEqual([]);
   }, 120_000);
