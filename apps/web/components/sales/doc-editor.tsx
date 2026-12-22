@@ -7,6 +7,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../../lib/api';
 import { today } from '../../lib/ledger';
 import { priceSale, SaleError, type PricedSale } from '../../lib/pos/sale';
+import { LEADS, type LeadDetail } from '../crm/data';
 import { Alert, Field, Loading, SelectField } from '../ui';
 import { PRICE, QTY } from './amounts';
 import { fieldGrid, latin, Messages, qtyText, salesMessage, useAction, useMoney } from './common';
@@ -81,16 +82,27 @@ const PRICE_ERROR: Record<string, string> = {
 };
 
 /** New and draft editing for invoices, quotes and sales orders: the three share one body. */
-export function DocEditor({ kind, editId }: { kind: DocKind; editId: string | null }) {
+export function DocEditor({
+  kind,
+  editId,
+  leadId = null,
+}: {
+  kind: DocKind;
+  editId: string | null;
+  /** The CRM opportunity a new quote is for: its customer is the quote's. */
+  leadId?: string | null;
+}) {
   const router = useRouter();
   const { currency, money } = useMoney();
   const meta = DOC_KIND[kind];
   const customers = useSearchList<Customer>(CUSTOMERS);
+  const searchCustomers = customers.search;
   const items = useSearchList<Item>(ITEMS);
   const [warehouses, setWarehouses] = useState<Warehouse[] | null>(null);
   const [taxes, setTaxes] = useState<TaxCode[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [ready, setReady] = useState(!editId);
+  const [ready, setReady] = useState(!editId && !leadId);
+  const [fromLead, setFromLead] = useState(false);
   const [customerId, setCustomerId] = useState('');
   const [warehouseId, setWarehouseId] = useState('');
   const [date, setDate] = useState(today());
@@ -103,10 +115,11 @@ export function DocEditor({ kind, editId }: { kind: DocKind; editId: string | nu
     let stop = false;
     (async () => {
       try {
-        const [w, t, doc] = await Promise.all([
+        const [w, t, doc, lead] = await Promise.all([
           api<Warehouse[]>('/v1/inventory/warehouses'),
           api<TaxCode[]>('/v1/sales/tax-codes'),
           editId ? api<Invoice | Order>(`${meta.api}/${editId}`) : null,
+          leadId ? api<LeadDetail>(`${LEADS}/${leadId}`) : null,
         ]);
         if (stop) return;
         const active = w.filter((x) => x.isActive);
@@ -131,8 +144,17 @@ export function DocEditor({ kind, editId }: { kind: DocKind; editId: string | nu
             })),
           );
           setReady(true);
+          setFromLead(Boolean('leadId' in doc && doc.leadId));
         } else if (active.length === 1) {
           setWarehouseId(active[0]!.id);
+        }
+        if (lead) {
+          // The list holds the first 200 only: make sure this one is in it.
+          if (lead.customer) await searchCustomers(lead.customer.code);
+          if (stop) return;
+          setCustomerId(lead.customerId ?? '');
+          setFromLead(true);
+          setReady(true);
         }
       } catch (err) {
         if (!stop) setLoadError(salesMessage(err));
@@ -141,7 +163,7 @@ export function DocEditor({ kind, editId }: { kind: DocKind; editId: string | nu
     return () => {
       stop = true;
     };
-  }, [editId, meta.api]);
+  }, [editId, leadId, meta.api, searchCustomers]);
 
   const rateOf = (id: string) => taxes?.find((t) => t.id === id)?.rate;
   const update = (key: number, patch: Partial<Line>) =>
@@ -185,6 +207,7 @@ export function DocEditor({ kind, editId }: { kind: DocKind; editId: string | nu
     e.preventDefault();
     if (!valid) return;
     const body = {
+      ...(leadId ? { leadId } : {}),
       customerId,
       warehouseId,
       date,
@@ -227,16 +250,19 @@ export function DocEditor({ kind, editId }: { kind: DocKind; editId: string | nu
       ) : null}
       <section className="t-panel">
         <div className="t-panel-b" style={fieldGrid}>
-          <Field
-            label="بحث عن عميل"
-            placeholder="الرمز أو الاسم أو الجوال"
-            maxLength={100}
-            onChange={(e) => void customers.search(e.target.value)}
-          />
+          {fromLead ? null : (
+            <Field
+              label="بحث عن عميل"
+              placeholder="الرمز أو الاسم أو الجوال"
+              maxLength={100}
+              onChange={(e) => void customers.search(e.target.value)}
+            />
+          )}
           <SelectField
             label="العميل"
             value={customerId}
             required
+            disabled={fromLead}
             onChange={(e) => setCustomerId(e.target.value)}
           >
             <option value="">اختر العميل</option>
@@ -428,7 +454,13 @@ export function DocEditor({ kind, editId }: { kind: DocKind; editId: string | nu
           </button>
           <Link
             href={
-              editId ? meta.page(editId) : kind === 'invoice' ? '/sales/invoices' : '/sales/orders'
+              leadId
+                ? `/crm/${leadId}`
+                : editId
+                  ? meta.page(editId)
+                  : kind === 'invoice'
+                    ? '/sales/invoices'
+                    : '/sales/orders'
             }
             className="t-btn t-btn-ghost"
           >

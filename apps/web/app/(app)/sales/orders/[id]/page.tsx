@@ -133,6 +133,11 @@ function OrderView() {
           <Link href={`/sales/invoices/${doc.invoiceId}`}>الفاتورة الصادرة من هذا الأمر</Link>
         </p>
       ) : null}
+      {doc.leadId && access.modules.includes('crm') && can(access, 'crm.leads.view') ? (
+        <p>
+          <Link href={`/crm/${doc.leadId}`}>الفرصة التي صدر لها العرض</Link>
+        </p>
+      ) : null}
       {doc.sourceId ? (
         <p>
           <Link href={DOC_KIND.quote.page(doc.sourceId)}>عرض السعر الأصلي</Link>

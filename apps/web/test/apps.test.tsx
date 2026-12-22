@@ -103,7 +103,7 @@ describe('the catalogue', () => {
     expect([...on.next].sort()).toEqual(['accounting', 'inventory', 'pos', 'sales']);
     expect(on.also.sort()).toEqual(['accounting', 'inventory', 'sales']);
     const off = toggleApp(new Set(ALL), 'inventory');
-    expect([...off.next].sort()).toEqual(['accounting', 'approvals', 'fixed_assets']);
+    expect([...off.next].sort()).toEqual(['accounting', 'approvals', 'crm', 'fixed_assets']);
   });
 });
 
@@ -177,6 +177,7 @@ describe('creating a company', () => {
     expect(modulesOf(body)).toEqual([
       'accounting',
       'approvals',
+      'crm',
       'e_invoicing',
       'inventory',
       'sales',
