@@ -12,6 +12,7 @@ import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
 import { StockService, type StockCtx } from '../inventory/stock.service.js';
 import { controlAccount, costAdjustmentLines, nextSalesNumber } from '../sales/posting.js';
+import { matchOrder } from './order-matching.js';
 
 export const PURCHASE_DOC = 'purchases.invoice';
 
@@ -27,6 +28,10 @@ export interface PurchaseLineInput {
   taxCodeId: string;
   lotCode?: string;
   expiryDate?: Date;
+  /** Bills goods already received; only with an order. */
+  receiptLineId?: string;
+  /** Bills an order line that is never received, such as a service. */
+  orderLineId?: string;
 }
 
 export interface PurchaseInput {
@@ -35,15 +40,21 @@ export interface PurchaseInput {
   warehouseId: string;
   date: Date;
   memo?: string;
+  /** The order this invoice bills. Without one, posting receives the goods itself. */
+  orderId?: string;
   lines: PurchaseLineInput[];
 }
+
+export type PriceInput = Omit<PurchaseInput, 'supplierRef' | 'orderId'>;
 
 export type PurchasePostResult =
   { status: 'posted'; number: string } | { status: 'pending_approval'; requestId: string };
 
 /**
- * Purchase invoices that receive the goods directly (no GRN yet). Posting receives the stock at
- * the line's net value and writes one entry: stock or expense and input VAT against payable.
+ * Purchase invoices. Without an order, posting receives the stock at the line's net value and
+ * writes one entry: stock or expense and input VAT against payable. With an order the goods are
+ * already in stock, so posting clears goods received not invoiced instead, and any difference
+ * between the invoice and the order's price goes to the purchases expense account.
  */
 @Injectable()
 export class PurchaseInvoiceService implements OnModuleInit {
@@ -142,6 +153,7 @@ export class PurchaseInvoiceService implements OnModuleInit {
         branchId: true,
         warehouseId: true,
         supplierId: true,
+        orderId: true,
         memo: true,
         taxTotal: true,
         total: true,
@@ -169,11 +181,40 @@ export class PurchaseInvoiceService implements OnModuleInit {
         })
       ).map((i) => i.id),
     );
+    const matched = await matchOrder(
+      tx,
+      {
+        supplierId: doc.supplierId,
+        warehouseId: doc.warehouseId,
+        orderId: doc.orderId ?? undefined,
+        lines: doc.lines.map((l) => ({
+          itemId: l.itemId,
+          qty: l.qty.toFixed(),
+          receiptLineId: l.receiptLineId ?? undefined,
+          orderLineId: l.orderLineId ?? undefined,
+        })),
+      },
+      tenant.baseCurrency,
+      id,
+    );
     let stockValue = '0';
     let expense = '0';
     let adjustment = '0';
-    for (const l of doc.lines) {
+    let received = '0';
+    let variance = '0';
+    for (const [i, l] of doc.lines.entries()) {
       const net = l.net.toFixed();
+      const receivedValue = matched[i]!.receivedValue;
+      if (receivedValue !== null) {
+        await tx.purchaseInvoiceLine.update({
+          where: { id: l.id },
+          data: { receivedValue },
+          select: { id: true },
+        });
+        received = add(received, receivedValue);
+        variance = add(variance, sub(net, receivedValue));
+        continue;
+      }
       if (!stocked.has(l.itemId)) {
         expense = add(expense, net);
         continue;
@@ -200,12 +241,26 @@ export class PurchaseInvoiceService implements OnModuleInit {
     if (!isZero(stockValue)) {
       lines.push({ accountId: await controlAccount(tx, 'inventory'), debit: stockValue });
     }
-    if (!isZero(expense)) {
+    if (!isZero(received)) {
+      lines.push({
+        accountId: await controlAccount(tx, 'grni'),
+        debit: received,
+        partyType: 'supplier',
+        partyId: doc.supplierId,
+      });
+    }
+    if (!isZero(expense) || !isZero(variance)) {
       const settings = await tx.purchaseSettings.findUnique({
         where: { tenantId: ctx.tenantId },
       });
       if (!settings) throw new ConflictException({ code: 'PURCHASE_SETTINGS_MISSING' });
-      lines.push({ accountId: settings.expenseAccountId, debit: expense });
+      const accountId = settings.expenseAccountId;
+      if (!isZero(expense)) lines.push({ accountId, debit: expense });
+      const description = 'Purchase price difference';
+      if (compare(variance, '0') > 0) lines.push({ accountId, debit: variance, description });
+      if (compare(variance, '0') < 0) {
+        lines.push({ accountId, credit: sub('0', variance), description });
+      }
     }
     if (!isZero(doc.taxTotal.toFixed())) {
       lines.push({
@@ -271,8 +326,34 @@ export class PurchaseInvoiceService implements OnModuleInit {
     if (doc.status !== 'draft') throw new ConflictException({ code: 'INVOICE_NOT_DRAFT' });
   }
 
-  /** Checks the invoice against the company's data and works out every amount on the server. */
+  /** The priced invoice, checked for a repeated supplier number and against its order. */
   async build(tx: TenantTx, tenantId: string, input: PurchaseInput, id?: string) {
+    const { header, lines, currency } = await this.price(tx, tenantId, input);
+    const duplicate = await tx.purchaseInvoice.findFirst({
+      where: {
+        supplierId: input.supplierId,
+        supplierRef: input.supplierRef,
+        status: { not: 'rejected' },
+        ...(id ? { id: { not: id } } : {}),
+      },
+      select: { id: true },
+    });
+    if (duplicate) throw new ConflictException({ code: 'SUPPLIER_REF_TAKEN' });
+    const matched = await matchOrder(tx, input, currency, id);
+    return {
+      header: { ...header, supplierRef: input.supplierRef, orderId: input.orderId ?? null },
+      lines: lines.map((l, i) => {
+        const { orderLineId, receiptLineId, lotCode, expiryDate } = matched[i]!;
+        // Received goods keep the lot they came in with, so a return finds it.
+        return receiptLineId
+          ? { ...l, orderLineId, receiptLineId, lotCode, expiryDate }
+          : { ...l, orderLineId, receiptLineId };
+      }),
+    };
+  }
+
+  /** Every amount of a purchase document, checked and worked out on the server. */
+  async price(tx: TenantTx, tenantId: string, input: PriceInput) {
     const tenant = await tx.tenant.findUniqueOrThrow({
       where: { id: tenantId },
       select: { baseCurrency: true },
@@ -287,17 +368,6 @@ export class PurchaseInvoiceService implements OnModuleInit {
       select: { isActive: true, paymentTermsDays: true },
     });
     if (!supplier?.isActive) throw new BadRequestException({ code: 'SUPPLIER_NOT_FOUND' });
-
-    const duplicate = await tx.purchaseInvoice.findFirst({
-      where: {
-        supplierId: input.supplierId,
-        supplierRef: input.supplierRef,
-        status: { not: 'rejected' },
-        ...(id ? { id: { not: id } } : {}),
-      },
-      select: { id: true },
-    });
-    if (duplicate) throw new ConflictException({ code: 'SUPPLIER_REF_TAKEN' });
 
     const itemIds = [...new Set(input.lines.map((l) => l.itemId))];
     const items = await tx.item.count({ where: { id: { in: itemIds }, isActive: true } });
@@ -346,7 +416,6 @@ export class PurchaseInvoiceService implements OnModuleInit {
         branchId: wh.branchId,
         warehouseId: input.warehouseId,
         supplierId: input.supplierId,
-        supplierRef: input.supplierRef,
         date: input.date,
         dueDate,
         memo: input.memo ?? null,
@@ -355,6 +424,7 @@ export class PurchaseInvoiceService implements OnModuleInit {
         total,
       },
       lines,
+      currency: tenant.baseCurrency,
     };
   }
 }

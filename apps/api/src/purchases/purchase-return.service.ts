@@ -166,10 +166,21 @@ export class PurchaseReturnService implements OnModuleInit {
     let stockNet = '0';
     let expense = '0';
     for (const l of fresh) {
-      const bought = await tx.stockMove.findFirst({
-        where: { idempotencyKey: `pinv:${doc.invoiceId}:${l.invoiceLineNo}` },
+      // Goods of an order came in with their receipt, any others with the invoice itself.
+      const received = await tx.purchaseInvoiceLine.findFirst({
+        where: {
+          invoiceId: doc.invoiceId,
+          lineNo: l.invoiceLineNo,
+          receiptLineId: { not: null },
+        },
         select: { itemId: true, lotCode: true },
       });
+      const bought =
+        received ??
+        (await tx.stockMove.findFirst({
+          where: { idempotencyKey: `pinv:${doc.invoiceId}:${l.invoiceLineNo}` },
+          select: { itemId: true, lotCode: true },
+        }));
       // A line that never moved stock was booked to expense.
       if (!bought) {
         expense = add(expense, l.net);

@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Added
+- 2026-12-22: أوامر الشراء واستلام البضاعة: `/v1/purchases/orders` (مسودة، تأكيد بموافقات `purchases.order`، إلغاء، إقفال) و`/v1/purchases/receipts` (استلام جزئي أو كلي على حساب «بضاعة مستلمة لم تُفوتر»، وعكس قبل الفوترة)، وفاتورة الشراء تقبل `orderId` وتفوتر المستلم فقط. شاشات `/purchases/orders` و`/purchases/receipts`، و6 صلاحيات جديدة، وهجرة `20261222110000_purchase_orders`. فاتورة الاستلام المباشر شغالة كما هي.
 - 2026-12-22: الإهلاك التلقائي: مفتاح في شاشة الإهلاك (متوقف افتراضيًا) يرحّل كل الأشهر المنتهية المستحقة ثم كل شهر بعد انتهائه بتوقيت الشركة، مع إشعار بالترحيل أو بسبب التوقف. `GET/PUT /v1/fixed-assets/depreciation/schedule` وهجرة `20261222110000_depreciation_schedule`.
 - 2026-12-22: عكس تشغيل إهلاك (`POST /v1/fixed-assets/depreciation/:id/reverse`) وعكس استبعاد أصل (`POST /v1/fixed-assets/assets/:id/reverse-disposal`) بصلاحيتين جديدتين، وقائمة قيود الإهلاك (`GET /v1/fixed-assets/depreciation`)، وتعديل فئات الأصول (`PUT /v1/fixed-assets/categories/:id`).
 - 2026-12-22: استيراد الأصول الثابتة المملوكة قبل البرنامج من Excel وCSV (`POST /v1/imports/assets`)، بإهلاكها السابق وبدون قيد، والإهلاك يكمل من شهر بدء العمل.

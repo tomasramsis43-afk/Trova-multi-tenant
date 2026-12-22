@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useState } from 'react';
 import {
   AccountOptions,
   ConfirmDialog,
@@ -16,6 +17,7 @@ import {
 } from '../../../../components/purchases/common';
 import { InvoiceEditor } from '../../../../components/purchases/invoice-editor';
 import type {
+  Billable,
   Invoice,
   InvoiceRow,
   Item,
@@ -29,11 +31,21 @@ import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 
 type View =
-  { kind: 'list' } | { kind: 'edit'; draft: Invoice | null } | { kind: 'show'; id: string };
+  | { kind: 'list' }
+  | { kind: 'bill'; orderId: string }
+  | { kind: 'edit'; draft: Invoice | null }
+  | { kind: 'show'; id: string };
 
-export default function PurchaseInvoicesPage() {
+function Invoices() {
   const { access } = useSession();
-  const [view, setView] = useState<View>({ kind: 'list' });
+  const params = useSearchParams();
+  const [view, setView] = useState<View>(() => {
+    const id = params.get('id');
+    const orderId = params.get('order');
+    if (id) return { kind: 'show', id };
+    if (orderId && can(access, 'purchases.invoices.create')) return { kind: 'bill', orderId };
+    return { kind: 'list' };
+  });
   const [notice, setNotice] = useState<string | null>(null);
   const [status, setStatus] = useState('');
   const [supplierId, setSupplierId] = useState('');
@@ -52,18 +64,17 @@ export default function PurchaseInvoicesPage() {
     list.reload();
   };
 
+  const saved = (id: string) => {
+    setNotice('حُفظت المسودة. رحّلها لإثباتها في الحسابات.');
+    setView({ kind: 'show', id });
+    list.reload();
+  };
+
+  if (view.kind === 'bill') {
+    return <BillOrder orderId={view.orderId} onCancel={back} onDone={saved} />;
+  }
   if (view.kind === 'edit') {
-    return (
-      <InvoiceEditor
-        draft={view.draft}
-        onCancel={back}
-        onDone={(id) => {
-          setNotice('حُفظت المسودة. رحّلها لإثبات المخزون والقيد.');
-          setView({ kind: 'show', id });
-          list.reload();
-        }}
-      />
-    );
+    return <InvoiceEditor draft={view.draft} onCancel={back} onDone={saved} />;
   }
   if (view.kind === 'show') {
     return (
@@ -210,6 +221,34 @@ export default function PurchaseInvoicesPage() {
       ) : null}
     </>
   );
+}
+
+/** A new invoice for what an order received and nobody billed yet. */
+function BillOrder({
+  orderId,
+  onCancel,
+  onDone,
+}: {
+  orderId: string;
+  onCancel: () => void;
+  onDone: (id: string) => void;
+}) {
+  const billable = useLoad(
+    () => api<Billable>(`/v1/purchases/orders/${orderId}/billable`),
+    orderId,
+  );
+  if (!billable.data) return <Pending error={billable.error} retry={billable.reload} />;
+  if (billable.data.lines.length === 0) {
+    return (
+      <>
+        <Empty title="لا يوجد ما يُفوتر في هذا الأمر. استلم البضاعة أولًا." icon="info" />
+        <button type="button" className="t-btn t-btn-secondary" onClick={onCancel}>
+          رجوع
+        </button>
+      </>
+    );
+  }
+  return <InvoiceEditor draft={null} billing={billable.data} onCancel={onCancel} onDone={onDone} />;
 }
 
 function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
@@ -361,6 +400,14 @@ function InvoiceView({
           <div className="t-panel-h">
             الاستحقاق {formatDate(d.dueDate)}
             {d.memo ? ` · ${d.memo}` : ''}
+            {d.orderId && can(access, 'purchases.orders.view') ? (
+              <Link
+                className="t-btn t-btn-ghost t-btn-sm t-push"
+                href={`/purchases/orders?id=${d.orderId}`}
+              >
+                أمر الشراء
+              </Link>
+            ) : null}
           </div>
           <div className="t-tablewrap">
             <table className="t-table">
@@ -413,10 +460,20 @@ function InvoiceView({
           onConfirm={() => void run(asking)}
         >
           {asking === 'post'
-            ? 'الترحيل يستلم المخزون ويثبت القيد، ولا يمكن تعديل الفاتورة بعده.'
+            ? d?.orderId
+              ? 'الترحيل يثبت المستحق للمورد ويقفل البضاعة المستلمة غير المفوترة، ولا يمكن تعديل الفاتورة بعده.'
+              : 'الترحيل يستلم المخزون ويثبت القيد، ولا يمكن تعديل الفاتورة بعده.'
             : 'تُحذف المسودة نهائيًا.'}
         </ConfirmDialog>
       ) : null}
     </>
+  );
+}
+
+export default function PurchaseInvoicesPage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Invoices />
+    </Suspense>
   );
 }

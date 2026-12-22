@@ -12,7 +12,9 @@ import AssetsPage from '../app/(app)/assets/page';
 import CategoriesPage from '../app/(app)/assets/categories/page';
 import DepreciationPage from '../app/(app)/assets/depreciation/page';
 import InvoicesPage from '../app/(app)/purchases/invoices/page';
+import OrdersPage from '../app/(app)/purchases/orders/page';
 import PaymentsPage from '../app/(app)/purchases/payments/page';
+import ReceiptsPage from '../app/(app)/purchases/receipts/page';
 import ReturnsPage from '../app/(app)/purchases/returns/page';
 import SuppliersPage from '../app/(app)/purchases/suppliers/page';
 import { lineAmounts } from '../components/purchases/invoice-editor';
@@ -307,6 +309,194 @@ describe('purchase returns', () => {
         date: '2026-12-03',
         reason: 'تالف',
         lines: [{ invoiceLineNo: 1, qty: '1' }],
+      }),
+    );
+  });
+});
+
+describe('purchase orders', () => {
+  const line = {
+    id: 'l1',
+    lineNo: 1,
+    itemId: 'i1',
+    sku: 'A',
+    itemName: 'صنف',
+    tracking: 'none',
+    isStocked: true,
+    description: null,
+    qty: '10',
+    unitPrice: '5',
+    discount: '0',
+    taxCodeId: 't1',
+    net: '50',
+    tax: '7.5',
+    receivedQty: '4',
+    billedQty: '0',
+  };
+  const ORDER = {
+    id: 'o1',
+    number: 'PO-1',
+    status: 'confirmed',
+    date: '2026-12-01',
+    expectedDate: null,
+    warehouseId: 'w1',
+    supplierId: 's1',
+    supplierName: 'مورد',
+    memo: null,
+    netTotal: '50',
+    taxTotal: '7.5',
+    total: '57.5',
+    lines: [line],
+  };
+  beforeEach(() => {
+    replies['GET /v1/purchases/suppliers?limit=200'] = ok([SUPPLIER]);
+    replies['GET /v1/purchases/orders?limit=200'] = ok([]);
+    replies['GET /v1/purchases/orders/o1'] = ok(ORDER);
+    replies['GET /v1/purchases/receipts?orderId=o1&limit=200'] = ok([]);
+    replies['GET /v1/purchases/invoices?orderId=o1&limit=200'] = ok([]);
+    replies['GET /v1/purchases/receipts?limit=200'] = ok([]);
+    replies['GET /v1/purchases/invoices?limit=200'] = ok([]);
+    replies['GET /v1/purchases/orders?status=confirmed&limit=200'] = ok([
+      { ...ORDER, received: 'partial', billed: 'none' },
+    ]);
+    replies['GET /v1/inventory/warehouses'] = ok([
+      { id: 'w1', code: 'W', nameAr: 'رئيسي', isActive: true },
+    ]);
+    replies['GET /v1/inventory/items?limit=200'] = ok([
+      { id: 'i1', sku: 'A', nameAr: 'صنف', tracking: 'batch', isActive: true },
+    ]);
+    replies['GET /v1/purchases/tax-codes'] = ok([
+      { id: 't1', code: 'V', nameAr: 'ضريبة', rate: '15', isActive: true },
+    ]);
+  });
+
+  it('saves an order without a supplier number or lots, then asks before confirming', async () => {
+    replies['POST /v1/purchases/orders'] = ok({ id: 'o1' }, 201);
+    replies['GET /v1/purchases/orders/o1'] = ok({ ...ORDER, number: null, status: 'draft' });
+    replies['POST /v1/purchases/orders/o1/confirm'] = ok({ status: 'confirmed', number: 'PO-1' });
+    mount(<OrdersPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'أمر جديد' }));
+    await screen.findByLabelText('المورد');
+    expect(screen.queryByLabelText('رقم فاتورة المورد')).toBeNull();
+    change('المورد', 's1');
+    change('المستودع', 'w1');
+    change('تاريخ الأمر', '2026-12-01');
+    change('التسليم المتوقع (اختياري)', '2026-12-09');
+    change('الصنف، السطر 1', 'i1');
+    expect(screen.queryByLabelText('رقم التشغيلة، السطر 1')).toBeNull();
+    change('الكمية، السطر 1', '10');
+    change('سعر الوحدة، السطر 1', '5');
+    change('الضريبة، السطر 1', 't1');
+    click('حفظ كمسودة');
+    fireEvent.click(await screen.findByRole('button', { name: 'تأكيد الأمر' }));
+    expect(sent('POST', '/v1/purchases/orders')?.body).toEqual({
+      supplierId: 's1',
+      warehouseId: 'w1',
+      date: '2026-12-01',
+      expectedDate: '2026-12-09',
+      lines: [{ itemId: 'i1', qty: '10', unitPrice: '5', taxCodeId: 't1' }],
+    });
+    expect(sent('POST', '/v1/purchases/orders/o1/confirm')).toBeUndefined();
+    click('تأكيد الأمر الآن');
+    expect(await screen.findByText('تأكد الأمر برقم PO-1.')).toBeTruthy();
+  });
+
+  it('offers closing, receiving and billing on a partly received order', async () => {
+    nav.params = new URLSearchParams('id=o1');
+    mount(<OrdersPage />);
+    expect(await screen.findByRole('button', { name: 'إقفال الأمر' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'إلغاء الأمر' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'استلام بضاعة' }).getAttribute('href')).toBe(
+      '/purchases/receipts?order=o1',
+    );
+    expect(screen.getByRole('link', { name: 'إنشاء فاتورة' }).getAttribute('href')).toBe(
+      '/purchases/invoices?order=o1',
+    );
+  });
+
+  it('suggests what is left to receive and refuses more', async () => {
+    nav.params = new URLSearchParams('order=o1');
+    replies['POST /v1/purchases/receipts'] = ok({ id: 'g1' }, 201);
+    mount(<ReceiptsPage />);
+    const qty = (await screen.findByLabelText('الكمية المستلمة، السطر 1')) as HTMLInputElement;
+    expect(qty.value).toBe('6');
+    change('تاريخ الاستلام', '2026-12-02');
+    const save = screen.getByRole('button', { name: 'حفظ' }) as HTMLButtonElement;
+    change('الكمية المستلمة، السطر 1', '7');
+    expect(save.disabled).toBe(true);
+    change('الكمية المستلمة، السطر 1', '5');
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(sent('POST', '/v1/purchases/receipts')?.body).toEqual({
+        orderId: 'o1',
+        date: '2026-12-02',
+        lines: [{ orderLineId: 'l1', qty: '5' }],
+      }),
+    );
+  });
+
+  it('gives each serial piece a row, and sends only those with a number', async () => {
+    nav.params = new URLSearchParams('order=o1');
+    replies['GET /v1/purchases/orders/o1'] = ok({
+      ...ORDER,
+      lines: [{ ...line, tracking: 'serial', qty: '3', receivedQty: '0' }],
+    });
+    replies['POST /v1/purchases/receipts'] = ok({ id: 'g1' }, 201);
+    mount(<ReceiptsPage />);
+    await screen.findByLabelText('رقم التشغيلة، السطر 3');
+    change('تاريخ الاستلام', '2026-12-02');
+    change('رقم التشغيلة، السطر 1', 'SN1');
+    change('رقم التشغيلة، السطر 3', 'SN3');
+    click('حفظ');
+    await waitFor(() =>
+      expect(sent('POST', '/v1/purchases/receipts')?.body).toMatchObject({
+        lines: [
+          { orderLineId: 'l1', qty: '1', lotCode: 'SN1' },
+          { orderLineId: 'l1', qty: '1', lotCode: 'SN3' },
+        ],
+      }),
+    );
+  });
+
+  it('bills what was received, tied to its receipt', async () => {
+    nav.params = new URLSearchParams('order=o1');
+    replies['GET /v1/purchases/orders/o1/billable'] = ok({
+      orderId: 'o1',
+      number: 'PO-1',
+      supplierId: 's1',
+      warehouseId: 'w1',
+      lines: [
+        {
+          orderLineId: 'l1',
+          receiptLineId: 'g1',
+          receiptNumber: 'GRN-1',
+          lotCode: 'L1',
+          itemId: 'i1',
+          sku: 'A',
+          itemName: 'صنف',
+          description: null,
+          qty: '4',
+          unitPrice: '5',
+          discount: '0',
+          taxCodeId: 't1',
+        },
+      ],
+    });
+    replies['POST /v1/purchases/invoices'] = ok({ id: 'p1' }, 201);
+    mount(<InvoicesPage />);
+    const item = (await screen.findByLabelText('الصنف، السطر 1')) as HTMLSelectElement;
+    expect(item.disabled).toBe(true);
+    change('رقم فاتورة المورد', 'INV-9');
+    change('تاريخ الفاتورة', '2026-12-03');
+    click('حفظ كمسودة');
+    await waitFor(() =>
+      expect(sent('POST', '/v1/purchases/invoices')?.body).toEqual({
+        supplierId: 's1',
+        supplierRef: 'INV-9',
+        orderId: 'o1',
+        warehouseId: 'w1',
+        date: '2026-12-03',
+        lines: [{ itemId: 'i1', qty: '4', unitPrice: '5', taxCodeId: 't1', receiptLineId: 'g1' }],
       }),
     );
   });
