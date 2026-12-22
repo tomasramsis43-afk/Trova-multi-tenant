@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { sub } from '@trova/money';
 import { AssetDialog } from '../../../components/assets/asset-dialog';
+import { ImportLink } from '../../../components/import/import-link';
 import { NewAsset } from '../../../components/assets/new-asset';
 import type { Asset } from '../../../components/assets/types';
 import { Pending, money, useLoad } from '../../../components/purchases/common';
@@ -21,7 +22,7 @@ export default function AssetsPage() {
   const [showing, setShowing] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const list = useLoad(
-    () => api<Asset[]>(`/v1/fixed-assets/assets?limit=200${status ? `&status=${status}` : ''}`),
+    () => api<Asset[]>(`/v1/fixed-assets/assets?limit=5000${status ? `&status=${status}` : ''}`),
     status,
     ASSETS_ERRORS,
   );
@@ -35,6 +36,7 @@ export default function AssetsPage() {
         </div>
         {can(access, 'fixed_assets.assets.manage') ? (
           <div className="t-row t-push">
+            <ImportLink kind="assets" />
             <button
               type="button"
               className="t-btn t-btn-primary"
