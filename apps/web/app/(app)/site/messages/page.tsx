@@ -112,7 +112,7 @@ export default function SiteMessagesPage() {
                       <a
                         className="t-btn t-btn-secondary t-btn-sm"
                         // A visitor typed this: nothing in it may add mail headers to the link.
-                        href={`mailto:${encodeURIComponent(m.email).replace('%40', '@')}`}
+                        href={`mailto:${m.email.split('@').map(encodeURIComponent).join('@')}`}
                       >
                         بريد
                       </a>
