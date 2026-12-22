@@ -10,6 +10,7 @@ import { SessionProvider, useSession } from '../../lib/session';
 import { Alert, Loading } from '../ui';
 import { Dock } from './dock';
 import { TopBar } from './top-bar';
+import { Tour } from './tour';
 
 const STATUS_TEXT: Record<string, string> = {
   past_due: 'انتهت فترة الاشتراك المدفوعة. جدّد الآن قبل انتهاء فترة السماح حتى لا تتوقف الشركة.',
@@ -51,7 +52,7 @@ function SubscriptionNotice() {
 
 function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const { access } = useSession();
+  const { me, access } = useSession();
   const [unread, setUnread] = useState(0);
 
   useEffect(() => {
@@ -79,7 +80,12 @@ function Shell({ children }: { children: ReactNode }) {
         <SubscriptionNotice />
         {children}
       </main>
-      {access.mfaSetupRequired ? null : <Dock badges={{}} />}
+      {access.mfaSetupRequired ? null : (
+        <>
+          <Dock badges={{}} />
+          <Tour userId={me.user.id} auto={path === '/'} />
+        </>
+      )}
     </>
   );
 }

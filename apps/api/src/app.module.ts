@@ -14,6 +14,7 @@ import { FixedAssetsModule } from './fixed-assets/fixed-assets.module.js';
 import { PosModule } from './pos/pos.module.js';
 import { PurchasesModule } from './purchases/purchases.module.js';
 import { SalesModule } from './sales/sales.module.js';
+import { SupportModule } from './support/support.module.js';
 
 @Module({})
 export class AppModule {
@@ -35,6 +36,7 @@ export class AppModule {
         PosModule,
         FixedAssetsModule,
         ImportsModule,
+        SupportModule,
         PlatformModule,
       ],
       providers: [{ provide: ENV, useValue: env }],
