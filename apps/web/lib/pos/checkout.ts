@@ -25,6 +25,7 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
 
 export interface CheckoutInput {
   lines: CartLine[];
+  payments?: { methodId: string; amount: string }[];
   currency: string;
   receipt: unknown;
   now?: Date;
@@ -81,7 +82,11 @@ function record(
 export async function checkout(store: PosStore, input: CheckoutInput): Promise<CheckoutResult> {
   const priced = priceSale(input.lines, input.currency);
   const sale = await record(store, input, priced.total, (device, doc) =>
-    signSale(device.keys, device, device.chain, { ...doc, lines: priced.lines }),
+    signSale(device.keys, device, device.chain, {
+      ...doc,
+      lines: priced.lines,
+      payments: input.payments,
+    }),
   );
   return { sale, priced };
 }
@@ -89,6 +94,7 @@ export async function checkout(store: PosStore, input: CheckoutInput): Promise<C
 export interface ReturnCheckout {
   originalTxnId: string;
   reason: string;
+  methodId?: string;
   lines: { lineNo: number; qty: string }[];
   total: string;
   receipt: unknown;

@@ -6,6 +6,7 @@ import {
   ReturnsPanel,
   SalesPanel,
 } from '../../../components/pos/admin';
+import { PaymentsPanel, ShiftsPanel } from '../../../components/pos/admin-settings';
 import { useLoad } from '../../../components/purchases/common';
 import { api } from '../../../lib/api';
 import { POS_ERRORS } from '../../../lib/messages/pos';
@@ -29,12 +30,14 @@ export default function PosAdminPage() {
       <div className="t-ph">
         <div>
           <h1>إدارة نقاط البيع</h1>
-          <p className="t-muted">الأجهزة، والمبيعات التي لم تدخل الحسابات</p>
+          <p className="t-muted">الأجهزة والورديات وطرق الدفع، والمبيعات التي لم تدخل الحسابات</p>
         </div>
       </div>
       {review ? <SalesPanel codes={codes} manage={manage} /> : null}
       {review ? <RefusedPanel codes={codes} /> : null}
       {review ? <ReturnsPanel codes={codes} /> : null}
+      {review ? <ShiftsPanel codes={codes} manage={manage} /> : null}
+      {manage ? <PaymentsPanel /> : null}
       <DevicesPanel devices={data} error={error} reload={reload} manage={manage} />
     </>
   );

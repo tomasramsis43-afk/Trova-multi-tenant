@@ -56,6 +56,9 @@
 
 ### numbering
 - `number_sequences` (tenant_id, branch_id, doc_type, fiscal_year, prefix, next_value) — PK مركب، يُحجز بـ `UPDATE ... RETURNING` داخل المعاملة
+- `pos_payment_methods` (id, tenant_id, name, account_id, is_active): لا تُحذف، تُوقف فقط
+- `pos_settings` (tenant_id, cash_difference_account_id)
+- `pos_sales.non_cash`: الجزء غير النقدي من الإجمالي. `pos_shifts.difference_entry_id` و`difference_error`: قيد فرق الصندوق أو سبب عدم ترحيله
 - `pos_number_blocks` (id, tenant_id, device_id, doc_type, range_start, range_end, consumed_upto, status)
 
 ### inventory

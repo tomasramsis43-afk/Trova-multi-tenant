@@ -1,6 +1,6 @@
 'use client';
 
-import { add, compare, mul, roundToCurrency, sub } from '@trova/money';
+import { add, compare, isZero, mul, roundToCurrency, sub } from '@trova/money';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { currencyLabel, formatAmount, formatDateTime } from '../../lib/format';
 import { ApiError } from '../../lib/api';
@@ -8,12 +8,23 @@ import { messageFor } from '../../lib/errors';
 import {
   filterCatalog,
   findByCode,
+  findBySerial,
+  isTracked,
+  lineKey,
   toCartLines,
   type CartItem,
   type CatalogItem,
 } from '../../lib/pos/cart';
+import { parseAmount } from '../../lib/pos/amount';
 import { checkout, rangeStatus } from '../../lib/pos/checkout';
-import { MAX_DISCOUNT, MAX_LINES, type PosConfig, type ReceiptData } from '../../lib/pos/config';
+import {
+  MAX_DISCOUNT,
+  MAX_LINES,
+  type PaymentMethod,
+  type PosConfig,
+  type ReceiptData,
+} from '../../lib/pos/config';
+import { isExpired, lotsLeft, unitsOf } from '../../lib/pos/lots';
 import { DEFAULT_PRINT, printReceipt, type PrintSettings } from '../../lib/pos/print';
 import { discountLines, priceSale, SaleError } from '../../lib/pos/sale';
 import { closeShift, type Call, type ShiftResult } from '../../lib/pos/shift';
@@ -21,12 +32,16 @@ import type { DeviceRecord, PosStore, StoredSale } from '../../lib/pos/store';
 import { reserveBlock, syncPending, type Post } from '../../lib/pos/sync';
 import { Dialog, SelectField } from '../ui';
 import { ThemeToggle } from '../../app/theme-toggle';
+import { LotDialog } from './lot-dialog';
+import { PayDialog, type Paid } from './pay-dialog';
 import { Receipt } from './receipt';
 import { ReturnDialog } from './return-dialog';
 
 const SYNC_EVERY_MS = 60_000;
 /** Receipts offered for printing again. */
 const RECENT = 30;
+/** Units on one line. */
+const MAX_QTY = 999;
 
 interface Held {
   at: string;
@@ -36,6 +51,8 @@ interface Held {
 
 type Open =
   | { kind: 'pay' }
+  /** Choosing the batch or serial of a tracked item. */
+  | { kind: 'lot'; item: CatalogItem }
   /** `fresh` when just saved, rather than opened again from the list. */
   | { kind: 'receipt'; number: string; data: ReceiptData; fresh: boolean }
   | { kind: 'receipts' }
@@ -45,37 +62,42 @@ type Open =
   | { kind: 'close' }
   | { kind: 'closed'; result: ShiftResult };
 
-/** A typed amount such as "1,250.5" as a plain decimal string, or null when it is not one. */
-export function parseAmount(text: string): string | null {
-  const clean = text.replace(/[,\s]/g, '');
-  return /^\d{1,12}(\.\d{1,2})?$/.test(clean) ? clean : null;
-}
-
 const validPercent = (text: string) =>
   text === '' || (/^\d{1,2}(\.\d{1,2})?$/.test(text) && compare(text, String(MAX_DISCOUNT)) <= 0);
+
+const NO_METHODS: PaymentMethod[] = [];
+const NO_REFRESH = async () => false;
 
 export function Cashier({
   store,
   call,
   catalog,
+  catalogSince = 1,
   config,
   returns = false,
+  methods = NO_METHODS,
+  onRefresh = NO_REFRESH,
   onShiftClosed,
   onLock,
 }: {
   store: PosStore;
   call: Call;
   catalog: CatalogItem[];
+  /** The first sale number the catalogue's quantities do not count yet. */
+  catalogSince?: number;
   config: PosConfig;
   /** The server is known to take returns. */
   returns?: boolean;
+  /** Ways to pay besides cash. Empty until the server is known to take them. */
+  methods?: PaymentMethod[];
+  /** Fetches the catalogue again; false when it could not. */
+  onRefresh?: () => Promise<boolean>;
   onShiftClosed: () => void;
   onLock: () => void;
 }) {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [query, setQuery] = useState('');
   const [discount, setDiscount] = useState('');
-  const [tender, setTender] = useState('');
   const [counted, setCounted] = useState('');
   const [held, setHeld] = useState<Held[]>([]);
   const [open, setOpen] = useState<Open | null>(null);
@@ -160,30 +182,71 @@ export function Cashier({
   const refused = sales.some((s) => s.status === 'rejected');
   const worthless = cart.length > 0 && priced === null;
   const canSign = !range?.exhausted && !refused;
-  const canPay = priced !== null && discountOk && canSign;
+  /** The item as last fetched: a cart, and a held one above all, can be older than that. */
+  const fresh = (item: CatalogItem) => catalog.find((i) => i.id === item.id) ?? item;
+  /** The units of a line's batch or serial that can still be sold, the rest of the cart aside. */
+  const roomFor = (l: CartItem) =>
+    l.lotCode === undefined
+      ? MAX_QTY
+      : Math.min(
+          MAX_QTY,
+          unitsOf(lotsLeft(fresh(l.item), sales, catalogSince).find((x) => x.code === l.lotCode)),
+        );
+  const short = cart.find((l) => l.qty > roomFor(l));
+  const canPay = priced !== null && discountOk && canSign && !short;
 
-  function setQty(id: string, qty: number) {
+  function setQty(line: CartItem, qty: number) {
+    const most = roomFor(line);
     setCart((c) =>
       c
-        .map((l) => (l.item.id === id ? { ...l, qty: Math.max(0, Math.min(999, qty)) } : l))
+        .map((l) =>
+          lineKey(l) === lineKey(line) ? { ...l, qty: Math.max(0, Math.min(most, qty)) } : l,
+        )
         .filter((l) => l.qty > 0),
     );
   }
-  function addItem(item: CatalogItem) {
+  function addLine(item: CatalogItem, lotCode?: string) {
     setMessage('');
+    const line: CartItem = { item, qty: 1, ...(lotCode !== undefined ? { lotCode } : {}) };
+    const same = cart.find((l) => lineKey(l) === lineKey(line));
+    if (same) return setQty(same, same.qty + 1);
     // The server takes at most this many lines in one sale.
-    if (cart.length >= MAX_LINES && !cart.some((l) => l.item.id === item.id)) {
-      return setMessage(`الحد الأقصى ${MAX_LINES} صنف في الفاتورة الواحدة.`);
+    if (cart.length >= MAX_LINES) {
+      return setMessage(`الحد الأقصى ${MAX_LINES} سطر في الفاتورة الواحدة.`);
     }
-    setCart((c) =>
-      c.some((l) => l.item.id === item.id)
-        ? c.map((l) => (l.item.id === item.id ? { ...l, qty: Math.min(999, l.qty + 1) } : l))
-        : [...c, { item, qty: 1 }],
-    );
+    setCart((c) => [...c, line]);
+  }
+  function addItem(item: CatalogItem) {
+    if (!isTracked(item)) return addLine(item);
+    if (item.tracking === 'batch') {
+      // Another unit of the batch already being sold, or of the only one there is.
+      const lots = lotsLeft(item, sales, catalogSince, cart).filter(
+        (l) => unitsOf(l) > 0 && !isExpired(l),
+      );
+      const again = lots.find((l) =>
+        cart.some((c) => c.item.id === item.id && c.lotCode === l.code),
+      );
+      const lot = again ?? (lots.length === 1 ? lots[0] : undefined);
+      if (lot) return addLine(item, lot.code);
+    }
+    setMessage('');
+    setOpen({ kind: 'lot', item });
+  }
+  function addSerial(item: CatalogItem, code: string) {
+    const lot = lotsLeft(item, sales, catalogSince, cart).find((l) => l.code === code);
+    if (!lot) return setMessage(`الرقم التسلسلي ${code} في السلة أو تم بيعه.`);
+    if (isExpired(lot)) return setMessage(`انتهت صلاحية ${code}، ولا يمكن بيعه.`);
+    addLine(item, code);
   }
   function onSearchEnter() {
     const list = filterCatalog(catalog, query);
-    const item = findByCode(catalog, query) ?? (list.length === 1 ? list[0]! : null);
+    const byCode = findByCode(catalog, query);
+    const serial = byCode ? null : findBySerial(catalog, query);
+    if (serial) {
+      addSerial(serial.item, serial.lotCode);
+      return setQuery('');
+    }
+    const item = byCode ?? (list.length === 1 ? list[0]! : null);
     if (!item) return setMessage('لا يوجد صنف بهذا الاسم أو الباركود.');
     addItem(item);
     setQuery('');
@@ -191,7 +254,6 @@ export function Cashier({
   function reset() {
     setCart([]);
     setDiscount('');
-    setTender('');
   }
   async function saveHeld(next: Held[]) {
     setHeld(next);
@@ -214,9 +276,6 @@ export function Cashier({
     void saveHeld(next);
   }
 
-  const tendered = parseAmount(tender);
-  const enough = tendered !== null && priced !== null && compare(tendered, total) >= 0;
-
   function notSaved(err: unknown, what: string) {
     setMessage(
       err instanceof Error && err.message === 'NUMBER_RANGE_EXHAUSTED'
@@ -226,9 +285,9 @@ export function Cashier({
     setOpen(null);
   }
 
-  async function confirmPay() {
+  async function confirmPay(paid: Paid) {
     // A second Enter must not take the same money twice.
-    if (!enough || !priced || paying.current) return;
+    if (!priced || paying.current) return;
     paying.current = true;
     setBusy(true);
     try {
@@ -236,6 +295,7 @@ export function Cashier({
         at: new Date().toISOString(),
         lines: cart.map((l, i) => ({
           name: l.item.nameAr,
+          ...(l.lotCode !== undefined ? { lot: l.lotCode } : {}),
           qty: l.qty,
           unitPrice: l.item.unitPrice,
           net: priced.lines[i]!.net,
@@ -245,14 +305,18 @@ export function Cashier({
         net: priced.net,
         tax: priced.tax,
         total: priced.total,
-        tendered: tendered!,
-        change: sub(tendered!, priced.total),
+        ...(paid.payments.length
+          ? { payments: paid.payments.map(({ name, amount }) => ({ name, amount })) }
+          : {}),
+        tendered: paid.tendered,
+        change: paid.change,
         companyName: config.companyName,
         vatNumber: config.vatNumber,
       };
       const lines = discountLines(toCartLines(cart), discount || '0', config.currency);
       const { sale } = await checkout(store, {
         lines,
+        payments: paid.payments,
         currency: config.currency,
         receipt: data,
       });
@@ -297,7 +361,6 @@ export function Cashier({
       }
       if (e.key === 'F9' && canPay && !open) {
         e.preventDefault();
-        setTender('');
         setOpen({ kind: 'pay' });
       }
     }
@@ -328,17 +391,19 @@ export function Cashier({
     shiftSales.filter((s) => s.kind !== 'return'),
     shiftSales.filter((s) => s.kind === 'return'),
   ];
-  const sumOf = (docs: StoredSale[]) => add('0', ...docs.map((s) => s.total));
-  const quick = priced
-    ? [
-        ...new Set(
-          [total, ...[50, 100, 200].map((n) => String(Math.ceil(Number(total) / n) * n))].filter(
-            (v) => compare(v, total) >= 0,
-          ),
-        ),
-      ]
-    : [];
-
+  /** The part of a document that went through the drawer. */
+  const cashOf = (s: StoredSale) =>
+    sub(s.total, add('0', ...((s.receipt as ReceiptData).payments ?? []).map((p) => p.amount)));
+  const inCash = (docs: StoredSale[]) => docs.filter((s) => !isZero(cashOf(s)));
+  const sumOf = (docs: StoredSale[]) => add('0', ...docs.map(cashOf));
+  /** Taken by each other method, less what went back the same way. */
+  const byMethod = new Map<string, string>();
+  for (const s of shiftSales) {
+    for (const p of (s.receipt as ReceiptData).payments ?? []) {
+      const amount = s.kind === 'return' ? sub('0', p.amount) : p.amount;
+      byMethod.set(p.name, add(byMethod.get(p.name) ?? '0', amount));
+    }
+  }
   return (
     <div className="pos">
       <header className="pos-top">
@@ -385,6 +450,12 @@ export function Cashier({
       {worthless ? (
         <p className="pos-message" role="alert">
           قيمة الفاتورة صفر، ولا يمكن إتمام بيعها. أضف صنفًا له سعر.
+        </p>
+      ) : null}
+      {short ? (
+        <p className="pos-message" role="alert">
+          الكمية المتاحة من {short.item.nameAr} ({short.lotCode}) لا تكفي. عدّل الكمية أو اختر رقمًا
+          آخر.
         </p>
       ) : null}
       {message ? (
@@ -458,45 +529,60 @@ export function Cashier({
           </div>
           <div className="pos-lines">
             {cart.length ? (
-              cart.map(({ item, qty }) => (
-                <div className="pos-line" key={item.id}>
-                  <div>
-                    <b>{item.nameAr}</b>
-                    <div className="pos-muted t-num">
-                      {money(item.unitPrice)} × {qty}
+              cart.map((line) => {
+                const { item, qty, lotCode } = line;
+                const label = lotCode === undefined ? item.nameAr : `${item.nameAr} ${lotCode}`;
+                return (
+                  <div className="pos-line" key={lineKey(line)}>
+                    <div>
+                      <b>{item.nameAr}</b>
+                      {lotCode !== undefined ? (
+                        <div className="pos-muted">
+                          {item.tracking === 'serial' ? 'رقم تسلسلي' : 'تشغيلة'}{' '}
+                          <bdi className="t-num">{lotCode}</bdi>
+                        </div>
+                      ) : null}
+                      <div className="pos-muted t-num">
+                        {money(item.unitPrice)} × {qty}
+                      </div>
                     </div>
-                  </div>
-                  <b className="t-num">{money(mul(item.unitPrice, String(qty)))}</b>
-                  <div className="pos-qty">
-                    <button
-                      type="button"
-                      aria-label={`إنقاص ${item.nameAr}`}
-                      onClick={() => setQty(item.id, qty - 1)}
-                    >
-                      −
+                    <b className="t-num">{money(mul(item.unitPrice, String(qty)))}</b>
+                    {item.tracking === 'serial' ? (
+                      <span />
+                    ) : (
+                      <div className="pos-qty">
+                        <button
+                          type="button"
+                          aria-label={`إنقاص ${label}`}
+                          onClick={() => setQty(line, qty - 1)}
+                        >
+                          −
+                        </button>
+                        <input
+                          className="t-num"
+                          inputMode="numeric"
+                          aria-label={`كمية ${label}`}
+                          value={qty}
+                          onChange={(e) =>
+                            setQty(line, Number(e.target.value.replace(/\D/g, '')) || 0)
+                          }
+                        />
+                        <button
+                          type="button"
+                          aria-label={`زيادة ${label}`}
+                          disabled={qty >= roomFor(line)}
+                          onClick={() => setQty(line, qty + 1)}
+                        >
+                          +
+                        </button>
+                      </div>
+                    )}
+                    <button type="button" className="pos-remove" onClick={() => setQty(line, 0)}>
+                      حذف
                     </button>
-                    <input
-                      className="t-num"
-                      inputMode="numeric"
-                      aria-label={`كمية ${item.nameAr}`}
-                      value={qty}
-                      onChange={(e) =>
-                        setQty(item.id, Number(e.target.value.replace(/\D/g, '')) || 0)
-                      }
-                    />
-                    <button
-                      type="button"
-                      aria-label={`زيادة ${item.nameAr}`}
-                      onClick={() => setQty(item.id, qty + 1)}
-                    >
-                      +
-                    </button>
                   </div>
-                  <button type="button" className="pos-remove" onClick={() => setQty(item.id, 0)}>
-                    حذف
-                  </button>
-                </div>
-              ))
+                );
+              })
             ) : (
               <p className="pos-empty">السلة فارغة. امسح الباركود أو اختر صنفًا</p>
             )}
@@ -554,12 +640,9 @@ export function Cashier({
                 type="button"
                 className="t-btn t-btn-primary t-btn-lg pos-pay"
                 disabled={!canPay}
-                onClick={() => {
-                  setTender('');
-                  setOpen({ kind: 'pay' });
-                }}
+                onClick={() => setOpen({ kind: 'pay' })}
               >
-                دفع نقدي (F9)
+                {methods.length ? 'دفع (F9)' : 'دفع نقدي (F9)'}
               </button>
             </div>
           </div>
@@ -567,63 +650,31 @@ export function Cashier({
       </div>
 
       {open?.kind === 'pay' ? (
-        <Dialog
-          title="دفع نقدي"
+        <PayDialog
+          total={total}
+          currency={config.currency}
+          methods={methods}
+          busy={busy}
+          onPay={(paid) => void confirmPay(paid)}
           onClose={closeDialog}
-          footer={
-            <>
-              <button type="button" className="t-btn t-btn-secondary" onClick={closeDialog}>
-                رجوع
-              </button>
-              <button
-                type="button"
-                className="t-btn t-btn-primary"
-                disabled={!enough || busy}
-                onClick={() => void confirmPay()}
-              >
-                تأكيد الدفع
-              </button>
-            </>
-          }
-        >
-          <div className="pos-row pos-grand">
-            <span>المطلوب</span>
-            <span className="t-num">{money(total)}</span>
-          </div>
-          <label className="t-label" htmlFor="tender">
-            المبلغ المستلم
-          </label>
-          <input
-            id="tender"
-            className="t-input t-num"
-            inputMode="decimal"
-            autoFocus
-            value={tender}
-            placeholder={money(total)}
-            onChange={(e) => setTender(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && void confirmPay()}
-          />
-          <div className="pos-quick">
-            {quick.map((v) => (
-              <button
-                type="button"
-                className="t-btn t-btn-secondary t-btn-sm t-num"
-                key={v}
-                onClick={() => setTender(v)}
-              >
-                {v === total ? 'المبلغ بالضبط' : money(v)}
-              </button>
-            ))}
-          </div>
-          {tendered !== null ? (
-            <div className={`pos-change ${enough ? 'is-ok' : 'is-bad'}`}>
-              <span>{enough ? 'الباقي للعميل' : 'ناقص'}</span>
-              <span className="t-num">
-                {money(enough ? sub(tendered, total) : sub(total, tendered))}
-              </span>
-            </div>
-          ) : null}
-        </Dialog>
+        />
+      ) : null}
+
+      {open?.kind === 'lot' ? (
+        <LotDialog
+          item={fresh(open.item)}
+          lots={lotsLeft(fresh(open.item), sales, catalogSince, cart)}
+          onPick={(code) => {
+            addLine(open.item, code);
+            setOpen(null);
+            searchRef.current?.focus();
+          }}
+          onRefresh={async () => {
+            await sync();
+            return onRefresh();
+          }}
+          onClose={closeDialog}
+        />
       ) : null}
 
       {open?.kind === 'receipt' ? (
@@ -658,6 +709,7 @@ export function Cashier({
           store={store}
           call={call}
           config={config}
+          methods={methods}
           beforeFind={sync}
           onClose={closeDialog}
           onFail={(err) => notSaved(err, 'المرتجع')}
@@ -805,15 +857,21 @@ export function Cashier({
             <p className="t-badge is-warn">{pending} عملية لم تُزامن بعد. الإغلاق يحتاج إنترنت</p>
           ) : null}
           <div className="pos-row">
-            <span>مبيعات نقدية في الوردية ({sold.length})</span>
+            <span>مبيعات نقدية في الوردية ({inCash(sold).length})</span>
             <span className="t-num">{money(sumOf(sold))}</span>
           </div>
-          {returned.length ? (
+          {inCash(returned).length ? (
             <div className="pos-row">
-              <span>مرتجعات نقدية في الوردية ({returned.length})</span>
+              <span>مرتجعات نقدية في الوردية ({inCash(returned).length})</span>
               <span className="t-num">{money(sub('0', sumOf(returned)))}</span>
             </div>
           ) : null}
+          {[...byMethod].map(([name, amount]) => (
+            <div className="pos-row pos-muted" key={name}>
+              <span>{name} (خارج الصندوق)</span>
+              <span className="t-num">{money(amount)}</span>
+            </div>
+          ))}
           <label className="t-label" htmlFor="counted">
             النقد المعدود في الصندوق
           </label>
