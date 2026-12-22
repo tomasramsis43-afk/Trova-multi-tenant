@@ -24,8 +24,10 @@ export function useMore<T extends { id: string }>(
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ first: T[]; text: string } | null>(null);
-  const current = useRef(first);
-  current.current = first;
+  // The fetcher that goes with `first`. After a filter changes, the old rows stay on screen until
+  // the new ones arrive: their older pages must still be asked for with the old filter.
+  const loaded = useRef({ first, fetchPage });
+  if (loaded.current.first !== first) loaded.current = { first, fetchPage };
 
   const mine = state && state.first === first ? state : null;
   const rows = first ? [...first, ...(mine?.extra ?? [])] : null;
@@ -37,9 +39,9 @@ export function useMore<T extends { id: string }>(
     setBusy(true);
     setError(null);
     try {
-      const page = await fetchPage(fetched);
+      const page = await loaded.current.fetchPage(fetched);
       // The list was reloaded or filtered while this page was on its way.
-      if (current.current !== first) return;
+      if (loaded.current.first !== first) return;
       // A record added since the first page shifts the rest down by one: skip the repeats.
       const seen = new Set([...first, ...(mine?.extra ?? [])].map((r) => r.id));
       setState({

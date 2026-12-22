@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Empty, Loading } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { messageFor } from '../../../../lib/errors';
@@ -34,13 +34,18 @@ export default function JournalPage() {
     [status, from, to],
   );
   const older = useMore(rows, fetchRows, 100);
+  const latest = useRef(0);
 
   const load = useCallback(async () => {
+    // A slower, older answer must not replace a newer one.
+    const mine = ++latest.current;
     try {
-      setRows(await fetchRows());
+      const res = await fetchRows();
+      if (mine !== latest.current) return;
+      setRows(res);
       setError(null);
     } catch (err) {
-      setError(messageFor(err));
+      if (mine === latest.current) setError(messageFor(err));
     }
   }, [fetchRows]);
 

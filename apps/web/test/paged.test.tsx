@@ -46,6 +46,17 @@ describe('useMore', () => {
     expect(more()).toBeNull();
   });
 
+  it('keeps the old filter until the new first page arrives', async () => {
+    const first = rows(0, 2);
+    const before = vi.fn().mockResolvedValue(rows(2, 1));
+    const after = vi.fn().mockResolvedValue(rows(50, 1));
+    const view = render(<List first={first} fetch={before} />);
+    view.rerender(<List first={first} fetch={after} />);
+    fireEvent.click(more()!);
+    await waitFor(() => expect(shown()).toEqual(['r0', 'r1', 'r2']));
+    expect(after).not.toHaveBeenCalled();
+  });
+
   it('drops the older pages when the first page is loaded again', async () => {
     const fetch = vi.fn().mockResolvedValue(rows(2, 2));
     const view = render(<List first={rows(0, 2)} fetch={fetch} />);
