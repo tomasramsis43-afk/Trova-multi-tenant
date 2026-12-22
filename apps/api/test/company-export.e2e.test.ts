@@ -137,6 +137,9 @@ describe('company data export', () => {
       expect(t.columns, name).not.toContain('tenant_id');
       for (const hidden of EXCLUDED_COLUMNS[name] ?? []) expect(t.columns).not.toContain(hidden);
     }
+    expect(data.get('members_users')!.columns).toEqual(['user_id', 'email', 'status']);
+    expect(data.get('subscription_events')!.columns).not.toContain('reason');
+    expect(data.get('support_messages')!.columns).not.toContain('author_id');
     const text = JSON.stringify([...data.values()]);
     expect(text).toContain('AAA');
     expect(text).toContain('export-a@example.com');
@@ -145,10 +148,26 @@ describe('company data export', () => {
     expect(text).not.toContain(b.companyId);
   });
 
-  it('pages and refuses what it does not list', async () => {
+  it('resumes from the key, records each page, and refuses what it does not list', async () => {
     const a = await ownerOf('export-c@example.com', 'شركة');
-    const past = await get(a.s, '/v1/company/export/roles?offset=1000').expect(200);
-    expect(past.body).toMatchObject({ rows: [], done: true });
+    const roles = (await get(a.s, '/v1/company/export/roles').expect(200)).body;
+    expect(roles.next).toBeNull();
+    const id = roles.rows[0][roles.columns.indexOf('id')];
+    const rest = await get(
+      a.s,
+      `/v1/company/export/roles?after=${encodeURIComponent(JSON.stringify([id]))}`,
+    ).expect(200);
+    expect(rest.body.rows).toEqual(roles.rows.slice(1));
+    // A key of two columns.
+    await get(
+      a.s,
+      `/v1/company/export/role_permissions?after=${encodeURIComponent(JSON.stringify([id, 'a']))}`,
+    ).expect(200);
+    await get(a.s, '/v1/company/export/roles?after=nope').expect(400);
+    const log = (await get(a.s, '/v1/company/export/audit_logs').expect(200)).body;
+    expect(log.rows.filter((r: string[]) => r.includes('company.export')).length).toBeGreaterThan(
+      2,
+    );
     for (const table of ['users', 'sessions', 'zatca_units', 'pg_authid', 'roles%22--']) {
       await get(a.s, `/v1/company/export/${table}`).expect(404);
     }

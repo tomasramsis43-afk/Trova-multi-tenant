@@ -8,6 +8,7 @@ describe('company export', () => {
     expect(csvCell('-12.50')).toBe('-12.50');
     expect(csvCell('=HYPERLINK("x")')).toBe(`"'=HYPERLINK(""x"")"`);
     expect(csvCell('@a')).toBe("'@a");
+    expect(csvCell('x;=1+1')).toBe("x;'=1+1");
     expect(csvCell('شركة, فرع')).toBe('"شركة, فرع"');
   });
 
@@ -15,8 +16,12 @@ describe('company export', () => {
     const asked: string[] = [];
     const replies: Record<string, unknown> = {
       '/v1/company/export': { tables: ['branches'] },
-      '/v1/company/export/branches?offset=0': { columns: ['code'], rows: [['A']], done: false },
-      '/v1/company/export/branches?offset=1': { columns: ['code'], rows: [['B']], done: true },
+      '/v1/company/export/branches': { columns: ['code'], rows: [['A']], next: '["1"]' },
+      '/v1/company/export/branches?after=%5B%221%22%5D': {
+        columns: ['code'],
+        rows: [['B']],
+        next: null,
+      },
     };
     const zip = await buildExport(
       async <T>(path: string) => {

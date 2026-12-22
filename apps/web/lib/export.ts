@@ -4,7 +4,7 @@ type Cell = string | null;
 interface Page {
   columns: string[];
   rows: Cell[][];
-  done: boolean;
+  next: string | null;
 }
 
 const NUMBER = /^-?\d+(\.\d+)?$/;
@@ -15,7 +15,11 @@ const NUMBER = /^-?\d+(\.\d+)?$/;
  */
 export function csvCell(value: Cell): string {
   let v = value ?? '';
-  if (/^[=+\-@\t\r]/.test(v) && !NUMBER.test(v)) v = `'${v}`;
+  if (!NUMBER.test(v)) {
+    if (/^[=+\-@\t\r]/.test(v)) v = `'${v}`;
+    // A spreadsheet set to split on ; or Tab would start a new cell after one.
+    v = v.replace(/([;\t\r\n] *)(?=[=+\-@])/g, "$1'");
+  }
   return /[",\r\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v;
 }
 
@@ -36,12 +40,14 @@ export async function buildExport(
     progress(i, tables.length);
     const rows: Cell[][] = [];
     let columns: string[];
-    for (;;) {
-      const page = await get<Page>(`/v1/company/export/${table}?offset=${rows.length}`);
+    let after: string | null = null;
+    do {
+      const query: string = after === null ? '' : `?after=${encodeURIComponent(after)}`;
+      const page: Page = await get<Page>(`/v1/company/export/${table}${query}`);
       columns = page.columns;
       rows.push(...page.rows);
-      if (page.done) break;
-    }
+      after = page.next;
+    } while (after !== null);
     files[`${table}.csv`] = strToU8(toCsv(columns, rows));
   }
   return zipSync(files);

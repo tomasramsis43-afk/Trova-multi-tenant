@@ -7,7 +7,6 @@ export const EXCLUDED_TABLES: readonly string[] = [
   // The app role cannot read these.
   'jobs',
   'sessions',
-  'depreciation_schedules',
   // Signing keys and tokens for the tax authority.
   'zatca_units',
   // Each person's own bell, not company data.
@@ -15,6 +14,9 @@ export const EXCLUDED_TABLES: readonly string[] = [
 ];
 
 export const EXCLUDED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+  // Who on Trova's side did it and their private note, as on the subscription screen.
+  subscription_events: ['reason', 'payment_ref', 'actor_id'],
+  support_messages: ['author_id'],
   eta_connections: ['client_id_enc', 'client_secret_enc'],
   invitations: ['token_hash'],
   mkt_recipients: ['token_hash'],
@@ -24,3 +26,12 @@ export const EXCLUDED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   // Pictures: large, and the person has the originals.
   site_images: ['bytes'],
 };
+
+/** Rows that carry whole documents: fewer of them at a time. */
+export const WIDE_TABLES: readonly string[] = [
+  'einvoice_documents',
+  'eta_documents',
+  'pos_sales',
+  'pos_refused_sales',
+  'site_pages',
+];
