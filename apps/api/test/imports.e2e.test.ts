@@ -266,8 +266,8 @@ describe('chart of accounts', () => {
   it('builds the tree whatever the row order, and takes the type from the parent', async () => {
     const c = await company();
     await run(c.s, 'accounts', [
-      { code: '110201', nameAr: 'بنك الراجحي', parentCode: '1108' },
-      { code: '1108', nameAr: 'البنوك', parentCode: '11' },
+      { code: '110201', nameAr: 'بنك الراجحي', parentCode: '1180' },
+      { code: '1180', nameAr: 'البنوك', parentCode: '11' },
       { code: '6', nameAr: 'مصروفات أخرى', type: 'مصروفات', isGroup: 'نعم' },
     ]).expect(200);
     const list = (await get(c.s, '/v1/accounting/accounts').expect(200)).body as {
@@ -275,8 +275,8 @@ describe('chart of accounts', () => {
       id: string;
     }[];
     const by = Object.fromEntries(list.map((a) => [a.code, a]));
-    expect(by['1108']).toMatchObject({ type: 'asset', isPostable: false, parentId: c.acc['11'] });
-    expect(by['110201']).toMatchObject({ isPostable: true, parentId: by['1108']!.id });
+    expect(by['1180']).toMatchObject({ type: 'asset', isPostable: false, parentId: c.acc['11'] });
+    expect(by['110201']).toMatchObject({ isPostable: true, parentId: by['1180']!.id });
     expect(by['6']).toMatchObject({ type: 'expense', isPostable: false, parentId: null });
   });
 

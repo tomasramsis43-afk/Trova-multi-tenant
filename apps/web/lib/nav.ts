@@ -26,6 +26,7 @@ export type GroupId =
   | 'sales'
   | 'purchases'
   | 'inventory'
+  | 'manufacturing'
   | 'assets'
   | 'projects'
   | 'people'
@@ -342,6 +343,42 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['تحويل', 'transfer'],
   },
   {
+    id: 'manufacturing-orders',
+    title: 'أوامر الإنتاج',
+    href: '/manufacturing',
+    group: 'manufacturing',
+    anyOf: ['manufacturing.orders.view'],
+    module: 'manufacturing',
+    keywords: ['تصنيع', 'إنتاج', 'manufacturing', 'production'],
+  },
+  {
+    id: 'manufacturing-recipes',
+    title: 'الوصفات',
+    href: '/manufacturing/recipes',
+    group: 'manufacturing',
+    anyOf: ['manufacturing.recipes.view'],
+    module: 'manufacturing',
+    keywords: ['وصفة', 'مكونات', 'تكلفة المنتج', 'recipe', 'bom'],
+  },
+  {
+    id: 'manufacturing-materials',
+    title: 'احتياج الخامات',
+    href: '/manufacturing/materials',
+    group: 'manufacturing',
+    anyOf: ['manufacturing.orders.view'],
+    module: 'manufacturing',
+    keywords: ['مواد ناقصة', 'خامات', 'تخطيط', 'requirements'],
+  },
+  {
+    id: 'manufacturing-settings',
+    title: 'إعدادات التصنيع',
+    href: '/manufacturing/settings',
+    group: 'manufacturing',
+    anyOf: ['manufacturing.settings.manage'],
+    module: 'manufacturing',
+    keywords: ['حسابات التصنيع', 'إنتاج تحت التشغيل'],
+  },
+  {
     id: 'assets',
     title: 'سجل الأصول الثابتة',
     href: '/assets',
@@ -623,6 +660,7 @@ export const GROUPS: readonly Group[] = [
   { id: 'sales', title: 'المبيعات', hint: 'العملاء والفواتير والتحصيل' },
   { id: 'purchases', title: 'المشتريات', hint: 'الموردون والفواتير والمدفوعات' },
   { id: 'inventory', title: 'المخزون', hint: 'الأصناف والأرصدة والجرد' },
+  { id: 'manufacturing', title: 'التصنيع', hint: 'الوصفات وأوامر الإنتاج' },
   { id: 'accounting', title: 'المحاسبة', hint: 'القيود والتقارير المالية' },
   { id: 'assets', title: 'الأصول', hint: 'الأصول الثابتة والإهلاك' },
   { id: 'projects', title: 'المشاريع', hint: 'المهام والساعات والربحية' },

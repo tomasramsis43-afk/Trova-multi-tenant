@@ -12,6 +12,7 @@ export const MODULES: readonly ModuleDef[] = [
   { key: 'sales', nameAr: 'المبيعات', nameEn: 'Sales' },
   { key: 'purchases', nameAr: 'المشتريات', nameEn: 'Purchases' },
   { key: 'inventory', nameAr: 'المخزون', nameEn: 'Inventory' },
+  { key: 'manufacturing', nameAr: 'التصنيع', nameEn: 'Manufacturing' },
   { key: 'pos', nameAr: 'نقاط البيع', nameEn: 'Point of sale' },
   { key: 'restaurant', nameAr: 'المطاعم', nameEn: 'Restaurants' },
   { key: 'crm', nameAr: 'العملاء المحتملون', nameEn: 'CRM' },

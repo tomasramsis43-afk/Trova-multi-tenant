@@ -9,6 +9,8 @@ export const INVENTORY_ERRORS: Record<string, string> = {
   BARCODE_TAKEN: 'الباركود مستخدم لصنف آخر.',
   ITEM_NOT_FOUND: 'الصنف غير موجود.',
   TRACKING_LOCKED: 'لا يمكن تغيير نوع التتبع بعد وجود حركات على الصنف.',
+  ITEM_IN_RECIPE:
+    'الصنف مستخدم في وصفة فعالة، فلا يُوقف ولا يتغير تتبعه. عدّل الوصفة في «التصنيع» أولًا.',
   ITEM_HAS_STOCK: 'الصنف له رصيد. صفّر الرصيد قبل إيقافه.',
   DUPLICATE_UNIT: 'وحدة مكررة، أو تطابق وحدة الأساس.',
   ADJUSTMENT_NOT_FOUND: 'التسوية غير موجودة.',

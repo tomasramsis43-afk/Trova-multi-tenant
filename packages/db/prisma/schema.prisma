@@ -91,6 +91,7 @@ model Branch {
   restaurantAreas   RestaurantArea[]
   restaurantOrders  RestaurantOrder[]
   restaurantSoldOut RestaurantSoldOut[]
+  mfgOrders         MfgOrder[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -583,6 +584,9 @@ model Account {
   salesRevenueOf SalesSettings[] @relation("salesRevenue")
   salesReturnsOf SalesSettings[] @relation("salesReturns")
   salesCogsOf    SalesSettings[] @relation("salesCogs")
+  mfgWipOf       MfgSettings[] @relation("mfgWip")
+  mfgAbsorbedOf  MfgSettings[] @relation("mfgAbsorbed")
+  mfgVarianceOf  MfgSettings[] @relation("mfgVariance")
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -775,6 +779,10 @@ enum StockMoveKind {
   internal_use
   // Value only: a receipt covered negative stock that was sold at an estimated cost.
   cost_adjustment
+  production_out
+  production_return
+  production_in
+  production_undo
 }
 
 model Warehouse {
@@ -794,6 +802,8 @@ model Warehouse {
   layers    FifoLayer[]
   adjustments StockAdjustment[]
   counts      StockCount[]
+  mfgOrders       MfgOrder[] @relation("mfgMaterials")
+  mfgOutputOrders MfgOrder[] @relation("mfgOutput")
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -834,6 +844,11 @@ model Item {
   restaurantOptions    RestaurantOption[]
   restaurantSoldOut    RestaurantSoldOut[]
   restaurantOrderLines RestaurantOrderLine[]
+  mfgRecipes           MfgRecipe[]
+  mfgRecipeLines       MfgRecipeLine[]
+  mfgOrders            MfgOrder[]
+  mfgOrderMaterials    MfgOrderMaterial[]
+  mfgOrderConsumption  MfgOrderConsumption[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, sku])
@@ -2718,4 +2733,144 @@ model ProjectTime {
   @@index([tenantId, projectId])
   @@index([tenantId, userId, date])
   @@map("project_time")
+}
+
+enum MfgOrderStatus {
+  planned
+  in_progress
+  done
+  cancelled
+  reversed
+}
+
+model MfgRecipe {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  itemId String @map("item_id") @db.Uuid
+  outputQty Decimal @map("output_qty") @db.Decimal(20, 4)
+  labourCost Decimal @map("labour_cost") @db.Decimal(20, 6) @default(0)
+  overheadCost Decimal @map("overhead_cost") @db.Decimal(20, 6) @default(0)
+  notes String?
+  isActive Boolean @default(true) @map("is_active")
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  item Item @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_recipes_item_fkey")
+  lines MfgRecipeLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, itemId])
+  @@map("mfg_recipes")
+}
+
+model MfgRecipeLine {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  recipeId String @map("recipe_id") @db.Uuid
+  lineNo Int @map("line_no")
+  itemId String @map("item_id") @db.Uuid
+  qty Decimal @db.Decimal(20, 6)
+  unit String?
+  factor Decimal @default(1) @db.Decimal(20, 6)
+  wastePct Decimal @map("waste_pct") @db.Decimal(5, 2) @default(0)
+  recipe MfgRecipe @relation(fields: [tenantId, recipeId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_recipe_lines_recipe_fkey")
+  item Item @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_recipe_lines_item_fkey")
+
+  @@unique([tenantId, recipeId, itemId])
+  @@index([tenantId, itemId])
+  @@map("mfg_recipe_lines")
+}
+
+model MfgOrder {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  number String
+  branchId String @map("branch_id") @db.Uuid
+  itemId String @map("item_id") @db.Uuid
+  recipeId String? @map("recipe_id") @db.Uuid
+  status MfgOrderStatus @default(planned)
+  plannedQty Decimal @map("planned_qty") @db.Decimal(20, 4)
+  warehouseId String @map("warehouse_id") @db.Uuid
+  outputWarehouseId String @map("output_warehouse_id") @db.Uuid
+  plannedDate DateTime @map("planned_date") @db.Date
+  notes String?
+  labourCost Decimal @map("labour_cost") @db.Decimal(20, 6) @default(0)
+  overheadCost Decimal @map("overhead_cost") @db.Decimal(20, 6) @default(0)
+  wipAmount Decimal @map("wip_amount") @db.Decimal(20, 6) @default(0)
+  producedQty Decimal? @map("produced_qty") @db.Decimal(20, 4)
+  scrapQty Decimal @map("scrap_qty") @db.Decimal(20, 4) @default(0)
+  startedOn DateTime? @map("started_on") @db.Date
+  finishedOn DateTime? @map("finished_on") @db.Date
+  materialCost Decimal? @map("material_cost") @db.Decimal(20, 6)
+  productCost Decimal? @map("product_cost") @db.Decimal(20, 6)
+  reversedOn DateTime? @map("reversed_on") @db.Date
+  closeReason String? @map("close_reason")
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_orders_branch_fkey")
+  item Item @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_orders_item_fkey")
+  warehouse Warehouse @relation("mfgMaterials", fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_orders_warehouse_fkey")
+  outputWarehouse Warehouse @relation("mfgOutput", fields: [tenantId, outputWarehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_orders_output_warehouse_fkey")
+  materials MfgOrderMaterial[]
+  consumption MfgOrderConsumption[]
+  outputs MfgOrderOutput[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@index([tenantId, status])
+  @@index([tenantId, plannedDate])
+  @@map("mfg_orders")
+}
+
+model MfgOrderMaterial {
+  tenantId String @map("tenant_id") @db.Uuid
+  orderId String @map("order_id") @db.Uuid
+  itemId String @map("item_id") @db.Uuid
+  plannedQty Decimal @map("planned_qty") @db.Decimal(20, 4)
+  order MfgOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_order_materials_order_fkey")
+  item Item @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_order_materials_item_fkey")
+
+  @@id([tenantId, orderId, itemId])
+  @@map("mfg_order_materials")
+}
+
+model MfgOrderConsumption {
+  tenantId String @map("tenant_id") @db.Uuid
+  orderId String @map("order_id") @db.Uuid
+  itemId String @map("item_id") @db.Uuid
+  lotCode String @default("") @map("lot_code")
+  qty Decimal @db.Decimal(20, 4)
+  cost Decimal @db.Decimal(20, 6)
+  order MfgOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_order_consumption_order_fkey")
+  item Item @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_order_consumption_item_fkey")
+
+  @@id([tenantId, orderId, itemId, lotCode])
+  @@map("mfg_order_consumption")
+}
+
+model MfgOrderOutput {
+  tenantId String @map("tenant_id") @db.Uuid
+  orderId String @map("order_id") @db.Uuid
+  lineNo Int @map("line_no")
+  qty Decimal @db.Decimal(20, 4)
+  cost Decimal @db.Decimal(20, 6)
+  lotCode String? @map("lot_code")
+  expiryDate DateTime? @map("expiry_date") @db.Date
+  order MfgOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_order_outputs_order_fkey")
+
+  @@id([tenantId, orderId, lineNo])
+  @@map("mfg_order_outputs")
+}
+
+model MfgSettings {
+  tenantId String @id @map("tenant_id") @db.Uuid
+  wipAccountId String? @map("wip_account_id") @db.Uuid
+  absorbedAccountId String? @map("absorbed_account_id") @db.Uuid
+  varianceAccountId String? @map("variance_account_id") @db.Uuid
+  wip Account? @relation("mfgWip", fields: [tenantId, wipAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_settings_wip_fkey")
+  absorbed Account? @relation("mfgAbsorbed", fields: [tenantId, absorbedAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_settings_absorbed_fkey")
+  variance Account? @relation("mfgVariance", fields: [tenantId, varianceAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_settings_variance_fkey")
+
+  @@map("mfg_settings")
 }

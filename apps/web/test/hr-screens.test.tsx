@@ -549,7 +549,7 @@ it('the tenth group of a full dock answers Alt+0, and the ones after it have no 
   act(() => {
     fireEvent.keyDown(document, { key: '0', altKey: true });
   });
-  expect(screen.getByRole('heading', { name: 'الموظفون' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'المشاريع' })).toBeTruthy();
   expect(screen.getByText('Alt 0')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'الإعدادات' }));
   expect(screen.getByRole('heading', { name: 'الإعدادات' })).toBeTruthy();

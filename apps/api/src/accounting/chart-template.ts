@@ -66,6 +66,13 @@ const COMMON: TemplateAccount[] = [
     type: 'asset',
   },
   {
+    code: '1108',
+    parent: '11',
+    nameAr: 'إنتاج تحت التشغيل',
+    nameEn: 'Work in progress',
+    type: 'asset',
+  },
+  {
     code: '12',
     parent: '1',
     nameAr: 'الأصول غير المتداولة',
@@ -211,6 +218,20 @@ const COMMON: TemplateAccount[] = [
     parent: '5',
     nameAr: 'مصروفات عمومية وإدارية',
     nameEn: 'General and administrative',
+    type: 'expense',
+  },
+  {
+    code: '5110',
+    parent: '5',
+    nameAr: 'تكاليف تصنيع محمّلة على الإنتاج',
+    nameEn: 'Manufacturing costs absorbed',
+    type: 'expense',
+  },
+  {
+    code: '5111',
+    parent: '5',
+    nameAr: 'فروق التصنيع',
+    nameEn: 'Manufacturing variances',
     type: 'expense',
   },
 ];

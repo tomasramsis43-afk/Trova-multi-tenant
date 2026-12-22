@@ -34,6 +34,10 @@ const MOVE_KIND: Record<string, string> = {
   transfer_out: 'تحويل صادر',
   adjustment_out: 'تسوية نقص',
   internal_use: 'استخدام داخلي',
+  production_out: 'صرف خامات للإنتاج',
+  production_return: 'خامات مرتجعة من الإنتاج',
+  production_in: 'استلام إنتاج تام',
+  production_undo: 'عكس إنتاج تام',
   cost_adjustment: 'تسوية تكلفة',
 };
 
