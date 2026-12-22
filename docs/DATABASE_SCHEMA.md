@@ -104,6 +104,12 @@
 - `maint_part_issues` و`maint_part_lines` (كل صرف بسطوره وتكلفته، returned_on عند الإرجاع)، و`maint_settings` (parts_account_id)
 - القيود: `journal_entries.source_type = 'maintenance.parts'` و`source_id` الصرف، و`purpose` = main أو reverse
 
+### website / shop
+- `sites` (صف لكل شركة، slug وحيد على كل الشركات، published). الدالة `site_tenant(slug)` ‏SECURITY DEFINER ترجّع الشركة للموقع المنشور فقط
+- `site_pages`، و`site_messages` (رسائل الزوار)، و`site_images` (bytes بحد 300 كيلوبايت)
+- `shop_settings` (warehouse_id، طرق الدفع، is_open)، و`shop_delivery_methods` (الرسوم قبل الضريبة)، و`shop_categories`، و`shop_products` (صنف المخزون في المتجر)، و`shop_product_images`
+- `shop_orders` (number لكل شركة، status[new|accepted|shipped|delivered|cancelled]، مفتاح متابعة سري) و`shop_order_lines`. لا تحرّك فلوسًا ولا مخزونًا؛ القبول ينشئ أمر بيع عادي
+
 ### projects
 - `projects` (code, name, customer_id?, manager_id?, status[active|on_hold|done|cancelled], start_date?, due_date?, contract_value?, budget?, hourly_cost?, cost_center_id): لكل مشروع مركز تكلفة خاص به، وأرقامه من `journal_lines` على المركز ده
 - `project_milestones` (name, due_date?, amount?, reached_at?)، و`project_tasks` (milestone_id?, title, status[todo|doing|review|done], high_priority, assignee_id?, due_date?, estimated_minutes?)
@@ -149,6 +155,12 @@
 - `notification_channels` (tenant_id, kind[email|whatsapp], config_enc)
 - `import_jobs`, `import_mappings`
 - `deletion_schedule` (tenant_id, scheduled_for, warnings_sent[])
+
+### التسويق
+
+- `mkt_campaigns` (channel, status, subject, body, audience, scheduled_at, paused_reason)
+- `mkt_recipients` (campaign_id, address, status, sent_at, claimed_at, token_hash) — قائمة المستلمين بتتثبت وقت الإرسال
+- `mkt_optouts` (tenant_id, channel, address, source) — كل إرسال بيحترمها
 
 ## 3. مفتوح
 

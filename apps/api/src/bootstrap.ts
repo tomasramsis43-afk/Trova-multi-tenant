@@ -27,6 +27,12 @@ export async function createApp(env: Env): Promise<INestApplication> {
   app.use('/v1/imports', (req: Request, res: Response, next: NextFunction) =>
     importJson(req, res, next),
   );
+  // One picture, base64 encoded.
+  const imageJson = json({ limit: '450kb' });
+  app.use(
+    ['/v1/site/images', '/v1/shop/images'],
+    (req: Request, res: Response, next: NextFunction) => imageJson(req, res, next),
+  );
   app.setGlobalPrefix('v1', { exclude: ['health/live', 'health/ready'] });
   app.useGlobalFilters(new SentryFilter(app.get(HttpAdapterHost).httpAdapter));
   app.enableShutdownHooks();

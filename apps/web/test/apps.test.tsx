@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const replace = vi.fn();
@@ -113,6 +113,7 @@ describe('the catalogue', () => {
       'marketing',
       'payroll',
       'projects',
+      'website',
     ]);
     const pay = toggleApp(new Set(), 'payroll');
     expect([...pay.next].sort()).toEqual(['accounting', 'hr', 'payroll']);
@@ -121,12 +122,11 @@ describe('the catalogue', () => {
 });
 
 describe('choosing apps in settings', () => {
-  it('shows planned apps without a way to switch them on', async () => {
+  it('promises nothing now that every app is built', async () => {
     company(['accounting']);
     mount();
-    const tile = (await screen.findByText('الموقع')).closest('label')!;
-    expect(within(tile).getByText('قريبًا')).toBeTruthy();
-    expect(within(tile).queryByRole('checkbox')).toBeNull();
+    await screen.findByText('التسويق');
+    expect(screen.queryByText('قريبًا')).toBeNull();
     expect(box('الموافقات اعتماد المستندات بمستويات وتفويض أساسي').disabled).toBe(true);
   });
 
@@ -153,6 +153,8 @@ describe('choosing apps in settings', () => {
         'pos',
         'purchases',
         'sales',
+        'shop',
+        'website',
       ].sort(),
     );
     expect(await screen.findByText('حُفظت التغييرات.')).toBeTruthy();

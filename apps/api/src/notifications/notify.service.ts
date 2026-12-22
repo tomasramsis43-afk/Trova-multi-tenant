@@ -54,6 +54,26 @@ export class NotifyService implements OnModuleInit {
     return rows.map((r) => r.userId);
   }
 
+  /** Active members whose company-wide roles give this permission, owners included. */
+  async holders(tx: TenantTx, tenantId: string, permission: string): Promise<string[]> {
+    const rows = await tx.membership.findMany({
+      where: {
+        tenantId,
+        status: 'active',
+        roles: {
+          some: {
+            scopeType: 'tenant',
+            role: {
+              OR: [{ key: OWNER_ROLE }, { permissions: { some: { permissionKey: permission } } }],
+            },
+          },
+        },
+      },
+      select: { userId: true },
+    });
+    return rows.map((r) => r.userId);
+  }
+
   /** In-app notice for each user, plus a queued email when asked. Same transaction as the change. */
   async notify(tx: TenantTx, tenantId: string, userIds: string[], n: NoticeInput): Promise<void> {
     const ids = [...new Set(userIds)];

@@ -848,6 +848,7 @@ model Item {
   restaurantOptions    RestaurantOption[]
   restaurantSoldOut    RestaurantSoldOut[]
   restaurantOrderLines RestaurantOrderLine[]
+  shopProducts         ShopProduct[]
   mfgRecipes           MfgRecipe[]
   mfgRecipeLines       MfgRecipeLine[]
   mfgOrders            MfgOrder[]
@@ -3120,4 +3121,227 @@ model MktOptout {
 
   @@id([tenantId, channel, address])
   @@map("mkt_optouts")
+}
+
+// ---------- Website and online shop ----------
+// Foreign keys to other modules live in the migration only.
+
+enum ShopOrderStatus {
+  new
+  accepted
+  shipped
+  delivered
+  cancelled
+}
+
+enum ShopPaymentMethod {
+  cod
+  bank_transfer
+}
+
+enum ShopDeliveryKind {
+  delivery
+  pickup
+}
+
+/// `bytes` is large: always name the columns to select.
+model SiteImage {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  contentType String   @map("content_type")
+  bytes       Bytes
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@map("site_images")
+}
+
+model Site {
+  tenantId    String   @id @map("tenant_id") @db.Uuid
+  slug        String   @unique
+  isPublished Boolean  @default(false) @map("is_published")
+  name        String
+  tagline     String?
+  about       String?
+  accent      String
+  logoId      String?  @map("logo_id") @db.Uuid
+  coverId     String?  @map("cover_id") @db.Uuid
+  services    Json     @default("[]")
+  phone       String?
+  whatsapp    String?
+  email       String?
+  address     String?
+  mapUrl      String?  @map("map_url")
+  hours       String?
+  social      Json     @default("{}")
+  showLegal   Boolean  @default(true) @map("show_legal")
+  contactForm Boolean  @default(true) @map("contact_form")
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("sites")
+}
+
+model SitePage {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  slug        String
+  title       String
+  body        String
+  isPublished Boolean  @default(false) @map("is_published")
+  position    Int
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, slug])
+  @@map("site_pages")
+}
+
+model SiteMessage {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  name      String
+  phone     String?
+  email     String?
+  body      String
+  isDone    Boolean  @default(false) @map("is_done")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, createdAt])
+  @@map("site_messages")
+}
+
+model ShopSettings {
+  tenantId       String   @id @map("tenant_id") @db.Uuid
+  isOpen         Boolean  @default(false) @map("is_open")
+  warehouseId    String   @map("warehouse_id") @db.Uuid
+  cod            Boolean  @default(true)
+  bankTransfer   Boolean  @default(false) @map("bank_transfer")
+  bankDetails    String?  @map("bank_details")
+  minOrder       Decimal? @map("min_order") @db.Decimal(20, 6)
+  note           String?
+  deliveryItemId String?  @map("delivery_item_id") @db.Uuid
+
+  @@map("shop_settings")
+}
+
+model ShopDeliveryMethod {
+  id       String           @id @default(uuid(7)) @db.Uuid
+  tenantId String           @map("tenant_id") @db.Uuid
+  name     String
+  kind     ShopDeliveryKind
+  fee      Decimal          @default(0) @db.Decimal(20, 6)
+  freeOver Decimal?         @map("free_over") @db.Decimal(20, 6)
+  note     String?
+  isActive Boolean          @default(true) @map("is_active")
+  position Int
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@map("shop_delivery_methods")
+}
+
+model ShopCategory {
+  id       String        @id @default(uuid(7)) @db.Uuid
+  tenantId String        @map("tenant_id") @db.Uuid
+  name     String
+  position Int
+  products ShopProduct[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@map("shop_categories")
+}
+
+model ShopProduct {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  itemId      String   @map("item_id") @db.Uuid
+  categoryId  String?  @map("category_id") @db.Uuid
+  title       String?
+  description String?
+  isPublished Boolean  @default(false) @map("is_published")
+  isFeatured  Boolean  @default(false) @map("is_featured")
+  madeToOrder Boolean  @default(false) @map("made_to_order")
+  position    Int      @default(0)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  item     Item               @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "shop_products_item_fkey")
+  category ShopCategory?      @relation(fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "shop_products_category_fkey")
+  images   ShopProductImage[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, itemId])
+  @@index([tenantId, categoryId])
+  @@map("shop_products")
+}
+
+model ShopProductImage {
+  tenantId  String      @map("tenant_id") @db.Uuid
+  productId String      @map("product_id") @db.Uuid
+  imageId   String      @map("image_id") @db.Uuid
+  position  Int
+  product   ShopProduct @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "shop_product_images_product_fkey")
+
+  @@id([tenantId, productId, imageId])
+  @@map("shop_product_images")
+}
+
+model ShopOrder {
+  id            String            @id @default(uuid(7)) @db.Uuid
+  tenantId      String            @map("tenant_id") @db.Uuid
+  number        Int
+  keyHash       String            @map("key_hash")
+  status        ShopOrderStatus   @default(new)
+  customerName  String            @map("customer_name")
+  phone         String
+  email         String?
+  city          String?
+  address       String?
+  notes         String?
+  deliveryName  String            @map("delivery_name")
+  deliveryKind  ShopDeliveryKind  @map("delivery_kind")
+  paymentMethod ShopPaymentMethod @map("payment_method")
+  warehouseId   String            @map("warehouse_id") @db.Uuid
+  netTotal      Decimal           @map("net_total") @db.Decimal(20, 6)
+  taxTotal      Decimal           @map("tax_total") @db.Decimal(20, 6)
+  total         Decimal           @db.Decimal(20, 6)
+  customerId    String?           @map("customer_id") @db.Uuid
+  salesOrderId  String?           @map("sales_order_id") @db.Uuid
+  cancelReason  String?           @map("cancel_reason")
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  acceptedAt    DateTime?         @map("accepted_at") @db.Timestamptz(6)
+  shippedAt     DateTime?         @map("shipped_at") @db.Timestamptz(6)
+  deliveredAt   DateTime?         @map("delivered_at") @db.Timestamptz(6)
+  cancelledAt   DateTime?         @map("cancelled_at") @db.Timestamptz(6)
+  lines         ShopOrderLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@unique([tenantId, keyHash])
+  @@unique([tenantId, salesOrderId])
+  @@index([tenantId, status, createdAt])
+  @@map("shop_orders")
+}
+
+model ShopOrderLine {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  orderId    String    @map("order_id") @db.Uuid
+  lineNo     Int       @map("line_no")
+  itemId     String    @map("item_id") @db.Uuid
+  isDelivery Boolean   @default(false) @map("is_delivery")
+  name       String
+  qty        Int
+  unitPrice  Decimal   @map("unit_price") @db.Decimal(20, 6)
+  taxCodeId  String    @map("tax_code_id") @db.Uuid
+  taxRate    Decimal   @map("tax_rate") @db.Decimal(6, 3)
+  net        Decimal   @db.Decimal(20, 6)
+  tax        Decimal   @db.Decimal(20, 6)
+  order      ShopOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "shop_order_lines_order_fkey")
+
+  @@unique([orderId, lineNo])
+  @@index([tenantId, itemId])
+  @@map("shop_order_lines")
 }

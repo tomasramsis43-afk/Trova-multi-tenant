@@ -117,6 +117,22 @@ export class SalesOrderService implements OnModuleInit {
     await this.audit(tx, ctx, id, `sales.${kind}.cancel`, {});
   }
 
+  /** An order whose invoice was deleted or rejected is cancelled; a live invoice keeps it. */
+  async cancelUninvoiced(tx: TenantTx, ctx: StockCtx, id: string): Promise<void> {
+    const order = await this.expect(tx, 'order', id, 'converted');
+    if (order.invoiceId) {
+      const invoice = await tx.salesInvoice.findUnique({
+        where: { id: order.invoiceId },
+        select: { status: true },
+      });
+      if (invoice && invoice.status !== 'rejected') {
+        throw new ConflictException({ code: 'ORDER_ALREADY_INVOICED' });
+      }
+    }
+    await this.setStatus(tx, id, 'cancelled');
+    await this.audit(tx, ctx, id, 'sales.order.cancel', {});
+  }
+
   /** An accepted quote becomes a draft order with the same lines. */
   async toOrder(tx: TenantTx, ctx: StockCtx, id: string, date: Date): Promise<{ id: string }> {
     const quote = await this.expect(tx, 'quote', id, 'confirmed');
