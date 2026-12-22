@@ -24,6 +24,7 @@ export type GroupId =
   | 'pos'
   | 'restaurant'
   | 'sales'
+  | 'web'
   | 'purchases'
   | 'inventory'
   | 'manufacturing'
@@ -224,6 +225,60 @@ export const SCREENS: readonly Screen[] = [
     anyOf: ['sales.settings.manage'],
     module: 'sales',
     keywords: ['ضريبة', 'tax'],
+  },
+  {
+    id: 'shop-orders',
+    title: 'طلبات المتجر',
+    href: '/shop',
+    group: 'web',
+    anyOf: ['shop.orders.view'],
+    module: 'shop',
+    keywords: ['متجر', 'طلب أونلاين', 'shop', 'orders'],
+  },
+  {
+    id: 'shop-products',
+    title: 'منتجات المتجر',
+    href: '/shop/products',
+    group: 'web',
+    anyOf: ['shop.orders.view'],
+    module: 'shop',
+    keywords: ['متجر', 'تصنيفات', 'products'],
+  },
+  {
+    id: 'shop-settings',
+    title: 'إعدادات المتجر',
+    href: '/shop/settings',
+    group: 'web',
+    anyOf: ['shop.settings.manage'],
+    module: 'shop',
+    keywords: ['توصيل', 'دفع', 'فتح المتجر'],
+  },
+  {
+    id: 'site',
+    title: 'الموقع',
+    href: '/site',
+    group: 'web',
+    anyOf: ['website.site.view'],
+    module: 'website',
+    keywords: ['موقع الشركة', 'website'],
+  },
+  {
+    id: 'site-pages',
+    title: 'صفحات الموقع',
+    href: '/site/pages',
+    group: 'web',
+    anyOf: ['website.site.view'],
+    module: 'website',
+    keywords: ['سياسة الخصوصية', 'سياسة الاسترجاع', 'pages'],
+  },
+  {
+    id: 'site-messages',
+    title: 'رسائل الزوار',
+    href: '/site/messages',
+    group: 'web',
+    anyOf: ['website.messages.manage'],
+    module: 'website',
+    keywords: ['تواصل', 'messages'],
   },
   {
     id: 'purchase-orders',
@@ -658,6 +713,7 @@ export const GROUPS: readonly Group[] = [
   { id: 'pos', title: 'نقطة البيع', hint: 'الكاشير والأجهزة' },
   { id: 'restaurant', title: 'المطاعم', hint: 'الطاولات والطلبات والمطبخ' },
   { id: 'sales', title: 'المبيعات', hint: 'العملاء والفواتير والتحصيل' },
+  { id: 'web', title: 'الموقع والمتجر', hint: 'موقع الشركة وطلبات المتجر' },
   { id: 'purchases', title: 'المشتريات', hint: 'الموردون والفواتير والمدفوعات' },
   { id: 'inventory', title: 'المخزون', hint: 'الأصناف والأرصدة والجرد' },
   { id: 'manufacturing', title: 'التصنيع', hint: 'الوصفات وأوامر الإنتاج' },

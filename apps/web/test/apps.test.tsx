@@ -111,6 +111,7 @@ describe('the catalogue', () => {
       'hr',
       'payroll',
       'projects',
+      'website',
     ]);
     const pay = toggleApp(new Set(), 'payroll');
     expect([...pay.next].sort()).toEqual(['accounting', 'hr', 'payroll']);
@@ -151,6 +152,8 @@ describe('choosing apps in settings', () => {
         'pos',
         'purchases',
         'sales',
+        'shop',
+        'website',
       ].sort(),
     );
     expect(await screen.findByText('حُفظت التغييرات.')).toBeTruthy();

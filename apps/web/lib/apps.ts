@@ -158,13 +158,13 @@ export const APP_GROUPS: readonly AppGroup[] = [
     id: 'web',
     title: 'الموقع والتسويق',
     apps: [
-      { key: 'website', name: 'الموقع', hint: 'موقع تعريفي لشركتك', icon: 'globe', soon: true },
+      { key: 'website', name: 'الموقع', hint: 'موقع تعريفي لشركتك', icon: 'globe' },
       {
         key: 'shop',
         name: 'المتجر الإلكتروني',
         hint: 'بيع مربوط بالمخزون',
         icon: 'shop',
-        soon: true,
+        needs: ['website', 'sales'],
       },
       {
         key: 'marketing',
@@ -245,12 +245,12 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
   {
     title: 'التجزئة',
     items: [
-      industry('grocery', 'بقالة أو سوبرماركت', [...SHOP, 'hr'], ['shop']),
-      industry('clothing', 'ملابس وأحذية', SHOP, ['shop', 'marketing']),
-      industry('electronics', 'إلكترونيات وجوالات', SHOP, ['shop', 'maintenance']),
-      industry('furniture', 'أثاث ومفروشات', [...SHOP, 'manufacturing'], ['shop']),
+      industry('grocery', 'بقالة أو سوبرماركت', [...SHOP, 'hr', 'shop']),
+      industry('clothing', 'ملابس وأحذية', [...SHOP, 'shop'], ['marketing']),
+      industry('electronics', 'إلكترونيات وجوالات', [...SHOP, 'shop'], ['maintenance']),
+      industry('furniture', 'أثاث ومفروشات', [...SHOP, 'manufacturing', 'shop']),
       industry('hardware', 'مواد بناء وعدد', [...SHOP, 'crm']),
-      industry('bookstore', 'مكتبة وقرطاسية', SHOP, ['shop']),
+      industry('bookstore', 'مكتبة وقرطاسية', [...SHOP, 'shop']),
     ],
   },
   {
@@ -264,16 +264,16 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
         'payroll',
       ]),
       industry('cafe', 'مقهى', [...SHOP, 'restaurant', 'manufacturing', 'fixed_assets', 'hr']),
-      industry('bakery', 'مخبز أو حلويات', [...SHOP, 'manufacturing', 'fixed_assets'], ['shop']),
-      industry('hotel', 'فندق أو شقق مفروشة', [...TRADE, 'hr'], ['maintenance', 'website']),
+      industry('bakery', 'مخبز أو حلويات', [...SHOP, 'manufacturing', 'fixed_assets', 'shop']),
+      industry('hotel', 'فندق أو شقق مفروشة', [...TRADE, 'hr', 'website'], ['maintenance']),
     ],
   },
   {
     title: 'الصحة والعناية',
     items: [
-      industry('pharmacy', 'صيدلية', [...SHOP, 'hr'], ['shop']),
+      industry('pharmacy', 'صيدلية', [...SHOP, 'hr', 'shop']),
       industry('clinic', 'عيادة أو مركز طبي', [...TRADE, 'payroll']),
-      industry('optics', 'نظارات وبصريات', [...SHOP, 'crm'], ['shop']),
+      industry('optics', 'نظارات وبصريات', [...SHOP, 'crm', 'shop']),
       industry('salon', 'صالون أو مركز تجميل', [...SHOP, 'hr'], ['marketing']),
       industry('gym', 'نادٍ رياضي', [...SHOP, 'fixed_assets', 'crm'], ['maintenance']),
     ],
@@ -286,8 +286,8 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
       industry(
         'real_estate',
         'إدارة أو تسويق عقارات',
-        [...SERVICE, 'fixed_assets', 'crm'],
-        ['maintenance', 'website'],
+        [...SERVICE, 'fixed_assets', 'crm', 'website'],
+        ['maintenance'],
       ),
     ],
   },

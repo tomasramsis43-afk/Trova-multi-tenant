@@ -1,0 +1,102 @@
+// Wire shapes of /v1/public/sites/:slug. Money is a decimal string.
+
+export interface Social {
+  instagram?: string | null;
+  x?: string | null;
+  facebook?: string | null;
+  tiktok?: string | null;
+  snapchat?: string | null;
+  youtube?: string | null;
+}
+
+export interface PublicProduct {
+  id: string;
+  name: string;
+  price: string;
+  imageId: string | null;
+  stock: 'in' | 'low' | 'out';
+  categoryId: string | null;
+  left?: number | null;
+}
+
+export interface ProductDetail extends PublicProduct {
+  description: string | null;
+  imageIds: string[];
+}
+
+export interface Category {
+  id: string;
+  name: string;
+}
+
+export interface PublicSite {
+  name: string;
+  tagline: string | null;
+  about: string | null;
+  accent: string;
+  logoId: string | null;
+  coverId: string | null;
+  services: { title: string; text: string | null; imageId: string | null }[];
+  phone: string | null;
+  whatsapp: string | null;
+  email: string | null;
+  address: string | null;
+  mapUrl: string | null;
+  hours: string | null;
+  social: Social;
+  contactForm: boolean;
+  legal: { legalName: string | null; crNumber: string | null; vatNumber: string | null } | null;
+  pages: { slug: string; title: string }[];
+  shop: { currency: string; categories: Category[]; featured: PublicProduct[] } | null;
+}
+
+export interface Checkout {
+  currency: string;
+  methods: {
+    id: string;
+    name: string;
+    kind: 'delivery' | 'pickup';
+    feeWithTax: string;
+    freeOver: string | null;
+    note: string | null;
+  }[];
+  cod: boolean;
+  bankTransfer: boolean;
+  minOrder: string | null;
+  note: string | null;
+}
+
+export interface QuoteLine {
+  productId: string;
+  name: string | null;
+  imageId: string | null;
+  qty: number;
+  price: string | null;
+  total: string | null;
+  problem: null | 'GONE' | 'OUT' | 'SHORT';
+  left?: number | null;
+}
+
+export interface Quote {
+  lines: QuoteLine[];
+  goods: string;
+  delivery: string;
+  tax: string;
+  total: string;
+  belowMinimum: boolean;
+}
+
+export type OrderStatus = 'new' | 'accepted' | 'shipped' | 'delivered' | 'cancelled';
+
+export interface TrackedOrder {
+  number: number;
+  status: OrderStatus;
+  createdAt: string;
+  lines: { name: string; qty: number | string; total: string }[];
+  total: string;
+  currency: string;
+  deliveryName: string;
+  deliveryKind: 'delivery' | 'pickup';
+  paymentMethod: 'cod' | 'bank_transfer';
+  bankDetails?: string | null;
+}

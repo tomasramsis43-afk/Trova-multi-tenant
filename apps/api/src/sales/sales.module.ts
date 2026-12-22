@@ -25,7 +25,7 @@ import { SalesMasterController } from './sales-master.controller.js';
     QuotesController,
     SalesOrdersController,
   ],
-  exports: [SalesInvoiceService, CreditNoteService, ReceiptService],
+  exports: [SalesInvoiceService, CreditNoteService, ReceiptService, SalesOrderService],
   providers: [
     SalesInvoiceService,
     CreditNoteService,

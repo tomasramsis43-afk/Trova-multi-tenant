@@ -20,7 +20,9 @@ import { ProjectsModule } from './projects/projects.module.js';
 import { PurchasesModule } from './purchases/purchases.module.js';
 import { RestaurantModule } from './restaurant/restaurant.module.js';
 import { SalesModule } from './sales/sales.module.js';
+import { ShopModule } from './shop/shop.module.js';
 import { SupportModule } from './support/support.module.js';
+import { WebsiteModule } from './website/website.module.js';
 
 @Module({})
 export class AppModule {
@@ -48,6 +50,8 @@ export class AppModule {
         HrModule,
         ProjectsModule,
         ImportsModule,
+        WebsiteModule,
+        ShopModule,
         SupportModule,
         PlatformModule,
       ],

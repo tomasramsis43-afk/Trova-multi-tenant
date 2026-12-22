@@ -19,6 +19,7 @@ const GROUP_ICON: Record<GroupId, IconName> = {
   restaurant: 'meal',
   pos: 'device',
   sales: 'sales',
+  web: 'globe',
   purchases: 'purchases',
   inventory: 'inventory',
   manufacturing: 'factory',

@@ -22,6 +22,8 @@ export const MODULES: readonly ModuleDef[] = [
   { key: 'fixed_assets', nameAr: 'الأصول الثابتة', nameEn: 'Fixed assets' },
   { key: 'approvals', nameAr: 'الموافقات', nameEn: 'Approvals' },
   { key: 'e_invoicing', nameAr: 'الفوترة الإلكترونية', nameEn: 'E-invoicing' },
+  { key: 'website', nameAr: 'الموقع الإلكتروني', nameEn: 'Website' },
+  { key: 'shop', nameAr: 'المتجر الإلكتروني', nameEn: 'Online shop' },
 ] as const;
 
 export const MODULE_KEYS = new Set(MODULES.map((m) => m.key));
