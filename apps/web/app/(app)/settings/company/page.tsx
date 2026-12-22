@@ -130,13 +130,15 @@ export default function CompanyPage() {
                       {form.logo ? 'تغيير الشعار' : 'رفع شعار'}
                       <input
                         type="file"
-                        accept="image/*"
+                        accept="image/png,image/jpeg,image/webp"
                         className="t-sr"
                         aria-label="شعار الشركة على المطبوعات"
                         onChange={(e) => {
                           const file = e.target.files?.[0];
                           e.target.value = '';
                           if (file) {
+                            setSaved(false);
+                            setError(null);
                             logoFromFile(file).then(
                               (logo) => set({ logo }),
                               (err) => setError(messageFor(err)),
@@ -149,7 +151,10 @@ export default function CompanyPage() {
                       <button
                         type="button"
                         className="t-btn t-btn-ghost"
-                        onClick={() => set({ logo: null })}
+                        onClick={() => {
+                          setSaved(false);
+                          set({ logo: null });
+                        }}
                       >
                         إزالة
                       </button>
