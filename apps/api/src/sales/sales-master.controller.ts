@@ -183,6 +183,7 @@ export class SalesMasterController {
           district: true,
           city: true,
           postalCode: true,
+          logo: true,
         },
       }),
     );

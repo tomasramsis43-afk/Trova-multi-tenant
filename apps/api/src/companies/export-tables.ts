@@ -25,6 +25,8 @@ export const EXCLUDED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   shop_orders: ['key_hash'],
   // Pictures: large, and the person has the originals.
   site_images: ['bytes'],
+  // The logo as a data URL: longer than a spreadsheet cell holds.
+  tenants: ['logo'],
 };
 
 /** Rows that carry whole documents: fewer of them at a time. */

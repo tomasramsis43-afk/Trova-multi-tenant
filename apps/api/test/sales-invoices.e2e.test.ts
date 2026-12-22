@@ -492,6 +492,7 @@ describe('print header', () => {
       vatNumber: '300000000000003',
       street: 'العليا',
       buildingNo: '1234',
+      logo: 'data:image/png;base64,iVBORw0KGgo=',
     }).expect(200);
     const auditor = await join(a.o.s, 'print-audit@example.com', a.o.roles.auditor!);
     const res = await get(auditor, '/v1/sales/print-header').expect(200);
@@ -505,6 +506,7 @@ describe('print header', () => {
       district: null,
       city: null,
       postalCode: null,
+      logo: 'data:image/png;base64,iVBORw0KGgo=',
     });
     const other = await get(b.o.s, '/v1/sales/print-header').expect(200);
     expect(other.body.vatNumber).toBeNull();

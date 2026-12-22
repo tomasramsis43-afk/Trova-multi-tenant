@@ -34,6 +34,11 @@ const CompanyPatch = z
     vatNumber: z.string().trim().max(32).nullable(),
     crNumber: z.string().trim().max(32).nullable(),
     sector: z.string().trim().max(64).nullable(),
+    logo: z
+      .string()
+      .max(90_000)
+      .regex(/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+=*$/)
+      .nullable(),
     defaultLocale: z.enum(['ar', 'en']),
     ...AddressFields,
   })
@@ -77,6 +82,7 @@ const COMPANY_SELECT = {
   vatNumber: true,
   crNumber: true,
   sector: true,
+  logo: true,
   street: true,
   buildingNo: true,
   district: true,
@@ -102,6 +108,7 @@ export interface CompanyView {
   city: string | null;
   postalCode: string | null;
   createdAt: Date;
+  logo: string | null;
 }
 
 export interface BranchView {
@@ -190,8 +197,9 @@ export class CompanyController {
         action: 'company.update',
         entity: 'tenant',
         entityId: tenantId,
-        before: Object.fromEntries(keys.map((k) => [k, before[k]])),
-        after: Object.fromEntries(keys.map((k) => [k, after[k]])),
+        // The picture itself would bloat the log: record only that it changed.
+        before: Object.fromEntries(keys.map((k) => [k, k === 'logo' ? !!before[k] : before[k]])),
+        after: Object.fromEntries(keys.map((k) => [k, k === 'logo' ? !!after[k] : after[k]])),
       });
       return after;
     });

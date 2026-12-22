@@ -22,6 +22,7 @@ interface Seller extends Address {
   tradeName: string | null;
   vatNumber: string | null;
   crNumber: string | null;
+  logo?: string | null;
 }
 
 /** One line, building first. Empty when the parts are not filled in. */
@@ -115,6 +116,7 @@ export function A4Document(doc: A4DocumentProps) {
         {doc.warning ? <div className="a4-warn">{doc.warning}</div> : null}
         <div className="a4-head">
           <div>
+            {seller.logo ? <img className="a4-logo" src={seller.logo} alt="" /> : null}
             <h2>{seller.tradeName ?? seller.legalName}</h2>
             {seller.tradeName ? <div>{seller.legalName}</div> : null}
             {seller.vatNumber ? <div>الرقم الضريبي: {seller.vatNumber}</div> : null}
