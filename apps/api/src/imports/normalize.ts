@@ -32,7 +32,11 @@ export function decimal(value: string | undefined): string | null | undefined {
   const m = /^([+-]?)(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d*))?$/.exec(v);
   if (!m) return undefined;
   const int = m[2]!.replace(/,/g, '').replace(/^0+(?=\d)/, '');
-  const frac = (m[3] ?? '').replace(/0+$/, '');
+  // Not /0+$/: on a long run of zeros that takes quadratic time.
+  const digits = m[3] ?? '';
+  let end = digits.length;
+  while (digits[end - 1] === '0') end -= 1;
+  const frac = digits.slice(0, end);
   const out = frac ? `${int}.${frac}` : int;
   return m[1] === '-' && !/^[0.]+$/.test(out) ? `-${out}` : out;
 }

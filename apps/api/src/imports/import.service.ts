@@ -321,7 +321,7 @@ export class ImportService {
     if (v === null) return null;
     const byCode = codes.find((c) => c.code.toLowerCase() === v.toLowerCase());
     if (byCode) return byCode.id;
-    const rate = n.decimal(v.replace(/\s*[%٪]$/, ''));
+    const rate = n.decimal(v.replace(/[%٪]$/, ''));
     if (rate && !rate.startsWith('-') && !isZero(rate)) {
       const same = codes.filter((c) => c.category === 'S' && compare(c.rate.toFixed(), rate) === 0);
       if (same.length === 1) return same[0]!.id;

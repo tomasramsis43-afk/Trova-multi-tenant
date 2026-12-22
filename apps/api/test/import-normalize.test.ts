@@ -37,3 +37,8 @@ it('drops invisible marks and extra spaces', () => {
   expect(text('\u200f  شركة \u00a0 النور\u200e ')).toBe('شركة النور');
   expect(code('\ufeffA-٠١')).toBe('A-01');
 });
+
+it('drops zeros after the last decimal only', () => {
+  expect(decimal(`1.${'0'.repeat(500)}1${'0'.repeat(400)}`)).toBe(`1.${'0'.repeat(500)}1`);
+  expect(decimal(`7.${'0'.repeat(900)}`)).toBe('7');
+});

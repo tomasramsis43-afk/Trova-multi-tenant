@@ -234,7 +234,7 @@ describe('items', () => {
     ).body.id;
     await run(c.s, 'items', [
       { sku: 'A', nameAr: 'أ', baseUnit: 'علبة', salePrice: '3.33333333', taxCode: 'vat15' },
-      { sku: 'B', nameAr: 'ب', isStocked: 'خدمة', taxCode: '15%' },
+      { sku: 'B', nameAr: 'ب', isStocked: 'خدمة', taxCode: '15 %' },
       { sku: 'D', nameAr: 'د', tracking: 'تشغيلة', barcode: '6281000000001' },
     ]).expect(200);
     const list = (await get(c.s, '/v1/inventory/items').expect(200)).body;
