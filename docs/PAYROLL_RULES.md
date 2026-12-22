@@ -21,15 +21,17 @@
 | التأمينات، أول اشتراك من 3 يوليو 2024 | 10.25% و12.25% من يوليو 2025، ثم 10.75% و12.75% من يوليو 2026، ثم 11.25% و13.25% من يوليو 2027، ثم 11.75% و13.75% من يوليو 2028 |
 | غير السعودي | الموظف 0%، الشركة 2% |
 | وعاء الاشتراك | الأساسي + السكن، من 1,500 (400 لغير السعودي) إلى 45,000 |
-| الشهر الجزئي | شهر الالتحاق كامل، وشهر ترك العمل لا يُحسب إلا لو كامل. **غير مؤكد من مصدر رسمي**، ويتغير لكل قسيمة |
+| الشهر الجزئي | شهر الالتحاق كامل حتى لو ترك العمل فيه، وشهر ترك العمل بعد ذلك لا يُحسب إلا لو كامل (لائحة التسجيل والاشتراكات م 21/3). يتغير لكل قسيمة |
 | الساعة الإضافية (م 107) | أجر الساعة + 50% من ساعة الأساسي |
 | الإجازة السنوية | 21 يومًا، و30 بعد 5 سنوات |
 | الإجازة المرضية (م 117) | 30 يومًا كاملة، 60 يومًا بـ75%، 30 يومًا بدون أجر |
 | نهاية الخدمة (م 80 و84 و85 و87) | نصف شهر لكل سنة من أول 5، وشهر لكل سنة بعدها. الاستقالة: لا شيء قبل سنتين، الثلث حتى 5، الثلثان حتى 10، ثم كاملة. الفصل بموجب م 80: لا شيء |
 
+اللائحة (م 21/2) تحسب اشتراك السنة كلها على أجر يناير، أو أجر شهر الالتحاق لمن التحق خلال السنة. البرنامج يستخدم الراتب الساري، فلو اتغير الراتب خلال السنة اكتب «الأجر المسجل في التأمينات» للموظف. النسخة المتاحة من اللائحة بتاريخ 2010، ولم نراجع لائحة النظام الجديد (المشتركون من 3 يوليو 2024).
+
 حالات م 87 الخاصة (زي استقالة الموظفة بعد الزواج أو الولادة) تتكتب يدويًا في خانة المكافأة بالتصفية.
 
-المصادر: [Mercans](https://mercans.com/resources/statutory-alerts/saudi-arabia-gosi-contribution-rates-saned-unemployment-fund-2026/)، [حاسبة GOSI](https://thoufeertk.com/tools/saudi/gosi-calculator/)، [جسر](https://www.jisr.net/ar/blog/gosi-registration-and-compliance-for-saudi-businesses)، [Keyt](https://keyt.cloud/guides/saudi-leave-overtime/)، [Nizami](https://www.nizami.ai/sa/resources/saudi-labour-law-guide-2026/)، [مواصفات ملف حماية الأجور](https://www.hrsd.gov.sa/sites/default/files/2017-06/WPS%20Wages%20File%20Technical%20Specification.pdf) (غير مطبقة).
+المصادر: [اللوائح التنفيذية لنظام التأمينات، جامعة الملك سعود](https://faculty.ksu.edu.sa/sites/default/files/_ltnfydhy_lnZm_ltmynt_ljtmy_0_0.doc)، [Mercans](https://mercans.com/resources/statutory-alerts/saudi-arabia-gosi-contribution-rates-saned-unemployment-fund-2026/)، [حاسبة GOSI](https://thoufeertk.com/tools/saudi/gosi-calculator/)، [جسر](https://www.jisr.net/ar/blog/gosi-registration-and-compliance-for-saudi-businesses)، [Keyt](https://keyt.cloud/guides/saudi-leave-overtime/)، [Nizami](https://www.nizami.ai/sa/resources/saudi-labour-law-guide-2026/)، [مواصفات ملف حماية الأجور](https://www.hrsd.gov.sa/sites/default/files/2017-06/WPS%20Wages%20File%20Technical%20Specification.pdf) (غير مطبقة).
 
 ## 3. مصر
 

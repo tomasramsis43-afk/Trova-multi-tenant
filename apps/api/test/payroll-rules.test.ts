@@ -40,6 +40,9 @@ describe('social insurance', () => {
     expect(insuredMonth('SA', m, d('2027-03-20'), null)).toBe(true);
     expect(insuredMonth('SA', m, d('2026-01-01'), d('2027-03-30'))).toBe(false);
     expect(insuredMonth('SA', m, d('2026-01-01'), d('2027-03-31'))).toBe(true);
+    // Joining and leaving in one month still owes the whole month.
+    expect(insuredMonth('SA', m, d('2027-03-01'), d('2027-03-10'))).toBe(true);
+    expect(insuredMonth('SA', m, d('2027-03-05'), d('2027-03-10'))).toBe(true);
   });
 });
 
