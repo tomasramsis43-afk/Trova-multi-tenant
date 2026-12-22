@@ -544,4 +544,36 @@ describe('journal approvals', () => {
     const e = (await get(b.o.s, `/v1/accounting/journal/${big}`).expect(200)).body;
     expect(e).toMatchObject({ status: 'posted', number: 'JV-HQ-2027-000002' });
   });
+
+  it('a withdrawn request leaves an ordinary draft: editable and sendable again', async () => {
+    const b = await books();
+    const boss = await accountant(b, 'boss2', BASIC);
+    const members = (await get(b.o.s, '/v1/members').expect(200)).body as {
+      userId: string;
+      email: string;
+    }[];
+    await send(b.o.s, 'post', '/v1/approval-policies', {
+      docType: 'accounting.journal',
+      name: 'All journals',
+      levels: [
+        {
+          approverType: 'user',
+          approverId: members.find((m) => m.email.startsWith('boss2-'))!.userId,
+        },
+      ],
+    }).expect(201);
+    const id = await draft(b.o.s, b, '2027-05-02', '100');
+    const post = () => send(b.o.s, 'post', `/v1/accounting/journal/${id}/post`).expect(200);
+    const first = (await post()).body;
+    await send(b.o.s, 'post', `/v1/approvals/requests/${first.requestId}/cancel`).expect(204);
+    await send(b.o.s, 'put', `/v1/accounting/journal/${id}`, {
+      date: '2027-05-02',
+      lines: [line(b.acc['1101']!, 'debit', '1'), line(b.acc['3101']!, 'credit', '1')],
+    }).expect(200);
+    const second = (await post()).body;
+    expect(second.status).toBe('pending_approval');
+    await send(boss, 'post', `/v1/approvals/requests/${second.requestId}/approve`, {}).expect(200);
+    const e = (await get(b.o.s, `/v1/accounting/journal/${id}`).expect(200)).body;
+    expect(e.status).toBe('posted');
+  });
 });

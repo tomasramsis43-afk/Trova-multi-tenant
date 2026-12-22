@@ -328,6 +328,15 @@ describe('counts', () => {
     confirm('تأكيد الإنهاء');
     expect(await screen.findByText(/أُنشئت مسودة تسوية/)).toBeTruthy();
   });
+
+  it('warns when a surplus would be booked at no cost', async () => {
+    nav.route = { id: 'c9' };
+    const free = count('12');
+    free.lines[0]!.unitCost = '0.000000';
+    replies['GET /v1/inventory/counts/c9'] = { status: 200, body: free };
+    mount(<CountPage />);
+    expect(await screen.findByText(/زيادة بلا تكلفة/)).toBeTruthy();
+  });
 });
 
 describe('transfers', () => {
