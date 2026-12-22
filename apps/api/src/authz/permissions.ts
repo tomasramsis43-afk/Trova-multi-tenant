@@ -341,6 +341,42 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Reverse depreciation',
   },
   {
+    key: 'hr.employees.view',
+    module: 'hr',
+    nameAr: 'عرض الموظفين والإجازات',
+    nameEn: 'View employees and leave',
+  },
+  {
+    key: 'hr.employees.manage',
+    module: 'hr',
+    nameAr: 'إدارة الموظفين والإجازات',
+    nameEn: 'Manage employees and leave',
+  },
+  {
+    key: 'payroll.runs.view',
+    module: 'payroll',
+    nameAr: 'عرض الرواتب والسلف ومسيرات الرواتب',
+    nameEn: 'View salaries, advances and payrolls',
+  },
+  {
+    key: 'payroll.runs.manage',
+    module: 'payroll',
+    nameAr: 'تعديل الرواتب وإعداد مسيرات الرواتب',
+    nameEn: 'Edit salaries and prepare payrolls',
+  },
+  {
+    key: 'payroll.runs.post',
+    module: 'payroll',
+    nameAr: 'ترحيل الرواتب وصرفها وعكسها، وصرف السلف',
+    nameEn: 'Post, pay and reverse payrolls, and pay advances',
+  },
+  {
+    key: 'payroll.settings.manage',
+    module: 'payroll',
+    nameAr: 'حسابات الرواتب',
+    nameEn: 'Payroll accounts',
+  },
+  {
     key: 'pos.devices.manage',
     module: 'pos',
     nameAr: 'إدارة أجهزة نقاط البيع',
@@ -431,6 +467,9 @@ export const SYSTEM_ROLES = [
     key: 'auditor',
     nameAr: 'مراجع',
     nameEn: 'Auditor',
-    permissions: PERMISSIONS.filter((p) => p.key.endsWith('.view')).map((p) => p.key),
+    // Reads everything but what each person earns: the owner gives that out on purpose.
+    permissions: PERMISSIONS.map((p) => p.key).filter(
+      (k) => k.endsWith('.view') && k !== 'payroll.runs.view',
+    ),
   },
 ] as const;
