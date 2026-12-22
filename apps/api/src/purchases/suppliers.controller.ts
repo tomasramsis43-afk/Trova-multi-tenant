@@ -2,6 +2,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  ForbiddenException,
   Get,
   HttpCode,
   NotFoundException,
@@ -16,6 +17,7 @@ import {
 import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { SessionGuard } from '../auth/session.guard.js';
+import { AuthzService } from '../authz/authz.service.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -98,8 +100,16 @@ export class SuppliersController {
 
   /** The codes a purchase line needs, for a role or company without the sales module. */
   @Get('tax-codes')
-  @RequirePermission('purchases.invoices.view')
   async taxCodes(@Req() req: AuthzRequest) {
+    if (
+      !AuthzService.allows(req.grants!, 'purchases.invoices.view') &&
+      !AuthzService.allows(req.grants!, 'purchases.orders.view')
+    ) {
+      throw new ForbiddenException({
+        code: 'PERMISSION_DENIED',
+        permission: 'purchases.invoices.view',
+      });
+    }
     const rows = await this.inTenant(req, (tx) =>
       tx.taxCode.findMany({
         select: {
