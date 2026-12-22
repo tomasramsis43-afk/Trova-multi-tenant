@@ -146,7 +146,7 @@ describe('trial', () => {
     const o = await ownerOf('trial@example.com', 'Trial Co');
     const sub = await get(o.s, '/v1/subscription').expect(200);
     expect(sub.body.status).toBe('trialing');
-    expect(sub.body.modules).toHaveLength(9);
+    expect(sub.body.modules).toHaveLength(11);
     expect(sub.body.deletionDueAt).toBeNull();
     const days = (new Date(sub.body.trialEndsAt).getTime() - Date.now()) / 86_400_000;
     expect(days).toBeGreaterThan(13.9);
@@ -155,7 +155,7 @@ describe('trial', () => {
 
   it('during the trial the company picks its modules', async () => {
     const o = await ownerOf('mods@example.com', 'Mods Co');
-    await send(o.s, 'put', '/v1/subscription/modules', { modules: ['payroll'] }).expect(400);
+    await send(o.s, 'put', '/v1/subscription/modules', { modules: ['nonsense'] }).expect(400);
     const res = await send(o.s, 'put', '/v1/subscription/modules', {
       modules: ['sales', 'accounting', 'sales'],
     }).expect(200);
