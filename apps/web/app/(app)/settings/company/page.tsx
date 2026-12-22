@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { SectorField } from '../../../../components/apps/sector-field';
 import { Alert, Field, Loading, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { messageFor } from '../../../../lib/errors';
@@ -105,10 +106,9 @@ export default function CompanyPage() {
               dir="ltr"
               inputMode="numeric"
             />
-            <Field
-              label="القطاع"
+            <SectorField
               value={form.sector ?? ''}
-              onChange={(e) => set({ sector: e.target.value })}
+              onChange={(sector) => set({ sector })}
               disabled={!manage}
             />
             <SelectField
