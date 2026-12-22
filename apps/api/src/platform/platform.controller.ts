@@ -20,7 +20,7 @@ import type { AuthedRequest } from '../auth/auth.types.js';
 import { SessionGuard } from '../auth/session.guard.js';
 import { MODULES, MODULE_KEYS } from '../billing/modules.js';
 import { planView, type PlanView } from '../billing/subscription.controller.js';
-import { deletionDueAt, effectiveStatus } from '../billing/subscription-status.js';
+import { companiesWhere, deletionDueAt, effectiveStatus } from '../billing/subscription-status.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { NotifyService } from '../notifications/notify.service.js';
@@ -63,13 +63,27 @@ const PlanBody = z.strictObject({
   billingInterval: z.enum(['month', 'year']),
   isActive: z.boolean().default(true),
 });
-const PlanPatch = PlanBody.omit({ key: true, countryCode: true }).partial();
+const COMPANY_FILTERS = [
+  'trialing',
+  'active',
+  'past_due',
+  'suspended',
+  'cancelled',
+  'deletion_soon',
+] as const;
+// isActive again without its default: a default survives partial(), so changing only the
+// price of a draft would publish it.
+const PlanPatch = PlanBody.omit({ key: true, countryCode: true })
+  .extend({ isActive: z.boolean() })
+  .partial();
 
 const ListQuery = z.strictObject({
   search: z.string().trim().max(100).optional(),
+  filter: z.enum(COMPANY_FILTERS).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
   offset: z.coerce.number().int().min(0).default(0),
 });
+const EventsQuery = ListQuery.omit({ search: true, filter: true });
 
 const reason = z.string().trim().min(3).max(500);
 const SubAction = z.discriminatedUnion('action', [
@@ -96,10 +110,30 @@ export interface CompanyRow {
   createdAt: Date;
   status: string;
   planKey: string | null;
+  planNameAr: string | null;
   trialEndsAt: Date | null;
   currentPeriodEnd: Date | null;
+  deletionDueAt: Date | null;
   activeUsers: number;
 }
+
+export type PlatformOverview = Record<(typeof COMPANY_FILTERS)[number] | 'total', number> & {
+  openTickets: number;
+};
+
+interface HistoryRow {
+  action: string;
+  fromStatus: string | null;
+  toStatus: string;
+  periodEnd: Date | null;
+  reason: string;
+  paymentRef: string | null;
+  actorId: string;
+  actorEmail: string | null;
+  at: Date;
+}
+
+export type PlatformEventRow = HistoryRow & { id: string; companyId: string; companyName: string };
 
 export interface CompanyDetail {
   id: string;
@@ -116,23 +150,43 @@ export interface CompanyDetail {
   subscription: {
     status: string;
     storedStatus: string;
-    plan: { id: string; key: string } | null;
+    plan: { id: string; key: string; nameAr: string } | null;
     trialEndsAt: Date | null;
     currentPeriodEnd: Date | null;
     userLimit: number | null;
     deletionDueAt: Date | null;
   } | null;
-  history: {
-    action: string;
-    fromStatus: string | null;
-    toStatus: string;
-    periodEnd: Date | null;
-    reason: string;
-    paymentRef: string | null;
-    actorId: string;
-    at: Date;
-  }[];
+  history: HistoryRow[];
 }
+
+const EVENT_SELECT = {
+  action: true,
+  fromStatus: true,
+  toStatus: true,
+  periodEnd: true,
+  reason: true,
+  paymentRef: true,
+  actorId: true,
+  at: true,
+} as const;
+
+/** Adds who did it. The actor has no foreign key, so a missing account reads as null. */
+async function withActors<T extends { actorId: string }>(
+  tx: TenantTx,
+  rows: T[],
+): Promise<(T & { actorEmail: string | null })[]> {
+  const users = await tx.user.findMany({
+    where: { id: { in: [...new Set(rows.map((r) => r.actorId))] } },
+    select: { id: true, email: true },
+  });
+  const email = new Map(users.map((u) => [u.id, u.email]));
+  return rows.map((r) => ({ ...r, actorEmail: email.get(r.actorId) ?? null }));
+}
+
+const checkUserLimits = (includedUsers: number, maxUsers: number | null): void => {
+  if (maxUsers !== null && maxUsers < includedUsers)
+    throw new BadRequestException({ code: 'PLAN_LIMITS_INVALID' });
+};
 
 @Controller('platform')
 @UseGuards(SessionGuard, PlatformGuard)
@@ -146,6 +200,46 @@ export class PlatformController {
     return this.prisma.forContext({ userId: req.auth!.userId, platform: true }, fn);
   }
 
+  @Get('overview')
+  overview(@Req() req: AuthedRequest): Promise<PlatformOverview> {
+    const now = new Date();
+    return this.run(req, async (tx) => {
+      const out = {
+        total: await tx.tenant.count(),
+        openTickets: await tx.supportTicket.count({ where: { status: 'open' } }),
+      } as PlatformOverview;
+      for (const f of COMPANY_FILTERS)
+        out[f] = await tx.tenant.count({ where: companiesWhere(f, now) });
+      return out;
+    });
+  }
+
+  /** Every subscription change staff made, newest first. */
+  @Get('events')
+  events(
+    @Req() req: AuthedRequest,
+    @Query(new ZodPipe(EventsQuery)) q: z.infer<typeof EventsQuery>,
+  ): Promise<PlatformEventRow[]> {
+    return this.run(req, async (tx) => {
+      const rows = await tx.subscriptionEvent.findMany({
+        select: {
+          ...EVENT_SELECT,
+          id: true,
+          tenantId: true,
+          tenant: { select: { legalName: true } },
+        },
+        orderBy: [{ at: 'desc' }, { id: 'desc' }],
+        take: q.limit,
+        skip: q.offset,
+      });
+      return (await withActors(tx, rows)).map(({ tenantId, tenant, ...e }) => ({
+        ...e,
+        companyId: tenantId,
+        companyName: tenant.legalName,
+      }));
+    });
+  }
+
   // ---------- companies ----------
 
   @Get('companies')
@@ -155,16 +249,21 @@ export class PlatformController {
   ): Promise<CompanyRow[]> {
     const rows = await this.run(req, (tx) =>
       tx.tenant.findMany({
-        where: q.search
-          ? {
-              OR: [
-                { legalName: { contains: q.search, mode: 'insensitive' } },
-                { tradeName: { contains: q.search, mode: 'insensitive' } },
-                { vatNumber: q.search },
-                { crNumber: q.search },
-              ],
-            }
-          : {},
+        where: {
+          AND: [
+            q.filter ? companiesWhere(q.filter) : {},
+            q.search
+              ? {
+                  OR: [
+                    { legalName: { contains: q.search, mode: 'insensitive' } },
+                    { tradeName: { contains: q.search, mode: 'insensitive' } },
+                    { vatNumber: q.search },
+                    { crNumber: q.search },
+                  ],
+                }
+              : {},
+          ],
+        },
         select: {
           id: true,
           legalName: true,
@@ -177,12 +276,12 @@ export class PlatformController {
               currentPeriodEnd: true,
               suspendedAt: true,
               cancelledAt: true,
-              plan: { select: { key: true } },
+              plan: { select: { key: true, nameAr: true } },
             },
           },
           _count: { select: { memberships: { where: { status: 'active' } } } },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: q.limit,
         skip: q.offset,
       }),
@@ -194,8 +293,10 @@ export class PlatformController {
       createdAt: t.createdAt,
       status: t.subscription ? effectiveStatus(t.subscription) : 'suspended',
       planKey: t.subscription?.plan?.key ?? null,
+      planNameAr: t.subscription?.plan?.nameAr ?? null,
       trialEndsAt: t.subscription?.trialEndsAt ?? null,
       currentPeriodEnd: t.subscription?.currentPeriodEnd ?? null,
+      deletionDueAt: t.subscription ? deletionDueAt(t.subscription) : null,
       activeUsers: t._count.memberships,
     }));
   }
@@ -225,21 +326,12 @@ export class PlatformController {
               suspendedAt: true,
               cancelledAt: true,
               userLimit: true,
-              plan: { select: { id: true, key: true } },
+              plan: { select: { id: true, key: true, nameAr: true } },
             },
           },
           modules: { select: { moduleKey: true } },
           subscriptionEvents: {
-            select: {
-              action: true,
-              fromStatus: true,
-              toStatus: true,
-              periodEnd: true,
-              reason: true,
-              paymentRef: true,
-              actorId: true,
-              at: true,
-            },
+            select: EVENT_SELECT,
             orderBy: { at: 'desc' },
             take: 50,
           },
@@ -283,7 +375,7 @@ export class PlatformController {
               deletionDueAt: deletionDueAt(sub),
             }
           : null,
-        history: t.subscriptionEvents,
+        history: await withActors(tx, t.subscriptionEvents),
       };
     });
   }
@@ -425,6 +517,7 @@ export class PlatformController {
     @Req() req: AuthedRequest,
     @Body(new ZodPipe(PlanBody)) body: z.infer<typeof PlanBody>,
   ): Promise<{ id: string }> {
+    checkUserLimits(body.includedUsers, body.maxUsers);
     try {
       return await this.run(req, (tx) =>
         tx.plan.create({
@@ -447,11 +540,19 @@ export class PlatformController {
     @Body(new ZodPipe(PlanPatch)) body: z.infer<typeof PlanPatch>,
   ): Promise<{ id: string }> {
     return this.run(req, async (tx) => {
-      const res = await tx.plan.updateMany({
+      const plan = await tx.plan.findUnique({
+        where: { id },
+        select: { includedUsers: true, maxUsers: true },
+      });
+      if (!plan) throw new NotFoundException({ code: 'PLAN_NOT_FOUND' });
+      checkUserLimits(
+        body.includedUsers ?? plan.includedUsers,
+        body.maxUsers === undefined ? plan.maxUsers : body.maxUsers,
+      );
+      await tx.plan.updateMany({
         where: { id },
         data: { ...body, ...(body.modules ? { modules: [...new Set(body.modules)] } : {}) },
       });
-      if (res.count === 0) throw new NotFoundException({ code: 'PLAN_NOT_FOUND' });
       return { id };
     });
   }
