@@ -13,6 +13,8 @@ const EnvSchema = z
     JOBS_WORKER: z.enum(['on', 'off']).default('on'),
     MAIL_FROM: z.string().default('Trova <no-reply@localhost>'),
     FIELD_ENCRYPTION_KEY: z.string().default(''),
+    // Shared with the web app, so the API can trust the client address it reports.
+    PROXY_SHARED_SECRET: z.union([z.string().min(32), z.literal('')]).optional(),
   })
   .superRefine((env, ctx) => {
     if (env.FIELD_ENCRYPTION_KEY && Buffer.from(env.FIELD_ENCRYPTION_KEY, 'base64').length !== 32) {

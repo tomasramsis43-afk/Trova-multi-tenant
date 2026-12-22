@@ -15,6 +15,7 @@ import {
 import type { CookieOptions, Response } from 'express';
 import { z } from 'zod';
 import { ENV, type Env } from '../config/env.js';
+import { clientIp } from '../common/client-ip.js';
 import { RateLimiter } from '../common/rate-limiter.js';
 import { newToken } from '../common/tokens.js';
 import { ZodPipe } from '../common/zod.pipe.js';
@@ -52,13 +53,17 @@ export class AuthController {
     @Inject(ENV) private readonly env: Env,
   ) {}
 
+  private ip(req: AuthedRequest): string {
+    return clientIp(req, this.env.PROXY_SHARED_SECRET);
+  }
+
   @Post('auth/register')
   @HttpCode(202)
   async register(
     @Req() req: AuthedRequest,
     @Body(new ZodPipe(RegisterBody)) body: z.infer<typeof RegisterBody>,
   ): Promise<{ status: 'check_email' }> {
-    this.limiter.hit(`register:${req.ip}`, 10, FIFTEEN_MIN);
+    this.limiter.hit(`register:${this.ip(req)}`, 10, FIFTEEN_MIN);
     await this.auth.register(body);
     return { status: 'check_email' };
   }
@@ -69,7 +74,7 @@ export class AuthController {
     @Req() req: AuthedRequest,
     @Body(new ZodPipe(EmailBody)) body: z.infer<typeof EmailBody>,
   ): Promise<{ status: 'check_email' }> {
-    this.limiter.hit(`resend:${req.ip}`, 5, FIFTEEN_MIN);
+    this.limiter.hit(`resend:${this.ip(req)}`, 5, FIFTEEN_MIN);
     this.limiter.hit(`resend:${body.email}`, 3, FIFTEEN_MIN);
     await this.auth.resendVerification(body.email);
     return { status: 'check_email' };
@@ -95,7 +100,7 @@ export class AuthController {
   ): Promise<{ status: 'signed_in' | 'mfa_required' }> {
     const key = `login:${body.email}`;
     this.limiter.hit(key, 5, FIFTEEN_MIN);
-    this.limiter.hit(`login-ip:${req.ip}`, 30, FIFTEEN_MIN);
+    this.limiter.hit(`login-ip:${this.ip(req)}`, 30, FIFTEEN_MIN);
     try {
       const { token, mfaRequired } = await this.auth.login(
         body.email,
@@ -122,7 +127,7 @@ export class AuthController {
     @Req() req: AuthedRequest,
     @Body(new ZodPipe(EmailBody)) body: z.infer<typeof EmailBody>,
   ): Promise<{ status: 'check_email' }> {
-    this.limiter.hit(`forgot:${req.ip}`, 5, FIFTEEN_MIN);
+    this.limiter.hit(`forgot:${this.ip(req)}`, 5, FIFTEEN_MIN);
     this.limiter.hit(`forgot:${body.email}`, 3, FIFTEEN_MIN);
     await this.auth.requestPasswordReset(body.email);
     return { status: 'check_email' };
@@ -134,7 +139,7 @@ export class AuthController {
     @Req() req: AuthedRequest,
     @Body(new ZodPipe(ResetBody)) body: z.infer<typeof ResetBody>,
   ): Promise<{ status: 'password_changed' }> {
-    this.limiter.hit(`reset:${req.ip}`, 10, FIFTEEN_MIN);
+    this.limiter.hit(`reset:${this.ip(req)}`, 10, FIFTEEN_MIN);
     if (!(await this.auth.resetPassword(body.token, body.password))) {
       throw new BadRequestException({ code: 'TOKEN_INVALID_OR_EXPIRED' });
     }
