@@ -1,0 +1,32 @@
+/* Maintenance lists: rows that wrap on a phone, with their badges and actions. */
+.t-app .mnt-row {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  color: var(--text);
+}
+.t-app a.mnt-row:hover {
+  background: var(--tint);
+  text-decoration: none;
+}
+.mnt-main {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mnt-side,
+.mnt-hits {
+  flex-wrap: wrap;
+}
+.mnt-side {
+  justify-content: flex-end;
+}
+.mnt-issue + .mnt-issue {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.mnt-issue ul {
+  margin: 6px 0 0;
+  padding-inline-start: 18px;
+}

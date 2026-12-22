@@ -234,6 +234,13 @@ const COMMON: TemplateAccount[] = [
     nameEn: 'Manufacturing variances',
     type: 'expense',
   },
+  {
+    code: '5112',
+    parent: '5',
+    nameAr: 'صيانة وإصلاح',
+    nameEn: 'Maintenance and repairs',
+    type: 'expense',
+  },
 ];
 
 const BY_COUNTRY: Record<string, TemplateAccount[]> = {

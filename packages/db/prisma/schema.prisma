@@ -92,6 +92,8 @@ model Branch {
   restaurantOrders  RestaurantOrder[]
   restaurantSoldOut RestaurantSoldOut[]
   mfgOrders         MfgOrder[]
+  maintEquipment    MaintEquipment[]
+  maintOrders       MaintOrder[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -587,6 +589,7 @@ model Account {
   mfgWipOf       MfgSettings[] @relation("mfgWip")
   mfgAbsorbedOf  MfgSettings[] @relation("mfgAbsorbed")
   mfgVarianceOf  MfgSettings[] @relation("mfgVariance")
+  maintPartsOf   MaintSettings[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -804,6 +807,7 @@ model Warehouse {
   counts      StockCount[]
   mfgOrders       MfgOrder[] @relation("mfgMaterials")
   mfgOutputOrders MfgOrder[] @relation("mfgOutput")
+  maintPartIssues MaintPartIssue[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -849,6 +853,7 @@ model Item {
   mfgOrders            MfgOrder[]
   mfgOrderMaterials    MfgOrderMaterial[]
   mfgOrderConsumption  MfgOrderConsumption[]
+  maintPartLines       MaintPartLine[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, sku])
@@ -1700,6 +1705,8 @@ model Asset {
   journalEntryId    String?  @map("journal_entry_id") @db.Uuid
   createdBy         String   @map("created_by") @db.Uuid
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  maintEquipment MaintEquipment[]
+  
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -2873,4 +2880,162 @@ model MfgSettings {
   variance Account? @relation("mfgVariance", fields: [tenantId, varianceAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_settings_variance_fkey")
 
   @@map("mfg_settings")
+}
+
+enum MaintUnit {
+  day
+  week
+  month
+  year
+}
+
+enum MaintOrderKind {
+  corrective
+  preventive
+}
+
+enum MaintOrderStatus {
+  open
+  in_progress
+  done
+  cancelled
+}
+
+model MaintEquipment {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  code String
+  name String
+  category String?
+  branchId String @map("branch_id") @db.Uuid
+  location String?
+  manufacturer String?
+  model String?
+  serialNo String? @map("serial_no")
+  purchasedOn DateTime? @map("purchased_on") @db.Date
+  warrantyUntil DateTime? @map("warranty_until") @db.Date
+  assetId String? @map("asset_id") @db.Uuid
+  responsibleId String? @map("responsible_id") @db.Uuid
+  notes String?
+  isActive Boolean @map("is_active") @default(true)
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_equipment_branch_fkey")
+  asset Asset? @relation(fields: [tenantId, assetId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_equipment_asset_fkey")
+  plans MaintPlan[]
+  orders MaintOrder[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("maint_equipment")
+}
+
+/// RLS enabled but not forced: maintenance_sweep() runs as the owner.
+model MaintPlan {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  equipmentId String @map("equipment_id") @db.Uuid
+  title String
+  instructions String?
+  every Int
+  unit MaintUnit
+  startsOn DateTime @map("starts_on") @db.Date
+  nextDue DateTime @map("next_due") @db.Date
+  leadDays Int @map("lead_days") @default(0)
+  fromCompletion Boolean @map("from_completion") @default(true)
+  assigneeId String? @map("assignee_id") @db.Uuid
+  isActive Boolean @map("is_active") @default(true)
+  lastDoneOn DateTime? @map("last_done_on") @db.Date
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  equipment MaintEquipment @relation(fields: [tenantId, equipmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_plans_equipment_fkey")
+  orders MaintOrder[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, equipmentId])
+  @@map("maint_plans")
+}
+
+model MaintOrder {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  number String
+  kind MaintOrderKind
+  status MaintOrderStatus @default(open)
+  equipmentId String @map("equipment_id") @db.Uuid
+  branchId String @map("branch_id") @db.Uuid
+  planId String? @map("plan_id") @db.Uuid
+  planDue DateTime? @map("plan_due") @db.Date
+  title String
+  description String?
+  urgent Boolean @default(false)
+  reportedBy String @map("reported_by") @db.Uuid
+  assigneeId String? @map("assignee_id") @db.Uuid
+  dueDate DateTime? @map("due_date") @db.Date
+  downFrom DateTime? @map("down_from") @db.Timestamptz(6)
+  downTo DateTime? @map("down_to") @db.Timestamptz(6)
+  startedOn DateTime? @map("started_on") @db.Date
+  finishedOn DateTime? @map("finished_on") @db.Date
+  workDone String? @map("work_done")
+  vendor String?
+  labourCost Decimal @map("labour_cost") @db.Decimal(20, 6) @default(0)
+  externalCost Decimal @map("external_cost") @db.Decimal(20, 6) @default(0)
+  closeReason String? @map("close_reason")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  equipment MaintEquipment @relation(fields: [tenantId, equipmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_orders_equipment_fkey")
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_orders_branch_fkey")
+  plan MaintPlan? @relation(fields: [tenantId, planId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_orders_plan_fkey")
+  issues MaintPartIssue[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@index([tenantId, status])
+  @@index([tenantId, equipmentId])
+  @@map("maint_orders")
+}
+
+model MaintPartIssue {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  orderId String @map("order_id") @db.Uuid
+  warehouseId String @map("warehouse_id") @db.Uuid
+  date DateTime @db.Date
+  cost Decimal @db.Decimal(20, 6)
+  returnedOn DateTime? @map("returned_on") @db.Date
+  returnReason String? @map("return_reason")
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  order MaintOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_part_issues_order_fkey")
+  warehouse Warehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_part_issues_warehouse_fkey")
+  lines MaintPartLine[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, orderId])
+  @@map("maint_part_issues")
+}
+
+model MaintPartLine {
+  tenantId String @map("tenant_id") @db.Uuid
+  issueId String @map("issue_id") @db.Uuid
+  lineNo Int @map("line_no")
+  itemId String @map("item_id") @db.Uuid
+  qty Decimal @db.Decimal(20, 4)
+  cost Decimal @db.Decimal(20, 6)
+  lotCode String? @map("lot_code")
+  issue MaintPartIssue @relation(fields: [tenantId, issueId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "maint_part_lines_issue_fkey")
+  item Item @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_part_lines_item_fkey")
+
+  @@id([tenantId, issueId, lineNo])
+  @@map("maint_part_lines")
+}
+
+model MaintSettings {
+  tenantId String @id @map("tenant_id") @db.Uuid
+  partsAccountId String? @map("parts_account_id") @db.Uuid
+  partsAccount Account? @relation(fields: [tenantId, partsAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_settings_parts_fkey")
+
+  @@map("maint_settings")
 }

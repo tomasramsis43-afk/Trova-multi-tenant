@@ -1,0 +1,179 @@
+'use client';
+
+import { useState } from 'react';
+import { api } from '../../lib/api';
+import { MAINTENANCE_ERRORS } from '../../lib/messages/maintenance';
+import { DialogButtons, grid, Pending, useLoad } from '../purchases/common';
+import { Dialog, Field, SelectField } from '../ui';
+import {
+  FailureAlert,
+  MNT,
+  PeopleOptions,
+  TextArea,
+  useMntSave,
+  type Equipment,
+  type EquipmentRef,
+  type Options,
+} from './data';
+
+/** Adds equipment, or edits it sending only what changed. */
+export function EquipmentDialog({
+  equipment,
+  onClose,
+  onSaved,
+}: {
+  equipment?: Equipment;
+  onClose: () => void;
+  onSaved: (id: string) => void;
+}) {
+  const options = useLoad(() => api<Options>(`${MNT}/options`), '', MAINTENANCE_ERRORS);
+  const assets = useLoad(
+    () => api<EquipmentRef[]>(`${MNT}/assets-options`),
+    '',
+    MAINTENANCE_ERRORS,
+  );
+  const [before] = useState(() => ({
+    name: equipment?.name ?? '',
+    code: equipment?.code ?? '',
+    category: equipment?.category ?? '',
+    branchId: equipment?.branch.id ?? '',
+    location: equipment?.location ?? '',
+    manufacturer: equipment?.manufacturer ?? '',
+    model: equipment?.model ?? '',
+    serialNo: equipment?.serialNo ?? '',
+    purchasedOn: equipment?.purchasedOn?.slice(0, 10) ?? '',
+    warrantyUntil: equipment?.warrantyUntil?.slice(0, 10) ?? '',
+    assetId: equipment?.asset?.id ?? '',
+    responsibleId: equipment?.responsible?.userId ?? '',
+    notes: equipment?.notes ?? '',
+  }));
+  const [form, setForm] = useState(before);
+  const { busy, failure, save } = useMntSave();
+  const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
+
+  const branches = options.data?.branches ?? [];
+  const branchId = form.branchId || (branches.length === 1 ? branches[0]!.id : '');
+  const valid = Boolean(
+    options.data && form.name.trim() && branchId && (!equipment || form.code.trim()),
+  );
+  const choices = assets.data ?? [];
+  const current = equipment?.asset;
+  const assetList =
+    current && !choices.some((a) => a.id === current.id) ? [current, ...choices] : choices;
+
+  const submit = () =>
+    save(async () => {
+      const values = { ...form, branchId };
+      const entries = (Object.keys(values) as (keyof typeof values)[]).map(
+        (k) => [k, values[k].trim()] as const,
+      );
+      if (!equipment) {
+        const made = await api<{ id: string }>(`${MNT}/equipment`, {
+          method: 'POST',
+          body: Object.fromEntries(entries.filter(([, v]) => v)),
+        });
+        onSaved(made.id);
+        return;
+      }
+      const body = Object.fromEntries(
+        entries.filter(([k, v]) => v !== before[k]).map(([k, v]) => [k, v || null]),
+      );
+      if (Object.keys(body).length) {
+        await api(`${MNT}/equipment/${equipment.id}`, { method: 'PATCH', body });
+      }
+      onSaved(equipment.id);
+    });
+
+  const text = (key: keyof typeof form, label: string, type = 'text') => (
+    <Field
+      label={label}
+      type={type}
+      maxLength={200}
+      value={form[key]}
+      onChange={(e) => set({ [key]: e.target.value })}
+    />
+  );
+
+  return (
+    <Dialog
+      wide
+      title={equipment ? 'تعديل المعدة' : 'معدة جديدة'}
+      onClose={onClose}
+      footer={
+        <DialogButtons onClose={onClose} disabled={busy || !valid} onSave={() => void submit()} />
+      }
+    >
+      <FailureAlert failure={failure} />
+      {!options.data ? (
+        <Pending error={options.error} retry={options.reload} />
+      ) : (
+        <div style={grid}>
+          {text('name', 'اسم المعدة')}
+          <Field
+            label={equipment ? 'الرمز' : 'الرمز (اختياري)'}
+            hint={equipment ? undefined : 'يُولَّد تلقائيًا إن تُرك فارغًا'}
+            maxLength={40}
+            value={form.code}
+            onChange={(e) => set({ code: e.target.value })}
+          />
+          <Field
+            label="الفئة"
+            list="mnt-categories"
+            maxLength={100}
+            value={form.category}
+            onChange={(e) => set({ category: e.target.value })}
+          />
+          <datalist id="mnt-categories">
+            {options.data.categories.map((c) => (
+              <option key={c} value={c} />
+            ))}
+          </datalist>
+          <SelectField
+            label="الفرع"
+            value={branchId}
+            onChange={(e) => set({ branchId: e.target.value })}
+          >
+            <option value="">اختر الفرع</option>
+            {branches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </SelectField>
+          {text('location', 'المكان داخل الفرع')}
+          <SelectField
+            label="المسؤول عنها"
+            value={form.responsibleId}
+            onChange={(e) => set({ responsibleId: e.target.value })}
+          >
+            <PeopleOptions people={options.data.people} current={equipment?.responsible} />
+          </SelectField>
+          {text('manufacturer', 'الشركة المصنعة')}
+          {text('model', 'الطراز')}
+          {text('serialNo', 'الرقم التسلسلي')}
+          {text('purchasedOn', 'تاريخ الشراء', 'date')}
+          {text('warrantyUntil', 'الضمان حتى', 'date')}
+          {assetList.length ? (
+            <SelectField
+              label="الأصل الثابت المرتبط"
+              value={form.assetId}
+              onChange={(e) => set({ assetId: e.target.value })}
+            >
+              <option value="">بدون</option>
+              {assetList.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.code} {a.name}
+                </option>
+              ))}
+            </SelectField>
+          ) : null}
+          <TextArea
+            label="ملاحظات"
+            value={form.notes}
+            onChange={(e) => set({ notes: e.target.value })}
+          />
+        </div>
+      )}
+    </Dialog>
+  );
+}
