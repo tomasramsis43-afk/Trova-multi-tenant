@@ -24,6 +24,7 @@ export const SOURCE_TYPE: Record<string, string> = {
   manual: 'يدوي',
   year_close: 'إقفال السنة',
   reversal: 'قيد عكسي',
+  'pos.refund': 'رد نقدي من الكاشير',
 };
 
 export const DOC_TYPE: Record<string, string> = {

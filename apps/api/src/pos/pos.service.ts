@@ -8,11 +8,14 @@ import {
 import { captureException } from '@sentry/nestjs';
 import { createHash, createPublicKey, verify, type KeyObject } from 'node:crypto';
 import { z } from 'zod';
-import type { TenantTx } from '@trova/db';
-import { compare, mul, roundToCurrency } from '@trova/money';
+import type { Prisma, TenantTx } from '@trova/db';
+import { add, compare, mul, roundToCurrency } from '@trova/money';
+import { JournalService } from '../accounting/journal.service.js';
 import { writeAudit } from '../common/audit.js';
 import { isTransientDbError } from '../common/db-errors.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { CreditNoteService } from '../sales/credit-note.service.js';
+import { controlAccount } from '../sales/posting.js';
 import { ReceiptService } from '../sales/receipt.service.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
 
@@ -23,8 +26,11 @@ export interface Ctx {
 
 const amount = z.string().regex(/^\d{1,12}(\.\d{1,6})?$/);
 
-/** What the device signs. prevHash chains each sale to the one before it ('' for the first). */
-const Payload = z.strictObject({
+const qty = z.string().regex(/^\d{1,12}(\.\d{1,4})?$/);
+const MAX_LINES = 200;
+
+/** Every document the device signs. prevHash chains each to the one before ('' for the first). */
+const signedHeader = {
   deviceId: z.string().uuid(),
   shiftId: z.string().uuid(),
   clientTxnId: z.string().uuid(),
@@ -32,20 +38,44 @@ const Payload = z.strictObject({
   prevHash: z.string().regex(/^([0-9a-f]{64})?$/),
   soldAt: z.iso.datetime(),
   total: amount,
+};
+const SalePayload = z.strictObject({
+  ...signedHeader,
   lines: z
     .array(
       z.strictObject({
         itemId: z.string().uuid(),
-        qty: z.string().regex(/^\d{1,12}(\.\d{1,4})?$/),
+        qty,
         unitPrice: amount,
         discount: amount.optional(),
         taxCodeId: z.string().uuid(),
       }),
     )
     .min(1)
-    .max(200),
+    .max(MAX_LINES),
 });
+type SalePayload = z.infer<typeof SalePayload>;
+
+/** Goods taken back from an earlier sale; total is the cash handed back. */
+const ReturnPayload = z.strictObject({
+  kind: z.literal('return'),
+  ...signedHeader,
+  originalTxnId: z.string().uuid(),
+  reason: z.string().trim().min(1).max(200),
+  /** lineNo counts the original sale's lines from 1. */
+  lines: z
+    .array(z.strictObject({ lineNo: z.number().int().min(1), qty }))
+    .min(1)
+    .max(MAX_LINES),
+});
+type ReturnPayload = z.infer<typeof ReturnPayload>;
+
+const Payload = z.union([SalePayload, ReturnPayload]);
 type Payload = z.infer<typeof Payload>;
+
+type PosDevice = Prisma.PosDeviceGetPayload<object>;
+
+const isReturn = (p: Payload): p is ReturnPayload => 'kind' in p;
 
 export interface SignedSale {
   payload: string;
@@ -80,9 +110,9 @@ export function parsePublicKey(spki: string): KeyObject {
 
 /**
  * Point of sale (docs/POS_OFFLINE.md). A sale is first stored exactly as signed, then posted as
- * an ordinary invoice and cash receipt. The money is already taken, so a sale that cannot post is
- * kept as failed for review, never dropped. Only a broken signature or chain is refused, and what
- * was refused is kept too.
+ * an ordinary invoice and cash receipt; a return as a credit note and cash paid out. The money has
+ * already changed hands, so what cannot post is kept as failed for review, never dropped. Only a
+ * broken signature or chain is refused, and what was refused is kept too.
  */
 @Injectable()
 export class PosService {
@@ -90,6 +120,8 @@ export class PosService {
     private readonly prisma: PrismaService,
     private readonly invoices: SalesInvoiceService,
     private readonly receipts: ReceiptService,
+    private readonly notes: CreditNoteService,
+    private readonly journal: JournalService,
   ) {}
 
   /** Sales are taken in order; the first refused one stops the batch so the chain holds. */
@@ -165,7 +197,7 @@ export class PosService {
   }
 
   /** What to look at later. The customer has left with the goods, so none of it refuses the sale. */
-  private async flags(tx: TenantTx, ctx: Ctx, lines: Payload['lines']): Promise<string[]> {
+  private async flags(tx: TenantTx, ctx: Ctx, lines: SalePayload['lines']): Promise<string[]> {
     const tenant = await tx.tenant.findUniqueOrThrow({
       where: { id: ctx.tenantId },
       select: { baseCurrency: true },
@@ -263,6 +295,7 @@ export class PosService {
 
     const soldAt = new Date(parsed.soldAt);
     if (device.revokedAt && soldAt > device.revokedAt) return { errorCode: REVOKED };
+    const original = isReturn(parsed) ? await this.original(tx, parsed.originalTxnId) : null;
     const created = await tx.posSale.create({
       data: {
         tenantId: ctx.tenantId,
@@ -272,13 +305,15 @@ export class PosService {
         seq: parsed.seq,
         soldAt,
         total: parsed.total,
+        kind: isReturn(parsed) ? 'return' : 'sale',
+        originalSaleId: original?.id ?? null,
         payload: sale.payload,
         hash,
         signature: sale.signature,
         status: device.isActive ? 'pending' : 'review',
         errorCode: device.isActive ? null : REVOKED,
         late: Date.now() - soldAt.getTime() > LATE_MS,
-        flags: await this.flags(tx, ctx, parsed.lines),
+        flags: isReturn(parsed) ? [] : await this.flags(tx, ctx, parsed.lines),
         syncedBy: ctx.userId,
       },
       select: { id: true },
@@ -308,11 +343,30 @@ export class PosService {
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: tenant.timezone }).format(sale.soldAt);
     const date = new Date(`${day}T00:00:00.000Z`);
 
+    const data = isReturn(p)
+      ? await this.postReturn(tx, ctx, id, device, p, date)
+      : { invoiceId: await this.postSale(tx, ctx, device, p, date) };
+    await tx.posSale.update({
+      where: { id },
+      data: { ...data, status: 'posted', errorCode: null },
+      select: { id: true },
+    });
+    return { status: 'posted', seq: sale.seq, id };
+  }
+
+  /** Returns the invoice it became. */
+  private async postSale(
+    tx: TenantTx,
+    ctx: Ctx,
+    device: PosDevice,
+    p: SalePayload,
+    date: Date,
+  ): Promise<string> {
     const invoice = await this.invoices.createDraft(tx, ctx, {
       customerId: device.customerId,
       warehouseId: device.warehouseId,
       date,
-      memo: `POS ${device.code}-${sale.seq}`,
+      memo: `POS ${device.code}-${p.seq}`,
       lines: p.lines,
     });
     const built = await tx.salesInvoice.findUniqueOrThrow({
@@ -325,21 +379,146 @@ export class PosService {
     }
     await this.invoices.post(tx, ctx, invoice.id, { allowNegativeStock: true });
     await this.receipts.create(tx, ctx, {
-      requestId: sale.clientTxnId,
+      requestId: p.clientTxnId,
       customerId: device.customerId,
       branchId: device.branchId,
       accountId: device.cashAccountId,
       date,
       amount: p.total,
-      reference: `POS ${device.code}-${sale.seq}`,
+      reference: `POS ${device.code}-${p.seq}`,
       allocations: [{ invoiceId: invoice.id, amount: p.total }],
     });
-    await tx.posSale.update({
-      where: { id },
-      data: { status: 'posted', invoiceId: invoice.id, errorCode: null },
+    return invoice.id;
+  }
+
+  private original(tx: TenantTx, clientTxnId: string) {
+    return tx.posSale.findFirst({
+      where: { clientTxnId, kind: 'sale' },
+      select: { id: true, invoiceId: true },
+    });
+  }
+
+  /**
+   * A credit note against the original invoice, then the cash paid out of the drawer. Like a
+   * sale it skips the approval policies: the customer already has the money.
+   */
+  private async postReturn(
+    tx: TenantTx,
+    ctx: Ctx,
+    id: string,
+    device: PosDevice,
+    p: ReturnPayload,
+    date: Date,
+  ) {
+    const original = await this.original(tx, p.originalTxnId);
+    if (!original) throw new ConflictException({ code: 'ORIGINAL_NOT_FOUND' });
+    if (!original.invoiceId) throw new ConflictException({ code: 'ORIGINAL_NOT_POSTED' });
+    // Returns of one sale queue up here, so the amounts are worked out from what is posted.
+    await tx.$executeRaw`SELECT 1 FROM sales_invoices WHERE id = ${original.invoiceId}::uuid FOR UPDATE`;
+    const invoice = await tx.salesInvoice.findUniqueOrThrow({
+      where: { id: original.invoiceId },
+      select: { warehouseId: true, customerId: true },
+    });
+    // The credit note puts the goods back where they were sold from.
+    if (invoice.warehouseId !== device.warehouseId) {
+      throw new ConflictException({ code: 'RETURN_OTHER_WAREHOUSE' });
+    }
+    const note = await this.notes.createDraft(tx, ctx, {
+      invoiceId: original.invoiceId,
+      date,
+      reason: p.reason,
+      lines: p.lines.map((l) => ({ invoiceLineNo: l.lineNo, qty: l.qty })),
+    });
+    const built = await tx.salesCreditNote.findUniqueOrThrow({
+      where: { id: note.id },
+      select: { total: true },
+    });
+    if (compare(built.total.toFixed(), p.total) !== 0) {
+      throw new ConflictException({ code: 'TOTAL_MISMATCH' });
+    }
+    await this.notes.post(tx, ctx, note.id);
+    const reference = `POS ${device.code}-${p.seq}`;
+    const entry = await this.journal.postSystemEntry(tx, ctx, {
+      date,
+      branchId: device.branchId,
+      sourceType: 'pos.refund',
+      sourceId: id,
+      memo: reference,
+      lines: [
+        {
+          accountId: await controlAccount(tx, 'ar'),
+          debit: p.total,
+          partyType: 'customer',
+          partyId: invoice.customerId,
+          description: 'POS refund',
+        },
+        { accountId: device.cashAccountId, credit: p.total, description: 'POS refund' },
+      ],
+    });
+    await this.audit(tx, ctx, 'return', device.id, { reference, total: p.total });
+    return { originalSaleId: original.id, creditNoteId: note.id, refundEntryId: entry.id };
+  }
+
+  /** An earlier sale as a till needs it to take goods back. `number` is printed on the receipt. */
+  async returnable(tx: TenantTx, deviceId: string, number: string) {
+    const device = await tx.posDevice.findUniqueOrThrow({ where: { id: deviceId } });
+    const cut = number.lastIndexOf('-');
+    const seller = await tx.posDevice.findFirst({
+      where: { code: number.slice(0, cut) },
       select: { id: true },
     });
-    return { status: 'posted', seq: sale.seq, id };
+    const sale =
+      seller &&
+      (await tx.posSale.findFirst({
+        where: { deviceId: seller.id, seq: Number(number.slice(cut + 1)), kind: 'sale' },
+        select: { id: true, clientTxnId: true, soldAt: true, invoiceId: true },
+      }));
+    if (!sale) throw new NotFoundException({ code: 'SALE_NOT_FOUND' });
+    if (!sale.invoiceId) throw new ConflictException({ code: 'ORIGINAL_NOT_POSTED' });
+    const invoice = await tx.salesInvoice.findUniqueOrThrow({
+      where: { id: sale.invoiceId },
+      select: { warehouseId: true, lines: { orderBy: { lineNo: 'asc' } } },
+    });
+    if (invoice.warehouseId !== device.warehouseId) {
+      throw new ConflictException({ code: 'RETURN_OTHER_WAREHOUSE' });
+    }
+
+    const returned = new Map<number, string>();
+    const take = (lineNo: number, q: string) =>
+      returned.set(lineNo, add(returned.get(lineNo) ?? '0', q));
+    const credited = await tx.salesCreditNoteLine.groupBy({
+      by: ['invoiceLineNo'],
+      where: { creditNote: { invoiceId: sale.invoiceId, status: 'posted' } },
+      _sum: { qty: true },
+    });
+    for (const c of credited) take(c.invoiceLineNo, c._sum.qty?.toFixed() ?? '0');
+    // Cash already went out for these too, although they are not in the books yet.
+    const waiting = await tx.posSale.findMany({
+      where: { originalSaleId: sale.id, status: { not: 'posted' } },
+      select: { payload: true },
+    });
+    for (const w of waiting) {
+      for (const l of ReturnPayload.parse(JSON.parse(w.payload)).lines) take(l.lineNo, l.qty);
+    }
+
+    const items = await tx.item.findMany({
+      where: { id: { in: invoice.lines.map((l) => l.itemId) } },
+      select: { id: true, nameAr: true },
+    });
+    const names = new Map(items.map((i) => [i.id, i.nameAr]));
+    return {
+      txnId: sale.clientTxnId,
+      number,
+      soldAt: sale.soldAt,
+      lines: invoice.lines.map((l) => ({
+        lineNo: l.lineNo,
+        name: names.get(l.itemId) ?? '',
+        qty: l.qty.toFixed(),
+        net: l.net.toFixed(),
+        tax: l.tax.toFixed(),
+        returned: returned.get(l.lineNo) ?? '0',
+      })),
+    };
   }
 
   audit(tx: TenantTx, ctx: Ctx, action: string, entityId: string, after: object) {

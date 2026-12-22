@@ -6,7 +6,15 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
-import { add, compare, div, isZero, mul, round, roundToCurrency, sub } from '@trova/money';
+import {
+  add,
+  compare,
+  currencyDecimals,
+  isZero,
+  roundToCurrency,
+  shareOf,
+  sub,
+} from '@trova/money';
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
@@ -177,12 +185,12 @@ export class CreditNoteService implements OnModuleInit {
       });
       // A service line never moved stock.
       if (!sold) continue;
-      const lineCost = this.share(
+      const lineCost = shareOf(
         sold.totalCost.abs().toFixed(),
         l.soldQty,
         l.returnedBefore,
         l.qty,
-        (v) => round(v, 6),
+        6,
       );
       const r = await this.stock.receive(tx, ctx, {
         kind: 'return_in',
@@ -287,27 +295,12 @@ export class CreditNoteService implements OnModuleInit {
     if (doc.status !== 'draft') throw new ConflictException({ code: 'CREDIT_NOTE_NOT_DRAFT' });
   }
 
-  /**
-   * The part of an amount that belongs to `qty`, after `before` was already returned.
-   * Rounding the running total means full returns add up to the original exactly.
-   */
-  private share(
-    amount: string,
-    soldQty: string,
-    before: string,
-    qty: string,
-    rounding: (v: string) => string,
-  ): string {
-    const upTo = (q: string) => rounding(div(mul(amount, q), soldQty, 10));
-    return sub(upTo(add(before, qty)), upTo(before));
-  }
-
   private async build(tx: TenantTx, tenantId: string, input: CreditNoteInput) {
     const tenant = await tx.tenant.findUniqueOrThrow({
       where: { id: tenantId },
       select: { baseCurrency: true },
     });
-    const money = (v: string) => roundToCurrency(v, tenant.baseCurrency);
+    const scale = currencyDecimals(tenant.baseCurrency);
     const invoice = await tx.salesInvoice.findUnique({
       where: { id: input.invoiceId },
       select: {
@@ -352,8 +345,8 @@ export class CreditNoteService implements OnModuleInit {
         lineNo: i + 1,
         invoiceLineNo: l.invoiceLineNo,
         qty: l.qty,
-        net: this.share(line.net.toFixed(), soldQty, returnedBefore, l.qty, money),
-        tax: this.share(line.tax.toFixed(), soldQty, returnedBefore, l.qty, money),
+        net: shareOf(line.net.toFixed(), soldQty, returnedBefore, l.qty, scale),
+        tax: shareOf(line.tax.toFixed(), soldQty, returnedBefore, l.qty, scale),
         soldQty,
         returnedBefore,
       };
