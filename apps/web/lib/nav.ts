@@ -706,6 +706,14 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['الباقة', 'الفوترة', 'subscription', 'plan'],
   },
   {
+    id: 'data-export',
+    title: 'تنزيل البيانات',
+    href: '/settings/export',
+    group: 'settings',
+    anyOf: ['company.data.export'],
+    keywords: ['تصدير', 'نسخة', 'تحميل', 'export', 'backup'],
+  },
+  {
     id: 'audit',
     title: 'سجل التدقيق',
     href: '/settings/audit',

@@ -21,6 +21,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameAr: 'تعديل إعدادات الشركة',
     nameEn: 'Manage company settings',
   },
+  {
+    key: 'company.data.export',
+    module: 'core',
+    nameAr: 'تنزيل كل بيانات الشركة',
+    nameEn: 'Export all company data',
+  },
   { key: 'branches.view', module: 'core', nameAr: 'عرض الفروع', nameEn: 'View branches' },
   { key: 'branches.manage', module: 'core', nameAr: 'إدارة الفروع', nameEn: 'Manage branches' },
   { key: 'members.view', module: 'core', nameAr: 'عرض المستخدمين', nameEn: 'View members' },
