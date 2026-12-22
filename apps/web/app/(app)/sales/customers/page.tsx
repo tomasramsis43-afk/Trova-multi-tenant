@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
+import { ImportLink } from '../../../../components/import/import-link';
 import { MONEY } from '../../../../components/sales/amounts';
 import {
   ConfirmDialog,
@@ -135,6 +136,7 @@ export default function CustomersPage() {
         <h1>العملاء</h1>
         {manage ? (
           <div className="t-row t-push">
+            <ImportLink kind="customers" />
             <button type="button" className="t-btn t-btn-primary" onClick={() => open('new')}>
               عميل جديد
             </button>

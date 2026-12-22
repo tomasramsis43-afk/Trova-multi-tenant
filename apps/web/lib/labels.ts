@@ -21,6 +21,7 @@ export const PERIOD_STATUS: Record<FiscalPeriod['status'], { text: string; tone:
 };
 
 export const SOURCE_TYPE: Record<string, string> = {
+  manual: 'يدوي',
   year_close: 'إقفال السنة',
   reversal: 'قيد عكسي',
 };

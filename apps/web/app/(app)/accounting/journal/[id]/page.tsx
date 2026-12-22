@@ -95,7 +95,8 @@ export default function JournalEntryPage() {
   if (!entry) return error ? <Alert tone="bad" title={error} /> : <Loading />;
 
   const st = ENTRY_STATUS[entry.status];
-  const manual = !entry.sourceType;
+  const manual = !entry.sourceType || entry.sourceType === 'manual';
+  const opening = entry.purpose === 'opening';
   const totalDebit = sum(entry.lines.map((l) => l.debitBase));
   const totalCredit = sum(entry.lines.map((l) => l.creditBase));
 
@@ -113,12 +114,14 @@ export default function JournalEntryPage() {
           <span className={`t-badge ${st.tone}`}>{st.text}</span>
           {entry.status === 'draft' && manual && can(access, 'accounting.journal.create') ? (
             <>
-              <Link
-                className="t-btn t-btn-secondary"
-                href={`/accounting/journal/new?draft=${entry.id}`}
-              >
-                تعديل
-              </Link>
+              {opening ? null : (
+                <Link
+                  className="t-btn t-btn-secondary"
+                  href={`/accounting/journal/new?draft=${entry.id}`}
+                >
+                  تعديل
+                </Link>
+              )}
               <button
                 type="button"
                 className="t-btn t-btn-danger-quiet"

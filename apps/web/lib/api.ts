@@ -48,6 +48,7 @@ export function errorCode(
   if (status === 401) return { code: 'NOT_SIGNED_IN', details: {} };
   if (status === 403) return { code: 'PERMISSION_DENIED', details: {} };
   if (status === 404) return { code: 'NOT_FOUND', details: {} };
+  if (status === 413) return { code: 'FILE_TOO_LARGE', details: {} };
   if (status === 429) return { code: 'RATE_LIMITED', details: {} };
   return { code: status >= 500 ? 'SERVER_ERROR' : 'REQUEST_FAILED', details: {} };
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { ImportLink } from '../../../../components/import/import-link';
 import { Alert, Dialog, Empty, Field, Loading, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { messageFor } from '../../../../lib/errors';
@@ -153,6 +154,7 @@ export default function AccountsPage() {
         </div>
         {manage && accounts && accounts.length > 0 ? (
           <div className="t-row t-push">
+            <ImportLink kind="accounts" />
             <button type="button" className="t-btn t-btn-primary" onClick={openCreate}>
               حساب جديد
             </button>

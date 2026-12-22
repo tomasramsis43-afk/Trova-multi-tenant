@@ -28,6 +28,8 @@ export interface EntryInput {
   date: Date;
   branchId: string;
   memo?: string;
+  /** 'opening' marks the imported opening balances (imports/import.service.ts). */
+  purpose?: 'opening';
   lines: LineInput[];
 }
 
@@ -72,6 +74,7 @@ export class JournalService implements OnModuleInit {
         branchId: input.branchId,
         date: input.date,
         sourceType: 'manual',
+        purpose: input.purpose ?? 'main',
         memo: input.memo ?? null,
         createdBy: ctx.userId,
       },
@@ -127,7 +130,9 @@ export class JournalService implements OnModuleInit {
   }
 
   async replaceDraft(tx: TenantTx, ctx: Ctx, id: string, input: EntryInput): Promise<void> {
-    await this.editableDraft(tx, id);
+    const { purpose } = await this.editableDraft(tx, id);
+    // Its lines name customers and suppliers, which a manual entry cannot carry.
+    if (purpose === 'opening') throw new ConflictException({ code: 'OPENING_ENTRY_LOCKED' });
     const lines = await this.buildLines(tx, ctx.tenantId, input.lines, input.date);
     await this.checkBranch(tx, input.branchId);
     await tx.journalEntry.update({
@@ -495,11 +500,14 @@ export class JournalService implements OnModuleInit {
   // ---------- internals ----------
 
   /** Locks the entry: an edit and a submit for approval must see each other's result. */
-  private async editableDraft(tx: TenantTx, id: string): Promise<{ branchId: string }> {
+  private async editableDraft(
+    tx: TenantTx,
+    id: string,
+  ): Promise<{ branchId: string; purpose: string }> {
     await tx.$executeRaw`SELECT 1 FROM journal_entries WHERE id = ${id}::uuid FOR UPDATE`;
     const e = await tx.journalEntry.findUnique({
       where: { id },
-      select: { status: true, sourceType: true, branchId: true },
+      select: { status: true, sourceType: true, branchId: true, purpose: true },
     });
     if (!e) throw new NotFoundException({ code: 'ENTRY_NOT_FOUND' });
     if (e.status !== 'draft') throw new ConflictException({ code: 'ENTRY_NOT_DRAFT' });
@@ -508,7 +516,7 @@ export class JournalService implements OnModuleInit {
       where: { docType: JOURNAL_DOC, docId: id, status: 'pending' },
     });
     if (pending > 0) throw new ConflictException({ code: 'AWAITING_APPROVAL' });
-    return { branchId: e.branchId };
+    return { branchId: e.branchId, purpose: e.purpose };
   }
 
   private async checkBranch(tx: TenantTx, branchId: string): Promise<void> {

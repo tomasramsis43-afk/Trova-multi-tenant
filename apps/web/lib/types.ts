@@ -66,6 +66,8 @@ export interface JournalLine {
 export interface JournalEntry extends JournalRow {
   branchId: string | null;
   sourceId: string | null;
+  /** 'opening' is the imported opening balances: deleted and imported again, never edited. */
+  purpose?: string;
   postedAt: string | null;
   lines: JournalLine[];
 }
