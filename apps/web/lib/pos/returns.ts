@@ -9,9 +9,12 @@ export interface ReturnableSale {
   txnId: string;
   number: string;
   soldAt: string;
+  /** Set when one method other than cash paid for all of it. */
+  methodId?: string | null;
   lines: {
     lineNo: number;
     name: string;
+    lotCode?: string | null;
     qty: string;
     net: string;
     tax: string;
@@ -45,13 +48,19 @@ function fromDevice(sales: StoredSale[], seq: number, number: string): Returnabl
   if (!sale) return null;
   const lines = (sale.receipt as ReceiptData).lines;
   if (lines.some((l) => l.tax === undefined)) return null;
+  const { payments } = JSON.parse(sale.payload) as {
+    payments?: { methodId: string; amount: string }[];
+  };
+  const [paid] = payments ?? [];
   return {
     txnId: sale.clientTxnId,
     number,
     soldAt: sale.soldAt,
+    methodId: paid && compare(paid.amount, sale.total) === 0 ? paid.methodId : null,
     lines: lines.map((l, i) => ({
       lineNo: i + 1,
       name: l.name,
+      lotCode: l.lot ?? null,
       qty: String(l.qty),
       net: l.net,
       tax: l.tax!,
@@ -117,7 +126,7 @@ export function unitsLeft(line: ReturnableSale['lines'][number]): number {
 }
 
 export interface PricedReturn {
-  lines: { lineNo: number; name: string; qty: number; net: string; tax: string }[];
+  lines: { lineNo: number; name: string; lot?: string; qty: number; net: string; tax: string }[];
   net: string;
   tax: string;
   total: string;
@@ -137,7 +146,16 @@ export function priceReturn(
     const qty = Math.min(units[l.lineNo] ?? 0, unitsLeft(l));
     if (qty <= 0) return [];
     const part = (amount: string) => shareOf(amount, l.qty, l.returned, String(qty), scale);
-    return [{ lineNo: l.lineNo, name: l.name, qty, net: part(l.net), tax: part(l.tax) }];
+    return [
+      {
+        lineNo: l.lineNo,
+        name: l.name,
+        ...(l.lotCode ? { lot: l.lotCode } : {}),
+        qty,
+        net: part(l.net),
+        tax: part(l.tax),
+      },
+    ];
   });
   const net = add('0', ...lines.map((l) => l.net));
   const tax = add('0', ...lines.map((l) => l.tax));

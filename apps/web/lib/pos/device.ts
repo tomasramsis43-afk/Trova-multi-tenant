@@ -31,6 +31,7 @@ export interface SaleLinePayload {
   unitPrice: string;
   discount?: string;
   taxCodeId: string;
+  lotCode?: string;
 }
 
 export async function generateDeviceKeys(): Promise<DeviceKeys> {
@@ -65,12 +66,16 @@ interface DocumentInput {
 
 export interface SaleInput extends DocumentInput {
   lines: SaleLinePayload[];
+  /** Paid by other means than cash; the rest of the total is cash. */
+  payments?: { methodId: string; amount: string }[];
 }
 
-/** Goods taken back. `lineNo` counts the original sale's lines from 1; total is the cash paid out. */
+/** Goods taken back. `lineNo` counts the original sale's lines from 1; total is the money paid out. */
 export interface ReturnInput extends DocumentInput {
   originalTxnId: string;
   reason: string;
+  /** How the money went back; cash when absent. */
+  methodId?: string;
   lines: { lineNo: number; qty: string }[];
 }
 
@@ -116,7 +121,11 @@ export function signSale(keys: DeviceKeys, ctx: SaleContext, state: ChainState, 
       unitPrice: l.unitPrice,
       ...(l.discount !== undefined ? { discount: l.discount } : {}),
       taxCodeId: l.taxCodeId,
+      ...(l.lotCode !== undefined ? { lotCode: l.lotCode } : {}),
     })),
+    ...(sale.payments?.length
+      ? { payments: sale.payments.map(({ methodId, amount }) => ({ methodId, amount })) }
+      : {}),
   });
 }
 
@@ -130,6 +139,7 @@ export function signReturn(
     kind: 'return',
     originalTxnId: back.originalTxnId,
     reason: back.reason,
+    ...(back.methodId !== undefined ? { methodId: back.methodId } : {}),
     lines: back.lines.map((l) => ({ lineNo: l.lineNo, qty: l.qty })),
   });
 }

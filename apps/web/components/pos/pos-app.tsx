@@ -4,9 +4,9 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../../lib/api';
 import { messageFor } from '../../lib/errors';
-import type { CatalogItem } from '../../lib/pos/cart';
-import type { PosConfig } from '../../lib/pos/config';
+import type { PaymentMethod, PosConfig } from '../../lib/pos/config';
 import type { PinRecord } from '../../lib/pos/pin';
+import { fetchCatalog, loadCatalog, type Catalog } from '../../lib/pos/lots';
 import { openShift, type Call, type DeviceForm } from '../../lib/pos/shift';
 import { openPosStore, type PosStore } from '../../lib/pos/store';
 import { Alert, Loading } from '../ui';
@@ -32,11 +32,11 @@ type View =
   | {
       kind: 'ready';
       config: PosConfig;
-      catalog: CatalogItem[];
+      catalog: Catalog;
       pin: PinRecord;
-      catalogAt: number;
       hasShift: boolean;
       returns: boolean;
+      methods: PaymentMethod[];
     };
 
 /** Older than this, the cashier is told the prices may have changed. */
@@ -81,18 +81,21 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
     if (access && access.companyId !== saved.companyId) return setView({ kind: 'other-company' });
     if (access) {
       try {
-        await store.setMeta('catalog', await call<CatalogItem[]>('/v1/pos/catalog'));
-        await store.setMeta('catalogAt', Date.now());
+        await fetchCatalog(store, call);
       } catch {
         /* the copy on the device still works */
       }
     }
     if (access) {
       try {
-        const state = await call<{ acceptsReturns?: boolean; vatNumber?: string | null }>(
-          `/v1/pos/devices/${device.deviceId}/state`,
-        );
+        const state = await call<{
+          acceptsReturns?: boolean;
+          vatNumber?: string | null;
+          paymentMethods?: PaymentMethod[];
+        }>(`/v1/pos/devices/${device.deviceId}/state`);
         await store.setMeta('acceptsReturns', state.acceptsReturns === true);
+        // An older server sends no list, and would refuse a sale that names a method.
+        await store.setMeta('paymentMethods', state.paymentMethods ?? []);
         if (state.vatNumber !== undefined) {
           saved = { ...saved, vatNumber: state.vatNumber };
           await store.setMeta('config', saved);
@@ -105,16 +108,26 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
       kind: 'ready',
       config: saved,
       pin,
-      catalog: (await store.getMeta<CatalogItem[]>('catalog')) ?? [],
-      catalogAt: (await store.getMeta<number>('catalogAt')) ?? Date.now(),
+      catalog: await loadCatalog(store),
       hasShift: device.shiftId !== null,
       returns: (await store.getMeta<boolean>('acceptsReturns')) ?? false,
+      methods: (await store.getMeta<PaymentMethod[]>('paymentMethods')) ?? [],
     });
   }, [store, call]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  const refreshCatalog = useCallback(async () => {
+    try {
+      const catalog = await fetchCatalog(store!, call);
+      setView((v) => (v.kind === 'ready' ? { ...v, catalog } : v));
+      return true;
+    } catch {
+      return false;
+    }
+  }, [store, call]);
 
   const onRegistered = async (access: Access, form: DeviceForm) => {
     await store!.setMeta('config', {
@@ -186,7 +199,7 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
       }
       return (
         <>
-          {Date.now() - view.catalogAt > STALE_MS ? (
+          {Date.now() - view.catalog.at > STALE_MS ? (
             <p className="pos-message" role="status">
               الأسعار على الجهاز لم تتحدث منذ أكثر من 24 ساعة. اتصل بالإنترنت ثم أعد فتح الشاشة.
             </p>
@@ -194,9 +207,12 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
           <Cashier
             store={store!}
             call={call}
-            catalog={view.catalog}
+            catalog={view.catalog.items}
+            catalogSince={view.catalog.since}
             config={view.config}
             returns={view.returns}
+            methods={view.methods}
+            onRefresh={refreshCatalog}
             onShiftClosed={() => void load()}
             onLock={() => setUnlocked(false)}
           />

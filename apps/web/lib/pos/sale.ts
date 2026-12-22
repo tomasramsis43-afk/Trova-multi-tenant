@@ -9,6 +9,7 @@ export interface CartLine {
   taxCodeId: string;
   /** Percent, for example "15". */
   taxRate: string;
+  lotCode?: string;
 }
 
 export interface PricedLine {
@@ -17,6 +18,7 @@ export interface PricedLine {
   unitPrice: string;
   discount?: string;
   taxCodeId: string;
+  lotCode?: string;
   net: string;
   tax: string;
 }
@@ -54,6 +56,7 @@ export function priceSale(lines: CartLine[], currency: string): PricedSale {
       unitPrice: l.unitPrice,
       ...(compare(discount, '0') > 0 ? { discount } : {}),
       taxCodeId: l.taxCodeId,
+      ...(l.lotCode !== undefined ? { lotCode: l.lotCode } : {}),
       net,
       tax,
     };
