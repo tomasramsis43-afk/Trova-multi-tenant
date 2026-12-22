@@ -147,6 +147,16 @@ function OrderView() {
           ['التاريخ', doc.date],
           ['صالح حتى', doc.validUntil],
         ]}
+        print={{
+          title: meta.one,
+          number: doc.number ?? null,
+          warning:
+            doc.status === 'confirmed' || doc.status === 'converted'
+              ? null
+              : doc.status === 'cancelled'
+                ? 'مستند ملغى'
+                : 'مستند غير مؤكد',
+        }}
       />
       {asking === 'confirm' ? (
         <ConfirmDialog

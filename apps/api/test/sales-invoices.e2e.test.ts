@@ -472,6 +472,32 @@ describe('receipt reversal and advances', () => {
   });
 });
 
+describe('print header', () => {
+  it("gives the seller's details to sales users only, for their own company", async () => {
+    const a = await company();
+    const b = await company();
+    await send(a.o.s, 'patch', '/v1/company', { vatNumber: '300000000000003' }).expect(200);
+    const auditor = await join(a.o.s, 'print-audit@example.com', a.o.roles.auditor!);
+    const res = await get(auditor, '/v1/sales/print-header').expect(200);
+    expect(res.body).toEqual({
+      legalName: expect.any(String),
+      tradeName: null,
+      vatNumber: '300000000000003',
+      crNumber: null,
+    });
+    const other = await get(b.o.s, '/v1/sales/print-header').expect(200);
+    expect(other.body.vatNumber).toBeNull();
+    const role = await send(a.o.s, 'post', '/v1/roles', {
+      key: 'store_only',
+      nameAr: 'مخزن',
+      nameEn: 'Store',
+      permissions: ['inventory.items.view'],
+    }).expect(201);
+    const keeper = await join(a.o.s, 'print-store@example.com', role.body.id);
+    await get(keeper, '/v1/sales/print-header').expect(403);
+  });
+});
+
 describe('quotes and sales orders', () => {
   it('quote to order to invoice, each step once, and stock moves only at posting', async () => {
     const c = await setup();

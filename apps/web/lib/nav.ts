@@ -191,6 +191,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['صنف', 'منتج', 'باركود', 'items'],
   },
   {
+    id: 'labels',
+    title: 'ملصقات الباركود',
+    href: '/inventory/labels',
+    group: 'inventory',
+    anyOf: ['inventory.items.view'],
+    module: 'inventory',
+    keywords: ['ملصق', 'طباعة', 'label'],
+  },
+  {
     id: 'warehouses',
     title: 'المستودعات',
     href: '/inventory/warehouses',
