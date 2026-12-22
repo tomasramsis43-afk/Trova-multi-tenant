@@ -23,6 +23,7 @@ import {
   type Invoice,
   type Item,
 } from '../../../../../components/sales/data';
+import { A4Document } from '../../../../../components/print/a4-document';
 import { Alert, Loading } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
 import { formatDate } from '../../../../../lib/format';
@@ -160,6 +161,28 @@ export default function CreditNotePage() {
           </table>
         </div>
       </section>
+      <A4Document
+        title="إشعار دائن"
+        number={note.number ?? null}
+        warning={note.status === 'posted' ? null : 'مستند غير مرحّل — ليس إشعارًا دائنًا'}
+        dates={[['التاريخ', note.date]]}
+        customer={customers.byId.get(note.customerId) ?? null}
+        lines={note.lines.map((l) => {
+          const sold = invoice.lines.find((x) => x.lineNo === l.invoiceLineNo);
+          return {
+            key: l.lineNo,
+            name: sold?.description ?? itemLabel(items.byId.get(sold?.itemId ?? '')),
+            qty: l.qty,
+            unitPrice: null,
+            discount: null,
+            net: l.net,
+            tax: l.tax,
+            taxRate: sold?.taxRate ?? null,
+          };
+        })}
+        totals={note}
+        notes={[`على الفاتورة ${invoice.number ?? ''} — السبب: ${note.reason}`]}
+      />
       {asking === 'post' ? (
         <ConfirmDialog
           title="ترحيل الإشعار"

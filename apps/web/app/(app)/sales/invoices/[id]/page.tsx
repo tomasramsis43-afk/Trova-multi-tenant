@@ -142,6 +142,11 @@ export default function InvoicePage() {
           ['التاريخ', invoice.date],
           ['الاستحقاق', invoice.dueDate],
         ]}
+        print={{
+          title: 'فاتورة مبيعات',
+          number: invoice.number ?? null,
+          warning: invoice.status === 'posted' ? null : 'مستند غير مرحّل — ليس فاتورة',
+        }}
       />
       {notes.length ? (
         <section className="t-panel">
