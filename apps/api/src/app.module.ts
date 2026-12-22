@@ -15,6 +15,7 @@ import { InventoryModule } from './inventory/inventory.module.js';
 import { EInvoicingModule } from './e-invoicing/e-invoicing.module.js';
 import { FixedAssetsModule } from './fixed-assets/fixed-assets.module.js';
 import { PosModule } from './pos/pos.module.js';
+import { ProjectsModule } from './projects/projects.module.js';
 import { PurchasesModule } from './purchases/purchases.module.js';
 import { SalesModule } from './sales/sales.module.js';
 import { SupportModule } from './support/support.module.js';
@@ -41,6 +42,7 @@ export class AppModule {
         EInvoicingModule,
         FixedAssetsModule,
         HrModule,
+        ProjectsModule,
         ImportsModule,
         SupportModule,
         PlatformModule,

@@ -9,6 +9,7 @@ import { add, compare, isZero, roundToCurrency, sub } from '@trova/money';
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { writeAudit } from '../common/audit.js';
 import { StockService, type StockCtx } from '../inventory/stock.service.js';
+import { tagProject } from '../projects/project-link.js';
 import { controlAccount, costAdjustmentLines, nextSalesNumber } from '../sales/posting.js';
 import { orderProgress, shareOfRest } from './order-matching.js';
 
@@ -232,6 +233,11 @@ export class GoodsReceiptService {
           : { accountId, debit: sub('0', variance) },
       );
     }
+    const order = await tx.purchaseOrder.findUniqueOrThrow({
+      where: { id: doc.orderId },
+      select: { projectId: true },
+    });
+    await tagProject(tx, lines, order.projectId);
     const entry = lines.length
       ? await this.journal.postSystemEntry(tx, ctx, {
           date: input.date,

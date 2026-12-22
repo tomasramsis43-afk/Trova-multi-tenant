@@ -1,11 +1,13 @@
 'use client';
 
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { add, compare, div, mul, roundToCurrency, sub } from '@trova/money';
 import { Alert, Field, SelectField } from '../ui';
 import { api } from '../../lib/api';
 import { today } from '../../lib/ledger';
 import { useSession } from '../../lib/session';
+import { canPickProject, type ProjectRef } from '../projects/data';
+import { ProjectSelect } from '../projects/project-select';
 import { Pending, errorText, grid, isPrice, isQty, money, useLoad } from './common';
 import type { Billable, Invoice, Item, Named, Order, Supplier, TaxCode } from './types';
 
@@ -62,6 +64,7 @@ export function InvoiceEditor({
   kind = 'invoice',
   draft,
   billing = null,
+  newProjectId = null,
   onDone,
   onCancel,
 }: {
@@ -69,10 +72,13 @@ export function InvoiceEditor({
   draft: Invoice | Order | null;
   /** Starts a new invoice from what this order received. */
   billing?: Billable | null;
+  /** ?project= on a new document. */
+  newProjectId?: string | null;
   onDone: (id: string) => void;
   onCancel: () => void;
 }) {
-  const currency = useSession().access.company.baseCurrency;
+  const { access } = useSession();
+  const currency = access.company.baseCurrency;
   const ordering = kind === 'order';
   const orderId = billing?.orderId ?? (draft && 'orderId' in draft ? draft.orderId : null);
   const path = ordering ? '/v1/purchases/orders' : '/v1/purchases/invoices';
@@ -95,6 +101,30 @@ export function InvoiceEditor({
     draft && 'expectedDate' in draft ? (draft.expectedDate ?? '') : '',
   );
   const [memo, setMemo] = useState(draft?.memo ?? '');
+  /** Null: never had one and none was picked, so nothing is said about it. */
+  const [projectId, setProjectId] = useState<string | null>(
+    draft ? (draft.projectId ?? '') : newProjectId,
+  );
+  const [project, setProject] = useState<ProjectRef | null>(draft?.project ?? null);
+  const picks = canPickProject(access);
+  // A new invoice for an order starts on the order's project.
+  const billed = !draft && billing && picks ? billing.orderId : null;
+  useEffect(() => {
+    if (!billed) return;
+    let stop = false;
+    api<Order>(`/v1/purchases/orders/${billed}`).then(
+      (o) => {
+        if (stop || !o.projectId) return;
+        setProject(o.project ?? null);
+        setProjectId((v) => v ?? o.projectId!);
+      },
+      // Not allowed to read the order: the server still copies its project.
+      () => undefined,
+    );
+    return () => {
+      stop = true;
+    };
+  }, [billed]);
   const [found, setFound] = useState<Item[]>([]);
   const [lines, setLines] = useState<Line[]>(() => {
     if (billing) {
@@ -179,6 +209,8 @@ export function InvoiceEditor({
     setError(null);
     const body = {
       supplierId,
+      // Without the right to pick, the server keeps the link it has.
+      ...(picks && projectId !== null ? { projectId: projectId || null } : {}),
       ...(ordering
         ? { expectedDate: expectedDate || undefined }
         : { supplierRef: supplierRef.trim(), orderId: orderId ?? undefined }),
@@ -292,6 +324,7 @@ export function InvoiceEditor({
               onChange={(e) => setExpectedDate(e.target.value)}
             />
           ) : null}
+          <ProjectSelect value={projectId ?? ''} current={project} onChange={setProjectId} />
           <Field
             label="البيان"
             value={memo}

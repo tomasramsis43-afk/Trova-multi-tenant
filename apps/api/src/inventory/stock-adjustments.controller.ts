@@ -25,6 +25,7 @@ import {
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { projectRef, requireProjectAccess } from '../projects/project-link.js';
 import { StockAdjustmentService, type AdjustmentInput } from './stock-adjustment.service.js';
 
 const signedQty = z.string().regex(/^-?\d{1,16}(\.\d{1,4})?$/);
@@ -36,6 +37,7 @@ const AdjustmentBody = z.strictObject({
   date: DateOnly,
   offsetAccountId: z.string().uuid(),
   memo: z.string().trim().max(500).optional(),
+  projectId: z.string().uuid().nullable().optional(),
   lines: z
     .array(
       z.strictObject({
@@ -82,6 +84,7 @@ export class StockAdjustmentsController {
       date: toDate(body.date),
       offsetAccountId: body.offsetAccountId,
       memo: body.memo,
+      projectId: body.projectId,
       lines: body.lines.map(({ expiryDate, ...l }) => ({
         ...l,
         ...(expiryDate ? { expiryDate: toDate(expiryDate) } : {}),
@@ -123,8 +126,8 @@ export class StockAdjustmentsController {
   @Get(':id')
   @RequirePermission('inventory.adjustments.view')
   async one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    const d = await this.inTenant(req, (tx) =>
-      tx.stockAdjustment.findUnique({
+    const d = await this.inTenant(req, async (tx) => {
+      const found = await tx.stockAdjustment.findUnique({
         where: { id },
         select: {
           id: true,
@@ -138,6 +141,7 @@ export class StockAdjustmentsController {
           memo: true,
           journalEntryId: true,
           postedAt: true,
+          projectId: true,
           lines: {
             select: {
               lineNo: true,
@@ -150,8 +154,9 @@ export class StockAdjustmentsController {
             orderBy: { lineNo: 'asc' },
           },
         },
-      }),
-    );
+      });
+      return found && { ...found, project: await projectRef(tx, found.projectId) };
+    });
     if (!d) throw new NotFoundException({ code: 'ADJUSTMENT_NOT_FOUND' });
     return {
       ...d,
@@ -172,6 +177,7 @@ export class StockAdjustmentsController {
     @Req() req: AuthzRequest,
     @Body(new ZodPipe(AdjustmentBody)) body: z.infer<typeof AdjustmentBody>,
   ) {
+    requireProjectAccess(req, body.projectId);
     return this.inTenant(req, (tx) =>
       this.adjustments.createDraft(tx, this.ctx(req), this.input(body)),
     );
@@ -184,6 +190,7 @@ export class StockAdjustmentsController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(AdjustmentBody)) body: z.infer<typeof AdjustmentBody>,
   ): Promise<{ id: string }> {
+    requireProjectAccess(req, body.projectId);
     await this.inTenant(req, (tx) =>
       this.adjustments.replaceDraft(tx, this.ctx(req), id, this.input(body)),
     );

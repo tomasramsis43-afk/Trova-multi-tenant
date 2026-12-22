@@ -26,6 +26,7 @@ import {
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { projectRef, requireProjectAccess } from '../projects/project-link.js';
 import { PurchaseInvoiceService, type PurchaseInput } from './purchase-invoice.service.js';
 
 const qty = z.string().regex(/^\d{1,12}(\.\d{1,4})?$/);
@@ -38,6 +39,7 @@ const InvoiceBody = z.strictObject({
   date: DateOnly,
   orderId: z.string().uuid().optional(),
   memo: z.string().trim().max(500).optional(),
+  projectId: z.string().uuid().nullable().optional(),
   lines: z
     .array(
       z.strictObject({
@@ -138,8 +140,8 @@ export class PurchaseInvoicesController {
   @Get(':id')
   @RequirePermission('purchases.invoices.view')
   async one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    const d = await this.inTenant(req, (tx) =>
-      tx.purchaseInvoice.findUnique({
+    const d = await this.inTenant(req, async (tx) => {
+      const found = await tx.purchaseInvoice.findUnique({
         where: { id },
         select: {
           id: true,
@@ -158,6 +160,7 @@ export class PurchaseInvoicesController {
           total: true,
           journalEntryId: true,
           postedAt: true,
+          projectId: true,
           lines: {
             select: {
               lineNo: true,
@@ -179,8 +182,9 @@ export class PurchaseInvoicesController {
             orderBy: { lineNo: 'asc' },
           },
         },
-      }),
-    );
+      });
+      return found && { ...found, project: await projectRef(tx, found.projectId) };
+    });
     if (!d) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
     return {
       ...d,
@@ -210,6 +214,7 @@ export class PurchaseInvoicesController {
     @Req() req: AuthzRequest,
     @Body(new ZodPipe(InvoiceBody)) body: z.infer<typeof InvoiceBody>,
   ) {
+    requireProjectAccess(req, body.projectId);
     return this.inTenant(req, (tx) =>
       this.invoices.createDraft(tx, this.ctx(req), this.input(body)),
     ).catch(supplierRefTaken);
@@ -222,6 +227,7 @@ export class PurchaseInvoicesController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(InvoiceBody)) body: z.infer<typeof InvoiceBody>,
   ): Promise<{ id: string }> {
+    requireProjectAccess(req, body.projectId);
     await this.inTenant(req, (tx) =>
       this.invoices.replaceDraft(tx, this.ctx(req), id, this.input(body)),
     ).catch(supplierRefTaken);

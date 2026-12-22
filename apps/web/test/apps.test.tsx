@@ -110,6 +110,7 @@ describe('the catalogue', () => {
       'fixed_assets',
       'hr',
       'payroll',
+      'projects',
     ]);
     const pay = toggleApp(new Set(), 'payroll');
     expect([...pay.next].sort()).toEqual(['accounting', 'hr', 'payroll']);
@@ -199,6 +200,7 @@ describe('creating a company', () => {
       'crm',
       'e_invoicing',
       'inventory',
+      'projects',
       'sales',
     ]);
   });

@@ -300,6 +300,27 @@ body {
   z-index: 2;
 }
 
+/* Projects: a task card opens a dialog, and a budget bar that went over */
+.t-app button.t-lead {
+  border: 0;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.t-app button.t-lead[draggable='true'] {
+  cursor: grab;
+}
+.t-meter.is-bad i {
+  background: var(--bad);
+}
+/* Eleven modules: below a wide screen the dock's search keeps its icon only. */
+@media (max-width: 1180px) {
+  .t-dock-search span,
+  .t-dock-search .t-kbd {
+    display: none;
+  }
+}
+
 /* CRM: the stage board, and an opportunity's own page */
 .t-board {
   display: grid;

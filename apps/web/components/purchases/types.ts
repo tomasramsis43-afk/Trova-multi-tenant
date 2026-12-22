@@ -1,3 +1,4 @@
+import type { ProjectRef } from '../projects/data';
 export interface Supplier {
   id: string;
   code: string;
@@ -39,6 +40,8 @@ export interface InvoiceLine {
   receivedValue: string | null;
 }
 export interface Invoice extends InvoiceRow {
+  projectId?: string | null;
+  project?: ProjectRef | null;
   orderId: string | null;
   branchId: string;
   warehouseId: string;
@@ -138,6 +141,8 @@ export interface OrderLine {
   billedQty: string;
 }
 export interface Order {
+  projectId?: string | null;
+  project?: ProjectRef | null;
   id: string;
   number: string | null;
   status: OrderStatus;

@@ -14,6 +14,7 @@ import {
   money,
   useLoad,
 } from '../../../../components/purchases/common';
+import { ProjectLink } from '../../../../components/projects/project-select';
 import { InvoiceEditor } from '../../../../components/purchases/invoice-editor';
 import type {
   InvoiceRow,
@@ -28,7 +29,10 @@ import { formatDate } from '../../../../lib/format';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 
-type View = { kind: 'list' } | { kind: 'edit'; draft: Order | null } | { kind: 'show'; id: string };
+type View =
+  | { kind: 'list' }
+  | { kind: 'edit'; draft: Order | null; project?: string }
+  | { kind: 'show'; id: string };
 
 const PART: Record<OrderPart, { text: string; tone: string }> = {
   none: { text: 'لا', tone: '' },
@@ -39,8 +43,16 @@ const PART: Record<OrderPart, { text: string; tone: string }> = {
 function Orders() {
   const { access } = useSession();
   const currency = access.company.baseCurrency;
-  const linked = useSearchParams().get('id');
-  const [view, setView] = useState<View>(linked ? { kind: 'show', id: linked } : { kind: 'list' });
+  const params = useSearchParams();
+  const [view, setView] = useState<View>(() => {
+    const id = params.get('id');
+    const project = params.get('project');
+    if (id) return { kind: 'show', id };
+    if (project && can(access, 'purchases.orders.create')) {
+      return { kind: 'edit', draft: null, project };
+    }
+    return { kind: 'list' };
+  });
   const [notice, setNotice] = useState<string | null>(null);
   const [status, setStatus] = useState('');
   const list = useLoad(
@@ -58,6 +70,7 @@ function Orders() {
       <InvoiceEditor
         kind="order"
         draft={view.draft}
+        newProjectId={view.project}
         onCancel={back}
         onDone={(id) => {
           setNotice('حُفظت المسودة. أكّد الأمر ليصبح جاهزًا للاستلام.');
@@ -326,6 +339,7 @@ function OrderView({
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
       {notice ? <Alert tone="info" title={notice} /> : null}
+      <ProjectLink project={d?.project} />
       {!d ? (
         <Pending error={doc.error} retry={doc.reload} />
       ) : (

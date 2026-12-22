@@ -6,8 +6,12 @@ import { DocEditor } from '../../../../../components/sales/doc-editor';
 import { Loading } from '../../../../../components/ui';
 
 function Editor() {
-  const edit = useSearchParams().get('edit');
-  return <DocEditor key={edit ?? 'new'} kind="invoice" editId={edit} />;
+  const params = useSearchParams();
+  const edit = params.get('edit');
+  const project = edit ? null : params.get('project');
+  return (
+    <DocEditor key={edit ?? project ?? 'new'} kind="invoice" editId={edit} newProjectId={project} />
+  );
 }
 
 export default function NewInvoicePage() {

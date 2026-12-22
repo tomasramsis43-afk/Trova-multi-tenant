@@ -16,6 +16,7 @@ import {
   type Warehouse,
   inventoryMessage,
 } from '../../../../../components/inventory/common';
+import { ProjectLink } from '../../../../../components/projects/project-select';
 import { Alert, Loading } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
 import { formatAmount, formatDate, formatDateTime } from '../../../../../lib/format';
@@ -123,6 +124,7 @@ export default function AdjustmentPage() {
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
       {notice ? <Alert tone="info" title={notice} /> : null}
+      <ProjectLink project={d.project} />
       {d.status === 'pending_approval' ? (
         <Alert tone="info" title="بانتظار الموافقة قبل الترحيل." />
       ) : null}

@@ -11,7 +11,7 @@ import { ENTRY_STATUS, SOURCE_TYPE } from '../../../../../lib/labels';
 import { isPositive, sum, today } from '../../../../../lib/ledger';
 import { can } from '../../../../../lib/nav';
 import { useSession } from '../../../../../lib/session';
-import type { Account, JournalEntry } from '../../../../../lib/types';
+import type { Account, CostCenter, JournalEntry } from '../../../../../lib/types';
 
 export default function JournalEntryPage() {
   const { id } = useParams<{ id: string }>();
@@ -19,6 +19,7 @@ export default function JournalEntryPage() {
   const { access } = useSession();
   const [entry, setEntry] = useState<JournalEntry | null>(null);
   const [accounts, setAccounts] = useState<Map<string, Account>>(new Map());
+  const [centers, setCenters] = useState<Map<string, CostCenter>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -28,12 +29,14 @@ export default function JournalEntryPage() {
 
   const load = useCallback(async () => {
     try {
-      const [e, a] = await Promise.all([
+      const [e, a, cc] = await Promise.all([
         api<JournalEntry>(`/v1/accounting/journal/${id}`),
         api<Account[]>('/v1/accounting/accounts').catch(() => [] as Account[]),
+        api<CostCenter[]>('/v1/accounting/cost-centers').catch(() => [] as CostCenter[]),
       ]);
       setEntry(e);
       setAccounts(new Map(a.map((x) => [x.id, x])));
+      setCenters(new Map(cc.map((x) => [x.id, x])));
       setError(null);
     } catch (err) {
       setError(messageFor(err));
@@ -99,6 +102,11 @@ export default function JournalEntryPage() {
   const opening = entry.purpose === 'opening';
   const totalDebit = sum(entry.lines.map((l) => l.debitBase));
   const totalCredit = sum(entry.lines.map((l) => l.creditBase));
+  const charged = entry.lines.some((l) => l.costCenterId);
+  const centerName = (id: string) => {
+    const c = centers.get(id);
+    return c ? `${c.code} ${c.nameAr}` : 'مركز تكلفة';
+  };
 
   return (
     <>
@@ -159,6 +167,7 @@ export default function JournalEntryPage() {
               <tr>
                 <th>#</th>
                 <th>الحساب</th>
+                {charged ? <th>مركز التكلفة</th> : null}
                 <th>الوصف</th>
                 <th className="n">مدين</th>
                 <th className="n">دائن</th>
@@ -180,6 +189,7 @@ export default function JournalEntryPage() {
                         l.accountId
                       )}
                     </td>
+                    {charged ? <td>{l.costCenterId ? centerName(l.costCenterId) : ''}</td> : null}
                     <td>
                       {l.description ?? ''}
                       {foreign ? (
@@ -201,7 +211,7 @@ export default function JournalEntryPage() {
             </tbody>
             <tfoot>
               <tr>
-                <td colSpan={3}>الإجمالي</td>
+                <td colSpan={charged ? 4 : 3}>الإجمالي</td>
                 <td className="n t-num">{formatAmount(totalDebit)}</td>
                 <td className="n t-num">{formatAmount(totalCredit)}</td>
               </tr>

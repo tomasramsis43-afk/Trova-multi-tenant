@@ -29,6 +29,7 @@ import {
 import { ZodPipe } from '../common/zod.pipe.js';
 import { expectLeadFor } from '../crm/quote-link.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { projectRef, requireProjectAccess } from '../projects/project-link.js';
 import { SalesOrderService, type OrderInput, type OrderKind } from './sales-order.service.js';
 
 const OrderBody = z.strictObject({
@@ -37,6 +38,7 @@ const OrderBody = z.strictObject({
   date: DateOnly,
   validUntil: DateOnly.optional(),
   memo: z.string().trim().max(500).optional(),
+  projectId: z.string().uuid().nullable().optional(),
   lines: z
     .array(
       z.strictObject({
@@ -128,12 +130,13 @@ function controllerFor(path: string, kind: OrderKind): Type<unknown> {
     @Get(':id')
     @RequirePermission('sales.invoices.view')
     async one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-      const d = await this.inTenant(req, (tx) =>
-        tx.salesOrder.findFirst({
+      const d = await this.inTenant(req, async (tx) => {
+        const found = await tx.salesOrder.findFirst({
           where: { id, kind },
           include: { lines: { orderBy: { lineNo: 'asc' } } },
-        }),
-      );
+        });
+        return found && { ...found, project: await projectRef(tx, found.projectId) };
+      });
       if (!d) throw new NotFoundException({ code: 'DOCUMENT_NOT_FOUND' });
       const doc: Omit<typeof d, 'tenantId'> & { tenantId?: string } = { ...d };
       delete doc.tenantId;
@@ -164,6 +167,7 @@ function controllerFor(path: string, kind: OrderKind): Type<unknown> {
       @Body(new ZodPipe(CreateBody)) body: z.infer<typeof CreateBody>,
     ) {
       const { leadId, ...order } = body;
+      requireProjectAccess(req, order.projectId);
       if (!leadId) {
         return this.inTenant(req, (tx) =>
           this.orders.createDraft(tx, this.ctx(req), kind, this.input(order)),
@@ -190,6 +194,7 @@ function controllerFor(path: string, kind: OrderKind): Type<unknown> {
       @Param('id', new ParseUUIDPipe()) id: string,
       @Body(new ZodPipe(OrderBody)) body: z.infer<typeof OrderBody>,
     ) {
+      requireProjectAccess(req, body.projectId);
       await this.inTenant(req, (tx) =>
         this.orders.replaceDraft(tx, this.ctx(req), kind, id, this.input(body)),
       );

@@ -14,6 +14,7 @@ import {
 } from '../../../../../components/sales/common';
 import type { Invoice, ListRow, OpenInvoice } from '../../../../../components/sales/data';
 import { DocSheet } from '../../../../../components/sales/doc-sheet';
+import { ProjectLink } from '../../../../../components/projects/project-select';
 import { printed } from '../../../../../components/e-invoicing/data';
 import { EInvoicePanel } from '../../../../../components/e-invoicing/panel';
 import { Alert, Loading } from '../../../../../components/ui';
@@ -136,6 +137,7 @@ export default function InvoicePage() {
           لا يمكن تعديلها. أنشئ فاتورة جديدة.
         </Alert>
       ) : null}
+      <ProjectLink project={invoice.project} />
       <DocSheet
         customerId={invoice.customerId}
         lines={invoice.lines}

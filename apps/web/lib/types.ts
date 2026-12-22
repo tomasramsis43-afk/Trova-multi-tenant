@@ -63,6 +63,14 @@ export interface JournalLine {
   description: string | null;
 }
 
+export interface CostCenter {
+  id: string;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  isActive: boolean;
+}
+
 export interface JournalEntry extends JournalRow {
   branchId: string | null;
   sourceId: string | null;

@@ -149,9 +149,8 @@ export const APP_GROUPS: readonly AppGroup[] = [
       {
         key: 'projects',
         name: 'المشاريع',
-        hint: 'المهام وتكلفة كل مشروع',
+        hint: 'المهام والساعات وتكلفة كل مشروع وربحه',
         icon: 'board',
-        soon: true,
       },
     ],
   },
@@ -276,8 +275,8 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
   {
     title: 'المقاولات والعقارات',
     items: [
-      industry('contracting', 'مقاولات', [...TRADE, 'payroll'], ['projects']),
-      industry('engineering', 'مكتب هندسي', [...SERVICE, 'crm'], ['projects']),
+      industry('contracting', 'مقاولات', [...TRADE, 'payroll', 'projects']),
+      industry('engineering', 'مكتب هندسي', [...SERVICE, 'crm', 'projects']),
       industry(
         'real_estate',
         'إدارة أو تسويق عقارات',
@@ -297,11 +296,11 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
   {
     title: 'الخدمات',
     items: [
-      industry('consulting', 'محاسبة أو استشارات', [...SERVICE, 'crm'], ['projects']),
-      industry('law', 'محاماة', [...SERVICE, 'crm'], ['projects']),
-      industry('agency', 'تسويق أو تصميم', [...SERVICE, 'crm'], ['projects', 'marketing']),
+      industry('consulting', 'محاسبة أو استشارات', [...SERVICE, 'crm', 'projects']),
+      industry('law', 'محاماة', [...SERVICE, 'crm', 'projects']),
+      industry('agency', 'تسويق أو تصميم', [...SERVICE, 'crm', 'projects'], ['marketing']),
       industry('field_service', 'صيانة ونظافة', [...SERVICE, 'purchases', 'hr'], ['maintenance']),
-      industry('nonprofit', 'جمعية غير ربحية', ['purchases', 'fixed_assets', 'hr'], ['projects']),
+      industry('nonprofit', 'جمعية غير ربحية', ['purchases', 'fixed_assets', 'hr', 'projects']),
       industry(
         'other',
         'نشاط آخر',

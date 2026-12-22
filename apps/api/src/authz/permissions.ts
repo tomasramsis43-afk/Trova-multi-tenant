@@ -377,6 +377,42 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Payroll accounts',
   },
   {
+    key: 'projects.projects.view',
+    module: 'projects',
+    nameAr: 'عرض المشاريع والمهام',
+    nameEn: 'View projects and tasks',
+  },
+  {
+    key: 'projects.projects.manage',
+    module: 'projects',
+    nameAr: 'إنشاء المشاريع وتعديلها',
+    nameEn: 'Create and edit projects',
+  },
+  {
+    key: 'projects.tasks.manage',
+    module: 'projects',
+    nameAr: 'إدارة المهام',
+    nameEn: 'Manage tasks',
+  },
+  {
+    key: 'projects.time.log',
+    module: 'projects',
+    nameAr: 'تسجيل ساعات عملي',
+    nameEn: 'Log my own hours',
+  },
+  {
+    key: 'projects.time.manage',
+    module: 'projects',
+    nameAr: 'تعديل ساعات الفريق',
+    nameEn: "Edit the team's hours",
+  },
+  {
+    key: 'projects.finance.view',
+    module: 'projects',
+    nameAr: 'عرض قيمة المشروع وتكلفته وربحه',
+    nameEn: 'View project value, cost and profit',
+  },
+  {
     key: 'pos.devices.manage',
     module: 'pos',
     nameAr: 'إدارة أجهزة نقاط البيع',
