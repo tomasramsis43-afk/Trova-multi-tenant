@@ -8,6 +8,7 @@ import {
 import type { TenantTx } from '@trova/db';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
+import { winLead } from '../crm/quote-link.js';
 import type { StockCtx } from '../inventory/stock.service.js';
 import { nextSalesNumber } from './posting.js';
 import { SalesInvoiceService, type InvoiceInput } from './sales-invoice.service.js';
@@ -44,11 +45,11 @@ export class SalesOrderService implements OnModuleInit {
     ctx: StockCtx,
     kind: OrderKind,
     input: OrderInput,
-    sourceId?: string,
+    link: { sourceId?: string; leadId?: string } = {},
   ): Promise<{ id: string }> {
     const { header, lines } = await this.build(tx, ctx.tenantId, input);
     const doc = await tx.salesOrder.create({
-      data: { ...header, kind, sourceId, tenantId: ctx.tenantId, createdBy: ctx.userId },
+      data: { ...header, ...link, kind, tenantId: ctx.tenantId, createdBy: ctx.userId },
       select: { id: true },
     });
     await tx.salesOrderLine.createMany({
@@ -64,7 +65,10 @@ export class SalesOrderService implements OnModuleInit {
     id: string,
     input: OrderInput,
   ): Promise<void> {
-    await this.expect(tx, kind, id, 'draft');
+    const old = await this.expect(tx, kind, id, 'draft');
+    if (old.leadId && old.customerId !== input.customerId) {
+      throw new ConflictException({ code: 'LEAD_CUSTOMER_MISMATCH' });
+    }
     const { header, lines } = await this.build(tx, ctx.tenantId, input);
     await tx.salesOrder.update({ where: { id }, data: header, select: { id: true } });
     await tx.salesOrderLine.deleteMany({ where: { orderId: id } });
@@ -109,8 +113,11 @@ export class SalesOrderService implements OnModuleInit {
     if (quote.validUntil && date > quote.validUntil) {
       throw new ConflictException({ code: 'QUOTE_EXPIRED' });
     }
-    const order = await this.createDraft(tx, ctx, 'order', this.asInput(quote, date), id);
+    const order = await this.createDraft(tx, ctx, 'order', this.asInput(quote, date), {
+      sourceId: id,
+    });
     await this.setStatus(tx, id, 'converted');
+    if (quote.leadId) await winLead(tx, ctx, quote.leadId);
     await this.audit(tx, ctx, id, 'sales.quote.convert', { orderId: order.id });
     return order;
   }

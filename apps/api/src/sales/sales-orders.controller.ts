@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -24,6 +25,7 @@ import {
   type AuthzRequest,
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
+import { expectLeadFor } from '../crm/quote-link.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { SalesOrderService, type OrderInput, type OrderKind } from './sales-order.service.js';
 
@@ -51,6 +53,8 @@ const OrderBody = z.strictObject({
     .min(1)
     .max(500),
 });
+/** Only a new quote names its opportunity; editing the draft leaves the link as it is. */
+const CreateBody = OrderBody.extend({ leadId: z.string().uuid().optional() });
 const DateBody = z.strictObject({ date: DateOnly });
 const ListQuery = z.strictObject({
   status: z
@@ -155,11 +159,19 @@ function controllerFor(path: string, kind: OrderKind): Type<unknown> {
     @RequirePermission('sales.invoices.create')
     async create(
       @Req() req: AuthzRequest,
-      @Body(new ZodPipe(OrderBody)) body: z.infer<typeof OrderBody>,
+      @Body(new ZodPipe(CreateBody)) body: z.infer<typeof CreateBody>,
     ) {
-      return this.inTenant(req, (tx) =>
-        this.orders.createDraft(tx, this.ctx(req), kind, this.input(body)),
-      );
+      const { leadId, ...order } = body;
+      if (!leadId) {
+        return this.inTenant(req, (tx) =>
+          this.orders.createDraft(tx, this.ctx(req), kind, this.input(order)),
+        );
+      }
+      if (kind !== 'quote') throw new BadRequestException({ code: 'LEAD_NEEDS_A_QUOTE' });
+      return this.inTenant(req, async (tx) => {
+        await expectLeadFor(tx, leadId, order.customerId);
+        return this.orders.createDraft(tx, this.ctx(req), kind, this.input(order), { leadId });
+      });
     }
 
     @Put(':id')

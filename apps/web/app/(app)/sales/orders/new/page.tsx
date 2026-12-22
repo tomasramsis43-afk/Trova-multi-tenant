@@ -9,7 +9,8 @@ function Editor() {
   const params = useSearchParams();
   const edit = params.get('edit');
   const kind = params.get('kind') === 'order' ? 'order' : 'quote';
-  return <DocEditor key={`${kind}${edit ?? ''}`} kind={kind} editId={edit} />;
+  const lead = kind === 'quote' && !edit ? params.get('lead') : null;
+  return <DocEditor key={`${kind}${edit ?? lead ?? ''}`} kind={kind} editId={edit} leadId={lead} />;
 }
 
 export default function NewOrderPage() {
