@@ -284,8 +284,8 @@ export function SalesPanel({ codes, manage }: { codes: Codes; manage: boolean })
           onClose={() => setApproving(null)}
         >
           {approving.kind === 'return'
-            ? 'وصل هذا المرتجع بعد إيقاف جهازه. تأكد أن البضاعة رجعت وأن المبلغ دُفع للعميل، فالترحيل يصدر إشعارًا دائنًا ويخصم النقدية ويعيد الكمية للمخزون.'
-            : 'وصلت هذه البيعة بعد إيقاف جهازها. تأكد أنها بيعة حقيقية وأن نقديتها في الصندوق، فالترحيل يصدر فاتورة وسند قبض ويخصم المخزون.'}
+            ? 'وصل هذا المرتجع بعد إيقاف جهازه. تأكد أن البضاعة رجعت وأن المبلغ دُفع للعميل، فالترحيل يصدر إشعارًا دائنًا ويخصم المبلغ المردود ويعيد الكمية للمخزون.'
+            : 'وصلت هذه البيعة بعد إيقاف جهازها. تأكد أنها بيعة حقيقية وأن مبلغها وصل، فالترحيل يصدر فاتورة وسند قبض ويخصم المخزون.'}
         </ConfirmDialog>
       ) : null}
     </section>
@@ -314,7 +314,7 @@ export function ReturnsPanel({ codes }: { codes: Codes }) {
           المرتجعات
         </h2>
         <span className="t-muted" style={{ fontSize: 13 }}>
-          مبالغ رُدّت نقدًا من الكاشير
+          مبالغ رُدّت من الكاشير
         </span>
       </div>
       {error && data ? <Alert tone="bad" title={error} /> : null}
@@ -331,6 +331,7 @@ export function ReturnsPanel({ codes }: { codes: Codes }) {
                 <th>من البيعة</th>
                 <th>الوقت</th>
                 <th className="n">المبلغ</th>
+                <th>طريقة الرد</th>
                 <th>الحالة</th>
               </tr>
             </thead>
@@ -345,6 +346,7 @@ export function ReturnsPanel({ codes }: { codes: Codes }) {
                   </td>
                   <td className="t-num">{formatDateTime(r.soldAt)}</td>
                   <td className="n t-num">{money(r.total, access.company.baseCurrency)}</td>
+                  <td>{Number(r.nonCash) > 0 ? 'غير نقدي' : 'نقدًا'}</td>
                   <td>
                     <span className={`t-badge ${RETURN_STATUS[r.status].tone}`}>
                       {RETURN_STATUS[r.status].text}

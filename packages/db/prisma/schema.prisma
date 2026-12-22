@@ -1760,9 +1760,33 @@ model PosShift {
   closedBy     String?   @map("closed_by") @db.Uuid
   countedCash  Decimal?  @map("counted_cash") @db.Decimal(20, 6)
   expectedCash Decimal?  @map("expected_cash") @db.Decimal(20, 6)
+  /// The entry for counted less expected cash, or the error code that stopped it.
+  differenceEntryId String? @map("difference_entry_id") @db.Uuid
+  differenceError   String? @map("difference_error")
 
   @@unique([tenantId, id])
   @@map("pos_shifts")
+}
+
+/// What a till offers besides cash, and the account the money lands in.
+model PosPaymentMethod {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  name      String
+  accountId String   @map("account_id") @db.Uuid
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@map("pos_payment_methods")
+}
+
+model PosSettings {
+  tenantId                String @id @map("tenant_id") @db.Uuid
+  cashDifferenceAccountId String @map("cash_difference_account_id") @db.Uuid
+
+  @@map("pos_settings")
 }
 
 model PosNumberBlock {
@@ -1786,6 +1810,8 @@ model PosSale {
   seq            Int
   soldAt         DateTime @map("sold_at") @db.Timestamptz(6)
   total          Decimal  @db.Decimal(20, 6)
+  /// The part of the total that did not pass through the drawer (card, transfer).
+  nonCash        Decimal  @default(0) @map("non_cash") @db.Decimal(20, 6)
   payload        String
   hash           String
   signature      String

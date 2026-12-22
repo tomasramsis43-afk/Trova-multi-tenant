@@ -321,6 +321,8 @@ export interface PosSaleView {
   seq: number;
   soldAt: string;
   total: string;
+  /** The part that was not cash. */
+  nonCash: string;
   status: 'pending' | 'posted' | 'failed' | 'review';
   errorCode: string | null;
   late: boolean;
@@ -328,6 +330,27 @@ export interface PosSaleView {
   kind: 'sale' | 'return';
   /** On a return: the sale it takes back, when it is known. */
   original: { deviceId: string; seq: number } | null;
+}
+
+export interface PosShiftView {
+  id: string;
+  deviceId: string;
+  openedAt: string;
+  closedAt: string;
+  expected: string;
+  counted: string;
+  difference: string;
+  /** Taken by other methods, less what went back the same way. */
+  nonCash: string;
+  differencePosted: boolean;
+  differenceError: string | null;
+}
+
+export interface PosMethodView {
+  id: string;
+  name: string;
+  accountId: string;
+  isActive: boolean;
 }
 
 export interface PosRefusedSaleView {
