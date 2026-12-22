@@ -5,6 +5,7 @@ import { AuthzService } from '../authz/authz.service.js';
 import { PermissionGuard } from '../authz/permission.guard.js';
 import { PlansController, SubscriptionController } from '../billing/subscription.controller.js';
 import { CompanyController } from '../companies/company.controller.js';
+import { ExportController } from '../companies/export.controller.js';
 import { MembersController } from './members.controller.js';
 
 @Module({
@@ -13,6 +14,7 @@ import { MembersController } from './members.controller.js';
     AccessController,
     MembersController,
     CompanyController,
+    ExportController,
     SubscriptionController,
     PlansController,
   ],
