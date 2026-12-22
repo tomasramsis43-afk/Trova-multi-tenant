@@ -6,7 +6,8 @@ import type { Provider } from './switch.js';
 
 export interface OutsideRequest {
   tenantId: string;
-  provider: Provider;
+  /** Paymob has no per-company switch: Trova is the merchant. */
+  provider: Provider | 'paymob';
   /** What was asked for, in our own words. Shown in the call log. */
   operation: string;
   /** Our document number, so a person can find the call. */

@@ -368,3 +368,35 @@ export interface PosRefusedSaleView {
   payload: string;
   createdAt: string;
 }
+
+export interface PaymentRow {
+  id: string;
+  amount: string;
+  currency: string;
+  seats: number;
+  status: string;
+  isTest: boolean;
+  needsReview: boolean;
+  createdAt: string;
+  paidAt: string | null;
+}
+
+export interface CheckoutPlan {
+  id: string;
+  nameAr: string;
+  currency: string;
+  billingInterval: string;
+  basePrice: string;
+  perUserPrice: string;
+  includedUsers: number;
+  minSeats: number;
+  maxSeats: number;
+}
+
+export interface CheckoutOptions {
+  available: boolean;
+  test: boolean;
+  blocked: 'CONTACT_SUPPORT' | null;
+  plans: CheckoutPlan[];
+  payments: PaymentRow[];
+}

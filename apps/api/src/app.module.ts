@@ -4,6 +4,7 @@ import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { MembersModule } from './members/members.module.js';
+import { PaymentsModule } from './payments/payments.module.js';
 import { PlatformModule } from './platform/platform.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { ApprovalsModule } from './approvals/approvals.module.js';
@@ -57,6 +58,7 @@ export class AppModule {
         WebsiteModule,
         ShopModule,
         SupportModule,
+        PaymentsModule,
         PlatformModule,
       ],
       providers: [{ provide: ENV, useValue: env }],

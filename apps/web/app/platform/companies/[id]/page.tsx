@@ -6,9 +6,9 @@ import { useState } from 'react';
 import { Denied, EventsTable, StatusBadge, usePanel } from '../../../../components/platform/common';
 import { SubscriptionDialog } from '../../../../components/platform/subscription-dialog';
 import { Alert, Empty, Loading } from '../../../../components/ui';
-import { formatDate } from '../../../../lib/format';
+import { formatAmount, formatDate, formatDateTime } from '../../../../lib/format';
 import { industryOf } from '../../../../lib/apps';
-import { MODULE_NAME, SUBSCRIPTION_ACTION } from '../../../../lib/labels';
+import { MODULE_NAME, PAYMENT_STATUS, SUBSCRIPTION_ACTION } from '../../../../lib/labels';
 import { actionsFor, COUNTRY, type CompanyDetail, type SubAction } from '../../../../lib/platform';
 
 export default function CompanyPage() {
@@ -130,6 +130,32 @@ export default function CompanyPage() {
           <EventsTable rows={c.history} />
         )}
       </section>
+      {c.payments?.length ? (
+        <section className="t-panel">
+          <div className="t-panel-h">
+            <b>المدفوعات الإلكترونية</b>
+          </div>
+          <ul className="t-list">
+            {c.payments.map((p) => (
+              <li key={p.id} className="t-list-row">
+                <div style={{ flex: 1 }}>
+                  <span className="t-num">
+                    {formatAmount(p.amount)} {p.currency}
+                  </span>{' '}
+                  <span className={`t-badge ${PAYMENT_STATUS[p.status]?.tone ?? ''}`}>
+                    {PAYMENT_STATUS[p.status]?.text ?? p.status}
+                  </span>
+                  {p.isTest ? <span className="t-faint"> تجريبي</span> : null}
+                  {p.needsReview ? <span className="t-badge is-bad">يحتاج مراجعة</span> : null}
+                </div>
+                <span className="t-faint t-num" style={{ fontSize: 12 }}>
+                  {formatDateTime(p.createdAt)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {action ? (
         <SubscriptionDialog
           action={action}
