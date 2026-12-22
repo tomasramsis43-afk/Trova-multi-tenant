@@ -1566,6 +1566,74 @@ model PurchaseOrderLine {
   @@map("purchase_order_lines")
 }
 
+enum PurchaseRequestStatus {
+  draft
+  submitted
+  approved
+  ordered
+  rejected
+  cancelled
+}
+
+model PurchaseRequest {
+  id           String                @id @default(uuid(7)) @db.Uuid
+  tenantId     String                @map("tenant_id") @db.Uuid
+  branchId     String                @map("branch_id") @db.Uuid
+  warehouseId  String                @map("warehouse_id") @db.Uuid
+  number       String?
+  date         DateTime              @db.Date
+  neededDate   DateTime?             @map("needed_date") @db.Date
+  memo         String?
+  status       PurchaseRequestStatus @default(draft)
+  orderId      String?               @map("order_id") @db.Uuid
+  decidedBy    String?               @map("decided_by") @db.Uuid
+  decidedAt    DateTime?             @map("decided_at") @db.Timestamptz(6)
+  rejectReason String?               @map("reject_reason")
+  createdBy    String                @map("created_by") @db.Uuid
+  createdAt    DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  lines        PurchaseRequestLine[]
+  quotes       SupplierQuote[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@index([tenantId, date])
+  @@map("purchase_requests")
+}
+
+model PurchaseRequestLine {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  tenantId    String          @map("tenant_id") @db.Uuid
+  requestId   String          @map("request_id") @db.Uuid
+  lineNo      Int             @map("line_no")
+  itemId      String          @map("item_id") @db.Uuid
+  description String?
+  qty         Decimal         @db.Decimal(20, 4)
+  request     PurchaseRequest @relation(fields: [tenantId, requestId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "purchase_request_lines_request_fkey")
+
+  @@unique([tenantId, id])
+  @@unique([requestId, lineNo])
+  @@map("purchase_request_lines")
+}
+
+model SupplierQuote {
+  id         String          @id @default(uuid(7)) @db.Uuid
+  tenantId   String          @map("tenant_id") @db.Uuid
+  requestId  String          @map("request_id") @db.Uuid
+  supplierId String          @map("supplier_id") @db.Uuid
+  date       DateTime        @db.Date
+  validUntil DateTime?       @map("valid_until") @db.Date
+  memo       String?
+  prices     Json
+  createdBy  String          @map("created_by") @db.Uuid
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  request    PurchaseRequest @relation(fields: [tenantId, requestId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "supplier_quotes_request_fkey")
+
+  @@unique([tenantId, id])
+  @@unique([requestId, supplierId])
+  @@map("supplier_quotes")
+}
+
 enum GoodsReceiptStatus {
   draft
   posted

@@ -63,7 +63,7 @@ export async function nextSalesNumber(
     | 'PINV'
     | 'PAY'
     | 'PRET'
-    | 'PAYR'
+    | 'PAYR' | 'RQ'
     | 'MO'
     | 'MNT',
   year: number,
