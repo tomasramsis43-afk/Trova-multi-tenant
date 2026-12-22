@@ -466,21 +466,4 @@ export class EInvoicingService implements OnModuleInit {
     if (!doc || !xml) throw new NotFoundException({ code: 'E_INVOICE_NOT_FOUND' });
     return { name: await this.numberOf(tx, sourceOf(doc)), xml };
   }
-
-  calls(tx: TenantTx, limit: number) {
-    return tx.integrationCall.findMany({
-      where: { provider: 'zatca' },
-      orderBy: [{ at: 'desc' }, { id: 'desc' }],
-      take: limit,
-      select: {
-        id: true,
-        operation: true,
-        reference: true,
-        httpStatus: true,
-        outcome: true,
-        durationMs: true,
-        at: true,
-      },
-    });
-  }
 }

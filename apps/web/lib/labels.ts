@@ -125,6 +125,8 @@ export const AUDIT_ACTION: Record<string, string> = {
   'purchases.receipt.post': 'ترحيل استلام بضاعة',
   'purchases.receipt.reverse': 'عكس استلام بضاعة',
   'e_invoicing.connect': 'الربط مع هيئة الزكاة والضريبة والجمارك',
+  'e_invoicing.connect_eta': 'الربط مع مصلحة الضرائب المصرية',
+  'e_invoicing.codes': 'تعديل أكواد مصلحة الضرائب',
   'e_invoicing.switch': 'تشغيل أو إيقاف الفوترة الإلكترونية',
   'e_invoicing.retry': 'إعادة إرسال فاتورة إلكترونية',
 };

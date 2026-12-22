@@ -53,7 +53,8 @@ const CustomerFields = {
     .string()
     .regex(/^[A-Z]{2}$/)
     .nullable(),
-  idScheme: z.enum(ID_SCHEMES).nullable(),
+  // NID: the Egyptian national ID.
+  idScheme: z.enum([...ID_SCHEMES, 'NID']).nullable(),
   idNumber: z
     .string()
     .trim()

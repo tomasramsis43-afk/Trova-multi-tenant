@@ -135,7 +135,7 @@ export class SalesInvoiceService implements OnModuleInit {
     tx: TenantTx,
     ctx: StockCtx,
     id: string,
-    opts: { allowNegativeStock?: boolean } = {},
+    opts: { allowNegativeStock?: boolean; till?: boolean } = {},
   ): Promise<string> {
     await tx.$executeRaw`SELECT 1 FROM sales_invoices WHERE id = ${id}::uuid FOR UPDATE`;
     const doc = await tx.salesInvoice.findUnique({
@@ -256,7 +256,7 @@ export class SalesInvoiceService implements OnModuleInit {
       entityId: id,
       after: { number, journalNumber: entry.number, total, cost: costAmount },
     });
-    await queueEInvoice(tx, ctx.tenantId, { invoiceId: id });
+    await queueEInvoice(tx, ctx.tenantId, { invoiceId: id }, opts.till);
     return number;
   }
 

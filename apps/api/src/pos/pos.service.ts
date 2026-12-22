@@ -419,7 +419,7 @@ export class PosService {
     if (compare(built.total.toFixed(), p.total) !== 0) {
       throw new ConflictException({ code: 'TOTAL_MISMATCH' });
     }
-    await this.invoices.post(tx, ctx, invoice.id, { allowNegativeStock: true });
+    await this.invoices.post(tx, ctx, invoice.id, { allowNegativeStock: true, till: true });
     const parts = [];
     for (const paid of p.payments ?? []) {
       // The stored sale is locked and posts once, so these receipts need no key of their own.

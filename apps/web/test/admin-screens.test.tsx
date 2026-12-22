@@ -368,6 +368,8 @@ describe('delegations', () => {
     mount(<DelegationsPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'تفويض جديد' }));
     const dialog = within(screen.getByRole('dialog'));
+    // The colleagues load on their own: picking one before that picks nobody.
+    await dialog.findByRole('option', { name: 'sara@example.com' });
     const save = dialog.getByRole('button', { name: 'تفويض' }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
     const set = (label: string, value: string) =>
@@ -395,6 +397,8 @@ describe('delegations', () => {
     mount(<DelegationsPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'تفويض جديد' }));
     const dialog = within(screen.getByRole('dialog'));
+    // The colleagues load on their own: picking one before that picks nobody.
+    await dialog.findByRole('option', { name: 'sara@example.com' });
     fireEvent.change(dialog.getByLabelText('الزميل'), { target: { value: 'u2' } });
     fireEvent.change(dialog.getByLabelText('إلى يوم'), { target: { value: ymd(3) } });
     fireEvent.click(dialog.getByRole('button', { name: 'تفويض' }));
