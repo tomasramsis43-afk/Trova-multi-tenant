@@ -105,6 +105,9 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
           acceptsReturns?: boolean;
           restaurantOrders?: boolean;
           vatNumber?: string | null;
+          logo?: string | null;
+          taxQr?: boolean;
+          legalName?: string;
           paymentMethods?: PaymentMethod[];
         }>(`/v1/pos/devices/${device.deviceId}/state`);
         await store.setMeta('acceptsReturns', state.acceptsReturns === true);
@@ -113,7 +116,13 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
         // An older server sends no list, and would refuse a sale that names a method.
         await store.setMeta('paymentMethods', state.paymentMethods ?? []);
         if (state.vatNumber !== undefined) {
-          saved = { ...saved, vatNumber: state.vatNumber };
+          saved = {
+            ...saved,
+            vatNumber: state.vatNumber,
+            logo: state.logo ?? null,
+            taxQr: state.taxQr === true,
+            legalName: state.legalName,
+          };
           await store.setMeta('config', saved);
         }
       } catch {

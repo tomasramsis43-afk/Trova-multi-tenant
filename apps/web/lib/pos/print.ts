@@ -29,6 +29,16 @@ export function printReceipt(receipt: Element, paper: PrintSettings['paper']): v
   slip.append(receipt.cloneNode(true));
   document.body.append(slip);
 
+  // A logo that is not decoded yet has no height, and would print blank.
+  const waiting = Array.from(slip.querySelectorAll('img'), (img) =>
+    img.decode ? img.decode().catch(() => undefined) : undefined,
+  ).filter(Boolean);
+  if (waiting.length) void Promise.all(waiting).then(() => printSlip(slip, paper));
+  else printSlip(slip, paper);
+}
+
+function printSlip(slip: Element, paper: PrintSettings['paper']): void {
+  if (!slip.isConnected) return;
   const height = Math.ceil(slip.getBoundingClientRect().height / PX_PER_MM) + TAIL_MM;
   const page = document.createElement('style');
   page.id = 'pos-print-page';

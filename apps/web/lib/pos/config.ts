@@ -11,6 +11,11 @@ export interface PosConfig {
   deviceCode: string;
   /** Printed on receipts. Absent until the server has been asked for it. */
   vatNumber?: string | null;
+  logo?: string | null;
+  /** The registered name, which the tax code carries. */
+  legalName?: string;
+  /** Saudi simplified invoices carry the tax code. */
+  taxQr?: boolean;
 }
 
 /** A way to pay besides cash, as `GET /v1/pos/devices/:id/state` lists them. */
@@ -48,4 +53,6 @@ export interface ReceiptData {
   change: string;
   companyName: string;
   vatNumber?: string | null;
+  taxQr?: boolean;
+  legalName?: string;
 }

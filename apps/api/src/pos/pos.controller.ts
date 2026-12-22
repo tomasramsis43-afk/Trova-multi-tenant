@@ -29,6 +29,7 @@ import {
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { SettlementService } from '../restaurant/settlement.service.js';
+import { eInvoicingState } from '../e-invoicing/queue.js';
 import { checkMoneyAccount } from './pos-settings.controller.js';
 import { parsePublicKey, PosService } from './pos.service.js';
 
@@ -243,7 +244,7 @@ export class PosController {
       });
       const tenant = await tx.tenant.findUniqueOrThrow({
         where: { id: req.auth!.tenantId! },
-        select: { vatNumber: true },
+        select: { vatNumber: true, countryCode: true, logo: true, legalName: true },
       });
       const paymentMethods = await tx.posPaymentMethod.findMany({
         where: { isActive: true },
@@ -253,6 +254,14 @@ export class PosController {
       return {
         // For the receipts: a cashier may not read the company settings.
         vatNumber: tenant.vatNumber,
+        logo: tenant.logo,
+        legalName: tenant.legalName,
+        // The first-phase code. A company that is live on e-invoicing needs the stamped one,
+        // which the till cannot make.
+        taxQr:
+          tenant.countryCode === 'SA' &&
+          !!tenant.vatNumber &&
+          (await eInvoicingState(tx, req.auth!.tenantId!, 'SA')) !== 'on',
         lastSeq: last?.seq ?? 0,
         lastHash: last?.hash ?? '',
         reservedTo: block?.rangeEnd ?? 0,

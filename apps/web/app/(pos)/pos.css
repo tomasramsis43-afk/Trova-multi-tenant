@@ -274,6 +274,17 @@
   max-height: 55vh;
   overflow: auto;
 }
+.pos-receipt :is(.pos-logo, .pos-qr) {
+  justify-self: center;
+}
+.pos-logo {
+  max-width: 60%;
+  max-height: 64px;
+}
+.pos-qr {
+  width: 144px;
+  height: 144px;
+}
 .pos-receipt h3 {
   margin: 0;
   text-align: center;
