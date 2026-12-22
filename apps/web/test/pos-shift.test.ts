@@ -225,6 +225,18 @@ describe('after the server refuses a sale', () => {
     expect(await s.listSales()).toEqual([]);
   });
 
+  it('finishes on a till that was revoked already', async () => {
+    const { s } = await refused();
+    await retireDevice(
+      s,
+      fake((path) => {
+        if (path.endsWith('/revoke')) throw new ApiError(409, 'DEVICE_REVOKED');
+        return {};
+      }),
+    );
+    expect(await s.loadDevice()).toBeNull();
+  });
+
   it('takes no new sale and does not close the shift', async () => {
     const { s, call } = await refused();
     await expect(sell(s)).rejects.toMatchObject({ code: 'SALE_REJECTED' });

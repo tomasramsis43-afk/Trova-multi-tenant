@@ -472,9 +472,15 @@ describe('point of sale', () => {
       kept: 1,
     });
     await send(t.s, 'post', path, { sales: [two] }).expect(200);
-    const rows = (await get(t.s, '/v1/pos/refused-sales').expect(200)).body;
+    // Refused by sync first, then handed over with the rest: still one row.
+    const bad = { ...t.sale('3', '23'), signature: two.signature };
+    await t.sync([bad]);
+    await send(t.s, 'post', path, { sales: [bad] }).expect(200);
+    const all = (await get(t.s, '/v1/pos/refused-sales').expect(200)).body;
+    expect(all.filter((r: { payload: string }) => r.payload === bad.payload)).toHaveLength(1);
+    const rows = all.filter((r: { payload: string }) => r.payload === two.payload);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ errorCode: 'DEVICE_RETIRED', payload: two.payload });
+    expect(rows[0]).toMatchObject({ errorCode: 'DEVICE_RETIRED' });
     expect((await get(t.s, '/v1/pos/sales').expect(200)).body).toHaveLength(1);
   });
 

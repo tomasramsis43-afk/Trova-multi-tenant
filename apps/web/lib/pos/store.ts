@@ -143,8 +143,11 @@ function indexedDbStore(db: IDBDatabase): PosStore {
       const tx = db.transaction(['device', 'sales', 'meta'], 'readwrite');
       tx.objectStore('device').clear();
       tx.objectStore('sales').clear();
-      // Parked carts may name lots and orders of the old registration.
-      tx.objectStore('meta').delete('held');
+      // All else is about the old registration (parked carts, the catalog's age); the paper
+      // size is about the printer.
+      const meta = tx.objectStore('meta');
+      const keys = await wrap(meta.getAllKeys());
+      for (const key of keys) if (key !== 'print') meta.delete(key);
       await done(tx);
     },
   };

@@ -236,6 +236,15 @@ export class PosService {
         const hash = createHash('sha256').update(sale.payload).digest('hex');
         // Its answer may have been lost on the way back: it is on the books already.
         if (await tx.posSale.findFirst({ where: { hash }, select: { id: true } })) continue;
+        // The one that stopped the till is kept already, under the reason it was refused for.
+        const refused = createHash('sha256')
+          .update(`${sale.signature}\n${sale.payload}`)
+          .digest('hex');
+        const seen = await tx.posRefusedSale.findFirst({
+          where: { deviceId, hash: refused },
+          select: { id: true },
+        });
+        if (seen) continue;
         await this.keepRefused(tx, ctx, deviceId, sale, 'DEVICE_RETIRED');
         kept++;
       }
