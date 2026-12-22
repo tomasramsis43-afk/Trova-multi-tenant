@@ -54,7 +54,7 @@ export const ID_SCHEMES = [
   'GCC',
   'PAS',
 ] as const;
-export const PERSON_SCHEMES: ReadonlySet<string> = new Set(['NAT', 'IQA', 'GCC', 'PAS']);
+export const PERSON_SCHEMES: ReadonlySet<string> = new Set(['NAT', 'IQA', 'GCC', 'PAS', 'NID']);
 
 /** The hash that stands before a unit's first document: base64 of the hex SHA-256 of "0". */
 export const FIRST_HASH =

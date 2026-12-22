@@ -77,6 +77,8 @@ model Branch {
   code      String
   nameAr    String   @map("name_ar")
   nameEn    String   @map("name_en")
+  /// The branch code on the Egyptian tax card. Null: head office (0).
+  etaCode   String?  @map("eta_code")
   isActive  Boolean  @default(true) @map("is_active")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -810,6 +812,10 @@ model Item {
   reorderLevel Decimal? @map("reorder_level") @db.Decimal(20, 4)
   salePrice     Decimal? @map("sale_price") @db.Decimal(20, 6)
   saleTaxCodeId String?  @map("sale_tax_code_id") @db.Uuid
+  /// The item as the Egyptian tax authority knows it: 'GS1' or 'EGS', the code, the unit code.
+  etaCodeType String?  @map("eta_code_type")
+  etaCode     String?  @map("eta_code")
+  etaUnit     String?  @map("eta_unit")
   saleTaxCode   TaxCode? @relation(fields: [tenantId, saleTaxCodeId], references: [tenantId, id], onUpdate: NoAction)
   isActive    Boolean  @default(true) @map("is_active")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -1091,6 +1097,8 @@ model TaxCode {
   category String
   /// Why an untaxed line carries no tax (VATEX-SA-...). E-invoices need it.
   exemptionCode String? @map("exemption_code")
+  /// Subtype of T1 in the Egyptian authority's list (V001...).
+  etaSubtype    String? @map("eta_subtype")
   isActive Boolean @default(true) @map("is_active")
   items    Item[]
 
@@ -1972,6 +1980,42 @@ model EinvoiceDocument {
   @@unique([unitId, counter], map: "einvoice_documents_counter")
   @@index([tenantId, createdAt(sort: Desc)], map: "einvoice_documents_recent")
   @@map("einvoice_documents")
+}
+
+/// A company's registration with the Egyptian e-invoicing system.
+model EtaConnection {
+  tenantId           String   @id @map("tenant_id") @db.Uuid
+  environment        String
+  registrationNumber String   @map("registration_number")
+  activityCode       String   @map("activity_code")
+  clientIdEnc        String   @map("client_id_enc")
+  clientSecretEnc    String   @map("client_secret_enc")
+  connectedBy        String   @map("connected_by") @db.Uuid
+  connectedAt        DateTime @default(now()) @map("connected_at") @db.Timestamptz(6)
+
+  @@map("eta_connections")
+}
+
+model EtaDocument {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  invoiceId    String?   @map("invoice_id") @db.Uuid
+  creditNoteId String?   @map("credit_note_id") @db.Uuid
+  status       String    @default("pending")
+  environment  String?
+  body         String?
+  builtAt      DateTime? @map("built_at") @db.Timestamptz(6)
+  triedAt      DateTime? @map("tried_at") @db.Timestamptz(6)
+  uuid         String?
+  longId       String?   @map("long_id")
+  submissionId String?   @map("submission_id")
+  problems     Json      @default("[]")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  answeredAt   DateTime? @map("answered_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, createdAt(sort: Desc)], map: "eta_documents_recent")
+  @@map("eta_documents")
 }
 
 enum CrmLeadStatus {

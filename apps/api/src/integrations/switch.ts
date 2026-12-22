@@ -1,6 +1,6 @@
 import type { TenantTx } from '@trova/db';
 
-export type Provider = 'zatca';
+export type Provider = 'zatca' | 'eta';
 
 /** Off until the company switches it on. */
 export async function isOn(tx: TenantTx, tenantId: string, provider: Provider): Promise<boolean> {

@@ -25,7 +25,7 @@ export interface AccessView {
   permissions: string[];
   modules: string[];
   subscription: { status: EffectiveStatus; writable: boolean; trialEndsAt: Date | null };
-  /** Saudi companies only: whether invoices go to the tax authority, or only to its test side. */
+  /** Saudi and Egyptian companies: whether invoices go to the tax authority, or only to its test side. */
   eInvoicing: 'on' | 'test' | 'off' | null;
 }
 
@@ -87,7 +87,7 @@ export class AccessController {
             writable: isWritable(status),
             trialEndsAt: sub?.trialEndsAt ?? null,
           },
-          eInvoicing: tenant.countryCode === 'SA' ? await eInvoicingState(tx, tenantId) : null,
+          eInvoicing: await eInvoicingState(tx, tenantId, tenant.countryCode),
         },
       };
     });

@@ -99,6 +99,9 @@
 - `integration_calls` — سطر لكل اتصال خارجي (العملية، المستند، النتيجة، المدة) بدون المحتوى أو أي سر. إضافة فقط
 - `zatca_units` — وحدة إصدار (EGS) للشركة: البيئة، الشهادة، المفتاح والبيانات السرية مشفرة، وآخر عداد وHash. وحدة نشطة واحدة لكل شركة
 - `einvoice_documents` (invoice_id أو credit_note_id، uuid، counter، previous_hash، hash، xml، cleared_xml، qr، problems، status[pending|blocked|signed|failed|cleared|reported|rejected]). القاعدة تمنع تغيير الموقّع أو رد الهيئة أو حذفهما. المرفوض يفضل محفوظًا وإعادة إصداره سطر جديد
+- `eta_connections` — ربط الشركة بالمنظومة المصرية: البيئة، رقم التسجيل، كود النشاط، وبيانات الدخول مشفرة. سطر واحد لكل شركة
+- `eta_documents` (invoice_id أو credit_note_id، body، tried_at، uuid، submission_id، problems، status[pending|blocked|built|failed|submitted|valid|invalid]). القاعدة تمنع تغيير المرسل أو نتيجة المصلحة أو حذفهما
+- أكواد المصلحة المصرية: `items.eta_code_type/eta_code/eta_unit` و`tax_codes.eta_subtype` و`branches.eta_code`
 
 ### platform
 - `audit_logs` (id, tenant_id?, actor_id, actor_type[user|owner|system], action, entity, entity_id, before_json, after_json, ip_hash, at) — append-only

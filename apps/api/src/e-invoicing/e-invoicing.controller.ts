@@ -22,6 +22,7 @@ import {
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { recentCalls } from '../integrations/outside-call.service.js';
 import { EInvoicingService } from './e-invoicing.service.js';
 import { ZatcaOnboarding } from './onboarding.service.js';
 import { ZATCA_ENVIRONMENTS } from './zatca/unit.js';
@@ -125,6 +126,6 @@ export class EInvoicingController {
   @Get('calls')
   @RequirePermission('e_invoicing.documents.view')
   calls(@Req() req: AuthzRequest) {
-    return this.inTenant(req, (tx) => this.service.calls(tx, 50));
+    return this.inTenant(req, (tx) => recentCalls(tx, 'zatca', 50));
   }
 }

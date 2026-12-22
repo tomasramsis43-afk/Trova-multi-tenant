@@ -371,6 +371,20 @@ describe('point of sale', () => {
     expect(closed.body).toEqual({ expected: '442', counted: '440', difference: '-2' });
   });
 
+  it('keeps till sales and returns out of Egyptian e-invoicing, which has e-receipts for them', async () => {
+    const t = await till();
+    await sql(
+      t.o.companyId,
+      `INSERT INTO integrations (tenant_id, provider, enabled, changed_by)
+       VALUES ($1, 'eta', true, gen_random_uuid())`,
+      [t.o.companyId],
+    );
+    const sale = t.sale('1', '23');
+    const res = await t.sync([sale, t.giveBack(sale, '1', '23')]);
+    expect(res.body.results).toMatchObject([{ status: 'posted' }, { status: 'posted' }]);
+    expect(await sql(t.o.companyId, 'SELECT 1 FROM eta_documents')).toEqual([]);
+  });
+
   it('lists the devices of the company to those who manage them or review their sales', async () => {
     const t = await till();
     const list = async (s: Sess) => (await get(s, '/v1/pos/devices').expect(200)).body;

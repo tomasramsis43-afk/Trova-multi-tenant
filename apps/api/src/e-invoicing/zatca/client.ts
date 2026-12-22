@@ -150,7 +150,7 @@ export class ZatcaClient {
     if (!this.env.ZATCA_ENVIRONMENTS.includes(t.environment)) {
       throw new OutsideUnavailable(`zatca: ${t.environment} is not open on this server`);
     }
-    return this.calls.post({
+    return this.calls.call({
       tenantId: t.tenantId,
       provider: 'zatca',
       operation,
