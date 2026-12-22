@@ -112,7 +112,6 @@ export const APP_GROUPS: readonly AppGroup[] = [
         name: 'الصيانة',
         hint: 'أعطال المعدات والصيانة الدورية',
         icon: 'wrench',
-        soon: true,
       },
     ],
   },
@@ -247,7 +246,7 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
     items: [
       industry('grocery', 'بقالة أو سوبرماركت', [...SHOP, 'hr'], ['shop']),
       industry('clothing', 'ملابس وأحذية', SHOP, ['shop', 'marketing']),
-      industry('electronics', 'إلكترونيات وجوالات', SHOP, ['shop', 'maintenance']),
+      industry('electronics', 'إلكترونيات وجوالات', SHOP, ['shop']),
       industry('furniture', 'أثاث ومفروشات', [...SHOP, 'manufacturing'], ['shop']),
       industry('hardware', 'مواد بناء وعدد', [...SHOP, 'crm']),
       industry('bookstore', 'مكتبة وقرطاسية', SHOP, ['shop']),
@@ -265,7 +264,7 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
       ]),
       industry('cafe', 'مقهى', [...SHOP, 'restaurant', 'manufacturing', 'fixed_assets', 'hr']),
       industry('bakery', 'مخبز أو حلويات', [...SHOP, 'manufacturing', 'fixed_assets'], ['shop']),
-      industry('hotel', 'فندق أو شقق مفروشة', [...TRADE, 'hr'], ['maintenance', 'website']),
+      industry('hotel', 'فندق أو شقق مفروشة', [...TRADE, 'hr', 'maintenance'], ['website']),
     ],
   },
   {
@@ -275,7 +274,7 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
       industry('clinic', 'عيادة أو مركز طبي', [...TRADE, 'payroll']),
       industry('optics', 'نظارات وبصريات', [...SHOP, 'crm'], ['shop']),
       industry('salon', 'صالون أو مركز تجميل', [...SHOP, 'hr'], ['marketing']),
-      industry('gym', 'نادٍ رياضي', [...SHOP, 'fixed_assets', 'crm'], ['maintenance']),
+      industry('gym', 'نادٍ رياضي', [...SHOP, 'fixed_assets', 'crm', 'maintenance']),
     ],
   },
   {
@@ -286,8 +285,8 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
       industry(
         'real_estate',
         'إدارة أو تسويق عقارات',
-        [...SERVICE, 'fixed_assets', 'crm'],
-        ['maintenance', 'website'],
+        [...SERVICE, 'fixed_assets', 'crm', 'maintenance'],
+        ['website'],
       ),
     ],
   },
@@ -295,8 +294,8 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
     title: 'الجملة والتصنيع',
     items: [
       industry('wholesale', 'تجارة جملة وتوزيع', [...TRADE, 'crm', 'hr']),
-      industry('factory', 'مصنع', [...TRADE, 'manufacturing', 'payroll'], ['maintenance']),
-      industry('workshop', 'ورشة', [...TRADE, 'manufacturing'], ['maintenance']),
+      industry('factory', 'مصنع', [...TRADE, 'manufacturing', 'payroll', 'maintenance']),
+      industry('workshop', 'ورشة', [...TRADE, 'manufacturing', 'maintenance']),
     ],
   },
   {
@@ -305,7 +304,7 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
       industry('consulting', 'محاسبة أو استشارات', [...SERVICE, 'crm', 'projects']),
       industry('law', 'محاماة', [...SERVICE, 'crm', 'projects']),
       industry('agency', 'تسويق أو تصميم', [...SERVICE, 'crm', 'projects'], ['marketing']),
-      industry('field_service', 'صيانة ونظافة', [...SERVICE, 'purchases', 'hr'], ['maintenance']),
+      industry('field_service', 'صيانة ونظافة', [...SERVICE, 'purchases', 'hr', 'maintenance']),
       industry('nonprofit', 'جمعية غير ربحية', ['purchases', 'fixed_assets', 'hr', 'projects']),
       industry(
         'other',

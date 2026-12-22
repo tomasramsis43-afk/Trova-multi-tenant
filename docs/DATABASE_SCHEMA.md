@@ -97,6 +97,13 @@
 - أنواع حركة المخزون الجديدة: `production_out`، `production_return`، `production_in`، `production_undo`
 - قيود الأمر: `journal_entries.source_type = 'manufacturing.order'` و`source_id` الأمر، و`purpose` = الخطوة (start|finish|cancel|reverse)
 
+### maintenance
+- `maint_equipment` (code وحيد لكل شركة، branch_id، asset_id اختياري للأصل الثابت، responsible_id، is_active)
+- `maint_plans` (equipment_id، every وunit[day|week|month|year]، starts_on، next_due، lead_days، from_completion، last_done_on). ‏RLS مفعّل من غير FORCE عشان `maintenance_sweep()` تشوف كل الشركات وتضيف مهمة يومية لكل شركة عندها موعد
+- `maint_orders` (number، kind[corrective|preventive]، status[open|in_progress|done|cancelled]، plan_id وplan_due للدورية، down_from وdown_to، labour_cost وexternal_cost للمتابعة فقط). أمر مفتوح واحد لكل خطة بفهرس جزئي
+- `maint_part_issues` و`maint_part_lines` (كل صرف بسطوره وتكلفته، returned_on عند الإرجاع)، و`maint_settings` (parts_account_id)
+- القيود: `journal_entries.source_type = 'maintenance.parts'` و`source_id` الصرف، و`purpose` = main أو reverse
+
 ### projects
 - `projects` (code, name, customer_id?, manager_id?, status[active|on_hold|done|cancelled], start_date?, due_date?, contract_value?, budget?, hourly_cost?, cost_center_id): لكل مشروع مركز تكلفة خاص به، وأرقامه من `journal_lines` على المركز ده
 - `project_milestones` (name, due_date?, amount?, reached_at?)، و`project_tasks` (milestone_id?, title, status[todo|doing|review|done], high_priority, assignee_id?, due_date?, estimated_minutes?)

@@ -562,6 +562,54 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameAr: 'حسابات التصنيع',
     nameEn: 'Manufacturing accounts',
   },
+  {
+    key: 'maintenance.orders.report',
+    module: 'maintenance',
+    nameAr: 'الإبلاغ عن عطل',
+    nameEn: 'Report a breakdown',
+  },
+  {
+    key: 'maintenance.orders.view',
+    module: 'maintenance',
+    nameAr: 'عرض أوامر الصيانة',
+    nameEn: 'View maintenance orders',
+  },
+  {
+    key: 'maintenance.orders.manage',
+    module: 'maintenance',
+    nameAr: 'إدارة أوامر الصيانة وتنفيذها',
+    nameEn: 'Manage and carry out maintenance orders',
+  },
+  {
+    key: 'maintenance.parts.issue',
+    module: 'maintenance',
+    nameAr: 'صرف قطع الغيار',
+    nameEn: 'Issue spare parts',
+  },
+  {
+    key: 'maintenance.equipment.view',
+    module: 'maintenance',
+    nameAr: 'عرض المعدات والخطط',
+    nameEn: 'View equipment and plans',
+  },
+  {
+    key: 'maintenance.equipment.manage',
+    module: 'maintenance',
+    nameAr: 'إدارة المعدات والخطط الدورية',
+    nameEn: 'Manage equipment and periodic plans',
+  },
+  {
+    key: 'maintenance.costs.view',
+    module: 'maintenance',
+    nameAr: 'عرض تكاليف الصيانة',
+    nameEn: 'View maintenance costs',
+  },
+  {
+    key: 'maintenance.settings.manage',
+    module: 'maintenance',
+    nameAr: 'حساب الصيانة',
+    nameEn: 'Maintenance account',
+  },
 ] as const;
 
 export const PERMISSION_KEYS = new Set(PERMISSIONS.map((p) => p.key));
