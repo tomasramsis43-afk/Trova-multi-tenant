@@ -387,6 +387,7 @@ export function Cashier({
         change: paid.change,
         companyName: config.companyName,
         vatNumber: config.vatNumber,
+        taxQr: config.taxQr,
       };
       const lines = discountLines(toCartLines(cart), discount || '0', config.currency);
       const { sale } = await checkout(store, {

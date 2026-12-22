@@ -86,6 +86,7 @@ export function ReturnDialog({
         change: '0',
         companyName: config.companyName,
         vatNumber: config.vatNumber,
+        taxQr: config.taxQr,
       };
       const saved = await checkoutReturn(store, {
         originalTxnId: sale.txnId,

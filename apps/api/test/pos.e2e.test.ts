@@ -786,7 +786,12 @@ describe('point of sale', () => {
     ]);
     const cashier = await member(t.o, `receipt${seq}@pos.example.com`, ['pos.sales.create']);
     const state = await get(cashier, `/v1/pos/devices/${t.device}/state`).expect(200);
-    expect(state.body).toMatchObject({ vatNumber: '300000000000003', acceptsReturns: true });
+    expect(state.body).toMatchObject({
+      vatNumber: '300000000000003',
+      acceptsReturns: true,
+      taxQr: true,
+      logo: null,
+    });
   });
 
   it('looks up a sale only for its own company and warehouse', async () => {

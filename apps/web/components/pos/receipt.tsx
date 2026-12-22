@@ -1,8 +1,31 @@
 import { isZero } from '@trova/money';
+import QRCode from 'qrcode';
 import { currencyLabel, formatAmount, formatDateTime } from '../../lib/format';
 import type { PosConfig, ReceiptData } from '../../lib/pos/config';
+import { taxQrText } from '../../lib/pos/tax-qr';
 
-/** The simplified invoice as printed. The tax QR arrives with the e-invoicing stage (ZATCA). */
+/** Drawn at once, so that automatic printing never leaves before the code is there. */
+function TaxQr({ text }: { text: string }) {
+  const { size, data } = QRCode.create(text, { errorCorrectionLevel: 'M' }).modules;
+  let path = '';
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) if (data[y * size + x]) path += `M${x} ${y}h1v1h-1z`;
+  }
+  return (
+    <svg
+      className="pos-qr"
+      viewBox={`-2 -2 ${size + 4} ${size + 4}`}
+      role="img"
+      aria-label="رمز الفاتورة الضريبية"
+      shapeRendering="crispEdges"
+    >
+      <rect x={-2} y={-2} width={size + 4} height={size + 4} fill="#fff" />
+      <path d={path} fill="#000" />
+    </svg>
+  );
+}
+
+/** The simplified invoice as printed. */
 export function Receipt({
   number,
   data,
@@ -24,6 +47,7 @@ export function Receipt({
       : 'إيصال بيع';
   return (
     <div className="pos-receipt">
+      {config.logo ? <img className="pos-logo" src={config.logo} alt="" /> : null}
       <h3>{title}</h3>
       <p className="pos-muted pos-center">{data.companyName}</p>
       {data.vatNumber ? (
@@ -100,6 +124,17 @@ export function Receipt({
           </p>
         </>
       )}
+      {data.taxQr && data.vatNumber ? (
+        <TaxQr
+          text={taxQrText({
+            seller: data.companyName,
+            vatNumber: data.vatNumber,
+            at: data.at,
+            total: data.total,
+            tax: data.tax,
+          })}
+        />
+      ) : null}
     </div>
   );
 }
