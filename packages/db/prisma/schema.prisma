@@ -393,6 +393,7 @@ model PaymentOrder {
 
   @@unique([tenantId, id], map: "payment_orders_tenant_id")
   @@unique([region, providerOrderId], map: "payment_orders_provider_order")
+  @@unique([region, transactionId], map: "payment_orders_transaction")
   @@index([tenantId, createdAt(sort: Desc)], map: "payment_orders_recent")
   @@map("payment_orders")
 }

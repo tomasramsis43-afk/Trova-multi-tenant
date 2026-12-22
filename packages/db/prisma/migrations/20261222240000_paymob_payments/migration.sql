@@ -27,6 +27,9 @@ CREATE UNIQUE INDEX "payment_orders_tenant_id" ON "payment_orders"("tenant_id","
 CREATE INDEX "payment_orders_recent" ON "payment_orders"("tenant_id","created_at" DESC);
 CREATE UNIQUE INDEX "payment_orders_provider_order" ON "payment_orders"("region","provider_order_id");
 
+-- One transaction pays one order.
+CREATE UNIQUE INDEX "payment_orders_transaction" ON "payment_orders"("region","transaction_id");
+
 -- One line per thing Paymob told us about an order. The unique key makes a repeated
 -- callback harmless.
 CREATE TABLE "payment_events" (
@@ -34,7 +37,7 @@ CREATE TABLE "payment_events" (
   "tenant_id" UUID NOT NULL REFERENCES "tenants"("id") ON DELETE RESTRICT,
   "order_id" UUID NOT NULL,
   "transaction_id" TEXT NOT NULL,
-  "kind" TEXT NOT NULL CHECK ("kind" IN ('paid','failed','refunded','duplicate','mismatch')),
+  "kind" TEXT NOT NULL CHECK ("kind" IN ('paid','failed','refunded','duplicate','mismatch','child')),
   "amount_cents" BIGINT NOT NULL,
   "via" TEXT NOT NULL CHECK ("via" IN ('webhook','check')),
   "at" TIMESTAMPTZ(6) NOT NULL DEFAULT now(),
@@ -68,6 +71,23 @@ $$;
 CREATE POLICY tenant_payment_insert ON "subscription_events" FOR INSERT
   WITH CHECK ("tenant_id" = current_tenant_id() AND "action" = 'payment');
 
+-- Payments opened in the last day that no callback settled: ask Paymob, once an hour.
+CREATE FUNCTION payment_check_sweep() RETURNS integer
+  LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+  WITH queued AS (
+    INSERT INTO jobs (id, tenant_id, queue, payload, run_at, dedupe_key, max_attempts, updated_at)
+    SELECT gen_random_uuid(), o.tenant_id, 'billing.payment_check',
+           jsonb_build_object('orderId', o.id, 'userId', o.created_by), now(),
+           'payment:' || o.id || ':' || to_char(now() AT TIME ZONE 'UTC', 'YYYYMMDDHH24'), 3, now()
+      FROM payment_orders o
+     WHERE o.status IN ('pending','failed') AND o.provider_order_id IS NOT NULL
+       AND o.created_at BETWEEN now() - interval '1 day' AND now() - interval '5 minutes'
+    ON CONFLICT (dedupe_key) DO NOTHING
+    RETURNING 1)
+  SELECT count(*)::int FROM queued
+$$;
+
 -- One reminder for each paid period, a week before it ends.
 CREATE FUNCTION renewal_reminder_sweep() RETURNS integer
   LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp
@@ -89,9 +109,11 @@ DO $$
 BEGIN
   REVOKE ALL ON FUNCTION payment_order_tenant(text, text) FROM PUBLIC;
   REVOKE ALL ON FUNCTION renewal_reminder_sweep() FROM PUBLIC;
+  REVOKE ALL ON FUNCTION payment_check_sweep() FROM PUBLIC;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_user') THEN
     GRANT EXECUTE ON FUNCTION payment_order_tenant(text, text) TO app_user;
     GRANT EXECUTE ON FUNCTION renewal_reminder_sweep() TO app_user;
+    GRANT EXECUTE ON FUNCTION payment_check_sweep() TO app_user;
     GRANT SELECT, INSERT, UPDATE ON "payment_orders" TO app_user;
     GRANT SELECT, INSERT ON "payment_events" TO app_user;
   END IF;

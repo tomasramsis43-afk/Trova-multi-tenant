@@ -31,7 +31,8 @@ const PAYMOB = {
 
 const asked: { url: string; auth: string | null; body: Record<string, unknown> }[] = [];
 let nextOrder = 9000;
-let inquiry: Record<string, unknown> | null = null;
+// What the made-up Paymob knows: the last transaction of each order.
+const truth = new Map<string, Record<string, unknown>>();
 let down = false;
 
 const fakePaymob: typeof fetch = async (input, init) => {
@@ -46,7 +47,8 @@ const fakePaymob: typeof fetch = async (input, init) => {
     return json(201, { intention_order_id: nextOrder, client_secret: `csk_${nextOrder}` });
   }
   if (url.endsWith('/api/auth/tokens')) return json(201, { token: 'auth-token' });
-  return inquiry ? json(200, inquiry) : json(404, {});
+  const last = truth.get(String(body.order_id));
+  return last ? json(200, last) : json(404, {});
 };
 
 const PASSWORD = 'correct horse battery';
@@ -194,7 +196,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   asked.length = 0;
-  inquiry = null;
+  truth.clear();
   down = false;
 });
 
@@ -236,7 +238,18 @@ function transaction(orderId: number, over: Record<string, unknown> = {}) {
   };
 }
 
-function callback(obj: object, secret = PAYMOB.PAYMOB_SA_HMAC_SECRET, type = 'TRANSACTION') {
+/** A callback Paymob really sent: it also knows the transaction when asked. */
+function callback(
+  obj: ReturnType<typeof transaction>,
+  secret = PAYMOB.PAYMOB_SA_HMAC_SECRET,
+  type = 'TRANSACTION',
+) {
+  if (secret === PAYMOB.PAYMOB_SA_HMAC_SECRET) truth.set(String(obj.order.id), obj);
+  return send_(obj, secret, type);
+}
+
+/** Only the request, signed: Paymob knows nothing more about it. */
+function send_(obj: object, secret = PAYMOB.PAYMOB_SA_HMAC_SECRET, type = 'TRANSACTION') {
   return request(app.getHttpServer())
     .post(`/v1/payments/paymob/webhook?hmac=${signTransaction(obj, secret)}`)
     .send({ type, obj });
@@ -447,14 +460,98 @@ describe('the callback', () => {
   });
 });
 
+describe('what a signed callback cannot do on its own', () => {
+  it('refuses a paid callback reshaped so that unsigned values are read', async () => {
+    const o = await payer('reshaper');
+    const cheap = await startPayment(o.s);
+    const paid = transaction(cheap);
+    const hmac = signTransaction(paid, PAYMOB.PAYMOB_SA_HMAC_SECRET);
+    const dear = await startPayment(o.s, planId, 5);
+    const forged = {
+      ...paid,
+      order: String(dear),
+      owner: `${cheap}${paid.owner}`,
+      amount_cents: [34000],
+      created_at: `${paid.amount_cents}${paid.created_at}`,
+    };
+    // Same signature: the joined text did not change.
+    expect(signTransaction(forged, PAYMOB.PAYMOB_SA_HMAC_SECRET)).toBe(hmac);
+    await request(app.getHttpServer())
+      .post(`/v1/payments/paymob/webhook?hmac=${hmac}`)
+      .send({ type: 'TRANSACTION', obj: forged })
+      .expect(401);
+    expect((await subscription(o.s)).status).toBe('trialing');
+  });
+
+  it('activates nothing that Paymob does not confirm, and waits while it is down', async () => {
+    const o = await payer('unconfirmed');
+    const order = await startPayment(o.s);
+    await send_(transaction(order)).expect(200);
+    expect((await subscription(o.s)).status).toBe('trialing');
+    down = true;
+    await send_(transaction(order)).expect(503);
+    expect((await checkoutOptions(o.s)).payments[0].status).toBe('pending');
+  });
+
+  it('a second open page with another plan cannot stretch a paid one', async () => {
+    const o = await payer('two-pages');
+    const year = await startPayment(o.s, otherPlanId, 2);
+    const month = await startPayment(o.s, planId, 5);
+    await callback(transaction(year, { amount_cents: 300000 })).expect(200);
+    const before = await subscription(o.s);
+    await callback(transaction(month, { amount_cents: 34000 })).expect(200);
+    const after = await subscription(o.s);
+    expect(after).toMatchObject({ currentPeriodEnd: before.currentPeriodEnd, userLimit: 2 });
+    expect((await checkoutOptions(o.s)).payments[0]).toMatchObject({
+      status: 'paid',
+      needsReview: true,
+    });
+  });
+
+  it('flags a refund sent as its own transaction, and a partial one', async () => {
+    const o = await payer('child-refund');
+    const order = await startPayment(o.s);
+    await callback(transaction(order)).expect(200);
+    await callback(transaction(order, { has_parent_transaction: true })).expect(200);
+    expect((await checkoutOptions(o.s)).payments[0]).toMatchObject({
+      status: 'paid',
+      needsReview: true,
+    });
+
+    const p = await payer('partial');
+    const paid = transaction(await startPayment(p.s));
+    await callback(paid).expect(200);
+    await callback({ ...paid, is_refunded: true, refunded_amount_cents: 100 } as never).expect(200);
+    expect((await checkoutOptions(p.s)).payments[0]).toMatchObject({
+      status: 'paid',
+      needsReview: true,
+    });
+  });
+});
+
 describe('checking a payment whose callback never came', () => {
+  it('the hourly sweep queues open payments once', async () => {
+    const o = await payer('swept');
+    await startPayment(o.s);
+    // The table's owner is bound by its policies too: lifted for this one change.
+    await sql('ALTER TABLE payment_orders NO FORCE ROW LEVEL SECURITY');
+    await sql(
+      `UPDATE payment_orders SET created_at = now() - interval '10 minutes' WHERE tenant_id = $1`,
+      [o.companyId],
+    );
+    await sql('ALTER TABLE payment_orders FORCE ROW LEVEL SECURITY');
+    const reminder = app.get(RenewalReminder);
+    expect(await reminder.sweepChecks()).toBe(1);
+    expect(await reminder.sweepChecks()).toBe(0);
+  });
+
   it('asks Paymob and applies the answer', async () => {
     const o = await payer('lost');
     const order = await startPayment(o.s);
     const id = (await checkoutOptions(o.s)).payments[0].id;
     const none = await send(o.s, 'post', `/v1/subscription/payments/${id}/check`).expect(200);
     expect(none.body.status).toBe('pending');
-    inquiry = transaction(order);
+    truth.set(String(order), transaction(order));
     const done = await send(o.s, 'post', `/v1/subscription/payments/${id}/check`).expect(200);
     expect(done.body.status).toBe('paid');
     expect((await subscription(o.s)).status).toBe('active');

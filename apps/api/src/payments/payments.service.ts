@@ -15,6 +15,8 @@ import { PrismaService } from '../database/prisma.service.js';
 import { OutsideCallService, OutsideUnavailable } from '../integrations/outside-call.service.js';
 import { NotifyService } from '../notifications/notify.service.js';
 import {
+  claimsPayment,
+  isWellFormed,
   mayPay,
   paymobAccount,
   REGION_CURRENCY,
@@ -62,6 +64,7 @@ export interface CheckoutOptions {
 }
 
 const MAX_SEATS = 10_000;
+const HOUR = 60 * 60 * 1000;
 const PAYMENT_SELECT = {
   id: true,
   amount: true,
@@ -93,6 +96,8 @@ interface Ctx {
 
 @Injectable()
 export class PaymentsService {
+  private warnedAt = 0;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly outside: OutsideCallService,
@@ -298,28 +303,80 @@ export class PaymentsService {
   }
 
   /**
-   * Paymob's callback. Only the signature says it is Paymob; the order it names is then found
-   * by Paymob's order number, which the signature covers.
+   * Paymob's callback. The signature says it is worth looking at; a payment is then taken
+   * from what Paymob itself answers about the order, never from what was posted here.
    */
   async callback(body: unknown, hmac: string): Promise<'ok' | 'bad_signature'> {
     const obj = (body as { obj?: unknown } | null)?.obj;
-    const account = REGIONS.map((r) => paymobAccount(this.env, r)).find(
-      (a): a is PaymobAccount => a !== null && signedBy(obj, hmac, a.hmacSecret),
-    );
-    if (!account) return 'bad_signature';
+    const accounts = REGIONS.map((r) => paymobAccount(this.env, r)).filter((a) => a !== null);
+    const account = accounts.find((a) => signedBy(obj, hmac, a.hmacSecret));
+    const isTransaction = (body as { type?: unknown } | null)?.type === 'TRANSACTION';
+    if (!account || (isTransaction && !isWellFormed(obj))) {
+      // A wrong HMAC secret would otherwise lose every payment without a word.
+      if (accounts.length > 0 && Date.now() - this.warnedAt > HOUR) {
+        this.warnedAt = Date.now();
+        captureMessage('Paymob callback refused (signature or shape)', 'warning');
+      }
+      return 'bad_signature';
+    }
     // Other callbacks (saved card tokens) are not used yet.
-    if ((body as { type?: unknown }).type !== 'TRANSACTION') return 'ok';
+    if (!isTransaction) return 'ok';
     const txn = readTransaction(obj);
     if (!txn) return 'ok';
-    const tenantId = await this.tenantOfOrder(account.region, txn.orderId);
-    if (tenantId) await this.settle(tenantId, account, txn, 'webhook');
+    const rows = await this.prisma.client.$queryRaw<{ id: string | null }[]>`
+      SELECT payment_order_tenant(${account.region}, ${txn.orderId}) AS id`;
+    const tenantId = rows[0]?.id;
+    if (!tenantId) return 'ok';
+    if (!claimsPayment(txn)) {
+      await this.settle(tenantId, account, txn, 'webhook');
+      return 'ok';
+    }
+    // Unreachable Paymob answers 503 here; the sweep and the check button try again.
+    const confirmed = await this.inquire(tenantId, account, txn.orderId, txn.orderId);
+    if (!confirmed || !claimsPayment(confirmed)) {
+      captureMessage(`Paymob callback not confirmed: order ${txn.orderId}`, 'warning');
+    }
+    if (confirmed) await this.settle(tenantId, account, confirmed, 'webhook');
     return 'ok';
   }
 
-  private async tenantOfOrder(region: Region, providerOrderId: string): Promise<string | null> {
-    const rows = await this.prisma.client.$queryRaw<{ id: string | null }[]>`
-      SELECT payment_order_tenant(${region}, ${providerOrderId}) AS id`;
-    return rows[0]?.id ?? null;
+  /** How Paymob says the order stands: its last transaction, if it has one. */
+  private async inquire(
+    tenantId: string,
+    account: PaymobAccount,
+    providerOrderId: string,
+    reference: string,
+  ): Promise<Transaction | null> {
+    const auth = await this.paymob(tenantId, {
+      operation: 'auth_token',
+      reference,
+      url: `${account.api}/api/auth/tokens`,
+      headers: {},
+      body: { api_key: account.apiKey },
+    });
+    let answer: Record<string, unknown>;
+    try {
+      const res = await this.outside.call({
+        tenantId,
+        provider: 'paymob',
+        operation: 'transaction_inquiry',
+        reference,
+        url: `${account.api}/api/ecommerce/orders/transaction_inquiry`,
+        headers: {},
+        body: { auth_token: auth.token, order_id: providerOrderId },
+        // An order nobody tried to pay has no transaction to report.
+        alsoOk: [404],
+      });
+      if (res.status >= 300 && res.status !== 404) {
+        throw new ServiceUnavailableException({ code: 'PAYMENT_PROVIDER_ERROR' });
+      }
+      answer = res.status === 404 ? {} : res.json;
+    } catch (err) {
+      if (!(err instanceof OutsideUnavailable)) throw err;
+      throw new ServiceUnavailableException({ code: 'PAYMENT_PROVIDER_ERROR' });
+    }
+    const txn = readTransaction(answer);
+    return txn && txn.orderId === providerOrderId ? txn : null;
   }
 
   /** For a callback that never arrived: ask Paymob how the order ended. */
@@ -333,35 +390,8 @@ export class PaymentsService {
     if (!order) throw new NotFoundException({ code: 'PAYMENT_NOT_FOUND' });
     const account = paymobAccount(this.env, order.region as Region);
     if (!account || !order.providerOrderId) return { status: order.status };
-    const auth = await this.paymob(ctx.tenantId, {
-      operation: 'auth_token',
-      reference: id,
-      url: `${account.api}/api/auth/tokens`,
-      headers: {},
-      body: { api_key: account.apiKey },
-    });
-    let answer: Record<string, unknown>;
-    try {
-      const res = await this.outside.call({
-        tenantId: ctx.tenantId,
-        provider: 'paymob',
-        operation: 'transaction_inquiry',
-        reference: id,
-        url: `${account.api}/api/ecommerce/orders/transaction_inquiry`,
-        headers: {},
-        body: { auth_token: auth.token, order_id: order.providerOrderId },
-        // An order nobody tried to pay has no transaction to report.
-        alsoOk: [404],
-      });
-      answer = res.status === 404 ? {} : res.json;
-    } catch (err) {
-      if (!(err instanceof OutsideUnavailable)) throw err;
-      throw new ServiceUnavailableException({ code: 'PAYMENT_PROVIDER_ERROR' });
-    }
-    const txn = readTransaction(answer);
-    if (txn && txn.orderId === order.providerOrderId) {
-      await this.settle(ctx.tenantId, account, txn, 'check');
-    }
+    const txn = await this.inquire(ctx.tenantId, account, order.providerOrderId, id);
+    if (txn) await this.settle(ctx.tenantId, account, txn, 'check');
     const after = await this.prisma.forContext(ctx, (tx) =>
       tx.paymentOrder.findUniqueOrThrow({ where: { id }, select: { status: true } }),
     );
@@ -406,22 +436,32 @@ export class PaymentsService {
       const alert = (what: string) =>
         captureMessage(`Paymob ${what}: payment order ${order.id}`, 'warning');
 
+      const cents = Math.round(order.amount.toNumber() * 100);
       if (txn.isRefunded || txn.isVoided) {
-        // The money went back. What happens to the subscription is a person's decision.
+        // The money went back, in whole or in part. A person decides about the subscription.
         if (!txn.success || !(await record('refunded'))) return;
-        await update({ status: 'refunded', needsReview: order.status === 'paid' });
-        if (order.status === 'paid') alert('refund of a paid subscription');
+        const partial = !txn.isVoided && txn.refundedCents !== null && txn.refundedCents < cents;
+        await update({ needsReview: true, ...(partial ? {} : { status: 'refunded' }) });
+        alert('refund or void');
         return;
       }
-      // A capture, refund or void of an earlier transaction, or money only held.
-      if (txn.hasParent || txn.isAuth) return;
+      // A refund, void or capture that Paymob reports as its own transaction.
+      if (txn.hasParent) {
+        if (txn.success && (await record('child'))) {
+          await update({ needsReview: true });
+          alert('follow-up transaction (refund, void or capture)');
+        }
+        return;
+      }
+      // Money only held.
+      if (txn.isAuth) return;
       if (!txn.success || txn.errorOccured) {
         if (!(await record('failed'))) return;
         if (order.status === 'pending') await update({ status: 'failed' });
         return;
       }
       if (
-        txn.amountCents !== Math.round(order.amount.toNumber() * 100) ||
+        txn.amountCents !== cents ||
         txn.currency !== order.currency ||
         !account.integrationIds.includes(txn.integrationId)
       ) {
@@ -439,6 +479,11 @@ export class PaymentsService {
         }
         return;
       }
+      // One transaction pays one order, ever.
+      const used = await tx.paymentOrder.count({
+        where: { region: order.region, transactionId: txn.id },
+      });
+      if (used > 0) return;
       if (!(await record('paid'))) return;
       await this.activate(tx, tenantId, order, txn.id, update);
     });
@@ -458,6 +503,7 @@ export class PaymentsService {
       select: {
         status: true,
         planId: true,
+        userLimit: true,
         trialEndsAt: true,
         currentPeriodEnd: true,
         suspendedAt: true,
@@ -471,13 +517,23 @@ export class PaymentsService {
       captureMessage(`Paymob payment for a stopped company: order ${order.id}`, 'warning');
       return;
     }
+    const status = effectiveStatus(sub, now);
+    // The rule offers() applies, again: another payment page may have been paid meanwhile.
+    if (
+      status === 'active' &&
+      sub.status !== 'trialing' &&
+      (sub.planId !== order.planId || (sub.userLimit !== null && sub.userLimit !== order.seats))
+    ) {
+      await update({ ...paid, needsReview: true });
+      captureMessage(`Paymob payment for a different plan: order ${order.id}`, 'warning');
+      return;
+    }
     const plan = await tx.plan.findUniqueOrThrow({
       where: { id: order.planId },
       select: { modules: true, billingInterval: true },
     });
     // Paid time is added after whatever the company still has: the trial, or the paid period
     // (its grace days included, so paying late does not give them away).
-    const status = effectiveStatus(sub, now);
     let from = now;
     if (sub.status === 'trialing') {
       if (status === 'trialing' && sub.trialEndsAt) from = sub.trialEndsAt;

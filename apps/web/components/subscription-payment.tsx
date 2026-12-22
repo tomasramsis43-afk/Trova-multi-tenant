@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../lib/api';
 import { messageFor } from '../lib/errors';
 import { formatAmount, formatDateTime } from '../lib/format';
@@ -37,6 +37,21 @@ export function SubscriptionPayment({ onPaid }: { onPaid: () => void }) {
     setReturned(new URLSearchParams(window.location.search).get('payment') === 'return');
     void load();
   }, [load]);
+
+  // Back from the payment page: ask about the newest open payment without waiting to be told.
+  const asked = useRef(false);
+  const open = returned ? options?.payments.find((p) => p.status === 'pending') : undefined;
+  useEffect(() => {
+    if (!open || asked.current) return;
+    asked.current = true;
+    void api(`/v1/subscription/payments/${open.id}/check`, { method: 'POST' })
+      .then(async () => {
+        await load();
+        onPaid();
+      })
+      // The button stays for another try.
+      .catch(() => {});
+  }, [open, load, onPaid]);
 
   if (!options) return error ? <Alert tone="bad" title={error} /> : null;
   if (!options.available && options.payments.length === 0) return null;

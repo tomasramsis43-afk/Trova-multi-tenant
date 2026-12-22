@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { z } from 'zod';
 import type { Env } from '../config/env.js';
 
 export type Region = 'SA' | 'EG';
@@ -59,7 +60,46 @@ export interface Transaction {
   isVoided: boolean;
   isAuth: boolean;
   hasParent: boolean;
+  /** How much of it went back, when Paymob says. Not covered by the signature. */
+  refundedCents: number | null;
 }
+
+// The signature joins values with nothing between them, so a value of another type could be
+// left out of the signed text and still be read. A callback must have exactly these types.
+const CALLBACK = z.object({
+  id: z.number().int().positive(),
+  amount_cents: z.number().int().nonnegative(),
+  created_at: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$/),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  error_occured: z.boolean(),
+  has_parent_transaction: z.boolean(),
+  integration_id: z.number().int().positive(),
+  is_3d_secure: z.boolean(),
+  is_auth: z.boolean(),
+  is_capture: z.boolean(),
+  is_refunded: z.boolean(),
+  is_standalone_payment: z.boolean(),
+  is_voided: z.boolean(),
+  order: z.object({ id: z.number().int().positive() }),
+  owner: z.number().int().nonnegative(),
+  pending: z.boolean(),
+  source_data: z.object({ pan: z.string(), sub_type: z.string(), type: z.string() }),
+  success: z.boolean(),
+});
+
+export const isWellFormed = (obj: unknown): boolean => CALLBACK.safeParse(obj).success;
+
+/** A successful charge of its own: the only thing that can pay an order. */
+export const claimsPayment = (t: Transaction): boolean =>
+  t.success &&
+  !t.pending &&
+  !t.errorOccured &&
+  !t.isRefunded &&
+  !t.isVoided &&
+  !t.hasParent &&
+  !t.isAuth;
 
 type Json = Record<string, unknown>;
 const record = (v: unknown): Json =>
@@ -87,6 +127,7 @@ export function readTransaction(obj: unknown): Transaction | null {
     isVoided: flag(t.is_voided),
     isAuth: flag(t.is_auth),
     hasParent: flag(t.has_parent_transaction),
+    refundedCents: Number(t.refunded_amount_cents) || null,
   };
 }
 
