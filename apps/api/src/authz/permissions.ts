@@ -245,6 +245,24 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Manage suppliers',
   },
   {
+    key: 'purchases.requests.view',
+    module: 'purchases',
+    nameAr: 'عرض طلبات الشراء',
+    nameEn: 'View purchase requests',
+  },
+  {
+    key: 'purchases.requests.create',
+    module: 'purchases',
+    nameAr: 'إنشاء طلبات الشراء',
+    nameEn: 'Create purchase requests',
+  },
+  {
+    key: 'purchases.requests.approve',
+    module: 'purchases',
+    nameAr: 'اعتماد طلبات الشراء ورفضها',
+    nameEn: 'Approve or reject purchase requests',
+  },
+  {
     key: 'purchases.orders.view',
     module: 'purchases',
     nameAr: 'عرض أوامر الشراء',

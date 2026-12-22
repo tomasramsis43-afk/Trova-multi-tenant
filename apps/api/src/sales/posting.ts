@@ -64,6 +64,7 @@ export async function nextSalesNumber(
     | 'PAY'
     | 'PRET'
     | 'PAYR'
+    | 'RQ'
     | 'MO'
     | 'MNT',
   year: number,
