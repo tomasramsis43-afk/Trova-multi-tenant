@@ -5,6 +5,8 @@
 ## [Unreleased]
 
 ### Added
+- 2026-12-22: شاشة إدارة نقاط البيع `/pos-admin` (الأجهزة، المبيعات الفاشلة وقيد المراجعة، المبيعات المرفوضة) و`GET /v1/pos/devices`.
+- 2026-12-22: شاشة تفويض الموافقات `/approvals/delegations` و`GET /v1/approval-delegations/candidates`.
 - 2026-12-21: شاشة الكاشير `/pos` كتطبيق PWA يشتغل بدون إنترنت، مع PIN محلي.
 - 2026-12-21: شاشات المخزون والمبيعات والمشتريات والأصول الثابتة.
 - 2026-12-21: `GET /v1/pos/refused-sales`، و`flags` وحالة `review` على مبيعات POS، و`GET /v1/purchases/tax-codes`.

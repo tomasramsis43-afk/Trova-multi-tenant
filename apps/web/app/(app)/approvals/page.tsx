@@ -76,6 +76,11 @@ export default function ApprovalsPage() {
           <h1>صندوق الموافقات</h1>
           <p className="t-muted">{items ? `${items.length} بانتظار قرارك` : ' '}</p>
         </div>
+        <div className="t-row t-push">
+          <Link className="t-btn t-btn-secondary" href="/approvals/delegations">
+            تفويض الموافقات
+          </Link>
+        </div>
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
       <section className="t-panel">

@@ -3,6 +3,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  ForbiddenException,
   Get,
   HttpCode,
   NotFoundException,
@@ -17,6 +18,7 @@ import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { add, compare, roundToCurrency, sub } from '@trova/money';
 import { SessionGuard } from '../auth/session.guard.js';
+import { AuthzService } from '../authz/authz.service.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -80,6 +82,40 @@ export class PosController {
     if (!d) throw new NotFoundException({ code: 'DEVICE_NOT_FOUND' });
     if (!d.isActive) throw new ConflictException({ code: 'DEVICE_REVOKED' });
     return d;
+  }
+
+  /** For managing devices, and for naming them beside their sales. The public key stays out. */
+  @Get('devices')
+  devices(@Req() req: AuthzRequest) {
+    if (
+      !AuthzService.allows(req.grants!, 'pos.devices.manage') &&
+      !AuthzService.allows(req.grants!, 'pos.sales.view')
+    ) {
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', permission: 'pos.devices.manage' });
+    }
+    return this.inTenant(req, async (tx) => {
+      const rows = await tx.posDevice.findMany({
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          warehouseId: true,
+          isActive: true,
+          createdAt: true,
+          revokedAt: true,
+        },
+        orderBy: [{ isActive: 'desc' }, { code: 'asc' }],
+      });
+      const warehouses = await tx.warehouse.findMany({
+        where: { id: { in: rows.map((d) => d.warehouseId) } },
+        select: { id: true, nameAr: true },
+      });
+      const names = new Map(warehouses.map((w) => [w.id, w.nameAr]));
+      return rows.map(({ warehouseId, ...d }) => ({
+        ...d,
+        warehouse: names.get(warehouseId) ?? null,
+      }));
+    });
   }
 
   @Post('devices')

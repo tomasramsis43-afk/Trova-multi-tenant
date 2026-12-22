@@ -155,6 +155,25 @@ async function company(): Promise<Co> {
   return { o, acc, expense, branch, wh, itemA: await mk('A'), itemB: await mk('B') };
 }
 
+/** Someone in the company whose role holds only these permissions. */
+async function member(o: Co['o'], email: string, permissions: string[]): Promise<Sess> {
+  const role = await send(o.s, 'post', '/v1/roles', {
+    key: email.split('@')[0]!.replace(/[^a-z0-9]/g, '_'),
+    nameAr: 'دور',
+    nameEn: 'Role',
+    permissions,
+  }).expect(201);
+  await send(o.s, 'post', '/v1/invitations', {
+    email,
+    roleId: role.body.id,
+    scopeType: 'tenant',
+  }).expect(201);
+  const token = tokenFromLastMail(email);
+  const s = await signUpAndIn(email);
+  await send(s, 'post', '/v1/invitations/accept', { token }).expect(200);
+  return s;
+}
+
 async function setup() {
   const c = await company();
   const s = c.o.s;
@@ -334,6 +353,39 @@ describe('point of sale', () => {
       cash: '440',
     }).expect(200);
     expect(closed.body).toEqual({ expected: '442', counted: '440', difference: '-2' });
+  });
+
+  it('lists the devices of the company to those who manage them or review their sales', async () => {
+    const t = await till();
+    const list = async (s: Sess) => (await get(s, '/v1/pos/devices').expect(200)).body;
+    const [device] = await list(t.s);
+    expect(device).toEqual({
+      id: t.device,
+      code: 'T1',
+      name: 'Till 1',
+      warehouse: 'الرئيسي',
+      isActive: true,
+      createdAt: expect.any(String),
+      revokedAt: null,
+    });
+
+    await send(t.s, 'post', `/v1/pos/devices/${t.device}/revoke`).expect(200);
+    expect(await list(t.s)).toMatchObject([
+      { id: t.device, isActive: false, revokedAt: expect.any(String) },
+    ]);
+
+    const n = seq;
+    const manager = await member(t.o, `manager${n}@pos.example.com`, ['pos.devices.manage']);
+    const viewer = await member(t.o, `viewer${n}@pos.example.com`, ['pos.sales.view']);
+    const cashier = await member(t.o, `cashier${n}@pos.example.com`, ['pos.sales.create']);
+    expect(await list(manager)).toHaveLength(1);
+    expect(await list(viewer)).toHaveLength(1);
+    expect((await get(cashier, '/v1/pos/devices').expect(403)).body.code).toBe('PERMISSION_DENIED');
+
+    const other = await ownerOf(`devices${n}@pos.example.com`, 'Other Co');
+    expect(await list(other.s)).toEqual([]);
+    await sql(other.companyId, "DELETE FROM tenant_modules WHERE module_key = 'pos'");
+    expect((await get(other.s, '/v1/pos/devices').expect(403)).body.code).toBe('MODULE_DISABLED');
   });
 
   it('refuses tampering and a broken chain', async () => {

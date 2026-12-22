@@ -380,6 +380,21 @@ export class ApprovalsController {
     );
   }
 
+  /** Whom I may delegate to. Anyone may delegate, so this needs no members.view permission. */
+  @Get('approval-delegations/candidates')
+  async delegationCandidates(
+    @Req() req: AuthzRequest,
+  ): Promise<{ userId: string; email: string }[]> {
+    const rows = await this.inTenant(req, (tx) =>
+      tx.membership.findMany({
+        where: { status: 'active', userId: { not: req.auth!.userId } },
+        select: { user: { select: { id: true, email: true } } },
+        orderBy: { user: { email: 'asc' } },
+      }),
+    );
+    return rows.map((m) => ({ userId: m.user.id, email: m.user.email }));
+  }
+
   @Post('approval-delegations')
   @HttpCode(201)
   async delegate(

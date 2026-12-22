@@ -291,3 +291,38 @@ export interface DelegationView {
   startsAt: string;
   endsAt: string;
 }
+
+export interface ColleagueView {
+  userId: string;
+  email: string;
+}
+
+export interface PosDeviceView {
+  id: string;
+  code: string;
+  name: string;
+  warehouse: string | null;
+  isActive: boolean;
+  createdAt: string;
+  revokedAt: string | null;
+}
+
+export interface PosSaleView {
+  id: string;
+  deviceId: string;
+  seq: number;
+  soldAt: string;
+  total: string;
+  status: 'pending' | 'posted' | 'failed' | 'review';
+  errorCode: string | null;
+  late: boolean;
+  flags: string[];
+}
+
+export interface PosRefusedSaleView {
+  id: string;
+  deviceId: string;
+  errorCode: string;
+  payload: string;
+  createdAt: string;
+}
