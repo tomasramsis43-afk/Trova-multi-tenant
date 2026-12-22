@@ -258,7 +258,7 @@ export const SCREENS: readonly Screen[] = [
     title: 'الإهلاك',
     href: '/assets/depreciation',
     group: 'assets',
-    anyOf: ['fixed_assets.depreciation.run'],
+    anyOf: ['fixed_assets.assets.view', 'fixed_assets.depreciation.run'],
     module: 'fixed_assets',
     keywords: ['إهلاك', 'depreciation'],
   },

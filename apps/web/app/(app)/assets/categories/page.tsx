@@ -31,7 +31,8 @@ const EMPTY = {
 export default function AssetCategoriesPage() {
   const { access } = useSession();
   const list = useLoad(() => api<Category[]>('/v1/fixed-assets/categories'), '', ASSETS_ERRORS);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<Category | 'new' | null>(null);
+  const manage = can(access, 'fixed_assets.assets.manage');
   const [notice, setNotice] = useState<string | null>(null);
 
   return (
@@ -41,14 +42,14 @@ export default function AssetCategoriesPage() {
           <h1>فئات الأصول</h1>
           <p className="t-muted">{list.data ? `${list.data.length} فئة` : ' '}</p>
         </div>
-        {can(access, 'fixed_assets.assets.manage') ? (
+        {manage ? (
           <div className="t-row t-push">
             <button
               type="button"
               className="t-btn t-btn-primary"
               onClick={() => {
                 setNotice(null);
-                setOpen(true);
+                setOpen('new');
               }}
             >
               فئة جديدة
@@ -77,6 +78,7 @@ export default function AssetCategoriesPage() {
                   <th>الاسم</th>
                   <th>طريقة الإهلاك</th>
                   <th className="n">العمر (شهر)</th>
+                  {manage ? <th aria-label="إجراءات" /> : null}
                 </tr>
               </thead>
               <tbody>
@@ -86,6 +88,21 @@ export default function AssetCategoriesPage() {
                     <td>{c.nameAr}</td>
                     <td>{METHOD[c.method]}</td>
                     <td className="n t-num">{c.usefulLifeMonths}</td>
+                    {manage ? (
+                      <td className="n">
+                        <button
+                          type="button"
+                          className="t-btn t-btn-ghost t-btn-sm"
+                          aria-label={`تعديل ${c.nameAr}`}
+                          onClick={() => {
+                            setNotice(null);
+                            setOpen(c);
+                          }}
+                        >
+                          تعديل
+                        </button>
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>
@@ -94,11 +111,12 @@ export default function AssetCategoriesPage() {
         )}
       </section>
       {open ? (
-        <NewCategory
-          onClose={() => setOpen(false)}
+        <CategoryDialog
+          category={open === 'new' ? null : open}
+          onClose={() => setOpen(null)}
           onSaved={() => {
-            setOpen(false);
-            setNotice('أُنشئت الفئة.');
+            setNotice(open === 'new' ? 'أُنشئت الفئة.' : 'حُفظت الفئة.');
+            setOpen(null);
             list.reload();
           }}
         />
@@ -107,9 +125,19 @@ export default function AssetCategoriesPage() {
   );
 }
 
-function NewCategory({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+function CategoryDialog({
+  category,
+  onClose,
+  onSaved,
+}: {
+  category: Category | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const accounts = useLoad(loadAccounts, '', ASSETS_ERRORS);
-  const [f, setF] = useState(EMPTY);
+  const [f, setF] = useState(() =>
+    category ? { ...category, life: String(category.usefulLifeMonths) } : EMPTY,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<typeof EMPTY>) => setF((x) => ({ ...x, ...patch }));
@@ -129,8 +157,8 @@ function NewCategory({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
     setBusy(true);
     setError(null);
     try {
-      await api('/v1/fixed-assets/categories', {
-        method: 'POST',
+      await api(`/v1/fixed-assets/categories${category ? `/${category.id}` : ''}`, {
+        method: category ? 'PUT' : 'POST',
         body: {
           code: f.code.trim(),
           nameAr: f.nameAr.trim(),
@@ -152,11 +180,17 @@ function NewCategory({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
   return (
     <Dialog
       wide
-      title="فئة أصول جديدة"
+      title={category ? `تعديل ${category.nameAr}` : 'فئة أصول جديدة'}
       onClose={onClose}
       footer={<DialogButtons onClose={onClose} onSave={save} disabled={busy || !valid} />}
     >
       {error ? <Alert tone="bad" title={error} /> : null}
+      {category ? (
+        <p className="t-muted">
+          طريقة الإهلاك والعمر الجديدان للأصول التي تُسجَّل بعد التعديل، ولا يتغيران للأصول المسجلة.
+          وحساب المصروف الجديد يبدأ من الإهلاك القادم.
+        </p>
+      ) : null}
       {!accounts.data ? (
         <Pending error={accounts.error} retry={accounts.reload} />
       ) : (

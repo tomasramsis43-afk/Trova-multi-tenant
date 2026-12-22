@@ -1530,6 +1530,11 @@ model DepreciationRun {
   journalEntryId String   @map("journal_entry_id") @db.Uuid
   createdBy      String   @map("created_by") @db.Uuid
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  scheduled      Boolean  @default(false)
+  reversalEntryId String?   @map("reversal_entry_id") @db.Uuid
+  reversalReason  String?   @map("reversal_reason")
+  reversedBy      String?   @map("reversed_by") @db.Uuid
+  reversedAt      DateTime? @map("reversed_at") @db.Timestamptz(6)
 
   @@unique([tenantId, id])
   @@map("depreciation_runs")
@@ -1542,9 +1547,22 @@ model DepreciationLine {
   assetId  String   @map("asset_id") @db.Uuid
   month    DateTime @db.Date
   amount   Decimal  @db.Decimal(20, 6)
+  reversed Boolean  @default(false)
 
-  @@unique([tenantId, assetId, month])
+  // One live line per asset and month: a partial unique index in SQL.
+  @@index([tenantId, runId], map: "depreciation_lines_run_idx")
   @@map("depreciation_lines")
+}
+
+model DepreciationSchedule {
+  tenantId  String    @id @map("tenant_id") @db.Uuid
+  enabled   Boolean
+  enabledBy String    @map("enabled_by") @db.Uuid
+  lastMonth DateTime? @map("last_month") @db.Date
+  lastRunAt DateTime? @map("last_run_at") @db.Timestamptz(6)
+  lastError String?   @map("last_error")
+
+  @@map("depreciation_schedules")
 }
 
 model AssetDisposal {
@@ -1561,6 +1579,10 @@ model AssetDisposal {
   journalEntryId    String?  @map("journal_entry_id") @db.Uuid
   createdBy         String   @map("created_by") @db.Uuid
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  reversalEntryId String?   @map("reversal_entry_id") @db.Uuid
+  reversalReason  String?   @map("reversal_reason")
+  reversedBy      String?   @map("reversed_by") @db.Uuid
+  reversedAt      DateTime? @map("reversed_at") @db.Timestamptz(6)
 
   @@unique([tenantId, id])
   @@map("asset_disposals")
