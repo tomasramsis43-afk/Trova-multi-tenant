@@ -364,10 +364,16 @@ export function ReturnsPanel({ codes }: { codes: Codes }) {
 }
 
 /** What can be read of a refused sale. Nothing in it is trusted: it may be damaged or forged. */
-function readPayload(payload: string): { seq?: number; total?: string; soldAt?: string } {
+function readPayload(payload: string): {
+  isReturn?: boolean;
+  seq?: number;
+  total?: string;
+  soldAt?: string;
+} {
   try {
     const p = JSON.parse(payload) as Record<string, unknown> | null;
     return {
+      isReturn: p?.kind === 'return',
       seq: typeof p?.seq === 'number' ? p.seq : undefined,
       total: typeof p?.total === 'string' ? p.total : undefined,
       soldAt: typeof p?.soldAt === 'string' ? p.soldAt : undefined,
@@ -423,6 +429,7 @@ export function RefusedPanel({ codes }: { codes: Codes }) {
                       {p.seq === undefined
                         ? (codes.get(r.deviceId) ?? '؟')
                         : saleNo(codes, r.deviceId, p.seq)}
+                      {p.isReturn ? <span className="t-badge">مرتجع</span> : null}
                     </td>
                     <td className="t-num">{formatDateTime(r.createdAt)}</td>
                     <td className="t-num">{formatDateTime(p.soldAt)}</td>

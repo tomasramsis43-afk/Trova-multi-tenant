@@ -7,7 +7,7 @@ import { generateDeviceKeys } from '../lib/pos/device';
 import { filterCatalog, findByCode, toCartLines, type CatalogItem } from '../lib/pos/cart';
 import { fetchCatalog, loadCatalog, lotsLeft } from '../lib/pos/lots';
 import { hashPin, verifyPin } from '../lib/pos/pin';
-import { closeShift, openShift, registerDevice, type Call } from '../lib/pos/shift';
+import { closeShift, openShift, registerDevice, retireDevice, type Call } from '../lib/pos/shift';
 import { openPosStore, type PosStore } from '../lib/pos/store';
 import { reserveBlock, syncPending, type Post } from '../lib/pos/sync';
 
@@ -194,6 +194,47 @@ describe('after the server refuses a sale', () => {
     expect(again.stopped).toBe('rejected');
     expect(sent).toEqual([2]);
     expect(await s.listSales('pending')).toHaveLength(1);
+  });
+
+  it('can hand the unsent sales over and start again, erasing nothing until then', async () => {
+    const { s } = await refused();
+    await expect(
+      retireDevice(
+        s,
+        fake((path) => {
+          if (path.endsWith('/revoke')) throw new ApiError(403, 'PERMISSION_DENIED');
+          return { kept: 2 };
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    expect(await s.listSales()).toHaveLength(2);
+
+    const sent: [string, number][] = [];
+    await retireDevice(
+      s,
+      fake((path, body) => {
+        sent.push([path.split('/').pop()!, (body as { sales?: unknown[] })?.sales?.length ?? 0]);
+        return {};
+      }),
+    );
+    expect(sent).toEqual([
+      ['unsent', 2],
+      ['revoke', 0],
+    ]);
+    expect(await s.loadDevice()).toBeNull();
+    expect(await s.listSales()).toEqual([]);
+  });
+
+  it('finishes on a till that was revoked already', async () => {
+    const { s } = await refused();
+    await retireDevice(
+      s,
+      fake((path) => {
+        if (path.endsWith('/revoke')) throw new ApiError(409, 'DEVICE_REVOKED');
+        return {};
+      }),
+    );
+    expect(await s.loadDevice()).toBeNull();
   });
 
   it('takes no new sale and does not close the shift', async () => {

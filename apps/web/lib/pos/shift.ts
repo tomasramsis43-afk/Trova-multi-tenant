@@ -92,3 +92,47 @@ export async function closeShift(store: PosStore, call: Call, cash: string): Pro
   await store.updateDevice({ shiftId: null });
   return result;
 }
+
+/** A few at a time: a request is capped at 100 KB. */
+const HAND_OVER = 10;
+/** Under the server's request size limit, with room to spare. */
+const HAND_OVER_BYTES = 80_000;
+
+function batches(sales: { payload: string; signature: string }[]) {
+  const out: { payload: string; signature: string }[][] = [];
+  let size = 0;
+  for (const { payload, signature } of sales) {
+    const bytes = new TextEncoder().encode(JSON.stringify({ payload, signature })).length;
+    const last = out.at(-1);
+    if (!last || last.length >= HAND_OVER || size + bytes > HAND_OVER_BYTES) {
+      out.push([{ payload, signature }]);
+      size = bytes;
+    } else {
+      last.push({ payload, signature });
+      size += bytes;
+    }
+  }
+  return out;
+}
+
+/**
+ * The way out for a till that stopped on a refused sale: hand the unsent sales to the server
+ * (kept there for a manager), revoke the device, then forget it so it can be registered again.
+ * Nothing on the till is erased unless every step before it succeeded.
+ */
+export async function retireDevice(store: PosStore, call: Call): Promise<void> {
+  const device = await store.loadDevice();
+  if (!device) throw new ShiftError('DEVICE_NOT_REGISTERED');
+  const base = `/v1/pos/devices/${device.deviceId}`;
+  const unsent = [...(await store.listSales('rejected')), ...(await store.listSales('pending'))];
+  for (const sales of batches(unsent)) {
+    await call(`${base}/unsent`, { method: 'POST', body: { sales } });
+  }
+  try {
+    await call(`${base}/revoke`, { method: 'POST' });
+  } catch (err) {
+    // Revoked from the admin screen, or an earlier answer was lost.
+    if (!(err instanceof ApiError && err.code === 'DEVICE_REVOKED')) throw err;
+  }
+  await store.retire();
+}

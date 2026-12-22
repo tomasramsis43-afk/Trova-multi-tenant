@@ -1,6 +1,7 @@
 /** Error codes of the POS API: why a sale did not post or was refused, in the words a manager reads. */
 export const POS_ERRORS: Record<string, string> = {
   DEVICE_REVOKED: 'الجهاز موقوف.',
+  DEVICE_RETIRED: 'كانت على جهاز أُوقف قبل إرسالها.',
   DEVICE_NOT_FOUND: 'الجهاز غير موجود.',
   SALE_NOT_FOUND: 'البيعة غير موجودة.',
   SHIFT_NOT_FOUND: 'البيعة غير مرتبطة بوردية معروفة.',

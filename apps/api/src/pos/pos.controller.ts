@@ -441,6 +441,17 @@ export class PosController {
     return this.pos.postDifference(this.ctx(req), id);
   }
 
+  @Post('devices/:id/unsent')
+  @HttpCode(200)
+  @RequirePermission('pos.devices.manage')
+  unsent(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(SyncBody)) body: z.infer<typeof SyncBody>,
+  ) {
+    return this.pos.keepUnsent(this.ctx(req), id, body.sales);
+  }
+
   @Post('devices/:id/sync')
   @HttpCode(200)
   @RequirePermission('pos.sales.create')

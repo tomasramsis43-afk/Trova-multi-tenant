@@ -37,6 +37,8 @@ export interface PosStore {
   commitSale(sale: StoredSale, chain: ChainState): Promise<void>;
   listSales(status?: SaleStatus): Promise<StoredSale[]>;
   updateSale(seq: number, patch: Partial<Pick<StoredSale, 'status' | 'errorCode'>>): Promise<void>;
+  /** Forgets this till's registration and its sales, once the server holds what it needs. */
+  retire(): Promise<void>;
 }
 
 const DB_NAME = 'trova-pos';
@@ -134,6 +136,18 @@ function indexedDbStore(db: IDBDatabase): PosStore {
       const sales = tx.objectStore('sales');
       const row = (await wrap(sales.get(seq))) as StoredSale | undefined;
       if (row) sales.put({ ...row, ...patch });
+      await done(tx);
+    },
+
+    async retire() {
+      const tx = db.transaction(['device', 'sales', 'meta'], 'readwrite');
+      tx.objectStore('device').clear();
+      tx.objectStore('sales').clear();
+      // All else is about the old registration (parked carts, the catalog's age); the paper
+      // size is about the printer.
+      const meta = tx.objectStore('meta');
+      const keys = await wrap(meta.getAllKeys());
+      for (const key of keys) if (key !== 'print') meta.delete(key);
       await done(tx);
     },
   };
