@@ -493,6 +493,18 @@ describe('what a signed callback cannot do on its own', () => {
     expect((await checkoutOptions(o.s)).payments[0].status).toBe('pending');
   });
 
+  it('flags a signed success when Paymob reports a different last transaction', async () => {
+    const o = await payer('other-last');
+    const order = await startPayment(o.s);
+    truth.set(String(order), transaction(order, { success: false }));
+    await send_(transaction(order)).expect(200);
+    expect((await subscription(o.s)).status).toBe('trialing');
+    expect((await checkoutOptions(o.s)).payments[0]).toMatchObject({
+      status: 'failed',
+      needsReview: true,
+    });
+  });
+
   it('a second open page with another plan cannot stretch a paid one', async () => {
     const o = await payer('two-pages');
     const year = await startPayment(o.s, otherPlanId, 2);

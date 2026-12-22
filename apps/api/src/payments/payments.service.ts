@@ -315,7 +315,7 @@ export class PaymentsService {
       // A wrong HMAC secret would otherwise lose every payment without a word.
       if (accounts.length > 0 && Date.now() - this.warnedAt > HOUR) {
         this.warnedAt = Date.now();
-        captureMessage('Paymob callback refused (signature or shape)', 'warning');
+        captureMessage(`Paymob callback refused: ${account ? 'shape' : 'signature'}`, 'warning');
       }
       return 'bad_signature';
     }
@@ -333,10 +333,18 @@ export class PaymentsService {
     }
     // Unreachable Paymob answers 503 here; the sweep and the check button try again.
     const confirmed = await this.inquire(tenantId, account, txn.orderId, txn.orderId);
-    if (!confirmed || !claimsPayment(confirmed)) {
+    if (confirmed) await this.settle(tenantId, account, confirmed, 'webhook');
+    // Paymob answers with the order's last transaction. When that is not the one announced,
+    // money may have moved that nothing here counts: a person has to look.
+    if (!confirmed || !claimsPayment(confirmed) || confirmed.id !== txn.id) {
+      await this.prisma.forTenant(tenantId, (tx) =>
+        tx.paymentOrder.updateMany({
+          where: { region: account.region, providerOrderId: txn.orderId },
+          data: { needsReview: true },
+        }),
+      );
       captureMessage(`Paymob callback not confirmed: order ${txn.orderId}`, 'warning');
     }
-    if (confirmed) await this.settle(tenantId, account, confirmed, 'webhook');
     return 'ok';
   }
 
