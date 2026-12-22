@@ -94,6 +94,8 @@ export interface Order extends Omit<Invoice, 'status' | 'dueDate'> {
   validUntil: string | null;
   sourceId: string | null;
   invoiceId: string | null;
+  /** Missing on a server that has not been redeployed yet. */
+  leadId?: string | null;
 }
 
 export interface ListRow {

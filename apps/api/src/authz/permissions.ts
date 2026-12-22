@@ -197,6 +197,24 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Sales and tax settings',
   },
   {
+    key: 'crm.leads.view',
+    module: 'crm',
+    nameAr: 'عرض العملاء المحتملين والمتابعات',
+    nameEn: 'View opportunities and follow-ups',
+  },
+  {
+    key: 'crm.leads.manage',
+    module: 'crm',
+    nameAr: 'إدارة العملاء المحتملين والمتابعات',
+    nameEn: 'Manage opportunities and follow-ups',
+  },
+  {
+    key: 'crm.settings.manage',
+    module: 'crm',
+    nameAr: 'تعديل مراحل البيع',
+    nameEn: 'Edit sales stages',
+  },
+  {
     key: 'purchases.suppliers.view',
     module: 'purchases',
     nameAr: 'عرض الموردين',

@@ -72,7 +72,6 @@ export const APP_GROUPS: readonly AppGroup[] = [
         name: 'العملاء المحتملون',
         hint: 'متابعة الفرص حتى البيع',
         icon: 'contacts',
-        soon: true,
       },
       {
         key: 'restaurant',
@@ -252,7 +251,7 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
       industry('clothing', 'ملابس وأحذية', SHOP, ['shop', 'marketing']),
       industry('electronics', 'إلكترونيات وجوالات', SHOP, ['shop', 'maintenance']),
       industry('furniture', 'أثاث ومفروشات', SHOP, ['shop', 'manufacturing']),
-      industry('hardware', 'مواد بناء وعدد', SHOP, ['crm']),
+      industry('hardware', 'مواد بناء وعدد', [...SHOP, 'crm']),
       industry('bookstore', 'مكتبة وقرطاسية', SHOP, ['shop']),
     ],
   },
@@ -270,28 +269,28 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
     items: [
       industry('pharmacy', 'صيدلية', SHOP, ['shop', 'hr']),
       industry('clinic', 'عيادة أو مركز طبي', TRADE, ['hr', 'payroll']),
-      industry('optics', 'نظارات وبصريات', SHOP, ['crm', 'shop']),
+      industry('optics', 'نظارات وبصريات', [...SHOP, 'crm'], ['shop']),
       industry('salon', 'صالون أو مركز تجميل', SHOP, ['hr', 'marketing']),
-      industry('gym', 'نادٍ رياضي', [...SHOP, 'fixed_assets'], ['crm', 'maintenance']),
+      industry('gym', 'نادٍ رياضي', [...SHOP, 'fixed_assets', 'crm'], ['maintenance']),
     ],
   },
   {
     title: 'المقاولات والعقارات',
     items: [
       industry('contracting', 'مقاولات', TRADE, ['projects', 'hr', 'payroll']),
-      industry('engineering', 'مكتب هندسي', SERVICE, ['projects', 'crm']),
+      industry('engineering', 'مكتب هندسي', [...SERVICE, 'crm'], ['projects']),
       industry(
         'real_estate',
         'إدارة أو تسويق عقارات',
-        [...SERVICE, 'fixed_assets'],
-        ['crm', 'maintenance', 'website'],
+        [...SERVICE, 'fixed_assets', 'crm'],
+        ['maintenance', 'website'],
       ),
     ],
   },
   {
     title: 'الجملة والتصنيع',
     items: [
-      industry('wholesale', 'تجارة جملة وتوزيع', TRADE, ['crm', 'hr']),
+      industry('wholesale', 'تجارة جملة وتوزيع', [...TRADE, 'crm'], ['hr']),
       industry('factory', 'مصنع', TRADE, ['manufacturing', 'maintenance', 'payroll']),
       industry('workshop', 'ورشة', TRADE, ['manufacturing', 'maintenance']),
     ],
@@ -299,9 +298,9 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
   {
     title: 'الخدمات',
     items: [
-      industry('consulting', 'محاسبة أو استشارات', SERVICE, ['crm', 'projects']),
-      industry('law', 'محاماة', SERVICE, ['projects', 'crm']),
-      industry('agency', 'تسويق أو تصميم', SERVICE, ['projects', 'crm', 'marketing']),
+      industry('consulting', 'محاسبة أو استشارات', [...SERVICE, 'crm'], ['projects']),
+      industry('law', 'محاماة', [...SERVICE, 'crm'], ['projects']),
+      industry('agency', 'تسويق أو تصميم', [...SERVICE, 'crm'], ['projects', 'marketing']),
       industry('field_service', 'صيانة ونظافة', [...SERVICE, 'purchases'], ['maintenance', 'hr']),
       industry('nonprofit', 'جمعية غير ربحية', ['purchases', 'fixed_assets'], ['projects', 'hr']),
       industry(

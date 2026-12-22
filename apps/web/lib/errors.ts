@@ -1,5 +1,6 @@
 import { ApiError } from './api';
 import { ASSETS_ERRORS } from './messages/assets';
+import { CRM_ERRORS } from './messages/crm';
 import { E_INVOICING_ERRORS } from './messages/e-invoicing';
 import { IMPORT_ERRORS } from './messages/import';
 import { INVENTORY_ERRORS } from './messages/inventory';
@@ -11,6 +12,7 @@ const MESSAGES: Record<string, string> = {
   ...E_INVOICING_ERRORS,
   ...IMPORT_ERRORS,
   ...ASSETS_ERRORS,
+  ...CRM_ERRORS,
   ...INVENTORY_ERRORS,
   ...PURCHASES_ERRORS,
   ...SALES_ERRORS,
