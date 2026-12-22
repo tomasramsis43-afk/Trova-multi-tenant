@@ -83,6 +83,17 @@
 - `crm_activities` (lead_id, kind[call|meeting|message|task|note], summary, due_date, done_at)
 - `sales_orders.lead_id`: الفرصة اللي صدر لها عرض السعر
 
+### hr / payroll
+- `employees` (code, branch_id, cost_center_id?, hire_date, end_date?, end_reason?, contract_type, annual_leave_days?, opening_leave_days/date): بدون أي مبالغ
+- `employee_leaves` (type[annual|sick|maternity|other_paid|unpaid], start_date, end_date, days, pay_percent?): بدون نسبة = درجات المرض النظامية في السعودية
+- `employee_pay` (insurance_scheme, insured_wage?, raised_tax_exemption, pay_method, bank_name, iban)
+- `employee_salaries` (effective_from, basic, housing, transport, other): كل زيادة صف جديد
+- `employee_loans` (amount, installment, start_month, journal_entry_id, reversal_entry_id?)
+- `payroll_settings`: حسابات الترحيل، صف لكل شركة
+- `payroll_runs` (kind[monthly|settlement], branch_id, month, status, number, journal_entry_id): مسير الفرع في الشهر، أو التصفية النهائية
+- `payroll_slips` (run_id, employee_id, month, live، المدخلات اليدوية، والإجماليات)، و`payroll_slip_items` (side[earning|deduction|employer], kind, amount, loan_id?)
+- `payroll_payments`: كل عملية صرف بقيدها
+
 ### fixed-assets
 - `asset_categories` (طريقة الإهلاك الافتراضية، العمر، الحسابات)
 - `assets` (id, tenant_id, code, category_id, acquisition_date, cost, salvage_value, useful_life_months, method, status)
