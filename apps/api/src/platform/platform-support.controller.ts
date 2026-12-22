@@ -34,7 +34,11 @@ const ListQuery = z.strictObject({
   offset: z.coerce.number().int().min(0).default(0),
 });
 
-export type PlatformTicketView = TicketView & { companyName: string; authorEmail: string };
+export type PlatformTicketView = TicketView & {
+  companyId: string;
+  companyName: string;
+  authorEmail: string;
+};
 
 const SELECT = {
   ...TICKET_SELECT,
@@ -51,8 +55,9 @@ type Row = TicketView & {
   author: { email: string };
 };
 
-const view = ({ tenantId: _t, createdBy: _c, tenant, author, ...t }: Row): PlatformTicketView => ({
+const view = ({ tenantId, createdBy: _c, tenant, author, ...t }: Row): PlatformTicketView => ({
   ...t,
+  companyId: tenantId,
   companyName: tenant.legalName,
   authorEmail: author.email,
 });

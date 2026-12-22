@@ -170,6 +170,7 @@ describe('support tickets', () => {
     expect(queue.body).toEqual([
       expect.objectContaining({
         id: body.id,
+        companyId: a.companyId,
         companyName: 'Support A',
         authorEmail: 'support-emp@example.com',
         status: 'open',
