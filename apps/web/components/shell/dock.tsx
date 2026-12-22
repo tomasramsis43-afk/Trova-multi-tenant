@@ -106,9 +106,10 @@ export function Dock({ badges }: { badges: Partial<Record<GroupId, number>> }) {
             </div>
           </section>
         ) : null}
-        <nav className="t-dock" aria-label="التنقل الرئيسي">
+        <nav className="t-dock" aria-label="التنقل الرئيسي" data-tour="dock">
           <button
             className="t-dock-search"
+            data-tour="search"
             type="button"
             onClick={() => setCmd(true)}
             aria-label="بحث، الاختصار Ctrl K"

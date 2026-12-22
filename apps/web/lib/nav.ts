@@ -60,6 +60,20 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['تنبيهات', 'notifications'],
   },
   {
+    id: 'help',
+    title: 'مركز المساعدة',
+    href: '/help',
+    group: 'home',
+    keywords: ['مساعدة', 'شرح', 'جولة', 'help'],
+  },
+  {
+    id: 'support',
+    title: 'تذاكر الدعم',
+    href: '/help/tickets',
+    group: 'home',
+    keywords: ['دعم', 'تذكرة', 'مشكلة', 'support'],
+  },
+  {
     id: 'cashier',
     title: 'الكاشير',
     href: '/pos',

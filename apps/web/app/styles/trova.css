@@ -1274,3 +1274,27 @@
     transform: rotate(360deg);
   }
 }
+
+/* First-visit tour (components/shell/tour.tsx). */
+.t-tour {
+  position: fixed;
+  z-index: 300;
+  inset-inline: 16px;
+  top: 40vh;
+  margin-inline: auto;
+  max-width: 360px;
+  padding: 16px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 25%);
+}
+.t-tour h2 {
+  margin: 4px 0;
+  font-size: 16px;
+}
+.t-tour-on {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}

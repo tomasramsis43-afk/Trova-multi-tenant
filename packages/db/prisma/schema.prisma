@@ -61,6 +61,7 @@ model Tenant {
   modules            TenantModule[]
   subscriptionEvents SubscriptionEvent[]
   notifications      Notification[]
+  supportTickets SupportTicket[]
 
   @@map("tenants")
 }
@@ -108,6 +109,8 @@ model User {
   mfaBackupCodes      MfaBackupCode[]
   platformAdmin       PlatformAdmin?
   notifications       Notification[]
+  supportTickets SupportTicket[]
+  supportMessages SupportMessage[]
 
   @@map("users")
 }
@@ -1651,4 +1654,47 @@ model PosRefusedSale {
   @@unique([tenantId, deviceId, hash, errorCode], map: "pos_refused_sales_once_key")
   @@index([tenantId, createdAt], map: "pos_refused_sales_created_idx")
   @@map("pos_refused_sales")
+}
+
+// docs/OWNER_PANEL.md: support tickets between a company and Trova.
+enum SupportTicketStatus {
+  open
+  answered
+  closed
+}
+
+model SupportTicket {
+  id            String              @id @default(uuid(7)) @db.Uuid
+  tenantId      String              @map("tenant_id") @db.Uuid
+  createdBy     String              @map("created_by") @db.Uuid
+  category      String
+  subject       String
+  status        SupportTicketStatus @default(open)
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastMessageAt DateTime            @default(now()) @map("last_message_at") @db.Timestamptz(6)
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  author   User             @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  messages SupportMessage[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, createdBy])
+  @@index([status, lastMessageAt])
+  @@map("support_tickets")
+}
+
+model SupportMessage {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  ticketId    String   @map("ticket_id") @db.Uuid
+  authorId    String   @map("author_id") @db.Uuid
+  fromSupport Boolean  @default(false) @map("from_support")
+  body        String
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  ticket SupportTicket @relation(fields: [tenantId, ticketId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "support_messages_ticket_fkey")
+  author User          @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, ticketId, createdAt])
+  @@map("support_messages")
 }
