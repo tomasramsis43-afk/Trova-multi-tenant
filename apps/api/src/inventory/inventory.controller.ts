@@ -46,7 +46,7 @@ const WarehousePatch = z.strictObject({
   nameEn: z.string().trim().min(1).max(160).optional(),
   isActive: z.boolean().optional(),
 });
-const ItemBody = z.strictObject({
+export const ItemBody = z.strictObject({
   sku: code,
   barcode: z.string().trim().min(1).max(64).nullable().default(null),
   nameAr: z.string().trim().min(1).max(200),

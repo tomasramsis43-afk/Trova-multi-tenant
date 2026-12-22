@@ -205,6 +205,11 @@ export class StockAdjustmentsController {
   @HttpCode(200)
   @RequirePermission('inventory.adjustments.post')
   async post(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    return this.inTenant(req, (tx) => this.adjustments.postOrSubmit(tx, this.ctx(req), id));
+    // Several queries per line: a few hundred lines pass Prisma's five seconds.
+    return this.prisma.forContext(
+      this.ctx(req),
+      (tx) => this.adjustments.postOrSubmit(tx, this.ctx(req), id),
+      { timeout: 60_000 },
+    );
   }
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { ImportLink } from '../../../../components/import/import-link';
 import {
   DialogButtons,
   Pending,
@@ -116,6 +117,7 @@ export default function SuppliersPage() {
         </div>
         {manage ? (
           <div className="t-row t-push">
+            <ImportLink kind="suppliers" />
             <button type="button" className="t-btn t-btn-primary" onClick={() => open(EMPTY)}>
               مورد جديد
             </button>

@@ -8,6 +8,7 @@ import { PlatformModule } from './platform/platform.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { ApprovalsModule } from './approvals/approvals.module.js';
 import { AccountingModule } from './accounting/accounting.module.js';
+import { ImportsModule } from './imports/imports.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
 import { FixedAssetsModule } from './fixed-assets/fixed-assets.module.js';
 import { PosModule } from './pos/pos.module.js';
@@ -34,6 +35,7 @@ export class AppModule {
         PurchasesModule,
         PosModule,
         FixedAssetsModule,
+        ImportsModule,
         SupportModule,
         PlatformModule,
       ],
