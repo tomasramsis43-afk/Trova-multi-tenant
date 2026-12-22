@@ -388,6 +388,7 @@ export const SCREENS: readonly Screen[] = [
       'sales.customers.manage',
       'purchases.suppliers.manage',
       'inventory.items.manage',
+      'fixed_assets.assets.manage',
       'inventory.adjustments.create',
       'accounting.journal.create',
     ],
