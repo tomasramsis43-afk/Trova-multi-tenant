@@ -12,6 +12,7 @@ import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
 import { queueEInvoice } from '../e-invoicing/queue.js';
 import { StockService, type StockCtx } from '../inventory/stock.service.js';
+import { consumeRecipes } from '../manufacturing/recipe-consumption.js';
 import { checkProject, tagProject } from '../projects/project-link.js';
 import { controlAccount, nextSalesNumber } from './posting.js';
 
@@ -210,6 +211,21 @@ export class SalesInvoiceService implements OnModuleInit {
       });
       cost = add(cost, r.totalCost);
     }
+    const used = await consumeRecipes(
+      tx,
+      this.stock,
+      ctx,
+      {
+        id,
+        warehouseId: doc.warehouseId,
+        date: doc.date,
+        lines: doc.lines
+          .filter((l) => !stocked.has(l.itemId))
+          .map((l) => ({ itemId: l.itemId, qty: l.qty.toFixed() })),
+      },
+      opts.allowNegativeStock,
+    );
+    cost = add(cost, used);
     const costAmount = roundToCurrency(cost, tenant.baseCurrency);
 
     const lines: LineInput[] = [

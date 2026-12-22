@@ -89,6 +89,14 @@
 - `restaurant_orders` (branch_id, day, number، kind[dine_in|takeaway|delivery]، table_id?، status[open|paid|cancelled]): طلب مفتوح واحد لكل طاولة
 - `restaurant_order_lines` (id من العميل، item_id، options، qty، paid_qty، status[new|sent|preparing|ready|served|cancelled]): بدون مبالغ، الدفع بفاتورة كاشير عادية تحدد السطور
 
+### manufacturing
+- `mfg_recipes` (item_id وحيد لكل شركة، output_qty، labour_cost، overhead_cost، is_active)، `mfg_recipe_lines` (item_id، qty بالوحدة unit، factor محفوظ من item_units، waste_pct). النوع من الصنف نفسه: مخزني = يُنتج بأمر إنتاج، غير مخزني = يُستهلك عند البيع
+- `mfg_orders` (number، branch_id، item_id، recipe_id لقطة بدون FK، status[planned|in_progress|done|cancelled|reversed]، warehouse_id للخامات، output_warehouse_id، labour_cost، overhead_cost، wip_amount، produced_qty، scrap_qty، material_cost، product_cost)
+- `mfg_order_materials` (المخطط)، `mfg_order_consumption` (صافي المنصرف لكل صنف ودفعة بتكلفته)، `mfg_order_outputs` (سطور الاستلام)
+- `mfg_settings` (wip_account_id، absorbed_account_id، variance_account_id): صف لكل شركة
+- أنواع حركة المخزون الجديدة: `production_out`، `production_return`، `production_in`، `production_undo`
+- قيود الأمر: `journal_entries.source_type = 'manufacturing.order'` و`source_id` الأمر، و`purpose` = الخطوة (start|finish|cancel|reverse)
+
 ### projects
 - `projects` (code, name, customer_id?, manager_id?, status[active|on_hold|done|cancelled], start_date?, due_date?, contract_value?, budget?, hourly_cost?, cost_center_id): لكل مشروع مركز تكلفة خاص به، وأرقامه من `journal_lines` على المركز ده
 - `project_milestones` (name, due_date?, amount?, reached_at?)، و`project_tasks` (milestone_id?, title, status[todo|doing|review|done], high_priority, assignee_id?, due_date?, estimated_minutes?)

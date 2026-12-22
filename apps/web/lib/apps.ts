@@ -105,7 +105,7 @@ export const APP_GROUPS: readonly AppGroup[] = [
         name: 'التصنيع',
         hint: 'الوصفات وأوامر الإنتاج',
         icon: 'factory',
-        soon: true,
+        needs: ['accounting', 'inventory'],
       },
       {
         key: 'maintenance',
@@ -248,7 +248,7 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
       industry('grocery', 'بقالة أو سوبرماركت', [...SHOP, 'hr'], ['shop']),
       industry('clothing', 'ملابس وأحذية', SHOP, ['shop', 'marketing']),
       industry('electronics', 'إلكترونيات وجوالات', SHOP, ['shop', 'maintenance']),
-      industry('furniture', 'أثاث ومفروشات', SHOP, ['shop', 'manufacturing']),
+      industry('furniture', 'أثاث ومفروشات', [...SHOP, 'manufacturing'], ['shop']),
       industry('hardware', 'مواد بناء وعدد', [...SHOP, 'crm']),
       industry('bookstore', 'مكتبة وقرطاسية', SHOP, ['shop']),
     ],
@@ -256,9 +256,15 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
   {
     title: 'الأغذية والضيافة',
     items: [
-      industry('restaurant', 'مطعم', [...SHOP, 'restaurant', 'fixed_assets', 'payroll']),
-      industry('cafe', 'مقهى', [...SHOP, 'restaurant', 'fixed_assets', 'hr']),
-      industry('bakery', 'مخبز أو حلويات', [...SHOP, 'fixed_assets'], ['manufacturing', 'shop']),
+      industry('restaurant', 'مطعم', [
+        ...SHOP,
+        'restaurant',
+        'manufacturing',
+        'fixed_assets',
+        'payroll',
+      ]),
+      industry('cafe', 'مقهى', [...SHOP, 'restaurant', 'manufacturing', 'fixed_assets', 'hr']),
+      industry('bakery', 'مخبز أو حلويات', [...SHOP, 'manufacturing', 'fixed_assets'], ['shop']),
       industry('hotel', 'فندق أو شقق مفروشة', [...TRADE, 'hr'], ['maintenance', 'website']),
     ],
   },
@@ -289,8 +295,8 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
     title: 'الجملة والتصنيع',
     items: [
       industry('wholesale', 'تجارة جملة وتوزيع', [...TRADE, 'crm', 'hr']),
-      industry('factory', 'مصنع', [...TRADE, 'payroll'], ['manufacturing', 'maintenance']),
-      industry('workshop', 'ورشة', TRADE, ['manufacturing', 'maintenance']),
+      industry('factory', 'مصنع', [...TRADE, 'manufacturing', 'payroll'], ['maintenance']),
+      industry('workshop', 'ورشة', [...TRADE, 'manufacturing'], ['maintenance']),
     ],
   },
   {

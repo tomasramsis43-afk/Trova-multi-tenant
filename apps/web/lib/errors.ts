@@ -5,6 +5,7 @@ import { E_INVOICING_ERRORS } from './messages/e-invoicing';
 import { HR_ERRORS } from './messages/hr';
 import { IMPORT_ERRORS } from './messages/import';
 import { INVENTORY_ERRORS } from './messages/inventory';
+import { MANUFACTURING_ERRORS } from './messages/manufacturing';
 import { PROJECTS_ERRORS } from './messages/projects';
 import { PURCHASES_ERRORS } from './messages/purchases';
 import { RESTAURANT_ERRORS } from './messages/restaurant';
@@ -12,6 +13,8 @@ import { SALES_ERRORS } from './messages/sales';
 
 // What a person reads when a call fails. Codes come from the API (docs/API_CONVENTIONS.md).
 const MESSAGES: Record<string, string> = {
+  // First, so the codes it shares keep the wording of the older modules.
+  ...MANUFACTURING_ERRORS,
   ...PROJECTS_ERRORS,
   ...E_INVOICING_ERRORS,
   ...IMPORT_ERRORS,

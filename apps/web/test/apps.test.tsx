@@ -122,7 +122,7 @@ describe('choosing apps in settings', () => {
   it('shows planned apps without a way to switch them on', async () => {
     company(['accounting']);
     mount();
-    const tile = (await screen.findByText('التصنيع')).closest('label')!;
+    const tile = (await screen.findByText('الصيانة')).closest('label')!;
     expect(within(tile).getByText('قريبًا')).toBeTruthy();
     expect(within(tile).queryByRole('checkbox')).toBeNull();
     expect(box('الموافقات اعتماد المستندات بمستويات وتفويض أساسي').disabled).toBe(true);

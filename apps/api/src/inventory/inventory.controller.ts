@@ -28,6 +28,7 @@ import {
 import { writeAudit } from '../common/audit.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { assertRecipesAllow } from '../manufacturing/recipe-consumption.js';
 
 const code = z
   .string()
@@ -345,9 +346,15 @@ export class InventoryController {
     @Body(new ZodPipe(ItemPatch)) body: z.infer<typeof ItemPatch>,
   ) {
     return this.inTenant(req, async (tx) => {
-      if (!(await tx.item.findUnique({ where: { id }, select: { id: true } }))) {
-        throw new NotFoundException({ code: 'ITEM_NOT_FOUND' });
-      }
+      // Saving a recipe locks its items too, so neither can slip past the other's check.
+      await tx.$executeRaw`SELECT 1 FROM items WHERE id = ${id}::uuid FOR NO KEY UPDATE`;
+      const current = await tx.item.findUnique({ where: { id }, select: { tracking: true } });
+      if (!current) throw new NotFoundException({ code: 'ITEM_NOT_FOUND' });
+      await assertRecipesAllow(tx, id, {
+        deactivating: body.isActive === false,
+        tracked:
+          (body.tracking ?? current.tracking) !== current.tracking && body.tracking !== 'none',
+      });
       await this.assertTaxCode(tx, body.saleTaxCodeId);
       if (body.tracking !== undefined) {
         const item = await tx.item.findUniqueOrThrow({
@@ -509,7 +516,7 @@ export class InventoryController {
       >`
         SELECT b.item_id AS "itemId", b.warehouse_id AS "warehouseId", b.qty::text AS qty,
                b.value::text AS value,
-               max(m.date) FILTER (WHERE m.kind IN ('sale_issue', 'internal_use'))::text AS "lastOut"
+               max(m.date) FILTER (WHERE m.kind IN ('sale_issue', 'internal_use', 'production_out'))::text AS "lastOut"
           FROM stock_balances b
           LEFT JOIN stock_moves m
             ON m.tenant_id = b.tenant_id AND m.item_id = b.item_id
@@ -517,7 +524,7 @@ export class InventoryController {
          WHERE b.qty > 0
          GROUP BY b.tenant_id, b.item_id, b.warehouse_id
         HAVING COALESCE(
-                 max(m.date) FILTER (WHERE m.kind IN ('sale_issue', 'internal_use')),
+                 max(m.date) FILTER (WHERE m.kind IN ('sale_issue', 'internal_use', 'production_out')),
                  min(m.date)
                ) < CURRENT_DATE - ${q.days}::int
          ORDER BY b.value DESC`,

@@ -21,6 +21,7 @@ const GROUP_ICON: Record<GroupId, IconName> = {
   sales: 'sales',
   purchases: 'purchases',
   inventory: 'inventory',
+  manufacturing: 'factory',
   assets: 'building',
   projects: 'board',
   people: 'badge',

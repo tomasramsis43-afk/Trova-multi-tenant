@@ -28,8 +28,11 @@ export interface EntryInput {
   date: Date;
   branchId: string;
   memo?: string;
-  /** 'opening' marks the imported opening balances (imports/import.service.ts). */
-  purpose?: 'opening';
+  /**
+   * A document posts once for each purpose. 'opening' marks the imported opening balances
+   * (imports/import.service.ts); the others are the steps of a production order.
+   */
+  purpose?: 'opening' | 'start' | 'finish' | 'cancel' | 'reverse';
   lines: LineInput[];
 }
 
@@ -109,6 +112,7 @@ export class JournalService implements OnModuleInit {
         date: input.date,
         sourceType: input.sourceType,
         sourceId: input.sourceId,
+        purpose: input.purpose ?? 'main',
         memo: input.memo ?? null,
         createdBy: ctx.userId,
       },

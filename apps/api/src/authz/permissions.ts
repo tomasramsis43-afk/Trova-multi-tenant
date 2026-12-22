@@ -520,6 +520,48 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameAr: 'القائمة والطاولات ومحطات المطبخ',
     nameEn: 'Menu, tables and kitchen stations',
   },
+  {
+    key: 'manufacturing.recipes.view',
+    module: 'manufacturing',
+    nameAr: 'عرض الوصفات',
+    nameEn: 'View recipes',
+  },
+  {
+    key: 'manufacturing.recipes.manage',
+    module: 'manufacturing',
+    nameAr: 'إدارة الوصفات',
+    nameEn: 'Manage recipes',
+  },
+  {
+    key: 'manufacturing.orders.view',
+    module: 'manufacturing',
+    nameAr: 'عرض أوامر الإنتاج',
+    nameEn: 'View production orders',
+  },
+  {
+    key: 'manufacturing.orders.manage',
+    module: 'manufacturing',
+    nameAr: 'تخطيط أوامر الإنتاج وتنفيذها',
+    nameEn: 'Plan and run production orders',
+  },
+  {
+    key: 'manufacturing.orders.reverse',
+    module: 'manufacturing',
+    nameAr: 'عكس أوامر الإنتاج',
+    nameEn: 'Reverse production orders',
+  },
+  {
+    key: 'manufacturing.costs.view',
+    module: 'manufacturing',
+    nameAr: 'عرض تكاليف التصنيع',
+    nameEn: 'View manufacturing costs',
+  },
+  {
+    key: 'manufacturing.settings.manage',
+    module: 'manufacturing',
+    nameAr: 'حسابات التصنيع',
+    nameEn: 'Manufacturing accounts',
+  },
 ] as const;
 
 export const PERMISSION_KEYS = new Set(PERMISSIONS.map((p) => p.key));

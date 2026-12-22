@@ -24,7 +24,14 @@ interface MoveBase {
 }
 
 export interface ReceiptInput extends MoveBase {
-  kind: 'opening' | 'purchase_receipt' | 'return_in' | 'transfer_in' | 'adjustment_in';
+  kind:
+    | 'opening'
+    | 'purchase_receipt'
+    | 'return_in'
+    | 'transfer_in'
+    | 'adjustment_in'
+    | 'production_return'
+    | 'production_in';
   /** Base-unit quantity, above zero. */
   qty: string;
   /** Cost of one unit. Give this or totalCost. */
@@ -34,7 +41,14 @@ export interface ReceiptInput extends MoveBase {
 }
 
 export interface IssueInput extends MoveBase {
-  kind: 'sale_issue' | 'return_out' | 'transfer_out' | 'adjustment_out' | 'internal_use';
+  kind:
+    | 'sale_issue'
+    | 'return_out'
+    | 'transfer_out'
+    | 'adjustment_out'
+    | 'internal_use'
+    | 'production_out'
+    | 'production_undo';
   /** For sales that already happened (offline POS): record them whatever the policy says. */
   allowNegative?: boolean;
   /** Base-unit quantity, above zero. */
