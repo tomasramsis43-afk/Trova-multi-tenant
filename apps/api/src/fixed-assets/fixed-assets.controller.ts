@@ -8,6 +8,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   Query,
   Req,
   UseGuards,
@@ -24,6 +25,7 @@ import {
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { DepreciationScheduler } from './depreciation-scheduler.js';
 import { FixedAssetsService } from './fixed-assets.service.js';
 
 const money = z.string().regex(/^\d{1,14}(\.\d{1,6})?$/);
@@ -68,6 +70,8 @@ const DisposeBody = z.strictObject({
   gainLossAccountId: z.string().uuid(),
   reason: z.string().trim().min(1).max(500),
 });
+const ReverseBody = z.strictObject({ reason: z.string().trim().min(1).max(500) });
+const ScheduleBody = z.strictObject({ enabled: z.boolean() });
 const ListQuery = z.strictObject({
   status: z.enum(['active', 'disposed']).optional(),
   limit: z.coerce.number().int().min(1).max(5000).default(50),
@@ -80,6 +84,7 @@ export class FixedAssetsController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly assets: FixedAssetsService,
+    private readonly scheduler: DepreciationScheduler,
   ) {}
 
   private ctx(req: AuthzRequest) {
@@ -119,6 +124,17 @@ export class FixedAssetsController {
     });
   }
 
+  @Put('categories/:id')
+  @RequirePermission('fixed_assets.assets.manage')
+  async updateCategory(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(CategoryBody)) body: z.infer<typeof CategoryBody>,
+  ) {
+    await this.inTenant(req, (tx) => this.assets.updateCategory(tx, this.ctx(req), id, body));
+    return { id };
+  }
+
   @Get('assets')
   @RequirePermission('fixed_assets.assets.view')
   async list(
@@ -143,8 +159,12 @@ export class FixedAssetsController {
       const asset = await tx.asset.findUnique({ where: { id }, omit: { tenantId: true } });
       if (!asset) throw new NotFoundException({ code: 'ASSET_NOT_FOUND' });
       const lines = await tx.depreciationLine.findMany({
-        where: { assetId: id },
+        where: { assetId: id, reversed: false },
         orderBy: { month: 'asc' },
+      });
+      const disposal = await tx.assetDisposal.findFirst({
+        where: { assetId: id, status: { in: ['pending_approval', 'posted'] } },
+        select: { status: true, date: true, proceeds: true, reason: true },
       });
       return {
         ...this.view(asset),
@@ -152,6 +172,11 @@ export class FixedAssetsController {
           month: fmt(l.month).slice(0, 7),
           amount: l.amount.toFixed(),
         })),
+        disposal: disposal && {
+          ...disposal,
+          date: fmt(disposal.date),
+          proceeds: disposal.proceeds.toFixed(),
+        },
       };
     });
   }
@@ -167,6 +192,69 @@ export class FixedAssetsController {
         depreciationStart: body.depreciationStart ? toDate(body.depreciationStart) : undefined,
       }),
     );
+  }
+
+  /** Newest first, reversed runs included. */
+  @Get('depreciation')
+  @RequirePermission('fixed_assets.assets.view')
+  runs(@Req() req: AuthzRequest) {
+    return this.inTenant(req, async (tx) => {
+      const runs = await tx.depreciationRun.findMany({
+        orderBy: [{ month: 'desc' }, { createdAt: 'desc' }],
+        take: 200,
+      });
+      const ids = runs.flatMap((r) => [r.journalEntryId, r.reversalEntryId ?? []].flat());
+      const numbers = new Map(
+        (
+          await tx.journalEntry.findMany({
+            where: { id: { in: ids } },
+            select: { id: true, number: true },
+          })
+        ).map((e) => [e.id, e.number]),
+      );
+      return runs.map((r) => ({
+        id: r.id,
+        month: fmt(r.month).slice(0, 7),
+        branchId: r.branchId,
+        total: r.total.toFixed(),
+        scheduled: r.scheduled,
+        journalNumber: numbers.get(r.journalEntryId) ?? null,
+        reversedAt: r.reversedAt,
+        reversalReason: r.reversalReason,
+        reversalNumber: r.reversalEntryId ? (numbers.get(r.reversalEntryId) ?? null) : null,
+      }));
+    });
+  }
+
+  @Get('depreciation/schedule')
+  @RequirePermission('fixed_assets.assets.view')
+  schedule(@Req() req: AuthzRequest) {
+    return this.inTenant(req, (tx) => this.scheduler.view(tx, this.ctx(req)));
+  }
+
+  @Put('depreciation/schedule')
+  @RequirePermission('fixed_assets.depreciation.run')
+  setSchedule(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(ScheduleBody)) body: z.infer<typeof ScheduleBody>,
+  ) {
+    return this.inTenant(req, (tx) => this.scheduler.set(tx, this.ctx(req), body.enabled));
+  }
+
+  @Post('depreciation/:id/reverse')
+  @HttpCode(200)
+  @RequirePermission('fixed_assets.depreciation.reverse')
+  async reverseRun(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(ReverseBody)) body: z.infer<typeof ReverseBody>,
+  ) {
+    await this.prisma.forContext(
+      this.ctx(req),
+      (tx) => this.assets.reverseRun(tx, this.ctx(req), id, body.reason),
+      { timeout: 60_000 },
+    );
+    return { id };
   }
 
   @Post('depreciation')
@@ -192,6 +280,20 @@ export class FixedAssetsController {
     return this.inTenant(req, (tx) =>
       this.assets.dispose(tx, this.ctx(req), id, { ...body, date: toDate(body.date) }),
     );
+  }
+
+  @Post('assets/:id/reverse-disposal')
+  @HttpCode(200)
+  @RequirePermission('fixed_assets.assets.reverse_disposal')
+  async reverseDisposal(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(ReverseBody)) body: z.infer<typeof ReverseBody>,
+  ) {
+    await this.inTenant(req, (tx) =>
+      this.assets.reverseDisposal(tx, this.ctx(req), id, body.reason),
+    );
+    return { id };
   }
 
   private view<

@@ -1,14 +1,18 @@
 import 'reflect-metadata';
 import { randomBytes } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
+import pg from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { currentStep, totpAt } from '../src/auth/totp.js';
 import { createApp } from '../src/bootstrap.js';
+import { PrismaService } from '../src/database/prisma.service.js';
+import { DepreciationScheduler } from '../src/fixed-assets/depreciation-scheduler.js';
+import { JobWorker } from '../src/jobs/worker.service.js';
 import { RateLimiter } from '../src/common/rate-limiter.js';
 import { loadEnv } from '../src/config/env.js';
 import { MemoryMailer } from '../src/mail/mailer.js';
-import { createTestDb, type TestDb } from '../../../packages/db/test/setup-db.js';
+import { ADMIN_URL, createTestDb, type TestDb } from '../../../packages/db/test/setup-db.js';
 
 let db: TestDb;
 let app: INestApplication;
@@ -201,6 +205,30 @@ async function setup() {
   return { ...c, s, category, asset, run };
 }
 
+const undoDisposal = (s: Sess, id: string) =>
+  send(s, 'post', `/v1/fixed-assets/assets/${id}/reverse-disposal`, { reason: 'by mistake' });
+
+/** Closes the first `n` periods of the year. */
+async function closePeriods(s: Sess, n: number): Promise<void> {
+  const years = (await get(s, '/v1/accounting/fiscal-years').expect(200)).body;
+  for (const p of years[0].periods.slice(0, n)) {
+    await send(s, 'patch', `/v1/accounting/periods/${p.id}`, { status: 'closed' }).expect(200);
+  }
+}
+
+/** As the superuser, past row security. */
+async function admin(sql: string): Promise<void> {
+  const url = new URL(ADMIN_URL);
+  url.pathname = `/${db.name}`;
+  const client = new pg.Client({ connectionString: url.toString() });
+  await client.connect();
+  try {
+    await client.query(sql);
+  } finally {
+    await client.end();
+  }
+}
+
 describe('fixed assets', () => {
   it('books the purchase, depreciates month by month without gaps, and disposes', async () => {
     const c = await setup();
@@ -273,5 +301,264 @@ describe('fixed assets', () => {
       {},
     ).expect(200);
     expect(await closing(c, '1201')).toBe(0);
+  });
+
+  it('reverses the latest depreciation run and lets the month run again', async () => {
+    const c = await setup();
+    const id = await c.asset(await c.category('straight_line'));
+    const feb = (await c.run('2027-02').expect(200)).body.runs[0].id as string;
+    const mar = (await c.run('2027-03').expect(200)).body.runs[0].id as string;
+    const undo = (run: string, s = c.s) =>
+      send(s, 'post', `/v1/fixed-assets/depreciation/${run}/reverse`, { reason: 'wrong life' });
+
+    expect((await undo(feb).expect(409)).body.code).toBe('LATER_DEPRECIATION');
+    const other = await setup();
+    await undo(mar, other.s).expect(404);
+    await undo(mar).expect(200);
+    expect((await undo(mar).expect(409)).body.code).toBe('RUN_REVERSED');
+    expect(await closing(c, '1202')).toBe(-300);
+    const doc = (await get(c.s, `/v1/fixed-assets/assets/${id}`).expect(200)).body;
+    expect(doc).toMatchObject({ accumulated: '300', monthsDepreciated: 1 });
+    expect(doc.depreciation).toEqual([{ month: '2027-02', amount: '300' }]);
+
+    await c.run('2027-03').expect(200);
+    expect(await closing(c, '1202')).toBe(-600);
+    const list = (await get(c.s, '/v1/fixed-assets/depreciation').expect(200)).body;
+    expect(
+      list.map((r: { month: string; reversedAt: string | null }) => [r.month, !!r.reversedAt]),
+    ).toEqual([
+      ['2027-03', false],
+      ['2027-03', true],
+      ['2027-02', false],
+    ]);
+    expect(list[1]).toMatchObject({ total: '300', reversalReason: 'wrong life', scheduled: false });
+    expect(list[1].journalNumber).toMatch(/^JV-/);
+    expect(list[1].reversalNumber).toMatch(/^JV-/);
+  });
+
+  it('refuses to reverse depreciation in a closed period or of a disposed asset', async () => {
+    const c = await setup();
+    const id = await c.asset(await c.category('straight_line'));
+    const run = (await c.run('2027-02').expect(200)).body.runs[0].id as string;
+    const url = `/v1/fixed-assets/depreciation/${run}/reverse`;
+    await send(c.s, 'post', `/v1/fixed-assets/assets/${id}/dispose`, {
+      date: '2027-03-10',
+      gainLossAccountId: c.expense,
+      reason: 'scrapped',
+    }).expect(200);
+    expect((await send(c.s, 'post', url, { reason: 'x' }).expect(409)).body.code).toBe(
+      'RUN_ASSET_DISPOSED',
+    );
+    await undoDisposal(c.s, id).expect(200);
+    await closePeriods(c.s, 2);
+    expect((await send(c.s, 'post', url, { reason: 'x' }).expect(409)).body.code).toBe(
+      'PERIOD_CLOSED',
+    );
+  });
+
+  it('reverses a disposal: the asset is back, the books are level, and it can leave again', async () => {
+    const c = await setup();
+    const id = await c.asset(await c.category('straight_line'));
+    await c.run('2027-02').expect(200);
+    const sell = {
+      date: '2027-03-10',
+      proceeds: '800',
+      vatAmount: '120',
+      proceedsAccountId: c.acc['1101'],
+      gainLossAccountId: c.expense,
+      reason: 'sold',
+    };
+    const url = `/v1/fixed-assets/assets/${id}/dispose`;
+    expect((await undoDisposal(c.s, id).expect(409)).body.code).toBe('NOT_DISPOSED');
+    await send(c.s, 'post', url, sell).expect(200);
+    const gone = (await get(c.s, `/v1/fixed-assets/assets/${id}`).expect(200)).body;
+    expect(gone.disposal).toMatchObject({ status: 'posted', date: '2027-03-10', proceeds: '800' });
+    await undoDisposal(c.s, id).expect(200);
+    await undoDisposal(c.s, id).expect(409);
+    const back = (await get(c.s, `/v1/fixed-assets/assets/${id}`).expect(200)).body;
+    expect(back).toMatchObject({ status: 'active', accumulated: '300', disposal: null });
+    expect(await closing(c, '1201')).toBe(1000);
+    expect(await closing(c, '1202')).toBe(-300);
+    expect(await closing(c, '1101')).toBe(-1000);
+    await c.run('2027-03').expect(200);
+    await send(c.s, 'post', url, { ...sell, date: '2027-04-02' }).expect(200);
+    expect(await closing(c, '1201')).toBe(0);
+  });
+
+  it('needs its own permissions to reverse', async () => {
+    const c = await setup();
+    const id = await c.asset(await c.category('straight_line'));
+    const run = (await c.run('2027-02').expect(200)).body.runs[0].id as string;
+    const roleId = (
+      await send(c.s, 'post', '/v1/roles', {
+        key: 'clerk',
+        nameAr: 'كاتب',
+        nameEn: 'Clerk',
+        permissions: ['fixed_assets.depreciation.run', 'fixed_assets.assets.dispose'],
+      }).expect(201)
+    ).body.id as string;
+    const clerk = await join(c.s, `fa-clerk${seq}@example.com`, roleId);
+    await send(clerk, 'post', `/v1/fixed-assets/depreciation/${run}/reverse`, {
+      reason: 'x',
+    }).expect(403);
+    await undoDisposal(clerk, id).expect(403);
+  });
+
+  it('edits a category, but keeps the balance accounts once assets use it', async () => {
+    const c = await setup();
+    const categoryId = await c.category('straight_line');
+    const url = `/v1/fixed-assets/categories/${categoryId}`;
+    const body = {
+      code: 'IT',
+      nameAr: 'حاسبات',
+      nameEn: 'Computers',
+      method: 'declining_balance',
+      usefulLifeMonths: 48,
+      assetAccountId: c.acc['1202'],
+      accumulatedAccountId: c.acc['1201'],
+      expenseAccountId: c.expense,
+    };
+    await send(c.s, 'put', url, body).expect(200);
+    const swap = {
+      ...body,
+      assetAccountId: c.acc['1201'],
+      accumulatedAccountId: c.acc['1202'],
+    };
+    await send(c.s, 'put', url, swap).expect(200);
+    const id = await c.asset(categoryId, { usefulLifeMonths: 3 });
+    expect((await send(c.s, 'put', url, body).expect(409)).body.code).toBe('CATEGORY_IN_USE');
+    await send(c.s, 'put', url, { ...swap, method: 'straight_line', nameAr: 'أجهزة' }).expect(200);
+    const asset = (await get(c.s, `/v1/fixed-assets/assets/${id}`).expect(200)).body;
+    expect(asset).toMatchObject({ method: 'declining_balance', usefulLifeMonths: 3 });
+
+    const second = await c.category('straight_line');
+    expect(
+      (await send(c.s, 'put', `/v1/fixed-assets/categories/${second}`, swap).expect(409)).body.code,
+    ).toBe('CATEGORY_CODE_TAKEN');
+    const other = await setup();
+    await send(other.s, 'put', url, swap).expect(404);
+  });
+
+  it('writes off an amount too small to spread instead of blocking the months after it', async () => {
+    const c = await setup();
+    await c.asset(await c.category('straight_line'), {
+      cost: '0.10',
+      salvageValue: '0',
+      usefulLifeMonths: 60,
+    });
+    await c.run('2027-02').expect(200);
+    expect(await closing(c, '1202')).toBe(-0.1);
+  });
+});
+
+describe('scheduled depreciation', () => {
+  const at = (day: string) => new Date(`${day}T09:00:00Z`);
+  const schedule = async (s: Sess) =>
+    (await get(s, '/v1/fixed-assets/depreciation/schedule').expect(200)).body;
+  const turn = (s: Sess, enabled: boolean) =>
+    send(s, 'put', '/v1/fixed-assets/depreciation/schedule', { enabled });
+
+  it('is off until switched on, then posts every finished month once', async () => {
+    const c = await setup();
+    const jobs = app.get(DepreciationScheduler);
+    await c.asset(await c.category('straight_line'));
+    expect(await schedule(c.s)).toMatchObject({ enabled: false });
+    await jobs.runDue(c.o.companyId, at('2027-04-05'));
+    expect(await closing(c, '1202')).toBe(0);
+
+    await turn(c.s, true).expect(200);
+    await jobs.runDue(c.o.companyId, at('2027-04-05'));
+    expect(await closing(c, '1202')).toBe(-600);
+    await jobs.runDue(c.o.companyId, at('2027-04-06'));
+    expect(await closing(c, '1202')).toBe(-600);
+    expect(await schedule(c.s)).toMatchObject({
+      enabled: true,
+      lastMonth: '2027-03',
+      lastError: null,
+    });
+    const runs = (await get(c.s, '/v1/fixed-assets/depreciation').expect(200)).body;
+    expect(runs.map((r: { scheduled: boolean }) => r.scheduled)).toEqual([true, true]);
+
+    // 22:30 UTC on 30 April is already May in Riyadh.
+    await jobs.runDue(c.o.companyId, new Date('2027-04-30T20:30:00Z'));
+    expect((await schedule(c.s)).lastMonth).toBe('2027-03');
+    await jobs.runDue(c.o.companyId, new Date('2027-04-30T22:30:00Z'));
+    expect((await schedule(c.s)).lastMonth).toBe('2027-04');
+    expect(await closing(c, '1202')).toBe(-900);
+  });
+
+  it('leaves a month the user reversed alone until the next month is due', async () => {
+    const c = await setup();
+    const jobs = app.get(DepreciationScheduler);
+    await c.asset(await c.category('straight_line'));
+    await turn(c.s, true).expect(200);
+    await jobs.runDue(c.o.companyId, at('2027-03-05'));
+    const run = (await get(c.s, '/v1/fixed-assets/depreciation').expect(200)).body[0].id as string;
+    await send(c.s, 'post', `/v1/fixed-assets/depreciation/${run}/reverse`, {
+      reason: 'x',
+    }).expect(200);
+    await jobs.runDue(c.o.companyId, at('2027-03-06'));
+    expect(await closing(c, '1202')).toBe(0);
+    await jobs.runDue(c.o.companyId, at('2027-04-01'));
+    expect(await closing(c, '1202')).toBe(-600);
+  });
+
+  it('keeps what it posted, says why it stopped, and tells the owner once', async () => {
+    const c = await setup();
+    const jobs = app.get(DepreciationScheduler);
+    const category = await c.category('straight_line');
+    await c.asset(category);
+    await turn(c.s, true).expect(200);
+    await closePeriods(c.s, 3);
+    // February is closed too, so nothing can be posted.
+    await jobs.runDue(c.o.companyId, at('2027-04-05'));
+    await jobs.runDue(c.o.companyId, at('2027-04-06'));
+    expect(await schedule(c.s)).toMatchObject({ lastError: 'PERIOD_CLOSED', lastMonth: null });
+    const notices = (await get(c.s, '/v1/notifications').expect(200)).body;
+    const mine = (notices.items ?? notices).filter(
+      (n: { kind: string }) => n.kind === 'fixed_assets.depreciation_failed',
+    );
+    expect(mine).toHaveLength(1);
+    await turn(c.s, false).expect(200);
+    expect(await schedule(c.s)).toMatchObject({ enabled: false, lastError: null });
+  });
+
+  it('queues a job when switched on, and one a day while a month is due', async () => {
+    const c = await setup();
+    const jobs = app.get(DepreciationScheduler);
+    const worker = app.get(JobWorker);
+    while ((await worker.runOnce()) > 0);
+    await turn(c.s, true).expect(200);
+    // Row security, not only the query, keeps the row to its company.
+    const other = await setup();
+    const seen = await app
+      .get(PrismaService)
+      .forTenant(other.o.companyId, (tx) => tx.depreciationSchedule.count());
+    expect(seen).toBe(0);
+    await jobs.sweep();
+    expect(await jobs.sweep()).toBe(0);
+    while ((await worker.runOnce()) > 0);
+    expect((await schedule(c.s)).lastMonth).toMatch(/^20\d{2}-\d{2}$/);
+    expect(await jobs.sweep()).toBe(0);
+  });
+
+  it('does nothing for a company whose subscription stopped or without the module', async () => {
+    const c = await setup();
+    const jobs = app.get(DepreciationScheduler);
+    await c.asset(await c.category('straight_line'));
+    await turn(c.s, true).expect(200);
+    await admin(
+      `DELETE FROM tenant_modules WHERE tenant_id = '${c.o.companyId}' AND module_key = 'fixed_assets'`,
+    );
+    await jobs.runDue(c.o.companyId, at('2027-04-05'));
+    expect(await closing(c, '1202')).toBe(0);
+    await admin(
+      `INSERT INTO tenant_modules (tenant_id, module_key) VALUES ('${c.o.companyId}', 'fixed_assets')`,
+    );
+    await admin(
+      `UPDATE subscriptions SET status = 'suspended', suspended_at = now() WHERE tenant_id = '${c.o.companyId}'`,
+    );
+    await jobs.runDue(c.o.companyId, at('2027-04-05'));
+    expect(await closing(c, '1202')).toBe(0);
   });
 });

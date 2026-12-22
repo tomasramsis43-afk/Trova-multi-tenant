@@ -77,7 +77,8 @@
 ### fixed-assets
 - `asset_categories` (طريقة الإهلاك الافتراضية، العمر، الحسابات)
 - `assets` (id, tenant_id, code, category_id, acquisition_date, cost, salvage_value, useful_life_months, method, status)
-- `depreciation_runs`, `depreciation_lines`
+- `depreciation_runs`, `depreciation_lines` (العكس يحتفظ بالسطور بعلامة `reversed`، وسطر حيّ واحد لكل أصل وشهر)
+- `depreciation_schedules` (صف لكل شركة: مفعّل، آخر شهر اكتمل، سبب التوقف)
 
 ### approvals
 - `approval_policies` (id, tenant_id, doc_type, condition_json, is_active)
