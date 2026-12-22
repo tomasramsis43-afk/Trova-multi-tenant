@@ -79,7 +79,8 @@ export function insuranceOn(scheme: Scheme, wage: string, month: Date) {
 /**
  * Whether a month someone works only part of is insured. Egypt: a joining month counts only when
  * whole and a leaving month always (regulation 2437 of 2021, art. 70). Saudi Arabia: the joining
- * month counts in full and the leaving month only when whole.
+ * month counts in full, even when the person also leaves in it, and any other leaving month only
+ * when whole (registration and contributions regulation, art. 21).
  */
 export function insuredMonth(
   country: Country,
@@ -87,9 +88,8 @@ export function insuredMonth(
   hireDate: Date,
   endDate: Date | null,
 ): boolean {
-  const joined = hireDate > month;
   const left = endDate !== null && endDate < monthEnd(month);
-  return country === 'EG' ? !joined : !left;
+  return country === 'EG' ? hireDate <= month : hireDate >= month || !left;
 }
 
 // ---------- Egyptian salary tax (law 91 of 2005 as amended by law 7 of 2024) ----------

@@ -284,7 +284,11 @@ describe('who may see what', () => {
     }).expect(403);
 
     // The log says that a salary was set, never how much.
-    const log = JSON.stringify((await get(c.s, '/v1/audit-log').expect(200)).body);
+    // Only what was recorded: a random id can hold the same digits.
+    const { items } = (await get(c.s, '/v1/audit-log').expect(200)).body as {
+      items: { action: string; before: unknown; after: unknown }[];
+    };
+    const log = JSON.stringify(items.map((i) => [i.action, i.before, i.after]));
     expect(log).toContain('payroll.salary.set');
     expect(log).not.toMatch(/6000|7268/);
   });
