@@ -156,6 +156,12 @@
 - `import_jobs`, `import_mappings`
 - `deletion_schedule` (tenant_id, scheduled_for, warnings_sent[])
 
+### التسويق
+
+- `mkt_campaigns` (channel, status, subject, body, audience, scheduled_at, paused_reason)
+- `mkt_recipients` (campaign_id, address, status, sent_at, claimed_at, token_hash) — قائمة المستلمين بتتثبت وقت الإرسال
+- `mkt_optouts` (tenant_id, channel, address, source) — كل إرسال بيحترمها
+
 ## 3. مفتوح
 
 - مفاتيح ZATCA الخاصة: مشفرة في القاعدة بـ `FIELD_ENCRYPTION_KEY`. الانتقال لـ KMS مدفوع **[مفتوح]**

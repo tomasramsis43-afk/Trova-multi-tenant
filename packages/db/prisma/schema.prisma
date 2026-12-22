@@ -3041,6 +3041,88 @@ model MaintSettings {
   @@map("maint_settings")
 }
 
+// ---------- Marketing ----------
+
+enum MktChannel {
+  email
+  whatsapp
+}
+
+enum MktStatus {
+  draft
+  scheduled
+  sending
+  paused
+  sent
+  cancelled
+}
+
+enum MktRecipientStatus {
+  pending
+  sent
+  failed
+  skipped
+}
+
+model MktCampaign {
+  id          String     @id @default(uuid(7)) @db.Uuid
+  tenantId    String     @map("tenant_id") @db.Uuid
+  name        String
+  channel     MktChannel
+  status      MktStatus  @default(draft)
+  subject     String?
+  body        String
+  replyTo     String?    @map("reply_to")
+  audience    Json
+  scheduledAt DateTime?  @map("scheduled_at") @db.Timestamptz(6)
+  startedAt   DateTime?  @map("started_at") @db.Timestamptz(6)
+  finishedAt   DateTime?  @map("finished_at") @db.Timestamptz(6)
+  pausedReason String?    @map("paused_reason")
+  stalls       Int        @default(0)
+  createdBy   String     @map("created_by") @db.Uuid
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  recipients MktRecipient[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, createdAt])
+  @@map("mkt_campaigns")
+}
+
+model MktRecipient {
+  id         String             @id @default(uuid(7)) @db.Uuid
+  tenantId   String             @map("tenant_id") @db.Uuid
+  campaignId String             @map("campaign_id") @db.Uuid
+  channel    MktChannel
+  claimedAt  DateTime?          @map("claimed_at") @db.Timestamptz(6)
+  name       String
+  address    String
+  status     MktRecipientStatus @default(pending)
+  sentAt     DateTime?          @map("sent_at") @db.Timestamptz(6)
+  error      String?
+  tokenHash  String             @unique(map: "mkt_recipients_token_hash_key") @map("token_hash")
+
+  campaign MktCampaign @relation(fields: [tenantId, campaignId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mkt_recipients_campaign_fkey")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, campaignId, address], map: "mkt_recipients_campaign_address_key")
+  @@index([tenantId, sentAt])
+  @@index([tenantId, campaignId, status], map: "mkt_recipients_campaign_status_idx")
+  @@map("mkt_recipients")
+}
+
+model MktOptout {
+  tenantId  String     @map("tenant_id") @db.Uuid
+  channel   MktChannel
+  address   String
+  source    String
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@id([tenantId, channel, address])
+  @@map("mkt_optouts")
+}
+
 // ---------- Website and online shop ----------
 // Foreign keys to other modules live in the migration only.
 

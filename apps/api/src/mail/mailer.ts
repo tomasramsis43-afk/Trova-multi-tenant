@@ -5,6 +5,28 @@ export interface MailMessage {
   to: string;
   subject: string;
   text: string;
+  /** Shown as the sender's name in front of the platform's own address. */
+  fromName?: string;
+  replyTo?: string;
+  headers?: Record<string, string>;
+  /** The provider drops a second message carrying the same key. */
+  idempotencyKey?: string;
+}
+
+export class MailError extends Error {
+  constructor(
+    readonly status: number,
+    readonly retryAfterSeconds?: number,
+  ) {
+    super(`Mail provider answered ${status}`);
+  }
+}
+
+/** `"Name" <address>` with the address taken from the configured sender. */
+export function senderWithName(from: string, name: string): string {
+  const address = /<([^>]+)>/.exec(from)?.[1] ?? from.trim();
+  const clean = name.replace(/["<>\r\n\\]/g, ' ').trim();
+  return clean ? `"${clean}" <${address}>` : from;
 }
 
 export abstract class Mailer {
@@ -24,16 +46,24 @@ export class ResendMailer extends Mailer {
       headers: {
         Authorization: `Bearer ${this.env.RESEND_API_KEY}`,
         'Content-Type': 'application/json',
+        ...(message.idempotencyKey ? { 'Idempotency-Key': message.idempotencyKey } : {}),
       },
       body: JSON.stringify({
-        from: this.env.MAIL_FROM,
+        from: message.fromName
+          ? senderWithName(this.env.MAIL_FROM, message.fromName)
+          : this.env.MAIL_FROM,
         to: [message.to],
         subject: message.subject,
         text: message.text,
+        ...(message.replyTo ? { reply_to: message.replyTo } : {}),
+        ...(message.headers ? { headers: message.headers } : {}),
       }),
       signal: AbortSignal.timeout(10_000),
     });
-    if (!res.ok) throw new Error(`Mail provider answered ${res.status}`);
+    if (!res.ok) {
+      const wait = Number(res.headers.get('retry-after'));
+      throw new MailError(res.status, wait > 0 ? wait : undefined);
+    }
   }
 }
 

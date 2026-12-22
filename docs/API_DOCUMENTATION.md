@@ -52,6 +52,10 @@ Cursor-based: `?limit=50&cursor=...`، حد أقصى 200. الفلاتر `filter
 
 انظر [TROVA_WEBSITE_INTEGRATION.md](TROVA_WEBSITE_INTEGRATION.md).
 
+## التسويق
+
+`/v1/marketing/campaigns` (قائمة وإنشاء وتعديل وحذف)، و`/:id/send` (الآن أو `scheduledAt`)، و`/:id/cancel`، و`/:id/resume`، و`/:id/test`، و`/:id/recipients`، وروابط واتساب `/:id/recipients/:recipientId/whatsapp` و`/sent`. و`/v1/marketing/audience` و`/v1/marketing/optouts`. وبدون دخول: `GET|POST /v1/public/unsubscribe/:token`.
+
 ## 8. الإصدارات
 
 تغيير كاسر ← `/v2`. الحقول الجديدة إضافية وغير كاسرة.
