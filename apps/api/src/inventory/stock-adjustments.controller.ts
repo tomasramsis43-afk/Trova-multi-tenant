@@ -57,6 +57,7 @@ const ListQuery = z.strictObject({
   kind: z.enum(['opening', 'adjustment']).optional(),
   warehouseId: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
 
 /** Opening balances and stock corrections (docs/INVENTORY_RULES.md). */
@@ -116,8 +117,9 @@ export class StockAdjustmentsController {
           createdAt: true,
           _count: { select: { lines: true } },
         },
-        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
         take: q.limit,
+        skip: q.offset,
       }),
     );
     return rows.map(({ _count, ...r }) => ({ ...r, date: fmt(r.date), lineCount: _count.lines }));

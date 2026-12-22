@@ -29,6 +29,7 @@ import { formatDate } from '../../../../lib/format';
 import { today } from '../../../../lib/ledger';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { MoreRows, useMore } from '../../../../components/paged';
 
 type Editing = { draft: Receipt | null; orderId: string };
 
@@ -42,14 +43,19 @@ function Receipts() {
   );
   const [showing, setShowing] = useState<string | null>(params.get('id'));
   const [notice, setNotice] = useState<string | null>(null);
-  const list = useLoad(() => api<ReceiptRow[]>('/v1/purchases/receipts?limit=200'));
+  const fetchRows = (offset = 0) =>
+    api<ReceiptRow[]>(`/v1/purchases/receipts?limit=200${offset ? `&offset=${offset}` : ''}`);
+  const list = useLoad(() => fetchRows());
+  const older = useMore(list.data, fetchRows);
 
   return (
     <>
       <div className="t-ph">
         <div>
           <h1>استلام البضاعة</h1>
-          <p className="t-muted">{list.data ? `${list.data.length} سند` : ' '}</p>
+          <p className="t-muted">
+            {older.rows ? `${older.rows.length}${older.hasMore ? '+' : ''} سند` : ' '}
+          </p>
         </div>
         {create ? (
           <div className="t-row t-push">
@@ -69,9 +75,9 @@ function Receipts() {
       {notice ? <Alert tone="info" title={notice} /> : null}
       {list.error && list.data ? <Alert tone="bad" title={list.error} /> : null}
       <section className="t-panel">
-        {!list.data ? (
+        {!older.rows ? (
           <Pending error={list.error} retry={list.reload} />
-        ) : list.data.length === 0 ? (
+        ) : older.rows.length === 0 ? (
           <Empty title="لا توجد سندات استلام" icon="info" />
         ) : (
           <div className="t-tablewrap">
@@ -87,7 +93,7 @@ function Receipts() {
                 </tr>
               </thead>
               <tbody>
-                {list.data.map((r) => (
+                {older.rows.map((r) => (
                   <tr key={r.id}>
                     <td>
                       <button
@@ -115,6 +121,7 @@ function Receipts() {
             </table>
           </div>
         )}
+        <MoreRows list={older} />
       </section>
       {editing ? (
         <ReceiptEditor

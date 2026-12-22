@@ -53,6 +53,7 @@ const ReverseBody = z.strictObject({ date: DateOnly, reason: z.string().trim().m
 const ListQuery = z.strictObject({
   customerId: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
 const OpenQuery = z.strictObject({ customerId: z.string().uuid() });
 
@@ -83,8 +84,9 @@ export class ReceiptsController {
       tx.salesReceipt.findMany({
         where: q.customerId ? { customerId: q.customerId } : {},
         select: { id: true, number: true, date: true, customerId: true, amount: true },
-        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
         take: q.limit,
+        skip: q.offset,
       }),
     );
     return rows.map((r) => ({ ...r, date: fmt(r.date), amount: r.amount.toFixed() }));

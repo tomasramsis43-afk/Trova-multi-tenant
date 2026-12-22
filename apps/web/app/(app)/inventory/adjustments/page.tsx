@@ -12,6 +12,8 @@ import { Alert, Empty, Loading, SelectField } from '../../../../components/ui';
 import { formatDate } from '../../../../lib/format';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { MoreRows, useMore } from '../../../../components/paged';
+import { api } from '../../../../lib/api';
 
 interface Row {
   id: string;
@@ -33,7 +35,10 @@ export default function AdjustmentsPage() {
   if (status) query.set('status', status);
   if (kind) query.set('kind', kind);
   if (warehouseId) query.set('warehouseId', warehouseId);
-  const { data: rows, error } = useLoad<Row[]>(`/v1/inventory/adjustments?${query}`);
+  const path = `/v1/inventory/adjustments?${query}`;
+  const { data, error } = useLoad<Row[]>(path);
+  const older = useMore(data, (offset) => api<Row[]>(`${path}&offset=${offset}`));
+  const rows = older.rows;
   const warehouses = useLoad<Warehouse[]>('/v1/inventory/warehouses');
   const whName = new Map((warehouses.data ?? []).map((w) => [w.id, w.nameAr]));
 
@@ -42,7 +47,9 @@ export default function AdjustmentsPage() {
       <div className="t-ph">
         <div>
           <h1>تسويات المخزون</h1>
-          <p className="t-muted">{rows ? `${rows.length} مستندًا` : ' '}</p>
+          <p className="t-muted">
+            {rows ? `${rows.length}${older.hasMore ? '+' : ''} مستندًا` : ' '}
+          </p>
         </div>
         {can(access, 'inventory.adjustments.create') ? (
           <div className="t-row t-push">
@@ -125,6 +132,7 @@ export default function AdjustmentsPage() {
             </table>
           </div>
         )}
+        <MoreRows list={older} />
       </section>
     </>
   );

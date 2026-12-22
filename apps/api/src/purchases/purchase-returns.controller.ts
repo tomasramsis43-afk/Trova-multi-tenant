@@ -45,6 +45,7 @@ const ReturnBody = z.strictObject({
 const ListQuery = z.strictObject({
   invoiceId: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
 
 @Controller('purchases/returns')
@@ -86,8 +87,9 @@ export class PurchaseReturnsController {
           supplierId: true,
           total: true,
         },
-        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
         take: q.limit,
+        skip: q.offset,
       }),
     );
     return rows.map((r) => ({ ...r, date: fmt(r.date), total: r.total.toFixed() }));

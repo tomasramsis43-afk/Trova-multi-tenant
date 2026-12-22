@@ -21,6 +21,7 @@ import { api } from '../../../../lib/api';
 import { formatDate } from '../../../../lib/format';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { MoreRows, useMore } from '../../../../components/paged';
 
 type Filter = '' | 'draft' | 'pending_approval' | 'posted' | 'rejected';
 
@@ -30,12 +31,15 @@ export default function InvoicesPage() {
   const [status, setStatus] = useState<Filter>('');
   const [customerId, setCustomerId] = useState('');
   const customers = useSearchList<Customer>(CUSTOMERS);
-  const list = useLoad(() => {
+  const fetchRows = (offset = 0) => {
     const p = new URLSearchParams({ limit: '200' });
     if (status) p.set('status', status);
     if (customerId) p.set('customerId', customerId);
+    if (offset) p.set('offset', String(offset));
     return api<ListRow[]>(`/v1/sales/invoices?${p}`);
-  }, `${status}|${customerId}`);
+  };
+  const list = useLoad(() => fetchRows(), `${status}|${customerId}`);
+  const older = useMore(list.data, fetchRows);
 
   return (
     <>
@@ -78,11 +82,11 @@ export default function InvoicesPage() {
             ))}
           </select>
         </div>
-        {!list.data ? (
+        {!older.rows ? (
           list.error ? null : (
             <Loading />
           )
-        ) : list.data.length === 0 ? (
+        ) : older.rows.length === 0 ? (
           <Empty title="لا توجد فواتير" icon="info" />
         ) : (
           <div className="t-tablewrap">
@@ -98,7 +102,7 @@ export default function InvoicesPage() {
                 </tr>
               </thead>
               <tbody>
-                {list.data.map((r) => (
+                {older.rows.map((r) => (
                   <tr key={r.id}>
                     <td className="t-num">
                       <Link href={`/sales/invoices/${r.id}`}>{r.number ?? 'مسودة'}</Link>
@@ -116,6 +120,7 @@ export default function InvoicesPage() {
             </table>
           </div>
         )}
+        <MoreRows list={older} />
       </section>
     </>
   );

@@ -30,6 +30,7 @@ import { formatDate } from '../../../../lib/format';
 import { today } from '../../../../lib/ledger';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { MoreRows, useMore } from '../../../../components/paged';
 
 type Editing = { draft: ReturnDoc | null; invoiceId: string };
 
@@ -44,7 +45,10 @@ function Returns() {
   );
   const [showing, setShowing] = useState<string | null>(params.get('id'));
   const [notice, setNotice] = useState<string | null>(null);
-  const list = useLoad(() => api<ReturnRow[]>('/v1/purchases/returns?limit=200'));
+  const fetchRows = (offset = 0) =>
+    api<ReturnRow[]>(`/v1/purchases/returns?limit=200${offset ? `&offset=${offset}` : ''}`);
+  const list = useLoad(() => fetchRows());
+  const older = useMore(list.data, fetchRows);
   const suppliers = useLoad(() =>
     api<Supplier[]>('/v1/purchases/suppliers?limit=200').catch(() => [] as Supplier[]),
   );
@@ -55,7 +59,9 @@ function Returns() {
       <div className="t-ph">
         <div>
           <h1>مرتجعات الشراء</h1>
-          <p className="t-muted">{list.data ? `${list.data.length} مرتجعًا` : ' '}</p>
+          <p className="t-muted">
+            {older.rows ? `${older.rows.length}${older.hasMore ? '+' : ''} مرتجعًا` : ' '}
+          </p>
         </div>
         {create ? (
           <div className="t-row t-push">
@@ -75,13 +81,13 @@ function Returns() {
       {notice ? <Alert tone="info" title={notice} /> : null}
       {list.error && list.data ? <Alert tone="bad" title={list.error} /> : null}
       <section className="t-panel">
-        {!list.data ? (
+        {!older.rows ? (
           list.error ? (
             <Pending error={list.error} retry={list.reload} />
           ) : (
             <Loading />
           )
-        ) : list.data.length === 0 ? (
+        ) : older.rows.length === 0 ? (
           <Empty title="لا توجد مرتجعات" icon="info" />
         ) : (
           <div className="t-tablewrap">
@@ -96,7 +102,7 @@ function Returns() {
                 </tr>
               </thead>
               <tbody>
-                {list.data.map((r) => (
+                {older.rows.map((r) => (
                   <tr key={r.id}>
                     <td>
                       <button
@@ -122,6 +128,7 @@ function Returns() {
             </table>
           </div>
         )}
+        <MoreRows list={older} />
       </section>
       {editing ? (
         <ReturnEditor

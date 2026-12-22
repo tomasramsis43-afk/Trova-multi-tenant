@@ -56,6 +56,7 @@ const SupplierPatch = z.strictObject({ ...SupplierFields, isActive: z.boolean() 
 const SuppliersQuery = z.strictObject({
   q: z.string().trim().min(1).max(100).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
 const SUPPLIER_SELECT = {
   id: true,
@@ -148,6 +149,7 @@ export class SuppliersController {
         select: SUPPLIER_SELECT,
         orderBy: { code: 'asc' },
         take: q.limit,
+        skip: q.offset,
       }),
     );
     return rows;

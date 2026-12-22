@@ -15,17 +15,21 @@ import { api } from '../../../../lib/api';
 import { formatDate } from '../../../../lib/format';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { MoreRows, useMore } from '../../../../components/paged';
 
 export default function ReceiptsPage() {
   const { access } = useSession();
   const { money } = useMoney();
   const [customerId, setCustomerId] = useState('');
   const customers = useSearchList<Customer>(CUSTOMERS);
-  const list = useLoad(() => {
+  const fetchRows = (offset = 0) => {
     const p = new URLSearchParams({ limit: '200' });
     if (customerId) p.set('customerId', customerId);
+    if (offset) p.set('offset', String(offset));
     return api<ReceiptRow[]>(`/v1/sales/receipts?${p}`);
-  }, customerId);
+  };
+  const list = useLoad(() => fetchRows(), customerId);
+  const older = useMore(list.data, fetchRows);
 
   return (
     <>
@@ -56,11 +60,11 @@ export default function ReceiptsPage() {
             ))}
           </select>
         </div>
-        {!list.data ? (
+        {!older.rows ? (
           list.error ? null : (
             <Loading />
           )
-        ) : list.data.length === 0 ? (
+        ) : older.rows.length === 0 ? (
           <Empty title="لا توجد سندات قبض" icon="info" />
         ) : (
           <div className="t-tablewrap">
@@ -74,7 +78,7 @@ export default function ReceiptsPage() {
                 </tr>
               </thead>
               <tbody>
-                {list.data.map((r) => (
+                {older.rows.map((r) => (
                   <tr key={r.id}>
                     <td className="t-num">
                       <Link href={`/sales/receipts/${r.id}`}>{r.number}</Link>
@@ -88,6 +92,7 @@ export default function ReceiptsPage() {
             </table>
           </div>
         )}
+        <MoreRows list={older} />
       </section>
     </>
   );

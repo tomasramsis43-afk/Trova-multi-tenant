@@ -28,6 +28,7 @@ import { api } from '../../../../lib/api';
 import { formatDate } from '../../../../lib/format';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { MoreRows, useMore } from '../../../../components/paged';
 
 type View =
   | { kind: 'list' }
@@ -55,10 +56,12 @@ function Orders() {
   });
   const [notice, setNotice] = useState<string | null>(null);
   const [status, setStatus] = useState('');
-  const list = useLoad(
-    () => api<OrderRow[]>(`/v1/purchases/orders?limit=200${status ? `&status=${status}` : ''}`),
-    status,
-  );
+  const fetchRows = (offset = 0) =>
+    api<OrderRow[]>(
+      `/v1/purchases/orders?limit=200${status ? `&status=${status}` : ''}${offset ? `&offset=${offset}` : ''}`,
+    );
+  const list = useLoad(() => fetchRows(), status);
+  const older = useMore(list.data, fetchRows);
   const back = () => {
     setNotice(null);
     setView({ kind: 'list' });
@@ -99,7 +102,9 @@ function Orders() {
       <div className="t-ph">
         <div>
           <h1>أوامر الشراء</h1>
-          <p className="t-muted">{list.data ? `${list.data.length} أمر` : ' '}</p>
+          <p className="t-muted">
+            {older.rows ? `${older.rows.length}${older.hasMore ? '+' : ''} أمر` : ' '}
+          </p>
         </div>
         {can(access, 'purchases.orders.create') ? (
           <div className="t-row t-push">
@@ -130,9 +135,9 @@ function Orders() {
             ))}
           </select>
         </div>
-        {!list.data ? (
+        {!older.rows ? (
           <Pending error={list.error} retry={list.reload} />
-        ) : list.data.length === 0 ? (
+        ) : older.rows.length === 0 ? (
           <Empty title="لا توجد أوامر شراء" icon="info" />
         ) : (
           <div className="t-tablewrap">
@@ -150,7 +155,7 @@ function Orders() {
                 </tr>
               </thead>
               <tbody>
-                {list.data.map((r) => {
+                {older.rows.map((r) => {
                   const live = r.status === 'confirmed' || r.status === 'closed';
                   return (
                     <tr key={r.id}>
@@ -185,6 +190,7 @@ function Orders() {
             </table>
           </div>
         )}
+        <MoreRows list={older} />
       </section>
     </>
   );
