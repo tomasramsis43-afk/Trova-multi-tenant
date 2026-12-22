@@ -16,6 +16,7 @@ import { Icon, type IconName } from '../icon';
 
 const GROUP_ICON: Record<GroupId, IconName> = {
   home: 'home',
+  restaurant: 'meal',
   pos: 'device',
   sales: 'sales',
   purchases: 'purchases',
@@ -195,9 +196,9 @@ function GroupPanel({ group, onClose }: { group: DockGroup; onClose: () => void 
             {group.hint}
           </span>
         ) : null}
-        <span className="t-kbd t-push">Alt {group.digit}</span>
+        {group.digit ? <span className="t-kbd t-push">Alt {group.digit}</span> : null}
         <button
-          className="t-btn t-btn-ghost t-btn-icon t-btn-sm"
+          className={`t-btn t-btn-ghost t-btn-icon t-btn-sm${group.digit ? '' : ' t-push'}`}
           type="button"
           onClick={onClose}
           aria-label="إغلاق اللوحة"

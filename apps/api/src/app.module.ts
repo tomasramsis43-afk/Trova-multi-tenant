@@ -16,6 +16,7 @@ import { EInvoicingModule } from './e-invoicing/e-invoicing.module.js';
 import { FixedAssetsModule } from './fixed-assets/fixed-assets.module.js';
 import { PosModule } from './pos/pos.module.js';
 import { PurchasesModule } from './purchases/purchases.module.js';
+import { RestaurantModule } from './restaurant/restaurant.module.js';
 import { SalesModule } from './sales/sales.module.js';
 import { SupportModule } from './support/support.module.js';
 
@@ -38,6 +39,7 @@ export class AppModule {
         CrmModule,
         PurchasesModule,
         PosModule,
+        RestaurantModule,
         EInvoicingModule,
         FixedAssetsModule,
         HrModule,

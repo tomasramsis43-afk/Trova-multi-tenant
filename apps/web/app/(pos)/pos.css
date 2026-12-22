@@ -88,6 +88,19 @@
   text-align: center;
   color: var(--muted);
 }
+.pos-item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.pos-linked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--border);
+}
 .pos-sale {
   position: sticky;
   top: var(--s2);
@@ -102,6 +115,9 @@
   gap: var(--s2);
   padding: var(--s3);
   border-bottom: 1px solid var(--border);
+}
+.pos-sale:has(> .pos-linked) {
+  grid-template-rows: auto auto minmax(120px, 1fr) auto;
 }
 .pos-lines {
   overflow: auto;

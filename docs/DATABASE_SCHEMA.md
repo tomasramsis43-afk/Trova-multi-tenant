@@ -83,6 +83,12 @@
 - `crm_activities` (lead_id, kind[call|meeting|message|task|note], summary, due_date, done_at)
 - `sales_orders.lead_id`: الفرصة اللي صدر لها عرض السعر
 
+### restaurant
+- `restaurant_areas` (branch_id, name, position)، `restaurant_tables` (area_id, name, seats, is_active)، `restaurant_stations`: الصالة ومحطات المطبخ
+- `restaurant_menu_sections`، `restaurant_menu_items` (item_id من الأصناف، section_id, station_id?)، `restaurant_option_groups` (min/max)، `restaurant_options` (item_id? للإضافة المدفوعة)، `restaurant_menu_item_groups`، `restaurant_sold_out` (لكل فرع)
+- `restaurant_orders` (branch_id, day, number، kind[dine_in|takeaway|delivery]، table_id?، status[open|paid|cancelled]): طلب مفتوح واحد لكل طاولة
+- `restaurant_order_lines` (id من العميل، item_id، options، qty، paid_qty، status[new|sent|preparing|ready|served|cancelled]): بدون مبالغ، الدفع بفاتورة كاشير عادية تحدد السطور
+
 ### hr / payroll
 - `employees` (code, branch_id, cost_center_id?, hire_date, end_date?, end_reason?, contract_type, annual_leave_days?, opening_leave_days/date): بدون أي مبالغ
 - `employee_leaves` (type[annual|sick|maternity|other_paid|unpaid], start_date, end_date, days, pay_percent?): بدون نسبة = درجات المرض النظامية في السعودية

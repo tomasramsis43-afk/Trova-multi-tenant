@@ -88,6 +88,9 @@ model Branch {
   journalEntries JournalEntry[]
   warehouses     Warehouse[]
   stockAdjustments StockAdjustment[]
+  restaurantAreas   RestaurantArea[]
+  restaurantOrders  RestaurantOrder[]
+  restaurantSoldOut RestaurantSoldOut[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -827,6 +830,10 @@ model Item {
   adjustmentLines StockAdjustmentLine[]
   units           ItemUnit[]
   countLines      StockCountLine[]
+  restaurantMenuItems  RestaurantMenuItem[]
+  restaurantOptions    RestaurantOption[]
+  restaurantSoldOut    RestaurantSoldOut[]
+  restaurantOrderLines RestaurantOrderLine[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, sku])
@@ -2391,4 +2398,205 @@ model PayrollSlipItem {
   @@index([tenantId, slipId])
   @@index([tenantId, loanId])
   @@map("payroll_slip_items")
+}
+
+// Restaurants: floor, menu over the items, orders and kitchen. Money stays in the POS.
+enum RestaurantOrderKind {
+  dine_in
+  takeaway
+  delivery
+}
+
+enum RestaurantOrderStatus {
+  open
+  paid
+  cancelled
+}
+
+enum RestaurantLineStatus {
+  new
+  sent
+  preparing
+  ready
+  served
+  cancelled
+}
+
+model RestaurantArea {
+  id       String            @id @default(uuid(7)) @db.Uuid
+  tenantId String            @map("tenant_id") @db.Uuid
+  branchId String            @map("branch_id") @db.Uuid
+  name     String
+  position Int
+  branch   Branch            @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "restaurant_areas_branch_fkey")
+  tables   RestaurantTable[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, branchId, name])
+  @@map("restaurant_areas")
+}
+
+model RestaurantTable {
+  id       String            @id @default(uuid(7)) @db.Uuid
+  tenantId String            @map("tenant_id") @db.Uuid
+  areaId   String            @map("area_id") @db.Uuid
+  name     String
+  seats    Int
+  position Int
+  isActive Boolean           @default(true) @map("is_active")
+  area     RestaurantArea    @relation(fields: [tenantId, areaId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "restaurant_tables_area_fkey")
+  orders   RestaurantOrder[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, areaId, name])
+  @@map("restaurant_tables")
+}
+
+model RestaurantStation {
+  id        String               @id @default(uuid(7)) @db.Uuid
+  tenantId  String               @map("tenant_id") @db.Uuid
+  name      String
+  position  Int
+  menuItems RestaurantMenuItem[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@map("restaurant_stations")
+}
+
+model RestaurantMenuSection {
+  id       String               @id @default(uuid(7)) @db.Uuid
+  tenantId String               @map("tenant_id") @db.Uuid
+  name     String
+  position Int
+  items    RestaurantMenuItem[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@map("restaurant_menu_sections")
+}
+
+model RestaurantMenuItem {
+  id        String                    @id @default(uuid(7)) @db.Uuid
+  tenantId  String                    @map("tenant_id") @db.Uuid
+  itemId    String                    @map("item_id") @db.Uuid
+  sectionId String                    @map("section_id") @db.Uuid
+  stationId String?                   @map("station_id") @db.Uuid
+  position  Int
+  item      Item                      @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "restaurant_menu_items_item_fkey")
+  section   RestaurantMenuSection     @relation(fields: [tenantId, sectionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "restaurant_menu_items_section_fkey")
+  station   RestaurantStation?        @relation(fields: [tenantId, stationId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "restaurant_menu_items_station_fkey")
+  groups    RestaurantMenuItemGroup[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, itemId])
+  @@map("restaurant_menu_items")
+}
+
+model RestaurantOptionGroup {
+  id         String                    @id @default(uuid(7)) @db.Uuid
+  tenantId   String                    @map("tenant_id") @db.Uuid
+  name       String
+  minChoices Int                       @map("min_choices")
+  maxChoices Int                       @map("max_choices")
+  options    RestaurantOption[]
+  menuItems  RestaurantMenuItemGroup[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@map("restaurant_option_groups")
+}
+
+model RestaurantOption {
+  id       String                @id @default(uuid(7)) @db.Uuid
+  tenantId String                @map("tenant_id") @db.Uuid
+  groupId  String                @map("group_id") @db.Uuid
+  name     String
+  itemId   String?               @map("item_id") @db.Uuid
+  position Int
+  group    RestaurantOptionGroup @relation(fields: [tenantId, groupId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "restaurant_options_group_fkey")
+  item     Item?                 @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "restaurant_options_item_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, groupId])
+  @@map("restaurant_options")
+}
+
+model RestaurantMenuItemGroup {
+  tenantId   String                @map("tenant_id") @db.Uuid
+  menuItemId String                @map("menu_item_id") @db.Uuid
+  groupId    String                @map("group_id") @db.Uuid
+  position   Int
+  menuItem   RestaurantMenuItem    @relation(fields: [tenantId, menuItemId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "restaurant_menu_item_groups_item_fkey")
+  group      RestaurantOptionGroup @relation(fields: [tenantId, groupId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "restaurant_menu_item_groups_group_fkey")
+
+  @@id([tenantId, menuItemId, groupId])
+  @@map("restaurant_menu_item_groups")
+}
+
+model RestaurantSoldOut {
+  tenantId String @map("tenant_id") @db.Uuid
+  branchId String @map("branch_id") @db.Uuid
+  itemId   String @map("item_id") @db.Uuid
+  branch   Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "restaurant_sold_out_branch_fkey")
+  item     Item   @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "restaurant_sold_out_item_fkey")
+
+  @@id([tenantId, branchId, itemId])
+  @@map("restaurant_sold_out")
+}
+
+model RestaurantOrder {
+  id           String                @id @default(uuid(7)) @db.Uuid
+  tenantId     String                @map("tenant_id") @db.Uuid
+  branchId     String                @map("branch_id") @db.Uuid
+  day          DateTime              @db.Date
+  number       Int
+  kind         RestaurantOrderKind
+  tableId      String?               @map("table_id") @db.Uuid
+  guests       Int?
+  customerName String?               @map("customer_name")
+  phone        String?
+  address      String?
+  notes        String?
+  status       RestaurantOrderStatus @default(open)
+  cancelReason String?               @map("cancel_reason")
+  openedBy     String                @map("opened_by") @db.Uuid
+  openedAt     DateTime              @default(now()) @map("opened_at") @db.Timestamptz(6)
+  closedAt     DateTime?             @map("closed_at") @db.Timestamptz(6)
+  branch       Branch                @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "restaurant_orders_branch_fkey")
+  table        RestaurantTable?      @relation(fields: [tenantId, tableId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "restaurant_orders_table_fkey")
+  lines        RestaurantOrderLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, branchId, day, number])
+  @@index([tenantId, branchId, status])
+  @@index([tenantId, branchId, day])
+  @@map("restaurant_orders")
+}
+
+model RestaurantOrderLine {
+  id           String               @id @default(uuid(7)) @db.Uuid
+  tenantId     String               @map("tenant_id") @db.Uuid
+  orderId      String               @map("order_id") @db.Uuid
+  itemId       String               @map("item_id") @db.Uuid
+  name         String
+  options      Json                 @default("[]")
+  qty          Int
+  paidQty      Int                  @default(0) @map("paid_qty")
+  note         String?
+  stationId    String?              @map("station_id") @db.Uuid
+  round        Int?
+  status       RestaurantLineStatus @default(new)
+  cancelReason String?              @map("cancel_reason")
+  createdBy    String               @map("created_by") @db.Uuid
+  createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  sentAt       DateTime?            @map("sent_at") @db.Timestamptz(6)
+  readyAt      DateTime?            @map("ready_at") @db.Timestamptz(6)
+  servedAt     DateTime?            @map("served_at") @db.Timestamptz(6)
+  order        RestaurantOrder      @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "restaurant_order_lines_order_fkey")
+  item         Item                 @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "restaurant_order_lines_item_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, orderId])
+  @@map("restaurant_order_lines")
 }

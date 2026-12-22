@@ -36,6 +36,8 @@ export interface ReceiptData {
   }[];
   /** What was paid (or handed back) by other means than cash. */
   payments?: { name: string; amount: string }[];
+  /** The restaurant order the sale paid, as "طلب 12، طاولة 3". */
+  order?: string;
   /** On a return: the receipt it takes back, and why. */
   returnOf?: { number: string; reason: string };
   discountPercent: string;

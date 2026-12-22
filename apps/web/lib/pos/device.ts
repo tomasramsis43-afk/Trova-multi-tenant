@@ -68,6 +68,8 @@ export interface SaleInput extends DocumentInput {
   lines: SaleLinePayload[];
   /** Paid by other means than cash; the rest of the total is cash. */
   payments?: { methodId: string; amount: string }[];
+  /** The restaurant order lines this sale pays. Only for a server that said it takes them. */
+  order?: { id: string; lines: { id: string; qty: number }[] };
 }
 
 /** Goods taken back. `lineNo` counts the original sale's lines from 1; total is the money paid out. */
@@ -125,6 +127,14 @@ export function signSale(keys: DeviceKeys, ctx: SaleContext, state: ChainState, 
     })),
     ...(sale.payments?.length
       ? { payments: sale.payments.map(({ methodId, amount }) => ({ methodId, amount })) }
+      : {}),
+    ...(sale.order
+      ? {
+          order: {
+            id: sale.order.id,
+            lines: sale.order.lines.map(({ id, qty }) => ({ id, qty })),
+          },
+        }
       : {}),
   });
 }
