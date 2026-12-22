@@ -1,7 +1,7 @@
 -- Marketing campaigns by email or WhatsApp to the company's own customers and leads,
 -- with a company-wide opt-out list that every send honours.
 CREATE TYPE "MktChannel" AS ENUM ('email', 'whatsapp');
-CREATE TYPE "MktStatus" AS ENUM ('draft', 'scheduled', 'sending', 'sent', 'cancelled');
+CREATE TYPE "MktStatus" AS ENUM ('draft', 'scheduled', 'sending', 'paused', 'sent', 'cancelled');
 CREATE TYPE "MktRecipientStatus" AS ENUM ('pending', 'sent', 'failed', 'skipped');
 
 CREATE TABLE "mkt_campaigns" (
@@ -17,6 +17,9 @@ CREATE TABLE "mkt_campaigns" (
     "scheduled_at" TIMESTAMPTZ(6),
     "started_at" TIMESTAMPTZ(6),
     "finished_at" TIMESTAMPTZ(6),
+    -- Why it stopped by itself, and how many times in a row the sender could not go on.
+    "paused_reason" TEXT,
+    "stalls" INTEGER NOT NULL DEFAULT 0,
     "created_by" UUID NOT NULL,
     "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMPTZ(6) NOT NULL,
@@ -31,10 +34,13 @@ CREATE TABLE "mkt_recipients" (
     "id" UUID NOT NULL,
     "tenant_id" UUID NOT NULL,
     "campaign_id" UUID NOT NULL,
+    "channel" "MktChannel" NOT NULL,
     "name" TEXT NOT NULL,
     "address" TEXT NOT NULL,
     "status" "MktRecipientStatus" NOT NULL DEFAULT 'pending',
     "sent_at" TIMESTAMPTZ(6),
+    -- Set while a sender has this message in hand, so two never send it.
+    "claimed_at" TIMESTAMPTZ(6),
     "error" TEXT,
     -- The unsubscribe link of this message. Only its hash is kept.
     "token_hash" TEXT NOT NULL,
@@ -82,9 +88,19 @@ CREATE FUNCTION mkt_token_tenant(p_hash text) RETURNS uuid
 AS $$ SELECT tenant_id FROM mkt_recipients WHERE token_hash = p_hash $$;
 REVOKE ALL ON FUNCTION mkt_token_tenant(text) FROM PUBLIC;
 
+-- All companies share one mail sender: how much marketing mail went through it today (UTC).
+CREATE FUNCTION mkt_sent_today() RETURNS integer
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+  SELECT count(*)::int FROM mkt_recipients
+   WHERE channel = 'email' AND sent_at >= date_trunc('day', now(), 'UTC')
+$$;
+REVOKE ALL ON FUNCTION mkt_sent_today() FROM PUBLIC;
+
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_user') THEN
+    GRANT EXECUTE ON FUNCTION mkt_sent_today() TO app_user;
     GRANT EXECUTE ON FUNCTION mkt_token_tenant(text) TO app_user;
   END IF;
 END

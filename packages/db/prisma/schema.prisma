@@ -3051,6 +3051,7 @@ enum MktStatus {
   draft
   scheduled
   sending
+  paused
   sent
   cancelled
 }
@@ -3074,7 +3075,9 @@ model MktCampaign {
   audience    Json
   scheduledAt DateTime?  @map("scheduled_at") @db.Timestamptz(6)
   startedAt   DateTime?  @map("started_at") @db.Timestamptz(6)
-  finishedAt  DateTime?  @map("finished_at") @db.Timestamptz(6)
+  finishedAt   DateTime?  @map("finished_at") @db.Timestamptz(6)
+  pausedReason String?    @map("paused_reason")
+  stalls       Int        @default(0)
   createdBy   String     @map("created_by") @db.Uuid
   createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -3090,6 +3093,8 @@ model MktRecipient {
   id         String             @id @default(uuid(7)) @db.Uuid
   tenantId   String             @map("tenant_id") @db.Uuid
   campaignId String             @map("campaign_id") @db.Uuid
+  channel    MktChannel
+  claimedAt  DateTime?          @map("claimed_at") @db.Timestamptz(6)
   name       String
   address    String
   status     MktRecipientStatus @default(pending)

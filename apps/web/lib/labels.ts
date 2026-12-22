@@ -159,6 +159,7 @@ export const AUDIT_ACTION: Record<string, string> = {
   'marketing.campaign.deleted': 'حذف حملة تسويقية',
   'marketing.campaign.launched': 'إرسال أو جدولة حملة',
   'marketing.campaign.cancelled': 'إيقاف حملة',
+  'marketing.campaign.resumed': 'استئناف حملة',
   'marketing.optout.added': 'إضافة إلى قائمة إيقاف الرسائل',
   'crm.lead.create': 'إضافة فرصة بيع',
   'crm.lead.update': 'تعديل فرصة بيع',

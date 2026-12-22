@@ -8,6 +8,7 @@ import {
   audienceText,
   CHANNEL_NAME,
   MKT,
+  PAUSE_REASON,
   RECIPIENT_STATUS,
   STATUS,
   type Campaign,
@@ -51,8 +52,8 @@ export default function CampaignPage() {
   const [message, setMessage] = useState<{ tone: 'bad' | 'info'; text: string } | null>(null);
   const [dialog, setDialog] = useState<'edit' | 'send' | 'cancel' | 'delete' | null>(null);
   const [when, setWhen] = useState('');
-  /** WhatsApp messages whose app was opened, waiting for the person to confirm. */
-  const [opened, setOpened] = useState<Set<string>>(new Set());
+  /** A WhatsApp link the browser would not open by itself. */
+  const [blocked, setBlocked] = useState<string | null>(null);
 
   const reload = () => {
     campaign.reload();
@@ -80,6 +81,7 @@ export default function CampaignPage() {
   function openWhatsApp(r: Recipient) {
     // Opened before the request so the browser does not block it as a popup.
     const tab = window.open('', '_blank');
+    setBlocked(null);
     void act(async () => {
       try {
         const res = await post(`recipients/${r.id}/whatsapp`);
@@ -90,8 +92,9 @@ export default function CampaignPage() {
         if (tab) {
           tab.opener = null;
           tab.location.href = res.url as string;
+        } else {
+          setBlocked(res.url as string);
         }
-        setOpened((s) => new Set(s).add(r.id));
       } catch (err) {
         tab?.close();
         throw err;
@@ -160,7 +163,21 @@ export default function CampaignPage() {
               </button>
             </>
           ) : null}
-          {(c.status === 'scheduled' || c.status === 'sending') && can('send') ? (
+          {c.status === 'paused' && can('send') ? (
+            <button
+              type="button"
+              className="t-btn t-btn-primary"
+              disabled={busy}
+              onClick={() =>
+                void act(async () => {
+                  await post('resume');
+                })
+              }
+            >
+              استئناف
+            </button>
+          ) : null}
+          {['scheduled', 'sending', 'paused'].includes(c.status) && can('send') ? (
             <button
               type="button"
               className="t-btn t-btn-secondary"
@@ -172,6 +189,16 @@ export default function CampaignPage() {
         </div>
       </div>
       {message ? <Alert tone={message.tone} title={message.text} /> : null}
+      {c.pausedReason ? (
+        <Alert tone="warn" title={PAUSE_REASON[c.pausedReason] ?? c.pausedReason} />
+      ) : null}
+      {blocked ? (
+        <Alert tone="info" title="المتصفح منع فتح النافذة.">
+          <a href={blocked} target="_blank" rel="noopener noreferrer">
+            افتح الرسالة في واتساب
+          </a>
+        </Alert>
+      ) : null}
       {c.status === 'scheduled' && c.scheduledAt ? (
         <Alert
           tone="info"
@@ -232,20 +259,18 @@ export default function CampaignPage() {
                             >
                               فتح واتساب
                             </button>
-                            {opened.has(r.id) ? (
-                              <button
-                                type="button"
-                                className="t-btn t-btn-primary"
-                                disabled={busy}
-                                onClick={() =>
-                                  void act(async () => {
-                                    await post(`recipients/${r.id}/sent`);
-                                  })
-                                }
-                              >
-                                تم الإرسال
-                              </button>
-                            ) : null}
+                            <button
+                              type="button"
+                              className="t-btn t-btn-primary"
+                              disabled={busy}
+                              onClick={() =>
+                                void act(async () => {
+                                  await post(`recipients/${r.id}/sent`);
+                                })
+                              }
+                            >
+                              تم الإرسال
+                            </button>
                           </div>
                         ) : null}
                       </td>

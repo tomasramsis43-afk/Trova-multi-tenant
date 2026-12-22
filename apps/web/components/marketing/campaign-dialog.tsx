@@ -62,7 +62,11 @@ export function CampaignDialog({
         method: 'POST',
         body: { channel: form.channel, audience },
       }).then(
-        (p) => !stop && setPreview(p),
+        (p) => {
+          if (stop) return;
+          setPreview(p);
+          setError(null);
+        },
         (err) => !stop && setError(errorText(err, MARKETING_ERRORS)),
       );
     }, 300);
@@ -158,7 +162,9 @@ export function CampaignDialog({
               (preview.noAddress ? `، ${preview.noAddress} بلا عنوان` : '') +
               (preview.duplicates ? `، ${preview.duplicates} مكرر` : '') +
               (preview.optedOut ? `، ${preview.optedOut} أوقفوا الرسائل` : '')
-            : 'جارٍ حساب المستلمين…'}
+            : error
+              ? 'تعذر حساب المستلمين.'
+              : 'جارٍ حساب المستلمين…'}
         </p>
         {email ? (
           <>

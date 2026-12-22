@@ -9,10 +9,15 @@ export interface MailMessage {
   fromName?: string;
   replyTo?: string;
   headers?: Record<string, string>;
+  /** The provider drops a second message carrying the same key. */
+  idempotencyKey?: string;
 }
 
 export class MailError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly retryAfterSeconds?: number,
+  ) {
     super(`Mail provider answered ${status}`);
   }
 }
@@ -41,6 +46,7 @@ export class ResendMailer extends Mailer {
       headers: {
         Authorization: `Bearer ${this.env.RESEND_API_KEY}`,
         'Content-Type': 'application/json',
+        ...(message.idempotencyKey ? { 'Idempotency-Key': message.idempotencyKey } : {}),
       },
       body: JSON.stringify({
         from: message.fromName
@@ -54,7 +60,10 @@ export class ResendMailer extends Mailer {
       }),
       signal: AbortSignal.timeout(10_000),
     });
-    if (!res.ok) throw new MailError(res.status);
+    if (!res.ok) {
+      const wait = Number(res.headers.get('retry-after'));
+      throw new MailError(res.status, wait > 0 ? wait : undefined);
+    }
   }
 }
 

@@ -31,7 +31,7 @@ import { MailError, Mailer } from '../mail/mailer.js';
 import { fill, normalizeEmail, normalizePhone } from './addresses.js';
 import { CampaignsService } from './campaigns.service.js';
 import { Audience, audit, companyName, ctxOf, inTenant, text } from './common.js';
-import { CampaignSender, footer, issueLink } from './sender.js';
+import { CampaignSender, footer, oneLine, senderName } from './sender.js';
 
 const CampaignBody = z.strictObject({
   name: text(120),
@@ -132,7 +132,6 @@ export class CampaignsController {
         noAddress: r.noAddress,
         optedOut: r.optedOut,
         duplicates: r.duplicates,
-        sample: r.contacts.slice(0, 5),
       };
     });
   }
@@ -183,12 +182,23 @@ export class CampaignsController {
     return { cancelled: true };
   }
 
+  @Post('campaigns/:id/resume')
+  @HttpCode(200)
+  @RequirePermission('marketing.campaigns.send')
+  async resume(@Req() req: AuthzRequest, @Param('id', ParseUUIDPipe) id: string) {
+    await inTenant(this.prisma, req, (tx) => this.campaigns.resume(tx, ctxOf(req), id));
+    return { resumed: true };
+  }
+
   /** The message as it would arrive, mailed to the person asking and nobody else. */
   @Post('campaigns/:id/test')
   @HttpCode(200)
   @RequirePermission('marketing.campaigns.send')
   async test(@Req() req: AuthzRequest, @Param('id', ParseUUIDPipe) id: string) {
-    this.limiter.hit(`mkt-test:tenant:${req.auth!.tenantId}`, 10, 60 * 60 * 1000);
+    // Tests use the shared sender too and are not in the daily count, so they are few.
+    const day = 24 * 60 * 60 * 1000;
+    this.limiter.hit(`mkt-test:user:${req.auth!.userId}`, 5, day);
+    this.limiter.hit('mkt-test:platform', 20, day);
     const { c, company, to } = await inTenant(this.prisma, req, async (tx) => {
       const c = await tx.mktCampaign.findUnique({ where: { id } });
       if (!c) throw new NotFoundException({ code: 'CAMPAIGN_NOT_FOUND' });
@@ -203,9 +213,9 @@ export class CampaignsController {
     try {
       await this.mailer.send({
         to,
-        subject: `[تجربة] ${fill(c.subject ?? '', name, company)}`,
+        subject: oneLine(`[تجربة] ${fill(c.subject ?? '', name, company)}`),
         text: fill(c.body, name, company) + footer(company, `${this.env.WEB_ORIGIN}/u/test`),
-        fromName: company,
+        fromName: senderName(company),
         ...(c.replyTo ? { replyTo: c.replyTo } : {}),
       });
     } catch (err) {
@@ -240,7 +250,7 @@ export class CampaignsController {
         return { optedOut: true as const };
       }
       const company = await companyName(tx, tenantId);
-      const link = await issueLink(tx, r.id, this.env.WEB_ORIGIN);
+      const link = this.sender.link(r.id);
       const message = fill(c.body, r.name, company) + footer(company, link);
       return {
         optedOut: false as const,

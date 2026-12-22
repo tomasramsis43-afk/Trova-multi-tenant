@@ -7,10 +7,13 @@ import type { Breadcrumb, ErrorEvent } from '@sentry/nextjs';
 
 const QUERY_IN_TEXT = /[?#][^\s"'<>?#]*=[^\s"'<>]*/g;
 const EMAIL = /[^\s"'<>()/:=]+@[^\s"'<>()/:=]+\.[a-z]{2,}/gi;
+// Unsubscribe links carry their token in the path.
+const PATH_TOKEN = /(\/(?:u|public\/unsubscribe)\/)[A-Za-z0-9_-]{43}/g;
 const SECRET_KEY = /query$|fragment|header|cookie|body|client\.address|client_ip|^user\./i;
 
-const scrubText = (s: string) => s.replace(QUERY_IN_TEXT, '').replace(EMAIL, '[email]');
-const stripUrl = (url: string) => url.split(/[?#]/)[0]!;
+const scrubText = (s: string) =>
+  s.replace(PATH_TOKEN, '$1[token]').replace(QUERY_IN_TEXT, '').replace(EMAIL, '[email]');
+const stripUrl = (url: string) => url.split(/[?#]/)[0]!.replace(PATH_TOKEN, '$1[token]');
 
 function scrubEvent(event: ErrorEvent): ErrorEvent {
   delete event.user;

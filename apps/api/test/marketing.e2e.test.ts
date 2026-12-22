@@ -2,13 +2,14 @@ import 'reflect-metadata';
 import { randomBytes } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { currentStep, totpAt } from '../src/auth/totp.js';
 import { createApp } from '../src/bootstrap.js';
 import { RateLimiter } from '../src/common/rate-limiter.js';
 import { loadEnv } from '../src/config/env.js';
 import { JobWorker } from '../src/jobs/worker.service.js';
-import { MemoryMailer } from '../src/mail/mailer.js';
+import { MailError, MemoryMailer } from '../src/mail/mailer.js';
+import { CampaignSender } from '../src/marketing/sender.js';
 import { fill, normalizeEmail, normalizePhone } from '../src/marketing/addresses.js';
 import { createTestDb, type TestDb } from '../../../packages/db/test/setup-db.js';
 
@@ -93,6 +94,7 @@ beforeAll(async () => {
     loadEnv({
       NODE_ENV: 'test',
       DATABASE_URL: db.appUrl,
+      MARKETING_PLATFORM_PER_DAY: '1000',
       FIELD_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
     }),
   );
@@ -131,6 +133,8 @@ async function join(o: Sess, email: string, permissions: string[]): Promise<Sess
 const API = '/v1/marketing';
 const code = async (r: request.Test, status: number) => (await r.expect(status)).body.code;
 const run = () => app.get(JobWorker).runOnce();
+const tenantOf = async (s: Sess) =>
+  (await get(s, '/v1/me').expect(200)).body.activeCompanyId as string;
 const linkToken = (text: string) => /\/u\/([A-Za-z0-9_-]{43})/.exec(text)![1]!;
 
 let seq = 0;
@@ -268,6 +272,39 @@ describe('email campaigns', () => {
     expect(list.body.email).toEqual({ limit: 20, left: 0 });
   });
 
+  it('does not burn the list when the provider is down or refuses the sender', async () => {
+    const { s, draft, one, recipients } = await company(PEOPLE);
+    const id = await draft();
+    await send(s, 'post', `${API}/campaigns/${id}/send`, {}).expect(200);
+    const spy = vi.spyOn(mailer, 'send').mockRejectedValueOnce(new MailError(503));
+    await run();
+    expect((await one(id)).status).toBe('sending');
+    expect((await recipients(id)).map((r) => r.status)).toEqual(['pending', 'pending']);
+
+    spy.mockRejectedValueOnce(new MailError(403));
+    await app.get(CampaignSender).run(await tenantOf(s), id);
+    expect(await one(id)).toMatchObject({ status: 'paused', pausedReason: 'MAIL_REJECTED' });
+    expect((await recipients(id)).map((r) => r.status)).toEqual(['pending', 'pending']);
+
+    spy.mockRejectedValueOnce(new MailError(422));
+    await send(s, 'post', `${API}/campaigns/${id}/resume`, {}).expect(200);
+    await app.get(CampaignSender).run(await tenantOf(s), id);
+    expect((await one(id)).counts).toMatchObject({ sent: 1, failed: 1, pending: 0 });
+    spy.mockRestore();
+  });
+
+  it('sends a scheduled campaign when its time comes', async () => {
+    const { s, draft, one } = await company(PEOPLE);
+    const id = await draft();
+    const later = { scheduledAt: new Date(Date.now() + 3_600_000).toISOString() };
+    await send(s, 'post', `${API}/campaigns/${id}/send`, later).expect(200);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(new Date(later.scheduledAt).getTime());
+    await app.get(CampaignSender).run(await tenantOf(s), id);
+    now.mockRestore();
+    expect((await one(id)).status).toBe('sent');
+    expect(mailer.sent).toHaveLength(2);
+  });
+
   it('holds a scheduled campaign until its time', async () => {
     const { s, draft, one } = await company(PEOPLE);
     const id = await draft();
@@ -309,6 +346,9 @@ describe('WhatsApp', () => {
     const msg = await send(s, 'post', `${path(list[0]!.id)}/whatsapp`, {}).expect(200);
     expect(msg.body.url).toMatch(/^https:\/\/wa\.me\/\d+\?text=/);
     const token = linkToken(decodeURIComponent(msg.body.url));
+    // Opening the chat again writes the same link, so the one already sent keeps working.
+    const again = await send(s, 'post', `${path(list[0]!.id)}/whatsapp`, {}).expect(200);
+    expect(again.body.url).toBe(msg.body.url);
     await request(app.getHttpServer()).post(`/v1/public/unsubscribe/${token}`).expect(200);
     for (const r of list) await send(s, 'post', `${path(r.id)}/sent`, {}).expect(200);
     expect((await one(id)).status).toBe('sent');

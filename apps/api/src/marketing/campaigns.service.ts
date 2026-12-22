@@ -2,17 +2,23 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import type { MktChannel, TenantTx } from '@trova/db';
-import { hashToken, newToken } from '../common/tokens.js';
+import { randomUUID } from 'node:crypto';
+import { hashToken } from '../common/tokens.js';
+import { ENV, type Env } from '../config/env.js';
 import { enqueue } from '../jobs/queue.js';
 import { normalizeEmail, normalizePhone } from './addresses.js';
 import { audit, type Audience, type Ctx } from './common.js';
+import { unsubscribeToken } from './token.js';
 
 export const MKT_SEND_QUEUE = 'marketing.send';
 export const MAX_RECIPIENTS = 2_000;
+/** More records than this are refused rather than cut without saying. */
+const MAX_RECORDS = 20_000;
 
 export interface Contact {
   name: string;
@@ -38,6 +44,8 @@ export interface CampaignInput {
 
 @Injectable()
 export class CampaignsService {
+  constructor(@Inject(ENV) private readonly env: Env) {}
+
   /** Who a campaign would reach now: one message per address, the opted-out left out. */
   async resolveAudience(
     tx: TenantTx,
@@ -46,7 +54,7 @@ export class CampaignsService {
     audience: Audience,
     modules: ReadonlySet<string>,
   ): Promise<AudienceResult> {
-    const rows = await this.records(tx, audience, modules);
+    const { rows, without } = await this.records(tx, channel, audience, modules);
     const { countryCode } = await tx.tenant.findUniqueOrThrow({
       where: { id: tenantId },
       select: { countryCode: true },
@@ -57,10 +65,10 @@ export class CampaignsService {
       ),
     );
     const seen = new Set<string>();
-    const result: AudienceResult = { contacts: [], noAddress: 0, optedOut: 0, duplicates: 0 };
+    const result: AudienceResult = { contacts: [], noAddress: without, optedOut: 0, duplicates: 0 };
     for (const r of rows) {
       const address =
-        channel === 'email' ? normalizeEmail(r.email) : normalizePhone(r.phone, countryCode);
+        channel === 'email' ? normalizeEmail(r.raw) : normalizePhone(r.raw, countryCode);
       if (!address) result.noAddress++;
       else if (seen.has(address)) result.duplicates++;
       else {
@@ -72,29 +80,57 @@ export class CampaignsService {
     return result;
   }
 
-  private async records(tx: TenantTx, audience: Audience, modules: ReadonlySet<string>) {
+  /** Records with something in the channel's field, and how many have nothing there. */
+  private async records(
+    tx: TenantTx,
+    channel: MktChannel,
+    audience: Audience,
+    modules: ReadonlySet<string>,
+  ) {
     const need = audience.source === 'customers' ? 'sales' : 'crm';
     if (!modules.has(need)) throw new ForbiddenException({ code: 'MODULE_DISABLED', module: need });
-    const take = MAX_RECIPIENTS * 2 + 1;
+    const take = MAX_RECORDS + 1;
+    const has = channel === 'email' ? { email: { not: null } } : { phone: { not: null } };
+    let total: number;
+    let rows: { name: string; raw: string | null }[];
     if (audience.source === 'customers') {
+      const where = { isActive: true };
+      total = await tx.customer.count({ where });
       const list = await tx.customer.findMany({
-        where: { isActive: true },
+        where: { ...where, ...has },
         select: { nameAr: true, email: true, phone: true },
         orderBy: { code: 'asc' },
         take,
       });
-      return list.map((c) => ({ name: c.nameAr, email: c.email, phone: c.phone }));
-    }
-    const list = await tx.crmLead.findMany({
-      where: {
+      rows = list.map((c) => ({ name: c.nameAr, raw: channel === 'email' ? c.email : c.phone }));
+    } else {
+      const where = {
         ...(audience.status ? { status: audience.status } : {}),
         ...(audience.leadSource ? { source: audience.leadSource } : {}),
-      },
-      select: { contactName: true, title: true, email: true, phone: true },
-      orderBy: { id: 'asc' },
-      take,
-    });
-    return list.map((l) => ({ name: l.contactName ?? l.title, email: l.email, phone: l.phone }));
+      };
+      total = await tx.crmLead.count({ where });
+      const list = await tx.crmLead.findMany({
+        where: { ...where, ...has },
+        select: { contactName: true, title: true, email: true, phone: true },
+        orderBy: { id: 'asc' },
+        take,
+      });
+      rows = list.map((l) => ({
+        name: l.contactName ?? l.title,
+        raw: channel === 'email' ? l.email : l.phone,
+      }));
+    }
+    if (rows.length > MAX_RECORDS) this.tooMany();
+    return { rows, without: total - rows.length };
+  }
+
+  private tooMany(): never {
+    throw new ConflictException({ code: 'TOO_MANY_RECIPIENTS', max: MAX_RECIPIENTS });
+  }
+
+  checkSize(contacts: Contact[]): void {
+    if (contacts.length === 0) throw new ConflictException({ code: 'NO_RECIPIENTS' });
+    if (contacts.length > MAX_RECIPIENTS) this.tooMany();
   }
 
   async lock(tx: TenantTx, id: string) {
@@ -134,7 +170,10 @@ export class CampaignsService {
     this.check(input);
     const current = await this.lock(tx, id);
     if (current.status !== 'draft') throw new ConflictException({ code: 'CAMPAIGN_NOT_DRAFT' });
-    const c = await tx.mktCampaign.update({ where: { id }, data: this.data(input) });
+    const c = await tx.mktCampaign.update({
+      where: { id },
+      data: { ...this.data(input), pausedReason: null },
+    });
     await audit(tx, ctx, 'campaign.updated', 'mkt_campaign', id, { name: c.name });
     return c;
   }
@@ -156,23 +195,24 @@ export class CampaignsService {
     modules: ReadonlySet<string>,
   ): Promise<number> {
     const { contacts } = await this.resolveAudience(tx, tenantId, channel, audience, modules);
-    if (contacts.length === 0) throw new ConflictException({ code: 'NO_RECIPIENTS' });
-    if (contacts.length > MAX_RECIPIENTS) {
-      throw new ConflictException({ code: 'TOO_MANY_RECIPIENTS', max: MAX_RECIPIENTS });
-    }
+    this.checkSize(contacts);
     await tx.mktRecipient.createMany({
-      data: contacts.map((c) => ({
-        tenantId,
-        campaignId: id,
-        name: c.name,
-        address: c.address,
-        // Replaced by the real hash when the message is written.
-        tokenHash: hashToken(newToken()),
-      })),
+      data: contacts.map((c) => {
+        const rid = randomUUID();
+        return {
+          id: rid,
+          tenantId,
+          campaignId: id,
+          channel,
+          name: c.name,
+          address: c.address,
+          tokenHash: hashToken(unsubscribeToken(this.env.FIELD_ENCRYPTION_KEY, rid)),
+        };
+      }),
     });
     await tx.mktCampaign.update({
       where: { id },
-      data: { status: 'sending', startedAt: new Date() },
+      data: { status: 'sending', startedAt: new Date(), pausedReason: null, stalls: 0 },
     });
     return contacts.length;
   }
@@ -200,8 +240,11 @@ export class CampaignsService {
         audience,
         modules,
       );
-      if (contacts.length === 0) throw new ConflictException({ code: 'NO_RECIPIENTS' });
-      await tx.mktCampaign.update({ where: { id }, data: { status: 'scheduled', scheduledAt } });
+      this.checkSize(contacts);
+      await tx.mktCampaign.update({
+        where: { id },
+        data: { status: 'scheduled', scheduledAt, pausedReason: null },
+      });
       await enqueue(
         tx,
         MKT_SEND_QUEUE,
@@ -227,7 +270,7 @@ export class CampaignsService {
     const c = await this.lock(tx, id);
     if (c.status === 'scheduled') {
       await tx.mktCampaign.update({ where: { id }, data: { status: 'draft', scheduledAt: null } });
-    } else if (c.status === 'sending') {
+    } else if (c.status === 'sending' || c.status === 'paused') {
       await tx.mktCampaign.update({
         where: { id },
         data: { status: 'cancelled', finishedAt: new Date() },
@@ -236,6 +279,25 @@ export class CampaignsService {
       throw new ConflictException({ code: 'CAMPAIGN_NOT_ACTIVE' });
     }
     await audit(tx, ctx, 'campaign.cancelled', 'mkt_campaign', id, { from: c.status });
+  }
+
+  /** A campaign that stopped by itself goes on from where it was. */
+  async resume(tx: TenantTx, ctx: Ctx, id: string): Promise<void> {
+    const c = await this.lock(tx, id);
+    if (c.status !== 'paused') throw new ConflictException({ code: 'CAMPAIGN_NOT_ACTIVE' });
+    await tx.mktCampaign.update({
+      where: { id },
+      data: { status: 'sending', pausedReason: null, stalls: 0 },
+    });
+    await enqueue(
+      tx,
+      MKT_SEND_QUEUE,
+      { campaignId: id },
+      {
+        dedupeKey: `mkt:${id}:resume:${Date.now()}`,
+      },
+    );
+    await audit(tx, ctx, 'campaign.resumed', 'mkt_campaign', id, {});
   }
 
   /** Closes a campaign with nothing left to send. */

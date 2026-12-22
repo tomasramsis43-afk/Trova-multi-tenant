@@ -106,7 +106,7 @@ describe('campaigns', () => {
     });
   });
 
-  it('sends WhatsApp one message at a time, only marking after the app opened', async () => {
+  it('sends WhatsApp one message at a time, opening WhatsApp first', async () => {
     replies[`GET ${M}/campaigns/c1`] = ok(CAMPAIGN);
     replies[`GET ${M}/campaigns/c1/recipients?page=1`] = ok({
       total: 1,
