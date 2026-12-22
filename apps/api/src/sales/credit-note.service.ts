@@ -18,6 +18,7 @@ import {
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
+import { queueEInvoice } from '../e-invoicing/queue.js';
 import { StockService, type StockCtx } from '../inventory/stock.service.js';
 import { controlAccount, costAdjustmentLines, nextSalesNumber } from './posting.js';
 import type { InvoicePostResult } from './sales-invoice.service.js';
@@ -264,6 +265,7 @@ export class CreditNoteService implements OnModuleInit {
       entityId: id,
       after: { number, journalNumber: entry.number, total, cost: costAmount },
     });
+    await queueEInvoice(tx, ctx.tenantId, { creditNoteId: id });
     return number;
   }
 

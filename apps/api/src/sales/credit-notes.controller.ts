@@ -25,6 +25,7 @@ import {
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { eInvoiceOf } from '../e-invoicing/queue.js';
 import { CreditNoteService, type CreditNoteInput } from './credit-note.service.js';
 
 const NoteBody = z.strictObject({
@@ -96,8 +97,8 @@ export class CreditNotesController {
   @Get(':id')
   @RequirePermission('sales.invoices.view')
   async one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    const d = await this.inTenant(req, (tx) =>
-      tx.salesCreditNote.findUnique({
+    const d = await this.inTenant(req, async (tx) => {
+      const doc = await tx.salesCreditNote.findUnique({
         where: { id },
         select: {
           id: true,
@@ -117,8 +118,9 @@ export class CreditNotesController {
             orderBy: { lineNo: 'asc' },
           },
         },
-      }),
-    );
+      });
+      return doc && { ...doc, eInvoice: await eInvoiceOf(tx, { creditNoteId: id }) };
+    });
     if (!d) throw new NotFoundException({ code: 'CREDIT_NOTE_NOT_FOUND' });
     return {
       ...d,

@@ -476,7 +476,11 @@ describe('print header', () => {
   it("gives the seller's details to sales users only, for their own company", async () => {
     const a = await company();
     const b = await company();
-    await send(a.o.s, 'patch', '/v1/company', { vatNumber: '300000000000003' }).expect(200);
+    await send(a.o.s, 'patch', '/v1/company', {
+      vatNumber: '300000000000003',
+      street: 'العليا',
+      buildingNo: '1234',
+    }).expect(200);
     const auditor = await join(a.o.s, 'print-audit@example.com', a.o.roles.auditor!);
     const res = await get(auditor, '/v1/sales/print-header').expect(200);
     expect(res.body).toEqual({
@@ -484,6 +488,11 @@ describe('print header', () => {
       tradeName: null,
       vatNumber: '300000000000003',
       crNumber: null,
+      street: 'العليا',
+      buildingNo: '1234',
+      district: null,
+      city: null,
+      postalCode: null,
     });
     const other = await get(b.o.s, '/v1/sales/print-header').expect(200);
     expect(other.body.vatNumber).toBeNull();

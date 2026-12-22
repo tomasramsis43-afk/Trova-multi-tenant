@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ApiError } from '../../lib/api';
 import { messageFor } from '../../lib/errors';
 import { formatAmount } from '../../lib/format';
+import { problemText, type Problem } from '../../lib/messages/e-invoicing';
 import { SALES_ERRORS } from '../../lib/messages/sales';
 import { useSession } from '../../lib/session';
 import { Alert, Dialog } from '../ui';
@@ -23,7 +24,8 @@ export function salesMessage(err: unknown): string {
     .filter(([k]) => typeof d[k!] === 'string')
     .map(([k, label]) => ` ${label}: ${String(d[k!])}`)
     .join('');
-  return text + extra;
+  const problems = Array.isArray(d.problems) ? (d.problems as Problem[]).map(problemText) : [];
+  return [text + extra, ...problems].join(' ');
 }
 
 /** Arabic keyboards type Arabic digits and separators; the API takes Latin ones only. */

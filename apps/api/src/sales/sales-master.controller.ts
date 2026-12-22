@@ -27,6 +27,8 @@ import {
 import { writeAudit } from '../common/audit.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { AddressFields } from '../common/address.js';
+import { exemptionFits, ID_SCHEMES } from '../e-invoicing/zatca/ubl.js';
 
 const code = z
   .string()
@@ -45,18 +47,48 @@ const CustomerFields = {
   address: optionalText(500),
   paymentTermsDays: z.number().int().min(0).max(365),
   creditLimit: money.nullable(),
+  ...AddressFields,
+  // No country: the same as the company's.
+  countryCode: z
+    .string()
+    .regex(/^[A-Z]{2}$/)
+    .nullable(),
+  idScheme: z.enum(ID_SCHEMES).nullable(),
+  idNumber: z
+    .string()
+    .trim()
+    .regex(/^[0-9A-Za-z]{1,40}$/)
+    .nullable(),
 };
-export const CustomerBody = z.strictObject({
-  ...CustomerFields,
-  code,
-  vatNumber: CustomerFields.vatNumber.default(null),
-  email: CustomerFields.email.default(null),
-  phone: CustomerFields.phone.default(null),
-  address: CustomerFields.address.default(null),
-  paymentTermsDays: CustomerFields.paymentTermsDays.default(0),
-  creditLimit: CustomerFields.creditLimit.default(null),
-});
-const CustomerPatch = z.strictObject({ ...CustomerFields, isActive: z.boolean() }).partial();
+/** A number means nothing without its kind, so the two are set and cleared together. */
+const idComplete = (c: { idScheme?: string | null; idNumber?: string | null }) =>
+  c.idScheme === undefined || c.idNumber === undefined
+    ? c.idScheme === c.idNumber
+    : (c.idScheme === null) === (c.idNumber === null);
+export const CustomerBody = z
+  .strictObject({
+    ...CustomerFields,
+    code,
+    vatNumber: CustomerFields.vatNumber.default(null),
+    email: CustomerFields.email.default(null),
+    phone: CustomerFields.phone.default(null),
+    address: CustomerFields.address.default(null),
+    paymentTermsDays: CustomerFields.paymentTermsDays.default(0),
+    creditLimit: CustomerFields.creditLimit.default(null),
+    street: CustomerFields.street.default(null),
+    buildingNo: CustomerFields.buildingNo.default(null),
+    district: CustomerFields.district.default(null),
+    city: CustomerFields.city.default(null),
+    postalCode: CustomerFields.postalCode.default(null),
+    countryCode: CustomerFields.countryCode.default(null),
+    idScheme: CustomerFields.idScheme.default(null),
+    idNumber: CustomerFields.idNumber.default(null),
+  })
+  .refine(idComplete);
+const CustomerPatch = z
+  .strictObject({ ...CustomerFields, isActive: z.boolean() })
+  .partial()
+  .refine(idComplete);
 const CustomersQuery = z.strictObject({
   q: z.string().trim().min(1).max(100).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -68,8 +100,14 @@ const TaxBody = z
     nameEn: name,
     rate: z.string().regex(/^\d{1,3}(\.\d{1,3})?$/),
     category: z.enum(['S', 'Z', 'E', 'O']),
+    exemptionCode: z.string().max(20).nullable().default(null),
   })
-  .refine((t) => Number(t.rate) <= 100 && (t.category === 'S' || Number(t.rate) === 0));
+  .refine((t) => Number(t.rate) <= 100 && (t.category === 'S' || Number(t.rate) === 0))
+  .refine((t) => exemptionFits(t.exemptionCode, t.category));
+const TaxPatch = z
+  .strictObject({ isActive: z.boolean(), exemptionCode: z.string().max(20).nullable() })
+  .partial()
+  .refine((b) => Object.keys(b).length > 0);
 const SettingsBody = z.strictObject({
   revenueAccountId: z.string().uuid(),
   returnsAccountId: z.string().uuid(),
@@ -85,6 +123,14 @@ const CUSTOMER_SELECT = {
   email: true,
   phone: true,
   address: true,
+  street: true,
+  buildingNo: true,
+  district: true,
+  city: true,
+  postalCode: true,
+  countryCode: true,
+  idScheme: true,
+  idNumber: true,
   paymentTermsDays: true,
   creditLimit: true,
   isActive: true,
@@ -125,7 +171,17 @@ export class SalesMasterController {
     return this.inTenant(req, (tx) =>
       tx.tenant.findUniqueOrThrow({
         where: { id: req.auth!.tenantId! },
-        select: { legalName: true, tradeName: true, vatNumber: true, crNumber: true },
+        select: {
+          legalName: true,
+          tradeName: true,
+          vatNumber: true,
+          crNumber: true,
+          street: true,
+          buildingNo: true,
+          district: true,
+          city: true,
+          postalCode: true,
+        },
       }),
     );
   }
@@ -206,6 +262,7 @@ export class SalesMasterController {
           nameEn: true,
           rate: true,
           category: true,
+          exemptionCode: true,
           isActive: true,
         },
         orderBy: { code: 'asc' },
@@ -237,14 +294,18 @@ export class SalesMasterController {
 
   @Patch('tax-codes/:id')
   @RequirePermission('sales.settings.manage')
-  async toggleTaxCode(
+  async updateTaxCode(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
-    @Body(new ZodPipe(z.strictObject({ isActive: z.boolean() }))) body: { isActive: boolean },
+    @Body(new ZodPipe(TaxPatch)) body: z.infer<typeof TaxPatch>,
   ): Promise<{ id: string }> {
     return this.inTenant(req, async (tx) => {
-      const { count } = await tx.taxCode.updateMany({ where: { id }, data: body });
-      if (count === 0) throw new NotFoundException({ code: 'TAX_CODE_NOT_FOUND' });
+      const t = await tx.taxCode.findUnique({ where: { id }, select: { category: true } });
+      if (!t) throw new NotFoundException({ code: 'TAX_CODE_NOT_FOUND' });
+      if (!exemptionFits(body.exemptionCode ?? null, t.category)) {
+        throw new BadRequestException({ code: 'EXEMPTION_INVALID' });
+      }
+      await tx.taxCode.update({ where: { id }, data: body, select: { id: true } });
       await this.audit(tx, req, 'sales.tax_code.update', 'tax_code', id, body);
       return { id };
     });

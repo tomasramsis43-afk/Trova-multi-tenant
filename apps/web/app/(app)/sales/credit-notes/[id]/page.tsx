@@ -24,6 +24,8 @@ import {
   type Item,
 } from '../../../../../components/sales/data';
 import { A4Document } from '../../../../../components/print/a4-document';
+import { printed } from '../../../../../components/e-invoicing/data';
+import { EInvoicePanel } from '../../../../../components/e-invoicing/panel';
 import { Alert, Loading } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
 import { formatDate } from '../../../../../lib/format';
@@ -70,6 +72,7 @@ export default function CreditNotePage() {
   if (!state.data) return state.error ? <Alert tone="bad" title={state.error} /> : <Loading />;
   const { note, invoice } = state.data;
   const draft = note.status === 'draft';
+  const paper = printed(note.eInvoice, 'credit-note', 'إشعار دائن');
 
   return (
     <>
@@ -161,10 +164,12 @@ export default function CreditNotePage() {
           </table>
         </div>
       </section>
+      <EInvoicePanel eInvoice={note.eInvoice} onChanged={state.reload} />
       <A4Document
-        title="إشعار دائن"
+        title={paper.title}
+        qr={paper.qr}
         number={note.number ?? null}
-        warning={note.status === 'posted' ? null : 'مستند غير مرحّل — ليس إشعارًا دائنًا'}
+        warning={note.status === 'posted' ? paper.warning : 'مستند غير مرحّل — ليس إشعارًا دائنًا'}
         dates={[['التاريخ', note.date]]}
         customer={customers.byId.get(note.customerId) ?? null}
         lines={note.lines.map((l) => {

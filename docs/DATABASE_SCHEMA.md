@@ -89,8 +89,10 @@
 - `approval_requests`, `approval_actions`, `approval_delegations`
 
 ### einvoice
-- `einvoice_devices` (tenant_id, branch_id, country, csid_enc / eseal_ref, status, onboarded_at) — EGS للسعودية
-- `einvoice_documents` (tenant_id, source_type, source_id, country, uuid, icv, pih, hash, xml_or_json_ref, qr, status[pending|reported|cleared|rejected|accepted], attempts, last_error)
+- `integrations` (tenant_id, provider, enabled, changed_by, changed_at) — مفتاح كل تكامل لكل شركة، متوقف لحد ما يتشغل
+- `integration_calls` — سطر لكل اتصال خارجي (العملية، المستند، النتيجة، المدة) بدون المحتوى أو أي سر. إضافة فقط
+- `zatca_units` — وحدة إصدار (EGS) للشركة: البيئة، الشهادة، المفتاح والبيانات السرية مشفرة، وآخر عداد وHash. وحدة نشطة واحدة لكل شركة
+- `einvoice_documents` (invoice_id أو credit_note_id، uuid، counter، previous_hash، hash، xml، cleared_xml، qr، problems، status[pending|blocked|signed|failed|cleared|reported|rejected]). القاعدة تمنع تغيير الموقّع أو رد الهيئة أو حذفهما. المرفوض يفضل محفوظًا وإعادة إصداره سطر جديد
 
 ### platform
 - `audit_logs` (id, tenant_id?, actor_id, actor_type[user|owner|system], action, entity, entity_id, before_json, after_json, ip_hash, at) — append-only
@@ -103,5 +105,5 @@
 
 ## 3. مفتوح
 
-- مكان تخزين مفاتيح ZATCA الخاصة (KMS مدفوع مقابل تشفير بمفتاح من متغير بيئة). **[مفتوح]**
+- مفاتيح ZATCA الخاصة: مشفرة في القاعدة بـ `FIELD_ENCRYPTION_KEY`. الانتقال لـ KMS مدفوع **[مفتوح]**
 - تقسيم `stock_moves` و`journal_lines` (Partitioning) عند تجاوز الملايين — ليس في البداية.

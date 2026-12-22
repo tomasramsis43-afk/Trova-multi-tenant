@@ -25,6 +25,7 @@ import {
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { eInvoiceOf } from '../e-invoicing/queue.js';
 import { SalesInvoiceService, type InvoiceInput } from './sales-invoice.service.js';
 
 const qty = z.string().regex(/^\d{1,12}(\.\d{1,4})?$/);
@@ -114,8 +115,8 @@ export class SalesInvoicesController {
   @Get(':id')
   @RequirePermission('sales.invoices.view')
   async one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    const d = await this.inTenant(req, (tx) =>
-      tx.salesInvoice.findUnique({
+    const d = await this.inTenant(req, async (tx) => {
+      const doc = await tx.salesInvoice.findUnique({
         where: { id },
         select: {
           id: true,
@@ -149,8 +150,9 @@ export class SalesInvoicesController {
             orderBy: { lineNo: 'asc' },
           },
         },
-      }),
-    );
+      });
+      return doc && { ...doc, eInvoice: await eInvoiceOf(tx, { invoiceId: id }) };
+    });
     if (!d) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
     return {
       ...d,

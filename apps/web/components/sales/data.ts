@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/api';
 import { useSession } from '../../lib/session';
+import type { EInvoice } from '../e-invoicing/data';
 import { salesMessage } from './common';
 
 export interface Customer {
@@ -14,6 +15,15 @@ export interface Customer {
   email: string | null;
   phone: string | null;
   address: string | null;
+  // Missing on a server that has not been redeployed yet.
+  street?: string | null;
+  buildingNo?: string | null;
+  district?: string | null;
+  city?: string | null;
+  postalCode?: string | null;
+  countryCode?: string | null;
+  idScheme?: string | null;
+  idNumber?: string | null;
   paymentTermsDays: number;
   creditLimit: string | null;
   isActive: boolean;
@@ -26,6 +36,7 @@ export interface TaxCode {
   nameEn: string;
   rate: string;
   category: 'S' | 'Z' | 'E' | 'O';
+  exemptionCode?: string | null;
   isActive: boolean;
 }
 
@@ -75,6 +86,7 @@ export interface Invoice {
   taxTotal: string;
   total: string;
   lines: DocLine[];
+  eInvoice?: EInvoice | null;
 }
 
 export interface Order extends Omit<Invoice, 'status' | 'dueDate'> {
@@ -107,6 +119,7 @@ export interface CreditNote {
   taxTotal: string;
   total: string;
   lines: { lineNo: number; invoiceLineNo: number; qty: string; net: string; tax: string }[];
+  eInvoice?: EInvoice | null;
 }
 
 export interface ReceiptRow {

@@ -22,6 +22,7 @@ import {
   RequirePermission,
   type AuthzRequest,
 } from '../authz/permission.guard.js';
+import { AddressFields } from '../common/address.js';
 import { writeAudit } from '../common/audit.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
@@ -34,6 +35,7 @@ const CompanyPatch = z
     crNumber: z.string().trim().max(32).nullable(),
     sector: z.string().trim().max(64).nullable(),
     defaultLocale: z.enum(['ar', 'en']),
+    ...AddressFields,
   })
   .partial()
   .refine((b) => Object.keys(b).length > 0, 'Nothing to change');
@@ -75,6 +77,11 @@ const COMPANY_SELECT = {
   vatNumber: true,
   crNumber: true,
   sector: true,
+  street: true,
+  buildingNo: true,
+  district: true,
+  city: true,
+  postalCode: true,
   createdAt: true,
 } as const;
 
@@ -89,6 +96,11 @@ export interface CompanyView {
   vatNumber: string | null;
   crNumber: string | null;
   sector: string | null;
+  street: string | null;
+  buildingNo: string | null;
+  district: string | null;
+  city: string | null;
+  postalCode: string | null;
   createdAt: Date;
 }
 

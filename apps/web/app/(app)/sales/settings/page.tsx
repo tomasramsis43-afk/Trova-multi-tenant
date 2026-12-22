@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { EXEMPTION } from '../../../../components/e-invoicing/data';
 import {
   ConfirmDialog,
   fieldGrid,
@@ -23,7 +24,12 @@ const EMPTY = {
   nameEn: '',
   rate: '15',
   category: 'S' as TaxCode['category'],
+  exemptionCode: '',
 };
+
+/** Codes exist for zero-rated and exempt supplies only. */
+const exemptions = (category: TaxCode['category']) =>
+  category === 'Z' || category === 'E' ? EXEMPTION[category] : null;
 
 const ACCOUNT_FIELDS = [
   ['revenueAccountId', 'حساب إيرادات المبيعات', 'revenue'],
@@ -113,7 +119,22 @@ function PostingAccounts() {
   );
 }
 
+function ExemptionOptions({ category }: { category: TaxCode['category'] }) {
+  return (
+    <>
+      <option value="">غير محدد</option>
+      {Object.entries(exemptions(category) ?? {}).map(([k, v]) => (
+        <option key={k} value={k}>
+          {v}
+        </option>
+      ))}
+    </>
+  );
+}
+
 function TaxCodes() {
+  const { access } = useSession();
+  const saudi = Boolean(access.eInvoicing);
   const list = useLoad(() => api<TaxCode[]>('/v1/sales/tax-codes'), 'tax');
   const [adding, setAdding] = useState(false);
   const [toggling, setToggling] = useState<TaxCode | null>(null);
@@ -140,6 +161,7 @@ function TaxCodes() {
           nameEn: form.nameEn.trim(),
           rate: form.rate,
           category: form.category,
+          ...(form.exemptionCode ? { exemptionCode: form.exemptionCode } : {}),
         },
       });
       return 'أُضيف رمز الضريبة.';
@@ -149,6 +171,17 @@ function TaxCodes() {
       setForm(EMPTY);
       list.reload();
     }
+  }
+
+  async function setExemption(t: TaxCode, code: string) {
+    await run(async () => {
+      await api(`/v1/sales/tax-codes/${t.id}`, {
+        method: 'PATCH',
+        body: { exemptionCode: code || null },
+      });
+      return 'حُفظ سبب الإعفاء.';
+    });
+    list.reload();
   }
 
   async function toggle(t: TaxCode) {
@@ -191,6 +224,7 @@ function TaxCodes() {
                 <th>الاسم</th>
                 <th className="n">النسبة</th>
                 <th>الفئة</th>
+                {saudi ? <th>سبب الإعفاء</th> : null}
                 <th>الحالة</th>
                 <th />
               </tr>
@@ -202,6 +236,21 @@ function TaxCodes() {
                   <td>{t.nameAr}</td>
                   <td className="n t-num">{t.rate}%</td>
                   <td>{CATEGORY[t.category]}</td>
+                  {saudi ? (
+                    <td>
+                      {exemptions(t.category) ? (
+                        <select
+                          className="t-select"
+                          aria-label={`سبب إعفاء ${t.code}`}
+                          value={t.exemptionCode ?? ''}
+                          disabled={busy}
+                          onChange={(e) => void setExemption(t, e.target.value)}
+                        >
+                          <ExemptionOptions category={t.category} />
+                        </select>
+                      ) : null}
+                    </td>
+                  ) : null}
                   <td>
                     <span className={`t-badge ${t.isActive ? 'is-ok' : 'is-bad'}`}>
                       {t.isActive ? 'نشط' : 'موقوف'}
@@ -270,7 +319,12 @@ function TaxCodes() {
               value={form.category}
               onChange={(e) => {
                 const category = e.target.value as TaxCode['category'];
-                setForm({ ...form, category, rate: category === 'S' ? form.rate : '0' });
+                setForm({
+                  ...form,
+                  category,
+                  exemptionCode: '',
+                  rate: category === 'S' ? form.rate : '0',
+                });
               }}
             >
               {Object.entries(CATEGORY).map(([k, v]) => (
@@ -287,6 +341,15 @@ function TaxCodes() {
               error={form.rate && !rateOk ? 'نسبة غير صحيحة لهذه الفئة' : null}
               onChange={(e) => setForm({ ...form, rate: latin(e.target.value) })}
             />
+            {saudi && exemptions(form.category) ? (
+              <SelectField
+                label="سبب الإعفاء (للفاتورة الإلكترونية)"
+                value={form.exemptionCode}
+                onChange={(e) => setForm({ ...form, exemptionCode: e.target.value })}
+              >
+                <ExemptionOptions category={form.category} />
+              </SelectField>
+            ) : null}
           </form>
         </Dialog>
       ) : null}
