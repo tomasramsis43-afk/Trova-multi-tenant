@@ -54,4 +54,5 @@ export interface ReceiptData {
   companyName: string;
   vatNumber?: string | null;
   taxQr?: boolean;
+  legalName?: string;
 }

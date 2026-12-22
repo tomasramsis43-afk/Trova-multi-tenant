@@ -791,6 +791,7 @@ describe('point of sale', () => {
       acceptsReturns: true,
       taxQr: true,
       logo: null,
+      legalName: expect.any(String),
     });
   });
 
