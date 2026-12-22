@@ -1,6 +1,7 @@
 'use client';
 
 import { add, isZero } from '@trova/money';
+import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api';
 import { formatDate } from '../../lib/format';
@@ -8,11 +9,48 @@ import { useSession } from '../../lib/session';
 import { qtyText, useMoney } from '../sales/common';
 import { PrintPortal } from './print-portal';
 
-interface Seller {
+interface Address {
+  street?: string | null;
+  buildingNo?: string | null;
+  district?: string | null;
+  city?: string | null;
+  postalCode?: string | null;
+}
+
+interface Seller extends Address {
   legalName: string;
   tradeName: string | null;
   vatNumber: string | null;
   crNumber: string | null;
+}
+
+/** One line, building first. Empty when the parts are not filled in. */
+const addressLine = (s: Address) =>
+  [
+    [s.buildingNo, s.street].filter(Boolean).join(' '),
+    s.district,
+    [s.city, s.postalCode].filter(Boolean).join(' '),
+  ]
+    .filter(Boolean)
+    .join('، ');
+
+/** The e-invoice code, drawn sharp enough to scan from paper. */
+function useQr(text: string | null | undefined): string | null {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let stop = false;
+    setSrc(null);
+    if (text) {
+      QRCode.toDataURL(text, { margin: 1, width: 600, errorCorrectionLevel: 'L' }).then(
+        (v) => !stop && setSrc(v),
+        () => undefined,
+      );
+    }
+    return () => {
+      stop = true;
+    };
+  }, [text]);
+  return src;
 }
 
 /**
@@ -54,17 +92,21 @@ export interface A4DocumentProps {
   number: string | null;
   /** Said across the top when the paper is not a final document. */
   warning: string | null;
+  /** The code of an accepted e-invoice. Without it the paper is not an e-invoice. */
+  qr?: string | null;
   dates: [string, string | null | undefined][];
-  customer: { nameAr: string; vatNumber: string | null; address: string | null } | null;
+  customer: ({ nameAr: string; vatNumber: string | null; address: string | null } & Address) | null;
   lines: A4Line[];
   totals: { netTotal: string; taxTotal: string; total: string };
   notes: (string | null | undefined)[];
 }
 
-/** A sales document on A4. It is not an e-invoice: no QR code and no tax authority stamp. */
+/** A sales document on A4. */
 export function A4Document(doc: A4DocumentProps) {
   const seller = useSeller();
+  const qr = useQr(doc.qr);
   const { money, currency } = useMoney();
+  const buyerAddress = doc.customer ? addressLine(doc.customer) || doc.customer.address : null;
   const discounts = doc.lines.some((l) => l.discount && !isZero(l.discount));
   const prices = doc.lines.some((l) => l.unitPrice !== null);
   return (
@@ -77,6 +119,7 @@ export function A4Document(doc: A4DocumentProps) {
             {seller.tradeName ? <div>{seller.legalName}</div> : null}
             {seller.vatNumber ? <div>الرقم الضريبي: {seller.vatNumber}</div> : null}
             {seller.crNumber ? <div>السجل التجاري: {seller.crNumber}</div> : null}
+            {addressLine(seller) ? <div>{addressLine(seller)}</div> : null}
           </div>
           <div>
             <h1>{doc.title}</h1>
@@ -94,8 +137,9 @@ export function A4Document(doc: A4DocumentProps) {
           <div>
             <b>العميل: {doc.customer?.nameAr ?? '—'}</b>
             {doc.customer?.vatNumber ? <div>الرقم الضريبي: {doc.customer.vatNumber}</div> : null}
-            {doc.customer?.address ? <div>{doc.customer.address}</div> : null}
+            {buyerAddress ? <div>{buyerAddress}</div> : null}
           </div>
+          {qr ? <img className="a4-qr" src={qr} alt="رمز الفاتورة الإلكترونية" /> : null}
         </div>
         <table>
           <thead>

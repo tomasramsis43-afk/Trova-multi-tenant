@@ -382,6 +382,24 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameAr: 'إعدادات المخزون (طريقة التكلفة والرصيد السالب)',
     nameEn: 'Inventory settings (costing method, negative stock)',
   },
+  {
+    key: 'e_invoicing.documents.view',
+    module: 'e_invoicing',
+    nameAr: 'عرض الفواتير الإلكترونية',
+    nameEn: 'View e-invoices',
+  },
+  {
+    key: 'e_invoicing.documents.send',
+    module: 'e_invoicing',
+    nameAr: 'إعادة إرسال الفواتير الإلكترونية',
+    nameEn: 'Send e-invoices again',
+  },
+  {
+    key: 'e_invoicing.settings.manage',
+    module: 'e_invoicing',
+    nameAr: 'ربط الفوترة الإلكترونية وتشغيلها',
+    nameEn: 'Connect and switch e-invoicing',
+  },
 ] as const;
 
 export const PERMISSION_KEYS = new Set(PERMISSIONS.map((p) => p.key));

@@ -14,6 +14,8 @@ import {
 } from '../../../../../components/sales/common';
 import type { Invoice, ListRow, OpenInvoice } from '../../../../../components/sales/data';
 import { DocSheet } from '../../../../../components/sales/doc-sheet';
+import { printed } from '../../../../../components/e-invoicing/data';
+import { EInvoicePanel } from '../../../../../components/e-invoicing/panel';
 import { Alert, Loading } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
 import { can } from '../../../../../lib/nav';
@@ -65,6 +67,7 @@ export default function InvoicePage() {
   if (!doc.data) return doc.error ? <Alert tone="bad" title={doc.error} /> : <Loading />;
   const { invoice, notes, open } = doc.data;
   const draft = invoice.status === 'draft';
+  const paper = printed(invoice.eInvoice, 'invoice', 'فاتورة مبيعات');
 
   return (
     <>
@@ -143,11 +146,12 @@ export default function InvoicePage() {
           ['الاستحقاق', invoice.dueDate],
         ]}
         print={{
-          title: 'فاتورة مبيعات',
+          ...paper,
           number: invoice.number ?? null,
-          warning: invoice.status === 'posted' ? null : 'مستند غير مرحّل — ليس فاتورة',
+          warning: invoice.status === 'posted' ? paper.warning : 'مستند غير مرحّل — ليس فاتورة',
         }}
       />
+      <EInvoicePanel eInvoice={invoice.eInvoice} onChanged={doc.reload} />
       {notes.length ? (
         <section className="t-panel">
           <div className="t-panel-h">إشعارات دائنة على الفاتورة</div>

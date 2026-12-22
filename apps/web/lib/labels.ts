@@ -110,4 +110,7 @@ export const AUDIT_ACTION: Record<string, string> = {
   'purchases.order.close': 'إقفال أمر شراء',
   'purchases.receipt.post': 'ترحيل استلام بضاعة',
   'purchases.receipt.reverse': 'عكس استلام بضاعة',
+  'e_invoicing.connect': 'الربط مع هيئة الزكاة والضريبة والجمارك',
+  'e_invoicing.switch': 'تشغيل أو إيقاف الفوترة الإلكترونية',
+  'e_invoicing.retry': 'إعادة إرسال فاتورة إلكترونية',
 };

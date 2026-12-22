@@ -215,6 +215,12 @@ export interface CompanyView {
   vatNumber: string | null;
   crNumber: string | null;
   sector: string | null;
+  // Missing on a server that has not been redeployed yet.
+  street?: string | null;
+  buildingNo?: string | null;
+  district?: string | null;
+  city?: string | null;
+  postalCode?: string | null;
 }
 
 export interface BranchView {
