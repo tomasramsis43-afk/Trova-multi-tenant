@@ -317,6 +317,9 @@ export interface PosSaleView {
   errorCode: string | null;
   late: boolean;
   flags: string[];
+  kind: 'sale' | 'return';
+  /** On a return: the sale it takes back, when it is known. */
+  original: { deviceId: string; seq: number } | null;
 }
 
 export interface PosRefusedSaleView {

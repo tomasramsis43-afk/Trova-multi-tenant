@@ -25,7 +25,7 @@ const offline = (async () => {
 }) as Call;
 
 let n = 0;
-async function setup(catalog: CatalogItem[] = [ITEM]) {
+async function setup(catalog: CatalogItem[] = [ITEM], call: Call = offline) {
   const store = await openPosStore(`screen-${++n}`);
   await store.saveDevice({
     deviceId: '33333333-3333-4333-8333-333333333333',
@@ -38,7 +38,8 @@ async function setup(catalog: CatalogItem[] = [ITEM]) {
   render(
     <Cashier
       store={store}
-      call={offline}
+      call={call}
+      returns
       catalog={catalog}
       config={{
         companyId: 'c',
@@ -105,5 +106,72 @@ describe('cashier', () => {
     fireEvent.click(screen.getByRole('button', { name: /المعلّقة/ }));
     fireEvent.click(await screen.findByRole('button', { name: /قطعة/ }));
     expect(screen.getByTestId('total').textContent).toContain('11.50');
+  });
+
+  const sellThree = async () => {
+    for (let i = 0; i < 3; i++) scan('6281001');
+    fireEvent.click(payButton());
+    fireEvent.change(screen.getByLabelText('المبلغ المستلم'), { target: { value: '34.5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'تأكيد الدفع' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'بيع جديد' }));
+  };
+  const lookUp = (number: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'مرتجع' }));
+    fireEvent.change(screen.getByLabelText(/رقم الفاتورة/), { target: { value: number } });
+    fireEvent.click(screen.getByRole('button', { name: 'بحث' }));
+  };
+
+  it('takes goods back offline, and offers only what is left the next time', async () => {
+    const store = await setup();
+    await sellThree();
+    lookUp('1');
+    fireEvent.click(await screen.findByRole('button', { name: 'زيادة مرتجع مياه معدنية' }));
+    expect(screen.getByTestId('refund').textContent).toContain('11.50');
+    fireEvent.click(screen.getByRole('button', { name: 'رد المبلغ نقدًا' }));
+    await screen.findByText('إشعار دائن مبسط');
+    expect(screen.getByTestId('receipt-number').textContent).toBe('POS01-2');
+
+    const [sale, back] = await store.listSales();
+    const payload = JSON.parse(back!.payload);
+    expect(payload).toMatchObject({
+      kind: 'return',
+      seq: 2,
+      originalTxnId: sale!.clientTxnId,
+      total: '11.5',
+      lines: [{ lineNo: 1, qty: '1' }],
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'بيع جديد' }));
+    lookUp('pos01-1');
+    const qty = (await screen.findByLabelText('كمية مرتجع مياه معدنية')) as HTMLInputElement;
+    fireEvent.change(qty, { target: { value: '9' } });
+    expect(qty.value).toBe('2');
+    fireEvent.click(screen.getByRole('button', { name: 'رجوع' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'إغلاق الوردية' }));
+    expect(screen.getByText('مرتجعات نقدية في الوردية (1)')).toBeTruthy();
+    expect(screen.getByText('-11.50')).toBeTruthy();
+  });
+
+  it('asks the server about a sale from another till, and says so when it cannot', async () => {
+    let up = false;
+    const call = (async (path: string) => {
+      if (!up) throw new ApiError(0, 'NETWORK_ERROR');
+      expect(path).toContain('/returnable?number=POS02-7');
+      return {
+        txnId: '55555555-5555-4555-8555-555555555555',
+        number: 'POS02-7',
+        soldAt: '2027-01-10T09:00:00.000Z',
+        lines: [{ lineNo: 1, name: 'شاي', qty: '3', net: '10', tax: '1.5', returned: '1' }],
+      };
+    }) as Call;
+    await setup([ITEM], call);
+    lookUp('POS02-7');
+    await screen.findByText(/ليست محفوظة على هذا الجهاز/);
+    up = true;
+    fireEvent.click(screen.getByRole('button', { name: 'بحث' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'زيادة مرتجع شاي' }));
+    // The second of three units of 10.00 + 1.50: 3.34 + 0.50, as the server's credit note has it.
+    expect(screen.getByTestId('refund').textContent).toContain('3.84');
   });
 });

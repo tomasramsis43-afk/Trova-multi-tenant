@@ -21,6 +21,7 @@ import { reserveBlock, syncPending, type Post } from '../../lib/pos/sync';
 import { Dialog } from '../ui';
 import { ThemeToggle } from '../../app/theme-toggle';
 import { Receipt } from './receipt';
+import { ReturnDialog } from './return-dialog';
 
 const SYNC_EVERY_MS = 60_000;
 
@@ -34,6 +35,7 @@ type Open =
   | { kind: 'pay' }
   | { kind: 'receipt'; number: string; data: ReceiptData }
   | { kind: 'held' }
+  | { kind: 'return' }
   | { kind: 'close' }
   | { kind: 'closed'; result: ShiftResult };
 
@@ -51,6 +53,7 @@ export function Cashier({
   call,
   catalog,
   config,
+  returns = false,
   onShiftClosed,
   onLock,
 }: {
@@ -58,6 +61,8 @@ export function Cashier({
   call: Call;
   catalog: CatalogItem[];
   config: PosConfig;
+  /** The server is known to take returns. */
+  returns?: boolean;
   onShiftClosed: () => void;
   onLock: () => void;
 }) {
@@ -145,7 +150,8 @@ export function Cashier({
   );
   const refused = sales.some((s) => s.status === 'rejected');
   const worthless = cart.length > 0 && priced === null;
-  const canPay = priced !== null && discountOk && !range?.exhausted && !refused;
+  const canSign = !range?.exhausted && !refused;
+  const canPay = priced !== null && discountOk && canSign;
 
   function setQty(id: string, qty: number) {
     setCart((c) =>
@@ -202,6 +208,15 @@ export function Cashier({
   const tendered = parseAmount(tender);
   const enough = tendered !== null && priced !== null && compare(tendered, total) >= 0;
 
+  function notSaved(err: unknown, what: string) {
+    setMessage(
+      err instanceof Error && err.message === 'NUMBER_RANGE_EXHAUSTED'
+        ? 'نفدت أرقام الفواتير المحجوزة. اتصل بالإنترنت لحجز أرقام جديدة.'
+        : `تعذّر حفظ ${what} على الجهاز. لم يُسجل شيء.`,
+    );
+    setOpen(null);
+  }
+
   async function confirmPay() {
     // A second Enter must not take the same money twice.
     if (!enough || !priced || paying.current) return;
@@ -215,6 +230,7 @@ export function Cashier({
           qty: l.qty,
           unitPrice: l.item.unitPrice,
           net: priced.lines[i]!.net,
+          tax: priced.lines[i]!.tax,
         })),
         discountPercent: discount || '0',
         net: priced.net,
@@ -234,12 +250,7 @@ export function Cashier({
       setOpen({ kind: 'receipt', number: `${config.deviceCode}-${sale.seq}`, data });
       void sync();
     } catch (err) {
-      setMessage(
-        err instanceof Error && err.message === 'NUMBER_RANGE_EXHAUSTED'
-          ? 'نفدت أرقام الفواتير المحجوزة. اتصل بالإنترنت لحجز أرقام جديدة.'
-          : 'تعذّر حفظ البيع على الجهاز. لم يُسجل شيء.',
-      );
-      setOpen(null);
+      notSaved(err, 'البيع');
     } finally {
       paying.current = false;
       setBusy(false);
@@ -285,7 +296,11 @@ export function Cashier({
   const closeDialog = useCallback(() => setOpen(null), []);
   const money = (v: string) => formatAmount(v);
   const list = filterCatalog(catalog, query);
-  const salesTotal = add('0', ...shiftSales.map((s) => s.total));
+  const [sold, returned] = [
+    shiftSales.filter((s) => s.kind !== 'return'),
+    shiftSales.filter((s) => s.kind === 'return'),
+  ];
+  const sumOf = (docs: StoredSale[]) => add('0', ...docs.map((s) => s.total));
   const quick = priced
     ? [
         ...new Set(
@@ -388,6 +403,16 @@ export function Cashier({
             <b>بيع جديد</b>
             <span className="t-badge">{pieces} قطعة</span>
             <span className="pos-spacer" />
+            {returns ? (
+              <button
+                type="button"
+                className="t-btn t-btn-secondary t-btn-sm"
+                disabled={!canSign}
+                onClick={() => setOpen({ kind: 'return' })}
+              >
+                مرتجع
+              </button>
+            ) : null}
             <button
               type="button"
               className="t-btn t-btn-secondary t-btn-sm"
@@ -568,7 +593,7 @@ export function Cashier({
 
       {open?.kind === 'receipt' ? (
         <Dialog
-          title="تم البيع"
+          title={open.data.returnOf ? 'تم تسجيل المرتجع' : 'تم البيع'}
           onClose={closeDialog}
           footer={
             <>
@@ -587,6 +612,21 @@ export function Cashier({
         >
           <Receipt number={open.number} data={open.data} config={config} />
         </Dialog>
+      ) : null}
+
+      {open?.kind === 'return' ? (
+        <ReturnDialog
+          store={store}
+          call={call}
+          config={config}
+          beforeFind={sync}
+          onClose={closeDialog}
+          onFail={(err) => notSaved(err, 'المرتجع')}
+          onDone={(number, data) => {
+            setOpen({ kind: 'receipt', number, data });
+            void sync();
+          }}
+        />
       ) : null}
 
       {open?.kind === 'held' ? (
@@ -641,9 +681,15 @@ export function Cashier({
             <p className="t-badge is-warn">{pending} عملية لم تُزامن بعد. الإغلاق يحتاج إنترنت</p>
           ) : null}
           <div className="pos-row">
-            <span>مبيعات نقدية في الوردية ({shiftSales.length})</span>
-            <span className="t-num">{money(salesTotal)}</span>
+            <span>مبيعات نقدية في الوردية ({sold.length})</span>
+            <span className="t-num">{money(sumOf(sold))}</span>
           </div>
+          {returned.length ? (
+            <div className="pos-row">
+              <span>مرتجعات نقدية في الوردية ({returned.length})</span>
+              <span className="t-num">{money(sub('0', sumOf(returned)))}</span>
+            </div>
+          ) : null}
           <label className="t-label" htmlFor="counted">
             النقد المعدود في الصندوق
           </label>

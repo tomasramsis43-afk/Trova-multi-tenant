@@ -36,6 +36,7 @@ type View =
       pin: PinRecord;
       catalogAt: number;
       hasShift: boolean;
+      returns: boolean;
     };
 
 /** Older than this, the cashier is told the prices may have changed. */
@@ -85,6 +86,16 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
         /* the copy on the device still works */
       }
     }
+    if (access) {
+      try {
+        const state = await call<{ acceptsReturns?: boolean }>(
+          `/v1/pos/devices/${device.deviceId}/state`,
+        );
+        await store.setMeta('acceptsReturns', state.acceptsReturns === true);
+      } catch {
+        /* what was learned last time still holds */
+      }
+    }
     setView({
       kind: 'ready',
       config: saved,
@@ -92,6 +103,7 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
       catalog: (await store.getMeta<CatalogItem[]>('catalog')) ?? [],
       catalogAt: (await store.getMeta<number>('catalogAt')) ?? Date.now(),
       hasShift: device.shiftId !== null,
+      returns: (await store.getMeta<boolean>('acceptsReturns')) ?? false,
     });
   }, [store, call]);
 
@@ -179,6 +191,7 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
             call={call}
             catalog={view.catalog}
             config={view.config}
+            returns={view.returns}
             onShiftClosed={() => void load()}
             onLock={() => setUnlocked(false)}
           />

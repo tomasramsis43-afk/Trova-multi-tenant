@@ -16,7 +16,10 @@ export const MAX_DISCOUNT = 10;
 
 export interface ReceiptData {
   at: string;
-  lines: { name: string; qty: number; unitPrice: string; net: string }[];
+  /** `tax` is missing on receipts saved before returns existed. */
+  lines: { name: string; qty: number; unitPrice?: string; net: string; tax?: string }[];
+  /** On a return: the receipt it takes back, and why. */
+  returnOf?: { number: string; reason: string };
   discountPercent: string;
   net: string;
   tax: string;

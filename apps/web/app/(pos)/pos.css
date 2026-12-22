@@ -106,6 +106,14 @@
 .pos-lines {
   overflow: auto;
 }
+.pos-return-lines {
+  max-height: 40vh;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+}
+.pos-qty :disabled {
+  opacity: 0.5;
+}
 .pos-line {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

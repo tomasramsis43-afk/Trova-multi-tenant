@@ -1,6 +1,6 @@
-import { signSale } from './device';
+import { signReturn, signSale } from './device';
 import { priceSale, type CartLine, type PricedSale } from './sale';
-import type { PosStore, StoredSale } from './store';
+import type { DeviceRecord, PosStore, StoredSale } from './store';
 
 export class PosError extends Error {
   constructor(
@@ -36,47 +36,73 @@ export interface CheckoutResult {
   priced: PricedSale;
 }
 
-/**
- * Takes the sale locally: prices it, signs it, and stores it with the new chain position. It
- * needs no network. A sale number is never invented: when the reserved block runs out the sale
- * is refused until the device is online to reserve another.
- */
-export function checkout(store: PosStore, input: CheckoutInput): Promise<CheckoutResult> {
+/** What a sale and a return share: the checks, the chain position and the local record. */
+function record(
+  store: PosStore,
+  input: { receipt: unknown; now?: Date; txnId?: string },
+  total: string,
+  sign: (
+    device: DeviceRecord & { shiftId: string },
+    doc: { clientTxnId: string; soldAt: Date; total: string },
+  ) => ReturnType<typeof signSale>,
+  extra: Pick<StoredSale, 'kind'> = {},
+): Promise<StoredSale> {
   return serial(async () => {
     const device = await store.loadDevice();
     if (!device) throw new PosError('DEVICE_NOT_REGISTERED');
-    if (!device.shiftId) throw new PosError('NO_OPEN_SHIFT');
+    const { shiftId } = device;
+    if (!shiftId) throw new PosError('NO_OPEN_SHIFT');
     if ((await store.listSales('rejected')).length) throw new PosError('SALE_REJECTED');
     if (device.chain.seq + 1 > device.reservedTo) throw new PosError('NUMBER_RANGE_EXHAUSTED');
 
-    const priced = priceSale(input.lines, input.currency);
     const soldAt = input.now ?? new Date();
     const clientTxnId = input.txnId ?? crypto.randomUUID();
-    const lines = priced.lines.map((l) => ({
-      itemId: l.itemId,
-      qty: l.qty,
-      unitPrice: l.unitPrice,
-      ...(l.discount !== undefined ? { discount: l.discount } : {}),
-      taxCodeId: l.taxCodeId,
-    }));
-    const { signed, next } = await signSale(
-      device.keys,
-      { deviceId: device.deviceId, shiftId: device.shiftId },
-      device.chain,
-      { clientTxnId, soldAt, total: priced.total, lines },
-    );
+    const { signed, next } = await sign({ ...device, shiftId }, { clientTxnId, soldAt, total });
     const sale: StoredSale = {
       ...signed,
+      ...extra,
       seq: next.seq,
       clientTxnId,
-      total: priced.total,
+      total,
       soldAt: soldAt.toISOString(),
       status: 'pending',
       receipt: input.receipt,
     };
     await store.commitSale(sale, next);
-    return { sale, priced };
+    return sale;
   });
+}
+
+/**
+ * Takes the sale locally: prices it, signs it, and stores it with the new chain position. It
+ * needs no network. A sale number is never invented: when the reserved block runs out the sale
+ * is refused until the device is online to reserve another.
+ */
+export async function checkout(store: PosStore, input: CheckoutInput): Promise<CheckoutResult> {
+  const priced = priceSale(input.lines, input.currency);
+  const sale = await record(store, input, priced.total, (device, doc) =>
+    signSale(device.keys, device, device.chain, { ...doc, lines: priced.lines }),
+  );
+  return { sale, priced };
+}
+
+export interface ReturnCheckout {
+  originalTxnId: string;
+  reason: string;
+  lines: { lineNo: number; qty: string }[];
+  total: string;
+  receipt: unknown;
+}
+
+/** Takes goods back, the same way: signed into the chain, with a number from the same block. */
+export function checkoutReturn(store: PosStore, input: ReturnCheckout): Promise<StoredSale> {
+  return record(
+    store,
+    input,
+    input.total,
+    (device, doc) => signReturn(device.keys, device, device.chain, { ...input, ...doc }),
+    { kind: 'return' },
+  );
 }
 
 export interface RangeStatus {

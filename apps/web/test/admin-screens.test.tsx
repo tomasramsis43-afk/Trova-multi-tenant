@@ -117,6 +117,22 @@ describe('POS management', () => {
       sale('b', 7, { deviceId: 'd2', status: 'review', errorCode: 'DEVICE_REVOKED' }),
     ]);
     replies['GET /v1/pos/refused-sales?limit=200'] = ok([]);
+    replies['GET /v1/pos/sales?kind=return&limit=200'] = ok([]);
+  });
+
+  it('lists the cash handed back, with the sale it came from', async () => {
+    replies['GET /v1/pos/sales?kind=return&limit=200'] = ok([
+      sale('r', 9, {
+        kind: 'return',
+        status: 'posted',
+        errorCode: null,
+        original: { deviceId: 'd2', seq: 7 },
+      }),
+    ]);
+    mount(<PosAdminPage />);
+    await screen.findByText('T1-9');
+    expect(within(row('T1-9')).getByText('T2-7')).toBeTruthy();
+    expect(within(row('T1-9')).getByText('مرحّل')).toBeTruthy();
   });
 
   it('revokes a device only after confirmation', async () => {

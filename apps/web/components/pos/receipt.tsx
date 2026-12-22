@@ -12,13 +12,27 @@ export function Receipt({
   config: PosConfig;
 }) {
   const money = (v: string) => formatAmount(v);
+  const saudi = config.countryCode === 'SA';
+  const back = data.returnOf;
+  const title = back
+    ? saudi
+      ? 'إشعار دائن مبسط'
+      : 'إيصال مرتجع'
+    : saudi
+      ? 'فاتورة ضريبية مبسطة'
+      : 'إيصال بيع';
   return (
     <div className="pos-receipt">
-      <h3>{config.countryCode === 'SA' ? 'فاتورة ضريبية مبسطة' : 'إيصال بيع'}</h3>
+      <h3>{title}</h3>
       <p className="pos-muted pos-center">{data.companyName}</p>
       <p className="pos-muted pos-center t-num">
         <span data-testid="receipt-number">{number}</span> {formatDateTime(data.at)}
       </p>
+      {back ? (
+        <p className="pos-muted pos-center">
+          مرتجع من الفاتورة <span className="t-num">{back.number}</span>، السبب: {back.reason}
+        </p>
+      ) : null}
       <table>
         <thead>
           <tr>
@@ -51,19 +65,25 @@ export function Receipt({
         <span className="t-num">{money(data.tax)}</span>
       </p>
       <p className="pos-row pos-strong">
-        <span>الإجمالي {currencyLabel(config.currency)}</span>
+        <span>
+          {back ? 'المبلغ المسترد' : 'الإجمالي'} {currencyLabel(config.currency)}
+        </span>
         <span className="t-num">{money(data.total)}</span>
       </p>
-      <p className="pos-row pos-muted">
-        <span>المستلم</span>
-        <span className="t-num">{money(data.tendered)}</span>
-      </p>
-      <p className="pos-row pos-muted">
-        <span>الباقي</span>
-        <span className="t-num" data-testid="change">
-          {money(data.change)}
-        </span>
-      </p>
+      {back ? null : (
+        <>
+          <p className="pos-row pos-muted">
+            <span>المستلم</span>
+            <span className="t-num">{money(data.tendered)}</span>
+          </p>
+          <p className="pos-row pos-muted">
+            <span>الباقي</span>
+            <span className="t-num" data-testid="change">
+              {money(data.change)}
+            </span>
+          </p>
+        </>
+      )}
     </div>
   );
 }
