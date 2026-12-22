@@ -51,6 +51,7 @@ erDiagram
     SALES_INVOICES ||--o| EINVOICE_DOCUMENTS : reported_as
     SUPPLIERS ||--o{ PURCHASE_ORDERS : receives
     PURCHASE_ORDERS ||--o{ GOODS_RECEIPTS : fulfilled_by
+    PURCHASE_ORDERS ||--o{ SUPPLIER_INVOICES : billed_by
     GOODS_RECEIPTS ||--o{ STOCK_MOVES : receives
     SUPPLIER_INVOICES ||--o| JOURNAL_ENTRIES : posts
 ```

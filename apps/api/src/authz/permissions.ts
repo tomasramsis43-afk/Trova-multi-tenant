@@ -209,6 +209,42 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Manage suppliers',
   },
   {
+    key: 'purchases.orders.view',
+    module: 'purchases',
+    nameAr: 'عرض أوامر الشراء',
+    nameEn: 'View purchase orders',
+  },
+  {
+    key: 'purchases.orders.create',
+    module: 'purchases',
+    nameAr: 'إنشاء أوامر الشراء',
+    nameEn: 'Create purchase orders',
+  },
+  {
+    key: 'purchases.orders.confirm',
+    module: 'purchases',
+    nameAr: 'تأكيد أوامر الشراء وإلغاؤها وإقفالها',
+    nameEn: 'Confirm, cancel and close purchase orders',
+  },
+  {
+    key: 'purchases.receipts.view',
+    module: 'purchases',
+    nameAr: 'عرض سندات استلام البضاعة',
+    nameEn: 'View goods receipts',
+  },
+  {
+    key: 'purchases.receipts.create',
+    module: 'purchases',
+    nameAr: 'إنشاء سندات استلام البضاعة',
+    nameEn: 'Create goods receipts',
+  },
+  {
+    key: 'purchases.receipts.post',
+    module: 'purchases',
+    nameAr: 'ترحيل سندات استلام البضاعة وعكسها',
+    nameEn: 'Post and reverse goods receipts',
+  },
+  {
     key: 'purchases.invoices.view',
     module: 'purchases',
     nameAr: 'عرض فواتير الشراء',
