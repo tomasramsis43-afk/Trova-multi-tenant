@@ -108,6 +108,14 @@ beforeEach(() => {
   app.get(RateLimiter).clear();
 });
 
+async function join(o: Sess, email: string, roleId: string): Promise<Sess> {
+  await send(o, 'post', '/v1/invitations', { email, roleId, scopeType: 'tenant' }).expect(201);
+  const token = tokenFromLastMail(email);
+  const s = await signUpAndIn(email);
+  await send(s, 'post', '/v1/invitations/accept', { token }).expect(200);
+  return s;
+}
+
 interface Co {
   o: Awaited<ReturnType<typeof ownerOf>>;
   acc: Record<string, string>;
@@ -223,5 +231,58 @@ describe('purchase returns', () => {
     ).expect(200);
     expect(open.body.find((r: { id: string }) => r.id === inv).open).toBe('34.5');
     await send(c.s, 'delete', `/v1/purchases/returns/${id}`).expect(409);
+  });
+
+  it('waits for approval: approved posts, rejected and withdrawn move nothing', async () => {
+    const c = await setup();
+    const roleId = (
+      await send(c.s, 'post', '/v1/roles', {
+        key: 'approver',
+        nameAr: 'معتمد',
+        nameEn: 'Approver',
+        permissions: [],
+      }).expect(201)
+    ).body.id as string;
+    const approver = await join(c.s, 'pret-approver@example.com', roleId);
+    const inv = await c.draft(c.invoice('T-9', '10', '5'));
+    await send(c.s, 'post', `/v1/purchases/invoices/${inv}/post`).expect(200);
+    await send(c.s, 'post', '/v1/approval-policies', {
+      docType: 'purchases.return',
+      name: 'All returns',
+      levels: [{ approverType: 'role', approverId: roleId }],
+    }).expect(201);
+
+    const body = {
+      invoiceId: inv,
+      date: '2027-01-12',
+      reason: 'damaged',
+      lines: [{ invoiceLineNo: 1, qty: '4' }],
+    };
+    const submit = async () => {
+      const id = (await send(c.s, 'post', '/v1/purchases/returns', body).expect(201)).body
+        .id as string;
+      const res = await send(c.s, 'post', `/v1/purchases/returns/${id}/post`).expect(200);
+      expect(res.body.status).toBe('pending_approval');
+      return { id, requestId: res.body.requestId as string };
+    };
+    const status = async (id: string) =>
+      (await get(c.s, `/v1/purchases/returns/${id}`).expect(200)).body.status;
+    const decide = (s: Sess, requestId: string, action: string, note = {}, code = 200) =>
+      send(s, 'post', `/v1/approvals/requests/${requestId}/${action}`, note).expect(code);
+
+    const withdrawn = await submit();
+    await send(c.s, 'put', `/v1/purchases/returns/${withdrawn.id}`, body).expect(409);
+    await decide(c.s, withdrawn.requestId, 'cancel', {}, 204);
+    expect(await status(withdrawn.id)).toBe('draft');
+
+    const refused = await submit();
+    await decide(approver, refused.requestId, 'reject', { comment: 'no' });
+    expect(await status(refused.id)).toBe('rejected');
+    expect(Number(await closing(c, '1104'))).toBe(50);
+
+    const good = await submit();
+    await decide(approver, good.requestId, 'approve');
+    expect(await status(good.id)).toBe('posted');
+    expect(Number(await closing(c, '1104'))).toBe(30);
   });
 });

@@ -7,6 +7,7 @@ import {
   type EffectiveStatus,
 } from '../billing/subscription-status.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { eInvoicingState } from '../e-invoicing/queue.js';
 import { AuthzService } from './authz.service.js';
 
 export interface AccessView {
@@ -24,6 +25,8 @@ export interface AccessView {
   permissions: string[];
   modules: string[];
   subscription: { status: EffectiveStatus; writable: boolean; trialEndsAt: Date | null };
+  /** Saudi companies only: whether invoices go to the tax authority, or only to its test side. */
+  eInvoicing: 'on' | 'test' | 'off' | null;
 }
 
 /**
@@ -84,6 +87,7 @@ export class AccessController {
             writable: isWritable(status),
             trialEndsAt: sub?.trialEndsAt ?? null,
           },
+          eInvoicing: tenant.countryCode === 'SA' ? await eInvoicingState(tx, tenantId) : null,
         },
       };
     });

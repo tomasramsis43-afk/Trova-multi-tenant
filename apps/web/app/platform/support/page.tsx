@@ -4,14 +4,15 @@
 // server answers 404 to anyone who is not a platform admin with MFA on.
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { Denied, isDenied } from '../../../components/platform/common';
 import { Thread } from '../../../components/support/thread';
 import { Alert, Empty, Loading } from '../../../components/ui';
-import { api, ApiError } from '../../../lib/api';
+import { api } from '../../../lib/api';
 import { messageFor } from '../../../lib/errors';
 import { formatDateTime } from '../../../lib/format';
 import { CATEGORIES, STATUS, type Ticket, type TicketDetail } from '../../../lib/help/support';
 
-type Row = Ticket & { companyName: string; authorEmail: string };
+type Row = Ticket & { companyId?: string; companyName: string; authorEmail: string };
 const BASE = '/v1/platform/support/tickets';
 
 export default function SupportDeskPage() {
@@ -22,13 +23,8 @@ export default function SupportDeskPage() {
   const [denied, setDenied] = useState(false);
 
   const fail = useCallback((err: unknown) => {
-    if (
-      err instanceof ApiError &&
-      [401, 403, 404].includes(err.status) &&
-      err.code !== 'TICKET_NOT_FOUND'
-    ) {
-      setDenied(true);
-    } else setError(messageFor(err));
+    if (isDenied(err)) setDenied(true);
+    else setError(messageFor(err));
   }, []);
 
   const load = useCallback(async () => {
@@ -72,15 +68,7 @@ export default function SupportDeskPage() {
     }
   }
 
-  if (denied) {
-    return (
-      <main className="t-page">
-        <Empty title="الصفحة غير متاحة" icon="info">
-          <Link href="/login?next=%2Fplatform%2Fsupport">سجّل الدخول بحساب الدعم</Link>
-        </Empty>
-      </main>
-    );
-  }
+  if (denied) return <Denied />;
   return (
     <main className="t-page">
       <div className="t-ph">
@@ -136,7 +124,11 @@ export default function SupportDeskPage() {
                       </button>
                     </td>
                     <td>
-                      {t.companyName}
+                      {t.companyId ? (
+                        <Link href={`/platform/companies/${t.companyId}`}>{t.companyName}</Link>
+                      ) : (
+                        t.companyName
+                      )}
                       <span className="t-sub" dir="ltr">
                         {t.authorEmail}
                       </span>

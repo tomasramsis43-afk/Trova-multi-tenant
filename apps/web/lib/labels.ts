@@ -24,7 +24,12 @@ export const SOURCE_TYPE: Record<string, string> = {
   manual: 'يدوي',
   year_close: 'إقفال السنة',
   reversal: 'قيد عكسي',
-  'pos.refund': 'رد نقدي من الكاشير',
+  'pos.refund': 'رد مبلغ من الكاشير',
+  'pos.cash_difference': 'فرق صندوق الكاشير',
+  'purchases.receipt': 'استلام بضاعة',
+  'purchases.receipt_reversal': 'عكس استلام بضاعة',
+  'purchases.invoice': 'فاتورة مشتريات',
+  'purchases.return': 'مرتجع مشتريات',
 };
 
 export const DOC_TYPE: Record<string, string> = {
@@ -33,6 +38,7 @@ export const DOC_TYPE: Record<string, string> = {
   'sales.credit_note': 'إشعار دائن',
   'purchases.order': 'أمر شراء',
   'purchases.invoice': 'فاتورة مشتريات',
+  'purchases.return': 'مرتجع مشتريات',
   'payments.payment': 'سند صرف',
   'accounting.journal': 'قيد يومية',
   'inventory.adjustment': 'تسوية مخزون',
@@ -100,4 +106,12 @@ export const AUDIT_ACTION: Record<string, string> = {
   'pos.device_revoke': 'إيقاف جهاز نقطة بيع',
   'pos.shift_close': 'إغلاق وردية',
   'pos.sale_rejected': 'رفض بيعة من جهاز',
+  'purchases.order.confirm': 'تأكيد أمر شراء',
+  'purchases.order.cancel': 'إلغاء أمر شراء',
+  'purchases.order.close': 'إقفال أمر شراء',
+  'purchases.receipt.post': 'ترحيل استلام بضاعة',
+  'purchases.receipt.reverse': 'عكس استلام بضاعة',
+  'e_invoicing.connect': 'الربط مع هيئة الزكاة والضريبة والجمارك',
+  'e_invoicing.switch': 'تشغيل أو إيقاف الفوترة الإلكترونية',
+  'e_invoicing.retry': 'إعادة إرسال فاتورة إلكترونية',
 };

@@ -1,6 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import {
+  addressBody,
+  AddressFields,
+  addressForm,
+} from '../../../../components/e-invoicing/address-fields';
+import { SectorField } from '../../../../components/apps/sector-field';
 import { Alert, Field, Loading, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { messageFor } from '../../../../lib/errors';
@@ -45,6 +51,11 @@ export default function CompanyPage() {
     if (nullable(form.crNumber) !== company.crNumber) body.crNumber = nullable(form.crNumber);
     if (nullable(form.sector) !== company.sector) body.sector = nullable(form.sector);
     if (form.defaultLocale !== company.defaultLocale) body.defaultLocale = form.defaultLocale;
+    if (company.street !== undefined) {
+      for (const [k, v] of Object.entries(addressBody(addressForm(form)))) {
+        if (v !== company[k as keyof CompanyView]) body[k] = v;
+      }
+    }
     if (Object.keys(body).length === 0) return;
     setBusy(true);
     setSaved(false);
@@ -105,12 +116,14 @@ export default function CompanyPage() {
               dir="ltr"
               inputMode="numeric"
             />
-            <Field
-              label="القطاع"
+            <SectorField
               value={form.sector ?? ''}
-              onChange={(e) => set({ sector: e.target.value })}
+              onChange={(sector) => set({ sector })}
               disabled={!manage}
             />
+            {form.street === undefined ? null : (
+              <AddressFields value={addressForm(form)} onChange={set} disabled={!manage} />
+            )}
             <SelectField
               label="لغة الواجهة الافتراضية"
               value={form.defaultLocale}

@@ -5,12 +5,15 @@ import {
   NotFoundException,
   type OnModuleInit,
 } from '@nestjs/common';
-import type { TenantTx } from '@trova/db';
+import type { Prisma, TenantTx } from '@trova/db';
 import { add, compare, div, isZero, mul, roundToCurrency, sub } from '@trova/money';
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { ApprovalsService } from '../approvals/approvals.service.js';
+import { fmt } from '../accounting/dates.js';
 import { writeAudit } from '../common/audit.js';
 import { controlAccount } from '../sales/posting.js';
+
+type Asset = Prisma.AssetGetPayload<object>;
 
 export const DISPOSAL_DOC = 'fixed_assets.disposal';
 
@@ -35,6 +38,17 @@ export interface AssetInput {
   openingAccumulated: string;
   openingMonths: number;
   depreciationStart?: Date;
+}
+
+export interface CategoryInput {
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  method: 'straight_line' | 'declining_balance';
+  usefulLifeMonths: number;
+  assetAccountId: string;
+  accumulatedAccountId: string;
+  expenseAccountId: string;
 }
 
 export interface DisposalInput {
@@ -88,6 +102,50 @@ export class FixedAssetsService implements OnModuleInit {
     }
   }
 
+  /** Assets keep the method and life they were registered with, so only new ones follow a change. */
+  async updateCategory(tx: TenantTx, ctx: Ctx, id: string, input: CategoryInput): Promise<void> {
+    await this.lock(tx, ctx);
+    // Waits for an asset being registered under the category, so the count below sees it.
+    await tx.$executeRaw`SELECT 1 FROM asset_categories WHERE id = ${id}::uuid FOR UPDATE`;
+    const old = await tx.assetCategory.findUnique({
+      where: { id },
+      omit: { id: true, tenantId: true },
+    });
+    if (!old) throw new NotFoundException({ code: 'CATEGORY_NOT_FOUND' });
+    const moved =
+      input.assetAccountId !== old.assetAccountId ||
+      input.accumulatedAccountId !== old.accumulatedAccountId;
+    // The assets' cost and depreciation already sit in these two accounts.
+    if (moved && (await tx.asset.findFirst({ where: { categoryId: id }, select: { id: true } }))) {
+      throw new ConflictException({ code: 'CATEGORY_IN_USE' });
+    }
+    // An account closed since may stay; a new choice must be valid.
+    if (input.assetAccountId !== old.assetAccountId) {
+      await this.checkAccount(tx, input.assetAccountId, ['asset']);
+    }
+    if (input.accumulatedAccountId !== old.accumulatedAccountId) {
+      await this.checkAccount(tx, input.accumulatedAccountId, ['asset']);
+    }
+    if (input.expenseAccountId !== old.expenseAccountId) {
+      await this.checkAccount(tx, input.expenseAccountId, ['expense']);
+    }
+    const taken = await tx.assetCategory.findFirst({
+      where: { code: input.code, id: { not: id } },
+      select: { id: true },
+    });
+    if (taken) throw new ConflictException({ code: 'CATEGORY_CODE_TAKEN' });
+    await tx.assetCategory.update({ where: { id }, data: { ...input }, select: { id: true } });
+    await writeAudit(tx, {
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'fixed_assets.category_update',
+      entity: 'asset_category',
+      entityId: id,
+      before: old,
+      after: { ...input },
+    });
+  }
+
   async createAsset(tx: TenantTx, ctx: Ctx, input: AssetInput): Promise<{ id: string }> {
     const currency = await this.currency(tx, ctx.tenantId);
     for (const v of [input.cost, input.salvageValue, input.openingAccumulated, input.vatAmount]) {
@@ -99,6 +157,9 @@ export class FixedAssetsService implements OnModuleInit {
     ) {
       throw new BadRequestException({ code: 'AMOUNT_INVALID' });
     }
+    // Held until the entry is written, so the category's accounts cannot change in between.
+    await tx.$executeRaw`
+      SELECT 1 FROM asset_categories WHERE id = ${input.categoryId}::uuid FOR SHARE`;
     const category = await tx.assetCategory.findUnique({ where: { id: input.categoryId } });
     if (!category) throw new BadRequestException({ code: 'CATEGORY_NOT_FOUND' });
     const branch = await tx.branch.findUnique({
@@ -176,42 +237,20 @@ export class FixedAssetsService implements OnModuleInit {
   }
 
   /** Depreciates every asset whose next month is `month`: one entry per branch. */
-  async depreciate(tx: TenantTx, ctx: Ctx, month: Date) {
-    // One run at a time per company.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'depreciation:' + ctx.tenantId}))`;
+  async depreciate(tx: TenantTx, ctx: Ctx, month: Date, scheduled = false) {
+    await this.lock(tx, ctx);
     const currency = await this.currency(tx, ctx.tenantId);
-    const assets = await tx.asset.findMany({
-      where: { status: 'active' },
-      orderBy: { code: 'asc' },
-    });
-    const pending = new Map(
-      (
-        await tx.assetDisposal.findMany({
-          where: { status: 'pending_approval' },
-          select: { assetId: true, date: true },
-        })
-      ).map((d) => [d.assetId, monthStart(d.date)]),
-    );
-    const due: { asset: (typeof assets)[number]; amount: string }[] = [];
-    for (const a of assets) {
-      const leaving = pending.get(a.id);
-      if (leaving && month >= leaving) continue;
-      const remaining = sub(
-        sub(a.cost.toFixed(), a.salvageValue.toFixed()),
-        a.accumulated.toFixed(),
-      );
-      if (compare(remaining, '0') <= 0) continue;
-      const next = await this.nextMonth(tx, a);
+    const due: { asset: Asset; amount: string }[] = [];
+    for (const { asset, remaining, next } of await this.unfinished(tx)) {
       if (next < month) {
         throw new ConflictException({
           code: 'DEPRECIATION_GAP',
-          assetId: a.id,
-          month: next.toISOString().slice(0, 7),
+          assetId: asset.id,
+          month: fmt(next).slice(0, 7),
         });
       }
       if (next > month) continue;
-      const amount = this.monthly(a, remaining, currency);
-      if (!isZero(amount)) due.push({ asset: a, amount });
+      due.push({ asset, amount: this.monthly(asset, remaining, currency) });
     }
     if (due.length === 0) throw new ConflictException({ code: 'NOTHING_TO_DEPRECIATE' });
 
@@ -253,6 +292,7 @@ export class FixedAssetsService implements OnModuleInit {
           month,
           total,
           journalEntryId: entry.id,
+          scheduled,
           createdBy: ctx.userId,
         },
         select: { id: true },
@@ -276,14 +316,122 @@ export class FixedAssetsService implements OnModuleInit {
           select: { id: true },
         });
       }
-      await this.audit(tx, ctx, 'depreciate', id, { total, assets: mine.length });
+      await this.audit(tx, ctx, 'depreciate', id, { total, assets: mine.length, scheduled });
       runs.push({ id, branchId, total });
     }
     return { month: month.toISOString().slice(0, 7), runs };
   }
 
+  /** The oldest month still to depreciate, if any asset has one. */
+  async oldestDue(tx: TenantTx): Promise<Date | null> {
+    const months = (await this.unfinished(tx)).map((u) => u.next.getTime());
+    return months.length ? new Date(months.reduce((a, b) => Math.min(a, b))) : null;
+  }
+
+  /**
+   * Undoes one branch's run on its own date, so the month can be run again. A later date would
+   * leave a month that can never be posted: its period would be closed.
+   */
+  async reverseRun(tx: TenantTx, ctx: Ctx, id: string, reason: string): Promise<void> {
+    await this.lock(tx, ctx);
+    const run = await tx.depreciationRun.findUnique({ where: { id } });
+    if (!run) throw new NotFoundException({ code: 'RUN_NOT_FOUND' });
+    if (run.reversedAt) throw new ConflictException({ code: 'RUN_REVERSED' });
+    const lines = await tx.depreciationLine.findMany({ where: { runId: id } });
+    const assetIds = lines.map((l) => l.assetId);
+    const assets = new Map(
+      (await tx.asset.findMany({ where: { id: { in: assetIds } } })).map((a) => [a.id, a]),
+    );
+    const gone = [...assets.values()].find((a) => a.status !== 'active');
+    if (gone) throw new ConflictException({ code: 'RUN_ASSET_DISPOSED', asset: gone.code });
+    const leaving = await tx.assetDisposal.findFirst({
+      where: { assetId: { in: assetIds }, status: 'pending_approval' },
+      select: { assetId: true },
+    });
+    if (leaving) {
+      const asset = assets.get(leaving.assetId)!.code;
+      throw new ConflictException({ code: 'RUN_DISPOSAL_PENDING', asset });
+    }
+    const later = await tx.depreciationLine.findFirst({
+      where: { assetId: { in: assetIds }, month: { gt: run.month }, reversed: false },
+      orderBy: { month: 'desc' },
+      select: { month: true },
+    });
+    if (later) {
+      throw new ConflictException({
+        code: 'LATER_DEPRECIATION',
+        month: fmt(later.month).slice(0, 7),
+      });
+    }
+    const reversalEntryId = await this.mirror(
+      tx,
+      ctx,
+      run.journalEntryId,
+      'fixed_assets.depreciation_reversal',
+      id,
+      reason,
+    );
+    await tx.depreciationRun.update({
+      where: { id },
+      data: {
+        reversalEntryId,
+        reversalReason: reason,
+        reversedBy: ctx.userId,
+        reversedAt: new Date(),
+      },
+      select: { id: true },
+    });
+    await tx.depreciationLine.updateMany({ where: { runId: id }, data: { reversed: true } });
+    for (const l of lines) {
+      const a = assets.get(l.assetId)!;
+      await tx.asset.update({
+        where: { id: a.id },
+        data: {
+          accumulated: sub(a.accumulated.toFixed(), l.amount.toFixed()),
+          monthsDepreciated: a.monthsDepreciated - 1,
+        },
+        select: { id: true },
+      });
+    }
+    await this.audit(tx, ctx, 'depreciation_reverse', id, { reason, total: run.total.toFixed() });
+  }
+
+  /** The asset comes back as it was. Dated like the disposal, for the same reason as a run. */
+  async reverseDisposal(tx: TenantTx, ctx: Ctx, assetId: string, reason: string): Promise<void> {
+    await this.lock(tx, ctx);
+    const asset = await tx.asset.findUnique({ where: { id: assetId }, select: { id: true } });
+    if (!asset) throw new NotFoundException({ code: 'ASSET_NOT_FOUND' });
+    const d = await tx.assetDisposal.findFirst({ where: { assetId, status: 'posted' } });
+    if (!d) throw new ConflictException({ code: 'NOT_DISPOSED' });
+    const reversalEntryId = await this.mirror(
+      tx,
+      ctx,
+      d.journalEntryId!,
+      'fixed_assets.disposal_reversal',
+      d.id,
+      reason,
+    );
+    await tx.assetDisposal.update({
+      where: { id: d.id },
+      data: {
+        status: 'reversed',
+        reversalEntryId,
+        reversalReason: reason,
+        reversedBy: ctx.userId,
+        reversedAt: new Date(),
+      },
+      select: { id: true },
+    });
+    await tx.asset.update({
+      where: { id: assetId },
+      data: { status: 'active' },
+      select: { id: true },
+    });
+    await this.audit(tx, ctx, 'disposal_reverse', assetId, { reason });
+  }
+
   async dispose(tx: TenantTx, ctx: Ctx, assetId: string, input: DisposalInput) {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'depreciation:' + ctx.tenantId}))`;
+    await this.lock(tx, ctx);
     const currency = await this.currency(tx, ctx.tenantId);
     this.exact(input.proceeds, currency);
     this.exact(input.vatAmount, currency);
@@ -325,7 +473,7 @@ export class FixedAssetsService implements OnModuleInit {
   }
 
   private async postDisposal(tx: TenantTx, ctx: Ctx, id: string): Promise<void> {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'depreciation:' + ctx.tenantId}))`;
+    await this.lock(tx, ctx);
     const d = await tx.assetDisposal.findUniqueOrThrow({ where: { id } });
     if (d.status !== 'pending_approval') {
       throw new ConflictException({ code: 'DISPOSAL_NOT_OPEN' });
@@ -385,7 +533,7 @@ export class FixedAssetsService implements OnModuleInit {
     }
     const month = monthStart(date);
     const later = await tx.depreciationLine.findFirst({
-      where: { assetId, month: { gte: month } },
+      where: { assetId, month: { gte: month }, reversed: false },
       select: { id: true },
     });
     if (later) throw new ConflictException({ code: 'DEPRECIATED_AFTER_DISPOSAL' });
@@ -398,16 +546,89 @@ export class FixedAssetsService implements OnModuleInit {
 
   private async nextMonth(tx: TenantTx, a: { id: string; depreciationStart: Date }) {
     const last = await tx.depreciationLine.findFirst({
-      where: { assetId: a.id },
+      where: { assetId: a.id, reversed: false },
       orderBy: { month: 'desc' },
       select: { month: true },
     });
     return last ? monthStart(last.month, 1) : a.depreciationStart;
   }
 
+  /** Assets with value left to depreciate, and the month each is waiting for. */
+  private async unfinished(tx: TenantTx) {
+    const assets = await tx.asset.findMany({
+      where: { status: 'active' },
+      orderBy: { code: 'asc' },
+    });
+    const last = new Map(
+      (
+        await tx.depreciationLine.groupBy({
+          by: ['assetId'],
+          where: { reversed: false },
+          _max: { month: true },
+        })
+      ).map((l) => [l.assetId, l._max.month!]),
+    );
+    const leaving = new Map(
+      (
+        await tx.assetDisposal.findMany({
+          where: { status: 'pending_approval' },
+          select: { assetId: true, date: true },
+        })
+      ).map((d) => [d.assetId, monthStart(d.date)]),
+    );
+    return assets.flatMap((asset) => {
+      const remaining = sub(
+        sub(asset.cost.toFixed(), asset.salvageValue.toFixed()),
+        asset.accumulated.toFixed(),
+      );
+      if (compare(remaining, '0') <= 0) return [];
+      const done = last.get(asset.id);
+      const next = done ? monthStart(done, 1) : asset.depreciationStart;
+      // Not depreciated from the month it is to leave in.
+      const out = leaving.get(asset.id);
+      return out && next >= out ? [] : [{ asset, remaining, next }];
+    });
+  }
+
+  /** Posts the opposite of an entry, on the same day and accounts. */
+  private async mirror(
+    tx: TenantTx,
+    ctx: Ctx,
+    entryId: string,
+    sourceType: string,
+    sourceId: string,
+    reason: string,
+  ): Promise<string> {
+    const e = await tx.journalEntry.findUniqueOrThrow({
+      where: { id: entryId },
+      select: { date: true, branchId: true, lines: { orderBy: { lineNo: 'asc' } } },
+    });
+    const entry = await this.journal.postSystemEntry(tx, ctx, {
+      date: e.date,
+      branchId: e.branchId,
+      sourceType,
+      sourceId,
+      memo: reason,
+      lines: e.lines.map((l) => ({
+        accountId: l.accountId,
+        debit: l.credit.toFixed(),
+        credit: l.debit.toFixed(),
+        currency: l.currency,
+        fxRate: l.fxRate.toFixed(),
+      })),
+    });
+    return entry.id;
+  }
+
+  /** One depreciation, disposal or reversal at a time per company. */
+  private async lock(tx: TenantTx, ctx: Ctx): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'depreciation:' + ctx.tenantId}))`;
+  }
+
   /**
    * Straight line spreads what is left over the months left. Declining balance takes twice the
-   * straight-line rate on book value, never less than straight line. The last month takes the rest.
+   * straight-line rate on book value, never less than straight line. The last month takes the rest,
+   * and so does a month whose share rounds to nothing: skipping it would block the ones after.
    */
   private monthly(
     a: {
@@ -429,7 +650,7 @@ export class FixedAssetsService implements OnModuleInit {
       if (compare(declining, amount) > 0) amount = declining;
     }
     const rounded = roundToCurrency(amount, currency);
-    return compare(rounded, remaining) > 0 ? remaining : rounded;
+    return isZero(rounded) || compare(rounded, remaining) > 0 ? remaining : rounded;
   }
 
   private exact(v: string, currency: string): void {

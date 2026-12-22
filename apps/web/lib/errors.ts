@@ -1,5 +1,6 @@
 import { ApiError } from './api';
 import { ASSETS_ERRORS } from './messages/assets';
+import { E_INVOICING_ERRORS } from './messages/e-invoicing';
 import { IMPORT_ERRORS } from './messages/import';
 import { INVENTORY_ERRORS } from './messages/inventory';
 import { PURCHASES_ERRORS } from './messages/purchases';
@@ -7,6 +8,7 @@ import { SALES_ERRORS } from './messages/sales';
 
 // What a person reads when a call fails. Codes come from the API (docs/API_CONVENTIONS.md).
 const MESSAGES: Record<string, string> = {
+  ...E_INVOICING_ERRORS,
   ...IMPORT_ERRORS,
   ...ASSETS_ERRORS,
   ...INVENTORY_ERRORS,
@@ -17,6 +19,12 @@ const MESSAGES: Record<string, string> = {
   REQUEST_FAILED: 'لم يكتمل الطلب. أعد المحاولة.',
   VALIDATION_FAILED: 'بعض البيانات غير صحيحة. راجع الحقول ثم أعد المحاولة.',
   TOO_MANY_ATTEMPTS: 'محاولات كثيرة في وقت قصير. انتظر قليلًا ثم أعد المحاولة.',
+  COMPANY_NOT_FOUND: 'الشركة غير موجودة.',
+  PLAN_NOT_FOUND: 'الباقة غير موجودة أو غير منشورة.',
+  PLAN_KEY_TAKEN: 'توجد باقة بنفس المعرّف في هذه الدولة.',
+  PLAN_LIMITS_INVALID: 'الحد الأقصى للمستخدمين أقل من العدد الموجود ضمن السعر.',
+  PERIOD_END_IN_PAST: 'آخر يوم مدفوع يجب أن يكون في المستقبل.',
+  NOT_IN_TRIAL: 'لا يمكن تمديد التجربة لشركة مفعّلة أو ملغاة.',
   TICKET_NOT_FOUND: 'التذكرة غير موجودة.',
   TICKET_CLOSED: 'التذكرة مغلقة بالفعل.',
   RATE_LIMITED: 'محاولات كثيرة في وقت قصير. انتظر بضع دقائق ثم أعد المحاولة.',

@@ -13,6 +13,13 @@ const EnvSchema = z
     JOBS_WORKER: z.enum(['on', 'off']).default('on'),
     MAIL_FROM: z.string().default('Trova <no-reply@localhost>'),
     FIELD_ENCRYPTION_KEY: z.string().default(''),
+    // Which ZATCA environments may be called (comma list of sandbox, simulation, production).
+    // Empty: e-invoicing cannot be connected and nothing is ever sent.
+    ZATCA_ENVIRONMENTS: z
+      .string()
+      .default('')
+      .transform((v) => v.split(',').flatMap((e) => e.trim() || []))
+      .pipe(z.array(z.enum(['sandbox', 'simulation', 'production']))),
     // Shared with the web app, so the API can trust the client address it reports.
     PROXY_SHARED_SECRET: z.union([z.string().min(32), z.literal('')]).optional(),
   })

@@ -1,6 +1,13 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
+import {
+  addressBody,
+  AddressFields,
+  addressForm,
+  EMPTY_ADDRESS,
+} from '../../../../components/e-invoicing/address-fields';
+import { ID_SCHEME } from '../../../../components/e-invoicing/data';
 import { ImportLink } from '../../../../components/import/import-link';
 import { MONEY } from '../../../../components/sales/amounts';
 import {
@@ -13,7 +20,7 @@ import {
   useMoney,
 } from '../../../../components/sales/common';
 import { CUSTOMERS, type Customer } from '../../../../components/sales/data';
-import { Dialog, Empty, Field, Loading } from '../../../../components/ui';
+import { Dialog, Empty, Field, Loading, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
@@ -28,12 +35,19 @@ const EMPTY = {
   address: '',
   paymentTermsDays: '0',
   creditLimit: '',
+  ...EMPTY_ADDRESS,
+  countryCode: '',
+  idScheme: '',
+  idNumber: '',
 };
 
 export default function CustomersPage() {
   const { access } = useSession();
   const { money } = useMoney();
   const manage = can(access, 'sales.customers.manage');
+  // A server that has not been redeployed yet refuses the fields it does not know.
+  const addresses = access.eInvoicing !== undefined;
+  const saudi = Boolean(access.eInvoicing);
   const [q, setQ] = useState('');
   const [search, setSearch] = useState('');
   useEffect(() => {
@@ -66,6 +80,10 @@ export default function CustomersPage() {
             address: c.address ?? '',
             paymentTermsDays: String(c.paymentTermsDays),
             creditLimit: c.creditLimit ?? '',
+            ...addressForm(c),
+            countryCode: c.countryCode ?? '',
+            idScheme: c.idScheme ?? '',
+            idNumber: c.idNumber ?? '',
           },
     );
   }
@@ -74,7 +92,10 @@ export default function CustomersPage() {
   const terms = Number(form.paymentTermsDays || '0');
   const termsOk = /^\d{0,3}$/.test(form.paymentTermsDays) && terms <= 365;
   const limitOk = !form.creditLimit || MONEY.test(form.creditLimit);
-  const valid = codeOk && termsOk && limitOk && form.nameAr.trim() && form.nameEn.trim();
+  const countryOk = /^([A-Za-z]{2})?$/.test(form.countryCode.trim());
+  const idOk = !form.idScheme || /^[0-9A-Za-z]{1,40}$/.test(form.idNumber.trim());
+  const valid =
+    codeOk && termsOk && limitOk && countryOk && idOk && form.nameAr.trim() && form.nameEn.trim();
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -89,6 +110,14 @@ export default function CustomersPage() {
       address: text(form.address),
       paymentTermsDays: terms,
       creditLimit: form.creditLimit || null,
+      ...(addresses
+        ? {
+            ...addressBody(form),
+            countryCode: text(form.countryCode)?.toUpperCase() ?? null,
+            idScheme: form.idScheme || null,
+            idNumber: form.idScheme ? form.idNumber.trim() : null,
+          }
+        : {}),
     };
     const ok = await run(async () => {
       if (editing === 'new') {
@@ -261,6 +290,49 @@ export default function CustomersPage() {
               dir: 'ltr',
               error: limitOk ? null : 'مبلغ غير صحيح',
             })}
+            {addresses ? (
+              <>
+                <AddressFields
+                  value={form}
+                  onChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
+                />
+                {input('countryCode', 'رمز الدولة (لعميل خارج بلد الشركة)', {
+                  dir: 'ltr',
+                  maxLength: 2,
+                  placeholder: access.company.countryCode,
+                  error: countryOk ? null : 'حرفان لاتينيان مثل AE',
+                })}
+              </>
+            ) : null}
+            {saudi ? (
+              <>
+                <SelectField
+                  label="هوية أخرى للفاتورة الإلكترونية"
+                  value={form.idScheme}
+                  onChange={(e) =>
+                    setForm((f) => ({
+                      ...f,
+                      idScheme: e.target.value,
+                      idNumber: e.target.value ? f.idNumber : '',
+                    }))
+                  }
+                >
+                  <option value="">بدون</option>
+                  {Object.entries(ID_SCHEME).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </SelectField>
+                {form.idScheme
+                  ? input('idNumber', 'رقم الهوية', {
+                      dir: 'ltr',
+                      maxLength: 40,
+                      error: form.idNumber && !idOk ? 'حروف لاتينية وأرقام فقط' : null,
+                    })
+                  : null}
+              </>
+            ) : null}
           </form>
         </Dialog>
       ) : null}

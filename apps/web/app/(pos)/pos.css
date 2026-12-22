@@ -215,6 +215,22 @@
   flex-wrap: wrap;
   gap: var(--s2);
 }
+.pos-methods {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: var(--s2);
+}
+.pos-methods .t-btn {
+  min-height: 48px;
+}
+.pos-receipt-row:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.pos-lot {
+  display: block;
+  font-size: 0.9em;
+}
 .pos-change {
   display: flex;
   justify-content: space-between;

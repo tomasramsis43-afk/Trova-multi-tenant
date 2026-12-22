@@ -319,14 +319,17 @@ async function till() {
   const sale = (
     qty: string,
     total: string,
-    line: { unitPrice?: string; discount?: string; itemId?: string } = {},
+    line: { unitPrice?: string; discount?: string; itemId?: string; lotCode?: string } = {},
+    more: object = {},
   ) =>
     document({
+      ...more,
       total,
       lines: [{ itemId: c.itemA, qty, unitPrice: '20', taxCodeId: c.tax, ...line }],
     });
-  const giveBack = (of: { payload: string }, qty: string, total: string) =>
+  const giveBack = (of: { payload: string }, qty: string, total: string, more: object = {}) =>
     document({
+      ...more,
       kind: 'return',
       originalTxnId: JSON.parse(of.payload).clientTxnId,
       reason: 'Damaged',
@@ -784,5 +787,285 @@ describe('point of sale', () => {
       }).expect(201)
     ).body.id;
     expect((await find(t.s, second, 'T1-1').expect(409)).body.code).toBe('RETURN_OTHER_WAREHOUSE');
+  });
+});
+
+describe('payments other than cash', () => {
+  async function withCard() {
+    const t = await till();
+    const card = (
+      await send(t.s, 'post', '/v1/pos/payment-methods', {
+        name: 'مدى',
+        accountId: t.acc['1102'],
+      }).expect(201)
+    ).body.id as string;
+    return { ...t, card };
+  }
+  const paidBy = (methodId: string, amount: string) => ({ payments: [{ methodId, amount }] });
+
+  it('posts the card part to its account and expects only the cash in the drawer', async () => {
+    const t = await withCard();
+    const all = t.sale('1', '23', {}, paidBy(t.card, '23'));
+    const split = t.sale('2', '46', {}, paidBy(t.card, '30'));
+    const res = await t.sync([
+      all,
+      split,
+      t.giveBack(all, '1', '23', { methodId: t.card }),
+      t.giveBack(split, '1', '23'),
+    ]);
+    expect(res.body.results.map((r: { status: string }) => r.status)).toEqual(
+      Array(4).fill('posted'),
+    );
+    expect(await closing(t, '1102')).toBe('30.00');
+    // 16 in from the split sale, 23 out for its return.
+    expect(await closing(t, '1101')).toBe('-7.00');
+    const [owed] = await sql(
+      t.o.companyId,
+      `SELECT sum(debit_base - credit_base)::float AS v FROM journal_lines WHERE party_id = $1`,
+      [t.walkIn],
+    );
+    expect(owed.v).toBe(0);
+    // Sent again, nothing is received twice.
+    await t.sync([split]);
+    expect(await closing(t, '1102')).toBe('30.00');
+
+    const find = async (n: number) =>
+      (await get(t.s, `/v1/pos/devices/${t.device}/returnable?number=T1-${n}`).expect(200)).body;
+    expect((await find(1)).methodId).toBe(t.card);
+    expect((await find(2)).methodId).toBeNull();
+
+    const closed = await send(t.s, 'post', `/v1/pos/shifts/${t.shiftId}/close`, { cash: '93' });
+    expect(closed.body).toEqual({ expected: '93', counted: '93', difference: '0' });
+    const [shift] = (await get(t.s, '/v1/pos/shifts').expect(200)).body;
+    expect(shift).toMatchObject({ nonCash: '30', difference: '0', differencePosted: false });
+  });
+
+  it('refuses a sale that claims more than its total, and keeps one with an unknown method', async () => {
+    const t = await withCard();
+    const unknown = t.sale('1', '23', {}, paidBy(randomUUID(), '23'));
+    const tooMuch = t.sale('1', '23', {}, paidBy(t.card, '24'));
+    expect((await t.sync([unknown, tooMuch])).body.results).toMatchObject([
+      { status: 'failed', errorCode: 'PAYMENT_METHOD_NOT_FOUND' },
+      { status: 'rejected', errorCode: 'BAD_PAYLOAD' },
+    ]);
+    // The failed sale left nothing behind, its invoice included.
+    expect((await get(t.s, '/v1/sales/invoices').expect(200)).body).toEqual([]);
+  });
+
+  it('offers active methods to the till, and lets only a manager change them', async () => {
+    const t = await withCard();
+    const offered = async () =>
+      (await get(t.s, `/v1/pos/devices/${t.device}/state`).expect(200)).body.paymentMethods;
+    expect(await offered()).toEqual([{ id: t.card, name: 'مدى' }]);
+
+    const path = '/v1/pos/payment-methods';
+    const add = (accountId: string | undefined, name = 'تحويل') =>
+      send(t.s, 'post', path, { name, accountId });
+    expect((await add(t.acc['1103']).expect(400)).body.code).toBe('ACCOUNT_INVALID');
+    expect((await add(t.expense).expect(400)).body.code).toBe('ACCOUNT_INVALID');
+    expect((await add(t.acc['1102'], 'مدى').expect(409)).body.code).toBe(
+      'PAYMENT_METHOD_NAME_TAKEN',
+    );
+
+    const before = t.sale('1', '23', {}, paidBy(t.card, '23'));
+    await send(t.s, 'patch', `${path}/${t.card}`, { isActive: false }).expect(200);
+    expect(await offered()).toEqual([]);
+    // Taken offline before the method was switched off.
+    expect((await t.sync([before])).body.results).toMatchObject([{ status: 'posted' }]);
+
+    const n = seq;
+    const cashier = await member(t.o, `methods${n}@pos.example.com`, [
+      'pos.sales.create',
+      'pos.sales.view',
+    ]);
+    await get(cashier, path).expect(403);
+    await send(cashier, 'post', path, { name: 'x', accountId: t.acc['1102'] }).expect(403);
+    await send(cashier, 'patch', `${path}/${t.card}`, { isActive: true }).expect(403);
+    await get(cashier, '/v1/pos/settings').expect(403);
+    await send(cashier, 'put', '/v1/pos/settings', {
+      cashDifferenceAccountId: t.expense,
+    }).expect(403);
+    await send(cashier, 'post', `/v1/pos/shifts/${t.shiftId}/post-difference`).expect(403);
+
+    const other = await till();
+    expect((await get(other.s, path).expect(200)).body).toEqual([]);
+    await send(other.s, 'patch', `${path}/${t.card}`, { isActive: true }).expect(404);
+    expect(
+      (await other.sync([other.sale('1', '23', {}, paidBy(t.card, '23'))])).body.results,
+    ).toMatchObject([{ status: 'failed', errorCode: 'PAYMENT_METHOD_NOT_FOUND' }]);
+  });
+});
+
+describe('cash difference at closing', () => {
+  /** Closing is dated today, so the shift is moved into the year the test company has open. */
+  const closedIn2027 = (t: { o: Co['o']; shiftId: string }) =>
+    sql(t.o.companyId, `UPDATE pos_shifts SET closed_at = '2027-01-10T10:00:00Z' WHERE id = $1`, [
+      t.shiftId,
+    ]);
+  const close = (t: { s: Sess; shiftId: string }, cash: string) =>
+    send(t.s, 'post', `/v1/pos/shifts/${t.shiftId}/close`, { cash }).expect(200);
+  const post = (t: { s: Sess; shiftId: string }) =>
+    send(t.s, 'post', `/v1/pos/shifts/${t.shiftId}/post-difference`);
+  const shiftOf = async (t: { s: Sess }) => (await get(t.s, '/v1/pos/shifts').expect(200)).body[0];
+
+  it('closes without an account for it, and posts a shortage once the account is chosen', async () => {
+    const t = await till();
+    await t.sync([t.sale('1', '23')]);
+    expect((await close(t, '120')).body.difference).toBe('-3');
+    expect(await shiftOf(t)).toMatchObject({
+      difference: '-3',
+      differencePosted: false,
+      differenceError: 'CASH_DIFFERENCE_ACCOUNT_MISSING',
+    });
+    const save = (id: string | undefined) =>
+      send(t.s, 'put', '/v1/pos/settings', { cashDifferenceAccountId: id });
+    await save(t.acc['1102']).expect(400);
+    await save(t.acc['5108']).expect(200);
+    expect((await get(t.s, '/v1/pos/settings').expect(200)).body).toEqual({
+      cashDifferenceAccountId: t.acc['5108'],
+    });
+
+    await closedIn2027(t);
+    expect((await post(t).expect(200)).body).toEqual({ status: 'posted' });
+    expect((await post(t).expect(200)).body).toEqual({ status: 'posted' });
+    expect(await closing(t, '5108')).toBe('3.00');
+    expect(await closing(t, '1101')).toBe('20.00');
+    expect(await shiftOf(t)).toMatchObject({ differencePosted: true, differenceError: null });
+  });
+
+  it('posts by itself on closing, an overage as a credit', async () => {
+    const t = await till();
+    const today = new Date().getUTCFullYear();
+    await sql(
+      t.o.companyId,
+      `WITH y AS (
+         INSERT INTO fiscal_years (id, tenant_id, name, start_date, end_date)
+         VALUES (gen_random_uuid(), $1, 'now', make_date($2, 1, 1), make_date($2, 12, 31))
+         RETURNING id)
+       INSERT INTO fiscal_periods (id, tenant_id, year_id, number, start_date, end_date, updated_at)
+       SELECT gen_random_uuid(), $1, y.id, m, make_date($2, m, 1),
+              (make_date($2, m, 1) + interval '1 month - 1 day')::date, now()
+         FROM y, generate_series(1, 12) m`,
+      [t.o.companyId, today],
+    );
+    await send(t.s, 'put', '/v1/pos/settings', {
+      cashDifferenceAccountId: t.acc['4103'],
+    }).expect(200);
+    expect((await close(t, '101.5')).body.difference).toBe('1.5');
+    expect(await shiftOf(t)).toMatchObject({ differencePosted: true });
+    const [entry] = await sql(
+      t.o.companyId,
+      `SELECT sum(l.debit_base) FILTER (WHERE l.account_id = $1)::float AS cash,
+              sum(l.credit_base) FILTER (WHERE l.account_id = $2)::float AS other
+         FROM journal_entries e JOIN journal_lines l ON l.entry_id = e.id
+        WHERE e.source_type = 'pos.cash_difference' AND e.status = 'posted'`,
+      [t.acc['1101'], t.acc['4103']],
+    );
+    expect(entry).toEqual({ cash: 1.5, other: 1.5 });
+  });
+
+  it('has nothing to post for an open shift or an exact count, or for another company', async () => {
+    const t = await till();
+    expect((await post(t).expect(409)).body.code).toBe('SHIFT_NOT_CLOSED');
+    await close(t, '100');
+    expect((await post(t).expect(409)).body.code).toBe('NO_CASH_DIFFERENCE');
+    const other = await till();
+    await send(other.s, 'post', `/v1/pos/shifts/${t.shiftId}/post-difference`).expect(404);
+    expect((await get(other.s, '/v1/pos/shifts').expect(200)).body).toEqual([]);
+  });
+});
+
+describe('tracked items', () => {
+  async function tracked() {
+    const t = await till();
+    const mk = async (sku: string, tracking: string) => {
+      const id = (
+        await send(t.s, 'post', '/v1/inventory/items', {
+          sku,
+          nameAr: sku,
+          nameEn: sku,
+          baseUnit: 'pcs',
+          tracking,
+        }).expect(201)
+      ).body.id as string;
+      await send(t.s, 'patch', `/v1/inventory/items/${id}`, {
+        salePrice: '20',
+        saleTaxCodeId: t.tax,
+      }).expect(200);
+      return id;
+    };
+    const batch = await mk('MILK', 'batch');
+    const serial = await mk('PHONE', 'serial');
+    const opening = (
+      await send(t.s, 'post', '/v1/inventory/adjustments', {
+        kind: 'opening',
+        warehouseId: t.wh,
+        date: '2027-01-05',
+        offsetAccountId: t.acc['3101'],
+        lines: [
+          { itemId: batch, qty: '5', unitCost: '4', lotCode: 'B2', expiryDate: '2027-09-01' },
+          { itemId: serial, qty: '1', unitCost: '9', lotCode: 'SN-1' },
+        ],
+      }).expect(201)
+    ).body.id;
+    await send(t.s, 'post', `/v1/inventory/adjustments/${opening}/post`).expect(200);
+    const catalog = async (query = `?deviceId=${t.device}`) =>
+      (await get(t.s, `/v1/pos/catalog${query}`).expect(200)).body as {
+        id: string;
+        tracking: string;
+        lots?: { code: string; qty: string; expiryDate: string | null }[];
+      }[];
+    const lots = async (id: string) => (await catalog()).find((i) => i.id === id)?.lots;
+    return { ...t, batch, serial, catalog, lots };
+  }
+
+  it('gives a till the batches and serials of its warehouse, and an older till neither', async () => {
+    const t = await tracked();
+    expect(await t.lots(t.batch)).toEqual([{ code: 'B2', qty: '5', expiryDate: '2027-09-01' }]);
+    expect(await t.lots(t.serial)).toEqual([{ code: 'SN-1', qty: '1', expiryDate: null }]);
+    expect(await t.catalog('')).toEqual([]);
+    const other = await till();
+    await get(other.s, `/v1/pos/catalog?deviceId=${t.device}`).expect(404);
+  });
+
+  it('sells and takes back a batch and a serial by their codes', async () => {
+    const t = await tracked();
+    const milk = t.sale('2', '46', { itemId: t.batch, lotCode: 'B2' });
+    const phone = t.sale('1', '23', { itemId: t.serial, lotCode: 'SN-1' });
+    expect((await t.sync([milk, phone])).body.results).toMatchObject([
+      { status: 'posted' },
+      { status: 'posted' },
+    ]);
+    expect(await t.lots(t.batch)).toMatchObject([{ code: 'B2', qty: '3' }]);
+    expect(await t.lots(t.serial)).toEqual([]);
+    const [line] = (
+      await get(t.s, `/v1/pos/devices/${t.device}/returnable?number=T1-2`).expect(200)
+    ).body.lines;
+    expect(line.lotCode).toBe('SN-1');
+
+    expect((await t.sync([t.giveBack(phone, '1', '23')])).body.results).toMatchObject([
+      { status: 'posted' },
+    ]);
+    expect(await t.lots(t.serial)).toMatchObject([{ code: 'SN-1', qty: '1' }]);
+    const b = await books(t);
+    expect(b.gl).toBe(b.stock);
+  });
+
+  it('keeps a serial sold twice for review, and stops offering what already left', async () => {
+    const t = await tracked();
+    const res = await t.sync([
+      t.sale('1', '23', { itemId: t.serial, lotCode: 'SN-1' }),
+      t.sale('1', '23', { itemId: t.serial, lotCode: 'SN-1' }),
+      t.sale('4', '92', { itemId: t.batch }),
+      // The price is wrong, so it does not post, but the goods are gone.
+      t.sale('4', '90', { itemId: t.batch, lotCode: 'B2' }),
+    ]);
+    expect(res.body.results).toMatchObject([
+      { status: 'posted' },
+      { status: 'failed', errorCode: 'LOT_INSUFFICIENT' },
+      { status: 'failed', errorCode: 'LOT_REQUIRED' },
+      { status: 'failed', errorCode: 'TOTAL_MISMATCH' },
+    ]);
+    expect(await t.lots(t.batch)).toMatchObject([{ code: 'B2', qty: '1' }]);
   });
 });

@@ -209,6 +209,42 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Manage suppliers',
   },
   {
+    key: 'purchases.orders.view',
+    module: 'purchases',
+    nameAr: 'عرض أوامر الشراء',
+    nameEn: 'View purchase orders',
+  },
+  {
+    key: 'purchases.orders.create',
+    module: 'purchases',
+    nameAr: 'إنشاء أوامر الشراء',
+    nameEn: 'Create purchase orders',
+  },
+  {
+    key: 'purchases.orders.confirm',
+    module: 'purchases',
+    nameAr: 'تأكيد أوامر الشراء وإلغاؤها وإقفالها',
+    nameEn: 'Confirm, cancel and close purchase orders',
+  },
+  {
+    key: 'purchases.receipts.view',
+    module: 'purchases',
+    nameAr: 'عرض سندات استلام البضاعة',
+    nameEn: 'View goods receipts',
+  },
+  {
+    key: 'purchases.receipts.create',
+    module: 'purchases',
+    nameAr: 'إنشاء سندات استلام البضاعة',
+    nameEn: 'Create goods receipts',
+  },
+  {
+    key: 'purchases.receipts.post',
+    module: 'purchases',
+    nameAr: 'ترحيل سندات استلام البضاعة وعكسها',
+    nameEn: 'Post and reverse goods receipts',
+  },
+  {
     key: 'purchases.invoices.view',
     module: 'purchases',
     nameAr: 'عرض فواتير الشراء',
@@ -269,10 +305,22 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Dispose of assets',
   },
   {
+    key: 'fixed_assets.assets.reverse_disposal',
+    module: 'fixed_assets',
+    nameAr: 'عكس استبعاد الأصول',
+    nameEn: 'Reverse asset disposals',
+  },
+  {
     key: 'fixed_assets.depreciation.run',
     module: 'fixed_assets',
     nameAr: 'تشغيل الإهلاك',
     nameEn: 'Run depreciation',
+  },
+  {
+    key: 'fixed_assets.depreciation.reverse',
+    module: 'fixed_assets',
+    nameAr: 'عكس الإهلاك',
+    nameEn: 'Reverse depreciation',
   },
   {
     key: 'pos.devices.manage',
@@ -333,6 +381,24 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     module: 'inventory',
     nameAr: 'إعدادات المخزون (طريقة التكلفة والرصيد السالب)',
     nameEn: 'Inventory settings (costing method, negative stock)',
+  },
+  {
+    key: 'e_invoicing.documents.view',
+    module: 'e_invoicing',
+    nameAr: 'عرض الفواتير الإلكترونية',
+    nameEn: 'View e-invoices',
+  },
+  {
+    key: 'e_invoicing.documents.send',
+    module: 'e_invoicing',
+    nameAr: 'إعادة إرسال الفواتير الإلكترونية',
+    nameEn: 'Send e-invoices again',
+  },
+  {
+    key: 'e_invoicing.settings.manage',
+    module: 'e_invoicing',
+    nameAr: 'ربط الفوترة الإلكترونية وتشغيلها',
+    nameEn: 'Connect and switch e-invoicing',
   },
 ] as const;
 

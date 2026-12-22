@@ -14,9 +14,10 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { captureException } from '@sentry/nestjs';
 import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
-import { add, compare, roundToCurrency, sub } from '@trova/money';
+import { add, compare, isZero, roundToCurrency, sub } from '@trova/money';
 import { SessionGuard } from '../auth/session.guard.js';
 import { AuthzService } from '../authz/authz.service.js';
 import {
@@ -27,6 +28,7 @@ import {
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { checkMoneyAccount } from './pos-settings.controller.js';
 import { parsePublicKey, PosService } from './pos.service.js';
 
 const money = z.string().regex(/^\d{1,14}(\.\d{1,6})?$/);
@@ -66,7 +68,9 @@ const ReturnableQuery = z.strictObject({
     .regex(/^[0-9A-Za-z_-]{1,12}-\d{1,9}$/),
 });
 
-const RefusedQuery = SalesQuery.pick({ limit: true });
+const CatalogQuery = z.strictObject({ deviceId: z.string().uuid().optional() });
+
+const LimitQuery = SalesQuery.pick({ limit: true });
 
 @Controller('pos')
 @UseGuards(SessionGuard, PermissionGuard)
@@ -141,15 +145,7 @@ export class PosController {
         select: { branchId: true, isActive: true },
       });
       if (!wh?.isActive) throw new BadRequestException({ code: 'WAREHOUSE_NOT_FOUND' });
-      const account = await tx.account.findUnique({ where: { id: body.cashAccountId } });
-      if (
-        !account?.isActive ||
-        !account.isPostable ||
-        account.controlKind ||
-        account.type !== 'asset'
-      ) {
-        throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
-      }
+      await checkMoneyAccount(tx, body.cashAccountId);
       const customer = await tx.customer.findUnique({ where: { id: body.customerId } });
       // The walk-in customer: a credit limit would block cash sales.
       if (!customer?.isActive || customer.creditLimit) {
@@ -186,13 +182,19 @@ export class PosController {
   /** What a device keeps locally to sell offline. Prices are before tax. */
   @Get('catalog')
   @RequirePermission('pos.sales.create')
-  catalog(@Req() req: AuthzRequest) {
+  catalog(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(CatalogQuery)) q: z.infer<typeof CatalogQuery>,
+  ) {
     return this.inTenant(req, async (tx) => {
+      // A till that names itself can ask for a batch or a serial. One that does not is an older
+      // version still open in a browser: it would sell tracked items without saying which.
+      const device = q.deviceId ? await this.device(tx, q.deviceId) : null;
+      const lots = device ? await this.pos.sellableLots(tx, device.warehouseId) : null;
       const items = await tx.item.findMany({
-        // Lot and serial items cannot be sold at the POS yet.
         where: {
           isActive: true,
-          tracking: 'none',
+          ...(lots ? {} : { tracking: 'none' }),
           salePrice: { not: null },
           saleTaxCode: { is: { isActive: true } },
         },
@@ -203,6 +205,7 @@ export class PosController {
           nameAr: true,
           nameEn: true,
           baseUnit: true,
+          tracking: true,
           salePrice: true,
           saleTaxCode: { select: { id: true, rate: true } },
         },
@@ -210,6 +213,7 @@ export class PosController {
       });
       return items.map(({ salePrice, saleTaxCode, ...item }) => ({
         ...item,
+        ...(lots && item.tracking !== 'none' ? { lots: lots.get(item.id) ?? [] } : {}),
         unitPrice: salePrice!.toFixed(),
         taxCodeId: saleTaxCode!.id,
         taxRate: saleTaxCode!.rate.toFixed(),
@@ -239,6 +243,11 @@ export class PosController {
         where: { id: req.auth!.tenantId! },
         select: { vatNumber: true },
       });
+      const paymentMethods = await tx.posPaymentMethod.findMany({
+        where: { isActive: true },
+        select: { id: true, name: true },
+        orderBy: { createdAt: 'asc' },
+      });
       return {
         // For the receipts: a cashier may not read the company settings.
         vatNumber: tenant.vatNumber,
@@ -249,6 +258,8 @@ export class PosController {
         // A till signs no return until it has seen this: an older server would refuse the
         // unknown document and break the chain.
         acceptsReturns: true,
+        // The same goes for payments: a till that never saw this list takes cash only.
+        paymentMethods,
       };
     });
   }
@@ -316,24 +327,24 @@ export class PosController {
   }
 
   /**
-   * The device syncs first; expected cash counts every sale and return received, posted or not.
-   * Closing again (the first answer got lost) gives the result on record.
+   * The device syncs first; expected cash counts the cash of every sale and return received,
+   * posted or not. Closing again (the first answer got lost) gives the result on record.
    */
   @Post('shifts/:id/close')
   @HttpCode(200)
   @RequirePermission('pos.sales.create')
-  close(
+  async close(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(CashBody)) body: z.infer<typeof CashBody>,
   ) {
-    return this.inTenant(req, async (tx) => {
+    const { closedNow, ...result } = await this.inTenant(req, async (tx) => {
       await tx.$executeRaw`SELECT 1 FROM pos_shifts WHERE id = ${id}::uuid FOR UPDATE`;
       const shift = await tx.posShift.findUnique({ where: { id } });
       if (!shift) throw new NotFoundException({ code: 'SHIFT_NOT_FOUND' });
       if (shift.closedAt) {
         const [was, counted] = [shift.expectedCash!.toFixed(), shift.countedCash!.toFixed()];
-        return { expected: was, counted, difference: sub(counted, was) };
+        return { expected: was, counted, difference: sub(counted, was), closedNow: false };
       }
       const tenant = await tx.tenant.findUniqueOrThrow({
         where: { id: req.auth!.tenantId! },
@@ -345,10 +356,12 @@ export class PosController {
       const sums = await tx.posSale.groupBy({
         by: ['kind'],
         where: { shiftId: id },
-        _sum: { total: true },
+        _sum: { total: true, nonCash: true },
       });
-      const cash = (kind: string) =>
-        sums.find((s) => s.kind === kind)?._sum.total?.toFixed() ?? '0';
+      const cash = (kind: string) => {
+        const sum = sums.find((s) => s.kind === kind)?._sum;
+        return sub(sum?.total?.toFixed() ?? '0', sum?.nonCash?.toFixed() ?? '0');
+      };
       const expected = sub(add(shift.openingCash.toFixed(), cash('sale')), cash('return'));
       await tx.posShift.update({
         where: { id },
@@ -362,8 +375,53 @@ export class PosController {
       });
       const result = { expected, counted: body.cash, difference: sub(body.cash, expected) };
       await this.pos.audit(tx, this.ctx(req), 'shift_close', shift.deviceId, result);
-      return result;
+      return { ...result, closedNow: true };
     });
+    if (closedNow && !isZero(result.difference)) {
+      // The shift is closed whatever happens here; a manager can post the difference later.
+      await this.pos.postDifference(this.ctx(req), id).catch(captureException);
+    }
+    return result;
+  }
+
+  /** Closed shifts, for whoever reviews the drawers. */
+  @Get('shifts')
+  @RequirePermission('pos.sales.view')
+  shifts(@Req() req: AuthzRequest, @Query(new ZodPipe(LimitQuery)) q: z.infer<typeof LimitQuery>) {
+    return this.inTenant(req, async (tx) => {
+      const rows = await tx.posShift.findMany({
+        where: { closedAt: { not: null } },
+        orderBy: { closedAt: 'desc' },
+        take: q.limit,
+      });
+      const sums = await tx.posSale.groupBy({
+        by: ['shiftId', 'kind'],
+        where: { shiftId: { in: rows.map((r) => r.id) } },
+        _sum: { nonCash: true },
+      });
+      const other = (id: string, kind: string) =>
+        sums.find((s) => s.shiftId === id && s.kind === kind)?._sum.nonCash?.toFixed() ?? '0';
+      return rows.map((r) => ({
+        id: r.id,
+        deviceId: r.deviceId,
+        openedAt: r.openedAt,
+        closedAt: r.closedAt,
+        expected: r.expectedCash!.toFixed(),
+        counted: r.countedCash!.toFixed(),
+        difference: sub(r.countedCash!.toFixed(), r.expectedCash!.toFixed()),
+        /** Taken by card or transfer, less what went back the same way. */
+        nonCash: sub(other(r.id, 'sale'), other(r.id, 'return')),
+        differencePosted: r.differenceEntryId !== null,
+        differenceError: r.differenceError,
+      }));
+    });
+  }
+
+  @Post('shifts/:id/post-difference')
+  @HttpCode(200)
+  @RequirePermission('pos.devices.manage')
+  postDifference(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.pos.postDifference(this.ctx(req), id);
   }
 
   @Post('devices/:id/sync')
@@ -397,6 +455,7 @@ export class PosController {
           seq: true,
           soldAt: true,
           total: true,
+          nonCash: true,
           status: true,
           errorCode: true,
           invoiceId: true,
@@ -417,6 +476,7 @@ export class PosController {
       return rows.map(({ originalSaleId, ...r }) => ({
         ...r,
         total: r.total.toFixed(),
+        nonCash: r.nonCash.toFixed(),
         original: byId.get(originalSaleId ?? '') ?? null,
       }));
     });
@@ -425,10 +485,7 @@ export class PosController {
   /** Sales that were not accepted, exactly as sent: money was taken, so someone must look. */
   @Get('refused-sales')
   @RequirePermission('pos.sales.view')
-  refused(
-    @Req() req: AuthzRequest,
-    @Query(new ZodPipe(RefusedQuery)) q: z.infer<typeof RefusedQuery>,
-  ) {
+  refused(@Req() req: AuthzRequest, @Query(new ZodPipe(LimitQuery)) q: z.infer<typeof LimitQuery>) {
     return this.inTenant(req, (tx) =>
       tx.posRefusedSale.findMany({
         select: {

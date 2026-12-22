@@ -20,6 +20,7 @@ import {
   money,
   useLoad,
 } from '../purchases/common';
+import { ReverseDialog } from './reverse-dialog';
 import { METHOD, type AssetDetail } from './types';
 
 export function AssetDialog({
@@ -39,6 +40,7 @@ export function AssetDialog({
     ASSETS_ERRORS,
   );
   const [disposing, setDisposing] = useState(false);
+  const [reversing, setReversing] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const a = loaded.data;
 
@@ -57,6 +59,24 @@ export function AssetDialog({
     );
   }
 
+  if (reversing && a) {
+    return (
+      <ReverseDialog
+        title={`عكس استبعاد ${a.name}`}
+        path={`/v1/fixed-assets/assets/${a.id}/reverse-disposal`}
+        onClose={() => setReversing(false)}
+        onDone={() => {
+          setReversing(false);
+          setDone('عاد الأصل إلى الخدمة ورُحّل القيد العكسي.');
+          loaded.reload();
+          onChanged();
+        }}
+      >
+        يعود الأصل إلى الخدمة بقيد عكسي بنفس تاريخ الاستبعاد، ويُستحق عليه الإهلاك من شهر الاستبعاد.
+      </ReverseDialog>
+    );
+  }
+
   return (
     <Dialog
       wide
@@ -67,9 +87,14 @@ export function AssetDialog({
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
             إغلاق
           </button>
-          {a?.status === 'active' && can(access, 'fixed_assets.assets.dispose') ? (
+          {a?.status === 'active' && !a.disposal && can(access, 'fixed_assets.assets.dispose') ? (
             <button type="button" className="t-btn t-btn-danger" onClick={() => setDisposing(true)}>
               استبعاد الأصل
+            </button>
+          ) : null}
+          {a?.status === 'disposed' && can(access, 'fixed_assets.assets.reverse_disposal') ? (
+            <button type="button" className="t-btn t-btn-danger" onClick={() => setReversing(true)}>
+              عكس الاستبعاد
             </button>
           ) : null}
         </>
@@ -90,6 +115,14 @@ export function AssetDialog({
             <span className="t-num">{money(a.accumulated, currency)}</span> · القيمة الدفترية{' '}
             <b className="t-num">{money(sub(a.cost, a.accumulated), currency)}</b>
           </p>
+          {a.disposal ? (
+            <p>
+              {a.disposal.status === 'posted' ? 'استُبعد في ' : 'استبعاد بانتظار الموافقة بتاريخ '}
+              {formatDate(a.disposal.date)} · قيمة البيع{' '}
+              <span className="t-num">{money(a.disposal.proceeds, currency)}</span> ·{' '}
+              {a.disposal.reason}
+            </p>
+          ) : null}
           {a.depreciation.length === 0 ? (
             <p className="t-muted">لم يُسجّل إهلاك لهذا الأصل بعد.</p>
           ) : (
@@ -246,7 +279,7 @@ function Disposal({
           <b className="t-num">{money(gain.replace('-', ''), currency)}</b>
         </p>
       ) : null}
-      {confirming ? <Alert tone="warn" title="الاستبعاد يُخرج الأصل نهائيًا من السجل." /> : null}
+      {confirming ? <Alert tone="warn" title="الاستبعاد يُخرج الأصل من الخدمة ويرحّل قيده." /> : null}
     </Dialog>
   );
 }

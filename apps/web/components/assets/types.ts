@@ -27,6 +27,30 @@ export interface Asset {
 }
 export interface AssetDetail extends Asset {
   depreciation: { month: string; amount: string }[];
+  /** The disposal in force: posted, or waiting for approval. */
+  disposal?: {
+    status: 'pending_approval' | 'posted';
+    date: string;
+    proceeds: string;
+    reason: string;
+  } | null;
+}
+export interface DepreciationRun {
+  id: string;
+  month: string;
+  branchId: string;
+  total: string;
+  scheduled: boolean;
+  journalNumber: string | null;
+  reversedAt: string | null;
+  reversalReason: string | null;
+  reversalNumber: string | null;
+}
+export interface DepreciationSchedule {
+  enabled: boolean;
+  lastMonth: string | null;
+  lastRunAt: string | null;
+  lastError: string | null;
 }
 export interface Branch {
   id: string;

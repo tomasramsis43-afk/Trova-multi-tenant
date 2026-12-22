@@ -56,6 +56,9 @@
 
 ### numbering
 - `number_sequences` (tenant_id, branch_id, doc_type, fiscal_year, prefix, next_value) — PK مركب، يُحجز بـ `UPDATE ... RETURNING` داخل المعاملة
+- `pos_payment_methods` (id, tenant_id, name, account_id, is_active): لا تُحذف، تُوقف فقط
+- `pos_settings` (tenant_id, cash_difference_account_id)
+- `pos_sales.non_cash`: الجزء غير النقدي من الإجمالي. `pos_shifts.difference_entry_id` و`difference_error`: قيد فرق الصندوق أو سبب عدم ترحيله
 - `pos_number_blocks` (id, tenant_id, device_id, doc_type, range_start, range_end, consumed_upto, status)
 
 ### inventory
@@ -77,7 +80,8 @@
 ### fixed-assets
 - `asset_categories` (طريقة الإهلاك الافتراضية، العمر، الحسابات)
 - `assets` (id, tenant_id, code, category_id, acquisition_date, cost, salvage_value, useful_life_months, method, status)
-- `depreciation_runs`, `depreciation_lines`
+- `depreciation_runs`, `depreciation_lines` (العكس يحتفظ بالسطور بعلامة `reversed`، وسطر حيّ واحد لكل أصل وشهر)
+- `depreciation_schedules` (صف لكل شركة: مفعّل، آخر شهر اكتمل، سبب التوقف)
 
 ### approvals
 - `approval_policies` (id, tenant_id, doc_type, condition_json, is_active)
@@ -85,8 +89,10 @@
 - `approval_requests`, `approval_actions`, `approval_delegations`
 
 ### einvoice
-- `einvoice_devices` (tenant_id, branch_id, country, csid_enc / eseal_ref, status, onboarded_at) — EGS للسعودية
-- `einvoice_documents` (tenant_id, source_type, source_id, country, uuid, icv, pih, hash, xml_or_json_ref, qr, status[pending|reported|cleared|rejected|accepted], attempts, last_error)
+- `integrations` (tenant_id, provider, enabled, changed_by, changed_at) — مفتاح كل تكامل لكل شركة، متوقف لحد ما يتشغل
+- `integration_calls` — سطر لكل اتصال خارجي (العملية، المستند، النتيجة، المدة) بدون المحتوى أو أي سر. إضافة فقط
+- `zatca_units` — وحدة إصدار (EGS) للشركة: البيئة، الشهادة، المفتاح والبيانات السرية مشفرة، وآخر عداد وHash. وحدة نشطة واحدة لكل شركة
+- `einvoice_documents` (invoice_id أو credit_note_id، uuid، counter، previous_hash، hash، xml، cleared_xml، qr، problems، status[pending|blocked|signed|failed|cleared|reported|rejected]). القاعدة تمنع تغيير الموقّع أو رد الهيئة أو حذفهما. المرفوض يفضل محفوظًا وإعادة إصداره سطر جديد
 
 ### platform
 - `audit_logs` (id, tenant_id?, actor_id, actor_type[user|owner|system], action, entity, entity_id, before_json, after_json, ip_hash, at) — append-only
@@ -99,5 +105,5 @@
 
 ## 3. مفتوح
 
-- مكان تخزين مفاتيح ZATCA الخاصة (KMS مدفوع مقابل تشفير بمفتاح من متغير بيئة). **[مفتوح]**
+- مفاتيح ZATCA الخاصة: مشفرة في القاعدة بـ `FIELD_ENCRYPTION_KEY`. الانتقال لـ KMS مدفوع **[مفتوح]**
 - تقسيم `stock_moves` و`journal_lines` (Partitioning) عند تجاوز الملايين — ليس في البداية.

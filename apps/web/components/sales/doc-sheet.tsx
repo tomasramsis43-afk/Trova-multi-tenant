@@ -29,7 +29,7 @@ export function DocSheet({
   totals: { netTotal: string; taxTotal: string; total: string };
   memo: string | null;
   dates: [string, string | null | undefined][];
-  print: { title: string; number: string | null; warning: string | null };
+  print: { title: string; number: string | null; warning: string | null; qr?: string | null };
 }) {
   const { access } = useSession();
   const { money, currency } = useMoney();

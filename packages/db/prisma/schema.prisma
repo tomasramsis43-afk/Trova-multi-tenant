@@ -43,6 +43,11 @@ model Tenant {
   vatNumber     String?      @map("vat_number")
   crNumber      String?      @map("cr_number")
   sector        String?
+  street        String?
+  buildingNo    String?      @map("building_no")
+  district      String?
+  city          String?
+  postalCode    String?      @map("postal_code")
   // Inventory (docs/INVENTORY_RULES.md section 1 and 3). The costing method is fixed
   // by the first stock move: costing_locked_at is set then and the database refuses a change.
   costingMethod       CostingMethod       @default(weighted_average) @map("costing_method")
@@ -1037,6 +1042,15 @@ model Customer {
   phone            String?
   address          String?
   paymentTermsDays Int      @default(0) @map("payment_terms_days")
+  // Buyer details an e-invoice needs. No country: the same as the company's.
+  street           String?
+  buildingNo       String?  @map("building_no")
+  district         String?
+  city             String?
+  postalCode       String?  @map("postal_code")
+  countryCode      String?  @map("country_code") @db.Char(2)
+  idScheme         String?  @map("id_scheme")
+  idNumber         String?  @map("id_number")
   creditLimit      Decimal? @map("credit_limit") @db.Decimal(20, 6)
   isActive         Boolean  @default(true) @map("is_active")
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -1075,6 +1089,8 @@ model TaxCode {
   nameEn   String  @map("name_en")
   rate     Decimal @db.Decimal(6, 3)
   category String
+  /// Why an untaxed line carries no tax (VATEX-SA-...). E-invoices need it.
+  exemptionCode String? @map("exemption_code")
   isActive Boolean @default(true) @map("is_active")
   items    Item[]
 
@@ -1337,6 +1353,8 @@ model PurchaseInvoice {
   supplierId     String             @map("supplier_id") @db.Uuid
   number         String?
   supplierRef    String             @map("supplier_ref")
+  /// Set when the invoice bills what a purchase order received; its goods are already in stock.
+  orderId        String?            @map("order_id") @db.Uuid
   date           DateTime           @db.Date
   dueDate        DateTime           @map("due_date") @db.Date
   memo           String?
@@ -1356,6 +1374,7 @@ model PurchaseInvoice {
   @@unique([tenantId, number])
   @@index([tenantId, date])
   @@index([tenantId, supplierId])
+  @@index([tenantId, orderId])
   @@map("purchase_invoices")
 }
 
@@ -1375,11 +1394,134 @@ model PurchaseInvoiceLine {
   tax         Decimal      @db.Decimal(20, 6)
   lotCode     String?      @map("lot_code")
   expiryDate  DateTime?    @map("expiry_date") @db.Date
+  orderLineId   String?    @map("order_line_id") @db.Uuid
+  receiptLineId String?    @map("receipt_line_id") @db.Uuid
+  /// What the billed goods were received at; clears goods received not invoiced.
+  receivedValue Decimal?   @map("received_value") @db.Decimal(20, 6)
   invoice     PurchaseInvoice @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "purchase_invoice_lines_invoice_fkey")
 
   @@unique([invoiceId, lineNo])
   @@index([tenantId, invoiceId])
+  @@index([tenantId, orderLineId])
+  @@index([tenantId, receiptLineId])
   @@map("purchase_invoice_lines")
+}
+
+enum PurchaseOrderStatus {
+  draft
+  pending_approval
+  confirmed
+  closed
+  rejected
+  cancelled
+}
+
+model PurchaseOrder {
+  id           String              @id @default(uuid(7)) @db.Uuid
+  tenantId     String              @map("tenant_id") @db.Uuid
+  branchId     String              @map("branch_id") @db.Uuid
+  warehouseId  String              @map("warehouse_id") @db.Uuid
+  supplierId   String              @map("supplier_id") @db.Uuid
+  number       String?
+  date         DateTime            @db.Date
+  expectedDate DateTime?           @map("expected_date") @db.Date
+  memo         String?
+  status       PurchaseOrderStatus @default(draft)
+  netTotal     Decimal             @map("net_total") @db.Decimal(20, 6)
+  taxTotal     Decimal             @map("tax_total") @db.Decimal(20, 6)
+  total        Decimal             @db.Decimal(20, 6)
+  createdBy    String              @map("created_by") @db.Uuid
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  lines        PurchaseOrderLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@index([tenantId, date])
+  @@index([tenantId, supplierId])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderLine {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  tenantId    String        @map("tenant_id") @db.Uuid
+  orderId     String        @map("order_id") @db.Uuid
+  lineNo      Int           @map("line_no")
+  itemId      String        @map("item_id") @db.Uuid
+  /// Copied from the item: only stocked lines are received; the rest are billed directly.
+  isStocked   Boolean       @map("is_stocked")
+  description String?
+  qty         Decimal       @db.Decimal(20, 4)
+  unitPrice   Decimal       @map("unit_price") @db.Decimal(20, 6)
+  discount    Decimal       @default(0) @db.Decimal(20, 6)
+  taxCodeId   String        @map("tax_code_id") @db.Uuid
+  taxRate     Decimal       @map("tax_rate") @db.Decimal(6, 3)
+  net         Decimal       @db.Decimal(20, 6)
+  tax         Decimal       @db.Decimal(20, 6)
+  order       PurchaseOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "purchase_order_lines_order_fkey")
+
+  @@unique([tenantId, id])
+  @@unique([orderId, lineNo])
+  @@map("purchase_order_lines")
+}
+
+enum GoodsReceiptStatus {
+  draft
+  posted
+  reversed
+}
+
+model GoodsReceipt {
+  id              String             @id @default(uuid(7)) @db.Uuid
+  tenantId        String             @map("tenant_id") @db.Uuid
+  orderId         String             @map("order_id") @db.Uuid
+  branchId        String             @map("branch_id") @db.Uuid
+  warehouseId     String             @map("warehouse_id") @db.Uuid
+  supplierId      String             @map("supplier_id") @db.Uuid
+  number          String?
+  date            DateTime           @db.Date
+  /// The number on the supplier's delivery note.
+  deliveryRef     String?            @map("delivery_ref")
+  memo            String?
+  status          GoodsReceiptStatus @default(draft)
+  value           Decimal            @default(0) @db.Decimal(20, 6)
+  journalEntryId  String?            @map("journal_entry_id") @db.Uuid
+  createdBy       String             @map("created_by") @db.Uuid
+  postedBy        String?            @map("posted_by") @db.Uuid
+  postedAt        DateTime?          @map("posted_at") @db.Timestamptz(6)
+  reversalDate    DateTime?          @map("reversal_date") @db.Date
+  reversalReason  String?            @map("reversal_reason")
+  reversalEntryId String?            @map("reversal_entry_id") @db.Uuid
+  reversedBy      String?            @map("reversed_by") @db.Uuid
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  lines           GoodsReceiptLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@index([tenantId, orderId])
+  @@index([tenantId, date])
+  @@map("goods_receipts")
+}
+
+model GoodsReceiptLine {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  tenantId    String       @map("tenant_id") @db.Uuid
+  receiptId   String       @map("receipt_id") @db.Uuid
+  lineNo      Int          @map("line_no")
+  orderLineId String       @map("order_line_id") @db.Uuid
+  itemId      String       @map("item_id") @db.Uuid
+  qty         Decimal      @db.Decimal(20, 4)
+  /// The part of the order line's net this quantity is worth; set when posted.
+  value       Decimal      @default(0) @db.Decimal(20, 6)
+  lotCode     String?      @map("lot_code")
+  expiryDate  DateTime?    @map("expiry_date") @db.Date
+  receipt     GoodsReceipt @relation(fields: [tenantId, receiptId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "goods_receipt_lines_receipt_fkey")
+
+  @@unique([tenantId, id])
+  @@unique([receiptId, lineNo])
+  @@index([tenantId, orderLineId])
+  @@map("goods_receipt_lines")
 }
 
 model SupplierPayment {
@@ -1530,6 +1672,11 @@ model DepreciationRun {
   journalEntryId String   @map("journal_entry_id") @db.Uuid
   createdBy      String   @map("created_by") @db.Uuid
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  scheduled      Boolean  @default(false)
+  reversalEntryId String?   @map("reversal_entry_id") @db.Uuid
+  reversalReason  String?   @map("reversal_reason")
+  reversedBy      String?   @map("reversed_by") @db.Uuid
+  reversedAt      DateTime? @map("reversed_at") @db.Timestamptz(6)
 
   @@unique([tenantId, id])
   @@map("depreciation_runs")
@@ -1542,9 +1689,22 @@ model DepreciationLine {
   assetId  String   @map("asset_id") @db.Uuid
   month    DateTime @db.Date
   amount   Decimal  @db.Decimal(20, 6)
+  reversed Boolean  @default(false)
 
-  @@unique([tenantId, assetId, month])
+  // One live line per asset and month: a partial unique index in SQL.
+  @@index([tenantId, runId], map: "depreciation_lines_run_idx")
   @@map("depreciation_lines")
+}
+
+model DepreciationSchedule {
+  tenantId  String    @id @map("tenant_id") @db.Uuid
+  enabled   Boolean
+  enabledBy String    @map("enabled_by") @db.Uuid
+  lastMonth DateTime? @map("last_month") @db.Date
+  lastRunAt DateTime? @map("last_run_at") @db.Timestamptz(6)
+  lastError String?   @map("last_error")
+
+  @@map("depreciation_schedules")
 }
 
 model AssetDisposal {
@@ -1561,6 +1721,10 @@ model AssetDisposal {
   journalEntryId    String?  @map("journal_entry_id") @db.Uuid
   createdBy         String   @map("created_by") @db.Uuid
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  reversalEntryId String?   @map("reversal_entry_id") @db.Uuid
+  reversalReason  String?   @map("reversal_reason")
+  reversedBy      String?   @map("reversed_by") @db.Uuid
+  reversedAt      DateTime? @map("reversed_at") @db.Timestamptz(6)
 
   @@unique([tenantId, id])
   @@map("asset_disposals")
@@ -1596,9 +1760,33 @@ model PosShift {
   closedBy     String?   @map("closed_by") @db.Uuid
   countedCash  Decimal?  @map("counted_cash") @db.Decimal(20, 6)
   expectedCash Decimal?  @map("expected_cash") @db.Decimal(20, 6)
+  /// The entry for counted less expected cash, or the error code that stopped it.
+  differenceEntryId String? @map("difference_entry_id") @db.Uuid
+  differenceError   String? @map("difference_error")
 
   @@unique([tenantId, id])
   @@map("pos_shifts")
+}
+
+/// What a till offers besides cash, and the account the money lands in.
+model PosPaymentMethod {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  name      String
+  accountId String   @map("account_id") @db.Uuid
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@map("pos_payment_methods")
+}
+
+model PosSettings {
+  tenantId                String @id @map("tenant_id") @db.Uuid
+  cashDifferenceAccountId String @map("cash_difference_account_id") @db.Uuid
+
+  @@map("pos_settings")
 }
 
 model PosNumberBlock {
@@ -1622,6 +1810,8 @@ model PosSale {
   seq            Int
   soldAt         DateTime @map("sold_at") @db.Timestamptz(6)
   total          Decimal  @db.Decimal(20, 6)
+  /// The part of the total that did not pass through the drawer (card, transfer).
+  nonCash        Decimal  @default(0) @map("non_cash") @db.Decimal(20, 6)
   payload        String
   hash           String
   signature      String
@@ -1704,4 +1894,79 @@ model SupportMessage {
 
   @@index([tenantId, ticketId, createdAt])
   @@map("support_messages")
+}
+
+model Integration {
+  tenantId  String   @map("tenant_id") @db.Uuid
+  provider  String
+  enabled   Boolean
+  changedBy String   @map("changed_by") @db.Uuid
+  changedAt DateTime @default(now()) @map("changed_at") @db.Timestamptz(6)
+
+  @@id([tenantId, provider])
+  @@map("integrations")
+}
+
+/// One line per call to an outside service, without what was sent.
+model IntegrationCall {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  provider   String
+  operation  String
+  reference  String?
+  httpStatus Int?     @map("http_status")
+  outcome    String
+  durationMs Int      @map("duration_ms")
+  at         DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([tenantId, at(sort: Desc)], map: "integration_calls_recent")
+  @@map("integration_calls")
+}
+
+/// A solution unit (EGS) registered with ZATCA, with its own counter and hash chain.
+model ZatcaUnit {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  environment   String
+  vatNumber     String   @map("vat_number")
+  serial        String
+  certificate   String
+  expiresAt     DateTime @map("expires_at") @db.Timestamptz(6)
+  privateKeyEnc String   @map("private_key_enc")
+  tokenEnc      String   @map("token_enc")
+  secretEnc     String   @map("secret_enc")
+  lastCounter   Int      @default(0) @map("last_counter")
+  lastHash      String   @map("last_hash")
+  isActive      Boolean  @default(true) @map("is_active")
+  createdBy     String   @map("created_by") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@map("zatca_units")
+}
+
+model EinvoiceDocument {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  invoiceId    String?   @map("invoice_id") @db.Uuid
+  creditNoteId String?   @map("credit_note_id") @db.Uuid
+  status       String    @default("pending")
+  simplified   Boolean?
+  unitId       String?   @map("unit_id") @db.Uuid
+  uuid         String?   @db.Uuid
+  counter      Int?
+  previousHash String?   @map("previous_hash")
+  hash         String?
+  xml          String?
+  clearedXml   String?   @map("cleared_xml")
+  qr           String?
+  problems     Json      @default("[]")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  signedAt     DateTime? @map("signed_at") @db.Timestamptz(6)
+  answeredAt   DateTime? @map("answered_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([unitId, counter], map: "einvoice_documents_counter")
+  @@index([tenantId, createdAt(sort: Desc)], map: "einvoice_documents_recent")
+  @@map("einvoice_documents")
 }

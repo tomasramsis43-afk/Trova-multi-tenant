@@ -1,8 +1,10 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Loading } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
+import { isOn, READY } from '../../../../lib/apps';
 import { messageFor } from '../../../../lib/errors';
 import {
   daysText,
@@ -11,30 +13,20 @@ import {
   formatDate,
   formatDateTime,
 } from '../../../../lib/format';
-import {
-  BILLING_INTERVAL,
-  MODULE_CHOICES,
-  MODULE_NAME,
-  SUBSCRIPTION_ACTION,
-  SUBSCRIPTION_STATUS,
-} from '../../../../lib/labels';
+import { BILLING_INTERVAL, SUBSCRIPTION_ACTION, SUBSCRIPTION_STATUS } from '../../../../lib/labels';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import type { SubscriptionView } from '../../../../lib/types';
 
 export default function SubscriptionPage() {
-  const { access, refresh } = useSession();
+  const { access } = useSession();
   const [sub, setSub] = useState<SubscriptionView | null>(null);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
-  const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
       const s = await api<SubscriptionView>('/v1/subscription');
       setSub(s);
-      setPicked(new Set(s.modules));
       setError(null);
     } catch (err) {
       setError(messageFor(err));
@@ -45,28 +37,11 @@ export default function SubscriptionPage() {
     void load();
   }, [load, access.companyId]);
 
-  async function saveModules() {
-    setBusy(true);
-    setSaved(false);
-    try {
-      await api('/v1/subscription/modules', { method: 'PUT', body: { modules: [...picked] } });
-      setSaved(true);
-      await load();
-      await refresh();
-    } catch (err) {
-      setError(messageFor(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   if (!sub) return error ? <Alert tone="bad" title={error} /> : <Loading />;
 
   const st = SUBSCRIPTION_STATUS[sub.status] ?? { text: sub.status, tone: '' };
   const trialing = sub.status === 'trialing';
   const editable = trialing && can(access, 'company.settings.manage');
-  const changed =
-    picked.size !== sub.modules.length || [...picked].some((m) => !sub.modules.includes(m));
 
   return (
     <>
@@ -74,7 +49,6 @@ export default function SubscriptionPage() {
         <h1>الاشتراك</h1>
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
-      {saved ? <Alert tone="info" title="حُفظت الوحدات." /> : null}
       <section className="t-panel" style={{ marginBottom: 16 }}>
         <div className="t-stats">
           <div className="t-stat">
@@ -119,39 +93,22 @@ export default function SubscriptionPage() {
       </section>
       <section className="t-panel" style={{ marginBottom: 16 }}>
         <div className="t-panel-h">
-          <b>الوحدات</b>
+          <b>الأقسام المفعّلة</b>
+          <Link
+            className="t-push"
+            href="/settings/apps"
+            style={{ fontSize: 'var(--fs-13)', fontWeight: 700 }}
+          >
+            {editable ? 'اختيار الأقسام' : 'عرض كل الأقسام'}
+          </Link>
         </div>
-        <div className="t-panel-b" style={{ display: 'grid', gap: 6 }}>
-          {MODULE_CHOICES.map((m) => (
-            <label key={m} className="t-check">
-              <input
-                type="checkbox"
-                checked={picked.has(m)}
-                disabled={!editable}
-                onChange={() =>
-                  setPicked((p) => {
-                    const n = new Set(p);
-                    if (!n.delete(m)) n.add(m);
-                    return n;
-                  })
-                }
-              />
-              {MODULE_NAME[m]}
-            </label>
+        <div className="t-panel-b t-row">
+          {READY.filter((a) => isOn(a, sub.modules)).map((a) => (
+            <span key={a.key} className="t-badge is-ok">
+              {a.name}
+            </span>
           ))}
         </div>
-        {editable ? (
-          <div className="t-panel-f">
-            <button
-              type="button"
-              className="t-btn t-btn-primary"
-              onClick={saveModules}
-              disabled={busy || !changed}
-            >
-              حفظ الوحدات
-            </button>
-          </div>
-        ) : null}
       </section>
       {sub.history.length > 0 ? (
         <section className="t-panel">
