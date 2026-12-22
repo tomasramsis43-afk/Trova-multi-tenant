@@ -1,3 +1,5 @@
+import { qtyText } from '../sales/common';
+
 export const SHOP = '/v1/shop';
 
 export type OrderStatus = 'new' | 'accepted' | 'shipped' | 'delivered' | 'cancelled';

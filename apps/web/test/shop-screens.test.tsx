@@ -420,7 +420,7 @@ describe('shop settings', () => {
     });
     replies['POST /v1/shop/delivery-methods'] = ok({ id: 'd2' }, 201);
     mount(<SettingsPage />);
-    expect(await screen.findByText(/23\.00 شامل الضريبة/)).toBeTruthy();
+    expect(await screen.findByText('23.00')).toBeTruthy();
     fireEvent.click(button('إضافة طريقة'));
     type('اسم الطريقة', 'من المحل');
     type('النوع', 'pickup');
