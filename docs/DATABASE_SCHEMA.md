@@ -89,6 +89,12 @@
 - `restaurant_orders` (branch_id, day, number، kind[dine_in|takeaway|delivery]، table_id?، status[open|paid|cancelled]): طلب مفتوح واحد لكل طاولة
 - `restaurant_order_lines` (id من العميل، item_id، options، qty، paid_qty، status[new|sent|preparing|ready|served|cancelled]): بدون مبالغ، الدفع بفاتورة كاشير عادية تحدد السطور
 
+### projects
+- `projects` (code, name, customer_id?, manager_id?, status[active|on_hold|done|cancelled], start_date?, due_date?, contract_value?, budget?, hourly_cost?, cost_center_id): لكل مشروع مركز تكلفة خاص به، وأرقامه من `journal_lines` على المركز ده
+- `project_milestones` (name, due_date?, amount?, reached_at?)، و`project_tasks` (milestone_id?, title, status[todo|doing|review|done], high_priority, assignee_id?, due_date?, estimated_minutes?)
+- `project_time` (task_id?, user_id, date, minutes): بحد أقصى 24 ساعة للشخص في اليوم
+- `project_id?` على `sales_orders` و`sales_invoices` و`purchase_orders` و`purchase_invoices` و`stock_adjustments`
+
 ### hr / payroll
 - `employees` (code, branch_id, cost_center_id?, hire_date, end_date?, end_reason?, contract_type, annual_leave_days?, opening_leave_days/date): بدون أي مبالغ
 - `employee_leaves` (type[annual|sick|maternity|other_paid|unpaid], start_date, end_date, days, pay_percent?): بدون نسبة = درجات المرض النظامية في السعودية

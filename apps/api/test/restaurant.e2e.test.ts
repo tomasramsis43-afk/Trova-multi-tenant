@@ -903,6 +903,17 @@ describe('restaurant: paying at the till', () => {
     expect((await c.order(id)).status).toBe('paid');
   });
 
+  it('flags a sale that rang up less than the order lines it says it paid', async () => {
+    const c = await withTill();
+    const t = await c.till();
+    const id = await c.open();
+    const water = { ...c.waterLine(), qty: 2 };
+    await c.add(id, [water]).expect(201);
+    await c.send(id).expect(200);
+    await t.sync(t.sale('4.6', [[c.water, '1', '4']], { id, lines: [{ id: water.id, qty: 2 }] }));
+    expect(await c.flags()).toEqual([['ORDER_MISMATCH']]);
+  });
+
   it('flags a second payment and an unknown order, and still posts the sale', async () => {
     const c = await withTill();
     const [one, two] = [await c.till(), await c.till()];

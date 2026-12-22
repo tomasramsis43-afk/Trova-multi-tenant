@@ -27,6 +27,7 @@ export type GroupId =
   | 'purchases'
   | 'inventory'
   | 'assets'
+  | 'projects'
   | 'people'
   | 'accounting'
   | 'approvals'
@@ -368,6 +369,33 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['إهلاك', 'depreciation'],
   },
   {
+    id: 'projects',
+    title: 'المشاريع',
+    href: '/projects',
+    group: 'projects',
+    anyOf: ['projects.projects.view'],
+    module: 'projects',
+    keywords: ['مشروع', 'ربحية', 'تكلفة المشروع', 'projects'],
+  },
+  {
+    id: 'project-tasks',
+    title: 'مهامي',
+    href: '/projects/tasks',
+    group: 'projects',
+    anyOf: ['projects.projects.view'],
+    module: 'projects',
+    keywords: ['مهمة', 'مهام الفريق', 'tasks'],
+  },
+  {
+    id: 'project-time',
+    title: 'ساعات العمل',
+    href: '/projects/time',
+    group: 'projects',
+    anyOf: ['projects.projects.view'],
+    module: 'projects',
+    keywords: ['وقت', 'ساعات', 'timesheet'],
+  },
+  {
     id: 'employees',
     title: 'الموظفون',
     href: '/hr',
@@ -597,6 +625,7 @@ export const GROUPS: readonly Group[] = [
   { id: 'inventory', title: 'المخزون', hint: 'الأصناف والأرصدة والجرد' },
   { id: 'accounting', title: 'المحاسبة', hint: 'القيود والتقارير المالية' },
   { id: 'assets', title: 'الأصول', hint: 'الأصول الثابتة والإهلاك' },
+  { id: 'projects', title: 'المشاريع', hint: 'المهام والساعات والربحية' },
   { id: 'people', title: 'الموظفون', hint: 'الملفات والإجازات والرواتب' },
   { id: 'approvals', title: 'الموافقات', hint: 'المستندات بانتظار قرارك والتفويض' },
   { id: 'settings', title: 'الإعدادات', hint: 'الشركة والمستخدمون والاشتراك' },
@@ -619,7 +648,10 @@ export function visibleScreens(
 }
 
 export interface DockGroup extends Group {
-  /** Alt + digit opens the group's panel: its place in this user's dock, 0 for the tenth, none after. */
+  /**
+   * Alt + digit opens the group's panel: its place in this user's dock, 0 for the tenth.
+   * Empty after that: the keyboard has no more digits.
+   */
   digit: string;
   screens: Screen[];
 }

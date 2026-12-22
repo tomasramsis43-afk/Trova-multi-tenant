@@ -10,6 +10,8 @@ import {
   useAction,
   useLoad,
 } from '../../../../../components/sales/common';
+import { CreateFromOrder } from '../../../../../components/projects/from-order';
+import { ProjectLink } from '../../../../../components/projects/project-select';
 import type { Invoice, Order } from '../../../../../components/sales/data';
 import { DOC_KIND } from '../../../../../components/sales/doc-editor';
 import { DocSheet } from '../../../../../components/sales/doc-sheet';
@@ -107,6 +109,9 @@ function OrderView() {
               تأكيد
             </button>
           ) : null}
+          {kind === 'order' && doc.status === 'confirmed' && !doc.projectId ? (
+            <CreateFromOrder orderId={id} number={doc.number} />
+          ) : null}
           {convertible && canCreate ? (
             <button
               type="button"
@@ -143,6 +148,7 @@ function OrderView() {
           <Link href={DOC_KIND.quote.page(doc.sourceId)}>عرض السعر الأصلي</Link>
         </p>
       ) : null}
+      <ProjectLink project={doc.project} />
       <DocSheet
         customerId={doc.customerId}
         lines={doc.lines}

@@ -31,8 +31,7 @@ export function OrderLines({
           <li key={l.id} className="t-list-row rs-line" data-status={l.status}>
             <div className="rs-line-main">
               <b>
-                {fresh ? null : <span className="t-num">{l.qty} × </span>}
-                {l.name}
+                {fresh ? null : <span className="t-num">{l.qty}×</span>} {l.name}
               </b>
               {l.options.length ? (
                 <span className="t-muted">{l.options.map((o) => o.name).join('، ')}</span>

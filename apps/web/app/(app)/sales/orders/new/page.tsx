@@ -10,7 +10,16 @@ function Editor() {
   const edit = params.get('edit');
   const kind = params.get('kind') === 'order' ? 'order' : 'quote';
   const lead = kind === 'quote' && !edit ? params.get('lead') : null;
-  return <DocEditor key={`${kind}${edit ?? lead ?? ''}`} kind={kind} editId={edit} leadId={lead} />;
+  const project = edit ? null : params.get('project');
+  return (
+    <DocEditor
+      key={`${kind}${edit ?? lead ?? project ?? ''}`}
+      kind={kind}
+      editId={edit}
+      leadId={lead}
+      newProjectId={project}
+    />
+  );
 }
 
 export default function NewOrderPage() {

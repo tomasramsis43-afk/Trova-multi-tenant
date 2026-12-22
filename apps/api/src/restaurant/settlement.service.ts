@@ -1,12 +1,34 @@
 import { Injectable } from '@nestjs/common';
-import type { TenantTx } from '@trova/db';
+import type { Prisma, TenantTx } from '@trova/db';
+import { add, isZero } from '@trova/money';
 import { closeIfDone } from './common.js';
-import { optionsOf } from './pricing.js';
+import { billedItemIds, optionsOf } from './pricing.js';
 
 /** What a signed sale says it paid for. */
 export interface PaidOrder {
   id: string;
   lines: { id: string; qty: number }[];
+}
+
+/** The sale itself: where it was made and what it rang up. */
+export interface PayingSale {
+  branchId: string;
+  lines: { itemId: string; qty: string }[];
+}
+
+/** Whether the sale rang up exactly what the order lines it names are billed as. */
+function sameGoods(
+  sold: PayingSale['lines'],
+  billed: { itemId: string; options: Prisma.JsonValue; qty: number }[],
+): boolean {
+  const left = new Map<string, string>();
+  const count = (itemId: string, qty: string) =>
+    left.set(itemId, add(left.get(itemId) ?? '0', qty));
+  for (const l of sold) count(l.itemId, l.qty);
+  for (const l of billed) {
+    for (const itemId of billedItemIds([l])) count(itemId, String(-l.qty));
+  }
+  return [...left.values()].every(isZero);
 }
 
 /** The till's side of restaurant orders: what there is to pay, and marking it paid. */
@@ -63,11 +85,11 @@ export class SettlementService {
    * Mark what a stored sale paid for. The money has been taken, so nothing here refuses the
    * sale: what does not fit is reported as flags for someone to look at.
    */
-  async settle(tx: TenantTx, paid: PaidOrder): Promise<string[]> {
+  async settle(tx: TenantTx, paid: PaidOrder, sale: PayingSale): Promise<string[]> {
     await tx.$executeRaw`SELECT 1 FROM restaurant_orders WHERE id = ${paid.id}::uuid FOR UPDATE`;
     const order = await tx.restaurantOrder.findUnique({
       where: { id: paid.id },
-      select: { id: true },
+      select: { id: true, branchId: true },
     });
     if (!order) return ['ORDER_MISMATCH'];
 
@@ -75,10 +97,15 @@ export class SettlementService {
     for (const l of paid.lines) wanted.set(l.id, (wanted.get(l.id) ?? 0) + l.qty);
     const lines = await tx.restaurantOrderLine.findMany({
       where: { orderId: order.id, id: { in: [...wanted.keys()] } },
-      select: { id: true, qty: true, paidQty: true, status: true },
+      select: { id: true, itemId: true, options: true, qty: true, paidQty: true, status: true },
     });
     const byId = new Map(lines.map((l) => [l.id, l]));
     const flags = new Set<string>();
+    // A cheaper sale must not quietly pay for a dearer order.
+    const billed = lines.map((l) => ({ ...l, qty: wanted.get(l.id)! }));
+    if (order.branchId !== sale.branchId || !sameGoods(sale.lines, billed)) {
+      flags.add('ORDER_MISMATCH');
+    }
     for (const [id, qty] of wanted) {
       const line = byId.get(id);
       // A till is never offered an unsent or cancelled line, so neither is marked paid.

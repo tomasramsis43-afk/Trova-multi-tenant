@@ -11,6 +11,7 @@ import { JournalService, type LineInput } from '../accounting/journal.service.js
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
 import { StockService, type StockCtx } from '../inventory/stock.service.js';
+import { checkProject, tagProject } from '../projects/project-link.js';
 import { controlAccount, costAdjustmentLines, nextSalesNumber } from '../sales/posting.js';
 import { matchOrder } from './order-matching.js';
 
@@ -42,6 +43,8 @@ export interface PurchaseInput {
   memo?: string;
   /** The order this invoice bills. Without one, posting receives the goods itself. */
   orderId?: string;
+  /** Left out: taken from the order on create, kept as it is on replace. */
+  projectId?: string | null;
   lines: PurchaseLineInput[];
 }
 
@@ -83,7 +86,15 @@ export class PurchaseInvoiceService implements OnModuleInit {
   }
 
   async createDraft(tx: TenantTx, ctx: StockCtx, input: PurchaseInput): Promise<{ id: string }> {
-    const { header, lines } = await this.build(tx, ctx.tenantId, input);
+    const order = input.orderId
+      ? await tx.purchaseOrder.findUnique({
+          where: { id: input.orderId },
+          select: { projectId: true },
+        })
+      : null;
+    const projectId = input.projectId === undefined ? order?.projectId : input.projectId;
+    await checkProject(tx, projectId, { was: order?.projectId });
+    const { header, lines } = await this.build(tx, ctx.tenantId, { ...input, projectId });
     const doc = await tx.purchaseInvoice.create({
       data: { ...header, tenantId: ctx.tenantId, createdBy: ctx.userId },
       select: { id: true },
@@ -95,7 +106,8 @@ export class PurchaseInvoiceService implements OnModuleInit {
   }
 
   async replaceDraft(tx: TenantTx, ctx: StockCtx, id: string, input: PurchaseInput): Promise<void> {
-    await this.editable(tx, id);
+    const { projectId: was } = await this.editable(tx, id);
+    await checkProject(tx, input.projectId === undefined ? was : input.projectId, { was });
     const { header, lines } = await this.build(tx, ctx.tenantId, input, id);
     await tx.purchaseInvoice.update({ where: { id }, data: header, select: { id: true } });
     await tx.purchaseInvoiceLine.deleteMany({ where: { invoiceId: id } });
@@ -157,6 +169,7 @@ export class PurchaseInvoiceService implements OnModuleInit {
         memo: true,
         taxTotal: true,
         total: true,
+        projectId: true,
         lines: { orderBy: { lineNo: 'asc' } },
       },
     });
@@ -275,6 +288,8 @@ export class PurchaseInvoiceService implements OnModuleInit {
       partyId: doc.supplierId,
       description: 'Purchase invoice',
     });
+    // Before the cost adjustment, which corrects the cost of other sales.
+    await tagProject(tx, lines, doc.projectId);
     lines.push(...(await costAdjustmentLines(tx, ctx.tenantId, adjustment, tenant.baseCurrency)));
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: doc.date,
@@ -316,14 +331,18 @@ export class PurchaseInvoiceService implements OnModuleInit {
 
   // ---------- internals ----------
 
-  private async editable(tx: TenantTx, id: string): Promise<void> {
+  private async editable(tx: TenantTx, id: string) {
     await tx.$executeRaw`SELECT 1 FROM purchase_invoices WHERE id = ${id}::uuid FOR UPDATE`;
-    const doc = await tx.purchaseInvoice.findUnique({ where: { id }, select: { status: true } });
+    const doc = await tx.purchaseInvoice.findUnique({
+      where: { id },
+      select: { status: true, projectId: true },
+    });
     if (!doc) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
     if (doc.status === 'pending_approval') {
       throw new ConflictException({ code: 'AWAITING_APPROVAL' });
     }
     if (doc.status !== 'draft') throw new ConflictException({ code: 'INVOICE_NOT_DRAFT' });
+    return doc;
   }
 
   /** The priced invoice, checked for a repeated supplier number and against its order. */
@@ -341,7 +360,12 @@ export class PurchaseInvoiceService implements OnModuleInit {
     if (duplicate) throw new ConflictException({ code: 'SUPPLIER_REF_TAKEN' });
     const matched = await matchOrder(tx, input, currency, id);
     return {
-      header: { ...header, supplierRef: input.supplierRef, orderId: input.orderId ?? null },
+      header: {
+        ...header,
+        supplierRef: input.supplierRef,
+        orderId: input.orderId ?? null,
+        projectId: input.projectId,
+      },
       lines: lines.map((l, i) => {
         const { orderLineId, receiptLineId, lotCode, expiryDate } = matched[i]!;
         // Received goods keep the lot they came in with, so a return finds it.

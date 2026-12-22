@@ -11,6 +11,7 @@ import { JournalService, type LineInput } from '../accounting/journal.service.js
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
 import { StockService, type StockCtx } from '../inventory/stock.service.js';
+import { tagProject } from '../projects/project-link.js';
 import { controlAccount, nextSalesNumber } from '../sales/posting.js';
 import type { PurchasePostResult } from './purchase-invoice.service.js';
 
@@ -230,6 +231,11 @@ export class PurchaseReturnService implements OnModuleInit {
       if (compare(variance, '0') > 0) lines.push({ accountId, credit: variance });
       if (compare(variance, '0') < 0) lines.push({ accountId, debit: sub('0', variance) });
     }
+    const invoice = await tx.purchaseInvoice.findUniqueOrThrow({
+      where: { id: doc.invoiceId },
+      select: { projectId: true },
+    });
+    await tagProject(tx, lines, invoice.projectId);
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: doc.date,
       branchId: header.branchId,

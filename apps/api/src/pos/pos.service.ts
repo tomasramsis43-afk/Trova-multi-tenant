@@ -340,7 +340,12 @@ export class PosService {
       ? []
       : [
           ...(await this.flags(tx, ctx, parsed.lines)),
-          ...(parsed.order ? await this.restaurant.settle(tx, parsed.order) : []),
+          ...(parsed.order
+            ? await this.restaurant.settle(tx, parsed.order, {
+                branchId: device.branchId,
+                lines: parsed.lines,
+              })
+            : []),
         ];
     const created = await tx.posSale.create({
       data: {

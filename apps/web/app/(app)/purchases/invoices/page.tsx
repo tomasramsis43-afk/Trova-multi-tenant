@@ -15,6 +15,7 @@ import {
   money,
   useLoad,
 } from '../../../../components/purchases/common';
+import { ProjectLink } from '../../../../components/projects/project-select';
 import { InvoiceEditor } from '../../../../components/purchases/invoice-editor';
 import type {
   Billable,
@@ -33,7 +34,7 @@ import { useSession } from '../../../../lib/session';
 type View =
   | { kind: 'list' }
   | { kind: 'bill'; orderId: string }
-  | { kind: 'edit'; draft: Invoice | null }
+  | { kind: 'edit'; draft: Invoice | null; project?: string }
   | { kind: 'show'; id: string };
 
 function Invoices() {
@@ -44,6 +45,10 @@ function Invoices() {
     const orderId = params.get('order');
     if (id) return { kind: 'show', id };
     if (orderId && can(access, 'purchases.invoices.create')) return { kind: 'bill', orderId };
+    const project = params.get('project');
+    if (project && can(access, 'purchases.invoices.create')) {
+      return { kind: 'edit', draft: null, project };
+    }
     return { kind: 'list' };
   });
   const [notice, setNotice] = useState<string | null>(null);
@@ -74,7 +79,14 @@ function Invoices() {
     return <BillOrder orderId={view.orderId} onCancel={back} onDone={saved} />;
   }
   if (view.kind === 'edit') {
-    return <InvoiceEditor draft={view.draft} onCancel={back} onDone={saved} />;
+    return (
+      <InvoiceEditor
+        draft={view.draft}
+        newProjectId={view.project}
+        onCancel={back}
+        onDone={saved}
+      />
+    );
   }
   if (view.kind === 'show') {
     return (
@@ -393,6 +405,7 @@ function InvoiceView({
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
       {notice ? <Alert tone="info" title={notice} /> : null}
+      <ProjectLink project={d?.project} />
       {!d ? (
         <Pending error={doc.error} retry={doc.reload} />
       ) : (

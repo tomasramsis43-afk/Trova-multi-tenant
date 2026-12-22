@@ -22,6 +22,7 @@ const GROUP_ICON: Record<GroupId, IconName> = {
   purchases: 'purchases',
   inventory: 'inventory',
   assets: 'building',
+  projects: 'board',
   people: 'badge',
   accounting: 'accounting',
   approvals: 'approvals',
@@ -39,6 +40,13 @@ export function Dock({ badges }: { badges: Partial<Record<GroupId, number>> }) {
   const [open, setOpen] = useState<GroupId | 'new' | null>(null);
   const [cmd, setCmd] = useState(false);
   const zoneRef = useRef<HTMLDivElement>(null);
+
+  // On a narrow screen the dock scrolls: keep the current module in view.
+  useEffect(() => {
+    zoneRef.current
+      ?.querySelector('.t-dock [aria-current]')
+      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [current]);
 
   // Close panels when the page changes.
   useEffect(() => {

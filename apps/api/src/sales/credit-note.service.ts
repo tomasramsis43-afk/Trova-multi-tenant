@@ -20,6 +20,7 @@ import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
 import { queueEInvoice } from '../e-invoicing/queue.js';
 import { StockService, type StockCtx } from '../inventory/stock.service.js';
+import { tagProject } from '../projects/project-link.js';
 import { controlAccount, costAdjustmentLines, nextSalesNumber } from './posting.js';
 import type { InvoicePostResult } from './sales-invoice.service.js';
 
@@ -229,6 +230,13 @@ export class CreditNoteService implements OnModuleInit {
       lines.push({ accountId: await controlAccount(tx, 'inventory'), debit: costAmount });
       lines.push({ accountId: settings.cogsAccountId, credit: costAmount });
     }
+    // The return belongs to the project of the sale. The cost adjustment below does not: it
+    // corrects the cost of other sales.
+    const invoice = await tx.salesInvoice.findUniqueOrThrow({
+      where: { id: doc.invoiceId },
+      select: { projectId: true },
+    });
+    await tagProject(tx, lines, invoice.projectId);
     lines.push(...(await costAdjustmentLines(tx, ctx.tenantId, adjustment, tenant.baseCurrency)));
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: doc.date,
