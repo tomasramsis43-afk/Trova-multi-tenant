@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import EInvoicingPage from '../app/(app)/settings/e-invoicing/page';
 import CustomersPage from '../app/(app)/sales/customers/page';
-import { printed, type EInvoice } from '../components/e-invoicing/data';
+import { printed, type EInvoice, type EtaInvoice } from '../components/e-invoicing/data';
 import { EInvoicePanel } from '../components/e-invoicing/panel';
 import { AppShell } from '../components/shell/app-shell';
 import { problemText } from '../lib/messages/e-invoicing';
@@ -197,6 +197,126 @@ describe('a posted document', () => {
       'رمز ضريبة بدون سبب إعفاء: Z0',
     );
     expect(problemText({ code: 'BR-1', message: 'نص' })).toBe('نص (BR-1)');
+  });
+});
+
+describe('an Egyptian company', () => {
+  const EG = { legalName: 'شركة', baseCurrency: 'EGP', countryCode: 'EG' };
+  const CONNECTION = { registrationNumber: '100200300', activityCode: '4620' };
+  const overview = (over: object = {}) => {
+    replies['GET /v1/e-invoicing/eta'] = {
+      status: 200,
+      body: {
+        applicable: true,
+        environments: ['preprod'],
+        enabled: false,
+        connection: null,
+        gaps: { seller: [], taxCodes: [], itemCount: 1, customers: [], customerCount: 0 },
+        counts: {},
+        ...over,
+      },
+    };
+  };
+  beforeEach(() => {
+    session({ company: EG });
+    overview();
+    replies['GET /v1/e-invoicing/eta/documents'] = { status: 200, body: [] };
+    replies['GET /v1/e-invoicing/eta/codes'] = {
+      status: 200,
+      body: {
+        items: [
+          {
+            id: 'i1',
+            sku: 'SRV',
+            nameAr: 'خدمة',
+            baseUnit: 'pcs',
+            etaCodeType: null,
+            etaCode: null,
+            etaUnit: null,
+          },
+        ],
+        taxCodes: [{ id: 't1', code: 'E0', nameAr: 'معفى', category: 'E', etaSubtype: null }],
+        branches: [{ id: 'b1', code: 'MAIN', nameAr: 'الرئيسي', etaCode: null }],
+      },
+    };
+    replies['PUT /v1/e-invoicing/eta/codes'] = { status: 204 };
+  });
+
+  it('connects with its credentials and clears the secret from the form', async () => {
+    replies['POST /v1/e-invoicing/eta/connect'] = { status: 200, body: {} };
+    wrap(<EInvoicingPage />);
+    const secret = (await screen.findByLabelText('Client Secret')) as HTMLInputElement;
+    fireEvent.change(screen.getByLabelText('Client ID'), { target: { value: ' id ' } });
+    fireEvent.change(secret, { target: { value: 's' } });
+    fireEvent.change(screen.getByLabelText(/كود النشاط/), { target: { value: '٤٦٢٠' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ربط' }));
+    await screen.findByText(/تم الربط/);
+    expect(sent[0]!.body).toEqual({
+      environment: 'preprod',
+      clientId: 'id',
+      clientSecret: 's',
+      activityCode: '4620',
+    });
+    expect(secret.value).toBe('');
+  });
+
+  it('saves item codes only when they have the right shape', async () => {
+    wrap(<EInvoicingPage />);
+    const code = await screen.findByLabelText('كود SRV');
+    const button = () => screen.getByRole('button', { name: /حفظ أكواد/ }) as HTMLButtonElement;
+    expect(button().disabled).toBe(true);
+    fireEvent.change(code, { target: { value: 'SRV' } });
+    fireEvent.change(screen.getByLabelText('وحدة SRV'), { target: { value: 'EA' } });
+    expect(button().disabled).toBe(true);
+    fireEvent.change(code, { target: { value: 'EG-100200300-SRV' } });
+    fireEvent.click(button());
+    await screen.findByText('حُفظت الأكواد.');
+    expect(sent[0]!.body).toEqual({
+      items: [{ id: 'i1', codeType: 'EGS', code: 'EG-100200300-SRV', unit: 'EA' }],
+    });
+    fireEvent.change(screen.getByLabelText(/سبب عدم خضوع/), { target: { value: 'V003' } });
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]!.body).toEqual({ taxCodes: [{ id: 't1', subtype: 'V003' }] });
+  });
+
+  it('switches its own authority, and the warning names it', async () => {
+    overview({ connection: CONNECTION });
+    replies['PUT /v1/e-invoicing/eta/switch'] = { status: 200, body: {} };
+    render(
+      <AppShell>
+        <EInvoicingPage />
+      </AppShell>,
+    );
+    await screen.findByText(/متوقفة: فواتيرك لا تُرسل إلى مصلحة الضرائب المصرية/);
+    fireEvent.click(await screen.findByRole('button', { name: 'تشغيل الإرسال' }));
+    fireEvent.click(screen.getByRole('button', { name: 'تشغيل' }));
+    await screen.findByText(/بدأ الإرسال/);
+    expect(sent.at(-1)).toEqual({
+      key: 'PUT /v1/e-invoicing/eta/switch',
+      body: { enabled: true, acknowledged: false },
+    });
+  });
+
+  it('asks again about a document without a verdict, and prints it as a plain invoice', async () => {
+    const e: EtaInvoice = {
+      authority: 'eta',
+      id: 'e9',
+      status: 'submitted',
+      problems: [{ code: 'ETA_NO_VERDICT' }],
+      uuid: 'U',
+      answeredAt: null,
+    };
+    replies['POST /v1/e-invoicing/eta/documents/e9/retry'] = { status: 204 };
+    const changed = vi.fn();
+    wrap(<EInvoicePanel eInvoice={e} onChanged={changed} />);
+    await screen.findByText('بيئة تجريبية');
+    fireEvent.click(screen.getByRole('button', { name: 'إعادة الإرسال' }));
+    await waitFor(() => expect(changed).toHaveBeenCalled());
+    expect(printed({ ...e, status: 'valid', problems: [] }, 'invoice', 'فاتورة مبيعات')).toEqual({
+      title: 'فاتورة مبيعات',
+      qr: null,
+      warning: null,
+    });
   });
 });
 

@@ -7,6 +7,7 @@ import { api } from '../../lib/api';
 import { daysText, daysUntil, formatDate } from '../../lib/format';
 import { can, SCREENS } from '../../lib/nav';
 import { SessionProvider, useSession } from '../../lib/session';
+import { ETA, ZATCA } from '../e-invoicing/data';
 import { Alert, Loading } from '../ui';
 import { Dock } from './dock';
 import { TopBar } from './top-bar';
@@ -50,11 +51,12 @@ function SubscriptionNotice() {
   return text ? <Alert tone={s.status === 'past_due' ? 'warn' : 'bad'} title={text} /> : null;
 }
 
-/** A Saudi company always sees that its invoices do not reach the tax authority. */
+/** A Saudi or Egyptian company always sees that its invoices do not reach the tax authority. */
 function EInvoicingNotice() {
   const { access } = useSession();
   const state = access.eInvoicing;
   if (access.mfaSetupRequired || (state !== 'off' && state !== 'test')) return null;
+  const system = access.company.countryCode === 'EG' ? ETA : ZATCA;
   const canOpen =
     can(access, 'e_invoicing.documents.view') && access.modules.includes('e_invoicing');
   if (!canOpen && !can(access, 'sales.invoices.view')) return null;
@@ -63,8 +65,8 @@ function EInvoicingNotice() {
       tone="warn"
       title={
         state === 'off'
-          ? 'الفوترة الإلكترونية متوقفة: فواتيرك لا تُرسل إلى هيئة الزكاة والضريبة والجمارك.'
-          : 'الفوترة الإلكترونية في وضع التجربة: فواتيرك لا تصل إلى الهيئة فعليًا.'
+          ? `الفوترة الإلكترونية متوقفة: فواتيرك لا تُرسل إلى ${system.name}.`
+          : `الفوترة الإلكترونية في وضع التجربة: فواتيرك لا تصل إلى ${system.short} فعليًا.`
       }
     >
       {canOpen ? <Link href="/settings/e-invoicing">فتح الفوترة الإلكترونية</Link> : null}

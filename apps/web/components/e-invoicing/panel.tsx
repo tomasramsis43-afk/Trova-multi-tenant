@@ -5,7 +5,17 @@ import { problemText, type Problem } from '../../lib/messages/e-invoicing';
 import { can } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { Messages, useAction } from '../sales/common';
-import { canRetry, E_STATUS, ENVIRONMENT, type EInvoice, type EInvoiceStatus } from './data';
+import {
+  canRetry,
+  E_STATUS,
+  ENVIRONMENT,
+  ETA,
+  ZATCA,
+  type EInvoice,
+  type EInvoiceStatus,
+  type EtaInvoice,
+  type TaxSystem,
+} from './data';
 
 export function EStatusBadge({ status }: { status: EInvoiceStatus }) {
   const s = E_STATUS[status];
@@ -24,12 +34,17 @@ export function Problems({ list }: { list: Problem[] }) {
 }
 
 /** Saves the signed file. It is never opened as a page. */
-export async function downloadFile(id: string): Promise<void> {
-  const f = await api<{ name: string; xml: string }>(`/v1/e-invoicing/documents/${id}/file`);
-  const url = URL.createObjectURL(new Blob([f.xml], { type: 'application/xml' }));
+export async function downloadFile(system: TaxSystem, id: string): Promise<void> {
+  const f = await api<{ name: string; xml?: string; json?: string }>(
+    `${system.base}/documents/${id}/file`,
+  );
+  const type = system.file.toLowerCase();
+  const url = URL.createObjectURL(
+    new Blob([f.xml ?? f.json ?? ''], { type: `application/${type}` }),
+  );
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${f.name}.xml`;
+  a.download = `${f.name}.${type}`;
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -39,16 +54,21 @@ export function EInvoicePanel({
   eInvoice: e,
   onChanged,
 }: {
-  eInvoice: EInvoice | null | undefined;
+  eInvoice: EInvoice | EtaInvoice | null | undefined;
   onChanged: () => void;
 }) {
   const { access } = useSession();
   const { busy, error, notice, run } = useAction();
   if (!e) return null;
+  const system = e.authority ? ETA : ZATCA;
+  const zatca = e.authority ? null : e;
+  const built = zatca
+    ? zatca.simplified !== null
+    : e.status !== 'pending' && e.status !== 'blocked';
 
   async function retry(id: string) {
     const ok = await run(async () => {
-      await api(`/v1/e-invoicing/documents/${id}/retry`, { method: 'POST' });
+      await api(`${system.base}/documents/${id}/retry`, { method: 'POST' });
       return 'سيُعاد إرسالها خلال لحظات. حدّث الصفحة لمعرفة النتيجة.';
     });
     if (ok) onChanged();
@@ -60,24 +80,26 @@ export function EInvoicePanel({
       <div className="t-panel-h t-row">
         <b>الفاتورة الإلكترونية</b>
         <EStatusBadge status={e.status} />
-        {e.simplified === null ? null : (
-          <span className="t-muted">{e.simplified ? 'مبسطة' : 'ضريبية'}</span>
-        )}
-        {e.environment && e.environment !== 'production' ? (
-          <span className="t-badge is-warn">{ENVIRONMENT[e.environment]}</span>
+        {typeof zatca?.simplified === 'boolean' ? (
+          <span className="t-muted">{zatca.simplified ? 'مبسطة' : 'ضريبية'}</span>
+        ) : null}
+        {!zatca ? (
+          <span className="t-badge is-warn">بيئة تجريبية</span>
+        ) : zatca.environment && zatca.environment !== 'production' ? (
+          <span className="t-badge is-warn">{ENVIRONMENT[zatca.environment]}</span>
         ) : null}
         <div className="t-row t-push">
-          {e.simplified !== null && can(access, 'e_invoicing.documents.view') ? (
+          {built && can(access, 'e_invoicing.documents.view') ? (
             <button
               type="button"
               className="t-btn t-btn-ghost t-btn-sm"
               disabled={busy}
-              onClick={() => void run(() => downloadFile(e.id))}
+              onClick={() => void run(() => downloadFile(system, e.id))}
             >
-              تنزيل XML
+              تنزيل {system.file}
             </button>
           ) : null}
-          {canRetry(e.status) && can(access, 'e_invoicing.documents.send') ? (
+          {canRetry(e.status, e.problems) && can(access, 'e_invoicing.documents.send') ? (
             <button
               type="button"
               className="t-btn t-btn-secondary t-btn-sm"

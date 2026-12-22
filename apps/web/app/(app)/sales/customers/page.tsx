@@ -7,7 +7,7 @@ import {
   addressForm,
   EMPTY_ADDRESS,
 } from '../../../../components/e-invoicing/address-fields';
-import { ID_SCHEME } from '../../../../components/e-invoicing/data';
+import { ID_SCHEME, ID_SCHEME_EG } from '../../../../components/e-invoicing/data';
 import { ImportLink } from '../../../../components/import/import-link';
 import { MONEY } from '../../../../components/sales/amounts';
 import {
@@ -47,7 +47,11 @@ export default function CustomersPage() {
   const manage = can(access, 'sales.customers.manage');
   // A server that has not been redeployed yet refuses the fields it does not know.
   const addresses = access.eInvoicing !== undefined;
-  const saudi = Boolean(access.eInvoicing);
+  const schemes = !access.eInvoicing
+    ? null
+    : access.company.countryCode === 'EG'
+      ? ID_SCHEME_EG
+      : ID_SCHEME;
   const [q, setQ] = useState('');
   const [search, setSearch] = useState('');
   useEffect(() => {
@@ -304,7 +308,7 @@ export default function CustomersPage() {
                 })}
               </>
             ) : null}
-            {saudi ? (
+            {schemes ? (
               <>
                 <SelectField
                   label="هوية أخرى للفاتورة الإلكترونية"
@@ -318,7 +322,7 @@ export default function CustomersPage() {
                   }
                 >
                   <option value="">بدون</option>
-                  {Object.entries(ID_SCHEME).map(([k, v]) => (
+                  {Object.entries(schemes).map(([k, v]) => (
                     <option key={k} value={k}>
                       {v}
                     </option>

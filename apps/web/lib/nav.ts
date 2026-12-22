@@ -15,7 +15,7 @@ export interface Access {
   permissions: string[];
   modules: string[];
   subscription: { status: string; writable: boolean; trialEndsAt: string | null };
-  /** Null outside Saudi Arabia. Missing: the server is older than e-invoicing. */
+  /** Null outside Saudi Arabia and Egypt. Missing: the server is older than e-invoicing. */
   eInvoicing?: 'on' | 'test' | 'off' | null;
 }
 
@@ -40,8 +40,8 @@ export interface Screen {
   anyOf?: string[];
   /** The company must have this module switched on. */
   module?: string;
-  /** Only for companies that e-invoice with ZATCA. */
-  saudi?: boolean;
+  /** Only where e-invoicing with the tax authority exists (Saudi Arabia, Egypt). */
+  eInvoicing?: boolean;
   /** Extra words people may type in Ctrl K. */
   keywords?: string[];
   /** A "create" shortcut rather than a list. */
@@ -384,8 +384,8 @@ export const SCREENS: readonly Screen[] = [
     group: 'settings',
     anyOf: ['e_invoicing.documents.view'],
     module: 'e_invoicing',
-    saudi: true,
-    keywords: ['زاتكا', 'الهيئة', 'فاتورة', 'zatca', 'e-invoicing'],
+    eInvoicing: true,
+    keywords: ['زاتكا', 'الهيئة', 'المصلحة', 'فاتورة', 'zatca', 'eta', 'e-invoicing'],
   },
   {
     id: 'branches',
@@ -486,7 +486,7 @@ export const GROUPS: readonly Group[] = [
 export function canSee(screen: Screen, access: Access | null): boolean {
   if (screen.group === 'account') return true;
   if (!access) return false;
-  if (screen.saudi && !access.eInvoicing) return false;
+  if (screen.eInvoicing && !access.eInvoicing) return false;
   if (screen.module && !access.modules.includes(screen.module)) return false;
   if (screen.anyOf && !screen.anyOf.some((p) => access.permissions.includes(p))) return false;
   return true;

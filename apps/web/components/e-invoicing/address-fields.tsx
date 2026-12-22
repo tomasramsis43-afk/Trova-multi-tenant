@@ -1,5 +1,6 @@
 'use client';
 
+import { useSession } from '../../lib/session';
 import { Field } from '../ui';
 
 export interface AddressForm {
@@ -37,7 +38,12 @@ const FIELDS: [keyof AddressForm, string, number, boolean][] = [
   ['postalCode', 'الرمز البريدي', 20, true],
 ];
 
-/** The national address, part by part, as e-invoices need it. */
+const EGYPT: Partial<Record<keyof AddressForm, string>> = {
+  district: 'المدينة أو المنطقة',
+  city: 'المحافظة',
+};
+
+/** The address, part by part, as e-invoices need it. */
 export function AddressFields({
   value,
   onChange,
@@ -47,12 +53,14 @@ export function AddressFields({
   onChange: (patch: Partial<AddressForm>) => void;
   disabled?: boolean;
 }) {
+  const { access } = useSession();
+  const names = access.company.countryCode === 'EG' ? EGYPT : {};
   return (
     <>
       {FIELDS.map(([key, label, max, digits]) => (
         <Field
           key={key}
-          label={label}
+          label={names[key] ?? label}
           value={value[key]}
           maxLength={max}
           disabled={disabled}

@@ -1,17 +1,24 @@
+import type { TenantTx } from '@trova/db';
 import { Injectable, Logger } from '@nestjs/common';
 import { captureException } from '@sentry/nestjs';
 import { PrismaService } from '../database/prisma.service.js';
+import type { Provider } from './switch.js';
 
 export interface OutsideRequest {
   tenantId: string;
-  provider: string;
+  provider: Provider;
   /** What was asked for, in our own words. Shown in the call log. */
   operation: string;
   /** Our document number, so a person can find the call. */
   reference?: string;
   url: string;
+  /** POST unless said otherwise. */
+  method?: 'GET';
   headers: Record<string, string>;
-  body: unknown;
+  /** Sent as JSON. */
+  body?: unknown;
+  /** Sent as a web form instead of JSON. */
+  form?: Record<string, string>;
   /** Answers above 299 that are still an answer, not a refusal. */
   alsoOk?: number[];
 }
@@ -39,15 +46,27 @@ export class OutsideCallService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** Never call this inside a database transaction. */
-  async post(r: OutsideRequest): Promise<OutsideAnswer> {
+  async call(r: OutsideRequest): Promise<OutsideAnswer> {
     const started = Date.now();
     let status: number | null = null;
     let json: Record<string, unknown> | null = null;
     try {
       const res = await this.fetcher(r.url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...r.headers },
-        body: JSON.stringify(r.body),
+        method: r.method ?? 'POST',
+        headers: {
+          ...(r.method === 'GET'
+            ? {}
+            : {
+                'Content-Type': r.form ? 'application/x-www-form-urlencoded' : 'application/json',
+              }),
+          Accept: 'application/json',
+          ...r.headers,
+        },
+        body: r.form
+          ? new URLSearchParams(r.form).toString()
+          : r.body === undefined
+            ? undefined
+            : JSON.stringify(r.body),
         // Credentials must not follow a redirect to another address.
         redirect: 'manual',
         signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -81,6 +100,24 @@ export class OutsideCallService {
     }
     return { status, json: json ?? {} };
   }
+}
+
+/** The company's call log, newest first. */
+export async function recentCalls(tx: TenantTx, provider: Provider, limit: number) {
+  return tx.integrationCall.findMany({
+    where: { provider },
+    orderBy: [{ at: 'desc' }, { id: 'desc' }],
+    take: limit,
+    select: {
+      id: true,
+      operation: true,
+      reference: true,
+      httpStatus: true,
+      outcome: true,
+      durationMs: true,
+      at: true,
+    },
+  });
 }
 
 function parse(text: string): Record<string, unknown> | null {

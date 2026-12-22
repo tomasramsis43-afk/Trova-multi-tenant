@@ -134,7 +134,7 @@ function ExemptionOptions({ category }: { category: TaxCode['category'] }) {
 
 function TaxCodes() {
   const { access } = useSession();
-  const saudi = Boolean(access.eInvoicing);
+  const saudi = Boolean(access.eInvoicing) && access.company.countryCode === 'SA';
   const list = useLoad(() => api<TaxCode[]>('/v1/sales/tax-codes'), 'tax');
   const [adding, setAdding] = useState(false);
   const [toggling, setToggling] = useState<TaxCode | null>(null);

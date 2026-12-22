@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/api';
 import { useSession } from '../../lib/session';
-import type { EInvoice } from '../e-invoicing/data';
+import type { EInvoice, EtaInvoice } from '../e-invoicing/data';
 import { salesMessage } from './common';
 
 export interface Customer {
@@ -86,7 +86,7 @@ export interface Invoice {
   taxTotal: string;
   total: string;
   lines: DocLine[];
-  eInvoice?: EInvoice | null;
+  eInvoice?: EInvoice | EtaInvoice | null;
 }
 
 export interface Order extends Omit<Invoice, 'status' | 'dueDate'> {
@@ -119,7 +119,7 @@ export interface CreditNote {
   taxTotal: string;
   total: string;
   lines: { lineNo: number; invoiceLineNo: number; qty: string; net: string; tax: string }[];
-  eInvoice?: EInvoice | null;
+  eInvoice?: EInvoice | EtaInvoice | null;
 }
 
 export interface ReceiptRow {
