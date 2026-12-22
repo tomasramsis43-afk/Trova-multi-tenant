@@ -1,6 +1,6 @@
 'use client';
 
-import { sub } from '@trova/money';
+import { compare, sub } from '@trova/money';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
@@ -167,6 +167,14 @@ export default function CountPage() {
   }
   const uncounted = c.lines.filter((l) => l.countedQty === null).length;
   const dirty = Object.values(entries).some((e) => e.qty || e.unitCost);
+  // A surplus with no cost would enter the books for nothing.
+  const free = c.lines.filter(
+    (l) =>
+      l.countedQty !== null &&
+      compare(l.countedQty, l.bookQty) > 0 &&
+      compare(l.unitCost, '0') === 0,
+  ).length;
+  const freeWarning = `${free} سطرًا فيه زيادة بلا تكلفة، وستُضاف للمخزون بقيمة صفر. اكتب التكلفة واحفظ العدّ.`;
 
   async function send(lines: SendLine[]): Promise<boolean> {
     setBusy(true);
@@ -281,6 +289,7 @@ export default function CountPage() {
       {editable && uncounted > 0 ? (
         <p className="t-muted">متبقٍ {uncounted} سطرًا بلا عدّ. أدخل 0 لما لم تجده.</p>
       ) : null}
+      {editable && free > 0 ? <Alert tone="warn" title={freeWarning} /> : null}
       <section className="t-panel">
         <div className="t-panel-h">
           <input
@@ -401,6 +410,7 @@ export default function CountPage() {
           onConfirm={() => void finish('complete')}
         >
           سيُقفل الجرد وتُنشأ مسودة تسوية بالفروق. لا يمكن تعديل العدّ بعدها.
+          {free > 0 ? <span className="t-error">{freeWarning}</span> : null}
         </Confirm>
       ) : null}
       {asking === 'cancel' ? (
