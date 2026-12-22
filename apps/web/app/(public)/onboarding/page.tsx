@@ -2,9 +2,12 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
+import { AppPicker } from '../../../components/apps/app-picker';
+import { IndustryPicker } from '../../../components/apps/industry-picker';
 import { AuthCard } from '../../../components/auth-card';
 import { Alert, Field, Loading, SubmitButton } from '../../../components/ui';
 import { api, ApiError } from '../../../lib/api';
+import { appName, industryOf, presetOf, READY } from '../../../lib/apps';
 import { messageFor } from '../../../lib/errors';
 import { loginPath, type Me } from '../../../lib/session';
 
@@ -21,6 +24,9 @@ export default function OnboardingPage() {
   const [country, setCountry] = useState<'SA' | 'EG'>('SA');
   const [vatNumber, setVatNumber] = useState('');
   const [crNumber, setCrNumber] = useState('');
+  const [step, setStep] = useState<'company' | 'apps'>('company');
+  const [sector, setSector] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(READY.map((a) => a.key)));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -45,12 +51,19 @@ export default function OnboardingPage() {
     }
   }
 
-  async function submit(e: FormEvent) {
+  function toApps(e: FormEvent) {
     e.preventDefault();
     if (legalName.trim().length < 2) {
       setError('اكتب الاسم القانوني للشركة كما في السجل التجاري.');
       return;
     }
+    setError(null);
+    setStep('apps');
+    window.scrollTo?.(0, 0);
+  }
+
+  async function create(e: FormEvent) {
+    e.preventDefault();
     setBusy(true);
     setError(null);
     try {
@@ -62,6 +75,8 @@ export default function OnboardingPage() {
           ...(tradeName.trim() ? { tradeName: tradeName.trim() } : {}),
           ...(vatNumber.trim() ? { vatNumber: vatNumber.trim() } : {}),
           ...(crNumber.trim() ? { crNumber: crNumber.trim() } : {}),
+          ...(sector ? { sector } : {}),
+          modules: [...picked],
         },
       });
       router.replace('/');
@@ -79,13 +94,59 @@ export default function OnboardingPage() {
     );
   }
 
+  if (step === 'apps') {
+    const later = industryOf(sector)?.later ?? [];
+    return (
+      <AuthCard
+        wide="xl"
+        title="ما نشاط شركتك؟"
+        subtitle="نختار لك الأقسام المناسبة، وتقدر تغيّرها طوال فترة التجربة."
+      >
+        {error ? <Alert tone="bad" title={error} /> : null}
+        <form onSubmit={create} noValidate>
+          <IndustryPicker
+            value={sector}
+            disabled={busy}
+            onPick={(i) => {
+              setSector(i.key);
+              setPicked(presetOf(i));
+            }}
+          />
+          <div>
+            <h2 style={{ fontSize: 'var(--fs-18)', margin: 0 }}>الأقسام</h2>
+            <p className="t-hint">
+              {sector
+                ? 'فعّلنا الأقسام المناسبة لنشاطك. عدّلها كما تحب.'
+                : 'كل الأقسام الجاهزة مفعّلة. اختر نشاطك لنكتفي بما يناسبه.'}
+              {later.length > 0
+                ? ` ويناسب نشاطك وسيتاح لاحقًا: ${later.map(appName).join('، ')}.`
+                : ''}
+            </p>
+          </div>
+          <AppPicker picked={picked} onChange={setPicked} disabled={busy} />
+          <div className="t-row">
+            <SubmitButton busy={busy}>إنشاء الشركة</SubmitButton>
+            <button
+              type="button"
+              className="t-btn t-btn-secondary t-btn-lg"
+              onClick={() => setStep('company')}
+              disabled={busy}
+            >
+              رجوع
+            </button>
+          </div>
+        </form>
+      </AuthCard>
+    );
+  }
+
   const countryHint = COUNTRIES.find((c) => c.code === country)!.hint;
 
   return (
     <AuthCard
       wide
       title={me.companies.length ? 'اختر شركة أو أنشئ شركة جديدة' : 'أنشئ شركتك'}
-      subtitle="تبدأ فترة تجربة مجانية لمدة 14 يومًا لكل الوحدات."
+      subtitle="تبدأ فترة تجربة مجانية لمدة 14 يومًا."
     >
       {error ? <Alert tone="bad" title={error} /> : null}
       {me.companies.length ? (
@@ -105,7 +166,7 @@ export default function OnboardingPage() {
           ))}
         </div>
       ) : null}
-      <form onSubmit={submit} noValidate>
+      <form onSubmit={toApps} noValidate>
         <Field
           label="الاسم القانوني للشركة"
           required
@@ -150,7 +211,7 @@ export default function OnboardingPage() {
             onChange={(e) => setCrNumber(e.target.value)}
           />
         </div>
-        <SubmitButton busy={busy}>إنشاء الشركة</SubmitButton>
+        <SubmitButton busy={busy}>التالي: اختيار الأقسام</SubmitButton>
       </form>
     </AuthCard>
   );

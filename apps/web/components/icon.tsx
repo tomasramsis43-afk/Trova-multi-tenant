@@ -25,6 +25,19 @@ const PATHS = {
   sales: 'M3 17l6-6 4 4 8-8M15 7h6v6',
   purchases: 'M3 4h2l2.4 11h10.2L20 7H6M9 20h.01M17 20h.01',
   help: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01',
+  invoice: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
+  till: 'M5 10V4h9v6M3 10h18v10H3zM3 15h18M10 18h4M17 6v4',
+  contacts: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M19 8v6M16 11h6',
+  meal: 'M6 3v18M3 3v5a3 3 0 0 0 6 0V3M18 21V3c-3 1-4 4-4 7v3h4',
+  factory: 'M3 21V10l6 4v-4l6 4V4h6v17zM8 17h.01M12 17h.01M16 17h.01',
+  wrench: 'M15 3a6 6 0 0 0-5.6 8L3 17.4 6.6 21l6.4-6.4A6 6 0 0 0 21 9l-4 2-4-4z',
+  badge: 'M5 5h14v16H5zM10 5V3h4v2M12 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8.5 18a3.5 3.5 0 0 1 7 0',
+  wallet: 'M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 7l12-4v4M21 12h-5v3h5',
+  board: 'M3 4h18v16H3zM9 4v16M15 4v16M5.5 8h1M11.5 8h1M11.5 12h1M17.5 8h1',
+  globe:
+    'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM2 12h20M12 2c5 5.5 5 14.5 0 20M12 2c-5 5.5-5 14.5 0 20',
+  shop: 'M4 10v11h16V10M3 10l2-6h14l2 6zM9 21v-6h6v6',
+  megaphone: 'M3 10v5h4l11 5V5L7 10zM7 15l1.5 6h3M21 11v3',
   inventory: 'M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8',
 } as const;
 

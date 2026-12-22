@@ -7,6 +7,7 @@ import { Denied, EventsTable, StatusBadge, usePanel } from '../../../../componen
 import { SubscriptionDialog } from '../../../../components/platform/subscription-dialog';
 import { Alert, Empty, Loading } from '../../../../components/ui';
 import { formatDate } from '../../../../lib/format';
+import { industryOf } from '../../../../lib/apps';
 import { MODULE_NAME, SUBSCRIPTION_ACTION } from '../../../../lib/labels';
 import { actionsFor, COUNTRY, type CompanyDetail, type SubAction } from '../../../../lib/platform';
 
@@ -33,7 +34,7 @@ export default function CompanyPage() {
     ['الدولة', COUNTRY[c.countryCode] ?? c.countryCode],
     ['الرقم الضريبي', c.vatNumber],
     ['السجل التجاري', c.crNumber],
-    ['النشاط', c.sector],
+    ['النشاط', industryOf(c.sector)?.name ?? c.sector],
     ['تاريخ التسجيل', formatDate(c.createdAt)],
     ['بريد المالك', c.ownerEmails.join('، ')],
     ['الوحدات', c.modules.map((m) => MODULE_NAME[m] ?? m).join('، ')],

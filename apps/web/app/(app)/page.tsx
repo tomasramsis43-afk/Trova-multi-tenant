@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Icon } from '../../components/icon';
 import { Empty, Loading } from '../../components/ui';
 import { api } from '../../lib/api';
+import { isOn, READY } from '../../lib/apps';
 import { currencyLabel, daysText, daysUntil, formatDate, formatDateTime } from '../../lib/format';
 import { safeNext, visibleScreens } from '../../lib/nav';
 import { useSession } from '../../lib/session';
@@ -58,11 +59,11 @@ export default function HomePage() {
           </span>
         </div>
         <div className="t-stat">
-          <span className="t-stat-l">الوحدات المفعّلة</span>
+          <span className="t-stat-l">الأقسام المفعّلة</span>
           <span className="t-stat-v">
-            <span className="t-num">{access.modules.length}</span>
+            <span className="t-num">{READY.filter((a) => isOn(a, access.modules)).length}</span>
           </span>
-          <span className="t-stat-n">من 8 وحدات</span>
+          <span className="t-stat-n">من {READY.length} أقسام متاحة</span>
         </div>
         <div className="t-stat">
           <span className="t-stat-l">شركاتك</span>

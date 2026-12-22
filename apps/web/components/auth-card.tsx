@@ -10,10 +10,13 @@ export function AuthCard({
   title: string;
   subtitle?: ReactNode;
   children: ReactNode;
-  wide?: boolean;
+  wide?: boolean | 'xl';
 }) {
   return (
-    <section className="t-auth-card" style={wide ? { width: 'min(560px, 100%)' } : undefined}>
+    <section
+      className="t-auth-card"
+      style={wide ? { width: `min(${wide === 'xl' ? 960 : 560}px, 100%)` } : undefined}
+    >
       <div className="t-auth-head">
         <Logo />
         <h1>{title}</h1>
