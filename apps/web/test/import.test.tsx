@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { strToU8, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const nav = vi.hoisted(() => ({ params: new URLSearchParams() }));
@@ -56,6 +56,16 @@ describe('xlsx', () => {
     const rows = file.read('الأصناف');
     expect(rows.map((r) => r.cells)).toEqual(templateRows(type));
     expect(Object.keys(autoMap(type, rows[0]!.cells))).toHaveLength(type.fields.length);
+  });
+
+  it('writes amounts as numbers and keeps codes as text', () => {
+    const bytes = writeXlsx('س', [
+      ['الرقم', 'الصافي'],
+      ['007', { amount: '-1234.50' }],
+    ]);
+    const xml = strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']!);
+    expect(xml).toContain('<c r="B2" s="3"><v>-1234.50</v></c>');
+    expect(openTable(bytes).read('س')[1]!.cells).toEqual(['007', '-1234.5']);
   });
 
   it('reads shared strings, dates, long numbers, gaps and skips hidden sheets', () => {

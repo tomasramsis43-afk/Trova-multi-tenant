@@ -10,6 +10,7 @@ import { ApprovalsModule } from './approvals/approvals.module.js';
 import { AccountingModule } from './accounting/accounting.module.js';
 import { ImportsModule } from './imports/imports.module.js';
 import { CrmModule } from './crm/crm.module.js';
+import { HrModule } from './hr/hr.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
 import { EInvoicingModule } from './e-invoicing/e-invoicing.module.js';
 import { FixedAssetsModule } from './fixed-assets/fixed-assets.module.js';
@@ -39,6 +40,7 @@ export class AppModule {
         PosModule,
         EInvoicingModule,
         FixedAssetsModule,
+        HrModule,
         ImportsModule,
         SupportModule,
         PlatformModule,

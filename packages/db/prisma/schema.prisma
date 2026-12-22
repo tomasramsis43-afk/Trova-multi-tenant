@@ -2090,3 +2090,305 @@ model CrmActivity {
   @@index([tenantId, leadId])
   @@map("crm_activities")
 }
+
+// ---------- HR and payroll ----------
+
+enum ContractType {
+  open
+  fixed
+}
+
+enum EndReason {
+  resignation
+  employer
+  contract_end
+  force_majeure
+  for_cause
+  retirement
+  death
+}
+
+enum LeaveType {
+  annual
+  sick
+  maternity
+  other_paid
+  unpaid
+}
+
+enum InsuranceScheme {
+  none
+  sa_old
+  sa_new
+  sa_expat
+  eg
+}
+
+enum PayMethod {
+  bank
+  cash
+}
+
+enum PayrollKind {
+  monthly
+  settlement
+}
+
+enum PayrollStatus {
+  draft
+  pending_approval
+  posted
+  reversed
+}
+
+enum PayrollSide {
+  earning
+  deduction
+  employer
+}
+
+model Employee {
+  id               String       @id @default(uuid(7)) @db.Uuid
+  tenantId         String       @map("tenant_id") @db.Uuid
+  branchId         String       @map("branch_id") @db.Uuid
+  costCenterId     String?      @map("cost_center_id") @db.Uuid
+  code             String
+  nameAr           String       @map("name_ar")
+  nameEn           String?      @map("name_en")
+  nationalId       String?      @map("national_id")
+  nationality      String?      @db.Char(2)
+  birthDate        DateTime?    @map("birth_date") @db.Date
+  phone            String?
+  email            String?
+  jobTitle         String?      @map("job_title")
+  department       String?
+  hireDate         DateTime     @map("hire_date") @db.Date
+  contractType     ContractType @default(open) @map("contract_type")
+  contractEnd      DateTime?    @map("contract_end") @db.Date
+  /// The last day of work. Set when the employment is ended, which may be ahead of time.
+  endDate          DateTime?    @map("end_date") @db.Date
+  endReason        EndReason?   @map("end_reason")
+  /// Null: what the law of the company's country gives for the length of service.
+  annualLeaveDays  Int?         @map("annual_leave_days")
+  /// Leave owed on opening_leave_date, for people hired before the company used the program.
+  openingLeaveDays Decimal      @default(0) @map("opening_leave_days") @db.Decimal(7, 2)
+  openingLeaveDate DateTime?    @map("opening_leave_date") @db.Date
+  notes            String?
+  createdBy        String       @map("created_by") @db.Uuid
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  pay      EmployeePay?
+  leaves   EmployeeLeave[]
+  salaries EmployeeSalary[]
+  loans    EmployeeLoan[]
+  slips    PayrollSlip[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId, branchId])
+  @@map("employees")
+}
+
+model EmployeeLeave {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  employeeId String    @map("employee_id") @db.Uuid
+  type       LeaveType
+  startDate  DateTime  @map("start_date") @db.Date
+  endDate    DateTime  @map("end_date") @db.Date
+  /// What comes off the balance; the calendar days unless the law leaves some out.
+  days       Decimal   @db.Decimal(7, 2)
+  /// Share of the wage still paid. Null on Saudi sick leave: the law's steps decide.
+  payPercent Int?      @map("pay_percent")
+  notes      String?
+  createdBy  String    @map("created_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  employee Employee @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "employee_leaves_employee_fkey")
+
+  @@index([tenantId, employeeId, startDate])
+  @@map("employee_leaves")
+}
+
+model EmployeePay {
+  employeeId         String          @id @map("employee_id") @db.Uuid
+  tenantId           String          @map("tenant_id") @db.Uuid
+  insuranceScheme    InsuranceScheme @default(none) @map("insurance_scheme")
+  /// The wage registered with social insurance. Null: worked out from the salary.
+  insuredWage        Decimal?        @map("insured_wage") @db.Decimal(20, 6)
+  /// Egypt: the personal exemption is half as much again for a disability or caring for one.
+  raisedTaxExemption Boolean         @default(false) @map("raised_tax_exemption")
+  payMethod          PayMethod       @default(bank) @map("pay_method")
+  bankName           String?         @map("bank_name")
+  iban               String?
+
+  employee Employee @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "employee_pay_employee_fkey")
+
+  @@unique([tenantId, employeeId])
+  @@map("employee_pay")
+}
+
+model EmployeeSalary {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  employeeId    String   @map("employee_id") @db.Uuid
+  effectiveFrom DateTime @map("effective_from") @db.Date
+  basic         Decimal  @db.Decimal(20, 6)
+  housing       Decimal  @default(0) @db.Decimal(20, 6)
+  transport     Decimal  @default(0) @db.Decimal(20, 6)
+  other         Decimal  @default(0) @db.Decimal(20, 6)
+  createdBy     String   @map("created_by") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  employee Employee @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "employee_salaries_employee_fkey")
+
+  @@unique([tenantId, employeeId, effectiveFrom])
+  @@map("employee_salaries")
+}
+
+model EmployeeLoan {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  tenantId          String   @map("tenant_id") @db.Uuid
+  employeeId        String   @map("employee_id") @db.Uuid
+  date              DateTime @db.Date
+  amount            Decimal  @db.Decimal(20, 6)
+  installment       Decimal  @db.Decimal(20, 6)
+  /// First day of the first month an installment is taken in.
+  startMonth        DateTime @map("start_month") @db.Date
+  memo              String?
+  advancesAccountId String   @map("advances_account_id") @db.Uuid
+  journalEntryId    String   @map("journal_entry_id") @db.Uuid
+  reversalEntryId   String?  @map("reversal_entry_id") @db.Uuid
+  createdBy         String   @map("created_by") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  employee   Employee          @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "employee_loans_employee_fkey")
+  repayments PayrollSlipItem[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, employeeId])
+  @@map("employee_loans")
+}
+
+model PayrollSettings {
+  tenantId              String  @id @map("tenant_id") @db.Uuid
+  salaryExpenseId       String  @map("salary_expense_id") @db.Uuid
+  insuranceExpenseId    String  @map("insurance_expense_id") @db.Uuid
+  endOfServiceExpenseId String  @map("end_of_service_expense_id") @db.Uuid
+  salariesPayableId     String  @map("salaries_payable_id") @db.Uuid
+  insurancePayableId    String  @map("insurance_payable_id") @db.Uuid
+  /// Only where wages are taxed.
+  taxPayableId          String? @map("tax_payable_id") @db.Uuid
+  advancesId            String  @map("advances_id") @db.Uuid
+
+  @@map("payroll_settings")
+}
+
+model PayrollRun {
+  id               String        @id @default(uuid(7)) @db.Uuid
+  tenantId         String        @map("tenant_id") @db.Uuid
+  branchId         String        @map("branch_id") @db.Uuid
+  kind             PayrollKind   @default(monthly)
+  number           String?
+  month            DateTime      @db.Date
+  /// The day the entry is posted on.
+  date             DateTime      @db.Date
+  status           PayrollStatus @default(draft)
+  payableAccountId String?       @map("payable_account_id") @db.Uuid
+  journalEntryId   String?       @map("journal_entry_id") @db.Uuid
+  reversalEntryId  String?       @map("reversal_entry_id") @db.Uuid
+  reversalReason   String?       @map("reversal_reason")
+  postedBy         String?       @map("posted_by") @db.Uuid
+  postedAt         DateTime?     @map("posted_at") @db.Timestamptz(6)
+  createdBy        String        @map("created_by") @db.Uuid
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  slips    PayrollSlip[]
+  payments PayrollPayment[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, month])
+  @@map("payroll_runs")
+}
+
+model PayrollPayment {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  runId           String   @map("run_id") @db.Uuid
+  date            DateTime @db.Date
+  accountId       String   @map("account_id") @db.Uuid
+  amount          Decimal  @db.Decimal(20, 6)
+  journalEntryId  String   @map("journal_entry_id") @db.Uuid
+  reversalEntryId String?  @map("reversal_entry_id") @db.Uuid
+  createdBy       String   @map("created_by") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  run PayrollRun @relation(fields: [tenantId, runId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "payroll_payments_run_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, runId])
+  @@map("payroll_payments")
+}
+
+model PayrollSlip {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  runId         String   @map("run_id") @db.Uuid
+  employeeId    String   @map("employee_id") @db.Uuid
+  month         DateTime @db.Date
+  /// False once its run is reversed, so the month can be paid again.
+  live          Boolean  @default(true)
+  /// What a person types in for the month.
+  absenceDays   Decimal  @default(0) @map("absence_days") @db.Decimal(5, 2)
+  overtimeHours Decimal  @default(0) @map("overtime_hours") @db.Decimal(6, 2)
+  nightHours    Decimal  @default(0) @map("night_hours") @db.Decimal(6, 2)
+  bonus         Decimal  @default(0) @db.Decimal(20, 6)
+  penalty       Decimal  @default(0) @db.Decimal(20, 6)
+  note          String?
+  /// Null: the usual rule for a month someone joins or leaves in.
+  insuranceDue  Boolean? @map("insurance_due")
+  /// Final settlement only. Null: worked out.
+  endOfService  Decimal? @map("end_of_service") @db.Decimal(20, 6)
+  leaveDays     Decimal? @map("leave_days") @db.Decimal(7, 2)
+  /// What the calculation gave.
+  costCenterId  String?  @map("cost_center_id") @db.Uuid
+  gross         Decimal  @db.Decimal(20, 6)
+  deductions    Decimal  @db.Decimal(20, 6)
+  net           Decimal  @db.Decimal(20, 6)
+  employerCost  Decimal  @map("employer_cost") @db.Decimal(20, 6)
+  /// Egypt: the month's taxable income and 30-day-month days, which later months add up.
+  taxable       Decimal  @default(0) @db.Decimal(20, 6)
+  taxDays       Int      @default(0) @map("tax_days")
+  warnings      String[] @default([])
+  paymentId     String?  @map("payment_id") @db.Uuid
+
+  run      PayrollRun        @relation(fields: [tenantId, runId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "payroll_slips_run_fkey")
+  employee Employee          @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "payroll_slips_employee_fkey")
+  items    PayrollSlipItem[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, runId])
+  @@index([tenantId, employeeId, month])
+  @@map("payroll_slips")
+}
+
+model PayrollSlipItem {
+  id       String      @id @default(uuid(7)) @db.Uuid
+  tenantId String      @map("tenant_id") @db.Uuid
+  slipId   String      @map("slip_id") @db.Uuid
+  lineNo   Int         @map("line_no")
+  side     PayrollSide
+  kind     String
+  quantity Decimal?    @db.Decimal(10, 2)
+  /// Negative only when tax taken earlier in the year comes back.
+  amount   Decimal     @db.Decimal(20, 6)
+  loanId   String?     @map("loan_id") @db.Uuid
+
+  slip PayrollSlip   @relation(fields: [tenantId, slipId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "payroll_slip_items_slip_fkey")
+  loan EmployeeLoan? @relation(fields: [tenantId, loanId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "payroll_slip_items_loan_fkey")
+
+  @@index([tenantId, slipId])
+  @@index([tenantId, loanId])
+  @@map("payroll_slip_items")
+}

@@ -26,6 +26,7 @@ export type GroupId =
   | 'purchases'
   | 'inventory'
   | 'assets'
+  | 'people'
   | 'accounting'
   | 'approvals'
   | 'settings'
@@ -321,6 +322,51 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['إهلاك', 'depreciation'],
   },
   {
+    id: 'employees',
+    title: 'الموظفون',
+    href: '/hr',
+    group: 'people',
+    anyOf: ['hr.employees.view'],
+    module: 'hr',
+    keywords: ['موظف', 'عامل', 'employees', 'hr'],
+  },
+  {
+    id: 'leaves',
+    title: 'الإجازات',
+    href: '/hr/leaves',
+    group: 'people',
+    anyOf: ['hr.employees.view'],
+    module: 'hr',
+    keywords: ['إجازة', 'غياب', 'مرضي', 'leave'],
+  },
+  {
+    id: 'payroll',
+    title: 'مسيرات الرواتب',
+    href: '/payroll',
+    group: 'people',
+    anyOf: ['payroll.runs.view'],
+    module: 'payroll',
+    keywords: ['راتب', 'مرتبات', 'مسير', 'قسيمة', 'payroll', 'salary'],
+  },
+  {
+    id: 'payroll-employees',
+    title: 'الأجور والسلف',
+    href: '/payroll/employees',
+    group: 'people',
+    anyOf: ['payroll.runs.view'],
+    module: 'payroll',
+    keywords: ['سلفة', 'أجر', 'تأمينات', 'تصفية', 'نهاية الخدمة', 'loan'],
+  },
+  {
+    id: 'payroll-settings',
+    title: 'حسابات الرواتب',
+    href: '/payroll/settings',
+    group: 'people',
+    anyOf: ['payroll.settings.manage'],
+    module: 'payroll',
+    keywords: ['إعدادات الرواتب', 'payroll settings'],
+  },
+  {
     id: 'accounts',
     title: 'دليل الحسابات',
     href: '/accounting/accounts',
@@ -494,20 +540,19 @@ export interface Group {
   id: GroupId;
   title: string;
   hint: string;
-  /** Alt + number opens the group's panel. */
-  key: string;
 }
 
 export const GROUPS: readonly Group[] = [
-  { id: 'home', title: 'الرئيسية', hint: '', key: 'Alt 1' },
-  { id: 'pos', title: 'نقطة البيع', hint: 'الكاشير والأجهزة', key: 'Alt 2' },
-  { id: 'sales', title: 'المبيعات', hint: 'العملاء والفواتير والتحصيل', key: 'Alt 3' },
-  { id: 'purchases', title: 'المشتريات', hint: 'الموردون والفواتير والمدفوعات', key: 'Alt 4' },
-  { id: 'inventory', title: 'المخزون', hint: 'الأصناف والأرصدة والجرد', key: 'Alt 5' },
-  { id: 'accounting', title: 'المحاسبة', hint: 'القيود والتقارير المالية', key: 'Alt 6' },
-  { id: 'assets', title: 'الأصول', hint: 'الأصول الثابتة والإهلاك', key: 'Alt 7' },
-  { id: 'approvals', title: 'الموافقات', hint: 'المستندات بانتظار قرارك والتفويض', key: 'Alt 8' },
-  { id: 'settings', title: 'الإعدادات', hint: 'الشركة والمستخدمون والاشتراك', key: 'Alt 9' },
+  { id: 'home', title: 'الرئيسية', hint: '' },
+  { id: 'pos', title: 'نقطة البيع', hint: 'الكاشير والأجهزة' },
+  { id: 'sales', title: 'المبيعات', hint: 'العملاء والفواتير والتحصيل' },
+  { id: 'purchases', title: 'المشتريات', hint: 'الموردون والفواتير والمدفوعات' },
+  { id: 'inventory', title: 'المخزون', hint: 'الأصناف والأرصدة والجرد' },
+  { id: 'accounting', title: 'المحاسبة', hint: 'القيود والتقارير المالية' },
+  { id: 'assets', title: 'الأصول', hint: 'الأصول الثابتة والإهلاك' },
+  { id: 'people', title: 'الموظفون', hint: 'الملفات والإجازات والرواتب' },
+  { id: 'approvals', title: 'الموافقات', hint: 'المستندات بانتظار قرارك والتفويض' },
+  { id: 'settings', title: 'الإعدادات', hint: 'الشركة والمستخدمون والاشتراك' },
 ];
 
 export function canSee(screen: Screen, access: Access | null): boolean {
@@ -527,6 +572,8 @@ export function visibleScreens(
 }
 
 export interface DockGroup extends Group {
+  /** Alt + digit opens the group's panel: its place in this user's dock, 0 for the tenth. */
+  digit: string;
   screens: Screen[];
 }
 
@@ -536,9 +583,9 @@ export function dockGroups(
   screens: readonly Screen[] = SCREENS,
 ): DockGroup[] {
   const visible = visibleScreens(access, screens);
-  return GROUPS.map((g) => ({ ...g, screens: visible.filter((s) => s.group === g.id) })).filter(
-    (g) => g.id === 'home' || g.screens.length > 0,
-  );
+  return GROUPS.map((g) => ({ ...g, screens: visible.filter((s) => s.group === g.id) }))
+    .filter((g) => g.id === 'home' || g.screens.length > 0)
+    .map((g, i) => ({ ...g, digit: String((i + 1) % 10) }));
 }
 
 /** Folds Arabic spelling variants and case so a search matches what people type. */

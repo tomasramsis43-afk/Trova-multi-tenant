@@ -157,7 +157,7 @@
 | المرحلة | المحتوى | الحالة |
 |---|---|---|
 | **1** شاشة الاختيار | الأقسام في مجموعات بأيقونات، واختيار النشاط يفتح الأقسام المناسبة له، والأقسام اللي لسه ما اتبنتش تظهر «قريبًا» | ✅ اندمجت (#74) |
-| **2** العملاء والموظفون والمشاريع | العملاء المحتملون (CRM)، ثم الموظفون والرواتب، ثم المشاريع | ⏳ CRM ✅ (#76)، والجاي الموظفون والرواتب |
+| **2** العملاء والموظفون والمشاريع | العملاء المحتملون (CRM)، ثم الموظفون والرواتب، ثم المشاريع | ⏳ CRM ✅ (#76)، والموظفون والرواتب ✅، والجاي المشاريع |
 | **3** التشغيل | المطاعم، والتصنيع، والصيانة | لم تبدأ |
 | **4** الموقع والتسويق | الموقع، والمتجر الإلكتروني، والتسويق | لم تبدأ |
 
@@ -193,6 +193,7 @@
 | المصادقة والصلاحيات وتعدد الشركات | [`docs/AUTHENTICATION.md`](docs/AUTHENTICATION.md)، [`docs/AUTHORIZATION.md`](docs/AUTHORIZATION.md)، [`docs/MULTI_TENANCY.md`](docs/MULTI_TENANCY.md) |
 | المحاسبة والمخزون | [`docs/ACCOUNTING_RULES.md`](docs/ACCOUNTING_RULES.md)، [`docs/INVENTORY_RULES.md`](docs/INVENTORY_RULES.md) |
 | الاشتراكات والدفع ولوحة المالك | [`docs/SUBSCRIPTIONS.md`](docs/SUBSCRIPTIONS.md)، [`docs/PAYMENT_SYSTEM.md`](docs/PAYMENT_SYSTEM.md)، [`docs/OWNER_PANEL.md`](docs/OWNER_PANEL.md) |
+| قواعد الرواتب ومصادرها | [`docs/PAYROLL_RULES.md`](docs/PAYROLL_RULES.md) |
 | الموافقات | [`docs/APPROVALS.md`](docs/APPROVALS.md) |
 | POS بدون إنترنت | [`docs/POS_OFFLINE.md`](docs/POS_OFFLINE.md) |
 | التصميم | [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) |

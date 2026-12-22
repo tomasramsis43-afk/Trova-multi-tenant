@@ -6,6 +6,10 @@
   background: #fff;
 }
 @media print {
+  /* The page below a short document is painted by <html>, which carries the app's grey. */
+  html:has(> body > .print-portal) {
+    background: #fff;
+  }
   body:has(> .print-portal) {
     margin: 0;
     background: #fff;
@@ -22,6 +26,9 @@
 .a4 {
   font-size: 10.5pt;
   line-height: 1.5;
+}
+.a4-page:not(:last-child) {
+  break-after: page;
 }
 .a4-head,
 .a4-parties {

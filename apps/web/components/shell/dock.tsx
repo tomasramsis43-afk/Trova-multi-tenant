@@ -21,6 +21,7 @@ const GROUP_ICON: Record<GroupId, IconName> = {
   purchases: 'purchases',
   inventory: 'inventory',
   assets: 'building',
+  people: 'badge',
   accounting: 'accounting',
   approvals: 'approvals',
   settings: 'settings',
@@ -52,8 +53,8 @@ export function Dock({ badges }: { badges: Partial<Record<GroupId, number>> }) {
         setCmd((v) => !v);
         return;
       }
-      if (e.altKey && /^[1-9]$/.test(e.key)) {
-        const g = groups[Number(e.key) - 1];
+      if (e.altKey && /^\d$/.test(e.key)) {
+        const g = groups.find((x) => x.digit === e.key);
         if (g) {
           e.preventDefault();
           setOpen((v) => (g.id === 'home' ? null : v === g.id ? null : g.id));
@@ -194,7 +195,7 @@ function GroupPanel({ group, onClose }: { group: DockGroup; onClose: () => void 
             {group.hint}
           </span>
         ) : null}
-        <span className="t-kbd t-push">{group.key}</span>
+        <span className="t-kbd t-push">Alt {group.digit}</span>
         <button
           className="t-btn t-btn-ghost t-btn-icon t-btn-sm"
           type="button"

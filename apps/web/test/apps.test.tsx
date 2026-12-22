@@ -103,7 +103,17 @@ describe('the catalogue', () => {
     expect([...on.next].sort()).toEqual(['accounting', 'inventory', 'pos', 'sales']);
     expect(on.also.sort()).toEqual(['accounting', 'inventory', 'sales']);
     const off = toggleApp(new Set(ALL), 'inventory');
-    expect([...off.next].sort()).toEqual(['accounting', 'approvals', 'crm', 'fixed_assets']);
+    expect([...off.next].sort()).toEqual([
+      'accounting',
+      'approvals',
+      'crm',
+      'fixed_assets',
+      'hr',
+      'payroll',
+    ]);
+    const pay = toggleApp(new Set(), 'payroll');
+    expect([...pay.next].sort()).toEqual(['accounting', 'hr', 'payroll']);
+    expect([...toggleApp(pay.next, 'hr').next]).toEqual(['accounting']);
   });
 });
 
@@ -131,7 +141,16 @@ describe('choosing apps in settings', () => {
     await waitFor(() => expect(sent('PUT')).toHaveLength(1));
     expect(sent('PATCH')[0]!.body).toEqual({ sector: 'pharmacy' });
     expect(modulesOf(sent('PUT')[0]!.body)).toEqual(
-      ['accounting', 'approvals', 'e_invoicing', 'inventory', 'pos', 'purchases', 'sales'].sort(),
+      [
+        'accounting',
+        'approvals',
+        'e_invoicing',
+        'hr',
+        'inventory',
+        'pos',
+        'purchases',
+        'sales',
+      ].sort(),
     );
     expect(await screen.findByText('حُفظت التغييرات.')).toBeTruthy();
   });

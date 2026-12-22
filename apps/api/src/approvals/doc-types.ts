@@ -34,6 +34,7 @@ export const DOC_TYPES: readonly DocTypeDef[] = [
     nameAr: 'تسوية مخزون',
     nameEn: 'Stock adjustment',
   },
+  { key: 'payroll.run', module: 'payroll', nameAr: 'مسير رواتب', nameEn: 'Payroll' },
   {
     key: 'fixed_assets.disposal',
     module: 'fixed_assets',

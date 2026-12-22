@@ -11,7 +11,9 @@ import { useSession } from '../../../lib/session';
 import type { ApprovalDetail, ApprovalRequest } from '../../../lib/types';
 
 function docLink(r: ApprovalRequest): string | null {
-  return r.docType === 'accounting.journal' ? `/accounting/journal/${r.docId}` : null;
+  if (r.docType === 'accounting.journal') return `/accounting/journal/${r.docId}`;
+  if (r.docType === 'payroll.run') return `/payroll/runs/${r.docId}`;
+  return null;
 }
 
 export default function ApprovalsPage() {

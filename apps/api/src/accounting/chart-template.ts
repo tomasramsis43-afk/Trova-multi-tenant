@@ -249,6 +249,13 @@ const BY_COUNTRY: Record<string, TemplateAccount[]> = {
       type: 'liability',
     },
     {
+      code: '2108',
+      parent: '21',
+      nameAr: 'ضريبة المرتبات المستحقة',
+      nameEn: 'Salary tax payable',
+      type: 'liability',
+    },
+    {
       code: '5109',
       parent: '5',
       nameAr: 'مصروف ضريبة الدخل',
