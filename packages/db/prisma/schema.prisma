@@ -932,6 +932,7 @@ model StockAdjustment {
   // The other side of the journal entry: opening balance equity, stock loss or gain.
   offsetAccountId String                @map("offset_account_id") @db.Uuid
   memo            String?
+  projectId       String? @map("project_id") @db.Uuid
   status          StockAdjustmentStatus @default(draft)
   journalEntryId  String?               @map("journal_entry_id") @db.Uuid
   createdBy       String                @map("created_by") @db.Uuid
@@ -950,6 +951,7 @@ model StockAdjustment {
   @@unique([tenantId, id])
   @@unique([tenantId, number])
   @@index([tenantId, date])
+  @@index([tenantId, projectId])
   @@map("stock_adjustments")
 }
 
@@ -1137,6 +1139,7 @@ model SalesInvoice {
   date           DateTime           @db.Date
   dueDate        DateTime           @map("due_date") @db.Date
   memo           String?
+  projectId      String? @map("project_id") @db.Uuid
   status         SalesDocStatus     @default(draft)
   netTotal       Decimal            @map("net_total") @db.Decimal(20, 6)
   taxTotal       Decimal            @map("tax_total") @db.Decimal(20, 6)
@@ -1153,6 +1156,7 @@ model SalesInvoice {
   @@unique([tenantId, number])
   @@index([tenantId, date])
   @@index([tenantId, customerId])
+  @@index([tenantId, projectId])
   @@map("sales_invoices")
 }
 
@@ -1300,6 +1304,7 @@ model SalesOrder {
   date        DateTime         @db.Date
   validUntil  DateTime?        @map("valid_until") @db.Date
   memo        String?
+  projectId   String? @map("project_id") @db.Uuid
   status      SalesOrderStatus @default(draft)
   netTotal    Decimal          @map("net_total") @db.Decimal(20, 6)
   taxTotal    Decimal          @map("tax_total") @db.Decimal(20, 6)
@@ -1318,6 +1323,7 @@ model SalesOrder {
   @@unique([tenantId, sourceId])
   @@index([tenantId, date])
   @@index([tenantId, leadId])
+  @@index([tenantId, projectId])
   @@map("sales_orders")
 }
 
@@ -1369,6 +1375,7 @@ model PurchaseInvoice {
   date           DateTime           @db.Date
   dueDate        DateTime           @map("due_date") @db.Date
   memo           String?
+  projectId      String? @map("project_id") @db.Uuid
   status         PurchaseDocStatus     @default(draft)
   netTotal       Decimal            @map("net_total") @db.Decimal(20, 6)
   taxTotal       Decimal            @map("tax_total") @db.Decimal(20, 6)
@@ -1386,6 +1393,7 @@ model PurchaseInvoice {
   @@index([tenantId, date])
   @@index([tenantId, supplierId])
   @@index([tenantId, orderId])
+  @@index([tenantId, projectId])
   @@map("purchase_invoices")
 }
 
@@ -1437,6 +1445,7 @@ model PurchaseOrder {
   date         DateTime            @db.Date
   expectedDate DateTime?           @map("expected_date") @db.Date
   memo         String?
+  projectId    String? @map("project_id") @db.Uuid
   status       PurchaseOrderStatus @default(draft)
   netTotal     Decimal             @map("net_total") @db.Decimal(20, 6)
   taxTotal     Decimal             @map("tax_total") @db.Decimal(20, 6)
@@ -1450,6 +1459,7 @@ model PurchaseOrder {
   @@unique([tenantId, number])
   @@index([tenantId, date])
   @@index([tenantId, supplierId])
+  @@index([tenantId, projectId])
   @@map("purchase_orders")
 }
 
@@ -2391,4 +2401,113 @@ model PayrollSlipItem {
   @@index([tenantId, slipId])
   @@index([tenantId, loanId])
   @@map("payroll_slip_items")
+}
+
+// ---------- projects ----------
+
+enum ProjectStatus {
+  active
+  on_hold
+  done
+  cancelled
+}
+
+enum ProjectTaskStatus {
+  todo
+  doing
+  review
+  done
+}
+
+/// Work followed from start to finish. Its money is read from the journal of its cost centre.
+model Project {
+  id            String        @id @default(uuid(7)) @db.Uuid
+  tenantId      String        @map("tenant_id") @db.Uuid
+  code          String
+  name          String
+  customerId    String?       @map("customer_id") @db.Uuid
+  managerId     String?       @map("manager_id") @db.Uuid
+  status        ProjectStatus @default(active)
+  startDate     DateTime?     @map("start_date") @db.Date
+  dueDate       DateTime?     @map("due_date") @db.Date
+  /// Base currency, before tax. Plans and estimates that are never posted.
+  contractValue Decimal?      @map("contract_value") @db.Decimal(20, 6)
+  budget        Decimal?      @db.Decimal(20, 6)
+  hourlyCost    Decimal?      @map("hourly_cost") @db.Decimal(20, 6)
+  notes         String?
+  costCenterId  String        @map("cost_center_id") @db.Uuid
+  closedAt      DateTime?     @map("closed_at") @db.Timestamptz(6)
+  createdBy     String        @map("created_by") @db.Uuid
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  milestones ProjectMilestone[]
+  tasks      ProjectTask[]
+  time       ProjectTime[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@unique([tenantId, costCenterId])
+  @@index([tenantId, status])
+  @@index([tenantId, customerId])
+  @@map("projects")
+}
+
+model ProjectMilestone {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  projectId String    @map("project_id") @db.Uuid
+  name      String
+  dueDate   DateTime? @map("due_date") @db.Date
+  amount    Decimal?  @db.Decimal(20, 6)
+  reachedAt DateTime? @map("reached_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  project   Project   @relation(fields: [tenantId, projectId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "project_milestones_project_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, projectId])
+  @@map("project_milestones")
+}
+
+model ProjectTask {
+  id               String            @id @default(uuid(7)) @db.Uuid
+  tenantId         String            @map("tenant_id") @db.Uuid
+  projectId        String            @map("project_id") @db.Uuid
+  milestoneId      String?           @map("milestone_id") @db.Uuid
+  title            String
+  description      String?
+  status           ProjectTaskStatus @default(todo)
+  highPriority     Boolean           @default(false) @map("high_priority")
+  assigneeId       String?           @map("assignee_id") @db.Uuid
+  dueDate          DateTime?         @map("due_date") @db.Date
+  estimatedMinutes Int?              @map("estimated_minutes")
+  completedAt      DateTime?         @map("completed_at") @db.Timestamptz(6)
+  createdBy        String            @map("created_by") @db.Uuid
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  project          Project           @relation(fields: [tenantId, projectId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "project_tasks_project_fkey")
+  time             ProjectTime[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, projectId])
+  @@map("project_tasks")
+}
+
+model ProjectTime {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  tenantId  String       @map("tenant_id") @db.Uuid
+  projectId String       @map("project_id") @db.Uuid
+  taskId    String?      @map("task_id") @db.Uuid
+  userId    String       @map("user_id") @db.Uuid
+  date      DateTime     @db.Date
+  minutes   Int
+  note      String?
+  createdBy String       @map("created_by") @db.Uuid
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  project   Project      @relation(fields: [tenantId, projectId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "project_time_project_fkey")
+  task      ProjectTask? @relation(fields: [tenantId, taskId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "project_time_task_fkey")
+
+  @@index([tenantId, projectId])
+  @@index([tenantId, userId, date])
+  @@map("project_time")
 }

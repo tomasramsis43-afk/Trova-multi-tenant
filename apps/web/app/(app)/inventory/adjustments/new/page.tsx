@@ -4,6 +4,8 @@ import { compare } from '@trova/money';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState, type FormEvent } from 'react';
 import type { Adjustment } from '../../../../../components/inventory/adjustment-types';
+import { canPickProject, type ProjectRef } from '../../../../../components/projects/data';
+import { ProjectSelect } from '../../../../../components/projects/project-select';
 import {
   ADJ_KIND,
   ItemFinder,
@@ -22,6 +24,7 @@ import {
 import { Alert, Field, Loading, SelectField } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
 import { today } from '../../../../../lib/ledger';
+import { useSession } from '../../../../../lib/session';
 
 interface Line {
   key: number;
@@ -58,7 +61,12 @@ function problem(l: Line, kind: string, tracking: Item['tracking']): string | nu
 
 function Editor() {
   const router = useRouter();
-  const draftId = useSearchParams().get('draft');
+  const params = useSearchParams();
+  const draftId = params.get('draft');
+  const { access } = useSession();
+  /** Null: never had one and none was picked, so nothing is said about it. */
+  const [projectId, setProjectId] = useState<string | null>(draftId ? null : params.get('project'));
+  const [project, setProject] = useState<ProjectRef | null>(null);
   const warehouses = useLoad<Warehouse[]>('/v1/inventory/warehouses');
   const accounts = useLoad<Account[]>('/v1/accounting/accounts');
   const { items, byId, search, error: itemsError } = useItems();
@@ -83,6 +91,8 @@ function Editor() {
         setDate(d.date);
         setAccountId(d.offsetAccountId);
         setMemo(d.memo ?? '');
+        setProjectId(d.projectId ?? '');
+        setProject(d.project ?? null);
         setLines(
           d.lines.map((l) => ({
             key: nextKey++,
@@ -106,7 +116,17 @@ function Editor() {
   const used = lines.filter((l) => l.itemId || l.qty);
   const keys = used.map((l) => `${l.itemId} ${trackingOf(l) === 'none' ? '' : l.lotCode.trim()}`);
   const duplicate = new Set(keys).size !== keys.length;
+  // Material issued to a project is a cost (or gives income back), never an opening balance.
+  const picked = kind === 'opening' ? '' : (projectId ?? '');
+  const offset = accounts.data?.find((a) => a.id === accountId);
+  const wrongAccount =
+    canPickProject(access) &&
+    !!picked &&
+    !!offset &&
+    offset.type !== 'expense' &&
+    offset.type !== 'revenue';
   const valid =
+    !wrongAccount &&
     !!warehouseId &&
     !!accountId &&
     !!date &&
@@ -129,6 +149,8 @@ function Editor() {
     setError(null);
     const body = {
       kind,
+      // Without the right to pick, the server keeps the link it has.
+      ...(canPickProject(access) && projectId !== null ? { projectId: picked || null } : {}),
       warehouseId,
       date,
       offsetAccountId: accountId,
@@ -218,9 +240,13 @@ function Editor() {
             value={date}
             onChange={(e) => setDate(e.target.value)}
           />
+          {kind === 'opening' ? null : (
+            <ProjectSelect value={picked} current={project} onChange={setProjectId} />
+          )}
           <SelectField
             label="الحساب المقابل"
             value={accountId}
+            error={wrongAccount ? 'مع المشروع اختر حساب مصروف أو إيراد' : null}
             onChange={(e) => setAccountId(e.target.value)}
           >
             <option value="">اختر حسابًا</option>

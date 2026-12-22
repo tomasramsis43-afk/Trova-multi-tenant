@@ -10,6 +10,7 @@ import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
 import { winLead } from '../crm/quote-link.js';
 import type { StockCtx } from '../inventory/stock.service.js';
+import { checkProject } from '../projects/project-link.js';
 import { nextSalesNumber } from './posting.js';
 import { SalesInvoiceService, type InvoiceInput } from './sales-invoice.service.js';
 
@@ -47,6 +48,11 @@ export class SalesOrderService implements OnModuleInit {
     input: OrderInput,
     link: { sourceId?: string; leadId?: string } = {},
   ): Promise<{ id: string }> {
+    // An order made from a quote takes over the quote's project, closed or not.
+    await checkProject(tx, input.projectId, {
+      customerId: input.customerId,
+      was: link.sourceId ? input.projectId : undefined,
+    });
     const { header, lines } = await this.build(tx, ctx.tenantId, input);
     const doc = await tx.salesOrder.create({
       data: { ...header, ...link, kind, tenantId: ctx.tenantId, createdBy: ctx.userId },
@@ -69,6 +75,10 @@ export class SalesOrderService implements OnModuleInit {
     if (old.leadId && old.customerId !== input.customerId) {
       throw new ConflictException({ code: 'LEAD_CUSTOMER_MISMATCH' });
     }
+    await checkProject(tx, input.projectId === undefined ? old.projectId : input.projectId, {
+      customerId: input.customerId,
+      was: old.projectId,
+    });
     const { header, lines } = await this.build(tx, ctx.tenantId, input);
     await tx.salesOrder.update({ where: { id }, data: header, select: { id: true } });
     await tx.salesOrderLine.deleteMany({ where: { orderId: id } });
@@ -135,7 +145,12 @@ export class SalesOrderService implements OnModuleInit {
         throw new ConflictException({ code: 'ORDER_ALREADY_INVOICED' });
       }
     }
-    const invoice = await this.invoices.createDraft(tx, ctx, this.asInput(order, date));
+    const invoice = await this.invoices.createDraft(
+      tx,
+      ctx,
+      this.asInput(order, date),
+      order.projectId,
+    );
     await tx.salesOrder.update({
       where: { id },
       data: { status: 'converted', invoiceId: invoice.id },
@@ -164,6 +179,7 @@ export class SalesOrderService implements OnModuleInit {
       warehouseId: doc.warehouseId,
       date,
       memo: doc.memo ?? undefined,
+      projectId: doc.projectId,
       lines: doc.lines.map((l) => ({
         itemId: l.itemId,
         description: l.description ?? undefined,

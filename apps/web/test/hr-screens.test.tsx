@@ -539,7 +539,7 @@ describe('what a person earns', () => {
   });
 });
 
-it('the tenth group of a full dock answers Alt+0', async () => {
+it('the tenth group of a full dock answers Alt+0, and the ones after it have no digit', async () => {
   access({
     modules: MODULES.map((m) => m.key),
     permissions: PERMISSIONS.map((p) => p.key),
@@ -549,6 +549,9 @@ it('the tenth group of a full dock answers Alt+0', async () => {
   act(() => {
     fireEvent.keyDown(document, { key: '0', altKey: true });
   });
-  expect(screen.getByRole('heading', { name: 'الإعدادات' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'الموافقات' })).toBeTruthy();
   expect(screen.getByText('Alt 0')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'الإعدادات' }));
+  expect(screen.getByRole('heading', { name: 'الإعدادات' })).toBeTruthy();
+  expect(screen.queryByText(/^Alt/)).toBeNull();
 });

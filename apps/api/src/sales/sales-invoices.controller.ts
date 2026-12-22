@@ -26,6 +26,7 @@ import {
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { eInvoiceOf } from '../e-invoicing/queue.js';
+import { projectRef, requireProjectAccess } from '../projects/project-link.js';
 import { SalesInvoiceService, type InvoiceInput } from './sales-invoice.service.js';
 
 const qty = z.string().regex(/^\d{1,12}(\.\d{1,4})?$/);
@@ -36,6 +37,7 @@ const InvoiceBody = z.strictObject({
   warehouseId: z.string().uuid(),
   date: DateOnly,
   memo: z.string().trim().max(500).optional(),
+  projectId: z.string().uuid().nullable().optional(),
   lines: z
     .array(
       z.strictObject({
@@ -133,6 +135,7 @@ export class SalesInvoicesController {
           total: true,
           journalEntryId: true,
           postedAt: true,
+          projectId: true,
           lines: {
             select: {
               lineNo: true,
@@ -151,7 +154,13 @@ export class SalesInvoicesController {
           },
         },
       });
-      return doc && { ...doc, eInvoice: await eInvoiceOf(tx, { invoiceId: id }) };
+      return (
+        doc && {
+          ...doc,
+          project: await projectRef(tx, doc.projectId),
+          eInvoice: await eInvoiceOf(tx, { invoiceId: id }),
+        }
+      );
     });
     if (!d) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
     return {
@@ -180,6 +189,7 @@ export class SalesInvoicesController {
     @Req() req: AuthzRequest,
     @Body(new ZodPipe(InvoiceBody)) body: z.infer<typeof InvoiceBody>,
   ) {
+    requireProjectAccess(req, body.projectId);
     return this.inTenant(req, (tx) =>
       this.invoices.createDraft(tx, this.ctx(req), this.input(body)),
     );
@@ -192,6 +202,7 @@ export class SalesInvoicesController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(InvoiceBody)) body: z.infer<typeof InvoiceBody>,
   ): Promise<{ id: string }> {
+    requireProjectAccess(req, body.projectId);
     await this.inTenant(req, (tx) =>
       this.invoices.replaceDraft(tx, this.ctx(req), id, this.input(body)),
     );

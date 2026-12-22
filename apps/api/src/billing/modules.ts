@@ -16,6 +16,7 @@ export const MODULES: readonly ModuleDef[] = [
   { key: 'crm', nameAr: 'العملاء المحتملون', nameEn: 'CRM' },
   { key: 'hr', nameAr: 'الموظفون', nameEn: 'Employees' },
   { key: 'payroll', nameAr: 'الرواتب', nameEn: 'Payroll' },
+  { key: 'projects', nameAr: 'المشاريع', nameEn: 'Projects' },
   { key: 'fixed_assets', nameAr: 'الأصول الثابتة', nameEn: 'Fixed assets' },
   { key: 'approvals', nameAr: 'الموافقات', nameEn: 'Approvals' },
   { key: 'e_invoicing', nameAr: 'الفوترة الإلكترونية', nameEn: 'E-invoicing' },

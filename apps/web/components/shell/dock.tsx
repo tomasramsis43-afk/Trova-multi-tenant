@@ -21,6 +21,7 @@ const GROUP_ICON: Record<GroupId, IconName> = {
   purchases: 'purchases',
   inventory: 'inventory',
   assets: 'building',
+  projects: 'board',
   people: 'badge',
   accounting: 'accounting',
   approvals: 'approvals',
@@ -38,6 +39,13 @@ export function Dock({ badges }: { badges: Partial<Record<GroupId, number>> }) {
   const [open, setOpen] = useState<GroupId | 'new' | null>(null);
   const [cmd, setCmd] = useState(false);
   const zoneRef = useRef<HTMLDivElement>(null);
+
+  // On a narrow screen the dock scrolls: keep the current module in view.
+  useEffect(() => {
+    zoneRef.current
+      ?.querySelector('.t-dock [aria-current]')
+      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [current]);
 
   // Close panels when the page changes.
   useEffect(() => {
@@ -195,9 +203,9 @@ function GroupPanel({ group, onClose }: { group: DockGroup; onClose: () => void 
             {group.hint}
           </span>
         ) : null}
-        <span className="t-kbd t-push">Alt {group.digit}</span>
+        {group.digit ? <span className="t-kbd t-push">Alt {group.digit}</span> : null}
         <button
-          className="t-btn t-btn-ghost t-btn-icon t-btn-sm"
+          className={`t-btn t-btn-ghost t-btn-icon t-btn-sm${group.digit ? '' : ' t-push'}`}
           type="button"
           onClick={onClose}
           aria-label="إغلاق اللوحة"

@@ -12,6 +12,7 @@ import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
 import { queueEInvoice } from '../e-invoicing/queue.js';
 import { StockService, type StockCtx } from '../inventory/stock.service.js';
+import { checkProject, tagProject } from '../projects/project-link.js';
 import { controlAccount, nextSalesNumber } from './posting.js';
 
 export const INVOICE_DOC = 'sales.invoice';
@@ -34,6 +35,8 @@ export interface InvoiceInput {
   warehouseId: string;
   date: Date;
   memo?: string;
+  /** Left out when replacing: the document keeps the project it has. */
+  projectId?: string | null;
   lines: InvoiceLineInput[];
 }
 
@@ -70,7 +73,14 @@ export class SalesInvoiceService implements OnModuleInit {
     });
   }
 
-  async createDraft(tx: TenantTx, ctx: StockCtx, input: InvoiceInput): Promise<{ id: string }> {
+  /** `from` is the project of the order being invoiced. */
+  async createDraft(
+    tx: TenantTx,
+    ctx: StockCtx,
+    input: InvoiceInput,
+    from?: string | null,
+  ): Promise<{ id: string }> {
+    await checkProject(tx, input.projectId, { customerId: input.customerId, was: from });
     const { header, lines } = await this.build(tx, ctx.tenantId, input);
     const doc = await tx.salesInvoice.create({
       data: { ...header, tenantId: ctx.tenantId, createdBy: ctx.userId },
@@ -83,7 +93,9 @@ export class SalesInvoiceService implements OnModuleInit {
   }
 
   async replaceDraft(tx: TenantTx, ctx: StockCtx, id: string, input: InvoiceInput): Promise<void> {
-    await this.editable(tx, id);
+    const { projectId: was } = await this.editable(tx, id);
+    const projectId = input.projectId === undefined ? was : input.projectId;
+    await checkProject(tx, projectId, { customerId: input.customerId, was });
     const { header, lines } = await this.build(tx, ctx.tenantId, input);
     await tx.salesInvoice.update({ where: { id }, data: header, select: { id: true } });
     await tx.salesInvoiceLine.deleteMany({ where: { invoiceId: id } });
@@ -150,6 +162,7 @@ export class SalesInvoiceService implements OnModuleInit {
         netTotal: true,
         taxTotal: true,
         total: true,
+        projectId: true,
         lines: { orderBy: { lineNo: 'asc' } },
       },
     });
@@ -221,6 +234,7 @@ export class SalesInvoiceService implements OnModuleInit {
       lines.push({ accountId: settings.cogsAccountId, debit: costAmount });
       lines.push({ accountId: await controlAccount(tx, 'inventory'), credit: costAmount });
     }
+    await tagProject(tx, lines, doc.projectId);
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: doc.date,
       branchId: doc.branchId,
@@ -262,14 +276,18 @@ export class SalesInvoiceService implements OnModuleInit {
 
   // ---------- internals ----------
 
-  private async editable(tx: TenantTx, id: string): Promise<void> {
+  private async editable(tx: TenantTx, id: string) {
     await tx.$executeRaw`SELECT 1 FROM sales_invoices WHERE id = ${id}::uuid FOR UPDATE`;
-    const doc = await tx.salesInvoice.findUnique({ where: { id }, select: { status: true } });
+    const doc = await tx.salesInvoice.findUnique({
+      where: { id },
+      select: { status: true, projectId: true },
+    });
     if (!doc) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
     if (doc.status === 'pending_approval') {
       throw new ConflictException({ code: 'AWAITING_APPROVAL' });
     }
     if (doc.status !== 'draft') throw new ConflictException({ code: 'INVOICE_NOT_DRAFT' });
+    return doc;
   }
 
   /** Checks the invoice against the company's data and works out every amount on the server. */
@@ -338,6 +356,7 @@ export class SalesInvoiceService implements OnModuleInit {
         date: input.date,
         dueDate,
         memo: input.memo ?? null,
+        projectId: input.projectId,
         netTotal,
         taxTotal,
         total,

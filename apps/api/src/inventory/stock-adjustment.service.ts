@@ -10,6 +10,7 @@ import { add, compare, div, isZero, mul, round, roundToCurrency } from '@trova/m
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
+import { checkProject, tagProject } from '../projects/project-link.js';
 import { costAdjustmentLines } from '../sales/posting.js';
 import { StockService, type StockCtx } from './stock.service.js';
 
@@ -32,6 +33,8 @@ export interface AdjustmentInput {
   /** Other side of the journal entry: opening balance equity, stock loss or gain. */
   offsetAccountId: string;
   memo?: string;
+  /** Material issued to a project. Left out when replacing: the document keeps what it has. */
+  projectId?: string | null;
   lines: AdjustmentLineInput[];
 }
 
@@ -73,7 +76,8 @@ export class StockAdjustmentService implements OnModuleInit {
   }
 
   async createDraft(tx: TenantTx, ctx: StockCtx, input: AdjustmentInput): Promise<{ id: string }> {
-    const branchId = await this.validate(tx, input);
+    await checkProject(tx, input.projectId);
+    const branchId = await this.validate(tx, input, input.projectId);
     const doc = await tx.stockAdjustment.create({
       data: {
         tenantId: ctx.tenantId,
@@ -83,6 +87,7 @@ export class StockAdjustmentService implements OnModuleInit {
         date: input.date,
         offsetAccountId: input.offsetAccountId,
         memo: input.memo ?? null,
+        projectId: input.projectId,
         createdBy: ctx.userId,
       },
       select: { id: true },
@@ -97,11 +102,13 @@ export class StockAdjustmentService implements OnModuleInit {
     id: string,
     input: AdjustmentInput,
   ): Promise<void> {
-    await this.editable(tx, id);
+    const { projectId: was } = await this.editable(tx, id);
+    const projectId = input.projectId === undefined ? was : input.projectId;
+    await checkProject(tx, projectId, { was });
     if (await tx.stockCount.findFirst({ where: { adjustmentId: id }, select: { id: true } })) {
       throw new ConflictException({ code: 'FROM_STOCK_COUNT' });
     }
-    const branchId = await this.validate(tx, input);
+    const branchId = await this.validate(tx, input, projectId);
     await tx.stockAdjustment.update({
       where: { id },
       data: {
@@ -111,6 +118,7 @@ export class StockAdjustmentService implements OnModuleInit {
         date: input.date,
         offsetAccountId: input.offsetAccountId,
         memo: input.memo ?? null,
+        projectId,
       },
       select: { id: true },
     });
@@ -175,6 +183,7 @@ export class StockAdjustmentService implements OnModuleInit {
         warehouseId: true,
         offsetAccountId: true,
         memo: true,
+        projectId: true,
         branch: { select: { code: true } },
         lines: { orderBy: { lineNo: 'asc' } },
       },
@@ -242,6 +251,8 @@ export class StockAdjustmentService implements OnModuleInit {
       lines.push({ accountId: doc.offsetAccountId, debit: outAmt, description: 'Stock out' });
       lines.push({ accountId: inventory.id, credit: outAmt, description: 'Stock out' });
     }
+    // Before the cost adjustment, which corrects the cost of other sales.
+    await tagProject(tx, lines, doc.projectId);
     lines.push(...(await costAdjustmentLines(tx, ctx.tenantId, adjustment, tenant.baseCurrency)));
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: doc.date,
@@ -284,18 +295,26 @@ export class StockAdjustmentService implements OnModuleInit {
   // ---------- internals ----------
 
   /** Only a draft that is not waiting for a decision can change. */
-  private async editable(tx: TenantTx, id: string): Promise<void> {
+  private async editable(tx: TenantTx, id: string) {
     await tx.$executeRaw`SELECT 1 FROM stock_adjustments WHERE id = ${id}::uuid FOR UPDATE`;
-    const doc = await tx.stockAdjustment.findUnique({ where: { id }, select: { status: true } });
+    const doc = await tx.stockAdjustment.findUnique({
+      where: { id },
+      select: { status: true, projectId: true },
+    });
     if (!doc) throw new NotFoundException({ code: 'ADJUSTMENT_NOT_FOUND' });
     if (doc.status === 'pending_approval') {
       throw new ConflictException({ code: 'AWAITING_APPROVAL' });
     }
     if (doc.status !== 'draft') throw new ConflictException({ code: 'ADJUSTMENT_NOT_DRAFT' });
+    return doc;
   }
 
   /** Checks the document against the company's data; returns the warehouse's branch. */
-  private async validate(tx: TenantTx, input: AdjustmentInput): Promise<string> {
+  private async validate(
+    tx: TenantTx,
+    input: AdjustmentInput,
+    projectId: string | null | undefined,
+  ): Promise<string> {
     const wh = await tx.warehouse.findUnique({
       where: { id: input.warehouseId },
       select: { isActive: true, branchId: true },
@@ -311,6 +330,13 @@ export class StockAdjustmentService implements OnModuleInit {
     }
     if (input.kind === 'opening' && acc.type !== 'equity') {
       throw new BadRequestException({ code: 'OPENING_OFFSET_MUST_BE_EQUITY' });
+    }
+    if (projectId && input.kind === 'opening') {
+      throw new BadRequestException({ code: 'PROJECT_NOT_FOR_OPENING' });
+    }
+    // Only a revenue or expense line reaches the project's figures.
+    if (projectId && acc.type !== 'revenue' && acc.type !== 'expense') {
+      throw new BadRequestException({ code: 'PROJECT_NEEDS_EXPENSE_ACCOUNT' });
     }
 
     if (input.lines.length === 0) throw new BadRequestException({ code: 'ADJUSTMENT_NEEDS_LINES' });

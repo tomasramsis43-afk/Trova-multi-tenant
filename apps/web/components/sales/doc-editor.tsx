@@ -4,10 +4,13 @@ import { add, compare, isZero } from '@trova/money';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
+import { useSession } from '../../lib/session';
 import { api } from '../../lib/api';
 import { today } from '../../lib/ledger';
 import { priceSale, SaleError, type PricedSale } from '../../lib/pos/sale';
 import { LEADS, type LeadDetail } from '../crm/data';
+import { canPickProject, type ProjectRef } from '../projects/data';
+import { ProjectSelect } from '../projects/project-select';
 import { Alert, Field, Loading, SelectField } from '../ui';
 import { PRICE, QTY } from './amounts';
 import { fieldGrid, latin, Messages, qtyText, salesMessage, useAction, useMoney } from './common';
@@ -86,12 +89,16 @@ export function DocEditor({
   kind,
   editId,
   leadId = null,
+  newProjectId = null,
 }: {
   kind: DocKind;
   editId: string | null;
   /** The CRM opportunity a new quote is for: its customer is the quote's. */
   leadId?: string | null;
+  /** ?project= on a new document. */
+  newProjectId?: string | null;
 }) {
+  const { access } = useSession();
   const router = useRouter();
   const { currency, money } = useMoney();
   const meta = DOC_KIND[kind];
@@ -108,6 +115,9 @@ export function DocEditor({
   const [date, setDate] = useState(today());
   const [validUntil, setValidUntil] = useState('');
   const [memo, setMemo] = useState('');
+  /** Null: never had one and none was picked, so nothing is said about it. */
+  const [projectId, setProjectId] = useState<string | null>(newProjectId);
+  const [project, setProject] = useState<ProjectRef | null>(null);
   const [lines, setLines] = useState<Line[]>(() => [blank()]);
   const { busy, error, run } = useAction();
 
@@ -131,6 +141,8 @@ export function DocEditor({
           setDate(doc.date);
           setValidUntil(('validUntil' in doc && doc.validUntil) || '');
           setMemo(doc.memo ?? '');
+          setProjectId(doc.projectId ?? '');
+          setProject(doc.project ?? null);
           setLines(
             doc.lines.map((l) => ({
               key: nextKey++,
@@ -208,6 +220,8 @@ export function DocEditor({
     if (!valid) return;
     const body = {
       ...(leadId ? { leadId } : {}),
+      // Without the right to pick, the server keeps the link it has.
+      ...(canPickProject(access) && projectId !== null ? { projectId: projectId || null } : {}),
       customerId,
       warehouseId,
       date,
@@ -266,6 +280,9 @@ export function DocEditor({
             onChange={(e) => setCustomerId(e.target.value)}
           >
             <option value="">اختر العميل</option>
+            {customerId && !customers.byId.has(customerId) ? (
+              <option value={customerId}>العميل المحدد</option>
+            ) : null}
             {customers.rows
               .filter((c) => c.isActive || c.id === customerId)
               .map((c) => (
@@ -287,6 +304,12 @@ export function DocEditor({
               </option>
             ))}
           </SelectField>
+          <ProjectSelect
+            value={projectId ?? ''}
+            current={project}
+            onChange={setProjectId}
+            sales={{ customerId, onCustomer: setCustomerId }}
+          />
           <Field
             label="التاريخ"
             type="date"

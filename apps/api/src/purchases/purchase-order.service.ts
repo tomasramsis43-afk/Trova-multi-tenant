@@ -10,6 +10,7 @@ import { compare, div, mul, round, sub } from '@trova/money';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
 import type { StockCtx } from '../inventory/stock.service.js';
+import { checkProject } from '../projects/project-link.js';
 import { nextSalesNumber } from '../sales/posting.js';
 import { orderProgress } from './order-matching.js';
 import { PurchaseInvoiceService, type PriceInput } from './purchase-invoice.service.js';
@@ -45,6 +46,7 @@ export class PurchaseOrderService implements OnModuleInit {
     ctx: StockCtx,
     input: PurchaseOrderInput,
   ): Promise<{ id: string }> {
+    await checkProject(tx, input.projectId);
     const { header, lines } = await this.build(tx, ctx.tenantId, input);
     const doc = await tx.purchaseOrder.create({
       data: { ...header, tenantId: ctx.tenantId, createdBy: ctx.userId },
@@ -62,7 +64,8 @@ export class PurchaseOrderService implements OnModuleInit {
     id: string,
     input: PurchaseOrderInput,
   ): Promise<void> {
-    await this.expect(tx, id, 'draft');
+    const { projectId: was } = await this.expect(tx, id, 'draft');
+    await checkProject(tx, input.projectId === undefined ? was : input.projectId, { was });
     const { header, lines } = await this.build(tx, ctx.tenantId, input);
     await tx.purchaseOrder.update({ where: { id }, data: header, select: { id: true } });
     await tx.purchaseOrderLine.deleteMany({ where: { orderId: id } });
@@ -200,7 +203,7 @@ export class PurchaseOrderService implements OnModuleInit {
     const header: Omit<typeof priced.header, 'dueDate'> & { dueDate?: Date } = { ...priced.header };
     delete header.dueDate;
     return {
-      header: { ...header, expectedDate: expectedDate ?? null },
+      header: { ...header, expectedDate: expectedDate ?? null, projectId: input.projectId },
       // Which lot arrives is known at receipt, not here.
       lines: priced.lines.map(({ lotCode: _lot, expiryDate: _expiry, ...l }) => ({
         ...l,
@@ -214,7 +217,7 @@ export class PurchaseOrderService implements OnModuleInit {
     await tx.$executeRaw`SELECT 1 FROM purchase_orders WHERE id = ${id}::uuid FOR UPDATE`;
     const doc = await tx.purchaseOrder.findUnique({
       where: { id },
-      select: { status: true, total: true, branchId: true },
+      select: { status: true, total: true, branchId: true, projectId: true },
     });
     if (!doc) throw new NotFoundException({ code: 'ORDER_NOT_FOUND' });
     if (!states.includes(doc.status)) {

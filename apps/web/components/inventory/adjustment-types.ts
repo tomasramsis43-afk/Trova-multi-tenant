@@ -1,3 +1,4 @@
+import type { ProjectRef } from '../projects/data';
 import type { ADJ_KIND, ADJ_STATUS } from './common';
 
 export interface Adjustment {
@@ -11,6 +12,8 @@ export interface Adjustment {
   memo: string | null;
   journalEntryId: string | null;
   postedAt: string | null;
+  projectId?: string | null;
+  project?: ProjectRef | null;
   lines: {
     lineNo: number;
     itemId: string;

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/api';
 import { useSession } from '../../lib/session';
 import type { EInvoice, EtaInvoice } from '../e-invoicing/data';
+import type { ProjectRef } from '../projects/data';
 import { salesMessage } from './common';
 
 export interface Customer {
@@ -87,6 +88,9 @@ export interface Invoice {
   total: string;
   lines: DocLine[];
   eInvoice?: EInvoice | EtaInvoice | null;
+  /** Missing on a server that has not been redeployed yet. */
+  projectId?: string | null;
+  project?: ProjectRef | null;
 }
 
 export interface Order extends Omit<Invoice, 'status' | 'dueDate'> {

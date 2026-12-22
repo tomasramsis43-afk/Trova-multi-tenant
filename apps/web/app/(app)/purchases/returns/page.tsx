@@ -36,12 +36,13 @@ type Editing = { draft: ReturnDoc | null; invoiceId: string };
 function Returns() {
   const { access } = useSession();
   const currency = access.company.baseCurrency;
-  const fromInvoice = useSearchParams().get('invoice');
+  const params = useSearchParams();
+  const fromInvoice = params.get('invoice');
   const create = can(access, 'purchases.invoices.create');
   const [editing, setEditing] = useState<Editing | null>(
     fromInvoice && create ? { draft: null, invoiceId: fromInvoice } : null,
   );
-  const [showing, setShowing] = useState<string | null>(null);
+  const [showing, setShowing] = useState<string | null>(params.get('id'));
   const [notice, setNotice] = useState<string | null>(null);
   const list = useLoad(() => api<ReturnRow[]>('/v1/purchases/returns?limit=200'));
   const suppliers = useLoad(() =>

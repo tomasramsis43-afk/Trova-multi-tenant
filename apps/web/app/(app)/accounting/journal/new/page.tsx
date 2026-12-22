@@ -8,7 +8,7 @@ import { messageFor } from '../../../../../lib/errors';
 import { formatAmount } from '../../../../../lib/format';
 import { balanceOf, isPositive, isValidAmount, today } from '../../../../../lib/ledger';
 import { useSession } from '../../../../../lib/session';
-import type { Account, JournalEntry } from '../../../../../lib/types';
+import type { Account, CostCenter, JournalEntry } from '../../../../../lib/types';
 
 interface DraftLine {
   key: number;
@@ -16,6 +16,7 @@ interface DraftLine {
   debit: string;
   credit: string;
   description: string;
+  costCenterId: string;
 }
 
 let nextKey = 1;
@@ -25,6 +26,7 @@ const blank = (): DraftLine => ({
   debit: '',
   credit: '',
   description: '',
+  costCenterId: '',
 });
 
 function Editor() {
@@ -32,6 +34,7 @@ function Editor() {
   const { access } = useSession();
   const draftId = useSearchParams().get('draft');
   const [accounts, setAccounts] = useState<Account[] | null>(null);
+  const [centers, setCenters] = useState<CostCenter[]>([]);
   const [date, setDate] = useState(today());
   const [memo, setMemo] = useState('');
   const [lines, setLines] = useState<DraftLine[]>(() => [blank(), blank()]);
@@ -43,8 +46,13 @@ function Editor() {
     let stop = false;
     (async () => {
       try {
-        const list = await api<Account[]>('/v1/accounting/accounts');
+        const [list, cc] = await Promise.all([
+          api<Account[]>('/v1/accounting/accounts'),
+          // Extra: the entry can be written without them, and keeps the ones it has.
+          api<CostCenter[]>('/v1/accounting/cost-centers').catch(() => [] as CostCenter[]),
+        ]);
         if (stop) return;
+        setCenters(cc);
         setAccounts(list.filter((a) => a.isPostable && a.isActive && !a.controlKind));
         if (draftId) {
           const e = await api<JournalEntry>(`/v1/accounting/journal/${draftId}`);
@@ -58,6 +66,7 @@ function Editor() {
               debit: isPositive(l.debit) ? l.debit : '',
               credit: isPositive(l.credit) ? l.credit : '',
               description: l.description ?? '',
+              costCenterId: l.costCenterId ?? '',
             })),
           );
           setReady(true);
@@ -102,6 +111,7 @@ function Editor() {
         accountId: l.accountId,
         ...(l.debit ? { debit: l.debit.trim() } : { credit: l.credit.trim() }),
         description: l.description.trim() || undefined,
+        costCenterId: l.costCenterId || undefined,
       })),
     };
     try {
@@ -168,6 +178,7 @@ function Editor() {
                 <th className="n" style={{ width: 150 }}>
                   دائن
                 </th>
+                {centers.length ? <th style={{ minWidth: 180 }}>مركز التكلفة</th> : null}
                 <th>وصف السطر</th>
                 <th style={{ width: 48 }} />
               </tr>
@@ -210,6 +221,25 @@ function Editor() {
                       onChange={(e) => update(l.key, { credit: e.target.value })}
                     />
                   </td>
+                  {centers.length ? (
+                    <td>
+                      <select
+                        className="t-select"
+                        aria-label={`مركز التكلفة، السطر ${i + 1}`}
+                        value={l.costCenterId}
+                        onChange={(e) => update(l.key, { costCenterId: e.target.value })}
+                      >
+                        <option value="">بدون</option>
+                        {centers
+                          .filter((c) => c.isActive || c.id === l.costCenterId)
+                          .map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.code} {c.nameAr}
+                            </option>
+                          ))}
+                      </select>
+                    </td>
+                  ) : null}
                   <td>
                     <input
                       className="t-input"
@@ -247,7 +277,7 @@ function Editor() {
                 </td>
                 <td className="n t-num">{formatAmount(totals.debit)}</td>
                 <td className="n t-num">{formatAmount(totals.credit)}</td>
-                <td colSpan={2}>
+                <td colSpan={centers.length ? 3 : 2}>
                   {totals.balanced ? (
                     <span className="t-badge is-ok">متوازن</span>
                   ) : (

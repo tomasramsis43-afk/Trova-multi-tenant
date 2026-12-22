@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MODULES } from '../../api/src/billing/modules';
 import { errorCode, readCookie } from '../lib/api';
 import { daysText, daysUntil, formatAmount, formatDate } from '../lib/format';
 import { balanceOf, isValidAmount, sum } from '../lib/ledger';
@@ -8,6 +9,7 @@ import {
   groupOfPath,
   normalize,
   safeNext,
+  SCREENS,
   searchScreens,
   visibleScreens,
   type Access,
@@ -118,6 +120,34 @@ describe('navigation', () => {
         screens,
       ).map((g) => g.id),
     ).toEqual(['home', 'accounting']);
+  });
+
+  it('puts projects in their own group, only with the app and the right', () => {
+    const who = access({ permissions: ['projects.projects.view'], modules: ['projects'] });
+    expect(visibleScreens(who).map((s) => s.id)).toEqual(
+      expect.arrayContaining(['projects', 'project-tasks', 'project-time']),
+    );
+    expect(dockGroups(who).map((g) => g.id)).toContain('projects');
+    expect(groupOfPath('/projects/123')).toBe('projects');
+    for (const off of [
+      { ...who, modules: [] },
+      { ...who, permissions: [] },
+    ]) {
+      expect(dockGroups(off).map((g) => g.id)).not.toContain('projects');
+    }
+  });
+
+  it('gives Alt digits to the first ten dock groups only', () => {
+    const groups = dockGroups(
+      access({
+        permissions: SCREENS.flatMap((s) => s.anyOf ?? []),
+        modules: MODULES.map((m) => m.key),
+      }),
+    );
+    expect(groups.length).toBeGreaterThan(10);
+    expect(groups.map((g) => g.digit)).toEqual(
+      groups.map((_, i) => (i < 10 ? String((i + 1) % 10) : '')),
+    );
   });
 
   it('matches Arabic spelling variants', () => {

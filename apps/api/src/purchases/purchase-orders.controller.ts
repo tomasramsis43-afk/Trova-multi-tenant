@@ -25,6 +25,7 @@ import {
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { projectRef, requireProjectAccess } from '../projects/project-link.js';
 import { orderProgress } from './order-matching.js';
 import { PurchaseOrderService, type PurchaseOrderInput } from './purchase-order.service.js';
 
@@ -36,6 +37,7 @@ const OrderBody = z.strictObject({
   date: DateOnly,
   expectedDate: DateOnly.optional(),
   memo: z.string().trim().max(500).optional(),
+  projectId: z.string().uuid().nullable().optional(),
   lines: z
     .array(
       z.strictObject({
@@ -182,6 +184,8 @@ export class PurchaseOrdersController {
         supplierId: d.supplierId,
         supplierName: supplier.nameAr,
         memo: d.memo,
+        projectId: d.projectId,
+        project: await projectRef(tx, d.projectId),
         netTotal: d.netTotal.toFixed(),
         taxTotal: d.taxTotal.toFixed(),
         total: d.total.toFixed(),
@@ -221,6 +225,7 @@ export class PurchaseOrdersController {
     @Req() req: AuthzRequest,
     @Body(new ZodPipe(OrderBody)) body: z.infer<typeof OrderBody>,
   ) {
+    requireProjectAccess(req, body.projectId);
     return this.inTenant(req, (tx) => this.orders.createDraft(tx, this.ctx(req), this.input(body)));
   }
 
@@ -231,6 +236,7 @@ export class PurchaseOrdersController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(OrderBody)) body: z.infer<typeof OrderBody>,
   ): Promise<{ id: string }> {
+    requireProjectAccess(req, body.projectId);
     await this.inTenant(req, (tx) =>
       this.orders.replaceDraft(tx, this.ctx(req), id, this.input(body)),
     );

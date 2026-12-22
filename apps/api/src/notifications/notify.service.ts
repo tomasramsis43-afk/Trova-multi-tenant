@@ -58,7 +58,8 @@ export class NotifyService implements OnModuleInit {
   async notify(tx: TenantTx, tenantId: string, userIds: string[], n: NoticeInput): Promise<void> {
     const ids = [...new Set(userIds)];
     if (ids.length === 0) return;
-    if (n.link !== undefined && !/^\/[A-Za-z0-9/_-]*$/.test(n.link)) {
+    // A plain query string is allowed, to open a page on one of its tabs.
+    if (n.link !== undefined && !/^\/[A-Za-z0-9/_-]*(\?[A-Za-z0-9=&_-]*)?$/.test(n.link)) {
       throw new Error('Notification links must be in-app paths');
     }
     await tx.notification.createMany({
