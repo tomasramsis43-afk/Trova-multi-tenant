@@ -1,6 +1,11 @@
 'use client';
 
-import { DevicesPanel, RefusedPanel, SalesPanel } from '../../../components/pos/admin';
+import {
+  DevicesPanel,
+  RefusedPanel,
+  ReturnsPanel,
+  SalesPanel,
+} from '../../../components/pos/admin';
 import { useLoad } from '../../../components/purchases/common';
 import { api } from '../../../lib/api';
 import { POS_ERRORS } from '../../../lib/messages/pos';
@@ -29,6 +34,7 @@ export default function PosAdminPage() {
       </div>
       {review ? <SalesPanel codes={codes} manage={manage} /> : null}
       {review ? <RefusedPanel codes={codes} /> : null}
+      {review ? <ReturnsPanel codes={codes} /> : null}
       <DevicesPanel devices={data} error={error} reload={reload} manage={manage} />
     </>
   );

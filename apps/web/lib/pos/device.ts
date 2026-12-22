@@ -57,40 +57,45 @@ export function toBase64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
-export interface SaleInput {
+interface DocumentInput {
   clientTxnId: string;
   soldAt: Date;
   total: string;
+}
+
+export interface SaleInput extends DocumentInput {
   lines: SaleLinePayload[];
 }
 
+/** Goods taken back. `lineNo` counts the original sale's lines from 1; total is the cash paid out. */
+export interface ReturnInput extends DocumentInput {
+  originalTxnId: string;
+  reason: string;
+  lines: { lineNo: number; qty: string }[];
+}
+
 /**
- * Sign the next sale in the chain. The payload is the exact text that is stored and sent; the
+ * Sign the next document in the chain. The payload is the exact text that is stored and sent; the
  * server hashes and verifies those same bytes, so it is never re-serialised after signing.
  * Key order is fixed here, which keeps the text stable.
  */
-export async function signSale(
+async function signNext(
   keys: DeviceKeys,
   ctx: SaleContext,
   state: ChainState,
-  sale: SaleInput,
+  doc: DocumentInput,
+  body: object,
 ): Promise<{ signed: SignedSale; next: ChainState }> {
   const seq = state.seq + 1;
   const payload = JSON.stringify({
     deviceId: ctx.deviceId,
     shiftId: ctx.shiftId,
-    clientTxnId: sale.clientTxnId,
+    clientTxnId: doc.clientTxnId,
     seq,
     prevHash: state.hash,
-    soldAt: sale.soldAt.toISOString(),
-    total: sale.total,
-    lines: sale.lines.map((l) => ({
-      itemId: l.itemId,
-      qty: l.qty,
-      unitPrice: l.unitPrice,
-      ...(l.discount !== undefined ? { discount: l.discount } : {}),
-      taxCodeId: l.taxCodeId,
-    })),
+    soldAt: doc.soldAt.toISOString(),
+    total: doc.total,
+    ...body,
   });
   const signature = await crypto.subtle.sign(
     { name: 'ECDSA', hash: 'SHA-256' },
@@ -101,4 +106,30 @@ export async function signSale(
     signed: { payload, signature: toBase64(new Uint8Array(signature)) },
     next: { seq, hash: await sha256Hex(payload) },
   };
+}
+
+export function signSale(keys: DeviceKeys, ctx: SaleContext, state: ChainState, sale: SaleInput) {
+  return signNext(keys, ctx, state, sale, {
+    lines: sale.lines.map((l) => ({
+      itemId: l.itemId,
+      qty: l.qty,
+      unitPrice: l.unitPrice,
+      ...(l.discount !== undefined ? { discount: l.discount } : {}),
+      taxCodeId: l.taxCodeId,
+    })),
+  });
+}
+
+export function signReturn(
+  keys: DeviceKeys,
+  ctx: SaleContext,
+  state: ChainState,
+  back: ReturnInput,
+) {
+  return signNext(keys, ctx, state, back, {
+    kind: 'return',
+    originalTxnId: back.originalTxnId,
+    reason: back.reason,
+    lines: back.lines.map((l) => ({ lineNo: l.lineNo, qty: l.qty })),
+  });
 }

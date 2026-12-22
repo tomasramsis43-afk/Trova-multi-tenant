@@ -234,6 +234,7 @@ export function SalesPanel({ codes, manage }: { codes: Codes; manage: boolean })
                   <tr key={s.id}>
                     <td className="t-num" dir="ltr" style={{ textAlign: 'start' }}>
                       {no}
+                      {s.kind === 'return' ? <span className="t-badge">مرتجع</span> : null}
                     </td>
                     <td className="t-num">{formatDateTime(s.soldAt)}</td>
                     <td className="n t-num">{money(s.total, access.company.baseCurrency)}</td>
@@ -276,16 +277,86 @@ export function SalesPanel({ codes, manage }: { codes: Codes; manage: boolean })
       <Capped count={data?.most ?? 0} />
       {approving ? (
         <ConfirmDialog
-          title={`ترحيل البيعة ${saleNo(codes, approving.deviceId, approving.seq)}`}
+          title={`ترحيل ${approving.kind === 'return' ? 'المرتجع' : 'البيعة'} ${saleNo(codes, approving.deviceId, approving.seq)}`}
           confirm="اعتماد وترحيل"
           busy={busy !== null}
           onConfirm={() => void retry(approving)}
           onClose={() => setApproving(null)}
         >
-          وصلت هذه البيعة بعد إيقاف جهازها. تأكد أنها بيعة حقيقية وأن نقديتها في الصندوق، فالترحيل
-          يصدر فاتورة وسند قبض ويخصم المخزون.
+          {approving.kind === 'return'
+            ? 'وصل هذا المرتجع بعد إيقاف جهازه. تأكد أن البضاعة رجعت وأن المبلغ دُفع للعميل، فالترحيل يصدر إشعارًا دائنًا ويخصم النقدية ويعيد الكمية للمخزون.'
+            : 'وصلت هذه البيعة بعد إيقاف جهازها. تأكد أنها بيعة حقيقية وأن نقديتها في الصندوق، فالترحيل يصدر فاتورة وسند قبض ويخصم المخزون.'}
         </ConfirmDialog>
       ) : null}
+    </section>
+  );
+}
+
+const RETURN_STATUS: Record<PosSaleView['status'], { text: string; tone: string }> = {
+  posted: { text: 'مرحّل', tone: 'is-ok' },
+  pending: { text: 'بانتظار الترحيل', tone: 'is-warn' },
+  review: { text: 'قيد المراجعة', tone: 'is-warn' },
+  failed: { text: 'لم يُرحّل', tone: 'is-bad' },
+};
+
+/** Every return: cash that left a drawer is worth a look even when it posted. */
+export function ReturnsPanel({ codes }: { codes: Codes }) {
+  const { access } = useSession();
+  const { data, error, reload } = useLoad(
+    () => api<PosSaleView[]>(`/v1/pos/sales?kind=return&limit=${LIMIT}`),
+    '',
+    POS_ERRORS,
+  );
+  return (
+    <section className="t-panel" aria-labelledby="pos-returns">
+      <div className="t-panel-h">
+        <h2 id="pos-returns" style={{ margin: 0, fontSize: 16 }}>
+          المرتجعات
+        </h2>
+        <span className="t-muted" style={{ fontSize: 13 }}>
+          مبالغ رُدّت نقدًا من الكاشير
+        </span>
+      </div>
+      {error && data ? <Alert tone="bad" title={error} /> : null}
+      {!data ? (
+        <Pending error={error} retry={reload} />
+      ) : data.length === 0 ? (
+        <Empty title="لا توجد مرتجعات" />
+      ) : (
+        <div className="t-tablewrap">
+          <table className="t-table">
+            <thead>
+              <tr>
+                <th>المرتجع</th>
+                <th>من البيعة</th>
+                <th>الوقت</th>
+                <th className="n">المبلغ</th>
+                <th>الحالة</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.map((r) => (
+                <tr key={r.id}>
+                  <td className="t-num" dir="ltr" style={{ textAlign: 'start' }}>
+                    {saleNo(codes, r.deviceId, r.seq)}
+                  </td>
+                  <td className="t-num" dir="ltr" style={{ textAlign: 'start' }}>
+                    {r.original ? saleNo(codes, r.original.deviceId, r.original.seq) : '؟'}
+                  </td>
+                  <td className="t-num">{formatDateTime(r.soldAt)}</td>
+                  <td className="n t-num">{money(r.total, access.company.baseCurrency)}</td>
+                  <td>
+                    <span className={`t-badge ${RETURN_STATUS[r.status].tone}`}>
+                      {RETURN_STATUS[r.status].text}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <Capped count={data?.length ?? 0} />
     </section>
   );
 }

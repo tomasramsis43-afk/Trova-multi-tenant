@@ -36,6 +36,7 @@ type View =
       pin: PinRecord;
       catalogAt: number;
       hasShift: boolean;
+      returns: boolean;
     };
 
 /** Older than this, the cashier is told the prices may have changed. */
@@ -66,11 +67,12 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
       signedOut = err instanceof ApiError && err.status === 401;
       failure = messageFor(err);
     }
-    const [device, saved, pin] = await Promise.all([
+    const [device, stored, pin] = await Promise.all([
       store.loadDevice(),
       store.getMeta<PosConfig>('config'),
       store.getMeta<PinRecord>('pin'),
     ]);
+    let saved = stored;
     if (!device || !saved || !pin) {
       if (access) return setView({ kind: 'register', access });
       return setView(signedOut ? { kind: 'signed-out' } : { kind: 'problem', text: failure });
@@ -85,6 +87,20 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
         /* the copy on the device still works */
       }
     }
+    if (access) {
+      try {
+        const state = await call<{ acceptsReturns?: boolean; vatNumber?: string | null }>(
+          `/v1/pos/devices/${device.deviceId}/state`,
+        );
+        await store.setMeta('acceptsReturns', state.acceptsReturns === true);
+        if (state.vatNumber !== undefined) {
+          saved = { ...saved, vatNumber: state.vatNumber };
+          await store.setMeta('config', saved);
+        }
+      } catch {
+        /* what was learned last time still holds */
+      }
+    }
     setView({
       kind: 'ready',
       config: saved,
@@ -92,6 +108,7 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
       catalog: (await store.getMeta<CatalogItem[]>('catalog')) ?? [],
       catalogAt: (await store.getMeta<number>('catalogAt')) ?? Date.now(),
       hasShift: device.shiftId !== null,
+      returns: (await store.getMeta<boolean>('acceptsReturns')) ?? false,
     });
   }, [store, call]);
 
@@ -179,6 +196,7 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
             call={call}
             catalog={view.catalog}
             config={view.config}
+            returns={view.returns}
             onShiftClosed={() => void load()}
             onLock={() => setUnlocked(false)}
           />

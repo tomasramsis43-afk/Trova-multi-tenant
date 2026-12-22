@@ -3,6 +3,8 @@ import type { ChainState, DeviceKeys, SignedSale } from './device';
 export type SaleStatus = 'pending' | 'synced' | 'failed' | 'rejected';
 
 export interface StoredSale extends SignedSale {
+  /** Absent on a sale. A return shares the sales' numbers, chain and queue. */
+  kind?: 'return';
   seq: number;
   clientTxnId: string;
   total: string;

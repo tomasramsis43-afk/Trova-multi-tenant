@@ -1614,29 +1614,36 @@ model PosNumberBlock {
 }
 
 model PosSale {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  tenantId    String   @map("tenant_id") @db.Uuid
-  deviceId    String   @map("device_id") @db.Uuid
-  shiftId     String?  @map("shift_id") @db.Uuid
-  clientTxnId String   @map("client_txn_id") @db.Uuid
-  seq         Int
-  soldAt      DateTime @map("sold_at") @db.Timestamptz(6)
-  total       Decimal  @db.Decimal(20, 6)
-  payload     String
-  hash        String
-  signature   String
-  status      String
-  errorCode   String?  @map("error_code")
-  invoiceId   String?  @map("invoice_id") @db.Uuid
-  late        Boolean
+  id             String   @id @default(uuid(7)) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  deviceId       String   @map("device_id") @db.Uuid
+  shiftId        String?  @map("shift_id") @db.Uuid
+  clientTxnId    String   @map("client_txn_id") @db.Uuid
+  seq            Int
+  soldAt         DateTime @map("sold_at") @db.Timestamptz(6)
+  total          Decimal  @db.Decimal(20, 6)
+  payload        String
+  hash           String
+  signature      String
+  status         String
+  errorCode      String?  @map("error_code")
+  invoiceId      String?  @map("invoice_id") @db.Uuid
+  /// 'sale' or 'return'. A return's total is the cash handed back, as a positive amount.
+  kind           String   @default("sale")
+  /// Return only: the sale it takes back, its credit note and the entry that paid the cash out.
+  originalSaleId String?  @map("original_sale_id") @db.Uuid
+  creditNoteId   String?  @map("credit_note_id") @db.Uuid
+  refundEntryId  String?  @map("refund_entry_id") @db.Uuid
+  late           Boolean
   /// PRICE_DIFFERS, DISCOUNT_HIGH: accepted, but someone should look.
-  flags       String[] @default([])
-  syncedBy    String   @map("synced_by") @db.Uuid
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  flags          String[] @default([])
+  syncedBy       String   @map("synced_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@unique([tenantId, id])
   @@unique([tenantId, clientTxnId])
   @@unique([tenantId, deviceId, seq])
+  @@index([tenantId, originalSaleId], map: "pos_sales_original_idx")
   @@map("pos_sales")
 }
 

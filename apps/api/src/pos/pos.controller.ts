@@ -53,8 +53,17 @@ const SyncBody = z.strictObject({
 });
 const SalesQuery = z.strictObject({
   status: z.enum(['pending', 'posted', 'failed', 'review']).optional(),
+  kind: z.enum(['sale', 'return']).optional(),
   shiftId: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+/** As printed on the receipt: device code, dash, number. */
+const ReturnableQuery = z.strictObject({
+  number: z
+    .string()
+    .trim()
+    .regex(/^[0-9A-Za-z_-]{1,12}-\d{1,9}$/),
 });
 
 const RefusedQuery = SalesQuery.pick({ limit: true });
@@ -226,12 +235,35 @@ export class PosController {
         where: { deviceId: id, closedAt: null },
         select: { id: true },
       });
+      const tenant = await tx.tenant.findUniqueOrThrow({
+        where: { id: req.auth!.tenantId! },
+        select: { vatNumber: true },
+      });
       return {
+        // For the receipts: a cashier may not read the company settings.
+        vatNumber: tenant.vatNumber,
         lastSeq: last?.seq ?? 0,
         lastHash: last?.hash ?? '',
         reservedTo: block?.rangeEnd ?? 0,
         openShiftId: shift?.id ?? null,
+        // A till signs no return until it has seen this: an older server would refuse the
+        // unknown document and break the chain.
+        acceptsReturns: true,
       };
+    });
+  }
+
+  /** The sale a customer brings back, with what is left of it to return. */
+  @Get('devices/:id/returnable')
+  @RequirePermission('pos.sales.create')
+  returnable(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Query(new ZodPipe(ReturnableQuery)) q: z.infer<typeof ReturnableQuery>,
+  ) {
+    return this.inTenant(req, async (tx) => {
+      await this.device(tx, id);
+      return this.pos.returnable(tx, id, q.number);
     });
   }
 
@@ -284,7 +316,7 @@ export class PosController {
   }
 
   /**
-   * The device syncs first; expected cash counts every sale received, posted or not.
+   * The device syncs first; expected cash counts every sale and return received, posted or not.
    * Closing again (the first answer got lost) gives the result on record.
    */
   @Post('shifts/:id/close')
@@ -310,8 +342,14 @@ export class PosController {
       if (compare(body.cash, roundToCurrency(body.cash, tenant.baseCurrency)) !== 0) {
         throw new BadRequestException({ code: 'AMOUNT_INVALID' });
       }
-      const sum = await tx.posSale.aggregate({ where: { shiftId: id }, _sum: { total: true } });
-      const expected = add(shift.openingCash.toFixed(), sum._sum.total?.toFixed() ?? '0');
+      const sums = await tx.posSale.groupBy({
+        by: ['kind'],
+        where: { shiftId: id },
+        _sum: { total: true },
+      });
+      const cash = (kind: string) =>
+        sums.find((s) => s.kind === kind)?._sum.total?.toFixed() ?? '0';
+      const expected = sub(add(shift.openingCash.toFixed(), cash('sale')), cash('return'));
       await tx.posShift.update({
         where: { id },
         data: {
@@ -345,10 +383,11 @@ export class PosController {
     @Req() req: AuthzRequest,
     @Query(new ZodPipe(SalesQuery)) q: z.infer<typeof SalesQuery>,
   ) {
-    const rows = await this.inTenant(req, (tx) =>
-      tx.posSale.findMany({
+    return this.inTenant(req, async (tx) => {
+      const rows = await tx.posSale.findMany({
         where: {
           ...(q.status ? { status: q.status } : {}),
+          ...(q.kind ? { kind: q.kind } : {}),
           ...(q.shiftId ? { shiftId: q.shiftId } : {}),
         },
         select: {
@@ -361,14 +400,26 @@ export class PosController {
           status: true,
           errorCode: true,
           invoiceId: true,
+          kind: true,
+          originalSaleId: true,
+          creditNoteId: true,
           late: true,
           flags: true,
         },
         orderBy: { createdAt: 'desc' },
         take: q.limit,
-      }),
-    );
-    return rows.map((r) => ({ ...r, total: r.total.toFixed() }));
+      });
+      const originals = await tx.posSale.findMany({
+        where: { id: { in: rows.flatMap((r) => r.originalSaleId ?? []) } },
+        select: { id: true, deviceId: true, seq: true },
+      });
+      const byId = new Map(originals.map(({ id, ...o }) => [id, o]));
+      return rows.map(({ originalSaleId, ...r }) => ({
+        ...r,
+        total: r.total.toFixed(),
+        original: byId.get(originalSaleId ?? '') ?? null,
+      }));
+    });
   }
 
   /** Sales that were not accepted, exactly as sent: money was taken, so someone must look. */

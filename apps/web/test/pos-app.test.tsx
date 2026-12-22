@@ -85,4 +85,25 @@ describe('PosApp', () => {
     render(<PosApp store={await openPosStore(`app-${++n}`)} call={call} />);
     await waitFor(() => screen.getByRole('button', { name: 'تسجيل الجهاز' }));
   });
+
+  it('offers returns only once the server says it takes them, and remembers it offline', async () => {
+    const store = await registered();
+    const open = async (call: Call) => {
+      cleanup();
+      render(<PosApp store={store} call={call} />);
+      await screen.findByLabelText('رمز PIN');
+      enterPin('4821');
+      await screen.findByRole('searchbox');
+      return screen.queryByRole('button', { name: 'مرتجع' });
+    };
+    const server = (state: object) =>
+      (async (path: string) => {
+        if (path === '/v1/me/access') return access('mine');
+        return path.endsWith('/state') ? state : [];
+      }) as Call;
+    expect(await open(server({ lastSeq: 0 }))).toBeNull();
+    expect(await open(server({ acceptsReturns: true, vatNumber: '3001' }))).not.toBeNull();
+    expect(await open(offline)).not.toBeNull();
+    expect(await store.getMeta('config')).toMatchObject({ deviceCode: 'POS01', vatNumber: '3001' });
+  });
 });
