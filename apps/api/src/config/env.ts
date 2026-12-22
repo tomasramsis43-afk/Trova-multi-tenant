@@ -12,6 +12,8 @@ const EnvSchema = z
     // Background job worker inside the API process (docs/ARCHITECTURE.md).
     JOBS_WORKER: z.enum(['on', 'off']).default('on'),
     MAIL_FROM: z.string().default('Trova <no-reply@localhost>'),
+    // Marketing mail shares the sender's quota with sign-up and reset messages.
+    MARKETING_EMAILS_PER_DAY: z.coerce.number().int().min(0).max(100_000).default(50),
     FIELD_ENCRYPTION_KEY: z.string().default(''),
     // Which ZATCA environments may be called (comma list of sandbox, simulation, production).
     // Empty: e-invoicing cannot be connected and nothing is ever sent.

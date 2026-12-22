@@ -110,6 +110,7 @@ describe('the catalogue', () => {
       'fixed_assets',
       'hr',
       'maintenance',
+      'marketing',
       'payroll',
       'projects',
     ]);

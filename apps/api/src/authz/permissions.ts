@@ -215,6 +215,24 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Edit sales stages',
   },
   {
+    key: 'marketing.campaigns.view',
+    module: 'marketing',
+    nameAr: 'عرض الحملات التسويقية',
+    nameEn: 'View marketing campaigns',
+  },
+  {
+    key: 'marketing.campaigns.manage',
+    module: 'marketing',
+    nameAr: 'إعداد الحملات وقائمة الإيقاف',
+    nameEn: 'Prepare campaigns and the opt-out list',
+  },
+  {
+    key: 'marketing.campaigns.send',
+    module: 'marketing',
+    nameAr: 'إرسال الحملات ورؤية المستلمين',
+    nameEn: 'Send campaigns and see recipients',
+  },
+  {
     key: 'purchases.suppliers.view',
     module: 'purchases',
     nameAr: 'عرض الموردين',

@@ -170,7 +170,6 @@ export const APP_GROUPS: readonly AppGroup[] = [
         name: 'التسويق',
         hint: 'حملات ورسائل للعملاء',
         icon: 'megaphone',
-        soon: true,
       },
     ],
   },
@@ -245,7 +244,7 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
     title: 'التجزئة',
     items: [
       industry('grocery', 'بقالة أو سوبرماركت', [...SHOP, 'hr'], ['shop']),
-      industry('clothing', 'ملابس وأحذية', SHOP, ['shop', 'marketing']),
+      industry('clothing', 'ملابس وأحذية', SHOP, ['shop']),
       industry('electronics', 'إلكترونيات وجوالات', SHOP, ['shop']),
       industry('furniture', 'أثاث ومفروشات', [...SHOP, 'manufacturing'], ['shop']),
       industry('hardware', 'مواد بناء وعدد', [...SHOP, 'crm']),
@@ -273,7 +272,7 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
       industry('pharmacy', 'صيدلية', [...SHOP, 'hr'], ['shop']),
       industry('clinic', 'عيادة أو مركز طبي', [...TRADE, 'payroll']),
       industry('optics', 'نظارات وبصريات', [...SHOP, 'crm'], ['shop']),
-      industry('salon', 'صالون أو مركز تجميل', [...SHOP, 'hr'], ['marketing']),
+      industry('salon', 'صالون أو مركز تجميل', [...SHOP, 'hr']),
       industry('gym', 'نادٍ رياضي', [...SHOP, 'fixed_assets', 'crm', 'maintenance']),
     ],
   },
@@ -303,7 +302,7 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
     items: [
       industry('consulting', 'محاسبة أو استشارات', [...SERVICE, 'crm', 'projects']),
       industry('law', 'محاماة', [...SERVICE, 'crm', 'projects']),
-      industry('agency', 'تسويق أو تصميم', [...SERVICE, 'crm', 'projects'], ['marketing']),
+      industry('agency', 'تسويق أو تصميم', [...SERVICE, 'crm', 'projects', 'marketing']),
       industry('field_service', 'صيانة ونظافة', [...SERVICE, 'purchases', 'hr', 'maintenance']),
       industry('nonprofit', 'جمعية غير ربحية', ['purchases', 'fixed_assets', 'hr', 'projects']),
       industry(

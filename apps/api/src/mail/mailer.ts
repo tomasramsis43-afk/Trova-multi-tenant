@@ -5,6 +5,23 @@ export interface MailMessage {
   to: string;
   subject: string;
   text: string;
+  /** Shown as the sender's name in front of the platform's own address. */
+  fromName?: string;
+  replyTo?: string;
+  headers?: Record<string, string>;
+}
+
+export class MailError extends Error {
+  constructor(readonly status: number) {
+    super(`Mail provider answered ${status}`);
+  }
+}
+
+/** `"Name" <address>` with the address taken from the configured sender. */
+export function senderWithName(from: string, name: string): string {
+  const address = /<([^>]+)>/.exec(from)?.[1] ?? from.trim();
+  const clean = name.replace(/["<>\r\n\\]/g, ' ').trim();
+  return clean ? `"${clean}" <${address}>` : from;
 }
 
 export abstract class Mailer {
@@ -26,14 +43,18 @@ export class ResendMailer extends Mailer {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        from: this.env.MAIL_FROM,
+        from: message.fromName
+          ? senderWithName(this.env.MAIL_FROM, message.fromName)
+          : this.env.MAIL_FROM,
         to: [message.to],
         subject: message.subject,
         text: message.text,
+        ...(message.replyTo ? { reply_to: message.replyTo } : {}),
+        ...(message.headers ? { headers: message.headers } : {}),
       }),
       signal: AbortSignal.timeout(10_000),
     });
-    if (!res.ok) throw new Error(`Mail provider answered ${res.status}`);
+    if (!res.ok) throw new MailError(res.status);
   }
 }
 
