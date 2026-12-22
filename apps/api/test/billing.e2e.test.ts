@@ -5,6 +5,7 @@ import pg from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { currentStep, totpAt } from '../src/auth/totp.js';
+import { effectiveStatus } from '../src/billing/subscription-status.js';
 import { createApp } from '../src/bootstrap.js';
 import { RateLimiter } from '../src/common/rate-limiter.js';
 import { loadEnv } from '../src/config/env.js';
@@ -276,6 +277,123 @@ describe('owner panel', () => {
         })
       ).body.code,
     ).toBe('SUBSCRIPTION_INACTIVE');
+  });
+
+  it('filters and counts companies by the same rules the company itself sees', async () => {
+    const admin = await makePlatformAdmin('staff4@example.com');
+    const owner = await signUpAndIn('many@example.com');
+    const day = (n: number) => new Date(Date.now() + n * 86_400_000);
+    // [name, stored status, trial end, period end, suspended, cancelled, status now, near deletion]
+    const cases = [
+      ['trial on', 'trialing', day(3), null, null, null, 'trialing', false],
+      ['trial over', 'trialing', day(-3), null, null, null, 'suspended', false],
+      ['trial long over', 'trialing', day(-61), null, null, null, 'suspended', true],
+      ['paid', 'active', day(-90), day(5), null, null, 'active', false],
+      ['in grace', 'active', null, day(-3), null, null, 'past_due', false],
+      ['grace over', 'active', null, day(-8), null, null, 'suspended', false],
+      ['unpaid 66 days', 'active', null, day(-66), null, null, 'suspended', false],
+      ['unpaid 68 days', 'active', null, day(-68), null, null, 'suspended', true],
+      ['stopped', 'suspended', day(9), null, day(-2), null, 'suspended', false],
+      ['stopped long ago', 'suspended', null, day(9), day(-70), null, 'suspended', true],
+      ['left', 'cancelled', null, day(9), day(-80), day(-1), 'cancelled', false],
+      ['left long ago', 'cancelled', null, null, null, day(-95), 'cancelled', true],
+    ] as const;
+    for (const [name, status, trial, period, suspended, cancelled, now] of cases) {
+      const c = await send(owner, 'post', '/v1/companies', {
+        legalName: `Filter ${name}`,
+        countryCode: 'SA',
+      }).expect(201);
+      await sql(
+        `UPDATE subscriptions SET status = $2::"SubscriptionStatus", trial_ends_at = $3,
+           current_period_end = $4, suspended_at = $5, cancelled_at = $6 WHERE tenant_id = $1`,
+        [c.body.id, status, trial, period, suspended, cancelled],
+      );
+      expect(
+        effectiveStatus({
+          status,
+          trialEndsAt: trial,
+          currentPeriodEnd: period,
+          suspendedAt: suspended,
+          cancelledAt: cancelled,
+        }),
+      ).toBe(now);
+    }
+    const find = async (filter: string) =>
+      (await get(admin, `/v1/platform/companies?search=Filter&filter=${filter}`).expect(200))
+        .body as { legalName: string; status: string; deletionDueAt: string | null }[];
+    const names = (rows: { legalName: string }[]) => rows.map((r) => r.legalName).sort();
+    for (const st of ['trialing', 'active', 'past_due', 'suspended', 'cancelled']) {
+      const rows = await find(st);
+      expect(names(rows), st).toEqual(
+        cases
+          .filter((c) => c[6] === st)
+          .map((c) => `Filter ${c[0]}`)
+          .sort(),
+      );
+      expect(rows.every((r) => r.status === st)).toBe(true);
+    }
+    const soon = await find('deletion_soon');
+    expect(names(soon)).toEqual(
+      cases
+        .filter((c) => c[7])
+        .map((c) => `Filter ${c[0]}`)
+        .sort(),
+    );
+    for (const r of soon)
+      expect(new Date(r.deletionDueAt!).getTime()).toBeLessThanOrEqual(day(30).getTime());
+    await get(admin, '/v1/platform/companies?filter=nope').expect(400);
+
+    const o = (await get(admin, '/v1/platform/overview').expect(200)).body;
+    expect(o.trialing + o.active + o.past_due + o.suspended + o.cancelled).toBe(o.total);
+    expect(o.deletion_soon).toBe(4);
+    expect(o.openTickets).toBe(0);
+    await get(owner, '/v1/platform/overview').expect(404);
+  });
+
+  it('logs every change with the staff member who made it, for staff only', async () => {
+    const admin = await makePlatformAdmin('staff5@example.com');
+    const o = await ownerOf('logged@example.com', 'Logged Co');
+    const path = `/v1/platform/companies/${o.companyId}/subscription`;
+    await send(admin, 'post', path, { action: 'extend_trial', days: 1, reason: 'first' });
+    await send(admin, 'post', path, { action: 'cancel', reason: 'second' }).expect(200);
+    const log = await get(admin, '/v1/platform/events?limit=2').expect(200);
+    expect(log.body).toEqual([
+      expect.objectContaining({
+        action: 'cancel',
+        reason: 'second',
+        companyId: o.companyId,
+        companyName: 'Logged Co',
+        actorEmail: 'staff5@example.com',
+      }),
+      expect.objectContaining({ action: 'extend_trial', reason: 'first' }),
+    ]);
+    const next = await get(admin, '/v1/platform/events?limit=1&offset=1').expect(200);
+    expect(next.body[0].id).toBe(log.body[1].id);
+    const detail = await get(admin, `/v1/platform/companies/${o.companyId}`).expect(200);
+    expect(detail.body.history[0].actorEmail).toBe('staff5@example.com');
+    await get(o.s, '/v1/platform/events').expect(404);
+  });
+
+  it('keeps drafts private and refuses a user limit below the included users', async () => {
+    const admin = await makePlatformAdmin('staff6@example.com');
+    const bad = { ...PLAN, key: 'draft', countryCode: 'EG', includedUsers: 5, maxUsers: 4 };
+    const res = await send(admin, 'post', '/v1/platform/plans', bad).expect(400);
+    expect(res.body.code).toBe('PLAN_LIMITS_INVALID');
+    const plan = await send(admin, 'post', '/v1/platform/plans', {
+      ...bad,
+      maxUsers: null,
+      isActive: false,
+    }).expect(201);
+    const patch = (body: object) =>
+      send(admin, 'patch', `/v1/platform/plans/${plan.body.id}`, body);
+    await patch({ maxUsers: 4 }).expect(400);
+    await patch({ maxUsers: 5 }).expect(200);
+    await patch({ includedUsers: 6 }).expect(400);
+    await patch({ includedUsers: 6, maxUsers: null }).expect(200);
+    const pub = () => request(app.getHttpServer()).get('/v1/plans?country=EG');
+    expect((await pub()).body).toEqual([]);
+    await patch({ isActive: true }).expect(200);
+    expect((await pub()).body).toEqual([expect.objectContaining({ key: 'draft' })]);
   });
 
   it('extends an expired trial', async () => {
