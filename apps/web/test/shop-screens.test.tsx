@@ -166,7 +166,7 @@ describe('the site', () => {
     type('اسم الخدمة', 'تنسيق');
     expect(screen.getByText('توجد تغييرات غير محفوظة')).toBeTruthy();
     fireEvent.click(button('حفظ'));
-    await screen.findByText('حُفظ الموقع.');
+    await screen.findByText(/حُفظ الموقع/);
     expect(sent('PUT', '/v1/site')[0]).toMatchObject({
       slug: 'my-shop',
       name: 'شركة الورد',

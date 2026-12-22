@@ -189,7 +189,7 @@ function Editor({ initial }: { initial: Site | null }) {
     await run(async () => {
       await api(SITE, { method: 'PUT', body });
       setSaved({ slug: body.slug, body: JSON.stringify(body) });
-      return 'حُفظ الموقع.';
+      return 'حُفظ الموقع. قد يحتاج ظهور التغيير للزوار إلى دقيقة.';
     });
   }
 

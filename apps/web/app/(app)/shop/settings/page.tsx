@@ -197,10 +197,14 @@ function SettingsForm({ data, reload }: { data: SettingsReply; reload: () => voi
                   </span>
                   <br />
                   {compare(m.fee, '0') > 0 ? (
-                    <span className="t-num">
-                      {money(m.fee)} قبل الضريبة
-                      {m.feeWithTax ? `، ${money(m.feeWithTax)} شامل الضريبة` : ''}
-                    </span>
+                    <>
+                      <span className="t-num">{money(m.fee)}</span> قبل الضريبة
+                      {m.feeWithTax ? (
+                        <>
+                          ، <span className="t-num">{money(m.feeWithTax)}</span> شامل الضريبة
+                        </>
+                      ) : null}
+                    </>
                   ) : (
                     'مجاني'
                   )}

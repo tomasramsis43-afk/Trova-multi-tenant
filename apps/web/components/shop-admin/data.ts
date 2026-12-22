@@ -166,4 +166,4 @@ export const stockText = (p: Pick<Product, 'available' | 'madeToOrder' | 'isStoc
       ? 'متاح دائمًا'
       : p.available === null
         ? 'حدد المستودع'
-        : String(p.available);
+        : qtyText(String(p.available));
