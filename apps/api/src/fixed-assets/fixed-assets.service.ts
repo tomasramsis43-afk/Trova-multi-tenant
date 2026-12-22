@@ -47,7 +47,7 @@ export interface DisposalInput {
   reason: string;
 }
 
-const monthStart = (d: Date, add_ = 0) =>
+export const monthStart = (d: Date, add_ = 0) =>
   new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + add_, 1));
 const monthEnd = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0));
 

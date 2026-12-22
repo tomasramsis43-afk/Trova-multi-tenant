@@ -45,6 +45,7 @@ const MasterBody = z.strictObject({
   skipExisting: z.boolean().default(false),
   rows: rows(MAX_ROWS),
 });
+const AssetsBody = MasterBody.extend({ date: DateOnly });
 const OpeningBody = z.strictObject({
   ...common,
   date: DateOnly,
@@ -52,6 +53,7 @@ const OpeningBody = z.strictObject({
   rows: rows(MAX_OPENING_ROWS),
 });
 type Master = z.infer<typeof MasterBody>;
+type Assets = z.infer<typeof AssetsBody>;
 type Opening = z.infer<typeof OpeningBody>;
 
 /** Thousands of rows in one transaction take longer than Prisma's five seconds. */
@@ -115,6 +117,14 @@ export class ImportsController {
   @RequirePermission('accounting.accounts.manage')
   accounts(@Req() req: AuthzRequest, @Body(new ZodPipe(MasterBody)) body: Master) {
     return this.run(req, (tx, ctx) => this.imports.accounts(tx, ctx, body.rows, body));
+  }
+
+  @Post('assets')
+  @HttpCode(200)
+  @RequireModule('fixed_assets')
+  @RequirePermission('fixed_assets.assets.manage')
+  assets(@Req() req: AuthzRequest, @Body(new ZodPipe(AssetsBody)) body: Assets) {
+    return this.run(req, (tx, ctx) => this.imports.assets(tx, ctx, body.rows, body));
   }
 
   @Post('opening-stock')

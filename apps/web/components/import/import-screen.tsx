@@ -100,6 +100,7 @@ export function ImportScreen({ initial }: { initial: string | null }) {
   const version = useRef(0);
 
   const opening = type?.opening ?? false;
+  const dated = opening || (type?.dated ?? false);
   useEffect(() => {
     if (!opening) return;
     let stop = false;
@@ -199,7 +200,7 @@ export function ImportScreen({ initial }: { initial: string | null }) {
     mapped.length > 0 &&
     blocking.length === 0 &&
     !tooMany &&
-    (!opening || !!date) &&
+    (!dated || !!date) &&
     (type.kind !== 'opening-stock' || !!offset);
   const canWrite =
     canCheck && !!check && check.errorCount === 0 && check.ready > 0 && (!needsOffset || !!offset);
@@ -216,7 +217,7 @@ export function ImportScreen({ initial }: { initial: string | null }) {
           ...(file!.name.trim() ? { fileName: file!.name.trim().slice(0, 200) } : {}),
           ...(t.opening
             ? { date, ...(offset ? { offsetAccountId: offset } : {}) }
-            : { skipExisting }),
+            : { skipExisting, ...(t.dated ? { date } : {}) }),
           rows: mapped,
         },
       });
@@ -318,8 +319,8 @@ export function ImportScreen({ initial }: { initial: string | null }) {
               تحميل القالب
             </button>
             <span className="t-hint">
-              القالب فيه صف مثال، احذفه قبل الرفع. ابدأ بالحسابات ثم العملاء والموردين والأصناف، ثم
-              الأرصدة.
+              القالب فيه صف مثال، احذفه قبل الرفع. ابدأ بالحسابات ثم العملاء والموردين والأصناف
+              والأصول، ثم الأرصدة.
             </span>
           </div>
         </div>
@@ -399,42 +400,49 @@ export function ImportScreen({ initial }: { initial: string | null }) {
               />
             ) : null}
 
-            {opening ? (
+            {dated ? (
               <div style={grid}>
                 <Field
-                  label="تاريخ الرصيد"
+                  label={opening ? 'تاريخ الرصيد' : 'تاريخ بدء العمل'}
                   type="date"
                   value={date}
                   disabled={!!busy}
-                  hint="أول يوم تبدأ فيه العمل على البرنامج."
+                  hint={
+                    opening
+                      ? 'أول يوم تبدأ فيه العمل على البرنامج.'
+                      : 'أول يوم على البرنامج. الإهلاك يكمل من شهره.'
+                  }
                   onChange={(e) => {
                     changed();
                     setDate(e.target.value);
                   }}
                 />
-                <SelectField
-                  label="الحساب المقابل"
-                  value={offset}
-                  disabled={!!busy}
-                  onChange={(e) => {
-                    // Balances are checked first: only a difference needs this account.
-                    if (type.kind === 'opening-stock') changed();
-                    setOffset(e.target.value);
-                  }}
-                >
-                  <option value="">
-                    {type.kind === 'opening-stock'
-                      ? 'اختر حساب حقوق ملكية'
-                      : 'بدون (الأرصدة متوازنة)'}
-                  </option>
-                  {(accounts ?? []).map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.code} {a.nameAr}
+                {opening ? (
+                  <SelectField
+                    label="الحساب المقابل"
+                    value={offset}
+                    disabled={!!busy}
+                    onChange={(e) => {
+                      // Balances are checked first: only a difference needs this account.
+                      if (type.kind === 'opening-stock') changed();
+                      setOffset(e.target.value);
+                    }}
+                  >
+                    <option value="">
+                      {type.kind === 'opening-stock'
+                        ? 'اختر حساب حقوق ملكية'
+                        : 'بدون (الأرصدة متوازنة)'}
                     </option>
-                  ))}
-                </SelectField>
+                    {(accounts ?? []).map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.code} {a.nameAr}
+                      </option>
+                    ))}
+                  </SelectField>
+                ) : null}
               </div>
-            ) : (
+            ) : null}
+            {opening ? null : (
               <label className="t-check">
                 <input
                   type="checkbox"
@@ -476,6 +484,12 @@ export function ImportScreen({ initial }: { initial: string | null }) {
             <Stat label="أخطاء" value={String(check.errorCount)} />
             {check.totals?.value ? (
               <Stat label="قيمة المخزون" value={money(check.totals.value)} />
+            ) : null}
+            {check.totals?.cost ? (
+              <>
+                <Stat label="مجموع التكلفة" value={money(check.totals.cost)} />
+                <Stat label="مجموع مجمع الإهلاك" value={money(check.totals.accumulated!)} />
+              </>
             ) : null}
             {check.totals?.debit ? (
               <>
