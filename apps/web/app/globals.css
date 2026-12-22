@@ -182,3 +182,120 @@ body {
   inset-block-start: -4px;
   inset-inline-end: -4px;
 }
+
+/* App and industry pickers */
+.t-industries {
+  columns: 200px;
+  column-gap: var(--s6);
+}
+.t-industries > div {
+  break-inside: avoid;
+  padding-bottom: var(--s4);
+}
+.t-industries h3,
+.t-appgroups h3 {
+  margin: 0 0 var(--s2);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-13);
+  color: var(--muted);
+}
+.t-industry {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 34px;
+  padding: 0 var(--s2);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-14);
+  cursor: pointer;
+}
+.t-industry:hover {
+  background: var(--tint);
+}
+.t-industry:has(input:checked) {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+.t-industry input,
+.t-apptile input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent-fill);
+}
+.t-appgroups {
+  display: grid;
+  gap: var(--s5);
+}
+.t-apps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+  gap: var(--s2);
+}
+.t-apptile {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 64px;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+.t-apptile:has(input:enabled) {
+  cursor: pointer;
+}
+.t-apptile:has(input:enabled):hover {
+  border-color: var(--accent);
+}
+.t-apptile[data-on='true'] {
+  border-color: var(--accent);
+}
+.t-apptile[data-on='false'] .t-ico-tile {
+  background: var(--tint);
+  color: var(--muted);
+}
+.t-apptile[data-soon='true'] {
+  border-style: dashed;
+  background: transparent;
+}
+.t-apptile-t {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: var(--fs-14);
+}
+.t-apptile-t small {
+  font-size: var(--fs-12);
+  color: var(--muted);
+}
+.t-apptile-tag {
+  flex: none;
+  font-size: var(--fs-12);
+  color: var(--muted);
+}
+.t-appnote {
+  margin: 0;
+  font-size: var(--fs-13);
+  color: var(--text-2);
+}
+.t-appnote:empty {
+  display: none;
+}
+/* Sign-up has no save bar to say what else changed, so the note stays in view. */
+.t-auth-card .t-appnote {
+  position: sticky;
+  inset-block-end: 0;
+  padding: var(--s3);
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+}
+.t-savebar {
+  position: sticky;
+  inset-block-end: 96px;
+  z-index: 2;
+}

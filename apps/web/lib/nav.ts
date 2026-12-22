@@ -382,12 +382,20 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['فرع', 'branches'],
   },
   {
+    id: 'apps',
+    title: 'الأقسام والنشاط',
+    href: '/settings/apps',
+    group: 'settings',
+    anyOf: ['company.settings.view'],
+    keywords: ['الوحدات', 'تفعيل قسم', 'نشاط الشركة', 'القطاع', 'apps', 'modules'],
+  },
+  {
     id: 'subscription',
     title: 'الاشتراك',
     href: '/settings/subscription',
     group: 'settings',
     anyOf: ['company.settings.view'],
-    keywords: ['الباقة', 'الوحدات', 'الفوترة', 'subscription', 'plan'],
+    keywords: ['الباقة', 'الفوترة', 'subscription', 'plan'],
   },
   {
     id: 'audit',

@@ -83,7 +83,7 @@ const DETAIL = {
   tradeName: null,
   vatNumber: null,
   crNumber: null,
-  sector: null,
+  sector: 'pharmacy',
   ownerEmails: ['owner@example.com'],
   modules: ['accounting', 'sales'],
   subscription: {
@@ -202,6 +202,7 @@ describe('one company', () => {
   it('extends a trial, and needs a real reason to suspend', async () => {
     render(<CompanyPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'إيقاف' }));
+    expect(screen.getByText('صيدلية')).toBeTruthy();
     type('السبب', '  a ');
     fireEvent.submit(document.getElementById('sub-form')!);
     expect(await screen.findByText('اكتب سببًا من 3 أحرف على الأقل.')).toBeTruthy();
