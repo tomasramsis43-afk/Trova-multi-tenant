@@ -139,7 +139,7 @@ describe('the board', () => {
     const first = await screen.findByRole('region', { name: 'جديد' });
     const second = screen.getByRole('region', { name: 'مؤهل' });
     expect(within(first).getAllByText('1,500.00')).toHaveLength(2);
-    expect(within(first).getByText(/اتصال متأخرة/)).toBeTruthy();
+    expect(within(first).getByText(/اتصال تأخير/)).toBeTruthy();
     const dataTransfer = transfer();
     fireEvent.dragStart(within(first).getByRole('link'), { dataTransfer });
     fireEvent.drop(first, { dataTransfer });
@@ -261,6 +261,7 @@ it('a quote for an opportunity is written to its customer and names it', async (
   const customer = await screen.findByLabelText<HTMLSelectElement>('العميل');
   expect(customer.value).toBe('c1');
   expect(customer.disabled).toBe(true);
+  expect(screen.queryByLabelText('بحث عن عميل')).toBeNull();
   type('الصنف، السطر 1', 'i1');
   fireEvent.click(button('حفظ كمسودة'));
   await waitFor(() => expect(nav.push).toHaveBeenCalledWith('/sales/orders/q1?kind=quote'));
@@ -295,5 +296,7 @@ it('says how far a day is', () => {
   expect(at('2026-12-31')).toBe('اليوم');
   expect(at('2027-01-01')).toBe('غدًا');
   expect(at('2027-01-03')).toBe('بعد 3 أيام');
-  expect(at('2026-12-30')).toBe('متأخرة يوم واحد');
+  expect(at('2026-12-30')).toBe('تأخير يوم واحد');
+  expect(at('2026-12-29')).toBe('تأخير يومين');
+  expect(at('2027-01-02')).toBe('بعد يومين');
 });

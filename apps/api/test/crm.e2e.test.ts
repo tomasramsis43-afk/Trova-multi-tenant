@@ -318,6 +318,9 @@ describe('from opportunity to sale', () => {
     const order = send(s, 'post', '/v1/sales/orders', quote(customer, { leadId: id }));
     expect(await code(order, 400)).toBe('LEAD_NEEDS_A_QUOTE');
 
+    const seller = await member(s, 'seller@example.com', ['sales.invoices.create']);
+    const blind = send(seller, 'post', '/v1/sales/quotes', quote(customer, { leadId: id }));
+    expect((await blind.expect(403)).body.permission).toBe('crm.leads.view');
     const q = (
       await send(s, 'post', '/v1/sales/quotes', quote(customer, { leadId: id })).expect(201)
     ).body.id as string;

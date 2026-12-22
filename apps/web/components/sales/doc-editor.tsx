@@ -250,12 +250,14 @@ export function DocEditor({
       ) : null}
       <section className="t-panel">
         <div className="t-panel-b" style={fieldGrid}>
-          <Field
-            label="بحث عن عميل"
-            placeholder="الرمز أو الاسم أو الجوال"
-            maxLength={100}
-            onChange={(e) => void customers.search(e.target.value)}
-          />
+          {fromLead ? null : (
+            <Field
+              label="بحث عن عميل"
+              placeholder="الرمز أو الاسم أو الجوال"
+              maxLength={100}
+              onChange={(e) => void customers.search(e.target.value)}
+            />
+          )}
           <SelectField
             label="العميل"
             value={customerId}

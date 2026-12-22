@@ -104,8 +104,10 @@ export const SOURCE: Record<string, string> = {
 export function dueText(day: string, now = today()): { text: string; tone: string } {
   const n = Math.round((Date.parse(day) - Date.parse(now)) / 86_400_000);
   if (n === 0) return { text: 'اليوم', tone: 'is-warn' };
-  if (n < 0) return { text: `متأخرة ${daysText(-n)}`, tone: 'is-bad' };
-  return { text: n === 1 ? 'غدًا' : `بعد ${daysText(n)}`, tone: '' };
+  // Both words before it put the dual in the genitive.
+  const days = Math.abs(n) === 2 ? 'يومين' : daysText(Math.abs(n));
+  if (n < 0) return { text: `تأخير ${days}`, tone: 'is-bad' };
+  return { text: n === 1 ? 'غدًا' : `بعد ${days}`, tone: '' };
 }
 
 /** The people an opportunity can be given to, and how to name one. */

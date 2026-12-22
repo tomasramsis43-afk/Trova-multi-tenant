@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ForbiddenException,
   Get,
   HttpCode,
   NotFoundException,
@@ -18,6 +19,7 @@ import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { DateOnly, fmt, toDate } from '../accounting/dates.js';
 import { SessionGuard } from '../auth/session.guard.js';
+import { AuthzService } from '../authz/authz.service.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -168,6 +170,13 @@ function controllerFor(path: string, kind: OrderKind): Type<unknown> {
         );
       }
       if (kind !== 'quote') throw new BadRequestException({ code: 'LEAD_NEEDS_A_QUOTE' });
+      // Accepting the quote wins the opportunity, so naming it takes the CRM app and its permission.
+      if (!req.access!.modules.has('crm')) {
+        throw new ForbiddenException({ code: 'MODULE_DISABLED', module: 'crm' });
+      }
+      if (!AuthzService.allows(req.grants!, 'crm.leads.view')) {
+        throw new ForbiddenException({ code: 'PERMISSION_DENIED', permission: 'crm.leads.view' });
+      }
       return this.inTenant(req, async (tx) => {
         await expectLeadFor(tx, leadId, order.customerId);
         return this.orders.createDraft(tx, this.ctx(req), kind, this.input(order), { leadId });
