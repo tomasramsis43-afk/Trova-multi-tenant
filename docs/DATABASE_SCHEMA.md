@@ -77,6 +77,12 @@
 - `purchase_requests`, `supplier_quotes`, `purchase_orders`, `goods_receipts`, `supplier_invoices`, `purchase_returns` + `_lines`
 - كل مستند: `number`, `status`, `currency`, `fx_rate`, `subtotal`, `discount_total`, `tax_total`, `grand_total`, `journal_entry_id`
 
+### crm
+- `crm_stages` (name, position): مراحل كل شركة
+- `crm_leads` (title، بيانات التواصل، stage_id, status[open|won|lost], expected_value, owner_id, customer_id?, lost_reason)
+- `crm_activities` (lead_id, kind[call|meeting|message|task|note], summary, due_date, done_at)
+- `sales_orders.lead_id`: الفرصة اللي صدر لها عرض السعر
+
 ### fixed-assets
 - `asset_categories` (طريقة الإهلاك الافتراضية، العمر، الحسابات)
 - `assets` (id, tenant_id, code, category_id, acquisition_date, cost, salvage_value, useful_life_months, method, status)
