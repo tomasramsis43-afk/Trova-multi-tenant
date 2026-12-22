@@ -92,3 +92,30 @@ export async function closeShift(store: PosStore, call: Call, cash: string): Pro
   await store.updateDevice({ shiftId: null });
   return result;
 }
+
+/** A few at a time: a request is capped at 100 KB. */
+const HAND_OVER = 10;
+
+/**
+ * The way out for a till that stopped on a refused sale: hand the unsent sales to the server
+ * (kept there for a manager), revoke the device, then forget it so it can be registered again.
+ * Nothing on the till is erased unless every step before it succeeded.
+ */
+export async function retireDevice(store: PosStore, call: Call): Promise<void> {
+  const device = await store.loadDevice();
+  if (!device) throw new ShiftError('DEVICE_NOT_REGISTERED');
+  const base = `/v1/pos/devices/${device.deviceId}`;
+  const unsent = [...(await store.listSales('rejected')), ...(await store.listSales('pending'))];
+  for (let i = 0; i < unsent.length; i += HAND_OVER) {
+    await call(`${base}/unsent`, {
+      method: 'POST',
+      body: {
+        sales: unsent
+          .slice(i, i + HAND_OVER)
+          .map((s) => ({ payload: s.payload, signature: s.signature })),
+      },
+    });
+  }
+  await call(`${base}/revoke`, { method: 'POST' });
+  await store.retire();
+}

@@ -34,7 +34,7 @@ import {
 import { isExpired, lotsLeft, unitsOf } from '../../lib/pos/lots';
 import { DEFAULT_PRINT, printReceipt, type PrintSettings } from '../../lib/pos/print';
 import { discountLines, priceSale, SaleError } from '../../lib/pos/sale';
-import { closeShift, type Call, type ShiftResult } from '../../lib/pos/shift';
+import { closeShift, retireDevice, type Call, type ShiftResult } from '../../lib/pos/shift';
 import type { DeviceRecord, PosStore, StoredSale } from '../../lib/pos/store';
 import { reserveBlock, syncPending, type Post } from '../../lib/pos/sync';
 import { Dialog, SelectField } from '../ui';
@@ -128,6 +128,7 @@ export function Cashier({
   const [device, setDevice] = useState<DeviceRecord | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [retiring, setRetiring] = useState(false);
   const syncing = useRef<Promise<void> | null>(null);
   const paying = useRef(false);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -415,6 +416,20 @@ export function Cashier({
     }
   }
 
+  async function retire() {
+    setBusy(true);
+    setMessage('');
+    try {
+      await retireDevice(store, call);
+      // Reloads the screen, which now asks to register the till.
+      onShiftClosed();
+    } catch (err) {
+      setMessage(messageFor(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function confirmClose() {
     const cash = parseAmount(counted);
     if (cash === null) return;
@@ -524,10 +539,43 @@ export function Cashier({
       </header>
 
       {refused ? (
-        <p className="pos-message" role="alert">
-          رفض الخادم عملية بيع، فتوقف البيع على هذا الجهاز. المبيعات محفوظة عليه: لا تمسح بيانات
-          المتصفح، وتواصل مع مدير الشركة.
-        </p>
+        <div className="pos-message" role="alert">
+          <p>
+            رفض الخادم عملية بيع، فتوقف البيع على هذا الجهاز. المبيعات محفوظة عليه: لا تمسح بيانات
+            المتصفح. يستطيع المدير من هنا حفظها على الخادم وإيقاف الجهاز ثم تسجيله من جديد.
+          </p>
+          {retiring ? (
+            <>
+              <p>
+                تُحفظ العمليات غير المرسلة في «إدارة نقاط البيع» ليسجلها المدير يدويًا، ونقديتها لا
+                تدخل في جرد هذه الوردية. اعرف المبلغ من «الإيصالات» قبل المتابعة.
+              </p>
+              <button
+                type="button"
+                className="t-btn t-btn-danger"
+                disabled={busy}
+                onClick={() => void retire()}
+              >
+                تأكيد الإيقاف
+              </button>{' '}
+              <button
+                type="button"
+                className="t-btn t-btn-ghost"
+                onClick={() => setRetiring(false)}
+              >
+                تراجع
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="t-btn t-btn-secondary"
+              onClick={() => setRetiring(true)}
+            >
+              إيقاف الجهاز وتسجيله من جديد
+            </button>
+          )}
+        </div>
       ) : null}
       {worthless ? (
         <p className="pos-message" role="alert">

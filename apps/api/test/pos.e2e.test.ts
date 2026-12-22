@@ -463,6 +463,21 @@ describe('point of sale', () => {
     );
   });
 
+  it('takes what a stuck till could not send, without posting or repeating it', async () => {
+    const t = await till();
+    const [one, two] = [t.sale('1', '23'), t.sale('1', '23')];
+    await t.sync([one]);
+    const path = `/v1/pos/devices/${t.device}/unsent`;
+    expect((await send(t.s, 'post', path, { sales: [one, two] }).expect(200)).body).toEqual({
+      kept: 1,
+    });
+    await send(t.s, 'post', path, { sales: [two] }).expect(200);
+    const rows = (await get(t.s, '/v1/pos/refused-sales').expect(200)).body;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ errorCode: 'DEVICE_RETIRED', payload: two.payload });
+    expect((await get(t.s, '/v1/pos/sales').expect(200)).body).toHaveLength(1);
+  });
+
   it('holds sales made before a device was revoked, and posts them on request', async () => {
     const t = await till();
     const [one, two, late] = [t.sale('1', '23'), t.sale('1', '23'), t.sale('1', '23')];

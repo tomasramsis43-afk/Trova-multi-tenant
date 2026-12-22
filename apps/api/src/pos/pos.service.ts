@@ -220,6 +220,30 @@ export class PosService {
     });
   }
 
+  /**
+   * A till that stopped on a refused sale hands over what it could not send, before it is
+   * registered again. Nothing here is checked or posted: it is kept for a manager to record.
+   */
+  async keepUnsent(ctx: Ctx, deviceId: string, sales: SignedSale[]): Promise<{ kept: number }> {
+    return this.prisma.forContext(ctx, async (tx) => {
+      const device = await tx.posDevice.findUnique({
+        where: { id: deviceId },
+        select: { id: true },
+      });
+      if (!device) throw new NotFoundException({ code: 'DEVICE_NOT_FOUND' });
+      let kept = 0;
+      for (const sale of sales) {
+        const hash = createHash('sha256').update(sale.payload).digest('hex');
+        // Its answer may have been lost on the way back: it is on the books already.
+        if (await tx.posSale.findFirst({ where: { hash }, select: { id: true } })) continue;
+        await this.keepRefused(tx, ctx, deviceId, sale, 'DEVICE_RETIRED');
+        kept++;
+      }
+      await this.audit(tx, ctx, 'device_unsent_kept', deviceId, { count: kept });
+      return { kept };
+    });
+  }
+
   /** The same sale refused for the same reason is kept once, however often it is sent. */
   private async keepRefused(
     tx: TenantTx,
