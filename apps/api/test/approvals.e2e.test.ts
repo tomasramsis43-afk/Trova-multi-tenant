@@ -298,6 +298,44 @@ describe('approval requests', () => {
     }).expect(400);
   });
 
+  it('names the active colleagues anyone may delegate to, and only the giver can cancel', async () => {
+    const t = await team();
+    const people = async (s: Sess) =>
+      (await get(s, '/v1/approval-delegations/candidates').expect(200)).body as {
+        userId: string;
+        email: string;
+      }[];
+    // The CFO's role has no permissions at all, and may still delegate.
+    const list = await people(t.cfo);
+    expect(list).toHaveLength(4);
+    expect(list).toContainEqual({ userId: t.ids['ap-m1-'], email: `ap-m1-${n}@example.com` });
+    expect(list.map((p) => p.userId)).not.toContain(t.ids['ap-cfo']);
+
+    const members = (await get(t.o.s, '/v1/members').expect(200)).body as {
+      id: string;
+      userId: string;
+    }[];
+    const m1 = members.find((m) => m.userId === t.ids['ap-m1-'])!;
+    await send(t.o.s, 'post', `/v1/members/${m1.id}/disable`).expect(200);
+    expect((await people(t.cfo)).map((p) => p.userId)).not.toContain(t.ids['ap-m1-']);
+    const other = await ownerOf(`ap-other${n}@example.com`, 'Other Co');
+    expect(await people(other.s)).toEqual([]);
+
+    const made = await send(t.cfo, 'post', '/v1/approval-delegations', {
+      toUserId: t.ids['ap-m2-'],
+      startsAt: new Date().toISOString(),
+      endsAt: new Date(Date.now() + 86_400_000).toISOString(),
+    }).expect(201);
+    const mine = async (s: Sess) =>
+      ((await get(s, '/v1/approval-delegations').expect(200)).body as { id: string }[]).map(
+        (d) => d.id,
+      );
+    expect(await mine(t.m2)).toEqual([made.body.id]);
+    await send(t.m2, 'delete', `/v1/approval-delegations/${made.body.id}`).expect(404);
+    await send(t.cfo, 'delete', `/v1/approval-delegations/${made.body.id}`).expect(204);
+    expect(await mine(t.cfo)).toEqual([]);
+  });
+
   it('only people involved can see a request; only the requester can withdraw it', async () => {
     const t = await team();
     const other = await ownerOf('ap-outsider@example.com', 'Outsider Co');

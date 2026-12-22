@@ -69,6 +69,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['نقطة البيع', 'بيع', 'pos'],
   },
   {
+    id: 'pos-admin',
+    title: 'إدارة نقاط البيع',
+    href: '/pos-admin',
+    group: 'pos',
+    anyOf: ['pos.devices.manage', 'pos.sales.view'],
+    module: 'pos',
+    keywords: ['أجهزة', 'مبيعات مرفوضة', 'إيقاف جهاز', 'devices'],
+  },
+  {
     id: 'sales-invoices',
     title: 'فواتير المبيعات',
     href: '/sales/invoices',
@@ -293,6 +302,13 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['الموافقات', 'اعتماد', 'approvals'],
   },
   {
+    id: 'delegations',
+    title: 'تفويض الموافقات',
+    href: '/approvals/delegations',
+    group: 'approvals',
+    keywords: ['تفويض', 'غياب', 'إجازة', 'delegation'],
+  },
+  {
     id: 'members',
     title: 'المستخدمون والدعوات',
     href: '/settings/members',
@@ -367,13 +383,13 @@ export interface Group {
 
 export const GROUPS: readonly Group[] = [
   { id: 'home', title: 'الرئيسية', hint: '', key: 'Alt 1' },
-  { id: 'pos', title: 'نقطة البيع', hint: 'شاشة الكاشير', key: 'Alt 2' },
+  { id: 'pos', title: 'نقطة البيع', hint: 'الكاشير والأجهزة', key: 'Alt 2' },
   { id: 'sales', title: 'المبيعات', hint: 'العملاء والفواتير والتحصيل', key: 'Alt 3' },
   { id: 'purchases', title: 'المشتريات', hint: 'الموردون والفواتير والمدفوعات', key: 'Alt 4' },
   { id: 'inventory', title: 'المخزون', hint: 'الأصناف والأرصدة والجرد', key: 'Alt 5' },
   { id: 'accounting', title: 'المحاسبة', hint: 'القيود والتقارير المالية', key: 'Alt 6' },
   { id: 'assets', title: 'الأصول', hint: 'الأصول الثابتة والإهلاك', key: 'Alt 7' },
-  { id: 'approvals', title: 'الموافقات', hint: 'المستندات بانتظار قرارك', key: 'Alt 8' },
+  { id: 'approvals', title: 'الموافقات', hint: 'المستندات بانتظار قرارك والتفويض', key: 'Alt 8' },
   { id: 'settings', title: 'الإعدادات', hint: 'الشركة والمستخدمون والاشتراك', key: 'Alt 9' },
 ];
 

@@ -94,4 +94,8 @@ export const AUDIT_ACTION: Record<string, string> = {
   'accounting.setup': 'إعداد المحاسبة',
   'subscription.modules.set': 'تحديد وحدات الاشتراك',
   'approval_delegation.create': 'تفويض موافقات',
+  'pos.device_register': 'تسجيل جهاز نقطة بيع',
+  'pos.device_revoke': 'إيقاف جهاز نقطة بيع',
+  'pos.shift_close': 'إغلاق وردية',
+  'pos.sale_rejected': 'رفض بيعة من جهاز',
 };
