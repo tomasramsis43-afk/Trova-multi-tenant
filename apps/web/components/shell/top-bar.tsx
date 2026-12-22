@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { ThemeToggle } from '../../app/theme-toggle';
 import { messageFor } from '../../lib/errors';
@@ -34,6 +35,7 @@ function initials(email: string): string {
 
 export function TopBar({ title, unread }: { title: string; unread: number }) {
   const { me, access, switchCompany, signOut } = useSession();
+  const path = usePathname();
   const [companyOpen, setCompanyOpen] = useState(false);
   const [userOpen, setUserOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -66,7 +68,7 @@ export function TopBar({ title, unread }: { title: string; unread: number }) {
         </span>
       ) : null}
       <div className="t-row t-push">
-        <div className="t-menu-anchor" ref={companyRef}>
+        <div className="t-menu-anchor" ref={companyRef} data-tour="company">
           <button
             className="t-ctx"
             type="button"
@@ -108,7 +110,17 @@ export function TopBar({ title, unread }: { title: string; unread: number }) {
           ) : null}
         </div>
         <Link
+          href={path.startsWith('/help') ? '/help' : `/help?from=${encodeURIComponent(path)}`}
+          className="t-btn t-btn-secondary t-btn-icon"
+          aria-label="المساعدة"
+          title="المساعدة"
+          data-tour="help"
+        >
+          <Icon name="help" />
+        </Link>
+        <Link
           href="/notifications"
+          data-tour="notifications"
           className="t-btn t-btn-secondary t-btn-icon"
           style={{ position: 'relative' }}
           aria-label={unread ? `الإشعارات: ${unread} غير مقروءة` : 'الإشعارات'}

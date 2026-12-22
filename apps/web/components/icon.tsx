@@ -24,6 +24,7 @@ const PATHS = {
   device: 'M4 5h16v11H4zM8 20h8M12 16v4',
   sales: 'M3 17l6-6 4 4 8-8M15 7h6v6',
   purchases: 'M3 4h2l2.4 11h10.2L20 7H6M9 20h.01M17 20h.01',
+  help: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01',
   inventory: 'M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8',
 } as const;
 
