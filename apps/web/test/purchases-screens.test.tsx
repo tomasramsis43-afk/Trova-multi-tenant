@@ -15,6 +15,7 @@ import InvoicesPage from '../app/(app)/purchases/invoices/page';
 import OrdersPage from '../app/(app)/purchases/orders/page';
 import PaymentsPage from '../app/(app)/purchases/payments/page';
 import ReceiptsPage from '../app/(app)/purchases/receipts/page';
+import RequestsPage from '../app/(app)/purchases/requests/page';
 import ReturnsPage from '../app/(app)/purchases/returns/page';
 import SuppliersPage from '../app/(app)/purchases/suppliers/page';
 import { lineAmounts } from '../components/purchases/invoice-editor';
@@ -706,5 +707,79 @@ describe('fixed assets', () => {
       ...saved,
       usefulLifeMonths: 48,
     });
+  });
+});
+
+describe('purchase requests', () => {
+  const request = (status: string, quotes: unknown[]) => ({
+    id: 'r1',
+    number: 'RQ-1',
+    status,
+    date: '2026-12-01',
+    neededDate: null,
+    warehouseId: 'w1',
+    memo: null,
+    rejectReason: null,
+    createdBy: 'u1',
+    order: null,
+    lines: [{ id: 'l1', itemId: 'i1', sku: 'A', itemName: 'صنف', description: null, qty: '3' }],
+    quotes,
+  });
+  const row = {
+    id: 'r1',
+    number: 'RQ-1',
+    status: 'approved',
+    date: '2026-12-01',
+    neededDate: null,
+    lineCount: 1,
+    quoteCount: 0,
+  };
+
+  it('records a quote and turns the chosen one into an order', async () => {
+    replies['GET /v1/purchases/requests?limit=200'] = ok([row]);
+    replies['GET /v1/purchases/requests/r1'] = ok(request('approved', []));
+    replies['GET /v1/purchases/suppliers?limit=200'] = ok([SUPPLIER]);
+    replies['GET /v1/purchases/tax-codes'] = ok([
+      { id: 't1', code: 'V', nameAr: 'ضريبة', isActive: true },
+    ]);
+    replies['PUT /v1/purchases/requests/r1/quotes'] = ok({ id: 'r1' });
+    replies['POST /v1/purchases/requests/r1/order'] = ok({ orderId: 'o1' }, 201);
+    mount(<RequestsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'عرض طلب RQ-1' }));
+    await screen.findByLabelText('المورد');
+    change('المورد', 's1');
+    change('الضريبة', 't1');
+    change('تاريخ العرض', '2026-12-02');
+    change('السعر صنف', '4.5');
+    replies['GET /v1/purchases/requests/r1'] = ok(
+      request('approved', [
+        {
+          id: 'q1',
+          supplierId: 's1',
+          supplierName: 'مورد',
+          date: '2026-12-02',
+          validUntil: null,
+          prices: [{ requestLineId: 'l1', unitPrice: '4.5', taxCodeId: 't1' }],
+          netTotal: '13.50',
+        },
+      ]),
+    );
+    click('حفظ العرض');
+    await waitFor(() =>
+      expect(sent('PUT', '/v1/purchases/requests/r1/quotes')?.body).toEqual({
+        supplierId: 's1',
+        date: '2026-12-02',
+        prices: [{ requestLineId: 'l1', unitPrice: '4.5', taxCodeId: 't1' }],
+      }),
+    );
+    await screen.findByLabelText('تاريخ أمر الشراء');
+    change('تاريخ أمر الشراء', '2026-12-03');
+    fireEvent.click(await screen.findByRole('button', { name: 'أمر شراء من مورد' }));
+    await waitFor(() =>
+      expect(sent('POST', '/v1/purchases/requests/r1/order')?.body).toEqual({
+        quoteId: 'q1',
+        date: '2026-12-03',
+      }),
+    );
   });
 });

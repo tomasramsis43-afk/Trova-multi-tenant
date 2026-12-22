@@ -300,6 +300,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['تواصل', 'messages'],
   },
   {
+    id: 'purchase-requests',
+    title: 'طلبات الشراء',
+    href: '/purchases/requests',
+    group: 'purchases',
+    anyOf: ['purchases.requests.view'],
+    module: 'purchases',
+    keywords: ['طلب شراء', 'عرض مورد', 'rfq', 'requisition'],
+  },
+  {
     id: 'purchase-orders',
     title: 'أوامر الشراء',
     href: '/purchases/orders',
