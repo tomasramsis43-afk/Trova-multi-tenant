@@ -1,3 +1,4 @@
+import { isZero } from '@trova/money';
 import { currencyLabel, formatAmount, formatDateTime } from '../../lib/format';
 import type { PosConfig, ReceiptData } from '../../lib/pos/config';
 
@@ -49,7 +50,10 @@ export function Receipt({
         <tbody>
           {data.lines.map((l, i) => (
             <tr key={i}>
-              <td>{l.name}</td>
+              <td>
+                {l.name}
+                {l.lot ? <bdi className="pos-lot t-num">{l.lot}</bdi> : null}
+              </td>
               <td className="t-num">{l.qty}</td>
               <td className="t-num">{money(l.net)}</td>
             </tr>
@@ -75,10 +79,16 @@ export function Receipt({
         </span>
         <span className="t-num">{money(data.total)}</span>
       </p>
-      {back ? null : (
+      {(data.payments ?? []).map((p) => (
+        <p className="pos-row pos-muted" key={p.name}>
+          <span>{back ? `رُد عبر ${p.name}` : p.name}</span>
+          <span className="t-num">{money(p.amount)}</span>
+        </p>
+      ))}
+      {back || (data.payments && isZero(data.tendered)) ? null : (
         <>
           <p className="pos-row pos-muted">
-            <span>المستلم</span>
+            <span>{data.payments ? 'المستلم نقدًا' : 'المستلم'}</span>
             <span className="t-num">{money(data.tendered)}</span>
           </p>
           <p className="pos-row pos-muted">

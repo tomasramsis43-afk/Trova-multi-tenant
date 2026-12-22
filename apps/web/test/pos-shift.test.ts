@@ -5,6 +5,7 @@ import { ApiError } from '../lib/api';
 import { checkout } from '../lib/pos/checkout';
 import { generateDeviceKeys } from '../lib/pos/device';
 import { filterCatalog, findByCode, toCartLines, type CatalogItem } from '../lib/pos/cart';
+import { fetchCatalog, loadCatalog, lotsLeft } from '../lib/pos/lots';
 import { hashPin, verifyPin } from '../lib/pos/pin';
 import { closeShift, openShift, registerDevice, type Call } from '../lib/pos/shift';
 import { openPosStore, type PosStore } from '../lib/pos/store';
@@ -215,5 +216,68 @@ describe('closeShift with a lost reply', () => {
       ),
     ).rejects.toMatchObject({ code: 'SHIFT_CLOSED' });
     expect((await s.loadDevice())!.shiftId).toBeNull();
+  });
+});
+
+describe('fetchCatalog', () => {
+  const PHONE: CatalogItem = {
+    ...ITEM,
+    tracking: 'serial',
+    lots: [
+      { code: 'S1', qty: '1', expiryDate: null },
+      { code: 'S2', qty: '1', expiryDate: null },
+    ],
+  };
+  const sellSerial = (s: PosStore, lotCode: string) =>
+    checkout(s, {
+      lines: toCartLines([{ item: PHONE, qty: 1, lotCode }]),
+      currency: 'SAR',
+      receipt: null,
+    });
+  const left = async (s: PosStore) => {
+    const c = await loadCatalog(s);
+    return lotsLeft(c.items[0]!, await s.listSales(), c.since).map((l) => l.code);
+  };
+
+  it('takes off the sales the server had not seen, and not the ones it had', async () => {
+    const s = await store();
+    await sellSerial(s, 'S0');
+    await s.updateSale(1, { status: 'synced' });
+    let asked = '';
+    // S1 is sold while the answer is on its way.
+    const call = fake(async (path) => {
+      asked = path;
+      await sellSerial(s, 'S1');
+      return [PHONE];
+    });
+    expect((await fetchCatalog(s, call)).since).toBe(2);
+    expect(asked).toBe(`/v1/pos/catalog?deviceId=${DEVICE}`);
+    expect(await left(s)).toEqual(['S2']);
+
+    // Still unsent at the next fetch, it stays off the list; once received the server counts it.
+    await fetchCatalog(
+      s,
+      fake(() => [PHONE]),
+    );
+    expect(await left(s)).toEqual(['S2']);
+    await s.updateSale(2, { status: 'synced' });
+    await fetchCatalog(
+      s,
+      fake(() => [{ ...PHONE, lots: [PHONE.lots![1]!] }]),
+    );
+    expect(await left(s)).toEqual(['S2']);
+  });
+
+  it('keeps the last catalogue when the server cannot be reached', async () => {
+    const s = await store();
+    await fetchCatalog(
+      s,
+      fake(() => [PHONE]),
+    );
+    const down = fake(() => {
+      throw new ApiError(0, 'NETWORK_ERROR');
+    });
+    await expect(fetchCatalog(s, down)).rejects.toThrow();
+    expect(await left(s)).toEqual(['S1', 'S2']);
   });
 });

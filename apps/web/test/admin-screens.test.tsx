@@ -135,6 +135,94 @@ describe('POS management', () => {
     expect(within(row('T1-9')).getByText('مرحّل')).toBeTruthy();
   });
 
+  it('shows drawer differences, and posts one that is waiting', async () => {
+    const shift = (id: string, more: object) => ({
+      id,
+      deviceId: 'd1',
+      openedAt: '2027-01-10T06:00:00.000Z',
+      closedAt: '2027-01-10T15:00:00.000Z',
+      expected: '500',
+      counted: '500',
+      difference: '0',
+      nonCash: '0',
+      differencePosted: false,
+      differenceError: null,
+      ...more,
+    });
+    const list = 'GET /v1/pos/shifts?limit=100';
+    const short = { counted: '497', difference: '-3', nonCash: '120' };
+    replies[list] = ok([
+      shift('s1', { ...short, differenceError: 'CASH_DIFFERENCE_ACCOUNT_MISSING' }),
+      shift('s2', {}),
+    ]);
+    replies['POST /v1/pos/shifts/s1/post-difference'] = ok({
+      status: 'failed',
+      errorCode: 'PERIOD_CLOSED',
+    });
+    mount(<PosAdminPage />);
+    await screen.findByText('-3.00');
+    expect(within(row('-3.00')).getByText('120.00')).toBeTruthy();
+    expect(screen.getByText('لا يوجد فرق')).toBeTruthy();
+    expect(screen.getAllByText(/اختر حساب فروق الصندوق/)).toHaveLength(1);
+
+    const post = () => screen.getByRole('button', { name: /^ترحيل فرق/ });
+    fireEvent.click(post());
+    await waitFor(() => expect(sent('POST', '/v1/pos/shifts/s1/post-difference')).toHaveLength(1));
+    // Answered 200, yet nothing was posted: the reason is shown and the button stays.
+    await waitFor(() => expect(post().hasAttribute('disabled')).toBe(false));
+    expect(screen.queryByText('مرحّل')).toBeNull();
+
+    replies['POST /v1/pos/shifts/s1/post-difference'] = ok({ status: 'posted' });
+    replies[list] = ok([shift('s1', { ...short, differencePosted: true })]);
+    fireEvent.click(post());
+    await screen.findByText('مرحّل');
+  });
+
+  it('adds a payment method and saves the difference account', async () => {
+    const account = (id: string, type: string, controlKind: string | null = null) => ({
+      id,
+      code: id,
+      nameAr: `حساب ${id}`,
+      type,
+      isPostable: true,
+      isActive: true,
+      controlKind,
+    });
+    replies['GET /v1/accounting/accounts'] = ok([
+      account('1102', 'asset'),
+      account('1103', 'asset', 'ar'),
+      account('5108', 'expense'),
+    ]);
+    replies['GET /v1/pos/payment-methods'] = ok([]);
+    replies['GET /v1/pos/settings'] = ok({ cashDifferenceAccountId: null });
+    replies['POST /v1/pos/payment-methods'] = ok({ id: 'm1' }, 201);
+    replies['PUT /v1/pos/settings'] = ok({ cashDifferenceAccountId: '5108' });
+    mount(<PosAdminPage />);
+    await screen.findByText('البيع نقدي فقط حاليًا');
+
+    fireEvent.click(screen.getByRole('button', { name: 'طريقة دفع جديدة' }));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText(/الاسم/), { target: { value: ' مدى ' } });
+    const select = dialog.getByLabelText(/الحساب/);
+    expect(within(select).queryByText(/1103/)).toBeNull();
+    fireEvent.change(select, { target: { value: '1102' } });
+    replies['GET /v1/pos/payment-methods'] = ok([
+      { id: 'm1', name: 'مدى', accountId: '1102', isActive: true },
+    ]);
+    fireEvent.click(dialog.getByRole('button', { name: 'حفظ' }));
+    await screen.findByText('مدى');
+    expect(sent('POST', '/v1/pos/payment-methods')[0]!.body).toEqual({
+      name: 'مدى',
+      accountId: '1102',
+    });
+
+    fireEvent.change(screen.getByLabelText(/حساب فروق الصندوق/), { target: { value: '5108' } });
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ الحساب' }));
+    await waitFor(() =>
+      expect(sent('PUT', '/v1/pos/settings')[0]?.body).toEqual({ cashDifferenceAccountId: '5108' }),
+    );
+  });
+
   it('revokes a device only after confirmation', async () => {
     replies['POST /v1/pos/devices/d1/revoke'] = ok({ id: 'd1' });
     mount(<PosAdminPage />);

@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { messageFor } from '../../lib/errors';
 import { hashPin, verifyPin, type PinRecord } from '../../lib/pos/pin';
-import { parseAmount } from './cashier';
+import { parseAmount } from '../../lib/pos/amount';
 import { registerDevice, type Call, type DeviceForm } from '../../lib/pos/shift';
 import type { PosStore } from '../../lib/pos/store';
 import { Field, SelectField, SubmitButton } from '../ui';

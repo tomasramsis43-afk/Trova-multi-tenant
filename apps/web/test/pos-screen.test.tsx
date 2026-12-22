@@ -1,6 +1,7 @@
 // The cashier screen, on a real IndexedDB store and real signing keys.
 import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Cashier } from '../components/pos/cashier';
 import { ApiError } from '../lib/api';
@@ -25,7 +26,11 @@ const offline = (async () => {
 }) as Call;
 
 let n = 0;
-async function setup(catalog: CatalogItem[] = [ITEM], call: Call = offline) {
+async function setup(
+  catalog: CatalogItem[] = [ITEM],
+  call: Call = offline,
+  more: Partial<ComponentProps<typeof Cashier>> = {},
+) {
   const store = await openPosStore(`screen-${++n}`);
   await store.saveDevice({
     deviceId: '33333333-3333-4333-8333-333333333333',
@@ -51,6 +56,7 @@ async function setup(catalog: CatalogItem[] = [ITEM], call: Call = offline) {
       }}
       onShiftClosed={() => undefined}
       onLock={() => undefined}
+      {...more}
     />,
   );
   return store;
@@ -62,7 +68,11 @@ const scan = (code: string) => {
 };
 const payButton = () => screen.getByRole('button', { name: /دفع نقدي/ }) as HTMLButtonElement;
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  // A printed slip stays in the page until the next print.
+  document.querySelectorAll('.pos-print').forEach((e) => e.remove());
+});
 
 describe('cashier', () => {
   it('adds a scanned barcode and totals it with tax', async () => {
@@ -205,5 +215,170 @@ describe('cashier', () => {
     expect(print).toHaveBeenCalledTimes(2);
     expect(document.querySelector('.pos-print')!.textContent).toContain('POS01-1');
     print.mockRestore();
+  });
+});
+
+describe('payment by other methods', () => {
+  const CARD = { id: '66666666-6666-4666-8666-666666666666', name: 'مدى' };
+  const openPay = async () => {
+    scan('6281001');
+    scan('6281001');
+    fireEvent.click(screen.getByRole('button', { name: /دفع \(F9\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'مدى' }));
+  };
+  const confirm = () => screen.getByRole('button', { name: 'تأكيد الدفع' }) as HTMLButtonElement;
+
+  it('takes the whole sale by card, and gives it back the same way', async () => {
+    const store = await setup([ITEM], offline, { methods: [CARD] });
+    await openPay();
+    fireEvent.click(confirm());
+    await screen.findByText('فاتورة ضريبية مبسطة');
+    expect(screen.queryByTestId('change')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'بيع جديد' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'مرتجع' }));
+    fireEvent.change(screen.getByLabelText(/رقم الفاتورة/), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'بحث' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'زيادة مرتجع مياه معدنية' }));
+    fireEvent.click(screen.getByRole('button', { name: 'رد المبلغ عبر مدى' }));
+    await screen.findByText('رُد عبر مدى');
+
+    const [sale, back] = (await store.listSales()).map((s) => JSON.parse(s.payload));
+    expect(sale.payments).toEqual([{ methodId: CARD.id, amount: '23' }]);
+    expect(back).toMatchObject({ kind: 'return', methodId: CARD.id, total: '11.5' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'بيع جديد' }));
+    fireEvent.click(screen.getByRole('button', { name: 'إغلاق الوردية' }));
+    expect(screen.getByText('مبيعات نقدية في الوردية (0)')).toBeTruthy();
+    expect(screen.getByText('مدى (خارج الصندوق)').parentElement!.textContent).toContain('11.50');
+  });
+
+  it('splits a sale between card and cash, and refuses more than the total', async () => {
+    const store = await setup([ITEM], offline, { methods: [CARD] });
+    await openPay();
+    const part = screen.getByLabelText('المبلغ المدفوع عبر مدى');
+    for (const wrong of ['23.01', '0', 'abc']) {
+      fireEvent.change(part, { target: { value: wrong } });
+      expect(confirm().disabled).toBe(true);
+    }
+    fireEvent.change(part, { target: { value: '15' } });
+    expect(screen.getByTestId('cash-due').textContent).toBe('8.00');
+    expect(confirm().disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('المبلغ المستلم'), { target: { value: '10' } });
+    fireEvent.click(confirm());
+    await screen.findByText('فاتورة ضريبية مبسطة');
+    expect(screen.getByTestId('change').textContent).toBe('2.00');
+    const [sale] = await store.listSales();
+    expect(JSON.parse(sale!.payload).payments).toEqual([{ methodId: CARD.id, amount: '15' }]);
+  });
+
+  it('signs a cash sale without naming payments, as an older server expects', async () => {
+    const store = await setup();
+    scan('6281001');
+    fireEvent.click(payButton());
+    expect(screen.queryByRole('group', { name: 'طريقة الدفع' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('المبلغ المستلم'), { target: { value: '20' } });
+    fireEvent.click(confirm());
+    await screen.findByText('فاتورة ضريبية مبسطة');
+    const [sale] = await store.listSales();
+    expect(sale!.payload).not.toContain('payments');
+    expect(sale!.payload).not.toContain('lotCode');
+  });
+});
+
+describe('tracked items', () => {
+  const MILK: CatalogItem = {
+    ...ITEM,
+    id: '22222222-2222-4222-8222-222222222222',
+    sku: 'MILK',
+    barcode: '777',
+    nameAr: 'حليب',
+    tracking: 'batch',
+    lots: [
+      { code: 'OLD', qty: '4', expiryDate: '2020-01-01' },
+      { code: 'B1', qty: '2', expiryDate: '2099-01-01' },
+      { code: 'B2', qty: '5', expiryDate: null },
+    ],
+  };
+  const PHONE: CatalogItem = {
+    ...ITEM,
+    id: '22222222-2222-4222-8222-222222222223',
+    sku: 'PHONE',
+    barcode: '888',
+    nameAr: 'هاتف',
+    tracking: 'serial',
+    lots: [
+      { code: 'SN-1', qty: '1', expiryDate: null },
+      { code: 'SN-2', qty: '1', expiryDate: null },
+    ],
+  };
+  const pay = async () => {
+    fireEvent.click(payButton());
+    fireEvent.click(screen.getByRole('button', { name: 'المبلغ بالضبط' }));
+    fireEvent.click(screen.getByRole('button', { name: 'تأكيد الدفع' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'بيع جديد' }));
+  };
+
+  it('asks which batch, never sells an expired one, and stops at what the batch holds', async () => {
+    const store = await setup([MILK, PHONE]);
+    scan('777');
+    expect((screen.getByRole('button', { name: /OLD/ }) as HTMLButtonElement).disabled).toBe(true);
+    const box = screen.getByLabelText('امسح أو اكتب التشغيلة');
+    fireEvent.change(box, { target: { value: 'old' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(screen.getByRole('alert').textContent).toContain('انتهت صلاحية');
+    fireEvent.change(box, { target: { value: 'b1' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    // The next one scanned is taken from the same batch without asking.
+    scan('777');
+    const more = screen.getByRole('button', { name: 'زيادة حليب B1' }) as HTMLButtonElement;
+    expect(more.disabled).toBe(true);
+    // B1 is used up, so the only batch left is taken.
+    scan('777');
+    expect(screen.getByLabelText('كمية حليب B2')).toBeTruthy();
+    await pay();
+    const [sale] = await store.listSales();
+    expect(JSON.parse(sale!.payload).lines).toMatchObject([
+      { itemId: MILK.id, qty: '2', lotCode: 'B1' },
+      { itemId: MILK.id, qty: '1', lotCode: 'B2' },
+    ]);
+    // Sold offline: B1 is no longer offered, and B2 has 4 left.
+    scan('777');
+    const qty = screen.getByLabelText('كمية حليب B2') as HTMLInputElement;
+    fireEvent.change(qty, { target: { value: '9' } });
+    expect(qty.value).toBe('4');
+  });
+
+  it('sells a scanned serial once, and prints it', async () => {
+    await setup([MILK, PHONE]);
+    scan('sn-2');
+    scan('sn-2');
+    expect(screen.getByRole('alert').textContent).toContain('في السلة أو تم بيعه');
+    scan('888');
+    expect(screen.queryByRole('button', { name: 'SN-2' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'SN-1' }));
+    fireEvent.click(payButton());
+    fireEvent.click(screen.getByRole('button', { name: 'المبلغ بالضبط' }));
+    fireEvent.click(screen.getByRole('button', { name: 'تأكيد الدفع' }));
+    await screen.findByText('فاتورة ضريبية مبسطة');
+    expect(document.querySelector('.pos-receipt')!.textContent).toContain('SN-2');
+    fireEvent.click(screen.getByRole('button', { name: 'بيع جديد' }));
+    await waitFor(() => {
+      scan('sn-1');
+      expect(screen.getByRole('alert').textContent).toContain('تم بيعه');
+    });
+  });
+
+  it('will not sell a held sale whose serial was sold in the meantime', async () => {
+    await setup([PHONE]);
+    scan('sn-1');
+    fireEvent.click(screen.getByRole('button', { name: 'تعليق' }));
+    await waitFor(() => expect(payButton().disabled).toBe(true));
+    scan('sn-1');
+    await pay();
+    fireEvent.click(screen.getByRole('button', { name: /المعلّقة/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /قطعة/ }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('لا تكفي'));
+    expect(payButton().disabled).toBe(true);
   });
 });

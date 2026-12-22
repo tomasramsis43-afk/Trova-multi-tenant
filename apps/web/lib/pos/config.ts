@@ -13,13 +13,29 @@ export interface PosConfig {
   vatNumber?: string | null;
 }
 
+/** A way to pay besides cash, as `GET /v1/pos/devices/:id/state` lists them. */
+export interface PaymentMethod {
+  id: string;
+  name: string;
+}
+
 /** Highest discount a cashier may give without a supervisor (approved prototype). */
 export const MAX_DISCOUNT = 10;
 
 export interface ReceiptData {
   at: string;
   /** `tax` is missing on receipts saved before returns existed. */
-  lines: { name: string; qty: number; unitPrice?: string; net: string; tax?: string }[];
+  lines: {
+    name: string;
+    /** Batch or serial number. */
+    lot?: string;
+    qty: number;
+    unitPrice?: string;
+    net: string;
+    tax?: string;
+  }[];
+  /** What was paid (or handed back) by other means than cash. */
+  payments?: { name: string; amount: string }[];
   /** On a return: the receipt it takes back, and why. */
   returnOf?: { number: string; reason: string };
   discountPercent: string;

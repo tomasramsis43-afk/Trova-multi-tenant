@@ -6,7 +6,7 @@ import { messageFor } from '../../lib/errors';
 import { currencyLabel, formatAmount, formatDateTime } from '../../lib/format';
 import { POS_ERRORS } from '../../lib/messages/pos';
 import { checkoutReturn } from '../../lib/pos/checkout';
-import type { PosConfig, ReceiptData } from '../../lib/pos/config';
+import type { PaymentMethod, PosConfig, ReceiptData } from '../../lib/pos/config';
 import { findReturnable, priceReturn, unitsLeft, type ReturnableSale } from '../../lib/pos/returns';
 import type { Call } from '../../lib/pos/shift';
 import type { PosStore } from '../../lib/pos/store';
@@ -14,11 +14,12 @@ import { Dialog } from '../ui';
 
 const REASONS = ['عيب في الصنف', 'صنف أو مقاس غير مناسب', 'خطأ في البيع', 'رغبة العميل'];
 
-/** Goods brought back: find the receipt, choose what came back, hand the cash over. */
+/** Goods brought back: find the receipt, choose what came back, hand the money back. */
 export function ReturnDialog({
   store,
   call,
   config,
+  methods,
   beforeFind,
   onDone,
   onFail,
@@ -27,6 +28,8 @@ export function ReturnDialog({
   store: PosStore;
   call: Call;
   config: PosConfig;
+  /** Ways to hand the money back besides cash. */
+  methods: PaymentMethod[];
   /** Sends what is waiting, so the server can find a sale made a moment ago. */
   beforeFind: () => Promise<void>;
   onDone: (number: string, data: ReceiptData) => void;
@@ -36,12 +39,14 @@ export function ReturnDialog({
   const [number, setNumber] = useState('');
   const [sale, setSale] = useState<ReturnableSale | null>(null);
   const [units, setUnits] = useState<Record<number, number>>({});
+  const [methodId, setMethodId] = useState('');
   const [reason, setReason] = useState(REASONS[0]!);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const paying = useRef(false);
 
   const priced = sale ? priceReturn(sale, units, config.currency) : null;
+  const method = methods.find((m) => m.id === methodId);
   const nothingLeft = sale !== null && sale.lines.every((l) => unitsLeft(l) === 0);
 
   async function find() {
@@ -50,7 +55,10 @@ export function ReturnDialog({
     setError('');
     try {
       await beforeFind();
-      setSale(await findReturnable(store, call, config, number));
+      const found = await findReturnable(store, call, config, number);
+      setSale(found);
+      // Back the way it came, unless the cashier says otherwise.
+      setMethodId(found.methodId ?? '');
       setUnits({});
     } catch (err) {
       setError((err instanceof ApiError && POS_ERRORS[err.code]) || messageFor(err));
@@ -67,7 +75,8 @@ export function ReturnDialog({
     try {
       const data: ReceiptData = {
         at: new Date().toISOString(),
-        lines: priced.lines.map(({ name, qty, net, tax }) => ({ name, qty, net, tax })),
+        lines: priced.lines.map(({ lineNo: _, ...l }) => l),
+        ...(method ? { payments: [{ name: method.name, amount: priced.total }] } : {}),
         returnOf: { number: sale.number, reason },
         discountPercent: '0',
         net: priced.net,
@@ -81,6 +90,7 @@ export function ReturnDialog({
       const saved = await checkoutReturn(store, {
         originalTxnId: sale.txnId,
         reason,
+        ...(method ? { methodId: method.id } : {}),
         lines: priced.lines.map((l) => ({ lineNo: l.lineNo, qty: String(l.qty) })),
         total: priced.total,
         receipt: data,
@@ -154,7 +164,7 @@ export function ReturnDialog({
             disabled={!priced || busy}
             onClick={() => void confirm()}
           >
-            رد المبلغ نقدًا
+            {method ? `رد المبلغ عبر ${method.name}` : 'رد المبلغ نقدًا'}
           </button>
         </>
       }
@@ -177,6 +187,12 @@ export function ReturnDialog({
             <div className="pos-line" key={l.lineNo}>
               <div>
                 <b>{l.name}</b>
+                {l.lotCode ? (
+                  <>
+                    {' '}
+                    <bdi className="pos-muted t-num">{l.lotCode}</bdi>
+                  </>
+                ) : null}
                 <div className="pos-muted">
                   المباع <span className="t-num">{Number(l.qty)}</span>، المتاح للإرجاع{' '}
                   <span className="t-num">{left}</span>
@@ -225,6 +241,26 @@ export function ReturnDialog({
           <option key={r}>{r}</option>
         ))}
       </select>
+      {methods.length ? (
+        <>
+          <label className="t-label" htmlFor="return-method">
+            طريقة رد المبلغ
+          </label>
+          <select
+            id="return-method"
+            className="t-select"
+            value={method ? methodId : ''}
+            onChange={(e) => setMethodId(e.target.value)}
+          >
+            <option value="">نقدًا</option>
+            {methods.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        </>
+      ) : null}
       <div className="pos-row pos-grand">
         <span>المبلغ المسترد</span>
         <span className="t-num" data-testid="refund">
