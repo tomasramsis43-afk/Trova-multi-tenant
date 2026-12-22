@@ -9,6 +9,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 import AssetsPage from '../app/(app)/assets/page';
+import CategoriesPage from '../app/(app)/assets/categories/page';
 import DepreciationPage from '../app/(app)/assets/depreciation/page';
 import InvoicesPage from '../app/(app)/purchases/invoices/page';
 import PaymentsPage from '../app/(app)/purchases/payments/page';
@@ -403,5 +404,117 @@ describe('fixed assets', () => {
     click('تأكيد التشغيل');
     expect(await screen.findByText(/أقدم شهر مستحق: 2026-03/)).toBeTruthy();
     expect(sent('POST', '/v1/fixed-assets/depreciation')?.body).toEqual({ month: '2026-05' });
+  });
+
+  const RUN = {
+    id: 'r1',
+    month: '2026-04',
+    branchId: 'b1',
+    total: '300',
+    scheduled: true,
+    journalNumber: 'JV-1',
+    reversedAt: null,
+    reversalReason: null,
+    reversalNumber: null,
+  };
+  const OFF = { enabled: false, lastMonth: null, lastRunAt: null, lastError: null };
+
+  it('switches automatic depreciation on after saying what will be posted', async () => {
+    replies['GET /v1/branches'] = ok([]);
+    replies['GET /v1/fixed-assets/depreciation'] = ok([]);
+    replies['GET /v1/fixed-assets/depreciation/schedule'] = ok(OFF);
+    replies['PUT /v1/fixed-assets/depreciation/schedule'] = ok({ ...OFF, enabled: true });
+    mount(<DepreciationPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'تشغيل تلقائي' }));
+    expect(sent('PUT', '/v1/fixed-assets/depreciation/schedule')).toBeUndefined();
+    click('تفعيل');
+    expect(await screen.findByRole('button', { name: 'إيقاف التلقائي' })).toBeTruthy();
+    expect(sent('PUT', '/v1/fixed-assets/depreciation/schedule')?.body).toEqual({ enabled: true });
+  });
+
+  it('explains why automatic depreciation stopped', async () => {
+    replies['GET /v1/fixed-assets/depreciation/schedule'] = ok({
+      ...OFF,
+      enabled: true,
+      lastError: 'PERIOD_CLOSED',
+    });
+    mount(<DepreciationPage />);
+    expect(await screen.findByText(/توقف الإهلاك التلقائي/)).toBeTruthy();
+  });
+
+  it('reverses a run with a reason, and offers no button on a reversed one', async () => {
+    replies['GET /v1/branches'] = ok([{ id: 'b1', nameAr: 'الرئيسي', isActive: true }]);
+    replies['GET /v1/fixed-assets/depreciation/schedule'] = ok(OFF);
+    replies['GET /v1/fixed-assets/depreciation'] = ok([
+      RUN,
+      { ...RUN, id: 'r0', reversedAt: '2026-05-01T00:00:00Z', reversalNumber: 'JV-2' },
+    ]);
+    replies['POST /v1/fixed-assets/depreciation/r1/reverse'] = ok(
+      {
+        code: 'LATER_DEPRECIATION',
+        month: '2026-05',
+      },
+      409,
+    );
+    mount(<DepreciationPage />);
+    const buttons = await screen.findAllByRole('button', { name: 'عكس إهلاك 2026-04' });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]!);
+    change('سبب العكس', 'عمر خاطئ');
+    click('تأكيد العكس');
+    expect(await screen.findByText(/اعكس الأشهر الأحدث أولًا/)).toBeTruthy();
+    expect(sent('POST', '/v1/fixed-assets/depreciation/r1/reverse')?.body).toEqual({
+      reason: 'عمر خاطئ',
+    });
+  });
+
+  it('brings a disposed asset back', async () => {
+    replies['GET /v1/fixed-assets/assets?limit=5000'] = ok([{ ...ASSET, status: 'disposed' }]);
+    replies['GET /v1/fixed-assets/assets/a1'] = ok({
+      ...ASSET,
+      status: 'disposed',
+      depreciation: [],
+      disposal: { status: 'posted', date: '2026-12-10', proceeds: '900', reason: 'بيع' },
+    });
+    replies['POST /v1/fixed-assets/assets/a1/reverse-disposal'] = ok({ id: 'a1' });
+    mount(<AssetsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'CAR' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'عكس الاستبعاد' }));
+    change('سبب العكس', 'خطأ');
+    click('تأكيد العكس');
+    expect(await screen.findByText('عاد الأصل إلى الخدمة ورُحّل القيد العكسي.')).toBeTruthy();
+    expect(sent('POST', '/v1/fixed-assets/assets/a1/reverse-disposal')?.body).toEqual({
+      reason: 'خطأ',
+    });
+  });
+
+  it('edits a category from its saved values', async () => {
+    const saved = {
+      code: 'CARS',
+      nameAr: 'سيارات',
+      nameEn: 'Cars',
+      method: 'straight_line',
+      usefulLifeMonths: 60,
+      assetAccountId: 'fa',
+      accumulatedAccountId: 'acc',
+      expenseAccountId: 'exp',
+    };
+    replies['GET /v1/fixed-assets/categories'] = ok([{ id: 'c', ...saved }]);
+    replies['GET /v1/accounting/accounts'] = ok([
+      account('fa', 'asset'),
+      account('acc', 'asset'),
+      account('exp', 'expense'),
+    ]);
+    replies['PUT /v1/fixed-assets/categories/c'] = ok({ id: 'c' });
+    mount(<CategoriesPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'تعديل سيارات' }));
+    await screen.findByLabelText('حساب الأصل');
+    change('العمر الإنتاجي بالأشهر', '48');
+    click('حفظ');
+    expect(await screen.findByText('حُفظت الفئة.')).toBeTruthy();
+    expect(sent('PUT', '/v1/fixed-assets/categories/c')?.body).toEqual({
+      ...saved,
+      usefulLifeMonths: 48,
+    });
   });
 });

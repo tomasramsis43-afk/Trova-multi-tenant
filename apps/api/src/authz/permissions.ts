@@ -269,10 +269,22 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Dispose of assets',
   },
   {
+    key: 'fixed_assets.assets.reverse_disposal',
+    module: 'fixed_assets',
+    nameAr: 'عكس استبعاد الأصول',
+    nameEn: 'Reverse asset disposals',
+  },
+  {
     key: 'fixed_assets.depreciation.run',
     module: 'fixed_assets',
     nameAr: 'تشغيل الإهلاك',
     nameEn: 'Run depreciation',
+  },
+  {
+    key: 'fixed_assets.depreciation.reverse',
+    module: 'fixed_assets',
+    nameAr: 'عكس الإهلاك',
+    nameEn: 'Reverse depreciation',
   },
   {
     key: 'pos.devices.manage',
