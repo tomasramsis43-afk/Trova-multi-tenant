@@ -43,6 +43,13 @@ export class ShopOrdersController {
     private readonly orders: ShopOrdersService,
   ) {}
 
+  /** The guard checks one module per route; accepting and invoicing also make sales documents. */
+  private needSales(req: AuthzRequest): void {
+    if (!req.access!.modules.has('sales')) {
+      throw new ForbiddenException({ code: 'MODULE_DISABLED', module: 'sales' });
+    }
+  }
+
   @Get()
   @RequirePermission('shop.orders.view')
   list(@Req() req: AuthzRequest, @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>) {
@@ -52,7 +59,8 @@ export class ShopOrdersController {
   @Get(':id')
   @RequirePermission('shop.orders.view')
   one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    return inTenant(this.prisma, req, (tx) => this.orders.one(tx, id));
+    const canAccept = AuthzService.allows(req.grants!, 'shop.orders.manage');
+    return inTenant(this.prisma, req, (tx) => this.orders.one(tx, id, canAccept));
   }
 
   @Post(':id/accept')
@@ -63,6 +71,7 @@ export class ShopOrdersController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(AcceptBody)) body: z.infer<typeof AcceptBody>,
   ) {
+    this.needSales(req);
     return inTenant(this.prisma, req, (tx) =>
       this.orders.accept(tx, ctxOf(req), id, body.customerId),
     );
@@ -99,10 +108,7 @@ export class ShopOrdersController {
   @HttpCode(201)
   @RequirePermission('shop.orders.manage')
   invoice(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    // The guard knows one permission and one module per route; this one takes two of each.
-    if (!req.access!.modules.has('sales')) {
-      throw new ForbiddenException({ code: 'MODULE_DISABLED', module: 'sales' });
-    }
+    this.needSales(req);
     if (!AuthzService.allows(req.grants!, 'sales.invoices.create')) {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',

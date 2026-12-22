@@ -74,7 +74,8 @@ export class ShopOrdersService {
     };
   }
 
-  async one(tx: TenantTx, id: string) {
+  /** `canAccept`: only whoever picks the customer sees who the buyer might be. */
+  async one(tx: TenantTx, id: string, canAccept: boolean) {
     const order = await tx.shopOrder.findUnique({
       where: { id },
       include: { lines: { orderBy: { lineNo: 'asc' } } },
@@ -161,7 +162,8 @@ export class ShopOrdersService {
         status: salesOrder.status,
       },
       invoice,
-      matches: order.status === 'new' ? await this.matches(tx, order.phone, order.email) : [],
+      matches:
+        canAccept && order.status === 'new' ? await this.matches(tx, order.phone, order.email) : [],
     };
   }
 
@@ -331,7 +333,7 @@ export class ShopOrdersService {
         phone: order.phone,
         email: order.email,
         city: order.city,
-        address: [order.city, order.address].filter(Boolean).join(', ') || null,
+        address: order.address,
       },
       select: { id: true },
     });

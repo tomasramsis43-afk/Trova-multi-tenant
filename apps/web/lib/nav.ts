@@ -28,6 +28,7 @@ export type GroupId =
   | 'purchases'
   | 'inventory'
   | 'manufacturing'
+  | 'maintenance'
   | 'assets'
   | 'projects'
   | 'people'
@@ -434,6 +435,42 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['حسابات التصنيع', 'إنتاج تحت التشغيل'],
   },
   {
+    id: 'maintenance-orders',
+    title: 'أوامر الصيانة',
+    href: '/maintenance',
+    group: 'maintenance',
+    anyOf: ['maintenance.orders.view', 'maintenance.orders.report', 'maintenance.orders.manage'],
+    module: 'maintenance',
+    keywords: ['عطل', 'بلاغ', 'صيانة', 'maintenance'],
+  },
+  {
+    id: 'maintenance-equipment',
+    title: 'المعدات',
+    href: '/maintenance/equipment',
+    group: 'maintenance',
+    anyOf: ['maintenance.equipment.view'],
+    module: 'maintenance',
+    keywords: ['معدة', 'ماكينة', 'أجهزة', 'equipment'],
+  },
+  {
+    id: 'maintenance-plans',
+    title: 'الصيانة الدورية',
+    href: '/maintenance/plans',
+    group: 'maintenance',
+    anyOf: ['maintenance.equipment.view'],
+    module: 'maintenance',
+    keywords: ['خطة صيانة', 'وقائية', 'preventive'],
+  },
+  {
+    id: 'maintenance-settings',
+    title: 'حساب الصيانة',
+    href: '/maintenance/settings',
+    group: 'maintenance',
+    anyOf: ['maintenance.settings.manage'],
+    module: 'maintenance',
+    keywords: ['قطع الغيار', 'إعدادات الصيانة'],
+  },
+  {
     id: 'assets',
     title: 'سجل الأصول الثابتة',
     href: '/assets',
@@ -717,6 +754,7 @@ export const GROUPS: readonly Group[] = [
   { id: 'purchases', title: 'المشتريات', hint: 'الموردون والفواتير والمدفوعات' },
   { id: 'inventory', title: 'المخزون', hint: 'الأصناف والأرصدة والجرد' },
   { id: 'manufacturing', title: 'التصنيع', hint: 'الوصفات وأوامر الإنتاج' },
+  { id: 'maintenance', title: 'الصيانة', hint: 'الأعطال والصيانة الدورية' },
   { id: 'accounting', title: 'المحاسبة', hint: 'القيود والتقارير المالية' },
   { id: 'assets', title: 'الأصول', hint: 'الأصول الثابتة والإهلاك' },
   { id: 'projects', title: 'المشاريع', hint: 'المهام والساعات والربحية' },

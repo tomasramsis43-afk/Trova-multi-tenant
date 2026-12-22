@@ -53,7 +53,19 @@ export async function nextSalesNumber(
   branchId: string,
   branchCode: string,
   prefix:
-    'INV' | 'CRN' | 'RCV' | 'QUO' | 'SO' | 'PO' | 'GRN' | 'PINV' | 'PAY' | 'PRET' | 'PAYR' | 'MO',
+    | 'INV'
+    | 'CRN'
+    | 'RCV'
+    | 'QUO'
+    | 'SO'
+    | 'PO'
+    | 'GRN'
+    | 'PINV'
+    | 'PAY'
+    | 'PRET'
+    | 'PAYR'
+    | 'MO'
+    | 'MNT',
   year: number,
 ): Promise<string> {
   await tx.$executeRaw`

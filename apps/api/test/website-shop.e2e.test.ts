@@ -619,10 +619,21 @@ describe('shop', () => {
   it('checks permissions and notifies whoever handles orders', async () => {
     const c = await shop();
     const viewer = await member(c.o, `viewer${seq}@shop.example.com`, ['shop.orders.view']);
-    const clerk = await member(c.o, `clerk${seq}@shop.example.com`, ['shop.orders.manage']);
+    const clerk = await member(c.o, `clerk${seq}@shop.example.com`, [
+      'shop.orders.view',
+      'shop.orders.manage',
+    ]);
     const number = (await place(c).expect(201)).body.number;
     const id = await orderId(c, number);
-    await get(viewer, `/v1/shop/orders/${id}`).expect(200);
+    await send(c.s, 'post', '/v1/sales/customers', {
+      code: 'C1',
+      nameAr: 'سارة',
+      nameEn: 'Sara',
+      phone: '0501234567',
+    }).expect(201);
+    expect((await get(clerk, `/v1/shop/orders/${id}`).expect(200)).body.matches).toHaveLength(1);
+    const seen = await get(viewer, `/v1/shop/orders/${id}`).expect(200);
+    expect(seen.body.matches).toEqual([]);
     await send(viewer, 'post', `/v1/shop/orders/${id}/accept`, {}).expect(403);
     await send(viewer, 'put', '/v1/shop/settings', c.settings).expect(403);
     await get(viewer, '/v1/site').expect(403);
@@ -646,6 +657,8 @@ describe('shop', () => {
     expect(results.map((r) => r.status)).toEqual(Array(6).fill(201));
     expect(results.map((r) => r.body.number).sort()).toEqual([1, 2, 3, 4, 5, 6]);
     for (let i = 0; i < 4; i++) await place(c, one).expect(201);
+    // Refused tries count too.
+    for (let i = 0; i < 20; i++) await place(c, { ...one, expectedTotal: '1' }).expect(409);
     await place(c, one).expect(429);
     const page = (await get(c.s, '/v1/shop/orders?limit=4').expect(200)).body;
     expect(page.rows).toHaveLength(4);
@@ -669,5 +682,51 @@ describe('shop', () => {
     expect(used.body.code).toBe('CATEGORY_IN_USE');
     const items = (await get(c.s, '/v1/inventory/items').expect(200)).body as { sku: string }[];
     expect(items.filter((i) => i.sku === 'DELIVERY')).toHaveLength(1);
+  });
+
+  it('waits for approval of the sales order when a policy asks for it', async () => {
+    const c = await shop();
+    const role = await send(c.s, 'post', '/v1/roles', {
+      key: 'approver',
+      nameAr: 'معتمد',
+      nameEn: 'Approver',
+      permissions: [],
+    }).expect(201);
+    await send(c.s, 'post', '/v1/approval-policies', {
+      docType: 'sales.order',
+      name: 'All orders',
+      levels: [{ approverType: 'role', approverId: role.body.id }],
+    }).expect(201);
+    const id = await orderId(c, (await place(c).expect(201)).body.number);
+    const accepted = await send(c.s, 'post', `/v1/shop/orders/${id}/accept`, {}).expect(200);
+    expect(accepted.body.salesOrderStatus).toBe('pending_approval');
+    // Held for the buyer while the approver decides.
+    expect(await available(c)).toBe('7.0000');
+    const cancel = await send(c.s, 'post', `/v1/shop/orders/${id}/cancel`, {}).expect(409);
+    expect(cancel.body.code).toBe('SALES_ORDER_PENDING');
+    await send(c.s, 'post', `/v1/shop/orders/${id}/invoice`).expect(409);
+  });
+
+  it('refuses to accept at another total than the buyer agreed to', async () => {
+    const c = await shop();
+    const id = await orderId(c, (await place(c).expect(201)).body.number);
+    await asMigrator(
+      c.o.companyId,
+      `UPDATE shop_orders SET total = total + 1 WHERE tenant_id = $1::uuid`,
+    );
+    const res = await send(c.s, 'post', `/v1/shop/orders/${id}/accept`, {}).expect(409);
+    expect(res.body.code).toBe('ORDER_TOTAL_CHANGED');
+    // Nothing is left behind.
+    expect((await get(c.s, '/v1/sales/orders').expect(200)).body).toEqual([]);
+    expect((await get(c.s, '/v1/sales/customers').expect(200)).body).toEqual([]);
+  });
+
+  it('lets buyers follow their orders after the shop closes', async () => {
+    const c = await shop();
+    const key = randomUUID();
+    await place(c, { key }).expect(201);
+    await send(c.s, 'put', '/v1/shop/settings', { ...c.settings, isOpen: false }).expect(200);
+    await place(c).expect(404);
+    expect((await anon().get(`${c.base}/orders/${key}`).expect(200)).body.status).toBe('new');
   });
 });

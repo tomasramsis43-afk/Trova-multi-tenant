@@ -17,6 +17,7 @@ import { z } from 'zod';
 import type { Prisma, TenantTx } from '@trova/db';
 import { add, compare, roundToCurrency } from '@trova/money';
 import { ZodPipe } from '../common/zod.pipe.js';
+import { PrismaService } from '../database/prisma.service.js';
 import { NotifyService } from '../notifications/notify.service.js';
 import { lockFor, PHONE, text, uuid } from '../website/common.js';
 import { PublicSiteResolver, type Caller } from '../website/public-resolver.js';
@@ -68,6 +69,7 @@ const hashKey = (key: string) => createHash('sha256').update(key.toLowerCase()).
 @Controller('public/sites/:slug')
 export class PublicShopController {
   constructor(
+    private readonly prisma: PrismaService,
     private readonly sites: PublicSiteResolver,
     private readonly notices: NotifyService,
   ) {}
@@ -224,7 +226,8 @@ export class PublicShopController {
     @Req() req: Caller,
     @Body(new ZodPipe(OrderBody)) body: z.infer<typeof OrderBody>,
   ) {
-    this.sites.limitIp(req, 'shop-order', 10);
+    // Mobile networks put many buyers behind one address, so this cannot be tight.
+    this.sites.limitIp(req, 'shop-order', 30);
     const site = await this.sites.resolve(slug);
     const { tenantId } = site;
     return this.sites.inShop(site, async (tx, settings) => {
@@ -304,7 +307,10 @@ export class PublicShopController {
   @Get('orders/:key')
   async track(@Param('slug') slug: string, @Param('key', new ParseUUIDPipe()) key: string) {
     const site = await this.sites.resolve(slug);
-    return this.sites.inShop(site, async (tx, settings) => {
+    // Closing the shop stops new orders. Buyers still follow the ones they made.
+    return this.prisma.forTenant(site.tenantId, async (tx) => {
+      const settings = site.modules.has('shop') ? await tx.shopSettings.findFirst() : null;
+      if (!settings) throw new NotFoundException({ code: 'SHOP_CLOSED' });
       const order = await tx.shopOrder.findFirst({
         where: { keyHash: hashKey(key) },
         include: { lines: { orderBy: { lineNo: 'asc' } } },

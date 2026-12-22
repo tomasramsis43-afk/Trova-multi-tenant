@@ -23,6 +23,7 @@ const GROUP_ICON: Record<GroupId, IconName> = {
   purchases: 'purchases',
   inventory: 'inventory',
   manufacturing: 'factory',
+  maintenance: 'wrench',
   assets: 'building',
   projects: 'board',
   people: 'badge',
