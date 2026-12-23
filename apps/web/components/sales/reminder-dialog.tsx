@@ -13,6 +13,8 @@ export interface Reminder {
   customer: string;
   number: string;
   open: string;
+  /** Of `open`, when the invoice is in another currency than the company's. */
+  currency?: string;
   dueDate: string;
 }
 
@@ -34,7 +36,7 @@ export function ReminderDialog({
       customer: r.customer,
       number: r.number,
       amount: r.open,
-      currency: access.company.baseCurrency,
+      currency: r.currency ?? access.company.baseCurrency,
       dueDate: r.dueDate,
       today: today(),
       company: access.company.tradeName ?? access.company.legalName,

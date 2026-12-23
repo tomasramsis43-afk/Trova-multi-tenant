@@ -24,6 +24,7 @@ import {
   type Invoice,
   type Item,
 } from '../../../../../components/sales/data';
+import { foreignMoney, fxNote } from '../../../../../components/sales/fx';
 import { A4Document } from '../../../../../components/print/a4-document';
 import { printed } from '../../../../../components/e-invoicing/data';
 import { EInvoicePanel } from '../../../../../components/e-invoicing/panel';
@@ -74,6 +75,16 @@ export default function CreditNotePage() {
   const { note, invoice } = state.data;
   const draft = note.status === 'draft';
   const paper = printed(note.eInvoice, 'credit-note', 'إشعار دائن');
+  const foreign = note.currency ?? null;
+  const rate = fxNote(note, currency);
+  // In the currency of the invoice it takes back from.
+  const lines = foreign
+    ? note.lines.map((l) => ({ ...l, net: l.fxNet!, tax: l.fxTax! }))
+    : note.lines;
+  const totals = foreign
+    ? { netTotal: note.fxNetTotal!, taxTotal: note.fxTaxTotal!, total: note.fxTotal! }
+    : note;
+  const shown = (v: string) => (foreign ? foreignMoney(v, foreign) : money(v));
 
   return (
     <>
@@ -123,6 +134,7 @@ export default function CreditNotePage() {
           القرار من <Link href="/approvals">صندوق الموافقات</Link>.
         </Alert>
       ) : null}
+      {rate ? <Alert tone="info" title={rate} /> : null}
       <section className="t-panel">
         <div className="t-panel-h">
           على <Link href={`/sales/invoices/${invoice.id}`}>الفاتورة {invoice.number}</Link> — السبب:{' '}
@@ -139,7 +151,7 @@ export default function CreditNotePage() {
               </tr>
             </thead>
             <tbody>
-              {note.lines.map((l) => {
+              {lines.map((l) => {
                 const sold = invoice.lines.find((x) => x.lineNo === l.invoiceLineNo);
                 return (
                   <tr key={l.lineNo}>
@@ -148,8 +160,8 @@ export default function CreditNotePage() {
                       {packHint(sold?.pack, items.byId.get(sold?.itemId ?? ''))}
                     </td>
                     <td className="n t-num">{qtyText(l.qty)}</td>
-                    <td className="n t-num">{money(l.net)}</td>
-                    <td className="n t-num">{money(l.tax)}</td>
+                    <td className="n t-num">{shown(l.net)}</td>
+                    <td className="n t-num">{shown(l.tax)}</td>
                   </tr>
                 );
               })}
@@ -158,11 +170,11 @@ export default function CreditNotePage() {
               <tr>
                 <td colSpan={2}>
                   <b>
-                    الإجمالي {money(note.total)} {currency}
+                    الإجمالي {shown(totals.total)} {foreign ?? currency}
                   </b>
                 </td>
-                <td className="n t-num">{money(note.netTotal)}</td>
-                <td className="n t-num">{money(note.taxTotal)}</td>
+                <td className="n t-num">{shown(totals.netTotal)}</td>
+                <td className="n t-num">{shown(totals.taxTotal)}</td>
               </tr>
             </tfoot>
           </table>
@@ -176,7 +188,7 @@ export default function CreditNotePage() {
         warning={note.status === 'posted' ? paper.warning : 'مستند غير مرحّل — ليس إشعارًا دائنًا'}
         dates={[['التاريخ', note.date]]}
         customer={customers.byId.get(note.customerId) ?? null}
-        lines={note.lines.map((l) => {
+        lines={lines.map((l) => {
           const sold = invoice.lines.find((x) => x.lineNo === l.invoiceLineNo);
           return {
             key: l.lineNo,
@@ -189,8 +201,9 @@ export default function CreditNotePage() {
             taxRate: sold?.taxRate ?? null,
           };
         })}
-        totals={note}
-        notes={[`على الفاتورة ${invoice.number ?? ''} — السبب: ${note.reason}`]}
+        totals={totals}
+        currency={foreign ?? undefined}
+        notes={[`على الفاتورة ${invoice.number ?? ''} — السبب: ${note.reason}`, rate]}
       />
       {asking === 'post' ? (
         <ConfirmDialog
@@ -200,8 +213,8 @@ export default function CreditNotePage() {
           onClose={() => setAsking(null)}
           onConfirm={() => void post()}
         >
-          سيُخفَّض رصيد العميل بمبلغ {money(note.total)} {currency} وتعود البضاعة للمخزون. لا يمكن
-          التراجع بعد الترحيل.
+          سيُخفَّض رصيد العميل بمبلغ {shown(totals.total)} {foreign ?? currency} وتعود البضاعة للمخزون.
+          لا يمكن التراجع بعد الترحيل.
         </ConfirmDialog>
       ) : null}
       {asking === 'delete' ? (

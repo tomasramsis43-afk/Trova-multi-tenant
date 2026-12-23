@@ -489,7 +489,7 @@ describe('sales invoices in a foreign currency', () => {
     await send(c.s, 'put', `/v1/sales/invoices/${id}`, body).expect(200);
   });
 
-  it('refuses debit notes, foreign or on a foreign invoice, and credit notes', async () => {
+  it('refuses debit notes, foreign or on a foreign invoice', async () => {
     const c = await fxSetup();
     const riyal = await posted(c, c.base([c.line(c.service, '1', '10')]));
     const dollar = await posted(c, c.usd([c.line(c.service, '1', '10')]));
@@ -503,14 +503,6 @@ describe('sales invoices in a foreign currency', () => {
     const draft = await c.draft(note(riyal, c.base(lines)));
     const res = await send(c.s, 'put', `/v1/sales/invoices/${draft}`, c.usd(lines)).expect(400);
     expect(res.body.code).toBe('FX_DEBIT_NOTE_UNSUPPORTED');
-
-    const credit = await send(c.s, 'post', '/v1/sales/credit-notes', {
-      invoiceId: dollar,
-      date: '2027-01-11',
-      reason: 'back',
-      lines: [{ invoiceLineNo: 1, qty: '1' }],
-    }).expect(409);
-    expect(credit.body.code).toBe('FX_CREDIT_NOTE_UNSUPPORTED');
   });
 
   it('cannot be received in the company currency', async () => {

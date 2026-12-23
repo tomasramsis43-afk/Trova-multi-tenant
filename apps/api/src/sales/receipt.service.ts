@@ -355,17 +355,23 @@ export class ReceiptService {
       orderBy: [{ dueDate: 'asc' }, { number: 'asc' }],
     });
     const ids = invoices.map((i) => i.id);
-    const credited = await tx.salesCreditNote.groupBy({
-      by: ['invoiceId'],
+    const credited = await tx.salesCreditNote.findMany({
       where: { invoiceId: { in: ids }, status: 'posted' },
-      _sum: { total: true },
+      select: { invoiceId: true, total: true, settledBase: true, fxTotal: true },
     });
     const paid = await tx.salesReceiptAllocation.groupBy({
       by: ['invoiceId'],
       where: { invoiceId: { in: ids }, receipt: { reversal: { is: null } } },
       _sum: { amount: true, fxAmount: true },
     });
-    const off = new Map(credited.map((c) => [c.invoiceId, c._sum.total?.toFixed() ?? '0']));
+    const off = new Map<string, { base: string; fx: string }>();
+    for (const n of credited) {
+      const was = off.get(n.invoiceId) ?? { base: '0', fx: '0' };
+      off.set(n.invoiceId, {
+        base: add(was.base, (n.settledBase ?? n.total).toFixed()),
+        fx: add(was.fx, n.fxTotal?.toFixed() ?? '0'),
+      });
+    }
     const got = new Map(paid.map((p) => [p.invoiceId, p._sum]));
     return invoices
       .map(({ currency, fxRate, fxTotal, ...i }) => ({
@@ -373,16 +379,18 @@ export class ReceiptService {
         number: i.number!,
         total: i.total.toFixed(),
         open: sub(
-          sub(i.total.toFixed(), off.get(i.id) ?? '0'),
+          sub(i.total.toFixed(), off.get(i.id)?.base ?? '0'),
           got.get(i.id)?.amount?.toFixed() ?? '0',
         ),
-        // A foreign invoice takes no credit note yet, so only receipts lower what is open in it.
         ...(currency
           ? {
               currency,
               fxRate: fxRate!.toFixed(),
               fxTotal: fxTotal!.toFixed(),
-              fxOpen: sub(fxTotal!.toFixed(), got.get(i.id)?.fxAmount?.toFixed() ?? '0'),
+              fxOpen: sub(
+                sub(fxTotal!.toFixed(), off.get(i.id)?.fx ?? '0'),
+                got.get(i.id)?.fxAmount?.toFixed() ?? '0',
+              ),
             }
           : {}),
       }))

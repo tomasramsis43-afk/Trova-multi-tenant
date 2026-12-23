@@ -160,7 +160,8 @@ export class SalesInvoicesController {
         total: r.total.toFixed(),
         fxTotal: r.fxTotal?.toFixed() ?? null,
         customerName: names.get(r.customerId)!,
-        open: open.get(r.id) ?? null,
+        open: open.get(r.id)?.open ?? null,
+        fxOpen: open.get(r.id)?.fxOpen ?? null,
       }));
     });
   }

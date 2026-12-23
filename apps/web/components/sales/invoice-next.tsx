@@ -8,11 +8,13 @@ import { can } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { useMoney } from './common';
 import type { Invoice } from './data';
+import { foreignMoney } from './fx';
 
 /** «الخطوة التالية»: what this invoice waits for. Hiding buttons is for clarity only. */
 export function NextStep({
   invoice,
   open,
+  fxOpen = null,
   today,
   busy,
   onPost,
@@ -22,6 +24,8 @@ export function NextStep({
   invoice: Invoice;
   /** Null when not posted, or when this user may not know it. */
   open: string | null;
+  /** What is open in a foreign invoice's currency. */
+  fxOpen?: string | null;
   today: string;
   busy: boolean;
   onPost: () => void;
@@ -33,9 +37,10 @@ export function NextStep({
   const { money, currency } = useMoney();
   const { id, status } = invoice;
   const mayCreate = can(access, 'sales.invoices.create');
-  // Editing a foreign invoice and reminding about it have no screens yet.
-  const foreign = Boolean(invoice.currency);
-  const collecting = status === 'posted' && open !== null && !isZero(open);
+  // A foreign invoice is owed in its own currency, whatever base value is left on it.
+  const foreign = fxOpen === null ? null : (invoice.currency ?? null);
+  const due = foreign ? fxOpen : open;
+  const collecting = status === 'posted' && due !== null && !isZero(due);
 
   if (status === 'draft') {
     const mayPost = can(access, 'sales.invoices.post');
@@ -49,11 +54,9 @@ export function NextStep({
         ) : null}
         {mayCreate ? (
           <>
-            {foreign ? null : (
-              <Link className="t-btn is-second" href={`/sales/invoices/new?edit=${id}`}>
-                تعديل
-              </Link>
-            )}
+            <Link className="t-btn is-second" href={`/sales/invoices/new?edit=${id}`}>
+              تعديل
+            </Link>
             <button type="button" className="t-btn is-second" disabled={busy} onClick={onDelete}>
               حذف
             </button>
@@ -85,7 +88,7 @@ export function NextStep({
       </div>
     );
   }
-  if (open !== null && isZero(open)) {
+  if (due !== null && isZero(due)) {
     return (
       <div className="t-next">
         <h2>اكتملت الصفقة</h2>
@@ -94,14 +97,15 @@ export function NextStep({
     );
   }
   if (!collecting) return null;
+  const owed = foreign ? foreignMoney(due, foreign) : money(due);
   const late = daysLate(invoice.dueDate, today);
   const words = dueWords(invoice.dueDate, today);
   return (
     <div className="t-next is-collect">
       <h2>الخطوة التالية: التحصيل</h2>
       <p>
-        {late > 0 ? words : late === 0 ? 'موعدها اليوم' : `موعدها ${words}`}. المتبقي {money(open)}{' '}
-        {currencyLabel(currency)}.
+        {late > 0 ? words : late === 0 ? 'موعدها اليوم' : `موعدها ${words}`}. المتبقي {owed}{' '}
+        {currencyLabel(foreign ?? currency)}.
       </p>
       {can(access, 'sales.receipts.create') ? (
         <Link
@@ -111,7 +115,7 @@ export function NextStep({
           سجّل قبضًا
         </Link>
       ) : null}
-      {!foreign && onRemind && late >= 0 ? (
+      {onRemind && late >= 0 ? (
         <button type="button" className="t-btn is-second" onClick={onRemind}>
           ذكّرهم بواتساب
         </button>

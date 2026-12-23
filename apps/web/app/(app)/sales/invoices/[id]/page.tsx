@@ -24,7 +24,7 @@ import { DocSheet } from '../../../../../components/sales/doc-sheet';
 import { InvoiceJourney } from '../../../../../components/sales/invoice-journey';
 import { NextStep } from '../../../../../components/sales/invoice-next';
 import { ReminderDialog } from '../../../../../components/sales/reminder-dialog';
-import { money as foreignMoney } from '../../../../../components/purchases/common';
+import { foreignMoney, fxNote } from '../../../../../components/sales/fx';
 import { ProjectLink } from '../../../../../components/projects/project-select';
 import { printed } from '../../../../../components/e-invoicing/data';
 import { EInvoicePanel } from '../../../../../components/e-invoicing/panel';
@@ -59,15 +59,21 @@ export default function InvoicePage() {
       api<Journey>(`/v1/sales/invoices/${id}/journey`).catch(() => null),
     ]);
     let open = posted ? (journey?.open ?? null) : null;
+    let fxOpen = posted ? (journey?.fxOpen ?? null) : null;
     if (posted && open === null) {
-      open = await api<OpenInvoice[]>(
+      const found = await api<OpenInvoice[]>(
         `/v1/sales/receipts/open-invoices?customerId=${invoice.customerId}`,
       ).then(
-        (l) => l.find((i) => i.id === id)?.open ?? '0',
-        () => null,
+        (l) => l.find((i) => i.id === id) ?? null,
+        () => undefined,
       );
+      if (found !== undefined) {
+        open = found?.open ?? '0';
+        // Not in the list: nothing is left in either currency.
+        fxOpen = invoice.currency ? (found ? (found.fxOpen ?? null) : '0') : null;
+      }
     }
-    return { invoice, notes, open, journey: journey && { ...journey, open } };
+    return { invoice, notes, open, fxOpen, journey: journey && { ...journey, open, fxOpen } };
   }, id);
   const [asking, setAsking] = useState<'post' | 'delete' | 'remind' | null>(null);
   const { busy, error, notice, run } = useAction();
@@ -95,17 +101,32 @@ export default function InvoicePage() {
   }
 
   if (!doc.data) return doc.error ? <Alert tone="bad" title={doc.error} /> : <Loading />;
-  const { invoice, notes, open, journey } = doc.data;
+  const { invoice, notes, open, fxOpen, journey } = doc.data;
   const today = localToday();
   const isDebit = Boolean(invoice.correctsInvoiceId);
   const paper = isDebit
     ? printed(invoice.eInvoice, 'debit-note', 'إشعار مدين')
     : printed(invoice.eInvoice, 'invoice', 'فاتورة مبيعات');
-  // A foreign invoice: the screens that correct it and remind about it come later.
   const foreign = invoice.currency ?? null;
-  const fxNote = foreign
-    ? `فاتورة بعملة ${foreign}: سعر الصرف 1 ${foreign} = ${invoice.fxRate} ${currency}، الإجمالي ${foreignMoney(invoice.fxTotal!, foreign)} ${foreign}. المبالغ المعروضة بعملة الشركة (${currency}).`
-    : null;
+  const note = fxNote(invoice, currency);
+  // What is owed, in the currency it is owed in.
+  const dueIn = foreign && fxOpen !== null ? foreign : null;
+  const due = dueIn ? fxOpen : open;
+  const shown = (v: string) => (dueIn ? foreignMoney(v, dueIn) : money(v));
+  const dueTotal = dueIn ? invoice.fxTotal! : invoice.total;
+  // The paper and the lines are in the currency the customer was billed in.
+  const lines = foreign
+    ? invoice.lines.map((l) => ({
+        ...l,
+        unitPrice: l.fxUnitPrice!,
+        discount: l.fxDiscount!,
+        net: l.fxNet!,
+        tax: l.fxTax!,
+      }))
+    : invoice.lines;
+  const totals = foreign
+    ? { netTotal: invoice.fxNetTotal!, taxTotal: invoice.fxTaxTotal!, total: invoice.fxTotal! }
+    : invoice;
   // Not on an older server, nor where the Egyptian document for it is not built.
   const canDebit =
     invoice.status === 'posted' &&
@@ -114,9 +135,9 @@ export default function InvoicePage() {
     !(access.company.countryCode === 'EG' && access.eInvoicing === 'test') &&
     can(access, 'sales.invoices.create');
   const customer = journey?.customer.name ?? customers.byId.get(invoice.customerId)?.nameAr ?? '—';
-  const unpaid = open !== null && !isZero(open);
+  const unpaid = due !== null && !isZero(due);
   const late = unpaid && daysLate(invoice.dueDate, today) > 0;
-  const remindable = unpaid && !foreign && can(access, 'sales.customers.view');
+  const remindable = unpaid && can(access, 'sales.customers.view');
   const steps = journey
     ? journeySteps(invoice, journey, today, {
         orders: can(access, 'sales.invoices.view'),
@@ -152,14 +173,21 @@ export default function InvoicePage() {
             </div>
             <div className="t-inv-sum">
               <strong>
-                <span className="t-num">{money(invoice.total)}</span>{' '}
-                <small>{currencyLabel(currency)}</small>
+                <span className="t-num">
+                  {foreign ? foreignMoney(invoice.fxTotal!, foreign) : money(invoice.total)}
+                </span>{' '}
+                <small>{currencyLabel(foreign ?? currency)}</small>
               </strong>
-              {open !== null && open !== invoice.total ? (
+              {foreign ? (
                 <span className="t-muted">
-                  {isZero(open)
+                  يعادل {money(invoice.total)} {currencyLabel(currency)}
+                </span>
+              ) : null}
+              {due !== null && due !== dueTotal ? (
+                <span className="t-muted">
+                  {isZero(due)
                     ? 'مسددة بالكامل'
-                    : `المتبقي ${money(open)} ${currencyLabel(currency)}`}
+                    : `المتبقي ${shown(due)} ${currencyLabel(dueIn ?? currency)}`}
                 </span>
               ) : null}
               {late ? <b className="t-inv-late">{dueWords(invoice.dueDate, today)}</b> : null}
@@ -175,14 +203,15 @@ export default function InvoicePage() {
           ) : null}
           <ProjectLink project={invoice.project} />
         </header>
-        {fxNote ? <Alert tone="info" title={fxNote} /> : null}
+        {note ? <Alert tone="info" title={note} /> : null}
         {steps ? <InvoiceJourney steps={steps} /> : null}
         <div className="t-inv-paper">
           <DocSheet
             named={false}
             customerId={invoice.customerId}
-            lines={invoice.lines}
-            totals={invoice}
+            lines={lines}
+            totals={totals}
+            currency={foreign ?? undefined}
             memo={
               isDebit
                 ? [
@@ -191,8 +220,8 @@ export default function InvoicePage() {
                   ]
                     .filter(Boolean)
                     .join('. ')
-                : // On the paper too, which shows the company's currency only.
-                  [fxNote, invoice.memo].filter(Boolean).join(' ') || null
+                : // The rate and the base equivalent are on the paper too.
+                  [note, invoice.memo].filter(Boolean).join(' ') || null
             }
             dates={[
               ['التاريخ', invoice.date],
@@ -209,6 +238,7 @@ export default function InvoicePage() {
           <NextStep
             invoice={invoice}
             open={open}
+            fxOpen={fxOpen}
             today={today}
             busy={busy}
             onPost={() => setAsking('post')}
@@ -219,7 +249,7 @@ export default function InvoicePage() {
             <button type="button" className="t-btn t-btn-secondary" onClick={() => window.print()}>
               طباعة
             </button>
-            {invoice.status === 'posted' && !foreign && can(access, 'sales.invoices.create') ? (
+            {invoice.status === 'posted' && can(access, 'sales.invoices.create') ? (
               <Link
                 className="t-btn t-btn-secondary"
                 href={`/sales/credit-notes/new?invoice=${id}`}
@@ -260,7 +290,11 @@ export default function InvoicePage() {
               <div className="t-panel-b t-row">
                 {notes.map((n) => (
                   <Link key={n.id} href={`/sales/credit-notes/${n.id}`} className="t-num">
-                    {n.number ?? 'مسودة'} ({money(n.total)})
+                    {n.number ?? 'مسودة'} (
+                    {n.currency
+                      ? `${foreignMoney(n.fxTotal!, n.currency)} ${n.currency}`
+                      : money(n.total)}
+                    )
                   </Link>
                 ))}
               </div>
@@ -292,13 +326,14 @@ export default function InvoicePage() {
           ستُحذف هذه المسودة ولا يمكن استرجاعها.
         </ConfirmDialog>
       ) : null}
-      {asking === 'remind' && open !== null ? (
+      {asking === 'remind' && due !== null ? (
         <ReminderDialog
           reminder={{
             invoiceId: invoice.id,
             customer,
             number: invoice.number ?? '',
-            open,
+            open: due!,
+            currency: dueIn ?? undefined,
             dueDate: invoice.dueDate,
           }}
           journey={journey}

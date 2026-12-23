@@ -89,13 +89,20 @@ export class CreditNotesController {
           invoiceId: true,
           customerId: true,
           total: true,
+          currency: true,
+          fxTotal: true,
         },
         orderBy: [{ date: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
         take: q.limit,
         skip: q.offset,
       }),
     );
-    return rows.map((r) => ({ ...r, date: fmt(r.date), total: r.total.toFixed() }));
+    return rows.map((r) => ({
+      ...r,
+      date: fmt(r.date),
+      total: r.total.toFixed(),
+      fxTotal: r.fxTotal?.toFixed() ?? null,
+    }));
   }
 
   @Get(':id')
@@ -115,10 +122,23 @@ export class CreditNotesController {
           netTotal: true,
           taxTotal: true,
           total: true,
+          currency: true,
+          fxRate: true,
+          fxNetTotal: true,
+          fxTaxTotal: true,
+          fxTotal: true,
           journalEntryId: true,
           postedAt: true,
           lines: {
-            select: { lineNo: true, invoiceLineNo: true, qty: true, net: true, tax: true },
+            select: {
+              lineNo: true,
+              invoiceLineNo: true,
+              qty: true,
+              net: true,
+              tax: true,
+              fxNet: true,
+              fxTax: true,
+            },
             orderBy: { lineNo: 'asc' },
           },
         },
@@ -132,11 +152,17 @@ export class CreditNotesController {
       netTotal: d.netTotal.toFixed(),
       taxTotal: d.taxTotal.toFixed(),
       total: d.total.toFixed(),
+      fxRate: d.fxRate?.toFixed() ?? null,
+      fxNetTotal: d.fxNetTotal?.toFixed() ?? null,
+      fxTaxTotal: d.fxTaxTotal?.toFixed() ?? null,
+      fxTotal: d.fxTotal?.toFixed() ?? null,
       lines: d.lines.map((l) => ({
         ...l,
         qty: l.qty.toFixed(),
         net: l.net.toFixed(),
         tax: l.tax.toFixed(),
+        fxNet: l.fxNet?.toFixed() ?? null,
+        fxTax: l.fxTax?.toFixed() ?? null,
       })),
     };
   }

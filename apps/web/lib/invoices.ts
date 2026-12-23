@@ -1,9 +1,9 @@
 // The sales invoices screens: what they say in words. Money stays a decimal string.
 // Contract: GET /v1/sales/invoices/summary and /v1/sales/invoices/:id/journey.
 
-import { isZero } from '@trova/money';
+import { CURRENCY_DECIMALS, isZero } from '@trova/money';
 import { dayMonth, daysBetween, money } from './cash-timeline';
-import { currencyLabel } from './format';
+import { currencyLabel, formatAmount } from './format';
 import { sum } from './ledger';
 
 export interface InvoiceSummary {
@@ -32,6 +32,8 @@ export interface Journey {
   delivery: { date: string; warehouse: string } | null;
   receipts: { id: string; number: string; date: string; amount: string }[];
   open: string | null;
+  /** In the currency of a foreign invoice, which is paid only when this is zero. */
+  fxOpen?: string | null;
 }
 
 export function listHeadline(s: InvoiceSummary, currency: string): string {
@@ -112,7 +114,7 @@ export function reminderText(d: {
   const due = daysLate(d.dueDate, d.today) > 0 ? 'وكان موعد سدادها' : 'وموعد سدادها';
   return [
     `السلام عليكم، ${d.customer}.`,
-    `نذكّركم بالفاتورة رقم ${d.number}، والمتبقي عليها ${money(d.amount)} ${currencyLabel(d.currency)}، ${due} ${dayMonth(d.dueDate)} ${d.dueDate.slice(0, 4)}.`,
+    `نذكّركم بالفاتورة رقم ${d.number}، والمتبقي عليها ${formatAmount(d.amount, CURRENCY_DECIMALS[d.currency as keyof typeof CURRENCY_DECIMALS] ?? 2).replace(/\.00$/, '')} ${currencyLabel(d.currency)}، ${due} ${dayMonth(d.dueDate)} ${d.dueDate.slice(0, 4)}.`,
     'نرجو التكرم بالسداد، وإن كان قد تم فتجاهلوا هذه الرسالة.',
     d.company,
   ].join('\n');
@@ -143,7 +145,7 @@ export function journeySteps(
 ): JourneyStep[] {
   const { status } = invoice;
   const posted = status === 'posted';
-  const open = journey.open;
+  const open = journey.fxOpen ?? journey.open;
   const paid = posted && open !== null && isZero(open);
   const partly = posted && !paid && journey.receipts.length > 0;
   const day = (d: string) => shortDate(d, today);

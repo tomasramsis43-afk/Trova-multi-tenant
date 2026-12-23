@@ -15,6 +15,8 @@ export interface InvoiceRow extends ListRow {
   customerName: string;
   /** Null unless posted. */
   open: string | null;
+  /** Set on a posted foreign invoice: what is owed in its currency. */
+  fxOpen?: string | null;
 }
 
 export type View =
@@ -58,7 +60,9 @@ export function InvoiceTable({
         </thead>
         <tbody>
           {rows.map((r) => {
-            const open = r.status === 'posted' && r.open !== null && !isZero(r.open);
+            const fxOpen = r.currency ? (r.fxOpen ?? null) : null;
+            const left = fxOpen ?? r.open;
+            const open = r.status === 'posted' && left !== null && !isZero(left);
             const due = r.dueDate ?? r.date;
             const late = open && daysLate(due, today) > 0;
             return (
@@ -81,7 +85,15 @@ export function InvoiceTable({
                   ) : null}
                 </td>
                 {owing || all ? (
-                  <td className="c-open n t-num">{r.open === null ? '' : money(r.open)}</td>
+                  <td className="c-open n t-num">
+                    {r.open === null ? '' : money(r.open)}
+                    {fxOpen !== null ? (
+                      <small className="t-muted">
+                        {' '}
+                        {foreignMoney(fxOpen, r.currency!)} {r.currency}
+                      </small>
+                    ) : null}
+                  </td>
                 ) : null}
                 {owing ? (
                   <td className="c-rail">
@@ -95,8 +107,7 @@ export function InvoiceTable({
                 ) : null}
                 {owing ? (
                   <td className="c-action n">
-                    {/* A foreign invoice is not quoted to the customer yet. */}
-                    {!r.currency && late && mayRemind && r.open !== null ? (
+                    {late && mayRemind && left !== null ? (
                       <button
                         type="button"
                         className="t-btn t-btn-primary t-btn-sm"
@@ -106,7 +117,8 @@ export function InvoiceTable({
                             invoiceId: r.id,
                             customer: r.customerName,
                             number: r.number ?? '',
-                            open: r.open!,
+                            open: left,
+                            currency: fxOpen !== null ? r.currency! : undefined,
                             dueDate: due,
                           })
                         }
@@ -125,7 +137,7 @@ export function InvoiceTable({
                   </td>
                 ) : (
                   <td className="c-status">
-                    {view === 'paid' || (all && r.open !== null && isZero(r.open)) ? (
+                    {view === 'paid' || (all && left !== null && isZero(left)) ? (
                       <span className="t-badge is-ok">مسددة</span>
                     ) : (
                       <StatusBadge status={r.status} />

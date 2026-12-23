@@ -12,6 +12,7 @@ import { compare, currencyDecimals, div, mul, roundToCurrency, sub } from '@trov
 import { effectiveStatus, isWritable } from '../billing/subscription-status.js';
 import { ENV, type Env } from '../config/env.js';
 import { stockAndLedger } from '../inventory/stock-ledger.js';
+import { INVOICE_IS_OPEN } from '../sales/invoice-overview.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { JobWorker } from '../jobs/worker.service.js';
 import { NotifyService, type NoticeInput } from './notify.service.js';
@@ -144,13 +145,7 @@ export class RemindersService implements OnModuleInit, OnApplicationBootstrap, O
       SELECT count(*)::int AS n
         FROM sales_invoices i
        WHERE i.status = 'posted' AND i.due_date < ${today}::date
-         AND i.total
-             - COALESCE((SELECT sum(c.total) FROM sales_credit_notes c
-                          WHERE c.invoice_id = i.id AND c.status = 'posted'), 0)
-             - COALESCE((SELECT sum(a.amount) FROM sales_receipt_allocations a
-                          WHERE a.invoice_id = i.id
-                            AND NOT EXISTS (SELECT 1 FROM sales_receipt_reversals v
-                                             WHERE v.receipt_id = a.receipt_id)), 0) > 0`;
+         AND ${INVOICE_IS_OPEN}`;
     const n = rows[0]!.n;
     if (!n) return;
     await this.once(tx, tenantId, now, 7, 'sales.receipts.view', {

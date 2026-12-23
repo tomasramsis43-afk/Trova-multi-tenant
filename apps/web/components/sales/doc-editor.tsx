@@ -1,11 +1,12 @@
 'use client';
 
-import { add, compare, div, isZero, mul, round } from '@trova/money';
+import { add, compare, CURRENCY_DECIMALS, div, isZero, mul, round } from '@trova/money';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useSession } from '../../lib/session';
 import { api, ApiError } from '../../lib/api';
+import { formatDate } from '../../lib/format';
 import { today } from '../../lib/ledger';
 import { spreadDiscount } from '../../lib/spread-discount';
 import { SALES_ERRORS } from '../../lib/messages/sales';
@@ -13,6 +14,7 @@ import { priceSale, SaleError, type PricedSale } from '../../lib/pos/sale';
 import { LEADS, type LeadDetail } from '../crm/data';
 import { canPickProject, type ProjectRef } from '../projects/data';
 import { ProjectSelect } from '../projects/project-select';
+import { isRate, rateDoubt, toBase } from '../purchases/fx';
 import { Alert, Field, Loading, SelectField } from '../ui';
 import { PRICE, QTY } from './amounts';
 import { fieldGrid, latin, Messages, qtyText, salesMessage, useAction, useMoney } from './common';
@@ -31,6 +33,7 @@ import {
   type TaxCode,
   type Warehouse,
 } from './data';
+import { foreignMoney } from './fx';
 
 export type DocKind = 'invoice' | 'quote' | 'order';
 
@@ -147,6 +150,44 @@ export function DocEditor({
   const [projectId, setProjectId] = useState<string | null>(newProjectId);
   const [project, setProject] = useState<ProjectRef | null>(null);
   const [lines, setLines] = useState<Line[]>(() => [blank()]);
+  // The currency of the saved draft, and the one picked; empty for the company's own.
+  const [was, setWas] = useState('');
+  const [savedRate, setSavedRate] = useState<string | null>(null);
+  const [foreign, setForeign] = useState('');
+  const [switched, setSwitched] = useState(false);
+  const [unpacked, setUnpacked] = useState(false);
+  /** Null until typed: the last recorded rate is shown, and follows the date. */
+  const [typedRate, setTypedRate] = useState<string | null>(null);
+  const [recorded, setRecorded] = useState<{
+    of: string;
+    rate: string | null;
+    rateDate: string | null;
+  } | null>(null);
+  const asked = foreign ? `${foreign}|${date}` : '';
+  useEffect(() => {
+    if (!asked) return;
+    let stop = false;
+    const [code, day] = asked.split('|');
+    const params = new URLSearchParams({ currency: code!, ...(day ? { date: day } : {}) });
+    api<{ rate: string | null; rateDate: string | null }>(
+      `/v1/accounting/fx-rates/latest?${params}`,
+    ).then(
+      (r) => !stop && setRecorded({ of: asked, rate: r.rate, rateDate: r.rateDate }),
+      // No prefill and no comparison: the rate is typed by hand.
+      () => undefined,
+    );
+    return () => {
+      stop = true;
+    };
+  }, [asked]);
+  const latest = recorded?.of === asked ? recorded : null;
+  const rate = typedRate ?? latest?.rate ?? '';
+  const fxRate = rate.trim();
+  const rateOk = isRate(fxRate);
+  const doubt = foreign && rateOk && latest?.rate ? rateDoubt(fxRate, latest.rate) : null;
+  /** What prices are typed in. */
+  const docCurrency = foreign || currency;
+  const docMoney = (v: string) => (foreign ? foreignMoney(v, foreign) : money(v));
   const { busy, error, run } = useAction();
   /** The customer's own prices, and whose they are: saving waits until they are here. */
   const [special, setSpecial] = useState<{ customerId: string; prices: Map<string, string> }>({
@@ -204,19 +245,29 @@ export function DocEditor({
             setCorrects({ id: doc.correctsInvoiceId, number: doc.correctsNumber ?? '' });
             setReason(doc.correctionReason ?? '');
           }
+          // A foreign draft is edited in its own prices, not their converted values.
+          const fx = (kind === 'invoice' && doc.currency) || '';
+          setWas(fx);
+          setForeign(fx);
+          setSavedRate(fx ? (doc.fxRate ?? null) : null);
+          setTypedRate(fx ? (doc.fxRate ?? null) : null);
           setLines(
             doc.lines.map((l) => ({
               key: nextKey++,
               itemId: l.itemId,
               description: l.description ?? '',
               qty: qtyText(l.pack?.qty ?? l.qty),
-              unitPrice: l.pack?.unitPrice ?? l.unitPrice,
+              unitPrice: (fx ? l.fxUnitPrice : l.pack?.unitPrice) ?? l.unitPrice,
               unit: l.pack?.unit ?? '',
               factor: l.pack?.factor ?? '',
-              discount: isZero(l.discount) ? '' : l.discount,
+              discount: isZero((fx && l.fxDiscount) || l.discount)
+                ? ''
+                : (fx && l.fxDiscount) || l.discount,
               taxCodeId: l.taxCodeId,
               lotCode: l.lotCode ?? '',
-              saved: { unitPrice: l.pack?.unitPrice ?? l.unitPrice, factor: l.pack?.factor ?? '' },
+              saved: fx
+                ? undefined
+                : { unitPrice: l.pack?.unitPrice ?? l.unitPrice, factor: l.pack?.factor ?? '' },
             })),
           );
           setReady(true);
@@ -247,7 +298,7 @@ export function DocEditor({
     return () => {
       stop = true;
     };
-  }, [editId, leadId, correctsId, meta.api, searchCustomers]);
+  }, [editId, leadId, correctsId, meta.api, searchCustomers, kind]);
 
   // As if picked in the list. An id that is nobody's, or a stopped customer's, is ignored.
   useEffect(() => {
@@ -270,10 +321,14 @@ export function DocEditor({
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
 
   const pricesReady = !customerId || special.customerId === customerId;
+  /** The customer's price in the document's currency; none until a foreign one has its rate. */
   const priceOf = (itemId: string) => {
     const listed = special.customerId === customerId ? special.prices.get(itemId) : undefined;
-    const base = items.byId.get(itemId)?.salePrice;
-    return listed ?? (base != null ? String(base) : undefined);
+    const sale = items.byId.get(itemId)?.salePrice;
+    const price = listed ?? (sale != null ? String(sale) : undefined);
+    if (price === undefined || !foreign) return price;
+    // Prices are kept in the company's currency.
+    return rateOk ? qtyText(round(div(price, fxRate, 10), 4)) : undefined;
   };
   /** The same price for a pack of `factor` base units. */
   const priceIn = (itemId: string, factor: string) => {
@@ -281,7 +336,7 @@ export function DocEditor({
     return price === undefined || !factor ? price : qtyText(round(mul(price, factor), 6));
   };
   useEffect(() => {
-    if (!customerId || special.customerId !== customerId) return;
+    if (customerId && special.customerId !== customerId) return;
     setLines((ls) =>
       ls.map((l) => {
         if (!l.autoPrice) return l;
@@ -290,8 +345,35 @@ export function DocEditor({
         return price === l.unitPrice ? l : { ...l, unitPrice: price };
       }),
     );
-    // Only a new set of prices reprices; priceIn is a new function each render.
-  }, [special]);
+    // Only new prices, another currency or another rate reprice; priceIn changes every render.
+  }, [special, foreign, fxRate]);
+
+  /** A packed quantity in the base unit; empty when it cannot be written in four places. */
+  const qtyInBase = (l: Line) => {
+    try {
+      return exactInBase(l) ? qtyText(mul(l.qty, l.factor)) : '';
+    } catch {
+      return '';
+    }
+  };
+
+  function pickCurrency(code: string) {
+    setForeign(code);
+    // Figures typed in one currency are not converted to another: say so. Filled ones are.
+    setSwitched(lines.some((l) => (!l.autoPrice && l.unitPrice !== '') || l.discount !== ''));
+    if (code && lines.some((l) => l.unit)) setUnpacked(true);
+    setTypedRate(code && code === was ? savedRate : null);
+    setLines((ls) =>
+      ls.map((l) => ({
+        ...l,
+        saved: undefined,
+        // A foreign invoice is written in the base unit: a price per carton means nothing there.
+        ...(code && l.unit
+          ? { unit: '', factor: '', qty: qtyInBase(l), unitPrice: l.autoPrice ? l.unitPrice : '' }
+          : {}),
+      })),
+    );
+  }
 
   function pickItem(key: number, itemId: string) {
     const item = items.byId.get(itemId);
@@ -346,7 +428,7 @@ export function DocEditor({
           taxCodeId: l.taxCodeId,
           taxRate: rateOf(l.taxCodeId)!,
         })),
-        currency,
+        docCurrency,
       );
     } catch (e) {
       priceError = e instanceof SaleError ? (PRICE_ERROR[e.code] ?? '') : salesMessage(e);
@@ -356,15 +438,21 @@ export function DocEditor({
   // Only a filled price can still change under the user.
   const settled = pricesReady || !lines.some((l) => l.autoPrice);
   const [wholeDiscount, setWholeDiscount] = useState('');
-  const spread = wholeDiscount ? spreadDiscount(lines, wholeDiscount, currency) : null;
+  const spread = wholeDiscount ? spreadDiscount(lines, wholeDiscount, docCurrency) : null;
   function applyDiscount() {
     // Prices still on their way would change under a fixed discount.
     if (!spread || !settled) return;
     setLines((ls) => ls.map((l, i) => ({ ...l, discount: spread[i] ?? l.discount })));
     setWholeDiscount('');
   }
+  // Converted line by line, as the server does.
+  const inBase = (pick: (l: PricedSale['lines'][number]) => string) =>
+    add('0', ...(priced?.lines ?? []).map((l) => toBase(pick(l), fxRate, currency)));
+  const equivalent =
+    foreign && rateOk && priced ? { net: inBase((l) => l.net), tax: inBase((l) => l.tax) } : null;
   const valid =
     Boolean(customerId && warehouseId && date && priced) &&
+    (!foreign || rateOk) &&
     !badDate &&
     settled &&
     // A discount typed and not yet shared out would be lost on save.
@@ -384,6 +472,8 @@ export function DocEditor({
       ...(canPickProject(access) && projectId !== null ? { projectId: projectId || null } : {}),
       customerId,
       warehouseId,
+      // Null turns a saved foreign draft back into one in the company's currency.
+      ...(foreign ? { currency: foreign, fxRate } : was ? { currency: null } : {}),
       date,
       ...(kind !== 'invoice' && validUntil ? { validUntil } : {}),
       ...(memo.trim() ? { memo: memo.trim() } : {}),
@@ -431,6 +521,18 @@ export function DocEditor({
           يزيد المستحق على العميل ولا يصرف مخزونًا، فأصنافه خدمات ورسوم فقط (مثل «فرق سعر»).
           {editId ? ` السبب: ${reason}` : ''}
         </Alert>
+      ) : null}
+      {switched ? (
+        <Alert
+          tone="warn"
+          title="غيّرت عملة الفاتورة: الأسعار والخصومات المكتوبة لم تُحوَّل، راجعها قبل الحفظ."
+        />
+      ) : null}
+      {unpacked ? (
+        <Alert
+          tone="warn"
+          title="الفاتورة بعملة أجنبية تُكتب بالوحدة الأساسية: الكميات المعبأة حُوّلت، راجعها قبل الحفظ."
+        />
       ) : null}
       {pricesFailed ? (
         <Alert tone="warn" title="تعذر تحميل قائمة أسعار العميل، فالأسعار المعبأة هي الأساسية." />
@@ -503,6 +605,37 @@ export function DocEditor({
             required
             onChange={(e) => setDate(e.target.value)}
           />
+          {kind === 'invoice' && !corrects && !correctsId ? (
+            <SelectField
+              label="عملة الفاتورة"
+              value={foreign}
+              onChange={(e) => pickCurrency(e.target.value)}
+            >
+              <option value="">{currency} (عملة الشركة)</option>
+              {Object.keys(CURRENCY_DECIMALS)
+                .filter((c) => c !== currency)
+                .map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+            </SelectField>
+          ) : null}
+          {foreign ? (
+            <Field
+              label="سعر الصرف"
+              inputMode="decimal"
+              dir="ltr"
+              hint={
+                latest?.rate
+                  ? `كم يساوي 1 ${foreign} بعملة ${currency}. آخر سعر مسجل ${latest.rate} بتاريخ ${formatDate(latest.rateDate!)}`
+                  : `كم يساوي 1 ${foreign} بعملة ${currency}`
+              }
+              error={fxRate && !rateOk ? 'سعر غير صحيح' : null}
+              value={rate}
+              onChange={(e) => setTypedRate(latin(e.target.value))}
+            />
+          ) : null}
           {kind !== 'invoice' ? (
             <Field
               label="صالح حتى"
@@ -525,6 +658,18 @@ export function DocEditor({
             onChange={(e) => void items.search(e.target.value)}
           />
         </div>
+        {doubt ? (
+          <div className="t-panel-b">
+            <Alert
+              tone="warn"
+              title={
+                doubt === 'inverted'
+                  ? `يبدو أن السعر معكوس: المطلوب كم يساوي 1 ${foreign} بعملة ${currency}، وآخر سعر مسجل ${latest!.rate}.`
+                  : `السعر بعيد عن آخر سعر مسجل (${latest!.rate}). راجعه قبل الحفظ.`
+              }
+            />
+          </div>
+        ) : null}
         <div className="t-tablewrap">
           <table className="t-table">
             <thead>
@@ -562,7 +707,8 @@ export function DocEditor({
                   />
                 );
                 const item = items.byId.get(l.itemId);
-                const units = item && item.tracking !== 'serial' ? (item.units ?? []) : [];
+                const units =
+                  item && item.tracking !== 'serial' && !foreign ? (item.units ?? []) : [];
                 const options = units.map((u) => unitKey(u.unit, u.factor));
                 const chosen = unitKey(l.unit, l.factor);
                 return (
@@ -655,7 +801,7 @@ export function DocEditor({
                         onChange={(e) => update(l.key, { description: e.target.value })}
                       />
                     </td>
-                    <td className="n t-num">{priced ? money(priced.lines[i]!.net) : ''}</td>
+                    <td className="n t-num">{priced ? docMoney(priced.lines[i]!.net) : ''}</td>
                     <td>
                       {lines.length > 1 ? (
                         <button
@@ -712,9 +858,9 @@ export function DocEditor({
           <div className="t-push" role="status" aria-label="الإجماليات">
             {priced ? (
               <span className="t-num">
-                الصافي {money(priced.net)} · الضريبة {money(priced.tax)} ·{' '}
+                الصافي {docMoney(priced.net)} · الضريبة {docMoney(priced.tax)} ·{' '}
                 <b>
-                  الإجمالي {money(add(priced.net, priced.tax))} {currency}
+                  الإجمالي {docMoney(add(priced.net, priced.tax))} {docCurrency}
                 </b>
               </span>
             ) : (
@@ -722,6 +868,13 @@ export function DocEditor({
             )}
           </div>
         </div>
+        {equivalent ? (
+          <p className="t-panel-b t-muted">
+            بعملة الشركة ({currency}): الصافي <span className="t-num">{money(equivalent.net)}</span>{' '}
+            · الضريبة <span className="t-num">{money(equivalent.tax)}</span> · الإجمالي{' '}
+            <b className="t-num">{money(add(equivalent.net, equivalent.tax))}</b>
+          </p>
+        ) : null}
         <div className="t-panel-f">
           <button type="submit" className="t-btn t-btn-primary" disabled={busy || !valid}>
             حفظ كمسودة
