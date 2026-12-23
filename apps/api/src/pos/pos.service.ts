@@ -18,6 +18,7 @@ import { SettlementService } from '../restaurant/settlement.service.js';
 import { CreditNoteService } from '../sales/credit-note.service.js';
 import { controlAccount } from '../sales/posting.js';
 import { ReceiptService } from '../sales/receipt.service.js';
+import { COMPANY_SCOPE } from '../authz/branch-scope.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
 
 export interface Ctx {
@@ -461,7 +462,7 @@ export class PosService {
     p: SalePayload,
     date: Date,
   ): Promise<string> {
-    const invoice = await this.invoices.createDraft(tx, ctx, {
+    const invoice = await this.invoices.createDraft(tx, ctx, COMPANY_SCOPE, {
       customerId: device.customerId,
       warehouseId: device.warehouseId,
       date,

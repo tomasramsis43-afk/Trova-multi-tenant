@@ -1,3 +1,4 @@
+import { OWNER_ROLE } from '../authz/permissions.js';
 import {
   BadRequestException,
   ConflictException,
@@ -54,6 +55,11 @@ const REQUEST_SELECT = {
  * The approval engine (docs/REQUIREMENTS.md FR-CORE-10). Everything runs inside the
  * caller's tenant transaction, so a document and its approval change together.
  */
+/** The owner role means the whole company; a row on a branch counts for nothing. */
+const OWNER_ON_COMPANY_ONLY = {
+  NOT: { scopeType: 'branch' as const, role: { key: OWNER_ROLE } },
+};
+
 @Injectable()
 export class ApprovalsService {
   private readonly hooks = new Map<string, DecisionHook>();
@@ -345,6 +351,7 @@ export class ApprovalsService {
       where: {
         roleId: level.approverId,
         membership: active,
+        ...OWNER_ON_COMPANY_ONLY,
         OR: [
           { scopeType: 'tenant' },
           ...(facts.branchId ? [{ scopeType: 'branch' as const, scopeId: facts.branchId }] : []),
@@ -370,6 +377,7 @@ export class ApprovalsService {
         where: {
           roleId: level.approverId,
           membership: { status: 'active' },
+          ...OWNER_ON_COMPANY_ONLY,
           OR: [
             { scopeType: 'tenant' },
             ...(facts.branchId ? [{ scopeType: 'branch' as const, scopeId: facts.branchId }] : []),

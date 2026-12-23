@@ -310,6 +310,9 @@ export class MembersController {
         );
       }
       await this.checkBranches(tx, body.roles);
+      for (const r of body.roles) {
+        this.checkOwnerScope(roles.find((x) => x.id === r.roleId)!.key, r);
+      }
 
       const keepsOwner = body.roles.some(
         (r) => r.scopeType === 'tenant' && roles.find((x) => x.id === r.roleId)?.key === OWNER_ROLE,
@@ -402,6 +405,7 @@ export class MembersController {
         role.key,
       );
       await this.checkBranches(tx, [body]);
+      this.checkOwnerScope(role.key, body);
       const sub = await tx.subscription.findUnique({
         where: { tenantId },
         select: { userLimit: true },
@@ -525,6 +529,12 @@ export class MembersController {
       if (!AuthzService.allows(g, k))
         throw new ForbiddenException({ code: 'CANNOT_GRANT_PERMISSION', permission: k });
     }
+  }
+
+  /** The owner is owner of the whole company: a branch owner would skip the MFA requirement. */
+  private checkOwnerScope(roleKey: string, scope: ScopeIn): void {
+    if (roleKey === OWNER_ROLE && scope.scopeType === 'branch')
+      throw new BadRequestException({ code: 'OWNER_ROLE_COMPANY_ONLY' });
   }
 
   private async checkBranches(tx: TenantTx, scopes: ScopeIn[]): Promise<void> {

@@ -12,6 +12,7 @@ import { winLead } from '../crm/quote-link.js';
 import type { StockCtx } from '../inventory/stock.service.js';
 import { checkProject } from '../projects/project-link.js';
 import { nextSalesNumber } from './posting.js';
+import { COMPANY_SCOPE } from '../authz/branch-scope.js';
 import { SalesInvoiceService, type InvoiceInput } from './sales-invoice.service.js';
 
 export type OrderKind = 'quote' | 'order';
@@ -164,6 +165,7 @@ export class SalesOrderService implements OnModuleInit {
     const invoice = await this.invoices.createDraft(
       tx,
       ctx,
+      COMPANY_SCOPE,
       this.asInput(order, date),
       order.projectId,
     );
@@ -183,7 +185,7 @@ export class SalesOrderService implements OnModuleInit {
     if (validUntil && validUntil < input.date) {
       throw new BadRequestException({ code: 'VALID_UNTIL_BEFORE_DATE' });
     }
-    const built = await this.invoices.build(tx, tenantId, rest);
+    const built = await this.invoices.build(tx, tenantId, COMPANY_SCOPE, rest);
     const header: Omit<typeof built.header, 'dueDate'> & { dueDate?: Date } = { ...built.header };
     delete header.dueDate;
     return { header: { ...header, validUntil: validUntil ?? null }, lines: built.lines };

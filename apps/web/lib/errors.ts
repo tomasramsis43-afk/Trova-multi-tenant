@@ -118,6 +118,7 @@ const MESSAGES: Record<string, string> = {
   MODULES_LOCKED: 'الوحدات تتحدد من الباقة بعد انتهاء الفترة التجريبية.',
   ONLY_OWNER_CAN_CHANGE_OWNER: 'مدير الشركة وحده يغيّر صلاحيات مدير آخر.',
   ONLY_OWNER_CAN_GRANT_OWNER: 'مدير الشركة وحده يمنح دور المدير.',
+  OWNER_ROLE_COMPANY_ONLY: 'دور المدير على الشركة كلها، لا يُسند لفرع.',
   ROLE_IN_USE: 'الدور مستخدم من مستخدمين أو دعوات. انقلهم لدور آخر أولًا.',
   ROLE_KEY_TAKEN: 'مفتاح الدور مستخدم من قبل.',
   ROLE_NOT_FOUND: 'الدور غير موجود.',

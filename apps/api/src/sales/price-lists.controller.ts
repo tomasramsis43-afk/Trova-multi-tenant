@@ -16,6 +16,7 @@ import {
 import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { SessionGuard } from '../auth/session.guard.js';
+import { BranchShared } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -93,6 +94,7 @@ export class PriceListsController {
   /** What a new line for this customer starts from. Empty: no list, or a stopped one. */
   @Get('for-customer/:customerId')
   @RequirePermission('sales.invoices.view')
+  @BranchShared()
   async forCustomer(
     @Req() req: AuthzRequest,
     @Param('customerId', new ParseUUIDPipe()) customerId: string,

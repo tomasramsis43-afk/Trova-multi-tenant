@@ -34,11 +34,13 @@ export class AuthzService {
     const byBranch = new Map<string, Set<string>>();
     let isOwner = false;
     for (const mr of membership.roles) {
+      // The owner role means the whole company; on a branch it grants nothing.
+      if (mr.role.key === OWNER_ROLE && mr.scopeType !== 'tenant') continue;
       const keys =
         mr.role.key === OWNER_ROLE
           ? [...PERMISSION_KEYS]
           : mr.role.permissions.map((p) => p.permissionKey);
-      if (mr.role.key === OWNER_ROLE && mr.scopeType === 'tenant') isOwner = true;
+      if (mr.role.key === OWNER_ROLE) isOwner = true;
       for (const k of keys) {
         if (!PERMISSION_KEYS.has(k)) continue;
         if (mr.scopeType === 'tenant') tenantWide.add(k);
