@@ -387,7 +387,7 @@ export class ApprovalsController {
   ): Promise<{ userId: string; email: string }[]> {
     const rows = await this.inTenant(req, (tx) =>
       tx.membership.findMany({
-        where: { status: 'active', userId: { not: req.auth!.userId } },
+        where: { status: 'active', expiresAt: null, userId: { not: req.auth!.userId } },
         select: { user: { select: { id: true, email: true } } },
         orderBy: { user: { email: 'asc' } },
       }),
@@ -407,7 +407,7 @@ export class ApprovalsController {
       throw new BadRequestException({ code: 'CANNOT_DELEGATE_TO_SELF' });
     return this.inTenant(req, async (tx) => {
       const member = await tx.membership.count({
-        where: { userId: body.toUserId, status: 'active' },
+        where: { userId: body.toUserId, status: 'active', expiresAt: null },
       });
       if (member === 0) throw new BadRequestException({ code: 'NOT_A_MEMBER' });
       const d = await tx.approvalDelegation.create({
@@ -458,7 +458,9 @@ export class ApprovalsController {
       const ok =
         l.approverType === 'role'
           ? (await tx.role.count({ where: { id: l.approverId } })) > 0
-          : (await tx.membership.count({ where: { userId: l.approverId, status: 'active' } })) > 0;
+          : (await tx.membership.count({
+              where: { userId: l.approverId, status: 'active', expiresAt: null },
+            })) > 0;
       if (!ok)
         throw new BadRequestException({ code: 'APPROVER_NOT_FOUND', approverId: l.approverId });
       if (l.approverType === 'user' && l.minApprovals !== 1) {

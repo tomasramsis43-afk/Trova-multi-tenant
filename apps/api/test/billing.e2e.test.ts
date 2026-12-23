@@ -199,6 +199,26 @@ describe('owner panel', () => {
     await request(app.getHttpServer()).get('/v1/plans').expect(200);
   });
 
+  it('lets staff read a company only while its owner allows it', async () => {
+    const admin = await makePlatformAdmin('support-visit@example.com');
+    const o = await ownerOf('opens@example.com', 'Open Co');
+    const companyId = (await get(o.s, '/v1/me/access').expect(200)).body.access.companyId as string;
+    const path = `/v1/platform/companies/${companyId}/support-access`;
+    expect((await send(admin, 'post', path).expect(403)).body.code).toBe('SUPPORT_NOT_ALLOWED');
+    await send(o.s, 'put', '/v1/support-access', { hours: 24 }).expect(200);
+    await send(admin, 'post', path).expect(200);
+    await send(admin, 'post', '/v1/session/company', { companyId }).expect(200);
+    const access = (await get(admin, '/v1/me/access').expect(200)).body.access;
+    expect(access).toMatchObject({ companyId, support: true, isOwner: false });
+    await get(admin, '/v1/company').expect(200);
+    expect((await send(admin, 'put', '/v1/support-access', { hours: 72 })).status).toBe(403);
+    expect((await send(admin, 'delete', '/v1/support-access')).status).toBe(403);
+    await send(o.s, 'delete', '/v1/support-access').expect(200);
+    await get(admin, '/v1/company').expect(403);
+    expect((await get(admin, '/v1/me').expect(200)).body.companies).toEqual([]);
+    await send(admin, 'post', path).expect(403);
+  });
+
   it('shows staff announcements to the companies of that country until ended', async () => {
     const admin = await makePlatformAdmin('announce@example.com');
     const o = await ownerOf('hears@example.com', 'Hearing Co');

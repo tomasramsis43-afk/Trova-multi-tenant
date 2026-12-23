@@ -199,7 +199,8 @@ export class TasksService implements OnModuleInit {
       if (fmt(t.dueDate) !== dueDate || isClosed(t.project.status)) return;
       if (!(await tx.tenantModule.count({ where: { moduleKey: 'projects' } }))) return;
       const userId = t.assigneeId;
-      if (!(await tx.membership.count({ where: { userId, status: 'active' } }))) return;
+      if (!(await tx.membership.count({ where: { userId, status: 'active', expiresAt: null } })))
+        return;
       await this.notify.notify(tx, tenantId, [userId], {
         kind: 'projects.task_due',
         titleAr: `مهمة مستحقة اليوم: ${t.title}`,

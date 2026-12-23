@@ -298,7 +298,7 @@ export class PlatformController {
               plan: { select: { key: true, nameAr: true } },
             },
           },
-          _count: { select: { memberships: { where: { status: 'active' } } } },
+          _count: { select: { memberships: { where: { status: 'active', expiresAt: null } } } },
         },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: q.limit,
@@ -359,7 +359,7 @@ export class PlatformController {
             orderBy: { at: 'desc' },
             take: 50,
           },
-          _count: { select: { memberships: { where: { status: 'active' } } } },
+          _count: { select: { memberships: { where: { status: 'active', expiresAt: null } } } },
         },
       });
       if (!t) throw new NotFoundException({ code: 'COMPANY_NOT_FOUND' });

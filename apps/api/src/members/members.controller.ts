@@ -73,6 +73,8 @@ interface MemberView {
   email: string;
   status: string;
   joinedAt: Date | null;
+  /** A Trova support visit, not an employee of the company. */
+  support: boolean;
   roles: { roleId: string; roleKey: string; scopeType: string; scopeId: string | null }[];
 }
 
@@ -252,6 +254,7 @@ export class MembersController {
           id: true,
           status: true,
           joinedAt: true,
+          expiresAt: true,
           user: { select: { id: true, email: true } },
           roles: {
             select: {
@@ -271,6 +274,7 @@ export class MembersController {
       email: m.user.email,
       status: m.status,
       joinedAt: m.joinedAt,
+      support: Boolean(m.expiresAt),
       roles: m.roles.map((r) => ({
         roleId: r.roleId,
         roleKey: r.role.key,
@@ -292,9 +296,11 @@ export class MembersController {
     return this.inTenant(req, async (tx) => {
       const member = await tx.membership.findUnique({
         where: { id },
-        select: { id: true, status: true },
+        select: { id: true, status: true, expiresAt: true },
       });
       if (!member) throw new NotFoundException({ code: 'MEMBER_NOT_FOUND' });
+      // A support visit holds no roles; it is ended from the company settings.
+      if (member.expiresAt) throw new ConflictException({ code: 'SUPPORT_MEMBERSHIP' });
       const roles = await tx.role.findMany({
         where: { id: { in: body.roles.map((r) => r.roleId) } },
         select: { id: true, key: true, permissions: { select: { permissionKey: true } } },
@@ -341,10 +347,17 @@ export class MembersController {
   @RequirePermission('members.manage')
   async disable(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
     return this.inTenant(req, async (tx) => {
-      const member = await tx.membership.findUnique({ where: { id }, select: { id: true } });
+      const member = await tx.membership.findUnique({
+        where: { id },
+        select: { id: true, expiresAt: true },
+      });
       if (!member) throw new NotFoundException({ code: 'MEMBER_NOT_FOUND' });
       if (id === req.grants!.membershipId)
         throw new ForbiddenException({ code: 'CANNOT_DISABLE_SELF' });
+      // Disabling a support visit also withdraws the permission, or staff could walk back in.
+      if (member.expiresAt) {
+        await tx.supportAccess.updateMany({ data: { expiresAt: new Date() } });
+      }
       await this.guardOwnerTarget(tx, req, id);
       await this.ensureAnotherOwner(tx, id);
       await tx.membership.update({
@@ -412,7 +425,7 @@ export class MembersController {
       });
       if (sub?.userLimit != null) {
         const [active, pending] = await Promise.all([
-          tx.membership.count({ where: { status: 'active' } }),
+          tx.membership.count({ where: { status: 'active', expiresAt: null } }),
           tx.invitation.count({
             where: { acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
           }),
@@ -575,7 +588,7 @@ export class MembersController {
         scopeType: 'tenant',
         role: { key: OWNER_ROLE },
         membershipId: { not: membershipId },
-        membership: { status: 'active' },
+        membership: { status: 'active', expiresAt: null },
       },
     });
     if (others === 0) throw new ConflictException({ code: 'LAST_OWNER' });

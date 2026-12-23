@@ -343,7 +343,7 @@ export class ApprovalsService {
     level: LevelSnapshot,
     facts: ApprovalFacts,
   ): Promise<boolean> {
-    const active = { userId, status: 'active' as const };
+    const active = { userId, status: 'active' as const, expiresAt: null };
     if (level.approverType === 'user') {
       return level.approverId === userId && (await tx.membership.count({ where: active })) > 0;
     }
@@ -376,7 +376,7 @@ export class ApprovalsService {
       const rows = await tx.membershipRole.findMany({
         where: {
           roleId: level.approverId,
-          membership: { status: 'active' },
+          membership: { status: 'active', expiresAt: null },
           ...OWNER_ON_COMPANY_ONLY,
           OR: [
             { scopeType: 'tenant' },

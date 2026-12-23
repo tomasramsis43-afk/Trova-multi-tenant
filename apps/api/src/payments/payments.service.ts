@@ -125,7 +125,7 @@ export class PaymentsService {
     });
     const region = REGIONS.find((r) => r === tenant.countryCode);
     const account = region ? paymobAccount(this.env, region) : null;
-    const activeUsers = await tx.membership.count({ where: { status: 'active' } });
+    const activeUsers = await tx.membership.count({ where: { status: 'active', expiresAt: null } });
     return {
       tenant,
       sub,

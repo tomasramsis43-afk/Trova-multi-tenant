@@ -159,6 +159,7 @@ export default function MembersPage() {
                     <tr key={m.id}>
                       <td dir="ltr" style={{ textAlign: 'start' }}>
                         {m.email}
+                        {m.support ? <span className="t-muted"> (زيارة دعم Trova)</span> : null}
                       </td>
                       <td>{m.roles.map((r) => roleName(r.roleId) || r.roleKey).join('، ')}</td>
                       <td>

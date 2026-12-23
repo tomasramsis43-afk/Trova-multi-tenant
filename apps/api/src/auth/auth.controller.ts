@@ -170,7 +170,11 @@ export class AuthController {
         select: { id: true, email: true, phone: true, emailVerifiedAt: true, mfaEnabledAt: true },
       });
       const memberships = await tx.membership.findMany({
-        where: { userId, status: 'active' },
+        where: {
+          userId,
+          status: 'active',
+          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        },
         select: {
           tenant: { select: { id: true, legalName: true, tradeName: true, countryCode: true } },
         },

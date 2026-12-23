@@ -78,7 +78,7 @@ export class EquipmentService {
     });
     const members = may.people
       ? await tx.membership.findMany({
-          where: { status: 'active' },
+          where: { status: 'active', expiresAt: null },
           select: { user: { select: { id: true, email: true } } },
           orderBy: { user: { email: 'asc' } },
         })

@@ -71,7 +71,7 @@ export async function today(tx: TenantTx, tenantId: string): Promise<string> {
 }
 
 export async function expectMember(tx: TenantTx, userId: string): Promise<void> {
-  if (!(await tx.membership.count({ where: { userId, status: 'active' } }))) {
+  if (!(await tx.membership.count({ where: { userId, status: 'active', expiresAt: null } }))) {
     throw new BadRequestException({ code: 'PERSON_NOT_FOUND' });
   }
 }

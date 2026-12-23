@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { Denied, EventsTable, StatusBadge, usePanel } from '../../../../components/platform/common';
+import { SupportEnter } from '../../../../components/platform/support-enter';
 import { SubscriptionDialog } from '../../../../components/platform/subscription-dialog';
 import { Alert, Empty, Loading } from '../../../../components/ui';
 import { formatAmount, formatDate, formatDateTime } from '../../../../lib/format';
@@ -72,6 +73,7 @@ export default function CompanyPage() {
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
       {saved ? <Alert tone="info" title={saved} /> : null}
+      <SupportEnter companyId={id} />
       <section className="t-panel">
         <div className="t-stats">
           <div className="t-stat">

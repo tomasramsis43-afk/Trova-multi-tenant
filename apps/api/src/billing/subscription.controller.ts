@@ -129,7 +129,7 @@ export class SubscriptionController {
         },
       });
       const [activeUsers, modules, history] = await Promise.all([
-        tx.membership.count({ where: { status: 'active' } }),
+        tx.membership.count({ where: { status: 'active', expiresAt: null } }),
         tx.tenantModule.findMany({ select: { moduleKey: true }, orderBy: { moduleKey: 'asc' } }),
         tx.subscriptionEvent.findMany({
           select: { action: true, toStatus: true, periodEnd: true, at: true },

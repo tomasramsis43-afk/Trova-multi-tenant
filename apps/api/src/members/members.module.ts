@@ -7,6 +7,7 @@ import { PlansController, SubscriptionController } from '../billing/subscription
 import { CompanyController } from '../companies/company.controller.js';
 import { ExportController } from '../companies/export.controller.js';
 import { MembersController } from './members.controller.js';
+import { SupportAccessController } from './support-access.controller.js';
 
 @Module({
   imports: [AuthModule],
@@ -17,6 +18,7 @@ import { MembersController } from './members.controller.js';
     ExportController,
     SubscriptionController,
     PlansController,
+    SupportAccessController,
   ],
   providers: [AuthzService, PermissionGuard],
 })

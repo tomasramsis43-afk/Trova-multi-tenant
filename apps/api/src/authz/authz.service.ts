@@ -5,6 +5,7 @@ import { OWNER_ROLE, PERMISSION_KEYS } from './permissions.js';
 export interface Grants {
   membershipId: string;
   isOwner: boolean;
+  support?: boolean;
   /** Permissions that apply to the whole company. */
   tenantWide: Set<string>;
   /** Permissions limited to given branches: key -> branch ids. */
@@ -19,6 +20,7 @@ export class AuthzService {
       where: { tenantId, userId, status: 'active' },
       select: {
         id: true,
+        expiresAt: true,
         roles: {
           select: {
             scopeType: true,
@@ -29,6 +31,28 @@ export class AuthzService {
       },
     });
     if (!membership) return null;
+    // A support visit: everything that only reads, whatever roles it was given, until it ends.
+    if (membership.expiresAt) {
+      // Checked on every request: the permission still stands, and the visitor is still staff
+      // with a second factor.
+      const now = new Date();
+      const allowed = await tx.supportAccess.findUnique({ where: { tenantId } });
+      const staff = await tx.$queryRaw<{ ok: boolean }[]>`
+        SELECT is_support_staff(${userId}::uuid) AS ok`;
+      if (membership.expiresAt <= now || !allowed || allowed.expiresAt <= now || !staff[0]?.ok) {
+        return null;
+      }
+      return {
+        membershipId: membership.id,
+        isOwner: false,
+        support: true,
+        // Not what each person earns, as for the auditor role.
+        tenantWide: new Set(
+          [...PERMISSION_KEYS].filter((k) => k.endsWith('.view') && k !== 'payroll.runs.view'),
+        ),
+        byBranch: new Map<string, Set<string>>(),
+      };
+    }
 
     const tenantWide = new Set<string>();
     const byBranch = new Map<string, Set<string>>();

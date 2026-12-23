@@ -11,6 +11,7 @@ export interface Access {
     baseCurrency: string;
   };
   isOwner: boolean;
+  support?: boolean;
   mfaSetupRequired: boolean;
   permissions: string[];
   modules: string[];

@@ -140,6 +140,8 @@ model Membership {
   status    MembershipStatus @default(invited)
   joinedAt  DateTime?        @map("joined_at") @db.Timestamptz(6)
   createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// Set only for a Trova support visit: read-only, and nothing after this time.
+  expiresAt DateTime?        @map("expires_at") @db.Timestamptz(6)
 
   tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   user   User             @relation(fields: [userId], references: [id], onDelete: Restrict)
@@ -436,6 +438,16 @@ model SubscriptionEvent {
 
   @@index([tenantId, at])
   @@map("subscription_events")
+}
+
+/// The owner's permission for Trova support to look inside the company.
+model SupportAccess {
+  tenantId  String   @id @map("tenant_id") @db.Uuid
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  grantedBy String   @map("granted_by") @db.Uuid
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("support_access")
 }
 
 // Messages from Trova staff shown inside the app. Not a company's data.

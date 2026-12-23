@@ -19,6 +19,8 @@ export interface AccessView {
     baseCurrency: string;
   };
   isOwner: boolean;
+  /** A Trova support visit: read only. */
+  support: boolean;
   /** The owner must turn on MFA before any company screen works (docs/SECURITY.md). */
   mfaSetupRequired: boolean;
   /** Company-wide permissions, plus any permission held for at least one branch. */
@@ -79,6 +81,7 @@ export class AccessController {
           companyId: tenantId,
           company: tenant,
           isOwner: grants.isOwner,
+          support: Boolean(grants.support),
           mfaSetupRequired: grants.isOwner && !user.mfaEnabledAt,
           permissions: [...permissions].sort(),
           modules: modules.map((m) => m.moduleKey),

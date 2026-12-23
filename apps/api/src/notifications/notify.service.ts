@@ -47,6 +47,7 @@ export class NotifyService implements OnModuleInit {
       where: {
         tenantId,
         status: 'active',
+        expiresAt: null,
         roles: { some: { scopeType: 'tenant', role: { key: OWNER_ROLE } } },
       },
       select: { userId: true },
@@ -60,6 +61,7 @@ export class NotifyService implements OnModuleInit {
       where: {
         tenantId,
         status: 'active',
+        expiresAt: null,
         roles: {
           some: {
             scopeType: 'tenant',
