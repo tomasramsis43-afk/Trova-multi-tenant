@@ -1,0 +1,54 @@
+name: ZAP baseline
+
+# Passive scan of the live web app: it browses pages and reads the responses, no
+# attacks and no form submissions. The repo is public, so the report never reaches
+# the log or an artifact: it goes only to Security > Code scanning.
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/zap.yml
+      - .github/scripts/zap-to-sarif.jq
+      - apps/web/next.config.ts
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  scan:
+    # A run from a branch with an open PR could annotate that public PR.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Run ZAP baseline (output hidden)
+        env:
+          TARGET: https://trova-mt-web.vercel.app
+        run: |
+          mkdir -p "$RUNNER_TEMP/zap"
+          chmod 777 "$RUNNER_TEMP/zap" # the container runs as a different user
+          curl -fsS -o /dev/null "$TARGET" # a block page would scan as clean
+          code=0
+          docker run --rm -v "$RUNNER_TEMP/zap:/zap/wrk:rw" zaproxy/zap-stable:2.17.1 \
+            zap-baseline.py --autooff -t "$TARGET" -m 5 -I -J zap.json \
+              -z "-config spider.postform=false -config spider.processform=false" \
+              >/dev/null 2>&1 || code=$?
+          echo "ZAP exit code: $code"
+          test "$code" -eq 0 && test -s "$RUNNER_TEMP/zap/zap.json"
+
+      - name: Convert the report
+        # jq errors quote the input, so they are hidden too.
+        run: jq -f .github/scripts/zap-to-sarif.jq "$RUNNER_TEMP/zap/zap.json" > "$RUNNER_TEMP/zap.sarif" 2>/dev/null
+
+      - uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: ${{ runner.temp }}/zap.sarif
+          category: zap

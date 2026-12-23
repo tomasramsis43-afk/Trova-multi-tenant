@@ -1,0 +1,43 @@
+name: Semgrep
+
+# The repo is public, so findings must never reach the log, a pull request or an
+# artifact. They go only to Security > Code scanning, which needs write access.
+# That is also why there is no pull_request trigger (it would annotate the PR).
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '30 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  scan:
+    # A run from a branch with an open PR could annotate that public PR.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Run Semgrep (output hidden)
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          code=0
+          docker run --rm -v "$PWD:/src:ro" -v "$RUNNER_TEMP/out:/out" -w /src \
+            semgrep/semgrep:1.190.0 \
+            semgrep scan --metrics=off --disable-version-check \
+              --config p/default --config p/security-audit --config p/typescript \
+              --sarif --output /out/semgrep.sarif >/dev/null 2>&1 || code=$?
+          echo "Semgrep exit code: $code"
+          test "$code" -eq 0 && test -s "$RUNNER_TEMP/out/semgrep.sarif"
+
+      - uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: ${{ runner.temp }}/out/semgrep.sarif
+          category: semgrep
