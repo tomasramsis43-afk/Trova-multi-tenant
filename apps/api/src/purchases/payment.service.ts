@@ -3,10 +3,12 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  type OnModuleInit,
 } from '@nestjs/common';
-import type { TenantTx } from '@trova/db';
+import type { Prisma, TenantTx } from '@trova/db';
 import { add, compare, roundToCurrency, sub } from '@trova/money';
 import { JournalService } from '../accounting/journal.service.js';
+import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
 import type { StockCtx } from '../inventory/stock.service.js';
 import { controlAccount, nextSalesNumber } from '../sales/posting.js';
@@ -25,6 +27,14 @@ export interface PaymentInput {
   allocations: { invoiceId: string; amount: string }[];
 }
 
+export const PAYMENT_DOC = 'payments.payment';
+
+export type PaymentResult =
+  { id: string; number: string } | { id: string; number: null; status: 'pending_approval' };
+
+/** What is kept of a payment until it is approved; the date as YYYY-MM-DD. */
+type Held = Omit<PaymentInput, 'date'> & { date: string };
+
 export interface OpenInvoice {
   id: string;
   number: string;
@@ -36,14 +46,44 @@ export interface OpenInvoice {
 
 /** Money paid to suppliers, set against their invoices. */
 @Injectable()
-export class PaymentService {
-  constructor(private readonly journal: JournalService) {}
+export class PaymentService implements OnModuleInit {
+  constructor(
+    private readonly journal: JournalService,
+    private readonly approvals: ApprovalsService,
+  ) {}
 
-  async create(
-    tx: TenantTx,
-    ctx: StockCtx,
-    input: PaymentInput,
-  ): Promise<{ id: string; number: string }> {
+  onModuleInit(): void {
+    this.approvals.onDecided(PAYMENT_DOC, async (tx, req) => {
+      // A request raised for something that is not a held payment has nothing to book.
+      if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(req.docId)) return;
+      await tx.$executeRaw`SELECT 1 FROM supplier_payment_requests WHERE id = ${req.docId}::uuid FOR UPDATE`;
+      const held = await tx.supplierPaymentRequest.findUnique({ where: { id: req.docId } });
+      if (!held || held.status !== 'pending') return;
+      if (req.status !== 'approved') {
+        if (req.status !== 'rejected' && req.status !== 'cancelled') return;
+        await tx.supplierPaymentRequest.update({
+          where: { id: held.id },
+          data: { status: req.status },
+          select: { id: true },
+        });
+        return;
+      }
+      const kept = held.payload as unknown as Held;
+      const ctx = { tenantId: req.tenantId, userId: req.requestedBy };
+      // Checked again: invoices may have been settled, or a period closed, while it waited.
+      const input = { ...kept, date: new Date(kept.date) };
+      const branchCode = await this.check(tx, ctx, input);
+      const paid = await this.book(tx, ctx, input, branchCode, held.id);
+      await tx.supplierPaymentRequest.update({
+        where: { id: held.id },
+        data: { status: 'posted', paymentId: paid.id },
+        select: { id: true },
+      });
+    });
+  }
+
+  /** Posted at once, or held for approval when a company policy covers it. */
+  async create(tx: TenantTx, ctx: StockCtx, input: PaymentInput): Promise<PaymentResult> {
     // Payments and credit limit checks for one supplier queue up on the supplier row.
     await tx.$executeRaw`SELECT 1 FROM suppliers WHERE id = ${input.supplierId}::uuid FOR UPDATE`;
     const earlier = await tx.supplierPayment.findFirst({
@@ -59,7 +99,62 @@ export class PaymentService {
       }
       return { id: earlier.id, number: earlier.number };
     }
+    const waiting = await tx.supplierPaymentRequest.findFirst({
+      where: { requestId: input.requestId },
+      select: { id: true, supplierId: true, amount: true, status: true },
+    });
+    if (waiting) {
+      if (
+        waiting.supplierId !== input.supplierId ||
+        compare(waiting.amount.toFixed(), input.amount) !== 0 ||
+        waiting.status === 'posted'
+      ) {
+        throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
+      }
+      if (waiting.status !== 'pending') {
+        throw new ConflictException({ code: 'PAYMENT_REQUEST_CLOSED' });
+      }
+      return { id: waiting.id, number: null, status: 'pending_approval' };
+    }
 
+    const branchCode = await this.check(tx, ctx, input);
+    // Refused now, not to the last approver: a closed period or a chart with no payables.
+    await this.journal.checkOpenDate(tx, input.date);
+    await controlAccount(tx, 'ap');
+    const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+      select: { baseCurrency: true },
+    });
+    const id = crypto.randomUUID();
+    const res = await this.approvals.submit(tx, {
+      tenantId: ctx.tenantId,
+      docType: PAYMENT_DOC,
+      docId: id,
+      facts: { amount: input.amount, currency: baseCurrency, branchId: input.branchId },
+      requestedBy: ctx.userId,
+    });
+    if (res.status === 'approved') return this.book(tx, ctx, input, branchCode);
+    await tx.supplierPaymentRequest.create({
+      data: {
+        id,
+        tenantId: ctx.tenantId,
+        requestId: input.requestId,
+        supplierId: input.supplierId,
+        amount: input.amount,
+        payload: {
+          ...input,
+          date: input.date.toISOString().slice(0, 10),
+        } as unknown as Prisma.InputJsonValue,
+        createdBy: ctx.userId,
+      },
+      select: { id: true },
+    });
+    return { id, number: null, status: 'pending_approval' };
+  }
+
+  /** Everything that must hold before money is booked. Returns the branch's code. */
+  private async check(tx: TenantTx, ctx: StockCtx, input: PaymentInput): Promise<string> {
+    await tx.$executeRaw`SELECT 1 FROM suppliers WHERE id = ${input.supplierId}::uuid FOR UPDATE`;
     const tenant = await tx.tenant.findUniqueOrThrow({
       where: { id: ctx.tenantId },
       select: { baseCurrency: true },
@@ -125,6 +220,16 @@ export class PaymentService {
       }
     }
 
+    return branch.code;
+  }
+
+  private async book(
+    tx: TenantTx,
+    ctx: StockCtx,
+    input: PaymentInput,
+    branchCode: string,
+    heldId?: string,
+  ): Promise<{ id: string; number: string }> {
     const id = crypto.randomUUID();
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: input.date,
@@ -147,7 +252,7 @@ export class PaymentService {
       tx,
       ctx.tenantId,
       input.branchId,
-      branch.code,
+      branchCode,
       'PAY',
       input.date.getUTCFullYear(),
     );
@@ -172,7 +277,12 @@ export class PaymentService {
       action: 'purchases.payment.post',
       entity: 'supplier_payment',
       entityId: id,
-      after: { number, journalNumber: entry.number, amount: input.amount },
+      after: {
+        number,
+        journalNumber: entry.number,
+        amount: input.amount,
+        ...(heldId ? { heldRequestId: heldId } : {}),
+      },
     });
     return { id, number };
   }

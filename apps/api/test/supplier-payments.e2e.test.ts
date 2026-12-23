@@ -226,4 +226,96 @@ describe('supplier payments', () => {
     expect((await open()).body).toMatchObject([{ id: inv, open: '57.5' }]);
     expect(Number(await closing(c, '1101'))).toBe(0);
   });
+
+  it('books nothing until an approval policy lets the payment through', async () => {
+    const c = await setup();
+    const roleId = (
+      await send(c.s, 'post', '/v1/roles', {
+        key: 'payer_approver',
+        nameAr: 'معتمد',
+        nameEn: 'Approver',
+        permissions: [],
+      }).expect(201)
+    ).body.id as string;
+    const email = `approver${seq}@pay.example.com`;
+    await send(c.s, 'post', '/v1/invitations', { email, roleId, scopeType: 'tenant' }).expect(201);
+    const token = tokenFromLastMail(email);
+    const approver = await signUpAndIn(email);
+    await send(approver, 'post', '/v1/invitations/accept', { token }).expect(200);
+    await send(c.s, 'post', '/v1/approval-policies', {
+      docType: 'payments.payment',
+      name: 'payments',
+      levels: [{ approverType: 'role', approverId: roleId }],
+    }).expect(201);
+
+    const inv = await c.draft(c.invoice('P-2'));
+    await send(c.s, 'post', `/v1/purchases/invoices/${inv}/post`).expect(200);
+    const body = (requestId: string) => ({
+      requestId,
+      supplierId: c.supplier,
+      branchId: c.branch,
+      accountId: c.acc['1101'],
+      date: '2027-01-11',
+      amount: '57.5',
+      allocations: [{ invoiceId: inv, amount: '57.5' }],
+    });
+    const open = async () =>
+      (await get(c.s, `/v1/purchases/payments/open-invoices?supplierId=${c.supplier}`).expect(200))
+        .body as { open: string }[];
+    const pending = async () =>
+      (await get(c.s, '/v1/purchases/payments/pending').expect(200)).body as { id: string }[];
+    const inbox = async () =>
+      (await get(approver, '/v1/approvals/inbox').expect(200)).body as { id: string }[];
+
+    const first = body('1d2f6f0a-6f0e-4c0e-9d0b-0a1b2c3d4e5f');
+    const sent = await send(c.s, 'post', '/v1/purchases/payments', first).expect(201);
+    expect(sent.body).toMatchObject({ status: 'pending_approval', number: null });
+    const again = await send(c.s, 'post', '/v1/purchases/payments', first).expect(201);
+    expect(again.body.id).toBe(sent.body.id);
+    expect(await pending()).toHaveLength(1);
+    expect(await open()).toMatchObject([{ open: '57.5' }]);
+    expect(Number(await closing(c, '1101'))).toBe(0);
+
+    // The approver holds no purchases permission, yet sees what they are letting through.
+    const seen = await get(approver, `/v1/purchases/payments/pending/${sent.body.id}`).expect(200);
+    expect(seen.body).toMatchObject({ supplierName: 'مورد', amount: '57.5' });
+    expect(seen.body.allocations).toHaveLength(1);
+    await get(approver, '/v1/purchases/payments/pending').expect(403);
+    // A closed or unopened period is refused at once, not to the approver.
+    const early = { ...body('3d2f6f0a-6f0e-4c0e-9d0b-0a1b2c3d4e5f'), date: '2026-01-01' };
+    const refused = await send(c.s, 'post', '/v1/purchases/payments', {
+      ...early,
+      allocations: [],
+    }).expect(409);
+    expect(refused.body.code).toBe('NO_FISCAL_PERIOD');
+
+    const request = (await inbox())[0]!.id;
+    await send(approver, 'post', `/v1/approvals/requests/${request}/reject`, {
+      comment: 'not yet',
+    }).expect(200);
+    expect(await pending()).toHaveLength(0);
+    expect(await open()).toMatchObject([{ open: '57.5' }]);
+    const reused = await send(c.s, 'post', '/v1/purchases/payments', first).expect(409);
+    expect(reused.body.code).toBe('PAYMENT_REQUEST_CLOSED');
+
+    // Who asked can take it back.
+    const dropped = body('4d2f6f0a-6f0e-4c0e-9d0b-0a1b2c3d4e5f');
+    await send(c.s, 'post', '/v1/purchases/payments', dropped).expect(201);
+    const [row] = (await get(c.s, '/v1/purchases/payments/pending').expect(200)).body;
+    expect(row.mine).toBe(true);
+    await send(c.s, 'post', `/v1/approvals/requests/${row.approvalRequestId}/cancel`, {}).expect(
+      204,
+    );
+    expect(await pending()).toHaveLength(0);
+
+    const second = body('2d2f6f0a-6f0e-4c0e-9d0b-0a1b2c3d4e5f');
+    await send(c.s, 'post', '/v1/purchases/payments', second).expect(201);
+    const next = (await inbox())[0]!.id;
+    await send(approver, 'post', `/v1/approvals/requests/${next}/approve`, {}).expect(200);
+    expect(await pending()).toHaveLength(0);
+    expect(await open()).toEqual([]);
+    expect(Number(await closing(c, '1101'))).toBe(-57.5);
+    const list = (await get(c.s, '/v1/purchases/payments').expect(200)).body;
+    expect(list).toHaveLength(1);
+  });
 });
