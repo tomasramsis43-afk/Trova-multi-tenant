@@ -380,6 +380,24 @@ describe('credit notes', () => {
     });
     expect(jan.due).toBe('3.00');
     expect((await report('2027-02-01', '2027-02-28')).sales.rows).toEqual([]);
+
+    // A manual entry on the VAT account, such as paying the authority, changes nothing due.
+    const branch = ((await get(c.s, '/v1/branches').expect(200)).body as { id: string }[])[0]!.id;
+    const entry = (
+      await send(c.s, 'post', '/v1/accounting/journal', {
+        branchId: branch,
+        date: '2027-01-25',
+        memo: 'VAT paid',
+        lines: [
+          { accountId: c.acc['2102'], debit: '3' },
+          { accountId: c.acc['1101'], credit: '3' },
+        ],
+      }).expect(201)
+    ).body.id as string;
+    await send(c.s, 'post', `/v1/accounting/journal/${entry}/post`).expect(200);
+    const paid = await report('2027-01-01', '2027-01-31');
+    expect(paid.sales).toMatchObject({ tax: '3.00', other: '-3.00', ledger: '0.00' });
+    expect(paid.due).toBe('3.00');
   });
 
   it('cannot return more than was sold, even from two drafts', async () => {

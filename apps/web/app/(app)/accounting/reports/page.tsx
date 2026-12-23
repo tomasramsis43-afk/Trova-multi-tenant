@@ -332,20 +332,21 @@ function VatRows({ title, side }: { title: string; side: VatSide }) {
         <td className="n t-num">{formatAmount(side.net)}</td>
         <td className="n t-num">{formatAmount(side.tax)}</td>
       </tr>
-      {Number(side.other) !== 0 ? (
+      {Number(side.assets.tax) !== 0 ? (
         <tr>
-          <td colSpan={3}>حركات أخرى على حساب الضريبة (قيود وأصول)</td>
-          <td className="n t-num">{formatAmount(side.other)}</td>
+          <td colSpan={2}>أصول ثابتة</td>
+          <td className="n t-num">{formatAmount(side.assets.net)}</td>
+          <td className="n t-num">{formatAmount(side.assets.tax)}</td>
         </tr>
       ) : null}
-      <tr>
-        <td colSpan={3} style={{ fontWeight: 700 }}>
-          الضريبة حسب الدفاتر
-        </td>
-        <td className="n t-num" style={{ fontWeight: 700 }}>
-          {formatAmount(side.ledger)}
-        </td>
-      </tr>
+      {Number(side.other) !== 0 ? (
+        <tr>
+          <td colSpan={3} className="t-muted">
+            حركات أخرى على حساب الضريبة (قيود يدوية وسداد وأرصدة افتتاحية)، لا تدخل في المستحق
+          </td>
+          <td className="n t-num t-muted">{formatAmount(side.other)}</td>
+        </tr>
+      ) : null}
     </>
   );
 }
