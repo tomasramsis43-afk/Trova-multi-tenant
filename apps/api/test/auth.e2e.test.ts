@@ -290,11 +290,13 @@ describe('two-step sign-in (MFA)', () => {
       .send({ code: '000000' })
       .expect(400);
 
+    // Read once: a new 30-second step between the two calls would make a fresh, valid code.
+    const used = currentStep();
     const enabled = await request(server)
       .post('/v1/me/mfa/enable')
       .set('Cookie', s1.cookie)
       .set('x-csrf-token', s1.csrf)
-      .send({ code: totpAt(secret, currentStep()) })
+      .send({ code: totpAt(secret, used) })
       .expect(200);
     expect(enabled.body.backupCodes).toHaveLength(10);
 
@@ -314,7 +316,7 @@ describe('two-step sign-in (MFA)', () => {
       .post('/v1/auth/mfa/verify')
       .set('Cookie', s2.cookie)
       .set('x-csrf-token', s2.csrf)
-      .send({ code: totpAt(secret, currentStep()) })
+      .send({ code: totpAt(secret, used) })
       .expect(401);
 
     // A backup code works once.
