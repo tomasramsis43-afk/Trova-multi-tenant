@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
-import { orderPlace } from '../../lib/pos/orders';
+import { orderTitleText } from '../../lib/pos/orders';
 import { can } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { ThemeToggle } from '../../app/theme-toggle';
@@ -22,6 +22,7 @@ import {
   type Ticket,
 } from './data';
 import { beep, unlockSound } from './sound';
+import { tr, trx } from '../../lib/i18n';
 
 const STATION_KEY = 'trova-kitchen-station';
 const SOUND_KEY = 'trova-kitchen-sound';
@@ -126,19 +127,19 @@ export function KitchenScreen() {
   return (
     <div className="rs-kitchen">
       <header className="rs-kitchen-top">
-        <h1>شاشة المطبخ</h1>
+        <h1>{tr('شاشة المطبخ')}</h1>
         <BranchPicker branches={branches} value={branchId} onChange={choose} />
         {stations.data?.length ? (
           <select
             className="t-select rs-branch"
-            aria-label="المحطة"
+            aria-label={tr('المحطة')}
             value={station}
             onChange={(e) => {
               setStationId(e.target.value);
               store(STATION_KEY, e.target.value);
             }}
           >
-            <option value="">كل المحطات</option>
+            <option value="">{tr('كل المحطات')}</option>
             {stations.data.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
@@ -154,7 +155,7 @@ export function KitchenScreen() {
             disabled={busy}
             onClick={() => void takeBack()}
           >
-            تراجع
+            {tr('تراجع')}
           </button>
         ) : null}
         <button
@@ -163,19 +164,19 @@ export function KitchenScreen() {
           aria-pressed={sound}
           onClick={toggleSound}
         >
-          {sound ? 'الصوت يعمل' : 'تشغيل الصوت'}
+          {sound ? tr('الصوت يعمل') : tr('تشغيل الصوت')}
         </button>
         <ThemeToggle />
         <Link href="/" className="t-btn t-btn-ghost rs-touch">
-          خروج
+          {tr('خروج')}
         </Link>
       </header>
       {!allowed ? (
-        <Alert tone="warn" title="ليست لديك صلاحية شاشة المطبخ، أو قسم المطاعم غير مفعّل." />
+        <Alert tone="warn" title={tr('ليست لديك صلاحية شاشة المطبخ، أو قسم المطاعم غير مفعّل.')} />
       ) : (
         <>
           {(branchError ?? stations.error ?? tickets.error) ? (
-            <Alert tone="bad" title="انقطع الاتصال. قد لا تظهر أحدث الطلبات.">
+            <Alert tone="bad" title={tr('انقطع الاتصال. قد لا تظهر أحدث الطلبات.')}>
               {branchError ?? stations.error ?? tickets.error}
             </Alert>
           ) : null}
@@ -191,7 +192,7 @@ export function KitchenScreen() {
               ))}
             </div>
           ) : (
-            <p className="rs-empty">لا توجد طلبات في المطبخ الآن</p>
+            <p className="rs-empty">{tr('لا توجد طلبات في المطبخ الآن')}</p>
           )}
         </>
       )}
@@ -211,13 +212,13 @@ function TicketCard({
   const age = minutesSince(t.sentAt);
   const waiting = t.lines.filter((l) => l.status !== 'ready');
   const tone = !waiting.length ? 'done' : age >= VERY_LATE ? 'bad' : age >= LATE ? 'warn' : 'ok';
-  const title = `طلب ${t.number}، ${orderPlace(t)}`;
+  const title = orderTitleText(t);
   return (
     <article className="rs-card" data-age={tone} aria-label={title}>
       <header>
         <b>{title}</b>
         <span className="t-push">
-          <span className="t-num">{age}</span> د
+          {trx('{age} د', { age: <span className="t-num">{age}</span> })}
         </span>
       </header>
       {t.notes ? <p className="rs-notes">{t.notes}</p> : null}
@@ -233,11 +234,13 @@ function TicketCard({
           <b className="t-num">{l.qty}×</b>
           <span className="rs-grow">
             <b>{l.name}</b>
-            {l.options.length ? <span>{l.options.join('، ')}</span> : null}
+            {l.options.length ? <span>{l.options.join(tr('، '))}</span> : null}
             {l.note ? <span className="rs-notes">{l.note}</span> : null}
           </span>
           <span className={`t-badge ${LINE_STATUS[l.status].tone}`}>
-            {l.status === 'sent' ? 'جديد' : LINE_STATUS[l.status].text}
+            {l.status === 'sent'
+              ? tr('جديد', undefined, 'kitchen')
+              : tr(LINE_STATUS[l.status].text)}
           </span>
         </button>
       ))}
@@ -248,7 +251,7 @@ function TicketCard({
           disabled={busy}
           onClick={() => onMove(t.lines, 'ready')}
         >
-          الكل جاهز
+          {tr('الكل جاهز')}
         </button>
       ) : null}
     </article>

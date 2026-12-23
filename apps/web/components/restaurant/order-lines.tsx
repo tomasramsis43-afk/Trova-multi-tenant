@@ -2,6 +2,7 @@
 
 import { LINE_STATUS, type OrderLine } from './data';
 import { Stepper } from './stepper';
+import { tr } from '../../lib/i18n';
 
 export function OrderLines({
   lines,
@@ -21,7 +22,7 @@ export function OrderLines({
   onServed?: (line: OrderLine) => void;
   onVoid?: (line: OrderLine) => void;
 }) {
-  if (!lines.length) return <p className="rs-empty">لا توجد أصناف بعد. اختر من القائمة.</p>;
+  if (!lines.length) return <p className="rs-empty">{tr('لا توجد أصناف بعد. اختر من القائمة.')}</p>;
   return (
     <ul className="t-list">
       {lines.map((l) => {
@@ -34,17 +35,21 @@ export function OrderLines({
                 {fresh ? null : <span className="t-num">{l.qty}×</span>} {l.name}
               </b>
               {l.options.length ? (
-                <span className="t-muted">{l.options.map((o) => o.name).join('، ')}</span>
+                <span className="t-muted">{l.options.map((o) => o.name).join(tr('، '))}</span>
               ) : null}
-              {l.note ? <span className="t-muted">ملاحظة: {l.note}</span> : null}
+              {l.note ? (
+                <span className="t-muted">{tr('ملاحظة: {note}', { note: l.note })}</span>
+              ) : null}
               {l.cancelReason ? (
-                <span className="t-muted">سبب الإلغاء: {l.cancelReason}</span>
+                <span className="t-muted">
+                  {tr('سبب الإلغاء: {reason}', { reason: l.cancelReason })}
+                </span>
               ) : null}
               <span className="t-row">
-                <span className={`t-badge ${status.tone}`}>{status.text}</span>
+                <span className={`t-badge ${status.tone}`}>{tr(status.text)}</span>
                 {l.paidQty > 0 ? (
                   <span className="t-badge is-ok">
-                    {l.paidQty >= l.qty ? 'مدفوع' : `مدفوع ${l.paidQty}`}
+                    {l.paidQty >= l.qty ? tr('مدفوع') : tr('مدفوع {n}', { n: l.paidQty })}
                   </span>
                 ) : null}
               </span>
@@ -66,42 +71,42 @@ export function OrderLines({
                 <button
                   type="button"
                   className="t-btn t-btn-ghost"
-                  aria-label={`ملاحظة ${l.name}`}
+                  aria-label={tr('ملاحظة {name}', { name: l.name })}
                   onClick={() => onNote(l)}
                 >
-                  ملاحظة
+                  {tr('ملاحظة')}
                 </button>
               ) : null}
               {fresh && onRemove ? (
                 <button
                   type="button"
                   className="t-btn t-btn-danger-quiet"
-                  aria-label={`حذف ${l.name}`}
+                  aria-label={tr('حذف {name}', { name: l.name })}
                   disabled={busy}
                   onClick={() => onRemove(l)}
                 >
-                  حذف
+                  {tr('حذف')}
                 </button>
               ) : null}
               {l.status === 'ready' && onServed ? (
                 <button
                   type="button"
                   className="t-btn t-btn-secondary"
-                  aria-label={`تم تقديم ${l.name}`}
+                  aria-label={tr('تم تقديم {name}', { name: l.name })}
                   disabled={busy}
                   onClick={() => onServed(l)}
                 >
-                  تم التقديم
+                  {tr('تم التقديم', undefined, 'do')}
                 </button>
               ) : null}
               {!fresh && l.status !== 'cancelled' && l.qty > l.paidQty && onVoid ? (
                 <button
                   type="button"
                   className="t-btn t-btn-danger-quiet"
-                  aria-label={`إلغاء ${l.name}`}
+                  aria-label={tr('إلغاء {name}', { name: l.name })}
                   onClick={() => onVoid(l)}
                 >
-                  إلغاء
+                  {tr('إلغاء')}
                 </button>
               ) : null}
             </div>

@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { latin } from '../sales/common';
 
 export function Stepper({
@@ -20,7 +21,7 @@ export function Stepper({
     <div className="rs-stepper">
       <button
         type="button"
-        aria-label={`إنقاص ${label}`}
+        aria-label={tr('إنقاص {name}', { name: label })}
         disabled={disabled || value <= min}
         onClick={() => set(value - 1)}
       >
@@ -29,14 +30,14 @@ export function Stepper({
       <input
         className="t-num"
         inputMode="numeric"
-        aria-label={`كمية ${label}`}
+        aria-label={tr('كمية {name}', { name: label })}
         disabled={disabled}
         value={value}
         onChange={(e) => set(Number(latin(e.target.value).replace(/\D/g, '')) || min)}
       />
       <button
         type="button"
-        aria-label={`زيادة ${label}`}
+        aria-label={tr('زيادة {name}', { name: label })}
         disabled={disabled || value >= max}
         onClick={() => set(value + 1)}
       >

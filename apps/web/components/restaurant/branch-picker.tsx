@@ -1,4 +1,5 @@
 import type { Branch } from './data';
+import { tr } from '../../lib/i18n';
 
 /** Hidden when there is nothing to choose. */
 export function BranchPicker({
@@ -14,7 +15,7 @@ export function BranchPicker({
   return (
     <select
       className="t-select rs-branch"
-      aria-label="الفرع"
+      aria-label={tr('الفرع')}
       value={value ?? ''}
       onChange={(e) => onChange(e.target.value)}
     >

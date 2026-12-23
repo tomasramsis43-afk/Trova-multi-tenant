@@ -17,6 +17,7 @@ import { Alert, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { MAINTENANCE_ERRORS } from '../../../../lib/messages/maintenance';
 import { can } from '../../../../lib/nav';
+import { tr } from '../../../../lib/i18n';
 
 interface Settings {
   saved: boolean;
@@ -29,15 +30,15 @@ export default function MaintenanceSettingsPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>حساب الصيانة</h1>
-          <p className="t-muted">حساب المصروفات الذي تُرحَّل عليه قطع الغيار المصروفة.</p>
+          <h1>{tr('حساب الصيانة')}</h1>
+          <p className="t-muted">{tr('حساب المصروفات الذي تُرحَّل عليه قطع الغيار المصروفة.')}</p>
         </div>
       </div>
       {partsOn ? (
         <AccountForm />
       ) : (
-        <Alert tone="info" title="قطع الغيار تحتاج قسمي المخزون والمحاسبة.">
-          فعّلهما من «الأقسام والنشاط». باقي الصيانة يعمل بدونهما.
+        <Alert tone="info" title={tr('قطع الغيار تحتاج قسمي المخزون والمحاسبة.')}>
+          {tr('فعّلهما من «الأقسام والنشاط». باقي الصيانة يعمل بدونهما.')}
         </Alert>
       )}
     </>
@@ -83,14 +84,14 @@ function AccountForm() {
       <FailureAlert failure={failure} />
       {notice ? <Alert tone="info" title={notice} /> : null}
       {!settings.data.saved ? (
-        <Alert tone="warn" title="لم يُحفظ حساب قطع الغيار بعد.">
-          راجعه مع محاسبك ثم احفظه، أو أنشئ الحساب المقترح.
+        <Alert tone="warn" title={tr('لم يُحفظ حساب قطع الغيار بعد.')}>
+          {tr('راجعه مع محاسبك ثم احفظه، أو أنشئ الحساب المقترح.')}
         </Alert>
       ) : null}
       <section className="t-panel">
         <div className="t-panel-b" style={{ maxWidth: 420 }}>
           <SelectField
-            label="حساب مصروف قطع الغيار"
+            label={tr('حساب مصروف قطع الغيار')}
             value={value}
             disabled={!manage}
             onChange={(e) => setChanged(e.target.value)}
@@ -107,11 +108,11 @@ function AccountForm() {
               onClick={() =>
                 submit(
                   () => api(`${MNT}/settings`, { method: 'PUT', body: { partsAccountId: value } }),
-                  'حُفظ حساب الصيانة.',
+                  tr('حُفظ حساب الصيانة.'),
                 )
               }
             >
-              حفظ
+              {tr('حفظ')}
             </button>
             {suggest ? (
               <button
@@ -121,11 +122,11 @@ function AccountForm() {
                 onClick={() =>
                   submit(
                     () => api(`${MNT}/settings/suggested`, { method: 'POST' }),
-                    'أُنشئ الحساب المقترح وحُفظ.',
+                    tr('أُنشئ الحساب المقترح وحُفظ.'),
                   )
                 }
               >
-                إنشاء الحساب المقترح
+                {tr('إنشاء الحساب المقترح')}
               </button>
             ) : null}
           </div>

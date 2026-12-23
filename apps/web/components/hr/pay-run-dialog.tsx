@@ -8,6 +8,7 @@ import { AccountOptions, DialogButtons, grid, loadAccounts, useLoad } from '../p
 import { useMoney } from '../sales/common';
 import { Alert, Dialog, Field, SelectField } from '../ui';
 import { RUNS, useSave, type Run } from './data';
+import { tr } from '../../lib/i18n';
 
 const methodOf = (s: Run['slips'][number]) => s.employee.pay?.payMethod ?? 'bank';
 
@@ -35,12 +36,12 @@ export function PayRunDialog({
   return (
     <Dialog
       wide
-      title="صرف الرواتب"
+      title={tr('صرف الرواتب', undefined, 'do')}
       onClose={onClose}
       footer={
         <DialogButtons
           onClose={onClose}
-          label={`صرف ${money(total)} ${currency}`}
+          label={tr('صرف {amount} {currency}', { amount: money(total), currency })}
           disabled={busy || !accountId || !date || chosen.size === 0}
           onSave={() =>
             void save(async () => {
@@ -55,26 +56,26 @@ export function PayRunDialog({
       }
     >
       {(error ?? accounts.error) ? <Alert tone="bad" title={(error ?? accounts.error)!} /> : null}
-      <p>يسجل البرنامج قيد الصرف فقط. التحويل نفسه تنفذه من البنك أو الصندوق.</p>
+      <p>{tr('يسجل البرنامج قيد الصرف فقط. التحويل نفسه تنفذه من البنك أو الصندوق.')}</p>
       <div style={grid}>
         <SelectField
-          label="من حساب"
+          label={tr('من حساب')}
           value={accountId}
           onChange={(e) => setAccountId(e.target.value)}
         >
           <AccountOptions accounts={accounts.data ?? []} types={['asset']} />
         </SelectField>
         <Field
-          label="تاريخ الصرف"
+          label={tr('تاريخ الصرف')}
           type="date"
           value={date}
           onChange={(e) => setDate(e.target.value)}
         />
         {mixed ? (
-          <SelectField label="اختيار سريع" onChange={(e) => pick(e.target.value)}>
-            <option value="">الكل</option>
-            <option value="bank">تحويل بنكي فقط</option>
-            <option value="cash">نقدًا فقط</option>
+          <SelectField label={tr('اختيار سريع')} onChange={(e) => pick(e.target.value)}>
+            <option value="">{tr('الكل')}</option>
+            <option value="bank">{tr('تحويل بنكي فقط')}</option>
+            <option value="cash">{tr('نقدًا فقط')}</option>
           </SelectField>
         ) : null}
       </div>
@@ -99,7 +100,7 @@ export function PayRunDialog({
                     {s.employee.nameAr}
                   </label>
                 </td>
-                <td>{methodOf(s) === 'cash' ? 'نقدًا' : 'تحويل بنكي'}</td>
+                <td>{methodOf(s) === 'cash' ? tr('نقدًا') : tr('تحويل بنكي')}</td>
                 <td className="n t-num">{money(s.net)}</td>
               </tr>
             ))}

@@ -19,8 +19,9 @@ import { useMoney } from '../../../components/sales/common';
 import { Alert, Empty, Loading } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { can } from '../../../lib/nav';
-import { orderPlace } from '../../../lib/pos/orders';
+import { orderTitleText } from '../../../lib/pos/orders';
 import { useSession } from '../../../lib/session';
+import { tr, trx } from '../../../lib/i18n';
 
 export default function FloorPage() {
   const { access } = useSession();
@@ -49,7 +50,7 @@ export default function FloorPage() {
   return (
     <>
       <div className="t-ph">
-        <h1>الطاولات والطلبات</h1>
+        <h1>{tr('الطاولات والطلبات')}</h1>
         <div className="t-row t-push">
           <BranchPicker branches={branches} value={branchId} onChange={choose} />
           {manage ? (
@@ -60,7 +61,7 @@ export default function FloorPage() {
                 disabled={!branchId}
                 onClick={() => setOpening({ kind: 'takeaway' })}
               >
-                سفري
+                {tr('سفري')}
               </button>
               <button
                 type="button"
@@ -68,7 +69,7 @@ export default function FloorPage() {
                 disabled={!branchId}
                 onClick={() => setOpening({ kind: 'delivery' })}
               >
-                توصيل
+                {tr('توصيل')}
               </button>
             </>
           ) : null}
@@ -82,19 +83,23 @@ export default function FloorPage() {
       ) : (
         <>
           {data.away.length ? (
-            <section className="t-panel" aria-label="سفري وتوصيل">
+            <section className="t-panel" aria-label={tr('سفري وتوصيل')}>
               <ul className="t-list">
                 {data.away.map((o) => (
                   <li key={o.id}>
                     <Link href={`/restaurant/orders/${o.id}`} className="t-list-row rs-away">
-                      <b>
-                        طلب {o.number}، {orderPlace(o)}
-                      </b>
+                      <b>{orderTitleText(o)}</b>
                       <span className="t-muted">{o.customerName ?? o.phone ?? ''}</span>
-                      <span className="t-muted">منذ {minutesSince(o.openedAt)} د</span>
-                      {o.ready ? <span className="t-badge is-ok">جاهز {o.ready}</span> : null}
+                      <span className="t-muted">
+                        {tr('منذ {n} د', { n: minutesSince(o.openedAt) })}
+                      </span>
+                      {o.ready ? (
+                        <span className="t-badge is-ok">{tr('جاهز {n}', { n: o.ready })}</span>
+                      ) : null}
                       {o.unsent ? (
-                        <span className="t-badge is-warn">لم يُرسل {o.unsent}</span>
+                        <span className="t-badge is-warn">
+                          {tr('لم يُرسل {n}', { n: o.unsent })}
+                        </span>
                       ) : null}
                       <b className="t-num t-push">{o.total === null ? '' : money(o.total)}</b>
                     </Link>
@@ -105,11 +110,11 @@ export default function FloorPage() {
           ) : null}
           {areas.every((a) => !a.tables.length) ? (
             <section className="t-panel">
-              <Empty title="لا توجد طاولات في هذا الفرع" icon="info">
+              <Empty title={tr('لا توجد طاولات في هذا الفرع')} icon="info">
                 {can(access, 'restaurant.settings.manage') ? (
-                  <Link href="/restaurant/setup">أضف المناطق والطاولات</Link>
+                  <Link href="/restaurant/setup">{tr('أضف المناطق والطاولات')}</Link>
                 ) : (
-                  'يضيفها من له صلاحية إعدادات المطعم.'
+                  tr('يضيفها من له صلاحية إعدادات المطعم.')
                 )}
               </Empty>
             </section>
@@ -154,7 +159,11 @@ function TableTile({ table, onOpen }: { table: FloorTable; onOpen: (() => void) 
       <button type="button" className="rs-table" disabled={!onOpen} onClick={onOpen ?? undefined}>
         <b>{table.name}</b>
         <span className="t-muted">
-          فارغة، <span className="t-num">{table.seats}</span> مقاعد
+          {trx(
+            'فارغة، {seats} مقاعد',
+            { seats: <span className="t-num">{table.seats}</span> },
+            table.seats === 1 ? 'one' : undefined,
+          )}
         </span>
       </button>
     );
@@ -167,12 +176,18 @@ function TableTile({ table, onOpen }: { table: FloorTable; onOpen: (() => void) 
     >
       <b>{table.name}</b>
       <span>
-        طلب <span className="t-num">{o.number}</span>، منذ{' '}
-        <span className="t-num">{minutesSince(o.openedAt)}</span> د
+        {trx('طلب {number}، منذ {minutes} د', {
+          number: <span className="t-num">{o.number}</span>,
+          minutes: <span className="t-num">{minutesSince(o.openedAt)}</span>,
+        })}
       </span>
       {o.total === null ? null : <b className="t-num">{money(o.total)}</b>}
-      {o.ready ? <span className="t-badge is-ok">أصناف جاهزة {o.ready}</span> : null}
-      {o.unsent ? <span className="t-badge is-warn">لم يُرسل {o.unsent}</span> : null}
+      {o.ready ? (
+        <span className="t-badge is-ok">{tr('أصناف جاهزة {n}', { n: o.ready })}</span>
+      ) : null}
+      {o.unsent ? (
+        <span className="t-badge is-warn">{tr('لم يُرسل {n}', { n: o.unsent })}</span>
+      ) : null}
     </Link>
   );
 }

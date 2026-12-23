@@ -7,6 +7,7 @@ import { messageFor } from '../../../../lib/errors';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import type { BranchView } from '../../../../lib/types';
+import { tr, isEn, nameOf } from '../../../../lib/i18n';
 
 const EMPTY = { code: '', nameAr: '', nameEn: '' };
 
@@ -77,13 +78,17 @@ export default function BranchesPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>الفروع</h1>
-          <p className="t-muted">{branches ? `${branches.length} فروع` : ' '}</p>
+          <h1>{tr('الفروع')}</h1>
+          <p className="t-muted">
+            {branches
+              ? tr('{n} فروع', { n: branches.length }, branches.length === 1 ? 'one' : undefined)
+              : ' '}
+          </p>
         </div>
         {manage ? (
           <div className="t-row t-push">
             <button type="button" className="t-btn t-btn-primary" onClick={() => open(null)}>
-              فرع جديد
+              {tr('فرع جديد')}
             </button>
           </div>
         ) : null}
@@ -93,15 +98,15 @@ export default function BranchesPage() {
         {!branches ? (
           <Loading />
         ) : branches.length === 0 ? (
-          <Empty title="لا توجد فروع" icon="info" />
+          <Empty title={tr('لا توجد فروع')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الرمز</th>
-                  <th>الاسم</th>
-                  <th>الحالة</th>
+                  <th>{tr('الرمز')}</th>
+                  <th>{tr('الاسم')}</th>
+                  <th>{tr('الحالة')}</th>
                   {manage ? <th /> : null}
                 </tr>
               </thead>
@@ -110,12 +115,12 @@ export default function BranchesPage() {
                   <tr key={b.id} style={b.isActive ? undefined : { opacity: 0.55 }}>
                     <td className="t-num">{b.code}</td>
                     <td>
-                      {b.nameAr}
-                      <span className="t-sub">{b.nameEn}</span>
+                      {nameOf(b)}
+                      <span className="t-sub">{isEn() ? b.nameAr : b.nameEn}</span>
                     </td>
                     <td>
                       <span className={`t-badge ${b.isActive ? 'is-ok' : ''}`}>
-                        {b.isActive ? 'نشط' : 'موقوف'}
+                        {b.isActive ? tr('نشط') : tr('موقوف', undefined, 'record')}
                       </span>
                     </td>
                     {manage ? (
@@ -126,14 +131,14 @@ export default function BranchesPage() {
                             className="t-btn t-btn-ghost t-btn-sm"
                             onClick={() => open(b)}
                           >
-                            تعديل
+                            {tr('تعديل')}
                           </button>
                           <button
                             type="button"
                             className="t-btn t-btn-ghost t-btn-sm"
                             onClick={() => toggle(b)}
                           >
-                            {b.isActive ? 'إيقاف' : 'تفعيل'}
+                            {b.isActive ? tr('إيقاف', undefined, 'action') : tr('تفعيل')}
                           </button>
                         </div>
                       </td>
@@ -147,12 +152,12 @@ export default function BranchesPage() {
       </section>
       {dialog ? (
         <Dialog
-          title={dialog.edit ? 'تعديل فرع' : 'فرع جديد'}
+          title={dialog.edit ? tr('تعديل فرع') : tr('فرع جديد')}
           onClose={() => setDialog(null)}
           footer={
             <>
               <button type="button" className="t-btn t-btn-ghost" onClick={() => setDialog(null)}>
-                إلغاء
+                {tr('إلغاء')}
               </button>
               <button
                 type="submit"
@@ -160,7 +165,7 @@ export default function BranchesPage() {
                 className="t-btn t-btn-primary"
                 disabled={busy}
               >
-                حفظ
+                {tr('حفظ')}
               </button>
             </>
           }
@@ -168,7 +173,7 @@ export default function BranchesPage() {
           <form id="branch-form" onSubmit={save} style={{ display: 'grid', gap: 12 }}>
             {dialogError ? <Alert tone="bad" title={dialogError} /> : null}
             <Field
-              label="الرمز"
+              label={tr('الرمز')}
               value={form.code}
               onChange={(e) => setForm({ ...form, code: e.target.value })}
               disabled={!!dialog.edit}
@@ -177,13 +182,13 @@ export default function BranchesPage() {
               dir="ltr"
             />
             <Field
-              label="الاسم بالعربية"
+              label={tr('الاسم بالعربية')}
               value={form.nameAr}
               onChange={(e) => setForm({ ...form, nameAr: e.target.value })}
               required
             />
             <Field
-              label="الاسم بالإنجليزية"
+              label={tr('الاسم بالإنجليزية')}
               value={form.nameEn}
               onChange={(e) => setForm({ ...form, nameEn: e.target.value })}
               required

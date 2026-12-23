@@ -18,6 +18,7 @@ import {
 import { latin } from '../sales/common';
 import { Alert, Field, SelectField } from '../ui';
 import type { Account } from '../../lib/types';
+import { tr } from '../../lib/i18n';
 
 interface OpenShift {
   id: string;
@@ -101,30 +102,30 @@ function MoveForm({
       {error ? <Alert tone="bad" title={error} /> : null}
       <div style={grid}>
         <SelectField
-          label="الحركة"
+          label={tr('الحركة')}
           value={kind}
           onChange={(e) => setKind(e.target.value === 'in' ? 'in' : 'out')}
         >
-          <option value="out">{KIND.out}</option>
-          <option value="in">{KIND.in}</option>
+          <option value="out">{tr(KIND.out)}</option>
+          <option value="in">{tr(KIND.in)}</option>
         </SelectField>
         <Field
-          label="المبلغ"
+          label={tr('المبلغ')}
           inputMode="decimal"
           value={amount}
           onChange={(e) => setAmount(latin(e.target.value))}
         />
         <SelectField
-          label={kind === 'out' ? 'إلى حساب' : 'من حساب'}
+          label={kind === 'out' ? tr('إلى حساب') : tr('من حساب')}
           value={accountId}
           onChange={(e) => setAccount(e.target.value)}
         >
           <AccountOptions accounts={accounts.filter((a) => a.id !== shift.cashAccountId)} />
         </SelectField>
-        <Field label="السبب" value={note} onChange={(e) => setNote(e.target.value)} />
+        <Field label={tr('السبب')} value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
       <button type="submit" className="t-btn t-btn-secondary" disabled={busy || !valid}>
-        تسجيل الحركة
+        {tr('تسجيل الحركة')}
       </button>
     </form>
   );
@@ -138,26 +139,27 @@ export function OpenShiftsPanel() {
     <section className="t-panel" aria-labelledby="pos-open">
       <div className="t-panel-h">
         <h2 id="pos-open" style={{ margin: 0, fontSize: 16 }}>
-          ورديات مفتوحة: إيداع وسحب نقدية
+          {tr('ورديات مفتوحة: إيداع وسحب نقدية')}
         </h2>
       </div>
       {error && data ? <Alert tone="bad" title={error} /> : null}
       {!data ? (
         <Pending error={error} retry={reload} />
       ) : data.shifts.length === 0 ? (
-        <div className="t-panel-b t-muted">لا توجد وردية مفتوحة.</div>
+        <div className="t-panel-b t-muted">{tr('لا توجد وردية مفتوحة.')}</div>
       ) : (
         data.shifts.map((s) => (
           <div key={s.id}>
             <div className="t-panel-b">
-              <b>{s.device}</b> <span className="t-muted">منذ {formatDateTime(s.openedAt)}</span>
+              <b>{s.device}</b>{' '}
+              <span className="t-muted">{tr('منذ {at}', { at: formatDateTime(s.openedAt) })}</span>
               <ul>
-                <li>رصيد الافتتاح: {money(s.openingCash, currency)}</li>
+                <li>{tr('رصيد الافتتاح: {amount}', { amount: money(s.openingCash, currency) })}</li>
                 {s.moves.map((m) => (
                   <li key={m.id}>
-                    {KIND[m.kind]} {money(m.amount, currency)}،{' '}
-                    {data.accounts.find((a) => a.id === m.accountId)?.nameAr}، {m.note} (
-                    {formatDateTime(m.createdAt)})
+                    {tr(KIND[m.kind])} {money(m.amount, currency)}
+                    {tr('،')} {data.accounts.find((a) => a.id === m.accountId)?.nameAr}
+                    {tr('،')} {m.note} ({formatDateTime(m.createdAt)})
                   </li>
                 ))}
               </ul>

@@ -5,6 +5,7 @@ import { api } from '../../lib/api';
 import { latin } from '../sales/common';
 import { Alert, Dialog, Field, SelectField } from '../ui';
 import { R, useRun, type Area, type FloorTable } from './data';
+import { tr, trx } from '../../lib/i18n';
 
 type Editing = { table: FloorTable | null; areaId: string };
 
@@ -12,9 +13,9 @@ type Editing = { table: FloorTable | null; areaId: string };
 export function TablesPanel({ areas, onChanged }: { areas: Area[]; onChanged: () => void }) {
   const [editing, setEditing] = useState<Editing | null>(null);
   return (
-    <section className="t-panel" aria-label="الطاولات">
+    <section className="t-panel" aria-label={tr('الطاولات')}>
       <div className="t-panel-h">
-        <h2>الطاولات</h2>
+        <h2>{tr('الطاولات')}</h2>
       </div>
       {areas.length ? (
         areas.map((area) => (
@@ -24,10 +25,10 @@ export function TablesPanel({ areas, onChanged }: { areas: Area[]; onChanged: ()
               <button
                 type="button"
                 className="t-btn t-btn-secondary rs-touch t-push"
-                aria-label={`طاولة جديدة في ${area.name}`}
+                aria-label={tr('طاولة جديدة في {area}', { area: area.name })}
                 onClick={() => setEditing({ table: null, areaId: area.id })}
               >
-                طاولة جديدة
+                {tr('طاولة جديدة')}
               </button>
             </div>
             <div className="rs-tables">
@@ -37,21 +38,25 @@ export function TablesPanel({ areas, onChanged }: { areas: Area[]; onChanged: ()
                   type="button"
                   className="rs-table"
                   data-state={t.isActive ? undefined : 'off'}
-                  aria-label={`تعديل طاولة ${t.name}`}
+                  aria-label={tr('تعديل طاولة {name}', { name: t.name })}
                   onClick={() => setEditing({ table: t, areaId: area.id })}
                 >
                   <b>{t.name}</b>
                   <span className="t-muted">
-                    <span className="t-num">{t.seats}</span> مقاعد
+                    {trx(
+                      '{seats} مقاعد',
+                      { seats: <span className="t-num">{t.seats}</span> },
+                      t.seats === 1 ? 'one' : undefined,
+                    )}
                   </span>
-                  {t.isActive ? null : <span className="t-badge">موقوفة</span>}
+                  {t.isActive ? null : <span className="t-badge">{tr('موقوفة')}</span>}
                 </button>
               ))}
             </div>
           </div>
         ))
       ) : (
-        <p className="rs-empty">أضف منطقة أولًا، مثل الصالة أو الحديقة.</p>
+        <p className="rs-empty">{tr('أضف منطقة أولًا، مثل الصالة أو الحديقة.')}</p>
       )}
       {editing ? (
         <TableDialog
@@ -104,7 +109,7 @@ function TableDialog({
 
   return (
     <Dialog
-      title={table ? `طاولة ${table.name}` : 'طاولة جديدة'}
+      title={table ? tr('طاولة {name}', { name: table.name }) : tr('طاولة جديدة')}
       onClose={onClose}
       footer={
         <>
@@ -115,11 +120,11 @@ function TableDialog({
               disabled={busy}
               onClick={() => void remove()}
             >
-              حذف
+              {tr('حذف')}
             </button>
           ) : null}
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-            تراجع
+            {tr('تراجع')}
           </button>
           <button
             type="button"
@@ -127,26 +132,26 @@ function TableDialog({
             disabled={!valid || busy}
             onClick={() => void save()}
           >
-            حفظ
+            {tr('حفظ')}
           </button>
         </>
       }
     >
       {error ? <Alert tone="bad" title={error} /> : null}
       <Field
-        label="اسم أو رقم الطاولة"
+        label={tr('اسم أو رقم الطاولة')}
         maxLength={30}
         autoFocus
         value={name}
         onChange={(e) => setName(e.target.value)}
       />
       <Field
-        label="عدد المقاعد"
+        label={tr('عدد المقاعد')}
         inputMode="numeric"
         value={seats}
         onChange={(e) => setSeats(e.target.value)}
       />
-      <SelectField label="المنطقة" value={areaId} onChange={(e) => setAreaId(e.target.value)}>
+      <SelectField label={tr('المنطقة')} value={areaId} onChange={(e) => setAreaId(e.target.value)}>
         {areas.map((a) => (
           <option key={a.id} value={a.id}>
             {a.name}
@@ -156,7 +161,7 @@ function TableDialog({
       {table ? (
         <label className="t-check">
           <input type="checkbox" checked={isActive} onChange={(e) => setActive(e.target.checked)} />
-          الطاولة تستقبل طلبات
+          {tr('الطاولة تستقبل طلبات')}
         </label>
       ) : null}
     </Dialog>

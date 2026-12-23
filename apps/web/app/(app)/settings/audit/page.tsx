@@ -8,6 +8,7 @@ import { formatDateTime } from '../../../../lib/format';
 import { AUDIT_ACTION } from '../../../../lib/labels';
 import { useSession } from '../../../../lib/session';
 import type { AuditRow } from '../../../../lib/types';
+import { tr } from '../../../../lib/i18n';
 
 interface Page {
   items: AuditRow[];
@@ -70,7 +71,7 @@ export default function AuditPage() {
   return (
     <>
       <div className="t-ph">
-        <h1>سجل التدقيق</h1>
+        <h1>{tr('سجل التدقيق')}</h1>
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
       <section className="t-panel">
@@ -79,8 +80,8 @@ export default function AuditPage() {
             className="t-input"
             style={{ maxWidth: 240 }}
             dir="ltr"
-            placeholder="الإجراء، مثل journal.post"
-            aria-label="الإجراء"
+            placeholder={tr('الإجراء، مثل journal.post')}
+            aria-label={tr('الإجراء')}
             value={action}
             onChange={(e) => setAction(e.target.value)}
           />
@@ -88,14 +89,14 @@ export default function AuditPage() {
             <input
               type="date"
               className="t-input"
-              aria-label="من تاريخ"
+              aria-label={tr('من تاريخ')}
               value={from}
               onChange={(e) => setFrom(e.target.value)}
             />
             <input
               type="date"
               className="t-input"
-              aria-label="إلى تاريخ"
+              aria-label={tr('إلى تاريخ')}
               value={to}
               onChange={(e) => setTo(e.target.value)}
             />
@@ -104,16 +105,16 @@ export default function AuditPage() {
         {!rows ? (
           <Loading />
         ) : rows.length === 0 ? (
-          <Empty title="لا توجد سجلات" icon="info" />
+          <Empty title={tr('لا توجد سجلات')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الوقت</th>
-                  <th>المستخدم</th>
-                  <th>الإجراء</th>
-                  <th>الكيان</th>
+                  <th>{tr('الوقت')}</th>
+                  <th>{tr('المستخدم')}</th>
+                  <th>{tr('الإجراء')}</th>
+                  <th>{tr('الكيان')}</th>
                   <th />
                 </tr>
               </thead>
@@ -123,10 +124,10 @@ export default function AuditPage() {
                     <tr>
                       <td className="t-num">{formatDateTime(r.at)}</td>
                       <td dir="ltr" style={{ textAlign: 'start' }}>
-                        {r.actorEmail ?? 'النظام'}
+                        {r.actorEmail ?? tr('النظام')}
                       </td>
                       <td>
-                        {AUDIT_ACTION[r.action] ?? r.action}
+                        {tr(AUDIT_ACTION[r.action] ?? r.action)}
                         {AUDIT_ACTION[r.action] ? (
                           <span className="t-sub" dir="ltr" style={{ textAlign: 'start' }}>
                             {r.action}
@@ -144,7 +145,7 @@ export default function AuditPage() {
                             aria-expanded={open === r.id}
                             onClick={() => setOpen(open === r.id ? null : r.id)}
                           >
-                            التفاصيل
+                            {tr('التفاصيل')}
                           </button>
                         ) : null}
                       </td>
@@ -175,7 +176,7 @@ export default function AuditPage() {
         {cursor ? (
           <div className="t-panel-f">
             <button type="button" className="t-btn t-btn-secondary" onClick={more} disabled={busy}>
-              عرض المزيد
+              {tr('عرض المزيد')}
             </button>
           </div>
         ) : null}

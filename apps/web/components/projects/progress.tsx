@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 /** A thin bar: how much of something is used or finished. */
 export function Meter({ percent, label, bad }: { percent: number; label: string; bad?: boolean }) {
   return (
@@ -17,12 +18,12 @@ export function Meter({ percent, label, bad }: { percent: number; label: string;
 export function TaskProgress({ done, total }: { done: number; total: number }) {
   return (
     <div style={{ display: 'grid', gap: 4, minWidth: 90 }}>
-      <Meter percent={total ? Math.round((done / total) * 100) : 0} label="المهام المنتهية" />
+      <Meter percent={total ? Math.round((done / total) * 100) : 0} label={tr('المهام المنتهية')} />
       <span className="t-sub">
         <span className="t-num">
           {done}/{total}
         </span>{' '}
-        مهمة
+        {tr('مهمة', undefined, total === 1 ? undefined : 'count')}
       </span>
     </div>
   );

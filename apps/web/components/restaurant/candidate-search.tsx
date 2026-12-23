@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../lib/api';
 import { useMoney } from '../sales/common';
 import { R, useLive, type Candidate } from './data';
+import { tr } from '../../lib/i18n';
 
 /** Sellable items that can join the menu, or be charged as an option. */
 export function CandidateSearch({
@@ -27,8 +28,8 @@ export function CandidateSearch({
       <input
         type="search"
         className="t-input"
-        aria-label="بحث عن صنف"
-        placeholder="اسم الصنف أو رمزه"
+        aria-label={tr('بحث عن صنف')}
+        placeholder={tr('اسم الصنف أو رمزه')}
         maxLength={100}
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -43,7 +44,7 @@ export function CandidateSearch({
         ))}
         {data && !data.length ? (
           <p className="t-muted">
-            لا توجد أصناف مطابقة. يلزم للصنف سعر بيع ورمز ضريبة وألا يكون متتبعًا.
+            {tr('لا توجد أصناف مطابقة. يلزم للصنف سعر بيع ورمز ضريبة وألا يكون متتبعًا.')}
           </p>
         ) : null}
       </div>

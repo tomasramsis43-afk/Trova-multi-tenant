@@ -23,6 +23,7 @@ import {
 } from '../../lib/leads';
 import { useMoney } from '../sales/common';
 import type { LeadList, LeadRow, Stage } from './data';
+import { tr } from '../../lib/i18n';
 
 const PHONE = '(max-width: 720px)';
 const HINT = 't-track-hint';
@@ -78,14 +79,14 @@ export function Tracks({ stages, list, onMove, failed }: Props) {
     >
       {onMove && !phone ? (
         <p id={HINT} className="t-sr">
-          الأسهم لاختيار المرحلة، وEnter للتأكيد، وEsc للإلغاء.
+          {tr('الأسهم لاختيار المرحلة، وEnter للتأكيد، وEsc للإلغاء.')}
         </p>
       ) : null}
       {!phone && named ? (
         <div className="t-track-head" aria-hidden="true">
           <div className="t-track-cell">
             <div className="t-way">
-              {[...stages.map((s) => s.name), 'كسبناها'].map((name, i) => (
+              {[...stages.map((s) => s.name), tr('كسبناها')].map((name, i) => (
                 <span key={i} className="t-way-label" style={at(i, stages.length)} title={name}>
                   {name}
                 </span>
@@ -115,7 +116,7 @@ export function Tracks({ stages, list, onMove, failed }: Props) {
   );
 }
 
-const Row = memo(function Row({
+function RowView({
   lead,
   stages,
   amount,
@@ -152,13 +153,13 @@ const Row = memo(function Row({
     <div className="t-track-who">
       <Link href={`/crm/${lead.id}`}>{lead.title}</Link>
       <span>
-        {lead.contactName ? `${lead.contactName}، ` : null}
+        {lead.contactName ? tr('{contactName}، ', { contactName: lead.contactName }) : null}
         {amount ? (
           <>
             <span className="t-num">{amount}</span> {currency}
           </>
         ) : (
-          'المبلغ لم يُحدد'
+          tr('المبلغ لم يُحدد')
         )}
       </span>
     </div>
@@ -184,11 +185,13 @@ const Row = memo(function Row({
     <li className="t-track" data-waiting={isWaiting(lead, now) || undefined}>
       {who}
       <div className="t-track-cell">{rail}</div>
-      {phone && !onMove ? <p className="t-track-stage">المرحلة الحالية: {stage}</p> : null}
+      {phone && !onMove ? (
+        <p className="t-track-stage">{tr('المرحلة الحالية: {stage}', { stage })}</p>
+      ) : null}
       {next}
       {phone && onMove ? (
         <label className="t-track-pick">
-          <span>المرحلة</span>
+          <span>{tr('المرحلة')}</span>
           <select className="t-select" value={lead.stageId} onChange={(e) => move(e.target.value)}>
             {stages.map((s) => (
               <option key={s.id} value={s.id}>
@@ -200,12 +203,13 @@ const Row = memo(function Row({
       ) : null}
       {error ? (
         <p className="t-track-error" role="alert">
-          لم تُنقل الفرصة. {error}
+          {tr('لم تُنقل الفرصة.')} {error}
         </p>
       ) : null}
     </li>
   );
-});
+}
+const Row = memo(RowView);
 
 /** The line itself, with its dots and the ring that marks where the opportunity stands. */
 function Rail({
@@ -232,7 +236,7 @@ function Rail({
   const [dragging, setDragging] = useState(false);
   const count = stages.length;
   const shown = preview ?? index;
-  const shownName = stages[shown]?.name ?? 'كسبناها';
+  const shownName = stages[shown]?.name ?? tr('كسبناها');
   const href = `/crm/${lead.id}`;
 
   /** The nearest point to the pointer; `count` is the winning end. */
@@ -299,7 +303,7 @@ function Rail({
         style={{ width: `${(shown / count) * 100}%`, height: width, marginTop: -width / 2 }}
       />
       {[...stages, null].map((s, i) => {
-        const label = s?.name ?? 'كسبناها';
+        const label = s?.name ?? tr('كسبناها');
         if (!onMove) {
           return <span key={i} className="t-way-dot" style={at(i, count)} title={label} />;
         }
@@ -311,7 +315,7 @@ function Rail({
             className="t-way-dot"
             style={at(i, count)}
             title={label}
-            aria-label={`انقل إلى ${label}`}
+            aria-label={tr('انقل إلى {label}', { label })}
             aria-current={i === index ? 'step' : undefined}
             onClick={() => onMove(s.id)}
           />
@@ -322,8 +326,8 @@ function Rail({
             tabIndex={-1}
             className="t-way-dot"
             style={at(i, count)}
-            title="كسبناها: تُغلق من صفحة الفرصة"
-            aria-label="كسبناها: افتح صفحة الفرصة لإغلاقها"
+            title={tr('كسبناها: تُغلق من صفحة الفرصة')}
+            aria-label={tr('كسبناها: افتح صفحة الفرصة لإغلاقها')}
           />
         );
       })}
@@ -333,7 +337,7 @@ function Rail({
           style={at(shown, count)}
           role="slider"
           tabIndex={0}
-          aria-label={`مرحلة ${lead.title}`}
+          aria-label={tr('مرحلة {title}', { title: lead.title })}
           aria-describedby={HINT}
           aria-orientation="horizontal"
           aria-valuemin={1}
@@ -353,7 +357,9 @@ function Rail({
           {shownName}
         </span>
       ) : null}
-      {!onMove && !compact ? <span className="t-sr">المرحلة: {shownName}</span> : null}
+      {!onMove && !compact ? (
+        <span className="t-sr">{tr('المرحلة: {stage}', { stage: shownName })}</span>
+      ) : null}
     </div>
   );
 }

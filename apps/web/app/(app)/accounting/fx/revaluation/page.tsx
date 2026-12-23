@@ -11,6 +11,7 @@ import { today } from '../../../../../lib/ledger';
 import { can } from '../../../../../lib/nav';
 import { useSession } from '../../../../../lib/session';
 import type { Account } from '../../../../../lib/types';
+import { tr, nameOf } from '../../../../../lib/i18n';
 
 interface Row {
   accountId: string;
@@ -148,7 +149,7 @@ export default function FxRevaluationPage() {
         },
       });
       setPreview(null);
-      setNotice('رُحّلت إعادة التقييم، وقيدها العكسي بتاريخ اليوم التالي.');
+      setNotice(tr('رُحّلت إعادة التقييم، وقيدها العكسي بتاريخ اليوم التالي.'));
       await load();
     });
   }
@@ -167,12 +168,12 @@ export default function FxRevaluationPage() {
       disabled={!manage}
       onChange={(e) => setChosen({ ...chosen, [key]: e.target.value })}
     >
-      <option value="">اختر حسابًا</option>
+      <option value="">{tr('اختر حسابًا')}</option>
       {accounts
         .filter((a) => a.type === type && (!a.currency || a.currency === base))
         .map((a) => (
           <option key={a.id} value={a.id}>
-            {a.code} {a.nameAr}
+            {a.code} {nameOf(a)}
           </option>
         ))}
     </SelectField>
@@ -182,15 +183,16 @@ export default function FxRevaluationPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>إعادة تقييم العملات</h1>
+          <h1>{tr('إعادة تقييم العملات')}</h1>
           <p className="t-muted">
-            أرصدة العملاء والموردين المفتوحة بعملة أجنبية بسعر نهاية الفترة. فرق التقييم غير محقق
-            ويُعكس تلقائيًا في اليوم التالي (قبل تقييم آخر السنة أنشئ السنة التالية).
+            {tr(
+              'أرصدة العملاء والموردين المفتوحة بعملة أجنبية بسعر نهاية الفترة. فرق التقييم غير محقق ويُعكس تلقائيًا في اليوم التالي (قبل تقييم آخر السنة أنشئ السنة التالية).',
+            )}
           </p>
         </div>
         <div className="t-row t-push">
           <Link className="t-btn t-btn-secondary" href="/accounting/fx">
-            أسعار الصرف
+            {tr('أسعار الصرف')}
           </Link>
         </div>
       </div>
@@ -201,7 +203,7 @@ export default function FxRevaluationPage() {
         <form onSubmit={submit}>
           <div className="t-panel-b">
             <Field
-              label="تاريخ التقييم"
+              label={tr('تاريخ التقييم')}
               type="date"
               required
               value={date}
@@ -214,11 +216,14 @@ export default function FxRevaluationPage() {
             {ready.map((c) => (
               <Field
                 key={c.currency}
-                label={`سعر ${c.currency}`}
+                label={tr('سعر {currency}', { currency: c.currency })}
                 inputMode="decimal"
                 dir="ltr"
                 pattern={RATE.source.slice(1, -1)}
-                hint={`كم ${base} تساوي وحدة واحدة من ${c.currency}`}
+                hint={tr('كم {base} تساوي وحدة واحدة من {currency}', {
+                  base,
+                  currency: c.currency,
+                })}
                 value={rates[c.currency] ?? ''}
                 onChange={(e) => setRates({ ...rates, [c.currency]: e.target.value.trim() })}
               />
@@ -226,7 +231,7 @@ export default function FxRevaluationPage() {
           </div>
           <div className="t-panel-f">
             <button type="submit" className="t-btn t-btn-secondary" disabled={busy}>
-              معاينة
+              {tr('معاينة')}
             </button>
             {post && ready.length > 0 ? (
               <button
@@ -235,7 +240,7 @@ export default function FxRevaluationPage() {
                 disabled={busy || stale || missing}
                 onClick={confirm}
               >
-                ترحيل التقييم
+                {tr('ترحيل التقييم')}
               </button>
             ) : null}
           </div>
@@ -243,14 +248,14 @@ export default function FxRevaluationPage() {
       </section>
 
       {preview && preview.currencies.length === 0 ? (
-        <Alert tone="info" title="لا توجد أرصدة بعملة أجنبية في هذا التاريخ." />
+        <Alert tone="info" title={tr('لا توجد أرصدة بعملة أجنبية في هذا التاريخ.')} />
       ) : null}
       {preview?.currencies.map((c) => (
         <section className="t-panel" key={c.currency} style={{ marginBottom: 16 }}>
           <div className="t-panel-h">
             <b>{c.currency}</b>
             <span className="t-muted">
-              أرباح {money(c.gain)} · خسائر {money(c.loss)}
+              {tr('أرباح {gain} · خسائر {loss}', { gain: money(c.gain), loss: money(c.loss) })}
             </span>
           </div>
           {c.blocked ? (
@@ -258,8 +263,8 @@ export default function FxRevaluationPage() {
               tone="warn"
               title={
                 c.blocked === 'done'
-                  ? 'قُيّمت هذه العملة في هذا التاريخ.'
-                  : 'يوجد تقييم لهذه العملة بتاريخ أحدث.'
+                  ? tr('قُيّمت هذه العملة في هذا التاريخ.')
+                  : tr('يوجد تقييم لهذه العملة بتاريخ أحدث.')
               }
             />
           ) : null}
@@ -267,22 +272,22 @@ export default function FxRevaluationPage() {
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الطرف</th>
-                  <th>النوع</th>
-                  <th>الرصيد ({c.currency})</th>
-                  <th>في الدفاتر</th>
-                  <th>بعد التقييم</th>
-                  <th>الفرق</th>
+                  <th>{tr('الطرف')}</th>
+                  <th>{tr('النوع')}</th>
+                  <th>{tr('الرصيد ({currency})', { currency: c.currency })}</th>
+                  <th>{tr('في الدفاتر')}</th>
+                  <th>{tr('بعد التقييم')}</th>
+                  <th>{tr('الفرق')}</th>
                 </tr>
               </thead>
               <tbody>
                 {c.rows.map((r) => (
                   // Customers owe by debits; what a supplier is owed is shown as it reads.
                   <tr key={`${r.accountId}-${r.partyId}`}>
-                    <td>{r.name ?? 'بدون طرف'}</td>
+                    <td>{r.name ?? tr('بدون طرف')}</td>
                     <td>
-                      {r.side === 'ar' ? 'عميل' : 'مورد'}
-                      {r.kind === 'cleared' ? ' (تصفية فرق متبقٍ)' : ''}
+                      {r.side === 'ar' ? tr('عميل') : tr('مورد')}
+                      {r.kind === 'cleared' ? tr(' (تصفية فرق متبقٍ)') : ''}
                     </td>
                     <td className="t-num">
                       {money(r.side === 'ar' ? r.fx : negate(r.fx), c.currency)}
@@ -296,7 +301,7 @@ export default function FxRevaluationPage() {
                     <td className="t-num">
                       {r.adjustment === null
                         ? '—'
-                        : `${r.adjustment.startsWith('-') ? 'خسارة' : 'ربح'} ${money(r.adjustment.replace('-', ''))}`}
+                        : `${r.adjustment.startsWith('-') ? tr('خسارة') : tr('ربح')} ${money(r.adjustment.replace('-', ''))}`}
                     </td>
                   </tr>
                 ))}
@@ -309,11 +314,11 @@ export default function FxRevaluationPage() {
       {settings ? (
         <section className="t-panel" style={{ marginBottom: 16 }}>
           <div className="t-panel-h">
-            <b>حسابات فروق الصرف غير المحققة</b>
+            <b>{tr('حسابات فروق الصرف غير المحققة')}</b>
           </div>
           <div className="t-panel-b">
-            {picker('حساب الأرباح', 'revenue', gainAccount, 'gainAccountId')}
-            {picker('حساب الخسائر', 'expense', lossAccount, 'lossAccountId')}
+            {picker(tr('حساب الأرباح'), 'revenue', gainAccount, 'gainAccountId')}
+            {picker(tr('حساب الخسائر'), 'expense', lossAccount, 'lossAccountId')}
           </div>
           {manage ? (
             <div className="t-panel-f">
@@ -328,12 +333,12 @@ export default function FxRevaluationPage() {
                       body: { gainAccountId: gainAccount, lossAccountId: lossAccount },
                     });
                     setChosen({});
-                    setNotice('حُفظت الحسابات.');
+                    setNotice(tr('حُفظت الحسابات.'));
                     await load();
                   })
                 }
               >
-                حفظ الحسابات
+                {tr('حفظ الحسابات')}
               </button>
               {!settings.gainAccountId || !settings.lossAccountId ? (
                 <button
@@ -344,12 +349,12 @@ export default function FxRevaluationPage() {
                     void run(async () => {
                       await api(`${ACCOUNTS}/suggested`, { method: 'POST' });
                       setChosen({});
-                      setNotice('أُنشئت الحسابات المقترحة وحُفظت.');
+                      setNotice(tr('أُنشئت الحسابات المقترحة وحُفظت.'));
                       await load();
                     })
                   }
                 >
-                  إنشاء الحسابات المقترحة
+                  {tr('إنشاء الحسابات المقترحة')}
                 </button>
               ) : null}
             </div>
@@ -364,20 +369,20 @@ export default function FxRevaluationPage() {
       ) : (
         <section className="t-panel">
           <div className="t-panel-h">
-            <b>عمليات التقييم</b>
+            <b>{tr('عمليات التقييم')}</b>
           </div>
           {runs.length === 0 ? (
-            <Empty title="لا توجد عمليات تقييم بعد" icon="info" />
+            <Empty title={tr('لا توجد عمليات تقييم بعد')} icon="info" />
           ) : (
             <div className="t-tablewrap">
               <table className="t-table">
                 <thead>
                   <tr>
-                    <th>التاريخ</th>
-                    <th>العملة</th>
-                    <th>السعر</th>
-                    <th>أرباح</th>
-                    <th>خسائر</th>
+                    <th>{tr('التاريخ')}</th>
+                    <th>{tr('العملة')}</th>
+                    <th>{tr('السعر', undefined, 'fx')}</th>
+                    <th>{tr('أرباح')}</th>
+                    <th>{tr('خسائر')}</th>
                     <th />
                   </tr>
                 </thead>
@@ -391,14 +396,14 @@ export default function FxRevaluationPage() {
                       <td className="t-num">{money(r.loss)}</td>
                       <td>
                         {r.reversed ? (
-                          <span className="t-muted">ملغاة</span>
+                          <span className="t-muted">{tr('ملغاة')}</span>
                         ) : undo ? (
                           <button
                             type="button"
                             className="t-btn t-btn-ghost t-btn-sm"
                             onClick={() => setReversing(r)}
                           >
-                            عكس
+                            {tr('عكس')}
                           </button>
                         ) : null}
                       </td>
@@ -413,7 +418,7 @@ export default function FxRevaluationPage() {
 
       {reversing ? (
         <Dialog
-          title="عكس إعادة التقييم"
+          title={tr('عكس إعادة التقييم')}
           onClose={() => setReversing(null)}
           footer={
             <>
@@ -422,7 +427,7 @@ export default function FxRevaluationPage() {
                 className="t-btn t-btn-ghost"
                 onClick={() => setReversing(null)}
               >
-                إلغاء
+                {tr('إلغاء')}
               </button>
               <button
                 type="button"
@@ -434,19 +439,21 @@ export default function FxRevaluationPage() {
                   void run(async () => {
                     await api(`${RUNS}/${id}/reverse`, { method: 'POST' });
                     setPreview(null);
-                    setNotice('أُلغيت إعادة التقييم بقيود عكسية.');
+                    setNotice(tr('أُلغيت إعادة التقييم بقيود عكسية.'));
                     await load();
                   });
                 }}
               >
-                تأكيد العكس
+                {tr('تأكيد العكس')}
               </button>
             </>
           }
         >
           <p>
-            تُلغى قيود تقييم {reversing.currency} بتاريخ {formatDate(reversing.date)} بقيود عكسية
-            بنفس تواريخها.
+            {tr('تُلغى قيود تقييم {currency} بتاريخ {date} بقيود عكسية بنفس تواريخها.', {
+              currency: reversing.currency,
+              date: formatDate(reversing.date),
+            })}
           </p>
         </Dialog>
       ) : null}

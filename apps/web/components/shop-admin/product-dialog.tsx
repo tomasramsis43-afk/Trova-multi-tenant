@@ -6,6 +6,7 @@ import { Messages, useAction } from '../sales/common';
 import { Check, TextArea, UploadButton } from '../site-admin/fields';
 import { Dialog, Field, SelectField } from '../ui';
 import { PROBLEM, SHOP, type Category, type Product } from './data';
+import { tr } from '../../lib/i18n';
 
 const IMAGES = `${SHOP}/images`;
 const MAX_IMAGES = 6;
@@ -61,15 +62,15 @@ export function ProductDialog({
   return (
     <Dialog
       wide
-      title={`تعديل ${product.itemName}`}
+      title={tr('تعديل {itemName}', { itemName: product.itemName })}
       onClose={onClose}
       footer={
         <>
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-            إلغاء
+            {tr('إلغاء')}
           </button>
           <button type="submit" form="product-form" className="t-btn t-btn-primary" disabled={busy}>
-            حفظ
+            {tr('حفظ')}
           </button>
         </>
       }
@@ -77,43 +78,49 @@ export function ProductDialog({
       <Messages error={error} />
       <form id="product-form" onSubmit={save} style={{ display: 'grid', gap: 12 }}>
         <Field
-          label="الاسم في المتجر"
-          hint="اتركه فارغًا لاستخدام اسم الصنف."
+          label={tr('الاسم في المتجر')}
+          hint={tr('اتركه فارغًا لاستخدام اسم الصنف.')}
           placeholder={product.itemName}
           maxLength={200}
           value={form.title}
           onChange={(e) => set({ title: e.target.value })}
         />
         <TextArea
-          label="الوصف"
+          label={tr('الوصف')}
           maxLength={5000}
           rows={5}
           value={form.description}
           onChange={(e) => set({ description: e.target.value })}
         />
         <SelectField
-          label="التصنيف"
+          label={tr('التصنيف')}
           value={form.categoryId}
           onChange={(e) => set({ categoryId: e.target.value })}
         >
-          <option value="">بدون تصنيف</option>
+          <option value="">{tr('بدون تصنيف')}</option>
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>
           ))}
         </SelectField>
-        <div className="t-field" role="group" aria-label="صور المنتج">
-          <span className="t-label">الصور (حتى {MAX_IMAGES}، والأولى هي الرئيسية)</span>
+        <div className="t-field" role="group" aria-label={tr('صور المنتج')}>
+          <span className="t-label">
+            {tr('الصور (حتى {max}، والأولى هي الرئيسية)', { max: MAX_IMAGES })}
+          </span>
           <div className="web-img">
             {form.imageIds.map((id, i) => (
               <div key={id} className="web-card">
-                <img className="web-thumb" src={`${IMAGES}/${id}`} alt={`صورة ${i + 1}`} />
+                <img
+                  className="web-thumb"
+                  src={`${IMAGES}/${id}`}
+                  alt={tr('صورة {value}', { value: i + 1 })}
+                />
                 <div className="t-row">
                   <button
                     type="button"
                     className="t-btn t-btn-ghost t-btn-sm"
-                    aria-label={`تقديم الصورة ${i + 1}`}
+                    aria-label={tr('تقديم الصورة {value}', { value: i + 1 })}
                     disabled={i === 0}
                     onClick={() => shift(i, -1)}
                   >
@@ -122,7 +129,7 @@ export function ProductDialog({
                   <button
                     type="button"
                     className="t-btn t-btn-ghost t-btn-sm"
-                    aria-label={`تأخير الصورة ${i + 1}`}
+                    aria-label={tr('تأخير الصورة {value}', { value: i + 1 })}
                     disabled={i === form.imageIds.length - 1}
                     onClick={() => shift(i, 1)}
                   >
@@ -131,10 +138,10 @@ export function ProductDialog({
                   <button
                     type="button"
                     className="t-btn t-btn-ghost t-btn-sm"
-                    aria-label={`حذف الصورة ${i + 1}`}
+                    aria-label={tr('حذف الصورة {value}', { value: i + 1 })}
                     onClick={() => set({ imageIds: form.imageIds.filter((x) => x !== id) })}
                   >
-                    حذف
+                    {tr('حذف')}
                   </button>
                 </div>
               </div>
@@ -143,7 +150,7 @@ export function ProductDialog({
           <div>
             <UploadButton
               endpoint={IMAGES}
-              label="إضافة صورة"
+              label={tr('إضافة صورة')}
               disabled={form.imageIds.length >= MAX_IMAGES}
               // An upload finishes after other edits, so it adds to the latest list.
               onUploaded={(id) => setForm((f) => ({ ...f, imageIds: [...f.imageIds, id] }))}
@@ -151,19 +158,19 @@ export function ProductDialog({
           </div>
         </div>
         <Check
-          label="منشور في المتجر"
+          label={tr('منشور في المتجر')}
           checked={form.isPublished}
           disabled={Boolean(product.problem) && !form.isPublished}
           onChange={(isPublished) => set({ isPublished })}
         />
-        {product.problem ? <p className="t-error">{PROBLEM[product.problem]}</p> : null}
+        {product.problem ? <p className="t-error">{tr(PROBLEM[product.problem])}</p> : null}
         <Check
-          label="منتج مميز"
+          label={tr('منتج مميز')}
           checked={form.isFeatured}
           onChange={(isFeatured) => set({ isFeatured })}
         />
         <Check
-          label="يُصنع عند الطلب (يُباع مهما كان الرصيد)"
+          label={tr('يُصنع عند الطلب (يُباع مهما كان الرصيد)')}
           checked={form.madeToOrder}
           onChange={(madeToOrder) => set({ madeToOrder })}
         />

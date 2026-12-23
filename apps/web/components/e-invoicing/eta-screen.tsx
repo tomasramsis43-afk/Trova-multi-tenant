@@ -12,6 +12,7 @@ import { ETA, type EInvoiceStatus } from './data';
 import { EtaCodes } from './eta-codes';
 import { Problems } from './panel';
 import { Calls, Documents, stack, SwitchPanel } from './parts';
+import { tr, trx } from '../../lib/i18n';
 
 interface Overview {
   applicable: boolean;
@@ -44,7 +45,7 @@ export function EtaScreen() {
   return (
     <>
       <div className="t-ph">
-        <h1>الفوترة الإلكترونية</h1>
+        <h1>{tr('الفوترة الإلكترونية')}</h1>
       </div>
       <SwitchPanel
         system={ETA}
@@ -54,16 +55,18 @@ export function EtaScreen() {
       >
         {data.connection ? (
           <p style={{ margin: 0 }}>
-            مرتبطة بالبيئة التجريبية، برقم التسجيل{' '}
-            <span className="t-num">{data.connection.registrationNumber}</span> وكود النشاط{' '}
-            <span className="t-num">{data.connection.activityCode}</span>.
+            {trx('مرتبطة بالبيئة التجريبية، برقم التسجيل {number} وكود النشاط {code}.', {
+              number: <span className="t-num">{data.connection.registrationNumber}</span>,
+              code: <span className="t-num">{data.connection.activityCode}</span>,
+            })}
           </p>
         ) : (
-          <p style={{ margin: 0 }}>الشركة غير مرتبطة بالمصلحة بعد. أكمل الخطوات بالأسفل.</p>
+          <p style={{ margin: 0 }}>{tr('الشركة غير مرتبطة بالمصلحة بعد. أكمل الخطوات بالأسفل.')}</p>
         )}
-        <Alert tone="info" title="المتاح الآن للتجربة فقط">
-          الإرسال الفعلي يحتاج توقيعًا إلكترونيًا بختم الشركة، وهو غير متاح في البرنامج بعد. ما يُرسل
-          إلى البيئة التجريبية لا يُعد إصدارًا رسميًا للفواتير.
+        <Alert tone="info" title={tr('المتاح الآن للتجربة فقط')}>
+          {tr(
+            'الإرسال الفعلي يحتاج توقيعًا إلكترونيًا بختم الشركة، وهو غير متاح في البرنامج بعد. ما يُرسل إلى البيئة التجريبية لا يُعد إصدارًا رسميًا للفواتير.',
+          )}
         </Alert>
       </SwitchPanel>
       <Gaps gaps={data.gaps} />
@@ -87,27 +90,35 @@ function Gaps({ gaps }: { gaps: Overview['gaps'] }) {
   return (
     <section className="t-panel">
       <div className="t-panel-h">
-        <b>بيانات تحتاج إكمالًا</b>
+        <b>{tr('بيانات تحتاج إكمالًا')}</b>
       </div>
       <div className="t-panel-b" style={stack}>
         {seller.length ? (
           <div>
             <Problems list={seller} />
-            <Link href="/settings/company">فتح بيانات الشركة</Link>
+            <Link href="/settings/company">{tr('فتح بيانات الشركة')}</Link>
           </div>
         ) : null}
         {itemCount ? (
-          <div>أصناف بدون كود لدى المصلحة ({itemCount}). فواتيرها لن تُرسل قبل إكمال الكود.</div>
+          <div>
+            {tr('أصناف بدون كود لدى المصلحة ({n}). فواتيرها لن تُرسل قبل إكمال الكود.', {
+              n: itemCount,
+            })}
+          </div>
         ) : null}
         {taxCodes.length ? (
           <div>
-            رموز ضريبة بدون سبب إعفاء: <span className="t-num">{taxCodes.join('، ')}</span>.
+            {trx('رموز ضريبة بدون سبب إعفاء: {codes}.', {
+              codes: <span className="t-num">{taxCodes.join(tr('، '))}</span>,
+            })}
           </div>
         ) : null}
         {customerCount ? (
           <div>
-            عملاء منشآت بياناتهم ناقصة ({customerCount}). فواتيرهم لن تُرسل قبل إكمالها.{' '}
-            <Link href="/sales/customers">فتح العملاء</Link>
+            {tr('عملاء منشآت بياناتهم ناقصة ({n}). فواتيرهم لن تُرسل قبل إكمالها.', {
+              n: customerCount,
+            })}{' '}
+            <Link href="/sales/customers">{tr('فتح العملاء')}</Link>
             <ul style={{ margin: 0, paddingInlineStart: 20 }}>
               {customers.map((c) => (
                 <li key={c.id}>
@@ -147,7 +158,7 @@ function Connect({ data, onChanged }: { data: Overview; onChanged: () => void })
           activityCode: form.activityCode,
         },
       });
-      return 'تم الربط. شغّل الإرسال من أعلى الصفحة عندما تكون جاهزًا.';
+      return tr('تم الربط. شغّل الإرسال من أعلى الصفحة عندما تكون جاهزًا.');
     });
     if (!ok) return;
     setForm({ ...EMPTY, activityCode: form.activityCode });
@@ -157,19 +168,22 @@ function Connect({ data, onChanged }: { data: Overview; onChanged: () => void })
   return (
     <section className="t-panel">
       <div className="t-panel-h">
-        <b>{data.connection ? 'إعادة الربط' : 'الربط مع المصلحة'}</b>
+        <b>{data.connection ? tr('إعادة الربط') : tr('الربط مع المصلحة')}</b>
       </div>
       <div className="t-panel-b" style={stack}>
         <Messages error={error} notice={notice} />
         {data.environments.length === 0 ? (
-          <Alert tone="info" title="الربط غير متاح بعد">
-            لم يُفتح الاتصال بالمصلحة على خادم Trova حتى الآن. أكمل البيانات والأكواد من الآن.
+          <Alert tone="info" title={tr('الربط غير متاح بعد')}>
+            {tr(
+              'لم يُفتح الاتصال بالمصلحة على خادم Trova حتى الآن. أكمل البيانات والأكواد من الآن.',
+            )}
           </Alert>
         ) : (
           <form onSubmit={connect} style={{ display: 'grid', gap: 12, maxWidth: 420 }}>
             <p className="t-muted" style={{ margin: 0 }}>
-              من بوابة الفاتورة الإلكترونية التجريبية، سجّل نظام ERP في ملف الممول، وانسخ منه بيانات
-              الدخول إلى هنا. تُحفظ مشفّرة ولا تُعرض مرة أخرى.
+              {tr(
+                'من بوابة الفاتورة الإلكترونية التجريبية، سجّل نظام ERP في ملف الممول، وانسخ منه بيانات الدخول إلى هنا. تُحفظ مشفّرة ولا تُعرض مرة أخرى.',
+              )}
             </p>
             <Field
               label="Client ID"
@@ -189,7 +203,7 @@ function Connect({ data, onChanged }: { data: Overview; onChanged: () => void })
               maxLength={200}
             />
             <Field
-              label="كود النشاط (4 أرقام، من البطاقة الضريبية)"
+              label={tr('كود النشاط (4 أرقام، من البطاقة الضريبية)')}
               value={form.activityCode}
               onChange={(e) => setForm({ ...form, activityCode: latin(e.target.value) })}
               dir="ltr"
@@ -203,9 +217,9 @@ function Connect({ data, onChanged }: { data: Overview; onChanged: () => void })
                 disabled={busy || !ready || !complete}
                 aria-busy={busy}
               >
-                {busy ? 'جارٍ الربط' : 'ربط'}
+                {busy ? tr('جارٍ الربط') : tr('ربط')}
               </button>
-              {ready ? null : <p className="t-muted">أكمل بيانات الشركة بالأعلى أولًا.</p>}
+              {ready ? null : <p className="t-muted">{tr('أكمل بيانات الشركة بالأعلى أولًا.')}</p>}
             </div>
           </form>
         )}

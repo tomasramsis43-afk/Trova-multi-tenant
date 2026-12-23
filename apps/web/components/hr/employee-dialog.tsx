@@ -8,6 +8,7 @@ import { DialogButtons, grid, useLoad } from '../purchases/common';
 import { latin } from '../sales/common';
 import { Alert, Dialog, Field, SelectField } from '../ui';
 import { EMPLOYEES, useBranches, useSave, type Employee } from './data';
+import { tr } from '../../lib/i18n';
 
 interface CostCenter {
   id: string;
@@ -109,7 +110,7 @@ export function EmployeeDialog({
   return (
     <Dialog
       wide
-      title={e ? 'تعديل بيانات الموظف' : 'موظف جديد'}
+      title={e ? tr('تعديل بيانات الموظف') : tr('موظف جديد')}
       onClose={onClose}
       footer={<DialogButtons onClose={onClose} disabled={busy || !valid} onSave={submit} />}
     >
@@ -124,14 +125,14 @@ export function EmployeeDialog({
       >
         <div style={grid}>
           <Field
-            label="الاسم"
+            label={tr('الاسم')}
             maxLength={200}
             required
             value={f.nameAr}
             onChange={(ev) => set({ nameAr: ev.target.value })}
           />
           <Field
-            label="رقم الموظف"
+            label={tr('رقم الموظف')}
             dir="ltr"
             maxLength={30}
             required
@@ -139,25 +140,25 @@ export function EmployeeDialog({
             onChange={(ev) => set({ code: latin(ev.target.value) })}
           />
           <Field
-            label="المسمى الوظيفي"
+            label={tr('المسمى الوظيفي')}
             maxLength={100}
             value={f.jobTitle}
             onChange={(ev) => set({ jobTitle: ev.target.value })}
           />
           <Field
-            label="القسم"
+            label={tr('القسم')}
             maxLength={100}
             value={f.department}
             onChange={(ev) => set({ department: ev.target.value })}
           />
           <SelectField
-            label="الفرع"
+            label={tr('الفرع')}
             value={branchId}
             onChange={(ev) => set({ branchId: ev.target.value })}
-            error={branchId ? null : 'تحتاج صلاحية عرض الفروع لاختيار الفرع'}
+            error={branchId ? null : tr('تحتاج صلاحية عرض الفروع لاختيار الفرع')}
           >
             {branchId && !branches.some((b) => b.id === branchId) ? (
-              <option value={branchId}>الفرع الحالي</option>
+              <option value={branchId}>{tr('الفرع الحالي')}</option>
             ) : null}
             {branches.map((b) => (
               <option key={b.id} value={b.id}>
@@ -167,13 +168,13 @@ export function EmployeeDialog({
           </SelectField>
           {centers.data?.length || f.costCenterId ? (
             <SelectField
-              label="مركز التكلفة"
+              label={tr('مركز التكلفة')}
               value={f.costCenterId}
               onChange={(ev) => set({ costCenterId: ev.target.value })}
             >
-              <option value="">بدون</option>
+              <option value="">{tr('بدون')}</option>
               {f.costCenterId && !centers.data?.some((c) => c.id === f.costCenterId) ? (
-                <option value={f.costCenterId}>المركز الحالي</option>
+                <option value={f.costCenterId}>{tr('المركز الحالي')}</option>
               ) : null}
               {centers.data
                 ?.filter((c) => c.isActive || c.id === f.costCenterId)
@@ -185,59 +186,59 @@ export function EmployeeDialog({
             </SelectField>
           ) : null}
           <Field
-            label="تاريخ التعيين"
+            label={tr('تاريخ التعيين')}
             type="date"
             required
             value={f.hireDate}
             onChange={(ev) => set({ hireDate: ev.target.value })}
           />
           <SelectField
-            label="نوع العقد"
+            label={tr('نوع العقد')}
             value={f.contractType}
             onChange={(ev) => set({ contractType: ev.target.value as 'open' | 'fixed' })}
           >
-            <option value="open">غير محدد المدة</option>
-            <option value="fixed">محدد المدة</option>
+            <option value="open">{tr('غير محدد المدة')}</option>
+            <option value="fixed">{tr('محدد المدة')}</option>
           </SelectField>
           {f.contractType === 'fixed' ? (
             <Field
-              label="نهاية العقد"
+              label={tr('نهاية العقد')}
               type="date"
               value={f.contractEnd}
               onChange={(ev) => set({ contractEnd: ev.target.value })}
             />
           ) : null}
           <Field
-            label="رقم الهوية أو الإقامة"
+            label={tr('رقم الهوية أو الإقامة')}
             dir="ltr"
             maxLength={30}
             value={f.nationalId}
             onChange={(ev) => set({ nationalId: latin(ev.target.value) })}
           />
           <Field
-            label="الجنسية (رمز من حرفين)"
+            label={tr('الجنسية (رمز من حرفين)')}
             dir="ltr"
             maxLength={2}
             placeholder="SA"
             value={f.nationality}
-            error={countryOk ? null : 'اكتب رمز الدولة مثل SA أو EG'}
+            error={countryOk ? null : tr('اكتب رمز الدولة مثل SA أو EG')}
             onChange={(ev) => set({ nationality: ev.target.value.toUpperCase() })}
           />
           <Field
-            label="تاريخ الميلاد"
+            label={tr('تاريخ الميلاد')}
             type="date"
             value={f.birthDate}
             onChange={(ev) => set({ birthDate: ev.target.value })}
           />
           <Field
-            label="الجوال"
+            label={tr('الجوال')}
             dir="ltr"
             maxLength={40}
             value={f.phone}
             onChange={(ev) => set({ phone: latin(ev.target.value) })}
           />
           <Field
-            label="البريد الإلكتروني"
+            label={tr('البريد الإلكتروني')}
             type="email"
             dir="ltr"
             maxLength={254}
@@ -245,50 +246,52 @@ export function EmployeeDialog({
             onChange={(ev) => set({ email: ev.target.value })}
           />
           <Field
-            label="الاسم بالإنجليزية"
+            label={tr('الاسم بالإنجليزية')}
             dir="ltr"
             maxLength={200}
             value={f.nameEn}
             onChange={(ev) => set({ nameEn: ev.target.value })}
           />
         </div>
-        <h3 style={{ margin: 0, fontSize: 15 }}>الإجازة السنوية</h3>
+        <h3 style={{ margin: 0, fontSize: 15 }}>{tr('الإجازة السنوية')}</h3>
         {oldHire ? (
-          <Alert tone="warn" title="حدد رصيد الإجازات السابق وتاريخه.">
-            بدونهما يُحسب كل ما استحقه الموظف منذ التعيين رصيدًا متبقيًا، ويُصرف في التصفية النهائية.
+          <Alert tone="warn" title={tr('حدد رصيد الإجازات السابق وتاريخه.')}>
+            {tr(
+              'بدونهما يُحسب كل ما استحقه الموظف منذ التعيين رصيدًا متبقيًا، ويُصرف في التصفية النهائية.',
+            )}
           </Alert>
         ) : null}
         <div style={grid}>
           <Field
-            label="أيام الإجازة في السنة"
+            label={tr('أيام الإجازة في السنة')}
             inputMode="numeric"
             dir="ltr"
             value={f.annualLeaveDays}
-            hint="اتركها فارغة ليُحسب الحد النظامي حسب مدة الخدمة."
-            error={yearlyOk ? null : 'عدد أيام غير صحيح'}
+            hint={tr('اتركها فارغة ليُحسب الحد النظامي حسب مدة الخدمة.')}
+            error={yearlyOk ? null : tr('عدد أيام غير صحيح')}
             onChange={(ev) => set({ annualLeaveDays: latin(ev.target.value) })}
           />
           <Field
-            label="رصيد إجازات سابق"
+            label={tr('رصيد إجازات سابق')}
             inputMode="decimal"
             dir="ltr"
             value={f.openingLeaveDays}
-            hint="لمن عمل قبل استخدام البرنامج."
-            error={daysOk ? null : 'عدد أيام غير صحيح'}
+            hint={tr('لمن عمل قبل استخدام البرنامج.')}
+            error={daysOk ? null : tr('عدد أيام غير صحيح')}
             onChange={(ev) => set({ openingLeaveDays: latin(ev.target.value) })}
           />
           <Field
-            label="الرصيد حتى تاريخ"
+            label={tr('الرصيد حتى تاريخ')}
             type="date"
             value={f.openingLeaveDate}
-            hint="يبدأ حساب الاستحقاق من اليوم التالي."
-            error={openingOk ? null : 'حدد تاريخ الرصيد السابق'}
+            hint={tr('يبدأ حساب الاستحقاق من اليوم التالي.')}
+            error={openingOk ? null : tr('حدد تاريخ الرصيد السابق')}
             onChange={(ev) => set({ openingLeaveDate: ev.target.value })}
           />
         </div>
         <div className="t-field">
           <label className="t-label" htmlFor={notesId}>
-            ملاحظات
+            {tr('ملاحظات')}
           </label>
           <textarea
             id={notesId}

@@ -12,6 +12,7 @@ import { NameList } from '../../../../components/restaurant/name-list';
 import { TablesPanel } from '../../../../components/restaurant/tables-panel';
 import { Alert, Loading } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
+import { tr } from '../../../../lib/i18n';
 
 export default function RestaurantSetupPage() {
   const { branches, branchId, choose, error: branchError } = useBranch();
@@ -23,8 +24,8 @@ export default function RestaurantSetupPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>الطاولات والمحطات</h1>
-          <p>مناطق الفرع وطاولاته، ومحطات المطبخ التي تصلها الأصناف.</p>
+          <h1>{tr('الطاولات والمحطات')}</h1>
+          <p>{tr('مناطق الفرع وطاولاته، ومحطات المطبخ التي تصلها الأصناف.')}</p>
         </div>
         <div className="t-row t-push">
           <BranchPicker branches={branches} value={branchId} onChange={choose} />
@@ -39,16 +40,16 @@ export default function RestaurantSetupPage() {
         <>
           <div className="rs-cols">
             <NameList
-              title="المناطق"
-              noun="منطقة"
+              title={tr('المناطق')}
+              noun={tr('منطقة', undefined, 'noun')}
               path="areas"
               extra={{ branchId: branchId! }}
               items={floor.data.areas}
               onChanged={floor.reload}
             />
             <NameList
-              title="محطات المطبخ"
-              noun="محطة"
+              title={tr('محطات المطبخ')}
+              noun={tr('محطة', undefined, 'noun')}
               path="stations"
               items={stations.data}
               onChanged={stations.reload}

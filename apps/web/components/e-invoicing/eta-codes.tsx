@@ -6,6 +6,7 @@ import { latin, Messages, useAction, useLoad } from '../sales/common';
 import { Alert, Empty, Loading } from '../ui';
 import { ETA } from './data';
 import { stack } from './parts';
+import { tr, trx, nameOf } from '../../lib/i18n';
 
 interface Codes {
   items: {
@@ -89,7 +90,7 @@ export function EtaCodes({ onSaved }: { onSaved: () => void }) {
   async function save(body: object, done: () => void = () => undefined) {
     const ok = await run(async () => {
       await api(`${ETA.base}/codes`, { method: 'PUT', body });
-      return 'حُفظت الأكواد.';
+      return tr('حُفظت الأكواد.');
     });
     if (ok) {
       done();
@@ -101,7 +102,7 @@ export function EtaCodes({ onSaved }: { onSaved: () => void }) {
   return (
     <section className="t-panel">
       <div className="t-panel-h t-row">
-        <b>أكواد المصلحة</b>
+        <b>{tr('أكواد المصلحة')}</b>
         <button
           type="button"
           className="t-btn t-btn-primary t-push"
@@ -110,22 +111,27 @@ export function EtaCodes({ onSaved }: { onSaved: () => void }) {
             void save({ items: changed.map(([id, e]) => ({ id, ...e })) }, () => setEdits({}))
           }
         >
-          حفظ أكواد الأصناف{changed.length ? ` (${changed.length})` : ''}
+          {tr('حفظ أكواد الأصناف')}
+          {changed.length ? ` (${changed.length})` : ''}
         </button>
       </div>
       <div className="t-panel-b" style={stack}>
         <Messages error={error} notice={notice} />
         <p className="t-muted" style={{ margin: 0 }}>
-          سجّل الكود أولًا في بوابة المصلحة. كود EGS يبدأ بـ <span dir="ltr">EG-</span> ثم رقم
-          التسجيل، وكود GS1 هو رقم الباركود الدولي.
+          {trx(
+            'سجّل الكود أولًا في بوابة المصلحة. كود EGS يبدأ بـ {prefix} ثم رقم التسجيل، وكود GS1 هو رقم الباركود الدولي.',
+            {
+              prefix: <span dir="ltr">EG-</span>,
+            },
+          )}
         </p>
         <div className="t-row">
           <input
             className="t-input"
             style={{ maxWidth: 260 }}
             type="search"
-            aria-label="بحث في الأصناف"
-            placeholder="بحث بالرمز أو الاسم"
+            aria-label={tr('بحث في الأصناف')}
+            placeholder={tr('بحث بالرمز أو الاسم')}
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -135,7 +141,7 @@ export function EtaCodes({ onSaved }: { onSaved: () => void }) {
               checked={missing}
               onChange={(e) => setMissing(e.target.checked)}
             />
-            بدون كود فقط
+            {tr('بدون كود فقط')}
           </label>
         </div>
       </div>
@@ -148,16 +154,16 @@ export function EtaCodes({ onSaved }: { onSaved: () => void }) {
       ) : (
         <>
           {list.data.items.length === 0 ? (
-            <Empty title={missing ? 'كل الأصناف لها أكواد' : 'لا توجد أصناف'} icon="info" />
+            <Empty title={missing ? tr('كل الأصناف لها أكواد') : tr('لا توجد أصناف')} icon="info" />
           ) : (
             <div className="t-tablewrap">
               <table className="t-table">
                 <thead>
                   <tr>
-                    <th>الصنف</th>
-                    <th>نوع الكود</th>
-                    <th>الكود</th>
-                    <th>الوحدة</th>
+                    <th>{tr('الصنف')}</th>
+                    <th>{tr('نوع الكود')}</th>
+                    <th>{tr('الكود')}</th>
+                    <th>{tr('الوحدة')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -168,13 +174,13 @@ export function EtaCodes({ onSaved }: { onSaved: () => void }) {
                     return (
                       <tr key={i.id}>
                         <td>
-                          <span className="t-num">{i.sku}</span> {i.nameAr}
+                          <span className="t-num">{i.sku}</span> {nameOf(i)}
                           <span className="t-sub">{i.baseUnit}</span>
                         </td>
                         <td>
                           <select
                             className="t-select"
-                            aria-label={`نوع كود ${i.sku}`}
+                            aria-label={tr('نوع كود {sku}', { sku: i.sku })}
                             value={v.codeType}
                             onChange={(e) =>
                               set({ codeType: e.target.value as ItemEdit['codeType'] })
@@ -188,7 +194,7 @@ export function EtaCodes({ onSaved }: { onSaved: () => void }) {
                           <input
                             className="t-input"
                             dir="ltr"
-                            aria-label={`كود ${i.sku}`}
+                            aria-label={tr('كود {sku}', { sku: i.sku })}
                             aria-invalid={Boolean(edits[i.id]) && !codeOk({ ...v, unit: 'EA' })}
                             maxLength={100}
                             value={v.code}
@@ -198,14 +204,14 @@ export function EtaCodes({ onSaved }: { onSaved: () => void }) {
                         <td>
                           <select
                             className="t-select"
-                            aria-label={`وحدة ${i.sku}`}
+                            aria-label={tr('وحدة {sku}', { sku: i.sku })}
                             value={v.unit}
                             onChange={(e) => set({ unit: e.target.value })}
                           >
-                            <option value="">اختر</option>
+                            <option value="">{tr('اختر')}</option>
                             {Object.entries(UNIT).map(([k, name]) => (
                               <option key={k} value={k}>
-                                {name}
+                                {tr(name)}
                               </option>
                             ))}
                           </select>
@@ -221,7 +227,10 @@ export function EtaCodes({ onSaved }: { onSaved: () => void }) {
             {list.data.taxCodes.map((t) => (
               <label key={t.id} className="t-row">
                 <span>
-                  سبب عدم خضوع <span className="t-num">{t.code}</span> {t.nameAr}
+                  {trx('سبب عدم خضوع {code} {name}', {
+                    code: <span className="t-num">{t.code}</span>,
+                    name: nameOf(t),
+                  })}
                 </span>
                 <select
                   className="t-select"
@@ -233,11 +242,13 @@ export function EtaCodes({ onSaved }: { onSaved: () => void }) {
                   }
                 >
                   <option value="">
-                    {t.category === 'O' ? `تلقائي: ${SUBTYPE.V004}` : 'غير محدد'}
+                    {t.category === 'O'
+                      ? tr('تلقائي: {reason}', { reason: tr(SUBTYPE.V004!) })
+                      : tr('غير محدد')}
                   </option>
                   {Object.entries(SUBTYPE).map(([k, name]) => (
                     <option key={k} value={k}>
-                      {name}
+                      {tr(name)}
                     </option>
                   ))}
                 </select>
@@ -272,7 +283,7 @@ function BranchCode({
   return (
     <div className="t-row">
       <label className="t-row">
-        <span>كود الفرع «{branch.nameAr}» في البطاقة الضريبية</span>
+        <span>{tr('كود الفرع «{name}» في البطاقة الضريبية', { name: nameOf(branch) })}</span>
         <input
           className="t-input"
           style={{ width: 110 }}
@@ -291,7 +302,7 @@ function BranchCode({
           disabled={busy || !ok}
           onClick={() => onSave(code || null)}
         >
-          حفظ
+          {tr('حفظ')}
         </button>
       )}
     </div>

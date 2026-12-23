@@ -7,6 +7,7 @@ import { useSession } from '../../lib/session';
 import { useLoad } from '../sales/common';
 import { SelectField } from '../ui';
 import { canPickProject, PROJECTS, type ProjectOption, type ProjectRef } from './data';
+import { tr } from '../../lib/i18n';
 
 interface Props {
   value: string;
@@ -48,12 +49,12 @@ function Picker({ value, onChange, current, sales }: Props) {
   );
   return (
     <SelectField
-      label="المشروع"
+      label={tr('المشروع')}
       value={value}
       error={error}
       onChange={(e) => onChange(e.target.value)}
     >
-      <option value="">بدون مشروع</option>
+      <option value="">{tr('بدون مشروع')}</option>
       {current && !rows.some((p) => p.id === current.id) ? (
         <option value={current.id}>
           {current.code} {current.name}
@@ -75,7 +76,7 @@ export function ProjectLink({ project }: { project?: ProjectRef | null }) {
   const text = `${project.code} ${project.name}`;
   return (
     <p>
-      المشروع:{' '}
+      {tr('المشروع:')}{' '}
       {canPickProject(access) ? <Link href={`/projects/${project.id}`}>{text}</Link> : text}
     </p>
   );

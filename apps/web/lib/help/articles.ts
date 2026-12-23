@@ -1,6 +1,8 @@
 // The in-app help center (docs/MASTER_PLAN.md part 5). Arabic, written from what the
 // screens actually do. When a screen changes, change its article in the same pull request.
+import { isEn } from '../i18n';
 import { normalize, type Access } from '../nav';
+import { TOPICS_EN } from './articles.en';
 
 export interface Article {
   id: string;
@@ -805,17 +807,32 @@ export const TOPICS: readonly Topic[] = [
   },
 ];
 
+/** The topics in the chosen language; who sees what is decided by the Arabic list. */
+function localized(): readonly Topic[] {
+  if (!isEn()) return TOPICS;
+  return TOPICS.map((t) => {
+    const en = TOPICS_EN[t.id];
+    return {
+      ...t,
+      title: en?.title ?? t.title,
+      articles: t.articles.map((a) => ({ ...a, ...en?.articles[a.id] })),
+    };
+  });
+}
+
 /** The topics this company can use: articles of switched-off modules are left out. */
 export function topicsFor(access: Access, query = ''): Topic[] {
   const words = normalize(query).split(' ').filter(Boolean);
-  return TOPICS.map((t) => ({
-    ...t,
-    articles: t.articles.filter((a) => {
-      if (a.module && !access.modules.includes(a.module)) return false;
-      const hay = normalize([a.title, a.summary, ...a.steps, ...(a.keywords ?? [])].join(' '));
-      return words.every((w) => hay.includes(w));
-    }),
-  })).filter((t) => t.articles.length > 0);
+  return localized()
+    .map((t) => ({
+      ...t,
+      articles: t.articles.filter((a) => {
+        if (a.module && !access.modules.includes(a.module)) return false;
+        const hay = normalize([a.title, a.summary, ...a.steps, ...(a.keywords ?? [])].join(' '));
+        return words.every((w) => hay.includes(w));
+      }),
+    }))
+    .filter((t) => t.articles.length > 0);
 }
 
 /** Articles about the screen at `path`, taking the most specific screen that has any. */

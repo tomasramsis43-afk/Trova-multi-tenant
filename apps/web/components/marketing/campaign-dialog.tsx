@@ -7,6 +7,7 @@ import { useSession } from '../../lib/session';
 import { DialogButtons, errorText, grid } from '../purchases/common';
 import { Alert, Dialog, Field, SelectField } from '../ui';
 import { MKT, type Audience, type Campaign, type Channel } from './data';
+import { tr, trx } from '../../lib/i18n';
 
 interface Preview {
   count: number;
@@ -33,7 +34,7 @@ export function CampaignDialog({
     name: campaign?.name ?? '',
     channel: (campaign?.channel ?? 'email') as Channel,
     subject: campaign?.subject ?? '',
-    body: campaign?.body ?? 'مرحبًا {{الاسم}}،\n\n',
+    body: campaign?.body ?? 'مرحبًا {{الاسم}}،\n\n' /* i18n-ignore: customer message */,
     replyTo: campaign?.replyTo ?? '',
     source: (was?.source ?? (sales ? 'customers' : 'leads')) as Audience['source'],
     status: was?.source === 'leads' ? (was.status ?? '') : '',
@@ -106,7 +107,7 @@ export function CampaignDialog({
   return (
     <Dialog
       wide
-      title={campaign ? 'تعديل الحملة' : 'حملة جديدة'}
+      title={campaign ? tr('تعديل الحملة') : tr('حملة جديدة')}
       onClose={onClose}
       footer={
         <DialogButtons onClose={onClose} disabled={busy || !valid} onSave={() => void submit()} />
@@ -115,41 +116,41 @@ export function CampaignDialog({
       {error ? <Alert tone="bad" title={error} /> : null}
       <div style={grid}>
         <Field
-          label="اسم الحملة (لك أنت)"
+          label={tr('اسم الحملة (لك أنت)')}
           maxLength={120}
           value={form.name}
           onChange={(e) => set({ name: e.target.value })}
         />
         <SelectField
-          label="القناة"
+          label={tr('القناة')}
           value={form.channel}
           onChange={(e) => set({ channel: e.target.value as Channel })}
         >
-          <option value="email">بريد إلكتروني</option>
-          <option value="whatsapp">واتساب (ترسلها بنفسك من هاتفك)</option>
+          <option value="email">{tr('بريد إلكتروني')}</option>
+          <option value="whatsapp">{tr('واتساب (ترسلها بنفسك من هاتفك)')}</option>
         </SelectField>
         <SelectField
-          label="الجمهور"
+          label={tr('الجمهور')}
           value={form.source}
           onChange={(e) => set({ source: e.target.value as Audience['source'] })}
         >
-          {sales ? <option value="customers">العملاء</option> : null}
-          {crm ? <option value="leads">فرص البيع</option> : null}
+          {sales ? <option value="customers">{tr('العملاء')}</option> : null}
+          {crm ? <option value="leads">{tr('فرص البيع')}</option> : null}
         </SelectField>
         {form.source === 'leads' ? (
           <>
             <SelectField
-              label="حالة الفرص"
+              label={tr('حالة الفرص')}
               value={form.status}
               onChange={(e) => set({ status: e.target.value })}
             >
-              <option value="">الكل</option>
-              <option value="open">المفتوحة</option>
-              <option value="won">الرابحة</option>
-              <option value="lost">الخاسرة</option>
+              <option value="">{tr('الكل')}</option>
+              <option value="open">{tr('المفتوحة')}</option>
+              <option value="won">{tr('الرابحة')}</option>
+              <option value="lost">{tr('الخاسرة')}</option>
             </SelectField>
             <Field
-              label="مصدر الفرصة (اختياري)"
+              label={tr('مصدر الفرصة (اختياري)')}
               maxLength={100}
               value={form.leadSource}
               onChange={(e) => set({ leadSource: e.target.value })}
@@ -158,24 +159,30 @@ export function CampaignDialog({
         ) : null}
         <p className="t-muted" role="status">
           {preview
-            ? `ستصل إلى ${preview.count} مستلم` +
-              (preview.noAddress ? `، ${preview.noAddress} بلا عنوان` : '') +
-              (preview.duplicates ? `، ${preview.duplicates} مكرر` : '') +
-              (preview.optedOut ? `، ${preview.optedOut} أوقفوا الرسائل` : '')
+            ? tr('ستصل إلى {count} مستلم', { count: preview.count }) +
+              (preview.noAddress
+                ? tr('، {noAddress} بلا عنوان', { noAddress: preview.noAddress })
+                : '') +
+              (preview.duplicates
+                ? tr('، {duplicates} مكرر', { duplicates: preview.duplicates })
+                : '') +
+              (preview.optedOut
+                ? tr('، {optedOut} أوقفوا الرسائل', { optedOut: preview.optedOut })
+                : '')
             : error
-              ? 'تعذر حساب المستلمين.'
-              : 'جارٍ حساب المستلمين…'}
+              ? tr('تعذر حساب المستلمين.')
+              : tr('جارٍ حساب المستلمين…')}
         </p>
         {email ? (
           <>
             <Field
-              label="عنوان الرسالة"
+              label={tr('عنوان الرسالة')}
               maxLength={150}
               value={form.subject}
               onChange={(e) => set({ subject: e.target.value })}
             />
             <Field
-              label="الردود تصل إلى (اختياري)"
+              label={tr('الردود تصل إلى (اختياري)')}
               type="email"
               dir="ltr"
               value={form.replyTo}
@@ -184,7 +191,7 @@ export function CampaignDialog({
           </>
         ) : null}
         <label className="t-field">
-          <span className="t-label">نص الرسالة</span>
+          <span className="t-label">{tr('نص الرسالة')}</span>
           <textarea
             className="t-input"
             rows={7}
@@ -194,7 +201,10 @@ export function CampaignDialog({
             onChange={(e) => set({ body: e.target.value })}
           />
           <span className="t-hint">
-            استخدم {'{{الاسم}}'} و{'{{الشركة}}'}. رابط إيقاف الرسائل يضاف تلقائيًا في آخرها.
+            {trx('استخدم {name} و{company}. رابط إيقاف الرسائل يضاف تلقائيًا في آخرها.', {
+              name: '{{الاسم}}', // i18n-ignore: template variable
+              company: '{{الشركة}}', // i18n-ignore
+            })}
           </span>
         </label>
       </div>

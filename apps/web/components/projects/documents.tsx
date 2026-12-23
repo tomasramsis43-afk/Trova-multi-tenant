@@ -9,6 +9,7 @@ import { Messages, StatusBadge, useLoad, useMoney } from '../sales/common';
 import { DOC_KIND } from '../sales/doc-editor';
 import { Empty, Loading } from '../ui';
 import { PROJECTS } from './data';
+import { tr } from '../../lib/i18n';
 
 interface Doc {
   id: string;
@@ -51,17 +52,19 @@ export function ProjectDocuments({ projectId, closed }: { projectId: string; clo
         <h2>{title}</h2>
       </div>
       {rows.length === 0 ? (
-        <Empty title="لا توجد مستندات" icon="info" />
+        <Empty title={tr('لا توجد مستندات')} icon="info" />
       ) : (
         <div className="t-tablewrap">
           <table className="t-table">
             <thead>
               <tr>
-                <th>المستند</th>
-                <th>الرقم</th>
-                <th>التاريخ</th>
-                <th>الحالة</th>
-                {rows.some((r) => r.total !== undefined) ? <th className="n">الإجمالي</th> : null}
+                <th>{tr('المستند')}</th>
+                <th>{tr('الرقم')}</th>
+                <th>{tr('التاريخ')}</th>
+                <th>{tr('الحالة')}</th>
+                {rows.some((r) => r.total !== undefined) ? (
+                  <th className="n">{tr('الإجمالي')}</th>
+                ) : null}
               </tr>
             </thead>
             <tbody>
@@ -70,7 +73,7 @@ export function ProjectDocuments({ projectId, closed }: { projectId: string; clo
                   <td>{r.name}</td>
                   <td>
                     <Link className="t-num" href={r.href}>
-                      {r.number ?? 'مسودة'}
+                      {r.number ?? tr('مسودة')}
                     </Link>
                   </td>
                   <td className="t-num">{formatDate(r.date)}</td>
@@ -97,19 +100,19 @@ export function ProjectDocuments({ projectId, closed }: { projectId: string; clo
               className="t-btn t-btn-secondary"
               href={`/sales/invoices/new?project=${projectId}`}
             >
-              فاتورة مبيعات جديدة
+              {tr('فاتورة مبيعات جديدة')}
             </Link>
             <Link
               className="t-btn t-btn-secondary"
               href={`/sales/orders/new?kind=quote&project=${projectId}`}
             >
-              عرض سعر جديد
+              {tr('عرض سعر جديد')}
             </Link>
           </>
         ) : null}
         {may('purchases', 'purchases.invoices.create') ? (
           <Link className="t-btn t-btn-secondary" href={`/purchases/invoices?project=${projectId}`}>
-            فاتورة شراء جديدة
+            {tr('فاتورة شراء جديدة')}
           </Link>
         ) : null}
         {may('inventory', 'inventory.adjustments.create') ? (
@@ -117,7 +120,7 @@ export function ProjectDocuments({ projectId, closed }: { projectId: string; clo
             className="t-btn t-btn-secondary"
             href={`/inventory/adjustments/new?project=${projectId}`}
           >
-            صرف مواد
+            {tr('صرف مواد')}
           </Link>
         ) : null}
       </div>
@@ -130,37 +133,37 @@ export function ProjectDocuments({ projectId, closed }: { projectId: string; clo
         <>
           {d.sales
             ? section(
-                'المبيعات',
+                tr('المبيعات'),
                 d.sales.map((r) => ({
                   ...r,
-                  name: SALES[r.kind].name,
+                  name: tr(SALES[r.kind].name),
                   href: SALES[r.kind].page(r.id),
                 })),
               )
             : null}
           {d.purchases
             ? section(
-                'المشتريات',
+                tr('المشتريات'),
                 d.purchases.map((r) => ({
                   ...r,
-                  name: PURCHASES[r.kind].name,
+                  name: tr(PURCHASES[r.kind].name),
                   href: PURCHASES[r.kind].page(r.id),
                 })),
               )
             : null}
           {d.stock
             ? section(
-                'المواد المصروفة',
+                tr('المواد المصروفة'),
                 d.stock.map((r) => ({
                   ...r,
-                  name: 'صرف مواد',
+                  name: tr('صرف مواد'),
                   href: `/inventory/adjustments/${r.id}`,
                 })),
               )
             : null}
           {!d.sales && !d.purchases && !d.stock ? (
             <section className="t-panel">
-              <Empty title="لا توجد مستندات يمكنك رؤيتها" icon="info" />
+              <Empty title={tr('لا توجد مستندات يمكنك رؤيتها')} icon="info" />
             </section>
           ) : null}
         </>

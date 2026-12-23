@@ -16,6 +16,7 @@ import { api } from '../../../../lib/api';
 import { ASSETS_ERRORS } from '../../../../lib/messages/assets';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { tr, nameOf } from '../../../../lib/i18n';
 
 const EMPTY = {
   code: '',
@@ -39,8 +40,12 @@ export default function AssetCategoriesPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>فئات الأصول</h1>
-          <p className="t-muted">{list.data ? `${list.data.length} فئة` : ' '}</p>
+          <h1>{tr('فئات الأصول')}</h1>
+          <p className="t-muted">
+            {list.data
+              ? tr('{n} فئة', { n: list.data.length }, list.data.length === 1 ? 'one' : undefined)
+              : ' '}
+          </p>
         </div>
         {manage ? (
           <div className="t-row t-push">
@@ -52,7 +57,7 @@ export default function AssetCategoriesPage() {
                 setOpen('new');
               }}
             >
-              فئة جديدة
+              {tr('فئة جديدة')}
             </button>
           </div>
         ) : null}
@@ -66,40 +71,40 @@ export default function AssetCategoriesPage() {
             <Loading />
           )
         ) : list.data.length === 0 ? (
-          <Empty title="لا توجد فئات" icon="info">
-            أنشئ فئة قبل تسجيل الأصول.
+          <Empty title={tr('لا توجد فئات')} icon="info">
+            {tr('أنشئ فئة قبل تسجيل الأصول.')}
           </Empty>
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الرمز</th>
-                  <th>الاسم</th>
-                  <th>طريقة الإهلاك</th>
-                  <th className="n">العمر (شهر)</th>
-                  {manage ? <th aria-label="إجراءات" /> : null}
+                  <th>{tr('الرمز')}</th>
+                  <th>{tr('الاسم')}</th>
+                  <th>{tr('طريقة الإهلاك')}</th>
+                  <th className="n">{tr('العمر (شهر)')}</th>
+                  {manage ? <th aria-label={tr('إجراءات')} /> : null}
                 </tr>
               </thead>
               <tbody>
                 {list.data.map((c) => (
                   <tr key={c.id}>
                     <td className="t-num">{c.code}</td>
-                    <td>{c.nameAr}</td>
-                    <td>{METHOD[c.method]}</td>
+                    <td>{nameOf(c)}</td>
+                    <td>{tr(METHOD[c.method])}</td>
                     <td className="n t-num">{c.usefulLifeMonths}</td>
                     {manage ? (
                       <td className="n">
                         <button
                           type="button"
                           className="t-btn t-btn-ghost t-btn-sm"
-                          aria-label={`تعديل ${c.nameAr}`}
+                          aria-label={tr('تعديل {name}', { name: nameOf(c) })}
                           onClick={() => {
                             setNotice(null);
                             setOpen(c);
                           }}
                         >
-                          تعديل
+                          {tr('تعديل')}
                         </button>
                       </td>
                     ) : null}
@@ -115,7 +120,7 @@ export default function AssetCategoriesPage() {
           category={open === 'new' ? null : open}
           onClose={() => setOpen(null)}
           onSaved={() => {
-            setNotice(open === 'new' ? 'أُنشئت الفئة.' : 'حُفظت الفئة.');
+            setNotice(open === 'new' ? tr('أُنشئت الفئة.') : tr('حُفظت الفئة.'));
             setOpen(null);
             list.reload();
           }}
@@ -180,15 +185,16 @@ function CategoryDialog({
   return (
     <Dialog
       wide
-      title={category ? `تعديل ${category.nameAr}` : 'فئة أصول جديدة'}
+      title={category ? tr('تعديل {name}', { name: nameOf(category) }) : tr('فئة أصول جديدة')}
       onClose={onClose}
       footer={<DialogButtons onClose={onClose} onSave={save} disabled={busy || !valid} />}
     >
       {error ? <Alert tone="bad" title={error} /> : null}
       {category ? (
         <p className="t-muted">
-          طريقة الإهلاك والعمر الجديدان للأصول التي تُسجَّل بعد التعديل، ولا يتغيران للأصول المسجلة.
-          وحساب المصروف الجديد يبدأ من الإهلاك القادم.
+          {tr(
+            'طريقة الإهلاك والعمر الجديدان للأصول التي تُسجَّل بعد التعديل، ولا يتغيران للأصول المسجلة. وحساب المصروف الجديد يبدأ من الإهلاك القادم.',
+          )}
         </p>
       ) : null}
       {!accounts.data ? (
@@ -196,59 +202,59 @@ function CategoryDialog({
       ) : (
         <div style={grid}>
           <Field
-            label="الرمز"
+            label={tr('الرمز')}
             dir="ltr"
             maxLength={40}
             value={f.code}
             onChange={(e) => set({ code: e.target.value })}
           />
           <Field
-            label="الاسم بالعربية"
+            label={tr('الاسم بالعربية')}
             maxLength={200}
             value={f.nameAr}
             onChange={(e) => set({ nameAr: e.target.value })}
           />
           <Field
-            label="الاسم بالإنجليزية"
+            label={tr('الاسم بالإنجليزية')}
             dir="ltr"
             maxLength={200}
             value={f.nameEn}
             onChange={(e) => set({ nameEn: e.target.value })}
           />
           <SelectField
-            label="طريقة الإهلاك"
+            label={tr('طريقة الإهلاك')}
             value={f.method}
             onChange={(e) => set({ method: e.target.value as Category['method'] })}
           >
             {Object.entries(METHOD).map(([k, v]) => (
               <option key={k} value={k}>
-                {v}
+                {tr(v)}
               </option>
             ))}
           </SelectField>
           <Field
-            label="العمر الإنتاجي بالأشهر"
+            label={tr('العمر الإنتاجي بالأشهر')}
             inputMode="numeric"
             dir="ltr"
             value={f.life}
             onChange={(e) => set({ life: e.target.value })}
           />
           <SelectField
-            label="حساب الأصل"
+            label={tr('حساب الأصل')}
             value={f.assetAccountId}
             onChange={(e) => set({ assetAccountId: e.target.value })}
           >
             <AccountOptions accounts={accounts.data} types={['asset']} />
           </SelectField>
           <SelectField
-            label="حساب مجمع الإهلاك"
+            label={tr('حساب مجمع الإهلاك')}
             value={f.accumulatedAccountId}
             onChange={(e) => set({ accumulatedAccountId: e.target.value })}
           >
             <AccountOptions accounts={accounts.data} types={['asset']} />
           </SelectField>
           <SelectField
-            label="حساب مصروف الإهلاك"
+            label={tr('حساب مصروف الإهلاك')}
             value={f.expenseAccountId}
             onChange={(e) => set({ expenseAccountId: e.target.value })}
           >

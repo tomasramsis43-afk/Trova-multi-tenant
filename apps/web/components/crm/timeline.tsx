@@ -16,6 +16,7 @@ import {
   type ActivityKind,
   type LeadDetail,
 } from './data';
+import { tr } from '../../lib/i18n';
 
 const KINDS = Object.keys(ACTIVITY) as ActivityKind[];
 
@@ -72,9 +73,16 @@ export function Timeline({
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{a.summary}</div>
           <div className="t-muted" style={{ fontSize: 12 }}>
-            {ACTIVITY[a.kind].text}
-            {due ? ` ${due.text}، ${formatDate(a.dueDate)}` : ''}
-            {a.doneAt ? `، ${a.kind === 'note' ? '' : 'تمت '}${formatDateTime(a.doneAt)}` : ''}
+            {tr(ACTIVITY[a.kind].text)}
+            {due
+              ? tr(' {text}، {dueDate}', { text: due.text, dueDate: formatDate(a.dueDate) })
+              : ''}
+            {a.doneAt
+              ? tr('، {value}{doneAt}', {
+                  value: a.kind === 'note' ? '' : tr('تمت '),
+                  doneAt: formatDateTime(a.doneAt),
+                })
+              : ''}
           </div>
         </div>
         {manage ? (
@@ -84,7 +92,7 @@ export function Timeline({
                 type="button"
                 className="t-btn t-btn-ghost t-btn-sm"
                 disabled={busy}
-                aria-label={`${a.doneAt ? 'لم تتم' : 'تمت'}: ${a.summary}`}
+                aria-label={`${a.doneAt ? tr('لم تتم') : tr('تمت')}: ${a.summary}`}
                 onClick={() =>
                   void send(async () => {
                     await api(`${ACTIVITIES}/${a.id}`, {
@@ -94,14 +102,14 @@ export function Timeline({
                   })
                 }
               >
-                {a.doneAt ? 'لم تتم' : 'تمت'}
+                {a.doneAt ? tr('لم تتم') : tr('تمت')}
               </button>
             ) : null}
             <button
               type="button"
               className="t-btn t-btn-icon t-btn-ghost t-btn-sm"
               disabled={busy}
-              aria-label={`حذف: ${a.summary}`}
+              aria-label={tr('حذف: {summary}', { summary: a.summary })}
               onClick={() => void send(() => api(`${ACTIVITIES}/${a.id}`, { method: 'DELETE' }))}
             >
               <Icon name="close" size={14} />
@@ -115,7 +123,7 @@ export function Timeline({
   return (
     <section className="t-panel" aria-labelledby="h-todo">
       <div className="t-panel-h">
-        <h2 id="h-todo">المتابعات والملاحظات</h2>
+        <h2 id="h-todo">{tr('المتابعات والملاحظات')}</h2>
       </div>
       {manage ? (
         <form
@@ -125,17 +133,17 @@ export function Timeline({
         >
           <Messages error={error} />
           {open ? (
-            <div className="t-seg" role="group" aria-label="نوع المتابعة">
+            <div className="t-seg" role="group" aria-label={tr('نوع المتابعة')}>
               {KINDS.map((k) => (
                 <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>
-                  {ACTIVITY[k].text}
+                  {tr(ACTIVITY[k].text)}
                 </button>
               ))}
             </div>
           ) : null}
           <div className="t-field">
             <label className="t-label" htmlFor={summaryId}>
-              {kind === 'note' ? 'الملاحظة' : 'المطلوب'}
+              {kind === 'note' ? tr('الملاحظة') : tr('المطلوب', undefined, 'need')}
             </label>
             <textarea
               id={summaryId}
@@ -149,7 +157,7 @@ export function Timeline({
           <div className="t-row" style={{ alignItems: 'flex-end' }}>
             {kind !== 'note' ? (
               <Field
-                label="الموعد"
+                label={tr('الموعد')}
                 type="date"
                 required
                 value={dueDate}
@@ -157,13 +165,13 @@ export function Timeline({
               />
             ) : null}
             <button type="submit" className="t-btn t-btn-secondary" disabled={busy || !valid}>
-              {kind === 'note' ? 'إضافة ملاحظة' : 'إضافة متابعة'}
+              {kind === 'note' ? tr('إضافة ملاحظة') : tr('إضافة متابعة')}
             </button>
           </div>
         </form>
       ) : null}
       {lead.activities.length === 0 ? (
-        <Empty title="لا توجد متابعات بعد" icon="info" />
+        <Empty title={tr('لا توجد متابعات بعد')} icon="info" />
       ) : (
         <ul className="t-list">{[...todo, ...done].map(row)}</ul>
       )}

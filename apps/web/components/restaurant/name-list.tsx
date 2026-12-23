@@ -5,6 +5,7 @@ import { api } from '../../lib/api';
 import { ConfirmDialog } from '../sales/common';
 import { Alert, Dialog, Field } from '../ui';
 import { R, useRun, type Named } from './data';
+import { tr } from '../../lib/i18n';
 
 /** A short ordered list of names: areas, stations, menu sections. */
 export function NameList({
@@ -67,7 +68,7 @@ export function NameList({
             <button
               type="button"
               className="t-btn t-btn-ghost rs-touch"
-              aria-label={`تقديم ${s.name}`}
+              aria-label={tr('تقديم {name}', { name: s.name })}
               disabled={busy || i === 0}
               onClick={() => shift(i, -1)}
             >
@@ -76,7 +77,7 @@ export function NameList({
             <button
               type="button"
               className="t-btn t-btn-ghost rs-touch"
-              aria-label={`تأخير ${s.name}`}
+              aria-label={tr('تأخير {name}', { name: s.name })}
               disabled={busy || i === items.length - 1}
               onClick={() => shift(i, 1)}
             >
@@ -85,25 +86,25 @@ export function NameList({
             <button
               type="button"
               className="t-btn t-btn-ghost rs-touch"
-              aria-label={`تسمية ${s.name}`}
+              aria-label={tr('تسمية {name}', { name: s.name })}
               onClick={() => setRenaming(s)}
             >
-              تسمية
+              {tr('تسمية')}
             </button>
             <button
               type="button"
               className="t-btn t-btn-ghost rs-touch"
-              aria-label={`حذف ${s.name}`}
+              aria-label={tr('حذف {name}', { name: s.name })}
               onClick={() => setRemoving(s)}
             >
-              حذف
+              {tr('حذف')}
             </button>
           </li>
         ))}
       </ol>
       <form className="t-panel-f rs-add" onSubmit={add}>
         <Field
-          label={`إضافة ${noun}`}
+          label={tr('إضافة {noun}', { noun })}
           maxLength={60}
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -111,15 +112,15 @@ export function NameList({
         <button
           type="submit"
           className="t-btn t-btn-secondary rs-touch"
-          aria-label={`حفظ ${noun}`}
+          aria-label={tr('حفظ {noun}', { noun })}
           disabled={busy || !name.trim()}
         >
-          إضافة
+          {tr('إضافة')}
         </button>
       </form>
       {renaming ? (
         <Dialog
-          title={`تسمية ${noun}`}
+          title={tr('تسمية {noun}', { noun })}
           onClose={() => setRenaming(null)}
           footer={
             <button
@@ -135,13 +136,13 @@ export function NameList({
                 )
               }
             >
-              حفظ
+              {tr('حفظ')}
             </button>
           }
         >
           {error ? <Alert tone="bad" title={error} /> : null}
           <Field
-            label="الاسم"
+            label={tr('الاسم')}
             maxLength={60}
             value={renaming.name}
             onChange={(e) => setRenaming({ ...renaming, name: e.target.value })}
@@ -150,14 +151,14 @@ export function NameList({
       ) : null}
       {removing ? (
         <ConfirmDialog
-          title={`حذف ${removing.name}`}
-          confirm="حذف"
+          title={tr('حذف {name}', { name: removing.name })}
+          confirm={tr('حذف')}
           danger
           busy={busy}
           onClose={() => setRemoving(null)}
           onConfirm={() => void act(() => api(`${R}/${path}/${removing.id}`, { method: 'DELETE' }))}
         >
-          {error ?? `سيُحذف «${removing.name}».`}
+          {error ?? tr('سيُحذف «{name}».', { name: removing.name })}
         </ConfirmDialog>
       ) : null}
     </section>

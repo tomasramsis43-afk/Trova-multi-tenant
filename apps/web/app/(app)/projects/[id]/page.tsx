@@ -34,6 +34,7 @@ import { Alert, Loading } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { tr } from '../../../../lib/i18n';
 
 type Tab = 'overview' | 'tasks' | 'time' | 'documents';
 const TABS: [Tab, string][] = [
@@ -86,19 +87,19 @@ function ProjectView() {
       <div className="t-ph">
         <div>
           <p>
-            <Link href="/projects">المشاريع</Link>
+            <Link href="/projects">{tr('المشاريع')}</Link>
           </p>
           <h1>{p.name}</h1>
           <p className="t-num t-muted">{p.code}</p>
         </div>
         <div className="t-row t-push">
-          <span className={`t-badge ${status.tone}`}>{status.text}</span>
+          <span className={`t-badge ${status.tone}`}>{tr(status.text)}</span>
           {manage ? (
             <>
               <select
                 className="t-select"
                 style={{ width: 'auto' }}
-                aria-label="حالة المشروع"
+                aria-label={tr('حالة المشروع')}
                 value={p.status}
                 disabled={busy}
                 onChange={(e) => {
@@ -109,7 +110,7 @@ function ProjectView() {
               >
                 {Object.entries(PROJECT_STATUS).map(([k, v]) => (
                   <option key={k} value={k}>
-                    {v.text}
+                    {tr(v.text)}
                   </option>
                 ))}
               </select>
@@ -118,7 +119,7 @@ function ProjectView() {
                 className="t-btn t-btn-secondary"
                 onClick={() => setAsking('edit')}
               >
-                تعديل
+                {tr('تعديل')}
               </button>
               <button
                 type="button"
@@ -126,7 +127,7 @@ function ProjectView() {
                 disabled={busy}
                 onClick={() => setAsking('delete')}
               >
-                حذف
+                {tr('حذف')}
               </button>
             </>
           ) : null}
@@ -134,7 +135,12 @@ function ProjectView() {
       </div>
       <Messages error={error ?? project.error} />
       <div style={{ overflowX: 'auto' }}>
-        <Segments<Tab> label="أقسام المشروع" value={tab} onChange={show} options={TABS} />
+        <Segments<Tab>
+          label={tr('أقسام المشروع')}
+          value={tab}
+          onChange={show}
+          options={TABS.map(([k, text]) => [k, tr(text)])}
+        />
       </div>
       {tab === 'overview' ? <Overview project={p} onChange={project.reload} /> : null}
       {tab === 'tasks' ? <Tasks project={p} /> : null}
@@ -153,20 +159,22 @@ function ProjectView() {
       ) : null}
       {asking === 'done' ? (
         <ConfirmDialog
-          title="إنهاء المشروع"
-          confirm="أنهِ المشروع"
+          title={tr('إنهاء المشروع')}
+          confirm={tr('أنهِ المشروع')}
           busy={busy}
           onClose={() => setAsking(null)}
           onConfirm={() => void setStatus('done')}
         >
-          في المشروع {open} من المهام لم تنته بعد. بعد الإنهاء لا تُضاف مهام ولا ساعات حتى تعيده إلى
-          الجاري.
+          {tr(
+            'في المشروع {open} من المهام لم تنته بعد. بعد الإنهاء لا تُضاف مهام ولا ساعات حتى تعيده إلى الجاري.',
+            { open },
+          )}
         </ConfirmDialog>
       ) : null}
       {asking === 'delete' ? (
         <ConfirmDialog
-          title="حذف المشروع"
-          confirm="نعم، احذفه"
+          title={tr('حذف المشروع')}
+          confirm={tr('نعم، احذفه')}
           danger
           busy={busy}
           onClose={() => setAsking(null)}
@@ -177,8 +185,9 @@ function ProjectView() {
             }).then((ok) => ok || setAsking(null))
           }
         >
-          يُحذف المشروع ومهامه ومراحله ومركز تكلفته نهائيًا. المشروع الذي له مستندات أو قيود أو ساعات
-          لا يُحذف.
+          {tr(
+            'يُحذف المشروع ومهامه ومراحله ومركز تكلفته نهائيًا. المشروع الذي له مستندات أو قيود أو ساعات لا يُحذف.',
+          )}
         </ConfirmDialog>
       ) : null}
     </>
@@ -209,7 +218,7 @@ function Tasks({ project }: { project: ProjectDetail }) {
   return (
     <>
       <Messages error={list.error ?? error} />
-      {closed ? <Alert tone="info" title="المشروع مغلق، فلا تتغير مهامه." /> : null}
+      {closed ? <Alert tone="info" title={tr('المشروع مغلق، فلا تتغير مهامه.')} /> : null}
       {manage ? (
         <div className="t-row">
           <button
@@ -217,7 +226,7 @@ function Tasks({ project }: { project: ProjectDetail }) {
             className="t-btn t-btn-primary t-push"
             onClick={() => setEditing('new')}
           >
-            مهمة جديدة
+            {tr('مهمة جديدة')}
           </button>
         </div>
       ) : null}
@@ -274,14 +283,14 @@ function Time({ project }: { project: ProjectDetail }) {
     <>
       <Messages error={list.error} />
       <div className="t-row">
-        {all ? null : <span className="t-muted">تظهر هنا ساعاتك أنت فقط.</span>}
+        {all ? null : <span className="t-muted">{tr('تظهر هنا ساعاتك أنت فقط.')}</span>}
         {!closed && canLogTime(access) ? (
           <button
             type="button"
             className="t-btn t-btn-primary t-push"
             onClick={() => setAdding(true)}
           >
-            تسجيل وقت
+            {tr('تسجيل وقت')}
           </button>
         ) : null}
       </div>

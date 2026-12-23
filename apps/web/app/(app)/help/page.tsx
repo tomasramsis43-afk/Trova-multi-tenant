@@ -7,6 +7,7 @@ import { startTour } from '../../../components/shell/tour';
 import { Empty, Loading } from '../../../components/ui';
 import { articlesForScreen, topicsFor, type Article } from '../../../lib/help/articles';
 import { useSession } from '../../../lib/session';
+import { tr } from '../../../lib/i18n';
 
 function List({ articles }: { articles: Article[] }) {
   return (
@@ -32,21 +33,21 @@ function HelpCenter() {
     <>
       <div className="t-ph">
         <div>
-          <h1>مركز المساعدة</h1>
-          <p className="t-muted">شروحات قصيرة، وتذاكر دعم لو احتجت مساعدة منا.</p>
+          <h1>{tr('مركز المساعدة')}</h1>
+          <p className="t-muted">{tr('شروحات قصيرة، وتذاكر دعم لو احتجت مساعدة منا.')}</p>
         </div>
         <div className="t-row t-push">
           <button type="button" className="t-btn t-btn-secondary" onClick={startTour}>
-            جولة تعريفية
+            {tr('جولة تعريفية')}
           </button>
           <Link className="t-btn t-btn-primary" href="/help/tickets">
-            تذاكر الدعم
+            {tr('تذاكر الدعم')}
           </Link>
         </div>
       </div>
       <div className="t-field">
         <label className="t-label" htmlFor="help-q">
-          ابحث في المساعدة
+          {tr('ابحث في المساعدة')}
         </label>
         <input
           id="help-q"
@@ -57,9 +58,9 @@ function HelpCenter() {
         />
       </div>
       {here.length ? (
-        <section className="t-panel" aria-label="عن الشاشة الحالية">
+        <section className="t-panel" aria-label={tr('عن الشاشة الحالية')}>
           <div className="t-panel-h">
-            <h2>عن الشاشة التي كنت فيها</h2>
+            <h2>{tr('عن الشاشة التي كنت فيها')}</h2>
           </div>
           <List articles={here} />
         </section>
@@ -73,8 +74,8 @@ function HelpCenter() {
         </section>
       ))}
       {topics.length === 0 ? (
-        <Empty title="لا توجد مقالة بهذا المعنى" icon="info">
-          جرّب كلمة أخرى، أو <Link href="/help/tickets">افتح تذكرة دعم</Link>.
+        <Empty title={tr('لا توجد مقالة بهذا المعنى')} icon="info">
+          {tr('جرّب كلمة أخرى، أو')} <Link href="/help/tickets">{tr('افتح تذكرة دعم')}</Link>.
         </Empty>
       ) : null}
     </>

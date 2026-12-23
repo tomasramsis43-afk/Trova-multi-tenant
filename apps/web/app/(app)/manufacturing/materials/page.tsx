@@ -14,6 +14,7 @@ import { Alert, Empty, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { MANUFACTURING_ERRORS } from '../../../../lib/messages/manufacturing';
 import { can } from '../../../../lib/nav';
+import { tr } from '../../../../lib/i18n';
 
 export default function RequirementsPage() {
   const { access } = useMfgAccess();
@@ -36,13 +37,13 @@ export default function RequirementsPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>احتياج الخامات</h1>
-          <p className="t-muted">ما تحتاجه أوامر الإنتاج المخططة، والناقص أولًا.</p>
+          <h1>{tr('احتياج الخامات')}</h1>
+          <p className="t-muted">{tr('ما تحتاجه أوامر الإنتاج المخططة، والناقص أولًا.')}</p>
         </div>
         {buys ? (
           <div className="t-row t-push">
             <Link href="/purchases/orders" className="t-btn t-btn-secondary">
-              أوامر الشراء
+              {tr('أوامر الشراء')}
             </Link>
           </div>
         ) : null}
@@ -50,11 +51,11 @@ export default function RequirementsPage() {
       {(options.data?.warehouses.length ?? 0) > 1 ? (
         <div style={{ maxWidth: 360 }}>
           <SelectField
-            label="المستودع"
+            label={tr('المستودع')}
             value={warehouseId}
             onChange={(e) => setWarehouseId(e.target.value)}
           >
-            <option value="">كل المستودعات</option>
+            <option value="">{tr('كل المستودعات')}</option>
             {options.data!.warehouses.map((w) => (
               <option key={w.id} value={w.id}>
                 {w.name}
@@ -69,18 +70,18 @@ export default function RequirementsPage() {
       ) : (
         <section className="t-panel">
           {rows.length === 0 ? (
-            <Empty title="لا توجد أوامر مخططة تحتاج خامات" />
+            <Empty title={tr('لا توجد أوامر مخططة تحتاج خامات')} />
           ) : (
             <div className="t-tablewrap">
               <table className="t-table">
                 <thead>
                   <tr>
-                    <th>المادة</th>
-                    <th>المستودع</th>
-                    <th className="n">المطلوب</th>
-                    <th className="n">المتاح</th>
-                    <th className="n">الناقص</th>
-                    <th className="n">الأوامر</th>
+                    <th>{tr('المادة')}</th>
+                    <th>{tr('المستودع')}</th>
+                    <th className="n">{tr('المطلوب', undefined, 'need')}</th>
+                    <th className="n">{tr('المتاح')}</th>
+                    <th className="n">{tr('الناقص')}</th>
+                    <th className="n">{tr('الأوامر')}</th>
                   </tr>
                 </thead>
                 <tbody>

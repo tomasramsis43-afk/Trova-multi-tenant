@@ -24,6 +24,7 @@ import { Alert, Empty, Field, Loading, SelectField } from '../../../../component
 import { api } from '../../../../lib/api';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { tr } from '../../../../lib/i18n';
 
 export default function ShopSettingsPage() {
   const loaded = useLoad(() => api<SettingsReply>(`${SHOP}/settings`), 'shop-settings');
@@ -78,7 +79,7 @@ function SettingsForm({ data, reload }: { data: SettingsReply; reload: () => voi
         },
       });
       reload();
-      return 'حُفظت إعدادات المتجر.';
+      return tr('حُفظت إعدادات المتجر.');
     });
   }
 
@@ -86,34 +87,34 @@ function SettingsForm({ data, reload }: { data: SettingsReply; reload: () => voi
     <>
       <div className="t-ph">
         <div>
-          <h1>إعدادات المتجر</h1>
-          <p>فتح المتجر والدفع والتوصيل.</p>
+          <h1>{tr('إعدادات المتجر')}</h1>
+          <p>{tr('فتح المتجر والدفع والتوصيل.')}</p>
         </div>
       </div>
       {!data.siteSlug ? (
-        <Alert tone="warn" title="المتجر يعمل على موقع الشركة">
-          <Link href="/site">أنشئ الموقع أولًا</Link>
+        <Alert tone="warn" title={tr('المتجر يعمل على موقع الشركة')}>
+          <Link href="/site">{tr('أنشئ الموقع أولًا')}</Link>
         </Alert>
       ) : !data.sitePublished ? (
-        <Alert tone="warn" title="الموقع غير منشور، فلا يرى الزوار المتجر.">
-          <Link href="/site">انشر الموقع</Link>
+        <Alert tone="warn" title={tr('الموقع غير منشور، فلا يرى الزوار المتجر.')}>
+          <Link href="/site">{tr('انشر الموقع')}</Link>
         </Alert>
       ) : null}
       <form className="web-form" onSubmit={save} noValidate>
         <fieldset disabled={!manage} style={{ display: 'contents' }}>
-          <section className="t-panel" aria-label="عام">
+          <section className="t-panel" aria-label={tr('عام')}>
             <div className="t-panel-b">
               <Check
-                label="المتجر مفتوح لاستقبال الطلبات"
+                label={tr('المتجر مفتوح لاستقبال الطلبات')}
                 checked={form.isOpen}
                 onChange={(isOpen) => set({ isOpen })}
               />
               <SelectField
-                label="مستودع المتجر"
+                label={tr('مستودع المتجر')}
                 value={form.warehouseId}
                 onChange={(e) => set({ warehouseId: e.target.value })}
               >
-                {form.warehouseId ? null : <option value="">اختر مستودعًا</option>}
+                {form.warehouseId ? null : <option value="">{tr('اختر مستودعًا')}</option>}
                 {data.warehouses.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.nameAr}
@@ -121,15 +122,15 @@ function SettingsForm({ data, reload }: { data: SettingsReply; reload: () => voi
                 ))}
               </SelectField>
               <Field
-                label={`أقل طلب شامل الضريبة بدون التوصيل (${currency})`}
+                label={tr('أقل طلب شامل الضريبة بدون التوصيل ({currency})', { currency })}
                 inputMode="decimal"
                 dir="ltr"
                 value={form.minOrder}
-                error={minOk ? null : 'مبلغ غير صحيح'}
+                error={minOk ? null : tr('مبلغ غير صحيح')}
                 onChange={(e) => set({ minOrder: latin(e.target.value) })}
               />
               <TextArea
-                label="ملاحظة تظهر عند إتمام الطلب"
+                label={tr('ملاحظة تظهر عند إتمام الطلب')}
                 maxLength={500}
                 rows={2}
                 value={form.note}
@@ -139,23 +140,23 @@ function SettingsForm({ data, reload }: { data: SettingsReply; reload: () => voi
           </section>
           <section className="t-panel" aria-labelledby="shop-pay">
             <div className="t-panel-h">
-              <h2 id="shop-pay">الدفع</h2>
+              <h2 id="shop-pay">{tr('الدفع')}</h2>
             </div>
             <div className="t-panel-b">
               <Check
-                label="الدفع عند الاستلام"
+                label={tr('الدفع عند الاستلام')}
                 checked={form.cod}
                 onChange={(cod) => set({ cod })}
               />
               <Check
-                label="تحويل بنكي"
+                label={tr('تحويل بنكي')}
                 checked={form.bankTransfer}
                 onChange={(bankTransfer) => set({ bankTransfer })}
               />
               {form.bankTransfer ? (
                 <TextArea
-                  label="بيانات الحساب البنكي"
-                  hint="اسم البنك وصاحب الحساب ورقم الآيبان. تظهر لمن يختار التحويل."
+                  label={tr('بيانات الحساب البنكي')}
+                  hint={tr('اسم البنك وصاحب الحساب ورقم الآيبان. تظهر لمن يختار التحويل.')}
                   required
                   maxLength={500}
                   rows={3}
@@ -163,8 +164,10 @@ function SettingsForm({ data, reload }: { data: SettingsReply; reload: () => voi
                   onChange={(e) => set({ bankDetails: e.target.value })}
                 />
               ) : null}
-              {!paymentOk ? <p className="t-error">اختر طريقة دفع واحدة على الأقل.</p> : null}
-              <Alert tone="info" title="الدفع الإلكتروني بالبطاقة غير متاح بعد." />
+              {!paymentOk ? (
+                <p className="t-error">{tr('اختر طريقة دفع واحدة على الأقل.')}</p>
+              ) : null}
+              <Alert tone="info" title={tr('الدفع الإلكتروني بالبطاقة غير متاح بعد.')} />
             </div>
           </section>
         </fieldset>
@@ -172,18 +175,18 @@ function SettingsForm({ data, reload }: { data: SettingsReply; reload: () => voi
         {manage ? (
           <div>
             <button type="submit" className="t-btn t-btn-primary" disabled={busy || !valid}>
-              حفظ
+              {tr('حفظ')}
             </button>
           </div>
         ) : null}
       </form>
       <section className="t-panel" style={{ maxWidth: 860 }} aria-labelledby="shop-delivery">
         <div className="t-panel-h">
-          <h2 id="shop-delivery">طرق التوصيل والاستلام</h2>
+          <h2 id="shop-delivery">{tr('طرق التوصيل والاستلام')}</h2>
         </div>
         {!data.settings ? (
           <div className="t-panel-b t-muted">
-            احفظ الإعدادات أولًا والمتجر مغلق، ثم أضف طرق التوصيل وافتح المتجر.
+            {tr('احفظ الإعدادات أولًا والمتجر مغلق، ثم أضف طرق التوصيل وافتح المتجر.')}
           </div>
         ) : null}
         {methods.length ? (
@@ -193,43 +196,44 @@ function SettingsForm({ data, reload }: { data: SettingsReply; reload: () => voi
                 <span className="web-main">
                   <b>{m.name}</b>{' '}
                   <span className="t-muted">
-                    {m.kind === 'pickup' ? 'استلام من المحل' : 'توصيل'}
+                    {m.kind === 'pickup' ? tr('استلام من المحل') : tr('توصيل')}
                   </span>
                   <br />
                   {compare(m.fee, '0') > 0 ? (
                     <>
-                      <span className="t-num">{money(m.fee)}</span> قبل الضريبة
+                      <span className="t-num">{money(m.fee)}</span> {tr('قبل الضريبة')}
                       {m.feeWithTax ? (
                         <>
-                          ، <span className="t-num">{money(m.feeWithTax)}</span> شامل الضريبة
+                          {tr('،')} <span className="t-num">{money(m.feeWithTax)}</span>{' '}
+                          {tr('شامل الضريبة')}
                         </>
                       ) : null}
                     </>
                   ) : (
-                    'مجاني'
+                    tr('مجاني')
                   )}
-                  {m.freeOver ? ` · مجاني من ${money(m.freeOver)}` : ''}
+                  {m.freeOver ? tr(' · مجاني من {freeOver}', { freeOver: money(m.freeOver) }) : ''}
                 </span>
                 <span className={`t-badge ${m.isActive ? 'is-ok' : ''}`}>
-                  {m.isActive ? 'مفعّلة' : 'موقوفة'}
+                  {m.isActive ? tr('مفعّلة') : tr('موقوفة')}
                 </span>
                 {manage ? (
                   <span className="t-row">
                     <button
                       type="button"
                       className="t-btn t-btn-ghost t-btn-sm"
-                      aria-label={`تعديل ${m.name}`}
+                      aria-label={tr('تعديل {name}', { name: m.name })}
                       onClick={() => setEditing({ method: m })}
                     >
-                      تعديل
+                      {tr('تعديل')}
                     </button>
                     <button
                       type="button"
                       className="t-btn t-btn-ghost t-btn-sm"
-                      aria-label={`حذف ${m.name}`}
+                      aria-label={tr('حذف {name}', { name: m.name })}
                       onClick={() => setRemoving(m)}
                     >
-                      حذف
+                      {tr('حذف')}
                     </button>
                   </span>
                 ) : null}
@@ -237,7 +241,7 @@ function SettingsForm({ data, reload }: { data: SettingsReply; reload: () => voi
             ))}
           </ul>
         ) : (
-          <Empty title="لا توجد طرق توصيل" icon="info" />
+          <Empty title={tr('لا توجد طرق توصيل')} icon="info" />
         )}
         {manage ? (
           <div className="t-panel-f">
@@ -246,7 +250,7 @@ function SettingsForm({ data, reload }: { data: SettingsReply; reload: () => voi
               className="t-btn t-btn-secondary"
               onClick={() => setEditing({ method: null })}
             >
-              إضافة طريقة
+              {tr('إضافة طريقة')}
             </button>
           </div>
         ) : null}
@@ -263,8 +267,8 @@ function SettingsForm({ data, reload }: { data: SettingsReply; reload: () => voi
       ) : null}
       {removing ? (
         <ConfirmDialog
-          title="حذف طريقة التوصيل"
-          confirm="حذف"
+          title={tr('حذف طريقة التوصيل')}
+          confirm={tr('حذف')}
           danger
           busy={busy}
           onClose={() => setRemoving(null)}
@@ -275,7 +279,7 @@ function SettingsForm({ data, reload }: { data: SettingsReply; reload: () => voi
             }).then(() => setRemoving(null))
           }
         >
-          تُحذف «{removing.name}». الطلبات السابقة تحتفظ باسمها.
+          {tr('تُحذف «{name}». الطلبات السابقة تحتفظ باسمها.', { name: removing.name })}
         </ConfirmDialog>
       ) : null}
     </>

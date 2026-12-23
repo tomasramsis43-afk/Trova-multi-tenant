@@ -25,6 +25,7 @@ import { api, ApiError } from '../../../../../lib/api';
 import { formatDateTime } from '../../../../../lib/format';
 import { can } from '../../../../../lib/nav';
 import { useSession } from '../../../../../lib/session';
+import { tr } from '../../../../../lib/i18n';
 
 type Asking = 'accept' | 'deliver' | 'cancel' | null;
 
@@ -76,15 +77,15 @@ export default function ShopOrderPage() {
     api<unknown>(`${SHOP}/orders/${o!.id}/${path}`, { method: 'POST', body });
 
   const timeline: [string, string | null][] = [
-    ['وصل الطلب', o.createdAt],
-    ['قُبل', o.acceptedAt],
-    [pickup ? 'صار جاهزًا للاستلام' : 'شُحن', o.shippedAt],
-    ['سُلّم', o.deliveredAt],
-    ['أُلغي', o.cancelledAt],
+    [tr('وصل الطلب'), o.createdAt],
+    [tr('قُبل'), o.acceptedAt],
+    [pickup ? tr('صار جاهزًا للاستلام') : tr('شُحن'), o.shippedAt],
+    [tr('سُلّم'), o.deliveredAt],
+    [tr('أُلغي'), o.cancelledAt],
   ];
   const back = (
     <button type="button" className="t-btn t-btn-ghost" onClick={() => setAsking(null)}>
-      تراجع
+      {tr('تراجع')}
     </button>
   );
 
@@ -93,10 +94,11 @@ export default function ShopOrderPage() {
       <div className="t-ph">
         <div>
           <h1>
-            طلب {o.number} <span className={`t-badge ${status.tone}`}>{status.text}</span>
+            {tr('طلب {number}', { number: o.number })}{' '}
+            <span className={`t-badge ${status.tone}`}>{tr(status.text)}</span>
           </h1>
           <p>
-            <Link href="/shop">طلبات المتجر</Link>
+            <Link href="/shop">{tr('طلبات المتجر')}</Link>
           </p>
         </div>
         <div className="t-actions">
@@ -109,7 +111,7 @@ export default function ShopOrderPage() {
                 setAsking('accept');
               }}
             >
-              قبول الطلب
+              {tr('قبول الطلب')}
             </button>
           ) : null}
           {mayInvoice ? (
@@ -120,11 +122,11 @@ export default function ShopOrderPage() {
               onClick={() =>
                 void act(async () => {
                   await post('invoice');
-                  return 'أُنشئت الفاتورة.';
+                  return tr('أُنشئت الفاتورة.');
                 })
               }
             >
-              إنشاء فاتورة
+              {tr('إنشاء فاتورة')}
             </button>
           ) : null}
           {manage && o.status === 'accepted' ? (
@@ -138,7 +140,7 @@ export default function ShopOrderPage() {
                 })
               }
             >
-              {pickup ? 'جاهز للاستلام' : 'تم الشحن'}
+              {pickup ? tr('جاهز للاستلام') : tr('تم الشحن', undefined, 'do')}
             </button>
           ) : null}
           {manage && (o.status === 'accepted' || o.status === 'shipped') ? (
@@ -148,7 +150,7 @@ export default function ShopOrderPage() {
               disabled={busy}
               onClick={() => setAsking('deliver')}
             >
-              تم التسليم
+              {tr('تم التسليم', undefined, 'do')}
             </button>
           ) : null}
           {manage && ['new', 'accepted', 'shipped'].includes(o.status) ? (
@@ -157,30 +159,33 @@ export default function ShopOrderPage() {
               className="t-btn t-btn-danger-quiet"
               onClick={() => setAsking('cancel')}
             >
-              إلغاء الطلب
+              {tr('إلغاء الطلب', undefined, 'shop')}
             </button>
           ) : null}
         </div>
       </div>
       <Messages error={order.error ?? (asking ? null : error)} notice={notice} />
       {short.length ? (
-        <Alert tone="warn" title="الكمية لا تكفي">
-          {`المتاح${o.warehouse ? ` في ${o.warehouse.nameAr}` : ''} أقل من المطلوب: ${short.map((l) => l.name).join('، ')}.`}
+        <Alert tone="warn" title={tr('الكمية لا تكفي')}>
+          {tr('المتاح{value} أقل من المطلوب: {value2}.', {
+            value: o.warehouse ? tr(' في {nameAr}', { nameAr: o.warehouse.nameAr }) : '',
+            value2: short.map((l) => l.name).join(tr('، ')),
+          })}
         </Alert>
       ) : null}
       <div className="web-cols">
         <div className="web-side">
-          <section className="t-panel" aria-label="أصناف الطلب">
+          <section className="t-panel" aria-label={tr('أصناف الطلب')}>
             <div className="t-tablewrap">
               <table className="t-table">
                 <thead>
                   <tr>
-                    <th>الصنف</th>
-                    <th className="n">الكمية</th>
-                    <th className="n">السعر قبل الضريبة</th>
-                    <th className="n">الضريبة</th>
-                    <th className="n">الصافي</th>
-                    <th className="n">المتاح</th>
+                    <th>{tr('الصنف')}</th>
+                    <th className="n">{tr('الكمية')}</th>
+                    <th className="n">{tr('السعر قبل الضريبة')}</th>
+                    <th className="n">{tr('الضريبة')}</th>
+                    <th className="n">{tr('الصافي')}</th>
+                    <th className="n">{tr('المتاح')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -191,7 +196,9 @@ export default function ShopOrderPage() {
                     >
                       <td>
                         {l.name}{' '}
-                        {short.includes(l) ? <span className="t-badge is-warn">ناقص</span> : null}
+                        {short.includes(l) ? (
+                          <span className="t-badge is-warn">{tr('ناقص')}</span>
+                        ) : null}
                       </td>
                       <td className="n t-num">{qtyText(String(l.qty))}</td>
                       <td className="n t-num">{money(l.unitPrice)}</td>
@@ -207,17 +214,17 @@ export default function ShopOrderPage() {
             </div>
             <div className="t-panel-b">
               <span>
-                الصافي: <b className="t-num">{money(o.netTotal)}</b> · الضريبة:{' '}
+                {tr('الصافي:')} <b className="t-num">{money(o.netTotal)}</b> {tr('· الضريبة:')}{' '}
                 <b className="t-num">{money(o.taxTotal)}</b>
               </span>
               <span>
-                الإجمالي: <b className="t-num">{money(o.total)}</b> {currency}
+                {tr('الإجمالي:')} <b className="t-num">{money(o.total)}</b> {currency}
               </span>
             </div>
           </section>
           <section className="t-panel" aria-labelledby="order-track">
             <div className="t-panel-h">
-              <h2 id="order-track">سير الطلب</h2>
+              <h2 id="order-track">{tr('سير الطلب')}</h2>
             </div>
             <ol className="t-list">
               {timeline
@@ -229,20 +236,24 @@ export default function ShopOrderPage() {
                   </li>
                 ))}
             </ol>
-            {o.cancelReason ? <div className="t-panel-b">سبب الإلغاء: {o.cancelReason}</div> : null}
+            {o.cancelReason ? (
+              <div className="t-panel-b">
+                {tr('سبب الإلغاء: {closeReason}', { closeReason: o.cancelReason })}
+              </div>
+            ) : null}
           </section>
         </div>
         <div className="web-side">
           <section className="t-panel" aria-labelledby="order-buyer">
             <div className="t-panel-h">
-              <h2 id="order-buyer">العميل</h2>
+              <h2 id="order-buyer">{tr('العميل')}</h2>
             </div>
             <div className="t-panel-b">
               <b>{o.customerName}</b>
               <span className="web-url">{o.phone}</span>
               <div className="t-row">
                 <a className="t-btn t-btn-secondary" href={telLink(o.phone)}>
-                  اتصال
+                  {tr('اتصال')}
                 </a>
                 <a
                   className="t-btn t-btn-secondary"
@@ -250,37 +261,41 @@ export default function ShopOrderPage() {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  واتساب
+                  {tr('واتساب')}
                 </a>
               </div>
               {o.email ? <span className="web-url">{o.email}</span> : null}
               {o.city || o.address ? (
-                <span>{[o.city, o.address].filter(Boolean).join('، ')}</span>
+                <span>{[o.city, o.address].filter(Boolean).join(tr('، '))}</span>
               ) : null}
-              {o.notes ? <span className="web-pre">ملاحظات: {o.notes}</span> : null}
+              {o.notes ? (
+                <span className="web-pre">{tr('ملاحظات: {notes}', { notes: o.notes })}</span>
+              ) : null}
               {o.customer ? (
                 <span>
-                  سجل العميل: {o.customer.code} {o.customer.nameAr}
+                  {tr('سجل العميل:')} {o.customer.code} {o.customer.nameAr}
                 </span>
               ) : null}
             </div>
           </section>
           <section className="t-panel" aria-labelledby="order-docs">
             <div className="t-panel-h">
-              <h2 id="order-docs">التنفيذ</h2>
+              <h2 id="order-docs">{tr('التنفيذ')}</h2>
             </div>
             <div className="t-panel-b">
-              <span>طريقة التوصيل: {o.deliveryName}</span>
-              <span>الدفع: {PAYMENT[o.paymentMethod]}</span>
-              {o.warehouse ? <span>المستودع: {o.warehouse.nameAr}</span> : null}
+              <span>{tr('طريقة التوصيل: {name}', { name: o.deliveryName })}</span>
+              <span>{tr('الدفع: {name}', { name: tr(PAYMENT[o.paymentMethod]) })}</span>
+              {o.warehouse ? (
+                <span>{tr('المستودع: {name}', { name: o.warehouse.nameAr })}</span>
+              ) : null}
               {o.salesOrder ? (
                 <span>
                   {mayOpenSales ? (
                     <Link href={`/sales/orders/${o.salesOrder.id}?kind=order`}>
-                      أمر البيع {o.salesOrder.number}
+                      {tr('أمر البيع {value}', { value: o.salesOrder.number ?? '' })}
                     </Link>
                   ) : (
-                    `أمر البيع ${o.salesOrder.number ?? ''}`
+                    tr('أمر البيع {value}', { value: o.salesOrder.number ?? '' })
                   )}{' '}
                   <StatusBadge status={o.salesOrder.status} />
                 </span>
@@ -289,10 +304,10 @@ export default function ShopOrderPage() {
                 <span>
                   {mayOpenSales ? (
                     <Link href={`/sales/invoices/${o.invoice.id}`}>
-                      الفاتورة {o.invoice.number}
+                      {tr('الفاتورة {value}', { value: o.invoice.number ?? '' })}
                     </Link>
                   ) : (
-                    `الفاتورة ${o.invoice.number ?? ''}`
+                    tr('الفاتورة {value}', { value: o.invoice.number ?? '' })
                   )}{' '}
                   <StatusBadge status={o.invoice.status} />
                 </span>
@@ -303,7 +318,7 @@ export default function ShopOrderPage() {
       </div>
       {asking === 'accept' ? (
         <Dialog
-          title={`قبول طلب ${o.number}`}
+          title={tr('قبول طلب {number}', { number: o.number })}
           onClose={() => setAsking(null)}
           footer={
             <>
@@ -315,19 +330,19 @@ export default function ShopOrderPage() {
                 onClick={() =>
                   void act(async () => {
                     await post('accept', { customerId: customer || null });
-                    return 'قُبل الطلب وأُنشئ أمر البيع.';
+                    return tr('قُبل الطلب وأُنشئ أمر البيع.');
                   })
                 }
               >
-                تأكيد القبول
+                {tr('تأكيد القبول')}
               </button>
             </>
           }
         >
           <Messages error={error} />
-          <p style={{ margin: 0 }}>سيُنشأ أمر بيع بأسعار الطلب.</p>
+          <p style={{ margin: 0 }}>{tr('سيُنشأ أمر بيع بأسعار الطلب.')}</p>
           <fieldset className="web-card">
-            <legend>سجل العميل</legend>
+            <legend>{tr('سجل العميل')}</legend>
             {matches.map((m) => (
               <label key={m.id} className="t-check web-check-row">
                 <input
@@ -348,15 +363,15 @@ export default function ShopOrderPage() {
                 checked={customer === ''}
                 onChange={() => setCustomer('')}
               />
-              <span>إنشاء عميل جديد من بيانات الطلب</span>
+              <span>{tr('إنشاء عميل جديد من بيانات الطلب')}</span>
             </label>
           </fieldset>
         </Dialog>
       ) : null}
       {asking === 'deliver' ? (
         <ConfirmDialog
-          title="تأكيد التسليم"
-          confirm="سُلّم الطلب"
+          title={tr('تأكيد التسليم')}
+          confirm={tr('سُلّم الطلب')}
           busy={busy}
           onClose={() => setAsking(null)}
           onConfirm={() =>
@@ -365,12 +380,12 @@ export default function ShopOrderPage() {
             })
           }
         >
-          {error ?? 'وصل الطلب إلى العميل. لا يمكن إلغاؤه بعد ذلك.'}
+          {error ?? tr('وصل الطلب إلى العميل. لا يمكن إلغاؤه بعد ذلك.')}
         </ConfirmDialog>
       ) : null}
       {asking === 'cancel' ? (
         <Dialog
-          title={`إلغاء طلب ${o.number}`}
+          title={tr('إلغاء طلب {number}', { number: o.number })}
           onClose={() => setAsking(null)}
           footer={
             <>
@@ -382,18 +397,18 @@ export default function ShopOrderPage() {
                 onClick={() =>
                   void act(async () => {
                     await post('cancel', { reason: reason.trim() });
-                    return 'أُلغي الطلب.';
+                    return tr('أُلغي الطلب.');
                   })
                 }
               >
-                تأكيد الإلغاء
+                {tr('تأكيد الإلغاء')}
               </button>
             </>
           }
         >
           <Messages error={error} />
           <TextArea
-            label="سبب الإلغاء"
+            label={tr('سبب الإلغاء')}
             maxLength={300}
             value={reason}
             onChange={(e) => setReason(e.target.value)}

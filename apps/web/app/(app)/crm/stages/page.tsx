@@ -5,6 +5,7 @@ import { STAGES, type Stage } from '../../../../components/crm/data';
 import { Messages, useAction, useLoad } from '../../../../components/sales/common';
 import { Dialog, Field, Loading, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
+import { tr } from '../../../../lib/i18n';
 
 export default function StagesPage() {
   const list = useLoad(() => api<Stage[]>(STAGES), 'stages');
@@ -30,7 +31,7 @@ export default function StagesPage() {
     if (!name.trim()) return;
     const ok = await act(async () => {
       await api(STAGES, { method: 'POST', body: { name: name.trim() } });
-      return 'أُضيفت المرحلة.';
+      return tr('أُضيفت المرحلة.');
     });
     if (ok) setName('');
   }
@@ -48,8 +49,8 @@ export default function StagesPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>مراحل البيع</h1>
-          <p>الخطوات التي تمر بها الفرصة من أول تواصل حتى البيع، بالترتيب.</p>
+          <h1>{tr('مراحل البيع')}</h1>
+          <p>{tr('الخطوات التي تمر بها الفرصة من أول تواصل حتى البيع، بالترتيب.')}</p>
         </div>
       </div>
       <Messages error={list.error ?? (dialogOpen ? null : error)} notice={notice} />
@@ -67,7 +68,7 @@ export default function StagesPage() {
                 <button
                   type="button"
                   className="t-btn t-btn-ghost t-btn-sm"
-                  aria-label={`تقديم ${s.name}`}
+                  aria-label={tr('تقديم {name}', { name: s.name })}
                   disabled={busy || i === 0}
                   onClick={() => shift(i, -1)}
                 >
@@ -76,7 +77,7 @@ export default function StagesPage() {
                 <button
                   type="button"
                   className="t-btn t-btn-ghost t-btn-sm"
-                  aria-label={`تأخير ${s.name}`}
+                  aria-label={tr('تأخير {name}', { name: s.name })}
                   disabled={busy || i === stages.length - 1}
                   onClick={() => shift(i, 1)}
                 >
@@ -85,42 +86,42 @@ export default function StagesPage() {
                 <button
                   type="button"
                   className="t-btn t-btn-ghost t-btn-sm"
-                  aria-label={`تسمية ${s.name}`}
+                  aria-label={tr('تسمية {name}', { name: s.name })}
                   onClick={() => setRenaming(s)}
                 >
-                  تسمية
+                  {tr('تسمية')}
                 </button>
                 <button
                   type="button"
                   className="t-btn t-btn-ghost t-btn-sm"
-                  aria-label={`حذف ${s.name}`}
+                  aria-label={tr('حذف {name}', { name: s.name })}
                   disabled={stages.length === 1}
                   onClick={() => {
                     setRemoving(s);
                     setMoveTo(stages.find((x) => x.id !== s.id)!.id);
                   }}
                 >
-                  حذف
+                  {tr('حذف')}
                 </button>
               </li>
             ))}
           </ol>
           <form className="t-panel-f" onSubmit={add} style={{ alignItems: 'flex-end' }}>
             <Field
-              label="مرحلة جديدة"
+              label={tr('مرحلة جديدة')}
               maxLength={60}
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
             <button type="submit" className="t-btn t-btn-secondary" disabled={busy || !name.trim()}>
-              إضافة
+              {tr('إضافة')}
             </button>
           </form>
         </section>
       )}
       {renaming ? (
         <Dialog
-          title="تسمية المرحلة"
+          title={tr('تسمية المرحلة')}
           onClose={() => setRenaming(null)}
           footer={
             <button
@@ -136,13 +137,13 @@ export default function StagesPage() {
                 })
               }
             >
-              حفظ
+              {tr('حفظ')}
             </button>
           }
         >
           <Messages error={error} />
           <Field
-            label="الاسم"
+            label={tr('الاسم')}
             maxLength={60}
             value={renaming.name}
             onChange={(e) => setRenaming({ ...renaming, name: e.target.value })}
@@ -151,12 +152,12 @@ export default function StagesPage() {
       ) : null}
       {removing ? (
         <Dialog
-          title={`حذف مرحلة ${removing.name}`}
+          title={tr('حذف مرحلة {name}', { name: removing.name })}
           onClose={() => setRemoving(null)}
           footer={
             <>
               <button type="button" className="t-btn t-btn-ghost" onClick={() => setRemoving(null)}>
-                تراجع
+                {tr('تراجع')}
               </button>
               <button
                 type="button"
@@ -165,18 +166,18 @@ export default function StagesPage() {
                 onClick={() =>
                   void act(async () => {
                     await api(`${STAGES}/${removing.id}?moveTo=${moveTo}`, { method: 'DELETE' });
-                    return 'حُذفت المرحلة.';
+                    return tr('حُذفت المرحلة.');
                   })
                 }
               >
-                حذف المرحلة
+                {tr('حذف المرحلة')}
               </button>
             </>
           }
         >
           <Messages error={error} />
           <SelectField
-            label="تنتقل فرصها إلى"
+            label={tr('تنتقل فرصها إلى')}
             value={moveTo}
             onChange={(e) => setMoveTo(e.target.value)}
           >

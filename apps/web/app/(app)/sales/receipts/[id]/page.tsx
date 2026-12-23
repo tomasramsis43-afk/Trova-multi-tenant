@@ -10,6 +10,7 @@ import {
   spread,
   type Allocated,
 } from '../../../../../components/sales/allocations';
+import { ReceiptPaper } from '../../../../../components/sales/receipt-paper';
 import { money as foreignMoney } from '../../../../../components/purchases/common';
 import { Messages, useAction, useLoad, useMoney } from '../../../../../components/sales/common';
 import {
@@ -28,7 +29,7 @@ import { today } from '../../../../../lib/ledger';
 import { can } from '../../../../../lib/nav';
 import { useSession } from '../../../../../lib/session';
 import type { Account } from '../../../../../lib/types';
-import { tr } from '../../../../../lib/i18n';
+import { isEn, tr } from '../../../../../lib/i18n';
 
 export default function ReceiptPage() {
   const { id } = useParams<{ id: string }>();
@@ -309,6 +310,15 @@ export default function ReceiptPage() {
             onChange={(e) => setReason(e.target.value)}
           />
         </Dialog>
+      ) : null}
+      {isEn() ? (
+        <ReceiptPaper
+          receipt={receipt}
+          customer={customers.byId.get(receipt.customerId)}
+          account={account}
+          numbers={numbers}
+          left={left}
+        />
       ) : null}
     </>
   );

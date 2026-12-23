@@ -10,6 +10,7 @@ import { ConfirmDialog, Messages, useAction } from '../sales/common';
 import { Empty } from '../ui';
 import { hoursText, TIME, usePeople, type TimeEntry, type TimeList } from './data';
 import { TimeDialog } from './time-dialog';
+import { tr } from '../../lib/i18n';
 
 /** Time entries with their total; one's own can be changed, the team's with the right. */
 export function TimeTable({
@@ -48,22 +49,22 @@ export function TimeTable({
       {/* The server answers 200 entries at most; its total still covers them all. */}
       {list.rows.length >= 200 ? (
         <p className="t-panel-b t-muted" style={{ margin: 0 }}>
-          تظهر أحدث {list.rows.length} تسجيلًا، والمجموع يشمل الكل.
+          {tr('تظهر أحدث {n} تسجيلًا، والمجموع يشمل الكل.', { n: list.rows.length })}
         </p>
       ) : null}
       {list.rows.length === 0 ? (
-        <Empty title="لا توجد ساعات مسجلة" icon="info" />
+        <Empty title={tr('لا توجد ساعات مسجلة')} icon="info" />
       ) : (
         <div className="t-tablewrap">
           <table className="t-table">
             <thead>
               <tr>
-                <th>التاريخ</th>
-                {showProject ? <th>المشروع</th> : null}
-                <th>المهمة</th>
-                <th>الشخص</th>
-                <th>ما أُنجز</th>
-                <th className="n">الساعات</th>
+                <th>{tr('التاريخ')}</th>
+                {showProject ? <th>{tr('المشروع')}</th> : null}
+                <th>{tr('المهمة')}</th>
+                <th>{tr('الشخص')}</th>
+                <th>{tr('ما أُنجز')}</th>
+                <th className="n">{tr('الساعات')}</th>
                 <th />
               </tr>
             </thead>
@@ -90,18 +91,18 @@ export function TimeTable({
                           <button
                             type="button"
                             className="t-btn t-btn-ghost t-btn-sm"
-                            aria-label={`تعديل ${what}`}
+                            aria-label={tr('تعديل {what}', { what })}
                             onClick={() => setEditing(e)}
                           >
-                            تعديل
+                            {tr('تعديل')}
                           </button>
                           <button
                             type="button"
                             className="t-btn t-btn-ghost t-btn-sm"
-                            aria-label={`حذف ${what}`}
+                            aria-label={tr('حذف {what}', { what })}
                             onClick={() => setRemoving(e)}
                           >
-                            حذف
+                            {tr('حذف')}
                           </button>
                         </span>
                       ) : null}
@@ -113,7 +114,7 @@ export function TimeTable({
             <tfoot>
               <tr>
                 <td colSpan={showProject ? 5 : 4}>
-                  <b>المجموع</b>
+                  <b>{tr('المجموع')}</b>
                 </td>
                 <td className="n t-num">
                   <b>{hoursText(list.totalMinutes)}</b>
@@ -136,14 +137,17 @@ export function TimeTable({
       ) : null}
       {removing ? (
         <ConfirmDialog
-          title="حذف الوقت"
-          confirm="نعم، احذفه"
+          title={tr('حذف الوقت')}
+          confirm={tr('نعم، احذفه')}
           danger
           busy={busy}
           onClose={() => setRemoving(null)}
           onConfirm={() => void remove(removing)}
         >
-          يُحذف تسجيل {hoursText(removing.minutes)} بتاريخ {formatDate(removing.date)}.
+          {tr('يُحذف تسجيل {hours} بتاريخ {date}.', {
+            hours: hoursText(removing.minutes),
+            date: formatDate(removing.date),
+          })}
         </ConfirmDialog>
       ) : null}
     </>

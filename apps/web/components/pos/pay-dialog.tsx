@@ -6,6 +6,7 @@ import { formatAmount } from '../../lib/format';
 import { parseAmount } from '../../lib/pos/amount';
 import type { PaymentMethod } from '../../lib/pos/config';
 import { Dialog } from '../ui';
+import { tr } from '../../lib/i18n';
 
 export interface Paid {
   payments: { methodId: string; name: string; amount: string }[];
@@ -72,12 +73,12 @@ export function PayDialog({
 
   return (
     <Dialog
-      title={methods.length ? 'الدفع' : 'دفع نقدي'}
+      title={methods.length ? tr('الدفع') : tr('دفع نقدي')}
       onClose={onClose}
       footer={
         <>
           <button type="button" className="t-btn t-btn-secondary" onClick={onClose}>
-            رجوع
+            {tr('رجوع')}
           </button>
           <button
             type="button"
@@ -85,18 +86,18 @@ export function PayDialog({
             disabled={!ready || busy}
             onClick={pay}
           >
-            تأكيد الدفع
+            {tr('تأكيد الدفع')}
           </button>
         </>
       }
     >
       <div className="pos-row pos-grand">
-        <span>المطلوب</span>
+        <span>{tr('المطلوب', undefined, 'pay')}</span>
         <span className="t-num">{formatAmount(total)}</span>
       </div>
       {methods.length ? (
-        <div className="pos-methods" role="group" aria-label="طريقة الدفع">
-          {[{ id: '', name: 'نقدي' }, ...methods].map((m) => (
+        <div className="pos-methods" role="group" aria-label={tr('طريقة الدفع')}>
+          {[{ id: '', name: tr('نقدي') }, ...methods].map((m) => (
             <button
               type="button"
               key={m.id}
@@ -116,7 +117,7 @@ export function PayDialog({
       {method ? (
         <>
           <label className="t-label" htmlFor="pay-part">
-            المبلغ المدفوع عبر {method.name}
+            {tr('المبلغ المدفوع عبر {name}', { name: method.name })}
           </label>
           <input
             id="pay-part"
@@ -133,12 +134,14 @@ export function PayDialog({
           {otherOk ? (
             <p className="pos-muted" style={{ margin: 0 }}>
               {isZero(due)
-                ? 'نفّذ العملية على جهاز الدفع أولًا، ثم أكّد هنا. اكتب مبلغًا أقل لو جزء من الفاتورة نقدًا.'
-                : 'الباقي من الفاتورة يُدفع نقدًا.'}
+                ? tr(
+                    'نفّذ العملية على جهاز الدفع أولًا، ثم أكّد هنا. اكتب مبلغًا أقل لو جزء من الفاتورة نقدًا.',
+                  )
+                : tr('الباقي من الفاتورة يُدفع نقدًا.')}
             </p>
           ) : (
             <p className="t-error" role="alert">
-              اكتب مبلغًا أكبر من صفر ولا يزيد على المطلوب.
+              {tr('اكتب مبلغًا أكبر من صفر ولا يزيد على المطلوب.')}
             </p>
           )}
         </>
@@ -147,14 +150,14 @@ export function PayDialog({
         <>
           {method ? (
             <div className="pos-row pos-strong">
-              <span>المطلوب نقدًا</span>
+              <span>{tr('المطلوب نقدًا')}</span>
               <span className="t-num" data-testid="cash-due">
                 {formatAmount(due)}
               </span>
             </div>
           ) : null}
           <label className="t-label" htmlFor="tender">
-            المبلغ المستلم
+            {tr('المبلغ المستلم')}
           </label>
           <input
             id="tender"
@@ -174,13 +177,13 @@ export function PayDialog({
                 key={v}
                 onClick={() => setTender(v)}
               >
-                {v === due ? 'المبلغ بالضبط' : formatAmount(v)}
+                {v === due ? tr('المبلغ بالضبط') : formatAmount(v)}
               </button>
             ))}
           </div>
           {tendered !== null ? (
             <div className={`pos-change ${enough ? 'is-ok' : 'is-bad'}`}>
-              <span>{enough ? 'الباقي للعميل' : 'ناقص'}</span>
+              <span>{enough ? tr('الباقي للعميل') : tr('ناقص')}</span>
               <span className="t-num">
                 {formatAmount(enough ? sub(tendered, due) : sub(due, tendered))}
               </span>

@@ -5,6 +5,7 @@ import { api } from '../../lib/api';
 import { Messages, useAction } from '../sales/common';
 import { Dialog, Field } from '../ui';
 import { SHOP, type Category } from './data';
+import { tr } from '../../lib/i18n';
 
 const CATEGORIES = `${SHOP}/categories`;
 
@@ -62,11 +63,11 @@ export function CategoriesDialog({
 
   return (
     <Dialog
-      title="تصنيفات المتجر"
+      title={tr('تصنيفات المتجر')}
       onClose={onClose}
       footer={
         <button type="button" className="t-btn t-btn-primary" onClick={onClose}>
-          تم
+          {tr('تم')}
         </button>
       }
     >
@@ -78,14 +79,14 @@ export function CategoriesDialog({
               <form className="t-row web-main" onSubmit={rename}>
                 <input
                   className="t-input"
-                  aria-label={`اسم ${c.name}`}
+                  aria-label={tr('اسم {name}', { name: c.name })}
                   maxLength={80}
                   autoFocus
                   value={renaming.name}
                   onChange={(e) => setRenaming({ id: c.id, name: e.target.value })}
                 />
                 <button type="submit" className="t-btn t-btn-secondary" disabled={busy}>
-                  حفظ
+                  {tr('حفظ')}
                 </button>
               </form>
             ) : (
@@ -97,7 +98,7 @@ export function CategoriesDialog({
               <button
                 type="button"
                 className="t-btn t-btn-ghost t-btn-sm"
-                aria-label={`تقديم ${c.name}`}
+                aria-label={tr('تقديم {name}', { name: c.name })}
                 disabled={busy || i === 0}
                 onClick={() => shift(i, -1)}
               >
@@ -106,7 +107,7 @@ export function CategoriesDialog({
               <button
                 type="button"
                 className="t-btn t-btn-ghost t-btn-sm"
-                aria-label={`تأخير ${c.name}`}
+                aria-label={tr('تأخير {name}', { name: c.name })}
                 disabled={busy || i === list.length - 1}
                 onClick={() => shift(i, 1)}
               >
@@ -115,19 +116,19 @@ export function CategoriesDialog({
               <button
                 type="button"
                 className="t-btn t-btn-ghost t-btn-sm"
-                aria-label={`تسمية ${c.name}`}
+                aria-label={tr('تسمية {name}', { name: c.name })}
                 onClick={() => setRenaming({ id: c.id, name: c.name })}
               >
-                تسمية
+                {tr('تسمية')}
               </button>
               <button
                 type="button"
                 className="t-btn t-btn-ghost t-btn-sm"
-                aria-label={`حذف ${c.name}`}
+                aria-label={tr('حذف {name}', { name: c.name })}
                 disabled={busy}
                 onClick={() => void act(() => api(`${CATEGORIES}/${c.id}`, { method: 'DELETE' }))}
               >
-                حذف
+                {tr('حذف')}
               </button>
             </span>
           </li>
@@ -135,13 +136,13 @@ export function CategoriesDialog({
       </ul>
       <form className="t-row" onSubmit={add} style={{ alignItems: 'flex-end' }}>
         <Field
-          label="تصنيف جديد"
+          label={tr('تصنيف جديد')}
           maxLength={80}
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
         <button type="submit" className="t-btn t-btn-secondary" disabled={busy || !name.trim()}>
-          إضافة
+          {tr('إضافة')}
         </button>
       </form>
     </Dialog>

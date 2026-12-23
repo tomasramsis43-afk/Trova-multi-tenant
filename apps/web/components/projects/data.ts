@@ -5,6 +5,7 @@ import { today } from '../../lib/ledger';
 import { can, type Access } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { latin, useLoad } from '../sales/common';
+import { tr } from '../../lib/i18n';
 
 export const PROJECTS = '/v1/projects';
 export const TASKS = '/v1/projects/tasks';
@@ -145,9 +146,9 @@ export function usePeople() {
   const { data } = useLoad(() => api<Person[]>(`${PROJECTS}/people`), 'people');
   const personName = (id: string | null) =>
     id === null
-      ? 'بدون مسؤول'
+      ? tr('بدون مسؤول')
       : id === me.user.id
-        ? 'أنا'
-        : (data?.find((p) => p.userId === id)?.email ?? 'مستخدم سابق');
+        ? tr('أنا')
+        : (data?.find((p) => p.userId === id)?.email ?? tr('مستخدم سابق'));
   return { people: data ?? [], personName };
 }

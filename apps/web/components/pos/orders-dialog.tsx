@@ -5,7 +5,7 @@ import { ApiError } from '../../lib/api';
 import { messageFor } from '../../lib/errors';
 import {
   lessTaken,
-  orderTitle,
+  orderTitleText,
   unsettledLinks,
   type OrderLink,
   type TillOrder,
@@ -13,6 +13,7 @@ import {
 import type { Call } from '../../lib/pos/shift';
 import type { PosStore } from '../../lib/pos/store';
 import { Dialog, Loading } from '../ui';
+import { tr, trx } from '../../lib/i18n';
 
 const allOf = (o: TillOrder) => Object.fromEntries(o.lines.map((l) => [l.id, l.qty]));
 
@@ -68,12 +69,12 @@ export function OrdersDialog({
         const found = left.find((o) => o.id === wanted.current);
         wanted.current = undefined;
         if (found) open(found);
-        else setError('لا يوجد في هذا الطلب ما يُدفع الآن.');
+        else setError(tr('لا يوجد في هذا الطلب ما يُدفع الآن.'));
       }
     } catch (err) {
       setError(
         err instanceof ApiError && err.status === 0
-          ? 'عرض الطلبات يحتاج إنترنت. تأكد من الاتصال ثم أعد المحاولة.'
+          ? tr('عرض الطلبات يحتاج إنترنت. تأكد من الاتصال ثم أعد المحاولة.')
           : messageFor(err),
       );
     }
@@ -107,7 +108,7 @@ export function OrdersDialog({
     return (
       <Dialog
         wide
-        title={orderTitle(chosen)}
+        title={orderTitleText(chosen)}
         onClose={onClose}
         footer={
           <>
@@ -119,7 +120,7 @@ export function OrdersDialog({
                 setError('');
               }}
             >
-              كل الطلبات
+              {tr('كل الطلبات')}
             </button>
             <button
               type="button"
@@ -128,14 +129,18 @@ export function OrdersDialog({
               aria-busy={busy}
               onClick={() => void confirm()}
             >
-              إضافة للسلة
+              {tr('إضافة للسلة')}
             </button>
           </>
         }
       >
         {chosen.unsent ? (
           <p className="pos-message">
-            في الطلب {chosen.unsent} صنف لم يُرسل للمطبخ، وهو غير محسوب هنا.
+            {tr(
+              'في الطلب {n} صنف لم يُرسل للمطبخ، وهو غير محسوب هنا.',
+              { n: chosen.unsent },
+              chosen.unsent === 1 ? 'one' : undefined,
+            )}
           </p>
         ) : null}
         <div className="pos-quick">
@@ -144,12 +149,12 @@ export function OrdersDialog({
             className="t-btn t-btn-secondary"
             onClick={() => setPick(allOf(chosen))}
           >
-            الكل
+            {tr('الكل')}
           </button>
           <button type="button" className="t-btn t-btn-secondary" onClick={() => setPick({})}>
-            لا شيء
+            {tr('لا شيء')}
           </button>
-          <span className="pos-muted">اختر جزءًا من الأصناف لتقسيم الحساب.</span>
+          <span className="pos-muted">{tr('اختر جزءًا من الأصناف لتقسيم الحساب.')}</span>
         </div>
         <div className="pos-lines pos-return-lines">
           {chosen.lines.map((l) => {
@@ -161,16 +166,16 @@ export function OrdersDialog({
                 <div>
                   <b>{l.name}</b>
                   {l.options.length ? (
-                    <div className="pos-muted">{l.options.map((o) => o.name).join('، ')}</div>
+                    <div className="pos-muted">{l.options.map((o) => o.name).join(tr('، '))}</div>
                   ) : null}
                   <div className="pos-muted">
-                    المطلوب دفعه <span className="t-num">{l.qty}</span>
+                    {tr('المطلوب دفعه')} <span className="t-num">{l.qty}</span>
                   </div>
                 </div>
                 <div className="pos-qty">
                   <button
                     type="button"
-                    aria-label={`إنقاص ${l.name}`}
+                    aria-label={tr('إنقاص {name}', { name: l.name })}
                     disabled={n === 0}
                     onClick={() => set(n - 1)}
                   >
@@ -179,13 +184,13 @@ export function OrdersDialog({
                   <input
                     className="t-num"
                     inputMode="numeric"
-                    aria-label={`كمية ${l.name}`}
+                    aria-label={tr('كمية {name}', { name: l.name })}
                     value={n}
                     onChange={(e) => set(Number(e.target.value.replace(/\D/g, '')) || 0)}
                   />
                   <button
                     type="button"
-                    aria-label={`زيادة ${l.name}`}
+                    aria-label={tr('زيادة {name}', { name: l.name })}
                     disabled={n >= l.qty}
                     onClick={() => set(n + 1)}
                   >
@@ -204,15 +209,15 @@ export function OrdersDialog({
   return (
     <Dialog
       wide
-      title="طلبات المطعم"
+      title={tr('طلبات المطعم')}
       onClose={onClose}
       footer={
         <>
           <button type="button" className="t-btn t-btn-secondary" onClick={() => void load()}>
-            تحديث
+            {tr('تحديث')}
           </button>
           <button type="button" className="t-btn t-btn-primary" onClick={onClose}>
-            إغلاق
+            {tr('إغلاق')}
           </button>
         </>
       }
@@ -226,19 +231,23 @@ export function OrdersDialog({
         <div className="pos-lines pos-receipt-list">
           {orders.map((o) => (
             <button type="button" className="pos-receipt-row" key={o.id} onClick={() => open(o)}>
-              <b>{orderTitle(o)}</b>
+              <b>{orderTitleText(o)}</b>
               {o.customerName ? <span className="pos-muted">{o.customerName}</span> : null}
               <span className="pos-spacer" />
               <span className="pos-muted">
-                <span className="t-num">{o.lines.reduce((a, l) => a + l.qty, 0)}</span> صنف
+                {trx(
+                  '{n} صنف',
+                  { n: <span className="t-num">{o.lines.reduce((a, l) => a + l.qty, 0)}</span> },
+                  o.lines.reduce((a, l) => a + l.qty, 0) === 1 ? 'one' : undefined,
+                )}
               </span>
             </button>
           ))}
         </div>
       ) : (
-        <p className="pos-empty">لا توجد طلبات بانتظار الدفع</p>
+        <p className="pos-empty">{tr('لا توجد طلبات بانتظار الدفع')}</p>
       )}
-      {held ? <p className="pos-muted">أصناف المبيعات المعلّقة لا تظهر هنا.</p> : null}
+      {held ? <p className="pos-muted">{tr('أصناف المبيعات المعلّقة لا تظهر هنا.')}</p> : null}
     </Dialog>
   );
 }

@@ -10,6 +10,7 @@ import { useSession } from '../../lib/session';
 import { formatQty } from '../inventory/common';
 import { errorText } from '../purchases/common';
 import { Alert } from '../ui';
+import { tr } from '../../lib/i18n';
 
 export const MFG = '/v1/manufacturing';
 
@@ -177,9 +178,9 @@ export function failureOf(err: unknown, names?: Map<string, string>): Failure {
   let text = errorText(err, MANUFACTURING_ERRORS);
   if (err instanceof ApiError && code === 'INSUFFICIENT_STOCK') {
     const name = names?.get(String(err.details.itemId));
-    if (name) text += ` الصنف: ${name}.`;
+    if (name) text += tr(' الصنف: {name}.', { name });
     if (typeof err.details.available === 'string') {
-      text += ` المتاح: ${formatQty(err.details.available)}`;
+      text += tr(' المتاح: {available}', { available: formatQty(err.details.available) });
     }
   }
   return { code, text };
@@ -211,7 +212,7 @@ export function FailureAlert({ failure }: { failure: Failure | null }) {
   return (
     <Alert tone="bad" title={failure.text}>
       {failure.code === 'MFG_ACCOUNT_MISSING' && may('settings.manage') ? (
-        <Link href="/manufacturing/settings">افتح إعدادات التصنيع</Link>
+        <Link href="/manufacturing/settings">{tr('افتح إعدادات التصنيع')}</Link>
       ) : null}
     </Alert>
   );

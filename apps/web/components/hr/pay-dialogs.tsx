@@ -26,6 +26,7 @@ import {
   type Salary,
   type Scheme,
 } from './data';
+import { tr } from '../../lib/i18n';
 
 interface Props {
   id: string;
@@ -53,13 +54,13 @@ export function SalaryDialog({ id, last, onClose, onSaved }: Props & { last?: Sa
       inputMode="decimal"
       dir="ltr"
       value={f[key]}
-      error={ok(f[key]) ? null : 'مبلغ غير صحيح'}
+      error={ok(f[key]) ? null : tr('مبلغ غير صحيح')}
       onChange={(e) => setF((v) => ({ ...v, [key]: latin(e.target.value) }))}
     />
   );
   return (
     <Dialog
-      title={last ? 'تعديل الراتب' : 'تحديد الراتب'}
+      title={last ? tr('تعديل الراتب') : tr('تحديد الراتب')}
       onClose={onClose}
       footer={
         <DialogButtons
@@ -85,18 +86,23 @@ export function SalaryDialog({ id, last, onClose, onSaved }: Props & { last?: Sa
     >
       {error ? <Alert tone="bad" title={error} /> : null}
       <div style={grid}>
-        {field('basic', 'الراتب الأساسي')}
-        {field('housing', 'بدل السكن')}
-        {field('transport', 'بدل النقل')}
-        {field('other', 'بدلات أخرى')}
-        <Field label="يسري من" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+        {field('basic', tr('الراتب الأساسي'))}
+        {field('housing', tr('بدل السكن'))}
+        {field('transport', tr('بدل النقل'))}
+        {field('other', tr('بدلات أخرى'))}
+        <Field
+          label={tr('يسري من')}
+          type="date"
+          value={from}
+          onChange={(e) => setFrom(e.target.value)}
+        />
       </div>
       <p className="t-muted">
-        الأجر الشهري:{' '}
+        {tr('الأجر الشهري:')}{' '}
         <b className="t-num">
           {fine ? money(add('0', ...Object.values(f).map((v) => v || '0'))) : '—'}
         </b>
-        . يُحسب كل شهر بالراتب الساري في آخره، والأشهر المرحّلة لا تتغير.
+        {tr('. يُحسب كل شهر بالراتب الساري في آخره، والأشهر المرحّلة لا تتغير.')}
       </p>
     </Dialog>
   );
@@ -122,7 +128,7 @@ export function PayDetailsDialog({ id, pay, onClose, onSaved }: Props & { pay: P
   const insured = f.insuranceScheme && f.insuranceScheme !== 'none';
   return (
     <Dialog
-      title="التأمينات وطريقة الدفع"
+      title={tr('التأمينات وطريقة الدفع')}
       onClose={onClose}
       footer={
         <DialogButtons
@@ -150,54 +156,54 @@ export function PayDetailsDialog({ id, pay, onClose, onSaved }: Props & { pay: P
       {error ? <Alert tone="bad" title={error} /> : null}
       <div style={grid}>
         <SelectField
-          label="التأمينات الاجتماعية"
+          label={tr('التأمينات الاجتماعية')}
           value={f.insuranceScheme}
           onChange={(e) => set({ insuranceScheme: e.target.value as Scheme })}
         >
-          <option value="">اختر</option>
+          <option value="">{tr('اختر')}</option>
           {schemesOf(country).map((s) => (
             <option key={s} value={s}>
-              {SCHEME[s]}
+              {tr(SCHEME[s])}
             </option>
           ))}
         </SelectField>
         {insured ? (
           <Field
-            label={`الأجر المسجل في التأمينات (${currency})`}
+            label={tr('الأجر المسجل في التأمينات ({currency})', { currency })}
             inputMode="decimal"
             dir="ltr"
             value={f.insuredWage}
             hint={
               country === 'EG'
-                ? 'فارغ: إجمالي الأجر، بين الحدين الأدنى والأقصى.'
-                : 'فارغ: الأساسي مع بدل السكن.'
+                ? tr('فارغ: إجمالي الأجر، بين الحدين الأدنى والأقصى.')
+                : tr('فارغ: الأساسي مع بدل السكن.')
             }
-            error={wageOk ? null : 'مبلغ غير صحيح'}
+            error={wageOk ? null : tr('مبلغ غير صحيح')}
             onChange={(e) => set({ insuredWage: latin(e.target.value) })}
           />
         ) : null}
         <SelectField
-          label="طريقة الدفع"
+          label={tr('طريقة الدفع')}
           value={f.payMethod}
           onChange={(e) => set({ payMethod: e.target.value as 'bank' | 'cash' })}
         >
-          <option value="bank">تحويل بنكي</option>
-          <option value="cash">نقدًا</option>
+          <option value="bank">{tr('تحويل بنكي')}</option>
+          <option value="cash">{tr('نقدًا')}</option>
         </SelectField>
         {f.payMethod === 'bank' ? (
           <>
             <Field
-              label="البنك"
+              label={tr('البنك')}
               maxLength={100}
               value={f.bankName}
               onChange={(e) => set({ bankName: e.target.value })}
             />
             <Field
-              label="رقم الآيبان"
+              label={tr('رقم الآيبان')}
               dir="ltr"
               maxLength={42}
               value={f.iban}
-              error={ibanOk ? null : 'يبدأ بحرفي الدولة ثم الأرقام'}
+              error={ibanOk ? null : tr('يبدأ بحرفي الدولة ثم الأرقام')}
               onChange={(e) => set({ iban: e.target.value })}
             />
           </>
@@ -210,7 +216,7 @@ export function PayDetailsDialog({ id, pay, onClose, onSaved }: Props & { pay: P
             checked={f.raisedTaxExemption}
             onChange={(e) => set({ raisedTaxExemption: e.target.checked })}
           />
-          إعفاء شخصي أعلى (ذو إعاقة أو يعول ذا إعاقة)
+          {tr('إعفاء شخصي أعلى (ذو إعاقة أو يعول ذا إعاقة)')}
         </label>
       ) : null}
     </Dialog>
@@ -242,12 +248,12 @@ export function LoanDialog({ id, onClose, onSaved }: Props) {
     monthOk(f.startMonth);
   return (
     <Dialog
-      title="سلفة جديدة"
+      title={tr('سلفة جديدة')}
       onClose={onClose}
       footer={
         <DialogButtons
           onClose={onClose}
-          label="صرف السلفة"
+          label={tr('صرف السلفة')}
           disabled={busy || !valid}
           onSave={() =>
             void save(async () => {
@@ -264,42 +270,42 @@ export function LoanDialog({ id, onClose, onSaved }: Props) {
       {(error ?? accounts.error) ? <Alert tone="bad" title={(error ?? accounts.error)!} /> : null}
       <div style={grid}>
         <Field
-          label={`المبلغ (${currency})`}
+          label={tr('المبلغ ({currency})', { currency })}
           inputMode="decimal"
           dir="ltr"
           value={f.amount}
-          error={!f.amount || ok(f.amount) ? null : 'مبلغ غير صحيح'}
+          error={!f.amount || ok(f.amount) ? null : tr('مبلغ غير صحيح')}
           onChange={(e) => set({ amount: latin(e.target.value) })}
         />
         <Field
-          label={`القسط الشهري (${currency})`}
+          label={tr('القسط الشهري ({currency})', { currency })}
           inputMode="decimal"
           dir="ltr"
           value={f.installment}
-          error={installmentOk ? null : 'أكبر من صفر ولا يزيد على المبلغ'}
+          error={installmentOk ? null : tr('أكبر من صفر ولا يزيد على المبلغ')}
           onChange={(e) => set({ installment: latin(e.target.value) })}
         />
         <Field
-          label="تاريخ الصرف"
+          label={tr('تاريخ الصرف')}
           type="date"
           value={f.date}
           onChange={(e) => set({ date: e.target.value })}
         />
         <Field
-          label="أول شهر للخصم"
+          label={tr('أول شهر للخصم')}
           type="month"
           value={f.startMonth}
           onChange={(e) => set({ startMonth: e.target.value })}
         />
         <SelectField
-          label="من حساب"
+          label={tr('من حساب')}
           value={f.accountId}
           onChange={(e) => set({ accountId: e.target.value })}
         >
           <AccountOptions accounts={accounts.data ?? []} types={['asset']} />
         </SelectField>
         <Field
-          label="ملاحظة"
+          label={tr('ملاحظة')}
           maxLength={300}
           value={f.memo}
           onChange={(e) => set({ memo: e.target.value })}

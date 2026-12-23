@@ -6,16 +6,32 @@
 //   ضريبة القيمة المضافة: VAT
 
 import type { Dictionary } from '../index';
+import { accounting } from './accounting';
+import { approvals } from './approvals';
+import { assets } from './assets';
 import { common } from './common';
+import { website } from './website';
+import { support } from './support';
+import { projects } from './projects';
+import { marketing } from './marketing';
+import { manufacturing } from './manufacturing';
+import { maintenance } from './maintenance';
+import { imports } from './imports';
+import { crm } from './crm';
+import { einvoicing } from './einvoicing';
 import { home } from './home';
+import { hr } from './hr';
 import { inventory } from './inventory';
 import { labels } from './labels';
 import { messages } from './messages';
 import { misc } from './misc';
 import { nav } from './nav';
+import { pos } from './pos';
 import { publicPages } from './public';
 import { purchases } from './purchases';
+import { restaurant } from './restaurant';
 import { sales } from './sales';
+import { settings } from './settings';
 import { shell } from './shell';
 
 /** Every area's sentences. Loaded as one chunk, only when English is chosen. */
@@ -31,6 +47,22 @@ const en: Dictionary = {
   ...sales,
   ...purchases,
   ...inventory,
+  ...accounting,
+  ...approvals,
+  ...assets,
+  ...settings,
+  ...einvoicing,
+  ...pos,
+  ...restaurant,
+  ...hr,
+  ...crm,
+  ...imports,
+  ...maintenance,
+  ...manufacturing,
+  ...marketing,
+  ...projects,
+  ...support,
+  ...website,
   ...common,
 };
 

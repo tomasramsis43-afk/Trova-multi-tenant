@@ -18,6 +18,7 @@ import { BILLING_INTERVAL, SUBSCRIPTION_ACTION, SUBSCRIPTION_STATUS } from '../.
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import type { SubscriptionView } from '../../../../lib/types';
+import { tr, nameOf } from '../../../../lib/i18n';
 
 export default function SubscriptionPage() {
   const { access } = useSession();
@@ -47,47 +48,56 @@ export default function SubscriptionPage() {
   return (
     <>
       <div className="t-ph">
-        <h1>الاشتراك</h1>
+        <h1>{tr('الاشتراك')}</h1>
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
       <section className="t-panel" style={{ marginBottom: 16 }}>
         <div className="t-stats">
           <div className="t-stat">
-            <span className="t-stat-l">الحالة</span>
+            <span className="t-stat-l">{tr('الحالة')}</span>
             <span>
-              <span className={`t-badge ${st.tone}`}>{st.text}</span>
+              <span className={`t-badge ${st.tone}`}>{tr(st.text)}</span>
             </span>
             {trialing && sub.trialEndsAt ? (
               <span className="t-stat-n">
-                تنتهي بعد {daysText(daysUntil(sub.trialEndsAt))} ({formatDate(sub.trialEndsAt)})
+                {tr('تنتهي بعد {days} ({date})', {
+                  days: daysText(daysUntil(sub.trialEndsAt)),
+                  date: formatDate(sub.trialEndsAt),
+                })}
               </span>
             ) : sub.currentPeriodEnd ? (
               <span className="t-stat-n">
-                تنتهي الفترة الحالية {formatDate(sub.currentPeriodEnd)}
+                {tr('تنتهي الفترة الحالية {date}', { date: formatDate(sub.currentPeriodEnd) })}
               </span>
             ) : null}
             {sub.deletionDueAt ? (
-              <span className="t-stat-n">تُحذف البيانات في {formatDate(sub.deletionDueAt)}</span>
+              <span className="t-stat-n">
+                {tr('تُحذف البيانات في {date}', { date: formatDate(sub.deletionDueAt) })}
+              </span>
             ) : null}
           </div>
           <div className="t-stat">
-            <span className="t-stat-l">الباقة</span>
+            <span className="t-stat-l">{tr('الباقة')}</span>
             <span className="t-stat-v" style={{ fontSize: 20 }}>
-              {sub.plan ? sub.plan.nameAr : 'غير محددة'}
+              {sub.plan ? nameOf(sub.plan) : tr('غير محددة')}
             </span>
             {sub.plan ? (
               <span className="t-stat-n t-num">
                 {formatAmount(sub.plan.basePrice)} {sub.plan.currency}{' '}
-                {BILLING_INTERVAL[sub.plan.billingInterval] ?? ''} +{' '}
-                {formatAmount(sub.plan.perUserPrice)} لكل مستخدم
+                {BILLING_INTERVAL[sub.plan.billingInterval]
+                  ? tr(BILLING_INTERVAL[sub.plan.billingInterval]!)
+                  : ''}{' '}
+                + {tr('{amount} لكل مستخدم', { amount: formatAmount(sub.plan.perUserPrice) })}
               </span>
             ) : null}
           </div>
           <div className="t-stat">
-            <span className="t-stat-l">المستخدمون</span>
+            <span className="t-stat-l">{tr('المستخدمون')}</span>
             <span className="t-stat-v t-num">
               {sub.activeUsers}
-              {sub.userLimit != null ? <small>من {sub.userLimit}</small> : null}
+              {sub.userLimit != null ? (
+                <small>{tr('من {limit}', { limit: sub.userLimit })}</small>
+              ) : null}
             </span>
           </div>
         </div>
@@ -97,13 +107,13 @@ export default function SubscriptionPage() {
       ) : null}
       <section className="t-panel" style={{ marginBottom: 16 }}>
         <div className="t-panel-h">
-          <b>الأقسام المفعّلة</b>
+          <b>{tr('الأقسام المفعّلة')}</b>
           <Link
             className="t-push"
             href="/settings/apps"
             style={{ fontSize: 'var(--fs-13)', fontWeight: 700 }}
           >
-            {editable ? 'اختيار الأقسام' : 'عرض كل الأقسام'}
+            {editable ? tr('اختيار الأقسام') : tr('عرض كل الأقسام')}
           </Link>
         </div>
         <div className="t-panel-b t-row">
@@ -117,12 +127,12 @@ export default function SubscriptionPage() {
       {sub.history.length > 0 ? (
         <section className="t-panel">
           <div className="t-panel-h">
-            <b>السجل</b>
+            <b>{tr('السجل')}</b>
           </div>
           <ul className="t-list">
             {sub.history.map((h, i) => (
               <li key={i} className="t-list-row">
-                <div style={{ flex: 1 }}>{SUBSCRIPTION_ACTION[h.action] ?? h.action}</div>
+                <div style={{ flex: 1 }}>{tr(SUBSCRIPTION_ACTION[h.action] ?? h.action)}</div>
                 <span className="t-faint t-num" style={{ fontSize: 12 }}>
                   {formatDateTime(h.at)}
                 </span>

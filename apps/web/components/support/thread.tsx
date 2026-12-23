@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { formatDateTime } from '../../lib/format';
 import type { TicketDetail } from '../../lib/help/support';
 import { Alert } from '../ui';
+import { tr } from '../../lib/i18n';
 
 /** One ticket's messages with a reply box; both the company and support use it. */
 export function Thread({
@@ -39,10 +40,10 @@ export function Thread({
           <article key={m.id}>
             <b>
               {m.fromSupport === (mine === 'support')
-                ? 'أنت'
+                ? tr('أنت')
                 : m.fromSupport
-                  ? 'دعم Trova'
-                  : 'العميل'}
+                  ? tr('دعم Trova')
+                  : tr('العميل')}
             </b>{' '}
             <span className="t-muted" style={{ fontSize: 12 }}>
               {formatDateTime(m.createdAt)}
@@ -53,7 +54,7 @@ export function Thread({
         <form onSubmit={send} style={{ display: 'grid', gap: 8 }}>
           {error ? <Alert tone="bad" title={error} /> : null}
           <label className="t-label" htmlFor="reply">
-            ردك
+            {tr('ردك')}
           </label>
           <textarea
             id="reply"
@@ -66,11 +67,11 @@ export function Thread({
           />
           <div className="t-row">
             <button type="submit" className="t-btn t-btn-primary" disabled={busy}>
-              إرسال
+              {tr('إرسال')}
             </button>
             {ticket.status !== 'closed' ? (
               <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-                إغلاق التذكرة
+                {tr('إغلاق التذكرة')}
               </button>
             ) : null}
           </div>

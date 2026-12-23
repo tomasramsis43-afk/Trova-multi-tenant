@@ -2,6 +2,7 @@
 import { add, compare, sub } from '@trova/money';
 import { isQty } from '../inventory/common';
 import { total, type OrderDetail, type OrderMaterial, type Tracking } from './data';
+import { tr } from '../../lib/i18n';
 
 export interface Pick {
   lotCode: string;
@@ -74,11 +75,12 @@ export function materialsOf(rows: Row[]) {
       if (empty(p.qty)) continue;
       const lot = r.tracking === 'none' ? '' : p.lotCode.trim();
       const key = `${r.itemId}:${lot}`;
-      if (!isQty(p.qty)) problem ??= `كمية غير صحيحة: ${r.name}`;
-      else if (r.tracking !== 'none' && !lot) problem ??= `اختر التشغيلة: ${r.name}`;
+      if (!isQty(p.qty)) problem ??= tr('كمية غير صحيحة: {name}', { name: r.name });
+      else if (r.tracking !== 'none' && !lot)
+        problem ??= tr('اختر التشغيلة: {name}', { name: r.name });
       else if (r.tracking === 'serial' && compare(p.qty, '1') !== 0) {
-        problem ??= `كمية الرقم التسلسلي 1: ${r.name}`;
-      } else if (seen.has(key)) problem ??= `التشغيلة مكررة: ${r.name}`;
+        problem ??= tr('كمية الرقم التسلسلي 1: {name}', { name: r.name });
+      } else if (seen.has(key)) problem ??= tr('التشغيلة مكررة: {name}', { name: r.name });
       seen.add(key);
       materials.push({ itemId: r.itemId, qty: p.qty, ...(lot ? { lotCode: lot } : {}) });
     }
@@ -103,13 +105,13 @@ export function outputsOf(tracking: Tracking, rows: Output[], serials: string, e
   if (tracking === 'serial') {
     const codes = serialsOf(serials);
     const problem = !codes.length
-      ? 'أدخل الأرقام التسلسلية للمنتج'
+      ? tr('أدخل الأرقام التسلسلية للمنتج')
       : codes.some((c) => c.length > 60)
-        ? 'الرقم التسلسلي أطول من 60 حرفًا'
+        ? tr('الرقم التسلسلي أطول من 60 حرفًا')
         : codes.length > 500
-          ? 'الحد الأقصى 500 رقم تسلسلي في الأمر'
+          ? tr('الحد الأقصى 500 رقم تسلسلي في الأمر')
           : new Set(codes).size !== codes.length
-            ? 'يوجد رقم تسلسلي مكرر'
+            ? tr('يوجد رقم تسلسلي مكرر')
             : null;
     const outputs = codes.map((lotCode) => ({
       qty: '1',
@@ -120,8 +122,8 @@ export function outputsOf(tracking: Tracking, rows: Output[], serials: string, e
   }
   let problem: string | null = null;
   for (const r of rows) {
-    if (!isQty(r.qty)) problem ??= 'أدخل الكمية المنتجة';
-    else if (tracking === 'batch' && !r.lotCode.trim()) problem ??= 'أدخل رقم تشغيلة المنتج';
+    if (!isQty(r.qty)) problem ??= tr('أدخل الكمية المنتجة');
+    else if (tracking === 'batch' && !r.lotCode.trim()) problem ??= tr('أدخل رقم تشغيلة المنتج');
   }
   const outputs = rows.map((r) => ({
     qty: r.qty,

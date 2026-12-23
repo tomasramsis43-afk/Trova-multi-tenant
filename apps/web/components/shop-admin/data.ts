@@ -1,4 +1,5 @@
 import { qtyText } from '../sales/common';
+import { tr } from '../../lib/i18n';
 
 export const SHOP = '/v1/shop';
 
@@ -16,7 +17,7 @@ export const ORDER_STATUS: Record<OrderStatus, { text: string; tone: string }> =
 /** A pickup order is not shipped: it waits at the shop. */
 export const statusOf = (status: OrderStatus, kind?: DeliveryKind) =>
   status === 'shipped' && kind === 'pickup'
-    ? { text: 'جاهز للاستلام', tone: 'is-info' }
+    ? { text: tr('جاهز للاستلام'), tone: 'is-info' }
     : ORDER_STATUS[status];
 
 export const PAYMENT: Record<PaymentMethod, string> = {
@@ -163,9 +164,9 @@ export interface SettingsReply {
 /** A stocked item has no figure until the shop has a warehouse. */
 export const stockText = (p: Pick<Product, 'available' | 'madeToOrder' | 'isStocked'>) =>
   p.madeToOrder
-    ? 'حسب الطلب'
+    ? tr('حسب الطلب')
     : !p.isStocked
-      ? 'متاح دائمًا'
+      ? tr('متاح دائمًا')
       : p.available === null
-        ? 'حدد المستودع'
+        ? tr('حدد المستودع')
         : qtyText(String(p.available));

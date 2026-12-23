@@ -22,6 +22,7 @@ import {
 } from '../purchases/common';
 import { ReverseDialog } from './reverse-dialog';
 import { METHOD, type AssetDetail } from './types';
+import { tr } from '../../lib/i18n';
 
 export function AssetDialog({
   id,
@@ -62,17 +63,19 @@ export function AssetDialog({
   if (reversing && a) {
     return (
       <ReverseDialog
-        title={`عكس استبعاد ${a.name}`}
+        title={tr('عكس استبعاد {name}', { name: a.name })}
         path={`/v1/fixed-assets/assets/${a.id}/reverse-disposal`}
         onClose={() => setReversing(false)}
         onDone={() => {
           setReversing(false);
-          setDone('عاد الأصل إلى الخدمة ورُحّل القيد العكسي.');
+          setDone(tr('عاد الأصل إلى الخدمة ورُحّل القيد العكسي.'));
           loaded.reload();
           onChanged();
         }}
       >
-        يعود الأصل إلى الخدمة بقيد عكسي بنفس تاريخ الاستبعاد، ويُستحق عليه الإهلاك من شهر الاستبعاد.
+        {tr(
+          'يعود الأصل إلى الخدمة بقيد عكسي بنفس تاريخ الاستبعاد، ويُستحق عليه الإهلاك من شهر الاستبعاد.',
+        )}
       </ReverseDialog>
     );
   }
@@ -80,21 +83,21 @@ export function AssetDialog({
   return (
     <Dialog
       wide
-      title={a ? `${a.code} ${a.name}` : 'أصل'}
+      title={a ? `${a.code} ${a.name}` : tr('أصل')}
       onClose={onClose}
       footer={
         <>
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-            إغلاق
+            {tr('إغلاق')}
           </button>
           {a?.status === 'active' && !a.disposal && can(access, 'fixed_assets.assets.dispose') ? (
             <button type="button" className="t-btn t-btn-danger" onClick={() => setDisposing(true)}>
-              استبعاد الأصل
+              {tr('استبعاد الأصل')}
             </button>
           ) : null}
           {a?.status === 'disposed' && can(access, 'fixed_assets.assets.reverse_disposal') ? (
             <button type="button" className="t-btn t-btn-danger" onClick={() => setReversing(true)}>
-              عكس الاستبعاد
+              {tr('عكس الاستبعاد')}
             </button>
           ) : null}
         </>
@@ -106,32 +109,37 @@ export function AssetDialog({
       ) : (
         <>
           <p>
-            {METHOD[a.method]} · {a.monthsDepreciated} من {a.usefulLifeMonths} شهرًا · اقتناء{' '}
-            {formatDate(a.acquisitionDate)} · بداية الإهلاك {formatDate(a.depreciationStart)}
+            {tr(METHOD[a.method])} ·{' '}
+            {tr('{done} من {life} شهرًا', { done: a.monthsDepreciated, life: a.usefulLifeMonths })} ·{' '}
+            {tr('اقتناء {date}', { date: formatDate(a.acquisitionDate) })} ·{' '}
+            {tr('بداية الإهلاك {date}', { date: formatDate(a.depreciationStart) })}
           </p>
           <p>
-            التكلفة <span className="t-num">{money(a.cost, currency)}</span> · الخردة{' '}
-            <span className="t-num">{money(a.salvageValue, currency)}</span> · المتراكم{' '}
-            <span className="t-num">{money(a.accumulated, currency)}</span> · القيمة الدفترية{' '}
+            {tr('التكلفة')} <span className="t-num">{money(a.cost, currency)}</span> ·{' '}
+            {tr('الخردة')} <span className="t-num">{money(a.salvageValue, currency)}</span> ·{' '}
+            {tr('المتراكم')} <span className="t-num">{money(a.accumulated, currency)}</span> ·{' '}
+            {tr('القيمة الدفترية')}{' '}
             <b className="t-num">{money(sub(a.cost, a.accumulated), currency)}</b>
           </p>
           {a.disposal ? (
             <p>
-              {a.disposal.status === 'posted' ? 'استُبعد في ' : 'استبعاد بانتظار الموافقة بتاريخ '}
-              {formatDate(a.disposal.date)} · قيمة البيع{' '}
+              {a.disposal.status === 'posted'
+                ? tr('استُبعد في')
+                : tr('استبعاد بانتظار الموافقة بتاريخ')}{' '}
+              {formatDate(a.disposal.date)} · {tr('قيمة البيع')}{' '}
               <span className="t-num">{money(a.disposal.proceeds, currency)}</span> ·{' '}
               {a.disposal.reason}
             </p>
           ) : null}
           {a.depreciation.length === 0 ? (
-            <p className="t-muted">لم يُسجّل إهلاك لهذا الأصل بعد.</p>
+            <p className="t-muted">{tr('لم يُسجّل إهلاك لهذا الأصل بعد.')}</p>
           ) : (
             <div className="t-tablewrap">
               <table className="t-table">
                 <thead>
                   <tr>
-                    <th>الشهر</th>
-                    <th className="n">الإهلاك</th>
+                    <th>{tr('الشهر')}</th>
+                    <th className="n">{tr('الإهلاك')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -200,8 +208,8 @@ function Disposal({
       );
       onDone(
         r.status === 'posted'
-          ? 'استُبعد الأصل ورُحّل القيد.'
-          : 'أُرسل الاستبعاد للموافقة. يُرحَّل بعد اعتماده.',
+          ? tr('استُبعد الأصل ورُحّل القيد.')
+          : tr('أُرسل الاستبعاد للموافقة. يُرحَّل بعد اعتماده.'),
       );
     } catch (err) {
       setError(errorText(err, ASSETS_ERRORS));
@@ -213,14 +221,14 @@ function Disposal({
   return (
     <Dialog
       wide
-      title={`استبعاد ${asset.name}`}
+      title={tr('استبعاد {name}', { name: asset.name })}
       onClose={onClose}
       footer={
         <DialogButtons
           onClose={onClose}
           onSave={save}
           disabled={busy || !valid}
-          label={confirming ? 'تأكيد الاستبعاد' : 'استبعاد'}
+          label={confirming ? tr('تأكيد الاستبعاد') : tr('استبعاد')}
         />
       }
     >
@@ -230,20 +238,20 @@ function Disposal({
       ) : (
         <div style={grid}>
           <Field
-            label="تاريخ الاستبعاد"
+            label={tr('تاريخ الاستبعاد')}
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
           />
           <Field
-            label="قيمة البيع قبل الضريبة"
+            label={tr('قيمة البيع قبل الضريبة')}
             inputMode="decimal"
             dir="ltr"
             value={proceeds}
             onChange={(e) => setProceeds(e.target.value)}
           />
           <Field
-            label="ضريبة البيع"
+            label={tr('ضريبة البيع')}
             inputMode="decimal"
             dir="ltr"
             value={vat}
@@ -251,7 +259,7 @@ function Disposal({
           />
           {sold ? (
             <SelectField
-              label="حساب التحصيل"
+              label={tr('حساب التحصيل')}
               value={proceedsAccountId}
               onChange={(e) => setProceedsAccountId(e.target.value)}
             >
@@ -259,14 +267,14 @@ function Disposal({
             </SelectField>
           ) : null}
           <SelectField
-            label="حساب الأرباح والخسائر"
+            label={tr('حساب الأرباح والخسائر')}
             value={gainLossAccountId}
             onChange={(e) => setGainLossAccountId(e.target.value)}
           >
             <AccountOptions accounts={accounts.data} types={['revenue', 'expense']} />
           </SelectField>
           <Field
-            label="السبب"
+            label={tr('السبب')}
             maxLength={500}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
@@ -275,11 +283,13 @@ function Disposal({
       )}
       {amounts ? (
         <p role="status">
-          {compare(gain, '0') < 0 ? 'خسارة الاستبعاد ' : 'ربح الاستبعاد '}
+          {compare(gain, '0') < 0 ? tr('خسارة الاستبعاد ') : tr('ربح الاستبعاد ')}
           <b className="t-num">{money(gain.replace('-', ''), currency)}</b>
         </p>
       ) : null}
-      {confirming ? <Alert tone="warn" title="الاستبعاد يُخرج الأصل من الخدمة ويرحّل قيده." /> : null}
+      {confirming ? (
+        <Alert tone="warn" title={tr('الاستبعاد يُخرج الأصل من الخدمة ويرحّل قيده.')} />
+      ) : null}
     </Dialog>
   );
 }

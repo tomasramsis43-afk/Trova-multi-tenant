@@ -7,6 +7,7 @@ import { fieldGrid, Messages, Segments, useAction } from '../sales/common';
 import { CUSTOMERS, customerLabel, useSearchList, type Customer } from '../sales/data';
 import { Dialog, Field, SelectField } from '../ui';
 import { canSell, LEADS, type LeadDetail } from './data';
+import { tr } from '../../lib/i18n';
 
 type Mode = 'new' | 'existing';
 
@@ -72,12 +73,12 @@ export function CustomerDialog({
   return (
     <Dialog
       wide
-      title="عميل الفرصة"
+      title={tr('عميل الفرصة')}
       onClose={onClose}
       footer={
         <>
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-            إلغاء
+            {tr('إلغاء')}
           </button>
           <button
             type="submit"
@@ -85,7 +86,7 @@ export function CustomerDialog({
             className="t-btn t-btn-primary"
             disabled={busy || !valid}
           >
-            {mode === 'new' ? 'إنشاء العميل' : 'ربط العميل'}
+            {mode === 'new' ? tr('إنشاء العميل') : tr('ربط العميل')}
           </button>
         </>
       }
@@ -93,27 +94,27 @@ export function CustomerDialog({
       <Messages error={error} />
       {mayCreate && mayPick ? (
         <Segments<Mode>
-          label="العميل"
+          label={tr('العميل')}
           value={mode}
           onChange={setMode}
           options={[
-            ['new', 'عميل جديد'],
-            ['existing', 'عميل موجود'],
+            ['new', tr('عميل جديد')],
+            ['existing', tr('عميل موجود')],
           ]}
         />
       ) : null}
       <form id="lead-customer-form" onSubmit={save} style={fieldGrid}>
         {mode === 'new' ? (
           <>
-            {input('code', 'رمز العميل', {
+            {input('code', tr('رمز العميل'), {
               dir: 'ltr',
               maxLength: 40,
-              error: form.code && !codeOk ? 'حروف لاتينية وأرقام و . _ - فقط' : null,
+              error: form.code && !codeOk ? tr('حروف لاتينية وأرقام و . _ - فقط') : null,
             })}
-            {input('nameAr', 'الاسم بالعربية', { maxLength: 200 })}
-            {input('nameEn', 'الاسم بالإنجليزية', { maxLength: 200, dir: 'ltr' })}
-            {input('phone', 'الجوال', { maxLength: 40, dir: 'ltr' })}
-            {input('email', 'البريد الإلكتروني', { type: 'email', dir: 'ltr' })}
+            {input('nameAr', tr('الاسم بالعربية'), { maxLength: 200 })}
+            {input('nameEn', tr('الاسم بالإنجليزية'), { maxLength: 200, dir: 'ltr' })}
+            {input('phone', tr('الجوال'), { maxLength: 40, dir: 'ltr' })}
+            {input('email', tr('البريد الإلكتروني'), { type: 'email', dir: 'ltr' })}
           </>
         ) : (
           <PickCustomer value={customerId} onChange={setCustomerId} />
@@ -128,14 +129,14 @@ function PickCustomer({ value, onChange }: { value: string; onChange: (id: strin
   return (
     <>
       <Field
-        label="بحث عن عميل"
-        placeholder="الرمز أو الاسم أو الجوال"
+        label={tr('بحث عن عميل')}
+        placeholder={tr('الرمز أو الاسم أو الجوال')}
         maxLength={100}
         hint={customers.error}
         onChange={(e) => void customers.search(e.target.value)}
       />
-      <SelectField label="العميل" value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">اختر العميل</option>
+      <SelectField label={tr('العميل')} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{tr('اختر العميل')}</option>
         {customers.rows
           .filter((c) => c.isActive)
           .map((c) => (

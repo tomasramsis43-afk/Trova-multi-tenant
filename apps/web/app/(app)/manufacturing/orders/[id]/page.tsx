@@ -29,6 +29,7 @@ import { formatDate } from '../../../../../lib/format';
 import { today } from '../../../../../lib/ledger';
 import { MANUFACTURING_ERRORS } from '../../../../../lib/messages/manufacturing';
 import { can } from '../../../../../lib/nav';
+import { tr } from '../../../../../lib/i18n';
 
 type Asking = 'start' | 'finish' | 'edit' | 'cancel' | 'reverse' | null;
 
@@ -56,11 +57,11 @@ export default function ProductionOrderPage() {
   const issued = o.materials.map(costOf).filter((c): c is string => c !== null);
   const materialCost = o.materialCost ?? (issued.length ? total(issued) : null);
   const summary: [string, string | null][] = [
-    [o.status === 'in_progress' ? 'خامات صُرفت' : 'الخامات', materialCost],
-    [open ? 'أجور مخططة' : 'أجور التصنيع', o.labourCost],
-    [open ? 'مصاريف مخططة' : 'مصاريف التصنيع', o.overheadCost],
-    ['تكلفة الإنتاج', o.productCost],
-    ['تكلفة الوحدة', o.unitCost],
+    [o.status === 'in_progress' ? tr('خامات صُرفت') : tr('الخامات'), materialCost],
+    [open ? tr('أجور مخططة') : tr('أجور التصنيع'), o.labourCost],
+    [open ? tr('مصاريف مخططة') : tr('مصاريف التصنيع'), o.overheadCost],
+    [tr('تكلفة الإنتاج'), o.productCost],
+    [tr('تكلفة الوحدة'), o.unitCost],
   ];
   const shown = summary.filter((s): s is [string, string] => s[1] !== null);
 
@@ -69,7 +70,7 @@ export default function ProductionOrderPage() {
       <div className="t-ph">
         <div>
           <p>
-            <Link href="/manufacturing">أوامر الإنتاج</Link>
+            <Link href="/manufacturing">{tr('أوامر الإنتاج')}</Link>
           </p>
           <h1>{o.item.nameAr}</h1>
           <p className="t-num t-muted">{o.number}</p>
@@ -83,21 +84,21 @@ export default function ProductionOrderPage() {
                 className="t-btn t-btn-primary"
                 onClick={() => setAsking('start')}
               >
-                بدء الإنتاج
+                {tr('بدء الإنتاج', undefined, 'do')}
               </button>
               <button
                 type="button"
                 className="t-btn t-btn-secondary"
                 onClick={() => setAsking('finish')}
               >
-                إنتاج وإنهاء مباشرة
+                {tr('إنتاج وإنهاء مباشرة')}
               </button>
               <button
                 type="button"
                 className="t-btn t-btn-secondary"
                 onClick={() => setAsking('edit')}
               >
-                تعديل
+                {tr('تعديل')}
               </button>
             </>
           ) : null}
@@ -107,7 +108,7 @@ export default function ProductionOrderPage() {
               className="t-btn t-btn-primary"
               onClick={() => setAsking('finish')}
             >
-              إنهاء الإنتاج
+              {tr('إنهاء الإنتاج', undefined, 'do')}
             </button>
           ) : null}
           {manage && open ? (
@@ -116,7 +117,7 @@ export default function ProductionOrderPage() {
               className="t-btn t-btn-danger-quiet"
               onClick={() => setAsking('cancel')}
             >
-              إلغاء الأمر
+              {tr('إلغاء الأمر')}
             </button>
           ) : null}
           {may('orders.reverse') && o.status === 'done' ? (
@@ -125,7 +126,7 @@ export default function ProductionOrderPage() {
               className="t-btn t-btn-danger-quiet"
               onClick={() => setAsking('reverse')}
             >
-              عكس
+              {tr('عكس')}
             </button>
           ) : null}
         </div>
@@ -136,50 +137,55 @@ export default function ProductionOrderPage() {
           tone="info"
           title={
             o.status === 'reversed'
-              ? `عُكس بتاريخ ${formatDate(o.reversedOn)}: ${o.closeReason}`
-              : `سبب الإلغاء: ${o.closeReason}`
+              ? tr('عُكس بتاريخ {reversedOn}: {closeReason}', {
+                  reversedOn: formatDate(o.reversedOn),
+                  closeReason: o.closeReason,
+                })
+              : tr('سبب الإلغاء: {closeReason}', { closeReason: o.closeReason })
           }
         />
       ) : null}
 
       <section className="t-panel">
         <dl className="t-facts t-panel-b">
-          <Fact label="الكمية المطلوبة">
+          <Fact label={tr('الكمية المطلوبة')}>
             <span className="t-num">{qty(o.plannedQty)}</span> {o.item.baseUnit}
           </Fact>
           {o.producedQty !== null ? (
-            <Fact label="الكمية المنتجة">
+            <Fact label={tr('الكمية المنتجة')}>
               <span className="t-num">{qty(o.producedQty)}</span> {o.item.baseUnit}
-              {/[1-9]/.test(o.scrapQty) ? ` · تالف ${qty(o.scrapQty)}` : ''}
+              {/[1-9]/.test(o.scrapQty)
+                ? tr(' · تالف {scrapQty}', { scrapQty: qty(o.scrapQty) })
+                : ''}
             </Fact>
           ) : null}
-          <Fact label="التاريخ المخطط">{formatDate(o.plannedDate)}</Fact>
-          {o.startedOn ? <Fact label="بدأ في">{formatDate(o.startedOn)}</Fact> : null}
-          {o.finishedOn ? <Fact label="انتهى في">{formatDate(o.finishedOn)}</Fact> : null}
-          <Fact label="مستودع الخامات">{o.warehouse.name}</Fact>
-          <Fact label="مستودع المنتج">{o.outputWarehouse.name}</Fact>
-          {o.notes ? <Fact label="ملاحظات">{o.notes}</Fact> : null}
+          <Fact label={tr('التاريخ المخطط')}>{formatDate(o.plannedDate)}</Fact>
+          {o.startedOn ? <Fact label={tr('بدأ في')}>{formatDate(o.startedOn)}</Fact> : null}
+          {o.finishedOn ? <Fact label={tr('انتهى في')}>{formatDate(o.finishedOn)}</Fact> : null}
+          <Fact label={tr('مستودع الخامات')}>{o.warehouse.name}</Fact>
+          <Fact label={tr('مستودع المنتج')}>{o.outputWarehouse.name}</Fact>
+          {o.notes ? <Fact label={tr('ملاحظات')}>{o.notes}</Fact> : null}
         </dl>
       </section>
 
-      <section className="t-panel" aria-label="الخامات">
+      <section className="t-panel" aria-label={tr('الخامات')}>
         <div className="t-panel-h">
-          <h2>الخامات</h2>
+          <h2>{tr('الخامات')}</h2>
         </div>
         <div className="t-tablewrap">
           <table className="t-table">
             <thead>
               <tr>
-                <th>المادة</th>
-                <th className="n">المخطط</th>
+                <th>{tr('المادة')}</th>
+                <th className="n">{tr('المخطط')}</th>
                 {open ? (
                   <>
-                    <th className="n">المتاح</th>
-                    <th className="n">الناقص</th>
+                    <th className="n">{tr('المتاح')}</th>
+                    <th className="n">{tr('الناقص')}</th>
                   </>
                 ) : null}
-                <th className="n">المستهلك</th>
-                {costs ? <th className="n">التكلفة</th> : null}
+                <th className="n">{tr('المستهلك')}</th>
+                {costs ? <th className="n">{tr('التكلفة')}</th> : null}
               </tr>
             </thead>
             <tbody>
@@ -192,7 +198,7 @@ export default function ProductionOrderPage() {
                       {m.nameAr} <span className="t-muted">({m.baseUnit})</span>
                       {lots.length ? (
                         <span className="t-muted" style={{ display: 'block' }}>
-                          {lots.map((c) => `${c.lotCode}: ${qty(c.qty)}`).join('، ')}
+                          {lots.map((c) => `${c.lotCode}: ${qty(c.qty)}`).join(tr('، '))}
                         </span>
                       ) : null}
                     </td>
@@ -222,18 +228,18 @@ export default function ProductionOrderPage() {
       </section>
 
       {o.outputs.length ? (
-        <section className="t-panel" aria-label="المنتج التام">
+        <section className="t-panel" aria-label={tr('المنتج التام')}>
           <div className="t-panel-h">
-            <h2>المنتج التام</h2>
+            <h2>{tr('المنتج التام')}</h2>
           </div>
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>التشغيلة</th>
-                  <th>الانتهاء</th>
-                  <th className="n">الكمية</th>
-                  {costs ? <th className="n">التكلفة</th> : null}
+                  <th>{tr('التشغيلة')}</th>
+                  <th>{tr('الانتهاء')}</th>
+                  <th className="n">{tr('الكمية')}</th>
+                  {costs ? <th className="n">{tr('التكلفة')}</th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -256,9 +262,9 @@ export default function ProductionOrderPage() {
       ) : null}
 
       {shown.length ? (
-        <section className="t-panel" aria-label="ملخص التكلفة">
+        <section className="t-panel" aria-label={tr('ملخص التكلفة')}>
           <div className="t-panel-h">
-            <h2>ملخص التكلفة</h2>
+            <h2>{tr('ملخص التكلفة')}</h2>
           </div>
           <dl className="t-facts t-panel-b">
             {shown.map(([label, value]) => (
@@ -271,9 +277,9 @@ export default function ProductionOrderPage() {
       ) : null}
 
       {journal && o.entries.length ? (
-        <section className="t-panel" aria-label="القيود">
+        <section className="t-panel" aria-label={tr('القيود')}>
           <div className="t-panel-h">
-            <h2>القيود</h2>
+            <h2>{tr('القيود')}</h2>
           </div>
           <div className="t-panel-b t-row">
             {o.entries.map((e) => (
@@ -332,13 +338,13 @@ function CloseDialog({
 
   return (
     <Dialog
-      title={reverse ? 'عكس أمر الإنتاج' : 'إلغاء أمر الإنتاج'}
+      title={reverse ? tr('عكس أمر الإنتاج') : tr('إلغاء أمر الإنتاج')}
       onClose={onClose}
       footer={
         <DialogButtons
           onClose={onClose}
           disabled={busy || !valid}
-          label={reverse ? 'تأكيد العكس' : 'تأكيد الإلغاء'}
+          label={reverse ? tr('تأكيد العكس') : tr('تأكيد الإلغاء')}
           onSave={() =>
             void save(async () => {
               await api(`${MFG}/orders/${order.id}/${mode}`, {
@@ -357,15 +363,15 @@ function CloseDialog({
     >
       <p>
         {reverse
-          ? 'يخرج المنتج التام من المخزون وترجع الخامات إليه بتكلفتها، ويُرحَّل قيد عكسي.'
+          ? tr('يخرج المنتج التام من المخزون وترجع الخامات إليه بتكلفتها، ويُرحَّل قيد عكسي.')
           : order.status === 'in_progress'
-            ? 'ترجع الخامات المصروفة كلها إلى المخزون.'
-            : 'لم تخرج أي خامات بعد. يبقى الأمر في السجل ملغى.'}
+            ? tr('ترجع الخامات المصروفة كلها إلى المخزون.')
+            : tr('لم تخرج أي خامات بعد. يبقى الأمر في السجل ملغى.')}
       </p>
       <FailureAlert failure={failure} />
       {reverse ? (
         <Field
-          label="تاريخ العكس"
+          label={tr('تاريخ العكس')}
           type="date"
           min={finished}
           max={today()}
@@ -374,7 +380,7 @@ function CloseDialog({
         />
       ) : null}
       <Field
-        label={reverse ? 'سبب العكس' : 'السبب (اختياري)'}
+        label={reverse ? tr('سبب العكس') : tr('السبب (اختياري)')}
         maxLength={500}
         value={reason}
         onChange={(e) => setReason(e.target.value)}

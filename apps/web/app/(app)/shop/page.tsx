@@ -15,6 +15,7 @@ import {
 import { Alert, Empty, Loading } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { formatDateTime } from '../../../lib/format';
+import { tr } from '../../../lib/i18n';
 
 const TABS: ('' | OrderStatus)[] = ['', 'new', 'accepted', 'shipped', 'delivered', 'cancelled'];
 
@@ -55,8 +56,8 @@ export default function ShopOrdersPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>طلبات المتجر</h1>
-          <p>تتحدّث القائمة تلقائيًا.</p>
+          <h1>{tr('طلبات المتجر')}</h1>
+          <p>{tr('تتحدّث القائمة تلقائيًا.')}</p>
         </div>
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
@@ -64,12 +65,12 @@ export default function ShopOrdersPage() {
       <div className="t-row">
         <div style={{ maxWidth: '100%', overflowX: 'auto' }}>
           <Segments<'' | OrderStatus>
-            label="الحالة"
+            label={tr('الحالة')}
             value={status}
             onChange={setStatus}
             options={TABS.map((s) => [
               s,
-              `${s ? ORDER_STATUS[s].text : 'الكل'}${data ? ` (${count(s)})` : ''}`,
+              `${s ? tr(ORDER_STATUS[s].text) : tr('الكل')}${data ? ` (${count(s)})` : ''}`,
             ])}
           />
         </div>
@@ -77,8 +78,8 @@ export default function ShopOrdersPage() {
           className="t-input"
           style={{ maxWidth: 260 }}
           type="search"
-          aria-label="بحث برقم الطلب أو الاسم أو الجوال"
-          placeholder="رقم الطلب أو الاسم أو الجوال"
+          aria-label={tr('بحث برقم الطلب أو الاسم أو الجوال')}
+          placeholder={tr('رقم الطلب أو الاسم أو الجوال')}
           value={input}
           onChange={(e) => setInput(e.target.value)}
         />
@@ -94,34 +95,36 @@ export default function ShopOrdersPage() {
               <table className="t-table">
                 <thead>
                   <tr>
-                    <th>الطلب</th>
-                    <th>العميل</th>
-                    <th>التوصيل</th>
-                    <th>الدفع</th>
-                    <th className="n">الأصناف</th>
-                    <th className="n">الإجمالي ({currency})</th>
-                    <th>الحالة</th>
-                    <th>التاريخ</th>
+                    <th>{tr('الطلب')}</th>
+                    <th>{tr('العميل')}</th>
+                    <th>{tr('التوصيل')}</th>
+                    <th>{tr('الدفع')}</th>
+                    <th className="n">{tr('الأصناف')}</th>
+                    <th className="n">{tr('الإجمالي ({currency})', { currency })}</th>
+                    <th>{tr('الحالة')}</th>
+                    <th>{tr('التاريخ')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((o) => (
                     <tr key={o.id}>
                       <td>
-                        <Link href={`/shop/orders/${o.id}`}>طلب {o.number}</Link>
+                        <Link href={`/shop/orders/${o.id}`}>
+                          {tr('طلب {number}', { number: o.number })}
+                        </Link>
                       </td>
                       <td>
                         {o.customerName}
                         <br />
                         <span className="t-muted web-url">{o.phone}</span>
                       </td>
-                      <td>{[o.deliveryName, o.city].filter(Boolean).join('، ')}</td>
-                      <td>{PAYMENT[o.paymentMethod]}</td>
+                      <td>{[o.deliveryName, o.city].filter(Boolean).join(tr('، '))}</td>
+                      <td>{tr(PAYMENT[o.paymentMethod])}</td>
                       <td className="n t-num">{o.itemsCount}</td>
                       <td className="n t-num">{money(o.total)}</td>
                       <td>
                         <span className={`t-badge ${ORDER_STATUS[o.status].tone}`}>
-                          {ORDER_STATUS[o.status].text}
+                          {tr(ORDER_STATUS[o.status].text)}
                         </span>
                       </td>
                       <td className="t-num">{formatDateTime(o.createdAt)}</td>
@@ -131,8 +134,8 @@ export default function ShopOrdersPage() {
               </table>
             </div>
           ) : (
-            <Empty title="لا توجد طلبات" icon="info">
-              تظهر هنا طلبات الزوار من متجرك.
+            <Empty title={tr('لا توجد طلبات', undefined, 'shop')} icon="info">
+              {tr('تظهر هنا طلبات الزوار من متجرك.')}
             </Empty>
           )}
           {next ? (
@@ -154,7 +157,7 @@ export default function ShopOrdersPage() {
                   })
                 }
               >
-                طلبات أقدم
+                {tr('طلبات أقدم')}
               </button>
             </div>
           ) : null}

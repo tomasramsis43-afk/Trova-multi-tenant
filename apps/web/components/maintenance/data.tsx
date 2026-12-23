@@ -11,6 +11,7 @@ import { formatQty } from '../inventory/common';
 import { errorText, money, StatusBadge } from '../purchases/common';
 import { Alert } from '../ui';
 import type { Unit } from './format';
+import { tr } from '../../lib/i18n';
 
 export const MNT = '/v1/maintenance';
 
@@ -169,9 +170,9 @@ export function failureOf(err: unknown, names?: Map<string, string>): Failure {
   let text = errorText(err, MAINTENANCE_ERRORS);
   if (err instanceof ApiError && code === 'INSUFFICIENT_STOCK') {
     const name = names?.get(String(err.details.itemId));
-    if (name) text += ` الصنف: ${name}.`;
+    if (name) text += tr(' الصنف: {name}.', { name });
     if (typeof err.details.available === 'string') {
-      text += ` المتاح: ${formatQty(err.details.available)}`;
+      text += tr(' المتاح: {available}', { available: formatQty(err.details.available) });
     }
   }
   return { code, text };
@@ -203,7 +204,7 @@ export function FailureAlert({ failure }: { failure: Failure | null }) {
   return (
     <Alert tone="bad" title={failure.text}>
       {failure.code === 'MAINT_ACCOUNT_MISSING' && may('settings.manage') ? (
-        <Link href="/maintenance/settings">افتح حساب الصيانة</Link>
+        <Link href="/maintenance/settings">{tr('افتح حساب الصيانة')}</Link>
       ) : null}
     </Alert>
   );
@@ -236,7 +237,7 @@ export function PeopleOptions({
     current && !people.some((p) => p.userId === current.userId) ? [current, ...people] : people;
   return (
     <>
-      <option value="">بدون تحديد</option>
+      <option value="">{tr('بدون تحديد')}</option>
       {all.map((p) => (
         <option key={p.userId} value={p.userId}>
           {p.email}
@@ -258,10 +259,12 @@ export function Fact({ label, children }: { label: string; children: React.React
 export function OrderBadges({ order }: { order: OrderRow }) {
   return (
     <>
-      {order.urgent && isOpen(order.status) ? <span className="t-badge is-bad">عاجل</span> : null}
-      {order.overdue ? <span className="t-badge is-warn">متأخر</span> : null}
-      {order.isDown ? <span className="t-badge is-bad">المعدة متوقفة</span> : null}
-      {order.kind === 'preventive' ? <span className="t-badge">دورية</span> : null}
+      {order.urgent && isOpen(order.status) ? (
+        <span className="t-badge is-bad">{tr('عاجل')}</span>
+      ) : null}
+      {order.overdue ? <span className="t-badge is-warn">{tr('متأخر')}</span> : null}
+      {order.isDown ? <span className="t-badge is-bad">{tr('المعدة متوقفة')}</span> : null}
+      {order.kind === 'preventive' ? <span className="t-badge">{tr('دورية')}</span> : null}
       <StatusBadge status={order.status} of={ORDER_STATUS} />
     </>
   );
@@ -289,7 +292,7 @@ export function OrderList({
                 {r.dueDate ? (
                   <>
                     {' '}
-                    · الاستحقاق <span className="t-num">{formatDate(r.dueDate)}</span>
+                    {tr('· الاستحقاق')} <span className="t-num">{formatDate(r.dueDate)}</span>
                   </>
                 ) : null}
               </span>

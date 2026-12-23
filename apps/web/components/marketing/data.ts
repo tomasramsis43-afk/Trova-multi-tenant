@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 export const MKT = '/v1/marketing';
 
 export type Channel = 'email' | 'whatsapp';
@@ -64,7 +65,10 @@ export const PAUSE_REASON: Record<string, string> = {
 };
 
 export function audienceText(a: Audience): string {
-  if (a.source === 'customers') return 'كل العملاء النشطين';
-  const status = { open: ' المفتوحة', won: ' الرابحة', lost: ' الخاسرة' };
-  return `فرص البيع${a.status ? status[a.status] : ''}${a.leadSource ? ` من «${a.leadSource}»` : ''}`;
+  if (a.source === 'customers') return tr('كل العملاء النشطين');
+  const status = { open: tr(' المفتوحة'), won: tr(' الرابحة'), lost: tr(' الخاسرة') };
+  return tr('فرص البيع{value}{value2}', {
+    value: a.status ? status[a.status] : '',
+    value2: a.leadSource ? tr(' من «{leadSource}»', { leadSource: a.leadSource }) : '',
+  });
 }

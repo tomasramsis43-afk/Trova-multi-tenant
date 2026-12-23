@@ -2,6 +2,7 @@
 
 import { useSession } from '../../lib/session';
 import { Field } from '../ui';
+import { tr } from '../../lib/i18n';
 
 export interface AddressForm {
   street: string;
@@ -60,7 +61,7 @@ export function AddressFields({
       {FIELDS.map(([key, label, max, digits]) => (
         <Field
           key={key}
-          label={names[key] ?? label}
+          label={tr(names[key] ?? label)}
           value={value[key]}
           maxLength={max}
           disabled={disabled}

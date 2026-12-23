@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import type { CartItem, CatalogItem } from './cart';
 import { isTracked } from './cart';
 import { MAX_LINES } from './config';
@@ -139,16 +140,29 @@ export function agrees(cart: CartItem[], link: OrderLink): boolean {
   );
 }
 
-export const tableLabel = (name: string) => (name.startsWith('طاولة') ? name : `طاولة ${name}`);
+export const tableLabel = (name: string) => (name.startsWith('طاولة') ? name : `طاولة ${name}`); // i18n-ignore
 
 export function orderPlace(o: { kind: TillOrder['kind']; tableName: string | null }): string {
-  if (o.kind === 'takeaway') return 'سفري';
-  if (o.kind === 'delivery') return 'توصيل';
-  return o.tableName ? tableLabel(o.tableName) : 'داخل المطعم';
+  if (o.kind === 'takeaway') return 'سفري'; // i18n-ignore
+  if (o.kind === 'delivery') return 'توصيل'; // i18n-ignore
+  return o.tableName ? tableLabel(o.tableName) : 'داخل المطعم'; // i18n-ignore
 }
 
 export const orderTitle = (o: {
   number: number;
   kind: TillOrder['kind'];
   tableName: string | null;
-}) => `طلب ${o.number}، ${orderPlace(o)}`;
+}) => `طلب ${o.number}، ${orderPlace(o)}`; // i18n-ignore
+
+// The functions above feed what is stored and printed, which stays Arabic. These are for the screen.
+export const tableLabelText = (name: string) =>
+  name.startsWith('طاولة') ? name : tr('طاولة {name}', { name }); // i18n-ignore
+
+export function orderPlaceText(o: Parameters<typeof orderPlace>[0]): string {
+  if (o.kind === 'takeaway') return tr('سفري');
+  if (o.kind === 'delivery') return tr('توصيل');
+  return o.tableName ? tableLabelText(o.tableName) : tr('داخل المطعم');
+}
+
+export const orderTitleText = (o: Parameters<typeof orderTitle>[0]) =>
+  tr('طلب {number}، {place}', { number: o.number, place: orderPlaceText(o) });

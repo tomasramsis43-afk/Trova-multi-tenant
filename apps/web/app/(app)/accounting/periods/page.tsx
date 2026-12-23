@@ -9,6 +9,7 @@ import { PERIOD_STATUS } from '../../../../lib/labels';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import type { Account, FiscalPeriod, FiscalYear } from '../../../../lib/types';
+import { tr, nameOf } from '../../../../lib/i18n';
 
 function dayAfter(date: string): string {
   const d = new Date(`${date}T00:00:00Z`);
@@ -84,7 +85,7 @@ export default function PeriodsPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>السنوات والفترات</h1>
+          <h1>{tr('السنوات والفترات')}</h1>
         </div>
         {manage && years && years.length > 0 ? (
           <div className="t-row t-push">
@@ -94,7 +95,7 @@ export default function PeriodsPage() {
               onClick={addYear}
               disabled={busy}
             >
-              إضافة السنة التالية
+              {tr('إضافة السنة التالية')}
             </button>
           </div>
         ) : null}
@@ -104,7 +105,7 @@ export default function PeriodsPage() {
         <Loading />
       ) : years.length === 0 ? (
         <section className="t-panel">
-          <Empty title="لا توجد سنوات مالية" icon="info" />
+          <Empty title={tr('لا توجد سنوات مالية')} icon="info" />
         </section>
       ) : (
         years.map((y) => {
@@ -114,7 +115,10 @@ export default function PeriodsPage() {
               <div className="t-panel-h">
                 <b>{y.name}</b>
                 <span className="t-muted t-num">
-                  {formatDate(y.startDate)} إلى {formatDate(y.endDate)}
+                  {tr('{from} إلى {to}', {
+                    from: formatDate(y.startDate),
+                    to: formatDate(y.endDate),
+                  })}
                 </span>
                 {manage && allClosed ? (
                   <div className="t-row t-push">
@@ -127,7 +131,7 @@ export default function PeriodsPage() {
                       }}
                       disabled={busy}
                     >
-                      إقفال السنة
+                      {tr('إقفال السنة')}
                     </button>
                   </div>
                 ) : null}
@@ -136,10 +140,10 @@ export default function PeriodsPage() {
                 <table className="t-table">
                   <thead>
                     <tr>
-                      <th>الفترة</th>
-                      <th>من</th>
-                      <th>إلى</th>
-                      <th>الحالة</th>
+                      <th>{tr('الفترة')}</th>
+                      <th>{tr('من')}</th>
+                      <th>{tr('إلى')}</th>
+                      <th>{tr('الحالة')}</th>
                       {manage ? <th /> : null}
                     </tr>
                   </thead>
@@ -151,7 +155,7 @@ export default function PeriodsPage() {
                         <td className="t-num">{formatDate(p.endDate)}</td>
                         <td>
                           <span className={`t-badge ${PERIOD_STATUS[p.status].tone}`}>
-                            {PERIOD_STATUS[p.status].text}
+                            {tr(PERIOD_STATUS[p.status].text)}
                           </span>
                         </td>
                         {manage ? (
@@ -164,7 +168,7 @@ export default function PeriodsPage() {
                                   disabled={busy}
                                   onClick={() => setStatus(p, 'open')}
                                 >
-                                  إعادة فتح
+                                  {tr('إعادة فتح')}
                                 </button>
                               ) : null}
                               {p.status === 'open' ? (
@@ -174,7 +178,7 @@ export default function PeriodsPage() {
                                   disabled={busy}
                                   onClick={() => setStatus(p, 'soft_closed')}
                                 >
-                                  إقفال مؤقت
+                                  {tr('إقفال مؤقت')}
                                 </button>
                               ) : null}
                               {p.status !== 'closed' ? (
@@ -184,7 +188,7 @@ export default function PeriodsPage() {
                                   disabled={busy}
                                   onClick={() => setStatus(p, 'closed')}
                                 >
-                                  إقفال
+                                  {tr('إقفال', undefined, 'action')}
                                 </button>
                               ) : null}
                             </div>
@@ -201,12 +205,12 @@ export default function PeriodsPage() {
       )}
       {closing ? (
         <Dialog
-          title={`إقفال ${closing.name}`}
+          title={tr('إقفال {name}', { name: closing.name })}
           onClose={() => setClosing(null)}
           footer={
             <>
               <button type="button" className="t-btn t-btn-ghost" onClick={() => setClosing(null)}>
-                إلغاء
+                {tr('إلغاء')}
               </button>
               <button
                 type="button"
@@ -214,19 +218,19 @@ export default function PeriodsPage() {
                 onClick={closeYear}
                 disabled={!retained}
               >
-                إقفال السنة
+                {tr('إقفال السنة')}
               </button>
             </>
           }
         >
           <SelectField
-            label="حساب الأرباح المبقاة"
+            label={tr('حساب الأرباح المبقاة')}
             value={retained}
             onChange={(e) => setRetained(e.target.value)}
           >
             {equity.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.code} {a.nameAr}
+                {a.code} {nameOf(a)}
               </option>
             ))}
           </SelectField>

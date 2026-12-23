@@ -103,14 +103,21 @@ export function printed(
   const accepted = e.status === 'cleared' || e.status === 'reported';
   const ready = accepted || (e.simplified && (e.status === 'signed' || e.status === 'failed'));
   if (!ready) {
-    return { ...plain, warning: 'الفاتورة الإلكترونية لم تكتمل بعد. لا تُسلَّم هذه النسخة للعميل.' };
+    return {
+      ...plain,
+      warning: 'الفاتورة الإلكترونية لم تكتمل بعد. لا تُسلَّم هذه النسخة للعميل.', // i18n-ignore
+    };
   }
   const name = {
-    invoice: 'فاتورة ضريبية',
-    'credit-note': 'إشعار دائن لفاتورة ضريبية',
-    'debit-note': 'إشعار مدين لفاتورة ضريبية',
+    invoice: 'فاتورة ضريبية', // i18n-ignore
+    'credit-note': 'إشعار دائن لفاتورة ضريبية', // i18n-ignore
+    'debit-note': 'إشعار مدين لفاتورة ضريبية', // i18n-ignore
   }[kind];
-  return { title: e.simplified ? `${name} مبسطة` : name, qr: e.qr, warning: null };
+  return {
+    title: e.simplified ? `${name} مبسطة` /* i18n-ignore: printed */ : name,
+    qr: e.qr,
+    warning: null,
+  };
 }
 
 /** For a private buyer in Egypt. */

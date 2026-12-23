@@ -30,6 +30,7 @@ import { api } from '../../../../lib/api';
 import { formatDate } from '../../../../lib/format';
 import { today } from '../../../../lib/ledger';
 import { PAYROLL_WORDING } from '../../../../lib/messages/hr';
+import { tr, trx } from '../../../../lib/i18n';
 
 export default function EmployeePage() {
   const { id } = useParams<{ id: string }>();
@@ -58,14 +59,14 @@ export default function EmployeePage() {
       <div className="t-ph">
         <div>
           <p>
-            <Link href="/hr">الموظفون</Link>
+            <Link href="/hr">{tr('الموظفون')}</Link>
           </p>
           <h1>{e.nameAr}</h1>
         </div>
         <div className="t-row t-push">
           {may('payroll.runs.view') ? (
             <Link href={`/payroll/employees/${id}`} className="t-btn t-btn-secondary">
-              الأجر والسلف
+              {tr('الأجر والسلف')}
             </Link>
           ) : null}
           {manage ? (
@@ -75,7 +76,7 @@ export default function EmployeePage() {
                 className="t-btn t-btn-secondary"
                 onClick={() => setAsking('edit')}
               >
-                تعديل
+                {tr('تعديل')}
               </button>
               {e.endDate ? (
                 <button
@@ -88,7 +89,7 @@ export default function EmployeePage() {
                     })
                   }
                 >
-                  التراجع عن إنهاء الخدمة
+                  {tr('التراجع عن إنهاء الخدمة')}
                 </button>
               ) : (
                 <button
@@ -96,7 +97,7 @@ export default function EmployeePage() {
                   className="t-btn t-btn-danger-quiet"
                   onClick={() => setAsking('end')}
                 >
-                  إنهاء الخدمة
+                  {tr('إنهاء الخدمة')}
                 </button>
               )}
             </>
@@ -107,59 +108,64 @@ export default function EmployeePage() {
       {e.endDate ? (
         <Alert
           tone="warn"
-          title={`آخر يوم عمل ${formatDate(e.endDate)}، السبب: ${END_REASON[e.endReason!]}.`}
+          title={tr('آخر يوم عمل {date}، السبب: {reason}.', {
+            date: formatDate(e.endDate),
+            reason: tr(END_REASON[e.endReason!]),
+          })}
         >
           {may('payroll.runs.manage')
-            ? 'أنشئ التصفية النهائية من صفحة الأجر والسلف.'
-            : 'التصفية النهائية تصدر من قسم الرواتب.'}
+            ? tr('أنشئ التصفية النهائية من صفحة الأجر والسلف.')
+            : tr('التصفية النهائية تصدر من قسم الرواتب.')}
         </Alert>
       ) : null}
       <div className="t-leadpage">
         <section className="t-panel" aria-labelledby="h-leaves">
           <div className="t-panel-h">
-            <h2 id="h-leaves">الإجازات</h2>
+            <h2 id="h-leaves">{tr('الإجازات')}</h2>
             {manage ? (
               <button
                 type="button"
                 className="t-btn t-btn-secondary t-btn-sm t-push"
                 onClick={() => setAsking('leave')}
               >
-                تسجيل إجازة
+                {tr('تسجيل إجازة', undefined, 'action')}
               </button>
             ) : null}
           </div>
           {e.leaves.length === 0 ? (
-            <Empty title="لا توجد إجازات مسجلة" icon="info" />
+            <Empty title={tr('لا توجد إجازات مسجلة')} icon="info" />
           ) : (
             <div className="t-tablewrap">
               <table className="t-table">
                 <thead>
                   <tr>
-                    <th>النوع</th>
-                    <th>المدة</th>
-                    <th className="n">الأيام</th>
-                    <th>الأجر</th>
-                    <th>ملاحظة</th>
-                    {manage ? <th aria-label="إجراءات" /> : null}
+                    <th>{tr('النوع')}</th>
+                    <th>{tr('المدة')}</th>
+                    <th className="n">{tr('الأيام')}</th>
+                    <th>{tr('الأجر')}</th>
+                    <th>{tr('ملاحظة')}</th>
+                    {manage ? <th aria-label={tr('إجراءات')} /> : null}
                   </tr>
                 </thead>
                 <tbody>
                   {e.leaves.map((l) => (
                     <tr key={l.id}>
-                      <td>{LEAVE_TYPE[l.type]}</td>
+                      <td>{tr(LEAVE_TYPE[l.type])}</td>
                       <td>{span(l.startDate, l.endDate)}</td>
                       <td className="n t-num">{l.days}</td>
-                      <td>{l.payPercent === null ? 'حسب النظام' : `${l.payPercent}%`}</td>
+                      <td>{l.payPercent === null ? tr('حسب النظام') : `${l.payPercent}%`}</td>
                       <td>{l.notes ?? ''}</td>
                       {manage ? (
                         <td className="n">
                           <button
                             type="button"
                             className="t-btn t-btn-ghost t-btn-sm"
-                            aria-label={`حذف إجازة ${span(l.startDate, l.endDate)}`}
+                            aria-label={tr('حذف إجازة {span}', {
+                              span: span(l.startDate, l.endDate),
+                            })}
                             onClick={() => setAsking(l)}
                           >
-                            حذف
+                            {tr('حذف')}
                           </button>
                         </td>
                       ) : null}
@@ -173,39 +179,45 @@ export default function EmployeePage() {
         <div className="t-leadside">
           <section className="t-panel" aria-labelledby="h-facts">
             <div className="t-panel-h">
-              <h2 id="h-facts">البيانات</h2>
+              <h2 id="h-facts">{tr('البيانات')}</h2>
             </div>
             <Facts
               facts={[
-                ['رقم الموظف', <span className="t-num">{e.code}</span>],
+                [tr('رقم الموظف'), <span className="t-num">{e.code}</span>],
                 [
-                  'رصيد الإجازات',
+                  tr('رصيد الإجازات'),
                   <b>
-                    <span className="t-num">{e.leaveBalance}</span> يوم
+                    {trx(
+                      '{days} يوم',
+                      { days: <span className="t-num">{e.leaveBalance}</span> },
+                      Number(e.leaveBalance) === 1 ? 'one' : undefined,
+                    )}
                   </b>,
                 ],
-                ['المسمى الوظيفي', e.jobTitle],
-                ['القسم', e.department],
-                ['الفرع', branchName(e.branchId)],
-                ['التعيين', <span className="t-num">{formatDate(e.hireDate)}</span>],
+                [tr('المسمى الوظيفي'), e.jobTitle],
+                [tr('القسم'), e.department],
+                [tr('الفرع'), branchName(e.branchId)],
+                [tr('التعيين'), <span className="t-num">{formatDate(e.hireDate)}</span>],
                 [
-                  'العقد',
+                  tr('العقد'),
                   e.contractType === 'open'
-                    ? 'غير محدد المدة'
-                    : `محدد المدة${e.contractEnd ? ` حتى ${formatDate(e.contractEnd)}` : ''}`,
+                    ? tr('غير محدد المدة')
+                    : e.contractEnd
+                      ? tr('محدد المدة حتى {date}', { date: formatDate(e.contractEnd) })
+                      : tr('محدد المدة'),
                 ],
-                ['الهوية', e.nationalId],
-                ['الجنسية', e.nationality],
-                ['الميلاد', formatDate(e.birthDate)],
+                [tr('الهوية'), e.nationalId],
+                [tr('الجنسية'), e.nationality],
+                [tr('الميلاد'), formatDate(e.birthDate)],
                 [
-                  'الجوال',
+                  tr('الجوال'),
                   e.phone ? (
                     <a className="t-num" href={`tel:${e.phone.replace(/[^\d+]/g, '')}`}>
                       {e.phone}
                     </a>
                   ) : null,
                 ],
-                ['البريد', e.email ? <a href={`mailto:${e.email}`}>{e.email}</a> : null],
+                [tr('البريد'), e.email ? <a href={`mailto:${e.email}`}>{e.email}</a> : null],
               ]}
             />
             {e.notes ? (
@@ -220,7 +232,7 @@ export default function EmployeePage() {
                   className="t-btn t-btn-ghost t-btn-sm"
                   onClick={() => setAsking('delete')}
                 >
-                  حذف الموظف
+                  {tr('حذف الموظف')}
                 </button>
               </div>
             ) : null}
@@ -236,8 +248,8 @@ export default function EmployeePage() {
       ) : asking === 'delete' ? (
         <ConfirmDialog
           danger
-          title="حذف الموظف"
-          confirm="حذف"
+          title={tr('حذف الموظف')}
+          confirm={tr('حذف')}
           busy={busy}
           onClose={() => setAsking(null)}
           onConfirm={() =>
@@ -247,14 +259,16 @@ export default function EmployeePage() {
             }).then((ok) => !ok && setAsking(null))
           }
         >
-          تُحذف بيانات {e.nameAr} وإجازاته وراتبه نهائيًا. الحذف لمن أُضيف بالخطأ فقط، ومن له رواتب
-          سابقة تُنهى خدمته ولا يُحذف.
+          {tr(
+            'تُحذف بيانات {name} وإجازاته وراتبه نهائيًا. الحذف لمن أُضيف بالخطأ فقط، ومن له رواتب سابقة تُنهى خدمته ولا يُحذف.',
+            { name: e.nameAr },
+          )}
         </ConfirmDialog>
       ) : asking ? (
         <ConfirmDialog
           danger
-          title="حذف الإجازة"
-          confirm="حذف"
+          title={tr('حذف الإجازة')}
+          confirm={tr('حذف')}
           busy={busy}
           onClose={() => setAsking(null)}
           onConfirm={() =>
@@ -263,8 +277,10 @@ export default function EmployeePage() {
             })
           }
         >
-          تُحذف إجازة {LEAVE_TYPE[asking.type]} {span(asking.startDate, asking.endDate)}، وتعود
-          أيامها إلى الرصيد إن كانت سنوية.
+          {tr('تُحذف إجازة {type} {span}، وتعود أيامها إلى الرصيد إن كانت سنوية.', {
+            type: tr(LEAVE_TYPE[asking.type]),
+            span: span(asking.startDate, asking.endDate),
+          })}
         </ConfirmDialog>
       ) : null}
     </>
@@ -285,12 +301,12 @@ function EndDialog({
   const { busy, error, save } = useSave();
   return (
     <Dialog
-      title={`إنهاء خدمة ${employee.nameAr}`}
+      title={tr('إنهاء خدمة {name}', { name: employee.nameAr })}
       onClose={onClose}
       footer={
         <DialogButtons
           onClose={onClose}
-          label="إنهاء الخدمة"
+          label={tr('إنهاء الخدمة')}
           disabled={busy || !endDate || !reason}
           onSave={() =>
             void save(async () => {
@@ -306,25 +322,26 @@ function EndDialog({
     >
       {error ? <Alert tone="bad" title={error} /> : null}
       <p>
-        السبب يحدد مكافأة نهاية الخدمة. راتب الشهر الأخير والإجازات المستحقة والسلف تُحسب في التصفية
-        النهائية، لا في مسير الشهر.
+        {tr(
+          'السبب يحدد مكافأة نهاية الخدمة. راتب الشهر الأخير والإجازات المستحقة والسلف تُحسب في التصفية النهائية، لا في مسير الشهر.',
+        )}
       </p>
       <div style={grid}>
         <Field
-          label="آخر يوم عمل"
+          label={tr('آخر يوم عمل')}
           type="date"
           value={endDate}
           onChange={(ev) => setEndDate(ev.target.value)}
         />
         <SelectField
-          label="السبب"
+          label={tr('السبب')}
           value={reason}
           onChange={(ev) => setReason(ev.target.value as EndReason)}
         >
-          <option value="">اختر السبب</option>
+          <option value="">{tr('اختر السبب')}</option>
           {Object.entries(END_REASON).map(([k, v]) => (
             <option key={k} value={k}>
-              {v}
+              {tr(v)}
             </option>
           ))}
         </SelectField>

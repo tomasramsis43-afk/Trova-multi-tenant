@@ -13,6 +13,7 @@ import { formatDate } from '../../../lib/format';
 import { ASSETS_ERRORS } from '../../../lib/messages/assets';
 import { can } from '../../../lib/nav';
 import { useSession } from '../../../lib/session';
+import { tr } from '../../../lib/i18n';
 
 export default function AssetsPage() {
   const { access } = useSession();
@@ -31,8 +32,12 @@ export default function AssetsPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>سجل الأصول الثابتة</h1>
-          <p className="t-muted">{list.data ? `${list.data.length} أصلًا` : ' '}</p>
+          <h1>{tr('سجل الأصول الثابتة')}</h1>
+          <p className="t-muted">
+            {list.data
+              ? tr('{n} أصلًا', { n: list.data.length }, list.data.length === 1 ? 'one' : undefined)
+              : ' '}
+          </p>
         </div>
         {can(access, 'fixed_assets.assets.manage') ? (
           <div className="t-row t-push">
@@ -45,7 +50,7 @@ export default function AssetsPage() {
                 setCreating(true);
               }}
             >
-              أصل جديد
+              {tr('أصل جديد')}
             </button>
           </div>
         ) : null}
@@ -54,11 +59,11 @@ export default function AssetsPage() {
       {list.error && list.data ? <Alert tone="bad" title={list.error} /> : null}
       <section className="t-panel">
         <div className="t-panel-h">
-          <div className="t-seg" role="group" aria-label="الحالة">
+          <div className="t-seg" role="group" aria-label={tr('الحالة')}>
             {[
-              ['', 'الكل'],
-              ['active', 'في الخدمة'],
-              ['disposed', 'مستبعدة'],
+              ['', tr('الكل')],
+              ['active', tr('في الخدمة')],
+              ['disposed', tr('مستبعدة')],
             ].map(([value, text]) => (
               <button
                 key={value || 'all'}
@@ -78,19 +83,19 @@ export default function AssetsPage() {
             <Loading />
           )
         ) : list.data.length === 0 ? (
-          <Empty title="لا توجد أصول" icon="info" />
+          <Empty title={tr('لا توجد أصول')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الرمز</th>
-                  <th>الأصل</th>
-                  <th>الاقتناء</th>
-                  <th className="n">التكلفة</th>
-                  <th className="n">مجمع الإهلاك</th>
-                  <th className="n">القيمة الدفترية</th>
-                  <th>الحالة</th>
+                  <th>{tr('الرمز')}</th>
+                  <th>{tr('الأصل')}</th>
+                  <th>{tr('الاقتناء')}</th>
+                  <th className="n">{tr('التكلفة')}</th>
+                  <th className="n">{tr('مجمع الإهلاك')}</th>
+                  <th className="n">{tr('القيمة الدفترية')}</th>
+                  <th>{tr('الحالة')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -112,7 +117,7 @@ export default function AssetsPage() {
                     <td className="n t-num">{money(sub(a.cost, a.accumulated), currency)}</td>
                     <td>
                       <span className={`t-badge ${a.status === 'active' ? 'is-ok' : ''}`}>
-                        {a.status === 'active' ? 'في الخدمة' : 'مستبعد'}
+                        {a.status === 'active' ? tr('في الخدمة') : tr('مستبعد')}
                       </span>
                     </td>
                   </tr>
@@ -127,7 +132,7 @@ export default function AssetsPage() {
           onClose={() => setCreating(false)}
           onSaved={() => {
             setCreating(false);
-            setNotice('سُجّل الأصل.');
+            setNotice(tr('سُجّل الأصل.'));
             list.reload();
           }}
         />

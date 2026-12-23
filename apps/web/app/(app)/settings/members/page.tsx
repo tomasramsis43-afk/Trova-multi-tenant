@@ -9,6 +9,7 @@ import { MEMBER_STATUS } from '../../../../lib/labels';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import type { InvitationView, MemberView, RoleView } from '../../../../lib/types';
+import { tr, nameOf } from '../../../../lib/i18n';
 
 export default function MembersPage() {
   const { access, me } = useSession();
@@ -47,7 +48,7 @@ export default function MembersPage() {
     void load();
   }, [load, access.companyId]);
 
-  const roleName = (id: string) => roles.find((r) => r.id === id)?.nameAr ?? '';
+  const roleName = (id: string) => nameOf(roles.find((r) => r.id === id) ?? {});
 
   function openInvite() {
     setEmail('');
@@ -66,7 +67,7 @@ export default function MembersPage() {
         body: { email, roleId, scopeType: 'tenant' },
       });
       setInviting(false);
-      setNotice(`أُرسلت دعوة إلى ${email}.`);
+      setNotice(tr('أُرسلت دعوة إلى {email}.', { email }));
       await load();
     } catch (err) {
       setDialogError(messageFor(err));
@@ -123,13 +124,17 @@ export default function MembersPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>المستخدمون والدعوات</h1>
-          <p className="t-muted">{members ? `${members.length} مستخدمًا` : ' '}</p>
+          <h1>{tr('المستخدمون والدعوات')}</h1>
+          <p className="t-muted">
+            {members
+              ? tr('{n} مستخدمًا', { n: members.length }, members.length === 1 ? 'one' : undefined)
+              : ' '}
+          </p>
         </div>
         {invite ? (
           <div className="t-row t-push">
             <button type="button" className="t-btn t-btn-primary" onClick={openInvite}>
-              دعوة مستخدم
+              {tr('دعوة مستخدم', undefined, 'do')}
             </button>
           </div>
         ) : null}
@@ -144,10 +149,10 @@ export default function MembersPage() {
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>البريد الإلكتروني</th>
-                  <th>الأدوار</th>
-                  <th>الحالة</th>
-                  <th>انضم</th>
+                  <th>{tr('البريد الإلكتروني')}</th>
+                  <th>{tr('الأدوار')}</th>
+                  <th>{tr('الحالة')}</th>
+                  <th>{tr('انضم')}</th>
                   {manage ? <th /> : null}
                 </tr>
               </thead>
@@ -159,11 +164,13 @@ export default function MembersPage() {
                     <tr key={m.id}>
                       <td dir="ltr" style={{ textAlign: 'start' }}>
                         {m.email}
-                        {m.support ? <span className="t-muted"> (زيارة دعم Trova)</span> : null}
+                        {m.support ? (
+                          <span className="t-muted"> {tr('(زيارة دعم Trova)')}</span>
+                        ) : null}
                       </td>
-                      <td>{m.roles.map((r) => roleName(r.roleId) || r.roleKey).join('، ')}</td>
+                      <td>{m.roles.map((r) => roleName(r.roleId) || r.roleKey).join(tr('، '))}</td>
                       <td>
-                        <span className={`t-badge ${st.tone}`}>{st.text}</span>
+                        <span className={`t-badge ${st.tone}`}>{tr(st.text)}</span>
                       </td>
                       <td className="t-num">{formatDate(m.joinedAt)}</td>
                       {manage ? (
@@ -175,7 +182,7 @@ export default function MembersPage() {
                                 className="t-btn t-btn-ghost t-btn-sm"
                                 onClick={() => openRoles(m)}
                               >
-                                الأدوار
+                                {tr('الأدوار')}
                               </button>
                               {!self ? (
                                 <button
@@ -183,7 +190,7 @@ export default function MembersPage() {
                                   className="t-btn t-btn-danger-quiet t-btn-sm"
                                   onClick={() => disable(m)}
                                 >
-                                  إيقاف
+                                  {tr('إيقاف', undefined, 'member')}
                                 </button>
                               ) : null}
                             </div>
@@ -198,10 +205,10 @@ export default function MembersPage() {
           </div>
         )}
       </section>
-      <h2 style={{ fontSize: 16, margin: '24px 0 8px' }}>دعوات معلّقة</h2>
+      <h2 style={{ fontSize: 16, margin: '24px 0 8px' }}>{tr('دعوات معلّقة')}</h2>
       <section className="t-panel">
         {invitations.length === 0 ? (
-          <Empty title="لا توجد دعوات معلّقة" icon="info" />
+          <Empty title={tr('لا توجد دعوات معلّقة')} icon="info" />
         ) : (
           <ul className="t-list">
             {invitations.map((i) => (
@@ -211,7 +218,7 @@ export default function MembersPage() {
                     {i.email}
                   </div>
                   <div className="t-muted" style={{ fontSize: 13 }}>
-                    {roleName(i.roleId)} · تنتهي {formatDate(i.expiresAt)}
+                    {roleName(i.roleId)} · {tr('تنتهي {date}', { date: formatDate(i.expiresAt) })}
                   </div>
                 </div>
                 {invite ? (
@@ -220,7 +227,7 @@ export default function MembersPage() {
                     className="t-btn t-btn-danger-quiet t-btn-sm"
                     onClick={() => revoke(i.id)}
                   >
-                    إلغاء الدعوة
+                    {tr('إلغاء الدعوة')}
                   </button>
                 ) : null}
               </li>
@@ -230,7 +237,7 @@ export default function MembersPage() {
       </section>
       {inviting ? (
         <Dialog
-          title="دعوة مستخدم"
+          title={tr('دعوة مستخدم', undefined, 'do')}
           onClose={() => setInviting(false)}
           footer={
             <>
@@ -239,7 +246,7 @@ export default function MembersPage() {
                 className="t-btn t-btn-ghost"
                 onClick={() => setInviting(false)}
               >
-                إلغاء
+                {tr('إلغاء')}
               </button>
               <button
                 type="submit"
@@ -247,7 +254,7 @@ export default function MembersPage() {
                 className="t-btn t-btn-primary"
                 disabled={busy || !roleId}
               >
-                إرسال الدعوة
+                {tr('إرسال الدعوة')}
               </button>
             </>
           }
@@ -255,17 +262,21 @@ export default function MembersPage() {
           <form id="invite-form" onSubmit={sendInvite} style={{ display: 'grid', gap: 12 }}>
             {dialogError ? <Alert tone="bad" title={dialogError} /> : null}
             <Field
-              label="البريد الإلكتروني"
+              label={tr('البريد الإلكتروني')}
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
               dir="ltr"
             />
-            <SelectField label="الدور" value={roleId} onChange={(e) => setRoleId(e.target.value)}>
+            <SelectField
+              label={tr('الدور')}
+              value={roleId}
+              onChange={(e) => setRoleId(e.target.value)}
+            >
               {roles.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.nameAr}
+                  {nameOf(r)}
                 </option>
               ))}
             </SelectField>
@@ -274,12 +285,12 @@ export default function MembersPage() {
       ) : null}
       {editing ? (
         <Dialog
-          title={`أدوار ${editing.email}`}
+          title={tr('أدوار {email}', { email: editing.email })}
           onClose={() => setEditing(null)}
           footer={
             <>
               <button type="button" className="t-btn t-btn-ghost" onClick={() => setEditing(null)}>
-                إلغاء
+                {tr('إلغاء')}
               </button>
               <button
                 type="button"
@@ -290,7 +301,7 @@ export default function MembersPage() {
                   (picked.size === 0 && editing.roles.every((r) => r.scopeType === 'tenant'))
                 }
               >
-                حفظ
+                {tr('حفظ')}
               </button>
             </>
           }
@@ -309,7 +320,7 @@ export default function MembersPage() {
                   })
                 }
               />
-              {r.nameAr}
+              {nameOf(r)}
             </label>
           ))}
         </Dialog>

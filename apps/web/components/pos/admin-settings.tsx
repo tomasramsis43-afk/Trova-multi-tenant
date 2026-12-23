@@ -17,6 +17,7 @@ import {
   useLoad,
 } from '../purchases/common';
 import { Alert, Dialog, Empty, Field, SelectField } from '../ui';
+import { tr } from '../../lib/i18n';
 
 const LIMIT = 100;
 
@@ -56,10 +57,10 @@ export function ShiftsPanel({ codes, manage }: { codes: Map<string, string>; man
     <section className="t-panel" aria-labelledby="pos-shifts">
       <div className="t-panel-h">
         <h2 id="pos-shifts" style={{ margin: 0, fontSize: 16 }}>
-          الورديات المغلقة
+          {tr('الورديات المغلقة')}
         </h2>
         <span className="t-muted" style={{ fontSize: 13 }}>
-          فرق الصندوق يُسجل بقيد عند إغلاق الوردية
+          {tr('فرق الصندوق يُسجل بقيد عند إغلاق الوردية')}
         </span>
       </div>
       {failed ? <Alert tone="bad" title={failed} /> : null}
@@ -67,20 +68,20 @@ export function ShiftsPanel({ codes, manage }: { codes: Map<string, string>; man
       {!data ? (
         <Pending error={error} retry={reload} />
       ) : data.length === 0 ? (
-        <Empty title="لا توجد ورديات مغلقة" />
+        <Empty title={tr('لا توجد ورديات مغلقة')} />
       ) : (
         <div className="t-tablewrap">
           <table className="t-table">
             <thead>
               <tr>
-                <th>الجهاز</th>
-                <th>الفتح</th>
-                <th>الإغلاق</th>
-                <th className="n">المتوقع نقدًا</th>
-                <th className="n">المعدود</th>
-                <th className="n">الفرق</th>
-                <th className="n">غير نقدي</th>
-                <th>قيد الفرق</th>
+                <th>{tr('الجهاز')}</th>
+                <th>{tr('الفتح')}</th>
+                <th>{tr('الإغلاق')}</th>
+                <th className="n">{tr('المتوقع نقدًا')}</th>
+                <th className="n">{tr('المعدود')}</th>
+                <th className="n">{tr('الفرق')}</th>
+                <th className="n">{tr('غير نقدي')}</th>
+                <th>{tr('قيد الفرق')}</th>
                 {manage ? <th /> : null}
               </tr>
             </thead>
@@ -90,7 +91,7 @@ export function ShiftsPanel({ codes, manage }: { codes: Map<string, string>; man
                 const waiting = !exact && !s.differencePosted;
                 return (
                   <tr key={s.id}>
-                    <td className="t-num">{codes.get(s.deviceId) ?? '؟'}</td>
+                    <td className="t-num">{codes.get(s.deviceId) ?? tr('؟')}</td>
                     <td className="t-num">{formatDateTime(s.openedAt)}</td>
                     <td className="t-num">{formatDateTime(s.closedAt)}</td>
                     <td className="n t-num">{money(s.expected, currency)}</td>
@@ -99,12 +100,12 @@ export function ShiftsPanel({ codes, manage }: { codes: Map<string, string>; man
                     <td className="n t-num">{money(s.nonCash, currency)}</td>
                     <td>
                       {exact ? (
-                        <span className="t-muted">لا يوجد فرق</span>
+                        <span className="t-muted">{tr('لا يوجد فرق')}</span>
                       ) : s.differencePosted ? (
-                        <span className="t-badge is-ok">مرحّل</span>
+                        <span className="t-badge is-ok">{tr('مرحّل')}</span>
                       ) : (
                         <>
-                          <span className="t-badge is-bad">لم يُرحّل</span>
+                          <span className="t-badge is-bad">{tr('لم يُرحّل')}</span>
                           {s.differenceError ? (
                             <span className="t-sub">
                               {errorText(new ApiError(0, s.differenceError), POS_ERRORS)}
@@ -119,12 +120,15 @@ export function ShiftsPanel({ codes, manage }: { codes: Map<string, string>; man
                           <button
                             type="button"
                             className="t-btn t-btn-secondary t-btn-sm"
-                            aria-label={`ترحيل فرق ${codes.get(s.deviceId) ?? ''} ${formatDateTime(s.closedAt)}`}
+                            aria-label={tr('ترحيل فرق {device} {at}', {
+                              device: codes.get(s.deviceId) ?? '',
+                              at: formatDateTime(s.closedAt),
+                            })}
                             disabled={busy !== null}
                             aria-busy={busy === s.id}
                             onClick={() => void post(s)}
                           >
-                            ترحيل الفرق
+                            {tr('ترحيل الفرق')}
                           </button>
                         ) : null}
                       </td>
@@ -137,7 +141,9 @@ export function ShiftsPanel({ codes, manage }: { codes: Map<string, string>; man
         </div>
       )}
       {(data?.length ?? 0) >= LIMIT ? (
-        <div className="t-panel-f t-muted">{`تظهر أحدث ${LIMIT} وردية فقط.`}</div>
+        <div className="t-panel-f t-muted">
+          {tr('تظهر أحدث {limit} وردية فقط.', { limit: LIMIT })}
+        </div>
       ) : null}
     </section>
   );
@@ -187,24 +193,24 @@ export function PaymentsPanel() {
     }
   }
   const saveMethod = (f: MethodForm) =>
-    run('حُفظت طريقة الدفع. تظهر على الأجهزة عند إعادة فتح شاشة الكاشير.', () =>
+    run(tr('حُفظت طريقة الدفع. تظهر على الأجهزة عند إعادة فتح شاشة الكاشير.'), () =>
       api(f.id ? `/v1/pos/payment-methods/${f.id}` : '/v1/pos/payment-methods', {
         method: f.id ? 'PATCH' : 'POST',
         body: { name: f.name.trim(), accountId: f.accountId },
       }),
     );
   const toggle = (m: PosMethodView) =>
-    run(m.isActive ? 'أُوقفت طريقة الدفع.' : 'فُعّلت طريقة الدفع.', () =>
+    run(m.isActive ? tr('أُوقفت طريقة الدفع.') : tr('فُعّلت طريقة الدفع.'), () =>
       api(`/v1/pos/payment-methods/${m.id}`, { method: 'PATCH', body: { isActive: !m.isActive } }),
     );
   const saveAccount = (cashDifferenceAccountId: string) =>
-    run('حُفظ حساب فروق الصندوق.', () =>
+    run(tr('حُفظ حساب فروق الصندوق.'), () =>
       api('/v1/pos/settings', { method: 'PUT', body: { cashDifferenceAccountId } }),
     );
 
   const accountName = (accounts: Account[], id: string) => {
     const a = accounts.find((x) => x.id === id);
-    return a ? `${a.code} ${a.nameAr}` : 'حساب غير متاح';
+    return a ? `${a.code} ${a.nameAr}` : tr('حساب غير متاح');
   };
   const saved = data?.settings.cashDifferenceAccountId ?? '';
   const account = picked ?? saved;
@@ -213,7 +219,7 @@ export function PaymentsPanel() {
     <section className="t-panel" aria-labelledby="pos-payments">
       <div className="t-panel-h t-row">
         <h2 id="pos-payments" style={{ margin: 0, fontSize: 16 }}>
-          طرق الدفع وفروق الصندوق
+          {tr('طرق الدفع وفروق الصندوق')}
         </h2>
         <button
           type="button"
@@ -224,7 +230,7 @@ export function PaymentsPanel() {
             setForm({ id: null, name: '', accountId: '' });
           }}
         >
-          طريقة دفع جديدة
+          {tr('طريقة دفع جديدة')}
         </button>
       </div>
       {failed && !form ? <Alert tone="bad" title={failed} /> : null}
@@ -235,18 +241,19 @@ export function PaymentsPanel() {
       ) : (
         <>
           {data.methods.length === 0 ? (
-            <Empty title="البيع نقدي فقط حاليًا" icon="info">
-              أضف طريقة مثل «مدى» أو «تحويل بنكي» واختر الحساب الذي يصل إليه المبلغ. التحصيل نفسه
-              يتم على جهاز الدفع، والكاشير يسجّل الطريقة فقط.
+            <Empty title={tr('البيع نقدي فقط حاليًا')} icon="info">
+              {tr(
+                'أضف طريقة مثل «مدى» أو «تحويل بنكي» واختر الحساب الذي يصل إليه المبلغ. التحصيل نفسه يتم على جهاز الدفع، والكاشير يسجّل الطريقة فقط.',
+              )}
             </Empty>
           ) : (
             <div className="t-tablewrap">
               <table className="t-table">
                 <thead>
                   <tr>
-                    <th>الطريقة</th>
-                    <th>الحساب</th>
-                    <th>الحالة</th>
+                    <th>{tr('الطريقة')}</th>
+                    <th>{tr('الحساب')}</th>
+                    <th>{tr('الحالة')}</th>
                     <th />
                   </tr>
                 </thead>
@@ -257,7 +264,7 @@ export function PaymentsPanel() {
                       <td>{accountName(data.accounts, m.accountId)}</td>
                       <td>
                         <span className={`t-badge ${m.isActive ? 'is-ok' : 'is-bad'}`}>
-                          {m.isActive ? 'نشطة' : 'موقوفة'}
+                          {m.isActive ? tr('نشطة') : tr('موقوفة')}
                         </span>
                       </td>
                       <td>
@@ -265,23 +272,23 @@ export function PaymentsPanel() {
                           <button
                             type="button"
                             className="t-btn t-btn-ghost t-btn-sm"
-                            aria-label={`تعديل ${m.name}`}
+                            aria-label={tr('تعديل {name}', { name: m.name })}
                             disabled={busy}
                             onClick={() => {
                               setFailed(null);
                               setForm({ id: m.id, name: m.name, accountId: m.accountId });
                             }}
                           >
-                            تعديل
+                            {tr('تعديل')}
                           </button>
                           <button
                             type="button"
                             className="t-btn t-btn-ghost t-btn-sm"
-                            aria-label={`${m.isActive ? 'إيقاف' : 'تفعيل'} ${m.name}`}
+                            aria-label={`${m.isActive ? tr('إيقاف', undefined, 'action') : tr('تفعيل')} ${m.name}`}
                             disabled={busy}
                             onClick={() => void toggle(m)}
                           >
-                            {m.isActive ? 'إيقاف' : 'تفعيل'}
+                            {m.isActive ? tr('إيقاف', undefined, 'action') : tr('تفعيل')}
                           </button>
                         </div>
                       </td>
@@ -293,7 +300,7 @@ export function PaymentsPanel() {
           )}
           <div className="t-panel-b">
             <SelectField
-              label="حساب فروق الصندوق (العجز والزيادة)"
+              label={tr('حساب فروق الصندوق (العجز والزيادة)')}
               value={account}
               onChange={(e) => setPicked(e.target.value)}
             >
@@ -301,7 +308,7 @@ export function PaymentsPanel() {
             </SelectField>
             {saved ? null : (
               <p className="t-hint">
-                بدون هذا الحساب تُغلق الوردية عاديًا، لكن فرق الصندوق لا يدخل الحسابات.
+                {tr('بدون هذا الحساب تُغلق الوردية عاديًا، لكن فرق الصندوق لا يدخل الحسابات.')}
               </p>
             )}
           </div>
@@ -312,14 +319,14 @@ export function PaymentsPanel() {
               disabled={busy || !account || account === saved}
               onClick={() => void saveAccount(account)}
             >
-              حفظ الحساب
+              {tr('حفظ الحساب')}
             </button>
           </div>
         </>
       )}
       {form && data ? (
         <Dialog
-          title={form.id ? 'تعديل طريقة الدفع' : 'طريقة دفع جديدة'}
+          title={form.id ? tr('تعديل طريقة الدفع') : tr('طريقة دفع جديدة')}
           onClose={() => setForm(null)}
           footer={
             <DialogButtons
@@ -331,15 +338,15 @@ export function PaymentsPanel() {
         >
           {failed ? <Alert tone="bad" title={failed} /> : null}
           <Field
-            label="الاسم كما يظهر للكاشير وعلى الإيصال"
+            label={tr('الاسم كما يظهر للكاشير وعلى الإيصال')}
             maxLength={40}
             autoFocus
             value={form.name}
-            placeholder="مدى"
+            placeholder={tr('مدى')}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
           />
           <SelectField
-            label="الحساب الذي يصل إليه المبلغ"
+            label={tr('الحساب الذي يصل إليه المبلغ')}
             value={form.accountId}
             onChange={(e) => setForm({ ...form, accountId: e.target.value })}
           >

@@ -15,6 +15,7 @@ import { api } from '../../../../lib/api';
 import { formatDate } from '../../../../lib/format';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { tr } from '../../../../lib/i18n';
 
 type Whose = 'mine' | 'all';
 
@@ -36,7 +37,7 @@ export default function FollowUpsPage() {
   async function done(a: FollowUp) {
     await run(async () => {
       await api(`${ACTIVITIES}/${a.id}`, { method: 'PATCH', body: { done: true } });
-      return `تمت: ${a.summary}`;
+      return tr('تمت: {summary}', { summary: a.summary });
     });
     list.reload();
   }
@@ -44,10 +45,10 @@ export default function FollowUpsPage() {
   return (
     <>
       <div className="t-ph">
-        <h1>المتابعات</h1>
+        <h1>{tr('المتابعات')}</h1>
         <div className="t-row t-push">
           <Link href="/crm" className="t-btn t-btn-secondary">
-            العملاء المحتملون
+            {tr('العملاء المحتملون')}
           </Link>
         </div>
       </div>
@@ -55,12 +56,12 @@ export default function FollowUpsPage() {
       <section className="t-panel">
         <div className="t-panel-h">
           <Segments<Whose>
-            label="لمن"
+            label={tr('لمن')}
             value={whose}
             onChange={setWhose}
             options={[
-              ['mine', 'متابعاتي'],
-              ['all', 'كل الفريق'],
+              ['mine', tr('متابعاتي')],
+              ['all', tr('كل الفريق')],
             ]}
           />
         </div>
@@ -69,17 +70,19 @@ export default function FollowUpsPage() {
             <Loading />
           )
         ) : rows.length === 0 ? (
-          <Empty title="لا توجد متابعات مطلوبة">أضف متابعة من صفحة الفرصة نفسها.</Empty>
+          <Empty title={tr('لا توجد متابعات مطلوبة')}>
+            {tr('أضف متابعة من صفحة الفرصة نفسها.')}
+          </Empty>
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الموعد</th>
-                  <th>المطلوب</th>
-                  <th>الفرصة</th>
-                  <th>الجوال</th>
-                  {whose === 'all' ? <th>المسؤول</th> : null}
+                  <th>{tr('الموعد')}</th>
+                  <th>{tr('المطلوب', undefined, 'need')}</th>
+                  <th>{tr('الفرصة')}</th>
+                  <th>{tr('الجوال')}</th>
+                  {whose === 'all' ? <th>{tr('المسؤول')}</th> : null}
                   <th />
                 </tr>
               </thead>
@@ -94,7 +97,7 @@ export default function FollowUpsPage() {
                         </span>
                       </td>
                       <td>
-                        {ACTIVITY[a.kind].text}: {a.summary}
+                        {tr(ACTIVITY[a.kind].text)}: {a.summary}
                       </td>
                       <td>
                         <Link href={`/crm/${a.lead.id}`}>{a.lead.title}</Link>
@@ -110,10 +113,10 @@ export default function FollowUpsPage() {
                             type="button"
                             className="t-btn t-btn-ghost t-btn-sm"
                             disabled={busy}
-                            aria-label={`تمت: ${a.summary}`}
+                            aria-label={tr('تمت: {summary}', { summary: a.summary })}
                             onClick={() => void done(a)}
                           >
-                            تمت
+                            {tr('تمت')}
                           </button>
                         ) : null}
                       </td>

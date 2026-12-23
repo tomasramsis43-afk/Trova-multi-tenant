@@ -22,6 +22,7 @@ import type {
   VatReturn,
   VatSide,
 } from '../../../../lib/types';
+import { tr, nameOf } from '../../../../lib/i18n';
 
 type Tab =
   | 'trial'
@@ -105,13 +106,13 @@ function SectionRows({ title, section }: { title: string; section: Section }) {
       {section.lines.map((l) => (
         <tr key={l.accountId}>
           <td className="t-num">{l.code}</td>
-          <td>{l.nameAr}</td>
+          <td>{nameOf(l)}</td>
           <td className="n t-num">{formatAmount(l.amount)}</td>
         </tr>
       ))}
       <tr>
         <td colSpan={2} style={{ fontWeight: 700 }}>
-          إجمالي {title}
+          {tr('إجمالي {title}', { title })}
         </td>
         <td className="n t-num" style={{ fontWeight: 700 }}>
           {formatAmount(section.total)}
@@ -265,7 +266,7 @@ function Reports({ params }: { params: URLSearchParams }) {
   function download() {
     const table = panel.current?.querySelector('table');
     if (!table) {
-      setError('لا توجد بيانات للتنزيل');
+      setError(tr('لا توجد بيانات للتنزيل'));
       return;
     }
     setError(null);
@@ -296,7 +297,7 @@ function Reports({ params }: { params: URLSearchParams }) {
   return (
     <>
       <div className="t-ph">
-        <h1>التقارير المالية</h1>
+        <h1>{tr('التقارير المالية')}</h1>
         <div className="t-row t-push">
           <button
             type="button"
@@ -304,20 +305,20 @@ function Reports({ params }: { params: URLSearchParams }) {
             onClick={download}
             disabled={loading || !data}
           >
-            تنزيل Excel (CSV)
+            {tr('تنزيل Excel (CSV)')}
           </button>
           <button type="button" className="t-btn t-btn-secondary" onClick={() => window.print()}>
-            طباعة
+            {tr('طباعة', undefined, 'action')}
           </button>
         </div>
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
       <section className="t-panel" ref={panel}>
         <div className="t-panel-h">
-          <div className="t-seg" role="group" aria-label="التقرير">
+          <div className="t-seg" role="group" aria-label={tr('التقرير')}>
             {TABS.map(([id, text]) => (
               <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>
-                {text}
+                {tr(text)}
               </button>
             ))}
           </div>
@@ -325,14 +326,14 @@ function Reports({ params }: { params: URLSearchParams }) {
             {tab === 'ledger' ? (
               <select
                 className="t-select"
-                aria-label="الحساب"
+                aria-label={tr('الحساب')}
                 value={accountId}
                 onChange={(e) => setAccountId(e.target.value)}
                 style={{ maxWidth: 260 }}
               >
                 {accounts.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {a.code} {a.nameAr}
+                    {a.code} {nameOf(a)}
                   </option>
                 ))}
               </select>
@@ -340,21 +341,23 @@ function Reports({ params }: { params: URLSearchParams }) {
             {tab === 'sales' || tab === 'purchases' ? (
               <select
                 className="t-select"
-                aria-label="التجميع"
+                aria-label={tr('التجميع')}
                 value={by}
                 onChange={(e) => {
                   setResult(null);
                   setBy(e.target.value as 'item' | 'party');
                 }}
               >
-                <option value="item">حسب الصنف</option>
-                <option value="party">{tab === 'sales' ? 'حسب العميل' : 'حسب المورد'}</option>
+                <option value="item">{tr('حسب الصنف')}</option>
+                <option value="party">
+                  {tab === 'sales' ? tr('حسب العميل') : tr('حسب المورد')}
+                </option>
               </select>
             ) : null}
             {tab === 'statement' || tab === 'aging' ? (
               <select
                 className="t-select"
-                aria-label="النوع"
+                aria-label={tr('النوع')}
                 value={kind}
                 onChange={(e) => {
                   setPartyId('');
@@ -365,14 +368,14 @@ function Reports({ params }: { params: URLSearchParams }) {
                   setKind(e.target.value as PartyKind);
                 }}
               >
-                <option value="customer">العملاء</option>
-                <option value="supplier">الموردون</option>
+                <option value="customer">{tr('العملاء')}</option>
+                <option value="supplier">{tr('الموردون')}</option>
               </select>
             ) : null}
             {tab === 'statement' ? (
               <select
                 className="t-select"
-                aria-label="الطرف"
+                aria-label={tr('الطرف')}
                 value={partyId}
                 onChange={(e) => {
                   setCurrency('');
@@ -382,7 +385,7 @@ function Reports({ params }: { params: URLSearchParams }) {
               >
                 {parties.map((x) => (
                   <option key={x.id} value={x.id}>
-                    {x.code} {x.nameAr}
+                    {x.code} {nameOf(x)}
                   </option>
                 ))}
               </select>
@@ -390,11 +393,11 @@ function Reports({ params }: { params: URLSearchParams }) {
             {tab === 'statement' && currencies.length > 0 ? (
               <select
                 className="t-select"
-                aria-label="العملة"
+                aria-label={tr('العملة')}
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value)}
               >
-                <option value="">عملة الشركة (الكل)</option>
+                <option value="">{tr('عملة الشركة (الكل)')}</option>
                 {currencies.map((c) => (
                   <option key={c} value={c}>
                     {c}
@@ -406,7 +409,7 @@ function Reports({ params }: { params: URLSearchParams }) {
               <input
                 type="date"
                 className="t-input"
-                aria-label="من تاريخ"
+                aria-label={tr('من تاريخ')}
                 value={from}
                 onChange={(e) => setFrom(e.target.value)}
               />
@@ -414,14 +417,14 @@ function Reports({ params }: { params: URLSearchParams }) {
             <input
               type="date"
               className="t-input"
-              aria-label={tab === 'balance' || tab === 'aging' ? 'حتى تاريخ' : 'إلى تاريخ'}
+              aria-label={tab === 'balance' || tab === 'aging' ? tr('حتى تاريخ') : tr('إلى تاريخ')}
               value={to}
               onChange={(e) => setTo(e.target.value)}
             />
           </div>
         </div>
         {tab === 'statement' && noParties ? (
-          <Empty title="لا يوجد من يُعرض كشفه بعد" icon="info" />
+          <Empty title={tr('لا يوجد من يُعرض كشفه بعد')} icon="info" />
         ) : loading || (!data && !error) ? (
           <Loading />
         ) : null}
@@ -445,27 +448,27 @@ function Reports({ params }: { params: URLSearchParams }) {
 }
 
 function Trial({ data }: { data: TrialBalance }) {
-  if (data.rows.length === 0) return <Empty title="لا توجد حركة في هذه الفترة" icon="info" />;
+  if (data.rows.length === 0) return <Empty title={tr('لا توجد حركة في هذه الفترة')} icon="info" />;
   return (
     <div className="t-tablewrap">
       <table className="t-table">
         <thead>
           <tr>
-            <th>الرمز</th>
-            <th>الحساب</th>
-            <th>النوع</th>
-            <th className="n">رصيد أول</th>
-            <th className="n">مدين</th>
-            <th className="n">دائن</th>
-            <th className="n">رصيد آخر</th>
+            <th>{tr('الرمز')}</th>
+            <th>{tr('الحساب')}</th>
+            <th>{tr('النوع')}</th>
+            <th className="n">{tr('رصيد أول')}</th>
+            <th className="n">{tr('مدين')}</th>
+            <th className="n">{tr('دائن')}</th>
+            <th className="n">{tr('رصيد آخر')}</th>
           </tr>
         </thead>
         <tbody>
           {data.rows.map((r) => (
             <tr key={r.accountId}>
               <td className="t-num">{r.code}</td>
-              <td>{r.nameAr}</td>
-              <td>{ACCOUNT_TYPE[r.type]}</td>
+              <td>{nameOf(r)}</td>
+              <td>{tr(ACCOUNT_TYPE[r.type])}</td>
               <td className="n t-num">{formatAmount(r.opening)}</td>
               <td className="n t-num">{formatAmount(r.debit)}</td>
               <td className="n t-num">{formatAmount(r.credit)}</td>
@@ -475,7 +478,7 @@ function Trial({ data }: { data: TrialBalance }) {
         </tbody>
         <tfoot>
           <tr>
-            <td colSpan={4}>الإجمالي</td>
+            <td colSpan={4}>{tr('الإجمالي')}</td>
             <td className="n t-num">{formatAmount(data.totals.debit)}</td>
             <td className="n t-num">{formatAmount(data.totals.credit)}</td>
             <td />
@@ -492,17 +495,17 @@ function LedgerView({ data }: { data: Ledger }) {
       <table className="t-table">
         <thead>
           <tr>
-            <th>التاريخ</th>
-            <th>القيد</th>
-            <th>البيان</th>
-            <th className="n">مدين</th>
-            <th className="n">دائن</th>
-            <th className="n">الرصيد</th>
+            <th>{tr('التاريخ')}</th>
+            <th>{tr('القيد')}</th>
+            <th>{tr('البيان')}</th>
+            <th className="n">{tr('مدين')}</th>
+            <th className="n">{tr('دائن')}</th>
+            <th className="n">{tr('الرصيد')}</th>
           </tr>
         </thead>
         <tbody>
           <tr>
-            <td colSpan={5}>رصيد أول المدة</td>
+            <td colSpan={5}>{tr('رصيد أول المدة')}</td>
             <td className="n t-num">{formatAmount(data.opening)}</td>
           </tr>
           {data.lines.map((l, i) => (
@@ -518,7 +521,7 @@ function LedgerView({ data }: { data: Ledger }) {
         </tbody>
         <tfoot>
           <tr>
-            <td colSpan={5}>رصيد آخر المدة</td>
+            <td colSpan={5}>{tr('رصيد آخر المدة')}</td>
             <td className="n t-num">{formatAmount(data.closing)}</td>
           </tr>
         </tfoot>
@@ -532,12 +535,12 @@ function Income({ data }: { data: IncomeStatement }) {
     <div className="t-tablewrap">
       <table className="t-table">
         <tbody>
-          <SectionRows title="الإيرادات" section={data.revenue} />
-          <SectionRows title="المصروفات" section={data.expenses} />
+          <SectionRows title={tr('الإيرادات')} section={data.revenue} />
+          <SectionRows title={tr('المصروفات')} section={data.expenses} />
         </tbody>
         <tfoot>
           <tr>
-            <td colSpan={2}>صافي الدخل</td>
+            <td colSpan={2}>{tr('صافي الدخل')}</td>
             <td className="n t-num">{formatAmount(data.netIncome)}</td>
           </tr>
         </tfoot>
@@ -550,22 +553,22 @@ function Balance({ data }: { data: BalanceSheet }) {
   return (
     <>
       {!data.balanced ? (
-        <Alert tone="bad" title="الميزانية غير متوازنة. راجع القيود قبل الاعتماد." />
+        <Alert tone="bad" title={tr('الميزانية غير متوازنة. راجع القيود قبل الاعتماد.')} />
       ) : null}
       <div className="t-tablewrap">
         <table className="t-table">
           <tbody>
-            <SectionRows title="الأصول" section={data.assets} />
-            <SectionRows title="الخصوم" section={data.liabilities} />
-            <SectionRows title="حقوق الملكية" section={data.equity} />
+            <SectionRows title={tr('الأصول')} section={data.assets} />
+            <SectionRows title={tr('الخصوم')} section={data.liabilities} />
+            <SectionRows title={tr('حقوق الملكية')} section={data.equity} />
             <tr>
-              <td colSpan={2}>نتيجة السنة غير المقفلة</td>
+              <td colSpan={2}>{tr('نتيجة السنة غير المقفلة')}</td>
               <td className="n t-num">{formatAmount(data.equity.unclosedResult)}</td>
             </tr>
           </tbody>
           <tfoot>
             <tr>
-              <td colSpan={2}>إجمالي الخصوم وحقوق الملكية</td>
+              <td colSpan={2}>{tr('إجمالي الخصوم وحقوق الملكية')}</td>
               <td className="n t-num">{formatAmount(data.totalLiabilitiesAndEquity)}</td>
             </tr>
           </tfoot>
@@ -592,20 +595,20 @@ function VatRows({ title, side }: { title: string; side: VatSide }) {
       </tr>
       {side.rows.map((r) => (
         <tr key={`${r.category}-${r.rate}`}>
-          <td>{CATEGORY[r.category] ?? r.category}</td>
-          <td className="n t-num">{r.rate}٪</td>
+          <td>{tr(CATEGORY[r.category] ?? r.category)}</td>
+          <td className="n t-num">{tr('{rate}٪', { rate: r.rate })}</td>
           <td className="n t-num">{formatAmount(r.net)}</td>
           <td className="n t-num">{formatAmount(r.tax)}</td>
         </tr>
       ))}
       <tr>
-        <td colSpan={2}>إجمالي المستندات</td>
+        <td colSpan={2}>{tr('إجمالي المستندات')}</td>
         <td className="n t-num">{formatAmount(side.net)}</td>
         <td className="n t-num">{formatAmount(side.tax)}</td>
       </tr>
       {Number(side.assets.tax) !== 0 ? (
         <tr>
-          <td colSpan={2}>أصول ثابتة</td>
+          <td colSpan={2}>{tr('أصول ثابتة')}</td>
           <td className="n t-num">{formatAmount(side.assets.net)}</td>
           <td className="n t-num">{formatAmount(side.assets.tax)}</td>
         </tr>
@@ -613,7 +616,9 @@ function VatRows({ title, side }: { title: string; side: VatSide }) {
       {Number(side.other) !== 0 ? (
         <tr>
           <td colSpan={3} className="t-muted">
-            حركات أخرى على حساب الضريبة (قيود يدوية وسداد وأرصدة افتتاحية)، لا تدخل في المستحق
+            {tr(
+              'حركات أخرى على حساب الضريبة (قيود يدوية وسداد وأرصدة افتتاحية)، لا تدخل في المستحق',
+            )}
           </td>
           <td className="n t-num t-muted">{formatAmount(side.other)}</td>
         </tr>
@@ -629,20 +634,20 @@ function VatView({ data }: { data: VatReturn }) {
         <table className="t-table">
           <thead>
             <tr>
-              <th>الفئة</th>
-              <th className="n">النسبة</th>
-              <th className="n">المبلغ قبل الضريبة</th>
-              <th className="n">الضريبة</th>
+              <th>{tr('الفئة')}</th>
+              <th className="n">{tr('النسبة')}</th>
+              <th className="n">{tr('المبلغ قبل الضريبة')}</th>
+              <th className="n">{tr('الضريبة')}</th>
             </tr>
           </thead>
           <tbody>
-            <VatRows title="المبيعات (ضريبة المخرجات)" side={data.sales} />
-            <VatRows title="المشتريات (ضريبة المدخلات)" side={data.purchases} />
+            <VatRows title={tr('المبيعات (ضريبة المخرجات)')} side={data.sales} />
+            <VatRows title={tr('المشتريات (ضريبة المدخلات)')} side={data.purchases} />
           </tbody>
           <tfoot>
             <tr>
               <td colSpan={3}>
-                {Number(data.due) < 0 ? 'رصيد ضريبي لصالحك' : 'صافي الضريبة المستحقة'}
+                {Number(data.due) < 0 ? tr('رصيد ضريبي لصالحك') : tr('صافي الضريبة المستحقة')}
               </td>
               <td className="n t-num">{formatAmount(data.due)}</td>
             </tr>
@@ -650,7 +655,7 @@ function VatView({ data }: { data: VatReturn }) {
         </table>
       </div>
       <p className="t-muted">
-        أرقام مساعدة لتعبئة الإقرار من مستندات النظام. راجعها قبل تقديم الإقرار.
+        {tr('أرقام مساعدة لتعبئة الإقرار من مستندات النظام. راجعها قبل تقديم الإقرار.')}
       </p>
     </>
   );
@@ -682,17 +687,26 @@ function StatementView({ data }: { data: Statement }) {
         <table className="t-table">
           <thead>
             <tr>
-              <th>التاريخ</th>
-              <th>القيد</th>
-              <th>البيان</th>
-              <th className="n">مستحق{unit}</th>
-              <th className="n">مسدد{unit}</th>
-              <th className="n">الرصيد{unit}</th>
+              <th>{tr('التاريخ')}</th>
+              <th>{tr('القيد')}</th>
+              <th>{tr('البيان')}</th>
+              <th className="n">
+                {tr('مستحق')}
+                {unit}
+              </th>
+              <th className="n">
+                {tr('مسدد')}
+                {unit}
+              </th>
+              <th className="n">
+                {tr('الرصيد')}
+                {unit}
+              </th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td colSpan={5}>رصيد أول المدة</td>
+              <td colSpan={5}>{tr('رصيد أول المدة')}</td>
               <td className="n t-num">{amount(data.opening)}</td>
             </tr>
             {data.lines.map((l, i) => (
@@ -708,7 +722,7 @@ function StatementView({ data }: { data: Statement }) {
           </tbody>
           <tfoot>
             <tr>
-              <td colSpan={5}>رصيد آخر المدة</td>
+              <td colSpan={5}>{tr('رصيد آخر المدة')}</td>
               <td className="n t-num">{amount(data.closing)}</td>
             </tr>
           </tfoot>
@@ -716,7 +730,9 @@ function StatementView({ data }: { data: Statement }) {
       </div>
       {data.currency ? (
         <p className="t-muted">
-          مستندات {data.currency} فقط وبمبالغها. ما كان بعملة الشركة وفروق الصرف لا يظهر هنا.
+          {tr('مستندات {currency} فقط وبمبالغها. ما كان بعملة الشركة وفروق الصرف لا يظهر هنا.', {
+            currency: data.currency,
+          })}
         </p>
       ) : null}
     </>
@@ -730,20 +746,20 @@ interface Aging {
 }
 
 function AgingView({ data }: { data: Aging }) {
-  if (data.rows.length === 0) return <Empty title="لا توجد أرصدة" icon="info" />;
+  if (data.rows.length === 0) return <Empty title={tr('لا توجد أرصدة')} icon="info" />;
   return (
     <>
       <div className="t-tablewrap">
         <table className="t-table">
           <thead>
             <tr>
-              <th>الرمز</th>
-              <th>الاسم</th>
-              <th className="n">0–30 يومًا</th>
+              <th>{tr('الرمز')}</th>
+              <th>{tr('الاسم')}</th>
+              <th className="n">{tr('0–30 يومًا')}</th>
               <th className="n">31–60</th>
               <th className="n">61–90</th>
-              <th className="n">أكثر من 90</th>
-              <th className="n">الرصيد</th>
+              <th className="n">{tr('أكثر من 90')}</th>
+              <th className="n">{tr('الرصيد')}</th>
             </tr>
           </thead>
           <tbody>
@@ -762,7 +778,7 @@ function AgingView({ data }: { data: Aging }) {
           </tbody>
           <tfoot>
             <tr>
-              <td colSpan={2}>الإجمالي</td>
+              <td colSpan={2}>{tr('الإجمالي')}</td>
               {data.totals.map((b, i) => (
                 <td key={i} className="n t-num">
                   {formatAmount(b)}
@@ -774,26 +790,28 @@ function AgingView({ data }: { data: Aging }) {
         </table>
       </div>
       <p className="t-muted">
-        التسديدات تُطبَّق على الأقدم أولًا، والعمر محسوب من تاريخ المستند. الرصيد السالب دفعة مقدمة.
+        {tr(
+          'التسديدات تُطبَّق على الأقدم أولًا، والعمر محسوب من تاريخ المستند. الرصيد السالب دفعة مقدمة.',
+        )}
       </p>
     </>
   );
 }
 
 function TradeView({ data, sales }: { data: Trade; sales: boolean }) {
-  if (data.rows.length === 0) return <Empty title="لا توجد حركة في هذه الفترة" icon="info" />;
+  if (data.rows.length === 0) return <Empty title={tr('لا توجد حركة في هذه الفترة')} icon="info" />;
   const byItem = data.rows.some((r) => r.qty !== null);
   return (
     <div className="t-tablewrap">
       <table className="t-table">
         <thead>
           <tr>
-            <th>الرمز</th>
-            <th>الاسم</th>
-            {byItem ? <th className="n">الكمية</th> : null}
-            <th className="n">الصافي قبل الضريبة</th>
-            {sales ? <th className="n">التكلفة</th> : null}
-            {sales ? <th className="n">الربح</th> : null}
+            <th>{tr('الرمز')}</th>
+            <th>{tr('الاسم')}</th>
+            {byItem ? <th className="n">{tr('الكمية')}</th> : null}
+            <th className="n">{tr('الصافي قبل الضريبة')}</th>
+            {sales ? <th className="n">{tr('التكلفة')}</th> : null}
+            {sales ? <th className="n">{tr('الربح')}</th> : null}
           </tr>
         </thead>
         <tbody>
@@ -810,7 +828,7 @@ function TradeView({ data, sales }: { data: Trade; sales: boolean }) {
         </tbody>
         <tfoot>
           <tr>
-            <td colSpan={byItem ? 3 : 2}>الإجمالي</td>
+            <td colSpan={byItem ? 3 : 2}>{tr('الإجمالي')}</td>
             <td className="n t-num">{formatAmount(data.total.net)}</td>
             {sales ? <td className="n t-num">{formatAmount(data.total.cost ?? '0')}</td> : null}
             {sales ? <td className="n t-num">{formatAmount(data.total.profit ?? '0')}</td> : null}
@@ -834,25 +852,25 @@ function CashView({ data }: { data: CashFlow }) {
         <tbody>
           <tr>
             <td colSpan={2} style={{ fontWeight: 700 }}>
-              النقدية أول الفترة
+              {tr('النقدية أول الفترة')}
             </td>
             <td className="n t-num">{formatAmount(data.opening)}</td>
           </tr>
           {data.sections.map((s) => (
             <SectionRows
               key={s.activity}
-              title={`التدفقات ${ACTIVITY[s.activity]}`}
+              title={tr('التدفقات {activity}', { activity: tr(ACTIVITY[s.activity]) })}
               section={{ lines: s.lines, total: s.total }}
             />
           ))}
         </tbody>
         <tfoot>
           <tr>
-            <td colSpan={2}>صافي التغير</td>
+            <td colSpan={2}>{tr('صافي التغير')}</td>
             <td className="n t-num">{formatAmount(data.change)}</td>
           </tr>
           <tr>
-            <td colSpan={2}>النقدية آخر الفترة</td>
+            <td colSpan={2}>{tr('النقدية آخر الفترة')}</td>
             <td className="n t-num">{formatAmount(data.closing)}</td>
           </tr>
         </tfoot>
@@ -862,17 +880,17 @@ function CashView({ data }: { data: CashFlow }) {
 }
 
 function CentersView({ data }: { data: Centers }) {
-  if (data.rows.length === 0) return <Empty title="لا توجد حركة في هذه الفترة" icon="info" />;
+  if (data.rows.length === 0) return <Empty title={tr('لا توجد حركة في هذه الفترة')} icon="info" />;
   return (
     <div className="t-tablewrap">
       <table className="t-table">
         <thead>
           <tr>
-            <th>الرمز</th>
-            <th>مركز التكلفة</th>
-            <th className="n">الإيرادات</th>
-            <th className="n">المصروفات</th>
-            <th className="n">الصافي</th>
+            <th>{tr('الرمز')}</th>
+            <th>{tr('مركز التكلفة')}</th>
+            <th className="n">{tr('الإيرادات')}</th>
+            <th className="n">{tr('المصروفات')}</th>
+            <th className="n">{tr('الصافي')}</th>
           </tr>
         </thead>
         <tbody>
@@ -888,7 +906,7 @@ function CentersView({ data }: { data: Centers }) {
         </tbody>
         <tfoot>
           <tr>
-            <td colSpan={2}>الإجمالي</td>
+            <td colSpan={2}>{tr('الإجمالي')}</td>
             <td className="n t-num">{formatAmount(data.total.revenue)}</td>
             <td className="n t-num">{formatAmount(data.total.expenses)}</td>
             <td className="n t-num">{formatAmount(data.total.net)}</td>

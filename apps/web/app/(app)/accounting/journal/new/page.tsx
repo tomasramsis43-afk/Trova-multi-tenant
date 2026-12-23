@@ -9,6 +9,7 @@ import { formatAmount } from '../../../../../lib/format';
 import { balanceOf, isPositive, isValidAmount, today } from '../../../../../lib/ledger';
 import { useSession } from '../../../../../lib/session';
 import type { Account, CostCenter, JournalEntry } from '../../../../../lib/types';
+import { tr, nameOf } from '../../../../../lib/i18n';
 
 interface DraftLine {
   key: number;
@@ -133,7 +134,7 @@ function Editor() {
   return (
     <form onSubmit={submit}>
       <div className="t-ph">
-        <h1>{draftId ? 'تعديل مسودة' : 'قيد جديد'}</h1>
+        <h1>{draftId ? tr('تعديل مسودة') : tr('قيد جديد')}</h1>
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
       <section className="t-panel">
@@ -143,7 +144,7 @@ function Editor() {
         >
           <div className="t-field">
             <label className="t-label" htmlFor="jd">
-              التاريخ
+              {tr('التاريخ')}
             </label>
             <input
               id="jd"
@@ -156,7 +157,7 @@ function Editor() {
           </div>
           <div className="t-field">
             <label className="t-label" htmlFor="jm">
-              البيان
+              {tr('البيان')}
             </label>
             <input
               id="jm"
@@ -171,15 +172,15 @@ function Editor() {
           <table className="t-table">
             <thead>
               <tr>
-                <th style={{ minWidth: 240 }}>الحساب</th>
+                <th style={{ minWidth: 240 }}>{tr('الحساب')}</th>
                 <th className="n" style={{ width: 150 }}>
-                  مدين
+                  {tr('مدين')}
                 </th>
                 <th className="n" style={{ width: 150 }}>
-                  دائن
+                  {tr('دائن')}
                 </th>
-                {centers.length ? <th style={{ minWidth: 180 }}>مركز التكلفة</th> : null}
-                <th>وصف السطر</th>
+                {centers.length ? <th style={{ minWidth: 180 }}>{tr('مركز التكلفة')}</th> : null}
+                <th>{tr('وصف السطر')}</th>
                 <th style={{ width: 48 }} />
               </tr>
             </thead>
@@ -189,14 +190,14 @@ function Editor() {
                   <td>
                     <select
                       className="t-select"
-                      aria-label={`الحساب، السطر ${i + 1}`}
+                      aria-label={tr('الحساب، السطر {n}', { n: i + 1 })}
                       value={l.accountId}
                       onChange={(e) => update(l.key, { accountId: e.target.value })}
                     >
-                      <option value="">اختر حسابًا</option>
+                      <option value="">{tr('اختر حسابًا')}</option>
                       {accounts.map((a) => (
                         <option key={a.id} value={a.id}>
-                          {a.code} {a.nameAr}
+                          {a.code} {nameOf(a)}
                         </option>
                       ))}
                     </select>
@@ -206,7 +207,7 @@ function Editor() {
                       className="t-input t-num"
                       inputMode="decimal"
                       dir="ltr"
-                      aria-label={`مدين، السطر ${i + 1}`}
+                      aria-label={tr('مدين، السطر {n}', { n: i + 1 })}
                       value={l.debit}
                       onChange={(e) => update(l.key, { debit: e.target.value })}
                     />
@@ -216,7 +217,7 @@ function Editor() {
                       className="t-input t-num"
                       inputMode="decimal"
                       dir="ltr"
-                      aria-label={`دائن، السطر ${i + 1}`}
+                      aria-label={tr('دائن، السطر {n}', { n: i + 1 })}
                       value={l.credit}
                       onChange={(e) => update(l.key, { credit: e.target.value })}
                     />
@@ -225,16 +226,16 @@ function Editor() {
                     <td>
                       <select
                         className="t-select"
-                        aria-label={`مركز التكلفة، السطر ${i + 1}`}
+                        aria-label={tr('مركز التكلفة، السطر {n}', { n: i + 1 })}
                         value={l.costCenterId}
                         onChange={(e) => update(l.key, { costCenterId: e.target.value })}
                       >
-                        <option value="">بدون</option>
+                        <option value="">{tr('بدون')}</option>
                         {centers
                           .filter((c) => c.isActive || c.id === l.costCenterId)
                           .map((c) => (
                             <option key={c.id} value={c.id}>
-                              {c.code} {c.nameAr}
+                              {c.code} {nameOf(c)}
                             </option>
                           ))}
                       </select>
@@ -243,7 +244,7 @@ function Editor() {
                   <td>
                     <input
                       className="t-input"
-                      aria-label={`وصف السطر ${i + 1}`}
+                      aria-label={tr('وصف السطر {n}', { n: i + 1 })}
                       value={l.description}
                       maxLength={300}
                       onChange={(e) => update(l.key, { description: e.target.value })}
@@ -254,7 +255,7 @@ function Editor() {
                       <button
                         type="button"
                         className="t-btn t-btn-icon t-btn-ghost"
-                        aria-label={`حذف السطر ${i + 1}`}
+                        aria-label={tr('حذف السطر {n}', { n: i + 1 })}
                         onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}
                       >
                         ×
@@ -272,17 +273,19 @@ function Editor() {
                     className="t-btn t-btn-ghost t-btn-sm"
                     onClick={() => setLines((ls) => [...ls, blank()])}
                   >
-                    إضافة سطر
+                    {tr('إضافة سطر')}
                   </button>
                 </td>
                 <td className="n t-num">{formatAmount(totals.debit)}</td>
                 <td className="n t-num">{formatAmount(totals.credit)}</td>
                 <td colSpan={centers.length ? 3 : 2}>
                   {totals.balanced ? (
-                    <span className="t-badge is-ok">متوازن</span>
+                    <span className="t-badge is-ok">{tr('متوازن')}</span>
                   ) : (
                     <span className="t-badge is-bad">
-                      الفرق {formatAmount(totals.difference.replace('-', ''))}
+                      {tr('الفرق {amount}', {
+                        amount: formatAmount(totals.difference.replace('-', '')),
+                      })}
                     </span>
                   )}
                 </td>
@@ -292,7 +295,7 @@ function Editor() {
         </div>
         <div className="t-panel-f">
           <button type="submit" className="t-btn t-btn-primary" disabled={busy || !valid}>
-            حفظ كمسودة
+            {tr('حفظ كمسودة')}
           </button>
           <button
             type="button"
@@ -300,7 +303,7 @@ function Editor() {
             onClick={() => router.back()}
             disabled={busy}
           >
-            إلغاء
+            {tr('إلغاء')}
           </button>
         </div>
       </section>

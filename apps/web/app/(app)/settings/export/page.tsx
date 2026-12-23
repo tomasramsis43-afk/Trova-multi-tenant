@@ -7,6 +7,7 @@ import { messageFor } from '../../../../lib/errors';
 import { buildExport } from '../../../../lib/export';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { tr } from '../../../../lib/i18n';
 
 export default function ExportPage() {
   const { access } = useSession();
@@ -15,16 +16,16 @@ export default function ExportPage() {
   const [done, setDone] = useState(false);
 
   if (!can(access, 'company.data.export')) {
-    return <Empty title="تنزيل البيانات متاح لمدير الشركة" icon="info" />;
+    return <Empty title={tr('تنزيل البيانات متاح لمدير الشركة')} icon="info" />;
   }
 
   async function download() {
     setError(null);
     setDone(false);
-    setProgress('جارٍ التجهيز…');
+    setProgress(tr('جارٍ التجهيز…'));
     try {
       const zip = await buildExport(api, (n, total) =>
-        setProgress(`جارٍ التجهيز… ${n + 1} من ${total}`),
+        setProgress(tr('جارٍ التجهيز… {n} من {total}', { n: n + 1, total })),
       );
       const url = URL.createObjectURL(
         new Blob([zip as Uint8Array<ArrayBuffer>], { type: 'application/zip' }),
@@ -45,19 +46,21 @@ export default function ExportPage() {
   return (
     <>
       <div className="t-ph">
-        <h1>تنزيل بيانات الشركة</h1>
+        <h1>{tr('تنزيل بيانات الشركة')}</h1>
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
-      {done ? <Alert tone="info" title="نزل الملف. احفظه في مكان آمن." /> : null}
+      {done ? <Alert tone="info" title={tr('نزل الملف. احفظه في مكان آمن.')} /> : null}
       <section className="t-panel">
         <div className="t-panel-b">
           <p>
-            ملف مضغوط فيه جدول CSV لكل نوع من بياناتك، يفتح في Excel. أسماء الملفات والأعمدة
-            بالإنجليزية.
+            {tr(
+              'ملف مضغوط فيه جدول CSV لكل نوع من بياناتك، يفتح في Excel. أسماء الملفات والأعمدة بالإنجليزية.',
+            )}
           </p>
           <p className="t-muted">
-            فيه بيانات العملاء والموظفين ورواتبهم، فخليه عند مدير الشركة. صور الموقع ومفاتيح الربط
-            مش فيه.
+            {tr(
+              'فيه بيانات العملاء والموظفين ورواتبهم، فخليه عند مدير الشركة. صور الموقع ومفاتيح الربط مش فيه.',
+            )}
           </p>
           <button
             type="button"
@@ -65,7 +68,7 @@ export default function ExportPage() {
             disabled={progress !== null}
             onClick={() => void download()}
           >
-            {progress ?? 'تنزيل كل البيانات'}
+            {progress ?? tr('تنزيل كل البيانات')}
           </button>
         </div>
       </section>

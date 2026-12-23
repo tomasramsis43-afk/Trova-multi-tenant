@@ -7,6 +7,7 @@ import { parseAmount } from '../../lib/pos/amount';
 import { registerDevice, type Call, type DeviceForm } from '../../lib/pos/shift';
 import type { PosStore } from '../../lib/pos/store';
 import { Field, SelectField, SubmitButton } from '../ui';
+import { tr } from '../../lib/i18n';
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -38,10 +39,10 @@ export function LockScreen({ pin, onUnlock }: { pin: PinRecord; onUnlock: () => 
   }
 
   return (
-    <Card title="الكاشير مقفل">
+    <Card title={tr('الكاشير مقفل')}>
       <form onSubmit={submit}>
         <Field
-          label="رمز PIN"
+          label={tr('رمز PIN')}
           type="password"
           inputMode="numeric"
           autoComplete="off"
@@ -49,9 +50,11 @@ export function LockScreen({ pin, onUnlock }: { pin: PinRecord; onUnlock: () => 
           maxLength={6}
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          error={wait ? 'محاولات كثيرة. انتظر نصف دقيقة.' : wrong ? 'رمز PIN غير صحيح' : null}
+          error={
+            wait ? tr('محاولات كثيرة. انتظر نصف دقيقة.') : wrong ? tr('رمز PIN غير صحيح') : null
+          }
         />
-        <SubmitButton busy={wait}>فتح</SubmitButton>
+        <SubmitButton busy={wait}>{tr('فتح')}</SubmitButton>
       </form>
     </Card>
   );
@@ -71,7 +74,7 @@ export function OpenShift({
   async function submit(e: FormEvent) {
     e.preventDefault();
     const value = parseAmount(cash);
-    if (value === null) return setError('اكتب المبلغ الموجود في الصندوق، مثل 500');
+    if (value === null) return setError(tr('اكتب المبلغ الموجود في الصندوق، مثل 500'));
     setBusy(true);
     setError('');
     try {
@@ -84,18 +87,18 @@ export function OpenShift({
   }
 
   return (
-    <Card title="فتح وردية">
+    <Card title={tr('فتح وردية')}>
       {note ? <p className="t-hint">{note}</p> : null}
       <form onSubmit={submit}>
         <Field
-          label="رصيد الصندوق عند الفتح"
+          label={tr('رصيد الصندوق عند الفتح')}
           inputMode="decimal"
           autoFocus
           value={cash}
           onChange={(e) => setCash(e.target.value)}
           error={error}
         />
-        <SubmitButton busy={busy}>فتح الوردية</SubmitButton>
+        <SubmitButton busy={busy}>{tr('فتح الوردية')}</SubmitButton>
       </form>
     </Card>
   );
@@ -170,9 +173,9 @@ export function RegisterDevice({
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!/^\d{4,6}$/.test(pin)) return setError('رمز PIN من 4 إلى 6 أرقام');
+    if (!/^\d{4,6}$/.test(pin)) return setError(tr('رمز PIN من 4 إلى 6 أرقام'));
     if (!form.name.trim() || !form.warehouseId || !form.cashAccountId || !form.customerId) {
-      return setError('أكمل كل الحقول. تحتاج مستودعًا وحساب صندوق وعميلًا نقديًا بدون حد ائتمان.');
+      return setError(tr('أكمل كل الحقول. تحتاج مستودعًا وحساب صندوق وعميلًا نقديًا بدون حد ائتمان.'));
     }
     setBusy(true);
     setError('');
@@ -199,29 +202,29 @@ export function RegisterDevice({
   );
 
   return (
-    <Card title="تسجيل هذا الجهاز كنقطة بيع">
+    <Card title={tr('تسجيل هذا الجهاز كنقطة بيع')}>
       {lists ? (
         <form onSubmit={submit}>
-          <Field label="رمز الجهاز" value={form.code} onChange={set('code')} maxLength={12} />
-          <Field label="اسم الجهاز" value={form.name} onChange={set('name')} autoFocus />
-          {select('المستودع', 'warehouseId', lists.warehouses)}
-          {select('حساب الصندوق', 'cashAccountId', lists.accounts)}
-          {select('العميل النقدي', 'customerId', lists.customers)}
+          <Field label={tr('رمز الجهاز')} value={form.code} onChange={set('code')} maxLength={12} />
+          <Field label={tr('اسم الجهاز')} value={form.name} onChange={set('name')} autoFocus />
+          {select(tr('المستودع'), 'warehouseId', lists.warehouses)}
+          {select(tr('حساب الصندوق'), 'cashAccountId', lists.accounts)}
+          {select(tr('العميل النقدي'), 'customerId', lists.customers)}
           <Field
-            label="رمز PIN للكاشير"
+            label={tr('رمز PIN للكاشير')}
             type="password"
             inputMode="numeric"
             autoComplete="new-password"
             maxLength={6}
             value={pin}
             onChange={(e) => setPin(e.target.value)}
-            hint="يقفل الشاشة على هذا الجهاز فقط."
+            hint={tr('يقفل الشاشة على هذا الجهاز فقط.')}
           />
           {error ? <p className="t-error">{error}</p> : null}
-          <SubmitButton busy={busy}>تسجيل الجهاز</SubmitButton>
+          <SubmitButton busy={busy}>{tr('تسجيل الجهاز')}</SubmitButton>
         </form>
       ) : (
-        <p className={error ? 't-error' : 't-hint'}>{error || 'جارٍ تحميل البيانات'}</p>
+        <p className={error ? 't-error' : 't-hint'}>{error || tr('جارٍ تحميل البيانات')}</p>
       )}
     </Card>
   );

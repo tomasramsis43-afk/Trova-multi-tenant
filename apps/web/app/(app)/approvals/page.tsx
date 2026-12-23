@@ -10,6 +10,7 @@ import { formatAmount, formatDateTime } from '../../../lib/format';
 import { DOC_TYPE } from '../../../lib/labels';
 import { useSession } from '../../../lib/session';
 import type { ApprovalDetail, ApprovalRequest } from '../../../lib/types';
+import { tr } from '../../../lib/i18n';
 
 function docLink(r: ApprovalRequest): string | null {
   if (r.docType === 'accounting.journal') return `/accounting/journal/${r.docId}`;
@@ -77,12 +78,12 @@ export default function ApprovalsPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>صندوق الموافقات</h1>
-          <p className="t-muted">{items ? `${items.length} بانتظار قرارك` : ' '}</p>
+          <h1>{tr('صندوق الموافقات')}</h1>
+          <p className="t-muted">{items ? tr('{n} بانتظار قرارك', { n: items.length }) : ' '}</p>
         </div>
         <div className="t-row t-push">
           <Link className="t-btn t-btn-secondary" href="/approvals/delegations">
-            تفويض الموافقات
+            {tr('تفويض الموافقات')}
           </Link>
         </div>
       </div>
@@ -91,7 +92,7 @@ export default function ApprovalsPage() {
         {!items ? (
           <Loading />
         ) : items.length === 0 ? (
-          <Empty title="لا توجد طلبات بانتظار قرارك" />
+          <Empty title={tr('لا توجد طلبات بانتظار قرارك')} />
         ) : (
           <ul className="t-list">
             {items.map((r) => {
@@ -99,18 +100,21 @@ export default function ApprovalsPage() {
               return (
                 <li key={r.id} className="t-list-row">
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 700 }}>{DOC_TYPE[r.docType] ?? r.docType}</div>
+                    <div style={{ fontWeight: 700 }}>{tr(DOC_TYPE[r.docType] ?? r.docType)}</div>
                     <div className="t-muted t-num" style={{ fontSize: 13 }}>
                       {r.facts.amount
                         ? `${formatAmount(r.facts.amount)} ${r.facts.currency ?? access.company.baseCurrency}`
                         : ''}
-                      {` · المرحلة ${r.currentLevel} من ${r.levels.length}`}
+                      {tr(' · المرحلة {current} من {total}', {
+                        current: r.currentLevel,
+                        total: r.levels.length,
+                      })}
                     </div>
                   </div>
                   <div className="t-row">
                     {link ? (
                       <Link className="t-btn t-btn-ghost t-btn-sm" href={link}>
-                        فتح المستند
+                        {tr('فتح المستند')}
                       </Link>
                     ) : null}
                     {r.docType === 'payments.payment' ? (
@@ -119,7 +123,7 @@ export default function ApprovalsPage() {
                         className="t-btn t-btn-ghost t-btn-sm"
                         onClick={() => setPayment(r.docId)}
                       >
-                        تفاصيل السند
+                        {tr('تفاصيل السند')}
                       </button>
                     ) : null}
                     <button
@@ -127,21 +131,21 @@ export default function ApprovalsPage() {
                       className="t-btn t-btn-ghost t-btn-sm"
                       onClick={() => openDetail(r.id)}
                     >
-                      السجل
+                      {tr('السجل')}
                     </button>
                     <button
                       type="button"
                       className="t-btn t-btn-danger-quiet t-btn-sm"
                       onClick={() => setDeciding({ request: r, decision: 'reject' })}
                     >
-                      رفض
+                      {tr('رفض')}
                     </button>
                     <button
                       type="button"
                       className="t-btn t-btn-primary t-btn-sm"
                       onClick={() => setDeciding({ request: r, decision: 'approve' })}
                     >
-                      اعتماد
+                      {tr('اعتماد', undefined, 'action')}
                     </button>
                   </div>
                 </li>
@@ -153,12 +157,12 @@ export default function ApprovalsPage() {
       {payment ? <HeldPaymentDialog id={payment} onClose={() => setPayment(null)} /> : null}
       {deciding ? (
         <Dialog
-          title={rejecting ? 'رفض الطلب' : 'اعتماد الطلب'}
+          title={rejecting ? tr('رفض الطلب') : tr('اعتماد الطلب')}
           onClose={() => setDeciding(null)}
           footer={
             <>
               <button type="button" className="t-btn t-btn-ghost" onClick={() => setDeciding(null)}>
-                إلغاء
+                {tr('إلغاء')}
               </button>
               <button
                 type="button"
@@ -166,14 +170,14 @@ export default function ApprovalsPage() {
                 onClick={decide}
                 disabled={busy || (rejecting && !comment.trim())}
               >
-                {rejecting ? 'رفض' : 'اعتماد'}
+                {rejecting ? tr('رفض') : tr('اعتماد', undefined, 'action')}
               </button>
             </>
           }
         >
           <div className="t-field">
             <label className="t-label" htmlFor="dc">
-              {rejecting ? 'سبب الرفض' : 'ملاحظة (اختياري)'}
+              {rejecting ? tr('سبب الرفض') : tr('ملاحظة (اختياري)')}
             </label>
             <textarea
               id="dc"
@@ -188,28 +192,30 @@ export default function ApprovalsPage() {
       ) : null}
       {detail ? (
         <Dialog
-          title="سجل القرارات"
+          title={tr('سجل القرارات')}
           wide
           onClose={() => setDetail(null)}
           footer={
             <button type="button" className="t-btn t-btn-secondary" onClick={() => setDetail(null)}>
-              إغلاق
+              {tr('إغلاق')}
             </button>
           }
         >
           {detail.actions.length === 0 ? (
-            <p className="t-muted">لم يُتخذ قرار بعد.</p>
+            <p className="t-muted">{tr('لم يُتخذ قرار بعد.')}</p>
           ) : (
             <ul className="t-list">
               {detail.actions.map((a, i) => (
                 <li key={i} className="t-list-row">
                   <span className={`t-badge ${a.decision === 'approve' ? 'is-ok' : 'is-bad'}`}>
-                    {a.decision === 'approve' ? 'اعتماد' : 'رفض'}
+                    {a.decision === 'approve'
+                      ? tr('اعتماد', undefined, 'decision')
+                      : tr('رفض', undefined, 'decision')}
                   </span>
                   <div style={{ flex: 1 }}>
                     <div>{a.comment ?? ''}</div>
                     <div className="t-faint t-num" style={{ fontSize: 12 }}>
-                      المرحلة {a.level} · {formatDateTime(a.at)}
+                      {tr('المرحلة {level}', { level: a.level })} · {formatDateTime(a.at)}
                     </div>
                   </div>
                 </li>

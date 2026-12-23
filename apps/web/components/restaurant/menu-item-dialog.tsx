@@ -13,6 +13,7 @@ import {
   type Named,
   type OptionGroup,
 } from './data';
+import { tr } from '../../lib/i18n';
 
 /** Adds an item to the menu, or changes its section, station and option groups. */
 export function MenuItemDialog({
@@ -65,7 +66,7 @@ export function MenuItemDialog({
   return (
     <Dialog
       wide
-      title={item ? item.name : picked ? picked.name : 'إضافة صنف للقائمة'}
+      title={item ? item.name : picked ? picked.name : tr('إضافة صنف للقائمة')}
       onClose={onClose}
       footer={
         <>
@@ -76,11 +77,11 @@ export function MenuItemDialog({
               disabled={busy}
               onClick={() => void remove()}
             >
-              إزالة من القائمة
+              {tr('إزالة من القائمة')}
             </button>
           ) : null}
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-            تراجع
+            {tr('تراجع')}
           </button>
           <button
             type="button"
@@ -88,7 +89,7 @@ export function MenuItemDialog({
             disabled={busy || !sectionId || (!item && !picked)}
             onClick={() => void save()}
           >
-            حفظ
+            {tr('حفظ')}
           </button>
         </>
       }
@@ -99,7 +100,7 @@ export function MenuItemDialog({
       ) : (
         <>
           <SelectField
-            label="القسم"
+            label={tr('القسم', undefined, 'menu')}
             value={sectionId}
             onChange={(e) => setSectionId(e.target.value)}
           >
@@ -110,11 +111,11 @@ export function MenuItemDialog({
             ))}
           </SelectField>
           <SelectField
-            label="محطة المطبخ"
+            label={tr('محطة المطبخ')}
             value={stationId}
             onChange={(e) => setStationId(e.target.value)}
           >
-            <option value="">بدون محطة (يُعتبر جاهزًا عند الإرسال)</option>
+            <option value="">{tr('بدون محطة (يُعتبر جاهزًا عند الإرسال)')}</option>
             {stations.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
@@ -123,7 +124,7 @@ export function MenuItemDialog({
           </SelectField>
           {groups.length ? (
             <fieldset className="rs-group">
-              <legend>مجموعات الخيارات</legend>
+              <legend>{tr('مجموعات الخيارات')}</legend>
               {groups.map((g) => (
                 <label className="t-check" key={g.id}>
                   <input

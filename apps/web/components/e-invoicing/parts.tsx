@@ -11,6 +11,7 @@ import { ConfirmDialog, Messages, useAction, useLoad } from '../sales/common';
 import { Alert, Empty, Loading } from '../ui';
 import { canRetry, E_STATUS, type EInvoiceStatus, type TaxSystem } from './data';
 import { downloadFile, EStatusBadge, Problems } from './panel';
+import { tr } from '../../lib/i18n';
 
 interface DocRow {
   id: string;
@@ -74,7 +75,7 @@ export function SwitchPanel({
         method: 'PUT',
         body: { enabled: on, acknowledged: !on },
       });
-      return on ? 'بدأ الإرسال. كل فاتورة تُرحَّل من الآن تُرسل تلقائيًا.' : 'توقف الإرسال.';
+      return on ? tr('بدأ الإرسال. كل فاتورة تُرحَّل من الآن تُرسل تلقائيًا.') : tr('توقف الإرسال.');
     });
     setAsking(false);
     if (ok) onChanged();
@@ -83,9 +84,9 @@ export function SwitchPanel({
   return (
     <section className="t-panel">
       <div className="t-panel-h t-row">
-        <b>الإرسال إلى {system.name}</b>
+        <b>{tr('الإرسال إلى {system}', { system: tr(system.name) })}</b>
         <span className={`t-badge ${enabled ? 'is-ok' : 'is-bad'}`}>
-          {enabled ? 'يعمل' : 'متوقف'}
+          {enabled ? tr('يعمل') : tr('متوقف')}
         </span>
         {allowed ? (
           <button
@@ -94,7 +95,7 @@ export function SwitchPanel({
             disabled={busy}
             onClick={() => setAsking(true)}
           >
-            {enabled ? 'إيقاف الإرسال' : 'تشغيل الإرسال'}
+            {enabled ? tr('إيقاف الإرسال') : tr('تشغيل الإرسال')}
           </button>
         ) : null}
       </div>
@@ -102,24 +103,34 @@ export function SwitchPanel({
         <Messages error={error} notice={notice} />
         {children}
         {enabled ? null : (
-          <Alert tone="warn" title={`الفواتير لا تُرسل إلى ${system.short}`}>
-            إن كانت شركتك ملزمة بالربط، فالفواتير الصادرة أثناء الإيقاف مخالفة وقد تعرضها للغرامة.
-            الفواتير التي تُرحَّل أثناء الإيقاف لا تُرسل لاحقًا.
+          <Alert
+            tone="warn"
+            title={tr('الفواتير لا تُرسل إلى {system}', { system: tr(system.short) })}
+          >
+            {tr(
+              'إن كانت شركتك ملزمة بالربط، فالفواتير الصادرة أثناء الإيقاف مخالفة وقد تعرضها للغرامة. الفواتير التي تُرحَّل أثناء الإيقاف لا تُرسل لاحقًا.',
+            )}
           </Alert>
         )}
       </div>
       {asking ? (
         <ConfirmDialog
-          title={enabled ? 'إيقاف الإرسال' : 'تشغيل الإرسال'}
-          confirm={enabled ? 'أعلم ذلك، أوقف الإرسال' : 'تشغيل'}
+          title={enabled ? tr('إيقاف الإرسال') : tr('تشغيل الإرسال')}
+          confirm={enabled ? tr('أعلم ذلك، أوقف الإرسال') : tr('تشغيل')}
           danger={enabled}
           busy={busy}
           onClose={() => setAsking(false)}
           onConfirm={() => void turn(!enabled)}
         >
           {enabled
-            ? `لن تصل الفواتير الجديدة إلى ${system.short}، ولن تُرسل لاحقًا. إن كانت شركتك ملزمة بالربط فقد تتعرض للغرامة. يُسجَّل هذا الإجراء باسمك.`
-            : `كل فاتورة أو إشعار يُرحَّل بعد التشغيل يُرسل إلى ${system.short} تلقائيًا، ولا يمكن سحبه بعد قبوله.`}
+            ? tr(
+                'لن تصل الفواتير الجديدة إلى {system}، ولن تُرسل لاحقًا. إن كانت شركتك ملزمة بالربط فقد تتعرض للغرامة. يُسجَّل هذا الإجراء باسمك.',
+                { system: tr(system.short) },
+              )
+            : tr(
+                'كل فاتورة أو إشعار يُرحَّل بعد التشغيل يُرسل إلى {system} تلقائيًا، ولا يمكن سحبه بعد قبوله.',
+                { system: tr(system.short) },
+              )}
         </ConfirmDialog>
       ) : null}
     </section>
@@ -152,7 +163,7 @@ export function Documents({
   async function retry(path: string) {
     const ok = await run(async () => {
       await api(`${system.base}/documents${path}/retry`, { method: 'POST' });
-      return 'سيُعاد الإرسال خلال لحظات.';
+      return tr('سيُعاد الإرسال خلال لحظات.');
     });
     if (ok) onChanged();
   }
@@ -160,18 +171,18 @@ export function Documents({
   return (
     <section className="t-panel">
       <div className="t-panel-h t-row">
-        <b>المستندات</b>
+        <b>{tr('المستندات')}</b>
         <select
           className="t-select"
           style={{ width: 'auto' }}
-          aria-label="الحالة"
+          aria-label={tr('الحالة')}
           value={status}
           onChange={(e) => setStatus(e.target.value as EInvoiceStatus | '')}
         >
-          <option value="">كل الحالات</option>
+          <option value="">{tr('كل الحالات')}</option>
           {system.statuses.map((s) => (
             <option key={s} value={s}>
-              {E_STATUS[s].text}
+              {tr(E_STATUS[s].text)}
               {counts[s] ? ` (${counts[s]})` : ''}
             </option>
           ))}
@@ -183,7 +194,7 @@ export function Documents({
             disabled={busy}
             onClick={() => void retry('')}
           >
-            إعادة إرسال المتوقف ({stuck})
+            {tr('إعادة إرسال المتوقف ({n})', { n: stuck })}
           </button>
         ) : null}
       </div>
@@ -193,16 +204,16 @@ export function Documents({
           <Loading />
         )
       ) : list.data.length === 0 ? (
-        <Empty title="لا توجد فواتير إلكترونية" icon="info" />
+        <Empty title={tr('لا توجد فواتير إلكترونية')} icon="info" />
       ) : (
         <div className="t-tablewrap">
           <table className="t-table">
             <thead>
               <tr>
-                <th>المستند</th>
-                <th>الوقت</th>
-                <th>الحالة</th>
-                <th>التفاصيل</th>
+                <th>{tr('المستند')}</th>
+                <th>{tr('الوقت')}</th>
+                <th>{tr('الحالة')}</th>
+                <th>{tr('التفاصيل')}</th>
                 <th />
               </tr>
             </thead>
@@ -246,7 +257,7 @@ export function Documents({
                           disabled={busy}
                           onClick={() => void retry(`/${d.id}`)}
                         >
-                          إعادة الإرسال
+                          {tr('إعادة الإرسال')}
                         </button>
                       ) : null}
                     </div>
@@ -266,14 +277,14 @@ export function Calls({ system }: { system: TaxSystem }) {
   return (
     <section className="t-panel">
       <div className="t-panel-h t-row">
-        <b>سجل الاتصال</b>
+        <b>{tr('سجل الاتصال')}</b>
         <button
           type="button"
           className="t-btn t-btn-ghost t-btn-sm t-push"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
-          {open ? 'إخفاء' : 'عرض آخر 50 اتصالًا'}
+          {open ? tr('إخفاء') : tr('عرض آخر 50 اتصالًا')}
         </button>
       </div>
       {open ? <CallTable system={system} /> : null}
@@ -284,28 +295,28 @@ export function Calls({ system }: { system: TaxSystem }) {
 function CallTable({ system }: { system: TaxSystem }) {
   const list = useLoad(() => api<CallRow[]>(`${system.base}/calls`), 'calls');
   if (!list.data) return list.error ? <Alert tone="bad" title={list.error} /> : <Loading />;
-  if (list.data.length === 0) return <Empty title="لا توجد اتصالات بعد" icon="info" />;
+  if (list.data.length === 0) return <Empty title={tr('لا توجد اتصالات بعد')} icon="info" />;
   return (
     <div className="t-tablewrap">
       <table className="t-table">
         <thead>
           <tr>
-            <th>الوقت</th>
-            <th>العملية</th>
-            <th>المستند</th>
-            <th>النتيجة</th>
-            <th className="n">المدة (ث)</th>
+            <th>{tr('الوقت')}</th>
+            <th>{tr('العملية')}</th>
+            <th>{tr('المستند')}</th>
+            <th>{tr('النتيجة')}</th>
+            <th className="n">{tr('المدة (ث)')}</th>
           </tr>
         </thead>
         <tbody>
           {list.data.map((c) => (
             <tr key={c.id}>
               <td className="t-num">{formatDateTime(c.at)}</td>
-              <td>{OPERATION[c.operation] ?? c.operation}</td>
+              <td>{tr(OPERATION[c.operation] ?? c.operation)}</td>
               <td className="t-num">{c.reference ?? ''}</td>
               <td>
                 <span className={`t-badge ${OUTCOME[c.outcome].tone}`}>
-                  {OUTCOME[c.outcome].text}
+                  {tr(OUTCOME[c.outcome].text)}
                 </span>
                 {c.httpStatus ? <span className="t-sub t-num">{c.httpStatus}</span> : null}
               </td>

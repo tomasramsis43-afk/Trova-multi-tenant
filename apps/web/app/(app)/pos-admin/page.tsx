@@ -14,6 +14,7 @@ import { POS_ERRORS } from '../../../lib/messages/pos';
 import { can } from '../../../lib/nav';
 import { useSession } from '../../../lib/session';
 import type { PosDeviceView } from '../../../lib/types';
+import { tr } from '../../../lib/i18n';
 
 export default function PosAdminPage() {
   const { access } = useSession();
@@ -30,8 +31,10 @@ export default function PosAdminPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>إدارة نقاط البيع</h1>
-          <p className="t-muted">الأجهزة والورديات وطرق الدفع، والمبيعات التي لم تدخل الحسابات</p>
+          <h1>{tr('إدارة نقاط البيع')}</h1>
+          <p className="t-muted">
+            {tr('الأجهزة والورديات وطرق الدفع، والمبيعات التي لم تدخل الحسابات')}
+          </p>
         </div>
       </div>
       {review ? <SalesPanel codes={codes} manage={manage} /> : null}

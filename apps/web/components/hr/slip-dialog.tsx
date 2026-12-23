@@ -9,8 +9,11 @@ import { DialogButtons, exact, grid } from '../purchases/common';
 import { latin, qtyText, useMoney } from '../sales/common';
 import { Alert, Dialog, Field, SelectField } from '../ui';
 import { ITEM, RUNS, UNIT, useSave, type Run, type Slip, type SlipItem } from './data';
+import { tr } from '../../lib/i18n';
 
 const zero = (v: string) => (Number(v) ? v : '');
+
+const unitText = (unit: string | undefined) => (unit ? tr(unit, undefined, 'unit') : '');
 
 export function SlipItems({ slip }: { slip: Slip }) {
   const { money } = useMoney();
@@ -19,8 +22,8 @@ export function SlipItems({ slip }: { slip: Slip }) {
     items.map((i, n) => (
       <tr key={n}>
         <td>
-          {ITEM[i.kind] ?? i.kind}
-          {i.quantity ? ` (${qtyText(i.quantity)} ${UNIT[i.kind] ?? ''})` : ''}
+          {tr(ITEM[i.kind] ?? i.kind)}
+          {i.quantity ? ` (${qtyText(i.quantity)} ${unitText(UNIT[i.kind])})` : ''}
         </td>
         <td className="n t-num">{money(i.amount)}</td>
       </tr>
@@ -40,10 +43,10 @@ export function SlipItems({ slip }: { slip: Slip }) {
       <table className="t-table">
         <tbody>
           {rows(side('earning'))}
-          {total('إجمالي المستحقات', slip.gross)}
+          {total(tr('إجمالي المستحقات'), slip.gross)}
           {rows(side('deduction'))}
-          {total('إجمالي الخصومات', slip.deductions)}
-          {total('الصافي', slip.net)}
+          {total(tr('إجمالي الخصومات'), slip.deductions)}
+          {total(tr('الصافي'), slip.net)}
           {rows(side('employer'))}
         </tbody>
       </table>
@@ -109,7 +112,7 @@ export function SlipDialog({
       inputMode="decimal"
       dir="ltr"
       value={f[key]}
-      error={ok[key] ? null : 'قيمة غير صحيحة'}
+      error={ok[key] ? null : tr('قيمة غير صحيحة')}
       onChange={(e) => set({ [key]: latin(e.target.value) })}
       {...more}
     />
@@ -146,50 +149,53 @@ export function SlipDialog({
             onClose={onClose}
             onSave={submit}
             disabled={busy || !valid}
-            label="حفظ وإعادة الحساب"
+            label={tr('حفظ وإعادة الحساب')}
           />
         ) : (
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-            إغلاق
+            {tr('إغلاق')}
           </button>
         )
       }
     >
       {error ? <Alert tone="bad" title={error} /> : null}
       {slip.warnings.map((w) => (
-        <Alert key={w} tone="warn" title={SLIP_WARNING[w] ?? w} />
+        <Alert key={w} tone="warn" title={tr(SLIP_WARNING[w] ?? w)} />
       ))}
       {slip.employee.endDate ? (
         <p className="t-muted">
-          من {formatDate(slip.employee.hireDate)} إلى {formatDate(slip.employee.endDate)}
+          {tr('من {from} إلى {to}', {
+            from: formatDate(slip.employee.hireDate),
+            to: formatDate(slip.employee.endDate),
+          })}
         </p>
       ) : null}
       {editable ? (
         <div style={grid}>
-          {number('absenceDays', 'أيام الغياب بدون أجر')}
-          {number('overtimeHours', egypt ? 'ساعات إضافية نهارية' : 'ساعات إضافية')}
-          {egypt ? number('nightHours', 'ساعات إضافية ليلية') : null}
-          {number('bonus', `مكافأة (${currency})`)}
-          {number('penalty', `جزاءات (${currency})`)}
+          {number('absenceDays', tr('أيام الغياب بدون أجر'))}
+          {number('overtimeHours', egypt ? tr('ساعات إضافية نهارية') : tr('ساعات إضافية'))}
+          {egypt ? number('nightHours', tr('ساعات إضافية ليلية')) : null}
+          {number('bonus', tr('مكافأة ({currency})', { currency }))}
+          {number('penalty', tr('جزاءات ({currency})', { currency }))}
           {settling
-            ? number('endOfService', `مكافأة نهاية الخدمة (${currency})`, {
-                hint: 'فارغة: تُحسب حسب النظام.',
+            ? number('endOfService', tr('مكافأة نهاية الخدمة ({currency})', { currency }), {
+                hint: tr('فارغة: تُحسب حسب النظام.'),
               })
             : null}
           {settling
-            ? number('leaveDays', 'أيام إجازة تُصرف نقدًا', { hint: 'فارغة: كل الرصيد.' })
+            ? number('leaveDays', tr('أيام إجازة تُصرف نقدًا'), { hint: tr('فارغة: كل الرصيد.') })
             : null}
           <SelectField
-            label="تأمينات هذا الشهر"
+            label={tr('تأمينات هذا الشهر')}
             value={f.insuranceDue}
             onChange={(e) => set({ insuranceDue: e.target.value })}
           >
-            <option value="">حسب القاعدة</option>
-            <option value="yes">تُحسب</option>
-            <option value="no">لا تُحسب</option>
+            <option value="">{tr('حسب القاعدة')}</option>
+            <option value="yes">{tr('تُحسب')}</option>
+            <option value="no">{tr('لا تُحسب')}</option>
           </SelectField>
           <Field
-            label="ملاحظة على القسيمة"
+            label={tr('ملاحظة على القسيمة')}
             maxLength={500}
             value={f.note}
             onChange={(e) => set({ note: e.target.value })}
@@ -201,11 +207,11 @@ export function SlipDialog({
       <SlipItems slip={slip} />
       <div className="t-row">
         <button type="button" className="t-btn t-btn-secondary t-btn-sm" onClick={onPrint}>
-          طباعة القسيمة
+          {tr('طباعة القسيمة')}
         </button>
         {onRemove ? (
           <button type="button" className="t-btn t-btn-ghost t-btn-sm" onClick={onRemove}>
-            إزالة من المسير
+            {tr('إزالة من المسير')}
           </button>
         ) : null}
       </div>

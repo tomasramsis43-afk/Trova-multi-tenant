@@ -30,6 +30,7 @@ import { api } from '../../../../lib/api';
 import { formatDate } from '../../../../lib/format';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { tr } from '../../../../lib/i18n';
 
 export default function LeadPage() {
   const { id } = useParams<{ id: string }>();
@@ -70,28 +71,28 @@ export default function LeadPage() {
   const status = LEAD_STATUS[l.status];
 
   const facts: [string, React.ReactNode][] = [
-    ['الاسم', l.contactName],
+    [tr('الاسم'), l.contactName],
     [
-      'الجوال',
+      tr('الجوال'),
       l.phone ? (
         <a className="t-num" href={`tel:${l.phone.replace(/[^\d+]/g, '')}`}>
           {l.phone}
         </a>
       ) : null,
     ],
-    ['البريد', l.email ? <a href={`mailto:${l.email}`}>{l.email}</a> : null],
-    ['المصدر', l.source ? (SOURCE[l.source] ?? l.source) : null],
+    [tr('البريد'), l.email ? <a href={`mailto:${l.email}`}>{l.email}</a> : null],
+    [tr('المصدر'), l.source ? tr(SOURCE[l.source] ?? l.source) : null],
     [
-      'القيمة المتوقعة',
+      tr('القيمة المتوقعة'),
       l.expectedValue ? (
         <>
           <span className="t-num">{money(l.expectedValue)}</span> {currency}
         </>
       ) : null,
     ],
-    ['الإغلاق المتوقع', l.expectedClose ? formatDate(l.expectedClose) : null],
-    ['المسؤول', ownerName(l.ownerId)],
-    ['أُضيفت', formatDate(l.createdAt)],
+    [tr('الإغلاق المتوقع'), l.expectedClose ? formatDate(l.expectedClose) : null],
+    [tr('المسؤول'), ownerName(l.ownerId)],
+    [tr('أُضيفت'), formatDate(l.createdAt)],
   ];
 
   return (
@@ -99,12 +100,12 @@ export default function LeadPage() {
       <div className="t-ph">
         <div>
           <p>
-            <Link href="/crm">العملاء المحتملون</Link>
+            <Link href="/crm">{tr('العملاء المحتملون')}</Link>
           </p>
           <h1>{l.title}</h1>
         </div>
         <div className="t-row t-push">
-          <span className={`t-badge ${status.tone}`}>{status.text}</span>
+          <span className={`t-badge ${status.tone}`}>{tr(status.text)}</span>
           {manage && open ? (
             <>
               <button
@@ -112,7 +113,7 @@ export default function LeadPage() {
                 className="t-btn t-btn-secondary"
                 onClick={() => setAsking('edit')}
               >
-                تعديل
+                {tr('تعديل')}
               </button>
               <button
                 type="button"
@@ -120,7 +121,7 @@ export default function LeadPage() {
                 disabled={busy}
                 onClick={() => setAsking('lost')}
               >
-                خسرناها
+                {tr('خسرناها')}
               </button>
               <button
                 type="button"
@@ -129,11 +130,11 @@ export default function LeadPage() {
                 onClick={() =>
                   void act(async () => {
                     await api(`${path}/close`, { method: 'POST', body: { status: 'won' } });
-                    return 'مبروك، أُغلقت الفرصة كرابحة.';
+                    return tr('مبروك، أُغلقت الفرصة كرابحة.');
                   })
                 }
               >
-                ربحناها
+                {tr('ربحناها')}
               </button>
             </>
           ) : null}
@@ -145,19 +146,21 @@ export default function LeadPage() {
               onClick={() =>
                 void act(async () => {
                   await api(`${path}/reopen`, { method: 'POST' });
-                  return 'أُعيد فتح الفرصة.';
+                  return tr('أُعيد فتح الفرصة.');
                 })
               }
             >
-              إعادة فتح
+              {tr('إعادة فتح')}
             </button>
           ) : null}
         </div>
       </div>
       <Messages error={error ?? failed} notice={notice} />
-      {l.lostReason ? <Alert tone="warn" title={`سبب الخسارة: ${l.lostReason}`} /> : null}
+      {l.lostReason ? (
+        <Alert tone="warn" title={tr('سبب الخسارة: {lostReason}', { lostReason: l.lostReason })} />
+      ) : null}
 
-      <div className="t-stages" role="group" aria-label="المرحلة">
+      <div className="t-stages" role="group" aria-label={tr('المرحلة')}>
         {stages.data.map((s) => (
           <button
             key={s.id}
@@ -182,7 +185,7 @@ export default function LeadPage() {
         <div className="t-leadside">
           <section className="t-panel" aria-labelledby="h-facts">
             <div className="t-panel-h">
-              <h2 id="h-facts">البيانات</h2>
+              <h2 id="h-facts">{tr('البيانات')}</h2>
             </div>
             <dl className="t-panel-b t-facts">
               {facts.map(([label, value]) =>
@@ -203,7 +206,7 @@ export default function LeadPage() {
           {sales || l.customer ? (
             <section className="t-panel" aria-labelledby="h-sale">
               <div className="t-panel-h">
-                <h2 id="h-sale">العميل وعروض الأسعار</h2>
+                <h2 id="h-sale">{tr('العميل وعروض الأسعار')}</h2>
               </div>
               <div className="t-panel-b" style={{ display: 'grid', gap: 12 }}>
                 {l.customer ? (
@@ -211,12 +214,12 @@ export default function LeadPage() {
                     <span className="t-num">{l.customer.code}</span> {l.customer.nameAr}
                   </span>
                 ) : (
-                  <span className="t-muted">لم تُربط بعميل بعد. عرض السعر يحتاج عميلًا.</span>
+                  <span className="t-muted">{tr('لم تُربط بعميل بعد. عرض السعر يحتاج عميلًا.')}</span>
                 )}
                 {l.quotes.map((q) => (
                   <span key={q.id} className="t-row">
                     <Link className="t-num" href={DOC_KIND.quote.page(q.id)}>
-                      {q.number ?? 'مسودة عرض'}
+                      {q.number ?? tr('مسودة عرض')}
                     </Link>
                     <StatusBadge status={q.status} />
                     <span className="t-num t-push">{money(q.total)}</span>
@@ -229,7 +232,7 @@ export default function LeadPage() {
                       className={`t-btn ${l.customer ? 't-btn-ghost' : 't-btn-secondary'}`}
                       onClick={() => setAsking('customer')}
                     >
-                      {l.customer ? 'تغيير العميل' : 'تحويل إلى عميل'}
+                      {l.customer ? tr('تغيير العميل') : tr('تحويل إلى عميل')}
                     </button>
                   ) : null}
                   {mayQuote && l.customer ? (
@@ -237,7 +240,7 @@ export default function LeadPage() {
                       className="t-btn t-btn-secondary"
                       href={`/sales/orders/new?kind=quote&lead=${id}`}
                     >
-                      عرض سعر جديد
+                      {tr('عرض سعر جديد')}
                     </Link>
                   ) : null}
                 </div>
@@ -252,7 +255,7 @@ export default function LeadPage() {
               disabled={busy}
               onClick={() => setAsking('delete')}
             >
-              حذف الفرصة
+              {tr('حذف الفرصة')}
             </button>
           ) : null}
         </div>
@@ -266,12 +269,12 @@ export default function LeadPage() {
       ) : null}
       {asking === 'lost' ? (
         <Dialog
-          title="لماذا خسرنا الفرصة؟"
+          title={tr('لماذا خسرنا الفرصة؟')}
           onClose={() => setAsking(null)}
           footer={
             <>
               <button type="button" className="t-btn t-btn-ghost" onClick={() => setAsking(null)}>
-                تراجع
+                {tr('تراجع')}
               </button>
               <button
                 type="button"
@@ -282,18 +285,18 @@ export default function LeadPage() {
                     const body = { status: 'lost', reason: reason.trim() };
                     await api(`${path}/close`, { method: 'POST', body });
                     setReason('');
-                    return 'أُغلقت الفرصة كخاسرة.';
+                    return tr('أُغلقت الفرصة كخاسرة.');
                   })
                 }
               >
-                إغلاق كخاسرة
+                {tr('إغلاق كخاسرة')}
               </button>
             </>
           }
         >
           <Field
-            label="السبب"
-            placeholder="مثال: السعر أعلى من المنافس"
+            label={tr('السبب')}
+            placeholder={tr('مثال: السعر أعلى من المنافس')}
             maxLength={300}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
@@ -302,8 +305,8 @@ export default function LeadPage() {
       ) : null}
       {asking === 'delete' ? (
         <ConfirmDialog
-          title="حذف الفرصة"
-          confirm="نعم، احذفها"
+          title={tr('حذف الفرصة')}
+          confirm={tr('نعم، احذفها')}
           danger
           busy={busy}
           onClose={() => setAsking(null)}
@@ -314,7 +317,9 @@ export default function LeadPage() {
             }).then((ok) => ok || setAsking(null))
           }
         >
-          تُحذف الفرصة ومتابعاتها نهائيًا. إن كانت حقيقية ولم تكتمل فأغلقها كخاسرة بدلًا من الحذف.
+          {tr(
+            'تُحذف الفرصة ومتابعاتها نهائيًا. إن كانت حقيقية ولم تكتمل فأغلقها كخاسرة بدلًا من الحذف.',
+          )}
         </ConfirmDialog>
       ) : null}
     </>

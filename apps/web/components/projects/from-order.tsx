@@ -16,7 +16,7 @@ export function CreateFromOrder({ orderId, number }: { orderId: string; number: 
   const router = useRouter();
   const { access } = useSession();
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState(`مشروع أمر البيع ${number ?? ''}`.trim());
+  const [name, setName] = useState(`مشروع أمر البيع ${number ?? ''}`.trim()); // i18n-ignore: stored data
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const allowed =
@@ -47,16 +47,16 @@ export function CreateFromOrder({ orderId, number }: { orderId: string; number: 
   return (
     <>
       <button type="button" className="t-btn t-btn-secondary" onClick={() => setOpen(true)}>
-        إنشاء مشروع
+        {tr('إنشاء مشروع')}
       </button>
       {open ? (
         <Dialog
-          title="مشروع من أمر البيع"
+          title={tr('مشروع من أمر البيع')}
           onClose={() => setOpen(false)}
           footer={
             <>
               <button type="button" className="t-btn t-btn-ghost" onClick={() => setOpen(false)}>
-                تراجع
+                {tr('تراجع')}
               </button>
               <button
                 type="submit"
@@ -64,7 +64,7 @@ export function CreateFromOrder({ orderId, number }: { orderId: string; number: 
                 className="t-btn t-btn-primary"
                 disabled={busy || !name.trim()}
               >
-                إنشاء
+                {tr('إنشاء')}
               </button>
             </>
           }
@@ -72,7 +72,7 @@ export function CreateFromOrder({ orderId, number }: { orderId: string; number: 
           {error ? <Alert tone="bad" title={error} /> : null}
           <form id="from-order" onSubmit={create}>
             <Field
-              label="اسم المشروع"
+              label={tr('اسم المشروع')}
               maxLength={200}
               required
               value={name}

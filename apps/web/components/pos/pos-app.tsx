@@ -12,6 +12,7 @@ import { openPosStore, type PosStore } from '../../lib/pos/store';
 import { Alert, Loading } from '../ui';
 import { Cashier } from './cashier';
 import { LockScreen, OpenShift, RegisterDevice } from './gates';
+import { tr } from '../../lib/i18n';
 
 interface Access {
   companyId: string;
@@ -63,7 +64,10 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
   useEffect(() => {
     if (given) return;
     openPosStore().then(setStore, () =>
-      setView({ kind: 'problem', text: 'هذا المتصفح لا يسمح بالتخزين المحلي المطلوب للكاشير.' }),
+      setView({
+        kind: 'problem',
+        text: tr('هذا المتصفح لا يسمح بالتخزين المحلي المطلوب للكاشير.'),
+      }),
     );
     // Ask the browser not to clear unsynced sales when it runs short of space.
     void navigator.storage?.persist?.();
@@ -180,7 +184,7 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
           </Link>
         ) : null}
         <button type="button" className="t-btn t-btn-secondary" onClick={() => void load()}>
-          إعادة المحاولة
+          {tr('إعادة المحاولة')}
         </button>
       </section>
     </main>
@@ -188,20 +192,20 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
 
   switch (view.kind) {
     case 'loading':
-      return <Loading label="جارٍ فتح الكاشير" />;
+      return <Loading label={tr('جارٍ فتح الكاشير')} />;
     case 'signed-out':
-      return notice('سجّل الدخول أولًا.', 'تحتاج حسابًا بصلاحية إدارة أجهزة البيع.', [
+      return notice(tr('سجّل الدخول أولًا.'), tr('تحتاج حسابًا بصلاحية إدارة أجهزة البيع.'), [
         '/login?next=/pos',
-        'تسجيل الدخول',
+        tr('تسجيل الدخول'),
       ]);
     case 'other-company':
       return notice(
-        'هذا الجهاز مسجل لشركة أخرى.',
-        'بدّل إلى الشركة التي سُجل لها الجهاز ثم أعد المحاولة.',
-        ['/', 'العودة للبرنامج'],
+        tr('هذا الجهاز مسجل لشركة أخرى.'),
+        tr('بدّل إلى الشركة التي سُجل لها الجهاز ثم أعد المحاولة.'),
+        ['/', tr('العودة للبرنامج')],
       );
     case 'problem':
-      return notice('تعذّر فتح الكاشير.', view.text);
+      return notice(tr('تعذّر فتح الكاشير.'), view.text);
     case 'register':
       return (
         <RegisterDevice
@@ -215,7 +219,7 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
       if (!view.hasShift) {
         return (
           <OpenShift
-            note="فتح الوردية يحتاج إنترنت."
+            note={tr('فتح الوردية يحتاج إنترنت.')}
             onOpen={async (cash) => {
               await openShift(store!, call, cash);
               await load();
@@ -227,7 +231,9 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
         <>
           {Date.now() - view.catalog.at > STALE_MS ? (
             <p className="pos-message" role="status">
-              الأسعار على الجهاز لم تتحدث منذ أكثر من 24 ساعة. اتصل بالإنترنت ثم أعد فتح الشاشة.
+              {tr(
+                'الأسعار على الجهاز لم تتحدث منذ أكثر من 24 ساعة. اتصل بالإنترنت ثم أعد فتح الشاشة.',
+              )}
             </p>
           ) : null}
           <Cashier

@@ -9,6 +9,7 @@ import { Dialog, Empty, Field, Loading } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { tr } from '../../../../lib/i18n';
 
 const PAGES = `${SITE}/pages`;
 const MAX_PAGES = 20;
@@ -69,7 +70,7 @@ export default function SitePagesPage() {
     const body = { ...rest, title: draft.title.trim() };
     await act(async () => {
       await api(id ? `${PAGES}/${id}` : PAGES, { method: id ? 'PATCH' : 'POST', body });
-      return 'حُفظت الصفحة.';
+      return tr('حُفظت الصفحة.');
     });
   }
 
@@ -88,8 +89,8 @@ export default function SitePagesPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>صفحات الموقع</h1>
-          <p>صفحات نصية مثل السياسات. يظهر للزوار المنشور منها فقط.</p>
+          <h1>{tr('صفحات الموقع')}</h1>
+          <p>{tr('صفحات نصية مثل السياسات. يظهر للزوار المنشور منها فقط.')}</p>
         </div>
         {manage ? (
           <div className="t-actions">
@@ -99,15 +100,15 @@ export default function SitePagesPage() {
               disabled={pages.length >= MAX_PAGES}
               onClick={() => setDraft(EMPTY)}
             >
-              صفحة جديدة
+              {tr('صفحة جديدة')}
             </button>
           </div>
         ) : null}
       </div>
       <Messages error={list.error ?? (draft || removing ? null : error)} notice={notice} />
       {manage && list.data && unused.length ? (
-        <div className="t-row" role="group" aria-label="صفحات مقترحة">
-          <span className="t-muted">صفحات مقترحة:</span>
+        <div className="t-row" role="group" aria-label={tr('صفحات مقترحة')}>
+          <span className="t-muted">{tr('صفحات مقترحة:')}</span>
           {unused.map((t) => (
             <button
               key={t.slug}
@@ -115,7 +116,7 @@ export default function SitePagesPage() {
               className="t-btn t-btn-secondary"
               onClick={() => setDraft({ ...EMPTY, ...t })}
             >
-              {t.title}
+              {tr(t.title)}
             </button>
           ))}
         </div>
@@ -136,14 +137,14 @@ export default function SitePagesPage() {
                     <span className="t-muted web-url">{p.slug}</span>
                   </span>
                   <span className={`t-badge ${p.isPublished ? 'is-ok' : ''}`}>
-                    {p.isPublished ? 'منشورة' : 'غير منشورة'}
+                    {p.isPublished ? tr('منشورة') : tr('غير منشورة')}
                   </span>
                   {manage ? (
                     <span className="t-row">
                       <button
                         type="button"
                         className="t-btn t-btn-ghost t-btn-sm"
-                        aria-label={`تقديم ${p.title}`}
+                        aria-label={tr('تقديم {title}', { title: p.title })}
                         disabled={busy || i === 0}
                         onClick={() => shift(i, -1)}
                       >
@@ -152,7 +153,7 @@ export default function SitePagesPage() {
                       <button
                         type="button"
                         className="t-btn t-btn-ghost t-btn-sm"
-                        aria-label={`تأخير ${p.title}`}
+                        aria-label={tr('تأخير {title}', { title: p.title })}
                         disabled={busy || i === pages.length - 1}
                         onClick={() => shift(i, 1)}
                       >
@@ -161,7 +162,7 @@ export default function SitePagesPage() {
                       <button
                         type="button"
                         className="t-btn t-btn-secondary t-btn-sm"
-                        aria-label={`${p.isPublished ? 'إخفاء' : 'نشر'} ${p.title}`}
+                        aria-label={`${p.isPublished ? tr('إخفاء') : tr('نشر')} ${p.title}`}
                         disabled={busy}
                         onClick={() =>
                           void act(async () => {
@@ -172,12 +173,12 @@ export default function SitePagesPage() {
                           })
                         }
                       >
-                        {p.isPublished ? 'إخفاء' : 'نشر'}
+                        {p.isPublished ? tr('إخفاء') : tr('نشر')}
                       </button>
                       <button
                         type="button"
                         className="t-btn t-btn-ghost t-btn-sm"
-                        aria-label={`تعديل ${p.title}`}
+                        aria-label={tr('تعديل {title}', { title: p.title })}
                         onClick={() =>
                           setDraft({
                             id: p.id,
@@ -188,15 +189,15 @@ export default function SitePagesPage() {
                           })
                         }
                       >
-                        تعديل
+                        {tr('تعديل')}
                       </button>
                       <button
                         type="button"
                         className="t-btn t-btn-ghost t-btn-sm"
-                        aria-label={`حذف ${p.title}`}
+                        aria-label={tr('حذف {title}', { title: p.title })}
                         onClick={() => setRemoving(p)}
                       >
-                        حذف
+                        {tr('حذف')}
                       </button>
                     </span>
                   ) : null}
@@ -204,8 +205,8 @@ export default function SitePagesPage() {
               ))}
             </ol>
           ) : (
-            <Empty title="لا توجد صفحات بعد" icon="info">
-              الصفحات تحتاج موقعًا محفوظًا. <Link href="/site">افتح الموقع</Link>
+            <Empty title={tr('لا توجد صفحات بعد')} icon="info">
+              {tr('الصفحات تحتاج موقعًا محفوظًا.')} <Link href="/site">{tr('افتح الموقع')}</Link>
             </Empty>
           )}
         </section>
@@ -213,12 +214,12 @@ export default function SitePagesPage() {
       {draft ? (
         <Dialog
           wide
-          title={draft.id ? 'تعديل الصفحة' : 'صفحة جديدة'}
+          title={draft.id ? tr('تعديل الصفحة') : tr('صفحة جديدة')}
           onClose={() => setDraft(null)}
           footer={
             <>
               <button type="button" className="t-btn t-btn-ghost" onClick={() => setDraft(null)}>
-                إلغاء
+                {tr('إلغاء')}
               </button>
               <button
                 type="submit"
@@ -226,7 +227,7 @@ export default function SitePagesPage() {
                 className="t-btn t-btn-primary"
                 disabled={busy || !valid}
               >
-                حفظ الصفحة
+                {tr('حفظ الصفحة')}
               </button>
             </>
           }
@@ -234,26 +235,28 @@ export default function SitePagesPage() {
           <Messages error={error} />
           <form id="page-form" onSubmit={save} style={{ display: 'grid', gap: 12 }}>
             <Field
-              label="عنوان الصفحة"
+              label={tr('عنوان الصفحة')}
               required
               maxLength={120}
               value={draft.title}
               onChange={(e) => setDraft({ ...draft, title: e.target.value })}
             />
             <Field
-              label="رابط الصفحة (بالإنجليزية)"
+              label={tr('رابط الصفحة (بالإنجليزية)')}
               dir="ltr"
               required
               maxLength={60}
               value={draft.slug}
               error={
-                !draft.slug || slugOk ? null : 'حروف إنجليزية صغيرة وأرقام وشرطات، حرفان على الأقل.'
+                !draft.slug || slugOk
+                  ? null
+                  : tr('حروف إنجليزية صغيرة وأرقام وشرطات، حرفان على الأقل.')
               }
               onChange={(e) => setDraft({ ...draft, slug: slugInput(e.target.value) })}
             />
             <TextArea
-              label="نص الصفحة"
-              hint="النص من كتابتك ومسؤوليتك. استبدل ما بين القوسين بسياستك."
+              label={tr('نص الصفحة')}
+              hint={tr('النص من كتابتك ومسؤوليتك. استبدل ما بين القوسين بسياستك.')}
               required
               maxLength={20000}
               rows={12}
@@ -261,7 +264,7 @@ export default function SitePagesPage() {
               onChange={(e) => setDraft({ ...draft, body: e.target.value })}
             />
             <Check
-              label="منشورة للزوار"
+              label={tr('منشورة للزوار')}
               checked={draft.isPublished}
               onChange={(isPublished) => setDraft({ ...draft, isPublished })}
             />
@@ -270,19 +273,19 @@ export default function SitePagesPage() {
       ) : null}
       {removing ? (
         <ConfirmDialog
-          title="حذف الصفحة"
-          confirm="حذف"
+          title={tr('حذف الصفحة')}
+          confirm={tr('حذف')}
           danger
           busy={busy}
           onClose={() => setRemoving(null)}
           onConfirm={() =>
             void act(async () => {
               await api(`${PAGES}/${removing.id}`, { method: 'DELETE' });
-              return 'حُذفت الصفحة.';
+              return tr('حُذفت الصفحة.');
             })
           }
         >
-          ستُحذف صفحة «{removing.title}» ونصها.
+          {tr('ستُحذف صفحة «{title}» ونصها.', { title: removing.title })}
         </ConfirmDialog>
       ) : null}
     </>

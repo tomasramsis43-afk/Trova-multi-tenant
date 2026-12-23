@@ -9,6 +9,7 @@ import { fieldGrid, latin, Messages, useAction, useMoney } from '../sales/common
 import { customerLabel, CUSTOMERS, useSearchList, type Customer } from '../sales/data';
 import { Dialog, Field, SelectField } from '../ui';
 import { PROJECTS, usePeople, type ProjectDetail } from './data';
+import { tr } from '../../lib/i18n';
 
 /** Creates a project, or edits one. */
 export function ProjectDialog({
@@ -90,7 +91,7 @@ export function ProjectDialog({
       inputMode="decimal"
       dir="ltr"
       value={form[key]}
-      error={amountOk(form[key]) ? null : 'مبلغ غير صحيح'}
+      error={amountOk(form[key]) ? null : tr('مبلغ غير صحيح')}
       onChange={(e) => set({ [key]: latin(e.target.value) })}
     />
   );
@@ -98,12 +99,12 @@ export function ProjectDialog({
   return (
     <Dialog
       wide
-      title={project ? 'تعديل المشروع' : 'مشروع جديد'}
+      title={project ? tr('تعديل المشروع') : tr('مشروع جديد')}
       onClose={onClose}
       footer={
         <>
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-            إلغاء
+            {tr('إلغاء')}
           </button>
           <button
             type="submit"
@@ -111,7 +112,7 @@ export function ProjectDialog({
             className="t-btn t-btn-primary"
             disabled={busy || !valid}
           >
-            حفظ
+            {tr('حفظ')}
           </button>
         </>
       }
@@ -119,7 +120,7 @@ export function ProjectDialog({
       <Messages error={error} />
       <form id="project-form" onSubmit={save} style={{ display: 'grid', gap: 12 }}>
         <Field
-          label="اسم المشروع"
+          label={tr('اسم المشروع')}
           maxLength={200}
           required
           value={form.name}
@@ -134,11 +135,11 @@ export function ProjectDialog({
             />
           ) : null}
           <SelectField
-            label="مدير المشروع"
+            label={tr('مدير المشروع')}
             value={form.managerId}
             onChange={(e) => set({ managerId: e.target.value })}
           >
-            <option value="">بدون مدير</option>
+            <option value="">{tr('بدون مدير')}</option>
             {form.managerId && !people.some((p) => p.userId === form.managerId) ? (
               <option value={form.managerId}>{personName(form.managerId)}</option>
             ) : null}
@@ -149,38 +150,38 @@ export function ProjectDialog({
             ))}
           </SelectField>
           <Field
-            label="تاريخ البداية"
+            label={tr('تاريخ البداية')}
             type="date"
             value={form.startDate}
             onChange={(e) => set({ startDate: e.target.value })}
           />
           <Field
-            label="تاريخ التسليم"
+            label={tr('تاريخ التسليم')}
             type="date"
             value={form.dueDate}
-            error={badDates ? 'قبل تاريخ البداية' : null}
+            error={badDates ? tr('قبل تاريخ البداية') : null}
             onChange={(e) => set({ dueDate: e.target.value })}
           />
           {finance ? (
             <>
-              {money('contractValue', 'قيمة العقد')}
-              {money('budget', 'ميزانية التكلفة')}
-              {money('hourlyCost', 'تكلفة الساعة')}
+              {money('contractValue', tr('قيمة العقد'))}
+              {money('budget', tr('ميزانية التكلفة'))}
+              {money('hourlyCost', tr('تكلفة الساعة'))}
             </>
           ) : null}
           <Field
-            label="الرمز (اختياري)"
-            placeholder="يُعطى تلقائيًا"
+            label={tr('الرمز (اختياري)')}
+            placeholder={tr('يُعطى تلقائيًا')}
             dir="ltr"
             maxLength={20}
             value={form.code}
-            error={codeOk ? null : 'حروف إنجليزية وأرقام ونقطة وشرطة فقط'}
+            error={codeOk ? null : tr('حروف إنجليزية وأرقام ونقطة وشرطة فقط')}
             onChange={(e) => set({ code: latin(e.target.value) })}
           />
         </div>
         <div className="t-field">
           <label className="t-label" htmlFor={notesId}>
-            ملاحظات
+            {tr('ملاحظات')}
           </label>
           <textarea
             id={notesId}
@@ -210,18 +211,18 @@ function CustomerFields({
   return (
     <>
       <Field
-        label="بحث عن عميل"
-        placeholder="الرمز أو الاسم أو الجوال"
+        label={tr('بحث عن عميل')}
+        placeholder={tr('الرمز أو الاسم أو الجوال')}
         maxLength={100}
         onChange={(e) => void customers.search(e.target.value)}
       />
       <SelectField
-        label="العميل"
+        label={tr('العميل')}
         value={value}
         error={customers.error}
         onChange={(e) => onChange(e.target.value)}
       >
-        <option value="">بدون عميل</option>
+        <option value="">{tr('بدون عميل')}</option>
         {current && !listed.some((c) => c.id === current.id) ? (
           <option value={current.id}>
             {current.code} {current.nameAr}

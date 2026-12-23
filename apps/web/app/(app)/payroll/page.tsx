@@ -24,6 +24,7 @@ import { Alert, Empty, Field, SelectField } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { today } from '../../../lib/ledger';
 import { PAYROLL_WORDING } from '../../../lib/messages/hr';
+import { tr } from '../../../lib/i18n';
 
 export default function PayrollPage() {
   const router = useRouter();
@@ -55,42 +56,43 @@ export default function PayrollPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>مسيرات الرواتب</h1>
-          <p className="t-muted">مسير لكل فرع كل شهر، تراجعه ثم ترحّله للمحاسبة ثم تصرفه.</p>
+          <h1>{tr('مسيرات الرواتب')}</h1>
+          <p className="t-muted">{tr('مسير لكل فرع كل شهر، تراجعه ثم ترحّله للمحاسبة ثم تصرفه.')}</p>
         </div>
         <div className="t-row t-push">
           <Link href="/payroll/employees" className="t-btn t-btn-secondary">
-            الأجور والسلف
+            {tr('الأجور والسلف')}
           </Link>
         </div>
       </div>
       {settings.data && !settings.data.saved ? (
-        <Alert tone="warn" title="أكّد حسابات الرواتب قبل أول ترحيل.">
+        <Alert tone="warn" title={tr('أكّد حسابات الرواتب قبل أول ترحيل.')}>
           {may('payroll.settings.manage') ? (
-            <Link href="/payroll/settings">افتح حسابات الرواتب</Link>
+            <Link href="/payroll/settings">{tr('افتح حسابات الرواتب')}</Link>
           ) : (
-            'يؤكدها من له صلاحية إعدادات الرواتب.'
+            tr('يؤكدها من له صلاحية إعدادات الرواتب.')
           )}
         </Alert>
       ) : null}
       {error ? <Alert tone="bad" title={error} /> : null}
       {made ? (
-        <Alert tone="warn" title="أُنشئ المسير بدون هؤلاء الموظفين.">
-          {skippedText(made.skipped)} <Link href={`/payroll/runs/${made.id}`}>افتح المسير</Link>
+        <Alert tone="warn" title={tr('أُنشئ المسير بدون هؤلاء الموظفين.')}>
+          {skippedText(made.skipped)}{' '}
+          <Link href={`/payroll/runs/${made.id}`}>{tr('افتح المسير')}</Link>
         </Alert>
       ) : null}
       <section className="t-panel">
         {may('payroll.runs.manage') ? (
           <div className="t-panel-b t-row" style={{ alignItems: 'flex-end' }}>
             <Field
-              label="الشهر"
+              label={tr('الشهر')}
               type="month"
               value={month}
               onChange={(e) => setMonth(e.target.value)}
             />
             {several ? (
               <SelectField
-                label="الفرع"
+                label={tr('الفرع')}
                 value={branchId}
                 onChange={(e) => setBranch(e.target.value)}
               >
@@ -107,29 +109,29 @@ export default function PayrollPage() {
               disabled={busy || !branchId || !monthOk(month)}
               onClick={create}
             >
-              إنشاء مسير الشهر
+              {tr('إنشاء مسير الشهر')}
             </button>
           </div>
         ) : null}
         {!runs.data ? (
           <Pending error={runs.error} retry={runs.reload} />
         ) : runs.data.length === 0 ? (
-          <Empty title="لا توجد مسيرات بعد" icon="info">
-            حدد راتب كل موظف من «الأجور والسلف»، ثم أنشئ مسير الشهر.
+          <Empty title={tr('لا توجد مسيرات بعد')} icon="info">
+            {tr('حدد راتب كل موظف من «الأجور والسلف»، ثم أنشئ مسير الشهر.')}
           </Empty>
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>المسير</th>
-                  <th>الشهر</th>
-                  {several ? <th>الفرع</th> : null}
-                  <th className="n">الموظفون</th>
-                  <th className="n">الصافي</th>
-                  <th className="n">التكلفة على الشركة</th>
-                  <th>الحالة</th>
-                  <th>الصرف</th>
+                  <th>{tr('المسير')}</th>
+                  <th>{tr('الشهر')}</th>
+                  {several ? <th>{tr('الفرع')}</th> : null}
+                  <th className="n">{tr('الموظفون')}</th>
+                  <th className="n">{tr('الصافي')}</th>
+                  <th className="n">{tr('التكلفة على الشركة')}</th>
+                  <th>{tr('الحالة')}</th>
+                  <th>{tr('الصرف')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -151,9 +153,11 @@ export default function PayrollPage() {
                     </td>
                     <td>
                       {r.status !== 'posted' ? null : isZero(r.unpaid) ? (
-                        <span className="t-badge is-ok">صُرف</span>
+                        <span className="t-badge is-ok">{tr('صُرف')}</span>
                       ) : (
-                        <span className="t-badge is-warn">متبقي {money(r.unpaid)}</span>
+                        <span className="t-badge is-warn">
+                          {tr('متبقي {amount}', { amount: money(r.unpaid) })}
+                        </span>
                       )}
                     </td>
                   </tr>

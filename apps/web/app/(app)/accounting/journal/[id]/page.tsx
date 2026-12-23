@@ -12,6 +12,7 @@ import { isPositive, sum, today } from '../../../../../lib/ledger';
 import { can } from '../../../../../lib/nav';
 import { useSession } from '../../../../../lib/session';
 import type { Account, CostCenter, JournalEntry } from '../../../../../lib/types';
+import { tr, nameOf } from '../../../../../lib/i18n';
 
 export default function JournalEntryPage() {
   const { id } = useParams<{ id: string }>();
@@ -57,8 +58,8 @@ export default function JournalEntryPage() {
       );
       setNotice(
         r.status === 'posted'
-          ? `رُحّل القيد برقم ${r.number}.`
-          : 'أُرسل القيد للموافقة. يُرحَّل بعد اعتماده.',
+          ? tr('رُحّل القيد برقم {number}.', { number: String(r.number) })
+          : tr('أُرسل القيد للموافقة. يُرحَّل بعد اعتماده.'),
       );
       await load();
     } catch (err) {
@@ -105,21 +106,21 @@ export default function JournalEntryPage() {
   const charged = entry.lines.some((l) => l.costCenterId);
   const centerName = (id: string) => {
     const c = centers.get(id);
-    return c ? `${c.code} ${c.nameAr}` : 'مركز تكلفة';
+    return c ? `${c.code} ${nameOf(c)}` : tr('مركز تكلفة');
   };
 
   return (
     <>
       <div className="t-ph">
         <div>
-          <h1>{entry.number ? `قيد ${entry.number}` : 'مسودة قيد'}</h1>
+          <h1>{entry.number ? tr('قيد {number}', { number: entry.number }) : tr('مسودة قيد')}</h1>
           <p className="t-muted">
             {formatDate(entry.date)}
-            {entry.sourceType ? ` · ${SOURCE_TYPE[entry.sourceType] ?? entry.sourceType}` : ''}
+            {entry.sourceType ? ` · ${tr(SOURCE_TYPE[entry.sourceType] ?? entry.sourceType)}` : ''}
           </p>
         </div>
         <div className="t-row t-push">
-          <span className={`t-badge ${st.tone}`}>{st.text}</span>
+          <span className={`t-badge ${st.tone}`}>{tr(st.text)}</span>
           {entry.status === 'draft' && manual && can(access, 'accounting.journal.create') ? (
             <>
               {opening || entry.expense ? null : (
@@ -127,7 +128,7 @@ export default function JournalEntryPage() {
                   className="t-btn t-btn-secondary"
                   href={`/accounting/journal/new?draft=${entry.id}`}
                 >
-                  تعديل
+                  {tr('تعديل')}
                 </Link>
               )}
               <button
@@ -136,13 +137,13 @@ export default function JournalEntryPage() {
                 onClick={remove}
                 disabled={busy}
               >
-                حذف
+                {tr('حذف')}
               </button>
             </>
           ) : null}
           {entry.status === 'draft' && can(access, 'accounting.journal.post') ? (
             <button type="button" className="t-btn t-btn-primary" onClick={post} disabled={busy}>
-              ترحيل
+              {tr('ترحيل', undefined, 'post')}
             </button>
           ) : null}
           {entry.status === 'posted' && can(access, 'accounting.journal.reverse') ? (
@@ -152,7 +153,7 @@ export default function JournalEntryPage() {
               onClick={() => setReversing(true)}
               disabled={busy}
             >
-              عكس القيد
+              {tr('عكس القيد')}
             </button>
           ) : null}
         </div>
@@ -166,11 +167,11 @@ export default function JournalEntryPage() {
             <thead>
               <tr>
                 <th>#</th>
-                <th>الحساب</th>
-                {charged ? <th>مركز التكلفة</th> : null}
-                <th>الوصف</th>
-                <th className="n">مدين</th>
-                <th className="n">دائن</th>
+                <th>{tr('الحساب')}</th>
+                {charged ? <th>{tr('مركز التكلفة')}</th> : null}
+                <th>{tr('الوصف')}</th>
+                <th className="n">{tr('مدين')}</th>
+                <th className="n">{tr('دائن')}</th>
               </tr>
             </thead>
             <tbody>
@@ -183,7 +184,7 @@ export default function JournalEntryPage() {
                     <td>
                       {a ? (
                         <>
-                          <span className="t-num">{a.code}</span> {a.nameAr}
+                          <span className="t-num">{a.code}</span> {nameOf(a)}
                         </>
                       ) : (
                         l.accountId
@@ -211,7 +212,7 @@ export default function JournalEntryPage() {
             </tbody>
             <tfoot>
               <tr>
-                <td colSpan={charged ? 4 : 3}>الإجمالي</td>
+                <td colSpan={charged ? 4 : 3}>{tr('الإجمالي')}</td>
                 <td className="n t-num">{formatAmount(totalDebit)}</td>
                 <td className="n t-num">{formatAmount(totalCredit)}</td>
               </tr>
@@ -220,16 +221,18 @@ export default function JournalEntryPage() {
         </div>
         {entry.postedAt || entry.reversalOfId ? (
           <div className="t-panel-f t-muted">
-            {entry.postedAt ? <span>رُحّل في {formatDateTime(entry.postedAt)}</span> : null}
+            {entry.postedAt ? (
+              <span>{tr('رُحّل في {date}', { date: formatDateTime(entry.postedAt) })}</span>
+            ) : null}
             {entry.reversalOfId ? (
-              <Link href={`/accounting/journal/${entry.reversalOfId}`}>القيد الأصلي</Link>
+              <Link href={`/accounting/journal/${entry.reversalOfId}`}>{tr('القيد الأصلي')}</Link>
             ) : null}
           </div>
         ) : null}
       </section>
       {reversing ? (
         <Dialog
-          title="عكس القيد"
+          title={tr('عكس القيد')}
           onClose={() => setReversing(false)}
           footer={
             <>
@@ -238,7 +241,7 @@ export default function JournalEntryPage() {
                 className="t-btn t-btn-ghost"
                 onClick={() => setReversing(false)}
               >
-                إلغاء
+                {tr('إلغاء')}
               </button>
               <button
                 type="button"
@@ -246,19 +249,19 @@ export default function JournalEntryPage() {
                 onClick={reverse}
                 disabled={busy}
               >
-                إنشاء القيد العكسي
+                {tr('إنشاء القيد العكسي')}
               </button>
             </>
           }
         >
           <Field
-            label="تاريخ القيد العكسي"
+            label={tr('تاريخ القيد العكسي')}
             type="date"
             value={revDate}
             onChange={(e) => setRevDate(e.target.value)}
           />
           <Field
-            label="البيان"
+            label={tr('البيان')}
             value={revMemo}
             maxLength={500}
             onChange={(e) => setRevMemo(e.target.value)}

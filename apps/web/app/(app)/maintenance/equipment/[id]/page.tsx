@@ -22,6 +22,7 @@ import { Alert } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
 import { formatDate } from '../../../../../lib/format';
 import { MAINTENANCE_ERRORS } from '../../../../../lib/messages/maintenance';
+import { tr } from '../../../../../lib/i18n';
 
 type Asking = 'report' | 'edit' | 'plan' | 'retire' | 'delete' | null;
 
@@ -58,24 +59,24 @@ export default function OneEquipmentPage() {
     });
   const costs = (
     [
-      ['قطع الغيار', t.partsCost],
-      ['أجور العمالة', t.labourCost],
-      ['تكلفة خارجية', t.externalCost],
-      ['إجمالي التكلفة', t.totalCost],
+      [tr('قطع الغيار'), t.partsCost],
+      [tr('أجور العمالة'), t.labourCost],
+      [tr('تكلفة خارجية'), t.externalCost],
+      [tr('إجمالي التكلفة'), t.totalCost],
     ] as [string, string | null][]
   ).filter((c): c is [string, string] => c[1] !== null);
   const facts: [string, string | null][] = [
-    ['الفئة', e.category],
-    ['الفرع', e.branch.name],
-    ['المكان', e.location],
-    ['المسؤول', e.responsible?.email ?? null],
-    ['الشركة المصنعة', e.manufacturer],
-    ['الطراز', e.model],
-    ['الرقم التسلسلي', e.serialNo],
-    ['تاريخ الشراء', formatDate(e.purchasedOn) || null],
-    ['الضمان حتى', formatDate(e.warrantyUntil) || null],
-    ['الأصل الثابت', e.asset ? `${e.asset.code} ${e.asset.name}` : null],
-    ['ملاحظات', e.notes],
+    [tr('الفئة'), e.category],
+    [tr('الفرع'), e.branch.name],
+    [tr('المكان', undefined, 'place'), e.location],
+    [tr('المسؤول'), e.responsible?.email ?? null],
+    [tr('الشركة المصنعة'), e.manufacturer],
+    [tr('الطراز'), e.model],
+    [tr('الرقم التسلسلي'), e.serialNo],
+    [tr('تاريخ الشراء'), formatDate(e.purchasedOn) || null],
+    [tr('الضمان حتى'), formatDate(e.warrantyUntil) || null],
+    [tr('الأصل الثابت'), e.asset ? `${e.asset.code} ${e.asset.name}` : null],
+    [tr('ملاحظات'), e.notes],
   ];
 
   return (
@@ -83,20 +84,20 @@ export default function OneEquipmentPage() {
       <div className="t-ph">
         <div>
           <p>
-            <Link href="/maintenance/equipment">المعدات</Link>
+            <Link href="/maintenance/equipment">{tr('المعدات')}</Link>
           </p>
           <h1>{e.name}</h1>
           <p className="t-num t-muted">{e.code}</p>
         </div>
         <div className="t-row t-push mnt-side">
-          {e.isDown ? <span className="t-badge is-bad">المعدة متوقفة</span> : null}
-          {e.isActive ? null : <span className="t-badge">خارج الخدمة</span>}
+          {e.isDown ? <span className="t-badge is-bad">{tr('المعدة متوقفة')}</span> : null}
+          {e.isActive ? null : <span className="t-badge">{tr('خارج الخدمة')}</span>}
         </div>
       </div>
       <div className="t-row mnt-hits">
         {mayReport && e.isActive ? (
           <button type="button" className="t-btn t-btn-primary" onClick={() => setAsking('report')}>
-            الإبلاغ عن عطل
+            {tr('الإبلاغ عن عطل')}
           </button>
         ) : null}
         {manage ? (
@@ -106,7 +107,7 @@ export default function OneEquipmentPage() {
               className="t-btn t-btn-secondary"
               onClick={() => setAsking('edit')}
             >
-              تعديل
+              {tr('تعديل')}
             </button>
             {e.isActive ? (
               <button
@@ -114,7 +115,7 @@ export default function OneEquipmentPage() {
                 className="t-btn t-btn-secondary"
                 onClick={() => setAsking('retire')}
               >
-                إخراج من الخدمة
+                {tr('إخراج من الخدمة')}
               </button>
             ) : (
               <button
@@ -123,7 +124,7 @@ export default function OneEquipmentPage() {
                 disabled={busy}
                 onClick={() => setActive(true)}
               >
-                إعادة للخدمة
+                {tr('إعادة للخدمة')}
               </button>
             )}
             <button
@@ -131,7 +132,7 @@ export default function OneEquipmentPage() {
               className="t-btn t-btn-danger-quiet"
               onClick={() => setAsking('delete')}
             >
-              حذف
+              {tr('حذف')}
             </button>
           </>
         ) : null}
@@ -151,18 +152,18 @@ export default function OneEquipmentPage() {
         </dl>
       </section>
 
-      <section className="t-panel" aria-label="الملخص">
+      <section className="t-panel" aria-label={tr('الملخص')}>
         <div className="t-panel-h">
-          <h2>الملخص</h2>
+          <h2>{tr('الملخص')}</h2>
         </div>
         <dl className="t-facts t-panel-b">
-          <Fact label="أوامر منتهية">
+          <Fact label={tr('أوامر منتهية')}>
             <span className="t-num">{t.orders}</span>
           </Fact>
-          <Fact label="الأعطال">
+          <Fact label={tr('الأعطال')}>
             <span className="t-num">{t.breakdowns}</span>
           </Fact>
-          <Fact label="ساعات التوقف">
+          <Fact label={tr('ساعات التوقف')}>
             <span className="t-num">{t.downtimeHours}</span>
           </Fact>
           {costs.map(([label, value]) => (
@@ -173,30 +174,30 @@ export default function OneEquipmentPage() {
         </dl>
       </section>
 
-      <section className="t-panel" aria-label="خطط الصيانة">
+      <section className="t-panel" aria-label={tr('خطط الصيانة')}>
         <div className="t-panel-h">
-          <h2>خطط الصيانة</h2>
+          <h2>{tr('خطط الصيانة')}</h2>
           {manage && e.isActive ? (
             <button
               type="button"
               className="t-btn t-btn-secondary t-btn-sm t-push"
               onClick={() => setAsking('plan')}
             >
-              خطة جديدة
+              {tr('خطة جديدة')}
             </button>
           ) : null}
         </div>
         {e.plans.length ? (
           <PlanList plans={e.plans} withEquipment={false} onChanged={reload} />
         ) : (
-          <p className="t-panel-b t-muted">لا توجد خطط صيانة دورية لهذه المعدة.</p>
+          <p className="t-panel-b t-muted">{tr('لا توجد خطط صيانة دورية لهذه المعدة.')}</p>
         )}
       </section>
 
       {history ? (
-        <section className="t-panel" aria-label="سجل الأوامر">
+        <section className="t-panel" aria-label={tr('سجل الأوامر')}>
           <div className="t-panel-h">
-            <h2>سجل الأوامر</h2>
+            <h2>{tr('سجل الأوامر')}</h2>
           </div>
           {!orders.data ? (
             <div className="t-panel-b">
@@ -205,7 +206,7 @@ export default function OneEquipmentPage() {
           ) : orders.data.length ? (
             <OrderList rows={orders.data} withEquipment={false} />
           ) : (
-            <p className="t-panel-b t-muted">لا توجد أوامر صيانة لهذه المعدة.</p>
+            <p className="t-panel-b t-muted">{tr('لا توجد أوامر صيانة لهذه المعدة.')}</p>
           )}
         </section>
       ) : null}
@@ -225,8 +226,8 @@ export default function OneEquipmentPage() {
       ) : null}
       {asking === 'retire' ? (
         <ConfirmDialog
-          title="إخراج المعدة من الخدمة"
-          confirm="إخراج من الخدمة"
+          title={tr('إخراج المعدة من الخدمة')}
+          confirm={tr('إخراج من الخدمة')}
           busy={busy}
           onClose={close}
           onConfirm={() => {
@@ -234,13 +235,13 @@ export default function OneEquipmentPage() {
             setActive(false);
           }}
         >
-          لا تُسجل أعطال على المعدة ولا تُنشأ لها أوامر دورية حتى تعود للخدمة.
+          {tr('لا تُسجل أعطال على المعدة ولا تُنشأ لها أوامر دورية حتى تعود للخدمة.')}
         </ConfirmDialog>
       ) : null}
       {asking === 'delete' ? (
         <ConfirmDialog
-          title="حذف المعدة"
-          confirm="حذف"
+          title={tr('حذف المعدة')}
+          confirm={tr('حذف')}
           danger
           busy={busy}
           onClose={close}
@@ -252,7 +253,7 @@ export default function OneEquipmentPage() {
             });
           }}
         >
-          تُحذف المعدة وخطط صيانتها. المعدة التي لها أوامر صيانة لا تُحذف.
+          {tr('تُحذف المعدة وخطط صيانتها. المعدة التي لها أوامر صيانة لا تُحذف.')}
         </ConfirmDialog>
       ) : null}
     </>

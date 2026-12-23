@@ -8,6 +8,7 @@ import { DialogButtons, grid } from '../purchases/common';
 import { latin } from '../sales/common';
 import { Alert, Dialog, Field, SelectField } from '../ui';
 import { EMPLOYEES, LEAVE_TYPE, useSave, type LeaveType } from './data';
+import { tr } from '../../lib/i18n';
 
 const PAY_HINT: Partial<Record<LeaveType, Record<string, string>>> = {
   sick: {
@@ -26,6 +27,7 @@ export function LeaveDialog({
   onSaved: () => void;
 }) {
   const { access } = useSession();
+
   const { busy, error, save } = useSave();
   const [type, setType] = useState<LeaveType>('annual');
   const [from, setFrom] = useState(today());
@@ -33,6 +35,7 @@ export function LeaveDialog({
   const [days, setDays] = useState('');
   const [percent, setPercent] = useState('');
   const [notes, setNotes] = useState('');
+  const hint = PAY_HINT[type]?.[access.company.countryCode];
   const calendar =
     from && to
       ? Math.round((new Date(to).getTime() - new Date(from).getTime()) / 86_400_000) + 1
@@ -43,7 +46,7 @@ export function LeaveDialog({
   const valid = calendar > 0 && fits && percentOk;
   return (
     <Dialog
-      title={`إجازة ${employee.nameAr}`}
+      title={tr('إجازة {name}', { name: employee.nameAr })}
       onClose={onClose}
       footer={
         <DialogButtons
@@ -71,18 +74,18 @@ export function LeaveDialog({
       {error ? <Alert tone="bad" title={error} /> : null}
       <div style={grid}>
         <SelectField
-          label="نوع الإجازة"
+          label={tr('نوع الإجازة')}
           value={type}
           onChange={(e) => setType(e.target.value as LeaveType)}
         >
           {Object.entries(LEAVE_TYPE).map(([k, v]) => (
             <option key={k} value={k}>
-              {v}
+              {tr(v)}
             </option>
           ))}
         </SelectField>
         <Field
-          label="من يوم"
+          label={tr('من يوم')}
           type="date"
           value={from}
           onChange={(e) => {
@@ -91,36 +94,36 @@ export function LeaveDialog({
           }}
         />
         <Field
-          label="إلى يوم"
+          label={tr('إلى يوم')}
           type="date"
           value={to}
-          error={calendar > 0 ? null : 'قبل يوم البداية'}
+          error={calendar > 0 ? null : tr('قبل يوم البداية')}
           onChange={(e) => setTo(e.target.value)}
         />
         <Field
-          label="الأيام المحسوبة"
+          label={tr('الأيام المحسوبة')}
           inputMode="decimal"
           dir="ltr"
           placeholder={calendar > 0 ? String(calendar) : ''}
           value={days}
-          hint="عدّلها لو في المدة عطلات لا تُحسب."
-          error={fits ? null : 'لا تزيد على أيام المدة'}
+          hint={tr('عدّلها لو في المدة عطلات لا تُحسب.')}
+          error={fits ? null : tr('لا تزيد على أيام المدة')}
           onChange={(e) => setDays(latin(e.target.value))}
         />
         {type === 'unpaid' ? null : (
           <Field
-            label="نسبة الأجر %"
+            label={tr('نسبة الأجر %')}
             inputMode="numeric"
             dir="ltr"
             placeholder={type === 'sick' ? '' : '100'}
             value={percent}
-            hint={PAY_HINT[type]?.[access.company.countryCode]}
-            error={percentOk ? null : 'من 0 إلى 100'}
+            hint={hint ? tr(hint) : undefined}
+            error={percentOk ? null : tr('من 0 إلى 100')}
             onChange={(e) => setPercent(latin(e.target.value))}
           />
         )}
         <Field
-          label="ملاحظة"
+          label={tr('ملاحظة')}
           maxLength={1000}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}

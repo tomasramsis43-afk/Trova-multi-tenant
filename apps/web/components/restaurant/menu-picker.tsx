@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { normalize } from '../../lib/nav';
 import { Segments, useMoney } from '../sales/common';
 import type { Menu, MenuItem } from './data';
+import { tr } from '../../lib/i18n';
 
 /** Sections as tabs; a search looks through all of them. */
 export function MenuPicker({
@@ -26,20 +27,20 @@ export function MenuPicker({
     : (section?.items ?? []);
 
   return (
-    <section className="t-panel rs-menu" aria-label="قائمة الطعام">
+    <section className="t-panel rs-menu" aria-label={tr('قائمة الطعام')}>
       <div className="rs-menu-head">
         <input
           type="search"
           className="t-input"
-          aria-label="بحث في القائمة"
-          placeholder="بحث في القائمة"
+          aria-label={tr('بحث في القائمة')}
+          placeholder={tr('بحث في القائمة')}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
         {!q && sections.length > 1 ? (
           <div className="rs-tabs">
             <Segments
-              label="الأقسام"
+              label={tr('الأقسام')}
               value={section!.id}
               options={sections.map((s) => [s.id, s.name])}
               onChange={setSectionId}
@@ -59,9 +60,9 @@ export function MenuPicker({
             >
               <b>{i.name}</b>
               {i.soldOut ? (
-                <span className="t-badge is-bad">خلص</span>
+                <span className="t-badge is-bad">{tr('خلص')}</span>
               ) : !i.sellable ? (
-                <span className="t-badge is-warn">غير متاح للبيع</span>
+                <span className="t-badge is-warn">{tr('غير متاح للبيع')}</span>
               ) : (
                 <span className="rs-price t-num">{money(i.unitPrice!)}</span>
               )}
@@ -69,7 +70,9 @@ export function MenuPicker({
           ))}
         </div>
       ) : (
-        <p className="rs-empty">{q ? 'لا يوجد صنف بهذا الاسم' : 'لا توجد أصناف في القائمة'}</p>
+        <p className="rs-empty">
+          {q ? tr('لا يوجد صنف بهذا الاسم') : tr('لا توجد أصناف في القائمة')}
+        </p>
       )}
     </section>
   );

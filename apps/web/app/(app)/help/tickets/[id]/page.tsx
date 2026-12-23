@@ -9,6 +9,7 @@ import { api } from '../../../../../lib/api';
 import { messageFor } from '../../../../../lib/errors';
 import { CATEGORIES, STATUS, type TicketDetail } from '../../../../../lib/help/support';
 import { useSession } from '../../../../../lib/session';
+import { tr } from '../../../../../lib/i18n';
 
 export default function TicketPage() {
   const { access } = useSession();
@@ -52,19 +53,19 @@ export default function TicketPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>{ticket?.subject ?? 'تذكرة دعم'}</h1>
+          <h1>{ticket?.subject ?? tr('تذكرة دعم')}</h1>
           {ticket ? (
             <p className="t-muted">
-              {CATEGORIES[ticket.category]}{' '}
+              {tr(CATEGORIES[ticket.category] ?? ticket.category)}{' '}
               <span className={`t-badge ${STATUS[ticket.status].badge}`}>
-                {STATUS[ticket.status].label}
+                {tr(STATUS[ticket.status].label)}
               </span>
             </p>
           ) : null}
         </div>
         <div className="t-row t-push">
           <Link className="t-btn t-btn-ghost" href="/help/tickets">
-            كل التذاكر
+            {tr('كل التذاكر')}
           </Link>
         </div>
       </div>

@@ -9,6 +9,7 @@ import { useSession } from '../../lib/session';
 import type { Branch } from '../assets/types';
 import { DialogButtons, errorText, useLoad } from '../purchases/common';
 import { Alert, Dialog, Field } from '../ui';
+import { tr } from '../../lib/i18n';
 
 export const EMPLOYEES = '/v1/hr/employees';
 export const PAY = '/v1/payroll/employees';
@@ -272,14 +273,18 @@ export const RUN_STATUS: Record<RunStatus, { text: string; tone: string }> = {
 };
 export const runTitle = (r: { kind: RunKind; month: string }, employee?: string | null) =>
   r.kind === 'settlement'
-    ? `تصفية نهائية${employee ? `: ${employee}` : ''}`
-    : `رواتب ${monthText(r.month)}`;
+    ? employee
+      ? tr('تصفية نهائية: {name}', { name: employee })
+      : tr('تصفية نهائية')
+    : tr('رواتب {month}', { month: monthText(r.month) });
 
 /** 2027-01 -> 01/2027 */
 export const monthText = (m: string) => m.split('-').reverse().join('/');
 export const monthOk = (m: string) => /^20\d{2}-(0[1-9]|1[0-2])$/.test(m);
 export const span = (from: string, to: string) =>
-  from === to ? formatDate(from) : `${formatDate(from)} إلى ${formatDate(to)}`;
+  from === to
+    ? formatDate(from)
+    : tr('{from} إلى {to}', { from: formatDate(from), to: formatDate(to) });
 
 /** The server's refusal in Arabic, with the month or the people it names. */
 export function hrText(err: unknown): string {
@@ -288,8 +293,8 @@ export function hrText(err: unknown): string {
   const { month, employee, skipped } = err.details;
   return [
     text,
-    typeof month === 'string' ? `الشهر: ${monthText(month)}.` : '',
-    typeof employee === 'string' ? `الموظف: ${employee}.` : '',
+    typeof month === 'string' ? tr('الشهر: {month}.', { month: monthText(month) }) : '',
+    typeof employee === 'string' ? tr('الموظف: {name}.', { name: employee }) : '',
     Array.isArray(skipped) ? skippedText(skipped as Skipped[]) : '',
   ]
     .filter(Boolean)
@@ -300,7 +305,7 @@ export interface Skipped {
   reason: string;
 }
 export const skippedText = (list: Skipped[]) =>
-  list.map((s) => `${s.code}: ${SKIP_REASON[s.reason] ?? s.reason}.`).join(' ');
+  list.map((s) => `${s.code}: ${tr(SKIP_REASON[s.reason] ?? s.reason)}.`).join(' ');
 
 /** One write at a time, with its error. True when it went through. */
 export function useSave() {
@@ -360,7 +365,7 @@ export function ReasonDialog({
         <DialogButtons
           onClose={onClose}
           disabled={busy || !reason.trim()}
-          label="تأكيد العكس"
+          label={tr('تأكيد العكس')}
           onSave={() =>
             void save(async () => {
               await api(path, { method: 'POST', body: { reason: reason.trim() } });
@@ -373,7 +378,7 @@ export function ReasonDialog({
       {error ? <Alert tone="bad" title={error} /> : null}
       <p>{children}</p>
       <Field
-        label="سبب العكس"
+        label={tr('سبب العكس')}
         maxLength={500}
         value={reason}
         onChange={(e) => setReason(e.target.value)}

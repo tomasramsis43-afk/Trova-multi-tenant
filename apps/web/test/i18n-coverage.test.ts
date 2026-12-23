@@ -4,6 +4,7 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { DONE } from '../lib/i18n/done';
 import en from '../lib/i18n/en';
+import { IMPORT_TYPES } from '../lib/import/fields';
 
 const ROOT = resolve(process.cwd());
 const ARABIC = /[\u0600-\u06FF]/;
@@ -126,5 +127,16 @@ describe('translation coverage', () => {
       'tr needs a fixed sentence; pass values as variables',
     ]);
     expect(keys).toEqual(['ثابت', 'مبكر', 'menu::مترجم', 'مفتوح', 'مغلق']);
+  });
+});
+
+describe('import screen texts', () => {
+  it('has English for every label, title and hint; column headings stay Arabic', () => {
+    const texts = IMPORT_TYPES.flatMap((t) => [
+      t.title,
+      t.about,
+      ...t.fields.flatMap((f) => [f.label, f.hint ?? '']),
+    ]);
+    expect(texts.filter((s) => s && !(s in en))).toEqual([]);
   });
 });

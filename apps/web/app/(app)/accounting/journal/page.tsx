@@ -11,6 +11,7 @@ import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import type { JournalRow } from '../../../../lib/types';
 import { MoreRows, useMore } from '../../../../components/paged';
+import { tr } from '../../../../lib/i18n';
 
 type Filter = '' | JournalRow['status'];
 
@@ -57,15 +58,21 @@ export default function JournalPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>قيود اليومية</h1>
+          <h1>{tr('قيود اليومية')}</h1>
           <p className="t-muted">
-            {older.rows ? `${older.rows.length}${older.hasMore ? '+' : ''} قيدًا` : ' '}
+            {older.rows
+              ? tr(
+                  '{n}{more} قيدًا',
+                  { n: older.rows.length, more: older.hasMore ? '+' : '' },
+                  older.rows.length === 1 && !older.hasMore ? 'one' : undefined,
+                )
+              : ' '}
           </p>
         </div>
         {can(access, 'accounting.journal.create') ? (
           <div className="t-row t-push">
             <Link href="/accounting/journal/new" className="t-btn t-btn-primary">
-              قيد جديد
+              {tr('قيد جديد')}
             </Link>
           </div>
         ) : null}
@@ -73,13 +80,13 @@ export default function JournalPage() {
       {error ? <Alert tone="bad" title={error} /> : null}
       <section className="t-panel">
         <div className="t-panel-h">
-          <div className="t-seg" role="group" aria-label="الحالة">
+          <div className="t-seg" role="group" aria-label={tr('الحالة')}>
             {(
               [
-                ['', 'الكل'],
-                ['draft', 'مسودات'],
-                ['posted', 'مرحّلة'],
-                ['reversed', 'معكوسة'],
+                ['', tr('الكل')],
+                ['draft', tr('مسودات')],
+                ['posted', tr('مرحّلة')],
+                ['reversed', tr('معكوسة')],
               ] as [Filter, string][]
             ).map(([value, text]) => (
               <button
@@ -94,7 +101,7 @@ export default function JournalPage() {
           </div>
           <div className="t-row t-push">
             <label className="t-sr" htmlFor="jf">
-              من تاريخ
+              {tr('من تاريخ')}
             </label>
             <input
               id="jf"
@@ -102,45 +109,47 @@ export default function JournalPage() {
               className="t-input"
               value={from}
               onChange={(e) => setFrom(e.target.value)}
-              aria-label="من تاريخ"
+              aria-label={tr('من تاريخ')}
             />
             <input
               type="date"
               className="t-input"
               value={to}
               onChange={(e) => setTo(e.target.value)}
-              aria-label="إلى تاريخ"
+              aria-label={tr('إلى تاريخ')}
             />
           </div>
         </div>
         {!older.rows ? (
           <Loading />
         ) : older.rows.length === 0 ? (
-          <Empty title="لا توجد قيود" icon="info" />
+          <Empty title={tr('لا توجد قيود')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الرقم</th>
-                  <th>التاريخ</th>
-                  <th>البيان</th>
-                  <th>المصدر</th>
-                  <th>الحالة</th>
+                  <th>{tr('الرقم')}</th>
+                  <th>{tr('التاريخ')}</th>
+                  <th>{tr('البيان')}</th>
+                  <th>{tr('المصدر')}</th>
+                  <th>{tr('الحالة')}</th>
                 </tr>
               </thead>
               <tbody>
                 {older.rows.map((r) => (
                   <tr key={r.id}>
                     <td className="t-num">
-                      <Link href={`/accounting/journal/${r.id}`}>{r.number ?? 'مسودة'}</Link>
+                      <Link href={`/accounting/journal/${r.id}`}>{r.number ?? tr('مسودة')}</Link>
                     </td>
                     <td className="t-num">{formatDate(r.date)}</td>
                     <td>{r.memo ?? ''}</td>
-                    <td>{r.sourceType ? (SOURCE_TYPE[r.sourceType] ?? r.sourceType) : 'يدوي'}</td>
+                    <td>
+                      {r.sourceType ? tr(SOURCE_TYPE[r.sourceType] ?? r.sourceType) : tr('يدوي')}
+                    </td>
                     <td>
                       <span className={`t-badge ${ENTRY_STATUS[r.status].tone}`}>
-                        {ENTRY_STATUS[r.status].text}
+                        {tr(ENTRY_STATUS[r.status].text)}
                       </span>
                     </td>
                   </tr>

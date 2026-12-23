@@ -10,6 +10,7 @@ import { ConfirmDialog } from '../purchases/common';
 import { FailureAlert, MNT, useMntAccess, useMntSave, type Plan } from './data';
 import { dueState, intervalText } from './format';
 import { PlanDialog } from './plan-dialog';
+import { tr } from '../../lib/i18n';
 
 /** Periodic plans with their actions; `withEquipment` is off on the page of one equipment. */
 export function PlanList({
@@ -49,17 +50,19 @@ export function PlanList({
                       ·{' '}
                     </>
                   ) : null}
-                  {intervalText(p.every, p.unit)} · الموعد القادم{' '}
+                  {intervalText(p.every, p.unit)} · {tr('الموعد القادم')}{' '}
                   <span className="t-num">{formatDate(p.nextDue)}</span>
                   {p.assignee ? ` · ${p.assignee.email}` : ''}
                 </span>
               </span>
               <span className="t-row mnt-side">
-                {state === 'overdue' ? <span className="t-badge is-bad">متأخرة</span> : null}
-                {state === 'soon' ? <span className="t-badge is-warn">قريبة</span> : null}
-                {p.isActive ? null : <span className="t-badge">موقوفة</span>}
+                {state === 'overdue' ? (
+                  <span className="t-badge is-bad">{tr('متأخرة')}</span>
+                ) : null}
+                {state === 'soon' ? <span className="t-badge is-warn">{tr('قريبة')}</span> : null}
+                {p.isActive ? null : <span className="t-badge">{tr('موقوفة')}</span>}
                 {p.openOrderId && (may('orders.view') || may('orders.manage')) ? (
-                  <Link href={`/maintenance/orders/${p.openOrderId}`}>الأمر المفتوح</Link>
+                  <Link href={`/maintenance/orders/${p.openOrderId}`}>{tr('الأمر المفتوح')}</Link>
                 ) : null}
                 {may('orders.manage') && p.isActive && !p.openOrderId ? (
                   <button
@@ -75,7 +78,7 @@ export function PlanList({
                       })
                     }
                   >
-                    إنشاء الأمر الآن
+                    {tr('إنشاء الأمر الآن')}
                   </button>
                 ) : null}
                 {manage ? (
@@ -85,7 +88,7 @@ export function PlanList({
                       className="t-btn t-btn-ghost t-btn-sm"
                       onClick={() => setEditing(p)}
                     >
-                      تعديل
+                      {tr('تعديل')}
                     </button>
                     <button
                       type="button"
@@ -101,14 +104,14 @@ export function PlanList({
                         })
                       }
                     >
-                      {p.isActive ? 'إيقاف' : 'تفعيل'}
+                      {p.isActive ? tr('إيقاف', undefined, 'plan') : tr('تفعيل')}
                     </button>
                     <button
                       type="button"
                       className="t-btn t-btn-danger-quiet t-btn-sm"
                       onClick={() => setDeleting(p)}
                     >
-                      حذف
+                      {tr('حذف')}
                     </button>
                   </>
                 ) : null}
@@ -129,8 +132,8 @@ export function PlanList({
       ) : null}
       {deleting ? (
         <ConfirmDialog
-          title="حذف خطة الصيانة"
-          confirm="حذف"
+          title={tr('حذف خطة الصيانة')}
+          confirm={tr('حذف')}
           danger
           busy={busy}
           onClose={() => setDeleting(null)}
@@ -143,7 +146,9 @@ export function PlanList({
             });
           }}
         >
-          تُحذف خطة «{deleting.title}». الخطة التي أنشأت أوامر صيانة لا تُحذف، ويمكن إيقافها.
+          {tr('تُحذف خطة «{title}». الخطة التي أنشأت أوامر صيانة لا تُحذف، ويمكن إيقافها.', {
+            title: deleting.title,
+          })}
         </ConfirmDialog>
       ) : null}
     </>
