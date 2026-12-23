@@ -21,7 +21,17 @@ import type {
 } from '../../../../lib/types';
 
 type Tab =
-  'trial' | 'ledger' | 'income' | 'balance' | 'vat' | 'statement' | 'aging' | 'sales' | 'purchases';
+  | 'trial'
+  | 'ledger'
+  | 'income'
+  | 'balance'
+  | 'vat'
+  | 'statement'
+  | 'aging'
+  | 'sales'
+  | 'purchases'
+  | 'cash'
+  | 'centers';
 
 const TABS: [Tab, string][] = [
   ['trial', 'ميزان المراجعة'],
@@ -33,9 +43,34 @@ const TABS: [Tab, string][] = [
   ['aging', 'أعمار الديون'],
   ['sales', 'المبيعات والربح'],
   ['purchases', 'المشتريات'],
+  ['cash', 'التدفقات النقدية'],
+  ['centers', 'مراكز التكلفة'],
 ];
 
 type PartyKind = 'customer' | 'supplier';
+
+interface CashFlow {
+  opening: string;
+  change: string;
+  closing: string;
+  sections: {
+    activity: 'operating' | 'investing' | 'financing';
+    lines: Section['lines'];
+    total: string;
+  }[];
+}
+
+interface Centers {
+  rows: {
+    id: string;
+    code: string;
+    name: string;
+    revenue: string;
+    expenses: string;
+    net: string;
+  }[];
+  total: { revenue: string; expenses: string; net: string };
+}
 
 interface Trade {
   rows: {
@@ -133,25 +168,27 @@ export default function ReportsPage() {
 
   const run = useCallback(async () => {
     const path =
-      tab === 'sales' || tab === 'purchases'
-        ? `/v1/accounting/reports/trade?side=${tab}&by=${by}&from=${from}&to=${to}`
-        : tab === 'aging'
-          ? `/v1/accounting/reports/aging?party=${kind}&asOf=${to}`
-          : tab === 'statement'
-            ? partyId
-              ? `/v1/accounting/reports/statement?party=${kind}&partyId=${partyId}&from=${from}&to=${to}`
-              : null
-            : tab === 'trial'
-              ? `/v1/accounting/reports/trial-balance?from=${from}&to=${to}`
-              : tab === 'ledger'
-                ? accountId
-                  ? `/v1/accounting/reports/ledger?accountId=${accountId}&from=${from}&to=${to}`
-                  : null
-                : tab === 'vat'
-                  ? `/v1/accounting/reports/vat?from=${from}&to=${to}`
-                  : tab === 'income'
-                    ? `/v1/accounting/reports/income-statement?from=${from}&to=${to}`
-                    : `/v1/accounting/reports/balance-sheet?asOf=${to}`;
+      tab === 'cash' || tab === 'centers'
+        ? `/v1/accounting/reports/${tab === 'cash' ? 'cash-flow' : 'cost-centers'}?from=${from}&to=${to}`
+        : tab === 'sales' || tab === 'purchases'
+          ? `/v1/accounting/reports/trade?side=${tab}&by=${by}&from=${from}&to=${to}`
+          : tab === 'aging'
+            ? `/v1/accounting/reports/aging?party=${kind}&asOf=${to}`
+            : tab === 'statement'
+              ? partyId
+                ? `/v1/accounting/reports/statement?party=${kind}&partyId=${partyId}&from=${from}&to=${to}`
+                : null
+              : tab === 'trial'
+                ? `/v1/accounting/reports/trial-balance?from=${from}&to=${to}`
+                : tab === 'ledger'
+                  ? accountId
+                    ? `/v1/accounting/reports/ledger?accountId=${accountId}&from=${from}&to=${to}`
+                    : null
+                  : tab === 'vat'
+                    ? `/v1/accounting/reports/vat?from=${from}&to=${to}`
+                    : tab === 'income'
+                      ? `/v1/accounting/reports/income-statement?from=${from}&to=${to}`
+                      : `/v1/accounting/reports/balance-sheet?asOf=${to}`;
     // A slow answer to an earlier choice must not land under the current one.
     const turn = ++latest.current;
     if (!path) {
@@ -330,6 +367,8 @@ export default function ReportsPage() {
           <StatementView data={data as Statement} />
         ) : null}
         {!loading && tab === 'aging' && data ? <AgingView data={data as Aging} /> : null}
+        {!loading && tab === 'cash' && data ? <CashView data={data as CashFlow} /> : null}
+        {!loading && tab === 'centers' && data ? <CentersView data={data as Centers} /> : null}
         {!loading && (tab === 'sales' || tab === 'purchases') && data ? (
           <TradeView data={data as Trade} sales={tab === 'sales'} />
         ) : null}
@@ -695,6 +734,84 @@ function TradeView({ data, sales }: { data: Trade; sales: boolean }) {
             <td className="n t-num">{formatAmount(data.total.net)}</td>
             {sales ? <td className="n t-num">{formatAmount(data.total.cost ?? '0')}</td> : null}
             {sales ? <td className="n t-num">{formatAmount(data.total.profit ?? '0')}</td> : null}
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+}
+
+const ACTIVITY = {
+  operating: 'من التشغيل',
+  investing: 'من الاستثمار (الأصول الثابتة)',
+  financing: 'من التمويل (رأس المال والقروض)',
+};
+
+function CashView({ data }: { data: CashFlow }) {
+  return (
+    <div className="t-tablewrap">
+      <table className="t-table">
+        <tbody>
+          <tr>
+            <td colSpan={2} style={{ fontWeight: 700 }}>
+              النقدية أول الفترة
+            </td>
+            <td className="n t-num">{formatAmount(data.opening)}</td>
+          </tr>
+          {data.sections.map((s) => (
+            <SectionRows
+              key={s.activity}
+              title={`التدفقات ${ACTIVITY[s.activity]}`}
+              section={{ lines: s.lines, total: s.total }}
+            />
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td colSpan={2}>صافي التغير</td>
+            <td className="n t-num">{formatAmount(data.change)}</td>
+          </tr>
+          <tr>
+            <td colSpan={2}>النقدية آخر الفترة</td>
+            <td className="n t-num">{formatAmount(data.closing)}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+}
+
+function CentersView({ data }: { data: Centers }) {
+  if (data.rows.length === 0) return <Empty title="لا توجد حركة في هذه الفترة" icon="info" />;
+  return (
+    <div className="t-tablewrap">
+      <table className="t-table">
+        <thead>
+          <tr>
+            <th>الرمز</th>
+            <th>مركز التكلفة</th>
+            <th className="n">الإيرادات</th>
+            <th className="n">المصروفات</th>
+            <th className="n">الصافي</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.rows.map((r) => (
+            <tr key={r.id}>
+              <td className="t-num">{r.code}</td>
+              <td>{r.name}</td>
+              <td className="n t-num">{formatAmount(r.revenue)}</td>
+              <td className="n t-num">{formatAmount(r.expenses)}</td>
+              <td className="n t-num">{formatAmount(r.net)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td colSpan={2}>الإجمالي</td>
+            <td className="n t-num">{formatAmount(data.total.revenue)}</td>
+            <td className="n t-num">{formatAmount(data.total.expenses)}</td>
+            <td className="n t-num">{formatAmount(data.total.net)}</td>
           </tr>
         </tfoot>
       </table>

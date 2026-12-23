@@ -446,6 +446,12 @@ describe('credit notes', () => {
     expect((await q('trade?side=purchases&by=party&from=2027-01-01&to=2027-12-31')).rows).toEqual(
       expect.any(Array),
     );
+    // What moved the money is what the cash balance shows.
+    const flow = await q('cash-flow?from=2027-01-01&to=2027-12-31');
+    expect(Number(flow.closing)).toBe(Number(flow.opening) + Number(flow.change));
+    expect(flow.closing).toBe((await q('summary?date=2027-12-31')).cash);
+    const centers = await q('cost-centers?from=2027-01-01&to=2027-12-31');
+    expect(centers.total).toMatchObject({ revenue: '20.00', expenses: '10.00', net: '10.00' });
     const sum = await q('summary?date=2027-01-31');
     expect(sum).toMatchObject({ salesMonth: '20.00', receivable: '23.00', salesToday: '0.00' });
   });
@@ -493,6 +499,15 @@ describe('receipts', () => {
     expect(await closing(c, '1103')).toBe('42.00');
     await c.pay(c.receipt('42')).expect(201);
     expect(await c.open()).toEqual([]);
+    const flow = (
+      await get(c.s, '/v1/accounting/reports/cash-flow?from=2027-01-01&to=2027-12-31').expect(200)
+    ).body;
+    expect(flow).toMatchObject({ opening: '0.00', change: '92.00', closing: '92.00' });
+    expect(flow.sections).toMatchObject([
+      { activity: 'operating', total: '92.00', lines: [{ code: '1103', amount: '92.00' }] },
+      { activity: 'investing', total: '0.00' },
+      { activity: 'financing', total: '0.00' },
+    ]);
     const next = await c.draft(c.invoice('5'));
     await send(c.s, 'post', `/v1/sales/invoices/${next}/post`).expect(200);
   });
