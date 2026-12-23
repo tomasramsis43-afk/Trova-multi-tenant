@@ -920,3 +920,176 @@ describe('debit notes', () => {
     await create(note(service, id)).expect(409);
   });
 });
+
+describe('selling by the carton', () => {
+  /** 40 pieces in stock at cost 5, sold also by the carton of 12; no credit limit. */
+  async function packed() {
+    const c = await setup();
+    await send(c.s, 'patch', `/v1/sales/customers/${c.customer}`, { creditLimit: null }).expect(
+      200,
+    );
+    const more = (
+      await send(c.s, 'post', '/v1/inventory/adjustments', {
+        kind: 'opening',
+        warehouseId: c.wh,
+        date: '2027-01-05',
+        offsetAccountId: c.acc['3101'],
+        lines: [{ itemId: c.itemA, qty: '30', unitCost: '5' }],
+      }).expect(201)
+    ).body.id;
+    await send(c.s, 'post', `/v1/inventory/adjustments/${more}/post`).expect(200);
+    const units = (factor: string) =>
+      send(c.s, 'put', `/v1/inventory/items/${c.itemA}/units`, {
+        units: [{ unit: 'كرتونة', factor }],
+      }).expect(200);
+    await units('12');
+    const carton = (qty = '2', unitPrice = '100', factor = '12') => ({
+      unit: 'كرتونة',
+      factor,
+      qty,
+      unitPrice,
+    });
+    const line = (pack: object, over: object = {}) => ({
+      itemId: c.itemA,
+      pack,
+      taxCodeId: c.tax,
+      ...over,
+    });
+    const body = (...lines: object[]) => ({
+      customerId: c.customer,
+      warehouseId: c.wh,
+      date: '2027-01-10',
+      lines: lines.length ? lines : [line(carton())],
+    });
+    const view = async (kind: string, id: string) =>
+      (await get(c.s, `/v1/sales/${kind}/${id}`).expect(200)).body;
+    const confirmed = async (data: object) => {
+      const id = (await send(c.s, 'post', '/v1/sales/orders', data).expect(201)).body.id as string;
+      await send(c.s, 'post', `/v1/sales/orders/${id}/confirm`).expect(200);
+      return id;
+    };
+    const toInvoice = async (order: string, qty?: string) =>
+      (
+        await send(c.s, 'post', `/v1/sales/orders/${order}/convert`, {
+          date: '2027-01-12',
+          ...(qty ? { lines: [{ lineNo: 1, qty }] } : {}),
+        }).expect(201)
+      ).body.id as string;
+    return { ...c, units, carton, line, body, view, confirmed, toInvoice };
+  }
+
+  it('keeps base quantity and price, and returns add up to the exact net and tax', async () => {
+    const c = await packed();
+    const items = (await get(c.s, '/v1/inventory/items').expect(200)).body;
+    expect(items.map((i: { units: object[] }) => i.units)).toEqual([
+      [{ unit: 'كرتونة', factor: '12' }],
+      [],
+    ]);
+    const id = await c.draft(c.body());
+    await send(c.s, 'post', `/v1/sales/invoices/${id}/post`).expect(200);
+    const doc = await c.view('invoices', id);
+    expect(doc).toMatchObject({ netTotal: '200', taxTotal: '30', total: '230' });
+    expect(doc.lines[0]).toMatchObject({
+      qty: '24',
+      unitPrice: '8.333333',
+      net: '200',
+      pack: { unit: 'كرتونة', factor: '12', qty: '2', unitPrice: '100' },
+    });
+    expect(doc.lines[0]).not.toHaveProperty('packQty');
+    expect(await stockQty(c.s, c.itemA)).toBe('16');
+    const je = (await get(c.s, `/v1/accounting/journal/${doc.journalEntryId}`).expect(200)).body;
+    const sum = (key: 'debitBase' | 'creditBase') =>
+      je.lines.reduce(
+        (a: number, l: Record<string, string>) => a + Math.round(Number(l[key]) * 100),
+        0,
+      );
+    expect([sum('debitBase'), sum('creditBase')]).toEqual([35000, 35000]);
+
+    const returned = [];
+    for (const qty of ['1', '23']) {
+      const note = (
+        await send(c.s, 'post', '/v1/sales/credit-notes', {
+          invoiceId: id,
+          date: '2027-01-20',
+          reason: 'Damaged',
+          lines: [{ invoiceLineNo: 1, qty }],
+        }).expect(201)
+      ).body.id;
+      await send(c.s, 'post', `/v1/sales/credit-notes/${note}/post`).expect(200);
+      returned.push(await c.view('credit-notes', note));
+    }
+    expect(returned.map((n) => [n.netTotal, n.taxTotal])).toEqual([
+      ['8.33', '1.25'],
+      ['191.67', '28.75'],
+    ]);
+    expect(await stockQty(c.s, c.itemA)).toBe('40');
+  });
+
+  it('a confirmed order keeps its factor after the item changes', async () => {
+    const c = await packed();
+    const quote = (await send(c.s, 'post', '/v1/sales/quotes', c.body()).expect(201)).body.id;
+    await send(c.s, 'post', `/v1/sales/quotes/${quote}/confirm`).expect(200);
+    await c.units('10');
+    const order = (
+      await send(c.s, 'post', `/v1/sales/quotes/${quote}/convert`, { date: '2027-01-12' }).expect(
+        201,
+      )
+    ).body.id;
+    // Saving over the draft keeps the carton of twelve it came with.
+    const edited = await send(c.s, 'put', `/v1/sales/orders/${order}`, c.body());
+    expect(edited.status).toBe(200);
+    await send(c.s, 'post', `/v1/sales/orders/${order}/confirm`).expect(200);
+    const invoice = await c.view('invoices', await c.toInvoice(order));
+    expect(invoice.lines[0]).toMatchObject({ qty: '24', net: '200', pack: c.carton() });
+    expect((await c.view('orders', order)).lines[0]).toMatchObject({ pack: c.carton() });
+    const stale = await send(c.s, 'post', '/v1/sales/invoices', c.body()).expect(409);
+    expect(stale.body.code).toBe('UNIT_CHANGED');
+  });
+
+  it('invoices part of a packed order in cartons when it can, else in pieces', async () => {
+    const c = await packed();
+    const order = await c.confirmed(c.body());
+    const lines = [];
+    for (const qty of ['12', '5', '7']) {
+      lines.push((await c.view('invoices', await c.toInvoice(order, qty))).lines[0]);
+    }
+    expect(lines[0]).toMatchObject({ qty: '12', net: '100', pack: c.carton('1') });
+    expect(lines[1]).toMatchObject({ qty: '5', unitPrice: '8.333333', net: '41.67', pack: null });
+    expect(lines[2]).toMatchObject({ qty: '7', net: '58.33', pack: null });
+    expect((await c.view('orders', order)).status).toBe('converted');
+  });
+
+  it('a whole discount on a packed line leaves no piastre behind', async () => {
+    const c = await packed();
+    const order = await c.confirmed(
+      c.body(c.line(c.carton(), { discount: '200' }), {
+        itemId: c.itemB,
+        qty: '1',
+        unitPrice: '10',
+        taxCodeId: c.tax,
+      }),
+    );
+    const invoice = await c.view('invoices', await c.toInvoice(order));
+    expect(invoice.lines[0]).toMatchObject({ discount: '200', net: '0', tax: '0' });
+    expect(invoice.lines[1]).toMatchObject({ net: '10', pack: null });
+  });
+
+  it('refuses both shapes, an unknown unit, a stale factor and an inexact quantity', async () => {
+    const c = await packed();
+    const refused = async (line: object) =>
+      (await send(c.s, 'post', '/v1/sales/invoices', c.body(line))).body.code as string;
+    for (const path of ['invoices', 'orders', 'quotes']) {
+      await send(
+        c.s,
+        'post',
+        `/v1/sales/${path}`,
+        c.body(c.line(c.carton(), { qty: '24', unitPrice: '8' })),
+      ).expect(400);
+    }
+    expect(await refused(c.line({ ...c.carton(), unit: 'دستة' }))).toBe('UNIT_NOT_FOUND');
+    expect(await refused(c.line(c.carton('2', '100', '6')))).toBe('UNIT_CHANGED');
+    await c.units('0.333333');
+    expect(await refused(c.line(c.carton('0.5555', '100', '0.333333')))).toBe('UNIT_QTY_INEXACT');
+    expect(await refused(c.line(c.carton('0', '100', '0.333333')))).toBe('QTY_INVALID');
+  });
+});

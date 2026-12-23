@@ -9,6 +9,7 @@ import { problemText, type Problem } from '../../lib/messages/e-invoicing';
 import { SALES_ERRORS } from '../../lib/messages/sales';
 import { useSession } from '../../lib/session';
 import { Alert, Dialog } from '../ui';
+import type { DocLine, Item } from './data';
 
 /** Sales wording wins over the shared one (which speaks of journal entries and tills). */
 export function salesMessage(err: unknown): string {
@@ -53,6 +54,14 @@ export function useMoney() {
 export function qtyText(v: string): string {
   return v.includes('.') ? v.replace(/0+$/, '').replace(/\.$/, '') : v;
 }
+
+/** Under a line sold by the pack, where quantities are typed in the base unit. */
+export const packHint = (pack: DocLine['pack'], item: Item | undefined) =>
+  pack ? (
+    <span className="t-sub">
+      الكمية بوحدة {item?.baseUnit ?? 'الأساس'} · {pack.unit} = {pack.factor}
+    </span>
+  ) : null;
 
 /** Loads once per company and key; `reload` after a change. */
 export function useLoad<T>(load: () => Promise<T>, key: string) {

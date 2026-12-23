@@ -13,6 +13,7 @@ import { inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { writeAudit } from '../common/audit.js';
 import { queueEInvoice } from '../e-invoicing/queue.js';
 import { isOn } from '../integrations/switch.js';
+import { checkPacks, packColumns, packsOn, packToBase, type Pack } from '../inventory/pack.js';
 import { StockService, type StockCtx } from '../inventory/stock.service.js';
 import { consumeRecipes } from '../manufacturing/recipe-consumption.js';
 import { checkProject, tagProject } from '../projects/project-link.js';
@@ -21,18 +22,24 @@ import { controlAccount, nextSalesNumber } from './posting.js';
 
 export const INVOICE_DOC = 'sales.invoice';
 
-export interface InvoiceLineInput {
+export type InvoiceLineInput = {
   itemId: string;
   description?: string;
-  /** Base unit. */
-  qty: string;
-  /** Before tax. */
-  unitPrice: string;
   /** Amount off the whole line, before tax. */
   discount?: string;
   taxCodeId: string;
   lotCode?: string;
-}
+} & (
+  | {
+      /** Base unit. */
+      qty: string;
+      /** Before tax. */
+      unitPrice: string;
+      pack?: undefined;
+    }
+  /** Typed in one of the item's other units; the base numbers are worked out from it. */
+  | { pack: Pack; qty?: undefined; unitPrice?: undefined }
+);
 
 export interface InvoiceInput {
   customerId: string;
@@ -42,6 +49,13 @@ export interface InvoiceInput {
   /** Left out when replacing: the document keeps the project it has. */
   projectId?: string | null;
   lines: InvoiceLineInput[];
+  /**
+   * The lines are copied from a saved document, which keeps its own factor even if the item's
+   * has changed since. The API never accepts this from a client.
+   */
+  fromDocument?: boolean;
+  /** Set when saving over a draft: the units it already has. */
+  keptPacks?: Set<string>;
 }
 
 /** What makes an invoice a debit note. Set when it is created and never changed. */
@@ -130,7 +144,13 @@ export class SalesInvoiceService implements OnModuleInit {
     if (correctsInvoiceId) await this.requireVisible(tx, scope, correctsInvoiceId);
     const projectId = input.projectId === undefined ? was : input.projectId;
     await checkProject(tx, projectId, { customerId: input.customerId, was });
-    const { header, lines } = await this.build(tx, ctx.tenantId, scope, input);
+    const keptPacks = packsOn(
+      await tx.salesInvoiceLine.findMany({
+        where: { invoiceId: id },
+        select: { itemId: true, packUnit: true, packFactor: true },
+      }),
+    );
+    const { header, lines } = await this.build(tx, ctx.tenantId, scope, { ...input, keptPacks });
     if (correctsInvoiceId) {
       await this.checkCorrection(tx, ctx.tenantId, correctsInvoiceId, input);
     }
@@ -440,25 +460,30 @@ export class SalesInvoiceService implements OnModuleInit {
       ).map((t) => [t.id, t.rate.toFixed()]),
     );
 
+    if (!input.fromDocument) await checkPacks(tx, input.lines, input.keptPacks);
+
     const lines = input.lines.map((l, i) => {
       const rate = taxes.get(l.taxCodeId);
       if (rate === undefined) throw new BadRequestException({ code: 'TAX_CODE_NOT_FOUND' });
       const discount = l.discount ?? '0';
+      const { qty, unitPrice } = l.pack ? packToBase(l.pack) : l;
+      // A pack line is priced from what was typed: the base price is rounded.
       const { gross, net, tax } = lineAmounts(
-        l.qty,
-        l.unitPrice,
+        l.pack?.qty ?? qty,
+        l.pack?.unitPrice ?? unitPrice,
         discount,
         rate,
         tenant.baseCurrency,
       );
-      if (compare(l.qty, '0') <= 0) throw new BadRequestException({ code: 'QTY_INVALID' });
+      if (compare(qty, '0') <= 0) throw new BadRequestException({ code: 'QTY_INVALID' });
       if (compare(gross, '0') < 0) throw new BadRequestException({ code: 'DISCOUNT_TOO_LARGE' });
       return {
         lineNo: i + 1,
         itemId: l.itemId,
         description: l.description ?? null,
-        qty: l.qty,
-        unitPrice: l.unitPrice,
+        qty,
+        unitPrice,
+        ...packColumns(l.pack),
         discount,
         taxCodeId: l.taxCodeId,
         taxRate: rate,

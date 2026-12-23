@@ -86,6 +86,9 @@ export interface A4Line {
   net: string;
   tax: string;
   taxRate: string | null;
+  /** Sold by the pack: the unit of qty, and the same quantity in the base unit. */
+  unit?: string;
+  inBase?: string;
 }
 
 export interface A4DocumentProps {
@@ -169,7 +172,11 @@ export function A4Document(doc: A4DocumentProps) {
                   <tr key={l.key}>
                     <td>{l.key}</td>
                     <td>{l.name}</td>
-                    <td className="n">{qtyText(l.qty)}</td>
+                    <td className="n">
+                      {qtyText(l.qty)}
+                      {l.unit ? ` ${l.unit}` : ''}
+                      {l.inBase ? <div>{l.inBase}</div> : null}
+                    </td>
                     {prices ? <td className="n">{l.unitPrice ? money(l.unitPrice) : ''}</td> : null}
                     {discounts ? (
                       <td className="n">

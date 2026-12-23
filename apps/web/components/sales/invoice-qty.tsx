@@ -1,5 +1,5 @@
 import { sub } from '@trova/money';
-import { latin, qtyText } from './common';
+import { latin, packHint, qtyText } from './common';
 import { itemLabel, ITEMS, useSearchList, type DocLine, type Item } from './data';
 
 /** What an order line still has to be invoiced. */
@@ -31,7 +31,10 @@ export function InvoiceQty({
             const name = l.description ?? itemLabel(items.byId.get(l.itemId));
             return (
               <tr key={l.lineNo}>
-                <td>{name}</td>
+                <td>
+                  {name}
+                  {packHint(l.pack, items.byId.get(l.itemId))}
+                </td>
                 <td className="n t-num">{qtyText(remainingQty(l))}</td>
                 <td className="n">
                   <input

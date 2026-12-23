@@ -1351,6 +1351,10 @@ model SalesInvoiceLine {
   net         Decimal      @db.Decimal(20, 6)
   tax         Decimal      @db.Decimal(20, 6)
   lotCode     String?      @map("lot_code")
+  packUnit    String?      @map("pack_unit")
+  packFactor  Decimal?     @map("pack_factor") @db.Decimal(20, 6)
+  packQty     Decimal?     @map("pack_qty") @db.Decimal(20, 4)
+  packPrice   Decimal?     @map("pack_price") @db.Decimal(20, 6)
   invoice     SalesInvoice @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "sales_invoice_lines_invoice_fkey")
 
   @@unique([invoiceId, lineNo])
@@ -1519,6 +1523,10 @@ model SalesOrderLine {
   net         Decimal    @db.Decimal(20, 6)
   tax         Decimal    @db.Decimal(20, 6)
   lotCode     String?    @map("lot_code")
+  packUnit    String?    @map("pack_unit")
+  packFactor  Decimal?   @map("pack_factor") @db.Decimal(20, 6)
+  packQty     Decimal?   @map("pack_qty") @db.Decimal(20, 4)
+  packPrice   Decimal?   @map("pack_price") @db.Decimal(20, 6)
   order       SalesOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "sales_order_lines_order_fkey")
 
   @@unique([orderId, lineNo])

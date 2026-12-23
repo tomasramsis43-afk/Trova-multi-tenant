@@ -1,6 +1,6 @@
 'use client';
 
-import { add, compare, isZero } from '@trova/money';
+import { add, compare, div, isZero, mul, round } from '@trova/money';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -8,6 +8,7 @@ import { useSession } from '../../lib/session';
 import { api, ApiError } from '../../lib/api';
 import { today } from '../../lib/ledger';
 import { spreadDiscount } from '../../lib/spread-discount';
+import { SALES_ERRORS } from '../../lib/messages/sales';
 import { priceSale, SaleError, type PricedSale } from '../../lib/pos/sale';
 import { LEADS, type LeadDetail } from '../crm/data';
 import { canPickProject, type ProjectRef } from '../projects/data';
@@ -60,8 +61,13 @@ interface Line {
   discount: string;
   taxCodeId: string;
   lotCode: string;
+  /** Another unit of the item; empty for the base unit. qty and unitPrice are in this unit. */
+  unit: string;
+  factor: string;
   /** The price was filled in and not typed, so it follows the customer's price list. */
   autoPrice?: boolean;
+  /** Loaded from a saved document: its price is converted when the unit is changed. */
+  saved?: boolean;
 }
 
 let nextKey = 1;
@@ -74,6 +80,8 @@ const blank = (): Line => ({
   discount: '',
   taxCodeId: '',
   lotCode: '',
+  unit: '',
+  factor: '',
 });
 
 const lineOk = (l: Line) =>
@@ -81,6 +89,12 @@ const lineOk = (l: Line) =>
   QTY.test(l.qty) &&
   PRICE.test(l.unitPrice) &&
   (!l.discount || PRICE.test(l.discount));
+
+/** The server takes a base quantity of at most four decimals, and never rounds it. */
+const exactInBase = (l: Line) =>
+  !l.factor || compare(round(mul(l.qty, l.factor), 4), mul(l.qty, l.factor)) === 0;
+
+const unitKey = (unit: string, factor: string) => (unit ? `${factor}|${unit}` : '');
 
 const PRICE_ERROR: Record<string, string> = {
   QTY_INVALID: 'الكمية يجب أن تكون أكبر من صفر.',
@@ -191,11 +205,14 @@ export function DocEditor({
               key: nextKey++,
               itemId: l.itemId,
               description: l.description ?? '',
-              qty: qtyText(l.qty),
-              unitPrice: l.unitPrice,
+              qty: qtyText(l.pack?.qty ?? l.qty),
+              unitPrice: l.pack?.unitPrice ?? l.unitPrice,
+              unit: l.pack?.unit ?? '',
+              factor: l.pack?.factor ?? '',
               discount: isZero(l.discount) ? '' : l.discount,
               taxCodeId: l.taxCodeId,
               lotCode: l.lotCode ?? '',
+              saved: true,
             })),
           );
           setReady(true);
@@ -238,17 +255,22 @@ export function DocEditor({
     const base = items.byId.get(itemId)?.salePrice;
     return listed ?? (base != null ? String(base) : undefined);
   };
+  /** The same price for a pack of `factor` base units. */
+  const priceIn = (itemId: string, factor: string) => {
+    const price = priceOf(itemId);
+    return price === undefined || !factor ? price : qtyText(round(mul(price, factor), 6));
+  };
   useEffect(() => {
     if (!customerId || special.customerId !== customerId) return;
     setLines((ls) =>
       ls.map((l) => {
         if (!l.autoPrice) return l;
         // No price for this customer: empty, never the last customer's.
-        const price = priceOf(l.itemId) ?? '';
+        const price = priceIn(l.itemId, l.factor) ?? '';
         return price === l.unitPrice ? l : { ...l, unitPrice: price };
       }),
     );
-    // Only a new set of prices reprices; priceOf is a new function each render.
+    // Only a new set of prices reprices; priceIn is a new function each render.
   }, [special]);
 
   function pickItem(key: number, itemId: string) {
@@ -256,6 +278,8 @@ export function DocEditor({
     const price = priceOf(itemId);
     update(key, {
       itemId,
+      unit: '',
+      factor: '',
       // Picking an item starts its price over, also when there is none to fill.
       ...(itemId ? { unitPrice: price ?? '', autoPrice: true } : {}),
       ...(item?.saleTaxCodeId && rateOf(item.saleTaxCodeId) !== undefined
@@ -264,10 +288,29 @@ export function DocEditor({
     });
   }
 
+  /** A filled or saved price follows the unit; one typed now stays as typed. */
+  function pickUnit(l: Line, key: string) {
+    const cut = key.indexOf('|');
+    const unit = cut < 0 ? '' : key.slice(cut + 1);
+    const factor = cut < 0 ? '' : key.slice(0, cut);
+    update(l.key, {
+      unit,
+      factor,
+      ...(l.autoPrice
+        ? { unitPrice: priceIn(l.itemId, factor) ?? '' }
+        : l.saved && PRICE.test(l.unitPrice)
+          ? { unitPrice: qtyText(div(mul(l.unitPrice, factor || '1'), l.factor || '1', 6)) }
+          : {}),
+    });
+  }
+
   // The same arithmetic as the server, so what is shown is what gets saved.
   let priced: PricedSale | null = null;
   let priceError = '';
-  if (lines.every((l) => lineOk(l) && rateOf(l.taxCodeId) !== undefined)) {
+  const complete = lines.every((l) => lineOk(l) && rateOf(l.taxCodeId) !== undefined);
+  if (complete && !lines.every(exactInBase)) {
+    priceError = SALES_ERRORS.UNIT_QTY_INEXACT!;
+  } else if (complete) {
     try {
       priced = priceSale(
         lines.map((l) => ({
@@ -322,8 +365,9 @@ export function DocEditor({
       lines: lines.map((l) => ({
         itemId: l.itemId,
         ...(l.description.trim() ? { description: l.description.trim() } : {}),
-        qty: l.qty,
-        unitPrice: l.unitPrice,
+        ...(l.unit
+          ? { pack: { unit: l.unit, factor: l.factor, qty: l.qty, unitPrice: l.unitPrice } }
+          : { qty: l.qty, unitPrice: l.unitPrice }),
         ...(l.discount && compare(l.discount, '0') > 0 ? { discount: l.discount } : {}),
         taxCodeId: l.taxCodeId,
         ...(l.lotCode.trim() ? { lotCode: l.lotCode.trim() } : {}),
@@ -493,6 +537,9 @@ export function DocEditor({
                   />
                 );
                 const item = items.byId.get(l.itemId);
+                const units = item && item.tracking !== 'serial' ? (item.units ?? []) : [];
+                const options = units.map((u) => unitKey(u.unit, u.factor));
+                const chosen = unitKey(l.unit, l.factor);
                 return (
                   <tr key={l.key}>
                     <td>
@@ -516,7 +563,34 @@ export function DocEditor({
                           ))}
                       </select>
                     </td>
-                    <td>{num('qty', 'الكمية')}</td>
+                    <td>
+                      {units.length || l.unit ? (
+                        <div className="t-row">
+                          {num('qty', 'الكمية')}
+                          <select
+                            className="t-select"
+                            aria-label={`الوحدة، السطر ${n}`}
+                            value={chosen}
+                            onChange={(e) => pickUnit(l, e.target.value)}
+                          >
+                            <option value="">{item?.baseUnit ?? 'الوحدة الأساسية'}</option>
+                            {/* A saved line keeps its factor, also after the item's changed. */}
+                            {chosen && !options.includes(chosen) ? (
+                              <option value={chosen}>
+                                {l.unit} ({l.factor})
+                              </option>
+                            ) : null}
+                            {units.map((u) => (
+                              <option key={u.unit} value={unitKey(u.unit, u.factor)}>
+                                {u.unit} ({u.factor})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      ) : (
+                        num('qty', 'الكمية')
+                      )}
+                    </td>
                     <td>{num('unitPrice', 'سعر الوحدة')}</td>
                     <td>{num('discount', 'خصم')}</td>
                     <td>

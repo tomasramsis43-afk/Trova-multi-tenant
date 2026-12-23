@@ -278,8 +278,8 @@ export class InventoryController {
     @Req() req: AuthzRequest,
     @Query(new ZodPipe(ItemsQuery)) q: z.infer<typeof ItemsQuery>,
   ) {
-    return this.inTenant(req, (tx) =>
-      tx.item.findMany({
+    return this.inTenant(req, async (tx) => {
+      const rows = await tx.item.findMany({
         where: q.q
           ? {
               OR: [
@@ -303,12 +303,17 @@ export class InventoryController {
           salePrice: true,
           saleTaxCodeId: true,
           isActive: true,
+          units: { select: { unit: true, factor: true }, orderBy: { factor: 'asc' } },
         },
         orderBy: { sku: 'asc' },
         take: q.limit,
         skip: q.offset,
-      }),
-    );
+      });
+      return rows.map((r) => ({
+        ...r,
+        units: r.units.map((u) => ({ unit: u.unit, factor: u.factor.toFixed() })),
+      }));
+    });
   }
 
   @Post('items')

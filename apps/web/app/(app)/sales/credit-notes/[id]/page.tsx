@@ -6,6 +6,7 @@ import { useState } from 'react';
 import {
   ConfirmDialog,
   Messages,
+  packHint,
   qtyText,
   StatusBadge,
   useAction,
@@ -142,7 +143,10 @@ export default function CreditNotePage() {
                 const sold = invoice.lines.find((x) => x.lineNo === l.invoiceLineNo);
                 return (
                   <tr key={l.lineNo}>
-                    <td>{sold?.description ?? itemLabel(items.byId.get(sold?.itemId ?? ''))}</td>
+                    <td>
+                      {sold?.description ?? itemLabel(items.byId.get(sold?.itemId ?? ''))}
+                      {packHint(sold?.pack, items.byId.get(sold?.itemId ?? ''))}
+                    </td>
                     <td className="n t-num">{qtyText(l.qty)}</td>
                     <td className="n t-num">{money(l.net)}</td>
                     <td className="n t-num">{money(l.tax)}</td>
