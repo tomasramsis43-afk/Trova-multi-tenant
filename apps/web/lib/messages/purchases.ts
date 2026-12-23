@@ -66,6 +66,8 @@ export const PURCHASES_ERRORS: Record<string, string> = {
   ALLOCATION_EXCEEDS_OPEN: 'المبلغ الموزّع أكبر من المتبقي على الفاتورة.',
   ALREADY_ALLOCATED: 'السند موزّع على هذه الفاتورة من قبل.',
   PAYMENT_NOT_FOUND: 'سند الصرف غير موجود.',
+  PAYMENT_HAS_OTHER_BRANCH:
+    'سند الصرف موزَّع على فاتورة في فرع آخر. عكسه يحتاج صلاحية على ذلك الفرع.',
   PAYMENT_REVERSED: 'السند معكوس بالفعل.',
   REVERSAL_BEFORE_PAYMENT: 'تاريخ العكس قبل تاريخ السند.',
   CONTROL_ACCOUNT_MISSING: 'أحد حسابات الرقابة غير مُعدّ. أكمل إعداد المحاسبة أولًا.',

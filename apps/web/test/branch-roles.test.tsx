@@ -8,7 +8,8 @@ vi.mock('next/navigation', () => ({
 }));
 
 import MembersPage from '../app/(app)/settings/members/page';
-import type { Access } from '../lib/nav';
+import { offsetAccountOptions } from '../components/inventory/common';
+import { SCREENS, canCompany, canSee, type Access } from '../lib/nav';
 import { SessionProvider } from '../lib/session';
 
 let calls: { method: string; path: string; body: unknown }[];
@@ -176,5 +177,29 @@ describe('the scope of a role', () => {
     } finally {
       REPLIES['GET /v1/branches'] = branches;
     }
+  });
+});
+
+describe('what a role held for some branches sees', () => {
+  const branchUser: Access = {
+    ...ACCESS,
+    isOwner: false,
+    permissions: ['pos.sales.create', 'inventory.items.manage', 'inventory.adjustments.create'],
+    branchOnly: ['pos.sales.create', 'inventory.items.manage', 'inventory.adjustments.create'],
+    modules: ['pos', 'inventory'],
+  };
+
+  it('hides the till and company-wide actions', () => {
+    const cashier = SCREENS.find((s) => s.id === 'cashier')!;
+    expect(canSee(cashier, branchUser)).toBe(false);
+    expect(canSee(cashier, { ...branchUser, branchOnly: [] })).toBe(true);
+    expect(canCompany(branchUser, 'inventory.items.manage')).toBe(false);
+  });
+
+  it('takes accounts from the options, and from the chart on an older server', async () => {
+    REPLIES['GET /v1/accounting/accounts'] = [{ id: 'chart' }];
+    expect(await offsetAccountOptions()).toEqual([{ id: 'chart' }]);
+    REPLIES['GET /v1/inventory/adjustments/options'] = { accounts: [{ id: 'own' }] };
+    expect(await offsetAccountOptions()).toEqual([{ id: 'own' }]);
   });
 });

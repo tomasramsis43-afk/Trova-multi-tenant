@@ -115,13 +115,32 @@ interface Lists {
   customers: Option[];
 }
 
+type DrawerAccount = {
+  id: string;
+  code: string;
+  nameAr: string;
+  isActive: boolean;
+  type: string;
+  isPostable: boolean;
+  controlKind: string | null;
+};
+
+/** The accounts a drawer may be, for users without the chart of accounts too. */
+async function drawerAccounts(call: Call): Promise<DrawerAccount[]> {
+  try {
+    const found = await call<{ accounts: DrawerAccount[] }>('/v1/pos/devices/options');
+    if (Array.isArray(found.accounts)) return found.accounts;
+  } catch {
+    // A server that has not been redeployed yet: the chart it came from.
+  }
+  return call<DrawerAccount[]>('/v1/accounting/accounts');
+}
+
 async function loadLists(call: Call): Promise<Lists> {
   type Named = { id: string; code: string; nameAr: string; isActive: boolean };
   const [warehouses, accounts, customers] = await Promise.all([
     call<Named[]>('/v1/inventory/warehouses'),
-    call<(Named & { type: string; isPostable: boolean; controlKind: string | null })[]>(
-      '/v1/accounting/accounts',
-    ),
+    drawerAccounts(call),
     call<(Named & { creditLimit: string | null })[]>('/v1/sales/customers?limit=200'),
   ]);
   const option = (r: Named) => ({ id: r.id, label: `${r.code} ${r.nameAr}` });

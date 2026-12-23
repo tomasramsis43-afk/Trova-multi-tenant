@@ -18,6 +18,8 @@ import type { TenantTx } from '@trova/db';
 import { compare } from '@trova/money';
 import { DateOnly, fmt, toDate } from '../accounting/dates.js';
 import { SessionGuard } from '../auth/session.guard.js';
+import { requireOwn, requireWarehouse } from '../authz/branch-docs.js';
+import { BranchScoped, branchScope, branchWhere } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -26,7 +28,12 @@ import {
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
-import { projectRef, requireProjectAccess } from '../projects/project-link.js';
+import {
+  keepHiddenProject,
+  projectHidden,
+  projectRef,
+  requireProjectAccess,
+} from '../projects/project-link.js';
 import { packOf } from '../inventory/pack.js';
 import { PurchaseOrderLineBody } from './line-body.js';
 import { orderProgress } from './order-matching.js';
@@ -86,16 +93,19 @@ export class PurchaseOrdersController {
 
   @Get()
   @RequirePermission('purchases.orders.view')
+  @BranchScoped()
   async list(
     @Req() req: AuthzRequest,
     @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>,
   ) {
+    const scope = branchScope(req);
     return this.inTenant(req, async (tx) => {
       const rows = await tx.purchaseOrder.findMany({
         where: {
           ...(q.status ? { status: q.status } : {}),
           ...(q.supplierId ? { supplierId: q.supplierId } : {}),
           ...searchWhere(q),
+          ...branchWhere(scope),
         },
         select: {
           id: true,
@@ -145,10 +155,13 @@ export class PurchaseOrdersController {
 
   @Get(':id')
   @RequirePermission('purchases.orders.view')
+  @BranchScoped()
   async one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    const hidden = projectHidden(req, scope);
     return this.inTenant(req, async (tx) => {
-      const d = await tx.purchaseOrder.findUnique({
-        where: { id },
+      const d = await tx.purchaseOrder.findFirst({
+        where: { id, ...branchWhere(scope) },
         include: { lines: { orderBy: { lineNo: 'asc' } } },
       });
       if (!d) throw new NotFoundException({ code: 'ORDER_NOT_FOUND' });
@@ -177,8 +190,8 @@ export class PurchaseOrdersController {
         supplierId: d.supplierId,
         supplierName: supplier.nameAr,
         memo: d.memo,
-        projectId: d.projectId,
-        project: await projectRef(tx, d.projectId),
+        projectId: hidden ? null : d.projectId,
+        project: await projectRef(tx, hidden ? null : d.projectId),
         netTotal: d.netTotal.toFixed(),
         taxTotal: d.taxTotal.toFixed(),
         total: d.total.toFixed(),
@@ -209,55 +222,89 @@ export class PurchaseOrdersController {
 
   @Get(':id/billable')
   @RequirePermission('purchases.invoices.create')
+  @BranchScoped()
   async billable(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    return this.inTenant(req, (tx) => this.orders.billable(tx, id));
+    return this.inTenant(req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'purchase_orders', id, 'ORDER_NOT_FOUND');
+      return this.orders.billable(tx, id);
+    });
   }
 
   @Post()
   @HttpCode(201)
   @RequirePermission('purchases.orders.create')
+  @BranchScoped()
   async create(
     @Req() req: AuthzRequest,
     @Body(new ZodPipe(OrderBody)) body: z.infer<typeof OrderBody>,
   ) {
     requireProjectAccess(req, body.projectId);
-    return this.inTenant(req, (tx) => this.orders.createDraft(tx, this.ctx(req), this.input(body)));
+    const scope = branchScope(req);
+    return this.inTenant(req, async (tx) => {
+      await requireWarehouse(tx, scope, body.warehouseId);
+      return this.orders.createDraft(
+        tx,
+        this.ctx(req),
+        this.input(keepHiddenProject(req, scope, body)),
+      );
+    });
   }
 
   @Put(':id')
   @RequirePermission('purchases.orders.create')
+  @BranchScoped()
   async replace(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(OrderBody)) body: z.infer<typeof OrderBody>,
   ): Promise<{ id: string }> {
     requireProjectAccess(req, body.projectId);
-    await this.inTenant(req, (tx) =>
-      this.orders.replaceDraft(tx, this.ctx(req), id, this.input(body)),
-    );
+    const scope = branchScope(req);
+    await this.inTenant(req, async (tx) => {
+      await requireOwn(tx, scope, 'purchase_orders', id, 'ORDER_NOT_FOUND');
+      await requireWarehouse(tx, scope, body.warehouseId);
+      await this.orders.replaceDraft(
+        tx,
+        this.ctx(req),
+        id,
+        this.input(keepHiddenProject(req, scope, body)),
+      );
+    });
     return { id };
   }
 
   @Post(':id/confirm')
   @HttpCode(200)
   @RequirePermission('purchases.orders.confirm')
+  @BranchScoped()
   async confirm(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    return this.inTenant(req, (tx) => this.orders.confirm(tx, this.ctx(req), id));
+    return this.inTenant(req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'purchase_orders', id, 'ORDER_NOT_FOUND');
+      return this.orders.confirm(tx, this.ctx(req), id);
+    });
   }
 
   @Post(':id/cancel')
   @HttpCode(200)
   @RequirePermission('purchases.orders.confirm')
+  @BranchScoped()
   async cancel(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    await this.inTenant(req, (tx) => this.orders.cancel(tx, this.ctx(req), id));
+    await this.inTenant(req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'purchase_orders', id, 'ORDER_NOT_FOUND');
+      return this.orders.cancel(tx, this.ctx(req), id);
+    });
     return { id };
   }
 
   @Post(':id/close')
   @HttpCode(200)
   @RequirePermission('purchases.orders.confirm')
+  @BranchScoped()
   async close(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    await this.inTenant(req, (tx) => this.orders.close(tx, this.ctx(req), id));
+    await this.inTenant(req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'purchase_orders', id, 'ORDER_NOT_FOUND');
+      return this.orders.close(tx, this.ctx(req), id);
+    });
     return { id };
   }
 }

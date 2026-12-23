@@ -18,6 +18,8 @@ import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { DateOnly, fmt, toDate } from '../accounting/dates.js';
 import { SessionGuard } from '../auth/session.guard.js';
+import { requireOwn } from '../authz/branch-docs.js';
+import { BranchScoped, branchScope, branchWhere } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -88,16 +90,19 @@ export class GoodsReceiptsController {
 
   @Get()
   @RequirePermission('purchases.receipts.view')
+  @BranchScoped()
   async list(
     @Req() req: AuthzRequest,
     @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>,
   ) {
+    const scope = branchScope(req);
     return this.inTenant(req, async (tx) => {
       const rows = await tx.goodsReceipt.findMany({
         where: {
           ...(q.status ? { status: q.status } : {}),
           ...(q.orderId ? { orderId: q.orderId } : {}),
           ...searchWhere(q),
+          ...branchWhere(scope),
         },
         select: {
           id: true,
@@ -139,10 +144,12 @@ export class GoodsReceiptsController {
 
   @Get(':id')
   @RequirePermission('purchases.receipts.view')
+  @BranchScoped()
   async one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
     return this.inTenant(req, async (tx) => {
-      const d = await tx.goodsReceipt.findUnique({
-        where: { id },
+      const d = await tx.goodsReceipt.findFirst({
+        where: { id, ...branchWhere(scope) },
         include: { lines: { orderBy: { lineNo: 'asc' } } },
       });
       if (!d) throw new NotFoundException({ code: 'RECEIPT_NOT_FOUND' });
@@ -207,59 +214,75 @@ export class GoodsReceiptsController {
   @Post()
   @HttpCode(201)
   @RequirePermission('purchases.receipts.create')
+  @BranchScoped()
   async create(
     @Req() req: AuthzRequest,
     @Body(new ZodPipe(ReceiptBody)) body: z.infer<typeof ReceiptBody>,
   ) {
-    return this.inTenant(req, (tx) =>
-      this.receipts.createDraft(tx, this.ctx(req), this.input(body)),
-    );
+    return this.inTenant(req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'purchase_orders', body.orderId, 'ORDER_NOT_FOUND');
+      return this.receipts.createDraft(tx, this.ctx(req), this.input(body));
+    });
   }
 
   @Put(':id')
   @RequirePermission('purchases.receipts.create')
+  @BranchScoped()
   async replace(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(ReceiptBody)) body: z.infer<typeof ReceiptBody>,
   ): Promise<{ id: string }> {
-    await this.inTenant(req, (tx) =>
-      this.receipts.replaceDraft(tx, this.ctx(req), id, this.input(body)),
-    );
+    const scope = branchScope(req);
+    await this.inTenant(req, async (tx) => {
+      await requireOwn(tx, scope, 'goods_receipts', id, 'RECEIPT_NOT_FOUND');
+      await requireOwn(tx, scope, 'purchase_orders', body.orderId, 'ORDER_NOT_FOUND');
+      await this.receipts.replaceDraft(tx, this.ctx(req), id, this.input(body));
+    });
     return { id };
   }
 
   @Delete(':id')
   @HttpCode(204)
   @RequirePermission('purchases.receipts.create')
+  @BranchScoped()
   async remove(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<void> {
-    await this.inTenant(req, (tx) => this.receipts.deleteDraft(tx, id));
+    await this.inTenant(req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'goods_receipts', id, 'RECEIPT_NOT_FOUND');
+      return this.receipts.deleteDraft(tx, id);
+    });
   }
 
   @Post(':id/post')
   @HttpCode(200)
   @RequirePermission('purchases.receipts.post')
+  @BranchScoped()
   async post(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    return this.inTenant(req, (tx) => this.receipts.post(tx, this.ctx(req), id));
+    return this.inTenant(req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'goods_receipts', id, 'RECEIPT_NOT_FOUND');
+      return this.receipts.post(tx, this.ctx(req), id);
+    });
   }
 
   @Post(':id/reverse')
   @HttpCode(200)
   @RequirePermission('purchases.receipts.post')
+  @BranchScoped()
   async reverse(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(ReverseBody)) body: z.infer<typeof ReverseBody>,
   ) {
-    await this.inTenant(req, (tx) =>
-      this.receipts.reverse(tx, this.ctx(req), id, {
+    await this.inTenant(req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'goods_receipts', id, 'RECEIPT_NOT_FOUND');
+      await this.receipts.reverse(tx, this.ctx(req), id, {
         date: toDate(body.date),
         reason: body.reason,
-      }),
-    );
+      });
+    });
     return { id };
   }
 }

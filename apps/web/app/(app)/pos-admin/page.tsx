@@ -11,7 +11,7 @@ import { OpenShiftsPanel } from '../../../components/pos/cash-moves';
 import { useLoad } from '../../../components/purchases/common';
 import { api } from '../../../lib/api';
 import { POS_ERRORS } from '../../../lib/messages/pos';
-import { can } from '../../../lib/nav';
+import { can, canCompany } from '../../../lib/nav';
 import { useSession } from '../../../lib/session';
 import type { PosDeviceView } from '../../../lib/types';
 import { tr } from '../../../lib/i18n';
@@ -42,7 +42,8 @@ export default function PosAdminPage() {
       {review ? <ReturnsPanel codes={codes} /> : null}
       {manage ? <OpenShiftsPanel /> : null}
       {review ? <ShiftsPanel codes={codes} manage={manage} /> : null}
-      {manage ? <PaymentsPanel /> : null}
+      {/* Ways to pay belong to the company. */}
+      {canCompany(access, 'pos.devices.manage') ? <PaymentsPanel /> : null}
       <DevicesPanel devices={data} error={error} reload={reload} manage={manage} />
     </>
   );

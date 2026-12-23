@@ -5,6 +5,7 @@ import {
   Delete,
   Get,
   HttpCode,
+  NotFoundException,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -17,15 +18,17 @@ import {
 import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { SessionGuard } from '../auth/session.guard.js';
+import { BranchScoped, BranchShared, branchScope, inBranchScope } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
+  RequireAnyPermission,
   RequireModule,
   RequirePermission,
   type AuthzRequest,
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
-import { ctxOf, inTenant, isDuplicate, needAny, text, uuid } from './common.js';
+import { ctxOf, inTenant, isDuplicate, text, uuid } from './common.js';
 import { MenuService } from './menu.service.js';
 
 const MenuQuery = z.strictObject({ branchId: uuid });
@@ -92,12 +95,17 @@ export class MenuController {
 
   @Get('menu')
   @RequirePermission('restaurant.orders.view')
+  @BranchScoped()
   menu(@Req() req: AuthzRequest, @Query(new ZodPipe(MenuQuery)) q: z.infer<typeof MenuQuery>) {
+    if (!inBranchScope(branchScope(req), q.branchId)) {
+      throw new NotFoundException({ code: 'BRANCH_NOT_FOUND' });
+    }
     return inTenant(this.prisma, req, (tx) => this.menus.menu(tx, q.branchId));
   }
 
   @Get('items/candidates')
   @RequirePermission('restaurant.orders.view')
+  @BranchShared()
   candidates(
     @Req() req: AuthzRequest,
     @Query(new ZodPipe(CandidateQuery)) q: z.infer<typeof CandidateQuery>,
@@ -109,6 +117,7 @@ export class MenuController {
 
   @Get('option-groups')
   @RequirePermission('restaurant.orders.view')
+  @BranchShared()
   groups(@Req() req: AuthzRequest) {
     return inTenant(this.prisma, req, async (tx) =>
       (await this.menus.groups(tx)).map(({ options, ...g }) => ({
@@ -183,11 +192,15 @@ export class MenuController {
   }
 
   @Put('sold-out')
+  @RequireAnyPermission('restaurant.orders.manage', 'restaurant.kitchen.manage')
+  @BranchScoped()
   async soldOut(
     @Req() req: AuthzRequest,
     @Body(new ZodPipe(SoldOutBody)) body: z.infer<typeof SoldOutBody>,
   ) {
-    needAny(req, 'restaurant.orders.manage', 'restaurant.kitchen.manage');
+    if (!inBranchScope(branchScope(req), body.branchId)) {
+      throw new NotFoundException({ code: 'BRANCH_NOT_FOUND' });
+    }
     await inTenant(this.prisma, req, (tx) => this.menus.setSoldOut(tx, ctxOf(req), body));
     return body;
   }

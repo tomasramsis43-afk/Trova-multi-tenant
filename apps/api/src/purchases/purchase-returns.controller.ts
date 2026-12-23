@@ -18,6 +18,8 @@ import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { DateOnly, fmt, toDate } from '../accounting/dates.js';
 import { SessionGuard } from '../auth/session.guard.js';
+import { requireOwn } from '../authz/branch-docs.js';
+import { BranchScoped, branchScope, branchWhere } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -73,13 +75,19 @@ export class PurchaseReturnsController {
 
   @Get()
   @RequirePermission('purchases.invoices.view')
+  @BranchScoped()
   async list(
     @Req() req: AuthzRequest,
     @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>,
   ) {
+    const scope = branchScope(req);
     const rows = await this.inTenant(req, (tx) =>
       tx.purchaseReturn.findMany({
-        where: { ...(q.invoiceId ? { invoiceId: q.invoiceId } : {}), ...searchWhere(q) },
+        where: {
+          ...(q.invoiceId ? { invoiceId: q.invoiceId } : {}),
+          ...searchWhere(q),
+          ...branchWhere(scope),
+        },
         select: {
           id: true,
           number: true,
@@ -106,10 +114,12 @@ export class PurchaseReturnsController {
 
   @Get(':id')
   @RequirePermission('purchases.invoices.view')
+  @BranchScoped()
   async one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
     const d = await this.inTenant(req, (tx) =>
-      tx.purchaseReturn.findUnique({
-        where: { id },
+      tx.purchaseReturn.findFirst({
+        where: { id, ...branchWhere(scope) },
         select: {
           id: true,
           number: true,
@@ -168,42 +178,57 @@ export class PurchaseReturnsController {
   @Post()
   @HttpCode(201)
   @RequirePermission('purchases.invoices.create')
+  @BranchScoped()
   async create(
     @Req() req: AuthzRequest,
     @Body(new ZodPipe(ReturnBody)) body: z.infer<typeof ReturnBody>,
   ) {
-    return this.inTenant(req, (tx) =>
-      this.returns.createDraft(tx, this.ctx(req), this.input(body)),
-    );
+    return this.inTenant(req, async (tx) => {
+      const scope = branchScope(req);
+      await requireOwn(tx, scope, 'purchase_invoices', body.invoiceId, 'INVOICE_NOT_FOUND');
+      return this.returns.createDraft(tx, this.ctx(req), this.input(body));
+    });
   }
 
   @Put(':id')
   @RequirePermission('purchases.invoices.create')
+  @BranchScoped()
   async replace(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(ReturnBody)) body: z.infer<typeof ReturnBody>,
   ): Promise<{ id: string }> {
-    await this.inTenant(req, (tx) =>
-      this.returns.replaceDraft(tx, this.ctx(req), id, this.input(body)),
-    );
+    const scope = branchScope(req);
+    await this.inTenant(req, async (tx) => {
+      await requireOwn(tx, scope, 'purchase_returns', id, 'RETURN_NOT_FOUND');
+      await requireOwn(tx, scope, 'purchase_invoices', body.invoiceId, 'INVOICE_NOT_FOUND');
+      await this.returns.replaceDraft(tx, this.ctx(req), id, this.input(body));
+    });
     return { id };
   }
 
   @Delete(':id')
   @HttpCode(204)
   @RequirePermission('purchases.invoices.create')
+  @BranchScoped()
   async remove(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<void> {
-    await this.inTenant(req, (tx) => this.returns.deleteDraft(tx, id));
+    await this.inTenant(req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'purchase_returns', id, 'RETURN_NOT_FOUND');
+      return this.returns.deleteDraft(tx, id);
+    });
   }
 
   @Post(':id/post')
   @HttpCode(200)
   @RequirePermission('purchases.invoices.post')
+  @BranchScoped()
   async post(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    return this.inTenant(req, (tx) => this.returns.postOrSubmit(tx, this.ctx(req), id));
+    return this.inTenant(req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'purchase_returns', id, 'RETURN_NOT_FOUND');
+      return this.returns.postOrSubmit(tx, this.ctx(req), id);
+    });
   }
 }

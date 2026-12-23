@@ -830,6 +830,8 @@ export const messages: Dictionary = {
     'The allocated amount is more than what is left on the invoice.',
   'السند موزّع على هذه الفاتورة من قبل.': 'The voucher was already allocated to this invoice.',
   'سند الصرف غير موجود.': 'The supplier payment does not exist.',
+  'سند الصرف موزَّع على فاتورة في فرع آخر. عكسه يحتاج صلاحية على ذلك الفرع.':
+    'The payment is allocated to an invoice of another branch. Reversing it needs permission there.',
   'السند معكوس بالفعل.': 'The voucher is already reversed.',
   'تاريخ العكس قبل تاريخ السند.': 'The reversal date is before the voucher date.',
   'تكلفة الصنف غير صحيحة.': 'The item cost is not valid.',

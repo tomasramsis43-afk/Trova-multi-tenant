@@ -18,7 +18,13 @@ import type { TenantTx } from '@trova/db';
 import { DateOnly, fmt, toDate } from '../accounting/dates.js';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { SessionGuard } from '../auth/session.guard.js';
-import { AuthzService } from '../authz/authz.service.js';
+import {
+  BranchScoped,
+  branchScope,
+  branchWhere,
+  inBranchScope,
+  scopeFor,
+} from '../authz/branch-scope.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -27,6 +33,7 @@ import {
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { receivingAccounts } from '../sales/receipt.service.js';
 import { PAYMENT_DOC, PaymentService } from './payment.service.js';
 
 const money = z.string().regex(/^\d{1,14}(\.\d{1,6})?$/);
@@ -93,13 +100,19 @@ export class PaymentsController {
 
   @Get()
   @RequirePermission('purchases.payments.view')
+  @BranchScoped()
   async list(
     @Req() req: AuthzRequest,
     @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>,
   ) {
+    const scope = branchScope(req);
     const rows = await this.inTenant(req, (tx) =>
       tx.supplierPayment.findMany({
-        where: { ...(q.supplierId ? { supplierId: q.supplierId } : {}), ...searchWhere(q) },
+        where: {
+          ...(q.supplierId ? { supplierId: q.supplierId } : {}),
+          ...searchWhere(q),
+          ...branchWhere(scope),
+        },
         select: {
           id: true,
           number: true,
@@ -125,11 +138,19 @@ export class PaymentsController {
   /** Payments waiting for approval: nothing of theirs is booked yet. */
   @Get('pending')
   @RequirePermission('purchases.payments.view')
+  @BranchScoped()
   async pending(@Req() req: AuthzRequest) {
     const userId = req.auth!.userId;
+    const scope = branchScope(req);
     return this.inTenant(req, async (tx) => {
       const rows = await tx.supplierPaymentRequest.findMany({
-        where: { status: 'pending' },
+        where: {
+          status: 'pending',
+          // A held payment has its branch in what was asked, not in a column.
+          ...(scope.kind === 'company'
+            ? {}
+            : { OR: [...scope.ids].map((b) => ({ payload: { path: ['branchId'], equals: b } })) }),
+        },
         select: { id: true, supplierId: true, amount: true, payload: true, createdBy: true },
         orderBy: { createdAt: 'desc' },
         take: 200,
@@ -167,10 +188,21 @@ export class PaymentsController {
             orderBy: { createdAt: 'desc' },
           })
         : null;
+      const reads = scopeFor(req.grants!, 'purchases.payments.view');
+      const branchId = (held?.payload as { branchId?: string } | undefined)?.branchId;
+      const involved =
+        reads.kind === 'branches' &&
+        !!request &&
+        (await this.approvals.involved(tx, request, req.auth!.userId));
       const allowed =
-        AuthzService.allows(req.grants!, 'purchases.payments.view') ||
-        (request && (await this.approvals.involved(tx, request, req.auth!.userId)));
+        reads.kind === 'company' ||
+        (branchId !== undefined && inBranchScope(reads, branchId)) ||
+        involved;
       if (!allowed) {
+        // Who reads some branch gets, for another's, the answer of a missing one.
+        if (reads.kind === 'branches' && reads.ids.size) {
+          throw new NotFoundException({ code: 'PAYMENT_NOT_FOUND' });
+        }
         throw new ForbiddenException({
           code: 'PERMISSION_DENIED',
           permission: 'purchases.payments.view',
@@ -196,11 +228,17 @@ export class PaymentsController {
         }),
         tx.purchaseInvoice.findMany({
           where: { id: { in: kept.allocations.map((a) => a.invoiceId) } },
-          select: { id: true, number: true, supplierRef: true },
+          select: { id: true, number: true, supplierRef: true, branchId: true },
         }),
         tx.user.findUnique({ where: { id: held.createdBy }, select: { email: true } }),
       ]);
-      const numbers = new Map(invoices.map((i) => [i.id, i.number ?? i.supplierRef]));
+      // A reader of some branches, with no part in the approval, gets no name for another's invoice.
+      const numbers = new Map(
+        invoices.map((i) => [
+          i.id,
+          involved || inBranchScope(reads, i.branchId) ? (i.number ?? i.supplierRef) : null,
+        ]),
+      );
       return {
         id: held.id,
         status: held.status,
@@ -215,7 +253,7 @@ export class PaymentsController {
         memo: kept.memo ?? null,
         requestedBy: requester?.email ?? '',
         allocations: kept.allocations.map((a) => ({
-          number: numbers.get(a.invoiceId) ?? '',
+          number: numbers.has(a.invoiceId) ? numbers.get(a.invoiceId)! : '',
           // A foreign payment states each invoice's part in its currency; its base value is
           // worked out only when it is booked.
           amount: a.amount ?? null,
@@ -227,20 +265,45 @@ export class PaymentsController {
 
   @Get('open-invoices')
   @RequirePermission('purchases.payments.view')
+  @BranchScoped()
   async open(
     @Req() req: AuthzRequest,
     @Query(new ZodPipe(OpenQuery)) q: z.infer<typeof OpenQuery>,
   ) {
-    const rows = await this.inTenant(req, (tx) => this.payments.openInvoices(tx, q.supplierId));
+    const scope = branchScope(req);
+    const rows = await this.inTenant(req, (tx) =>
+      this.payments.openInvoices(tx, scope, q.supplierId),
+    );
     return rows.map((r) => ({ ...r, date: fmt(r.date), dueDate: fmt(r.dueDate) }));
+  }
+
+  /**
+   * What the payment form picks from, for users without the branches and accounts screens:
+   * the branches they may pay from, and the accounts money can leave, without balances.
+   */
+  @Get('options')
+  @RequirePermission('purchases.payments.create')
+  @BranchScoped()
+  async options(@Req() req: AuthzRequest) {
+    const scope = branchScope(req);
+    return this.inTenant(req, async (tx) => ({
+      branches: await tx.branch.findMany({
+        where: scope.kind === 'company' ? {} : { id: { in: [...scope.ids] } },
+        select: { id: true, code: true, nameAr: true, nameEn: true, isActive: true },
+        orderBy: { createdAt: 'asc' },
+      }),
+      accounts: await receivingAccounts(tx, scope),
+    }));
   }
 
   @Get(':id')
   @RequirePermission('purchases.payments.view')
+  @BranchScoped()
   async one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    const d = await this.inTenant(req, (tx) =>
-      tx.supplierPayment.findUnique({
-        where: { id },
+    const scope = branchScope(req);
+    const d = await this.inTenant(req, async (tx) => {
+      const found = await tx.supplierPayment.findFirst({
+        where: { id, ...branchWhere(scope) },
         select: {
           id: true,
           number: true,
@@ -257,8 +320,29 @@ export class PaymentsController {
           allocations: { select: { invoiceId: true, amount: true, fxAmount: true } },
           reversal: { select: { date: true, reason: true, journalEntryId: true } },
         },
-      }),
-    );
+      });
+      if (!found) return found;
+      // Named here, so that the payment's page needs nothing of the accounts themselves.
+      const account = await tx.account.findUnique({
+        where: { id: found.accountId },
+        select: { code: true, nameAr: true, nameEn: true },
+      });
+      if (scope.kind === 'company') return { ...found, account };
+      // What went to another branch's invoice stays in the figures, without naming the invoice.
+      const own = await tx.purchaseInvoice.findMany({
+        where: { id: { in: found.allocations.map((a) => a.invoiceId) }, ...branchWhere(scope) },
+        select: { id: true },
+      });
+      const seen = new Set(own.map((i) => i.id));
+      return {
+        ...found,
+        account,
+        allocations: found.allocations.map((a) => ({
+          ...a,
+          invoiceId: seen.has(a.invoiceId) ? a.invoiceId : null,
+        })),
+      };
+    });
     if (!d) throw new NotFoundException({ code: 'PAYMENT_NOT_FOUND' });
     return {
       ...d,
@@ -278,25 +362,30 @@ export class PaymentsController {
   @Post()
   @HttpCode(201)
   @RequirePermission('purchases.payments.create')
+  @BranchScoped()
   async create(
     @Req() req: AuthzRequest,
     @Body(new ZodPipe(PaymentBody)) body: z.infer<typeof PaymentBody>,
   ) {
     return this.inTenant(req, (tx) =>
-      this.payments.create(tx, this.ctx(req), { ...body, date: toDate(body.date) }),
+      this.payments.create(tx, this.ctx(req), branchScope(req), {
+        ...body,
+        date: toDate(body.date),
+      }),
     );
   }
 
   @Post(':id/allocations')
   @HttpCode(200)
   @RequirePermission('purchases.payments.create')
+  @BranchScoped()
   async allocate(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(AllocateBody)) body: z.infer<typeof AllocateBody>,
   ) {
     await this.inTenant(req, (tx) =>
-      this.payments.allocate(tx, this.ctx(req), id, body.allocations),
+      this.payments.allocate(tx, this.ctx(req), branchScope(req), id, body.allocations),
     );
     return { id };
   }
@@ -304,13 +393,14 @@ export class PaymentsController {
   @Post(':id/reverse')
   @HttpCode(200)
   @RequirePermission('purchases.payments.reverse')
+  @BranchScoped()
   async reverse(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(ReverseBody)) body: z.infer<typeof ReverseBody>,
   ) {
     await this.inTenant(req, (tx) =>
-      this.payments.reverse(tx, this.ctx(req), id, {
+      this.payments.reverse(tx, this.ctx(req), branchScope(req), id, {
         date: toDate(body.date),
         reason: body.reason,
       }),

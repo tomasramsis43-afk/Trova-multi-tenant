@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   type OnModuleInit,
@@ -14,10 +15,17 @@ import {
   settledBase,
 } from '../accounting/fx.js';
 import { reversalLines } from '../accounting/reversal-lines.js';
+import {
+  branchWhere,
+  COMPANY_SCOPE,
+  inBranchScope,
+  type BranchScope,
+} from '../authz/branch-scope.js';
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
 import type { StockCtx } from '../inventory/stock.service.js';
+import { receivingAccounts } from '../sales/receipt.service.js';
 import { controlAccount, nextSalesNumber } from '../sales/posting.js';
 
 export interface PaymentInput {
@@ -114,7 +122,8 @@ export class PaymentService implements OnModuleInit {
       const ctx = { tenantId: req.tenantId, userId: req.requestedBy };
       // Checked again: invoices may have been settled, or a period closed, while it waited.
       const input = { ...kept, date: new Date(kept.date) };
-      const checked = await this.check(tx, ctx, input);
+      // What the requester may reach was checked when they asked.
+      const checked = await this.check(tx, ctx, COMPANY_SCOPE, input);
       const paid = await this.book(tx, ctx, input, checked, held.id);
       await tx.supplierPaymentRequest.update({
         where: { id: held.id },
@@ -125,7 +134,12 @@ export class PaymentService implements OnModuleInit {
   }
 
   /** Posted at once, or held for approval when a company policy covers it. */
-  async create(tx: TenantTx, ctx: StockCtx, input: PaymentInput): Promise<PaymentResult> {
+  async create(
+    tx: TenantTx,
+    ctx: StockCtx,
+    scope: BranchScope,
+    input: PaymentInput,
+  ): Promise<PaymentResult> {
     // Payments and credit limit checks for one supplier queue up on the supplier row.
     await tx.$executeRaw`SELECT 1 FROM suppliers WHERE id = ${input.supplierId}::uuid FOR UPDATE`;
     const earlier = await tx.supplierPayment.findFirst({
@@ -137,6 +151,7 @@ export class PaymentService implements OnModuleInit {
         amount: true,
         currency: true,
         fxAmount: true,
+        branchId: true,
       },
     });
     if (earlier) {
@@ -145,7 +160,12 @@ export class PaymentService implements OnModuleInit {
         currency: earlier.currency,
         fxAmount: earlier.fxAmount?.toFixed(),
       };
-      if (earlier.supplierId !== input.supplierId || !sameMoney(kept, input)) {
+      // A payment of a branch outside the scope is not handed back.
+      if (
+        earlier.supplierId !== input.supplierId ||
+        !sameMoney(kept, input) ||
+        !inBranchScope(scope, earlier.branchId)
+      ) {
         throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
       }
       return { id: earlier.id, number: earlier.number };
@@ -155,11 +175,12 @@ export class PaymentService implements OnModuleInit {
       select: { id: true, supplierId: true, amount: true, status: true, payload: true },
     });
     if (waiting) {
-      const { currency, fxAmount } = waiting.payload as unknown as Held;
+      const { currency, fxAmount, branchId } = waiting.payload as unknown as Held;
       if (
         waiting.supplierId !== input.supplierId ||
         !sameMoney({ amount: waiting.amount.toFixed(), currency, fxAmount }, input) ||
-        waiting.status === 'posted'
+        waiting.status === 'posted' ||
+        !inBranchScope(scope, branchId)
       ) {
         throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
       }
@@ -169,7 +190,7 @@ export class PaymentService implements OnModuleInit {
       return { id: waiting.id, number: null, status: 'pending_approval' };
     }
 
-    const checked = await this.check(tx, ctx, input);
+    const checked = await this.check(tx, ctx, scope, input);
     // Refused now, not to the last approver: a closed period or a chart with no payables.
     await this.journal.checkOpenDate(tx, input.date);
     await controlAccount(tx, 'ap');
@@ -218,6 +239,7 @@ export class PaymentService implements OnModuleInit {
   private async check(
     tx: TenantTx,
     ctx: StockCtx,
+    scope: BranchScope,
     input: PaymentInput,
   ): Promise<{ branchCode: string; settled: Settled[] }> {
     await tx.$executeRaw`SELECT 1 FROM suppliers WHERE id = ${input.supplierId}::uuid FOR UPDATE`;
@@ -263,19 +285,12 @@ export class PaymentService implements OnModuleInit {
       where: { id: input.branchId },
       select: { code: true, isActive: true },
     });
-    if (!branch?.isActive) throw new BadRequestException({ code: 'BRANCH_NOT_FOUND' });
-    const account = await tx.account.findUnique({
-      where: { id: input.accountId },
-      select: { type: true, isActive: true, isPostable: true, controlKind: true, currency: true },
-    });
-    if (
-      !account?.isActive ||
-      !account.isPostable ||
-      account.controlKind ||
-      account.type !== 'asset'
-    ) {
-      throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
+    if (!branch?.isActive || !inBranchScope(scope, input.branchId)) {
+      throw new BadRequestException({ code: 'BRANCH_NOT_FOUND' });
     }
+    // Money leaves by the same rule as it arrives (receipt.service.ts).
+    const [account] = await receivingAccounts(tx, scope, input.accountId);
+    if (!account?.isActive) throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
     // Money in another currency is not booked yet: refused here, not as an unbalanced entry.
     if (account.currency && account.currency !== tenant.baseCurrency) {
       throw new BadRequestException({ code: 'ACCOUNT_CURRENCY_UNSUPPORTED' });
@@ -287,7 +302,7 @@ export class PaymentService implements OnModuleInit {
       await tx.$executeRaw`SELECT 1 FROM purchase_invoices WHERE id = ${id}::uuid FOR UPDATE`;
     }
     const open = new Map(
-      (await this.openInvoices(tx, input.supplierId, ids)).map((i) => [i.id, i]),
+      (await this.openInvoices(tx, scope, input.supplierId, ids)).map((i) => [i.id, i]),
     );
     const invoices = input.allocations.map((a) => {
       const inv = open.get(a.invoiceId);
@@ -460,9 +475,19 @@ export class PaymentService implements OnModuleInit {
    * Posted invoices with something left to pay: total, less returns, less payments. A foreign
    * invoice is open while any of its currency is, whatever base value is left on it.
    */
-  async openInvoices(tx: TenantTx, supplierId: string, only?: string[]): Promise<OpenInvoice[]> {
+  async openInvoices(
+    tx: TenantTx,
+    scope: BranchScope,
+    supplierId: string,
+    only?: string[],
+  ): Promise<OpenInvoice[]> {
     const invoices = await tx.purchaseInvoice.findMany({
-      where: { supplierId, status: 'posted', ...(only ? { id: { in: only } } : {}) },
+      where: {
+        supplierId,
+        status: 'posted',
+        ...(only ? { id: { in: only } } : {}),
+        ...branchWhere(scope),
+      },
       select: {
         id: true,
         number: true,
@@ -519,10 +544,11 @@ export class PaymentService implements OnModuleInit {
   async allocate(
     tx: TenantTx,
     ctx: StockCtx,
+    scope: BranchScope,
     id: string,
     allocations: { invoiceId: string; amount: string }[],
   ): Promise<void> {
-    const r = await this.lockLive(tx, id);
+    const r = await this.lockLive(tx, scope, id);
     // A foreign payment is fully set against its invoices: its cash is not their base value.
     if (r.currency) throw new ConflictException({ code: 'FX_ALLOCATE_UNSUPPORTED' });
     const used = add('0', ...r.allocations.map((a) => a.amount.toFixed()));
@@ -538,7 +564,9 @@ export class PaymentService implements OnModuleInit {
     for (const invoiceId of [...ids].sort()) {
       await tx.$executeRaw`SELECT 1 FROM purchase_invoices WHERE id = ${invoiceId}::uuid FOR UPDATE`;
     }
-    const open = new Map((await this.openInvoices(tx, r.supplierId, ids)).map((i) => [i.id, i]));
+    const open = new Map(
+      (await this.openInvoices(tx, scope, r.supplierId, ids)).map((i) => [i.id, i]),
+    );
     for (const a of allocations) {
       const inv = open.get(a.invoiceId);
       if (!inv) {
@@ -570,10 +598,21 @@ export class PaymentService implements OnModuleInit {
   async reverse(
     tx: TenantTx,
     ctx: StockCtx,
+    scope: BranchScope,
     id: string,
     input: { date: Date; reason: string },
   ): Promise<void> {
-    const r = await this.lockLive(tx, id);
+    const r = await this.lockLive(tx, scope, id);
+    // Reversing reopens every invoice on the payment, so all of them must be within reach.
+    if (scope.kind === 'branches') {
+      const beyond = await tx.purchaseInvoice.count({
+        where: {
+          id: { in: r.allocations.map((a) => a.invoiceId) },
+          branchId: { notIn: [...scope.ids] },
+        },
+      });
+      if (beyond) throw new ForbiddenException({ code: 'PAYMENT_HAS_OTHER_BRANCH' });
+    }
     if (input.date < r.date) throw new BadRequestException({ code: 'REVERSAL_BEFORE_PAYMENT' });
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: input.date,
@@ -604,12 +643,14 @@ export class PaymentService implements OnModuleInit {
   }
 
   /** Locks the supplier (payments have no UPDATE right to lock them) and returns a live payment. */
-  private async lockLive(tx: TenantTx, id: string) {
+  private async lockLive(tx: TenantTx, scope: BranchScope, id: string) {
     const first = await tx.supplierPayment.findUnique({
       where: { id },
-      select: { supplierId: true },
+      select: { supplierId: true, branchId: true },
     });
-    if (!first) throw new NotFoundException({ code: 'PAYMENT_NOT_FOUND' });
+    if (!first || !inBranchScope(scope, first.branchId)) {
+      throw new NotFoundException({ code: 'PAYMENT_NOT_FOUND' });
+    }
     await tx.$executeRaw`SELECT 1 FROM suppliers WHERE id = ${first.supplierId}::uuid FOR UPDATE`;
     const r = await tx.supplierPayment.findUniqueOrThrow({
       where: { id },

@@ -66,8 +66,11 @@
 
 | العلامة | المسارات |
 |---|---|
-| `@BranchScoped()` (المسار يفلتر بالفرع) | كل مسارات `/v1/sales/{invoices,quotes,orders,credit-notes,receipts}` و`/v1/recurring/sales-invoices`، و`GET /v1/inventory/warehouses` |
-| `@BranchShared()` (GET لبيانات مرجعية بلا فرع) | `GET /v1/sales/{customers,tax-codes,print-header,price-lists}` و`price-lists/:id/items` و`price-lists/for-customer/:customerId`، و`GET /v1/inventory/items` |
+| `@BranchScoped()` (المسار يفلتر بالفرع) | **المبيعات:** كل `/v1/sales/{invoices,quotes,orders,credit-notes,receipts}` و`/v1/recurring/sales-invoices`، و`GET /v1/inventory/warehouses`<br>**المخزون:** `GET /v1/inventory/{stock,lots,moves}` و`reports/{low-stock,slow-moving}`، وكل `/v1/inventory/{adjustments,counts,transfers}`<br>**المشتريات:** كل `/v1/purchases/{orders,receipts,invoices,returns,requests,payments}` (عدا `payments/pending/:id` أدناه)<br>**نقطة البيع (الإدارة):** `GET/POST /v1/pos/devices` و`devices/options` و`devices/:id/{revoke,unsent}`، و`shifts` و`shifts/open` و`shifts/:id/{cash-moves,post-difference}`، و`sales` و`sales/:id/retry` و`refused-sales`<br>**المطعم:** `/v1/restaurant/{branches,areas,tables,floor,orders,kitchen,menu,sold-out}` |
+| `@BranchShared()` (GET لبيانات مرجعية بلا فرع) | `GET /v1/sales/{customers,tax-codes,print-header,price-lists}` و`price-lists/:id/items` و`price-lists/for-customer/:customerId`<br>`GET /v1/inventory/{items,items/:id/units,settings}`<br>`GET /v1/purchases/{suppliers,tax-codes}`<br>`GET /v1/pos/{payment-methods,settings}`<br>`GET /v1/restaurant/{stations,sections,items/candidates,option-groups}` |
+
+`@RequireAnyPermission(...)` لمسار يكفيه أي صلاحية من قائمة؛ نطاق صاحب الفرع هو مجموع فروع ما يملكه منها.
+`GET /v1/purchases/payments/pending/:id` بلا علامة: يفتح لمن يقرأ فرع السند أو طرف في اعتماده.
 
 في نطاق الفرع:
 
@@ -79,6 +82,16 @@
 - قائمة العملاء بلا البريد ونوع ورقم الهوية (لا تظهر على مطبوعات المبيعات).
 - `GET /v1/me/access` فيه `branchOnly`: الصلاحيات الممنوحة على فروع فقط، لتخفي الواجهة ما لا يعمل.
 
+المخزون والمشتريات ونقطة البيع والمطعم:
+
+- مستودع أو مستند أو جهاز أو وردية أو طاولة خارج النطاق يأخذ رد غير الموجود. **التحويل** يحتاج المستودعين معًا في النطاق (وكذلك ظهوره في القائمة). التقييم الإجمالي (`/v1/inventory/valuation`) للشركة كلها.
+- **الحساب المقابل** لمستند المخزون عند صاحب الفرع: حقوق ملكية أو إيراد أو مصروف فقط (`OFFSET_ACCOUNT_INVALID`)، وتعطيه `adjustments/options`.
+- **سند الصرف** مثل سند القبض: `payments/options` للفروع وحسابات النقدية والبنك بلا أرصدة (نفس `receivingAccounts`)، ولا يوزَّع على فاتورة فرع آخر، ولا يعكسه إلا من يغطي فروع فواتيره (`PAYMENT_HAS_OTHER_BRANCH`). لا توجد أرصدة موردين على مستوى الشركة.
+- **جهاز POS:** مستودعه من فروعه، وحسابه من حسابات النقدية والبنك (`devices/options`)، وحركة الصندوق على هذه أو على حساب مصروف (`ACCOUNT_INVALID`).
+- **الكاشير والمزامنة** (`catalog` و`devices/:id/{state,orders,returnable,blocks,shifts,sync}` و`shifts/:id/close`) للشركة كلها كما هي: المزامنة دون اتصال لم تتغير.
+- **المطعم:** المحطات والأقسام وقائمة الطعام وإضافاتها قراءة؛ «خلص» لفرعه.
+- البيانات المرجعية (الأصناف والمستودعات والموردون وطرق الدفع والإعدادات) قراءة فقط، وقائمة الموردين بلا البريد والعنوان، وتقييم المورد للشركة كلها.
+
 لإضافة مسار: علّمه، وفلتر كل قراءة وكتابة بـ`branchScope(req)`، وأضف اختباراته، وحدّث القائمة في `apps/api/test/branch-scope.e2e.test.ts`.
 
-**للشركة كلها:** بيانات العملاء والأصناف والأسعار والضرائب والحسابات (قراءة فقط لصاحب الفرع)، ورصيد المخزون، والمشتريات، والمحاسبة وتقاريرها، والتصدير، والفاتورة الإلكترونية، والمشاريع وCRM ونقطة البيع والمتجر. ونطاق الإدارة وABAC لم يُنفذا.
+**للشركة كلها:** كتابة البيانات الأساسية (العملاء والموردون والأصناف والمستودعات والأسعار والضرائب والحسابات والإعدادات)، وتقييم المخزون، والكاشير ومزامنته، والمرتبات، والمحاسبة وتقاريرها، والتصنيع، والصيانة، والمشاريع، وCRM، والمتجر، والتصدير، والفاتورة الإلكترونية. ونطاق الإدارة وABAC لم يُنفذا.

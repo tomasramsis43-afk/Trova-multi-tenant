@@ -13,8 +13,11 @@ import { TablesPanel } from '../../../../components/restaurant/tables-panel';
 import { Alert, Loading } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { tr } from '../../../../lib/i18n';
+import { canCompany } from '../../../../lib/nav';
+import { useSession } from '../../../../lib/session';
 
 export default function RestaurantSetupPage() {
+  const { access } = useSession();
   const { branches, branchId, choose, error: branchError } = useBranch();
   const floor = useLive(() => api<{ areas: Area[] }>(`${R}/floor?branchId=${branchId}`), branchId);
   const stations = useLive(() => api<Named[]>(`${R}/stations`), 'stations');
@@ -47,13 +50,16 @@ export default function RestaurantSetupPage() {
               items={floor.data.areas}
               onChanged={floor.reload}
             />
-            <NameList
-              title={tr('محطات المطبخ')}
-              noun={tr('محطة', undefined, 'noun')}
-              path="stations"
-              items={stations.data}
-              onChanged={stations.reload}
-            />
+            {/* Stations are the company's; a branch role reads them on its tables. */}
+            {canCompany(access, 'restaurant.settings.manage') ? (
+              <NameList
+                title={tr('محطات المطبخ')}
+                noun={tr('محطة', undefined, 'noun')}
+                path="stations"
+                items={stations.data}
+                onChanged={stations.reload}
+              />
+            ) : null}
           </div>
           <TablesPanel areas={floor.data.areas} onChanged={floor.reload} />
         </>

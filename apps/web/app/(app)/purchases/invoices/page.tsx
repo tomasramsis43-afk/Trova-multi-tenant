@@ -29,7 +29,7 @@ import type {
 import { Alert, Dialog, Empty, Loading, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { formatDate } from '../../../../lib/format';
-import { can } from '../../../../lib/nav';
+import { can, canCompany } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
 import { DocSearch, useDocSearch } from '../../../../components/doc-search';
@@ -129,7 +129,7 @@ function Invoices() {
           </p>
         </div>
         <div className="t-row t-push">
-          {can(access, 'purchases.settings.manage') ? (
+          {canCompany(access, 'purchases.settings.manage') ? (
             <button
               type="button"
               className="t-btn t-btn-secondary"

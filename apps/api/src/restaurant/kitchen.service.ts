@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
+import { branchWhere, type BranchScope } from '../authz/branch-scope.js';
 import { expectBranch, lockOrder } from './common.js';
 import { optionsOf } from './pricing.js';
 
@@ -57,10 +58,19 @@ export class KitchenService {
     });
   }
 
-  /** Lines that are not in the kitchen (served, cancelled, unsent) are left alone. */
-  async mark(tx: TenantTx, lineIds: string[], status: 'sent' | 'preparing' | 'ready') {
+  /**
+   * Lines that are not in the kitchen (served, cancelled, unsent) are left alone, and so are
+   * those of a branch outside the scope.
+   */
+  async mark(
+    tx: TenantTx,
+    scope: BranchScope,
+    lineIds: string[],
+    status: 'sent' | 'preparing' | 'ready',
+  ) {
+    const own = branchWhere(scope);
     const touched = await tx.restaurantOrderLine.findMany({
-      where: { id: { in: lineIds } },
+      where: { id: { in: lineIds }, order: own },
       select: { orderId: true },
     });
     // Always in the same order, so two screens cannot hold each other up.
@@ -71,7 +81,7 @@ export class KitchenService {
       where: {
         id: { in: lineIds },
         status: { in: [...IN_KITCHEN] },
-        order: { status: { not: 'cancelled' } },
+        order: { status: { not: 'cancelled' }, ...own },
       },
       select: { id: true },
     });

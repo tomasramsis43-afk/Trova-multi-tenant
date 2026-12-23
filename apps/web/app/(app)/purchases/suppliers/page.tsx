@@ -12,7 +12,7 @@ import {
 import type { Supplier } from '../../../../components/purchases/types';
 import { Alert, Dialog, Empty, Field, Loading } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
-import { can } from '../../../../lib/nav';
+import { canCompany } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
 import { RatingDialog } from './rating-dialog';
@@ -59,8 +59,8 @@ export default function SuppliersPage() {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const manage = can(access, 'purchases.suppliers.manage');
-  const rates = can(access, 'purchases.orders.view');
+  const manage = canCompany(access, 'purchases.suppliers.manage');
+  const rates = canCompany(access, 'purchases.orders.view');
   const [rated, setRated] = useState<Supplier | null>(null);
 
   const set = (patch: Partial<Form>) => setForm((f) => (f ? { ...f, ...patch } : f));

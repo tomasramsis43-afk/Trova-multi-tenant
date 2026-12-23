@@ -106,7 +106,7 @@ export interface Payment extends PaymentRow {
   accountId: string;
   reference: string | null;
   memo: string | null;
-  allocations: { invoiceId: string; amount: string; fxAmount?: string | null }[];
+  allocations: { invoiceId: string | null; amount: string; fxAmount?: string | null }[];
   reversal: { date: string; reason: string } | null;
 }
 export interface OpenInvoice {

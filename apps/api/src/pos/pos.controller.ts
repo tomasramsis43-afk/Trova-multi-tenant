@@ -16,12 +16,14 @@ import {
 } from '@nestjs/common';
 import { captureException } from '@sentry/nestjs';
 import { z } from 'zod';
-import type { TenantTx } from '@trova/db';
+import { Prisma, type TenantTx } from '@trova/db';
 import { add, compare, isZero, roundToCurrency, sub } from '@trova/money';
 import { SessionGuard } from '../auth/session.guard.js';
-import { AuthzService } from '../authz/authz.service.js';
+import { deviceIds, requireOwn, requireWarehouse } from '../authz/branch-docs.js';
+import { BranchScoped, branchScope, branchWhere, type BranchScope } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
+  RequireAnyPermission,
   RequireModule,
   RequirePermission,
   type AuthzRequest,
@@ -33,6 +35,7 @@ import { SettlementService } from '../restaurant/settlement.service.js';
 import { eInvoicingState } from '../e-invoicing/queue.js';
 import { checkMoneyAccount } from './pos-settings.controller.js';
 import { parsePublicKey, PosService } from './pos.service.js';
+import { receivingAccounts } from '../sales/receipt.service.js';
 
 const money = z.string().regex(/^\d{1,14}(\.\d{1,6})?$/);
 const DeviceBody = z.strictObject({
@@ -82,6 +85,36 @@ const CatalogQuery = z.strictObject({ deviceId: z.string().uuid().optional() });
 
 const LimitQuery = SalesQuery.pick({ limit: true });
 
+/**
+ * The accounts a branch user may set against a drawer: the money accounts a receipt may use
+ * (receipt.service.ts) and, for a small expense, the expense accounts.
+ */
+async function ownDrawerAccounts(tx: TenantTx, scope: BranchScope): Promise<string[]> {
+  const money = await receivingAccounts(tx, scope);
+  const spent = await tx.account.findMany({ where: { type: 'expense' }, select: { id: true } });
+  return [...money, ...spent].map((a) => a.id);
+}
+
+/**
+ * The cash accounts a branch user may give a device: the main cash account (1101), which branches
+ * share, or a cash box of their own. Not a bank account, not one a payment method uses, and not
+ * one that a branch outside the scope has received into or paid from.
+ */
+async function drawerAccounts(tx: TenantTx, scope: BranchScope, id?: string) {
+  const found = await receivingAccounts(tx, scope, id);
+  if (scope.kind === 'company') return found;
+  const outside = Prisma.sql`branch_id <> ALL (${[...scope.ids]}::uuid[])`;
+  const rows = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
+    SELECT a.id FROM accounts a
+     WHERE a.code = '1101' OR (
+           a.code NOT LIKE '1102%'
+       AND NOT EXISTS (SELECT 1 FROM pos_payment_methods m WHERE m.account_id = a.id)
+       AND NOT EXISTS (SELECT 1 FROM sales_receipts r WHERE r.account_id = a.id AND r.${outside})
+       AND NOT EXISTS (SELECT 1 FROM supplier_payments p WHERE p.account_id = a.id AND p.${outside}))`);
+  const own = new Set(rows.map((r) => r.id));
+  return found.filter((a) => own.has(a.id));
+}
+
 @Controller('pos')
 @UseGuards(SessionGuard, PermissionGuard)
 @RequireModule('pos')
@@ -110,15 +143,13 @@ export class PosController {
 
   /** For managing devices, and for naming them beside their sales. The public key stays out. */
   @Get('devices')
+  @RequireAnyPermission('pos.devices.manage', 'pos.sales.view')
+  @BranchScoped()
   devices(@Req() req: AuthzRequest) {
-    if (
-      !AuthzService.allows(req.grants!, 'pos.devices.manage') &&
-      !AuthzService.allows(req.grants!, 'pos.sales.view')
-    ) {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', permission: 'pos.devices.manage' });
-    }
+    const scope = branchScope(req);
     return this.inTenant(req, async (tx) => {
       const rows = await tx.posDevice.findMany({
+        where: branchWhere(scope),
         select: {
           id: true,
           code: true,
@@ -142,15 +173,35 @@ export class PosController {
     });
   }
 
+  /** The accounts a device may take cash into, for who has no accounts screen. */
+  @Get('devices/options')
+  @RequirePermission('pos.devices.manage')
+  @BranchScoped()
+  options(@Req() req: AuthzRequest) {
+    const scope = branchScope(req);
+    return this.inTenant(req, async (tx) => ({
+      accounts: await drawerAccounts(tx, scope),
+    }));
+  }
+
   @Post('devices')
   @HttpCode(201)
   @RequirePermission('pos.devices.manage')
+  @BranchScoped()
   register(
     @Req() req: AuthzRequest,
     @Body(new ZodPipe(DeviceBody)) body: z.infer<typeof DeviceBody>,
   ) {
     parsePublicKey(body.publicKey);
+    const scope = branchScope(req);
     return this.inTenant(req, async (tx) => {
+      await requireWarehouse(tx, scope, body.warehouseId);
+      if (
+        scope.kind === 'branches' &&
+        !(await drawerAccounts(tx, scope, body.cashAccountId)).length
+      ) {
+        throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
+      }
       const wh = await tx.warehouse.findUnique({
         where: { id: body.warehouseId },
         select: { branchId: true, isActive: true },
@@ -177,8 +228,10 @@ export class PosController {
   @Post('devices/:id/revoke')
   @HttpCode(200)
   @RequirePermission('pos.devices.manage')
+  @BranchScoped()
   revoke(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
     return this.inTenant(req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'pos_devices', id, 'DEVICE_NOT_FOUND');
       await this.device(tx, id);
       await tx.posDevice.update({
         where: { id },
@@ -432,14 +485,18 @@ export class PosController {
   /** Drawers in use now, with the cash moved in or out of each, and where it may go. */
   @Get('shifts/open')
   @RequirePermission('pos.devices.manage')
+  @BranchScoped()
   openShifts(@Req() req: AuthzRequest) {
+    const scope = branchScope(req);
     return this.inTenant(req, async (tx) => {
+      const own = await deviceIds(tx, scope);
+      const reach = scope.kind === 'company' ? null : await ownDrawerAccounts(tx, scope);
       const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
         where: { id: req.auth!.tenantId! },
         select: { baseCurrency: true },
       });
       const rows = await tx.posShift.findMany({
-        where: { closedAt: null },
+        where: { closedAt: null, deviceId: { in: own } },
         include: { moves: { orderBy: { createdAt: 'asc' } } },
         orderBy: { openedAt: 'desc' },
       });
@@ -449,6 +506,7 @@ export class PosController {
       });
       const accounts = await tx.account.findMany({
         where: {
+          ...(reach ? { id: { in: reach } } : {}),
           isActive: true,
           isPostable: true,
           controlKind: null,
@@ -485,21 +543,34 @@ export class PosController {
   @Post('shifts/:id/cash-moves')
   @HttpCode(201)
   @RequirePermission('pos.devices.manage')
+  @BranchScoped()
   moveCash(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(CashMoveBody)) body: z.infer<typeof CashMoveBody>,
   ) {
-    return this.inTenant(req, (tx) => this.pos.moveCash(tx, this.ctx(req), id, body));
+    const scope = branchScope(req);
+    return this.inTenant(req, async (tx) => {
+      await requireOwn(tx, scope, 'pos_shifts', id, 'SHIFT_NOT_FOUND');
+      if (
+        scope.kind === 'branches' &&
+        !(await ownDrawerAccounts(tx, scope)).includes(body.accountId)
+      ) {
+        throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
+      }
+      return this.pos.moveCash(tx, this.ctx(req), id, body);
+    });
   }
 
   /** Closed shifts, for whoever reviews the drawers. */
   @Get('shifts')
   @RequirePermission('pos.sales.view')
+  @BranchScoped()
   shifts(@Req() req: AuthzRequest, @Query(new ZodPipe(LimitQuery)) q: z.infer<typeof LimitQuery>) {
+    const scope = branchScope(req);
     return this.inTenant(req, async (tx) => {
       const rows = await tx.posShift.findMany({
-        where: { closedAt: { not: null } },
+        where: { closedAt: { not: null }, deviceId: { in: await deviceIds(tx, scope) } },
         orderBy: { closedAt: 'desc' },
         take: q.limit,
       });
@@ -529,18 +600,27 @@ export class PosController {
   @Post('shifts/:id/post-difference')
   @HttpCode(200)
   @RequirePermission('pos.devices.manage')
-  postDifference(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+  @BranchScoped()
+  async postDifference(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    // A shift never moves to another device, so this check need not share its transaction.
+    await this.inTenant(req, (tx) =>
+      requireOwn(tx, branchScope(req), 'pos_shifts', id, 'SHIFT_NOT_FOUND', false),
+    );
     return this.pos.postDifference(this.ctx(req), id);
   }
 
   @Post('devices/:id/unsent')
   @HttpCode(200)
   @RequirePermission('pos.devices.manage')
-  unsent(
+  @BranchScoped()
+  async unsent(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(SyncBody)) body: z.infer<typeof SyncBody>,
   ) {
+    await this.inTenant(req, (tx) =>
+      requireOwn(tx, branchScope(req), 'pos_devices', id, 'DEVICE_NOT_FOUND', false),
+    );
     return this.pos.keepUnsent(this.ctx(req), id, body.sales);
   }
 
@@ -557,13 +637,17 @@ export class PosController {
 
   @Get('sales')
   @RequirePermission('pos.sales.view')
+  @BranchScoped()
   async sales(
     @Req() req: AuthzRequest,
     @Query(new ZodPipe(SalesQuery)) q: z.infer<typeof SalesQuery>,
   ) {
+    const scope = branchScope(req);
     return this.inTenant(req, async (tx) => {
+      const own = await deviceIds(tx, scope);
       const rows = await tx.posSale.findMany({
         where: {
+          deviceId: { in: own },
           ...(q.status ? { status: q.status } : {}),
           ...(q.kind ? { kind: q.kind } : {}),
           ...(q.shiftId ? { shiftId: q.shiftId } : {}),
@@ -589,7 +673,7 @@ export class PosController {
         take: q.limit,
       });
       const originals = await tx.posSale.findMany({
-        where: { id: { in: rows.flatMap((r) => r.originalSaleId ?? []) } },
+        where: { id: { in: rows.flatMap((r) => r.originalSaleId ?? []) }, deviceId: { in: own } },
         select: { id: true, deviceId: true, seq: true },
       });
       const byId = new Map(originals.map(({ id, ...o }) => [id, o]));
@@ -605,9 +689,12 @@ export class PosController {
   /** Sales that were not accepted, exactly as sent: money was taken, so someone must look. */
   @Get('refused-sales')
   @RequirePermission('pos.sales.view')
+  @BranchScoped()
   refused(@Req() req: AuthzRequest, @Query(new ZodPipe(LimitQuery)) q: z.infer<typeof LimitQuery>) {
-    return this.inTenant(req, (tx) =>
+    const scope = branchScope(req);
+    return this.inTenant(req, async (tx) =>
       tx.posRefusedSale.findMany({
+        where: { deviceId: { in: await deviceIds(tx, scope) } },
         select: {
           id: true,
           deviceId: true,
@@ -626,7 +713,11 @@ export class PosController {
   @Post('sales/:id/retry')
   @HttpCode(200)
   @RequirePermission('pos.devices.manage')
-  retry(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+  @BranchScoped()
+  async retry(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    await this.inTenant(req, (tx) =>
+      requireOwn(tx, branchScope(req), 'pos_sales', id, 'SALE_NOT_FOUND', false),
+    );
     return this.pos.process(this.ctx(req), id);
   }
 }
