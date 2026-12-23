@@ -61,7 +61,12 @@ function Editor() {
     return {
       branches: active,
       accounts: accounts.filter(
-        (a) => a.type === 'asset' && a.isActive && a.isPostable && !a.controlKind,
+        (a) =>
+          a.type === 'asset' &&
+          a.isActive &&
+          a.isPostable &&
+          !a.controlKind &&
+          (!a.currency || a.currency === currency),
       ),
     };
   }, 'refs');

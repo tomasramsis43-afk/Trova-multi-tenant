@@ -91,7 +91,7 @@ export class ReceiptService {
     if (!branch?.isActive) throw new BadRequestException({ code: 'BRANCH_NOT_FOUND' });
     const account = await tx.account.findUnique({
       where: { id: input.accountId },
-      select: { type: true, isActive: true, isPostable: true, controlKind: true },
+      select: { type: true, isActive: true, isPostable: true, controlKind: true, currency: true },
     });
     if (
       !account?.isActive ||
@@ -100,6 +100,10 @@ export class ReceiptService {
       account.type !== 'asset'
     ) {
       throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
+    }
+    // Money in another currency is not booked yet: refused here, not as an unbalanced entry.
+    if (account.currency && account.currency !== tenant.baseCurrency) {
+      throw new BadRequestException({ code: 'ACCOUNT_CURRENCY_UNSUPPORTED' });
     }
 
     // Same lock a credit note takes. Sorted, so two receipts cannot deadlock.

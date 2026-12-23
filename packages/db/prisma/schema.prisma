@@ -681,6 +681,7 @@ model Account {
   mfgAbsorbedOf  MfgSettings[] @relation("mfgAbsorbed")
   mfgVarianceOf  MfgSettings[] @relation("mfgVariance")
   maintPartsOf   MaintSettings[]
+  fxSettingsOf   FxSettings[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -861,6 +862,18 @@ model FxRate {
 
   @@unique([tenantId, currency, rateDate])
   @@map("fx_rates")
+}
+
+// Where realised exchange differences are posted (accounting/fx.ts).
+model FxSettings {
+  tenantId          String   @id @map("tenant_id") @db.Uuid
+  realizedAccountId String   @map("realized_account_id") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  realizedAccount Account @relation(fields: [tenantId, realizedAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fx_settings_realized_fkey")
+
+  @@map("fx_settings")
 }
 
 // ---------------------------------------------------------------------------

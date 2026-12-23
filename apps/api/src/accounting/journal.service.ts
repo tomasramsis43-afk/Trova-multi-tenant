@@ -18,6 +18,12 @@ export interface LineInput {
   credit?: string;
   currency?: string;
   fxRate?: string;
+  /**
+   * For documents only, never from the HTTP API: the base-currency value of a foreign line,
+   * used instead of amount x rate so that a settlement clears exactly what was booked
+   * (accounting/fx.ts). Needs `fxRate`.
+   */
+  baseAmount?: string;
   costCenterId?: string;
   description?: string;
   partyType?: 'customer' | 'supplier';
@@ -630,14 +636,26 @@ export class JournalService implements OnModuleInit {
       }
       const debit = l.debit ?? '0';
       const credit = l.credit ?? '0';
+      const given = l.baseAmount;
+      if (
+        given !== undefined &&
+        (currency === base ||
+          !l.fxRate ||
+          compare(given, '0') < 0 ||
+          compare(given, roundToCurrency(given, base)) !== 0)
+      ) {
+        throw new BadRequestException({ code: 'BASE_AMOUNT_INVALID' });
+      }
+      const inBase = (amount: string) =>
+        given !== undefined && !isZero(amount) ? given : roundToCurrency(mul(amount, rate), base);
       return {
         accountId: l.accountId,
         debit,
         credit,
         currency,
         fxRate: rate,
-        debitBase: roundToCurrency(mul(debit, rate), base),
-        creditBase: roundToCurrency(mul(credit, rate), base),
+        debitBase: inBase(debit),
+        creditBase: inBase(credit),
         costCenterId: l.costCenterId ?? null,
         description: l.description ?? null,
         partyType: l.partyType ?? null,
