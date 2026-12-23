@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Empty, Loading } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
+import { tableRows, toCsv } from '../../../../lib/export';
 import { messageFor } from '../../../../lib/errors';
 import { formatAmount, formatDate } from '../../../../lib/format';
 import { ACCOUNT_TYPE } from '../../../../lib/labels';
@@ -156,18 +157,56 @@ export default function ReportsPage() {
     void run();
   }, [run, access.companyId]);
 
+  const panel = useRef<HTMLElement>(null);
+  /** What is on screen is what downloads: the same rows, in the same order. */
+  function download() {
+    const table = panel.current?.querySelector('table');
+    if (!table) {
+      setError('لا توجد بيانات للتنزيل');
+      return;
+    }
+    setError(null);
+    // Whose report and which period, so two downloads are not mistaken for each other.
+    const who =
+      tab === 'ledger'
+        ? accounts.find((a) => a.id === accountId)?.code
+        : tab === 'statement'
+          ? parties.find((x) => x.id === partyId)?.code
+          : tab === 'aging'
+            ? kind
+            : undefined;
+    const since = tab === 'balance' || tab === 'aging' ? undefined : from;
+    const [head = [], ...rows] = tableRows(table);
+    const url = URL.createObjectURL(
+      new Blob([toCsv(head, rows)], { type: 'text/csv;charset=utf-8' }),
+    );
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${['trova', tab, who, since, to].filter(Boolean).join('-')}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <>
       <div className="t-ph">
         <h1>التقارير المالية</h1>
         <div className="t-row t-push">
+          <button
+            type="button"
+            className="t-btn t-btn-secondary"
+            onClick={download}
+            disabled={loading || !data}
+          >
+            تنزيل Excel (CSV)
+          </button>
           <button type="button" className="t-btn t-btn-secondary" onClick={() => window.print()}>
             طباعة
           </button>
         </div>
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
-      <section className="t-panel">
+      <section className="t-panel" ref={panel}>
         <div className="t-panel-h">
           <div className="t-seg" role="group" aria-label="التقرير">
             {TABS.map(([id, text]) => (

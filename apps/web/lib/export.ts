@@ -52,3 +52,17 @@ export async function buildExport(
   }
   return zipSync(files);
 }
+
+/** The rows of a table on screen, with amounts as plain numbers a spreadsheet can add up. */
+export function tableRows(table: HTMLTableElement): string[][] {
+  return Array.from(table.rows, (row) =>
+    Array.from(row.cells).flatMap((cell) => {
+      const text = (cell.textContent ?? '').trim();
+      // Day-first dates read as month-first in some spreadsheets, so they go out as ISO.
+      const value = /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text)
+        ? text.replaceAll(',', '')
+        : text.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, '$3-$2-$1');
+      return [value, ...Array<string>(cell.colSpan - 1).fill('')];
+    }),
+  );
+}
