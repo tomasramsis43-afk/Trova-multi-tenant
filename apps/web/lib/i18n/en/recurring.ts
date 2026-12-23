@@ -1,0 +1,61 @@
+import type { Dictionary } from '../index';
+
+export const recurring: Dictionary = {
+  أسبوعيًا: 'Weekly',
+  'كل ثلاثة أشهر': 'Every three months',
+  المخزن: 'Warehouse',
+  'اختر المخزن': 'Choose a warehouse',
+  'اختر الضريبة': 'Choose a tax',
+  'تعديل القالب': 'Edit template',
+  'قالب جديد': 'New template',
+  'اسم القالب': 'Template name',
+  التكرار: 'Frequency',
+  'أول موعد': 'First date',
+  'آخر موعد (اختياري)': 'Last date (optional)',
+  'بانتظار تأكيدك': 'Waiting for your confirmation',
+  أُنشئ: 'Created',
+  'تم تخطيه': 'Skipped',
+  'لا مواعيد سابقة': 'No earlier dates',
+  'افتح المستند': 'Open the document',
+  'لا توجد قوالب متكررة بعد': 'No recurring templates yet',
+  'موقوف مؤقتًا': 'Paused',
+  'الموعد القادم {date}': 'Next date {date}',
+  انتهى: 'Ended',
+  'تعذّر إنشاء المستند': 'The document could not be created',
+  'سند مستحق بتاريخ {date}': 'Voucher due on {date}',
+  'تأكيد صرف {amount}؟': 'Confirm paying {amount}?',
+  'تأكيد الصرف': 'Confirm payment',
+  'أنشئ الآن': 'Generate now',
+  'تخطي الموعد القادم': 'Skip the next date',
+  'إيقاف مؤقت': 'Pause',
+  'حذف القالب؟ المستندات المنشأة تبقى.': 'Delete the template? Documents already created stay.',
+  'ليست لديك صلاحية لهذه الشاشة': 'You do not have access to this screen',
+  'المستندات المتكررة': 'Recurring documents',
+  'لا يُرحَّل شيء تلقائيًا: تُنشأ مسودة، أو ينتظر السند تأكيدك.':
+    'Nothing is posted automatically: a draft is created, or the voucher waits for your confirmation.',
+  'القالب غير موجود.': 'The template was not found.',
+  'بيانات القالب غير مكتملة أو غير صحيحة.': 'The template is incomplete or not valid.',
+  'تاريخ النهاية لا يسبق تاريخ البداية.': 'The end date cannot be before the start date.',
+  'هذا المستند لا يمكن تكراره.': 'This document cannot be made recurring.',
+  'من حفظ القالب لم تعد له صلاحية إنشاء هذا المستند. احفظ القالب من جديد بحساب له الصلاحية.':
+    'Whoever saved the template may no longer create this document. Save it again from an account that may.',
+  'هذا الموعد تم التعامل معه بالفعل. حدّث الصفحة.':
+    'This date has already been handled. Refresh the page.',
+  'تاريخ البداية أو النهاية خارج المدى المسموح (من قبل سنتين حتى 2100).':
+    'The start or end date is outside the allowed range (two years back to 2100).',
+  'للقالب سندات تنتظر التأكيد. أكّدها أو تخطّها قبل حذفه.':
+    'This template has vouchers waiting for confirmation. Confirm or skip them before deleting it.',
+  'عُدّل القالب بعد عرضه. راجع المبلغ ثم أكّد من جديد.':
+    'The template was changed after you opened it. Check the amount and confirm again.',
+  'المستندات المتكررة بعملة الشركة فقط.': "Recurring documents are in the company's currency only.",
+  'تعذّر إنشاء المستند. راجع سطور القالب واحفظه من جديد.':
+    "The document could not be created. Check the template's lines and save it again.",
+  'مصروفات متكررة ({n})': 'Recurring expenses ({n})',
+  'مصروف متكرر': 'Recurring expense',
+  'من قالب متكرر، لم يُصرف بعد': 'From a recurring template, not paid yet',
+  'اجعله متكررًا': 'Make recurring',
+  متكرر: 'Recurring',
+  'قيد متكرر': 'recurring entry',
+  إيجار: 'rent',
+  اشتراك: 'subscription',
+};

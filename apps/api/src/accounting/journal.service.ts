@@ -101,6 +101,40 @@ export class JournalService implements OnModuleInit {
     return entry;
   }
 
+  /**
+   * For a recurring template: an entry that could be written as a draft and posted by hand later,
+   * in the company's currency only (a saved rate would be stale). Writes nothing.
+   */
+  async checkTemplate(tx: TenantTx, tenantId: string, input: EntryInput): Promise<string> {
+    const lines = await this.buildLines(tx, tenantId, input.lines, input.date);
+    await this.checkBranch(tx, input.branchId);
+    const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
+      where: { id: tenantId },
+      select: { baseCurrency: true },
+    });
+    if (lines.some((l) => l.currency !== baseCurrency)) {
+      throw new BadRequestException({ code: 'FX_RECURRING_UNSUPPORTED' });
+    }
+    const accounts = await tx.account.findMany({
+      where: { id: { in: lines.map((l) => l.accountId) } },
+      select: { code: true, isPostable: true, isActive: true, controlKind: true },
+    });
+    for (const a of accounts) {
+      if (!a.isPostable || !a.isActive) {
+        throw new BadRequestException({ code: 'ACCOUNT_NOT_POSTABLE', account: a.code });
+      }
+      if (a.controlKind) {
+        throw new ForbiddenException({ code: 'CONTROL_ACCOUNT', account: a.code });
+      }
+    }
+    const debit = add('0', ...lines.map((l) => l.debitBase));
+    const credit = add('0', ...lines.map((l) => l.creditBase));
+    if (compare(debit, credit) !== 0 || isZero(debit)) {
+      throw new BadRequestException({ code: 'ENTRY_UNBALANCED', debit, credit });
+    }
+    return debit;
+  }
+
   /** Refuses a date that could not be posted to now, for whatever waits before posting. */
   async checkOpenDate(tx: TenantTx, date: Date, allowSoftClosed = false): Promise<void> {
     await this.periodFor(tx, date, allowSoftClosed);

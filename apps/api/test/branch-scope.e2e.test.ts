@@ -523,6 +523,16 @@ describe('everything that did not opt in', () => {
     expect(marked.sort()).toEqual(
       [
         'scoped InventoryController.warehouses',
+        'scoped Recurring:sales-invoices.create',
+        'scoped Recurring:sales-invoices.generate',
+        'scoped Recurring:sales-invoices.list',
+        'scoped Recurring:sales-invoices.one',
+        'scoped Recurring:sales-invoices.pause',
+        'scoped Recurring:sales-invoices.remove',
+        'scoped Recurring:sales-invoices.replace',
+        'scoped Recurring:sales-invoices.resume',
+        'scoped Recurring:sales-invoices.skip',
+        'scoped Recurring:sales-invoices.source',
         'scoped SalesInvoicesController.create',
         'scoped SalesInvoicesController.journey',
         'scoped SalesInvoicesController.list',

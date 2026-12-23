@@ -53,6 +53,7 @@ export const DONE: readonly string[] = [
   'lib/messages/pos.ts',
   'lib/messages/projects.ts',
   'lib/messages/purchases.ts',
+  'lib/messages/recurring.ts',
   'lib/messages/restaurant.ts',
   'lib/messages/sales.ts',
   'lib/messages/shop.ts',
@@ -301,4 +302,6 @@ export const DONE: readonly string[] = [
   'components/site-admin/image.ts',
   'components/support/thread.tsx',
   'lib/help/support.ts',
+  'app/(app)/accounting/recurring/page.tsx',
+  'components/accounting/recurring-form.tsx',
 ];

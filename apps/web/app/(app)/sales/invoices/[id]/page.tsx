@@ -279,6 +279,18 @@ export default function InvoicePage() {
                 {tr('إشعار دائن')}
               </Link>
             ) : null}
+            {/* The recurring screen is under accounting, in the company's currency only. */}
+            {!isDebit &&
+            !foreign &&
+            access.modules.includes('accounting') &&
+            can(access, 'sales.invoices.create') ? (
+              <Link
+                className="t-btn t-btn-ghost"
+                href={`/accounting/recurring?kind=sales_invoice&from=${id}`}
+              >
+                {tr('اجعله متكررًا')}
+              </Link>
+            ) : null}
             {canDebit ? (
               <Link className="t-btn t-btn-secondary" href={`/sales/invoices/new?debit=${id}`}>
                 {tr('إشعار مدين')}

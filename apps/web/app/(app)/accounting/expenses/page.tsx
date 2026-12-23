@@ -264,6 +264,14 @@ export default function ExpensesPage() {
                     >
                       {tr('طباعة', undefined, 'action')}
                     </button>
+                    {mayPay && can(access, 'accounting.journal.create') ? (
+                      <Link
+                        className="t-btn t-btn-ghost"
+                        href={`/accounting/recurring?kind=expense&from=${v.entryId}`}
+                      >
+                        {tr('اجعله متكررًا')}
+                      </Link>
+                    ) : null}
                   </td>
                 </tr>
               ))}

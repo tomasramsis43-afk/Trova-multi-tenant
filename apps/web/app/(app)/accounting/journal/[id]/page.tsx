@@ -121,6 +121,18 @@ export default function JournalEntryPage() {
         </div>
         <div className="t-row t-push">
           <span className={`t-badge ${st.tone}`}>{tr(st.text)}</span>
+          {manual && !opening && can(access, 'accounting.journal.create') ? (
+            <Link
+              className="t-btn t-btn-ghost"
+              href={
+                entry.expense
+                  ? `/accounting/recurring?kind=expense&from=${entry.id}`
+                  : `/accounting/recurring?kind=journal&from=${entry.id}`
+              }
+            >
+              {tr('اجعله متكررًا')}
+            </Link>
+          ) : null}
           {entry.status === 'draft' && manual && can(access, 'accounting.journal.create') ? (
             <>
               {opening || entry.expense ? null : (

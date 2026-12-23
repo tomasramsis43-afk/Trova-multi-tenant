@@ -3,7 +3,8 @@ import { add, compare, isZero, roundToCurrency, sub } from '@trova/money';
 import { monthEnd } from '../hr/rules.js';
 import { INVOICE_OPEN } from '../sales/invoice-overview.js';
 import { MONEY_ACCOUNT } from './cash-reports.js';
-import { addDays, addMonths, fmt } from './dates.js';
+import { dueDate, MAX_STEPS, type Frequency } from '../recurring/schedule.js';
+import { addDays, addMonths, fmt, toDate } from './dates.js';
 
 const DAYS_BACK = 14;
 const DAYS_AHEAD = 30;
@@ -21,7 +22,8 @@ export type CashKind =
   | 'other'
   | 'sales_due'
   | 'purchase_due'
-  | 'payroll_due';
+  | 'payroll_due'
+  | 'recurring_due';
 
 export interface CashEvent {
   key: string;
@@ -297,6 +299,71 @@ async function payrollEstimates(tx: TenantTx, date: Date, to: Date): Promise<Gro
   });
 }
 
+/**
+ * Expense vouchers still to come from recurring templates: those waiting to be confirmed, and
+ * the dates of the running templates up to `to`. Nothing is paid until a person confirms.
+ */
+async function recurringDue(tx: TenantTx, date: Date, to: Date) {
+  const templates = await tx.recurringTemplate.findMany({
+    where: { kind: 'expense' },
+    select: {
+      id: true,
+      name: true,
+      party: true,
+      amount: true,
+      frequency: true,
+      startDate: true,
+      endDate: true,
+      nextIndex: true,
+      nextDue: true,
+      paused: true,
+      occurrences: { where: { status: 'pending' }, select: { dueDate: true } },
+    },
+  });
+  const days = new Map<string, Group & { largest: string }>();
+  for (const t of templates) {
+    const dates = t.occurrences.map((o) => o.dueDate);
+    if (!t.paused && t.nextDue) {
+      for (let k = t.nextIndex; k < t.nextIndex + MAX_STEPS; k += 1) {
+        const d = toDate(dueDate(fmt(t.startDate), t.frequency as Frequency, k));
+        if (d > to || (t.endDate && d > t.endDate)) break;
+        dates.push(d);
+      }
+    }
+    const amount = t.amount.toFixed();
+    for (const d of dates) {
+      if (d > to) continue;
+      const overdue = d < date;
+      const day = overdue ? date : d;
+      const key = `${fmt(day)}:${overdue}`;
+      const g = days.get(key);
+      if (!g) {
+        days.set(key, {
+          date: day,
+          kind: 'recurring_due',
+          count: 1,
+          v: sub('0', amount),
+          top: t.id,
+          largest: amount,
+          overdue,
+          estimated: true,
+        });
+        continue;
+      }
+      g.count += 1;
+      g.v = sub(g.v, amount);
+      if (compare(amount, g.largest) > 0) {
+        g.top = t.id;
+        g.largest = amount;
+      }
+    }
+  }
+  return {
+    groups: [...days.values()],
+    names: templates.map((t) => ({ id: t.id, party: t.party, number: null, memo: t.name })),
+  };
+}
+
 function event(g: Group, names: Map<string, Named>, amount: string): CashEvent {
   const date = fmt(g.date);
   const top = names.get(g.top);
@@ -375,6 +442,7 @@ export async function cashTimeline(tx: TenantTx, tenantId: string, date: Date) {
     expected.push(sales);
     late = sales.late;
   }
+  expected.push(await recurringDue(tx, date, to));
   if (on.has('purchases')) expected.push(await purchaseDue(tx, date, to));
   if (on.has('payroll')) {
     expected.push(await payrollDue(tx, date, to));

@@ -9,6 +9,7 @@ import { MAINTENANCE_ERRORS } from './messages/maintenance';
 import { MANUFACTURING_ERRORS } from './messages/manufacturing';
 import { PROJECTS_ERRORS } from './messages/projects';
 import { PURCHASES_ERRORS } from './messages/purchases';
+import { RECURRING_ERRORS } from './messages/recurring';
 import { RESTAURANT_ERRORS } from './messages/restaurant';
 import { SALES_ERRORS } from './messages/sales';
 import { SHOP_ERRORS } from './messages/shop';
@@ -17,6 +18,7 @@ import { tr } from './i18n';
 // What a person reads when a call fails. Codes come from the API (docs/API_CONVENTIONS.md).
 const MESSAGES: Record<string, string> = {
   // First, so the codes they share keep the wording of the older modules.
+  ...RECURRING_ERRORS,
   ...SHOP_ERRORS,
   ...MAINTENANCE_ERRORS,
   ...MANUFACTURING_ERRORS,
