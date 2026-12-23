@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { randomBytes } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
+import pg from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { currentStep, totpAt } from '../src/auth/totp.js';
@@ -532,6 +533,14 @@ describe('daily reminders', () => {
     const jobs = app.get(RemindersService);
     const tenantId = (await get(c.s, '/v1/me/access').expect(200)).body.access.companyId as string;
     expect(await jobs.sweep()).toBeGreaterThanOrEqual(1);
+    // A company still paid up on the day the reminders run.
+    const owner = new pg.Client({ connectionString: db.migratorUrl });
+    await owner.connect();
+    await owner.query(
+      "UPDATE subscriptions SET status = 'active', current_period_end = '2028-01-01' WHERE tenant_id = $1",
+      [tenantId],
+    );
+    await owner.end();
     const later = new Date('2027-06-01T00:00:00Z');
     await jobs.remind(tenantId, later);
     await jobs.remind(tenantId, later);
