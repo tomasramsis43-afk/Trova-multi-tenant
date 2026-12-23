@@ -16,6 +16,13 @@ export interface AgingRow {
   buckets: string[];
 }
 
+export async function partyExists(tx: TenantTx, party: Party, id: string): Promise<boolean> {
+  const where = { id };
+  const found =
+    party === 'customer' ? await tx.customer.count({ where }) : await tx.supplier.count({ where });
+  return found > 0;
+}
+
 export async function partyList(tx: TenantTx, party: Party) {
   const args = {
     select: { id: true, code: true, nameAr: true },
@@ -26,6 +33,8 @@ export async function partyList(tx: TenantTx, party: Party) {
 
 /** A customer owes by debits, a supplier is owed by credits. */
 const signOf = (party: Party) => (party === 'customer' ? 1 : -1);
+/** Only the debt itself: goods received and not yet billed also name the supplier. */
+const controlOf = (party: Party) => (party === 'customer' ? 'ar' : 'ap');
 
 export async function statement(
   tx: TenantTx,
@@ -36,10 +45,12 @@ export async function statement(
   currency: string,
 ) {
   const sign = signOf(party);
+  const control = controlOf(party);
   const r = (v: string) => roundToCurrency(v, currency);
   const before = await tx.$queryRaw<{ v: string }[]>`
     SELECT COALESCE(sum(l.debit_base - l.credit_base) * ${sign}::int, 0)::text AS v
       FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id
+      JOIN accounts a ON a.id = l.account_id AND a.control_kind = ${control}
      WHERE l.party_type = ${party} AND l.party_id = ${partyId}::uuid
        AND e.status IN ('posted', 'reversed') AND e.source_type <> 'year_close'
        AND e.date < ${from}::date`;
@@ -49,6 +60,7 @@ export async function statement(
     SELECT e.date, e.number, e.memo, l.description,
            ((l.debit_base - l.credit_base) * ${sign}::int)::text AS v
       FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id
+      JOIN accounts a ON a.id = l.account_id AND a.control_kind = ${control}
      WHERE l.party_type = ${party} AND l.party_id = ${partyId}::uuid
        AND e.status IN ('posted', 'reversed') AND e.source_type <> 'year_close'
        AND e.date BETWEEN ${from}::date AND ${to}::date
@@ -76,11 +88,27 @@ export async function statement(
  */
 export async function aging(tx: TenantTx, party: Party, asOf: Date, currency: string) {
   const sign = signOf(party);
+  // A payment that bounced, or an entry that was reversed, is as if it never happened:
+  // left in, it would settle an old debt and bring it back as a new one.
+  const control = controlOf(party);
   const rows = await tx.$queryRaw<{ party_id: string; date: Date; v: string }[]>`
     SELECT l.party_id, e.date, (sum(l.debit_base - l.credit_base) * ${sign}::int)::text AS v
       FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id
+      JOIN accounts a ON a.id = l.account_id AND a.control_kind = ${control}
      WHERE l.party_type = ${party} AND e.status IN ('posted', 'reversed')
        AND e.source_type <> 'year_close' AND e.date <= ${asOf}::date
+       AND NOT EXISTS (
+         SELECT 1 FROM journal_entries x
+          WHERE x.status IN ('posted', 'reversed') AND x.date <= ${asOf}::date
+            AND (
+              x.reversal_of_id = e.id OR x.id = e.reversal_of_id
+              OR (x.source_id = e.source_id
+                  AND e.source_type IN ('sales.receipt', 'purchases.payment')
+                  AND x.source_type = e.source_type || '_reversal')
+              OR (x.source_id = e.source_id
+                  AND e.source_type IN ('sales.receipt_reversal', 'purchases.payment_reversal')
+                  AND x.source_type || '_reversal' = e.source_type)
+            ))
      GROUP BY l.party_id, e.date
      ORDER BY l.party_id, e.date`;
   const byParty = new Map<string, { date: Date; v: string }[]>();

@@ -28,7 +28,7 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { DateOnly, fmt, toDate } from './dates.js';
 import { JournalService } from './journal.service.js';
-import { aging, partyList, statement } from './party-reports.js';
+import { aging, partyExists, partyList, statement } from './party-reports.js';
 import { vatReturn } from './vat-return.js';
 
 const LedgerQuery = z.strictObject({
@@ -206,9 +206,12 @@ export class AccountingReportsController {
     const from = toDate(q.from);
     const to = toDate(q.to);
     if (to < from) throw new BadRequestException({ code: 'BAD_RANGE' });
-    return this.inTenant(req, async (tx) =>
-      statement(tx, q.party, q.partyId, from, to, await this.base(tx, req.auth!.tenantId!)),
-    );
+    return this.inTenant(req, async (tx) => {
+      if (!(await partyExists(tx, q.party, q.partyId))) {
+        throw new NotFoundException({ code: 'PARTY_NOT_FOUND' });
+      }
+      return statement(tx, q.party, q.partyId, from, to, await this.base(tx, req.auth!.tenantId!));
+    });
   }
 
   @Get('reports/aging')

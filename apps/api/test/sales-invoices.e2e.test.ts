@@ -422,6 +422,11 @@ describe('credit notes', () => {
     ]);
     expect(a.total).toBe('23.00');
     expect((await q('aging?party=supplier&asOf=2027-02-20')).rows).toEqual([]);
+    await get(
+      c.s,
+      '/v1/accounting/reports/statement?party=supplier&partyId=' +
+        `${who.id}&from=2027-01-01&to=2027-12-31`,
+    ).expect(404);
   });
 
   it('cannot return more than was sold, even from two drafts', async () => {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Empty, Loading } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { messageFor } from '../../../../lib/errors';
@@ -74,12 +74,16 @@ export default function ReportsPage() {
   const [to, setTo] = useState(today());
   const [accountId, setAccountId] = useState('');
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [data, setData] = useState<unknown>(null);
+  // Each result is kept with the tab that asked, so one report is never drawn as another.
+  const [result, setResult] = useState<{ tab: Tab; body: unknown } | null>(null);
+  const data = result?.tab === tab ? result.body : null;
+  const latest = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [kind, setKind] = useState<PartyKind>('customer');
   const [parties, setParties] = useState<Party[]>([]);
   const [partyId, setPartyId] = useState('');
+  const [noParties, setNoParties] = useState(false);
 
   useEffect(() => {
     if (tab !== 'statement') return;
@@ -89,8 +93,11 @@ export default function ReportsPage() {
         if (stop) return;
         setParties(rows);
         setPartyId(rows[0]?.id ?? '');
+        setNoParties(rows.length === 0);
       })
-      .catch(() => undefined);
+      .catch((err) => {
+        if (!stop) setError(messageFor(err));
+      });
     return () => {
       stop = true;
     };
@@ -125,16 +132,23 @@ export default function ReportsPage() {
                 : tab === 'income'
                   ? `/v1/accounting/reports/income-statement?from=${from}&to=${to}`
                   : `/v1/accounting/reports/balance-sheet?asOf=${to}`;
-    if (!path) return;
+    // A slow answer to an earlier choice must not land under the current one.
+    const turn = ++latest.current;
+    if (!path) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
-    setData(null);
+    setResult(null);
     try {
-      setData(await api(path));
+      const body = await api(path);
+      if (turn !== latest.current) return;
+      setResult({ tab, body });
       setError(null);
     } catch (err) {
-      setError(messageFor(err));
+      if (turn === latest.current) setError(messageFor(err));
     } finally {
-      setLoading(false);
+      if (turn === latest.current) setLoading(false);
     }
   }, [tab, from, to, accountId, kind, partyId]);
 
@@ -186,7 +200,8 @@ export default function ReportsPage() {
                 onChange={(e) => {
                   setPartyId('');
                   setParties([]);
-                  setData(null);
+                  setNoParties(false);
+                  setResult(null);
                   setKind(e.target.value as PartyKind);
                 }}
               >
@@ -227,7 +242,11 @@ export default function ReportsPage() {
             />
           </div>
         </div>
-        {loading || !data ? <Loading /> : null}
+        {tab === 'statement' && noParties ? (
+          <Empty title="لا يوجد من يُعرض كشفه بعد" icon="info" />
+        ) : loading || (!data && !error) ? (
+          <Loading />
+        ) : null}
         {!loading && tab === 'trial' && data ? <Trial data={data as TrialBalance} /> : null}
         {!loading && tab === 'ledger' && data ? <LedgerView data={data as Ledger} /> : null}
         {!loading && tab === 'income' && data ? <Income data={data as IncomeStatement} /> : null}
