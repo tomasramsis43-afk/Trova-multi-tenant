@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { add, sub } from '@trova/money';
+import { add, compare, mul, sub } from '@trova/money';
 import {
   AllocationTable,
   checkPicks,
@@ -20,6 +20,7 @@ import {
   positive,
   useLoad,
 } from '../../../../components/purchases/common';
+import { settledValue } from '../../../../components/purchases/fx';
 import type {
   InvoiceRow,
   OpenInvoice,
@@ -52,11 +53,8 @@ interface PendingPayment {
   approvalRequestId: string | null;
 }
 
-// Foreign invoices are paid in their own currency, which this screen cannot enter yet.
-const openOf = async (supplierId: string) =>
-  (
-    await api<OpenInvoice[]>(`/v1/purchases/payments/open-invoices?supplierId=${supplierId}`)
-  ).filter((i) => !i.currency);
+const openOf = (supplierId: string) =>
+  api<OpenInvoice[]>(`/v1/purchases/payments/open-invoices?supplierId=${supplierId}`);
 
 export default function PaymentsPage() {
   const { access } = useSession();
@@ -214,7 +212,14 @@ export default function PaymentsPage() {
                     </td>
                     <td className="t-num">{formatDate(r.date)}</td>
                     <td>{names.get(r.supplierId) ?? ''}</td>
-                    <td className="n t-num">{money(r.amount, currency)}</td>
+                    <td className="n t-num">
+                      {money(r.amount, currency)}
+                      {r.currency ? (
+                        <span className="t-sub">
+                          {money(r.fxAmount!, r.currency)} {r.currency}
+                        </span>
+                      ) : null}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -278,6 +283,9 @@ function NewPayment({
   const [reference, setReference] = useState('');
   const [memo, setMemo] = useState('');
   const [picks, setPicks] = useState<Picks>({});
+  /** Null until picked: the company's currency, unless only foreign invoices are open. */
+  const [picked, setPicked] = useState<string | null>(null);
+  const [agreed, setAgreed] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -285,13 +293,46 @@ function NewPayment({
     async () => ({ supplierId, rows: supplierId ? await openOf(supplierId) : [] }),
     supplierId,
   );
-  const rows = open.data?.supplierId === supplierId ? open.data.rows : [];
+  const all = open.data?.supplierId === supplierId ? open.data.rows : [];
+  const foreignOnes = [...new Set(all.flatMap((i) => (i.currency ? [i.currency] : [])))];
+  const onlyForeign = all.length > 0 && all.every((i) => i.currency);
+  const chosen = picked ?? (onlyForeign ? foreignOnes[0]! : '');
+  const foreign = foreignOnes.includes(chosen) ? chosen : '';
+  // One voucher, one currency. On a foreign one the amounts set against invoices are foreign.
+  const rows = foreign
+    ? all.filter((i) => i.currency === foreign).map((i) => ({ ...i, open: i.fxOpen! }))
+    : all.filter((i) => !i.currency);
   const branches = lookups.data?.branches ?? [];
   const branch = branchId || (branches.length === 1 ? branches[0]!.id : '');
   const paid = amount.trim();
   const amountOk = positive(paid) && exact(paid, currency);
-  const alloc = checkPicks(picks, rows, amountOk ? paid : '0', currency);
-  const valid = !!supplierId && !!branch && !!accountId && !!date && amountOk && alloc.ok;
+  const alloc = checkPicks(
+    picks,
+    rows,
+    foreign ? add('0', ...rows.map((r) => r.open)) : amountOk ? paid : '0',
+    foreign || currency,
+  );
+  // What the books hold for the part being paid; the cash differs from it by the FX result.
+  const settled =
+    foreign && alloc.ok
+      ? add(
+          '0',
+          ...alloc.rows.map((a) => {
+            const inv = all.find((i) => i.id === a.invoiceId)!;
+            return settledValue(inv.open, inv.fxOpen!, a.amount, currency);
+          }),
+        )
+      : '0';
+  const diff = foreign && amountOk && positive(alloc.total) ? sub(paid, settled) : '0';
+  const unusual = compare(mul(diff.replace(/^-/, ''), '100'), mul(settled, '5')) > 0;
+  const valid =
+    !!supplierId &&
+    !!branch &&
+    !!accountId &&
+    !!date &&
+    amountOk &&
+    alloc.ok &&
+    (!foreign || alloc.rows.length > 0);
 
   async function save() {
     if (!confirming) return setConfirming(true);
@@ -307,9 +348,12 @@ function NewPayment({
           accountId,
           date,
           amount: paid,
+          ...(foreign ? { currency: foreign, fxAmount: alloc.total } : {}),
           reference: reference.trim() || undefined,
           memo: memo.trim() || undefined,
-          allocations: alloc.rows,
+          allocations: foreign
+            ? alloc.rows.map((a) => ({ invoiceId: a.invoiceId, fxAmount: a.amount }))
+            : alloc.rows,
         },
       });
       onSaved(r.number);
@@ -329,7 +373,7 @@ function NewPayment({
         <DialogButtons
           onClose={onClose}
           onSave={save}
-          disabled={busy || !valid}
+          disabled={busy || !valid || (confirming && unusual && !agreed)}
           label={confirming ? 'تأكيد الصرف والترحيل' : 'ترحيل السند'}
         />
       }
@@ -346,6 +390,7 @@ function NewPayment({
               onChange={(e) => {
                 setSupplierId(e.target.value);
                 setPicks({});
+                setPicked(null);
                 setConfirming(false);
               }}
             >
@@ -377,14 +422,38 @@ function NewPayment({
               value={date}
               onChange={(e) => setDate(e.target.value)}
             />
+            {foreignOnes.length ? (
+              <SelectField
+                label="عملة الفواتير المسددة"
+                value={foreign}
+                onChange={(e) => {
+                  setPicked(e.target.value);
+                  setPicks({});
+                  setConfirming(false);
+                }}
+              >
+                <option value="">{currency} (عملة الشركة)</option>
+                {foreignOnes.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </SelectField>
+            ) : null}
             <Field
-              label="المبلغ"
+              label={foreign ? `المبلغ المصروف بعملة الشركة (${currency})` : 'المبلغ'}
+              hint={
+                foreign
+                  ? 'ما خرج من الصندوق أو البنك مقابل الفواتير فقط. مصاريف البنك تُسجل بسند مصروف منفصل.'
+                  : undefined
+              }
               inputMode="decimal"
               dir="ltr"
               value={amount}
               error={paid && !amountOk ? 'مبلغ غير صحيح' : null}
               onChange={(e) => {
                 setAmount(e.target.value);
+                setAgreed(false);
                 setConfirming(false);
               }}
             />
@@ -412,32 +481,67 @@ function NewPayment({
               <Alert tone="bad" title={open.error} />
             ) : (
               <>
-                <button
-                  type="button"
-                  className="t-btn t-btn-ghost t-btn-sm"
-                  disabled={!amountOk || rows.length === 0}
-                  onClick={() => setPicks(spread(paid, rows))}
-                >
-                  توزيع على الأقدم استحقاقًا
-                </button>
+                {foreign ? (
+                  <p className="t-muted">اكتب المبلغ المدفوع من كل فاتورة بعملة {foreign}.</p>
+                ) : (
+                  <button
+                    type="button"
+                    className="t-btn t-btn-ghost t-btn-sm"
+                    disabled={!amountOk || rows.length === 0}
+                    onClick={() => setPicks(spread(paid, rows))}
+                  >
+                    توزيع على الأقدم استحقاقًا
+                  </button>
+                )}
                 <AllocationTable
                   open={rows}
                   picks={picks}
-                  currency={currency}
+                  currency={foreign || currency}
                   onChange={(p) => {
                     setPicks(p);
+                    setAgreed(false);
                     setConfirming(false);
                   }}
                 />
               </>
             )
           ) : null}
-          <p className="t-muted" role="status">
-            الموزّع {money(alloc.total, currency)}
-            {amountOk && alloc.ok
-              ? ` · يبقى دفعة مقدمة ${money(sub(paid, alloc.total), currency)}`
-              : ''}
-          </p>
+          {foreign ? (
+            <p className="t-muted" role="status">
+              المسدد {money(alloc.total, foreign)} {foreign}
+              {amountOk && alloc.ok && positive(alloc.total)
+                ? ` · قيمته على الدفاتر ${money(settled, currency)} ${currency} · ${
+                    compare(diff, '0') === 0
+                      ? 'بلا فرق صرف'
+                      : compare(diff, '0') > 0
+                        ? `خسارة فرق صرف ${money(diff, currency)}`
+                        : `ربح فرق صرف ${money(diff.slice(1), currency)}`
+                  }`
+                : ''}
+            </p>
+          ) : (
+            <p className="t-muted" role="status">
+              الموزّع {money(alloc.total, currency)}
+              {amountOk && alloc.ok
+                ? ` · يبقى دفعة مقدمة ${money(sub(paid, alloc.total), currency)}`
+                : ''}
+            </p>
+          )}
+          {confirming && unusual ? (
+            <Alert
+              tone="warn"
+              title="المبلغ المصروف يختلف عن قيمة الفواتير على الدفاتر بأكثر من 5%."
+            >
+              <label className="t-row">
+                <input
+                  type="checkbox"
+                  checked={agreed}
+                  onChange={(e) => setAgreed(e.target.checked)}
+                />
+                راجعت المبلغ وهو صحيح
+              </label>
+            </Alert>
+          ) : null}
           {confirming ? (
             <Alert
               tone="warn"
@@ -489,8 +593,9 @@ function PaymentDialog({
   const foreign = p?.currency
     ? `دُفع للمورد ${money(p.fxAmount!, p.currency)} ${p.currency}. مبالغ الفواتير بعملة الشركة بسعر كل فاتورة، وفرقها عن المبلغ المصروف فرق صرف.`
     : null;
+  // An advance is company currency: it cannot be set against a foreign invoice.
   const candidates = d
-    ? d.open.filter((i) => !d.p.allocations.some((a) => a.invoiceId === i.id))
+    ? d.open.filter((i) => !i.currency && !d.p.allocations.some((a) => a.invoiceId === i.id))
     : [];
   const alloc = checkPicks(picks, candidates, unallocated, currency);
 

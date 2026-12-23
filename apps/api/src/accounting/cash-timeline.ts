@@ -148,7 +148,7 @@ function openPurchases(to: Date) {
   return Prisma.sql`
     SELECT i.id, i.number, i.memo, i.due_date, i.supplier_id AS party_id,
            i.total
-           - coalesce((SELECT sum(r.total) FROM purchase_returns r
+           - coalesce((SELECT sum(coalesce(r.settled_base, r.total)) FROM purchase_returns r
                         WHERE r.invoice_id = i.id AND r.status = 'posted'), 0)
            - coalesce((SELECT sum(a.amount) FROM supplier_payment_allocations a
                         WHERE a.invoice_id = i.id

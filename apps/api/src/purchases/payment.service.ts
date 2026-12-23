@@ -7,7 +7,12 @@ import {
 } from '@nestjs/common';
 import type { Prisma, TenantTx } from '@trova/db';
 import { add, compare, roundToCurrency, sub } from '@trova/money';
-import { isSupportedCurrency, realizedFxLine, settledBase } from '../accounting/fx.js';
+import {
+  isSupportedCurrency,
+  realizedAccount,
+  realizedFxLine,
+  settledBase,
+} from '../accounting/fx.js';
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
@@ -346,24 +351,7 @@ export class PaymentService implements OnModuleInit {
     ) {
       throw new BadRequestException({ code: 'AMOUNT_INVALID' });
     }
-    await this.realizedAccount(tx, tenantId);
-  }
-
-  private async realizedAccount(tx: TenantTx, tenantId: string): Promise<string> {
-    const settings = await tx.fxSettings.findUnique({
-      where: { tenantId },
-      select: { realizedAccountId: true },
-    });
-    if (!settings) throw new ConflictException({ code: 'FX_SETTINGS_MISSING' });
-    // Switched off since it was chosen: said now, not to the last approver.
-    const account = await tx.account.findUnique({
-      where: { id: settings.realizedAccountId },
-      select: { isActive: true, isPostable: true },
-    });
-    if (!account?.isActive || !account.isPostable) {
-      throw new ConflictException({ code: 'FX_ACCOUNT_INVALID' });
-    }
-    return settings.realizedAccountId;
+    await realizedAccount(tx, tenantId);
   }
 
   private async book(
@@ -398,7 +386,7 @@ export class PaymentService implements OnModuleInit {
         );
       }
       const diff = realizedFxLine(
-        await this.realizedAccount(tx, ctx.tenantId),
+        await realizedAccount(tx, ctx.tenantId),
         'payable',
         input.amount,
         add('0', ...checked.settled.map((s) => s.amount)),
@@ -487,17 +475,23 @@ export class PaymentService implements OnModuleInit {
       orderBy: [{ dueDate: 'asc' }, { number: 'asc' }],
     });
     const ids = invoices.map((i) => i.id);
-    const returned = await tx.purchaseReturn.groupBy({
-      by: ['invoiceId'],
+    const returned = await tx.purchaseReturn.findMany({
       where: { invoiceId: { in: ids }, status: 'posted' },
-      _sum: { total: true },
+      select: { invoiceId: true, total: true, settledBase: true, fxTotal: true },
     });
     const paid = await tx.supplierPaymentAllocation.groupBy({
       by: ['invoiceId'],
       where: { invoiceId: { in: ids }, payment: { reversal: { is: null } } },
       _sum: { amount: true, fxAmount: true },
     });
-    const off = new Map(returned.map((r) => [r.invoiceId, r._sum.total?.toFixed() ?? '0']));
+    const off = new Map<string, { base: string; fx: string }>();
+    for (const r of returned) {
+      const was = off.get(r.invoiceId) ?? { base: '0', fx: '0' };
+      off.set(r.invoiceId, {
+        base: add(was.base, (r.settledBase ?? r.total).toFixed()),
+        fx: add(was.fx, r.fxTotal?.toFixed() ?? '0'),
+      });
+    }
     const got = new Map(paid.map((p) => [p.invoiceId, p._sum]));
     return invoices
       .map((i) => ({
@@ -505,14 +499,16 @@ export class PaymentService implements OnModuleInit {
         number: i.number!,
         total: i.total.toFixed(),
         open: sub(
-          sub(i.total.toFixed(), off.get(i.id) ?? '0'),
+          sub(i.total.toFixed(), off.get(i.id)?.base ?? '0'),
           got.get(i.id)?.amount?.toFixed() ?? '0',
         ),
         fxRate: i.fxRate?.toFixed() ?? null,
         fxTotal: i.fxTotal?.toFixed() ?? null,
-        // Returns of a foreign invoice are refused, so only payments come off.
         fxOpen: i.fxTotal
-          ? sub(i.fxTotal.toFixed(), got.get(i.id)?.fxAmount?.toFixed() ?? '0')
+          ? sub(
+              sub(i.fxTotal.toFixed(), off.get(i.id)?.fx ?? '0'),
+              got.get(i.id)?.fxAmount?.toFixed() ?? '0',
+            )
           : null,
       }))
       .filter((i) => compare(i.fxOpen ?? i.open, '0') > 0);

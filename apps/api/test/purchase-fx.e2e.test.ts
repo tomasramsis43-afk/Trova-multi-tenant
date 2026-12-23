@@ -416,7 +416,7 @@ describe('purchase invoices in a foreign currency', () => {
     expect((await get(b.s, '/v1/purchases/invoices').expect(200)).body).toHaveLength(1);
   });
 
-  it('cannot be returned, nor paid in the company currency', async () => {
+  it('cannot be paid in the company currency', async () => {
     const c = await fxSetup();
     const id = await posted(c, 'FX-7');
     const pay = (requestId: string, allocations: object[]) =>
@@ -458,14 +458,6 @@ describe('purchase invoices in a foreign currency', () => {
     const held = await pay('4d2f6f0a-6f0e-4c0e-9d0b-0a1b2c3d4e5f', against).expect(409);
     expect(held.body.code).toBe('FX_PAYMENT_REQUIRED');
     expect((await get(c.s, '/v1/purchases/payments/pending').expect(200)).body).toEqual([]);
-
-    const back = await send(c.s, 'post', '/v1/purchases/returns', {
-      invoiceId: id,
-      date: '2027-01-12',
-      reason: 'damaged',
-      lines: [{ invoiceLineNo: 1, qty: '1' }],
-    }).expect(409);
-    expect(back.body.code).toBe('FX_RETURN_UNSUPPORTED');
   });
 
   it('keeps the year open while the debt is in a foreign currency', async () => {
@@ -918,5 +910,140 @@ describe('paying a foreign purchase invoice in its currency', () => {
     } finally {
       await client.end();
     }
+  });
+});
+
+const giveBack = (c: Fx, invoiceId: string, qty: string, lineNo = 1) =>
+  send(c.s, 'post', '/v1/purchases/returns', {
+    invoiceId,
+    date: '2027-01-12',
+    reason: 'damaged',
+    lines: [{ invoiceLineNo: lineNo, qty }],
+  });
+
+/** A return saved and posted. */
+async function returned(c: Fx, invoiceId: string, qty: string) {
+  const id = (await giveBack(c, invoiceId, qty).expect(201)).body.id as string;
+  await send(c.s, 'post', `/v1/purchases/returns/${id}/post`).expect(200);
+  return (await get(c.s, `/v1/purchases/returns/${id}`).expect(200)).body;
+}
+
+/** What the supplier's account still holds in dollars. */
+async function owedUsd(c: Fx): Promise<number> {
+  const { default: pg } = await import('pg');
+  const client = new pg.Client({ connectionString: db.appUrl });
+  await client.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT set_config('app.tenant_id', $1, true)", [c.o.companyId]);
+    const res = await client.query(
+      `SELECT coalesce(sum(credit - debit), 0)::text AS v FROM journal_lines
+        WHERE party_id = $1 AND currency = 'USD'`,
+      [c.supplier],
+    );
+    await client.query('ROLLBACK');
+    return Number(res.rows[0].v);
+  } finally {
+    await client.end();
+  }
+}
+
+describe('returning goods of a foreign purchase invoice', () => {
+  it('settles the last halala with the return that uses up the dollars', async () => {
+    const c = await fxSetup();
+    const id = await posted(c, 'RET-H');
+    await pay(c, usdPayment(c, '108', [[id, '28.75']])).expect(201);
+    const doc = await returned(c, id, '5');
+    // Half the lines are 107.82 riyals, but only 107.81 is still on the books.
+    expect(doc).toMatchObject({
+      currency: 'USD',
+      fxRate: RATE,
+      fxNetTotal: '25',
+      fxTaxTotal: '3.75',
+      fxTotal: '28.75',
+      total: '107.82',
+      lines: [{ net: '93.75', tax: '14.07', fxNet: '25', fxTax: '3.75' }],
+    });
+    const lines = await linesOf(c, doc.journalEntryId);
+    expect(lines[0]).toEqual(['2101', 28.75, 0, 107.81, 0]);
+    expect(lines).toContainEqual(['4104', 0.01, 0, 0.01, 0]);
+    expect(await openInvoices(c)).toEqual([]);
+    expect(await owed(c)).toEqual({ statement: '0.00', aging: '0.00' });
+    expect(await owedUsd(c)).toBe(0);
+    expect(Number(await closing(c, '2101'))).toBe(0);
+    expect((await get(c.s, '/v1/purchases/returns').expect(200)).body[0]).toMatchObject({
+      currency: 'USD',
+      fxTotal: '28.75',
+    });
+    await closeTheYear(c);
+  });
+
+  it('adds up to nothing over successive returns, with a payment between', async () => {
+    const c = await fxSetup();
+    const id = await posted(c, 'RET-S');
+    const first = await returned(c, id, '3');
+    expect(first).toMatchObject({ fxTotal: '17.25', total: '64.69' });
+    expect(await linesOf(c, first.journalEntryId)).not.toContainEqual(
+      expect.arrayContaining(['4104']),
+    );
+    expect(await openInvoices(c)).toMatchObject([{ open: '150.94', fxOpen: '40.25' }]);
+    await pay(c, usdPayment(c, '50', [[id, '13.33']])).expect(201);
+    await returned(c, id, '3');
+    const [left] = await openInvoices(c);
+    expect(left.fxOpen).toBe('9.67');
+    await pay(c, usdPayment(c, '40', [[id, '9.67']])).expect(201);
+    expect(await openInvoices(c)).toEqual([]);
+    // The last units were paid for already: the supplier owes them back.
+    const last = await returned(c, id, '4');
+    expect(last).toMatchObject({ fxTotal: '23' });
+    expect(await owedUsd(c)).toBe(-23);
+  });
+
+  it('closes the invoice by returns alone, then the year', async () => {
+    const c = await fxSetup();
+    const id = await c.draft(c.usd('RET-A', [c.line(c.itemA, '3', '0.10')]));
+    await c.post(id).expect(200);
+    for (let i = 0; i < 3; i += 1) await returned(c, id, '1');
+    expect(await openInvoices(c)).toEqual([]);
+    expect(await owed(c)).toEqual({ statement: '0.00', aging: '0.00' });
+    expect(await owedUsd(c)).toBe(0);
+    await closeTheYear(c);
+  });
+
+  it('is a credit with the supplier after full payment, which holds the year open', async () => {
+    const c = await fxSetup();
+    const id = await posted(c, 'RET-F');
+    await pay(c, usdPayment(c, '220', [[id, '57.5']])).expect(201);
+    const doc = await returned(c, id, '10');
+    expect((await linesOf(c, doc.journalEntryId))[0]).toEqual(['2101', 57.5, 0, 215.63, 0]);
+    expect(await owedUsd(c)).toBe(-57.5);
+    expect(await owed(c)).toEqual({ statement: '-215.63', aging: '-215.63' });
+    expect(await openInvoices(c)).toEqual([]);
+    const year = (await get(c.s, '/v1/accounting/fiscal-years').expect(200)).body[0];
+    for (const p of year.periods.slice(0, 11) as { id: string }[]) {
+      await send(c.s, 'patch', `/v1/accounting/periods/${p.id}`, { status: 'closed' }).expect(200);
+    }
+    const res = await send(c.s, 'post', `/v1/accounting/fiscal-years/${year.id}/close`, {
+      retainedEarningsAccountId: c.acc['3102'],
+    }).expect(409);
+    expect(res.body.code).toBe('FX_REVALUATION_REQUIRED');
+  });
+
+  it('keeps the year open when a dollar credit and a dollar debt differ in riyals', async () => {
+    const c = await fxSetup();
+    const paid = await posted(c, 'RET-A');
+    await pay(c, usdPayment(c, '220', [[paid, '57.5']])).expect(201);
+    await returned(c, paid, '10');
+    const later = await c.draft(c.usd('RET-B', undefined, '3.8'));
+    await c.post(later).expect(200);
+    expect(await owedUsd(c)).toBe(0);
+    const year = (await get(c.s, '/v1/accounting/fiscal-years').expect(200)).body[0];
+    for (const p of year.periods.slice(0, 11) as { id: string }[]) {
+      await send(c.s, 'patch', `/v1/accounting/periods/${p.id}`, { status: 'closed' }).expect(200);
+    }
+    const res = await send(c.s, 'post', `/v1/accounting/fiscal-years/${year.id}/close`, {
+      retainedEarningsAccountId: c.acc['3102'],
+    }).expect(409);
+    expect(res.body.code).toBe('FX_REVALUATION_REQUIRED');
   });
 });

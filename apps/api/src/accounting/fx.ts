@@ -1,3 +1,5 @@
+import { ConflictException } from '@nestjs/common';
+import type { TenantTx } from '@trova/db';
 import {
   compare,
   CURRENCY_DECIMALS,
@@ -13,6 +15,24 @@ import type { LineInput } from './journal.service.js';
 /** Only currencies whose minor units are known can be kept (packages/money). */
 export function isSupportedCurrency(currency: string): boolean {
   return Object.hasOwn(CURRENCY_DECIMALS, currency);
+}
+
+/** The account chosen for realised differences, checked to be usable. */
+export async function realizedAccount(tx: TenantTx, tenantId: string): Promise<string> {
+  const settings = await tx.fxSettings.findUnique({
+    where: { tenantId },
+    select: { realizedAccountId: true },
+  });
+  if (!settings) throw new ConflictException({ code: 'FX_SETTINGS_MISSING' });
+  // Switched off since it was chosen: said now, not to the last approver.
+  const account = await tx.account.findUnique({
+    where: { id: settings.realizedAccountId },
+    select: { isActive: true, isPostable: true },
+  });
+  if (!account?.isActive || !account.isPostable) {
+    throw new ConflictException({ code: 'FX_ACCOUNT_INVALID' });
+  }
+  return settings.realizedAccountId;
 }
 
 /**

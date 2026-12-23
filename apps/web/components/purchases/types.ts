@@ -21,6 +21,9 @@ export interface InvoiceRow {
   dueDate: string;
   supplierId: string;
   total: string;
+  /** Set on an invoice in another currency; `total` stays in the company's. */
+  currency?: string | null;
+  fxTotal?: string | null;
 }
 /** Typed in another unit; qty and unitPrice stay in the base unit. */
 export interface Pack {
@@ -46,12 +49,15 @@ export interface InvoiceLine {
   orderLineId: string | null;
   receiptLineId: string | null;
   receivedValue: string | null;
+  fxUnitPrice?: string | null;
+  fxDiscount?: string | null;
+  fxNet?: string | null;
+  fxTax?: string | null;
 }
 export interface Invoice extends InvoiceRow {
-  /** Set on an invoice in another currency; the money fields stay in the company's. */
-  currency?: string | null;
   fxRate?: string | null;
-  fxTotal?: string | null;
+  fxNetTotal?: string | null;
+  fxTaxTotal?: string | null;
   projectId?: string | null;
   project?: ProjectRef | null;
   orderId: string | null;
@@ -122,12 +128,25 @@ export interface ReturnRow {
   invoiceId: string;
   supplierId: string;
   total: string;
+  currency?: string | null;
+  fxTotal?: string | null;
 }
 export interface ReturnDoc extends ReturnRow {
   reason: string;
   netTotal: string;
   taxTotal: string;
-  lines: { lineNo: number; invoiceLineNo: number; qty: string; net: string; tax: string }[];
+  fxRate?: string | null;
+  fxNetTotal?: string | null;
+  fxTaxTotal?: string | null;
+  lines: {
+    lineNo: number;
+    invoiceLineNo: number;
+    qty: string;
+    net: string;
+    tax: string;
+    fxNet?: string | null;
+    fxTax?: string | null;
+  }[];
 }
 export type OrderStatus =
   'draft' | 'pending_approval' | 'confirmed' | 'closed' | 'rejected' | 'cancelled';

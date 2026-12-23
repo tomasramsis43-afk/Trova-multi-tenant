@@ -912,3 +912,191 @@ describe('purchase requests', () => {
     );
   });
 });
+
+describe('foreign currency purchases', () => {
+  const RATE_PATH = 'GET /v1/accounting/fx-rates/latest?currency=USD&date=2026-12-01';
+  beforeEach(() => {
+    replies['GET /v1/purchases/invoices?limit=200'] = ok([]);
+    replies['GET /v1/purchases/suppliers?limit=200'] = ok([SUPPLIER]);
+    replies['GET /v1/inventory/warehouses'] = ok([
+      { id: 'w1', code: 'W1', nameAr: 'مستودع', isActive: true },
+    ]);
+    replies['GET /v1/inventory/items?limit=200'] = ok([
+      { id: 'i1', sku: 'I1', nameAr: 'صنف', tracking: 'none', isActive: true },
+    ]);
+    replies['GET /v1/purchases/tax-codes'] = ok([
+      { id: 't1', code: 'S', nameAr: 'أساسية', rate: '15', isActive: true },
+    ]);
+  });
+
+  it('prefills the rate, warns about an inverted one and saves the foreign terms', async () => {
+    replies[RATE_PATH] = ok({ currency: 'USD', rate: '3.75', rateDate: '2026-11-30' });
+    replies['POST /v1/purchases/invoices'] = ok({ id: 'p1' }, 201);
+    mount(<InvoicesPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'فاتورة جديدة' }));
+    await screen.findByLabelText('المورد');
+    change('المورد', 's1');
+    change('رقم فاتورة المورد', 'INV-9');
+    change('المستودع', 'w1');
+    change('تاريخ الفاتورة', '2026-12-01');
+    change('الصنف، السطر 1', 'i1');
+    change('الكمية، السطر 1', '10');
+    change('سعر الوحدة، السطر 1', '5');
+    change('الضريبة، السطر 1', 't1');
+    change('عملة الفاتورة', 'USD');
+    const rate = () => screen.getByLabelText('سعر الصرف') as HTMLInputElement;
+    await waitFor(() => expect(rate().value).toBe('3.75'));
+    expect(screen.getByText('215.63')).toBeTruthy();
+    change('سعر الصرف', '0.2667');
+    expect(screen.getByText(/يبدو أن السعر معكوس/)).toBeTruthy();
+    change('سعر الصرف', '3.76');
+    expect(screen.queryByText(/يبدو أن السعر معكوس/)).toBeNull();
+    click('حفظ كمسودة');
+    await waitFor(() =>
+      expect(sent('POST', '/v1/purchases/invoices')?.body).toMatchObject({
+        currency: 'USD',
+        fxRate: '3.76',
+        lines: [{ itemId: 'i1', qty: '10', unitPrice: '5', taxCodeId: 't1' }],
+      }),
+    );
+  });
+
+  const DRAFT = {
+    id: 'p1',
+    number: null,
+    supplierRef: 'INV-9',
+    status: 'draft',
+    date: '2026-12-01',
+    dueDate: '2026-12-31',
+    supplierId: 's1',
+    warehouseId: 'w1',
+    orderId: null,
+    memo: null,
+    currency: 'USD',
+    fxRate: '3.75',
+    netTotal: '187.5',
+    taxTotal: '28.13',
+    total: '215.63',
+    fxNetTotal: '50',
+    fxTaxTotal: '7.5',
+    fxTotal: '57.5',
+    lines: [
+      {
+        lineNo: 1,
+        itemId: 'i1',
+        description: null,
+        qty: '10',
+        unitPrice: '18.75',
+        discount: '0',
+        taxCodeId: 't1',
+        taxRate: '15',
+        net: '187.5',
+        tax: '28.13',
+        fxUnitPrice: '5',
+        fxDiscount: '0',
+        fxNet: '50',
+        fxTax: '7.5',
+        lotCode: null,
+        expiryDate: null,
+        orderLineId: null,
+        receiptLineId: null,
+      },
+    ],
+  };
+
+  it('keeps a foreign draft foreign when edited, and can turn it back', async () => {
+    nav.params = new URLSearchParams('id=p1');
+    replies['GET /v1/purchases/invoices/p1'] = ok(DRAFT);
+    replies['PUT /v1/purchases/invoices/p1'] = ok({ id: 'p1' });
+    mount(<InvoicesPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'تعديل' }));
+    const price = (await screen.findByLabelText('سعر الوحدة، السطر 1')) as HTMLInputElement;
+    expect(price.value).toBe('5');
+    click('حفظ كمسودة');
+    await waitFor(() =>
+      expect(sent('PUT', '/v1/purchases/invoices/p1')?.body).toMatchObject({
+        currency: 'USD',
+        fxRate: '3.75',
+        lines: [{ unitPrice: '5' }],
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'تعديل' }));
+    await screen.findByLabelText('عملة الفاتورة');
+    calls = [];
+    change('عملة الفاتورة', '');
+    click('حفظ كمسودة');
+    await waitFor(() => expect(sent('PUT', '/v1/purchases/invoices/p1')).toBeTruthy());
+    const body = sent('PUT', '/v1/purchases/invoices/p1')!.body as Record<string, unknown>;
+    expect(body.currency).toBeNull();
+    expect(body).not.toHaveProperty('fxRate');
+  });
+
+  it('shows the foreign amounts with the rate and the base totals', async () => {
+    nav.params = new URLSearchParams('id=p1');
+    replies['GET /v1/purchases/invoices/p1'] = ok({ ...DRAFT, status: 'posted', number: 'P-1' });
+    mount(<InvoicesPage />);
+    // On the screen, and on the printed paper.
+    await waitFor(() =>
+      expect(screen.getAllByText(/سعر الصرف: 1 USD = 3.75 SAR/).length).toBeGreaterThan(1),
+    );
+    expect(screen.getAllByText(/الإجمالي 215.63/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('57.50').length).toBeGreaterThan(0);
+    expect(screen.getByRole('link', { name: 'إرجاع أصناف' })).toBeTruthy();
+  });
+
+  it('pays foreign invoices, showing the loss and asking again when it is large', async () => {
+    replies['GET /v1/purchases/suppliers?limit=200'] = ok([SUPPLIER]);
+    replies['GET /v1/purchases/payments?limit=200'] = ok([]);
+    replies['GET /v1/branches'] = ok([{ id: 'b1', nameAr: 'فرع', isActive: true }]);
+    replies['GET /v1/accounting/accounts'] = ok([account('cash', 'asset')]);
+    replies['GET /v1/purchases/payments/open-invoices?supplierId=s1'] = ok([
+      {
+        id: 'p1',
+        number: 'PINV-1',
+        dueDate: '2026-12-01',
+        open: '215.63',
+        currency: 'USD',
+        fxOpen: '57.5',
+      },
+    ]);
+    replies['POST /v1/purchases/payments'] = ok({ id: 'x', number: 'PAY-1' }, 201);
+    mount(<PaymentsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'سند صرف جديد' }));
+    await screen.findByLabelText('المورد');
+    change('المورد', 's1');
+    change('حساب الصندوق أو البنك', 'cash');
+    change('التاريخ', '2026-12-05');
+    await screen.findByLabelText('المبلغ المسدد للفاتورة PINV-1');
+    change('المبلغ المصروف بعملة الشركة (SAR)', '230');
+    change('المبلغ المسدد للفاتورة PINV-1', '57.5');
+    expect(screen.getByText(/خسارة فرق صرف 14.37/)).toBeTruthy();
+    click('ترحيل السند');
+    const confirm = screen.getByRole('button', { name: 'تأكيد الصرف والترحيل' });
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox'));
+    click('تأكيد الصرف والترحيل');
+    expect(await screen.findByText('رُحّل سند الصرف برقم PAY-1.')).toBeTruthy();
+    expect(sent('POST', '/v1/purchases/payments')?.body).toMatchObject({
+      amount: '230',
+      currency: 'USD',
+      fxAmount: '57.5',
+      allocations: [{ invoiceId: 'p1', fxAmount: '57.5' }],
+    });
+  });
+
+  it('returns goods of a foreign invoice in its currency', async () => {
+    nav.params = new URLSearchParams('invoice=p1');
+    replies['GET /v1/purchases/returns?limit=200'] = ok([]);
+    replies['GET /v1/purchases/invoices?status=posted&limit=200'] = ok([
+      { ...DRAFT, status: 'posted', number: 'P-1' },
+    ]);
+    replies['GET /v1/purchases/invoices/p1'] = ok({ ...DRAFT, status: 'posted', number: 'P-1' });
+    replies['GET /v1/purchases/returns?invoiceId=p1&limit=200'] = ok([]);
+    mount(<ReturnsPage />);
+    fireEvent.change(await screen.findByLabelText('الكمية المرتجعة، السطر 1'), {
+      target: { value: '5' },
+    });
+    expect(screen.getByText('28.75')).toBeTruthy();
+    expect(screen.getByText(/بسعر الفاتورة \(3.75\): 107.82/)).toBeTruthy();
+  });
+});

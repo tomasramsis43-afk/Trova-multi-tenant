@@ -124,7 +124,14 @@ function Returns() {
                     </td>
                     <td className="t-num">{formatDate(r.date)}</td>
                     <td>{names.get(r.supplierId) ?? ''}</td>
-                    <td className="n t-num">{money(r.total, currency)}</td>
+                    <td className="n t-num">
+                      {money(r.total, currency)}
+                      {r.currency ? (
+                        <span className="t-sub">
+                          {money(r.fxTotal!, r.currency)} {r.currency}
+                        </span>
+                      ) : null}
+                    </td>
                     <td>
                       <StatusBadge status={r.status} />
                     </td>
@@ -210,6 +217,7 @@ function ReturnEditor({
   }, invoiceId);
 
   const src = source.data?.invoice.id === invoiceId ? source.data : null;
+  const fx = src?.invoice.currency ?? null;
   const rows = (src?.invoice.lines ?? []).map((l) => {
     const before = src!.returned.get(l.lineNo) ?? '0';
     const remaining = sub(l.qty, before);
@@ -222,12 +230,16 @@ function ReturnEditor({
       ok,
       net: ok ? share(l.net, l.qty, before, qty, currency) : '0',
       tax: ok ? share(l.tax, l.qty, before, qty, currency) : '0',
+      fxNet: ok && fx ? share(l.fxNet!, l.qty, before, qty, fx) : '0',
+      fxTax: ok && fx ? share(l.fxTax!, l.qty, before, qty, fx) : '0',
     };
   });
   const chosen = rows.filter((r) => r.qty);
   const netTotal = add('0', ...chosen.map((r) => r.net));
   const taxTotal = add('0', ...chosen.map((r) => r.tax));
   const total = add(netTotal, taxTotal);
+  const fxNetTotal = add('0', ...chosen.map((r) => r.fxNet));
+  const fxTaxTotal = add('0', ...chosen.map((r) => r.fxTax));
   const valid =
     !!src &&
     !!date &&
@@ -285,6 +297,7 @@ function ReturnEditor({
               {lookups.data.invoices.map((i) => (
                 <option key={i.id} value={i.id}>
                   {i.number} · {i.supplierRef}
+                  {i.currency ? ` · ${i.currency}` : ''}
                 </option>
               ))}
             </SelectField>
@@ -343,10 +356,23 @@ function ReturnEditor({
                   </tbody>
                 </table>
               </div>
-              <p role="status">
-                الصافي {money(netTotal, currency)} · الضريبة {money(taxTotal, currency)} · الإجمالي{' '}
-                <b className="t-num">{money(total, currency)}</b>
-              </p>
+              {fx ? (
+                <>
+                  <p role="status">
+                    الصافي {money(fxNetTotal, fx)} · الضريبة {money(fxTaxTotal, fx)} · الإجمالي{' '}
+                    <b className="t-num">{money(add(fxNetTotal, fxTaxTotal), fx)}</b> {fx}
+                  </p>
+                  <p className="t-muted">
+                    بعملة الشركة بسعر الفاتورة ({src.invoice.fxRate}): {money(total, currency)}{' '}
+                    {currency}
+                  </p>
+                </>
+              ) : (
+                <p role="status">
+                  الصافي {money(netTotal, currency)} · الضريبة {money(taxTotal, currency)} ·
+                  الإجمالي <b className="t-num">{money(total, currency)}</b>
+                </p>
+              )}
             </>
           )}
         </>
@@ -374,6 +400,8 @@ function ReturnView({
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const d = doc.data;
+  const fx = d?.currency ?? null;
+  const written = fx ?? currency;
 
   async function run(action: 'post' | 'delete') {
     setBusy(true);
@@ -473,16 +501,22 @@ function ReturnView({
                   <tr key={l.lineNo}>
                     <td className="t-num">{l.invoiceLineNo}</td>
                     <td className="n t-num">{l.qty}</td>
-                    <td className="n t-num">{money(l.net, currency)}</td>
-                    <td className="n t-num">{money(l.tax, currency)}</td>
+                    <td className="n t-num">{money(fx ? l.fxNet! : l.net, written)}</td>
+                    <td className="n t-num">{money(fx ? l.fxTax! : l.tax, written)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           <p>
-            الإجمالي <b className="t-num">{money(d.total, currency)}</b>
+            الإجمالي <b className="t-num">{money(fx ? d.fxTotal! : d.total, written)}</b>
+            {fx ? ` ${fx}` : ''}
           </p>
+          {fx ? (
+            <p className="t-muted">
+              بسعر الفاتورة 1 {fx} = {d.fxRate} {currency}: {money(d.total, currency)} {currency}
+            </p>
+          ) : null}
         </>
       )}
     </Dialog>

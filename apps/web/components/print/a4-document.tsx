@@ -1,10 +1,10 @@
 'use client';
 
-import { add, isZero } from '@trova/money';
+import { add, currencyDecimals, isZero } from '@trova/money';
 import QRCode from 'qrcode';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api } from '../../lib/api';
-import { formatDate } from '../../lib/format';
+import { formatAmount, formatDate } from '../../lib/format';
 import { useSession } from '../../lib/session';
 import { qtyText, useMoney } from '../sales/common';
 import { PrintPortal } from './print-portal';
@@ -105,6 +105,8 @@ export interface A4DocumentProps {
   notes: (string | null | undefined)[];
   /** Who the other side is; the buyer of a sale unless said otherwise. */
   partyLabel?: string;
+  /** Of the amounts, when the document is in another currency than the company's. */
+  currency?: string;
   /** Replaces the lines and totals, for a paper that is not a list of goods. */
   body?: ReactNode;
 }
@@ -113,7 +115,11 @@ export interface A4DocumentProps {
 export function A4Document(doc: A4DocumentProps) {
   const seller = useSeller();
   const qr = useQr(doc.qr);
-  const { money, currency } = useMoney();
+  const base = useMoney();
+  const currency = doc.currency ?? base.currency;
+  const money = doc.currency
+    ? (v: string) => formatAmount(v, currencyDecimals(doc.currency!))
+    : base.money;
   const buyerAddress = doc.customer ? addressLine(doc.customer) || doc.customer.address : null;
   const discounts = doc.lines.some((l) => l.discount && !isZero(l.discount));
   const prices = doc.lines.some((l) => l.unitPrice !== null);

@@ -30,7 +30,10 @@ export function PurchasePaper({
   lines,
   totals,
   notes,
+  currency,
 }: {
+  /** Of the lines and totals, when it is not the company's. */
+  currency?: string;
   title: string;
   number: string | null;
   warning: string | null;
@@ -61,6 +64,7 @@ export function PurchasePaper({
       }))}
       totals={totals}
       notes={notes}
+      currency={currency}
     />
   );
 }
