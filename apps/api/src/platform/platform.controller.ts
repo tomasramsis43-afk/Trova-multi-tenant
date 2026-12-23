@@ -216,7 +216,6 @@ export class PlatformController {
     });
   }
 
-  /** Every subscription change staff made, newest first. */
   /** The background queue by name: counts only, never what a job holds. */
   @Get('health')
   health(@Req() req: AuthedRequest) {
@@ -234,6 +233,7 @@ export class PlatformController {
     });
   }
 
+  /** Every subscription change staff made, newest first. */
   @Get('events')
   events(
     @Req() req: AuthedRequest,

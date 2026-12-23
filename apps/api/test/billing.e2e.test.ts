@@ -361,9 +361,18 @@ describe('owner panel', () => {
     );
     const rows = (await get(admin, '/v1/platform/health').expect(200)).body;
     const row = rows.find((r: { queue: string }) => r.queue === 'test.health');
-    expect(row).toMatchObject({ dead: 1 });
+    expect(row).toMatchObject({ dead: 1, waiting: 1, late: 1 });
+    expect(row.oldestLate).not.toBeNull();
     expect(Object.keys(row).sort()).toEqual(['dead', 'late', 'oldestLate', 'queue', 'waiting']);
     await get(o.s, '/v1/platform/health').expect(404);
+    // The function itself gives nothing without the panel's context.
+    const direct = new pg.Client({ connectionString: db.appUrl });
+    await direct.connect();
+    try {
+      expect((await direct.query('SELECT * FROM platform_job_health()')).rows).toEqual([]);
+    } finally {
+      await direct.end();
+    }
   });
 
   it('logs every change with the staff member who made it, for staff only', async () => {
