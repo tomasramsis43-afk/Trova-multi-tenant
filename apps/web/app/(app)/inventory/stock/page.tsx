@@ -152,6 +152,11 @@ function Valuation() {
 }
 
 export default function StockPage() {
+  const { access } = useSession();
+  // The valuation is the whole company's stock against the ledger.
+  const tabs = TABS.filter(
+    ([value]) => value !== 'valuation' || !access.branchOnly?.includes('inventory.stock.view'),
+  );
   const [tab, setTab] = useState<Tab>('balances');
   const [itemId, setItemId] = useState('');
   const [warehouseId, setWarehouseId] = useState('');
@@ -192,7 +197,7 @@ export default function StockPage() {
             aria-label={tr('التقرير')}
             style={{ flexWrap: 'wrap' }}
           >
-            {TABS.map(([value, text]) => (
+            {tabs.map(([value, text]) => (
               <button
                 key={value}
                 type="button"

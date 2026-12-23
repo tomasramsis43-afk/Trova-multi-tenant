@@ -15,6 +15,8 @@ import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { DateOnly, fmt, toDate } from '../accounting/dates.js';
 import { SessionGuard } from '../auth/session.guard.js';
+import { requireOwn, requireWarehouse, warehouseIds } from '../authz/branch-docs.js';
+import { BranchScoped, branchScope } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -23,6 +25,7 @@ import {
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { requireOffset } from './offset-accounts.js';
 import { StockCountService } from './stock-count.service.js';
 
 const StartBody = z.strictObject({
@@ -69,9 +72,12 @@ export class StockCountsController {
 
   @Get()
   @RequirePermission('inventory.counts.view')
+  @BranchScoped()
   async list(@Req() req: AuthzRequest) {
-    const rows = await this.inTenant(req, (tx) =>
+    const scope = branchScope(req);
+    const rows = await this.inTenant(req, async (tx) =>
       tx.stockCount.findMany({
+        where: { warehouseId: { in: await warehouseIds(tx, scope) } },
         select: { id: true, warehouseId: true, date: true, status: true, adjustmentId: true },
         orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
         take: 100,
@@ -82,10 +88,12 @@ export class StockCountsController {
 
   @Get(':id')
   @RequirePermission('inventory.counts.view')
+  @BranchScoped()
   async one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    const c = await this.inTenant(req, (tx) =>
-      tx.stockCount.findUnique({
-        where: { id },
+    const scope = branchScope(req);
+    const c = await this.inTenant(req, async (tx) =>
+      tx.stockCount.findFirst({
+        where: { id, AND: { warehouseId: { in: await warehouseIds(tx, scope) } } },
         select: {
           id: true,
           warehouseId: true,
@@ -124,40 +132,56 @@ export class StockCountsController {
   @Post()
   @HttpCode(201)
   @RequirePermission('inventory.counts.manage')
+  @BranchScoped()
   async start(
     @Req() req: AuthzRequest,
     @Body(new ZodPipe(StartBody)) body: z.infer<typeof StartBody>,
   ) {
-    return this.inTenant(req, (tx) =>
-      this.counts.start(tx, this.ctx(req), { ...body, date: toDate(body.date) }),
-    );
+    const scope = branchScope(req);
+    return this.inTenant(req, async (tx) => {
+      await requireWarehouse(tx, scope, body.warehouseId);
+      await requireOffset(tx, scope, body.offsetAccountId);
+      return this.counts.start(tx, this.ctx(req), { ...body, date: toDate(body.date) });
+    });
   }
 
   @Put(':id/lines')
   @HttpCode(204)
   @RequirePermission('inventory.counts.manage')
+  @BranchScoped()
   async record(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(LinesBody)) body: z.infer<typeof LinesBody>,
   ): Promise<void> {
-    await this.inTenant(req, (tx) => this.counts.record(tx, this.ctx(req), id, body.lines));
+    await this.inTenant(req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'stock_counts', id, 'COUNT_NOT_FOUND');
+      await this.counts.record(tx, this.ctx(req), id, body.lines);
+    });
   }
 
   @Post(':id/complete')
   @HttpCode(200)
   @RequirePermission('inventory.counts.manage')
+  @BranchScoped()
   async complete(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    return this.inTenant(req, (tx) => this.counts.complete(tx, this.ctx(req), id));
+    return this.inTenant(req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'stock_counts', id, 'COUNT_NOT_FOUND');
+      return this.counts.complete(tx, this.ctx(req), id);
+    });
   }
 
   @Post(':id/cancel')
   @HttpCode(204)
   @RequirePermission('inventory.counts.manage')
+  @BranchScoped()
   async cancel(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<void> {
-    await this.inTenant(req, (tx) => this.counts.cancel(tx, id));
+    await this.inTenant(req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'stock_counts', id, 'COUNT_NOT_FOUND');
+      await this.counts.cancel(tx, id);
+    });
   }
 }

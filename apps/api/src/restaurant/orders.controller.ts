@@ -6,6 +6,7 @@ import {
   ForbiddenException,
   Get,
   HttpCode,
+  NotFoundException,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -18,7 +19,8 @@ import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { DateOnly } from '../accounting/dates.js';
 import { SessionGuard } from '../auth/session.guard.js';
-import { AuthzService } from '../authz/authz.service.js';
+import { requireOwn } from '../authz/branch-docs.js';
+import { BranchScoped, branchScope, inBranchScope, scopeFor } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -103,37 +105,66 @@ export class OrdersController {
     return inTenant(this.prisma, req, fn);
   }
 
+  /** `run` on one order, which must be of a branch within reach. */
+  private onOrder<T>(req: AuthzRequest, id: string, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
+    return this.run(req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'restaurant_orders', id, 'ORDER_NOT_FOUND');
+      return fn(tx);
+    });
+  }
+
+  private requireBranch(req: AuthzRequest, branchId: string): void {
+    if (!inBranchScope(branchScope(req), branchId)) {
+      throw new NotFoundException({ code: 'BRANCH_NOT_FOUND' });
+    }
+  }
+
   @Get('floor')
   @RequirePermission('restaurant.orders.view')
+  @BranchScoped()
   floor(@Req() req: AuthzRequest, @Query(new ZodPipe(FloorQuery)) q: z.infer<typeof FloorQuery>) {
+    this.requireBranch(req, q.branchId);
     return this.run(req, (tx) => this.orders.floor(tx, ctxOf(req), q.branchId));
   }
 
   @Get('orders')
   @RequirePermission('restaurant.orders.view')
+  @BranchScoped()
   list(@Req() req: AuthzRequest, @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>) {
+    this.requireBranch(req, q.branchId);
     return this.run(req, (tx) => this.orders.list(tx, ctxOf(req), q));
   }
 
   @Get('orders/:id')
   @RequirePermission('restaurant.orders.view')
+  @BranchScoped()
   detail(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    return this.run(req, (tx) => this.orders.detail(tx, ctxOf(req), id));
+    return this.run(req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'restaurant_orders', id, 'ORDER_NOT_FOUND', false);
+      return this.orders.detail(tx, ctxOf(req), id);
+    });
   }
 
   @Post('orders')
   @HttpCode(201)
   @RequirePermission('restaurant.orders.manage')
+  @BranchScoped()
   async create(
     @Req() req: AuthzRequest,
     @Body(new ZodPipe(OrderBody)) body: z.infer<typeof OrderBody>,
   ) {
+    this.requireBranch(req, body.branchId);
     try {
-      return await this.run(req, (tx) => this.orders.create(tx, ctxOf(req), body));
+      // The same id answers again: never with an order of another branch.
+      return await this.run(req, async (tx) => {
+        await this.ownId(tx, req, body.id);
+        return this.orders.create(tx, ctxOf(req), body);
+      });
     } catch (err) {
       if (!isDuplicate(err)) throw err;
       // Lost a race: to the same request, to another order on the table, or the id is taken.
       return this.run(req, async (tx) => {
+        await this.ownId(tx, req, body.id);
         const existing = await this.orders.created(tx, body.id);
         if (existing) return existing;
         const busy =
@@ -144,15 +175,28 @@ export class OrdersController {
     }
   }
 
+  private async ownId(tx: TenantTx, req: AuthzRequest, id: string): Promise<void> {
+    const scope = branchScope(req);
+    if (scope.kind === 'company') return;
+    const found = await tx.restaurantOrder.findUnique({
+      where: { id },
+      select: { branchId: true },
+    });
+    if (found && !inBranchScope(scope, found.branchId)) {
+      throw new ConflictException({ code: 'ORDER_ID_REUSED' });
+    }
+  }
+
   @Patch('orders/:id')
   @RequirePermission('restaurant.orders.manage')
+  @BranchScoped()
   async update(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(OrderPatch)) body: z.infer<typeof OrderPatch>,
   ) {
     try {
-      await this.run(req, (tx) => this.orders.update(tx, id, body));
+      await this.onOrder(req, id, (tx) => this.orders.update(tx, id, body));
     } catch (err) {
       if (isDuplicate(err)) throw new ConflictException({ code: 'TABLE_BUSY' });
       throw err;
@@ -163,13 +207,16 @@ export class OrdersController {
   @Post('orders/:id/lines')
   @HttpCode(201)
   @RequirePermission('restaurant.orders.manage')
+  @BranchScoped()
   async addLines(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(LinesBody)) body: z.infer<typeof LinesBody>,
   ) {
     try {
-      return await this.run(req, (tx) => this.orders.addLines(tx, ctxOf(req), id, body.lines));
+      return await this.onOrder(req, id, (tx) =>
+        this.orders.addLines(tx, ctxOf(req), id, body.lines),
+      );
     } catch (err) {
       if (isDuplicate(err)) throw new ConflictException({ code: 'LINE_ID_REUSED' });
       throw err;
@@ -178,55 +225,60 @@ export class OrdersController {
 
   @Patch('orders/:id/lines/:lineId')
   @RequirePermission('restaurant.orders.manage')
+  @BranchScoped()
   async updateLine(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Param('lineId', new ParseUUIDPipe()) lineId: string,
     @Body(new ZodPipe(LinePatch)) body: z.infer<typeof LinePatch>,
   ) {
-    await this.run(req, (tx) => this.orders.updateLine(tx, id, lineId, body));
+    await this.onOrder(req, id, (tx) => this.orders.updateLine(tx, id, lineId, body));
     return { id: lineId };
   }
 
   @Delete('orders/:id/lines/:lineId')
   @HttpCode(204)
   @RequirePermission('restaurant.orders.manage')
+  @BranchScoped()
   async removeLine(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Param('lineId', new ParseUUIDPipe()) lineId: string,
   ): Promise<void> {
-    await this.run(req, (tx) => this.orders.removeLine(tx, id, lineId));
+    await this.onOrder(req, id, (tx) => this.orders.removeLine(tx, id, lineId));
   }
 
   @Post('orders/:id/send')
   @HttpCode(200)
   @RequirePermission('restaurant.orders.manage')
+  @BranchScoped()
   send(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    return this.run(req, (tx) => this.orders.send(tx, id));
+    return this.onOrder(req, id, (tx) => this.orders.send(tx, id));
   }
 
   @Post('orders/:id/lines/served')
   @HttpCode(200)
   @RequirePermission('restaurant.orders.manage')
+  @BranchScoped()
   served(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(ServedBody)) body: z.infer<typeof ServedBody>,
   ) {
-    return this.run(req, (tx) => this.orders.served(tx, id, body.lineIds));
+    return this.onOrder(req, id, (tx) => this.orders.served(tx, id, body.lineIds));
   }
 
   @Post('orders/:id/lines/:lineId/void')
   @HttpCode(200)
   @RequirePermission('restaurant.orders.void')
+  @BranchScoped()
   async voidLine(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Param('lineId', new ParseUUIDPipe()) lineId: string,
     @Body(new ZodPipe(VoidBody)) body: z.infer<typeof VoidBody>,
   ) {
-    await this.run(req, (tx) =>
+    await this.onOrder(req, id, (tx) =>
       this.orders.voidLine(tx, ctxOf(req), id, lineId, body.qty, body.reason),
     );
     return { id: lineId };
@@ -235,18 +287,27 @@ export class OrdersController {
   @Post('orders/:id/cancel')
   @HttpCode(200)
   @RequirePermission('restaurant.orders.manage')
+  @BranchScoped()
   async cancel(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(CancelBody)) body: z.infer<typeof CancelBody>,
   ) {
-    const needVoid = () => {
-      const permission = 'restaurant.orders.void';
-      if (!AuthzService.allows(req.grants!, permission)) {
-        throw new ForbiddenException({ code: 'PERMISSION_DENIED', permission });
-      }
-    };
-    await this.run(req, (tx) => this.orders.cancel(tx, ctxOf(req), id, body.reason, needVoid));
+    const permission = 'restaurant.orders.void';
+    const voids = scopeFor(req.grants!, permission);
+    await this.onOrder(req, id, async (tx) => {
+      // The right to take back what was sent, in the branch of this order.
+      const order = await tx.restaurantOrder.findUnique({
+        where: { id },
+        select: { branchId: true },
+      });
+      const needVoid = () => {
+        if (!order || !inBranchScope(voids, order.branchId)) {
+          throw new ForbiddenException({ code: 'PERMISSION_DENIED', permission });
+        }
+      };
+      await this.orders.cancel(tx, ctxOf(req), id, body.reason, needVoid);
+    });
     return { id };
   }
 }

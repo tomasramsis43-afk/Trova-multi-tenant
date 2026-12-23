@@ -30,7 +30,10 @@ export default function AdjustmentPage() {
   const { access } = useSession();
   const doc = useLoad<Adjustment>(`/v1/inventory/adjustments/${id}`);
   const warehouses = useLoad<Warehouse[]>('/v1/inventory/warehouses');
-  const accounts = useLoad<Account[]>('/v1/accounting/accounts');
+  // Only a server that does not send the account with the document needs the chart.
+  const accounts = useLoad<Account[]>(
+    doc.data && doc.data.offsetAccount === undefined ? '/v1/accounting/accounts' : null,
+  );
   const { byId } = useItems();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -77,7 +80,7 @@ export default function AdjustmentPage() {
 
   const st = ADJ_STATUS[d.status];
   const wh = warehouses.data?.find((w) => w.id === d.warehouseId);
-  const account = accounts.data?.find((a) => a.id === d.offsetAccountId);
+  const account = d.offsetAccount ?? accounts.data?.find((a) => a.id === d.offsetAccountId);
   const draft = d.status === 'draft';
 
   return (

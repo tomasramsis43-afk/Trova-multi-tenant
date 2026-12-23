@@ -9,6 +9,7 @@ export interface Adjustment {
   date: string;
   warehouseId: string;
   offsetAccountId: string;
+  offsetAccount?: { code: string; nameAr: string; nameEn: string } | null;
   memo: string | null;
   journalEntryId: string | null;
   postedAt: string | null;

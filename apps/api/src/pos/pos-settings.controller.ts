@@ -17,6 +17,7 @@ import {
 import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { SessionGuard } from '../auth/session.guard.js';
+import { BranchShared } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -90,6 +91,7 @@ export class PosSettingsController {
 
   @Get('payment-methods')
   @RequirePermission('pos.devices.manage')
+  @BranchShared()
   methods(@Req() req: AuthzRequest) {
     return this.inTenant(req, (tx) =>
       tx.posPaymentMethod.findMany({
@@ -140,6 +142,7 @@ export class PosSettingsController {
 
   @Get('settings')
   @RequirePermission('pos.devices.manage')
+  @BranchShared()
   settings(@Req() req: AuthzRequest) {
     return this.inTenant(req, async (tx) => {
       const s = await tx.posSettings.findUnique({ where: { tenantId: req.auth!.tenantId! } });

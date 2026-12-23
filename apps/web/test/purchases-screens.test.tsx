@@ -18,6 +18,7 @@ import ReceiptsPage from '../app/(app)/purchases/receipts/page';
 import RequestsPage from '../app/(app)/purchases/requests/page';
 import ReturnsPage from '../app/(app)/purchases/returns/page';
 import SuppliersPage from '../app/(app)/purchases/suppliers/page';
+import { HeldPaymentDialog } from '../components/purchases/held-payment';
 import { lineAmounts } from '../components/purchases/invoice-editor';
 import { share } from '../components/purchases/return-preview';
 import { SessionProvider } from '../lib/session';
@@ -228,6 +229,22 @@ describe('purchase invoices', () => {
 });
 
 describe('supplier payments', () => {
+  it('says when a held payment reaches an invoice of another branch', async () => {
+    replies['GET /v1/purchases/payments/pending/h1'] = ok({
+      amount: '10',
+      date: '2027-01-12',
+      supplierName: 'S',
+      branchName: 'A',
+      accountName: '1101',
+      reference: null,
+      memo: null,
+      requestedBy: 'a@b.co',
+      allocations: [{ number: null, amount: '10' }],
+    });
+    mount(<HeldPaymentDialog id="h1" onClose={() => {}} />);
+    expect(await screen.findByText(/^في فرع آخر: /)).toBeTruthy();
+  });
+
   it('spreads the amount over open invoices and posts after a second click', async () => {
     replies['GET /v1/purchases/suppliers?limit=200'] = ok([SUPPLIER]);
     replies['GET /v1/purchases/payments?limit=200'] = ok([]);

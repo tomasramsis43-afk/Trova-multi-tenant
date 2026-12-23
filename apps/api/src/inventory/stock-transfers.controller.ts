@@ -1,9 +1,21 @@
-import { Body, Controller, Get, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  ConflictException,
+  Controller,
+  Get,
+  HttpCode,
+  NotFoundException,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { z } from 'zod';
 import { add } from '@trova/money';
 import { DateOnly, toDate } from '../accounting/dates.js';
 import { JournalService } from '../accounting/journal.service.js';
 import { SessionGuard } from '../auth/session.guard.js';
+import { requireWarehouse, warehouseIds } from '../authz/branch-docs.js';
+import { BranchScoped, branchScope } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -49,14 +61,19 @@ export class StockTransfersController {
     private readonly journal: JournalService,
   ) {}
 
-  /** The latest transfers, read back from the moves they made. */
+  /**
+   * The latest transfers, read back from the moves they made. A branch user sees those between
+   * two warehouses of their branches.
+   */
   @Get()
   @RequirePermission('inventory.stock.view')
+  @BranchScoped()
   async list(@Req() req: AuthzRequest) {
     const ctx = { tenantId: req.auth!.tenantId!, userId: req.auth!.userId };
-    return this.prisma.forContext(
-      ctx,
-      (tx) => tx.$queryRaw<
+    const scope = branchScope(req);
+    return this.prisma.forContext(ctx, async (tx) => {
+      const own = (await warehouseIds(tx, scope)) ?? null;
+      return tx.$queryRaw<
         {
           id: string;
           date: string;
@@ -76,21 +93,38 @@ export class StockTransfersController {
           FROM stock_moves
          WHERE source_type = 'stock_transfer' AND kind IN ('transfer_out', 'transfer_in')
          GROUP BY source_id
+        HAVING ${own}::uuid[] IS NULL OR bool_and(warehouse_id = ANY (${own}::uuid[]))
          ORDER BY min(date) DESC, min(created_at) DESC
-         LIMIT 50`,
-    );
+         LIMIT 50`;
+    });
   }
 
   @Post()
   @HttpCode(200)
   @RequirePermission('inventory.transfers.create')
+  @BranchScoped()
   async create(
     @Req() req: AuthzRequest,
     @Body(new ZodPipe(TransferBody)) body: z.infer<typeof TransferBody>,
   ) {
     const ctx = { tenantId: req.auth!.tenantId!, userId: req.auth!.userId };
+    const scope = branchScope(req);
     // One transaction: every line moves or none does.
     return this.prisma.forContext(ctx, async (tx) => {
+      // Both ends must be within reach: a transfer takes from one and adds to the other.
+      const missing = (b: object) => new NotFoundException(b);
+      await requireWarehouse(tx, scope, body.fromWarehouseId, missing);
+      await requireWarehouse(tx, scope, body.toWarehouseId, missing);
+      const own = await warehouseIds(tx, scope);
+      // A repeated id is answered with what it moved: never another branch's transfer.
+      if (
+        own &&
+        (await tx.stockMove.count({
+          where: { sourceType: 'stock_transfer', sourceId: body.id, warehouseId: { notIn: own } },
+        }))
+      ) {
+        throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
+      }
       // Lines are locked in item order so two transfers cannot deadlock each other.
       const lines = body.lines
         .map((l, i) => ({ ...l, lineNo: i + 1 }))

@@ -16,7 +16,7 @@ import {
   SIGNED_QTY_RE,
   useItems,
   useLoad,
-  type Account,
+  useOffsetAccounts,
   type Item,
   type Warehouse,
   inventoryMessage,
@@ -69,7 +69,7 @@ function Editor() {
   const [projectId, setProjectId] = useState<string | null>(draftId ? null : params.get('project'));
   const [project, setProject] = useState<ProjectRef | null>(null);
   const warehouses = useLoad<Warehouse[]>('/v1/inventory/warehouses');
-  const accounts = useLoad<Account[]>('/v1/accounting/accounts');
+  const accounts = useOffsetAccounts();
   const { items, byId, search, error: itemsError } = useItems();
   const [kind, setKind] = useState<Adjustment['kind']>('adjustment');
   const [warehouseId, setWarehouseId] = useState('');

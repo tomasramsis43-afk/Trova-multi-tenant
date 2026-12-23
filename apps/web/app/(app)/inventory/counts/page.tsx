@@ -10,7 +10,7 @@ import {
   offsetChoices,
   useItems,
   useLoad,
-  type Account,
+  useOffsetAccounts,
   type Warehouse,
   inventoryMessage,
 } from '../../../../components/inventory/common';
@@ -32,7 +32,7 @@ interface Row {
 
 function StartDialog({ warehouses, onClose }: { warehouses: Warehouse[]; onClose: () => void }) {
   const router = useRouter();
-  const accounts = useLoad<Account[]>('/v1/accounting/accounts');
+  const accounts = useOffsetAccounts();
   const { byId, search } = useItems();
   const [warehouseId, setWarehouseId] = useState('');
   const [date, setDate] = useState(today());

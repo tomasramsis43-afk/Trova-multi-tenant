@@ -10,7 +10,7 @@ import {
 import { StockSettings } from '../../../../components/inventory/settings';
 import { Alert, Dialog, Empty, Field, Loading, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
-import { can } from '../../../../lib/nav';
+import { can, canCompany } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { tr } from '../../../../lib/i18n';
 
@@ -25,7 +25,7 @@ const EMPTY = { branchId: '', code: '', nameAr: '', nameEn: '' };
 
 export default function WarehousesPage() {
   const { access } = useSession();
-  const manage = can(access, 'inventory.warehouses.manage');
+  const manage = canCompany(access, 'inventory.warehouses.manage');
   const list = useLoad<Warehouse[]>('/v1/inventory/warehouses');
   const branches = useLoad<Branch[]>('/v1/branches');
   const [dialog, setDialog] = useState<{ edit: Warehouse | null } | null>(null);

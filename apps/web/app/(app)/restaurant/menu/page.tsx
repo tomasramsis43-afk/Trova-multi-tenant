@@ -17,13 +17,13 @@ import { NameList } from '../../../../components/restaurant/name-list';
 import { OptionGroups } from '../../../../components/restaurant/option-groups';
 import { Alert, Loading } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
-import { can } from '../../../../lib/nav';
+import { canCompany } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { tr } from '../../../../lib/i18n';
 
 export default function RestaurantMenuPage() {
   const { access } = useSession();
-  const settings = can(access, 'restaurant.settings.manage');
+  const settings = canCompany(access, 'restaurant.settings.manage');
   const { branches, branchId, choose, error: branchError } = useBranch();
   const menu = useLive(() => api<Menu>(`${R}/menu?branchId=${branchId}`), branchId);
   const stations = useLive(() => api<Named[]>(`${R}/stations`), settings ? 'stations' : null);

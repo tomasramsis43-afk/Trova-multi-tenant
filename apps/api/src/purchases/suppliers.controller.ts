@@ -2,7 +2,6 @@ import {
   Body,
   ConflictException,
   Controller,
-  ForbiddenException,
   Get,
   HttpCode,
   NotFoundException,
@@ -17,9 +16,11 @@ import {
 import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { SessionGuard } from '../auth/session.guard.js';
+import { BranchShared } from '../authz/branch-scope.js';
 import { AuthzService } from '../authz/authz.service.js';
 import {
   PermissionGuard,
+  RequireAnyPermission,
   RequireModule,
   RequirePermission,
   type AuthzRequest,
@@ -102,16 +103,9 @@ export class SuppliersController {
 
   /** The codes a purchase line needs, for a role or company without the sales module. */
   @Get('tax-codes')
+  @RequireAnyPermission('purchases.invoices.view', 'purchases.orders.view')
+  @BranchShared()
   async taxCodes(@Req() req: AuthzRequest) {
-    if (
-      !AuthzService.allows(req.grants!, 'purchases.invoices.view') &&
-      !AuthzService.allows(req.grants!, 'purchases.orders.view')
-    ) {
-      throw new ForbiddenException({
-        code: 'PERMISSION_DENIED',
-        permission: 'purchases.invoices.view',
-      });
-    }
     const rows = await this.inTenant(req, (tx) =>
       tx.taxCode.findMany({
         select: {
@@ -131,6 +125,7 @@ export class SuppliersController {
 
   @Get('suppliers')
   @RequirePermission('purchases.suppliers.view')
+  @BranchShared()
   async suppliers(
     @Req() req: AuthzRequest,
     @Query(new ZodPipe(SuppliersQuery)) q: z.infer<typeof SuppliersQuery>,
@@ -153,7 +148,13 @@ export class SuppliersController {
         skip: q.offset,
       }),
     );
-    return rows;
+    // As with customers: a branch reader is not told how to reach a supplier by post or mail,
+    // which no purchase document shows. Whoever edits suppliers gets them, so that saving the
+    // form does not clear them.
+    const personal =
+      AuthzService.allows(req.grants!, 'purchases.suppliers.view') ||
+      AuthzService.allows(req.grants!, 'purchases.suppliers.manage');
+    return personal ? rows : rows.map((r) => ({ ...r, email: null, address: null }));
   }
 
   /** Built from orders, receipts, returns and quotes, so it needs the right to see orders. */

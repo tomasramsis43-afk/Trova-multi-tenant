@@ -85,6 +85,17 @@ export interface Account {
 export const offsetChoices = (accounts: Account[] | null) =>
   (accounts ?? []).filter((a) => a.isActive && a.isPostable && !a.controlKind);
 
+/** The accounts a stock document picks from, for users without the chart of accounts too. */
+export async function offsetAccountOptions(): Promise<Account[]> {
+  try {
+    const found = await api<{ accounts: Account[] }>('/v1/inventory/adjustments/options');
+    if (Array.isArray(found.accounts)) return found.accounts;
+  } catch {
+    // A server that has not been redeployed yet: the chart it came from.
+  }
+  return api<Account[]>('/v1/accounting/accounts');
+}
+
 export function ItemSelect({
   label,
   value,
@@ -140,6 +151,22 @@ export function useLoad<T>(path: string | null) {
     void load();
   }, [load, access.companyId]);
   return { data, error, reload: load };
+}
+
+export function useOffsetAccounts() {
+  const { access } = useSession();
+  const [data, setData] = useState<Account[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let stop = false;
+    offsetAccountOptions()
+      .then((found) => !stop && setData(found))
+      .catch((err: unknown) => !stop && setError(inventoryMessage(err)));
+    return () => {
+      stop = true;
+    };
+  }, [access.companyId]);
+  return { data, error };
 }
 
 /**

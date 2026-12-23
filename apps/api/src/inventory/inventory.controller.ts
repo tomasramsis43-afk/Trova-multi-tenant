@@ -19,6 +19,7 @@ import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { round } from '@trova/money';
 import { SessionGuard } from '../auth/session.guard.js';
+import { warehouseIds } from '../authz/branch-docs.js';
 import { BranchScoped, BranchShared, branchScope, branchWhere } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
@@ -135,6 +136,7 @@ export class InventoryController {
 
   @Get('settings')
   @RequirePermission('inventory.stock.view')
+  @BranchShared()
   async settings(@Req() req: AuthzRequest) {
     return this.inTenant(req, (tx) =>
       tx.tenant.findUniqueOrThrow({
@@ -402,6 +404,7 @@ export class InventoryController {
 
   @Get('items/:id/units')
   @RequirePermission('inventory.items.view')
+  @BranchShared()
   async units(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
     return this.inTenant(req, async (tx) => {
       if (!(await tx.item.findUnique({ where: { id }, select: { id: true } }))) {
@@ -453,13 +456,21 @@ export class InventoryController {
   /** Quantity and value on hand, one row per item and warehouse. */
   @Get('stock')
   @RequirePermission('inventory.stock.view')
+  @BranchScoped()
   async stock(
     @Req() req: AuthzRequest,
     @Query(new ZodPipe(StockQuery)) q: z.infer<typeof StockQuery>,
   ) {
+    const scope = branchScope(req);
     return this.inTenant(req, async (tx) => {
+      const own = await warehouseIds(tx, scope);
       const rows = await tx.stockBalance.findMany({
-        where: { itemId: q.itemId, warehouseId: q.warehouseId, NOT: { qty: 0 } },
+        where: {
+          itemId: q.itemId,
+          warehouseId: q.warehouseId,
+          NOT: { qty: 0 },
+          ...(own ? { AND: { warehouseId: { in: own } } } : {}),
+        },
         select: { itemId: true, warehouseId: true, qty: true, value: true },
         orderBy: [{ itemId: 'asc' }, { warehouseId: 'asc' }],
       });
@@ -481,34 +492,42 @@ export class InventoryController {
     return { total, ledger };
   }
 
-  /** Active items whose quantity across all warehouses is at or under the reorder level. */
+  /**
+   * Active items whose quantity across all warehouses is at or under the reorder level. For a
+   * branch user, across the warehouses of their branches.
+   */
   @Get('reports/low-stock')
   @RequirePermission('inventory.stock.view')
+  @BranchScoped()
   async lowStock(@Req() req: AuthzRequest) {
-    return this.inTenant(
-      req,
-      (tx) => tx.$queryRaw<{ itemId: string; sku: string; qty: string; reorderLevel: string }[]>`
+    const scope = branchScope(req);
+    return this.inTenant(req, async (tx) => {
+      const own = (await warehouseIds(tx, scope)) ?? null;
+      return tx.$queryRaw<{ itemId: string; sku: string; qty: string; reorderLevel: string }[]>`
         SELECT i.id AS "itemId", i.sku, COALESCE(sum(b.qty), 0)::text AS qty,
                i.reorder_level::text AS "reorderLevel"
           FROM items i
           LEFT JOIN stock_balances b ON b.tenant_id = i.tenant_id AND b.item_id = i.id
+           AND (${own}::uuid[] IS NULL OR b.warehouse_id = ANY (${own}::uuid[]))
          WHERE i.is_active AND i.is_stocked AND i.reorder_level IS NOT NULL
          GROUP BY i.id
         HAVING COALESCE(sum(b.qty), 0) <= i.reorder_level
-         ORDER BY i.sku`,
-    );
+         ORDER BY i.sku`;
+    });
   }
 
   /** Stock on hand that nothing has been sold or used from in the last `days` days. */
   @Get('reports/slow-moving')
   @RequirePermission('inventory.stock.view')
+  @BranchScoped()
   async slowMoving(
     @Req() req: AuthzRequest,
     @Query(new ZodPipe(SlowQuery)) q: z.infer<typeof SlowQuery>,
   ) {
-    return this.inTenant(
-      req,
-      (tx) => tx.$queryRaw<
+    const scope = branchScope(req);
+    return this.inTenant(req, async (tx) => {
+      const own = (await warehouseIds(tx, scope)) ?? null;
+      return tx.$queryRaw<
         {
           itemId: string;
           warehouseId: string;
@@ -525,25 +544,28 @@ export class InventoryController {
             ON m.tenant_id = b.tenant_id AND m.item_id = b.item_id
            AND m.warehouse_id = b.warehouse_id
          WHERE b.qty > 0
+           AND (${own}::uuid[] IS NULL OR b.warehouse_id = ANY (${own}::uuid[]))
          GROUP BY b.tenant_id, b.item_id, b.warehouse_id
         HAVING COALESCE(
                  max(m.date) FILTER (WHERE m.kind IN ('sale_issue', 'internal_use', 'production_out')),
                  min(m.date)
                ) < CURRENT_DATE - ${q.days}::int
-         ORDER BY b.value DESC`,
-    );
+         ORDER BY b.value DESC`;
+    });
   }
 
   /** Batches and serials on hand, first expiring first (FEFO). */
   @Get('lots')
   @RequirePermission('inventory.stock.view')
+  @BranchScoped()
   async lots(
     @Req() req: AuthzRequest,
     @Query(new ZodPipe(LotsQuery)) q: z.infer<typeof LotsQuery>,
   ) {
-    return this.inTenant(
-      req,
-      (tx) => tx.$queryRaw<
+    const scope = branchScope(req);
+    return this.inTenant(req, async (tx) => {
+      const own = (await warehouseIds(tx, scope)) ?? null;
+      return tx.$queryRaw<
         {
           itemId: string;
           warehouseId: string;
@@ -556,25 +578,33 @@ export class InventoryController {
                sum(qty)::text AS qty, max(expiry_date)::text AS "expiryDate"
           FROM stock_moves
          WHERE lot_code IS NOT NULL
+           AND (${own}::uuid[] IS NULL OR warehouse_id = ANY (${own}::uuid[]))
            AND (${q.itemId ?? null}::uuid IS NULL OR item_id = ${q.itemId ?? null}::uuid)
            AND (${q.warehouseId ?? null}::uuid IS NULL OR warehouse_id = ${q.warehouseId ?? null}::uuid)
          GROUP BY item_id, warehouse_id, lot_code
         HAVING sum(qty) > 0
            AND (${q.expiringWithinDays ?? null}::int IS NULL
                 OR max(expiry_date) <= CURRENT_DATE + ${q.expiringWithinDays ?? null}::int)
-         ORDER BY max(expiry_date) NULLS LAST, lot_code`,
-    );
+         ORDER BY max(expiry_date) NULLS LAST, lot_code`;
+    });
   }
 
   @Get('moves')
   @RequirePermission('inventory.stock.view')
+  @BranchScoped()
   async moves(
     @Req() req: AuthzRequest,
     @Query(new ZodPipe(MovesQuery)) q: z.infer<typeof MovesQuery>,
   ) {
+    const scope = branchScope(req);
     return this.inTenant(req, async (tx) => {
+      const own = await warehouseIds(tx, scope);
       const rows = await tx.stockMove.findMany({
-        where: { itemId: q.itemId, warehouseId: q.warehouseId },
+        where: {
+          itemId: q.itemId,
+          warehouseId: q.warehouseId,
+          ...(own ? { AND: { warehouseId: { in: own } } } : {}),
+        },
         select: {
           id: true,
           warehouseId: true,

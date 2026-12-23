@@ -18,7 +18,7 @@ import { Alert, Dialog, Empty, Field, Loading, SelectField } from '../../../../c
 import { UnitsDialog } from '../../../../components/inventory/units-dialog';
 import { api } from '../../../../lib/api';
 import { formatAmount } from '../../../../lib/format';
-import { can } from '../../../../lib/nav';
+import { canCompany } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
 import { tr } from '../../../../lib/i18n';
@@ -45,7 +45,7 @@ const EMPTY = {
 
 export default function ItemsPage() {
   const { access } = useSession();
-  const manage = can(access, 'inventory.items.manage');
+  const manage = canCompany(access, 'inventory.items.manage');
   const [input, setInput] = useState('');
   const [q, setQ] = useState('');
   const query = new URLSearchParams({ limit: '200' });

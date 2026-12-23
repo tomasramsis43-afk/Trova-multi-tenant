@@ -18,7 +18,14 @@ import type { TenantTx } from '@trova/db';
 import { add, mul, round } from '@trova/money';
 import { DateOnly, fmt, toDate } from '../accounting/dates.js';
 import { SessionGuard } from '../auth/session.guard.js';
-import { AuthzService } from '../authz/authz.service.js';
+import { requireOwn, requireWarehouse } from '../authz/branch-docs.js';
+import {
+  BranchScoped,
+  branchScope,
+  branchWhere,
+  inBranchScope,
+  scopeFor,
+} from '../authz/branch-scope.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -103,13 +110,19 @@ export class PurchaseRequestsController {
 
   @Get()
   @RequirePermission('purchases.requests.view')
+  @BranchScoped()
   async list(
     @Req() req: AuthzRequest,
     @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>,
   ) {
+    const scope = branchScope(req);
     return this.inTenant(req, async (tx) => {
       const rows = await tx.purchaseRequest.findMany({
-        where: { ...(q.status ? { status: q.status } : {}), ...searchWhere(q) },
+        where: {
+          ...(q.status ? { status: q.status } : {}),
+          ...searchWhere(q),
+          ...branchWhere(scope),
+        },
         select: {
           id: true,
           number: true,
@@ -135,18 +148,21 @@ export class PurchaseRequestsController {
 
   @Get(':id')
   @RequirePermission('purchases.requests.view')
+  @BranchScoped()
   async one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    // Prices are for those who buy.
-    const buys = AuthzService.allows(req.grants!, 'purchases.orders.view');
+    const scope = branchScope(req);
     return this.inTenant(req, async (tx) => {
-      const d = await tx.purchaseRequest.findUnique({
-        where: { id },
+      const d = await tx.purchaseRequest.findFirst({
+        where: { id, ...branchWhere(scope) },
         include: {
           lines: { orderBy: { lineNo: 'asc' } },
           quotes: { orderBy: { createdAt: 'asc' } },
         },
       });
       if (!d) throw new NotFoundException({ code: 'REQUEST_NOT_FOUND' });
+      // Prices are for those who buy, in the request's branch.
+      const orders = scopeFor(req.grants!, 'purchases.orders.view');
+      const buys = inBranchScope(orders, d.branchId);
       const items = new Map(
         (
           await tx.item.findMany({
@@ -164,8 +180,9 @@ export class PurchaseRequestsController {
         ).map((s) => [s.id, s.nameAr]),
       );
       const order = d.orderId
-        ? await tx.purchaseOrder.findUnique({
-            where: { id: d.orderId },
+        ? await tx.purchaseOrder.findFirst({
+            // The order may since have moved to a warehouse of another branch.
+            where: { id: d.orderId, ...branchWhere(orders) },
             select: { id: true, number: true, status: true },
           })
         : null;
@@ -215,98 +232,129 @@ export class PurchaseRequestsController {
   @Post()
   @HttpCode(201)
   @RequirePermission('purchases.requests.create')
+  @BranchScoped()
   async create(
     @Req() req: AuthzRequest,
     @Body(new ZodPipe(RequestBody)) body: z.infer<typeof RequestBody>,
   ) {
-    return this.inTenant(req, (tx) =>
-      this.requests.createDraft(tx, this.ctx(req), this.input(body)),
-    );
+    return this.inTenant(req, async (tx) => {
+      await requireWarehouse(tx, branchScope(req), body.warehouseId);
+      return this.requests.createDraft(tx, this.ctx(req), this.input(body));
+    });
   }
 
   @Put(':id')
   @RequirePermission('purchases.requests.create')
+  @BranchScoped()
   async replace(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(RequestBody)) body: z.infer<typeof RequestBody>,
   ): Promise<{ id: string }> {
-    await this.inTenant(req, (tx) =>
-      this.requests.replaceDraft(tx, this.ctx(req), id, this.input(body), req.grants!.isOwner),
-    );
+    const scope = branchScope(req);
+    await this.inTenant(req, async (tx) => {
+      await requireOwn(tx, scope, 'purchase_requests', id, 'REQUEST_NOT_FOUND');
+      await requireWarehouse(tx, scope, body.warehouseId);
+      await this.requests.replaceDraft(
+        tx,
+        this.ctx(req),
+        id,
+        this.input(body),
+        req.grants!.isOwner,
+      );
+    });
     return { id };
   }
 
   @Post(':id/submit')
   @HttpCode(200)
   @RequirePermission('purchases.requests.create')
+  @BranchScoped()
   async submit(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    return this.inTenant(req, (tx) =>
-      this.requests.submit(tx, this.ctx(req), id, req.grants!.isOwner),
-    );
+    return this.inTenant(req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'purchase_requests', id, 'REQUEST_NOT_FOUND');
+      return this.requests.submit(tx, this.ctx(req), id, req.grants!.isOwner);
+    });
   }
 
   @Post(':id/approve')
   @HttpCode(200)
   @RequirePermission('purchases.requests.approve')
+  @BranchScoped()
   async approve(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    await this.inTenant(req, (tx) =>
-      this.requests.decide(tx, this.ctx(req), id, req.grants!, true),
-    );
+    await this.inTenant(req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'purchase_requests', id, 'REQUEST_NOT_FOUND');
+      await this.requests.decide(tx, this.ctx(req), id, req.grants!, true);
+    });
     return { id };
   }
 
   @Post(':id/reject')
   @HttpCode(200)
   @RequirePermission('purchases.requests.approve')
+  @BranchScoped()
   async reject(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(RejectBody)) body: z.infer<typeof RejectBody>,
   ) {
-    await this.inTenant(req, (tx) =>
-      this.requests.decide(tx, this.ctx(req), id, req.grants!, false, body.reason),
-    );
+    await this.inTenant(req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'purchase_requests', id, 'REQUEST_NOT_FOUND');
+      await this.requests.decide(tx, this.ctx(req), id, req.grants!, false, body.reason);
+    });
     return { id };
   }
 
   @Post(':id/cancel')
   @HttpCode(200)
   @RequirePermission('purchases.requests.view')
+  @BranchScoped()
   async cancel(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    const mayDecide = AuthzService.allows(req.grants!, 'purchases.requests.approve');
-    await this.inTenant(req, (tx) => this.requests.cancel(tx, this.ctx(req), id, mayDecide));
+    const approves = scopeFor(req.grants!, 'purchases.requests.approve');
+    await this.inTenant(req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'purchase_requests', id, 'REQUEST_NOT_FOUND');
+      const found = await tx.purchaseRequest.findUnique({
+        where: { id },
+        select: { branchId: true },
+      });
+      const mayDecide = Boolean(found && inBranchScope(approves, found.branchId));
+      await this.requests.cancel(tx, this.ctx(req), id, mayDecide);
+    });
     return { id };
   }
 
   @Put(':id/quotes')
   @RequirePermission('purchases.orders.create')
+  @BranchScoped()
   async quote(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(QuoteBody)) body: z.infer<typeof QuoteBody>,
   ) {
     const { date, validUntil, ...rest } = body;
-    await this.inTenant(req, (tx) =>
-      this.requests.saveQuote(tx, this.ctx(req), id, {
+    await this.inTenant(req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'purchase_requests', id, 'REQUEST_NOT_FOUND');
+      await this.requests.saveQuote(tx, this.ctx(req), id, {
         ...rest,
         date: toDate(date),
         ...(validUntil ? { validUntil: toDate(validUntil) } : {}),
-      }),
-    );
+      });
+    });
     return { id };
   }
 
   @Post(':id/order')
   @HttpCode(201)
   @RequirePermission('purchases.orders.create')
+  @BranchScoped()
   async order(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(OrderBody)) body: z.infer<typeof OrderBody>,
   ) {
-    return this.inTenant(req, (tx) =>
-      this.requests.order(tx, this.ctx(req), id, body.quoteId, toDate(body.date)),
-    );
+    return this.inTenant(req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'purchase_requests', id, 'REQUEST_NOT_FOUND');
+      return this.requests.order(tx, this.ctx(req), id, body.quoteId, toDate(body.date));
+    });
   }
 }

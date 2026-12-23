@@ -18,6 +18,7 @@ import { AuthzService, type Grants } from './authz.service.js';
 import { BRANCH_ROUTE, COMPANY_SCOPE, type BranchRoute, type BranchScope } from './branch-scope.js';
 
 const REQUIRED = 'trova:requiredPermission';
+const REQUIRED_ANY = 'trova:requiredAnyPermission';
 const MODULE = 'trova:requiredModule';
 const ALLOW_INACTIVE = 'trova:allowWhenInactive';
 
@@ -26,6 +27,10 @@ const ALLOW_INACTIVE = 'trova:allowWhenInactive';
  * branch holders (branch-scope.ts). Use after SessionGuard.
  */
 export const RequirePermission = (key: string) => SetMetadata(REQUIRED, key);
+
+/** Like `RequirePermission`, for a route that several roles share: any one of these is enough. */
+export const RequireAnyPermission = (...keys: [string, ...string[]]) =>
+  SetMetadata(REQUIRED_ANY, keys);
 
 /** The route belongs to a module the company must have switched on. */
 export const RequireModule = (key: string) => SetMetadata(MODULE, key);
@@ -63,7 +68,10 @@ export class PermissionGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const key = this.reflector.get<string>(REQUIRED, context.getHandler());
+    const one = this.reflector.get<string | undefined>(REQUIRED, context.getHandler());
+    const keys = one
+      ? [one]
+      : (this.reflector.get<string[] | undefined>(REQUIRED_ANY, context.getHandler()) ?? []);
     const req = context.switchToHttp().getRequest<AuthzRequest>();
     const auth = req.auth;
     if (!auth) throw new ForbiddenException({ code: 'NOT_SIGNED_IN' });
@@ -122,15 +130,17 @@ export class PermissionGuard implements CanActivate {
     req.access = access;
     // Read from the handler only: a whole controller can never opt in by accident.
     const branchRoute = this.reflector.get<BranchRoute | undefined>(BRANCH_ROUTE, handler);
-    if (branchRoute && !key) throw new Error('A branch route needs @RequirePermission()');
+    if (branchRoute && !keys.length) throw new Error('A branch route needs @RequirePermission()');
     if (branchRoute === 'shared' && !READ_METHODS.has(req.method)) {
       throw new Error('@BranchShared() is for GET routes only');
     }
     let scope = COMPANY_SCOPE;
-    if (key && !AuthzService.allows(grants, key)) {
-      const ids = branchRoute ? grants.byBranch.get(key) : undefined;
-      if (!ids?.size) {
-        throw new ForbiddenException({ code: 'PERMISSION_DENIED', permission: key });
+    if (keys.length && !keys.some((k) => AuthzService.allows(grants, k))) {
+      const ids = new Set(
+        branchRoute ? keys.flatMap((k) => [...(grants.byBranch.get(k) ?? [])]) : [],
+      );
+      if (!ids.size) {
+        throw new ForbiddenException({ code: 'PERMISSION_DENIED', permission: keys[0] });
       }
       scope = { kind: 'branches', ids };
     }

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { currencyLabel } from '../../lib/format';
-import { can } from '../../lib/nav';
+import { can, canCompany } from '../../lib/nav';
 import { orderTitleText } from '../../lib/pos/orders';
 import { useSession } from '../../lib/session';
 import { useMoney } from '../sales/common';
@@ -76,7 +76,7 @@ export function OrderScreen({ id }: { id: string }) {
   const canPay =
     o.status === 'open' &&
     access.modules.includes('pos') &&
-    can(access, 'pos.sales.create') &&
+    canCompany(access, 'pos.sales.create') &&
     o.lines.some((l) => payableQty(l) > 0);
 
   // Busy until the order is read again: the next tap counts from what is there now.

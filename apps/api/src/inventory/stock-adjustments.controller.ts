@@ -17,15 +17,24 @@ import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { DateOnly, fmt, toDate } from '../accounting/dates.js';
 import { SessionGuard } from '../auth/session.guard.js';
+import { requireOwn, requireWarehouse } from '../authz/branch-docs.js';
+import { BranchScoped, branchScope, branchWhere } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
+  RequireAnyPermission,
   RequireModule,
   RequirePermission,
   type AuthzRequest,
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
-import { projectRef, requireProjectAccess } from '../projects/project-link.js';
+import {
+  keepHiddenProject,
+  projectHidden,
+  projectRef,
+  requireProjectAccess,
+} from '../projects/project-link.js';
+import { offsetAccounts, requireOffset } from './offset-accounts.js';
 import { StockAdjustmentService, type AdjustmentInput } from './stock-adjustment.service.js';
 
 const signedQty = z.string().regex(/^-?\d{1,16}(\.\d{1,4})?$/);
@@ -95,16 +104,19 @@ export class StockAdjustmentsController {
 
   @Get()
   @RequirePermission('inventory.adjustments.view')
+  @BranchScoped()
   async list(
     @Req() req: AuthzRequest,
     @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>,
   ) {
+    const scope = branchScope(req);
     const rows = await this.inTenant(req, (tx) =>
       tx.stockAdjustment.findMany({
         where: {
           ...(q.status ? { status: q.status } : {}),
           ...(q.kind ? { kind: q.kind } : {}),
           ...(q.warehouseId ? { warehouseId: q.warehouseId } : {}),
+          ...branchWhere(scope),
         },
         select: {
           id: true,
@@ -125,12 +137,27 @@ export class StockAdjustmentsController {
     return rows.map(({ _count, ...r }) => ({ ...r, date: fmt(r.date), lineCount: _count.lines }));
   }
 
+  /**
+   * The accounts an adjustment or a count may be set against, for users without the accounts
+   * screen; without balances.
+   */
+  @Get('options')
+  @RequireAnyPermission('inventory.adjustments.create', 'inventory.counts.manage')
+  @BranchScoped()
+  async options(@Req() req: AuthzRequest) {
+    const scope = branchScope(req);
+    return this.inTenant(req, async (tx) => ({ accounts: await offsetAccounts(tx, scope) }));
+  }
+
   @Get(':id')
   @RequirePermission('inventory.adjustments.view')
+  @BranchScoped()
   async one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    const hidden = projectHidden(req, scope);
     const d = await this.inTenant(req, async (tx) => {
-      const found = await tx.stockAdjustment.findUnique({
-        where: { id },
+      const found = await tx.stockAdjustment.findFirst({
+        where: { id, ...branchWhere(scope) },
         select: {
           id: true,
           number: true,
@@ -157,7 +184,18 @@ export class StockAdjustmentsController {
           },
         },
       });
-      return found && { ...found, project: await projectRef(tx, found.projectId) };
+      if (!found) return found;
+      const projectId = hidden ? null : found.projectId;
+      return {
+        ...found,
+        // Named here, so that the page needs nothing of the accounts themselves.
+        offsetAccount: await tx.account.findUnique({
+          where: { id: found.offsetAccountId },
+          select: { code: true, nameAr: true, nameEn: true },
+        }),
+        projectId,
+        project: await projectRef(tx, projectId),
+      };
     });
     if (!d) throw new NotFoundException({ code: 'ADJUSTMENT_NOT_FOUND' });
     return {
@@ -175,49 +213,75 @@ export class StockAdjustmentsController {
   @Post()
   @HttpCode(201)
   @RequirePermission('inventory.adjustments.create')
+  @BranchScoped()
   async create(
     @Req() req: AuthzRequest,
     @Body(new ZodPipe(AdjustmentBody)) body: z.infer<typeof AdjustmentBody>,
   ) {
     requireProjectAccess(req, body.projectId);
-    return this.inTenant(req, (tx) =>
-      this.adjustments.createDraft(tx, this.ctx(req), this.input(body)),
-    );
+    const scope = branchScope(req);
+    return this.inTenant(req, async (tx) => {
+      await requireWarehouse(tx, scope, body.warehouseId);
+      await requireOffset(tx, scope, body.offsetAccountId);
+      return this.adjustments.createDraft(
+        tx,
+        this.ctx(req),
+        this.input(keepHiddenProject(req, scope, body)),
+      );
+    });
   }
 
   @Put(':id')
   @RequirePermission('inventory.adjustments.create')
+  @BranchScoped()
   async replace(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(AdjustmentBody)) body: z.infer<typeof AdjustmentBody>,
   ): Promise<{ id: string }> {
     requireProjectAccess(req, body.projectId);
-    await this.inTenant(req, (tx) =>
-      this.adjustments.replaceDraft(tx, this.ctx(req), id, this.input(body)),
-    );
+    const scope = branchScope(req);
+    await this.inTenant(req, async (tx) => {
+      await requireOwn(tx, scope, 'stock_adjustments', id, 'ADJUSTMENT_NOT_FOUND');
+      await requireWarehouse(tx, scope, body.warehouseId);
+      await requireOffset(tx, scope, body.offsetAccountId);
+      await this.adjustments.replaceDraft(
+        tx,
+        this.ctx(req),
+        id,
+        this.input(keepHiddenProject(req, scope, body)),
+      );
+    });
     return { id };
   }
 
   @Delete(':id')
   @HttpCode(204)
   @RequirePermission('inventory.adjustments.create')
+  @BranchScoped()
   async remove(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<void> {
-    await this.inTenant(req, (tx) => this.adjustments.deleteDraft(tx, id));
+    await this.inTenant(req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'stock_adjustments', id, 'ADJUSTMENT_NOT_FOUND');
+      await this.adjustments.deleteDraft(tx, id);
+    });
   }
 
   /** Posts now, or returns pending_approval with the request id when a policy applies. */
   @Post(':id/post')
   @HttpCode(200)
   @RequirePermission('inventory.adjustments.post')
+  @BranchScoped()
   async post(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
     // Several queries per line: a few hundred lines pass Prisma's five seconds.
     return this.prisma.forContext(
       this.ctx(req),
-      (tx) => this.adjustments.postOrSubmit(tx, this.ctx(req), id),
+      async (tx) => {
+        await requireOwn(tx, branchScope(req), 'stock_adjustments', id, 'ADJUSTMENT_NOT_FOUND');
+        return this.adjustments.postOrSubmit(tx, this.ctx(req), id);
+      },
       { timeout: 60_000 },
     );
   }

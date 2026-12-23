@@ -1,8 +1,9 @@
 import 'reflect-metadata';
-import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
 import { RequestMethod, type INestApplication } from '@nestjs/common';
 import { METHOD_METADATA } from '@nestjs/common/constants.js';
 import { ModulesContainer } from '@nestjs/core';
+import pg from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { currentStep, totpAt } from '../src/auth/totp.js';
@@ -43,6 +44,20 @@ function sessOf(res: request.Response): Sess {
     cookie: `trova_session=${c.trova_session}; trova_csrf=${c.trova_csrf}`,
     csrf: c.trova_csrf!,
   };
+}
+
+/** Runs SQL as the app role inside one company. */
+async function sql(tenantId: string, q: string) {
+  const client = new pg.Client({ connectionString: db.appUrl });
+  await client.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
+    await client.query(q);
+    await client.query('COMMIT');
+  } finally {
+    await client.end();
+  }
 }
 
 const get = (s: Sess, path: string) =>
@@ -845,17 +860,991 @@ describe('customers and items for a branch user', () => {
   });
 });
 
+/** `twoBranches` plus what purchases need. */
+async function supply() {
+  const c = await twoBranches();
+  await send(c.s, 'put', '/v1/purchases/settings', { expenseAccountId: c.expense }).expect(200);
+  const supplier = await made(c.s, '/v1/purchases/suppliers', {
+    code: 'S1',
+    nameAr: 'مورد',
+    nameEn: 'Vendor',
+    paymentTermsDays: 30,
+    email: 'vendor@example.com',
+  });
+  const order = (warehouseId = c.wh) => ({
+    supplierId: supplier,
+    warehouseId,
+    date: '2027-01-05',
+    lines: [{ itemId: c.itemA, qty: '4', unitPrice: '5', taxCodeId: c.tax }],
+  });
+  let ref = 0;
+  const bill = (warehouseId = c.wh) => ({
+    supplierId: supplier,
+    supplierRef: `R-${(ref += 1)}`,
+    warehouseId,
+    date: '2027-01-10',
+    lines: [{ itemId: c.itemA, qty: '4', unitPrice: '5', taxCodeId: c.tax }],
+  });
+  const ok = async (s: Sess, path: string, body: object = {}) =>
+    (await send(s, 'post', path, body).expect(200)).body;
+  return { ...c, supplier, order, bill, ok };
+}
+
+/** Lines of a confirmed order, as a delivery names them. */
+async function delivery(s: Sess, orderId: string, qty: string) {
+  const { lines } = (await get(s, `/v1/purchases/orders/${orderId}`).expect(200)).body;
+  return {
+    orderId,
+    date: '2027-01-06',
+    lines: [{ orderLineId: (lines as { id: string }[])[0]!.id, qty }],
+  };
+}
+
+const refusedWith = async (res: request.Test, status: number, code: string) => {
+  const r = await res;
+  expect(`${r.status} ${r.body.code}`).toBe(`${status} ${code}`);
+};
+
+describe('branch-scoped roles on stock', () => {
+  it('reads balances, lots and movements of the own warehouses only', async () => {
+    const c = await twoBranches();
+    for (const path of [
+      'stock',
+      'lots',
+      `moves?itemId=${c.itemA}`,
+      'reports/low-stock',
+      'reports/slow-moving',
+    ]) {
+      const res = await get(c.userA, `/v1/inventory/${path}`);
+      expect(`${path} ${res.status} ${JSON.stringify(res.body.code)}`).toBe(
+        `${path} 200 undefined`,
+      );
+      expect(JSON.stringify(res.body)).not.toContain(c.whB);
+    }
+    for (const path of ['stock?', `moves?itemId=${c.itemA}&`]) {
+      const own = await get(c.userA, `/v1/inventory/${path}`).expect(200);
+      expect(JSON.stringify(own.body)).toContain(c.wh);
+      const other = await get(c.userA, `/v1/inventory/${path}warehouseId=${c.whB}`).expect(200);
+      expect(other.body).toEqual([]);
+    }
+    await get(c.userA, '/v1/inventory/settings').expect(200);
+    await get(c.userA, `/v1/inventory/items/${c.itemA}/units`).expect(200);
+    await refusedWith(get(c.userA, '/v1/inventory/valuation'), 403, 'PERMISSION_DENIED');
+  });
+
+  it('keeps stock documents to the own warehouses and safe accounts', async () => {
+    const c = await twoBranches();
+    const url = '/v1/inventory/adjustments';
+    const doc = (warehouseId: string, offsetAccountId = c.expense) => ({
+      kind: 'adjustment',
+      warehouseId,
+      date: '2027-01-08',
+      offsetAccountId,
+      lines: [{ itemId: c.itemA, qty: '-1' }],
+    });
+    const b = await made(c.s, url, doc(c.whB));
+    expect(await listed(c.userA, url)).not.toContain(b);
+    await SAME_AS_MISSING(
+      (id) => [
+        () => get(c.userA, `${url}/${id}`),
+        () => send(c.userA, 'put', `${url}/${id}`, doc(c.wh)),
+        () => send(c.userA, 'delete', `${url}/${id}`),
+        () => send(c.userA, 'post', `${url}/${id}/post`),
+      ],
+      b,
+      'ADJUSTMENT_NOT_FOUND',
+    );
+
+    const offered = (await get(c.userA, `${url}/options`).expect(200)).body.accounts as {
+      id: string;
+      type: string;
+    }[];
+    expect(offered.map((a) => a.id)).toContain(c.expense);
+    expect(offered.filter((a) => a.type === 'asset' || a.type === 'liability')).toEqual([]);
+    await refusedWith(send(c.userA, 'post', url, doc(c.whB)), 400, 'WAREHOUSE_NOT_FOUND');
+    await refusedWith(
+      send(c.userA, 'post', url, doc(c.wh, c.acc['1101']!)),
+      400,
+      'OFFSET_ACCOUNT_INVALID',
+    );
+
+    const a = await made(c.userA, url, doc(c.wh));
+    await refusedWith(send(c.userA, 'put', `${url}/${a}`, doc(c.whB)), 400, 'WAREHOUSE_NOT_FOUND');
+    await send(c.userA, 'put', `${url}/${a}`, doc(c.wh)).expect(200);
+    const read = (await get(c.userA, `${url}/${a}`).expect(200)).body;
+    expect(read.offsetAccount.code).toEqual(expect.any(String));
+    await send(c.userA, 'post', `${url}/${a}/post`).expect(200);
+    const dropped = await made(c.userA, url, doc(c.wh));
+    await send(c.userA, 'delete', `${url}/${dropped}`).expect(204);
+  });
+
+  it('counts only the own warehouses', async () => {
+    const c = await twoBranches();
+    const url = '/v1/inventory/counts';
+    const start = (warehouseId: string) => ({
+      warehouseId,
+      date: '2027-01-08',
+      offsetAccountId: c.expense,
+      itemIds: [c.itemA],
+    });
+    const lines = { lines: [{ itemId: c.itemA, qty: '10' }] };
+    const b = await made(c.s, url, start(c.whB));
+    expect(await listed(c.userA, url)).toEqual([]);
+    await SAME_AS_MISSING(
+      (id) => [
+        () => get(c.userA, `${url}/${id}`),
+        () => send(c.userA, 'put', `${url}/${id}/lines`, lines),
+        () => send(c.userA, 'post', `${url}/${id}/complete`),
+        () => send(c.userA, 'post', `${url}/${id}/cancel`),
+      ],
+      b,
+      'COUNT_NOT_FOUND',
+    );
+    await refusedWith(send(c.userA, 'post', url, start(c.whB)), 400, 'WAREHOUSE_NOT_FOUND');
+
+    const a = await made(c.userA, url, start(c.wh));
+    expect(await listed(c.userA, url)).toEqual([a]);
+    await get(c.userA, `${url}/${a}`).expect(200);
+    await send(c.userA, 'put', `${url}/${a}/lines`, lines).expect(204);
+    const done = await send(c.userA, 'post', `${url}/${a}/complete`);
+    expect([done.status, done.body.code]).toEqual([200, undefined]);
+    const next = await made(c.userA, url, start(c.wh));
+    await send(c.userA, 'post', `${url}/${next}/cancel`).expect(204);
+  });
+
+  it('moves stock only between two branches both within reach', async () => {
+    const c = await twoBranches();
+    const url = '/v1/inventory/transfers';
+    const move = (fromWarehouseId: string, toWarehouseId: string, id: string = randomUUID()) => ({
+      id,
+      fromWarehouseId,
+      toWarehouseId,
+      date: '2027-01-08',
+      lines: [{ itemId: c.itemA, qty: '1' }],
+    });
+    for (const [from, to] of [
+      [c.wh, c.whB],
+      [c.whB, c.wh],
+    ]) {
+      await refusedWith(send(c.userA, 'post', url, move(from!, to!)), 404, 'WAREHOUSE_NOT_FOUND');
+    }
+    await send(c.s, 'post', url, move(c.wh, c.whB)).expect(200);
+    expect((await get(c.userA, url).expect(200)).body).toEqual([]);
+
+    const both = await joinBranches(c.s, `both${seq}@branch.test`, [
+      { roleId: c.all, branchId: c.branchA },
+      { roleId: c.all, branchId: c.branchB },
+    ]);
+    await send(both, 'post', url, move(c.wh, c.whB)).expect(200);
+    expect((await get(both, url).expect(200)).body).toHaveLength(2);
+  });
+});
+
+describe('branch-scoped roles on purchases', () => {
+  it('keeps orders and receipts to the own warehouses', async () => {
+    const c = await supply();
+    const url = '/v1/purchases/orders';
+    const receipts = '/v1/purchases/receipts';
+    const b = await made(c.s, url, c.order(c.whB));
+    await c.ok(c.s, `${url}/${b}/confirm`);
+    const received = await made(c.s, receipts, await delivery(c.s, b, '1'));
+    expect(await listed(c.userA, url)).toEqual([]);
+    expect(await listed(c.userA, receipts)).toEqual([]);
+    await SAME_AS_MISSING(
+      (id) => [
+        () => get(c.userA, `${url}/${id}`),
+        () => get(c.userA, `${url}/${id}/billable`),
+        () => send(c.userA, 'put', `${url}/${id}`, c.order()),
+        () => send(c.userA, 'post', `${url}/${id}/confirm`),
+        () => send(c.userA, 'post', `${url}/${id}/cancel`),
+        () => send(c.userA, 'post', `${url}/${id}/close`),
+      ],
+      b,
+      'ORDER_NOT_FOUND',
+    );
+    const other = await delivery(c.s, b, '1');
+    await refusedWith(send(c.userA, 'post', receipts, other), 404, 'ORDER_NOT_FOUND');
+    await SAME_AS_MISSING(
+      (id) => [
+        () => get(c.userA, `${receipts}/${id}`),
+        () => send(c.userA, 'delete', `${receipts}/${id}`),
+        () => send(c.userA, 'post', `${receipts}/${id}/post`),
+        () =>
+          send(c.userA, 'post', `${receipts}/${id}/reverse`, { date: '2027-01-07', reason: 'x' }),
+      ],
+      received,
+      'RECEIPT_NOT_FOUND',
+    );
+
+    await refusedWith(send(c.userA, 'post', url, c.order(c.whB)), 400, 'WAREHOUSE_NOT_FOUND');
+    const a = await made(c.userA, url, c.order());
+    await refusedWith(
+      send(c.userA, 'put', `${url}/${a}`, c.order(c.whB)),
+      400,
+      'WAREHOUSE_NOT_FOUND',
+    );
+    await send(c.userA, 'put', `${url}/${a}`, c.order()).expect(200);
+    await c.ok(c.userA, `${url}/${a}/confirm`);
+    await get(c.userA, `${url}/${a}/billable`).expect(200);
+    const mine = await made(c.userA, receipts, await delivery(c.userA, a, '1'));
+    await send(c.userA, 'put', `${receipts}/${mine}`, await delivery(c.userA, a, '2')).expect(200);
+    await refusedWith(send(c.userA, 'put', `${receipts}/${mine}`, other), 404, 'ORDER_NOT_FOUND');
+    await c.ok(c.userA, `${receipts}/${mine}/post`);
+    await get(c.userA, `${receipts}/${mine}`).expect(200);
+    await c.ok(c.userA, `${receipts}/${mine}/reverse`, { date: '2027-01-07', reason: 'x' });
+    const spare = await made(c.userA, receipts, await delivery(c.userA, a, '1'));
+    await send(c.userA, 'delete', `${receipts}/${spare}`).expect(204);
+    await c.ok(c.userA, `${url}/${a}/close`);
+    const unwanted = await made(c.userA, url, c.order());
+    await c.ok(c.userA, `${url}/${unwanted}/cancel`);
+  });
+
+  it('keeps invoices and debit notes to the own warehouses', async () => {
+    const c = await supply();
+    const url = '/v1/purchases/invoices';
+    const returns = '/v1/purchases/returns';
+    const note = (invoiceId: string) => ({
+      invoiceId,
+      date: '2027-01-12',
+      reason: 'damaged',
+      lines: [{ invoiceLineNo: 1, qty: '1' }],
+    });
+    const b = await made(c.s, url, c.bill(c.whB));
+    await send(c.s, 'post', `${url}/${b}/post`).expect(200);
+    const draftB = await made(c.s, url, c.bill(c.whB));
+    const backB = await made(c.s, returns, note(b));
+    expect(await listed(c.userA, url)).toEqual([]);
+    expect(await listed(c.userA, returns)).toEqual([]);
+    await SAME_AS_MISSING(
+      (id) => [
+        () => get(c.userA, `${url}/${id}`),
+        () => send(c.userA, 'put', `${url}/${id}`, c.bill()),
+        () => send(c.userA, 'delete', `${url}/${id}`),
+        () => send(c.userA, 'post', `${url}/${id}/post`),
+      ],
+      draftB,
+      'INVOICE_NOT_FOUND',
+    );
+    await refusedWith(send(c.userA, 'post', returns, note(b)), 404, 'INVOICE_NOT_FOUND');
+    await SAME_AS_MISSING(
+      (id) => [
+        () => get(c.userA, `${returns}/${id}`),
+        () => send(c.userA, 'delete', `${returns}/${id}`),
+        () => send(c.userA, 'post', `${returns}/${id}/post`),
+      ],
+      backB,
+      'RETURN_NOT_FOUND',
+    );
+
+    await refusedWith(send(c.userA, 'post', url, c.bill(c.whB)), 400, 'WAREHOUSE_NOT_FOUND');
+    const a = await made(c.userA, url, c.bill());
+    await refusedWith(
+      send(c.userA, 'put', `${url}/${a}`, c.bill(c.whB)),
+      400,
+      'WAREHOUSE_NOT_FOUND',
+    );
+    await send(c.userA, 'put', `${url}/${a}`, c.bill()).expect(200);
+    await send(c.userA, 'post', `${url}/${a}/post`).expect(200);
+    await get(c.userA, `${url}/${a}`).expect(200);
+    expect(await listed(c.userA, url)).toEqual([a]);
+    const spare = await made(c.userA, url, c.bill());
+    await send(c.userA, 'delete', `${url}/${spare}`).expect(204);
+
+    const back = await made(c.userA, returns, note(a));
+    await refusedWith(
+      send(c.userA, 'put', `${returns}/${back}`, note(b)),
+      404,
+      'INVOICE_NOT_FOUND',
+    );
+    await send(c.userA, 'put', `${returns}/${back}`, note(a)).expect(200);
+    await get(c.userA, `${returns}/${back}`).expect(200);
+    expect(await listed(c.userA, returns)).toEqual([back]);
+    await send(c.userA, 'post', `${returns}/${back}/post`).expect(200);
+    const unwanted = await made(c.userA, returns, note(a));
+    await send(c.userA, 'delete', `${returns}/${unwanted}`).expect(204);
+  });
+
+  it('keeps purchase requests and their quotes to the own branch', async () => {
+    const c = await supply();
+    const url = '/v1/purchases/requests';
+    const ask = (warehouseId = c.wh) => ({
+      warehouseId,
+      date: '2027-01-05',
+      lines: [{ itemId: c.itemA, qty: '3' }],
+    });
+    const quote = async (s: Sess, id: string) => {
+      const line = (await get(s, `${url}/${id}`).expect(200)).body.lines[0].id as string;
+      return {
+        supplierId: c.supplier,
+        date: '2027-01-06',
+        prices: [{ requestLineId: line, unitPrice: '10', taxCodeId: c.tax }],
+      };
+    };
+    const b = await made(c.s, url, ask(c.whB));
+    expect(await listed(c.userA, url)).toEqual([]);
+    const prices = await quote(c.s, b);
+    await SAME_AS_MISSING(
+      (id) => [
+        () => get(c.userA, `${url}/${id}`),
+        () => send(c.userA, 'put', `${url}/${id}`, ask()),
+        () => send(c.userA, 'post', `${url}/${id}/submit`),
+        () => send(c.userA, 'post', `${url}/${id}/approve`),
+        () => send(c.userA, 'post', `${url}/${id}/reject`, { reason: 'no need' }),
+        () => send(c.userA, 'post', `${url}/${id}/cancel`),
+        () => send(c.userA, 'put', `${url}/${id}/quotes`, prices),
+        () =>
+          send(c.userA, 'post', `${url}/${id}/order`, {
+            quoteId: randomUUID(),
+            date: '2027-01-07',
+          }),
+      ],
+      b,
+      'REQUEST_NOT_FOUND',
+    );
+
+    await refusedWith(send(c.userA, 'post', url, ask(c.whB)), 400, 'WAREHOUSE_NOT_FOUND');
+    // Asked by the owner: nobody approves their own request.
+    const a = await made(c.s, url, ask());
+    await c.ok(c.s, `${url}/${a}/submit`);
+    await c.ok(c.userA, `${url}/${a}/approve`);
+    const quoted = await send(c.userA, 'put', `${url}/${a}/quotes`, await quote(c.userA, a));
+    expect(quoted.status).toBe(200);
+    const read = (await get(c.userA, `${url}/${a}`).expect(200)).body;
+    const ordered = await send(c.userA, 'post', `${url}/${a}/order`, {
+      quoteId: read.quotes[0].id,
+      date: '2027-01-07',
+    });
+    expect(ordered.status).toBeLessThan(300);
+    const no = await made(c.s, url, ask());
+    await c.ok(c.s, `${url}/${no}/submit`);
+    await c.ok(c.userA, `${url}/${no}/reject`, { reason: 'no need' });
+    const dropped = await made(c.userA, url, ask());
+    await send(c.userA, 'put', `${url}/${dropped}`, ask()).expect(200);
+    await c.ok(c.userA, `${url}/${dropped}/cancel`);
+  });
+
+  it('pays from the own branch, and reads nothing of another', async () => {
+    const c = await supply();
+    const url = '/v1/purchases/payments';
+    const billed = async (warehouseId: string) => {
+      const id = await made(c.s, '/v1/purchases/invoices', c.bill(warehouseId));
+      await send(c.s, 'post', `/v1/purchases/invoices/${id}/post`).expect(200);
+      return id;
+    };
+    const invA = await billed(c.wh);
+    const invB = await billed(c.whB);
+    const pay = (branchId: string, invoiceId?: string, more: object = {}) => ({
+      requestId: randomUUID(),
+      supplierId: c.supplier,
+      branchId,
+      accountId: c.acc['1101'],
+      date: '2027-01-12',
+      amount: '10',
+      allocations: invoiceId ? [{ invoiceId, amount: '10' }] : [],
+      ...more,
+    });
+    const theirs = pay(c.branchB, invB);
+    const b = await made(c.s, url, theirs);
+    expect(await listed(c.userA, url)).toEqual([]);
+    const open = (await get(c.userA, `${url}/open-invoices?supplierId=${c.supplier}`).expect(200))
+      .body as { id: string }[];
+    expect(open.map((i) => i.id)).toEqual([invA]);
+    await SAME_AS_MISSING(
+      (id) => [
+        () => get(c.userA, `${url}/${id}`),
+        () =>
+          send(c.userA, 'post', `${url}/${id}/allocations`, {
+            allocations: [{ invoiceId: invA, amount: '1' }],
+          }),
+        () => send(c.userA, 'post', `${url}/${id}/reverse`, { date: '2027-01-13', reason: 'x' }),
+      ],
+      b,
+      'PAYMENT_NOT_FOUND',
+    );
+
+    const options = (await get(c.userA, `${url}/options`).expect(200)).body as {
+      branches: { id: string }[];
+      accounts: { id: string }[];
+    };
+    expect(options.branches.map((x) => x.id)).toEqual([c.branchA]);
+    expect(options.accounts.map((x) => x.id)).toContain(c.acc['1101']);
+    const mine = (body: object) => send(c.userA, 'post', url, body);
+    expect((await mine(pay(c.branchB))).status).toBeGreaterThanOrEqual(400);
+    expect((await mine(pay(c.branchA, invB))).status).toBeGreaterThanOrEqual(400);
+    await refusedWith(
+      mine(pay(c.branchA, undefined, { accountId: c.expense })),
+      400,
+      'ACCOUNT_INVALID',
+    );
+    await refusedWith(
+      mine(pay(c.branchA, undefined, { requestId: theirs.requestId })),
+      409,
+      'REQUEST_ID_REUSED',
+    );
+
+    const a = await made(c.userA, url, pay(c.branchA));
+    await send(c.userA, 'post', `${url}/${a}/allocations`, {
+      allocations: [{ invoiceId: invA, amount: '10' }],
+    }).expect(200);
+    expect(await listed(c.userA, url)).toEqual([a]);
+    expect((await get(c.userA, `${url}/${a}`).expect(200)).body.account.code).toBe('1101');
+    await send(c.userA, 'post', `${url}/${a}/reverse`, {
+      date: '2027-01-13',
+      reason: 'x',
+    }).expect(200);
+
+    // A payment of the own branch that settled another's invoice: seen, not named, not undone.
+    const mixed = await made(c.s, url, pay(c.branchA, invB));
+    const seen = (await get(c.userA, `${url}/${mixed}`).expect(200)).body;
+    expect(seen.allocations.map((x: { invoiceId: string | null }) => x.invoiceId)).toEqual([null]);
+    await refusedWith(
+      send(c.userA, 'post', `${url}/${mixed}/reverse`, { date: '2027-01-13', reason: 'x' }),
+      403,
+      'PAYMENT_HAS_OTHER_BRANCH',
+    );
+  });
+
+  it('shows held payments of the own branch only', async () => {
+    const c = await supply();
+    const url = '/v1/purchases/payments';
+    const approverRole = await makeRole(c.s, 'payer_approver', ['purchases.payments.view']);
+    await send(c.s, 'post', '/v1/approval-policies', {
+      docType: 'payments.payment',
+      name: 'payments',
+      levels: [{ approverType: 'role', approverId: approverRole }],
+    }).expect(201);
+    const hold = async (branchId: string) =>
+      (
+        await send(c.s, 'post', url, {
+          requestId: randomUUID(),
+          supplierId: c.supplier,
+          branchId,
+          accountId: c.acc['1101'],
+          date: '2027-01-12',
+          amount: '10',
+          allocations: [],
+        }).expect(201)
+      ).body.id as string;
+    const a = await hold(c.branchA);
+    const b = await hold(c.branchB);
+    expect(await listed(c.userA, `${url}/pending`)).toEqual([a]);
+    await get(c.userA, `${url}/pending/${a}`).expect(200);
+    await SAME_AS_MISSING(
+      (id) => [() => get(c.userA, `${url}/pending/${id}`)],
+      b,
+      'PAYMENT_NOT_FOUND',
+    );
+  });
+
+  it("does not name another branch's invoice on a held payment", async () => {
+    const c = await supply();
+    const url = '/v1/purchases/payments';
+    const approverRole = await makeRole(c.s, 'mix_approver', ['purchases.payments.view']);
+    await send(c.s, 'post', '/v1/approval-policies', {
+      docType: 'payments.payment',
+      name: 'payments',
+      levels: [{ approverType: 'role', approverId: approverRole }],
+    }).expect(201);
+    const invB = await made(c.s, '/v1/purchases/invoices', c.bill(c.whB));
+    await c.ok(c.s, `/v1/purchases/invoices/${invB}/post`);
+    const held = (
+      await send(c.s, 'post', url, {
+        requestId: randomUUID(),
+        supplierId: c.supplier,
+        branchId: c.branchA,
+        accountId: c.acc['1101'],
+        date: '2027-01-12',
+        amount: '10',
+        allocations: [{ invoiceId: invB, amount: '10' }],
+      }).expect(201)
+    ).body.id as string;
+    const seen = async (s: Sess) =>
+      (await get(s, `${url}/pending/${held}`).expect(200)).body.allocations;
+    expect(await seen(c.userA)).toEqual([{ number: null, amount: '10', fxAmount: null }]);
+    // Whoever asked for it is part of the approval.
+    expect((await seen(c.s))[0].number).toEqual(expect.any(String));
+  });
+
+  it("does not name an order that moved out of the reader's branch on its request", async () => {
+    const c = await supply();
+    const url = '/v1/purchases/requests';
+    const id = await made(c.s, url, {
+      warehouseId: c.wh,
+      date: '2027-01-05',
+      lines: [{ itemId: c.itemA, qty: '4' }],
+    });
+    await c.ok(c.s, `${url}/${id}/submit`);
+    await c.ok(c.userA, `${url}/${id}/approve`);
+    const line = (await get(c.s, `${url}/${id}`).expect(200)).body.lines[0].id as string;
+    await send(c.s, 'put', `${url}/${id}/quotes`, {
+      supplierId: c.supplier,
+      date: '2027-01-06',
+      prices: [{ requestLineId: line, unitPrice: '10', taxCodeId: c.tax }],
+    }).expect(200);
+    const quoteId = (await get(c.s, `${url}/${id}`).expect(200)).body.quotes[0].id;
+    const ordered = await send(c.userA, 'post', `${url}/${id}/order`, {
+      quoteId,
+      date: '2027-01-07',
+    });
+    expect(ordered.status).toBeLessThan(300);
+    const order = async (s: Sess) => (await get(s, `${url}/${id}`).expect(200)).body.order;
+    const { id: orderId } = await order(c.userA);
+    await send(c.s, 'put', `/v1/purchases/orders/${orderId}`, c.order(c.whB)).expect(200);
+    expect(await order(c.userA)).toBeNull();
+    expect((await order(c.s)).id).toBe(orderId);
+  });
+
+  it('reads suppliers and tax codes without contacts, and changes neither', async () => {
+    const c = await supply();
+    const buyer = await joinBranches(c.s, `buyer${seq}@branch.test`, [
+      {
+        roleId: await makeRole(c.s, 'buyer', ['purchases.orders.view']),
+        branchId: c.branchA,
+      },
+    ]);
+    const whole = await makeRole(c.s, 'reader', ['purchases.suppliers.view']);
+    const reader = await joinBranches(c.s, `reader${seq}@branch.test`, [
+      { roleId: whole, branchId: c.branchA },
+    ]);
+    const [row] = (await get(reader, '/v1/purchases/suppliers').expect(200)).body;
+    expect(row).toMatchObject({ id: c.supplier, email: null, address: null });
+    await get(buyer, '/v1/purchases/tax-codes').expect(200);
+    await refusedWith(
+      send(c.userA, 'post', '/v1/purchases/suppliers', {}),
+      403,
+      'PERMISSION_DENIED',
+    );
+    await refusedWith(
+      get(c.userA, `/v1/purchases/suppliers/${c.supplier}/rating`),
+      403,
+      'PERMISSION_DENIED',
+    );
+  });
+});
+
+describe('branch-scoped roles on the POS back office', () => {
+  it('shows the sales of the own tills only', async () => {
+    const c = await twoBranches();
+    const walkIn = await made(c.s, '/v1/sales/customers', {
+      code: 'CASH',
+      nameAr: 'نقدي',
+      nameEn: 'Walk-in',
+    });
+    /** A till with one sale synced, and one document the server refused. */
+    const sold = async (code: string, warehouseId: string) => {
+      const keys = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+      const device = await made(c.s, '/v1/pos/devices', {
+        code,
+        name: code,
+        warehouseId,
+        cashAccountId: c.acc['1101'],
+        customerId: walkIn,
+        publicKey: keys.publicKey.export({ type: 'spki', format: 'der' }).toString('base64'),
+      });
+      await send(c.s, 'post', `/v1/pos/devices/${device}/blocks`, { size: 10 }).expect(201);
+      const shiftId = await made(c.s, `/v1/pos/devices/${device}/shifts`, { cash: '0' });
+      const payload = JSON.stringify({
+        deviceId: device,
+        shiftId,
+        clientTxnId: randomUUID(),
+        seq: 1,
+        prevHash: '',
+        soldAt: '2027-01-10T09:00:00.000Z',
+        total: '23.00',
+        lines: [{ itemId: c.itemA, qty: '1', unitPrice: '20', taxCodeId: c.tax }],
+      });
+      const signature = sign('sha256', Buffer.from(payload), {
+        key: keys.privateKey,
+        dsaEncoding: 'ieee-p1363',
+      }).toString('base64');
+      await send(c.s, 'post', `/v1/pos/devices/${device}/sync`, {
+        sales: [
+          { payload, signature },
+          { payload, signature: 'x' },
+        ],
+      }).expect(200);
+    };
+    await sold('B1', c.whB);
+    const rows = async (s: Sess, path: string) =>
+      (await get(s, `/v1/pos/${path}`).expect(200)).body as { id: string }[];
+    const [theirs] = await rows(c.s, 'sales');
+    expect(await rows(c.s, 'refused-sales')).toHaveLength(1);
+    expect(await rows(c.userA, 'sales')).toEqual([]);
+    expect(await rows(c.userA, 'refused-sales')).toEqual([]);
+    await SAME_AS_MISSING(
+      (id) => [() => send(c.userA, 'post', `/v1/pos/sales/${id}/retry`)],
+      theirs!.id,
+      'SALE_NOT_FOUND',
+    );
+
+    await sold('A1', c.wh);
+    const own = await rows(c.userA, 'sales');
+    expect(own).toHaveLength(1);
+    expect(own[0]!.id).not.toBe(theirs!.id);
+    expect(await rows(c.userA, 'refused-sales')).toHaveLength(1);
+    await send(c.userA, 'post', `/v1/pos/sales/${own[0]!.id}/retry`).expect(200);
+  });
+
+  it('gives a device the main cash account or a cash box of its own only', async () => {
+    const c = await twoBranches();
+    const box = (code: string) =>
+      made(c.s, '/v1/accounting/accounts', {
+        code,
+        nameAr: code,
+        nameEn: code,
+        type: 'asset',
+        parentId: c.acc['11'],
+      });
+    const [free, byMethod, byReceipt, byPayment] = [
+      await box('110160'),
+      await box('110161'),
+      await box('110162'),
+      await box('110163'),
+    ];
+    const bankSub = await box('110260');
+    const walkIn = await made(c.s, '/v1/sales/customers', {
+      code: 'CASH',
+      nameAr: 'نقدي',
+      nameEn: 'Walk-in',
+    });
+    await made(c.s, '/v1/pos/payment-methods', { name: 'Card', accountId: byMethod });
+    await made(c.s, '/v1/sales/receipts', {
+      requestId: randomUUID(),
+      customerId: c.customer,
+      branchId: c.branchB,
+      accountId: byReceipt,
+      date: '2027-01-15',
+      amount: '5',
+      allocations: [],
+    });
+    const supplier = await made(c.s, '/v1/purchases/suppliers', {
+      code: 'S9',
+      nameAr: 'مورد',
+      nameEn: 'Vendor',
+    });
+    const pay = (accountId: string) => ({
+      requestId: randomUUID(),
+      supplierId: supplier,
+      branchId: c.branchB,
+      accountId,
+      date: '2027-01-15',
+      amount: '5',
+      allocations: [],
+    });
+    await made(c.s, '/v1/purchases/payments', pay(byPayment));
+
+    const device = (cashAccountId: string) => ({
+      code: 'A1',
+      name: 'A1',
+      warehouseId: c.wh,
+      cashAccountId,
+      customerId: walkIn,
+      publicKey: PUBLIC_KEY,
+    });
+    const offered = (
+      (await get(c.userA, '/v1/pos/devices/options').expect(200)).body as {
+        accounts: { id: string }[];
+      }
+    ).accounts.map((a) => a.id);
+    expect(offered.sort()).toEqual([c.acc['1101'], free].sort());
+    for (const id of [c.acc['1102']!, bankSub, byMethod, byReceipt, byPayment]) {
+      await refusedWith(
+        send(c.userA, 'post', '/v1/pos/devices', device(id)),
+        400,
+        'ACCOUNT_INVALID',
+      );
+    }
+    // The bank stays usable by the other branch.
+    const all = await makeRole(c.s, 'branch_b', EVERYTHING);
+    const userB = await joinBranches(c.s, `b${seq}@branch.test`, [
+      { roleId: all, branchId: c.branchB },
+    ]);
+    await made(userB, '/v1/purchases/payments', pay(c.acc['1102']!));
+    await made(c.userA, '/v1/pos/devices', device(free));
+  });
+
+  it('manages the devices and drawers of the own branch only', async () => {
+    const c = await twoBranches();
+    const walkIn = await made(c.s, '/v1/sales/customers', {
+      code: 'CASH',
+      nameAr: 'نقدي',
+      nameEn: 'Walk-in',
+    });
+    const device = (code: string, warehouseId: string, cashAccountId = c.acc['1101']) => ({
+      code,
+      name: code,
+      warehouseId,
+      cashAccountId,
+      customerId: walkIn,
+      publicKey: PUBLIC_KEY,
+    });
+    const till = async (code: string, warehouseId: string) => {
+      const id = await made(c.s, '/v1/pos/devices', device(code, warehouseId));
+      const shift = await made(c.s, `/v1/pos/devices/${id}/shifts`, { cash: '100' });
+      return { id, shift };
+    };
+    const b = await till('B1', c.whB);
+    const sync = { sales: [{ payload: '{}', signature: 'x' }] };
+    const move = (accountId: string) => ({
+      requestId: randomUUID(),
+      kind: 'in',
+      amount: '1',
+      accountId,
+      note: 'float',
+    });
+    expect(await listed(c.userA, '/v1/pos/devices')).toEqual([]);
+    await SAME_AS_MISSING(
+      (id) => [
+        () => send(c.userA, 'post', `/v1/pos/devices/${id}/revoke`),
+        () => send(c.userA, 'post', `/v1/pos/devices/${id}/unsent`, sync),
+      ],
+      b.id,
+      'DEVICE_NOT_FOUND',
+    );
+    await SAME_AS_MISSING(
+      (id) => [
+        () => send(c.userA, 'post', `/v1/pos/shifts/${id}/cash-moves`, move(c.expense)),
+        () => send(c.userA, 'post', `/v1/pos/shifts/${id}/post-difference`),
+      ],
+      b.shift,
+      'SHIFT_NOT_FOUND',
+    );
+    expect((await get(c.userA, '/v1/pos/shifts/open').expect(200)).body.shifts).toEqual([]);
+    for (const path of ['shifts', 'sales', 'refused-sales']) {
+      expect((await get(c.userA, `/v1/pos/${path}`).expect(200)).body).toEqual([]);
+    }
+    await SAME_AS_MISSING(
+      (id) => [() => send(c.userA, 'post', `/v1/pos/sales/${id}/retry`)],
+      randomUUID(),
+      'SALE_NOT_FOUND',
+    );
+
+    const options = (await get(c.userA, '/v1/pos/devices/options').expect(200)).body;
+    expect(options.accounts.map((x: { id: string }) => x.id)).toContain(c.acc['1101']);
+    await refusedWith(
+      send(c.userA, 'post', '/v1/pos/devices', device('X1', c.whB)),
+      400,
+      'WAREHOUSE_NOT_FOUND',
+    );
+    await refusedWith(
+      send(c.userA, 'post', '/v1/pos/devices', device('X1', c.wh, c.revenue)),
+      400,
+      'ACCOUNT_INVALID',
+    );
+    const a = await made(c.userA, '/v1/pos/devices', device('A1', c.wh));
+    expect(await listed(c.userA, '/v1/pos/devices')).toEqual([a]);
+    const shift = await made(c.s, `/v1/pos/devices/${a}/shifts`, { cash: '100' });
+    const opened = (await get(c.userA, '/v1/pos/shifts/open').expect(200)).body.shifts;
+    expect(opened.map((x: { id: string }) => x.id)).toEqual([shift]);
+    // A cash move is dated today by the company's clock: stretch the first period back to it.
+    await sql(
+      c.o.companyId,
+      `UPDATE fiscal_periods SET start_date = LEAST(start_date, current_date - 1)
+        WHERE start_date = '2027-01-01'`,
+    );
+    const moved = await send(
+      c.userA,
+      'post',
+      `/v1/pos/shifts/${shift}/cash-moves`,
+      move(c.expense),
+    );
+    expect([moved.status, moved.body.code]).toEqual([201, undefined]);
+    await refusedWith(
+      send(c.userA, 'post', `/v1/pos/shifts/${shift}/cash-moves`, move(c.revenue)),
+      400,
+      'ACCOUNT_INVALID',
+    );
+    await send(c.s, 'put', '/v1/pos/settings', { cashDifferenceAccountId: c.expense }).expect(200);
+    await send(c.s, 'post', `/v1/pos/shifts/${shift}/close`, { cash: '105' }).expect(200);
+    expect(await listed(c.userA, '/v1/pos/shifts')).toEqual([shift]);
+    await send(c.userA, 'post', `/v1/pos/shifts/${shift}/post-difference`).expect(200);
+    await send(c.userA, 'post', `/v1/pos/devices/${a}/unsent`, sync).expect(200);
+    await send(c.userA, 'post', `/v1/pos/devices/${a}/revoke`).expect(200);
+
+    await get(c.userA, '/v1/pos/payment-methods').expect(200);
+    await get(c.userA, '/v1/pos/settings').expect(200);
+    // The till itself stays company-wide: its offline sync is unchanged.
+    for (const res of [
+      get(c.userA, '/v1/pos/catalog'),
+      get(c.userA, `/v1/pos/devices/${a}/state`),
+      send(c.userA, 'post', `/v1/pos/devices/${a}/sync`, sync),
+    ]) {
+      await refusedWith(res, 403, 'PERMISSION_DENIED');
+    }
+  });
+});
+
+describe('branch-scoped roles on the restaurant back office', () => {
+  it('works on the floor, kitchen and orders of the own branch only', async () => {
+    const c = await twoBranches();
+    const R = '/v1/restaurant';
+    const meal = await made(c.s, '/v1/inventory/items', {
+      sku: 'MEAL',
+      nameAr: 'وجبة',
+      nameEn: 'Meal',
+      baseUnit: 'pcs',
+      isStocked: false,
+      salePrice: '20',
+      saleTaxCodeId: c.tax,
+    });
+    const station = await made(c.s, `${R}/stations`, { name: 'المطبخ' });
+    const section = await made(c.s, `${R}/sections`, { name: 'الرئيسية' });
+    await made(c.s, `${R}/menu-items`, {
+      itemId: meal,
+      sectionId: section,
+      stationId: station,
+    });
+    const areaB = await made(c.s, `${R}/areas`, { branchId: c.branchB, name: 'ب' });
+    const tableB = await made(c.s, `${R}/tables`, { areaId: areaB, name: '1', seats: 2 });
+    const orderOf = (branchId: string, id = randomUUID()) => ({ id, branchId, kind: 'takeaway' });
+    const lines = () => ({ lines: [{ id: randomUUID(), itemId: meal, qty: 1 }] });
+    const orderB = orderOf(c.branchB);
+    await send(c.s, 'post', `${R}/orders`, orderB).expect(201);
+    const lineB = lines().lines[0]!;
+    await send(c.s, 'post', `${R}/orders/${orderB.id}/lines`, { lines: [lineB] }).expect(201);
+    await send(c.s, 'post', `${R}/orders/${orderB.id}/send`).expect(200);
+
+    const branches = (await get(c.userA, `${R}/branches`).expect(200)).body as { id: string }[];
+    expect(branches.map((x) => x.id)).toEqual([c.branchA]);
+    for (const path of ['floor', 'orders', 'kitchen', 'menu']) {
+      await refusedWith(
+        get(c.userA, `${R}/${path}?branchId=${c.branchB}`),
+        404,
+        'BRANCH_NOT_FOUND',
+      );
+      await get(c.userA, `${R}/${path}?branchId=${c.branchA}`).expect(200);
+    }
+    for (const path of ['stations', 'sections', 'items/candidates', 'option-groups']) {
+      await get(c.userA, `${R}/${path}`).expect(200);
+    }
+    for (const path of ['stations', 'sections', 'option-groups', 'menu-items']) {
+      await refusedWith(send(c.userA, 'post', `${R}/${path}`, {}), 403, 'PERMISSION_DENIED');
+    }
+
+    await refusedWith(
+      send(c.userA, 'post', `${R}/areas`, { branchId: c.branchB, name: 'x' }),
+      404,
+      'BRANCH_NOT_FOUND',
+    );
+    await SAME_AS_MISSING(
+      (id) => [
+        () => send(c.userA, 'patch', `${R}/areas/${id}`, { name: 'x' }),
+        () => send(c.userA, 'delete', `${R}/areas/${id}`),
+        () => send(c.userA, 'put', `${R}/areas/order`, { ids: [id] }),
+        () => send(c.userA, 'post', `${R}/tables`, { areaId: id, name: '9', seats: 2 }),
+      ],
+      areaB,
+      'AREA_NOT_FOUND',
+    );
+    await SAME_AS_MISSING(
+      (id) => [
+        () => send(c.userA, 'patch', `${R}/tables/${id}`, { name: 'x' }),
+        () => send(c.userA, 'delete', `${R}/tables/${id}`),
+      ],
+      tableB,
+      'TABLE_NOT_FOUND',
+    );
+    const area = await made(c.userA, `${R}/areas`, { branchId: c.branchA, name: 'أ' });
+    await send(c.userA, 'patch', `${R}/areas/${area}`, { name: 'الصالة' }).expect(200);
+    await send(c.userA, 'put', `${R}/areas/order`, { ids: [area] }).expect(200);
+    const table = await made(c.userA, `${R}/tables`, { areaId: area, name: '1', seats: 2 });
+    await send(c.userA, 'patch', `${R}/tables/${table}`, { seats: 4 }).expect(200);
+    await refusedWith(
+      send(c.userA, 'patch', `${R}/tables/${table}`, { areaId: areaB }),
+      404,
+      'AREA_NOT_FOUND',
+    );
+    await send(c.userA, 'delete', `${R}/tables/${table}`).expect(204);
+    await send(c.userA, 'delete', `${R}/areas/${area}`).expect(204);
+
+    await SAME_AS_MISSING(
+      (id) => [
+        () => get(c.userA, `${R}/orders/${id}`),
+        () => send(c.userA, 'patch', `${R}/orders/${id}`, { notes: 'x' }),
+        () => send(c.userA, 'post', `${R}/orders/${id}/lines`, lines()),
+        () => send(c.userA, 'patch', `${R}/orders/${id}/lines/${lineB.id}`, { qty: 2 }),
+        () => send(c.userA, 'delete', `${R}/orders/${id}/lines/${lineB.id}`),
+        () => send(c.userA, 'post', `${R}/orders/${id}/send`),
+        () => send(c.userA, 'post', `${R}/orders/${id}/lines/served`, { lineIds: [lineB.id] }),
+        () =>
+          send(c.userA, 'post', `${R}/orders/${id}/lines/${lineB.id}/void`, {
+            qty: 1,
+            reason: 'mistake',
+          }),
+        () => send(c.userA, 'post', `${R}/orders/${id}/cancel`, { reason: 'mistake' }),
+      ],
+      orderB.id,
+      'ORDER_NOT_FOUND',
+    );
+    await refusedWith(
+      send(c.userA, 'post', `${R}/orders`, orderOf(c.branchB)),
+      404,
+      'BRANCH_NOT_FOUND',
+    );
+    await refusedWith(
+      send(c.userA, 'post', `${R}/orders`, orderOf(c.branchA, orderB.id)),
+      409,
+      'ORDER_ID_REUSED',
+    );
+    const marked = await send(c.userA, 'post', `${R}/kitchen/lines`, {
+      lineIds: [lineB.id],
+      status: 'ready',
+    });
+    expect(marked.body).toEqual({ updated: [] });
+
+    const order = orderOf(c.branchA);
+    await send(c.userA, 'post', `${R}/orders`, order).expect(201);
+    const path = `${R}/orders/${order.id}`;
+    await send(c.userA, 'patch', path, { notes: 'x' }).expect(200);
+    const [one, two, three] = [lines(), lines(), lines()].map((l) => l.lines[0]!);
+    await send(c.userA, 'post', `${path}/lines`, { lines: [one, two, three] }).expect(201);
+    await send(c.userA, 'patch', `${path}/lines/${one!.id}`, { qty: 2 }).expect(200);
+    await send(c.userA, 'delete', `${path}/lines/${three!.id}`).expect(204);
+    await send(c.userA, 'post', `${path}/send`).expect(200);
+    await send(c.userA, 'post', `${R}/kitchen/lines`, {
+      lineIds: [one!.id],
+      status: 'ready',
+    }).expect(200);
+    await send(c.userA, 'post', `${path}/lines/served`, { lineIds: [one!.id] }).expect(200);
+    await send(c.userA, 'post', `${path}/lines/${two!.id}/void`, {
+      qty: 1,
+      reason: 'mistake',
+    }).expect(200);
+    await send(c.userA, 'post', `${path}/cancel`, { reason: 'mistake' }).expect(200);
+    await get(c.userA, path).expect(200);
+
+    await refusedWith(
+      send(c.userA, 'put', `${R}/sold-out`, { branchId: c.branchB, itemId: meal, soldOut: true }),
+      404,
+      'BRANCH_NOT_FOUND',
+    );
+    await send(c.userA, 'put', `${R}/sold-out`, {
+      branchId: c.branchA,
+      itemId: meal,
+      soldOut: true,
+    }).expect(200);
+  });
+});
+
 describe('everything that did not opt in', () => {
   it('stays closed to a member who holds every permission on one branch', async () => {
     const c = await twoBranches();
     const id = randomUUID();
     const closed: ['get' | 'post' | 'put' | 'patch' | 'delete', string][] = [
       ['post', '/v1/sales/tax-codes'],
-      ['get', '/v1/inventory/stock'],
+      ['get', '/v1/inventory/valuation'],
       ['post', '/v1/inventory/warehouses'],
       ['patch', `/v1/inventory/warehouses/${id}`],
-      ['get', '/v1/inventory/adjustments'],
-      ['get', '/v1/purchases/invoices'],
+      ['post', '/v1/inventory/items'],
+      ['post', '/v1/purchases/suppliers'],
+      ['get', '/v1/purchases/settings'],
+      ['post', '/v1/pos/payment-methods'],
+      ['get', '/v1/pos/catalog'],
+      ['post', `/v1/pos/devices/${id}/sync`],
+      ['post', '/v1/restaurant/stations'],
+      ['post', '/v1/restaurant/menu-items'],
+      ['get', '/v1/hr/employees'],
+      ['get', '/v1/manufacturing/orders'],
       ['get', '/v1/accounting/journal'],
       ['get', '/v1/accounting/reports/trial-balance'],
       ['get', '/v1/accounting/reports/statement'],
@@ -943,6 +1932,117 @@ describe('everything that did not opt in', () => {
         'shared SalesMasterController.customers',
         'shared SalesMasterController.printHeader',
         'shared SalesMasterController.taxCodes',
+        'scoped StockAdjustmentsController.create',
+        'scoped StockAdjustmentsController.list',
+        'scoped StockAdjustmentsController.one',
+        'scoped StockAdjustmentsController.options',
+        'scoped StockAdjustmentsController.post',
+        'scoped StockAdjustmentsController.remove',
+        'scoped StockAdjustmentsController.replace',
+        'scoped StockCountsController.cancel',
+        'scoped StockCountsController.complete',
+        'scoped StockCountsController.list',
+        'scoped StockCountsController.one',
+        'scoped StockCountsController.record',
+        'scoped StockCountsController.start',
+        'scoped StockTransfersController.create',
+        'scoped StockTransfersController.list',
+        'scoped InventoryController.stock',
+        'scoped InventoryController.lowStock',
+        'scoped InventoryController.slowMoving',
+        'scoped InventoryController.lots',
+        'scoped InventoryController.moves',
+        'scoped PurchaseOrdersController.billable',
+        'scoped PurchaseOrdersController.cancel',
+        'scoped PurchaseOrdersController.close',
+        'scoped PurchaseOrdersController.confirm',
+        'scoped PurchaseOrdersController.create',
+        'scoped PurchaseOrdersController.list',
+        'scoped PurchaseOrdersController.one',
+        'scoped PurchaseOrdersController.replace',
+        'scoped GoodsReceiptsController.create',
+        'scoped GoodsReceiptsController.list',
+        'scoped GoodsReceiptsController.one',
+        'scoped GoodsReceiptsController.post',
+        'scoped GoodsReceiptsController.remove',
+        'scoped GoodsReceiptsController.replace',
+        'scoped GoodsReceiptsController.reverse',
+        'scoped PurchaseInvoicesController.create',
+        'scoped PurchaseInvoicesController.list',
+        'scoped PurchaseInvoicesController.one',
+        'scoped PurchaseInvoicesController.post',
+        'scoped PurchaseInvoicesController.remove',
+        'scoped PurchaseInvoicesController.replace',
+        'scoped PurchaseReturnsController.create',
+        'scoped PurchaseReturnsController.list',
+        'scoped PurchaseReturnsController.one',
+        'scoped PurchaseReturnsController.post',
+        'scoped PurchaseReturnsController.remove',
+        'scoped PurchaseReturnsController.replace',
+        'scoped PurchaseRequestsController.approve',
+        'scoped PurchaseRequestsController.cancel',
+        'scoped PurchaseRequestsController.create',
+        'scoped PurchaseRequestsController.list',
+        'scoped PurchaseRequestsController.one',
+        'scoped PurchaseRequestsController.order',
+        'scoped PurchaseRequestsController.quote',
+        'scoped PurchaseRequestsController.reject',
+        'scoped PurchaseRequestsController.replace',
+        'scoped PurchaseRequestsController.submit',
+        'scoped PaymentsController.allocate',
+        'scoped PaymentsController.create',
+        'scoped PaymentsController.list',
+        'scoped PaymentsController.one',
+        'scoped PaymentsController.open',
+        'scoped PaymentsController.options',
+        'scoped PaymentsController.pending',
+        'scoped PaymentsController.reverse',
+        'scoped PosController.devices',
+        'scoped PosController.moveCash',
+        'scoped PosController.openShifts',
+        'scoped PosController.options',
+        'scoped PosController.postDifference',
+        'scoped PosController.refused',
+        'scoped PosController.register',
+        'scoped PosController.retry',
+        'scoped PosController.revoke',
+        'scoped PosController.sales',
+        'scoped PosController.shifts',
+        'scoped PosController.unsent',
+        'scoped SetupController.addArea',
+        'scoped SetupController.addTable',
+        'scoped SetupController.branches',
+        'scoped SetupController.orderAreas',
+        'scoped SetupController.removeArea',
+        'scoped SetupController.removeTable',
+        'scoped SetupController.renameArea',
+        'scoped SetupController.updateTable',
+        'scoped MenuController.menu',
+        'scoped MenuController.soldOut',
+        'scoped KitchenController.mark',
+        'scoped KitchenController.tickets',
+        'scoped OrdersController.addLines',
+        'scoped OrdersController.cancel',
+        'scoped OrdersController.create',
+        'scoped OrdersController.detail',
+        'scoped OrdersController.floor',
+        'scoped OrdersController.list',
+        'scoped OrdersController.removeLine',
+        'scoped OrdersController.send',
+        'scoped OrdersController.served',
+        'scoped OrdersController.update',
+        'scoped OrdersController.updateLine',
+        'scoped OrdersController.voidLine',
+        'shared InventoryController.settings',
+        'shared InventoryController.units',
+        'shared MenuController.candidates',
+        'shared MenuController.groups',
+        'shared PosSettingsController.methods',
+        'shared PosSettingsController.settings',
+        'shared SetupController.sections',
+        'shared SetupController.stations',
+        'shared SuppliersController.suppliers',
+        'shared SuppliersController.taxCodes',
       ].sort(),
     );
   });

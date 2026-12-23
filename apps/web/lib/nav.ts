@@ -48,6 +48,8 @@ export interface Screen {
   group: GroupId;
   /** Shown when the user has any of these permissions. None: everyone in the company. */
   anyOf?: string[];
+  /** Not shown to someone who holds this permission for some branches only. */
+  wholeCompany?: string;
   /** The company must have this module switched on. */
   module?: string;
   /** Only where e-invoicing with the tax authority exists (Saudi Arabia, Egypt). */
@@ -100,6 +102,8 @@ export const SCREENS: readonly Screen[] = [
     href: '/pos',
     group: 'pos',
     anyOf: ['pos.sales.create'],
+    // The till syncs for the whole company; a branch role cannot open it.
+    wholeCompany: 'pos.sales.create',
     module: 'pos',
     keywords: ['نقطة البيع', 'بيع', 'pos'],
   },
@@ -860,6 +864,7 @@ export function canSee(screen: Screen, access: Access | null): boolean {
   if (screen.eInvoicing && !access.eInvoicing) return false;
   if (screen.module && !access.modules.includes(screen.module)) return false;
   if (screen.anyOf && !screen.anyOf.some((p) => access.permissions.includes(p))) return false;
+  if (screen.wholeCompany && access.branchOnly?.includes(screen.wholeCompany)) return false;
   return true;
 }
 
@@ -936,4 +941,9 @@ export function noticeHref(link: string): string {
 /** Owners hold every permission; everyone else needs it listed. */
 export function can(access: Access, permission: string): boolean {
   return access.isOwner || access.permissions.includes(permission);
+}
+
+/** Held over the whole company, not only for some branches. */
+export function canCompany(access: Access, permission: string): boolean {
+  return can(access, permission) && !access.branchOnly?.includes(permission);
 }

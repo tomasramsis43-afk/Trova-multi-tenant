@@ -19,7 +19,8 @@ interface Held {
   memo: string | null;
   requestedBy: string;
   /** A foreign payment states `fxAmount` and no base `amount`. */
-  allocations: { number: string; amount: string | null; fxAmount?: string | null }[];
+  /** A null `number`: an invoice of a branch outside the reader's. */
+  allocations: { number: string | null; amount: string | null; fxAmount?: string | null }[];
 }
 
 /** What a supplier payment waiting for approval would book. */
@@ -46,11 +47,12 @@ export function HeldPaymentDialog({ id, onClose }: { id: string; onClose: () => 
         [
           tr('الفواتير'),
           data.allocations
-            .map((a) =>
-              data.currency
-                ? `${a.number}: ${money(a.fxAmount!, data.currency)} ${data.currency}`
-                : `${a.number}: ${money(a.amount!, currency)}`,
-            )
+            .map((a) => {
+              const name = a.number ?? tr('في فرع آخر');
+              return data.currency
+                ? `${name}: ${money(a.fxAmount!, data.currency)} ${data.currency}`
+                : `${name}: ${money(a.amount!, currency)}`;
+            })
             .join(tr('، ')) || tr('دفعة مقدمة'),
         ],
       ]

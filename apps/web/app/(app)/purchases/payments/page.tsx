@@ -1,5 +1,6 @@
 'use client';
 
+import type { Account } from '../../../../lib/types';
 import { useState } from 'react';
 import { add, compare, mul, sub } from '@trova/money';
 import {
@@ -264,6 +265,29 @@ export default function PaymentsPage() {
   );
 }
 
+/** An invoice of a branch outside the reader's comes without its id. */
+const invoiceName = (numbers: Map<string, string | null>, id: string | null) =>
+  id ? (numbers.get(id) ?? id) : tr('في فرع آخر');
+
+/** The branches and accounts a payment picks from, for users without those screens too. */
+async function paymentOptions(): Promise<{ branches: Branch[]; accounts: Account[] }> {
+  const usable = (list: Account[]) =>
+    list.filter((a) => a.isPostable && a.isActive && !a.controlKind);
+  const active = (list: Branch[]) => list.filter((b) => b.isActive);
+  try {
+    const found = await api<{ branches: Branch[]; accounts: Account[] }>(
+      '/v1/purchases/payments/options',
+    );
+    if (Array.isArray(found.branches) && Array.isArray(found.accounts)) {
+      return { branches: active(found.branches), accounts: usable(found.accounts) };
+    }
+  } catch {
+    // A server that has not been redeployed yet: the two lists it is made of.
+  }
+  const [branches, accounts] = await Promise.all([api<Branch[]>('/v1/branches'), loadAccounts()]);
+  return { branches: active(branches), accounts };
+}
+
 function NewPayment({
   suppliers,
   waiting,
@@ -278,10 +302,7 @@ function NewPayment({
   const currency = useSession().access.company.baseCurrency;
   // One id per dialog: a repeated click or retry returns the first payment, not a second one.
   const [requestId] = useState(() => crypto.randomUUID());
-  const lookups = useLoad(async () => {
-    const [branches, accounts] = await Promise.all([api<Branch[]>('/v1/branches'), loadAccounts()]);
-    return { branches: branches.filter((b) => b.isActive), accounts };
-  });
+  const lookups = useLoad(paymentOptions);
   const [supplierId, setSupplierId] = useState('');
   const [branchId, setBranchId] = useState('');
   const [accountId, setAccountId] = useState('');
@@ -708,7 +729,7 @@ function PaymentDialog({
           memo={[p.memo, foreign].filter(Boolean).join(' · ') || null}
           unallocated={positive(unallocated) ? unallocated : null}
           settles={p.allocations.map((a) => ({
-            number: d!.numbers.get(a.invoiceId) ?? a.invoiceId,
+            number: invoiceName(d!.numbers, a.invoiceId),
             amount: a.amount,
           }))}
         />
@@ -733,9 +754,9 @@ function PaymentDialog({
             <>
               {p.allocations.length ? (
                 <ul>
-                  {p.allocations.map((a) => (
-                    <li key={a.invoiceId}>
-                      {tr('فاتورة')} {d!.numbers.get(a.invoiceId) ?? a.invoiceId}:{' '}
+                  {p.allocations.map((a, i) => (
+                    <li key={a.invoiceId ?? i}>
+                      {tr('فاتورة')} {invoiceName(d!.numbers, a.invoiceId)}:{' '}
                       <span className="t-num">{money(a.amount, currency)}</span>
                       {p.currency ? ` (${money(a.fxAmount!, p.currency)} ${p.currency})` : ''}
                     </li>

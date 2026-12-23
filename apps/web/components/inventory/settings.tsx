@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api';
-import { can } from '../../lib/nav';
+import { canCompany } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { Alert, Loading, SelectField } from '../ui';
 import { Confirm, useLoad, inventoryMessage } from './common';
@@ -16,7 +16,7 @@ interface Settings {
 
 export function StockSettings() {
   const { access } = useSession();
-  const manage = can(access, 'inventory.settings.manage');
+  const manage = canCompany(access, 'inventory.settings.manage');
   const { data, error, reload } = useLoad<Settings>('/v1/inventory/settings');
   const [form, setForm] = useState<Settings | null>(null);
   const [confirming, setConfirming] = useState(false);
