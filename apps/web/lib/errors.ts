@@ -41,6 +41,7 @@ const MESSAGES: Record<string, string> = {
   PERIOD_END_IN_PAST: 'آخر يوم مدفوع يجب أن يكون في المستقبل.',
   NOT_IN_TRIAL: 'لا يمكن تمديد التجربة لشركة مفعّلة أو ملغاة.',
   TICKET_NOT_FOUND: 'التذكرة غير موجودة.',
+  ANNOUNCEMENT_NOT_FOUND: 'الإعلان منتهٍ أو غير موجود.',
   TICKET_CLOSED: 'التذكرة مغلقة بالفعل.',
   RATE_LIMITED: 'محاولات كثيرة في وقت قصير. انتظر بضع دقائق ثم أعد المحاولة.',
   NOT_SIGNED_IN: 'انتهت الجلسة. سجّل الدخول من جديد.',

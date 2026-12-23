@@ -199,6 +199,25 @@ describe('owner panel', () => {
     await request(app.getHttpServer()).get('/v1/plans').expect(200);
   });
 
+  it('shows staff announcements to the companies of that country until ended', async () => {
+    const admin = await makePlatformAdmin('announce@example.com');
+    const o = await ownerOf('hears@example.com', 'Hearing Co');
+    const post = (message: string, countryCode: string | null) =>
+      send(admin, 'post', '/v1/platform/announcements', { message, countryCode, days: 7 });
+    await send(o.s, 'post', '/v1/platform/announcements', {
+      message: 'x',
+      countryCode: null,
+      days: 1,
+    }).expect(404);
+    const all = (await post('صيانة', null).expect(201)).body.id as string;
+    await post('لمصر فقط', 'EG').expect(201);
+    const mine = async () => (await get(o.s, '/v1/announcements').expect(200)).body;
+    expect(await mine()).toEqual([{ id: all, message: 'صيانة' }]);
+    await send(admin, 'post', `/v1/platform/announcements/${all}/end`).expect(200);
+    expect(await mine()).toEqual([]);
+    await send(admin, 'post', `/v1/platform/announcements/${all}/end`).expect(404);
+  });
+
   it('activates a company by hand and the plan sets its modules and user limit', async () => {
     const admin = await makePlatformAdmin('staff@example.com');
     const o = await ownerOf('customer@example.com', 'Customer Co');

@@ -10,6 +10,7 @@ const PAGES = [
   ['/platform/plans', 'الباقات'],
   ['/platform/log', 'سجل العمليات'],
   ['/platform/support', 'الدعم الفني'],
+  ['/platform/announcements', 'الإعلانات'],
   ['/platform/health', 'صحة النظام'],
 ] as const;
 

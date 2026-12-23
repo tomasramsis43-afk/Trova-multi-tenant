@@ -438,6 +438,19 @@ model SubscriptionEvent {
   @@map("subscription_events")
 }
 
+// Messages from Trova staff shown inside the app. Not a company's data.
+model PlatformAnnouncement {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  message     String
+  countryCode String?  @map("country_code") @db.Char(2)
+  endsAt      DateTime @map("ends_at") @db.Timestamptz(6)
+  createdBy   String   @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([endsAt])
+  @@map("platform_announcements")
+}
+
 // Trova staff who use the owner panel. Added only by a migrator-run script, never through the API.
 model PlatformAdmin {
   userId    String   @id @map("user_id") @db.Uuid

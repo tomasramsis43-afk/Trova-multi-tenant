@@ -51,6 +51,8 @@ const PUBLIC = [
 const ANY_MEMBER = [
   // The user's own account, sessions, notifications, companies and invitations.
   'DELETE /v1/me/sessions/:id',
+  // Messages from Trova staff, for everyone in the company.
+  'GET /v1/announcements',
   'GET /v1/me',
   'GET /v1/me/access',
   'GET /v1/me/sessions',
