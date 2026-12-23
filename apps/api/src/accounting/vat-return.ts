@@ -91,7 +91,7 @@ export async function vatReturn(tx: TenantTx, from: Date, to: Date, currency: st
                  WHEN 'fixed_assets.disposal' THEN
                    (SELECT d.proceeds FROM asset_disposals d WHERE d.journal_entry_id = source_id)
                  WHEN 'fixed_assets.disposal_reversal' THEN
-                   -(SELECT d.proceeds FROM asset_disposals d WHERE d.id = doc_id)
+                   -(SELECT d.proceeds FROM asset_disposals d WHERE d.id::text = doc_id)
                  ELSE 0 END)::text AS net,
            sum(v)::text AS v
       FROM vat GROUP BY 1, 2`;
