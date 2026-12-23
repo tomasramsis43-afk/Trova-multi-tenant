@@ -139,7 +139,10 @@ export function InvoiceList() {
             key={v}
             href={[
               '/sales/invoices',
-              [v === 'unpaid' ? '' : `view=${v}`, customerId ? `customer=${customerId}` : '']
+              [
+                v === 'unpaid' ? '' : `view=${v}`,
+                customerId ? `customer=${encodeURIComponent(customerId)}` : '',
+              ]
                 .filter(Boolean)
                 .join('&'),
             ]
