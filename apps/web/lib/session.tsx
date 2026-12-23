@@ -12,6 +12,8 @@ import {
   type ReactNode,
 } from 'react';
 import { api, ApiError } from './api';
+import { accountLanguage } from './i18n/account';
+import { useLocale } from './i18n/locale-root';
 import type { Access } from './nav';
 
 export interface Company {
@@ -26,6 +28,8 @@ export interface Me {
     id: string;
     email: string;
     phone: string | null;
+    /** Absent from a server that does not store it yet. */
+    locale?: 'ar' | 'en' | null;
     emailVerifiedAt: string | null;
     mfaEnabled: boolean;
   };
@@ -118,6 +122,13 @@ export function SessionProvider({
   useEffect(() => {
     void load();
   }, [load]);
+
+  // The language saved on the account wins over the one this device remembers.
+  const { setLang } = useLocale();
+  useEffect(() => {
+    const lang = state && accountLanguage(state.me.user);
+    if (lang) setLang(lang);
+  }, [state, setLang]);
 
   // A company owner without MFA can open the security page only.
   useEffect(() => {

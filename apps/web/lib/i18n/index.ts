@@ -21,9 +21,9 @@ export function isEn(): boolean {
   return dictionary !== null;
 }
 
-/** Whether the way to choose English is offered at all. */
+/** English is offered unless the build turns it off with NEXT_PUBLIC_ENGLISH_UI=0. */
 export function englishUi(): boolean {
-  return process.env.NEXT_PUBLIC_ENGLISH_UI === '1';
+  return process.env.NEXT_PUBLIC_ENGLISH_UI !== '0';
 }
 
 /** The public pages a company's customers open stay Arabic. */

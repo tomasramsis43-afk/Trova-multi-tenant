@@ -67,6 +67,7 @@ const ANY_MEMBER = [
   'POST /v1/me/mfa/enable',
   'POST /v1/me/mfa/setup',
   'POST /v1/me/sessions/revoke-others',
+  'PUT /v1/me/locale',
   'POST /v1/notifications/:id/read',
   'POST /v1/notifications/read-all',
   'POST /v1/session/company',

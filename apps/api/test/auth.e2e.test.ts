@@ -387,6 +387,36 @@ describe('password reset', () => {
   });
 });
 
+describe('my language', () => {
+  it('is null until chosen, is saved for that user only, and takes ar or en', async () => {
+    const server = app.getHttpServer();
+    const a = await signUpAndIn('lang-a@example.com');
+    const b = await signUpAndIn('lang-b@example.com');
+    const locale = async (s: { cookie: string }) =>
+      (await request(server).get('/v1/me').set('Cookie', s.cookie).expect(200)).body.user.locale;
+    const put = (body: object) =>
+      request(server)
+        .put('/v1/me/locale')
+        .set('Cookie', a.cookie)
+        .set('x-csrf-token', a.csrf)
+        .send(body);
+
+    expect(await locale(a)).toBeNull();
+    await put({ locale: 'en' }).expect(204);
+    expect(await locale(a)).toBe('en');
+    expect(await locale(b)).toBeNull();
+    await put({ locale: 'fr' }).expect(400);
+    await put({ locale: null }).expect(400);
+    await request(server)
+      .put('/v1/me/locale')
+      .set('Cookie', a.cookie)
+      .send({ locale: 'ar' })
+      .expect(403);
+    await put({ locale: 'ar' }).expect(204);
+    expect(await locale(a)).toBe('ar');
+  });
+});
+
 describe('my devices', () => {
   it('lists my sessions and lets me sign out another device', async () => {
     const server = app.getHttpServer();

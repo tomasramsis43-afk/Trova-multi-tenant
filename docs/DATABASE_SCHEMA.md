@@ -22,7 +22,7 @@
 - `tenants` (id, legal_name, trade_name, country_code, base_currency, timezone, default_locale, vat_number, cr_number, sector, status, cell, created_at)
 - `branches` (id, tenant_id, code, name_ar, name_en, address, vat_branch_settings, is_active)
 - `departments` (id, tenant_id, branch_id?, name_ar, name_en, parent_id)
-- `users` (id, email, phone, password_hash[argon2id], mfa_secret_enc, email_verified_at, status) — مستخدم عالمي
+- `users` (id, email, phone, password_hash[argon2id], mfa_secret_enc, email_verified_at, status, locale[ar|en, null = لم يختر]) — مستخدم عالمي
 - `memberships` (id, tenant_id, user_id, status, invited_by, joined_at) — ربط المستخدم بالشركة
 - `sessions` (id, user_id, tenant_id, device_label, ip_hash, user_agent, created_at, last_seen_at, revoked_at)
 - `roles` (id, tenant_id?, key, name_ar, name_en, is_system)
