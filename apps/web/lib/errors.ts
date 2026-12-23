@@ -84,6 +84,11 @@ const MESSAGES: Record<string, string> = {
   ENTRY_UNBALANCED: 'مجموع المدين لا يساوي مجموع الدائن.',
   RATE_MUST_BE_POSITIVE: 'سعر الصرف يجب أن يكون أكبر من صفر.',
   ACCOUNT_CURRENCY_MISMATCH: 'عملة السطر تخالف عملة الحساب.',
+  ACCOUNT_CURRENCY_UNSUPPORTED:
+    'حساب الصندوق أو البنك بعملة أجنبية غير مدعوم هنا. اختر حسابًا بعملة الشركة.',
+  CURRENCY_UNSUPPORTED: 'هذه العملة غير مدعومة.',
+  BASE_CURRENCY_HAS_NO_RATE: 'عملة الشركة لا تحتاج سعر صرف.',
+  FX_ACCOUNT_INVALID: 'اختر حساب إيرادات نشطًا يقبل الترحيل وبعملة الشركة.',
   ACCOUNT_NOT_POSTABLE: 'الحساب تجميعي، اختر حسابًا فرعيًا للترحيل عليه.',
   APPROVAL_ALREADY_PENDING: 'القيد بانتظار الموافقة بالفعل.',
   AWAITING_APPROVAL: 'القيد بانتظار موافقة قبل الترحيل.',

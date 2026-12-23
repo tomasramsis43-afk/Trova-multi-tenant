@@ -27,6 +27,7 @@ import { writeAudit } from '../common/audit.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { DateOnly, fmt, toDate } from './dates.js';
+import { isSupportedCurrency } from './fx.js';
 import { JournalService } from './journal.service.js';
 import { aging, partyExists, partyList, statement } from './party-reports.js';
 import { cashFlow, costCenterReport } from './cash-reports.js';
@@ -372,6 +373,9 @@ export class AccountingReportsController {
     return this.inTenant(req, async (tx) => {
       if (body.currency === (await this.base(tx, tenantId))) {
         throw new BadRequestException({ code: 'BASE_CURRENCY_HAS_NO_RATE' });
+      }
+      if (!isSupportedCurrency(body.currency)) {
+        throw new BadRequestException({ code: 'CURRENCY_UNSUPPORTED' });
       }
       if (Number(body.rate) <= 0) throw new BadRequestException({ code: 'RATE_MUST_BE_POSITIVE' });
       const rateDate = toDate(body.date);

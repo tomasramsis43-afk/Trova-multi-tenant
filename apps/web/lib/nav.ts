@@ -653,6 +653,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['الفترات المالية', 'إقفال', 'السنة المالية', 'periods'],
   },
   {
+    id: 'fx',
+    title: 'أسعار الصرف',
+    href: '/accounting/fx',
+    group: 'accounting',
+    anyOf: ['accounting.journal.view'],
+    module: 'accounting',
+    keywords: ['العملات', 'سعر الصرف', 'فروق الصرف', 'exchange rates'],
+  },
+  {
     id: 'reports',
     title: 'التقارير المالية',
     href: '/accounting/reports',

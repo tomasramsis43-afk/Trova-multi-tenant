@@ -42,10 +42,19 @@ export async function checkMoneyAccount(tx: TenantTx, id: string): Promise<void>
 async function checkAccount(tx: TenantTx, id: string, types: string[]): Promise<void> {
   const a = await tx.account.findUnique({
     where: { id },
-    select: { type: true, isActive: true, isPostable: true, controlKind: true },
+    select: { type: true, isActive: true, isPostable: true, controlKind: true, currency: true },
   });
   if (!a?.isActive || !a.isPostable || a.controlKind || !types.includes(a.type)) {
     throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
+  }
+  // A sale into another currency's account would fail after the customer has paid and left.
+  if (a.currency) {
+    const [t] = await tx.$queryRaw<{ base: string }[]>`
+      SELECT base_currency AS base FROM tenants
+      WHERE id = current_setting('app.tenant_id')::uuid`;
+    if (a.currency !== t!.base) {
+      throw new BadRequestException({ code: 'ACCOUNT_CURRENCY_UNSUPPORTED' });
+    }
   }
 }
 
