@@ -603,3 +603,58 @@ describe('price lists', () => {
     await send(auditor, 'post', '/v1/sales/price-lists', { name: 'x' }).expect(403);
   });
 });
+
+describe('debit notes', () => {
+  it('adds to what the customer owes without moving stock', async () => {
+    const c = await setup();
+    const service = (
+      await send(c.s, 'post', '/v1/inventory/items', {
+        sku: 'DIFF',
+        nameAr: 'فرق سعر',
+        nameEn: 'Price difference',
+        baseUnit: 'pcs',
+        isStocked: false,
+      }).expect(201)
+    ).body.id as string;
+    const original = await c.draft(c.invoice('2'));
+    const note = (itemId: string, invoiceId = original, date = '2027-01-12') => ({
+      ...c.invoice('1', '10', itemId),
+      date,
+      correction: { invoiceId, reason: 'فرق سعر' },
+    });
+    const create = (body: object) => send(c.s, 'post', '/v1/sales/invoices', body);
+    // Only on a posted invoice.
+    await create(note(service)).expect(409);
+    await send(c.s, 'post', `/v1/sales/invoices/${original}/post`).expect(200);
+    await create(note(c.itemA)).expect(400);
+    await create(note(service, original, '2027-01-09')).expect(400);
+    const other = await setup();
+    await send(other.s, 'post', '/v1/sales/invoices', {
+      ...other.invoice('1'),
+      correction: { invoiceId: original, reason: 'x' },
+    }).expect(404);
+
+    const id = (await create(note(service)).expect(201)).body.id as string;
+    // Editing keeps it a debit note, so stocked goods stay refused.
+    await send(c.s, 'put', `/v1/sales/invoices/${id}`, {
+      ...c.invoice('1'),
+      date: '2027-01-12',
+    }).expect(400);
+    const stock = await stockQty(c.s, c.itemA);
+    const res = await send(c.s, 'post', `/v1/sales/invoices/${id}/post`).expect(200);
+    expect(res.body.number).toMatch(/^DBN-.+-2027-000001$/);
+    expect(await stockQty(c.s, c.itemA)).toBe(stock);
+    const doc = (await get(c.s, `/v1/sales/invoices/${id}`).expect(200)).body;
+    expect(doc).toMatchObject({ total: '11.5', correctsInvoiceId: original });
+    const first = (await get(c.s, `/v1/sales/invoices/${original}`).expect(200)).body;
+    expect(first.debitNotes).toEqual([
+      { id, number: res.body.number, status: 'posted', total: '11.5' },
+    ]);
+    const open = (
+      await get(c.s, `/v1/sales/receipts/open-invoices?customerId=${c.customer}`).expect(200)
+    ).body as { open: string }[];
+    expect(open.map((o) => Number(o.open)).sort()).toEqual([11.5, 46]);
+    // A note on a note is refused.
+    await create(note(service, id)).expect(409);
+  });
+});

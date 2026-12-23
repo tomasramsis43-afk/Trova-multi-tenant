@@ -54,6 +54,7 @@ export async function nextSalesNumber(
   branchCode: string,
   prefix:
     | 'INV'
+    | 'DBN'
     | 'CRN'
     | 'RCV'
     | 'QUO'

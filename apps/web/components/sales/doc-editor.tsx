@@ -93,6 +93,7 @@ export function DocEditor({
   editId,
   leadId = null,
   newProjectId = null,
+  correctsId = null,
 }: {
   kind: DocKind;
   editId: string | null;
@@ -100,6 +101,8 @@ export function DocEditor({
   leadId?: string | null;
   /** ?project= on a new document. */
   newProjectId?: string | null;
+  /** The posted invoice a new debit note adds to. */
+  correctsId?: string | null;
 }) {
   const { access } = useSession();
   const router = useRouter();
@@ -111,7 +114,10 @@ export function DocEditor({
   const [warehouses, setWarehouses] = useState<Warehouse[] | null>(null);
   const [taxes, setTaxes] = useState<TaxCode[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [ready, setReady] = useState(!editId && !leadId);
+  const [ready, setReady] = useState(!editId && !leadId && !correctsId);
+  /** A debit note, new or saved: the invoice it adds to. */
+  const [corrects, setCorrects] = useState<{ id: string; number: string } | null>(null);
+  const [reason, setReason] = useState('');
   const [fromLead, setFromLead] = useState(false);
   const [customerId, setCustomerId] = useState('');
   const [warehouseId, setWarehouseId] = useState('');
@@ -155,11 +161,12 @@ export function DocEditor({
     let stop = false;
     (async () => {
       try {
-        const [w, t, doc, lead] = await Promise.all([
+        const [w, t, doc, lead, original] = await Promise.all([
           api<Warehouse[]>('/v1/inventory/warehouses'),
           api<TaxCode[]>('/v1/sales/tax-codes'),
           editId ? api<Invoice | Order>(`${meta.api}/${editId}`) : null,
           leadId ? api<LeadDetail>(`${LEADS}/${leadId}`) : null,
+          correctsId ? api<Invoice>(`${meta.api}/${correctsId}`) : null,
         ]);
         if (stop) return;
         const active = w.filter((x) => x.isActive);
@@ -174,6 +181,10 @@ export function DocEditor({
           setMemo(doc.memo ?? '');
           setProjectId(doc.projectId ?? '');
           setProject(doc.project ?? null);
+          if ('correctsInvoiceId' in doc && doc.correctsInvoiceId) {
+            setCorrects({ id: doc.correctsInvoiceId, number: doc.correctsNumber ?? '' });
+            setReason(doc.correctionReason ?? '');
+          }
           setLines(
             doc.lines.map((l) => ({
               key: nextKey++,
@@ -191,6 +202,14 @@ export function DocEditor({
         } else if (active.length === 1) {
           setWarehouseId(active[0]!.id);
         }
+        if (original) {
+          setCorrects({ id: original.id, number: original.number ?? '' });
+          setCustomerId(original.customerId);
+          setWarehouseId(original.warehouseId);
+          setProjectId(original.projectId ?? null);
+          setProject(original.project ?? null);
+          setReady(true);
+        }
         if (lead) {
           // The list holds the first 200 only: make sure this one is in it.
           if (lead.customer) await searchCustomers(lead.customer.code);
@@ -206,7 +225,7 @@ export function DocEditor({
     return () => {
       stop = true;
     };
-  }, [editId, leadId, meta.api, searchCustomers]);
+  }, [editId, leadId, correctsId, meta.api, searchCustomers]);
 
   const rateOf = (id: string) => taxes?.find((t) => t.id === id)?.rate;
   const update = (key: number, patch: Partial<Line>) =>
@@ -267,13 +286,21 @@ export function DocEditor({
   const badDate = kind !== 'invoice' && validUntil !== '' && validUntil < date;
   // Only a filled price can still change under the user.
   const settled = pricesReady || !lines.some((l) => l.autoPrice);
-  const valid = Boolean(customerId && warehouseId && date && priced) && !badDate && settled;
+  const valid =
+    Boolean(customerId && warehouseId && date && priced) &&
+    !badDate &&
+    settled &&
+    (!corrects || Boolean(reason.trim()));
 
   function submit(e: FormEvent) {
     e.preventDefault();
     if (!valid) return;
     const body = {
       ...(leadId ? { leadId } : {}),
+      // Only when it is made: a saved debit note keeps its invoice and reason.
+      ...(correctsId && !editId
+        ? { correction: { invoiceId: correctsId, reason: reason.trim() } }
+        : {}),
       // Without the right to pick, the server keeps the link it has.
       ...(canPickProject(access) && projectId !== null ? { projectId: projectId || null } : {}),
       customerId,
@@ -304,16 +331,26 @@ export function DocEditor({
   if (!ready || !warehouses || !taxes || !customers.ready || !items.ready) {
     return failed ? <Alert tone="bad" title={failed} /> : <Loading />;
   }
-  const newTitle = kind === 'invoice' ? 'فاتورة مبيعات جديدة' : `${meta.one} جديد`;
+  const newTitle = correctsId
+    ? 'إشعار مدين جديد'
+    : kind === 'invoice'
+      ? 'فاتورة مبيعات جديدة'
+      : `${meta.one} جديد`;
 
   return (
     <form onSubmit={submit}>
       <div className="t-ph">
-        <h1>{editId ? `تعديل مسودة ${meta.one}` : newTitle}</h1>
+        <h1>{editId ? `تعديل مسودة ${corrects ? 'إشعار مدين' : meta.one}` : newTitle}</h1>
       </div>
       <Messages error={error ?? failed} />
       {savedCustomer && customerId && customerId !== savedCustomer ? (
         <Alert tone="warn" title="غيّرت العميل: الأسعار المحفوظة لا تتغير، راجع سعر كل سطر." />
+      ) : null}
+      {corrects ? (
+        <Alert tone="warn" title={`إشعار مدين على الفاتورة ${corrects.number}`}>
+          يزيد المستحق على العميل ولا يصرف مخزونًا، فأصنافه خدمات ورسوم فقط (مثل «فرق سعر»).
+          {editId ? ` السبب: ${reason}` : ''}
+        </Alert>
       ) : null}
       {pricesFailed ? (
         <Alert tone="warn" title="تعذر تحميل قائمة أسعار العميل، فالأسعار المعبأة هي الأساسية." />
@@ -324,7 +361,16 @@ export function DocEditor({
       ) : null}
       <section className="t-panel">
         <div className="t-panel-b" style={fieldGrid}>
-          {fromLead ? null : (
+          {correctsId ? (
+            <Field
+              label="سبب الإشعار"
+              value={reason}
+              required
+              maxLength={500}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          ) : null}
+          {fromLead || corrects ? null : (
             <Field
               label="بحث عن عميل"
               placeholder="الرمز أو الاسم أو الجوال"
@@ -336,7 +382,7 @@ export function DocEditor({
             label="العميل"
             value={customerId}
             required
-            disabled={fromLead}
+            disabled={fromLead || Boolean(corrects)}
             onChange={(e) => setCustomerId(e.target.value)}
           >
             <option value="">اختر العميل</option>
@@ -447,7 +493,11 @@ export function DocEditor({
                       >
                         <option value="">اختر صنفًا</option>
                         {items.rows
-                          .filter((x) => x.isActive || x.id === l.itemId)
+                          .filter(
+                            (x) =>
+                              (x.isActive && (!corrects || x.isStocked === false)) ||
+                              x.id === l.itemId,
+                          )
                           .map((x) => (
                             <option key={x.id} value={x.id}>
                               {itemLabel(x)}

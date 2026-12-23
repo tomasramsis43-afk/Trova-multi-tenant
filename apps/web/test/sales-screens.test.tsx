@@ -266,6 +266,33 @@ describe('invoices', () => {
     expect(save().disabled).toBe(true);
   });
 
+  it('makes a debit note from a posted invoice, with a reason', async () => {
+    replies['GET /v1/sales/invoices/x1'] = {
+      status: 200,
+      body: { ...INVOICE, status: 'posted', number: 'INV-1', correctsInvoiceId: null },
+    };
+    replies['GET /v1/inventory/items?limit=200'] = {
+      status: 200,
+      body: [ITEM, { ...ITEM, id: 'i2', sku: 'DIFF', isStocked: false }],
+    };
+    replies['POST /v1/sales/invoices'] = { status: 201, body: { id: 'd1' } };
+    nav.params = new URLSearchParams('debit=x1');
+    mount(<NewInvoicePage />);
+    await screen.findByLabelText('سبب الإشعار');
+    const items = [...screen.getByLabelText<HTMLSelectElement>('الصنف، السطر 1').options];
+    expect(items.map((o) => o.value)).toEqual(['', 'i2']);
+    type('الصنف، السطر 1', 'i2');
+    expect(save().disabled).toBe(true);
+    type('سبب الإشعار', 'فرق سعر');
+    await waitFor(() => expect(save().disabled).toBe(false));
+    click('حفظ كمسودة');
+    expect((await sent('POST', '/v1/sales/invoices')).body).toMatchObject({
+      customerId: 'c1',
+      warehouseId: 'w1',
+      correction: { invoiceId: 'x1', reason: 'فرق سعر' },
+    });
+  });
+
   it('shows server rounding and saves the draft body', async () => {
     replies['POST /v1/sales/invoices'] = { status: 201, body: { id: 'n1' } };
     mount(<NewInvoicePage />);
