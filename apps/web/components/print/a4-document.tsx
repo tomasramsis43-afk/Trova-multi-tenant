@@ -2,7 +2,7 @@
 
 import { add, isZero } from '@trova/money';
 import QRCode from 'qrcode';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { api } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { useSession } from '../../lib/session';
@@ -100,9 +100,13 @@ export interface A4DocumentProps {
   lines: A4Line[];
   totals: { netTotal: string; taxTotal: string; total: string };
   notes: (string | null | undefined)[];
+  /** Who the other side is; the buyer of a sale unless said otherwise. */
+  partyLabel?: string;
+  /** Replaces the lines and totals, for a paper that is not a list of goods. */
+  body?: ReactNode;
 }
 
-/** A sales document on A4. */
+/** A document on A4. */
 export function A4Document(doc: A4DocumentProps) {
   const seller = useSeller();
   const qr = useQr(doc.qr);
@@ -137,67 +141,73 @@ export function A4Document(doc: A4DocumentProps) {
         </div>
         <div className="a4-parties">
           <div>
-            <b>العميل: {doc.customer?.nameAr ?? '—'}</b>
+            <b>
+              {doc.partyLabel ?? 'العميل'}: {doc.customer?.nameAr ?? '—'}
+            </b>
             {doc.customer?.vatNumber ? <div>الرقم الضريبي: {doc.customer.vatNumber}</div> : null}
             {buyerAddress ? <div>{buyerAddress}</div> : null}
           </div>
           {qr ? <img className="a4-qr" src={qr} alt="رمز الفاتورة الإلكترونية" /> : null}
         </div>
-        <table>
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>الصنف</th>
-              <th className="n">الكمية</th>
-              {prices ? <th className="n">سعر الوحدة</th> : null}
-              {discounts ? <th className="n">خصم</th> : null}
-              <th className="n">الصافي</th>
-              <th className="n">الضريبة</th>
-              <th className="n">الإجمالي</th>
-            </tr>
-          </thead>
-          <tbody>
-            {doc.lines.map((l) => (
-              <tr key={l.key}>
-                <td>{l.key}</td>
-                <td>{l.name}</td>
-                <td className="n">{qtyText(l.qty)}</td>
-                {prices ? <td className="n">{l.unitPrice ? money(l.unitPrice) : ''}</td> : null}
-                {discounts ? (
-                  <td className="n">
-                    {l.discount && !isZero(l.discount) ? money(l.discount) : ''}
+        {doc.body ?? (
+          <>
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>الصنف</th>
+                  <th className="n">الكمية</th>
+                  {prices ? <th className="n">سعر الوحدة</th> : null}
+                  {discounts ? <th className="n">خصم</th> : null}
+                  <th className="n">الصافي</th>
+                  <th className="n">الضريبة</th>
+                  <th className="n">الإجمالي</th>
+                </tr>
+              </thead>
+              <tbody>
+                {doc.lines.map((l) => (
+                  <tr key={l.key}>
+                    <td>{l.key}</td>
+                    <td>{l.name}</td>
+                    <td className="n">{qtyText(l.qty)}</td>
+                    {prices ? <td className="n">{l.unitPrice ? money(l.unitPrice) : ''}</td> : null}
+                    {discounts ? (
+                      <td className="n">
+                        {l.discount && !isZero(l.discount) ? money(l.discount) : ''}
+                      </td>
+                    ) : null}
+                    <td className="n">{money(l.net)}</td>
+                    <td className="n">
+                      {money(l.tax)}
+                      {l.taxRate !== null ? ` (${l.taxRate}%)` : ''}
+                    </td>
+                    <td className="n">{money(add(l.net, l.tax))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <table className="a4-totals">
+              <tbody>
+                <tr>
+                  <td>الإجمالي قبل الضريبة</td>
+                  <td className="n">{money(doc.totals.netTotal)}</td>
+                </tr>
+                <tr>
+                  <td>ضريبة القيمة المضافة</td>
+                  <td className="n">{money(doc.totals.taxTotal)}</td>
+                </tr>
+                <tr>
+                  <td>
+                    <b>الإجمالي ({currency})</b>
                   </td>
-                ) : null}
-                <td className="n">{money(l.net)}</td>
-                <td className="n">
-                  {money(l.tax)}
-                  {l.taxRate !== null ? ` (${l.taxRate}%)` : ''}
-                </td>
-                <td className="n">{money(add(l.net, l.tax))}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <table className="a4-totals">
-          <tbody>
-            <tr>
-              <td>الإجمالي قبل الضريبة</td>
-              <td className="n">{money(doc.totals.netTotal)}</td>
-            </tr>
-            <tr>
-              <td>ضريبة القيمة المضافة</td>
-              <td className="n">{money(doc.totals.taxTotal)}</td>
-            </tr>
-            <tr>
-              <td>
-                <b>الإجمالي ({currency})</b>
-              </td>
-              <td className="n">
-                <b>{money(doc.totals.total)}</b>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+                  <td className="n">
+                    <b>{money(doc.totals.total)}</b>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </>
+        )}
         {doc.notes.map((n, i) =>
           n ? (
             <div className="a4-memo" key={i}>
