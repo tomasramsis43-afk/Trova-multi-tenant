@@ -15,6 +15,8 @@ export interface Access {
   support?: boolean;
   mfaSetupRequired: boolean;
   permissions: string[];
+  /** Held for branches only. Missing on a server that has not been redeployed yet. */
+  branchOnly?: string[];
   modules: string[];
   subscription: { status: string; writable: boolean; trialEndsAt: string | null };
   /** Null outside Saudi Arabia and Egypt. Missing: the server is older than e-invoicing. */

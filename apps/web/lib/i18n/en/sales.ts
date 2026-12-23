@@ -1,6 +1,7 @@
 import type { Dictionary } from '../index';
 
 export const sales: Dictionary = {
+  'إشعار مدين: {reason}': 'Debit note: {reason}',
   'رُحّل الإشعار برقم {number}.': 'The note was posted as {number}.',
   'أُرسل الإشعار للموافقة. يُرحَّل بعد اعتماده.':
     'The note was sent for approval. It is posted once approved.',
@@ -178,6 +179,7 @@ export const sales: Dictionary = {
     ". Invoice amounts are in the company currency at each invoice's rate, and the difference from the amount received is an exchange difference.",
   'في حساب:': 'To account:',
   'المرجع:': 'Reference:',
+  'فاتورة في فرع آخر': 'Invoice of another branch',
   'غير الموزع:': 'Unallocated:',
   'توزيع على الأقدم': 'Allocate to oldest',
   'تأكيد التوزيع': 'Confirm allocation',

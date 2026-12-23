@@ -28,7 +28,6 @@ import { formatDate } from '../../../../../lib/format';
 import { today } from '../../../../../lib/ledger';
 import { can } from '../../../../../lib/nav';
 import { useSession } from '../../../../../lib/session';
-import type { Account } from '../../../../../lib/types';
 import { isEn, tr } from '../../../../../lib/i18n';
 
 export default function ReceiptPage() {
@@ -38,21 +37,17 @@ export default function ReceiptPage() {
   const customers = useSearchList<Customer>(CUSTOMERS);
   const state = useLoad(async () => {
     const receipt = await api<Receipt>(`/v1/sales/receipts/${id}`);
-    const [numbers, account] = await Promise.all([
-      Promise.all(
-        receipt.allocations.map((a) =>
-          api<Invoice>(`/v1/sales/invoices/${a.invoiceId}`).then(
-            (i) => [a.invoiceId, i.number] as const,
-            () => [a.invoiceId, null] as const,
+    const numbers = await Promise.all(
+      receipt.allocations
+        .flatMap((a) => (a.invoiceId ? [a.invoiceId] : []))
+        .map((invoiceId) =>
+          api<Invoice>(`/v1/sales/invoices/${invoiceId}`).then(
+            (i) => [invoiceId, i.number] as const,
+            () => [invoiceId, null] as const,
           ),
         ),
-      ),
-      api<Account[]>('/v1/accounting/accounts').then(
-        (l) => l.find((a) => a.id === receipt.accountId) ?? null,
-        () => null,
-      ),
-    ]);
-    return { receipt, numbers: new Map(numbers), account };
+    );
+    return { receipt, numbers: new Map(numbers) };
   }, id);
   const [open, setOpen] = useState<OpenInvoice[] | null>(null);
   const [values, setValues] = useState<Allocated>({});
@@ -62,7 +57,8 @@ export default function ReceiptPage() {
   const { busy, error, notice, run } = useAction();
 
   if (!state.data) return state.error ? <Alert tone="bad" title={state.error} /> : <Loading />;
-  const { receipt, numbers, account } = state.data;
+  const { receipt, numbers } = state.data;
+  const { account } = receipt;
   // A foreign receipt is fully allocated; cash less the debt it settled is the FX difference.
   const left = receipt.currency
     ? '0'
@@ -205,12 +201,16 @@ export default function ReceiptPage() {
                 </tr>
               </thead>
               <tbody>
-                {receipt.allocations.map((a) => (
-                  <tr key={a.invoiceId}>
+                {receipt.allocations.map((a, n) => (
+                  <tr key={a.invoiceId ?? n}>
                     <td>
-                      <Link href={`/sales/invoices/${a.invoiceId}`}>
-                        {numbers.get(a.invoiceId) ?? tr('عرض الفاتورة')}
-                      </Link>
+                      {a.invoiceId ? (
+                        <Link href={`/sales/invoices/${a.invoiceId}`}>
+                          {numbers.get(a.invoiceId) ?? tr('عرض الفاتورة')}
+                        </Link>
+                      ) : (
+                        tr('فاتورة في فرع آخر')
+                      )}
                     </td>
                     <td className="n t-num">
                       {money(a.amount)}

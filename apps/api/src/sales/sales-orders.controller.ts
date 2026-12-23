@@ -21,6 +21,7 @@ import type { TenantTx } from '@trova/db';
 import { DateOnly, fmt, toDate } from '../accounting/dates.js';
 import { SessionGuard } from '../auth/session.guard.js';
 import { AuthzService } from '../authz/authz.service.js';
+import { BranchScoped, branchScope, branchWhere } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -30,7 +31,12 @@ import {
 import { ZodPipe } from '../common/zod.pipe.js';
 import { expectLeadFor } from '../crm/quote-link.js';
 import { PrismaService } from '../database/prisma.service.js';
-import { projectRef, requireProjectAccess } from '../projects/project-link.js';
+import {
+  keepHiddenProject,
+  projectHidden,
+  projectRef,
+  requireProjectAccess,
+} from '../projects/project-link.js';
 import { withPack } from '../inventory/pack.js';
 import { SalesLineBody } from './line-body.js';
 import { invoicedByLine } from './order-remaining.js';
@@ -103,10 +109,12 @@ function controllerFor(path: string, kind: OrderKind): Type<unknown> {
 
     @Get()
     @RequirePermission('sales.invoices.view')
+    @BranchScoped()
     async list(
       @Req() req: AuthzRequest,
       @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>,
     ) {
+      const scope = branchScope(req);
       const rows = await this.inTenant(req, (tx) =>
         tx.salesOrder.findMany({
           where: {
@@ -114,6 +122,7 @@ function controllerFor(path: string, kind: OrderKind): Type<unknown> {
             ...(q.status ? { status: q.status } : {}),
             ...(q.customerId ? { customerId: q.customerId } : {}),
             ...searchWhere(q),
+            ...branchWhere(scope),
           },
           select: {
             id: true,
@@ -133,10 +142,12 @@ function controllerFor(path: string, kind: OrderKind): Type<unknown> {
 
     @Get(':id')
     @RequirePermission('sales.invoices.view')
+    @BranchScoped()
     async one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+      const scope = branchScope(req);
       const d = await this.inTenant(req, async (tx) => {
         const found = await tx.salesOrder.findFirst({
-          where: { id, kind },
+          where: { id, kind, ...branchWhere(scope) },
           include: { lines: { orderBy: { lineNo: 'asc' } } },
         });
         if (!found) return found;
@@ -145,6 +156,32 @@ function controllerFor(path: string, kind: OrderKind): Type<unknown> {
           kind === 'order'
             ? await invoicedByLine(tx, found)
             : { invoiced: new Map<number, string>(), invoiceIds: [] };
+        // A quote, order or invoice moved to another branch is not named to a branch user.
+        if (scope.kind === 'branches') {
+          const invoices = await tx.salesInvoice.findMany({
+            where: {
+              id: { in: [...billed.invoiceIds, ...(found.invoiceId ? [found.invoiceId] : [])] },
+              ...branchWhere(scope),
+            },
+            select: { id: true },
+          });
+          const seen = new Set(invoices.map((i) => i.id));
+          billed.invoiceIds = billed.invoiceIds.filter((i) => seen.has(i));
+          if (found.invoiceId && !seen.has(found.invoiceId)) found.invoiceId = null;
+          if (
+            found.sourceId &&
+            !(await tx.salesOrder.findFirst({
+              where: { id: found.sourceId, ...branchWhere(scope) },
+              select: { id: true },
+            }))
+          ) {
+            found.sourceId = null;
+          }
+        }
+        if (projectHidden(req, scope)) found.projectId = null;
+        if (scope.kind === 'branches' && !AuthzService.allows(req.grants!, 'crm.leads.view')) {
+          found.leadId = null;
+        }
         return { ...found, billed, project: await projectRef(tx, found.projectId) };
       });
       if (!d) throw new NotFoundException({ code: 'DOCUMENT_NOT_FOUND' });
@@ -175,15 +212,16 @@ function controllerFor(path: string, kind: OrderKind): Type<unknown> {
     @Post()
     @HttpCode(201)
     @RequirePermission('sales.invoices.create')
+    @BranchScoped()
     async create(
       @Req() req: AuthzRequest,
       @Body(new ZodPipe(CreateBody)) body: z.infer<typeof CreateBody>,
     ) {
-      const { leadId, ...order } = body;
+      const { leadId, ...order } = keepHiddenProject(req, branchScope(req), body);
       requireProjectAccess(req, order.projectId);
       if (!leadId) {
         return this.inTenant(req, (tx) =>
-          this.orders.createDraft(tx, this.ctx(req), kind, this.input(order)),
+          this.orders.createDraft(tx, this.ctx(req), branchScope(req), kind, this.input(order)),
         );
       }
       if (kind !== 'quote') throw new BadRequestException({ code: 'LEAD_NEEDS_A_QUOTE' });
@@ -196,12 +234,21 @@ function controllerFor(path: string, kind: OrderKind): Type<unknown> {
       }
       return this.inTenant(req, async (tx) => {
         await expectLeadFor(tx, leadId, order.customerId);
-        return this.orders.createDraft(tx, this.ctx(req), kind, this.input(order), { leadId });
+        const link = { leadId };
+        return this.orders.createDraft(
+          tx,
+          this.ctx(req),
+          branchScope(req),
+          kind,
+          this.input(order),
+          link,
+        );
       });
     }
 
     @Put(':id')
     @RequirePermission('sales.invoices.create')
+    @BranchScoped()
     async replace(
       @Req() req: AuthzRequest,
       @Param('id', new ParseUUIDPipe()) id: string,
@@ -209,7 +256,14 @@ function controllerFor(path: string, kind: OrderKind): Type<unknown> {
     ) {
       requireProjectAccess(req, body.projectId);
       await this.inTenant(req, (tx) =>
-        this.orders.replaceDraft(tx, this.ctx(req), kind, id, this.input(body)),
+        this.orders.replaceDraft(
+          tx,
+          this.ctx(req),
+          branchScope(req),
+          kind,
+          id,
+          this.input(keepHiddenProject(req, branchScope(req), body)),
+        ),
       );
       return { id };
     }
@@ -217,30 +271,38 @@ function controllerFor(path: string, kind: OrderKind): Type<unknown> {
     @Post(':id/confirm')
     @HttpCode(200)
     @RequirePermission('sales.invoices.post')
+    @BranchScoped()
     async confirm(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-      return this.inTenant(req, (tx) => this.orders.confirm(tx, this.ctx(req), kind, id));
+      return this.inTenant(req, (tx) =>
+        this.orders.confirm(tx, this.ctx(req), branchScope(req), kind, id),
+      );
     }
 
     @Post(':id/cancel')
     @HttpCode(200)
     @RequirePermission('sales.invoices.post')
+    @BranchScoped()
     async cancel(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-      await this.inTenant(req, (tx) => this.orders.cancel(tx, this.ctx(req), kind, id));
+      await this.inTenant(req, (tx) =>
+        this.orders.cancel(tx, this.ctx(req), branchScope(req), kind, id),
+      );
       return { id };
     }
 
     @Post(':id/convert')
     @HttpCode(201)
     @RequirePermission('sales.invoices.create')
+    @BranchScoped()
     async convert(
       @Req() req: AuthzRequest,
       @Param('id', new ParseUUIDPipe()) id: string,
       @Body(new ZodPipe(ConvertBody)) body: z.infer<typeof ConvertBody>,
     ) {
+      const scope = branchScope(req);
       return this.inTenant(req, (tx) =>
         kind === 'quote'
-          ? this.orders.toOrder(tx, this.ctx(req), id, toDate(body.date))
-          : this.orders.toInvoice(tx, this.ctx(req), id, toDate(body.date), body.lines),
+          ? this.orders.toOrder(tx, this.ctx(req), scope, id, toDate(body.date))
+          : this.orders.toInvoice(tx, this.ctx(req), scope, id, toDate(body.date), body.lines),
       );
     }
   }

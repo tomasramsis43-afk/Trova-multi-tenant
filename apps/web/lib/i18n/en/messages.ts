@@ -943,6 +943,8 @@ export const messages: Dictionary = {
   'وُزّع على هذه الفاتورة من هذا السند بالفعل.':
     'This receipt was already allocated to this invoice.',
   'السند معكوس ولا يقبل أي إجراء.': 'The voucher is reversed and accepts no action.',
+  'السند موزَّع على فاتورة في فرع آخر. عكسه يحتاج صلاحية على ذلك الفرع.':
+    'The receipt is allocated to an invoice of another branch. Reversing it needs permission there.',
   'الإشعار الدائن غير موجود أو حُذف.': 'The credit note does not exist or was deleted.',
   'الإشعار الدائن غير مفتوح لهذا الإجراء.': 'The credit note is not open for this action.',
   'الإشعار ليس مسودة ولا يمكن تعديله أو حذفه.':

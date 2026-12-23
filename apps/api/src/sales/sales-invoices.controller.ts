@@ -28,7 +28,12 @@ import {
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { eInvoiceOf } from '../e-invoicing/queue.js';
-import { projectRef, requireProjectAccess } from '../projects/project-link.js';
+import {
+  keepHiddenProject,
+  projectHidden,
+  projectRef,
+  requireProjectAccess,
+} from '../projects/project-link.js';
 import { withPack } from '../inventory/pack.js';
 import {
   customerNames,
@@ -252,20 +257,25 @@ export class SalesInvoicesController {
           },
         },
       });
+      const projectId = !doc || projectHidden(req, scope) ? null : doc.projectId;
       return (
         doc && {
           ...doc,
-          project: await projectRef(tx, doc.projectId),
+          projectId,
+          project: await projectRef(tx, projectId),
           eInvoice: await eInvoiceOf(tx, { invoiceId: id }),
         }
       );
     });
     if (!d) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
+    // The original of a debit note is named only to who may read it.
+    const original = d.corrects && inBranchScope(scope, d.corrects.branchId) ? d.corrects : null;
     return {
       ...d,
       corrects: undefined,
-      correctsNumber:
-        d.corrects && inBranchScope(scope, d.corrects.branchId) ? d.corrects.number : null,
+      isDebitNote: d.correctsInvoiceId !== null,
+      correctsInvoiceId: original ? d.correctsInvoiceId : null,
+      correctsNumber: original?.number ?? null,
       debitNotes: d.debitNotes.map((n) => ({ ...n, total: n.total.toFixed() })),
       date: fmt(d.date),
       dueDate: fmt(d.dueDate),
@@ -301,7 +311,7 @@ export class SalesInvoicesController {
     @Body(new ZodPipe(CreateBody)) body: z.infer<typeof CreateBody>,
   ) {
     requireProjectAccess(req, body.projectId);
-    const { correction, ...input } = body;
+    const { correction, ...input } = keepHiddenProject(req, branchScope(req), body);
     return this.inTenant(req, (tx) =>
       this.invoices.createDraft(
         tx,
@@ -324,7 +334,13 @@ export class SalesInvoicesController {
   ): Promise<{ id: string }> {
     requireProjectAccess(req, body.projectId);
     await this.inTenant(req, (tx) =>
-      this.invoices.replaceDraft(tx, this.ctx(req), branchScope(req), id, this.input(body)),
+      this.invoices.replaceDraft(
+        tx,
+        this.ctx(req),
+        branchScope(req),
+        id,
+        this.input(keepHiddenProject(req, branchScope(req), body)),
+      ),
     );
     return { id };
   }

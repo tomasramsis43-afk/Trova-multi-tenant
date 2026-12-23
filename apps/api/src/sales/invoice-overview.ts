@@ -1,6 +1,6 @@
 import { Prisma, type TenantTx } from '@trova/db';
 import { fmt } from '../accounting/dates.js';
-import type { BranchScope } from '../authz/branch-scope.js';
+import { branchWhere, scopeFor, type BranchScope } from '../authz/branch-scope.js';
 import { AuthzService, type Grants } from '../authz/authz.service.js';
 
 export type InvoiceView = 'unpaid' | 'overdue' | 'paid';
@@ -155,16 +155,20 @@ const ref = (d: { id: string; number: string | null; date: Date } | null) =>
   d && { id: d.id, number: d.number, date: fmt(d.date) };
 
 /** The order the invoice was made from, and the quote behind it. */
-async function sourcesOf(tx: TenantTx, invoiceId: string) {
+async function sourcesOf(tx: TenantTx, scope: BranchScope, invoiceId: string) {
+  const own = branchWhere(scope);
   const select = { id: true, number: true, date: true, kind: true, sourceId: true } as const;
   const doc =
-    (await tx.salesOrder.findFirst({ where: { invoices: { some: { invoiceId } } }, select })) ??
+    (await tx.salesOrder.findFirst({
+      where: { invoices: { some: { invoiceId } }, ...own },
+      select,
+    })) ??
     // Orders invoiced before sales_order_invoices existed name their invoice themselves.
-    (await tx.salesOrder.findFirst({ where: { invoiceId }, select }));
+    (await tx.salesOrder.findFirst({ where: { invoiceId, ...own }, select }));
   if (!doc) return { quote: null, order: null };
   if (doc.kind === 'quote') return { quote: ref(doc), order: null };
   const quote = doc.sourceId
-    ? await tx.salesOrder.findFirst({ where: { id: doc.sourceId, kind: 'quote' }, select })
+    ? await tx.salesOrder.findFirst({ where: { id: doc.sourceId, kind: 'quote', ...own }, select })
     : null;
   return { quote: ref(quote), order: ref(doc) };
 }
@@ -178,12 +182,17 @@ async function deliveryOf(tx: TenantTx, invoiceId: string, itemIds: string[]) {
   return move && { date: fmt(move.date), warehouse: move.warehouse.nameAr };
 }
 
-async function receiptsOf(tx: TenantTx, invoiceId: string) {
+async function receiptsOf(tx: TenantTx, scope: BranchScope, invoiceId: string) {
   const rows = await tx.$queryRaw<{ id: string; number: string; date: Date; amount: string }[]>`
     SELECT r.id, r.number, r.date, trim_scale(a.amount)::text AS amount
       FROM sales_receipt_allocations a
       JOIN sales_receipts r ON r.id = a.receipt_id
      WHERE a.invoice_id = ${invoiceId}::uuid
+       ${
+         scope.kind === 'company'
+           ? Prisma.empty
+           : Prisma.sql`AND r.branch_id = ANY (${[...scope.ids]}::uuid[])`
+       }
        AND NOT EXISTS (SELECT 1 FROM sales_receipt_reversals v WHERE v.receipt_id = r.id)
      ORDER BY r.date, r.number, r.id`;
   return rows.map((r) => ({ ...r, date: fmt(r.date) }));
@@ -199,24 +208,28 @@ export async function invoiceJourney(tx: TenantTx, scope: BranchScope, grants: G
     select: { customerId: true, correctsInvoiceId: true, lines: { select: { itemId: true } } },
   });
   if (!inv) return null;
-  // The routes of quotes, orders and receipts are closed to branch users.
-  const may = (key: string) => scope.kind === 'company' && AuthzService.allows(grants, key);
+  // Quotes, orders and receipts each show in the branches where they may be read.
+  const orders = scopeFor(grants, 'sales.invoices.view');
+  const money = scopeFor(grants, 'sales.receipts.view');
   const customer = await tx.customer.findUniqueOrThrow({
     where: { id: inv.customerId },
     select: { id: true, nameAr: true, phone: true },
   });
   // Quotes and orders are read with the invoice permission (sales-orders.controller.ts).
   // A debit note has neither.
-  const sources =
-    may('sales.invoices.view') && !inv.correctsInvoiceId
-      ? await sourcesOf(tx, id)
-      : { quote: null, order: null };
+  const sources = !inv.correctsInvoiceId
+    ? await sourcesOf(tx, orders, id)
+    : { quote: null, order: null };
   return {
     customer: {
       id: customer.id,
       name: customer.nameAr,
-      // The customers list is company-wide.
-      phone: AuthzService.allows(grants, 'sales.customers.view') ? customer.phone : null,
+      // Customers have no branch: reading them in any branch is enough.
+      phone:
+        AuthzService.allows(grants, 'sales.customers.view') ||
+        grants.byBranch.has('sales.customers.view')
+          ? customer.phone
+          : null,
     },
     ...sources,
     delivery: await deliveryOf(
@@ -224,7 +237,7 @@ export async function invoiceJourney(tx: TenantTx, scope: BranchScope, grants: G
       id,
       inv.lines.map((l) => l.itemId),
     ),
-    receipts: may('sales.receipts.view') ? await receiptsOf(tx, id) : [],
+    receipts: await receiptsOf(tx, money, id),
     ...((await openAmounts(tx, [id])).get(id) ?? { open: null, fxOpen: null }),
   };
 }

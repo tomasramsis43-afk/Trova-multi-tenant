@@ -115,7 +115,10 @@ export const isClosed = (status: ProjectStatus) => status === 'done' || status =
 
 /** Documents may name a project only with the app on and the right to see projects. */
 export const canPickProject = (access: Access) =>
-  access.modules.includes('projects') && can(access, 'projects.projects.view');
+  access.modules.includes('projects') &&
+  can(access, 'projects.projects.view') &&
+  // Projects have no branch: holding the right for a branch opens nothing of them.
+  !access.branchOnly?.includes('projects.projects.view');
 
 /** Own hours, or the team's: either right records time. */
 export const canLogTime = (access: Access) =>

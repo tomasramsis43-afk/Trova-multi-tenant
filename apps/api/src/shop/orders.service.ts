@@ -8,6 +8,7 @@ import { Prisma, type TenantTx } from '@trova/db';
 import { compare } from '@trova/money';
 import { toDate } from '../accounting/dates.js';
 import { today } from '../projects/projects.service.js';
+import { COMPANY_SCOPE } from '../authz/branch-scope.js';
 import { SalesOrderService } from '../sales/sales-order.service.js';
 import { audit, type Ctx } from '../website/common.js';
 import { availability } from './availability.js';
@@ -193,7 +194,7 @@ export class ShopOrdersService {
     }
     const customer = customerId ?? (await this.newCustomer(tx, ctx, order));
     const date = toDate(await today(tx, ctx.tenantId));
-    const draft = await this.sales.createDraft(tx, ctx, 'order', {
+    const draft = await this.sales.createDraft(tx, ctx, COMPANY_SCOPE, 'order', {
       customerId: customer,
       warehouseId: order.warehouseId,
       date,
@@ -214,7 +215,7 @@ export class ShopOrdersService {
     if (!made.total.equals(order.total)) {
       throw new ConflictException({ code: 'ORDER_TOTAL_CHANGED' });
     }
-    const { status } = await this.sales.confirm(tx, ctx, 'order', draft.id);
+    const { status } = await this.sales.confirm(tx, ctx, COMPANY_SCOPE, 'order', draft.id);
     await tx.shopOrder.update({
       where: { id },
       data: {
@@ -265,7 +266,13 @@ export class ShopOrdersService {
       throw new ConflictException({ code: 'WRONG_STATUS', status: order.status });
     }
     const date = toDate(await today(tx, ctx.tenantId));
-    const { id: invoiceId } = await this.sales.toInvoice(tx, ctx, order.salesOrderId, date);
+    const { id: invoiceId } = await this.sales.toInvoice(
+      tx,
+      ctx,
+      COMPANY_SCOPE,
+      order.salesOrderId,
+      date,
+    );
     return { invoiceId };
   }
 
@@ -279,7 +286,7 @@ export class ShopOrdersService {
       throw new ConflictException({ code: 'SALES_ORDER_PENDING' });
     }
     if (status === 'draft' || status === 'confirmed') {
-      await this.sales.cancel(tx, ctx, 'order', salesOrderId);
+      await this.sales.cancel(tx, ctx, COMPANY_SCOPE, 'order', salesOrderId);
     } else if (status === 'converted') {
       await this.sales.cancelUninvoiced(tx, ctx, salesOrderId);
     }

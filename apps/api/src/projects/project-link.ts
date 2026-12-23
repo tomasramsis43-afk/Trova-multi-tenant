@@ -3,6 +3,7 @@ import type { TenantTx } from '@trova/db';
 import type { LineInput } from '../accounting/journal.service.js';
 import { AuthzService } from '../authz/authz.service.js';
 import type { AuthzRequest } from '../authz/permission.guard.js';
+import type { BranchScope } from '../authz/branch-scope.js';
 
 // What sales, purchases and inventory need of projects. Plain functions, so that they import
 // no module and no service of this one.
@@ -22,6 +23,21 @@ export function requireProjectAccess(
       permission: 'projects.projects.view',
     });
   }
+}
+
+/** A branch user without the right to see projects is told nothing of a document's project. */
+export const projectHidden = (req: AuthzRequest, scope: BranchScope): boolean =>
+  scope.kind === 'branches' && !AuthzService.allows(req.grants!, 'projects.projects.view');
+
+/** For who is not shown the project, sending none means "as it is", not "take it off". */
+export function keepHiddenProject<T extends { projectId?: string | null }>(
+  req: AuthzRequest,
+  scope: BranchScope,
+  body: T,
+): T {
+  return body.projectId === null && projectHidden(req, scope)
+    ? { ...body, projectId: undefined }
+    : body;
 }
 
 export const isClosed = (status: string): boolean => status === 'done' || status === 'cancelled';

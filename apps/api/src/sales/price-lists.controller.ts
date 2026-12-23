@@ -94,6 +94,7 @@ export class PriceListsController {
 
   @Get()
   @RequirePermission('sales.invoices.view')
+  @BranchShared()
   async lists(@Req() req: AuthzRequest) {
     const rows = await this.inTenant(req, (tx) =>
       tx.priceList.findMany({
@@ -163,6 +164,7 @@ export class PriceListsController {
 
   @Get(':id/items')
   @RequirePermission('sales.invoices.view')
+  @BranchShared()
   async items(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
     const rows = await this.inTenant(req, async (tx) => {
       await this.exists(tx, id);

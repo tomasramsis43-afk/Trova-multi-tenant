@@ -19,7 +19,7 @@ import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { round } from '@trova/money';
 import { SessionGuard } from '../auth/session.guard.js';
-import { BranchScoped, branchScope, branchWhere } from '../authz/branch-scope.js';
+import { BranchScoped, BranchShared, branchScope, branchWhere } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -274,6 +274,7 @@ export class InventoryController {
 
   @Get('items')
   @RequirePermission('inventory.items.view')
+  @BranchShared()
   async items(
     @Req() req: AuthzRequest,
     @Query(new ZodPipe(ItemsQuery)) q: z.infer<typeof ItemsQuery>,

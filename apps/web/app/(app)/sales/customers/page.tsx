@@ -52,7 +52,10 @@ const EMPTY = {
 export default function CustomersPage() {
   const { access } = useSession();
   const { money } = useMoney();
-  const manage = can(access, 'sales.customers.manage');
+  // Customers have no branch: a branch user reads them, without the credit limit.
+  const companyWide = (p: string) => !access.branchOnly?.includes(p);
+  const manage = can(access, 'sales.customers.manage') && companyWide('sales.customers.manage');
+  const limits = companyWide('sales.customers.view');
   // A server that has not been redeployed yet refuses the fields it does not know.
   const addresses = access.eInvoicing !== undefined;
   const schemes = !access.eInvoicing
@@ -230,7 +233,7 @@ export default function CustomersPage() {
                   <th>{tr('الاسم')}</th>
                   <th>{tr('الجوال')}</th>
                   <th className="n">{tr('مهلة السداد')}</th>
-                  <th className="n">{tr('الحد الائتماني')}</th>
+                  {limits ? <th className="n">{tr('الحد الائتماني')}</th> : null}
                   <th>{tr('الحالة')}</th>
                   <th />
                 </tr>
@@ -242,7 +245,9 @@ export default function CustomersPage() {
                     <td>{c.nameAr}</td>
                     <td className="t-num">{c.phone ?? ''}</td>
                     <td className="n t-num">{c.paymentTermsDays}</td>
-                    <td className="n t-num">{c.creditLimit ? money(c.creditLimit) : '—'}</td>
+                    {limits ? (
+                      <td className="n t-num">{c.creditLimit ? money(c.creditLimit) : '—'}</td>
+                    ) : null}
                     <td>
                       <span className={`t-badge ${c.isActive ? 'is-ok' : 'is-bad'}`}>
                         {c.isActive ? tr('نشط') : tr('موقوف', undefined, 'record')}

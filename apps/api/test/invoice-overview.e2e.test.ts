@@ -498,10 +498,9 @@ describe('the journey of an invoice', () => {
     const limited = await signUpAndIn(email);
     await send(limited, 'post', '/v1/invitations/accept', { token }).expect(200);
     expect(await journey(limited, c.inv)).toMatchObject({
-      customer: { phone: null },
-      quote: null,
-      order: null,
-      receipts: [],
+      quote: { id: c.quote },
+      order: { id: c.order },
+      receipts: [{ amount: '3' }],
       open: '20',
       delivery: { warehouse: 'الرئيسي' },
     });
