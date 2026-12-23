@@ -8,6 +8,18 @@ import { Alert, Loading } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { messageFor } from '../../../lib/errors';
 
+// A link is spent once, even when the page is remounted (choosing English does that).
+const sent = new Map<string, Promise<unknown>>();
+
+function verify(token: string): Promise<unknown> {
+  const request =
+    sent.get(token) ?? api('/v1/auth/verify-email', { method: 'POST', body: { token } });
+  sent.set(token, request);
+  // A failed call may be tried again.
+  request.catch(() => sent.delete(token));
+  return request;
+}
+
 function Verify() {
   const token = useSearchParams().get('token') ?? '';
   const [state, setState] = useState<'working' | 'done' | string>('working');
@@ -20,7 +32,7 @@ function Verify() {
       setState('الرابط ناقص. افتح الرابط من رسالة التأكيد كما هو.');
       return;
     }
-    api('/v1/auth/verify-email', { method: 'POST', body: { token } })
+    verify(token)
       .then(() => setState('done'))
       .catch((err: unknown) => setState(messageFor(err)));
   }, [token]);

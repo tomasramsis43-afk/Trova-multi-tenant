@@ -5,6 +5,11 @@ body {
   margin: 0;
 }
 
+/* English chosen: nothing is shown until it is loaded (lib/i18n/pre-paint.ts). */
+html[data-i18n='loading'] body {
+  visibility: hidden;
+}
+
 /* Sign-in, sign-up and the other pages before the app */
 .t-auth {
   min-height: 100vh;

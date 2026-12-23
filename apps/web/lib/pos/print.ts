@@ -26,7 +26,12 @@ export function printReceipt(receipt: Element, paper: PrintSettings['paper']): v
   slip.className = 'pos-print';
   slip.setAttribute('aria-hidden', 'true');
   slip.style.width = `${PRINTABLE[paper]}mm`;
-  slip.append(receipt.cloneNode(true));
+  const copy = receipt.cloneNode(true) as HTMLElement;
+  // Receipts are Arabic on an English screen too. On the copy, not the slip: the slip is
+  // parked off screen by its own direction.
+  copy.lang = 'ar';
+  copy.dir = 'rtl';
+  slip.append(copy);
   document.body.append(slip);
 
   // A logo that is not decoded yet has no height, and would print blank.

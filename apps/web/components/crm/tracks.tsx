@@ -29,6 +29,9 @@ const HINT = 't-track-hint';
 /** More stages than this have no room for a header: each row names its own. */
 const HEADER_MAX = 7;
 
+/** The way the page reads, which decides which end a track starts from. */
+const leftToRight = () => document.documentElement.dir === 'ltr';
+
 function usePhone(): boolean {
   return useSyncExternalStore(
     (changed) => {
@@ -41,7 +44,7 @@ function usePhone(): boolean {
   );
 }
 
-/** Where a point sits along the track, counted from its start (the right, in Arabic). */
+/** Where a point sits along the track, counted from its start (the right in Arabic, the left in English). */
 const at = (i: number, stages: number): CSSProperties => ({
   insetInlineStart: `${(i / stages) * 100}%`,
 });
@@ -235,7 +238,8 @@ function Rail({
   /** The nearest point to the pointer; `count` is the winning end. */
   const nearest = (x: number) => {
     const box = rail.current!.getBoundingClientRect();
-    const i = Math.round(((box.right - x) / (box.width || 1)) * count);
+    const from = leftToRight() ? x - box.left : box.right - x;
+    const i = Math.round((from / (box.width || 1)) * count);
     return Math.min(count, Math.max(0, i));
   };
   const stop = () => {
@@ -250,8 +254,9 @@ function Rail({
   };
 
   const keys = (e: KeyboardEvent) => {
-    // Right to left: the left arrow goes on to the next stage.
-    const step = { ArrowLeft: 1, ArrowUp: 1, ArrowRight: -1, ArrowDown: -1 }[e.key];
+    // The arrow that points along the track goes on to the next stage.
+    const along = leftToRight() ? -1 : 1;
+    const step = { ArrowLeft: along, ArrowUp: 1, ArrowRight: -along, ArrowDown: -1 }[e.key];
     let to: number | null = null;
     if (step) to = Math.min(count - 1, Math.max(0, shown + step));
     else if (e.key === 'Home') to = 0;
