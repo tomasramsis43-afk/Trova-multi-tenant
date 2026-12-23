@@ -331,11 +331,14 @@ export class PurchaseReturnService implements OnModuleInit {
         branchId: true,
         warehouseId: true,
         supplierId: true,
+        currency: true,
         lines: true,
       },
     });
     if (!invoice) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
     if (invoice.status !== 'posted') throw new ConflictException({ code: 'INVOICE_NOT_POSTED' });
+    // A return would have to take back the debt at the invoice's rate, which is not built.
+    if (invoice.currency) throw new ConflictException({ code: 'FX_RETURN_UNSUPPORTED' });
     if (input.date < invoice.date) {
       throw new BadRequestException({ code: 'RETURN_BEFORE_INVOICE' });
     }

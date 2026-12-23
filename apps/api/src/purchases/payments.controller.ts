@@ -199,7 +199,10 @@ export class PaymentsController {
     @Query(new ZodPipe(OpenQuery)) q: z.infer<typeof OpenQuery>,
   ) {
     const rows = await this.inTenant(req, (tx) => this.payments.openInvoices(tx, q.supplierId));
-    return rows.map((r) => ({ ...r, date: fmt(r.date), dueDate: fmt(r.dueDate) }));
+    // Foreign invoices are left off: nothing here can settle them yet.
+    return rows
+      .filter((r) => !r.currency)
+      .map(({ currency: _, ...r }) => ({ ...r, date: fmt(r.date), dueDate: fmt(r.dueDate) }));
   }
 
   @Get(':id')

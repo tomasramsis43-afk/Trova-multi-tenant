@@ -48,6 +48,10 @@ export interface InvoiceLine {
   receivedValue: string | null;
 }
 export interface Invoice extends InvoiceRow {
+  /** Set on an invoice in another currency; the money fields stay in the company's. */
+  currency?: string | null;
+  fxRate?: string | null;
+  fxTotal?: string | null;
   projectId?: string | null;
   project?: ProjectRef | null;
   orderId: string | null;

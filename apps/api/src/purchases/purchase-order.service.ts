@@ -224,10 +224,17 @@ export class PurchaseOrderService implements OnModuleInit {
     return {
       header: { ...header, expectedDate: expectedDate ?? null, projectId: input.projectId },
       // Which lot arrives is known at receipt, not here.
-      lines: priced.lines.map(({ lotCode: _lot, expiryDate: _expiry, ...l }) => ({
-        ...l,
-        isStocked: stocked.get(l.itemId)!,
-      })),
+      lines: priced.lines.map(
+        ({
+          lotCode: _lot,
+          expiryDate: _expiry,
+          fxUnitPrice: _price,
+          fxDiscount: _discount,
+          fxNet: _net,
+          fxTax: _tax,
+          ...l
+        }) => ({ ...l, isStocked: stocked.get(l.itemId)! }),
+      ),
     };
   }
 
