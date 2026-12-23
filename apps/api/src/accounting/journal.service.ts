@@ -142,6 +142,10 @@ export class JournalService implements OnModuleInit {
     const { purpose } = await this.editableDraft(tx, id);
     // Its lines name customers and suppliers, which a manual entry cannot carry.
     if (purpose === 'opening') throw new ConflictException({ code: 'OPENING_ENTRY_LOCKED' });
+    // The voucher holds the same figures; editing the lines would part the two.
+    if (await tx.expenseVoucher.count({ where: { entryId: id } })) {
+      throw new ConflictException({ code: 'ENTRY_FROM_DOCUMENT' });
+    }
     const lines = await this.buildLines(tx, ctx.tenantId, input.lines, input.date);
     await this.checkBranch(tx, input.branchId);
     await tx.journalEntry.update({
@@ -173,6 +177,10 @@ export class JournalService implements OnModuleInit {
     { status: 'posted'; number: string } | { status: 'pending_approval'; requestId: string }
   > {
     const entry = await this.editableDraft(tx, id);
+    // A voucher's lines were chosen by the system, its VAT line included, and cannot be edited.
+    if (await tx.expenseVoucher.count({ where: { entryId: id } })) {
+      opts = { ...opts, allowControl: true };
+    }
     const totals = await this.checkPostable(tx, id, opts);
     const tenant = await tx.tenant.findUniqueOrThrow({
       where: { id: ctx.tenantId },

@@ -77,6 +77,8 @@ export interface JournalEntry extends JournalRow {
   /** 'opening' is the imported opening balances: deleted and imported again, never edited. */
   purpose?: string;
   postedAt: string | null;
+  /** Set on the entry of an expense voucher, whose lines are not edited by hand. */
+  expense?: { payee: string } | null;
   lines: JournalLine[];
 }
 
