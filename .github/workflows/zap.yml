@@ -48,7 +48,13 @@ jobs:
         # jq errors quote the input, so they are hidden too.
         run: jq -f .github/scripts/zap-to-sarif.jq "$RUNNER_TEMP/zap/zap.json" > "$RUNNER_TEMP/zap.sarif" 2>/dev/null
 
-      - uses: github/codeql-action/upload-sarif@v4
-        with:
-          sarif_file: ${{ runner.temp }}/zap.sarif
-          category: zap
+      # Uploaded through the API: upload-sarif adds its own fingerprints and then
+      # warns, naming the rules, in annotations that anyone can read.
+      - name: Upload to code scanning
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gzip -c "$RUNNER_TEMP/zap.sarif" | base64 -w0 > "$RUNNER_TEMP/zap.b64"
+          gh api "repos/$GITHUB_REPOSITORY/code-scanning/sarifs" \
+            -f commit_sha="$GITHUB_SHA" -f ref="$GITHUB_REF" \
+            -F sarif=@"$RUNNER_TEMP/zap.b64" >/dev/null 2>&1
