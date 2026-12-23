@@ -10,6 +10,7 @@ import { SessionProvider, useSession } from '../../lib/session';
 import { ETA, ZATCA } from '../e-invoicing/data';
 import { Alert, Loading } from '../ui';
 import { Dock } from './dock';
+import { Announcements } from './announcements';
 import { TopBar } from './top-bar';
 import { Tour } from './tour';
 
@@ -101,6 +102,7 @@ function Shell({ children }: { children: ReactNode }) {
     <>
       <TopBar title={titleOf(path)} unread={unread} />
       <main className="t-page" id="main">
+        <Announcements companyId={access.companyId} />
         <SubscriptionNotice />
         <EInvoicingNotice />
         {children}

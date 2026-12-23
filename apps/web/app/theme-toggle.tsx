@@ -36,3 +36,38 @@ export function ThemeToggle() {
     </button>
   );
 }
+
+/** Compact or comfortable table rows, remembered on this device (PLAN.md section 2.4). */
+export function DensityToggle() {
+  const [compact, setCompact] = useState(false);
+
+  useEffect(() => {
+    setCompact(document.documentElement.dataset.density === 'compact');
+  }, []);
+
+  function toggle() {
+    const next = !compact;
+    setCompact(next);
+    if (next) document.documentElement.dataset.density = 'compact';
+    else delete document.documentElement.dataset.density;
+    try {
+      localStorage.setItem('trova-density', next ? 'compact' : 'comfortable');
+    } catch {
+      /* storage blocked: the choice lasts for this page only */
+    }
+  }
+
+  const label = compact ? 'جداول مريحة' : 'جداول مضغوطة';
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      className="t-btn t-btn-secondary t-btn-icon"
+      aria-pressed={compact}
+      aria-label="جداول مضغوطة"
+      title={label}
+    >
+      <Icon name="board" />
+    </button>
+  );
+}

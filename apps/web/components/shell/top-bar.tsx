@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { ThemeToggle } from '../../app/theme-toggle';
+import { DensityToggle, ThemeToggle } from '../../app/theme-toggle';
 import { messageFor } from '../../lib/errors';
 import { useSession } from '../../lib/session';
 import { Icon } from '../icon';
@@ -133,6 +133,7 @@ export function TopBar({ title, unread }: { title: string; unread: number }) {
             </span>
           ) : null}
         </Link>
+        <DensityToggle />
         <ThemeToggle />
         <div className="t-menu-anchor" ref={userRef}>
           <button
