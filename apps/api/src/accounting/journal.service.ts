@@ -11,6 +11,7 @@ import { add, compare, isZero, mul, roundToCurrency } from '@trova/money';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
 import { fmt } from './dates.js';
+import { checkForeignRevalued } from './fx-balances.js';
 
 export interface LineInput {
   accountId: string;
@@ -100,19 +101,25 @@ export class JournalService implements OnModuleInit {
     return entry;
   }
 
+  /** Refuses a date that could not be posted to now, for whatever waits before posting. */
+  async checkOpenDate(tx: TenantTx, date: Date, allowSoftClosed = false): Promise<void> {
+    await this.periodFor(tx, date, allowSoftClosed);
+  }
+
   /**
    * An entry written by a document (stock adjustment, invoice ...) rather than by hand:
    * created and posted in one step, control accounts allowed, closed periods still refused.
+   * `reversalOfId` links a mirror entry to the one it undoes.
    */
-  /** Refuses a date that could not be posted to now, for whatever waits before posting. */
-  async checkOpenDate(tx: TenantTx, date: Date): Promise<void> {
-    await this.periodFor(tx, date, false);
-  }
-
   async postSystemEntry(
     tx: TenantTx,
     ctx: Ctx,
-    input: EntryInput & { sourceType: string; sourceId: string },
+    input: EntryInput & {
+      sourceType: string;
+      sourceId: string;
+      reversalOfId?: string;
+      allowSoftClosed?: boolean;
+    },
   ): Promise<{ id: string; number: string }> {
     const lines = await this.buildLines(tx, ctx.tenantId, input.lines, input.date);
     await this.checkBranch(tx, input.branchId);
@@ -125,6 +132,7 @@ export class JournalService implements OnModuleInit {
         sourceId: input.sourceId,
         purpose: input.purpose ?? 'main',
         memo: input.memo ?? null,
+        reversalOfId: input.reversalOfId ?? null,
         createdBy: ctx.userId,
       },
       select: { id: true },
@@ -138,7 +146,7 @@ export class JournalService implements OnModuleInit {
       })),
     });
     const number = await this.post(tx, ctx, entry.id, {
-      allowSoftClosed: false,
+      allowSoftClosed: input.allowSoftClosed ?? false,
       allowControl: true,
     });
     return { id: entry.id, number };
@@ -402,7 +410,7 @@ export class JournalService implements OnModuleInit {
       throw new BadRequestException({ code: 'RETAINED_EARNINGS_ACCOUNT_INVALID' });
     }
 
-    await this.checkNoForeignDebts(tx, ctx.tenantId, year.endDate);
+    await checkForeignRevalued(tx, ctx.tenantId, year.endDate);
 
     const balances = await tx.$queryRaw<{ account_id: string; balance: string }[]>`
       SELECT l.account_id, sum(l.debit_base - l.credit_base)::text AS balance
@@ -523,34 +531,6 @@ export class JournalService implements OnModuleInit {
   }
 
   // ---------- internals ----------
-
-  /**
-   * A customer or supplier balance still open in a foreign currency would have to be revalued
-   * at the year end, which is not built yet.
-   */
-  private async checkNoForeignDebts(tx: TenantTx, tenantId: string, to: Date): Promise<void> {
-    const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
-      where: { id: tenantId },
-      select: { baseCurrency: true },
-    });
-    const open = await tx.$queryRaw<{ currency: string }[]>`
-      SELECT l.currency
-        FROM journal_lines l
-        JOIN journal_entries e ON e.id = l.entry_id
-        JOIN accounts a ON a.id = l.account_id
-       WHERE e.status IN ('posted', 'reversed') AND e.date <= ${to}::date
-         AND a.control_kind IN ('ar', 'ap')
-         AND l.currency <> ${baseCurrency}
-       GROUP BY a.control_kind, l.party_type, l.party_id, l.currency
-      -- A credit at one rate can cancel a debt at another in dollars and not in the books.
-      HAVING sum(l.debit - l.credit) <> 0 OR sum(l.debit_base - l.credit_base) <> 0`;
-    if (open.length > 0) {
-      throw new ConflictException({
-        code: 'FX_REVALUATION_REQUIRED',
-        currencies: [...new Set(open.map((o) => o.currency))],
-      });
-    }
-  }
 
   /** Locks the entry: an edit and a submit for approval must see each other's result. */
   private async editableDraft(

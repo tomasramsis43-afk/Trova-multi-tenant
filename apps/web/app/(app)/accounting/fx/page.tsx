@@ -1,6 +1,7 @@
 'use client';
 
 import { CURRENCY_DECIMALS } from '@trova/money';
+import Link from 'next/link';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Alert, Dialog, Empty, Field, Loading, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
@@ -114,13 +115,16 @@ export default function FxPage() {
           <h1>أسعار الصرف</h1>
           <p className="t-muted">سعر الوحدة الواحدة من العملة الأجنبية بعملة الشركة ({base}).</p>
         </div>
-        {manage ? (
-          <div className="t-row t-push">
+        <div className="t-row t-push">
+          <Link className="t-btn t-btn-secondary" href="/accounting/fx/revaluation">
+            إعادة التقييم
+          </Link>
+          {manage ? (
             <button type="button" className="t-btn t-btn-primary" onClick={() => open()}>
               سعر جديد
             </button>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
       {failure && !draft ? <Alert tone="bad" title={failure} /> : null}
