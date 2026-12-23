@@ -1592,6 +1592,12 @@ model PurchaseInvoice {
   netTotal       Decimal            @map("net_total") @db.Decimal(20, 6)
   taxTotal       Decimal            @map("tax_total") @db.Decimal(20, 6)
   total          Decimal            @db.Decimal(20, 6)
+  /// A foreign invoice only: the money columns above stay in the base currency.
+  currency       String?            @db.Char(3)
+  fxRate         Decimal?           @map("fx_rate") @db.Decimal(20, 10)
+  fxNetTotal     Decimal?           @map("fx_net_total") @db.Decimal(20, 6)
+  fxTaxTotal     Decimal?           @map("fx_tax_total") @db.Decimal(20, 6)
+  fxTotal        Decimal?           @map("fx_total") @db.Decimal(20, 6)
   journalEntryId String?            @map("journal_entry_id") @db.Uuid
   createdBy      String             @map("created_by") @db.Uuid
   postedBy       String?            @map("posted_by") @db.Uuid
@@ -1623,6 +1629,10 @@ model PurchaseInvoiceLine {
   taxRate     Decimal      @map("tax_rate") @db.Decimal(6, 3)
   net         Decimal      @db.Decimal(20, 6)
   tax         Decimal      @db.Decimal(20, 6)
+  fxUnitPrice Decimal?     @map("fx_unit_price") @db.Decimal(20, 6)
+  fxDiscount  Decimal?     @map("fx_discount") @db.Decimal(20, 6)
+  fxNet       Decimal?     @map("fx_net") @db.Decimal(20, 6)
+  fxTax       Decimal?     @map("fx_tax") @db.Decimal(20, 6)
   lotCode     String?      @map("lot_code")
   expiryDate  DateTime?    @map("expiry_date") @db.Date
   orderLineId   String?    @map("order_line_id") @db.Uuid

@@ -40,6 +40,15 @@ const InvoiceBody = z.strictObject({
   orderId: z.string().uuid().optional(),
   memo: z.string().trim().max(500).optional(),
   projectId: z.string().uuid().nullable().optional(),
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .nullable()
+    .optional(),
+  fxRate: z
+    .string()
+    .regex(/^\d{1,10}(\.\d{1,10})?$/)
+    .optional(),
   lines: z.array(PurchaseInvoiceLineBody).min(1).max(500),
 });
 
@@ -111,6 +120,8 @@ export class PurchaseInvoicesController {
           dueDate: true,
           supplierId: true,
           total: true,
+          currency: true,
+          fxTotal: true,
         },
         orderBy: [{ date: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
         take: q.limit,
@@ -122,6 +133,7 @@ export class PurchaseInvoicesController {
       date: fmt(r.date),
       dueDate: fmt(r.dueDate),
       total: r.total.toFixed(),
+      fxTotal: r.fxTotal?.toFixed() ?? null,
     }));
   }
 
@@ -146,6 +158,11 @@ export class PurchaseInvoicesController {
           netTotal: true,
           taxTotal: true,
           total: true,
+          currency: true,
+          fxRate: true,
+          fxNetTotal: true,
+          fxTaxTotal: true,
+          fxTotal: true,
           journalEntryId: true,
           postedAt: true,
           projectId: true,
@@ -161,6 +178,10 @@ export class PurchaseInvoicesController {
               taxRate: true,
               net: true,
               tax: true,
+              fxUnitPrice: true,
+              fxDiscount: true,
+              fxNet: true,
+              fxTax: true,
               lotCode: true,
               expiryDate: true,
               orderLineId: true,
@@ -185,6 +206,10 @@ export class PurchaseInvoicesController {
       netTotal: d.netTotal.toFixed(),
       taxTotal: d.taxTotal.toFixed(),
       total: d.total.toFixed(),
+      fxRate: d.fxRate?.toFixed() ?? null,
+      fxNetTotal: d.fxNetTotal?.toFixed() ?? null,
+      fxTaxTotal: d.fxTaxTotal?.toFixed() ?? null,
+      fxTotal: d.fxTotal?.toFixed() ?? null,
       lines: d.lines.map((l) => ({
         ...withPack(l),
         qty: l.qty.toFixed(),
@@ -193,6 +218,10 @@ export class PurchaseInvoicesController {
         taxRate: l.taxRate.toFixed(),
         net: l.net.toFixed(),
         tax: l.tax.toFixed(),
+        fxUnitPrice: l.fxUnitPrice?.toFixed() ?? null,
+        fxDiscount: l.fxDiscount?.toFixed() ?? null,
+        fxNet: l.fxNet?.toFixed() ?? null,
+        fxTax: l.fxTax?.toFixed() ?? null,
         expiryDate: l.expiryDate ? fmt(l.expiryDate) : null,
         receivedValue: l.receivedValue?.toFixed() ?? null,
       })),

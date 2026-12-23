@@ -6,7 +6,8 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
-import { add, compare, div, isZero, mul, roundToCurrency, sub } from '@trova/money';
+import { add, compare, div, isZero, mul, round, roundToCurrency, sub } from '@trova/money';
+import { isSupportedCurrency } from '../accounting/fx.js';
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
@@ -52,6 +53,14 @@ export interface PurchaseInput {
   orderId?: string;
   /** Left out: taken from the order on create, kept as it is on replace. */
   projectId?: string | null;
+  /**
+   * A foreign currency and its rate: line prices and discounts are then in that currency.
+   * Both are left out on an invoice in the company's currency.
+   */
+  /** Null turns a saved foreign draft into one in the company's currency. */
+  currency?: string | null;
+  /** Base currency units for one unit of `currency`; kept on the draft, never looked up again. */
+  fxRate?: string;
   lines: PurchaseLineInput[];
   /**
    * The units the saved documents behind this one already carry (the draft being saved over,
@@ -60,7 +69,12 @@ export interface PurchaseInput {
   keptPacks?: Set<string>;
 }
 
-export type PriceInput = Omit<PurchaseInput, 'supplierRef' | 'orderId'>;
+export type PriceInput = Omit<PurchaseInput, 'supplierRef' | 'orderId' | 'currency' | 'fxRate'>;
+
+interface FxTerms {
+  currency?: string | null;
+  fxRate?: string;
+}
 
 export type PurchasePostResult =
   { status: 'posted'; number: string } | { status: 'pending_approval'; requestId: string };
@@ -123,7 +137,11 @@ export class PurchaseInvoiceService implements OnModuleInit {
   }
 
   async replaceDraft(tx: TenantTx, ctx: StockCtx, id: string, input: PurchaseInput): Promise<void> {
-    const { projectId: was } = await this.editable(tx, id);
+    const { projectId: was, currency } = await this.editable(tx, id);
+    // A client that knows nothing of currencies must not turn 100 dollars into 100 riyals.
+    if (currency && input.currency === undefined) {
+      throw new BadRequestException({ code: 'FX_CURRENCY_REQUIRED' });
+    }
     await checkProject(tx, input.projectId === undefined ? was : input.projectId, { was });
     const keptPacks = new Set([
       ...(await this.orderPacks(tx, input.orderId)),
@@ -195,6 +213,9 @@ export class PurchaseInvoiceService implements OnModuleInit {
         memo: true,
         taxTotal: true,
         total: true,
+        currency: true,
+        fxRate: true,
+        fxTotal: true,
         projectId: true,
         lines: { orderBy: { lineNo: 'asc' } },
       },
@@ -203,6 +224,7 @@ export class PurchaseInvoiceService implements OnModuleInit {
     if (doc.status !== 'draft' && doc.status !== 'pending_approval') {
       throw new ConflictException({ code: 'INVOICE_NOT_OPEN' });
     }
+    if (doc.currency) await this.requireFxSettings(tx, ctx.tenantId);
     const branch = await tx.branch.findUniqueOrThrow({
       where: { id: doc.branchId },
       select: { code: true },
@@ -307,9 +329,19 @@ export class PurchaseInvoiceService implements OnModuleInit {
         debit: doc.taxTotal.toFixed(),
       });
     }
+    // Everything else is booked in the base currency. The debt keeps what the supplier billed,
+    // worth exactly the sum of the converted lines.
+    const owed = doc.currency
+      ? {
+          credit: doc.fxTotal!.toFixed(),
+          currency: doc.currency,
+          fxRate: doc.fxRate!.toFixed(),
+          baseAmount: total,
+        }
+      : { credit: total };
     lines.push({
       accountId: await controlAccount(tx, 'ap'),
-      credit: total,
+      ...owed,
       partyType: 'supplier',
       partyId: doc.supplierId,
       description: 'Purchase invoice',
@@ -372,7 +404,7 @@ export class PurchaseInvoiceService implements OnModuleInit {
     await tx.$executeRaw`SELECT 1 FROM purchase_invoices WHERE id = ${id}::uuid FOR UPDATE`;
     const doc = await tx.purchaseInvoice.findUnique({
       where: { id },
-      select: { status: true, projectId: true },
+      select: { status: true, projectId: true, currency: true },
     });
     if (!doc) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
     if (doc.status === 'pending_approval') {
@@ -382,9 +414,48 @@ export class PurchaseInvoiceService implements OnModuleInit {
     return doc;
   }
 
+  /** Settling a foreign invoice books the rate difference, so the account must be chosen. */
+  private async requireFxSettings(tx: TenantTx, tenantId: string): Promise<void> {
+    if (!(await tx.fxSettings.findUnique({ where: { tenantId }, select: { tenantId: true } }))) {
+      throw new ConflictException({ code: 'FX_SETTINGS_MISSING' });
+    }
+  }
+
+  /** What a foreign invoice cannot be combined with yet, and what its terms must be. */
+  private async checkFx(tx: TenantTx, tenantId: string, input: PurchaseInput): Promise<void> {
+    if (!input.currency) {
+      if (input.fxRate) throw new BadRequestException({ code: 'FX_CURRENCY_REQUIRED' });
+      return;
+    }
+    const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
+      where: { id: tenantId },
+      select: { baseCurrency: true },
+    });
+    if (input.currency === baseCurrency) {
+      throw new BadRequestException({ code: 'BASE_CURRENCY_HAS_NO_RATE' });
+    }
+    if (!isSupportedCurrency(input.currency)) {
+      throw new BadRequestException({ code: 'CURRENCY_UNSUPPORTED' });
+    }
+    if (!input.fxRate) {
+      throw new BadRequestException({ code: 'FX_RATE_REQUIRED', currency: input.currency });
+    }
+    if (compare(input.fxRate, '0') <= 0) {
+      throw new BadRequestException({ code: 'RATE_MUST_BE_POSITIVE' });
+    }
+    if (input.orderId || input.lines.some((l) => l.orderLineId || l.receiptLineId)) {
+      throw new BadRequestException({ code: 'FX_ORDER_UNSUPPORTED' });
+    }
+    if (input.lines.some((l) => l.pack)) {
+      throw new BadRequestException({ code: 'FX_PACK_UNSUPPORTED' });
+    }
+    await this.requireFxSettings(tx, tenantId);
+  }
+
   /** The priced invoice, checked for a repeated supplier number and against its order. */
   async build(tx: TenantTx, tenantId: string, input: PurchaseInput, id?: string) {
-    const { header, lines, currency } = await this.price(tx, tenantId, input);
+    await this.checkFx(tx, tenantId, input);
+    const { header, fxHeader, lines, currency } = await this.price(tx, tenantId, input, input);
     const duplicate = await tx.purchaseInvoice.findFirst({
       where: {
         supplierId: input.supplierId,
@@ -413,6 +484,7 @@ export class PurchaseInvoiceService implements OnModuleInit {
     return {
       header: {
         ...header,
+        ...fxHeader,
         supplierRef: input.supplierRef,
         orderId: input.orderId ?? null,
         projectId: input.projectId,
@@ -427,8 +499,12 @@ export class PurchaseInvoiceService implements OnModuleInit {
     };
   }
 
-  /** Every amount of a purchase document, checked and worked out on the server. */
-  async price(tx: TenantTx, tenantId: string, input: PriceInput) {
+  /**
+   * Every amount of a purchase document, checked and worked out on the server. With `fx` the
+   * typed prices are foreign: each line is worked out in that currency, then converted and
+   * rounded on its own, and the base totals are the sums of the lines.
+   */
+  async price(tx: TenantTx, tenantId: string, input: PriceInput, fx: FxTerms = {}) {
     const tenant = await tx.tenant.findUniqueOrThrow({
       where: { id: tenantId },
       select: { baseCurrency: true },
@@ -467,16 +543,25 @@ export class PurchaseInvoiceService implements OnModuleInit {
       const gross = sub(mul(l.pack?.qty ?? qty, l.pack?.unitPrice ?? unitPrice), discount);
       if (compare(qty, '0') <= 0) throw new BadRequestException({ code: 'QTY_INVALID' });
       if (compare(gross, '0') < 0) throw new BadRequestException({ code: 'DISCOUNT_TOO_LARGE' });
-      const net = roundToCurrency(gross, tenant.baseCurrency);
-      const tax = roundToCurrency(mul(net, div(rate, '100', 5)), tenant.baseCurrency);
+      const typed = fx.currency ?? tenant.baseCurrency;
+      const typedNet = roundToCurrency(gross, typed);
+      const typedTax = roundToCurrency(mul(typedNet, div(rate, '100', 5)), typed);
+      const toBase = (v: string) => roundToCurrency(mul(v, fx.fxRate!), tenant.baseCurrency);
+      const net = fx.currency ? toBase(typedNet) : typedNet;
+      const tax = fx.currency ? toBase(typedTax) : typedTax;
       return {
         lineNo: i + 1,
         itemId: l.itemId,
         description: l.description ?? null,
         qty,
-        unitPrice,
+        // A foreign price is kept as typed beside its value in the base currency.
+        unitPrice: fx.currency ? round(mul(unitPrice, fx.fxRate!), 6) : unitPrice,
         ...packColumns(l.pack),
-        discount,
+        discount: fx.currency ? toBase(discount) : discount,
+        fxUnitPrice: fx.currency ? unitPrice : null,
+        fxDiscount: fx.currency ? discount : null,
+        fxNet: fx.currency ? typedNet : null,
+        fxTax: fx.currency ? typedTax : null,
         taxCodeId: l.taxCodeId,
         taxRate: rate,
         net,
@@ -489,6 +574,8 @@ export class PurchaseInvoiceService implements OnModuleInit {
     const taxTotal = add('0', ...lines.map((l) => l.tax));
     const total = add(netTotal, taxTotal);
     if (isZero(total)) throw new BadRequestException({ code: 'ZERO_VALUE_INVOICE' });
+    const fxNetTotal = fx.currency ? add('0', ...lines.map((l) => l.fxNet!)) : null;
+    const fxTaxTotal = fx.currency ? add('0', ...lines.map((l) => l.fxTax!)) : null;
     const dueDate = new Date(input.date);
     dueDate.setUTCDate(dueDate.getUTCDate() + supplier.paymentTermsDays);
     return {
@@ -502,6 +589,14 @@ export class PurchaseInvoiceService implements OnModuleInit {
         netTotal,
         taxTotal,
         total,
+      },
+      // What only an invoice keeps. Null too, so a draft can go back to the base currency.
+      fxHeader: {
+        currency: fx.currency ?? null,
+        fxRate: fx.currency ? fx.fxRate! : null,
+        fxNetTotal,
+        fxTaxTotal,
+        fxTotal: fx.currency ? add(fxNetTotal!, fxTaxTotal!) : null,
       },
       lines,
       currency: tenant.baseCurrency,

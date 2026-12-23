@@ -94,6 +94,7 @@
 - `mfg_orders` (number، branch_id، item_id، recipe_id لقطة بدون FK، status[planned|in_progress|done|cancelled|reversed]، warehouse_id للخامات، output_warehouse_id، labour_cost، overhead_cost، wip_amount، produced_qty، scrap_qty، material_cost، product_cost)
 - `mfg_order_materials` (المخطط)، `mfg_order_consumption` (صافي المنصرف لكل صنف ودفعة بتكلفته)، `mfg_order_outputs` (سطور الاستلام)
 - `fx_settings` (realized_account_id): صف لكل شركة، حساب فروق الصرف المحققة
+- `purchase_invoices` (`currency, fx_rate, fx_net_total, fx_tax_total, fx_total`) و`purchase_invoice_lines` (`fx_unit_price, fx_discount, fx_net, fx_tax`): فاتورة بعملة أجنبية فقط، كلها أو ولا واحد (CHECK)
 - `mfg_settings` (wip_account_id، absorbed_account_id، variance_account_id): صف لكل شركة
 - أنواع حركة المخزون الجديدة: `production_out`، `production_return`، `production_in`، `production_undo`
 - قيود الأمر: `journal_entries.source_type = 'manufacturing.order'` و`source_id` الأمر، و`purpose` = الخطوة (start|finish|cancel|reverse)

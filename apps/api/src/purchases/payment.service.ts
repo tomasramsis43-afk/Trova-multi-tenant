@@ -42,6 +42,15 @@ export interface OpenInvoice {
   dueDate: Date;
   total: string;
   open: string;
+  /** Set on a foreign invoice, which cannot be settled yet. */
+  currency: string | null;
+}
+
+/** A payment is base-currency cash; it cannot say how much of a foreign debt it settles. */
+function requireBaseInvoice(invoice: OpenInvoice): void {
+  if (invoice.currency) {
+    throw new ConflictException({ code: 'FX_PAYMENT_REQUIRED', invoiceId: invoice.id });
+  }
 }
 
 /** Money paid to suppliers, set against their invoices. */
@@ -212,6 +221,7 @@ export class PaymentService implements OnModuleInit {
     for (const a of input.allocations) {
       const inv = open.get(a.invoiceId);
       if (!inv) throw new ConflictException({ code: 'INVOICE_NOT_OPEN', invoiceId: a.invoiceId });
+      requireBaseInvoice(inv);
       if (input.date < inv.date) {
         throw new BadRequestException({ code: 'PAYMENT_BEFORE_INVOICE' });
       }
@@ -295,7 +305,7 @@ export class PaymentService implements OnModuleInit {
   async openInvoices(tx: TenantTx, supplierId: string, only?: string[]): Promise<OpenInvoice[]> {
     const invoices = await tx.purchaseInvoice.findMany({
       where: { supplierId, status: 'posted', ...(only ? { id: { in: only } } : {}) },
-      select: { id: true, number: true, date: true, dueDate: true, total: true },
+      select: { id: true, number: true, date: true, dueDate: true, total: true, currency: true },
       orderBy: [{ dueDate: 'asc' }, { number: 'asc' }],
     });
     const ids = invoices.map((i) => i.id);
@@ -342,14 +352,14 @@ export class PaymentService implements OnModuleInit {
     for (const invoiceId of [...ids].sort()) {
       await tx.$executeRaw`SELECT 1 FROM purchase_invoices WHERE id = ${invoiceId}::uuid FOR UPDATE`;
     }
-    const open = new Map(
-      (await this.openInvoices(tx, r.supplierId, ids)).map((i) => [i.id, i.open]),
-    );
+    const open = new Map((await this.openInvoices(tx, r.supplierId, ids)).map((i) => [i.id, i]));
     for (const a of allocations) {
-      const due = open.get(a.invoiceId);
-      if (due === undefined) {
+      const inv = open.get(a.invoiceId);
+      if (!inv) {
         throw new ConflictException({ code: 'INVOICE_NOT_OPEN', invoiceId: a.invoiceId });
       }
+      requireBaseInvoice(inv);
+      const due = inv.open;
       if (compare(a.amount, '0') <= 0) throw new BadRequestException({ code: 'AMOUNT_INVALID' });
       if (compare(a.amount, due) > 0) {
         throw new ConflictException({ code: 'ALLOCATION_EXCEEDS_OPEN', open: due });

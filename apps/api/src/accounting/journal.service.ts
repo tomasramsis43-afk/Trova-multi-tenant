@@ -402,6 +402,8 @@ export class JournalService implements OnModuleInit {
       throw new BadRequestException({ code: 'RETAINED_EARNINGS_ACCOUNT_INVALID' });
     }
 
+    await this.checkNoForeignDebts(tx, ctx.tenantId, year.endDate);
+
     const balances = await tx.$queryRaw<{ account_id: string; balance: string }[]>`
       SELECT l.account_id, sum(l.debit_base - l.credit_base)::text AS balance
         FROM journal_lines l
@@ -521,6 +523,33 @@ export class JournalService implements OnModuleInit {
   }
 
   // ---------- internals ----------
+
+  /**
+   * A customer or supplier balance still open in a foreign currency would have to be revalued
+   * at the year end, which is not built yet.
+   */
+  private async checkNoForeignDebts(tx: TenantTx, tenantId: string, to: Date): Promise<void> {
+    const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
+      where: { id: tenantId },
+      select: { baseCurrency: true },
+    });
+    const open = await tx.$queryRaw<{ currency: string }[]>`
+      SELECT l.currency
+        FROM journal_lines l
+        JOIN journal_entries e ON e.id = l.entry_id
+        JOIN accounts a ON a.id = l.account_id
+       WHERE e.status IN ('posted', 'reversed') AND e.date <= ${to}::date
+         AND a.control_kind IN ('ar', 'ap')
+         AND l.currency <> ${baseCurrency}
+       GROUP BY a.control_kind, l.party_type, l.party_id, l.currency
+      HAVING sum(l.debit - l.credit) <> 0`;
+    if (open.length > 0) {
+      throw new ConflictException({
+        code: 'FX_REVALUATION_REQUIRED',
+        currencies: [...new Set(open.map((o) => o.currency))],
+      });
+    }
+  }
 
   /** Locks the entry: an edit and a submit for approval must see each other's result. */
   private async editableDraft(

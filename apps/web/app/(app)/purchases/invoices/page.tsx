@@ -397,9 +397,12 @@ function InvoiceView({
           {d ? <StatusBadge status={d.status} /> : null}
           {d?.status === 'draft' && can(access, 'purchases.invoices.create') ? (
             <>
-              <button type="button" className="t-btn t-btn-secondary" onClick={() => onEdit(d)}>
-                تعديل
-              </button>
+              {/* The editor has no currency yet: saving here would turn it into a base draft. */}
+              {d.currency ? null : (
+                <button type="button" className="t-btn t-btn-secondary" onClick={() => onEdit(d)}>
+                  تعديل
+                </button>
+              )}
               <button
                 type="button"
                 className="t-btn t-btn-danger-quiet"
@@ -414,7 +417,7 @@ function InvoiceView({
               ترحيل
             </button>
           ) : null}
-          {d?.status === 'posted' && can(access, 'purchases.invoices.create') ? (
+          {d?.status === 'posted' && !d.currency && can(access, 'purchases.invoices.create') ? (
             <Link className="t-btn t-btn-secondary" href={`/purchases/returns?invoice=${d.id}`}>
               إرجاع أصناف
             </Link>
@@ -423,6 +426,12 @@ function InvoiceView({
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
       {notice ? <Alert tone="info" title={notice} /> : null}
+      {d?.currency ? (
+        <Alert
+          tone="info"
+          title={`فاتورة بعملة ${d.currency} بسعر ${d.fxRate}: إجماليها ${d.fxTotal} ${d.currency}، والمبالغ هنا بعملة الشركة.`}
+        />
+      ) : null}
       <ProjectLink project={d?.project} />
       {!d ? (
         <Pending error={doc.error} retry={doc.reload} />
