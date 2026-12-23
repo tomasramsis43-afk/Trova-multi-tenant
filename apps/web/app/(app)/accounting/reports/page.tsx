@@ -19,7 +19,7 @@ import type {
   VatSide,
 } from '../../../../lib/types';
 
-type Tab = 'trial' | 'ledger' | 'income' | 'balance' | 'vat';
+type Tab = 'trial' | 'ledger' | 'income' | 'balance' | 'vat' | 'statement' | 'aging';
 
 const TABS: [Tab, string][] = [
   ['trial', 'ميزان المراجعة'],
@@ -27,7 +27,17 @@ const TABS: [Tab, string][] = [
   ['income', 'قائمة الدخل'],
   ['balance', 'الميزانية'],
   ['vat', 'ضريبة القيمة المضافة'],
+  ['statement', 'كشف حساب'],
+  ['aging', 'أعمار الديون'],
 ];
+
+type PartyKind = 'customer' | 'supplier';
+
+interface Party {
+  id: string;
+  code: string;
+  nameAr: string;
+}
 
 function SectionRows({ title, section }: { title: string; section: Section }) {
   return (
@@ -67,6 +77,24 @@ export default function ReportsPage() {
   const [data, setData] = useState<unknown>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [kind, setKind] = useState<PartyKind>('customer');
+  const [parties, setParties] = useState<Party[]>([]);
+  const [partyId, setPartyId] = useState('');
+
+  useEffect(() => {
+    if (tab !== 'statement') return;
+    let stop = false;
+    api<Party[]>(`/v1/accounting/reports/parties?party=${kind}`)
+      .then((rows) => {
+        if (stop) return;
+        setParties(rows);
+        setPartyId(rows[0]?.id ?? '');
+      })
+      .catch(() => undefined);
+    return () => {
+      stop = true;
+    };
+  }, [tab, kind, access.companyId]);
 
   useEffect(() => {
     api<Account[]>('/v1/accounting/accounts')
@@ -80,17 +108,23 @@ export default function ReportsPage() {
 
   const run = useCallback(async () => {
     const path =
-      tab === 'trial'
-        ? `/v1/accounting/reports/trial-balance?from=${from}&to=${to}`
-        : tab === 'ledger'
-          ? accountId
-            ? `/v1/accounting/reports/ledger?accountId=${accountId}&from=${from}&to=${to}`
+      tab === 'aging'
+        ? `/v1/accounting/reports/aging?party=${kind}&asOf=${to}`
+        : tab === 'statement'
+          ? partyId
+            ? `/v1/accounting/reports/statement?party=${kind}&partyId=${partyId}&from=${from}&to=${to}`
             : null
-          : tab === 'vat'
-            ? `/v1/accounting/reports/vat?from=${from}&to=${to}`
-            : tab === 'income'
-              ? `/v1/accounting/reports/income-statement?from=${from}&to=${to}`
-              : `/v1/accounting/reports/balance-sheet?asOf=${to}`;
+          : tab === 'trial'
+            ? `/v1/accounting/reports/trial-balance?from=${from}&to=${to}`
+            : tab === 'ledger'
+              ? accountId
+                ? `/v1/accounting/reports/ledger?accountId=${accountId}&from=${from}&to=${to}`
+                : null
+              : tab === 'vat'
+                ? `/v1/accounting/reports/vat?from=${from}&to=${to}`
+                : tab === 'income'
+                  ? `/v1/accounting/reports/income-statement?from=${from}&to=${to}`
+                  : `/v1/accounting/reports/balance-sheet?asOf=${to}`;
     if (!path) return;
     setLoading(true);
     setData(null);
@@ -102,7 +136,7 @@ export default function ReportsPage() {
     } finally {
       setLoading(false);
     }
-  }, [tab, from, to, accountId]);
+  }, [tab, from, to, accountId, kind, partyId]);
 
   useEffect(() => {
     void run();
@@ -144,7 +178,38 @@ export default function ReportsPage() {
                 ))}
               </select>
             ) : null}
-            {tab !== 'balance' ? (
+            {tab === 'statement' || tab === 'aging' ? (
+              <select
+                className="t-select"
+                aria-label="النوع"
+                value={kind}
+                onChange={(e) => {
+                  setPartyId('');
+                  setParties([]);
+                  setData(null);
+                  setKind(e.target.value as PartyKind);
+                }}
+              >
+                <option value="customer">العملاء</option>
+                <option value="supplier">الموردون</option>
+              </select>
+            ) : null}
+            {tab === 'statement' ? (
+              <select
+                className="t-select"
+                aria-label="الطرف"
+                value={partyId}
+                onChange={(e) => setPartyId(e.target.value)}
+                style={{ maxWidth: 260 }}
+              >
+                {parties.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.code} {x.nameAr}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+            {tab !== 'balance' && tab !== 'aging' ? (
               <input
                 type="date"
                 className="t-input"
@@ -156,7 +221,7 @@ export default function ReportsPage() {
             <input
               type="date"
               className="t-input"
-              aria-label={tab === 'balance' ? 'حتى تاريخ' : 'إلى تاريخ'}
+              aria-label={tab === 'balance' || tab === 'aging' ? 'حتى تاريخ' : 'إلى تاريخ'}
               value={to}
               onChange={(e) => setTo(e.target.value)}
             />
@@ -168,6 +233,10 @@ export default function ReportsPage() {
         {!loading && tab === 'income' && data ? <Income data={data as IncomeStatement} /> : null}
         {!loading && tab === 'balance' && data ? <Balance data={data as BalanceSheet} /> : null}
         {!loading && tab === 'vat' && data ? <VatView data={data as VatReturn} /> : null}
+        {!loading && tab === 'statement' && data ? (
+          <StatementView data={data as Statement} />
+        ) : null}
+        {!loading && tab === 'aging' && data ? <AgingView data={data as Aging} /> : null}
       </section>
     </>
   );
@@ -380,6 +449,117 @@ function VatView({ data }: { data: VatReturn }) {
       </div>
       <p className="t-muted">
         أرقام مساعدة لتعبئة الإقرار من مستندات النظام. راجعها قبل تقديم الإقرار.
+      </p>
+    </>
+  );
+}
+
+interface Statement {
+  opening: string;
+  closing: string;
+  lines: {
+    date: string;
+    number: string;
+    description: string | null;
+    charge: string;
+    payment: string;
+    balance: string;
+  }[];
+}
+
+function StatementView({ data }: { data: Statement }) {
+  return (
+    <div className="t-tablewrap">
+      <table className="t-table">
+        <thead>
+          <tr>
+            <th>التاريخ</th>
+            <th>القيد</th>
+            <th>البيان</th>
+            <th className="n">مستحق</th>
+            <th className="n">مسدد</th>
+            <th className="n">الرصيد</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td colSpan={5}>رصيد أول المدة</td>
+            <td className="n t-num">{formatAmount(data.opening)}</td>
+          </tr>
+          {data.lines.map((l, i) => (
+            <tr key={`${l.number}-${i}`}>
+              <td className="t-num">{formatDate(l.date)}</td>
+              <td className="t-num">{l.number}</td>
+              <td>{l.description ?? ''}</td>
+              <td className="n t-num">{formatAmount(l.charge)}</td>
+              <td className="n t-num">{formatAmount(l.payment)}</td>
+              <td className="n t-num">{formatAmount(l.balance)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td colSpan={5}>رصيد آخر المدة</td>
+            <td className="n t-num">{formatAmount(data.closing)}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+}
+
+interface Aging {
+  rows: { partyId: string; code: string; name: string; balance: string; buckets: string[] }[];
+  totals: string[];
+  total: string;
+}
+
+function AgingView({ data }: { data: Aging }) {
+  if (data.rows.length === 0) return <Empty title="لا توجد أرصدة" icon="info" />;
+  return (
+    <>
+      <div className="t-tablewrap">
+        <table className="t-table">
+          <thead>
+            <tr>
+              <th>الرمز</th>
+              <th>الاسم</th>
+              <th className="n">0–30 يومًا</th>
+              <th className="n">31–60</th>
+              <th className="n">61–90</th>
+              <th className="n">أكثر من 90</th>
+              <th className="n">الرصيد</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.rows.map((r) => (
+              <tr key={r.partyId}>
+                <td className="t-num">{r.code}</td>
+                <td>{r.name}</td>
+                {r.buckets.map((b, i) => (
+                  <td key={i} className="n t-num">
+                    {formatAmount(b)}
+                  </td>
+                ))}
+                <td className="n t-num">{formatAmount(r.balance)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colSpan={2}>الإجمالي</td>
+              {data.totals.map((b, i) => (
+                <td key={i} className="n t-num">
+                  {formatAmount(b)}
+                </td>
+              ))}
+              <td className="n t-num">{formatAmount(data.total)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <p className="t-muted">
+        التسديدات تُطبَّق على الأقدم أولًا، والعمر محسوب من تاريخ المستند. الرصيد السالب دفعة مقدمة.
       </p>
     </>
   );
