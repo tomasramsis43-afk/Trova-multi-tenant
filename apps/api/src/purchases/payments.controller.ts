@@ -92,6 +92,26 @@ export class PaymentsController {
     return rows.map((r) => ({ ...r, date: fmt(r.date), amount: r.amount.toFixed() }));
   }
 
+  /** Payments waiting for approval: nothing of theirs is booked yet. */
+  @Get('pending')
+  @RequirePermission('purchases.payments.view')
+  async pending(@Req() req: AuthzRequest) {
+    const rows = await this.inTenant(req, (tx) =>
+      tx.supplierPaymentRequest.findMany({
+        where: { status: 'pending' },
+        select: { id: true, supplierId: true, amount: true, payload: true },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+      }),
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      supplierId: r.supplierId,
+      amount: r.amount.toFixed(),
+      date: (r.payload as { date: string }).date,
+    }));
+  }
+
   @Get('open-invoices')
   @RequirePermission('purchases.payments.view')
   async open(
@@ -134,7 +154,7 @@ export class PaymentsController {
     };
   }
 
-  /** Saved and posted in one step: there is no draft of money already received. */
+  /** Posted in one step, unless an approval policy holds it first. */
   @Post()
   @HttpCode(201)
   @RequirePermission('purchases.payments.create')

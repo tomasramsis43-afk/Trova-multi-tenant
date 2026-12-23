@@ -41,6 +41,13 @@ interface Branch {
   isActive: boolean;
 }
 
+interface PendingPayment {
+  id: string;
+  supplierId: string;
+  amount: string;
+  date: string;
+}
+
 const openOf = (supplierId: string) =>
   api<OpenInvoice[]>(`/v1/purchases/payments/open-invoices?supplierId=${supplierId}`);
 
@@ -60,6 +67,10 @@ export default function PaymentsPage() {
   };
   const list = useLoad(() => fetchRows(), supplierId);
   const older = useMore(list.data, fetchRows);
+  // A server from before payments could wait for approval has no such list.
+  const waiting = useLoad(() =>
+    api<PendingPayment[]>('/v1/purchases/payments/pending').catch(() => [] as PendingPayment[]),
+  );
   const names = new Map(suppliers.data?.map((s) => [s.id, s.nameAr]));
 
   return (
@@ -88,6 +99,33 @@ export default function PaymentsPage() {
       </div>
       {notice ? <Alert tone="info" title={notice} /> : null}
       {list.error && list.data ? <Alert tone="bad" title={list.error} /> : null}
+      {waiting.data?.length ? (
+        <section className="t-panel" aria-label="سندات بانتظار الموافقة">
+          <div className="t-panel-h">
+            <h2>بانتظار الموافقة</h2>
+          </div>
+          <div className="t-tablewrap">
+            <table className="t-table">
+              <thead>
+                <tr>
+                  <th>التاريخ</th>
+                  <th>المورد</th>
+                  <th className="n">المبلغ</th>
+                </tr>
+              </thead>
+              <tbody>
+                {waiting.data.map((r) => (
+                  <tr key={r.id}>
+                    <td className="t-num">{formatDate(r.date)}</td>
+                    <td>{names.get(r.supplierId) ?? ''}</td>
+                    <td className="n t-num">{money(r.amount, currency)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
       <section className="t-panel">
         <div className="t-panel-h">
           <select
@@ -155,8 +193,13 @@ export default function PaymentsPage() {
           onClose={() => setCreating(false)}
           onSaved={(number) => {
             setCreating(false);
-            setNotice(`رُحّل سند الصرف برقم ${number}.`);
+            setNotice(
+              number
+                ? `رُحّل سند الصرف برقم ${number}.`
+                : 'أُرسل سند الصرف للموافقة، ويُرحَّل عند اعتماده.',
+            );
             list.reload();
+            waiting.reload();
           }}
         />
       ) : null}
@@ -179,7 +222,7 @@ function NewPayment({
 }: {
   suppliers: Supplier[];
   onClose: () => void;
-  onSaved: (number: string) => void;
+  onSaved: (number: string | null) => void;
 }) {
   const currency = useSession().access.company.baseCurrency;
   // One id per dialog: a repeated click or retry returns the first payment, not a second one.
@@ -216,7 +259,7 @@ function NewPayment({
     setBusy(true);
     setError(null);
     try {
-      const r = await api<{ id: string; number: string }>('/v1/purchases/payments', {
+      const r = await api<{ id: string; number: string | null }>('/v1/purchases/payments', {
         method: 'POST',
         body: {
           requestId,
@@ -351,7 +394,10 @@ function NewPayment({
               : ''}
           </p>
           {confirming ? (
-            <Alert tone="warn" title="سيُرحَّل السند فورًا. تصحيحه يكون بعكسه فقط." />
+            <Alert
+              tone="warn"
+              title="يُرحَّل السند فورًا إن لم تشترط سياسة موافقة، وتصحيحه بعكسه فقط."
+            />
           ) : null}
         </>
       )}

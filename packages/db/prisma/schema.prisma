@@ -1759,6 +1759,25 @@ model SupplierPayment {
   @@map("supplier_payments")
 }
 
+/// A payment waiting for approval; nothing is booked until then.
+model SupplierPaymentRequest {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  requestId  String   @map("request_id") @db.Uuid
+  supplierId String   @map("supplier_id") @db.Uuid
+  amount     Decimal  @db.Decimal(20, 6)
+  payload    Json
+  status     String   @default("pending")
+  paymentId  String?  @map("payment_id") @db.Uuid
+  createdBy  String   @map("created_by") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, requestId])
+  @@index([tenantId, status])
+  @@map("supplier_payment_requests")
+}
+
 model SupplierPaymentAllocation {
   id        String       @id @default(uuid(7)) @db.Uuid
   tenantId  String       @map("tenant_id") @db.Uuid
