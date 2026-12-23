@@ -225,6 +225,12 @@ describe('supplier payments', () => {
     }).expect(200);
     expect((await open()).body).toMatchObject([{ id: inv, open: '57.5' }]);
     expect(Number(await closing(c, '1101'))).toBe(0);
+
+    // The bounced payment leaves the debt its own age: 10 January, not 12.
+    const aging = (
+      await get(c.s, '/v1/accounting/reports/aging?party=supplier&asOf=2027-02-11').expect(200)
+    ).body;
+    expect(aging.rows).toMatchObject([{ buckets: ['0.00', '57.50', '0.00', '0.00'] }]);
   });
 
   it('books nothing until an approval policy lets the payment through', async () => {

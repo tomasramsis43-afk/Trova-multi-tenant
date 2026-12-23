@@ -416,6 +416,11 @@ describe('purchase orders and goods receipts', () => {
 
     const body = await c.bill(o.id, 'PO-1');
     expect(body.lines).toHaveLength(2);
+    // Received but not billed is not yet a debt to the supplier.
+    const owed = (
+      await get(c.s, '/v1/accounting/reports/aging?party=supplier&asOf=2027-12-31').expect(200)
+    ).body;
+    expect(owed.rows).toEqual([]);
     const first = await c.draft({ ...body, lines: [body.lines[0]] });
     await c.post(first).expect(200);
     const second = await c.draft(await c.bill(o.id, 'PO-2'));

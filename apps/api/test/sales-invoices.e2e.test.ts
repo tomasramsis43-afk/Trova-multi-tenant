@@ -400,6 +400,35 @@ describe('credit notes', () => {
     expect(paid.due).toBe('3.00');
   });
 
+  it('gives the customer statement and ages what is still owed', async () => {
+    const c = await sold('3', '10');
+    await c.post(await c.save('1')).expect(200);
+    const q = async (path: string) =>
+      (await get(c.s, `/v1/accounting/reports/${path}`).expect(200)).body;
+    const [who] = await q('parties?party=customer');
+    const s = await q(`statement?party=customer&partyId=${who.id}&from=2027-01-01&to=2027-12-31`);
+    expect(s).toMatchObject({
+      opening: '0.00',
+      closing: '23.00',
+      lines: [
+        { charge: '34.50', payment: '0.00', balance: '34.50' },
+        { charge: '0.00', payment: '11.50', balance: '23.00' },
+      ],
+    });
+    // Sold on 10 January: 41 days old on 20 February.
+    const a = await q('aging?party=customer&asOf=2027-02-20');
+    expect(a.rows).toMatchObject([
+      { balance: '23.00', buckets: ['0.00', '23.00', '0.00', '0.00'] },
+    ]);
+    expect(a.total).toBe('23.00');
+    expect((await q('aging?party=supplier&asOf=2027-02-20')).rows).toEqual([]);
+    await get(
+      c.s,
+      '/v1/accounting/reports/statement?party=supplier&partyId=' +
+        `${who.id}&from=2027-01-01&to=2027-12-31`,
+    ).expect(404);
+  });
+
   it('cannot return more than was sold, even from two drafts', async () => {
     const c = await sold('3', '10');
     const first = await c.save('2');

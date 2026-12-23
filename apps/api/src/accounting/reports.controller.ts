@@ -28,6 +28,7 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { DateOnly, fmt, toDate } from './dates.js';
 import { JournalService } from './journal.service.js';
+import { aging, partyExists, partyList, statement } from './party-reports.js';
 import { vatReturn } from './vat-return.js';
 
 const LedgerQuery = z.strictObject({
@@ -37,6 +38,15 @@ const LedgerQuery = z.strictObject({
 });
 const RangeQuery = z.strictObject({ from: DateOnly, to: DateOnly });
 const AsOfQuery = z.strictObject({ asOf: DateOnly });
+const Party = z.enum(['customer', 'supplier']);
+const PartyQuery = z.strictObject({ party: Party });
+const StatementQuery = z.strictObject({
+  party: Party,
+  partyId: z.string().uuid(),
+  from: DateOnly,
+  to: DateOnly,
+});
+const AgingQuery = z.strictObject({ party: Party, asOf: DateOnly });
 const RateBody = z.strictObject({
   currency: z.string().regex(/^[A-Z]{3}$/),
   date: DateOnly,
@@ -175,6 +185,44 @@ export class AccountingReportsController {
         netIncome: roundToCurrency(sub(revenue.total, expenses.total), cur),
       };
     });
+  }
+
+  /** For picking whose statement to read, without the sales or purchases screens. */
+  @Get('reports/parties')
+  @RequirePermission('accounting.reports.view')
+  async parties(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(PartyQuery)) q: z.infer<typeof PartyQuery>,
+  ) {
+    return this.inTenant(req, (tx) => partyList(tx, q.party));
+  }
+
+  @Get('reports/statement')
+  @RequirePermission('accounting.reports.view')
+  async statementOf(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(StatementQuery)) q: z.infer<typeof StatementQuery>,
+  ) {
+    const from = toDate(q.from);
+    const to = toDate(q.to);
+    if (to < from) throw new BadRequestException({ code: 'BAD_RANGE' });
+    return this.inTenant(req, async (tx) => {
+      if (!(await partyExists(tx, q.party, q.partyId))) {
+        throw new NotFoundException({ code: 'PARTY_NOT_FOUND' });
+      }
+      return statement(tx, q.party, q.partyId, from, to, await this.base(tx, req.auth!.tenantId!));
+    });
+  }
+
+  @Get('reports/aging')
+  @RequirePermission('accounting.reports.view')
+  async agingOf(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(AgingQuery)) q: z.infer<typeof AgingQuery>,
+  ) {
+    return this.inTenant(req, async (tx) =>
+      aging(tx, q.party, toDate(q.asOf), await this.base(tx, req.auth!.tenantId!)),
+    );
   }
 
   @Get('reports/vat')
