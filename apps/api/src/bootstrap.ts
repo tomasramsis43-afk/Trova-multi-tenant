@@ -27,6 +27,12 @@ export async function createApp(env: Env): Promise<INestApplication> {
   app.use('/v1/imports', (req: Request, res: Response, next: NextFunction) =>
     importJson(req, res, next),
   );
+  // A bank statement's lines.
+  app.use(
+    '/v1/accounting/bank-reconciliation',
+    (req: Request, res: Response, next: NextFunction) =>
+      req.path === '/statements' ? importJson(req, res, next) : next(),
+  );
   // One picture, base64 encoded.
   // A sheet of up to 2000 prices.
   const priceJson = json({ limit: '500kb' });

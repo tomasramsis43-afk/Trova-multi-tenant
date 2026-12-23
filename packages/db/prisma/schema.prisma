@@ -687,6 +687,8 @@ model Account {
   fxGainOf       FxSettings[] @relation("fxGain")
   fxLossOf       FxSettings[] @relation("fxLoss")
   fxRevaluationLines FxRevaluationLine[]
+  bankStatements     BankStatement[]
+  bankStatementLines BankStatementLine[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -850,7 +852,10 @@ model JournalLine {
   account    Account      @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "journal_lines_account_fkey")
   costCenter CostCenter?  @relation(fields: [tenantId, costCenterId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "journal_lines_cost_center_fkey")
 
+  bankMatch BankMatch?
+
   @@unique([entryId, lineNo])
+  @@unique([tenantId, id])
   @@index([tenantId, accountId])
   @@map("journal_lines")
 }
@@ -3758,4 +3763,63 @@ model ShopOrderLine {
   @@unique([orderId, lineNo])
   @@index([tenantId, itemId])
   @@map("shop_order_lines")
+}
+
+/// An imported bank statement file (accounting/bank-reconciliation).
+model BankStatement {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  accountId      String   @map("account_id") @db.Uuid
+  fileName       String   @map("file_name")
+  dateFrom       DateTime @map("date_from") @db.Date
+  dateTo         DateTime @map("date_to") @db.Date
+  closingBalance Decimal  @map("closing_balance") @db.Decimal(20, 6)
+  createdBy      String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  account Account             @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "bank_statements_account_fkey")
+  lines   BankStatementLine[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, accountId, dateTo])
+  @@map("bank_statements")
+}
+
+model BankStatementLine {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  statementId   String   @map("statement_id") @db.Uuid
+  accountId     String   @map("account_id") @db.Uuid
+  lineNo        Int      @map("line_no")
+  date          DateTime @db.Date
+  description   String
+  // Positive is money into the account.
+  amount        Decimal  @db.Decimal(20, 6)
+  fingerprint   String
+  ignoredReason String?  @map("ignored_reason")
+  ignoredBy     String?  @map("ignored_by") @db.Uuid
+
+  statement BankStatement @relation(fields: [tenantId, statementId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "bank_statement_lines_statement_fkey")
+  account   Account       @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "bank_statement_lines_account_fkey")
+  matches   BankMatch[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, accountId, fingerprint], map: "bank_statement_lines_once")
+  @@index([tenantId, statementId], map: "bank_statement_lines_statement_idx")
+  @@map("bank_statement_lines")
+}
+
+model BankMatch {
+  tenantId        String   @map("tenant_id") @db.Uuid
+  statementLineId String   @map("statement_line_id") @db.Uuid
+  journalLineId   String   @map("journal_line_id") @db.Uuid
+  createdBy       String   @map("created_by") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  statementLine BankStatementLine @relation(fields: [tenantId, statementLineId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "bank_matches_statement_line_fkey")
+  journalLine   JournalLine       @relation(fields: [tenantId, journalLineId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "bank_matches_journal_line_fkey")
+
+  @@id([statementLineId, journalLineId])
+  @@unique([tenantId, journalLineId])
+  @@map("bank_matches")
 }
