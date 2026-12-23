@@ -350,6 +350,31 @@ describe('owner panel', () => {
     await get(owner, '/v1/platform/overview').expect(404);
   });
 
+  it('shows the background queue to staff, in numbers only', async () => {
+    const admin = await makePlatformAdmin('health@example.com');
+    const o = await ownerOf('nohealth@example.com', 'No Health Co');
+    await sql(
+      `INSERT INTO jobs (id, queue, payload, status, run_at, attempts, max_attempts, last_error, updated_at)
+       VALUES (gen_random_uuid(), 'test.health', '{"secret":1}', 'dead', now(), 5, 5, 'private', now()),
+              (gen_random_uuid(), 'test.health', '{}', 'queued', now() - interval '1 hour', 0, 5, NULL, now())`,
+      [],
+    );
+    const rows = (await get(admin, '/v1/platform/health').expect(200)).body;
+    const row = rows.find((r: { queue: string }) => r.queue === 'test.health');
+    expect(row).toMatchObject({ dead: 1, waiting: 1, late: 1 });
+    expect(row.oldestLate).not.toBeNull();
+    expect(Object.keys(row).sort()).toEqual(['dead', 'late', 'oldestLate', 'queue', 'waiting']);
+    await get(o.s, '/v1/platform/health').expect(404);
+    // The function itself gives nothing without the panel's context.
+    const direct = new pg.Client({ connectionString: db.appUrl });
+    await direct.connect();
+    try {
+      expect((await direct.query('SELECT * FROM platform_job_health()')).rows).toEqual([]);
+    } finally {
+      await direct.end();
+    }
+  });
+
   it('logs every change with the staff member who made it, for staff only', async () => {
     const admin = await makePlatformAdmin('staff5@example.com');
     const o = await ownerOf('logged@example.com', 'Logged Co');
