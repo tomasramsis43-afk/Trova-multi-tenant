@@ -17,6 +17,7 @@ import { api } from '../../../../lib/api';
 import { priceRows, SheetError } from '../../../../lib/import/price-rows';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { tr } from '../../../../lib/i18n';
 
 function Prices({ list, onChange }: { list: PriceList; onChange: () => void }) {
   const { access } = useSession();
@@ -33,7 +34,7 @@ function Prices({ list, onChange }: { list: PriceList; onChange: () => void }) {
   async function set(id: string, unitPrice: string | null) {
     const ok = await run(async () => {
       await api(`${PRICE_LISTS}/${list.id}/items/${id}`, { method: 'PUT', body: { unitPrice } });
-      return unitPrice === null ? 'حُذف السعر.' : 'حُفظ السعر.';
+      return unitPrice === null ? tr('حُذف السعر.') : tr('حُفظ السعر.');
     });
     if (ok) {
       rows.reload();
@@ -57,7 +58,9 @@ function Prices({ list, onChange }: { list: PriceList; onChange: () => void }) {
     try {
       sheet = priceRows(new Uint8Array(await file.arrayBuffer()));
     } catch (e) {
-      setSheetError(e instanceof SheetError ? e.message : 'تعذرت قراءة الملف. استخدم xlsx أو csv.');
+      setSheetError(
+        e instanceof SheetError ? e.message : tr('تعذرت قراءة الملف. استخدم xlsx أو csv.'),
+      );
       return;
     }
     let unknown: { row: number; sku: string }[] = [];
@@ -67,11 +70,15 @@ function Prices({ list, onChange }: { list: PriceList; onChange: () => void }) {
         { method: 'POST', body: { rows: sheet } },
       );
       unknown = r.unknown;
-      return r.unknown.length > 0 ? undefined : `حُفظ ${r.saved} سعرًا.`;
+      return r.unknown.length > 0
+        ? undefined
+        : tr('حُفظ {saved} سعرًا.', { saved: r.saved }, r.saved === 1 ? 'one' : undefined);
     });
     if (unknown.length > 0) {
-      const first = unknown.slice(0, 10).map((u) => `سطر ${u.row}: ${u.sku}`);
-      setSheetError(`لم يُحفظ شيء. رموز غير معروفة: ${first.join('، ')}`);
+      const first = unknown
+        .slice(0, 10)
+        .map((u) => tr('سطر {row}: {sku}', { row: u.row, sku: u.sku }));
+      setSheetError(tr('لم يُحفظ شيء. رموز غير معروفة: {list}', { list: first.join(tr('، ')) }));
     } else if (ok) {
       rows.reload();
       onChange();
@@ -81,19 +88,23 @@ function Prices({ list, onChange }: { list: PriceList; onChange: () => void }) {
   return (
     <section className="t-panel">
       <div className="t-panel-h">
-        <h2>أسعار «{list.name}»</h2>
+        <h2>{tr('أسعار «{name}»', { name: list.name })}</h2>
       </div>
       <Messages error={sheetError ?? error ?? rows.error ?? items.error} notice={notice} />
       {manage ? (
         <form className="t-panel-b t-row" onSubmit={(e) => void save(e)}>
           <Field
-            label="بحث عن صنف"
-            placeholder="الرمز أو الاسم أو الباركود"
+            label={tr('بحث عن صنف')}
+            placeholder={tr('الرمز أو الاسم أو الباركود')}
             maxLength={100}
             onChange={(e) => void items.search(e.target.value)}
           />
-          <SelectField label="الصنف" value={itemId} onChange={(e) => setItemId(e.target.value)}>
-            <option value="">اختر صنفًا</option>
+          <SelectField
+            label={tr('الصنف')}
+            value={itemId}
+            onChange={(e) => setItemId(e.target.value)}
+          >
+            <option value="">{tr('اختر صنفًا')}</option>
             {items.rows
               .filter((x) => x.isActive)
               .map((x) => (
@@ -103,21 +114,21 @@ function Prices({ list, onChange }: { list: PriceList; onChange: () => void }) {
               ))}
           </SelectField>
           <Field
-            label="السعر في القائمة"
+            label={tr('السعر في القائمة')}
             inputMode="decimal"
             dir="ltr"
             value={price}
             onChange={(e) => setPrice(latin(e.target.value))}
           />
           <button type="submit" className="t-btn t-btn-primary" disabled={busy || !valid}>
-            حفظ السعر
+            {tr('حفظ السعر')}
           </button>
         </form>
       ) : null}
       {manage ? (
         <div className="t-panel-b">
           <label>
-            استيراد من Excel أو CSV (العمود الأول رمز الصنف، والثاني السعر):{' '}
+            {tr('استيراد من Excel أو CSV (العمود الأول رمز الصنف، والثاني السعر):')}{' '}
             <input
               type="file"
               accept=".xlsx,.csv,.txt"
@@ -136,15 +147,15 @@ function Prices({ list, onChange }: { list: PriceList; onChange: () => void }) {
           <Loading />
         )
       ) : rows.data.length === 0 ? (
-        <Empty title="لا توجد أسعار في القائمة" icon="info" />
+        <Empty title={tr('لا توجد أسعار في القائمة')} icon="info" />
       ) : (
         <div className="t-tablewrap">
           <table className="t-table">
             <thead>
               <tr>
-                <th>الصنف</th>
-                <th className="n">سعر البيع الأساسي</th>
-                <th className="n">سعر القائمة</th>
+                <th>{tr('الصنف')}</th>
+                <th className="n">{tr('سعر البيع الأساسي')}</th>
+                <th className="n">{tr('سعر القائمة')}</th>
                 <th />
               </tr>
             </thead>
@@ -162,10 +173,10 @@ function Prices({ list, onChange }: { list: PriceList; onChange: () => void }) {
                         type="button"
                         className="t-btn t-btn-ghost t-btn-sm"
                         disabled={busy}
-                        aria-label={`حذف سعر ${r.sku}`}
+                        aria-label={tr('حذف سعر {sku}', { sku: r.sku })}
                         onClick={() => void set(r.itemId, null)}
                       >
-                        حذف
+                        {tr('حذف')}
                       </button>
                     ) : null}
                   </td>
@@ -197,7 +208,7 @@ export default function PriceListsPage() {
         body: { name: name.trim() },
       });
       setSelectedId(r.id);
-      return 'أُنشئت القائمة.';
+      return tr('أُنشئت القائمة.');
     });
     if (ok) {
       setName('');
@@ -208,7 +219,7 @@ export default function PriceListsPage() {
   async function toggle(l: PriceList) {
     await run(async () => {
       await api(`${PRICE_LISTS}/${l.id}`, { method: 'PATCH', body: { isActive: !l.isActive } });
-      return l.isActive ? 'أوقفت القائمة.' : 'فُعّلت القائمة.';
+      return l.isActive ? tr('أوقفت القائمة.') : tr('فُعّلت القائمة.');
     });
     lists.reload();
   }
@@ -216,24 +227,25 @@ export default function PriceListsPage() {
   return (
     <>
       <div className="t-ph">
-        <h1>قوائم الأسعار</h1>
+        <h1>{tr('قوائم الأسعار')}</h1>
       </div>
       <p className="t-muted">
-        أضف أسعارًا خاصة (جملة مثلًا) واختر القائمة في بيانات العميل، فتبدأ سطور عروضه وأوامره
-        وفواتيره بها. ونقطة البيع تبيع بقائمة عميلها النقدي إن كانت له قائمة.
+        {tr(
+          'أضف أسعارًا خاصة (جملة مثلًا) واختر القائمة في بيانات العميل، فتبدأ سطور عروضه وأوامره وفواتيره بها. ونقطة البيع تبيع بقائمة عميلها النقدي إن كانت له قائمة.',
+        )}
       </p>
       <Messages error={error ?? lists.error} notice={notice} />
       <section className="t-panel">
         {manage ? (
           <form className="t-panel-b t-row" onSubmit={(e) => void create(e)}>
             <Field
-              label="اسم قائمة جديدة"
+              label={tr('اسم قائمة جديدة')}
               maxLength={100}
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
             <button type="submit" className="t-btn t-btn-primary" disabled={busy || !name.trim()}>
-              إنشاء
+              {tr('إنشاء')}
             </button>
           </form>
         ) : null}
@@ -242,15 +254,15 @@ export default function PriceListsPage() {
             <Loading />
           )
         ) : lists.data.length === 0 ? (
-          <Empty title="لا توجد قوائم أسعار" icon="info" />
+          <Empty title={tr('لا توجد قوائم أسعار')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>القائمة</th>
-                  <th className="n">عدد الأصناف</th>
-                  <th>الحالة</th>
+                  <th>{tr('القائمة')}</th>
+                  <th className="n">{tr('عدد الأصناف')}</th>
+                  <th>{tr('الحالة')}</th>
                   <th />
                 </tr>
               </thead>
@@ -268,17 +280,17 @@ export default function PriceListsPage() {
                       </button>
                     </td>
                     <td className="n t-num">{l.itemCount}</td>
-                    <td>{l.isActive ? 'مفعّلة' : 'موقوفة'}</td>
+                    <td>{l.isActive ? tr('مفعّلة') : tr('موقوفة')}</td>
                     <td>
                       {manage ? (
                         <button
                           type="button"
                           className="t-btn t-btn-ghost t-btn-sm"
                           disabled={busy}
-                          aria-label={`${l.isActive ? 'إيقاف' : 'تفعيل'} ${l.name}`}
+                          aria-label={`${l.isActive ? tr('إيقاف', undefined, 'action') : tr('تفعيل')} ${l.name}`}
                           onClick={() => void toggle(l)}
                         >
-                          {l.isActive ? 'إيقاف' : 'تفعيل'}
+                          {l.isActive ? tr('إيقاف', undefined, 'action') : tr('تفعيل')}
                         </button>
                       ) : null}
                     </td>

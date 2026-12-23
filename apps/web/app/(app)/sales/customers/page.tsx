@@ -30,6 +30,7 @@ import { api } from '../../../../lib/api';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
+import { tr } from '../../../../lib/i18n';
 
 const EMPTY = {
   code: '',
@@ -154,7 +155,7 @@ export default function CustomersPage() {
       } else {
         await api(`${CUSTOMERS}/${editing.id}`, { method: 'PATCH', body: fields });
       }
-      return 'حُفظ العميل.';
+      return tr('حُفظ العميل.');
     });
     if (ok) {
       setEditing(null);
@@ -165,7 +166,7 @@ export default function CustomersPage() {
   async function toggle(c: Customer) {
     await run(async () => {
       await api(`${CUSTOMERS}/${c.id}`, { method: 'PATCH', body: { isActive: !c.isActive } });
-      return c.isActive ? 'أوقف العميل.' : 'فُعّل العميل.';
+      return c.isActive ? tr('أوقف العميل.') : tr('فُعّل العميل.');
     });
     setToggling(null);
     list.reload();
@@ -191,12 +192,12 @@ export default function CustomersPage() {
   return (
     <>
       <div className="t-ph">
-        <h1>العملاء</h1>
+        <h1>{tr('العملاء')}</h1>
         {manage ? (
           <div className="t-row t-push">
             <ImportLink kind="customers" />
             <button type="button" className="t-btn t-btn-primary" onClick={() => open('new')}>
-              عميل جديد
+              {tr('عميل جديد')}
             </button>
           </div>
         ) : null}
@@ -207,8 +208,8 @@ export default function CustomersPage() {
           <input
             className="t-input"
             type="search"
-            aria-label="بحث"
-            placeholder="بحث بالرمز أو الاسم أو الجوال"
+            aria-label={tr('بحث')}
+            placeholder={tr('بحث بالرمز أو الاسم أو الجوال')}
             maxLength={100}
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -219,18 +220,18 @@ export default function CustomersPage() {
             <Loading />
           )
         ) : older.rows.length === 0 ? (
-          <Empty title="لا يوجد عملاء" icon="info" />
+          <Empty title={tr('لا يوجد عملاء')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الرمز</th>
-                  <th>الاسم</th>
-                  <th>الجوال</th>
-                  <th className="n">مهلة السداد</th>
-                  <th className="n">الحد الائتماني</th>
-                  <th>الحالة</th>
+                  <th>{tr('الرمز')}</th>
+                  <th>{tr('الاسم')}</th>
+                  <th>{tr('الجوال')}</th>
+                  <th className="n">{tr('مهلة السداد')}</th>
+                  <th className="n">{tr('الحد الائتماني')}</th>
+                  <th>{tr('الحالة')}</th>
                   <th />
                 </tr>
               </thead>
@@ -244,7 +245,7 @@ export default function CustomersPage() {
                     <td className="n t-num">{c.creditLimit ? money(c.creditLimit) : '—'}</td>
                     <td>
                       <span className={`t-badge ${c.isActive ? 'is-ok' : 'is-bad'}`}>
-                        {c.isActive ? 'نشط' : 'موقوف'}
+                        {c.isActive ? tr('نشط') : tr('موقوف', undefined, 'record')}
                       </span>
                     </td>
                     <td>
@@ -255,14 +256,14 @@ export default function CustomersPage() {
                             className="t-btn t-btn-ghost t-btn-sm"
                             onClick={() => open(c)}
                           >
-                            تعديل
+                            {tr('تعديل')}
                           </button>
                           <button
                             type="button"
                             className="t-btn t-btn-ghost t-btn-sm"
                             onClick={() => setToggling(c)}
                           >
-                            {c.isActive ? 'إيقاف' : 'تفعيل'}
+                            {c.isActive ? tr('إيقاف', undefined, 'action') : tr('تفعيل')}
                           </button>
                         </div>
                       ) : null}
@@ -278,12 +279,12 @@ export default function CustomersPage() {
       {editing ? (
         <Dialog
           wide
-          title={editing === 'new' ? 'عميل جديد' : `تعديل ${editing.code}`}
+          title={editing === 'new' ? tr('عميل جديد') : tr('تعديل {code}', { code: editing.code })}
           onClose={() => setEditing(null)}
           footer={
             <>
               <button type="button" className="t-btn t-btn-ghost" onClick={() => setEditing(null)}>
-                إلغاء
+                {tr('إلغاء')}
               </button>
               <button
                 type="submit"
@@ -291,7 +292,7 @@ export default function CustomersPage() {
                 className="t-btn t-btn-primary"
                 disabled={busy || !valid}
               >
-                حفظ
+                {tr('حفظ')}
               </button>
             </>
           }
@@ -299,34 +300,34 @@ export default function CustomersPage() {
           <Messages error={error} />
           <form id="customer-form" onSubmit={save} style={fieldGrid}>
             {editing === 'new'
-              ? input('code', 'الرمز', {
+              ? input('code', tr('الرمز'), {
                   dir: 'ltr',
                   maxLength: 40,
-                  error: form.code && !codeOk ? 'حروف لاتينية وأرقام و . _ - فقط' : null,
+                  error: form.code && !codeOk ? tr('حروف لاتينية وأرقام و . _ - فقط') : null,
                 })
               : null}
-            {input('nameAr', 'الاسم بالعربية', { maxLength: 200 })}
-            {input('nameEn', 'الاسم بالإنجليزية', { maxLength: 200, dir: 'ltr' })}
-            {input('vatNumber', 'الرقم الضريبي', { maxLength: 40, dir: 'ltr' })}
-            {input('email', 'البريد الإلكتروني', { type: 'email', dir: 'ltr' })}
-            {input('phone', 'الجوال', { maxLength: 40, dir: 'ltr' })}
-            {input('address', 'العنوان', { maxLength: 500 })}
-            {input('paymentTermsDays', 'مهلة السداد (أيام)', {
+            {input('nameAr', tr('الاسم بالعربية'), { maxLength: 200 })}
+            {input('nameEn', tr('الاسم بالإنجليزية'), { maxLength: 200, dir: 'ltr' })}
+            {input('vatNumber', tr('الرقم الضريبي'), { maxLength: 40, dir: 'ltr' })}
+            {input('email', tr('البريد الإلكتروني'), { type: 'email', dir: 'ltr' })}
+            {input('phone', tr('الجوال'), { maxLength: 40, dir: 'ltr' })}
+            {input('address', tr('العنوان'), { maxLength: 500 })}
+            {input('paymentTermsDays', tr('مهلة السداد (أيام)'), {
               inputMode: 'numeric',
-              error: termsOk ? null : 'من 0 إلى 365',
+              error: termsOk ? null : tr('من 0 إلى 365'),
             })}
-            {input('creditLimit', 'الحد الائتماني (اختياري)', {
+            {input('creditLimit', tr('الحد الائتماني (اختياري)'), {
               inputMode: 'decimal',
               dir: 'ltr',
-              error: limitOk ? null : 'مبلغ غير صحيح',
+              error: limitOk ? null : tr('مبلغ غير صحيح'),
             })}
             {priceLists.length > 0 ? (
               <SelectField
-                label="قائمة الأسعار"
+                label={tr('قائمة الأسعار')}
                 value={form.priceListId}
                 onChange={(e) => setForm((f) => ({ ...f, priceListId: e.target.value }))}
               >
-                <option value="">السعر الأساسي</option>
+                <option value="">{tr('السعر الأساسي')}</option>
                 {priceLists
                   .filter((l) => l.isActive || l.id === form.priceListId)
                   .map((l) => (
@@ -342,18 +343,18 @@ export default function CustomersPage() {
                   value={form}
                   onChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
                 />
-                {input('countryCode', 'رمز الدولة (لعميل خارج بلد الشركة)', {
+                {input('countryCode', tr('رمز الدولة (لعميل خارج بلد الشركة)'), {
                   dir: 'ltr',
                   maxLength: 2,
                   placeholder: access.company.countryCode,
-                  error: countryOk ? null : 'حرفان لاتينيان مثل AE',
+                  error: countryOk ? null : tr('حرفان لاتينيان مثل AE'),
                 })}
               </>
             ) : null}
             {schemes ? (
               <>
                 <SelectField
-                  label="هوية أخرى للفاتورة الإلكترونية"
+                  label={tr('هوية أخرى للفاتورة الإلكترونية')}
                   value={form.idScheme}
                   onChange={(e) =>
                     setForm((f) => ({
@@ -363,18 +364,18 @@ export default function CustomersPage() {
                     }))
                   }
                 >
-                  <option value="">بدون</option>
+                  <option value="">{tr('بدون')}</option>
                   {Object.entries(schemes).map(([k, v]) => (
                     <option key={k} value={k}>
-                      {v}
+                      {tr(v)}
                     </option>
                   ))}
                 </SelectField>
                 {form.idScheme
-                  ? input('idNumber', 'رقم الهوية', {
+                  ? input('idNumber', tr('رقم الهوية'), {
                       dir: 'ltr',
                       maxLength: 40,
-                      error: form.idNumber && !idOk ? 'حروف لاتينية وأرقام فقط' : null,
+                      error: form.idNumber && !idOk ? tr('حروف لاتينية وأرقام فقط') : null,
                     })
                   : null}
               </>
@@ -384,16 +385,16 @@ export default function CustomersPage() {
       ) : null}
       {toggling ? (
         <ConfirmDialog
-          title={toggling.isActive ? 'إيقاف العميل' : 'تفعيل العميل'}
-          confirm={toggling.isActive ? 'إيقاف' : 'تفعيل'}
+          title={toggling.isActive ? tr('إيقاف العميل') : tr('تفعيل العميل')}
+          confirm={toggling.isActive ? tr('إيقاف', undefined, 'action') : tr('تفعيل')}
           danger={toggling.isActive}
           busy={busy}
           onClose={() => setToggling(null)}
           onConfirm={() => void toggle(toggling)}
         >
           {toggling.isActive
-            ? `لن تصدر فواتير جديدة للعميل ${toggling.nameAr} بعد إيقافه.`
-            : `سيعود العميل ${toggling.nameAr} متاحًا للبيع.`}
+            ? tr('لن تصدر فواتير جديدة للعميل {nameAr} بعد إيقافه.', { nameAr: toggling.nameAr })
+            : tr('سيعود العميل {nameAr} متاحًا للبيع.', { nameAr: toggling.nameAr })}
         </ConfirmDialog>
       ) : null}
     </>

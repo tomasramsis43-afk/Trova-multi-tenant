@@ -12,6 +12,7 @@ import {
 import { Alert, Empty, Field, Loading, SelectField } from '../../../../components/ui';
 import { currencyLabel, formatAmount, formatDate } from '../../../../lib/format';
 import { useSession } from '../../../../lib/session';
+import { tr } from '../../../../lib/i18n';
 
 const TABS = [
   ['balances', 'الأرصدة'],
@@ -135,15 +136,16 @@ function Valuation() {
   return (
     <div className="t-panel-b" style={{ display: 'grid', gap: 12 }}>
       <p style={{ margin: 0 }}>
-        قيمة المخزون: <b className="t-num">{formatAmount(data.total)}</b> {unit}
+        {tr('قيمة المخزون:')} <b className="t-num">{formatAmount(data.total)}</b> {unit}
       </p>
       <p style={{ margin: 0 }}>
-        رصيد حساب المخزون في الأستاذ: <b className="t-num">{formatAmount(data.ledger)}</b> {unit}
+        {tr('رصيد حساب المخزون في الأستاذ:')} <b className="t-num">{formatAmount(data.ledger)}</b>{' '}
+        {unit}
       </p>
       {same ? (
-        <span className="t-badge is-ok">مطابق</span>
+        <span className="t-badge is-ok">{tr('مطابق')}</span>
       ) : (
-        <span className="t-badge is-bad">غير مطابق</span>
+        <span className="t-badge is-bad">{tr('غير مطابق')}</span>
       )}
     </div>
   );
@@ -180,11 +182,16 @@ export default function StockPage() {
   return (
     <>
       <div className="t-ph">
-        <h1>أرصدة المخزون والتقارير</h1>
+        <h1>{tr('أرصدة المخزون والتقارير')}</h1>
       </div>
       <section className="t-panel">
         <div className="t-panel-h" style={{ flexWrap: 'wrap' }}>
-          <div className="t-seg" role="group" aria-label="التقرير" style={{ flexWrap: 'wrap' }}>
+          <div
+            className="t-seg"
+            role="group"
+            aria-label={tr('التقرير')}
+            style={{ flexWrap: 'wrap' }}
+          >
             {TABS.map(([value, text]) => (
               <button
                 key={value}
@@ -192,15 +199,19 @@ export default function StockPage() {
                 aria-pressed={tab === value}
                 onClick={() => setTab(value)}
               >
-                {text}
+                {tr(text)}
               </button>
             ))}
           </div>
         </div>
         {filtered ? (
           <div className="t-panel-b t-row" style={{ flexWrap: 'wrap' }}>
-            <SelectField label="الصنف" value={itemId} onChange={(e) => setItemId(e.target.value)}>
-              <option value="">{tab === 'moves' ? 'اختر صنفًا' : 'كل الأصناف'}</option>
+            <SelectField
+              label={tr('الصنف')}
+              value={itemId}
+              onChange={(e) => setItemId(e.target.value)}
+            >
+              <option value="">{tab === 'moves' ? tr('اختر صنفًا') : tr('كل الأصناف')}</option>
               {items
                 .filter((i) => i.isStocked)
                 .map((i) => (
@@ -210,11 +221,11 @@ export default function StockPage() {
                 ))}
             </SelectField>
             <SelectField
-              label="المستودع"
+              label={tr('المستودع')}
               value={warehouseId}
               onChange={(e) => setWarehouseId(e.target.value)}
             >
-              <option value="">كل المستودعات</option>
+              <option value="">{tr('كل المستودعات')}</option>
               {(warehouses.data ?? []).map((w) => (
                 <option key={w.id} value={w.id}>
                   {w.code} {w.nameAr}
@@ -223,7 +234,7 @@ export default function StockPage() {
             </SelectField>
             {tab === 'lots' ? (
               <Field
-                label="تنتهي خلال (يوم)"
+                label={tr('تنتهي خلال (يوم)')}
                 inputMode="numeric"
                 value={expiring}
                 onChange={(e) => setExpiring(e.target.value)}
@@ -234,19 +245,19 @@ export default function StockPage() {
         {tab === 'slow' ? (
           <div className="t-panel-b">
             <Field
-              label="بلا صرف منذ (يوم)"
+              label={tr('بلا صرف منذ (يوم)')}
               inputMode="numeric"
               value={days}
               onChange={(e) => setDays(e.target.value)}
-              error={validDays ? null : 'من 1 إلى 3650'}
+              error={validDays ? null : tr('من 1 إلى 3650')}
             />
           </div>
         ) : null}
         {tab === 'balances' ? (
           <Table<Balance>
             path={`/v1/inventory/stock${qs(filters)}`}
-            head={['الصنف', 'المستودع', 'الكمية', 'متوسط التكلفة', 'القيمة']}
-            empty="لا توجد أرصدة"
+            head={[tr('الصنف'), tr('المستودع'), tr('الكمية'), tr('متوسط التكلفة'), tr('القيمة')]}
+            empty={tr('لا توجد أرصدة')}
             row={(r) => [
               <span key="i">{names.item(r.itemId)}</span>,
               <span key="w">{names.warehouse(r.warehouseId)}</span>,
@@ -262,18 +273,18 @@ export default function StockPage() {
             <Table<Move>
               path={`/v1/inventory/moves${qs(filters)}&limit=200`}
               head={[
-                'التاريخ',
-                'النوع',
-                'المستودع',
-                'الكمية',
-                'تكلفة الوحدة',
-                'الإجمالي',
-                'البيان',
+                tr('التاريخ'),
+                tr('النوع'),
+                tr('المستودع'),
+                tr('الكمية'),
+                tr('تكلفة الوحدة'),
+                tr('الإجمالي'),
+                tr('البيان'),
               ]}
-              empty="لا توجد حركات"
+              empty={tr('لا توجد حركات')}
               row={(m) => [
                 formatDate(m.date),
-                <span key="k">{MOVE_KIND[m.kind] ?? m.kind}</span>,
+                <span key="k">{tr(MOVE_KIND[m.kind] ?? m.kind)}</span>,
                 <span key="w">{names.warehouse(m.warehouseId)}</span>,
                 formatQty(m.qty),
                 formatAmount(m.unitCost, 4),
@@ -282,14 +293,14 @@ export default function StockPage() {
               ]}
             />
           ) : (
-            <Empty title="اختر صنفًا لعرض حركاته" icon="info" />
+            <Empty title={tr('اختر صنفًا لعرض حركاته')} icon="info" />
           )
         ) : null}
         {tab === 'lots' ? (
           <Table<Lot>
             path={`/v1/inventory/lots${qs(lotQuery)}`}
-            head={['الصنف', 'المستودع', 'التشغيلة', 'الكمية', 'تاريخ الانتهاء']}
-            empty="لا توجد تشغيلات"
+            head={[tr('الصنف'), tr('المستودع'), tr('التشغيلة'), tr('الكمية'), tr('تاريخ الانتهاء')]}
+            empty={tr('لا توجد تشغيلات')}
             row={(l) => [
               <span key="i">{names.item(l.itemId)}</span>,
               <span key="w">{names.warehouse(l.warehouseId)}</span>,
@@ -302,8 +313,8 @@ export default function StockPage() {
         {tab === 'low' ? (
           <Table<Low>
             path="/v1/inventory/reports/low-stock"
-            head={['الصنف', 'الرصيد', 'حد الطلب']}
-            empty="لا توجد أصناف تحت حد الطلب"
+            head={[tr('الصنف'), tr('الرصيد'), tr('حد الطلب')]}
+            empty={tr('لا توجد أصناف تحت حد الطلب')}
             row={(r) => [
               <span key="i">{byId.has(r.itemId) ? names.item(r.itemId) : r.sku}</span>,
               formatQty(r.qty),
@@ -314,14 +325,14 @@ export default function StockPage() {
         {tab === 'slow' && validDays ? (
           <Table<Slow>
             path={`/v1/inventory/reports/slow-moving?days=${days}`}
-            head={['الصنف', 'المستودع', 'الكمية', 'القيمة', 'آخر صرف']}
-            empty="لا يوجد مخزون راكد"
+            head={[tr('الصنف'), tr('المستودع'), tr('الكمية'), tr('القيمة'), tr('آخر صرف')]}
+            empty={tr('لا يوجد مخزون راكد')}
             row={(r) => [
               <span key="i">{names.item(r.itemId)}</span>,
               <span key="w">{names.warehouse(r.warehouseId)}</span>,
               formatQty(r.qty),
               formatAmount(r.value),
-              r.lastOut ? formatDate(r.lastOut) : 'لم يُصرف',
+              r.lastOut ? formatDate(r.lastOut) : tr('لم يُصرف'),
             ]}
           />
         ) : null}

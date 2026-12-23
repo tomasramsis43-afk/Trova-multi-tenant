@@ -28,6 +28,7 @@ import { today } from '../../../../../lib/ledger';
 import { can } from '../../../../../lib/nav';
 import { useSession } from '../../../../../lib/session';
 import type { Account } from '../../../../../lib/types';
+import { tr } from '../../../../../lib/i18n';
 
 export default function ReceiptPage() {
   const { id } = useParams<{ id: string }>();
@@ -87,7 +88,7 @@ export default function ReceiptPage() {
         method: 'POST',
         body: { allocations: check.allocations },
       });
-      return 'وُزّع المبلغ على الفواتير.';
+      return tr('وُزّع المبلغ على الفواتير.');
     });
     setOpen(null);
     state.reload();
@@ -99,7 +100,7 @@ export default function ReceiptPage() {
         method: 'POST',
         body: { date: revDate, reason: reason.trim() },
       });
-      return 'عُكس السند وأُعيد فتح فواتيره.';
+      return tr('عُكس السند وأُعيد فتح فواتيره.');
     });
     setReversing(false);
     state.reload();
@@ -109,13 +110,17 @@ export default function ReceiptPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>سند قبض {receipt.number}</h1>
+          <h1>
+            {tr('سند قبض')} {receipt.number}
+          </h1>
           <p className="t-muted">
             {access.company.legalName} · {formatDate(receipt.date)}
           </p>
         </div>
         <div className="t-row t-push">
-          <span className={`t-badge ${live ? 'is-ok' : 'is-bad'}`}>{live ? 'مرحّل' : 'معكوس'}</span>
+          <span className={`t-badge ${live ? 'is-ok' : 'is-bad'}`}>
+            {live ? tr('مرحّل') : tr('معكوس')}
+          </span>
           {live && compare(left, '0') > 0 && can(access, 'sales.receipts.create') ? (
             <button
               type="button"
@@ -123,7 +128,7 @@ export default function ReceiptPage() {
               disabled={busy}
               onClick={() => void startAllocating()}
             >
-              توزيع على فواتير
+              {tr('توزيع على فواتير')}
             </button>
           ) : null}
           {live && can(access, 'sales.receipts.reverse') ? (
@@ -133,50 +138,59 @@ export default function ReceiptPage() {
               disabled={busy}
               onClick={() => setReversing(true)}
             >
-              عكس السند
+              {tr('عكس السند')}
             </button>
           ) : null}
           <button type="button" className="t-btn t-btn-ghost" onClick={() => window.print()}>
-            طباعة
+            {tr('طباعة', undefined, 'action')}
           </button>
         </div>
       </div>
       <Messages error={error ?? state.error} notice={notice} />
       {receipt.reversal ? (
-        <Alert tone="bad" title={`عُكس بتاريخ ${formatDate(receipt.reversal.date)}`}>
+        <Alert
+          tone="bad"
+          title={tr('عُكس بتاريخ {date}', { date: formatDate(receipt.reversal.date) })}
+        >
           {receipt.reversal.reason}
         </Alert>
       ) : null}
       <section className="t-panel">
         <div className="t-panel-b">
           <div>
-            استلمنا من: <b>{customerLabel(customers.byId.get(receipt.customerId))}</b>
+            {tr('استلمنا من:')} <b>{customerLabel(customers.byId.get(receipt.customerId))}</b>
           </div>
           <div>
-            المبلغ:{' '}
+            {tr('المبلغ:')}{' '}
             <b className="t-num">
               {money(receipt.amount)} {currency}
             </b>
           </div>
           {receipt.currency ? (
             <div>
-              دفع العميل{' '}
+              {tr('دفع العميل')}{' '}
               <b className="t-num">
                 {foreignMoney(receipt.fxAmount!, receipt.currency)} {receipt.currency}
               </b>
-              . مبالغ الفواتير بعملة الشركة بسعر كل فاتورة، وفرقها عن المبلغ المقبوض فرق صرف.
+              {tr(
+                '. مبالغ الفواتير بعملة الشركة بسعر كل فاتورة، وفرقها عن المبلغ المقبوض فرق صرف.',
+              )}
             </div>
           ) : null}
           {account ? (
             <div>
-              في حساب: {account.code} {account.nameAr}
+              {tr('في حساب:')} {account.code} {account.nameAr}
             </div>
           ) : null}
-          {receipt.reference ? <div>المرجع: {receipt.reference}</div> : null}
+          {receipt.reference ? (
+            <div>
+              {tr('المرجع:')} {receipt.reference}
+            </div>
+          ) : null}
           {receipt.memo ? <div className="t-muted">{receipt.memo}</div> : null}
           {live && !isZero(left) ? (
             <div>
-              غير الموزع: <span className="t-num">{money(left)}</span>
+              {tr('غير الموزع:')} <span className="t-num">{money(left)}</span>
             </div>
           ) : null}
         </div>
@@ -185,8 +199,8 @@ export default function ReceiptPage() {
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الفاتورة</th>
-                  <th className="n">المبلغ</th>
+                  <th>{tr('الفاتورة')}</th>
+                  <th className="n">{tr('المبلغ')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -194,7 +208,7 @@ export default function ReceiptPage() {
                   <tr key={a.invoiceId}>
                     <td>
                       <Link href={`/sales/invoices/${a.invoiceId}`}>
-                        {numbers.get(a.invoiceId) ?? 'عرض الفاتورة'}
+                        {numbers.get(a.invoiceId) ?? tr('عرض الفاتورة')}
                       </Link>
                     </td>
                     <td className="n t-num">
@@ -215,12 +229,12 @@ export default function ReceiptPage() {
       {open ? (
         <Dialog
           wide
-          title="توزيع على فواتير"
+          title={tr('توزيع على فواتير')}
           onClose={() => setOpen(null)}
           footer={
             <>
               <button type="button" className="t-btn t-btn-ghost" onClick={() => setOpen(null)}>
-                تراجع
+                {tr('تراجع')}
               </button>
               <button
                 type="button"
@@ -228,7 +242,7 @@ export default function ReceiptPage() {
                 disabled={!open.length}
                 onClick={() => setValues(spread(open, left))}
               >
-                توزيع على الأقدم
+                {tr('توزيع على الأقدم')}
               </button>
               <button
                 type="button"
@@ -236,24 +250,24 @@ export default function ReceiptPage() {
                 disabled={busy || !check.valid || check.allocations.length === 0}
                 onClick={() => void allocate()}
               >
-                تأكيد التوزيع
+                {tr('تأكيد التوزيع')}
               </button>
             </>
           }
         >
           <p className="t-num">
-            المتاح {money(left)} · الموزع {money(check.sum)}
+            {tr('المتاح')} {money(left)} {tr('· الموزع')} {money(check.sum)}
           </p>
           {open.length ? (
             <AllocationTable open={open} values={values} onChange={setValues} />
           ) : (
-            <Alert tone="info" title="لا توجد فواتير مفتوحة أخرى لهذا العميل." />
+            <Alert tone="info" title={tr('لا توجد فواتير مفتوحة أخرى لهذا العميل.')} />
           )}
         </Dialog>
       ) : null}
       {reversing ? (
         <Dialog
-          title="عكس سند القبض"
+          title={tr('عكس سند القبض')}
           onClose={() => setReversing(false)}
           footer={
             <>
@@ -262,7 +276,7 @@ export default function ReceiptPage() {
                 className="t-btn t-btn-ghost"
                 onClick={() => setReversing(false)}
               >
-                تراجع
+                {tr('تراجع')}
               </button>
               <button
                 type="button"
@@ -270,23 +284,26 @@ export default function ReceiptPage() {
                 disabled={busy || !reason.trim() || !revDate || revDate < receipt.date}
                 onClick={() => void reverse()}
               >
-                تأكيد العكس
+                {tr('تأكيد العكس')}
               </button>
             </>
           }
         >
           <p style={{ margin: 0 }}>
-            سيُسجَّل قيد عكسي بمبلغ {money(receipt.amount)} {currency} وتُفتح الفواتير من جديد.
+            {tr('سيُسجَّل قيد عكسي بمبلغ {amount} {currency} وتُفتح الفواتير من جديد.', {
+              amount: money(receipt.amount),
+              currency,
+            })}
           </p>
           <Field
-            label="تاريخ العكس"
+            label={tr('تاريخ العكس')}
             type="date"
             min={receipt.date}
             value={revDate}
             onChange={(e) => setRevDate(e.target.value)}
           />
           <Field
-            label="سبب العكس"
+            label={tr('سبب العكس')}
             maxLength={500}
             value={reason}
             onChange={(e) => setReason(e.target.value)}

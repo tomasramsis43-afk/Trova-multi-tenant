@@ -1,13 +1,14 @@
 import Link from 'next/link';
 import type { JourneyStep } from '../../lib/invoices';
+import { tr } from '../../lib/i18n';
 
 const STATE = { done: 'تمت', current: 'الحالية', todo: 'لم تتم' } as const;
 
 /** «رحلة الصفقة»: a list beside the paper, a strip of dots on a phone. */
 export function InvoiceJourney({ steps }: { steps: JourneyStep[] }) {
   return (
-    <nav className="t-journey" aria-label="رحلة الصفقة">
-      <h2>رحلة الصفقة</h2>
+    <nav className="t-journey" aria-label={tr('رحلة الصفقة')}>
+      <h2>{tr('رحلة الصفقة')}</h2>
       <ol>
         {steps.map((s) => {
           const label = (
@@ -25,7 +26,10 @@ export function InvoiceJourney({ steps }: { steps: JourneyStep[] }) {
               <span className="t-journey-dot" aria-hidden="true" />
               <div>
                 <b>{s.href ? <Link href={s.href}>{label}</Link> : label}</b>
-                <span className="t-sr">، {STATE[s.state]}</span>
+                <span className="t-sr">
+                  {tr('، ')}
+                  {tr(STATE[s.state])}
+                </span>
                 <span className="t-journey-note">{s.note}</span>
                 {s.receipts?.map((r) => (
                   <span key={r.id} className="t-journey-note">
@@ -36,7 +40,8 @@ export function InvoiceJourney({ steps }: { steps: JourneyStep[] }) {
                     ) : (
                       <bdi dir="ltr">{r.number}</bdi>
                     )}
-                    ، {r.text}
+                    {tr('، ')}
+                    {r.text}
                   </span>
                 ))}
               </div>

@@ -4,6 +4,7 @@ import { Pending, useLoad } from '../../../../components/purchases/common';
 import type { Supplier } from '../../../../components/purchases/types';
 import { Dialog } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
+import { tr } from '../../../../lib/i18n';
 
 interface Rating {
   since: string;
@@ -15,7 +16,14 @@ interface Rating {
 const NONE = 'لا توجد بيانات كافية';
 
 function share(part: number, whole: number, of: string): string {
-  return whole ? `${Math.round((part / whole) * 100)}٪ (${part} من ${whole} ${of})` : NONE;
+  return whole
+    ? tr('{value}٪ ({part} من {whole} {of})', {
+        value: Math.round((part / whole) * 100),
+        part,
+        whole,
+        of,
+      })
+    : tr(NONE);
 }
 
 /** FR-PUR-02: what the documents say about a supplier. Nothing here is typed in. */
@@ -26,11 +34,11 @@ export function RatingDialog({ supplier, onClose }: { supplier: Supplier; onClos
   );
   return (
     <Dialog
-      title={`تقييم ${supplier.nameAr}`}
+      title={tr('تقييم {nameAr}', { nameAr: supplier.nameAr })}
       onClose={onClose}
       footer={
         <button type="button" className="t-btn t-btn-secondary" onClick={onClose}>
-          إغلاق
+          {tr('إغلاق')}
         </button>
       }
     >
@@ -38,21 +46,35 @@ export function RatingDialog({ supplier, onClose }: { supplier: Supplier; onClos
         <Pending error={error} retry={reload} />
       ) : (
         <>
-          <p className="t-muted">محسوب من مستندات آخر سنة، منذ {data.since}.</p>
+          <p className="t-muted">
+            {tr('محسوب من مستندات آخر سنة، منذ {since}.', { since: data.since })}
+          </p>
           <dl className="t-facts">
             <div>
-              <dt>الالتزام بموعد التسليم</dt>
-              <dd>{share(data.delivery.onTime, data.delivery.judged, 'أمر شراء')}</dd>
+              <dt>{tr('الالتزام بموعد التسليم')}</dt>
+              <dd>
+                {share(
+                  data.delivery.onTime,
+                  data.delivery.judged,
+                  tr('أمر شراء', undefined, 'count'),
+                )}
+              </dd>
             </div>
             {data.returns ? (
               <div>
-                <dt>الجودة: المرتجع من المشتريات المفوترة</dt>
-                <dd>{data.returns.percent === null ? NONE : `${data.returns.percent}٪`}</dd>
+                <dt>{tr('الجودة: المرتجع من المشتريات المفوترة')}</dt>
+                <dd>
+                  {data.returns.percent === null
+                    ? tr(NONE)
+                    : tr('{percent}٪', { percent: data.returns.percent })}
+                </dd>
               </div>
             ) : null}
             <div>
-              <dt>السعر: مرات كان الأرخص بين العروض</dt>
-              <dd>{share(data.price.cheapest, data.price.compared, 'طلب')}</dd>
+              <dt>{tr('السعر: مرات كان الأرخص بين العروض')}</dt>
+              <dd>
+                {share(data.price.cheapest, data.price.compared, tr('طلب', undefined, 'count'))}
+              </dd>
             </div>
           </dl>
         </>

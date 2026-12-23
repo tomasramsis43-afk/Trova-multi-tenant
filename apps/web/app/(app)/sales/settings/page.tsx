@@ -16,6 +16,7 @@ import { api } from '../../../../lib/api';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import type { Account } from '../../../../lib/types';
+import { tr } from '../../../../lib/i18n';
 
 const CATEGORY = { S: 'خاضعة', Z: 'صفرية', E: 'معفاة', O: 'خارج النطاق' } as const;
 const EMPTY = {
@@ -51,7 +52,7 @@ function PostingAccounts() {
   async function save() {
     await run(async () => {
       await api('/v1/sales/settings', { method: 'PUT', body: form });
-      return 'حُفظت حسابات الترحيل.';
+      return tr('حُفظت حسابات الترحيل.');
     });
     setConfirming(false);
   }
@@ -59,12 +60,12 @@ function PostingAccounts() {
   return (
     <section className="t-panel">
       <div className="t-panel-h">
-        <b>حسابات ترحيل المبيعات</b>
+        <b>{tr('حسابات ترحيل المبيعات')}</b>
       </div>
       <div className="t-panel-b">
         <Messages error={accounts.error ?? error} notice={notice} />
         <p className="t-muted">
-          الحسابات المحفوظة سابقًا لا تُعرض هنا. اختر الثلاثة معًا ثم احفظ لاستبدالها.
+          {tr('الحسابات المحفوظة سابقًا لا تُعرض هنا. اختر الثلاثة معًا ثم احفظ لاستبدالها.')}
         </p>
         {!accounts.data ? (
           accounts.error ? null : (
@@ -75,11 +76,11 @@ function PostingAccounts() {
             {ACCOUNT_FIELDS.map(([key, label, type]) => (
               <SelectField
                 key={key}
-                label={label}
+                label={tr(label)}
                 value={form[key]}
                 onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
               >
-                <option value="">اختر حسابًا</option>
+                <option value="">{tr('اختر حسابًا')}</option>
                 {accounts
                   .data!.filter(
                     (a) => a.type === type && a.isActive && a.isPostable && !a.controlKind,
@@ -101,18 +102,18 @@ function PostingAccounts() {
           disabled={!complete || busy}
           onClick={() => setConfirming(true)}
         >
-          حفظ الحسابات
+          {tr('حفظ الحسابات')}
         </button>
       </div>
       {confirming ? (
         <ConfirmDialog
-          title="حفظ حسابات الترحيل"
-          confirm="حفظ"
+          title={tr('حفظ حسابات الترحيل')}
+          confirm={tr('حفظ')}
           busy={busy}
           onClose={() => setConfirming(false)}
           onConfirm={() => void save()}
         >
-          ستُرحَّل الفواتير والإشعارات القادمة على هذه الحسابات.
+          {tr('ستُرحَّل الفواتير والإشعارات القادمة على هذه الحسابات.')}
         </ConfirmDialog>
       ) : null}
     </section>
@@ -122,10 +123,10 @@ function PostingAccounts() {
 function ExemptionOptions({ category }: { category: TaxCode['category'] }) {
   return (
     <>
-      <option value="">غير محدد</option>
+      <option value="">{tr('غير محدد')}</option>
       {Object.entries(exemptions(category) ?? {}).map(([k, v]) => (
         <option key={k} value={k}>
-          {v}
+          {tr(v)}
         </option>
       ))}
     </>
@@ -164,7 +165,7 @@ function TaxCodes() {
           ...(form.exemptionCode ? { exemptionCode: form.exemptionCode } : {}),
         },
       });
-      return 'أُضيف رمز الضريبة.';
+      return tr('أُضيف رمز الضريبة.');
     });
     if (ok) {
       setAdding(false);
@@ -179,7 +180,7 @@ function TaxCodes() {
         method: 'PATCH',
         body: { exemptionCode: code || null },
       });
-      return 'حُفظ سبب الإعفاء.';
+      return tr('حُفظ سبب الإعفاء.');
     });
     list.reload();
   }
@@ -190,7 +191,7 @@ function TaxCodes() {
         method: 'PATCH',
         body: { isActive: !t.isActive },
       });
-      return t.isActive ? 'أوقف الرمز.' : 'فُعّل الرمز.';
+      return t.isActive ? tr('أوقف الرمز.') : tr('فُعّل الرمز.');
     });
     setToggling(null);
     list.reload();
@@ -199,13 +200,13 @@ function TaxCodes() {
   return (
     <section className="t-panel">
       <div className="t-panel-h t-row">
-        <b>رموز الضريبة</b>
+        <b>{tr('رموز الضريبة')}</b>
         <button
           type="button"
           className="t-btn t-btn-primary t-push"
           onClick={() => setAdding(true)}
         >
-          رمز جديد
+          {tr('رمز جديد')}
         </button>
       </div>
       <Messages error={list.error ?? (adding ? null : error)} notice={notice} />
@@ -214,18 +215,18 @@ function TaxCodes() {
           <Loading />
         )
       ) : list.data.length === 0 ? (
-        <Empty title="لا توجد رموز ضريبة" icon="info" />
+        <Empty title={tr('لا توجد رموز ضريبة')} icon="info" />
       ) : (
         <div className="t-tablewrap">
           <table className="t-table">
             <thead>
               <tr>
-                <th>الرمز</th>
-                <th>الاسم</th>
-                <th className="n">النسبة</th>
-                <th>الفئة</th>
-                {saudi ? <th>سبب الإعفاء</th> : null}
-                <th>الحالة</th>
+                <th>{tr('الرمز')}</th>
+                <th>{tr('الاسم')}</th>
+                <th className="n">{tr('النسبة')}</th>
+                <th>{tr('الفئة')}</th>
+                {saudi ? <th>{tr('سبب الإعفاء')}</th> : null}
+                <th>{tr('الحالة')}</th>
                 <th />
               </tr>
             </thead>
@@ -235,13 +236,13 @@ function TaxCodes() {
                   <td className="t-num">{t.code}</td>
                   <td>{t.nameAr}</td>
                   <td className="n t-num">{t.rate}%</td>
-                  <td>{CATEGORY[t.category]}</td>
+                  <td>{tr(CATEGORY[t.category])}</td>
                   {saudi ? (
                     <td>
                       {exemptions(t.category) ? (
                         <select
                           className="t-select"
-                          aria-label={`سبب إعفاء ${t.code}`}
+                          aria-label={tr('سبب إعفاء {code}', { code: t.code })}
                           value={t.exemptionCode ?? ''}
                           disabled={busy}
                           onChange={(e) => void setExemption(t, e.target.value)}
@@ -253,7 +254,7 @@ function TaxCodes() {
                   ) : null}
                   <td>
                     <span className={`t-badge ${t.isActive ? 'is-ok' : 'is-bad'}`}>
-                      {t.isActive ? 'نشط' : 'موقوف'}
+                      {t.isActive ? tr('نشط') : tr('موقوف', undefined, 'record')}
                     </span>
                   </td>
                   <td>
@@ -262,7 +263,7 @@ function TaxCodes() {
                       className="t-btn t-btn-ghost t-btn-sm"
                       onClick={() => setToggling(t)}
                     >
-                      {t.isActive ? 'إيقاف' : 'تفعيل'}
+                      {t.isActive ? tr('إيقاف', undefined, 'action') : tr('تفعيل')}
                     </button>
                   </td>
                 </tr>
@@ -273,12 +274,12 @@ function TaxCodes() {
       )}
       {adding ? (
         <Dialog
-          title="رمز ضريبة جديد"
+          title={tr('رمز ضريبة جديد')}
           onClose={() => setAdding(false)}
           footer={
             <>
               <button type="button" className="t-btn t-btn-ghost" onClick={() => setAdding(false)}>
-                إلغاء
+                {tr('إلغاء')}
               </button>
               <button
                 type="submit"
@@ -286,36 +287,36 @@ function TaxCodes() {
                 className="t-btn t-btn-primary"
                 disabled={busy || !valid}
               >
-                حفظ
+                {tr('حفظ')}
               </button>
             </>
           }
         >
           <Messages error={error} />
-          <Alert tone="info">النسبة لا تتغير بعد الحفظ: أضف رمزًا جديدًا وأوقف القديم.</Alert>
+          <Alert tone="info">{tr('النسبة لا تتغير بعد الحفظ: أضف رمزًا جديدًا وأوقف القديم.')}</Alert>
           <form id="tax-form" onSubmit={save} style={fieldGrid}>
             <Field
-              label="الرمز"
+              label={tr('الرمز')}
               dir="ltr"
               maxLength={40}
               value={form.code}
               onChange={(e) => setForm({ ...form, code: e.target.value })}
             />
             <Field
-              label="الاسم بالعربية"
+              label={tr('الاسم بالعربية')}
               maxLength={200}
               value={form.nameAr}
               onChange={(e) => setForm({ ...form, nameAr: e.target.value })}
             />
             <Field
-              label="الاسم بالإنجليزية"
+              label={tr('الاسم بالإنجليزية')}
               dir="ltr"
               maxLength={200}
               value={form.nameEn}
               onChange={(e) => setForm({ ...form, nameEn: e.target.value })}
             />
             <SelectField
-              label="الفئة"
+              label={tr('الفئة')}
               value={form.category}
               onChange={(e) => {
                 const category = e.target.value as TaxCode['category'];
@@ -329,21 +330,21 @@ function TaxCodes() {
             >
               {Object.entries(CATEGORY).map(([k, v]) => (
                 <option key={k} value={k}>
-                  {v}
+                  {tr(v)}
                 </option>
               ))}
             </SelectField>
             <Field
-              label="النسبة %"
+              label={tr('النسبة %')}
               dir="ltr"
               inputMode="decimal"
               value={form.rate}
-              error={form.rate && !rateOk ? 'نسبة غير صحيحة لهذه الفئة' : null}
+              error={form.rate && !rateOk ? tr('نسبة غير صحيحة لهذه الفئة') : null}
               onChange={(e) => setForm({ ...form, rate: latin(e.target.value) })}
             />
             {saudi && exemptions(form.category) ? (
               <SelectField
-                label="سبب الإعفاء (للفاتورة الإلكترونية)"
+                label={tr('سبب الإعفاء (للفاتورة الإلكترونية)')}
                 value={form.exemptionCode}
                 onChange={(e) => setForm({ ...form, exemptionCode: e.target.value })}
               >
@@ -355,8 +356,8 @@ function TaxCodes() {
       ) : null}
       {toggling ? (
         <ConfirmDialog
-          title={toggling.isActive ? 'إيقاف رمز الضريبة' : 'تفعيل رمز الضريبة'}
-          confirm={toggling.isActive ? 'إيقاف' : 'تفعيل'}
+          title={toggling.isActive ? tr('إيقاف رمز الضريبة') : tr('تفعيل رمز الضريبة')}
+          confirm={toggling.isActive ? tr('إيقاف', undefined, 'action') : tr('تفعيل')}
           danger={toggling.isActive}
           busy={busy}
           onClose={() => setToggling(null)}
@@ -372,12 +373,12 @@ function TaxCodes() {
 export default function SalesSettingsPage() {
   const { access } = useSession();
   if (!can(access, 'sales.settings.manage')) {
-    return <Alert tone="warn" title="ليست لديك صلاحية إعدادات المبيعات." />;
+    return <Alert tone="warn" title={tr('ليست لديك صلاحية إعدادات المبيعات.')} />;
   }
   return (
     <>
       <div className="t-ph">
-        <h1>إعدادات المبيعات والضرائب</h1>
+        <h1>{tr('إعدادات المبيعات والضرائب')}</h1>
       </div>
       <PostingAccounts />
       <TaxCodes />

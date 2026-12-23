@@ -11,6 +11,7 @@ import { can } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { MoreRows, useMore } from '../paged';
 import { DocSearch, useDocSearch } from '../doc-search';
+import { tr } from '../../lib/i18n';
 
 type Filter = '' | 'draft' | 'pending_approval' | 'posted' | 'rejected';
 
@@ -35,11 +36,11 @@ export function PlainInvoiceList() {
   return (
     <>
       <div className="t-ph">
-        <h1>فواتير المبيعات</h1>
+        <h1>{tr('فواتير المبيعات')}</h1>
         {can(access, 'sales.invoices.create') ? (
           <div className="t-row t-push">
             <Link href="/sales/invoices/new" className="t-btn t-btn-primary">
-              فاتورة جديدة
+              {tr('فاتورة جديدة')}
             </Link>
           </div>
         ) : null}
@@ -48,24 +49,24 @@ export function PlainInvoiceList() {
       <section className="t-panel">
         <div className="t-panel-h t-row">
           <Segments<Filter>
-            label="الحالة"
+            label={tr('الحالة')}
             value={status}
             onChange={setStatus}
             options={[
-              ['', 'الكل'],
-              ['draft', 'مسودات'],
-              ['pending_approval', 'بانتظار الموافقة'],
-              ['posted', 'مرحّلة'],
-              ['rejected', 'مرفوضة'],
+              ['', tr('الكل')],
+              ['draft', tr('مسودات')],
+              ['pending_approval', tr('بانتظار الموافقة')],
+              ['posted', tr('مرحّلة')],
+              ['rejected', tr('مرفوضة')],
             ]}
           />
           <select
             className="t-select t-push"
-            aria-label="تصفية بالعميل"
+            aria-label={tr('تصفية بالعميل')}
             value={customerId}
             onChange={(e) => setCustomerId(e.target.value)}
           >
-            <option value="">كل العملاء</option>
+            <option value="">{tr('كل العملاء')}</option>
             {customers.rows.map((c) => (
               <option key={c.id} value={c.id}>
                 {customerLabel(c)}
@@ -79,25 +80,25 @@ export function PlainInvoiceList() {
             <Loading />
           )
         ) : older.rows.length === 0 ? (
-          <Empty title="لا توجد فواتير" icon="info" />
+          <Empty title={tr('لا توجد فواتير')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الرقم</th>
-                  <th>العميل</th>
-                  <th>التاريخ</th>
-                  <th>الاستحقاق</th>
-                  <th className="n">الإجمالي</th>
-                  <th>الحالة</th>
+                  <th>{tr('الرقم')}</th>
+                  <th>{tr('العميل')}</th>
+                  <th>{tr('التاريخ')}</th>
+                  <th>{tr('الاستحقاق')}</th>
+                  <th className="n">{tr('الإجمالي')}</th>
+                  <th>{tr('الحالة')}</th>
                 </tr>
               </thead>
               <tbody>
                 {older.rows.map((r) => (
                   <tr key={r.id}>
                     <td className="t-num">
-                      <Link href={`/sales/invoices/${r.id}`}>{r.number ?? 'مسودة'}</Link>
+                      <Link href={`/sales/invoices/${r.id}`}>{r.number ?? tr('مسودة')}</Link>
                     </td>
                     <td>{customerLabel(customers.byId.get(r.customerId))}</td>
                     <td className="t-num">{formatDate(r.date)}</td>

@@ -53,7 +53,7 @@ export function Pending({ error, retry }: { error: string | null; retry: () => v
     <>
       <Alert tone="bad" title={error} />
       <button type="button" className="t-btn t-btn-secondary" onClick={retry}>
-        إعادة المحاولة
+        {tr('إعادة المحاولة')}
       </button>
     </>
   );
@@ -83,7 +83,7 @@ export function ConfirmDialog({
       footer={
         <>
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-            تراجع
+            {tr('تراجع')}
           </button>
           <button
             type="button"
@@ -105,7 +105,7 @@ export function DialogButtons({
   onClose,
   onSave,
   disabled,
-  label = 'حفظ',
+  label = tr('حفظ'),
 }: {
   onClose: () => void;
   onSave: () => void;
@@ -115,7 +115,7 @@ export function DialogButtons({
   return (
     <>
       <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-        إلغاء
+        {tr('إلغاء')}
       </button>
       <button type="button" className="t-btn t-btn-primary" onClick={onSave} disabled={disabled}>
         {label}
@@ -195,7 +195,7 @@ export function StatusBadge({
   of?: typeof DOC_STATUS;
 }) {
   const s = of[status] ?? { text: status, tone: '' };
-  return <span className={`t-badge ${s.tone}`}>{s.text}</span>;
+  return <span className={`t-badge ${s.tone}`}>{tr(s.text)}</span>;
 }
 
 /** Accounts a person may pick: live, postable, not fed by documents. */
@@ -207,7 +207,7 @@ export async function loadAccounts(): Promise<Account[]> {
 export function AccountOptions({ accounts, types }: { accounts: Account[]; types?: string[] }) {
   return (
     <>
-      <option value="">اختر حسابًا</option>
+      <option value="">{tr('اختر حسابًا')}</option>
       {accounts
         .filter((a) => !types || types.includes(a.type))
         .map((a) => (

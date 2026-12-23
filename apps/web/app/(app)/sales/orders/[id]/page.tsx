@@ -22,6 +22,7 @@ import { api } from '../../../../../lib/api';
 import { today } from '../../../../../lib/ledger';
 import { can } from '../../../../../lib/nav';
 import { useSession } from '../../../../../lib/session';
+import { tr } from '../../../../../lib/i18n';
 
 function OrderView() {
   const { id } = useParams<{ id: string }>();
@@ -43,8 +44,10 @@ function OrderView() {
       const r = await api<{ status?: string; number?: string }>(`${meta.api}/${id}/${action}`, {
         method: 'POST',
       });
-      if (action === 'cancel') return 'أُلغي المستند.';
-      return r.status === 'confirmed' ? `أُكّد المستند برقم ${r.number}.` : 'أُرسل المستند للموافقة.';
+      if (action === 'cancel') return tr('أُلغي المستند.');
+      return r.status === 'confirmed'
+        ? tr('أُكّد المستند برقم {number}.', { number: r.number ?? '' })
+        : tr('أُرسل المستند للموافقة.');
     });
     setAsking(null);
     state.reload();
@@ -86,7 +89,9 @@ function OrderView() {
   return (
     <>
       <div className="t-ph">
-        <h1>{doc.number ? `${meta.one} ${doc.number}` : `مسودة ${meta.one}`}</h1>
+        <h1>
+          {doc.number ? `${tr(meta.one)} ${doc.number}` : tr('مسودة {one}', { one: tr(meta.one) })}
+        </h1>
         <div className="t-row t-push">
           <StatusBadge status={doc.status} />
           {doc.status === 'draft' && canCreate ? (
@@ -94,7 +99,7 @@ function OrderView() {
               className="t-btn t-btn-secondary"
               href={`/sales/orders/new?kind=${kind}&edit=${id}`}
             >
-              تعديل
+              {tr('تعديل')}
             </Link>
           ) : null}
           {(doc.status === 'draft' || doc.status === 'confirmed') &&
@@ -106,7 +111,7 @@ function OrderView() {
               disabled={busy}
               onClick={() => setAsking('cancel')}
             >
-              إلغاء المستند
+              {tr('إلغاء المستند')}
             </button>
           ) : null}
           {doc.status === 'draft' && canPost ? (
@@ -116,7 +121,7 @@ function OrderView() {
               disabled={busy}
               onClick={() => setAsking('confirm')}
             >
-              تأكيد
+              {tr('تأكيد')}
             </button>
           ) : null}
           {kind === 'order' &&
@@ -132,37 +137,37 @@ function OrderView() {
               disabled={busy}
               onClick={() => setAsking('convert')}
             >
-              {kind === 'quote' ? 'تحويل إلى أمر بيع' : 'إصدار فاتورة'}
+              {kind === 'quote' ? tr('تحويل إلى أمر بيع') : tr('إصدار فاتورة')}
             </button>
           ) : null}
           <button type="button" className="t-btn t-btn-ghost" onClick={() => window.print()}>
-            طباعة
+            {tr('طباعة', undefined, 'action')}
           </button>
         </div>
       </div>
       <Messages error={error ?? state.error} notice={notice} />
       {doc.status === 'pending_approval' ? (
-        <Alert tone="warn" title="المستند بانتظار الموافقة">
-          القرار من <Link href="/approvals">صندوق الموافقات</Link>.
+        <Alert tone="warn" title={tr('المستند بانتظار الموافقة')}>
+          {tr('القرار من')} <Link href="/approvals">{tr('صندوق الموافقات')}</Link>.
         </Alert>
       ) : null}
       {invoiceIds.map((invoiceId, i) => (
         <p key={invoiceId}>
           <Link href={`/sales/invoices/${invoiceId}`}>
             {invoiceIds.length > 1
-              ? `فاتورة ${i + 1} من هذا الأمر`
-              : 'الفاتورة الصادرة من هذا الأمر'}
+              ? tr('فاتورة {n} من هذا الأمر', { n: i + 1 })
+              : tr('الفاتورة الصادرة من هذا الأمر')}
           </Link>
         </p>
       ))}
       {doc.leadId && access.modules.includes('crm') && can(access, 'crm.leads.view') ? (
         <p>
-          <Link href={`/crm/${doc.leadId}`}>الفرصة التي صدر لها العرض</Link>
+          <Link href={`/crm/${doc.leadId}`}>{tr('الفرصة التي صدر لها العرض')}</Link>
         </p>
       ) : null}
       {doc.sourceId ? (
         <p>
-          <Link href={DOC_KIND.quote.page(doc.sourceId)}>عرض السعر الأصلي</Link>
+          <Link href={DOC_KIND.quote.page(doc.sourceId)}>{tr('عرض السعر الأصلي')}</Link>
         </p>
       ) : null}
       <ProjectLink project={doc.project} />
@@ -172,8 +177,8 @@ function OrderView() {
         totals={doc}
         memo={doc.memo}
         dates={[
-          ['التاريخ', doc.date],
-          ['صالح حتى', doc.validUntil],
+          ['التاريخ', doc.date], // i18n-ignore
+          ['صالح حتى', doc.validUntil], // i18n-ignore
         ]}
         print={{
           title: meta.one,
@@ -182,41 +187,41 @@ function OrderView() {
             doc.status === 'confirmed' || doc.status === 'converted'
               ? null
               : doc.status === 'cancelled'
-                ? 'مستند ملغى'
-                : 'مستند غير مؤكد',
+                ? 'مستند ملغى' // i18n-ignore
+                : 'مستند غير مؤكد', // i18n-ignore
         }}
       />
       {asking === 'confirm' ? (
         <ConfirmDialog
-          title="تأكيد المستند"
-          confirm="تأكيد المستند"
+          title={tr('تأكيد المستند')}
+          confirm={tr('تأكيد المستند')}
           busy={busy}
           onClose={() => setAsking(null)}
           onConfirm={() => void act('confirm')}
         >
-          بعد التأكيد يأخذ المستند رقمًا ولا يمكن تعديله.
+          {tr('بعد التأكيد يأخذ المستند رقمًا ولا يمكن تعديله.')}
         </ConfirmDialog>
       ) : null}
       {asking === 'cancel' ? (
         <ConfirmDialog
-          title="إلغاء المستند"
-          confirm="نعم، ألغِه"
+          title={tr('إلغاء المستند')}
+          confirm={tr('نعم، ألغِه')}
           danger
           busy={busy}
           onClose={() => setAsking(null)}
           onConfirm={() => void act('cancel')}
         >
-          لا يمكن استرجاع المستند بعد إلغائه.
+          {tr('لا يمكن استرجاع المستند بعد إلغائه.')}
         </ConfirmDialog>
       ) : null}
       {asking === 'convert' ? (
         <Dialog
-          title={kind === 'quote' ? 'تحويل إلى أمر بيع' : 'إصدار فاتورة'}
+          title={kind === 'quote' ? tr('تحويل إلى أمر بيع') : tr('إصدار فاتورة')}
           onClose={() => setAsking(null)}
           footer={
             <>
               <button type="button" className="t-btn t-btn-ghost" onClick={() => setAsking(null)}>
-                تراجع
+                {tr('تراجع')}
               </button>
               <button
                 type="button"
@@ -224,13 +229,13 @@ function OrderView() {
                 disabled={busy || !date}
                 onClick={() => void convert()}
               >
-                إنشاء المسودة
+                {tr('إنشاء المسودة')}
               </button>
             </>
           }
         >
           <Field
-            label={kind === 'quote' ? 'تاريخ أمر البيع' : 'تاريخ الفاتورة'}
+            label={kind === 'quote' ? tr('تاريخ أمر البيع') : tr('تاريخ الفاتورة')}
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}

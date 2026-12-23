@@ -32,6 +32,7 @@ import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
 import { DocSearch, useDocSearch } from '../../../../components/doc-search';
 import { PurchasePaper } from '../../../../components/purchases/paper';
+import { tr } from '../../../../lib/i18n';
 
 type View =
   | { kind: 'list' }
@@ -82,7 +83,7 @@ function Orders() {
         newProjectId={view.project}
         onCancel={back}
         onDone={(id) => {
-          setNotice('حُفظت المسودة. أكّد الأمر ليصبح جاهزًا للاستلام.');
+          setNotice(tr('حُفظت المسودة. أكّد الأمر ليصبح جاهزًا للاستلام.'));
           setView({ kind: 'show', id });
         }}
       />
@@ -107,9 +108,15 @@ function Orders() {
     <>
       <div className="t-ph">
         <div>
-          <h1>أوامر الشراء</h1>
+          <h1>{tr('أوامر الشراء')}</h1>
           <p className="t-muted">
-            {older.rows ? `${older.rows.length}${older.hasMore ? '+' : ''} أمر` : ' '}
+            {older.rows
+              ? tr(
+                  '{n}{value} أمر',
+                  { n: older.rows.length, value: older.hasMore ? '+' : '' },
+                  older.rows.length === 1 ? 'one' : undefined,
+                )
+              : ' '}
           </p>
         </div>
         {can(access, 'purchases.orders.create') ? (
@@ -119,7 +126,7 @@ function Orders() {
               className="t-btn t-btn-primary"
               onClick={() => setView({ kind: 'edit', draft: null })}
             >
-              أمر جديد
+              {tr('أمر جديد')}
             </button>
           </div>
         ) : null}
@@ -129,14 +136,14 @@ function Orders() {
         <div className="t-panel-h">
           <select
             className="t-select"
-            aria-label="تصفية حسب الحالة"
+            aria-label={tr('تصفية حسب الحالة')}
             value={status}
             onChange={(e) => setStatus(e.target.value)}
           >
-            <option value="">كل الحالات</option>
+            <option value="">{tr('كل الحالات')}</option>
             {Object.entries(ORDER_STATUS).map(([value, s]) => (
               <option key={value} value={value}>
-                {s.text}
+                {tr(s.text)}
               </option>
             ))}
           </select>
@@ -145,20 +152,20 @@ function Orders() {
         {!older.rows ? (
           <Pending error={list.error} retry={list.reload} />
         ) : older.rows.length === 0 ? (
-          <Empty title="لا توجد أوامر شراء" icon="info" />
+          <Empty title={tr('لا توجد أوامر شراء')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الرقم</th>
-                  <th>المورد</th>
-                  <th>التاريخ</th>
-                  <th>التسليم المتوقع</th>
-                  <th className="n">الإجمالي</th>
-                  <th>الحالة</th>
-                  <th>الاستلام</th>
-                  <th>الفوترة</th>
+                  <th>{tr('الرقم')}</th>
+                  <th>{tr('المورد')}</th>
+                  <th>{tr('التاريخ')}</th>
+                  <th>{tr('التسليم المتوقع')}</th>
+                  <th className="n">{tr('الإجمالي')}</th>
+                  <th>{tr('الحالة')}</th>
+                  <th>{tr('الاستلام')}</th>
+                  <th>{tr('الفوترة', undefined, 'orders')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -170,13 +177,17 @@ function Orders() {
                         <button
                           type="button"
                           className="t-btn t-btn-ghost t-btn-sm"
-                          aria-label={`عرض أمر ${r.number ?? `مسودة ${r.supplierName}`}`}
+                          aria-label={tr('عرض أمر {number}', {
+                            number:
+                              r.number ??
+                              tr('مسودة {supplierName}', { supplierName: r.supplierName }),
+                          })}
                           onClick={() => {
                             setNotice(null);
                             setView({ kind: 'show', id: r.id });
                           }}
                         >
-                          <span className="t-num">{r.number ?? 'مسودة'}</span>
+                          <span className="t-num">{r.number ?? tr('مسودة')}</span>
                         </button>
                       </td>
                       <td>{r.supplierName}</td>
@@ -273,12 +284,12 @@ function OrderView({
       );
       setNotice(
         action === 'cancel'
-          ? 'أُلغي الأمر.'
+          ? tr('أُلغي الأمر.')
           : action === 'close'
-            ? 'أُقفل الأمر.'
+            ? tr('أُقفل الأمر.')
             : r.status === 'confirmed'
-              ? `تأكد الأمر برقم ${r.number}.`
-              : 'أُرسل الأمر للموافقة. يتأكد بعد اعتماده.',
+              ? tr('تأكد الأمر برقم {number}.', { number: r.number ?? '' })
+              : tr('أُرسل الأمر للموافقة. يتأكد بعد اعتماده.'),
       );
       doc.reload();
     } catch (err) {
@@ -292,22 +303,24 @@ function OrderView({
     <>
       <div className="t-ph">
         <div>
-          <h1>{d?.number ? `أمر شراء ${d.number}` : 'أمر شراء'}</h1>
+          <h1>{d?.number ? tr('أمر شراء {number}', { number: d.number }) : tr('أمر شراء')}</h1>
           <p className="t-muted">
             {d
               ? `${d.supplierName} · ${formatDate(d.date)}${
-                  d.expectedDate ? ` · التسليم المتوقع ${formatDate(d.expectedDate)}` : ''
+                  d.expectedDate
+                    ? tr(' · التسليم المتوقع {date}', { date: formatDate(d.expectedDate) })
+                    : ''
                 }`
               : ' '}
           </p>
         </div>
         <div className="t-row t-push">
           <button type="button" className="t-btn t-btn-ghost" onClick={onBack}>
-            رجوع
+            {tr('رجوع')}
           </button>
           {d ? (
             <button type="button" className="t-btn t-btn-ghost" onClick={() => window.print()}>
-              طباعة
+              {tr('طباعة', undefined, 'action')}
             </button>
           ) : null}
           {d ? <StatusBadge status={d.status} of={ORDER_STATUS} /> : null}
@@ -317,7 +330,7 @@ function OrderView({
               className="t-btn t-btn-danger-quiet"
               onClick={() => setAsking('cancel')}
             >
-              إلغاء الأمر
+              {tr('إلغاء الأمر')}
             </button>
           ) : null}
           {confirms && d?.status === 'confirmed' && !untouched && toReceive ? (
@@ -326,12 +339,12 @@ function OrderView({
               className="t-btn t-btn-secondary"
               onClick={() => setAsking('close')}
             >
-              إقفال الأمر
+              {tr('إقفال الأمر')}
             </button>
           ) : null}
           {d?.status === 'draft' && can(access, 'purchases.orders.create') ? (
             <button type="button" className="t-btn t-btn-secondary" onClick={() => onEdit(d)}>
-              تعديل
+              {tr('تعديل')}
             </button>
           ) : null}
           {d?.status === 'draft' && confirms ? (
@@ -340,17 +353,17 @@ function OrderView({
               className="t-btn t-btn-primary"
               onClick={() => setAsking('confirm')}
             >
-              تأكيد الأمر
+              {tr('تأكيد الأمر')}
             </button>
           ) : null}
           {live && toBill && can(access, 'purchases.invoices.create') ? (
             <Link className="t-btn t-btn-secondary" href={`/purchases/invoices?order=${id}`}>
-              إنشاء فاتورة
+              {tr('إنشاء فاتورة')}
             </Link>
           ) : null}
           {d?.status === 'confirmed' && toReceive && can(access, 'purchases.receipts.create') ? (
             <Link className="t-btn t-btn-primary" href={`/purchases/receipts?order=${id}`}>
-              استلام بضاعة
+              {tr('استلام بضاعة')}
             </Link>
           ) : null}
         </div>
@@ -368,14 +381,14 @@ function OrderView({
               <thead>
                 <tr>
                   <th>#</th>
-                  <th>الصنف</th>
-                  <th className="n">المطلوب</th>
-                  <th className="n">المستلم</th>
-                  <th className="n">المتبقي</th>
-                  <th className="n">المفوتر</th>
-                  <th className="n">سعر الوحدة</th>
-                  <th className="n">الصافي</th>
-                  <th className="n">الضريبة</th>
+                  <th>{tr('الصنف')}</th>
+                  <th className="n">{tr('المطلوب')}</th>
+                  <th className="n">{tr('المستلم')}</th>
+                  <th className="n">{tr('المتبقي')}</th>
+                  <th className="n">{tr('المفوتر')}</th>
+                  <th className="n">{tr('سعر الوحدة')}</th>
+                  <th className="n">{tr('الصافي')}</th>
+                  <th className="n">{tr('الضريبة')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -385,7 +398,9 @@ function OrderView({
                     <td>
                       {l.sku} {l.itemName}
                       {l.description ? <span className="t-sub">{l.description}</span> : null}
-                      {l.isStocked ? null : <span className="t-sub">خدمة، بدون استلام</span>}
+                      {l.isStocked ? null : (
+                        <span className="t-sub">{tr('خدمة، بدون استلام')}</span>
+                      )}
                     </td>
                     <td className="n t-num">
                       <PackQty qty={l.qty} pack={l.pack} baseUnit={l.baseUnit} />
@@ -403,9 +418,9 @@ function OrderView({
           </div>
           <div className="t-panel-f">
             <span>
-              الصافي <span className="t-num">{money(d.netTotal, currency)}</span> · الضريبة{' '}
-              <span className="t-num">{money(d.taxTotal, currency)}</span> · الإجمالي{' '}
-              <b className="t-num">{money(d.total, currency)}</b>
+              {tr('الصافي')} <span className="t-num">{money(d.netTotal, currency)}</span>{' '}
+              {tr('· الضريبة')} <span className="t-num">{money(d.taxTotal, currency)}</span>{' '}
+              {tr('· الإجمالي')} <b className="t-num">{money(d.total, currency)}</b>
             </span>
           </div>
         </section>
@@ -413,24 +428,24 @@ function OrderView({
       {related.error ? <Alert tone="bad" title={related.error} /> : null}
       {related.data && related.data.receipts.length + related.data.invoices.length > 0 ? (
         <section className="t-panel">
-          <div className="t-panel-h">المستندات المرتبطة</div>
+          <div className="t-panel-h">{tr('المستندات المرتبطة')}</div>
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>المستند</th>
-                  <th>الرقم</th>
-                  <th>التاريخ</th>
-                  <th>الحالة</th>
+                  <th>{tr('المستند')}</th>
+                  <th>{tr('الرقم')}</th>
+                  <th>{tr('التاريخ')}</th>
+                  <th>{tr('الحالة')}</th>
                 </tr>
               </thead>
               <tbody>
                 {related.data.receipts.map((r) => (
                   <tr key={r.id}>
-                    <td>سند استلام</td>
+                    <td>{tr('سند استلام')}</td>
                     <td>
                       <Link className="t-num" href={`/purchases/receipts?id=${r.id}`}>
-                        {r.number ?? 'مسودة'}
+                        {r.number ?? tr('مسودة')}
                       </Link>
                     </td>
                     <td className="t-num">{formatDate(r.date)}</td>
@@ -441,10 +456,10 @@ function OrderView({
                 ))}
                 {related.data.invoices.map((r) => (
                   <tr key={r.id}>
-                    <td>فاتورة شراء</td>
+                    <td>{tr('فاتورة شراء')}</td>
                     <td>
                       <Link className="t-num" href={`/purchases/invoices?id=${r.id}`}>
-                        {r.number ?? `مسودة ${r.supplierRef}`}
+                        {r.number ?? tr('مسودة {supplierRef}', { supplierRef: r.supplierRef })}
                       </Link>
                     </td>
                     <td className="t-num">{formatDate(r.date)}</td>
@@ -460,13 +475,13 @@ function OrderView({
       ) : null}
       {d ? (
         <PurchasePaper
-          title="أمر شراء"
+          title="أمر شراء" // i18n-ignore
           number={d.number}
-          warning={live ? null : d.status === 'cancelled' ? 'أمر ملغي' : 'أمر غير معتمد'}
+          warning={live ? null : d.status === 'cancelled' ? 'أمر ملغي' : 'أمر غير معتمد'} // i18n-ignore
           supplier={d.supplierName}
           dates={[
-            ['التاريخ', d.date],
-            ['التسليم المتوقع', d.expectedDate],
+            ['التاريخ', d.date], // i18n-ignore
+            ['التسليم المتوقع', d.expectedDate], // i18n-ignore
           ]}
           lines={d.lines.map((l) => ({
             ...l,
@@ -478,14 +493,14 @@ function OrderView({
       ) : null}
       {asking ? (
         <ConfirmDialog
-          title={ASK[asking].title}
-          confirm={ASK[asking].confirm}
+          title={tr(ASK[asking].title)}
+          confirm={tr(ASK[asking].confirm)}
           danger={asking === 'cancel'}
           busy={busy}
           onClose={() => setAsking(null)}
           onConfirm={() => void run(asking)}
         >
-          {ASK[asking].text}
+          {tr(ASK[asking].text)}
         </ConfirmDialog>
       ) : null}
     </>

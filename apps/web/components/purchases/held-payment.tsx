@@ -5,6 +5,7 @@ import { formatDate } from '../../lib/format';
 import { Dialog } from '../ui';
 import { Pending, money, useLoad } from './common';
 import { useSession } from '../../lib/session';
+import { tr } from '../../lib/i18n';
 
 interface Held {
   amount: string;
@@ -30,37 +31,37 @@ export function HeldPaymentDialog({ id, onClose }: { id: string; onClose: () => 
   );
   const facts: [string, string][] = data
     ? [
-        ['المورد', data.supplierName],
-        ['المبلغ', money(data.amount, currency)],
+        [tr('المورد'), data.supplierName],
+        [tr('المبلغ'), money(data.amount, currency)],
         [
-          'بعملة الفاتورة',
+          tr('بعملة الفاتورة'),
           data.currency ? `${money(data.fxAmount!, data.currency)} ${data.currency}` : '',
         ],
-        ['التاريخ', formatDate(data.date)],
-        ['من حساب', data.accountName],
-        ['الفرع', data.branchName],
-        ['المرجع', data.reference ?? ''],
-        ['البيان', data.memo ?? ''],
-        ['مقدم الطلب', data.requestedBy],
+        [tr('التاريخ'), formatDate(data.date)],
+        [tr('من حساب'), data.accountName],
+        [tr('الفرع'), data.branchName],
+        [tr('المرجع'), data.reference ?? ''],
+        [tr('البيان'), data.memo ?? ''],
+        [tr('مقدم الطلب'), data.requestedBy],
         [
-          'الفواتير',
+          tr('الفواتير'),
           data.allocations
             .map((a) =>
               data.currency
                 ? `${a.number}: ${money(a.fxAmount!, data.currency)} ${data.currency}`
                 : `${a.number}: ${money(a.amount!, currency)}`,
             )
-            .join('، ') || 'دفعة مقدمة',
+            .join(tr('، ')) || tr('دفعة مقدمة'),
         ],
       ]
     : [];
   return (
     <Dialog
-      title="سند صرف بانتظار الموافقة"
+      title={tr('سند صرف بانتظار الموافقة')}
       onClose={onClose}
       footer={
         <button type="button" className="t-btn t-btn-secondary" onClick={onClose}>
-          إغلاق
+          {tr('إغلاق')}
         </button>
       }
     >

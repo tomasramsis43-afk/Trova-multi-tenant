@@ -15,6 +15,7 @@ import {
   type Item,
 } from './data';
 import { foreignMoney } from './fx';
+import { tr } from '../../lib/i18n';
 
 /** The document as it is printed: seller, customer, lines and totals. */
 export function DocSheet({
@@ -22,6 +23,7 @@ export function DocSheet({
   lines,
   totals,
   memo,
+  printMemo = memo,
   dates,
   print,
   named = true,
@@ -31,6 +33,8 @@ export function DocSheet({
   lines: DocLine[];
   totals: { netTotal: string; taxTotal: string; total: string };
   memo: string | null;
+  /** The memo on the paper, when the screen words it in another language. */
+  printMemo?: string | null;
   dates: [string, string | null | undefined][];
   print: { title: string; number: string | null; warning: string | null; qr?: string | null };
   /** False where the screen names the seller and customer above. The paper always does. */
@@ -56,15 +60,23 @@ export function DocSheet({
           </div>
         ) : null}
         <div>
-          {named ? <b>العميل: {c ? c.nameAr : '—'}</b> : null}
-          {c?.vatNumber ? <div className="t-muted">الرقم الضريبي: {c.vatNumber}</div> : null}
+          {named ? (
+            <b>
+              {tr('العميل:')} {c ? c.nameAr : '—'}
+            </b>
+          ) : null}
+          {c?.vatNumber ? (
+            <div className="t-muted">
+              {tr('الرقم الضريبي:')} {c.vatNumber}
+            </div>
+          ) : null}
           {c?.address ? <div className="t-muted">{c.address}</div> : null}
         </div>
         <div className="t-push">
           {dates.map(([label, value]) =>
             value ? (
               <div key={label}>
-                {label}: <span className="t-num">{formatDate(value)}</span>
+                {tr(label)}: <span className="t-num">{formatDate(value)}</span>
               </div>
             ) : null,
           )}
@@ -75,12 +87,12 @@ export function DocSheet({
           <thead>
             <tr>
               <th>#</th>
-              <th>الصنف</th>
-              <th className="n">الكمية</th>
-              <th className="n">سعر الوحدة</th>
-              <th className="n">خصم</th>
-              <th className="n">الصافي</th>
-              <th className="n">الضريبة</th>
+              <th>{tr('الصنف')}</th>
+              <th className="n">{tr('الكمية')}</th>
+              <th className="n">{tr('سعر الوحدة')}</th>
+              <th className="n">{tr('خصم')}</th>
+              <th className="n">{tr('الصافي')}</th>
+              <th className="n">{tr('الضريبة')}</th>
             </tr>
           </thead>
           <tbody>
@@ -108,20 +120,23 @@ export function DocSheet({
           </tbody>
           <tfoot>
             <tr>
-              <td colSpan={5}>الإجمالي قبل الضريبة</td>
+              <td colSpan={5}>{tr('الإجمالي قبل الضريبة')}</td>
               <td className="n t-num" colSpan={2}>
                 {money(totals.netTotal)}
               </td>
             </tr>
             <tr>
-              <td colSpan={5}>ضريبة القيمة المضافة</td>
+              <td colSpan={5}>{tr('ضريبة القيمة المضافة')}</td>
               <td className="n t-num" colSpan={2}>
                 {money(totals.taxTotal)}
               </td>
             </tr>
             <tr>
               <td colSpan={5}>
-                <b>الإجمالي ({currency})</b>
+                <b>
+                  {tr('الإجمالي (')}
+                  {currency})
+                </b>
               </td>
               <td className="n t-num" colSpan={2}>
                 <b>{money(totals.total)}</b>
@@ -147,7 +162,7 @@ export function DocSheet({
           taxRate: l.taxRate,
         }))}
         totals={totals}
-        notes={[memo]}
+        notes={[printMemo]}
         currency={foreign}
       />
     </section>

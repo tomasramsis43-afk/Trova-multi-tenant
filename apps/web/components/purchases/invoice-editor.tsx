@@ -388,37 +388,39 @@ export function InvoiceEditor({
         <h1>
           {ordering
             ? draft
-              ? 'تعديل مسودة أمر شراء'
-              : 'أمر شراء جديد'
+              ? tr('تعديل مسودة أمر شراء')
+              : tr('أمر شراء جديد')
             : draft
-              ? 'تعديل مسودة فاتورة'
+              ? tr('تعديل مسودة فاتورة')
               : billing
-                ? `فاتورة على أمر الشراء ${billing.number}`
-                : 'فاتورة شراء جديدة'}
+                ? tr('فاتورة على أمر الشراء {number}', { number: billing.number })
+                : tr('فاتورة شراء جديدة')}
         </h1>
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
       {switched ? (
         <Alert
           tone="warn"
-          title="غيّرت عملة الفاتورة: الأسعار والخصومات المكتوبة لم تُحوَّل، راجعها قبل الحفظ."
+          title={tr('غيّرت عملة الفاتورة: الأسعار والخصومات المكتوبة لم تُحوَّل، راجعها قبل الحفظ.')}
         />
       ) : null}
       {orderId ? (
         <Alert
           tone="info"
-          title="بضاعة هذه الفاتورة دخلت المخزون بسندات الاستلام. أي فرق عن سعر الأمر يُرحَّل على حساب مصروف المشتريات."
+          title={tr(
+            'بضاعة هذه الفاتورة دخلت المخزون بسندات الاستلام. أي فرق عن سعر الأمر يُرحَّل على حساب مصروف المشتريات.',
+          )}
         />
       ) : null}
       <section className="t-panel">
         <div className="t-panel-b" style={grid}>
           <SelectField
-            label="المورد"
+            label={tr('المورد')}
             value={supplierId}
             disabled={!!orderId}
             onChange={(e) => setSupplierId(e.target.value)}
           >
-            <option value="">اختر المورد</option>
+            <option value="">{tr('اختر المورد')}</option>
             {suppliers
               .filter((s) => s.isActive || s.id === supplierId)
               .map((s) => (
@@ -429,19 +431,19 @@ export function InvoiceEditor({
           </SelectField>
           {ordering ? null : (
             <Field
-              label="رقم فاتورة المورد"
+              label={tr('رقم فاتورة المورد')}
               value={supplierRef}
               maxLength={80}
               onChange={(e) => setSupplierRef(e.target.value)}
             />
           )}
           <SelectField
-            label="المستودع"
+            label={tr('المستودع')}
             value={warehouseId}
             disabled={!!orderId}
             onChange={(e) => setWarehouseId(e.target.value)}
           >
-            <option value="">اختر المستودع</option>
+            <option value="">{tr('اختر المستودع')}</option>
             {warehouses
               .filter((w) => w.isActive)
               .map((w) => (
@@ -451,18 +453,20 @@ export function InvoiceEditor({
               ))}
           </SelectField>
           <Field
-            label={ordering ? 'تاريخ الأمر' : 'تاريخ الفاتورة'}
+            label={ordering ? tr('تاريخ الأمر') : tr('تاريخ الفاتورة')}
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
           />
           {ordering || orderId ? null : (
             <SelectField
-              label="عملة الفاتورة"
+              label={tr('عملة الفاتورة')}
               value={foreign}
               onChange={(e) => pickCurrency(e.target.value)}
             >
-              <option value="">{base} (عملة الشركة)</option>
+              <option value="">
+                {base} {tr('(عملة الشركة)')}
+              </option>
               {Object.keys(CURRENCY_DECIMALS)
                 .filter((c) => c !== base)
                 .map((c) => (
@@ -474,22 +478,27 @@ export function InvoiceEditor({
           )}
           {foreign ? (
             <Field
-              label="سعر الصرف"
+              label={tr('سعر الصرف')}
               inputMode="decimal"
               dir="ltr"
               hint={
                 latest?.rate
-                  ? `كم يساوي 1 ${foreign} بعملة ${base}. آخر سعر مسجل ${latest.rate} بتاريخ ${formatDate(latest.rateDate!)}`
-                  : `كم يساوي 1 ${foreign} بعملة ${base}`
+                  ? tr('كم يساوي 1 {foreign} بعملة {base}. آخر سعر مسجل {rate} بتاريخ {date}', {
+                      foreign,
+                      base,
+                      rate: latest.rate,
+                      date: formatDate(latest.rateDate!),
+                    })
+                  : tr('كم يساوي 1 {foreign} بعملة {base}', { foreign, base })
               }
-              error={fxRate && !rateOk ? 'سعر غير صحيح' : null}
+              error={fxRate && !rateOk ? tr('سعر غير صحيح') : null}
               value={rate}
               onChange={(e) => setTypedRate(e.target.value)}
             />
           ) : null}
           {ordering ? (
             <Field
-              label="التسليم المتوقع (اختياري)"
+              label={tr('التسليم المتوقع (اختياري)')}
               type="date"
               min={date}
               value={expectedDate}
@@ -498,15 +507,15 @@ export function InvoiceEditor({
           ) : null}
           <ProjectSelect value={projectId ?? ''} current={project} onChange={setProjectId} />
           <Field
-            label="البيان"
+            label={tr('البيان')}
             value={memo}
             maxLength={500}
             onChange={(e) => setMemo(e.target.value)}
           />
           <Field
-            label="بحث عن صنف"
+            label={tr('بحث عن صنف')}
             type="search"
-            hint="اضغط Enter لإضافة النتائج إلى قوائم الأصناف"
+            hint={tr('اضغط Enter لإضافة النتائج إلى قوائم الأصناف')}
             onKeyDown={(e) => {
               if (e.key !== 'Enter') return;
               e.preventDefault();
@@ -520,8 +529,13 @@ export function InvoiceEditor({
               tone="warn"
               title={
                 doubt === 'inverted'
-                  ? `يبدو أن السعر معكوس: المطلوب كم يساوي 1 ${foreign} بعملة ${base}، وآخر سعر مسجل ${latest!.rate}.`
-                  : `السعر بعيد عن آخر سعر مسجل (${latest!.rate}). راجعه قبل الحفظ.`
+                  ? tr(
+                      'يبدو أن السعر معكوس: المطلوب كم يساوي 1 {foreign} بعملة {base}، وآخر سعر مسجل {rate}.',
+                      { foreign, base, rate: latest!.rate ?? '' },
+                    )
+                  : tr('السعر بعيد عن آخر سعر مسجل ({rate}). راجعه قبل الحفظ.', {
+                      rate: latest!.rate ?? '',
+                    })
               }
             />
           </div>
@@ -530,12 +544,12 @@ export function InvoiceEditor({
           <table className="t-table">
             <thead>
               <tr>
-                <th style={{ minWidth: 220 }}>الصنف</th>
-                <th style={{ minWidth: 90 }}>الكمية</th>
-                <th style={{ minWidth: 110 }}>سعر الوحدة</th>
-                <th style={{ minWidth: 100 }}>خصم السطر</th>
-                <th style={{ minWidth: 140 }}>الضريبة</th>
-                <th className="n">الصافي</th>
+                <th style={{ minWidth: 220 }}>{tr('الصنف')}</th>
+                <th style={{ minWidth: 90 }}>{tr('الكمية')}</th>
+                <th style={{ minWidth: 110 }}>{tr('سعر الوحدة')}</th>
+                <th style={{ minWidth: 100 }}>{tr('خصم السطر')}</th>
+                <th style={{ minWidth: 140 }}>{tr('الضريبة')}</th>
+                <th className="n">{tr('الصافي')}</th>
                 <th />
               </tr>
             </thead>
@@ -553,7 +567,7 @@ export function InvoiceEditor({
                     <td>
                       <select
                         className="t-select"
-                        aria-label={`الصنف، السطر ${n}`}
+                        aria-label={tr('الصنف، السطر {n}', { n })}
                         value={l.itemId}
                         disabled={!!l.orderLineId}
                         onChange={(e) =>
@@ -567,7 +581,7 @@ export function InvoiceEditor({
                           })
                         }
                       >
-                        <option value="">اختر صنفًا</option>
+                        <option value="">{tr('اختر صنفًا')}</option>
                         {l.itemId && !items.has(l.itemId) ? (
                           <option value={l.itemId}>{l.itemLabel || l.itemId}</option>
                         ) : null}
@@ -581,8 +595,8 @@ export function InvoiceEditor({
                       </select>
                       <input
                         className="t-input"
-                        aria-label={`وصف السطر ${n}`}
-                        placeholder="وصف (اختياري)"
+                        aria-label={tr('وصف السطر {n}', { n })}
+                        placeholder={tr('وصف (اختياري)')}
                         maxLength={500}
                         value={l.description}
                         onChange={(e) => update(l.key, { description: e.target.value })}
@@ -595,8 +609,10 @@ export function InvoiceEditor({
                         <div className="t-row">
                           <input
                             className="t-input"
-                            aria-label={`رقم التشغيلة، السطر ${n}`}
-                            placeholder={tracking === 'serial' ? 'الرقم التسلسلي' : 'رقم التشغيلة'}
+                            aria-label={tr('رقم التشغيلة، السطر {n}', { n })}
+                            placeholder={
+                              tracking === 'serial' ? tr('الرقم التسلسلي') : tr('رقم التشغيلة')
+                            }
                             maxLength={80}
                             value={l.lotCode}
                             onChange={(e) => update(l.key, { lotCode: e.target.value })}
@@ -604,7 +620,7 @@ export function InvoiceEditor({
                           <input
                             type="date"
                             className="t-input"
-                            aria-label={`تاريخ الانتهاء، السطر ${n}`}
+                            aria-label={tr('تاريخ الانتهاء، السطر {n}', { n })}
                             value={l.expiryDate}
                             onChange={(e) => update(l.key, { expiryDate: e.target.value })}
                           />
@@ -613,9 +629,9 @@ export function InvoiceEditor({
                     </td>
                     {(
                       [
-                        ['qty', 'الكمية'],
-                        ['unitPrice', 'سعر الوحدة'],
-                        ['discount', 'الخصم'],
+                        ['qty', tr('الكمية')],
+                        ['unitPrice', tr('سعر الوحدة')],
+                        ['discount', tr('الخصم')],
                       ] as const
                     ).map(([field, text]) => (
                       <td key={field}>
@@ -624,7 +640,7 @@ export function InvoiceEditor({
                             className="t-input t-num"
                             inputMode="decimal"
                             dir="ltr"
-                            aria-label={`${text}، السطر ${n}`}
+                            aria-label={tr('{text}، السطر {n}', { text, n })}
                             value={l[field]}
                             onChange={(e) =>
                               update(l.key, {
@@ -636,13 +652,13 @@ export function InvoiceEditor({
                           {field === 'qty' && (units.length || l.unit) ? (
                             <select
                               className="t-select"
-                              aria-label={`الوحدة، السطر ${n}`}
+                              aria-label={tr('الوحدة، السطر {n}', { n })}
                               // An ordered or received quantity is in that document's unit.
                               disabled={!!(l.orderLineId || l.receiptLineId)}
                               value={chosen}
                               onChange={(e) => pickUnit(l, e.target.value)}
                             >
-                              <option value="">{item?.baseUnit ?? 'الوحدة الأساسية'}</option>
+                              <option value="">{item?.baseUnit ?? tr('الوحدة الأساسية')}</option>
                               {/* A saved line keeps its factor, also after the item's changed. */}
                               {chosen && !options.includes(chosen) ? (
                                 <option value={chosen}>
@@ -662,11 +678,11 @@ export function InvoiceEditor({
                     <td>
                       <select
                         className="t-select"
-                        aria-label={`الضريبة، السطر ${n}`}
+                        aria-label={tr('الضريبة، السطر {n}', { n })}
                         value={l.taxCodeId}
                         onChange={(e) => update(l.key, { taxCodeId: e.target.value })}
                       >
-                        <option value="">اختر</option>
+                        <option value="">{tr('اختر')}</option>
                         {taxes
                           .filter((t) => t.isActive || t.id === l.taxCodeId)
                           .map((t) => (
@@ -682,7 +698,7 @@ export function InvoiceEditor({
                         <button
                           type="button"
                           className="t-btn t-btn-icon t-btn-ghost"
-                          aria-label={`حذف السطر ${n}`}
+                          aria-label={tr('حذف السطر {n}', { n })}
                           onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}
                         >
                           ×
@@ -702,29 +718,31 @@ export function InvoiceEditor({
             disabled={lines.length >= 500}
             onClick={() => setLines((ls) => [...ls, blank()])}
           >
-            إضافة سطر
+            {tr('إضافة سطر')}
           </button>
           {exact ? null : <Alert tone="bad" title={tr(PURCHASES_ERRORS.UNIT_QTY_INEXACT!)} />}
           <p role="status">
-            الصافي <span className="t-num">{money(netTotal, currency)}</span> · الضريبة{' '}
-            <span className="t-num">{money(taxTotal, currency)}</span> · الإجمالي{' '}
-            <b className="t-num">{money(total, currency)}</b>
+            {tr('الصافي')} <span className="t-num">{money(netTotal, currency)}</span>{' '}
+            {tr('· الضريبة')} <span className="t-num">{money(taxTotal, currency)}</span>{' '}
+            {tr('· الإجمالي')} <b className="t-num">{money(total, currency)}</b>
             {foreign ? ` ${foreign}` : ''}
           </p>
           {foreign && rateOk ? (
             <p className="t-muted">
-              بعملة الشركة ({base}): الصافي <span className="t-num">{money(baseNet, base)}</span> ·
-              الضريبة <span className="t-num">{money(baseTax, base)}</span> · الإجمالي{' '}
-              <b className="t-num">{money(add(baseNet, baseTax), base)}</b>
+              {tr('بعملة الشركة (')}
+              {base}
+              {tr('): الصافي')} <span className="t-num">{money(baseNet, base)}</span>{' '}
+              {tr('· الضريبة')} <span className="t-num">{money(baseTax, base)}</span>{' '}
+              {tr('· الإجمالي')} <b className="t-num">{money(add(baseNet, baseTax), base)}</b>
             </p>
           ) : null}
         </div>
         <div className="t-panel-f">
           <button type="submit" className="t-btn t-btn-primary" disabled={busy || !valid}>
-            حفظ كمسودة
+            {tr('حفظ كمسودة')}
           </button>
           <button type="button" className="t-btn t-btn-ghost" onClick={onCancel} disabled={busy}>
-            إلغاء
+            {tr('إلغاء')}
           </button>
         </div>
       </section>

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../lib/api';
 import { Alert, Dialog, Loading } from '../ui';
 import { latin, PRICE_RE, type Item, inventoryMessage } from './common';
+import { tr } from '../../lib/i18n';
 
 interface Row {
   key: number;
@@ -55,12 +56,12 @@ export function UnitsDialog({ item, onClose }: { item: Item; onClose: () => void
 
   return (
     <Dialog
-      title={`وحدات ${item.nameAr}`}
+      title={tr('وحدات {nameAr}', { nameAr: item.nameAr })}
       onClose={onClose}
       footer={
         <>
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-            إلغاء
+            {tr('إلغاء')}
           </button>
           <button
             type="button"
@@ -68,14 +69,16 @@ export function UnitsDialog({ item, onClose }: { item: Item; onClose: () => void
             disabled={busy || !rows || !valid || filled.length > 20}
             onClick={() => void save()}
           >
-            حفظ الوحدات
+            {tr('حفظ الوحدات')}
           </button>
         </>
       }
     >
       {error ? <Alert tone="bad" title={error} /> : null}
       <p className="t-muted" style={{ margin: 0 }}>
-        وحدة الأساس: {item.baseUnit}. المعامل هو عدد وحدات الأساس في الوحدة.
+        {tr('وحدة الأساس: {unit}. المعامل هو عدد وحدات الأساس في الوحدة.', {
+          unit: item.baseUnit,
+        })}
       </p>
       {!rows ? (
         error ? null : (
@@ -87,15 +90,15 @@ export function UnitsDialog({ item, onClose }: { item: Item; onClose: () => void
             <div key={r.key} className="t-row">
               <input
                 className="t-input"
-                aria-label={`اسم الوحدة ${i + 1}`}
-                placeholder="كرتون"
+                aria-label={tr('اسم الوحدة {n}', { n: i + 1 })}
+                placeholder={tr('كرتون')}
                 maxLength={20}
                 value={r.unit}
                 onChange={(e) => set(r.key, { unit: e.target.value })}
               />
               <input
                 className="t-input t-num"
-                aria-label={`معامل الوحدة ${i + 1}`}
+                aria-label={tr('معامل الوحدة {n}', { n: i + 1 })}
                 placeholder="12"
                 inputMode="decimal"
                 dir="ltr"
@@ -105,7 +108,7 @@ export function UnitsDialog({ item, onClose }: { item: Item; onClose: () => void
               <button
                 type="button"
                 className="t-btn t-btn-icon t-btn-ghost"
-                aria-label={`حذف الوحدة ${i + 1}`}
+                aria-label={tr('حذف الوحدة {n}', { n: i + 1 })}
                 onClick={() => setRows(rows.filter((x) => x.key !== r.key))}
               >
                 ×
@@ -118,7 +121,7 @@ export function UnitsDialog({ item, onClose }: { item: Item; onClose: () => void
               className="t-btn t-btn-ghost t-btn-sm"
               onClick={() => setRows([...rows, { key: nextKey++, unit: '', factor: '' }])}
             >
-              إضافة وحدة
+              {tr('إضافة وحدة')}
             </button>
           ) : null}
         </>

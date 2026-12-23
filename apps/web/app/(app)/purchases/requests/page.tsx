@@ -28,6 +28,7 @@ import { today } from '../../../../lib/ledger';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { DocSearch, useDocSearch } from '../../../../components/doc-search';
+import { tr } from '../../../../lib/i18n';
 
 const STATUS = {
   draft: { text: 'مسودة', tone: '' },
@@ -84,7 +85,7 @@ interface Detail {
 }
 
 const Badge = ({ status }: { status: keyof typeof STATUS }) => (
-  <span className={`t-badge ${STATUS[status].tone}`}>{STATUS[status].text}</span>
+  <span className={`t-badge ${STATUS[status].tone}`}>{tr(STATUS[status].text)}</span>
 );
 
 type View =
@@ -127,8 +128,8 @@ export default function RequestsPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>طلبات الشراء</h1>
-          <p className="t-muted">ما تحتاجه الشركة قبل تسعيره من الموردين</p>
+          <h1>{tr('طلبات الشراء')}</h1>
+          <p className="t-muted">{tr('ما تحتاجه الشركة قبل تسعيره من الموردين')}</p>
         </div>
         {can(access, 'purchases.requests.create') ? (
           <div className="t-row t-push">
@@ -137,7 +138,7 @@ export default function RequestsPage() {
               className="t-btn t-btn-primary"
               onClick={() => setView({ kind: 'edit', draft: null })}
             >
-              طلب جديد
+              {tr('طلب جديد')}
             </button>
           </div>
         ) : null}
@@ -147,14 +148,14 @@ export default function RequestsPage() {
         <div className="t-panel-h">
           <select
             className="t-select"
-            aria-label="تصفية حسب الحالة"
+            aria-label={tr('تصفية حسب الحالة')}
             value={status}
             onChange={(e) => setStatus(e.target.value)}
           >
-            <option value="">كل الحالات</option>
+            <option value="">{tr('كل الحالات')}</option>
             {Object.entries(STATUS).map(([value, s]) => (
               <option key={value} value={value}>
-                {s.text}
+                {tr(s.text)}
               </option>
             ))}
           </select>
@@ -163,18 +164,18 @@ export default function RequestsPage() {
         {!older.rows ? (
           <Pending error={list.error} retry={list.reload} />
         ) : older.rows.length === 0 ? (
-          <Empty title="لا توجد طلبات" icon="info" />
+          <Empty title={tr('لا توجد طلبات')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الرقم</th>
-                  <th>التاريخ</th>
-                  <th>مطلوب قبل</th>
-                  <th className="n">الأصناف</th>
-                  <th className="n">العروض</th>
-                  <th>الحالة</th>
+                  <th>{tr('الرقم')}</th>
+                  <th>{tr('التاريخ')}</th>
+                  <th>{tr('مطلوب قبل')}</th>
+                  <th className="n">{tr('الأصناف')}</th>
+                  <th className="n">{tr('العروض')}</th>
+                  <th>{tr('الحالة')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -184,10 +185,12 @@ export default function RequestsPage() {
                       <button
                         type="button"
                         className="t-btn t-btn-ghost t-btn-sm"
-                        aria-label={`عرض طلب ${r.number ?? formatDate(r.date)}`}
+                        aria-label={tr('عرض طلب {number}', {
+                          number: r.number ?? formatDate(r.date),
+                        })}
                         onClick={() => setView({ kind: 'show', id: r.id })}
                       >
-                        {r.number ?? 'مسودة'}
+                        {r.number ?? tr('مسودة')}
                       </button>
                     </td>
                     <td>{formatDate(r.date)}</td>
@@ -293,7 +296,7 @@ function Editor({
   return (
     <form onSubmit={submit} noValidate>
       <div className="t-ph">
-        <h1>{draft ? 'تعديل طلب شراء' : 'طلب شراء جديد'}</h1>
+        <h1>{draft ? tr('تعديل طلب شراء') : tr('طلب شراء جديد')}</h1>
       </div>
       {(error ?? loadError) ? <Alert tone="bad" title={error ?? loadError!} /> : null}
       <section className="t-panel">
@@ -306,11 +309,11 @@ function Editor({
           }}
         >
           <SelectField
-            label="المستودع"
+            label={tr('المستودع')}
             value={warehouseId}
             onChange={(e) => setWarehouseId(e.target.value)}
           >
-            <option value="">اختر مستودعًا</option>
+            <option value="">{tr('اختر مستودعًا')}</option>
             {warehouses.data
               .filter((w) => w.isActive || w.id === warehouseId)
               .map((w) => (
@@ -320,19 +323,19 @@ function Editor({
               ))}
           </SelectField>
           <Field
-            label="التاريخ"
+            label={tr('التاريخ')}
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
           />
           <Field
-            label="مطلوب قبل (اختياري)"
+            label={tr('مطلوب قبل (اختياري)')}
             type="date"
             value={neededDate}
             onChange={(e) => setNeededDate(e.target.value)}
           />
           <Field
-            label="البيان"
+            label={tr('البيان')}
             value={memo}
             maxLength={500}
             onChange={(e) => setMemo(e.target.value)}
@@ -345,9 +348,9 @@ function Editor({
           <table className="t-table">
             <thead>
               <tr>
-                <th style={{ minWidth: 200 }}>الصنف</th>
-                <th style={{ minWidth: 100 }}>الكمية</th>
-                <th style={{ minWidth: 200 }}>ملاحظة</th>
+                <th style={{ minWidth: 200 }}>{tr('الصنف')}</th>
+                <th style={{ minWidth: 100 }}>{tr('الكمية')}</th>
+                <th style={{ minWidth: 200 }}>{tr('ملاحظة')}</th>
                 <th />
               </tr>
             </thead>
@@ -356,7 +359,7 @@ function Editor({
                 <tr key={l.key}>
                   <td>
                     <ItemSelect
-                      label={`الصنف، السطر ${i + 1}`}
+                      label={tr('الصنف، السطر {n}', { n: i + 1 })}
                       value={l.itemId}
                       items={items}
                       onChange={(itemId) => set(l.key, { itemId })}
@@ -367,7 +370,7 @@ function Editor({
                       className="t-input t-num"
                       dir="ltr"
                       inputMode="decimal"
-                      aria-label={`الكمية، السطر ${i + 1}`}
+                      aria-label={tr('الكمية، السطر {n}', { n: i + 1 })}
                       value={l.qty}
                       onChange={(e) => set(l.key, { qty: e.target.value })}
                     />
@@ -376,7 +379,7 @@ function Editor({
                     <input
                       className="t-input"
                       maxLength={500}
-                      aria-label={`ملاحظة، السطر ${i + 1}`}
+                      aria-label={tr('ملاحظة، السطر {n}', { n: i + 1 })}
                       value={l.description}
                       onChange={(e) => set(l.key, { description: e.target.value })}
                     />
@@ -386,10 +389,10 @@ function Editor({
                       <button
                         type="button"
                         className="t-btn t-btn-ghost t-btn-sm"
-                        aria-label={`حذف السطر ${i + 1}`}
+                        aria-label={tr('حذف السطر {n}', { n: i + 1 })}
                         onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}
                       >
-                        حذف
+                        {tr('حذف')}
                       </button>
                     ) : null}
                   </td>
@@ -400,17 +403,17 @@ function Editor({
         </div>
         <div className="t-panel-f">
           <button type="submit" className="t-btn t-btn-primary" disabled={!valid || busy}>
-            حفظ كمسودة
+            {tr('حفظ كمسودة')}
           </button>
           <button type="button" className="t-btn t-btn-ghost" onClick={onCancel}>
-            إلغاء
+            {tr('إلغاء')}
           </button>
           <button
             type="button"
             className="t-btn t-btn-secondary"
             onClick={() => setLines((ls) => [...ls, blank()])}
           >
-            إضافة سطر
+            {tr('إضافة سطر')}
           </button>
         </div>
       </section>
@@ -463,17 +466,17 @@ function RequestView({
     <>
       <div className="t-ph">
         <div>
-          <h1>{d.number ? `طلب شراء ${d.number}` : 'مسودة طلب شراء'}</h1>
+          <h1>{d.number ? tr('طلب شراء {number}', { number: d.number }) : tr('مسودة طلب شراء')}</h1>
           <p className="t-muted">
             {formatDate(d.date)}
-            {d.neededDate ? ` · مطلوب قبل ${formatDate(d.neededDate)}` : ''}
+            {d.neededDate ? tr(' · مطلوب قبل {date}', { date: formatDate(d.neededDate) }) : ''}
             {d.memo ? ` · ${d.memo}` : ''}
           </p>
         </div>
         <div className="t-row t-push">
           <Badge status={d.status} />
           <button type="button" className="t-btn t-btn-ghost" onClick={onBack}>
-            رجوع
+            {tr('رجوع')}
           </button>
           {['draft', 'submitted'].includes(d.status) || open ? (
             <button
@@ -482,13 +485,13 @@ function RequestView({
               disabled={busy}
               onClick={() => setAsking('cancel')}
             >
-              إلغاء الطلب
+              {tr('إلغاء الطلب')}
             </button>
           ) : null}
           {d.status === 'draft' && creates ? (
             <>
               <button type="button" className="t-btn t-btn-secondary" onClick={() => onEdit(d)}>
-                تعديل
+                {tr('تعديل')}
               </button>
               <button
                 type="button"
@@ -496,7 +499,7 @@ function RequestView({
                 disabled={busy}
                 onClick={() => void run('submit')}
               >
-                إرسال للاعتماد
+                {tr('إرسال للاعتماد')}
               </button>
             </>
           ) : null}
@@ -507,25 +510,30 @@ function RequestView({
               disabled={busy}
               onClick={() => void run('approve')}
             >
-              اعتماد
+              {tr('اعتماد', undefined, 'action')}
             </button>
           ) : null}
         </div>
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
-      {d.rejectReason ? <Alert tone="warn" title={`سبب الرفض: ${d.rejectReason}`} /> : null}
+      {d.rejectReason ? (
+        <Alert
+          tone="warn"
+          title={tr('سبب الرفض: {rejectReason}', { rejectReason: d.rejectReason })}
+        />
+      ) : null}
       {d.order ? (
         <p>
           <Link href={`/purchases/orders?id=${d.order.id}`}>
-            أمر الشراء {d.order.number ?? '(مسودة)'}
+            {tr('أمر الشراء')} {d.order.number ?? tr('(مسودة)')}
           </Link>
-          {dropped ? ' (أُلغي، ويمكن إصدار أمر آخر)' : ''}
+          {dropped ? tr(' (أُلغي، ويمكن إصدار أمر آخر)') : ''}
         </p>
       ) : null}
       {d.status === 'submitted' && decides ? (
         <div className="t-row" style={{ flexWrap: 'wrap', marginBlockEnd: 12 }}>
           <Field
-            label="سبب الرفض"
+            label={tr('سبب الرفض')}
             value={reason}
             maxLength={500}
             onChange={(e) => setReason(e.target.value)}
@@ -536,7 +544,7 @@ function RequestView({
             disabled={busy || reason.trim().length < 3}
             onClick={() => void run('reject', { reason: reason.trim() })}
           >
-            رفض
+            {tr('رفض')}
           </button>
         </div>
       ) : null}
@@ -545,9 +553,9 @@ function RequestView({
           <table className="t-table">
             <thead>
               <tr>
-                <th>الصنف</th>
-                <th className="n">الكمية</th>
-                <th>ملاحظة</th>
+                <th>{tr('الصنف')}</th>
+                <th className="n">{tr('الكمية')}</th>
+                <th>{tr('ملاحظة')}</th>
               </tr>
             </thead>
             <tbody>
@@ -566,18 +574,18 @@ function RequestView({
       </section>
       {d.quotes && (d.quotes.length > 0 || open) ? (
         <section className="t-panel">
-          <div className="t-panel-h">عروض الموردين</div>
+          <div className="t-panel-h">{tr('عروض الموردين')}</div>
           {d.quotes.length === 0 ? (
-            <Empty title="لم يُسجل عرض بعد" icon="info" />
+            <Empty title={tr('لم يُسجل عرض بعد')} icon="info" />
           ) : (
             <div className="t-tablewrap">
               <table className="t-table">
                 <thead>
                   <tr>
-                    <th>المورد</th>
-                    <th>تاريخ العرض</th>
-                    <th>صالح حتى</th>
-                    <th className="n">الإجمالي قبل الضريبة</th>
+                    <th>{tr('المورد')}</th>
+                    <th>{tr('تاريخ العرض')}</th>
+                    <th>{tr('صالح حتى')}</th>
+                    <th className="n">{tr('الإجمالي قبل الضريبة')}</th>
                     <th />
                   </tr>
                 </thead>
@@ -594,10 +602,12 @@ function RequestView({
                             type="button"
                             className="t-btn t-btn-primary t-btn-sm"
                             disabled={busy || !orderDate}
-                            aria-label={`أمر شراء من ${q.supplierName}`}
+                            aria-label={tr('أمر شراء من {supplierName}', {
+                              supplierName: q.supplierName,
+                            })}
                             onClick={() => void run('order', { quoteId: q.id, date: orderDate })}
                           >
-                            أمر شراء
+                            {tr('أمر شراء')}
                           </button>
                         ) : null}
                       </td>
@@ -610,7 +620,7 @@ function RequestView({
           {open && buys && d.quotes.length > 0 ? (
             <div className="t-panel-b">
               <Field
-                label="تاريخ أمر الشراء"
+                label={tr('تاريخ أمر الشراء')}
                 type="date"
                 value={orderDate}
                 onChange={(e) => setOrderDate(e.target.value)}
@@ -622,14 +632,14 @@ function RequestView({
       {open && buys && d.quotes ? <QuoteForm doc={d} onSaved={doc.reload} /> : null}
       {asking ? (
         <ConfirmDialog
-          title="إلغاء الطلب"
-          confirm="تأكيد الإلغاء"
+          title={tr('إلغاء الطلب')}
+          confirm={tr('تأكيد الإلغاء')}
           danger
           busy={busy}
           onClose={() => setAsking(null)}
           onConfirm={() => void run('cancel')}
         >
-          سيُلغى الطلب ولا يمكن فتحه من جديد.
+          {tr('سيُلغى الطلب ولا يمكن فتحه من جديد.')}
         </ConfirmDialog>
       ) : null}
     </>
@@ -703,11 +713,15 @@ function QuoteForm({ doc, onSaved }: { doc: Detail; onSaved: () => void }) {
 
   return (
     <form className="t-panel" onSubmit={submit} noValidate>
-      <div className="t-panel-h">تسجيل عرض سعر</div>
+      <div className="t-panel-h">{tr('تسجيل عرض سعر')}</div>
       {error ? <Alert tone="bad" title={error} /> : null}
       <div className="t-panel-b t-row" style={{ flexWrap: 'wrap' }}>
-        <SelectField label="المورد" value={supplierId} onChange={(e) => choose(e.target.value)}>
-          <option value="">اختر موردًا</option>
+        <SelectField
+          label={tr('المورد')}
+          value={supplierId}
+          onChange={(e) => choose(e.target.value)}
+        >
+          <option value="">{tr('اختر موردًا')}</option>
           {data.data.suppliers
             .filter((s) => s.isActive)
             .map((s) => (
@@ -717,23 +731,23 @@ function QuoteForm({ doc, onSaved }: { doc: Detail; onSaved: () => void }) {
             ))}
         </SelectField>
         <Field
-          label="تاريخ العرض"
+          label={tr('تاريخ العرض')}
           type="date"
           value={date}
           onChange={(e) => setDate(e.target.value)}
         />
         <Field
-          label="صالح حتى (اختياري)"
+          label={tr('صالح حتى (اختياري)')}
           type="date"
           value={validUntil}
           onChange={(e) => setValidUntil(e.target.value)}
         />
         <SelectField
-          label="الضريبة"
+          label={tr('الضريبة')}
           value={taxCodeId}
           onChange={(e) => setTaxCodeId(e.target.value)}
         >
-          <option value="">اختر رمز الضريبة</option>
+          <option value="">{tr('اختر رمز الضريبة')}</option>
           {data.data.taxes
             .filter((t) => t.isActive)
             .map((t) => (
@@ -747,9 +761,9 @@ function QuoteForm({ doc, onSaved }: { doc: Detail; onSaved: () => void }) {
         <table className="t-table">
           <thead>
             <tr>
-              <th>الصنف</th>
-              <th className="n">الكمية</th>
-              <th>سعر الوحدة قبل الضريبة</th>
+              <th>{tr('الصنف')}</th>
+              <th className="n">{tr('الكمية')}</th>
+              <th>{tr('سعر الوحدة قبل الضريبة')}</th>
             </tr>
           </thead>
           <tbody>
@@ -762,7 +776,7 @@ function QuoteForm({ doc, onSaved }: { doc: Detail; onSaved: () => void }) {
                     className="t-input t-num"
                     dir="ltr"
                     inputMode="decimal"
-                    aria-label={`السعر ${l.itemName}`}
+                    aria-label={tr('السعر {itemName}', { itemName: l.itemName })}
                     value={prices[l.id] ?? ''}
                     onChange={(e) => setPrices((p) => ({ ...p, [l.id]: e.target.value }))}
                   />
@@ -774,7 +788,7 @@ function QuoteForm({ doc, onSaved }: { doc: Detail; onSaved: () => void }) {
       </div>
       <div className="t-panel-f">
         <button type="submit" className="t-btn t-btn-primary" disabled={!valid || busy}>
-          حفظ العرض
+          {tr('حفظ العرض')}
         </button>
       </div>
     </form>

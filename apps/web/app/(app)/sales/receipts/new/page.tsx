@@ -35,6 +35,7 @@ import { api } from '../../../../../lib/api';
 import { urlId } from '../../../../../lib/commands';
 import { today } from '../../../../../lib/ledger';
 import type { Account, BranchView } from '../../../../../lib/types';
+import { tr } from '../../../../../lib/i18n';
 
 function Editor() {
   const router = useRouter();
@@ -187,18 +188,18 @@ function Editor() {
   return (
     <form onSubmit={submit}>
       <div className="t-ph">
-        <h1>سند قبض جديد</h1>
+        <h1>{tr('سند قبض جديد')}</h1>
       </div>
       <Messages error={error ?? customers.error ?? open.error} />
       <section className="t-panel">
         <div className="t-panel-b" style={fieldGrid}>
           <Field
-            label="بحث عن عميل"
+            label={tr('بحث عن عميل')}
             maxLength={100}
             onChange={(e) => void customers.search(e.target.value)}
           />
           <SelectField
-            label="العميل"
+            label={tr('العميل')}
             value={customerId}
             required
             onChange={(e) => {
@@ -207,7 +208,7 @@ function Editor() {
               setPicked(null);
             }}
           >
-            <option value="">اختر العميل</option>
+            <option value="">{tr('اختر العميل')}</option>
             {customers.rows.map((c) => (
               <option key={c.id} value={c.id}>
                 {customerLabel(c)}
@@ -215,12 +216,12 @@ function Editor() {
             ))}
           </SelectField>
           <SelectField
-            label="الفرع"
+            label={tr('الفرع')}
             value={branchId}
             required
             onChange={(e) => setBranchId(e.target.value)}
           >
-            <option value="">اختر الفرع</option>
+            <option value="">{tr('اختر الفرع')}</option>
             {refs.data.branches.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.code} {b.nameAr}
@@ -228,12 +229,12 @@ function Editor() {
             ))}
           </SelectField>
           <SelectField
-            label="الصندوق أو البنك"
+            label={tr('الصندوق أو البنك')}
             value={accountId}
             required
             onChange={(e) => setAccountId(e.target.value)}
           >
-            <option value="">اختر الحساب</option>
+            <option value="">{tr('اختر الحساب')}</option>
             {refs.data.accounts.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.code} {a.nameAr}
@@ -241,23 +242,25 @@ function Editor() {
             ))}
           </SelectField>
           <Field
-            label="التاريخ"
+            label={tr('التاريخ')}
             type="date"
             value={date}
             required
-            error={check.early ? 'قبل تاريخ إحدى الفواتير الموزع عليها' : null}
+            error={check.early ? tr('قبل تاريخ إحدى الفواتير الموزع عليها') : null}
             onChange={(e) => setDate(e.target.value)}
           />
           {foreignOnes.length ? (
             <SelectField
-              label="عملة الفواتير المحصّلة"
+              label={tr('عملة الفواتير المحصّلة')}
               value={foreign}
               onChange={(e) => {
                 setPicked(e.target.value);
                 setValues({});
               }}
             >
-              <option value="">{currency} (عملة الشركة)</option>
+              <option value="">
+                {currency} {tr('(عملة الشركة)')}
+              </option>
               {foreignOnes.map((c) => (
                 <option key={c} value={c}>
                   {c}
@@ -266,27 +269,33 @@ function Editor() {
             </SelectField>
           ) : null}
           <Field
-            label={foreign ? `المبلغ المقبوض بعملة الشركة (${currency})` : `المبلغ (${currency})`}
+            label={
+              foreign
+                ? tr('المبلغ المقبوض بعملة الشركة ({currency})', { currency })
+                : tr('المبلغ ({currency})', { currency })
+            }
             hint={
               foreign
-                ? 'ما دخل الصندوق أو البنك مقابل الفواتير فقط. مصاريف البنك تُسجل بسند مصروف منفصل.'
+                ? tr(
+                    'ما دخل الصندوق أو البنك مقابل الفواتير فقط. مصاريف البنك تُسجل بسند مصروف منفصل.',
+                  )
                 : undefined
             }
             dir="ltr"
             inputMode="decimal"
             value={amount}
             required
-            error={amount && !amountOk ? 'مبلغ غير صحيح' : null}
+            error={amount && !amountOk ? tr('مبلغ غير صحيح') : null}
             onChange={(e) => setAmount(latin(e.target.value))}
           />
           <Field
-            label="المرجع"
+            label={tr('المرجع')}
             maxLength={100}
             value={reference}
             onChange={(e) => setReference(e.target.value)}
           />
           <Field
-            label="ملاحظات"
+            label={tr('ملاحظات')}
             maxLength={500}
             value={memo}
             onChange={(e) => setMemo(e.target.value)}
@@ -301,13 +310,17 @@ function Editor() {
             tone="info"
             title={
               foreignOnes.length
-                ? 'لا توجد فواتير مفتوحة بعملة الشركة. المبلغ دفعة مقدمة ولا يوزَّع على الفواتير الأجنبية.'
-                : 'لا توجد فواتير مفتوحة: يُسجَّل المبلغ دفعة مقدمة.'
+                ? tr(
+                    'لا توجد فواتير مفتوحة بعملة الشركة. المبلغ دفعة مقدمة ولا يوزَّع على الفواتير الأجنبية.',
+                  )
+                : tr('لا توجد فواتير مفتوحة: يُسجَّل المبلغ دفعة مقدمة.')
             }
           />
         ) : foreign ? (
           <>
-            <p className="t-panel-b t-muted">اكتب المبلغ المدفوع من كل فاتورة بعملة {foreign}.</p>
+            <p className="t-panel-b t-muted">
+              {tr('اكتب المبلغ المدفوع من كل فاتورة بعملة {foreign}.', { foreign })}
+            </p>
             <AllocationTable
               open={invoices}
               values={values}
@@ -315,15 +328,18 @@ function Editor() {
               foreign={foreign}
             />
             <p className="t-panel-b t-muted" role="status">
-              المحصّل {foreignMoney(check.sum, foreign)} {foreign}
+              {tr('المحصّل')} {foreignMoney(check.sum, foreign)} {foreign}
               {typed && amountOk
-                ? ` · قيمته على الدفاتر ${money(settled)} ${currency} · ${
-                    compare(diff, '0') === 0
-                      ? 'بلا فرق صرف'
-                      : compare(diff, '0') > 0
-                        ? `ربح فرق صرف ${money(diff)}`
-                        : `خسارة فرق صرف ${money(diff.slice(1))}`
-                  }`
+                ? tr(' · قيمته على الدفاتر {amount} {currency} · {value}', {
+                    amount: money(settled),
+                    currency,
+                    value:
+                      compare(diff, '0') === 0
+                        ? tr('بلا فرق صرف')
+                        : compare(diff, '0') > 0
+                          ? tr('ربح فرق صرف {amount}', { amount: money(diff) })
+                          : tr('خسارة فرق صرف {amount}', { amount: money(diff.slice(1)) }),
+                  })
                 : ''}
             </p>
           </>
@@ -337,33 +353,38 @@ function Editor() {
                 disabled={!amountOk}
                 onClick={() => setValues(spread(invoices, amount))}
               >
-                توزيع على الأقدم
+                {tr('توزيع على الأقدم')}
               </button>
               <span className={`t-push t-num ${check.valid ? '' : 't-error'}`}>
-                الموزع {money(check.sum)}
-                {amountOk ? ` · غير الموزع ${money(sub(amount, check.sum))}` : ''}
+                {tr('الموزع')} {money(check.sum)}
+                {amountOk
+                  ? tr(' · غير الموزع {amount}', { amount: money(sub(amount, check.sum)) })
+                  : ''}
               </span>
             </div>
           </>
         )}
         <div className="t-panel-f">
           <button type="submit" className="t-btn t-btn-primary" disabled={busy || !valid}>
-            حفظ وترحيل
+            {tr('حفظ وترحيل')}
           </button>
           <Link href="/sales/receipts" className="t-btn t-btn-ghost">
-            إلغاء
+            {tr('إلغاء')}
           </Link>
         </div>
       </section>
       {asking ? (
         <ConfirmDialog
-          title="ترحيل سند القبض"
-          confirm="تأكيد القبض"
+          title={tr('ترحيل سند القبض')}
+          confirm={tr('تأكيد القبض')}
           busy={busy || (unusual && !agreed)}
           onClose={() => setAsking(false)}
           onConfirm={() => void save()}
         >
-          سيُسجَّل قبض {money(amount)} {currency} ويُرحَّل قيده مباشرة.
+          {tr('سيُسجَّل قبض {amount} {currency} ويُرحَّل قيده مباشرة.', {
+            amount: money(amount),
+            currency,
+          })}
           {unusual ? (
             <label className="t-row">
               <input
@@ -371,7 +392,7 @@ function Editor() {
                 checked={agreed}
                 onChange={(e) => setAgreed(e.target.checked)}
               />
-              المبلغ يختلف عن قيمة الفواتير على الدفاتر بأكثر من 5%: راجعته وهو صحيح
+              {tr('المبلغ يختلف عن قيمة الفواتير على الدفاتر بأكثر من 5%: راجعته وهو صحيح')}
             </label>
           ) : null}
         </ConfirmDialog>

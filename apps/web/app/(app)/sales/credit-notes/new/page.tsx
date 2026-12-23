@@ -29,6 +29,7 @@ import { Alert, Field, Loading, SelectField } from '../../../../../components/ui
 import { api } from '../../../../../lib/api';
 import { formatDate } from '../../../../../lib/format';
 import { today } from '../../../../../lib/ledger';
+import { tr } from '../../../../../lib/i18n';
 
 /** The invoice and how much of each of its lines posted notes already took back. */
 async function returnable(invoiceId: string) {
@@ -138,13 +139,13 @@ function NoteForm({
   return (
     <form onSubmit={submit}>
       <div className="t-ph">
-        <h1>{editId ? 'تعديل مسودة إشعار' : 'إشعار دائن جديد'}</h1>
+        <h1>{editId ? tr('تعديل مسودة إشعار') : tr('إشعار دائن جديد')}</h1>
       </div>
       <Messages error={error ?? source.error ?? invoices.error} />
       <section className="t-panel">
         <div className="t-panel-b" style={fieldGrid}>
           <SelectField
-            label="الفاتورة"
+            label={tr('الفاتورة')}
             value={invoiceId}
             required
             onChange={(e) => {
@@ -152,9 +153,9 @@ function NoteForm({
               setQtys({});
             }}
           >
-            <option value="">اختر فاتورة مرحّلة</option>
+            <option value="">{tr('اختر فاتورة مرحّلة')}</option>
             {invoiceId && !invoices.data?.some((i) => i.id === invoiceId) ? (
-              <option value={invoiceId}>{data?.invoice.number ?? 'الفاتورة المحددة'}</option>
+              <option value={invoiceId}>{data?.invoice.number ?? tr('الفاتورة المحددة')}</option>
             ) : null}
             {invoices.data?.map((i) => (
               <option key={i.id} value={i.id}>
@@ -166,15 +167,15 @@ function NoteForm({
             ))}
           </SelectField>
           <Field
-            label="تاريخ الإشعار"
+            label={tr('تاريخ الإشعار')}
             type="date"
             value={date}
             required
-            error={early ? 'قبل تاريخ الفاتورة' : null}
+            error={early ? tr('قبل تاريخ الفاتورة') : null}
             onChange={(e) => setDate(e.target.value)}
           />
           <Field
-            label="سبب الإشعار"
+            label={tr('سبب الإشعار')}
             value={reason}
             maxLength={500}
             required
@@ -182,7 +183,7 @@ function NoteForm({
           />
         </div>
         {!invoiceId ? (
-          <Alert tone="info" title="اختر الفاتورة لعرض سطورها." />
+          <Alert tone="info" title={tr('اختر الفاتورة لعرض سطورها.')} />
         ) : !data ? (
           source.error ? null : (
             <Loading />
@@ -193,12 +194,12 @@ function NoteForm({
               <table className="t-table">
                 <thead>
                   <tr>
-                    <th>الصنف</th>
-                    <th className="n">المباع</th>
-                    <th className="n">المرتجع سابقًا</th>
-                    <th style={{ minWidth: 110 }}>كمية المرتجع</th>
-                    <th className="n">الصافي</th>
-                    <th className="n">الضريبة</th>
+                    <th>{tr('الصنف')}</th>
+                    <th className="n">{tr('المباع')}</th>
+                    <th className="n">{tr('المرتجع سابقًا')}</th>
+                    <th style={{ minWidth: 110 }}>{tr('كمية المرتجع')}</th>
+                    <th className="n">{tr('الصافي')}</th>
+                    <th className="n">{tr('الضريبة')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -215,7 +216,7 @@ function NoteForm({
                           className="t-input t-num"
                           dir="ltr"
                           inputMode="decimal"
-                          aria-label={`كمية المرتجع، السطر ${r.line.lineNo}`}
+                          aria-label={tr('كمية المرتجع، السطر {lineNo}', { lineNo: r.line.lineNo })}
                           aria-invalid={r.given && !r.ok ? true : undefined}
                           disabled={isZero(r.left)}
                           value={r.qty}
@@ -224,7 +225,9 @@ function NoteForm({
                           }
                         />
                         {r.given && !r.ok ? (
-                          <span className="t-error">المتاح {qtyText(r.left)}</span>
+                          <span className="t-error">
+                            {tr('المتاح')} {qtyText(r.left)}
+                          </span>
                         ) : null}
                       </td>
                       <td className="n t-num">{r.ok ? shown(foreign ? r.fxNet : r.net) : ''}</td>
@@ -248,12 +251,13 @@ function NoteForm({
                   )
                 }
               >
-                إرجاع كل المتبقي
+                {tr('إرجاع كل المتبقي')}
               </button>
-              <span className="t-push t-num" role="status" aria-label="الإجماليات">
-                الصافي {shown(foreign ? fxNet : net)} · الضريبة {shown(foreign ? fxTax : tax)} ·{' '}
+              <span className="t-push t-num" role="status" aria-label={tr('الإجماليات')}>
+                {tr('الصافي')} {shown(foreign ? fxNet : net)} {tr('· الضريبة')}{' '}
+                {shown(foreign ? fxTax : tax)} ·{' '}
                 <b>
-                  الإجمالي {shown(foreign ? fxTotal : total)} {foreign ?? currency}
+                  {tr('الإجمالي')} {shown(foreign ? fxTotal : total)} {foreign ?? currency}
                 </b>
               </span>
             </div>
@@ -262,13 +266,13 @@ function NoteForm({
         )}
         <div className="t-panel-f">
           <button type="submit" className="t-btn t-btn-primary" disabled={busy || !valid}>
-            حفظ كمسودة
+            {tr('حفظ كمسودة')}
           </button>
           <Link
             href={editId ? `/sales/credit-notes/${editId}` : '/sales/credit-notes'}
             className="t-btn t-btn-ghost"
           >
-            إلغاء
+            {tr('إلغاء')}
           </Link>
         </div>
       </section>

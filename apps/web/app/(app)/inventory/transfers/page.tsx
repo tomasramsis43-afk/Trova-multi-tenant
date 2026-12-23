@@ -21,6 +21,7 @@ import { formatAmount } from '../../../../lib/format';
 import { today } from '../../../../lib/ledger';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { tr } from '../../../../lib/i18n';
 
 interface Line {
   key: number;
@@ -89,9 +90,9 @@ export default function TransfersPage() {
   const used = lines.filter((l) => l.itemId || l.qty);
   const tracked = (l: Line) => (byId.get(l.itemId)?.tracking ?? 'none') !== 'none';
   const problem = (l: Line) => {
-    if (!l.itemId) return 'اختر الصنف';
-    if (!isQty(latin(l.qty))) return 'أدخل كمية أكبر من صفر';
-    if (tracked(l) && !l.lotCode.trim()) return 'أدخل التشغيلة أو الرقم التسلسلي';
+    if (!l.itemId) return tr('اختر الصنف');
+    if (!isQty(latin(l.qty))) return tr('أدخل كمية أكبر من صفر');
+    if (tracked(l) && !l.lotCode.trim()) return tr('أدخل التشغيلة أو الرقم التسلسلي');
     return null;
   };
   const valid =
@@ -170,17 +171,17 @@ export default function TransfersPage() {
   return (
     <form onSubmit={submit} noValidate>
       <div className="t-ph">
-        <h1>تحويل بين المستودعات</h1>
+        <h1>{tr('تحويل بين المستودعات')}</h1>
       </div>
       {(error ?? itemsError) ? <Alert tone="bad" title={error ?? itemsError!} /> : null}
       {done ? (
-        <Alert tone="info" title="تم التحويل">
+        <Alert tone="info" title={tr('تم التحويل')}>
           {done
             .map((m) => {
               const i = byId.get(m.itemId);
               return `${i ? itemLabel(i) : m.itemId}: ${formatQty(m.qty)} (${formatAmount(m.totalCost)})`;
             })
-            .join('، ')}
+            .join(tr('، '))}
         </Alert>
       ) : null}
       <section className="t-panel">
@@ -193,30 +194,30 @@ export default function TransfersPage() {
           }}
         >
           <SelectField
-            label="من مستودع"
+            label={tr('من مستودع')}
             value={from}
             onChange={(e) => {
               changed();
               setFrom(e.target.value);
             }}
           >
-            <option value="">اختر مستودعًا</option>
+            <option value="">{tr('اختر مستودعًا')}</option>
             {options}
           </SelectField>
           <SelectField
-            label="إلى مستودع"
+            label={tr('إلى مستودع')}
             value={to}
-            error={from && from === to ? 'اختر مستودعين مختلفين' : null}
+            error={from && from === to ? tr('اختر مستودعين مختلفين') : null}
             onChange={(e) => {
               changed();
               setTo(e.target.value);
             }}
           >
-            <option value="">اختر مستودعًا</option>
+            <option value="">{tr('اختر مستودعًا')}</option>
             {options}
           </SelectField>
           <Field
-            label="التاريخ"
+            label={tr('التاريخ')}
             type="date"
             value={date}
             onChange={(e) => {
@@ -225,7 +226,7 @@ export default function TransfersPage() {
             }}
           />
           <Field
-            label="البيان"
+            label={tr('البيان')}
             value={memo}
             maxLength={500}
             onChange={(e) => {
@@ -241,10 +242,10 @@ export default function TransfersPage() {
           <table className="t-table">
             <thead>
               <tr>
-                <th style={{ minWidth: 200 }}>الصنف</th>
-                <th style={{ minWidth: 100 }}>الكمية</th>
-                <th style={{ minWidth: 160 }}>التشغيلة / التسلسلي</th>
-                <th className="n">المتاح</th>
+                <th style={{ minWidth: 200 }}>{tr('الصنف')}</th>
+                <th style={{ minWidth: 100 }}>{tr('الكمية')}</th>
+                <th style={{ minWidth: 160 }}>{tr('التشغيلة / التسلسلي')}</th>
+                <th className="n">{tr('المتاح')}</th>
                 <th />
               </tr>
             </thead>
@@ -257,7 +258,7 @@ export default function TransfersPage() {
                   <tr key={l.key}>
                     <td>
                       <ItemSelect
-                        label={`الصنف، السطر ${i + 1}`}
+                        label={tr('الصنف، السطر {n}', { n: i + 1 })}
                         value={l.itemId}
                         items={items}
                         onChange={(itemId) => set(l.key, { itemId, lotCode: '' })}
@@ -269,7 +270,7 @@ export default function TransfersPage() {
                         className="t-input t-num"
                         dir="ltr"
                         inputMode="decimal"
-                        aria-label={`الكمية، السطر ${i + 1}`}
+                        aria-label={tr('الكمية، السطر {n}', { n: i + 1 })}
                         value={l.qty}
                         onChange={(e) => set(l.key, { qty: e.target.value })}
                       />
@@ -282,7 +283,7 @@ export default function TransfersPage() {
                             dir="ltr"
                             maxLength={80}
                             list={`lots-${l.key}`}
-                            aria-label={`التشغيلة، السطر ${i + 1}`}
+                            aria-label={tr('التشغيلة، السطر {n}', { n: i + 1 })}
                             value={l.lotCode}
                             onChange={(e) => set(l.key, { lotCode: e.target.value })}
                           />
@@ -304,7 +305,7 @@ export default function TransfersPage() {
                         <button
                           type="button"
                           className="t-btn t-btn-icon t-btn-ghost"
-                          aria-label={`حذف السطر ${i + 1}`}
+                          aria-label={tr('حذف السطر {n}', { n: i + 1 })}
                           onClick={() => {
                             changed();
                             setLines((ls) => ls.filter((x) => x.key !== l.key));
@@ -329,11 +330,11 @@ export default function TransfersPage() {
               setLines((ls) => [...ls, blank()]);
             }}
           >
-            إضافة سطر
+            {tr('إضافة سطر')}
           </button>
           {can(access, 'inventory.transfers.create') ? (
             <button type="submit" className="t-btn t-btn-primary" disabled={busy || !valid}>
-              تحويل
+              {tr('تحويل')}
             </button>
           ) : null}
         </div>
@@ -341,18 +342,18 @@ export default function TransfersPage() {
       {past.data && past.data.length > 0 ? (
         <section className="t-panel" aria-labelledby="past-transfers">
           <div className="t-panel-h">
-            <h2 id="past-transfers">آخر التحويلات</h2>
+            <h2 id="past-transfers">{tr('آخر التحويلات')}</h2>
           </div>
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>التاريخ</th>
-                  <th>من</th>
-                  <th>إلى</th>
-                  <th className="n">عدد الأسطر</th>
-                  <th className="n">التكلفة</th>
-                  <th>البيان</th>
+                  <th>{tr('التاريخ')}</th>
+                  <th>{tr('من')}</th>
+                  <th>{tr('إلى')}</th>
+                  <th className="n">{tr('عدد الأسطر')}</th>
+                  <th className="n">{tr('التكلفة')}</th>
+                  <th>{tr('البيان')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -373,13 +374,17 @@ export default function TransfersPage() {
       ) : null}
       {asking ? (
         <Confirm
-          title="تأكيد التحويل"
-          action="تنفيذ التحويل"
+          title={tr('تأكيد التحويل')}
+          action={tr('تنفيذ التحويل')}
           busy={busy}
           onClose={() => setAsking(false)}
           onConfirm={() => void send()}
         >
-          سينتقل مخزون {used.length} سطرًا من «{nameOf(from)}» إلى «{nameOf(to)}» فورًا.
+          {tr(
+            'سينتقل مخزون {count} سطرًا من «{from}» إلى «{to}» فورًا.',
+            { count: used.length, from: nameOf(from), to: nameOf(to) },
+            used.length === 1 ? 'one' : undefined,
+          )}
         </Confirm>
       ) : null}
     </form>

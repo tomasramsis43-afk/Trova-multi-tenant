@@ -14,6 +14,7 @@ import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
 import { api } from '../../../../lib/api';
+import { tr } from '../../../../lib/i18n';
 
 interface Row {
   id: string;
@@ -46,15 +47,21 @@ export default function AdjustmentsPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>تسويات المخزون</h1>
+          <h1>{tr('تسويات المخزون')}</h1>
           <p className="t-muted">
-            {rows ? `${rows.length}${older.hasMore ? '+' : ''} مستندًا` : ' '}
+            {rows
+              ? tr(
+                  '{n}{value} مستندًا',
+                  { n: rows.length, value: older.hasMore ? '+' : '' },
+                  rows.length === 1 ? 'one' : undefined,
+                )
+              : ' '}
           </p>
         </div>
         {can(access, 'inventory.adjustments.create') ? (
           <div className="t-row t-push">
             <Link href="/inventory/adjustments/new" className="t-btn t-btn-primary">
-              تسوية جديدة
+              {tr('تسوية جديدة')}
             </Link>
           </div>
         ) : null}
@@ -62,28 +69,32 @@ export default function AdjustmentsPage() {
       {error ? <Alert tone="bad" title={error} /> : null}
       <section className="t-panel">
         <div className="t-panel-h t-row" style={{ flexWrap: 'wrap' }}>
-          <SelectField label="الحالة" value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="">كل الحالات</option>
+          <SelectField
+            label={tr('الحالة')}
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+          >
+            <option value="">{tr('كل الحالات')}</option>
             {Object.entries(ADJ_STATUS).map(([k, v]) => (
               <option key={k} value={k}>
-                {v.text}
+                {tr(v.text)}
               </option>
             ))}
           </SelectField>
-          <SelectField label="النوع" value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="">كل الأنواع</option>
+          <SelectField label={tr('النوع')} value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="">{tr('كل الأنواع')}</option>
             {Object.entries(ADJ_KIND).map(([k, v]) => (
               <option key={k} value={k}>
-                {v}
+                {tr(v)}
               </option>
             ))}
           </SelectField>
           <SelectField
-            label="المستودع"
+            label={tr('المستودع')}
             value={warehouseId}
             onChange={(e) => setWarehouseId(e.target.value)}
           >
-            <option value="">كل المستودعات</option>
+            <option value="">{tr('كل المستودعات')}</option>
             {(warehouses.data ?? []).map((w) => (
               <option key={w.id} value={w.id}>
                 {w.nameAr}
@@ -96,34 +107,34 @@ export default function AdjustmentsPage() {
             <Loading />
           )
         ) : rows.length === 0 ? (
-          <Empty title="لا توجد تسويات" icon="info" />
+          <Empty title={tr('لا توجد تسويات')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الرقم</th>
-                  <th>التاريخ</th>
-                  <th>النوع</th>
-                  <th>المستودع</th>
-                  <th className="n">الأسطر</th>
-                  <th>الحالة</th>
+                  <th>{tr('الرقم')}</th>
+                  <th>{tr('التاريخ')}</th>
+                  <th>{tr('النوع')}</th>
+                  <th>{tr('المستودع')}</th>
+                  <th className="n">{tr('الأسطر')}</th>
+                  <th>{tr('الحالة')}</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id}>
                     <td className="t-num">
-                      <Link href={`/inventory/adjustments/${r.id}`}>{r.number ?? 'مسودة'}</Link>
+                      <Link href={`/inventory/adjustments/${r.id}`}>{r.number ?? tr('مسودة')}</Link>
                       {r.memo ? <span className="t-sub">{r.memo}</span> : null}
                     </td>
                     <td className="t-num">{formatDate(r.date)}</td>
-                    <td>{ADJ_KIND[r.kind]}</td>
+                    <td>{tr(ADJ_KIND[r.kind])}</td>
                     <td>{whName.get(r.warehouseId) ?? ''}</td>
                     <td className="n t-num">{r.lineCount}</td>
                     <td>
                       <span className={`t-badge ${ADJ_STATUS[r.status].tone}`}>
-                        {ADJ_STATUS[r.status].text}
+                        {tr(ADJ_STATUS[r.status].text)}
                       </span>
                     </td>
                   </tr>

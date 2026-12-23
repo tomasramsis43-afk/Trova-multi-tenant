@@ -17,6 +17,7 @@ import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
 import { DocSearch, useDocSearch } from '../../../../components/doc-search';
+import { tr } from '../../../../lib/i18n';
 
 export default function CreditNotesPage() {
   const { access } = useSession();
@@ -33,11 +34,11 @@ export default function CreditNotesPage() {
   return (
     <>
       <div className="t-ph">
-        <h1>الإشعارات الدائنة</h1>
+        <h1>{tr('الإشعارات الدائنة')}</h1>
         {can(access, 'sales.invoices.create') ? (
           <div className="t-row t-push">
             <Link href="/sales/credit-notes/new" className="t-btn t-btn-primary">
-              إشعار جديد
+              {tr('إشعار جديد')}
             </Link>
           </div>
         ) : null}
@@ -50,30 +51,30 @@ export default function CreditNotesPage() {
             <Loading />
           )
         ) : older.rows.length === 0 ? (
-          <Empty title="لا توجد إشعارات دائنة" icon="info" />
+          <Empty title={tr('لا توجد إشعارات دائنة')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الرقم</th>
-                  <th>العميل</th>
-                  <th>التاريخ</th>
-                  <th>الفاتورة</th>
-                  <th className="n">الإجمالي</th>
-                  <th>الحالة</th>
+                  <th>{tr('الرقم')}</th>
+                  <th>{tr('العميل')}</th>
+                  <th>{tr('التاريخ')}</th>
+                  <th>{tr('الفاتورة')}</th>
+                  <th className="n">{tr('الإجمالي')}</th>
+                  <th>{tr('الحالة')}</th>
                 </tr>
               </thead>
               <tbody>
                 {older.rows.map((r) => (
                   <tr key={r.id}>
                     <td className="t-num">
-                      <Link href={`/sales/credit-notes/${r.id}`}>{r.number ?? 'مسودة'}</Link>
+                      <Link href={`/sales/credit-notes/${r.id}`}>{r.number ?? tr('مسودة')}</Link>
                     </td>
                     <td>{customerLabel(customers.byId.get(r.customerId))}</td>
                     <td className="t-num">{formatDate(r.date)}</td>
                     <td>
-                      <Link href={`/sales/invoices/${r.invoiceId}`}>عرض الفاتورة</Link>
+                      <Link href={`/sales/invoices/${r.invoiceId}`}>{tr('عرض الفاتورة')}</Link>
                     </td>
                     <td className="n t-num">
                       {money(r.total)}

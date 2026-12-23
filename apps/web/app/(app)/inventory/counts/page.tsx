@@ -20,6 +20,7 @@ import { formatDate } from '../../../../lib/format';
 import { today } from '../../../../lib/ledger';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { tr } from '../../../../lib/i18n';
 
 interface Row {
   id: string;
@@ -73,13 +74,13 @@ function StartDialog({ warehouses, onClose }: { warehouses: Warehouse[]; onClose
 
   return (
     <Dialog
-      title="بدء جرد"
+      title={tr('بدء جرد')}
       onClose={onClose}
       wide
       footer={
         <>
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-            إلغاء
+            {tr('إلغاء')}
           </button>
           <button
             type="submit"
@@ -87,7 +88,7 @@ function StartDialog({ warehouses, onClose }: { warehouses: Warehouse[]; onClose
             className="t-btn t-btn-primary"
             disabled={busy || !valid}
           >
-            بدء الجرد
+            {tr('بدء الجرد')}
           </button>
         </>
       }
@@ -95,11 +96,11 @@ function StartDialog({ warehouses, onClose }: { warehouses: Warehouse[]; onClose
       <form id="count-form" onSubmit={start} style={{ display: 'grid', gap: 12 }}>
         {(error ?? accounts.error) ? <Alert tone="bad" title={error ?? accounts.error!} /> : null}
         <SelectField
-          label="المستودع"
+          label={tr('المستودع')}
           value={warehouseId}
           onChange={(e) => setWarehouseId(e.target.value)}
         >
-          <option value="">اختر مستودعًا</option>
+          <option value="">{tr('اختر مستودعًا')}</option>
           {warehouses
             .filter((w) => w.isActive)
             .map((w) => (
@@ -109,17 +110,17 @@ function StartDialog({ warehouses, onClose }: { warehouses: Warehouse[]; onClose
             ))}
         </SelectField>
         <Field
-          label="تاريخ الجرد"
+          label={tr('تاريخ الجرد')}
           type="date"
           value={date}
           onChange={(e) => setDate(e.target.value)}
         />
         <SelectField
-          label="حساب فروق الجرد"
+          label={tr('حساب فروق الجرد')}
           value={accountId}
           onChange={(e) => setAccountId(e.target.value)}
         >
-          <option value="">اختر حسابًا</option>
+          <option value="">{tr('اختر حسابًا')}</option>
           {offsetChoices(accounts.data).map((a) => (
             <option key={a.id} value={a.id}>
               {a.code} {a.nameAr}
@@ -127,14 +128,14 @@ function StartDialog({ warehouses, onClose }: { warehouses: Warehouse[]; onClose
           ))}
         </SelectField>
         <Field
-          label="البيان"
+          label={tr('البيان')}
           value={memo}
           maxLength={500}
           onChange={(e) => setMemo(e.target.value)}
         />
         <label className="t-check">
           <input type="checkbox" checked={partial} onChange={(e) => setPartial(e.target.checked)} />
-          جرد جزئي لأصناف محددة
+          {tr('جرد جزئي لأصناف محددة')}
         </label>
         {partial ? (
           <>
@@ -150,7 +151,7 @@ function StartDialog({ warehouses, onClose }: { warehouses: Warehouse[]; onClose
                     key={id}
                     type="button"
                     className="t-btn t-btn-secondary t-btn-sm"
-                    aria-label={`إزالة ${i?.nameAr ?? id}`}
+                    aria-label={tr('إزالة {nameAr}', { nameAr: i?.nameAr ?? id })}
                     onClick={() => setPicked((p) => p.filter((x) => x !== id))}
                   >
                     {i ? itemLabel(i) : id} ×
@@ -176,13 +177,15 @@ export default function CountsPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>الجرد الفعلي</h1>
-          <p className="t-muted">{rows ? `${rows.length} جردًا` : ' '}</p>
+          <h1>{tr('الجرد الفعلي')}</h1>
+          <p className="t-muted">
+            {rows ? tr('{n} جردًا', { n: rows.length }, rows.length === 1 ? 'one' : undefined) : ' '}
+          </p>
         </div>
         {can(access, 'inventory.counts.manage') ? (
           <div className="t-row t-push">
             <button type="button" className="t-btn t-btn-primary" onClick={() => setStarting(true)}>
-              جرد جديد
+              {tr('جرد جديد')}
             </button>
           </div>
         ) : null}
@@ -194,15 +197,15 @@ export default function CountsPage() {
             <Loading />
           )
         ) : rows.length === 0 ? (
-          <Empty title="لا يوجد جرد بعد" icon="info" />
+          <Empty title={tr('لا يوجد جرد بعد')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>التاريخ</th>
-                  <th>المستودع</th>
-                  <th>الحالة</th>
+                  <th>{tr('التاريخ')}</th>
+                  <th>{tr('المستودع')}</th>
+                  <th>{tr('الحالة')}</th>
                   <th />
                 </tr>
               </thead>
@@ -215,12 +218,14 @@ export default function CountsPage() {
                     <td>{whName.get(r.warehouseId) ?? ''}</td>
                     <td>
                       <span className={`t-badge ${COUNT_STATUS[r.status].tone}`}>
-                        {COUNT_STATUS[r.status].text}
+                        {tr(COUNT_STATUS[r.status].text)}
                       </span>
                     </td>
                     <td>
                       {r.adjustmentId ? (
-                        <Link href={`/inventory/adjustments/${r.adjustmentId}`}>تسوية الفروق</Link>
+                        <Link href={`/inventory/adjustments/${r.adjustmentId}`}>
+                          {tr('تسوية الفروق')}
+                        </Link>
                       ) : null}
                     </td>
                   </tr>

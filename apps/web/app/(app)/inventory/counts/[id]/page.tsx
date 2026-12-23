@@ -23,6 +23,7 @@ import { api } from '../../../../../lib/api';
 import { formatAmount, formatDate } from '../../../../../lib/format';
 import { can } from '../../../../../lib/nav';
 import { useSession } from '../../../../../lib/session';
+import { tr } from '../../../../../lib/i18n';
 
 interface Count {
   id: string;
@@ -85,14 +86,14 @@ function FoundLot({ items, save }: { items: Item[]; save: (l: SendLine) => Promi
 
   return (
     <section className="t-panel">
-      <div className="t-panel-h">تشغيلة أو رقم تسلسلي غير مسجل</div>
+      <div className="t-panel-h">{tr('تشغيلة أو رقم تسلسلي غير مسجل')}</div>
       <form className="t-panel-b t-row" style={{ flexWrap: 'wrap' }} onSubmit={submit}>
         <SelectField
-          label="الصنف المتتبَّع"
+          label={tr('الصنف المتتبَّع')}
           value={itemId}
           onChange={(e) => setItemId(e.target.value)}
         >
-          <option value="">اختر صنفًا</option>
+          <option value="">{tr('اختر صنفًا')}</option>
           {items.map((i) => (
             <option key={i.id} value={i.id}>
               {itemLabel(i)}
@@ -100,21 +101,26 @@ function FoundLot({ items, save }: { items: Item[]; save: (l: SendLine) => Promi
           ))}
         </SelectField>
         <Field
-          label="رقم التشغيلة"
+          label={tr('رقم التشغيلة')}
           value={lotCode}
           maxLength={80}
           dir="ltr"
           onChange={(e) => setLotCode(e.target.value)}
         />
         <Field
-          label="الكمية المعدودة"
+          label={tr('الكمية المعدودة')}
           value={qty}
           dir="ltr"
           onChange={(e) => setQty(e.target.value)}
         />
-        <Field label="التكلفة" value={cost} dir="ltr" onChange={(e) => setCost(e.target.value)} />
+        <Field
+          label={tr('التكلفة')}
+          value={cost}
+          dir="ltr"
+          onChange={(e) => setCost(e.target.value)}
+        />
         <button type="submit" className="t-btn t-btn-secondary" disabled={!valid}>
-          إضافة للجرد
+          {tr('إضافة للجرد')}
         </button>
       </form>
     </section>
@@ -174,7 +180,11 @@ export default function CountPage() {
       compare(l.countedQty, l.bookQty) > 0 &&
       compare(l.unitCost, '0') === 0,
   ).length;
-  const freeWarning = `${free} سطرًا فيه زيادة بلا تكلفة، وستُضاف للمخزون بقيمة صفر. اكتب التكلفة واحفظ العدّ.`;
+  const freeWarning = tr(
+    '{free} سطرًا فيه زيادة بلا تكلفة، وستُضاف للمخزون بقيمة صفر. اكتب التكلفة واحفظ العدّ.',
+    { free },
+    free === 1 ? 'one' : undefined,
+  );
 
   async function send(lines: SendLine[]): Promise<boolean> {
     setBusy(true);
@@ -188,7 +198,7 @@ export default function CountPage() {
         });
       }
       await count.reload();
-      setNotice('حُفظت الكميات.');
+      setNotice(tr('حُفظت الكميات.'));
       return true;
     } catch (err) {
       setError(inventoryMessage(err));
@@ -210,8 +220,8 @@ export default function CountPage() {
       if (action === 'complete') {
         setNotice(
           r?.adjustmentId
-            ? 'انتهى الجرد، وأُنشئت مسودة تسوية بالفروق. راجعها ثم رحّلها.'
-            : 'انتهى الجرد ولا توجد فروق.',
+            ? tr('انتهى الجرد، وأُنشئت مسودة تسوية بالفروق. راجعها ثم رحّلها.')
+            : tr('انتهى الجرد ولا توجد فروق.'),
         );
       }
       await count.reload();
@@ -249,14 +259,16 @@ export default function CountPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>جرد {formatDate(c.date)}</h1>
+          <h1>
+            {tr('جرد')} {formatDate(c.date)}
+          </h1>
           <p className="t-muted">
             {warehouses.data?.find((w) => w.id === c.warehouseId)?.nameAr ?? ''}
             {c.memo ? ` · ${c.memo}` : ''}
           </p>
         </div>
         <div className="t-row t-push">
-          <span className={`t-badge ${st.tone}`}>{st.text}</span>
+          <span className={`t-badge ${st.tone}`}>{tr(st.text)}</span>
           {editable ? (
             <>
               <button
@@ -265,7 +277,7 @@ export default function CountPage() {
                 disabled={busy}
                 onClick={() => setAsking('cancel')}
               >
-                إلغاء الجرد
+                {tr('إلغاء الجرد')}
               </button>
               <button
                 type="button"
@@ -273,7 +285,7 @@ export default function CountPage() {
                 disabled={busy || dirty || uncounted > 0}
                 onClick={() => setAsking('complete')}
               >
-                إنهاء الجرد
+                {tr('إنهاء الجرد')}
               </button>
             </>
           ) : null}
@@ -283,11 +295,15 @@ export default function CountPage() {
       {notice ? <Alert tone="info" title={notice} /> : null}
       {c.adjustmentId ? (
         <p>
-          <Link href={`/inventory/adjustments/${c.adjustmentId}`}>عرض تسوية الفروق</Link>
+          <Link href={`/inventory/adjustments/${c.adjustmentId}`}>{tr('عرض تسوية الفروق')}</Link>
         </p>
       ) : null}
       {editable && uncounted > 0 ? (
-        <p className="t-muted">متبقٍ {uncounted} سطرًا بلا عدّ. أدخل 0 لما لم تجده.</p>
+        <p className="t-muted">
+          {uncounted === 1
+            ? tr('متبقٍ {uncounted} سطرًا بلا عدّ. أدخل 0 لما لم تجده.', { uncounted }, 'one')
+            : tr('متبقٍ {uncounted} سطرًا بلا عدّ. أدخل 0 لما لم تجده.', { uncounted })}
+        </p>
       ) : null}
       {editable && free > 0 ? <Alert tone="warn" title={freeWarning} /> : null}
       <section className="t-panel">
@@ -295,25 +311,25 @@ export default function CountPage() {
           <input
             className="t-input"
             style={{ flex: 1, minWidth: 200 }}
-            aria-label="تصفية الأسطر"
-            placeholder="الاسم أو الرمز أو الباركود"
+            aria-label={tr('تصفية الأسطر')}
+            placeholder={tr('الاسم أو الرمز أو الباركود')}
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           />
         </div>
         {c.lines.length === 0 ? (
-          <Empty title="لا توجد أرصدة دفترية في هذا الجرد" icon="info" />
+          <Empty title={tr('لا توجد أرصدة دفترية في هذا الجرد')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الصنف</th>
-                  <th className="n">الدفتري</th>
-                  <th className="n">المعدود</th>
-                  <th className="n">الفرق</th>
-                  <th className="n">التكلفة</th>
-                  {editable ? <th style={{ minWidth: 260 }}>إدخال العدّ</th> : null}
+                  <th>{tr('الصنف')}</th>
+                  <th className="n">{tr('الدفتري')}</th>
+                  <th className="n">{tr('المعدود')}</th>
+                  <th className="n">{tr('الفرق')}</th>
+                  <th className="n">{tr('التكلفة')}</th>
+                  {editable ? <th style={{ minWidth: 260 }}>{tr('إدخال العدّ')}</th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -343,18 +359,20 @@ export default function CountPage() {
                               style={{ width: 90 }}
                               dir="ltr"
                               inputMode="decimal"
-                              aria-label={`الكمية المعدودة ${label}`}
+                              aria-label={tr('الكمية المعدودة {label}', { label })}
                               value={e.qty}
                               onChange={(ev) => set(k, { qty: ev.target.value })}
                             />
                             <select
                               className="t-select"
-                              aria-label={`الوحدة ${label}`}
+                              aria-label={tr('الوحدة {label}', { label })}
                               value={e.unit}
                               onFocus={() => void loadUnits(l.itemId)}
                               onChange={(ev) => set(k, { unit: ev.target.value })}
                             >
-                              <option value="">{byId.get(l.itemId)?.baseUnit ?? 'الأساس'}</option>
+                              <option value="">
+                                {byId.get(l.itemId)?.baseUnit ?? tr('الأساس')}
+                              </option>
                               {(units[l.itemId] ?? []).map((u) => (
                                 <option key={u} value={u}>
                                   {u}
@@ -366,8 +384,8 @@ export default function CountPage() {
                               style={{ width: 90 }}
                               dir="ltr"
                               inputMode="decimal"
-                              placeholder="تكلفة"
-                              aria-label={`تكلفة الوحدة ${label}`}
+                              placeholder={tr('تكلفة')}
+                              aria-label={tr('تكلفة الوحدة {label}', { label })}
                               value={e.unitCost}
                               onChange={(ev) => set(k, { unitCost: ev.target.value })}
                             />
@@ -389,9 +407,9 @@ export default function CountPage() {
               disabled={busy || bad || pending.length === 0}
               onClick={() => void send(pending).then((ok) => ok && setEntries({}))}
             >
-              حفظ العدّ
+              {tr('حفظ العدّ')}
             </button>
-            {bad ? <span className="t-error">راجع الأرقام المدخلة.</span> : null}
+            {bad ? <span className="t-error">{tr('راجع الأرقام المدخلة.')}</span> : null}
           </div>
         ) : null}
       </section>
@@ -403,26 +421,26 @@ export default function CountPage() {
       ) : null}
       {asking === 'complete' ? (
         <Confirm
-          title="إنهاء الجرد"
-          action="تأكيد الإنهاء"
+          title={tr('إنهاء الجرد')}
+          action={tr('تأكيد الإنهاء')}
           busy={busy}
           onClose={() => setAsking(null)}
           onConfirm={() => void finish('complete')}
         >
-          سيُقفل الجرد وتُنشأ مسودة تسوية بالفروق. لا يمكن تعديل العدّ بعدها.
+          {tr('سيُقفل الجرد وتُنشأ مسودة تسوية بالفروق. لا يمكن تعديل العدّ بعدها.')}
           {free > 0 ? <span className="t-error">{freeWarning}</span> : null}
         </Confirm>
       ) : null}
       {asking === 'cancel' ? (
         <Confirm
-          title="إلغاء الجرد"
-          action="تأكيد الإلغاء"
+          title={tr('إلغاء الجرد')}
+          action={tr('تأكيد الإلغاء')}
           danger
           busy={busy}
           onClose={() => setAsking(null)}
           onConfirm={() => void finish('cancel')}
         >
-          سيُلغى الجرد وتُهمل الكميات المدخلة، ولا تتغير الأرصدة.
+          {tr('سيُلغى الجرد وتُهمل الكميات المدخلة، ولا تتغير الأرصدة.')}
         </Confirm>
       ) : null}
     </>

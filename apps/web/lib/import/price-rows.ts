@@ -1,6 +1,7 @@
 import { PRICE } from '../../components/sales/amounts';
 import { latin } from '../../components/sales/common';
 import { numberText, openTable } from './table';
+import { tr } from '../i18n';
 
 export class SheetError extends Error {}
 
@@ -26,8 +27,8 @@ export function priceRows(bytes: Uint8Array) {
   // A heading has words in the price column; a price written badly has digits and is reported.
   if (rows[0] && rows[0].unitPrice && !/\d/.test(rows[0].unitPrice)) rows.shift();
   const bad = rows.find((r) => !r.sku || !PRICE.test(r.unitPrice));
-  if (bad) throw new SheetError(`سطر ${bad.row}: رمز صنف ناقص أو سعر غير صحيح.`);
-  if (rows.length === 0) throw new SheetError('الملف لا يحتوي على أسعار.');
-  if (rows.length > 2000) throw new SheetError('أقصى عدد 2000 سطر في المرة.');
+  if (bad) throw new SheetError(tr('سطر {row}: رمز صنف ناقص أو سعر غير صحيح.', { row: bad.row }));
+  if (rows.length === 0) throw new SheetError(tr('الملف لا يحتوي على أسعار.'));
+  if (rows.length > 2000) throw new SheetError(tr('أقصى عدد 2000 سطر في المرة.'));
   return rows;
 }

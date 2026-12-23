@@ -19,10 +19,10 @@ export function salesMessage(err: unknown): string {
   const text = own ? tr(own) : messageFor(err);
   const d = err.details;
   const extra = [
-    ['owed', 'المستحق على العميل'],
-    ['open', 'المتبقي'],
-    ['remaining', 'المتاح للإرجاع'],
-    ['unallocated', 'غير الموزع'],
+    ['owed', tr('المستحق على العميل')],
+    ['open', tr('المتبقي')],
+    ['remaining', tr('المتاح للإرجاع')],
+    ['unallocated', tr('غير الموزع')],
   ]
     .filter(([k]) => typeof d[k!] === 'string')
     .map(([k, label]) => ` ${label}: ${String(d[k!])}`)
@@ -61,7 +61,7 @@ export function qtyText(v: string): string {
 export const packHint = (pack: DocLine['pack'], item: { baseUnit?: string } | undefined) =>
   pack ? (
     <span className="t-sub">
-      الكمية بوحدة {item?.baseUnit ?? 'الأساس'} · {pack.unit} = {pack.factor}
+      {tr('الكمية بوحدة')} {item?.baseUnit ?? tr('الأساس')} · {pack.unit} = {pack.factor}
     </span>
   ) : null;
 
@@ -146,7 +146,7 @@ export function ConfirmDialog({
       footer={
         <>
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-            تراجع
+            {tr('تراجع')}
           </button>
           <button
             type="button"
@@ -176,7 +176,7 @@ export const STATUS: Record<string, { text: string; tone: string }> = {
 
 export function StatusBadge({ status }: { status: string }) {
   const s = STATUS[status] ?? { text: status, tone: '' };
-  return <span className={`t-badge ${s.tone}`}>{s.text}</span>;
+  return <span className={`t-badge ${s.tone}`}>{tr(s.text)}</span>;
 }
 
 export function Segments<T extends string>({

@@ -4,6 +4,7 @@ import { add, compare, sub } from '@trova/money';
 import { formatDate } from '../../lib/format';
 import { exact, money, positive } from './common';
 import type { OpenInvoice } from './types';
+import { tr } from '../../lib/i18n';
 
 export type Picks = Record<string, string>;
 
@@ -50,16 +51,17 @@ export function AllocationTable({
   currency: string;
   onChange: (p: Picks) => void;
 }) {
-  if (open.length === 0) return <p className="t-muted">لا توجد فواتير مفتوحة لهذا المورد.</p>;
+  if (open.length === 0)
+    return <p className="t-muted">{tr('لا توجد فواتير مفتوحة لهذا المورد.')}</p>;
   return (
     <div className="t-tablewrap">
       <table className="t-table">
         <thead>
           <tr>
-            <th>الفاتورة</th>
-            <th>الاستحقاق</th>
-            <th className="n">المتبقي</th>
-            <th style={{ minWidth: 110 }}>المبلغ المسدد</th>
+            <th>{tr('الفاتورة')}</th>
+            <th>{tr('الاستحقاق')}</th>
+            <th className="n">{tr('المتبقي')}</th>
+            <th style={{ minWidth: 110 }}>{tr('المبلغ المسدد')}</th>
           </tr>
         </thead>
         <tbody>
@@ -73,7 +75,7 @@ export function AllocationTable({
                   className="t-input t-num"
                   inputMode="decimal"
                   dir="ltr"
-                  aria-label={`المبلغ المسدد للفاتورة ${i.number}`}
+                  aria-label={tr('المبلغ المسدد للفاتورة {number}', { number: i.number })}
                   value={picks[i.id] ?? ''}
                   onChange={(e) => onChange({ ...picks, [i.id]: e.target.value })}
                 />

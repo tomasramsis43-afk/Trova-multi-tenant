@@ -24,7 +24,7 @@ import {
   type Invoice,
   type Item,
 } from '../../../../../components/sales/data';
-import { foreignMoney, fxNote } from '../../../../../components/sales/fx';
+import { foreignMoney, fxNote, fxNoteAr } from '../../../../../components/sales/fx';
 import { A4Document } from '../../../../../components/print/a4-document';
 import { printed } from '../../../../../components/e-invoicing/data';
 import { EInvoicePanel } from '../../../../../components/e-invoicing/panel';
@@ -33,6 +33,7 @@ import { api } from '../../../../../lib/api';
 import { formatDate } from '../../../../../lib/format';
 import { can } from '../../../../../lib/nav';
 import { useSession } from '../../../../../lib/session';
+import { tr, trx } from '../../../../../lib/i18n';
 
 export default function CreditNotePage() {
   const { id } = useParams<{ id: string }>();
@@ -56,8 +57,8 @@ export default function CreditNotePage() {
         { method: 'POST' },
       );
       return r.status === 'posted'
-        ? `رُحّل الإشعار برقم ${r.number}.`
-        : 'أُرسل الإشعار للموافقة. يُرحَّل بعد اعتماده.';
+        ? tr('رُحّل الإشعار برقم {number}.', { number: r.number ?? '' })
+        : tr('أُرسل الإشعار للموافقة. يُرحَّل بعد اعتماده.');
     });
     setAsking(null);
     state.reload();
@@ -74,9 +75,10 @@ export default function CreditNotePage() {
   if (!state.data) return state.error ? <Alert tone="bad" title={state.error} /> : <Loading />;
   const { note, invoice } = state.data;
   const draft = note.status === 'draft';
-  const paper = printed(note.eInvoice, 'credit-note', 'إشعار دائن');
+  const paper = printed(note.eInvoice, 'credit-note', 'إشعار دائن'); // i18n-ignore
   const foreign = note.currency ?? null;
   const rate = fxNote(note, currency);
+  const paperRate = fxNoteAr(note, currency);
   // In the currency of the invoice it takes back from.
   const lines = foreign
     ? note.lines.map((l) => ({ ...l, net: l.fxNet!, tax: l.fxTax! }))
@@ -90,7 +92,11 @@ export default function CreditNotePage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>{note.number ? `إشعار دائن ${note.number}` : 'مسودة إشعار دائن'}</h1>
+          <h1>
+            {note.number
+              ? tr('إشعار دائن {number}', { number: note.number })
+              : tr('مسودة إشعار دائن')}
+          </h1>
           <p className="t-muted">
             {access.company.legalName} · {customerLabel(customers.byId.get(note.customerId))} ·{' '}
             {formatDate(note.date)}
@@ -101,7 +107,7 @@ export default function CreditNotePage() {
           {draft && can(access, 'sales.invoices.create') ? (
             <>
               <Link className="t-btn t-btn-secondary" href={`/sales/credit-notes/new?edit=${id}`}>
-                تعديل
+                {tr('تعديل')}
               </Link>
               <button
                 type="button"
@@ -109,7 +115,7 @@ export default function CreditNotePage() {
                 disabled={busy}
                 onClick={() => setAsking('delete')}
               >
-                حذف
+                {tr('حذف')}
               </button>
             </>
           ) : null}
@@ -120,34 +126,40 @@ export default function CreditNotePage() {
               disabled={busy}
               onClick={() => setAsking('post')}
             >
-              ترحيل
+              {tr('ترحيل', undefined, 'post')}
             </button>
           ) : null}
           <button type="button" className="t-btn t-btn-ghost" onClick={() => window.print()}>
-            طباعة
+            {tr('طباعة', undefined, 'action')}
           </button>
         </div>
       </div>
       <Messages error={error ?? state.error} notice={notice} />
       {note.status === 'pending_approval' ? (
-        <Alert tone="warn" title="الإشعار بانتظار الموافقة">
-          القرار من <Link href="/approvals">صندوق الموافقات</Link>.
+        <Alert tone="warn" title={tr('الإشعار بانتظار الموافقة')}>
+          {tr('القرار من')} <Link href="/approvals">{tr('صندوق الموافقات')}</Link>.
         </Alert>
       ) : null}
       {rate ? <Alert tone="info" title={rate} /> : null}
       <section className="t-panel">
         <div className="t-panel-h">
-          على <Link href={`/sales/invoices/${invoice.id}`}>الفاتورة {invoice.number}</Link> — السبب:{' '}
-          {note.reason}
+          {trx('على {invoice} — السبب: {reason}', {
+            invoice: (
+              <Link href={`/sales/invoices/${invoice.id}`}>
+                {tr('الفاتورة {number}', { number: invoice.number ?? '' })}
+              </Link>
+            ),
+            reason: note.reason,
+          })}
         </div>
         <div className="t-tablewrap">
           <table className="t-table">
             <thead>
               <tr>
-                <th>الصنف</th>
-                <th className="n">الكمية</th>
-                <th className="n">الصافي</th>
-                <th className="n">الضريبة</th>
+                <th>{tr('الصنف')}</th>
+                <th className="n">{tr('الكمية')}</th>
+                <th className="n">{tr('الصافي')}</th>
+                <th className="n">{tr('الضريبة')}</th>
               </tr>
             </thead>
             <tbody>
@@ -170,7 +182,7 @@ export default function CreditNotePage() {
               <tr>
                 <td colSpan={2}>
                   <b>
-                    الإجمالي {shown(totals.total)} {foreign ?? currency}
+                    {tr('الإجمالي')} {shown(totals.total)} {foreign ?? currency}
                   </b>
                 </td>
                 <td className="n t-num">{shown(totals.netTotal)}</td>
@@ -185,8 +197,8 @@ export default function CreditNotePage() {
         title={paper.title}
         qr={paper.qr}
         number={note.number ?? null}
-        warning={note.status === 'posted' ? paper.warning : 'مستند غير مرحّل — ليس إشعارًا دائنًا'}
-        dates={[['التاريخ', note.date]]}
+        warning={note.status === 'posted' ? paper.warning : 'مستند غير مرحّل — ليس إشعارًا دائنًا'} // i18n-ignore
+        dates={[['التاريخ', note.date]]} // i18n-ignore
         customer={customers.byId.get(note.customerId) ?? null}
         lines={lines.map((l) => {
           const sold = invoice.lines.find((x) => x.lineNo === l.invoiceLineNo);
@@ -203,30 +215,35 @@ export default function CreditNotePage() {
         })}
         totals={totals}
         currency={foreign ?? undefined}
-        notes={[`على الفاتورة ${invoice.number ?? ''} — السبب: ${note.reason}`, rate]}
+        notes={[
+          `على الفاتورة ${invoice.number ?? ''} — السبب: ${note.reason}`, // i18n-ignore
+          paperRate,
+        ]}
       />
       {asking === 'post' ? (
         <ConfirmDialog
-          title="ترحيل الإشعار"
-          confirm="تأكيد الترحيل"
+          title={tr('ترحيل الإشعار')}
+          confirm={tr('تأكيد الترحيل')}
           busy={busy}
           onClose={() => setAsking(null)}
           onConfirm={() => void post()}
         >
-          سيُخفَّض رصيد العميل بمبلغ {shown(totals.total)} {foreign ?? currency} وتعود البضاعة للمخزون.
-          لا يمكن التراجع بعد الترحيل.
+          {tr(
+            'سيُخفَّض رصيد العميل بمبلغ {amount} {currency} وتعود البضاعة للمخزون. لا يمكن التراجع بعد الترحيل.',
+            { amount: shown(totals.total), currency: foreign ?? currency },
+          )}
         </ConfirmDialog>
       ) : null}
       {asking === 'delete' ? (
         <ConfirmDialog
-          title="حذف المسودة"
-          confirm="حذف نهائيًا"
+          title={tr('حذف المسودة')}
+          confirm={tr('حذف نهائيًا')}
           danger
           busy={busy}
           onClose={() => setAsking(null)}
           onConfirm={() => void remove()}
         >
-          ستُحذف هذه المسودة ولا يمكن استرجاعها.
+          {tr('ستُحذف هذه المسودة ولا يمكن استرجاعها.')}
         </ConfirmDialog>
       ) : null}
     </>

@@ -8,11 +8,14 @@
 import type { Dictionary } from '../index';
 import { common } from './common';
 import { home } from './home';
+import { inventory } from './inventory';
 import { labels } from './labels';
 import { messages } from './messages';
 import { misc } from './misc';
 import { nav } from './nav';
 import { publicPages } from './public';
+import { purchases } from './purchases';
+import { sales } from './sales';
 import { shell } from './shell';
 
 /** Every area's sentences. Loaded as one chunk, only when English is chosen. */
@@ -25,6 +28,9 @@ const en: Dictionary = {
   ...publicPages,
   ...shell,
   ...misc,
+  ...sales,
+  ...purchases,
+  ...inventory,
   ...common,
 };
 

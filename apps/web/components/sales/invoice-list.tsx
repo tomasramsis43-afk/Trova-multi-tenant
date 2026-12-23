@@ -17,6 +17,7 @@ import { CUSTOMERS, customerLabel, findCustomer, useSearchList, type Customer } 
 import { InvoiceTable, type InvoiceRow, type View } from './invoice-table';
 import { PlainInvoiceList } from './plain-list';
 import { ReminderDialog, type Reminder } from './reminder-dialog';
+import { tr } from '../../lib/i18n';
 
 const VIEWS: [View, string][] = [
   ['unpaid', 'غير مسددة'],
@@ -122,18 +123,18 @@ export function InvoiceList() {
     <>
       <div className="t-ph t-invhead">
         <div>
-          <h1>{sums ? listHeadline(sums, currency) : 'فواتير المبيعات'}</h1>
+          <h1>{sums ? listHeadline(sums, currency) : tr('فواتير المبيعات')}</h1>
           {owing ? (
-            <p>العلامة في المنتصف هي موعد السداد. البرتقالي بعده، والأزرق ما زال قبله.</p>
+            <p>{tr('العلامة في المنتصف هي موعد السداد. البرتقالي بعده، والأزرق ما زال قبله.')}</p>
           ) : null}
         </div>
         {can(access, 'sales.invoices.create') ? (
           <Link href="/sales/invoices/new" className="t-btn t-btn-primary t-push">
-            فاتورة جديدة
+            {tr('فاتورة جديدة')}
           </Link>
         ) : null}
       </div>
-      <nav className="t-pills" aria-label="عرض الفواتير">
+      <nav className="t-pills" aria-label={tr('عرض الفواتير')}>
         {pills.map(([v, text]) => (
           <Link
             key={v}
@@ -151,36 +152,38 @@ export function InvoiceList() {
             aria-current={v === view ? 'page' : undefined}
             scroll={false}
           >
-            {text}
+            {tr(text)}
             {sums && (v === 'unpaid' || v === 'overdue') ? ` ${sums.counts[v]}` : ''}
           </Link>
         ))}
       </nav>
       {customerId ? (
         <p className="t-row">
-          <span>العميل: {customers.byId.get(customerId)?.nameAr ?? 'العميل المحدد'}</span>
+          <span>
+            {tr('العميل:')} {customers.byId.get(customerId)?.nameAr ?? tr('العميل المحدد')}
+          </span>
           <button
             type="button"
             className="t-btn t-btn-ghost t-btn-sm"
             onClick={() => pickCustomer('')}
           >
-            إلغاء تصفية العميل
+            {tr('إلغاء تصفية العميل')}
           </button>
         </p>
       ) : null}
       <details className="t-filters">
-        <summary>{filtered ? 'تصفية وبحث (مفعّلة)' : 'تصفية وبحث'}</summary>
+        <summary>{filtered ? tr('تصفية وبحث (مفعّلة)') : tr('تصفية وبحث')}</summary>
         <div className="t-panel">
           <div className="t-panel-h t-row">
             <select
               className="t-select"
-              aria-label="تصفية بالعميل"
+              aria-label={tr('تصفية بالعميل')}
               value={customerId}
               onChange={(e) => pickCustomer(e.target.value)}
             >
-              <option value="">كل العملاء</option>
+              <option value="">{tr('كل العملاء')}</option>
               {customerId && !customers.byId.has(customerId) ? (
-                <option value={customerId}>العميل المحدد</option>
+                <option value={customerId}>{tr('العميل المحدد')}</option>
               ) : null}
               {customers.rows.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -193,13 +196,13 @@ export function InvoiceList() {
         </div>
       </details>
       <Messages error={list.error ?? summary.error} />
-      <section className="t-panel t-invpanel" aria-label="الفواتير">
+      <section className="t-panel t-invpanel" aria-label={tr('الفواتير')}>
         {!rows ? (
           list.error ? null : (
             <Loading />
           )
         ) : rows.length === 0 ? (
-          <Empty title={filtered ? 'لا توجد فواتير مطابقة' : EMPTY[view]} icon="info" />
+          <Empty title={filtered ? tr('لا توجد فواتير مطابقة') : tr(EMPTY[view])} icon="info" />
         ) : (
           <InvoiceTable rows={rows} view={view} today={today} onRemind={setReminder} />
         )}
