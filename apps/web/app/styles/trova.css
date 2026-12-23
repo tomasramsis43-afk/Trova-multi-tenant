@@ -1986,3 +1986,905 @@ html:has(.t-cmdzone) {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
+
+/* ---------- CRM: open opportunities as tracks ---------- */
+.t-app .t-ph p.t-leads-sum {
+  font-size: var(--fs-16);
+  margin-top: 6px;
+}
+.t-tracks {
+  --track-grid: minmax(170px, 250px) minmax(0, 1fr) minmax(110px, 190px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.t-tracks ul {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.t-track-head,
+.t-track {
+  display: grid;
+  grid-template-columns: var(--track-grid);
+  column-gap: var(--s8);
+  align-items: center;
+  padding-inline: var(--s6);
+}
+.t-track-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--bg);
+  color: var(--muted);
+}
+.t-track-head .t-track-cell {
+  grid-column: 2;
+}
+.t-track-head .t-way {
+  height: 28px;
+}
+.t-way-label {
+  position: absolute;
+  width: var(--label);
+  margin-inline-start: calc(var(--label) / -2);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+.t-track {
+  padding-block: var(--s3);
+  border-radius: 20px;
+  background: var(--surface);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
+}
+.t-track-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.t-app .t-track-who a {
+  color: var(--text);
+  font-size: var(--fs-16);
+  font-weight: 600;
+}
+.t-track-cell {
+  min-width: 0;
+  padding-inline: 44px;
+}
+.t-track-next {
+  text-align: end;
+  color: var(--muted);
+}
+.t-track-next[data-due='late'],
+.t-track-next[data-due='today'] {
+  color: var(--warn);
+  font-weight: 600;
+}
+.t-app .t-track-error {
+  grid-column: 1 / -1;
+  color: var(--bad);
+}
+.t-way {
+  --line: var(--series-1);
+  position: relative;
+  height: 44px;
+}
+.t-way[data-named] {
+  height: 62px;
+}
+.t-track[data-waiting] .t-way {
+  --line: var(--series-2);
+}
+.t-way-base,
+.t-way-done {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 22px;
+  border-radius: var(--r-pill);
+}
+.t-way-base {
+  width: 100%;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--border-strong);
+}
+.t-way-done {
+  z-index: 1;
+  pointer-events: none;
+  background: var(--line);
+}
+.t-app .t-way-dot {
+  position: absolute;
+  top: 8px;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  margin-inline-start: -14px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+}
+.t-app :is(button, a).t-way-dot {
+  cursor: pointer;
+}
+.t-way-dot::before {
+  content: '';
+  position: absolute;
+  inset: 9px;
+  border-radius: 50%;
+  background: var(--control);
+}
+.t-app :is(button, a).t-way-dot:hover::before {
+  inset: 6px;
+  background: var(--line);
+}
+.t-way-ring {
+  position: absolute;
+  z-index: 2;
+  top: 9px;
+  width: 26px;
+  height: 26px;
+  margin-inline-start: -13px;
+  border: 6px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+}
+.t-way-ring[role='slider'] {
+  cursor: grab;
+  touch-action: none;
+}
+.t-way[data-dragging] .t-way-ring {
+  cursor: grabbing;
+}
+.t-way-ring[data-preview] {
+  border-style: double;
+}
+.t-way-done,
+.t-way-ring,
+.t-way-now {
+  transition:
+    width var(--dur) var(--ease),
+    inset-inline-start var(--dur) var(--ease);
+}
+.t-way-now {
+  position: absolute;
+  top: 40px;
+  width: 120px;
+  margin-inline-start: -60px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: center;
+  font-size: var(--fs-12);
+  color: var(--muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-way-done,
+  .t-way-ring,
+  .t-way-now {
+    transition: none;
+  }
+}
+/* Too narrow for three columns: the track takes a line of its own. */
+@media (min-width: 721px) and (max-width: 1000px) {
+  .t-track {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .t-track .t-track-cell {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .t-track .t-track-next {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .t-track-head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .t-track-head .t-track-cell {
+    grid-column: 1;
+  }
+}
+@media (max-width: 720px) {
+  .t-track {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--s2);
+    padding: var(--s4);
+    contain-intrinsic-size: auto 220px;
+  }
+  .t-track-cell {
+    padding-inline: var(--s2);
+  }
+  .t-track-next {
+    text-align: start;
+  }
+  .t-way.is-compact {
+    height: 26px;
+  }
+  .is-compact .t-way-base,
+  .is-compact .t-way-done {
+    top: 13px;
+  }
+  .t-app .is-compact .t-way-dot {
+    top: -1px;
+  }
+  .is-compact .t-way-dot::before {
+    inset: 10px;
+  }
+  .is-compact .t-way-ring {
+    top: 4px;
+    width: 18px;
+    height: 18px;
+    margin-inline-start: -9px;
+    border-width: 4px;
+  }
+  .t-track-pick {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+  }
+  .t-track-pick .t-select {
+    flex: 1;
+    min-height: 44px;
+  }
+}
+
+/* ---------- Sales invoices: list and one invoice ---------- */
+.t-invhead {
+  align-items: center;
+}
+.t-invhead > div {
+  flex: 1 1 360px;
+}
+.t-app .t-invhead p {
+  font-size: var(--fs-16);
+}
+.t-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.t-app .t-pills a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--s5);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+.t-app .t-pills a[aria-current='page'] {
+  border-color: var(--accent-fill);
+  background: var(--accent-fill);
+  color: var(--on-fill);
+}
+.t-filters {
+  margin-block: calc(-1 * var(--s2));
+}
+.t-filters summary {
+  width: fit-content;
+  padding-block: var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-13);
+  cursor: pointer;
+}
+.t-filters > .t-panel {
+  margin-top: var(--s2);
+}
+.t-filters .t-panel-h:last-child {
+  border-bottom: 0;
+}
+.t-table.t-invlist td {
+  height: calc(var(--row-h) + 18px);
+  font-size: calc(var(--cell-fs) + 1px);
+}
+.t-invlist td.c-name a {
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: none;
+}
+.t-invlist td.c-name a:hover {
+  text-decoration: underline;
+}
+.t-invlist td.c-number {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.t-invlist td.c-date,
+.t-invlist td.c-duedate,
+.t-invlist td.c-due {
+  white-space: nowrap;
+}
+.t-invlist td.c-open {
+  font-weight: 700;
+}
+/* Amounts run left to right, so their «start» is the side the headings end on. */
+.t-app .t-invlist td.n.t-num,
+.t-app .t-inv-paper .t-table td.n.t-num {
+  text-align: start;
+}
+/* A narrow window drops what the words beside it already say. */
+@media (min-width: 761px) and (max-width: 940px) {
+  .t-invlist .c-rail,
+  .t-invlist .c-number {
+    display: none;
+  }
+}
+.t-invlist td.c-due.is-late {
+  color: var(--warn);
+  font-weight: 700;
+}
+.t-invlist th.c-rail,
+.t-invlist td.c-rail {
+  width: 18%;
+  min-width: 110px;
+}
+.t-rail {
+  position: relative;
+  display: block;
+  height: 24px;
+  max-width: 180px;
+}
+.t-rail::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: 11px;
+  height: 2px;
+  background: var(--border-strong);
+}
+.t-rail i {
+  position: absolute;
+  top: 9px;
+  height: 6px;
+  border-radius: 3px;
+}
+/* Time runs right to left: late is to the right of the tick. */
+.t-rail i.is-late {
+  left: 50%;
+  background: var(--series-2);
+}
+.t-rail i.is-ahead {
+  right: 50%;
+  background: var(--series-1);
+}
+.t-rail b {
+  position: absolute;
+  top: 1px;
+  left: calc(50% - 1px);
+  width: 2px;
+  height: 22px;
+  background: var(--text);
+}
+.t-app textarea.t-remind-text {
+  width: 100%;
+  height: auto;
+  padding-block: var(--s2);
+  resize: vertical;
+}
+
+.t-inv {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 290px;
+  grid-template-rows: auto auto auto 1fr;
+  grid-template-areas:
+    'head side'
+    'paper side'
+    'more side'
+    '. side';
+  column-gap: var(--s6);
+  align-items: start;
+}
+.t-inv.has-journey {
+  grid-template-areas:
+    'journey journey'
+    'head side'
+    'paper side'
+    'more side';
+  grid-template-rows: auto auto auto auto;
+}
+.t-inv-head {
+  grid-area: head;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: var(--s6) var(--s8) var(--s2);
+  border-radius: var(--r-xs) var(--r-xs) 0 0;
+  background: var(--surface);
+}
+.t-inv-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--s4);
+}
+.t-app .t-inv-title p {
+  margin-block: 2px var(--s2);
+  color: var(--muted);
+}
+.t-inv-sum {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  margin-inline-start: auto;
+}
+.t-inv-sum strong {
+  font-family: var(--font-head);
+  font-size: var(--fs-36);
+  line-height: 1.3;
+}
+.t-inv-sum strong .t-num {
+  font-family: var(--font-head);
+}
+.t-inv-sum small {
+  font-size: var(--fs-18);
+}
+.t-inv-late {
+  color: var(--warn);
+}
+.t-app .t-inv-back {
+  display: none;
+}
+.t-inv-paper {
+  grid-area: paper;
+  min-width: 0;
+  padding: 0 var(--s4) var(--s4);
+  border-radius: 0 0 var(--r-xl) var(--r-xl);
+  background: var(--surface);
+}
+.t-inv-paper .t-panel {
+  border-radius: 0;
+}
+.t-inv-paper .t-panel > .t-tablewrap {
+  padding-inline: var(--s4);
+}
+.t-inv-paper .t-panel-b {
+  font-size: var(--fs-13);
+}
+.t-inv-paper .t-table tfoot td {
+  height: 34px;
+  background: transparent;
+  border-top: 0;
+  font-weight: 400;
+}
+.t-inv-paper .t-table tfoot tr:last-child td {
+  font-size: var(--fs-18);
+}
+.t-inv-paper .t-panel-f {
+  border-radius: var(--r-lg);
+}
+.t-inv-more {
+  grid-area: more;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  min-width: 0;
+  margin-top: var(--s4);
+}
+.t-inv-more:empty {
+  display: none;
+}
+.t-inv-side {
+  grid-area: side;
+  position: sticky;
+  top: var(--s4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+.t-next {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s6);
+  border: 1px solid var(--bar-edge);
+  border-radius: var(--r-xl);
+  background: var(--bar-bg);
+  color: var(--bar-text);
+}
+.t-app .t-next h2 {
+  font-size: var(--fs-18);
+}
+.t-next p {
+  color: var(--bar-muted);
+}
+.t-app .t-next p a {
+  color: var(--bar-text);
+}
+.t-next :focus-visible {
+  outline-color: var(--bar-ring);
+}
+.t-next .t-btn {
+  min-height: 48px;
+}
+.t-app .t-next .t-btn.is-main {
+  background: var(--bar-btn);
+  color: var(--bar-btn-text);
+}
+.t-app .t-next .t-btn.is-second {
+  border-color: var(--bar-muted);
+  background: transparent;
+  color: var(--bar-text);
+}
+.t-app .t-next .t-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.t-inv-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.t-inv-tools .t-btn {
+  flex: 1 1 120px;
+}
+
+/* The journey: a strip of dots, and a column beside the paper on wide screens. */
+.t-journey {
+  grid-area: journey;
+  min-width: 0;
+  margin-bottom: var(--s5);
+}
+.t-app .t-journey h2 {
+  margin-bottom: var(--s4);
+  font-size: var(--fs-18);
+}
+.t-journey ol {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.t-journey li {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+/* The line from each dot to the next. */
+.t-journey li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  inset-inline-start: 50%;
+  width: 100%;
+  height: 2px;
+  background: var(--border-strong);
+}
+.t-journey-dot {
+  position: relative;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--series-1);
+}
+.t-journey li.is-current .t-journey-dot {
+  border: 7px solid var(--text);
+  background: var(--surface);
+}
+.t-journey li.is-todo .t-journey-dot {
+  border: 2px dashed var(--muted);
+  background: var(--bg);
+}
+.t-journey b {
+  display: block;
+  font-size: var(--fs-16);
+}
+.t-app .t-journey b a {
+  color: var(--text);
+}
+.t-journey-note {
+  display: block;
+  font-size: var(--fs-13);
+  color: var(--muted);
+}
+.t-app .t-journey-short {
+  display: none;
+}
+
+@media (min-width: 1200px) {
+  .t-inv.has-journey {
+    grid-template-columns: 220px minmax(0, 1fr) 290px;
+    grid-template-rows: auto auto auto 1fr;
+    grid-template-areas:
+      'journey head side'
+      'journey paper side'
+      'journey more side'
+      'journey . side';
+  }
+  .t-journey {
+    margin-bottom: 0;
+  }
+  .t-journey ol {
+    flex-direction: column;
+  }
+  .t-journey li {
+    flex: none;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: var(--s4);
+    min-height: 88px;
+    text-align: start;
+  }
+  .t-journey li:not(:last-child)::before {
+    top: 24px;
+    bottom: 0;
+    inset-inline-start: 11px;
+    width: 2px;
+    height: auto;
+  }
+  .t-journey li > div {
+    padding-bottom: var(--s4);
+  }
+}
+
+@media (max-width: 940px) {
+  .t-inv,
+  .t-inv.has-journey {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas:
+      'journey'
+      'head'
+      'paper'
+      'side'
+      'more';
+  }
+  .t-inv:not(.has-journey) {
+    grid-template-areas:
+      'head'
+      'paper'
+      'side'
+      'more';
+  }
+  .t-inv-side {
+    position: static;
+    margin-top: var(--s4);
+  }
+}
+
+@media (max-width: 760px) {
+  .t-inv.has-journey {
+    grid-template-areas:
+      'head'
+      'journey'
+      'paper'
+      'side'
+      'more';
+  }
+  .t-inv-head {
+    padding: 0;
+    background: transparent;
+  }
+  .t-app .t-inv-back {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    min-height: 44px;
+    color: var(--text);
+  }
+  .t-inv-title {
+    flex-direction: column;
+    gap: var(--s2);
+  }
+  .t-inv-sum {
+    align-items: flex-start;
+    margin-inline-start: 0;
+  }
+  .t-journey {
+    margin: var(--s5) 0 0;
+  }
+  .t-app .t-journey h2,
+  .t-app .t-journey-long,
+  .t-journey-note {
+    display: none;
+  }
+  .t-app .t-journey-short {
+    display: inline;
+  }
+  .t-journey b {
+    font-size: var(--fs-12);
+    font-weight: 500;
+  }
+  .t-journey li.is-current b {
+    font-weight: 700;
+  }
+  /* A link in the strip still takes a finger. */
+  .t-journey b a {
+    display: inline-block;
+    min-width: 44px;
+    min-height: 24px;
+  }
+  .t-inv-paper {
+    margin-top: var(--s5);
+    padding: var(--s2) 0;
+    border-radius: var(--r-xs) var(--r-xs) var(--r-xl) var(--r-xl);
+  }
+  /* Each line is a card: name and net, then quantity and price. */
+  .t-inv-paper .t-lines,
+  .t-inv-paper .t-lines :is(tbody, tfoot) {
+    display: block;
+  }
+  .t-inv-paper .t-lines thead {
+    display: none;
+  }
+  .t-inv-paper .t-lines tbody tr {
+    display: grid;
+    grid-template-columns: auto auto 1fr auto;
+    grid-template-areas:
+      'item item item net'
+      'qty price disc net';
+    column-gap: var(--s2);
+    padding-block: var(--s2);
+    border-bottom: 1px solid var(--border-strong);
+  }
+  .t-inv-paper .t-lines tbody td {
+    height: auto;
+    padding: 0;
+    border: 0;
+    text-align: start;
+  }
+  .t-inv-paper .t-lines .c-no,
+  .t-inv-paper .t-lines .c-tax {
+    display: none;
+  }
+  .t-inv-paper .t-lines .c-item {
+    grid-area: item;
+  }
+  .t-inv-paper .t-lines .c-qty {
+    grid-area: qty;
+    color: var(--muted);
+  }
+  .t-inv-paper .t-lines .c-price {
+    grid-area: price;
+    color: var(--muted);
+  }
+  .t-inv-paper .t-lines .c-price::after {
+    content: ' ×';
+  }
+  .t-inv-paper .t-lines .c-discount {
+    grid-area: disc;
+    color: var(--muted);
+  }
+  .t-inv-paper .t-lines .c-discount:not(:empty)::after {
+    content: ' خصم';
+  }
+  .t-inv-paper .t-lines .c-net {
+    grid-area: net;
+  }
+  .t-inv-paper .t-lines tfoot tr {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--s3);
+  }
+  .t-inv-paper .t-lines tfoot td {
+    display: block;
+    height: auto;
+    padding: var(--s1) 0;
+  }
+  /* The two buttons sit under the lines, without the dark card around them. */
+  .t-next.is-collect {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: var(--s2);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+  }
+  .t-next.is-collect :is(h2, p) {
+    display: none;
+  }
+  .t-app .t-next.is-collect .t-btn.is-main {
+    background: var(--accent);
+    color: var(--surface);
+  }
+  .t-app .t-next.is-collect .t-btn.is-second {
+    border-color: var(--text);
+    color: var(--text);
+  }
+
+  /* The list: one card for each invoice. */
+  .t-app .t-panel.t-invpanel {
+    background: transparent;
+  }
+  .t-invpanel > .t-empty {
+    background: var(--surface);
+    border-radius: var(--r-xl);
+  }
+  .t-invpanel > .t-tablewrap {
+    padding: 0;
+  }
+  .t-invlist,
+  .t-invlist tbody {
+    display: block;
+  }
+  .t-invlist thead {
+    display: none;
+  }
+  .t-invlist tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'name open'
+      'due action';
+    align-items: center;
+    gap: var(--s1) var(--s3);
+    margin-bottom: var(--s2);
+    padding: var(--s3) var(--s4);
+    border-radius: var(--r-xl);
+    background: var(--surface);
+  }
+  .t-table.t-invlist td {
+    display: none;
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .t-table.t-invlist td:is(.c-name, .c-open, .c-due, .c-action, .c-status, .c-date) {
+    display: block;
+  }
+  .t-table.t-invlist.is-owing td.c-date {
+    display: none;
+  }
+  .t-invlist .c-name {
+    grid-area: name;
+  }
+  .t-invlist .c-open {
+    grid-area: open;
+    text-align: end;
+  }
+  .t-invlist .c-due {
+    grid-area: due;
+  }
+  .t-invlist .c-action {
+    grid-area: action;
+  }
+  /* Views without an amount left: customer and total, then date and status. */
+  .t-table.t-invlist:not(.is-owing) td.c-total {
+    display: block;
+    grid-area: open;
+  }
+  .t-invlist:not(.is-owing) .c-open {
+    display: none !important;
+  }
+  .t-invlist:not(.is-owing) .c-date {
+    grid-area: due;
+    color: var(--muted);
+  }
+  .t-invlist:not(.is-owing) .c-status {
+    grid-area: action;
+    text-align: end;
+  }
+  .t-table.t-invlist:not(.is-owing) td.c-due {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .t-inv-paper .t-panel-b {
+    gap: var(--s2) var(--s6);
+  }
+  .t-inv-paper .t-panel-b .t-push {
+    margin-inline-start: 0;
+  }
+}

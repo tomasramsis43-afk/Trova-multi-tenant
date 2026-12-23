@@ -524,11 +524,13 @@ describe('everything that did not opt in', () => {
       [
         'scoped InventoryController.warehouses',
         'scoped SalesInvoicesController.create',
+        'scoped SalesInvoicesController.journey',
         'scoped SalesInvoicesController.list',
         'scoped SalesInvoicesController.one',
         'scoped SalesInvoicesController.post',
         'scoped SalesInvoicesController.remove',
         'scoped SalesInvoicesController.replace',
+        'scoped SalesInvoicesController.summary',
         'shared PriceListsController.forCustomer',
         'shared SalesMasterController.printHeader',
         'shared SalesMasterController.taxCodes',
