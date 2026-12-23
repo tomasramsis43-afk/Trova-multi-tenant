@@ -1,0 +1,125 @@
+'use client';
+
+import { useState } from 'react';
+import {
+  useMay,
+  useSave,
+  type PayrollAccounts,
+  type PayrollSettings,
+} from '../../../../components/hr/data';
+import {
+  AccountOptions,
+  grid,
+  loadAccounts,
+  Pending,
+  useLoad,
+} from '../../../../components/purchases/common';
+import { Alert, SelectField } from '../../../../components/ui';
+import { api } from '../../../../lib/api';
+import { PAYROLL_WORDING } from '../../../../lib/messages/hr';
+
+const PATH = '/v1/payroll/settings';
+const FIELDS: [keyof PayrollAccounts, string, string][] = [
+  ['salaryExpenseId', 'مصروف الرواتب', 'expense'],
+  ['insuranceExpenseId', 'مصروف التأمينات (حصة الشركة)', 'expense'],
+  ['endOfServiceExpenseId', 'مصروف مكافأة نهاية الخدمة', 'expense'],
+  ['salariesPayableId', 'رواتب مستحقة للموظفين', 'liability'],
+  ['insurancePayableId', 'تأمينات مستحقة', 'liability'],
+  ['taxPayableId', 'ضريبة مرتبات مستحقة', 'liability'],
+  ['advancesId', 'سلف الموظفين', 'asset'],
+];
+
+export default function PayrollSettingsPage() {
+  const may = useMay();
+  const manage = may('payroll.settings.manage');
+  const settings = useLoad(() => api<PayrollSettings>(PATH), '', PAYROLL_WORDING);
+  const accounts = useLoad(loadAccounts, '', PAYROLL_WORDING);
+  const [changed, setChanged] = useState<Partial<PayrollAccounts>>({});
+  const [notice, setNotice] = useState<string | null>(null);
+  const { busy, error, save } = useSave();
+
+  if (!settings.data || !accounts.data) {
+    return (
+      <Pending
+        error={settings.error ?? accounts.error}
+        retry={() => {
+          settings.reload();
+          accounts.reload();
+        }}
+      />
+    );
+  }
+  const egypt = settings.data.country === 'EG';
+  const fields = FIELDS.filter(([key]) => key !== 'taxPayableId' || egypt);
+  const value = (key: keyof PayrollAccounts) => changed[key] ?? settings.data![key] ?? '';
+  const valid = fields.every(([key]) => value(key));
+  // The starting chart had no such account before this app: older companies add one.
+  const noTax = egypt && !settings.data.taxPayableId;
+
+  return (
+    <>
+      <div className="t-ph">
+        <div>
+          <h1>حسابات الرواتب</h1>
+          <p className="t-muted">الحسابات التي يُرحَّل عليها كل مسير وكل سلفة.</p>
+        </div>
+      </div>
+      {error ? <Alert tone="bad" title={error} /> : null}
+      {notice ? <Alert tone="info" title={notice} /> : null}
+      {!settings.data.saved ? (
+        <Alert tone="warn" title="هذه حسابات مقترحة. راجعها مع محاسبك ثم احفظها." />
+      ) : null}
+      {noTax ? (
+        <Alert tone="warn" title="اختر حساب ضريبة المرتبات المستحقة.">
+          إن لم يكن موجودًا فأضف حساب خصوم باسم «ضريبة المرتبات المستحقة» من دليل الحسابات.
+        </Alert>
+      ) : null}
+      <section className="t-panel">
+        <div
+          className="t-panel-b"
+          // Account names are long: wider cells than the usual form grid.
+          style={{ ...grid, gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}
+        >
+          {fields.map(([key, label, type]) => (
+            <SelectField
+              key={key}
+              label={label}
+              value={value(key)}
+              disabled={!manage}
+              onChange={(e) => setChanged((c) => ({ ...c, [key]: e.target.value }))}
+            >
+              <AccountOptions accounts={accounts.data!} types={[type]} />
+            </SelectField>
+          ))}
+        </div>
+        {manage ? (
+          <div className="t-panel-f">
+            <button
+              type="button"
+              className="t-btn t-btn-primary"
+              disabled={busy || !valid}
+              onClick={() => {
+                setNotice(null);
+                void save(async () => {
+                  await api(PATH, {
+                    method: 'PUT',
+                    body: Object.fromEntries(
+                      FIELDS.map(([key]) => [
+                        key,
+                        (egypt || key !== 'taxPayableId') && value(key) ? value(key) : null,
+                      ]),
+                    ),
+                  });
+                  setNotice('حُفظت حسابات الرواتب.');
+                  settings.reload();
+                });
+              }}
+            >
+              حفظ
+            </button>
+          </div>
+        ) : null}
+      </section>
+    </>
+  );
+}

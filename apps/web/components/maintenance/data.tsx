@@ -1,0 +1,308 @@
+'use client';
+
+import Link from 'next/link';
+import { useId, useState, type TextareaHTMLAttributes } from 'react';
+import { ApiError } from '../../lib/api';
+import { formatDate } from '../../lib/format';
+import { MAINTENANCE_ERRORS } from '../../lib/messages/maintenance';
+import { can } from '../../lib/nav';
+import { useSession } from '../../lib/session';
+import { formatQty } from '../inventory/common';
+import { errorText, money, StatusBadge } from '../purchases/common';
+import { Alert } from '../ui';
+import type { Unit } from './format';
+
+export const MNT = '/v1/maintenance';
+
+export type OrderStatus = 'open' | 'in_progress' | 'done' | 'cancelled';
+
+export const ORDER_STATUS: Record<OrderStatus, { text: string; tone: string }> = {
+  open: { text: 'مفتوح', tone: '' },
+  in_progress: { text: 'قيد التنفيذ', tone: 'is-info' },
+  done: { text: 'منتهٍ', tone: 'is-ok' },
+  cancelled: { text: 'ملغى', tone: 'is-bad' },
+};
+
+export const isOpen = (status: OrderStatus) => status === 'open' || status === 'in_progress';
+
+export type Person = { userId: string; email: string } | null;
+export interface EquipmentRef {
+  id: string;
+  code: string;
+  name: string;
+}
+export interface Options {
+  equipment: (EquipmentRef & {
+    location: string | null;
+    branchId: string;
+    isDown: boolean;
+  })[];
+  people: { userId: string; email: string }[];
+  branches: { id: string; name: string }[];
+  warehouses: { id: string; name: string }[];
+  canUseParts: boolean;
+  categories: string[];
+}
+export interface EquipmentRow extends EquipmentRef {
+  category: string | null;
+  location: string | null;
+  branch: { id: string; name: string };
+  isActive: boolean;
+  isDown: boolean;
+  openOrders: number;
+  nextDue: string | null;
+}
+export interface Plan {
+  id: string;
+  equipment: EquipmentRef;
+  title: string;
+  instructions: string | null;
+  every: number;
+  unit: Unit;
+  startsOn: string;
+  nextDue: string;
+  leadDays: number;
+  fromCompletion: boolean;
+  assignee: Person;
+  isActive: boolean;
+  lastDoneOn: string | null;
+  openOrderId: string | null;
+}
+export interface Equipment extends EquipmentRow {
+  manufacturer: string | null;
+  model: string | null;
+  serialNo: string | null;
+  purchasedOn: string | null;
+  warrantyUntil: string | null;
+  asset: EquipmentRef | null;
+  responsible: Person;
+  notes: string | null;
+  plans: Plan[];
+  totals: {
+    orders: number;
+    breakdowns: number;
+    downtimeHours: string;
+    partsCost: string | null;
+    labourCost: string | null;
+    externalCost: string | null;
+    totalCost: string | null;
+  };
+}
+export interface OrderRow {
+  id: string;
+  number: string;
+  kind: 'corrective' | 'preventive';
+  status: OrderStatus;
+  title: string;
+  urgent: boolean;
+  equipment: EquipmentRef;
+  assignee: Person;
+  dueDate: string | null;
+  overdue: boolean;
+  isDown: boolean;
+  createdAt: string;
+  finishedOn: string | null;
+  totalCost: string | null;
+}
+export interface PartIssue {
+  id: string;
+  date: string;
+  warehouse: { id: string; name: string };
+  cost: string | null;
+  returnedOn: string | null;
+  returnReason: string | null;
+  lines: {
+    itemId: string;
+    sku: string;
+    nameAr: string;
+    baseUnit: string;
+    qty: string;
+    lotCode: string | null;
+    cost: string | null;
+  }[];
+  entries: { id: string; number: string | null }[];
+}
+export interface Order extends OrderRow {
+  description: string | null;
+  branch: { id: string; name: string };
+  plan: { id: string; title: string } | null;
+  planDue: string | null;
+  reportedBy: Person;
+  downFrom: string | null;
+  downTo: string | null;
+  downtimeHours: string | null;
+  startedOn: string | null;
+  workDone: string | null;
+  vendor: string | null;
+  labourCost: string | null;
+  externalCost: string | null;
+  partsCost: string | null;
+  closeReason: string | null;
+  can: { work: boolean; manage: boolean; parts: boolean };
+  parts: PartIssue[];
+}
+export interface PartsItem {
+  itemId: string;
+  sku: string;
+  nameAr: string;
+  baseUnit: string;
+  tracking: 'none' | 'batch' | 'serial';
+  onHand: string;
+  lots: { code: string; qty: string; expiryDate: string | null }[];
+}
+
+export function useMntAccess() {
+  const { access } = useSession();
+  const may = (p: string) => can(access, `maintenance.${p}`);
+  const partsOn = access.modules.includes('inventory') && access.modules.includes('accounting');
+  return { access, may, partsOn, mayReport: may('orders.report') || may('orders.manage') };
+}
+
+export interface Failure {
+  code: string;
+  text: string;
+}
+
+/** Names the part that ran short, when the server says which one. */
+export function failureOf(err: unknown, names?: Map<string, string>): Failure {
+  const code = err instanceof ApiError ? err.code : '';
+  let text = errorText(err, MAINTENANCE_ERRORS);
+  if (err instanceof ApiError && code === 'INSUFFICIENT_STOCK') {
+    const name = names?.get(String(err.details.itemId));
+    if (name) text += ` الصنف: ${name}.`;
+    if (typeof err.details.available === 'string') {
+      text += ` المتاح: ${formatQty(err.details.available)}`;
+    }
+  }
+  return { code, text };
+}
+
+/** One write at a time, keeping the server's code for the hint that goes with it. */
+export function useMntSave(names?: Map<string, string>) {
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  async function save(fn: () => Promise<void>): Promise<boolean> {
+    setBusy(true);
+    setFailure(null);
+    try {
+      await fn();
+      return true;
+    } catch (err) {
+      setFailure(failureOf(err, names));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { busy, failure, save };
+}
+
+export function FailureAlert({ failure }: { failure: Failure | null }) {
+  const { may } = useMntAccess();
+  if (!failure) return null;
+  return (
+    <Alert tone="bad" title={failure.text}>
+      {failure.code === 'MAINT_ACCOUNT_MISSING' && may('settings.manage') ? (
+        <Link href="/maintenance/settings">افتح حساب الصيانة</Link>
+      ) : null}
+    </Alert>
+  );
+}
+
+export function TextArea({
+  label,
+  ...area
+}: { label: string } & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const id = useId();
+  return (
+    <div className="t-field" style={{ gridColumn: '1 / -1' }}>
+      <label className="t-label" htmlFor={id}>
+        {label}
+      </label>
+      <textarea id={id} className="t-textarea" maxLength={2000} {...area} />
+    </div>
+  );
+}
+
+/** Members to assign; the one already chosen stays listed even if they have left. */
+export function PeopleOptions({
+  people,
+  current,
+}: {
+  people: Options['people'];
+  current?: Person;
+}) {
+  const all =
+    current && !people.some((p) => p.userId === current.userId) ? [current, ...people] : people;
+  return (
+    <>
+      <option value="">بدون تحديد</option>
+      {all.map((p) => (
+        <option key={p.userId} value={p.userId}>
+          {p.email}
+        </option>
+      ))}
+    </>
+  );
+}
+
+export function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+export function OrderBadges({ order }: { order: OrderRow }) {
+  return (
+    <>
+      {order.urgent && isOpen(order.status) ? <span className="t-badge is-bad">عاجل</span> : null}
+      {order.overdue ? <span className="t-badge is-warn">متأخر</span> : null}
+      {order.isDown ? <span className="t-badge is-bad">المعدة متوقفة</span> : null}
+      {order.kind === 'preventive' ? <span className="t-badge">دورية</span> : null}
+      <StatusBadge status={order.status} of={ORDER_STATUS} />
+    </>
+  );
+}
+
+/** Orders as links; `withEquipment` is off on the page of one equipment. */
+export function OrderList({
+  rows,
+  withEquipment = true,
+}: {
+  rows: OrderRow[];
+  withEquipment?: boolean;
+}) {
+  const { access } = useMntAccess();
+  return (
+    <ul className="t-list">
+      {rows.map((r) => (
+        <li key={r.id}>
+          <Link href={`/maintenance/orders/${r.id}`} className="t-list-row mnt-row">
+            <span className="mnt-main">
+              <b>{r.title}</b>
+              <span className="t-muted" style={{ display: 'block' }}>
+                {withEquipment ? `${r.equipment.name} · ` : ''}
+                <span className="t-num">{r.number}</span>
+                {r.dueDate ? (
+                  <>
+                    {' '}
+                    · الاستحقاق <span className="t-num">{formatDate(r.dueDate)}</span>
+                  </>
+                ) : null}
+              </span>
+            </span>
+            <span className="t-row mnt-side">
+              {r.totalCost !== null && !isOpen(r.status) ? (
+                <span className="t-num">{money(r.totalCost, access.company.baseCurrency)}</span>
+              ) : null}
+              <OrderBadges order={r} />
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}

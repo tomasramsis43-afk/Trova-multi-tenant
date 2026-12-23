@@ -1,0 +1,505 @@
+<title>نموذج شاشة الكاشير</title>
+<meta name="claude:search" content="نموذج تفاعلي لشاشة نقطة البيع في Trova: بحث بالباركود، سلة، خصم بحد، دفع نقدي مع الباقي، فاتورة مبسطة، حالة الاتصال وطابور المزامنة، وإغلاق الوردية. عربي من اليمين لليسار بوضع فاتح وداكن.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Almarai:wght@400;700;800&display=swap">
+<style>
+/* Layout: items on the right, sale panel on the left; status bar on top; dialogs for payment, receipt, shift close. */
+:root {
+  --bg: #f5f5f7;
+  --surface: #ffffff;
+  --surface-2: #eef0f4;
+  --line: #dcdfe6;
+  --fg: #1b1d22;
+  --muted: #646a78;
+  --brand: #0a63d1;
+  --brand-fg: #ffffff;
+  --brand-soft: #e4effc;
+  --ok: #17803d;
+  --ok-soft: #e1f3e8;
+  --warn: #9a5b00;
+  --warn-soft: #fbefd5;
+  --bad: #b3261e;
+  --bad-soft: #fbe4e2;
+  --font: 'Almarai', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+  --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1e1e20; --surface: #28282b; --surface-2: #323236; --line: #3f3f44;
+    --fg: #f0f0f3; --muted: #a2a5b0; --brand: #4da3ff; --brand-fg: #0b1624; --brand-soft: #1d3250;
+    --ok: #5ccb82; --ok-soft: #1c3426; --warn: #f0b24b; --warn-soft: #3b2f17; --bad: #ff8a80; --bad-soft: #402220;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1e1e20; --surface: #28282b; --surface-2: #323236; --line: #3f3f44;
+  --fg: #f0f0f3; --muted: #a2a5b0; --brand: #4da3ff; --brand-fg: #0b1624; --brand-soft: #1d3250;
+  --ok: #5ccb82; --ok-soft: #1c3426; --warn: #f0b24b; --warn-soft: #3b2f17; --bad: #ff8a80; --bad-soft: #402220;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 15px; line-height: 1.5; padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px)); padding-block: 12px; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.num { font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
+
+.app { display: grid; gap: 12px; max-width: 1280px; margin-inline: auto; }
+.topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; }
+.topbar .who { display: grid; line-height: 1.3; }
+.topbar .who b { font-size: 16px; }
+.topbar .who span { color: var(--muted); font-size: 13px; }
+.spacer { flex: 1; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--surface-2); font-size: 13px; border: 0; }
+.chip i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.chip.ok { background: var(--ok-soft); color: var(--ok); }
+.chip.warn { background: var(--warn-soft); color: var(--warn); }
+.chip.bad { background: var(--bad-soft); color: var(--bad); }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 8px 14px; min-height: 40px; }
+.btn:hover { background: var(--surface-2); }
+.btn.primary { background: var(--brand); color: var(--brand-fg); border-color: var(--brand); font-weight: 700; }
+.btn.primary:hover { filter: brightness(1.07); }
+.btn.primary:disabled { opacity: .45; cursor: not-allowed; filter: none; }
+.btn.danger { color: var(--bad); }
+.btn.sm { min-height: 32px; padding: 4px 10px; font-size: 13px; }
+
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 12px; align-items: start; }
+@media (max-width: 900px) { .main { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+
+.finder { display: grid; gap: 10px; padding: 12px; border-bottom: 1px solid var(--line); }
+.search { width: 100%; min-height: 44px; border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 8px 12px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tab { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 4px 14px; min-height: 32px; }
+.tab[aria-pressed="true"] { background: var(--brand); color: var(--brand-fg); border-color: var(--brand); }
+.items { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; padding: 12px; }
+.item { text-align: start; display: grid; gap: 2px; align-content: space-between; min-height: 84px; border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 10px; }
+.item:hover { border-color: var(--brand); }
+.item b { font-weight: 700; line-height: 1.3; }
+.item small { color: var(--muted); }
+.item .price { font-weight: 800; color: var(--brand); }
+.item.low small.stock { color: var(--warn); }
+.empty { padding: 28px 12px; text-align: center; color: var(--muted); }
+
+.sale { position: sticky; top: 8px; display: grid; grid-template-rows: auto minmax(120px, 1fr) auto; max-height: calc(100vh - 100px); min-height: 420px; }
+@media (max-width: 900px) { .sale { position: static; max-height: none; } }
+.sale-h { display: flex; align-items: center; gap: 8px; padding: 12px; border-bottom: 1px solid var(--line); }
+.sale-h b { font-size: 16px; }
+.lines { overflow: auto; }
+.line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.line .name { font-weight: 700; }
+.line .sub { color: var(--muted); font-size: 13px; }
+.line .total { font-weight: 800; align-self: center; }
+.qty { display: inline-flex; align-items: center; gap: 4px; }
+.qty button { width: 30px; height: 30px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); padding: 0; }
+.qty input { width: 44px; height: 30px; text-align: center; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+.line .rm { border: 0; background: none; color: var(--bad); padding: 0 4px; font-size: 13px; }
+
+.totals { padding: 12px; border-top: 1px solid var(--line); display: grid; gap: 6px; }
+.row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.row.muted { color: var(--muted); font-size: 14px; }
+.row.grand { font-size: 28px; font-weight: 800; padding-top: 6px; }
+.disc { display: flex; align-items: center; gap: 6px; }
+.disc input { width: 64px; min-height: 32px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); text-align: center; }
+.disc.err input { border-color: var(--bad); }
+.err-text { color: var(--bad); font-size: 13px; }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+.actions .pay { grid-column: 1 / -1; min-height: 52px; font-size: 18px; }
+
+.scrim { position: fixed; inset: 0; background: rgba(10, 12, 18, .55); display: grid; place-items: center; padding: 16px; z-index: 20; }
+.dialog { width: min(460px, 100%); max-height: calc(100vh - 32px); overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+.dialog > header { padding: 16px 18px 0; }
+.dialog > header h2 { margin: 0; font-size: 18px; }
+.dialog .body { padding: 14px 18px; display: grid; gap: 12px; }
+.dialog > footer { display: flex; gap: 8px; justify-content: flex-end; padding: 12px 18px 16px; border-top: 1px solid var(--line); }
+.field { display: grid; gap: 4px; }
+.field label { font-size: 13px; color: var(--muted); }
+.field input { min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 8px 12px; font-size: 18px; text-align: start; }
+.quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.change { display: flex; justify-content: space-between; align-items: baseline; padding: 12px; border-radius: 8px; background: var(--surface-2); font-size: 20px; font-weight: 800; }
+.change.short { background: var(--bad-soft); color: var(--bad); }
+.change.ok { background: var(--ok-soft); color: var(--ok); }
+
+.receipt { font-size: 14px; display: grid; gap: 8px; }
+.receipt h3 { margin: 0; text-align: center; font-size: 16px; }
+.receipt .meta { text-align: center; color: var(--muted); font-size: 13px; }
+.receipt table { width: 100%; border-collapse: collapse; }
+.receipt th, .receipt td { padding: 4px 0; border-bottom: 1px dashed var(--line); text-align: start; }
+.receipt th:last-child, .receipt td:last-child { text-align: end; }
+.qr { width: 96px; height: 96px; margin: 4px auto 0; display: block; }
+.hash { text-align: center; color: var(--muted); font-size: 12px; word-break: break-all; }
+.toast { position: fixed; inset-inline: 0; bottom: max(16px, env(safe-area-inset-bottom, 0px)); display: grid; justify-items: center; pointer-events: none; z-index: 30; }
+.toast span { background: var(--fg); color: var(--bg); padding: 8px 16px; border-radius: 8px; font-size: 14px; }
+.held { display: grid; gap: 6px; }
+.held button { text-align: start; border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 10px 12px; display: flex; justify-content: space-between; gap: 8px; }
+@media (prefers-reduced-motion: no-preference) { .scrim { animation: fade .12s ease-out; } @keyframes fade { from { opacity: 0; } } }
+</style>
+
+<div class="app" id="app"></div>
+<div class="toast" id="toast" aria-live="polite"></div>
+
+<script>
+document.documentElement.dir = 'rtl';
+document.documentElement.lang = 'ar';
+const CATALOG = [
+  { id: 1, code: '6281001', name: 'مياه معدنية 600 مل', cat: 'مشروبات', price: 100, stock: 240 },
+  { id: 2, code: '6281002', name: 'عصير برتقال 1 لتر', cat: 'مشروبات', price: 650, stock: 58 },
+  { id: 3, code: '6281003', name: 'قهوة عربية 250 جم', cat: 'مشروبات', price: 2850, stock: 31 },
+  { id: 4, code: '6281004', name: 'شاي أحمر 100 كيس', cat: 'مشروبات', price: 1900, stock: 76 },
+  { id: 5, code: '6281005', name: 'مشروب غازي 330 مل', cat: 'مشروبات', price: 200, stock: 4 },
+  { id: 6, code: '6281101', name: 'تمر سكري 500 جم', cat: 'تمور', price: 2500, stock: 44 },
+  { id: 7, code: '6281102', name: 'تمر مجدول 1 كجم', cat: 'تمور', price: 5900, stock: 19 },
+  { id: 8, code: '6281103', name: 'معمول بالتمر علبة', cat: 'تمور', price: 1800, stock: 27 },
+  { id: 9, code: '6281201', name: 'حليب طازج 1 لتر', cat: 'ألبان', price: 600, stock: 90 },
+  { id: 10, code: '6281202', name: 'لبنة 400 جم', cat: 'ألبان', price: 950, stock: 33 },
+  { id: 11, code: '6281203', name: 'جبنة شرائح 200 جم', cat: 'ألبان', price: 1250, stock: 3 },
+  { id: 12, code: '6281301', name: 'خبز صامولي 6 حبات', cat: 'مخبوزات', price: 450, stock: 60 },
+  { id: 13, code: '6281302', name: 'كرواسون زبدة', cat: 'مخبوزات', price: 350, stock: 25 },
+  { id: 14, code: '6281401', name: 'بسكويت شاي 200 جم', cat: 'وجبات خفيفة', price: 400, stock: 120 },
+  { id: 15, code: '6281402', name: 'شوكولاتة ألواح', cat: 'وجبات خفيفة', price: 550, stock: 82 },
+  { id: 16, code: '6281403', name: 'مكسرات مشكلة 300 جم', cat: 'وجبات خفيفة', price: 2400, stock: 38 },
+];
+const CATS = ['الكل', ...new Set(CATALOG.map(i => i.cat))];
+const VAT = 15;
+const MAX_DISCOUNT = 10;
+const RANGE_SIZE = 500;
+const OPENING_CASH = 50000;
+
+const S = {
+  cart: [],            // {id, qty}
+  cat: 'الكل',
+  query: '',
+  discount: '',
+  online: true,
+  queue: [],           // completed sales not yet synced
+  held: [],
+  seq: 87,             // numbers used from the reserved range
+  cashSales: 0,
+  salesCount: 0,
+  dialog: null,        // 'pay' | 'receipt' | 'held' | 'close' | 'closed'
+  tender: '',
+  receipt: null,
+  counted: '',
+  dark: false,
+};
+
+const fmt = n => (n / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const item = id => CATALOG.find(i => i.id === id);
+const parseMoney = v => { const n = Number(String(v).replace(/[^\d.]/g, '')); return Number.isFinite(n) ? Math.round(n * 100) : 0; };
+
+function totals() {
+  const subtotal = S.cart.reduce((a, l) => a + item(l.id).price * l.qty, 0);
+  const pct = Number(S.discount) || 0;
+  const discountError = pct < 0 || pct > MAX_DISCOUNT;
+  const discount = discountError ? 0 : Math.round(subtotal * pct / 100);
+  const total = subtotal - discount;
+  const vat = Math.round(total * VAT / (100 + VAT));
+  return { subtotal, pct, discount, discountError, total, vat, net: total - vat };
+}
+
+let toastTimer;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.innerHTML = '<span>' + esc(msg) + '</span>';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (el.innerHTML = ''), 2200);
+}
+
+function addItem(id) {
+  const l = S.cart.find(x => x.id === id);
+  if (l) l.qty += 1; else S.cart.push({ id, qty: 1 });
+  render();
+}
+function setQty(id, qty) {
+  const l = S.cart.find(x => x.id === id);
+  if (!l) return;
+  l.qty = Math.max(0, Math.min(999, Math.floor(qty) || 0));
+  if (l.qty === 0) S.cart = S.cart.filter(x => x.id !== id);
+  render();
+}
+
+function onSearchEnter(value) {
+  const code = value.trim();
+  const exact = CATALOG.find(i => i.code === code);
+  if (exact) { addItem(exact.id); S.query = ''; render(true); toast('أُضيف ' + exact.name); return; }
+  const found = filtered();
+  if (found.length === 1) { addItem(found[0].id); S.query = ''; render(true); }
+}
+
+function filtered() {
+  const q = S.query.trim();
+  return CATALOG.filter(i => (S.cat === 'الكل' || i.cat === S.cat) && (!q || i.name.includes(q) || i.code.includes(q)));
+}
+
+function nextNumber() { return 'POS01-2026-' + String(S.seq + 1).padStart(6, '0'); }
+function shortHash() {
+  const chars = '0123456789abcdef'; let h = '';
+  for (let i = 0; i < 40; i++) h += chars[Math.floor(Math.random() * 16)];
+  return h;
+}
+
+function qrSvg(seed) {
+  const n = 21; let bits = '', x = 0;
+  for (let i = 0; i < seed.length; i++) x = (x * 31 + seed.charCodeAt(i)) >>> 0;
+  const rnd = () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; };
+  const finder = (r, c) => {
+    const f = (r0, c0) => r >= r0 && r < r0 + 7 && c >= c0 && c < c0 + 7;
+    const ring = (r0, c0) => { const a = r - r0, b = c - c0; return a === 0 || a === 6 || b === 0 || b === 6 || (a >= 2 && a <= 4 && b >= 2 && b <= 4); };
+    if (f(0, 0)) return ring(0, 0); if (f(0, n - 7)) return ring(0, n - 7); if (f(n - 7, 0)) return ring(n - 7, 0);
+    return null;
+  };
+  let rects = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    const fd = finder(r, c);
+    const on = fd !== null ? fd : rnd() > 0.52;
+    if (on) rects += `<rect x="${c}" y="${r}" width="1" height="1"/>`;
+  }
+  return `<svg class="qr" viewBox="-1 -1 ${n + 2} ${n + 2}" role="img" aria-label="رمز QR للفاتورة" fill="currentColor"><rect x="-1" y="-1" width="${n + 2}" height="${n + 2}" fill="var(--surface)"/>${rects}</svg>`;
+}
+
+function completeSale(tendered) {
+  const t = totals();
+  const rec = {
+    number: nextNumber(),
+    at: new Date(),
+    lines: S.cart.map(l => ({ ...item(l.id), qty: l.qty })),
+    t, tendered, change: tendered - t.total,
+    hash: shortHash(),
+    synced: S.online,
+  };
+  S.seq += 1;
+  S.cashSales += t.total;
+  S.salesCount += 1;
+  if (!S.online) S.queue.push(rec);
+  S.receipt = rec;
+  S.cart = []; S.discount = ''; S.tender = '';
+  S.dialog = 'receipt';
+  render();
+}
+
+function syncNow() {
+  if (!S.online || !S.queue.length) return;
+  const n = S.queue.length;
+  S.queue = [];
+  if (S.receipt) S.receipt.synced = true;
+  render();
+  toast('زُمنت ' + n + (n === 1 ? ' عملية' : ' عمليات'));
+}
+
+function render(keepSearch) {
+  const t = totals();
+  const left = RANGE_SIZE - S.seq;
+  const rangeTone = left / RANGE_SIZE < 0.2 ? 'warn' : '';
+  const list = filtered();
+  const app = document.getElementById('app');
+  const hadFocus = document.activeElement && document.activeElement.id === 'search';
+  const caret = hadFocus ? document.activeElement.selectionStart : null;
+
+  app.innerHTML = `
+  <header class="topbar">
+    <div class="who"><b>كاشير 01، فرع الرياض</b><span>سارة العتيبي · وردية مفتوحة منذ 08:02</span></div>
+    <span class="spacer"></span>
+    <button class="chip ${S.online ? 'ok' : 'warn'}" data-act="toggle-online" title="تبديل الاتصال لتجربة العمل بدون إنترنت"><i></i>${S.online ? 'متصل' : 'بدون إنترنت'}</button>
+    <span class="chip ${S.queue.length ? 'warn' : ''} num">طابور المزامنة ${S.queue.length}</span>
+    <span class="chip ${rangeTone}">متبقي من الأرقام <span class="num">${left} / ${RANGE_SIZE}</span></span>
+    <button class="btn sm" data-act="theme">${S.dark ? 'الوضع الفاتح' : 'الوضع الداكن'}</button>
+    <button class="btn sm" data-act="open-close">إغلاق الوردية</button>
+  </header>
+  <div class="main">
+    <section class="panel" aria-label="الأصناف">
+      <div class="finder">
+        <input id="search" class="search" type="search" autocomplete="off" placeholder="الباركود أو اسم الصنف (F2)" value="${esc(S.query)}">
+        <div class="tabs" role="group" aria-label="التصنيف">
+          ${CATS.map(c => `<button class="tab" aria-pressed="${S.cat === c}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}
+        </div>
+      </div>
+      ${list.length ? `<div class="items">${list.map(i => `
+        <button class="item ${i.stock <= 5 ? 'low' : ''}" data-add="${i.id}">
+          <b>${esc(i.name)}</b>
+          <small class="num">${i.code}</small>
+          <span class="price num">${fmt(i.price)}</span>
+          <small class="stock">${i.stock <= 5 ? 'رصيد قليل: ' + i.stock : 'الرصيد ' + i.stock}</small>
+        </button>`).join('')}</div>` : '<div class="empty">لا يوجد صنف بهذا الاسم أو الباركود</div>'}
+    </section>
+
+    <aside class="panel sale" aria-label="البيع الحالي">
+      <div class="sale-h">
+        <b>بيع جديد</b>
+        <span class="chip num">${S.cart.reduce((a, l) => a + l.qty, 0)} قطعة</span>
+        <span class="spacer"></span>
+        <button class="btn sm" data-act="open-held">المعلّقة ${S.held.length ? '(' + S.held.length + ')' : ''}</button>
+      </div>
+      <div class="lines">
+        ${S.cart.length ? S.cart.map(l => { const it = item(l.id); return `
+          <div class="line">
+            <div><div class="name">${esc(it.name)}</div><div class="sub num">${fmt(it.price)} × ${l.qty}</div></div>
+            <div class="total num">${fmt(it.price * l.qty)}</div>
+            <div class="qty">
+              <button aria-label="إنقاص" data-dec="${l.id}">−</button>
+              <input class="num" inputmode="numeric" aria-label="الكمية" value="${l.qty}" data-qty="${l.id}">
+              <button aria-label="زيادة" data-inc="${l.id}">+</button>
+            </div>
+            <div style="text-align:end"><button class="rm" data-rm="${l.id}">حذف</button></div>
+          </div>`; }).join('') : '<div class="empty">السلة فارغة. امسح باركود أو اختر صنفًا</div>'}
+      </div>
+      <div class="totals">
+        <div class="row muted"><span>المجموع</span><span class="num">${fmt(t.subtotal)}</span></div>
+        <div class="row muted">
+          <span class="disc ${t.discountError ? 'err' : ''}">خصم % <input class="num" inputmode="decimal" id="disc" aria-label="نسبة الخصم" value="${esc(S.discount)}" placeholder="0"></span>
+          <span class="num">${t.discount ? '−' + fmt(t.discount) : fmt(0)}</span>
+        </div>
+        ${t.discountError ? `<div class="err-text">أعلى خصم مسموح لك ${MAX_DISCOUNT}%. اطلب موافقة المشرف لأكثر منه</div>` : ''}
+        <div class="row muted"><span>منها ضريبة القيمة المضافة ${VAT}%</span><span class="num">${fmt(t.vat)}</span></div>
+        <div class="row grand"><span>الإجمالي</span><span class="num">${fmt(t.total)} <small style="font-size:14px;font-weight:700">ر.س</small></span></div>
+        <div class="actions">
+          <button class="btn" data-act="hold" ${S.cart.length ? '' : 'disabled'}>تعليق</button>
+          <button class="btn danger" data-act="clear" ${S.cart.length ? '' : 'disabled'}>إلغاء البيع</button>
+          <button class="btn primary pay" data-act="pay" ${S.cart.length && !t.discountError ? '' : 'disabled'}>دفع نقدي (F9)</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+  ${dialogHtml(t)}`;
+
+  if (hadFocus || keepSearch) {
+    const s = document.getElementById('search');
+    s.focus();
+    if (caret != null) s.setSelectionRange(caret, caret);
+  }
+  const td = document.getElementById('tender');
+  if (td && S.dialog === 'pay') { td.focus(); td.setSelectionRange(td.value.length, td.value.length); }
+  const cd = document.getElementById('counted');
+  if (cd && S.dialog === 'close') { cd.focus(); cd.setSelectionRange(cd.value.length, cd.value.length); }
+}
+
+function dialogHtml(t) {
+  if (!S.dialog) return '';
+  if (S.dialog === 'pay') {
+    const tendered = parseMoney(S.tender);
+    const diff = tendered - t.total;
+    const quick = [...new Set([t.total, Math.ceil(t.total / 5000) * 5000, Math.ceil(t.total / 10000) * 10000, Math.ceil(t.total / 20000) * 20000].filter(v => v >= t.total))].slice(0, 4);
+    return `<div class="scrim" data-scrim><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dt">
+      <header><h2 id="dt">دفع نقدي</h2></header>
+      <div class="body">
+        <div class="row grand" style="font-size:24px"><span>المطلوب</span><span class="num">${fmt(t.total)}</span></div>
+        <div class="field"><label for="tender">المبلغ المستلم</label><input id="tender" class="num" inputmode="decimal" value="${esc(S.tender)}" placeholder="${fmt(t.total)}"></div>
+        <div class="quick">${quick.map(v => `<button class="btn sm num" data-quick="${v}">${v === t.total ? 'المبلغ بالضبط' : fmt(v)}</button>`).join('')}</div>
+        ${tendered ? `<div class="change ${diff < 0 ? 'short' : 'ok'}"><span>${diff < 0 ? 'ناقص' : 'الباقي للعميل'}</span><span class="num">${fmt(Math.abs(diff))}</span></div>` : ''}
+      </div>
+      <footer><button class="btn" data-act="close-dialog">رجوع</button><button class="btn primary" data-act="confirm-pay" ${tendered >= t.total ? '' : 'disabled'}>تأكيد الدفع</button></footer>
+    </div></div>`;
+  }
+  if (S.dialog === 'receipt' && S.receipt) {
+    const r = S.receipt;
+    return `<div class="scrim" data-scrim><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dt">
+      <header><h2 id="dt">تم البيع</h2></header>
+      <div class="body">
+        <div class="chip ${r.synced ? 'ok' : 'warn'}" style="justify-self:start"><i></i>${r.synced ? 'تمت المزامنة مع الخادم' : 'محفوظة على الجهاز وبانتظار المزامنة'}</div>
+        <div class="receipt">
+          <h3>فاتورة ضريبية مبسطة</h3>
+          <div class="meta num">${r.number} · ${r.at.toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}</div>
+          <table><thead><tr><th>الصنف</th><th class="num">الكمية</th><th>المبلغ</th></tr></thead><tbody>
+            ${r.lines.map(l => `<tr><td>${esc(l.name)}</td><td class="num">${l.qty}</td><td class="num">${fmt(l.price * l.qty)}</td></tr>`).join('')}
+          </tbody></table>
+          ${r.t.discount ? `<div class="row"><span>الخصم ${r.t.pct}%</span><span class="num">−${fmt(r.t.discount)}</span></div>` : ''}
+          <div class="row"><span>الإجمالي قبل الضريبة</span><span class="num">${fmt(r.t.net)}</span></div>
+          <div class="row"><span>ضريبة القيمة المضافة ${VAT}%</span><span class="num">${fmt(r.t.vat)}</span></div>
+          <div class="row" style="font-weight:800;font-size:18px"><span>الإجمالي</span><span class="num">${fmt(r.t.total)}</span></div>
+          <div class="row muted"><span>المستلم</span><span class="num">${fmt(r.tendered)}</span></div>
+          <div class="row muted"><span>الباقي</span><span class="num">${fmt(r.change)}</span></div>
+          ${qrSvg(r.number)}
+          <div class="hash num">${r.hash}</div>
+        </div>
+      </div>
+      <footer><button class="btn" data-act="close-dialog">طباعة</button><button class="btn primary" data-act="close-dialog" id="newsale">بيع جديد</button></footer>
+    </div></div>`;
+  }
+  if (S.dialog === 'held') {
+    return `<div class="scrim" data-scrim><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dt">
+      <header><h2 id="dt">المبيعات المعلّقة</h2></header>
+      <div class="body">${S.held.length ? `<div class="held">${S.held.map((h, i) => `<button data-resume="${i}"><span>${h.cart.reduce((a, l) => a + l.qty, 0)} قطعة · ${esc(h.at)}</span><span class="num">${fmt(h.total)}</span></button>`).join('')}</div>` : '<div class="empty">لا توجد مبيعات معلّقة</div>'}</div>
+      <footer><button class="btn" data-act="close-dialog">إغلاق</button></footer>
+    </div></div>`;
+  }
+  if (S.dialog === 'close') {
+    const expected = OPENING_CASH + S.cashSales;
+    const counted = parseMoney(S.counted);
+    const diff = counted - expected;
+    return `<div class="scrim" data-scrim><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dt">
+      <header><h2 id="dt">إغلاق الوردية</h2></header>
+      <div class="body">
+        ${S.queue.length ? `<div class="chip warn" style="justify-self:start">${S.queue.length} عملية لم تُزامن. ستُرسل عند عودة الاتصال</div>` : ''}
+        <div class="row"><span>رصيد الافتتاح</span><span class="num">${fmt(OPENING_CASH)}</span></div>
+        <div class="row"><span>مبيعات نقدية (${S.salesCount})</span><span class="num">${fmt(S.cashSales)}</span></div>
+        <div class="row" style="font-weight:800"><span>المتوقع في الصندوق</span><span class="num">${fmt(expected)}</span></div>
+        <div class="field"><label for="counted">النقد المعدود</label><input id="counted" class="num" inputmode="decimal" value="${esc(S.counted)}"></div>
+        ${S.counted !== '' ? `<div class="change ${diff === 0 ? 'ok' : 'short'}"><span>${diff === 0 ? 'مطابق' : diff < 0 ? 'عجز' : 'زيادة'}</span><span class="num">${fmt(Math.abs(diff))}</span></div>` : ''}
+      </div>
+      <footer><button class="btn" data-act="close-dialog">رجوع</button><button class="btn primary" data-act="confirm-close" ${S.counted === '' ? 'disabled' : ''}>إغلاق الوردية</button></footer>
+    </div></div>`;
+  }
+  if (S.dialog === 'closed') {
+    return `<div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dt">
+      <header><h2 id="dt">أُغلقت الوردية</h2></header>
+      <div class="body"><div class="row"><span>عدد الفواتير</span><span class="num">${S.salesCount}</span></div><div class="row"><span>مبيعات نقدية</span><span class="num">${fmt(S.cashSales)}</span></div></div>
+      <footer><button class="btn primary" data-act="reopen">فتح وردية جديدة</button></footer>
+    </div></div>`;
+  }
+  return '';
+}
+
+const app = document.getElementById('app');
+
+app.addEventListener('click', e => {
+  const el = e.target.closest('button, [data-scrim]');
+  if (!el) return;
+  if (el.hasAttribute('data-scrim')) { if (e.target === el && S.dialog !== 'receipt') { S.dialog = null; render(); } return; }
+  const d = el.dataset;
+  if (d.add) return addItem(Number(d.add));
+  if (d.cat) { S.cat = d.cat; return render(); }
+  if (d.inc) { const l = S.cart.find(x => x.id === Number(d.inc)); return setQty(l.id, l.qty + 1); }
+  if (d.dec) { const l = S.cart.find(x => x.id === Number(d.dec)); return setQty(l.id, l.qty - 1); }
+  if (d.rm) return setQty(Number(d.rm), 0);
+  if (d.quick) { S.tender = String(Number(d.quick) / 100); return render(); }
+  if (d.resume != null) {
+    const h = S.held.splice(Number(d.resume), 1)[0];
+    S.cart = h.cart; S.discount = h.discount; S.dialog = null; return render();
+  }
+  switch (d.act) {
+    case 'toggle-online': S.online = !S.online; render(); if (S.online) setTimeout(syncNow, 600); else toast('الجهاز يعمل محليًا. المبيعات تُحفظ وتُزامن لاحقًا'); break;
+    case 'theme': S.dark = !S.dark; document.documentElement.dataset.theme = S.dark ? 'dark' : 'light'; render(); break;
+    case 'hold': { const t = totals(); S.held.push({ cart: S.cart, discount: S.discount, total: t.total, at: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) }); S.cart = []; S.discount = ''; render(); toast('عُلّق البيع'); break; }
+    case 'clear': S.cart = []; S.discount = ''; render(); break;
+    case 'pay': if (S.cart.length && !totals().discountError) { S.dialog = 'pay'; S.tender = ''; render(); } break;
+    case 'confirm-pay': { const t = totals(); const v = parseMoney(S.tender); if (v >= t.total) completeSale(v); break; }
+    case 'open-held': S.dialog = 'held'; render(); break;
+    case 'open-close': S.dialog = 'close'; S.counted = ''; render(); break;
+    case 'confirm-close': S.dialog = 'closed'; render(); break;
+    case 'reopen': Object.assign(S, { cart: [], held: [], cashSales: 0, salesCount: 0, dialog: null, counted: '' }); render(); break;
+    case 'close-dialog': S.dialog = null; render(true); break;
+  }
+});
+
+app.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'search') { S.query = t.value; render(true); }
+  else if (t.id === 'disc') { S.discount = t.value; const pos = t.selectionStart; render(); const d = document.getElementById('disc'); d.focus(); d.setSelectionRange(pos, pos); }
+  else if (t.id === 'tender') { S.tender = t.value; render(); }
+  else if (t.id === 'counted') { S.counted = t.value; render(); }
+});
+app.addEventListener('change', e => {
+  if (e.target.dataset.qty) setQty(Number(e.target.dataset.qty), Number(e.target.value));
+});
+app.addEventListener('keydown', e => {
+  if (e.target.id === 'search' && e.key === 'Enter') { e.preventDefault(); onSearchEnter(e.target.value); }
+  if (e.target.id === 'tender' && e.key === 'Enter') { const t = totals(); const v = parseMoney(S.tender); if (v >= t.total) completeSale(v); }
+});
+window.addEventListener('keydown', e => {
+  if (e.key === 'F2') { e.preventDefault(); S.dialog = null; render(); document.getElementById('search').focus(); }
+  if (e.key === 'F9') { e.preventDefault(); if (!S.dialog && S.cart.length && !totals().discountError) { S.dialog = 'pay'; render(); } }
+  if (e.key === 'Escape' && S.dialog && S.dialog !== 'closed') { S.dialog = null; render(true); }
+});
+
+render();
+</script>

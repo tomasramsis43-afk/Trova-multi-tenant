@@ -14,6 +14,7 @@
 | البادئة | الجمهور | المصادقة |
 |---|---|---|
 | `/v1/public/*` | موقع Trova والزوار | بدون (مع rate limit) |
+| `/v1/public/sites/:slug/*` | زوار مواقع الشركات ومتاجرها | بدون (الشركة من عنوان الموقع المنشور، مع rate limit) |
 | `/v1/auth/*` | الكل | — |
 | `/v1/*` | تطبيق العميل | جلسة + CSRF |
 | `/v1/pos/*` | أجهزة POS | توكن جهاز |
@@ -50,6 +51,10 @@ Cursor-based: `?limit=50&cursor=...`، حد أقصى 200. الفلاتر `filter
 | `POST /v1/public/leads` | تسجيل اهتمام (اختياري) |
 
 انظر [TROVA_WEBSITE_INTEGRATION.md](TROVA_WEBSITE_INTEGRATION.md).
+
+## التسويق
+
+`/v1/marketing/campaigns` (قائمة وإنشاء وتعديل وحذف)، و`/:id/send` (الآن أو `scheduledAt`)، و`/:id/cancel`، و`/:id/resume`، و`/:id/test`، و`/:id/recipients`، وروابط واتساب `/:id/recipients/:recipientId/whatsapp` و`/sent`. و`/v1/marketing/audience` و`/v1/marketing/optouts`. وبدون دخول: `GET|POST /v1/public/unsubscribe/:token`.
 
 ## 8. الإصدارات
 

@@ -1,0 +1,277 @@
+'use client';
+
+import { add, compare, isZero, sub } from '@trova/money';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useState, type FormEvent } from 'react';
+import { QTY, returnShare } from '../../../../../components/sales/amounts';
+import {
+  fieldGrid,
+  latin,
+  Messages,
+  qtyText,
+  useAction,
+  useLoad,
+  useMoney,
+} from '../../../../../components/sales/common';
+import {
+  itemLabel,
+  ITEMS,
+  useSearchList,
+  type CreditNote,
+  type Invoice,
+  type Item,
+  type ListRow,
+} from '../../../../../components/sales/data';
+import { Alert, Field, Loading, SelectField } from '../../../../../components/ui';
+import { api } from '../../../../../lib/api';
+import { formatDate } from '../../../../../lib/format';
+import { today } from '../../../../../lib/ledger';
+
+/** The invoice and how much of each of its lines posted notes already took back. */
+async function returnable(invoiceId: string) {
+  const [invoice, notes] = await Promise.all([
+    api<Invoice>(`/v1/sales/invoices/${invoiceId}`),
+    api<ListRow[]>(`/v1/sales/credit-notes?invoiceId=${invoiceId}&limit=200`),
+  ]);
+  const posted = await Promise.all(
+    notes
+      .filter((n) => n.status === 'posted')
+      .map((n) => api<CreditNote>(`/v1/sales/credit-notes/${n.id}`)),
+  );
+  const returned = new Map<number, string>();
+  for (const l of posted.flatMap((n) => n.lines)) {
+    returned.set(l.invoiceLineNo, add(returned.get(l.invoiceLineNo) ?? '0', l.qty));
+  }
+  return { invoice, returned };
+}
+
+function NoteForm({
+  editId,
+  note,
+  invoiceParam,
+}: {
+  editId: string | null;
+  note: CreditNote | null;
+  invoiceParam: string;
+}) {
+  const router = useRouter();
+  const { currency, money } = useMoney();
+  const items = useSearchList<Item>(ITEMS);
+  const [invoiceId, setInvoiceId] = useState(note?.invoiceId ?? invoiceParam);
+  const [date, setDate] = useState(note?.date ?? today());
+  const [reason, setReason] = useState(note?.reason ?? '');
+  const [qtys, setQtys] = useState<Record<number, string>>(
+    Object.fromEntries((note?.lines ?? []).map((l) => [l.invoiceLineNo, qtyText(l.qty)])),
+  );
+  const invoices = useLoad(
+    () => api<ListRow[]>('/v1/sales/invoices?status=posted&limit=200'),
+    'posted',
+  );
+  const source = useLoad(async () => (invoiceId ? returnable(invoiceId) : null), invoiceId);
+  const { busy, error, run } = useAction();
+
+  const data = source.data?.invoice.id === invoiceId ? source.data : null;
+  const rows = (data?.invoice.lines ?? []).map((l) => {
+    const before = data!.returned.get(l.lineNo) ?? '0';
+    const left = sub(l.qty, before);
+    const qty = qtys[l.lineNo] ?? '';
+    const given = qty !== '' && !(QTY.test(qty) && isZero(qty));
+    const ok = given && QTY.test(qty) && compare(qty, left) <= 0;
+    return {
+      line: l,
+      before,
+      left,
+      qty,
+      given,
+      ok,
+      net: ok ? returnShare(l.net, l.qty, before, qty, currency) : '0',
+      tax: ok ? returnShare(l.tax, l.qty, before, qty, currency) : '0',
+    };
+  });
+  const chosen = rows.filter((r) => r.given);
+  const net = add('0', ...chosen.map((r) => r.net));
+  const tax = add('0', ...chosen.map((r) => r.tax));
+  const total = add(net, tax);
+  const early = data !== null && date < data.invoice.date;
+  const valid =
+    data !== null &&
+    !early &&
+    reason.trim() !== '' &&
+    chosen.length > 0 &&
+    chosen.every((r) => r.ok) &&
+    !isZero(total);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!valid) return;
+    const body = {
+      invoiceId,
+      date,
+      reason: reason.trim(),
+      lines: chosen.map((r) => ({ invoiceLineNo: r.line.lineNo, qty: r.qty })),
+    };
+    void run(async () => {
+      const r = await api<{ id: string }>(
+        editId ? `/v1/sales/credit-notes/${editId}` : '/v1/sales/credit-notes',
+        { method: editId ? 'PUT' : 'POST', body },
+      );
+      router.push(`/sales/credit-notes/${r.id}`);
+    });
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <div className="t-ph">
+        <h1>{editId ? 'تعديل مسودة إشعار' : 'إشعار دائن جديد'}</h1>
+      </div>
+      <Messages error={error ?? source.error ?? invoices.error} />
+      <section className="t-panel">
+        <div className="t-panel-b" style={fieldGrid}>
+          <SelectField
+            label="الفاتورة"
+            value={invoiceId}
+            required
+            onChange={(e) => {
+              setInvoiceId(e.target.value);
+              setQtys({});
+            }}
+          >
+            <option value="">اختر فاتورة مرحّلة</option>
+            {invoiceId && !invoices.data?.some((i) => i.id === invoiceId) ? (
+              <option value={invoiceId}>{data?.invoice.number ?? 'الفاتورة المحددة'}</option>
+            ) : null}
+            {invoices.data?.map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.number} · {formatDate(i.date)} · {money(i.total)}
+              </option>
+            ))}
+          </SelectField>
+          <Field
+            label="تاريخ الإشعار"
+            type="date"
+            value={date}
+            required
+            error={early ? 'قبل تاريخ الفاتورة' : null}
+            onChange={(e) => setDate(e.target.value)}
+          />
+          <Field
+            label="سبب الإشعار"
+            value={reason}
+            maxLength={500}
+            required
+            onChange={(e) => setReason(e.target.value)}
+          />
+        </div>
+        {!invoiceId ? (
+          <Alert tone="info" title="اختر الفاتورة لعرض سطورها." />
+        ) : !data ? (
+          source.error ? null : (
+            <Loading />
+          )
+        ) : (
+          <>
+            <div className="t-tablewrap">
+              <table className="t-table">
+                <thead>
+                  <tr>
+                    <th>الصنف</th>
+                    <th className="n">المباع</th>
+                    <th className="n">المرتجع سابقًا</th>
+                    <th style={{ minWidth: 110 }}>كمية المرتجع</th>
+                    <th className="n">الصافي</th>
+                    <th className="n">الضريبة</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.line.lineNo}>
+                      <td>{r.line.description ?? itemLabel(items.byId.get(r.line.itemId))}</td>
+                      <td className="n t-num">{qtyText(r.line.qty)}</td>
+                      <td className="n t-num">{qtyText(r.before)}</td>
+                      <td>
+                        <input
+                          className="t-input t-num"
+                          dir="ltr"
+                          inputMode="decimal"
+                          aria-label={`كمية المرتجع، السطر ${r.line.lineNo}`}
+                          aria-invalid={r.given && !r.ok ? true : undefined}
+                          disabled={isZero(r.left)}
+                          value={r.qty}
+                          onChange={(e) =>
+                            setQtys((q) => ({ ...q, [r.line.lineNo]: latin(e.target.value) }))
+                          }
+                        />
+                        {r.given && !r.ok ? (
+                          <span className="t-error">المتاح {qtyText(r.left)}</span>
+                        ) : null}
+                      </td>
+                      <td className="n t-num">{r.ok ? money(r.net) : ''}</td>
+                      <td className="n t-num">{r.ok ? money(r.tax) : ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="t-panel-b t-row">
+              <button
+                type="button"
+                className="t-btn t-btn-ghost t-btn-sm"
+                onClick={() =>
+                  setQtys(
+                    Object.fromEntries(
+                      rows
+                        .filter((r) => !isZero(r.left))
+                        .map((r) => [r.line.lineNo, qtyText(r.left)]),
+                    ),
+                  )
+                }
+              >
+                إرجاع كل المتبقي
+              </button>
+              <span className="t-push t-num" role="status" aria-label="الإجماليات">
+                الصافي {money(net)} · الضريبة {money(tax)} ·{' '}
+                <b>
+                  الإجمالي {money(total)} {currency}
+                </b>
+              </span>
+            </div>
+          </>
+        )}
+        <div className="t-panel-f">
+          <button type="submit" className="t-btn t-btn-primary" disabled={busy || !valid}>
+            حفظ كمسودة
+          </button>
+          <Link
+            href={editId ? `/sales/credit-notes/${editId}` : '/sales/credit-notes'}
+            className="t-btn t-btn-ghost"
+          >
+            إلغاء
+          </Link>
+        </div>
+      </section>
+    </form>
+  );
+}
+
+function Editor() {
+  const params = useSearchParams();
+  const edit = params.get('edit');
+  const invoice = params.get('invoice') ?? '';
+  const note = useLoad(
+    async () => (edit ? api<CreditNote>(`/v1/sales/credit-notes/${edit}`) : null),
+    edit ?? '',
+  );
+  if (edit && !note.data) {
+    return note.error ? <Alert tone="bad" title={note.error} /> : <Loading />;
+  }
+  return <NoteForm key={edit ?? invoice} editId={edit} note={note.data} invoiceParam={invoice} />;
+}
+
+export default function NewCreditNotePage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Editor />
+    </Suspense>
+  );
+}

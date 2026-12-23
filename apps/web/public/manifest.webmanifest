@@ -1,0 +1,16 @@
+{
+  "name": "Trova الكاشير",
+  "short_name": "الكاشير",
+  "id": "/pos",
+  "start_url": "/pos",
+  "scope": "/",
+  "display": "standalone",
+  "lang": "ar",
+  "dir": "rtl",
+  "background_color": "#f5f5f7",
+  "theme_color": "#0a63d1",
+  "icons": [
+    { "src": "/icons/pos-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/pos-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

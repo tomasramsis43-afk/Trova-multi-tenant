@@ -1,0 +1,326 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { TenantTx } from '@trova/db';
+import { add, compare, roundToCurrency, sub } from '@trova/money';
+import { JournalService } from '../accounting/journal.service.js';
+import { writeAudit } from '../common/audit.js';
+import type { StockCtx } from '../inventory/stock.service.js';
+import { controlAccount, nextSalesNumber } from '../sales/posting.js';
+
+export interface PaymentInput {
+  /** Chosen by the caller: sending the same one again returns the first payment. */
+  requestId: string;
+  supplierId: string;
+  branchId: string;
+  /** Cash or bank account the money went into. */
+  accountId: string;
+  date: Date;
+  amount: string;
+  reference?: string;
+  memo?: string;
+  allocations: { invoiceId: string; amount: string }[];
+}
+
+export interface OpenInvoice {
+  id: string;
+  number: string;
+  date: Date;
+  dueDate: Date;
+  total: string;
+  open: string;
+}
+
+/** Money paid to suppliers, set against their invoices. */
+@Injectable()
+export class PaymentService {
+  constructor(private readonly journal: JournalService) {}
+
+  async create(
+    tx: TenantTx,
+    ctx: StockCtx,
+    input: PaymentInput,
+  ): Promise<{ id: string; number: string }> {
+    // Payments and credit limit checks for one supplier queue up on the supplier row.
+    await tx.$executeRaw`SELECT 1 FROM suppliers WHERE id = ${input.supplierId}::uuid FOR UPDATE`;
+    const earlier = await tx.supplierPayment.findFirst({
+      where: { requestId: input.requestId },
+      select: { id: true, number: true, supplierId: true, amount: true },
+    });
+    if (earlier) {
+      if (
+        earlier.supplierId !== input.supplierId ||
+        compare(earlier.amount.toFixed(), input.amount) !== 0
+      ) {
+        throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
+      }
+      return { id: earlier.id, number: earlier.number };
+    }
+
+    const tenant = await tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+      select: { baseCurrency: true },
+    });
+    const exact = (v: string) => {
+      if (compare(v, '0') <= 0 || compare(v, roundToCurrency(v, tenant.baseCurrency)) !== 0) {
+        throw new BadRequestException({ code: 'AMOUNT_INVALID' });
+      }
+    };
+    exact(input.amount);
+    input.allocations.forEach((a) => exact(a.amount));
+    if (new Set(input.allocations.map((a) => a.invoiceId)).size !== input.allocations.length) {
+      throw new BadRequestException({ code: 'DUPLICATE_INVOICE' });
+    }
+    if (compare(add('0', ...input.allocations.map((a) => a.amount)), input.amount) > 0) {
+      throw new BadRequestException({ code: 'ALLOCATED_MORE_THAN_PAID' });
+    }
+
+    const supplier = await tx.supplier.findUnique({
+      where: { id: input.supplierId },
+      select: { id: true },
+    });
+    // An inactive supplier can still be paid what is owed.
+    if (!supplier) throw new BadRequestException({ code: 'SUPPLIER_NOT_FOUND' });
+    const branch = await tx.branch.findUnique({
+      where: { id: input.branchId },
+      select: { code: true, isActive: true },
+    });
+    if (!branch?.isActive) throw new BadRequestException({ code: 'BRANCH_NOT_FOUND' });
+    const account = await tx.account.findUnique({
+      where: { id: input.accountId },
+      select: { type: true, isActive: true, isPostable: true, controlKind: true },
+    });
+    if (
+      !account?.isActive ||
+      !account.isPostable ||
+      account.controlKind ||
+      account.type !== 'asset'
+    ) {
+      throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
+    }
+
+    // Same lock a purchase return takes. Sorted, so two payments cannot deadlock.
+    const ids = input.allocations.map((a) => a.invoiceId).sort();
+    for (const id of ids) {
+      await tx.$executeRaw`SELECT 1 FROM purchase_invoices WHERE id = ${id}::uuid FOR UPDATE`;
+    }
+    const open = new Map(
+      (await this.openInvoices(tx, input.supplierId, ids)).map((i) => [i.id, i]),
+    );
+    for (const a of input.allocations) {
+      const inv = open.get(a.invoiceId);
+      if (!inv) throw new ConflictException({ code: 'INVOICE_NOT_OPEN', invoiceId: a.invoiceId });
+      if (input.date < inv.date) {
+        throw new BadRequestException({ code: 'PAYMENT_BEFORE_INVOICE' });
+      }
+      if (compare(a.amount, inv.open) > 0) {
+        throw new ConflictException({
+          code: 'ALLOCATION_EXCEEDS_OPEN',
+          invoiceId: a.invoiceId,
+          open: inv.open,
+        });
+      }
+    }
+
+    const id = crypto.randomUUID();
+    const entry = await this.journal.postSystemEntry(tx, ctx, {
+      date: input.date,
+      branchId: input.branchId,
+      sourceType: 'purchases.payment',
+      sourceId: id,
+      memo: input.memo,
+      lines: [
+        { accountId: input.accountId, credit: input.amount, description: 'Payment' },
+        {
+          accountId: await controlAccount(tx, 'ap'),
+          debit: input.amount,
+          partyType: 'supplier',
+          partyId: input.supplierId,
+          description: 'Payment',
+        },
+      ],
+    });
+    const number = await nextSalesNumber(
+      tx,
+      ctx.tenantId,
+      input.branchId,
+      branch.code,
+      'PAY',
+      input.date.getUTCFullYear(),
+    );
+    const { allocations, ...header } = input;
+    await tx.supplierPayment.create({
+      data: {
+        ...header,
+        id,
+        tenantId: ctx.tenantId,
+        number,
+        journalEntryId: entry.id,
+        createdBy: ctx.userId,
+      },
+      select: { id: true },
+    });
+    await tx.supplierPaymentAllocation.createMany({
+      data: allocations.map((a) => ({ ...a, tenantId: ctx.tenantId, paymentId: id })),
+    });
+    await writeAudit(tx, {
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'purchases.payment.post',
+      entity: 'supplier_payment',
+      entityId: id,
+      after: { number, journalNumber: entry.number, amount: input.amount },
+    });
+    return { id, number };
+  }
+
+  /** Posted invoices with something left to pay: total, less returns, less payments. */
+  async openInvoices(tx: TenantTx, supplierId: string, only?: string[]): Promise<OpenInvoice[]> {
+    const invoices = await tx.purchaseInvoice.findMany({
+      where: { supplierId, status: 'posted', ...(only ? { id: { in: only } } : {}) },
+      select: { id: true, number: true, date: true, dueDate: true, total: true },
+      orderBy: [{ dueDate: 'asc' }, { number: 'asc' }],
+    });
+    const ids = invoices.map((i) => i.id);
+    const returned = await tx.purchaseReturn.groupBy({
+      by: ['invoiceId'],
+      where: { invoiceId: { in: ids }, status: 'posted' },
+      _sum: { total: true },
+    });
+    const paid = await tx.supplierPaymentAllocation.groupBy({
+      by: ['invoiceId'],
+      where: { invoiceId: { in: ids }, payment: { reversal: { is: null } } },
+      _sum: { amount: true },
+    });
+    const off = new Map(returned.map((r) => [r.invoiceId, r._sum.total?.toFixed() ?? '0']));
+    const got = new Map(paid.map((p) => [p.invoiceId, p._sum.amount?.toFixed() ?? '0']));
+    return invoices
+      .map((i) => ({
+        ...i,
+        number: i.number!,
+        total: i.total.toFixed(),
+        open: sub(sub(i.total.toFixed(), off.get(i.id) ?? '0'), got.get(i.id) ?? '0'),
+      }))
+      .filter((i) => compare(i.open, '0') > 0);
+  }
+
+  /** Set more of an earlier advance against invoices. The ledger does not change. */
+  async allocate(
+    tx: TenantTx,
+    ctx: StockCtx,
+    id: string,
+    allocations: { invoiceId: string; amount: string }[],
+  ): Promise<void> {
+    const r = await this.lockLive(tx, id);
+    const used = add('0', ...r.allocations.map((a) => a.amount.toFixed()));
+    const left = sub(r.amount.toFixed(), used);
+    const asked = add('0', ...allocations.map((a) => a.amount));
+    if (compare(asked, left) > 0) {
+      throw new ConflictException({ code: 'ALLOCATED_MORE_THAN_PAID', unallocated: left });
+    }
+    const ids = allocations.map((a) => a.invoiceId);
+    if (new Set(ids).size !== ids.length || r.allocations.some((a) => ids.includes(a.invoiceId))) {
+      throw new ConflictException({ code: 'ALREADY_ALLOCATED' });
+    }
+    for (const invoiceId of [...ids].sort()) {
+      await tx.$executeRaw`SELECT 1 FROM purchase_invoices WHERE id = ${invoiceId}::uuid FOR UPDATE`;
+    }
+    const open = new Map(
+      (await this.openInvoices(tx, r.supplierId, ids)).map((i) => [i.id, i.open]),
+    );
+    for (const a of allocations) {
+      const due = open.get(a.invoiceId);
+      if (due === undefined) {
+        throw new ConflictException({ code: 'INVOICE_NOT_OPEN', invoiceId: a.invoiceId });
+      }
+      if (compare(a.amount, '0') <= 0) throw new BadRequestException({ code: 'AMOUNT_INVALID' });
+      if (compare(a.amount, due) > 0) {
+        throw new ConflictException({ code: 'ALLOCATION_EXCEEDS_OPEN', open: due });
+      }
+    }
+    await tx.supplierPaymentAllocation.createMany({
+      data: allocations.map((a) => ({ ...a, tenantId: ctx.tenantId, paymentId: id })),
+    });
+    await writeAudit(tx, {
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'purchases.payment.allocate',
+      entity: 'supplier_payment',
+      entityId: id,
+      after: { allocations },
+    });
+  }
+
+  /** Bounced cheque or a mistake: the money comes back and the invoices reopen. */
+  async reverse(
+    tx: TenantTx,
+    ctx: StockCtx,
+    id: string,
+    input: { date: Date; reason: string },
+  ): Promise<void> {
+    const r = await this.lockLive(tx, id);
+    if (input.date < r.date) throw new BadRequestException({ code: 'REVERSAL_BEFORE_PAYMENT' });
+    const entry = await this.journal.postSystemEntry(tx, ctx, {
+      date: input.date,
+      branchId: r.branchId,
+      sourceType: 'purchases.payment_reversal',
+      sourceId: id,
+      memo: input.reason,
+      lines: [
+        {
+          accountId: await controlAccount(tx, 'ap'),
+          credit: r.amount.toFixed(),
+          partyType: 'supplier',
+          partyId: r.supplierId,
+          description: 'Payment reversal',
+        },
+        { accountId: r.accountId, debit: r.amount.toFixed(), description: 'Payment reversal' },
+      ],
+    });
+    await tx.supplierPaymentReversal.create({
+      data: {
+        ...input,
+        tenantId: ctx.tenantId,
+        paymentId: id,
+        journalEntryId: entry.id,
+        createdBy: ctx.userId,
+      },
+      select: { id: true },
+    });
+    await writeAudit(tx, {
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'purchases.payment.reverse',
+      entity: 'supplier_payment',
+      entityId: id,
+      after: { reason: input.reason, journalNumber: entry.number },
+    });
+  }
+
+  /** Locks the supplier (payments have no UPDATE right to lock them) and returns a live payment. */
+  private async lockLive(tx: TenantTx, id: string) {
+    const first = await tx.supplierPayment.findUnique({
+      where: { id },
+      select: { supplierId: true },
+    });
+    if (!first) throw new NotFoundException({ code: 'PAYMENT_NOT_FOUND' });
+    await tx.$executeRaw`SELECT 1 FROM suppliers WHERE id = ${first.supplierId}::uuid FOR UPDATE`;
+    const r = await tx.supplierPayment.findUniqueOrThrow({
+      where: { id },
+      select: {
+        supplierId: true,
+        branchId: true,
+        accountId: true,
+        date: true,
+        amount: true,
+        allocations: { select: { invoiceId: true, amount: true } },
+        reversal: { select: { id: true } },
+      },
+    });
+    if (r.reversal) throw new ConflictException({ code: 'PAYMENT_REVERSED' });
+    return r;
+  }
+}

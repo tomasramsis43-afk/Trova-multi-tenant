@@ -1,0 +1,660 @@
+import 'reflect-metadata';
+import { randomBytes } from 'node:crypto';
+import type { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { currentStep, totpAt } from '../src/auth/totp.js';
+import { createApp } from '../src/bootstrap.js';
+import { RateLimiter } from '../src/common/rate-limiter.js';
+import { loadEnv } from '../src/config/env.js';
+import { MemoryMailer } from '../src/mail/mailer.js';
+import { createTestDb, type TestDb } from '../../../packages/db/test/setup-db.js';
+
+let db: TestDb;
+let app: INestApplication;
+let mailer: MemoryMailer;
+
+const PASSWORD = 'correct horse battery';
+type Sess = { cookie: string; csrf: string };
+
+function tokenFromLastMail(to: string): string {
+  const mail = [...mailer.sent].reverse().find((m) => m.to === to);
+  const m = mail?.text.match(/token=([A-Za-z0-9_%-]+)/);
+  if (!m?.[1]) throw new Error(`no mail with a token for ${to}`);
+  return decodeURIComponent(m[1]);
+}
+
+function sessOf(res: request.Response): Sess {
+  const raw = res.headers['set-cookie'] as unknown as string[] | undefined;
+  const c: Record<string, string> = {};
+  for (const line of raw ?? []) {
+    const [pair] = line.split(';');
+    const [k, ...v] = pair!.split('=');
+    c[k!] = v.join('=');
+  }
+  return {
+    cookie: `trova_session=${c.trova_session}; trova_csrf=${c.trova_csrf}`,
+    csrf: c.trova_csrf!,
+  };
+}
+
+const get = (s: Sess, path: string) =>
+  request(app.getHttpServer()).get(path).set('Cookie', s.cookie);
+function send(s: Sess, method: 'post' | 'put' | 'patch' | 'delete', path: string, body?: object) {
+  const agent = request(app.getHttpServer());
+  const req = agent[method](path);
+  return req.set('Cookie', s.cookie).set('x-csrf-token', s.csrf).send(body);
+}
+
+async function signUpAndIn(email: string): Promise<Sess> {
+  const server = app.getHttpServer();
+  await request(server).post('/v1/auth/register').send({ email, password: PASSWORD }).expect(202);
+  await request(server)
+    .post('/v1/auth/verify-email')
+    .send({ token: tokenFromLastMail(email) })
+    .expect(200);
+  return sessOf(
+    await request(server).post('/v1/auth/login').send({ email, password: PASSWORD }).expect(200),
+  );
+}
+
+async function enableMfa(s: Sess): Promise<void> {
+  const setup = await send(s, 'post', '/v1/me/mfa/setup').expect(200);
+  await send(s, 'post', '/v1/me/mfa/enable', {
+    code: totpAt(setup.body.secret, currentStep()),
+  }).expect(200);
+}
+
+async function ownerOf(
+  email: string,
+  company: string,
+): Promise<{ s: Sess; companyId: string; roles: Record<string, string> }> {
+  const s = await signUpAndIn(email);
+  const created = await send(s, 'post', '/v1/companies', {
+    legalName: company,
+    countryCode: 'SA',
+  }).expect(201);
+  await enableMfa(s);
+  const roles = await get(s, '/v1/roles').expect(200);
+  return {
+    s,
+    companyId: created.body.id,
+    roles: Object.fromEntries(
+      (roles.body as { key: string; id: string }[]).map((r) => [r.key, r.id]),
+    ),
+  };
+}
+
+beforeAll(async () => {
+  db = await createTestDb();
+  app = await createApp(
+    loadEnv({
+      NODE_ENV: 'test',
+      DATABASE_URL: db.appUrl,
+      FIELD_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
+    }),
+  );
+  await app.init();
+  mailer = app.get(MemoryMailer);
+}, 120_000);
+
+afterAll(async () => {
+  await app?.close();
+  await db?.drop();
+});
+
+beforeEach(() => {
+  mailer.sent.length = 0;
+  app.get(RateLimiter).clear();
+});
+
+async function join(o: Sess, email: string, roleId: string): Promise<Sess> {
+  await send(o, 'post', '/v1/invitations', { email, roleId, scopeType: 'tenant' }).expect(201);
+  const token = tokenFromLastMail(email);
+  const s = await signUpAndIn(email);
+  await send(s, 'post', '/v1/invitations/accept', { token }).expect(200);
+  return s;
+}
+
+interface Co {
+  o: Awaited<ReturnType<typeof ownerOf>>;
+  acc: Record<string, string>;
+  expense: string;
+  branch: string;
+  wh: string;
+  itemA: string;
+  itemB: string;
+}
+
+let seq = 0;
+async function company(): Promise<Co> {
+  seq += 1;
+  const o = await ownerOf(`sale${seq}@example.com`, `Sales Co ${seq}`);
+  await send(o.s, 'post', '/v1/accounting/setup', { firstYearStart: '2027-01-01' }).expect(201);
+  const accounts = (await get(o.s, '/v1/accounting/accounts').expect(200)).body as {
+    code: string;
+    id: string;
+    type: string;
+    isPostable: boolean;
+    controlKind: string | null;
+  }[];
+  const acc = Object.fromEntries(accounts.map((a) => [a.code, a.id]));
+  const expense = accounts.find((a) => a.type === 'expense' && a.isPostable && !a.controlKind)!.id;
+  const branch = ((await get(o.s, '/v1/branches').expect(200)).body as { id: string }[])[0]!.id;
+  const wh = (
+    await send(o.s, 'post', '/v1/inventory/warehouses', {
+      branchId: branch,
+      code: 'MAIN',
+      nameAr: 'الرئيسي',
+      nameEn: 'Main',
+    }).expect(201)
+  ).body.id as string;
+  const mk = async (sku: string) =>
+    (
+      await send(o.s, 'post', '/v1/inventory/items', {
+        sku,
+        nameAr: sku,
+        nameEn: sku,
+        baseUnit: 'pcs',
+      }).expect(201)
+    ).body.id as string;
+  return { o, acc, expense, branch, wh, itemA: await mk('A'), itemB: await mk('B') };
+}
+
+async function setup() {
+  const c = await company();
+  const s = c.o.s;
+  const accounts = (await get(s, '/v1/accounting/accounts').expect(200)).body as {
+    id: string;
+    type: string;
+    isPostable: boolean;
+    controlKind: string | null;
+  }[];
+  const revenue = accounts.find((a) => a.type === 'revenue' && a.isPostable && !a.controlKind)!.id;
+  await send(s, 'put', '/v1/sales/settings', {
+    revenueAccountId: revenue,
+    returnsAccountId: revenue,
+    cogsAccountId: c.expense,
+  }).expect(200);
+  const tax = (
+    await send(s, 'post', '/v1/sales/tax-codes', {
+      code: 'S15',
+      nameAr: 'أساسية',
+      nameEn: 'Standard',
+      rate: '15',
+      category: 'S',
+    }).expect(201)
+  ).body.id as string;
+  const customer = (
+    await send(s, 'post', '/v1/sales/customers', {
+      code: 'C1',
+      nameAr: 'عميل',
+      nameEn: 'Customer',
+      paymentTermsDays: 30,
+      creditLimit: '200',
+    }).expect(201)
+  ).body.id as string;
+  const opening = (
+    await send(s, 'post', '/v1/inventory/adjustments', {
+      kind: 'opening',
+      warehouseId: c.wh,
+      date: '2027-01-05',
+      offsetAccountId: c.acc['3101'],
+      lines: [{ itemId: c.itemA, qty: '10', unitCost: '5' }],
+    }).expect(201)
+  ).body.id;
+  await send(s, 'post', `/v1/inventory/adjustments/${opening}/post`).expect(200);
+  const invoice = (qty: string, unitPrice = '20', itemId = c.itemA) => ({
+    customerId: customer,
+    warehouseId: c.wh,
+    date: '2027-01-10',
+    lines: [{ itemId, qty, unitPrice, taxCodeId: tax }],
+  });
+  const draft = async (body: object) =>
+    (await send(s, 'post', '/v1/sales/invoices', body).expect(201)).body.id as string;
+  return { ...c, s, customer, revenue, tax, invoice, draft };
+}
+
+async function stockQty(s: Sess, itemId: string) {
+  const rows = (await get(s, `/v1/inventory/stock?itemId=${itemId}`).expect(200)).body;
+  return rows[0]?.qty ?? '0';
+}
+
+async function closing(c: { o: Co['o'] }, code: string): Promise<string> {
+  const res = await get(c.o.s, '/v1/accounting/reports/trial-balance?to=2027-12-31').expect(200);
+  const row = res.body.rows.find((r: { code: string }) => r.code === code);
+  return row?.closing ?? '0.00';
+}
+
+describe('sales invoices', () => {
+  it('pages through the list with limit and offset', async () => {
+    const c = await setup();
+    const ids = [await c.draft(c.invoice('1')), await c.draft(c.invoice('2'))];
+    const page = async (offset: number) =>
+      (await get(c.s, `/v1/sales/invoices?limit=1&offset=${offset}`).expect(200)).body.map(
+        (r: { id: string }) => r.id,
+      );
+    expect([...(await page(0)), ...(await page(1))].sort()).toEqual([...ids].sort());
+    expect(await page(2)).toEqual([]);
+    await get(c.s, '/v1/sales/invoices?offset=-1').expect(400);
+  });
+
+  it('posting issues stock and writes one balanced entry', async () => {
+    const c = await setup();
+    const id = await c.draft(c.invoice('4'));
+    const res = await send(c.s, 'post', `/v1/sales/invoices/${id}/post`).expect(200);
+    expect(res.body.number).toMatch(/^INV-.+-2027-000001$/);
+
+    const doc = (await get(c.s, `/v1/sales/invoices/${id}`).expect(200)).body;
+    expect(doc).toMatchObject({ netTotal: '80', taxTotal: '12', total: '92' });
+    expect(doc.dueDate).toBe('2027-02-09');
+    const je = (await get(c.s, `/v1/accounting/journal/${doc.journalEntryId}`).expect(200)).body;
+    const by = je.lines.map((l: { debitBase: string; creditBase: string }) => [
+      l.debitBase,
+      l.creditBase,
+    ]);
+    expect(by).toEqual([
+      ['92.00', '0.00'],
+      ['0.00', '80.00'],
+      ['0.00', '12.00'],
+      ['20.00', '0.00'],
+      ['0.00', '20.00'],
+    ]);
+    expect(await stockQty(c.s, c.itemA)).toBe('6');
+
+    const again = await send(c.s, 'post', `/v1/sales/invoices/${id}/post`);
+    expect(again.status).toBe(409);
+    await send(c.s, 'delete', `/v1/sales/invoices/${id}`).expect(409);
+  });
+
+  it('refuses a sale over the credit limit and leaves nothing behind', async () => {
+    const c = await setup();
+    const first = await c.draft(c.invoice('4'));
+    await send(c.s, 'post', `/v1/sales/invoices/${first}/post`).expect(200);
+    const second = await c.draft(c.invoice('5'));
+    const res = await send(c.s, 'post', `/v1/sales/invoices/${second}/post`);
+    expect(res.body.code).toBe('CREDIT_LIMIT_EXCEEDED');
+    expect(await stockQty(c.s, c.itemA)).toBe('6');
+  });
+
+  it('refuses a sale without enough stock and uses no number', async () => {
+    const c = await setup();
+    const big = await c.draft(c.invoice('11', '1'));
+    const res = await send(c.s, 'post', `/v1/sales/invoices/${big}/post`);
+    expect(res.status).toBe(409);
+    expect(await stockQty(c.s, c.itemA)).toBe('10');
+    const ok = await c.draft(c.invoice('1'));
+    const posted = await send(c.s, 'post', `/v1/sales/invoices/${ok}/post`).expect(200);
+    expect(posted.body.number).toMatch(/000001$/);
+  });
+
+  it('checks what the invoice says before it is saved', async () => {
+    const c = await setup();
+    const bad = async (body: object, code: string) => {
+      const res = await send(c.s, 'post', '/v1/sales/invoices', body);
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe(code);
+    };
+    await bad(c.invoice('0'), 'QTY_INVALID');
+    await bad(c.invoice('1', '0'), 'ZERO_VALUE_INVOICE');
+    const line = c.invoice('1').lines[0]!;
+    await bad({ ...c.invoice('1'), lines: [{ ...line, discount: '21' }] }, 'DISCOUNT_TOO_LARGE');
+  });
+
+  it('another company cannot see or post the invoice', async () => {
+    const a = await setup();
+    const id = await a.draft(a.invoice('1'));
+    const b = await setup();
+    await get(b.s, `/v1/sales/invoices/${id}`).expect(404);
+    await send(b.s, 'post', `/v1/sales/invoices/${id}/post`).expect(404);
+  });
+
+  it('a large invoice waits for approval, then posts when approved', async () => {
+    const c = await setup();
+    const roles = c.o.roles;
+    const manager = roles.company_admin ?? Object.values(roles)[0]!;
+    const approver = await join(c.s, `approver-${seq}@example.com`, manager);
+    await enableMfa(approver);
+    await send(c.s, 'post', '/v1/approval-policies', {
+      docType: 'sales.invoice',
+      name: 'Big sales',
+      conditions: [{ field: 'amount', op: 'gte', value: '50' }],
+      levels: [{ approverType: 'role', approverId: manager }],
+    }).expect(201);
+    const id = await c.draft(c.invoice('4'));
+    const res = await send(c.s, 'post', `/v1/sales/invoices/${id}/post`).expect(200);
+    expect(res.body.status).toBe('pending_approval');
+    expect(await stockQty(c.s, c.itemA)).toBe('10');
+    await send(approver, 'post', `/v1/approvals/requests/${res.body.requestId}/approve`, {}).expect(
+      200,
+    );
+    const doc = (await get(c.s, `/v1/sales/invoices/${id}`).expect(200)).body;
+    expect(doc.status).toBe('posted');
+    expect(await stockQty(c.s, c.itemA)).toBe('6');
+  });
+});
+
+describe('credit notes', () => {
+  async function sold(qty = '3', unitPrice = '10.01') {
+    const c = await setup();
+    const invoiceId = await c.draft(c.invoice(qty, unitPrice));
+    await send(c.s, 'post', `/v1/sales/invoices/${invoiceId}/post`).expect(200);
+    const note = (q: string) => ({
+      invoiceId,
+      date: '2027-01-20',
+      reason: 'Damaged',
+      lines: [{ invoiceLineNo: 1, qty: q }],
+    });
+    const save = async (q: string) =>
+      (await send(c.s, 'post', '/v1/sales/credit-notes', note(q)).expect(201)).body.id as string;
+    const post = (id: string) => send(c.s, 'post', `/v1/sales/credit-notes/${id}/post`);
+    return { ...c, note, save, post };
+  }
+
+  it('returns in parts add up to the invoice exactly, in money and in stock', async () => {
+    const c = await sold();
+    for (const q of ['1', '1', '1']) await c.post(await c.save(q)).expect(200);
+    const notes = (await get(c.s, '/v1/sales/credit-notes').expect(200)).body as {
+      number: string;
+      total: string;
+    }[];
+    expect(notes.map((n) => n.number.slice(-6)).sort()).toEqual(['000001', '000002', '000003']);
+    // 30.03 net + 4.50 tax on the invoice.
+    const total = notes.reduce((a, n) => a + Math.round(Number(n.total) * 100), 0);
+    expect(total).toBe(3453);
+    expect(await stockQty(c.s, c.itemA)).toBe('10');
+    expect(await closing(c, '1104')).toBe('50.00');
+  });
+
+  it('cannot return more than was sold, even from two drafts', async () => {
+    const c = await sold('3', '10');
+    const first = await c.save('2');
+    const second = await c.save('2');
+    await c.post(first).expect(200);
+    const res = await c.post(second);
+    expect(res.body.code).toBe('RETURN_EXCEEDS_SOLD');
+    expect(await stockQty(c.s, c.itemA)).toBe('9');
+    const tooMany = await send(c.s, 'post', '/v1/sales/credit-notes', c.note('2'));
+    expect(tooMany.body.code).toBe('RETURN_EXCEEDS_SOLD');
+  });
+});
+
+describe('receipts', () => {
+  async function owing() {
+    const c = await setup();
+    const invoiceId = await c.draft(c.invoice('4'));
+    await send(c.s, 'post', `/v1/sales/invoices/${invoiceId}/post`).expect(200);
+    const receipt = (amount: string, allocated = amount) => ({
+      requestId: crypto.randomUUID(),
+      customerId: c.customer,
+      branchId: c.branch,
+      accountId: c.acc['1101']!,
+      date: '2027-01-15',
+      amount,
+      allocations: [{ invoiceId, amount: allocated }],
+    });
+    const pay = (body: object) => send(c.s, 'post', '/v1/sales/receipts', body);
+    const open = async () =>
+      (await get(c.s, `/v1/sales/receipts/open-invoices?customerId=${c.customer}`).expect(200))
+        .body as { open: string }[];
+    return { ...c, invoiceId, receipt, pay, open };
+  }
+
+  it('pays an invoice in parts and frees the credit limit', async () => {
+    const c = await owing();
+    const res = await c.pay(c.receipt('50')).expect(201);
+    expect(res.body.number).toMatch(/^RCV-.+-2027-000001$/);
+    expect(await c.open()).toMatchObject([{ open: '42' }]);
+    expect(await closing(c, '1101')).toBe('50.00');
+    expect(await closing(c, '1103')).toBe('42.00');
+    await c.pay(c.receipt('42')).expect(201);
+    expect(await c.open()).toEqual([]);
+    const next = await c.draft(c.invoice('5'));
+    await send(c.s, 'post', `/v1/sales/invoices/${next}/post`).expect(200);
+  });
+
+  it('never allocates more than is open, counting credit notes', async () => {
+    const c = await owing();
+    const note = (
+      await send(c.s, 'post', '/v1/sales/credit-notes', {
+        invoiceId: c.invoiceId,
+        date: '2027-01-12',
+        reason: 'Damaged',
+        lines: [{ invoiceLineNo: 1, qty: '1' }],
+      }).expect(201)
+    ).body.id;
+    await send(c.s, 'post', `/v1/sales/credit-notes/${note}/post`).expect(200);
+    const res = await c.pay(c.receipt('70'));
+    expect(res.body).toMatchObject({ code: 'ALLOCATION_EXCEEDS_OPEN', open: '69' });
+    // The extra stays on the account as an advance.
+    await c.pay(c.receipt('80', '69')).expect(201);
+    expect(await c.open()).toEqual([]);
+  });
+
+  it('the same request sent twice takes the money once', async () => {
+    const c = await owing();
+    const body = c.receipt('10');
+    const first = await c.pay(body).expect(201);
+    const second = await c.pay(body).expect(201);
+    expect(second.body).toEqual(first.body);
+    expect(await closing(c, '1101')).toBe('10.00');
+    expect((await c.pay({ ...body, amount: '11' })).body.code).toBe('REQUEST_ID_REUSED');
+    expect((await c.pay(c.receipt('5', '6'))).body.code).toBe('ALLOCATED_MORE_THAN_RECEIVED');
+    expect((await c.pay(c.receipt('1.005'))).body.code).toBe('AMOUNT_INVALID');
+  });
+});
+
+describe('receipt reversal and advances', () => {
+  it('an advance is allocated later, and a reversal reopens the invoice once', async () => {
+    const c = await setup();
+    const invoiceId = await c.draft(c.invoice('4'));
+    await send(c.s, 'post', `/v1/sales/invoices/${invoiceId}/post`).expect(200);
+    const receipt = (
+      await send(c.s, 'post', '/v1/sales/receipts', {
+        requestId: crypto.randomUUID(),
+        customerId: c.customer,
+        branchId: c.branch,
+        accountId: c.acc['1101'],
+        date: '2027-01-15',
+        amount: '100',
+      }).expect(201)
+    ).body.id;
+    const open = async () =>
+      (await get(c.s, `/v1/sales/receipts/open-invoices?customerId=${c.customer}`).expect(200))
+        .body as { open: string }[];
+    const allocate = (amount: string) =>
+      send(c.s, 'post', `/v1/sales/receipts/${receipt}/allocations`, {
+        allocations: [{ invoiceId, amount }],
+      });
+    await allocate('92').expect(200);
+    expect(await open()).toEqual([]);
+    expect((await allocate('1')).body.code).toBe('ALREADY_ALLOCATED');
+
+    const reverse = () =>
+      send(c.s, 'post', `/v1/sales/receipts/${receipt}/reverse`, {
+        date: '2027-01-20',
+        reason: 'Bounced cheque',
+      });
+    await reverse().expect(200);
+    expect(await open()).toMatchObject([{ open: '92' }]);
+    expect(await closing(c, '1101')).toBe('0.00');
+    expect(await closing(c, '1103')).toBe('92.00');
+    expect((await reverse()).body.code).toBe('RECEIPT_REVERSED');
+    expect((await allocate('1')).body.code).toBe('RECEIPT_REVERSED');
+  });
+});
+
+describe('print header', () => {
+  it("gives the seller's details to sales users only, for their own company", async () => {
+    const a = await company();
+    const b = await company();
+    await send(a.o.s, 'patch', '/v1/company', {
+      vatNumber: '300000000000003',
+      street: 'العليا',
+      buildingNo: '1234',
+      logo: 'data:image/png;base64,iVBORw0KGgo=',
+    }).expect(200);
+    const auditor = await join(a.o.s, 'print-audit@example.com', a.o.roles.auditor!);
+    const res = await get(auditor, '/v1/sales/print-header').expect(200);
+    expect(res.body).toEqual({
+      legalName: expect.any(String),
+      tradeName: null,
+      vatNumber: '300000000000003',
+      crNumber: null,
+      street: 'العليا',
+      buildingNo: '1234',
+      district: null,
+      city: null,
+      postalCode: null,
+      logo: 'data:image/png;base64,iVBORw0KGgo=',
+    });
+    const other = await get(b.o.s, '/v1/sales/print-header').expect(200);
+    expect(other.body.vatNumber).toBeNull();
+    const role = await send(a.o.s, 'post', '/v1/roles', {
+      key: 'store_only',
+      nameAr: 'مخزن',
+      nameEn: 'Store',
+      permissions: ['inventory.items.view'],
+    }).expect(201);
+    const keeper = await join(a.o.s, 'print-store@example.com', role.body.id);
+    await get(keeper, '/v1/sales/print-header').expect(403);
+  });
+});
+
+describe('quotes and sales orders', () => {
+  it('quote to order to invoice, each step once, and stock moves only at posting', async () => {
+    const c = await setup();
+    const quote = (await send(c.s, 'post', '/v1/sales/quotes', c.invoice('4')).expect(201)).body.id;
+    const q = await send(c.s, 'post', `/v1/sales/quotes/${quote}/confirm`).expect(200);
+    expect(q.body.number).toMatch(/^QUO-.+-2027-000001$/);
+    const convert = (path: string, id: string) =>
+      send(c.s, 'post', `/v1/sales/${path}/${id}/convert`, { date: '2027-01-12' });
+    const order = (await convert('quotes', quote).expect(201)).body.id;
+    expect((await convert('quotes', quote)).body.code).toBe('WRONG_STATUS');
+
+    expect((await convert('orders', order)).body.code).toBe('WRONG_STATUS');
+    const o = await send(c.s, 'post', `/v1/sales/orders/${order}/confirm`).expect(200);
+    expect(o.body.number).toMatch(/^SO-.+-2027-000001$/);
+    expect((await send(c.s, 'put', `/v1/sales/orders/${order}`, c.invoice('1'))).status).toBe(409);
+    const invoice = (await convert('orders', order).expect(201)).body.id;
+    expect((await convert('orders', order)).body.code).toBe('ORDER_ALREADY_INVOICED');
+    expect(await stockQty(c.s, c.itemA)).toBe('10');
+    await send(c.s, 'post', `/v1/sales/invoices/${invoice}/post`).expect(200);
+    expect(await stockQty(c.s, c.itemA)).toBe('6');
+  });
+
+  it('a discarded draft invoice frees the order; a quote is not an order', async () => {
+    const c = await setup();
+    const order = (await send(c.s, 'post', '/v1/sales/orders', c.invoice('1')).expect(201)).body.id;
+    await get(c.s, `/v1/sales/quotes/${order}`).expect(404);
+    await send(c.s, 'post', `/v1/sales/orders/${order}/confirm`).expect(200);
+    const make = () =>
+      send(c.s, 'post', `/v1/sales/orders/${order}/convert`, { date: '2027-01-12' });
+    const invoice = (await make().expect(201)).body.id;
+    await send(c.s, 'delete', `/v1/sales/invoices/${invoice}`).expect(204);
+    await make().expect(201);
+  });
+});
+
+describe('price lists', () => {
+  it('prices a customer from their list, and keeps companies apart', async () => {
+    const c = await setup();
+    const list = (await send(c.s, 'post', '/v1/sales/price-lists', { name: 'جملة' }).expect(201))
+      .body.id as string;
+    await send(c.s, 'post', '/v1/sales/price-lists', { name: 'جملة' }).expect(409);
+    const price = (unitPrice: string | null) =>
+      send(c.s, 'put', `/v1/sales/price-lists/${list}/items/${c.itemA}`, { unitPrice });
+    await price('17.5').expect(200);
+    await price('18').expect(200);
+    await price('-1').expect(400);
+    expect((await get(c.s, '/v1/sales/price-lists').expect(200)).body).toEqual([
+      { id: list, name: 'جملة', isActive: true, itemCount: 1 },
+    ]);
+
+    const mine = async () =>
+      (await get(c.s, `/v1/sales/price-lists/for-customer/${c.customer}`).expect(200)).body;
+    expect(await mine()).toEqual([]);
+    await send(c.s, 'patch', `/v1/sales/customers/${c.customer}`, { priceListId: list }).expect(
+      200,
+    );
+    expect(await mine()).toEqual([{ itemId: c.itemA, unitPrice: '18' }]);
+    await send(c.s, 'patch', `/v1/sales/price-lists/${list}`, { isActive: false }).expect(200);
+    expect(await mine()).toEqual([]);
+
+    const other = await setup();
+    await get(other.s, `/v1/sales/price-lists/${list}/items`).expect(404);
+    await get(other.s, `/v1/sales/price-lists/for-customer/${c.customer}`).expect(404);
+    await send(other.s, 'patch', `/v1/sales/customers/${other.customer}`, {
+      priceListId: list,
+    }).expect(404);
+    await send(other.s, 'put', `/v1/sales/price-lists/${list}/items/${other.itemA}`, {
+      unitPrice: '1',
+    }).expect(404);
+    expect((await get(other.s, '/v1/sales/price-lists').expect(200)).body).toEqual([]);
+
+    await price(null).expect(200);
+    expect((await get(c.s, `/v1/sales/price-lists/${list}/items`).expect(200)).body).toEqual([]);
+  });
+
+  it('only who manages sales settings changes prices', async () => {
+    const c = await setup();
+    const auditor = await join(c.s, 'price-audit@example.com', c.o.roles.auditor!);
+    await get(auditor, '/v1/sales/price-lists').expect(200);
+    await send(auditor, 'post', '/v1/sales/price-lists', { name: 'x' }).expect(403);
+  });
+});
+
+describe('debit notes', () => {
+  it('adds to what the customer owes without moving stock', async () => {
+    const c = await setup();
+    const service = (
+      await send(c.s, 'post', '/v1/inventory/items', {
+        sku: 'DIFF',
+        nameAr: 'فرق سعر',
+        nameEn: 'Price difference',
+        baseUnit: 'pcs',
+        isStocked: false,
+      }).expect(201)
+    ).body.id as string;
+    const original = await c.draft(c.invoice('2'));
+    const note = (itemId: string, invoiceId = original, date = '2027-01-12') => ({
+      ...c.invoice('1', '10', itemId),
+      date,
+      correction: { invoiceId, reason: 'فرق سعر' },
+    });
+    const create = (body: object) => send(c.s, 'post', '/v1/sales/invoices', body);
+    // Only on a posted invoice.
+    await create(note(service)).expect(409);
+    await send(c.s, 'post', `/v1/sales/invoices/${original}/post`).expect(200);
+    await create(note(c.itemA)).expect(400);
+    await create(note(service, original, '2027-01-09')).expect(400);
+    const other = await setup();
+    await send(other.s, 'post', '/v1/sales/invoices', {
+      ...other.invoice('1'),
+      correction: { invoiceId: original, reason: 'x' },
+    }).expect(404);
+
+    const id = (await create(note(service)).expect(201)).body.id as string;
+    // Editing keeps it a debit note, so stocked goods stay refused.
+    await send(c.s, 'put', `/v1/sales/invoices/${id}`, {
+      ...c.invoice('1'),
+      date: '2027-01-12',
+    }).expect(400);
+    const stock = await stockQty(c.s, c.itemA);
+    const res = await send(c.s, 'post', `/v1/sales/invoices/${id}/post`).expect(200);
+    expect(res.body.number).toMatch(/^DBN-.+-2027-000001$/);
+    expect(await stockQty(c.s, c.itemA)).toBe(stock);
+    const doc = (await get(c.s, `/v1/sales/invoices/${id}`).expect(200)).body;
+    expect(doc).toMatchObject({ total: '11.5', correctsInvoiceId: original });
+    const first = (await get(c.s, `/v1/sales/invoices/${original}`).expect(200)).body;
+    expect(first.debitNotes).toEqual([
+      { id, number: res.body.number, status: 'posted', total: '11.5' },
+    ]);
+    const open = (
+      await get(c.s, `/v1/sales/receipts/open-invoices?customerId=${c.customer}`).expect(200)
+    ).body as { open: string }[];
+    expect(open.map((o) => Number(o.open)).sort()).toEqual([11.5, 46]);
+    // A note on a note is refused.
+    await create(note(service, id)).expect(409);
+  });
+});

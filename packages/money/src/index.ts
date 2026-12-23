@@ -140,3 +140,18 @@ export function taxFromGross(gross: string, rate: string, currency: string): Tax
   const net = div(g, add('1', rate), currencyDecimals(currency));
   return { net, tax: roundToCurrency(sub(g, net), currency), gross: g };
 }
+
+/**
+ * The part of `amount` that belongs to `qty` units out of `whole`, after `before` units were
+ * already taken. The running total is what gets rounded, so the parts add up to `amount` exactly.
+ */
+export function shareOf(
+  amount: string,
+  whole: string,
+  before: string,
+  qty: string,
+  scale: number,
+): string {
+  const upTo = (q: string) => round(div(mul(amount, q), whole, 10), scale);
+  return sub(upTo(add(before, qty)), upTo(before));
+}

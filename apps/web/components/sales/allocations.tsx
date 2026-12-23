@@ -1,0 +1,95 @@
+'use client';
+
+import { add, compare, sub } from '@trova/money';
+import { formatDate } from '../../lib/format';
+import { isExactAmount } from './amounts';
+import { latin, useMoney } from './common';
+import type { OpenInvoice } from './data';
+
+export type Allocated = Record<string, string>;
+
+export function checkAllocations(
+  open: OpenInvoice[],
+  values: Allocated,
+  currency: string,
+  available: string,
+  date?: string,
+) {
+  const rows = open
+    .filter((i) => values[i.id])
+    .map((i) => ({ invoiceId: i.id, amount: values[i.id]!, invoice: i }));
+  const good = rows.filter(
+    (r) => isExactAmount(r.amount, currency) && compare(r.amount, r.invoice.open) <= 0,
+  );
+  const sum = add('0', ...good.map((r) => r.amount));
+  const early = date !== undefined && rows.some((r) => date < r.invoice.date);
+  return {
+    allocations: rows.map(({ invoiceId, amount }) => ({ invoiceId, amount })),
+    sum,
+    early,
+    valid: good.length === rows.length && !early && compare(sum, available) <= 0,
+  };
+}
+
+/** Oldest due first, as the server lists them, until the money runs out. */
+export function spread(open: OpenInvoice[], available: string): Allocated {
+  const out: Allocated = {};
+  let left = available;
+  for (const i of open) {
+    if (compare(left, '0') <= 0) break;
+    const take = compare(left, i.open) < 0 ? left : i.open;
+    out[i.id] = take;
+    left = sub(left, take);
+  }
+  return out;
+}
+
+export function AllocationTable({
+  open,
+  values,
+  onChange,
+}: {
+  open: OpenInvoice[];
+  values: Allocated;
+  onChange: (v: Allocated) => void;
+}) {
+  const { money, currency } = useMoney();
+  return (
+    <div className="t-tablewrap">
+      <table className="t-table">
+        <thead>
+          <tr>
+            <th>الفاتورة</th>
+            <th>الاستحقاق</th>
+            <th className="n">المتبقي</th>
+            <th style={{ minWidth: 120 }}>المبلغ الموزع</th>
+          </tr>
+        </thead>
+        <tbody>
+          {open.map((i) => {
+            const v = values[i.id] ?? '';
+            const bad = v !== '' && !(isExactAmount(v, currency) && compare(v, i.open) <= 0);
+            return (
+              <tr key={i.id}>
+                <td className="t-num">{i.number}</td>
+                <td className="t-num">{formatDate(i.dueDate)}</td>
+                <td className="n t-num">{money(i.open)}</td>
+                <td>
+                  <input
+                    className="t-input t-num"
+                    dir="ltr"
+                    inputMode="decimal"
+                    aria-label={`المبلغ الموزع على ${i.number}`}
+                    aria-invalid={bad ? true : undefined}
+                    value={v}
+                    onChange={(e) => onChange({ ...values, [i.id]: latin(e.target.value) })}
+                  />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
