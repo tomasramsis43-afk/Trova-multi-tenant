@@ -1,3 +1,4 @@
+import { searchFields, searchWhere } from '../common/list-search.js';
 import {
   Body,
   Controller,
@@ -51,6 +52,7 @@ const ReverseBody = z.strictObject({
 const ListQuery = z.strictObject({
   status: z.enum(['draft', 'posted', 'reversed']).optional(),
   orderId: z.string().uuid().optional(),
+  ...searchFields,
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
@@ -94,6 +96,7 @@ export class GoodsReceiptsController {
         where: {
           ...(q.status ? { status: q.status } : {}),
           ...(q.orderId ? { orderId: q.orderId } : {}),
+          ...searchWhere(q),
         },
         select: {
           id: true,

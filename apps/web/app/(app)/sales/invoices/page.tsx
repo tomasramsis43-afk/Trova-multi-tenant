@@ -22,6 +22,7 @@ import { formatDate } from '../../../../lib/format';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
+import { DocSearch, useDocSearch } from '../../../../components/doc-search';
 
 type Filter = '' | 'draft' | 'pending_approval' | 'posted' | 'rejected';
 
@@ -31,14 +32,15 @@ export default function InvoicesPage() {
   const [status, setStatus] = useState<Filter>('');
   const [customerId, setCustomerId] = useState('');
   const customers = useSearchList<Customer>(CUSTOMERS);
+  const search = useDocSearch();
   const fetchRows = (offset = 0) => {
     const p = new URLSearchParams({ limit: '200' });
     if (status) p.set('status', status);
     if (customerId) p.set('customerId', customerId);
     if (offset) p.set('offset', String(offset));
-    return api<ListRow[]>(`/v1/sales/invoices?${p}`);
+    return api<ListRow[]>(search.url(`/v1/sales/invoices?${p}`));
   };
-  const list = useLoad(() => fetchRows(), `${status}|${customerId}`);
+  const list = useLoad(() => fetchRows(), `${status}|${customerId}|${search.key}`);
   const older = useMore(list.data, fetchRows);
 
   return (
@@ -82,6 +84,7 @@ export default function InvoicesPage() {
             ))}
           </select>
         </div>
+        <DocSearch search={search} />
         {!older.rows ? (
           list.error ? null : (
             <Loading />

@@ -427,6 +427,15 @@ describe('credit notes', () => {
       '/v1/accounting/reports/statement?party=supplier&partyId=' +
         `${who.id}&from=2027-01-01&to=2027-12-31`,
     ).expect(404);
+
+    const found = async (query: string) =>
+      (await get(c.s, `/v1/sales/invoices?${query}`).expect(200)).body as { number: string }[];
+    const [inv] = await found('');
+    expect(await found(`number=${inv!.number.slice(-3).toLowerCase()}`)).toHaveLength(1);
+    expect(await found('number=nothing-like-it')).toEqual([]);
+    expect(await found('from=2027-01-10&to=2027-01-10')).toHaveLength(1);
+    expect(await found('from=2027-01-11')).toEqual([]);
+    await get(c.s, '/v1/sales/invoices?from=yesterday').expect(400);
   });
 
   it('cannot return more than was sold, even from two drafts', async () => {

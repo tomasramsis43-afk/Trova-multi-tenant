@@ -1,3 +1,4 @@
+import { searchFields, searchWhere } from '../common/list-search.js';
 import {
   Body,
   Controller,
@@ -52,6 +53,7 @@ const ReverseBody = z.strictObject({ date: DateOnly, reason: z.string().trim().m
 
 const ListQuery = z.strictObject({
   customerId: z.string().uuid().optional(),
+  ...searchFields,
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
@@ -82,7 +84,7 @@ export class ReceiptsController {
   ) {
     const rows = await this.inTenant(req, (tx) =>
       tx.salesReceipt.findMany({
-        where: q.customerId ? { customerId: q.customerId } : {},
+        where: { ...(q.customerId ? { customerId: q.customerId } : {}), ...searchWhere(q) },
         select: { id: true, number: true, date: true, customerId: true, amount: true },
         orderBy: [{ date: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
         take: q.limit,

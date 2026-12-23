@@ -16,19 +16,21 @@ import { formatDate } from '../../../../lib/format';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
+import { DocSearch, useDocSearch } from '../../../../components/doc-search';
 
 export default function ReceiptsPage() {
   const { access } = useSession();
   const { money } = useMoney();
   const [customerId, setCustomerId] = useState('');
   const customers = useSearchList<Customer>(CUSTOMERS);
+  const search = useDocSearch();
   const fetchRows = (offset = 0) => {
     const p = new URLSearchParams({ limit: '200' });
     if (customerId) p.set('customerId', customerId);
     if (offset) p.set('offset', String(offset));
-    return api<ReceiptRow[]>(`/v1/sales/receipts?${p}`);
+    return api<ReceiptRow[]>(search.url(`/v1/sales/receipts?${p}`));
   };
-  const list = useLoad(() => fetchRows(), customerId);
+  const list = useLoad(() => fetchRows(), `${customerId}|${search.key}`);
   const older = useMore(list.data, fetchRows);
 
   return (
@@ -60,6 +62,7 @@ export default function ReceiptsPage() {
             ))}
           </select>
         </div>
+        <DocSearch search={search} />
         {!older.rows ? (
           list.error ? null : (
             <Loading />

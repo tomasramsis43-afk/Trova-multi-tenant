@@ -27,6 +27,7 @@ import { formatDate } from '../../../../lib/format';
 import { today } from '../../../../lib/ledger';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { DocSearch, useDocSearch } from '../../../../components/doc-search';
 
 const STATUS = {
   draft: { text: 'مسودة', tone: '' },
@@ -93,11 +94,14 @@ export default function RequestsPage() {
   const { access } = useSession();
   const [view, setView] = useState<View>({ kind: 'list' });
   const [status, setStatus] = useState('');
+  const search = useDocSearch();
   const fetchRows = (offset = 0) =>
     api<Row[]>(
-      `/v1/purchases/requests?limit=200${status ? `&status=${status}` : ''}${offset ? `&offset=${offset}` : ''}`,
+      search.url(
+        `/v1/purchases/requests?limit=200${status ? `&status=${status}` : ''}${offset ? `&offset=${offset}` : ''}`,
+      ),
     );
-  const list = useLoad(() => fetchRows(), status);
+  const list = useLoad(() => fetchRows(), `${status}|${search.key}`);
   const older = useMore(list.data, fetchRows);
   const back = () => {
     setView({ kind: 'list' });
@@ -155,6 +159,7 @@ export default function RequestsPage() {
             ))}
           </select>
         </div>
+        <DocSearch search={search} />
         {!older.rows ? (
           <Pending error={list.error} retry={list.reload} />
         ) : older.rows.length === 0 ? (

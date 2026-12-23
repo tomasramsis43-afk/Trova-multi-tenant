@@ -1,3 +1,4 @@
+import { searchFields, searchWhere } from '../common/list-search.js';
 import {
   Body,
   ConflictException,
@@ -63,6 +64,7 @@ const ListQuery = z.strictObject({
   status: z.enum(['draft', 'pending_approval', 'posted', 'rejected']).optional(),
   supplierId: z.string().uuid().optional(),
   orderId: z.string().uuid().optional(),
+  ...searchFields,
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
@@ -115,6 +117,7 @@ export class PurchaseInvoicesController {
           ...(q.status ? { status: q.status } : {}),
           ...(q.supplierId ? { supplierId: q.supplierId } : {}),
           ...(q.orderId ? { orderId: q.orderId } : {}),
+          ...searchWhere(q),
         },
         select: {
           id: true,

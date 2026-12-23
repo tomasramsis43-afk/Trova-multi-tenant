@@ -1,3 +1,4 @@
+import { searchFields, searchWhere } from '../common/list-search.js';
 import {
   Body,
   Controller,
@@ -44,6 +45,7 @@ const ReturnBody = z.strictObject({
 
 const ListQuery = z.strictObject({
   invoiceId: z.string().uuid().optional(),
+  ...searchFields,
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
@@ -77,7 +79,7 @@ export class PurchaseReturnsController {
   ) {
     const rows = await this.inTenant(req, (tx) =>
       tx.purchaseReturn.findMany({
-        where: q.invoiceId ? { invoiceId: q.invoiceId } : {},
+        where: { ...(q.invoiceId ? { invoiceId: q.invoiceId } : {}), ...searchWhere(q) },
         select: {
           id: true,
           number: true,

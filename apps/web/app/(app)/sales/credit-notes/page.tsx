@@ -15,14 +15,18 @@ import { formatDate } from '../../../../lib/format';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
+import { DocSearch, useDocSearch } from '../../../../components/doc-search';
 
 export default function CreditNotesPage() {
   const { access } = useSession();
   const { money } = useMoney();
   const customers = useSearchList<Customer>(CUSTOMERS);
+  const search = useDocSearch();
   const fetchRows = (offset = 0) =>
-    api<ListRow[]>(`/v1/sales/credit-notes?limit=200${offset ? `&offset=${offset}` : ''}`);
-  const list = useLoad(() => fetchRows(), 'all');
+    api<ListRow[]>(
+      search.url(`/v1/sales/credit-notes?limit=200${offset ? `&offset=${offset}` : ''}`),
+    );
+  const list = useLoad(() => fetchRows(), search.key);
   const older = useMore(list.data, fetchRows);
 
   return (
@@ -39,6 +43,7 @@ export default function CreditNotesPage() {
       </div>
       <Messages error={list.error} />
       <section className="t-panel">
+        <DocSearch search={search} />
         {!older.rows ? (
           list.error ? null : (
             <Loading />
