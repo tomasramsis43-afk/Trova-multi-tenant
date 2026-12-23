@@ -27,6 +27,7 @@ import {
 import { writeAudit } from '../common/audit.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { supplierRating } from './supplier-rating.js';
 
 const code = z
   .string()
@@ -153,6 +154,18 @@ export class SuppliersController {
       }),
     );
     return rows;
+  }
+
+  /** Built from orders, receipts, returns and quotes, so it needs the right to see orders. */
+  @Get('suppliers/:id/rating')
+  @RequirePermission('purchases.orders.view')
+  async rating(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, async (tx) => {
+      if (!(await tx.supplier.findUnique({ where: { id }, select: { id: true } }))) {
+        throw new NotFoundException({ code: 'SUPPLIER_NOT_FOUND' });
+      }
+      return supplierRating(tx, id);
+    });
   }
 
   @Post('suppliers')
