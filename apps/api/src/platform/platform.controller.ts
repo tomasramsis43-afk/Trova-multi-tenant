@@ -217,6 +217,23 @@ export class PlatformController {
   }
 
   /** Every subscription change staff made, newest first. */
+  /** The background queue by name: counts only, never what a job holds. */
+  @Get('health')
+  health(@Req() req: AuthedRequest) {
+    return this.run(req, async (tx) => {
+      const rows = await tx.$queryRaw<
+        { queue: string; dead: bigint; waiting: bigint; late: bigint; oldest_late: Date | null }[]
+      >`SELECT * FROM platform_job_health()`;
+      return rows.map((r) => ({
+        queue: r.queue,
+        dead: Number(r.dead),
+        waiting: Number(r.waiting),
+        late: Number(r.late),
+        oldestLate: r.oldest_late,
+      }));
+    });
+  }
+
   @Get('events')
   events(
     @Req() req: AuthedRequest,
