@@ -17,7 +17,8 @@ import NewJournalPage from '../app/(app)/accounting/journal/new/page';
 import PoliciesPage from '../app/(app)/settings/approval-policies/page';
 import ApprovalsPage from '../app/(app)/approvals/page';
 import LoginPage from '../app/(public)/login/page';
-import { Dock } from '../components/shell/dock';
+import { CommandBar } from '../components/shell/command-bar';
+import { SectionsNav } from '../components/shell/sections-nav';
 import { loadSession, SessionProvider } from '../lib/session';
 
 type Reply = { status: number; body?: unknown };
@@ -165,30 +166,32 @@ describe('opening the app', () => {
   });
 });
 
-describe('dock and search', () => {
-  async function renderDock() {
+describe('top bar and search', () => {
+  async function renderShell() {
     replies['GET /v1/me'] = { status: 200, body: ME };
     replies['GET /v1/me/access'] = { status: 200, body: { access: ACCESS } };
     render(
       <SessionProvider fallback={<p>loading</p>} failed={() => <p>failed</p>}>
-        <Dock badges={{}} />
+        <SectionsNav />
+        <CommandBar />
       </SessionProvider>,
     );
     await screen.findByRole('navigation', { name: 'التنقل الرئيسي' });
   }
 
   it('shows only groups with screens the user can open', async () => {
-    await renderDock();
-    expect(screen.getByRole('link', { name: 'الرئيسية' })).toBeTruthy();
+    await renderShell();
+    expect(screen.getByRole('link', { name: 'اليوم' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'المحاسبة' })).toBeNull();
   });
 
   it('opens search with Ctrl K, filters, and opens the picked screen with Enter', async () => {
-    await renderDock();
+    await renderShell();
     act(() => {
       fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
     });
     const box = await screen.findByRole('combobox');
+    expect(document.activeElement).toBe(box);
     fireEvent.change(box, { target: { value: 'الامان' } });
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['الأمان والأجهزة']);
     fireEvent.keyDown(box, { key: 'Enter' });

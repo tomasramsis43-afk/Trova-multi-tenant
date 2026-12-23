@@ -5,7 +5,7 @@ import { daysText, daysUntil, formatAmount, formatDate } from '../lib/format';
 import { balanceOf, isValidAmount, sum } from '../lib/ledger';
 import {
   can,
-  dockGroups,
+  navGroups,
   groupOfPath,
   normalize,
   safeNext,
@@ -84,7 +84,7 @@ describe('api helpers', () => {
 
 describe('navigation', () => {
   const screens: Screen[] = [
-    { id: 'home', title: 'الرئيسية', href: '/', group: 'home' },
+    { id: 'home', title: 'اليوم', href: '/', group: 'home' },
     {
       id: 'journal',
       title: 'القيود اليومية',
@@ -112,10 +112,10 @@ describe('navigation', () => {
     ).toEqual(['home', 'journal', 'security']);
   });
 
-  it('shows only dock groups with something to open', () => {
-    expect(dockGroups(access(), screens).map((g) => g.id)).toEqual(['home']);
+  it('shows only menu groups with something to open', () => {
+    expect(navGroups(access(), screens).map((g) => g.id)).toEqual(['home']);
     expect(
-      dockGroups(
+      navGroups(
         access({ permissions: ['accounting.journal.view'], modules: ['accounting'] }),
         screens,
       ).map((g) => g.id),
@@ -127,18 +127,18 @@ describe('navigation', () => {
     expect(visibleScreens(who).map((s) => s.id)).toEqual(
       expect.arrayContaining(['projects', 'project-tasks', 'project-time']),
     );
-    expect(dockGroups(who).map((g) => g.id)).toContain('projects');
+    expect(navGroups(who).map((g) => g.id)).toContain('projects');
     expect(groupOfPath('/projects/123')).toBe('projects');
     for (const off of [
       { ...who, modules: [] },
       { ...who, permissions: [] },
     ]) {
-      expect(dockGroups(off).map((g) => g.id)).not.toContain('projects');
+      expect(navGroups(off).map((g) => g.id)).not.toContain('projects');
     }
   });
 
-  it('gives Alt digits to the first ten dock groups only', () => {
-    const groups = dockGroups(
+  it('gives Alt digits to the first ten menu groups only', () => {
+    const groups = navGroups(
       access({
         permissions: SCREENS.flatMap((s) => s.anyOf ?? []),
         modules: MODULES.map((m) => m.key),

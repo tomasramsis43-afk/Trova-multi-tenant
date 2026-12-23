@@ -16,7 +16,7 @@ import PlansPage from '../app/(app)/maintenance/plans/page';
 import SettingsPage from '../app/(app)/maintenance/settings/page';
 import { dueState, intervalText, toIso, toLocalInput } from '../components/maintenance/format';
 import { articlesForScreen } from '../lib/help/articles';
-import { dockGroups, visibleScreens, type Access } from '../lib/nav';
+import { navGroups, visibleScreens, type Access } from '../lib/nav';
 import { SessionProvider } from '../lib/session';
 
 type Reply = { status: number; body?: unknown };
@@ -237,8 +237,8 @@ describe('the menu', () => {
         .map((s) => s.id)
         .filter((id) => id.startsWith('maintenance')),
     ).toEqual(['maintenance-orders']);
-    expect(dockGroups(who).map((g) => g.id)).toContain('maintenance');
-    expect(dockGroups({ ...who, modules: [] }).map((g) => g.id)).not.toContain('maintenance');
+    expect(navGroups(who).map((g) => g.id)).toContain('maintenance');
+    expect(navGroups({ ...who, modules: [] }).map((g) => g.id)).not.toContain('maintenance');
     expect(articlesForScreen(who, '/maintenance/plans').map((a) => a.id)).toEqual([
       'maintenance-equipment',
     ]);

@@ -19,7 +19,7 @@ import RecipesPage from '../app/(app)/manufacturing/recipes/page';
 import SettingsPage from '../app/(app)/manufacturing/settings/page';
 import { fillLots, materialsOf, outputsOf } from '../components/manufacturing/step-rows';
 import { articlesForScreen } from '../lib/help/articles';
-import { dockGroups, visibleScreens, type Access } from '../lib/nav';
+import { navGroups, visibleScreens, type Access } from '../lib/nav';
 import { SessionProvider } from '../lib/session';
 
 type Reply = { status: number; body?: unknown };
@@ -239,9 +239,9 @@ describe('the menu', () => {
         .map((s) => s.id)
         .filter((id) => id.startsWith('manufacturing')),
     ).toEqual(['manufacturing-orders', 'manufacturing-materials']);
-    const ids = dockGroups(who).map((g) => g.id);
+    const ids = navGroups(who).map((g) => g.id);
     expect(ids).toContain('manufacturing');
-    expect(dockGroups({ ...who, modules: [] }).map((g) => g.id)).not.toContain('manufacturing');
+    expect(navGroups({ ...who, modules: [] }).map((g) => g.id)).not.toContain('manufacturing');
     expect(articlesForScreen(who, '/manufacturing/recipes/r1').map((a) => a.id)).toEqual([
       'manufacturing-recipes',
     ]);

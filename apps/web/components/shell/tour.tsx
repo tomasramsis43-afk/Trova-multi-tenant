@@ -9,10 +9,14 @@ const seenKey = (userId: string) => `trova-tour-seen:${userId}`;
 const STEPS = [
   {
     target: 'dock',
-    title: 'الشريط السفلي',
-    text: 'من هنا تفتح كل قسم وشاشاته.',
+    title: 'الأقسام',
+    text: 'أقسامك المثبتة أعلى الشاشة، ومن «كل الأقسام» تصل إلى الباقي وتثبّت ما تريد.',
   },
-  { target: 'search', title: 'البحث', text: 'اضغط Ctrl K واكتب اسم الشاشة لتفتحها مباشرة.' },
+  {
+    target: 'search',
+    title: 'البحث',
+    text: 'اكتب اسم الشاشة في الشريط أسفل الصفحة لتفتحها مباشرة، أو اضغط Ctrl K.',
+  },
   {
     target: 'company',
     title: 'الشركة الحالية',

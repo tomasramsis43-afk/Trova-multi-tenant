@@ -19,7 +19,7 @@ import { waLink } from '../components/site-admin/data';
 import { fitImage, MAX_BYTES } from '../components/site-admin/image';
 import { messageFor } from '../lib/errors';
 import { ApiError } from '../lib/api';
-import { dockGroups, type Access } from '../lib/nav';
+import { navGroups, type Access } from '../lib/nav';
 import { SessionProvider } from '../lib/session';
 
 type Reply = { status: number; body?: unknown };
@@ -147,7 +147,7 @@ describe('helpers', () => {
   it('words the shop errors and shows the group only with its modules', () => {
     expect(messageFor(new ApiError(409, 'SITE_SLUG_TAKEN'))).toContain('مستخدم');
     const groups = (modules: string[]) =>
-      dockGroups({ ...ACCESS, modules, permissions: ['shop.orders.view'] }).map((g) => g.id);
+      navGroups({ ...ACCESS, modules, permissions: ['shop.orders.view'] }).map((g) => g.id);
     expect(groups(['shop'])).toContain('web');
     expect(groups(['sales'])).not.toContain('web');
   });

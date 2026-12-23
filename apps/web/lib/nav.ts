@@ -1,5 +1,5 @@
-// Every screen the app has, and who may see it. The dock, its module panels and the
-// Ctrl K search are all built from this list. The server still checks every call:
+// Every screen the app has, and who may see it. The top bar, its section panels, the
+// sections page and the command bar are all built from this list. The server still checks every call:
 // hiding a screen here is for clarity, not for security (docs/AUTHORIZATION.md).
 
 export interface Access {
@@ -58,10 +58,17 @@ export interface Screen {
 export const SCREENS: readonly Screen[] = [
   {
     id: 'home',
-    title: 'الرئيسية',
+    title: 'اليوم',
     href: '/',
     group: 'home',
-    keywords: ['لوحة التحكم', 'dashboard'],
+    keywords: ['الرئيسية', 'لوحة التحكم', 'dashboard'],
+  },
+  {
+    id: 'sections',
+    title: 'كل الأقسام',
+    href: '/sections',
+    group: 'home',
+    keywords: ['الأقسام', 'تثبيت', 'sections'],
   },
   {
     id: 'notifications',
@@ -809,7 +816,7 @@ export interface Group {
 }
 
 export const GROUPS: readonly Group[] = [
-  { id: 'home', title: 'الرئيسية', hint: '' },
+  { id: 'home', title: 'اليوم', hint: '' },
   { id: 'pos', title: 'نقطة البيع', hint: 'الكاشير والأجهزة' },
   { id: 'restaurant', title: 'المطاعم', hint: 'الطاولات والطلبات والمطبخ' },
   { id: 'sales', title: 'المبيعات', hint: 'العملاء والفواتير والتحصيل' },
@@ -842,20 +849,17 @@ export function visibleScreens(
   return screens.filter((s) => canSee(s, access));
 }
 
-export interface DockGroup extends Group {
+export interface NavGroup extends Group {
   /**
-   * Alt + digit opens the group's panel: its place in this user's dock, 0 for the tenth.
+   * Alt + digit opens the group's panel: its place among this user's sections, 0 for the tenth.
    * Empty after that: the keyboard has no more digits.
    */
   digit: string;
   screens: Screen[];
 }
 
-/** Groups that have at least one screen this user can open, in dock order. */
-export function dockGroups(
-  access: Access | null,
-  screens: readonly Screen[] = SCREENS,
-): DockGroup[] {
+/** Groups that have at least one screen this user can open, in menu order. */
+export function navGroups(access: Access | null, screens: readonly Screen[] = SCREENS): NavGroup[] {
   const visible = visibleScreens(access, screens);
   return GROUPS.map((g) => ({ ...g, screens: visible.filter((s) => s.group === g.id) }))
     .filter((g) => g.id === 'home' || g.screens.length > 0)
@@ -885,7 +889,7 @@ export function searchScreens(query: string, screens: Screen[]): Screen[] {
   });
 }
 
-/** Which group a path belongs to, for the dock's "current" mark. */
+/** Which group a path belongs to, for the "current" mark in the bar. */
 export function groupOfPath(path: string, screens: readonly Screen[] = SCREENS): GroupId | null {
   let best: Screen | null = null;
   for (const s of screens) {

@@ -3,11 +3,12 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { DensityToggle, ThemeToggle } from '../../app/theme-toggle';
+import { useDensity, useTheme } from '../../app/theme-toggle';
 import { messageFor } from '../../lib/errors';
 import { useSession } from '../../lib/session';
 import { Icon } from '../icon';
 import { Logo } from '../logo';
+import { SectionsNav } from './sections-nav';
 
 /** Closes a popover on Escape or a click outside it. */
 function useDismiss(open: boolean, close: () => void) {
@@ -33,9 +34,12 @@ function initials(email: string): string {
   return name.slice(0, 2).toUpperCase();
 }
 
-export function TopBar({ title, unread }: { title: string; unread: number }) {
+export function TopBar({ unread }: { unread: number }) {
   const { me, access, switchCompany, signOut } = useSession();
   const path = usePathname();
+  const { dark, toggle: toggleTheme } = useTheme();
+  const { compact, toggle: toggleDensity } = useDensity();
+  const helpHref = path.startsWith('/help') ? '/help' : `/help?from=${encodeURIComponent(path)}`;
   const [companyOpen, setCompanyOpen] = useState(false);
   const [userOpen, setUserOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -55,19 +59,11 @@ export function TopBar({ title, unread }: { title: string; unread: number }) {
 
   return (
     <header className="t-top">
-      <Link className="t-brand" href="/" aria-label="Trova: الرئيسية">
-        <Logo />
-        <span>Trova</span>
-      </Link>
-      <nav className="t-crumbs" aria-label="المسار">
-        <b>{title}</b>
-      </nav>
-      {error ? (
-        <span className="t-error" role="alert">
-          {error}
-        </span>
-      ) : null}
-      <div className="t-row t-push">
+      <div className="t-top-start">
+        <Link className="t-brand" href="/" aria-label="Trova: اليوم">
+          <Logo />
+          <span>Trova</span>
+        </Link>
         <div className="t-menu-anchor" ref={companyRef} data-tour="company">
           <button
             className="t-ctx"
@@ -77,7 +73,7 @@ export function TopBar({ title, unread }: { title: string; unread: number }) {
             aria-label={`الشركة الحالية: ${name}. تبديل الشركة`}
             onClick={() => setCompanyOpen((v) => !v)}
           >
-            {name}
+            <span className="t-ctx-name">{name}</span>
             <Icon name="chevron" size={14} />
           </button>
           {companyOpen ? (
@@ -109,32 +105,33 @@ export function TopBar({ title, unread }: { title: string; unread: number }) {
             </div>
           ) : null}
         </div>
+      </div>
+      {access.mfaSetupRequired ? null : <SectionsNav />}
+      <div className="t-top-end">
         <Link
-          href={path.startsWith('/help') ? '/help' : `/help?from=${encodeURIComponent(path)}`}
-          className="t-btn t-btn-secondary t-btn-icon"
+          href={helpHref}
+          className="t-toplink t-desk-only"
           aria-label="المساعدة"
-          title="المساعدة"
           data-tour="help"
         >
-          <Icon name="help" />
+          مساعدة
         </Link>
         <Link
           href="/notifications"
           data-tour="notifications"
-          className="t-btn t-btn-secondary t-btn-icon"
-          style={{ position: 'relative' }}
+          className="t-toplink"
           aria-label={unread ? `الإشعارات: ${unread} غير مقروءة` : 'الإشعارات'}
-          title="الإشعارات"
         >
-          <Icon name="bell" />
+          <span className="t-desk-only">الإشعارات</span>
+          <span className="t-phone-only">
+            <Icon name="bell" />
+          </span>
           {unread ? (
-            <span className="t-count t-top-count" aria-hidden="true">
+            <b className="t-toplink-n" aria-hidden="true">
               {unread > 99 ? '99+' : unread}
-            </span>
+            </b>
           ) : null}
         </Link>
-        <DensityToggle />
-        <ThemeToggle />
         <div className="t-menu-anchor" ref={userRef}>
           <button
             className="t-avatar"
@@ -155,6 +152,41 @@ export function TopBar({ title, unread }: { title: string; unread: number }) {
                 <Icon name="shield" size={16} />
                 الأمان والأجهزة
               </Link>
+              <Link role="menuitem" className="t-menu-item t-phone-only" href={helpHref}>
+                <Icon name="help" size={16} />
+                المساعدة
+              </Link>
+              <span className="t-menu-sep" />
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={dark}
+                className="t-menu-item"
+                onClick={toggleTheme}
+              >
+                <Icon name="moon" size={16} />
+                الوضع الداكن
+                {dark ? (
+                  <span className="t-push">
+                    <Icon name="check" size={16} />
+                  </span>
+                ) : null}
+              </button>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={compact}
+                className="t-menu-item"
+                onClick={toggleDensity}
+              >
+                <Icon name="board" size={16} />
+                جداول مضغوطة
+                {compact ? (
+                  <span className="t-push">
+                    <Icon name="check" size={16} />
+                  </span>
+                ) : null}
+              </button>
               <span className="t-menu-sep" />
               <button
                 type="button"
@@ -169,6 +201,11 @@ export function TopBar({ title, unread }: { title: string; unread: number }) {
           ) : null}
         </div>
       </div>
+      {error ? (
+        <span className="t-error" role="alert">
+          {error}
+        </span>
+      ) : null}
     </header>
   );
 }
