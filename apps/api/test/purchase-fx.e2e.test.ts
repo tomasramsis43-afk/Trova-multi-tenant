@@ -1,6 +1,7 @@
 import 'reflect-metadata';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
+import { add } from '@trova/money';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { currentStep, totpAt } from '../src/auth/totp.js';
@@ -415,7 +416,7 @@ describe('purchase invoices in a foreign currency', () => {
     expect((await get(b.s, '/v1/purchases/invoices').expect(200)).body).toHaveLength(1);
   });
 
-  it('cannot be paid or returned', async () => {
+  it('cannot be returned, nor paid in the company currency', async () => {
     const c = await fxSetup();
     const id = await posted(c, 'FX-7');
     const pay = (requestId: string, allocations: object[]) =>
@@ -429,10 +430,6 @@ describe('purchase invoices in a foreign currency', () => {
         allocations,
       });
     const against = [{ invoiceId: id, amount: '100' }];
-    const open = async () =>
-      (await get(c.s, `/v1/purchases/payments/open-invoices?supplierId=${c.supplier}`).expect(200))
-        .body as unknown[];
-    expect(await open()).toEqual([]);
     const direct = await pay('2d2f6f0a-6f0e-4c0e-9d0b-0a1b2c3d4e5f', against).expect(409);
     expect(direct.body.code).toBe('FX_PAYMENT_REQUIRED');
 
@@ -499,6 +496,425 @@ describe('purchase invoices in a foreign currency', () => {
         ).rejects.toMatchObject({ constraint: 'purchase_invoices_fx_check' });
         await client.query('ROLLBACK');
       }
+    } finally {
+      await client.end();
+    }
+  });
+});
+
+/** A dollar payment from the till: `parts` are [invoice, dollars], `amount` the riyals paid. */
+function usdPayment(c: Fx, amount: string, parts: [string, string][], extra: object = {}) {
+  const fxAmount = parts.reduce((sum, [, v]) => add(sum, v), '0');
+  return {
+    requestId: randomUUID(),
+    supplierId: c.supplier,
+    branchId: c.branch,
+    accountId: c.acc['1101'],
+    date: '2027-01-11',
+    amount,
+    currency: 'USD',
+    fxAmount,
+    allocations: parts.map(([invoiceId, v]) => ({ invoiceId, fxAmount: v })),
+    ...extra,
+  };
+}
+
+const pay = (c: Fx, body: object) => send(c.s, 'post', '/v1/purchases/payments', body);
+
+const openInvoices = async (c: Fx) =>
+  (await get(c.s, `/v1/purchases/payments/open-invoices?supplierId=${c.supplier}`).expect(200))
+    .body;
+
+const payment = async (c: Fx, id: string) =>
+  (await get(c.s, `/v1/purchases/payments/${id}`).expect(200)).body;
+
+/** The journal lines of an entry, as [account code, debit, credit, base debit, base credit]. */
+async function linesOf(c: Fx, entryId: string) {
+  const codes = new Map(Object.entries(c.acc).map(([code, id]) => [id, code]));
+  const entry = (await get(c.s, `/v1/accounting/journal/${entryId}`).expect(200)).body;
+  return (entry.lines as Record<string, string>[]).map((l) => [
+    codes.get(l.accountId!),
+    Number(l.debit),
+    Number(l.credit),
+    Number(l.debitBase),
+    Number(l.creditBase),
+  ]);
+}
+
+/** The supplier's balance as the statement and the aging report both show it. */
+async function owed(c: Fx) {
+  const statement = (
+    await get(
+      c.s,
+      `/v1/accounting/reports/statement?party=supplier&partyId=${c.supplier}&from=2027-01-01&to=2027-12-31`,
+    ).expect(200)
+  ).body;
+  const aging = (
+    await get(c.s, '/v1/accounting/reports/aging?party=supplier&asOf=2027-12-31').expect(200)
+  ).body;
+  return { statement: statement.closing, aging: aging.rows[0]?.balance ?? '0.00' };
+}
+
+async function closeTheYear(c: Fx) {
+  const year = (await get(c.s, '/v1/accounting/fiscal-years').expect(200)).body[0];
+  for (const p of year.periods.slice(0, 11) as { id: string }[]) {
+    await send(c.s, 'patch', `/v1/accounting/periods/${p.id}`, { status: 'closed' }).expect(200);
+  }
+  await send(c.s, 'post', `/v1/accounting/fiscal-years/${year.id}/close`, {
+    retainedEarningsAccountId: c.acc['3102'],
+  }).expect(200);
+}
+
+/** An approval policy over supplier payments, and someone who can decide. */
+async function approvalOnPayments(c: Fx) {
+  const roleId = (
+    await send(c.s, 'post', '/v1/roles', {
+      key: 'fx_payer',
+      nameAr: 'معتمد',
+      nameEn: 'Approver',
+      permissions: [],
+    }).expect(201)
+  ).body.id as string;
+  const approver = await join(c.s, `fx-hold-${c.o.companyId}@example.com`, roleId);
+  await send(c.s, 'post', '/v1/approval-policies', {
+    docType: 'payments.payment',
+    name: 'payments',
+    levels: [{ approverType: 'role', approverId: roleId }],
+  }).expect(201);
+  return approver;
+}
+
+describe('paying a foreign purchase invoice in its currency', () => {
+  it('books the loss or gain between the cash and the debt', async () => {
+    const c = await fxSetup();
+    // 57.50 dollars owed, 215.63 riyals on the books.
+    const lost = await posted(c, 'PAY-L');
+    const won = await posted(c, 'PAY-G');
+    expect(await openInvoices(c)).toMatchObject([
+      { currency: 'USD', total: '215.63', open: '215.63', fxTotal: '57.5', fxOpen: '57.5' },
+      { id: expect.any(String) },
+    ]);
+
+    const loss = await pay(c, usdPayment(c, '230', [[lost, '57.50']])).expect(201);
+    const lossDoc = await payment(c, loss.body.id);
+    expect(lossDoc).toMatchObject({
+      amount: '230',
+      currency: 'USD',
+      fxAmount: '57.5',
+      allocations: [{ invoiceId: lost, amount: '215.63', fxAmount: '57.5' }],
+    });
+    expect(await linesOf(c, lossDoc.journalEntryId)).toEqual([
+      ['1101', 0, 230, 0, 230],
+      ['2101', 57.5, 0, 215.63, 0],
+      ['4104', 14.37, 0, 14.37, 0],
+    ]);
+    expect(await owed(c)).toEqual({ statement: '215.63', aging: '215.63' });
+
+    const gain = await pay(c, usdPayment(c, '200', [[won, '57.5']])).expect(201);
+    const gainDoc = await payment(c, gain.body.id);
+    expect(await linesOf(c, gainDoc.journalEntryId)).toEqual([
+      ['1101', 0, 200, 0, 200],
+      ['2101', 57.5, 0, 215.63, 0],
+      ['4104', 0, 15.63, 0, 15.63],
+    ]);
+    expect(await owed(c)).toEqual({ statement: '0.00', aging: '0.00' });
+    expect(await openInvoices(c)).toEqual([]);
+    expect(Number(await closing(c, '2101'))).toBe(0);
+    expect(Number(await closing(c, '1101'))).toBe(-430);
+    expect(Number(await closing(c, '4104'))).toBe(-1.26);
+    const list = (await get(c.s, '/v1/purchases/payments').expect(200)).body;
+    expect(list[0]).toMatchObject({ currency: 'USD', fxAmount: '57.5' });
+  });
+
+  it('takes the whole remainder with the last part, and then the year closes', async () => {
+    const c = await fxSetup();
+    const id = await posted(c, 'PAY-P');
+    const settled: string[] = [];
+    for (const part of ['19.17', '19.17', '19.16']) {
+      const res = await pay(c, usdPayment(c, '72', [[id, part]])).expect(201);
+      settled.push((await payment(c, res.body.id)).allocations[0].amount);
+      if (settled.length === 2) {
+        expect(await openInvoices(c)).toMatchObject([{ open: '71.85', fxOpen: '19.16' }]);
+      }
+    }
+    expect(settled).toEqual(['71.89', '71.89', '71.85']);
+    expect(await openInvoices(c)).toEqual([]);
+    expect(await owed(c)).toEqual({ statement: '0.00', aging: '0.00' });
+    expect(Number(await closing(c, '2101'))).toBe(0);
+    await closeTheYear(c);
+  });
+
+  it('settles each invoice at its own rate in one payment', async () => {
+    const c = await fxSetup();
+    const first = await posted(c, 'PAY-R1');
+    const second = await c.draft(c.usd('PAY-R2', [c.line(c.itemA, '10', '5')], '4'));
+    await c.post(second).expect(200);
+    const res = await pay(
+      c,
+      usdPayment(c, '300', [
+        [first, '57.5'],
+        [second, '20'],
+      ]),
+    ).expect(201);
+    const doc = await payment(c, res.body.id);
+    expect(await linesOf(c, doc.journalEntryId)).toEqual([
+      ['1101', 0, 300, 0, 300],
+      ['2101', 57.5, 0, 215.63, 0],
+      ['2101', 20, 0, 80, 0],
+      ['4104', 4.37, 0, 4.37, 0],
+    ]);
+    expect(await openInvoices(c)).toMatchObject([{ id: second, open: '150', fxOpen: '37.5' }]);
+    expect(await owed(c)).toEqual({ statement: '150.00', aging: '150.00' });
+  });
+
+  it('lets only what is open through when payments arrive together', async () => {
+    const c = await fxSetup();
+    const id = await posted(c, 'PAY-C');
+    const both = await Promise.all([1, 2].map(() => pay(c, usdPayment(c, '150', [[id, '40']]))));
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(both.find((r) => r.status === 409)!.body).toMatchObject({
+      code: 'ALLOCATION_EXCEEDS_OPEN',
+      open: '17.5',
+    });
+    const rest = await Promise.all([1, 2].map(() => pay(c, usdPayment(c, '40', [[id, '10']]))));
+    expect(rest.map((r) => r.status).sort()).toEqual([201, 409]);
+    await pay(c, usdPayment(c, '30', [[id, '7.5']])).expect(201);
+    expect(await openInvoices(c)).toEqual([]);
+    expect(Number(await closing(c, '2101'))).toBe(0);
+  });
+
+  it('works out a held payment when it is approved, not when it is asked for', async () => {
+    const c = await fxSetup();
+    const id = await posted(c, 'PAY-H');
+    const approver = await approvalOnPayments(c);
+    const inbox = async () =>
+      (await get(approver, '/v1/approvals/inbox').expect(200)).body as { id: string }[];
+    const approve = (requestId: string) =>
+      send(approver, 'post', `/v1/approvals/requests/${requestId}/approve`, {});
+
+    const body = usdPayment(c, '80', [[id, '20']]);
+    const sent = await pay(c, body).expect(201);
+    expect(sent.body.status).toBe('pending_approval');
+    expect((await pay(c, body).expect(201)).body.id).toBe(sent.body.id);
+    for (const other of [
+      { fxAmount: '21' },
+      { currency: 'EUR' },
+      { currency: undefined, fxAmount: undefined },
+    ]) {
+      const reused = await pay(c, { ...body, ...other }).expect(409);
+      expect(reused.body.code).toBe('REQUEST_ID_REUSED');
+    }
+    const held = (await get(approver, `/v1/purchases/payments/pending/${sent.body.id}`).expect(200))
+      .body;
+    expect(held).toMatchObject({
+      amount: '80',
+      currency: 'USD',
+      fxAmount: '20',
+      allocations: [{ amount: null, fxAmount: '20' }],
+    });
+    expect((await get(c.s, '/v1/purchases/payments/pending').expect(200)).body).toMatchObject([
+      { currency: 'USD', fxAmount: '20' },
+    ]);
+    const request = (await inbox())[0]!.id;
+    const facts = (await get(approver, `/v1/approvals/requests/${request}`).expect(200)).body.facts;
+    expect(facts).toMatchObject({ amount: '80', currency: 'SAR' });
+
+    // A second request for the whole invoice is approved first: the first no longer fits.
+    await pay(c, usdPayment(c, '215', [[id, '57.5']])).expect(201);
+    const whole = (await inbox()).find((r) => r.id !== request)!.id;
+    await approve(whole).expect(200);
+    const stale = await approve(request).expect(409);
+    expect(stale.body.code).toBe('INVOICE_NOT_OPEN');
+    expect((await get(c.s, '/v1/purchases/payments').expect(200)).body).toHaveLength(1);
+    expect(Number(await closing(c, '2101'))).toBe(0);
+    expect(Number(await closing(c, '4104'))).toBe(-0.63);
+  });
+
+  it('asks for approval on the debt closed, however small the cash typed', async () => {
+    const c = await fxSetup();
+    const id = await posted(c, 'PAY-S');
+    const approver = await approvalOnPayments(c);
+    const sent = await pay(c, usdPayment(c, '1', [[id, '57.50']])).expect(201);
+    expect(sent.body.status).toBe('pending_approval');
+    const request = (await get(approver, '/v1/approvals/inbox').expect(200)).body;
+    expect(request).toMatchObject([{ facts: { amount: '215.63', currency: 'SAR' } }]);
+  });
+
+  it('reverses with the original amounts, and can be paid again', async () => {
+    const c = await fxSetup();
+    const id = await posted(c, 'PAY-V');
+    const first = await pay(c, usdPayment(c, '80', [[id, '19.17']])).expect(201);
+    await pay(c, usdPayment(c, '150', [[id, '38.33']])).expect(201);
+    expect(await openInvoices(c)).toEqual([]);
+
+    // The difference account is changed afterwards; the reversal still undoes the original.
+    const other = (
+      await send(c.s, 'post', '/v1/accounting/accounts', {
+        code: '4199',
+        nameAr: 'فروق أخرى',
+        nameEn: 'Other FX',
+        type: 'revenue',
+        parentId: (await get(c.s, '/v1/accounting/accounts').expect(200)).body.find(
+          (a: { code: string }) => a.code === '41',
+        )?.id,
+      }).expect(201)
+    ).body.id as string;
+    await send(c.s, 'put', '/v1/accounting/fx-settings', { realizedAccountId: other }).expect(200);
+    await send(c.s, 'post', `/v1/purchases/payments/${first.body.id}/reverse`, {
+      date: '2027-01-12',
+      reason: 'bounced',
+    }).expect(200);
+
+    const doc = await payment(c, first.body.id);
+    expect(await linesOf(c, doc.reversal.journalEntryId)).toEqual([
+      ['1101', 80, 0, 80, 0],
+      ['2101', 0, 19.17, 0, 71.89],
+      ['4104', 0, 8.11, 0, 8.11],
+    ]);
+    expect(await openInvoices(c)).toMatchObject([{ open: '71.89', fxOpen: '19.17' }]);
+    expect(await owed(c)).toEqual({ statement: '71.89', aging: '71.89' });
+
+    await pay(c, usdPayment(c, '70', [[id, '19.17']])).expect(201);
+    expect(await openInvoices(c)).toEqual([]);
+    expect(await owed(c)).toEqual({ statement: '0.00', aging: '0.00' });
+    expect(Number(await closing(c, '2101'))).toBe(0);
+    await closeTheYear(c);
+  });
+
+  it('keeps the books right when a part is worth less than a halala', async () => {
+    const c = await fxSetup();
+    // 0.05 dollars at 0.25: 0.01 riyals in all.
+    const id = await c.draft(c.usd('PAY-Z', [c.line(c.itemA, '1', '0.04')], '0.25'));
+    await c.post(id).expect(200);
+    await pay(c, usdPayment(c, '0.01', [[id, '0.03']])).expect(201);
+    // Nothing is left in riyals, yet the dollars are still owed and listed.
+    expect(await openInvoices(c)).toMatchObject([{ open: '0', fxOpen: '0.02' }]);
+    const last = await pay(c, usdPayment(c, '0.01', [[id, '0.02']])).expect(201);
+    const doc = await payment(c, last.body.id);
+    expect(doc.allocations[0]).toMatchObject({ amount: '0', fxAmount: '0.02' });
+    expect(await linesOf(c, doc.journalEntryId)).toEqual([
+      ['1101', 0, 0.01, 0, 0.01],
+      ['2101', 0.02, 0, 0, 0],
+      ['4104', 0.01, 0, 0.01, 0],
+    ]);
+    expect(await openInvoices(c)).toEqual([]);
+    await send(c.s, 'post', `/v1/purchases/payments/${last.body.id}/reverse`, {
+      date: '2027-01-12',
+      reason: 'bounced',
+    }).expect(200);
+    expect(await openInvoices(c)).toMatchObject([{ open: '0', fxOpen: '0.02' }]);
+    await pay(c, usdPayment(c, '0.01', [[id, '0.02']])).expect(201);
+    expect(Number(await closing(c, '2101'))).toBe(0);
+    await closeTheYear(c);
+  });
+
+  it('refuses what it cannot book', async () => {
+    const c = await fxSetup();
+    const id = await posted(c, 'PAY-X');
+    const euro = await c.draft({ ...c.usd('PAY-E'), currency: 'EUR' });
+    await c.post(euro).expect(200);
+    const base = await c.draft(c.invoice('PAY-B'));
+    await c.post(base).expect(200);
+    const good = usdPayment(c, '100', [[id, '10']]);
+    const code = async (body: object) => (await pay(c, body)).body.code;
+    const two = (other: string) =>
+      usdPayment(c, '100', [
+        [id, '10'],
+        [other, '10'],
+      ]);
+
+    expect(await code(two(euro))).toBe('FX_MIXED_CURRENCIES');
+    expect(await code(two(base))).toBe('FX_MIXED_CURRENCIES');
+    expect(await code({ ...good, currency: 'EUR' })).toBe('FX_MIXED_CURRENCIES');
+    const plain = { ...good, currency: undefined, fxAmount: undefined };
+    const inBase = (...ids: string[]) => ids.map((invoiceId) => ({ invoiceId, amount: '10' }));
+    expect(await code({ ...plain, allocations: inBase(base, id) })).toBe('FX_MIXED_CURRENCIES');
+    expect(await code({ ...plain, allocations: inBase(id) })).toBe('FX_PAYMENT_REQUIRED');
+    expect(await code({ ...plain, allocations: good.allocations })).toBe('FX_CURRENCY_REQUIRED');
+    expect(await code({ ...good, currency: undefined })).toBe('FX_CURRENCY_REQUIRED');
+
+    expect(await code({ ...good, fxAmount: '11' })).toBe('FX_ADVANCE_UNSUPPORTED');
+    expect(await code({ ...good, allocations: [] })).toBe('FX_ADVANCE_UNSUPPORTED');
+    expect(await code({ ...good, fxAmount: '9' })).toBe('ALLOCATED_MORE_THAN_PAID');
+    expect(await code({ ...good, fxAmount: undefined })).toBe('FX_AMOUNT_REQUIRED');
+    expect(await code({ ...good, allocations: inBase(id) })).toBe('FX_AMOUNT_REQUIRED');
+    expect(await code({ ...good, allocations: [{ ...good.allocations[0], amount: '37.5' }] })).toBe(
+      'FX_AMOUNT_REQUIRED',
+    );
+    expect(await code(usdPayment(c, '100', [[id, '10.001']]))).toBe('AMOUNT_INVALID');
+    expect(await code(usdPayment(c, '100', [[id, '0']]))).toBe('AMOUNT_INVALID');
+    expect(await code({ ...good, amount: '0' })).toBe('AMOUNT_INVALID');
+    expect(await code({ ...good, currency: 'SAR' })).toBe('BASE_CURRENCY_HAS_NO_RATE');
+    expect(await code({ ...good, currency: 'ZZZ' })).toBe('CURRENCY_UNSUPPORTED');
+    expect(await code(usdPayment(c, '100', [[id, '57.51']]))).toBe('ALLOCATION_EXCEEDS_OPEN');
+    expect(await code({ ...good, date: '2027-01-09' })).toBe('PAYMENT_BEFORE_INVOICE');
+
+    const bank = (
+      await send(c.s, 'post', '/v1/accounting/accounts', {
+        code: '1199',
+        nameAr: 'بنك دولار',
+        nameEn: 'Dollar bank',
+        type: 'asset',
+        currency: 'USD',
+      }).expect(201)
+    ).body.id as string;
+    expect(await code({ ...good, accountId: bank })).toBe('ACCOUNT_CURRENCY_UNSUPPORTED');
+    expect((await get(c.s, '/v1/purchases/payments').expect(200)).body).toEqual([]);
+
+    // Booked once: the same request with other money is not the same payment.
+    const paid = await pay(c, good).expect(201);
+    expect((await pay(c, good).expect(201)).body.id).toBe(paid.body.id);
+    for (const other of [
+      { fxAmount: '11' },
+      { currency: 'EUR' },
+      { currency: undefined, fxAmount: undefined },
+    ]) {
+      expect(await code({ ...good, ...other })).toBe('REQUEST_ID_REUSED');
+    }
+
+    // Neither the payment nor an advance can be set against invoices afterwards.
+    const allocate = async (paymentId: string, invoiceId: string) =>
+      (
+        await send(c.s, 'post', `/v1/purchases/payments/${paymentId}/allocations`, {
+          allocations: [{ invoiceId, amount: '10' }],
+        }).expect(409)
+      ).body.code;
+    expect(await allocate(paid.body.id, base)).toBe('FX_ALLOCATE_UNSUPPORTED');
+    const advance = await pay(c, {
+      ...plain,
+      requestId: randomUUID(),
+      allocations: [],
+    }).expect(201);
+    expect(await allocate(advance.body.id, id)).toBe('FX_PAYMENT_REQUIRED');
+  });
+
+  it('keeps a base payment free of foreign values in the database', async () => {
+    const c = await fxSetup();
+    const id = await posted(c, 'PAY-D');
+    const res = await pay(c, usdPayment(c, '100', [[id, '10']])).expect(201);
+    const { default: pg } = await import('pg');
+    const client = new pg.Client({ connectionString: db.migratorUrl });
+    await client.connect();
+    try {
+      const refused = async (sql: string, constraint: string) => {
+        await client.query('BEGIN');
+        await client.query("SELECT set_config('app.tenant_id', $1, true)", [c.o.companyId]);
+        await expect(client.query(sql)).rejects.toMatchObject({ constraint });
+        await client.query('ROLLBACK');
+      };
+      const where = `WHERE id = '${res.body.id as string}'`;
+      for (const set of ['fx_amount = NULL', 'currency = NULL', 'fx_amount = 0']) {
+        await refused(`UPDATE supplier_payments SET ${set} ${where}`, 'supplier_payments_fx_check');
+      }
+      const mine = `WHERE payment_id = '${res.body.id as string}'`;
+      await refused(
+        `UPDATE supplier_payment_allocations SET fx_amount = 0 ${mine}`,
+        'supplier_payment_allocations_fx_check',
+      );
+      await refused(
+        `UPDATE supplier_payment_allocations SET fx_amount = NULL, amount = 0 ${mine}`,
+        'supplier_payment_allocations_amount',
+      );
     } finally {
       await client.end();
     }

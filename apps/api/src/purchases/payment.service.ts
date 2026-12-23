@@ -7,7 +7,8 @@ import {
 } from '@nestjs/common';
 import type { Prisma, TenantTx } from '@trova/db';
 import { add, compare, roundToCurrency, sub } from '@trova/money';
-import { JournalService } from '../accounting/journal.service.js';
+import { isSupportedCurrency, realizedFxLine, settledBase } from '../accounting/fx.js';
+import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
 import type { StockCtx } from '../inventory/stock.service.js';
@@ -21,10 +22,15 @@ export interface PaymentInput {
   /** Cash or bank account the money went into. */
   accountId: string;
   date: Date;
+  /** Cash that left, in the base currency. */
   amount: string;
+  /** Paying foreign invoices: their currency and how much of it was paid. */
+  currency?: string;
+  fxAmount?: string;
   reference?: string;
   memo?: string;
-  allocations: { invoiceId: string; amount: string }[];
+  /** `amount` on a base payment, `fxAmount` on a foreign one. */
+  allocations: { invoiceId: string; amount?: string; fxAmount?: string }[];
 }
 
 export const PAYMENT_DOC = 'payments.payment';
@@ -41,16 +47,37 @@ export interface OpenInvoice {
   date: Date;
   dueDate: Date;
   total: string;
+  /** Base value still owed: at the invoice's rate on a foreign invoice. */
   open: string;
-  /** Set on a foreign invoice, which cannot be settled yet. */
+  /** The last four are set on a foreign invoice only. */
   currency: string | null;
+  fxRate: string | null;
+  fxTotal: string | null;
+  fxOpen: string | null;
 }
 
-/** A payment is base-currency cash; it cannot say how much of a foreign debt it settles. */
-function requireBaseInvoice(invoice: OpenInvoice): void {
-  if (invoice.currency) {
-    throw new ConflictException({ code: 'FX_PAYMENT_REQUIRED', invoiceId: invoice.id });
-  }
+/** An allocation as booked: the base value of the debt, and on a foreign invoice its terms. */
+const largest = (a: string, b: string): string => (compare(a, b) >= 0 ? a : b);
+
+interface Settled {
+  invoiceId: string;
+  amount: string;
+  fxAmount?: string;
+  fxRate?: string;
+}
+
+/** Whether a repeated request asks for the same money as the one already kept. */
+function sameMoney(
+  kept: { amount: string; currency?: string | null; fxAmount?: string | null },
+  input: PaymentInput,
+): boolean {
+  return (
+    compare(kept.amount, input.amount) === 0 &&
+    (kept.currency ?? null) === (input.currency ?? null) &&
+    (kept.fxAmount && input.fxAmount
+      ? compare(kept.fxAmount, input.fxAmount) === 0
+      : !kept.fxAmount && !input.fxAmount)
+  );
 }
 
 /** Money paid to suppliers, set against their invoices. */
@@ -81,8 +108,8 @@ export class PaymentService implements OnModuleInit {
       const ctx = { tenantId: req.tenantId, userId: req.requestedBy };
       // Checked again: invoices may have been settled, or a period closed, while it waited.
       const input = { ...kept, date: new Date(kept.date) };
-      const branchCode = await this.check(tx, ctx, input);
-      const paid = await this.book(tx, ctx, input, branchCode, held.id);
+      const checked = await this.check(tx, ctx, input);
+      const paid = await this.book(tx, ctx, input, checked, held.id);
       await tx.supplierPaymentRequest.update({
         where: { id: held.id },
         data: { status: 'posted', paymentId: paid.id },
@@ -97,25 +124,35 @@ export class PaymentService implements OnModuleInit {
     await tx.$executeRaw`SELECT 1 FROM suppliers WHERE id = ${input.supplierId}::uuid FOR UPDATE`;
     const earlier = await tx.supplierPayment.findFirst({
       where: { requestId: input.requestId },
-      select: { id: true, number: true, supplierId: true, amount: true },
+      select: {
+        id: true,
+        number: true,
+        supplierId: true,
+        amount: true,
+        currency: true,
+        fxAmount: true,
+      },
     });
     if (earlier) {
-      if (
-        earlier.supplierId !== input.supplierId ||
-        compare(earlier.amount.toFixed(), input.amount) !== 0
-      ) {
+      const kept = {
+        amount: earlier.amount.toFixed(),
+        currency: earlier.currency,
+        fxAmount: earlier.fxAmount?.toFixed(),
+      };
+      if (earlier.supplierId !== input.supplierId || !sameMoney(kept, input)) {
         throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
       }
       return { id: earlier.id, number: earlier.number };
     }
     const waiting = await tx.supplierPaymentRequest.findFirst({
       where: { requestId: input.requestId },
-      select: { id: true, supplierId: true, amount: true, status: true },
+      select: { id: true, supplierId: true, amount: true, status: true, payload: true },
     });
     if (waiting) {
+      const { currency, fxAmount } = waiting.payload as unknown as Held;
       if (
         waiting.supplierId !== input.supplierId ||
-        compare(waiting.amount.toFixed(), input.amount) !== 0 ||
+        !sameMoney({ amount: waiting.amount.toFixed(), currency, fxAmount }, input) ||
         waiting.status === 'posted'
       ) {
         throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
@@ -126,7 +163,7 @@ export class PaymentService implements OnModuleInit {
       return { id: waiting.id, number: null, status: 'pending_approval' };
     }
 
-    const branchCode = await this.check(tx, ctx, input);
+    const checked = await this.check(tx, ctx, input);
     // Refused now, not to the last approver: a closed period or a chart with no payables.
     await this.journal.checkOpenDate(tx, input.date);
     await controlAccount(tx, 'ap');
@@ -139,10 +176,17 @@ export class PaymentService implements OnModuleInit {
       tenantId: ctx.tenantId,
       docType: PAYMENT_DOC,
       docId: id,
-      facts: { amount: input.amount, currency: baseCurrency, branchId: input.branchId },
+      // In another currency the cash typed says nothing of the debt it closes: the larger one.
+      facts: {
+        amount: input.currency
+          ? largest(input.amount, add('0', ...checked.settled.map((s) => s.amount)))
+          : input.amount,
+        currency: baseCurrency,
+        branchId: input.branchId,
+      },
       requestedBy: ctx.userId,
     });
-    if (res.status === 'approved') return this.book(tx, ctx, input, branchCode);
+    if (res.status === 'approved') return this.book(tx, ctx, input, checked);
     await tx.supplierPaymentRequest.create({
       data: {
         id,
@@ -161,25 +205,46 @@ export class PaymentService implements OnModuleInit {
     return { id, number: null, status: 'pending_approval' };
   }
 
-  /** Everything that must hold before money is booked. Returns the branch's code. */
-  private async check(tx: TenantTx, ctx: StockCtx, input: PaymentInput): Promise<string> {
+  /**
+   * Everything that must hold before money is booked. Returns the branch's code and each
+   * allocation's base value, worked out under the invoice locks.
+   */
+  private async check(
+    tx: TenantTx,
+    ctx: StockCtx,
+    input: PaymentInput,
+  ): Promise<{ branchCode: string; settled: Settled[] }> {
     await tx.$executeRaw`SELECT 1 FROM suppliers WHERE id = ${input.supplierId}::uuid FOR UPDATE`;
     const tenant = await tx.tenant.findUniqueOrThrow({
       where: { id: ctx.tenantId },
       select: { baseCurrency: true },
     });
-    const exact = (v: string) => {
-      if (compare(v, '0') <= 0 || compare(v, roundToCurrency(v, tenant.baseCurrency)) !== 0) {
+    const exact = (v: string | undefined, currency = tenant.baseCurrency) => {
+      if (!v || compare(v, '0') <= 0 || compare(v, roundToCurrency(v, currency)) !== 0) {
         throw new BadRequestException({ code: 'AMOUNT_INVALID' });
       }
     };
     exact(input.amount);
-    input.allocations.forEach((a) => exact(a.amount));
     if (new Set(input.allocations.map((a) => a.invoiceId)).size !== input.allocations.length) {
       throw new BadRequestException({ code: 'DUPLICATE_INVOICE' });
     }
-    if (compare(add('0', ...input.allocations.map((a) => a.amount)), input.amount) > 0) {
-      throw new BadRequestException({ code: 'ALLOCATED_MORE_THAN_PAID' });
+    const { currency } = input;
+    if (currency) {
+      await this.checkForeign(tx, ctx.tenantId, tenant.baseCurrency, input);
+      input.allocations.forEach((a) => exact(a.fxAmount, currency));
+      const asked = add('0', ...input.allocations.map((a) => a.fxAmount!));
+      const over = compare(asked, input.fxAmount!);
+      if (over > 0) throw new BadRequestException({ code: 'ALLOCATED_MORE_THAN_PAID' });
+      // Money beyond the invoices would be a foreign advance, which is not built.
+      if (over < 0) throw new BadRequestException({ code: 'FX_ADVANCE_UNSUPPORTED' });
+    } else {
+      if (input.fxAmount || input.allocations.some((a) => a.fxAmount)) {
+        throw new BadRequestException({ code: 'FX_CURRENCY_REQUIRED' });
+      }
+      input.allocations.forEach((a) => exact(a.amount));
+      if (compare(add('0', ...input.allocations.map((a) => a.amount!)), input.amount) > 0) {
+        throw new BadRequestException({ code: 'ALLOCATED_MORE_THAN_PAID' });
+      }
     }
 
     const supplier = await tx.supplier.findUnique({
@@ -218,62 +283,158 @@ export class PaymentService implements OnModuleInit {
     const open = new Map(
       (await this.openInvoices(tx, input.supplierId, ids)).map((i) => [i.id, i]),
     );
-    for (const a of input.allocations) {
+    const invoices = input.allocations.map((a) => {
       const inv = open.get(a.invoiceId);
       if (!inv) throw new ConflictException({ code: 'INVOICE_NOT_OPEN', invoiceId: a.invoiceId });
-      requireBaseInvoice(inv);
+      return inv;
+    });
+    // One payment, one currency: foreign invoices are not mixed with base or other foreign ones.
+    if (new Set(invoices.map((i) => i.currency)).size > 1) {
+      throw new BadRequestException({ code: 'FX_MIXED_CURRENCIES' });
+    }
+    const settled = input.allocations.map((a, n): Settled => {
+      const inv = invoices[n]!;
+      if (inv.currency !== (currency ?? null)) {
+        if (!currency) {
+          throw new ConflictException({ code: 'FX_PAYMENT_REQUIRED', invoiceId: inv.id });
+        }
+        throw new BadRequestException({ code: 'FX_MIXED_CURRENCIES' });
+      }
       if (input.date < inv.date) {
         throw new BadRequestException({ code: 'PAYMENT_BEFORE_INVOICE' });
       }
-      if (compare(a.amount, inv.open) > 0) {
+      const due = currency ? inv.fxOpen! : inv.open;
+      if (compare(currency ? a.fxAmount! : a.amount!, due) > 0) {
         throw new ConflictException({
           code: 'ALLOCATION_EXCEEDS_OPEN',
           invoiceId: a.invoiceId,
-          open: inv.open,
+          open: due,
         });
       }
-    }
+      if (!currency) return { invoiceId: a.invoiceId, amount: a.amount! };
+      return {
+        invoiceId: a.invoiceId,
+        amount: settledBase(inv.open, a.fxAmount!, due, tenant.baseCurrency),
+        fxAmount: a.fxAmount,
+        fxRate: inv.fxRate!,
+      };
+    });
 
-    return branch.code;
+    return { branchCode: branch.code, settled };
+  }
+
+  /** The terms of a foreign payment, before any invoice is looked at. */
+  private async checkForeign(
+    tx: TenantTx,
+    tenantId: string,
+    baseCurrency: string,
+    input: PaymentInput,
+  ): Promise<void> {
+    if (input.currency === baseCurrency) {
+      throw new BadRequestException({ code: 'BASE_CURRENCY_HAS_NO_RATE' });
+    }
+    if (!isSupportedCurrency(input.currency!)) {
+      throw new BadRequestException({ code: 'CURRENCY_UNSUPPORTED' });
+    }
+    // The user states foreign amounts only; the base value of each is worked out here.
+    if (!input.fxAmount || input.allocations.some((a) => a.amount !== undefined || !a.fxAmount)) {
+      throw new BadRequestException({ code: 'FX_AMOUNT_REQUIRED' });
+    }
+    if (
+      compare(input.fxAmount, '0') <= 0 ||
+      compare(input.fxAmount, roundToCurrency(input.fxAmount, input.currency!)) !== 0
+    ) {
+      throw new BadRequestException({ code: 'AMOUNT_INVALID' });
+    }
+    await this.realizedAccount(tx, tenantId);
+  }
+
+  private async realizedAccount(tx: TenantTx, tenantId: string): Promise<string> {
+    const settings = await tx.fxSettings.findUnique({
+      where: { tenantId },
+      select: { realizedAccountId: true },
+    });
+    if (!settings) throw new ConflictException({ code: 'FX_SETTINGS_MISSING' });
+    // Switched off since it was chosen: said now, not to the last approver.
+    const account = await tx.account.findUnique({
+      where: { id: settings.realizedAccountId },
+      select: { isActive: true, isPostable: true },
+    });
+    if (!account?.isActive || !account.isPostable) {
+      throw new ConflictException({ code: 'FX_ACCOUNT_INVALID' });
+    }
+    return settings.realizedAccountId;
   }
 
   private async book(
     tx: TenantTx,
     ctx: StockCtx,
     input: PaymentInput,
-    branchCode: string,
+    checked: { branchCode: string; settled: Settled[] },
     heldId?: string,
   ): Promise<{ id: string; number: string }> {
     const id = crypto.randomUUID();
+    const ap = await controlAccount(tx, 'ap');
+    const payable = (amounts: Omit<LineInput, 'accountId'>): LineInput => ({
+      accountId: ap,
+      ...amounts,
+      partyType: 'supplier',
+      partyId: input.supplierId,
+      description: 'Payment',
+    });
+    const lines: LineInput[] = [
+      { accountId: input.accountId, credit: input.amount, description: 'Payment' },
+    ];
+    if (input.currency) {
+      // Each debt leaves at its own invoice's rate; the gap to the cash is the FX result.
+      for (const s of checked.settled) {
+        lines.push(
+          payable({
+            debit: s.fxAmount!,
+            currency: input.currency,
+            fxRate: s.fxRate!,
+            baseAmount: s.amount,
+          }),
+        );
+      }
+      const diff = realizedFxLine(
+        await this.realizedAccount(tx, ctx.tenantId),
+        'payable',
+        input.amount,
+        add('0', ...checked.settled.map((s) => s.amount)),
+      );
+      if (diff) lines.push(diff);
+    } else {
+      lines.push(payable({ debit: input.amount }));
+    }
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: input.date,
       branchId: input.branchId,
       sourceType: 'purchases.payment',
       sourceId: id,
       memo: input.memo,
-      lines: [
-        { accountId: input.accountId, credit: input.amount, description: 'Payment' },
-        {
-          accountId: await controlAccount(tx, 'ap'),
-          debit: input.amount,
-          partyType: 'supplier',
-          partyId: input.supplierId,
-          description: 'Payment',
-        },
-      ],
+      lines,
     });
     const number = await nextSalesNumber(
       tx,
       ctx.tenantId,
       input.branchId,
-      branchCode,
+      checked.branchCode,
       'PAY',
       input.date.getUTCFullYear(),
     );
-    const { allocations, ...header } = input;
     await tx.supplierPayment.create({
       data: {
-        ...header,
+        requestId: input.requestId,
+        supplierId: input.supplierId,
+        branchId: input.branchId,
+        accountId: input.accountId,
+        date: input.date,
+        amount: input.amount,
+        currency: input.currency,
+        fxAmount: input.fxAmount,
+        reference: input.reference,
+        memo: input.memo,
         id,
         tenantId: ctx.tenantId,
         number,
@@ -283,7 +444,11 @@ export class PaymentService implements OnModuleInit {
       select: { id: true },
     });
     await tx.supplierPaymentAllocation.createMany({
-      data: allocations.map((a) => ({ ...a, tenantId: ctx.tenantId, paymentId: id })),
+      data: checked.settled.map(({ fxRate: _rate, ...a }) => ({
+        ...a,
+        tenantId: ctx.tenantId,
+        paymentId: id,
+      })),
     });
     await writeAudit(tx, {
       tenantId: ctx.tenantId,
@@ -295,17 +460,30 @@ export class PaymentService implements OnModuleInit {
         number,
         journalNumber: entry.number,
         amount: input.amount,
+        ...(input.currency ? { currency: input.currency, fxAmount: input.fxAmount } : {}),
         ...(heldId ? { heldRequestId: heldId } : {}),
       },
     });
     return { id, number };
   }
 
-  /** Posted invoices with something left to pay: total, less returns, less payments. */
+  /**
+   * Posted invoices with something left to pay: total, less returns, less payments. A foreign
+   * invoice is open while any of its currency is, whatever base value is left on it.
+   */
   async openInvoices(tx: TenantTx, supplierId: string, only?: string[]): Promise<OpenInvoice[]> {
     const invoices = await tx.purchaseInvoice.findMany({
       where: { supplierId, status: 'posted', ...(only ? { id: { in: only } } : {}) },
-      select: { id: true, number: true, date: true, dueDate: true, total: true, currency: true },
+      select: {
+        id: true,
+        number: true,
+        date: true,
+        dueDate: true,
+        total: true,
+        currency: true,
+        fxRate: true,
+        fxTotal: true,
+      },
       orderBy: [{ dueDate: 'asc' }, { number: 'asc' }],
     });
     const ids = invoices.map((i) => i.id);
@@ -317,18 +495,27 @@ export class PaymentService implements OnModuleInit {
     const paid = await tx.supplierPaymentAllocation.groupBy({
       by: ['invoiceId'],
       where: { invoiceId: { in: ids }, payment: { reversal: { is: null } } },
-      _sum: { amount: true },
+      _sum: { amount: true, fxAmount: true },
     });
     const off = new Map(returned.map((r) => [r.invoiceId, r._sum.total?.toFixed() ?? '0']));
-    const got = new Map(paid.map((p) => [p.invoiceId, p._sum.amount?.toFixed() ?? '0']));
+    const got = new Map(paid.map((p) => [p.invoiceId, p._sum]));
     return invoices
       .map((i) => ({
         ...i,
         number: i.number!,
         total: i.total.toFixed(),
-        open: sub(sub(i.total.toFixed(), off.get(i.id) ?? '0'), got.get(i.id) ?? '0'),
+        open: sub(
+          sub(i.total.toFixed(), off.get(i.id) ?? '0'),
+          got.get(i.id)?.amount?.toFixed() ?? '0',
+        ),
+        fxRate: i.fxRate?.toFixed() ?? null,
+        fxTotal: i.fxTotal?.toFixed() ?? null,
+        // Returns of a foreign invoice are refused, so only payments come off.
+        fxOpen: i.fxTotal
+          ? sub(i.fxTotal.toFixed(), got.get(i.id)?.fxAmount?.toFixed() ?? '0')
+          : null,
       }))
-      .filter((i) => compare(i.open, '0') > 0);
+      .filter((i) => compare(i.fxOpen ?? i.open, '0') > 0);
   }
 
   /** Set more of an earlier advance against invoices. The ledger does not change. */
@@ -339,6 +526,8 @@ export class PaymentService implements OnModuleInit {
     allocations: { invoiceId: string; amount: string }[],
   ): Promise<void> {
     const r = await this.lockLive(tx, id);
+    // A foreign payment is fully set against its invoices: its cash is not their base value.
+    if (r.currency) throw new ConflictException({ code: 'FX_ALLOCATE_UNSUPPORTED' });
     const used = add('0', ...r.allocations.map((a) => a.amount.toFixed()));
     const left = sub(r.amount.toFixed(), used);
     const asked = add('0', ...allocations.map((a) => a.amount));
@@ -358,7 +547,9 @@ export class PaymentService implements OnModuleInit {
       if (!inv) {
         throw new ConflictException({ code: 'INVOICE_NOT_OPEN', invoiceId: a.invoiceId });
       }
-      requireBaseInvoice(inv);
+      if (inv.currency) {
+        throw new ConflictException({ code: 'FX_PAYMENT_REQUIRED', invoiceId: inv.id });
+      }
       const due = inv.open;
       if (compare(a.amount, '0') <= 0) throw new BadRequestException({ code: 'AMOUNT_INVALID' });
       if (compare(a.amount, due) > 0) {
@@ -387,22 +578,44 @@ export class PaymentService implements OnModuleInit {
   ): Promise<void> {
     const r = await this.lockLive(tx, id);
     if (input.date < r.date) throw new BadRequestException({ code: 'REVERSAL_BEFORE_PAYMENT' });
+    // The payment's own entry turned over: the same base values, rates and FX difference,
+    // whatever the invoices or the settings say now.
+    const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+      select: { baseCurrency: true },
+    });
+    const booked = await tx.journalLine.findMany({
+      where: { entryId: r.journalEntryId },
+      orderBy: { lineNo: 'asc' },
+    });
+    const off = await tx.account.findFirst({
+      where: { id: { in: booked.map((l) => l.accountId) }, isActive: false },
+      select: { code: true },
+    });
+    if (off) throw new ConflictException({ code: 'ACCOUNT_INACTIVE', account: off.code });
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: input.date,
       branchId: r.branchId,
       sourceType: 'purchases.payment_reversal',
       sourceId: id,
       memo: input.reason,
-      lines: [
-        {
-          accountId: await controlAccount(tx, 'ap'),
-          credit: r.amount.toFixed(),
-          partyType: 'supplier',
-          partyId: r.supplierId,
-          description: 'Payment reversal',
-        },
-        { accountId: r.accountId, debit: r.amount.toFixed(), description: 'Payment reversal' },
-      ],
+      lines: booked.map((l) => ({
+        accountId: l.accountId,
+        debit: l.credit.toFixed(),
+        credit: l.debit.toFixed(),
+        ...(l.currency === baseCurrency
+          ? {}
+          : {
+              currency: l.currency,
+              fxRate: l.fxRate.toFixed(),
+              baseAmount: add(l.debitBase.toFixed(), l.creditBase.toFixed()),
+            }),
+        ...(l.costCenterId ? { costCenterId: l.costCenterId } : {}),
+        ...(l.partyType && l.partyId
+          ? { partyType: l.partyType as 'supplier', partyId: l.partyId }
+          : {}),
+        description: 'Payment reversal',
+      })),
     });
     await tx.supplierPaymentReversal.create({
       data: {
@@ -440,6 +653,8 @@ export class PaymentService implements OnModuleInit {
         accountId: true,
         date: true,
         amount: true,
+        currency: true,
+        journalEntryId: true,
         allocations: { select: { invoiceId: true, amount: true } },
         reversal: { select: { id: true } },
       },

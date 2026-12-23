@@ -1851,7 +1851,11 @@ model SupplierPayment {
   accountId      String                   @map("account_id") @db.Uuid
   number         String
   date           DateTime                 @db.Date
+  /// Cash that left, in the base currency.
   amount         Decimal                  @db.Decimal(20, 6)
+  /// A payment of foreign invoices only: what was paid, in their currency.
+  currency       String?                  @db.Char(3)
+  fxAmount       Decimal?                 @map("fx_amount") @db.Decimal(20, 6)
   reference      String?
   memo           String?
   requestId      String                   @map("request_id") @db.Uuid
@@ -1892,7 +1896,9 @@ model SupplierPaymentAllocation {
   tenantId  String       @map("tenant_id") @db.Uuid
   paymentId String       @map("payment_id") @db.Uuid
   invoiceId String       @map("invoice_id") @db.Uuid
+  /// Base value of the debt settled.
   amount    Decimal      @db.Decimal(20, 6)
+  fxAmount  Decimal?     @map("fx_amount") @db.Decimal(20, 6)
   payment   SupplierPayment @relation(fields: [tenantId, paymentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "supplier_payment_allocations_payment_fkey")
 
   @@unique([paymentId, invoiceId])

@@ -8,6 +8,8 @@ import { useSession } from '../../lib/session';
 
 interface Held {
   amount: string;
+  currency?: string | null;
+  fxAmount?: string | null;
   date: string;
   supplierName: string;
   branchName: string;
@@ -15,7 +17,8 @@ interface Held {
   reference: string | null;
   memo: string | null;
   requestedBy: string;
-  allocations: { number: string; amount: string }[];
+  /** A foreign payment states `fxAmount` and no base `amount`. */
+  allocations: { number: string; amount: string | null; fxAmount?: string | null }[];
 }
 
 /** What a supplier payment waiting for approval would book. */
@@ -29,6 +32,10 @@ export function HeldPaymentDialog({ id, onClose }: { id: string; onClose: () => 
     ? [
         ['المورد', data.supplierName],
         ['المبلغ', money(data.amount, currency)],
+        [
+          'بعملة الفاتورة',
+          data.currency ? `${money(data.fxAmount!, data.currency)} ${data.currency}` : '',
+        ],
         ['التاريخ', formatDate(data.date)],
         ['من حساب', data.accountName],
         ['الفرع', data.branchName],
@@ -37,8 +44,13 @@ export function HeldPaymentDialog({ id, onClose }: { id: string; onClose: () => 
         ['مقدم الطلب', data.requestedBy],
         [
           'الفواتير',
-          data.allocations.map((a) => `${a.number}: ${money(a.amount, currency)}`).join('، ') ||
-            'دفعة مقدمة',
+          data.allocations
+            .map((a) =>
+              data.currency
+                ? `${a.number}: ${money(a.fxAmount!, data.currency)} ${data.currency}`
+                : `${a.number}: ${money(a.amount!, currency)}`,
+            )
+            .join('، ') || 'دفعة مقدمة',
         ],
       ]
     : [];

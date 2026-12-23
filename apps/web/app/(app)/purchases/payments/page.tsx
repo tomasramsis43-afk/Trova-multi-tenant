@@ -52,8 +52,11 @@ interface PendingPayment {
   approvalRequestId: string | null;
 }
 
-const openOf = (supplierId: string) =>
-  api<OpenInvoice[]>(`/v1/purchases/payments/open-invoices?supplierId=${supplierId}`);
+// Foreign invoices are paid in their own currency, which this screen cannot enter yet.
+const openOf = async (supplierId: string) =>
+  (
+    await api<OpenInvoice[]>(`/v1/purchases/payments/open-invoices?supplierId=${supplierId}`)
+  ).filter((i) => !i.currency);
 
 export default function PaymentsPage() {
   const { access } = useSession();
@@ -480,7 +483,12 @@ function PaymentDialog({
 
   const d = loaded.data;
   const p = d?.p;
-  const unallocated = p ? sub(p.amount, add('0', ...p.allocations.map((a) => a.amount))) : '0';
+  // A foreign payment is fully allocated; cash less the debt it settled is the FX difference.
+  const unallocated =
+    p && !p.currency ? sub(p.amount, add('0', ...p.allocations.map((a) => a.amount))) : '0';
+  const foreign = p?.currency
+    ? `دُفع للمورد ${money(p.fxAmount!, p.currency)} ${p.currency}. مبالغ الفواتير بعملة الشركة بسعر كل فاتورة، وفرقها عن المبلغ المصروف فرق صرف.`
+    : null;
   const candidates = d
     ? d.open.filter((i) => !d.p.allocations.some((a) => a.invoiceId === i.id))
     : [];
@@ -558,7 +566,7 @@ function PaymentDialog({
           amount={p.amount}
           currency={currency}
           reference={p.reference}
-          memo={p.memo}
+          memo={[p.memo, foreign].filter(Boolean).join(' · ') || null}
           unallocated={positive(unallocated) ? unallocated : null}
           settles={p.allocations.map((a) => ({
             number: d!.numbers.get(a.invoiceId) ?? a.invoiceId,
@@ -576,6 +584,7 @@ function PaymentDialog({
             {p.reference ? ` · ${p.reference}` : ''}
             {p.memo ? ` · ${p.memo}` : ''}
           </p>
+          {foreign ? <Alert tone="info" title={foreign} /> : null}
           {p.reversal ? (
             <Alert tone="warn" title={`معكوس في ${formatDate(p.reversal.date)}`}>
               {p.reversal.reason}
@@ -589,13 +598,16 @@ function PaymentDialog({
                     <li key={a.invoiceId}>
                       فاتورة {d!.numbers.get(a.invoiceId) ?? a.invoiceId}:{' '}
                       <span className="t-num">{money(a.amount, currency)}</span>
+                      {p.currency ? ` (${money(a.fxAmount!, p.currency)} ${p.currency})` : ''}
                     </li>
                   ))}
                 </ul>
               ) : (
                 <p className="t-muted">غير موزّع على فواتير.</p>
               )}
-              <p className="t-muted">غير الموزّع {money(unallocated, currency)}</p>
+              {p.currency ? null : (
+                <p className="t-muted">غير الموزّع {money(unallocated, currency)}</p>
+              )}
             </>
           ) : null}
           {mode === 'allocate' ? (
