@@ -156,7 +156,7 @@ async function rawDocument(tx: TenantTx, source: Source) {
           l.net.toFixed(),
         )),
     }));
-    return { doc: d, corrects: null, lines };
+    return { doc: d, foreign: d.currency !== null, corrects: null, lines };
   }
   const d = await tx.salesCreditNote.findUniqueOrThrow({
     where: { id: source.creditNoteId },
@@ -187,7 +187,11 @@ async function rawDocument(tx: TenantTx, source: Source) {
         )),
     };
   });
-  return { doc: d, corrects: d.invoiceId, lines };
+  const { currency } = await tx.salesInvoice.findUniqueOrThrow({
+    where: { id: d.invoiceId },
+    select: { currency: true },
+  });
+  return { doc: d, foreign: currency !== null, corrects: d.invoiceId, lines };
 }
 
 export type EtaDrafted =
@@ -203,7 +207,9 @@ export async function etaDraft(
   source: Source,
   connection: { registrationNumber: string; activityCode: string },
 ): Promise<EtaDrafted> {
-  const { doc, corrects, lines: raw } = await rawDocument(tx, source);
+  const { doc, foreign, corrects, lines: raw } = await rawDocument(tx, source);
+  // The amounts above are the base ones: a document built from them would state wrong figures.
+  if (foreign) return { state: 'blocked', problems: [{ code: 'FX_EINVOICE_UNSUPPORTED' }] };
   const seller = await etaSeller(tx, tenantId);
   const problems = [...seller.problems];
   if (!problems.length && seller.id !== connection.registrationNumber) {

@@ -181,6 +181,7 @@ async function rawLines(tx: TenantTx, source: Source) {
       : null;
     return {
       doc: d,
+      foreign: d.currency !== null,
       reason: d.correctionReason,
       corrects: original?.number ?? null,
       invoiceId: original?.id ?? d.id,
@@ -205,6 +206,7 @@ async function rawLines(tx: TenantTx, source: Source) {
   const sold = new Map(invoice.lines.map((l) => [l.lineNo, l]));
   return {
     doc: d,
+    foreign: invoice.currency !== null,
     reason: d.reason,
     corrects: invoice.number,
     invoiceId: invoice.id,
@@ -226,7 +228,9 @@ async function rawLines(tx: TenantTx, source: Source) {
 
 /** Turns a posted invoice or credit note into a tax document, or says what is missing. */
 export async function draftOf(tx: TenantTx, tenantId: string, source: Source): Promise<Drafted> {
-  const { doc, reason, corrects, invoiceId, lines: raw } = await rawLines(tx, source);
+  const { doc, foreign, reason, corrects, invoiceId, lines: raw } = await rawLines(tx, source);
+  // The amounts above are the base ones: a document built from them would state wrong figures.
+  if (foreign) return { ok: false, problems: [{ code: 'FX_EINVOICE_UNSUPPORTED' }] };
   const seller = await sellerOf(tx, tenantId);
   const problems = [...seller.problems];
 

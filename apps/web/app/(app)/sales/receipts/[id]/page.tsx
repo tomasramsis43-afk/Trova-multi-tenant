@@ -70,7 +70,10 @@ export default function ReceiptPage() {
         `/v1/sales/receipts/open-invoices?customerId=${receipt.customerId}`,
       );
       setValues({});
-      setOpen(list.filter((i) => !receipt.allocations.some((a) => a.invoiceId === i.id)));
+      // A foreign invoice cannot be received against yet.
+      setOpen(
+        list.filter((i) => !i.currency && !receipt.allocations.some((a) => a.invoiceId === i.id)),
+      );
     });
   }
 

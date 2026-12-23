@@ -96,6 +96,7 @@
 - `supplier_payments` (`currency, fx_amount`) و`supplier_payment_allocations` (`fx_amount`): سداد بعملة أجنبية فقط. `amount` يبقى بعملة الشركة (النقدية في السند، والقيمة المسددة من الدين في التخصيص، وقد تكون صفرًا في تخصيص أجنبي)
 - `fx_settings` (realized_account_id): صف لكل شركة، حساب فروق الصرف المحققة
 - `purchase_invoices` (`currency, fx_rate, fx_net_total, fx_tax_total, fx_total`) و`purchase_invoice_lines` (`fx_unit_price, fx_discount, fx_net, fx_tax`): فاتورة بعملة أجنبية فقط، كلها أو ولا واحد (CHECK)
+- `sales_invoices` (`currency, fx_rate, fx_net_total, fx_tax_total, fx_total`) و`sales_invoice_lines` (`fx_unit_price, fx_discount, fx_net, fx_tax`): فاتورة بيع بعملة أجنبية فقط، كلها أو ولا واحد (CHECK)
 - `purchase_returns` (`currency, fx_rate, fx_net_total, fx_tax_total, fx_total, settled_base`) و`purchase_return_lines` (`fx_net, fx_tax`): مرتجع فاتورة أجنبية. `settled_base` القيمة الأساسية المخصومة من دين المورد لو تختلف عن `total` (فاضي = الإجمالي)
 - `mfg_settings` (wip_account_id، absorbed_account_id، variance_account_id): صف لكل شركة
 - أنواع حركة المخزون الجديدة: `production_out`، `production_return`، `production_in`، `production_undo`

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { daysLate, dueWords, shortDate } from '../../lib/invoices';
 import { can } from '../../lib/nav';
 import { useSession } from '../../lib/session';
+import { money as foreignMoney } from '../purchases/common';
 import { StatusBadge, useMoney } from './common';
 import type { ListRow } from './data';
 import { DueRail } from './due-rail';
@@ -70,7 +71,15 @@ export function InvoiceTable({
                 </td>
                 <td className="c-date">{shortDate(r.date, today)}</td>
                 {dueDateColumn ? <td className="c-duedate">{shortDate(due, today)}</td> : null}
-                <td className="c-total n t-num">{money(r.total)}</td>
+                <td className="c-total n t-num">
+                  {money(r.total)}
+                  {r.currency ? (
+                    <small className="t-muted">
+                      {' '}
+                      {foreignMoney(r.fxTotal!, r.currency)} {r.currency}
+                    </small>
+                  ) : null}
+                </td>
                 {owing || all ? (
                   <td className="c-open n t-num">{r.open === null ? '' : money(r.open)}</td>
                 ) : null}
@@ -86,7 +95,8 @@ export function InvoiceTable({
                 ) : null}
                 {owing ? (
                   <td className="c-action n">
-                    {late && mayRemind && r.open !== null ? (
+                    {/* A foreign invoice is not collected, nor quoted to the customer, yet. */}
+                    {r.currency ? null : late && mayRemind && r.open !== null ? (
                       <button
                         type="button"
                         className="t-btn t-btn-primary t-btn-sm"

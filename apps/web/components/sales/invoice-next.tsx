@@ -33,6 +33,8 @@ export function NextStep({
   const { money, currency } = useMoney();
   const { id, status } = invoice;
   const mayCreate = can(access, 'sales.invoices.create');
+  // Editing and collecting a foreign invoice have no screens yet.
+  const foreign = Boolean(invoice.currency);
   const collecting = status === 'posted' && open !== null && !isZero(open);
 
   if (status === 'draft') {
@@ -47,9 +49,11 @@ export function NextStep({
         ) : null}
         {mayCreate ? (
           <>
-            <Link className="t-btn is-second" href={`/sales/invoices/new?edit=${id}`}>
-              تعديل
-            </Link>
+            {foreign ? null : (
+              <Link className="t-btn is-second" href={`/sales/invoices/new?edit=${id}`}>
+                تعديل
+              </Link>
+            )}
             <button type="button" className="t-btn is-second" disabled={busy} onClick={onDelete}>
               حذف
             </button>
@@ -99,7 +103,8 @@ export function NextStep({
         {late > 0 ? words : late === 0 ? 'موعدها اليوم' : `موعدها ${words}`}. المتبقي {money(open)}{' '}
         {currencyLabel(currency)}.
       </p>
-      {can(access, 'sales.receipts.create') ? (
+      {foreign ? <p>تحصيل الفاتورة بعملة أجنبية غير متاح بعد.</p> : null}
+      {!foreign && can(access, 'sales.receipts.create') ? (
         <Link
           className="t-btn is-main"
           href={`/sales/receipts/new?customer=${invoice.customerId}&invoice=${id}`}

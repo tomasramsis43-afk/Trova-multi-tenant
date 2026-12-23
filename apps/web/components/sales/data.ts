@@ -110,6 +110,10 @@ export interface Invoice {
   netTotal: string;
   taxTotal: string;
   total: string;
+  /** Set on a foreign invoice; the amounts above stay in the company's currency. */
+  currency?: string | null;
+  fxRate?: string | null;
+  fxTotal?: string | null;
   lines: DocLine[];
   eInvoice?: EInvoice | EtaInvoice | null;
   /** Missing on a server that has not been redeployed yet. */
@@ -142,6 +146,9 @@ export interface ListRow {
   customerId: string;
   invoiceId?: string;
   total: string;
+  /** Sales invoices only, and only foreign ones have them set. */
+  currency?: string | null;
+  fxTotal?: string | null;
 }
 
 export interface CreditNote {
@@ -183,6 +190,8 @@ export interface OpenInvoice {
   dueDate: string;
   total: string;
   open: string;
+  /** Set on a foreign invoice, which cannot be received against yet. */
+  currency?: string;
 }
 
 export const CUSTOMERS = '/v1/sales/customers';

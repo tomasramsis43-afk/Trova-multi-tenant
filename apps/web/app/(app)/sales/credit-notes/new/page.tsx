@@ -142,11 +142,13 @@ function NoteForm({
             {invoiceId && !invoices.data?.some((i) => i.id === invoiceId) ? (
               <option value={invoiceId}>{data?.invoice.number ?? 'الفاتورة المحددة'}</option>
             ) : null}
-            {invoices.data?.map((i) => (
-              <option key={i.id} value={i.id}>
-                {i.number} · {formatDate(i.date)} · {money(i.total)}
-              </option>
-            ))}
+            {invoices.data
+              ?.filter((i) => !i.currency)
+              .map((i) => (
+                <option key={i.id} value={i.id}>
+                  {i.number} · {formatDate(i.date)} · {money(i.total)}
+                </option>
+              ))}
           </SelectField>
           <Field
             label="تاريخ الإشعار"
