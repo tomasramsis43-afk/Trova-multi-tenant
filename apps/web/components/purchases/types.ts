@@ -89,14 +89,18 @@ export interface PaymentRow {
   number: string;
   date: string;
   supplierId: string;
+  /** Cash that left, in the company's currency. */
   amount: string;
+  /** Set on a payment of foreign invoices: what was paid, in their currency. */
+  currency?: string | null;
+  fxAmount?: string | null;
 }
 export interface Payment extends PaymentRow {
   branchId: string;
   accountId: string;
   reference: string | null;
   memo: string | null;
-  allocations: { invoiceId: string; amount: string }[];
+  allocations: { invoiceId: string; amount: string; fxAmount?: string | null }[];
   reversal: { date: string; reason: string } | null;
 }
 export interface OpenInvoice {
@@ -106,6 +110,9 @@ export interface OpenInvoice {
   dueDate: string;
   total: string;
   open: string;
+  /** Set on a foreign invoice; `total` and `open` stay in the company's currency. */
+  currency?: string | null;
+  fxOpen?: string | null;
 }
 export interface ReturnRow {
   id: string;

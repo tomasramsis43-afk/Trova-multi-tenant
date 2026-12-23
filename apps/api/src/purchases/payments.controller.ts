@@ -38,10 +38,21 @@ const PaymentBody = z.strictObject({
   accountId: z.string().uuid(),
   date: DateOnly,
   amount: money,
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .optional(),
+  fxAmount: money.optional(),
   reference: z.string().trim().min(1).max(100).optional(),
   memo: z.string().trim().max(500).optional(),
   allocations: z
-    .array(z.strictObject({ invoiceId: z.string().uuid(), amount: money }))
+    .array(
+      z.strictObject({
+        invoiceId: z.string().uuid(),
+        amount: money.optional(),
+        fxAmount: money.optional(),
+      }),
+    )
     .max(200)
     .default([]),
 });
@@ -89,13 +100,26 @@ export class PaymentsController {
     const rows = await this.inTenant(req, (tx) =>
       tx.supplierPayment.findMany({
         where: { ...(q.supplierId ? { supplierId: q.supplierId } : {}), ...searchWhere(q) },
-        select: { id: true, number: true, date: true, supplierId: true, amount: true },
+        select: {
+          id: true,
+          number: true,
+          date: true,
+          supplierId: true,
+          amount: true,
+          currency: true,
+          fxAmount: true,
+        },
         orderBy: [{ date: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
         take: q.limit,
         skip: q.offset,
       }),
     );
-    return rows.map((r) => ({ ...r, date: fmt(r.date), amount: r.amount.toFixed() }));
+    return rows.map((r) => ({
+      ...r,
+      date: fmt(r.date),
+      amount: r.amount.toFixed(),
+      fxAmount: r.fxAmount?.toFixed() ?? null,
+    }));
   }
 
   /** Payments waiting for approval: nothing of theirs is booked yet. */
@@ -119,6 +143,8 @@ export class PaymentsController {
         id: r.id,
         supplierId: r.supplierId,
         amount: r.amount.toFixed(),
+        currency: (r.payload as { currency?: string }).currency ?? null,
+        fxAmount: (r.payload as { fxAmount?: string }).fxAmount ?? null,
         date: (r.payload as { date: string }).date,
         // Only who asked may withdraw it.
         mine: r.createdBy === userId,
@@ -155,9 +181,11 @@ export class PaymentsController {
         branchId: string;
         accountId: string;
         date: string;
+        currency?: string;
+        fxAmount?: string;
         reference?: string;
         memo?: string;
-        allocations: { invoiceId: string; amount: string }[];
+        allocations: { invoiceId: string; amount?: string; fxAmount?: string }[];
       };
       const [supplier, branch, account, invoices, requester] = await Promise.all([
         tx.supplier.findUnique({ where: { id: held.supplierId }, select: { nameAr: true } }),
@@ -177,6 +205,8 @@ export class PaymentsController {
         id: held.id,
         status: held.status,
         amount: held.amount.toFixed(),
+        currency: kept.currency ?? null,
+        fxAmount: kept.fxAmount ?? null,
         date: kept.date,
         supplierName: supplier?.nameAr ?? '',
         branchName: branch?.nameAr ?? '',
@@ -186,7 +216,10 @@ export class PaymentsController {
         requestedBy: requester?.email ?? '',
         allocations: kept.allocations.map((a) => ({
           number: numbers.get(a.invoiceId) ?? '',
-          amount: a.amount,
+          // A foreign payment states each invoice's part in its currency; its base value is
+          // worked out only when it is booked.
+          amount: a.amount ?? null,
+          fxAmount: a.fxAmount ?? null,
         })),
       };
     });
@@ -199,10 +232,7 @@ export class PaymentsController {
     @Query(new ZodPipe(OpenQuery)) q: z.infer<typeof OpenQuery>,
   ) {
     const rows = await this.inTenant(req, (tx) => this.payments.openInvoices(tx, q.supplierId));
-    // Foreign invoices are left off: nothing here can settle them yet.
-    return rows
-      .filter((r) => !r.currency)
-      .map(({ currency: _, ...r }) => ({ ...r, date: fmt(r.date), dueDate: fmt(r.dueDate) }));
+    return rows.map((r) => ({ ...r, date: fmt(r.date), dueDate: fmt(r.dueDate) }));
   }
 
   @Get(':id')
@@ -219,10 +249,12 @@ export class PaymentsController {
           supplierId: true,
           accountId: true,
           amount: true,
+          currency: true,
+          fxAmount: true,
           reference: true,
           memo: true,
           journalEntryId: true,
-          allocations: { select: { invoiceId: true, amount: true } },
+          allocations: { select: { invoiceId: true, amount: true, fxAmount: true } },
           reversal: { select: { date: true, reason: true, journalEntryId: true } },
         },
       }),
@@ -232,8 +264,13 @@ export class PaymentsController {
       ...d,
       date: fmt(d.date),
       amount: d.amount.toFixed(),
+      fxAmount: d.fxAmount?.toFixed() ?? null,
       reversal: d.reversal ? { ...d.reversal, date: fmt(d.reversal.date) } : null,
-      allocations: d.allocations.map((a) => ({ ...a, amount: a.amount.toFixed() })),
+      allocations: d.allocations.map((a) => ({
+        ...a,
+        amount: a.amount.toFixed(),
+        fxAmount: a.fxAmount?.toFixed() ?? null,
+      })),
     };
   }
 

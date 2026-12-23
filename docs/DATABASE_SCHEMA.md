@@ -93,6 +93,7 @@
 - `mfg_recipes` (item_id وحيد لكل شركة، output_qty، labour_cost، overhead_cost، is_active)، `mfg_recipe_lines` (item_id، qty بالوحدة unit، factor محفوظ من item_units، waste_pct). النوع من الصنف نفسه: مخزني = يُنتج بأمر إنتاج، غير مخزني = يُستهلك عند البيع
 - `mfg_orders` (number، branch_id، item_id، recipe_id لقطة بدون FK، status[planned|in_progress|done|cancelled|reversed]، warehouse_id للخامات، output_warehouse_id، labour_cost، overhead_cost، wip_amount، produced_qty، scrap_qty، material_cost، product_cost)
 - `mfg_order_materials` (المخطط)، `mfg_order_consumption` (صافي المنصرف لكل صنف ودفعة بتكلفته)، `mfg_order_outputs` (سطور الاستلام)
+- `supplier_payments` (`currency, fx_amount`) و`supplier_payment_allocations` (`fx_amount`): سداد بعملة أجنبية فقط. `amount` يبقى بعملة الشركة (النقدية في السند، والقيمة المسددة من الدين في التخصيص، وقد تكون صفرًا في تخصيص أجنبي)
 - `fx_settings` (realized_account_id): صف لكل شركة، حساب فروق الصرف المحققة
 - `purchase_invoices` (`currency, fx_rate, fx_net_total, fx_tax_total, fx_total`) و`purchase_invoice_lines` (`fx_unit_price, fx_discount, fx_net, fx_tax`): فاتورة بعملة أجنبية فقط، كلها أو ولا واحد (CHECK)
 - `mfg_settings` (wip_account_id، absorbed_account_id، variance_account_id): صف لكل شركة

@@ -236,6 +236,8 @@ describe('supplier payments', () => {
     replies['GET /v1/purchases/payments/open-invoices?supplierId=s1'] = ok([
       { id: 'p1', number: 'PINV-1', dueDate: '2026-12-01', open: '60' },
       { id: 'p2', number: 'PINV-2', dueDate: '2026-12-02', open: '60' },
+      // Foreign: not payable from this screen, so not offered as if it were riyals.
+      { id: 'p3', number: 'PINV-3', dueDate: '2026-11-01', open: '60', currency: 'USD' },
     ]);
     replies['POST /v1/purchases/payments'] = ok({ id: 'x', number: 'PAY-1' }, 201);
     mount(<PaymentsPage />);
@@ -246,6 +248,7 @@ describe('supplier payments', () => {
     change('التاريخ', '2026-12-05');
     change('المبلغ', '100');
     await screen.findByLabelText('المبلغ المسدد للفاتورة PINV-1');
+    expect(screen.queryByLabelText('المبلغ المسدد للفاتورة PINV-3')).toBeNull();
     click('توزيع على الأقدم استحقاقًا');
     click('ترحيل السند');
     expect(sent('POST', '/v1/purchases/payments')).toBeUndefined();
