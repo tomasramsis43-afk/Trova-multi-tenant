@@ -164,7 +164,9 @@ export class SuppliersController {
       if (!(await tx.supplier.findUnique({ where: { id }, select: { id: true } }))) {
         throw new NotFoundException({ code: 'SUPPLIER_NOT_FOUND' });
       }
-      return supplierRating(tx, id);
+      // What was returned of what was billed is for those who see the invoices.
+      const bills = AuthzService.allows(req.grants!, 'purchases.invoices.view');
+      return supplierRating(tx, req.auth!.tenantId!, id, bills);
     });
   }
 
