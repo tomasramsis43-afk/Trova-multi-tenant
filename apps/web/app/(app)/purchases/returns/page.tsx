@@ -33,6 +33,7 @@ import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
 import { DocSearch, useDocSearch } from '../../../../components/doc-search';
+import { tr } from '../../../../lib/i18n';
 
 type Editing = { draft: ReturnDoc | null; invoiceId: string };
 
@@ -63,9 +64,15 @@ function Returns() {
     <>
       <div className="t-ph">
         <div>
-          <h1>مرتجعات الشراء</h1>
+          <h1>{tr('مرتجعات الشراء')}</h1>
           <p className="t-muted">
-            {older.rows ? `${older.rows.length}${older.hasMore ? '+' : ''} مرتجعًا` : ' '}
+            {older.rows
+              ? tr(
+                  '{n}{value} مرتجعًا',
+                  { n: older.rows.length, value: older.hasMore ? '+' : '' },
+                  older.rows.length === 1 ? 'one' : undefined,
+                )
+              : ' '}
           </p>
         </div>
         {create ? (
@@ -78,7 +85,7 @@ function Returns() {
                 setEditing({ draft: null, invoiceId: '' });
               }}
             >
-              مرتجع جديد
+              {tr('مرتجع جديد')}
             </button>
           </div>
         ) : null}
@@ -94,17 +101,17 @@ function Returns() {
             <Loading />
           )
         ) : older.rows.length === 0 ? (
-          <Empty title="لا توجد مرتجعات" icon="info" />
+          <Empty title={tr('لا توجد مرتجعات')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الرقم</th>
-                  <th>التاريخ</th>
-                  <th>المورد</th>
-                  <th className="n">الإجمالي</th>
-                  <th>الحالة</th>
+                  <th>{tr('الرقم')}</th>
+                  <th>{tr('التاريخ')}</th>
+                  <th>{tr('المورد')}</th>
+                  <th className="n">{tr('الإجمالي')}</th>
+                  <th>{tr('الحالة')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -119,7 +126,7 @@ function Returns() {
                           setShowing(r.id);
                         }}
                       >
-                        <span className="t-num">{r.number ?? 'مسودة'}</span>
+                        <span className="t-num">{r.number ?? tr('مسودة')}</span>
                       </button>
                     </td>
                     <td className="t-num">{formatDate(r.date)}</td>
@@ -149,7 +156,7 @@ function Returns() {
           onClose={() => setEditing(null)}
           onSaved={(id) => {
             setEditing(null);
-            setNotice('حُفظت مسودة المرتجع. رحّلها لإخراج المخزون وإثبات القيد.');
+            setNotice(tr('حُفظت مسودة المرتجع. رحّلها لإخراج المخزون وإثبات القيد.'));
             setShowing(id);
             list.reload();
           }}
@@ -274,7 +281,7 @@ function ReturnEditor({
   return (
     <Dialog
       wide
-      title={draft ? 'تعديل مرتجع' : 'مرتجع شراء جديد'}
+      title={draft ? tr('تعديل مرتجع') : tr('مرتجع شراء جديد')}
       onClose={onClose}
       footer={<DialogButtons onClose={onClose} onSave={save} disabled={busy || !valid} />}
     >
@@ -285,7 +292,7 @@ function ReturnEditor({
         <>
           <div style={grid}>
             <SelectField
-              label="الفاتورة المرحّلة"
+              label={tr('الفاتورة المرحّلة')}
               value={invoiceId}
               disabled={!!draft}
               onChange={(e) => {
@@ -293,7 +300,7 @@ function ReturnEditor({
                 setQtys({});
               }}
             >
-              <option value="">اختر الفاتورة</option>
+              <option value="">{tr('اختر الفاتورة')}</option>
               {lookups.data.invoices.map((i) => (
                 <option key={i.id} value={i.id}>
                   {i.number} · {i.supplierRef}
@@ -302,13 +309,13 @@ function ReturnEditor({
               ))}
             </SelectField>
             <Field
-              label="تاريخ المرتجع"
+              label={tr('تاريخ المرتجع')}
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
             />
             <Field
-              label="سبب الإرجاع"
+              label={tr('سبب الإرجاع')}
               value={reason}
               maxLength={500}
               onChange={(e) => setReason(e.target.value)}
@@ -322,10 +329,10 @@ function ReturnEditor({
                 <table className="t-table">
                   <thead>
                     <tr>
-                      <th>الصنف</th>
-                      <th className="n">المشترى</th>
-                      <th className="n">المتبقي</th>
-                      <th style={{ minWidth: 100 }}>المرتجع</th>
+                      <th>{tr('الصنف')}</th>
+                      <th className="n">{tr('المشترى')}</th>
+                      <th className="n">{tr('المتبقي')}</th>
+                      <th style={{ minWidth: 100 }}>{tr('المرتجع')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -342,7 +349,9 @@ function ReturnEditor({
                             className="t-input t-num"
                             inputMode="decimal"
                             dir="ltr"
-                            aria-label={`الكمية المرتجعة، السطر ${r.line.lineNo}`}
+                            aria-label={tr('الكمية المرتجعة، السطر {lineNo}', {
+                              lineNo: r.line.lineNo,
+                            })}
                             aria-invalid={r.qty && !r.ok ? true : undefined}
                             disabled={compare(r.remaining, '0') <= 0}
                             value={qtys[r.line.lineNo] ?? ''}
@@ -359,18 +368,23 @@ function ReturnEditor({
               {fx ? (
                 <>
                   <p role="status">
-                    الصافي {money(fxNetTotal, fx)} · الضريبة {money(fxTaxTotal, fx)} · الإجمالي{' '}
+                    {tr('الصافي')} {money(fxNetTotal, fx)} {tr('· الضريبة')} {money(fxTaxTotal, fx)}{' '}
+                    {tr('· الإجمالي')}{' '}
                     <b className="t-num">{money(add(fxNetTotal, fxTaxTotal), fx)}</b> {fx}
                   </p>
                   <p className="t-muted">
-                    بعملة الشركة بسعر الفاتورة ({src.invoice.fxRate}): {money(total, currency)}{' '}
-                    {currency}
+                    {tr('بعملة الشركة بسعر الفاتورة ({rate}): {amount} {currency}', {
+                      rate: src.invoice.fxRate ?? '',
+                      amount: money(total, currency),
+                      currency,
+                    })}
                   </p>
                 </>
               ) : (
                 <p role="status">
-                  الصافي {money(netTotal, currency)} · الضريبة {money(taxTotal, currency)} ·
-                  الإجمالي <b className="t-num">{money(total, currency)}</b>
+                  {tr('الصافي')} {money(netTotal, currency)} {tr('· الضريبة')}{' '}
+                  {money(taxTotal, currency)} {tr('· الإجمالي')}{' '}
+                  <b className="t-num">{money(total, currency)}</b>
                 </p>
               )}
             </>
@@ -416,8 +430,8 @@ function ReturnView({
       const r = await api<PostResult>(`/v1/purchases/returns/${id}/post`, { method: 'POST' });
       setDone(
         r.status === 'posted'
-          ? `رُحّل المرتجع برقم ${r.number}.`
-          : 'أُرسل المرتجع للموافقة. يُرحَّل بعد اعتماده.',
+          ? tr('رُحّل المرتجع برقم {number}.', { number: r.number })
+          : tr('أُرسل المرتجع للموافقة. يُرحَّل بعد اعتماده.'),
       );
       doc.reload();
       onChanged();
@@ -431,16 +445,16 @@ function ReturnView({
   if (asking) {
     return (
       <ConfirmDialog
-        title={asking === 'post' ? 'ترحيل المرتجع' : 'حذف المسودة'}
-        confirm={asking === 'post' ? 'تأكيد الترحيل' : 'تأكيد الحذف'}
+        title={asking === 'post' ? tr('ترحيل المرتجع') : tr('حذف المسودة')}
+        confirm={asking === 'post' ? tr('تأكيد الترحيل') : tr('تأكيد الحذف')}
         danger={asking === 'delete'}
         busy={busy}
         onClose={() => setAsking(null)}
         onConfirm={() => void run(asking)}
       >
         {asking === 'post'
-          ? 'الترحيل يخرج المخزون ويثبت القيد، ولا يمكن تعديل المرتجع بعده.'
-          : 'تُحذف المسودة نهائيًا.'}
+          ? tr('الترحيل يخرج المخزون ويثبت القيد، ولا يمكن تعديل المرتجع بعده.')
+          : tr('تُحذف المسودة نهائيًا.')}
       </ConfirmDialog>
     );
   }
@@ -448,12 +462,12 @@ function ReturnView({
   return (
     <Dialog
       wide
-      title={d?.number ? `مرتجع ${d.number}` : 'مرتجع شراء'}
+      title={d?.number ? tr('مرتجع {number}', { number: d.number }) : tr('مرتجع شراء')}
       onClose={onClose}
       footer={
         <>
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-            إغلاق
+            {tr('إغلاق')}
           </button>
           {d?.status === 'draft' && can(access, 'purchases.invoices.create') ? (
             <>
@@ -462,16 +476,16 @@ function ReturnView({
                 className="t-btn t-btn-danger-quiet"
                 onClick={() => setAsking('delete')}
               >
-                حذف
+                {tr('حذف')}
               </button>
               <button type="button" className="t-btn t-btn-secondary" onClick={() => onEdit(d)}>
-                تعديل
+                {tr('تعديل')}
               </button>
             </>
           ) : null}
           {d?.status === 'draft' && can(access, 'purchases.invoices.post') ? (
             <button type="button" className="t-btn t-btn-primary" onClick={() => setAsking('post')}>
-              ترحيل
+              {tr('ترحيل', undefined, 'post')}
             </button>
           ) : null}
         </>
@@ -490,10 +504,10 @@ function ReturnView({
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>سطر الفاتورة</th>
-                  <th className="n">الكمية</th>
-                  <th className="n">الصافي</th>
-                  <th className="n">الضريبة</th>
+                  <th>{tr('سطر الفاتورة')}</th>
+                  <th className="n">{tr('الكمية')}</th>
+                  <th className="n">{tr('الصافي')}</th>
+                  <th className="n">{tr('الضريبة')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -509,12 +523,17 @@ function ReturnView({
             </table>
           </div>
           <p>
-            الإجمالي <b className="t-num">{money(fx ? d.fxTotal! : d.total, written)}</b>
+            {tr('الإجمالي')} <b className="t-num">{money(fx ? d.fxTotal! : d.total, written)}</b>
             {fx ? ` ${fx}` : ''}
           </p>
           {fx ? (
             <p className="t-muted">
-              بسعر الفاتورة 1 {fx} = {d.fxRate} {currency}: {money(d.total, currency)} {currency}
+              {tr('بسعر الفاتورة 1 {fx} = {rate} {currency}: {amount} {currency}', {
+                fx,
+                rate: d.fxRate ?? '',
+                currency,
+                amount: money(d.total, currency),
+              })}
             </p>
           ) : null}
         </>

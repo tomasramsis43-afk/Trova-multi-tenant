@@ -6,6 +6,7 @@ import { money as foreignMoney } from '../purchases/common';
 import { isExactAmount } from './amounts';
 import { latin, useMoney } from './common';
 import type { OpenInvoice } from './data';
+import { tr } from '../../lib/i18n';
 
 export type Allocated = Record<string, string>;
 
@@ -65,10 +66,10 @@ export function AllocationTable({
       <table className="t-table">
         <thead>
           <tr>
-            <th>الفاتورة</th>
-            <th>الاستحقاق</th>
-            <th className="n">المتبقي</th>
-            <th style={{ minWidth: 120 }}>المبلغ الموزع</th>
+            <th>{tr('الفاتورة')}</th>
+            <th>{tr('الاستحقاق')}</th>
+            <th className="n">{tr('المتبقي')}</th>
+            <th style={{ minWidth: 120 }}>{tr('المبلغ الموزع')}</th>
           </tr>
         </thead>
         <tbody>
@@ -85,7 +86,7 @@ export function AllocationTable({
                     className="t-input t-num"
                     dir="ltr"
                     inputMode="decimal"
-                    aria-label={`المبلغ الموزع على ${i.number}`}
+                    aria-label={tr('المبلغ الموزع على {number}', { number: i.number })}
                     aria-invalid={bad ? true : undefined}
                     value={v}
                     onChange={(e) => onChange({ ...values, [i.id]: latin(e.target.value) })}

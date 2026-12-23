@@ -9,6 +9,7 @@ import { useSession } from '../../lib/session';
 import { useMoney } from './common';
 import type { Invoice } from './data';
 import { foreignMoney } from './fx';
+import { tr } from '../../lib/i18n';
 
 /** «الخطوة التالية»: what this invoice waits for. Hiding buttons is for clarity only. */
 export function NextStep({
@@ -46,19 +47,19 @@ export function NextStep({
     const mayPost = can(access, 'sales.invoices.post');
     return (
       <div className="t-next">
-        <h2>{mayPost ? 'الخطوة التالية: راجعها ثم رحّلها' : 'مسودة تنتظر الترحيل'}</h2>
+        <h2>{mayPost ? tr('الخطوة التالية: راجعها ثم رحّلها') : tr('مسودة تنتظر الترحيل')}</h2>
         {mayPost ? (
           <button type="button" className="t-btn is-main" disabled={busy} onClick={onPost}>
-            ترحيل
+            {tr('ترحيل', undefined, 'post')}
           </button>
         ) : null}
         {mayCreate ? (
           <>
             <Link className="t-btn is-second" href={`/sales/invoices/new?edit=${id}`}>
-              تعديل
+              {tr('تعديل')}
             </Link>
             <button type="button" className="t-btn is-second" disabled={busy} onClick={onDelete}>
-              حذف
+              {tr('حذف')}
             </button>
           </>
         ) : null}
@@ -68,9 +69,10 @@ export function NextStep({
   if (status === 'pending_approval') {
     return (
       <div className="t-next" role="status">
-        <h2>الفاتورة بانتظار الموافقة</h2>
+        <h2>{tr('الفاتورة بانتظار الموافقة')}</h2>
         <p>
-          لا تُعدَّل ولا تُرحَّل حتى يُتخذ القرار من <Link href="/approvals">صندوق الموافقات</Link>.
+          {tr('لا تُعدَّل ولا تُرحَّل حتى يُتخذ القرار من')}{' '}
+          <Link href="/approvals">{tr('صندوق الموافقات')}</Link>.
         </p>
       </div>
     );
@@ -78,11 +80,11 @@ export function NextStep({
   if (status === 'rejected') {
     return (
       <div className="t-next" role="alert">
-        <h2>رُفضت الفاتورة</h2>
-        <p>لا يمكن تعديلها. أنشئ فاتورة جديدة.</p>
+        <h2>{tr('رُفضت الفاتورة')}</h2>
+        <p>{tr('لا يمكن تعديلها. أنشئ فاتورة جديدة.')}</p>
         {mayCreate ? (
           <Link className="t-btn is-main" href="/sales/invoices/new">
-            فاتورة جديدة
+            {tr('فاتورة جديدة')}
           </Link>
         ) : null}
       </div>
@@ -91,8 +93,8 @@ export function NextStep({
   if (due !== null && isZero(due)) {
     return (
       <div className="t-next">
-        <h2>اكتملت الصفقة</h2>
-        <p>مسددة بالكامل، ولا شيء ينتظرك فيها.</p>
+        <h2>{tr('اكتملت الصفقة')}</h2>
+        <p>{tr('مسددة بالكامل، ولا شيء ينتظرك فيها.')}</p>
       </div>
     );
   }
@@ -102,22 +104,22 @@ export function NextStep({
   const words = dueWords(invoice.dueDate, today);
   return (
     <div className="t-next is-collect">
-      <h2>الخطوة التالية: التحصيل</h2>
+      <h2>{tr('الخطوة التالية: التحصيل')}</h2>
       <p>
-        {late > 0 ? words : late === 0 ? 'موعدها اليوم' : `موعدها ${words}`}. المتبقي {owed}{' '}
-        {currencyLabel(foreign ?? currency)}.
+        {late > 0 ? words : late === 0 ? tr('موعدها اليوم') : tr('موعدها {words}', { words })}
+        {tr('. المتبقي')} {owed} {currencyLabel(foreign ?? currency)}.
       </p>
       {can(access, 'sales.receipts.create') ? (
         <Link
           className="t-btn is-main"
           href={`/sales/receipts/new?customer=${invoice.customerId}&invoice=${id}`}
         >
-          سجّل قبضًا
+          {tr('سجّل قبضًا')}
         </Link>
       ) : null}
       {onRemind && late >= 0 ? (
         <button type="button" className="t-btn is-second" onClick={onRemind}>
-          ذكّرهم بواتساب
+          {tr('ذكّرهم بواتساب')}
         </button>
       ) : null}
     </div>

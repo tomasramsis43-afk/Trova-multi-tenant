@@ -432,7 +432,12 @@ export function DocEditor({
         docCurrency,
       );
     } catch (e) {
-      priceError = e instanceof SaleError ? (PRICE_ERROR[e.code] ?? '') : salesMessage(e);
+      priceError =
+        e instanceof SaleError
+          ? PRICE_ERROR[e.code]
+            ? tr(PRICE_ERROR[e.code]!)
+            : ''
+          : salesMessage(e);
     }
   }
   const badDate = kind !== 'invoice' && validUntil !== '' && validUntil < date;
@@ -503,50 +508,62 @@ export function DocEditor({
     return failed ? <Alert tone="bad" title={failed} /> : <Loading />;
   }
   const newTitle = correctsId
-    ? 'إشعار مدين جديد'
+    ? tr('إشعار مدين جديد')
     : kind === 'invoice'
-      ? 'فاتورة مبيعات جديدة'
-      : `${meta.one} جديد`;
+      ? tr('فاتورة مبيعات جديدة')
+      : tr('{one} جديد', { one: tr(meta.one) });
 
   return (
     <form onSubmit={submit}>
       <div className="t-ph">
-        <h1>{editId ? `تعديل مسودة ${corrects ? 'إشعار مدين' : meta.one}` : newTitle}</h1>
+        <h1>
+          {editId
+            ? tr('تعديل مسودة {value}', { value: corrects ? tr('إشعار مدين') : tr(meta.one) })
+            : newTitle}
+        </h1>
       </div>
       <Messages error={error ?? failed} />
       {savedCustomer && customerId && customerId !== savedCustomer ? (
-        <Alert tone="warn" title="غيّرت العميل: الأسعار المحفوظة لا تتغير، راجع سعر كل سطر." />
+        <Alert tone="warn" title={tr('غيّرت العميل: الأسعار المحفوظة لا تتغير، راجع سعر كل سطر.')} />
       ) : null}
       {corrects ? (
-        <Alert tone="warn" title={`إشعار مدين على الفاتورة ${corrects.number}`}>
-          يزيد المستحق على العميل ولا يصرف مخزونًا، فأصنافه خدمات ورسوم فقط (مثل «فرق سعر»).
-          {editId ? ` السبب: ${reason}` : ''}
+        <Alert
+          tone="warn"
+          title={tr('إشعار مدين على الفاتورة {number}', { number: corrects.number })}
+        >
+          {tr('يزيد المستحق على العميل ولا يصرف مخزونًا، فأصنافه خدمات ورسوم فقط (مثل «فرق سعر»).')}
+          {editId ? tr(' السبب: {reason}', { reason }) : ''}
         </Alert>
       ) : null}
       {switched ? (
         <Alert
           tone="warn"
-          title="غيّرت عملة الفاتورة: الأسعار والخصومات المكتوبة لم تُحوَّل، راجعها قبل الحفظ."
+          title={tr('غيّرت عملة الفاتورة: الأسعار والخصومات المكتوبة لم تُحوَّل، راجعها قبل الحفظ.')}
         />
       ) : null}
       {unpacked ? (
         <Alert
           tone="warn"
-          title="الفاتورة بعملة أجنبية تُكتب بالوحدة الأساسية: الكميات المعبأة حُوّلت، راجعها قبل الحفظ."
+          title={tr(
+            'الفاتورة بعملة أجنبية تُكتب بالوحدة الأساسية: الكميات المعبأة حُوّلت، راجعها قبل الحفظ.',
+          )}
         />
       ) : null}
       {pricesFailed ? (
-        <Alert tone="warn" title="تعذر تحميل قائمة أسعار العميل، فالأسعار المعبأة هي الأساسية." />
+        <Alert
+          tone="warn"
+          title={tr('تعذر تحميل قائمة أسعار العميل، فالأسعار المعبأة هي الأساسية.')}
+        />
       ) : null}
-      {warehouses.length === 0 ? <Alert tone="warn" title="أضف مستودعًا نشطًا أولًا." /> : null}
+      {warehouses.length === 0 ? <Alert tone="warn" title={tr('أضف مستودعًا نشطًا أولًا.')} /> : null}
       {!taxes.some((t) => t.isActive) ? (
-        <Alert tone="warn" title="أضف رمز ضريبة نشطًا من إعدادات المبيعات أولًا." />
+        <Alert tone="warn" title={tr('أضف رمز ضريبة نشطًا من إعدادات المبيعات أولًا.')} />
       ) : null}
       <section className="t-panel">
         <div className="t-panel-b" style={fieldGrid}>
           {correctsId ? (
             <Field
-              label="سبب الإشعار"
+              label={tr('سبب الإشعار')}
               value={reason}
               required
               maxLength={500}
@@ -555,22 +572,22 @@ export function DocEditor({
           ) : null}
           {fromLead || corrects ? null : (
             <Field
-              label="بحث عن عميل"
-              placeholder="الرمز أو الاسم أو الجوال"
+              label={tr('بحث عن عميل')}
+              placeholder={tr('الرمز أو الاسم أو الجوال')}
               maxLength={100}
               onChange={(e) => void customers.search(e.target.value)}
             />
           )}
           <SelectField
-            label="العميل"
+            label={tr('العميل')}
             value={customerId}
             required
             disabled={fromLead || Boolean(corrects)}
             onChange={(e) => setCustomerId(e.target.value)}
           >
-            <option value="">اختر العميل</option>
+            <option value="">{tr('اختر العميل')}</option>
             {customerId && !customers.byId.has(customerId) ? (
-              <option value={customerId}>العميل المحدد</option>
+              <option value={customerId}>{tr('العميل المحدد')}</option>
             ) : null}
             {customers.rows
               .filter((c) => c.isActive || c.id === customerId)
@@ -581,12 +598,12 @@ export function DocEditor({
               ))}
           </SelectField>
           <SelectField
-            label="المستودع"
+            label={tr('المستودع')}
             value={warehouseId}
             required
             onChange={(e) => setWarehouseId(e.target.value)}
           >
-            <option value="">اختر المستودع</option>
+            <option value="">{tr('اختر المستودع')}</option>
             {warehouses.map((w) => (
               <option key={w.id} value={w.id}>
                 {w.code} {w.nameAr}
@@ -600,7 +617,7 @@ export function DocEditor({
             sales={{ customerId, onCustomer: setCustomerId }}
           />
           <Field
-            label="التاريخ"
+            label={tr('التاريخ')}
             type="date"
             value={date}
             required
@@ -608,11 +625,13 @@ export function DocEditor({
           />
           {kind === 'invoice' && !corrects && !correctsId ? (
             <SelectField
-              label="عملة الفاتورة"
+              label={tr('عملة الفاتورة')}
               value={foreign}
               onChange={(e) => pickCurrency(e.target.value)}
             >
-              <option value="">{currency} (عملة الشركة)</option>
+              <option value="">
+                {currency} {tr('(عملة الشركة)')}
+              </option>
               {Object.keys(CURRENCY_DECIMALS)
                 .filter((c) => c !== currency)
                 .map((c) => (
@@ -624,37 +643,42 @@ export function DocEditor({
           ) : null}
           {foreign ? (
             <Field
-              label="سعر الصرف"
+              label={tr('سعر الصرف')}
               inputMode="decimal"
               dir="ltr"
               hint={
                 latest?.rate
-                  ? `كم يساوي 1 ${foreign} بعملة ${currency}. آخر سعر مسجل ${latest.rate} بتاريخ ${formatDate(latest.rateDate!)}`
-                  : `كم يساوي 1 ${foreign} بعملة ${currency}`
+                  ? tr('كم يساوي 1 {foreign} بعملة {currency}. آخر سعر مسجل {rate} بتاريخ {date}', {
+                      foreign,
+                      currency,
+                      rate: latest.rate,
+                      date: formatDate(latest.rateDate!),
+                    })
+                  : tr('كم يساوي 1 {foreign} بعملة {currency}', { foreign, currency })
               }
-              error={fxRate && !rateOk ? 'سعر غير صحيح' : null}
+              error={fxRate && !rateOk ? tr('سعر غير صحيح') : null}
               value={rate}
               onChange={(e) => setTypedRate(latin(e.target.value))}
             />
           ) : null}
           {kind !== 'invoice' ? (
             <Field
-              label="صالح حتى"
+              label={tr('صالح حتى')}
               type="date"
               value={validUntil}
-              error={badDate ? 'قبل تاريخ المستند' : null}
+              error={badDate ? tr('قبل تاريخ المستند') : null}
               onChange={(e) => setValidUntil(e.target.value)}
             />
           ) : null}
           <Field
-            label="ملاحظات"
+            label={tr('ملاحظات')}
             value={memo}
             maxLength={500}
             onChange={(e) => setMemo(e.target.value)}
           />
           <Field
-            label="بحث عن صنف"
-            placeholder="الرمز أو الاسم أو الباركود"
+            label={tr('بحث عن صنف')}
+            placeholder={tr('الرمز أو الاسم أو الباركود')}
             maxLength={100}
             onChange={(e) => void items.search(e.target.value)}
           />
@@ -665,8 +689,13 @@ export function DocEditor({
               tone="warn"
               title={
                 doubt === 'inverted'
-                  ? `يبدو أن السعر معكوس: المطلوب كم يساوي 1 ${foreign} بعملة ${currency}، وآخر سعر مسجل ${latest!.rate}.`
-                  : `السعر بعيد عن آخر سعر مسجل (${latest!.rate}). راجعه قبل الحفظ.`
+                  ? tr(
+                      'يبدو أن السعر معكوس: المطلوب كم يساوي 1 {foreign} بعملة {currency}، وآخر سعر مسجل {rate}.',
+                      { foreign, currency, rate: latest!.rate ?? '' },
+                    )
+                  : tr('السعر بعيد عن آخر سعر مسجل ({rate}). راجعه قبل الحفظ.', {
+                      rate: latest!.rate ?? '',
+                    })
               }
             />
           </div>
@@ -675,14 +704,14 @@ export function DocEditor({
           <table className="t-table">
             <thead>
               <tr>
-                <th style={{ minWidth: 220 }}>الصنف</th>
-                <th style={{ minWidth: 90 }}>الكمية</th>
-                <th style={{ minWidth: 110 }}>سعر الوحدة</th>
-                <th style={{ minWidth: 90 }}>خصم</th>
-                <th style={{ minWidth: 130 }}>الضريبة</th>
-                <th style={{ minWidth: 120 }}>تشغيلة / مسلسل</th>
-                <th style={{ minWidth: 160 }}>الوصف</th>
-                <th className="n">الصافي</th>
+                <th style={{ minWidth: 220 }}>{tr('الصنف')}</th>
+                <th style={{ minWidth: 90 }}>{tr('الكمية')}</th>
+                <th style={{ minWidth: 110 }}>{tr('سعر الوحدة')}</th>
+                <th style={{ minWidth: 90 }}>{tr('خصم')}</th>
+                <th style={{ minWidth: 130 }}>{tr('الضريبة')}</th>
+                <th style={{ minWidth: 120 }}>{tr('تشغيلة / مسلسل')}</th>
+                <th style={{ minWidth: 160 }}>{tr('الوصف')}</th>
+                <th className="n">{tr('الصافي')}</th>
                 <th />
               </tr>
             </thead>
@@ -694,7 +723,7 @@ export function DocEditor({
                     className="t-input t-num"
                     inputMode="decimal"
                     dir="ltr"
-                    aria-label={`${label}، السطر ${n}`}
+                    aria-label={tr('{label}، السطر {n}', { label, n })}
                     value={l[field]}
                     aria-invalid={
                       l[field] && !(field === 'qty' ? QTY : PRICE).test(l[field]) ? true : undefined
@@ -717,11 +746,11 @@ export function DocEditor({
                     <td>
                       <select
                         className="t-select"
-                        aria-label={`الصنف، السطر ${n}`}
+                        aria-label={tr('الصنف، السطر {n}', { n })}
                         value={l.itemId}
                         onChange={(e) => pickItem(l.key, e.target.value)}
                       >
-                        <option value="">اختر صنفًا</option>
+                        <option value="">{tr('اختر صنفًا')}</option>
                         {items.rows
                           .filter(
                             (x) =>
@@ -738,14 +767,14 @@ export function DocEditor({
                     <td>
                       {units.length || l.unit ? (
                         <div className="t-row">
-                          {num('qty', 'الكمية')}
+                          {num('qty', tr('الكمية'))}
                           <select
                             className="t-select"
-                            aria-label={`الوحدة، السطر ${n}`}
+                            aria-label={tr('الوحدة، السطر {n}', { n })}
                             value={chosen}
                             onChange={(e) => pickUnit(l, e.target.value)}
                           >
-                            <option value="">{item?.baseUnit ?? 'الوحدة الأساسية'}</option>
+                            <option value="">{item?.baseUnit ?? tr('الوحدة الأساسية')}</option>
                             {/* A saved line keeps its factor, also after the item's changed. */}
                             {chosen && !options.includes(chosen) ? (
                               <option value={chosen}>
@@ -760,19 +789,19 @@ export function DocEditor({
                           </select>
                         </div>
                       ) : (
-                        num('qty', 'الكمية')
+                        num('qty', tr('الكمية'))
                       )}
                     </td>
-                    <td>{num('unitPrice', 'سعر الوحدة')}</td>
-                    <td>{num('discount', 'خصم')}</td>
+                    <td>{num('unitPrice', tr('سعر الوحدة'))}</td>
+                    <td>{num('discount', tr('خصم'))}</td>
                     <td>
                       <select
                         className="t-select"
-                        aria-label={`الضريبة، السطر ${n}`}
+                        aria-label={tr('الضريبة، السطر {n}', { n })}
                         value={l.taxCodeId}
                         onChange={(e) => update(l.key, { taxCodeId: e.target.value })}
                       >
-                        <option value="">اختر</option>
+                        <option value="">{tr('اختر')}</option>
                         {taxes
                           .filter((t) => t.isActive || t.id === l.taxCodeId)
                           .map((t) => (
@@ -787,9 +816,9 @@ export function DocEditor({
                         className="t-input"
                         dir="ltr"
                         maxLength={80}
-                        aria-label={`تشغيلة، السطر ${n}`}
+                        aria-label={tr('تشغيلة، السطر {n}', { n })}
                         value={l.lotCode}
-                        placeholder={item && item.tracking !== 'none' ? 'مطلوب' : ''}
+                        placeholder={item && item.tracking !== 'none' ? tr('مطلوب') : ''}
                         onChange={(e) => update(l.key, { lotCode: e.target.value })}
                       />
                     </td>
@@ -797,7 +826,7 @@ export function DocEditor({
                       <input
                         className="t-input"
                         maxLength={500}
-                        aria-label={`الوصف، السطر ${n}`}
+                        aria-label={tr('الوصف، السطر {n}', { n })}
                         value={l.description}
                         onChange={(e) => update(l.key, { description: e.target.value })}
                       />
@@ -808,7 +837,7 @@ export function DocEditor({
                         <button
                           type="button"
                           className="t-btn t-btn-icon t-btn-ghost"
-                          aria-label={`حذف السطر ${n}`}
+                          aria-label={tr('حذف السطر {n}', { n })}
                           onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}
                         >
                           ×
@@ -828,16 +857,16 @@ export function DocEditor({
             disabled={lines.length >= 500}
             onClick={() => setLines((ls) => [...ls, blank()])}
           >
-            إضافة سطر
+            {tr('إضافة سطر')}
           </button>
           <label className="t-row">
-            <span className="t-muted">خصم على المستند كله</span>
+            <span className="t-muted">{tr('خصم على المستند كله')}</span>
             <input
               className="t-input t-num"
               style={{ width: 120 }}
               dir="ltr"
               inputMode="decimal"
-              placeholder="50 أو 10%"
+              placeholder={tr('50 أو 10%')}
               value={wholeDiscount}
               aria-invalid={wholeDiscount && !spread ? true : undefined}
               onChange={(e) => setWholeDiscount(latin(e.target.value))}
@@ -854,31 +883,33 @@ export function DocEditor({
             disabled={!spread || !settled}
             onClick={applyDiscount}
           >
-            وزّع على السطور
+            {tr('وزّع على السطور')}
           </button>
-          <div className="t-push" role="status" aria-label="الإجماليات">
+          <div className="t-push" role="status" aria-label={tr('الإجماليات')}>
             {priced ? (
               <span className="t-num">
-                الصافي {docMoney(priced.net)} · الضريبة {docMoney(priced.tax)} ·{' '}
+                {tr('الصافي')} {docMoney(priced.net)} {tr('· الضريبة')} {docMoney(priced.tax)} ·{' '}
                 <b>
-                  الإجمالي {docMoney(add(priced.net, priced.tax))} {docCurrency}
+                  {tr('الإجمالي')} {docMoney(add(priced.net, priced.tax))} {docCurrency}
                 </b>
               </span>
             ) : (
-              <span className="t-muted">{priceError || 'أكمل السطور لحساب الإجمالي'}</span>
+              <span className="t-muted">{priceError || tr('أكمل السطور لحساب الإجمالي')}</span>
             )}
           </div>
         </div>
         {equivalent ? (
           <p className="t-panel-b t-muted">
-            بعملة الشركة ({currency}): الصافي <span className="t-num">{money(equivalent.net)}</span>{' '}
-            · الضريبة <span className="t-num">{money(equivalent.tax)}</span> · الإجمالي{' '}
-            <b className="t-num">{money(add(equivalent.net, equivalent.tax))}</b>
+            {tr('بعملة الشركة (')}
+            {currency}
+            {tr('): الصافي')} <span className="t-num">{money(equivalent.net)}</span>{' '}
+            {tr('· الضريبة')} <span className="t-num">{money(equivalent.tax)}</span>{' '}
+            {tr('· الإجمالي')} <b className="t-num">{money(add(equivalent.net, equivalent.tax))}</b>
           </p>
         ) : null}
         <div className="t-panel-f">
           <button type="submit" className="t-btn t-btn-primary" disabled={busy || !valid}>
-            حفظ كمسودة
+            {tr('حفظ كمسودة')}
           </button>
           <Link
             href={
@@ -892,7 +923,7 @@ export function DocEditor({
             }
             className="t-btn t-btn-ghost"
           >
-            إلغاء
+            {tr('إلغاء')}
           </Link>
         </div>
       </section>

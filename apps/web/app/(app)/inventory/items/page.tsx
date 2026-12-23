@@ -21,6 +21,7 @@ import { formatAmount } from '../../../../lib/format';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
+import { tr } from '../../../../lib/i18n';
 
 interface TaxCode {
   id: string;
@@ -159,18 +160,26 @@ export default function ItemsPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>الأصناف</h1>
-          <p className="t-muted">{rows ? `${rows.length}${older.hasMore ? '+' : ''} صنفًا` : ' '}</p>
+          <h1>{tr('الأصناف')}</h1>
+          <p className="t-muted">
+            {rows
+              ? tr(
+                  '{n}{value} صنفًا',
+                  { n: rows.length, value: older.hasMore ? '+' : '' },
+                  rows.length === 1 ? 'one' : undefined,
+                )
+              : ' '}
+          </p>
         </div>
         <div className="t-row t-push">
           <Link className="t-btn t-btn-ghost" href="/inventory/labels">
-            ملصقات الباركود
+            {tr('ملصقات الباركود')}
           </Link>
           {manage ? (
             <>
               <ImportLink kind="items" />
               <button type="button" className="t-btn t-btn-primary" onClick={() => open(null)}>
-                صنف جديد
+                {tr('صنف جديد')}
               </button>
             </>
           ) : null}
@@ -189,14 +198,14 @@ export default function ItemsPage() {
           <input
             className="t-input"
             style={{ flex: 1, minWidth: 200 }}
-            aria-label="بحث في الأصناف"
-            placeholder="الرمز أو الاسم أو الباركود"
+            aria-label={tr('بحث في الأصناف')}
+            placeholder={tr('الرمز أو الاسم أو الباركود')}
             value={input}
             maxLength={100}
             onChange={(e) => setInput(e.target.value)}
           />
           <button type="submit" className="t-btn t-btn-secondary">
-            بحث
+            {tr('بحث')}
           </button>
         </form>
         {!rows ? (
@@ -204,18 +213,18 @@ export default function ItemsPage() {
             <Loading />
           )
         ) : rows.length === 0 ? (
-          <Empty title={q ? 'لا توجد نتائج' : 'لا توجد أصناف بعد'} icon="info" />
+          <Empty title={q ? tr('لا توجد نتائج') : tr('لا توجد أصناف بعد')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الرمز</th>
-                  <th>الاسم</th>
-                  <th>الوحدة</th>
-                  <th className="n">سعر البيع</th>
-                  <th className="n">حد الطلب</th>
-                  <th>الحالة</th>
+                  <th>{tr('الرمز')}</th>
+                  <th>{tr('الاسم')}</th>
+                  <th>{tr('الوحدة')}</th>
+                  <th className="n">{tr('سعر البيع')}</th>
+                  <th className="n">{tr('حد الطلب')}</th>
+                  <th>{tr('الحالة')}</th>
                   {manage ? <th /> : null}
                 </tr>
               </thead>
@@ -240,12 +249,12 @@ export default function ItemsPage() {
                     <td className="n t-num">{i.reorderLevel ? formatQty(i.reorderLevel) : ''}</td>
                     <td>
                       <span className={`t-badge ${i.isActive ? 'is-ok' : ''}`}>
-                        {i.isActive ? 'نشط' : 'موقوف'}
+                        {i.isActive ? tr('نشط') : tr('موقوف', undefined, 'record')}
                       </span>
                       {!i.isStocked ? (
-                        <span className="t-badge">خدمي</span>
+                        <span className="t-badge">{tr('خدمي')}</span>
                       ) : i.tracking !== 'none' ? (
-                        <span className="t-badge is-info">{TRACKING[i.tracking]}</span>
+                        <span className="t-badge is-info">{tr(TRACKING[i.tracking])}</span>
                       ) : null}
                     </td>
                     {manage ? (
@@ -256,21 +265,21 @@ export default function ItemsPage() {
                             className="t-btn t-btn-ghost t-btn-sm"
                             onClick={() => open(i)}
                           >
-                            تعديل
+                            {tr('تعديل')}
                           </button>
                           <button
                             type="button"
                             className="t-btn t-btn-ghost t-btn-sm"
                             onClick={() => setUnits(i)}
                           >
-                            الوحدات
+                            {tr('الوحدات', undefined, 'units')}
                           </button>
                           <button
                             type="button"
                             className="t-btn t-btn-ghost t-btn-sm"
                             onClick={() => setToggling(i)}
                           >
-                            {i.isActive ? 'إيقاف' : 'تفعيل'}
+                            {i.isActive ? tr('إيقاف', undefined, 'action') : tr('تفعيل')}
                           </button>
                         </div>
                       </td>
@@ -285,13 +294,13 @@ export default function ItemsPage() {
       </section>
       {dialog ? (
         <Dialog
-          title={dialog.edit ? 'تعديل صنف' : 'صنف جديد'}
+          title={dialog.edit ? tr('تعديل صنف') : tr('صنف جديد')}
           onClose={() => setDialog(null)}
           wide
           footer={
             <>
               <button type="button" className="t-btn t-btn-ghost" onClick={() => setDialog(null)}>
-                إلغاء
+                {tr('إلغاء')}
               </button>
               <button
                 type="submit"
@@ -299,7 +308,7 @@ export default function ItemsPage() {
                 className="t-btn t-btn-primary"
                 disabled={busy || priceBad || reorderBad}
               >
-                حفظ
+                {tr('حفظ')}
               </button>
             </>
           }
@@ -307,31 +316,31 @@ export default function ItemsPage() {
           <form id="item-form" onSubmit={save} style={{ display: 'grid', gap: 12 }}>
             {dialogError ? <Alert tone="bad" title={dialogError} /> : null}
             <Field
-              label="رمز الصنف (SKU)"
+              label={tr('رمز الصنف (SKU)')}
               value={form.sku}
               onChange={(e) => setForm({ ...form, sku: e.target.value })}
               disabled={!!dialog.edit}
               required
               pattern="[0-9A-Za-z._\-]{1,40}"
-              title="حروف إنجليزية وأرقام و . _ -"
+              title={tr('حروف إنجليزية وأرقام و . _ -')}
               dir="ltr"
             />
             <Field
-              label="الباركود"
+              label={tr('الباركود')}
               value={form.barcode}
               onChange={(e) => setForm({ ...form, barcode: e.target.value })}
               maxLength={64}
               dir="ltr"
             />
             <Field
-              label="الاسم بالعربية"
+              label={tr('الاسم بالعربية')}
               value={form.nameAr}
               onChange={(e) => setForm({ ...form, nameAr: e.target.value })}
               required
               maxLength={200}
             />
             <Field
-              label="الاسم بالإنجليزية"
+              label={tr('الاسم بالإنجليزية')}
               value={form.nameEn}
               onChange={(e) => setForm({ ...form, nameEn: e.target.value })}
               required
@@ -339,7 +348,7 @@ export default function ItemsPage() {
               dir="ltr"
             />
             <Field
-              label="وحدة الأساس"
+              label={tr('وحدة الأساس')}
               value={form.baseUnit}
               onChange={(e) => setForm({ ...form, baseUnit: e.target.value })}
               disabled={!!dialog.edit}
@@ -353,37 +362,37 @@ export default function ItemsPage() {
                   checked={form.isStocked}
                   onChange={(e) => setForm({ ...form, isStocked: e.target.checked })}
                 />
-                صنف مخزني
+                {tr('صنف مخزني')}
               </label>
             ) : null}
             {form.isStocked ? (
               <SelectField
-                label="التتبع"
+                label={tr('التتبع')}
                 value={form.tracking}
                 onChange={(e) => setForm({ ...form, tracking: e.target.value as Item['tracking'] })}
               >
                 {(Object.keys(TRACKING) as Item['tracking'][]).map((t) => (
                   <option key={t} value={t}>
-                    {TRACKING[t]}
+                    {tr(TRACKING[t])}
                   </option>
                 ))}
               </SelectField>
             ) : null}
             <Field
-              label="سعر البيع"
+              label={tr('سعر البيع')}
               value={form.salePrice}
               onChange={(e) => setForm({ ...form, salePrice: e.target.value })}
               inputMode="decimal"
               dir="ltr"
-              error={priceBad ? 'رقم موجب بحد أقصى 6 كسور' : null}
+              error={priceBad ? tr('رقم موجب بحد أقصى 6 كسور') : null}
             />
             {taxes.data ? (
               <SelectField
-                label="ضريبة البيع"
+                label={tr('ضريبة البيع')}
                 value={form.saleTaxCodeId}
                 onChange={(e) => setForm({ ...form, saleTaxCodeId: e.target.value })}
               >
-                <option value="">بدون</option>
+                <option value="">{tr('بدون')}</option>
                 {taxes.data
                   .filter((t) => t.isActive || t.id === form.saleTaxCodeId)
                   .map((t) => (
@@ -394,28 +403,28 @@ export default function ItemsPage() {
               </SelectField>
             ) : null}
             <Field
-              label="حد إعادة الطلب"
+              label={tr('حد إعادة الطلب')}
               value={form.reorderLevel}
               onChange={(e) => setForm({ ...form, reorderLevel: e.target.value })}
               inputMode="decimal"
               dir="ltr"
-              error={reorderBad ? 'رقم موجب بحد أقصى 4 كسور' : null}
+              error={reorderBad ? tr('رقم موجب بحد أقصى 4 كسور') : null}
             />
           </form>
         </Dialog>
       ) : null}
       {toggling ? (
         <Confirm
-          title={toggling.isActive ? 'إيقاف صنف' : 'تفعيل صنف'}
-          action={toggling.isActive ? 'إيقاف الصنف' : 'تفعيل الصنف'}
+          title={toggling.isActive ? tr('إيقاف صنف') : tr('تفعيل صنف')}
+          action={toggling.isActive ? tr('إيقاف الصنف') : tr('تفعيل الصنف')}
           danger={toggling.isActive}
           busy={busy}
           onClose={() => setToggling(null)}
           onConfirm={() => void toggle(toggling)}
         >
           {toggling.isActive
-            ? `لن يظهر «${toggling.nameAr}» في المستندات الجديدة.`
-            : `سيعود «${toggling.nameAr}» للاستخدام.`}
+            ? tr('لن يظهر «{nameAr}» في المستندات الجديدة.', { nameAr: toggling.nameAr })
+            : tr('سيعود «{nameAr}» للاستخدام.', { nameAr: toggling.nameAr })}
         </Confirm>
       ) : null}
       {units ? <UnitsDialog item={units} onClose={() => setUnits(null)} /> : null}

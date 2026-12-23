@@ -25,6 +25,7 @@ import { Alert, Field, Loading, SelectField } from '../../../../../components/ui
 import { api } from '../../../../../lib/api';
 import { today } from '../../../../../lib/ledger';
 import { useSession } from '../../../../../lib/session';
+import { tr } from '../../../../../lib/i18n';
 
 interface Line {
   key: number;
@@ -47,14 +48,14 @@ const blank = (itemId = ''): Line => ({
 /** What is wrong with one line, in the words the user reads; null when it can be sent. */
 function problem(l: Line, kind: string, tracking: Item['tracking']): string | null {
   const qty = latin(l.qty);
-  if (!l.itemId) return 'اختر الصنف';
-  if (!SIGNED_QTY_RE.test(qty) || compare(qty, '0') === 0) return 'أدخل كمية غير صفرية';
+  if (!l.itemId) return tr('اختر الصنف');
+  if (!SIGNED_QTY_RE.test(qty) || compare(qty, '0') === 0) return tr('أدخل كمية غير صفرية');
   const up = compare(qty, '0') > 0;
-  if (!up && kind === 'opening') return 'الرصيد الافتتاحي موجب فقط';
-  if (up && !PRICE_RE.test(latin(l.unitCost))) return 'أدخل تكلفة الوحدة';
-  if (tracking !== 'none' && !l.lotCode.trim()) return 'أدخل التشغيلة أو الرقم التسلسلي';
+  if (!up && kind === 'opening') return tr('الرصيد الافتتاحي موجب فقط');
+  if (up && !PRICE_RE.test(latin(l.unitCost))) return tr('أدخل تكلفة الوحدة');
+  if (tracking !== 'none' && !l.lotCode.trim()) return tr('أدخل التشغيلة أو الرقم التسلسلي');
   if (tracking === 'serial' && compare(qty.replace('-', ''), '1') !== 0) {
-    return 'كمية الرقم التسلسلي 1';
+    return tr('كمية الرقم التسلسلي 1');
   }
   return null;
 }
@@ -194,7 +195,7 @@ function Editor() {
   return (
     <form onSubmit={submit} noValidate>
       <div className="t-ph">
-        <h1>{draftId ? 'تعديل مسودة تسوية' : 'تسوية جديدة'}</h1>
+        <h1>{draftId ? tr('تعديل مسودة تسوية') : tr('تسوية جديدة')}</h1>
       </div>
       {(error ?? loadError) ? <Alert tone="bad" title={error ?? loadError!} /> : null}
       <section className="t-panel">
@@ -207,7 +208,7 @@ function Editor() {
           }}
         >
           <SelectField
-            label="النوع"
+            label={tr('النوع')}
             value={kind}
             onChange={(e) => {
               setKind(e.target.value as Adjustment['kind']);
@@ -216,16 +217,16 @@ function Editor() {
           >
             {Object.entries(ADJ_KIND).map(([k, v]) => (
               <option key={k} value={k}>
-                {v}
+                {tr(v)}
               </option>
             ))}
           </SelectField>
           <SelectField
-            label="المستودع"
+            label={tr('المستودع')}
             value={warehouseId}
             onChange={(e) => setWarehouseId(e.target.value)}
           >
-            <option value="">اختر مستودعًا</option>
+            <option value="">{tr('اختر مستودعًا')}</option>
             {warehouses.data
               .filter((w) => w.isActive || w.id === warehouseId)
               .map((w) => (
@@ -235,7 +236,7 @@ function Editor() {
               ))}
           </SelectField>
           <Field
-            label="التاريخ"
+            label={tr('التاريخ')}
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
@@ -244,12 +245,12 @@ function Editor() {
             <ProjectSelect value={picked} current={project} onChange={setProjectId} />
           )}
           <SelectField
-            label="الحساب المقابل"
+            label={tr('الحساب المقابل')}
             value={accountId}
-            error={wrongAccount ? 'مع المشروع اختر حساب مصروف أو إيراد' : null}
+            error={wrongAccount ? tr('مع المشروع اختر حساب مصروف أو إيراد') : null}
             onChange={(e) => setAccountId(e.target.value)}
           >
-            <option value="">اختر حسابًا</option>
+            <option value="">{tr('اختر حسابًا')}</option>
             {choices.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.code} {a.nameAr}
@@ -257,7 +258,7 @@ function Editor() {
             ))}
           </SelectField>
           <Field
-            label="البيان"
+            label={tr('البيان')}
             value={memo}
             maxLength={500}
             onChange={(e) => setMemo(e.target.value)}
@@ -266,17 +267,17 @@ function Editor() {
         <div className="t-panel-b">
           <ItemFinder search={search} onPick={add} />
           {kind === 'adjustment' ? (
-            <span className="t-hint">الكمية الموجبة تزيد المخزون، والسالبة تنقصه.</span>
+            <span className="t-hint">{tr('الكمية الموجبة تزيد المخزون، والسالبة تنقصه.')}</span>
           ) : null}
         </div>
         <div className="t-tablewrap">
           <table className="t-table">
             <thead>
               <tr>
-                <th style={{ minWidth: 200 }}>الصنف</th>
-                <th style={{ minWidth: 100 }}>الكمية</th>
-                <th style={{ minWidth: 110 }}>تكلفة الوحدة</th>
-                <th style={{ minWidth: 160 }}>التشغيلة / التسلسلي</th>
+                <th style={{ minWidth: 200 }}>{tr('الصنف')}</th>
+                <th style={{ minWidth: 100 }}>{tr('الكمية')}</th>
+                <th style={{ minWidth: 110 }}>{tr('تكلفة الوحدة')}</th>
+                <th style={{ minWidth: 160 }}>{tr('التشغيلة / التسلسلي')}</th>
                 <th />
               </tr>
             </thead>
@@ -290,7 +291,7 @@ function Editor() {
                   <tr key={l.key}>
                     <td>
                       <ItemSelect
-                        label={`الصنف، السطر ${i + 1}`}
+                        label={tr('الصنف، السطر {n}', { n: i + 1 })}
                         value={l.itemId}
                         items={items}
                         onChange={(itemId) => set(l.key, { itemId, lotCode: '', expiryDate: '' })}
@@ -301,7 +302,7 @@ function Editor() {
                       <input
                         className="t-input t-num"
                         dir="ltr"
-                        aria-label={`الكمية، السطر ${i + 1}`}
+                        aria-label={tr('الكمية، السطر {n}', { n: i + 1 })}
                         value={l.qty}
                         onChange={(e) => set(l.key, { qty: e.target.value })}
                       />
@@ -311,7 +312,7 @@ function Editor() {
                         className="t-input t-num"
                         dir="ltr"
                         inputMode="decimal"
-                        aria-label={`تكلفة الوحدة، السطر ${i + 1}`}
+                        aria-label={tr('تكلفة الوحدة، السطر {n}', { n: i + 1 })}
                         value={down ? '' : l.unitCost}
                         disabled={down}
                         onChange={(e) => set(l.key, { unitCost: e.target.value })}
@@ -324,7 +325,7 @@ function Editor() {
                             className="t-input"
                             dir="ltr"
                             maxLength={80}
-                            aria-label={`التشغيلة، السطر ${i + 1}`}
+                            aria-label={tr('التشغيلة، السطر {n}', { n: i + 1 })}
                             value={l.lotCode}
                             onChange={(e) => set(l.key, { lotCode: e.target.value })}
                           />
@@ -332,7 +333,7 @@ function Editor() {
                             <input
                               className="t-input"
                               type="date"
-                              aria-label={`تاريخ الانتهاء، السطر ${i + 1}`}
+                              aria-label={tr('تاريخ الانتهاء، السطر {n}', { n: i + 1 })}
                               value={l.expiryDate}
                               onChange={(e) => set(l.key, { expiryDate: e.target.value })}
                             />
@@ -347,7 +348,7 @@ function Editor() {
                         <button
                           type="button"
                           className="t-btn t-btn-icon t-btn-ghost"
-                          aria-label={`حذف السطر ${i + 1}`}
+                          aria-label={tr('حذف السطر {n}', { n: i + 1 })}
                           onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}
                         >
                           ×
@@ -360,17 +361,17 @@ function Editor() {
             </tbody>
           </table>
         </div>
-        {duplicate ? <Alert tone="warn" title="الصنف مكرر بنفس التشغيلة." /> : null}
+        {duplicate ? <Alert tone="warn" title={tr('الصنف مكرر بنفس التشغيلة.')} /> : null}
         <div className="t-panel-f">
           <button
             type="button"
             className="t-btn t-btn-ghost t-btn-sm"
             onClick={() => setLines((ls) => [...ls, blank()])}
           >
-            إضافة سطر
+            {tr('إضافة سطر')}
           </button>
           <button type="submit" className="t-btn t-btn-primary" disabled={busy || !valid}>
-            حفظ كمسودة
+            {tr('حفظ كمسودة')}
           </button>
           <button
             type="button"
@@ -378,7 +379,7 @@ function Editor() {
             onClick={() => router.back()}
             disabled={busy}
           >
-            إلغاء
+            {tr('إلغاء')}
           </button>
         </div>
       </section>

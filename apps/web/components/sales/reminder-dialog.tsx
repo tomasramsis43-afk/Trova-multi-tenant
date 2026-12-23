@@ -7,6 +7,7 @@ import { reminderText, whatsappLink, whatsappNumber, type Journey } from '../../
 import { today } from '../../lib/ledger';
 import { useSession } from '../../lib/session';
 import { Dialog, Loading } from '../ui';
+import { tr } from '../../lib/i18n';
 
 export interface Reminder {
   invoiceId: string;
@@ -71,25 +72,25 @@ export function ReminderDialog({
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);
-      setCopied('نُسخت الرسالة.');
+      setCopied(tr('نُسخت الرسالة.'));
     } catch {
-      setCopied('تعذّر النسخ. حدّد النص وانسخه بيدك.');
+      setCopied(tr('تعذّر النسخ. حدّد النص وانسخه بيدك.'));
     }
   }
 
   const number = whatsappNumber(phone, access.company.countryCode);
   return (
     <Dialog
-      title={`تذكير ${r.customer}`}
+      title={tr('تذكير {customer}', { customer: r.customer })}
       onClose={onClose}
       wide
       footer={
         <>
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-            إغلاق
+            {tr('إغلاق')}
           </button>
           <button type="button" className="t-btn t-btn-secondary" onClick={() => void copy()}>
-            انسخ الرسالة
+            {tr('انسخ الرسالة')}
           </button>
           {number ? (
             <a
@@ -98,7 +99,7 @@ export function ReminderDialog({
               target="_blank"
               rel="noopener noreferrer"
             >
-              افتح واتساب
+              {tr('افتح واتساب')}
             </a>
           ) : null}
         </>
@@ -106,7 +107,7 @@ export function ReminderDialog({
     >
       <div className="t-field">
         <label className="t-label" htmlFor={textId}>
-          نص الرسالة
+          {tr('نص الرسالة')}
         </label>
         <textarea
           id={textId}
@@ -118,17 +119,17 @@ export function ReminderDialog({
         />
       </div>
       <p className="t-muted">
-        لا يرسل Trova شيئًا بنفسه. يفتح واتساب والرسالة جاهزة، وأنت من يضغط إرسال.
+        {tr('لا يرسل Trova شيئًا بنفسه. يفتح واتساب والرسالة جاهزة، وأنت من يضغط إرسال.')}
       </p>
-      {phone === undefined ? <Loading label="جارٍ البحث عن رقم العميل" /> : null}
+      {phone === undefined ? <Loading label={tr('جارٍ البحث عن رقم العميل')} /> : null}
       {phone !== undefined && !number ? (
         <p role="status">
           {failed
-            ? 'تعذّر جلب رقم العميل. انسخ الرسالة وأرسلها بنفسك.'
+            ? tr('تعذّر جلب رقم العميل. انسخ الرسالة وأرسلها بنفسك.')
             : phone
-              ? 'رقم العميل المسجل غير صالح لواتساب.'
-              : 'لا يوجد رقم هاتف لهذا العميل.'}{' '}
-          <Link href="/sales/customers">افتح شاشة العملاء</Link>
+              ? tr('رقم العميل المسجل غير صالح لواتساب.')
+              : tr('لا يوجد رقم هاتف لهذا العميل.')}{' '}
+          <Link href="/sales/customers">{tr('افتح شاشة العملاء')}</Link>
         </p>
       ) : null}
       <p role="status" className="t-muted">

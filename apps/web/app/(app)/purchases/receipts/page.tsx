@@ -32,6 +32,7 @@ import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
 import { DocSearch, useDocSearch } from '../../../../components/doc-search';
+import { tr } from '../../../../lib/i18n';
 
 type Editing = { draft: Receipt | null; orderId: string };
 
@@ -57,9 +58,15 @@ function Receipts() {
     <>
       <div className="t-ph">
         <div>
-          <h1>استلام البضاعة</h1>
+          <h1>{tr('استلام البضاعة')}</h1>
           <p className="t-muted">
-            {older.rows ? `${older.rows.length}${older.hasMore ? '+' : ''} سند` : ' '}
+            {older.rows
+              ? tr(
+                  '{n}{value} سند',
+                  { n: older.rows.length, value: older.hasMore ? '+' : '' },
+                  older.rows.length === 1 ? 'one' : undefined,
+                )
+              : ' '}
           </p>
         </div>
         {create ? (
@@ -72,7 +79,7 @@ function Receipts() {
                 setEditing({ draft: null, orderId: '' });
               }}
             >
-              سند استلام جديد
+              {tr('سند استلام جديد')}
             </button>
           </div>
         ) : null}
@@ -84,18 +91,18 @@ function Receipts() {
         {!older.rows ? (
           <Pending error={list.error} retry={list.reload} />
         ) : older.rows.length === 0 ? (
-          <Empty title="لا توجد سندات استلام" icon="info" />
+          <Empty title={tr('لا توجد سندات استلام')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الرقم</th>
-                  <th>التاريخ</th>
-                  <th>أمر الشراء</th>
-                  <th>المورد</th>
-                  <th>إذن التسليم</th>
-                  <th>الحالة</th>
+                  <th>{tr('الرقم')}</th>
+                  <th>{tr('التاريخ')}</th>
+                  <th>{tr('أمر الشراء')}</th>
+                  <th>{tr('المورد')}</th>
+                  <th>{tr('إذن التسليم')}</th>
+                  <th>{tr('الحالة')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -105,13 +112,17 @@ function Receipts() {
                       <button
                         type="button"
                         className="t-btn t-btn-ghost t-btn-sm"
-                        aria-label={`عرض سند ${r.number ?? `مسودة على ${r.orderNumber}`}`}
+                        aria-label={tr('عرض سند {number}', {
+                          number:
+                            r.number ??
+                            tr('مسودة على {orderNumber}', { orderNumber: r.orderNumber }),
+                        })}
                         onClick={() => {
                           setNotice(null);
                           setShowing(r.id);
                         }}
                       >
-                        <span className="t-num">{r.number ?? 'مسودة'}</span>
+                        <span className="t-num">{r.number ?? tr('مسودة')}</span>
                       </button>
                     </td>
                     <td className="t-num">{formatDate(r.date)}</td>
@@ -135,7 +146,7 @@ function Receipts() {
           onClose={() => setEditing(null)}
           onSaved={(id) => {
             setEditing(null);
-            setNotice('حُفظت مسودة الاستلام. رحّلها لإدخال البضاعة المخزون.');
+            setNotice(tr('حُفظت مسودة الاستلام. رحّلها لإدخال البضاعة المخزون.'));
             setShowing(id);
             list.reload();
           }}
@@ -285,7 +296,7 @@ function ReceiptEditor({
   return (
     <Dialog
       wide
-      title={draft ? 'تعديل سند استلام' : 'سند استلام جديد'}
+      title={draft ? tr('تعديل سند استلام') : tr('سند استلام جديد')}
       onClose={onClose}
       footer={<DialogButtons onClose={onClose} onSave={save} disabled={busy || !valid} />}
     >
@@ -296,7 +307,7 @@ function ReceiptEditor({
         <>
           <div style={grid}>
             <SelectField
-              label="أمر الشراء"
+              label={tr('أمر الشراء')}
               value={orderId}
               disabled={!!draft}
               onChange={(e) => {
@@ -304,7 +315,7 @@ function ReceiptEditor({
                 setEdited(null);
               }}
             >
-              <option value="">اختر الأمر</option>
+              <option value="">{tr('اختر الأمر')}</option>
               {src && !orders.data.some((o) => o.id === orderId) ? (
                 <option value={orderId}>{src.order.number}</option>
               ) : null}
@@ -317,19 +328,19 @@ function ReceiptEditor({
                 ))}
             </SelectField>
             <Field
-              label="تاريخ الاستلام"
+              label={tr('تاريخ الاستلام')}
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
             />
             <Field
-              label="رقم إذن التسليم (اختياري)"
+              label={tr('رقم إذن التسليم (اختياري)')}
               value={deliveryRef}
               maxLength={80}
               onChange={(e) => setDeliveryRef(e.target.value)}
             />
             <Field
-              label="ملاحظات"
+              label={tr('ملاحظات')}
               value={memo}
               maxLength={500}
               onChange={(e) => setMemo(e.target.value)}
@@ -338,16 +349,16 @@ function ReceiptEditor({
           {!orderId ? null : !src ? (
             <Pending error={source.error} retry={source.reload} />
           ) : entries.length === 0 ? (
-            <p className="t-muted">استُلمت كل بضاعة هذا الأمر.</p>
+            <p className="t-muted">{tr('استُلمت كل بضاعة هذا الأمر.')}</p>
           ) : (
             <div className="t-tablewrap">
               <table className="t-table">
                 <thead>
                   <tr>
-                    <th>الصنف</th>
-                    <th className="n">المتبقي</th>
-                    <th style={{ minWidth: 100 }}>المستلم الآن</th>
-                    <th style={{ minWidth: 150 }}>التشغيلة أو الرقم التسلسلي</th>
+                    <th>{tr('الصنف')}</th>
+                    <th className="n">{tr('المتبقي')}</th>
+                    <th style={{ minWidth: 100 }}>{tr('المستلم الآن')}</th>
+                    <th style={{ minWidth: 150 }}>{tr('التشغيلة أو الرقم التسلسلي')}</th>
                     <th />
                   </tr>
                 </thead>
@@ -369,7 +380,7 @@ function ReceiptEditor({
                             className="t-input t-num"
                             inputMode="decimal"
                             dir="ltr"
-                            aria-label={`الكمية المستلمة، السطر ${n}`}
+                            aria-label={tr('الكمية المستلمة، السطر {n}', { n })}
                             aria-invalid={bad ? true : undefined}
                             disabled={l.tracking === 'serial'}
                             value={e.qty}
@@ -381,9 +392,11 @@ function ReceiptEditor({
                             <>
                               <input
                                 className="t-input"
-                                aria-label={`رقم التشغيلة، السطر ${n}`}
+                                aria-label={tr('رقم التشغيلة، السطر {n}', { n })}
                                 placeholder={
-                                  l.tracking === 'serial' ? 'الرقم التسلسلي' : 'رقم التشغيلة'
+                                  l.tracking === 'serial'
+                                    ? tr('الرقم التسلسلي')
+                                    : tr('رقم التشغيلة')
                                 }
                                 maxLength={80}
                                 value={e.lotCode}
@@ -392,7 +405,7 @@ function ReceiptEditor({
                               <input
                                 type="date"
                                 className="t-input"
-                                aria-label={`تاريخ الانتهاء، السطر ${n}`}
+                                aria-label={tr('تاريخ الانتهاء، السطر {n}', { n })}
                                 value={e.expiryDate}
                                 onChange={(ev) => update(e.key, { expiryDate: ev.target.value })}
                               />
@@ -404,7 +417,7 @@ function ReceiptEditor({
                             <button
                               type="button"
                               className="t-btn t-btn-ghost t-btn-sm"
-                              aria-label={`إضافة تشغيلة بعد السطر ${n}`}
+                              aria-label={tr('إضافة تشغيلة بعد السطر {n}', { n })}
                               onClick={() =>
                                 setEdited([
                                   ...entries.slice(0, n),
@@ -413,7 +426,7 @@ function ReceiptEditor({
                                 ])
                               }
                             >
-                              + تشغيلة
+                              {tr('+ تشغيلة')}
                             </button>
                           )}
                         </td>
@@ -465,10 +478,10 @@ function ReceiptView({
       }
       if (action === 'reverse') {
         await api(`${path}/reverse`, { method: 'POST', body: { date, reason: reason.trim() } });
-        setDone('عُكس السند، وخرجت البضاعة من المخزون.');
+        setDone(tr('عُكس السند، وخرجت البضاعة من المخزون.'));
       } else {
         const r = await api<{ number: string }>(`${path}/post`, { method: 'POST' });
-        setDone(`رُحّل السند برقم ${r.number}، ودخلت البضاعة المخزون.`);
+        setDone(tr('رُحّل السند برقم {number}، ودخلت البضاعة المخزون.', { number: r.number }));
       }
       doc.reload();
       onChanged();
@@ -482,26 +495,26 @@ function ReceiptView({
   if (asking === 'reverse') {
     return (
       <Dialog
-        title="عكس سند الاستلام"
+        title={tr('عكس سند الاستلام')}
         onClose={() => setAsking(null)}
         footer={
           <DialogButtons
             onClose={() => setAsking(null)}
             onSave={() => void run('reverse')}
             disabled={busy || !date || !reason.trim()}
-            label="تأكيد عكس السند"
+            label={tr('تأكيد عكس السند')}
           />
         }
       >
-        <p>تخرج بضاعة السند كلها من المخزون، وترجع كمياتها إلى المتبقي في أمر الشراء.</p>
+        <p>{tr('تخرج بضاعة السند كلها من المخزون، وترجع كمياتها إلى المتبقي في أمر الشراء.')}</p>
         <Field
-          label="تاريخ العكس"
+          label={tr('تاريخ العكس')}
           type="date"
           value={date}
           onChange={(e) => setDate(e.target.value)}
         />
         <Field
-          label="سبب العكس"
+          label={tr('سبب العكس')}
           value={reason}
           maxLength={500}
           onChange={(e) => setReason(e.target.value)}
@@ -512,16 +525,16 @@ function ReceiptView({
   if (asking) {
     return (
       <ConfirmDialog
-        title={asking === 'post' ? 'ترحيل سند الاستلام' : 'حذف المسودة'}
-        confirm={asking === 'post' ? 'تأكيد الترحيل' : 'تأكيد الحذف'}
+        title={asking === 'post' ? tr('ترحيل سند الاستلام') : tr('حذف المسودة')}
+        confirm={asking === 'post' ? tr('تأكيد الترحيل') : tr('تأكيد الحذف')}
         danger={asking === 'delete'}
         busy={busy}
         onClose={() => setAsking(null)}
         onConfirm={() => void run(asking)}
       >
         {asking === 'post'
-          ? 'الترحيل يدخل البضاعة المخزون ويثبت القيد، ولا يمكن تعديل السند بعده.'
-          : 'تُحذف المسودة نهائيًا.'}
+          ? tr('الترحيل يدخل البضاعة المخزون ويثبت القيد، ولا يمكن تعديل السند بعده.')
+          : tr('تُحذف المسودة نهائيًا.')}
       </ConfirmDialog>
     );
   }
@@ -529,12 +542,12 @@ function ReceiptView({
   return (
     <Dialog
       wide
-      title={d?.number ? `سند استلام ${d.number}` : 'سند استلام'}
+      title={d?.number ? tr('سند استلام {number}', { number: d.number }) : tr('سند استلام')}
       onClose={onClose}
       footer={
         <>
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-            إغلاق
+            {tr('إغلاق')}
           </button>
           {d?.status === 'draft' && can(access, 'purchases.receipts.create') ? (
             <>
@@ -543,16 +556,16 @@ function ReceiptView({
                 className="t-btn t-btn-danger-quiet"
                 onClick={() => setAsking('delete')}
               >
-                حذف
+                {tr('حذف')}
               </button>
               <button type="button" className="t-btn t-btn-secondary" onClick={() => onEdit(d)}>
-                تعديل
+                {tr('تعديل')}
               </button>
             </>
           ) : null}
           {d?.status === 'draft' && can(access, 'purchases.receipts.post') ? (
             <button type="button" className="t-btn t-btn-primary" onClick={() => setAsking('post')}>
-              ترحيل
+              {tr('ترحيل', undefined, 'post')}
             </button>
           ) : null}
           {d?.status === 'posted' && can(access, 'purchases.receipts.post') ? (
@@ -561,12 +574,12 @@ function ReceiptView({
               className="t-btn t-btn-danger-quiet"
               onClick={() => setAsking('reverse')}
             >
-              عكس السند
+              {tr('عكس السند')}
             </button>
           ) : null}
           {d?.status === 'posted' && can(access, 'purchases.invoices.create') ? (
             <Link className="t-btn t-btn-primary" href={`/purchases/invoices?order=${d.orderId}`}>
-              إنشاء فاتورة
+              {tr('إنشاء فاتورة')}
             </Link>
           ) : null}
         </>
@@ -580,24 +593,27 @@ function ReceiptView({
         <>
           <p>
             <StatusBadge status={d.status} of={RECEIPT_STATUS} /> {formatDate(d.date)} ·{' '}
-            {d.supplierName} · أمر <span className="t-num">{d.orderNumber}</span>
-            {d.deliveryRef ? ` · إذن ${d.deliveryRef}` : ''}
+            {d.supplierName} {tr('· أمر')} <span className="t-num">{d.orderNumber}</span>
+            {d.deliveryRef ? tr(' · إذن {deliveryRef}', { deliveryRef: d.deliveryRef }) : ''}
           </p>
           {d.memo ? <p>{d.memo}</p> : null}
           {d.reversal ? (
             <Alert
               tone="info"
-              title={`عُكس بتاريخ ${formatDate(d.reversal.date)}: ${d.reversal.reason}`}
+              title={tr('عُكس بتاريخ {date}: {reason}', {
+                date: formatDate(d.reversal.date),
+                reason: d.reversal.reason,
+              })}
             />
           ) : null}
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الصنف</th>
-                  <th>التشغيلة</th>
-                  <th className="n">الكمية</th>
-                  {d.status === 'draft' ? null : <th className="n">القيمة</th>}
+                  <th>{tr('الصنف')}</th>
+                  <th>{tr('التشغيلة')}</th>
+                  <th className="n">{tr('الكمية')}</th>
+                  {d.status === 'draft' ? null : <th className="n">{tr('القيمة')}</th>}
                 </tr>
               </thead>
               <tbody>
@@ -619,7 +635,7 @@ function ReceiptView({
           </div>
           {d.status === 'draft' ? null : (
             <p>
-              قيمة البضاعة <b className="t-num">{money(d.value, currency)}</b>
+              {tr('قيمة البضاعة')} <b className="t-num">{money(d.value, currency)}</b>
             </p>
           )}
         </>

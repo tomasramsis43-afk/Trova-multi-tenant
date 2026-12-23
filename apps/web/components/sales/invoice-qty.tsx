@@ -1,6 +1,7 @@
 import { sub } from '@trova/money';
 import { latin, packHint, qtyText } from './common';
 import { itemLabel, ITEMS, useSearchList, type DocLine, type Item } from './data';
+import { tr } from '../../lib/i18n';
 
 /** What an order line still has to be invoiced. */
 export const remainingQty = (l: DocLine) => sub(l.qty, l.invoicedQty ?? '0');
@@ -21,9 +22,9 @@ export function InvoiceQty({
       <table className="t-table">
         <thead>
           <tr>
-            <th>الصنف</th>
-            <th className="n">المتبقي</th>
-            <th className="n">في هذه الفاتورة</th>
+            <th>{tr('الصنف')}</th>
+            <th className="n">{tr('المتبقي')}</th>
+            <th className="n">{tr('في هذه الفاتورة')}</th>
           </tr>
         </thead>
         <tbody>
@@ -40,7 +41,7 @@ export function InvoiceQty({
                   <input
                     className="t-input t-num"
                     inputMode="decimal"
-                    aria-label={`كمية السطر ${l.lineNo}`}
+                    aria-label={tr('كمية السطر {lineNo}', { lineNo: l.lineNo })}
                     value={value[l.lineNo] ?? remainingQty(l)}
                     onChange={(e) => onChange({ ...value, [l.lineNo]: latin(e.target.value) })}
                   />

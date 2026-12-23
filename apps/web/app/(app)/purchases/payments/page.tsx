@@ -37,6 +37,7 @@ import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
 import { DocSearch, useDocSearch } from '../../../../components/doc-search';
 import { VoucherPaper } from '../../../../components/purchases/paper';
+import { tr } from '../../../../lib/i18n';
 
 interface Branch {
   id: string;
@@ -96,9 +97,15 @@ export default function PaymentsPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>سندات الصرف</h1>
+          <h1>{tr('سندات الصرف')}</h1>
           <p className="t-muted">
-            {older.rows ? `${older.rows.length}${older.hasMore ? '+' : ''} سندًا` : ' '}
+            {older.rows
+              ? tr(
+                  '{n}{value} سندًا',
+                  { n: older.rows.length, value: older.hasMore ? '+' : '' },
+                  older.rows.length === 1 ? 'one' : undefined,
+                )
+              : ' '}
           </p>
         </div>
         {can(access, 'purchases.payments.create') ? (
@@ -111,7 +118,7 @@ export default function PaymentsPage() {
                 setCreating(true);
               }}
             >
-              سند صرف جديد
+              {tr('سند صرف جديد')}
             </button>
           </div>
         ) : null}
@@ -121,17 +128,17 @@ export default function PaymentsPage() {
       {waiting.error ? <Alert tone="bad" title={waiting.error} /> : null}
       {withdrawError ? <Alert tone="bad" title={withdrawError} /> : null}
       {waiting.data?.length ? (
-        <section className="t-panel" aria-label="سندات بانتظار الموافقة">
+        <section className="t-panel" aria-label={tr('سندات بانتظار الموافقة')}>
           <div className="t-panel-h">
-            <h2>بانتظار الموافقة</h2>
+            <h2>{tr('بانتظار الموافقة')}</h2>
           </div>
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>التاريخ</th>
-                  <th>المورد</th>
-                  <th className="n">المبلغ</th>
+                  <th>{tr('التاريخ')}</th>
+                  <th>{tr('المورد')}</th>
+                  <th className="n">{tr('المبلغ')}</th>
                   <th />
                 </tr>
               </thead>
@@ -148,7 +155,7 @@ export default function PaymentsPage() {
                           className="t-btn t-btn-ghost t-btn-sm"
                           onClick={() => withdraw(r.approvalRequestId!)}
                         >
-                          سحب
+                          {tr('سحب')}
                         </button>
                       ) : null}
                     </td>
@@ -163,11 +170,11 @@ export default function PaymentsPage() {
         <div className="t-panel-h">
           <select
             className="t-select"
-            aria-label="تصفية حسب المورد"
+            aria-label={tr('تصفية حسب المورد')}
             value={supplierId}
             onChange={(e) => setSupplierId(e.target.value)}
           >
-            <option value="">كل الموردين</option>
+            <option value="">{tr('كل الموردين')}</option>
             {suppliers.data?.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.nameAr}
@@ -183,16 +190,16 @@ export default function PaymentsPage() {
             <Loading />
           )
         ) : older.rows.length === 0 ? (
-          <Empty title="لا توجد سندات صرف" icon="info" />
+          <Empty title={tr('لا توجد سندات صرف')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الرقم</th>
-                  <th>التاريخ</th>
-                  <th>المورد</th>
-                  <th className="n">المبلغ</th>
+                  <th>{tr('الرقم')}</th>
+                  <th>{tr('التاريخ')}</th>
+                  <th>{tr('المورد')}</th>
+                  <th className="n">{tr('المبلغ')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -237,8 +244,8 @@ export default function PaymentsPage() {
             setCreating(false);
             setNotice(
               number
-                ? `رُحّل سند الصرف برقم ${number}.`
-                : 'أُرسل سند الصرف للموافقة، ويُرحَّل عند اعتماده.',
+                ? tr('رُحّل سند الصرف برقم {number}.', { number })
+                : tr('أُرسل سند الصرف للموافقة، ويُرحَّل عند اعتماده.'),
             );
             list.reload();
             waiting.reload();
@@ -367,14 +374,14 @@ function NewPayment({
   return (
     <Dialog
       wide
-      title="سند صرف جديد"
+      title={tr('سند صرف جديد')}
       onClose={onClose}
       footer={
         <DialogButtons
           onClose={onClose}
           onSave={save}
           disabled={busy || !valid || (confirming && unusual && !agreed)}
-          label={confirming ? 'تأكيد الصرف والترحيل' : 'ترحيل السند'}
+          label={confirming ? tr('تأكيد الصرف والترحيل') : tr('ترحيل السند')}
         />
       }
     >
@@ -385,7 +392,7 @@ function NewPayment({
         <>
           <div style={grid}>
             <SelectField
-              label="المورد"
+              label={tr('المورد')}
               value={supplierId}
               onChange={(e) => {
                 setSupplierId(e.target.value);
@@ -394,15 +401,19 @@ function NewPayment({
                 setConfirming(false);
               }}
             >
-              <option value="">اختر المورد</option>
+              <option value="">{tr('اختر المورد')}</option>
               {suppliers.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.code} {s.nameAr}
                 </option>
               ))}
             </SelectField>
-            <SelectField label="الفرع" value={branch} onChange={(e) => setBranchId(e.target.value)}>
-              <option value="">اختر الفرع</option>
+            <SelectField
+              label={tr('الفرع')}
+              value={branch}
+              onChange={(e) => setBranchId(e.target.value)}
+            >
+              <option value="">{tr('اختر الفرع')}</option>
               {branches.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.nameAr}
@@ -410,21 +421,21 @@ function NewPayment({
               ))}
             </SelectField>
             <SelectField
-              label="حساب الصندوق أو البنك"
+              label={tr('حساب الصندوق أو البنك')}
               value={accountId}
               onChange={(e) => setAccountId(e.target.value)}
             >
               <AccountOptions accounts={lookups.data.accounts} types={['asset']} />
             </SelectField>
             <Field
-              label="التاريخ"
+              label={tr('التاريخ')}
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
             />
             {foreignOnes.length ? (
               <SelectField
-                label="عملة الفواتير المسددة"
+                label={tr('عملة الفواتير المسددة')}
                 value={foreign}
                 onChange={(e) => {
                   setPicked(e.target.value);
@@ -432,7 +443,9 @@ function NewPayment({
                   setConfirming(false);
                 }}
               >
-                <option value="">{currency} (عملة الشركة)</option>
+                <option value="">
+                  {currency} {tr('(عملة الشركة)')}
+                </option>
                 {foreignOnes.map((c) => (
                   <option key={c} value={c}>
                     {c}
@@ -441,16 +454,22 @@ function NewPayment({
               </SelectField>
             ) : null}
             <Field
-              label={foreign ? `المبلغ المصروف بعملة الشركة (${currency})` : 'المبلغ'}
+              label={
+                foreign
+                  ? tr('المبلغ المصروف بعملة الشركة ({currency})', { currency })
+                  : tr('المبلغ')
+              }
               hint={
                 foreign
-                  ? 'ما خرج من الصندوق أو البنك مقابل الفواتير فقط. مصاريف البنك تُسجل بسند مصروف منفصل.'
+                  ? tr(
+                      'ما خرج من الصندوق أو البنك مقابل الفواتير فقط. مصاريف البنك تُسجل بسند مصروف منفصل.',
+                    )
                   : undefined
               }
               inputMode="decimal"
               dir="ltr"
               value={amount}
-              error={paid && !amountOk ? 'مبلغ غير صحيح' : null}
+              error={paid && !amountOk ? tr('مبلغ غير صحيح') : null}
               onChange={(e) => {
                 setAmount(e.target.value);
                 setAgreed(false);
@@ -458,13 +477,13 @@ function NewPayment({
               }}
             />
             <Field
-              label="المرجع"
+              label={tr('المرجع')}
               value={reference}
               maxLength={100}
               onChange={(e) => setReference(e.target.value)}
             />
             <Field
-              label="البيان"
+              label={tr('البيان')}
               value={memo}
               maxLength={500}
               onChange={(e) => setMemo(e.target.value)}
@@ -473,7 +492,7 @@ function NewPayment({
           {waiting.some((w) => w.supplierId === supplierId) ? (
             <Alert
               tone="warn"
-              title="لهذا المورد سندات صرف بانتظار الموافقة. تأكد ألا تكرر الدفع."
+              title={tr('لهذا المورد سندات صرف بانتظار الموافقة. تأكد ألا تكرر الدفع.')}
             />
           ) : null}
           {supplierId ? (
@@ -482,7 +501,9 @@ function NewPayment({
             ) : (
               <>
                 {foreign ? (
-                  <p className="t-muted">اكتب المبلغ المدفوع من كل فاتورة بعملة {foreign}.</p>
+                  <p className="t-muted">
+                    {tr('اكتب المبلغ المدفوع من كل فاتورة بعملة {foreign}.', { foreign })}
+                  </p>
                 ) : (
                   <button
                     type="button"
@@ -490,7 +511,7 @@ function NewPayment({
                     disabled={!amountOk || rows.length === 0}
                     onClick={() => setPicks(spread(paid, rows))}
                   >
-                    توزيع على الأقدم استحقاقًا
+                    {tr('توزيع على الأقدم استحقاقًا')}
                   </button>
                 )}
                 <AllocationTable
@@ -508,29 +529,34 @@ function NewPayment({
           ) : null}
           {foreign ? (
             <p className="t-muted" role="status">
-              المسدد {money(alloc.total, foreign)} {foreign}
+              {tr('المسدد')} {money(alloc.total, foreign)} {foreign}
               {amountOk && alloc.ok && positive(alloc.total)
-                ? ` · قيمته على الدفاتر ${money(settled, currency)} ${currency} · ${
-                    compare(diff, '0') === 0
-                      ? 'بلا فرق صرف'
-                      : compare(diff, '0') > 0
-                        ? `خسارة فرق صرف ${money(diff, currency)}`
-                        : `ربح فرق صرف ${money(diff.slice(1), currency)}`
-                  }`
+                ? tr(' · قيمته على الدفاتر {amount} {currency} · {value}', {
+                    amount: money(settled, currency),
+                    currency,
+                    value:
+                      compare(diff, '0') === 0
+                        ? tr('بلا فرق صرف')
+                        : compare(diff, '0') > 0
+                          ? tr('خسارة فرق صرف {amount}', { amount: money(diff, currency) })
+                          : tr('ربح فرق صرف {amount}', { amount: money(diff.slice(1), currency) }),
+                  })
                 : ''}
             </p>
           ) : (
             <p className="t-muted" role="status">
-              الموزّع {money(alloc.total, currency)}
+              {tr('الموزّع')} {money(alloc.total, currency)}
               {amountOk && alloc.ok
-                ? ` · يبقى دفعة مقدمة ${money(sub(paid, alloc.total), currency)}`
+                ? tr(' · يبقى دفعة مقدمة {amount}', {
+                    amount: money(sub(paid, alloc.total), currency),
+                  })
                 : ''}
             </p>
           )}
           {confirming && unusual ? (
             <Alert
               tone="warn"
-              title="المبلغ المصروف يختلف عن قيمة الفواتير على الدفاتر بأكثر من 5%."
+              title={tr('المبلغ المصروف يختلف عن قيمة الفواتير على الدفاتر بأكثر من 5%.')}
             >
               <label className="t-row">
                 <input
@@ -538,14 +564,14 @@ function NewPayment({
                   checked={agreed}
                   onChange={(e) => setAgreed(e.target.checked)}
                 />
-                راجعت المبلغ وهو صحيح
+                {tr('راجعت المبلغ وهو صحيح')}
               </label>
             </Alert>
           ) : null}
           {confirming ? (
             <Alert
               tone="warn"
-              title="يُرحَّل السند فورًا إن لم تشترط سياسة موافقة، وتصحيحه بعكسه فقط."
+              title={tr('يُرحَّل السند فورًا إن لم تشترط سياسة موافقة، وتصحيحه بعكسه فقط.')}
             />
           ) : null}
         </>
@@ -591,7 +617,10 @@ function PaymentDialog({
   const unallocated =
     p && !p.currency ? sub(p.amount, add('0', ...p.allocations.map((a) => a.amount))) : '0';
   const foreign = p?.currency
-    ? `دُفع للمورد ${money(p.fxAmount!, p.currency)} ${p.currency}. مبالغ الفواتير بعملة الشركة بسعر كل فاتورة، وفرقها عن المبلغ المصروف فرق صرف.`
+    ? tr(
+        'دُفع للمورد {amount} {currency}. مبالغ الفواتير بعملة الشركة بسعر كل فاتورة، وفرقها عن المبلغ المصروف فرق صرف.',
+        { amount: money(p.fxAmount!, p.currency), currency: p.currency },
+      )
     : null;
   // An advance is company currency: it cannot be set against a foreign invoice.
   const candidates = d
@@ -621,24 +650,24 @@ function PaymentDialog({
       <DialogButtons
         onClose={() => setMode('view')}
         disabled={busy || !alloc.ok || alloc.rows.length === 0}
-        label="حفظ التوزيع"
-        onSave={() => void send('allocations', { allocations: alloc.rows }, 'حُفظ التوزيع.')}
+        label={tr('حفظ التوزيع')}
+        onSave={() => void send('allocations', { allocations: alloc.rows }, tr('حُفظ التوزيع.'))}
       />
     ) : mode === 'reverse' ? (
       <DialogButtons
         onClose={() => setMode('view')}
         disabled={busy || !date || !reason.trim()}
-        label="تأكيد عكس السند"
-        onSave={() => void send('reverse', { date, reason: reason.trim() }, 'عُكس السند.')}
+        label={tr('تأكيد عكس السند')}
+        onSave={() => void send('reverse', { date, reason: reason.trim() }, tr('عُكس السند.'))}
       />
     ) : (
       <>
         <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-          إغلاق
+          {tr('إغلاق')}
         </button>
         {p ? (
           <button type="button" className="t-btn t-btn-ghost" onClick={() => window.print()}>
-            طباعة
+            {tr('طباعة', undefined, 'action')}
           </button>
         ) : null}
         {p && !p.reversal && can(access, 'purchases.payments.create') && positive(unallocated) ? (
@@ -647,25 +676,30 @@ function PaymentDialog({
             className="t-btn t-btn-secondary"
             onClick={() => setMode('allocate')}
           >
-            توزيع الرصيد
+            {tr('توزيع الرصيد')}
           </button>
         ) : null}
         {p && !p.reversal && can(access, 'purchases.payments.reverse') ? (
           <button type="button" className="t-btn t-btn-danger" onClick={() => setMode('reverse')}>
-            عكس السند
+            {tr('عكس السند')}
           </button>
         ) : null}
       </>
     );
 
   return (
-    <Dialog wide title={p ? `سند صرف ${p.number}` : 'سند صرف'} onClose={onClose} footer={footer}>
+    <Dialog
+      wide
+      title={p ? tr('سند صرف {number}', { number: p.number }) : tr('سند صرف')}
+      onClose={onClose}
+      footer={footer}
+    >
       {error ? <Alert tone="bad" title={error} /> : null}
       {done ? <Alert tone="info" title={done} /> : null}
       {p ? (
         <VoucherPaper
           number={p.number}
-          warning={p.reversal ? 'سند معكوس' : null}
+          warning={p.reversal ? 'سند معكوس' : null} // i18n-ignore
           supplier={names.get(p.supplierId) ?? ''}
           date={p.date}
           amount={p.amount}
@@ -684,14 +718,14 @@ function PaymentDialog({
       ) : (
         <>
           <p>
-            {names.get(p.supplierId) ?? ''} · {formatDate(p.date)} · المبلغ{' '}
+            {names.get(p.supplierId) ?? ''} · {formatDate(p.date)} {tr('· المبلغ')}{' '}
             <b className="t-num">{money(p.amount, currency)}</b>
             {p.reference ? ` · ${p.reference}` : ''}
             {p.memo ? ` · ${p.memo}` : ''}
           </p>
           {foreign ? <Alert tone="info" title={foreign} /> : null}
           {p.reversal ? (
-            <Alert tone="warn" title={`معكوس في ${formatDate(p.reversal.date)}`}>
+            <Alert tone="warn" title={tr('معكوس في {date}', { date: formatDate(p.reversal.date) })}>
               {p.reversal.reason}
             </Alert>
           ) : null}
@@ -701,17 +735,19 @@ function PaymentDialog({
                 <ul>
                   {p.allocations.map((a) => (
                     <li key={a.invoiceId}>
-                      فاتورة {d!.numbers.get(a.invoiceId) ?? a.invoiceId}:{' '}
+                      {tr('فاتورة')} {d!.numbers.get(a.invoiceId) ?? a.invoiceId}:{' '}
                       <span className="t-num">{money(a.amount, currency)}</span>
                       {p.currency ? ` (${money(a.fxAmount!, p.currency)} ${p.currency})` : ''}
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="t-muted">غير موزّع على فواتير.</p>
+                <p className="t-muted">{tr('غير موزّع على فواتير.')}</p>
               )}
               {p.currency ? null : (
-                <p className="t-muted">غير الموزّع {money(unallocated, currency)}</p>
+                <p className="t-muted">
+                  {tr('غير الموزّع')} {money(unallocated, currency)}
+                </p>
               )}
             </>
           ) : null}
@@ -725,15 +761,15 @@ function PaymentDialog({
           ) : null}
           {mode === 'reverse' ? (
             <>
-              <p>العكس يعيد المبلغ ويفتح الفواتير المسددة من جديد.</p>
+              <p>{tr('العكس يعيد المبلغ ويفتح الفواتير المسددة من جديد.')}</p>
               <Field
-                label="تاريخ العكس"
+                label={tr('تاريخ العكس')}
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
               />
               <Field
-                label="سبب العكس"
+                label={tr('سبب العكس')}
                 value={reason}
                 maxLength={500}
                 onChange={(e) => setReason(e.target.value)}

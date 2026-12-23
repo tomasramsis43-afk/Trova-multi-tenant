@@ -6,6 +6,7 @@ import { can } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { Alert, Loading, SelectField } from '../ui';
 import { Confirm, useLoad, inventoryMessage } from './common';
+import { tr } from '../../lib/i18n';
 
 interface Settings {
   costingMethod: 'weighted_average' | 'fifo';
@@ -59,10 +60,10 @@ export function StockSettings() {
   return (
     <section className="t-panel">
       <div className="t-panel-h">
-        <h2 style={{ margin: 0, fontSize: 18 }}>إعدادات المخزون</h2>
+        <h2 style={{ margin: 0, fontSize: 18 }}>{tr('إعدادات المخزون')}</h2>
       </div>
       {(failed ?? error) ? <Alert tone="bad" title={failed ?? error!} /> : null}
-      {saved && !changed ? <Alert tone="info" title="حُفظت الإعدادات." /> : null}
+      {saved && !changed ? <Alert tone="info" title={tr('حُفظت الإعدادات.')} /> : null}
       {!form ? (
         error ? null : (
           <Loading />
@@ -70,21 +71,21 @@ export function StockSettings() {
       ) : (
         <div className="t-panel-b" style={{ display: 'grid', gap: 12, maxWidth: 420 }}>
           <SelectField
-            label="طريقة التكلفة"
+            label={tr('طريقة التكلفة')}
             value={form.costingMethod}
             disabled={!manage || !!form.costingLockedAt}
             onChange={(e) =>
               setForm({ ...form, costingMethod: e.target.value as Settings['costingMethod'] })
             }
           >
-            <option value="weighted_average">المتوسط المرجّح</option>
-            <option value="fifo">الوارد أولًا يصرف أولًا (FIFO)</option>
+            <option value="weighted_average">{tr('المتوسط المرجّح')}</option>
+            <option value="fifo">{tr('الوارد أولًا يصرف أولًا (FIFO)')}</option>
           </SelectField>
           {form.costingLockedAt ? (
-            <span className="t-hint">طريقة التكلفة مقفلة منذ أول حركة مخزون.</span>
+            <span className="t-hint">{tr('طريقة التكلفة مقفلة منذ أول حركة مخزون.')}</span>
           ) : null}
           <SelectField
-            label="المخزون السالب"
+            label={tr('المخزون السالب')}
             value={form.negativeStockPolicy}
             disabled={!manage}
             onChange={(e) =>
@@ -94,8 +95,8 @@ export function StockSettings() {
               })
             }
           >
-            <option value="block">منع البيع بأكثر من الرصيد</option>
-            <option value="allow_with_warning">السماح مع تنبيه</option>
+            <option value="block">{tr('منع البيع بأكثر من الرصيد')}</option>
+            <option value="allow_with_warning">{tr('السماح مع تنبيه')}</option>
           </SelectField>
           {manage ? (
             <div>
@@ -105,7 +106,7 @@ export function StockSettings() {
                 disabled={!changed || busy}
                 onClick={() => setConfirming(true)}
               >
-                حفظ الإعدادات
+                {tr('حفظ الإعدادات')}
               </button>
             </div>
           ) : null}
@@ -113,13 +114,15 @@ export function StockSettings() {
       )}
       {confirming ? (
         <Confirm
-          title="تغيير إعدادات المخزون"
-          action="تأكيد الحفظ"
+          title={tr('تغيير إعدادات المخزون')}
+          action={tr('تأكيد الحفظ')}
           busy={busy}
           onClose={() => setConfirming(false)}
           onConfirm={() => void save()}
         >
-          تؤثر هذه الإعدادات على كل حركات المخزون القادمة، وطريقة التكلفة لا تتغير بعد أول حركة.
+          {tr(
+            'تؤثر هذه الإعدادات على كل حركات المخزون القادمة، وطريقة التكلفة لا تتغير بعد أول حركة.',
+          )}
         </Confirm>
       ) : null}
     </section>

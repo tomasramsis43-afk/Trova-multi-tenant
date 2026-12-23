@@ -12,6 +12,7 @@ import { Alert, Dialog, Empty, Field, Loading, SelectField } from '../../../../c
 import { api } from '../../../../lib/api';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { tr } from '../../../../lib/i18n';
 
 interface Branch {
   id: string;
@@ -92,13 +93,17 @@ export default function WarehousesPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>المستودعات</h1>
-          <p className="t-muted">{rows ? `${rows.length} مستودعًا` : ' '}</p>
+          <h1>{tr('المستودعات')}</h1>
+          <p className="t-muted">
+            {rows
+              ? tr('{n} مستودعًا', { n: rows.length }, rows.length === 1 ? 'one' : undefined)
+              : ' '}
+          </p>
         </div>
         {manage ? (
           <div className="t-row t-push">
             <button type="button" className="t-btn t-btn-primary" onClick={() => open(null)}>
-              مستودع جديد
+              {tr('مستودع جديد')}
             </button>
           </div>
         ) : null}
@@ -110,16 +115,16 @@ export default function WarehousesPage() {
             <Loading />
           )
         ) : rows.length === 0 ? (
-          <Empty title="لا توجد مستودعات بعد" icon="info" />
+          <Empty title={tr('لا توجد مستودعات بعد')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الرمز</th>
-                  <th>الاسم</th>
-                  <th>الفرع</th>
-                  <th>الحالة</th>
+                  <th>{tr('الرمز')}</th>
+                  <th>{tr('الاسم')}</th>
+                  <th>{tr('الفرع')}</th>
+                  <th>{tr('الحالة')}</th>
                   {manage ? <th /> : null}
                 </tr>
               </thead>
@@ -134,7 +139,7 @@ export default function WarehousesPage() {
                     <td>{branchName.get(w.branchId) ?? ''}</td>
                     <td>
                       <span className={`t-badge ${w.isActive ? 'is-ok' : ''}`}>
-                        {w.isActive ? 'نشط' : 'موقوف'}
+                        {w.isActive ? tr('نشط') : tr('موقوف', undefined, 'record')}
                       </span>
                     </td>
                     {manage ? (
@@ -145,14 +150,14 @@ export default function WarehousesPage() {
                             className="t-btn t-btn-ghost t-btn-sm"
                             onClick={() => open(w)}
                           >
-                            تعديل
+                            {tr('تعديل')}
                           </button>
                           <button
                             type="button"
                             className="t-btn t-btn-ghost t-btn-sm"
                             onClick={() => setToggling(w)}
                           >
-                            {w.isActive ? 'إيقاف' : 'تفعيل'}
+                            {w.isActive ? tr('إيقاف', undefined, 'action') : tr('تفعيل')}
                           </button>
                         </div>
                       </td>
@@ -167,12 +172,12 @@ export default function WarehousesPage() {
       {can(access, 'inventory.stock.view') ? <StockSettings /> : null}
       {dialog ? (
         <Dialog
-          title={dialog.edit ? 'تعديل مستودع' : 'مستودع جديد'}
+          title={dialog.edit ? tr('تعديل مستودع') : tr('مستودع جديد')}
           onClose={() => setDialog(null)}
           footer={
             <>
               <button type="button" className="t-btn t-btn-ghost" onClick={() => setDialog(null)}>
-                إلغاء
+                {tr('إلغاء')}
               </button>
               <button
                 type="submit"
@@ -180,7 +185,7 @@ export default function WarehousesPage() {
                 className="t-btn t-btn-primary"
                 disabled={busy || (!dialog.edit && !form.branchId)}
               >
-                حفظ
+                {tr('حفظ')}
               </button>
             </>
           }
@@ -191,12 +196,12 @@ export default function WarehousesPage() {
               <>
                 {branches.error ? <Alert tone="warn" title={branches.error} /> : null}
                 <SelectField
-                  label="الفرع"
+                  label={tr('الفرع')}
                   value={form.branchId}
                   onChange={(e) => setForm({ ...form, branchId: e.target.value })}
                   required
                 >
-                  <option value="">اختر فرعًا</option>
+                  <option value="">{tr('اختر فرعًا')}</option>
                   {(branches.data ?? [])
                     .filter((b) => b.isActive !== false)
                     .map((b) => (
@@ -208,24 +213,24 @@ export default function WarehousesPage() {
               </>
             ) : null}
             <Field
-              label="الرمز"
+              label={tr('الرمز')}
               value={form.code}
               onChange={(e) => setForm({ ...form, code: e.target.value })}
               disabled={!!dialog.edit}
               required
               pattern="[0-9A-Za-z._\-]{1,40}"
-              title="حروف إنجليزية وأرقام و . _ -"
+              title={tr('حروف إنجليزية وأرقام و . _ -')}
               dir="ltr"
             />
             <Field
-              label="الاسم بالعربية"
+              label={tr('الاسم بالعربية')}
               value={form.nameAr}
               onChange={(e) => setForm({ ...form, nameAr: e.target.value })}
               required
               maxLength={160}
             />
             <Field
-              label="الاسم بالإنجليزية"
+              label={tr('الاسم بالإنجليزية')}
               value={form.nameEn}
               onChange={(e) => setForm({ ...form, nameEn: e.target.value })}
               required
@@ -237,16 +242,16 @@ export default function WarehousesPage() {
       ) : null}
       {toggling ? (
         <Confirm
-          title={toggling.isActive ? 'إيقاف مستودع' : 'تفعيل مستودع'}
-          action={toggling.isActive ? 'إيقاف المستودع' : 'تفعيل المستودع'}
+          title={toggling.isActive ? tr('إيقاف مستودع') : tr('تفعيل مستودع')}
+          action={toggling.isActive ? tr('إيقاف المستودع') : tr('تفعيل المستودع')}
           danger={toggling.isActive}
           busy={busy}
           onClose={() => setToggling(null)}
           onConfirm={() => void toggle(toggling)}
         >
           {toggling.isActive
-            ? `لن يقبل «${toggling.nameAr}» أي حركة جديدة.`
-            : `سيعود «${toggling.nameAr}» للاستخدام.`}
+            ? tr('لن يقبل «{nameAr}» أي حركة جديدة.', { nameAr: toggling.nameAr })
+            : tr('سيعود «{nameAr}» للاستخدام.', { nameAr: toggling.nameAr })}
         </Confirm>
       ) : null}
     </>

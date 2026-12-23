@@ -34,6 +34,7 @@ import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
 import { DocSearch, useDocSearch } from '../../../../components/doc-search';
 import { PurchasePaper } from '../../../../components/purchases/paper';
+import { tr } from '../../../../lib/i18n';
 
 type View =
   | { kind: 'list' }
@@ -78,7 +79,7 @@ function Invoices() {
   };
 
   const saved = (id: string) => {
-    setNotice('حُفظت المسودة. رحّلها لإثباتها في الحسابات.');
+    setNotice(tr('حُفظت المسودة. رحّلها لإثباتها في الحسابات.'));
     setView({ kind: 'show', id });
     list.reload();
   };
@@ -116,9 +117,15 @@ function Invoices() {
     <>
       <div className="t-ph">
         <div>
-          <h1>فواتير الشراء</h1>
+          <h1>{tr('فواتير الشراء')}</h1>
           <p className="t-muted">
-            {older.rows ? `${older.rows.length}${older.hasMore ? '+' : ''} فاتورة` : ' '}
+            {older.rows
+              ? tr(
+                  '{n}{value} فاتورة',
+                  { n: older.rows.length, value: older.hasMore ? '+' : '' },
+                  older.rows.length === 1 ? 'one' : undefined,
+                )
+              : ' '}
           </p>
         </div>
         <div className="t-row t-push">
@@ -128,7 +135,7 @@ function Invoices() {
               className="t-btn t-btn-secondary"
               onClick={() => setSettings(true)}
             >
-              إعدادات المشتريات
+              {tr('إعدادات المشتريات')}
             </button>
           ) : null}
           {can(access, 'purchases.invoices.create') ? (
@@ -140,7 +147,7 @@ function Invoices() {
                 setView({ kind: 'edit', draft: null });
               }}
             >
-              فاتورة جديدة
+              {tr('فاتورة جديدة')}
             </button>
           ) : null}
         </div>
@@ -149,8 +156,8 @@ function Invoices() {
       {list.error && list.data ? <Alert tone="bad" title={list.error} /> : null}
       <section className="t-panel">
         <div className="t-panel-h">
-          <div className="t-seg" role="group" aria-label="الحالة">
-            {[['', 'الكل'], ...Object.entries(DOC_STATUS).map(([k, v]) => [k, v.text])].map(
+          <div className="t-seg" role="group" aria-label={tr('الحالة')}>
+            {[['', tr('الكل')], ...Object.entries(DOC_STATUS).map(([k, v]) => [k, tr(v.text)])].map(
               ([value, text]) => (
                 <button
                   key={value || 'all'}
@@ -166,11 +173,11 @@ function Invoices() {
           <div className="t-row t-push">
             <select
               className="t-select"
-              aria-label="تصفية حسب المورد"
+              aria-label={tr('تصفية حسب المورد')}
               value={supplierId}
               onChange={(e) => setSupplierId(e.target.value)}
             >
-              <option value="">كل الموردين</option>
+              <option value="">{tr('كل الموردين')}</option>
               {suppliers.data?.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.nameAr}
@@ -187,19 +194,19 @@ function Invoices() {
             <Loading />
           )
         ) : older.rows.length === 0 ? (
-          <Empty title="لا توجد فواتير شراء" icon="info" />
+          <Empty title={tr('لا توجد فواتير شراء')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الرقم</th>
-                  <th>فاتورة المورد</th>
-                  <th>المورد</th>
-                  <th>التاريخ</th>
-                  <th>الاستحقاق</th>
-                  <th className="n">الإجمالي</th>
-                  <th>الحالة</th>
+                  <th>{tr('الرقم')}</th>
+                  <th>{tr('فاتورة المورد')}</th>
+                  <th>{tr('المورد')}</th>
+                  <th>{tr('التاريخ')}</th>
+                  <th>{tr('الاستحقاق')}</th>
+                  <th className="n">{tr('الإجمالي')}</th>
+                  <th>{tr('الحالة')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -209,13 +216,13 @@ function Invoices() {
                       <button
                         type="button"
                         className="t-btn t-btn-ghost t-btn-sm"
-                        aria-label={`عرض فاتورة ${r.supplierRef}`}
+                        aria-label={tr('عرض فاتورة {supplierRef}', { supplierRef: r.supplierRef })}
                         onClick={() => {
                           setNotice(null);
                           setView({ kind: 'show', id: r.id });
                         }}
                       >
-                        <span className="t-num">{r.number ?? 'مسودة'}</span>
+                        <span className="t-num">{r.number ?? tr('مسودة')}</span>
                       </button>
                     </td>
                     <td>{r.supplierRef}</td>
@@ -246,7 +253,7 @@ function Invoices() {
           onClose={() => setSettings(false)}
           onSaved={() => {
             setSettings(false);
-            setNotice('حُفظت إعدادات المشتريات.');
+            setNotice(tr('حُفظت إعدادات المشتريات.'));
           }}
         />
       ) : null}
@@ -272,9 +279,9 @@ function BillOrder({
   if (billable.data.lines.length === 0) {
     return (
       <>
-        <Empty title="لا يوجد ما يُفوتر في هذا الأمر. استلم البضاعة أولًا." icon="info" />
+        <Empty title={tr('لا يوجد ما يُفوتر في هذا الأمر. استلم البضاعة أولًا.')} icon="info" />
         <button type="button" className="t-btn t-btn-secondary" onClick={onCancel}>
-          رجوع
+          {tr('رجوع')}
         </button>
       </>
     );
@@ -309,7 +316,7 @@ function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: ()
 
   return (
     <Dialog
-      title="إعدادات المشتريات"
+      title={tr('إعدادات المشتريات')}
       onClose={onClose}
       footer={<DialogButtons onClose={onClose} onSave={save} disabled={busy || !value} />}
     >
@@ -318,7 +325,7 @@ function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: ()
         <Pending error={loaded.error} retry={loaded.reload} />
       ) : (
         <SelectField
-          label="حساب مصروف المشتريات"
+          label={tr('حساب مصروف المشتريات')}
           value={value}
           onChange={(e) => setPicked(e.target.value)}
         >
@@ -365,9 +372,21 @@ function InvoiceView({
     ) ?? [];
   const totals =
     d && fx ? { netTotal: d.fxNetTotal!, taxTotal: d.fxTaxTotal!, total: d.fxTotal! } : d;
-  const rateNote = fx ? `سعر الصرف: 1 ${fx} = ${d!.fxRate} ${currency}` : null;
+  const rateNote = fx
+    ? tr('سعر الصرف: 1 {fx} = {fxRate} {currency}', { fx, fxRate: d!.fxRate ?? '', currency })
+    : null;
   const baseNote = fx
-    ? `بعملة الشركة (${currency}): الصافي ${money(d!.netTotal, currency)} · الضريبة ${money(d!.taxTotal, currency)} · الإجمالي ${money(d!.total, currency)}`
+    ? tr('بعملة الشركة ({currency}): الصافي {amount} · الضريبة {amount2} · الإجمالي {amount3}', {
+        currency,
+        amount: money(d!.netTotal, currency),
+        amount2: money(d!.taxTotal, currency),
+        amount3: money(d!.total, currency),
+      })
+    : null;
+  // The paper stays Arabic.
+  const paperRateNote = fx ? `سعر الصرف: 1 ${fx} = ${d!.fxRate} ${currency}` : null; // i18n-ignore
+  const paperBaseNote = fx
+    ? `بعملة الشركة (${currency}): الصافي ${money(d!.netTotal, currency)} · الضريبة ${money(d!.taxTotal, currency)} · الإجمالي ${money(d!.total, currency)}` // i18n-ignore
     : null;
   const itemName = new Map(items.data?.map((i) => [i.id, `${i.sku} ${i.nameAr}`]));
   const baseUnit = new Map(items.data?.map((i) => [i.id, i.baseUnit]));
@@ -378,15 +397,15 @@ function InvoiceView({
     try {
       if (action === 'delete') {
         await api(`/v1/purchases/invoices/${id}`, { method: 'DELETE' });
-        setNotice('حُذفت المسودة.');
+        setNotice(tr('حُذفت المسودة.'));
         onBack();
         return;
       }
       const r = await api<PostResult>(`/v1/purchases/invoices/${id}/post`, { method: 'POST' });
       setNotice(
         r.status === 'posted'
-          ? `رُحّلت الفاتورة برقم ${r.number}.`
-          : 'أُرسلت الفاتورة للموافقة. تُرحَّل بعد اعتمادها.',
+          ? tr('رُحّلت الفاتورة برقم {number}.', { number: r.number })
+          : tr('أُرسلت الفاتورة للموافقة. تُرحَّل بعد اعتمادها.'),
       );
       doc.reload();
     } catch (err) {
@@ -400,7 +419,7 @@ function InvoiceView({
     <>
       <div className="t-ph">
         <div>
-          <h1>{d?.number ? `فاتورة ${d.number}` : 'فاتورة شراء'}</h1>
+          <h1>{d?.number ? tr('فاتورة {number}', { number: d.number }) : tr('فاتورة شراء')}</h1>
           <p className="t-muted">
             {d
               ? `${names.get(d.supplierId) ?? ''} · ${d.supplierRef} · ${formatDate(d.date)}`
@@ -409,57 +428,62 @@ function InvoiceView({
         </div>
         <div className="t-row t-push">
           <button type="button" className="t-btn t-btn-ghost" onClick={onBack}>
-            رجوع
+            {tr('رجوع')}
           </button>
           {d ? (
             <button type="button" className="t-btn t-btn-ghost" onClick={() => window.print()}>
-              طباعة
+              {tr('طباعة', undefined, 'action')}
             </button>
           ) : null}
           {d ? <StatusBadge status={d.status} /> : null}
           {d?.status === 'draft' && can(access, 'purchases.invoices.create') ? (
             <>
               <button type="button" className="t-btn t-btn-secondary" onClick={() => onEdit(d)}>
-                تعديل
+                {tr('تعديل')}
               </button>
               <button
                 type="button"
                 className="t-btn t-btn-danger-quiet"
                 onClick={() => setAsking('delete')}
               >
-                حذف
+                {tr('حذف')}
               </button>
             </>
           ) : null}
           {d?.status === 'draft' && can(access, 'purchases.invoices.post') ? (
             <button type="button" className="t-btn t-btn-primary" onClick={() => setAsking('post')}>
-              ترحيل
+              {tr('ترحيل', undefined, 'post')}
             </button>
           ) : null}
           {d?.status === 'posted' && can(access, 'purchases.invoices.create') ? (
             <Link className="t-btn t-btn-secondary" href={`/purchases/returns?invoice=${d.id}`}>
-              إرجاع أصناف
+              {tr('إرجاع أصناف')}
             </Link>
           ) : null}
         </div>
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
       {notice ? <Alert tone="info" title={notice} /> : null}
-      {fx ? <Alert tone="info" title={`فاتورة بعملة ${fx}. ${rateNote}`} /> : null}
+      {fx ? (
+        <Alert
+          tone="info"
+          title={tr('فاتورة بعملة {fx}. {rateNote}', { fx, rateNote: rateNote ?? '' })}
+        />
+      ) : null}
       <ProjectLink project={d?.project} />
       {!d ? (
         <Pending error={doc.error} retry={doc.reload} />
       ) : (
         <section className="t-panel">
           <div className="t-panel-h">
-            الاستحقاق {formatDate(d.dueDate)}
+            {tr('الاستحقاق')} {formatDate(d.dueDate)}
             {d.memo ? ` · ${d.memo}` : ''}
             {d.orderId && can(access, 'purchases.orders.view') ? (
               <Link
                 className="t-btn t-btn-ghost t-btn-sm t-push"
                 href={`/purchases/orders?id=${d.orderId}`}
               >
-                أمر الشراء
+                {tr('أمر الشراء')}
               </Link>
             ) : null}
           </div>
@@ -468,12 +492,12 @@ function InvoiceView({
               <thead>
                 <tr>
                   <th>#</th>
-                  <th>الصنف</th>
-                  <th className="n">الكمية</th>
-                  <th className="n">سعر الوحدة</th>
-                  <th className="n">الخصم</th>
-                  <th className="n">الصافي</th>
-                  <th className="n">الضريبة</th>
+                  <th>{tr('الصنف')}</th>
+                  <th className="n">{tr('الكمية')}</th>
+                  <th className="n">{tr('سعر الوحدة')}</th>
+                  <th className="n">{tr('الخصم')}</th>
+                  <th className="n">{tr('الصافي')}</th>
+                  <th className="n">{tr('الضريبة')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -499,9 +523,9 @@ function InvoiceView({
           </div>
           <div className="t-panel-f">
             <span>
-              الصافي <span className="t-num">{money(totals!.netTotal, written)}</span> · الضريبة{' '}
-              <span className="t-num">{money(totals!.taxTotal, written)}</span> · الإجمالي{' '}
-              <b className="t-num">{money(totals!.total, written)}</b>
+              {tr('الصافي')} <span className="t-num">{money(totals!.netTotal, written)}</span>{' '}
+              {tr('· الضريبة')} <span className="t-num">{money(totals!.taxTotal, written)}</span>{' '}
+              {tr('· الإجمالي')} <b className="t-num">{money(totals!.total, written)}</b>
               {fx ? ` ${fx}` : ''}
               {baseNote ? <span className="t-sub">{baseNote}</span> : null}
             </span>
@@ -510,13 +534,13 @@ function InvoiceView({
       )}
       {d ? (
         <PurchasePaper
-          title="فاتورة شراء"
+          title="فاتورة شراء" // i18n-ignore
           number={d.number}
-          warning={d.status === 'posted' ? null : 'فاتورة غير مرحّلة'}
+          warning={d.status === 'posted' ? null : 'فاتورة غير مرحّلة'} // i18n-ignore
           supplier={names.get(d.supplierId) ?? ''}
           dates={[
-            ['التاريخ', d.date],
-            ['الاستحقاق', d.dueDate],
+            ['التاريخ', d.date], // i18n-ignore
+            ['الاستحقاق', d.dueDate], // i18n-ignore
           ]}
           currency={fx ?? undefined}
           lines={shown.map((l) => ({
@@ -525,13 +549,13 @@ function InvoiceView({
             baseUnit: baseUnit.get(l.itemId),
           }))}
           totals={totals!}
-          notes={[`رقم فاتورة المورد: ${d.supplierRef}`, rateNote, baseNote, d.memo]}
+          notes={[`رقم فاتورة المورد: ${d.supplierRef}`, paperRateNote, paperBaseNote, d.memo]} // i18n-ignore
         />
       ) : null}
       {asking ? (
         <ConfirmDialog
-          title={asking === 'post' ? 'ترحيل الفاتورة' : 'حذف المسودة'}
-          confirm={asking === 'post' ? 'تأكيد الترحيل' : 'تأكيد الحذف'}
+          title={asking === 'post' ? tr('ترحيل الفاتورة') : tr('حذف المسودة')}
+          confirm={asking === 'post' ? tr('تأكيد الترحيل') : tr('تأكيد الحذف')}
           danger={asking === 'delete'}
           busy={busy}
           onClose={() => setAsking(null)}
@@ -539,9 +563,11 @@ function InvoiceView({
         >
           {asking === 'post'
             ? d?.orderId
-              ? 'الترحيل يثبت المستحق للمورد ويقفل البضاعة المستلمة غير المفوترة، ولا يمكن تعديل الفاتورة بعده.'
-              : 'الترحيل يستلم المخزون ويثبت القيد، ولا يمكن تعديل الفاتورة بعده.'
-            : 'تُحذف المسودة نهائيًا.'}
+              ? tr(
+                  'الترحيل يثبت المستحق للمورد ويقفل البضاعة المستلمة غير المفوترة، ولا يمكن تعديل الفاتورة بعده.',
+                )
+              : tr('الترحيل يستلم المخزون ويثبت القيد، ولا يمكن تعديل الفاتورة بعده.')
+            : tr('تُحذف المسودة نهائيًا.')}
         </ConfirmDialog>
       ) : null}
     </>

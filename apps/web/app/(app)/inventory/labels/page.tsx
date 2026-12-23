@@ -15,6 +15,7 @@ import { Alert, Empty, SelectField } from '../../../../components/ui';
 import { code128, QUIET_MODULES } from '../../../../lib/barcode';
 import { priceSale } from '../../../../lib/pos/sale';
 import { useSession } from '../../../../lib/session';
+import { tr } from '../../../../lib/i18n';
 
 /** Label stock. `bars` is the printed barcode height and `width` what it may span, in mm. */
 const SIZES = {
@@ -145,8 +146,10 @@ export default function LabelsPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>ملصقات الباركود</h1>
-          <p className="t-muted">يُطبع باركود الصنف، وإن لم يوجد يُطبع رمزه. السعر شامل الضريبة.</p>
+          <h1>{tr('ملصقات الباركود')}</h1>
+          <p className="t-muted">
+            {tr('يُطبع باركود الصنف، وإن لم يوجد يُطبع رمزه. السعر شامل الضريبة.')}
+          </p>
         </div>
         <div className="t-row t-push">
           <button
@@ -155,24 +158,26 @@ export default function LabelsPage() {
             disabled={labels.length === 0}
             onClick={() => window.print()}
           >
-            طباعة {labels.length ? `(${labels.length})` : ''}
+            {tr('طباعة', undefined, 'action')} {labels.length ? `(${labels.length})` : ''}
           </button>
         </div>
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
-      {tooMany ? <Alert tone="bad" title={`الحد ${MAX_LABELS} ملصق في المرة الواحدة.`} /> : null}
+      {tooMany ? (
+        <Alert tone="bad" title={tr('الحد {MAX_LABELS} ملصق في المرة الواحدة.', { MAX_LABELS })} />
+      ) : null}
       <section className="t-panel">
         <div className="t-panel-b" style={{ display: 'grid', gap: 12 }}>
           <ItemFinder search={search} onPick={add} />
           <div className="t-row" style={{ flexWrap: 'wrap', alignItems: 'flex-end' }}>
             <SelectField
-              label="مقاس الملصق"
+              label={tr('مقاس الملصق')}
               value={size}
               onChange={(e) => setSize(e.target.value as Size)}
             >
               {(Object.keys(SIZES) as Size[]).map((s) => (
                 <option key={s} value={s}>
-                  {SIZES[s].name}
+                  {tr(SIZES[s].name)}
                 </option>
               ))}
             </SelectField>
@@ -182,21 +187,21 @@ export default function LabelsPage() {
                 checked={withPrice}
                 onChange={(e) => setWithPrice(e.target.checked)}
               />
-              إظهار السعر
+              {tr('إظهار السعر')}
             </label>
           </div>
         </div>
         {rows.length === 0 ? (
-          <Empty title="امسح صنفًا أو ابحث عنه لإضافته" icon="info" />
+          <Empty title={tr('امسح صنفًا أو ابحث عنه لإضافته')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الصنف</th>
-                  <th>المطبوع</th>
-                  <th className="n">السعر</th>
-                  <th className="n">النسخ</th>
+                  <th>{tr('الصنف')}</th>
+                  <th>{tr('المطبوع')}</th>
+                  <th className="n">{tr('السعر')}</th>
+                  <th className="n">{tr('النسخ')}</th>
                   <th />
                 </tr>
               </thead>
@@ -211,23 +216,23 @@ export default function LabelsPage() {
                       {r.code}
                       {!r.bars ? (
                         <span className="t-error">
-                          لا يمكن طباعته كباركود: استخدم حروفًا إنجليزية وأرقامًا
+                          {tr('لا يمكن طباعته كباركود: استخدم حروفًا إنجليزية وأرقامًا')}
                         </span>
                       ) : r.thin ? (
                         <span className="t-error">
-                          طويل على هذا المقاس وقد لا يقرؤه الماسح: اختر مقاسًا أكبر
+                          {tr('طويل على هذا المقاس وقد لا يقرؤه الماسح: اختر مقاسًا أكبر')}
                         </span>
                       ) : null}
                     </td>
                     <td className="n t-num">
-                      {r.price ? money(r.price) : <span className="t-muted">بدون</span>}
+                      {r.price ? money(r.price) : <span className="t-muted">{tr('بدون')}</span>}
                     </td>
                     <td className="n">
                       <input
                         className="t-input"
                         style={{ width: 90 }}
                         inputMode="numeric"
-                        aria-label={`عدد نسخ ${r.item.nameAr}`}
+                        aria-label={tr('عدد نسخ {nameAr}', { nameAr: r.item.nameAr })}
                         aria-invalid={!r.valid}
                         value={r.copies}
                         onChange={(e) =>
@@ -247,7 +252,7 @@ export default function LabelsPage() {
                           setPicked((list) => list.filter((p) => p.item.id !== r.item.id))
                         }
                       >
-                        إزالة
+                        {tr('إزالة')}
                       </button>
                     </td>
                   </tr>

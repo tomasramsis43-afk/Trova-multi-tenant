@@ -25,6 +25,7 @@ import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
 import { DocSearch, useDocSearch } from '../../../../components/doc-search';
+import { tr } from '../../../../lib/i18n';
 
 type Kind = 'quote' | 'order';
 
@@ -52,11 +53,11 @@ function Orders() {
   return (
     <>
       <div className="t-ph">
-        <h1>عروض الأسعار وأوامر البيع</h1>
+        <h1>{tr('عروض الأسعار وأوامر البيع')}</h1>
         {can(access, 'sales.invoices.create') ? (
           <div className="t-row t-push">
             <Link href={`/sales/orders/new?kind=${kind}`} className="t-btn t-btn-primary">
-              {kind === 'quote' ? 'عرض سعر جديد' : 'أمر بيع جديد'}
+              {kind === 'quote' ? tr('عرض سعر جديد') : tr('أمر بيع جديد')}
             </Link>
           </div>
         ) : null}
@@ -65,27 +66,27 @@ function Orders() {
       <section className="t-panel">
         <div className="t-panel-h t-row">
           <Segments<Kind>
-            label="النوع"
+            label={tr('النوع')}
             value={kind}
             onChange={setKind}
             options={[
-              ['quote', 'عروض الأسعار'],
-              ['order', 'أوامر البيع'],
+              ['quote', tr('عروض الأسعار')],
+              ['order', tr('أوامر البيع')],
             ]}
           />
           <select
             className="t-select t-push"
-            aria-label="الحالة"
+            aria-label={tr('الحالة')}
             value={status}
             onChange={(e) => setStatus(e.target.value)}
           >
-            <option value="">كل الحالات</option>
-            <option value="draft">مسودة</option>
-            <option value="pending_approval">بانتظار الموافقة</option>
-            <option value="confirmed">مؤكد</option>
-            <option value="converted">محوّل</option>
-            <option value="rejected">مرفوض</option>
-            <option value="cancelled">ملغي</option>
+            <option value="">{tr('كل الحالات')}</option>
+            <option value="draft">{tr('مسودة')}</option>
+            <option value="pending_approval">{tr('بانتظار الموافقة')}</option>
+            <option value="confirmed">{tr('مؤكد')}</option>
+            <option value="converted">{tr('محوّل')}</option>
+            <option value="rejected">{tr('مرفوض')}</option>
+            <option value="cancelled">{tr('ملغي')}</option>
           </select>
         </div>
         <DocSearch search={search} />
@@ -94,24 +95,24 @@ function Orders() {
             <Loading />
           )
         ) : rows.length === 0 ? (
-          <Empty title="لا توجد مستندات" icon="info" />
+          <Empty title={tr('لا توجد مستندات')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الرقم</th>
-                  <th>العميل</th>
-                  <th>التاريخ</th>
-                  <th className="n">الإجمالي</th>
-                  <th>الحالة</th>
+                  <th>{tr('الرقم')}</th>
+                  <th>{tr('العميل')}</th>
+                  <th>{tr('التاريخ')}</th>
+                  <th className="n">{tr('الإجمالي')}</th>
+                  <th>{tr('الحالة')}</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id}>
                     <td className="t-num">
-                      <Link href={DOC_KIND[kind].page(r.id)}>{r.number ?? 'مسودة'}</Link>
+                      <Link href={DOC_KIND[kind].page(r.id)}>{r.number ?? tr('مسودة')}</Link>
                     </td>
                     <td>{customerLabel(customers.byId.get(r.customerId))}</td>
                     <td className="t-num">{formatDate(r.date)}</td>

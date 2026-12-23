@@ -16,6 +16,7 @@ import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
 import { RatingDialog } from './rating-dialog';
+import { tr } from '../../../../lib/i18n';
 
 interface Form {
   id: string | null;
@@ -106,7 +107,7 @@ export default function SuppliersPage() {
         });
       }
       setForm(null);
-      setNotice('حُفظ المورد.');
+      setNotice(tr('حُفظ المورد.'));
       reload();
     } catch (err) {
       setFailed(errorText(err));
@@ -119,16 +120,22 @@ export default function SuppliersPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>الموردون</h1>
+          <h1>{tr('الموردون')}</h1>
           <p className="t-muted">
-            {older.rows ? `${older.rows.length}${older.hasMore ? '+' : ''} موردًا` : ' '}
+            {older.rows
+              ? tr(
+                  '{n}{value} موردًا',
+                  { n: older.rows.length, value: older.hasMore ? '+' : '' },
+                  older.rows.length === 1 ? 'one' : undefined,
+                )
+              : ' '}
           </p>
         </div>
         {manage ? (
           <div className="t-row t-push">
             <ImportLink kind="suppliers" />
             <button type="button" className="t-btn t-btn-primary" onClick={() => open(EMPTY)}>
-              مورد جديد
+              {tr('مورد جديد')}
             </button>
           </div>
         ) : null}
@@ -140,8 +147,8 @@ export default function SuppliersPage() {
           <input
             type="search"
             className="t-input"
-            aria-label="بحث في الموردين"
-            placeholder="بحث بالرمز أو الاسم أو الهاتف"
+            aria-label={tr('بحث في الموردين')}
+            placeholder={tr('بحث بالرمز أو الاسم أو الهاتف')}
             maxLength={100}
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -154,20 +161,20 @@ export default function SuppliersPage() {
             <Loading />
           )
         ) : older.rows.length === 0 ? (
-          <Empty title="لا يوجد موردون" icon="info">
-            أضف أول مورد لتسجيل فواتير الشراء.
+          <Empty title={tr('لا يوجد موردون')} icon="info">
+            {tr('أضف أول مورد لتسجيل فواتير الشراء.')}
           </Empty>
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الرمز</th>
-                  <th>الاسم</th>
-                  <th>الرقم الضريبي</th>
-                  <th>الهاتف</th>
-                  <th className="n">مهلة السداد (يوم)</th>
-                  <th>الحالة</th>
+                  <th>{tr('الرمز')}</th>
+                  <th>{tr('الاسم')}</th>
+                  <th>{tr('الرقم الضريبي')}</th>
+                  <th>{tr('الهاتف')}</th>
+                  <th className="n">{tr('مهلة السداد (يوم)')}</th>
+                  <th>{tr('الحالة')}</th>
                   <th />
                 </tr>
               </thead>
@@ -183,7 +190,7 @@ export default function SuppliersPage() {
                     <td className="n t-num">{s.paymentTermsDays}</td>
                     <td>
                       <span className={`t-badge ${s.isActive ? 'is-ok' : 'is-bad'}`}>
-                        {s.isActive ? 'نشط' : 'موقوف'}
+                        {s.isActive ? tr('نشط') : tr('موقوف', undefined, 'record')}
                       </span>
                     </td>
                     <td>
@@ -191,17 +198,17 @@ export default function SuppliersPage() {
                         <button
                           type="button"
                           className="t-btn t-btn-ghost t-btn-sm"
-                          aria-label={`تقييم ${s.nameAr}`}
+                          aria-label={tr('تقييم {nameAr}', { nameAr: s.nameAr })}
                           onClick={() => setRated(s)}
                         >
-                          تقييم
+                          {tr('تقييم', undefined, 'rating')}
                         </button>
                       ) : null}
                       {manage ? (
                         <button
                           type="button"
                           className="t-btn t-btn-ghost t-btn-sm"
-                          aria-label={`تعديل ${s.nameAr}`}
+                          aria-label={tr('تعديل {nameAr}', { nameAr: s.nameAr })}
                           onClick={() =>
                             open({
                               id: s.id,
@@ -217,7 +224,7 @@ export default function SuppliersPage() {
                             })
                           }
                         >
-                          تعديل
+                          {tr('تعديل')}
                         </button>
                       ) : null}
                     </td>
@@ -233,7 +240,7 @@ export default function SuppliersPage() {
       {form ? (
         <Dialog
           wide
-          title={form.id ? 'تعديل مورد' : 'مورد جديد'}
+          title={form.id ? tr('تعديل مورد') : tr('مورد جديد')}
           onClose={() => setForm(null)}
           footer={
             <DialogButtons onClose={() => setForm(null)} onSave={save} disabled={busy || !valid} />
@@ -242,7 +249,7 @@ export default function SuppliersPage() {
           {failed ? <Alert tone="bad" title={failed} /> : null}
           <div style={grid}>
             <Field
-              label="الرمز"
+              label={tr('الرمز')}
               dir="ltr"
               value={form.code}
               disabled={!!form.id}
@@ -250,47 +257,47 @@ export default function SuppliersPage() {
               onChange={(e) => set({ code: e.target.value })}
             />
             <Field
-              label="الاسم بالعربية"
+              label={tr('الاسم بالعربية')}
               value={form.nameAr}
               maxLength={200}
               onChange={(e) => set({ nameAr: e.target.value })}
             />
             <Field
-              label="الاسم بالإنجليزية"
+              label={tr('الاسم بالإنجليزية')}
               dir="ltr"
               value={form.nameEn}
               maxLength={200}
               onChange={(e) => set({ nameEn: e.target.value })}
             />
             <Field
-              label="الرقم الضريبي"
+              label={tr('الرقم الضريبي')}
               dir="ltr"
               value={form.vatNumber}
               maxLength={40}
               onChange={(e) => set({ vatNumber: e.target.value })}
             />
             <Field
-              label="البريد الإلكتروني"
+              label={tr('البريد الإلكتروني')}
               type="email"
               dir="ltr"
               value={form.email}
               onChange={(e) => set({ email: e.target.value })}
             />
             <Field
-              label="الهاتف"
+              label={tr('الهاتف')}
               dir="ltr"
               value={form.phone}
               maxLength={40}
               onChange={(e) => set({ phone: e.target.value })}
             />
             <Field
-              label="العنوان"
+              label={tr('العنوان')}
               value={form.address}
               maxLength={500}
               onChange={(e) => set({ address: e.target.value })}
             />
             <Field
-              label="مهلة السداد بالأيام"
+              label={tr('مهلة السداد بالأيام')}
               inputMode="numeric"
               dir="ltr"
               value={form.terms}
@@ -304,7 +311,7 @@ export default function SuppliersPage() {
                 checked={form.isActive}
                 onChange={(e) => set({ isActive: e.target.checked })}
               />{' '}
-              المورد نشط
+              {tr('المورد نشط')}
             </label>
           ) : null}
         </Dialog>

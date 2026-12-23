@@ -24,7 +24,7 @@ import { DocSheet } from '../../../../../components/sales/doc-sheet';
 import { InvoiceJourney } from '../../../../../components/sales/invoice-journey';
 import { NextStep } from '../../../../../components/sales/invoice-next';
 import { ReminderDialog } from '../../../../../components/sales/reminder-dialog';
-import { foreignMoney, fxNote } from '../../../../../components/sales/fx';
+import { foreignMoney, fxNote, fxNoteAr } from '../../../../../components/sales/fx';
 import { ProjectLink } from '../../../../../components/projects/project-select';
 import { printed } from '../../../../../components/e-invoicing/data';
 import { EInvoicePanel } from '../../../../../components/e-invoicing/panel';
@@ -41,6 +41,7 @@ import {
 import { today as localToday } from '../../../../../lib/ledger';
 import { can } from '../../../../../lib/nav';
 import { useSession } from '../../../../../lib/session';
+import { tr, trx } from '../../../../../lib/i18n';
 
 export default function InvoicePage() {
   const { id } = useParams<{ id: string }>();
@@ -85,8 +86,8 @@ export default function InvoicePage() {
         { method: 'POST' },
       );
       return r.status === 'posted'
-        ? `رُحّلت الفاتورة برقم ${r.number}.`
-        : 'أُرسلت الفاتورة للموافقة. تُرحَّل بعد اعتمادها.';
+        ? tr('رُحّلت الفاتورة برقم {number}.', { number: r.number ?? '' })
+        : tr('أُرسلت الفاتورة للموافقة. تُرحَّل بعد اعتمادها.');
     });
     setAsking(null);
     doc.reload();
@@ -105,8 +106,8 @@ export default function InvoicePage() {
   const today = localToday();
   const isDebit = Boolean(invoice.correctsInvoiceId);
   const paper = isDebit
-    ? printed(invoice.eInvoice, 'debit-note', 'إشعار مدين')
-    : printed(invoice.eInvoice, 'invoice', 'فاتورة مبيعات');
+    ? printed(invoice.eInvoice, 'debit-note', 'إشعار مدين') // i18n-ignore
+    : printed(invoice.eInvoice, 'invoice', 'فاتورة مبيعات'); // i18n-ignore
   const foreign = invoice.currency ?? null;
   const note = fxNote(invoice, currency);
   // What is owed, in the currency it is owed in.
@@ -151,7 +152,7 @@ export default function InvoicePage() {
       <div className={`t-inv${steps ? ' has-journey' : ''}`}>
         <header className="t-inv-head">
           <Link href="/sales/invoices" className="t-inv-back">
-            كل الفواتير
+            {tr('كل الفواتير')}
           </Link>
           <div className="t-inv-title">
             <div>
@@ -159,13 +160,18 @@ export default function InvoicePage() {
               <p>
                 {invoice.number ? (
                   <>
-                    {paper.title} <bdi dir="ltr">{invoice.number}</bdi>، صادرة{' '}
-                    {shortDate(invoice.date, today)}
+                    {trx('{title} {number}، صادرة {date}', {
+                      title: tr(paper.title),
+                      number: <bdi dir="ltr">{invoice.number}</bdi>,
+                      date: shortDate(invoice.date, today),
+                    })}
                   </>
                 ) : (
                   <>
-                    {isDebit ? 'مسودة إشعار مدين' : 'مسودة فاتورة'}، بتاريخ{' '}
-                    {shortDate(invoice.date, today)}
+                    {tr('{title}، بتاريخ {date}', {
+                      title: isDebit ? tr('مسودة إشعار مدين') : tr('مسودة فاتورة'),
+                      date: shortDate(invoice.date, today),
+                    })}
                   </>
                 )}
               </p>
@@ -180,14 +186,17 @@ export default function InvoicePage() {
               </strong>
               {foreign ? (
                 <span className="t-muted">
-                  يعادل {money(invoice.total)} {currencyLabel(currency)}
+                  {tr('يعادل')} {money(invoice.total)} {currencyLabel(currency)}
                 </span>
               ) : null}
               {due !== null && due !== dueTotal ? (
                 <span className="t-muted">
                   {isZero(due)
-                    ? 'مسددة بالكامل'
-                    : `المتبقي ${shown(due)} ${currencyLabel(dueIn ?? currency)}`}
+                    ? tr('مسددة بالكامل')
+                    : tr('المتبقي {amount} {value}', {
+                        amount: shown(due),
+                        value: currencyLabel(dueIn ?? currency),
+                      })}
                 </span>
               ) : null}
               {late ? <b className="t-inv-late">{dueWords(invoice.dueDate, today)}</b> : null}
@@ -195,7 +204,7 @@ export default function InvoicePage() {
           </div>
           {isDebit ? (
             <p className="t-muted">
-              على الفاتورة{' '}
+              {tr('على الفاتورة')}{' '}
               <Link href={`/sales/invoices/${invoice.correctsInvoiceId}`}>
                 {invoice.correctsNumber}
               </Link>
@@ -215,26 +224,39 @@ export default function InvoicePage() {
             memo={
               isDebit
                 ? [
-                    `إشعار مدين على الفاتورة ${invoice.correctsNumber}: ${invoice.correctionReason}`,
+                    tr('إشعار مدين على الفاتورة {number}: {reason}', {
+                      number: invoice.correctsNumber ?? '',
+                      reason: invoice.correctionReason ?? '',
+                    }),
+                    invoice.memo,
+                  ]
+                    .filter(Boolean)
+                    .join('. ')
+                : [note, invoice.memo].filter(Boolean).join(' ') || null
+            }
+            printMemo={
+              isDebit
+                ? [
+                    `إشعار مدين على الفاتورة ${invoice.correctsNumber}: ${invoice.correctionReason}`, // i18n-ignore
                     invoice.memo,
                   ]
                     .filter(Boolean)
                     .join('. ')
                 : // The rate and the base equivalent are on the paper too.
-                  [note, invoice.memo].filter(Boolean).join(' ') || null
+                  [fxNoteAr(invoice, currency), invoice.memo].filter(Boolean).join(' ') || null
             }
             dates={[
-              ['التاريخ', invoice.date],
-              ['الاستحقاق', invoice.dueDate],
+              ['التاريخ', invoice.date], // i18n-ignore
+              ['الاستحقاق', invoice.dueDate], // i18n-ignore
             ]}
             print={{
               ...paper,
               number: invoice.number ?? null,
-              warning: invoice.status === 'posted' ? paper.warning : 'مستند غير مرحّل — ليس فاتورة',
+              warning: invoice.status === 'posted' ? paper.warning : 'مستند غير مرحّل — ليس فاتورة', // i18n-ignore
             }}
           />
         </div>
-        <aside className="t-inv-side" aria-label="الخطوة التالية">
+        <aside className="t-inv-side" aria-label={tr('الخطوة التالية')}>
           <NextStep
             invoice={invoice}
             open={open}
@@ -247,19 +269,19 @@ export default function InvoicePage() {
           />
           <div className="t-inv-tools">
             <button type="button" className="t-btn t-btn-secondary" onClick={() => window.print()}>
-              طباعة
+              {tr('طباعة', undefined, 'action')}
             </button>
             {invoice.status === 'posted' && can(access, 'sales.invoices.create') ? (
               <Link
                 className="t-btn t-btn-secondary"
                 href={`/sales/credit-notes/new?invoice=${id}`}
               >
-                إشعار دائن
+                {tr('إشعار دائن')}
               </Link>
             ) : null}
             {canDebit ? (
               <Link className="t-btn t-btn-secondary" href={`/sales/invoices/new?debit=${id}`}>
-                إشعار مدين
+                {tr('إشعار مدين')}
               </Link>
             ) : null}
           </div>
@@ -268,16 +290,16 @@ export default function InvoicePage() {
           <EInvoicePanel eInvoice={invoice.eInvoice} onChanged={doc.reload} />
           {invoice.debitNotes?.length ? (
             <section className="t-panel">
-              <div className="t-panel-h">إشعارات مدينة على الفاتورة</div>
+              <div className="t-panel-h">{tr('إشعارات مدينة على الفاتورة')}</div>
               <div className="t-panel-b t-row">
                 {invoice.debitNotes.map((n) => (
                   <Link key={n.id} href={`/sales/invoices/${n.id}`} className="t-num">
                     {n.number ??
                       (n.status === 'rejected'
-                        ? 'مرفوض'
+                        ? tr('مرفوض')
                         : n.status === 'pending_approval'
-                          ? 'بانتظار الموافقة'
-                          : 'مسودة')}{' '}
+                          ? tr('بانتظار الموافقة')
+                          : tr('مسودة'))}{' '}
                     ({money(n.total)})
                   </Link>
                 ))}
@@ -286,11 +308,11 @@ export default function InvoicePage() {
           ) : null}
           {notes.length ? (
             <section className="t-panel">
-              <div className="t-panel-h">إشعارات دائنة على الفاتورة</div>
+              <div className="t-panel-h">{tr('إشعارات دائنة على الفاتورة')}</div>
               <div className="t-panel-b t-row">
                 {notes.map((n) => (
                   <Link key={n.id} href={`/sales/credit-notes/${n.id}`} className="t-num">
-                    {n.number ?? 'مسودة'} (
+                    {n.number ?? tr('مسودة')} (
                     {n.currency
                       ? `${foreignMoney(n.fxTotal!, n.currency)} ${n.currency}`
                       : money(n.total)}
@@ -304,26 +326,28 @@ export default function InvoicePage() {
       </div>
       {asking === 'post' ? (
         <ConfirmDialog
-          title="ترحيل الفاتورة"
-          confirm="تأكيد الترحيل"
+          title={tr('ترحيل الفاتورة')}
+          confirm={tr('تأكيد الترحيل')}
           busy={busy}
           onClose={() => setAsking(null)}
           onConfirm={() => void post()}
         >
-          سيُصرف المخزون ويُسجَّل القيد بمبلغ {money(invoice.total)} {currency}. لا يمكن تعديل الفاتورة
-          بعد الترحيل.
+          {tr(
+            'سيُصرف المخزون ويُسجَّل القيد بمبلغ {amount} {currency}. لا يمكن تعديل الفاتورة بعد الترحيل.',
+            { amount: money(invoice.total), currency },
+          )}
         </ConfirmDialog>
       ) : null}
       {asking === 'delete' ? (
         <ConfirmDialog
-          title="حذف المسودة"
-          confirm="حذف نهائيًا"
+          title={tr('حذف المسودة')}
+          confirm={tr('حذف نهائيًا')}
           danger
           busy={busy}
           onClose={() => setAsking(null)}
           onConfirm={() => void remove()}
         >
-          ستُحذف هذه المسودة ولا يمكن استرجاعها.
+          {tr('ستُحذف هذه المسودة ولا يمكن استرجاعها.')}
         </ConfirmDialog>
       ) : null}
       {asking === 'remind' && due !== null ? (

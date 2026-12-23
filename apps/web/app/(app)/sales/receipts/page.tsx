@@ -18,6 +18,7 @@ import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
 import { DocSearch, useDocSearch } from '../../../../components/doc-search';
+import { tr } from '../../../../lib/i18n';
 
 export default function ReceiptsPage() {
   const { access } = useSession();
@@ -37,11 +38,11 @@ export default function ReceiptsPage() {
   return (
     <>
       <div className="t-ph">
-        <h1>سندات القبض</h1>
+        <h1>{tr('سندات القبض')}</h1>
         {can(access, 'sales.receipts.create') ? (
           <div className="t-row t-push">
             <Link href="/sales/receipts/new" className="t-btn t-btn-primary">
-              سند قبض جديد
+              {tr('سند قبض جديد')}
             </Link>
           </div>
         ) : null}
@@ -51,11 +52,11 @@ export default function ReceiptsPage() {
         <div className="t-panel-h">
           <select
             className="t-select"
-            aria-label="تصفية بالعميل"
+            aria-label={tr('تصفية بالعميل')}
             value={customerId}
             onChange={(e) => setCustomerId(e.target.value)}
           >
-            <option value="">كل العملاء</option>
+            <option value="">{tr('كل العملاء')}</option>
             {customers.rows.map((c) => (
               <option key={c.id} value={c.id}>
                 {customerLabel(c)}
@@ -69,16 +70,16 @@ export default function ReceiptsPage() {
             <Loading />
           )
         ) : older.rows.length === 0 ? (
-          <Empty title="لا توجد سندات قبض" icon="info" />
+          <Empty title={tr('لا توجد سندات قبض')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الرقم</th>
-                  <th>العميل</th>
-                  <th>التاريخ</th>
-                  <th className="n">المبلغ</th>
+                  <th>{tr('الرقم')}</th>
+                  <th>{tr('العميل')}</th>
+                  <th>{tr('التاريخ')}</th>
+                  <th className="n">{tr('المبلغ')}</th>
                 </tr>
               </thead>
               <tbody>

@@ -10,6 +10,7 @@ import { StatusBadge, useMoney } from './common';
 import type { ListRow } from './data';
 import { DueRail } from './due-rail';
 import type { Reminder } from './reminder-dialog';
+import { tr } from '../../lib/i18n';
 
 export interface InvoiceRow extends ListRow {
   customerName: string;
@@ -47,15 +48,15 @@ export function InvoiceTable({
       <table className={`t-table t-invlist${owing ? ' is-owing' : ''}`}>
         <thead>
           <tr>
-            <th>العميل</th>
-            <th className="c-number">الرقم</th>
-            <th className="c-date">التاريخ</th>
-            {dueDateColumn ? <th>الاستحقاق</th> : null}
-            <th className="n">الإجمالي</th>
-            {owing || all ? <th className="n">المتبقي</th> : null}
-            {owing ? <th className="c-rail">حول موعد السداد</th> : null}
-            {owing || all ? <th>الاستحقاق</th> : null}
-            {owing ? <th className="n">إجراء</th> : <th>الحالة</th>}
+            <th>{tr('العميل')}</th>
+            <th className="c-number">{tr('الرقم')}</th>
+            <th className="c-date">{tr('التاريخ')}</th>
+            {dueDateColumn ? <th>{tr('الاستحقاق')}</th> : null}
+            <th className="n">{tr('الإجمالي')}</th>
+            {owing || all ? <th className="n">{tr('المتبقي')}</th> : null}
+            {owing ? <th className="c-rail">{tr('حول موعد السداد')}</th> : null}
+            {owing || all ? <th>{tr('الاستحقاق')}</th> : null}
+            {owing ? <th className="n">{tr('إجراء')}</th> : <th>{tr('الحالة')}</th>}
           </tr>
         </thead>
         <tbody>
@@ -71,7 +72,7 @@ export function InvoiceTable({
                   <Link href={`/sales/invoices/${r.id}`}>{r.customerName}</Link>
                 </td>
                 <td className="c-number">
-                  <bdi dir="ltr">{r.number ?? 'مسودة'}</bdi>
+                  <bdi dir="ltr">{r.number ?? tr('مسودة')}</bdi>
                 </td>
                 <td className="c-date">{shortDate(r.date, today)}</td>
                 {dueDateColumn ? <td className="c-duedate">{shortDate(due, today)}</td> : null}
@@ -111,7 +112,10 @@ export function InvoiceTable({
                       <button
                         type="button"
                         className="t-btn t-btn-primary t-btn-sm"
-                        aria-label={`ذكّرهم: ${r.customerName} ${r.number ?? ''}`}
+                        aria-label={tr('ذكّرهم: {customerName} {number}', {
+                          customerName: r.customerName,
+                          number: r.number ?? '',
+                        })}
                         onClick={() =>
                           onRemind({
                             invoiceId: r.id,
@@ -123,22 +127,25 @@ export function InvoiceTable({
                           })
                         }
                       >
-                        ذكّرهم
+                        {tr('ذكّرهم')}
                       </button>
                     ) : open && mayReceive ? (
                       <Link
                         className="t-btn t-btn-secondary t-btn-sm"
-                        aria-label={`سجّل قبضًا: ${r.customerName} ${r.number ?? ''}`}
+                        aria-label={tr('سجّل قبضًا: {customerName} {number}', {
+                          customerName: r.customerName,
+                          number: r.number ?? '',
+                        })}
                         href={`/sales/receipts/new?customer=${r.customerId}&invoice=${r.id}`}
                       >
-                        سجّل قبضًا
+                        {tr('سجّل قبضًا')}
                       </Link>
                     ) : null}
                   </td>
                 ) : (
                   <td className="c-status">
                     {view === 'paid' || (all && left !== null && isZero(left)) ? (
-                      <span className="t-badge is-ok">مسددة</span>
+                      <span className="t-badge is-ok">{tr('مسددة')}</span>
                     ) : (
                       <StatusBadge status={r.status} />
                     )}

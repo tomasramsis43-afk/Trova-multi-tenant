@@ -22,6 +22,7 @@ import { api } from '../../../../../lib/api';
 import { formatAmount, formatDate, formatDateTime } from '../../../../../lib/format';
 import { can } from '../../../../../lib/nav';
 import { useSession } from '../../../../../lib/session';
+import { tr } from '../../../../../lib/i18n';
 
 export default function AdjustmentPage() {
   const { id } = useParams<{ id: string }>();
@@ -46,8 +47,8 @@ export default function AdjustmentPage() {
       );
       setNotice(
         r.status === 'posted'
-          ? `رُحّلت التسوية برقم ${r.number}.`
-          : 'أُرسلت التسوية للموافقة. تُرحَّل بعد اعتمادها.',
+          ? tr('رُحّلت التسوية برقم {number}.', { number: r.number ?? '' })
+          : tr('أُرسلت التسوية للموافقة. تُرحَّل بعد اعتمادها.'),
       );
       await doc.reload();
     } catch (err) {
@@ -83,7 +84,11 @@ export default function AdjustmentPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>{d.number ? `${ADJ_KIND[d.kind]} ${d.number}` : `مسودة ${ADJ_KIND[d.kind]}`}</h1>
+          <h1>
+            {d.number
+              ? `${tr(ADJ_KIND[d.kind])} ${d.number}`
+              : tr('مسودة {kind}', { kind: tr(ADJ_KIND[d.kind]) })}
+          </h1>
           <p className="t-muted">
             {formatDate(d.date)}
             {wh ? ` · ${wh.nameAr}` : ''}
@@ -91,14 +96,14 @@ export default function AdjustmentPage() {
           </p>
         </div>
         <div className="t-row t-push">
-          <span className={`t-badge ${st.tone}`}>{st.text}</span>
+          <span className={`t-badge ${st.tone}`}>{tr(st.text)}</span>
           {draft && can(access, 'inventory.adjustments.create') ? (
             <>
               <Link
                 className="t-btn t-btn-secondary"
                 href={`/inventory/adjustments/new?draft=${d.id}`}
               >
-                تعديل
+                {tr('تعديل')}
               </Link>
               <button
                 type="button"
@@ -106,7 +111,7 @@ export default function AdjustmentPage() {
                 disabled={busy}
                 onClick={() => setAsking('delete')}
               >
-                حذف
+                {tr('حذف')}
               </button>
             </>
           ) : null}
@@ -117,7 +122,7 @@ export default function AdjustmentPage() {
               disabled={busy}
               onClick={() => setAsking('post')}
             >
-              ترحيل
+              {tr('ترحيل', undefined, 'post')}
             </button>
           ) : null}
         </div>
@@ -126,7 +131,7 @@ export default function AdjustmentPage() {
       {notice ? <Alert tone="info" title={notice} /> : null}
       <ProjectLink project={d.project} />
       {d.status === 'pending_approval' ? (
-        <Alert tone="info" title="بانتظار الموافقة قبل الترحيل." />
+        <Alert tone="info" title={tr('بانتظار الموافقة قبل الترحيل.')} />
       ) : null}
       <section className="t-panel">
         {d.memo ? <div className="t-panel-h">{d.memo}</div> : null}
@@ -135,11 +140,11 @@ export default function AdjustmentPage() {
             <thead>
               <tr>
                 <th>#</th>
-                <th>الصنف</th>
-                <th className="n">الكمية</th>
-                <th className="n">تكلفة الوحدة</th>
-                <th>التشغيلة</th>
-                <th>الانتهاء</th>
+                <th>{tr('الصنف')}</th>
+                <th className="n">{tr('الكمية')}</th>
+                <th className="n">{tr('تكلفة الوحدة')}</th>
+                <th>{tr('التشغيلة')}</th>
+                <th>{tr('الانتهاء')}</th>
               </tr>
             </thead>
             <tbody>
@@ -163,34 +168,36 @@ export default function AdjustmentPage() {
         </div>
         {d.postedAt ? (
           <div className="t-panel-f t-muted">
-            <span>رُحّل في {formatDateTime(d.postedAt)}</span>
+            <span>
+              {tr('رُحّل في')} {formatDateTime(d.postedAt)}
+            </span>
             {d.journalEntryId ? (
-              <Link href={`/accounting/journal/${d.journalEntryId}`}>قيد اليومية</Link>
+              <Link href={`/accounting/journal/${d.journalEntryId}`}>{tr('قيد اليومية')}</Link>
             ) : null}
           </div>
         ) : null}
       </section>
       {asking === 'post' ? (
         <Confirm
-          title="ترحيل التسوية"
-          action="تأكيد الترحيل"
+          title={tr('ترحيل التسوية')}
+          action={tr('تأكيد الترحيل')}
           busy={busy}
           onClose={() => setAsking(null)}
           onConfirm={() => void post()}
         >
-          ستتحرك الأرصدة ويُكتب قيد محاسبي. لا يمكن التراجع بعد الترحيل.
+          {tr('ستتحرك الأرصدة ويُكتب قيد محاسبي. لا يمكن التراجع بعد الترحيل.')}
         </Confirm>
       ) : null}
       {asking === 'delete' ? (
         <Confirm
-          title="حذف المسودة"
-          action="حذف المسودة"
+          title={tr('حذف المسودة')}
+          action={tr('حذف المسودة')}
           danger
           busy={busy}
           onClose={() => setAsking(null)}
           onConfirm={() => void remove()}
         >
-          ستُحذف مسودة التسوية نهائيًا.
+          {tr('ستُحذف مسودة التسوية نهائيًا.')}
         </Confirm>
       ) : null}
     </>

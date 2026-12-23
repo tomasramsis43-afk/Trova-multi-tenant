@@ -5,6 +5,7 @@ import { CURRENCY_DECIMALS, isZero } from '@trova/money';
 import { dayMonth, daysBetween, money, dayMonthAr } from './cash-timeline';
 import { currencyLabel, formatAmount, currencyLabelAr } from './format';
 import { sum } from './ledger';
+import { tr } from './i18n';
 
 export interface InvoiceSummary {
   open: string;
@@ -37,21 +38,24 @@ export interface Journey {
 }
 
 export function listHeadline(s: InvoiceSummary, currency: string): string {
-  if (isZero(s.open)) return 'لا توجد مبالغ مستحقة لك عند العملاء';
-  const owed = `لك عند العملاء ${money(s.open)}\u00a0${currencyLabel(currency)}`;
-  if (isZero(s.overdue)) return `${owed}، ولا شيء منها متأخر`;
-  const late = `${owed}، منها ${money(s.overdue)} متأخرة`;
-  return s.counts.overdue === 1 ? `${late} في فاتورة واحدة` : late;
+  if (isZero(s.open)) return tr('لا توجد مبالغ مستحقة لك عند العملاء');
+  const owed = tr('لك عند العملاء {amount} {value}', {
+    amount: money(s.open),
+    value: currencyLabel(currency),
+  });
+  if (isZero(s.overdue)) return tr('{owed}، ولا شيء منها متأخر', { owed });
+  const late = tr('{owed}، منها {amount} متأخرة', { owed, amount: money(s.overdue) });
+  return s.counts.overdue === 1 ? tr('{late} في فاتورة واحدة', { late }) : late;
 }
 
 /** «يومًا واحدًا», «يومين», «7 أيام», «12 يومًا», «100 يوم». */
 function days(n: number): string {
-  if (n === 1) return 'يومًا واحدًا';
-  if (n === 2) return 'يومين';
+  if (n === 1) return tr('يومًا واحدًا');
+  if (n === 2) return tr('يومين');
   const tail = n % 100;
-  if (tail >= 3 && tail <= 10) return `${n} أيام`;
-  if (tail >= 11) return `${n} يومًا`;
-  return `${n} يوم`;
+  if (tail >= 3 && tail <= 10) return tr('{n} أيام', { n });
+  if (tail >= 11) return tr('{n} يومًا', { n });
+  return tr('{n} يوم', { n });
 }
 
 /** Positive when the due date has passed. */
@@ -59,9 +63,9 @@ export const daysLate = (dueDate: string, today: string) => daysBetween(dueDate,
 
 export function dueWords(dueDate: string, today: string): string {
   const late = daysLate(dueDate, today);
-  if (late > 0) return `متأخرة ${days(late)}`;
-  if (late === 0) return 'اليوم';
-  return late === -1 ? 'غدًا' : `بعد ${days(-late)}`;
+  if (late > 0) return tr('متأخرة {date}', { date: days(late) });
+  if (late === 0) return tr('اليوم');
+  return late === -1 ? tr('غدًا') : tr('بعد {date}', { date: days(-late) });
 }
 
 /** The bar beside the due tick: which side, and its share of the whole line (50 is one side). */
@@ -111,11 +115,12 @@ export function reminderText(d: {
   today: string;
   company: string;
 }): string {
-  const due = daysLate(d.dueDate, d.today) > 0 ? 'وكان موعد سدادها' : 'وموعد سدادها';
+  // A customer message: Arabic whatever the screen's language.
+  const due = daysLate(d.dueDate, d.today) > 0 ? 'وكان موعد سدادها' : 'وموعد سدادها'; // i18n-ignore
   return [
-    `السلام عليكم، ${d.customer}.`,
-    `نذكّركم بالفاتورة رقم ${d.number}، والمتبقي عليها ${formatAmount(d.amount, CURRENCY_DECIMALS[d.currency as keyof typeof CURRENCY_DECIMALS] ?? 2).replace(/\.00$/, '')} ${currencyLabelAr(d.currency)}، ${due} ${dayMonthAr(d.dueDate)} ${d.dueDate.slice(0, 4)}.`,
-    'نرجو التكرم بالسداد، وإن كان قد تم فتجاهلوا هذه الرسالة.',
+    `السلام عليكم، ${d.customer}.`, // i18n-ignore
+    `نذكّركم بالفاتورة رقم ${d.number}، والمتبقي عليها ${formatAmount(d.amount, CURRENCY_DECIMALS[d.currency as keyof typeof CURRENCY_DECIMALS] ?? 2).replace(/\.00$/, '')} ${currencyLabelAr(d.currency)}، ${due} ${dayMonthAr(d.dueDate)} ${d.dueDate.slice(0, 4)}.`, // i18n-ignore
+    'نرجو التكرم بالسداد، وإن كان قد تم فتجاهلوا هذه الرسالة.', // i18n-ignore
     d.company,
   ].join('\n');
 }
@@ -163,55 +168,58 @@ export function journeySteps(
       href: opens.orders ? `/sales/orders/${doc.id}?kind=${key}` : null,
     });
   };
-  source('quote', 'عرض سعر', 'عرض');
-  source('order', 'أمر بيع', 'أمر');
+  source('quote', tr('عرض سعر'), tr('عرض', undefined, 'quote'));
+  source('order', tr('أمر بيع'), tr('أمر', undefined, 'order'));
   if (journey.delivery) {
     steps.push({
       key: 'delivery',
-      label: 'تسليم',
-      short: 'تسليم',
+      label: tr('تسليم'),
+      short: tr('تسليم'),
       state: 'done',
-      note: `${day(journey.delivery.date)} من ${journey.delivery.warehouse}`,
+      note: tr('{date} من {warehouse}', {
+        date: day(journey.delivery.date),
+        warehouse: journey.delivery.warehouse,
+      }),
       href: null,
     });
   }
-  const name = invoice.correctsInvoiceId ? 'إشعار مدين' : 'فاتورة';
+  const name = invoice.correctsInvoiceId ? tr('إشعار مدين') : tr('فاتورة');
   const words = {
-    draft: 'مسودة',
-    pending_approval: 'بانتظار الموافقة',
-    posted: 'مرحّلة',
-    rejected: 'مرفوضة',
+    draft: tr('مسودة'),
+    pending_approval: tr('بانتظار الموافقة'),
+    posted: tr('مرحّلة'),
+    rejected: tr('مرفوضة'),
   };
   steps.push({
     key: 'invoice',
     label: name,
     short: name,
     state: paid || partly ? 'done' : 'current',
-    note: `${day(invoice.date)}، ${words[status]}`,
+    note: tr('{date}، {kind}', { date: day(invoice.date), kind: words[status] }),
     href: null,
   });
   const last = journey.receipts[journey.receipts.length - 1];
   let note: string;
-  if (paid) note = last ? `${day(last.date)}، سُددت بالكامل` : 'سُددت بالكامل';
+  if (paid) note = last ? tr('{date}، سُددت بالكامل', { date: day(last.date) }) : tr('سُددت بالكامل');
   else if (partly) {
     // The receipts alone: credit notes also lower what is open.
     const got = sum(journey.receipts.map((r) => r.amount));
-    note = `حُصّل ${money(got)} من ${money(invoice.total)}`;
+    note = tr('حُصّل {amount} من {amount2}', { amount: money(got), amount2: money(invoice.total) });
   } else {
     const late = posted && daysLate(invoice.dueDate, today) > 0;
-    note = `${late ? 'كان موعده' : 'موعده'} ${day(invoice.dueDate)}`;
+    note = `${late ? tr('كان موعده') : tr('موعده')} ${day(invoice.dueDate)}`;
   }
   steps.push({
     key: 'collect',
-    label: 'تحصيل',
-    short: 'تحصيل',
+    label: tr('تحصيل'),
+    short: tr('تحصيل'),
     state: paid ? 'done' : partly ? 'current' : 'todo',
     note,
     href: null,
     receipts: journey.receipts.map((r) => ({
       id: r.id,
       number: r.number,
-      text: `${day(r.date)}، ${money(r.amount)}`,
+      text: tr('{date}، {amount}', { date: day(r.date), amount: money(r.amount) }),
       href: opens.receipts ? `/sales/receipts/${r.id}` : null,
     })),
   });

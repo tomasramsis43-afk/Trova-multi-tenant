@@ -104,7 +104,7 @@ export function ItemSelect({
       value={value}
       onChange={(e) => onChange(e.target.value)}
     >
-      <option value="">اختر صنفًا</option>
+      <option value="">{tr('اختر صنفًا')}</option>
       {value && !choices.some((i) => i.id === value) ? (
         <option value={value}>{value.slice(0, 8)}</option>
       ) : null}
@@ -200,8 +200,8 @@ export function ItemFinder({
         <input
           className="t-input"
           style={{ flex: 1, minWidth: 200 }}
-          aria-label="بحث بالاسم أو الرمز أو الباركود"
-          placeholder="امسح الباركود أو اكتب اسم الصنف ثم Enter"
+          aria-label={tr('بحث بالاسم أو الرمز أو الباركود')}
+          placeholder={tr('امسح الباركود أو اكتب اسم الصنف ثم Enter')}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
@@ -212,13 +212,13 @@ export function ItemFinder({
           }}
         />
         <button type="button" className="t-btn t-btn-secondary" onClick={() => void run()}>
-          إضافة
+          {tr('إضافة')}
         </button>
       </div>
       {error ? <span className="t-error">{error}</span> : null}
       {hits ? (
         hits.length === 0 ? (
-          <span className="t-muted">لا يوجد صنف مطابق</span>
+          <span className="t-muted">{tr('لا يوجد صنف مطابق')}</span>
         ) : (
           <div className="t-row" style={{ flexWrap: 'wrap' }}>
             {hits.map((i) => (
@@ -262,7 +262,7 @@ export function Confirm({
       footer={
         <>
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-            تراجع
+            {tr('تراجع')}
           </button>
           <button
             type="button"
