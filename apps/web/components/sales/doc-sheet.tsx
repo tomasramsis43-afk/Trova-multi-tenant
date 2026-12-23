@@ -36,6 +36,8 @@ export function DocSheet({
   const customers = useSearchList<Customer>(CUSTOMERS);
   const items = useSearchList<Item>(ITEMS);
   const c = customers.byId.get(customerId);
+  const inBase = (l: DocLine) =>
+    `= ${qtyText(l.qty)} ${items.byId.get(l.itemId)?.baseUnit ?? ''}`.trim();
   return (
     <section className="t-panel">
       <div className="t-panel-b t-row" style={{ alignItems: 'flex-start', gap: 32 }}>
@@ -78,8 +80,11 @@ export function DocSheet({
                   {l.description ?? itemLabel(items.byId.get(l.itemId))}
                   {l.lotCode ? <span className="t-sub t-num">{l.lotCode}</span> : null}
                 </td>
-                <td className="n t-num">{qtyText(l.qty)}</td>
-                <td className="n t-num">{money(l.unitPrice)}</td>
+                <td className="n t-num">
+                  {l.pack ? `${qtyText(l.pack.qty)} ${l.pack.unit}` : qtyText(l.qty)}
+                  {l.pack ? <span className="t-sub">{inBase(l)}</span> : null}
+                </td>
+                <td className="n t-num">{money(l.pack?.unitPrice ?? l.unitPrice)}</td>
                 <td className="n t-num">{isZero(l.discount) ? '' : money(l.discount)}</td>
                 <td className="n t-num">{money(l.net)}</td>
                 <td className="n t-num">
@@ -120,8 +125,9 @@ export function DocSheet({
         lines={lines.map((l) => ({
           key: l.lineNo,
           name: l.description ?? itemLabel(items.byId.get(l.itemId)),
-          qty: l.qty,
-          unitPrice: l.unitPrice,
+          qty: l.pack?.qty ?? l.qty,
+          unitPrice: l.pack?.unitPrice ?? l.unitPrice,
+          ...(l.pack ? { unit: l.pack.unit, inBase: inBase(l) } : {}),
           discount: l.discount,
           net: l.net,
           tax: l.tax,

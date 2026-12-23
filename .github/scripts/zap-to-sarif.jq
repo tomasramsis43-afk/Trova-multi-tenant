@@ -9,6 +9,7 @@ def severity: {"3": "8.0", "2": "5.0", "1": "3.0"}[.] // "0.1";
   "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
   version: "2.1.0",
   runs: [{
+    automationDetails: {id: "zap/"},
     tool: {driver: {
       name: "OWASP ZAP",
       rules: map(.[0] | {

@@ -13,6 +13,7 @@ import {
   errorText,
   loadAccounts,
   money,
+  PackQty,
   useLoad,
 } from '../../../../components/purchases/common';
 import { ProjectLink } from '../../../../components/projects/project-select';
@@ -347,6 +348,7 @@ function InvoiceView({
   const [error, setError] = useState<string | null>(null);
   const d = doc.data;
   const itemName = new Map(items.data?.map((i) => [i.id, `${i.sku} ${i.nameAr}`]));
+  const baseUnit = new Map(items.data?.map((i) => [i.id, i.baseUnit]));
 
   async function run(action: 'post' | 'delete') {
     setBusy(true);
@@ -460,8 +462,10 @@ function InvoiceView({
                       {l.description ? <span className="t-sub">{l.description}</span> : null}
                       {l.lotCode ? <span className="t-sub t-num">{l.lotCode}</span> : null}
                     </td>
-                    <td className="n t-num">{l.qty}</td>
-                    <td className="n t-num">{l.unitPrice}</td>
+                    <td className="n t-num">
+                      <PackQty qty={l.qty} pack={l.pack} baseUnit={baseUnit.get(l.itemId)} />
+                    </td>
+                    <td className="n t-num">{l.pack?.unitPrice ?? l.unitPrice}</td>
                     <td className="n t-num">{money(l.discount, currency)}</td>
                     <td className="n t-num">{money(l.net, currency)}</td>
                     <td className="n t-num">{money(l.tax, currency)}</td>
@@ -492,6 +496,7 @@ function InvoiceView({
           lines={d.lines.map((l) => ({
             ...l,
             name: l.description ?? itemName.get(l.itemId) ?? l.itemId,
+            baseUnit: baseUnit.get(l.itemId),
           }))}
           totals={d}
           notes={[`رقم فاتورة المورد: ${d.supplierRef}`, d.memo]}

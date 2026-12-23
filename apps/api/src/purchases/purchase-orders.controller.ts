@@ -27,10 +27,10 @@ import {
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { projectRef, requireProjectAccess } from '../projects/project-link.js';
+import { packOf } from '../inventory/pack.js';
+import { PurchaseOrderLineBody } from './line-body.js';
 import { orderProgress } from './order-matching.js';
 import { PurchaseOrderService, type PurchaseOrderInput } from './purchase-order.service.js';
-
-const price = z.string().regex(/^\d{1,12}(\.\d{1,6})?$/);
 
 const OrderBody = z.strictObject({
   supplierId: z.string().uuid(),
@@ -39,19 +39,7 @@ const OrderBody = z.strictObject({
   expectedDate: DateOnly.optional(),
   memo: z.string().trim().max(500).optional(),
   projectId: z.string().uuid().nullable().optional(),
-  lines: z
-    .array(
-      z.strictObject({
-        itemId: z.string().uuid(),
-        description: z.string().trim().min(1).max(500).optional(),
-        qty: z.string().regex(/^\d{1,12}(\.\d{1,4})?$/),
-        unitPrice: price,
-        discount: price.optional(),
-        taxCodeId: z.string().uuid(),
-      }),
-    )
-    .min(1)
-    .max(500),
+  lines: z.array(PurchaseOrderLineBody).min(1).max(500),
 });
 
 const ListQuery = z.strictObject({
@@ -174,7 +162,7 @@ export class PurchaseOrdersController {
         (
           await tx.item.findMany({
             where: { id: { in: d.lines.map((l) => l.itemId) } },
-            select: { id: true, sku: true, nameAr: true, tracking: true },
+            select: { id: true, sku: true, nameAr: true, tracking: true, baseUnit: true },
           })
         ).map((i) => [i.id, i]),
       );
@@ -201,10 +189,12 @@ export class PurchaseOrdersController {
           sku: items.get(l.itemId)!.sku,
           itemName: items.get(l.itemId)!.nameAr,
           tracking: items.get(l.itemId)!.tracking,
+          baseUnit: items.get(l.itemId)!.baseUnit,
           isStocked: l.isStocked,
           description: l.description,
           qty: l.qty.toFixed(),
           unitPrice: l.unitPrice.toFixed(),
+          pack: packOf(l),
           discount: l.discount.toFixed(),
           taxCodeId: l.taxCodeId,
           taxRate: l.taxRate.toFixed(),

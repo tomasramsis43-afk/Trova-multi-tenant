@@ -484,6 +484,33 @@ describe('issuing to ETA', () => {
     expect(sumsWrong(credit!.doc)).toEqual([]);
   });
 
+  it('a line sold by the carton reaches ETA with exactly the invoice net', async () => {
+    const c = await live();
+    await send(c.s, 'put', `/v1/inventory/items/${c.itemId}/units`, {
+      units: [{ unit: 'كرتونة', factor: '7' }],
+    }).expect(200);
+    const pack = { unit: 'كرتونة', factor: '7', qty: '3', unitPrice: '100' };
+    const id = await c.invoice(c.business, {
+      qty: undefined,
+      unitPrice: undefined,
+      discount: '10.01',
+      pack,
+    });
+    const note = await c.note(id, '1');
+    await work(8);
+    expect(await c.eInvoice(note, 'credit-notes')).toMatchObject({ status: 'valid' });
+    const [invoice, credit] = eta.received;
+    const book = async (kind: string, doc: string) =>
+      Number((await get(c.s, `/v1/sales/${kind}/${doc}`).expect(200)).body.netTotal);
+    // 3 x 100 less 10.01.
+    expect(invoice!.doc.netAmount).toBe(289.99);
+    expect(invoice!.doc.netAmount).toBe(await book('invoices', id));
+    expect(credit!.doc.netAmount).toBe(await book('credit-notes', note));
+    expect(invoice!.doc.invoiceLines[0]).toMatchObject({ quantity: 21 });
+    expect(sumsWrong(invoice!.doc)).toEqual([]);
+    expect(sumsWrong(credit!.doc)).toEqual([]);
+  });
+
   it('does not send a credit note for an invoice ETA never got', async () => {
     const c = await live();
     await turn(c.s, false, true).expect(200);

@@ -16,6 +16,7 @@ import {
   money,
   useLoad,
 } from '../../../../components/purchases/common';
+import { packHint } from '../../../../components/sales/common';
 import type {
   Order,
   OrderLine,
@@ -360,6 +361,7 @@ function ReceiptEditor({
                       <tr key={e.key}>
                         <td>
                           {l.sku} {l.itemName}
+                          {packHint(l.pack, l)}
                         </td>
                         <td className="n t-num">{left(l)}</td>
                         <td>
@@ -603,6 +605,7 @@ function ReceiptView({
                   <tr key={l.id}>
                     <td>
                       {l.sku} {l.itemName}
+                      {packHint(l.pack, l)}
                     </td>
                     <td className="t-num">{l.lotCode}</td>
                     <td className="n t-num">{l.qty}</td>

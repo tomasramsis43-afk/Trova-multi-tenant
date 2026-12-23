@@ -3,6 +3,7 @@ import { etaProblems } from '../src/e-invoicing/eta/client.js';
 import {
   discountShare,
   etaDocument,
+  packPricing,
   vatSubtype,
   type EtaDraft,
 } from '../src/e-invoicing/eta/document.js';
@@ -107,6 +108,25 @@ describe('reading their errors', () => {
     ).toEqual([{ code: 'ETA', message: 'y - z' }]);
     for (const odd of [null, undefined, 'text', [], {}, { details: 'no' }]) {
       expect(etaProblems(odd)).toEqual([]);
+    }
+  });
+});
+
+describe('a line sold by the pack', () => {
+  it('sends the book net, whatever the factor', () => {
+    for (const [qty, price, factor, net] of [
+      ['21', '100', '7', '289.99'],
+      ['24', '100', '12', '200.00'],
+      ['1', '100', '12', '8.33'],
+      ['3000000', '0.01', '3', '10000.00'],
+      ['12', '10.005', '12', '10.01'],
+      ['24', '100', '12', '0.00'],
+    ] as const) {
+      const sent = packPricing(qty, price, factor, net);
+      const doc = etaDocument(draft([{ ...line, qty, ...sent }])) as unknown as SentDocument;
+      expect(doc.netAmount).toBe(Number(net));
+      expect(doc.invoiceLines[0]!.discount.amount).toBeGreaterThanOrEqual(0);
+      expect(sumsWrong(doc)).toEqual([]);
     }
   });
 });

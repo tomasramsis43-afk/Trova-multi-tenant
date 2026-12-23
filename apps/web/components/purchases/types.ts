@@ -22,7 +22,15 @@ export interface InvoiceRow {
   supplierId: string;
   total: string;
 }
+/** Typed in another unit; qty and unitPrice stay in the base unit. */
+export interface Pack {
+  unit: string;
+  factor: string;
+  qty: string;
+  unitPrice: string;
+}
 export interface InvoiceLine {
+  pack?: Pack | null;
   lineNo: number;
   itemId: string;
   description: string | null;
@@ -57,6 +65,9 @@ export interface Item {
   nameAr: string;
   tracking: 'none' | 'batch' | 'serial';
   isActive: boolean;
+  baseUnit?: string;
+  /** Other units it is bought in. Missing on a server that has not been redeployed yet. */
+  units?: { unit: string; factor: string }[];
 }
 export interface Named {
   id: string;
@@ -129,6 +140,8 @@ export interface OrderLine {
   sku: string;
   itemName: string;
   tracking: Item['tracking'];
+  baseUnit?: string;
+  pack?: Pack | null;
   isStocked: boolean;
   description: string | null;
   qty: string;
@@ -174,6 +187,7 @@ export interface Billable {
     description: string | null;
     qty: string;
     unitPrice: string;
+    pack?: Pack | null;
     discount: string;
     taxCodeId: string;
   }[];
@@ -200,6 +214,8 @@ export interface Receipt extends ReceiptRow {
     itemId: string;
     sku: string;
     itemName: string;
+    baseUnit?: string;
+    pack?: Pack | null;
     qty: string;
     value: string;
     lotCode: string | null;
