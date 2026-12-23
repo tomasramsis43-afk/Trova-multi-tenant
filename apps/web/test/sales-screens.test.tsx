@@ -7,6 +7,7 @@ const nav = vi.hoisted(() => ({
   params: new URLSearchParams(),
   id: 'x1',
 }));
+import { priceRows } from '../lib/import/price-rows';
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: nav.replace, push: nav.push }),
   usePathname: () => '/sales',
@@ -491,5 +492,16 @@ describe('receipts', () => {
       date: '2026-12-02',
       reason: 'شيك مرتجع',
     });
+  });
+});
+
+describe('a sheet of prices', () => {
+  const rows = (csv: string) => priceRows(new TextEncoder().encode(csv));
+  it('skips a heading, refuses an empty price and keeps six decimals', () => {
+    expect(rows('الرمز,السعر\nA,86.956521739130437\n')).toEqual([
+      { row: 2, sku: 'A', unitPrice: '86.956522' },
+    ]);
+    expect(() => rows('A,\n')).toThrow();
+    expect(() => rows('A,"1,250.00"\nB,2\n')).toThrow();
   });
 });

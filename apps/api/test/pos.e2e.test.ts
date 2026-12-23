@@ -371,6 +371,33 @@ describe('point of sale', () => {
     expect(closed.body).toEqual({ expected: '442', counted: '440', difference: '-2' });
   });
 
+  it('sells at the price list of the till cash customer', async () => {
+    const t = await till();
+    await sql(
+      t.o.companyId,
+      `UPDATE items SET sale_price = 20, sale_tax_code_id = '${t.tax}' WHERE id = '${t.itemA}'`,
+    );
+    const price = async () =>
+      (
+        (await get(t.s, `/v1/pos/catalog?deviceId=${t.device}`).expect(200)).body as {
+          id: string;
+          unitPrice: string;
+        }[]
+      ).find((i) => i.id === t.itemA)!.unitPrice;
+    expect(await price()).toBe('20');
+    const list = (await send(t.s, 'post', '/v1/sales/price-lists', { name: 'كاشير' }).expect(201))
+      .body.id as string;
+    await send(t.s, 'put', `/v1/sales/price-lists/${list}/items/${t.itemA}`, {
+      unitPrice: '3.25',
+    }).expect(200);
+    await sql(
+      t.o.companyId,
+      `UPDATE customers SET price_list_id = '${list}'
+        WHERE id = (SELECT customer_id FROM pos_devices WHERE id = '${t.device}')`,
+    );
+    expect(await price()).toBe('3.25');
+  });
+
   it('counts cash moved in and out of the drawer, once each', async () => {
     const t = await till();
     // A cash move is dated today by the company's clock: stretch the first period back to it.

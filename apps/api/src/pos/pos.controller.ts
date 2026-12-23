@@ -28,6 +28,7 @@ import {
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { tillPrices } from '../sales/list-prices.js';
 import { SettlementService } from '../restaurant/settlement.service.js';
 import { eInvoicingState } from '../e-invoicing/queue.js';
 import { checkMoneyAccount } from './pos-settings.controller.js';
@@ -201,6 +202,8 @@ export class PosController {
       // version still open in a browser: it would sell tracked items without saying which.
       const device = q.deviceId ? await this.device(tx, q.deviceId) : null;
       const lots = device ? await this.pos.sellableLots(tx, device.warehouseId) : null;
+      // The till sells at the price list of its cash customer, when that customer has one.
+      const listed = device ? await tillPrices(tx, device.customerId) : new Map<string, string>();
       const items = await tx.item.findMany({
         where: {
           isActive: true,
@@ -224,7 +227,7 @@ export class PosController {
       return items.map(({ salePrice, saleTaxCode, ...item }) => ({
         ...item,
         ...(lots && item.tracking !== 'none' ? { lots: lots.get(item.id) ?? [] } : {}),
-        unitPrice: salePrice!.toFixed(),
+        unitPrice: listed.get(item.id) ?? salePrice!.toFixed(),
         taxCodeId: saleTaxCode!.id,
         taxRate: saleTaxCode!.rate.toFixed(),
       }));
