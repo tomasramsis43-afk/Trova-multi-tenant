@@ -31,6 +31,8 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { expectLeadFor } from '../crm/quote-link.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { projectRef, requireProjectAccess } from '../projects/project-link.js';
+import { withPack } from '../inventory/pack.js';
+import { SalesLineBody } from './line-body.js';
 import { invoicedByLine } from './order-remaining.js';
 import { SalesOrderService, type OrderInput, type OrderKind } from './sales-order.service.js';
 
@@ -41,23 +43,7 @@ const OrderBody = z.strictObject({
   validUntil: DateOnly.optional(),
   memo: z.string().trim().max(500).optional(),
   projectId: z.string().uuid().nullable().optional(),
-  lines: z
-    .array(
-      z.strictObject({
-        itemId: z.string().uuid(),
-        description: z.string().trim().min(1).max(500).optional(),
-        qty: z.string().regex(/^\d{1,12}(\.\d{1,4})?$/),
-        unitPrice: z.string().regex(/^\d{1,12}(\.\d{1,6})?$/),
-        discount: z
-          .string()
-          .regex(/^\d{1,12}(\.\d{1,6})?$/)
-          .optional(),
-        taxCodeId: z.string().uuid(),
-        lotCode: z.string().trim().min(1).max(80).optional(),
-      }),
-    )
-    .min(1)
-    .max(500),
+  lines: z.array(SalesLineBody).min(1).max(500),
 });
 /** Only a new quote names its opportunity; editing the draft leaves the link as it is. */
 const CreateBody = OrderBody.extend({ leadId: z.string().uuid().optional() });
@@ -174,7 +160,7 @@ function controllerFor(path: string, kind: OrderKind): Type<unknown> {
         taxTotal: d.taxTotal.toFixed(),
         total: d.total.toFixed(),
         lines: d.lines.map(({ tenantId: _x, orderId: _o, id: _i, ...l }) => ({
-          ...l,
+          ...withPack(l),
           qty: l.qty.toFixed(),
           invoicedQty: billed.invoiced.get(l.lineNo) ?? '0',
           unitPrice: l.unitPrice.toFixed(),

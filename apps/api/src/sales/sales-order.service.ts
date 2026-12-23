@@ -10,6 +10,7 @@ import { compare, div, isZero, mul, roundToCurrency, sub } from '@trova/money';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
 import { winLead } from '../crm/quote-link.js';
+import { packOf, packsOn, packsOf } from '../inventory/pack.js';
 import type { StockCtx } from '../inventory/stock.service.js';
 import { checkProject } from '../projects/project-link.js';
 import { invoicedByLine } from './order-remaining.js';
@@ -82,7 +83,10 @@ export class SalesOrderService implements OnModuleInit {
       customerId: input.customerId,
       was: old.projectId,
     });
-    const { header, lines } = await this.build(tx, ctx.tenantId, input);
+    const { header, lines } = await this.build(tx, ctx.tenantId, {
+      ...input,
+      keptPacks: packsOn(old.lines),
+    });
     await tx.salesOrder.update({ where: { id }, data: header, select: { id: true } });
     await tx.salesOrderLine.deleteMany({ where: { orderId: id } });
     await tx.salesOrderLine.createMany({
@@ -195,10 +199,20 @@ export class SalesOrderService implements OnModuleInit {
         const down = roundToCurrency(share, baseCurrency, 'down');
         if (compare(down, left) < 0) discount = down;
       }
+      // A part that is a whole number of packs stays in packs; any other goes in the base unit.
+      const pack = packOf(l);
+      const packs = pack && packsOf(qty, pack.factor);
+      const price = packs ? pack!.unitPrice : l.unitPrice.toFixed();
       // Never more than this part is worth, if an earlier invoice carried less than its share.
-      const worth = roundToCurrency(mul(qty, l.unitPrice.toFixed()), baseCurrency, 'down');
+      const worth = roundToCurrency(mul(packs ?? qty, price), baseCurrency, 'down');
       if (compare(discount, worth) > 0) discount = worth;
-      return [{ ...input.lines[i]!, qty, discount }];
+      const { itemId, description, taxCodeId, lotCode } = input.lines[i]!;
+      const line = { itemId, description, taxCodeId, lotCode, discount };
+      return [
+        packs
+          ? { ...line, pack: { ...pack!, qty: packs } }
+          : { ...line, qty, unitPrice: l.unitPrice.toFixed() },
+      ];
     });
     const invoice = await this.invoices.createDraft(
       tx,
@@ -250,15 +264,18 @@ export class SalesOrderService implements OnModuleInit {
       date,
       memo: doc.memo ?? undefined,
       projectId: doc.projectId,
-      lines: doc.lines.map((l) => ({
-        itemId: l.itemId,
-        description: l.description ?? undefined,
-        qty: l.qty.toFixed(),
-        unitPrice: l.unitPrice.toFixed(),
-        discount: l.discount.toFixed(),
-        taxCodeId: l.taxCodeId,
-        lotCode: l.lotCode ?? undefined,
-      })),
+      fromDocument: true,
+      lines: doc.lines.map((l) => {
+        const pack = packOf(l);
+        return {
+          itemId: l.itemId,
+          description: l.description ?? undefined,
+          ...(pack ? { pack } : { qty: l.qty.toFixed(), unitPrice: l.unitPrice.toFixed() }),
+          discount: l.discount.toFixed(),
+          taxCodeId: l.taxCodeId,
+          lotCode: l.lotCode ?? undefined,
+        };
+      }),
     };
   }
 

@@ -1,4 +1,4 @@
-import { add, div, mul, round, sub } from '@trova/money';
+import { add, compare, div, mul, round, sub } from '@trova/money';
 
 /**
  * An invoice or credit note in the format of the Egyptian Tax Authority.
@@ -117,6 +117,29 @@ function lineOf(l: EtaLine) {
 /** The share of a sold line's discount that belongs to the returned quantity. */
 export function discountShare(discount: string, sold: string, returned: string): string {
   return div(mul(discount, returned), sold, SCALE);
+}
+
+/**
+ * A line sold by the pack. Its base price is rounded to six decimals, so quantity times that
+ * price can miss the book net. The price sent comes from the pack price, rounded up and never
+ * under the net, and the discount closes the gap: ETA's net is exactly the invoice's.
+ */
+export function packPricing(
+  qty: string,
+  packPrice: string,
+  packFactor: string,
+  net: string,
+): { unitPrice: string; discount: string } {
+  // Both sides times the factor, so there is one division and one rounding.
+  const gross = mul(qty, packPrice);
+  const floor = mul(net, packFactor);
+  const unitPrice = div(
+    compare(gross, floor) > 0 ? gross : floor,
+    mul(qty, packFactor),
+    SCALE,
+    'up',
+  );
+  return { unitPrice, discount: sub(fixed(mul(qty, unitPrice)), net) };
 }
 
 export function etaDocument(d: EtaDraft): Record<string, unknown> {

@@ -1,15 +1,17 @@
 'use client';
 
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { add, compare, div, mul, roundToCurrency, sub } from '@trova/money';
+import { add, compare, div, mul, round, roundToCurrency, sub } from '@trova/money';
 import { Alert, Field, SelectField } from '../ui';
 import { api } from '../../lib/api';
 import { today } from '../../lib/ledger';
+import { PURCHASES_ERRORS } from '../../lib/messages/purchases';
 import { useSession } from '../../lib/session';
+import { qtyText } from '../sales/common';
 import { canPickProject, type ProjectRef } from '../projects/data';
 import { ProjectSelect } from '../projects/project-select';
 import { Pending, errorText, grid, isPrice, isQty, money, useLoad } from './common';
-import type { Billable, Invoice, Item, Named, Order, Supplier, TaxCode } from './types';
+import type { Billable, Invoice, Item, Named, Order, Pack, Supplier, TaxCode } from './types';
 
 interface Line {
   key: number;
@@ -21,6 +23,11 @@ interface Line {
   taxCodeId: string;
   lotCode: string;
   expiryDate: string;
+  /** Another unit of the item; empty for the base unit. qty and unitPrice are in this unit. */
+  unit: string;
+  factor: string;
+  /** The price came from a saved document: it is converted when the unit is changed. */
+  saved?: { unitPrice: string; factor: string };
   /** Set when the line bills an order: its item is fixed. */
   orderLineId: string | null;
   receiptLineId: string | null;
@@ -38,10 +45,32 @@ const blank = (): Line => ({
   taxCodeId: '',
   lotCode: '',
   expiryDate: '',
+  unit: '',
+  factor: '',
   orderLineId: null,
   receiptLineId: null,
   itemLabel: '',
 });
+
+/** A saved or billable line as the editor holds it: in the pack it was written in, if any. */
+function typed(l: { qty: string; unitPrice: string; pack?: Pack | null }) {
+  return {
+    qty: l.pack?.qty ?? l.qty,
+    unitPrice: l.pack?.unitPrice ?? l.unitPrice,
+    unit: l.pack?.unit ?? '',
+    factor: l.pack?.factor ?? '',
+    saved: { unitPrice: l.pack?.unitPrice ?? l.unitPrice, factor: l.pack?.factor ?? '' },
+  };
+}
+
+/** The server takes a base quantity of at most four decimals, and never rounds it. */
+const exactInBase = (l: Line) => {
+  const qty = l.qty.trim();
+  if (!l.factor || !isQty(qty)) return true;
+  return compare(round(mul(qty, l.factor), 4), mul(qty, l.factor)) === 0;
+};
+
+const unitKey = (unit: string, factor: string) => (unit ? `${factor}|${unit}` : '');
 
 /** The same steps and rounding as the server (purchase-invoice.service build). */
 export function lineAmounts(
@@ -132,8 +161,7 @@ export function InvoiceEditor({
         ...blank(),
         itemId: l.itemId,
         description: l.description ?? '',
-        qty: l.qty,
-        unitPrice: l.unitPrice,
+        ...typed(l),
         discount: compare(l.discount, '0') > 0 ? l.discount : '',
         taxCodeId: l.taxCodeId,
         lotCode: l.lotCode ?? '',
@@ -147,8 +175,7 @@ export function InvoiceEditor({
           ...blank(),
           itemId: l.itemId,
           description: l.description ?? '',
-          qty: l.qty,
-          unitPrice: l.unitPrice,
+          ...typed(l),
           discount: compare(l.discount, '0') > 0 ? l.discount : '',
           taxCodeId: l.taxCodeId,
           ...('lotCode' in l
@@ -183,6 +210,7 @@ export function InvoiceEditor({
   const netTotal = add('0', ...amounts.map((a) => a?.net ?? '0'));
   const taxTotal = add('0', ...amounts.map((a) => a?.tax ?? '0'));
   const total = add(netTotal, taxTotal);
+  const exact = lines.every(exactInBase);
   const valid =
     !!supplierId &&
     (ordering || !!supplierRef.trim()) &&
@@ -190,7 +218,27 @@ export function InvoiceEditor({
     !!date &&
     lines.length > 0 &&
     lines.every((l, i) => l.itemId && l.taxCodeId && amounts[i]) &&
-    compare(total, '0') > 0;
+    compare(total, '0') > 0 &&
+    exact;
+
+  /** A saved price follows the unit; one typed now stays as typed. */
+  function pickUnit(l: Line, key: string) {
+    const cut = key.indexOf('|');
+    const unit = cut < 0 ? '' : key.slice(cut + 1);
+    const factor = cut < 0 ? '' : key.slice(0, cut);
+    update(l.key, {
+      unit,
+      factor,
+      // Always from the saved price: converting a rounded one again would drift.
+      ...(l.saved
+        ? {
+            unitPrice: qtyText(
+              div(mul(l.saved.unitPrice, factor || '1'), l.saved.factor || '1', 6),
+            ),
+          }
+        : {}),
+    });
+  }
 
   async function search(q: string) {
     if (!q.trim()) return;
@@ -222,8 +270,16 @@ export function InvoiceEditor({
         return {
           itemId: l.itemId,
           description: l.description.trim() || undefined,
-          qty: l.qty.trim(),
-          unitPrice: l.unitPrice.trim(),
+          ...(l.unit
+            ? {
+                pack: {
+                  unit: l.unit,
+                  factor: l.factor,
+                  qty: l.qty.trim(),
+                  unitPrice: l.unitPrice.trim(),
+                },
+              }
+            : { qty: l.qty.trim(), unitPrice: l.unitPrice.trim() }),
           discount: l.discount.trim() || undefined,
           taxCodeId: l.taxCodeId,
           lotCode: tracked ? l.lotCode.trim() || undefined : undefined,
@@ -358,8 +414,12 @@ export function InvoiceEditor({
             <tbody>
               {lines.map((l, i) => {
                 const n = i + 1;
-                const tracking = items.get(l.itemId)?.tracking;
+                const item = items.get(l.itemId);
+                const tracking = item?.tracking;
                 const amount = amounts[i];
+                const units = item && tracking !== 'serial' ? (item.units ?? []) : [];
+                const options = units.map((u) => unitKey(u.unit, u.factor));
+                const chosen = unitKey(l.unit, l.factor);
                 return (
                   <tr key={l.key}>
                     <td>
@@ -368,7 +428,16 @@ export function InvoiceEditor({
                         aria-label={`الصنف، السطر ${n}`}
                         value={l.itemId}
                         disabled={!!l.orderLineId}
-                        onChange={(e) => update(l.key, { itemId: e.target.value })}
+                        onChange={(e) =>
+                          // The unit and a saved price belonged to the item before.
+                          update(l.key, {
+                            itemId: e.target.value,
+                            unit: '',
+                            factor: '',
+                            saved: undefined,
+                            ...(l.unit ? { unitPrice: '' } : {}),
+                          })
+                        }
                       >
                         <option value="">اختر صنفًا</option>
                         {l.itemId && !items.has(l.itemId) ? (
@@ -422,14 +491,44 @@ export function InvoiceEditor({
                       ] as const
                     ).map(([field, text]) => (
                       <td key={field}>
-                        <input
-                          className="t-input t-num"
-                          inputMode="decimal"
-                          dir="ltr"
-                          aria-label={`${text}، السطر ${n}`}
-                          value={l[field]}
-                          onChange={(e) => update(l.key, { [field]: e.target.value })}
-                        />
+                        <div className={field === 'qty' ? 't-row' : undefined}>
+                          <input
+                            className="t-input t-num"
+                            inputMode="decimal"
+                            dir="ltr"
+                            aria-label={`${text}، السطر ${n}`}
+                            value={l[field]}
+                            onChange={(e) =>
+                              update(l.key, {
+                                [field]: e.target.value,
+                                ...(field === 'unitPrice' ? { saved: undefined } : {}),
+                              })
+                            }
+                          />
+                          {field === 'qty' && (units.length || l.unit) ? (
+                            <select
+                              className="t-select"
+                              aria-label={`الوحدة، السطر ${n}`}
+                              // An ordered or received quantity is in that document's unit.
+                              disabled={!!(l.orderLineId || l.receiptLineId)}
+                              value={chosen}
+                              onChange={(e) => pickUnit(l, e.target.value)}
+                            >
+                              <option value="">{item?.baseUnit ?? 'الوحدة الأساسية'}</option>
+                              {/* A saved line keeps its factor, also after the item's changed. */}
+                              {chosen && !options.includes(chosen) ? (
+                                <option value={chosen}>
+                                  {l.unit} ({l.factor})
+                                </option>
+                              ) : null}
+                              {units.map((u) => (
+                                <option key={u.unit} value={unitKey(u.unit, u.factor)}>
+                                  {u.unit} ({u.factor})
+                                </option>
+                              ))}
+                            </select>
+                          ) : null}
+                        </div>
                       </td>
                     ))}
                     <td>
@@ -477,6 +576,7 @@ export function InvoiceEditor({
           >
             إضافة سطر
           </button>
+          {exact ? null : <Alert tone="bad" title={PURCHASES_ERRORS.UNIT_QTY_INEXACT!} />}
           <p role="status">
             الصافي <span className="t-num">{money(netTotal, currency)}</span> · الضريبة{' '}
             <span className="t-num">{money(taxTotal, currency)}</span> · الإجمالي{' '}

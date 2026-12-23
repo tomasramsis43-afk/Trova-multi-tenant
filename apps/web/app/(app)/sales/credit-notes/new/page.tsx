@@ -9,6 +9,7 @@ import {
   fieldGrid,
   latin,
   Messages,
+  packHint,
   qtyText,
   useAction,
   useLoad,
@@ -186,7 +187,10 @@ function NoteForm({
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.line.lineNo}>
-                      <td>{r.line.description ?? itemLabel(items.byId.get(r.line.itemId))}</td>
+                      <td>
+                        {r.line.description ?? itemLabel(items.byId.get(r.line.itemId))}
+                        {packHint(r.line.pack, items.byId.get(r.line.itemId))}
+                      </td>
                       <td className="n t-num">{qtyText(r.line.qty)}</td>
                       <td className="n t-num">{qtyText(r.before)}</td>
                       <td>

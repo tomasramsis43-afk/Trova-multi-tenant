@@ -10,6 +10,7 @@ import { add, compare, div, isZero, mul, roundToCurrency, sub } from '@trova/mon
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
+import { checkPacks, packColumns, packsOn, packToBase, type Pack } from '../inventory/pack.js';
 import { StockService, type StockCtx } from '../inventory/stock.service.js';
 import { checkProject, tagProject } from '../projects/project-link.js';
 import { controlAccount, costAdjustmentLines, nextSalesNumber } from '../sales/posting.js';
@@ -17,13 +18,9 @@ import { matchOrder } from './order-matching.js';
 
 export const PURCHASE_DOC = 'purchases.invoice';
 
-export interface PurchaseLineInput {
+export type PurchaseLineInput = {
   itemId: string;
   description?: string;
-  /** Base unit. */
-  qty: string;
-  /** Before tax. */
-  unitPrice: string;
   /** Amount off the whole line, before tax. */
   discount?: string;
   taxCodeId: string;
@@ -33,7 +30,17 @@ export interface PurchaseLineInput {
   receiptLineId?: string;
   /** Bills an order line that is never received, such as a service. */
   orderLineId?: string;
-}
+} & (
+  | {
+      /** Base unit. */
+      qty: string;
+      /** Before tax. */
+      unitPrice: string;
+      pack?: undefined;
+    }
+  /** Typed in one of the item's other units; the base numbers are worked out from it. */
+  | { pack: Pack; qty?: undefined; unitPrice?: undefined }
+);
 
 export interface PurchaseInput {
   supplierId: string;
@@ -46,6 +53,11 @@ export interface PurchaseInput {
   /** Left out: taken from the order on create, kept as it is on replace. */
   projectId?: string | null;
   lines: PurchaseLineInput[];
+  /**
+   * The units the saved documents behind this one already carry (the draft being saved over,
+   * the order being billed). The API never accepts this from a client.
+   */
+  keptPacks?: Set<string>;
 }
 
 export type PriceInput = Omit<PurchaseInput, 'supplierRef' | 'orderId'>;
@@ -94,7 +106,12 @@ export class PurchaseInvoiceService implements OnModuleInit {
       : null;
     const projectId = input.projectId === undefined ? order?.projectId : input.projectId;
     await checkProject(tx, projectId, { was: order?.projectId });
-    const { header, lines } = await this.build(tx, ctx.tenantId, { ...input, projectId });
+    const keptPacks = await this.orderPacks(tx, input.orderId);
+    const { header, lines } = await this.build(tx, ctx.tenantId, {
+      ...input,
+      projectId,
+      keptPacks,
+    });
     const doc = await tx.purchaseInvoice.create({
       data: { ...header, tenantId: ctx.tenantId, createdBy: ctx.userId },
       select: { id: true },
@@ -108,7 +125,16 @@ export class PurchaseInvoiceService implements OnModuleInit {
   async replaceDraft(tx: TenantTx, ctx: StockCtx, id: string, input: PurchaseInput): Promise<void> {
     const { projectId: was } = await this.editable(tx, id);
     await checkProject(tx, input.projectId === undefined ? was : input.projectId, { was });
-    const { header, lines } = await this.build(tx, ctx.tenantId, input, id);
+    const keptPacks = new Set([
+      ...(await this.orderPacks(tx, input.orderId)),
+      ...packsOn(
+        await tx.purchaseInvoiceLine.findMany({
+          where: { invoiceId: id },
+          select: { itemId: true, packUnit: true, packFactor: true },
+        }),
+      ),
+    ]);
+    const { header, lines } = await this.build(tx, ctx.tenantId, { ...input, keptPacks }, id);
     await tx.purchaseInvoice.update({ where: { id }, data: header, select: { id: true } });
     await tx.purchaseInvoiceLine.deleteMany({ where: { invoiceId: id } });
     await tx.purchaseInvoiceLine.createMany({
@@ -331,6 +357,17 @@ export class PurchaseInvoiceService implements OnModuleInit {
 
   // ---------- internals ----------
 
+  /** An invoice bills its order in the order's own units, whatever the item says now. */
+  private async orderPacks(tx: TenantTx, orderId: string | undefined): Promise<Set<string>> {
+    if (!orderId) return new Set();
+    return packsOn(
+      await tx.purchaseOrderLine.findMany({
+        where: { orderId },
+        select: { itemId: true, packUnit: true, packFactor: true },
+      }),
+    );
+  }
+
   private async editable(tx: TenantTx, id: string) {
     await tx.$executeRaw`SELECT 1 FROM purchase_invoices WHERE id = ${id}::uuid FOR UPDATE`;
     const doc = await tx.purchaseInvoice.findUnique({
@@ -358,7 +395,21 @@ export class PurchaseInvoiceService implements OnModuleInit {
       select: { id: true },
     });
     if (duplicate) throw new ConflictException({ code: 'SUPPLIER_REF_TAKEN' });
-    const matched = await matchOrder(tx, input, currency, id);
+    // Received and billed quantities are compared in the base unit.
+    const matched = await matchOrder(
+      tx,
+      {
+        ...input,
+        lines: input.lines.map((l, i) => ({
+          itemId: l.itemId,
+          qty: lines[i]!.qty,
+          receiptLineId: l.receiptLineId,
+          orderLineId: l.orderLineId,
+        })),
+      },
+      currency,
+      id,
+    );
     return {
       header: {
         ...header,
@@ -405,12 +456,16 @@ export class PurchaseInvoiceService implements OnModuleInit {
       ).map((t) => [t.id, t.rate.toFixed()]),
     );
 
+    await checkPacks(tx, input.lines, input.keptPacks);
+
     const lines = input.lines.map((l, i) => {
       const rate = taxes.get(l.taxCodeId);
       if (rate === undefined) throw new BadRequestException({ code: 'TAX_CODE_NOT_FOUND' });
       const discount = l.discount ?? '0';
-      const gross = sub(mul(l.qty, l.unitPrice), discount);
-      if (compare(l.qty, '0') <= 0) throw new BadRequestException({ code: 'QTY_INVALID' });
+      const { qty, unitPrice } = l.pack ? packToBase(l.pack) : l;
+      // A pack line is priced from what was typed: the base price is rounded.
+      const gross = sub(mul(l.pack?.qty ?? qty, l.pack?.unitPrice ?? unitPrice), discount);
+      if (compare(qty, '0') <= 0) throw new BadRequestException({ code: 'QTY_INVALID' });
       if (compare(gross, '0') < 0) throw new BadRequestException({ code: 'DISCOUNT_TOO_LARGE' });
       const net = roundToCurrency(gross, tenant.baseCurrency);
       const tax = roundToCurrency(mul(net, div(rate, '100', 5)), tenant.baseCurrency);
@@ -418,8 +473,9 @@ export class PurchaseInvoiceService implements OnModuleInit {
         lineNo: i + 1,
         itemId: l.itemId,
         description: l.description ?? null,
-        qty: l.qty,
-        unitPrice: l.unitPrice,
+        qty,
+        unitPrice,
+        ...packColumns(l.pack),
         discount,
         taxCodeId: l.taxCodeId,
         taxRate: rate,

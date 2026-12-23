@@ -369,6 +369,123 @@ describe('orders', () => {
   });
 });
 
+describe('selling by the carton', () => {
+  const unit = () => screen.getByLabelText<HTMLSelectElement>('الوحدة، السطر 1');
+  const totals = () => screen.getByRole('status', { name: 'الإجماليات' }).textContent;
+  const carton = { ...ITEM, units: [{ unit: 'كرتونة', factor: '12' }] };
+
+  async function open() {
+    replies['GET /v1/inventory/items?limit=200'] = { status: 200, body: [carton] };
+    replies['POST /v1/sales/invoices'] = { status: 201, body: { id: 'x2' } };
+    mount(<NewInvoicePage />);
+    type('العميل', 'c1', (await screen.findByText('فاتورة مبيعات جديدة')).closest('form')!);
+    type('الصنف، السطر 1', 'i1');
+  }
+
+  it('reprices a filled price, keeps a typed one, and sends the pack', async () => {
+    await open();
+    type('الوحدة، السطر 1', '12|كرتونة');
+    expect(price()).toBe('120.6');
+    type('الوحدة، السطر 1', '');
+    expect(price()).toBe('10.05');
+    type('سعر الوحدة، السطر 1', '100');
+    type('الوحدة، السطر 1', '12|كرتونة');
+    expect(price()).toBe('100');
+    type('الكمية، السطر 1', '2');
+    expect(totals()).toContain('230');
+    await waitFor(() => expect(save().disabled).toBe(false));
+    fireEvent.click(save());
+    expect((await sent('POST', '/v1/sales/invoices')).body).toMatchObject({
+      lines: [{ itemId: 'i1', pack: { unit: 'كرتونة', factor: '12', qty: '2', unitPrice: '100' } }],
+    });
+    const body = calls.find((c) => c.method === 'POST')!.body as { lines: object[] };
+    expect(body.lines[0]).not.toHaveProperty('qty');
+  });
+
+  it('starts a new item in the base unit, and hides the unit of a serial item', async () => {
+    await open();
+    type('الوحدة، السطر 1', '12|كرتونة');
+    type('الصنف، السطر 1', '');
+    expect(screen.queryByLabelText('الوحدة، السطر 1')).toBeNull();
+    type('الصنف، السطر 1', 'i1');
+    expect(unit().value).toBe('');
+    cleanup();
+    replies['GET /v1/inventory/items?limit=200'] = {
+      status: 200,
+      body: [{ ...carton, tracking: 'serial' }],
+    };
+    mount(<NewInvoicePage />);
+    await screen.findByText('فاتورة مبيعات جديدة');
+    type('الصنف، السطر 1', 'i1');
+    expect(screen.queryByLabelText('الوحدة، السطر 1')).toBeNull();
+  });
+
+  it('shares a whole discount over the carton numbers', async () => {
+    await open();
+    type('الوحدة، السطر 1', '12|كرتونة');
+    type('سعر الوحدة، السطر 1', '100');
+    const form = save().closest('form')!;
+    fireEvent.change(within(form).getByLabelText('خصم على المستند كله'), {
+      target: { value: '10%' },
+    });
+    await waitFor(() =>
+      expect(
+        screen.getByRole<HTMLButtonElement>('button', { name: 'وزّع على السطور' }).disabled,
+      ).toBe(false),
+    );
+    click('وزّع على السطور');
+    expect(screen.getByLabelText<HTMLInputElement>('خصم، السطر 1').value).toBe('10');
+  });
+
+  it('shows a saved draft in the cartons it was typed in, with its own factor', async () => {
+    replies['GET /v1/inventory/items?limit=200'] = {
+      status: 200,
+      body: [{ ...ITEM, units: [{ unit: 'كرتونة', factor: '10' }] }],
+    };
+    replies['GET /v1/sales/invoices/x1'] = {
+      status: 200,
+      body: {
+        ...INVOICE,
+        lines: [
+          {
+            ...INVOICE.lines[0],
+            qty: '24',
+            unitPrice: '8.333333',
+            pack: { unit: 'كرتونة', factor: '12', qty: '2', unitPrice: '100' },
+          },
+        ],
+      },
+    };
+    nav.params = new URLSearchParams('edit=x1');
+    mount(<NewInvoicePage />);
+    await screen.findByLabelText('الوحدة، السطر 1');
+    expect(unit().value).toBe('12|كرتونة');
+    expect(screen.getByLabelText<HTMLInputElement>('الكمية، السطر 1').value).toBe('2');
+    expect(price()).toBe('100');
+  });
+
+  it('prints the cartons at their price, with the pieces under them', async () => {
+    replies['GET /v1/inventory/items?limit=200'] = { status: 200, body: [carton] };
+    replies['GET /v1/sales/invoices/x1'] = {
+      status: 200,
+      body: {
+        ...INVOICE,
+        lines: [
+          {
+            ...INVOICE.lines[0],
+            qty: '24',
+            unitPrice: '8.333333',
+            pack: { unit: 'كرتونة', factor: '12', qty: '2', unitPrice: '100' },
+          },
+        ],
+      },
+    };
+    mount(<InvoicePage />);
+    expect((await screen.findAllByText('= 24 pc')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/2 كرتونة/).length).toBeGreaterThan(0);
+  });
+});
+
 describe('credit notes', () => {
   it('prices a partial return like the server, counting earlier returns', async () => {
     nav.params = new URLSearchParams('invoice=x1');

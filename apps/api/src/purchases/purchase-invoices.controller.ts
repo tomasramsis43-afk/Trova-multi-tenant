@@ -28,10 +28,9 @@ import {
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { projectRef, requireProjectAccess } from '../projects/project-link.js';
+import { withPack } from '../inventory/pack.js';
+import { PurchaseInvoiceLineBody } from './line-body.js';
 import { PurchaseInvoiceService, type PurchaseInput } from './purchase-invoice.service.js';
-
-const qty = z.string().regex(/^\d{1,12}(\.\d{1,4})?$/);
-const price = z.string().regex(/^\d{1,12}(\.\d{1,6})?$/);
 
 const InvoiceBody = z.strictObject({
   supplierId: z.string().uuid(),
@@ -41,23 +40,7 @@ const InvoiceBody = z.strictObject({
   orderId: z.string().uuid().optional(),
   memo: z.string().trim().max(500).optional(),
   projectId: z.string().uuid().nullable().optional(),
-  lines: z
-    .array(
-      z.strictObject({
-        itemId: z.string().uuid(),
-        description: z.string().trim().min(1).max(500).optional(),
-        qty,
-        unitPrice: price,
-        discount: price.optional(),
-        taxCodeId: z.string().uuid(),
-        lotCode: z.string().trim().min(1).max(80).optional(),
-        expiryDate: DateOnly.optional(),
-        receiptLineId: z.string().uuid().optional(),
-        orderLineId: z.string().uuid().optional(),
-      }),
-    )
-    .min(1)
-    .max(500),
+  lines: z.array(PurchaseInvoiceLineBody).min(1).max(500),
 });
 
 const ListQuery = z.strictObject({
@@ -183,6 +166,10 @@ export class PurchaseInvoicesController {
               orderLineId: true,
               receiptLineId: true,
               receivedValue: true,
+              packUnit: true,
+              packFactor: true,
+              packQty: true,
+              packPrice: true,
             },
             orderBy: { lineNo: 'asc' },
           },
@@ -199,7 +186,7 @@ export class PurchaseInvoicesController {
       taxTotal: d.taxTotal.toFixed(),
       total: d.total.toFixed(),
       lines: d.lines.map((l) => ({
-        ...l,
+        ...withPack(l),
         qty: l.qty.toFixed(),
         unitPrice: l.unitPrice.toFixed(),
         discount: l.discount.toFixed(),

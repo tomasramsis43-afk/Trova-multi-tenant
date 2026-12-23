@@ -68,6 +68,8 @@ export interface Item {
   isStocked?: boolean;
   saleTaxCodeId: string | null;
   isActive: boolean;
+  /** Other units it is sold in. Missing on a server that has not been redeployed yet. */
+  units?: { unit: string; factor: string }[];
 }
 
 export interface Warehouse {
@@ -90,6 +92,8 @@ export interface DocLine {
   net: string;
   tax: string;
   lotCode: string | null;
+  /** Typed in another unit; qty and unitPrice stay in the base unit. */
+  pack?: { unit: string; factor: string; qty: string; unitPrice: string } | null;
   /** On a sales order: how much of the line is already on an invoice. */
   invoicedQty?: string;
 }

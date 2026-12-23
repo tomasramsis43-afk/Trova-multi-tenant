@@ -14,6 +14,7 @@ import {
   money,
   useLoad,
 } from '../../../../components/purchases/common';
+import { packHint } from '../../../../components/sales/common';
 import { share } from '../../../../components/purchases/return-preview';
 import type {
   Invoice,
@@ -183,7 +184,11 @@ function ReturnEditor({
       api<InvoiceRow[]>('/v1/purchases/invoices?status=posted&limit=200'),
       api<Item[]>('/v1/inventory/items?limit=200').catch(() => [] as Item[]),
     ]);
-    return { invoices, items: new Map(items.map((i) => [i.id, `${i.sku} ${i.nameAr}`])) };
+    return {
+      invoices,
+      items: new Map(items.map((i) => [i.id, `${i.sku} ${i.nameAr}`])),
+      units: new Map(items.map((i) => [i.id, i])),
+    };
   });
   // The invoice, and how much of each line earlier posted returns already took back.
   const source = useLoad(async () => {
@@ -313,7 +318,10 @@ function ReturnEditor({
                   <tbody>
                     {rows.map((r) => (
                       <tr key={r.line.lineNo}>
-                        <td>{lookups.data!.items.get(r.line.itemId) ?? r.line.itemId}</td>
+                        <td>
+                          {lookups.data!.items.get(r.line.itemId) ?? r.line.itemId}
+                          {packHint(r.line.pack, lookups.data!.units.get(r.line.itemId))}
+                        </td>
                         <td className="n t-num">{r.line.qty}</td>
                         <td className="n t-num">{r.remaining}</td>
                         <td>

@@ -12,6 +12,7 @@ import {
   StatusBadge,
   errorText,
   money,
+  PackQty,
   useLoad,
 } from '../../../../components/purchases/common';
 import { ProjectLink } from '../../../../components/projects/project-select';
@@ -386,11 +387,13 @@ function OrderView({
                       {l.description ? <span className="t-sub">{l.description}</span> : null}
                       {l.isStocked ? null : <span className="t-sub">خدمة، بدون استلام</span>}
                     </td>
-                    <td className="n t-num">{l.qty}</td>
+                    <td className="n t-num">
+                      <PackQty qty={l.qty} pack={l.pack} baseUnit={l.baseUnit} />
+                    </td>
                     <td className="n t-num">{l.isStocked ? l.receivedQty : ''}</td>
                     <td className="n t-num">{l.isStocked ? sub(l.qty, l.receivedQty) : ''}</td>
                     <td className="n t-num">{l.billedQty}</td>
-                    <td className="n t-num">{l.unitPrice}</td>
+                    <td className="n t-num">{l.pack?.unitPrice ?? l.unitPrice}</td>
                     <td className="n t-num">{money(l.net, currency)}</td>
                     <td className="n t-num">{money(l.tax, currency)}</td>
                   </tr>

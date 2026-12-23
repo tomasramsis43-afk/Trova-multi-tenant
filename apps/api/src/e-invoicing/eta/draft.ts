@@ -5,6 +5,7 @@ import type { Source } from '../queue.js';
 import type { Problem } from '../zatca/client.js';
 import {
   discountShare,
+  packPricing,
   vatSubtype,
   type EtaAddress,
   type EtaDraft,
@@ -147,6 +148,13 @@ async function rawDocument(tx: TenantTx, source: Source) {
       unitPrice: l.unitPrice.toFixed(),
       discount: l.discount.toFixed(),
       rate: l.taxRate.toFixed(),
+      ...(l.packPrice &&
+        packPricing(
+          l.qty.toFixed(),
+          l.packPrice.toFixed(),
+          l.packFactor!.toFixed(),
+          l.net.toFixed(),
+        )),
     }));
     return { doc: d, corrects: null, lines };
   }
@@ -170,6 +178,13 @@ async function rawDocument(tx: TenantTx, source: Source) {
       unitPrice: s.unitPrice.toFixed(),
       discount: discountShare(s.discount.toFixed(), s.qty.toFixed(), l.qty.toFixed()),
       rate: s.taxRate.toFixed(),
+      ...(s.packPrice &&
+        packPricing(
+          l.qty.toFixed(),
+          s.packPrice.toFixed(),
+          s.packFactor!.toFixed(),
+          l.net.toFixed(),
+        )),
     };
   });
   return { doc: d, corrects: d.invoiceId, lines };

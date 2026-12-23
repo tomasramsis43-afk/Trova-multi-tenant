@@ -25,6 +25,7 @@ import {
   type AuthzRequest,
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
+import { packOf } from '../inventory/pack.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { GoodsReceiptService, type GoodsReceiptInput } from './goods-receipt.service.js';
 
@@ -157,9 +158,18 @@ export class GoodsReceiptsController {
         (
           await tx.item.findMany({
             where: { id: { in: d.lines.map((l) => l.itemId) } },
-            select: { id: true, sku: true, nameAr: true },
+            select: { id: true, sku: true, nameAr: true, baseUnit: true },
           })
         ).map((i) => [i.id, i]),
+      );
+      // The unit each line was ordered in; receiving itself is in the base unit.
+      const packs = new Map(
+        (
+          await tx.purchaseOrderLine.findMany({
+            where: { id: { in: d.lines.map((l) => l.orderLineId) } },
+            select: { id: true, packUnit: true, packFactor: true, packQty: true, packPrice: true },
+          })
+        ).map((l) => [l.id, packOf(l)]),
       );
       return {
         id: d.id,
@@ -183,6 +193,8 @@ export class GoodsReceiptsController {
           itemId: l.itemId,
           sku: items.get(l.itemId)!.sku,
           itemName: items.get(l.itemId)!.nameAr,
+          baseUnit: items.get(l.itemId)!.baseUnit,
+          pack: packs.get(l.orderLineId) ?? null,
           qty: l.qty.toFixed(),
           value: l.value.toFixed(),
           lotCode: l.lotCode,

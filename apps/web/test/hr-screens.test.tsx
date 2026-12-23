@@ -546,6 +546,9 @@ it('the tenth group of a full dock answers Alt+0, and the ones after it have no 
   });
   mount(<Dock badges={{}} />);
   await screen.findByRole('navigation', { name: 'التنقل الرئيسي' });
+  // The groups arrive with the permissions, after the bar itself.
+  await screen.findByRole('button', { name: 'المحاسبة' });
+  await screen.findByRole('button', { name: 'الموظفون' });
   act(() => {
     fireEvent.keyDown(document, { key: '0', altKey: true });
   });
