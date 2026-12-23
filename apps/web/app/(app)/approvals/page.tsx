@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { HeldPaymentDialog } from '../../../components/purchases/held-payment';
 import { Alert, Dialog, Empty, Loading } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { messageFor } from '../../../lib/errors';
@@ -27,6 +28,7 @@ export default function ApprovalsPage() {
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
   const [detail, setDetail] = useState<ApprovalDetail | null>(null);
+  const [payment, setPayment] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -111,6 +113,15 @@ export default function ApprovalsPage() {
                         فتح المستند
                       </Link>
                     ) : null}
+                    {r.docType === 'payments.payment' ? (
+                      <button
+                        type="button"
+                        className="t-btn t-btn-ghost t-btn-sm"
+                        onClick={() => setPayment(r.docId)}
+                      >
+                        تفاصيل السند
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       className="t-btn t-btn-ghost t-btn-sm"
@@ -139,6 +150,7 @@ export default function ApprovalsPage() {
           </ul>
         )}
       </section>
+      {payment ? <HeldPaymentDialog id={payment} onClose={() => setPayment(null)} /> : null}
       {deciding ? (
         <Dialog
           title={rejecting ? 'رفض الطلب' : 'اعتماد الطلب'}

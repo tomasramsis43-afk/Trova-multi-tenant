@@ -276,12 +276,37 @@ describe('supplier payments', () => {
     expect(await open()).toMatchObject([{ open: '57.5' }]);
     expect(Number(await closing(c, '1101'))).toBe(0);
 
+    // The approver holds no purchases permission, yet sees what they are letting through.
+    const seen = await get(approver, `/v1/purchases/payments/pending/${sent.body.id}`).expect(200);
+    expect(seen.body).toMatchObject({ supplierName: 'مورد', amount: '57.5' });
+    expect(seen.body.allocations).toHaveLength(1);
+    await get(approver, '/v1/purchases/payments/pending').expect(403);
+    // A closed or unopened period is refused at once, not to the approver.
+    const early = { ...body('3d2f6f0a-6f0e-4c0e-9d0b-0a1b2c3d4e5f'), date: '2026-01-01' };
+    const refused = await send(c.s, 'post', '/v1/purchases/payments', {
+      ...early,
+      allocations: [],
+    }).expect(409);
+    expect(refused.body.code).toBe('NO_FISCAL_PERIOD');
+
     const request = (await inbox())[0]!.id;
     await send(approver, 'post', `/v1/approvals/requests/${request}/reject`, {
       comment: 'not yet',
     }).expect(200);
     expect(await pending()).toHaveLength(0);
     expect(await open()).toMatchObject([{ open: '57.5' }]);
+    const reused = await send(c.s, 'post', '/v1/purchases/payments', first).expect(409);
+    expect(reused.body.code).toBe('PAYMENT_REQUEST_CLOSED');
+
+    // Who asked can take it back.
+    const dropped = body('4d2f6f0a-6f0e-4c0e-9d0b-0a1b2c3d4e5f');
+    await send(c.s, 'post', '/v1/purchases/payments', dropped).expect(201);
+    const [row] = (await get(c.s, '/v1/purchases/payments/pending').expect(200)).body;
+    expect(row.mine).toBe(true);
+    await send(c.s, 'post', `/v1/approvals/requests/${row.approvalRequestId}/cancel`, {}).expect(
+      204,
+    );
+    expect(await pending()).toHaveLength(0);
 
     const second = body('2d2f6f0a-6f0e-4c0e-9d0b-0a1b2c3d4e5f');
     await send(c.s, 'post', '/v1/purchases/payments', second).expect(201);

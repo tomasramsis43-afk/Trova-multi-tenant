@@ -73,7 +73,7 @@ export class PaymentService implements OnModuleInit {
       // Checked again: invoices may have been settled, or a period closed, while it waited.
       const input = { ...kept, date: new Date(kept.date) };
       const branchCode = await this.check(tx, ctx, input);
-      const paid = await this.book(tx, ctx, input, branchCode);
+      const paid = await this.book(tx, ctx, input, branchCode, held.id);
       await tx.supplierPaymentRequest.update({
         where: { id: held.id },
         data: { status: 'posted', paymentId: paid.id },
@@ -107,14 +107,20 @@ export class PaymentService implements OnModuleInit {
       if (
         waiting.supplierId !== input.supplierId ||
         compare(waiting.amount.toFixed(), input.amount) !== 0 ||
-        waiting.status !== 'pending'
+        waiting.status === 'posted'
       ) {
         throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
+      }
+      if (waiting.status !== 'pending') {
+        throw new ConflictException({ code: 'PAYMENT_REQUEST_CLOSED' });
       }
       return { id: waiting.id, number: null, status: 'pending_approval' };
     }
 
     const branchCode = await this.check(tx, ctx, input);
+    // Refused now, not to the last approver: a closed period or a chart with no payables.
+    await this.journal.checkOpenDate(tx, input.date);
+    await controlAccount(tx, 'ap');
     const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
       where: { id: ctx.tenantId },
       select: { baseCurrency: true },
@@ -222,6 +228,7 @@ export class PaymentService implements OnModuleInit {
     ctx: StockCtx,
     input: PaymentInput,
     branchCode: string,
+    heldId?: string,
   ): Promise<{ id: string; number: string }> {
     const id = crypto.randomUUID();
     const entry = await this.journal.postSystemEntry(tx, ctx, {
@@ -270,7 +277,12 @@ export class PaymentService implements OnModuleInit {
       action: 'purchases.payment.post',
       entity: 'supplier_payment',
       entityId: id,
-      after: { number, journalNumber: entry.number, amount: input.amount },
+      after: {
+        number,
+        journalNumber: entry.number,
+        amount: input.amount,
+        ...(heldId ? { heldRequestId: heldId } : {}),
+      },
     });
     return { id, number };
   }
