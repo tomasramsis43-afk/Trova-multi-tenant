@@ -1,5 +1,6 @@
 import { Prisma, type TenantTx } from '@trova/db';
 import { add, roundToCurrency, sub } from '@trova/money';
+import { MONEY_ACCOUNT } from './cash-reports.js';
 
 export type TradeGroup = 'item' | 'party';
 
@@ -138,13 +139,8 @@ export async function homeSummary(tx: TenantTx, today: Date, currency: string) {
         AS receivable,
       coalesce(sum(l.credit_base - l.debit_base) FILTER (WHERE a.control_kind = 'ap'), 0)::text
         AS payable,
-      coalesce(sum(l.debit_base - l.credit_base) FILTER (
-        WHERE a.code LIKE '1101%' OR a.code LIKE '1102%' OR a.id IN (
-          SELECT account_id FROM sales_receipts
-          UNION SELECT account_id FROM supplier_payments
-          UNION SELECT cash_account_id FROM pos_devices
-          UNION SELECT account_id FROM pos_payment_methods
-        )), 0)::text AS cash
+      coalesce(sum(l.debit_base - l.credit_base) FILTER (WHERE ${MONEY_ACCOUNT}), 0)::text
+        AS cash
       FROM journal_lines l
       JOIN journal_entries e ON e.id = l.entry_id
       JOIN accounts a ON a.id = l.account_id

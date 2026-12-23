@@ -29,6 +29,7 @@ import { PrismaService } from '../database/prisma.service.js';
 import { DateOnly, fmt, toDate } from './dates.js';
 import { JournalService } from './journal.service.js';
 import { aging, partyExists, partyList, statement } from './party-reports.js';
+import { cashFlow, costCenterReport } from './cash-reports.js';
 import { homeSummary, tradeReport } from './trade-reports.js';
 import { vatReturn } from './vat-return.js';
 
@@ -256,6 +257,34 @@ export class AccountingReportsController {
   ) {
     return this.inTenant(req, async (tx) =>
       homeSummary(tx, toDate(q.date), await this.base(tx, req.auth!.tenantId!)),
+    );
+  }
+
+  @Get('reports/cash-flow')
+  @RequirePermission('accounting.reports.view')
+  async cashFlow(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(RangeQuery)) q: z.infer<typeof RangeQuery>,
+  ) {
+    const from = toDate(q.from);
+    const to = toDate(q.to);
+    if (to < from) throw new BadRequestException({ code: 'BAD_RANGE' });
+    return this.inTenant(req, async (tx) =>
+      cashFlow(tx, from, to, await this.base(tx, req.auth!.tenantId!)),
+    );
+  }
+
+  @Get('reports/cost-centers')
+  @RequirePermission('accounting.reports.view')
+  async costCenters(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(RangeQuery)) q: z.infer<typeof RangeQuery>,
+  ) {
+    const from = toDate(q.from);
+    const to = toDate(q.to);
+    if (to < from) throw new BadRequestException({ code: 'BAD_RANGE' });
+    return this.inTenant(req, async (tx) =>
+      costCenterReport(tx, from, to, await this.base(tx, req.auth!.tenantId!)),
     );
   }
 
