@@ -36,32 +36,62 @@ const signOf = (party: Party) => (party === 'customer' ? 1 : -1);
 /** Only the debt itself: goods received and not yet billed also name the supplier. */
 const controlOf = (party: Party) => (party === 'customer' ? 'ar' : 'ap');
 
+/** The currencies, other than the company's own, this party has ever owed or been owed in. */
+export async function statementCurrencies(
+  tx: TenantTx,
+  party: Party,
+  partyId: string,
+  baseCurrency: string,
+): Promise<string[]> {
+  const rows = await tx.$queryRaw<{ currency: string }[]>`
+    SELECT DISTINCT l.currency
+      FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id
+      JOIN accounts a ON a.id = l.account_id AND a.control_kind = ${controlOf(party)}
+     WHERE l.party_type = ${party} AND l.party_id = ${partyId}::uuid
+       AND l.currency <> ${baseCurrency}
+       AND e.status IN ('posted', 'reversed') AND e.source_type <> 'year_close'
+     ORDER BY l.currency`;
+  return rows.map((r) => r.currency);
+}
+
+/**
+ * Without `foreign`, everything the party owes in the company's currency. With it, only the
+ * lines in that currency and their amounts in it: what the documents themselves say, so the
+ * closing balance is what is open in that currency. Realised FX differences are not debt in
+ * any foreign currency and have no line here.
+ */
 export async function statement(
   tx: TenantTx,
   party: Party,
   partyId: string,
   from: Date,
   to: Date,
-  currency: string,
+  baseCurrency: string,
+  foreign: string | null = null,
 ) {
   const sign = signOf(party);
   const control = controlOf(party);
-  const r = (v: string) => roundToCurrency(v, currency);
+  const r = (v: string) => roundToCurrency(v, foreign ?? baseCurrency);
   const before = await tx.$queryRaw<{ v: string }[]>`
-    SELECT COALESCE(sum(l.debit_base - l.credit_base) * ${sign}::int, 0)::text AS v
+    SELECT COALESCE(sum(
+             CASE WHEN ${foreign}::text IS NULL THEN l.debit_base - l.credit_base
+                  ELSE l.debit - l.credit END) * ${sign}::int, 0)::text AS v
       FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id
       JOIN accounts a ON a.id = l.account_id AND a.control_kind = ${control}
      WHERE l.party_type = ${party} AND l.party_id = ${partyId}::uuid
+       AND (${foreign}::text IS NULL OR l.currency = ${foreign}::text)
        AND e.status IN ('posted', 'reversed') AND e.source_type <> 'year_close'
        AND e.date < ${from}::date`;
   const rows = await tx.$queryRaw<
     { date: Date; number: string; memo: string | null; description: string | null; v: string }[]
   >`
     SELECT e.date, e.number, e.memo, l.description,
-           ((l.debit_base - l.credit_base) * ${sign}::int)::text AS v
+           ((CASE WHEN ${foreign}::text IS NULL THEN l.debit_base - l.credit_base
+                  ELSE l.debit - l.credit END) * ${sign}::int)::text AS v
       FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id
       JOIN accounts a ON a.id = l.account_id AND a.control_kind = ${control}
      WHERE l.party_type = ${party} AND l.party_id = ${partyId}::uuid
+       AND (${foreign}::text IS NULL OR l.currency = ${foreign}::text)
        AND e.status IN ('posted', 'reversed') AND e.source_type <> 'year_close'
        AND e.date BETWEEN ${from}::date AND ${to}::date
      ORDER BY e.date, e.number, l.line_no`;

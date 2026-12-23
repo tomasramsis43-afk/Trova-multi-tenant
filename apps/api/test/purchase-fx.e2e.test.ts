@@ -1047,3 +1047,42 @@ describe('returning goods of a foreign purchase invoice', () => {
     expect(res.body.code).toBe('FX_REVALUATION_REQUIRED');
   });
 });
+
+describe('the supplier statement in one currency', () => {
+  it('follows an invoice, a payment and a return in dollars', async () => {
+    const c = await fxSetup();
+    const id = await posted(c, 'ST-1');
+    await pay(c, usdPayment(c, '50', [[id, '13.33']])).expect(201);
+    await returned(c, id, '3');
+    const statement = async (query: string, from = '2027-01-01') =>
+      (
+        await get(
+          c.s,
+          `/v1/accounting/reports/statement?party=supplier&partyId=${c.supplier}&from=${from}&to=2027-12-31${query}`,
+        ).expect(200)
+      ).body;
+
+    const usd = await statement('&currency=USD');
+    expect(usd).toMatchObject({ currency: 'USD', opening: '0.00' });
+    expect(usd.lines).toHaveLength(3);
+    expect(usd.lines[1]).toMatchObject({ charge: '0.00', payment: '13.33' });
+    const [open] = await openInvoices(c);
+    expect(Number(usd.closing)).toBe(Number(open.fxOpen));
+
+    const later = await statement('&currency=USD', '2027-01-12');
+    expect(later.opening).toBe(usd.lines[1].balance);
+    expect(later.closing).toBe(usd.closing);
+
+    const all = await statement('');
+    expect(all).not.toHaveProperty('currency');
+    expect(all.closing).toBe(open.open);
+    expect(
+      (
+        await get(
+          c.s,
+          `/v1/accounting/reports/statement-currencies?party=supplier&partyId=${c.supplier}`,
+        ).expect(200)
+      ).body,
+    ).toEqual(['USD']);
+  });
+});

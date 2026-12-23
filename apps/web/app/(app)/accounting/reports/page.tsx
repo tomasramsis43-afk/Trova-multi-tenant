@@ -1,5 +1,6 @@
 'use client';
 
+import { currencyDecimals } from '@trova/money';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Empty, Loading } from '../../../../components/ui';
@@ -163,6 +164,9 @@ function Reports({ params }: { params: URLSearchParams }) {
   const [parties, setParties] = useState<Party[]>([]);
   const [partyId, setPartyId] = useState('');
   const [noParties, setNoParties] = useState(false);
+  // Empty is the company's currency and everything in it.
+  const [currency, setCurrency] = useState('');
+  const [currencies, setCurrencies] = useState<string[]>([]);
   const [by, setBy] = useState<'item' | 'party'>('item');
 
   useEffect(() => {
@@ -172,6 +176,7 @@ function Reports({ params }: { params: URLSearchParams }) {
       .then((rows) => {
         if (stop) return;
         setParties(rows);
+        setCurrency('');
         setPartyId((rows.find((r) => r.id === wanted) ?? rows[0])?.id ?? '');
         setNoParties(rows.length === 0);
       })
@@ -182,6 +187,21 @@ function Reports({ params }: { params: URLSearchParams }) {
       stop = true;
     };
   }, [tab, kind, access.companyId]);
+
+  useEffect(() => {
+    setCurrencies([]);
+    if (tab !== 'statement' || !partyId) return;
+    let stop = false;
+    api<string[]>(`/v1/accounting/reports/statement-currencies?party=${kind}&partyId=${partyId}`)
+      .then((list) => {
+        if (!stop) setCurrencies(list);
+      })
+      // Without the list (an older server) the statement is still the company's own.
+      .catch(() => undefined);
+    return () => {
+      stop = true;
+    };
+  }, [tab, kind, partyId, access.companyId]);
 
   useEffect(() => {
     api<Account[]>('/v1/accounting/accounts')
@@ -203,7 +223,7 @@ function Reports({ params }: { params: URLSearchParams }) {
             ? `/v1/accounting/reports/aging?party=${kind}&asOf=${to}`
             : tab === 'statement'
               ? partyId
-                ? `/v1/accounting/reports/statement?party=${kind}&partyId=${partyId}&from=${from}&to=${to}`
+                ? `/v1/accounting/reports/statement?party=${kind}&partyId=${partyId}&from=${from}&to=${to}${currency ? `&currency=${currency}` : ''}`
                 : null
               : tab === 'trial'
                 ? `/v1/accounting/reports/trial-balance?from=${from}&to=${to}`
@@ -234,7 +254,7 @@ function Reports({ params }: { params: URLSearchParams }) {
     } finally {
       if (turn === latest.current) setLoading(false);
     }
-  }, [tab, from, to, accountId, kind, partyId, by]);
+  }, [tab, from, to, accountId, kind, partyId, by, currency]);
 
   useEffect(() => {
     void run();
@@ -260,6 +280,7 @@ function Reports({ params }: { params: URLSearchParams }) {
             : tab === 'sales' || tab === 'purchases'
               ? by
               : undefined;
+    const inCurrency = tab === 'statement' && currency ? currency : undefined;
     const since = tab === 'balance' || tab === 'aging' ? undefined : from;
     const [head = [], ...rows] = tableRows(table);
     const url = URL.createObjectURL(
@@ -267,7 +288,7 @@ function Reports({ params }: { params: URLSearchParams }) {
     );
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${['trova', tab, who, since, to].filter(Boolean).join('-')}.csv`;
+    a.download = `${['trova', tab, who, inCurrency, since, to].filter(Boolean).join('-')}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -339,6 +360,7 @@ function Reports({ params }: { params: URLSearchParams }) {
                   setPartyId('');
                   setParties([]);
                   setNoParties(false);
+                  setCurrency('');
                   setResult(null);
                   setKind(e.target.value as PartyKind);
                 }}
@@ -352,12 +374,30 @@ function Reports({ params }: { params: URLSearchParams }) {
                 className="t-select"
                 aria-label="الطرف"
                 value={partyId}
-                onChange={(e) => setPartyId(e.target.value)}
+                onChange={(e) => {
+                  setCurrency('');
+                  setPartyId(e.target.value);
+                }}
                 style={{ maxWidth: 260 }}
               >
                 {parties.map((x) => (
                   <option key={x.id} value={x.id}>
                     {x.code} {x.nameAr}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+            {tab === 'statement' && currencies.length > 0 ? (
+              <select
+                className="t-select"
+                aria-label="العملة"
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value)}
+              >
+                <option value="">عملة الشركة (الكل)</option>
+                {currencies.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
                   </option>
                 ))}
               </select>
@@ -617,6 +657,8 @@ function VatView({ data }: { data: VatReturn }) {
 }
 
 interface Statement {
+  /** Only when one foreign currency was asked for. */
+  currency?: string;
   opening: string;
   closing: string;
   lines: {
@@ -630,43 +672,54 @@ interface Statement {
 }
 
 function StatementView({ data }: { data: Statement }) {
+  // Named in the headings, so print and the download say which money this is.
+  const unit = data.currency ? ` (${data.currency})` : '';
+  const decimals = data.currency ? currencyDecimals(data.currency) : undefined;
+  const amount = (v: string) => formatAmount(v, decimals);
   return (
-    <div className="t-tablewrap">
-      <table className="t-table">
-        <thead>
-          <tr>
-            <th>التاريخ</th>
-            <th>القيد</th>
-            <th>البيان</th>
-            <th className="n">مستحق</th>
-            <th className="n">مسدد</th>
-            <th className="n">الرصيد</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td colSpan={5}>رصيد أول المدة</td>
-            <td className="n t-num">{formatAmount(data.opening)}</td>
-          </tr>
-          {data.lines.map((l, i) => (
-            <tr key={`${l.number}-${i}`}>
-              <td className="t-num">{formatDate(l.date)}</td>
-              <td className="t-num">{l.number}</td>
-              <td>{l.description ?? ''}</td>
-              <td className="n t-num">{formatAmount(l.charge)}</td>
-              <td className="n t-num">{formatAmount(l.payment)}</td>
-              <td className="n t-num">{formatAmount(l.balance)}</td>
+    <>
+      <div className="t-tablewrap">
+        <table className="t-table">
+          <thead>
+            <tr>
+              <th>التاريخ</th>
+              <th>القيد</th>
+              <th>البيان</th>
+              <th className="n">مستحق{unit}</th>
+              <th className="n">مسدد{unit}</th>
+              <th className="n">الرصيد{unit}</th>
             </tr>
-          ))}
-        </tbody>
-        <tfoot>
-          <tr>
-            <td colSpan={5}>رصيد آخر المدة</td>
-            <td className="n t-num">{formatAmount(data.closing)}</td>
-          </tr>
-        </tfoot>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            <tr>
+              <td colSpan={5}>رصيد أول المدة</td>
+              <td className="n t-num">{amount(data.opening)}</td>
+            </tr>
+            {data.lines.map((l, i) => (
+              <tr key={`${l.number}-${i}`}>
+                <td className="t-num">{formatDate(l.date)}</td>
+                <td className="t-num">{l.number}</td>
+                <td>{l.description ?? ''}</td>
+                <td className="n t-num">{amount(l.charge)}</td>
+                <td className="n t-num">{amount(l.payment)}</td>
+                <td className="n t-num">{amount(l.balance)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colSpan={5}>رصيد آخر المدة</td>
+              <td className="n t-num">{amount(data.closing)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      {data.currency ? (
+        <p className="t-muted">
+          مستندات {data.currency} فقط وبمبالغها. ما كان بعملة الشركة وفروق الصرف لا يظهر هنا.
+        </p>
+      ) : null}
+    </>
   );
 }
 

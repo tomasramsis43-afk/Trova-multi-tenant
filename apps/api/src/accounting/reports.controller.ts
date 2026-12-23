@@ -29,7 +29,7 @@ import { PrismaService } from '../database/prisma.service.js';
 import { DateOnly, fmt, toDate } from './dates.js';
 import { isSupportedCurrency } from './fx.js';
 import { JournalService } from './journal.service.js';
-import { aging, partyExists, partyList, statement } from './party-reports.js';
+import { aging, partyExists, partyList, statement, statementCurrencies } from './party-reports.js';
 import { cashFlow, costCenterReport } from './cash-reports.js';
 import { cashTimeline } from './cash-timeline.js';
 import { homeSummary, tradeReport } from './trade-reports.js';
@@ -63,7 +63,13 @@ const StatementQuery = z.strictObject({
   partyId: z.string().uuid(),
   from: DateOnly,
   to: DateOnly,
+  /** A foreign currency: only what is in it, in it. */
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .optional(),
 });
+const StatementPartyQuery = z.strictObject({ party: Party, partyId: z.string().uuid() });
 const AgingQuery = z.strictObject({ party: Party, asOf: DateOnly });
 const RateBody = z.strictObject({
   currency: z.string().regex(/^[A-Z]{3}$/),
@@ -228,7 +234,33 @@ export class AccountingReportsController {
       if (!(await partyExists(tx, q.party, q.partyId))) {
         throw new NotFoundException({ code: 'PARTY_NOT_FOUND' });
       }
-      return statement(tx, q.party, q.partyId, from, to, await this.base(tx, req.auth!.tenantId!));
+      const base = await this.base(tx, req.auth!.tenantId!);
+      if (!q.currency) return statement(tx, q.party, q.partyId, from, to, base);
+      if (q.currency === base) {
+        throw new BadRequestException({ code: 'BASE_CURRENCY_HAS_NO_RATE' });
+      }
+      if (!isSupportedCurrency(q.currency)) {
+        throw new BadRequestException({ code: 'CURRENCY_UNSUPPORTED' });
+      }
+      return {
+        currency: q.currency,
+        ...(await statement(tx, q.party, q.partyId, from, to, base, q.currency)),
+      };
+    });
+  }
+
+  /** What the statement's currency choice offers for one party. */
+  @Get('reports/statement-currencies')
+  @RequirePermission('accounting.reports.view')
+  async currenciesOf(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(StatementPartyQuery)) q: z.infer<typeof StatementPartyQuery>,
+  ) {
+    return this.inTenant(req, async (tx) => {
+      if (!(await partyExists(tx, q.party, q.partyId))) {
+        throw new NotFoundException({ code: 'PARTY_NOT_FOUND' });
+      }
+      return statementCurrencies(tx, q.party, q.partyId, await this.base(tx, req.auth!.tenantId!));
     });
   }
 
