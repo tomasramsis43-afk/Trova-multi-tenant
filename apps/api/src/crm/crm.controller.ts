@@ -215,7 +215,7 @@ export class CrmController {
   async owners(@Req() req: AuthzRequest): Promise<{ userId: string; email: string }[]> {
     const rows = await this.inTenant(req, (tx) =>
       tx.membership.findMany({
-        where: { status: 'active' },
+        where: { status: 'active', expiresAt: null },
         select: { user: { select: { id: true, email: true } } },
         orderBy: { user: { email: 'asc' } },
       }),

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
+import { PlatformAccessController } from './platform-access.controller.js';
 import {
   AnnouncementsController,
   PlatformAnnouncementsController,
@@ -14,6 +15,7 @@ import { PlatformGuard } from './platform.guard.js';
     PlatformController,
     PlatformSupportController,
     PlatformAnnouncementsController,
+    PlatformAccessController,
     AnnouncementsController,
   ],
   providers: [PlatformGuard],

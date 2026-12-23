@@ -54,7 +54,10 @@ export async function people(
 /** The first of these who is still an active member. */
 export async function activeMember(tx: TenantTx, ...ids: (string | null)[]) {
   for (const userId of ids) {
-    if (userId && (await tx.membership.count({ where: { userId, status: 'active' } }))) {
+    if (
+      userId &&
+      (await tx.membership.count({ where: { userId, status: 'active', expiresAt: null } }))
+    ) {
       return userId;
     }
   }

@@ -196,6 +196,7 @@ export interface MemberView {
   email: string;
   status: string;
   joinedAt: string | null;
+  support?: boolean;
   roles: {
     roleId: string;
     roleKey: string;

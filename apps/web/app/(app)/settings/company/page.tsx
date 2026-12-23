@@ -13,6 +13,7 @@ import { messageFor } from '../../../../lib/errors';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import type { CompanyView } from '../../../../lib/types';
+import { SupportAccessPanel } from '../../../../components/shell/support-access';
 import { logoFromFile } from '../../../../components/print/logo';
 
 const COUNTRY: Record<string, string> = { SA: 'السعودية', EG: 'مصر' };
@@ -207,6 +208,7 @@ export default function CompanyPage() {
           ) : null}
         </form>
       </section>
+      {access.isOwner ? <SupportAccessPanel /> : null}
     </>
   );
 }

@@ -366,7 +366,8 @@ export class CrmService implements OnModuleInit {
       if (!a?.dueDate || a.doneAt || fmt(a.dueDate) !== dueDate || a.lead.status !== 'open') return;
       if (!(await tx.tenantModule.count({ where: { moduleKey: 'crm' } }))) return;
       const userId = a.lead.ownerId ?? a.createdBy;
-      if (!(await tx.membership.count({ where: { userId, status: 'active' } }))) return;
+      if (!(await tx.membership.count({ where: { userId, status: 'active', expiresAt: null } })))
+        return;
       await this.notify.notify(tx, tenantId, [userId], {
         kind: 'crm.follow_up',
         titleAr: `متابعة اليوم: ${a.lead.title}`,
@@ -422,7 +423,7 @@ export class CrmService implements OnModuleInit {
   }
 
   private async expectMember(tx: TenantTx, userId: string): Promise<void> {
-    if (!(await tx.membership.count({ where: { userId, status: 'active' } }))) {
+    if (!(await tx.membership.count({ where: { userId, status: 'active', expiresAt: null } }))) {
       throw new BadRequestException({ code: 'LEAD_OWNER_NOT_FOUND' });
     }
   }

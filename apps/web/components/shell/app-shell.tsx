@@ -103,6 +103,9 @@ function Shell({ children }: { children: ReactNode }) {
       <TopBar title={titleOf(path)} unread={unread} />
       <main className="t-page" id="main">
         <Announcements companyId={access.companyId} />
+        {access.support ? (
+          <Alert tone="warn" title="وضع الدعم: اطلاع فقط على بيانات هذه الشركة." />
+        ) : null}
         <SubscriptionNotice />
         <EInvoicingNotice />
         {children}

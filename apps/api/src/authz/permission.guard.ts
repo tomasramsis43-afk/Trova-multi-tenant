@@ -93,6 +93,9 @@ export class PermissionGuard implements CanActivate {
     );
     if (!grants) throw new ForbiddenException({ code: 'NOT_A_MEMBER' });
     if (grants.isOwner && !mfaOn) throw new ForbiddenException({ code: 'MFA_SETUP_REQUIRED' });
+    if (grants.support && !READ_METHODS.has(req.method)) {
+      throw new ForbiddenException({ code: 'SUPPORT_READ_ONLY' });
+    }
 
     // A company with no subscription row is treated as suspended: fail closed.
     const status = sub ? effectiveStatus(sub) : 'suspended';
