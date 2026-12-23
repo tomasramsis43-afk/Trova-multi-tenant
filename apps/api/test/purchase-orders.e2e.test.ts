@@ -7,7 +7,9 @@ import { currentStep, totpAt } from '../src/auth/totp.js';
 import { createApp } from '../src/bootstrap.js';
 import { RateLimiter } from '../src/common/rate-limiter.js';
 import { loadEnv } from '../src/config/env.js';
+import { PrismaService } from '../src/database/prisma.service.js';
 import { MemoryMailer } from '../src/mail/mailer.js';
+import { supplierRating } from '../src/purchases/supplier-rating.js';
 import { createTestDb, type TestDb } from '../../../packages/db/test/setup-db.js';
 
 let db: TestDb;
@@ -293,10 +295,104 @@ async function orders() {
   };
 }
 
+const supplierRatingAt = (tenantId: string, supplierId: string, day: string) =>
+  app
+    .get(PrismaService)
+    .forContext({ tenantId }, (tx) =>
+      supplierRating(tx, tenantId, supplierId, true, new Date(day)),
+    );
+
 const STOCK = '1104';
 const GRNI = '2103';
 
 describe('purchase orders and goods receipts', () => {
+  it('rates a supplier from its deliveries, returns and quotes', async () => {
+    const c = await orders();
+    // The documents are dated 2027: judge from a fixed day, not the machine's clock.
+    const rating = () => supplierRatingAt(c.o.companyId, c.supplier, '2027-02-01');
+    const path0 = `/v1/purchases/suppliers/${c.supplier}/rating`;
+    expect(await rating()).toMatchObject({
+      delivery: { judged: 0, onTime: 0 },
+      returns: { invoices: 0, percent: null },
+      price: { compared: 0, cheapest: 0 },
+    });
+
+    // In full by its date, late in part, and still inside its time with nothing yet.
+    const promised = { expectedDate: '2027-01-08' };
+    const good = await c.confirmed(c.order([c.line('2', '5')], promised));
+    await c.receive(good.id, [{ orderLineId: good.lines[0]!.id, qty: '2' }], '2027-01-08');
+    const late = await c.confirmed(c.order([c.line('2', '5')], promised));
+    await c.receive(late.id, [{ orderLineId: late.lines[0]!.id, qty: '1' }], '2027-01-08');
+    await c.receive(late.id, [{ orderLineId: late.lines[0]!.id, qty: '1' }], '2027-01-09');
+    await c.confirmed(c.order([c.line('2', '5')], { expectedDate: '2099-01-01' }));
+    // Closed by us before its date: not the supplier's failure.
+    const dropped = await c.confirmed(c.order([c.line('2', '5')], { expectedDate: '2099-01-01' }));
+    await c.receive(dropped.id, [{ orderLineId: dropped.lines[0]!.id, qty: '1' }]);
+    await send(c.s, 'post', `/v1/purchases/orders/${dropped.id}/close`).expect(200);
+    expect((await rating()).delivery).toEqual({ judged: 2, onTime: 1 });
+    const later = await supplierRatingAt(c.o.companyId, c.supplier, '2099-06-01');
+    // A year's window: the 2099 orders are in it, the untouched one late, the closed one not.
+    expect(later.delivery).toEqual({ judged: 1, onTime: 0 });
+
+    const invoice = await c.draft(await c.bill(good.id, 'R-1'));
+    await c.post(invoice).expect(200);
+    const back = (
+      await send(c.s, 'post', '/v1/purchases/returns', {
+        invoiceId: invoice,
+        date: '2027-01-12',
+        reason: 'تالف',
+        lines: [{ invoiceLineNo: 1, qty: '1' }],
+      }).expect(201)
+    ).body.id as string;
+    await send(c.s, 'post', `/v1/purchases/returns/${back}/post`).expect(200);
+    expect((await rating()).returns).toEqual({ invoices: 1, percent: '50.0' });
+
+    const buyerRole = (
+      await send(c.s, 'post', '/v1/roles', {
+        key: `buyer_${seq}`,
+        nameAr: 'مشتر',
+        nameEn: 'Buyer',
+        permissions: ['purchases.orders.view'],
+      }).expect(201)
+    ).body.id as string;
+    const buyer = await join(c.s, `buyer${seq}@po.example.com`, buyerRole);
+    expect((await get(buyer, path0).expect(200)).body.returns).toBeNull();
+
+    // Two offers for one request: the dearer supplier was compared and beaten.
+    const second = (
+      await send(c.s, 'post', '/v1/purchases/suppliers', {
+        code: 'S2',
+        nameAr: 'آخر',
+        nameEn: 'Other',
+      }).expect(201)
+    ).body.id as string;
+    const request = (
+      await send(c.s, 'post', '/v1/purchases/requests', {
+        warehouseId: c.wh,
+        date: '2027-01-05',
+        lines: [{ itemId: c.itemA, qty: '3' }],
+      }).expect(201)
+    ).body.id as string;
+    const path = `/v1/purchases/requests/${request}`;
+    await send(c.s, 'post', `${path}/submit`).expect(200);
+    await send(c.s, 'post', `${path}/approve`).expect(200);
+    const line = (await get(c.s, path).expect(200)).body.lines[0].id as string;
+    for (const [supplierId, unitPrice] of [
+      [c.supplier, '10'],
+      [second, '9'],
+    ]) {
+      await send(c.s, 'put', `${path}/quotes`, {
+        supplierId,
+        date: '2027-01-06',
+        prices: [{ requestLineId: line, unitPrice, taxCodeId: c.tax }],
+      }).expect(200);
+    }
+    expect((await rating()).price).toEqual({ compared: 1, cheapest: 0 });
+
+    const stranger = await company();
+    await get(stranger.o.s, path0).expect(404);
+  });
+
   it('receives in parts, bills in parts, and leaves nothing uninvoiced', async () => {
     const c = await orders();
     // 3 x 3.335 = 10.005: the value does not split evenly over three receipts.

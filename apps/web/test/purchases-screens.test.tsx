@@ -127,6 +127,21 @@ describe('suppliers', () => {
       paymentTermsDays: 0,
     });
   });
+
+  it('shows the rating, and says when there is nothing to rate by', async () => {
+    replies['GET /v1/purchases/suppliers?limit=200'] = ok([SUPPLIER]);
+    replies['GET /v1/purchases/suppliers/s1/rating'] = ok({
+      since: '2026-01-07',
+      delivery: { judged: 4, onTime: 3 },
+      returns: { invoices: 2, percent: '2.5' },
+      price: { compared: 0, cheapest: 0 },
+    });
+    mount(<SuppliersPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'تقييم مورد' }));
+    expect(await screen.findByText('75٪ (3 من 4 أمر شراء)')).toBeTruthy();
+    expect(screen.getByText('2.5٪')).toBeTruthy();
+    expect(screen.getByText('لا توجد بيانات كافية')).toBeTruthy();
+  });
 });
 
 describe('purchase invoices', () => {

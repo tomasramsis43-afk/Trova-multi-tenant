@@ -15,6 +15,7 @@ import { api } from '../../../../lib/api';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
+import { RatingDialog } from './rating-dialog';
 
 interface Form {
   id: string | null;
@@ -58,6 +59,8 @@ export default function SuppliersPage() {
   const [failed, setFailed] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const manage = can(access, 'purchases.suppliers.manage');
+  const rates = can(access, 'purchases.orders.view');
+  const [rated, setRated] = useState<Supplier | null>(null);
 
   const set = (patch: Partial<Form>) => setForm((f) => (f ? { ...f, ...patch } : f));
   const open = (f: Form) => {
@@ -184,6 +187,16 @@ export default function SuppliersPage() {
                       </span>
                     </td>
                     <td>
+                      {rates ? (
+                        <button
+                          type="button"
+                          className="t-btn t-btn-ghost t-btn-sm"
+                          aria-label={`تقييم ${s.nameAr}`}
+                          onClick={() => setRated(s)}
+                        >
+                          تقييم
+                        </button>
+                      ) : null}
                       {manage ? (
                         <button
                           type="button"
@@ -216,6 +229,7 @@ export default function SuppliersPage() {
         )}
         <MoreRows list={older} />
       </section>
+      {rated ? <RatingDialog supplier={rated} onClose={() => setRated(null)} /> : null}
       {form ? (
         <Dialog
           wide
