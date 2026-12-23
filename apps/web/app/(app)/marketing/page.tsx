@@ -55,7 +55,7 @@ export default function MarketingPage() {
           </p>
           <section className="t-panel">
             {list.data.campaigns.length ? (
-              <div className="t-scroll">
+              <div className="t-tablewrap">
                 <table className="t-table">
                   <thead>
                     <tr>

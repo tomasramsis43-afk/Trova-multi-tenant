@@ -3,13 +3,17 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { exampleCommands } from '../../lib/commands';
 import { searchScreens, visibleScreens } from '../../lib/nav';
 import { useSession } from '../../lib/session';
+import { PHONE, useMedia } from '../home/use-media';
 import { Icon } from '../icon';
+import { useCommands } from './use-commands';
 
 /**
  * The bar at the bottom of every screen (owner's decision, docs/DESIGN_SYSTEM.md
- * section 5). It finds screens by name, and its "+" lists what this user can create.
+ * section 5). It finds screens by name and understands typed commands (lib/commands.ts), and
+ * its "+" lists what this user can create.
  */
 export function CommandBar() {
   const { access } = useSession();
@@ -19,23 +23,35 @@ export function CommandBar() {
   const creates = useMemo(() => all.filter((s) => s.create), [all]);
   const [open, setOpen] = useState<'search' | 'new' | null>(null);
   const [q, setQ] = useState('');
-  const [active, setActive] = useState(0);
+  /** Null: the user has not moved, so the default row (if any) is the active one. */
+  const [active, setActive] = useState<number | null>(null);
   const zoneRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const results = useMemo(() => searchScreens(q, all), [q, all]);
   const shown = open === 'search';
-  const picked = shown ? results[active] : undefined;
+  const commands = useCommands(q, shown, access);
+  const phone = useMedia(PHONE);
+  const examples = useMemo(() => (q.trim() ? [] : exampleCommands(access)), [q, access]);
+  const rows = [
+    ...commands.options.map((o, i) => ({ id: `do-${i}`, href: o.href, example: '' })),
+    ...examples.map((e, i) => ({ id: `ex-${i}`, href: '', example: e })),
+    ...results.map((r) => ({ id: r.id, href: r.href, example: '' })),
+  ];
+  // Between several customers (or while they are searched) nothing is taken unasked.
+  const index =
+    active ?? (commands.status || commands.options.length ? (commands.preselect ? 0 : -1) : 0);
+  const picked = shown ? rows[index] : undefined;
 
   useEffect(() => {
     setOpen(null);
     setQ('');
   }, [path]);
 
-  useEffect(() => setActive(0), [q]);
+  useEffect(() => setActive(null), [q]);
 
   useEffect(() => {
     if (picked) document.getElementById(`cmd-${picked.id}`)?.scrollIntoView?.({ block: 'nearest' });
-  }, [picked]);
+  }, [picked?.id]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -73,15 +89,22 @@ export function CommandBar() {
     inputRef.current?.blur();
   }
 
+  /** An example is typed for the user to change, never run. */
+  function fill(text: string) {
+    setQ(text);
+    inputRef.current?.focus();
+  }
+
   function onKeyDown(e: React.KeyboardEvent) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       if (!shown) return setOpen('search');
       const step = e.key === 'ArrowDown' ? 1 : -1;
-      setActive((i) => Math.max(0, Math.min(i + step, results.length - 1)));
+      setActive(Math.max(0, Math.min(index + step, rows.length - 1)));
     } else if (e.key === 'Enter') {
       if (!picked) return;
       e.preventDefault();
+      if (picked.example) return fill(picked.example);
       close();
       router.push(picked.href);
     } else if (e.key === 'Escape') {
@@ -101,26 +124,65 @@ export function CommandBar() {
     >
       {/* Pressing inside the list must not take the focus from the input. */}
       <div className="t-cmdpop" hidden={!shown} onMouseDown={(e) => e.preventDefault()}>
-        <div id="cmd-results" role="listbox" aria-label="الشاشات">
-          {results.map((r, i) => (
+        <div id="cmd-results" role="listbox" aria-label="الأوامر والشاشات">
+          {commands.options.map((o, i) => (
             <Link
-              key={r.id}
-              id={`cmd-${r.id}`}
+              key={`do-${i}`}
+              id={`cmd-do-${i}`}
               role="option"
               tabIndex={-1}
-              aria-selected={i === active}
+              aria-selected={i === index}
               className="t-modlink t-cmd-item"
-              href={r.href}
+              href={o.href}
               onMouseEnter={() => setActive(i)}
               onClick={close}
             >
-              <span>{r.title}</span>
-              {r.create ? <span className="t-badge">إنشاء</span> : null}
+              <span className="t-cmd-text">
+                <span>{o.label}</span>
+                {o.hint ? <span className="t-muted">{o.hint}</span> : null}
+              </span>
+              <span className="t-badge">أمر</span>
             </Link>
           ))}
+          {examples.map((e, i) => (
+            <div
+              key={e}
+              id={`cmd-ex-${i}`}
+              role="option"
+              aria-selected={commands.options.length + i === index}
+              className="t-modlink t-cmd-item"
+              onMouseEnter={() => setActive(commands.options.length + i)}
+              onClick={() => fill(e)}
+            >
+              <span>{e}</span>
+              <span className="t-badge">مثال</span>
+            </div>
+          ))}
+          {results.map((r, i) => {
+            const at = commands.options.length + examples.length + i;
+            return (
+              <Link
+                key={r.id}
+                id={`cmd-${r.id}`}
+                role="option"
+                tabIndex={-1}
+                aria-selected={at === index}
+                className="t-modlink t-cmd-item"
+                href={r.href}
+                onMouseEnter={() => setActive(at)}
+                onClick={close}
+              >
+                <span>{r.title}</span>
+                {r.create ? <span className="t-badge">إنشاء</span> : null}
+              </Link>
+            );
+          })}
         </div>
         <p className="t-muted t-cmdempty" role="status">
-          {shown && results.length === 0 ? 'لا توجد شاشة بهذا الاسم. جرّب كلمة أخرى.' : ''}
+          {!shown
+            ? ''
+            : commands.status ||
+              (rows.length === 0 ? 'لا توجد شاشة بهذا الاسم. جرّب كلمة أخرى.' : '')}
         </p>
       </div>
       {open === 'new' ? (
@@ -148,12 +210,12 @@ export function CommandBar() {
       ) : null}
       <div className="t-cmdbar" role="search" data-tour="search">
         <label className="t-sr" htmlFor="cmdq">
-          ابحث عن شاشة
+          اكتب أمرًا أو ابحث عن شاشة
         </label>
         <input
           id="cmdq"
           ref={inputRef}
-          placeholder="اكتب اسم الشاشة: الجرد، القيود، الرواتب…"
+          placeholder={phone ? 'اكتب ما تريد' : 'اكتب: فاتورة لمكتب الوادي، أو اسم الشاشة'}
           title="الاختصار Ctrl K"
           autoComplete="off"
           enterKeyHint="go"

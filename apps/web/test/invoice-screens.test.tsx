@@ -224,7 +224,7 @@ describe('one invoice', () => {
     const trip = within(screen.getByRole('navigation', { name: 'رحلة الصفقة' }));
     expect(trip.getAllByRole('listitem')).toHaveLength(3);
     expect(trip.getByRole('link', { name: /عرض سعر/ }).getAttribute('href')).toBe(
-      '/sales/orders/q1',
+      '/sales/orders/q1?kind=quote',
     );
     expect(link('سجّل قبضًا')!.getAttribute('href')).toBe(
       '/sales/receipts/new?customer=c1&invoice=v1',

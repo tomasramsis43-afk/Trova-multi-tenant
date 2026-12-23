@@ -1,8 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Empty, Loading } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
+import { urlId } from '../../../../lib/commands';
 import { tableRows, toCsv } from '../../../../lib/export';
 import { messageFor } from '../../../../lib/errors';
 import { formatAmount, formatDate } from '../../../../lib/format';
@@ -118,12 +120,35 @@ function SectionRows({ title, section }: { title: string; section: Section }) {
   );
 }
 
+/** A report's address: ?tab=&from=&to=&party=&partyId=. What is not valid is ignored. */
+function Addressed() {
+  const params = useSearchParams();
+  return <Reports key={params?.toString()} params={new URLSearchParams(params?.toString())} />;
+}
+
 export default function ReportsPage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Addressed />
+    </Suspense>
+  );
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+function Reports({ params }: { params: URLSearchParams }) {
   const { access } = useSession();
+  const day = (name: string, otherwise: string) => {
+    const v = params.get(name) ?? '';
+    return DAY.test(v) && !Number.isNaN(Date.parse(v)) ? v : otherwise;
+  };
+  const wanted = urlId(params.get('partyId'));
   const year = new Date().getFullYear();
-  const [tab, setTab] = useState<Tab>('trial');
-  const [from, setFrom] = useState(`${year}-01-01`);
-  const [to, setTo] = useState(today());
+  const [tab, setTab] = useState<Tab>(
+    () => TABS.find(([id]) => id === params.get('tab'))?.[0] ?? 'trial',
+  );
+  const [from, setFrom] = useState(() => day('from', `${year}-01-01`));
+  const [to, setTo] = useState(() => day('to', today()));
   const [accountId, setAccountId] = useState('');
   const [accounts, setAccounts] = useState<Account[]>([]);
   // Each result is kept with the tab that asked, so one report is never drawn as another.
@@ -132,7 +157,9 @@ export default function ReportsPage() {
   const latest = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [kind, setKind] = useState<PartyKind>('customer');
+  const [kind, setKind] = useState<PartyKind>(
+    params.get('party') === 'supplier' ? 'supplier' : 'customer',
+  );
   const [parties, setParties] = useState<Party[]>([]);
   const [partyId, setPartyId] = useState('');
   const [noParties, setNoParties] = useState(false);
@@ -145,7 +172,7 @@ export default function ReportsPage() {
       .then((rows) => {
         if (stop) return;
         setParties(rows);
-        setPartyId(rows[0]?.id ?? '');
+        setPartyId((rows.find((r) => r.id === wanted) ?? rows[0])?.id ?? '');
         setNoParties(rows.length === 0);
       })
       .catch((err) => {

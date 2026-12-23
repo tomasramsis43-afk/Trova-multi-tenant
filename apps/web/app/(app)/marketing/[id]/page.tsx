@@ -225,7 +225,7 @@ export default function CampaignPage() {
           {!recipients.data ? (
             <Pending error={recipients.error} retry={recipients.reload} />
           ) : (
-            <div className="t-scroll">
+            <div className="t-tablewrap">
               <table className="t-table">
                 <thead>
                   <tr>

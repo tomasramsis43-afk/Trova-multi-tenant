@@ -81,12 +81,12 @@ export default function CompaniesPage() {
           className="t-row t-push"
           role="search"
           onSubmit={submit}
-          style={{ flexWrap: 'nowrap', maxWidth: '100%' }}
+          style={{ flexWrap: 'nowrap', maxWidth: '100%', minWidth: 0 }}
         >
           <input
             type="search"
             className="t-input"
-            style={{ width: 300, flexShrink: 1 }}
+            style={{ width: 300, flexShrink: 1, minWidth: 0 }}
             aria-label="بحث في الشركات"
             placeholder="الاسم أو الرقم الضريبي أو السجل التجاري"
             maxLength={100}

@@ -3,7 +3,7 @@
 import { sub } from '@trova/money';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useState, type FormEvent } from 'react';
+import { Suspense, useEffect, useState, type FormEvent } from 'react';
 import {
   AllocationTable,
   checkAllocations,
@@ -23,12 +23,14 @@ import {
 import {
   CUSTOMERS,
   customerLabel,
+  findCustomer,
   useSearchList,
   type Customer,
   type OpenInvoice,
 } from '../../../../../components/sales/data';
 import { Alert, Field, Loading, SelectField } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
+import { urlId } from '../../../../../lib/commands';
 import { today } from '../../../../../lib/ledger';
 import type { Account, BranchView } from '../../../../../lib/types';
 
@@ -40,16 +42,37 @@ function Editor() {
   // Sent again after a lost answer, the server returns the first receipt instead of a second.
   const [requestId] = useState(() => crypto.randomUUID());
   const customers = useSearchList<Customer>(CUSTOMERS);
-  const [customerId, setCustomerId] = useState(params.get('customer') ?? '');
+  const [customerId, setCustomerId] = useState(() => urlId(params.get('customer')));
   const [branchId, setBranchId] = useState('');
   const [accountId, setAccountId] = useState('');
   const [date, setDate] = useState(today());
-  const [amount, setAmount] = useState('');
+  const [amount, setAmount] = useState(() => {
+    const asked = params.get('amount') ?? '';
+    return isExactAmount(asked, currency) ? asked : '';
+  });
   const [reference, setReference] = useState('');
   const [memo, setMemo] = useState('');
   const [values, setValues] = useState<Allocated>({});
   const [asking, setAsking] = useState(false);
   const { busy, error, run } = useAction();
+
+  // An id from the address that is nobody's is dropped; one past the first page is fetched.
+  const searchCustomers = customers.search;
+  useEffect(() => {
+    const asked = urlId(params.get('customer'));
+    if (!asked) return;
+    let stop = false;
+    findCustomer(asked)
+      .then(async (c) => {
+        if (stop) return;
+        if (c) await searchCustomers(c.code);
+        else setCustomerId((picked) => (picked === asked ? '' : picked));
+      })
+      .catch(() => undefined);
+    return () => {
+      stop = true;
+    };
+  }, []);
 
   const refs = useLoad(async () => {
     const [branches, accounts] = await Promise.all([
@@ -250,10 +273,15 @@ function Editor() {
   );
 }
 
+/** A new address is a new form. */
+function Addressed() {
+  return <Editor key={useSearchParams().toString()} />;
+}
+
 export default function NewReceiptPage() {
   return (
     <Suspense fallback={<Loading />}>
-      <Editor />
+      <Addressed />
     </Suspense>
   );
 }

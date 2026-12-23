@@ -9,8 +9,7 @@
 .pos-top,
 .pos-panel {
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
+  border-radius: var(--r-xl);
 }
 .pos-top {
   display: flex;
@@ -69,7 +68,7 @@
   color: inherit;
   background: var(--bg);
   border: 1px solid var(--border-strong);
-  border-radius: var(--r-sm);
+  border-radius: var(--r-lg);
   cursor: pointer;
 }
 .pos-item:hover {

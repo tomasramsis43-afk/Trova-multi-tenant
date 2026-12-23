@@ -247,6 +247,12 @@
 .t-push {
   margin-inline-start: auto;
 }
+/* A link standing on its own is still a target: never thinner than 24px. */
+.t-app :is(a.t-push, .t-auth-foot a, .t-decide-h a):not(.t-btn) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
 
 /* ---------- Top bar ---------- */
 .t-top {
@@ -670,6 +676,7 @@
   border-color: var(--muted);
 }
 .t-input:focus,
+.t-input:focus-within,
 .t-select:focus,
 .t-textarea:focus {
   outline: none;
@@ -953,6 +960,21 @@
 }
 .t-low td:first-child {
   box-shadow: inset -3px 0 0 var(--warn);
+}
+/* A narrow screen scrolls a table sideways rather than breaking numbers and names into
+   one word a line. Tables being typed into keep their own widths. */
+@media screen and (max-width: 760px) {
+  .t-tablewrap > .t-table:not(:has(.t-input, .t-select)) {
+    width: max-content;
+    min-width: 100%;
+  }
+  .t-table:not(:has(.t-input, .t-select)) td {
+    max-width: 14rem;
+  }
+  .t-table:not(:has(.t-input, .t-select)) td :is(a, .t-num),
+  .t-table:not(:has(.t-input, .t-select)) td.n {
+    white-space: nowrap;
+  }
 }
 
 /* ---------- Dialog, toast ---------- */
@@ -1245,6 +1267,15 @@
   flex: none;
   min-height: 44px;
   font-size: var(--fs-14);
+}
+.t-cmd-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.t-cmd-text .t-muted {
+  font-size: var(--fs-13);
 }
 .t-app .t-cmd-item[aria-selected='true'] {
   background: var(--accent-soft);
@@ -1582,6 +1613,9 @@ html:has(.t-cmdzone) {
 .t-today-card-list b,
 .t-today-card-list small {
   display: block;
+}
+.t-today-card-list small {
+  font-size: var(--fs-12);
 }
 .t-app .t-today-card-list a {
   display: inline-flex;

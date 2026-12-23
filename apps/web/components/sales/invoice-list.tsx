@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, ApiError } from '../../lib/api';
+import { urlId } from '../../lib/commands';
 import { listHeadline, type InvoiceSummary } from '../../lib/invoices';
 import { today as localToday } from '../../lib/ledger';
 import { can } from '../../lib/nav';
@@ -12,7 +13,7 @@ import { DocSearch, useDocSearch } from '../doc-search';
 import { MoreRows, useMore } from '../paged';
 import { Empty, Loading } from '../ui';
 import { Messages, useLoad, useMoney } from './common';
-import { CUSTOMERS, customerLabel, useSearchList, type Customer } from './data';
+import { CUSTOMERS, customerLabel, findCustomer, useSearchList, type Customer } from './data';
 import { InvoiceTable, type InvoiceRow, type View } from './invoice-table';
 import { PlainInvoiceList } from './plain-list';
 import { ReminderDialog, type Reminder } from './reminder-dialog';
@@ -44,13 +45,42 @@ const olderServer = (err: unknown) =>
 export function InvoiceList() {
   const { access } = useSession();
   const { currency } = useMoney();
-  const asked = useSearchParams().get('view');
+  const params = useSearchParams();
+  const asked = params.get('view');
   const view = VIEWS.find(([v]) => v === asked)?.[0] ?? 'unpaid';
   const today = localToday();
-  const [customerId, setCustomerId] = useState('');
+  const askedCustomer = urlId(params.get('customer'));
+  const [customerId, setCustomerId] = useState(askedCustomer);
   const [reminder, setReminder] = useState<Reminder | null>(null);
   const customers = useSearchList<Customer>(CUSTOMERS);
   const search = useDocSearch();
+
+  // ?customer= filters the list; its name is fetched, and a nobody's id is dropped.
+  const searchCustomers = customers.search;
+  useEffect(() => {
+    setCustomerId(askedCustomer);
+    if (!askedCustomer) return;
+    let stop = false;
+    findCustomer(askedCustomer)
+      .then(async (c) => {
+        if (stop) return;
+        if (c) await searchCustomers(c.code);
+        else pickCustomer('');
+      })
+      .catch(() => undefined);
+    return () => {
+      stop = true;
+    };
+  }, [askedCustomer, searchCustomers]);
+
+  /** The address follows the filter, so it does not come back once removed. */
+  function pickCustomer(id: string) {
+    setCustomerId(id);
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set('customer', id);
+    else url.searchParams.delete('customer');
+    window.history.replaceState(null, '', url);
+  }
 
   const summary = useLoad(
     () =>
@@ -107,7 +137,17 @@ export function InvoiceList() {
         {pills.map(([v, text]) => (
           <Link
             key={v}
-            href={v === 'unpaid' ? '/sales/invoices' : `/sales/invoices?view=${v}`}
+            href={[
+              '/sales/invoices',
+              [
+                v === 'unpaid' ? '' : `view=${v}`,
+                customerId ? `customer=${encodeURIComponent(customerId)}` : '',
+              ]
+                .filter(Boolean)
+                .join('&'),
+            ]
+              .filter(Boolean)
+              .join('?')}
             aria-current={v === view ? 'page' : undefined}
             scroll={false}
           >
@@ -116,6 +156,18 @@ export function InvoiceList() {
           </Link>
         ))}
       </nav>
+      {customerId ? (
+        <p className="t-row">
+          <span>العميل: {customers.byId.get(customerId)?.nameAr ?? 'العميل المحدد'}</span>
+          <button
+            type="button"
+            className="t-btn t-btn-ghost t-btn-sm"
+            onClick={() => pickCustomer('')}
+          >
+            إلغاء تصفية العميل
+          </button>
+        </p>
+      ) : null}
       <details className="t-filters">
         <summary>{filtered ? 'تصفية وبحث (مفعّلة)' : 'تصفية وبحث'}</summary>
         <div className="t-panel">
@@ -124,9 +176,12 @@ export function InvoiceList() {
               className="t-select"
               aria-label="تصفية بالعميل"
               value={customerId}
-              onChange={(e) => setCustomerId(e.target.value)}
+              onChange={(e) => pickCustomer(e.target.value)}
             >
               <option value="">كل العملاء</option>
+              {customerId && !customers.byId.has(customerId) ? (
+                <option value={customerId}>العميل المحدد</option>
+              ) : null}
               {customers.rows.map((c) => (
                 <option key={c.id} value={c.id}>
                   {customerLabel(c)}
