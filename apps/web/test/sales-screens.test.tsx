@@ -219,7 +219,53 @@ describe('settings', () => {
   });
 });
 
+const save = () => screen.getByRole<HTMLButtonElement>('button', { name: 'حفظ كمسودة' });
+const price = () => screen.getByLabelText<HTMLInputElement>('سعر الوحدة، السطر 1').value;
+
 describe('invoices', () => {
+  it("fills the customer's list price, even when the item was picked first", async () => {
+    replies['GET /v1/sales/price-lists/for-customer/c1'] = {
+      status: 200,
+      body: [{ itemId: 'i1', unitPrice: '8' }],
+    };
+    mount(<NewInvoicePage />);
+    await screen.findByLabelText('العميل');
+    type('الصنف، السطر 1', 'i1');
+    expect(price()).toBe('10.05');
+    type('العميل', 'c1');
+    await waitFor(() => expect(price()).toBe('8'));
+    // A typed price stays whatever the customer.
+    type('سعر الوحدة، السطر 1', '9');
+    type('العميل', '');
+    type('العميل', 'c1');
+    await waitFor(() => expect(save().disabled).toBe(false));
+    expect(price()).toBe('9');
+  });
+
+  it("never leaves one customer's price on another's line", async () => {
+    replies['GET /v1/inventory/items?limit=200'] = {
+      status: 200,
+      body: [{ ...ITEM, salePrice: null }],
+    };
+    replies['GET /v1/sales/customers?limit=200'] = {
+      status: 200,
+      body: [CUSTOMER, { ...CUSTOMER, id: 'c2', code: 'C2' }],
+    };
+    replies['GET /v1/sales/price-lists/for-customer/c1'] = {
+      status: 200,
+      body: [{ itemId: 'i1', unitPrice: '8' }],
+    };
+    replies['GET /v1/sales/price-lists/for-customer/c2'] = { status: 200, body: [] };
+    mount(<NewInvoicePage />);
+    await screen.findByLabelText('العميل');
+    type('الصنف، السطر 1', 'i1');
+    type('العميل', 'c1');
+    await waitFor(() => expect(price()).toBe('8'));
+    type('العميل', 'c2');
+    await waitFor(() => expect(price()).toBe(''));
+    expect(save().disabled).toBe(true);
+  });
+
   it('shows server rounding and saves the draft body', async () => {
     replies['POST /v1/sales/invoices'] = { status: 201, body: { id: 'n1' } };
     mount(<NewInvoicePage />);
@@ -229,6 +275,7 @@ describe('invoices', () => {
     // 10.05 net, 1.5075 tax rounds to 1.51, as the server does.
     expect(screen.getByRole('status', { name: 'الإجماليات' }).textContent).toContain('11.56');
     type('التاريخ', '2026-12-05');
+    await waitFor(() => expect(save().disabled).toBe(false));
     click('حفظ كمسودة');
     expect((await sent('POST', '/v1/sales/invoices')).body).toEqual({
       customerId: 'c1',

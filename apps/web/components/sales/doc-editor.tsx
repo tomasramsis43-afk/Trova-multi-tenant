@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useSession } from '../../lib/session';
-import { api } from '../../lib/api';
+import { api, ApiError } from '../../lib/api';
 import { today } from '../../lib/ledger';
 import { priceSale, SaleError, type PricedSale } from '../../lib/pos/sale';
 import { LEADS, type LeadDetail } from '../crm/data';
@@ -19,6 +19,7 @@ import {
   customerLabel,
   itemLabel,
   ITEMS,
+  PRICE_LISTS,
   useSearchList,
   type Customer,
   type Invoice,
@@ -58,6 +59,8 @@ interface Line {
   discount: string;
   taxCodeId: string;
   lotCode: string;
+  /** The price was filled in and not typed, so it follows the customer's price list. */
+  autoPrice?: boolean;
 }
 
 let nextKey = 1;
@@ -120,6 +123,33 @@ export function DocEditor({
   const [project, setProject] = useState<ProjectRef | null>(null);
   const [lines, setLines] = useState<Line[]>(() => [blank()]);
   const { busy, error, run } = useAction();
+  /** The customer's own prices, and whose they are: saving waits until they are here. */
+  const [special, setSpecial] = useState<{ customerId: string; prices: Map<string, string> }>({
+    customerId: '',
+    prices: new Map(),
+  });
+  const [pricesFailed, setPricesFailed] = useState(false);
+  /** The saved draft's customer: its prices were theirs. */
+  const [savedCustomer, setSavedCustomer] = useState('');
+
+  useEffect(() => {
+    setPricesFailed(false);
+    if (!customerId) return;
+    let stop = false;
+    api<{ itemId: string; unitPrice: string }[]>(`${PRICE_LISTS}/for-customer/${customerId}`)
+      .then(
+        (rows) => new Map((Array.isArray(rows) ? rows : []).map((r) => [r.itemId, r.unitPrice])),
+      )
+      .catch((err: unknown) => {
+        // A server without price lists yet answers 404: nothing to warn about.
+        if (!stop && !(err instanceof ApiError && err.status === 404)) setPricesFailed(true);
+        return new Map<string, string>();
+      })
+      .then((prices) => !stop && setSpecial({ customerId, prices }));
+    return () => {
+      stop = true;
+    };
+  }, [customerId]);
 
   useEffect(() => {
     let stop = false;
@@ -137,6 +167,7 @@ export function DocEditor({
         setTaxes(t);
         if (doc) {
           setCustomerId(doc.customerId);
+          setSavedCustomer(doc.customerId);
           setWarehouseId(doc.warehouseId);
           setDate(doc.date);
           setValidUntil(('validUntil' in doc && doc.validUntil) || '');
@@ -181,11 +212,32 @@ export function DocEditor({
   const update = (key: number, patch: Partial<Line>) =>
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
 
+  const pricesReady = !customerId || special.customerId === customerId;
+  const priceOf = (itemId: string) => {
+    const listed = special.customerId === customerId ? special.prices.get(itemId) : undefined;
+    const base = items.byId.get(itemId)?.salePrice;
+    return listed ?? (base != null ? String(base) : undefined);
+  };
+  useEffect(() => {
+    if (!customerId || special.customerId !== customerId) return;
+    setLines((ls) =>
+      ls.map((l) => {
+        if (!l.autoPrice) return l;
+        // No price for this customer: empty, never the last customer's.
+        const price = priceOf(l.itemId) ?? '';
+        return price === l.unitPrice ? l : { ...l, unitPrice: price };
+      }),
+    );
+    // Only a new set of prices reprices; priceOf is a new function each render.
+  }, [special]);
+
   function pickItem(key: number, itemId: string) {
     const item = items.byId.get(itemId);
+    const price = priceOf(itemId);
     update(key, {
       itemId,
-      ...(item?.salePrice != null ? { unitPrice: String(item.salePrice) } : {}),
+      // Picking an item starts its price over, also when there is none to fill.
+      ...(itemId ? { unitPrice: price ?? '', autoPrice: true } : {}),
       ...(item?.saleTaxCodeId && rateOf(item.saleTaxCodeId) !== undefined
         ? { taxCodeId: item.saleTaxCodeId }
         : {}),
@@ -213,7 +265,9 @@ export function DocEditor({
     }
   }
   const badDate = kind !== 'invoice' && validUntil !== '' && validUntil < date;
-  const valid = Boolean(customerId && warehouseId && date && priced) && !badDate;
+  // Only a filled price can still change under the user.
+  const settled = pricesReady || !lines.some((l) => l.autoPrice);
+  const valid = Boolean(customerId && warehouseId && date && priced) && !badDate && settled;
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -258,6 +312,12 @@ export function DocEditor({
         <h1>{editId ? `تعديل مسودة ${meta.one}` : newTitle}</h1>
       </div>
       <Messages error={error ?? failed} />
+      {savedCustomer && customerId && customerId !== savedCustomer ? (
+        <Alert tone="warn" title="غيّرت العميل: الأسعار المحفوظة لا تتغير، راجع سعر كل سطر." />
+      ) : null}
+      {pricesFailed ? (
+        <Alert tone="warn" title="تعذر تحميل قائمة أسعار العميل، فالأسعار المعبأة هي الأساسية." />
+      ) : null}
       {warehouses.length === 0 ? <Alert tone="warn" title="أضف مستودعًا نشطًا أولًا." /> : null}
       {!taxes.some((t) => t.isActive) ? (
         <Alert tone="warn" title="أضف رمز ضريبة نشطًا من إعدادات المبيعات أولًا." />
@@ -367,7 +427,12 @@ export function DocEditor({
                     aria-invalid={
                       l[field] && !(field === 'qty' ? QTY : PRICE).test(l[field]) ? true : undefined
                     }
-                    onChange={(e) => update(l.key, { [field]: latin(e.target.value) })}
+                    onChange={(e) =>
+                      update(l.key, {
+                        [field]: latin(e.target.value),
+                        ...(field === 'unitPrice' ? { autoPrice: false } : {}),
+                      })
+                    }
                   />
                 );
                 const item = items.byId.get(l.itemId);

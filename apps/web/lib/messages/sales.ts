@@ -1,5 +1,7 @@
 /** Error codes of the sales API, in the words the user reads. */
 export const SALES_ERRORS: Record<string, string> = {
+  PRICE_LIST_NAME_TAKEN: 'اسم قائمة الأسعار مستخدم من قبل.',
+  PRICE_LIST_NOT_FOUND: 'قائمة الأسعار غير موجودة.',
   CUSTOMER_CODE_TAKEN: 'رمز العميل مستخدم من قبل.',
   CUSTOMER_NOT_FOUND: 'العميل غير موجود أو موقوف.',
   TAX_CODE_TAKEN: 'رمز الضريبة مستخدم من قبل.',

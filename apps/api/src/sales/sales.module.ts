@@ -1,3 +1,4 @@
+import { PriceListsController } from './price-lists.controller.js';
 import { Module } from '@nestjs/common';
 import { AccountingModule } from '../accounting/accounting.module.js';
 import { ApprovalsModule } from '../approvals/approvals.module.js';
@@ -19,6 +20,7 @@ import { SalesMasterController } from './sales-master.controller.js';
   imports: [AuthModule, AccountingModule, ApprovalsModule, InventoryModule],
   controllers: [
     SalesMasterController,
+    PriceListsController,
     SalesInvoicesController,
     CreditNotesController,
     ReceiptsController,
