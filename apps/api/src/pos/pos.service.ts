@@ -18,6 +18,7 @@ import { PrismaService } from '../database/prisma.service.js';
 import { SettlementService } from '../restaurant/settlement.service.js';
 import { CreditNoteService } from '../sales/credit-note.service.js';
 import { controlAccount } from '../sales/posting.js';
+import { tillPrices } from '../sales/list-prices.js';
 import { ReceiptService } from '../sales/receipt.service.js';
 import { COMPANY_SCOPE } from '../authz/branch-scope.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
@@ -272,7 +273,12 @@ export class PosService {
   }
 
   /** What to look at later. The customer has left with the goods, so none of it refuses the sale. */
-  private async flags(tx: TenantTx, ctx: Ctx, lines: SalePayload['lines']): Promise<string[]> {
+  private async flags(
+    tx: TenantTx,
+    ctx: Ctx,
+    customerId: string,
+    lines: SalePayload['lines'],
+  ): Promise<string[]> {
     const tenant = await tx.tenant.findUniqueOrThrow({
       where: { id: ctx.tenantId },
       select: { baseCurrency: true },
@@ -281,7 +287,12 @@ export class PosService {
       where: { id: { in: lines.map((l) => l.itemId) } },
       select: { id: true, salePrice: true },
     });
-    const prices = new Map(items.map((i) => [i.id, i.salePrice?.toFixed()]));
+    const listed = await tillPrices(
+      tx,
+      customerId,
+      lines.map((l) => l.itemId),
+    );
+    const prices = new Map(items.map((i) => [i.id, listed.get(i.id) ?? i.salePrice?.toFixed()]));
     const flags: string[] = [];
     if (
       lines.some((l) => {
@@ -375,7 +386,7 @@ export class PosService {
     const flags = isReturn(parsed)
       ? []
       : [
-          ...(await this.flags(tx, ctx, parsed.lines)),
+          ...(await this.flags(tx, ctx, device.customerId, parsed.lines)),
           ...(parsed.order
             ? await this.restaurant.settle(tx, parsed.order, {
                 branchId: device.branchId,

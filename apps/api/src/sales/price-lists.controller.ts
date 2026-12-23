@@ -41,6 +41,19 @@ const PriceBody = z.strictObject({
     .nullable(),
 });
 
+const ImportBody = z.strictObject({
+  rows: z
+    .array(
+      z.strictObject({
+        row: z.number().int().positive(),
+        sku: z.string().trim().min(1).max(100),
+        unitPrice: z.string().regex(/^\d{1,14}(\.\d{1,6})?$/),
+      }),
+    )
+    .min(1)
+    .max(2000),
+});
+
 /**
  * Named sales prices. A list only decides the price a new document line starts from; the
  * document keeps the price it was saved with.
@@ -170,6 +183,47 @@ export class PriceListsController {
       salePrice: r.item.salePrice?.toFixed() ?? null,
       unitPrice: r.unitPrice.toFixed(),
     }));
+  }
+
+  /** Prices from a sheet, by item code. A code that does not exist refuses the whole sheet. */
+  @Post(':id/import')
+  @HttpCode(200)
+  @RequirePermission('sales.settings.manage')
+  async importPrices(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(ImportBody)) body: z.infer<typeof ImportBody>,
+  ): Promise<{ saved: number; unknown: { row: number; sku: string }[] }> {
+    const tenantId = req.auth!.tenantId!;
+    return this.inTenant(req, async (tx) => {
+      await this.exists(tx, id);
+      const items = await tx.item.findMany({
+        where: { sku: { in: body.rows.map((r) => r.sku) } },
+        select: { id: true, sku: true },
+      });
+      const bySku = new Map(items.map((i) => [i.sku, i.id]));
+      const unknown = body.rows
+        .filter((r) => !bySku.has(r.sku))
+        .map((r) => ({ row: r.row, sku: r.sku }));
+      if (unknown.length > 0) return { saved: 0, unknown };
+      // The last row wins when a code is written twice.
+      const prices = new Map(body.rows.map((r) => [bySku.get(r.sku)!, r.unitPrice]));
+      await tx.priceListItem.deleteMany({
+        where: { priceListId: id, itemId: { in: [...prices.keys()] } },
+      });
+      await tx.priceListItem.createMany({
+        data: [...prices].map(([itemId, unitPrice]) => ({
+          tenantId,
+          priceListId: id,
+          itemId,
+          unitPrice,
+        })),
+      });
+      await this.audit(tx, req, 'sales.price_list.import', id, {
+        prices: [...prices].map(([itemId, unitPrice]) => ({ itemId, unitPrice })),
+      });
+      return { saved: prices.size, unknown: [] };
+    });
   }
 
   @Put(':id/items/:itemId')

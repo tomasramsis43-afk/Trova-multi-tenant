@@ -818,6 +818,35 @@ describe('price lists', () => {
     expect((await get(c.s, `/v1/sales/price-lists/${list}/items`).expect(200)).body).toEqual([]);
   });
 
+  it('takes a sheet of prices by item code, all or nothing', async () => {
+    const c = await setup();
+    const list = (await send(c.s, 'post', '/v1/sales/price-lists', { name: 'جملة' }).expect(201))
+      .body.id as string;
+    const rows = (await get(c.s, '/v1/inventory/items').expect(200)).body;
+    const item = (Array.isArray(rows) ? rows : rows.items).find(
+      (i: { id: string }) => i.id === c.itemA,
+    );
+    const load = (body: object) => send(c.s, 'post', `/v1/sales/price-lists/${list}/import`, body);
+    const items = async () =>
+      (await get(c.s, `/v1/sales/price-lists/${list}/items`).expect(200)).body;
+    const bad = await load({
+      rows: [
+        { row: 2, sku: item.sku, unitPrice: '9' },
+        { row: 3, sku: 'NOPE', unitPrice: '1' },
+      ],
+    }).expect(200);
+    expect(bad.body).toEqual({ saved: 0, unknown: [{ row: 3, sku: 'NOPE' }] });
+    expect(await items()).toEqual([]);
+    const ok = await load({
+      rows: [
+        { row: 2, sku: item.sku, unitPrice: '9' },
+        { row: 3, sku: item.sku, unitPrice: '8.5' },
+      ],
+    }).expect(200);
+    expect(ok.body).toEqual({ saved: 1, unknown: [] });
+    expect(await items()).toMatchObject([{ itemId: c.itemA, unitPrice: '8.5' }]);
+  });
+
   it('only who manages sales settings changes prices', async () => {
     const c = await setup();
     const auditor = await join(c.s, 'price-audit@example.com', c.o.roles.auditor!);

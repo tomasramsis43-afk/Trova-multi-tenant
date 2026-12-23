@@ -14,6 +14,7 @@ import {
 } from '../../../../components/sales/data';
 import { Empty, Field, Loading, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
+import { priceRows, SheetError } from '../../../../lib/import/price-rows';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 
@@ -26,6 +27,7 @@ function Prices({ list, onChange }: { list: PriceList; onChange: () => void }) {
   const [itemId, setItemId] = useState('');
   const [price, setPrice] = useState('');
   const { busy, error, notice, run } = useAction();
+  const [sheetError, setSheetError] = useState<string | null>(null);
   const valid = Boolean(itemId) && PRICE.test(price);
 
   async function set(id: string, unitPrice: string | null) {
@@ -49,12 +51,39 @@ function Prices({ list, onChange }: { list: PriceList; onChange: () => void }) {
     }
   }
 
+  async function load(file: File) {
+    setSheetError(null);
+    let sheet: ReturnType<typeof priceRows>;
+    try {
+      sheet = priceRows(new Uint8Array(await file.arrayBuffer()));
+    } catch (e) {
+      setSheetError(e instanceof SheetError ? e.message : 'تعذرت قراءة الملف. استخدم xlsx أو csv.');
+      return;
+    }
+    let unknown: { row: number; sku: string }[] = [];
+    const ok = await run(async () => {
+      const r = await api<{ saved: number; unknown: typeof unknown }>(
+        `${PRICE_LISTS}/${list.id}/import`,
+        { method: 'POST', body: { rows: sheet } },
+      );
+      unknown = r.unknown;
+      return r.unknown.length > 0 ? undefined : `حُفظ ${r.saved} سعرًا.`;
+    });
+    if (unknown.length > 0) {
+      const first = unknown.slice(0, 10).map((u) => `سطر ${u.row}: ${u.sku}`);
+      setSheetError(`لم يُحفظ شيء. رموز غير معروفة: ${first.join('، ')}`);
+    } else if (ok) {
+      rows.reload();
+      onChange();
+    }
+  }
+
   return (
     <section className="t-panel">
       <div className="t-panel-h">
         <h2>أسعار «{list.name}»</h2>
       </div>
-      <Messages error={error ?? rows.error ?? items.error} notice={notice} />
+      <Messages error={sheetError ?? error ?? rows.error ?? items.error} notice={notice} />
       {manage ? (
         <form className="t-panel-b t-row" onSubmit={(e) => void save(e)}>
           <Field
@@ -84,6 +113,23 @@ function Prices({ list, onChange }: { list: PriceList; onChange: () => void }) {
             حفظ السعر
           </button>
         </form>
+      ) : null}
+      {manage ? (
+        <div className="t-panel-b">
+          <label>
+            استيراد من Excel أو CSV (العمود الأول رمز الصنف، والثاني السعر):{' '}
+            <input
+              type="file"
+              accept=".xlsx,.csv,.txt"
+              disabled={busy}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) void load(file);
+              }}
+            />
+          </label>
+        </div>
       ) : null}
       {!rows.data ? (
         rows.error ? null : (
@@ -174,7 +220,7 @@ export default function PriceListsPage() {
       </div>
       <p className="t-muted">
         أضف أسعارًا خاصة (جملة مثلًا) واختر القائمة في بيانات العميل، فتبدأ سطور عروضه وأوامره
-        وفواتيره بها. نقطة البيع تبيع بالسعر الأساسي.
+        وفواتيره بها. ونقطة البيع تبيع بقائمة عميلها النقدي إن كانت له قائمة.
       </p>
       <Messages error={error ?? lists.error} notice={notice} />
       <section className="t-panel">
