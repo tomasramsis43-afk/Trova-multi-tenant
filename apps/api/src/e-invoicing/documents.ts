@@ -172,11 +172,18 @@ async function rawLines(tx: TenantTx, source: Source) {
       where: { id: source.invoiceId },
       include: { lines: { orderBy: { lineNo: 'asc' } } },
     });
+    // A debit note: it points at the invoice it adds to.
+    const original = d.correctsInvoiceId
+      ? await tx.salesInvoice.findUniqueOrThrow({
+          where: { id: d.correctsInvoiceId },
+          select: { id: true, number: true },
+        })
+      : null;
     return {
       doc: d,
-      reason: null,
-      corrects: null,
-      invoiceId: d.id,
+      reason: d.correctionReason,
+      corrects: original?.number ?? null,
+      invoiceId: original?.id ?? d.id,
       lines: d.lines.map((l): RawLine => ({
         ...l,
         qty: l.qty.toFixed(),
@@ -273,9 +280,9 @@ export async function draftOf(tx: TenantTx, tenantId: string, source: Source): P
     where: { id: doc.customerId },
     select: CUSTOMER_SELECT,
   });
-  // A credit note is of the same kind as the invoice it corrects, whatever changed since.
+  // A note is of the same kind as the invoice it corrects, whatever changed since.
   const original =
-    'creditNoteId' in source
+    corrects !== null
       ? await tx.einvoiceDocument.findFirst({
           where: { invoiceId, simplified: { not: null } },
           orderBy: { createdAt: 'desc' },
@@ -321,7 +328,7 @@ export async function draftOf(tx: TenantTx, tenantId: string, source: Source): P
   return {
     ok: true,
     draft: {
-      type: 'invoiceId' in source ? '388' : '381',
+      type: !('invoiceId' in source) ? '381' : corrects !== null ? '383' : '388',
       simplified,
       exported,
       number: doc.number!,

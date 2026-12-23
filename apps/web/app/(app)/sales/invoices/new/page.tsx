@@ -9,8 +9,15 @@ function Editor() {
   const params = useSearchParams();
   const edit = params.get('edit');
   const project = edit ? null : params.get('project');
+  const debit = edit ? null : params.get('debit');
   return (
-    <DocEditor key={edit ?? project ?? 'new'} kind="invoice" editId={edit} newProjectId={project} />
+    <DocEditor
+      key={edit ?? debit ?? project ?? 'new'}
+      kind="invoice"
+      editId={edit}
+      newProjectId={project}
+      correctsId={debit}
+    />
   );
 }
 

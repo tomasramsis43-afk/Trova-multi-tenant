@@ -93,7 +93,7 @@ export const canRetry = (s: EInvoiceStatus, problems: Problem[]) =>
  */
 export function printed(
   e: EInvoice | EtaInvoice | null | undefined,
-  kind: 'invoice' | 'credit-note',
+  kind: 'invoice' | 'credit-note' | 'debit-note',
   plainTitle: string,
 ): { title: string; qr: string | null; warning: string | null } {
   const plain = { title: plainTitle, qr: null, warning: null };
@@ -105,7 +105,11 @@ export function printed(
   if (!ready) {
     return { ...plain, warning: 'الفاتورة الإلكترونية لم تكتمل بعد. لا تُسلَّم هذه النسخة للعميل.' };
   }
-  const name = kind === 'invoice' ? 'فاتورة ضريبية' : 'إشعار دائن لفاتورة ضريبية';
+  const name = {
+    invoice: 'فاتورة ضريبية',
+    'credit-note': 'إشعار دائن لفاتورة ضريبية',
+    'debit-note': 'إشعار مدين لفاتورة ضريبية',
+  }[kind];
   return { title: e.simplified ? `${name} مبسطة` : name, qr: e.qr, warning: null };
 }
 

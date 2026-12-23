@@ -1,5 +1,10 @@
 /** Error codes of the sales API, in the words the user reads. */
 export const SALES_ERRORS: Record<string, string> = {
+  DEBIT_NOTE_ORIGINAL: 'الإشعار المدين يكون على فاتورة مرحّلة ليست هي إشعارًا مدينًا.',
+  DEBIT_NOTE_CUSTOMER: 'عميل الإشعار المدين هو عميل الفاتورة نفسها.',
+  DEBIT_NOTE_DATE: 'تاريخ الإشعار المدين لا يسبق تاريخ الفاتورة.',
+  DEBIT_NOTE_STOCK_ITEM: 'الإشعار المدين للرسوم والخدمات فقط، لا للأصناف المخزنية.',
+  DEBIT_NOTE_ETA: 'الإشعار المدين غير مدعوم مع الفاتورة الإلكترونية المصرية بعد.',
   PRICE_LIST_NAME_TAKEN: 'اسم قائمة الأسعار مستخدم من قبل.',
   PRICE_LIST_NOT_FOUND: 'قائمة الأسعار غير موجودة.',
   CUSTOMER_CODE_TAKEN: 'رمز العميل مستخدم من قبل.',

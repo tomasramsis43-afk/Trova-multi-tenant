@@ -68,13 +68,30 @@ export default function InvoicePage() {
   if (!doc.data) return doc.error ? <Alert tone="bad" title={doc.error} /> : <Loading />;
   const { invoice, notes, open } = doc.data;
   const draft = invoice.status === 'draft';
-  const paper = printed(invoice.eInvoice, 'invoice', 'فاتورة مبيعات');
+  const isDebit = Boolean(invoice.correctsInvoiceId);
+  const paper = isDebit
+    ? printed(invoice.eInvoice, 'debit-note', 'إشعار مدين')
+    : printed(invoice.eInvoice, 'invoice', 'فاتورة مبيعات');
+  // Not on an older server, nor where the Egyptian document for it is not built.
+  const canDebit =
+    invoice.status === 'posted' &&
+    invoice.correctsInvoiceId === null &&
+    !(access.company.countryCode === 'EG' && access.eInvoicing === 'test') &&
+    can(access, 'sales.invoices.create');
 
   return (
     <>
       <div className="t-ph">
         <div>
-          <h1>{invoice.number ? `فاتورة ${invoice.number}` : 'مسودة فاتورة'}</h1>
+          <h1>
+            {isDebit
+              ? invoice.number
+                ? `إشعار مدين ${invoice.number}`
+                : 'مسودة إشعار مدين'
+              : invoice.number
+                ? `فاتورة ${invoice.number}`
+                : 'مسودة فاتورة'}
+          </h1>
           {open !== null ? (
             <p className="t-muted">
               {isZero(open) ? 'مسددة بالكامل' : `المتبقي ${money(open)} ${currency}`}
@@ -121,6 +138,11 @@ export default function InvoicePage() {
               إشعار دائن
             </Link>
           ) : null}
+          {canDebit ? (
+            <Link className="t-btn t-btn-secondary" href={`/sales/invoices/new?debit=${id}`}>
+              إشعار مدين
+            </Link>
+          ) : null}
           <button type="button" className="t-btn t-btn-ghost" onClick={() => window.print()}>
             طباعة
           </button>
@@ -137,12 +159,29 @@ export default function InvoicePage() {
           لا يمكن تعديلها. أنشئ فاتورة جديدة.
         </Alert>
       ) : null}
+      {isDebit ? (
+        <p className="t-muted">
+          على الفاتورة{' '}
+          <Link href={`/sales/invoices/${invoice.correctsInvoiceId}`}>
+            {invoice.correctsNumber}
+          </Link>
+        </p>
+      ) : null}
       <ProjectLink project={invoice.project} />
       <DocSheet
         customerId={invoice.customerId}
         lines={invoice.lines}
         totals={invoice}
-        memo={invoice.memo}
+        memo={
+          isDebit
+            ? [
+                `إشعار مدين على الفاتورة ${invoice.correctsNumber}: ${invoice.correctionReason}`,
+                invoice.memo,
+              ]
+                .filter(Boolean)
+                .join('. ')
+            : invoice.memo
+        }
         dates={[
           ['التاريخ', invoice.date],
           ['الاستحقاق', invoice.dueDate],
@@ -154,6 +193,24 @@ export default function InvoicePage() {
         }}
       />
       <EInvoicePanel eInvoice={invoice.eInvoice} onChanged={doc.reload} />
+      {invoice.debitNotes?.length ? (
+        <section className="t-panel">
+          <div className="t-panel-h">إشعارات مدينة على الفاتورة</div>
+          <div className="t-panel-b t-row">
+            {invoice.debitNotes.map((n) => (
+              <Link key={n.id} href={`/sales/invoices/${n.id}`} className="t-num">
+                {n.number ??
+                  (n.status === 'rejected'
+                    ? 'مرفوض'
+                    : n.status === 'pending_approval'
+                      ? 'بانتظار الموافقة'
+                      : 'مسودة')}{' '}
+                ({money(n.total)})
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
       {notes.length ? (
         <section className="t-panel">
           <div className="t-panel-h">إشعارات دائنة على الفاتورة</div>

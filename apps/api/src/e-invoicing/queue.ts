@@ -53,6 +53,14 @@ async function queueEta(
     });
     if (!(await tx.etaDocument.count({ where: { invoiceId } }))) return;
   }
+  if ('invoiceId' in source) {
+    // The Egyptian debit note is not built, and it must not go out as a second invoice.
+    const { correctsInvoiceId } = await tx.salesInvoice.findUniqueOrThrow({
+      where: { id: source.invoiceId },
+      select: { correctsInvoiceId: true },
+    });
+    if (correctsInvoiceId) return;
+  }
   const doc = await tx.etaDocument.create({ data: { tenantId, ...source }, select: { id: true } });
   await enqueueEta(tx, doc.id);
 }

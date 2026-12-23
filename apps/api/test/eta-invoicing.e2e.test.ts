@@ -280,6 +280,20 @@ describe('connecting to ETA', () => {
     expect(await state()).toBe('off');
   });
 
+  it('refuses a debit note while on: its document is not built', async () => {
+    const c = await live();
+    const id = await c.invoice(c.business);
+    const doc = (await get(c.s, `/v1/sales/invoices/${id}`).expect(200)).body;
+    const res = await send(c.s, 'post', '/v1/sales/invoices', {
+      customerId: doc.customerId,
+      warehouseId: doc.warehouseId,
+      date: doc.date,
+      lines: [{ itemId: c.itemId, qty: '1', unitPrice: '5', taxCodeId: doc.lines[0].taxCodeId }],
+      correction: { invoiceId: id, reason: 'فرق سعر' },
+    }).expect(409);
+    expect(res.body.code).toBe('DEBIT_NOTE_ETA');
+  });
+
   it('is for Egyptian companies only', async () => {
     const c = await company('SA');
     const res = await connect(c.s);

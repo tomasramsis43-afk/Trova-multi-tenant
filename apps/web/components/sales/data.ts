@@ -65,6 +65,7 @@ export interface Item {
   baseUnit: string;
   tracking: 'none' | 'batch' | 'serial';
   salePrice: string | number | null;
+  isStocked?: boolean;
   saleTaxCodeId: string | null;
   isActive: boolean;
 }
@@ -108,6 +109,11 @@ export interface Invoice {
   /** Missing on a server that has not been redeployed yet. */
   projectId?: string | null;
   project?: ProjectRef | null;
+  /** Set on a debit note. All four are missing on a server not redeployed yet. */
+  correctsInvoiceId?: string | null;
+  correctsNumber?: string | null;
+  correctionReason?: string | null;
+  debitNotes?: { id: string; number: string | null; status: string; total: string }[];
 }
 
 export interface Order extends Omit<Invoice, 'status' | 'dueDate'> {

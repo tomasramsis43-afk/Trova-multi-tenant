@@ -54,6 +54,13 @@ const InvoiceBody = z.strictObject({
     .max(500),
 });
 
+/** `correction` makes the new document a debit note on that invoice. */
+const CreateBody = InvoiceBody.extend({
+  correction: z
+    .strictObject({ invoiceId: z.string().uuid(), reason: z.string().trim().min(1).max(500) })
+    .optional(),
+});
+
 const ListQuery = z.strictObject({
   status: z.enum(['draft', 'pending_approval', 'posted', 'rejected']).optional(),
   customerId: z.string().uuid().optional(),
@@ -138,6 +145,13 @@ export class SalesInvoicesController {
           journalEntryId: true,
           postedAt: true,
           projectId: true,
+          correctsInvoiceId: true,
+          correctionReason: true,
+          corrects: { select: { number: true } },
+          debitNotes: {
+            select: { id: true, number: true, status: true, total: true },
+            orderBy: { createdAt: 'asc' },
+          },
           lines: {
             select: {
               lineNo: true,
@@ -167,6 +181,9 @@ export class SalesInvoicesController {
     if (!d) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
     return {
       ...d,
+      corrects: undefined,
+      correctsNumber: d.corrects?.number ?? null,
+      debitNotes: d.debitNotes.map((n) => ({ ...n, total: n.total.toFixed() })),
       date: fmt(d.date),
       dueDate: fmt(d.dueDate),
       netTotal: d.netTotal.toFixed(),
@@ -189,11 +206,12 @@ export class SalesInvoicesController {
   @RequirePermission('sales.invoices.create')
   async create(
     @Req() req: AuthzRequest,
-    @Body(new ZodPipe(InvoiceBody)) body: z.infer<typeof InvoiceBody>,
+    @Body(new ZodPipe(CreateBody)) body: z.infer<typeof CreateBody>,
   ) {
     requireProjectAccess(req, body.projectId);
+    const { correction, ...input } = body;
     return this.inTenant(req, (tx) =>
-      this.invoices.createDraft(tx, this.ctx(req), this.input(body)),
+      this.invoices.createDraft(tx, this.ctx(req), this.input(input), undefined, correction),
     );
   }
 

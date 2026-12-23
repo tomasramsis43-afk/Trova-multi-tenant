@@ -11,6 +11,7 @@ import { JournalService, type LineInput } from '../accounting/journal.service.js
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
 import { queueEInvoice } from '../e-invoicing/queue.js';
+import { isOn } from '../integrations/switch.js';
 import { StockService, type StockCtx } from '../inventory/stock.service.js';
 import { consumeRecipes } from '../manufacturing/recipe-consumption.js';
 import { checkProject, tagProject } from '../projects/project-link.js';
@@ -40,6 +41,12 @@ export interface InvoiceInput {
   /** Left out when replacing: the document keeps the project it has. */
   projectId?: string | null;
   lines: InvoiceLineInput[];
+}
+
+/** What makes an invoice a debit note. Set when it is created and never changed. */
+export interface Correction {
+  invoiceId: string;
+  reason: string;
 }
 
 export type InvoicePostResult =
@@ -81,11 +88,23 @@ export class SalesInvoiceService implements OnModuleInit {
     ctx: StockCtx,
     input: InvoiceInput,
     from?: string | null,
+    correction?: Correction,
   ): Promise<{ id: string }> {
-    await checkProject(tx, input.projectId, { customerId: input.customerId, was: from });
-    const { header, lines } = await this.build(tx, ctx.tenantId, input);
+    // A debit note stays on its invoice's project, finished or not, like a credit note.
+    const was = correction ? await this.projectOf(tx, correction.invoiceId) : from;
+    const projectId = input.projectId === undefined && correction ? was : input.projectId;
+    await checkProject(tx, projectId, { customerId: input.customerId, was });
+    const { header, lines } = await this.build(tx, ctx.tenantId, { ...input, projectId });
+    if (correction) await this.checkCorrection(tx, ctx.tenantId, correction.invoiceId, input);
     const doc = await tx.salesInvoice.create({
-      data: { ...header, tenantId: ctx.tenantId, createdBy: ctx.userId },
+      data: {
+        ...header,
+        ...(correction
+          ? { correctsInvoiceId: correction.invoiceId, correctionReason: correction.reason }
+          : {}),
+        tenantId: ctx.tenantId,
+        createdBy: ctx.userId,
+      },
       select: { id: true },
     });
     await tx.salesInvoiceLine.createMany({
@@ -95,10 +114,13 @@ export class SalesInvoiceService implements OnModuleInit {
   }
 
   async replaceDraft(tx: TenantTx, ctx: StockCtx, id: string, input: InvoiceInput): Promise<void> {
-    const { projectId: was } = await this.editable(tx, id);
+    const { projectId: was, correctsInvoiceId } = await this.editable(tx, id);
     const projectId = input.projectId === undefined ? was : input.projectId;
     await checkProject(tx, projectId, { customerId: input.customerId, was });
     const { header, lines } = await this.build(tx, ctx.tenantId, input);
+    if (correctsInvoiceId) {
+      await this.checkCorrection(tx, ctx.tenantId, correctsInvoiceId, input);
+    }
     await tx.salesInvoice.update({ where: { id }, data: header, select: { id: true } });
     await tx.salesInvoiceLine.deleteMany({ where: { invoiceId: id } });
     await tx.salesInvoiceLine.createMany({
@@ -165,6 +187,7 @@ export class SalesInvoiceService implements OnModuleInit {
         taxTotal: true,
         total: true,
         projectId: true,
+        correctsInvoiceId: true,
         lines: { orderBy: { lineNo: 'asc' } },
       },
     });
@@ -195,6 +218,14 @@ export class SalesInvoiceService implements OnModuleInit {
         })
       ).map((i) => i.id),
     );
+    // Checked again: an item may have become a stocked one, or ETA been switched on, since.
+    if (doc.correctsInvoiceId) {
+      await this.checkCorrection(tx, ctx.tenantId, doc.correctsInvoiceId, {
+        customerId: doc.customerId,
+        date: doc.date,
+        lines: doc.lines,
+      });
+    }
     let cost = '0';
     for (const l of doc.lines) {
       if (!stocked.has(l.itemId)) continue;
@@ -220,7 +251,8 @@ export class SalesInvoiceService implements OnModuleInit {
         id,
         warehouseId: doc.warehouseId,
         date: doc.date,
-        lines: doc.lines
+        // A debit note charges money only: it cooks and delivers nothing.
+        lines: (doc.correctsInvoiceId ? [] : doc.lines)
           .filter((l) => !stocked.has(l.itemId))
           .map((l) => ({ itemId: l.itemId, qty: l.qty.toFixed() })),
       },
@@ -265,7 +297,7 @@ export class SalesInvoiceService implements OnModuleInit {
       ctx.tenantId,
       doc.branchId,
       branch.code,
-      'INV',
+      doc.correctsInvoiceId ? 'DBN' : 'INV',
       doc.date.getUTCFullYear(),
     );
     await tx.salesInvoice.update({
@@ -297,7 +329,7 @@ export class SalesInvoiceService implements OnModuleInit {
     await tx.$executeRaw`SELECT 1 FROM sales_invoices WHERE id = ${id}::uuid FOR UPDATE`;
     const doc = await tx.salesInvoice.findUnique({
       where: { id },
-      select: { status: true, projectId: true },
+      select: { status: true, projectId: true, correctsInvoiceId: true },
     });
     if (!doc) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
     if (doc.status === 'pending_approval') {
@@ -305,6 +337,46 @@ export class SalesInvoiceService implements OnModuleInit {
     }
     if (doc.status !== 'draft') throw new ConflictException({ code: 'INVOICE_NOT_DRAFT' });
     return doc;
+  }
+
+  private async projectOf(tx: TenantTx, invoiceId: string): Promise<string | null> {
+    const d = await tx.salesInvoice.findUnique({
+      where: { id: invoiceId },
+      select: { projectId: true },
+    });
+    return d?.projectId ?? null;
+  }
+
+  /**
+   * A debit note adds money to a posted invoice of the same customer. It moves no stock, so
+   * its lines are services and charges; more goods are an invoice of their own.
+   */
+  private async checkCorrection(
+    tx: TenantTx,
+    tenantId: string,
+    originalId: string,
+    doc: { customerId: string; date: Date; lines: { itemId: string }[] },
+  ): Promise<void> {
+    const original = await tx.salesInvoice.findUnique({
+      where: { id: originalId },
+      select: { status: true, customerId: true, date: true, correctsInvoiceId: true },
+    });
+    if (!original) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
+    if (original.status !== 'posted' || original.correctsInvoiceId) {
+      throw new ConflictException({ code: 'DEBIT_NOTE_ORIGINAL' });
+    }
+    if (original.customerId !== doc.customerId) {
+      throw new BadRequestException({ code: 'DEBIT_NOTE_CUSTOMER' });
+    }
+    if (doc.date < original.date) throw new BadRequestException({ code: 'DEBIT_NOTE_DATE' });
+    const stocked = await tx.item.count({
+      where: { id: { in: doc.lines.map((l) => l.itemId) }, isStocked: true },
+    });
+    if (stocked) throw new BadRequestException({ code: 'DEBIT_NOTE_STOCK_ITEM' });
+    // The Egyptian debit note document is not built, so ETA would never hear of it.
+    if (await isOn(tx, tenantId, 'eta')) {
+      throw new ConflictException({ code: 'DEBIT_NOTE_ETA' });
+    }
   }
 
   /** Checks the invoice against the company's data and works out every amount on the server. */

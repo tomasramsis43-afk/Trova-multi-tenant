@@ -1255,6 +1255,11 @@ model SalesInvoice {
   dueDate        DateTime           @map("due_date") @db.Date
   memo           String?
   projectId      String? @map("project_id") @db.Uuid
+  /// Set on a debit note: the posted invoice it adds to, and why.
+  correctsInvoiceId String? @map("corrects_invoice_id") @db.Uuid
+  correctionReason  String? @map("correction_reason")
+  corrects          SalesInvoice?  @relation("debitNotes", fields: [tenantId, correctsInvoiceId], references: [tenantId, id], onUpdate: NoAction)
+  debitNotes        SalesInvoice[] @relation("debitNotes")
   status         SalesDocStatus     @default(draft)
   netTotal       Decimal            @map("net_total") @db.Decimal(20, 6)
   taxTotal       Decimal            @map("tax_total") @db.Decimal(20, 6)
@@ -1272,6 +1277,7 @@ model SalesInvoice {
   @@index([tenantId, date])
   @@index([tenantId, customerId])
   @@index([tenantId, projectId])
+  @@index([tenantId, correctsInvoiceId])
   @@map("sales_invoices")
 }
 
