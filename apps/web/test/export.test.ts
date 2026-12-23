@@ -41,11 +41,13 @@ describe('tableRows', () => {
     table.innerHTML =
       '<tr><th>الحساب</th><th>مدين</th></tr>' +
       '<tr><td>=1+1</td><td>-1,234.50</td></tr>' +
+      '<tr><td>05/12/2026</td><td>1</td></tr>' +
       '<tr><td colspan="2">الإجمالي</td></tr>';
     const rows = tableRows(table);
     expect(rows).toEqual([
       ['الحساب', 'مدين'],
       ['=1+1', '-1234.50'],
+      ['2026-12-05', '1'],
       ['الإجمالي', ''],
     ]);
     expect(toCsv(rows[0]!, rows.slice(1))).toContain("'=1+1,-1234.50");

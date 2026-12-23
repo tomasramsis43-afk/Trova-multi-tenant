@@ -161,14 +161,28 @@ export default function ReportsPage() {
   /** What is on screen is what downloads: the same rows, in the same order. */
   function download() {
     const table = panel.current?.querySelector('table');
-    if (!table) return;
+    if (!table) {
+      setError('لا توجد بيانات للتنزيل');
+      return;
+    }
+    setError(null);
+    // Whose report and which period, so two downloads are not mistaken for each other.
+    const who =
+      tab === 'ledger'
+        ? accounts.find((a) => a.id === accountId)?.code
+        : tab === 'statement'
+          ? parties.find((x) => x.id === partyId)?.code
+          : tab === 'aging'
+            ? kind
+            : undefined;
+    const since = tab === 'balance' || tab === 'aging' ? undefined : from;
     const [head = [], ...rows] = tableRows(table);
     const url = URL.createObjectURL(
       new Blob([toCsv(head, rows)], { type: 'text/csv;charset=utf-8' }),
     );
     const a = document.createElement('a');
     a.href = url;
-    a.download = `trova-${tab}-${to}.csv`;
+    a.download = `${['trova', tab, who, since, to].filter(Boolean).join('-')}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
