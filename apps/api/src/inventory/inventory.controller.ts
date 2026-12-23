@@ -19,6 +19,7 @@ import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { add, round } from '@trova/money';
 import { SessionGuard } from '../auth/session.guard.js';
+import { BranchScoped, branchScope, branchWhere } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -189,9 +190,12 @@ export class InventoryController {
 
   @Get('warehouses')
   @RequirePermission('inventory.warehouses.view')
+  @BranchScoped()
   async warehouses(@Req() req: AuthzRequest) {
+    const scope = branchScope(req);
     return this.inTenant(req, (tx) =>
       tx.warehouse.findMany({
+        where: branchWhere(scope),
         select: {
           id: true,
           branchId: true,

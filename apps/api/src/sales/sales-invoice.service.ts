@@ -9,6 +9,7 @@ import type { TenantTx } from '@trova/db';
 import { add, compare, isZero, roundToCurrency, sub } from '@trova/money';
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { ApprovalsService } from '../approvals/approvals.service.js';
+import { inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { writeAudit } from '../common/audit.js';
 import { queueEInvoice } from '../e-invoicing/queue.js';
 import { isOn } from '../integrations/switch.js';
@@ -67,7 +68,9 @@ export class SalesInvoiceService implements OnModuleInit {
   onModuleInit(): void {
     this.approvals.onDecided(INVOICE_DOC, async (tx, req) => {
       if (req.status === 'approved') {
-        await this.post(tx, { tenantId: req.tenantId, userId: req.requestedBy }, req.docId);
+        // The approver may hold one branch only: the company-wide balance stays out.
+        const actor = { tenantId: req.tenantId, userId: req.requestedBy };
+        await this.post(tx, actor, req.docId, { hideOwed: true });
         return;
       }
       const status =
@@ -86,15 +89,18 @@ export class SalesInvoiceService implements OnModuleInit {
   async createDraft(
     tx: TenantTx,
     ctx: StockCtx,
+    scope: BranchScope,
     input: InvoiceInput,
     from?: string | null,
     correction?: Correction,
   ): Promise<{ id: string }> {
+    // Before anything else is read from the original, including its project.
+    if (correction) await this.requireVisible(tx, scope, correction.invoiceId);
     // A debit note stays on its invoice's project, finished or not, like a credit note.
     const was = correction ? await this.projectOf(tx, correction.invoiceId) : from;
     const projectId = input.projectId === undefined && correction ? was : input.projectId;
     await checkProject(tx, projectId, { customerId: input.customerId, was });
-    const { header, lines } = await this.build(tx, ctx.tenantId, { ...input, projectId });
+    const { header, lines } = await this.build(tx, ctx.tenantId, scope, { ...input, projectId });
     if (correction) await this.checkCorrection(tx, ctx.tenantId, correction.invoiceId, input);
     const doc = await tx.salesInvoice.create({
       data: {
@@ -113,11 +119,18 @@ export class SalesInvoiceService implements OnModuleInit {
     return doc;
   }
 
-  async replaceDraft(tx: TenantTx, ctx: StockCtx, id: string, input: InvoiceInput): Promise<void> {
-    const { projectId: was, correctsInvoiceId } = await this.editable(tx, id);
+  async replaceDraft(
+    tx: TenantTx,
+    ctx: StockCtx,
+    scope: BranchScope,
+    id: string,
+    input: InvoiceInput,
+  ): Promise<void> {
+    const { projectId: was, correctsInvoiceId } = await this.editable(tx, scope, id);
+    if (correctsInvoiceId) await this.requireVisible(tx, scope, correctsInvoiceId);
     const projectId = input.projectId === undefined ? was : input.projectId;
     await checkProject(tx, projectId, { customerId: input.customerId, was });
-    const { header, lines } = await this.build(tx, ctx.tenantId, input);
+    const { header, lines } = await this.build(tx, ctx.tenantId, scope, input);
     if (correctsInvoiceId) {
       await this.checkCorrection(tx, ctx.tenantId, correctsInvoiceId, input);
     }
@@ -128,14 +141,19 @@ export class SalesInvoiceService implements OnModuleInit {
     });
   }
 
-  async deleteDraft(tx: TenantTx, id: string): Promise<void> {
-    await this.editable(tx, id);
+  async deleteDraft(tx: TenantTx, scope: BranchScope, id: string): Promise<void> {
+    await this.editable(tx, scope, id);
     await tx.salesInvoice.delete({ where: { id }, select: { id: true } });
   }
 
   /** Post now, or send for approval when a company policy covers it. */
-  async postOrSubmit(tx: TenantTx, ctx: StockCtx, id: string): Promise<InvoicePostResult> {
-    await this.editable(tx, id);
+  async postOrSubmit(
+    tx: TenantTx,
+    ctx: StockCtx,
+    scope: BranchScope,
+    id: string,
+  ): Promise<InvoicePostResult> {
+    await this.editable(tx, scope, id);
     const doc = await tx.salesInvoice.findUniqueOrThrow({
       where: { id },
       select: { branchId: true, total: true },
@@ -163,7 +181,9 @@ export class SalesInvoiceService implements OnModuleInit {
       });
       return { status: 'pending_approval', requestId: res.requestId! };
     }
-    return { status: 'posted', number: await this.post(tx, ctx, id) };
+    // What a customer owes spans every branch, so a branch user is not told the amount.
+    const hideOwed = scope.kind !== 'company';
+    return { status: 'posted', number: await this.post(tx, ctx, id, { hideOwed }) };
   }
 
   /** Issue the stock, write the journal entry, number the invoice and close it. */
@@ -171,7 +191,7 @@ export class SalesInvoiceService implements OnModuleInit {
     tx: TenantTx,
     ctx: StockCtx,
     id: string,
-    opts: { allowNegativeStock?: boolean; till?: boolean } = {},
+    opts: { allowNegativeStock?: boolean; till?: boolean; hideOwed?: boolean } = {},
   ): Promise<string> {
     await tx.$executeRaw`SELECT 1 FROM sales_invoices WHERE id = ${id}::uuid FOR UPDATE`;
     const doc = await tx.salesInvoice.findUnique({
@@ -208,7 +228,7 @@ export class SalesInvoiceService implements OnModuleInit {
 
     const total = doc.total.toFixed();
     const receivable = await controlAccount(tx, 'ar');
-    await this.checkCredit(tx, doc.customerId, receivable, total);
+    await this.checkCredit(tx, doc.customerId, receivable, total, opts.hideOwed);
 
     const stocked = new Set(
       (
@@ -325,13 +345,23 @@ export class SalesInvoiceService implements OnModuleInit {
 
   // ---------- internals ----------
 
-  private async editable(tx: TenantTx, id: string) {
+  /** An invoice of a branch outside the scope answers exactly like one that does not exist. */
+  private async requireVisible(tx: TenantTx, scope: BranchScope, id: string): Promise<void> {
+    const doc = await tx.salesInvoice.findUnique({ where: { id }, select: { branchId: true } });
+    if (!doc || !inBranchScope(scope, doc.branchId)) {
+      throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
+    }
+  }
+
+  private async editable(tx: TenantTx, scope: BranchScope, id: string) {
     await tx.$executeRaw`SELECT 1 FROM sales_invoices WHERE id = ${id}::uuid FOR UPDATE`;
     const doc = await tx.salesInvoice.findUnique({
       where: { id },
-      select: { status: true, projectId: true, correctsInvoiceId: true },
+      select: { status: true, branchId: true, projectId: true, correctsInvoiceId: true },
     });
-    if (!doc) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
+    if (!doc || !inBranchScope(scope, doc.branchId)) {
+      throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
+    }
     if (doc.status === 'pending_approval') {
       throw new ConflictException({ code: 'AWAITING_APPROVAL' });
     }
@@ -380,7 +410,7 @@ export class SalesInvoiceService implements OnModuleInit {
   }
 
   /** Checks the invoice against the company's data and works out every amount on the server. */
-  async build(tx: TenantTx, tenantId: string, input: InvoiceInput) {
+  async build(tx: TenantTx, tenantId: string, scope: BranchScope, input: InvoiceInput) {
     const tenant = await tx.tenant.findUniqueOrThrow({
       where: { id: tenantId },
       select: { baseCurrency: true },
@@ -389,7 +419,9 @@ export class SalesInvoiceService implements OnModuleInit {
       where: { id: input.warehouseId },
       select: { isActive: true, branchId: true },
     });
-    if (!wh?.isActive) throw new BadRequestException({ code: 'WAREHOUSE_NOT_FOUND' });
+    if (!wh?.isActive || !inBranchScope(scope, wh.branchId)) {
+      throw new BadRequestException({ code: 'WAREHOUSE_NOT_FOUND' });
+    }
     const customer = await tx.customer.findUnique({
       where: { id: input.customerId },
       select: { isActive: true, paymentTermsDays: true },
@@ -464,6 +496,7 @@ export class SalesInvoiceService implements OnModuleInit {
     customerId: string,
     receivable: string,
     amount: string,
+    hideOwed = false,
   ): Promise<void> {
     await tx.$executeRaw`SELECT 1 FROM customers WHERE id = ${customerId}::uuid FOR UPDATE`;
     const c = await tx.customer.findUniqueOrThrow({
@@ -482,7 +515,10 @@ export class SalesInvoiceService implements OnModuleInit {
     });
     const owed = sub(sum._sum.debitBase?.toFixed() ?? '0', sum._sum.creditBase?.toFixed() ?? '0');
     if (compare(add(owed, amount), c.creditLimit.toFixed()) > 0) {
-      throw new ConflictException({ code: 'CREDIT_LIMIT_EXCEEDED', owed });
+      throw new ConflictException({
+        code: 'CREDIT_LIMIT_EXCEEDED',
+        ...(hideOwed ? {} : { owed }),
+      });
     }
   }
 }

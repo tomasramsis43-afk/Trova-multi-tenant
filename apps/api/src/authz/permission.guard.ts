@@ -15,12 +15,16 @@ import {
   type EffectiveStatus,
 } from '../billing/subscription-status.js';
 import { AuthzService, type Grants } from './authz.service.js';
+import { BRANCH_ROUTE, COMPANY_SCOPE, type BranchRoute, type BranchScope } from './branch-scope.js';
 
 const REQUIRED = 'trova:requiredPermission';
 const MODULE = 'trova:requiredModule';
 const ALLOW_INACTIVE = 'trova:allowWhenInactive';
 
-/** Company-wide permission the route needs. Use after SessionGuard. */
+/**
+ * The permission the route needs. It must be held company-wide, unless the route opts in to
+ * branch holders (branch-scope.ts). Use after SessionGuard.
+ */
 export const RequirePermission = (key: string) => SetMetadata(REQUIRED, key);
 
 /** The route belongs to a module the company must have switched on. */
@@ -38,7 +42,11 @@ export interface CompanyAccess {
   modules: Set<string>;
 }
 
-export type AuthzRequest = AuthedRequest & { grants?: Grants; access?: CompanyAccess };
+export type AuthzRequest = AuthedRequest & {
+  grants?: Grants;
+  access?: CompanyAccess;
+  branchScope?: BranchScope;
+};
 
 const READ_METHODS = new Set(['GET', 'HEAD']);
 
@@ -109,9 +117,21 @@ export class PermissionGuard implements CanActivate {
       throw new ForbiddenException({ code: 'MODULE_DISABLED', module: moduleKey });
     }
     req.access = access;
-    if (key && !AuthzService.allows(grants, key)) {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', permission: key });
+    // Read from the handler only: a whole controller can never opt in by accident.
+    const branchRoute = this.reflector.get<BranchRoute | undefined>(BRANCH_ROUTE, handler);
+    if (branchRoute && !key) throw new Error('A branch route needs @RequirePermission()');
+    if (branchRoute === 'shared' && !READ_METHODS.has(req.method)) {
+      throw new Error('@BranchShared() is for GET routes only');
     }
+    let scope = COMPANY_SCOPE;
+    if (key && !AuthzService.allows(grants, key)) {
+      const ids = branchRoute ? grants.byBranch.get(key) : undefined;
+      if (!ids?.size) {
+        throw new ForbiddenException({ code: 'PERMISSION_DENIED', permission: key });
+      }
+      scope = { kind: 'branches', ids };
+    }
+    if (branchRoute === 'scoped') req.branchScope = scope;
     req.grants = grants;
     return true;
   }

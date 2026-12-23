@@ -18,6 +18,7 @@ import {
 import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { SessionGuard } from '../auth/session.guard.js';
+import { BranchShared } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -178,6 +179,7 @@ export class SalesMasterController {
   /** The seller's details on printed documents, for users without the company settings. */
   @Get('print-header')
   @RequirePermission('sales.invoices.view')
+  @BranchShared()
   async printHeader(@Req() req: AuthzRequest) {
     return this.inTenant(req, (tx) =>
       tx.tenant.findUniqueOrThrow({
@@ -267,6 +269,7 @@ export class SalesMasterController {
 
   @Get('tax-codes')
   @RequirePermission('sales.invoices.view')
+  @BranchShared()
   async taxCodes(@Req() req: AuthzRequest) {
     const rows = await this.inTenant(req, (tx) =>
       tx.taxCode.findMany({

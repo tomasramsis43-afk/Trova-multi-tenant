@@ -18,6 +18,7 @@ import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { DateOnly, fmt, toDate } from '../accounting/dates.js';
 import { SessionGuard } from '../auth/session.guard.js';
+import { BranchScoped, branchScope, branchWhere, inBranchScope } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -93,16 +94,19 @@ export class SalesInvoicesController {
 
   @Get()
   @RequirePermission('sales.invoices.view')
+  @BranchScoped()
   async list(
     @Req() req: AuthzRequest,
     @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>,
   ) {
+    const scope = branchScope(req);
     const rows = await this.inTenant(req, (tx) =>
       tx.salesInvoice.findMany({
         where: {
           ...(q.status ? { status: q.status } : {}),
           ...(q.customerId ? { customerId: q.customerId } : {}),
           ...searchWhere(q),
+          ...branchWhere(scope),
         },
         select: {
           id: true,
@@ -128,10 +132,12 @@ export class SalesInvoicesController {
 
   @Get(':id')
   @RequirePermission('sales.invoices.view')
+  @BranchScoped()
   async one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
     const d = await this.inTenant(req, async (tx) => {
-      const doc = await tx.salesInvoice.findUnique({
-        where: { id },
+      const doc = await tx.salesInvoice.findFirst({
+        where: { id, ...branchWhere(scope) },
         select: {
           id: true,
           number: true,
@@ -150,8 +156,9 @@ export class SalesInvoicesController {
           projectId: true,
           correctsInvoiceId: true,
           correctionReason: true,
-          corrects: { select: { number: true } },
+          corrects: { select: { number: true, branchId: true } },
           debitNotes: {
+            where: branchWhere(scope),
             select: { id: true, number: true, status: true, total: true },
             orderBy: { createdAt: 'asc' },
           },
@@ -185,7 +192,8 @@ export class SalesInvoicesController {
     return {
       ...d,
       corrects: undefined,
-      correctsNumber: d.corrects?.number ?? null,
+      correctsNumber:
+        d.corrects && inBranchScope(scope, d.corrects.branchId) ? d.corrects.number : null,
       debitNotes: d.debitNotes.map((n) => ({ ...n, total: n.total.toFixed() })),
       date: fmt(d.date),
       dueDate: fmt(d.dueDate),
@@ -207,6 +215,7 @@ export class SalesInvoicesController {
   @Post()
   @HttpCode(201)
   @RequirePermission('sales.invoices.create')
+  @BranchScoped()
   async create(
     @Req() req: AuthzRequest,
     @Body(new ZodPipe(CreateBody)) body: z.infer<typeof CreateBody>,
@@ -214,12 +223,20 @@ export class SalesInvoicesController {
     requireProjectAccess(req, body.projectId);
     const { correction, ...input } = body;
     return this.inTenant(req, (tx) =>
-      this.invoices.createDraft(tx, this.ctx(req), this.input(input), undefined, correction),
+      this.invoices.createDraft(
+        tx,
+        this.ctx(req),
+        branchScope(req),
+        this.input(input),
+        undefined,
+        correction,
+      ),
     );
   }
 
   @Put(':id')
   @RequirePermission('sales.invoices.create')
+  @BranchScoped()
   async replace(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -227,7 +244,7 @@ export class SalesInvoicesController {
   ): Promise<{ id: string }> {
     requireProjectAccess(req, body.projectId);
     await this.inTenant(req, (tx) =>
-      this.invoices.replaceDraft(tx, this.ctx(req), id, this.input(body)),
+      this.invoices.replaceDraft(tx, this.ctx(req), branchScope(req), id, this.input(body)),
     );
     return { id };
   }
@@ -235,17 +252,21 @@ export class SalesInvoicesController {
   @Delete(':id')
   @HttpCode(204)
   @RequirePermission('sales.invoices.create')
+  @BranchScoped()
   async remove(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<void> {
-    await this.inTenant(req, (tx) => this.invoices.deleteDraft(tx, id));
+    await this.inTenant(req, (tx) => this.invoices.deleteDraft(tx, branchScope(req), id));
   }
 
   @Post(':id/post')
   @HttpCode(200)
   @RequirePermission('sales.invoices.post')
+  @BranchScoped()
   async post(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    return this.inTenant(req, (tx) => this.invoices.postOrSubmit(tx, this.ctx(req), id));
+    return this.inTenant(req, (tx) =>
+      this.invoices.postOrSubmit(tx, this.ctx(req), branchScope(req), id),
+    );
   }
 }
