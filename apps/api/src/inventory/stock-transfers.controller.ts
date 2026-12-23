@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { add } from '@trova/money';
 import { DateOnly, toDate } from '../accounting/dates.js';
@@ -48,6 +48,38 @@ export class StockTransfersController {
     private readonly stock: StockService,
     private readonly journal: JournalService,
   ) {}
+
+  /** The latest transfers, read back from the moves they made. */
+  @Get()
+  @RequirePermission('inventory.stock.view')
+  async list(@Req() req: AuthzRequest) {
+    const ctx = { tenantId: req.auth!.tenantId!, userId: req.auth!.userId };
+    return this.prisma.forContext(
+      ctx,
+      (tx) => tx.$queryRaw<
+        {
+          id: string;
+          date: string;
+          fromWarehouseId: string;
+          toWarehouseId: string;
+          memo: string | null;
+          lineCount: number;
+          value: string;
+        }[]
+      >`
+        SELECT source_id AS id, to_char(min(date), 'YYYY-MM-DD') AS date,
+               min(warehouse_id::text) FILTER (WHERE kind = 'transfer_out') AS "fromWarehouseId",
+               min(warehouse_id::text) FILTER (WHERE kind = 'transfer_in') AS "toWarehouseId",
+               min(memo) AS memo,
+               (count(*) FILTER (WHERE kind = 'transfer_out'))::int AS "lineCount",
+               COALESCE(sum(abs(total_cost)) FILTER (WHERE kind = 'transfer_out'), 0)::text AS value
+          FROM stock_moves
+         WHERE source_type = 'stock_transfer' AND kind IN ('transfer_out', 'transfer_in')
+         GROUP BY source_id
+         ORDER BY min(date) DESC, min(created_at) DESC
+         LIMIT 50`,
+    );
+  }
 
   @Post()
   @HttpCode(200)

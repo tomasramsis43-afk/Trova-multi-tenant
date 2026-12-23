@@ -37,6 +37,15 @@ interface Moved {
   qty: string;
   totalCost: string;
 }
+interface Past {
+  id: string;
+  date: string;
+  fromWarehouseId: string;
+  toWarehouseId: string;
+  memo: string | null;
+  lineCount: number;
+  value: string;
+}
 interface Balance {
   itemId: string;
   qty: string;
@@ -61,6 +70,9 @@ export default function TransfersPage() {
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Moved[] | null>(null);
+  const past = useLoad<Past[]>(
+    can(access, 'inventory.stock.view') ? '/v1/inventory/transfers' : null,
+  );
   // Balances and lots of the source help the user; the server is what decides.
   const view = can(access, 'inventory.stock.view') && from;
   const balances = useLoad<Balance[]>(view ? `/v1/inventory/stock?warehouseId=${from}` : null);
@@ -131,7 +143,7 @@ export default function TransfersPage() {
       transferId.current = null;
       setLines([blank()]);
       setMemo('');
-      await Promise.all([balances.reload(), lots.reload()]);
+      await Promise.all([balances.reload(), lots.reload(), past.reload()]);
     } catch (err) {
       setError(inventoryMessage(err));
     } finally {
@@ -326,6 +338,39 @@ export default function TransfersPage() {
           ) : null}
         </div>
       </section>
+      {past.data && past.data.length > 0 ? (
+        <section className="t-panel" aria-labelledby="past-transfers">
+          <div className="t-panel-h">
+            <h2 id="past-transfers">آخر التحويلات</h2>
+          </div>
+          <div className="t-tablewrap">
+            <table className="t-table">
+              <thead>
+                <tr>
+                  <th>التاريخ</th>
+                  <th>من</th>
+                  <th>إلى</th>
+                  <th className="n">عدد الأسطر</th>
+                  <th className="n">التكلفة</th>
+                  <th>البيان</th>
+                </tr>
+              </thead>
+              <tbody>
+                {past.data.map((t) => (
+                  <tr key={t.id}>
+                    <td className="t-num">{t.date}</td>
+                    <td>{nameOf(t.fromWarehouseId)}</td>
+                    <td>{nameOf(t.toWarehouseId)}</td>
+                    <td className="n t-num">{t.lineCount}</td>
+                    <td className="n t-num">{formatAmount(t.value)}</td>
+                    <td>{t.memo}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
       {asking ? (
         <Confirm
           title="تأكيد التحويل"

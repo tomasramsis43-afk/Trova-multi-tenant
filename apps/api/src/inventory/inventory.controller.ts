@@ -17,7 +17,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
-import { add, round } from '@trova/money';
+import { round } from '@trova/money';
 import { SessionGuard } from '../auth/session.guard.js';
 import { BranchScoped, branchScope, branchWhere } from '../authz/branch-scope.js';
 import {
@@ -29,6 +29,7 @@ import {
 import { writeAudit } from '../common/audit.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { stockAndLedger } from './stock-ledger.js';
 import { assertRecipesAllow } from '../manufacturing/recipe-consumption.js';
 
 const code = z
@@ -470,25 +471,8 @@ export class InventoryController {
   @Get('valuation')
   @RequirePermission('inventory.stock.view')
   async valuation(@Req() req: AuthzRequest) {
-    return this.inTenant(req, async (tx) => {
-      const stock = await tx.stockBalance.aggregate({ _sum: { value: true } });
-      // The inventory lines are picked first: joined the other way round, Postgres reads
-      // every line of the company's journal (1.2 s on 500,000 lines, against 0.1 s).
-      const [ledger] = await tx.$queryRaw<{ total: string }[]>`
-        WITH inv AS MATERIALIZED (
-          SELECT tenant_id, entry_id, debit_base - credit_base AS amount
-            FROM journal_lines
-           WHERE account_id = ANY (ARRAY(SELECT id FROM accounts WHERE control_kind = 'inventory'))
-        )
-        SELECT COALESCE(sum(inv.amount), 0)::text AS total
-          FROM inv
-          JOIN journal_entries e ON e.tenant_id = inv.tenant_id AND e.id = inv.entry_id
-         WHERE e.status <> 'draft'`;
-      return {
-        total: add('0', stock._sum.value?.toString() ?? '0'),
-        ledger: ledger!.total,
-      };
-    });
+    const { total, ledger } = await this.inTenant(req, stockAndLedger);
+    return { total, ledger };
   }
 
   /** Active items whose quantity across all warehouses is at or under the reorder level. */

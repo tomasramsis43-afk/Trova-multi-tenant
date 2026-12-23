@@ -8,8 +8,10 @@ import {
 } from '@nestjs/common';
 import { captureException } from '@sentry/nestjs';
 import type { TenantTx } from '@trova/db';
+import { compare, currencyDecimals, div, mul, roundToCurrency, sub } from '@trova/money';
 import { effectiveStatus, isWritable } from '../billing/subscription-status.js';
 import { ENV, type Env } from '../config/env.js';
+import { stockAndLedger } from '../inventory/stock-ledger.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { JobWorker } from '../jobs/worker.service.js';
 import { NotifyService, type NoticeInput } from './notify.service.js';
@@ -20,7 +22,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const TRIAL_WARNING_DAYS = 3;
 
 /**
- * Daily notices: low stock and overdue invoices at most once a week, the end of a trial once.
+ * Daily notices: low stock and overdue invoices at most once a week, the end of a trial once,
+ * and every day while the stock and the books disagree.
  * Swept at start-up and every hour, so a server that was asleep still looks once that day.
  */
 @Injectable()
@@ -79,7 +82,10 @@ export class RemindersService implements OnModuleInit, OnApplicationBootstrap, O
       if (!sub || !isWritable(effectiveStatus(sub))) return;
       const on = async (moduleKey: string) =>
         (await tx.tenantModule.count({ where: { moduleKey } })) > 0;
-      if (await on('inventory')) await this.lowStock(tx, tenantId, now);
+      if (await on('inventory')) {
+        await this.lowStock(tx, tenantId, now);
+        await this.stockMismatch(tx, tenantId, now);
+      }
       if (await on('sales')) await this.overdue(tx, tenantId, now);
       await this.trial(tx, tenantId, now, sub);
     });
@@ -101,6 +107,29 @@ export class RemindersService implements OnModuleInit, OnApplicationBootstrap, O
       titleEn: 'Items at their reorder level',
       bodyAr: `عدد الأصناف: ${n}`,
       bodyEn: `Items: ${n}`,
+      link: '/inventory/stock',
+    });
+  }
+
+  /**
+   * Stock keeps six decimals and entries the currency's, so each move may leave up to half of
+   * the smallest coin. A gap wider than that means something is wrong, and is said daily.
+   */
+  private async stockMismatch(tx: TenantTx, tenantId: string, now: Date): Promise<void> {
+    const { total, ledger, moves } = await stockAndLedger(tx);
+    const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
+      where: { id: tenantId },
+      select: { baseCurrency: true },
+    });
+    const half = div('5', String(10 ** (currencyDecimals(baseCurrency) + 1)), 6);
+    const gap = compare(total, ledger) > 0 ? sub(total, ledger) : sub(ledger, total);
+    if (compare(gap, mul(String(moves), half)) <= 0) return;
+    await this.once(tx, tenantId, now, 1, 'inventory.stock.view', {
+      kind: 'inventory.ledger_mismatch',
+      titleAr: 'قيمة المخزون لا تطابق حساب المخزون',
+      titleEn: 'Stock value differs from the inventory account',
+      bodyAr: `المخزون: ${roundToCurrency(total, baseCurrency)}، والحساب: ${roundToCurrency(ledger, baseCurrency)}`,
+      bodyEn: `Stock: ${roundToCurrency(total, baseCurrency)}, account: ${roundToCurrency(ledger, baseCurrency)}`,
       link: '/inventory/stock',
     });
   }
