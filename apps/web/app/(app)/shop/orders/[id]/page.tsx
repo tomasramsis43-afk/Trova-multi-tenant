@@ -59,7 +59,8 @@ export default function ShopOrderPage() {
     manage &&
     sales &&
     can(access, 'sales.invoices.create') &&
-    !invoiced &&
+    // An order invoiced in parts stays confirmed until nothing is left.
+    (!invoiced || o.salesOrder?.status === 'confirmed') &&
     ['accepted', 'shipped', 'delivered'].includes(o.status) &&
     ['confirmed', 'converted'].includes(o.salesOrder?.status ?? '');
   const short = ['new', 'accepted'].includes(o.status) ? o.lines.filter((l) => l.short) : [];

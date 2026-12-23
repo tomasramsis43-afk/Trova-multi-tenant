@@ -1,5 +1,6 @@
 'use client';
 
+import { isZero } from '@trova/money';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
@@ -10,13 +11,14 @@ import {
   useAction,
   useLoad,
 } from '../../../../../components/sales/common';
+import { InvoiceQty, remainingQty } from '../../../../../components/sales/invoice-qty';
 import { CreateFromOrder } from '../../../../../components/projects/from-order';
 import { ProjectLink } from '../../../../../components/projects/project-select';
-import type { Invoice, Order } from '../../../../../components/sales/data';
+import type { Order } from '../../../../../components/sales/data';
 import { DOC_KIND } from '../../../../../components/sales/doc-editor';
 import { DocSheet } from '../../../../../components/sales/doc-sheet';
 import { Alert, Dialog, Field, Loading } from '../../../../../components/ui';
-import { api, ApiError } from '../../../../../lib/api';
+import { api } from '../../../../../lib/api';
 import { today } from '../../../../../lib/ledger';
 import { can } from '../../../../../lib/nav';
 import { useSession } from '../../../../../lib/session';
@@ -27,24 +29,14 @@ function OrderView() {
   const { access } = useSession();
   const kind = useSearchParams().get('kind') === 'order' ? 'order' : 'quote';
   const meta = DOC_KIND[kind];
-  const state = useLoad(async () => {
-    const doc = await api<Order>(`${meta.api}/${id}`);
-    // A deleted or rejected invoice frees a converted order to be invoiced again.
-    let free = false;
-    if (kind === 'order' && doc.status === 'converted') {
-      free = !doc.invoiceId;
-      if (doc.invoiceId) {
-        free = await api<Invoice>(`/v1/sales/invoices/${doc.invoiceId}`).then(
-          (i) => i.status === 'rejected',
-          (e) => e instanceof ApiError && e.status === 404,
-        );
-      }
-    }
-    return { doc, free };
-  }, `${kind}${id}`);
+  const state = useLoad(() => api<Order>(`${meta.api}/${id}`), `${kind}${id}`);
   const [asking, setAsking] = useState<'confirm' | 'cancel' | 'convert' | null>(null);
   const [date, setDate] = useState(today());
+  const [qtys, setQtys] = useState<Record<number, string>>({});
   const { busy, error, notice, run } = useAction();
+
+  const open =
+    kind === 'order' ? (state.data?.lines ?? []).filter((l) => !isZero(remainingQty(l))) : [];
 
   async function act(action: 'confirm' | 'cancel') {
     await run(async () => {
@@ -62,7 +54,18 @@ function OrderView() {
     const ok = await run(async () => {
       const r = await api<{ id: string }>(`${meta.api}/${id}/convert`, {
         method: 'POST',
-        body: { date },
+        body: {
+          date,
+          // Sent only when something was changed: left out, all that remains is invoiced.
+          ...(Object.keys(qtys).length
+            ? {
+                lines: open.map((l) => ({
+                  lineNo: l.lineNo,
+                  qty: qtys[l.lineNo] ?? remainingQty(l),
+                })),
+              }
+            : {}),
+        },
       });
       router.push(DOC_KIND[kind === 'quote' ? 'order' : 'invoice'].page(r.id));
     });
@@ -70,10 +73,15 @@ function OrderView() {
   }
 
   if (!state.data) return state.error ? <Alert tone="bad" title={state.error} /> : <Loading />;
-  const { doc, free } = state.data;
+  const doc = state.data;
   const canPost = can(access, 'sales.invoices.post');
   const canCreate = can(access, 'sales.invoices.create');
-  const convertible = doc.status === 'confirmed' || free;
+  // A deleted or rejected invoice gives its quantity back to a converted order.
+  const convertible =
+    kind === 'order'
+      ? (doc.status === 'confirmed' || doc.status === 'converted') && open.length > 0
+      : doc.status === 'confirmed';
+  const invoiceIds = doc.invoiceIds ?? (doc.invoiceId ? [doc.invoiceId] : []);
 
   return (
     <>
@@ -89,7 +97,9 @@ function OrderView() {
               تعديل
             </Link>
           ) : null}
-          {(doc.status === 'draft' || doc.status === 'confirmed') && canPost ? (
+          {(doc.status === 'draft' || doc.status === 'confirmed') &&
+          canPost &&
+          !invoiceIds.length ? (
             <button
               type="button"
               className="t-btn t-btn-danger-quiet"
@@ -109,7 +119,10 @@ function OrderView() {
               تأكيد
             </button>
           ) : null}
-          {kind === 'order' && doc.status === 'confirmed' && !doc.projectId ? (
+          {kind === 'order' &&
+          doc.status === 'confirmed' &&
+          !doc.projectId &&
+          !invoiceIds.length ? (
             <CreateFromOrder orderId={id} number={doc.number} />
           ) : null}
           {convertible && canCreate ? (
@@ -133,11 +146,15 @@ function OrderView() {
           القرار من <Link href="/approvals">صندوق الموافقات</Link>.
         </Alert>
       ) : null}
-      {doc.invoiceId && !free ? (
-        <p>
-          <Link href={`/sales/invoices/${doc.invoiceId}`}>الفاتورة الصادرة من هذا الأمر</Link>
+      {invoiceIds.map((invoiceId, i) => (
+        <p key={invoiceId}>
+          <Link href={`/sales/invoices/${invoiceId}`}>
+            {invoiceIds.length > 1
+              ? `فاتورة ${i + 1} من هذا الأمر`
+              : 'الفاتورة الصادرة من هذا الأمر'}
+          </Link>
         </p>
-      ) : null}
+      ))}
       {doc.leadId && access.modules.includes('crm') && can(access, 'crm.leads.view') ? (
         <p>
           <Link href={`/crm/${doc.leadId}`}>الفرصة التي صدر لها العرض</Link>
@@ -218,6 +235,7 @@ function OrderView() {
             value={date}
             onChange={(e) => setDate(e.target.value)}
           />
+          {kind === 'order' ? <InvoiceQty lines={open} value={qtys} onChange={setQtys} /> : null}
         </Dialog>
       ) : null}
     </>

@@ -7,6 +7,7 @@ import {
 import { Prisma, type TenantTx } from '@trova/db';
 import { add, div, mul, roundToCurrency, sub } from '@trova/money';
 import { fmt, toDate } from '../accounting/dates.js';
+import { invoicedByLine } from '../sales/order-remaining.js';
 import { writeAudit } from '../common/audit.js';
 import { isClosed } from './project-link.js';
 
@@ -112,12 +113,26 @@ export class ProjectsService {
       await tx.$executeRaw`SELECT 1 FROM sales_orders WHERE id = ${orderId}::uuid FOR UPDATE`;
       const order = await tx.salesOrder.findUnique({
         where: { id: orderId },
-        select: { kind: true, status: true, projectId: true, customerId: true, netTotal: true },
+        select: {
+          kind: true,
+          status: true,
+          projectId: true,
+          customerId: true,
+          netTotal: true,
+          invoiceId: true,
+          lines: {
+            select: { lineNo: true, itemId: true, qty: true, unitPrice: true, discount: true },
+          },
+        },
       });
       if (order?.kind !== 'order' || order.status !== 'confirmed') {
         throw new ConflictException({ code: 'ORDER_NOT_CONFIRMED' });
       }
       if (order.projectId) throw new ConflictException({ code: 'ORDER_HAS_PROJECT' });
+      // Invoices already made would stay outside the project.
+      if ((await invoicedByLine(tx, { ...order, id: orderId })).invoiceIds.length) {
+        throw new ConflictException({ code: 'ORDER_ALREADY_INVOICED' });
+      }
       if (customerId && customerId !== order.customerId) {
         throw new ConflictException({ code: 'PROJECT_CUSTOMER_MISMATCH' });
       }

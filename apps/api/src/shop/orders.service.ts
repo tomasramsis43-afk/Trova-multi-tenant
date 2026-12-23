@@ -107,7 +107,7 @@ export class ShopOrdersService {
     });
     const unlimited = new Set(products.map((p) => p.itemId));
     const stock =
-      open && invoice?.status !== 'posted'
+      open && (salesOrder?.status === 'confirmed' || invoice?.status !== 'posted')
         ? await availability(
             tx,
             order.warehouseId,

@@ -31,6 +31,7 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { expectLeadFor } from '../crm/quote-link.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { projectRef, requireProjectAccess } from '../projects/project-link.js';
+import { invoicedByLine } from './order-remaining.js';
 import { SalesOrderService, type OrderInput, type OrderKind } from './sales-order.service.js';
 
 const OrderBody = z.strictObject({
@@ -60,7 +61,19 @@ const OrderBody = z.strictObject({
 });
 /** Only a new quote names its opportunity; editing the draft leaves the link as it is. */
 const CreateBody = OrderBody.extend({ leadId: z.string().uuid().optional() });
-const DateBody = z.strictObject({ date: DateOnly });
+const ConvertBody = z.strictObject({
+  date: DateOnly,
+  // For an order: which lines and how much to invoice now. Left out, all that remains.
+  lines: z
+    .array(
+      z.strictObject({
+        lineNo: z.number().int().positive(),
+        qty: z.string().regex(/^\d{1,12}(\.\d{1,4})?$/),
+      }),
+    )
+    .max(500)
+    .optional(),
+});
 const ListQuery = z.strictObject({
   status: z
     .enum(['draft', 'pending_approval', 'confirmed', 'rejected', 'cancelled', 'converted'])
@@ -140,13 +153,21 @@ function controllerFor(path: string, kind: OrderKind): Type<unknown> {
           where: { id, kind },
           include: { lines: { orderBy: { lineNo: 'asc' } } },
         });
-        return found && { ...found, project: await projectRef(tx, found.projectId) };
+        if (!found) return found;
+        // What is already on an invoice, for an order being invoiced in parts.
+        const billed =
+          kind === 'order'
+            ? await invoicedByLine(tx, found)
+            : { invoiced: new Map<number, string>(), invoiceIds: [] };
+        return { ...found, billed, project: await projectRef(tx, found.projectId) };
       });
       if (!d) throw new NotFoundException({ code: 'DOCUMENT_NOT_FOUND' });
       const doc: Omit<typeof d, 'tenantId'> & { tenantId?: string } = { ...d };
       delete doc.tenantId;
+      const { billed, ...rest } = doc as typeof doc & { billed: typeof d.billed };
       return {
-        ...doc,
+        ...rest,
+        invoiceIds: billed.invoiceIds,
         date: fmt(d.date),
         validUntil: d.validUntil ? fmt(d.validUntil) : null,
         netTotal: d.netTotal.toFixed(),
@@ -155,6 +176,7 @@ function controllerFor(path: string, kind: OrderKind): Type<unknown> {
         lines: d.lines.map(({ tenantId: _x, orderId: _o, id: _i, ...l }) => ({
           ...l,
           qty: l.qty.toFixed(),
+          invoicedQty: billed.invoiced.get(l.lineNo) ?? '0',
           unitPrice: l.unitPrice.toFixed(),
           discount: l.discount.toFixed(),
           taxRate: l.taxRate.toFixed(),
@@ -227,12 +249,12 @@ function controllerFor(path: string, kind: OrderKind): Type<unknown> {
     async convert(
       @Req() req: AuthzRequest,
       @Param('id', new ParseUUIDPipe()) id: string,
-      @Body(new ZodPipe(DateBody)) body: z.infer<typeof DateBody>,
+      @Body(new ZodPipe(ConvertBody)) body: z.infer<typeof ConvertBody>,
     ) {
       return this.inTenant(req, (tx) =>
         kind === 'quote'
           ? this.orders.toOrder(tx, this.ctx(req), id, toDate(body.date))
-          : this.orders.toInvoice(tx, this.ctx(req), id, toDate(body.date)),
+          : this.orders.toInvoice(tx, this.ctx(req), id, toDate(body.date), body.lines),
       );
     }
   }

@@ -90,6 +90,8 @@ export interface DocLine {
   net: string;
   tax: string;
   lotCode: string | null;
+  /** On a sales order: how much of the line is already on an invoice. */
+  invoicedQty?: string;
 }
 
 export interface Invoice {
@@ -123,6 +125,8 @@ export interface Order extends Omit<Invoice, 'status' | 'dueDate'> {
   invoiceId: string | null;
   /** Missing on a server that has not been redeployed yet. */
   leadId?: string | null;
+  /** The invoices made from this order. Missing on a server not redeployed yet. */
+  invoiceIds?: string[];
 }
 
 export interface ListRow {

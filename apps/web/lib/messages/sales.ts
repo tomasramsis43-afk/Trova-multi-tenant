@@ -22,6 +22,8 @@ export const SALES_ERRORS: Record<string, string> = {
   WAREHOUSE_INACTIVE: 'المستودع موقوف.',
   QTY_INVALID: 'الكمية يجب أن تكون أكبر من صفر.',
   DISCOUNT_TOO_LARGE: 'الخصم أكبر من قيمة السطر.',
+  ORDER_QTY_EXCEEDED: 'الكمية المطلوبة أكبر من المتبقي في أمر البيع.',
+  NOTHING_TO_INVOICE: 'اكتب كمية لصنف واحد على الأقل.',
   ZERO_VALUE_INVOICE: 'لا يمكن حفظ مستند قيمته صفر.',
   INVOICE_NOT_FOUND: 'الفاتورة غير موجودة أو حُذفت.',
   INVOICE_NOT_OPEN: 'الفاتورة غير مفتوحة لهذا الإجراء.',

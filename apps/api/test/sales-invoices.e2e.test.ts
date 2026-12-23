@@ -653,6 +653,47 @@ describe('quotes and sales orders', () => {
     await send(c.s, 'delete', `/v1/sales/invoices/${invoice}`).expect(204);
     await make().expect(201);
   });
+
+  it('invoices an order in parts, never more than was ordered', async () => {
+    const c = await setup();
+    const body = c.invoice('3');
+    body.lines = body.lines.map((l) => ({ ...l, unitPrice: '10', discount: '1' }));
+    const order = (await send(c.s, 'post', '/v1/sales/orders', body).expect(201)).body.id;
+    await send(c.s, 'post', `/v1/sales/orders/${order}/confirm`).expect(200);
+    const make = (qty?: string) =>
+      send(c.s, 'post', `/v1/sales/orders/${order}/convert`, {
+        date: '2027-01-12',
+        ...(qty ? { lines: [{ lineNo: 1, qty }] } : {}),
+      });
+    const view = async () => (await get(c.s, `/v1/sales/orders/${order}`).expect(200)).body;
+    const invoice = async (id: string) =>
+      (await get(c.s, `/v1/sales/invoices/${id}`).expect(200)).body;
+
+    expect((await make('4')).body.code).toBe('ORDER_QTY_EXCEEDED');
+    expect((await make('0')).body.code).toBe('NOTHING_TO_INVOICE');
+    const first = (await make('1').expect(201)).body.id;
+    expect(await view()).toMatchObject({
+      status: 'confirmed',
+      invoiceIds: [first],
+      lines: [{ invoicedQty: '1' }],
+    });
+    expect((await invoice(first)).lines[0]).toMatchObject({ qty: '1', discount: '0.33' });
+
+    expect((await send(c.s, 'post', `/v1/sales/orders/${order}/cancel`)).body.code).toBe(
+      'ORDER_ALREADY_INVOICED',
+    );
+    expect((await make('2.5')).body.code).toBe('ORDER_QTY_EXCEEDED');
+    const rest = (await make().expect(201)).body.id;
+    expect(await view()).toMatchObject({ status: 'converted', invoiceIds: [first, rest] });
+    expect((await invoice(rest)).lines[0]).toMatchObject({ qty: '2', discount: '0.67' });
+    expect((await make()).body.code).toBe('ORDER_ALREADY_INVOICED');
+
+    // Throwing one draft away gives back only its own quantity.
+    await send(c.s, 'delete', `/v1/sales/invoices/${first}`).expect(204);
+    const again = (await make().expect(201)).body.id;
+    expect((await invoice(again)).lines[0]).toMatchObject({ qty: '1', discount: '0.33' });
+    expect((await view()).status).toBe('converted');
+  });
 });
 
 describe('price lists', () => {

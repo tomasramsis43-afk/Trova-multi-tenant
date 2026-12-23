@@ -6,11 +6,13 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
+import { compare, div, isZero, mul, roundToCurrency, sub } from '@trova/money';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
 import { winLead } from '../crm/quote-link.js';
 import type { StockCtx } from '../inventory/stock.service.js';
 import { checkProject } from '../projects/project-link.js';
+import { invoicedByLine } from './order-remaining.js';
 import { nextSalesNumber } from './posting.js';
 import { COMPANY_SCOPE } from '../authz/branch-scope.js';
 import { SalesInvoiceService, type InvoiceInput } from './sales-invoice.service.js';
@@ -113,7 +115,11 @@ export class SalesOrderService implements OnModuleInit {
   }
 
   async cancel(tx: TenantTx, ctx: StockCtx, kind: OrderKind, id: string): Promise<void> {
-    await this.expect(tx, kind, id, 'draft', 'confirmed');
+    const doc = await this.expect(tx, kind, id, 'draft', 'confirmed');
+    // A partly invoiced order stays open; its invoices would be left behind a cancelled order.
+    if (kind === 'order' && (await invoicedByLine(tx, doc)).invoiceIds.length) {
+      throw new ConflictException({ code: 'ORDER_ALREADY_INVOICED' });
+    }
     await this.setStatus(tx, id, 'cancelled');
     await this.audit(tx, ctx, id, `sales.${kind}.cancel`, {});
   }
@@ -121,14 +127,8 @@ export class SalesOrderService implements OnModuleInit {
   /** An order whose invoice was deleted or rejected is cancelled; a live invoice keeps it. */
   async cancelUninvoiced(tx: TenantTx, ctx: StockCtx, id: string): Promise<void> {
     const order = await this.expect(tx, 'order', id, 'converted');
-    if (order.invoiceId) {
-      const invoice = await tx.salesInvoice.findUnique({
-        where: { id: order.invoiceId },
-        select: { status: true },
-      });
-      if (invoice && invoice.status !== 'rejected') {
-        throw new ConflictException({ code: 'ORDER_ALREADY_INVOICED' });
-      }
+    if ((await invoicedByLine(tx, order)).invoiceIds.length) {
+      throw new ConflictException({ code: 'ORDER_ALREADY_INVOICED' });
     }
     await this.setStatus(tx, id, 'cancelled');
     await this.audit(tx, ctx, id, 'sales.order.cancel', {});
@@ -149,31 +149,83 @@ export class SalesOrderService implements OnModuleInit {
     return order;
   }
 
-  /** A confirmed order becomes a draft invoice; posting that is what moves stock and money. */
-  async toInvoice(tx: TenantTx, ctx: StockCtx, id: string, date: Date): Promise<{ id: string }> {
+  /**
+   * Some or all of a confirmed order becomes a draft invoice; posting that is what moves stock and
+   * money. The order stays open until every quantity is on an invoice.
+   */
+  async toInvoice(
+    tx: TenantTx,
+    ctx: StockCtx,
+    id: string,
+    date: Date,
+    picked?: { lineNo: number; qty: string }[],
+  ): Promise<{ id: string }> {
     const order = await this.expect(tx, 'order', id, 'confirmed', 'converted');
-    if (order.invoiceId) {
-      const old = await tx.salesInvoice.findUnique({
-        where: { id: order.invoiceId },
-        select: { status: true },
-      });
-      // A deleted or rejected invoice frees the order to be invoiced again.
-      if (old && old.status !== 'rejected') {
-        throw new ConflictException({ code: 'ORDER_ALREADY_INVOICED' });
-      }
+    const { invoiced, discounted } = await invoicedByLine(tx, order);
+    const remaining = new Map(
+      order.lines.map((l) => [l.lineNo, sub(l.qty.toFixed(), invoiced.get(l.lineNo)!)]),
+    );
+    if ([...remaining.values()].every(isZero)) {
+      throw new ConflictException({ code: 'ORDER_ALREADY_INVOICED' });
     }
+    const take = new Map<number, string>();
+    for (const p of picked ?? [...remaining].map(([lineNo, qty]) => ({ lineNo, qty }))) {
+      if (isZero(p.qty)) continue;
+      const open = remaining.get(p.lineNo);
+      if (open === undefined || take.has(p.lineNo) || compare(p.qty, open) > 0) {
+        throw new BadRequestException({ code: 'ORDER_QTY_EXCEEDED', lineNo: p.lineNo });
+      }
+      take.set(p.lineNo, p.qty);
+    }
+    if (!take.size) throw new BadRequestException({ code: 'NOTHING_TO_INVOICE' });
+
+    const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+      select: { baseCurrency: true },
+    });
+    const input = this.asInput(order, date);
+    const lines = order.lines.flatMap((l, i) => {
+      const qty = take.get(l.lineNo);
+      if (!qty) return [];
+      // The line's discount follows the quantity; the part that completes it takes the rest.
+      const left = sub(l.discount.toFixed(), discounted.get(l.lineNo)!);
+      let discount = left;
+      if (compare(qty, remaining.get(l.lineNo)!) < 0) {
+        const share = div(mul(l.discount.toFixed(), qty), l.qty.toFixed(), 6);
+        const down = roundToCurrency(share, baseCurrency, 'down');
+        if (compare(down, left) < 0) discount = down;
+      }
+      // Never more than this part is worth, if an earlier invoice carried less than its share.
+      const worth = roundToCurrency(mul(qty, l.unitPrice.toFixed()), baseCurrency, 'down');
+      if (compare(discount, worth) > 0) discount = worth;
+      return [{ ...input.lines[i]!, qty, discount }];
+    });
     const invoice = await this.invoices.createDraft(
       tx,
       ctx,
       COMPANY_SCOPE,
-      this.asInput(order, date),
+      { ...input, lines },
       order.projectId,
+    );
+    await tx.salesOrderInvoice.create({
+      data: { tenantId: ctx.tenantId, orderId: id, invoiceId: invoice.id },
+      select: { invoiceId: true },
+    });
+    const complete = [...remaining].every(([lineNo, qty]) =>
+      isZero(sub(qty, take.get(lineNo) ?? '0')),
     );
     await tx.salesOrder.update({
       where: { id },
-      data: { status: 'converted', invoiceId: invoice.id },
+      data: { status: complete ? 'converted' : 'confirmed', invoiceId: invoice.id },
       select: { id: true },
     });
+    // The one invoice an older order named must not be forgotten once the column moves on.
+    if (order.invoiceId) {
+      await tx.salesOrderInvoice.createMany({
+        data: [{ tenantId: ctx.tenantId, orderId: id, invoiceId: order.invoiceId }],
+        skipDuplicates: true,
+      });
+    }
     await this.audit(tx, ctx, id, 'sales.order.invoice', { invoiceId: invoice.id });
     return invoice;
   }
