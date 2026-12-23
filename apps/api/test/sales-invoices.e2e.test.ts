@@ -366,6 +366,40 @@ describe('credit notes', () => {
     expect(await closing(c, '1104')).toBe('50.00');
   });
 
+  it('puts invoices and their returns on the VAT return, beside what the books say', async () => {
+    const c = await sold('3', '10');
+    await c.post(await c.save('1')).expect(200);
+    const report = async (from: string, to: string) =>
+      (await get(c.s, `/v1/accounting/reports/vat?from=${from}&to=${to}`).expect(200)).body;
+    const jan = await report('2027-01-01', '2027-01-31');
+    expect(jan.sales).toMatchObject({
+      rows: [{ category: 'S', rate: '15', net: '20.00', tax: '3.00' }],
+      tax: '3.00',
+      other: '0.00',
+      ledger: '3.00',
+    });
+    expect(jan.due).toBe('3.00');
+    expect((await report('2027-02-01', '2027-02-28')).sales.rows).toEqual([]);
+
+    // A manual entry on the VAT account, such as paying the authority, changes nothing due.
+    const branch = ((await get(c.s, '/v1/branches').expect(200)).body as { id: string }[])[0]!.id;
+    const entry = (
+      await send(c.s, 'post', '/v1/accounting/journal', {
+        branchId: branch,
+        date: '2027-01-25',
+        memo: 'VAT paid',
+        lines: [
+          { accountId: c.acc['2102'], debit: '3' },
+          { accountId: c.acc['1101'], credit: '3' },
+        ],
+      }).expect(201)
+    ).body.id as string;
+    await send(c.s, 'post', `/v1/accounting/journal/${entry}/post`).expect(200);
+    const paid = await report('2027-01-01', '2027-01-31');
+    expect(paid.sales).toMatchObject({ tax: '3.00', other: '-3.00', ledger: '0.00' });
+    expect(paid.due).toBe('3.00');
+  });
+
   it('cannot return more than was sold, even from two drafts', async () => {
     const c = await sold('3', '10');
     const first = await c.save('2');

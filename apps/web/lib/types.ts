@@ -401,3 +401,18 @@ export interface CheckoutOptions {
   plans: CheckoutPlan[];
   payments: PaymentRow[];
 }
+
+export interface VatSide {
+  rows: { category: string; rate: string; net: string; tax: string }[];
+  net: string;
+  tax: string;
+  assets: { net: string; tax: string };
+  other: string;
+  ledger: string;
+}
+
+export interface VatReturn {
+  sales: VatSide;
+  purchases: VatSide;
+  due: string;
+}

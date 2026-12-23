@@ -373,7 +373,12 @@ describe('fixed assets', () => {
     await send(c.s, 'post', url, sell).expect(200);
     const gone = (await get(c.s, `/v1/fixed-assets/assets/${id}`).expect(200)).body;
     expect(gone.disposal).toMatchObject({ status: 'posted', date: '2027-03-10', proceeds: '800' });
+    const march = async () =>
+      (await get(c.s, '/v1/accounting/reports/vat?from=2027-03-01&to=2027-03-31').expect(200)).body;
+    expect((await march()).sales.assets).toEqual({ net: '800.00', tax: '120.00' });
+    expect((await march()).due).toBe('120.00');
     await undoDisposal(c.s, id).expect(200);
+    expect((await march()).sales.assets).toEqual({ net: '0.00', tax: '0.00' });
     await undoDisposal(c.s, id).expect(409);
     const back = (await get(c.s, `/v1/fixed-assets/assets/${id}`).expect(200)).body;
     expect(back).toMatchObject({ status: 'active', accumulated: '300', disposal: null });

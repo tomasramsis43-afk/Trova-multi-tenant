@@ -15,15 +15,18 @@ import type {
   Ledger,
   Section,
   TrialBalance,
+  VatReturn,
+  VatSide,
 } from '../../../../lib/types';
 
-type Tab = 'trial' | 'ledger' | 'income' | 'balance';
+type Tab = 'trial' | 'ledger' | 'income' | 'balance' | 'vat';
 
 const TABS: [Tab, string][] = [
   ['trial', 'ميزان المراجعة'],
   ['ledger', 'دفتر الأستاذ'],
   ['income', 'قائمة الدخل'],
   ['balance', 'الميزانية'],
+  ['vat', 'ضريبة القيمة المضافة'],
 ];
 
 function SectionRows({ title, section }: { title: string; section: Section }) {
@@ -83,9 +86,11 @@ export default function ReportsPage() {
           ? accountId
             ? `/v1/accounting/reports/ledger?accountId=${accountId}&from=${from}&to=${to}`
             : null
-          : tab === 'income'
-            ? `/v1/accounting/reports/income-statement?from=${from}&to=${to}`
-            : `/v1/accounting/reports/balance-sheet?asOf=${to}`;
+          : tab === 'vat'
+            ? `/v1/accounting/reports/vat?from=${from}&to=${to}`
+            : tab === 'income'
+              ? `/v1/accounting/reports/income-statement?from=${from}&to=${to}`
+              : `/v1/accounting/reports/balance-sheet?asOf=${to}`;
     if (!path) return;
     setLoading(true);
     setData(null);
@@ -162,6 +167,7 @@ export default function ReportsPage() {
         {!loading && tab === 'ledger' && data ? <LedgerView data={data as Ledger} /> : null}
         {!loading && tab === 'income' && data ? <Income data={data as IncomeStatement} /> : null}
         {!loading && tab === 'balance' && data ? <Balance data={data as BalanceSheet} /> : null}
+        {!loading && tab === 'vat' && data ? <VatView data={data as VatReturn} /> : null}
       </section>
     </>
   );
@@ -294,6 +300,87 @@ function Balance({ data }: { data: BalanceSheet }) {
           </tfoot>
         </table>
       </div>
+    </>
+  );
+}
+
+const CATEGORY: Record<string, string> = {
+  S: 'خاضعة',
+  Z: 'صفرية',
+  E: 'معفاة',
+  O: 'خارج نطاق الضريبة',
+};
+
+function VatRows({ title, side }: { title: string; side: VatSide }) {
+  return (
+    <>
+      <tr>
+        <td colSpan={4} style={{ fontWeight: 700, background: 'var(--surface-2)' }}>
+          {title}
+        </td>
+      </tr>
+      {side.rows.map((r) => (
+        <tr key={`${r.category}-${r.rate}`}>
+          <td>{CATEGORY[r.category] ?? r.category}</td>
+          <td className="n t-num">{r.rate}٪</td>
+          <td className="n t-num">{formatAmount(r.net)}</td>
+          <td className="n t-num">{formatAmount(r.tax)}</td>
+        </tr>
+      ))}
+      <tr>
+        <td colSpan={2}>إجمالي المستندات</td>
+        <td className="n t-num">{formatAmount(side.net)}</td>
+        <td className="n t-num">{formatAmount(side.tax)}</td>
+      </tr>
+      {Number(side.assets.tax) !== 0 ? (
+        <tr>
+          <td colSpan={2}>أصول ثابتة</td>
+          <td className="n t-num">{formatAmount(side.assets.net)}</td>
+          <td className="n t-num">{formatAmount(side.assets.tax)}</td>
+        </tr>
+      ) : null}
+      {Number(side.other) !== 0 ? (
+        <tr>
+          <td colSpan={3} className="t-muted">
+            حركات أخرى على حساب الضريبة (قيود يدوية وسداد وأرصدة افتتاحية)، لا تدخل في المستحق
+          </td>
+          <td className="n t-num t-muted">{formatAmount(side.other)}</td>
+        </tr>
+      ) : null}
+    </>
+  );
+}
+
+function VatView({ data }: { data: VatReturn }) {
+  return (
+    <>
+      <div className="t-tablewrap">
+        <table className="t-table">
+          <thead>
+            <tr>
+              <th>الفئة</th>
+              <th className="n">النسبة</th>
+              <th className="n">المبلغ قبل الضريبة</th>
+              <th className="n">الضريبة</th>
+            </tr>
+          </thead>
+          <tbody>
+            <VatRows title="المبيعات (ضريبة المخرجات)" side={data.sales} />
+            <VatRows title="المشتريات (ضريبة المدخلات)" side={data.purchases} />
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colSpan={3}>
+                {Number(data.due) < 0 ? 'رصيد ضريبي لصالحك' : 'صافي الضريبة المستحقة'}
+              </td>
+              <td className="n t-num">{formatAmount(data.due)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <p className="t-muted">
+        أرقام مساعدة لتعبئة الإقرار من مستندات النظام. راجعها قبل تقديم الإقرار.
+      </p>
     </>
   );
 }
