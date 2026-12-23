@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
 import { add, compare, div, isZero, mul, roundToCurrency, sub } from '@trova/money';
+import { realizedAccount, realizedFxLine } from '../accounting/fx.js';
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
@@ -29,6 +30,10 @@ export interface ReturnInput {
  * Purchase returns. Takes back part of a posted purchase invoice at the invoice's own prices and
  * tax. Stock leaves at its current cost; the difference from the invoice price goes to the
  * purchases expense account.
+ *
+ * A return of a foreign invoice is at the invoice's rate. Line rounding and the rounding of
+ * earlier settlements can differ by a halala, so the return that uses up the foreign amount
+ * takes all the base value left, and the difference goes to the realised FX account.
  */
 @Injectable()
 export class PurchaseReturnService implements OnModuleInit {
@@ -127,12 +132,20 @@ export class PurchaseReturnService implements OnModuleInit {
         netTotal: true,
         taxTotal: true,
         total: true,
+        supplierId: true,
+        currency: true,
+        fxRate: true,
+        fxTotal: true,
         lines: { orderBy: { lineNo: 'asc' } },
       },
     });
     if (!doc) throw new NotFoundException({ code: 'RETURN_NOT_FOUND' });
     if (doc.status !== 'draft' && doc.status !== 'pending_approval') {
       throw new ConflictException({ code: 'RETURN_NOT_OPEN' });
+    }
+    // Reversing a payment locks the supplier only: taken first, in the order payments take them.
+    if (doc.currency) {
+      await tx.$executeRaw`SELECT 1 FROM suppliers WHERE id = ${doc.supplierId}::uuid FOR UPDATE`;
     }
     // Notes on one invoice queue up here, so together they can never exceed it.
     await tx.$executeRaw`SELECT 1 FROM purchase_invoices WHERE id = ${doc.invoiceId}::uuid FOR UPDATE`;
@@ -148,7 +161,9 @@ export class PurchaseReturnService implements OnModuleInit {
       fresh.some(
         (l, i) =>
           compare(l.net, doc.lines[i]!.net.toFixed()) !== 0 ||
-          compare(l.tax, doc.lines[i]!.tax.toFixed()) !== 0,
+          compare(l.tax, doc.lines[i]!.tax.toFixed()) !== 0 ||
+          compare(l.fxNet ?? '0', doc.lines[i]!.fxNet?.toFixed() ?? '0') !== 0 ||
+          compare(l.fxTax ?? '0', doc.lines[i]!.fxTax?.toFixed() ?? '0') !== 0,
       )
     ) {
       throw new ConflictException({ code: 'RETURN_STALE' });
@@ -206,10 +221,21 @@ export class PurchaseReturnService implements OnModuleInit {
 
     const tax = doc.taxTotal.toFixed();
     const total = doc.total.toFixed();
+    const settled = doc.currency
+      ? await this.settles(tx, doc.invoiceId, total, doc.fxTotal!.toFixed())
+      : total;
+    const owed = doc.currency
+      ? {
+          debit: doc.fxTotal!.toFixed(),
+          currency: doc.currency,
+          fxRate: doc.fxRate!.toFixed(),
+          baseAmount: settled,
+        }
+      : { debit: total };
     const lines: LineInput[] = [
       {
         accountId: await controlAccount(tx, 'ap'),
-        debit: total,
+        ...owed,
         partyType: 'supplier',
         partyId: header.supplierId,
         description: 'Purchase return',
@@ -236,6 +262,10 @@ export class PurchaseReturnService implements OnModuleInit {
       select: { projectId: true },
     });
     await tagProject(tx, lines, invoice.projectId);
+    if (compare(total, settled) !== 0) {
+      const account = await realizedAccount(tx, ctx.tenantId);
+      lines.push(realizedFxLine(account, 'payable', total, settled)!);
+    }
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: doc.date,
       branchId: header.branchId,
@@ -258,6 +288,7 @@ export class PurchaseReturnService implements OnModuleInit {
         status: 'posted',
         number,
         journalEntryId: entry.id,
+        settledBase: compare(total, settled) === 0 ? null : settled,
         postedBy: ctx.userId,
         postedAt: new Date(),
       },
@@ -269,19 +300,74 @@ export class PurchaseReturnService implements OnModuleInit {
       action: 'purchases.return.post',
       entity: 'purchase_return',
       entityId: id,
-      after: { number, journalNumber: entry.number, total, cost: costAmount },
+      after: {
+        number,
+        journalNumber: entry.number,
+        total,
+        cost: costAmount,
+        ...(doc.currency
+          ? { currency: doc.currency, fxTotal: doc.fxTotal!.toFixed(), settledBase: settled }
+          : {}),
+      },
     });
     return number;
   }
 
   // ---------- internals ----------
 
+  /**
+   * The base value a foreign return takes off what is owed on its invoice. Call with the
+   * invoice locked. It is the return's own total, except where the return uses up the foreign
+   * amount left, or would take more base value than is left while some foreign amount stays.
+   * A return beyond what is owed (already paid) is a credit with the supplier at its total.
+   */
+  private async settles(
+    tx: TenantTx,
+    invoiceId: string,
+    total: string,
+    fxTotal: string,
+  ): Promise<string> {
+    const invoice = await tx.purchaseInvoice.findUniqueOrThrow({
+      where: { id: invoiceId },
+      select: { total: true, fxTotal: true },
+    });
+    let base = invoice.total.toFixed();
+    let fx = invoice.fxTotal!.toFixed();
+    const returned = await tx.purchaseReturn.findMany({
+      where: { invoiceId, status: 'posted' },
+      select: { total: true, settledBase: true, fxTotal: true },
+    });
+    for (const r of returned) {
+      base = sub(base, (r.settledBase ?? r.total).toFixed());
+      fx = sub(fx, r.fxTotal!.toFixed());
+    }
+    const paid = await tx.supplierPaymentAllocation.aggregate({
+      where: { invoiceId, payment: { reversal: { is: null } } },
+      _sum: { amount: true, fxAmount: true },
+    });
+    base = sub(base, paid._sum.amount?.toFixed() ?? '0');
+    fx = sub(fx, paid._sum.fxAmount?.toFixed() ?? '0');
+    const against = compare(fxTotal, fx);
+    if (against > 0 || (against < 0 && compare(total, base) <= 0)) return total;
+    return compare(base, '0') > 0 ? base : '0';
+  }
+
   private rows(
-    lines: { lineNo: number; invoiceLineNo: number; qty: string; net: string; tax: string }[],
+    lines: {
+      lineNo: number;
+      invoiceLineNo: number;
+      qty: string;
+      net: string;
+      tax: string;
+      fxNet: string | null;
+      fxTax: string | null;
+    }[],
     tenantId: string,
     returnId: string,
   ) {
-    return lines.map(({ lineNo, invoiceLineNo, qty, net, tax }) => ({
+    return lines.map(({ lineNo, invoiceLineNo, qty, net, tax, fxNet, fxTax }) => ({
+      fxNet,
+      fxTax,
       tenantId,
       returnId,
       lineNo,
@@ -332,13 +418,12 @@ export class PurchaseReturnService implements OnModuleInit {
         warehouseId: true,
         supplierId: true,
         currency: true,
+        fxRate: true,
         lines: true,
       },
     });
     if (!invoice) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
     if (invoice.status !== 'posted') throw new ConflictException({ code: 'INVOICE_NOT_POSTED' });
-    // A return would have to take back the debt at the invoice's rate, which is not built.
-    if (invoice.currency) throw new ConflictException({ code: 'FX_RETURN_UNSUPPORTED' });
     if (input.date < invoice.date) {
       throw new BadRequestException({ code: 'RETURN_BEFORE_INVOICE' });
     }
@@ -366,20 +451,32 @@ export class PurchaseReturnService implements OnModuleInit {
           remaining: sub(soldQty, returnedBefore),
         });
       }
+      const { currency } = invoice;
+      const foreign = (v: string) => roundToCurrency(v, currency!);
       return {
         lineNo: i + 1,
         invoiceLineNo: l.invoiceLineNo,
         qty: l.qty,
         net: this.share(line.net.toFixed(), soldQty, returnedBefore, l.qty, money),
         tax: this.share(line.tax.toFixed(), soldQty, returnedBefore, l.qty, money),
-        soldQty,
-        returnedBefore,
+        fxNet: currency
+          ? this.share(line.fxNet!.toFixed(), soldQty, returnedBefore, l.qty, foreign)
+          : null,
+        fxTax: currency
+          ? this.share(line.fxTax!.toFixed(), soldQty, returnedBefore, l.qty, foreign)
+          : null,
       };
     });
     const netTotal = add('0', ...lines.map((l) => l.net));
     const taxTotal = add('0', ...lines.map((l) => l.tax));
     const total = add(netTotal, taxTotal);
-    if (isZero(total)) throw new BadRequestException({ code: 'ZERO_VALUE_RETURN' });
+    const { currency } = invoice;
+    const fxNetTotal = currency ? add('0', ...lines.map((l) => l.fxNet!)) : null;
+    const fxTaxTotal = currency ? add('0', ...lines.map((l) => l.fxTax!)) : null;
+    const fxTotal = currency ? add(fxNetTotal!, fxTaxTotal!) : null;
+    if (isZero(total) || (fxTotal && isZero(fxTotal))) {
+      throw new BadRequestException({ code: 'ZERO_VALUE_RETURN' });
+    }
     return {
       header: {
         invoiceId: input.invoiceId,
@@ -391,6 +488,11 @@ export class PurchaseReturnService implements OnModuleInit {
         netTotal,
         taxTotal,
         total,
+        currency,
+        fxRate: currency ? invoice.fxRate!.toFixed() : null,
+        fxNetTotal,
+        fxTaxTotal,
+        fxTotal,
       },
       lines,
     };

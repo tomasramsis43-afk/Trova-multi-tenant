@@ -1,15 +1,26 @@
 'use client';
 
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { add, compare, div, mul, round, roundToCurrency, sub } from '@trova/money';
+import {
+  add,
+  compare,
+  CURRENCY_DECIMALS,
+  div,
+  mul,
+  round,
+  roundToCurrency,
+  sub,
+} from '@trova/money';
 import { Alert, Field, SelectField } from '../ui';
 import { api } from '../../lib/api';
+import { formatDate } from '../../lib/format';
 import { today } from '../../lib/ledger';
 import { PURCHASES_ERRORS } from '../../lib/messages/purchases';
 import { useSession } from '../../lib/session';
 import { qtyText } from '../sales/common';
 import { canPickProject, type ProjectRef } from '../projects/data';
 import { ProjectSelect } from '../projects/project-select';
+import { isRate, rateDoubt, toBase } from './fx';
 import { Pending, errorText, grid, isPrice, isQty, money, useLoad } from './common';
 import type { Billable, Invoice, Item, Named, Order, Pack, Supplier, TaxCode } from './types';
 
@@ -107,7 +118,7 @@ export function InvoiceEditor({
   onCancel: () => void;
 }) {
   const { access } = useSession();
-  const currency = access.company.baseCurrency;
+  const base = access.company.baseCurrency;
   const ordering = kind === 'order';
   const orderId = billing?.orderId ?? (draft && 'orderId' in draft ? draft.orderId : null);
   const path = ordering ? '/v1/purchases/orders' : '/v1/purchases/invoices';
@@ -135,6 +146,43 @@ export function InvoiceEditor({
     draft ? (draft.projectId ?? '') : newProjectId,
   );
   const [project, setProject] = useState<ProjectRef | null>(draft?.project ?? null);
+  // The currency of the saved draft; empty for the company's own.
+  const [switched, setSwitched] = useState(false);
+  const was = (!ordering && draft && 'currency' in draft && draft.currency) || '';
+  const [foreign, setForeign] = useState(was);
+  /** Null until typed: the last recorded rate is shown, and follows the date. */
+  const [typedRate, setTypedRate] = useState<string | null>(
+    was && draft && 'fxRate' in draft ? (draft.fxRate ?? null) : null,
+  );
+  const [recorded, setRecorded] = useState<{
+    of: string;
+    rate: string | null;
+    rateDate: string | null;
+  } | null>(null);
+  const asked = foreign ? `${foreign}|${date}` : '';
+  useEffect(() => {
+    if (!asked) return;
+    let stop = false;
+    const [code, day] = asked.split('|');
+    const params = new URLSearchParams({ currency: code!, ...(day ? { date: day } : {}) });
+    api<{ rate: string | null; rateDate: string | null }>(
+      `/v1/accounting/fx-rates/latest?${params}`,
+    ).then(
+      (r) => !stop && setRecorded({ of: asked, rate: r.rate, rateDate: r.rateDate }),
+      // No prefill and no comparison: the rate is typed by hand.
+      () => undefined,
+    );
+    return () => {
+      stop = true;
+    };
+  }, [asked]);
+  const latest = recorded?.of === asked ? recorded : null;
+  const rate = typedRate ?? latest?.rate ?? '';
+  const fxRate = rate.trim();
+  const rateOk = isRate(fxRate);
+  const doubt = foreign && rateOk && latest?.rate ? rateDoubt(fxRate, latest.rate) : null;
+  /** What prices are typed in. */
+  const currency = foreign || base;
   const picks = canPickProject(access);
   // A new invoice for an order starts on the order's project.
   const billed = !draft && billing && picks ? billing.orderId : null;
@@ -176,7 +224,14 @@ export function InvoiceEditor({
           itemId: l.itemId,
           description: l.description ?? '',
           ...typed(l),
-          discount: compare(l.discount, '0') > 0 ? l.discount : '',
+          // A foreign draft is edited in its own prices, not their converted values.
+          ...(was && 'fxUnitPrice' in l && l.fxUnitPrice
+            ? { unitPrice: l.fxUnitPrice, saved: undefined }
+            : {}),
+          discount: (() => {
+            const d = (was && 'fxDiscount' in l && l.fxDiscount) || l.discount;
+            return compare(d, '0') > 0 ? d : '';
+          })(),
           taxCodeId: l.taxCodeId,
           ...('lotCode' in l
             ? {
@@ -210,6 +265,11 @@ export function InvoiceEditor({
   const netTotal = add('0', ...amounts.map((a) => a?.net ?? '0'));
   const taxTotal = add('0', ...amounts.map((a) => a?.tax ?? '0'));
   const total = add(netTotal, taxTotal);
+  // Converted line by line, as the server does.
+  const inBaseTotal = (pick: (a: { net: string; tax: string }) => string) =>
+    add('0', ...amounts.map((a) => (a && rateOk ? toBase(pick(a), fxRate, base) : '0')));
+  const baseNet = inBaseTotal((a) => a.net);
+  const baseTax = inBaseTotal((a) => a.tax);
   const exact = lines.every(exactInBase);
   const valid =
     !!supplierId &&
@@ -219,7 +279,23 @@ export function InvoiceEditor({
     lines.length > 0 &&
     lines.every((l, i) => l.itemId && l.taxCodeId && amounts[i]) &&
     compare(total, '0') > 0 &&
+    (!foreign || rateOk) &&
     exact;
+
+  function pickCurrency(code: string) {
+    setForeign(code);
+    // Figures typed in one currency are not converted to another: say so.
+    setSwitched(lines.some((l) => l.unitPrice.trim() !== '' || l.discount.trim() !== ''));
+    setTypedRate(code && code === was && draft && 'fxRate' in draft ? draft.fxRate! : null);
+    // A foreign invoice is written in the base unit: a price per carton means nothing there.
+    if (code) {
+      setLines((ls) =>
+        ls.map((l) =>
+          l.unit ? { ...l, unit: '', factor: '', unitPrice: '', saved: undefined } : l,
+        ),
+      );
+    }
+  }
 
   /** A saved price follows the unit; one typed now stays as typed. */
   function pickUnit(l: Line, key: string) {
@@ -264,6 +340,8 @@ export function InvoiceEditor({
         : { supplierRef: supplierRef.trim(), orderId: orderId ?? undefined }),
       warehouseId,
       date,
+      // Null turns a saved foreign draft back into one in the company's currency.
+      ...(foreign ? { currency: foreign, fxRate } : was ? { currency: null } : {}),
       memo: memo.trim() || undefined,
       lines: lines.map((l) => {
         const tracked = !ordering && !l.receiptLineId && items.get(l.itemId)?.tracking !== 'none';
@@ -319,6 +397,12 @@ export function InvoiceEditor({
         </h1>
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
+      {switched ? (
+        <Alert
+          tone="warn"
+          title="غيّرت عملة الفاتورة: الأسعار والخصومات المكتوبة لم تُحوَّل، راجعها قبل الحفظ."
+        />
+      ) : null}
       {orderId ? (
         <Alert
           tone="info"
@@ -371,6 +455,37 @@ export function InvoiceEditor({
             value={date}
             onChange={(e) => setDate(e.target.value)}
           />
+          {ordering || orderId ? null : (
+            <SelectField
+              label="عملة الفاتورة"
+              value={foreign}
+              onChange={(e) => pickCurrency(e.target.value)}
+            >
+              <option value="">{base} (عملة الشركة)</option>
+              {Object.keys(CURRENCY_DECIMALS)
+                .filter((c) => c !== base)
+                .map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+            </SelectField>
+          )}
+          {foreign ? (
+            <Field
+              label="سعر الصرف"
+              inputMode="decimal"
+              dir="ltr"
+              hint={
+                latest?.rate
+                  ? `كم يساوي 1 ${foreign} بعملة ${base}. آخر سعر مسجل ${latest.rate} بتاريخ ${formatDate(latest.rateDate!)}`
+                  : `كم يساوي 1 ${foreign} بعملة ${base}`
+              }
+              error={fxRate && !rateOk ? 'سعر غير صحيح' : null}
+              value={rate}
+              onChange={(e) => setTypedRate(e.target.value)}
+            />
+          ) : null}
           {ordering ? (
             <Field
               label="التسليم المتوقع (اختياري)"
@@ -398,6 +513,18 @@ export function InvoiceEditor({
             }}
           />
         </div>
+        {doubt ? (
+          <div className="t-panel-b">
+            <Alert
+              tone="warn"
+              title={
+                doubt === 'inverted'
+                  ? `يبدو أن السعر معكوس: المطلوب كم يساوي 1 ${foreign} بعملة ${base}، وآخر سعر مسجل ${latest!.rate}.`
+                  : `السعر بعيد عن آخر سعر مسجل (${latest!.rate}). راجعه قبل الحفظ.`
+              }
+            />
+          </div>
+        ) : null}
         <div className="t-tablewrap">
           <table className="t-table">
             <thead>
@@ -417,7 +544,7 @@ export function InvoiceEditor({
                 const item = items.get(l.itemId);
                 const tracking = item?.tracking;
                 const amount = amounts[i];
-                const units = item && tracking !== 'serial' ? (item.units ?? []) : [];
+                const units = item && tracking !== 'serial' && !foreign ? (item.units ?? []) : [];
                 const options = units.map((u) => unitKey(u.unit, u.factor));
                 const chosen = unitKey(l.unit, l.factor);
                 return (
@@ -581,7 +708,15 @@ export function InvoiceEditor({
             الصافي <span className="t-num">{money(netTotal, currency)}</span> · الضريبة{' '}
             <span className="t-num">{money(taxTotal, currency)}</span> · الإجمالي{' '}
             <b className="t-num">{money(total, currency)}</b>
+            {foreign ? ` ${foreign}` : ''}
           </p>
+          {foreign && rateOk ? (
+            <p className="t-muted">
+              بعملة الشركة ({base}): الصافي <span className="t-num">{money(baseNet, base)}</span> ·
+              الضريبة <span className="t-num">{money(baseTax, base)}</span> · الإجمالي{' '}
+              <b className="t-num">{money(add(baseNet, baseTax), base)}</b>
+            </p>
+          ) : null}
         </div>
         <div className="t-panel-f">
           <button type="submit" className="t-btn t-btn-primary" disabled={busy || !valid}>

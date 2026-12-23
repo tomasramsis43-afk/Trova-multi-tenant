@@ -542,7 +542,8 @@ export class JournalService implements OnModuleInit {
          AND a.control_kind IN ('ar', 'ap')
          AND l.currency <> ${baseCurrency}
        GROUP BY a.control_kind, l.party_type, l.party_id, l.currency
-      HAVING sum(l.debit - l.credit) <> 0`;
+      -- A credit at one rate can cancel a debt at another in dollars and not in the books.
+      HAVING sum(l.debit - l.credit) <> 0 OR sum(l.debit_base - l.credit_base) <> 0`;
     if (open.length > 0) {
       throw new ConflictException({
         code: 'FX_REVALUATION_REQUIRED',

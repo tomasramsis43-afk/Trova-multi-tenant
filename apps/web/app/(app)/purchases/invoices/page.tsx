@@ -222,7 +222,14 @@ function Invoices() {
                     <td>{names.get(r.supplierId) ?? ''}</td>
                     <td className="t-num">{formatDate(r.date)}</td>
                     <td className="t-num">{formatDate(r.dueDate)}</td>
-                    <td className="n t-num">{money(r.total, currency)}</td>
+                    <td className="n t-num">
+                      {money(r.total, currency)}
+                      {r.currency ? (
+                        <span className="t-sub">
+                          {money(r.fxTotal!, r.currency)} {r.currency}
+                        </span>
+                      ) : null}
+                    </td>
                     <td>
                       <StatusBadge status={r.status} />
                     </td>
@@ -347,6 +354,21 @@ function InvoiceView({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const d = doc.data;
+  // The amounts the supplier wrote: the foreign ones on a foreign invoice.
+  const fx = d?.currency ?? null;
+  const written = fx ?? currency;
+  const shown =
+    d?.lines.map((l) =>
+      fx
+        ? { ...l, unitPrice: l.fxUnitPrice!, discount: l.fxDiscount!, net: l.fxNet!, tax: l.fxTax! }
+        : l,
+    ) ?? [];
+  const totals =
+    d && fx ? { netTotal: d.fxNetTotal!, taxTotal: d.fxTaxTotal!, total: d.fxTotal! } : d;
+  const rateNote = fx ? `سعر الصرف: 1 ${fx} = ${d!.fxRate} ${currency}` : null;
+  const baseNote = fx
+    ? `بعملة الشركة (${currency}): الصافي ${money(d!.netTotal, currency)} · الضريبة ${money(d!.taxTotal, currency)} · الإجمالي ${money(d!.total, currency)}`
+    : null;
   const itemName = new Map(items.data?.map((i) => [i.id, `${i.sku} ${i.nameAr}`]));
   const baseUnit = new Map(items.data?.map((i) => [i.id, i.baseUnit]));
 
@@ -397,12 +419,9 @@ function InvoiceView({
           {d ? <StatusBadge status={d.status} /> : null}
           {d?.status === 'draft' && can(access, 'purchases.invoices.create') ? (
             <>
-              {/* The editor has no currency yet: saving here would turn it into a base draft. */}
-              {d.currency ? null : (
-                <button type="button" className="t-btn t-btn-secondary" onClick={() => onEdit(d)}>
-                  تعديل
-                </button>
-              )}
+              <button type="button" className="t-btn t-btn-secondary" onClick={() => onEdit(d)}>
+                تعديل
+              </button>
               <button
                 type="button"
                 className="t-btn t-btn-danger-quiet"
@@ -417,7 +436,7 @@ function InvoiceView({
               ترحيل
             </button>
           ) : null}
-          {d?.status === 'posted' && !d.currency && can(access, 'purchases.invoices.create') ? (
+          {d?.status === 'posted' && can(access, 'purchases.invoices.create') ? (
             <Link className="t-btn t-btn-secondary" href={`/purchases/returns?invoice=${d.id}`}>
               إرجاع أصناف
             </Link>
@@ -426,12 +445,7 @@ function InvoiceView({
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
       {notice ? <Alert tone="info" title={notice} /> : null}
-      {d?.currency ? (
-        <Alert
-          tone="info"
-          title={`فاتورة بعملة ${d.currency} بسعر ${d.fxRate}: إجماليها ${d.fxTotal} ${d.currency}، والمبالغ هنا بعملة الشركة.`}
-        />
-      ) : null}
+      {fx ? <Alert tone="info" title={`فاتورة بعملة ${fx}. ${rateNote}`} /> : null}
       <ProjectLink project={d?.project} />
       {!d ? (
         <Pending error={doc.error} retry={doc.reload} />
@@ -463,7 +477,7 @@ function InvoiceView({
                 </tr>
               </thead>
               <tbody>
-                {d.lines.map((l) => (
+                {shown.map((l) => (
                   <tr key={l.lineNo}>
                     <td className="t-num">{l.lineNo}</td>
                     <td>
@@ -475,9 +489,9 @@ function InvoiceView({
                       <PackQty qty={l.qty} pack={l.pack} baseUnit={baseUnit.get(l.itemId)} />
                     </td>
                     <td className="n t-num">{l.pack?.unitPrice ?? l.unitPrice}</td>
-                    <td className="n t-num">{money(l.discount, currency)}</td>
-                    <td className="n t-num">{money(l.net, currency)}</td>
-                    <td className="n t-num">{money(l.tax, currency)}</td>
+                    <td className="n t-num">{money(l.discount, written)}</td>
+                    <td className="n t-num">{money(l.net, written)}</td>
+                    <td className="n t-num">{money(l.tax, written)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -485,9 +499,11 @@ function InvoiceView({
           </div>
           <div className="t-panel-f">
             <span>
-              الصافي <span className="t-num">{money(d.netTotal, currency)}</span> · الضريبة{' '}
-              <span className="t-num">{money(d.taxTotal, currency)}</span> · الإجمالي{' '}
-              <b className="t-num">{money(d.total, currency)}</b>
+              الصافي <span className="t-num">{money(totals!.netTotal, written)}</span> · الضريبة{' '}
+              <span className="t-num">{money(totals!.taxTotal, written)}</span> · الإجمالي{' '}
+              <b className="t-num">{money(totals!.total, written)}</b>
+              {fx ? ` ${fx}` : ''}
+              {baseNote ? <span className="t-sub">{baseNote}</span> : null}
             </span>
           </div>
         </section>
@@ -502,13 +518,14 @@ function InvoiceView({
             ['التاريخ', d.date],
             ['الاستحقاق', d.dueDate],
           ]}
-          lines={d.lines.map((l) => ({
+          currency={fx ?? undefined}
+          lines={shown.map((l) => ({
             ...l,
             name: l.description ?? itemName.get(l.itemId) ?? l.itemId,
             baseUnit: baseUnit.get(l.itemId),
           }))}
-          totals={d}
-          notes={[`رقم فاتورة المورد: ${d.supplierRef}`, d.memo]}
+          totals={totals!}
+          notes={[`رقم فاتورة المورد: ${d.supplierRef}`, rateNote, baseNote, d.memo]}
         />
       ) : null}
       {asking ? (
