@@ -548,6 +548,17 @@ describe('daily reminders', () => {
     expect(mine.filter((k) => k === 'sales.invoices_overdue')).toHaveLength(1);
     expect(mine.filter((k) => k === 'inventory.low_stock')).toHaveLength(1);
     expect((await kinds(other.s)).map((n) => n.kind)).not.toContain('sales.invoices_overdue');
+
+    expect(mine).not.toContain('inventory.ledger_mismatch');
+    const broken = new pg.Client({ connectionString: db.migratorUrl });
+    await broken.connect();
+    await broken.query("SELECT set_config('app.tenant_id', $1, false)", [tenantId]);
+    await broken.query('UPDATE stock_balances SET value = value + 100 WHERE tenant_id = $1', [
+      tenantId,
+    ]);
+    await broken.end();
+    await jobs.remind(tenantId, new Date('2027-06-02T00:00:00Z'));
+    expect((await kinds(c.s)).map((n) => n.kind)).toContain('inventory.ledger_mismatch');
   });
 });
 

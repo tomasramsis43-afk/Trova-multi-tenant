@@ -187,6 +187,16 @@ describe('stock transfers', () => {
     expect(Number(first.body.lines[0].totalCost)).toBe(20);
     await send(c.o.s, 'post', '/v1/inventory/transfers', body).expect(200);
 
+    const past = (
+      await request(app.getHttpServer())
+        .get('/v1/inventory/transfers')
+        .set('Cookie', c.o.s.cookie)
+        .expect(200)
+    ).body;
+    expect(past).toMatchObject([
+      { id: body.id, date: '2027-01-02', lineCount: 1, value: '20.000000' },
+    ]);
+
     // itemB has no stock, so the itemA line must roll back too.
     await send(c.o.s, 'post', '/v1/inventory/transfers', {
       ...body,
