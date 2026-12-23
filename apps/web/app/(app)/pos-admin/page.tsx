@@ -7,6 +7,7 @@ import {
   SalesPanel,
 } from '../../../components/pos/admin';
 import { PaymentsPanel, ShiftsPanel } from '../../../components/pos/admin-settings';
+import { OpenShiftsPanel } from '../../../components/pos/cash-moves';
 import { useLoad } from '../../../components/purchases/common';
 import { api } from '../../../lib/api';
 import { POS_ERRORS } from '../../../lib/messages/pos';
@@ -36,6 +37,7 @@ export default function PosAdminPage() {
       {review ? <SalesPanel codes={codes} manage={manage} /> : null}
       {review ? <RefusedPanel codes={codes} /> : null}
       {review ? <ReturnsPanel codes={codes} /> : null}
+      {manage ? <OpenShiftsPanel /> : null}
       {review ? <ShiftsPanel codes={codes} manage={manage} /> : null}
       {manage ? <PaymentsPanel /> : null}
       <DevicesPanel devices={data} error={error} reload={reload} manage={manage} />

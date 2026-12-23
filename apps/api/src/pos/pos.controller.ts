@@ -47,6 +47,13 @@ const DeviceBody = z.strictObject({
 });
 const BlockBody = z.strictObject({ size: z.number().int().min(1).max(1000).default(500) });
 const CashBody = z.strictObject({ cash: money });
+const CashMoveBody = z.strictObject({
+  requestId: z.string().uuid(),
+  kind: z.enum(['in', 'out']),
+  amount: money,
+  accountId: z.string().uuid(),
+  note: z.string().trim().min(1).max(200),
+});
 /** Postgres cannot store NUL, and no device sends it: JSON escapes it. */
 const SignedText = z.string().regex(/^[^\0]*$/);
 const SyncBody = z.strictObject({
@@ -388,7 +395,16 @@ export class PosController {
         const sum = sums.find((s) => s.kind === kind)?._sum;
         return sub(sum?.total?.toFixed() ?? '0', sum?.nonCash?.toFixed() ?? '0');
       };
-      const expected = sub(add(shift.openingCash.toFixed(), cash('sale')), cash('return'));
+      const moves = await tx.posCashMove.findMany({
+        where: { shiftId: id },
+        select: { kind: true, amount: true },
+      });
+      const moved = (kind: string) =>
+        add('0', ...moves.filter((m) => m.kind === kind).map((m) => m.amount.toFixed()));
+      const expected = sub(
+        add(shift.openingCash.toFixed(), cash('sale'), moved('in')),
+        add(cash('return'), moved('out')),
+      );
       await tx.posShift.update({
         where: { id },
         data: {
@@ -408,6 +424,70 @@ export class PosController {
       await this.pos.postDifference(this.ctx(req), id).catch(captureException);
     }
     return result;
+  }
+
+  /** Drawers in use now, with the cash moved in or out of each, and where it may go. */
+  @Get('shifts/open')
+  @RequirePermission('pos.devices.manage')
+  openShifts(@Req() req: AuthzRequest) {
+    return this.inTenant(req, async (tx) => {
+      const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
+        where: { id: req.auth!.tenantId! },
+        select: { baseCurrency: true },
+      });
+      const rows = await tx.posShift.findMany({
+        where: { closedAt: null },
+        include: { moves: { orderBy: { createdAt: 'asc' } } },
+        orderBy: { openedAt: 'desc' },
+      });
+      const devices = await tx.posDevice.findMany({
+        where: { id: { in: rows.map((r) => r.deviceId) } },
+        select: { id: true, code: true, name: true, cashAccountId: true },
+      });
+      const accounts = await tx.account.findMany({
+        where: {
+          isActive: true,
+          isPostable: true,
+          controlKind: null,
+          type: { in: ['asset', 'expense'] },
+          OR: [{ currency: null }, { currency: baseCurrency }],
+        },
+        select: { id: true, code: true, nameAr: true, type: true },
+        orderBy: { code: 'asc' },
+      });
+      return {
+        accounts,
+        shifts: rows.map((r) => {
+          const d = devices.find((x) => x.id === r.deviceId)!;
+          return {
+            id: r.id,
+            device: `${d.code} ${d.name}`,
+            cashAccountId: d.cashAccountId,
+            openedAt: r.openedAt,
+            openingCash: r.openingCash.toFixed(),
+            moves: r.moves.map((m) => ({
+              id: m.id,
+              kind: m.kind,
+              amount: m.amount.toFixed(),
+              accountId: m.accountId,
+              note: m.note,
+              createdAt: m.createdAt,
+            })),
+          };
+        }),
+      };
+    });
+  }
+
+  @Post('shifts/:id/cash-moves')
+  @HttpCode(201)
+  @RequirePermission('pos.devices.manage')
+  moveCash(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(CashMoveBody)) body: z.infer<typeof CashMoveBody>,
+  ) {
+    return this.inTenant(req, (tx) => this.pos.moveCash(tx, this.ctx(req), id, body));
   }
 
   /** Closed shifts, for whoever reviews the drawers. */

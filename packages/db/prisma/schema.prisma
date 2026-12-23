@@ -2038,8 +2038,30 @@ model PosShift {
   differenceEntryId String? @map("difference_entry_id") @db.Uuid
   differenceError   String? @map("difference_error")
 
+  moves             PosCashMove[]
+
   @@unique([tenantId, id])
   @@map("pos_shifts")
+}
+
+/// Cash put into or taken out of a drawer during a shift, other than sales and returns.
+model PosCashMove {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  shiftId   String   @map("shift_id") @db.Uuid
+  kind      String
+  amount    Decimal  @db.Decimal(20, 6)
+  accountId String   @map("account_id") @db.Uuid
+  note      String
+  requestId String   @map("request_id") @db.Uuid
+  entryId   String   @map("entry_id") @db.Uuid
+  createdBy String   @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  shift     PosShift @relation(fields: [tenantId, shiftId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "pos_cash_moves_shift_fkey")
+
+  @@unique([tenantId, requestId])
+  @@index([tenantId, shiftId])
+  @@map("pos_cash_moves")
 }
 
 /// What a till offers besides cash, and the account the money lands in.

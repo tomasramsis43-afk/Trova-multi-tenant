@@ -1,0 +1,171 @@
+'use client';
+
+import { useState, type FormEvent } from 'react';
+import { ApiError, api } from '../../lib/api';
+import { formatDateTime } from '../../lib/format';
+import { POS_ERRORS } from '../../lib/messages/pos';
+import { useSession } from '../../lib/session';
+import {
+  AccountOptions,
+  Pending,
+  errorText,
+  exact,
+  grid,
+  money,
+  positive,
+  useLoad,
+} from '../purchases/common';
+import { latin } from '../sales/common';
+import { Alert, Field, SelectField } from '../ui';
+import type { Account } from '../../lib/types';
+
+interface OpenShift {
+  id: string;
+  device: string;
+  cashAccountId: string;
+  openedAt: string;
+  openingCash: string;
+  moves: {
+    id: string;
+    kind: 'in' | 'out';
+    amount: string;
+    accountId: string;
+    note: string;
+    createdAt: string;
+  }[];
+}
+
+interface Open {
+  accounts: Account[];
+  shifts: OpenShift[];
+}
+
+const KIND = { in: 'إيداع في الدرج', out: 'سحب من الدرج' } as const;
+const OWN = {
+  ...POS_ERRORS,
+  SHIFT_CLOSED: 'أُغلقت الوردية. حدّث الصفحة.',
+  ACCOUNT_INVALID: 'اختر حسابًا غير حساب صندوق هذا الجهاز.',
+  CASH_MOVE_NEEDS_APPROVAL:
+    'سياسة الشركة تتطلب موافقة على هذا المبلغ. اصرفه بسند مصروفات أو قيد يومية.',
+  REQUEST_ID_REUSED: 'سُجلت حركة بهذا الطلب من قبل. راجع القائمة ثم أعد المحاولة.',
+};
+
+function MoveForm({
+  shift,
+  accounts,
+  onSaved,
+}: {
+  shift: OpenShift;
+  accounts: Account[];
+  onSaved: () => void;
+}) {
+  const currency = useSession().access.company.baseCurrency;
+  // One id per move, so a second press cannot move the cash twice.
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  const [kind, setKind] = useState<'in' | 'out'>('out');
+  const [amount, setAmount] = useState('');
+  const [accountId, setAccount] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const paid = amount.trim();
+  const valid = positive(paid) && exact(paid, currency) && accountId && note.trim();
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (!valid || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/v1/pos/shifts/${shift.id}/cash-moves`, {
+        method: 'POST',
+        body: { requestId, kind, amount: paid, accountId, note: note.trim() },
+      });
+      setRequestId(crypto.randomUUID());
+      setAmount('');
+      setNote('');
+      onSaved();
+    } catch (err) {
+      setError(errorText(err, OWN));
+      if (err instanceof ApiError && err.code === 'REQUEST_ID_REUSED') {
+        setRequestId(crypto.randomUUID());
+        onSaved();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="t-panel-b" onSubmit={save}>
+      {error ? <Alert tone="bad" title={error} /> : null}
+      <div style={grid}>
+        <SelectField
+          label="الحركة"
+          value={kind}
+          onChange={(e) => setKind(e.target.value === 'in' ? 'in' : 'out')}
+        >
+          <option value="out">{KIND.out}</option>
+          <option value="in">{KIND.in}</option>
+        </SelectField>
+        <Field
+          label="المبلغ"
+          inputMode="decimal"
+          value={amount}
+          onChange={(e) => setAmount(latin(e.target.value))}
+        />
+        <SelectField
+          label={kind === 'out' ? 'إلى حساب' : 'من حساب'}
+          value={accountId}
+          onChange={(e) => setAccount(e.target.value)}
+        >
+          <AccountOptions accounts={accounts.filter((a) => a.id !== shift.cashAccountId)} />
+        </SelectField>
+        <Field label="السبب" value={note} onChange={(e) => setNote(e.target.value)} />
+      </div>
+      <button type="submit" className="t-btn t-btn-secondary" disabled={busy || !valid}>
+        تسجيل الحركة
+      </button>
+    </form>
+  );
+}
+
+/** Drawers open now: what was moved in or out of each, apart from sales. */
+export function OpenShiftsPanel() {
+  const currency = useSession().access.company.baseCurrency;
+  const { data, error, reload } = useLoad(() => api<Open>('/v1/pos/shifts/open'), '', POS_ERRORS);
+  return (
+    <section className="t-panel" aria-labelledby="pos-open">
+      <div className="t-panel-h">
+        <h2 id="pos-open" style={{ margin: 0, fontSize: 16 }}>
+          ورديات مفتوحة: إيداع وسحب نقدية
+        </h2>
+      </div>
+      {error && data ? <Alert tone="bad" title={error} /> : null}
+      {!data ? (
+        <Pending error={error} retry={reload} />
+      ) : data.shifts.length === 0 ? (
+        <div className="t-panel-b t-muted">لا توجد وردية مفتوحة.</div>
+      ) : (
+        data.shifts.map((s) => (
+          <div key={s.id}>
+            <div className="t-panel-b">
+              <b>{s.device}</b> <span className="t-muted">منذ {formatDateTime(s.openedAt)}</span>
+              <ul>
+                <li>رصيد الافتتاح: {money(s.openingCash, currency)}</li>
+                {s.moves.map((m) => (
+                  <li key={m.id}>
+                    {KIND[m.kind]} {money(m.amount, currency)}،{' '}
+                    {data.accounts.find((a) => a.id === m.accountId)?.nameAr}، {m.note} (
+                    {formatDateTime(m.createdAt)})
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <MoveForm shift={s} accounts={data.accounts} onSaved={reload} />
+          </div>
+        ))
+      )}
+    </section>
+  );
+}

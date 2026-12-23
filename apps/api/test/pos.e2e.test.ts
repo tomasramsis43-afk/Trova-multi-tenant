@@ -371,6 +371,50 @@ describe('point of sale', () => {
     expect(closed.body).toEqual({ expected: '442', counted: '440', difference: '-2' });
   });
 
+  it('counts cash moved in and out of the drawer, once each', async () => {
+    const t = await till();
+    // A cash move is dated today by the company's clock: stretch the first period back to it.
+    await sql(
+      t.o.companyId,
+      `UPDATE fiscal_periods SET start_date = LEAST(start_date, current_date - 1)
+        WHERE start_date = '2027-01-01'`,
+    );
+    const list = async () => (await get(t.s, '/v1/pos/shifts/open').expect(200)).body;
+    const open = await list();
+    const other = (open.accounts as { id: string; type: string }[]).find(
+      (a) => a.type === 'expense',
+    )!.id;
+    const move = (kind: string, amount: string, extra: object = {}) =>
+      send(t.s, 'post', `/v1/pos/shifts/${t.shiftId}/cash-moves`, {
+        requestId: crypto.randomUUID(),
+        kind,
+        amount,
+        accountId: other,
+        note: 'فكة',
+        ...extra,
+      });
+    const requestId = crypto.randomUUID();
+    await move('in', '50', { requestId }).expect(201);
+    await move('in', '50', { requestId }).expect(201);
+    expect((await move('in', '50', { requestId, note: 'آخر' })).body.code).toBe(
+      'REQUEST_ID_REUSED',
+    );
+    await move('out', '20').expect(201);
+    expect((await move('out', '0')).status).toBe(400);
+    expect((await move('out', '5', { accountId: open.shifts[0].cashAccountId })).body.code).toBe(
+      'ACCOUNT_INVALID',
+    );
+    expect((await list()).shifts[0].moves).toMatchObject([
+      { kind: 'in', amount: '50' },
+      { kind: 'out', amount: '20' },
+    ]);
+    const closed = await send(t.s, 'post', `/v1/pos/shifts/${t.shiftId}/close`, {
+      cash: '130',
+    }).expect(200);
+    expect(closed.body).toEqual({ expected: '130', counted: '130', difference: '0' });
+    expect((await move('in', '1')).body.code).toBe('SHIFT_CLOSED');
+  });
+
   it('keeps till sales and returns out of Egyptian e-invoicing, which has e-receipts for them', async () => {
     const t = await till();
     await sql(

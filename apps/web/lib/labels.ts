@@ -26,6 +26,7 @@ export const SOURCE_TYPE: Record<string, string> = {
   reversal: 'قيد عكسي',
   'pos.refund': 'رد مبلغ من الكاشير',
   'pos.cash_difference': 'فرق صندوق الكاشير',
+  'pos.cash_move': 'إيداع أو سحب من درج الكاشير',
   'purchases.receipt': 'استلام بضاعة',
   'purchases.receipt_reversal': 'عكس استلام بضاعة',
   'purchases.invoice': 'فاتورة مشتريات',
