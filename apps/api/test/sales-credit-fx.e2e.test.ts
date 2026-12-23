@@ -536,3 +536,67 @@ describe('credit notes on a foreign sales invoice', () => {
     expect(await journey(c, id)).toMatchObject({ open: '11.5', fxOpen: null });
   });
 });
+
+const statementOf = (c: Fx, query = '', from = '2027-01-01') =>
+  get(
+    c.s,
+    `/v1/accounting/reports/statement?party=customer&partyId=${c.customer}&from=${from}&to=2027-12-31${query}`,
+  );
+const currenciesOf = async (c: Fx) =>
+  (
+    await get(
+      c.s,
+      `/v1/accounting/reports/statement-currencies?party=customer&partyId=${c.customer}`,
+    ).expect(200)
+  ).body;
+
+describe('the customer statement in one currency', () => {
+  it('shows the dollar documents in dollars, and closes at what is open', async () => {
+    const c = await fxSetup();
+    expect(await currenciesOf(c)).toEqual([]);
+    const id = await goods(c);
+    // A riyal invoice stays out of the dollar statement.
+    await posted(c, c.base([c.line(c.service, '10', '5')]));
+    expect(await currenciesOf(c)).toEqual(['USD']);
+    const first = await receive(c, usdReceipt(c, '40', [[id, '10']])).expect(201);
+    await credit(c, id, '1');
+    await send(c.s, 'post', `/v1/sales/receipts/${first.body.id}/reverse`, {
+      date: '2027-01-12',
+      reason: 'bounced',
+    }).expect(200);
+    await receive(c, usdReceipt(c, '20', [[id, '5']], { date: '2027-01-13' })).expect(201);
+
+    const usd = (await statementOf(c, '&currency=USD').expect(200)).body;
+    expect(usd).toMatchObject({ currency: 'USD', opening: '0.00', closing: '6.50' });
+    expect(usd.lines.map((l: Record<string, string>) => [l.charge, l.payment, l.balance])).toEqual([
+      ['17.25', '0.00', '17.25'],
+      ['0.00', '10.00', '7.25'],
+      ['0.00', '5.75', '1.50'],
+      ['10.00', '0.00', '11.50'],
+      ['0.00', '5.00', '6.50'],
+    ]);
+    const open = (await openInvoices(c)).find((i: { id: string }) => i.id === id);
+    expect(Number(open.fxOpen)).toBe(Number(usd.closing));
+
+    // What happened before the range is the opening balance.
+    const later = (await statementOf(c, '&currency=USD', '2027-01-12').expect(200)).body;
+    expect(later).toMatchObject({ opening: '1.50', closing: '6.50' });
+    expect(later.lines).toHaveLength(2);
+
+    // Without a currency: everything, in riyals, as before.
+    const all = (await statementOf(c).expect(200)).body;
+    expect(all).not.toHaveProperty('currency');
+    expect(all.lines.length).toBe(usd.lines.length + 1);
+    expect(all.lines[0]).toMatchObject({ charge: '64.69' });
+    expect(all.closing).toBe((await owed(c)).aging);
+  });
+
+  it('takes only a supported currency other than the company one', async () => {
+    const c = await fxSetup();
+    const refused = async (currency: string) =>
+      (await statementOf(c, `&currency=${currency}`).expect(400)).body.code;
+    expect(await refused('SAR')).toBe('BASE_CURRENCY_HAS_NO_RATE');
+    expect(await refused('ZZZ')).toBe('CURRENCY_UNSUPPORTED');
+    await statementOf(c, '&currency=usd').expect(400);
+  });
+});
