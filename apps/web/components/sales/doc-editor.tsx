@@ -7,6 +7,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useSession } from '../../lib/session';
 import { api, ApiError } from '../../lib/api';
 import { today } from '../../lib/ledger';
+import { spreadDiscount } from '../../lib/spread-discount';
 import { priceSale, SaleError, type PricedSale } from '../../lib/pos/sale';
 import { LEADS, type LeadDetail } from '../crm/data';
 import { canPickProject, type ProjectRef } from '../projects/data';
@@ -286,10 +287,20 @@ export function DocEditor({
   const badDate = kind !== 'invoice' && validUntil !== '' && validUntil < date;
   // Only a filled price can still change under the user.
   const settled = pricesReady || !lines.some((l) => l.autoPrice);
+  const [wholeDiscount, setWholeDiscount] = useState('');
+  const spread = wholeDiscount ? spreadDiscount(lines, wholeDiscount, currency) : null;
+  function applyDiscount() {
+    // Prices still on their way would change under a fixed discount.
+    if (!spread || !settled) return;
+    setLines((ls) => ls.map((l, i) => ({ ...l, discount: spread[i] ?? l.discount })));
+    setWholeDiscount('');
+  }
   const valid =
     Boolean(customerId && warehouseId && date && priced) &&
     !badDate &&
     settled &&
+    // A discount typed and not yet shared out would be lost on save.
+    !wholeDiscount &&
     (!corrects || Boolean(reason.trim()));
 
   function submit(e: FormEvent) {
@@ -572,6 +583,32 @@ export function DocEditor({
             onClick={() => setLines((ls) => [...ls, blank()])}
           >
             إضافة سطر
+          </button>
+          <label className="t-row">
+            <span className="t-muted">خصم على المستند كله</span>
+            <input
+              className="t-input t-num"
+              style={{ width: 120 }}
+              dir="ltr"
+              inputMode="decimal"
+              placeholder="50 أو 10%"
+              value={wholeDiscount}
+              aria-invalid={wholeDiscount && !spread ? true : undefined}
+              onChange={(e) => setWholeDiscount(latin(e.target.value))}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                applyDiscount();
+              }}
+            />
+          </label>
+          <button
+            type="button"
+            className="t-btn t-btn-ghost t-btn-sm"
+            disabled={!spread || !settled}
+            onClick={applyDiscount}
+          >
+            وزّع على السطور
           </button>
           <div className="t-push" role="status" aria-label="الإجماليات">
             {priced ? (
