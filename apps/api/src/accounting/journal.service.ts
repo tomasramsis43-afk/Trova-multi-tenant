@@ -98,6 +98,11 @@ export class JournalService implements OnModuleInit {
    * An entry written by a document (stock adjustment, invoice ...) rather than by hand:
    * created and posted in one step, control accounts allowed, closed periods still refused.
    */
+  /** Refuses a date that could not be posted to now, for whatever waits before posting. */
+  async checkOpenDate(tx: TenantTx, date: Date): Promise<void> {
+    await this.periodFor(tx, date, false);
+  }
+
   async postSystemEntry(
     tx: TenantTx,
     ctx: Ctx,

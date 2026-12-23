@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   HttpCode,
   NotFoundException,
@@ -14,7 +15,9 @@ import {
 import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { DateOnly, fmt, toDate } from '../accounting/dates.js';
+import { ApprovalsService } from '../approvals/approvals.service.js';
 import { SessionGuard } from '../auth/session.guard.js';
+import { AuthzService } from '../authz/authz.service.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -23,7 +26,7 @@ import {
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
-import { PaymentService } from './payment.service.js';
+import { PAYMENT_DOC, PaymentService } from './payment.service.js';
 
 const money = z.string().regex(/^\d{1,14}(\.\d{1,6})?$/);
 
@@ -64,6 +67,7 @@ export class PaymentsController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly payments: PaymentService,
+    private readonly approvals: ApprovalsService,
   ) {}
 
   private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
@@ -90,6 +94,100 @@ export class PaymentsController {
       }),
     );
     return rows.map((r) => ({ ...r, date: fmt(r.date), amount: r.amount.toFixed() }));
+  }
+
+  /** Payments waiting for approval: nothing of theirs is booked yet. */
+  @Get('pending')
+  @RequirePermission('purchases.payments.view')
+  async pending(@Req() req: AuthzRequest) {
+    const userId = req.auth!.userId;
+    return this.inTenant(req, async (tx) => {
+      const rows = await tx.supplierPaymentRequest.findMany({
+        where: { status: 'pending' },
+        select: { id: true, supplierId: true, amount: true, payload: true, createdBy: true },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+      });
+      const requests = await tx.approvalRequest.findMany({
+        where: { docType: PAYMENT_DOC, docId: { in: rows.map((r) => r.id) }, status: 'pending' },
+        select: { id: true, docId: true },
+      });
+      const approval = new Map(requests.map((r) => [r.docId, r.id]));
+      return rows.map((r) => ({
+        id: r.id,
+        supplierId: r.supplierId,
+        amount: r.amount.toFixed(),
+        date: (r.payload as { date: string }).date,
+        // Only who asked may withdraw it.
+        mine: r.createdBy === userId,
+        approvalRequestId: approval.get(r.id) ?? null,
+      }));
+    });
+  }
+
+  /**
+   * What an approver is asked to let through. An approver need not hold any purchases
+   * permission, so being part of the request is enough.
+   */
+  @Get('pending/:id')
+  async held(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, async (tx) => {
+      const held = await tx.supplierPaymentRequest.findUnique({ where: { id } });
+      const request = held
+        ? await tx.approvalRequest.findFirst({
+            where: { docType: PAYMENT_DOC, docId: id },
+            orderBy: { createdAt: 'desc' },
+          })
+        : null;
+      const allowed =
+        AuthzService.allows(req.grants!, 'purchases.payments.view') ||
+        (request && (await this.approvals.involved(tx, request, req.auth!.userId)));
+      if (!allowed) {
+        throw new ForbiddenException({
+          code: 'PERMISSION_DENIED',
+          permission: 'purchases.payments.view',
+        });
+      }
+      if (!held) throw new NotFoundException({ code: 'PAYMENT_NOT_FOUND' });
+      const kept = held.payload as unknown as {
+        branchId: string;
+        accountId: string;
+        date: string;
+        reference?: string;
+        memo?: string;
+        allocations: { invoiceId: string; amount: string }[];
+      };
+      const [supplier, branch, account, invoices, requester] = await Promise.all([
+        tx.supplier.findUnique({ where: { id: held.supplierId }, select: { nameAr: true } }),
+        tx.branch.findUnique({ where: { id: kept.branchId }, select: { nameAr: true } }),
+        tx.account.findUnique({
+          where: { id: kept.accountId },
+          select: { code: true, nameAr: true },
+        }),
+        tx.purchaseInvoice.findMany({
+          where: { id: { in: kept.allocations.map((a) => a.invoiceId) } },
+          select: { id: true, number: true, supplierRef: true },
+        }),
+        tx.user.findUnique({ where: { id: held.createdBy }, select: { email: true } }),
+      ]);
+      const numbers = new Map(invoices.map((i) => [i.id, i.number ?? i.supplierRef]));
+      return {
+        id: held.id,
+        status: held.status,
+        amount: held.amount.toFixed(),
+        date: kept.date,
+        supplierName: supplier?.nameAr ?? '',
+        branchName: branch?.nameAr ?? '',
+        accountName: account ? `${account.code} ${account.nameAr}` : '',
+        reference: kept.reference ?? null,
+        memo: kept.memo ?? null,
+        requestedBy: requester?.email ?? '',
+        allocations: kept.allocations.map((a) => ({
+          number: numbers.get(a.invoiceId) ?? '',
+          amount: a.amount,
+        })),
+      };
+    });
   }
 
   @Get('open-invoices')
@@ -134,7 +232,7 @@ export class PaymentsController {
     };
   }
 
-  /** Saved and posted in one step: there is no draft of money already received. */
+  /** Posted in one step, unless an approval policy holds it first. */
   @Post()
   @HttpCode(201)
   @RequirePermission('purchases.payments.create')

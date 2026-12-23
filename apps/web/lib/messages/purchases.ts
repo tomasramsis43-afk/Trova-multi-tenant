@@ -53,6 +53,7 @@ export const PURCHASES_ERRORS: Record<string, string> = {
   RETURN_EXCEEDS_PURCHASED: 'الكمية المرتجعة أكبر من المتبقي في الفاتورة.',
   DUPLICATE_LINE: 'سطر مكرر في المستند.',
   INVOICE_LINE_NOT_FOUND: 'سطر الفاتورة غير موجود.',
+  PAYMENT_REQUEST_CLOSED: 'رُفض هذا السند أو سُحب. أغلق النافذة وأنشئ سندًا جديدًا.',
   REQUEST_ID_REUSED: 'حُفظ سند بهذا الطلب من قبل ببيانات مختلفة. راجع قائمة السندات.',
   AMOUNT_INVALID: 'المبلغ يجب أن يكون أكبر من صفر وبكسور تقبلها العملة.',
   DUPLICATE_INVOICE: 'الفاتورة مكررة في التوزيع.',

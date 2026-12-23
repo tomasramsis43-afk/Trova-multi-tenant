@@ -28,7 +28,7 @@ import type {
   Supplier,
 } from '../../../../components/purchases/types';
 import { Alert, Dialog, Empty, Field, Loading, SelectField } from '../../../../components/ui';
-import { api } from '../../../../lib/api';
+import { ApiError, api } from '../../../../lib/api';
 import { formatDate } from '../../../../lib/format';
 import { today } from '../../../../lib/ledger';
 import { can } from '../../../../lib/nav';
@@ -39,6 +39,15 @@ interface Branch {
   id: string;
   nameAr: string;
   isActive: boolean;
+}
+
+interface PendingPayment {
+  id: string;
+  supplierId: string;
+  amount: string;
+  date: string;
+  mine: boolean;
+  approvalRequestId: string | null;
 }
 
 const openOf = (supplierId: string) =>
@@ -60,6 +69,23 @@ export default function PaymentsPage() {
   };
   const list = useLoad(() => fetchRows(), supplierId);
   const older = useMore(list.data, fetchRows);
+  const waiting = useLoad(() =>
+    api<PendingPayment[]>('/v1/purchases/payments/pending').catch((err: unknown) => {
+      // A server from before payments could wait for approval answers 400 or 404.
+      if (err instanceof ApiError && (err.status === 400 || err.status === 404)) return [];
+      throw err;
+    }),
+  );
+  const [withdrawError, setWithdrawError] = useState<string | null>(null);
+  async function withdraw(requestId: string) {
+    setWithdrawError(null);
+    try {
+      await api(`/v1/approvals/requests/${requestId}/cancel`, { method: 'POST', body: {} });
+      waiting.reload();
+    } catch (err) {
+      setWithdrawError(errorText(err));
+    }
+  }
   const names = new Map(suppliers.data?.map((s) => [s.id, s.nameAr]));
 
   return (
@@ -88,6 +114,47 @@ export default function PaymentsPage() {
       </div>
       {notice ? <Alert tone="info" title={notice} /> : null}
       {list.error && list.data ? <Alert tone="bad" title={list.error} /> : null}
+      {waiting.error ? <Alert tone="bad" title={waiting.error} /> : null}
+      {withdrawError ? <Alert tone="bad" title={withdrawError} /> : null}
+      {waiting.data?.length ? (
+        <section className="t-panel" aria-label="سندات بانتظار الموافقة">
+          <div className="t-panel-h">
+            <h2>بانتظار الموافقة</h2>
+          </div>
+          <div className="t-tablewrap">
+            <table className="t-table">
+              <thead>
+                <tr>
+                  <th>التاريخ</th>
+                  <th>المورد</th>
+                  <th className="n">المبلغ</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {waiting.data.map((r) => (
+                  <tr key={r.id}>
+                    <td className="t-num">{formatDate(r.date)}</td>
+                    <td>{names.get(r.supplierId) ?? ''}</td>
+                    <td className="n t-num">{money(r.amount, currency)}</td>
+                    <td>
+                      {r.mine && r.approvalRequestId ? (
+                        <button
+                          type="button"
+                          className="t-btn t-btn-ghost t-btn-sm"
+                          onClick={() => withdraw(r.approvalRequestId!)}
+                        >
+                          سحب
+                        </button>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
       <section className="t-panel">
         <div className="t-panel-h">
           <select
@@ -152,11 +219,17 @@ export default function PaymentsPage() {
       {creating ? (
         <NewPayment
           suppliers={suppliers.data ?? []}
+          waiting={waiting.data ?? []}
           onClose={() => setCreating(false)}
           onSaved={(number) => {
             setCreating(false);
-            setNotice(`رُحّل سند الصرف برقم ${number}.`);
+            setNotice(
+              number
+                ? `رُحّل سند الصرف برقم ${number}.`
+                : 'أُرسل سند الصرف للموافقة، ويُرحَّل عند اعتماده.',
+            );
             list.reload();
+            waiting.reload();
           }}
         />
       ) : null}
@@ -174,12 +247,14 @@ export default function PaymentsPage() {
 
 function NewPayment({
   suppliers,
+  waiting,
   onClose,
   onSaved,
 }: {
   suppliers: Supplier[];
+  waiting: PendingPayment[];
   onClose: () => void;
-  onSaved: (number: string) => void;
+  onSaved: (number: string | null) => void;
 }) {
   const currency = useSession().access.company.baseCurrency;
   // One id per dialog: a repeated click or retry returns the first payment, not a second one.
@@ -216,7 +291,7 @@ function NewPayment({
     setBusy(true);
     setError(null);
     try {
-      const r = await api<{ id: string; number: string }>('/v1/purchases/payments', {
+      const r = await api<{ id: string; number: string | null }>('/v1/purchases/payments', {
         method: 'POST',
         body: {
           requestId,
@@ -319,6 +394,12 @@ function NewPayment({
               onChange={(e) => setMemo(e.target.value)}
             />
           </div>
+          {waiting.some((w) => w.supplierId === supplierId) ? (
+            <Alert
+              tone="warn"
+              title="لهذا المورد سندات صرف بانتظار الموافقة. تأكد ألا تكرر الدفع."
+            />
+          ) : null}
           {supplierId ? (
             open.error ? (
               <Alert tone="bad" title={open.error} />
@@ -351,7 +432,10 @@ function NewPayment({
               : ''}
           </p>
           {confirming ? (
-            <Alert tone="warn" title="سيُرحَّل السند فورًا. تصحيحه يكون بعكسه فقط." />
+            <Alert
+              tone="warn"
+              title="يُرحَّل السند فورًا إن لم تشترط سياسة موافقة، وتصحيحه بعكسه فقط."
+            />
           ) : null}
         </>
       )}
