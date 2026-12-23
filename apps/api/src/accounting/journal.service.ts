@@ -46,7 +46,7 @@ interface Ctx {
   userId: string;
 }
 
-const JOURNAL_DOC = 'accounting.journal';
+export const JOURNAL_DOC = 'accounting.journal';
 
 /**
  * The journal (docs/ACCOUNTING_RULES.md). The database also enforces the rules:

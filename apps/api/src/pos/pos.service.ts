@@ -10,7 +10,8 @@ import { createHash, createPublicKey, randomUUID, verify, type KeyObject } from 
 import { z } from 'zod';
 import type { Prisma, TenantTx } from '@trova/db';
 import { add, compare, isZero, mul, roundToCurrency, sub } from '@trova/money';
-import { JournalService } from '../accounting/journal.service.js';
+import { ApprovalsService } from '../approvals/approvals.service.js';
+import { JOURNAL_DOC, JournalService } from '../accounting/journal.service.js';
 import { writeAudit } from '../common/audit.js';
 import { isTransientDbError } from '../common/db-errors.js';
 import { PrismaService } from '../database/prisma.service.js';
@@ -162,6 +163,7 @@ export class PosService {
     private readonly notes: CreditNoteService,
     private readonly journal: JournalService,
     private readonly restaurant: SettlementService,
+    private readonly approvals: ApprovalsService,
   ) {}
 
   /** Sales are taken in order; the first refused one stops the batch so the chain holds. */
@@ -641,6 +643,111 @@ export class PosService {
         returned: returned.get(l.lineNo) ?? '0',
       })),
     };
+  }
+
+  /**
+   * Cash put into or taken out of an open drawer (change brought in, takings sent to the safe,
+   * a small expense): one entry between the till's cash account and the other side.
+   */
+  async moveCash(
+    tx: TenantTx,
+    ctx: Ctx,
+    shiftId: string,
+    input: {
+      requestId: string;
+      kind: 'in' | 'out';
+      amount: string;
+      accountId: string;
+      note: string;
+    },
+  ): Promise<{ id: string }> {
+    // The close of the shift takes the same lock: a move is in its figures or refused.
+    await tx.$executeRaw`SELECT 1 FROM pos_shifts WHERE id = ${shiftId}::uuid FOR UPDATE`;
+    const shift = await tx.posShift.findUnique({ where: { id: shiftId } });
+    if (!shift) throw new NotFoundException({ code: 'SHIFT_NOT_FOUND' });
+    const earlier = await tx.posCashMove.findFirst({ where: { requestId: input.requestId } });
+    if (earlier) {
+      if (
+        earlier.shiftId !== shiftId ||
+        earlier.kind !== input.kind ||
+        compare(earlier.amount.toFixed(), input.amount) !== 0 ||
+        earlier.accountId !== input.accountId ||
+        earlier.note !== input.note
+      ) {
+        throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
+      }
+      return { id: earlier.id };
+    }
+    if (shift.closedAt) throw new ConflictException({ code: 'SHIFT_CLOSED' });
+    const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+      select: { baseCurrency: true },
+    });
+    if (
+      compare(input.amount, '0') <= 0 ||
+      compare(input.amount, roundToCurrency(input.amount, baseCurrency)) !== 0
+    ) {
+      throw new BadRequestException({ code: 'AMOUNT_INVALID' });
+    }
+    const device = await tx.posDevice.findUniqueOrThrow({ where: { id: shift.deviceId } });
+    const other = await tx.account.findUnique({ where: { id: input.accountId } });
+    if (
+      !other?.isActive ||
+      !other.isPostable ||
+      other.controlKind ||
+      !['asset', 'expense'].includes(other.type) ||
+      (other.currency && other.currency !== baseCurrency) ||
+      other.id === device.cashAccountId
+    ) {
+      throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
+    }
+    const id = crypto.randomUUID();
+    // The entry posts at once, so it must not be one the company wants approved first. Refusing
+    // here rolls back the request the line below may have raised.
+    const approval = await this.approvals.submit(tx, {
+      tenantId: ctx.tenantId,
+      docType: JOURNAL_DOC,
+      docId: id,
+      facts: { amount: input.amount, currency: baseCurrency, branchId: device.branchId },
+      requestedBy: ctx.userId,
+    });
+    if (approval.status === 'pending') {
+      throw new ConflictException({ code: 'CASH_MOVE_NEEDS_APPROVAL' });
+    }
+    const [debit, credit] =
+      input.kind === 'in' ? [device.cashAccountId, other.id] : [other.id, device.cashAccountId];
+    const entry = await this.journal.postSystemEntry(tx, ctx, {
+      date: await this.companyDay(tx, ctx, new Date()),
+      branchId: device.branchId,
+      sourceType: 'pos.cash_move',
+      sourceId: id,
+      memo: `POS ${device.code}: ${input.note}`,
+      lines: [
+        { accountId: debit, debit: input.amount, description: input.note },
+        { accountId: credit, credit: input.amount, description: input.note },
+      ],
+    });
+    await tx.posCashMove.create({
+      data: {
+        id,
+        tenantId: ctx.tenantId,
+        shiftId,
+        kind: input.kind,
+        amount: input.amount,
+        accountId: other.id,
+        note: input.note,
+        requestId: input.requestId,
+        entryId: entry.id,
+        createdBy: ctx.userId,
+      },
+      select: { id: true },
+    });
+    await this.audit(tx, ctx, 'cash_move', device.id, {
+      shiftId,
+      kind: input.kind,
+      amount: input.amount,
+    });
+    return { id };
   }
 
   /**
