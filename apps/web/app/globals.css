@@ -1,20 +1,467 @@
-@import './styles/tokens.css';
-
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
+@import './styles/trova.css';
 
 html,
 body {
   margin: 0;
-  background: var(--color-bg);
-  color: var(--color-text-primary);
-  font-family: var(--font-family);
-  -webkit-font-smoothing: antialiased;
 }
 
-.tabular {
-  font-variant-numeric: tabular-nums;
+/* Sign-in, sign-up and the other pages before the app */
+.t-auth {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: var(--s6) var(--s4);
+}
+.t-auth-card {
+  width: min(420px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  padding: var(--s8) var(--s6);
+  background: var(--surface);
+  border-radius: var(--r-xl);
+  box-shadow: var(--e2);
+}
+.t-auth-card form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+}
+.t-auth-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s2);
+  text-align: center;
+}
+.t-auth-head p {
+  color: var(--muted);
+}
+.t-auth-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+  flex-wrap: wrap;
+  font-size: var(--fs-13);
+}
+.t-auth-tools {
+  position: fixed;
+  inset-block-start: var(--s4);
+  inset-inline-end: var(--s4);
+}
+.t-logo {
+  width: 40px;
+  height: 40px;
+}
+.t-brand .t-logo {
+  width: 26px;
+  height: 26px;
+}
+
+/* Popover menus from the top bar */
+.t-menu-anchor {
+  position: relative;
+}
+.t-menu {
+  position: absolute;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-end: 0;
+  z-index: 300;
+  min-width: 260px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--surface);
+  border-radius: var(--r-lg);
+  box-shadow: var(--e3);
+}
+.t-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 40px;
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-13);
+  font-weight: 700;
+  text-align: start;
+  cursor: pointer;
+  text-decoration: none;
+}
+.t-app .t-menu-item:hover {
+  background: var(--tint);
+  text-decoration: none;
+}
+.t-menu-item[aria-current='true'] {
+  color: var(--accent);
+}
+.t-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+.t-menu-label {
+  padding: 6px var(--s3) 2px;
+  font-size: var(--fs-12);
+  color: var(--muted);
+}
+
+/* Command palette results */
+.t-cmd-item[data-active='true'] {
+  background: var(--accent-soft);
+}
+
+.t-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.t-list-row {
+  display: flex;
+  gap: var(--s3);
+  align-items: flex-start;
+  padding: var(--s3) var(--s4);
+  border-bottom: 1px solid var(--border);
+}
+.t-list-row:last-child {
+  border-bottom: 0;
+}
+.t-list-row[data-unread='true'] {
+  background: color-mix(in srgb, var(--accent-soft) 45%, transparent);
+}
+.t-ico-tile {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.t-ico-tile.is-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.t-ico-tile.is-bad {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+.t-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: var(--s4);
+}
+.t-codes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s2);
+  padding: var(--s3);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.t-qr {
+  align-self: center;
+  width: 196px;
+  height: 196px;
+  padding: 8px;
+  border-radius: var(--r-md);
+  background: #fff;
+}
+.t-seg button[aria-checked='true'] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--e1);
+}
+.t-top-count {
+  position: absolute;
+  inset-block-start: -4px;
+  inset-inline-end: -4px;
+}
+
+/* App and industry pickers */
+.t-industries {
+  columns: 200px;
+  column-gap: var(--s6);
+}
+.t-industries > div {
+  break-inside: avoid;
+  padding-bottom: var(--s4);
+}
+.t-industries h3,
+.t-appgroups h3 {
+  margin: 0 0 var(--s2);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-13);
+  color: var(--muted);
+}
+.t-industry {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 34px;
+  padding: 0 var(--s2);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-14);
+  cursor: pointer;
+}
+.t-industry:hover {
+  background: var(--tint);
+}
+.t-industry:has(input:checked) {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+.t-industry input,
+.t-apptile input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent-fill);
+}
+.t-appgroups {
+  display: grid;
+  gap: var(--s5);
+}
+.t-apps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+  gap: var(--s2);
+}
+.t-apptile {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 64px;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+.t-apptile:has(input:enabled) {
+  cursor: pointer;
+}
+.t-apptile:has(input:enabled):hover {
+  border-color: var(--accent);
+}
+.t-apptile[data-on='true'] {
+  border-color: var(--accent);
+}
+.t-apptile[data-on='false'] .t-ico-tile {
+  background: var(--tint);
+  color: var(--muted);
+}
+.t-apptile[data-soon='true'] {
+  border-style: dashed;
+  background: transparent;
+}
+.t-apptile-t {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: var(--fs-14);
+}
+.t-apptile-t small {
+  font-size: var(--fs-12);
+  color: var(--muted);
+}
+.t-apptile-tag {
+  flex: none;
+  font-size: var(--fs-12);
+  color: var(--muted);
+}
+.t-appnote {
+  margin: 0;
+  font-size: var(--fs-13);
+  color: var(--text-2);
+}
+.t-appnote:empty {
+  display: none;
+}
+/* Sign-up has no save bar to say what else changed, so the note stays in view. */
+.t-auth-card .t-appnote {
+  position: sticky;
+  inset-block-end: 0;
+  padding: var(--s3);
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+}
+.t-savebar {
+  position: sticky;
+  inset-block-end: 96px;
+  z-index: 2;
+}
+
+/* Projects: a task card opens a dialog, and a budget bar that went over */
+.t-app button.t-lead {
+  border: 0;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.t-app button.t-lead[draggable='true'] {
+  cursor: grab;
+}
+.t-meter.is-bad i {
+  background: var(--bad);
+}
+/* Eleven modules: below a wide screen the dock's search keeps its icon only. */
+@media (max-width: 1180px) {
+  .t-dock-search span,
+  .t-dock-search .t-kbd {
+    display: none;
+  }
+}
+
+/* CRM: the stage board, and an opportunity's own page */
+.t-board {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(230px, 1fr);
+  gap: var(--s3);
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  padding-bottom: var(--s2);
+}
+.t-board-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  min-height: 240px;
+  padding: var(--s2);
+  border-radius: var(--r-lg);
+  background: var(--tint);
+  scroll-snap-align: start;
+}
+.t-board-col[data-over] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.t-board-h {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  padding: var(--s1) var(--s2);
+  font-size: var(--fs-12);
+}
+.t-app .t-board-h h2 {
+  font-size: var(--fs-14);
+}
+.t-app .t-lead {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--s3);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--e1);
+  font-size: var(--fs-13);
+  overflow-wrap: anywhere;
+}
+.t-app .t-lead:hover {
+  text-decoration: none;
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.t-lead[draggable='true'] {
+  cursor: grab;
+}
+.t-lead b {
+  font-size: var(--fs-14);
+}
+.t-lead-owner {
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-12);
+  color: var(--muted);
+}
+.t-lead-next {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-12);
+  color: var(--muted);
+}
+.t-lead-next.is-warn {
+  color: var(--warn);
+  font-weight: 700;
+}
+.t-lead-next.is-bad {
+  color: var(--bad);
+  font-weight: 700;
+}
+.t-stages {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+}
+.t-stages button {
+  flex: 1 0 auto;
+  min-height: 38px;
+  padding: 0 var(--s4);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--tint);
+  color: var(--text-2);
+  font-size: var(--fs-13);
+  font-weight: 700;
+}
+.t-stages button:enabled {
+  cursor: pointer;
+}
+.t-stages button:enabled:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.t-stages button[aria-pressed='true'],
+.t-stages button[aria-pressed='true']:enabled:hover {
+  background: var(--accent-fill);
+  color: var(--on-fill);
+}
+.t-leadpage {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: var(--s4);
+  align-items: start;
+}
+.t-leadside {
+  display: grid;
+  gap: var(--s4);
+  min-width: 0;
+}
+.t-facts {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+}
+.t-facts > div {
+  display: flex;
+  gap: var(--s3);
+}
+.t-facts dt {
+  flex: 0 0 110px;
+  color: var(--muted);
+  font-size: var(--fs-13);
+}
+.t-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .t-board {
+    grid-auto-columns: min(82vw, 320px);
+  }
+  .t-leadpage {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

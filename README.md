@@ -2,7 +2,9 @@
 
 منصة ERP سحابية متعددة الشركات والوحدات (Multi-Tenant Modular ERP SaaS) للسوق السعودي والمصري.
 
-> **الحالة: المرحلة B (إعداد المشروع).** وثائق التأسيس في [docs/](docs/)، والقرارات المعتمدة في [docs/DECISIONS_FOR_APPROVAL.md](docs/DECISIONS_FOR_APPROVAL.md).
+> **الحالة: المرحلة D (المحاسبة) بعد اكتمال النواة.** وثائق التأسيس في [docs/](docs/)، والقرارات المعتمدة في [docs/DECISIONS_FOR_APPROVAL.md](docs/DECISIONS_FOR_APPROVAL.md).
+
+**الخطة كاملة في ملف واحد:** [PLAN.md](PLAN.md)
 
 ## الهيكل
 

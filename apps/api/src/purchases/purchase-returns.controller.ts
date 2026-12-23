@@ -1,0 +1,181 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { z } from 'zod';
+import type { TenantTx } from '@trova/db';
+import { DateOnly, fmt, toDate } from '../accounting/dates.js';
+import { SessionGuard } from '../auth/session.guard.js';
+import {
+  PermissionGuard,
+  RequireModule,
+  RequirePermission,
+  type AuthzRequest,
+} from '../authz/permission.guard.js';
+import { ZodPipe } from '../common/zod.pipe.js';
+import { PrismaService } from '../database/prisma.service.js';
+import { PurchaseReturnService, type ReturnInput } from './purchase-return.service.js';
+
+const ReturnBody = z.strictObject({
+  invoiceId: z.string().uuid(),
+  date: DateOnly,
+  reason: z.string().trim().min(1).max(500),
+  lines: z
+    .array(
+      z.strictObject({
+        invoiceLineNo: z.number().int().min(1),
+        qty: z.string().regex(/^\d{1,12}(\.\d{1,4})?$/),
+      }),
+    )
+    .min(1)
+    .max(500),
+});
+
+const ListQuery = z.strictObject({
+  invoiceId: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
+});
+
+@Controller('purchases/returns')
+@UseGuards(SessionGuard, PermissionGuard)
+@RequireModule('purchases')
+export class PurchaseReturnsController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly returns: PurchaseReturnService,
+  ) {}
+
+  private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
+    return this.prisma.forContext({ tenantId: req.auth!.tenantId!, userId: req.auth!.userId }, fn);
+  }
+
+  private ctx(req: AuthzRequest) {
+    return { tenantId: req.auth!.tenantId!, userId: req.auth!.userId };
+  }
+
+  private input(body: z.infer<typeof ReturnBody>): ReturnInput {
+    return { ...body, date: toDate(body.date) };
+  }
+
+  @Get()
+  @RequirePermission('purchases.invoices.view')
+  async list(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>,
+  ) {
+    const rows = await this.inTenant(req, (tx) =>
+      tx.purchaseReturn.findMany({
+        where: q.invoiceId ? { invoiceId: q.invoiceId } : {},
+        select: {
+          id: true,
+          number: true,
+          status: true,
+          date: true,
+          invoiceId: true,
+          supplierId: true,
+          total: true,
+        },
+        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+        take: q.limit,
+        skip: q.offset,
+      }),
+    );
+    return rows.map((r) => ({ ...r, date: fmt(r.date), total: r.total.toFixed() }));
+  }
+
+  @Get(':id')
+  @RequirePermission('purchases.invoices.view')
+  async one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const d = await this.inTenant(req, (tx) =>
+      tx.purchaseReturn.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          number: true,
+          status: true,
+          date: true,
+          invoiceId: true,
+          supplierId: true,
+          reason: true,
+          netTotal: true,
+          taxTotal: true,
+          total: true,
+          journalEntryId: true,
+          postedAt: true,
+          lines: {
+            select: { lineNo: true, invoiceLineNo: true, qty: true, net: true, tax: true },
+            orderBy: { lineNo: 'asc' },
+          },
+        },
+      }),
+    );
+    if (!d) throw new NotFoundException({ code: 'RETURN_NOT_FOUND' });
+    return {
+      ...d,
+      date: fmt(d.date),
+      netTotal: d.netTotal.toFixed(),
+      taxTotal: d.taxTotal.toFixed(),
+      total: d.total.toFixed(),
+      lines: d.lines.map((l) => ({
+        ...l,
+        qty: l.qty.toFixed(),
+        net: l.net.toFixed(),
+        tax: l.tax.toFixed(),
+      })),
+    };
+  }
+
+  @Post()
+  @HttpCode(201)
+  @RequirePermission('purchases.invoices.create')
+  async create(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(ReturnBody)) body: z.infer<typeof ReturnBody>,
+  ) {
+    return this.inTenant(req, (tx) =>
+      this.returns.createDraft(tx, this.ctx(req), this.input(body)),
+    );
+  }
+
+  @Put(':id')
+  @RequirePermission('purchases.invoices.create')
+  async replace(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(ReturnBody)) body: z.infer<typeof ReturnBody>,
+  ): Promise<{ id: string }> {
+    await this.inTenant(req, (tx) =>
+      this.returns.replaceDraft(tx, this.ctx(req), id, this.input(body)),
+    );
+    return { id };
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  @RequirePermission('purchases.invoices.create')
+  async remove(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<void> {
+    await this.inTenant(req, (tx) => this.returns.deleteDraft(tx, id));
+  }
+
+  @Post(':id/post')
+  @HttpCode(200)
+  @RequirePermission('purchases.invoices.post')
+  async post(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, (tx) => this.returns.postOrSubmit(tx, this.ctx(req), id));
+  }
+}

@@ -1,0 +1,208 @@
+import type { ProjectRef } from '../projects/data';
+export interface Supplier {
+  id: string;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  vatNumber: string | null;
+  email: string | null;
+  phone: string | null;
+  address: string | null;
+  paymentTermsDays: number;
+  isActive: boolean;
+}
+export type DocStatus = 'draft' | 'pending_approval' | 'posted' | 'rejected';
+export interface InvoiceRow {
+  id: string;
+  number: string | null;
+  supplierRef: string;
+  status: DocStatus;
+  date: string;
+  dueDate: string;
+  supplierId: string;
+  total: string;
+}
+export interface InvoiceLine {
+  lineNo: number;
+  itemId: string;
+  description: string | null;
+  qty: string;
+  unitPrice: string;
+  discount: string;
+  taxCodeId: string;
+  taxRate: string;
+  net: string;
+  tax: string;
+  lotCode: string | null;
+  expiryDate: string | null;
+  orderLineId: string | null;
+  receiptLineId: string | null;
+  receivedValue: string | null;
+}
+export interface Invoice extends InvoiceRow {
+  projectId?: string | null;
+  project?: ProjectRef | null;
+  orderId: string | null;
+  branchId: string;
+  warehouseId: string;
+  memo: string | null;
+  netTotal: string;
+  taxTotal: string;
+  journalEntryId: string | null;
+  lines: InvoiceLine[];
+}
+export interface Item {
+  id: string;
+  sku: string;
+  nameAr: string;
+  tracking: 'none' | 'batch' | 'serial';
+  isActive: boolean;
+}
+export interface Named {
+  id: string;
+  code: string;
+  nameAr: string;
+  isActive: boolean;
+}
+export interface TaxCode extends Named {
+  rate: string;
+}
+export type PostResult =
+  { status: 'posted'; number: string } | { status: 'pending_approval'; requestId: string };
+export interface PaymentRow {
+  id: string;
+  number: string;
+  date: string;
+  supplierId: string;
+  amount: string;
+}
+export interface Payment extends PaymentRow {
+  branchId: string;
+  accountId: string;
+  reference: string | null;
+  memo: string | null;
+  allocations: { invoiceId: string; amount: string }[];
+  reversal: { date: string; reason: string } | null;
+}
+export interface OpenInvoice {
+  id: string;
+  number: string;
+  date: string;
+  dueDate: string;
+  total: string;
+  open: string;
+}
+export interface ReturnRow {
+  id: string;
+  number: string | null;
+  status: DocStatus;
+  date: string;
+  invoiceId: string;
+  supplierId: string;
+  total: string;
+}
+export interface ReturnDoc extends ReturnRow {
+  reason: string;
+  netTotal: string;
+  taxTotal: string;
+  lines: { lineNo: number; invoiceLineNo: number; qty: string; net: string; tax: string }[];
+}
+export type OrderStatus =
+  'draft' | 'pending_approval' | 'confirmed' | 'closed' | 'rejected' | 'cancelled';
+export type OrderPart = 'none' | 'partial' | 'full';
+export interface OrderRow {
+  id: string;
+  number: string | null;
+  status: OrderStatus;
+  date: string;
+  expectedDate: string | null;
+  supplierId: string;
+  supplierName: string;
+  total: string;
+  received: OrderPart | null;
+  billed: OrderPart;
+}
+export interface OrderLine {
+  id: string;
+  lineNo: number;
+  itemId: string;
+  sku: string;
+  itemName: string;
+  tracking: Item['tracking'];
+  isStocked: boolean;
+  description: string | null;
+  qty: string;
+  unitPrice: string;
+  discount: string;
+  taxCodeId: string;
+  net: string;
+  tax: string;
+  receivedQty: string;
+  billedQty: string;
+}
+export interface Order {
+  projectId?: string | null;
+  project?: ProjectRef | null;
+  id: string;
+  number: string | null;
+  status: OrderStatus;
+  date: string;
+  expectedDate: string | null;
+  warehouseId: string;
+  supplierId: string;
+  supplierName: string;
+  memo: string | null;
+  netTotal: string;
+  taxTotal: string;
+  total: string;
+  lines: OrderLine[];
+}
+/** What an invoice for an order can hold now. */
+export interface Billable {
+  orderId: string;
+  number: string;
+  supplierId: string;
+  warehouseId: string;
+  lines: {
+    orderLineId: string;
+    receiptLineId: string | null;
+    receiptNumber: string | null;
+    lotCode: string | null;
+    itemId: string;
+    sku: string;
+    itemName: string;
+    description: string | null;
+    qty: string;
+    unitPrice: string;
+    discount: string;
+    taxCodeId: string;
+  }[];
+}
+export type ReceiptStatus = 'draft' | 'posted' | 'reversed';
+export interface ReceiptRow {
+  id: string;
+  number: string | null;
+  status: ReceiptStatus;
+  date: string;
+  deliveryRef: string | null;
+  orderId: string;
+  orderNumber: string;
+  supplierName: string;
+}
+export interface Receipt extends ReceiptRow {
+  memo: string | null;
+  value: string;
+  reversal: { date: string; reason: string } | null;
+  lines: {
+    id: string;
+    lineNo: number;
+    orderLineId: string;
+    itemId: string;
+    sku: string;
+    itemName: string;
+    qty: string;
+    value: string;
+    lotCode: string | null;
+    expiryDate: string | null;
+  }[];
+}

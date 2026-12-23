@@ -1,0 +1,44 @@
+'use client';
+
+import {
+  DevicesPanel,
+  RefusedPanel,
+  ReturnsPanel,
+  SalesPanel,
+} from '../../../components/pos/admin';
+import { PaymentsPanel, ShiftsPanel } from '../../../components/pos/admin-settings';
+import { useLoad } from '../../../components/purchases/common';
+import { api } from '../../../lib/api';
+import { POS_ERRORS } from '../../../lib/messages/pos';
+import { can } from '../../../lib/nav';
+import { useSession } from '../../../lib/session';
+import type { PosDeviceView } from '../../../lib/types';
+
+export default function PosAdminPage() {
+  const { access } = useSession();
+  const manage = can(access, 'pos.devices.manage');
+  const review = can(access, 'pos.sales.view');
+  const { data, error, reload } = useLoad(
+    () => api<PosDeviceView[]>('/v1/pos/devices'),
+    '',
+    POS_ERRORS,
+  );
+  const codes = new Map((data ?? []).map((d) => [d.id, d.code]));
+
+  return (
+    <>
+      <div className="t-ph">
+        <div>
+          <h1>إدارة نقاط البيع</h1>
+          <p className="t-muted">الأجهزة والورديات وطرق الدفع، والمبيعات التي لم تدخل الحسابات</p>
+        </div>
+      </div>
+      {review ? <SalesPanel codes={codes} manage={manage} /> : null}
+      {review ? <RefusedPanel codes={codes} /> : null}
+      {review ? <ReturnsPanel codes={codes} /> : null}
+      {review ? <ShiftsPanel codes={codes} manage={manage} /> : null}
+      {manage ? <PaymentsPanel /> : null}
+      <DevicesPanel devices={data} error={error} reload={reload} manage={manage} />
+    </>
+  );
+}
