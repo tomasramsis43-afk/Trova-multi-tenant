@@ -1,6 +1,9 @@
 import type { Dictionary } from '../index';
 
 export const settings: Dictionary = {
+  'تعذّر تحميل الفروع، فلا يمكن اختيار فروع محددة الآن.':
+    'The branches could not be loaded, so specific branches cannot be chosen now.',
+  'اختر النطاق': 'Choose the scope',
   'member::إيقاف': 'Suspend',
   'اختر نشاطك لنقترح الأقسام المناسبة، ثم فعّل ما تحتاجه منها.':
     'Choose your business activity so we can suggest the right apps, then turn on what you need.',
@@ -83,4 +86,13 @@ export const settings: Dictionary = {
   'الأقسام المفعّلة': 'Apps turned on',
   'اختيار الأقسام': 'Choose apps',
   'عرض كل الأقسام': 'View all apps',
+  'فرع محدد': 'A branch',
+  'نطاق الدور': 'Role scope',
+  'الشركة كلها': 'Whole company',
+  'نطاق دور {role}': 'Scope of the {role} role',
+  'فروع محددة': 'Selected branches',
+  'دور الفرع يفتح مستندات المبيعات لذلك الفرع فقط. لإضافة فروع أخرى عدّل الأدوار بعد قبول الدعوة.':
+    'A branch role opens the sales documents of that branch only. To add more branches, edit the roles after the invitation is accepted.',
+  'دور الفرع يفتح مستندات المبيعات لتلك الفروع فقط.':
+    'A branch role opens the sales documents of those branches only.',
 };

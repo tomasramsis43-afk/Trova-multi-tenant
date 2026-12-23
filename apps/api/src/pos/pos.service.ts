@@ -505,7 +505,7 @@ export class PosService {
       parts.push({ requestId: p.clientTxnId, accountId: device.cashAccountId, amount: cash });
     }
     for (const part of parts) {
-      await this.receipts.create(tx, ctx, {
+      await this.receipts.create(tx, ctx, COMPANY_SCOPE, {
         ...part,
         customerId: device.customerId,
         branchId: device.branchId,
@@ -549,7 +549,7 @@ export class PosService {
     if (invoice.warehouseId !== device.warehouseId) {
       throw new ConflictException({ code: 'RETURN_OTHER_WAREHOUSE' });
     }
-    const note = await this.notes.createDraft(tx, ctx, {
+    const note = await this.notes.createDraft(tx, ctx, COMPANY_SCOPE, {
       invoiceId: original.invoiceId,
       date,
       reason: p.reason,

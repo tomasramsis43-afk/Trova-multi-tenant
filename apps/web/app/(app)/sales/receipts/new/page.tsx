@@ -29,12 +29,12 @@ import {
   useSearchList,
   type Customer,
   type OpenInvoice,
+  receiptOptions,
 } from '../../../../../components/sales/data';
 import { Alert, Field, Loading, SelectField } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
 import { urlId } from '../../../../../lib/commands';
 import { today } from '../../../../../lib/ledger';
-import type { Account, BranchView } from '../../../../../lib/types';
 import { tr } from '../../../../../lib/i18n';
 
 function Editor() {
@@ -81,10 +81,7 @@ function Editor() {
   }, []);
 
   const refs = useLoad(async () => {
-    const [branches, accounts] = await Promise.all([
-      api<BranchView[]>('/v1/branches'),
-      api<Account[]>('/v1/accounting/accounts'),
-    ]);
+    const { branches, accounts } = await receiptOptions();
     const active = branches.filter((b) => b.isActive);
     if (active.length === 1) setBranchId(active[0]!.id);
     return {

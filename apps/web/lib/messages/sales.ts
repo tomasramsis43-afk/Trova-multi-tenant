@@ -59,6 +59,7 @@ export const SALES_ERRORS: Record<string, string> = {
   ALLOCATION_EXCEEDS_OPEN: 'المبلغ الموزع أكبر من المتبقي على الفاتورة.',
   ALREADY_ALLOCATED: 'وُزّع على هذه الفاتورة من هذا السند بالفعل.',
   RECEIPT_REVERSED: 'السند معكوس ولا يقبل أي إجراء.',
+  RECEIPT_HAS_OTHER_BRANCH: 'السند موزَّع على فاتورة في فرع آخر. عكسه يحتاج صلاحية على ذلك الفرع.',
   REVERSAL_BEFORE_RECEIPT: 'تاريخ العكس قبل تاريخ السند.',
   CREDIT_NOTE_NOT_FOUND: 'الإشعار الدائن غير موجود أو حُذف.',
   CREDIT_NOTE_NOT_OPEN: 'الإشعار الدائن غير مفتوح لهذا الإجراء.',

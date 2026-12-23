@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { RequestMethod, type INestApplication } from '@nestjs/common';
 import { METHOD_METADATA } from '@nestjs/common/constants.js';
 import { ModulesContainer } from '@nestjs/core';
@@ -19,6 +19,9 @@ let app: INestApplication;
 let mailer: MemoryMailer;
 
 const PASSWORD = 'correct horse battery';
+const PUBLIC_KEY = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+  .publicKey.export({ type: 'spki', format: 'der' })
+  .toString('base64');
 type Sess = { cookie: string; csrf: string };
 
 function tokenFromLastMail(to: string): string {
@@ -468,19 +471,386 @@ describe('branch-scoped roles on sales invoices', () => {
   });
 });
 
+const SAME_AS_MISSING = async (
+  calls: (id: string) => (() => request.Test)[],
+  id: string,
+  code: string,
+) => {
+  const missing = calls(randomUUID());
+  for (const [i, call] of calls(id).entries()) {
+    const res = await call();
+    expect(`${i} ${res.status} ${res.body.code}`).toBe(`${i} 404 ${code}`);
+    expect(answer(res)).toEqual(answer(await missing[i]!()));
+  }
+};
+const made = async (s: Sess, path: string, body: object) =>
+  (await send(s, 'post', path, body).expect(201)).body.id as string;
+const listed = async (s: Sess, path: string) =>
+  ((await get(s, path).expect(200)).body as { id: string }[]).map((r) => r.id).sort();
+
+describe.each([
+  ['quotes', '/v1/sales/quotes'],
+  ['orders', '/v1/sales/orders'],
+])('branch-scoped roles on sales %s', (kind, url) => {
+  it('lists and shows only the own branch, and changes nothing elsewhere', async () => {
+    const c = await twoBranches();
+    const a = await made(c.s, url, c.invoice('1'));
+    const b = await made(c.s, url, c.inB('1'));
+    expect(await listed(c.userA, url)).toEqual([a]);
+    expect(await listed(c.userA, `${url}?customerId=${c.customer}`)).toEqual([a]);
+    expect(await listed(c.s, url)).toEqual([a, b].sort());
+
+    const calls = (id: string) => [
+      () => get(c.userA, `${url}/${id}`),
+      () => send(c.userA, 'put', `${url}/${id}`, c.invoice('2')),
+      () => send(c.userA, 'post', `${url}/${id}/confirm`),
+      () => send(c.userA, 'post', `${url}/${id}/cancel`),
+      () => send(c.userA, 'post', `${url}/${id}/convert`, { date: '2027-01-12' }),
+    ];
+    const read = async () => (await get(c.s, `${url}/${b}`).expect(200)).body;
+    const draft = await read();
+    await SAME_AS_MISSING(calls, b, 'DOCUMENT_NOT_FOUND');
+    expect(await read()).toEqual(draft);
+    // Nor once it is confirmed and could be converted.
+    await send(c.s, 'post', `${url}/${b}/confirm`).expect(200);
+    const confirmed = await read();
+    await SAME_AS_MISSING(calls, b, 'DOCUMENT_NOT_FOUND');
+    expect(await read()).toEqual(confirmed);
+  });
+
+  it('cannot create in, or move to, another branch, and works in its own', async () => {
+    const c = await twoBranches();
+    const out = await send(c.userA, 'post', url, c.inB('1')).expect(400);
+    expect(out.body.code).toBe('WAREHOUSE_NOT_FOUND');
+    const id = await made(c.userA, url, c.invoice('1'));
+    const moved = await send(c.userA, 'put', `${url}/${id}`, c.inB('1')).expect(400);
+    expect(moved.body.code).toBe('WAREHOUSE_NOT_FOUND');
+    await send(c.userA, 'put', `${url}/${id}`, c.invoice('2')).expect(200);
+    await send(c.userA, 'post', `${url}/${id}/confirm`).expect(200);
+    const next = await made(c.userA, `${url}/${id}/convert`, { date: '2027-01-12' });
+    const target = kind === 'quotes' ? '/v1/sales/orders' : '/v1/sales/invoices';
+    expect((await get(c.userA, `${target}/${next}`).expect(200)).body.branchId).toBe(c.branchA);
+    const extra = await made(c.userA, url, c.invoice('1'));
+    await send(c.userA, 'post', `${url}/${extra}/cancel`).expect(200);
+  });
+});
+
+describe('documents made from a sales order that left the branch', () => {
+  it('are not named to a branch user', async () => {
+    const c = await twoBranches();
+    const quote = await made(c.s, '/v1/sales/quotes', c.inB('1'));
+    await send(c.s, 'post', `/v1/sales/quotes/${quote}/confirm`).expect(200);
+    const order = await made(c.s, `/v1/sales/quotes/${quote}/convert`, { date: '2027-01-12' });
+    await send(c.s, 'put', `/v1/sales/orders/${order}`, c.invoice('1')).expect(200);
+    await send(c.s, 'post', `/v1/sales/orders/${order}/confirm`).expect(200);
+    const invoice = await made(c.s, `/v1/sales/orders/${order}/convert`, { date: '2027-01-12' });
+    await send(c.s, 'put', `/v1/sales/invoices/${invoice}`, c.inB('1')).expect(200);
+
+    const seen = (await get(c.userA, `/v1/sales/orders/${order}`).expect(200)).body;
+    expect(seen).toMatchObject({ sourceId: null, invoiceId: null, invoiceIds: [] });
+    const all = (await get(c.s, `/v1/sales/orders/${order}`).expect(200)).body;
+    expect(all).toMatchObject({ sourceId: quote, invoiceId: invoice, invoiceIds: [invoice] });
+  });
+});
+
+async function posted(c: Awaited<ReturnType<typeof twoBranches>>, body: object) {
+  const id = await c.draft(body);
+  await send(c.s, 'post', `/v1/sales/invoices/${id}/post`).expect(200);
+  return id;
+}
+
+describe('branch-scoped roles on credit notes', () => {
+  const url = '/v1/sales/credit-notes';
+  const note = (invoiceId: string) => ({
+    invoiceId,
+    date: '2027-01-12',
+    reason: 'return',
+    lines: [{ invoiceLineNo: 1, qty: '1' }],
+  });
+
+  it('lists and shows only the own branch, and changes nothing elsewhere', async () => {
+    const c = await twoBranches();
+    const invA = await posted(c, c.invoice('2'));
+    const invB = await posted(c, c.inB('2'));
+    const a = await made(c.s, url, note(invA));
+    const b = await made(c.s, url, note(invB));
+    expect(await listed(c.userA, url)).toEqual([a]);
+    expect(await listed(c.userA, `${url}?invoiceId=${invB}`)).toEqual([]);
+
+    const before = (await get(c.s, `${url}/${b}`).expect(200)).body;
+    await SAME_AS_MISSING(
+      (id) => [
+        () => get(c.userA, `${url}/${id}`),
+        () => send(c.userA, 'put', `${url}/${id}`, note(invA)),
+        () => send(c.userA, 'delete', `${url}/${id}`),
+        () => send(c.userA, 'post', `${url}/${id}/post`),
+      ],
+      b,
+      'CREDIT_NOTE_NOT_FOUND',
+    );
+    expect((await get(c.s, `${url}/${b}`).expect(200)).body).toEqual(before);
+
+    // Neither a new note nor an existing one can be pointed at another branch's invoice.
+    await SAME_AS_MISSING(
+      (id) => [
+        () => send(c.userA, 'post', url, note(id)),
+        () => send(c.userA, 'put', `${url}/${a}`, note(id)),
+      ],
+      invB,
+      'INVOICE_NOT_FOUND',
+    );
+    expect((await get(c.s, `${url}/${a}`).expect(200)).body.invoiceId).toBe(invA);
+  });
+
+  it('runs the whole cycle in the own branch', async () => {
+    const c = await twoBranches();
+    const inv = await posted(c, c.invoice('2'));
+    const id = await made(c.userA, url, note(inv));
+    await send(c.userA, 'put', `${url}/${id}`, note(inv)).expect(200);
+    await send(c.userA, 'post', `${url}/${id}/post`).expect(200);
+    const extra = await made(c.userA, url, note(inv));
+    await send(c.userA, 'delete', `${url}/${extra}`).expect(204);
+  });
+});
+
+describe('branch-scoped roles on receipts', () => {
+  const url = '/v1/sales/receipts';
+  const receipt = (
+    c: Awaited<ReturnType<typeof twoBranches>>,
+    branchId: string,
+    amount: string,
+    allocations: { invoiceId: string; amount: string }[] = [],
+  ) => ({
+    requestId: randomUUID(),
+    customerId: c.customer,
+    branchId,
+    accountId: c.acc['1101'],
+    date: '2027-01-15',
+    amount,
+    allocations,
+  });
+
+  it('lists, shows and offers only the own branch', async () => {
+    const c = await twoBranches();
+    const invA = await posted(c, c.invoice('1'));
+    const invB = await posted(c, c.inB('1'));
+    const a = await made(c.s, url, receipt(c, c.branchA, '5'));
+    const b = await made(c.s, url, receipt(c, c.branchB, '5'));
+    expect(await listed(c.userA, url)).toEqual([a]);
+    expect(await listed(c.userA, `${url}?customerId=${c.customer}`)).toEqual([a]);
+    await get(c.userA, `${url}/${a}`).expect(200);
+    expect(await listed(c.userA, `${url}/open-invoices?customerId=${c.customer}`)).toEqual([invA]);
+    expect(await listed(c.s, `${url}/open-invoices?customerId=${c.customer}`)).toEqual(
+      [invA, invB].sort(),
+    );
+
+    const options = (await get(c.userA, `${url}/options`).expect(200)).body as {
+      branches: { id: string }[];
+      accounts: object[];
+    };
+    expect(options.branches.map((x) => x.id)).toEqual([c.branchA]);
+    expect(options.accounts.length).toBeGreaterThan(0);
+    expect(JSON.stringify(options.accounts)).not.toMatch(/balance|debit|credit/i);
+
+    await SAME_AS_MISSING(
+      (id) => [
+        () => get(c.userA, `${url}/${id}`),
+        () =>
+          send(c.userA, 'post', `${url}/${id}/allocations`, {
+            allocations: [{ invoiceId: invA, amount: '1' }],
+          }),
+        () => send(c.userA, 'post', `${url}/${id}/reverse`, { date: '2027-01-16', reason: 'x' }),
+      ],
+      b,
+      'RECEIPT_NOT_FOUND',
+    );
+    expect((await get(c.s, `${url}/${b}`).expect(200)).body).toMatchObject({
+      allocations: [],
+      reversal: null,
+    });
+  });
+
+  it('cannot receive in another branch, nor settle its invoices', async () => {
+    const c = await twoBranches();
+    const invA = await posted(c, c.invoice('1'));
+    const invB = await posted(c, c.inB('1'));
+    const out = await send(c.userA, 'post', url, receipt(c, c.branchB, '5')).expect(400);
+    expect(out.body.code).toBe('BRANCH_NOT_FOUND');
+    const toB = await send(
+      c.userA,
+      'post',
+      url,
+      receipt(c, c.branchA, '5', [{ invoiceId: invB, amount: '5' }]),
+    ).expect(409);
+    expect(toB.body.code).toBe('INVOICE_NOT_OPEN');
+
+    const mine = receipt(c, c.branchA, '10', [{ invoiceId: invA, amount: '5' }]);
+    const id = await made(c.userA, url, mine);
+    const later = await send(c.userA, 'post', `${url}/${id}/allocations`, {
+      allocations: [{ invoiceId: invB, amount: '5' }],
+    }).expect(409);
+    expect(later.body.code).toBe('INVOICE_NOT_OPEN');
+    await send(c.userA, 'post', `${url}/${id}/reverse`, {
+      date: '2027-01-16',
+      reason: 'x',
+    }).expect(200);
+
+    // A repeated request never hands back a receipt of another branch.
+    const theirs = receipt(c, c.branchB, '7');
+    await made(c.s, url, theirs);
+    const replay = await send(c.userA, 'post', url, { ...theirs, branchId: c.branchA }).expect(409);
+    expect(replay.body.code).toBe('REQUEST_ID_REUSED');
+  });
+
+  it('receives into cash and bank only, never into the till of another branch', async () => {
+    const c = await twoBranches();
+    const account = async (code: string) =>
+      made(c.s, '/v1/accounting/accounts', {
+        code,
+        nameAr: code,
+        nameEn: code,
+        type: 'asset',
+        parentId: c.acc['11'],
+      });
+    const tillA = await account('110150');
+    const tillB = await account('110151');
+    const other = await account('1190');
+    const walkIn = await made(c.s, '/v1/sales/customers', {
+      code: 'CASH',
+      nameAr: 'نقدي',
+      nameEn: 'Walk-in',
+    });
+    const device = (code: string, warehouseId: string, cashAccountId: string) =>
+      made(c.s, '/v1/pos/devices', {
+        code,
+        name: code,
+        warehouseId,
+        cashAccountId,
+        customerId: walkIn,
+        publicKey: PUBLIC_KEY,
+      });
+    await device('T1', c.wh, tillA);
+    await device('T2', c.whB, tillB);
+
+    const offered = async (s: Sess) =>
+      (
+        (await get(s, `${url}/options`).expect(200)).body as { accounts: { id: string }[] }
+      ).accounts.map((a) => a.id);
+    expect(await offered(c.s)).toEqual(expect.arrayContaining([tillA, tillB, other]));
+    const mine = await offered(c.userA);
+    expect(mine).toEqual(expect.arrayContaining([c.acc['1101'], c.acc['1102'], tillA]));
+    expect(mine).not.toContain(tillB);
+    expect(mine).not.toContain(other);
+
+    for (const accountId of [tillB, other]) {
+      const body = { ...receipt(c, c.branchA, '5'), accountId };
+      const res = await send(c.userA, 'post', url, body).expect(400);
+      expect(res.body.code).toBe('ACCOUNT_INVALID');
+    }
+    const id = await made(c.userA, url, { ...receipt(c, c.branchA, '5'), accountId: tillA });
+    expect((await get(c.userA, `${url}/${id}`).expect(200)).body.account).toMatchObject({
+      code: '110150',
+    });
+    // Company-wide users are not narrowed.
+    await made(c.s, url, { ...receipt(c, c.branchA, '5'), accountId: other });
+  });
+
+  it('gives the form choices only to who may record a receipt', async () => {
+    const c = await twoBranches();
+    const viewer = await makeRole(c.s, 'rv', ['sales.receipts.view']);
+    const user = await joinBranches(c.s, `rv${seq}@branch.test`, [
+      { roleId: viewer, branchId: c.branchA },
+    ]);
+    const res = await get(user, `${url}/options`).expect(403);
+    expect(res.body.permission).toBe('sales.receipts.create');
+    const id = await made(c.s, url, receipt(c, c.branchA, '5'));
+    expect((await get(user, `${url}/${id}`).expect(200)).body.account.code).toBe('1101');
+  });
+
+  it('keeps a receipt that reaches another branch from being undone or read into', async () => {
+    const c = await twoBranches();
+    const invA = await posted(c, c.invoice('1'));
+    const invB = await posted(c, c.inB('1'));
+    const id = await made(
+      c.s,
+      url,
+      receipt(c, c.branchA, '10', [
+        { invoiceId: invA, amount: '4' },
+        { invoiceId: invB, amount: '6' },
+      ]),
+    );
+    const seen = (await get(c.userA, `${url}/${id}`).expect(200)).body as {
+      allocations: { invoiceId: string | null; amount: string }[];
+    };
+    expect(seen.allocations.map((a) => `${a.invoiceId} ${a.amount}`).sort()).toEqual(
+      [`${invA} 4`, 'null 6'].sort(),
+    );
+    const res = await send(c.userA, 'post', `${url}/${id}/reverse`, {
+      date: '2027-01-16',
+      reason: 'x',
+    }).expect(403);
+    expect(res.body.code).toBe('RECEIPT_HAS_OTHER_BRANCH');
+    expect((await get(c.s, `${url}/${id}`).expect(200)).body.reversal).toBeNull();
+  });
+
+  it('does not show a branch user the receipts of another branch on their invoice', async () => {
+    const c = await twoBranches();
+    const invA = await posted(c, c.invoice('1'));
+    await made(c.s, url, receipt(c, c.branchB, '3', [{ invoiceId: invA, amount: '3' }]));
+    await made(c.s, url, receipt(c, c.branchA, '4', [{ invoiceId: invA, amount: '4' }]));
+    const amounts = async (s: Sess) =>
+      (
+        (await get(s, `/v1/sales/invoices/${invA}/journey`).expect(200)).body as {
+          receipts: { amount: string }[];
+        }
+      ).receipts
+        .map((r) => r.amount)
+        .sort();
+    expect(await amounts(c.userA)).toEqual(['4']);
+    expect(await amounts(c.s)).toEqual(['3', '4']);
+  });
+});
+
+describe('customers and items for a branch user', () => {
+  it('are read without the credit limit, and never written', async () => {
+    const c = await twoBranches();
+    const list = async (s: Sess) =>
+      (await get(s, '/v1/sales/customers').expect(200)).body as { creditLimit: string | null }[];
+    expect((await list(c.s))[0]!.creditLimit).toBe('200');
+    expect((await list(c.userA))[0]!.creditLimit).toBeNull();
+    expect(Object.keys((await list(c.userA))[0]!).join()).not.toMatch(/balance|owed|debt/i);
+    await get(c.userA, '/v1/inventory/items').expect(200);
+    const price = await made(c.s, '/v1/sales/price-lists', { name: 'VIP' });
+    await get(c.userA, '/v1/sales/price-lists').expect(200);
+    await get(c.userA, `/v1/sales/price-lists/${price}/items`).expect(200);
+
+    const writes: ['post' | 'put' | 'patch', string][] = [
+      ['post', '/v1/sales/customers'],
+      ['patch', `/v1/sales/customers/${c.customer}`],
+      ['post', '/v1/inventory/items'],
+      ['patch', `/v1/inventory/items/${c.itemA}`],
+      ['put', `/v1/inventory/items/${c.itemA}/units`],
+      ['post', '/v1/sales/price-lists'],
+      ['patch', `/v1/sales/price-lists/${price}`],
+      ['put', `/v1/sales/price-lists/${price}/items/${c.itemA}`],
+      ['post', `/v1/sales/price-lists/${price}/import`],
+    ];
+    for (const [method, path] of writes) {
+      const res = await send(c.userA, method, path, {});
+      expect(`${path} ${res.status} ${res.body.code}`).toBe(`${path} 403 PERMISSION_DENIED`);
+    }
+    const access = (await get(c.userA, '/v1/me/access').expect(200)).body.access;
+    expect(access.branchOnly).toContain('sales.customers.manage');
+    expect((await get(c.s, '/v1/me/access').expect(200)).body.access.branchOnly).toEqual([]);
+  });
+});
+
 describe('everything that did not opt in', () => {
   it('stays closed to a member who holds every permission on one branch', async () => {
     const c = await twoBranches();
     const id = randomUUID();
     const closed: ['get' | 'post' | 'put' | 'patch' | 'delete', string][] = [
-      ['get', '/v1/sales/customers'],
       ['post', '/v1/sales/tax-codes'],
-      ['get', '/v1/sales/price-lists'],
-      ['get', '/v1/sales/quotes'],
-      ['get', '/v1/sales/orders'],
-      ['get', '/v1/sales/credit-notes'],
-      ['get', '/v1/sales/receipts'],
-      ['get', '/v1/inventory/items'],
       ['get', '/v1/inventory/stock'],
       ['post', '/v1/inventory/warehouses'],
       ['patch', `/v1/inventory/warehouses/${id}`],
@@ -488,6 +858,13 @@ describe('everything that did not opt in', () => {
       ['get', '/v1/purchases/invoices'],
       ['get', '/v1/accounting/journal'],
       ['get', '/v1/accounting/reports/trial-balance'],
+      ['get', '/v1/accounting/reports/statement'],
+      ['get', '/v1/accounting/reports/parties'],
+      ['get', '/v1/accounting/accounts'],
+      ['get', '/v1/branches'],
+      ['get', '/v1/company/export'],
+      ['get', '/v1/e-invoicing/documents'],
+      ['get', `/v1/projects/${id}`],
       ['get', '/v1/members'],
       ['get', '/v1/roles'],
       ['post', '/v1/branches'],
@@ -522,7 +899,25 @@ describe('everything that did not opt in', () => {
     }
     expect(marked.sort()).toEqual(
       [
+        'scoped CreditNotesController.create',
+        'scoped CreditNotesController.list',
+        'scoped CreditNotesController.one',
+        'scoped CreditNotesController.post',
+        'scoped CreditNotesController.remove',
+        'scoped CreditNotesController.replace',
         'scoped InventoryController.warehouses',
+        ...['quotes', 'orders'].flatMap(() =>
+          ['cancel', 'confirm', 'convert', 'create', 'list', 'one', 'replace'].map(
+            (n) => `scoped OrdersController.${n}`,
+          ),
+        ),
+        'scoped ReceiptsController.allocate',
+        'scoped ReceiptsController.create',
+        'scoped ReceiptsController.list',
+        'scoped ReceiptsController.one',
+        'scoped ReceiptsController.open',
+        'scoped ReceiptsController.options',
+        'scoped ReceiptsController.reverse',
         'scoped Recurring:sales-invoices.create',
         'scoped Recurring:sales-invoices.generate',
         'scoped Recurring:sales-invoices.list',
@@ -541,7 +936,11 @@ describe('everything that did not opt in', () => {
         'scoped SalesInvoicesController.remove',
         'scoped SalesInvoicesController.replace',
         'scoped SalesInvoicesController.summary',
+        'shared InventoryController.items',
         'shared PriceListsController.forCustomer',
+        'shared PriceListsController.items',
+        'shared PriceListsController.lists',
+        'shared SalesMasterController.customers',
         'shared SalesMasterController.printHeader',
         'shared SalesMasterController.taxCodes',
       ].sort(),
@@ -568,5 +967,59 @@ describe('the owner role', () => {
       ],
     }).expect(400);
     expect(set.body.code).toBe('OWNER_ROLE_COMPANY_ONLY');
+  });
+});
+
+describe('what a branch user is not told', () => {
+  it('names the original of a debit note only within reach', async () => {
+    const c = await twoBranches();
+    const b = await posted(c, c.inB('1'));
+    const note = await c.draft(c.note(b));
+    expect(await read(c.userA, note)).toMatchObject({
+      isDebitNote: true,
+      correctsInvoiceId: null,
+      correctsNumber: null,
+    });
+    expect(await read(c.s, note)).toMatchObject({ isDebitNote: true, correctsInvoiceId: b });
+  });
+
+  it('hides the project and the lead without the right to them, and keeps both', async () => {
+    const c = await twoBranches();
+    await send(c.s, 'put', '/v1/subscription/modules', {
+      modules: ['accounting', 'sales', 'inventory', 'crm', 'projects'],
+    }).expect(200);
+    const project = await made(c.s, '/v1/projects', { name: 'P' });
+    const lead = await made(c.s, '/v1/crm/leads', { title: 'L', customerId: c.customer });
+    const body = { ...c.invoice('1'), projectId: project };
+    const quote = await made(c.s, '/v1/sales/quotes', { ...body, leadId: lead });
+    const order = await made(c.s, '/v1/sales/orders', body);
+    const invoice = await c.draft(body);
+    const paths = [
+      `/v1/sales/quotes/${quote}`,
+      `/v1/sales/orders/${order}`,
+      `/v1/sales/invoices/${invoice}`,
+    ];
+    const docOf = async (s: Sess, path: string) => (await get(s, path).expect(200)).body;
+    expect(await docOf(c.userA, paths[0]!)).toMatchObject({ leadId: null });
+    expect(await docOf(c.s, paths[0]!)).toMatchObject({ leadId: lead });
+    for (const path of paths) {
+      expect(await docOf(c.userA, path)).toMatchObject({ projectId: null, project: null });
+      // What was read is saved back without taking the project off.
+      await send(c.userA, 'put', path, { ...c.invoice('2'), projectId: null }).expect(200);
+      expect(await docOf(c.s, path)).toMatchObject({ projectId: project });
+    }
+  });
+
+  it('keeps the email and identity of customers from a branch reader', async () => {
+    const c = await twoBranches();
+    await send(c.s, 'patch', `/v1/sales/customers/${c.customer}`, {
+      email: 'x@y.co',
+      idScheme: 'NAT',
+      idNumber: '1234567890',
+    }).expect(200);
+    const one = async (s: Sess) =>
+      (await get(s, '/v1/sales/customers').expect(200)).body[0] as object;
+    expect(await one(c.userA)).toMatchObject({ email: null, idScheme: null, idNumber: null });
+    expect(await one(c.s)).toMatchObject({ email: 'x@y.co', idNumber: '1234567890' });
   });
 });

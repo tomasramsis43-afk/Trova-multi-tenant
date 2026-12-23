@@ -21,7 +21,7 @@ export function ReceiptPaper({
 }: {
   receipt: Receipt;
   customer: Customer | undefined;
-  account: Account | null;
+  account: Pick<Account, 'code' | 'nameAr'> | null | undefined;
   numbers: Map<string, string | null>;
   /** Received and not yet set against an invoice. */
   left: string;
@@ -70,9 +70,9 @@ export function ReceiptPaper({
                 </tr>
               </thead>
               <tbody>
-                {receipt.allocations.map((a) => (
-                  <tr key={a.invoiceId}>
-                    <td>{numbers.get(a.invoiceId) ?? '—'}</td>
+                {receipt.allocations.map((a, n) => (
+                  <tr key={a.invoiceId ?? n}>
+                    <td>{a.invoiceId ? (numbers.get(a.invoiceId) ?? '—') : 'فاتورة في فرع آخر'}</td>
                     <td className="n">
                       {money(a.amount)}
                       {receipt.currency ? (

@@ -18,6 +18,7 @@ import {
 import { realizedAccount, realizedFxLine } from '../accounting/fx.js';
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { ApprovalsService } from '../approvals/approvals.service.js';
+import { inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { writeAudit } from '../common/audit.js';
 import { queueEInvoice } from '../e-invoicing/queue.js';
 import { isOn } from '../integrations/switch.js';
@@ -70,7 +71,13 @@ export class CreditNoteService implements OnModuleInit {
     });
   }
 
-  async createDraft(tx: TenantTx, ctx: StockCtx, input: CreditNoteInput): Promise<{ id: string }> {
+  async createDraft(
+    tx: TenantTx,
+    ctx: StockCtx,
+    scope: BranchScope,
+    input: CreditNoteInput,
+  ): Promise<{ id: string }> {
+    await this.requireInvoice(tx, scope, input.invoiceId);
     const { header, lines } = await this.build(tx, ctx.tenantId, input);
     const doc = await tx.salesCreditNote.create({
       data: { ...header, tenantId: ctx.tenantId, createdBy: ctx.userId },
@@ -85,10 +92,12 @@ export class CreditNoteService implements OnModuleInit {
   async replaceDraft(
     tx: TenantTx,
     ctx: StockCtx,
+    scope: BranchScope,
     id: string,
     input: CreditNoteInput,
   ): Promise<void> {
-    await this.editable(tx, id);
+    await this.editable(tx, scope, id);
+    await this.requireInvoice(tx, scope, input.invoiceId);
     const { header, lines } = await this.build(tx, ctx.tenantId, input);
     await tx.salesCreditNote.update({ where: { id }, data: header, select: { id: true } });
     await tx.salesCreditNoteLine.deleteMany({ where: { creditNoteId: id } });
@@ -97,13 +106,18 @@ export class CreditNoteService implements OnModuleInit {
     });
   }
 
-  async deleteDraft(tx: TenantTx, id: string): Promise<void> {
-    await this.editable(tx, id);
+  async deleteDraft(tx: TenantTx, scope: BranchScope, id: string): Promise<void> {
+    await this.editable(tx, scope, id);
     await tx.salesCreditNote.delete({ where: { id }, select: { id: true } });
   }
 
-  async postOrSubmit(tx: TenantTx, ctx: StockCtx, id: string): Promise<InvoicePostResult> {
-    await this.editable(tx, id);
+  async postOrSubmit(
+    tx: TenantTx,
+    ctx: StockCtx,
+    scope: BranchScope,
+    id: string,
+  ): Promise<InvoicePostResult> {
+    await this.editable(tx, scope, id);
     const doc = await tx.salesCreditNote.findUniqueOrThrow({
       where: { id },
       select: { branchId: true, total: true, currency: true },
@@ -392,10 +406,26 @@ export class CreditNoteService implements OnModuleInit {
     }));
   }
 
-  private async editable(tx: TenantTx, id: string): Promise<void> {
+  /** An invoice of a branch outside the scope answers exactly like a missing one. */
+  private async requireInvoice(tx: TenantTx, scope: BranchScope, id: string): Promise<void> {
+    const invoice = await tx.salesInvoice.findUnique({
+      where: { id },
+      select: { branchId: true },
+    });
+    if (!invoice || !inBranchScope(scope, invoice.branchId)) {
+      throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
+    }
+  }
+
+  private async editable(tx: TenantTx, scope: BranchScope, id: string): Promise<void> {
     await tx.$executeRaw`SELECT 1 FROM sales_credit_notes WHERE id = ${id}::uuid FOR UPDATE`;
-    const doc = await tx.salesCreditNote.findUnique({ where: { id }, select: { status: true } });
-    if (!doc) throw new NotFoundException({ code: 'CREDIT_NOTE_NOT_FOUND' });
+    const doc = await tx.salesCreditNote.findUnique({
+      where: { id },
+      select: { status: true, branchId: true },
+    });
+    if (!doc || !inBranchScope(scope, doc.branchId)) {
+      throw new NotFoundException({ code: 'CREDIT_NOTE_NOT_FOUND' });
+    }
     if (doc.status === 'pending_approval') {
       throw new ConflictException({ code: 'AWAITING_APPROVAL' });
     }

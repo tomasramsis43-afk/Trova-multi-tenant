@@ -18,6 +18,7 @@ import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { DateOnly, fmt, toDate } from '../accounting/dates.js';
 import { SessionGuard } from '../auth/session.guard.js';
+import { BranchScoped, branchScope, branchWhere } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -74,13 +75,19 @@ export class CreditNotesController {
 
   @Get()
   @RequirePermission('sales.invoices.view')
+  @BranchScoped()
   async list(
     @Req() req: AuthzRequest,
     @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>,
   ) {
+    const scope = branchScope(req);
     const rows = await this.inTenant(req, (tx) =>
       tx.salesCreditNote.findMany({
-        where: { ...(q.invoiceId ? { invoiceId: q.invoiceId } : {}), ...searchWhere(q) },
+        where: {
+          ...(q.invoiceId ? { invoiceId: q.invoiceId } : {}),
+          ...searchWhere(q),
+          ...branchWhere(scope),
+        },
         select: {
           id: true,
           number: true,
@@ -107,10 +114,12 @@ export class CreditNotesController {
 
   @Get(':id')
   @RequirePermission('sales.invoices.view')
+  @BranchScoped()
   async one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
     const d = await this.inTenant(req, async (tx) => {
-      const doc = await tx.salesCreditNote.findUnique({
-        where: { id },
+      const doc = await tx.salesCreditNote.findFirst({
+        where: { id, ...branchWhere(scope) },
         select: {
           id: true,
           number: true,
@@ -170,22 +179,26 @@ export class CreditNotesController {
   @Post()
   @HttpCode(201)
   @RequirePermission('sales.invoices.create')
+  @BranchScoped()
   async create(
     @Req() req: AuthzRequest,
     @Body(new ZodPipe(NoteBody)) body: z.infer<typeof NoteBody>,
   ) {
-    return this.inTenant(req, (tx) => this.notes.createDraft(tx, this.ctx(req), this.input(body)));
+    return this.inTenant(req, (tx) =>
+      this.notes.createDraft(tx, this.ctx(req), branchScope(req), this.input(body)),
+    );
   }
 
   @Put(':id')
   @RequirePermission('sales.invoices.create')
+  @BranchScoped()
   async replace(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(NoteBody)) body: z.infer<typeof NoteBody>,
   ): Promise<{ id: string }> {
     await this.inTenant(req, (tx) =>
-      this.notes.replaceDraft(tx, this.ctx(req), id, this.input(body)),
+      this.notes.replaceDraft(tx, this.ctx(req), branchScope(req), id, this.input(body)),
     );
     return { id };
   }
@@ -193,17 +206,21 @@ export class CreditNotesController {
   @Delete(':id')
   @HttpCode(204)
   @RequirePermission('sales.invoices.create')
+  @BranchScoped()
   async remove(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<void> {
-    await this.inTenant(req, (tx) => this.notes.deleteDraft(tx, id));
+    await this.inTenant(req, (tx) => this.notes.deleteDraft(tx, branchScope(req), id));
   }
 
   @Post(':id/post')
   @HttpCode(200)
   @RequirePermission('sales.invoices.post')
+  @BranchScoped()
   async post(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    return this.inTenant(req, (tx) => this.notes.postOrSubmit(tx, this.ctx(req), id));
+    return this.inTenant(req, (tx) =>
+      this.notes.postOrSubmit(tx, this.ctx(req), branchScope(req), id),
+    );
   }
 }

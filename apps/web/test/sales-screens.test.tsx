@@ -662,6 +662,7 @@ describe('receipts', () => {
         customerId: 'c1',
         amount: '200',
         accountId: 'a1',
+        account: { code: '1101', nameAr: 'صندوق', nameEn: 'Cash' },
         branchId: 'b1',
         reference: null,
         memo: null,
@@ -674,6 +675,7 @@ describe('receipts', () => {
     replies['POST /v1/sales/receipts/r1/reverse'] = { status: 200, body: { id: 'r1' } };
     mount(<ReceiptPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'توزيع على فواتير' }));
+    expect(document.body.textContent).toContain('1101 صندوق');
     type('المبلغ الموزع على INV-1', '50', await screen.findByRole('dialog'));
     click('تأكيد التوزيع', screen.getByRole('dialog'));
     expect((await sent('POST', '/v1/sales/receipts/r1/allocations')).body).toEqual({

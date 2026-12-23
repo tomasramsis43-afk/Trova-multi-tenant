@@ -16,6 +16,7 @@ import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { DateOnly, fmt, toDate } from '../accounting/dates.js';
 import { SessionGuard } from '../auth/session.guard.js';
+import { BranchScoped, branchScope, branchWhere } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -24,7 +25,7 @@ import {
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
-import { ReceiptService } from './receipt.service.js';
+import { receivingAccounts, ReceiptService } from './receipt.service.js';
 
 const money = z.string().regex(/^\d{1,14}(\.\d{1,6})?$/);
 
@@ -89,13 +90,19 @@ export class ReceiptsController {
 
   @Get()
   @RequirePermission('sales.receipts.view')
+  @BranchScoped()
   async list(
     @Req() req: AuthzRequest,
     @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>,
   ) {
+    const scope = branchScope(req);
     const rows = await this.inTenant(req, (tx) =>
       tx.salesReceipt.findMany({
-        where: { ...(q.customerId ? { customerId: q.customerId } : {}), ...searchWhere(q) },
+        where: {
+          ...(q.customerId ? { customerId: q.customerId } : {}),
+          ...searchWhere(q),
+          ...branchWhere(scope),
+        },
         select: {
           id: true,
           number: true,
@@ -120,20 +127,45 @@ export class ReceiptsController {
 
   @Get('open-invoices')
   @RequirePermission('sales.receipts.view')
+  @BranchScoped()
   async open(
     @Req() req: AuthzRequest,
     @Query(new ZodPipe(OpenQuery)) q: z.infer<typeof OpenQuery>,
   ) {
-    const rows = await this.inTenant(req, (tx) => this.receipts.openInvoices(tx, q.customerId));
+    const scope = branchScope(req);
+    const rows = await this.inTenant(req, (tx) =>
+      this.receipts.openInvoices(tx, scope, q.customerId),
+    );
     return rows.map((r) => ({ ...r, date: fmt(r.date), dueDate: fmt(r.dueDate) }));
+  }
+
+  /**
+   * What the receipt form picks from, for users without the branches and accounts screens:
+   * the branches they may receive in, and the accounts money can go into, without balances.
+   */
+  @Get('options')
+  @RequirePermission('sales.receipts.create')
+  @BranchScoped()
+  async options(@Req() req: AuthzRequest) {
+    const scope = branchScope(req);
+    return this.inTenant(req, async (tx) => ({
+      branches: await tx.branch.findMany({
+        where: scope.kind === 'company' ? {} : { id: { in: [...scope.ids] } },
+        select: { id: true, code: true, nameAr: true, nameEn: true, isActive: true },
+        orderBy: { createdAt: 'asc' },
+      }),
+      accounts: await receivingAccounts(tx, scope),
+    }));
   }
 
   @Get(':id')
   @RequirePermission('sales.receipts.view')
+  @BranchScoped()
   async one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    const d = await this.inTenant(req, (tx) =>
-      tx.salesReceipt.findUnique({
-        where: { id },
+    const scope = branchScope(req);
+    const d = await this.inTenant(req, async (tx) => {
+      const found = await tx.salesReceipt.findFirst({
+        where: { id, ...branchWhere(scope) },
         select: {
           id: true,
           number: true,
@@ -150,8 +182,29 @@ export class ReceiptsController {
           allocations: { select: { invoiceId: true, amount: true, fxAmount: true } },
           reversal: { select: { date: true, reason: true, journalEntryId: true } },
         },
-      }),
-    );
+      });
+      if (!found) return found;
+      // Named here, so that the receipt's page needs nothing of the accounts themselves.
+      const account = await tx.account.findUnique({
+        where: { id: found.accountId },
+        select: { code: true, nameAr: true, nameEn: true },
+      });
+      if (scope.kind === 'company') return { ...found, account };
+      // What went to another branch's invoice stays in the figures, without naming the invoice.
+      const own = await tx.salesInvoice.findMany({
+        where: { id: { in: found.allocations.map((a) => a.invoiceId) }, ...branchWhere(scope) },
+        select: { id: true },
+      });
+      const seen = new Set(own.map((i) => i.id));
+      return {
+        ...found,
+        account,
+        allocations: found.allocations.map((a) => ({
+          ...a,
+          invoiceId: seen.has(a.invoiceId) ? a.invoiceId : null,
+        })),
+      };
+    });
     if (!d) throw new NotFoundException({ code: 'RECEIPT_NOT_FOUND' });
     return {
       ...d,
@@ -171,25 +224,30 @@ export class ReceiptsController {
   @Post()
   @HttpCode(201)
   @RequirePermission('sales.receipts.create')
+  @BranchScoped()
   async create(
     @Req() req: AuthzRequest,
     @Body(new ZodPipe(ReceiptBody)) body: z.infer<typeof ReceiptBody>,
   ) {
     return this.inTenant(req, (tx) =>
-      this.receipts.create(tx, this.ctx(req), { ...body, date: toDate(body.date) }),
+      this.receipts.create(tx, this.ctx(req), branchScope(req), {
+        ...body,
+        date: toDate(body.date),
+      }),
     );
   }
 
   @Post(':id/allocations')
   @HttpCode(200)
   @RequirePermission('sales.receipts.create')
+  @BranchScoped()
   async allocate(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(AllocateBody)) body: z.infer<typeof AllocateBody>,
   ) {
     await this.inTenant(req, (tx) =>
-      this.receipts.allocate(tx, this.ctx(req), id, body.allocations),
+      this.receipts.allocate(tx, this.ctx(req), branchScope(req), id, body.allocations),
     );
     return { id };
   }
@@ -197,13 +255,14 @@ export class ReceiptsController {
   @Post(':id/reverse')
   @HttpCode(200)
   @RequirePermission('sales.receipts.reverse')
+  @BranchScoped()
   async reverse(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(ReverseBody)) body: z.infer<typeof ReverseBody>,
   ) {
     await this.inTenant(req, (tx) =>
-      this.receipts.reverse(tx, this.ctx(req), id, {
+      this.receipts.reverse(tx, this.ctx(req), branchScope(req), id, {
         date: toDate(body.date),
         reason: body.reason,
       }),

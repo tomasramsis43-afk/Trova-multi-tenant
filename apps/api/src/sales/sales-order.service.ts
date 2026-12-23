@@ -15,7 +15,7 @@ import type { StockCtx } from '../inventory/stock.service.js';
 import { checkProject } from '../projects/project-link.js';
 import { invoicedByLine } from './order-remaining.js';
 import { nextSalesNumber } from './posting.js';
-import { COMPANY_SCOPE } from '../authz/branch-scope.js';
+import { COMPANY_SCOPE, inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { SalesInvoiceService, type InvoiceInput } from './sales-invoice.service.js';
 
 export type OrderKind = 'quote' | 'order';
@@ -48,6 +48,7 @@ export class SalesOrderService implements OnModuleInit {
   async createDraft(
     tx: TenantTx,
     ctx: StockCtx,
+    scope: BranchScope,
     kind: OrderKind,
     input: OrderInput,
     link: { sourceId?: string; leadId?: string } = {},
@@ -57,7 +58,7 @@ export class SalesOrderService implements OnModuleInit {
       customerId: input.customerId,
       was: link.sourceId ? input.projectId : undefined,
     });
-    const { header, lines } = await this.build(tx, ctx.tenantId, input);
+    const { header, lines } = await this.build(tx, ctx.tenantId, scope, input);
     const doc = await tx.salesOrder.create({
       data: { ...header, ...link, kind, tenantId: ctx.tenantId, createdBy: ctx.userId },
       select: { id: true },
@@ -71,11 +72,12 @@ export class SalesOrderService implements OnModuleInit {
   async replaceDraft(
     tx: TenantTx,
     ctx: StockCtx,
+    scope: BranchScope,
     kind: OrderKind,
     id: string,
     input: OrderInput,
   ): Promise<void> {
-    const old = await this.expect(tx, kind, id, 'draft');
+    const old = await this.expect(tx, scope, kind, id, 'draft');
     if (old.leadId && old.customerId !== input.customerId) {
       throw new ConflictException({ code: 'LEAD_CUSTOMER_MISMATCH' });
     }
@@ -83,7 +85,7 @@ export class SalesOrderService implements OnModuleInit {
       customerId: input.customerId,
       was: old.projectId,
     });
-    const { header, lines } = await this.build(tx, ctx.tenantId, {
+    const { header, lines } = await this.build(tx, ctx.tenantId, scope, {
       ...input,
       keptPacks: packsOn(old.lines),
     });
@@ -94,8 +96,8 @@ export class SalesOrderService implements OnModuleInit {
     });
   }
 
-  async confirm(tx: TenantTx, ctx: StockCtx, kind: OrderKind, id: string) {
-    const doc = await this.expect(tx, kind, id, 'draft');
+  async confirm(tx: TenantTx, ctx: StockCtx, scope: BranchScope, kind: OrderKind, id: string) {
+    const doc = await this.expect(tx, scope, kind, id, 'draft');
     const tenant = await tx.tenant.findUniqueOrThrow({
       where: { id: ctx.tenantId },
       select: { baseCurrency: true },
@@ -118,8 +120,14 @@ export class SalesOrderService implements OnModuleInit {
     return { status: 'confirmed' as const, number: await this.markConfirmed(tx, ctx, id) };
   }
 
-  async cancel(tx: TenantTx, ctx: StockCtx, kind: OrderKind, id: string): Promise<void> {
-    const doc = await this.expect(tx, kind, id, 'draft', 'confirmed');
+  async cancel(
+    tx: TenantTx,
+    ctx: StockCtx,
+    scope: BranchScope,
+    kind: OrderKind,
+    id: string,
+  ): Promise<void> {
+    const doc = await this.expect(tx, scope, kind, id, 'draft', 'confirmed');
     // A partly invoiced order stays open; its invoices would be left behind a cancelled order.
     if (kind === 'order' && (await invoicedByLine(tx, doc)).invoiceIds.length) {
       throw new ConflictException({ code: 'ORDER_ALREADY_INVOICED' });
@@ -130,7 +138,7 @@ export class SalesOrderService implements OnModuleInit {
 
   /** An order whose invoice was deleted or rejected is cancelled; a live invoice keeps it. */
   async cancelUninvoiced(tx: TenantTx, ctx: StockCtx, id: string): Promise<void> {
-    const order = await this.expect(tx, 'order', id, 'converted');
+    const order = await this.expect(tx, COMPANY_SCOPE, 'order', id, 'converted');
     if ((await invoicedByLine(tx, order)).invoiceIds.length) {
       throw new ConflictException({ code: 'ORDER_ALREADY_INVOICED' });
     }
@@ -139,12 +147,18 @@ export class SalesOrderService implements OnModuleInit {
   }
 
   /** An accepted quote becomes a draft order with the same lines. */
-  async toOrder(tx: TenantTx, ctx: StockCtx, id: string, date: Date): Promise<{ id: string }> {
-    const quote = await this.expect(tx, 'quote', id, 'confirmed');
+  async toOrder(
+    tx: TenantTx,
+    ctx: StockCtx,
+    scope: BranchScope,
+    id: string,
+    date: Date,
+  ): Promise<{ id: string }> {
+    const quote = await this.expect(tx, scope, 'quote', id, 'confirmed');
     if (quote.validUntil && date > quote.validUntil) {
       throw new ConflictException({ code: 'QUOTE_EXPIRED' });
     }
-    const order = await this.createDraft(tx, ctx, 'order', this.asInput(quote, date), {
+    const order = await this.createDraft(tx, ctx, scope, 'order', this.asInput(quote, date), {
       sourceId: id,
     });
     await this.setStatus(tx, id, 'converted');
@@ -160,11 +174,12 @@ export class SalesOrderService implements OnModuleInit {
   async toInvoice(
     tx: TenantTx,
     ctx: StockCtx,
+    scope: BranchScope,
     id: string,
     date: Date,
     picked?: { lineNo: number; qty: string }[],
   ): Promise<{ id: string }> {
-    const order = await this.expect(tx, 'order', id, 'confirmed', 'converted');
+    const order = await this.expect(tx, scope, 'order', id, 'confirmed', 'converted');
     const { invoiced, discounted } = await invoicedByLine(tx, order);
     const remaining = new Map(
       order.lines.map((l) => [l.lineNo, sub(l.qty.toFixed(), invoiced.get(l.lineNo)!)]),
@@ -217,7 +232,7 @@ export class SalesOrderService implements OnModuleInit {
     const invoice = await this.invoices.createDraft(
       tx,
       ctx,
-      COMPANY_SCOPE,
+      scope,
       { ...input, lines },
       order.projectId,
     );
@@ -246,12 +261,12 @@ export class SalesOrderService implements OnModuleInit {
 
   // ---------- internals ----------
 
-  private async build(tx: TenantTx, tenantId: string, input: OrderInput) {
+  private async build(tx: TenantTx, tenantId: string, scope: BranchScope, input: OrderInput) {
     const { validUntil, ...rest } = input;
     if (validUntil && validUntil < input.date) {
       throw new BadRequestException({ code: 'VALID_UNTIL_BEFORE_DATE' });
     }
-    const built = await this.invoices.build(tx, tenantId, COMPANY_SCOPE, rest);
+    const built = await this.invoices.build(tx, tenantId, scope, rest);
     const header: Omit<typeof built.header, 'dueDate'> & { dueDate?: Date } = { ...built.header };
     delete header.dueDate;
     return { header: { ...header, validUntil: validUntil ?? null }, lines: built.lines };
@@ -279,14 +294,25 @@ export class SalesOrderService implements OnModuleInit {
     };
   }
 
-  /** Locks the document and checks it is the right kind and in one of the given states. */
-  private async expect(tx: TenantTx, kind: OrderKind, id: string, ...states: string[]) {
+  /**
+   * Locks the document and checks it is the right kind, in the caller's branches and in one of
+   * the given states. Another branch's document answers as a missing one.
+   */
+  private async expect(
+    tx: TenantTx,
+    scope: BranchScope,
+    kind: OrderKind,
+    id: string,
+    ...states: string[]
+  ) {
     await tx.$executeRaw`SELECT 1 FROM sales_orders WHERE id = ${id}::uuid FOR UPDATE`;
     const doc = await tx.salesOrder.findUnique({
       where: { id },
       include: { lines: { orderBy: { lineNo: 'asc' } } },
     });
-    if (!doc || doc.kind !== kind) throw new NotFoundException({ code: 'DOCUMENT_NOT_FOUND' });
+    if (!doc || doc.kind !== kind || !inBranchScope(scope, doc.branchId)) {
+      throw new NotFoundException({ code: 'DOCUMENT_NOT_FOUND' });
+    }
     if (!states.includes(doc.status)) {
       throw new ConflictException({ code: 'WRONG_STATUS', status: doc.status });
     }

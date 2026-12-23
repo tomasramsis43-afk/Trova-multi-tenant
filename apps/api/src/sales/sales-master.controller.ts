@@ -18,6 +18,7 @@ import {
 import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { SessionGuard } from '../auth/session.guard.js';
+import { AuthzService } from '../authz/authz.service.js';
 import { BranchShared } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
@@ -202,6 +203,7 @@ export class SalesMasterController {
 
   @Get('customers')
   @RequirePermission('sales.customers.view')
+  @BranchShared()
   async customers(
     @Req() req: AuthzRequest,
     @Query(new ZodPipe(CustomersQuery)) q: z.infer<typeof CustomersQuery>,
@@ -224,7 +226,16 @@ export class SalesMasterController {
         skip: q.offset,
       }),
     );
-    return rows.map((r) => ({ ...r, creditLimit: r.creditLimit?.toFixed() ?? null }));
+    // The credit limit is a company matter: not told to someone who reads for a branch only.
+    const whole = AuthzService.allows(req.grants!, 'sales.customers.view');
+    // Nor their email and identity number, which no sales document shows. Whoever edits
+    // customers gets them, so that saving the form does not clear them.
+    const personal = whole || AuthzService.allows(req.grants!, 'sales.customers.manage');
+    return rows.map((r) => ({
+      ...r,
+      ...(personal ? {} : { email: null, idScheme: null, idNumber: null }),
+      creditLimit: whole ? (r.creditLimit?.toFixed() ?? null) : null,
+    }));
   }
 
   @Post('customers')

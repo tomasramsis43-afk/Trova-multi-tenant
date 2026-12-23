@@ -104,7 +104,7 @@ export default function InvoicePage() {
   if (!doc.data) return doc.error ? <Alert tone="bad" title={doc.error} /> : <Loading />;
   const { invoice, notes, open, fxOpen, journey } = doc.data;
   const today = localToday();
-  const isDebit = Boolean(invoice.correctsInvoiceId);
+  const isDebit = invoice.isDebitNote ?? Boolean(invoice.correctsInvoiceId);
   const paper = isDebit
     ? printed(invoice.eInvoice, 'debit-note', 'إشعار مدين') // i18n-ignore
     : printed(invoice.eInvoice, 'invoice', 'فاتورة مبيعات'); // i18n-ignore
@@ -131,7 +131,7 @@ export default function InvoicePage() {
   // Not on an older server, nor where the Egyptian document for it is not built.
   const canDebit =
     invoice.status === 'posted' &&
-    invoice.correctsInvoiceId === null &&
+    !isDebit &&
     !foreign &&
     !(access.company.countryCode === 'EG' && access.eInvoicing === 'test') &&
     can(access, 'sales.invoices.create');
@@ -202,7 +202,7 @@ export default function InvoicePage() {
               {late ? <b className="t-inv-late">{dueWords(invoice.dueDate, today)}</b> : null}
             </div>
           </div>
-          {isDebit ? (
+          {invoice.correctsInvoiceId ? (
             <p className="t-muted">
               {tr('على الفاتورة')}{' '}
               <Link href={`/sales/invoices/${invoice.correctsInvoiceId}`}>
@@ -224,10 +224,12 @@ export default function InvoicePage() {
             memo={
               isDebit
                 ? [
-                    tr('إشعار مدين على الفاتورة {number}: {reason}', {
-                      number: invoice.correctsNumber ?? '',
-                      reason: invoice.correctionReason ?? '',
-                    }),
+                    invoice.correctsNumber
+                      ? tr('إشعار مدين على الفاتورة {number}: {reason}', {
+                          number: invoice.correctsNumber,
+                          reason: invoice.correctionReason ?? '',
+                        })
+                      : tr('إشعار مدين: {reason}', { reason: invoice.correctionReason ?? '' }),
                     invoice.memo,
                   ]
                     .filter(Boolean)
@@ -237,7 +239,9 @@ export default function InvoicePage() {
             printMemo={
               isDebit
                 ? [
-                    `إشعار مدين على الفاتورة ${invoice.correctsNumber}: ${invoice.correctionReason}`, // i18n-ignore
+                    invoice.correctsNumber
+                      ? `إشعار مدين على الفاتورة ${invoice.correctsNumber}: ${invoice.correctionReason}` // i18n-ignore
+                      : `إشعار مدين: ${invoice.correctionReason}`, // i18n-ignore
                     invoice.memo,
                   ]
                     .filter(Boolean)

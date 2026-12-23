@@ -25,6 +25,8 @@ export interface AccessView {
   mfaSetupRequired: boolean;
   /** Company-wide permissions, plus any permission held for at least one branch. */
   permissions: string[];
+  /** Those of them held for branches only: what has no branch can at most be read. */
+  branchOnly: string[];
   modules: string[];
   subscription: { status: EffectiveStatus; writable: boolean; trialEndsAt: Date | null };
   /** Saudi and Egyptian companies: whether invoices go to the tax authority, or only to its test side. */
@@ -84,6 +86,7 @@ export class AccessController {
           support: Boolean(grants.support),
           mfaSetupRequired: grants.isOwner && !user.mfaEnabledAt,
           permissions: [...permissions].sort(),
+          branchOnly: [...grants.byBranch.keys()].filter((k) => !grants.tenantWide.has(k)).sort(),
           modules: modules.map((m) => m.moduleKey),
           subscription: {
             status,

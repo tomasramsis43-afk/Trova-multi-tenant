@@ -470,6 +470,15 @@ describe('recurring documents', () => {
     await get(seller.s, `${url}/${theirs}`).expect(404);
     await send(seller.s, 'post', `${url}/${theirs}/generate`, { dueDate: FUTURE }).expect(404);
     await send(seller.s, 'put', `${url}/${theirs}`, here.template(FUTURE)).expect(404);
+    await send(seller.s, 'post', `${url}/${theirs}/skip`, { dueDate: FUTURE }).expect(404);
+    await send(seller.s, 'post', `${url}/${theirs}/pause`).expect(404);
+    await send(seller.s, 'post', `${url}/${theirs}/resume`).expect(404);
+    await send(seller.s, 'delete', `${url}/${theirs}`).expect(404);
+    const invoice = await c.made('/v1/sales/invoices', {
+      ...there.template(FUTURE).payload,
+      date: '2026-12-01',
+    });
+    await get(seller.s, `${url}/source/${invoice}`).expect(404);
   });
 
   it('keeps companies apart', async () => {

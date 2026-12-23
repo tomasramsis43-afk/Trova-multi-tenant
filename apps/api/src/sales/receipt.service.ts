@@ -1,11 +1,13 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { TenantTx } from '@trova/db';
+import { Prisma, type TenantTx } from '@trova/db';
 import { add, compare, roundToCurrency, sub } from '@trova/money';
+import { MONEY_ACCOUNT } from '../accounting/cash-reports.js';
 import {
   isSupportedCurrency,
   realizedAccount,
@@ -14,6 +16,7 @@ import {
 } from '../accounting/fx.js';
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { reversalLines } from '../accounting/reversal-lines.js';
+import { branchWhere, inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { writeAudit } from '../common/audit.js';
 import type { StockCtx } from '../inventory/stock.service.js';
 import { controlAccount, nextSalesNumber } from './posting.js';
@@ -74,6 +77,45 @@ function sameMoney(
   );
 }
 
+/**
+ * The accounts a receipt may put money into, for the form and for saving. A branch user gets cash
+ * and bank accounts only, and none that is the till of a device in a branch outside the scope,
+ * except the company's main cash account (1101), which branches share.
+ */
+export async function receivingAccounts(tx: TenantTx, scope: BranchScope, id?: string) {
+  let reach: string[] | null = null;
+  if (scope.kind === 'branches') {
+    const rows = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
+      SELECT a.id FROM accounts a
+       WHERE ${MONEY_ACCOUNT}
+         AND (a.code = '1101' OR NOT EXISTS (
+               SELECT 1 FROM pos_devices d
+                WHERE d.cash_account_id = a.id
+                  AND d.branch_id <> ALL (${[...scope.ids]}::uuid[])))`);
+    reach = rows.map((r) => r.id);
+  }
+  return tx.account.findMany({
+    where: {
+      type: 'asset',
+      isPostable: true,
+      controlKind: null,
+      AND: [reach ? { id: { in: reach } } : {}, id ? { id } : {}],
+    },
+    select: {
+      id: true,
+      code: true,
+      nameAr: true,
+      nameEn: true,
+      type: true,
+      isActive: true,
+      isPostable: true,
+      controlKind: true,
+      currency: true,
+    },
+    orderBy: { code: 'asc' },
+  });
+}
+
 /** Money received from customers, set against their invoices (ACCOUNTING_RULES section 7). */
 @Injectable()
 export class ReceiptService {
@@ -82,6 +124,7 @@ export class ReceiptService {
   async create(
     tx: TenantTx,
     ctx: StockCtx,
+    scope: BranchScope,
     input: ReceiptInput,
   ): Promise<{ id: string; number: string }> {
     // Receipts and credit limit checks for one customer queue up on the customer row.
@@ -95,6 +138,7 @@ export class ReceiptService {
         amount: true,
         currency: true,
         fxAmount: true,
+        branchId: true,
       },
     });
     if (earlier) {
@@ -103,7 +147,12 @@ export class ReceiptService {
         currency: earlier.currency,
         fxAmount: earlier.fxAmount?.toFixed(),
       };
-      if (earlier.customerId !== input.customerId || !sameMoney(kept, input)) {
+      // A receipt of a branch outside the scope is not handed back.
+      if (
+        earlier.customerId !== input.customerId ||
+        !sameMoney(kept, input) ||
+        !inBranchScope(scope, earlier.branchId)
+      ) {
         throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
       }
       return { id: earlier.id, number: earlier.number };
@@ -152,19 +201,11 @@ export class ReceiptService {
       where: { id: input.branchId },
       select: { code: true, isActive: true },
     });
-    if (!branch?.isActive) throw new BadRequestException({ code: 'BRANCH_NOT_FOUND' });
-    const account = await tx.account.findUnique({
-      where: { id: input.accountId },
-      select: { type: true, isActive: true, isPostable: true, controlKind: true, currency: true },
-    });
-    if (
-      !account?.isActive ||
-      !account.isPostable ||
-      account.controlKind ||
-      account.type !== 'asset'
-    ) {
-      throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
+    if (!branch?.isActive || !inBranchScope(scope, input.branchId)) {
+      throw new BadRequestException({ code: 'BRANCH_NOT_FOUND' });
     }
+    const [account] = await receivingAccounts(tx, scope, input.accountId);
+    if (!account?.isActive) throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
     // Money in another currency is not booked yet: refused here, not as an unbalanced entry.
     if (account.currency && account.currency !== tenant.baseCurrency) {
       throw new BadRequestException({ code: 'ACCOUNT_CURRENCY_UNSUPPORTED' });
@@ -176,7 +217,7 @@ export class ReceiptService {
       await tx.$executeRaw`SELECT 1 FROM sales_invoices WHERE id = ${id}::uuid FOR UPDATE`;
     }
     const open = new Map(
-      (await this.openInvoices(tx, input.customerId, ids)).map((i) => [i.id, i]),
+      (await this.openInvoices(tx, scope, input.customerId, ids)).map((i) => [i.id, i]),
     );
     const invoices = input.allocations.map((a) => {
       const inv = open.get(a.invoiceId);
@@ -339,9 +380,19 @@ export class ReceiptService {
    * Posted invoices with something left to pay: total, less credit notes, less receipts. A
    * foreign invoice is open while any of its currency is, whatever base value is left on it.
    */
-  async openInvoices(tx: TenantTx, customerId: string, only?: string[]): Promise<OpenInvoice[]> {
+  async openInvoices(
+    tx: TenantTx,
+    scope: BranchScope,
+    customerId: string,
+    only?: string[],
+  ): Promise<OpenInvoice[]> {
     const invoices = await tx.salesInvoice.findMany({
-      where: { customerId, status: 'posted', ...(only ? { id: { in: only } } : {}) },
+      where: {
+        customerId,
+        status: 'posted',
+        ...(only ? { id: { in: only } } : {}),
+        ...branchWhere(scope),
+      },
       select: {
         id: true,
         number: true,
@@ -401,10 +452,11 @@ export class ReceiptService {
   async allocate(
     tx: TenantTx,
     ctx: StockCtx,
+    scope: BranchScope,
     id: string,
     allocations: { invoiceId: string; amount: string }[],
   ): Promise<void> {
-    const r = await this.lockLive(tx, id);
+    const r = await this.lockLive(tx, scope, id);
     // A foreign receipt is fully set against its invoices: its cash is not their base value.
     if (r.currency) throw new ConflictException({ code: 'FX_ALLOCATE_UNSUPPORTED' });
     const used = add('0', ...r.allocations.map((a) => a.amount.toFixed()));
@@ -420,7 +472,9 @@ export class ReceiptService {
     for (const invoiceId of [...ids].sort()) {
       await tx.$executeRaw`SELECT 1 FROM sales_invoices WHERE id = ${invoiceId}::uuid FOR UPDATE`;
     }
-    const open = new Map((await this.openInvoices(tx, r.customerId, ids)).map((i) => [i.id, i]));
+    const open = new Map(
+      (await this.openInvoices(tx, scope, r.customerId, ids)).map((i) => [i.id, i]),
+    );
     for (const a of allocations) {
       const inv = open.get(a.invoiceId);
       if (!inv) {
@@ -452,10 +506,21 @@ export class ReceiptService {
   async reverse(
     tx: TenantTx,
     ctx: StockCtx,
+    scope: BranchScope,
     id: string,
     input: { date: Date; reason: string },
   ): Promise<void> {
-    const r = await this.lockLive(tx, id);
+    const r = await this.lockLive(tx, scope, id);
+    // Reversing reopens every invoice on the receipt, so all of them must be within reach.
+    if (scope.kind === 'branches') {
+      const beyond = await tx.salesInvoice.count({
+        where: {
+          id: { in: r.allocations.map((a) => a.invoiceId) },
+          branchId: { notIn: [...scope.ids] },
+        },
+      });
+      if (beyond) throw new ForbiddenException({ code: 'RECEIPT_HAS_OTHER_BRANCH' });
+    }
     if (input.date < r.date) throw new BadRequestException({ code: 'REVERSAL_BEFORE_RECEIPT' });
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: input.date,
@@ -486,12 +551,14 @@ export class ReceiptService {
   }
 
   /** Locks the customer (receipts have no UPDATE right to lock them) and returns a live receipt. */
-  private async lockLive(tx: TenantTx, id: string) {
+  private async lockLive(tx: TenantTx, scope: BranchScope, id: string) {
     const first = await tx.salesReceipt.findUnique({
       where: { id },
-      select: { customerId: true },
+      select: { customerId: true, branchId: true },
     });
-    if (!first) throw new NotFoundException({ code: 'RECEIPT_NOT_FOUND' });
+    if (!first || !inBranchScope(scope, first.branchId)) {
+      throw new NotFoundException({ code: 'RECEIPT_NOT_FOUND' });
+    }
     await tx.$executeRaw`SELECT 1 FROM customers WHERE id = ${first.customerId}::uuid FOR UPDATE`;
     const r = await tx.salesReceipt.findUniqueOrThrow({
       where: { id },

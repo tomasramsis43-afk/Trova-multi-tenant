@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/api';
 import { useSession } from '../../lib/session';
+import type { Account, BranchView } from '../../lib/types';
 import type { EInvoice, EtaInvoice } from '../e-invoicing/data';
 import type { ProjectRef } from '../projects/data';
 import { salesMessage } from './common';
@@ -127,6 +128,8 @@ export interface Invoice {
   projectId?: string | null;
   project?: ProjectRef | null;
   /** Set on a debit note. All four are missing on a server not redeployed yet. */
+  /** Set on a debit note even when its original is out of reach and so not named. */
+  isDebitNote?: boolean;
   correctsInvoiceId?: string | null;
   correctsNumber?: string | null;
   correctionReason?: string | null;
@@ -201,10 +204,13 @@ export interface ReceiptRow {
 
 export interface Receipt extends ReceiptRow {
   branchId: string;
+  /** Missing on a server that has not been redeployed yet. */
+  account?: { code: string; nameAr: string; nameEn: string } | null;
   accountId: string;
   reference: string | null;
   memo: string | null;
-  allocations: { invoiceId: string; amount: string; fxAmount?: string | null }[];
+  /** No invoice id: it is in a branch the reader has no access to. */
+  allocations: { invoiceId: string | null; amount: string; fxAmount?: string | null }[];
   reversal: { date: string; reason: string } | null;
 }
 
@@ -219,6 +225,23 @@ export interface OpenInvoice {
   currency?: string;
   fxOpen?: string;
   fxRate?: string;
+}
+
+/** The branches and accounts a receipt picks from, for users without those screens too. */
+export async function receiptOptions(): Promise<{ branches: BranchView[]; accounts: Account[] }> {
+  try {
+    const found = await api<{ branches: BranchView[]; accounts: Account[] }>(
+      '/v1/sales/receipts/options',
+    );
+    if (Array.isArray(found.accounts) && Array.isArray(found.branches)) return found;
+  } catch {
+    // A server that has not been redeployed yet: the two lists it is made of.
+  }
+  const [branches, accounts] = await Promise.all([
+    api<BranchView[]>('/v1/branches'),
+    api<Account[]>('/v1/accounting/accounts'),
+  ]);
+  return { branches, accounts };
 }
 
 export const CUSTOMERS = '/v1/sales/customers';

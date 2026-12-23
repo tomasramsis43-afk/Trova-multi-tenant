@@ -1,4 +1,5 @@
 import { SetMetadata } from '@nestjs/common';
+import type { Grants } from './authz.service.js';
 
 // Branch-scoped roles (FR-CORE-07, docs/AUTHORIZATION.md section 7). Closed by default: a
 // permission held only for a branch opens nothing unless the route opts in below.
@@ -29,4 +30,10 @@ export function branchWhere(s: BranchScope): { branchId?: { in: string[] } } {
 
 export function inBranchScope(s: BranchScope, branchId: string): boolean {
   return s.kind === 'company' || s.ids.has(branchId);
+}
+
+/** For a route that also reads something guarded by a second permission. Nowhere: an empty set. */
+export function scopeFor(grants: Grants, key: string): BranchScope {
+  if (grants.tenantWide.has(key)) return COMPANY_SCOPE;
+  return { kind: 'branches', ids: grants.byBranch.get(key) ?? new Set() };
 }
