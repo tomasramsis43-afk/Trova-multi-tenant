@@ -8,6 +8,7 @@ import {
   navGroups,
   groupOfPath,
   normalize,
+  noticeHref,
   safeNext,
   SCREENS,
   searchScreens,
@@ -169,6 +170,9 @@ describe('navigation', () => {
     expect(safeNext('//evil.example')).toBe('/');
     expect(safeNext('/\\evil.example')).toBe('/');
     expect(safeNext(null)).toBe('/');
+    expect(noticeHref('/approvals/0190a000-0000-7000-8000-000000000001')).toBe('/approvals');
+    expect(noticeHref('/approvals/delegations')).toBe('/approvals/delegations');
+    expect(noticeHref('//evil.example')).toBe('/');
   });
 });
 

@@ -7,7 +7,7 @@ import { Alert, Empty, Loading } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { messageFor } from '../../../lib/errors';
 import { formatDateTime } from '../../../lib/format';
-import { safeNext } from '../../../lib/nav';
+import { noticeHref } from '../../../lib/nav';
 import { useSession } from '../../../lib/session';
 import type { NotificationItem } from '../../../lib/types';
 
@@ -122,7 +122,7 @@ export default function NotificationsPage() {
                   {n.link ? (
                     <Link
                       className="t-btn t-btn-ghost t-btn-sm"
-                      href={safeNext(n.link)}
+                      href={noticeHref(n.link)}
                       onClick={() => !n.readAt && void markRead(n.id)}
                     >
                       فتح
