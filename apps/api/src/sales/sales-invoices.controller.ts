@@ -30,6 +30,13 @@ import { PrismaService } from '../database/prisma.service.js';
 import { eInvoiceOf } from '../e-invoicing/queue.js';
 import { projectRef, requireProjectAccess } from '../projects/project-link.js';
 import { withPack } from '../inventory/pack.js';
+import {
+  customerNames,
+  invoiceIdsInView,
+  invoiceJourney,
+  invoiceSummary,
+  openAmounts,
+} from './invoice-overview.js';
 import { SalesLineBody } from './line-body.js';
 import { SalesInvoiceService, type InvoiceInput } from './sales-invoice.service.js';
 
@@ -49,13 +56,21 @@ const CreateBody = InvoiceBody.extend({
     .optional(),
 });
 
-const ListQuery = z.strictObject({
-  status: z.enum(['draft', 'pending_approval', 'posted', 'rejected']).optional(),
-  customerId: z.string().uuid().optional(),
-  ...searchFields,
-  limit: z.coerce.number().int().min(1).max(200).default(50),
-  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
-});
+const ListQuery = z
+  .strictObject({
+    status: z.enum(['draft', 'pending_approval', 'posted', 'rejected']).optional(),
+    view: z.enum(['unpaid', 'overdue', 'paid']).optional(),
+    /** The user's today, which `view` is judged against. */
+    date: DateOnly.optional(),
+    customerId: z.string().uuid().optional(),
+    ...searchFields,
+    limit: z.coerce.number().int().min(1).max(200).default(50),
+    offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
+  })
+  .refine((q) => !q.view || q.date, { path: ['date'] })
+  .refine((q) => !q.view || !q.status, { path: ['status'] });
+
+const SummaryQuery = z.strictObject({ date: DateOnly });
 
 @Controller('sales/invoices')
 @UseGuards(SessionGuard, PermissionGuard)
@@ -86,14 +101,20 @@ export class SalesInvoicesController {
     @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>,
   ) {
     const scope = branchScope(req);
-    const rows = await this.inTenant(req, (tx) =>
-      tx.salesInvoice.findMany({
-        where: {
-          ...(q.status ? { status: q.status } : {}),
-          ...(q.customerId ? { customerId: q.customerId } : {}),
-          ...searchWhere(q),
-          ...branchWhere(scope),
-        },
+    const { view, date } = q;
+    // Refuses a day that does not exist before it reaches the database.
+    if (date) toDate(date);
+    return this.inTenant(req, async (tx) => {
+      const ids = view ? await invoiceIdsInView(tx, scope, { ...q, view, date: date! }) : undefined;
+      const rows = await tx.salesInvoice.findMany({
+        where: ids
+          ? { id: { in: ids }, ...branchWhere(scope) }
+          : {
+              ...(q.status ? { status: q.status } : {}),
+              ...(q.customerId ? { customerId: q.customerId } : {}),
+              ...searchWhere(q),
+              ...branchWhere(scope),
+            },
         select: {
           id: true,
           number: true,
@@ -103,17 +124,56 @@ export class SalesInvoicesController {
           customerId: true,
           total: true,
         },
-        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
-        take: q.limit,
-        skip: q.offset,
-      }),
+        // A view is already cut to its page, and put in its own order below.
+        ...(ids
+          ? {}
+          : {
+              orderBy: [{ date: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+              take: q.limit,
+              skip: q.offset,
+            }),
+      });
+      if (ids) rows.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+      const open = await openAmounts(
+        tx,
+        rows.map((r) => r.id),
+      );
+      const names = await customerNames(
+        tx,
+        rows.map((r) => r.customerId),
+      );
+      return rows.map((r) => ({
+        ...r,
+        date: fmt(r.date),
+        dueDate: fmt(r.dueDate),
+        total: r.total.toFixed(),
+        customerName: names.get(r.customerId)!,
+        open: open.get(r.id) ?? null,
+      }));
+    });
+  }
+
+  // Before `:id`, which would otherwise take the word for an invoice.
+  @Get('summary')
+  @RequirePermission('sales.invoices.view')
+  @BranchScoped()
+  async summary(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(SummaryQuery)) q: z.infer<typeof SummaryQuery>,
+  ) {
+    toDate(q.date);
+    return this.inTenant(req, (tx) => invoiceSummary(tx, branchScope(req), q.date));
+  }
+
+  @Get(':id/journey')
+  @RequirePermission('sales.invoices.view')
+  @BranchScoped()
+  async journey(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const d = await this.inTenant(req, (tx) =>
+      invoiceJourney(tx, branchScope(req), req.grants!, id),
     );
-    return rows.map((r) => ({
-      ...r,
-      date: fmt(r.date),
-      dueDate: fmt(r.dueDate),
-      total: r.total.toFixed(),
-    }));
+    if (!d) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
+    return d;
   }
 
   @Get(':id')
