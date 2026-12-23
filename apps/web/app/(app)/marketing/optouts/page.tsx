@@ -72,7 +72,7 @@ export default function OptoutsPage() {
       ) : (
         <section className="t-panel">
           {list.data.length ? (
-            <div className="t-scroll">
+            <div className="t-tablewrap">
               <table className="t-table">
                 <thead>
                   <tr>

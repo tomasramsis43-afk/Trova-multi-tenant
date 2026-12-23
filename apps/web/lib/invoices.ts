@@ -157,7 +157,8 @@ export function journeySteps(
       short,
       state: 'done',
       note: day(doc.date),
-      href: opens.orders ? `/sales/orders/${doc.id}` : null,
+      // The order page reads quotes and orders from different places.
+      href: opens.orders ? `/sales/orders/${doc.id}?kind=${key}` : null,
     });
   };
   source('quote', 'عرض سعر', 'عرض');

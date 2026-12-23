@@ -37,6 +37,11 @@
   box-shadow: 0 0 0 1px var(--border-strong);
   cursor: pointer;
 }
+/* Inside a checkbox row the row's 18px would shrink the swatch. */
+.t-check input.web-color {
+  width: 56px;
+  height: 44px;
+}
 .t-app .web-swatch[aria-pressed='true'] {
   box-shadow: 0 0 0 3px var(--text);
 }

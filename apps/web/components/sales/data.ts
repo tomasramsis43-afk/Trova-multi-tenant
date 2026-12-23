@@ -221,5 +221,17 @@ export function useSearchList<T extends { id: string }>(path: string) {
   return { rows: [...rows.values()], byId: rows, ready, error, search };
 }
 
+/** One customer by id: the server has no such read, so its pages are walked. */
+export async function findCustomer(id: string): Promise<Customer | null> {
+  for (let offset = 0; offset < 10_000; offset += 200) {
+    const rows = await api<Customer[]>(
+      `${CUSTOMERS}?limit=200${offset ? `&offset=${offset}` : ''}`,
+    );
+    const found = rows.find((c) => c.id === id);
+    if (found || rows.length < 200) return found ?? null;
+  }
+  return null;
+}
+
 export const customerLabel = (c: Customer | undefined) => (c ? `${c.code} ${c.nameAr}` : '—');
 export const itemLabel = (i: Item | undefined) => (i ? `${i.sku} ${i.nameAr}` : '—');

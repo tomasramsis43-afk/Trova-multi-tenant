@@ -133,7 +133,9 @@ describe('the journey', () => {
     expect(steps({}).at(-1)!.note).toBe('كان موعده 16 ديسمبر');
   });
   it('links a document only for one who may open it', () => {
-    expect(steps({})[0]!.href).toBe('/sales/orders/q1');
+    expect(steps({})[0]!.href).toBe('/sales/orders/q1?kind=quote');
+    const order = { id: 'o1', number: 'SO-1', date: '2026-12-05' };
+    expect(steps({ order })[1]!.href).toBe('/sales/orders/o1?kind=order');
     expect(steps({}, {}, { orders: false, receipts: false })[0]!.href).toBeNull();
   });
   it('counts receipts while collecting, and finishes when nothing is open', () => {

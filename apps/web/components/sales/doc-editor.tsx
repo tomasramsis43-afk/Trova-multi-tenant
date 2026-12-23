@@ -19,6 +19,7 @@ import { fieldGrid, latin, Messages, qtyText, salesMessage, useAction, useMoney 
 import {
   CUSTOMERS,
   customerLabel,
+  findCustomer,
   itemLabel,
   ITEMS,
   PRICE_LISTS,
@@ -109,6 +110,7 @@ export function DocEditor({
   leadId = null,
   newProjectId = null,
   correctsId = null,
+  newCustomerId = '',
 }: {
   kind: DocKind;
   editId: string | null;
@@ -118,6 +120,8 @@ export function DocEditor({
   newProjectId?: string | null;
   /** The posted invoice a new debit note adds to. */
   correctsId?: string | null;
+  /** ?customer= on a new document, already checked to be an id. */
+  newCustomerId?: string;
 }) {
   const { access } = useSession();
   const router = useRouter();
@@ -244,6 +248,22 @@ export function DocEditor({
       stop = true;
     };
   }, [editId, leadId, correctsId, meta.api, searchCustomers]);
+
+  // As if picked in the list. An id that is nobody's, or a stopped customer's, is ignored.
+  useEffect(() => {
+    if (!newCustomerId) return;
+    let stop = false;
+    findCustomer(newCustomerId)
+      .then(async (c) => {
+        if (stop || !c?.isActive) return;
+        await searchCustomers(c.code);
+        if (!stop) setCustomerId((picked) => picked || c.id);
+      })
+      .catch(() => undefined);
+    return () => {
+      stop = true;
+    };
+  }, [newCustomerId, searchCustomers]);
 
   const rateOf = (id: string) => taxes?.find((t) => t.id === id)?.rate;
   const update = (key: number, patch: Partial<Line>) =>

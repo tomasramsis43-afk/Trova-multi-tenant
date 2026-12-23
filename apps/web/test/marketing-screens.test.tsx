@@ -86,6 +86,13 @@ const called = (method: string, path: string) =>
   calls.find((c) => c.method === method && c.path === path);
 
 describe('campaigns', () => {
+  it('scrolls a wide list inside its panel, not the whole phone screen', async () => {
+    replies[`GET ${M}/campaigns`] = ok({ email: { limit: 20, left: 20 }, campaigns: [CAMPAIGN] });
+    mount(<CampaignsPage />);
+    const table = await screen.findByRole('table');
+    expect(table.parentElement!.className).toBe('t-tablewrap');
+  });
+
   it('creates one and counts who it reaches', async () => {
     replies[`GET ${M}/campaigns`] = ok({ email: { limit: 20, left: 20 }, campaigns: [] });
     replies[`POST ${M}/audience`] = ok({ count: 3, noAddress: 1, optedOut: 0, duplicates: 0 });

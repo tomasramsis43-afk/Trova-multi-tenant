@@ -675,7 +675,7 @@ export const SCREENS: readonly Screen[] = [
     group: 'accounting',
     anyOf: ['accounting.reports.view'],
     module: 'accounting',
-    keywords: ['ميزان المراجعة', 'دفتر الأستاذ', 'قائمة الدخل', 'الميزانية', 'reports'],
+    keywords: ['ميزان المراجعة', 'دفتر الأستاذ', 'قائمة الدخل', 'الميزانية', 'كشف حساب', 'reports'],
   },
   {
     id: 'approvals',
