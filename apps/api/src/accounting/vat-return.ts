@@ -60,6 +60,18 @@ export async function vatReturn(tx: TenantTx, from: Date, to: Date, currency: st
         JOIN purchase_invoice_lines l ON l.invoice_id = n.invoice_id AND l.line_no = r.invoice_line_no
         JOIN tax_codes c ON c.id = l.tax_code_id
        WHERE n.status = 'posted' AND n.date BETWEEN ${from}::date AND ${to}::date
+      UNION ALL
+      SELECT c.category, x.tax_rate, x.net, x.tax
+        FROM expense_vouchers x
+        JOIN journal_entries e ON e.id = x.entry_id
+        JOIN tax_codes c ON c.id = x.tax_code_id
+       WHERE e.status IN ('posted', 'reversed') AND e.date BETWEEN ${from}::date AND ${to}::date
+      UNION ALL
+      SELECT c.category, x.tax_rate, -x.net, -x.tax
+        FROM expense_vouchers x
+        JOIN journal_entries e ON e.reversal_of_id = x.entry_id
+        JOIN tax_codes c ON c.id = x.tax_code_id
+       WHERE e.status IN ('posted', 'reversed') AND e.date BETWEEN ${from}::date AND ${to}::date
     ) x GROUP BY category, rate ORDER BY category, rate`;
   // Output tax sits as a credit, input tax as a debit. A reversal counts as what it reverses.
   const moved = await tx.$queryRaw<{ kind: string; asset: boolean; net: string; v: string }[]>`

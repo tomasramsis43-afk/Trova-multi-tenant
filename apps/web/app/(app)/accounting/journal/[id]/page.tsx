@@ -122,7 +122,7 @@ export default function JournalEntryPage() {
           <span className={`t-badge ${st.tone}`}>{st.text}</span>
           {entry.status === 'draft' && manual && can(access, 'accounting.journal.create') ? (
             <>
-              {opening ? null : (
+              {opening || entry.expense ? null : (
                 <Link
                   className="t-btn t-btn-secondary"
                   href={`/accounting/journal/new?draft=${entry.id}`}

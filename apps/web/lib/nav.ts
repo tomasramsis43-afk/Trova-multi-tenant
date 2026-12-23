@@ -634,6 +634,15 @@ export const SCREENS: readonly Screen[] = [
     create: true,
   },
   {
+    id: 'expenses',
+    title: 'سندات المصروفات',
+    href: '/accounting/expenses',
+    group: 'accounting',
+    anyOf: ['accounting.journal.view'],
+    module: 'accounting',
+    keywords: ['سند صرف', 'مصروف', 'expense voucher'],
+  },
+  {
     id: 'periods',
     title: 'السنوات والفترات',
     href: '/accounting/periods',

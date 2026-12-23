@@ -469,6 +469,52 @@ describe('credit notes', () => {
   });
 });
 
+describe('expense vouchers', () => {
+  it('pays an expense once, counts its tax, and takes it back when reversed', async () => {
+    const c = await setup();
+    const options = (await get(c.s, '/v1/accounting/expense-vouchers/options').expect(200))
+      .body as {
+      accounts: { id: string; type: string }[];
+      taxCodes: { id: string; rate: string }[];
+      branches: { id: string }[];
+    };
+    const expense = options.accounts.find((a) => a.type === 'expense')!.id;
+    const body = {
+      requestId: crypto.randomUUID(),
+      date: '2027-01-20',
+      branchId: options.branches[0]!.id,
+      payee: 'شركة الكهرباء',
+      expenseAccountId: expense,
+      cashAccountId: c.acc['1101'],
+      total: '115',
+      taxCodeId: options.taxCodes.find((t) => t.rate === '15')!.id,
+    };
+    const pay = (extra: object = {}) =>
+      send(c.s, 'post', '/v1/accounting/expense-vouchers', { ...body, ...extra });
+    const first = (await pay().expect(201)).body;
+    expect((await pay().expect(201)).body).toEqual(first);
+    expect((await pay({ requestId: crypto.randomUUID(), total: '0' })).status).toBe(400);
+    expect(
+      (await pay({ requestId: crypto.randomUUID(), expenseAccountId: c.acc['1101'] })).body.code,
+    ).toBe('ACCOUNT_INVALID');
+
+    const list = async () =>
+      (await get(c.s, '/v1/accounting/expense-vouchers').expect(200)).body as object[];
+    expect(await list()).toMatchObject([
+      { number: first.number, net: '100', tax: '15', total: '115', status: 'posted' },
+    ]);
+    const vat = async () =>
+      (await get(c.s, '/v1/accounting/reports/vat?from=2027-01-01&to=2027-01-31').expect(200)).body;
+    expect((await vat()).purchases).toMatchObject({ net: '100.00', tax: '15.00', other: '0.00' });
+
+    await send(c.s, 'post', `/v1/accounting/journal/${first.entryId}/reverse`, {
+      date: '2027-01-21',
+    }).expect(201);
+    expect((await vat()).purchases).toMatchObject({ net: '0.00', tax: '0.00', other: '0.00' });
+    expect(await list()).toMatchObject([{ status: 'reversed' }]);
+  });
+});
+
 describe('receipts', () => {
   async function owing() {
     const c = await setup();

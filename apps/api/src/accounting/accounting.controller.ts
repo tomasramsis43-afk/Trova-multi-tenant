@@ -463,6 +463,7 @@ export class AccountingController {
           memo: true,
           reversalOfId: true,
           postedAt: true,
+          expense: { select: { payee: true } },
           lines: {
             select: {
               lineNo: true,

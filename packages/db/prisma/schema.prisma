@@ -755,6 +755,7 @@ model JournalEntry {
   closesYears FiscalYear[]   @relation("YearClose")
   reversals   JournalEntry[] @relation("Reversal")
   stockAdjustments StockAdjustment[]
+  expense     ExpenseVoucher?
   branch      Branch         @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "journal_entries_branch_fkey")
 
   @@unique([tenantId, id])
@@ -762,6 +763,22 @@ model JournalEntry {
   @@unique([tenantId, idempotencyKey])
   @@index([tenantId, date])
   @@map("journal_entries")
+}
+
+/// A payment voucher for an expense with no supplier; its number and date are the entry's.
+model ExpenseVoucher {
+  tenantId  String       @map("tenant_id") @db.Uuid
+  entryId   String       @map("entry_id") @db.Uuid
+  payee     String
+  taxCodeId String?      @map("tax_code_id") @db.Uuid
+  taxRate   Decimal      @default(0) @map("tax_rate") @db.Decimal(6, 3)
+  net       Decimal      @db.Decimal(20, 6)
+  tax       Decimal      @default(0) @db.Decimal(20, 6)
+  entry     JournalEntry @relation(fields: [tenantId, entryId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "expense_vouchers_entry_fkey")
+  taxCode   TaxCode?     @relation(fields: [tenantId, taxCodeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "expense_vouchers_tax_fkey")
+
+  @@id([tenantId, entryId])
+  @@map("expense_vouchers")
 }
 
 model JournalLine {
@@ -1218,6 +1235,7 @@ model TaxCode {
   etaSubtype    String? @map("eta_subtype")
   isActive Boolean @default(true) @map("is_active")
   items    Item[]
+  expenses ExpenseVoucher[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
