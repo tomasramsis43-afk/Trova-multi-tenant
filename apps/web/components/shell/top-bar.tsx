@@ -5,9 +5,11 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useDensity, useTheme } from '../../app/theme-toggle';
 import { messageFor } from '../../lib/errors';
+import { isEn } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
 import { Icon } from '../icon';
 import { Logo } from '../logo';
+import { LanguageSwitch } from './language-switch';
 import { SectionsNav } from './sections-nav';
 
 /** Closes a popover on Escape or a click outside it. */
@@ -145,7 +147,11 @@ export function TopBar({ unread }: { unread: number }) {
           </button>
           {userOpen ? (
             <div className="t-menu" role="menu">
-              <span className="t-menu-label" dir="ltr" style={{ textAlign: 'end' }}>
+              <span
+                className="t-menu-label"
+                dir="ltr"
+                style={{ textAlign: isEn() ? 'start' : 'end' }}
+              >
                 {me.user.email}
               </span>
               <Link role="menuitem" className="t-menu-item" href="/account/security">
@@ -187,6 +193,7 @@ export function TopBar({ unread }: { unread: number }) {
                   </span>
                 ) : null}
               </button>
+              <LanguageSwitch />
               <span className="t-menu-sep" />
               <button
                 type="button"

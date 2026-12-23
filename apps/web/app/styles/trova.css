@@ -1690,6 +1690,9 @@ html:has(.t-cmdzone) {
   font-weight: 700;
   text-align: right;
 }
+html[dir='ltr'] .t-figures dd {
+  text-align: left;
+}
 .t-shortcuts {
   display: flex;
   flex-wrap: wrap;
@@ -2350,6 +2353,10 @@ html:has(.t-cmdzone) {
 .t-app .t-inv-paper .t-table td.n.t-num {
   text-align: start;
 }
+html[dir='ltr'].t-app .t-invlist td.n.t-num,
+html[dir='ltr'].t-app .t-inv-paper .t-table td.n.t-num {
+  text-align: end;
+}
 /* A narrow window drops what the words beside it already say. */
 @media (min-width: 761px) and (max-width: 940px) {
   .t-invlist .c-rail,
@@ -2394,6 +2401,15 @@ html:has(.t-cmdzone) {
 .t-rail i.is-ahead {
   right: 50%;
   background: var(--series-1);
+}
+/* In English time runs left to right. */
+html[dir='ltr'] .t-rail i.is-late {
+  left: auto;
+  right: 50%;
+}
+html[dir='ltr'] .t-rail i.is-ahead {
+  right: auto;
+  left: 50%;
 }
 .t-rail b {
   position: absolute;
@@ -2801,6 +2817,9 @@ html:has(.t-cmdzone) {
   }
   .t-inv-paper .t-lines .c-discount:not(:empty)::after {
     content: ' خصم';
+  }
+  html[dir='ltr'] .t-inv-paper .t-lines .c-discount:not(:empty)::after {
+    content: ' off';
   }
   .t-inv-paper .t-lines .c-net {
     grid-area: net;

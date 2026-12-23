@@ -13,7 +13,7 @@ export function PrintPortal({ page, children }: { page: string; children: ReactN
   useEffect(() => setMounted(true), []);
   if (!mounted) return null;
   return createPortal(
-    <div className="print-portal">
+    <div className="print-portal" lang="ar" dir="rtl">
       <style>{`@page { ${page} }`}</style>
       {children}
     </div>,
