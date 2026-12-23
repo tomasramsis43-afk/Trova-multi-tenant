@@ -24,6 +24,7 @@ import { formatDate } from '../../../../lib/format';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
+import { DocSearch, useDocSearch } from '../../../../components/doc-search';
 
 type Kind = 'quote' | 'order';
 
@@ -34,13 +35,17 @@ function Orders() {
   const [kind, setKind] = useState<Kind>(initial);
   const [status, setStatus] = useState('');
   const customers = useSearchList<Customer>(CUSTOMERS);
+  const search = useDocSearch();
   const fetchRows = (offset = 0) => {
     const p = new URLSearchParams({ limit: '200' });
     if (status) p.set('status', status);
     if (offset) p.set('offset', String(offset));
-    return api<ListRow[]>(`${DOC_KIND[kind].api}?${p}`);
+    return api<ListRow[]>(search.url(`${DOC_KIND[kind].api}?${p}`));
   };
-  const list = useLoad(async () => ({ kind, rows: await fetchRows() }), `${kind}|${status}`);
+  const list = useLoad(
+    async () => ({ kind, rows: await fetchRows() }),
+    `${kind}|${status}|${search.key}`,
+  );
   const older = useMore(list.data?.kind === kind ? list.data.rows : null, fetchRows);
   const rows = older.rows;
 
@@ -83,6 +88,7 @@ function Orders() {
             <option value="cancelled">ملغي</option>
           </select>
         </div>
+        <DocSearch search={search} />
         {!rows ? (
           list.error ? null : (
             <Loading />

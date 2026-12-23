@@ -29,6 +29,7 @@ import { formatDate } from '../../../../lib/format';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
+import { DocSearch, useDocSearch } from '../../../../components/doc-search';
 
 type View =
   | { kind: 'list' }
@@ -56,11 +57,14 @@ function Orders() {
   });
   const [notice, setNotice] = useState<string | null>(null);
   const [status, setStatus] = useState('');
+  const search = useDocSearch();
   const fetchRows = (offset = 0) =>
     api<OrderRow[]>(
-      `/v1/purchases/orders?limit=200${status ? `&status=${status}` : ''}${offset ? `&offset=${offset}` : ''}`,
+      search.url(
+        `/v1/purchases/orders?limit=200${status ? `&status=${status}` : ''}${offset ? `&offset=${offset}` : ''}`,
+      ),
     );
-  const list = useLoad(() => fetchRows(), status);
+  const list = useLoad(() => fetchRows(), `${status}|${search.key}`);
   const older = useMore(list.data, fetchRows);
   const back = () => {
     setNotice(null);
@@ -135,6 +139,7 @@ function Orders() {
             ))}
           </select>
         </div>
+        <DocSearch search={search} />
         {!older.rows ? (
           <Pending error={list.error} retry={list.reload} />
         ) : older.rows.length === 0 ? (

@@ -1,3 +1,4 @@
+import { searchFields, searchWhere } from '../common/list-search.js';
 import {
   Body,
   Controller,
@@ -70,6 +71,7 @@ const OrderBody = z.strictObject({ quoteId: z.string().uuid(), date: DateOnly })
 
 const ListQuery = z.strictObject({
   status: z.enum(['draft', 'submitted', 'approved', 'ordered', 'rejected', 'cancelled']).optional(),
+  ...searchFields,
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
@@ -107,7 +109,7 @@ export class PurchaseRequestsController {
   ) {
     return this.inTenant(req, async (tx) => {
       const rows = await tx.purchaseRequest.findMany({
-        where: q.status ? { status: q.status } : {},
+        where: { ...(q.status ? { status: q.status } : {}), ...searchWhere(q) },
         select: {
           id: true,
           number: true,

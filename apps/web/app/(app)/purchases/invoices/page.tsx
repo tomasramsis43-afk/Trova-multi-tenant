@@ -31,6 +31,7 @@ import { formatDate } from '../../../../lib/format';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
+import { DocSearch, useDocSearch } from '../../../../components/doc-search';
 
 type View =
   | { kind: 'list' }
@@ -58,14 +59,15 @@ function Invoices() {
   const [settings, setSettings] = useState(false);
   const currency = access.company.baseCurrency;
   const suppliers = useLoad(() => api<Supplier[]>('/v1/purchases/suppliers?limit=200'));
+  const search = useDocSearch();
   const fetchRows = (offset = 0) => {
     const p = new URLSearchParams({ limit: '200' });
     if (status) p.set('status', status);
     if (supplierId) p.set('supplierId', supplierId);
     if (offset) p.set('offset', String(offset));
-    return api<InvoiceRow[]>(`/v1/purchases/invoices?${p}`);
+    return api<InvoiceRow[]>(search.url(`/v1/purchases/invoices?${p}`));
   };
-  const list = useLoad(() => fetchRows(), `${status}|${supplierId}`);
+  const list = useLoad(() => fetchRows(), `${status}|${supplierId}|${search.key}`);
   const older = useMore(list.data, fetchRows);
   const names = new Map(suppliers.data?.map((s) => [s.id, s.nameAr]));
   const back = () => {
@@ -175,6 +177,7 @@ function Invoices() {
             </select>
           </div>
         </div>
+        <DocSearch search={search} />
         {!older.rows ? (
           list.error ? (
             <Pending error={list.error} retry={list.reload} />

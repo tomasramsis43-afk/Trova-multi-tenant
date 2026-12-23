@@ -1,3 +1,4 @@
+import { searchFields, searchWhere } from '../common/list-search.js';
 import {
   BadRequestException,
   Body,
@@ -65,6 +66,7 @@ const ListQuery = z.strictObject({
     .enum(['draft', 'pending_approval', 'confirmed', 'rejected', 'cancelled', 'converted'])
     .optional(),
   customerId: z.string().uuid().optional(),
+  ...searchFields,
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
@@ -112,6 +114,7 @@ function controllerFor(path: string, kind: OrderKind): Type<unknown> {
             kind,
             ...(q.status ? { status: q.status } : {}),
             ...(q.customerId ? { customerId: q.customerId } : {}),
+            ...searchWhere(q),
           },
           select: {
             id: true,

@@ -31,6 +31,7 @@ import { today } from '../../../../lib/ledger';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
+import { DocSearch, useDocSearch } from '../../../../components/doc-search';
 
 type Editing = { draft: ReturnDoc | null; invoiceId: string };
 
@@ -45,9 +46,12 @@ function Returns() {
   );
   const [showing, setShowing] = useState<string | null>(params.get('id'));
   const [notice, setNotice] = useState<string | null>(null);
+  const search = useDocSearch();
   const fetchRows = (offset = 0) =>
-    api<ReturnRow[]>(`/v1/purchases/returns?limit=200${offset ? `&offset=${offset}` : ''}`);
-  const list = useLoad(() => fetchRows());
+    api<ReturnRow[]>(
+      search.url(`/v1/purchases/returns?limit=200${offset ? `&offset=${offset}` : ''}`),
+    );
+  const list = useLoad(() => fetchRows(), search.key);
   const older = useMore(list.data, fetchRows);
   const suppliers = useLoad(() =>
     api<Supplier[]>('/v1/purchases/suppliers?limit=200').catch(() => [] as Supplier[]),
@@ -81,6 +85,7 @@ function Returns() {
       {notice ? <Alert tone="info" title={notice} /> : null}
       {list.error && list.data ? <Alert tone="bad" title={list.error} /> : null}
       <section className="t-panel">
+        <DocSearch search={search} />
         {!older.rows ? (
           list.error ? (
             <Pending error={list.error} retry={list.reload} />

@@ -1,3 +1,4 @@
+import { searchFields, searchWhere } from '../common/list-search.js';
 import {
   Body,
   Controller,
@@ -64,6 +65,7 @@ const CreateBody = InvoiceBody.extend({
 const ListQuery = z.strictObject({
   status: z.enum(['draft', 'pending_approval', 'posted', 'rejected']).optional(),
   customerId: z.string().uuid().optional(),
+  ...searchFields,
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
@@ -100,6 +102,7 @@ export class SalesInvoicesController {
         where: {
           ...(q.status ? { status: q.status } : {}),
           ...(q.customerId ? { customerId: q.customerId } : {}),
+          ...searchWhere(q),
         },
         select: {
           id: true,

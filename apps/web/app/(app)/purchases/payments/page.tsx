@@ -34,6 +34,7 @@ import { today } from '../../../../lib/ledger';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
+import { DocSearch, useDocSearch } from '../../../../components/doc-search';
 
 interface Branch {
   id: string;
@@ -61,13 +62,14 @@ export default function PaymentsPage() {
   const [showing, setShowing] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const suppliers = useLoad(() => api<Supplier[]>('/v1/purchases/suppliers?limit=200'));
+  const search = useDocSearch();
   const fetchRows = (offset = 0) => {
     const p = new URLSearchParams({ limit: '200' });
     if (supplierId) p.set('supplierId', supplierId);
     if (offset) p.set('offset', String(offset));
-    return api<PaymentRow[]>(`/v1/purchases/payments?${p}`);
+    return api<PaymentRow[]>(search.url(`/v1/purchases/payments?${p}`));
   };
-  const list = useLoad(() => fetchRows(), supplierId);
+  const list = useLoad(() => fetchRows(), `${supplierId}|${search.key}`);
   const older = useMore(list.data, fetchRows);
   const waiting = useLoad(() =>
     api<PendingPayment[]>('/v1/purchases/payments/pending').catch((err: unknown) => {
@@ -171,6 +173,7 @@ export default function PaymentsPage() {
             ))}
           </select>
         </div>
+        <DocSearch search={search} />
         {!older.rows ? (
           list.error ? (
             <Pending error={list.error} retry={list.reload} />

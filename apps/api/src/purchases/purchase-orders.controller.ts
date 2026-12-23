@@ -1,3 +1,4 @@
+import { searchFields, searchWhere } from '../common/list-search.js';
 import {
   Body,
   Controller,
@@ -58,6 +59,7 @@ const ListQuery = z.strictObject({
     .enum(['draft', 'pending_approval', 'confirmed', 'closed', 'rejected', 'cancelled'])
     .optional(),
   supplierId: z.string().uuid().optional(),
+  ...searchFields,
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
@@ -105,6 +107,7 @@ export class PurchaseOrdersController {
         where: {
           ...(q.status ? { status: q.status } : {}),
           ...(q.supplierId ? { supplierId: q.supplierId } : {}),
+          ...searchWhere(q),
         },
         select: {
           id: true,
