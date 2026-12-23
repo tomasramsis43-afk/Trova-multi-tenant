@@ -896,6 +896,11 @@ export function safeNext(next: string | null | undefined): string {
   return next;
 }
 
+/** Where a notice leads. There is one approvals screen, not one per request. */
+export function noticeHref(link: string): string {
+  return /^\/approvals\/[0-9a-f-]{36}$/.test(link) ? '/approvals' : safeNext(link);
+}
+
 /** Owners hold every permission; everyone else needs it listed. */
 export function can(access: Access, permission: string): boolean {
   return access.isOwner || access.permissions.includes(permission);

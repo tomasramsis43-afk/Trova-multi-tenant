@@ -15,7 +15,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
-import { add, roundToCurrency, sub } from '@trova/money';
+import { add, compare, roundToCurrency, sub } from '@trova/money';
 import { SessionGuard } from '../auth/session.guard.js';
 import {
   PermissionGuard,
@@ -30,6 +30,7 @@ import { DateOnly, fmt, toDate } from './dates.js';
 import { JournalService } from './journal.service.js';
 import { aging, partyExists, partyList, statement } from './party-reports.js';
 import { cashFlow, costCenterReport } from './cash-reports.js';
+import { cashTimeline } from './cash-timeline.js';
 import { homeSummary, tradeReport } from './trade-reports.js';
 import { vatReturn } from './vat-return.js';
 
@@ -45,6 +46,12 @@ const TradeQuery = z.strictObject({
   to: DateOnly,
 });
 const DayQuery = z.strictObject({ date: DateOnly });
+const CashLimitBody = z.strictObject({
+  amount: z
+    .string()
+    .regex(/^\d{1,14}(\.\d{1,6})?$/)
+    .nullable(),
+});
 
 const RangeQuery = z.strictObject({ from: DateOnly, to: DateOnly });
 const AsOfQuery = z.strictObject({ asOf: DateOnly });
@@ -258,6 +265,52 @@ export class AccountingReportsController {
     return this.inTenant(req, async (tx) =>
       homeSummary(tx, toDate(q.date), await this.base(tx, req.auth!.tenantId!)),
     );
+  }
+
+  @Get('reports/cash-timeline')
+  @RequirePermission('accounting.reports.view')
+  async timeline(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(DayQuery)) q: z.infer<typeof DayQuery>,
+  ) {
+    const date = toDate(q.date);
+    return this.inTenant(req, (tx) => cashTimeline(tx, req.auth!.tenantId!, date));
+  }
+
+  /** The balance under which the home page warns. Null removes it. */
+  @Put('cash-limit')
+  @RequirePermission('accounting.accounts.manage')
+  async setCashLimit(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(CashLimitBody)) body: z.infer<typeof CashLimitBody>,
+  ) {
+    const tenantId = req.auth!.tenantId!;
+    return this.inTenant(req, async (tx) => {
+      const before = await tx.tenant.findUniqueOrThrow({
+        where: { id: tenantId },
+        select: { baseCurrency: true, cashSafeLimit: true },
+      });
+      const r = (v: string) => roundToCurrency(v, before.baseCurrency);
+      if (body.amount !== null && compare(body.amount, r(body.amount)) !== 0) {
+        throw new BadRequestException({ code: 'AMOUNT_INVALID' });
+      }
+      const safeLimit = body.amount === null ? null : r(body.amount);
+      await tx.tenant.update({
+        where: { id: tenantId },
+        data: { cashSafeLimit: safeLimit },
+        select: { id: true },
+      });
+      await writeAudit(tx, {
+        tenantId,
+        actorId: req.auth!.userId,
+        action: 'company.cash_limit.set',
+        entity: 'tenant',
+        entityId: tenantId,
+        before: { safeLimit: before.cashSafeLimit ? r(before.cashSafeLimit.toFixed()) : null },
+        after: { safeLimit },
+      });
+      return { safeLimit };
+    });
   }
 
   @Get('reports/cash-flow')

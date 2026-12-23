@@ -1371,6 +1371,452 @@ html:has(.t-cmdzone) {
   background: var(--series-1);
 }
 
+/* ---------- Home «اليوم»: the money path ---------- */
+.t-today-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s1);
+}
+.t-app h1.t-today-h {
+  font-size: 34px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+.t-today-sub {
+  font-size: var(--fs-18);
+  color: var(--muted);
+}
+.t-today-note {
+  font-size: var(--fs-13);
+  color: var(--muted);
+}
+.t-linkbtn {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-weight: 700;
+  font-size: var(--fs-13);
+  cursor: pointer;
+}
+.t-app .t-linkbtn {
+  color: var(--accent);
+}
+.t-grow {
+  flex: 1;
+  min-width: 0;
+}
+.t-tl-panel {
+  position: relative;
+  padding: var(--s3) 0;
+}
+.t-tl-toggle {
+  display: block;
+  margin-inline: auto;
+}
+.t-tl-heads {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 var(--s6);
+  margin-top: -28px;
+  color: var(--muted);
+  font-size: var(--fs-14);
+  pointer-events: none;
+}
+.t-tl-plot {
+  position: relative;
+  margin-top: var(--s2);
+  overflow: hidden;
+}
+.t-tl-plot svg {
+  display: block;
+  position: absolute;
+  inset: 0;
+}
+.t-tl-tint {
+  fill: var(--warn-soft);
+}
+.t-tl-limit {
+  stroke: var(--series-2);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 6;
+}
+.t-tl-today {
+  stroke: var(--text);
+  stroke-width: 2;
+}
+.t-tl-past,
+.t-tl-future {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 5;
+  stroke-linejoin: round;
+}
+.t-tl-future {
+  stroke-width: 3;
+  stroke-dasharray: 9 7;
+}
+.t-tl-limitname,
+.t-tl-todayname,
+.t-tl-amount {
+  position: absolute;
+  font-size: var(--fs-13);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.t-tl-limitname {
+  left: var(--s6);
+  bottom: 2px;
+  color: var(--warn);
+}
+.t-tl-todayname {
+  bottom: 4px;
+  font-weight: 700;
+}
+.t-tl-amount {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 18px;
+  font-weight: 700;
+  transform: translateX(-50%);
+}
+.t-tl-amount.is-in {
+  color: var(--series-1);
+}
+.t-tl-amount.is-out {
+  color: var(--series-2);
+}
+.t-tl-point {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.t-tl-dot {
+  width: 16px;
+  height: 16px;
+  border: 4px solid var(--series-1);
+  border-radius: 50%;
+  background: var(--surface);
+  transition:
+    width var(--dur) var(--ease),
+    height var(--dur) var(--ease);
+}
+.t-tl-point.is-out .t-tl-dot {
+  border-color: var(--series-2);
+}
+.t-tl-point[aria-pressed='true'] .t-tl-dot {
+  width: 26px;
+  height: 26px;
+  background: var(--text);
+}
+.t-today-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  gap: var(--s4);
+  align-items: start;
+}
+.t-today-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s4) var(--s5);
+  padding: var(--s6) 28px;
+  border-radius: var(--r-xl);
+  background: var(--bar-bg);
+  color: var(--bar-text);
+}
+.t-today-card-main {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.t-app .t-today-card h2 {
+  font-size: var(--fs-18);
+}
+.t-today-card p,
+.t-today-card small {
+  color: var(--bar-muted);
+}
+.t-today-card-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--s3);
+}
+.t-today-card-amount {
+  font-family: var(--font-head);
+  font-weight: 700;
+  font-size: var(--fs-28);
+}
+.t-app .t-today-card-act {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--s5);
+  border-radius: var(--r-pill);
+  background: var(--bar-btn);
+  color: var(--bar-btn-text);
+  font-weight: 700;
+}
+.t-today-card-list {
+  flex-basis: 100%;
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.t-today-card-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s2) 0;
+  border-top: 1px solid var(--bar-edge);
+}
+.t-today-card-list b,
+.t-today-card-list small {
+  display: block;
+}
+.t-app .t-today-card-list a {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+  color: var(--bar-text);
+  text-decoration: underline;
+}
+.t-app .t-today-card :focus-visible {
+  outline-color: var(--bar-ring);
+}
+.t-decide {
+  min-width: 0;
+  padding: var(--s1) var(--s2);
+}
+.t-decide-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  font-size: var(--fs-13);
+  font-weight: 700;
+}
+.t-decide ul,
+.t-cl ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.t-decide li {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s2) 0;
+  border-bottom: 1px solid var(--border-strong);
+  overflow-wrap: anywhere;
+}
+.t-decide li > .t-grow > * {
+  display: block;
+}
+.t-decide small {
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+.t-decide li a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  font-weight: 700;
+}
+.t-figures h2 {
+  color: var(--muted);
+  margin-bottom: var(--s2);
+}
+.t-figures dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3) var(--s8);
+  margin: 0;
+}
+.t-figures dt {
+  font-size: var(--fs-12);
+  color: var(--muted);
+}
+.t-figures dd {
+  margin: 0;
+  font-size: var(--fs-16);
+  font-weight: 700;
+  text-align: right;
+}
+.t-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.t-app .t-shortcuts a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--s5);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 700;
+}
+/* The timeline as a list (phones, and on request). The line runs behind the dots. */
+.t-cl {
+  position: relative;
+}
+.t-tl-panel > .t-cl {
+  max-width: 640px;
+  margin-inline: auto;
+  padding: var(--s2) var(--s6);
+}
+.t-cl::before {
+  content: '';
+  position: absolute;
+  inset-block: var(--s5);
+  inset-inline-start: 8px;
+  width: 2px;
+  background: var(--border-strong);
+}
+.t-tl-panel > .t-cl::before {
+  inset-inline-start: calc(var(--s6) + 8px);
+}
+.t-cl-row {
+  position: relative;
+}
+.t-cl-row > button {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  min-height: 52px;
+  padding: var(--s1) 0;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+}
+.t-cl-dot {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 3px solid var(--series-1);
+  border-radius: 50%;
+  background: var(--series-1);
+}
+.t-cl-row.is-out .t-cl-dot {
+  border-color: var(--series-2);
+  background: var(--series-2);
+}
+.t-cl-row.is-ahead .t-cl-dot {
+  border-style: dashed;
+  background: var(--bg);
+}
+.t-tl-panel .t-cl-row.is-ahead .t-cl-dot {
+  background: var(--surface);
+}
+.t-cl-title,
+.t-cl-date {
+  display: block;
+}
+.t-cl-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.t-cl-date {
+  font-size: var(--fs-12);
+  color: var(--muted);
+}
+.t-cl-amount {
+  font-weight: 700;
+  color: var(--series-1);
+}
+.t-cl-row.is-out .t-cl-amount {
+  color: var(--series-2);
+}
+.t-cl-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding-block-end: var(--s2);
+  padding-inline-start: 30px;
+  font-size: var(--fs-13);
+  color: var(--muted);
+}
+.t-cl-today {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin: var(--s2) 0;
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r-xl);
+  background: var(--bar-bg);
+  color: var(--bar-text);
+}
+.t-cl-today span {
+  font-size: var(--fs-13);
+  color: var(--bar-muted);
+}
+.t-cl-today b {
+  font-family: var(--font-head);
+  font-size: var(--fs-28);
+}
+.t-cl-all {
+  position: relative;
+  display: block;
+  min-height: 44px;
+  padding: 0;
+  padding-inline-start: 30px;
+  border: 0;
+  background: transparent;
+  font-weight: 700;
+  cursor: pointer;
+}
+.t-app .t-cl-all {
+  color: var(--accent);
+}
+
+@media (max-width: 760px) {
+  .t-app h1.t-today-h {
+    font-size: 21px;
+    line-height: 1.7;
+  }
+  .t-today-sub {
+    font-size: var(--fs-14);
+  }
+  .t-app .t-linkbtn {
+    min-height: 44px;
+  }
+  /* The decisions are cards on a phone. */
+  .t-decide {
+    padding: 0;
+  }
+  .t-decide ul {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s2);
+    margin-top: var(--s2);
+  }
+  .t-decide li {
+    padding: var(--s3) var(--s4);
+    border: 0;
+    border-radius: var(--r-xl);
+    background: var(--surface);
+  }
+}
+
 @media (max-width: 760px) {
   .t-top {
     flex-wrap: wrap;

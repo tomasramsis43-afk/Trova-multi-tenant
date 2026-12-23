@@ -1,0 +1,111 @@
+'use client';
+
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+import { api } from '../../lib/api';
+import { money } from '../../lib/cash-timeline';
+import { currencyLabel } from '../../lib/format';
+import { DOC_TYPE } from '../../lib/labels';
+import { noticeHref } from '../../lib/nav';
+import { useSession } from '../../lib/session';
+import type { ApprovalRequest, NotificationItem } from '../../lib/types';
+import { Alert, Empty, Loading } from '../ui';
+
+interface Decision {
+  key: string;
+  title: string;
+  note: string | null;
+  href: string;
+  action: 'راجع' | 'افتح';
+}
+
+function rows(
+  approvals: ApprovalRequest[],
+  notices: NotificationItem[],
+  currency: string,
+): Decision[] {
+  const pending = approvals.map<Decision>((r) => ({
+    key: r.id,
+    title: `${DOC_TYPE[r.docType] ?? 'طلب'}${
+      r.facts.amount
+        ? ` ${money(r.facts.amount)} ${currencyLabel(r.facts.currency ?? currency)}`
+        : ''
+    }`,
+    note: 'ينتظر موافقتك',
+    href: '/approvals',
+    action: 'راجع',
+  }));
+  const news = notices
+    // The request itself is already listed above.
+    .filter((n) => !approvals.some((r) => n.link === `/approvals/${r.id}`))
+    .map<Decision>((n) => ({
+      key: n.id,
+      title: n.titleAr,
+      note: n.bodyAr,
+      href: n.link ? noticeHref(n.link) : '/notifications',
+      action: 'افتح',
+    }));
+  return [...pending, ...news].slice(0, 5);
+}
+
+/** «ينتظر قرارك»: approvals this user can decide, then unread notifications. */
+export function Decisions() {
+  const { access } = useSession();
+  const [items, setItems] = useState<Decision[] | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  const load = useCallback(async () => {
+    setFailed(false);
+    const [approvals, notices] = await Promise.allSettled([
+      api<ApprovalRequest[]>('/v1/approvals/inbox'),
+      api<{ items: NotificationItem[] }>('/v1/notifications?unread=true&limit=5'),
+    ]);
+    setFailed(approvals.status === 'rejected' && notices.status === 'rejected');
+    setItems(
+      rows(
+        approvals.status === 'fulfilled' && Array.isArray(approvals.value) ? approvals.value : [],
+        notices.status === 'fulfilled' ? (notices.value.items ?? []) : [],
+        access.company.baseCurrency,
+      ),
+    );
+  }, [access.company.baseCurrency]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return (
+    <section className="t-decide" aria-labelledby="h-decide">
+      <div className="t-decide-h">
+        <h2 id="h-decide">ينتظر قرارك</h2>
+        <Link href="/notifications">كل الإشعارات</Link>
+      </div>
+      {items === null ? (
+        <Loading />
+      ) : failed ? (
+        <>
+          <Alert tone="bad" title="تعذّر تحميل ما ينتظرك." />
+          <button type="button" className="t-btn t-btn-secondary" onClick={() => void load()}>
+            إعادة المحاولة
+          </button>
+        </>
+      ) : items.length === 0 ? (
+        <Empty title="لا شيء ينتظرك الآن">ستظهر هنا الموافقات والتنبيهات الجديدة.</Empty>
+      ) : (
+        <ul>
+          {items.map((d) => (
+            <li key={d.key}>
+              <span className="t-grow">
+                <span>{d.title}</span>
+                {d.note ? <small>{d.note}</small> : null}
+              </span>
+              <Link href={d.href} aria-label={`${d.action}: ${d.title}`}>
+                {d.action}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

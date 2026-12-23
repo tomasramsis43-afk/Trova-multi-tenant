@@ -50,6 +50,8 @@ model Tenant {
   postalCode    String?      @map("postal_code")
   /// Data URL of a small PNG or JPEG, printed on documents.
   logo          String?
+  /// Cash balance under which the home page warns, in the base currency; null: no warning.
+  cashSafeLimit Decimal?     @map("cash_safe_limit") @db.Decimal(20, 6)
   // Inventory (docs/INVENTORY_RULES.md section 1 and 3). The costing method is fixed
   // by the first stock move: costing_locked_at is set then and the database refuses a change.
   costingMethod       CostingMethod       @default(weighted_average) @map("costing_method")
