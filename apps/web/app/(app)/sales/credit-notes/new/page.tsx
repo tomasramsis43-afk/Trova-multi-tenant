@@ -24,6 +24,7 @@ import {
   type Item,
   type ListRow,
 } from '../../../../../components/sales/data';
+import { foreignMoney, fxNote } from '../../../../../components/sales/fx';
 import { Alert, Field, Loading, SelectField } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
 import { formatDate } from '../../../../../lib/format';
@@ -73,6 +74,9 @@ function NoteForm({
   const { busy, error, run } = useAction();
 
   const data = source.data?.invoice.id === invoiceId ? source.data : null;
+  const foreign = data?.invoice.currency ?? null;
+  const share = (amount: string, l: { qty: string }, before: string, qty: string, of: string) =>
+    returnShare(amount, l.qty, before, qty, of);
   const rows = (data?.invoice.lines ?? []).map((l) => {
     const before = data!.returned.get(l.lineNo) ?? '0';
     const left = sub(l.qty, before);
@@ -86,14 +90,23 @@ function NoteForm({
       qty,
       given,
       ok,
-      net: ok ? returnShare(l.net, l.qty, before, qty, currency) : '0',
-      tax: ok ? returnShare(l.tax, l.qty, before, qty, currency) : '0',
+      net: ok ? share(l.net, l, before, qty, currency) : '0',
+      tax: ok ? share(l.tax, l, before, qty, currency) : '0',
+      fxNet: ok && foreign ? share(l.fxNet!, l, before, qty, foreign) : '0',
+      fxTax: ok && foreign ? share(l.fxTax!, l, before, qty, foreign) : '0',
     };
   });
   const chosen = rows.filter((r) => r.given);
   const net = add('0', ...chosen.map((r) => r.net));
   const tax = add('0', ...chosen.map((r) => r.tax));
   const total = add(net, tax);
+  const fxNet = add('0', ...chosen.map((r) => r.fxNet));
+  const fxTax = add('0', ...chosen.map((r) => r.fxTax));
+  const fxTotal = add(fxNet, fxTax);
+  const shown = (v: string) => (foreign ? foreignMoney(v, foreign) : money(v));
+  const baseNote = data
+    ? fxNote({ ...data.invoice, netTotal: net, taxTotal: tax, total }, currency)
+    : null;
   const early = data !== null && date < data.invoice.date;
   const valid =
     data !== null &&
@@ -101,7 +114,8 @@ function NoteForm({
     reason.trim() !== '' &&
     chosen.length > 0 &&
     chosen.every((r) => r.ok) &&
-    !isZero(total);
+    !isZero(total) &&
+    (!foreign || !isZero(fxTotal));
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -142,13 +156,14 @@ function NoteForm({
             {invoiceId && !invoices.data?.some((i) => i.id === invoiceId) ? (
               <option value={invoiceId}>{data?.invoice.number ?? 'الفاتورة المحددة'}</option>
             ) : null}
-            {invoices.data
-              ?.filter((i) => !i.currency)
-              .map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.number} · {formatDate(i.date)} · {money(i.total)}
-                </option>
-              ))}
+            {invoices.data?.map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.number} · {formatDate(i.date)} ·{' '}
+                {i.currency
+                  ? `${foreignMoney(i.fxTotal!, i.currency)} ${i.currency}`
+                  : money(i.total)}
+              </option>
+            ))}
           </SelectField>
           <Field
             label="تاريخ الإشعار"
@@ -212,8 +227,8 @@ function NoteForm({
                           <span className="t-error">المتاح {qtyText(r.left)}</span>
                         ) : null}
                       </td>
-                      <td className="n t-num">{r.ok ? money(r.net) : ''}</td>
-                      <td className="n t-num">{r.ok ? money(r.tax) : ''}</td>
+                      <td className="n t-num">{r.ok ? shown(foreign ? r.fxNet : r.net) : ''}</td>
+                      <td className="n t-num">{r.ok ? shown(foreign ? r.fxTax : r.tax) : ''}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -236,12 +251,13 @@ function NoteForm({
                 إرجاع كل المتبقي
               </button>
               <span className="t-push t-num" role="status" aria-label="الإجماليات">
-                الصافي {money(net)} · الضريبة {money(tax)} ·{' '}
+                الصافي {shown(foreign ? fxNet : net)} · الضريبة {shown(foreign ? fxTax : tax)} ·{' '}
                 <b>
-                  الإجمالي {money(total)} {currency}
+                  الإجمالي {shown(foreign ? fxTotal : total)} {foreign ?? currency}
                 </b>
               </span>
             </div>
+            {baseNote ? <p className="t-panel-b t-muted">{baseNote}</p> : null}
           </>
         )}
         <div className="t-panel-f">

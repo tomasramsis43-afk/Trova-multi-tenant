@@ -414,6 +414,7 @@ describe('the journey of an invoice', () => {
         { id: second, number: expect.any(String), date: '2027-02-02', amount: '2' },
       ],
       open: '17.5',
+      fxOpen: null,
     });
   });
 

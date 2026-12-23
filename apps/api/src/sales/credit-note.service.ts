@@ -15,10 +15,12 @@ import {
   shareOf,
   sub,
 } from '@trova/money';
+import { realizedAccount, realizedFxLine } from '../accounting/fx.js';
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
 import { queueEInvoice } from '../e-invoicing/queue.js';
+import { isOn } from '../integrations/switch.js';
 import { StockService, type StockCtx } from '../inventory/stock.service.js';
 import { tagProject } from '../projects/project-link.js';
 import { controlAccount, costAdjustmentLines, nextSalesNumber } from './posting.js';
@@ -37,6 +39,10 @@ export interface CreditNoteInput {
 /**
  * Sales returns. A credit note takes back part of a posted invoice at the invoice's own prices
  * and tax, and puts the goods back at the cost they left with.
+ *
+ * A note on a foreign invoice is at the invoice's rate. Line rounding and the rounding of earlier
+ * settlements can differ by a halala, so the note that uses up the foreign amount takes all the
+ * base value left, and the difference goes to the realised FX account.
  */
 @Injectable()
 export class CreditNoteService implements OnModuleInit {
@@ -100,8 +106,10 @@ export class CreditNoteService implements OnModuleInit {
     await this.editable(tx, id);
     const doc = await tx.salesCreditNote.findUniqueOrThrow({
       where: { id },
-      select: { branchId: true, total: true },
+      select: { branchId: true, total: true, currency: true },
     });
+    // Said now, not to the last approver.
+    if (doc.currency) await this.refuseEInvoicing(tx, ctx.tenantId);
     const tenant = await tx.tenant.findUniqueOrThrow({
       where: { id: ctx.tenantId },
       select: { baseCurrency: true },
@@ -140,12 +148,22 @@ export class CreditNoteService implements OnModuleInit {
         netTotal: true,
         taxTotal: true,
         total: true,
+        customerId: true,
+        currency: true,
+        fxRate: true,
+        fxTotal: true,
         lines: { orderBy: { lineNo: 'asc' } },
       },
     });
     if (!doc) throw new NotFoundException({ code: 'CREDIT_NOTE_NOT_FOUND' });
     if (doc.status !== 'draft' && doc.status !== 'pending_approval') {
       throw new ConflictException({ code: 'CREDIT_NOTE_NOT_OPEN' });
+    }
+    if (doc.currency) {
+      // The e-invoice documents are built from the base amounts, which would be wrong figures.
+      await this.refuseEInvoicing(tx, ctx.tenantId);
+      // Reversing a receipt locks the customer only: taken first, in the order receipts take them.
+      await tx.$executeRaw`SELECT 1 FROM customers WHERE id = ${doc.customerId}::uuid FOR UPDATE`;
     }
     // Notes on one invoice queue up here, so together they can never exceed it.
     await tx.$executeRaw`SELECT 1 FROM sales_invoices WHERE id = ${doc.invoiceId}::uuid FOR UPDATE`;
@@ -161,7 +179,9 @@ export class CreditNoteService implements OnModuleInit {
       fresh.some(
         (l, i) =>
           compare(l.net, doc.lines[i]!.net.toFixed()) !== 0 ||
-          compare(l.tax, doc.lines[i]!.tax.toFixed()) !== 0,
+          compare(l.tax, doc.lines[i]!.tax.toFixed()) !== 0 ||
+          compare(l.fxNet ?? '0', doc.lines[i]!.fxNet?.toFixed() ?? '0') !== 0 ||
+          compare(l.fxTax ?? '0', doc.lines[i]!.fxTax?.toFixed() ?? '0') !== 0,
       )
     ) {
       throw new ConflictException({ code: 'CREDIT_NOTE_STALE' });
@@ -214,6 +234,17 @@ export class CreditNoteService implements OnModuleInit {
     const net = doc.netTotal.toFixed();
     const tax = doc.taxTotal.toFixed();
     const total = doc.total.toFixed();
+    const settled = doc.currency
+      ? await this.settles(tx, doc.invoiceId, total, doc.fxTotal!.toFixed())
+      : total;
+    const owed = doc.currency
+      ? {
+          credit: doc.fxTotal!.toFixed(),
+          currency: doc.currency,
+          fxRate: doc.fxRate!.toFixed(),
+          baseAmount: settled,
+        }
+      : { credit: total };
     const lines: LineInput[] = [];
     if (!isZero(net)) lines.push({ accountId: settings.returnsAccountId, debit: net });
     if (!isZero(tax)) {
@@ -221,7 +252,7 @@ export class CreditNoteService implements OnModuleInit {
     }
     lines.push({
       accountId: await controlAccount(tx, 'ar'),
-      credit: total,
+      ...owed,
       partyType: 'customer',
       partyId: header.customerId,
       description: 'Credit note',
@@ -238,6 +269,10 @@ export class CreditNoteService implements OnModuleInit {
     });
     await tagProject(tx, lines, invoice.projectId);
     lines.push(...(await costAdjustmentLines(tx, ctx.tenantId, adjustment, tenant.baseCurrency)));
+    if (compare(total, settled) !== 0) {
+      const account = await realizedAccount(tx, ctx.tenantId);
+      lines.push(realizedFxLine(account, 'receivable', total, settled)!);
+    }
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: doc.date,
       branchId: header.branchId,
@@ -260,6 +295,7 @@ export class CreditNoteService implements OnModuleInit {
         status: 'posted',
         number,
         journalEntryId: entry.id,
+        settledBase: compare(total, settled) === 0 ? null : settled,
         postedBy: ctx.userId,
         postedAt: new Date(),
       },
@@ -271,7 +307,15 @@ export class CreditNoteService implements OnModuleInit {
       action: 'sales.credit_note.post',
       entity: 'sales_credit_note',
       entityId: id,
-      after: { number, journalNumber: entry.number, total, cost: costAmount },
+      after: {
+        number,
+        journalNumber: entry.number,
+        total,
+        cost: costAmount,
+        ...(doc.currency
+          ? { currency: doc.currency, fxTotal: doc.fxTotal!.toFixed(), settledBase: settled }
+          : {}),
+      },
     });
     await queueEInvoice(tx, ctx.tenantId, { creditNoteId: id });
     return number;
@@ -279,12 +323,65 @@ export class CreditNoteService implements OnModuleInit {
 
   // ---------- internals ----------
 
+  private async refuseEInvoicing(tx: TenantTx, tenantId: string): Promise<void> {
+    if ((await isOn(tx, tenantId, 'zatca')) || (await isOn(tx, tenantId, 'eta'))) {
+      throw new ConflictException({ code: 'FX_EINVOICE_UNSUPPORTED' });
+    }
+  }
+
+  /**
+   * The base value a foreign note takes off what is owed on its invoice. Call with the invoice
+   * locked. It is the note's own total, except where the note uses up the foreign amount left,
+   * or would take more base value than is left while some foreign amount stays. A note beyond
+   * what is owed (already paid) is a credit of the customer at its total.
+   */
+  private async settles(
+    tx: TenantTx,
+    invoiceId: string,
+    total: string,
+    fxTotal: string,
+  ): Promise<string> {
+    const invoice = await tx.salesInvoice.findUniqueOrThrow({
+      where: { id: invoiceId },
+      select: { total: true, fxTotal: true },
+    });
+    let base = invoice.total.toFixed();
+    let fx = invoice.fxTotal!.toFixed();
+    const noted = await tx.salesCreditNote.findMany({
+      where: { invoiceId, status: 'posted' },
+      select: { total: true, settledBase: true, fxTotal: true },
+    });
+    for (const n of noted) {
+      base = sub(base, (n.settledBase ?? n.total).toFixed());
+      fx = sub(fx, n.fxTotal!.toFixed());
+    }
+    const paid = await tx.salesReceiptAllocation.aggregate({
+      where: { invoiceId, receipt: { reversal: { is: null } } },
+      _sum: { amount: true, fxAmount: true },
+    });
+    base = sub(base, paid._sum.amount?.toFixed() ?? '0');
+    fx = sub(fx, paid._sum.fxAmount?.toFixed() ?? '0');
+    const against = compare(fxTotal, fx);
+    if (against > 0 || (against < 0 && compare(total, base) <= 0)) return total;
+    return compare(base, '0') > 0 ? base : '0';
+  }
+
   private rows(
-    lines: { lineNo: number; invoiceLineNo: number; qty: string; net: string; tax: string }[],
+    lines: {
+      lineNo: number;
+      invoiceLineNo: number;
+      qty: string;
+      net: string;
+      tax: string;
+      fxNet: string | null;
+      fxTax: string | null;
+    }[],
     tenantId: string,
     creditNoteId: string,
   ) {
-    return lines.map(({ lineNo, invoiceLineNo, qty, net, tax }) => ({
+    return lines.map(({ lineNo, invoiceLineNo, qty, net, tax, fxNet, fxTax }) => ({
+      fxNet,
+      fxTax,
       tenantId,
       creditNoteId,
       lineNo,
@@ -320,12 +417,12 @@ export class CreditNoteService implements OnModuleInit {
         warehouseId: true,
         customerId: true,
         currency: true,
+        fxRate: true,
         lines: true,
       },
     });
     if (!invoice) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
     if (invoice.status !== 'posted') throw new ConflictException({ code: 'INVOICE_NOT_POSTED' });
-    if (invoice.currency) throw new ConflictException({ code: 'FX_CREDIT_NOTE_UNSUPPORTED' });
     if (input.date < invoice.date) {
       throw new BadRequestException({ code: 'CREDIT_NOTE_BEFORE_INVOICE' });
     }
@@ -353,12 +450,17 @@ export class CreditNoteService implements OnModuleInit {
           remaining: sub(soldQty, returnedBefore),
         });
       }
+      const { currency } = invoice;
+      const fxShare = (amount: string) =>
+        shareOf(amount, soldQty, returnedBefore, l.qty, currencyDecimals(currency!));
       return {
         lineNo: i + 1,
         invoiceLineNo: l.invoiceLineNo,
         qty: l.qty,
         net: shareOf(line.net.toFixed(), soldQty, returnedBefore, l.qty, scale),
         tax: shareOf(line.tax.toFixed(), soldQty, returnedBefore, l.qty, scale),
+        fxNet: currency ? fxShare(line.fxNet!.toFixed()) : null,
+        fxTax: currency ? fxShare(line.fxTax!.toFixed()) : null,
         soldQty,
         returnedBefore,
       };
@@ -366,7 +468,13 @@ export class CreditNoteService implements OnModuleInit {
     const netTotal = add('0', ...lines.map((l) => l.net));
     const taxTotal = add('0', ...lines.map((l) => l.tax));
     const total = add(netTotal, taxTotal);
-    if (isZero(total)) throw new BadRequestException({ code: 'ZERO_VALUE_CREDIT_NOTE' });
+    const { currency } = invoice;
+    const fxNetTotal = currency ? add('0', ...lines.map((l) => l.fxNet!)) : null;
+    const fxTaxTotal = currency ? add('0', ...lines.map((l) => l.fxTax!)) : null;
+    const fxTotal = currency ? add(fxNetTotal!, fxTaxTotal!) : null;
+    if (isZero(total) || (fxTotal && isZero(fxTotal))) {
+      throw new BadRequestException({ code: 'ZERO_VALUE_CREDIT_NOTE' });
+    }
     return {
       header: {
         invoiceId: input.invoiceId,
@@ -378,6 +486,11 @@ export class CreditNoteService implements OnModuleInit {
         netTotal,
         taxTotal,
         total,
+        currency,
+        fxRate: currency ? invoice.fxRate!.toFixed() : null,
+        fxNetTotal,
+        fxTaxTotal,
+        fxTotal,
       },
       lines,
     };

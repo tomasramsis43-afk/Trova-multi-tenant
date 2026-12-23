@@ -91,6 +91,11 @@ export interface DocLine {
   taxRate: string;
   net: string;
   tax: string;
+  /** What was typed and billed on a foreign document; the amounts above are converted. */
+  fxUnitPrice?: string | null;
+  fxDiscount?: string | null;
+  fxNet?: string | null;
+  fxTax?: string | null;
   lotCode: string | null;
   /** Typed in another unit; qty and unitPrice stay in the base unit. */
   pack?: { unit: string; factor: string; qty: string; unitPrice: string } | null;
@@ -113,6 +118,8 @@ export interface Invoice {
   /** Set on a foreign invoice; the amounts above stay in the company's currency. */
   currency?: string | null;
   fxRate?: string | null;
+  fxNetTotal?: string | null;
+  fxTaxTotal?: string | null;
   fxTotal?: string | null;
   lines: DocLine[];
   eInvoice?: EInvoice | EtaInvoice | null;
@@ -146,7 +153,7 @@ export interface ListRow {
   customerId: string;
   invoiceId?: string;
   total: string;
-  /** Sales invoices only, and only foreign ones have them set. */
+  /** Sales invoices and credit notes, and only foreign ones have them set. */
   currency?: string | null;
   fxTotal?: string | null;
 }
@@ -162,7 +169,21 @@ export interface CreditNote {
   netTotal: string;
   taxTotal: string;
   total: string;
-  lines: { lineNo: number; invoiceLineNo: number; qty: string; net: string; tax: string }[];
+  /** Set on a note of a foreign invoice; the amounts above stay in the company's currency. */
+  currency?: string | null;
+  fxRate?: string | null;
+  fxNetTotal?: string | null;
+  fxTaxTotal?: string | null;
+  fxTotal?: string | null;
+  lines: {
+    lineNo: number;
+    invoiceLineNo: number;
+    qty: string;
+    net: string;
+    tax: string;
+    fxNet?: string | null;
+    fxTax?: string | null;
+  }[];
   eInvoice?: EInvoice | EtaInvoice | null;
 }
 

@@ -1401,6 +1401,14 @@ model SalesCreditNote {
   netTotal       Decimal               @map("net_total") @db.Decimal(20, 6)
   taxTotal       Decimal               @map("tax_total") @db.Decimal(20, 6)
   total          Decimal               @db.Decimal(20, 6)
+  /// Set on a note of a foreign invoice, at the invoice's rate.
+  currency       String?               @db.Char(3)
+  fxRate         Decimal?              @map("fx_rate") @db.Decimal(20, 10)
+  fxNetTotal     Decimal?              @map("fx_net_total") @db.Decimal(20, 6)
+  fxTaxTotal     Decimal?              @map("fx_tax_total") @db.Decimal(20, 6)
+  fxTotal        Decimal?              @map("fx_total") @db.Decimal(20, 6)
+  /// Base value taken off the debt when it is not `total`.
+  settledBase    Decimal?              @map("settled_base") @db.Decimal(20, 6)
   journalEntryId String?               @map("journal_entry_id") @db.Uuid
   createdBy      String                @map("created_by") @db.Uuid
   postedBy       String?               @map("posted_by") @db.Uuid
@@ -1424,6 +1432,8 @@ model SalesCreditNoteLine {
   qty           Decimal         @db.Decimal(20, 4)
   net           Decimal         @db.Decimal(20, 6)
   tax           Decimal         @db.Decimal(20, 6)
+  fxNet         Decimal?        @map("fx_net") @db.Decimal(20, 6)
+  fxTax         Decimal?        @map("fx_tax") @db.Decimal(20, 6)
   creditNote    SalesCreditNote @relation(fields: [tenantId, creditNoteId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "sales_credit_note_lines_note_fkey")
 
   @@unique([creditNoteId, lineNo])

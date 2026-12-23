@@ -9,6 +9,7 @@ import {
   type Customer,
   type ListRow,
 } from '../../../../components/sales/data';
+import { foreignMoney } from '../../../../components/sales/fx';
 import { Empty, Loading } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { formatDate } from '../../../../lib/format';
@@ -74,7 +75,15 @@ export default function CreditNotesPage() {
                     <td>
                       <Link href={`/sales/invoices/${r.invoiceId}`}>عرض الفاتورة</Link>
                     </td>
-                    <td className="n t-num">{money(r.total)}</td>
+                    <td className="n t-num">
+                      {money(r.total)}
+                      {r.currency ? (
+                        <small className="t-muted">
+                          {' '}
+                          {foreignMoney(r.fxTotal!, r.currency)} {r.currency}
+                        </small>
+                      ) : null}
+                    </td>
                     <td>
                       <StatusBadge status={r.status} />
                     </td>

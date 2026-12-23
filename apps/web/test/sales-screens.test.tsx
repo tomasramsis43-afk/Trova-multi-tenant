@@ -382,6 +382,22 @@ describe('selling by the carton', () => {
     type('الصنف، السطر 1', 'i1');
   }
 
+  it('turns cartons into base units when the invoice changes to dollars', async () => {
+    replies['GET /v1/accounting/fx-rates/latest?currency=USD&date=2026-12-01'] = {
+      status: 200,
+      body: { rate: '3.75', rateDate: '2026-11-30' },
+    };
+    await open();
+    type('التاريخ', '2026-12-01');
+    type('الوحدة، السطر 1', '12|كرتونة');
+    type('الكمية، السطر 1', '2');
+    type('عملة الفاتورة', 'USD');
+    await waitFor(() => expect(price()).toBe('2.68'));
+    const qty = screen.getByLabelText('الكمية، السطر 1') as HTMLInputElement;
+    expect(qty.value).toBe('24');
+    expect(document.body.textContent).toContain('الكميات المعبأة حُوّلت');
+  });
+
   it('reprices a filled price, keeps a typed one, and sends the pack', async () => {
     await open();
     type('الوحدة، السطر 1', '12|كرتونة');
@@ -683,5 +699,128 @@ describe('a sheet of prices', () => {
     ]);
     expect(() => rows('A,\n')).toThrow();
     expect(() => rows('A,"1,250.00"\nB,2\n')).toThrow();
+  });
+});
+
+describe('foreign currency', () => {
+  const DOLLAR = {
+    ...INVOICE,
+    status: 'posted',
+    number: 'INV-1',
+    netTotal: '375',
+    taxTotal: '56.25',
+    total: '431.25',
+    currency: 'USD',
+    fxRate: '3.75',
+    fxNetTotal: '100',
+    fxTaxTotal: '15',
+    fxTotal: '115',
+    lines: [
+      {
+        ...INVOICE.lines[0]!,
+        net: '375',
+        tax: '56.25',
+        fxUnitPrice: '33.3333',
+        fxDiscount: '0',
+        fxNet: '100',
+        fxTax: '15',
+      },
+    ],
+  };
+
+  it('shows the dollars of a foreign receipt, with nothing to distribute', async () => {
+    nav.id = 'r1';
+    replies['GET /v1/sales/receipts/r1'] = {
+      status: 200,
+      body: {
+        id: 'r1',
+        number: 'RCV-1',
+        date: '2026-12-01',
+        customerId: 'c1',
+        // More cash than the debt it settled: the difference is not money to distribute.
+        amount: '230',
+        currency: 'USD',
+        fxAmount: '57.5',
+        accountId: 'a1',
+        branchId: 'b1',
+        reference: null,
+        memo: null,
+        allocations: [{ invoiceId: 'x1', amount: '215.63', fxAmount: '57.5' }],
+        reversal: null,
+      },
+    };
+    replies['GET /v1/sales/invoices/x1'] = { status: 200, body: DOLLAR };
+    mount(<ReceiptPage />);
+    await screen.findByRole('button', { name: 'عكس السند' });
+    expect(document.body.textContent).toContain('57.50 USD');
+    expect(screen.queryByRole('button', { name: 'توزيع على فواتير' })).toBeNull();
+  });
+
+  it('writes a dollar invoice, dividing the product price by the recorded rate', async () => {
+    replies['GET /v1/accounting/fx-rates/latest?currency=USD&date=2026-12-01'] = {
+      status: 200,
+      body: { rate: '3.75', rateDate: '2026-11-30' },
+    };
+    replies['POST /v1/sales/invoices'] = { status: 201, body: { id: 'x2' } };
+    mount(<NewInvoicePage />);
+    await screen.findByLabelText('العميل');
+    type('العميل', 'c1');
+    type('المستودع', 'w1');
+    type('التاريخ', '2026-12-01');
+    type('الصنف، السطر 1', 'i1');
+    const price = () => (screen.getByLabelText('سعر الوحدة، السطر 1') as HTMLInputElement).value;
+    expect(price()).toBe('10.05');
+    type('عملة الفاتورة', 'USD');
+    // 10.05 riyals at 3.75 is 2.68 dollars.
+    await waitFor(() => expect(price()).toBe('2.68'));
+    const totals = screen.getByRole('status', { name: 'الإجماليات' });
+    expect(totals.textContent).toContain('3.08 USD');
+    expect(document.body.textContent).toContain('الإجمالي 11.55');
+    const save = screen.getByRole('button', { name: 'حفظ كمسودة' }) as HTMLButtonElement;
+    await waitFor(() => expect(save.disabled).toBe(false));
+    fireEvent.click(save);
+    expect((await sent('POST', '/v1/sales/invoices')).body).toMatchObject({
+      currency: 'USD',
+      fxRate: '3.75',
+      lines: [{ itemId: 'i1', qty: '1', unitPrice: '2.68' }],
+    });
+  });
+
+  it('keeps a dollar invoice owed while dollars are left, with no riyals on them', async () => {
+    replies['GET /v1/sales/invoices/x1'] = { status: 200, body: DOLLAR };
+    replies['GET /v1/sales/invoices/x1/journey'] = {
+      status: 200,
+      body: {
+        customer: { id: 'c1', name: 'عميل أول', phone: null },
+        quote: null,
+        order: null,
+        delivery: null,
+        receipts: [],
+        open: '0',
+        fxOpen: '0.02',
+      },
+    };
+    replies['GET /v1/sales/credit-notes?invoiceId=x1'] = { status: 200, body: [] };
+    mount(<InvoicePage />);
+    await screen.findByRole('link', { name: 'سجّل قبضًا' });
+    expect(document.body.textContent).toContain('المتبقي 0.02 $');
+    expect(document.body.textContent).toContain('سعر الصرف: 1 USD = 3.75 SAR');
+    expect(document.body.textContent).toContain('الإجمالي (USD)');
+    expect(screen.queryByText('اكتملت الصفقة')).toBeNull();
+    expect(screen.getByRole('link', { name: 'إشعار دائن' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'إشعار مدين' })).toBeNull();
+  });
+
+  it('prices a return of a dollar invoice in dollars', async () => {
+    nav.params = new URLSearchParams('invoice=x1');
+    replies['GET /v1/sales/invoices?status=posted&limit=200'] = { status: 200, body: [] };
+    replies['GET /v1/sales/invoices/x1'] = { status: 200, body: DOLLAR };
+    replies['GET /v1/sales/credit-notes?invoiceId=x1&limit=200'] = { status: 200, body: [] };
+    mount(<CreditNoteNewPage />);
+    await screen.findByLabelText('كمية المرتجع، السطر 1');
+    type('كمية المرتجع، السطر 1', '1');
+    const totals = screen.getByRole('status', { name: 'الإجماليات' });
+    expect(totals.textContent).toContain('38.33 USD');
+    expect(document.body.textContent).toContain('الإجمالي 143.75 SAR');
   });
 });

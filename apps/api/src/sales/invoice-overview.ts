@@ -6,16 +6,33 @@ import { AuthzService, type Grants } from '../authz/authz.service.js';
 export type InvoiceView = 'unpaid' | 'overdue' | 'paid';
 
 /**
- * What is left to pay on the sales invoice aliased `i`: the rule of the receipts screen. Total,
- * less posted credit notes, less what unreversed receipts put on it. May be below zero.
+ * What is left to pay on the sales invoice aliased `i`, in the company's currency: the rule of
+ * the receipts screen. Total, less posted credit notes, less what unreversed receipts put on it.
+ * May be below zero.
  */
 export const INVOICE_OPEN = Prisma.sql`(i.total
-  - coalesce((SELECT sum(c.total) FROM sales_credit_notes c
+  - coalesce((SELECT sum(coalesce(c.settled_base, c.total)) FROM sales_credit_notes c
                WHERE c.invoice_id = i.id AND c.status = 'posted'), 0)
   - coalesce((SELECT sum(a.amount) FROM sales_receipt_allocations a
                WHERE a.invoice_id = i.id
                  AND NOT EXISTS (SELECT 1 FROM sales_receipt_reversals v
                                   WHERE v.receipt_id = a.receipt_id)), 0))`;
+
+/** The same in the currency of a foreign invoice. Null on any other. */
+const INVOICE_FX_OPEN = Prisma.sql`(i.fx_total
+  - coalesce((SELECT sum(c.fx_total) FROM sales_credit_notes c
+               WHERE c.invoice_id = i.id AND c.status = 'posted'), 0)
+  - coalesce((SELECT sum(a.fx_amount) FROM sales_receipt_allocations a
+               WHERE a.invoice_id = i.id
+                 AND NOT EXISTS (SELECT 1 FROM sales_receipt_reversals v
+                                  WHERE v.receipt_id = a.receipt_id)), 0))`;
+
+/**
+ * Whether anything is left to pay. A foreign invoice is open while any of its currency is,
+ * whatever base value is left on it.
+ */
+export const INVOICE_IS_OPEN = Prisma.sql`(CASE WHEN i.currency IS NULL
+  THEN ${INVOICE_OPEN} ELSE ${INVOICE_FX_OPEN} END > 0)`;
 
 function inBranches(scope: BranchScope) {
   return scope.kind === 'company'
@@ -51,7 +68,7 @@ export async function invoiceIdsInView(
        ${number ? Prisma.sql`AND i.number ILIKE ${number}` : Prisma.empty}
        ${q.from ? Prisma.sql`AND i.date >= ${q.from}::date` : Prisma.empty}
        ${q.to ? Prisma.sql`AND i.date <= ${q.to}::date` : Prisma.empty}
-       AND ${q.view === 'paid' ? Prisma.sql`${INVOICE_OPEN} <= 0` : Prisma.sql`${INVOICE_OPEN} > 0`}
+       AND ${q.view === 'paid' ? Prisma.sql`NOT ${INVOICE_IS_OPEN}` : INVOICE_IS_OPEN}
        ${q.view === 'overdue' ? Prisma.sql`AND i.due_date < ${q.date}::date` : Prisma.empty}
      ORDER BY ${
        q.view === 'paid'
@@ -62,14 +79,25 @@ export async function invoiceIdsInView(
   return rows.map((r) => r.id);
 }
 
+export interface OpenAmount {
+  /** In the company's currency. Can be zero while some of a foreign invoice is still owed. */
+  open: string;
+  /** In the invoice's currency; null unless it is a foreign one. */
+  fxOpen: string | null;
+}
+
 /** What is open on each of these that is posted, never below zero. Others are left out. */
-export async function openAmounts(tx: TenantTx, ids: string[]): Promise<Map<string, string>> {
+export async function openAmounts(tx: TenantTx, ids: string[]): Promise<Map<string, OpenAmount>> {
   if (ids.length === 0) return new Map();
-  const rows = await tx.$queryRaw<{ id: string; open: string }[]>`
-    SELECT i.id, trim_scale(greatest(${INVOICE_OPEN}, 0))::text AS open
+  const rows = await tx.$queryRaw<({ id: string } & OpenAmount)[]>`
+    SELECT i.id,
+           trim_scale(CASE WHEN ${INVOICE_IS_OPEN}
+                           THEN greatest(${INVOICE_OPEN}, 0) ELSE 0 END)::text AS open,
+           CASE WHEN i.currency IS NOT NULL
+                THEN trim_scale(greatest(${INVOICE_FX_OPEN}, 0))::text END AS "fxOpen"
       FROM sales_invoices i
      WHERE i.status = 'posted' AND i.id = ANY (${ids}::uuid[])`;
-  return new Map(rows.map((r) => [r.id, r.open]));
+  return new Map(rows.map(({ id, ...r }) => [id, r]));
 }
 
 export async function customerNames(tx: TenantTx, ids: string[]): Promise<Map<string, string>> {
@@ -95,15 +123,16 @@ export async function invoiceSummary(tx: TenantTx, scope: BranchScope, date: str
   >`
     WITH docs AS (
       SELECT i.status, i.due_date < ${date}::date AS late,
-             CASE WHEN i.status = 'posted' THEN ${INVOICE_OPEN} END AS v
+             CASE WHEN i.status = 'posted' THEN greatest(${INVOICE_OPEN}, 0) END AS v,
+             CASE WHEN i.status = 'posted' THEN ${INVOICE_IS_OPEN} END AS owing
         FROM sales_invoices i
        WHERE true ${inBranches(scope)}
     )
-    SELECT trim_scale(coalesce(sum(v) FILTER (WHERE v > 0), 0))::text AS open,
-           trim_scale(coalesce(sum(v) FILTER (WHERE v > 0 AND late), 0))::text AS overdue,
-           (count(*) FILTER (WHERE v > 0))::int AS unpaid_n,
-           (count(*) FILTER (WHERE v > 0 AND late))::int AS overdue_n,
-           (count(*) FILTER (WHERE v <= 0))::int AS paid_n,
+    SELECT trim_scale(coalesce(sum(v) FILTER (WHERE owing), 0))::text AS open,
+           trim_scale(coalesce(sum(v) FILTER (WHERE owing AND late), 0))::text AS overdue,
+           (count(*) FILTER (WHERE owing))::int AS unpaid_n,
+           (count(*) FILTER (WHERE owing AND late))::int AS overdue_n,
+           (count(*) FILTER (WHERE NOT owing))::int AS paid_n,
            (count(*) FILTER (WHERE status = 'draft'))::int AS draft_n,
            (count(*) FILTER (WHERE status = 'pending_approval'))::int AS pending_n,
            (count(*) FILTER (WHERE status = 'rejected'))::int AS rejected_n
@@ -196,6 +225,6 @@ export async function invoiceJourney(tx: TenantTx, scope: BranchScope, grants: G
       inv.lines.map((l) => l.itemId),
     ),
     receipts: may('sales.receipts.view') ? await receiptsOf(tx, id) : [],
-    open: (await openAmounts(tx, [id])).get(id) ?? null,
+    ...((await openAmounts(tx, [id])).get(id) ?? { open: null, fxOpen: null }),
   };
 }

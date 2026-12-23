@@ -14,6 +14,7 @@ import {
   type DocLine,
   type Item,
 } from './data';
+import { foreignMoney } from './fx';
 
 /** The document as it is printed: seller, customer, lines and totals. */
 export function DocSheet({
@@ -24,6 +25,7 @@ export function DocSheet({
   dates,
   print,
   named = true,
+  currency: foreign,
 }: {
   customerId: string;
   lines: DocLine[];
@@ -33,9 +35,13 @@ export function DocSheet({
   print: { title: string; number: string | null; warning: string | null; qr?: string | null };
   /** False where the screen names the seller and customer above. The paper always does. */
   named?: boolean;
+  /** Of the lines and totals, when it is not the company's. */
+  currency?: string;
 }) {
   const { access } = useSession();
-  const { money, currency } = useMoney();
+  const base = useMoney();
+  const currency = foreign ?? base.currency;
+  const money = foreign ? (v: string) => foreignMoney(v, foreign) : base.money;
   const customers = useSearchList<Customer>(CUSTOMERS);
   const items = useSearchList<Item>(ITEMS);
   const c = customers.byId.get(customerId);
@@ -142,6 +148,7 @@ export function DocSheet({
         }))}
         totals={totals}
         notes={[memo]}
+        currency={foreign}
       />
     </section>
   );

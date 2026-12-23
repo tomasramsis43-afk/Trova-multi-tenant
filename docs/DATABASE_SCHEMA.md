@@ -95,6 +95,7 @@
 - `mfg_order_materials` (المخطط)، `mfg_order_consumption` (صافي المنصرف لكل صنف ودفعة بتكلفته)، `mfg_order_outputs` (سطور الاستلام)
 - `supplier_payments` (`currency, fx_amount`) و`supplier_payment_allocations` (`fx_amount`): سداد بعملة أجنبية فقط. `amount` يبقى بعملة الشركة (النقدية في السند، والقيمة المسددة من الدين في التخصيص، وقد تكون صفرًا في تخصيص أجنبي)
 - `sales_receipts` (`currency, fx_amount`) و`sales_receipt_allocations` (`fx_amount`): قبض بعملة أجنبية فقط، بنفس معنى أعمدة سداد المورد
+- `sales_credit_notes` (`currency, fx_rate, fx_net_total, fx_tax_total, fx_total, settled_base`) و`sales_credit_note_lines` (`fx_net, fx_tax`): إشعار فاتورة أجنبية. `settled_base` القيمة الأساسية المخصومة من دين العميل لو تختلف عن `total` (فاضي = الإجمالي)
 - `fx_settings` (realized_account_id): صف لكل شركة، حساب فروق الصرف المحققة
 - `purchase_invoices` (`currency, fx_rate, fx_net_total, fx_tax_total, fx_total`) و`purchase_invoice_lines` (`fx_unit_price, fx_discount, fx_net, fx_tax`): فاتورة بعملة أجنبية فقط، كلها أو ولا واحد (CHECK)
 - `sales_invoices` (`currency, fx_rate, fx_net_total, fx_tax_total, fx_total`) و`sales_invoice_lines` (`fx_unit_price, fx_discount, fx_net, fx_tax`): فاتورة بيع بعملة أجنبية فقط، كلها أو ولا واحد (CHECK)
