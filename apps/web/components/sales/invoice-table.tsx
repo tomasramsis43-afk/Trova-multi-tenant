@@ -1,0 +1,132 @@
+'use client';
+
+import { isZero } from '@trova/money';
+import Link from 'next/link';
+import { daysLate, dueWords, shortDate } from '../../lib/invoices';
+import { can } from '../../lib/nav';
+import { useSession } from '../../lib/session';
+import { StatusBadge, useMoney } from './common';
+import type { ListRow } from './data';
+import { DueRail } from './due-rail';
+import type { Reminder } from './reminder-dialog';
+
+export interface InvoiceRow extends ListRow {
+  customerName: string;
+  /** Null unless posted. */
+  open: string | null;
+}
+
+export type View =
+  'unpaid' | 'overdue' | 'paid' | 'draft' | 'pending_approval' | 'rejected' | 'all';
+
+export function InvoiceTable({
+  rows,
+  view,
+  today,
+  onRemind,
+}: {
+  rows: InvoiceRow[];
+  view: View;
+  today: string;
+  onRemind: (r: Reminder) => void;
+}) {
+  const { access } = useSession();
+  const { money } = useMoney();
+  const owing = view === 'unpaid' || view === 'overdue';
+  const all = view === 'all';
+  const dueDateColumn = view === 'draft' || view === 'pending_approval' || view === 'rejected';
+  // The dialog asks for the phone itself; it is given to those who may see customers.
+  const mayRemind = can(access, 'sales.customers.view');
+  const mayReceive = can(access, 'sales.receipts.create');
+
+  return (
+    <div className="t-tablewrap">
+      <table className={`t-table t-invlist${owing ? ' is-owing' : ''}`}>
+        <thead>
+          <tr>
+            <th>العميل</th>
+            <th className="c-number">الرقم</th>
+            <th className="c-date">التاريخ</th>
+            {dueDateColumn ? <th>الاستحقاق</th> : null}
+            <th className="n">الإجمالي</th>
+            {owing || all ? <th className="n">المتبقي</th> : null}
+            {owing ? <th className="c-rail">حول موعد السداد</th> : null}
+            {owing || all ? <th>الاستحقاق</th> : null}
+            {owing ? <th className="n">إجراء</th> : <th>الحالة</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const open = r.status === 'posted' && r.open !== null && !isZero(r.open);
+            const due = r.dueDate ?? r.date;
+            const late = open && daysLate(due, today) > 0;
+            return (
+              <tr key={r.id}>
+                <td className="c-name">
+                  <Link href={`/sales/invoices/${r.id}`}>{r.customerName}</Link>
+                </td>
+                <td className="c-number">
+                  <bdi dir="ltr">{r.number ?? 'مسودة'}</bdi>
+                </td>
+                <td className="c-date">{shortDate(r.date, today)}</td>
+                {dueDateColumn ? <td className="c-duedate">{shortDate(due, today)}</td> : null}
+                <td className="c-total n t-num">{money(r.total)}</td>
+                {owing || all ? (
+                  <td className="c-open n t-num">{r.open === null ? '' : money(r.open)}</td>
+                ) : null}
+                {owing ? (
+                  <td className="c-rail">
+                    <DueRail dueDate={due} today={today} />
+                  </td>
+                ) : null}
+                {owing || all ? (
+                  <td className={`c-due${late ? ' is-late' : ''}`}>
+                    {open ? dueWords(due, today) : ''}
+                  </td>
+                ) : null}
+                {owing ? (
+                  <td className="c-action n">
+                    {late && mayRemind && r.open !== null ? (
+                      <button
+                        type="button"
+                        className="t-btn t-btn-primary t-btn-sm"
+                        aria-label={`ذكّرهم: ${r.customerName} ${r.number ?? ''}`}
+                        onClick={() =>
+                          onRemind({
+                            invoiceId: r.id,
+                            customer: r.customerName,
+                            number: r.number ?? '',
+                            open: r.open!,
+                            dueDate: due,
+                          })
+                        }
+                      >
+                        ذكّرهم
+                      </button>
+                    ) : open && mayReceive ? (
+                      <Link
+                        className="t-btn t-btn-secondary t-btn-sm"
+                        aria-label={`سجّل قبضًا: ${r.customerName} ${r.number ?? ''}`}
+                        href={`/sales/receipts/new?customer=${r.customerId}&invoice=${r.id}`}
+                      >
+                        سجّل قبضًا
+                      </Link>
+                    ) : null}
+                  </td>
+                ) : (
+                  <td className="c-status">
+                    {view === 'paid' || (all && r.open !== null && isZero(r.open)) ? (
+                      <span className="t-badge is-ok">مسددة</span>
+                    ) : (
+                      <StatusBadge status={r.status} />
+                    )}
+                  </td>
+                )}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

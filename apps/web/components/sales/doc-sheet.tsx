@@ -23,6 +23,7 @@ export function DocSheet({
   memo,
   dates,
   print,
+  named = true,
 }: {
   customerId: string;
   lines: DocLine[];
@@ -30,6 +31,8 @@ export function DocSheet({
   memo: string | null;
   dates: [string, string | null | undefined][];
   print: { title: string; number: string | null; warning: string | null; qr?: string | null };
+  /** False where the screen names the seller and customer above. The paper always does. */
+  named?: boolean;
 }) {
   const { access } = useSession();
   const { money, currency } = useMoney();
@@ -41,11 +44,13 @@ export function DocSheet({
   return (
     <section className="t-panel">
       <div className="t-panel-b t-row" style={{ alignItems: 'flex-start', gap: 32 }}>
+        {named ? (
+          <div>
+            <b>{access.company.legalName}</b>
+          </div>
+        ) : null}
         <div>
-          <b>{access.company.legalName}</b>
-        </div>
-        <div>
-          <b>العميل: {c ? c.nameAr : '—'}</b>
+          {named ? <b>العميل: {c ? c.nameAr : '—'}</b> : null}
           {c?.vatNumber ? <div className="t-muted">الرقم الضريبي: {c.vatNumber}</div> : null}
           {c?.address ? <div className="t-muted">{c.address}</div> : null}
         </div>
@@ -60,7 +65,7 @@ export function DocSheet({
         </div>
       </div>
       <div className="t-tablewrap">
-        <table className="t-table">
+        <table className="t-table t-lines">
           <thead>
             <tr>
               <th>#</th>
@@ -75,19 +80,21 @@ export function DocSheet({
           <tbody>
             {lines.map((l) => (
               <tr key={l.lineNo}>
-                <td className="t-num">{l.lineNo}</td>
-                <td>
+                <td className="c-no t-num">{l.lineNo}</td>
+                <td className="c-item">
                   {l.description ?? itemLabel(items.byId.get(l.itemId))}
                   {l.lotCode ? <span className="t-sub t-num">{l.lotCode}</span> : null}
                 </td>
-                <td className="n t-num">
+                <td className="c-qty n t-num">
                   {l.pack ? `${qtyText(l.pack.qty)} ${l.pack.unit}` : qtyText(l.qty)}
                   {l.pack ? <span className="t-sub">{inBase(l)}</span> : null}
                 </td>
-                <td className="n t-num">{money(l.pack?.unitPrice ?? l.unitPrice)}</td>
-                <td className="n t-num">{isZero(l.discount) ? '' : money(l.discount)}</td>
-                <td className="n t-num">{money(l.net)}</td>
-                <td className="n t-num">
+                <td className="c-price n t-num">{money(l.pack?.unitPrice ?? l.unitPrice)}</td>
+                <td className="c-discount n t-num">
+                  {isZero(l.discount) ? '' : money(l.discount)}
+                </td>
+                <td className="c-net n t-num">{money(l.net)}</td>
+                <td className="c-tax n t-num">
                   {money(l.tax)} <span className="t-sub">{l.taxRate}%</span>
                 </td>
               </tr>

@@ -66,6 +66,7 @@ function access(over: object = {}) {
 beforeEach(() => {
   nav.push.mockReset();
   nav.params = new URLSearchParams();
+  localStorage.clear();
   calls = [];
   replies = {
     'GET /v1/me': ok({
@@ -132,7 +133,129 @@ function transfer() {
   };
 }
 
+describe('the tracks', () => {
+  const PATCH = '/v1/crm/leads/l1';
+  const slider = () => screen.findByRole('slider', { name: 'مرحلة تجهيز مكتب' });
+  const stageNow = async () => (await slider()).getAttribute('aria-valuetext');
+
+  beforeEach(() => {
+    replies[`PATCH ${PATCH}`] = ok({ id: 'l1' });
+    replies['GET /v1/crm/stages'] = ok([
+      { id: 's1', name: 'جديد' },
+      { id: 's2', name: 'مؤهل' },
+      { id: 's3', name: 'تفاوض' },
+    ]);
+  });
+
+  it('says who waits, what is open, and what is next', async () => {
+    mount(<LeadsPage />);
+    expect(await screen.findByRole('heading', { name: 'فرصة واحدة تنتظرك اليوم' })).toBeTruthy();
+    expect(screen.getByText(/فرصة مفتوحة واحدة بقيمة 1,500.00 ر.س/).textContent).toContain(
+      'سُمك الخط على قدر المبلغ.',
+    );
+    expect(screen.getByText(/اتصال متأخر/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'تجهيز مكتب' }).getAttribute('href')).toBe('/crm/l1');
+  });
+
+  it('does not count what the server left out', async () => {
+    replies['GET /v1/crm/leads?status=open'] = ok({
+      rows: [{ ...LEAD, next: null }],
+      totals: [{ stageId: 's1', count: 300, value: '1500' }],
+    });
+    mount(<LeadsPage />);
+    expect(await screen.findByRole('heading', { name: 'فرصك المفتوحة' })).toBeTruthy();
+    expect(screen.queryByText('لا شيء متأخر اليوم')).toBeNull();
+  });
+
+  it('moves by pressing a dot, and says so', async () => {
+    mount(<LeadsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'انقل إلى مؤهل' }));
+    expect(await stageNow()).toBe('مؤهل');
+    await waitFor(() => expect(sent('PATCH', PATCH)).toEqual([{ stageId: 's2' }]));
+    expect(await screen.findByText('نُقلت «تجهيز مكتب» إلى «مؤهل».')).toBeTruthy();
+  });
+
+  it('moves by the keyboard, right to left, only once confirmed', async () => {
+    mount(<LeadsPage />);
+    const ring = await slider();
+    fireEvent.keyDown(ring, { key: 'ArrowLeft' });
+    fireEvent.keyDown(ring, { key: 'ArrowLeft' });
+    fireEvent.keyDown(ring, { key: 'ArrowLeft' });
+    expect(await stageNow()).toBe('تفاوض');
+    fireEvent.keyDown(ring, { key: 'Escape' });
+    expect(await stageNow()).toBe('جديد');
+    fireEvent.keyDown(ring, { key: 'Enter' });
+    expect(sent('PATCH', PATCH)).toEqual([]);
+    fireEvent.keyDown(ring, { key: 'ArrowLeft' });
+    fireEvent.keyDown(ring, { key: 'Enter' });
+    await waitFor(() => expect(sent('PATCH', PATCH)).toEqual([{ stageId: 's2' }]));
+  });
+
+  it('drags the ring to a stage, and never wins the deal by a drop', async () => {
+    mount(<LeadsPage />);
+    const ring = await slider();
+    ring.parentElement!.getBoundingClientRect = () => ({ right: 300, width: 300 }) as DOMRect;
+    // jsdom has no PointerEvent, and only a MouseEvent carries where it happened.
+    const point = (type: string, clientX: number) =>
+      fireEvent(ring, new MouseEvent(type, { bubbles: true, clientX }));
+    const drop = (clientX: number) => {
+      point('pointerdown', clientX);
+      point('pointermove', clientX);
+      point('pointerup', clientX);
+    };
+    drop(0);
+    expect(nav.push).toHaveBeenCalledWith('/crm/l1');
+    expect(sent('PATCH', PATCH)).toEqual([]);
+    drop(90);
+    await waitFor(() => expect(sent('PATCH', PATCH)).toEqual([{ stageId: 's3' }]));
+    expect(calls.some((c) => c.path.endsWith('/close'))).toBe(false);
+  });
+
+  it('puts the ring back when the server refuses', async () => {
+    replies[`PATCH ${PATCH}`] = { status: 409, body: { code: 'LEAD_CLOSED' } };
+    mount(<LeadsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'انقل إلى مؤهل' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('لم تُنقل الفرصة.');
+    expect(await stageNow()).toBe('جديد');
+  });
+
+  it('offers a select instead of dragging on a phone', async () => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: true,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    mount(<LeadsPage />);
+    const select = await screen.findByLabelText<HTMLSelectElement>('المرحلة');
+    expect(screen.queryByRole('slider')).toBeNull();
+    expect(select.value).toBe('s1');
+    fireEvent.change(select, { target: { value: 's2' } });
+    await waitFor(() => expect(sent('PATCH', PATCH)).toEqual([{ stageId: 's2' }]));
+  });
+
+  it('gives no controls without the manage permission', async () => {
+    access({ isOwner: false, permissions: ['crm.leads.view'] });
+    mount(<LeadsPage />);
+    expect(await screen.findByText('المرحلة: جديد')).toBeTruthy();
+    expect(screen.queryByRole('slider')).toBeNull();
+    expect(screen.queryByRole('button', { name: /انقل إلى/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /كسبناها/ })).toBeNull();
+  });
+
+  it('switches to the columns and remembers it', async () => {
+    mount(<LeadsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'أعمدة' }));
+    expect(screen.getByRole('region', { name: 'جديد' })).toBeTruthy();
+    expect(screen.queryByRole('slider')).toBeNull();
+    cleanup();
+    mount(<LeadsPage />);
+    expect(await screen.findByRole('region', { name: 'جديد' })).toBeTruthy();
+  });
+});
+
 describe('the board', () => {
+  beforeEach(() => localStorage.setItem('trova-leads-view', 'board'));
+
   it('shows stage totals and overdue follow-ups, and moves a dragged card', async () => {
     replies['PATCH /v1/crm/leads/l1'] = ok({ id: 'l1' });
     mount(<LeadsPage />);

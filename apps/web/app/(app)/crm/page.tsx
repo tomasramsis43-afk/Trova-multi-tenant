@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Board } from '../../../components/crm/board';
 import {
   LEADS,
@@ -14,17 +14,36 @@ import {
   type Stage,
 } from '../../../components/crm/data';
 import { LeadDialog } from '../../../components/crm/lead-dialog';
-import { Messages, Segments, useAction, useLoad, useMoney } from '../../../components/sales/common';
+import { Tracks } from '../../../components/crm/tracks';
+import {
+  Messages,
+  salesMessage,
+  Segments,
+  useLoad,
+  useMoney,
+} from '../../../components/sales/common';
 import { Empty, Loading } from '../../../components/ui';
 import { api } from '../../../lib/api';
-import { formatDate } from '../../../lib/format';
+import { currencyLabel, formatDate } from '../../../lib/format';
+import { isWaiting, openSentence, waitingSentence } from '../../../lib/leads';
+import { sum, today } from '../../../lib/ledger';
 import { can } from '../../../lib/nav';
 import { useSession } from '../../../lib/session';
+
+type View = 'tracks' | 'board';
+const VIEW_KEY = 'trova-leads-view';
+function savedView(): View {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'board' ? 'board' : 'tracks';
+  } catch {
+    return 'tracks';
+  }
+}
 
 export default function LeadsPage() {
   const { me, access } = useSession();
   const router = useRouter();
-  const { money } = useMoney();
+  const { currency, money } = useMoney();
   const manage = can(access, 'crm.leads.manage');
   const { owners, ownerName } = useOwners();
   const [status, setStatus] = useState<LeadStatus>('open');
@@ -43,24 +62,79 @@ export default function LeadsPage() {
     return { status, ...(await api<LeadList>(`${LEADS}?${p}`)) };
   }, `${status}|${ownerId}|${search}`);
   const [creating, setCreating] = useState(false);
-  const { error, run } = useAction();
+  const [view, setView] = useState<View>(savedView);
+  function choose(v: View) {
+    setView(v);
+    try {
+      localStorage.setItem(VIEW_KEY, v);
+    } catch {
+      // Private browsing: the choice lasts for this visit only.
+    }
+  }
+
+  // A move shows at once. It is forgotten when the server's list arrives, or if it is refused.
+  const [moves, setMoves] = useState<Record<string, { stageId: string; done: boolean }>>({});
+  const moving = useRef(new Set<string>());
+  const [failed, setFailed] = useState<{ id: string; text: string } | null>(null);
+  const [said, setSaid] = useState('');
+  useEffect(() => {
+    setMoves((m) => Object.fromEntries(Object.entries(m).filter(([, v]) => !v.done)));
+  }, [list.data]);
 
   async function move(lead: LeadRow, stageId: string) {
-    await run(async () => {
+    if (moving.current.has(lead.id)) return;
+    moving.current.add(lead.id);
+    setMoves((m) => ({ ...m, [lead.id]: { stageId, done: false } }));
+    setFailed(null);
+    setSaid('');
+    try {
       await api(`${LEADS}/${lead.id}`, { method: 'PATCH', body: { stageId } });
-    });
+      setMoves((m) => ({ ...m, [lead.id]: { stageId, done: true } }));
+      setSaid(`نُقلت «${lead.title}» إلى «${stageName(stageId)}».`);
+    } catch (err) {
+      setMoves((m) => Object.fromEntries(Object.entries(m).filter(([id]) => id !== lead.id)));
+      setFailed({ id: lead.id, text: salesMessage(err) });
+    }
+    moving.current.delete(lead.id);
     list.reload();
   }
 
-  const data = list.data?.status === status ? list.data : null;
+  const loaded = list.data?.status === status ? list.data : null;
+  const data = useMemo(
+    () =>
+      loaded && {
+        ...loaded,
+        rows: loaded.rows.map((r) => (moves[r.id] ? { ...r, stageId: moves[r.id]!.stageId } : r)),
+      },
+    [loaded, moves],
+  );
   const total = data?.totals.reduce((n, t) => n + t.count, 0) ?? 0;
   const filtered = Boolean(ownerId || search);
   const stageName = (id: string) => stages.data?.find((s) => s.id === id)?.name ?? '';
+  const open = status === 'open';
+  const tracks = open && view === 'tracks';
+  const now = today();
+  const headline =
+    open && data
+      ? waitingSentence(data.rows.filter((r) => isWaiting(r, now)).length, total > data.rows.length)
+      : 'العملاء المحتملون';
+  const value = sum(data?.totals.map((t) => t.value) ?? []);
 
   return (
     <>
       <div className="t-ph">
-        <h1>العملاء المحتملون</h1>
+        <div>
+          <h1>{headline}</h1>
+          {open && data ? (
+            <p className="t-leads-sum">
+              {openSentence(
+                total,
+                value === '0' ? null : `${money(value)} ${currencyLabel(currency)}`,
+              )}
+              {tracks && total > 0 ? ' سُمك الخط على قدر المبلغ.' : null}
+            </p>
+          ) : null}
+        </div>
         <div className="t-row t-push">
           <Link href="/crm/activities" className="t-btn t-btn-secondary">
             المتابعات
@@ -77,7 +151,10 @@ export default function LeadsPage() {
           ) : null}
         </div>
       </div>
-      <Messages error={stages.error ?? list.error ?? error} />
+      <Messages error={stages.error ?? list.error ?? (tracks ? null : failed?.text)} />
+      <p className="t-sr" aria-live="polite">
+        {said}
+      </p>
       <div className="t-row">
         <Segments<LeadStatus>
           label="الحالة"
@@ -116,6 +193,19 @@ export default function LeadsPage() {
               </option>
             ))}
         </select>
+        {open ? (
+          <div className="t-push">
+            <Segments<View>
+              label="طريقة العرض"
+              value={view}
+              onChange={choose}
+              options={[
+                ['tracks', 'مسارات'],
+                ['board', 'أعمدة'],
+              ]}
+            />
+          </div>
+        ) : null}
       </div>
       {data && total > data.rows.length ? (
         <p className="t-muted">
@@ -138,7 +228,14 @@ export default function LeadsPage() {
               : 'ستظهر هنا الفرص عند تسجيلها.'}
           </Empty>
         </section>
-      ) : status === 'open' ? (
+      ) : tracks ? (
+        <Tracks
+          stages={stages.data}
+          list={data}
+          failed={failed}
+          onMove={manage ? (l, s) => void move(l, s) : undefined}
+        />
+      ) : open ? (
         <Board
           stages={stages.data}
           list={data}

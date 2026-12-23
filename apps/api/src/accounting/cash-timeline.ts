@@ -1,6 +1,7 @@
 import { Prisma, type TenantTx } from '@trova/db';
 import { add, compare, isZero, roundToCurrency, sub } from '@trova/money';
 import { monthEnd } from '../hr/rules.js';
+import { INVOICE_OPEN } from '../sales/invoice-overview.js';
 import { MONEY_ACCOUNT } from './cash-reports.js';
 import { addDays, addMonths, fmt } from './dates.js';
 
@@ -137,13 +138,7 @@ async function entryNames(tx: TenantTx, ids: string[]): Promise<Named[]> {
 function openSales(to: Date) {
   return Prisma.sql`
     SELECT i.id, i.number, i.memo, i.due_date, i.customer_id AS party_id,
-           i.total
-           - coalesce((SELECT sum(c.total) FROM sales_credit_notes c
-                        WHERE c.invoice_id = i.id AND c.status = 'posted'), 0)
-           - coalesce((SELECT sum(a.amount) FROM sales_receipt_allocations a
-                        WHERE a.invoice_id = i.id
-                          AND NOT EXISTS (SELECT 1 FROM sales_receipt_reversals v
-                                           WHERE v.receipt_id = a.receipt_id)), 0) AS v
+           ${INVOICE_OPEN} AS v
       FROM sales_invoices i
      WHERE i.status = 'posted' AND i.due_date <= ${to}::date`;
 }
