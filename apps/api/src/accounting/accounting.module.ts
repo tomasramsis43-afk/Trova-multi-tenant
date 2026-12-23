@@ -4,6 +4,8 @@ import { AuthModule } from '../auth/auth.module.js';
 import { AuthzService } from '../authz/authz.service.js';
 import { PermissionGuard } from '../authz/permission.guard.js';
 import { AccountingController } from './accounting.controller.js';
+import { BankReconciliationController } from './bank-reconciliation.controller.js';
+import { BankReconciliationService } from './bank-reconciliation.service.js';
 import { ExpenseVouchersController } from './expenses.controller.js';
 import { FxSettingsController, LatestRateController } from './fx.controller.js';
 import {
@@ -24,8 +26,15 @@ import { AccountingReportsController } from './reports.controller.js';
     LatestRateController,
     FxRevaluationController,
     FxUnrealizedSettingsController,
+    BankReconciliationController,
   ],
-  providers: [JournalService, FxRevaluationService, AuthzService, PermissionGuard],
+  providers: [
+    JournalService,
+    FxRevaluationService,
+    BankReconciliationService,
+    AuthzService,
+    PermissionGuard,
+  ],
   exports: [JournalService],
 })
 export class AccountingModule {}

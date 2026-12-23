@@ -652,6 +652,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['سند صرف', 'مصروف', 'expense voucher'],
   },
   {
+    id: 'bank-reconciliation',
+    title: 'تسوية البنك',
+    href: '/accounting/bank-reconciliation',
+    group: 'accounting',
+    anyOf: ['accounting.journal.view'],
+    module: 'accounting',
+    keywords: ['كشف البنك', 'مطابقة البنك', 'تسوية بنكية', 'bank reconciliation'],
+  },
+  {
     id: 'periods',
     title: 'السنوات والفترات',
     href: '/accounting/periods',

@@ -132,6 +132,8 @@ export const DONE: readonly string[] = [
   'lib/invoices.ts',
   'lib/import/price-rows.ts',
   'app/(app)/accounting/accounts/page.tsx',
+  'app/(app)/accounting/bank-reconciliation/page.tsx',
+  'components/accounting/statement-import.tsx',
   'app/(app)/accounting/expenses/page.tsx',
   'app/(app)/accounting/fx/page.tsx',
   'app/(app)/accounting/fx/revaluation/page.tsx',

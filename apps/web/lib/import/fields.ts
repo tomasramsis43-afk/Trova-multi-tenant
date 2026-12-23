@@ -11,7 +11,9 @@ export type ImportKind =
   | 'items'
   | 'assets'
   | 'opening-stock'
-  | 'opening-balances';
+  | 'opening-balances'
+  // Not on the import screen: the bank reconciliation screen reads statements itself.
+  | 'bank-statement';
 
 export interface ImportField {
   key: string;
@@ -663,6 +665,63 @@ export function headingKey(text: string): string {
       .replace(/[*:_./\\|-]+/g, ' '),
   );
 }
+
+const column = (key: string, label: string, aliases: string[]): ImportField => ({
+  key,
+  label,
+  aliases,
+  example: '',
+});
+
+/** The columns of a bank statement. The bank's debit is money out of the account. */
+export const BANK_STATEMENT: ImportType = {
+  kind: 'bank-statement',
+  title: 'كشف البنك',
+  about: '',
+  permission: 'accounting.journal.post',
+  module: 'accounting',
+  maxRows: 5000,
+  href: '/accounting/bank-reconciliation',
+  fields: [
+    column('date', 'التاريخ', [
+      'تاريخ العملية',
+      'تاريخ الحركة',
+      'تاريخ القيمة',
+      'date',
+      'transaction date',
+      'value date',
+      'posting date',
+    ]),
+    column('description', 'البيان', [
+      'الوصف',
+      'التفاصيل',
+      'تفاصيل العملية',
+      'description',
+      'details',
+      'narrative',
+      'transaction details',
+    ]),
+    column('amount', 'المبلغ', ['قيمة العملية', 'amount', 'transaction amount']),
+    column('debit', 'سحب (مدين)', [
+      'مدين',
+      'سحب',
+      'المبلغ المدين',
+      'debit',
+      'debit amount',
+      'withdrawal',
+      'withdrawals',
+    ]),
+    column('credit', 'إيداع (دائن)', [
+      'دائن',
+      'إيداع',
+      'المبلغ الدائن',
+      'credit',
+      'credit amount',
+      'deposit',
+      'deposits',
+    ]),
+  ],
+};
 
 export function autoMap(type: ImportType, headings: string[]): Mapping {
   const keys = headings.map(headingKey);
