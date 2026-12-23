@@ -28,6 +28,7 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { DateOnly, fmt, toDate } from './dates.js';
 import { JournalService } from './journal.service.js';
+import { vatReturn } from './vat-return.js';
 
 const LedgerQuery = z.strictObject({
   accountId: z.string().uuid(),
@@ -174,6 +175,22 @@ export class AccountingReportsController {
         netIncome: roundToCurrency(sub(revenue.total, expenses.total), cur),
       };
     });
+  }
+
+  @Get('reports/vat')
+  @RequirePermission('accounting.reports.view')
+  async vat(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(RangeQuery)) q: z.infer<typeof RangeQuery>,
+  ) {
+    const from = toDate(q.from);
+    const to = toDate(q.to);
+    if (to < from) throw new BadRequestException({ code: 'BAD_RANGE' });
+    return this.inTenant(req, async (tx) => ({
+      from: q.from,
+      to: q.to,
+      ...(await vatReturn(tx, from, to, await this.base(tx, req.auth!.tenantId!))),
+    }));
   }
 
   /** Assets = liabilities + equity, with this year's unclosed result shown under equity. */

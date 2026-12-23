@@ -366,6 +366,22 @@ describe('credit notes', () => {
     expect(await closing(c, '1104')).toBe('50.00');
   });
 
+  it('puts invoices and their returns on the VAT return, beside what the books say', async () => {
+    const c = await sold('3', '10');
+    await c.post(await c.save('1')).expect(200);
+    const report = async (from: string, to: string) =>
+      (await get(c.s, `/v1/accounting/reports/vat?from=${from}&to=${to}`).expect(200)).body;
+    const jan = await report('2027-01-01', '2027-01-31');
+    expect(jan.sales).toMatchObject({
+      rows: [{ category: 'S', rate: '15', net: '20.00', tax: '3.00' }],
+      tax: '3.00',
+      other: '0.00',
+      ledger: '3.00',
+    });
+    expect(jan.due).toBe('3.00');
+    expect((await report('2027-02-01', '2027-02-28')).sales.rows).toEqual([]);
+  });
+
   it('cannot return more than was sold, even from two drafts', async () => {
     const c = await sold('3', '10');
     const first = await c.save('2');
