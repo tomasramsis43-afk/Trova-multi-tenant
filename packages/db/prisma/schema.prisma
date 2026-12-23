@@ -70,6 +70,7 @@ model Tenant {
   paymentEvents      PaymentEvent[]
   subscriptionEvents SubscriptionEvent[]
   notifications      Notification[]
+  reminderMarks ReminderMark[]
   supportTickets SupportTicket[]
 
   @@map("tenants")
@@ -497,6 +498,17 @@ model Notification {
 
   @@index([tenantId, userId, createdAt])
   @@map("notifications")
+}
+
+/// When a company last heard each kind of daily reminder.
+model ReminderMark {
+  tenantId String   @map("tenant_id") @db.Uuid
+  kind     String
+  sentAt   DateTime @map("sent_at") @db.Timestamptz(6)
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([tenantId, kind])
+  @@map("reminder_marks")
 }
 
 // docs/REQUIREMENTS.md FR-CORE-10: approvals set up by each company.

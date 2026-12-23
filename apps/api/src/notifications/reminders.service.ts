@@ -1,0 +1,162 @@
+import {
+  Inject,
+  Injectable,
+  Logger,
+  type OnApplicationBootstrap,
+  type OnModuleDestroy,
+  type OnModuleInit,
+} from '@nestjs/common';
+import { captureException } from '@sentry/nestjs';
+import type { TenantTx } from '@trova/db';
+import { ENV, type Env } from '../config/env.js';
+import { PrismaService } from '../database/prisma.service.js';
+import { JobWorker } from '../jobs/worker.service.js';
+import { NotifyService, type NoticeInput } from './notify.service.js';
+
+export const REMINDER_QUEUE = 'reminders.daily';
+const SWEEP_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const TRIAL_WARNING_DAYS = 3;
+
+/**
+ * Daily notices: low stock and overdue invoices at most once a week, the end of a trial once.
+ * Swept at start-up and every hour, so a server that was asleep still looks once that day.
+ */
+@Injectable()
+export class RemindersService implements OnModuleInit, OnApplicationBootstrap, OnModuleDestroy {
+  private readonly log = new Logger('Reminders');
+  private timer: NodeJS.Timeout | undefined;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly worker: JobWorker,
+    private readonly notifier: NotifyService,
+    @Inject(ENV) private readonly env: Env,
+  ) {}
+
+  onModuleInit(): void {
+    this.worker.register(REMINDER_QUEUE, async (job) => {
+      if (job.tenant_id) await this.remind(job.tenant_id, new Date());
+    });
+  }
+
+  onApplicationBootstrap(): void {
+    if (this.env.NODE_ENV === 'test' || this.env.JOBS_WORKER === 'off') return;
+    const sweep = () =>
+      void this.sweep().catch((err: Error) => {
+        captureException(err);
+        this.log.error(`Reminder sweep failed: ${err.message}`);
+      });
+    sweep();
+    this.timer = setInterval(sweep, SWEEP_MS);
+    this.timer.unref();
+  }
+
+  onModuleDestroy(): void {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  async sweep(): Promise<number> {
+    const rows = await this.prisma.client.$queryRaw<{ n: number }[]>`
+      SELECT reminder_sweep() AS n`;
+    return rows[0]!.n;
+  }
+
+  async remind(tenantId: string, now: Date): Promise<void> {
+    await this.prisma.forTenant(tenantId, async (tx) => {
+      await this.lowStock(tx, tenantId, now);
+      await this.overdue(tx, tenantId, now);
+      await this.trial(tx, tenantId, now);
+    });
+  }
+
+  private async lowStock(tx: TenantTx, tenantId: string, now: Date): Promise<void> {
+    const rows = await tx.$queryRaw<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM (
+        SELECT i.id FROM items i
+          LEFT JOIN stock_balances b ON b.tenant_id = i.tenant_id AND b.item_id = i.id
+         WHERE i.is_active AND i.is_stocked AND i.reorder_level IS NOT NULL
+         GROUP BY i.id
+        HAVING COALESCE(sum(b.qty), 0) <= i.reorder_level) low`;
+    const n = rows[0]!.n;
+    if (!n) return;
+    await this.once(tx, tenantId, now, 7, 'inventory.stock.view', {
+      kind: 'inventory.low_stock',
+      titleAr: 'أصناف وصلت حد إعادة الطلب',
+      titleEn: 'Items at their reorder level',
+      bodyAr: `عدد الأصناف: ${n}`,
+      bodyEn: `Items: ${n}`,
+      link: '/inventory/reports',
+    });
+  }
+
+  private async overdue(tx: TenantTx, tenantId: string, now: Date): Promise<void> {
+    const { timezone } = await tx.tenant.findUniqueOrThrow({
+      where: { id: tenantId },
+      select: { timezone: true },
+    });
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(now);
+    const rows = await tx.$queryRaw<{ n: number }[]>`
+      SELECT count(*)::int AS n
+        FROM sales_invoices i
+       WHERE i.status = 'posted' AND i.due_date < ${today}::date
+         AND i.total
+             - COALESCE((SELECT sum(c.total) FROM sales_credit_notes c
+                          WHERE c.invoice_id = i.id AND c.status = 'posted'), 0)
+             - COALESCE((SELECT sum(a.amount) FROM sales_receipt_allocations a
+                          WHERE a.invoice_id = i.id
+                            AND NOT EXISTS (SELECT 1 FROM sales_receipt_reversals v
+                                             WHERE v.receipt_id = a.receipt_id)), 0) > 0`;
+    const n = rows[0]!.n;
+    if (!n) return;
+    await this.once(tx, tenantId, now, 7, 'sales.receipts.view', {
+      kind: 'sales.invoices_overdue',
+      titleAr: 'فواتير بيع فات موعد سدادها',
+      titleEn: 'Sales invoices past their due date',
+      bodyAr: `عدد الفواتير: ${n}`,
+      bodyEn: `Invoices: ${n}`,
+      link: '/accounting/reports',
+    });
+  }
+
+  private async trial(tx: TenantTx, tenantId: string, now: Date): Promise<void> {
+    const sub = await tx.subscription.findUnique({
+      where: { tenantId },
+      select: { status: true, trialEndsAt: true },
+    });
+    const left = sub?.trialEndsAt ? sub.trialEndsAt.getTime() - now.getTime() : -1;
+    if (sub?.status !== 'trialing' || left <= 0 || left > TRIAL_WARNING_DAYS * DAY_MS) return;
+    await this.once(tx, tenantId, now, TRIAL_WARNING_DAYS + 1, null, {
+      kind: 'subscription.trial_ending',
+      titleAr: 'الفترة التجريبية تنتهي خلال أيام',
+      titleEn: 'Your trial ends in a few days',
+      bodyAr: 'اشترك من صفحة الاشتراك لتستمر في الإضافة والتعديل.',
+      bodyEn: 'Subscribe to keep adding and changing records.',
+      link: '/settings/subscription',
+      email: true,
+    });
+  }
+
+  /** Says it unless the company already heard it within `days`. Owners when no permission. */
+  private async once(
+    tx: TenantTx,
+    tenantId: string,
+    now: Date,
+    days: number,
+    permission: string | null,
+    notice: NoticeInput,
+  ): Promise<void> {
+    const key = { tenantId_kind: { tenantId, kind: notice.kind } };
+    const mark = await tx.reminderMark.findUnique({ where: key, select: { sentAt: true } });
+    if (mark && now.getTime() - mark.sentAt.getTime() < days * DAY_MS) return;
+    await tx.reminderMark.upsert({
+      where: key,
+      create: { tenantId, kind: notice.kind, sentAt: now },
+      update: { sentAt: now },
+    });
+    const to = permission
+      ? await this.notifier.holders(tx, tenantId, permission)
+      : await this.notifier.owners(tx, tenantId);
+    await this.notifier.notify(tx, tenantId, to, notice);
+  }
+}

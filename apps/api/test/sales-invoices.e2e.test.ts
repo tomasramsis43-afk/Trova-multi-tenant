@@ -8,6 +8,7 @@ import { createApp } from '../src/bootstrap.js';
 import { RateLimiter } from '../src/common/rate-limiter.js';
 import { loadEnv } from '../src/config/env.js';
 import { MemoryMailer } from '../src/mail/mailer.js';
+import { RemindersService } from '../src/notifications/reminders.service.js';
 import { createTestDb, type TestDb } from '../../../packages/db/test/setup-db.js';
 
 let db: TestDb;
@@ -512,6 +513,32 @@ describe('expense vouchers', () => {
     }).expect(201);
     expect((await vat()).purchases).toMatchObject({ net: '0.00', tax: '0.00', other: '0.00' });
     expect(await list()).toMatchObject([{ status: 'reversed' }]);
+  });
+});
+
+describe('daily reminders', () => {
+  it('tells of overdue invoices and low stock once a week, to that company only', async () => {
+    const c = await setup();
+    const other = await setup();
+    const invoice = (await send(c.s, 'post', '/v1/sales/invoices', c.invoice('1')).expect(201)).body
+      .id;
+    await send(c.s, 'post', `/v1/sales/invoices/${invoice}/post`).expect(200);
+    await send(c.s, 'patch', `/v1/inventory/items/${c.itemA}`, { reorderLevel: '1000' }).expect(
+      200,
+    );
+    const kinds = async (s: Sess) =>
+      ((await get(s, '/v1/notifications').expect(200)).body as { items?: { kind: string }[] })
+        .items ?? [];
+    const jobs = app.get(RemindersService);
+    const tenantId = (await get(c.s, '/v1/me/access').expect(200)).body.access.companyId as string;
+    expect(await jobs.sweep()).toBeGreaterThanOrEqual(1);
+    const later = new Date('2027-06-01T00:00:00Z');
+    await jobs.remind(tenantId, later);
+    await jobs.remind(tenantId, later);
+    const mine = (await kinds(c.s)).map((n) => n.kind);
+    expect(mine.filter((k) => k === 'sales.invoices_overdue')).toHaveLength(1);
+    expect(mine.filter((k) => k === 'inventory.low_stock')).toHaveLength(1);
+    expect((await kinds(other.s)).map((n) => n.kind)).not.toContain('sales.invoices_overdue');
   });
 });
 
