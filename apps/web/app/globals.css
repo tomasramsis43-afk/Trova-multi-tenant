@@ -20,7 +20,7 @@ body {
   padding: var(--s8) var(--s6);
   background: var(--surface);
   border-radius: var(--r-xl);
-  box-shadow: var(--e2);
+  box-shadow: var(--e1);
 }
 .t-auth-card form {
   display: flex;
@@ -110,11 +110,6 @@ body {
   color: var(--muted);
 }
 
-/* Command palette results */
-.t-cmd-item[data-active='true'] {
-  background: var(--accent-soft);
-}
-
 .t-list {
   list-style: none;
   margin: 0;
@@ -172,17 +167,6 @@ body {
   border-radius: var(--r-md);
   background: #fff;
 }
-.t-seg button[aria-checked='true'] {
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: var(--e1);
-}
-.t-top-count {
-  position: absolute;
-  inset-block-start: -4px;
-  inset-inline-end: -4px;
-}
-
 /* App and industry pickers */
 .t-industries {
   columns: 200px;
@@ -296,7 +280,7 @@ body {
 }
 .t-savebar {
   position: sticky;
-  inset-block-end: 96px;
+  inset-block-end: 88px;
   z-index: 2;
 }
 
@@ -313,14 +297,6 @@ body {
 .t-meter.is-bad i {
   background: var(--bad);
 }
-/* Eleven modules: below a wide screen the dock's search keeps its icon only. */
-@media (max-width: 1180px) {
-  .t-dock-search span,
-  .t-dock-search .t-kbd {
-    display: none;
-  }
-}
-
 /* CRM: the stage board, and an opportunity's own page */
 .t-board {
   display: grid;

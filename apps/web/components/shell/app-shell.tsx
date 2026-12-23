@@ -9,7 +9,7 @@ import { can, SCREENS } from '../../lib/nav';
 import { SessionProvider, useSession } from '../../lib/session';
 import { ETA, ZATCA } from '../e-invoicing/data';
 import { Alert, Loading } from '../ui';
-import { Dock } from './dock';
+import { CommandBar } from './command-bar';
 import { Announcements } from './announcements';
 import { TopBar } from './top-bar';
 import { Tour } from './tour';
@@ -98,9 +98,14 @@ function Shell({ children }: { children: ReactNode }) {
     };
   }, [access.mfaSetupRequired, access.companyId]);
 
+  const title = titleOf(path);
+  useEffect(() => {
+    document.title = title === 'Trova' ? title : `${title} | Trova`;
+  }, [title]);
+
   return (
     <>
-      <TopBar title={titleOf(path)} unread={unread} />
+      <TopBar unread={unread} />
       <main className="t-page" id="main">
         <Announcements companyId={access.companyId} />
         {access.support ? (
@@ -112,7 +117,7 @@ function Shell({ children }: { children: ReactNode }) {
       </main>
       {access.mfaSetupRequired ? null : (
         <>
-          <Dock badges={{}} />
+          <CommandBar />
           <Tour userId={me.user.id} auto={path === '/'} />
         </>
       )}
