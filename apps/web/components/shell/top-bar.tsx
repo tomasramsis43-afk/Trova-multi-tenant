@@ -194,7 +194,7 @@ export function TopBar({ unread }: { unread: number }) {
                   </span>
                 ) : null}
               </button>
-              <LanguageSwitch />
+              <LanguageSwitch userId={me.user.id} />
               <span className="t-menu-sep" />
               <button
                 type="button"

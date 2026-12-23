@@ -5,6 +5,7 @@ import {
   HttpCode,
   Inject,
   Post,
+  Put,
   Req,
   Res,
   UnauthorizedException,
@@ -41,6 +42,8 @@ const EmailBody = z.strictObject({ email: Email });
 const TokenBody = z.strictObject({ token: z.string().min(20).max(200) });
 const LoginBody = z.strictObject({ email: Email, password: z.string().min(1).max(200) });
 const ResetBody = z.strictObject({ token: z.string().min(20).max(200), password: Password });
+
+const LocaleBody = z.strictObject({ locale: z.enum(['ar', 'en']) });
 
 const FIFTEEN_MIN = 15 * 60 * 1000;
 
@@ -167,7 +170,14 @@ export class AuthController {
     return this.prisma.forUser(userId, async (tx) => {
       const user = await tx.user.findUniqueOrThrow({
         where: { id: userId },
-        select: { id: true, email: true, phone: true, emailVerifiedAt: true, mfaEnabledAt: true },
+        select: {
+          id: true,
+          email: true,
+          phone: true,
+          locale: true,
+          emailVerifiedAt: true,
+          mfaEnabledAt: true,
+        },
       });
       const memberships = await tx.membership.findMany({
         where: {
@@ -187,6 +197,23 @@ export class AuthController {
         activeCompanyId: tenantId,
       };
     });
+  }
+
+  @Put('me/locale')
+  @HttpCode(204)
+  @UseGuards(SessionGuard)
+  async setLocale(
+    @Req() req: AuthedRequest,
+    @Body(new ZodPipe(LocaleBody)) body: z.infer<typeof LocaleBody>,
+  ): Promise<void> {
+    const { userId } = req.auth!;
+    await this.prisma.forUser(userId, (tx) =>
+      tx.user.update({
+        where: { id: userId },
+        data: { locale: body.locale },
+        select: { id: true },
+      }),
+    );
   }
 
   private cookie(httpOnly: boolean): CookieOptions {

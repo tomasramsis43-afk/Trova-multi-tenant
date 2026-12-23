@@ -119,6 +119,8 @@ model User {
   // Last accepted TOTP time step, so a code cannot be used twice.
   mfaLastStep     BigInt?    @map("mfa_last_step")
   status          UserStatus @default(active)
+  // The language chosen for the web app (ar | en, CHECK in SQL). Null: never chosen.
+  locale          String?
   createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
 
