@@ -17,7 +17,7 @@ import EmployeePayPage from '../app/(app)/payroll/employees/[id]/page';
 import PayrollPage from '../app/(app)/payroll/page';
 import RunPage from '../app/(app)/payroll/runs/[id]/page';
 import PayrollSettingsPage from '../app/(app)/payroll/settings/page';
-import { Dock } from '../components/shell/dock';
+import { SectionsNav } from '../components/shell/sections-nav';
 import { SessionProvider } from '../lib/session';
 
 type Reply = { status: number; body?: unknown };
@@ -539,22 +539,27 @@ describe('what a person earns', () => {
   });
 });
 
-it('the tenth group of a full dock answers Alt+0, and the ones after it have no digit', async () => {
+it('the tenth group of a full menu answers Alt+0, and the ones after it have no digit', async () => {
   access({
     modules: MODULES.map((m) => m.key),
     permissions: PERMISSIONS.map((p) => p.key),
   });
-  mount(<Dock badges={{}} />);
+  mount(<SectionsNav />);
   await screen.findByRole('navigation', { name: 'التنقل الرئيسي' });
   // The groups arrive with the permissions, after the bar itself.
-  await screen.findByRole('button', { name: 'المحاسبة' });
-  await screen.findByRole('button', { name: 'الموظفون' });
+  await screen.findByRole('button', { name: 'نقطة البيع' });
   act(() => {
     fireEvent.keyDown(document, { key: '0', altKey: true });
   });
   expect(screen.getByRole('heading', { name: 'المحاسبة' })).toBeTruthy();
   expect(screen.getByText('Alt 0')).toBeTruthy();
+  // Settings is the last group: not pinned, past the tenth, reached from all sections.
+  act(() => {
+    window.localStorage.setItem('trova-pins:u1', JSON.stringify(['settings']));
+    window.dispatchEvent(new Event('trova:pins-changed'));
+  });
   fireEvent.click(screen.getByRole('button', { name: 'الإعدادات' }));
   expect(screen.getByRole('heading', { name: 'الإعدادات' })).toBeTruthy();
   expect(screen.queryByText(/^Alt/)).toBeNull();
+  window.localStorage.clear();
 });

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Icon } from '../components/icon';
 
 /** Light and dark, remembered on this device (owner's decision, docs/DESIGN_SYSTEM.md). */
-export function ThemeToggle() {
+export function useTheme() {
   const [dark, setDark] = useState(false);
 
   useEffect(() => {
@@ -23,6 +23,11 @@ export function ThemeToggle() {
     }
   }
 
+  return { dark, toggle };
+}
+
+export function ThemeToggle() {
+  const { dark, toggle } = useTheme();
   const label = dark ? 'التبديل إلى الوضع الفاتح' : 'التبديل إلى الوضع الداكن';
   return (
     <button
@@ -38,7 +43,7 @@ export function ThemeToggle() {
 }
 
 /** Compact or comfortable table rows, remembered on this device (PLAN.md section 2.4). */
-export function DensityToggle() {
+export function useDensity() {
   const [compact, setCompact] = useState(false);
 
   useEffect(() => {
@@ -57,17 +62,5 @@ export function DensityToggle() {
     }
   }
 
-  const label = compact ? 'جداول مريحة' : 'جداول مضغوطة';
-  return (
-    <button
-      type="button"
-      onClick={toggle}
-      className="t-btn t-btn-secondary t-btn-icon"
-      aria-pressed={compact}
-      aria-label="جداول مضغوطة"
-      title={label}
-    >
-      <Icon name="board" />
-    </button>
-  );
+  return { compact, toggle };
 }
