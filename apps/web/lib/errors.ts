@@ -12,6 +12,7 @@ import { PURCHASES_ERRORS } from './messages/purchases';
 import { RESTAURANT_ERRORS } from './messages/restaurant';
 import { SALES_ERRORS } from './messages/sales';
 import { SHOP_ERRORS } from './messages/shop';
+import { tr } from './i18n';
 
 // What a person reads when a call fails. Codes come from the API (docs/API_CONVENTIONS.md).
 const MESSAGES: Record<string, string> = {
@@ -186,6 +187,6 @@ const MESSAGES: Record<string, string> = {
 };
 
 export function messageFor(err: unknown): string {
-  if (err instanceof ApiError) return MESSAGES[err.code] ?? MESSAGES.REQUEST_FAILED!;
-  return MESSAGES.REQUEST_FAILED!;
+  if (err instanceof ApiError) return tr(MESSAGES[err.code] ?? MESSAGES.REQUEST_FAILED!);
+  return tr(MESSAGES.REQUEST_FAILED!);
 }

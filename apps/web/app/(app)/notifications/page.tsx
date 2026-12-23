@@ -10,6 +10,7 @@ import { formatDateTime } from '../../../lib/format';
 import { noticeHref } from '../../../lib/nav';
 import { useSession } from '../../../lib/session';
 import type { NotificationItem } from '../../../lib/types';
+import { tr, isEn } from '../../../lib/i18n';
 
 function changed() {
   window.dispatchEvent(new Event('trova:notifications-changed'));
@@ -58,22 +59,22 @@ export default function NotificationsPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>الإشعارات</h1>
+          <h1>{tr('الإشعارات')}</h1>
           <p className="t-muted">
             {data
               ? data.unreadCount
-                ? `${data.unreadCount} غير مقروءة`
-                : 'قرأت كل الإشعارات'
+                ? tr('{n} غير مقروءة', { n: data.unreadCount })
+                : tr('قرأت كل الإشعارات')
               : ' '}
           </p>
         </div>
         <div className="t-row t-push">
-          <div className="t-seg" role="group" aria-label="عرض">
+          <div className="t-seg" role="group" aria-label={tr('عرض')}>
             <button type="button" aria-pressed={!unreadOnly} onClick={() => setUnreadOnly(false)}>
-              الكل
+              {tr('الكل')}
             </button>
             <button type="button" aria-pressed={unreadOnly} onClick={() => setUnreadOnly(true)}>
-              غير المقروءة
+              {tr('غير المقروءة')}
             </button>
           </div>
           <button
@@ -82,20 +83,20 @@ export default function NotificationsPage() {
             onClick={markAll}
             disabled={!data?.unreadCount}
           >
-            تحديد الكل كمقروء
+            {tr('تحديد الكل كمقروء')}
           </button>
         </div>
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
-      <section className="t-panel" aria-label="قائمة الإشعارات">
+      <section className="t-panel" aria-label={tr('قائمة الإشعارات')}>
         {!data ? (
           <Loading />
         ) : data.items.length === 0 ? (
           <Empty
-            title={unreadOnly ? 'لا توجد إشعارات غير مقروءة' : 'لا توجد إشعارات بعد'}
+            title={unreadOnly ? tr('لا توجد إشعارات غير مقروءة') : tr('لا توجد إشعارات بعد')}
             icon="bell"
           >
-            نرسل لك هنا ما يحتاج انتباهك، مثل طلبات الموافقة وتغييرات الاشتراك.
+            {tr('نرسل لك هنا ما يحتاج انتباهك، مثل طلبات الموافقة وتغييرات الاشتراك.')}
           </Empty>
         ) : (
           <ul className="t-list">
@@ -106,12 +107,12 @@ export default function NotificationsPage() {
                 </span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 700 }}>
-                    {!n.readAt ? <span className="t-sr">غير مقروء: </span> : null}
-                    {n.titleAr}
+                    {!n.readAt ? <span className="t-sr">{tr('غير مقروء:')} </span> : null}
+                    {(isEn() && n.titleEn) || n.titleAr}
                   </div>
                   {n.bodyAr ? (
                     <div className="t-muted" style={{ fontSize: 13 }}>
-                      {n.bodyAr}
+                      {(isEn() && n.bodyEn) || n.bodyAr}
                     </div>
                   ) : null}
                   <div className="t-faint" style={{ fontSize: 12 }}>
@@ -125,7 +126,7 @@ export default function NotificationsPage() {
                       href={noticeHref(n.link)}
                       onClick={() => !n.readAt && void markRead(n.id)}
                     >
-                      فتح
+                      {tr('فتح')}
                     </Link>
                   ) : null}
                   {!n.readAt ? (
@@ -134,7 +135,7 @@ export default function NotificationsPage() {
                       className="t-btn t-btn-secondary t-btn-sm"
                       onClick={() => markRead(n.id)}
                     >
-                      مقروء
+                      {tr('مقروء')}
                     </button>
                   ) : null}
                 </div>

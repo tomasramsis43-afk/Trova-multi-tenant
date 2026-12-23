@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { currencyLabel, formatDateTime } from '../../lib/format';
+import { currencyLabelAr, formatDateTime } from '../../lib/format';
 import { orderTitle } from '../../lib/pos/orders';
 import { printReceipt, type PrintSettings } from '../../lib/pos/print';
 import { useSession } from '../../lib/session';
@@ -172,7 +172,7 @@ export function PreBill({
           <span className="t-num">{money(bill.tax)}</span>
         </p>
         <p className="pos-row pos-strong">
-          <span>المطلوب {currencyLabel(currency)}</span>
+          <span>المطلوب {currencyLabelAr(currency)}</span>
           <span className="t-num" data-testid="prebill-total">
             {money(bill.total)}
           </span>

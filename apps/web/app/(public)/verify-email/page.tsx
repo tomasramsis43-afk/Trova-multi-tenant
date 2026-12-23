@@ -7,6 +7,7 @@ import { AuthCard } from '../../../components/auth-card';
 import { Alert, Loading } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { messageFor } from '../../../lib/errors';
+import { tr } from '../../../lib/i18n';
 
 // A link is spent once, even when the page is remounted (choosing English does that).
 const sent = new Map<string, Promise<unknown>>();
@@ -29,7 +30,7 @@ function Verify() {
     if (started.current) return;
     started.current = true;
     if (!token) {
-      setState('الرابط ناقص. افتح الرابط من رسالة التأكيد كما هو.');
+      setState(tr('الرابط ناقص. افتح الرابط من رسالة التأكيد كما هو.'));
       return;
     }
     verify(token)
@@ -39,25 +40,25 @@ function Verify() {
 
   if (state === 'working') {
     return (
-      <AuthCard title="تأكيد البريد الإلكتروني">
-        <Loading label="جارٍ تأكيد بريدك" />
+      <AuthCard title={tr('تأكيد البريد الإلكتروني')}>
+        <Loading label={tr('جارٍ تأكيد بريدك')} />
       </AuthCard>
     );
   }
   if (state === 'done') {
     return (
-      <AuthCard title="تم تأكيد بريدك" subtitle="سجّل الدخول الآن لإنشاء شركتك.">
+      <AuthCard title={tr('تم تأكيد بريدك')} subtitle={tr('سجّل الدخول الآن لإنشاء شركتك.')}>
         <Link className="t-btn t-btn-primary t-btn-lg" href="/login">
-          تسجيل الدخول
+          {tr('تسجيل الدخول')}
         </Link>
       </AuthCard>
     );
   }
   return (
-    <AuthCard title="لم نتمكن من تأكيد بريدك">
+    <AuthCard title={tr('لم نتمكن من تأكيد بريدك')}>
       <Alert tone="bad" title={state} />
       <Link className="t-btn t-btn-secondary t-btn-lg" href="/login">
-        العودة إلى تسجيل الدخول
+        {tr('العودة إلى تسجيل الدخول')}
       </Link>
     </AuthCard>
   );

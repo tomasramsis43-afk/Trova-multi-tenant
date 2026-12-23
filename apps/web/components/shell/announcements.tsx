@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api';
 import { Alert } from '../ui';
+import { tr } from '../../lib/i18n';
 
 const SEEN = 'trova-announcements-seen';
 
@@ -48,10 +49,10 @@ export function Announcements({ companyId }: { companyId: string }) {
       <button
         type="button"
         className="t-btn t-btn-ghost t-btn-sm"
-        aria-label="إغلاق الإعلان"
+        aria-label={tr('إغلاق الإعلان')}
         onClick={() => close(a.id)}
       >
-        إغلاق
+        {tr('إغلاق')}
       </button>
     </Alert>
   ));

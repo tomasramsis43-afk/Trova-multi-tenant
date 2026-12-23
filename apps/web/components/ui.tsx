@@ -2,6 +2,7 @@
 
 import { useEffect, useId, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Icon } from './icon';
+import { tr } from '../lib/i18n';
 
 export function Field({
   label,
@@ -101,7 +102,7 @@ export function Empty({
   );
 }
 
-export function Loading({ label = 'جارٍ التحميل' }: { label?: string }) {
+export function Loading({ label = tr('جارٍ التحميل') }: { label?: string }) {
   return (
     <div className="t-empty" role="status" aria-live="polite">
       <span className="t-spin" aria-hidden="true" />

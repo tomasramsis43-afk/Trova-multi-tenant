@@ -5,6 +5,7 @@ import { api, ApiError } from '../../lib/api';
 import { messageFor } from '../../lib/errors';
 import { RESTAURANT_ERRORS } from '../../lib/messages/restaurant';
 import type { TillOrder } from '../../lib/pos/orders';
+import { tr } from '../../lib/i18n';
 
 export const R = '/v1/restaurant';
 
@@ -184,7 +185,8 @@ export const minutesSince = (at: string, now = Date.now()) =>
   Math.max(0, Math.floor((now - Date.parse(at)) / 60_000));
 
 export function restaurantMessage(err: unknown): string {
-  return (err instanceof ApiError && RESTAURANT_ERRORS[err.code]) || messageFor(err);
+  const own = err instanceof ApiError ? RESTAURANT_ERRORS[err.code] : undefined;
+  return own ? tr(own) : messageFor(err);
 }
 
 /** One write at a time, with its error line. */

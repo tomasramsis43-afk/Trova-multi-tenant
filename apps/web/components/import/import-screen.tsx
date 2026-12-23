@@ -31,6 +31,7 @@ import { useSession } from '../../lib/session';
 import type { Account } from '../../lib/types';
 import { useMoney } from '../sales/common';
 import { Alert, Empty, Field, SelectField } from '../ui';
+import { tr } from '../../lib/i18n';
 
 interface ImportResult {
   total: number;
@@ -51,8 +52,10 @@ interface OpenFile {
   header: number;
 }
 
-const importMessage = (err: unknown) =>
-  (err instanceof ApiError && IMPORT_ERRORS[err.code]) || messageFor(err);
+const importMessage = (err: unknown) => {
+  const own = err instanceof ApiError ? IMPORT_ERRORS[err.code] : undefined;
+  return own ? tr(own) : messageFor(err);
+};
 
 const grid = {
   display: 'grid',
@@ -132,7 +135,7 @@ export function ImportScreen({ initial }: { initial: string | null }) {
       fn();
     } catch (err) {
       setFile(null);
-      setError(FILE_ERRORS[err instanceof TableError ? err.problem : 'FILE_BROKEN']!);
+      setError(tr(FILE_ERRORS[err instanceof TableError ? err.problem : 'FILE_BROKEN']!));
     }
   }
 
@@ -140,7 +143,7 @@ export function ImportScreen({ initial }: { initial: string | null }) {
     changed();
     if (picked.size > MAX_FILE_BYTES) {
       setFile(null);
-      setError(FILE_ERRORS.FILE_TOO_LARGE!);
+      setError(tr(FILE_ERRORS.FILE_TOO_LARGE!));
       return;
     }
     const mine = version.current;
@@ -153,7 +156,7 @@ export function ImportScreen({ initial }: { initial: string | null }) {
         openSheet(t, picked.name, table, table.sheets[0]!);
       });
     } catch {
-      setError(FILE_ERRORS.FILE_BROKEN!);
+      setError(tr(FILE_ERRORS.FILE_BROKEN!));
     } finally {
       setBusy(null);
     }
@@ -511,7 +514,7 @@ export function ImportScreen({ initial }: { initial: string | null }) {
                         <td>
                           <bdi>{(rowOf.get(e.row)?.[e.field ?? ''] ?? '').slice(0, 60) || '—'}</bdi>
                         </td>
-                        <td>{ROW_ERRORS[e.code] ?? 'قيمة غير مقبولة'}</td>
+                        <td>{tr(ROW_ERRORS[e.code] ?? 'قيمة غير مقبولة')}</td>
                       </tr>
                     ))}
                   </tbody>

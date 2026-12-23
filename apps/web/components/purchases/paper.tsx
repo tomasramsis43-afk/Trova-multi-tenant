@@ -1,7 +1,7 @@
 'use client';
 
 import { A4Document, type A4Line } from '../print/a4-document';
-import { currencyLabel } from '../../lib/format';
+import { currencyLabelAr } from '../../lib/format';
 import { inBase, money } from './common';
 import type { Pack } from './types';
 
@@ -110,7 +110,7 @@ export function VoucherPaper({
           <p>
             المبلغ المصروف:{' '}
             <b>
-              {money(amount, currency)} {currencyLabel(currency)}
+              {money(amount, currency)} {currencyLabelAr(currency)}
             </b>
           </p>
           {unallocated ? <p>غير موزّع على فواتير: {money(unallocated, currency)}</p> : null}

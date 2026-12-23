@@ -13,6 +13,7 @@ import { CommandBar } from './command-bar';
 import { Announcements } from './announcements';
 import { TopBar } from './top-bar';
 import { Tour } from './tour';
+import { tr } from '../../lib/i18n';
 
 const STATUS_TEXT: Record<string, string> = {
   past_due: 'انتهت فترة الاشتراك المدفوعة. جدّد الآن قبل انتهاء فترة السماح حتى لا تتوقف الشركة.',
@@ -26,7 +27,7 @@ function titleOf(path: string): string {
     const hit = s.href === '/' ? path === '/' : path === s.href || path.startsWith(`${s.href}/`);
     if (hit && (!best || s.href.length > best.href.length)) best = s;
   }
-  return best?.title ?? 'Trova';
+  return best ? tr(best.title) : 'Trova';
 }
 
 function SubscriptionNotice() {
@@ -40,16 +41,19 @@ function SubscriptionNotice() {
         tone="warn"
         title={
           left === 0
-            ? `تنتهي الفترة التجريبية اليوم (${formatDate(s.trialEndsAt)}).`
-            : `تنتهي الفترة التجريبية بعد ${daysText(left)} (${formatDate(s.trialEndsAt)}).`
+            ? tr('تنتهي الفترة التجريبية اليوم ({date}).', { date: formatDate(s.trialEndsAt) })
+            : tr('تنتهي الفترة التجريبية بعد {days} ({date}).', {
+                days: daysText(left),
+                date: formatDate(s.trialEndsAt),
+              })
         }
       >
-        اشترك قبل هذا التاريخ حتى تستمر الشركة في العمل دون توقف.
+        {tr('اشترك قبل هذا التاريخ حتى تستمر الشركة في العمل دون توقف.')}
       </Alert>
     );
   }
   const text = STATUS_TEXT[s.status];
-  return text ? <Alert tone={s.status === 'past_due' ? 'warn' : 'bad'} title={text} /> : null;
+  return text ? <Alert tone={s.status === 'past_due' ? 'warn' : 'bad'} title={tr(text)} /> : null;
 }
 
 /** A Saudi or Egyptian company always sees that its invoices do not reach the tax authority. */
@@ -66,11 +70,15 @@ function EInvoicingNotice() {
       tone="warn"
       title={
         state === 'off'
-          ? `الفوترة الإلكترونية متوقفة: فواتيرك لا تُرسل إلى ${system.name}.`
-          : `الفوترة الإلكترونية في وضع التجربة: فواتيرك لا تصل إلى ${system.short} فعليًا.`
+          ? tr('الفوترة الإلكترونية متوقفة: فواتيرك لا تُرسل إلى {system}.', {
+              system: tr(system.name),
+            })
+          : tr('الفوترة الإلكترونية في وضع التجربة: فواتيرك لا تصل إلى {system} فعليًا.', {
+              system: tr(system.short),
+            })
       }
     >
-      {canOpen ? <Link href="/settings/e-invoicing">فتح الفوترة الإلكترونية</Link> : null}
+      {canOpen ? <Link href="/settings/e-invoicing">{tr('فتح الفوترة الإلكترونية')}</Link> : null}
     </Alert>
   );
 }
@@ -109,7 +117,7 @@ function Shell({ children }: { children: ReactNode }) {
       <main className="t-page" id="main">
         <Announcements companyId={access.companyId} />
         {access.support ? (
-          <Alert tone="warn" title="وضع الدعم: اطلاع فقط على بيانات هذه الشركة." />
+          <Alert tone="warn" title={tr('وضع الدعم: اطلاع فقط على بيانات هذه الشركة.')} />
         ) : null}
         <SubscriptionNotice />
         <EInvoicingNotice />
@@ -128,17 +136,17 @@ function Shell({ children }: { children: ReactNode }) {
 export function AppShell({ children }: { children: ReactNode }) {
   return (
     <SessionProvider
-      fallback={<Loading label="جارٍ فتح Trova" />}
+      fallback={<Loading label={tr('جارٍ فتح Trova')} />}
       failed={(retry) => (
         <main className="t-auth">
           <section className="t-auth-card">
-            <Alert tone="bad" title="تعذّر الاتصال بالخادم.">
-              تحقق من الإنترنت ثم أعد المحاولة.
+            <Alert tone="bad" title={tr('تعذّر الاتصال بالخادم.')}>
+              {tr('تحقق من الإنترنت ثم أعد المحاولة.')}
             </Alert>
             <button type="button" className="t-btn t-btn-primary t-btn-lg" onClick={retry}>
-              إعادة المحاولة
+              {tr('إعادة المحاولة')}
             </button>
-            <Link href="/login">تسجيل الدخول من جديد</Link>
+            <Link href="/login">{tr('تسجيل الدخول من جديد')}</Link>
           </section>
         </main>
       )}

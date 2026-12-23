@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { messageFor } from '../lib/errors';
 import { Alert } from './ui';
+import { tr } from '../lib/i18n';
 
 /** The most rows the API returns at once. */
 export const PAGE = 200;
@@ -70,7 +71,7 @@ export function MoreRows({
     <div className="t-panel-h t-row">
       {list.error ? <Alert tone="bad" title={list.error} /> : null}
       <button type="button" className="t-btn" disabled={list.busy} onClick={() => void list.more()}>
-        {list.busy ? 'جارٍ التحميل…' : 'عرض الأقدم'}
+        {list.busy ? tr('جارٍ التحميل…') : tr('عرض الأقدم')}
       </button>
     </div>
   );

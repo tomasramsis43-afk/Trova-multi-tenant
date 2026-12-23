@@ -9,6 +9,7 @@ import { can } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { Alert, Dialog, Field } from '../ui';
 import { PROJECTS } from './data';
+import { tr } from '../../lib/i18n';
 
 /** A project for a confirmed sales order: its customer and value come from the order. */
 export function CreateFromOrder({ orderId, number }: { orderId: string; number: string | null }) {
@@ -37,7 +38,8 @@ export function CreateFromOrder({ orderId, number }: { orderId: string; number: 
       router.push(`/projects/${r.id}`);
     } catch (err) {
       // Some codes are shared with purchases, which word them for their own order.
-      setError((err instanceof ApiError && PROJECTS_ERRORS[err.code]) || messageFor(err));
+      const own = err instanceof ApiError ? PROJECTS_ERRORS[err.code] : undefined;
+      setError(own ? tr(own) : messageFor(err));
       setBusy(false);
     }
   }

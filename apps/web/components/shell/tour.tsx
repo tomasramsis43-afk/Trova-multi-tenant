@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { tr } from '../../lib/i18n';
 
 const EVENT = 'trova:start-tour';
 const seenKey = (userId: string) => `trova-tour-seen:${userId}`;
@@ -87,10 +88,10 @@ export function Tour({ userId, auto }: { userId: string; auto: boolean }) {
       onKeyDown={(e) => e.key === 'Escape' && end()}
     >
       <p className="t-muted" style={{ margin: 0, fontSize: 12 }}>
-        {step + 1} من {STEPS.length}
+        {tr('{n} من {total}', { n: step + 1, total: STEPS.length })}
       </p>
-      <h2 id="tour-title">{current.title}</h2>
-      <p>{current.text}</p>
+      <h2 id="tour-title">{tr(current.title)}</h2>
+      <p>{tr(current.text)}</p>
       <div className="t-row">
         <button
           type="button"
@@ -98,7 +99,7 @@ export function Tour({ userId, auto }: { userId: string; auto: boolean }) {
           onClick={() => (last ? end() : setStep(step + 1))}
           autoFocus
         >
-          {last ? 'تم' : 'التالي'}
+          {last ? tr('تم') : tr('التالي')}
         </button>
         {step > 0 ? (
           <button
@@ -106,12 +107,12 @@ export function Tour({ userId, auto }: { userId: string; auto: boolean }) {
             className="t-btn t-btn-ghost t-btn-sm"
             onClick={() => setStep(step - 1)}
           >
-            السابق
+            {tr('السابق')}
           </button>
         ) : null}
         {last ? null : (
           <button type="button" className="t-btn t-btn-ghost t-btn-sm t-push" onClick={end}>
-            تخطي
+            {tr('تخطي')}
           </button>
         )}
       </div>

@@ -2,6 +2,7 @@
 
 import * as Sentry from '@sentry/nextjs';
 import { useEffect } from 'react';
+import { tr } from '../lib/i18n';
 
 /** Last resort when the root layout itself fails: it has to render its own document. */
 export default function GlobalError({
@@ -20,9 +21,9 @@ export default function GlobalError({
       <body
         style={{ fontFamily: 'system-ui, sans-serif', textAlign: 'center', padding: '4rem 1rem' }}
       >
-        <h1>حدث خطأ غير متوقع</h1>
+        <h1>{tr('حدث خطأ غير متوقع')}</h1>
         <button type="button" onClick={reset}>
-          حاول مرة أخرى
+          {tr('حاول مرة أخرى')}
         </button>
       </body>
     </html>

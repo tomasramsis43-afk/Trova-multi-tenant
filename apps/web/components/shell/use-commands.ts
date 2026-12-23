@@ -8,6 +8,7 @@ import { today } from '../../lib/ledger';
 import { can, normalize, type Access } from '../../lib/nav';
 import type { Summary } from '../home/figures';
 import { CUSTOMERS, type Customer, type ListRow } from '../sales/data';
+import { tr } from '../../lib/i18n';
 
 export interface CommandOption {
   label: string;
@@ -86,15 +87,15 @@ async function findParties(name: string, alt?: string, only?: Party['kind']): Pr
 
 function figureSentence(figure: Figure, s: Summary & { currency?: string }, currency: string) {
   const value = s[figure] as string | null;
-  if (value === null || value === undefined) return 'لا يتوفر هذا الرقم الآن';
+  if (value === null || value === undefined) return tr('لا يتوفر هذا الرقم الآن');
   const money = `${formatAmount(value)} ${currencyLabel(currency)}`;
   return {
-    salesToday: `مبيعات اليوم ${money}`,
-    salesMonth: `مبيعات هذا الشهر ${money}`,
-    profitMonth: `ربح مبيعات هذا الشهر ${money}`,
-    cash: `في الصندوق والبنك ${money}`,
-    receivable: `لك عند العملاء ${money}`,
-    payable: `عليك للموردين ${money}`,
+    salesToday: tr('مبيعات اليوم {money}', { money }),
+    salesMonth: tr('مبيعات هذا الشهر {money}', { money }),
+    profitMonth: tr('ربح مبيعات هذا الشهر {money}', { money }),
+    cash: tr('في الصندوق والبنك {money}', { money }),
+    receivable: tr('لك عند العملاء {money}', { money }),
+    payable: tr('عليك للموردين {money}', { money }),
   }[figure];
 }
 
@@ -112,22 +113,22 @@ function figureHref(figure: Figure): string {
 function plain(command: Command): CommandOption {
   switch (command.kind) {
     case 'new':
-      return { label: DOC[command.doc].label, href: DOC[command.doc].href };
+      return { label: tr(DOC[command.doc].label), href: DOC[command.doc].href };
     case 'receipt':
       return {
         label: command.amount
-          ? `سند قبض جديد بمبلغ ${formatAmount(command.amount)}`
-          : 'سند قبض جديد',
+          ? tr('سند قبض جديد بمبلغ {amount}', { amount: formatAmount(command.amount) })
+          : tr('سند قبض جديد'),
         href: withQuery('/sales/receipts/new', { amount: command.amount }),
       };
     case 'statement':
-      return { label: 'تقرير كشف الحساب', href: '/accounting/reports?tab=statement' };
+      return { label: tr('تقرير كشف الحساب'), href: '/accounting/reports?tab=statement' };
     case 'overdue':
-      return { label: 'الفواتير المتأخرة', href: '/sales/invoices?view=overdue' };
+      return { label: tr('الفواتير المتأخرة'), href: '/sales/invoices?view=overdue' };
     case 'figure':
-      return { label: 'التقارير المالية', href: figureHref(command.figure) };
+      return { label: tr('التقارير المالية'), href: figureHref(command.figure) };
     default:
-      return { label: 'كل فواتير المبيعات', href: '/sales/invoices?view=all' };
+      return { label: tr('كل فواتير المبيعات'), href: '/sales/invoices?view=all' };
   }
 }
 
@@ -147,7 +148,7 @@ async function answer(command: Command, access: Access): Promise<Commands> {
       options: [
         {
           label: figureSentence(command.figure, s, currency),
-          hint: 'افتح التقرير',
+          hint: tr('افتح التقرير'),
           href: figureHref(command.figure),
         },
       ],
@@ -165,17 +166,17 @@ async function answer(command: Command, access: Access): Promise<Commands> {
     if (!ordered.length) {
       return {
         options: [plain(command)],
-        status: `لا توجد فاتورة برقم ${command.number}.`,
+        status: tr('لا توجد فاتورة برقم {number}.', { number: command.number }),
         preselect: false,
       };
     }
     return {
       options: ordered.slice(0, SHOWN).map((r) => ({
-        label: `افتح الفاتورة ${r.number}`,
+        label: tr('افتح الفاتورة {number}', { number: r.number ?? '' }),
         hint: `${formatDate(r.date)} · ${formatAmount(r.total)} ${currencyLabel(currency)}`,
         href: `/sales/invoices/${r.id}`,
       })),
-      status: ordered.length > SHOWN ? 'توجد أرقام أخرى، اكتب الرقم كاملًا.' : '',
+      status: ordered.length > SHOWN ? tr('توجد أرقام أخرى، اكتب الرقم كاملًا.') : '',
       preselect: exact.length === 1 || ordered.length === 1,
     };
   }
@@ -184,8 +185,8 @@ async function answer(command: Command, access: Access): Promise<Commands> {
   let options: CommandOption[];
   if (command.kind === 'statement') {
     options = (await findParties(name, alt, command.party)).map((p) => ({
-      label: `كشف حساب ${p.nameAr}`,
-      hint: `${p.kind === 'customer' ? 'عميل' : 'مورد'} ${p.code}`,
+      label: tr('كشف حساب {name}', { name: p.nameAr }),
+      hint: `${p.kind === 'customer' ? tr('عميل') : tr('مورد')} ${p.code}`,
       href: withQuery('/accounting/reports?tab=statement', { party: p.kind, partyId: p.id }),
     }));
   } else {
@@ -197,7 +198,7 @@ async function answer(command: Command, access: Access): Promise<Commands> {
       if (command.kind === 'new') {
         const doc = DOC[command.doc];
         return {
-          label: `${doc.label}: ${c.nameAr}`,
+          label: `${tr(doc.label)}: ${c.nameAr}`,
           hint,
           href: withQuery(doc.href, { customer: c.id }),
         };
@@ -206,30 +207,34 @@ async function answer(command: Command, access: Access): Promise<Commands> {
         const { amount } = command;
         return {
           label: amount
-            ? `سند قبض ${formatAmount(amount)} من ${c.nameAr}`
-            : `سند قبض جديد: ${c.nameAr}`,
+            ? tr('سند قبض {amount} من {name}', { amount: formatAmount(amount), name: c.nameAr })
+            : tr('سند قبض جديد: {name}', { name: c.nameAr }),
           hint,
           href: withQuery('/sales/receipts/new', { customer: c.id, amount }),
         };
       }
       return {
-        label: `فواتير ${c.nameAr}`,
+        label: tr('فواتير {name}', { name: c.nameAr }),
         hint,
         href: withQuery('/sales/invoices?view=all', { customer: c.id }),
       };
     });
   }
   if (!options.length) {
-    const who = command.kind === 'statement' ? 'عميل أو مورد' : 'عميل';
-    return { options: [plain(command)], status: `لا يوجد ${who} باسم «${name}».`, preselect: true };
+    const who = command.kind === 'statement' ? tr('عميل أو مورد') : tr('عميل');
+    return {
+      options: [plain(command)],
+      status: tr('لا يوجد {who} باسم «{name}».', { who, name }),
+      preselect: true,
+    };
   }
   return {
     options: options.slice(0, SHOWN),
     status:
       options.length > SHOWN
-        ? 'يوجد غيرهم، اكتب الاسم أوضح.'
+        ? tr('يوجد غيرهم، اكتب الاسم أوضح.')
         : options.length > 1
-          ? 'أكثر من نتيجة، اختر واحدة.'
+          ? tr('أكثر من نتيجة، اختر واحدة.')
           : '',
     preselect: options.length === 1,
   };
@@ -251,7 +256,7 @@ export function useCommands(text: string, open: boolean, access: Access | null):
       answer(command!, access!)
         .catch((): Commands => ({
           options: [plain(command!)],
-          status: 'تعذر البحث الآن.',
+          status: tr('تعذر البحث الآن.'),
           preselect: false,
         }))
         .then((value) => !stale && setResult({ key, value }));
@@ -265,6 +270,6 @@ export function useCommands(text: string, open: boolean, access: Access | null):
 
   if (!command) return NONE;
   if (!asks) return { options: [plain(command)], status: '', preselect: true };
-  if (result?.key !== key) return { options: [], status: 'نبحث…', preselect: false };
+  if (result?.key !== key) return { options: [], status: tr('نبحث…'), preselect: false };
   return result.value;
 }

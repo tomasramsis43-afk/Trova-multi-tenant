@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { tr } from '../lib/i18n';
 
 /** Narrows a document list by part of the number and by the days it falls between. */
 export function useDocSearch() {
@@ -33,14 +34,14 @@ export function DocSearch({ search }: { search: ReturnType<typeof useDocSearch> 
         type="search"
         className="t-input"
         style={{ width: 'auto' }}
-        aria-label="بحث برقم المستند"
-        placeholder="رقم المستند"
+        aria-label={tr('بحث برقم المستند')}
+        placeholder={tr('رقم المستند')}
         maxLength={40}
         value={value.number}
         onChange={(e) => setValue({ ...value, number: e.target.value })}
       />
       <label className="t-row">
-        <span className="t-muted">من</span>
+        <span className="t-muted">{tr('من')}</span>
         <input
           type="date"
           className="t-input"
@@ -50,7 +51,7 @@ export function DocSearch({ search }: { search: ReturnType<typeof useDocSearch> 
         />
       </label>
       <label className="t-row">
-        <span className="t-muted">إلى</span>
+        <span className="t-muted">{tr('إلى')}</span>
         <input
           type="date"
           className="t-input"

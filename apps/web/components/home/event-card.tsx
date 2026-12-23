@@ -10,6 +10,7 @@ import {
 } from '../../lib/cash-timeline';
 import type { Access } from '../../lib/nav';
 import { pointTitle, pointWhen } from './point-text';
+import { tr } from '../../lib/i18n';
 
 /** The ink card under the timeline: what the chosen point is. */
 export function EventCard({
@@ -26,15 +27,16 @@ export function EventCard({
   const note = single
     ? eventNote(single)
     : point.events.length === 0
-      ? `${pointWhen(point, data.date)}، لا توجد حركة بعد`
+      ? tr('{when}، لا توجد حركة بعد', { when: pointWhen(point, data.date) })
       : pointWhen(point, data.date);
   return (
-    <section className="t-today-card" aria-label="تفاصيل النقطة المختارة" aria-live="polite">
+    <section className="t-today-card" aria-label={tr('تفاصيل النقطة المختارة')} aria-live="polite">
       <div className="t-today-card-main">
         <h2>{pointTitle(point)}</h2>
         <p>{note}</p>
         <p>
-          {point.side === 'future' ? 'الرصيد المتوقع بعدها' : 'الرصيد بعدها'} {money(point.after)}
+          {point.side === 'future' ? tr('الرصيد المتوقع بعدها') : tr('الرصيد بعدها')}{' '}
+          {money(point.after)}
         </p>
       </div>
       <div className="t-today-card-side">
@@ -62,7 +64,7 @@ export function EventCard({
                 <span dir="ltr">{signedMoney(e.amount)}</span>
                 {link ? (
                   <Link href={link.href} aria-label={`${link.label}: ${eventTitle(e)}`}>
-                    افتح
+                    {tr('افتح')}
                   </Link>
                 ) : null}
               </li>

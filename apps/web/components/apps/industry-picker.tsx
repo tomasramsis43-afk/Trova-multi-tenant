@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { INDUSTRY_GROUPS, type Industry } from '../../lib/apps';
+import { tr } from '../../lib/i18n';
 
 export function IndustryPicker({
   value,
@@ -12,10 +13,10 @@ export function IndustryPicker({
 }) {
   const name = useId();
   return (
-    <div className="t-industries" role="radiogroup" aria-label="نشاط الشركة">
+    <div className="t-industries" role="radiogroup" aria-label={tr('نشاط الشركة')}>
       {INDUSTRY_GROUPS.map((g) => (
-        <div key={g.title} role="group" aria-label={g.title}>
-          <h3>{g.title}</h3>
+        <div key={g.title} role="group" aria-label={tr(g.title)}>
+          <h3>{tr(g.title)}</h3>
           {g.items.map((i) => (
             <label key={i.key} className="t-industry">
               <input
@@ -25,7 +26,7 @@ export function IndustryPicker({
                 onChange={() => onPick(i)}
                 disabled={disabled}
               />
-              {i.name}
+              {tr(i.name)}
             </label>
           ))}
         </div>

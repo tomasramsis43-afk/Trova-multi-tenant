@@ -5,6 +5,7 @@ import { api } from '../../lib/api';
 import { messageFor } from '../../lib/errors';
 import { formatDateTime } from '../../lib/format';
 import { Alert } from '../ui';
+import { tr } from '../../lib/i18n';
 
 /** The owner opens the company to Trova support for a while, or closes it. */
 export function SupportAccessPanel() {
@@ -41,14 +42,18 @@ export function SupportAccessPanel() {
   return (
     <section className="t-panel" aria-labelledby="support-access">
       <div className="t-panel-h">
-        <h2 id="support-access">دخول دعم Trova</h2>
+        <h2 id="support-access">{tr('دخول دعم Trova')}</h2>
       </div>
       <div className="t-panel-b">
         {error ? <Alert tone="bad" title={error} /> : null}
         <p>
           {until
-            ? `دعم Trova يقدر يطّلع على بيانات الشركة حتى ${formatDateTime(until)}، من غير أي تعديل.`
-            : 'دعم Trova لا يرى بيانات شركتك. اسمح له مؤقتًا لو احتجت مساعدة؛ يطّلع فقط ولا يعدّل، ولا يرى الرواتب.'}
+            ? tr('دعم Trova يقدر يطّلع على بيانات الشركة حتى {until}، من غير أي تعديل.', {
+                until: formatDateTime(until),
+              })
+            : tr(
+                'دعم Trova لا يرى بيانات شركتك. اسمح له مؤقتًا لو احتجت مساعدة؛ يطّلع فقط ولا يعدّل، ولا يرى الرواتب.',
+              )}
         </p>
         <div className="t-row">
           <button
@@ -57,7 +62,7 @@ export function SupportAccessPanel() {
             disabled={busy}
             onClick={() => void change(24)}
           >
-            السماح 24 ساعة
+            {tr('السماح 24 ساعة')}
           </button>
           {until ? (
             <button
@@ -66,7 +71,7 @@ export function SupportAccessPanel() {
               disabled={busy}
               onClick={() => void change(null)}
             >
-              إنهاء الآن
+              {tr('إنهاء الآن')}
             </button>
           ) : null}
         </div>

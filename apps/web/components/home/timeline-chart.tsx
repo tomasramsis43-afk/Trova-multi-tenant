@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { amountLabels, CHART_HEIGHT, type Layout, layout } from '../../lib/cash-chart';
 import { eventFlags, money, type CashTimeline } from '../../lib/cash-timeline';
 import { pointLabel } from './point-text';
+import { tr } from '../../lib/i18n';
 
 function useWidth() {
   const ref = useRef<HTMLDivElement>(null);
@@ -44,13 +45,16 @@ export function TimelineChart({
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const labels = amountLabels(plan, width, selected);
 
-  // Time runs right to left, so the left arrow moves forward.
+  // The arrow that points the way time runs moves forward.
+  const forward = plan.mirrored ? 'ArrowRight' : 'ArrowLeft';
+  const backward = plan.mirrored ? 'ArrowLeft' : 'ArrowRight';
+  const dir = plan.mirrored ? 'ltr' : 'rtl';
   function onKey(e: KeyboardEvent, i: number) {
     const last = plan.points.length - 1;
     const next =
-      e.key === 'ArrowLeft'
+      e.key === forward
         ? Math.min(last, i + 1)
-        : e.key === 'ArrowRight'
+        : e.key === backward
           ? Math.max(0, i - 1)
           : e.key === 'Home'
             ? 0
@@ -68,23 +72,23 @@ export function TimelineChart({
   return (
     <div className="t-tl" ref={boxRef}>
       <div className="t-tl-heads">
-        <span>ما حدث</span>
-        <span>ما هو قادم</span>
+        <span>{tr('ما حدث')}</span>
+        <span>{tr('ما هو قادم')}</span>
       </div>
       <div
         className="t-tl-plot"
         dir="ltr"
         role="group"
-        aria-label="مسار الفلوس"
+        aria-label={tr('مسار الفلوس')}
         style={{ height: CHART_HEIGHT }}
       >
         <svg width="100%" height={CHART_HEIGHT} aria-hidden="true">
           {plan.floorY !== null ? (
             <rect
               className="t-tl-tint"
-              x="0"
+              x={plan.mirrored ? plan.todayX : 0}
               y={plan.floorY}
-              width={plan.todayX}
+              width={plan.mirrored ? width - plan.todayX : plan.todayX}
               height={Math.max(0, bottom - plan.floorY)}
             />
           ) : null}
@@ -96,12 +100,12 @@ export function TimelineChart({
           <path className="t-tl-future" d={plan.futurePath} />
         </svg>
         {data.safeLimit !== null ? (
-          <span className="t-tl-limitname" dir="rtl">
-            حدك الآمن {money(data.safeLimit)}
+          <span className="t-tl-limitname" dir={dir}>
+            {tr('حدك الآمن {money}', { money: money(data.safeLimit) })}
           </span>
         ) : null}
-        <span className="t-tl-todayname" dir="rtl" style={{ left: plan.todayX + 8 }}>
-          اليوم
+        <span className="t-tl-todayname" dir={dir} style={{ left: plan.todayX + 8 }}>
+          {tr('اليوم')}
         </span>
         {labels.map((l) => {
           const p = plan.points.find((x) => x.key === l.key)!;
@@ -114,7 +118,7 @@ export function TimelineChart({
               style={{ left: l.x, top: l.y }}
             >
               <span dir="ltr">{l.text}</span>
-              {flags.length ? <span dir="rtl">{flags.join('، ')}</span> : null}
+              {flags.length ? <span dir={dir}>{flags.join(tr('، '))}</span> : null}
             </span>
           );
         })}

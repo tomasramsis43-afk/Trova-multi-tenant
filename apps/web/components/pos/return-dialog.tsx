@@ -11,6 +11,7 @@ import { findReturnable, priceReturn, unitsLeft, type ReturnableSale } from '../
 import type { Call } from '../../lib/pos/shift';
 import type { PosStore } from '../../lib/pos/store';
 import { Dialog } from '../ui';
+import { tr } from '../../lib/i18n';
 
 const REASONS = ['عيب في الصنف', 'صنف أو مقاس غير مناسب', 'خطأ في البيع', 'رغبة العميل'];
 
@@ -61,7 +62,8 @@ export function ReturnDialog({
       setMethodId(found.methodId ?? '');
       setUnits({});
     } catch (err) {
-      setError((err instanceof ApiError && POS_ERRORS[err.code]) || messageFor(err));
+      const own = err instanceof ApiError ? POS_ERRORS[err.code] : undefined;
+      setError(own ? tr(own) : messageFor(err));
     } finally {
       setBusy(false);
     }

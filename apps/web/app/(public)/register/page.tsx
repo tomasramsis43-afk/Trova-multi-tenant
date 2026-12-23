@@ -6,6 +6,7 @@ import { AuthCard } from '../../../components/auth-card';
 import { Alert, Field, SubmitButton } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { messageFor } from '../../../lib/errors';
+import { tr } from '../../../lib/i18n';
 
 export default function RegisterPage() {
   const [email, setEmail] = useState('');
@@ -34,29 +35,32 @@ export default function RegisterPage() {
   if (done) {
     return (
       <AuthCard
-        title="افتح بريدك الإلكتروني"
+        title={tr('افتح بريدك الإلكتروني')}
         subtitle={
           <>
-            أرسلنا رابط التأكيد إلى <b dir="ltr">{email}</b>. الرابط صالح لمدة 24 ساعة.
+            {tr('أرسلنا رابط التأكيد إلى')} <b dir="ltr">{email}</b>
+            {tr('. الرابط صالح لمدة 24 ساعة.')}
           </>
         }
       >
         <Alert tone="info">
-          لم تصلك الرسالة؟ تحقق من مجلد الرسائل غير المرغوب فيها، ثم جرّب الدخول لطلب رسالة جديدة.
+          {tr(
+            'لم تصلك الرسالة؟ تحقق من مجلد الرسائل غير المرغوب فيها، ثم جرّب الدخول لطلب رسالة جديدة.',
+          )}
         </Alert>
         <Link className="t-btn t-btn-secondary t-btn-lg" href="/login">
-          الذهاب إلى تسجيل الدخول
+          {tr('الذهاب إلى تسجيل الدخول')}
         </Link>
       </AuthCard>
     );
   }
 
   return (
-    <AuthCard title="إنشاء حساب" subtitle="جرّب Trova مجانًا لمدة 14 يومًا">
+    <AuthCard title={tr('إنشاء حساب')} subtitle={tr('جرّب Trova مجانًا لمدة 14 يومًا')}>
       {error ? <Alert tone="bad" title={error} /> : null}
       <form onSubmit={submit} noValidate>
         <Field
-          label="البريد الإلكتروني"
+          label={tr('البريد الإلكتروني')}
           type="email"
           autoComplete="email"
           dir="ltr"
@@ -65,22 +69,22 @@ export default function RegisterPage() {
           onChange={(e) => setEmail(e.target.value)}
         />
         <Field
-          label="كلمة المرور"
+          label={tr('كلمة المرور')}
           type="password"
           autoComplete="new-password"
           dir="ltr"
           required
           minLength={10}
-          hint="10 أحرف على الأقل. جملة طويلة يسهل تذكرها أفضل من كلمة معقدة."
-          error={tooShort ? 'كلمة المرور أقصر من 10 أحرف.' : null}
+          hint={tr('10 أحرف على الأقل. جملة طويلة يسهل تذكرها أفضل من كلمة معقدة.')}
+          error={tooShort ? tr('كلمة المرور أقصر من 10 أحرف.') : null}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
-        <SubmitButton busy={busy}>إنشاء الحساب</SubmitButton>
+        <SubmitButton busy={busy}>{tr('إنشاء الحساب')}</SubmitButton>
       </form>
       <div className="t-auth-foot">
         <span>
-          لديك حساب؟ <Link href="/login">تسجيل الدخول</Link>
+          {tr('لديك حساب؟')} <Link href="/login">{tr('تسجيل الدخول')}</Link>
         </span>
       </div>
     </AuthCard>

@@ -10,11 +10,13 @@ import { SALES_ERRORS } from '../../lib/messages/sales';
 import { useSession } from '../../lib/session';
 import { Alert, Dialog } from '../ui';
 import type { DocLine } from './data';
+import { tr } from '../../lib/i18n';
 
 /** Sales wording wins over the shared one (which speaks of journal entries and tills). */
 export function salesMessage(err: unknown): string {
   if (!(err instanceof ApiError)) return messageFor(err);
-  const text = SALES_ERRORS[err.code] ?? messageFor(err);
+  const own = SALES_ERRORS[err.code];
+  const text = own ? tr(own) : messageFor(err);
   const d = err.details;
   const extra = [
     ['owed', 'المستحق على العميل'],

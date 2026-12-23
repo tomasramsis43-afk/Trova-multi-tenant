@@ -7,6 +7,7 @@ import type { Access } from '../../lib/nav';
 import { CashList } from './cash-list';
 import { EventCard } from './event-card';
 import { TimelineChart, useLayout } from './timeline-chart';
+import { tr } from '../../lib/i18n';
 
 /** The wide view: the chart with its card beside the decisions, or the same events as a list. */
 export function Timeline({
@@ -25,14 +26,14 @@ export function Timeline({
   const point = plan.points.find((p) => p.key === selected)!;
   return (
     <>
-      <section className="t-panel t-tl-panel" aria-label="ما حدث وما هو قادم">
+      <section className="t-panel t-tl-panel" aria-label={tr('ما حدث وما هو قادم')}>
         <button
           type="button"
           className="t-linkbtn t-tl-toggle"
           aria-pressed={asList}
           onClick={() => setAsList(!asList)}
         >
-          {asList ? 'عرض كخط زمني' : 'عرض كقائمة'}
+          {asList ? tr('عرض كخط زمني') : tr('عرض كقائمة')}
         </button>
         {/* Kept in the page while hidden, so its width is still measured. */}
         <div hidden={asList}>

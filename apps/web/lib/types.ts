@@ -2,7 +2,10 @@ export interface NotificationItem {
   id: string;
   kind: string;
   titleAr: string;
+  /** Missing from an older server. */
+  titleEn?: string;
   bodyAr: string | null;
+  bodyEn?: string | null;
   link: string | null;
   readAt: string | null;
   createdAt: string;

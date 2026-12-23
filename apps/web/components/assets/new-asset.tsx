@@ -18,6 +18,7 @@ import {
   useLoad,
 } from '../purchases/common';
 import type { Branch, Category } from './types';
+import { tr } from '../../lib/i18n';
 
 export function NewAsset({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const currency = useSession().access.company.baseCurrency;
@@ -249,7 +250,7 @@ export function NewAsset({ onClose, onSaved }: { onClose: () => void; onSaved: (
               </>
             )}
           </div>
-          {cost && !fits ? <Alert tone="warn" title={ASSETS_ERRORS.AMOUNT_INVALID} /> : null}
+          {cost && !fits ? <Alert tone="warn" title={tr(ASSETS_ERRORS.AMOUNT_INVALID!)} /> : null}
           {confirming ? <Alert tone="warn" title="سيُرحَّل قيد الشراء فورًا." /> : null}
         </>
       )}
