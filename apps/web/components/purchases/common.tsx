@@ -9,6 +9,8 @@ import { formatAmount } from '../../lib/format';
 import { PURCHASES_ERRORS } from '../../lib/messages/purchases';
 import { useSession } from '../../lib/session';
 import type { Account } from '../../lib/types';
+import { qtyText } from '../sales/common';
+import type { Pack } from './types';
 
 /** This module's own wording wins over the shared one for the same code. */
 export function errorText(err: unknown, own: Record<string, string> = PURCHASES_ERRORS): string {
@@ -136,6 +138,29 @@ export const exact = (v: string, currency: string) =>
 
 export function money(value: string, currency: string): string {
   return formatAmount(value, currencyDecimals(currency));
+}
+
+/** "= 24 pc" under a quantity written by the pack. */
+export const inBase = (qty: string, baseUnit: string | undefined) =>
+  `= ${qtyText(qty)} ${baseUnit ?? ''}`.trim();
+
+/** A quantity cell: the pack as it was typed, with the base quantity under it. */
+export function PackQty({
+  qty,
+  pack,
+  baseUnit,
+}: {
+  qty: string;
+  pack: Pack | null | undefined;
+  baseUnit: string | undefined;
+}) {
+  if (!pack) return <>{qty}</>;
+  return (
+    <>
+      {qtyText(pack.qty)} {pack.unit}
+      <span className="t-sub">{inBase(qty, baseUnit)}</span>
+    </>
+  );
 }
 
 export const DOC_STATUS: Record<string, { text: string; tone: string }> = {

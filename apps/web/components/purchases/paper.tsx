@@ -2,13 +2,16 @@
 
 import { A4Document, type A4Line } from '../print/a4-document';
 import { currencyLabel } from '../../lib/format';
-import { money } from './common';
+import { inBase, money } from './common';
+import type { Pack } from './types';
 
 interface Line {
   lineNo: number;
   name: string;
   qty: string;
   unitPrice: string;
+  pack?: Pack | null;
+  baseUnit?: string;
   discount?: string | null;
   net: string;
   tax: string;
@@ -48,8 +51,9 @@ export function PurchasePaper({
       lines={lines.map((l): A4Line => ({
         key: l.lineNo,
         name: l.name,
-        qty: l.qty,
-        unitPrice: l.unitPrice,
+        qty: l.pack?.qty ?? l.qty,
+        unitPrice: l.pack?.unitPrice ?? l.unitPrice,
+        ...(l.pack ? { unit: l.pack.unit, inBase: inBase(l.qty, l.baseUnit) } : {}),
         discount: l.discount ?? null,
         net: l.net,
         tax: l.tax,

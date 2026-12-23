@@ -518,6 +518,117 @@ describe('purchase orders', () => {
   });
 });
 
+describe('buying by the carton', () => {
+  const carton = { unit: 'كرتونة', factor: '12', qty: '2', unitPrice: '100' };
+  const line = {
+    lineNo: 1,
+    itemId: 'i1',
+    description: null,
+    qty: '24',
+    unitPrice: '8.333333',
+    discount: '0',
+    taxCodeId: 't1',
+    taxRate: '15',
+    net: '200',
+    tax: '30',
+    lotCode: null,
+    expiryDate: null,
+    orderLineId: null,
+    receiptLineId: null,
+    receivedValue: null,
+    pack: carton,
+  };
+  const INVOICE = {
+    id: 'p1',
+    number: null,
+    supplierRef: 'INV-7',
+    status: 'draft',
+    date: '2026-12-01',
+    dueDate: '2026-12-01',
+    supplierId: 's1',
+    orderId: null,
+    warehouseId: 'w1',
+    memo: null,
+    netTotal: '200',
+    taxTotal: '30',
+    total: '230',
+    lines: [line],
+  };
+  const item = (factor: string) => ({
+    id: 'i1',
+    sku: 'A',
+    nameAr: 'صنف',
+    tracking: 'none',
+    isActive: true,
+    baseUnit: 'pc',
+    units: [{ unit: 'كرتونة', factor }],
+  });
+  beforeEach(() => {
+    replies['GET /v1/purchases/suppliers?limit=200'] = ok([SUPPLIER]);
+    replies['GET /v1/purchases/invoices?limit=200'] = ok([]);
+    replies['GET /v1/inventory/warehouses'] = ok([
+      { id: 'w1', code: 'W', nameAr: 'رئيسي', isActive: true },
+    ]);
+    replies['GET /v1/inventory/items?limit=200'] = ok([item('12')]);
+    replies['GET /v1/purchases/tax-codes'] = ok([
+      { id: 't1', code: 'V', nameAr: 'ضريبة', rate: '15', isActive: true },
+    ]);
+    replies['GET /v1/purchases/invoices/p1'] = ok(INVOICE);
+  });
+  const value = (label: string) => screen.getByLabelText<HTMLInputElement>(label).value;
+
+  it('sends the pack, keeping a typed price as typed', async () => {
+    replies['POST /v1/purchases/invoices'] = ok({ id: 'p1' }, 201);
+    mount(<InvoicesPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'فاتورة جديدة' }));
+    await screen.findByLabelText('المورد');
+    change('المورد', 's1');
+    change('رقم فاتورة المورد', 'INV-7');
+    change('المستودع', 'w1');
+    change('تاريخ الفاتورة', '2026-12-01');
+    change('الصنف، السطر 1', 'i1');
+    change('سعر الوحدة، السطر 1', '100');
+    change('الكمية، السطر 1', '2');
+    change('الوحدة، السطر 1', '12|كرتونة');
+    expect(value('سعر الوحدة، السطر 1')).toBe('100');
+    change('الضريبة، السطر 1', 't1');
+    expect(screen.getByText('230.00')).toBeTruthy();
+    click('حفظ كمسودة');
+    await waitFor(() =>
+      expect(sent('POST', '/v1/purchases/invoices')?.body).toMatchObject({
+        lines: [{ itemId: 'i1', pack: carton }],
+      }),
+    );
+    const body = sent('POST', '/v1/purchases/invoices')!.body as { lines: object[] };
+    expect(body.lines[0]).not.toHaveProperty('qty');
+  });
+
+  it('opens a saved draft in its cartons, and converts its price with the unit', async () => {
+    // The item's carton is 10 now; the draft keeps its 12.
+    replies['GET /v1/inventory/items?limit=200'] = ok([item('10')]);
+    replies['GET /v1/purchases/invoices?limit=200'] = ok([INVOICE]);
+    mount(<InvoicesPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'عرض فاتورة INV-7' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'تعديل' }));
+    await screen.findByLabelText('الوحدة، السطر 1');
+    expect(value('الوحدة، السطر 1')).toBe('12|كرتونة');
+    expect(value('الكمية، السطر 1')).toBe('2');
+    expect(value('سعر الوحدة، السطر 1')).toBe('100');
+    change('الوحدة، السطر 1', '');
+    expect(value('سعر الوحدة، السطر 1')).toBe('8.333333');
+    change('الوحدة، السطر 1', '10|كرتونة');
+    // Converted from the saved price, so the round trip does not drift.
+    expect(value('سعر الوحدة، السطر 1')).toBe('83.333333');
+  });
+
+  it('shows and prints the cartons with the pieces under them', async () => {
+    nav.params = new URLSearchParams('id=p1');
+    mount(<InvoicesPage />);
+    await waitFor(() => expect(screen.getAllByText('= 24 pc').length).toBe(2));
+    expect(screen.getAllByText(/2 كرتونة/).length).toBeGreaterThan(1);
+  });
+});
+
 describe('fixed assets', () => {
   const ASSET = {
     id: 'a1',

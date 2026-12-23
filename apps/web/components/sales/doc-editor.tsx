@@ -67,7 +67,7 @@ interface Line {
   /** The price was filled in and not typed, so it follows the customer's price list. */
   autoPrice?: boolean;
   /** Loaded from a saved document: its price is converted when the unit is changed. */
-  saved?: boolean;
+  saved?: { unitPrice: string; factor: string };
 }
 
 let nextKey = 1;
@@ -212,7 +212,7 @@ export function DocEditor({
               discount: isZero(l.discount) ? '' : l.discount,
               taxCodeId: l.taxCodeId,
               lotCode: l.lotCode ?? '',
-              saved: true,
+              saved: { unitPrice: l.pack?.unitPrice ?? l.unitPrice, factor: l.pack?.factor ?? '' },
             })),
           );
           setReady(true);
@@ -298,8 +298,13 @@ export function DocEditor({
       factor,
       ...(l.autoPrice
         ? { unitPrice: priceIn(l.itemId, factor) ?? '' }
-        : l.saved && PRICE.test(l.unitPrice)
-          ? { unitPrice: qtyText(div(mul(l.unitPrice, factor || '1'), l.factor || '1', 6)) }
+        : // From the saved price: converting a rounded one again would drift.
+          l.saved
+          ? {
+              unitPrice: qtyText(
+                div(mul(l.saved.unitPrice, factor || '1'), l.saved.factor || '1', 6),
+              ),
+            }
           : {}),
     });
   }
@@ -531,7 +536,7 @@ export function DocEditor({
                     onChange={(e) =>
                       update(l.key, {
                         [field]: latin(e.target.value),
-                        ...(field === 'unitPrice' ? { autoPrice: false } : {}),
+                        ...(field === 'unitPrice' ? { autoPrice: false, saved: undefined } : {}),
                       })
                     }
                   />

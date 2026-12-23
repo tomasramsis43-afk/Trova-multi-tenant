@@ -9,7 +9,7 @@ import { problemText, type Problem } from '../../lib/messages/e-invoicing';
 import { SALES_ERRORS } from '../../lib/messages/sales';
 import { useSession } from '../../lib/session';
 import { Alert, Dialog } from '../ui';
-import type { DocLine, Item } from './data';
+import type { DocLine } from './data';
 
 /** Sales wording wins over the shared one (which speaks of journal entries and tills). */
 export function salesMessage(err: unknown): string {
@@ -56,7 +56,7 @@ export function qtyText(v: string): string {
 }
 
 /** Under a line sold by the pack, where quantities are typed in the base unit. */
-export const packHint = (pack: DocLine['pack'], item: Item | undefined) =>
+export const packHint = (pack: DocLine['pack'], item: { baseUnit?: string } | undefined) =>
   pack ? (
     <span className="t-sub">
       الكمية بوحدة {item?.baseUnit ?? 'الأساس'} · {pack.unit} = {pack.factor}

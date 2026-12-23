@@ -1614,6 +1614,10 @@ model PurchaseInvoiceLine {
   receiptLineId String?    @map("receipt_line_id") @db.Uuid
   /// What the billed goods were received at; clears goods received not invoiced.
   receivedValue Decimal?   @map("received_value") @db.Decimal(20, 6)
+  packUnit    String?      @map("pack_unit")
+  packFactor  Decimal?     @map("pack_factor") @db.Decimal(20, 6)
+  packQty     Decimal?     @map("pack_qty") @db.Decimal(20, 4)
+  packPrice   Decimal?     @map("pack_price") @db.Decimal(20, 6)
   invoice     PurchaseInvoice @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "purchase_invoice_lines_invoice_fkey")
 
   @@unique([invoiceId, lineNo])
@@ -1676,6 +1680,10 @@ model PurchaseOrderLine {
   taxRate     Decimal       @map("tax_rate") @db.Decimal(6, 3)
   net         Decimal       @db.Decimal(20, 6)
   tax         Decimal       @db.Decimal(20, 6)
+  packUnit    String?       @map("pack_unit")
+  packFactor  Decimal?      @map("pack_factor") @db.Decimal(20, 6)
+  packQty     Decimal?      @map("pack_qty") @db.Decimal(20, 4)
+  packPrice   Decimal?      @map("pack_price") @db.Decimal(20, 6)
   order       PurchaseOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "purchase_order_lines_order_fkey")
 
   @@unique([tenantId, id])
