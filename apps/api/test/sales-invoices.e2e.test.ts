@@ -436,6 +436,18 @@ describe('credit notes', () => {
     expect(await found('from=2027-01-10&to=2027-01-10')).toHaveLength(1);
     expect(await found('from=2027-01-11')).toEqual([]);
     await get(c.s, '/v1/sales/invoices?from=yesterday').expect(400);
+
+    // Three sold at 10 and one returned: two net, at what they cost.
+    const t = await q('trade?side=sales&by=item&from=2027-01-01&to=2027-12-31');
+    expect(t.rows).toMatchObject([{ qty: '2.0000', net: '20.00' }]);
+    expect(t.total).toMatchObject({ cost: '10.00', profit: '10.00' });
+    const byParty = await q('trade?side=sales&by=party&from=2027-01-01&to=2027-12-31');
+    expect(byParty.total).toEqual(t.total);
+    expect((await q('trade?side=purchases&by=party&from=2027-01-01&to=2027-12-31')).rows).toEqual(
+      expect.any(Array),
+    );
+    const sum = await q('summary?date=2027-01-31');
+    expect(sum).toMatchObject({ salesMonth: '20.00', receivable: '23.00', salesToday: '0.00' });
   });
 
   it('cannot return more than was sold, even from two drafts', async () => {
