@@ -20,7 +20,8 @@ import type {
   VatSide,
 } from '../../../../lib/types';
 
-type Tab = 'trial' | 'ledger' | 'income' | 'balance' | 'vat' | 'statement' | 'aging';
+type Tab =
+  'trial' | 'ledger' | 'income' | 'balance' | 'vat' | 'statement' | 'aging' | 'sales' | 'purchases';
 
 const TABS: [Tab, string][] = [
   ['trial', 'ميزان المراجعة'],
@@ -30,9 +31,24 @@ const TABS: [Tab, string][] = [
   ['vat', 'ضريبة القيمة المضافة'],
   ['statement', 'كشف حساب'],
   ['aging', 'أعمار الديون'],
+  ['sales', 'المبيعات والربح'],
+  ['purchases', 'المشتريات'],
 ];
 
 type PartyKind = 'customer' | 'supplier';
+
+interface Trade {
+  rows: {
+    id: string;
+    code: string;
+    name: string;
+    qty: string | null;
+    net: string;
+    cost: string | null;
+    profit: string | null;
+  }[];
+  total: { net: string; cost: string | null; profit: string | null };
+}
 
 interface Party {
   id: string;
@@ -85,6 +101,7 @@ export default function ReportsPage() {
   const [parties, setParties] = useState<Party[]>([]);
   const [partyId, setPartyId] = useState('');
   const [noParties, setNoParties] = useState(false);
+  const [by, setBy] = useState<'item' | 'party'>('item');
 
   useEffect(() => {
     if (tab !== 'statement') return;
@@ -116,23 +133,25 @@ export default function ReportsPage() {
 
   const run = useCallback(async () => {
     const path =
-      tab === 'aging'
-        ? `/v1/accounting/reports/aging?party=${kind}&asOf=${to}`
-        : tab === 'statement'
-          ? partyId
-            ? `/v1/accounting/reports/statement?party=${kind}&partyId=${partyId}&from=${from}&to=${to}`
-            : null
-          : tab === 'trial'
-            ? `/v1/accounting/reports/trial-balance?from=${from}&to=${to}`
-            : tab === 'ledger'
-              ? accountId
-                ? `/v1/accounting/reports/ledger?accountId=${accountId}&from=${from}&to=${to}`
-                : null
-              : tab === 'vat'
-                ? `/v1/accounting/reports/vat?from=${from}&to=${to}`
-                : tab === 'income'
-                  ? `/v1/accounting/reports/income-statement?from=${from}&to=${to}`
-                  : `/v1/accounting/reports/balance-sheet?asOf=${to}`;
+      tab === 'sales' || tab === 'purchases'
+        ? `/v1/accounting/reports/trade?side=${tab}&by=${by}&from=${from}&to=${to}`
+        : tab === 'aging'
+          ? `/v1/accounting/reports/aging?party=${kind}&asOf=${to}`
+          : tab === 'statement'
+            ? partyId
+              ? `/v1/accounting/reports/statement?party=${kind}&partyId=${partyId}&from=${from}&to=${to}`
+              : null
+            : tab === 'trial'
+              ? `/v1/accounting/reports/trial-balance?from=${from}&to=${to}`
+              : tab === 'ledger'
+                ? accountId
+                  ? `/v1/accounting/reports/ledger?accountId=${accountId}&from=${from}&to=${to}`
+                  : null
+                : tab === 'vat'
+                  ? `/v1/accounting/reports/vat?from=${from}&to=${to}`
+                  : tab === 'income'
+                    ? `/v1/accounting/reports/income-statement?from=${from}&to=${to}`
+                    : `/v1/accounting/reports/balance-sheet?asOf=${to}`;
     // A slow answer to an earlier choice must not land under the current one.
     const turn = ++latest.current;
     if (!path) {
@@ -151,7 +170,7 @@ export default function ReportsPage() {
     } finally {
       if (turn === latest.current) setLoading(false);
     }
-  }, [tab, from, to, accountId, kind, partyId]);
+  }, [tab, from, to, accountId, kind, partyId, by]);
 
   useEffect(() => {
     void run();
@@ -174,7 +193,9 @@ export default function ReportsPage() {
           ? parties.find((x) => x.id === partyId)?.code
           : tab === 'aging'
             ? kind
-            : undefined;
+            : tab === 'sales' || tab === 'purchases'
+              ? by
+              : undefined;
     const since = tab === 'balance' || tab === 'aging' ? undefined : from;
     const [head = [], ...rows] = tableRows(table);
     const url = URL.createObjectURL(
@@ -229,6 +250,20 @@ export default function ReportsPage() {
                     {a.code} {a.nameAr}
                   </option>
                 ))}
+              </select>
+            ) : null}
+            {tab === 'sales' || tab === 'purchases' ? (
+              <select
+                className="t-select"
+                aria-label="التجميع"
+                value={by}
+                onChange={(e) => {
+                  setResult(null);
+                  setBy(e.target.value as 'item' | 'party');
+                }}
+              >
+                <option value="item">حسب الصنف</option>
+                <option value="party">{tab === 'sales' ? 'حسب العميل' : 'حسب المورد'}</option>
               </select>
             ) : null}
             {tab === 'statement' || tab === 'aging' ? (
@@ -295,6 +330,9 @@ export default function ReportsPage() {
           <StatementView data={data as Statement} />
         ) : null}
         {!loading && tab === 'aging' && data ? <AgingView data={data as Aging} /> : null}
+        {!loading && (tab === 'sales' || tab === 'purchases') && data ? (
+          <TradeView data={data as Trade} sales={tab === 'sales'} />
+        ) : null}
       </section>
     </>
   );
@@ -620,5 +658,46 @@ function AgingView({ data }: { data: Aging }) {
         التسديدات تُطبَّق على الأقدم أولًا، والعمر محسوب من تاريخ المستند. الرصيد السالب دفعة مقدمة.
       </p>
     </>
+  );
+}
+
+function TradeView({ data, sales }: { data: Trade; sales: boolean }) {
+  if (data.rows.length === 0) return <Empty title="لا توجد حركة في هذه الفترة" icon="info" />;
+  const byItem = data.rows.some((r) => r.qty !== null);
+  return (
+    <div className="t-tablewrap">
+      <table className="t-table">
+        <thead>
+          <tr>
+            <th>الرمز</th>
+            <th>الاسم</th>
+            {byItem ? <th className="n">الكمية</th> : null}
+            <th className="n">الصافي قبل الضريبة</th>
+            {sales ? <th className="n">التكلفة</th> : null}
+            {sales ? <th className="n">الربح</th> : null}
+          </tr>
+        </thead>
+        <tbody>
+          {data.rows.map((r) => (
+            <tr key={r.id}>
+              <td className="t-num">{r.code}</td>
+              <td>{r.name}</td>
+              {byItem ? <td className="n t-num">{r.qty}</td> : null}
+              <td className="n t-num">{formatAmount(r.net)}</td>
+              {sales ? <td className="n t-num">{formatAmount(r.cost ?? '0')}</td> : null}
+              {sales ? <td className="n t-num">{formatAmount(r.profit ?? '0')}</td> : null}
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td colSpan={byItem ? 3 : 2}>الإجمالي</td>
+            <td className="n t-num">{formatAmount(data.total.net)}</td>
+            {sales ? <td className="n t-num">{formatAmount(data.total.cost ?? '0')}</td> : null}
+            {sales ? <td className="n t-num">{formatAmount(data.total.profit ?? '0')}</td> : null}
+          </tr>
+        </tfoot>
+      </table>
+    </div>
   );
 }

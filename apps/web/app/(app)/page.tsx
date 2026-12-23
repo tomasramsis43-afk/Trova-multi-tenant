@@ -6,8 +6,15 @@ import { Icon } from '../../components/icon';
 import { Empty, Loading } from '../../components/ui';
 import { api } from '../../lib/api';
 import { isOn, READY } from '../../lib/apps';
-import { currencyLabel, daysText, daysUntil, formatDate, formatDateTime } from '../../lib/format';
-import { safeNext, visibleScreens } from '../../lib/nav';
+import {
+  currencyLabel,
+  daysText,
+  daysUntil,
+  formatAmount,
+  formatDate,
+  formatDateTime,
+} from '../../lib/format';
+import { can, safeNext, visibleScreens } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import type { NotificationItem } from '../../lib/types';
 
@@ -18,6 +25,60 @@ const STATUS_LABEL: Record<string, string> = {
   suspended: 'متوقف',
   cancelled: 'ملغي',
 };
+
+interface Summary {
+  salesToday: string;
+  salesMonth: string;
+  profitMonth: string;
+  purchasesMonth: string;
+  receivable: string;
+  payable: string;
+  cash: string;
+}
+
+const FIGURES: [keyof Summary, string][] = [
+  ['salesToday', 'مبيعات اليوم'],
+  ['salesMonth', 'مبيعات الشهر'],
+  ['profitMonth', 'ربح مبيعات الشهر'],
+  ['purchasesMonth', 'مشتريات الشهر'],
+  ['receivable', 'مستحق على العملاء'],
+  ['payable', 'مستحق للموردين'],
+  ['cash', 'الصندوق والبنك'],
+];
+
+function Figures() {
+  const { access } = useSession();
+  const [summary, setSummary] = useState<Summary | null>(null);
+  useEffect(() => {
+    let stop = false;
+    setSummary(null);
+    // The day where the user sits, not the day in UTC.
+    const now = new Date();
+    const date = new Date(now.getTime() - now.getTimezoneOffset() * 60_000)
+      .toISOString()
+      .slice(0, 10);
+    api<Summary>(`/v1/accounting/reports/summary?date=${date}`)
+      .then((s) => !stop && setSummary(s))
+      // An older server, or the accounting app off: the page works without the figures.
+      .catch(() => undefined);
+    return () => {
+      stop = true;
+    };
+  }, [access.companyId]);
+  if (!summary?.salesToday) return null;
+  return (
+    <section className="t-panel t-stats" aria-label="أرقام الشركة">
+      {FIGURES.map(([key, label]) => (
+        <div className="t-stat" key={key}>
+          <span className="t-stat-l">{label}</span>
+          <span className="t-stat-v" style={{ fontSize: 'var(--fs-22)' }}>
+            <span className="t-num">{formatAmount(summary[key])}</span>
+          </span>
+        </div>
+      ))}
+    </section>
+  );
+}
 
 export default function HomePage() {
   const { me, access } = useSession();
@@ -73,6 +134,8 @@ export default function HomePage() {
           <span className="t-stat-n">بدّل بينها من أعلى الشاشة</span>
         </div>
       </section>
+
+      {can(access, 'accounting.reports.view') ? <Figures /> : null}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 20, alignItems: 'flex-start' }}>
         <section className="t-panel" style={{ flex: '2 1 420px' }} aria-labelledby="h-attn">

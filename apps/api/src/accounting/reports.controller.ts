@@ -29,6 +29,7 @@ import { PrismaService } from '../database/prisma.service.js';
 import { DateOnly, fmt, toDate } from './dates.js';
 import { JournalService } from './journal.service.js';
 import { aging, partyExists, partyList, statement } from './party-reports.js';
+import { homeSummary, tradeReport } from './trade-reports.js';
 import { vatReturn } from './vat-return.js';
 
 const LedgerQuery = z.strictObject({
@@ -36,6 +37,14 @@ const LedgerQuery = z.strictObject({
   from: DateOnly,
   to: DateOnly,
 });
+const TradeQuery = z.strictObject({
+  side: z.enum(['sales', 'purchases']),
+  by: z.enum(['item', 'party']),
+  from: DateOnly,
+  to: DateOnly,
+});
+const DayQuery = z.strictObject({ date: DateOnly });
+
 const RangeQuery = z.strictObject({ from: DateOnly, to: DateOnly });
 const AsOfQuery = z.strictObject({ asOf: DateOnly });
 const Party = z.enum(['customer', 'supplier']);
@@ -222,6 +231,31 @@ export class AccountingReportsController {
   ) {
     return this.inTenant(req, async (tx) =>
       aging(tx, q.party, toDate(q.asOf), await this.base(tx, req.auth!.tenantId!)),
+    );
+  }
+
+  @Get('reports/trade')
+  @RequirePermission('accounting.reports.view')
+  async trade(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(TradeQuery)) q: z.infer<typeof TradeQuery>,
+  ) {
+    const from = toDate(q.from);
+    const to = toDate(q.to);
+    if (to < from) throw new BadRequestException({ code: 'BAD_RANGE' });
+    return this.inTenant(req, async (tx) =>
+      tradeReport(tx, q.side, q.by, from, to, await this.base(tx, req.auth!.tenantId!)),
+    );
+  }
+
+  @Get('reports/summary')
+  @RequirePermission('accounting.reports.view')
+  async summary(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(DayQuery)) q: z.infer<typeof DayQuery>,
+  ) {
+    return this.inTenant(req, async (tx) =>
+      homeSummary(tx, toDate(q.date), await this.base(tx, req.auth!.tenantId!)),
     );
   }
 
