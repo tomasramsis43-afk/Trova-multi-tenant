@@ -32,6 +32,7 @@ import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
 import { DocSearch, useDocSearch } from '../../../../components/doc-search';
+import { PurchasePaper } from '../../../../components/purchases/paper';
 
 type View =
   | { kind: 'list' }
@@ -386,6 +387,11 @@ function InvoiceView({
           <button type="button" className="t-btn t-btn-ghost" onClick={onBack}>
             رجوع
           </button>
+          {d ? (
+            <button type="button" className="t-btn t-btn-ghost" onClick={() => window.print()}>
+              طباعة
+            </button>
+          ) : null}
           {d ? <StatusBadge status={d.status} /> : null}
           {d?.status === 'draft' && can(access, 'purchases.invoices.create') ? (
             <>
@@ -473,6 +479,24 @@ function InvoiceView({
           </div>
         </section>
       )}
+      {d ? (
+        <PurchasePaper
+          title="فاتورة شراء"
+          number={d.number}
+          warning={d.status === 'posted' ? null : 'فاتورة غير مرحّلة'}
+          supplier={names.get(d.supplierId) ?? ''}
+          dates={[
+            ['التاريخ', d.date],
+            ['الاستحقاق', d.dueDate],
+          ]}
+          lines={d.lines.map((l) => ({
+            ...l,
+            name: l.description ?? itemName.get(l.itemId) ?? l.itemId,
+          }))}
+          totals={d}
+          notes={[`رقم فاتورة المورد: ${d.supplierRef}`, d.memo]}
+        />
+      ) : null}
       {asking ? (
         <ConfirmDialog
           title={asking === 'post' ? 'ترحيل الفاتورة' : 'حذف المسودة'}

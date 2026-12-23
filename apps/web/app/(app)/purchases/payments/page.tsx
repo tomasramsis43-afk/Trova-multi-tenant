@@ -35,6 +35,7 @@ import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
 import { DocSearch, useDocSearch } from '../../../../components/doc-search';
+import { VoucherPaper } from '../../../../components/purchases/paper';
 
 interface Branch {
   id: string;
@@ -522,6 +523,11 @@ function PaymentDialog({
         <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
           إغلاق
         </button>
+        {p ? (
+          <button type="button" className="t-btn t-btn-ghost" onClick={() => window.print()}>
+            طباعة
+          </button>
+        ) : null}
         {p && !p.reversal && can(access, 'purchases.payments.create') && positive(unallocated) ? (
           <button
             type="button"
@@ -543,6 +549,23 @@ function PaymentDialog({
     <Dialog wide title={p ? `سند صرف ${p.number}` : 'سند صرف'} onClose={onClose} footer={footer}>
       {error ? <Alert tone="bad" title={error} /> : null}
       {done ? <Alert tone="info" title={done} /> : null}
+      {p ? (
+        <VoucherPaper
+          number={p.number}
+          warning={p.reversal ? 'سند معكوس' : null}
+          supplier={names.get(p.supplierId) ?? ''}
+          date={p.date}
+          amount={p.amount}
+          currency={currency}
+          reference={p.reference}
+          memo={p.memo}
+          unallocated={positive(unallocated) ? unallocated : null}
+          settles={p.allocations.map((a) => ({
+            number: d!.numbers.get(a.invoiceId) ?? a.invoiceId,
+            amount: a.amount,
+          }))}
+        />
+      ) : null}
       {!p ? (
         <Pending error={loaded.error} retry={loaded.reload} />
       ) : (

@@ -30,6 +30,7 @@ import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
 import { DocSearch, useDocSearch } from '../../../../components/doc-search';
+import { PurchasePaper } from '../../../../components/purchases/paper';
 
 type View =
   | { kind: 'list' }
@@ -303,6 +304,11 @@ function OrderView({
           <button type="button" className="t-btn t-btn-ghost" onClick={onBack}>
             رجوع
           </button>
+          {d ? (
+            <button type="button" className="t-btn t-btn-ghost" onClick={() => window.print()}>
+              طباعة
+            </button>
+          ) : null}
           {d ? <StatusBadge status={d.status} of={ORDER_STATUS} /> : null}
           {confirms && untouched && (d?.status === 'draft' || d?.status === 'confirmed') ? (
             <button
@@ -448,6 +454,24 @@ function OrderView({
             </table>
           </div>
         </section>
+      ) : null}
+      {d ? (
+        <PurchasePaper
+          title="أمر شراء"
+          number={d.number}
+          warning={live ? null : d.status === 'cancelled' ? 'أمر ملغي' : 'أمر غير معتمد'}
+          supplier={d.supplierName}
+          dates={[
+            ['التاريخ', d.date],
+            ['التسليم المتوقع', d.expectedDate],
+          ]}
+          lines={d.lines.map((l) => ({
+            ...l,
+            name: l.description ?? `${l.sku} ${l.itemName}`,
+          }))}
+          totals={d}
+          notes={[d.memo]}
+        />
       ) : null}
       {asking ? (
         <ConfirmDialog
