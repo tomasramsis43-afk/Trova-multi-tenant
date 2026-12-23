@@ -319,11 +319,13 @@ export class CreditNoteService implements OnModuleInit {
         branchId: true,
         warehouseId: true,
         customerId: true,
+        currency: true,
         lines: true,
       },
     });
     if (!invoice) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
     if (invoice.status !== 'posted') throw new ConflictException({ code: 'INVOICE_NOT_POSTED' });
+    if (invoice.currency) throw new ConflictException({ code: 'FX_CREDIT_NOTE_UNSUPPORTED' });
     if (input.date < invoice.date) {
       throw new BadRequestException({ code: 'CREDIT_NOTE_BEFORE_INVOICE' });
     }

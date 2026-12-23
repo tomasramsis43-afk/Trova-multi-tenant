@@ -46,6 +46,15 @@ const InvoiceBody = z.strictObject({
   date: DateOnly,
   memo: z.string().trim().max(500).optional(),
   projectId: z.string().uuid().nullable().optional(),
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .nullable()
+    .optional(),
+  fxRate: z
+    .string()
+    .regex(/^\d{1,10}(\.\d{1,10})?$/)
+    .optional(),
   lines: z.array(SalesLineBody).min(1).max(500),
 });
 
@@ -123,6 +132,8 @@ export class SalesInvoicesController {
           dueDate: true,
           customerId: true,
           total: true,
+          currency: true,
+          fxTotal: true,
         },
         // A view is already cut to its page, and put in its own order below.
         ...(ids
@@ -147,6 +158,7 @@ export class SalesInvoicesController {
         date: fmt(r.date),
         dueDate: fmt(r.dueDate),
         total: r.total.toFixed(),
+        fxTotal: r.fxTotal?.toFixed() ?? null,
         customerName: names.get(r.customerId)!,
         open: open.get(r.id) ?? null,
       }));
@@ -197,6 +209,11 @@ export class SalesInvoicesController {
           netTotal: true,
           taxTotal: true,
           total: true,
+          currency: true,
+          fxRate: true,
+          fxNetTotal: true,
+          fxTaxTotal: true,
+          fxTotal: true,
           journalEntryId: true,
           postedAt: true,
           projectId: true,
@@ -220,6 +237,10 @@ export class SalesInvoicesController {
               taxRate: true,
               net: true,
               tax: true,
+              fxUnitPrice: true,
+              fxDiscount: true,
+              fxNet: true,
+              fxTax: true,
               lotCode: true,
               packUnit: true,
               packFactor: true,
@@ -250,6 +271,10 @@ export class SalesInvoicesController {
       netTotal: d.netTotal.toFixed(),
       taxTotal: d.taxTotal.toFixed(),
       total: d.total.toFixed(),
+      fxRate: d.fxRate?.toFixed() ?? null,
+      fxNetTotal: d.fxNetTotal?.toFixed() ?? null,
+      fxTaxTotal: d.fxTaxTotal?.toFixed() ?? null,
+      fxTotal: d.fxTotal?.toFixed() ?? null,
       lines: d.lines.map((l) => ({
         ...withPack(l),
         qty: l.qty.toFixed(),
@@ -258,6 +283,10 @@ export class SalesInvoicesController {
         taxRate: l.taxRate.toFixed(),
         net: l.net.toFixed(),
         tax: l.tax.toFixed(),
+        fxUnitPrice: l.fxUnitPrice?.toFixed() ?? null,
+        fxDiscount: l.fxDiscount?.toFixed() ?? null,
+        fxNet: l.fxNet?.toFixed() ?? null,
+        fxTax: l.fxTax?.toFixed() ?? null,
       })),
     };
   }

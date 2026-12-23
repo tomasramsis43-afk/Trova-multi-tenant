@@ -6,7 +6,8 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
-import { add, compare, isZero, roundToCurrency, sub } from '@trova/money';
+import { add, compare, isZero, mul, round, roundToCurrency, sub } from '@trova/money';
+import { isSupportedCurrency } from '../accounting/fx.js';
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { inBranchScope, type BranchScope } from '../authz/branch-scope.js';
@@ -48,6 +49,14 @@ export interface InvoiceInput {
   memo?: string;
   /** Left out when replacing: the document keeps the project it has. */
   projectId?: string | null;
+  /**
+   * A foreign currency and its rate: line prices and discounts are then in that currency.
+   * Both are left out on an invoice in the company's currency. Null turns a saved foreign
+   * draft into one in the company's currency.
+   */
+  currency?: string | null;
+  /** Base currency units for one unit of `currency`; kept on the draft, never looked up again. */
+  fxRate?: string;
   lines: InvoiceLineInput[];
   /**
    * The lines are copied from a saved document, which keeps its own factor even if the item's
@@ -114,11 +123,18 @@ export class SalesInvoiceService implements OnModuleInit {
     const was = correction ? await this.projectOf(tx, correction.invoiceId) : from;
     const projectId = input.projectId === undefined && correction ? was : input.projectId;
     await checkProject(tx, projectId, { customerId: input.customerId, was });
-    const { header, lines } = await this.build(tx, ctx.tenantId, scope, { ...input, projectId });
+    if (correction && input.currency) {
+      throw new BadRequestException({ code: 'FX_DEBIT_NOTE_UNSUPPORTED' });
+    }
+    const { header, fxHeader, lines } = await this.build(tx, ctx.tenantId, scope, {
+      ...input,
+      projectId,
+    });
     if (correction) await this.checkCorrection(tx, ctx.tenantId, correction.invoiceId, input);
     const doc = await tx.salesInvoice.create({
       data: {
         ...header,
+        ...fxHeader,
         ...(correction
           ? { correctsInvoiceId: correction.invoiceId, correctionReason: correction.reason }
           : {}),
@@ -140,7 +156,18 @@ export class SalesInvoiceService implements OnModuleInit {
     id: string,
     input: InvoiceInput,
   ): Promise<void> {
-    const { projectId: was, correctsInvoiceId } = await this.editable(tx, scope, id);
+    const { projectId: was, correctsInvoiceId, currency } = await this.editable(tx, scope, id);
+    // A client that knows nothing of currencies must not turn 100 dollars into 100 riyals.
+    if (currency && input.currency === undefined) {
+      throw new BadRequestException({ code: 'FX_CURRENCY_REQUIRED' });
+    }
+    if (correctsInvoiceId && input.currency) {
+      throw new BadRequestException({ code: 'FX_DEBIT_NOTE_UNSUPPORTED' });
+    }
+    // Quotes and orders are in the base currency, and so is what is billed from them.
+    if (input.currency && (await this.fromOrder(tx, id))) {
+      throw new BadRequestException({ code: 'FX_ORDER_UNSUPPORTED' });
+    }
     if (correctsInvoiceId) await this.requireVisible(tx, scope, correctsInvoiceId);
     const projectId = input.projectId === undefined ? was : input.projectId;
     await checkProject(tx, projectId, { customerId: input.customerId, was });
@@ -150,11 +177,18 @@ export class SalesInvoiceService implements OnModuleInit {
         select: { itemId: true, packUnit: true, packFactor: true },
       }),
     );
-    const { header, lines } = await this.build(tx, ctx.tenantId, scope, { ...input, keptPacks });
+    const { header, fxHeader, lines } = await this.build(tx, ctx.tenantId, scope, {
+      ...input,
+      keptPacks,
+    });
     if (correctsInvoiceId) {
       await this.checkCorrection(tx, ctx.tenantId, correctsInvoiceId, input);
     }
-    await tx.salesInvoice.update({ where: { id }, data: header, select: { id: true } });
+    await tx.salesInvoice.update({
+      where: { id },
+      data: { ...header, ...fxHeader },
+      select: { id: true },
+    });
     await tx.salesInvoiceLine.deleteMany({ where: { invoiceId: id } });
     await tx.salesInvoiceLine.createMany({
       data: lines.map((l) => ({ ...l, tenantId: ctx.tenantId, invoiceId: id })),
@@ -173,7 +207,9 @@ export class SalesInvoiceService implements OnModuleInit {
     scope: BranchScope,
     id: string,
   ): Promise<InvoicePostResult> {
-    await this.editable(tx, scope, id);
+    const { currency } = await this.editable(tx, scope, id);
+    // Refused when asked for, not left for the approver.
+    if (currency) await this.requireFx(tx, ctx.tenantId);
     const doc = await tx.salesInvoice.findUniqueOrThrow({
       where: { id },
       select: { branchId: true, total: true },
@@ -226,6 +262,9 @@ export class SalesInvoiceService implements OnModuleInit {
         netTotal: true,
         taxTotal: true,
         total: true,
+        currency: true,
+        fxRate: true,
+        fxTotal: true,
         projectId: true,
         correctsInvoiceId: true,
         lines: { orderBy: { lineNo: 'asc' } },
@@ -235,6 +274,7 @@ export class SalesInvoiceService implements OnModuleInit {
     if (doc.status !== 'draft' && doc.status !== 'pending_approval') {
       throw new ConflictException({ code: 'INVOICE_NOT_OPEN' });
     }
+    if (doc.currency) await this.requireFx(tx, ctx.tenantId);
     const branch = await tx.branch.findUniqueOrThrow({
       where: { id: doc.branchId },
       select: { code: true },
@@ -301,10 +341,20 @@ export class SalesInvoiceService implements OnModuleInit {
     cost = add(cost, used);
     const costAmount = roundToCurrency(cost, tenant.baseCurrency);
 
+    // Everything else is booked in the base currency. The debt keeps what the customer was
+    // billed, worth exactly the sum of the converted lines.
+    const owed = doc.currency
+      ? {
+          debit: doc.fxTotal!.toFixed(),
+          currency: doc.currency,
+          fxRate: doc.fxRate!.toFixed(),
+          baseAmount: total,
+        }
+      : { debit: total };
     const lines: LineInput[] = [
       {
         accountId: receivable,
-        debit: total,
+        ...owed,
         partyType: 'customer',
         partyId: doc.customerId,
         description: 'Sales invoice',
@@ -377,7 +427,13 @@ export class SalesInvoiceService implements OnModuleInit {
     await tx.$executeRaw`SELECT 1 FROM sales_invoices WHERE id = ${id}::uuid FOR UPDATE`;
     const doc = await tx.salesInvoice.findUnique({
       where: { id },
-      select: { status: true, branchId: true, projectId: true, correctsInvoiceId: true },
+      select: {
+        status: true,
+        branchId: true,
+        projectId: true,
+        correctsInvoiceId: true,
+        currency: true,
+      },
     });
     if (!doc || !inBranchScope(scope, doc.branchId)) {
       throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
@@ -387,6 +443,54 @@ export class SalesInvoiceService implements OnModuleInit {
     }
     if (doc.status !== 'draft') throw new ConflictException({ code: 'INVOICE_NOT_DRAFT' });
     return doc;
+  }
+
+  /** A foreign invoice books no e-invoice, and its settlement needs the difference account. */
+  private async requireFx(tx: TenantTx, tenantId: string): Promise<void> {
+    // The e-invoice documents are built from the base amounts, which would be wrong figures.
+    if ((await isOn(tx, tenantId, 'zatca')) || (await isOn(tx, tenantId, 'eta'))) {
+      throw new ConflictException({ code: 'FX_EINVOICE_UNSUPPORTED' });
+    }
+    if (!(await tx.fxSettings.findUnique({ where: { tenantId }, select: { tenantId: true } }))) {
+      throw new ConflictException({ code: 'FX_SETTINGS_MISSING' });
+    }
+  }
+
+  /** What a foreign invoice cannot be combined with yet, and what its terms must be. */
+  private async checkFx(
+    tx: TenantTx,
+    tenantId: string,
+    baseCurrency: string,
+    input: InvoiceInput,
+  ): Promise<void> {
+    if (!input.currency) {
+      if (input.fxRate) throw new BadRequestException({ code: 'FX_CURRENCY_REQUIRED' });
+      return;
+    }
+    if (input.currency === baseCurrency) {
+      throw new BadRequestException({ code: 'BASE_CURRENCY_HAS_NO_RATE' });
+    }
+    if (!isSupportedCurrency(input.currency)) {
+      throw new BadRequestException({ code: 'CURRENCY_UNSUPPORTED' });
+    }
+    if (!input.fxRate) {
+      throw new BadRequestException({ code: 'FX_RATE_REQUIRED', currency: input.currency });
+    }
+    if (compare(input.fxRate, '0') <= 0) {
+      throw new BadRequestException({ code: 'RATE_MUST_BE_POSITIVE' });
+    }
+    if (input.lines.some((l) => l.pack)) {
+      throw new BadRequestException({ code: 'FX_PACK_UNSUPPORTED' });
+    }
+    await this.requireFx(tx, tenantId);
+  }
+
+  private async fromOrder(tx: TenantTx, invoiceId: string): Promise<boolean> {
+    // Orders invoiced before sales_order_invoices existed name their invoice themselves.
+    const orders = await tx.salesOrder.count({
+      where: { OR: [{ invoiceId }, { invoices: { some: { invoiceId } } }] },
+    });
+    return orders > 0;
   }
 
   private async projectOf(tx: TenantTx, invoiceId: string): Promise<string | null> {
@@ -409,11 +513,20 @@ export class SalesInvoiceService implements OnModuleInit {
   ): Promise<void> {
     const original = await tx.salesInvoice.findUnique({
       where: { id: originalId },
-      select: { status: true, customerId: true, date: true, correctsInvoiceId: true },
+      select: {
+        status: true,
+        customerId: true,
+        date: true,
+        correctsInvoiceId: true,
+        currency: true,
+      },
     });
     if (!original) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
     if (original.status !== 'posted' || original.correctsInvoiceId) {
       throw new ConflictException({ code: 'DEBIT_NOTE_ORIGINAL' });
+    }
+    if (original.currency) {
+      throw new ConflictException({ code: 'FX_DEBIT_NOTE_UNSUPPORTED' });
     }
     if (original.customerId !== doc.customerId) {
       throw new BadRequestException({ code: 'DEBIT_NOTE_CUSTOMER' });
@@ -429,7 +542,11 @@ export class SalesInvoiceService implements OnModuleInit {
     }
   }
 
-  /** Checks the invoice against the company's data and works out every amount on the server. */
+  /**
+   * Checks the invoice against the company's data and works out every amount on the server.
+   * In a foreign currency each line is worked out in that currency, then converted and rounded
+   * on its own, and the base totals are the sums of the lines.
+   */
   async build(tx: TenantTx, tenantId: string, scope: BranchScope, input: InvoiceInput) {
     const tenant = await tx.tenant.findUniqueOrThrow({
       where: { id: tenantId },
@@ -460,6 +577,10 @@ export class SalesInvoiceService implements OnModuleInit {
       ).map((t) => [t.id, t.rate.toFixed()]),
     );
 
+    await this.checkFx(tx, tenantId, tenant.baseCurrency, input);
+    const { currency } = input;
+    const toBase = (v: string) => roundToCurrency(mul(v, input.fxRate!), tenant.baseCurrency);
+
     if (!input.fromDocument) await checkPacks(tx, input.lines, input.keptPacks);
 
     const lines = input.lines.map((l, i) => {
@@ -468,13 +589,16 @@ export class SalesInvoiceService implements OnModuleInit {
       const discount = l.discount ?? '0';
       const { qty, unitPrice } = l.pack ? packToBase(l.pack) : l;
       // A pack line is priced from what was typed: the base price is rounded.
-      const { gross, net, tax } = lineAmounts(
+      const typed = lineAmounts(
         l.pack?.qty ?? qty,
         l.pack?.unitPrice ?? unitPrice,
         discount,
         rate,
-        tenant.baseCurrency,
+        currency ?? tenant.baseCurrency,
       );
+      const { gross } = typed;
+      const net = currency ? toBase(typed.net) : typed.net;
+      const tax = currency ? toBase(typed.tax) : typed.tax;
       if (compare(qty, '0') <= 0) throw new BadRequestException({ code: 'QTY_INVALID' });
       if (compare(gross, '0') < 0) throw new BadRequestException({ code: 'DISCOUNT_TOO_LARGE' });
       return {
@@ -482,9 +606,14 @@ export class SalesInvoiceService implements OnModuleInit {
         itemId: l.itemId,
         description: l.description ?? null,
         qty,
-        unitPrice,
+        // A foreign price is kept as typed beside its value in the base currency.
+        unitPrice: currency ? round(mul(unitPrice, input.fxRate!), 6) : unitPrice,
         ...packColumns(l.pack),
-        discount,
+        discount: currency ? toBase(discount) : discount,
+        // Quotes and orders share these lines and have no such columns.
+        ...(currency
+          ? { fxUnitPrice: unitPrice, fxDiscount: discount, fxNet: typed.net, fxTax: typed.tax }
+          : {}),
         taxCodeId: l.taxCodeId,
         taxRate: rate,
         net,
@@ -496,6 +625,8 @@ export class SalesInvoiceService implements OnModuleInit {
     const taxTotal = add('0', ...lines.map((l) => l.tax));
     const total = add(netTotal, taxTotal);
     if (isZero(total)) throw new BadRequestException({ code: 'ZERO_VALUE_INVOICE' });
+    const fxNetTotal = currency ? add('0', ...lines.map((l) => l.fxNet!)) : null;
+    const fxTaxTotal = currency ? add('0', ...lines.map((l) => l.fxTax!)) : null;
     const dueDate = new Date(input.date);
     dueDate.setUTCDate(dueDate.getUTCDate() + customer.paymentTermsDays);
     return {
@@ -510,6 +641,14 @@ export class SalesInvoiceService implements OnModuleInit {
         netTotal,
         taxTotal,
         total,
+      },
+      // What only an invoice keeps. Null too, so a draft can go back to the base currency.
+      fxHeader: {
+        currency: currency ?? null,
+        fxRate: currency ? input.fxRate! : null,
+        fxNetTotal,
+        fxTaxTotal,
+        fxTotal: currency ? add(fxNetTotal!, fxTaxTotal!) : null,
       },
       lines,
     };

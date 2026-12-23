@@ -34,6 +34,8 @@ import { urlId } from '../../../../../lib/commands';
 import { today } from '../../../../../lib/ledger';
 import type { Account, BranchView } from '../../../../../lib/types';
 
+const FOREIGN_HIDDEN = 'فواتير هذا العميل بعملة أجنبية لا تظهر هنا: تحصيلها غير متاح بعد.';
+
 function Editor() {
   const router = useRouter();
   const params = useSearchParams();
@@ -95,15 +97,17 @@ function Editor() {
   }, 'refs');
   const open = useLoad(async () => {
     if (!customerId) return null;
-    const list = await api<OpenInvoice[]>(
+    const all = await api<OpenInvoice[]>(
       `/v1/sales/receipts/open-invoices?customerId=${customerId}`,
     );
+    // A foreign invoice cannot be received against yet.
+    const list = all.filter((i) => !i.currency);
     const target = list.find((i) => i.id === invoiceParam);
     if (target) {
       setValues({ [target.id]: target.open });
       setAmount((a) => a || target.open);
     }
-    return { customerId, list };
+    return { customerId, list, foreign: all.length - list.length };
   }, customerId);
   const invoices = open.data?.customerId === customerId ? open.data.list : null;
 
@@ -224,6 +228,7 @@ function Editor() {
             onChange={(e) => setMemo(e.target.value)}
           />
         </div>
+        {invoices && open.data?.foreign ? <Alert tone="info" title={FOREIGN_HIDDEN} /> : null}
         {!customerId ? null : !invoices ? (
           open.error ? null : (
             <Loading />

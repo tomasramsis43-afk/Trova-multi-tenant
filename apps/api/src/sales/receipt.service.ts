@@ -32,6 +32,8 @@ export interface OpenInvoice {
   dueDate: Date;
   total: string;
   open: string;
+  /** Only on a foreign invoice. */
+  currency?: string;
 }
 
 /** Money received from customers, set against their invoices (ACCOUNTING_RULES section 7). */
@@ -117,6 +119,10 @@ export class ReceiptService {
     for (const a of input.allocations) {
       const inv = open.get(a.invoiceId);
       if (!inv) throw new ConflictException({ code: 'INVOICE_NOT_OPEN', invoiceId: a.invoiceId });
+      // Money in the company's currency cannot settle a debt in another one.
+      if (inv.currency) {
+        throw new ConflictException({ code: 'FX_RECEIPT_REQUIRED', invoiceId: a.invoiceId });
+      }
       if (input.date < inv.date) {
         throw new BadRequestException({ code: 'RECEIPT_BEFORE_INVOICE' });
       }
@@ -185,7 +191,7 @@ export class ReceiptService {
   async openInvoices(tx: TenantTx, customerId: string, only?: string[]): Promise<OpenInvoice[]> {
     const invoices = await tx.salesInvoice.findMany({
       where: { customerId, status: 'posted', ...(only ? { id: { in: only } } : {}) },
-      select: { id: true, number: true, date: true, dueDate: true, total: true },
+      select: { id: true, number: true, date: true, dueDate: true, total: true, currency: true },
       orderBy: [{ dueDate: 'asc' }, { number: 'asc' }],
     });
     const ids = invoices.map((i) => i.id);
@@ -202,8 +208,9 @@ export class ReceiptService {
     const off = new Map(credited.map((c) => [c.invoiceId, c._sum.total?.toFixed() ?? '0']));
     const got = new Map(paid.map((p) => [p.invoiceId, p._sum.amount?.toFixed() ?? '0']));
     return invoices
-      .map((i) => ({
+      .map(({ currency, ...i }) => ({
         ...i,
+        ...(currency ? { currency } : {}),
         number: i.number!,
         total: i.total.toFixed(),
         open: sub(sub(i.total.toFixed(), off.get(i.id) ?? '0'), got.get(i.id) ?? '0'),
@@ -232,14 +239,16 @@ export class ReceiptService {
     for (const invoiceId of [...ids].sort()) {
       await tx.$executeRaw`SELECT 1 FROM sales_invoices WHERE id = ${invoiceId}::uuid FOR UPDATE`;
     }
-    const open = new Map(
-      (await this.openInvoices(tx, r.customerId, ids)).map((i) => [i.id, i.open]),
-    );
+    const open = new Map((await this.openInvoices(tx, r.customerId, ids)).map((i) => [i.id, i]));
     for (const a of allocations) {
-      const due = open.get(a.invoiceId);
-      if (due === undefined) {
+      const inv = open.get(a.invoiceId);
+      if (!inv) {
         throw new ConflictException({ code: 'INVOICE_NOT_OPEN', invoiceId: a.invoiceId });
       }
+      if (inv.currency) {
+        throw new ConflictException({ code: 'FX_RECEIPT_REQUIRED', invoiceId: a.invoiceId });
+      }
+      const due = inv.open;
       if (compare(a.amount, '0') <= 0) throw new BadRequestException({ code: 'AMOUNT_INVALID' });
       if (compare(a.amount, due) > 0) {
         throw new ConflictException({ code: 'ALLOCATION_EXCEEDS_OPEN', open: due });

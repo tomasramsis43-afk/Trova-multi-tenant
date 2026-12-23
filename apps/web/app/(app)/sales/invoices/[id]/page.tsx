@@ -24,6 +24,7 @@ import { DocSheet } from '../../../../../components/sales/doc-sheet';
 import { InvoiceJourney } from '../../../../../components/sales/invoice-journey';
 import { NextStep } from '../../../../../components/sales/invoice-next';
 import { ReminderDialog } from '../../../../../components/sales/reminder-dialog';
+import { money as foreignMoney } from '../../../../../components/purchases/common';
 import { ProjectLink } from '../../../../../components/projects/project-select';
 import { printed } from '../../../../../components/e-invoicing/data';
 import { EInvoicePanel } from '../../../../../components/e-invoicing/panel';
@@ -100,16 +101,22 @@ export default function InvoicePage() {
   const paper = isDebit
     ? printed(invoice.eInvoice, 'debit-note', 'إشعار مدين')
     : printed(invoice.eInvoice, 'invoice', 'فاتورة مبيعات');
+  // A foreign invoice: the screens that correct and collect it come later.
+  const foreign = invoice.currency ?? null;
+  const fxNote = foreign
+    ? `فاتورة بعملة ${foreign}: سعر الصرف 1 ${foreign} = ${invoice.fxRate} ${currency}، الإجمالي ${foreignMoney(invoice.fxTotal!, foreign)} ${foreign}. المبالغ المعروضة بعملة الشركة (${currency}).`
+    : null;
   // Not on an older server, nor where the Egyptian document for it is not built.
   const canDebit =
     invoice.status === 'posted' &&
     invoice.correctsInvoiceId === null &&
+    !foreign &&
     !(access.company.countryCode === 'EG' && access.eInvoicing === 'test') &&
     can(access, 'sales.invoices.create');
   const customer = journey?.customer.name ?? customers.byId.get(invoice.customerId)?.nameAr ?? '—';
   const unpaid = open !== null && !isZero(open);
   const late = unpaid && daysLate(invoice.dueDate, today) > 0;
-  const remindable = unpaid && can(access, 'sales.customers.view');
+  const remindable = unpaid && !foreign && can(access, 'sales.customers.view');
   const steps = journey
     ? journeySteps(invoice, journey, today, {
         orders: can(access, 'sales.invoices.view'),
@@ -168,6 +175,7 @@ export default function InvoicePage() {
           ) : null}
           <ProjectLink project={invoice.project} />
         </header>
+        {fxNote ? <Alert tone="info" title={fxNote} /> : null}
         {steps ? <InvoiceJourney steps={steps} /> : null}
         <div className="t-inv-paper">
           <DocSheet
@@ -183,7 +191,8 @@ export default function InvoicePage() {
                   ]
                     .filter(Boolean)
                     .join('. ')
-                : invoice.memo
+                : // On the paper too, which shows the company's currency only.
+                  [fxNote, invoice.memo].filter(Boolean).join(' ') || null
             }
             dates={[
               ['التاريخ', invoice.date],
@@ -210,7 +219,7 @@ export default function InvoicePage() {
             <button type="button" className="t-btn t-btn-secondary" onClick={() => window.print()}>
               طباعة
             </button>
-            {invoice.status === 'posted' && can(access, 'sales.invoices.create') ? (
+            {invoice.status === 'posted' && !foreign && can(access, 'sales.invoices.create') ? (
               <Link
                 className="t-btn t-btn-secondary"
                 href={`/sales/credit-notes/new?invoice=${id}`}
