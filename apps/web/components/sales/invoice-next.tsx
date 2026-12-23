@@ -33,7 +33,7 @@ export function NextStep({
   const { money, currency } = useMoney();
   const { id, status } = invoice;
   const mayCreate = can(access, 'sales.invoices.create');
-  // Editing and collecting a foreign invoice have no screens yet.
+  // Editing a foreign invoice and reminding about it have no screens yet.
   const foreign = Boolean(invoice.currency);
   const collecting = status === 'posted' && open !== null && !isZero(open);
 
@@ -103,8 +103,7 @@ export function NextStep({
         {late > 0 ? words : late === 0 ? 'موعدها اليوم' : `موعدها ${words}`}. المتبقي {money(open)}{' '}
         {currencyLabel(currency)}.
       </p>
-      {foreign ? <p>تحصيل الفاتورة بعملة أجنبية غير متاح بعد.</p> : null}
-      {!foreign && can(access, 'sales.receipts.create') ? (
+      {can(access, 'sales.receipts.create') ? (
         <Link
           className="t-btn is-main"
           href={`/sales/receipts/new?customer=${invoice.customerId}&invoice=${id}`}
@@ -112,7 +111,7 @@ export function NextStep({
           سجّل قبضًا
         </Link>
       ) : null}
-      {onRemind && late >= 0 ? (
+      {!foreign && onRemind && late >= 0 ? (
         <button type="button" className="t-btn is-second" onClick={onRemind}>
           ذكّرهم بواتساب
         </button>

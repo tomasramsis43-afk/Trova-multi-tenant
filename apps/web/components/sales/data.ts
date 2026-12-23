@@ -171,7 +171,11 @@ export interface ReceiptRow {
   number: string;
   date: string;
   customerId: string;
+  /** Cash that came in, in the company's currency. */
   amount: string;
+  /** Set on a receipt of foreign invoices. */
+  currency?: string | null;
+  fxAmount?: string | null;
 }
 
 export interface Receipt extends ReceiptRow {
@@ -179,7 +183,7 @@ export interface Receipt extends ReceiptRow {
   accountId: string;
   reference: string | null;
   memo: string | null;
-  allocations: { invoiceId: string; amount: string }[];
+  allocations: { invoiceId: string; amount: string; fxAmount?: string | null }[];
   reversal: { date: string; reason: string } | null;
 }
 
@@ -190,8 +194,10 @@ export interface OpenInvoice {
   dueDate: string;
   total: string;
   open: string;
-  /** Set on a foreign invoice, which cannot be received against yet. */
+  /** The last three are set on a foreign invoice only. */
   currency?: string;
+  fxOpen?: string;
+  fxRate?: string;
 }
 
 export const CUSTOMERS = '/v1/sales/customers';

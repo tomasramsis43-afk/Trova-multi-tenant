@@ -35,10 +35,21 @@ const ReceiptBody = z.strictObject({
   accountId: z.string().uuid(),
   date: DateOnly,
   amount: money,
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .optional(),
+  fxAmount: money.optional(),
   reference: z.string().trim().min(1).max(100).optional(),
   memo: z.string().trim().max(500).optional(),
   allocations: z
-    .array(z.strictObject({ invoiceId: z.string().uuid(), amount: money }))
+    .array(
+      z.strictObject({
+        invoiceId: z.string().uuid(),
+        amount: money.optional(),
+        fxAmount: money.optional(),
+      }),
+    )
     .max(200)
     .default([]),
 });
@@ -85,13 +96,26 @@ export class ReceiptsController {
     const rows = await this.inTenant(req, (tx) =>
       tx.salesReceipt.findMany({
         where: { ...(q.customerId ? { customerId: q.customerId } : {}), ...searchWhere(q) },
-        select: { id: true, number: true, date: true, customerId: true, amount: true },
+        select: {
+          id: true,
+          number: true,
+          date: true,
+          customerId: true,
+          amount: true,
+          currency: true,
+          fxAmount: true,
+        },
         orderBy: [{ date: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
         take: q.limit,
         skip: q.offset,
       }),
     );
-    return rows.map((r) => ({ ...r, date: fmt(r.date), amount: r.amount.toFixed() }));
+    return rows.map((r) => ({
+      ...r,
+      date: fmt(r.date),
+      amount: r.amount.toFixed(),
+      fxAmount: r.fxAmount?.toFixed() ?? null,
+    }));
   }
 
   @Get('open-invoices')
@@ -118,10 +142,12 @@ export class ReceiptsController {
           customerId: true,
           accountId: true,
           amount: true,
+          currency: true,
+          fxAmount: true,
           reference: true,
           memo: true,
           journalEntryId: true,
-          allocations: { select: { invoiceId: true, amount: true } },
+          allocations: { select: { invoiceId: true, amount: true, fxAmount: true } },
           reversal: { select: { date: true, reason: true, journalEntryId: true } },
         },
       }),
@@ -131,8 +157,13 @@ export class ReceiptsController {
       ...d,
       date: fmt(d.date),
       amount: d.amount.toFixed(),
+      fxAmount: d.fxAmount?.toFixed() ?? null,
       reversal: d.reversal ? { ...d.reversal, date: fmt(d.reversal.date) } : null,
-      allocations: d.allocations.map((a) => ({ ...a, amount: a.amount.toFixed() })),
+      allocations: d.allocations.map((a) => ({
+        ...a,
+        amount: a.amount.toFixed(),
+        fxAmount: a.fxAmount?.toFixed() ?? null,
+      })),
     };
   }
 

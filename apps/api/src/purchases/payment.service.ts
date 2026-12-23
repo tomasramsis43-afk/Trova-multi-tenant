@@ -13,6 +13,7 @@ import {
   realizedFxLine,
   settledBase,
 } from '../accounting/fx.js';
+import { reversalLines } from '../accounting/reversal-lines.js';
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
@@ -574,44 +575,13 @@ export class PaymentService implements OnModuleInit {
   ): Promise<void> {
     const r = await this.lockLive(tx, id);
     if (input.date < r.date) throw new BadRequestException({ code: 'REVERSAL_BEFORE_PAYMENT' });
-    // The payment's own entry turned over: the same base values, rates and FX difference,
-    // whatever the invoices or the settings say now.
-    const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
-      where: { id: ctx.tenantId },
-      select: { baseCurrency: true },
-    });
-    const booked = await tx.journalLine.findMany({
-      where: { entryId: r.journalEntryId },
-      orderBy: { lineNo: 'asc' },
-    });
-    const off = await tx.account.findFirst({
-      where: { id: { in: booked.map((l) => l.accountId) }, isActive: false },
-      select: { code: true },
-    });
-    if (off) throw new ConflictException({ code: 'ACCOUNT_INACTIVE', account: off.code });
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: input.date,
       branchId: r.branchId,
       sourceType: 'purchases.payment_reversal',
       sourceId: id,
       memo: input.reason,
-      lines: booked.map((l) => ({
-        accountId: l.accountId,
-        debit: l.credit.toFixed(),
-        credit: l.debit.toFixed(),
-        ...(l.currency === baseCurrency
-          ? {}
-          : {
-              currency: l.currency,
-              fxRate: l.fxRate.toFixed(),
-              baseAmount: add(l.debitBase.toFixed(), l.creditBase.toFixed()),
-            }),
-        ...(l.costCenterId ? { costCenterId: l.costCenterId } : {}),
-        ...(l.partyType && l.partyId
-          ? { partyType: l.partyType as 'supplier', partyId: l.partyId }
-          : {}),
-        description: 'Payment reversal',
-      })),
+      lines: await reversalLines(tx, ctx.tenantId, r.journalEntryId, 'Payment reversal'),
     });
     await tx.supplierPaymentReversal.create({
       data: {

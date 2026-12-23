@@ -1439,7 +1439,11 @@ model SalesReceipt {
   accountId      String                   @map("account_id") @db.Uuid
   number         String
   date           DateTime                 @db.Date
+  /// Cash that came in, in the base currency.
   amount         Decimal                  @db.Decimal(20, 6)
+  /// A receipt of foreign invoices only: what was received, in their currency.
+  currency       String?                  @db.Char(3)
+  fxAmount       Decimal?                 @map("fx_amount") @db.Decimal(20, 6)
   reference      String?
   memo           String?
   requestId      String                   @map("request_id") @db.Uuid
@@ -1461,7 +1465,9 @@ model SalesReceiptAllocation {
   tenantId  String       @map("tenant_id") @db.Uuid
   receiptId String       @map("receipt_id") @db.Uuid
   invoiceId String       @map("invoice_id") @db.Uuid
+  /// Base value of the debt settled.
   amount    Decimal      @db.Decimal(20, 6)
+  fxAmount  Decimal?     @map("fx_amount") @db.Decimal(20, 6)
   receipt   SalesReceipt @relation(fields: [tenantId, receiptId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "sales_receipt_allocations_receipt_fkey")
 
   @@unique([receiptId, invoiceId])

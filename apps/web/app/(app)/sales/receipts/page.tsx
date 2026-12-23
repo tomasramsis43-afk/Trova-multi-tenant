@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { money as foreignMoney } from '../../../../components/purchases/common';
 import { Messages, useLoad, useMoney } from '../../../../components/sales/common';
 import {
   CUSTOMERS,
@@ -88,7 +89,14 @@ export default function ReceiptsPage() {
                     </td>
                     <td>{customerLabel(customers.byId.get(r.customerId))}</td>
                     <td className="t-num">{formatDate(r.date)}</td>
-                    <td className="n t-num">{money(r.amount)}</td>
+                    <td className="n t-num">
+                      {money(r.amount)}
+                      {r.currency ? (
+                        <span className="t-sub">
+                          {foreignMoney(r.fxAmount!, r.currency)} {r.currency}
+                        </span>
+                      ) : null}
+                    </td>
                   </tr>
                 ))}
               </tbody>

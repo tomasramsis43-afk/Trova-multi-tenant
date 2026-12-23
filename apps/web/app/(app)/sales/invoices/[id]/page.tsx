@@ -101,7 +101,7 @@ export default function InvoicePage() {
   const paper = isDebit
     ? printed(invoice.eInvoice, 'debit-note', 'إشعار مدين')
     : printed(invoice.eInvoice, 'invoice', 'فاتورة مبيعات');
-  // A foreign invoice: the screens that correct and collect it come later.
+  // A foreign invoice: the screens that correct it and remind about it come later.
   const foreign = invoice.currency ?? null;
   const fxNote = foreign
     ? `فاتورة بعملة ${foreign}: سعر الصرف 1 ${foreign} = ${invoice.fxRate} ${currency}، الإجمالي ${foreignMoney(invoice.fxTotal!, foreign)} ${foreign}. المبالغ المعروضة بعملة الشركة (${currency}).`
