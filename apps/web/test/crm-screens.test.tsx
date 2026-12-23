@@ -263,6 +263,8 @@ it('a quote for an opportunity is written to its customer and names it', async (
   expect(customer.disabled).toBe(true);
   expect(screen.queryByLabelText('بحث عن عميل')).toBeNull();
   type('الصنف، السطر 1', 'i1');
+  // Saving waits for the customer's price list: a click before that does nothing.
+  await waitFor(() => expect(button('حفظ كمسودة').disabled).toBe(false));
   fireEvent.click(button('حفظ كمسودة'));
   await waitFor(() => expect(nav.push).toHaveBeenCalledWith('/sales/orders/q1?kind=quote'));
   expect(sent('POST', '/v1/sales/quotes')[0]).toMatchObject({ leadId: 'l1', customerId: 'c1' });
