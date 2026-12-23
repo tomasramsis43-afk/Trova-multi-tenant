@@ -681,7 +681,10 @@ model Account {
   mfgAbsorbedOf  MfgSettings[] @relation("mfgAbsorbed")
   mfgVarianceOf  MfgSettings[] @relation("mfgVariance")
   maintPartsOf   MaintSettings[]
-  fxSettingsOf   FxSettings[]
+  fxSettingsOf   FxSettings[] @relation("fxRealized")
+  fxGainOf       FxSettings[] @relation("fxGain")
+  fxLossOf       FxSettings[] @relation("fxLoss")
+  fxRevaluationLines FxRevaluationLine[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -796,6 +799,9 @@ model JournalEntry {
   reversals   JournalEntry[] @relation("Reversal")
   stockAdjustments StockAdjustment[]
   expense     ExpenseVoucher?
+  fxRevaluations         FxRevaluation[] @relation("fxRevalEntry")
+  fxRevaluationReversals FxRevaluation[] @relation("fxRevalReversal")
+  fxRevaluationClearings FxRevaluation[] @relation("fxRevalClearing")
   branch      Branch         @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "journal_entries_branch_fkey")
 
   @@unique([tenantId, id])
@@ -868,12 +874,65 @@ model FxRate {
 model FxSettings {
   tenantId          String   @id @map("tenant_id") @db.Uuid
   realizedAccountId String   @map("realized_account_id") @db.Uuid
+  // Unrealised differences of a revaluation; empty means the chart's own accounts.
+  unrealizedGainAccountId String? @map("unrealized_gain_account_id") @db.Uuid
+  unrealizedLossAccountId String? @map("unrealized_loss_account_id") @db.Uuid
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  realizedAccount Account @relation(fields: [tenantId, realizedAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fx_settings_realized_fkey")
+  realizedAccount Account @relation("fxRealized", fields: [tenantId, realizedAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fx_settings_realized_fkey")
+  unrealizedGainAccount Account? @relation("fxGain", fields: [tenantId, unrealizedGainAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fx_settings_unrealized_gain_fkey")
+  unrealizedLossAccount Account? @relation("fxLoss", fields: [tenantId, unrealizedLossAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fx_settings_unrealized_loss_fkey")
 
   @@map("fx_settings")
+}
+
+// A period-end revaluation of one currency (accounting/fx-revaluation.service.ts).
+// One live run per date and currency: a partial unique index in the migration.
+model FxRevaluation {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  tenantId        String    @map("tenant_id") @db.Uuid
+  date            DateTime  @db.Date
+  currency        String    @db.Char(3)
+  rate            Decimal   @db.Decimal(20, 10)
+  gain            Decimal   @db.Decimal(20, 6)
+  loss            Decimal   @db.Decimal(20, 6)
+  entryId         String?   @map("entry_id") @db.Uuid
+  reversalEntryId String?   @map("reversal_entry_id") @db.Uuid
+  clearingEntryId String?   @map("clearing_entry_id") @db.Uuid
+  createdBy       String    @map("created_by") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  reversedAt      DateTime? @map("reversed_at") @db.Timestamptz(6)
+  reversedBy      String?   @map("reversed_by") @db.Uuid
+
+  lines         FxRevaluationLine[]
+  entry         JournalEntry? @relation("fxRevalEntry", fields: [tenantId, entryId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fx_revaluations_entry_fkey")
+  reversalEntry JournalEntry? @relation("fxRevalReversal", fields: [tenantId, reversalEntryId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fx_revaluations_reversal_fkey")
+  clearingEntry JournalEntry? @relation("fxRevalClearing", fields: [tenantId, clearingEntryId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fx_revaluations_clearing_fkey")
+
+  @@unique([tenantId, id])
+  @@map("fx_revaluations")
+}
+
+model FxRevaluationLine {
+  tenantId      String  @map("tenant_id") @db.Uuid
+  revaluationId String  @map("revaluation_id") @db.Uuid
+  lineNo        Int     @map("line_no")
+  accountId     String  @map("account_id") @db.Uuid
+  partyType     String? @map("party_type")
+  partyId       String? @map("party_id") @db.Uuid
+  fxBalance     Decimal @map("fx_balance") @db.Decimal(20, 6)
+  baseBalance   Decimal @map("base_balance") @db.Decimal(20, 6)
+  // Debit positive.
+  adjustment    Decimal @db.Decimal(20, 6)
+  // unrealized (undone the next day) or cleared (stays).
+  kind          String
+
+  revaluation FxRevaluation @relation(fields: [tenantId, revaluationId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "fx_revaluation_lines_run_fkey")
+  account     Account       @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fx_revaluation_lines_account_fkey")
+
+  @@id([revaluationId, lineNo])
+  @@map("fx_revaluation_lines")
 }
 
 // ---------------------------------------------------------------------------

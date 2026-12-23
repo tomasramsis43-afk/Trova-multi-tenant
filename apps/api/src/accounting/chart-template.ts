@@ -186,6 +186,13 @@ const COMMON: TemplateAccount[] = [
     nameEn: 'Realised FX differences',
     type: 'revenue',
   },
+  {
+    code: '4110',
+    parent: '4',
+    nameAr: 'أرباح فروق صرف غير محققة',
+    nameEn: 'Unrealised FX gains',
+    type: 'revenue',
+  },
 
   { code: '5', nameAr: 'المصروفات', nameEn: 'Expenses', type: 'expense', group: true },
   { code: '5101', parent: '5', nameAr: 'تكلفة المبيعات', nameEn: 'Cost of sales', type: 'expense' },
@@ -239,6 +246,13 @@ const COMMON: TemplateAccount[] = [
     parent: '5',
     nameAr: 'صيانة وإصلاح',
     nameEn: 'Maintenance and repairs',
+    type: 'expense',
+  },
+  {
+    code: '5113',
+    parent: '5',
+    nameAr: 'خسائر فروق صرف غير محققة',
+    nameEn: 'Unrealised FX losses',
     type: 'expense',
   },
 ];
