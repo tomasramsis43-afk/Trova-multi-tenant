@@ -9,6 +9,7 @@ import { api } from '../../../../lib/api';
 import { messageFor } from '../../../../lib/errors';
 import { formatDateTime } from '../../../../lib/format';
 import { useSession } from '../../../../lib/session';
+import { tr } from '../../../../lib/i18n';
 
 interface SessionRow {
   id: string;
@@ -20,18 +21,18 @@ interface SessionRow {
 
 /** A short device name from the browser's user agent. */
 function deviceName(ua: string | null): string {
-  if (!ua) return 'جهاز غير معروف';
+  if (!ua) return tr('جهاز غير معروف');
   const os = /Windows/.test(ua)
     ? 'Windows'
     : /iPhone|iPad/.test(ua)
-      ? 'iPhone أو iPad'
+      ? tr('iPhone أو iPad')
       : /Android/.test(ua)
         ? 'Android'
         : /Mac OS X/.test(ua)
           ? 'Mac'
           : /Linux/.test(ua)
             ? 'Linux'
-            : 'جهاز';
+            : tr('جهاز');
   const browser = /Edg\//.test(ua)
     ? 'Edge'
     : /Chrome\//.test(ua)
@@ -40,8 +41,8 @@ function deviceName(ua: string | null): string {
         ? 'Firefox'
         : /Safari\//.test(ua)
           ? 'Safari'
-          : 'متصفح';
-  return `${browser} على ${os}`;
+          : tr('متصفح');
+  return tr('{browser} على {os}', { browser, os });
 }
 
 function MfaPanel() {
@@ -121,12 +122,12 @@ function MfaPanel() {
     return (
       <section className="t-panel" aria-labelledby="h-codes">
         <div className="t-panel-h">
-          <h2 id="h-codes">تم تفعيل التحقق بخطوتين</h2>
-          <span className="t-badge is-ok t-push">مفعّل</span>
+          <h2 id="h-codes">{tr('تم تفعيل التحقق بخطوتين')}</h2>
+          <span className="t-badge is-ok t-push">{tr('مفعّل')}</span>
         </div>
         <div className="t-panel-b" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <Alert tone="warn" title="احفظ رموز الاسترداد الآن. لن نعرضها مرة أخرى.">
-            استخدم أي رمز منها مرة واحدة إذا فقدت هاتفك. اطبعها أو احفظها في مكان آمن.
+          <Alert tone="warn" title={tr('احفظ رموز الاسترداد الآن. لن نعرضها مرة أخرى.')}>
+            {tr('استخدم أي رمز منها مرة واحدة إذا فقدت هاتفك. اطبعها أو احفظها في مكان آمن.')}
           </Alert>
           <div className="t-codes t-num" dir="ltr">
             {codes.map((c) => (
@@ -139,10 +140,10 @@ function MfaPanel() {
               className="t-btn t-btn-secondary"
               onClick={() => void navigator.clipboard?.writeText(codes.join('\n'))}
             >
-              نسخ الرموز
+              {tr('نسخ الرموز')}
             </button>
             <button type="button" className="t-btn t-btn-primary" onClick={() => void finish()}>
-              حفظتها، متابعة
+              {tr('حفظتها، متابعة')}
             </button>
           </div>
         </div>
@@ -153,15 +154,15 @@ function MfaPanel() {
   return (
     <section className="t-panel" aria-labelledby="h-mfa">
       <div className="t-panel-h">
-        <h2 id="h-mfa">التحقق بخطوتين</h2>
+        <h2 id="h-mfa">{tr('التحقق بخطوتين')}</h2>
         <span className={`t-badge t-push ${enabled ? 'is-ok' : 'is-warn'}`}>
-          {enabled ? 'مفعّل' : 'غير مفعّل'}
+          {enabled ? tr('مفعّل') : tr('غير مفعّل')}
         </span>
       </div>
       <div className="t-panel-b" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {required && !enabled ? (
-          <Alert tone="warn" title="فعّل التحقق بخطوتين لتكمل.">
-            مالك الشركة يجب أن يحمي حسابه بخطوة ثانية قبل فتح أي شاشة في الشركة.
+          <Alert tone="warn" title={tr('فعّل التحقق بخطوتين لتكمل.')}>
+            {tr('مالك الشركة يجب أن يحمي حسابه بخطوة ثانية قبل فتح أي شاشة في الشركة.')}
           </Alert>
         ) : null}
         {error ? <Alert tone="bad" title={error} /> : null}
@@ -171,13 +172,15 @@ function MfaPanel() {
             style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 420 }}
           >
             <p className="t-muted">
-              حسابك محمي برمز من تطبيق المصادقة عند كل دخول.
-              {access.isOwner ? ' لا يمكن لمالك الشركة استخدام الشركة دون هذه الحماية.' : ''}
+              {tr('حسابك محمي برمز من تطبيق المصادقة عند كل دخول.')}
+              {access.isOwner
+                ? ` ${tr('لا يمكن لمالك الشركة استخدام الشركة دون هذه الحماية.')}`
+                : ''}
             </p>
             {access.isOwner ? null : (
               <>
                 <Field
-                  label="كلمة المرور"
+                  label={tr('كلمة المرور')}
                   type="password"
                   autoComplete="current-password"
                   dir="ltr"
@@ -185,7 +188,7 @@ function MfaPanel() {
                   onChange={(e) => setPassword(e.target.value)}
                 />
                 <Field
-                  label="رمز التحقق الحالي"
+                  label={tr('رمز التحقق الحالي')}
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   dir="ltr"
@@ -193,7 +196,7 @@ function MfaPanel() {
                   onChange={(e) => setCode(e.target.value)}
                 />
                 <SubmitButton busy={busy} className="t-btn t-btn-danger-quiet">
-                  إيقاف التحقق بخطوتين
+                  {tr('إيقاف التحقق بخطوتين')}
                 </SubmitButton>
               </>
             )}
@@ -213,20 +216,26 @@ function MfaPanel() {
               }}
             >
               <li>
-                افتح تطبيق مصادقة على هاتفك، مثل Google Authenticator أو Microsoft Authenticator.
+                {tr(
+                  'افتح تطبيق مصادقة على هاتفك، مثل Google Authenticator أو Microsoft Authenticator.',
+                )}
               </li>
-              <li>امسح الرمز أدناه، أو أدخل المفتاح يدويًا.</li>
-              <li>اكتب الرمز المكوّن من 6 أرقام الظاهر في التطبيق.</li>
+              <li>{tr('امسح الرمز أدناه، أو أدخل المفتاح يدويًا.')}</li>
+              <li>{tr('اكتب الرمز المكوّن من 6 أرقام الظاهر في التطبيق.')}</li>
             </ol>
-            <img className="t-qr" src={setup.qr} alt="رمز QR لإضافة Trova إلى تطبيق المصادقة" />
+            <img
+              className="t-qr"
+              src={setup.qr}
+              alt={tr('رمز QR لإضافة Trova إلى تطبيق المصادقة')}
+            />
             <div className="t-field">
-              <span className="t-label">المفتاح اليدوي</span>
+              <span className="t-label">{tr('المفتاح اليدوي')}</span>
               <code className="t-num" dir="ltr" style={{ wordBreak: 'break-all' }}>
                 {setup.secret}
               </code>
             </div>
             <Field
-              label="رمز التحقق"
+              label={tr('رمز التحقق')}
               inputMode="numeric"
               autoComplete="one-time-code"
               dir="ltr"
@@ -236,13 +245,13 @@ function MfaPanel() {
               onChange={(e) => setCode(e.target.value)}
             />
             <SubmitButton busy={busy} className="t-btn t-btn-primary">
-              تفعيل
+              {tr('تفعيل')}
             </SubmitButton>
           </form>
         ) : (
           <div className="t-row">
             <p className="t-muted" style={{ flex: '1 1 260px' }}>
-              أضف خطوة ثانية عند الدخول: رمز يتغير كل 30 ثانية من تطبيق على هاتفك.
+              {tr('أضف خطوة ثانية عند الدخول: رمز يتغير كل 30 ثانية من تطبيق على هاتفك.')}
             </p>
             <button
               type="button"
@@ -252,7 +261,7 @@ function MfaPanel() {
               aria-busy={busy}
             >
               {busy ? <span className="t-spin" aria-hidden="true" /> : <Icon name="shield" />}
-              إعداد التحقق بخطوتين
+              {tr('إعداد التحقق بخطوتين')}
             </button>
           </div>
         )}
@@ -300,14 +309,14 @@ function SessionsPanel() {
   return (
     <section className="t-panel" aria-labelledby="h-sessions">
       <div className="t-panel-h">
-        <h2 id="h-sessions">الأجهزة المتصلة بحسابك</h2>
+        <h2 id="h-sessions">{tr('الأجهزة المتصلة بحسابك')}</h2>
         <button
           type="button"
           className="t-btn t-btn-secondary t-btn-sm t-push"
           onClick={revokeOthers}
           disabled={others === 0}
         >
-          خروج من كل الأجهزة الأخرى
+          {tr('خروج من كل الأجهزة الأخرى')}
         </button>
       </div>
       {error ? (
@@ -327,10 +336,13 @@ function SessionsPanel() {
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 700 }}>
                   {deviceName(r.userAgent)}{' '}
-                  {r.current ? <span className="t-badge is-ok">هذا الجهاز</span> : null}
+                  {r.current ? <span className="t-badge is-ok">{tr('هذا الجهاز')}</span> : null}
                 </div>
                 <div className="t-muted" style={{ fontSize: 13 }}>
-                  آخر نشاط {formatDateTime(r.lastSeenAt)}، الدخول {formatDateTime(r.createdAt)}
+                  {tr('آخر نشاط {seen}، الدخول {created}', {
+                    seen: formatDateTime(r.lastSeenAt),
+                    created: formatDateTime(r.createdAt),
+                  })}
                 </div>
               </div>
               {r.current ? null : (
@@ -339,7 +351,7 @@ function SessionsPanel() {
                   className="t-btn t-btn-danger-quiet t-btn-sm"
                   onClick={() => revoke(r.id)}
                 >
-                  تسجيل خروج
+                  {tr('تسجيل خروج')}
                 </button>
               )}
             </li>
@@ -355,8 +367,8 @@ export default function SecurityPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>الأمان والأجهزة</h1>
-          <p className="t-muted">احمِ حسابك وراجع الأجهزة التي دخلت منها.</p>
+          <h1>{tr('الأمان والأجهزة')}</h1>
+          <p className="t-muted">{tr('احمِ حسابك وراجع الأجهزة التي دخلت منها.')}</p>
         </div>
       </div>
       <Suspense fallback={<Loading />}>

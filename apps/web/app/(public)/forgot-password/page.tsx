@@ -6,6 +6,7 @@ import { AuthCard } from '../../../components/auth-card';
 import { Alert, Field, SubmitButton } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { messageFor } from '../../../lib/errors';
+import { tr } from '../../../lib/i18n';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
@@ -29,19 +30,19 @@ export default function ForgotPasswordPage() {
 
   return (
     <AuthCard
-      title="استعادة كلمة المرور"
-      subtitle="أدخل بريدك وسنرسل لك رابطًا لتعيين كلمة مرور جديدة."
+      title={tr('استعادة كلمة المرور')}
+      subtitle={tr('أدخل بريدك وسنرسل لك رابطًا لتعيين كلمة مرور جديدة.')}
     >
       {done ? (
-        <Alert tone="info" title="إذا كان البريد مسجلًا لدينا فستصلك رسالة خلال دقائق.">
-          الرابط صالح لمدة 30 دقيقة.
+        <Alert tone="info" title={tr('إذا كان البريد مسجلًا لدينا فستصلك رسالة خلال دقائق.')}>
+          {tr('الرابط صالح لمدة 30 دقيقة.')}
         </Alert>
       ) : (
         <>
           {error ? <Alert tone="bad" title={error} /> : null}
           <form onSubmit={submit} noValidate>
             <Field
-              label="البريد الإلكتروني"
+              label={tr('البريد الإلكتروني')}
               type="email"
               autoComplete="email"
               dir="ltr"
@@ -49,12 +50,12 @@ export default function ForgotPasswordPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
-            <SubmitButton busy={busy}>أرسل الرابط</SubmitButton>
+            <SubmitButton busy={busy}>{tr('أرسل الرابط')}</SubmitButton>
           </form>
         </>
       )}
       <div className="t-auth-foot">
-        <Link href="/login">العودة إلى تسجيل الدخول</Link>
+        <Link href="/login">{tr('العودة إلى تسجيل الدخول')}</Link>
       </div>
     </AuthCard>
   );

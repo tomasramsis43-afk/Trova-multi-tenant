@@ -16,6 +16,7 @@ import { Figures, type Summary } from './figures';
 import { LimitDialog } from './limit-dialog';
 import { Timeline } from './timeline';
 import { PHONE, useMedia } from './use-media';
+import { tr } from '../../lib/i18n';
 
 /** The shell speaks near the end of a trial and for a stopped subscription; this covers the rest. */
 function SubscriptionLine() {
@@ -26,12 +27,15 @@ function SubscriptionLine() {
     if (left <= 5) return null;
     return (
       <p className="t-today-note">
-        الفترة التجريبية تنتهي {formatDate(s.trialEndsAt)}، بعد {daysText(left)}.
+        {tr('الفترة التجريبية تنتهي {date}، بعد {days}.', {
+          date: formatDate(s.trialEndsAt),
+          days: daysText(left),
+        })}
       </p>
     );
   }
   if (s.writable || ['past_due', 'suspended', 'cancelled'].includes(s.status)) return null;
-  return <p className="t-today-note">يمكنك العرض والتصدير فقط.</p>;
+  return <p className="t-today-note">{tr('يمكنك العرض والتصدير فقط.')}</p>;
 }
 
 /** Without the reports: a welcome and the way to the screens this user works on. */
@@ -43,20 +47,22 @@ function Welcome() {
   return (
     <>
       <h1 className="t-today-h">
-        أهلًا بك في {access.company.tradeName ?? access.company.legalName}.
+        {tr('أهلًا بك في {company}.', {
+          company: access.company.tradeName ?? access.company.legalName,
+        })}
       </h1>
       <SubscriptionLine />
       <Decisions />
       {shortcuts.length ? (
-        <nav className="t-shortcuts" aria-label="اختصارات">
+        <nav className="t-shortcuts" aria-label={tr('اختصارات')}>
           {shortcuts.map((s) => (
             <Link key={s.id} href={s.href}>
-              {s.title}
+              {tr(s.title)}
             </Link>
           ))}
         </nav>
       ) : (
-        <p className="t-muted">اطلب من مالك الشركة صلاحية الأقسام التي تعمل عليها.</p>
+        <p className="t-muted">{tr('اطلب من مالك الشركة صلاحية الأقسام التي تعمل عليها.')}</p>
       )}
     </>
   );
@@ -67,8 +73,8 @@ function NextStep() {
   const { access } = useSession();
   const step = (
     [
-      ['sales-invoices', '/sales/invoices/new', 'sales.invoices.create', 'سجّل أول فاتورة'],
-      ['journal-new', '/accounting/journal/new', 'accounting.journal.create', 'سجّل أول قيد'],
+      ['sales-invoices', '/sales/invoices/new', 'sales.invoices.create', tr('سجّل أول فاتورة')],
+      ['journal-new', '/accounting/journal/new', 'accounting.journal.create', tr('سجّل أول قيد')],
     ] as const
   ).find(
     ([id, , permission]) =>
@@ -129,11 +135,11 @@ function Money() {
   if (state.kind === 'error') {
     return (
       <>
-        <h1 className="t-today-h">تعذّر تحميل مسار الفلوس.</h1>
+        <h1 className="t-today-h">{tr('تعذّر تحميل مسار الفلوس.')}</h1>
         <Alert tone="bad" title={state.message} />
         <div>
           <button type="button" className="t-btn t-btn-primary" onClick={() => void load()}>
-            إعادة المحاولة
+            {tr('إعادة المحاولة')}
           </button>
         </div>
         <Decisions />
@@ -151,13 +157,18 @@ function Money() {
           {head
             ? head.title
             : summary
-              ? `معك اليوم ${money(summary.cash)} ${currencyLabel(access.company.baseCurrency)}.`
-              : `أهلًا بك في ${access.company.tradeName ?? access.company.legalName}.`}
+              ? tr('معك اليوم {money} {currency}.', {
+                  money: money(summary.cash),
+                  currency: currencyLabel(access.company.baseCurrency),
+                })
+              : tr('أهلًا بك في {company}.', {
+                  company: access.company.tradeName ?? access.company.legalName,
+                })}
         </h1>
         {head?.detail ? <p className="t-today-sub">{head.detail}</p> : null}
         {timeline && mayLimit ? (
           <button type="button" className="t-linkbtn" onClick={() => setEditing(true)}>
-            {timeline.safeLimit === null ? 'اضبط حدك الآمن' : 'غيّر حدك الآمن'}
+            {timeline.safeLimit === null ? tr('اضبط حدك الآمن') : tr('غيّر حدك الآمن')}
           </button>
         ) : null}
       </header>

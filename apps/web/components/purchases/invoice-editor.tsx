@@ -23,6 +23,7 @@ import { ProjectSelect } from '../projects/project-select';
 import { isRate, rateDoubt, toBase } from './fx';
 import { Pending, errorText, grid, isPrice, isQty, money, useLoad } from './common';
 import type { Billable, Invoice, Item, Named, Order, Pack, Supplier, TaxCode } from './types';
+import { tr } from '../../lib/i18n';
 
 interface Line {
   key: number;
@@ -703,7 +704,7 @@ export function InvoiceEditor({
           >
             إضافة سطر
           </button>
-          {exact ? null : <Alert tone="bad" title={PURCHASES_ERRORS.UNIT_QTY_INEXACT!} />}
+          {exact ? null : <Alert tone="bad" title={tr(PURCHASES_ERRORS.UNIT_QTY_INEXACT!)} />}
           <p role="status">
             الصافي <span className="t-num">{money(netTotal, currency)}</span> · الضريبة{' '}
             <span className="t-num">{money(taxTotal, currency)}</span> · الإجمالي{' '}

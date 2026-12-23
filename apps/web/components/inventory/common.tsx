@@ -9,10 +9,12 @@ import { INVENTORY_ERRORS } from '../../lib/messages/inventory';
 import { formatAmount } from '../../lib/format';
 import { useSession } from '../../lib/session';
 import { Dialog } from '../ui';
+import { tr } from '../../lib/i18n';
 
 /** Module wording first: the shared map lets another module's text win for the same code. */
 export function inventoryMessage(err: unknown): string {
-  return (err instanceof ApiError && INVENTORY_ERRORS[err.code]) || messageFor(err);
+  const own = err instanceof ApiError ? INVENTORY_ERRORS[err.code] : undefined;
+  return own ? tr(own) : messageFor(err);
 }
 
 export interface Item {

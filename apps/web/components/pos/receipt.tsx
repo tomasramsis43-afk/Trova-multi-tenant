@@ -1,6 +1,6 @@
 import { isZero } from '@trova/money';
 import QRCode from 'qrcode';
-import { currencyLabel, formatAmount, formatDateTime } from '../../lib/format';
+import { currencyLabelAr, formatAmount, formatDateTime } from '../../lib/format';
 import type { PosConfig, ReceiptData } from '../../lib/pos/config';
 import { taxQrText } from '../../lib/pos/tax-qr';
 
@@ -100,7 +100,7 @@ export function Receipt({
       </p>
       <p className="pos-row pos-strong">
         <span>
-          {back ? 'المبلغ المسترد' : 'الإجمالي'} {currencyLabel(config.currency)}
+          {back ? 'المبلغ المسترد' : 'الإجمالي'} {currencyLabelAr(config.currency)}
         </span>
         <span className="t-num">{money(data.total)}</span>
       </p>

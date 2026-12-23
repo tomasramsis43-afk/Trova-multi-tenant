@@ -1,8 +1,14 @@
+import { tr } from './i18n';
 // Numbers and dates as the design shows them: Latin digits, Gregorian dates (owner's decision).
 
 const CURRENCY_AR: Record<string, string> = { SAR: 'ر.س', EGP: 'ج.م', USD: '$', EUR: '€' };
 
 export function currencyLabel(code: string): string {
+  return tr(CURRENCY_AR[code] ?? code);
+}
+
+/** For what stays Arabic whatever the screen's language: print and customer messages. */
+export function currencyLabelAr(code: string): string {
   return CURRENCY_AR[code] ?? code;
 }
 
@@ -70,9 +76,9 @@ export function daysUntil(value: string | Date, now = new Date()): number {
 
 /** "بعد 3 أيام" style counts with Arabic number agreement. */
 export function daysText(n: number): string {
-  if (n === 0) return 'اليوم';
-  if (n === 1) return 'يوم واحد';
-  if (n === 2) return 'يومان';
-  if (n >= 3 && n <= 10) return `${n} أيام`;
-  return `${n} يومًا`;
+  if (n === 0) return tr('اليوم');
+  if (n === 1) return tr('يوم واحد');
+  if (n === 2) return tr('يومان');
+  if (n >= 3 && n <= 10) return tr('{n} أيام', { n });
+  return tr('{n} يومًا', { n });
 }

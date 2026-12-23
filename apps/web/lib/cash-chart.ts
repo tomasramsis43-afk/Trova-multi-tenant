@@ -1,6 +1,7 @@
 // Where things go on the timeline. Pixels only: every amount shown comes from the decimal
 // strings in lib/cash-timeline.
-// Time runs right to left: the past on the right, today in the middle, the future on the left.
+// Time follows the reading direction: in Arabic the past is on the right and the future on
+// the left; in English the whole picture is mirrored.
 
 import {
   breakDay,
@@ -12,6 +13,7 @@ import {
   type Step,
 } from './cash-timeline';
 import { sum, toScaled } from './ledger';
+import { isEn } from './i18n';
 
 export const CHART_HEIGHT = 320;
 const TOP = 72;
@@ -49,6 +51,8 @@ export interface Layout {
   limitY: number | null;
   /** Where "under the limit" starts: the limit, or zero when the balance goes under it. */
   floorY: number | null;
+  /** Left to right (English): the past on the left, the future on the right. */
+  mirrored: boolean;
 }
 
 const num = (v: string) => Number(v);
@@ -145,15 +149,19 @@ export function layout(t: CashTimeline, width: number): Layout {
     ...after.raw.map((r) => point('future', r, Math.min(after.min, 44))),
   ];
 
+  // Everything above is placed right to left; English reads it the other way round.
+  const mirrored = isEn();
+  const X = (x: number) => (mirrored ? width - x : x);
+
   // Step lines: flat until a point, then down or up to the balance after it.
   const path = (x0: number, y0: number, list: Point[], end?: number) => {
-    let d = `M ${x0} ${y0}`;
+    let d = `M ${X(x0)} ${y0}`;
     let level = y0;
     for (const p of list) {
-      d += ` L ${p.x} ${level} L ${p.x} ${p.y}`;
+      d += ` L ${X(p.x)} ${level} L ${X(p.x)} ${p.y}`;
       level = p.y;
     }
-    return end === undefined ? d : `${d} L ${end} ${level}`;
+    return end === undefined ? d : `${d} L ${X(end)} ${level}`;
   };
   const oldest = Math.min(width - 12, (before.raw[0]?.x ?? todayX + pastRoom / 2) + 48);
   const pastPath = path(
@@ -167,10 +175,11 @@ export function layout(t: CashTimeline, width: number): Layout {
 
   const limitY = t.safeLimit === null ? null : y(t.safeLimit);
   return {
-    points,
+    points: mirrored ? points.map((p) => ({ ...p, x: X(p.x) })) : points,
     pastPath,
     futurePath,
-    todayX,
+    todayX: X(todayX),
+    mirrored,
     limitY,
     floorY: limitY ?? (low < 0 ? y('0') : null),
   };
@@ -190,8 +199,9 @@ export function amountLabels(plan: Layout, width: number, first: string): Amount
     t: p.y - 13,
     b: p.y + 13,
   }));
-  // The limit's own label and the word under the today mark.
-  taken.push({ l: 0, r: 170, t: CHART_HEIGHT - 34, b: CHART_HEIGHT });
+  // The limit's own label (on the future's side) and the word under the today mark.
+  const limitLeft = plan.mirrored ? width - 170 : 0;
+  taken.push({ l: limitLeft, r: limitLeft + 170, t: CHART_HEIGHT - 34, b: CHART_HEIGHT });
   taken.push({ l: plan.todayX, r: plan.todayX + 50, t: CHART_HEIGHT - 30, b: CHART_HEIGHT });
   const order = [...plan.points].sort((a, b) => Number(b.key === first) - Number(a.key === first));
   const out: AmountLabel[] = [];
@@ -202,7 +212,8 @@ export function amountLabels(plan: Layout, width: number, first: string): Amount
     const w = Math.max(text.length * 8, flagged ? 48 : 0) + 6;
     const h = flagged ? 36 : 18;
     // Today's amount stands beside the today line, not across it.
-    const centre = p.side === 'today' ? p.x - w / 2 - 8 : p.x;
+    const beside = (w / 2 + 8) * (plan.mirrored ? 1 : -1);
+    const centre = p.side === 'today' ? p.x + beside : p.x;
     const x = clamp(centre, w / 2 + 2, width - w / 2 - 2);
     const top = toScaled(p.amount) < 0n ? p.y + 14 : p.y - 14 - h;
     const box = { l: x - w / 2, r: x + w / 2, t: top, b: top + h };

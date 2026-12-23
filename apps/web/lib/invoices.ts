@@ -2,8 +2,8 @@
 // Contract: GET /v1/sales/invoices/summary and /v1/sales/invoices/:id/journey.
 
 import { CURRENCY_DECIMALS, isZero } from '@trova/money';
-import { dayMonth, daysBetween, money } from './cash-timeline';
-import { currencyLabel, formatAmount } from './format';
+import { dayMonth, daysBetween, money, dayMonthAr } from './cash-timeline';
+import { currencyLabel, formatAmount, currencyLabelAr } from './format';
 import { sum } from './ledger';
 
 export interface InvoiceSummary {
@@ -114,7 +114,7 @@ export function reminderText(d: {
   const due = daysLate(d.dueDate, d.today) > 0 ? 'وكان موعد سدادها' : 'وموعد سدادها';
   return [
     `السلام عليكم، ${d.customer}.`,
-    `نذكّركم بالفاتورة رقم ${d.number}، والمتبقي عليها ${formatAmount(d.amount, CURRENCY_DECIMALS[d.currency as keyof typeof CURRENCY_DECIMALS] ?? 2).replace(/\.00$/, '')} ${currencyLabel(d.currency)}، ${due} ${dayMonth(d.dueDate)} ${d.dueDate.slice(0, 4)}.`,
+    `نذكّركم بالفاتورة رقم ${d.number}، والمتبقي عليها ${formatAmount(d.amount, CURRENCY_DECIMALS[d.currency as keyof typeof CURRENCY_DECIMALS] ?? 2).replace(/\.00$/, '')} ${currencyLabelAr(d.currency)}، ${due} ${dayMonthAr(d.dueDate)} ${d.dueDate.slice(0, 4)}.`,
     'نرجو التكرم بالسداد، وإن كان قد تم فتجاهلوا هذه الرسالة.',
     d.company,
   ].join('\n');

@@ -8,6 +8,7 @@ import { Alert, Loading } from '../../../components/ui';
 import { api, ApiError } from '../../../lib/api';
 import { messageFor } from '../../../lib/errors';
 import { loginPath, type Me } from '../../../lib/session';
+import { tr } from '../../../lib/i18n';
 
 function Accept() {
   const router = useRouter();
@@ -38,7 +39,7 @@ function Accept() {
     } catch (err) {
       setError(
         err instanceof ApiError && err.code === 'USER_LIMIT_REACHED'
-          ? 'وصلت الشركة إلى الحد الأقصى للمستخدمين في اشتراكها. اطلب من المالك زيادة الحد.'
+          ? tr('وصلت الشركة إلى الحد الأقصى للمستخدمين في اشتراكها. اطلب من المالك زيادة الحد.')
           : messageFor(err),
       );
       setBusy(false);
@@ -47,39 +48,42 @@ function Accept() {
 
   if (me === 'loading') {
     return (
-      <AuthCard title="دعوة للانضمام">
+      <AuthCard title={tr('دعوة للانضمام')}>
         <Loading />
       </AuthCard>
     );
   }
   if (!token) {
     return (
-      <AuthCard title="دعوة للانضمام">
-        <Alert tone="bad" title="الرابط ناقص. افتح الرابط من رسالة الدعوة كما هو." />
+      <AuthCard title={tr('دعوة للانضمام')}>
+        <Alert tone="bad" title={tr('الرابط ناقص. افتح الرابط من رسالة الدعوة كما هو.')} />
       </AuthCard>
     );
   }
   if (!me) {
     return (
       <AuthCard
-        title="دعوة للانضمام إلى شركة"
-        subtitle="سجّل الدخول بالبريد الذي وصلته الدعوة. إن لم يكن لديك حساب فأنشئه بنفس البريد ثم افتح رابط الدعوة مرة أخرى."
+        title={tr('دعوة للانضمام إلى شركة')}
+        subtitle={tr(
+          'سجّل الدخول بالبريد الذي وصلته الدعوة. إن لم يكن لديك حساب فأنشئه بنفس البريد ثم افتح رابط الدعوة مرة أخرى.',
+        )}
       >
         <Link className="t-btn t-btn-primary t-btn-lg" href={loginPath(here)}>
-          تسجيل الدخول
+          {tr('تسجيل الدخول')}
         </Link>
         <Link className="t-btn t-btn-secondary t-btn-lg" href="/register">
-          إنشاء حساب
+          {tr('إنشاء حساب')}
         </Link>
       </AuthCard>
     );
   }
   return (
     <AuthCard
-      title="دعوة للانضمام إلى شركة"
+      title={tr('دعوة للانضمام إلى شركة')}
       subtitle={
         <>
-          ستنضم بحساب <b dir="ltr">{me.user.email}</b>. الدعوة تعمل فقط إذا أُرسلت إلى هذا البريد.
+          {tr('ستنضم بحساب')} <b dir="ltr">{me.user.email}</b>
+          {tr('. الدعوة تعمل فقط إذا أُرسلت إلى هذا البريد.')}
         </>
       }
     >
@@ -92,7 +96,7 @@ function Accept() {
         aria-busy={busy}
       >
         {busy ? <span className="t-spin" aria-hidden="true" /> : null}
-        قبول الدعوة
+        {tr('قبول الدعوة')}
       </button>
     </AuthCard>
   );

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Icon } from '../components/icon';
+import { tr } from '../lib/i18n';
 
 /** Light and dark, remembered on this device (owner's decision, docs/DESIGN_SYSTEM.md). */
 export function useTheme() {
@@ -28,7 +29,7 @@ export function useTheme() {
 
 export function ThemeToggle() {
   const { dark, toggle } = useTheme();
-  const label = dark ? 'التبديل إلى الوضع الفاتح' : 'التبديل إلى الوضع الداكن';
+  const label = dark ? tr('التبديل إلى الوضع الفاتح') : tr('التبديل إلى الوضع الداكن');
   return (
     <button
       type="button"

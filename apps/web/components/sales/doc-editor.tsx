@@ -34,6 +34,7 @@ import {
   type Warehouse,
 } from './data';
 import { foreignMoney } from './fx';
+import { tr } from '../../lib/i18n';
 
 export type DocKind = 'invoice' | 'quote' | 'order';
 
@@ -416,7 +417,7 @@ export function DocEditor({
   let priceError = '';
   const complete = lines.every((l) => lineOk(l) && rateOf(l.taxCodeId) !== undefined);
   if (complete && !lines.every(exactInBase)) {
-    priceError = SALES_ERRORS.UNIT_QTY_INEXACT!;
+    priceError = tr(SALES_ERRORS.UNIT_QTY_INEXACT!);
   } else if (complete) {
     try {
       priced = priceSale(

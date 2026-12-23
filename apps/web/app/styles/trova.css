@@ -1501,6 +1501,10 @@ html:has(.t-cmdzone) {
   bottom: 2px;
   color: var(--warn);
 }
+html[dir='ltr'] .t-tl-limitname {
+  left: auto;
+  right: var(--s6);
+}
 .t-tl-todayname {
   bottom: 4px;
   font-weight: 700;

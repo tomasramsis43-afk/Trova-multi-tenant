@@ -7,6 +7,7 @@ import { groupOfPath, navGroups, type GroupId, type NavGroup } from '../../lib/n
 import { usePins } from '../../lib/pins';
 import { useSession } from '../../lib/session';
 import { Icon } from '../icon';
+import { tr } from '../../lib/i18n';
 
 function Badge({ count }: { count: number }) {
   if (count <= 0) return null;
@@ -15,7 +16,7 @@ function Badge({ count }: { count: number }) {
       <span className="t-count" aria-hidden="true">
         {count > 99 ? '99+' : count}
       </span>
-      <span className="t-sr">{`${count} بانتظارك`}</span>
+      <span className="t-sr">{tr('{n} بانتظارك', { n: count })}</span>
     </>
   );
 }
@@ -82,13 +83,13 @@ export function SectionsNav({ badges = {} }: { badges?: Partial<Record<GroupId, 
 
   return (
     <div className="t-navwrap" ref={ref}>
-      <nav className="t-nav" aria-label="التنقل الرئيسي" data-tour="dock">
+      <nav className="t-nav" aria-label={tr('التنقل الرئيسي')} data-tour="dock">
         <Link
           className="t-pill t-pill-home"
           href="/"
           aria-current={path === '/' ? 'page' : undefined}
         >
-          اليوم
+          {tr('اليوم')}
         </Link>
         {pinned.map((g, i) => (
           <button
@@ -100,7 +101,7 @@ export function SectionsNav({ badges = {} }: { badges?: Partial<Record<GroupId, 
             aria-current={current === g.id ? 'true' : undefined}
             onClick={() => setOpen((v) => (v === g.id ? null : g.id))}
           >
-            {g.title}
+            {tr(g.title)}
             <Badge count={badges[g.id] ?? 0} />
           </button>
         ))}
@@ -115,7 +116,7 @@ export function SectionsNav({ badges = {} }: { badges?: Partial<Record<GroupId, 
                 : undefined
           }
         >
-          كل الأقسام
+          {tr('كل الأقسام')}
           <Badge count={others} />
         </Link>
       </nav>
@@ -129,21 +130,24 @@ function GroupPanel({ group, onClose }: { group: NavGroup; onClose: () => void }
   const lists = group.screens.filter((s) => !s.create);
   const creates = group.screens.filter((s) => s.create);
   return (
-    <section className={`t-navpanel${creates.length ? '' : ' is-single'}`} aria-label={group.title}>
+    <section
+      className={`t-navpanel${creates.length ? '' : ' is-single'}`}
+      aria-label={tr(group.title)}
+    >
       <div className="t-navpanel-h">
-        <h2>{group.title}</h2>
-        {group.hint ? <span className="t-muted t-navpanel-hint">{group.hint}</span> : null}
+        <h2>{tr(group.title)}</h2>
+        {group.hint ? <span className="t-muted t-navpanel-hint">{tr(group.hint)}</span> : null}
         {group.digit ? <span className="t-kbd t-push">Alt {group.digit}</span> : null}
         <button
           className={`t-btn t-btn-ghost t-btn-icon t-btn-sm${group.digit ? '' : ' t-push'}`}
           type="button"
           onClick={onClose}
-          aria-label="إغلاق اللوحة"
+          aria-label={tr('إغلاق اللوحة')}
         >
           <Icon name="close" />
         </button>
       </div>
-      <nav className="t-modlinks" aria-label={`شاشات ${group.title}`}>
+      <nav className="t-modlinks" aria-label={tr('شاشات {group}', { group: tr(group.title) })}>
         {lists.map((s) => (
           <Link
             key={s.id}
@@ -152,18 +156,18 @@ function GroupPanel({ group, onClose }: { group: NavGroup; onClose: () => void }
             aria-current={path === s.href ? 'page' : undefined}
             onClick={onClose}
           >
-            <span>{s.title}</span>
+            <span>{tr(s.title)}</span>
           </Link>
         ))}
       </nav>
       {creates.length ? (
         <div className="t-modside">
-          <h3>إنشاء سريع</h3>
+          <h3>{tr('إنشاء سريع')}</h3>
           <div className="t-row">
             {creates.map((s) => (
               <Link key={s.id} className="t-quick" href={s.href} onClick={onClose}>
                 <Icon name="plus" size={16} />
-                {s.title}
+                {tr(s.title)}
               </Link>
             ))}
           </div>

@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 /** Error codes of the e-invoicing API, in the words the user reads. */
 export const E_INVOICING_ERRORS: Record<string, string> = {
   E_INVOICING_NOT_AVAILABLE: 'الربط بهذه البيئة غير متاح على خادم Trova حاليًا.',
@@ -67,8 +68,8 @@ const PROBLEMS: Record<string, string> = {
 
 /** Our own codes are explained; ZATCA's are shown with the text it sent. */
 export function problemText(p: Problem): string {
-  if (p.code === 'NOT_SENT') return PROBLEMS.NOT_SENT!;
+  if (p.code === 'NOT_SENT') return tr(PROBLEMS.NOT_SENT!);
   const known = PROBLEMS[p.code];
-  if (known) return p.message ? `${known}: ${p.message}` : known;
+  if (known) return p.message ? `${tr(known)}: ${p.message}` : tr(known);
   return p.message ? `${p.message} (${p.code})` : p.code;
 }

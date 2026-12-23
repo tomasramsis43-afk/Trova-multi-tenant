@@ -7,6 +7,7 @@ import { Alert, Field, SubmitButton } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { messageFor } from '../../../../lib/errors';
 import { safeNext } from '../../../../lib/nav';
+import { tr } from '../../../../lib/i18n';
 
 function MfaForm() {
   const router = useRouter();
@@ -30,13 +31,13 @@ function MfaForm() {
 
   return (
     <AuthCard
-      title="التحقق بخطوتين"
-      subtitle="أدخل الرمز المكوّن من 6 أرقام من تطبيق المصادقة، أو أحد رموز الاسترداد."
+      title={tr('التحقق بخطوتين')}
+      subtitle={tr('أدخل الرمز المكوّن من 6 أرقام من تطبيق المصادقة، أو أحد رموز الاسترداد.')}
     >
       {error ? <Alert tone="bad" title={error} /> : null}
       <form onSubmit={submit} noValidate>
         <Field
-          label="رمز التحقق"
+          label={tr('رمز التحقق')}
           inputMode="numeric"
           autoComplete="one-time-code"
           dir="ltr"
@@ -45,7 +46,7 @@ function MfaForm() {
           value={code}
           onChange={(e) => setCode(e.target.value)}
         />
-        <SubmitButton busy={busy}>تأكيد</SubmitButton>
+        <SubmitButton busy={busy}>{tr('تأكيد')}</SubmitButton>
       </form>
     </AuthCard>
   );

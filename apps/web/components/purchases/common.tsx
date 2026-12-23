@@ -11,10 +11,12 @@ import { useSession } from '../../lib/session';
 import type { Account } from '../../lib/types';
 import { qtyText } from '../sales/common';
 import type { Pack } from './types';
+import { tr } from '../../lib/i18n';
 
 /** This module's own wording wins over the shared one for the same code. */
 export function errorText(err: unknown, own: Record<string, string> = PURCHASES_ERRORS): string {
-  return (err instanceof ApiError && own[err.code]) || messageFor(err);
+  const text = err instanceof ApiError ? own[err.code] : undefined;
+  return text ? tr(text) : messageFor(err);
 }
 
 /** Loads once per company and per `key`; `reload` runs it again. */

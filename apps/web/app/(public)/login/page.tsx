@@ -8,6 +8,7 @@ import { Alert, Field, SubmitButton } from '../../../components/ui';
 import { api, ApiError } from '../../../lib/api';
 import { messageFor } from '../../../lib/errors';
 import { safeNext } from '../../../lib/nav';
+import { tr } from '../../../lib/i18n';
 
 function LoginForm() {
   const router = useRouter();
@@ -50,20 +51,20 @@ function LoginForm() {
   }
 
   return (
-    <AuthCard title="تسجيل الدخول" subtitle="ادخل إلى حساب شركتك في Trova">
+    <AuthCard title={tr('تسجيل الدخول')} subtitle={tr('ادخل إلى حساب شركتك في Trova')}>
       {error ? (
         <Alert tone="bad" title={error.text}>
           {error.unverified && !resent ? (
             <button type="button" className="t-btn t-btn-ghost t-btn-sm" onClick={resend}>
-              أرسل رسالة التأكيد مرة أخرى
+              {tr('أرسل رسالة التأكيد مرة أخرى')}
             </button>
           ) : null}
         </Alert>
       ) : null}
-      {resent ? <Alert tone="info" title="أرسلنا رسالة تأكيد جديدة إلى بريدك." /> : null}
+      {resent ? <Alert tone="info" title={tr('أرسلنا رسالة تأكيد جديدة إلى بريدك.')} /> : null}
       <form onSubmit={submit} noValidate>
         <Field
-          label="البريد الإلكتروني"
+          label={tr('البريد الإلكتروني')}
           type="email"
           autoComplete="email"
           dir="ltr"
@@ -72,7 +73,7 @@ function LoginForm() {
           onChange={(e) => setEmail(e.target.value)}
         />
         <Field
-          label="كلمة المرور"
+          label={tr('كلمة المرور')}
           type="password"
           autoComplete="current-password"
           dir="ltr"
@@ -80,12 +81,12 @@ function LoginForm() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
-        <SubmitButton busy={busy}>دخول</SubmitButton>
+        <SubmitButton busy={busy}>{tr('دخول')}</SubmitButton>
       </form>
       <div className="t-auth-foot">
-        <Link href="/forgot-password">نسيت كلمة المرور؟</Link>
+        <Link href="/forgot-password">{tr('نسيت كلمة المرور؟')}</Link>
         <span>
-          ليس لديك حساب؟ <Link href="/register">إنشاء حساب</Link>
+          {tr('ليس لديك حساب؟')} <Link href="/register">{tr('إنشاء حساب')}</Link>
         </span>
       </div>
     </AuthCard>

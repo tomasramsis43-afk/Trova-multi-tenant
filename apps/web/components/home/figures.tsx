@@ -1,4 +1,5 @@
 import { formatAmount } from '../../lib/format';
+import { tr } from '../../lib/i18n';
 
 export interface Summary {
   salesToday: string;
@@ -23,11 +24,11 @@ const FIGURES: [keyof Summary, string][] = [
 export function Figures({ summary }: { summary: Summary }) {
   return (
     <section className="t-figures" aria-labelledby="h-figures">
-      <h2 id="h-figures">أرقام الشهر</h2>
+      <h2 id="h-figures">{tr('أرقام الشهر')}</h2>
       <dl>
         {FIGURES.map(([key, label]) => (
           <div key={key}>
-            <dt>{label}</dt>
+            <dt>{tr(label)}</dt>
             <dd className="t-num">{formatAmount(summary[key])}</dd>
           </div>
         ))}

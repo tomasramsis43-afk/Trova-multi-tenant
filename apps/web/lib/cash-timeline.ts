@@ -5,6 +5,7 @@
 import { currencyLabel, formatAmount } from './format';
 import { diff, sum, toScaled } from './ledger';
 import { canSee, SCREENS, type Access } from './nav';
+import { tr } from './i18n';
 
 export type CashKind =
   | 'opening'
@@ -74,6 +75,12 @@ const MONTHS = [
 /** 2026-12-31 -> 31 ديسمبر */
 export function dayMonth(date: string): string {
   const [, m, d] = date.split('-').map(Number);
+  return `${d} ${tr(MONTHS[m! - 1]!)}`;
+}
+
+/** The same date for what stays Arabic: messages to customers. */
+export function dayMonthAr(date: string): string {
+  const [, m, d] = date.split('-').map(Number);
   return `${d} ${MONTHS[m! - 1] ?? ''}`;
 }
 
@@ -141,21 +148,29 @@ function cause(day: Day): { subject: string; verb: string } {
   const only = out.length === 1 ? out[0]! : null;
   const when = dayMonth(day.date);
   if (only?.kind === 'payroll_due') {
-    if (only.overdue) return { subject: 'الرواتب المتأخرة', verb: 'تنزل' };
-    return { subject: `رواتب ${when}${only.estimated ? ' المقدّرة' : ''}`, verb: 'تنزل' };
+    if (only.overdue) return { subject: tr('الرواتب المتأخرة'), verb: tr('تنزل') };
+    return {
+      subject: only.estimated ? tr('رواتب {when} المقدّرة', { when }) : tr('رواتب {when}', { when }),
+      verb: tr('تنزل'),
+    };
   }
   if (only?.kind === 'purchase_due' && only.count === 1) {
-    const who = only.party ? `سداد المورد ${only.party}` : 'سداد فاتورة مورد';
-    return { subject: only.overdue ? `${who} المتأخر` : `${who} يوم ${when}`, verb: 'ينزل' };
+    const who = only.party
+      ? tr('سداد المورد {party}', { party: only.party })
+      : tr('سداد فاتورة مورد');
+    return {
+      subject: only.overdue ? tr('{who} المتأخر', { who }) : tr('{who} يوم {when}', { who, when }),
+      verb: tr('ينزل'),
+    };
   }
-  return { subject: `مدفوعات ${when}`, verb: 'تنزل' };
+  return { subject: tr('مدفوعات {when}', { when }), verb: tr('تنزل') };
 }
 
 function lateInvoices(n: number): string {
-  if (n === 1) return 'فاتورة عميل متأخرة واحدة';
-  if (n === 2) return 'فاتورتا عملاء متأخرتان';
-  if (n <= 10) return `${n} فواتير عملاء متأخرة`;
-  return `${n} فاتورة عملاء متأخرة`;
+  if (n === 1) return tr('فاتورة عميل متأخرة واحدة');
+  if (n === 2) return tr('فاتورتا عملاء متأخرتان');
+  if (n <= 10) return tr('{n} فواتير عملاء متأخرة', { n });
+  return tr('{n} فاتورة عملاء متأخرة', { n });
 }
 
 export interface Headline {
@@ -178,12 +193,15 @@ export function headline(t: CashTimeline): Headline {
   if (isEmptyTimeline(t)) {
     return {
       kind: 'empty',
-      title: 'لم تُسجَّل حركة فلوس بعد.',
-      detail: 'سجّل أول فاتورة أو قيد، فيظهر هنا ما دخل وما هو قادم.',
+      title: tr('لم تُسجَّل حركة فلوس بعد.'),
+      detail: tr('سجّل أول فاتورة أو قيد، فيظهر هنا ما دخل وما هو قادم.'),
     };
   }
   const floor = t.safeLimit ?? '0';
-  const have = `معك اليوم ${money(t.balance)} ${currencyLabel(t.currency)}`;
+  const have = tr('معك اليوم {money} {currency}', {
+    money: money(t.balance),
+    currency: currencyLabel(t.currency),
+  });
   const under = below(t.balance, floor);
   const broken = breakDay(t);
   let kind: Headline['kind'] = 'safe';
@@ -192,17 +210,25 @@ export function headline(t: CashTimeline): Headline {
     kind = 'below';
     title =
       t.safeLimit === null
-        ? `${have}، ورصيدك تحت الصفر.`
-        : `${have}، وهو أقل من حدك الآمن ${money(t.safeLimit)}.`;
+        ? tr('{have}، ورصيدك تحت الصفر.', { have })
+        : tr('{have}، وهو أقل من حدك الآمن {limit}.', { have, limit: money(t.safeLimit) });
   } else if (broken) {
     kind = 'breaks';
     const c = cause(broken);
-    title = `${have}، لكن ${c.subject} ${c.verb} بها إلى ${money(broken.after)}.`;
+    title = tr('{have}، لكن {subject} {verb} بها إلى {after}.', {
+      have,
+      subject: c.subject,
+      verb: c.verb,
+      after: money(broken.after),
+    });
   } else {
     title =
       t.safeLimit === null
-        ? `${have}، ولا يُتوقع أن ينزل رصيدك تحت الصفر حتى ${dayMonth(t.to)}.`
-        : `${have}، ورصيدك المتوقع فوق حدك الآمن حتى ${dayMonth(t.to)}.`;
+        ? tr('{have}، ولا يُتوقع أن ينزل رصيدك تحت الصفر حتى {date}.', {
+            have,
+            date: dayMonth(t.to),
+          })
+        : tr('{have}، ورصيدك المتوقع فوق حدك الآمن حتى {date}.', { have, date: dayMonth(t.to) });
   }
   return { kind, title, detail: overdueLine(t, floor, broken?.date ?? null) };
 }
@@ -217,58 +243,67 @@ function overdueLine(t: CashTimeline, floor: string, breaksOn: string | null): s
   const gap = diff(floor, lowest);
   const one = toScaled(gap) > 0n && t.overdue.items.find((i) => !below(i.amount, gap));
   if (one) {
-    const before = breaksOn && breaksOn > t.date ? ` قبل ${dayMonth(breaksOn)}` : '';
+    const before =
+      breaksOn && breaksOn > t.date ? tr(' قبل {date}', { date: dayMonth(breaksOn) }) : '';
     const under = below(t.balance, floor);
     const goal =
       t.safeLimit === null
         ? under
-          ? 'ليعود رصيدك فوق الصفر'
-          : 'حتى لا ينزل رصيدك تحت الصفر'
+          ? tr('ليعود رصيدك فوق الصفر')
+          : tr('حتى لا ينزل رصيدك تحت الصفر')
         : under
-          ? 'ليعود رصيدك فوق حدك الآمن'
-          : 'ليبقى رصيدك آمنًا';
-    return `تحصيل فاتورة ${one.party} المتأخرة (${money(one.amount)})${before} يكفي ${goal}.`;
+          ? tr('ليعود رصيدك فوق حدك الآمن')
+          : tr('ليبقى رصيدك آمنًا');
+    return tr('تحصيل فاتورة {party} المتأخرة ({amount}){before} يكفي {goal}.', {
+      party: one.party,
+      amount: money(one.amount),
+      before,
+      goal,
+    });
   }
-  return `لديك ${lateInvoices(t.overdue.count)} لم تُحصَّل، مجموعها ${money(t.overdue.total)}.`;
+  const vars = { late: lateInvoices(t.overdue.count), total: money(t.overdue.total) };
+  return t.overdue.count === 1
+    ? tr('لديك {late} لم تُحصَّل، مجموعها {total}.', vars, 'one')
+    : tr('لديك {late} لم تُحصَّل، مجموعها {total}.', vars);
 }
 
 export function eventTitle(e: CashEvent): string {
   const many = e.count > 1;
   switch (e.kind) {
     case 'receipt':
-      if (many) return `تحصيلات من العملاء (${e.count})`;
-      return e.party ? `تحصيل من ${e.party}` : 'تحصيل';
+      if (many) return tr('تحصيلات من العملاء ({n})', { n: e.count });
+      return e.party ? tr('تحصيل من {party}', { party: e.party }) : tr('تحصيل');
     case 'payment':
-      if (many) return `مدفوعات للموردين (${e.count})`;
-      return e.party ? `سداد ${e.party}` : 'سداد مورد';
+      if (many) return tr('مدفوعات للموردين ({n})', { n: e.count });
+      return e.party ? tr('سداد {party}', { party: e.party }) : tr('سداد مورد');
     case 'pos':
-      return 'مبيعات نقطة البيع';
+      return tr('مبيعات نقطة البيع');
     case 'expense':
-      if (many) return `مصروفات (${e.count})`;
-      return e.party ?? e.memo ?? 'مصروف';
+      if (many) return tr('مصروفات ({n})', { n: e.count });
+      return e.party ?? e.memo ?? tr('مصروف');
     case 'payroll':
-      return 'صرف الرواتب';
+      return tr('صرف الرواتب');
     case 'payroll_due':
-      return 'الرواتب';
+      return tr('الرواتب');
     case 'opening':
-      return 'رصيد افتتاحي';
+      return tr('رصيد افتتاحي');
     case 'sales_due':
-      if (many) return `استحقاق فواتير عملاء (${e.count})`;
-      return e.party ? `استحقاق فاتورة ${e.party}` : 'استحقاق فاتورة عميل';
+      if (many) return tr('استحقاق فواتير عملاء ({n})', { n: e.count });
+      return e.party ? tr('استحقاق فاتورة {party}', { party: e.party }) : tr('استحقاق فاتورة عميل');
     case 'purchase_due':
-      if (many) return `سداد فواتير موردين (${e.count})`;
-      return e.party ? `سداد المورد ${e.party}` : 'سداد فاتورة مورد';
+      if (many) return tr('سداد فواتير موردين ({n})', { n: e.count });
+      return e.party ? tr('سداد المورد {party}', { party: e.party }) : tr('سداد فاتورة مورد');
     default:
-      if (many) return `قيود أخرى (${e.count})`;
-      return e.memo ?? 'قيد محاسبي';
+      if (many) return tr('قيود أخرى ({n})', { n: e.count });
+      return e.memo ?? tr('قيد محاسبي');
   }
 }
 
 /** The words that must never be carried by colour alone. */
 export function eventFlags(e: CashEvent): string[] {
   const flags: string[] = [];
-  if (e.overdue) flags.push('متأخر');
-  if (e.estimated) flags.push('تقديري');
+  if (e.overdue) flags.push(tr('متأخر'));
+  if (e.estimated) flags.push(tr('تقديري'));
   return flags;
 }
 
@@ -276,14 +311,14 @@ export function eventNote(e: CashEvent): string {
   const parts = [dayMonth(e.date)];
   if (e.number) parts.push(e.number);
   if (e.memo && e.memo !== eventTitle(e)) parts.push(e.memo);
-  if (e.kind === 'sales_due') parts.push('متوقع، لم تُحصَّل بعد');
-  if (e.kind === 'purchase_due') parts.push(e.overdue ? 'متأخر ولم يُدفع' : 'لم يُدفع بعد');
+  if (e.kind === 'sales_due') parts.push(tr('متوقع، لم تُحصَّل بعد'));
+  if (e.kind === 'purchase_due') parts.push(e.overdue ? tr('متأخر ولم يُدفع') : tr('لم يُدفع بعد'));
   if (e.kind === 'payroll_due') {
-    if (e.overdue) parts.push('متأخرة ولم تُصرف');
-    if (e.estimated) parts.push('تقديري من مسير الشهر السابق');
-    else if (!e.overdue) parts.push('لم تُصرف بعد');
+    if (e.overdue) parts.push(tr('متأخرة ولم تُصرف'));
+    if (e.estimated) parts.push(tr('تقديري من مسير الشهر السابق'));
+    else if (!e.overdue) parts.push(tr('لم تُصرف بعد'));
   }
-  return parts.join('، ');
+  return parts.join(tr('، '));
 }
 
 const ENTRY_SCREEN = { screen: 'journal', list: '/accounting/journal' };
@@ -313,12 +348,12 @@ export function eventAction(e: CashEvent, access: Access): { href: string; label
           : { ...ENTRY_SCREEN, href: id && `/accounting/journal/${id}` };
   const screen = SCREENS.find((s) => s.id === to.screen);
   if (!screen || !canSee(screen, access)) return null;
-  if (!to.href) return { href: to.list, label: `افتح ${screen.title}` };
+  if (!to.href) return { href: to.list, label: tr('افتح {screen}', { screen: tr(screen.title) }) };
   const label =
     e.kind === 'sales_due' || e.kind === 'purchase_due'
-      ? 'افتح الفاتورة'
+      ? tr('افتح الفاتورة')
       : e.kind === 'payroll_due'
-        ? 'راجع مسير الرواتب'
-        : 'افتح القيد';
+        ? tr('راجع مسير الرواتب')
+        : tr('افتح القيد');
   return { href: to.href, label };
 }

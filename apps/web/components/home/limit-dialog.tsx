@@ -5,6 +5,7 @@ import { api } from '../../lib/api';
 import { messageFor } from '../../lib/errors';
 import { isValidAmount } from '../../lib/ledger';
 import { Alert, Dialog, Field } from '../ui';
+import { tr } from '../../lib/i18n';
 
 export function LimitDialog({
   current,
@@ -40,9 +41,9 @@ export function LimitDialog({
     e.preventDefault();
     // Arabic digits and thousands separators are what people type.
     const value = amount
-      .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+      .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)) /* i18n-ignore: typed digits */)
       .replace(/[,٬\s]/g, '')
-      .replace('٫', '.');
+      .replace('٫', '.'); // i18n-ignore: typed decimal mark
     if (!isValidAmount(value)) return setInvalid(true);
     setInvalid(false);
     void save(value);
@@ -50,7 +51,7 @@ export function LimitDialog({
 
   return (
     <Dialog
-      title="حدك الآمن"
+      title={tr('حدك الآمن')}
       onClose={onClose}
       footer={
         <>
@@ -61,14 +62,14 @@ export function LimitDialog({
               disabled={busy}
               onClick={() => void save(null)}
             >
-              إزالة الحد
+              {tr('إزالة الحد')}
             </button>
           ) : null}
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-            إلغاء
+            {tr('إلغاء')}
           </button>
           <button type="submit" form={formId} className="t-btn t-btn-primary" disabled={busy}>
-            حفظ
+            {tr('حفظ')}
           </button>
         </>
       }
@@ -76,14 +77,14 @@ export function LimitDialog({
       {error ? <Alert tone="bad" title={error} /> : null}
       <form id={formId} onSubmit={submit} noValidate>
         <Field
-          label="المبلغ"
+          label={tr('المبلغ')}
           inputMode="decimal"
           dir="ltr"
           autoFocus
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
-          hint="أقل رصيد تحب أن يبقى معك في الصندوق والبنك. ننبهك قبل أن تنزل تحته."
-          error={invalid ? 'اكتب مبلغًا صحيحًا، مثل 40000.' : null}
+          hint={tr('أقل رصيد تحب أن يبقى معك في الصندوق والبنك. ننبهك قبل أن تنزل تحته.')}
+          error={invalid ? tr('اكتب مبلغًا صحيحًا، مثل 40000.') : null}
         />
       </form>
     </Dialog>

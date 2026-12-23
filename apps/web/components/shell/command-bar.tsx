@@ -9,6 +9,7 @@ import { useSession } from '../../lib/session';
 import { PHONE, useMedia } from '../home/use-media';
 import { Icon } from '../icon';
 import { useCommands } from './use-commands';
+import { tr } from '../../lib/i18n';
 
 /**
  * The bar at the bottom of every screen (owner's decision, docs/DESIGN_SYSTEM.md
@@ -124,7 +125,7 @@ export function CommandBar() {
     >
       {/* Pressing inside the list must not take the focus from the input. */}
       <div className="t-cmdpop" hidden={!shown} onMouseDown={(e) => e.preventDefault()}>
-        <div id="cmd-results" role="listbox" aria-label="الأوامر والشاشات">
+        <div id="cmd-results" role="listbox" aria-label={tr('الأوامر والشاشات')}>
           {commands.options.map((o, i) => (
             <Link
               key={`do-${i}`}
@@ -141,7 +142,7 @@ export function CommandBar() {
                 <span>{o.label}</span>
                 {o.hint ? <span className="t-muted">{o.hint}</span> : null}
               </span>
-              <span className="t-badge">أمر</span>
+              <span className="t-badge">{tr('أمر')}</span>
             </Link>
           ))}
           {examples.map((e, i) => (
@@ -155,7 +156,7 @@ export function CommandBar() {
               onClick={() => fill(e)}
             >
               <span>{e}</span>
-              <span className="t-badge">مثال</span>
+              <span className="t-badge">{tr('مثال')}</span>
             </div>
           ))}
           {results.map((r, i) => {
@@ -172,8 +173,8 @@ export function CommandBar() {
                 onMouseEnter={() => setActive(at)}
                 onClick={close}
               >
-                <span>{r.title}</span>
-                {r.create ? <span className="t-badge">إنشاء</span> : null}
+                <span>{tr(r.title)}</span>
+                {r.create ? <span className="t-badge">{tr('إنشاء')}</span> : null}
               </Link>
             );
           })}
@@ -182,18 +183,18 @@ export function CommandBar() {
           {!shown
             ? ''
             : commands.status ||
-              (rows.length === 0 ? 'لا توجد شاشة بهذا الاسم. جرّب كلمة أخرى.' : '')}
+              (rows.length === 0 ? tr('لا توجد شاشة بهذا الاسم. جرّب كلمة أخرى.') : '')}
         </p>
       </div>
       {open === 'new' ? (
-        <section className="t-cmdpop t-cmdnew" aria-label="إنشاء مستند جديد">
+        <section className="t-cmdpop t-cmdnew" aria-label={tr('إنشاء مستند جديد')}>
           <div className="t-navpanel-h">
-            <h2>إنشاء جديد</h2>
+            <h2>{tr('إنشاء جديد')}</h2>
             <button
               className="t-btn t-btn-ghost t-btn-icon t-btn-sm t-push"
               type="button"
               onClick={() => setOpen(null)}
-              aria-label="إغلاق اللوحة"
+              aria-label={tr('إغلاق اللوحة')}
             >
               <Icon name="close" />
             </button>
@@ -202,7 +203,7 @@ export function CommandBar() {
             {creates.map((s) => (
               <Link key={s.id} className="t-quick" href={s.href} onClick={() => setOpen(null)}>
                 <Icon name="plus" size={16} />
-                {s.title}
+                {tr(s.title)}
               </Link>
             ))}
           </div>
@@ -210,13 +211,13 @@ export function CommandBar() {
       ) : null}
       <div className="t-cmdbar" role="search" data-tour="search">
         <label className="t-sr" htmlFor="cmdq">
-          اكتب أمرًا أو ابحث عن شاشة
+          {tr('اكتب أمرًا أو ابحث عن شاشة')}
         </label>
         <input
           id="cmdq"
           ref={inputRef}
-          placeholder={phone ? 'اكتب ما تريد' : 'اكتب: فاتورة لمكتب الوادي، أو اسم الشاشة'}
-          title="الاختصار Ctrl K"
+          placeholder={phone ? tr('اكتب ما تريد') : tr('اكتب: فاتورة لمكتب الوادي، أو اسم الشاشة')}
+          title={tr('الاختصار Ctrl K')}
           autoComplete="off"
           enterKeyHint="go"
           role="combobox"
@@ -238,7 +239,7 @@ export function CommandBar() {
             className="t-cmdplus"
             type="button"
             aria-expanded={open === 'new'}
-            aria-label="إنشاء مستند جديد"
+            aria-label={tr('إنشاء مستند جديد')}
             onClick={() => setOpen((v) => (v === 'new' ? null : 'new'))}
           >
             <Icon name="plus" size={22} />

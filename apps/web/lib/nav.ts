@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 // Every screen the app has, and who may see it. The top bar, its section panels, the
 // sections page and the command bar are all built from this list. The server still checks every call:
 // hiding a screen here is for clarity, not for security (docs/AUTHORIZATION.md).
@@ -871,9 +872,9 @@ export function normalize(text: string): string {
   return text
     .toLowerCase()
     .replace(/[\u064B-\u065F\u0670]/g, '') // harakat
-    .replace(/[إأآٱ]/g, 'ا')
-    .replace(/ى/g, 'ي')
-    .replace(/ة/g, 'ه')
+    .replace(/[إأآٱ]/g, 'ا') // i18n-ignore: spelling folding
+    .replace(/ى/g, 'ي') // i18n-ignore: spelling folding
+    .replace(/ة/g, 'ه') // i18n-ignore: spelling folding
     .replace(/ـ/g, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -884,7 +885,9 @@ export function searchScreens(query: string, screens: Screen[]): Screen[] {
   if (!q) return screens;
   const words = q.split(' ');
   return screens.filter((s) => {
-    const hay = normalize([s.title, ...(s.keywords ?? [])].join(' '));
+    const own = [s.title, ...(s.keywords ?? [])];
+    // Found by the Arabic words and, in English, by their translations.
+    const hay = normalize([...own, ...own.map((w) => tr(w))].join(' '));
     return words.every((w) => hay.includes(w));
   });
 }

@@ -10,13 +10,14 @@ import { noticeHref } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import type { ApprovalRequest, NotificationItem } from '../../lib/types';
 import { Alert, Empty, Loading } from '../ui';
+import { tr, isEn } from '../../lib/i18n';
 
 interface Decision {
   key: string;
   title: string;
   note: string | null;
   href: string;
-  action: 'راجع' | 'افتح';
+  action: string;
 }
 
 function rows(
@@ -26,24 +27,24 @@ function rows(
 ): Decision[] {
   const pending = approvals.map<Decision>((r) => ({
     key: r.id,
-    title: `${DOC_TYPE[r.docType] ?? 'طلب'}${
+    title: `${tr(DOC_TYPE[r.docType] ?? 'طلب')}${
       r.facts.amount
         ? ` ${money(r.facts.amount)} ${currencyLabel(r.facts.currency ?? currency)}`
         : ''
     }`,
-    note: 'ينتظر موافقتك',
+    note: tr('ينتظر موافقتك'),
     href: '/approvals',
-    action: 'راجع',
+    action: tr('راجع'),
   }));
   const news = notices
     // The request itself is already listed above.
     .filter((n) => !approvals.some((r) => n.link === `/approvals/${r.id}`))
     .map<Decision>((n) => ({
       key: n.id,
-      title: n.titleAr,
-      note: n.bodyAr,
+      title: (isEn() && n.titleEn) || n.titleAr,
+      note: (isEn() && n.bodyEn) || n.bodyAr,
       href: n.link ? noticeHref(n.link) : '/notifications',
-      action: 'افتح',
+      action: tr('افتح'),
     }));
   return [...pending, ...news].slice(0, 5);
 }
@@ -77,20 +78,22 @@ export function Decisions() {
   return (
     <section className="t-decide" aria-labelledby="h-decide">
       <div className="t-decide-h">
-        <h2 id="h-decide">ينتظر قرارك</h2>
-        <Link href="/notifications">كل الإشعارات</Link>
+        <h2 id="h-decide">{tr('ينتظر قرارك')}</h2>
+        <Link href="/notifications">{tr('كل الإشعارات')}</Link>
       </div>
       {items === null ? (
         <Loading />
       ) : failed ? (
         <>
-          <Alert tone="bad" title="تعذّر تحميل ما ينتظرك." />
+          <Alert tone="bad" title={tr('تعذّر تحميل ما ينتظرك.')} />
           <button type="button" className="t-btn t-btn-secondary" onClick={() => void load()}>
-            إعادة المحاولة
+            {tr('إعادة المحاولة')}
           </button>
         </>
       ) : items.length === 0 ? (
-        <Empty title="لا شيء ينتظرك الآن">ستظهر هنا الموافقات والتنبيهات الجديدة.</Empty>
+        <Empty title={tr('لا شيء ينتظرك الآن')}>
+          {tr('ستظهر هنا الموافقات والتنبيهات الجديدة.')}
+        </Empty>
       ) : (
         <ul>
           {items.map((d) => (

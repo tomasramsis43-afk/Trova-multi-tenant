@@ -5,6 +5,7 @@ import { useMemo } from 'react';
 import { navGroups, type GroupId } from '../../../lib/nav';
 import { MAX_PINS, usePins } from '../../../lib/pins';
 import { useSession } from '../../../lib/session';
+import { tr } from '../../../lib/i18n';
 
 const COLUMNS: { title: string; groups: GroupId[] }[] = [
   { title: 'البيع', groups: ['sales', 'pos', 'restaurant', 'web'] },
@@ -24,9 +25,11 @@ export default function SectionsPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>كل الأقسام</h1>
-          <p>ثبّت ما تستخدمه كثيرًا ليظهر في الشريط العلوي، حتى {MAX_PINS} أقسام.</p>
-          <p role="status">{full ? 'الشريط ممتلئ. ألغ تثبيت قسم لتثبّت غيره.' : ''}</p>
+          <h1>{tr('كل الأقسام')}</h1>
+          <p>
+            {tr('ثبّت ما تستخدمه كثيرًا ليظهر في الشريط العلوي، حتى {n} أقسام.', { n: MAX_PINS })}
+          </p>
+          <p role="status">{full ? tr('الشريط ممتلئ. ألغ تثبيت قسم لتثبّت غيره.') : ''}</p>
         </div>
       </div>
       <div className="t-sections">
@@ -36,20 +39,20 @@ export default function SectionsPage() {
             .filter((g) => g !== undefined);
           if (!here.length) return null;
           return (
-            <section className="t-sections-col" key={column.title} aria-label={column.title}>
-              <h2>{column.title}</h2>
+            <section className="t-sections-col" key={column.title} aria-label={tr(column.title)}>
+              <h2>{tr(column.title)}</h2>
               {here.map((g) => {
                 const pinned = pins.includes(g.id);
-                const label = pinned ? 'ألغ التثبيت' : 'ثبّت';
+                const label = pinned ? tr('ألغ التثبيت') : tr('ثبّت');
                 return (
                   <div className="t-section" key={g.id}>
                     <div className="t-section-h">
-                      <h3>{g.title}</h3>
+                      <h3>{tr(g.title)}</h3>
                       <button
                         type="button"
                         className="t-btn t-btn-secondary t-pin"
                         aria-pressed={pinned}
-                        aria-label={`${label} ${g.title}`}
+                        aria-label={`${label} ${tr(g.title)}`}
                         disabled={!pinned && full}
                         onClick={() => toggle(g.id)}
                       >
@@ -61,7 +64,7 @@ export default function SectionsPage() {
                         .filter((s) => !s.create)
                         .map((s) => (
                           <li key={s.id}>
-                            <Link href={s.href}>{s.title}</Link>
+                            <Link href={s.href}>{tr(s.title)}</Link>
                           </li>
                         ))}
                     </ul>

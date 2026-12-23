@@ -16,6 +16,7 @@ import {
   type CashTimeline,
 } from '../../lib/cash-timeline';
 import type { Access } from '../../lib/nav';
+import { tr } from '../../lib/i18n';
 
 const SHOWN = 3;
 
@@ -32,7 +33,9 @@ function Row({ event, ahead, access }: { event: CashEvent; ahead: boolean; acces
         <span className="t-grow">
           <span className="t-cl-title">{eventTitle(event)}</span>
           <span className="t-cl-date">
-            {[dayMonth(event.date), ...flags, ahead ? 'متوقع' : null].filter(Boolean).join('، ')}
+            {[dayMonth(event.date), ...flags, ahead ? tr('متوقع') : null]
+              .filter(Boolean)
+              .join(tr('، '))}
           </span>
         </span>
         <span className="t-cl-amount" dir="ltr">
@@ -65,30 +68,34 @@ export function CashList({ data, access }: { data: CashTimeline; access: Access 
     <div className="t-cl">
       {data.upcoming.length > SHOWN && !allAhead ? (
         <button type="button" className="t-cl-all" onClick={() => setAllAhead(true)}>
-          المزيد مما هو قادم ({data.upcoming.length - SHOWN})
+          {tr('المزيد مما هو قادم ({n})', { n: data.upcoming.length - SHOWN })}
         </button>
       ) : null}
-      <ul aria-label="ما هو قادم">
+      <ul aria-label={tr('ما هو قادم')}>
         {ahead.map((e) => (
           <Row key={e.key} event={e} ahead access={access} />
         ))}
       </ul>
-      {data.upcoming.length === 0 ? <p className="t-muted">لا توجد مستحقات قادمة.</p> : null}
+      {data.upcoming.length === 0 ? (
+        <p className="t-muted">{tr('لا توجد مستحقات قادمة.')}</p>
+      ) : null}
       <div className="t-cl-today">
-        <span>اليوم {dayMonth(data.date)}</span>
+        <span>{tr('اليوم {date}', { date: dayMonth(data.date) })}</span>
         <b>
           {money(data.balance)} {currencyLabel(data.currency)}
         </b>
       </div>
-      <ul aria-label="ما حدث">
+      <ul aria-label={tr('ما حدث')}>
         {past.map((e) => (
           <Row key={e.key} event={e} ahead={false} access={access} />
         ))}
       </ul>
-      {data.past.length === 0 ? <p className="t-muted">لا توجد حركة في آخر أسبوعين.</p> : null}
+      {data.past.length === 0 ? (
+        <p className="t-muted">{tr('لا توجد حركة في آخر أسبوعين.')}</p>
+      ) : null}
       {data.past.length > SHOWN && !allPast ? (
         <button type="button" className="t-cl-all" onClick={() => setAllPast(true)}>
-          المزيد مما حدث ({data.past.length - SHOWN})
+          {tr('المزيد مما حدث ({n})', { n: data.past.length - SHOWN })}
         </button>
       ) : null}
     </div>

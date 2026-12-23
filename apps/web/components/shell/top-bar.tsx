@@ -11,6 +11,7 @@ import { Icon } from '../icon';
 import { Logo } from '../logo';
 import { LanguageSwitch } from './language-switch';
 import { SectionsNav } from './sections-nav';
+import { tr } from '../../lib/i18n';
 
 /** Closes a popover on Escape or a click outside it. */
 function useDismiss(open: boolean, close: () => void) {
@@ -62,7 +63,7 @@ export function TopBar({ unread }: { unread: number }) {
   return (
     <header className="t-top">
       <div className="t-top-start">
-        <Link className="t-brand" href="/" aria-label="Trova: اليوم">
+        <Link className="t-brand" href="/" aria-label={tr('Trova: اليوم')}>
           <Logo />
           <span>Trova</span>
         </Link>
@@ -72,7 +73,7 @@ export function TopBar({ unread }: { unread: number }) {
             type="button"
             aria-haspopup="menu"
             aria-expanded={companyOpen}
-            aria-label={`الشركة الحالية: ${name}. تبديل الشركة`}
+            aria-label={tr('الشركة الحالية: {name}. تبديل الشركة', { name })}
             onClick={() => setCompanyOpen((v) => !v)}
           >
             <span className="t-ctx-name">{name}</span>
@@ -80,7 +81,7 @@ export function TopBar({ unread }: { unread: number }) {
           </button>
           {companyOpen ? (
             <div className="t-menu" role="menu">
-              <span className="t-menu-label">شركاتك</span>
+              <span className="t-menu-label">{tr('شركاتك')}</span>
               {me.companies.map((c) => (
                 <button
                   key={c.id}
@@ -102,7 +103,7 @@ export function TopBar({ unread }: { unread: number }) {
               <span className="t-menu-sep" />
               <Link role="menuitem" className="t-menu-item" href="/onboarding">
                 <Icon name="plus" size={16} />
-                شركة جديدة
+                {tr('شركة جديدة')}
               </Link>
             </div>
           ) : null}
@@ -113,18 +114,18 @@ export function TopBar({ unread }: { unread: number }) {
         <Link
           href={helpHref}
           className="t-toplink t-desk-only"
-          aria-label="المساعدة"
+          aria-label={tr('المساعدة')}
           data-tour="help"
         >
-          مساعدة
+          {tr('مساعدة')}
         </Link>
         <Link
           href="/notifications"
           data-tour="notifications"
           className="t-toplink"
-          aria-label={unread ? `الإشعارات: ${unread} غير مقروءة` : 'الإشعارات'}
+          aria-label={unread ? tr('الإشعارات: {n} غير مقروءة', { n: unread }) : tr('الإشعارات')}
         >
-          <span className="t-desk-only">الإشعارات</span>
+          <span className="t-desk-only">{tr('الإشعارات')}</span>
           <span className="t-phone-only">
             <Icon name="bell" />
           </span>
@@ -140,7 +141,7 @@ export function TopBar({ unread }: { unread: number }) {
             type="button"
             aria-haspopup="menu"
             aria-expanded={userOpen}
-            aria-label={`حسابك: ${me.user.email}`}
+            aria-label={tr('حسابك: {email}', { email: me.user.email })}
             onClick={() => setUserOpen((v) => !v)}
           >
             {initials(me.user.email)}
@@ -156,11 +157,11 @@ export function TopBar({ unread }: { unread: number }) {
               </span>
               <Link role="menuitem" className="t-menu-item" href="/account/security">
                 <Icon name="shield" size={16} />
-                الأمان والأجهزة
+                {tr('الأمان والأجهزة')}
               </Link>
               <Link role="menuitem" className="t-menu-item t-phone-only" href={helpHref}>
                 <Icon name="help" size={16} />
-                المساعدة
+                {tr('المساعدة')}
               </Link>
               <span className="t-menu-sep" />
               <button
@@ -171,7 +172,7 @@ export function TopBar({ unread }: { unread: number }) {
                 onClick={toggleTheme}
               >
                 <Icon name="moon" size={16} />
-                الوضع الداكن
+                {tr('الوضع الداكن')}
                 {dark ? (
                   <span className="t-push">
                     <Icon name="check" size={16} />
@@ -186,7 +187,7 @@ export function TopBar({ unread }: { unread: number }) {
                 onClick={toggleDensity}
               >
                 <Icon name="board" size={16} />
-                جداول مضغوطة
+                {tr('جداول مضغوطة')}
                 {compact ? (
                   <span className="t-push">
                     <Icon name="check" size={16} />
@@ -202,7 +203,7 @@ export function TopBar({ unread }: { unread: number }) {
                 onClick={() => void signOut()}
               >
                 <Icon name="logout" size={16} />
-                تسجيل الخروج
+                {tr('تسجيل الخروج')}
               </button>
             </div>
           ) : null}

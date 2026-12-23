@@ -7,6 +7,7 @@ import { formatAmount, formatDateTime } from '../lib/format';
 import { BILLING_INTERVAL, PAYMENT_STATUS } from '../lib/labels';
 import type { CheckoutOptions, CheckoutPlan } from '../lib/types';
 import { Alert, Field, SubmitButton } from './ui';
+import { tr } from '../lib/i18n';
 
 /** For display only; the server works out what is charged. */
 const price = (p: CheckoutPlan, seats: number): string => {
@@ -91,27 +92,31 @@ export function SubscriptionPayment({ onPaid }: { onPaid: () => void }) {
   return (
     <>
       {returned ? (
-        <Alert tone="info" title="رجعت من صفحة الدفع">
-          يتفعّل الاشتراك عند وصول تأكيد الدفع. إن لم تتغير الحالة خلال دقيقة اضغط «تحقق من الدفع».
+        <Alert tone="info" title={tr('رجعت من صفحة الدفع')}>
+          {tr(
+            'يتفعّل الاشتراك عند وصول تأكيد الدفع. إن لم تتغير الحالة خلال دقيقة اضغط «تحقق من الدفع».',
+          )}
         </Alert>
       ) : null}
       {error ? <Alert tone="bad" title={error} /> : null}
       {options.available ? (
         <section className="t-panel" style={{ marginBottom: 16 }}>
           <div className="t-panel-h">
-            <b>الدفع بالبطاقة</b>
-            {options.test ? <span className="t-badge is-warn t-push">وضع تجريبي</span> : null}
+            <b>{tr('الدفع بالبطاقة')}</b>
+            {options.test ? (
+              <span className="t-badge is-warn t-push">{tr('وضع تجريبي')}</span>
+            ) : null}
           </div>
           <div className="t-panel-b">
             {options.blocked ? (
-              <p>لتجديد هذا الاشتراك أو تغييره تواصل معنا من صفحة المساعدة.</p>
+              <p>{tr('لتجديد هذا الاشتراك أو تغييره تواصل معنا من صفحة المساعدة.')}</p>
             ) : !plan ? (
-              <p>لا توجد باقة متاحة للدفع حاليًا.</p>
+              <p>{tr('لا توجد باقة متاحة للدفع حاليًا.')}</p>
             ) : (
               <form onSubmit={pay}>
                 <div className="t-field">
                   <label className="t-label" htmlFor="pay-plan">
-                    الباقة
+                    {tr('الباقة')}
                   </label>
                   <select
                     id="pay-plan"
@@ -124,13 +129,13 @@ export function SubscriptionPayment({ onPaid }: { onPaid: () => void }) {
                   >
                     {options.plans.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.nameAr} ({BILLING_INTERVAL[p.billingInterval] ?? p.billingInterval})
+                        {p.nameAr} ({tr(BILLING_INTERVAL[p.billingInterval] ?? p.billingInterval)})
                       </option>
                     ))}
                   </select>
                 </div>
                 <Field
-                  label="عدد المستخدمين"
+                  label={tr('عدد المستخدمين')}
                   type="number"
                   inputMode="numeric"
                   min={plan.minSeats}
@@ -138,15 +143,21 @@ export function SubscriptionPayment({ onPaid }: { onPaid: () => void }) {
                   value={seats || String(plan.minSeats)}
                   readOnly={plan.minSeats === plan.maxSeats}
                   onChange={(e) => setSeats(e.target.value)}
-                  error={valid ? null : `من ${plan.minSeats} إلى ${plan.maxSeats}`}
+                  error={
+                    valid
+                      ? null
+                      : tr('من {from} إلى {to}', { from: plan.minSeats, to: plan.maxSeats })
+                  }
                 />
                 <p className="t-num">
-                  المبلغ: {valid ? `${price(plan, count)} ${plan.currency}` : 'غير محدد'}
+                  {tr('المبلغ:')}{' '}
+                  {valid ? `${price(plan, count)} ${plan.currency}` : tr('غير محدد')}
                 </p>
-                <SubmitButton busy={busy}>ادفع الآن</SubmitButton>
+                <SubmitButton busy={busy}>{tr('ادفع الآن')}</SubmitButton>
                 <span className="t-hint">
-                  تُدخل بيانات البطاقة في صفحة Paymob، ولا تصل إلى Trova. لا يوجد خصم تلقائي عند
-                  التجديد.
+                  {tr(
+                    'تُدخل بيانات البطاقة في صفحة Paymob، ولا تصل إلى Trova. لا يوجد خصم تلقائي عند التجديد.',
+                  )}
                 </span>
               </form>
             )}
@@ -156,7 +167,7 @@ export function SubscriptionPayment({ onPaid }: { onPaid: () => void }) {
       {options.payments.length > 0 ? (
         <section className="t-panel" style={{ marginBottom: 16 }}>
           <div className="t-panel-h">
-            <b>المدفوعات</b>
+            <b>{tr('المدفوعات')}</b>
           </div>
           <ul className="t-list">
             {options.payments.map((p) => {
@@ -167,9 +178,9 @@ export function SubscriptionPayment({ onPaid }: { onPaid: () => void }) {
                     <span className="t-num">
                       {formatAmount(p.amount)} {p.currency}
                     </span>{' '}
-                    <span className={`t-badge ${st.tone}`}>{st.text}</span>
-                    {p.isTest ? <span className="t-faint"> تجريبي</span> : null}
-                    {p.needsReview ? <span className="t-faint"> قيد المراجعة</span> : null}
+                    <span className={`t-badge ${st.tone}`}>{tr(st.text)}</span>
+                    {p.isTest ? <span className="t-faint"> {tr('تجريبي')}</span> : null}
+                    {p.needsReview ? <span className="t-faint"> {tr('قيد المراجعة')}</span> : null}
                   </div>
                   <span className="t-faint t-num" style={{ fontSize: 12 }}>
                     {formatDateTime(p.createdAt)}
@@ -180,7 +191,7 @@ export function SubscriptionPayment({ onPaid }: { onPaid: () => void }) {
                       className="t-btn t-btn-secondary"
                       onClick={() => void check(p.id)}
                     >
-                      تحقق من الدفع
+                      {tr('تحقق من الدفع')}
                     </button>
                   ) : null}
                 </li>
