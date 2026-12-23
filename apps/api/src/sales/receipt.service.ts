@@ -6,7 +6,14 @@ import {
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
 import { add, compare, roundToCurrency, sub } from '@trova/money';
-import { JournalService } from '../accounting/journal.service.js';
+import {
+  isSupportedCurrency,
+  realizedAccount,
+  realizedFxLine,
+  settledBase,
+} from '../accounting/fx.js';
+import { JournalService, type LineInput } from '../accounting/journal.service.js';
+import { reversalLines } from '../accounting/reversal-lines.js';
 import { writeAudit } from '../common/audit.js';
 import type { StockCtx } from '../inventory/stock.service.js';
 import { controlAccount, nextSalesNumber } from './posting.js';
@@ -19,10 +26,15 @@ export interface ReceiptInput {
   /** Cash or bank account the money went into. */
   accountId: string;
   date: Date;
+  /** Cash that came in, in the base currency. */
   amount: string;
+  /** Receiving against foreign invoices: their currency and how much of it was paid. */
+  currency?: string;
+  fxAmount?: string;
   reference?: string;
   memo?: string;
-  allocations: { invoiceId: string; amount: string }[];
+  /** `amount` on a base receipt, `fxAmount` on a foreign one. */
+  allocations: { invoiceId: string; amount?: string; fxAmount?: string }[];
 }
 
 export interface OpenInvoice {
@@ -31,9 +43,35 @@ export interface OpenInvoice {
   date: Date;
   dueDate: Date;
   total: string;
+  /** Base value still owed: at the invoice's rate on a foreign invoice. */
   open: string;
-  /** Only on a foreign invoice. */
+  /** The last four are set on a foreign invoice only. */
   currency?: string;
+  fxRate?: string;
+  fxTotal?: string;
+  fxOpen?: string;
+}
+
+/** An allocation as booked: the base value of the debt, and on a foreign invoice its terms. */
+interface Settled {
+  invoiceId: string;
+  amount: string;
+  fxAmount?: string;
+  fxRate?: string;
+}
+
+/** Whether a repeated request asks for the same money as the one already kept. */
+function sameMoney(
+  kept: { amount: string; currency: string | null; fxAmount?: string },
+  input: ReceiptInput,
+): boolean {
+  return (
+    compare(kept.amount, input.amount) === 0 &&
+    kept.currency === (input.currency ?? null) &&
+    (kept.fxAmount && input.fxAmount
+      ? compare(kept.fxAmount, input.fxAmount) === 0
+      : !kept.fxAmount && !input.fxAmount)
+  );
 }
 
 /** Money received from customers, set against their invoices (ACCOUNTING_RULES section 7). */
@@ -50,13 +88,22 @@ export class ReceiptService {
     await tx.$executeRaw`SELECT 1 FROM customers WHERE id = ${input.customerId}::uuid FOR UPDATE`;
     const earlier = await tx.salesReceipt.findFirst({
       where: { requestId: input.requestId },
-      select: { id: true, number: true, customerId: true, amount: true },
+      select: {
+        id: true,
+        number: true,
+        customerId: true,
+        amount: true,
+        currency: true,
+        fxAmount: true,
+      },
     });
     if (earlier) {
-      if (
-        earlier.customerId !== input.customerId ||
-        compare(earlier.amount.toFixed(), input.amount) !== 0
-      ) {
+      const kept = {
+        amount: earlier.amount.toFixed(),
+        currency: earlier.currency,
+        fxAmount: earlier.fxAmount?.toFixed(),
+      };
+      if (earlier.customerId !== input.customerId || !sameMoney(kept, input)) {
         throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
       }
       return { id: earlier.id, number: earlier.number };
@@ -66,18 +113,33 @@ export class ReceiptService {
       where: { id: ctx.tenantId },
       select: { baseCurrency: true },
     });
-    const exact = (v: string) => {
-      if (compare(v, '0') <= 0 || compare(v, roundToCurrency(v, tenant.baseCurrency)) !== 0) {
+    const exact = (v: string | undefined, currency = tenant.baseCurrency) => {
+      if (!v || compare(v, '0') <= 0 || compare(v, roundToCurrency(v, currency)) !== 0) {
         throw new BadRequestException({ code: 'AMOUNT_INVALID' });
       }
     };
     exact(input.amount);
-    input.allocations.forEach((a) => exact(a.amount));
     if (new Set(input.allocations.map((a) => a.invoiceId)).size !== input.allocations.length) {
       throw new BadRequestException({ code: 'DUPLICATE_INVOICE' });
     }
-    if (compare(add('0', ...input.allocations.map((a) => a.amount)), input.amount) > 0) {
-      throw new BadRequestException({ code: 'ALLOCATED_MORE_THAN_RECEIVED' });
+    const { currency } = input;
+    if (currency) {
+      await this.checkForeign(tx, ctx.tenantId, tenant.baseCurrency, input);
+      input.allocations.forEach((a) => exact(a.fxAmount, currency));
+      const asked = add('0', ...input.allocations.map((a) => a.fxAmount!));
+      const over = compare(asked, input.fxAmount!);
+      if (over > 0) throw new BadRequestException({ code: 'ALLOCATED_MORE_THAN_RECEIVED' });
+      // Money beyond the invoices would be a foreign advance, which is not built.
+      if (over < 0) throw new BadRequestException({ code: 'FX_ADVANCE_UNSUPPORTED' });
+    } else {
+      if (input.fxAmount || input.allocations.some((a) => a.fxAmount)) {
+        throw new BadRequestException({ code: 'FX_CURRENCY_REQUIRED' });
+      }
+      input.allocations.forEach((a) => exact(a.amount));
+      // What is left over is an advance, even from a customer who also owes another currency.
+      if (compare(add('0', ...input.allocations.map((a) => a.amount!)), input.amount) > 0) {
+        throw new BadRequestException({ code: 'ALLOCATED_MORE_THAN_RECEIVED' });
+      }
     }
 
     const customer = await tx.customer.findUnique({
@@ -116,42 +178,85 @@ export class ReceiptService {
     const open = new Map(
       (await this.openInvoices(tx, input.customerId, ids)).map((i) => [i.id, i]),
     );
-    for (const a of input.allocations) {
+    const invoices = input.allocations.map((a) => {
       const inv = open.get(a.invoiceId);
       if (!inv) throw new ConflictException({ code: 'INVOICE_NOT_OPEN', invoiceId: a.invoiceId });
-      // Money in the company's currency cannot settle a debt in another one.
-      if (inv.currency) {
-        throw new ConflictException({ code: 'FX_RECEIPT_REQUIRED', invoiceId: a.invoiceId });
+      return inv;
+    });
+    // One receipt, one currency: foreign invoices are not mixed with base or other foreign ones.
+    if (new Set(invoices.map((i) => i.currency)).size > 1) {
+      throw new BadRequestException({ code: 'FX_MIXED_CURRENCIES' });
+    }
+    const settled = input.allocations.map((a, n): Settled => {
+      const inv = invoices[n]!;
+      if (inv.currency !== currency) {
+        // Money in the company's currency cannot settle a debt in another one.
+        if (!currency) {
+          throw new ConflictException({ code: 'FX_RECEIPT_REQUIRED', invoiceId: inv.id });
+        }
+        throw new BadRequestException({ code: 'FX_MIXED_CURRENCIES' });
       }
       if (input.date < inv.date) {
         throw new BadRequestException({ code: 'RECEIPT_BEFORE_INVOICE' });
       }
-      if (compare(a.amount, inv.open) > 0) {
+      const due = currency ? inv.fxOpen! : inv.open;
+      if (compare(currency ? a.fxAmount! : a.amount!, due) > 0) {
         throw new ConflictException({
           code: 'ALLOCATION_EXCEEDS_OPEN',
           invoiceId: a.invoiceId,
-          open: inv.open,
+          open: due,
         });
       }
-    }
+      if (!currency) return { invoiceId: a.invoiceId, amount: a.amount! };
+      return {
+        invoiceId: a.invoiceId,
+        amount: settledBase(inv.open, a.fxAmount!, due, tenant.baseCurrency),
+        fxAmount: a.fxAmount,
+        fxRate: inv.fxRate!,
+      };
+    });
 
     const id = crypto.randomUUID();
+    const ar = await controlAccount(tx, 'ar');
+    const receivable = (amounts: Omit<LineInput, 'accountId'>): LineInput => ({
+      accountId: ar,
+      ...amounts,
+      partyType: 'customer',
+      partyId: input.customerId,
+      description: 'Receipt',
+    });
+    const lines: LineInput[] = [
+      { accountId: input.accountId, debit: input.amount, description: 'Receipt' },
+    ];
+    if (currency) {
+      // Each debt leaves at its own invoice's rate; the gap to the cash is the FX result.
+      for (const s of settled) {
+        lines.push(
+          receivable({
+            credit: s.fxAmount!,
+            currency,
+            fxRate: s.fxRate!,
+            baseAmount: s.amount,
+          }),
+        );
+      }
+      const diff = realizedFxLine(
+        await realizedAccount(tx, ctx.tenantId),
+        'receivable',
+        input.amount,
+        add('0', ...settled.map((s) => s.amount)),
+      );
+      if (diff) lines.push(diff);
+    } else {
+      lines.push(receivable({ credit: input.amount }));
+    }
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: input.date,
       branchId: input.branchId,
       sourceType: 'sales.receipt',
       sourceId: id,
       memo: input.memo,
-      lines: [
-        { accountId: input.accountId, debit: input.amount, description: 'Receipt' },
-        {
-          accountId: await controlAccount(tx, 'ar'),
-          credit: input.amount,
-          partyType: 'customer',
-          partyId: input.customerId,
-          description: 'Receipt',
-        },
-      ],
+      lines,
     });
     const number = await nextSalesNumber(
       tx,
@@ -161,10 +266,18 @@ export class ReceiptService {
       'RCV',
       input.date.getUTCFullYear(),
     );
-    const { allocations, ...header } = input;
     await tx.salesReceipt.create({
       data: {
-        ...header,
+        requestId: input.requestId,
+        customerId: input.customerId,
+        branchId: input.branchId,
+        accountId: input.accountId,
+        date: input.date,
+        amount: input.amount,
+        currency: input.currency,
+        fxAmount: input.fxAmount,
+        reference: input.reference,
+        memo: input.memo,
         id,
         tenantId: ctx.tenantId,
         number,
@@ -174,7 +287,11 @@ export class ReceiptService {
       select: { id: true },
     });
     await tx.salesReceiptAllocation.createMany({
-      data: allocations.map((a) => ({ ...a, tenantId: ctx.tenantId, receiptId: id })),
+      data: settled.map(({ fxRate: _rate, ...a }) => ({
+        ...a,
+        tenantId: ctx.tenantId,
+        receiptId: id,
+      })),
     });
     await writeAudit(tx, {
       tenantId: ctx.tenantId,
@@ -182,16 +299,59 @@ export class ReceiptService {
       action: 'sales.receipt.post',
       entity: 'sales_receipt',
       entityId: id,
-      after: { number, journalNumber: entry.number, amount: input.amount },
+      after: {
+        number,
+        journalNumber: entry.number,
+        amount: input.amount,
+        ...(currency ? { currency, fxAmount: input.fxAmount } : {}),
+      },
     });
     return { id, number };
   }
 
-  /** Posted invoices with something left to pay: total, less credit notes, less receipts. */
+  /** The terms of a foreign receipt, before any invoice is looked at. */
+  private async checkForeign(
+    tx: TenantTx,
+    tenantId: string,
+    baseCurrency: string,
+    input: ReceiptInput,
+  ): Promise<void> {
+    if (input.currency === baseCurrency) {
+      throw new BadRequestException({ code: 'BASE_CURRENCY_HAS_NO_RATE' });
+    }
+    if (!isSupportedCurrency(input.currency!)) {
+      throw new BadRequestException({ code: 'CURRENCY_UNSUPPORTED' });
+    }
+    // The user states foreign amounts only; the base value of each is worked out here.
+    if (!input.fxAmount || input.allocations.some((a) => a.amount !== undefined || !a.fxAmount)) {
+      throw new BadRequestException({ code: 'FX_AMOUNT_REQUIRED' });
+    }
+    if (
+      compare(input.fxAmount, '0') <= 0 ||
+      compare(input.fxAmount, roundToCurrency(input.fxAmount, input.currency!)) !== 0
+    ) {
+      throw new BadRequestException({ code: 'AMOUNT_INVALID' });
+    }
+    await realizedAccount(tx, tenantId);
+  }
+
+  /**
+   * Posted invoices with something left to pay: total, less credit notes, less receipts. A
+   * foreign invoice is open while any of its currency is, whatever base value is left on it.
+   */
   async openInvoices(tx: TenantTx, customerId: string, only?: string[]): Promise<OpenInvoice[]> {
     const invoices = await tx.salesInvoice.findMany({
       where: { customerId, status: 'posted', ...(only ? { id: { in: only } } : {}) },
-      select: { id: true, number: true, date: true, dueDate: true, total: true, currency: true },
+      select: {
+        id: true,
+        number: true,
+        date: true,
+        dueDate: true,
+        total: true,
+        currency: true,
+        fxRate: true,
+        fxTotal: true,
+      },
       orderBy: [{ dueDate: 'asc' }, { number: 'asc' }],
     });
     const ids = invoices.map((i) => i.id);
@@ -203,19 +363,30 @@ export class ReceiptService {
     const paid = await tx.salesReceiptAllocation.groupBy({
       by: ['invoiceId'],
       where: { invoiceId: { in: ids }, receipt: { reversal: { is: null } } },
-      _sum: { amount: true },
+      _sum: { amount: true, fxAmount: true },
     });
     const off = new Map(credited.map((c) => [c.invoiceId, c._sum.total?.toFixed() ?? '0']));
-    const got = new Map(paid.map((p) => [p.invoiceId, p._sum.amount?.toFixed() ?? '0']));
+    const got = new Map(paid.map((p) => [p.invoiceId, p._sum]));
     return invoices
-      .map(({ currency, ...i }) => ({
+      .map(({ currency, fxRate, fxTotal, ...i }) => ({
         ...i,
-        ...(currency ? { currency } : {}),
         number: i.number!,
         total: i.total.toFixed(),
-        open: sub(sub(i.total.toFixed(), off.get(i.id) ?? '0'), got.get(i.id) ?? '0'),
+        open: sub(
+          sub(i.total.toFixed(), off.get(i.id) ?? '0'),
+          got.get(i.id)?.amount?.toFixed() ?? '0',
+        ),
+        // A foreign invoice takes no credit note yet, so only receipts lower what is open in it.
+        ...(currency
+          ? {
+              currency,
+              fxRate: fxRate!.toFixed(),
+              fxTotal: fxTotal!.toFixed(),
+              fxOpen: sub(fxTotal!.toFixed(), got.get(i.id)?.fxAmount?.toFixed() ?? '0'),
+            }
+          : {}),
       }))
-      .filter((i) => compare(i.open, '0') > 0);
+      .filter((i) => compare(i.fxOpen ?? i.open, '0') > 0);
   }
 
   /** Set more of an earlier advance against invoices. The ledger does not change. */
@@ -226,6 +397,8 @@ export class ReceiptService {
     allocations: { invoiceId: string; amount: string }[],
   ): Promise<void> {
     const r = await this.lockLive(tx, id);
+    // A foreign receipt is fully set against its invoices: its cash is not their base value.
+    if (r.currency) throw new ConflictException({ code: 'FX_ALLOCATE_UNSUPPORTED' });
     const used = add('0', ...r.allocations.map((a) => a.amount.toFixed()));
     const left = sub(r.amount.toFixed(), used);
     const asked = add('0', ...allocations.map((a) => a.amount));
@@ -282,16 +455,7 @@ export class ReceiptService {
       sourceType: 'sales.receipt_reversal',
       sourceId: id,
       memo: input.reason,
-      lines: [
-        {
-          accountId: await controlAccount(tx, 'ar'),
-          debit: r.amount.toFixed(),
-          partyType: 'customer',
-          partyId: r.customerId,
-          description: 'Receipt reversal',
-        },
-        { accountId: r.accountId, credit: r.amount.toFixed(), description: 'Receipt reversal' },
-      ],
+      lines: await reversalLines(tx, ctx.tenantId, r.journalEntryId, 'Receipt reversal'),
     });
     await tx.salesReceiptReversal.create({
       data: {
@@ -329,6 +493,8 @@ export class ReceiptService {
         accountId: true,
         date: true,
         amount: true,
+        currency: true,
+        journalEntryId: true,
         allocations: { select: { invoiceId: true, amount: true } },
         reversal: { select: { id: true } },
       },

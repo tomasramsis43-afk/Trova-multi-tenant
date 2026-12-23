@@ -95,8 +95,8 @@ export function InvoiceTable({
                 ) : null}
                 {owing ? (
                   <td className="c-action n">
-                    {/* A foreign invoice is not collected, nor quoted to the customer, yet. */}
-                    {r.currency ? null : late && mayRemind && r.open !== null ? (
+                    {/* A foreign invoice is not quoted to the customer yet. */}
+                    {!r.currency && late && mayRemind && r.open !== null ? (
                       <button
                         type="button"
                         className="t-btn t-btn-primary t-btn-sm"

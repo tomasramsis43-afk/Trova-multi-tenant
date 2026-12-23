@@ -574,6 +574,67 @@ describe('receipts', () => {
     });
   });
 
+  it('receives a dollar invoice in dollars, asking about an unusual difference', async () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+    nav.params = new URLSearchParams(`customer=${id}&invoice=x1`);
+    replies['GET /v1/sales/customers?limit=200'] = { status: 200, body: [{ ...CUSTOMER, id }] };
+    replies['GET /v1/branches'] = {
+      status: 200,
+      body: [{ id: 'b1', code: 'B1', nameAr: 'فرع', isActive: true }],
+    };
+    replies['GET /v1/accounting/accounts'] = {
+      status: 200,
+      body: [
+        {
+          id: 'a1',
+          code: '1101',
+          nameAr: 'صندوق',
+          type: 'asset',
+          isActive: true,
+          isPostable: true,
+        },
+      ],
+    };
+    replies[`GET /v1/sales/receipts/open-invoices?customerId=${id}`] = {
+      status: 200,
+      body: [
+        {
+          ...OPEN[0],
+          open: '215.63',
+          total: '215.63',
+          currency: 'USD',
+          fxRate: '3.75',
+          fxOpen: '57.5',
+        },
+      ],
+    };
+    replies['POST /v1/sales/receipts'] = { status: 201, body: { id: 'r1', number: 'RCV-1' } };
+    mount(<NewReceiptPage />);
+    await screen.findByLabelText('المبلغ الموزع على INV-1');
+    type('الصندوق أو البنك', 'a1');
+    type(/^المبلغ المقبوض/, '300');
+    type('التاريخ', '2026-12-05');
+    expect(document.body.textContent).toContain('ربح فرق صرف 84.37');
+    click('حفظ وترحيل');
+    const dialog = screen.getByRole('dialog');
+    expect(
+      (screen.getByRole('button', { name: 'تأكيد القبض' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox'));
+    click('تأكيد القبض', dialog);
+    expect((await sent('POST', '/v1/sales/receipts')).body).toEqual({
+      requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      customerId: id,
+      branchId: 'b1',
+      accountId: 'a1',
+      date: '2026-12-05',
+      amount: '300',
+      currency: 'USD',
+      fxAmount: '57.5',
+      allocations: [{ invoiceId: 'x1', fxAmount: '57.5' }],
+    });
+  });
+
   it('allocates an advance and reverses', async () => {
     nav.id = 'r1';
     replies['GET /v1/sales/receipts/r1'] = {

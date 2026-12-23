@@ -10,6 +10,7 @@ import {
   spread,
   type Allocated,
 } from '../../../../../components/sales/allocations';
+import { money as foreignMoney } from '../../../../../components/purchases/common';
 import { Messages, useAction, useLoad, useMoney } from '../../../../../components/sales/common';
 import {
   CUSTOMERS,
@@ -60,7 +61,10 @@ export default function ReceiptPage() {
 
   if (!state.data) return state.error ? <Alert tone="bad" title={state.error} /> : <Loading />;
   const { receipt, numbers, account } = state.data;
-  const left = sub(receipt.amount, add('0', ...receipt.allocations.map((a) => a.amount)));
+  // A foreign receipt is fully allocated; cash less the debt it settled is the FX difference.
+  const left = receipt.currency
+    ? '0'
+    : sub(receipt.amount, add('0', ...receipt.allocations.map((a) => a.amount)));
   const live = !receipt.reversal;
   const check = checkAllocations(open ?? [], values, currency, left);
 
@@ -70,7 +74,7 @@ export default function ReceiptPage() {
         `/v1/sales/receipts/open-invoices?customerId=${receipt.customerId}`,
       );
       setValues({});
-      // A foreign invoice cannot be received against yet.
+      // An advance is company currency: it cannot be set against a foreign invoice.
       setOpen(
         list.filter((i) => !i.currency && !receipt.allocations.some((a) => a.invoiceId === i.id)),
       );
@@ -154,6 +158,15 @@ export default function ReceiptPage() {
               {money(receipt.amount)} {currency}
             </b>
           </div>
+          {receipt.currency ? (
+            <div>
+              دفع العميل{' '}
+              <b className="t-num">
+                {foreignMoney(receipt.fxAmount!, receipt.currency)} {receipt.currency}
+              </b>
+              . مبالغ الفواتير بعملة الشركة بسعر كل فاتورة، وفرقها عن المبلغ المقبوض فرق صرف.
+            </div>
+          ) : null}
           {account ? (
             <div>
               في حساب: {account.code} {account.nameAr}
@@ -184,7 +197,14 @@ export default function ReceiptPage() {
                         {numbers.get(a.invoiceId) ?? 'عرض الفاتورة'}
                       </Link>
                     </td>
-                    <td className="n t-num">{money(a.amount)}</td>
+                    <td className="n t-num">
+                      {money(a.amount)}
+                      {receipt.currency ? (
+                        <span className="t-sub">
+                          {foreignMoney(a.fxAmount!, receipt.currency)} {receipt.currency}
+                        </span>
+                      ) : null}
+                    </td>
                   </tr>
                 ))}
               </tbody>

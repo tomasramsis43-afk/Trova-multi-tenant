@@ -2,6 +2,7 @@
 
 import { add, compare, sub } from '@trova/money';
 import { formatDate } from '../../lib/format';
+import { money as foreignMoney } from '../purchases/common';
 import { isExactAmount } from './amounts';
 import { latin, useMoney } from './common';
 import type { OpenInvoice } from './data';
@@ -48,12 +49,17 @@ export function AllocationTable({
   open,
   values,
   onChange,
+  foreign,
 }: {
   open: OpenInvoice[];
   values: Allocated;
   onChange: (v: Allocated) => void;
+  /** The currency of `open` when it is not the company's. */
+  foreign?: string;
 }) {
-  const { money, currency } = useMoney();
+  const base = useMoney();
+  const currency = foreign ?? base.currency;
+  const money = foreign ? (v: string) => foreignMoney(v, foreign) : base.money;
   return (
     <div className="t-tablewrap">
       <table className="t-table">
