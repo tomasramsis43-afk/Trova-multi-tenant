@@ -256,6 +256,10 @@ export class CrmService implements OnModuleInit {
     if (await tx.customer.findFirst({ where: { code: body.code }, select: { id: true } })) {
       throw new ConflictException({ code: 'CUSTOMER_CODE_TAKEN' });
     }
+    const list = body.priceListId;
+    if (list && !(await tx.priceList.findUnique({ where: { id: list }, select: { id: true } }))) {
+      throw new NotFoundException({ code: 'PRICE_LIST_NOT_FOUND' });
+    }
     const customer = await tx.customer.create({
       data: { ...body, tenantId: ctx.tenantId },
       select: { id: true },

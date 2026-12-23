@@ -555,3 +555,51 @@ describe('quotes and sales orders', () => {
     await make().expect(201);
   });
 });
+
+describe('price lists', () => {
+  it('prices a customer from their list, and keeps companies apart', async () => {
+    const c = await setup();
+    const list = (await send(c.s, 'post', '/v1/sales/price-lists', { name: 'جملة' }).expect(201))
+      .body.id as string;
+    await send(c.s, 'post', '/v1/sales/price-lists', { name: 'جملة' }).expect(409);
+    const price = (unitPrice: string | null) =>
+      send(c.s, 'put', `/v1/sales/price-lists/${list}/items/${c.itemA}`, { unitPrice });
+    await price('17.5').expect(200);
+    await price('18').expect(200);
+    await price('-1').expect(400);
+    expect((await get(c.s, '/v1/sales/price-lists').expect(200)).body).toEqual([
+      { id: list, name: 'جملة', isActive: true, itemCount: 1 },
+    ]);
+
+    const mine = async () =>
+      (await get(c.s, `/v1/sales/price-lists/for-customer/${c.customer}`).expect(200)).body;
+    expect(await mine()).toEqual([]);
+    await send(c.s, 'patch', `/v1/sales/customers/${c.customer}`, { priceListId: list }).expect(
+      200,
+    );
+    expect(await mine()).toEqual([{ itemId: c.itemA, unitPrice: '18' }]);
+    await send(c.s, 'patch', `/v1/sales/price-lists/${list}`, { isActive: false }).expect(200);
+    expect(await mine()).toEqual([]);
+
+    const other = await setup();
+    await get(other.s, `/v1/sales/price-lists/${list}/items`).expect(404);
+    await get(other.s, `/v1/sales/price-lists/for-customer/${c.customer}`).expect(404);
+    await send(other.s, 'patch', `/v1/sales/customers/${other.customer}`, {
+      priceListId: list,
+    }).expect(404);
+    await send(other.s, 'put', `/v1/sales/price-lists/${list}/items/${other.itemA}`, {
+      unitPrice: '1',
+    }).expect(404);
+    expect((await get(other.s, '/v1/sales/price-lists').expect(200)).body).toEqual([]);
+
+    await price(null).expect(200);
+    expect((await get(c.s, `/v1/sales/price-lists/${list}/items`).expect(200)).body).toEqual([]);
+  });
+
+  it('only who manages sales settings changes prices', async () => {
+    const c = await setup();
+    const auditor = await join(c.s, 'price-audit@example.com', c.o.roles.auditor!);
+    await get(auditor, '/v1/sales/price-lists').expect(200);
+    await send(auditor, 'post', '/v1/sales/price-lists', { name: 'x' }).expect(403);
+  });
+});

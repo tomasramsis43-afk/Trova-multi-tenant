@@ -19,7 +19,12 @@ import {
   useLoad,
   useMoney,
 } from '../../../../components/sales/common';
-import { CUSTOMERS, type Customer } from '../../../../components/sales/data';
+import {
+  CUSTOMERS,
+  PRICE_LISTS,
+  type Customer,
+  type PriceList,
+} from '../../../../components/sales/data';
 import { Dialog, Empty, Field, Loading, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { can } from '../../../../lib/nav';
@@ -36,6 +41,7 @@ const EMPTY = {
   address: '',
   paymentTermsDays: '0',
   creditLimit: '',
+  priceListId: '',
   ...EMPTY_ADDRESS,
   countryCode: '',
   idScheme: '',
@@ -53,6 +59,19 @@ export default function CustomersPage() {
     : access.company.countryCode === 'EG'
       ? ID_SCHEME_EG
       : ID_SCHEME;
+  // Empty on a server that has no price lists yet, or without the right to see them.
+  const [priceLists, setPriceLists] = useState<PriceList[]>([]);
+  const seesPrices = can(access, 'sales.invoices.view');
+  useEffect(() => {
+    if (!seesPrices) return;
+    let stop = false;
+    api<PriceList[]>(PRICE_LISTS)
+      .then((l) => !stop && setPriceLists(Array.isArray(l) ? l : []))
+      .catch(() => {});
+    return () => {
+      stop = true;
+    };
+  }, [seesPrices, access.companyId]);
   const [q, setQ] = useState('');
   const [search, setSearch] = useState('');
   useEffect(() => {
@@ -88,6 +107,7 @@ export default function CustomersPage() {
             address: c.address ?? '',
             paymentTermsDays: String(c.paymentTermsDays),
             creditLimit: c.creditLimit ?? '',
+            priceListId: c.priceListId ?? '',
             ...addressForm(c),
             countryCode: c.countryCode ?? '',
             idScheme: c.idScheme ?? '',
@@ -118,6 +138,7 @@ export default function CustomersPage() {
       address: text(form.address),
       paymentTermsDays: terms,
       creditLimit: form.creditLimit || null,
+      ...(priceLists.length > 0 ? { priceListId: form.priceListId || null } : {}),
       ...(addresses
         ? {
             ...addressBody(form),
@@ -299,6 +320,22 @@ export default function CustomersPage() {
               dir: 'ltr',
               error: limitOk ? null : 'مبلغ غير صحيح',
             })}
+            {priceLists.length > 0 ? (
+              <SelectField
+                label="قائمة الأسعار"
+                value={form.priceListId}
+                onChange={(e) => setForm((f) => ({ ...f, priceListId: e.target.value }))}
+              >
+                <option value="">السعر الأساسي</option>
+                {priceLists
+                  .filter((l) => l.isActive || l.id === form.priceListId)
+                  .map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                    </option>
+                  ))}
+              </SelectField>
+            ) : null}
             {addresses ? (
               <>
                 <AddressFields

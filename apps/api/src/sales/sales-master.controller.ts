@@ -47,6 +47,7 @@ const CustomerFields = {
   address: optionalText(500),
   paymentTermsDays: z.number().int().min(0).max(365),
   creditLimit: money.nullable(),
+  priceListId: z.string().uuid().nullable(),
   ...AddressFields,
   // No country: the same as the company's.
   countryCode: z
@@ -76,6 +77,7 @@ export const CustomerBody = z
     address: CustomerFields.address.default(null),
     paymentTermsDays: CustomerFields.paymentTermsDays.default(0),
     creditLimit: CustomerFields.creditLimit.default(null),
+    priceListId: CustomerFields.priceListId.default(null),
     street: CustomerFields.street.default(null),
     buildingNo: CustomerFields.buildingNo.default(null),
     district: CustomerFields.district.default(null),
@@ -135,6 +137,7 @@ const CUSTOMER_SELECT = {
   idNumber: true,
   paymentTermsDays: true,
   creditLimit: true,
+  priceListId: true,
   isActive: true,
 } as const;
 
@@ -164,6 +167,12 @@ export class SalesMasterController {
       entityId,
       after,
     });
+  }
+
+  private async priceListExists(tx: TenantTx, id: string | null | undefined) {
+    if (id && !(await tx.priceList.findUnique({ where: { id }, select: { id: true } }))) {
+      throw new NotFoundException({ code: 'PRICE_LIST_NOT_FOUND' });
+    }
   }
 
   /** The seller's details on printed documents, for users without the company settings. */
@@ -227,6 +236,7 @@ export class SalesMasterController {
       if (await tx.customer.findFirst({ where: { code: body.code }, select: { id: true } })) {
         throw new ConflictException({ code: 'CUSTOMER_CODE_TAKEN' });
       }
+      await this.priceListExists(tx, body.priceListId);
       const c = await tx.customer.create({
         data: { tenantId: req.auth!.tenantId!, ...body },
         select: { id: true, code: true },
@@ -247,6 +257,7 @@ export class SalesMasterController {
       if (!(await tx.customer.findUnique({ where: { id }, select: { id: true } }))) {
         throw new NotFoundException({ code: 'CUSTOMER_NOT_FOUND' });
       }
+      await this.priceListExists(tx, body.priceListId);
       await tx.customer.update({ where: { id }, data: body, select: { id: true } });
       // The credit limit decides what can be sold, so every change is traceable.
       await this.audit(tx, req, 'sales.customer.update', 'customer', id, body);

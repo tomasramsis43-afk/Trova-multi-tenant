@@ -27,7 +27,24 @@ export interface Customer {
   idNumber?: string | null;
   paymentTermsDays: number;
   creditLimit: string | null;
+  /** Missing on a server that has not been redeployed yet. */
+  priceListId?: string | null;
   isActive: boolean;
+}
+
+export interface PriceList {
+  id: string;
+  name: string;
+  isActive: boolean;
+  itemCount: number;
+}
+
+export interface PriceListRow {
+  itemId: string;
+  sku: string;
+  nameAr: string;
+  salePrice: string | null;
+  unitPrice: string;
 }
 
 export interface TaxCode {
@@ -156,6 +173,7 @@ export interface OpenInvoice {
 
 export const CUSTOMERS = '/v1/sales/customers';
 export const ITEMS = '/v1/inventory/items';
+export const PRICE_LISTS = '/v1/sales/price-lists';
 
 /**
  * A server list that only has a search and a 200-row limit: rows found by any search are
