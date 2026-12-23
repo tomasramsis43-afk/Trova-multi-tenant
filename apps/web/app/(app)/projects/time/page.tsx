@@ -10,6 +10,7 @@ import { Field, Loading } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { today } from '../../../../lib/ledger';
 import { useSession } from '../../../../lib/session';
+import { tr } from '../../../../lib/i18n';
 
 /** The seven days around today; the week starts on Saturday in Egypt, Sunday elsewhere. */
 function thisWeek(country: string): [string, string] {
@@ -38,14 +39,14 @@ export default function TimePage() {
   return (
     <>
       <div className="t-ph">
-        <h1>ساعات العمل</h1>
+        <h1>{tr('ساعات العمل')}</h1>
         <div className="t-row t-push">
           <Link href="/projects" className="t-btn t-btn-secondary">
-            المشاريع
+            {tr('المشاريع')}
           </Link>
           {canLogTime(access) ? (
             <button type="button" className="t-btn t-btn-primary" onClick={() => setAdding(true)}>
-              تسجيل وقت
+              {tr('تسجيل وقت')}
             </button>
           ) : null}
         </div>
@@ -53,13 +54,13 @@ export default function TimePage() {
       <Messages error={list.error} />
       <div className="t-row" style={{ alignItems: 'flex-end' }}>
         <Field
-          label="من"
+          label={tr('من')}
           type="date"
           value={from}
           onChange={(e) => setRange([e.target.value, to])}
         />
         <Field
-          label="إلى"
+          label={tr('إلى')}
           type="date"
           value={to}
           onChange={(e) => setRange([from, e.target.value])}

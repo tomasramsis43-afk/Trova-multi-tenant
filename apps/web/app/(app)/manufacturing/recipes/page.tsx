@@ -14,6 +14,7 @@ import { Alert, Empty } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { formatAmount } from '../../../../lib/format';
 import { MANUFACTURING_ERRORS } from '../../../../lib/messages/manufacturing';
+import { tr } from '../../../../lib/i18n';
 
 export default function RecipesPage() {
   const { access, may } = useMfgAccess();
@@ -41,13 +42,13 @@ export default function RecipesPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>الوصفات</h1>
-          <p className="t-muted">مكونات كل منتج أو طبق.</p>
+          <h1>{tr('الوصفات')}</h1>
+          <p className="t-muted">{tr('مكونات كل منتج أو طبق.')}</p>
         </div>
         {manage ? (
           <div className="t-row t-push">
             <Link href="/manufacturing/recipes/new" className="t-btn t-btn-primary">
-              وصفة جديدة
+              {tr('وصفة جديدة')}
             </Link>
           </div>
         ) : null}
@@ -56,8 +57,8 @@ export default function RecipesPage() {
         className="t-input"
         style={{ maxWidth: 360 }}
         type="search"
-        aria-label="بحث"
-        placeholder="بحث بالاسم أو الرمز"
+        aria-label={tr('بحث')}
+        placeholder={tr('بحث بالاسم أو الرمز')}
         maxLength={100}
         value={q}
         onChange={(e) => setQ(e.target.value)}
@@ -69,12 +70,12 @@ export default function RecipesPage() {
         <section className="t-panel">
           {rows.length === 0 ? (
             search ? (
-              <Empty title="لا توجد وصفات مطابقة" icon="info" />
+              <Empty title={tr('لا توجد وصفات مطابقة')} icon="info" />
             ) : (
-              <Empty title="لا توجد وصفات بعد" icon="info">
+              <Empty title={tr('لا توجد وصفات بعد')} icon="info">
                 {manage
-                  ? 'أضف وصفة لمنتج تصنعه، أو لطبق تُخصم مكوناته عند بيعه.'
-                  : 'ستظهر هنا الوصفات عند إضافتها.'}
+                  ? tr('أضف وصفة لمنتج تصنعه، أو لطبق تُخصم مكوناته عند بيعه.')
+                  : tr('ستظهر هنا الوصفات عند إضافتها.')}
               </Empty>
             )
           ) : (
@@ -86,29 +87,38 @@ export default function RecipesPage() {
                       <b>{r.item.nameAr}</b>
                       <span className="t-muted" style={{ display: 'block' }}>
                         <span className="t-num">{r.item.sku}</span> · {qty(r.outputQty)}{' '}
-                        {r.item.baseUnit} · {r.lineCount} مكونات
+                        {r.item.baseUnit} ·{' '}
+                        {tr(
+                          '{n} مكونات',
+                          { n: r.lineCount },
+                          r.lineCount === 1 ? 'one' : undefined,
+                        )}
                       </span>
                     </span>
                     <span className="t-row" style={{ justifyContent: 'flex-end' }}>
                       {costs && r.unitCost !== null ? (
                         <span>
-                          تكلفة الوحدة <span className="t-num">{money(r.unitCost, currency)}</span>
+                          {tr('تكلفة الوحدة')}{' '}
+                          <span className="t-num">{money(r.unitCost, currency)}</span>
                         </span>
                       ) : null}
                       {r.item.salePrice !== null ? (
                         <span>
-                          السعر <span className="t-num">{money(r.item.salePrice, currency)}</span>
+                          {tr('السعر')}{' '}
+                          <span className="t-num">{money(r.item.salePrice, currency)}</span>
                         </span>
                       ) : null}
                       {costs && r.margin !== null ? (
                         <span>
-                          الهامش <span className="t-num">{formatAmount(r.margin, 2)}%</span>
+                          {tr('الهامش')} <span className="t-num">{formatAmount(r.margin, 2)}%</span>
                         </span>
                       ) : null}
                       {costs && r.missingCost ? (
-                        <span className="t-badge is-warn">تكلفة بعض المكونات غير معروفة</span>
+                        <span className="t-badge is-warn">
+                          {tr('تكلفة بعض المكونات غير معروفة')}
+                        </span>
                       ) : null}
-                      {r.isActive ? null : <span className="t-badge">موقوفة</span>}
+                      {r.isActive ? null : <span className="t-badge">{tr('موقوفة')}</span>}
                       <StatusBadge status={r.kind} of={KIND} />
                     </span>
                   </Link>

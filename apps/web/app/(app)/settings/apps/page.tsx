@@ -11,8 +11,9 @@ import { messageFor } from '../../../../lib/errors';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import type { CompanyView, SubscriptionView } from '../../../../lib/types';
+import { tr, trx } from '../../../../lib/i18n';
 
-const names = (keys: string[]) => keys.map(appName).join('، ');
+const names = (keys: string[]) => keys.map((k) => tr(appName(k))).join(tr('، '));
 const ALWAYS = new Set(READY.filter((a) => a.always).map((a) => a.key));
 
 export default function AppsPage() {
@@ -86,25 +87,27 @@ export default function AppsPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>الأقسام والنشاط</h1>
-          <p>اختر نشاطك لنقترح الأقسام المناسبة، ثم فعّل ما تحتاجه منها.</p>
+          <h1>{tr('الأقسام والنشاط')}</h1>
+          <p>{tr('اختر نشاطك لنقترح الأقسام المناسبة، ثم فعّل ما تحتاجه منها.')}</p>
         </div>
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
-      {saved ? <Alert tone="info" title="حُفظت التغييرات." /> : null}
+      {saved ? <Alert tone="info" title={tr('حُفظت التغييرات.')} /> : null}
       {status !== 'trialing' ? (
-        <Alert tone="info" title="الأقسام تحددها باقة اشتراكك.">
-          لتغييرها <Link href="/help/tickets">افتح تذكرة دعم</Link>.
+        <Alert tone="info" title={tr('الأقسام تحددها باقة اشتراكك.')}>
+          {trx('لتغييرها {link}.', {
+            link: <Link href="/help/tickets">{tr('افتح تذكرة دعم')}</Link>,
+          })}
         </Alert>
       ) : !manage ? (
-        <Alert tone="info" title="تغيير الأقسام لمن يملك صلاحية تعديل إعدادات الشركة." />
+        <Alert tone="info" title={tr('تغيير الأقسام لمن يملك صلاحية تعديل إعدادات الشركة.')} />
       ) : null}
 
       {editable ? (
         <section className="t-panel" aria-labelledby="h-industry">
           <div className="t-panel-h">
-            <h2 id="h-industry">نشاط الشركة</h2>
-            {industry ? <span className="t-badge is-info">{industry.name}</span> : null}
+            <h2 id="h-industry">{tr('نشاط الشركة')}</h2>
+            {industry ? <span className="t-badge is-info">{tr(industry.name)}</span> : null}
             {!industry && sector ? <span className="t-badge">{sector}</span> : null}
             <button
               type="button"
@@ -112,7 +115,7 @@ export default function AppsPage() {
               aria-expanded={choosing}
               onClick={() => setChoosing((v) => !v)}
             >
-              {choosing ? 'إخفاء الأنشطة' : 'تغيير النشاط'}
+              {choosing ? tr('إخفاء الأنشطة') : tr('تغيير النشاط')}
             </button>
           </div>
           {choosing ? (
@@ -133,7 +136,7 @@ export default function AppsPage() {
             <div className="t-panel-f">
               {industry.later.length > 0 ? (
                 <span className="t-hint">
-                  يناسب نشاطك وسيتاح لاحقًا: {names([...industry.later])}.
+                  {tr('يناسب نشاطك وسيتاح لاحقًا: {names}.', { names: names([...industry.later]) })}
                 </span>
               ) : null}
               {extra.length > 0 ? (
@@ -143,7 +146,7 @@ export default function AppsPage() {
                   disabled={busy}
                   onClick={() => setPicked(new Set(preset))}
                 >
-                  الاكتفاء بأقسام هذا النشاط
+                  {tr('الاكتفاء بأقسام هذا النشاط')}
                 </button>
               ) : null}
             </div>
@@ -153,7 +156,7 @@ export default function AppsPage() {
 
       <section className="t-panel" aria-labelledby="h-apps">
         <div className="t-panel-h">
-          <h2 id="h-apps">الأقسام</h2>
+          <h2 id="h-apps">{tr('الأقسام')}</h2>
         </div>
         <div className="t-panel-b">
           <AppPicker
@@ -168,13 +171,17 @@ export default function AppsPage() {
         {editable ? (
           <div className={changed ? 't-panel-f t-savebar' : 't-panel-f'}>
             <div className="t-hint" role="status">
-              {added.length > 0 ? <div>سيُفعّل: {names(added)}.</div> : null}
+              {added.length > 0 ? (
+                <div>{tr('سيُفعّل: {names}.', { names: names(added) })}</div>
+              ) : null}
               {removed.length > 0 ? (
                 <div>
-                  سيُوقف: {names(removed)}. تختفي شاشاته وتبقى بياناته محفوظة لحين تفعيله من جديد.
+                  {tr('سيُوقف: {names}. تختفي شاشاته وتبقى بياناته محفوظة لحين تفعيله من جديد.', {
+                    names: names(removed),
+                  })}
                 </div>
               ) : null}
-              {!changed ? 'لا توجد تغييرات.' : null}
+              {!changed ? tr('لا توجد تغييرات.') : null}
             </div>
             <button
               type="button"
@@ -182,7 +189,7 @@ export default function AppsPage() {
               onClick={save}
               disabled={busy || !changed}
             >
-              حفظ
+              {tr('حفظ')}
             </button>
           </div>
         ) : null}

@@ -15,6 +15,7 @@ import { api } from '../../../../lib/api';
 import { formatDateTime } from '../../../../lib/format';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { tr } from '../../../../lib/i18n';
 
 const MESSAGES = `${SITE}/messages`;
 
@@ -41,7 +42,7 @@ export default function SiteMessagesPage() {
       await api(LEADS, {
         method: 'POST',
         body: {
-          title: `رسالة من الموقع: ${m.name}`.slice(0, 200),
+          title: `رسالة من الموقع: ${m.name}`.slice(0, 200), // i18n-ignore: stored data
           contactName: m.name.slice(0, 200),
           phone: m.phone,
           email: m.email,
@@ -50,7 +51,7 @@ export default function SiteMessagesPage() {
         },
       });
       await mark(m, true);
-      return 'أُضيفت فرصة بيع وعُلّمت الرسالة كمنجزة.';
+      return tr('أُضيفت فرصة بيع وعُلّمت الرسالة كمنجزة.');
     });
   }
 
@@ -58,18 +59,18 @@ export default function SiteMessagesPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>رسائل الزوار</h1>
-          <p>ما أرسله الزوار من نموذج «تواصل معنا» في موقعك.</p>
+          <h1>{tr('رسائل الزوار')}</h1>
+          <p>{tr('ما أرسله الزوار من نموذج «تواصل معنا» في موقعك.')}</p>
         </div>
       </div>
       <div>
         <Segments
-          label="الرسائل"
+          label={tr('الرسائل')}
           value={done}
           onChange={setDone}
           options={[
-            ['false', 'جديدة'],
-            ['true', 'منجزة'],
+            ['false', tr('جديدة')],
+            ['true', tr('منجزة')],
           ]}
         />
       </div>
@@ -83,7 +84,11 @@ export default function SiteMessagesPage() {
           {list.data.length ? (
             <ul className="t-list">
               {list.data.map((m) => (
-                <li key={m.id} className="t-list-row web-row" aria-label={`رسالة من ${m.name}`}>
+                <li
+                  key={m.id}
+                  className="t-list-row web-row"
+                  aria-label={tr('رسالة من {name}', { name: m.name })}
+                >
                   <div className="web-main">
                     <b>{m.name}</b>{' '}
                     <span className="t-muted t-num">{formatDateTime(m.createdAt)}</span>
@@ -96,7 +101,7 @@ export default function SiteMessagesPage() {
                     {m.phone ? (
                       <>
                         <a className="t-btn t-btn-secondary t-btn-sm" href={telLink(m.phone)}>
-                          اتصال
+                          {tr('اتصال')}
                         </a>
                         <a
                           className="t-btn t-btn-secondary t-btn-sm"
@@ -104,7 +109,7 @@ export default function SiteMessagesPage() {
                           target="_blank"
                           rel="noopener noreferrer"
                         >
-                          واتساب
+                          {tr('واتساب')}
                         </a>
                       </>
                     ) : null}
@@ -114,7 +119,7 @@ export default function SiteMessagesPage() {
                         // A visitor typed this: nothing in it may add mail headers to the link.
                         href={`mailto:${m.email.split('@').map(encodeURIComponent).join('@')}`}
                       >
-                        بريد
+                        {tr('بريد')}
                       </a>
                     ) : null}
                     {mayLead && !m.isDone ? (
@@ -124,7 +129,7 @@ export default function SiteMessagesPage() {
                         disabled={busy}
                         onClick={() => toLead(m)}
                       >
-                        إضافة كفرصة بيع
+                        {tr('إضافة كفرصة بيع')}
                       </button>
                     ) : null}
                     <button
@@ -137,39 +142,41 @@ export default function SiteMessagesPage() {
                         })
                       }
                     >
-                      {m.isDone ? 'إعادة إلى الجديدة' : 'تمّت'}
+                      {m.isDone ? tr('إعادة إلى الجديدة') : tr('تمّت')}
                     </button>
                     <button
                       type="button"
                       className="t-btn t-btn-danger-quiet t-btn-sm"
                       onClick={() => setRemoving(m)}
                     >
-                      حذف
+                      {tr('حذف')}
                     </button>
                   </div>
                 </li>
               ))}
             </ul>
           ) : (
-            <Empty title={done === 'true' ? 'لا توجد رسائل منجزة' : 'لا توجد رسائل جديدة'} />
+            <Empty
+              title={done === 'true' ? tr('لا توجد رسائل منجزة') : tr('لا توجد رسائل جديدة')}
+            />
           )}
         </section>
       )}
       {removing ? (
         <ConfirmDialog
-          title="حذف الرسالة"
-          confirm="حذف الرسالة"
+          title={tr('حذف الرسالة')}
+          confirm={tr('حذف الرسالة')}
           danger
           busy={busy}
           onClose={() => setRemoving(null)}
           onConfirm={() =>
             void act(async () => {
               await api(`${MESSAGES}/${removing.id}`, { method: 'DELETE' });
-              return 'حُذفت الرسالة.';
+              return tr('حُذفت الرسالة.');
             })
           }
         >
-          ستُحذف رسالة {removing.name} نهائيًا.
+          {tr('ستُحذف رسالة {name} نهائيًا.', { name: removing.name })}
         </ConfirmDialog>
       ) : null}
     </>

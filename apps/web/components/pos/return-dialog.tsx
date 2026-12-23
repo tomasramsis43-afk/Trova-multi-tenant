@@ -11,7 +11,7 @@ import { findReturnable, priceReturn, unitsLeft, type ReturnableSale } from '../
 import type { Call } from '../../lib/pos/shift';
 import type { PosStore } from '../../lib/pos/store';
 import { Dialog } from '../ui';
-import { tr } from '../../lib/i18n';
+import { tr, trx } from '../../lib/i18n';
 
 const REASONS = ['عيب في الصنف', 'صنف أو مقاس غير مناسب', 'خطأ في البيع', 'رغبة العميل'];
 
@@ -107,14 +107,14 @@ export function ReturnDialog({
 
   const back = (
     <button type="button" className="t-btn t-btn-secondary" onClick={onClose}>
-      رجوع
+      {tr('رجوع')}
     </button>
   );
 
   if (!sale) {
     return (
       <Dialog
-        title="مرتجع"
+        title={tr('مرتجع')}
         onClose={onClose}
         footer={
           <>
@@ -126,13 +126,13 @@ export function ReturnDialog({
               aria-busy={busy}
               onClick={() => void find()}
             >
-              بحث
+              {tr('بحث')}
             </button>
           </>
         }
       >
         <label className="t-label" htmlFor="return-number">
-          رقم الفاتورة المطبوع على الإيصال
+          {tr('رقم الفاتورة المطبوع على الإيصال')}
         </label>
         <input
           id="return-number"
@@ -157,7 +157,7 @@ export function ReturnDialog({
   return (
     <Dialog
       wide
-      title={`مرتجع من الفاتورة ${sale.number}`}
+      title={tr('مرتجع من الفاتورة {number}', { number: sale.number })}
       onClose={onClose}
       footer={
         <>
@@ -168,17 +168,17 @@ export function ReturnDialog({
             disabled={!priced || busy}
             onClick={() => void confirm()}
           >
-            {method ? `رد المبلغ عبر ${method.name}` : 'رد المبلغ نقدًا'}
+            {method ? tr('رد المبلغ عبر {name}', { name: method.name }) : tr('رد المبلغ نقدًا')}
           </button>
         </>
       }
     >
       <p className="pos-muted" style={{ margin: 0 }}>
-        تاريخ البيع <span className="t-num">{formatDateTime(sale.soldAt)}</span>
+        {tr('تاريخ البيع')} <span className="t-num">{formatDateTime(sale.soldAt)}</span>
       </p>
       {nothingLeft ? (
         <p className="t-error" role="alert">
-          كل أصناف هذه الفاتورة أُرجعت من قبل.
+          {tr('كل أصناف هذه الفاتورة أُرجعت من قبل.')}
         </p>
       ) : null}
       <div className="pos-lines pos-return-lines">
@@ -198,14 +198,16 @@ export function ReturnDialog({
                   </>
                 ) : null}
                 <div className="pos-muted">
-                  المباع <span className="t-num">{Number(l.qty)}</span>، المتاح للإرجاع{' '}
-                  <span className="t-num">{left}</span>
+                  {trx('المباع {sold}، المتاح للإرجاع {left}', {
+                    sold: <span className="t-num">{Number(l.qty)}</span>,
+                    left: <span className="t-num">{left}</span>,
+                  })}
                 </div>
               </div>
               <div className="pos-qty">
                 <button
                   type="button"
-                  aria-label={`إنقاص مرتجع ${l.name}`}
+                  aria-label={tr('إنقاص مرتجع {name}', { name: l.name })}
                   disabled={chosen === 0}
                   onClick={() => set(chosen - 1)}
                 >
@@ -214,14 +216,14 @@ export function ReturnDialog({
                 <input
                   className="t-num"
                   inputMode="numeric"
-                  aria-label={`كمية مرتجع ${l.name}`}
+                  aria-label={tr('كمية مرتجع {name}', { name: l.name })}
                   disabled={left === 0}
                   value={chosen}
                   onChange={(e) => set(Number(e.target.value.replace(/\D/g, '')) || 0)}
                 />
                 <button
                   type="button"
-                  aria-label={`زيادة مرتجع ${l.name}`}
+                  aria-label={tr('زيادة مرتجع {name}', { name: l.name })}
                   disabled={chosen >= left}
                   onClick={() => set(chosen + 1)}
                 >
@@ -233,7 +235,7 @@ export function ReturnDialog({
         })}
       </div>
       <label className="t-label" htmlFor="return-reason">
-        سبب الإرجاع
+        {tr('سبب الإرجاع')}
       </label>
       <select
         id="return-reason"
@@ -242,13 +244,15 @@ export function ReturnDialog({
         onChange={(e) => setReason(e.target.value)}
       >
         {REASONS.map((r) => (
-          <option key={r}>{r}</option>
+          <option key={r} value={r}>
+            {tr(r)}
+          </option>
         ))}
       </select>
       {methods.length ? (
         <>
           <label className="t-label" htmlFor="return-method">
-            طريقة رد المبلغ
+            {tr('طريقة رد المبلغ')}
           </label>
           <select
             id="return-method"
@@ -256,7 +260,7 @@ export function ReturnDialog({
             value={method ? methodId : ''}
             onChange={(e) => setMethodId(e.target.value)}
           >
-            <option value="">نقدًا</option>
+            <option value="">{tr('نقدًا')}</option>
             {methods.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
@@ -266,7 +270,7 @@ export function ReturnDialog({
         </>
       ) : null}
       <div className="pos-row pos-grand">
-        <span>المبلغ المسترد</span>
+        <span>{tr('المبلغ المسترد')}</span>
         <span className="t-num" data-testid="refund">
           {formatAmount(priced?.total ?? '0')} <small>{currencyLabel(config.currency)}</small>
         </span>

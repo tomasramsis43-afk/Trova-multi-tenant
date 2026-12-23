@@ -7,6 +7,7 @@ import { latin, Messages, useAction, useMoney } from '../sales/common';
 import { Check } from '../site-admin/fields';
 import { Dialog, Field, SelectField } from '../ui';
 import { SHOP, type DeliveryKind, type DeliveryMethod } from './data';
+import { tr } from '../../lib/i18n';
 
 const METHODS = `${SHOP}/delivery-methods`;
 
@@ -56,12 +57,12 @@ export function MethodDialog({
 
   return (
     <Dialog
-      title={method ? 'تعديل طريقة التوصيل' : 'طريقة توصيل جديدة'}
+      title={method ? tr('تعديل طريقة التوصيل') : tr('طريقة توصيل جديدة')}
       onClose={onClose}
       footer={
         <>
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-            إلغاء
+            {tr('إلغاء')}
           </button>
           <button
             type="submit"
@@ -69,7 +70,7 @@ export function MethodDialog({
             className="t-btn t-btn-primary"
             disabled={busy || !valid}
           >
-            حفظ الطريقة
+            {tr('حفظ الطريقة')}
           </button>
         </>
       }
@@ -77,48 +78,52 @@ export function MethodDialog({
       <Messages error={error} />
       <form id="method-form" onSubmit={save} style={{ display: 'grid', gap: 12 }}>
         <Field
-          label="اسم الطريقة"
+          label={tr('اسم الطريقة')}
           required
           maxLength={80}
           value={form.name}
           onChange={(e) => set({ name: e.target.value })}
         />
         <SelectField
-          label="النوع"
+          label={tr('النوع')}
           value={form.kind}
           onChange={(e) => set({ kind: e.target.value as DeliveryKind })}
         >
-          <option value="delivery">توصيل للعميل</option>
-          <option value="pickup">استلام من المحل</option>
+          <option value="delivery">{tr('توصيل للعميل')}</option>
+          <option value="pickup">{tr('استلام من المحل')}</option>
         </SelectField>
         {pickup ? null : (
           <>
             <Field
-              label={`الرسوم قبل الضريبة (${currency})`}
-              hint="يظهر السعر شامل الضريبة في القائمة بعد الحفظ."
+              label={tr('الرسوم قبل الضريبة ({currency})', { currency })}
+              hint={tr('يظهر السعر شامل الضريبة في القائمة بعد الحفظ.')}
               inputMode="decimal"
               dir="ltr"
               value={form.fee}
-              error={feeOk ? null : 'مبلغ غير صحيح'}
+              error={feeOk ? null : tr('مبلغ غير صحيح')}
               onChange={(e) => set({ fee: latin(e.target.value) })}
             />
             <Field
-              label="مجاني عندما تبلغ البضاعة شاملة الضريبة (اختياري)"
+              label={tr('مجاني عندما تبلغ البضاعة شاملة الضريبة (اختياري)')}
               inputMode="decimal"
               dir="ltr"
               value={form.freeOver}
-              error={freeOk ? null : 'مبلغ غير صحيح'}
+              error={freeOk ? null : tr('مبلغ غير صحيح')}
               onChange={(e) => set({ freeOver: latin(e.target.value) })}
             />
           </>
         )}
         <Field
-          label="ملاحظة للعميل"
+          label={tr('ملاحظة للعميل')}
           maxLength={300}
           value={form.note}
           onChange={(e) => set({ note: e.target.value })}
         />
-        <Check label="مفعّلة" checked={form.isActive} onChange={(isActive) => set({ isActive })} />
+        <Check
+          label={tr('مفعّلة')}
+          checked={form.isActive}
+          onChange={(isActive) => set({ isActive })}
+        />
       </form>
     </Dialog>
   );

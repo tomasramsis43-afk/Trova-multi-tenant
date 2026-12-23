@@ -11,6 +11,7 @@ import { Alert, Empty } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { formatDate } from '../../../../lib/format';
 import { MAINTENANCE_ERRORS } from '../../../../lib/messages/maintenance';
+import { tr } from '../../../../lib/i18n';
 
 type Tab = '' | 'true' | 'false';
 const TABS: [Tab, string][] = [
@@ -46,26 +47,31 @@ export default function EquipmentPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>المعدات</h1>
-          <p className="t-muted">معدات الشركة التي تتابع أعطالها وصيانتها.</p>
+          <h1>{tr('المعدات')}</h1>
+          <p className="t-muted">{tr('معدات الشركة التي تتابع أعطالها وصيانتها.')}</p>
         </div>
         {manage ? (
           <div className="t-row t-push">
             <button type="button" className="t-btn t-btn-primary" onClick={() => setAdding(true)}>
-              معدة جديدة
+              {tr('معدة جديدة')}
             </button>
           </div>
         ) : null}
       </div>
       <div className="t-row" style={{ flexWrap: 'wrap' }}>
-        <Segments<Tab> label="الحالة" value={active} onChange={setActive} options={TABS} />
+        <Segments<Tab>
+          label={tr('الحالة')}
+          value={active}
+          onChange={setActive}
+          options={TABS.map(([k, text]) => [k, tr(text)])}
+        />
       </div>
       <input
         className="t-input"
         style={{ maxWidth: 360 }}
         type="search"
-        aria-label="بحث"
-        placeholder="بحث بالاسم أو الرمز"
+        aria-label={tr('بحث')}
+        placeholder={tr('بحث بالاسم أو الرمز')}
         maxLength={100}
         value={q}
         onChange={(e) => setQ(e.target.value)}
@@ -77,12 +83,12 @@ export default function EquipmentPage() {
         <section className="t-panel">
           {rows.length === 0 ? (
             search || active !== 'true' ? (
-              <Empty title="لا توجد معدات مطابقة" icon="info" />
+              <Empty title={tr('لا توجد معدات مطابقة')} icon="info" />
             ) : (
-              <Empty title="لا توجد معدات بعد" icon="info">
+              <Empty title={tr('لا توجد معدات بعد')} icon="info">
                 {manage
-                  ? 'أضف أول معدة لتسجيل أعطالها وصيانتها.'
-                  : 'ستظهر هنا المعدات عند إضافتها.'}
+                  ? tr('أضف أول معدة لتسجيل أعطالها وصيانتها.')
+                  : tr('ستظهر هنا المعدات عند إضافتها.')}
               </Empty>
             )
           ) : (
@@ -101,14 +107,19 @@ export default function EquipmentPage() {
                     <span className="t-row mnt-side">
                       {r.nextDue ? (
                         <span className="t-muted">
-                          الصيانة القادمة <span className="t-num">{formatDate(r.nextDue)}</span>
+                          {tr('الصيانة القادمة')}{' '}
+                          <span className="t-num">{formatDate(r.nextDue)}</span>
                         </span>
                       ) : null}
                       {r.openOrders ? (
-                        <span className="t-badge is-info">أوامر مفتوحة: {r.openOrders}</span>
+                        <span className="t-badge is-info">
+                          {tr('أوامر مفتوحة: {n}', { n: r.openOrders })}
+                        </span>
                       ) : null}
-                      {r.isDown ? <span className="t-badge is-bad">المعدة متوقفة</span> : null}
-                      {r.isActive ? null : <span className="t-badge">خارج الخدمة</span>}
+                      {r.isDown ? (
+                        <span className="t-badge is-bad">{tr('المعدة متوقفة')}</span>
+                      ) : null}
+                      {r.isActive ? null : <span className="t-badge">{tr('خارج الخدمة')}</span>}
                     </span>
                   </Link>
                 </li>

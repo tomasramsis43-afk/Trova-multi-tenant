@@ -19,6 +19,7 @@ import { Alert, Loading } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { tr } from '../../../../lib/i18n';
 
 export default function RestaurantMenuPage() {
   const { access } = useSession();
@@ -41,8 +42,8 @@ export default function RestaurantMenuPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>قائمة الطعام</h1>
-          <p>الأسعار من بطاقة الصنف قبل الضريبة. «خلص» يخص الفرع المختار ويُلغى يدويًا.</p>
+          <h1>{tr('قائمة الطعام')}</h1>
+          <p>{tr('الأسعار من بطاقة الصنف قبل الضريبة. «خلص» يخص الفرع المختار ويُلغى يدويًا.')}</p>
         </div>
         <div className="t-row t-push">
           <BranchPicker branches={branches} value={branchId} onChange={choose} />
@@ -53,7 +54,7 @@ export default function RestaurantMenuPage() {
               disabled={!menu.data?.sections.length}
               onClick={() => setEditing({})}
             >
-              إضافة صنف
+              {tr('إضافة صنف')}
             </button>
           ) : null}
         </div>
@@ -74,8 +75,8 @@ export default function RestaurantMenuPage() {
           {settings ? (
             <div className="rs-side">
               <NameList
-                title="أقسام القائمة"
-                noun="قسم"
+                title={tr('أقسام القائمة')}
+                noun={tr('قسم', undefined, 'noun')}
                 path="sections"
                 items={menu.data.sections}
                 onChanged={menu.reload}

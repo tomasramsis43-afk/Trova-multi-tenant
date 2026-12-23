@@ -7,6 +7,7 @@ import { can, type Access } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import type { IconName } from '../icon';
 import { useLoad } from '../sales/common';
+import { tr } from '../../lib/i18n';
 
 export const LEADS = '/v1/crm/leads';
 export const STAGES = '/v1/crm/stages';
@@ -103,11 +104,11 @@ export const SOURCE: Record<string, string> = {
 /** How a day reads next to today, and whether it is behind us. */
 export function dueText(day: string, now = today()): { text: string; tone: string } {
   const n = Math.round((Date.parse(day) - Date.parse(now)) / 86_400_000);
-  if (n === 0) return { text: 'اليوم', tone: 'is-warn' };
+  if (n === 0) return { text: tr('اليوم'), tone: 'is-warn' };
   // Both words before it put the dual in the genitive.
-  const days = Math.abs(n) === 2 ? 'يومين' : daysText(Math.abs(n));
-  if (n < 0) return { text: `تأخير ${days}`, tone: 'is-bad' };
-  return { text: n === 1 ? 'غدًا' : `بعد ${days}`, tone: '' };
+  const days = Math.abs(n) === 2 ? tr('يومين') : daysText(Math.abs(n));
+  if (n < 0) return { text: tr('تأخير {days}', { days }), tone: 'is-bad' };
+  return { text: n === 1 ? tr('غدًا') : tr('بعد {days}', { days }), tone: '' };
 }
 
 /** The people an opportunity can be given to, and how to name one. */
@@ -116,10 +117,10 @@ export function useOwners() {
   const { data } = useLoad(() => api<Owner[]>('/v1/crm/owners'), 'owners');
   const ownerName = (id: string | null) =>
     id === null
-      ? 'بدون مسؤول'
+      ? tr('بدون مسؤول')
       : id === me.user.id
-        ? 'أنا'
-        : (data?.find((o) => o.userId === id)?.email ?? 'مستخدم سابق');
+        ? tr('أنا')
+        : (data?.find((o) => o.userId === id)?.email ?? tr('مستخدم سابق'));
   return { owners: data ?? [], ownerName };
 }
 

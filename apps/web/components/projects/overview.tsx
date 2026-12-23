@@ -19,6 +19,7 @@ import {
   type ProjectDetail,
 } from './data';
 import { Meter, TaskProgress } from './progress';
+import { tr } from '../../lib/i18n';
 
 function Stat({ label, value, note }: { label: string; value: ReactNode; note?: ReactNode }) {
   return (
@@ -44,49 +45,53 @@ function Money({ project }: { project: ProjectDetail }) {
       : '0';
   return (
     <>
-      <section className="t-panel" aria-label="أرقام المشروع">
+      <section className="t-panel" aria-label={tr('أرقام المشروع')}>
         <div className="t-stats">
           <Stat
-            label={`قيمة العقد (${currency})`}
+            label={tr('قيمة العقد ({currency})', { currency })}
             value={contractValue === null ? '—' : money(contractValue)}
           />
-          <Stat label="الإيراد المرحَّل" value={money(f.revenue)} />
-          <Stat label="التكلفة المرحَّلة" value={money(f.cost)} />
-          <Stat label="الربح" value={money(f.profit)} />
-          <Stat label="المتبقي للفوترة" value={contractValue === null ? '—' : money(left)} />
+          <Stat label={tr('الإيراد المرحَّل')} value={money(f.revenue)} />
+          <Stat label={tr('التكلفة المرحَّلة')} value={money(f.cost)} />
+          <Stat label={tr('الربح')} value={money(f.profit)} />
+          <Stat label={tr('المتبقي للفوترة')} value={contractValue === null ? '—' : money(left)} />
         </div>
         {budget !== null ? (
           <div className="t-panel-b" style={{ display: 'grid', gap: 6 }}>
             <span>
-              المصروف من الميزانية <span className="t-num">{money(f.cost)}</span> من{' '}
-              <span className="t-num">{money(budget)}</span> {currency}{' '}
+              {tr('المصروف من الميزانية')} <span className="t-num">{money(f.cost)}</span>{' '}
+              {tr('من', undefined, 'of')} <span className="t-num">{money(budget)}</span> {currency}{' '}
               {used !== null ? <span className="t-num">({used}%)</span> : null}{' '}
-              {over ? <span className="t-badge is-bad">تجاوز الميزانية</span> : null}
+              {over ? <span className="t-badge is-bad">{tr('تجاوز الميزانية')}</span> : null}
             </span>
-            <Meter percent={used ?? (over ? 100 : 0)} label="المصروف من الميزانية" bad={over} />
+            <Meter
+              percent={used ?? (over ? 100 : 0)}
+              label={tr('المصروف من الميزانية')}
+              bad={over}
+            />
           </div>
         ) : null}
         {hourlyCost !== null ? (
           <p className="t-panel-b t-muted" style={{ margin: 0 }}>
-            تقدير تكلفة الساعات: <span className="t-num">{money(f.timeCost)}</span> {currency}. هو
-            تقدير من الساعات المسجلة، غير مقيد في الدفاتر ولا يدخل في الربح.
+            {tr('تقدير تكلفة الساعات:')} <span className="t-num">{money(f.timeCost)}</span>{' '}
+            {currency}. {tr('هو تقدير من الساعات المسجلة، غير مقيد في الدفاتر ولا يدخل في الربح.')}
           </p>
         ) : null}
       </section>
       <section className="t-panel" aria-labelledby="h-accounts">
         <div className="t-panel-h">
-          <h2 id="h-accounts">حسابات الإيراد والتكلفة</h2>
+          <h2 id="h-accounts">{tr('حسابات الإيراد والتكلفة')}</h2>
         </div>
         {f.accounts.length === 0 ? (
-          <Empty title="لم يُرحَّل على المشروع شيء بعد" icon="info" />
+          <Empty title={tr('لم يُرحَّل على المشروع شيء بعد')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الحساب</th>
-                  <th>النوع</th>
-                  <th className="n">المبلغ</th>
+                  <th>{tr('الحساب')}</th>
+                  <th>{tr('النوع')}</th>
+                  <th className="n">{tr('المبلغ')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -97,7 +102,7 @@ function Money({ project }: { project: ProjectDetail }) {
                       <td>
                         <span className="t-num">{a.code}</span> {a.nameAr}
                       </td>
-                      <td>{a.type === 'revenue' ? 'إيراد' : 'تكلفة'}</td>
+                      <td>{a.type === 'revenue' ? tr('إيراد') : tr('تكلفة')}</td>
                       <td className="n t-num">{money(a.amount)}</td>
                     </tr>
                   ))}
@@ -117,15 +122,15 @@ export function Overview({ project, onChange }: { project: ProjectDetail; onChan
   const finance = p.finance !== null;
 
   const facts: [string, ReactNode][] = [
-    ['العميل', p.customer ? `${p.customer.code} ${p.customer.nameAr}` : null],
-    ['مدير المشروع', p.managerId ? personName(p.managerId) : null],
-    ['البداية', p.startDate ? formatDate(p.startDate) : null],
-    ['التسليم', p.dueDate ? formatDate(p.dueDate) : null],
-    ['أُغلق', p.closedAt ? formatDate(p.closedAt) : null],
+    [tr('العميل'), p.customer ? `${p.customer.code} ${p.customer.nameAr}` : null],
+    [tr('مدير المشروع'), p.managerId ? personName(p.managerId) : null],
+    [tr('البداية'), p.startDate ? formatDate(p.startDate) : null],
+    [tr('التسليم'), p.dueDate ? formatDate(p.dueDate) : null],
+    [tr('أُغلق'), p.closedAt ? formatDate(p.closedAt) : null],
     // With the accounting app off there are no figures to draw, only what was agreed.
-    ['قيمة العقد', !finance && p.contractValue !== null ? money(p.contractValue) : null],
-    ['ميزانية التكلفة', !finance && p.budget !== null ? money(p.budget) : null],
-    ['تكلفة الساعة', p.hourlyCost !== null ? money(p.hourlyCost) : null],
+    [tr('قيمة العقد'), !finance && p.contractValue !== null ? money(p.contractValue) : null],
+    [tr('ميزانية التكلفة'), !finance && p.budget !== null ? money(p.budget) : null],
+    [tr('تكلفة الساعة'), p.hourlyCost !== null ? money(p.hourlyCost) : null],
   ];
 
   return (
@@ -137,10 +142,10 @@ export function Overview({ project, onChange }: { project: ProjectDetail; onChan
             <TaskProgress done={p.tasks.done} total={p.tasks.total} />
           </div>
           {p.tasks.overdue ? (
-            <span className="t-badge is-bad">متأخرة: {p.tasks.overdue}</span>
+            <span className="t-badge is-bad">{tr('متأخرة: {n}', { n: p.tasks.overdue })}</span>
           ) : null}
           <span>
-            الساعات المسجلة <b className="t-num">{hoursText(p.minutes)}</b>
+            {tr('الساعات المسجلة')} <b className="t-num">{hoursText(p.minutes)}</b>
           </span>
         </div>
       </section>
@@ -148,7 +153,7 @@ export function Overview({ project, onChange }: { project: ProjectDetail; onChan
         <Milestones project={p} onChange={onChange} />
         <section className="t-panel" aria-labelledby="h-facts">
           <div className="t-panel-h">
-            <h2 id="h-facts">البيانات</h2>
+            <h2 id="h-facts">{tr('البيانات')}</h2>
           </div>
           <dl className="t-panel-b t-facts">
             {facts.map(([label, value]) =>
@@ -188,20 +193,20 @@ function Milestones({ project, onChange }: { project: ProjectDetail; onChange: (
   return (
     <section className="t-panel" aria-labelledby="h-milestones">
       <div className="t-panel-h">
-        <h2 id="h-milestones">مراحل المشروع</h2>
+        <h2 id="h-milestones">{tr('مراحل المشروع')}</h2>
         {manage ? (
           <button
             type="button"
             className="t-btn t-btn-secondary t-btn-sm t-push"
             onClick={() => setEditing('new')}
           >
-            مرحلة جديدة
+            {tr('مرحلة جديدة', undefined, 'project')}
           </button>
         ) : null}
       </div>
       <Messages error={error} />
       {project.milestones.length === 0 ? (
-        <Empty title="لا توجد مراحل" icon="info" />
+        <Empty title={tr('لا توجد مراحل')} icon="info" />
       ) : (
         <ul className="t-list">
           {project.milestones.map((m) => (
@@ -209,19 +214,19 @@ function Milestones({ project, onChange }: { project: ProjectDetail; onChange: (
               <span style={{ flex: '1 1 160px', minWidth: 0 }}>
                 <b>{m.name}</b>
                 <span className="t-sub">
-                  {m.dueDate ? `الموعد ${formatDate(m.dueDate)} · ` : ''}
-                  المهام {m.tasks.done}/{m.tasks.total}
+                  {m.dueDate ? tr('الموعد {dueDate} · ', { dueDate: formatDate(m.dueDate) }) : ''}
+                  {tr('المهام {done}/{total}', { done: m.tasks.done, total: m.tasks.total })}
                   {m.amount !== null ? ` · ${money(m.amount)}` : ''}
                 </span>
               </span>
-              {m.reachedAt ? <span className="t-badge is-ok">تحققت</span> : null}
+              {m.reachedAt ? <span className="t-badge is-ok">{tr('تحققت')}</span> : null}
               {manage ? (
                 <span className="t-row">
                   <button
                     type="button"
                     className="t-btn t-btn-ghost t-btn-sm"
                     disabled={busy}
-                    aria-label={`${m.reachedAt ? 'لم تتحقق' : 'تحققت'}: ${m.name}`}
+                    aria-label={`${m.reachedAt ? tr('لم تتحقق') : tr('تحققت')}: ${m.name}`}
                     onClick={() =>
                       void act(async () => {
                         await api(`${MILESTONES}/${m.id}`, {
@@ -231,23 +236,23 @@ function Milestones({ project, onChange }: { project: ProjectDetail; onChange: (
                       })
                     }
                   >
-                    {m.reachedAt ? 'إلغاء التحقق' : 'تحققت'}
+                    {m.reachedAt ? tr('إلغاء التحقق') : tr('تحققت')}
                   </button>
                   <button
                     type="button"
                     className="t-btn t-btn-ghost t-btn-sm"
-                    aria-label={`تعديل ${m.name}`}
+                    aria-label={tr('تعديل {name}', { name: m.name })}
                     onClick={() => setEditing(m)}
                   >
-                    تعديل
+                    {tr('تعديل')}
                   </button>
                   <button
                     type="button"
                     className="t-btn t-btn-ghost t-btn-sm"
-                    aria-label={`حذف ${m.name}`}
+                    aria-label={tr('حذف {name}', { name: m.name })}
                     onClick={() => setRemoving(m)}
                   >
-                    حذف
+                    {tr('حذف')}
                   </button>
                 </span>
               ) : null}
@@ -268,8 +273,8 @@ function Milestones({ project, onChange }: { project: ProjectDetail; onChange: (
       ) : null}
       {removing ? (
         <ConfirmDialog
-          title="حذف المرحلة"
-          confirm="نعم، احذفها"
+          title={tr('حذف المرحلة', undefined, 'project')}
+          confirm={tr('نعم، احذفها')}
           danger
           busy={busy}
           onClose={() => setRemoving(null)}
@@ -279,7 +284,7 @@ function Milestones({ project, onChange }: { project: ProjectDetail; onChange: (
             })
           }
         >
-          تُحذف مرحلة «{removing.name}»، وتبقى مهامها بدون مرحلة.
+          {tr('تُحذف مرحلة «{name}»، وتبقى مهامها بدون مرحلة.', { name: removing.name })}
         </ConfirmDialog>
       ) : null}
     </section>
@@ -326,12 +331,16 @@ function MilestoneDialog({
 
   return (
     <Dialog
-      title={milestone ? 'تعديل المرحلة' : 'مرحلة جديدة'}
+      title={
+        milestone
+          ? tr('تعديل المرحلة', undefined, 'project')
+          : tr('مرحلة جديدة', undefined, 'project')
+      }
       onClose={onClose}
       footer={
         <>
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-            إلغاء
+            {tr('إلغاء')}
           </button>
           <button
             type="submit"
@@ -339,7 +348,7 @@ function MilestoneDialog({
             className="t-btn t-btn-primary"
             disabled={busy || !valid}
           >
-            حفظ
+            {tr('حفظ')}
           </button>
         </>
       }
@@ -347,25 +356,25 @@ function MilestoneDialog({
       <Messages error={error} />
       <form id="milestone-form" onSubmit={save} style={{ display: 'grid', gap: 12 }}>
         <Field
-          label="اسم المرحلة"
+          label={tr('اسم المرحلة')}
           maxLength={200}
           required
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
         <Field
-          label="الموعد"
+          label={tr('الموعد')}
           type="date"
           value={dueDate}
           onChange={(e) => setDueDate(e.target.value)}
         />
         {finance ? (
           <Field
-            label={`قيمة المرحلة (${currency})`}
+            label={tr('قيمة المرحلة ({currency})', { currency })}
             inputMode="decimal"
             dir="ltr"
             value={amount}
-            error={amountOk ? null : 'مبلغ غير صحيح'}
+            error={amountOk ? null : tr('مبلغ غير صحيح')}
             onChange={(e) => setAmount(latin(e.target.value))}
           />
         ) : null}

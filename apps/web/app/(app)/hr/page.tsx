@@ -11,6 +11,7 @@ import { Empty } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { formatDate } from '../../../lib/format';
 import { PAYROLL_WORDING } from '../../../lib/messages/hr';
+import { tr } from '../../../lib/i18n';
 
 type Status = 'active' | 'ended';
 
@@ -45,34 +46,34 @@ export default function EmployeesPage() {
   return (
     <>
       <div className="t-ph">
-        <h1>الموظفون</h1>
+        <h1>{tr('الموظفون')}</h1>
         <div className="t-row t-push">
           <Link href="/hr/leaves" className="t-btn t-btn-secondary">
-            الإجازات
+            {tr('الإجازات')}
           </Link>
           {manage ? (
             <button type="button" className="t-btn t-btn-primary" onClick={() => setAdding(true)}>
-              موظف جديد
+              {tr('موظف جديد')}
             </button>
           ) : null}
         </div>
       </div>
       <div className="t-row">
         <Segments<Status>
-          label="الحالة"
+          label={tr('الحالة')}
           value={status}
           onChange={setStatus}
           options={[
-            ['active', 'على رأس العمل'],
-            ['ended', 'انتهت خدمتهم'],
+            ['active', tr('على رأس العمل')],
+            ['ended', tr('انتهت خدمتهم')],
           ]}
         />
         <input
           className="t-input"
           style={{ flex: '1 1 200px', width: 'auto', maxWidth: 360 }}
           type="search"
-          aria-label="بحث"
-          placeholder="بحث بالاسم أو الرقم أو القسم أو الجوال"
+          aria-label={tr('بحث')}
+          placeholder={tr('بحث بالاسم أو الرقم أو القسم أو الجوال')}
           maxLength={100}
           value={q}
           onChange={(e) => setQ(e.target.value)}
@@ -83,12 +84,12 @@ export default function EmployeesPage() {
           <Pending error={list.error} retry={list.reload} />
         ) : data.rows.length === 0 ? (
           search ? (
-            <Empty title="لا يوجد موظف بهذا البحث" icon="info" />
+            <Empty title={tr('لا يوجد موظف بهذا البحث')} icon="info" />
           ) : status === 'ended' ? (
-            <Empty title="لا يوجد موظفون انتهت خدمتهم" icon="info" />
+            <Empty title={tr('لا يوجد موظفون انتهت خدمتهم')} icon="info" />
           ) : (
-            <Empty title="لم تُضف موظفين بعد" icon="info">
-              {manage ? 'أضف بيانات كل موظف، ثم حدد راتبه من «الأجور والسلف».' : null}
+            <Empty title={tr('لم تُضف موظفين بعد')} icon="info">
+              {manage ? tr('أضف بيانات كل موظف، ثم حدد راتبه من «الأجور والسلف».') : null}
             </Empty>
           )
         ) : (
@@ -96,14 +97,14 @@ export default function EmployeesPage() {
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الرقم</th>
-                  <th>الاسم</th>
-                  <th>المسمى الوظيفي</th>
-                  <th>القسم</th>
-                  {several ? <th>الفرع</th> : null}
-                  <th>الجوال</th>
-                  <th>{status === 'active' ? 'التعيين' : 'آخر يوم عمل'}</th>
-                  <th className="n">رصيد الإجازات</th>
+                  <th>{tr('الرقم')}</th>
+                  <th>{tr('الاسم')}</th>
+                  <th>{tr('المسمى الوظيفي')}</th>
+                  <th>{tr('القسم')}</th>
+                  {several ? <th>{tr('الفرع')}</th> : null}
+                  <th>{tr('الجوال')}</th>
+                  <th>{status === 'active' ? tr('التعيين') : tr('آخر يوم عمل')}</th>
+                  <th className="n">{tr('رصيد الإجازات')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -112,9 +113,11 @@ export default function EmployeesPage() {
                     <td className="t-num">{r.code}</td>
                     <td>
                       <Link href={`/hr/${r.id}`}>{r.nameAr}</Link>{' '}
-                      {r.onLeave ? <span className="t-badge is-info">في إجازة</span> : null}
+                      {r.onLeave ? <span className="t-badge is-info">{tr('في إجازة')}</span> : null}
                       {status === 'active' && r.endDate ? (
-                        <span className="t-badge is-warn">آخر يوم {formatDate(r.endDate)}</span>
+                        <span className="t-badge is-warn">
+                          {tr('آخر يوم {date}', { date: formatDate(r.endDate) })}
+                        </span>
                       ) : null}
                     </td>
                     <td>{r.jobTitle ?? ''}</td>
@@ -133,7 +136,10 @@ export default function EmployeesPage() {
         )}
         {data && data.total > data.rows.length ? (
           <p className="t-panel-f t-muted">
-            يظهر {data.rows.length} من {data.total}. ابحث لترى الباقي.
+            {tr('يظهر {shown} من {total}. ابحث لترى الباقي.', {
+              shown: data.rows.length,
+              total: data.total,
+            })}
           </p>
         ) : null}
       </section>

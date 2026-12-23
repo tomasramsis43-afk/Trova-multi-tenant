@@ -16,6 +16,7 @@ import { Alert, Empty } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { MARKETING_ERRORS } from '../../../lib/messages/marketing';
 import { useSession } from '../../../lib/session';
+import { tr } from '../../../lib/i18n';
 
 export default function MarketingPage() {
   const router = useRouter();
@@ -28,17 +29,17 @@ export default function MarketingPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>الحملات التسويقية</h1>
-          <p className="t-muted">رسائل لعملائك بالبريد أو واتساب.</p>
+          <h1>{tr('الحملات التسويقية')}</h1>
+          <p className="t-muted">{tr('رسائل لعملائك بالبريد أو واتساب.')}</p>
         </div>
         <div className="t-row t-push">
           {manage ? (
             <>
               <Link className="t-btn t-btn-secondary" href="/marketing/optouts">
-                من أوقف الرسائل
+                {tr('من أوقف الرسائل')}
               </Link>
               <button type="button" className="t-btn t-btn-primary" onClick={() => setAdding(true)}>
-                حملة جديدة
+                {tr('حملة جديدة')}
               </button>
             </>
           ) : null}
@@ -50,8 +51,10 @@ export default function MarketingPage() {
       ) : (
         <>
           <p className="t-muted">
-            البريد المتبقي اليوم: {list.data.email.left} من {list.data.email.limit}. ما يزيد يُرسل في
-            اليوم التالي.
+            {tr('البريد المتبقي اليوم: {left} من {limit}. ما يزيد يُرسل في اليوم التالي.', {
+              left: list.data.email.left,
+              limit: list.data.email.limit,
+            })}
           </p>
           <section className="t-panel">
             {list.data.campaigns.length ? (
@@ -59,11 +62,11 @@ export default function MarketingPage() {
                 <table className="t-table">
                   <thead>
                     <tr>
-                      <th>الحملة</th>
-                      <th>القناة</th>
-                      <th>الجمهور</th>
-                      <th>الحالة</th>
-                      <th>أُرسلت</th>
+                      <th>{tr('الحملة')}</th>
+                      <th>{tr('القناة')}</th>
+                      <th>{tr('الجمهور')}</th>
+                      <th>{tr('الحالة')}</th>
+                      <th>{tr('أُرسلت')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -72,11 +75,11 @@ export default function MarketingPage() {
                         <td>
                           <Link href={`/marketing/${c.id}`}>{c.name}</Link>
                         </td>
-                        <td>{CHANNEL_NAME[c.channel]}</td>
+                        <td>{tr(CHANNEL_NAME[c.channel])}</td>
                         <td>{audienceText(c.audience)}</td>
                         <td>
                           <span className={`t-badge ${STATUS[c.status].tone}`}>
-                            {STATUS[c.status].text}
+                            {tr(STATUS[c.status].text)}
                           </span>
                         </td>
                         <td>{c.counts.sent}</td>
@@ -86,8 +89,8 @@ export default function MarketingPage() {
                 </table>
               </div>
             ) : (
-              <Empty title="لا توجد حملات بعد" icon="info">
-                {manage ? 'أنشئ حملة، واختر الجمهور، ثم أرسلها أو حدد لها موعدًا.' : null}
+              <Empty title={tr('لا توجد حملات بعد')} icon="info">
+                {manage ? tr('أنشئ حملة، واختر الجمهور، ثم أرسلها أو حدد لها موعدًا.') : null}
               </Empty>
             )}
           </section>

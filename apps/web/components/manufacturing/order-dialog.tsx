@@ -8,6 +8,7 @@ import { isQty, latin } from '../inventory/common';
 import { DialogButtons, grid, Pending, useLoad } from '../purchases/common';
 import { Dialog, Field, SelectField } from '../ui';
 import { FailureAlert, MFG, useMfgSave, type Options, type OrderDetail } from './data';
+import { tr } from '../../lib/i18n';
 
 /** Plans a production order, or edits a planned one. */
 export function OrderDialog({
@@ -79,14 +80,14 @@ export function OrderDialog({
   return (
     <Dialog
       wide
-      title={order ? 'تعديل أمر الإنتاج' : 'أمر إنتاج جديد'}
+      title={order ? tr('تعديل أمر الإنتاج') : tr('أمر إنتاج جديد')}
       onClose={onClose}
       footer={
         <DialogButtons
           onClose={onClose}
           onSave={() => void submit()}
           disabled={busy || !valid}
-          label={order ? 'حفظ' : 'إنشاء الأمر'}
+          label={order ? tr('حفظ') : tr('إنشاء الأمر')}
         />
       }
     >
@@ -96,14 +97,14 @@ export function OrderDialog({
       ) : (
         <div style={grid}>
           {order ? (
-            <Field label="المنتج" value={order.item.nameAr} readOnly />
+            <Field label={tr('المنتج')} value={order.item.nameAr} readOnly />
           ) : (
             <SelectField
-              label="المنتج"
+              label={tr('المنتج')}
               value={form.itemId}
               onChange={(e) => set({ itemId: e.target.value })}
             >
-              <option value="">اختر منتجًا له وصفة</option>
+              <option value="">{tr('اختر منتجًا له وصفة')}</option>
               {options.data.products.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.sku} {p.nameAr}
@@ -112,19 +113,19 @@ export function OrderDialog({
             </SelectField>
           )}
           <Field
-            label="الكمية المطلوبة"
+            label={tr('الكمية المطلوبة')}
             inputMode="decimal"
             dir="ltr"
             value={form.plannedQty}
-            error={quantity && !isQty(quantity) ? 'كمية غير صحيحة' : null}
+            error={quantity && !isQty(quantity) ? tr('كمية غير صحيحة') : null}
             onChange={(e) => set({ plannedQty: latin(e.target.value) })}
           />
           <SelectField
-            label="مستودع الخامات"
+            label={tr('مستودع الخامات')}
             value={warehouseId}
             onChange={(e) => set({ warehouseId: e.target.value, outputWarehouseId: '' })}
           >
-            <option value="">اختر مستودعًا</option>
+            <option value="">{tr('اختر مستودعًا')}</option>
             {warehouses.map((w) => (
               <option key={w.id} value={w.id}>
                 {w.name}
@@ -132,11 +133,11 @@ export function OrderDialog({
             ))}
           </SelectField>
           <SelectField
-            label="مستودع المنتج التام"
+            label={tr('مستودع المنتج التام')}
             value={form.outputWarehouseId}
             onChange={(e) => set({ outputWarehouseId: e.target.value })}
           >
-            <option value="">نفس مستودع الخامات</option>
+            <option value="">{tr('نفس مستودع الخامات')}</option>
             {outputs.map((w) => (
               <option key={w.id} value={w.id}>
                 {w.name}
@@ -144,13 +145,13 @@ export function OrderDialog({
             ))}
           </SelectField>
           <Field
-            label="التاريخ المخطط"
+            label={tr('التاريخ المخطط')}
             type="date"
             value={form.plannedDate}
             onChange={(e) => set({ plannedDate: e.target.value })}
           />
           <Field
-            label="ملاحظات"
+            label={tr('ملاحظات')}
             maxLength={1000}
             value={form.notes}
             onChange={(e) => set({ notes: e.target.value })}

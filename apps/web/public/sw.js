@@ -31,6 +31,16 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// The English dictionary is loaded on demand, possibly before this worker controlled the
+// page. The page sends the build files it loaded so the till opens in English offline.
+self.addEventListener('message', (event) => {
+  if (event.data?.type !== 'cache-build-files') return;
+  const files = event.data.urls.filter((u) =>
+    u.startsWith(`${self.location.origin}/_next/static/`),
+  );
+  event.waitUntil(Promise.all(files.map((u) => cacheFirst(new Request(u)).catch(() => null))));
+});
+
 async function cacheFirst(request) {
   const hit = await caches.match(request);
   if (hit) return hit;

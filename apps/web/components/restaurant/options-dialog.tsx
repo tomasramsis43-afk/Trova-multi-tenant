@@ -5,11 +5,12 @@ import { useMoney } from '../sales/common';
 import { Alert, Dialog, Field } from '../ui';
 import type { MenuItem, OptionGroup } from './data';
 import { Stepper } from './stepper';
+import { tr } from '../../lib/i18n';
 
 const needs = (g: OptionGroup) => {
-  if (g.minChoices === g.maxChoices) return `اختر ${g.minChoices}`;
-  if (g.minChoices === 0) return `اختياري، حتى ${g.maxChoices}`;
-  return `من ${g.minChoices} إلى ${g.maxChoices}`;
+  if (g.minChoices === g.maxChoices) return tr('اختر {n}', { n: g.minChoices });
+  if (g.minChoices === 0) return tr('اختياري، حتى {max}', { max: g.maxChoices });
+  return tr('من {min} إلى {max}', { min: g.minChoices, max: g.maxChoices });
 };
 
 /** An item with choices: how many, which choices, and a note for the kitchen. */
@@ -54,7 +55,7 @@ export function OptionsDialog({
       footer={
         <>
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-            تراجع
+            {tr('تراجع')}
           </button>
           <button
             type="button"
@@ -69,7 +70,7 @@ export function OptionsDialog({
               )
             }
           >
-            إضافة للطلب
+            {tr('إضافة للطلب')}
           </button>
         </>
       }
@@ -92,7 +93,7 @@ export function OptionsDialog({
               >
                 <span>{o.name}</span>
                 {o.soldOut ? (
-                  <small>خلص</small>
+                  <small>{tr('خلص')}</small>
                 ) : o.itemId && o.unitPrice ? (
                   <small className="t-num">+{money(o.unitPrice)}</small>
                 ) : null}
@@ -103,7 +104,7 @@ export function OptionsDialog({
       ))}
       <Stepper label={item.name} value={qty} min={1} max={999} onChange={setQty} />
       <Field
-        label="ملاحظة للمطبخ (اختياري)"
+        label={tr('ملاحظة للمطبخ (اختياري)')}
         maxLength={200}
         value={note}
         onChange={(e) => setNote(e.target.value)}

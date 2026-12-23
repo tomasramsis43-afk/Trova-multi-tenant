@@ -16,6 +16,7 @@ import { Segments } from '../../../components/sales/common';
 import { Alert, Empty } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { MAINTENANCE_ERRORS } from '../../../lib/messages/maintenance';
+import { tr } from '../../../lib/i18n';
 
 type Tab = '' | 'active' | 'done' | 'cancelled';
 const TABS: [Tab, string][] = [
@@ -54,7 +55,7 @@ export default function MaintenanceOrdersPage() {
   return (
     <>
       <div className="t-ph">
-        <h1>أوامر الصيانة</h1>
+        <h1>{tr('أوامر الصيانة')}</h1>
         {mayReport ? (
           <div className="t-row t-push">
             <button
@@ -62,24 +63,29 @@ export default function MaintenanceOrdersPage() {
               className="t-btn t-btn-primary"
               onClick={() => setReporting(true)}
             >
-              الإبلاغ عن عطل
+              {tr('الإبلاغ عن عطل')}
             </button>
           </div>
         ) : null}
       </div>
       <div className="t-row" style={{ flexWrap: 'wrap' }}>
-        <Segments<Tab> label="الحالة" value={status} onChange={setStatus} options={TABS} />
+        <Segments<Tab>
+          label={tr('الحالة')}
+          value={status}
+          onChange={setStatus}
+          options={TABS.map(([k, text]) => [k, tr(text)])}
+        />
         <label className="t-check">
           <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />
-          المسندة إليّ
+          {tr('المسندة إليّ')}
         </label>
       </div>
       <input
         className="t-input"
         style={{ maxWidth: 360 }}
         type="search"
-        aria-label="بحث"
-        placeholder="بحث بالرقم أو العنوان أو المعدة"
+        aria-label={tr('بحث')}
+        placeholder={tr('بحث بالرقم أو العنوان أو المعدة')}
         maxLength={100}
         value={q}
         onChange={(e) => setQ(e.target.value)}
@@ -92,18 +98,20 @@ export default function MaintenanceOrdersPage() {
           {rows.length ? (
             <OrderList rows={rows} />
           ) : search || mine || status !== 'active' ? (
-            <Empty title="لا توجد أوامر مطابقة" icon="info" />
+            <Empty title={tr('لا توجد أوامر مطابقة')} icon="info" />
           ) : noEquipment ? (
-            <Empty title="ابدأ بأول معدة" icon="info">
-              أمر الصيانة يُسجل على معدة من معدات الشركة.{' '}
+            <Empty title={tr('ابدأ بأول معدة')} icon="info">
+              {tr('أمر الصيانة يُسجل على معدة من معدات الشركة.')}{' '}
               {may('equipment.manage') ? (
-                <Link href="/maintenance/equipment">أضف أول معدة</Link>
+                <Link href="/maintenance/equipment">{tr('أضف أول معدة')}</Link>
               ) : (
-                'اطلب ممن يدير المعدات إضافتها.'
+                tr('اطلب ممن يدير المعدات إضافتها.')
               )}
             </Empty>
           ) : (
-            <Empty title="لا توجد أوامر صيانة نشطة">ستظهر هنا البلاغات والصيانة المستحقة.</Empty>
+            <Empty title={tr('لا توجد أوامر صيانة نشطة')}>
+              {tr('ستظهر هنا البلاغات والصيانة المستحقة.')}
+            </Empty>
           )}
         </section>
       )}

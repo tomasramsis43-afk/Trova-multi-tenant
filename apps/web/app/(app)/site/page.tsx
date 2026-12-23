@@ -21,6 +21,7 @@ import { Alert, Field, Loading } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { can } from '../../../lib/nav';
 import { useSession } from '../../../lib/session';
+import { tr } from '../../../lib/i18n';
 
 const IMAGES = `${SITE}/images`;
 const MAX_SERVICES = 12;
@@ -99,24 +100,24 @@ function toBody(f: Form) {
 }
 
 function problems(f: Form) {
-  const phone = (v: string) => (!v.trim() || PHONE.test(v.trim()) ? null : 'رقم غير صحيح');
+  const phone = (v: string) => (!v.trim() || PHONE.test(v.trim()) ? null : tr('رقم غير صحيح'));
   return {
     slug:
       !f.slug || SITE_SLUG.test(f.slug)
         ? null
-        : 'من 3 إلى 40 حرفًا إنجليزيًا صغيرًا أو رقمًا أو شرطة، ولا يبدأ أو ينتهي بشرطة.',
+        : tr('من 3 إلى 40 حرفًا إنجليزيًا صغيرًا أو رقمًا أو شرطة، ولا يبدأ أو ينتهي بشرطة.'),
     phone: phone(f.phone),
     whatsapp: phone(f.whatsapp),
     mapUrl:
       !f.mapUrl.trim() || httpsOn(f.mapUrl.trim(), MAP_HOSTS)
         ? null
-        : 'رابط https من خرائط جوجل أو آبل أو OpenStreetMap.',
+        : tr('رابط https من خرائط جوجل أو آبل أو OpenStreetMap.'),
     social: Object.fromEntries(
       SOCIAL.map(([k, label, hosts]) => [
         k,
         !f.social[k].trim() || httpsOn(f.social[k].trim(), hosts)
           ? null
-          : `رابط https من ${label}.`,
+          : tr('رابط https من {label}.', { label: tr(label) }),
       ]),
     ) as Record<SocialKey, string | null>,
   };
@@ -129,7 +130,7 @@ export default function SitePage() {
     return loaded.error ? <Alert tone="bad" title={loaded.error} /> : <Loading />;
   }
   if (!loaded.data.site && !can(access, 'website.site.manage')) {
-    return <Alert tone="info" title="لم يُنشأ موقع الشركة بعد." />;
+    return <Alert tone="info" title={tr('لم يُنشأ موقع الشركة بعد.')} />;
   }
   return <Editor initial={loaded.data.site} />;
 }
@@ -170,7 +171,7 @@ function Editor({ initial }: { initial: Site | null }) {
     const click = (e: MouseEvent) => {
       const a = (e.target as Element).closest?.('a[href^="/"]');
       if (!a || a.getAttribute('target') === '_blank') return;
-      if (!window.confirm('توجد تغييرات غير محفوظة. هل تريد المغادرة بدون حفظ؟')) {
+      if (!window.confirm(tr('توجد تغييرات غير محفوظة. هل تريد المغادرة بدون حفظ؟'))) {
         e.preventDefault();
         e.stopPropagation();
       }
@@ -189,7 +190,7 @@ function Editor({ initial }: { initial: Site | null }) {
     await run(async () => {
       await api(SITE, { method: 'PUT', body });
       setSaved({ slug: body.slug, body: JSON.stringify(body) });
-      return 'حُفظ الموقع. قد يحتاج ظهور التغيير للزوار إلى دقيقة.';
+      return tr('حُفظ الموقع. قد يحتاج ظهور التغيير للزوار إلى دقيقة.');
     });
   }
 
@@ -209,8 +210,8 @@ function Editor({ initial }: { initial: Site | null }) {
     <>
       <div className="t-ph">
         <div>
-          <h1>الموقع</h1>
-          <p>موقع تعريفي بشركتك على عنوان عام يراه أي زائر.</p>
+          <h1>{tr('الموقع')}</h1>
+          <p>{tr('موقع تعريفي بشركتك على عنوان عام يراه أي زائر.')}</p>
         </div>
       </div>
       <form className="web-form" onSubmit={save} noValidate>
@@ -226,24 +227,24 @@ function Editor({ initial }: { initial: Site | null }) {
 
           <section className="t-panel" aria-labelledby="site-identity">
             <div className="t-panel-h">
-              <h2 id="site-identity">الهوية</h2>
+              <h2 id="site-identity">{tr('الهوية', undefined, 'brand')}</h2>
             </div>
             <div className="t-panel-b">
               <Field
-                label="اسم الموقع"
+                label={tr('اسم الموقع')}
                 required
                 maxLength={80}
                 value={form.name}
                 onChange={(e) => set({ name: e.target.value })}
               />
               <Field
-                label="سطر تعريفي"
+                label={tr('سطر تعريفي')}
                 maxLength={160}
                 value={form.tagline}
                 onChange={(e) => set({ tagline: e.target.value })}
               />
               <TextArea
-                label="نبذة عن الشركة"
+                label={tr('نبذة عن الشركة')}
                 maxLength={4000}
                 rows={5}
                 value={form.about}
@@ -251,26 +252,26 @@ function Editor({ initial }: { initial: Site | null }) {
               />
               <ImageField
                 endpoint={IMAGES}
-                label="الشعار"
+                label={tr('الشعار')}
                 value={form.logoId}
                 disabled={!manage}
                 onChange={(logoId) => set({ logoId })}
               />
               <ImageField
                 endpoint={IMAGES}
-                label="صورة الغلاف"
+                label={tr('صورة الغلاف')}
                 value={form.coverId}
                 disabled={!manage}
                 onChange={(coverId) => set({ coverId })}
               />
-              <div className="web-swatches" role="group" aria-label="لون الموقع">
+              <div className="web-swatches" role="group" aria-label={tr('لون الموقع')}>
                 {ACCENTS.map(([color, name]) => (
                   <button
                     key={color}
                     type="button"
                     className="web-swatch"
                     style={{ background: color }}
-                    aria-label={name}
+                    aria-label={tr(name)}
                     aria-pressed={form.accent === color}
                     onClick={() => set({ accent: color })}
                   />
@@ -282,7 +283,7 @@ function Editor({ initial }: { initial: Site | null }) {
                     value={form.accent}
                     onChange={(e) => set({ accent: e.target.value.toLowerCase() })}
                   />
-                  <span>لون مخصص</span>
+                  <span>{tr('لون مخصص')}</span>
                 </label>
               </div>
             </div>
@@ -290,21 +291,26 @@ function Editor({ initial }: { initial: Site | null }) {
 
           <section className="t-panel" aria-labelledby="site-services">
             <div className="t-panel-h">
-              <h2 id="site-services">الخدمات</h2>
+              <h2 id="site-services">{tr('الخدمات')}</h2>
             </div>
             <div className="t-panel-b">
               {services.map((s, i) => (
-                <div key={s.key} className="web-card" role="group" aria-label={`خدمة ${i + 1}`}>
+                <div
+                  key={s.key}
+                  className="web-card"
+                  role="group"
+                  aria-label={tr('خدمة {value}', { value: i + 1 })}
+                >
                   <Field
-                    label="اسم الخدمة"
+                    label={tr('اسم الخدمة')}
                     required
                     maxLength={80}
                     value={s.title}
-                    error={s.title.trim() ? null : 'اكتب اسم الخدمة أو احذفها.'}
+                    error={s.title.trim() ? null : tr('اكتب اسم الخدمة أو احذفها.')}
                     onChange={(e) => setService(s.key, { title: e.target.value })}
                   />
                   <TextArea
-                    label="وصف مختصر"
+                    label={tr('وصف مختصر')}
                     maxLength={400}
                     rows={2}
                     value={s.text}
@@ -312,7 +318,7 @@ function Editor({ initial }: { initial: Site | null }) {
                   />
                   <ImageField
                     endpoint={IMAGES}
-                    label="صورة الخدمة"
+                    label={tr('صورة الخدمة')}
                     value={s.imageId}
                     disabled={!manage}
                     onChange={(imageId) => setService(s.key, { imageId })}
@@ -321,7 +327,7 @@ function Editor({ initial }: { initial: Site | null }) {
                     <button
                       type="button"
                       className="t-btn t-btn-ghost t-btn-sm"
-                      aria-label={`تقديم الخدمة ${i + 1}`}
+                      aria-label={tr('تقديم الخدمة {value}', { value: i + 1 })}
                       disabled={i === 0}
                       onClick={() => shift(i, -1)}
                     >
@@ -330,7 +336,7 @@ function Editor({ initial }: { initial: Site | null }) {
                     <button
                       type="button"
                       className="t-btn t-btn-ghost t-btn-sm"
-                      aria-label={`تأخير الخدمة ${i + 1}`}
+                      aria-label={tr('تأخير الخدمة {value}', { value: i + 1 })}
                       disabled={i === services.length - 1}
                       onClick={() => shift(i, 1)}
                     >
@@ -341,7 +347,7 @@ function Editor({ initial }: { initial: Site | null }) {
                       className="t-btn t-btn-danger-quiet t-btn-sm t-push"
                       onClick={() => set({ services: services.filter((x) => x.key !== s.key) })}
                     >
-                      حذف الخدمة {i + 1}
+                      {tr('حذف الخدمة {value}', { value: i + 1 })}
                     </button>
                   </div>
                 </div>
@@ -360,7 +366,7 @@ function Editor({ initial }: { initial: Site | null }) {
                     })
                   }
                 >
-                  إضافة خدمة
+                  {tr('إضافة خدمة')}
                 </button>
               </div>
             </div>
@@ -368,12 +374,12 @@ function Editor({ initial }: { initial: Site | null }) {
 
           <section className="t-panel" aria-labelledby="site-contact">
             <div className="t-panel-h">
-              <h2 id="site-contact">التواصل</h2>
+              <h2 id="site-contact">{tr('التواصل')}</h2>
             </div>
             <div className="t-panel-b">
               <div className="t-grid-2">
                 <Field
-                  label="الهاتف"
+                  label={tr('الهاتف')}
                   type="tel"
                   dir="ltr"
                   maxLength={20}
@@ -382,17 +388,17 @@ function Editor({ initial }: { initial: Site | null }) {
                   onChange={(e) => set({ phone: e.target.value })}
                 />
                 <Field
-                  label="واتساب"
+                  label={tr('واتساب')}
                   type="tel"
                   dir="ltr"
                   maxLength={20}
-                  hint="اكتب الرقم بمفتاح الدولة مثل ‎+966"
+                  hint={tr('اكتب الرقم بمفتاح الدولة مثل ‎+966')}
                   value={form.whatsapp}
                   error={bad.whatsapp}
                   onChange={(e) => set({ whatsapp: e.target.value })}
                 />
                 <Field
-                  label="البريد الإلكتروني"
+                  label={tr('البريد الإلكتروني')}
                   type="email"
                   dir="ltr"
                   maxLength={254}
@@ -400,7 +406,7 @@ function Editor({ initial }: { initial: Site | null }) {
                   onChange={(e) => set({ email: e.target.value })}
                 />
                 <Field
-                  label="رابط الموقع على الخريطة"
+                  label={tr('رابط الموقع على الخريطة')}
                   type="url"
                   dir="ltr"
                   value={form.mapUrl}
@@ -409,13 +415,13 @@ function Editor({ initial }: { initial: Site | null }) {
                 />
               </div>
               <Field
-                label="العنوان"
+                label={tr('العنوان')}
                 maxLength={300}
                 value={form.address}
                 onChange={(e) => set({ address: e.target.value })}
               />
               <TextArea
-                label="ساعات العمل"
+                label={tr('ساعات العمل')}
                 maxLength={300}
                 rows={2}
                 value={form.hours}
@@ -425,7 +431,7 @@ function Editor({ initial }: { initial: Site | null }) {
                 {SOCIAL.map(([key, label]) => (
                   <Field
                     key={key}
-                    label={label}
+                    label={tr(label)}
                     type="url"
                     dir="ltr"
                     placeholder="https://"
@@ -440,16 +446,16 @@ function Editor({ initial }: { initial: Site | null }) {
 
           <section className="t-panel" aria-labelledby="site-options">
             <div className="t-panel-h">
-              <h2 id="site-options">خيارات</h2>
+              <h2 id="site-options">{tr('خيارات')}</h2>
             </div>
             <div className="t-panel-b">
               <Check
-                label="إظهار السجل التجاري والرقم الضريبي"
+                label={tr('إظهار السجل التجاري والرقم الضريبي')}
                 checked={form.showLegal}
                 onChange={(showLegal) => set({ showLegal })}
               />
               <Check
-                label="نموذج «تواصل معنا»"
+                label={tr('نموذج «تواصل معنا»')}
                 checked={form.contactForm}
                 onChange={(contactForm) => set({ contactForm })}
               />
@@ -465,10 +471,14 @@ function Editor({ initial }: { initial: Site | null }) {
               className="t-btn t-btn-primary"
               disabled={busy || !valid || !dirty}
             >
-              حفظ
+              {tr('حفظ')}
             </button>
             <span role="status" className="t-muted">
-              {unsaved ? 'توجد تغييرات غير محفوظة' : dirty ? 'الموقع لم يُحفظ بعد' : 'لا تغييرات'}
+              {unsaved
+                ? tr('توجد تغييرات غير محفوظة')
+                : dirty
+                  ? tr('الموقع لم يُحفظ بعد')
+                  : tr('لا تغييرات')}
             </span>
           </div>
         ) : null}
@@ -525,11 +535,11 @@ function Address({
   return (
     <section className="t-panel" aria-labelledby="site-address">
       <div className="t-panel-h">
-        <h2 id="site-address">عنوان الموقع</h2>
+        <h2 id="site-address">{tr('عنوان الموقع')}</h2>
       </div>
       <div className="t-panel-b">
         <Field
-          label="العنوان (بالإنجليزية)"
+          label={tr('العنوان (بالإنجليزية)')}
           dir="ltr"
           required
           maxLength={40}
@@ -548,7 +558,7 @@ function Address({
             <p className="web-url t-muted">{url}</p>
             <div className="t-row">
               <button type="button" className="t-btn t-btn-secondary" onClick={() => void copy()}>
-                {copied ? 'نُسخ الرابط' : 'نسخ الرابط'}
+                {copied ? tr('نُسخ الرابط') : tr('نسخ الرابط')}
               </button>
               {live && savedSlug === slug ? (
                 <a
@@ -557,14 +567,14 @@ function Address({
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  فتح الموقع
+                  {tr('فتح الموقع')}
                 </a>
               ) : null}
             </div>
           </>
         ) : null}
-        <Check label="الموقع منشور للزوار" checked={published} onChange={onPublished} />
-        {qr ? <img className="web-qr" src={qr} alt="رمز QR لعنوان الموقع" /> : null}
+        <Check label={tr('الموقع منشور للزوار')} checked={published} onChange={onPublished} />
+        {qr ? <img className="web-qr" src={qr} alt={tr('رمز QR لعنوان الموقع')} /> : null}
       </div>
     </section>
   );

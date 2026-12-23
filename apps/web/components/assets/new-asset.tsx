@@ -18,7 +18,7 @@ import {
   useLoad,
 } from '../purchases/common';
 import type { Branch, Category } from './types';
-import { tr } from '../../lib/i18n';
+import { tr, nameOf } from '../../lib/i18n';
 
 export function NewAsset({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const currency = useSession().access.company.baseCurrency;
@@ -128,14 +128,14 @@ export function NewAsset({ onClose, onSaved }: { onClose: () => void; onSaved: (
   return (
     <Dialog
       wide
-      title="أصل جديد"
+      title={tr('أصل جديد')}
       onClose={onClose}
       footer={
         <DialogButtons
           onClose={onClose}
           onSave={save}
           disabled={busy || !valid}
-          label={confirming ? 'تأكيد الشراء والترحيل' : 'حفظ'}
+          label={confirming ? tr('تأكيد الشراء والترحيل') : tr('حفظ')}
         />
       }
     >
@@ -144,11 +144,11 @@ export function NewAsset({ onClose, onSaved }: { onClose: () => void; onSaved: (
         <Pending error={lookups.error} retry={lookups.reload} />
       ) : (
         <>
-          <div className="t-seg" role="group" aria-label="نوع التسجيل">
+          <div className="t-seg" role="group" aria-label={tr('نوع التسجيل')}>
             {(
               [
-                ['acquire', 'شراء جديد'],
-                ['existing', 'أصل قائم'],
+                ['acquire', tr('شراء جديد')],
+                ['existing', tr('أصل قائم')],
               ] as const
             ).map(([value, text]) => (
               <button
@@ -165,56 +165,56 @@ export function NewAsset({ onClose, onSaved }: { onClose: () => void; onSaved: (
             ))}
           </div>
           {lookups.data.categories.length === 0 ? (
-            <Alert tone="warn" title="أنشئ فئة أصول أولًا من صفحة فئات الأصول." />
+            <Alert tone="warn" title={tr('أنشئ فئة أصول أولًا من صفحة فئات الأصول.')} />
           ) : null}
           <div style={grid}>
             <SelectField
-              label="الفئة"
+              label={tr('الفئة')}
               value={f.categoryId}
               onChange={(e) => set({ categoryId: e.target.value })}
             >
-              <option value="">اختر الفئة</option>
+              <option value="">{tr('اختر الفئة')}</option>
               {lookups.data.categories.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.code} {c.nameAr}
+                  {c.code} {nameOf(c)}
                 </option>
               ))}
             </SelectField>
             <SelectField
-              label="الفرع"
+              label={tr('الفرع')}
               value={branch}
               onChange={(e) => set({ branchId: e.target.value })}
             >
-              <option value="">اختر الفرع</option>
+              <option value="">{tr('اختر الفرع')}</option>
               {branches.map((b) => (
                 <option key={b.id} value={b.id}>
-                  {b.nameAr}
+                  {nameOf(b)}
                 </option>
               ))}
             </SelectField>
             <Field
-              label="رمز الأصل"
+              label={tr('رمز الأصل')}
               dir="ltr"
               maxLength={40}
               value={f.code}
               onChange={(e) => set({ code: e.target.value })}
             />
             <Field
-              label="اسم الأصل"
+              label={tr('اسم الأصل')}
               maxLength={200}
               value={f.name}
               onChange={(e) => set({ name: e.target.value })}
             />
             <Field
-              label="تاريخ الاقتناء"
+              label={tr('تاريخ الاقتناء')}
               type="date"
               value={f.acquisitionDate}
               onChange={(e) => set({ acquisitionDate: e.target.value })}
             />
-            {num('التكلفة قبل الضريبة', 'cost')}
-            {num('قيمة الخردة', 'salvage')}
+            {num(tr('التكلفة قبل الضريبة'), 'cost')}
+            {num(tr('قيمة الخردة'), 'salvage')}
             <Field
-              label="العمر بالأشهر (فارغ: عمر الفئة)"
+              label={tr('العمر بالأشهر (فارغ: عمر الفئة)')}
               inputMode="numeric"
               dir="ltr"
               value={f.life}
@@ -223,26 +223,26 @@ export function NewAsset({ onClose, onSaved }: { onClose: () => void; onSaved: (
             {acquire ? (
               <>
                 <SelectField
-                  label="حساب الدفع أو الاستحقاق"
+                  label={tr('حساب الدفع أو الاستحقاق')}
                   value={f.sourceAccountId}
                   onChange={(e) => set({ sourceAccountId: e.target.value })}
                 >
                   <AccountOptions accounts={lookups.data.accounts} />
                 </SelectField>
-                {num('ضريبة القيمة المضافة', 'vat')}
+                {num(tr('ضريبة القيمة المضافة'), 'vat')}
               </>
             ) : (
               <>
-                {num('الإهلاك المتراكم سابقًا', 'accumulated')}
+                {num(tr('الإهلاك المتراكم سابقًا'), 'accumulated')}
                 <Field
-                  label="الأشهر المهلكة سابقًا"
+                  label={tr('الأشهر المهلكة سابقًا')}
                   inputMode="numeric"
                   dir="ltr"
                   value={f.months}
                   onChange={(e) => set({ months: e.target.value })}
                 />
                 <Field
-                  label="بداية الإهلاك"
+                  label={tr('بداية الإهلاك')}
                   type="date"
                   value={f.start}
                   onChange={(e) => set({ start: e.target.value })}
@@ -251,7 +251,7 @@ export function NewAsset({ onClose, onSaved }: { onClose: () => void; onSaved: (
             )}
           </div>
           {cost && !fits ? <Alert tone="warn" title={tr(ASSETS_ERRORS.AMOUNT_INVALID!)} /> : null}
-          {confirming ? <Alert tone="warn" title="سيُرحَّل قيد الشراء فورًا." /> : null}
+          {confirming ? <Alert tone="warn" title={tr('سيُرحَّل قيد الشراء فورًا.')} /> : null}
         </>
       )}
     </Dialog>

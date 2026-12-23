@@ -8,6 +8,7 @@ import { useSession } from '../../lib/session';
 import type { PosDeviceView, PosRefusedSaleView, PosSaleView } from '../../lib/types';
 import { ConfirmDialog, Pending, errorText, money, useLoad } from '../purchases/common';
 import { Alert, Dialog, Empty } from '../ui';
+import { tr } from '../../lib/i18n';
 
 /** The most rows the API gives. */
 const LIMIT = 200;
@@ -19,11 +20,11 @@ const reason = (code: string) => errorText(new ApiError(0, code), POS_ERRORS);
 
 /** The number printed on the receipt. */
 const saleNo = (codes: Codes, deviceId: string, seq: number) =>
-  `${codes.get(deviceId) ?? '؟'}-${seq}`;
+  `${codes.get(deviceId) ?? tr('؟')}-${seq}`;
 
 function Capped({ count }: { count: number }) {
   return count >= LIMIT ? (
-    <div className="t-panel-f t-muted">{`تظهر أحدث ${LIMIT} بيعة فقط.`}</div>
+    <div className="t-panel-f t-muted">{tr('تظهر أحدث {limit} بيعة فقط.', { limit: LIMIT })}</div>
   ) : null;
 }
 
@@ -60,7 +61,7 @@ export function DevicesPanel({
     <section className="t-panel" aria-labelledby="pos-devices">
       <div className="t-panel-h">
         <h2 id="pos-devices" style={{ margin: 0, fontSize: 16 }}>
-          الأجهزة المسجلة
+          {tr('الأجهزة المسجلة')}
         </h2>
       </div>
       {failed ? <Alert tone="bad" title={failed} /> : null}
@@ -68,19 +69,19 @@ export function DevicesPanel({
       {!devices ? (
         <Pending error={error} retry={reload} />
       ) : devices.length === 0 ? (
-        <Empty title="لا توجد أجهزة مسجلة" icon="info">
-          سجّل الجهاز من شاشة الكاشير على الجهاز نفسه.
+        <Empty title={tr('لا توجد أجهزة مسجلة')} icon="info">
+          {tr('سجّل الجهاز من شاشة الكاشير على الجهاز نفسه.')}
         </Empty>
       ) : (
         <div className="t-tablewrap">
           <table className="t-table">
             <thead>
               <tr>
-                <th>الرمز</th>
-                <th>الاسم</th>
-                <th>المستودع</th>
-                <th>تاريخ التسجيل</th>
-                <th>الحالة</th>
+                <th>{tr('الرمز')}</th>
+                <th>{tr('الاسم')}</th>
+                <th>{tr('المستودع')}</th>
+                <th>{tr('تاريخ التسجيل')}</th>
+                <th>{tr('الحالة')}</th>
                 {manage ? <th /> : null}
               </tr>
             </thead>
@@ -93,7 +94,7 @@ export function DevicesPanel({
                   <td className="t-num">{formatDateTime(d.createdAt)}</td>
                   <td>
                     <span className={`t-badge ${d.isActive ? 'is-ok' : 'is-bad'}`}>
-                      {d.isActive ? 'نشط' : 'موقوف'}
+                      {d.isActive ? tr('نشط') : tr('موقوف')}
                     </span>
                     {d.revokedAt ? (
                       <span className="t-sub t-num">{formatDateTime(d.revokedAt)}</span>
@@ -105,10 +106,10 @@ export function DevicesPanel({
                         <button
                           type="button"
                           className="t-btn t-btn-danger-quiet t-btn-sm"
-                          aria-label={`إيقاف الجهاز ${d.code}`}
+                          aria-label={tr('إيقاف الجهاز {code}', { code: d.code })}
                           onClick={() => setRevoking(d)}
                         >
-                          إيقاف
+                          {tr('إيقاف', undefined, 'action')}
                         </button>
                       ) : null}
                     </td>
@@ -121,15 +122,16 @@ export function DevicesPanel({
       )}
       {revoking ? (
         <ConfirmDialog
-          title={`إيقاف ${revoking.name} (${revoking.code})`}
-          confirm="إيقاف الجهاز"
+          title={tr('إيقاف {name} ({code})', { name: revoking.name, code: revoking.code })}
+          confirm={tr('إيقاف الجهاز')}
           danger
           busy={busy}
           onConfirm={() => void revoke(revoking)}
           onClose={() => setRevoking(null)}
         >
-          الإيقاف نهائي، ولن يستطيع الجهاز البيع بعده. المبيعات التي تمت قبل الإيقاف ولم تصل بعد
-          ستنتظر مراجعتك قبل ترحيلها، لذلك زامن الجهاز وأغلق ورديته أولًا إن أمكن.
+          {tr(
+            'الإيقاف نهائي، ولن يستطيع الجهاز البيع بعده. المبيعات التي تمت قبل الإيقاف ولم تصل بعد ستنتظر مراجعتك قبل ترحيلها، لذلك زامن الجهاز وأغلق ورديته أولًا إن أمكن.',
+          )}
         </ConfirmDialog>
       ) : null}
     </section>
@@ -168,17 +170,17 @@ export function SalesPanel({ codes, manage }: { codes: Codes; manage: boolean })
       });
       setNotice(
         res.status === 'posted'
-          ? { tone: 'info', title: `رُحّلت البيعة ${no}.` }
+          ? { tone: 'info', title: tr('رُحّلت البيعة {no}.', { no }) }
           : {
               tone: 'bad',
-              title: `لم تُرحّل البيعة ${no}`,
+              title: tr('لم تُرحّل البيعة {no}', { no }),
               text: reason(res.errorCode ?? 'POST_FAILED'),
             },
       );
     } catch (err) {
       setNotice({
         tone: 'bad',
-        title: `لم تُرحّل البيعة ${no}`,
+        title: tr('لم تُرحّل البيعة {no}', { no }),
         text: errorText(err, POS_ERRORS),
       });
     } finally {
@@ -192,10 +194,10 @@ export function SalesPanel({ codes, manage }: { codes: Codes; manage: boolean })
     <section className="t-panel" aria-labelledby="pos-sales">
       <div className="t-panel-h">
         <h2 id="pos-sales" style={{ margin: 0, fontSize: 16 }}>
-          مبيعات تحتاج مراجعة
+          {tr('مبيعات تحتاج مراجعة')}
         </h2>
         <span className="t-muted" style={{ fontSize: 13 }}>
-          وصلت من الجهاز ولم تدخل الحسابات بعد
+          {tr('وصلت من الجهاز ولم تدخل الحسابات بعد')}
         </span>
       </div>
       {notice ? (
@@ -207,18 +209,18 @@ export function SalesPanel({ codes, manage }: { codes: Codes; manage: boolean })
       {!data ? (
         <Pending error={error} retry={reload} />
       ) : data.sales.length === 0 ? (
-        <Empty title="كل المبيعات رُحّلت" />
+        <Empty title={tr('كل المبيعات رُحّلت')} />
       ) : (
         <div className="t-tablewrap">
           <table className="t-table">
             <thead>
               <tr>
-                <th>البيعة</th>
-                <th>وقت البيع</th>
-                <th className="n">الإجمالي</th>
-                <th>الحالة</th>
-                <th>السبب</th>
-                <th>ملاحظات</th>
+                <th>{tr('البيعة')}</th>
+                <th>{tr('وقت البيع')}</th>
+                <th className="n">{tr('الإجمالي')}</th>
+                <th>{tr('الحالة')}</th>
+                <th>{tr('السبب')}</th>
+                <th>{tr('ملاحظات')}</th>
                 {manage ? <th /> : null}
               </tr>
             </thead>
@@ -227,20 +229,20 @@ export function SalesPanel({ codes, manage }: { codes: Codes; manage: boolean })
                 const no = saleNo(codes, s.deviceId, s.seq);
                 const held = s.status === 'review';
                 const notes = [
-                  ...s.flags.map((f) => POS_FLAG[f] ?? f),
-                  ...(s.late ? ['وصلت متأخرة'] : []),
+                  ...s.flags.map((f) => tr(POS_FLAG[f] ?? f)),
+                  ...(s.late ? [tr('وصلت متأخرة')] : []),
                 ];
                 return (
                   <tr key={s.id}>
                     <td className="t-num" dir="ltr" style={{ textAlign: 'start' }}>
                       {no}
-                      {s.kind === 'return' ? <span className="t-badge">مرتجع</span> : null}
+                      {s.kind === 'return' ? <span className="t-badge">{tr('مرتجع')}</span> : null}
                     </td>
                     <td className="t-num">{formatDateTime(s.soldAt)}</td>
                     <td className="n t-num">{money(s.total, access.company.baseCurrency)}</td>
                     <td>
                       <span className={`t-badge ${held ? 'is-warn' : 'is-bad'}`}>
-                        {held ? 'قيد المراجعة' : 'لم تُرحّل'}
+                        {held ? tr('قيد المراجعة') : tr('لم تُرحّل')}
                       </span>
                     </td>
                     <td>{s.errorCode ? reason(s.errorCode) : ''}</td>
@@ -258,12 +260,12 @@ export function SalesPanel({ codes, manage }: { codes: Codes; manage: boolean })
                         <button
                           type="button"
                           className="t-btn t-btn-secondary t-btn-sm"
-                          aria-label={`${held ? 'اعتماد وترحيل' : 'إعادة ترحيل'} ${no}`}
+                          aria-label={`${held ? tr('اعتماد وترحيل') : tr('إعادة ترحيل')} ${no}`}
                           disabled={busy !== null}
                           aria-busy={busy === s.id}
                           onClick={() => (held ? setApproving(s) : void retry(s))}
                         >
-                          {held ? 'اعتماد وترحيل' : 'إعادة ترحيل'}
+                          {held ? tr('اعتماد وترحيل') : tr('إعادة ترحيل')}
                         </button>
                       </td>
                     ) : null}
@@ -277,15 +279,21 @@ export function SalesPanel({ codes, manage }: { codes: Codes; manage: boolean })
       <Capped count={data?.most ?? 0} />
       {approving ? (
         <ConfirmDialog
-          title={`ترحيل ${approving.kind === 'return' ? 'المرتجع' : 'البيعة'} ${saleNo(codes, approving.deviceId, approving.seq)}`}
-          confirm="اعتماد وترحيل"
+          title={tr(approving.kind === 'return' ? 'ترحيل المرتجع {no}' : 'ترحيل البيعة {no}', {
+            no: saleNo(codes, approving.deviceId, approving.seq),
+          })}
+          confirm={tr('اعتماد وترحيل')}
           busy={busy !== null}
           onConfirm={() => void retry(approving)}
           onClose={() => setApproving(null)}
         >
           {approving.kind === 'return'
-            ? 'وصل هذا المرتجع بعد إيقاف جهازه. تأكد أن البضاعة رجعت وأن المبلغ دُفع للعميل، فالترحيل يصدر إشعارًا دائنًا ويخصم المبلغ المردود ويعيد الكمية للمخزون.'
-            : 'وصلت هذه البيعة بعد إيقاف جهازها. تأكد أنها بيعة حقيقية وأن مبلغها وصل، فالترحيل يصدر فاتورة وسند قبض ويخصم المخزون.'}
+            ? tr(
+                'وصل هذا المرتجع بعد إيقاف جهازه. تأكد أن البضاعة رجعت وأن المبلغ دُفع للعميل، فالترحيل يصدر إشعارًا دائنًا ويخصم المبلغ المردود ويعيد الكمية للمخزون.',
+              )
+            : tr(
+                'وصلت هذه البيعة بعد إيقاف جهازها. تأكد أنها بيعة حقيقية وأن مبلغها وصل، فالترحيل يصدر فاتورة وسند قبض ويخصم المخزون.',
+              )}
         </ConfirmDialog>
       ) : null}
     </section>
@@ -311,28 +319,28 @@ export function ReturnsPanel({ codes }: { codes: Codes }) {
     <section className="t-panel" aria-labelledby="pos-returns">
       <div className="t-panel-h">
         <h2 id="pos-returns" style={{ margin: 0, fontSize: 16 }}>
-          المرتجعات
+          {tr('المرتجعات')}
         </h2>
         <span className="t-muted" style={{ fontSize: 13 }}>
-          مبالغ رُدّت من الكاشير
+          {tr('مبالغ رُدّت من الكاشير')}
         </span>
       </div>
       {error && data ? <Alert tone="bad" title={error} /> : null}
       {!data ? (
         <Pending error={error} retry={reload} />
       ) : data.length === 0 ? (
-        <Empty title="لا توجد مرتجعات" />
+        <Empty title={tr('لا توجد مرتجعات')} />
       ) : (
         <div className="t-tablewrap">
           <table className="t-table">
             <thead>
               <tr>
-                <th>المرتجع</th>
-                <th>من البيعة</th>
-                <th>الوقت</th>
-                <th className="n">المبلغ</th>
-                <th>طريقة الرد</th>
-                <th>الحالة</th>
+                <th>{tr('المرتجع', undefined, 'doc')}</th>
+                <th>{tr('من البيعة')}</th>
+                <th>{tr('الوقت')}</th>
+                <th className="n">{tr('المبلغ')}</th>
+                <th>{tr('طريقة الرد')}</th>
+                <th>{tr('الحالة')}</th>
               </tr>
             </thead>
             <tbody>
@@ -342,14 +350,14 @@ export function ReturnsPanel({ codes }: { codes: Codes }) {
                     {saleNo(codes, r.deviceId, r.seq)}
                   </td>
                   <td className="t-num" dir="ltr" style={{ textAlign: 'start' }}>
-                    {r.original ? saleNo(codes, r.original.deviceId, r.original.seq) : '؟'}
+                    {r.original ? saleNo(codes, r.original.deviceId, r.original.seq) : tr('؟')}
                   </td>
                   <td className="t-num">{formatDateTime(r.soldAt)}</td>
                   <td className="n t-num">{money(r.total, access.company.baseCurrency)}</td>
-                  <td>{Number(r.nonCash) > 0 ? 'غير نقدي' : 'نقدًا'}</td>
+                  <td>{Number(r.nonCash) > 0 ? tr('غير نقدي') : tr('نقدًا')}</td>
                   <td>
                     <span className={`t-badge ${RETURN_STATUS[r.status].tone}`}>
-                      {RETURN_STATUS[r.status].text}
+                      {tr(RETURN_STATUS[r.status].text)}
                     </span>
                   </td>
                 </tr>
@@ -396,27 +404,27 @@ export function RefusedPanel({ codes }: { codes: Codes }) {
     <section className="t-panel" aria-labelledby="pos-refused">
       <div className="t-panel-h">
         <h2 id="pos-refused" style={{ margin: 0, fontSize: 16 }}>
-          المبيعات المرفوضة
+          {tr('المبيعات المرفوضة')}
         </h2>
         <span className="t-muted" style={{ fontSize: 13 }}>
-          محفوظة كما وصلت للمراجعة، ولا يمكن ترحيلها
+          {tr('محفوظة كما وصلت للمراجعة، ولا يمكن ترحيلها')}
         </span>
       </div>
       {error && data ? <Alert tone="bad" title={error} /> : null}
       {!data ? (
         <Pending error={error} retry={reload} />
       ) : data.length === 0 ? (
-        <Empty title="لا توجد مبيعات مرفوضة" />
+        <Empty title={tr('لا توجد مبيعات مرفوضة')} />
       ) : (
         <div className="t-tablewrap">
           <table className="t-table">
             <thead>
               <tr>
-                <th>البيعة</th>
-                <th>وقت الوصول</th>
-                <th>وقت البيع</th>
-                <th className="n">الإجمالي</th>
-                <th>سبب الرفض</th>
+                <th>{tr('البيعة')}</th>
+                <th>{tr('وقت الوصول')}</th>
+                <th>{tr('وقت البيع')}</th>
+                <th className="n">{tr('الإجمالي')}</th>
+                <th>{tr('سبب الرفض')}</th>
                 <th />
               </tr>
             </thead>
@@ -427,9 +435,9 @@ export function RefusedPanel({ codes }: { codes: Codes }) {
                   <tr key={r.id}>
                     <td className="t-num" dir="ltr" style={{ textAlign: 'start' }}>
                       {p.seq === undefined
-                        ? (codes.get(r.deviceId) ?? '؟')
+                        ? (codes.get(r.deviceId) ?? tr('؟'))
                         : saleNo(codes, r.deviceId, p.seq)}
-                      {p.isReturn ? <span className="t-badge">مرتجع</span> : null}
+                      {p.isReturn ? <span className="t-badge">{tr('مرتجع')}</span> : null}
                     </td>
                     <td className="t-num">{formatDateTime(r.createdAt)}</td>
                     <td className="t-num">{formatDateTime(p.soldAt)}</td>
@@ -443,7 +451,7 @@ export function RefusedPanel({ codes }: { codes: Codes }) {
                         className="t-btn t-btn-ghost t-btn-sm"
                         onClick={() => setDetail(r)}
                       >
-                        التفاصيل
+                        {tr('التفاصيل')}
                       </button>
                     </td>
                   </tr>
@@ -457,11 +465,11 @@ export function RefusedPanel({ codes }: { codes: Codes }) {
       {detail ? (
         <Dialog
           wide
-          title="البيعة كما أرسلها الجهاز"
+          title={tr('البيعة كما أرسلها الجهاز')}
           onClose={() => setDetail(null)}
           footer={
             <button type="button" className="t-btn t-btn-secondary" onClick={() => setDetail(null)}>
-              إغلاق
+              {tr('إغلاق')}
             </button>
           }
         >

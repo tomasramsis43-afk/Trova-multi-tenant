@@ -17,6 +17,7 @@ import {
   type Task,
   type TaskStatus,
 } from './data';
+import { tr } from '../../lib/i18n';
 
 /**
  * A task: everything with the right to manage tasks, only the status of one's own without
@@ -99,7 +100,7 @@ export function TaskDialog({
   return (
     <Dialog
       wide
-      title={task ? 'المهمة' : 'مهمة جديدة'}
+      title={task ? tr('المهمة') : tr('مهمة جديدة')}
       onClose={onClose}
       footer={
         <>
@@ -110,16 +111,16 @@ export function TaskDialog({
               disabled={busy}
               onClick={() => (asking ? void remove() : setAsking(true))}
             >
-              {asking ? 'تأكيد حذف المهمة' : 'حذف'}
+              {asking ? tr('تأكيد حذف المهمة') : tr('حذف')}
             </button>
           ) : null}
           {task && onLogTime ? (
             <button type="button" className="t-btn t-btn-secondary" onClick={onLogTime}>
-              سجّل وقتًا
+              {tr('سجّل وقتًا')}
             </button>
           ) : null}
           <button type="button" className="t-btn t-btn-ghost t-push" onClick={onClose}>
-            {mayMove ? 'إلغاء' : 'إغلاق'}
+            {mayMove ? tr('إلغاء') : tr('إغلاق')}
           </button>
           {mayMove ? (
             <button
@@ -128,7 +129,7 @@ export function TaskDialog({
               className="t-btn t-btn-primary"
               disabled={busy || !valid}
             >
-              حفظ
+              {tr('حفظ')}
             </button>
           ) : null}
         </>
@@ -137,7 +138,7 @@ export function TaskDialog({
       <Messages error={error} />
       <form id="task-form" onSubmit={save} style={{ display: 'grid', gap: 12 }}>
         <Field
-          label="عنوان المهمة"
+          label={tr('عنوان المهمة')}
           maxLength={200}
           required
           disabled={!manage}
@@ -146,7 +147,7 @@ export function TaskDialog({
         />
         <div className="t-field">
           <label className="t-label" htmlFor={descriptionId}>
-            الوصف
+            {tr('الوصف')}
           </label>
           <textarea
             id={descriptionId}
@@ -159,24 +160,24 @@ export function TaskDialog({
         </div>
         <div style={fieldGrid}>
           <SelectField
-            label="الحالة"
+            label={tr('الحالة')}
             value={form.status}
             disabled={!mayMove}
             onChange={(e) => set({ status: e.target.value as TaskStatus })}
           >
             {Object.entries(TASK_STATUS).map(([k, v]) => (
               <option key={k} value={k}>
-                {v}
+                {tr(v)}
               </option>
             ))}
           </SelectField>
           <SelectField
-            label="المكلَّف"
+            label={tr('المكلَّف')}
             value={form.assigneeId}
             disabled={!manage}
             onChange={(e) => set({ assigneeId: e.target.value })}
           >
-            <option value="">بدون مكلَّف</option>
+            <option value="">{tr('بدون مكلَّف')}</option>
             {form.assigneeId && !people.some((p) => p.userId === form.assigneeId) ? (
               <option value={form.assigneeId}>{personName(form.assigneeId)}</option>
             ) : null}
@@ -187,29 +188,29 @@ export function TaskDialog({
             ))}
           </SelectField>
           <Field
-            label="تاريخ التسليم"
+            label={tr('تاريخ التسليم')}
             type="date"
             disabled={!manage}
             value={form.dueDate}
             onChange={(e) => set({ dueDate: e.target.value })}
           />
           <Field
-            label="الساعات المقدرة"
+            label={tr('الساعات المقدرة')}
             dir="ltr"
             placeholder="2:00"
             maxLength={7}
             disabled={!manage}
             value={form.estimate}
-            error={estimateOk ? null : 'وقت غير صحيح'}
+            error={estimateOk ? null : tr('وقت غير صحيح')}
             onChange={(e) => set({ estimate: e.target.value })}
           />
           <SelectField
-            label="المرحلة"
+            label={tr('المرحلة', undefined, 'project')}
             value={form.milestoneId}
             disabled={!manage}
             onChange={(e) => set({ milestoneId: e.target.value })}
           >
-            <option value="">بدون مرحلة</option>
+            <option value="">{tr('بدون مرحلة')}</option>
             {milestones.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
@@ -224,7 +225,7 @@ export function TaskDialog({
             disabled={!manage}
             onChange={(e) => set({ highPriority: e.target.checked })}
           />
-          أولوية عالية
+          {tr('أولوية عالية')}
         </label>
       </form>
     </Dialog>

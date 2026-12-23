@@ -17,6 +17,7 @@ import {
   type Plan,
 } from './data';
 import { UNIT_NAME, type Unit } from './format';
+import { tr } from '../../lib/i18n';
 
 const whole = (v: string, min: number, max: number) =>
   /^\d{1,3}$/.test(v) && Number(v) >= min && Number(v) <= max;
@@ -87,7 +88,7 @@ export function PlanDialog({
   return (
     <Dialog
       wide
-      title={plan ? 'تعديل خطة الصيانة' : 'خطة صيانة دورية'}
+      title={plan ? tr('تعديل خطة الصيانة') : tr('خطة صيانة دورية')}
       onClose={onClose}
       footer={
         <DialogButtons onClose={onClose} disabled={busy || !valid} onSave={() => void submit()} />
@@ -100,11 +101,11 @@ export function PlanDialog({
         <div style={grid}>
           {plan || equipmentId ? null : (
             <SelectField
-              label="المعدة"
+              label={tr('المعدة')}
               value={form.equipmentId}
               onChange={(e) => set({ equipmentId: e.target.value })}
             >
-              <option value="">اختر المعدة</option>
+              <option value="">{tr('اختر المعدة')}</option>
               {options.data.equipment.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.code} {e.name}
@@ -113,47 +114,47 @@ export function PlanDialog({
             </SelectField>
           )}
           <Field
-            label="اسم الصيانة"
+            label={tr('اسم الصيانة')}
             maxLength={200}
             value={form.title}
             onChange={(e) => set({ title: e.target.value })}
           />
           <Field
-            label="تتكرر كل"
+            label={tr('تتكرر كل')}
             inputMode="numeric"
             dir="ltr"
             value={form.every}
-            error={whole(form.every, 1, 999) ? null : 'من 1 إلى 999'}
+            error={whole(form.every, 1, 999) ? null : tr('من 1 إلى 999')}
             onChange={(e) => set({ every: latin(e.target.value) })}
           />
           <SelectField
-            label="وحدة التكرار"
+            label={tr('وحدة التكرار')}
             value={form.unit}
             onChange={(e) => set({ unit: e.target.value as Unit })}
           >
             {Object.entries(UNIT_NAME).map(([key, name]) => (
               <option key={key} value={key}>
-                {name}
+                {tr(name)}
               </option>
             ))}
           </SelectField>
           <Field
-            label={plan ? 'تاريخ البداية' : 'تاريخ أول استحقاق'}
-            hint={plan ? 'تغييره يجعله الموعد القادم' : undefined}
+            label={plan ? tr('تاريخ البداية') : tr('تاريخ أول استحقاق')}
+            hint={plan ? tr('تغييره يجعله الموعد القادم') : undefined}
             type="date"
             value={form.startsOn}
             onChange={(e) => set({ startsOn: e.target.value })}
           />
           <Field
-            label="إنشاء الأمر قبل الموعد بعدد أيام"
+            label={tr('إنشاء الأمر قبل الموعد بعدد أيام')}
             inputMode="numeric"
             dir="ltr"
             value={form.leadDays}
-            error={whole(form.leadDays, 0, 90) ? null : 'من 0 إلى 90'}
+            error={whole(form.leadDays, 0, 90) ? null : tr('من 0 إلى 90')}
             onChange={(e) => set({ leadDays: latin(e.target.value) })}
           />
           <SelectField
-            label="المسؤول عن التنفيذ"
+            label={tr('المسؤول عن التنفيذ')}
             value={form.assigneeId}
             onChange={(e) => set({ assigneeId: e.target.value })}
           >
@@ -165,10 +166,10 @@ export function PlanDialog({
               checked={form.fromCompletion}
               onChange={(e) => set({ fromCompletion: e.target.checked })}
             />
-            يُحسب الموعد التالي من تاريخ التنفيذ الفعلي
+            {tr('يُحسب الموعد التالي من تاريخ التنفيذ الفعلي')}
           </label>
           <TextArea
-            label="تعليمات التنفيذ (اختياري)"
+            label={tr('تعليمات التنفيذ (اختياري)')}
             value={form.instructions}
             onChange={(e) => set({ instructions: e.target.value })}
           />

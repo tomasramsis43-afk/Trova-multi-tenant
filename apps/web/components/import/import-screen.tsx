@@ -166,10 +166,10 @@ export function ImportScreen({ initial }: { initial: string | null }) {
     return (
       <>
         <div className="t-ph">
-          <h1>استيراد البيانات</h1>
+          <h1>{tr('استيراد البيانات')}</h1>
         </div>
-        <Empty title="لا توجد بيانات تقدر تستوردها" icon="info">
-          الاستيراد يحتاج صلاحية إضافة نفس البيانات. اطلبها من مدير الشركة.
+        <Empty title={tr('لا توجد بيانات تقدر تستوردها')} icon="info">
+          {tr('الاستيراد يحتاج صلاحية إضافة نفس البيانات. اطلبها من مدير الشركة.')}
         </Empty>
       </>
     );
@@ -229,15 +229,18 @@ export function ImportScreen({ initial }: { initial: string | null }) {
     }
   }
 
-  const labelOf = (key: string | null) => type.fields.find((f) => f.key === key)?.label ?? '';
+  const labelOf = (key: string | null) => {
+    const field = type.fields.find((f) => f.key === key);
+    return field ? tr(field.label) : '';
+  };
   const rowOf = new Map(mapped.map((r) => [r.row, r.values]));
 
   return (
     <>
       <div className="t-ph">
         <div>
-          <h1>استيراد البيانات</h1>
-          <p className="t-muted">من Excel أو CSV، أو من ملفات التصدير من برنامجك السابق.</p>
+          <h1>{tr('استيراد البيانات')}</h1>
+          <p className="t-muted">{tr('من Excel أو CSV، أو من ملفات التصدير من برنامجك السابق.')}</p>
         </div>
       </div>
 
@@ -246,12 +249,12 @@ export function ImportScreen({ initial }: { initial: string | null }) {
 
       <section className="t-panel">
         <div className="t-panel-h">
-          <h2>1. نوع البيانات والملف</h2>
+          <h2>{tr('1. نوع البيانات والملف')}</h2>
         </div>
         <div className="t-panel-b" style={{ display: 'grid', gap: 14 }}>
           <div style={grid}>
             <SelectField
-              label="نوع البيانات"
+              label={tr('نوع البيانات')}
               value={type.kind}
               disabled={!!busy}
               onChange={(e) => {
@@ -262,13 +265,13 @@ export function ImportScreen({ initial }: { initial: string | null }) {
             >
               {types.map((t) => (
                 <option key={t.kind} value={t.kind}>
-                  {t.title}
+                  {tr(t.title)}
                 </option>
               ))}
             </SelectField>
             <div className="t-field">
               <label className="t-label" htmlFor={pickerId}>
-                الملف
+                {tr('الملف')}
               </label>
               <input
                 ref={picker}
@@ -290,13 +293,13 @@ export function ImportScreen({ initial }: { initial: string | null }) {
               />
               <span className="t-hint">
                 {file
-                  ? `${file.name}، ${mapped.length} صفًا`
-                  : `‎.xlsx أو ‎.csv، بحد أقصى ${type.maxRows} صف`}
+                  ? tr('{name}، {count} صفًا', { name: file.name, count: mapped.length })
+                  : tr('‎.xlsx أو ‎.csv، بحد أقصى {maxRows} صف', { maxRows: type.maxRows })}
               </span>
             </div>
           </div>
           <p className="t-muted" style={{ margin: 0 }}>
-            {type.about}
+            {tr(type.about)}
           </p>
           <div className="t-row" style={{ flexWrap: 'wrap' }}>
             <button
@@ -304,11 +307,12 @@ export function ImportScreen({ initial }: { initial: string | null }) {
               className="t-btn t-btn-secondary"
               onClick={() => saveXlsx(`trova-${type.kind}.xlsx`, type.title, templateRows(type))}
             >
-              تحميل القالب
+              {tr('تحميل القالب')}
             </button>
             <span className="t-hint">
-              القالب فيه صف مثال، احذفه قبل الرفع. ابدأ بالحسابات ثم العملاء والموردين والأصناف
-              والأصول، ثم الأرصدة.
+              {tr(
+                'القالب فيه صف مثال، احذفه قبل الرفع. ابدأ بالحسابات ثم العملاء والموردين والأصناف والأصول، ثم الأرصدة.',
+              )}
             </span>
           </div>
         </div>
@@ -317,13 +321,13 @@ export function ImportScreen({ initial }: { initial: string | null }) {
       {file ? (
         <section className="t-panel">
           <div className="t-panel-h">
-            <h2>2. ربط الأعمدة</h2>
+            <h2>{tr('2. ربط الأعمدة')}</h2>
           </div>
           <div className="t-panel-b" style={{ display: 'grid', gap: 14 }}>
             <div style={grid}>
               {file.table.sheets.length > 1 ? (
                 <SelectField
-                  label="الورقة"
+                  label={tr('الورقة')}
                   value={file.sheet}
                   disabled={!!busy}
                   onChange={(e) => {
@@ -340,7 +344,7 @@ export function ImportScreen({ initial }: { initial: string | null }) {
               ) : null}
               {file.rows.length > 0 ? (
                 <SelectField
-                  label="صف العناوين"
+                  label={tr('صف العناوين')}
                   value={file.header}
                   disabled={!!busy}
                   onChange={(e) => {
@@ -350,7 +354,7 @@ export function ImportScreen({ initial }: { initial: string | null }) {
                 >
                   {file.rows.slice(0, 15).map((r, i) => (
                     <option key={r.n} value={i}>
-                      {`${r.n}: ${r.cells.filter((c) => c.trim()).join('، ')}`.slice(0, 80)}
+                      {`${r.n}: ${r.cells.filter((c) => c.trim()).join(tr('، '))}`.slice(0, 80)}
                     </option>
                   ))}
                 </SelectField>
@@ -378,27 +382,35 @@ export function ImportScreen({ initial }: { initial: string | null }) {
               ))}
             </div>
             {blocking.length > 0 ? (
-              <Alert tone="warn" title={`اختر عمود: ${blocking.map((f) => f.label).join('، ')}`} />
+              <Alert
+                tone="warn"
+                title={tr('اختر عمود: {value}', {
+                  value: blocking.map((f) => tr(f.label)).join(tr('، ')),
+                })}
+              />
             ) : mapped.length === 0 ? (
-              <Alert tone="warn" title="لا توجد صفوف تحت صف العناوين." />
+              <Alert tone="warn" title={tr('لا توجد صفوف تحت صف العناوين.')} />
             ) : tooMany ? (
               <Alert
                 tone="warn"
-                title={`الملف فيه ${mapped.length} صف، والحد الأقصى ${type.maxRows}. قسّمه إلى أكثر من ملف.`}
+                title={tr('الملف فيه {count} صف، والحد الأقصى {maxRows}. قسّمه إلى أكثر من ملف.', {
+                  count: mapped.length,
+                  maxRows: type.maxRows,
+                })}
               />
             ) : null}
 
             {dated ? (
               <div style={grid}>
                 <Field
-                  label={opening ? 'تاريخ الرصيد' : 'تاريخ بدء العمل'}
+                  label={opening ? tr('تاريخ الرصيد') : tr('تاريخ بدء العمل')}
                   type="date"
                   value={date}
                   disabled={!!busy}
                   hint={
                     opening
-                      ? 'أول يوم تبدأ فيه العمل على البرنامج.'
-                      : 'أول يوم على البرنامج. الإهلاك يكمل من شهره.'
+                      ? tr('أول يوم تبدأ فيه العمل على البرنامج.')
+                      : tr('أول يوم على البرنامج. الإهلاك يكمل من شهره.')
                   }
                   onChange={(e) => {
                     changed();
@@ -407,7 +419,7 @@ export function ImportScreen({ initial }: { initial: string | null }) {
                 />
                 {opening ? (
                   <SelectField
-                    label="الحساب المقابل"
+                    label={tr('الحساب المقابل')}
                     value={offset}
                     disabled={!!busy}
                     onChange={(e) => {
@@ -418,8 +430,8 @@ export function ImportScreen({ initial }: { initial: string | null }) {
                   >
                     <option value="">
                       {type.kind === 'opening-stock'
-                        ? 'اختر حساب حقوق ملكية'
-                        : 'بدون (الأرصدة متوازنة)'}
+                        ? tr('اختر حساب حقوق ملكية')
+                        : tr('بدون (الأرصدة متوازنة)')}
                     </option>
                     {(accounts ?? []).map((a) => (
                       <option key={a.id} value={a.id}>
@@ -441,7 +453,7 @@ export function ImportScreen({ initial }: { initial: string | null }) {
                     setSkipExisting(e.target.checked);
                   }}
                 />
-                تخطّي الموجود في البرنامج من قبل، بدون تعديله
+                {tr('تخطّي الموجود في البرنامج من قبل، بدون تعديله')}
               </label>
             )}
           </div>
@@ -454,9 +466,9 @@ export function ImportScreen({ initial }: { initial: string | null }) {
               onClick={() => void send(type, true)}
             >
               {busy === 'check' ? <span className="t-spin" aria-hidden="true" /> : null}
-              فحص الملف
+              {tr('فحص الملف')}
             </button>
-            <span className="t-hint">الفحص لا يحفظ شيئًا.</span>
+            <span className="t-hint">{tr('الفحص لا يحفظ شيئًا.')}</span>
           </div>
         </section>
       ) : null}
@@ -464,35 +476,38 @@ export function ImportScreen({ initial }: { initial: string | null }) {
       {file && check ? (
         <section className="t-panel" aria-live="polite">
           <div className="t-panel-h">
-            <h2>3. نتيجة الفحص</h2>
+            <h2>{tr('3. نتيجة الفحص')}</h2>
           </div>
           <div className="t-stats">
-            <Stat label="جاهز للاستيراد" value={String(check.ready)} />
-            <Stat label="سيُتخطّى" value={String(check.skipped)} />
-            <Stat label="أخطاء" value={String(check.errorCount)} />
+            <Stat label={tr('جاهز للاستيراد')} value={String(check.ready)} />
+            <Stat label={tr('سيُتخطّى')} value={String(check.skipped)} />
+            <Stat label={tr('أخطاء')} value={String(check.errorCount)} />
             {check.totals?.value ? (
-              <Stat label="قيمة المخزون" value={money(check.totals.value)} />
+              <Stat label={tr('قيمة المخزون')} value={money(check.totals.value)} />
             ) : null}
             {check.totals?.cost ? (
               <>
-                <Stat label="مجموع التكلفة" value={money(check.totals.cost)} />
-                <Stat label="مجموع مجمع الإهلاك" value={money(check.totals.accumulated!)} />
+                <Stat label={tr('مجموع التكلفة')} value={money(check.totals.cost)} />
+                <Stat label={tr('مجموع مجمع الإهلاك')} value={money(check.totals.accumulated!)} />
               </>
             ) : null}
             {check.totals?.debit ? (
               <>
-                <Stat label="مجموع المدين" value={money(check.totals.debit)} />
-                <Stat label="مجموع الدائن" value={money(check.totals.credit!)} />
-                <Stat label="الفرق" value={money(check.totals.difference!)} />
+                <Stat label={tr('مجموع المدين')} value={money(check.totals.debit)} />
+                <Stat label={tr('مجموع الدائن')} value={money(check.totals.credit!)} />
+                <Stat label={tr('الفرق')} value={money(check.totals.difference!)} />
               </>
             ) : null}
           </div>
           {check.errorCount > 0 ? (
             <>
               <div className="t-panel-b">
-                <Alert tone="bad" title="صحّح هذه الصفوف في ملفك ثم ارفعه من جديد.">
+                <Alert tone="bad" title={tr('صحّح هذه الصفوف في ملفك ثم ارفعه من جديد.')}>
                   {check.errorCount > check.errors.length
-                    ? `هذه أول ${check.errors.length} من ${check.errorCount} خطأ.`
+                    ? tr('هذه أول {count} من {errorCount} خطأ.', {
+                        count: check.errors.length,
+                        errorCount: check.errorCount,
+                      })
                     : null}
                 </Alert>
               </div>
@@ -500,10 +515,10 @@ export function ImportScreen({ initial }: { initial: string | null }) {
                 <table className="t-table">
                   <thead>
                     <tr>
-                      <th className="n">الصف</th>
-                      <th>العمود</th>
-                      <th>القيمة</th>
-                      <th>الخطأ</th>
+                      <th className="n">{tr('الصف')}</th>
+                      <th>{tr('العمود')}</th>
+                      <th>{tr('القيمة')}</th>
+                      <th>{tr('الخطأ')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -525,8 +540,8 @@ export function ImportScreen({ initial }: { initial: string | null }) {
             <>
               {needsOffset && !offset ? (
                 <div className="t-panel-b">
-                  <Alert tone="warn" title="المدين لا يساوي الدائن.">
-                    اختر الحساب المقابل ليُسجَّل عليه الفرق، أو صحّح الملف.
+                  <Alert tone="warn" title={tr('المدين لا يساوي الدائن.')}>
+                    {tr('اختر الحساب المقابل ليُسجَّل عليه الفرق، أو صحّح الملف.')}
                   </Alert>
                 </div>
               ) : null}
@@ -539,10 +554,10 @@ export function ImportScreen({ initial }: { initial: string | null }) {
                   onClick={() => void send(type, false)}
                 >
                   {busy === 'write' ? <span className="t-spin" aria-hidden="true" /> : null}
-                  {opening ? 'حفظ كمسودة' : `استيراد ${check.ready} صف`}
+                  {opening ? tr('حفظ كمسودة') : tr('استيراد {ready} صف', { ready: check.ready })}
                 </button>
                 {check.ready === 0 ? (
-                  <span className="t-hint">لا توجد صفوف جديدة لإضافتها.</span>
+                  <span className="t-hint">{tr('لا توجد صفوف جديدة لإضافتها.')}</span>
                 ) : null}
               </div>
             </>
@@ -571,26 +586,26 @@ function ColumnSelect({
   return (
     <div>
       <SelectField
-        label={field.required ? `${field.label} *` : field.label}
+        label={field.required ? `${tr(field.label)} *` : tr(field.label)}
         value={value ?? ''}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}
       >
-        <option value="">غير موجود في الملف</option>
+        <option value="">{tr('غير موجود في الملف')}</option>
         {headings.map((h, i) => (
           <option key={i} value={i}>
-            {h.trim() || `عمود ${i + 1}`}
+            {h.trim() || tr('عمود {value}', { value: i + 1 })}
           </option>
         ))}
       </SelectField>
       <span className="t-hint">
         {sample ? (
           <>
-            مثال من الملف: <bdi>{sample.slice(0, 40)}</bdi>
+            {tr('مثال من الملف:')} <bdi>{sample.slice(0, 40)}</bdi>
           </>
-        ) : (
-          field.hint
-        )}
+        ) : field.hint ? (
+          tr(field.hint)
+        ) : undefined}
       </span>
     </div>
   );
@@ -606,21 +621,33 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 function Done({ type, result }: { type: ImportType; result: ImportResult }) {
-  const skipped = result.skipped ? ` وتم تخطّي ${result.skipped}.` : '';
+  const skipped = result.skipped ? tr(' وتم تخطّي {skipped}.', { skipped: result.skipped }) : '';
   if (!type.opening) {
     return (
-      <Alert tone="info" title={`تم استيراد ${result.ready} من ${type.title}.${skipped}`}>
-        <Link href={type.href}>عرض {type.title}</Link>
+      <Alert
+        tone="info"
+        title={tr('تم استيراد {ready} من {title}.{skipped}', {
+          ready: result.ready,
+          title: tr(type.title),
+          skipped,
+        })}
+      >
+        <Link href={type.href}>{tr('عرض {title}', { title: tr(type.title) })}</Link>
       </Alert>
     );
   }
   return (
-    <Alert tone="info" title={`حُفظ ${result.ready} رصيدًا كمسودة.${skipped}`}>
-      راجعها ثم رحّلها، فالأرصدة لا تظهر في التقارير قبل الترحيل.{' '}
+    <Alert
+      tone="info"
+      title={tr('حُفظ {ready} رصيدًا كمسودة.{skipped}', { ready: result.ready, skipped })}
+    >
+      {tr('راجعها ثم رحّلها، فالأرصدة لا تظهر في التقارير قبل الترحيل.')}{' '}
       {result.documents.map((id, i) => (
         <span key={id}>
           <Link href={`${type.href}/${id}`}>
-            {result.documents.length > 1 ? `المسودة ${i + 1}` : 'فتح المسودة'}
+            {result.documents.length > 1
+              ? tr('المسودة {value}', { value: i + 1 })
+              : tr('فتح المسودة')}
           </Link>{' '}
         </span>
       ))}

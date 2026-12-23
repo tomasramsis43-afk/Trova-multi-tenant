@@ -28,6 +28,7 @@ import {
   agrees,
   orderCart,
   orderTitle,
+  orderTitleText,
   type OrderLink,
   type TillOrder,
 } from '../../lib/pos/orders';
@@ -44,6 +45,7 @@ import { OrdersDialog } from './orders-dialog';
 import { PayDialog, type Paid } from './pay-dialog';
 import { Receipt } from './receipt';
 import { ReturnDialog } from './return-dialog';
+import { tr, trx } from '../../lib/i18n';
 
 const SYNC_EVERY_MS = 60_000;
 /** Receipts offered for printing again. */
@@ -220,7 +222,7 @@ export function Cashier({
   /** A linked cart is signed only as the order's lines bill it, and only when the server takes it. */
   const badLink = order !== null && (!restaurant || !agrees(cart, order));
   const canPay = priced !== null && discountOk && canSign && !short && !badLink;
-  const LOCKED = 'الأصناف مقفلة أثناء دفع طلب. ألغِ ربط الطلب لتبدأ بيعًا آخر.';
+  const LOCKED = tr('الأصناف مقفلة أثناء دفع طلب. ألغِ ربط الطلب لتبدأ بيعًا آخر.');
 
   function setQty(line: CartItem, qty: number) {
     if (order) return;
@@ -241,7 +243,7 @@ export function Cashier({
     if (same) return setQty(same, same.qty + 1);
     // The server takes at most this many lines in one sale.
     if (cart.length >= MAX_LINES) {
-      return setMessage(`الحد الأقصى ${MAX_LINES} سطر في الفاتورة الواحدة.`);
+      return setMessage(tr('الحد الأقصى {max} سطر في الفاتورة الواحدة.', { max: MAX_LINES }));
     }
     setCart((c) => [...c, line]);
   }
@@ -264,8 +266,8 @@ export function Cashier({
   }
   function addSerial(item: CatalogItem, code: string) {
     const lot = lotsLeft(item, sales, catalogSince, cart).find((l) => l.code === code);
-    if (!lot) return setMessage(`الرقم التسلسلي ${code} في السلة أو تم بيعه.`);
-    if (isExpired(lot)) return setMessage(`انتهت صلاحية ${code}، ولا يمكن بيعه.`);
+    if (!lot) return setMessage(tr('الرقم التسلسلي {code} في السلة أو تم بيعه.', { code }));
+    if (isExpired(lot)) return setMessage(tr('انتهت صلاحية {code}، ولا يمكن بيعه.', { code }));
     addLine(item, code);
   }
   function onSearchEnter() {
@@ -277,7 +279,7 @@ export function Cashier({
       return setQuery('');
     }
     const item = byCode ?? (list.length === 1 ? list[0]! : null);
-    if (!item) return setMessage('لا يوجد صنف بهذا الاسم أو الباركود.');
+    if (!item) return setMessage(tr('لا يوجد صنف بهذا الاسم أو الباركود.'));
     addItem(item);
     setQuery('');
   }
@@ -327,11 +329,14 @@ export function Cashier({
     }
     if (!made.ok) {
       if (made.reason === 'missing') {
-        return `لا يمكن بيع هذه الأصناف من الكاشير: ${made.names.join('، ')}. تأكد أن لها سعر بيع ورمز ضريبة وأنها غير متتبعة.`;
+        return tr(
+          'لا يمكن بيع هذه الأصناف من الكاشير: {names}. تأكد أن لها سعر بيع ورمز ضريبة وأنها غير متتبعة.',
+          { names: made.names.join(tr('، ')) },
+        );
       }
       return made.reason === 'empty'
-        ? 'اختر صنفًا واحدًا على الأقل.'
-        : 'الأصناف كثيرة على فاتورة واحدة. ادفع الطلب على دفعتين.';
+        ? tr('اختر صنفًا واحدًا على الأقل.')
+        : tr('الأصناف كثيرة على فاتورة واحدة. ادفع الطلب على دفعتين.');
     }
     // An ordinary sale on screen is put aside, not lost. A linked one is simply replaced.
     if (cart.length > 0 && !order) await saveHeld([...held, onScreen()]);
@@ -346,15 +351,15 @@ export function Cashier({
   useEffect(() => {
     if (!openOrder) return;
     if (restaurant) setOpen({ kind: 'orders', orderId: openOrder });
-    else setMessage('طلبات المطعم غير متاحة على هذا الجهاز. اتصل بالإنترنت ثم أعد فتح الشاشة.');
+    else setMessage(tr('طلبات المطعم غير متاحة على هذا الجهاز. اتصل بالإنترنت ثم أعد فتح الشاشة.'));
     onOrderOpened?.();
   }, [openOrder, restaurant, onOrderOpened]);
 
   function notSaved(err: unknown, what: string) {
     setMessage(
       err instanceof Error && err.message === 'NUMBER_RANGE_EXHAUSTED'
-        ? 'نفدت أرقام الفواتير المحجوزة. اتصل بالإنترنت لحجز أرقام جديدة.'
-        : `تعذّر حفظ ${what} على الجهاز. لم يُسجل شيء.`,
+        ? tr('نفدت أرقام الفواتير المحجوزة. اتصل بالإنترنت لحجز أرقام جديدة.')
+        : tr('تعذّر حفظ {what} على الجهاز. لم يُسجل شيء.', { what }),
     );
     setOpen(null);
   }
@@ -411,7 +416,7 @@ export function Cashier({
       void refresh();
       void sync();
     } catch (err) {
-      notSaved(err, 'البيع');
+      notSaved(err, tr('البيع', undefined, 'what'));
     } finally {
       paying.current = false;
       setBusy(false);
@@ -442,7 +447,7 @@ export function Cashier({
     } catch (err) {
       setMessage(
         err instanceof Error && err.message === 'UNSYNCED_SALES'
-          ? 'توجد مبيعات لم تصل إلى الخادم. اتصل بالإنترنت ثم أعد الإغلاق.'
+          ? tr('توجد مبيعات لم تصل إلى الخادم. اتصل بالإنترنت ثم أعد الإغلاق.')
           : messageFor(err),
       );
       setOpen(null);
@@ -512,21 +517,27 @@ export function Cashier({
         </div>
         <span className="pos-spacer" />
         <span className={`t-badge ${online ? 'is-ok' : 'is-warn'}`} role="status">
-          {online ? 'متصل' : 'بدون إنترنت'}
+          {online ? tr('متصل') : tr('بدون إنترنت')}
         </span>
-        <span className={`t-badge ${pending ? 'is-warn' : ''}`}>بانتظار المزامنة {pending}</span>
-        {problems ? <span className="t-badge is-bad">عمليات تحتاج مراجعة {problems}</span> : null}
-        {range?.low ? <span className="t-badge is-warn">متبقي {range.left} رقم فاتورة</span> : null}
+        <span className={`t-badge ${pending ? 'is-warn' : ''}`}>
+          {tr('بانتظار المزامنة {n}', { n: pending })}
+        </span>
+        {problems ? (
+          <span className="t-badge is-bad">{tr('عمليات تحتاج مراجعة {n}', { n: problems })}</span>
+        ) : null}
+        {range?.low ? (
+          <span className="t-badge is-warn">{tr('متبقي {n} رقم فاتورة', { n: range.left })}</span>
+        ) : null}
         <ThemeToggle />
         <button
           type="button"
           className="t-btn t-btn-secondary t-btn-sm"
           onClick={() => setOpen({ kind: 'receipts' })}
         >
-          الإيصالات
+          {tr('الإيصالات')}
         </button>
         <button type="button" className="t-btn t-btn-secondary t-btn-sm" onClick={onLock}>
-          قفل الشاشة
+          {tr('قفل الشاشة')}
         </button>
         <button
           type="button"
@@ -536,21 +547,23 @@ export function Cashier({
             setOpen({ kind: 'close' });
           }}
         >
-          إغلاق الوردية
+          {tr('إغلاق الوردية')}
         </button>
       </header>
 
       {refused ? (
         <div className="pos-message" role="alert">
           <p>
-            رفض الخادم عملية بيع، فتوقف البيع على هذا الجهاز. المبيعات محفوظة عليه: لا تمسح بيانات
-            المتصفح. يستطيع المدير من هنا حفظها على الخادم وإيقاف الجهاز ثم تسجيله من جديد.
+            {tr(
+              'رفض الخادم عملية بيع، فتوقف البيع على هذا الجهاز. المبيعات محفوظة عليه: لا تمسح بيانات المتصفح. يستطيع المدير من هنا حفظها على الخادم وإيقاف الجهاز ثم تسجيله من جديد.',
+            )}
           </p>
           {retiring ? (
             <>
               <p>
-                تُحفظ العمليات غير المرسلة في «إدارة نقاط البيع» ليسجلها المدير يدويًا، ونقديتها لا
-                تدخل في جرد هذه الوردية. اعرف المبلغ من «الإيصالات» قبل المتابعة.
+                {tr(
+                  'تُحفظ العمليات غير المرسلة في «إدارة نقاط البيع» ليسجلها المدير يدويًا، ونقديتها لا تدخل في جرد هذه الوردية. اعرف المبلغ من «الإيصالات» قبل المتابعة.',
+                )}
               </p>
               <button
                 type="button"
@@ -558,14 +571,14 @@ export function Cashier({
                 disabled={busy}
                 onClick={() => void retire()}
               >
-                تأكيد الإيقاف
+                {tr('تأكيد الإيقاف')}
               </button>{' '}
               <button
                 type="button"
                 className="t-btn t-btn-ghost"
                 onClick={() => setRetiring(false)}
               >
-                تراجع
+                {tr('تراجع')}
               </button>
             </>
           ) : (
@@ -574,25 +587,27 @@ export function Cashier({
               className="t-btn t-btn-secondary"
               onClick={() => setRetiring(true)}
             >
-              إيقاف الجهاز وتسجيله من جديد
+              {tr('إيقاف الجهاز وتسجيله من جديد')}
             </button>
           )}
         </div>
       ) : null}
       {worthless ? (
         <p className="pos-message" role="alert">
-          قيمة الفاتورة صفر، ولا يمكن إتمام بيعها. أضف صنفًا له سعر.
+          {tr('قيمة الفاتورة صفر، ولا يمكن إتمام بيعها. أضف صنفًا له سعر.')}
         </p>
       ) : null}
       {short ? (
         <p className="pos-message" role="alert">
-          الكمية المتاحة من {short.item.nameAr} ({short.lotCode}) لا تكفي. عدّل الكمية أو اختر رقمًا
-          آخر.
+          {tr('الكمية المتاحة من {name} ({code}) لا تكفي. عدّل الكمية أو اختر رقمًا آخر.', {
+            name: short.item.nameAr,
+            code: short.lotCode ?? '',
+          })}
         </p>
       ) : null}
       {badLink ? (
         <p className="pos-message" role="alert">
-          لا يمكن دفع هذا الطلب من الجهاز الآن. ألغِ ربط الطلب ثم أعد تحميله من «الطلبات».
+          {tr('لا يمكن دفع هذا الطلب من الجهاز الآن. ألغِ ربط الطلب ثم أعد تحميله من «الطلبات».')}
         </p>
       ) : null}
       {message ? (
@@ -602,7 +617,7 @@ export function Cashier({
       ) : null}
 
       <div className="pos-main">
-        <section className="pos-panel" aria-label="الأصناف">
+        <section className="pos-panel" aria-label={tr('الأصناف')}>
           <div className="pos-finder">
             <input
               ref={searchRef}
@@ -610,8 +625,8 @@ export function Cashier({
               className="t-input"
               autoFocus
               autoComplete="off"
-              aria-label="الباركود أو اسم الصنف"
-              placeholder="الباركود أو اسم الصنف (F2)"
+              aria-label={tr('الباركود أو اسم الصنف')}
+              placeholder={tr('الباركود أو اسم الصنف (F2)')}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
@@ -641,16 +656,18 @@ export function Cashier({
           ) : (
             <p className="pos-empty">
               {catalog.length
-                ? 'لا يوجد صنف بهذا الاسم أو الباركود'
-                : 'لا توجد أصناف للبيع. أضف سعر بيع ورمز ضريبة للأصناف ثم أعد فتح الشاشة.'}
+                ? tr('لا يوجد صنف بهذا الاسم أو الباركود')
+                : tr('لا توجد أصناف للبيع. أضف سعر بيع ورمز ضريبة للأصناف ثم أعد فتح الشاشة.')}
             </p>
           )}
         </section>
 
-        <aside className="pos-panel pos-sale" aria-label="البيع الحالي">
+        <aside className="pos-panel pos-sale" aria-label={tr('البيع الحالي')}>
           <div className="pos-sale-head">
-            <b>{order ? orderTitle(order) : 'بيع جديد'}</b>
-            <span className="t-badge">{pieces} قطعة</span>
+            <b>{order ? orderTitleText(order) : tr('بيع جديد')}</b>
+            <span className="t-badge">
+              {pieces === 1 ? tr('{n} قطعة', { n: pieces }, 'one') : tr('{n} قطعة', { n: pieces })}
+            </span>
             <span className="pos-spacer" />
             {restaurant ? (
               <button
@@ -659,7 +676,7 @@ export function Cashier({
                 disabled={!canSign}
                 onClick={() => setOpen({ kind: 'orders' })}
               >
-                الطلبات
+                {tr('الطلبات')}
               </button>
             ) : null}
             {returns ? (
@@ -669,7 +686,7 @@ export function Cashier({
                 disabled={!canSign}
                 onClick={() => setOpen({ kind: 'return' })}
               >
-                مرتجع
+                {tr('مرتجع')}
               </button>
             ) : null}
             <button
@@ -677,14 +694,15 @@ export function Cashier({
               className="t-btn t-btn-secondary t-btn-sm"
               onClick={() => setOpen({ kind: 'held' })}
             >
-              المعلّقة{held.length ? ` (${held.length})` : ''}
+              {tr('المعلّقة')}
+              {held.length ? ` (${held.length})` : ''}
             </button>
           </div>
           {order ? (
             <div className="pos-linked">
-              <span className="pos-muted">الأصناف من الطلب ولا تُعدّل هنا.</span>
+              <span className="pos-muted">{tr('الأصناف من الطلب ولا تُعدّل هنا.')}</span>
               <button type="button" className="pos-remove" onClick={reset}>
-                إلغاء ربط الطلب
+                {tr('إلغاء ربط الطلب')}
               </button>
             </div>
           ) : null}
@@ -699,7 +717,7 @@ export function Cashier({
                       <b>{item.nameAr}</b>
                       {lotCode !== undefined ? (
                         <div className="pos-muted">
-                          {item.tracking === 'serial' ? 'رقم تسلسلي' : 'تشغيلة'}{' '}
+                          {item.tracking === 'serial' ? tr('رقم تسلسلي') : tr('تشغيلة')}{' '}
                           <bdi className="t-num">{lotCode}</bdi>
                         </div>
                       ) : null}
@@ -714,7 +732,7 @@ export function Cashier({
                       <div className="pos-qty">
                         <button
                           type="button"
-                          aria-label={`إنقاص ${label}`}
+                          aria-label={tr('إنقاص {name}', { name: label })}
                           onClick={() => setQty(line, qty - 1)}
                         >
                           −
@@ -722,7 +740,7 @@ export function Cashier({
                         <input
                           className="t-num"
                           inputMode="numeric"
-                          aria-label={`كمية ${label}`}
+                          aria-label={tr('كمية {name}', { name: label })}
                           value={qty}
                           onChange={(e) =>
                             setQty(line, Number(e.target.value.replace(/\D/g, '')) || 0)
@@ -730,7 +748,7 @@ export function Cashier({
                         />
                         <button
                           type="button"
-                          aria-label={`زيادة ${label}`}
+                          aria-label={tr('زيادة {name}', { name: label })}
                           disabled={qty >= roomFor(line)}
                           onClick={() => setQty(line, qty + 1)}
                         >
@@ -740,23 +758,23 @@ export function Cashier({
                     )}
                     {order ? null : (
                       <button type="button" className="pos-remove" onClick={() => setQty(line, 0)}>
-                        حذف
+                        {tr('حذف')}
                       </button>
                     )}
                   </div>
                 );
               })
             ) : (
-              <p className="pos-empty">السلة فارغة. امسح الباركود أو اختر صنفًا</p>
+              <p className="pos-empty">{tr('السلة فارغة. امسح الباركود أو اختر صنفًا')}</p>
             )}
           </div>
           <div className="pos-totals">
             <label className="pos-row">
-              <span>خصم %</span>
+              <span>{tr('خصم %')}</span>
               <input
                 className="t-input t-num pos-disc"
                 inputMode="decimal"
-                aria-label="نسبة الخصم"
+                aria-label={tr('نسبة الخصم')}
                 aria-invalid={discountOk ? undefined : true}
                 value={discount}
                 placeholder="0"
@@ -765,19 +783,21 @@ export function Cashier({
             </label>
             {discountOk ? null : (
               <p className="t-error">
-                أعلى خصم مسموح لك {MAX_DISCOUNT}%. اطلب موافقة المشرف لأكثر منه
+                {tr('أعلى خصم مسموح لك {max}%. اطلب موافقة المشرف لأكثر منه', {
+                  max: MAX_DISCOUNT,
+                })}
               </p>
             )}
             <div className="pos-row pos-muted">
-              <span>قبل الضريبة</span>
+              <span>{tr('قبل الضريبة')}</span>
               <span className="t-num">{money(priced?.net ?? '0')}</span>
             </div>
             <div className="pos-row pos-muted">
-              <span>ضريبة القيمة المضافة</span>
+              <span>{tr('ضريبة القيمة المضافة')}</span>
               <span className="t-num">{money(priced?.tax ?? '0')}</span>
             </div>
             <div className="pos-row pos-grand">
-              <span>الإجمالي</span>
+              <span>{tr('الإجمالي')}</span>
               <span className="t-num" data-testid="total">
                 {money(total)} <small>{currencyLabel(config.currency)}</small>
               </span>
@@ -789,7 +809,7 @@ export function Cashier({
                 disabled={!cart.length}
                 onClick={() => void hold()}
               >
-                تعليق
+                {tr('تعليق')}
               </button>
               <button
                 type="button"
@@ -797,7 +817,7 @@ export function Cashier({
                 disabled={!cart.length}
                 onClick={reset}
               >
-                إلغاء البيع
+                {tr('إلغاء البيع')}
               </button>
               <button
                 type="button"
@@ -805,7 +825,7 @@ export function Cashier({
                 disabled={!canPay}
                 onClick={() => setOpen({ kind: 'pay' })}
               >
-                {methods.length ? 'دفع (F9)' : 'دفع نقدي (F9)'}
+                {methods.length ? tr('دفع (F9)') : tr('دفع نقدي (F9)')}
               </button>
             </div>
           </div>
@@ -844,19 +864,19 @@ export function Cashier({
         <Dialog
           title={
             !open.fresh
-              ? `إيصال ${open.number}`
+              ? tr('إيصال {number}', { number: open.number })
               : open.data.returnOf
-                ? 'تم تسجيل المرتجع'
-                : 'تم البيع'
+                ? tr('تم تسجيل المرتجع')
+                : tr('تم البيع')
           }
           onClose={closeDialog}
           footer={
             <>
               <button type="button" className="t-btn t-btn-secondary" onClick={print}>
-                طباعة
+                {tr('طباعة', undefined, 'action')}
               </button>
               <button type="button" className="t-btn t-btn-primary" autoFocus onClick={closeDialog}>
-                بيع جديد
+                {tr('بيع جديد')}
               </button>
             </>
           }
@@ -875,7 +895,7 @@ export function Cashier({
           methods={methods}
           beforeFind={sync}
           onClose={closeDialog}
-          onFail={(err) => notSaved(err, 'المرتجع')}
+          onFail={(err) => notSaved(err, tr('المرتجع', undefined, 'what'))}
           onDone={(number, data) => {
             setOpen({ kind: 'receipt', number, data, fresh: true });
             void refresh();
@@ -897,7 +917,7 @@ export function Cashier({
 
       {open?.kind === 'receipts' ? (
         <Dialog
-          title="آخر الإيصالات"
+          title={tr('آخر الإيصالات')}
           onClose={closeDialog}
           footer={
             <>
@@ -906,10 +926,10 @@ export function Cashier({
                 className="t-btn t-btn-secondary"
                 onClick={() => setOpen({ kind: 'print' })}
               >
-                إعدادات الطباعة
+                {tr('إعدادات الطباعة')}
               </button>
               <button type="button" className="t-btn t-btn-primary" onClick={closeDialog}>
-                إغلاق
+                {tr('إغلاق')}
               </button>
             </>
           }
@@ -931,7 +951,7 @@ export function Cashier({
                     >
                       <b className="t-num">{number}</b>
                       <span className="pos-muted t-num">{formatDateTime(s.soldAt)}</span>
-                      {s.kind === 'return' ? <span className="t-badge">مرتجع</span> : null}
+                      {s.kind === 'return' ? <span className="t-badge">{tr('مرتجع')}</span> : null}
                       <span className="pos-spacer" />
                       <b className="t-num">{money(s.total)}</b>
                     </button>
@@ -939,30 +959,30 @@ export function Cashier({
                 })}
             </div>
           ) : (
-            <p className="pos-empty">لا توجد إيصالات على هذا الجهاز</p>
+            <p className="pos-empty">{tr('لا توجد إيصالات على هذا الجهاز')}</p>
           )}
         </Dialog>
       ) : null}
 
       {open?.kind === 'print' ? (
         <Dialog
-          title="إعدادات الطباعة"
+          title={tr('إعدادات الطباعة')}
           onClose={closeDialog}
           footer={
             <button type="button" className="t-btn t-btn-primary" onClick={closeDialog}>
-              تم
+              {tr('تم')}
             </button>
           }
         >
           <SelectField
-            label="عرض ورق الطابعة"
+            label={tr('عرض ورق الطابعة')}
             value={printing.paper}
             onChange={(e) =>
               savePrinting({ ...printing, paper: e.target.value === '58' ? 58 : 80 })
             }
           >
-            <option value={80}>80 مم</option>
-            <option value={58}>58 مم</option>
+            <option value={80}>{tr('80 مم')}</option>
+            <option value={58}>{tr('58 مم')}</option>
           </SelectField>
           <label className="t-check">
             <input
@@ -970,22 +990,24 @@ export function Cashier({
               checked={printing.auto}
               onChange={(e) => savePrinting({ ...printing, auto: e.target.checked })}
             />
-            اطبع الإيصال تلقائيًا بعد كل عملية
+            {tr('اطبع الإيصال تلقائيًا بعد كل عملية')}
           </label>
           <p className="pos-muted" style={{ margin: 0 }}>
-            اختر الطابعة الحرارية كطابعة افتراضية على الجهاز. للطباعة بدون نافذة المتصفح، شغّل Chrome
-            أو Edge بالخيار <bdi dir="ltr">--kiosk-printing</bdi>.
+            {trx(
+              'اختر الطابعة الحرارية كطابعة افتراضية على الجهاز. للطباعة بدون نافذة المتصفح، شغّل Chrome أو Edge بالخيار {flag}.',
+              { flag: <bdi dir="ltr">--kiosk-printing</bdi> },
+            )}
           </p>
         </Dialog>
       ) : null}
 
       {open?.kind === 'held' ? (
         <Dialog
-          title="المبيعات المعلّقة"
+          title={tr('المبيعات المعلّقة')}
           onClose={closeDialog}
           footer={
             <button type="button" className="t-btn t-btn-secondary" onClick={closeDialog}>
-              إغلاق
+              {tr('إغلاق')}
             </button>
           }
         >
@@ -997,25 +1019,34 @@ export function Cashier({
                 key={h.at}
                 onClick={() => resume(i)}
               >
-                {h.order ? `${orderTitle(h.order)}، ` : ''}
-                {h.cart.reduce((a, l) => a + l.qty, 0)} قطعة، الساعة{' '}
-                {new Date(h.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+                {h.order ? `${orderTitleText(h.order)}${tr('،')} ` : ''}
+                {tr(
+                  '{n} قطعة، الساعة {time}',
+                  {
+                    n: h.cart.reduce((a, l) => a + l.qty, 0),
+                    time: new Date(h.at).toLocaleTimeString('en-GB', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    }),
+                  },
+                  h.cart.reduce((a, l) => a + l.qty, 0) === 1 ? 'one' : undefined,
+                )}
               </button>
             ))
           ) : (
-            <p className="pos-empty">لا توجد مبيعات معلّقة</p>
+            <p className="pos-empty">{tr('لا توجد مبيعات معلّقة')}</p>
           )}
         </Dialog>
       ) : null}
 
       {open?.kind === 'close' ? (
         <Dialog
-          title="إغلاق الوردية"
+          title={tr('إغلاق الوردية')}
           onClose={closeDialog}
           footer={
             <>
               <button type="button" className="t-btn t-btn-secondary" onClick={closeDialog}>
-                رجوع
+                {tr('رجوع')}
               </button>
               <button
                 type="button"
@@ -1023,32 +1054,34 @@ export function Cashier({
                 disabled={parseAmount(counted) === null || busy}
                 onClick={() => void confirmClose()}
               >
-                إغلاق الوردية
+                {tr('إغلاق الوردية')}
               </button>
             </>
           }
         >
           {pending ? (
-            <p className="t-badge is-warn">{pending} عملية لم تُزامن بعد. الإغلاق يحتاج إنترنت</p>
+            <p className="t-badge is-warn">
+              {tr('{n} عملية لم تُزامن بعد. الإغلاق يحتاج إنترنت', { n: pending })}
+            </p>
           ) : null}
           <div className="pos-row">
-            <span>مبيعات نقدية في الوردية ({inCash(sold).length})</span>
+            <span>{tr('مبيعات نقدية في الوردية ({n})', { n: inCash(sold).length })}</span>
             <span className="t-num">{money(sumOf(sold))}</span>
           </div>
           {inCash(returned).length ? (
             <div className="pos-row">
-              <span>مرتجعات نقدية في الوردية ({inCash(returned).length})</span>
+              <span>{tr('مرتجعات نقدية في الوردية ({n})', { n: inCash(returned).length })}</span>
               <span className="t-num">{money(sub('0', sumOf(returned)))}</span>
             </div>
           ) : null}
           {[...byMethod].map(([name, amount]) => (
             <div className="pos-row pos-muted" key={name}>
-              <span>{name} (خارج الصندوق)</span>
+              <span>{tr('{name} (خارج الصندوق)', { name })}</span>
               <span className="t-num">{money(amount)}</span>
             </div>
           ))}
           <label className="t-label" htmlFor="counted">
-            النقد المعدود في الصندوق
+            {tr('النقد المعدود في الصندوق')}
           </label>
           <input
             id="counted"
@@ -1063,24 +1096,24 @@ export function Cashier({
 
       {open?.kind === 'closed' ? (
         <Dialog
-          title="أُغلقت الوردية"
+          title={tr('أُغلقت الوردية')}
           onClose={onShiftClosed}
           footer={
             <button type="button" className="t-btn t-btn-primary" onClick={onShiftClosed}>
-              فتح وردية جديدة
+              {tr('فتح وردية جديدة')}
             </button>
           }
         >
           <div className="pos-row">
-            <span>المتوقع</span>
+            <span>{tr('المتوقع')}</span>
             <span className="t-num">{money(open.result.expected)}</span>
           </div>
           <div className="pos-row">
-            <span>المعدود</span>
+            <span>{tr('المعدود')}</span>
             <span className="t-num">{money(open.result.counted)}</span>
           </div>
           <div className="pos-row pos-strong">
-            <span>الفرق</span>
+            <span>{tr('الفرق')}</span>
             <span className="t-num">{money(open.result.difference)}</span>
           </div>
         </Dialog>

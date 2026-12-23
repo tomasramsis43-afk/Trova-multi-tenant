@@ -8,6 +8,7 @@ import { Empty, Field } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { today } from '../../../../lib/ledger';
 import { PAYROLL_WORDING } from '../../../../lib/messages/hr';
+import { tr } from '../../../../lib/i18n';
 
 type Row = Leave & {
   employee: { id: string; code: string; nameAr: string; department: string | null };
@@ -30,14 +31,14 @@ export default function LeavesPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>الإجازات</h1>
-          <p className="t-muted">من في إجازة خلال الشهر. تسجيل الإجازة من صفحة الموظف.</p>
+          <h1>{tr('الإجازات')}</h1>
+          <p className="t-muted">{tr('من في إجازة خلال الشهر. تسجيل الإجازة من صفحة الموظف.')}</p>
         </div>
       </div>
       <section className="t-panel">
         <div className="t-panel-b t-row">
           <Field
-            label="الشهر"
+            label={tr('الشهر')}
             type="month"
             value={month}
             onChange={(e) => setMonth(e.target.value)}
@@ -47,7 +48,9 @@ export default function LeavesPage() {
           <Pending error={list.error} retry={list.reload} />
         ) : rows.length === 0 ? (
           <Empty
-            title={last ? `لا توجد إجازات في ${monthText(month)}` : 'اختر الشهر'}
+            title={
+              last ? tr('لا توجد إجازات في {month}', { month: monthText(month) }) : tr('اختر الشهر')
+            }
             icon="info"
           />
         ) : (
@@ -55,12 +58,12 @@ export default function LeavesPage() {
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الموظف</th>
-                  <th>القسم</th>
-                  <th>النوع</th>
-                  <th>المدة</th>
-                  <th className="n">الأيام</th>
-                  <th>ملاحظة</th>
+                  <th>{tr('الموظف')}</th>
+                  <th>{tr('القسم')}</th>
+                  <th>{tr('النوع')}</th>
+                  <th>{tr('المدة')}</th>
+                  <th className="n">{tr('الأيام')}</th>
+                  <th>{tr('ملاحظة')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -70,7 +73,7 @@ export default function LeavesPage() {
                       <Link href={`/hr/${l.employee.id}`}>{l.employee.nameAr}</Link>
                     </td>
                     <td>{l.employee.department ?? ''}</td>
-                    <td>{LEAVE_TYPE[l.type]}</td>
+                    <td>{tr(LEAVE_TYPE[l.type])}</td>
                     <td>{span(l.startDate, l.endDate)}</td>
                     <td className="n t-num">{l.days}</td>
                     <td>{l.notes ?? ''}</td>

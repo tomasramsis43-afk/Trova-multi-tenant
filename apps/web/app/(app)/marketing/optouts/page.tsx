@@ -7,6 +7,7 @@ import { errorText, Pending, useLoad } from '../../../../components/purchases/co
 import { Alert, Empty, Field, SelectField, SubmitButton } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { MARKETING_ERRORS } from '../../../../lib/messages/marketing';
+import { isEn, tr } from '../../../../lib/i18n';
 
 interface Optout {
   channel: Channel;
@@ -40,31 +41,31 @@ export default function OptoutsPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>من أوقف الرسائل</h1>
+          <h1>{tr('من أوقف الرسائل')}</h1>
           <p className="t-muted">
-            <Link href="/marketing">الحملات</Link> · لا تصلهم أي حملة.
+            <Link href="/marketing">{tr('الحملات')}</Link> {tr('· لا تصلهم أي حملة.')}
           </p>
         </div>
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
       <form className="t-panel t-row" style={{ padding: 16, flexWrap: 'wrap' }} onSubmit={add}>
         <SelectField
-          label="القناة"
+          label={tr('القناة')}
           value={channel}
           onChange={(e) => setChannel(e.target.value as Channel)}
         >
-          <option value="email">بريد</option>
-          <option value="whatsapp">واتساب</option>
+          <option value="email">{tr('بريد')}</option>
+          <option value="whatsapp">{tr('واتساب')}</option>
         </SelectField>
         <Field
-          label={channel === 'email' ? 'البريد' : 'رقم الهاتف'}
+          label={channel === 'email' ? tr('البريد') : tr('رقم الهاتف')}
           dir="ltr"
           value={address}
           maxLength={200}
           onChange={(e) => setAddress(e.target.value)}
         />
         <SubmitButton busy={busy} className="t-btn t-btn-primary">
-          أضف
+          {tr('أضف')}
         </SubmitButton>
       </form>
       {!list.data ? (
@@ -76,26 +77,30 @@ export default function OptoutsPage() {
               <table className="t-table">
                 <thead>
                   <tr>
-                    <th>العنوان</th>
-                    <th>القناة</th>
-                    <th>الطريقة</th>
-                    <th>التاريخ</th>
+                    <th>{tr('العنوان')}</th>
+                    <th>{tr('القناة')}</th>
+                    <th>{tr('الطريقة')}</th>
+                    <th>{tr('التاريخ')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {list.data.map((o) => (
                     <tr key={`${o.channel}|${o.address}`}>
                       <td dir="ltr">{o.address}</td>
-                      <td>{CHANNEL_NAME[o.channel]}</td>
-                      <td>{o.source === 'link' ? 'من رابط الرسالة' : 'أضافها موظف'}</td>
-                      <td>{new Date(o.createdAt).toLocaleDateString('ar-EG-u-ca-gregory')}</td>
+                      <td>{tr(CHANNEL_NAME[o.channel])}</td>
+                      <td>{o.source === 'link' ? tr('من رابط الرسالة') : tr('أضافها موظف')}</td>
+                      <td>
+                        {new Date(o.createdAt).toLocaleDateString(
+                          isEn() ? 'en-GB' : 'ar-EG-u-ca-gregory',
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           ) : (
-            <Empty title="لم يوقف أحد الرسائل" />
+            <Empty title={tr('لم يوقف أحد الرسائل')} />
           )}
         </section>
       )}

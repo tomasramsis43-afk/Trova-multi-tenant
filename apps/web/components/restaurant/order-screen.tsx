@@ -5,7 +5,7 @@ import { useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { currencyLabel } from '../../lib/format';
 import { can } from '../../lib/nav';
-import { orderTitle } from '../../lib/pos/orders';
+import { orderTitleText } from '../../lib/pos/orders';
 import { useSession } from '../../lib/session';
 import { useMoney } from '../sales/common';
 import { Alert, Loading } from '../ui';
@@ -33,6 +33,7 @@ import {
 } from './order-dialogs';
 import { OrderLines } from './order-lines';
 import { KitchenSlip, PreBill } from './slips';
+import { tr } from '../../lib/i18n';
 
 type Open =
   | { kind: 'options'; item: MenuItem }
@@ -151,24 +152,24 @@ export function OrderScreen({ id }: { id: string }) {
     <>
       <div className="t-ph">
         <div>
-          <h1>{orderTitle(o)}</h1>
+          <h1>{orderTitleText(o)}</h1>
           <p>
-            <span className={`t-badge ${status.tone}`}>{status.text}</span>{' '}
+            <span className={`t-badge ${status.tone}`}>{tr(status.text)}</span>{' '}
             {[
               o.customerName,
               o.phone,
               o.address,
-              o.guests ? `الضيوف ${o.guests}` : null,
+              o.guests ? tr('الضيوف {n}', { n: o.guests }) : null,
               o.notes,
               o.cancelReason,
             ]
               .filter(Boolean)
-              .join('، ')}
+              .join(tr('، '))}
           </p>
         </div>
         <div className="t-row t-push">
           <Link href="/restaurant" className="t-btn t-btn-secondary">
-            الطاولات
+            {tr('الطاولات')}
           </Link>
           {editable ? (
             <button
@@ -176,7 +177,7 @@ export function OrderScreen({ id }: { id: string }) {
               className="t-btn t-btn-secondary"
               onClick={() => setOpen({ kind: 'details' })}
             >
-              بيانات الطلب
+              {tr('بيانات الطلب')}
             </button>
           ) : null}
           {editable && o.kind === 'dine_in' ? (
@@ -185,7 +186,7 @@ export function OrderScreen({ id }: { id: string }) {
               className="t-btn t-btn-secondary"
               onClick={() => setOpen({ kind: 'move' })}
             >
-              نقل الطاولة
+              {tr('نقل الطاولة')}
             </button>
           ) : null}
           {editable && !anyPaid && (!anySent || mayVoid) ? (
@@ -194,7 +195,7 @@ export function OrderScreen({ id }: { id: string }) {
               className="t-btn t-btn-danger-quiet"
               onClick={() => setOpen({ kind: 'cancel' })}
             >
-              إلغاء الطلب
+              {tr('إلغاء الطلب', undefined, 'order')}
             </button>
           ) : null}
         </div>
@@ -212,7 +213,7 @@ export function OrderScreen({ id }: { id: string }) {
             <Loading />
           )
         ) : null}
-        <section className="t-panel rs-ticket" aria-label="الطلب">
+        <section className="t-panel rs-ticket" aria-label={tr('الطلب')}>
           <OrderLines
             lines={o.lines}
             busy={busy}
@@ -233,40 +234,40 @@ export function OrderScreen({ id }: { id: string }) {
             {whole ? (
               <>
                 <div className="rs-total-row t-muted">
-                  <span>قبل الضريبة</span>
+                  <span>{tr('قبل الضريبة')}</span>
                   <span className="t-num">{money(whole.net)}</span>
                 </div>
                 <div className="rs-total-row t-muted">
-                  <span>ضريبة القيمة المضافة</span>
+                  <span>{tr('ضريبة القيمة المضافة')}</span>
                   <span className="t-num">{money(whole.tax)}</span>
                 </div>
                 <div className="rs-total-row rs-grand">
-                  <span>الإجمالي</span>
+                  <span>{tr('الإجمالي')}</span>
                   <span className="t-num" data-testid="order-total">
                     {money(whole.total)} <small>{currencyLabel(currency)}</small>
                   </span>
                 </div>
                 {anyPaid && due ? (
                   <div className="rs-total-row">
-                    <span>المتبقي للدفع</span>
+                    <span>{tr('المتبقي للدفع')}</span>
                     <span className="t-num">{money(due.total)}</span>
                   </div>
                 ) : null}
               </>
             ) : (
               <p className="t-error">
-                أحد الأصناف لم يعد له سعر بيع أو رمز ضريبة، فلا يمكن حساب الإجمالي.
+                {tr('أحد الأصناف لم يعد له سعر بيع أو رمز ضريبة، فلا يمكن حساب الإجمالي.')}
               </p>
             )}
             {ticket ? (
               <div className="rs-sent" role="status">
-                <span>أُرسل للمطبخ.</span>
+                <span>{tr('أُرسل للمطبخ.')}</span>
                 <button
                   type="button"
                   className="t-btn t-btn-secondary"
                   onClick={() => setOpen({ kind: 'ticket' })}
                 >
-                  طباعة تذكرة المطبخ
+                  {tr('طباعة تذكرة المطبخ')}
                 </button>
               </div>
             ) : null}
@@ -278,7 +279,8 @@ export function OrderScreen({ id }: { id: string }) {
                   disabled={busy || !fresh.length}
                   onClick={() => void send()}
                 >
-                  إرسال للمطبخ{fresh.length ? ` (${fresh.length})` : ''}
+                  {tr('إرسال للمطبخ')}
+                  {fresh.length ? ` (${fresh.length})` : ''}
                 </button>
               ) : null}
               {manage && ready.length && o.status !== 'cancelled' ? (
@@ -288,7 +290,7 @@ export function OrderScreen({ id }: { id: string }) {
                   disabled={busy}
                   onClick={() => served(ready)}
                 >
-                  تم تقديم كل الجاهز
+                  {tr('تم تقديم كل الجاهز')}
                 </button>
               ) : null}
               <button
@@ -297,11 +299,11 @@ export function OrderScreen({ id }: { id: string }) {
                 disabled={!due?.lines.length}
                 onClick={() => setOpen({ kind: 'prebill' })}
               >
-                كشف حساب
+                {tr('كشف حساب', undefined, 'bill')}
               </button>
               {canPay ? (
                 <Link href={`/pos?order=${id}`} className="t-btn t-btn-secondary">
-                  الدفع في الكاشير
+                  {tr('الدفع في الكاشير')}
                 </Link>
               ) : null}
             </div>

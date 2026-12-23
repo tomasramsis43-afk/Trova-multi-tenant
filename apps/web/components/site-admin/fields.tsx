@@ -3,6 +3,7 @@
 import { useId, useState, type TextareaHTMLAttributes } from 'react';
 import { messageFor } from '../../lib/errors';
 import { uploadImage } from './image';
+import { tr } from '../../lib/i18n';
 
 export function TextArea({
   label,
@@ -125,13 +126,13 @@ export function ImageField({
       {value ? <img className="web-thumb" src={`${endpoint}/${value}`} alt={label} /> : null}
       <UploadButton
         endpoint={endpoint}
-        label={value ? `تغيير ${label}` : `رفع ${label}`}
+        label={value ? tr('تغيير {label}', { label }) : tr('رفع {label}', { label })}
         disabled={disabled}
         onUploaded={onChange}
       />
       {value && !disabled ? (
         <button type="button" className="t-btn t-btn-ghost" onClick={() => onChange(null)}>
-          إزالة {label}
+          {tr('إزالة {label}', { label })}
         </button>
       ) : null}
     </div>

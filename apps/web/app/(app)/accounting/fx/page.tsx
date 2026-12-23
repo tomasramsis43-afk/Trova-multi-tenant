@@ -11,6 +11,7 @@ import { formatDate } from '../../../../lib/format';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import type { Account } from '../../../../lib/types';
+import { tr, nameOf } from '../../../../lib/i18n';
 
 interface Rate {
   currency: string;
@@ -102,7 +103,7 @@ export default function FxPage() {
     e.preventDefault();
     void run(
       () => api('/v1/accounting/fx-rates', { method: 'PUT', body: draft }),
-      'حُفظ سعر الصرف.',
+      tr('حُفظ سعر الصرف.'),
     );
   }
 
@@ -112,16 +113,18 @@ export default function FxPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>أسعار الصرف</h1>
-          <p className="t-muted">سعر الوحدة الواحدة من العملة الأجنبية بعملة الشركة ({base}).</p>
+          <h1>{tr('أسعار الصرف')}</h1>
+          <p className="t-muted">
+            {tr('سعر الوحدة الواحدة من العملة الأجنبية بعملة الشركة ({base}).', { base })}
+          </p>
         </div>
         <div className="t-row t-push">
           <Link className="t-btn t-btn-secondary" href="/accounting/fx/revaluation">
-            إعادة التقييم
+            {tr('إعادة التقييم')}
           </Link>
           {manage ? (
             <button type="button" className="t-btn t-btn-primary" onClick={() => open()}>
-              سعر جديد
+              {tr('سعر جديد')}
             </button>
           ) : null}
         </div>
@@ -133,24 +136,24 @@ export default function FxPage() {
       {settings ? (
         <section className="t-panel" style={{ marginBottom: 16 }}>
           <div className="t-panel-h">
-            <b>حساب فروق الصرف المحققة</b>
+            <b>{tr('حساب فروق الصرف المحققة')}</b>
           </div>
           <div className="t-panel-b">
             {!settings.saved ? (
-              <Alert tone="warn" title="لم يُحفظ حساب فروق الصرف بعد.">
-                راجعه مع محاسبك ثم احفظه.
+              <Alert tone="warn" title={tr('لم يُحفظ حساب فروق الصرف بعد.')}>
+                {tr('راجعه مع محاسبك ثم احفظه.')}
               </Alert>
             ) : null}
             <SelectField
-              label="الحساب"
+              label={tr('الحساب')}
               value={account}
               disabled={!manage}
               onChange={(e) => setChosen(e.target.value)}
             >
-              <option value="">اختر حسابًا</option>
+              <option value="">{tr('اختر حسابًا')}</option>
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>
-                  {a.code} {a.nameAr}
+                  {a.code} {nameOf(a)}
                 </option>
               ))}
             </SelectField>
@@ -164,11 +167,11 @@ export default function FxPage() {
                 onClick={() =>
                   void run(
                     () => api(SETTINGS, { method: 'PUT', body: { realizedAccountId: account } }),
-                    'حُفظ حساب فروق الصرف.',
+                    tr('حُفظ حساب فروق الصرف.'),
                   )
                 }
               >
-                حفظ الحساب
+                {tr('حفظ الحساب')}
               </button>
               {!settings.saved && !settings.realizedAccountId ? (
                 <button
@@ -178,11 +181,11 @@ export default function FxPage() {
                   onClick={() =>
                     void run(
                       () => api(`${SETTINGS}/suggested`, { method: 'POST' }),
-                      'أُنشئ الحساب المقترح وحُفظ.',
+                      tr('أُنشئ الحساب المقترح وحُفظ.'),
                     )
                   }
                 >
-                  إنشاء الحساب المقترح
+                  {tr('إنشاء الحساب المقترح')}
                 </button>
               ) : null}
             </div>
@@ -197,15 +200,15 @@ export default function FxPage() {
       ) : (
         <section className="t-panel">
           {rates.length === 0 ? (
-            <Empty title="لا توجد أسعار صرف بعد" icon="info" />
+            <Empty title={tr('لا توجد أسعار صرف بعد')} icon="info" />
           ) : (
             <div className="t-tablewrap">
               <table className="t-table">
                 <thead>
                   <tr>
-                    <th>العملة</th>
-                    <th>التاريخ</th>
-                    <th>السعر</th>
+                    <th>{tr('العملة')}</th>
+                    <th>{tr('التاريخ')}</th>
+                    <th>{tr('السعر', undefined, 'fx')}</th>
                     {manage ? <th /> : null}
                   </tr>
                 </thead>
@@ -222,7 +225,7 @@ export default function FxPage() {
                             className="t-btn t-btn-ghost t-btn-sm"
                             onClick={() => open(r)}
                           >
-                            تعديل
+                            {tr('تعديل')}
                           </button>
                         </td>
                       ) : null}
@@ -237,15 +240,15 @@ export default function FxPage() {
 
       {draft ? (
         <Dialog
-          title="سعر الصرف"
+          title={tr('سعر الصرف')}
           onClose={() => setDraft(null)}
           footer={
             <>
               <button type="button" className="t-btn t-btn-ghost" onClick={() => setDraft(null)}>
-                إلغاء
+                {tr('إلغاء')}
               </button>
               <button type="submit" form="fx-rate" className="t-btn t-btn-primary" disabled={busy}>
-                حفظ
+                {tr('حفظ')}
               </button>
             </>
           }
@@ -253,7 +256,7 @@ export default function FxPage() {
           {failure ? <Alert tone="bad" title={failure} /> : null}
           <form id="fx-rate" onSubmit={saveRate}>
             <SelectField
-              label="العملة"
+              label={tr('العملة')}
               value={draft.currency}
               onChange={(e) => setDraft({ ...draft, currency: e.target.value })}
             >
@@ -264,19 +267,22 @@ export default function FxPage() {
               ))}
             </SelectField>
             <Field
-              label="التاريخ"
+              label={tr('التاريخ')}
               type="date"
               required
               value={draft.date}
               onChange={(e) => setDraft({ ...draft, date: e.target.value })}
             />
             <Field
-              label="السعر"
+              label={tr('السعر', undefined, 'fx')}
               inputMode="decimal"
               dir="ltr"
               required
               pattern="\d{1,10}(\.\d{1,10})?"
-              hint={`كم ${base} تساوي وحدة واحدة من ${draft.currency}`}
+              hint={tr('كم {base} تساوي وحدة واحدة من {currency}', {
+                base,
+                currency: draft.currency,
+              })}
               value={draft.rate}
               onChange={(e) => setDraft({ ...draft, rate: e.target.value.trim() })}
             />

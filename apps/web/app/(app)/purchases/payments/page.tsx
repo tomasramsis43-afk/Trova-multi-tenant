@@ -681,7 +681,7 @@ function PaymentDialog({
         ) : null}
         {p && !p.reversal && can(access, 'purchases.payments.reverse') ? (
           <button type="button" className="t-btn t-btn-danger" onClick={() => setMode('reverse')}>
-            {tr('عكس السند')}
+            {tr('عكس السند', undefined, 'payment')}
           </button>
         ) : null}
       </>

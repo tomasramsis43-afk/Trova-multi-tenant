@@ -17,6 +17,7 @@ import {
   type Task,
   type TimeEntry,
 } from './data';
+import { tr } from '../../lib/i18n';
 
 /** The server takes no date after tomorrow. */
 function tomorrow(): string {
@@ -87,12 +88,12 @@ export function TimeDialog({
 
   return (
     <Dialog
-      title={entry ? 'تعديل الوقت' : 'تسجيل وقت'}
+      title={entry ? tr('تعديل الوقت') : tr('تسجيل وقت')}
       onClose={onClose}
       footer={
         <>
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-            إلغاء
+            {tr('إلغاء')}
           </button>
           <button
             type="submit"
@@ -100,7 +101,7 @@ export function TimeDialog({
             className="t-btn t-btn-primary"
             disabled={busy || !valid}
           >
-            حفظ
+            {tr('حفظ')}
           </button>
         </>
       }
@@ -109,14 +110,14 @@ export function TimeDialog({
       <form id="time-form" onSubmit={save} style={{ display: 'grid', gap: 12 }}>
         {fixed ? null : (
           <SelectField
-            label="المشروع"
+            label={tr('المشروع')}
             value={project}
             onChange={(e) => {
               setProject(e.target.value);
               setTask('');
             }}
           >
-            <option value="">اختر المشروع</option>
+            <option value="">{tr('اختر المشروع')}</option>
             {options.data?.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.code} {p.name}
@@ -124,10 +125,10 @@ export function TimeDialog({
             ))}
           </SelectField>
         )}
-        <SelectField label="المهمة" value={task} onChange={(e) => setTask(e.target.value)}>
-          <option value="">بدون مهمة</option>
+        <SelectField label={tr('المهمة')} value={task} onChange={(e) => setTask(e.target.value)}>
+          <option value="">{tr('بدون مهمة')}</option>
           {task && !rows.some((t) => t.id === task) ? (
-            <option value={task}>{entry?.task?.title ?? 'المهمة المختارة'}</option>
+            <option value={task}>{entry?.task?.title ?? tr('المهمة المختارة')}</option>
           ) : null}
           {rows.map((t) => (
             <option key={t.id} value={t.id}>
@@ -137,26 +138,32 @@ export function TimeDialog({
         </SelectField>
         <div style={fieldGrid}>
           <Field
-            label="التاريخ"
+            label={tr('التاريخ')}
             type="date"
             max={tomorrow()}
             value={date}
             onChange={(e) => setDate(e.target.value)}
           />
           <Field
-            label="الساعات"
+            label={tr('الساعات')}
             dir="ltr"
             placeholder="1:30"
-            hint="مثل 1.5 أو 1:30"
+            hint={tr('مثل 1.5 أو 1:30')}
             maxLength={7}
             value={hours}
-            error={tooLong ? 'أكثر من 24 ساعة' : hours.trim() && !minutes ? 'وقت غير صحيح' : null}
+            error={
+              tooLong ? tr('أكثر من 24 ساعة') : hours.trim() && !minutes ? tr('وقت غير صحيح') : null
+            }
             onChange={(e) => setHours(e.target.value)}
           />
         </div>
         {manage && !entry ? (
-          <SelectField label="الشخص" value={userId} onChange={(e) => setUserId(e.target.value)}>
-            <option value={me.user.id}>أنا</option>
+          <SelectField
+            label={tr('الشخص')}
+            value={userId}
+            onChange={(e) => setUserId(e.target.value)}
+          >
+            <option value={me.user.id}>{tr('أنا')}</option>
             {people
               .filter((p) => p.userId !== me.user.id)
               .map((p) => (
@@ -167,7 +174,7 @@ export function TimeDialog({
           </SelectField>
         ) : null}
         <Field
-          label="ماذا أُنجز؟ (اختياري)"
+          label={tr('ماذا أُنجز؟ (اختياري)')}
           maxLength={500}
           value={note}
           onChange={(e) => setNote(e.target.value)}

@@ -15,6 +15,7 @@ import {
   type Options,
 } from './data';
 import { toIso, toLocalInput } from './format';
+import { tr } from '../../lib/i18n';
 
 /** Reports a breakdown; a manager may also assign it and give it a due date. */
 export function ReportDialog({
@@ -65,14 +66,14 @@ export function ReportDialog({
   return (
     <Dialog
       wide
-      title="الإبلاغ عن عطل"
+      title={tr('الإبلاغ عن عطل')}
       onClose={onClose}
       footer={
         <DialogButtons
           onClose={onClose}
           onSave={() => void submit()}
           disabled={busy || !valid}
-          label="إرسال البلاغ"
+          label={tr('إرسال البلاغ')}
         />
       }
     >
@@ -82,11 +83,11 @@ export function ReportDialog({
       ) : (
         <div style={grid}>
           <SelectField
-            label="المعدة"
+            label={tr('المعدة')}
             value={form.equipmentId}
             onChange={(e) => set({ equipmentId: e.target.value })}
           >
-            <option value="">اختر المعدة</option>
+            <option value="">{tr('اختر المعدة')}</option>
             {options.data.equipment.map((e) => (
               <option key={e.id} value={e.id}>
                 {e.code} {e.name}
@@ -95,13 +96,13 @@ export function ReportDialog({
             ))}
           </SelectField>
           <Field
-            label="ما العطل؟"
+            label={tr('ما العطل؟')}
             maxLength={200}
             value={form.title}
             onChange={(e) => set({ title: e.target.value })}
           />
           <TextArea
-            label="التفاصيل (اختياري)"
+            label={tr('التفاصيل (اختياري)')}
             value={form.description}
             onChange={(e) => set({ description: e.target.value })}
           />
@@ -111,7 +112,7 @@ export function ReportDialog({
               checked={form.urgent}
               onChange={(e) => set({ urgent: e.target.checked })}
             />
-            عاجل
+            {tr('عاجل')}
           </label>
           <label className="t-check">
             <input
@@ -124,11 +125,11 @@ export function ReportDialog({
                 })
               }
             />
-            المعدة متوقفة
+            {tr('المعدة متوقفة')}
           </label>
           {form.down ? (
             <Field
-              label="متوقفة منذ"
+              label={tr('متوقفة منذ')}
               type="datetime-local"
               max={toLocalInput(new Date())}
               value={form.downFrom}
@@ -138,14 +139,14 @@ export function ReportDialog({
           {manage ? (
             <>
               <SelectField
-                label="المسؤول عن التنفيذ"
+                label={tr('المسؤول عن التنفيذ')}
                 value={form.assigneeId}
                 onChange={(e) => set({ assigneeId: e.target.value })}
               >
                 <PeopleOptions people={options.data.people} />
               </SelectField>
               <Field
-                label="تاريخ الاستحقاق (اختياري)"
+                label={tr('تاريخ الاستحقاق (اختياري)')}
                 type="date"
                 value={form.dueDate}
                 onChange={(e) => set({ dueDate: e.target.value })}

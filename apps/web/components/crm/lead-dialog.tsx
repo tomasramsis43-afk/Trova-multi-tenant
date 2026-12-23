@@ -7,6 +7,7 @@ import { MONEY } from '../sales/amounts';
 import { fieldGrid, latin, Messages, useAction, useMoney } from '../sales/common';
 import { Dialog, Field, SelectField } from '../ui';
 import { LEADS, SOURCE, useOwners, type LeadDetail, type Stage } from './data';
+import { tr } from '../../lib/i18n';
 
 /** Creates an opportunity, or edits an open one. */
 export function LeadDialog({
@@ -71,12 +72,12 @@ export function LeadDialog({
   return (
     <Dialog
       wide
-      title={lead ? 'تعديل الفرصة' : 'فرصة جديدة'}
+      title={lead ? tr('تعديل الفرصة') : tr('فرصة جديدة')}
       onClose={onClose}
       footer={
         <>
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-            إلغاء
+            {tr('إلغاء')}
           </button>
           <button
             type="submit"
@@ -84,7 +85,7 @@ export function LeadDialog({
             className="t-btn t-btn-primary"
             disabled={busy || !valid}
           >
-            حفظ
+            {tr('حفظ')}
           </button>
         </>
       }
@@ -92,8 +93,8 @@ export function LeadDialog({
       <Messages error={error} />
       <form id="lead-form" onSubmit={save} style={{ display: 'grid', gap: 12 }}>
         <Field
-          label="ماذا يريد العميل؟"
-          placeholder="مثال: تجهيز مكتب 20 موظفًا"
+          label={tr('ماذا يريد العميل؟')}
+          placeholder={tr('مثال: تجهيز مكتب 20 موظفًا')}
           maxLength={200}
           required
           value={form.title}
@@ -101,20 +102,20 @@ export function LeadDialog({
         />
         <div style={fieldGrid}>
           <Field
-            label="اسم الشخص أو الجهة"
+            label={tr('اسم الشخص أو الجهة')}
             maxLength={200}
             value={form.contactName}
             onChange={(e) => set({ contactName: e.target.value })}
           />
           <Field
-            label="الجوال"
+            label={tr('الجوال')}
             dir="ltr"
             maxLength={40}
             value={form.phone}
             onChange={(e) => set({ phone: latin(e.target.value) })}
           />
           <Field
-            label="البريد الإلكتروني"
+            label={tr('البريد الإلكتروني')}
             type="email"
             dir="ltr"
             maxLength={254}
@@ -122,33 +123,33 @@ export function LeadDialog({
             onChange={(e) => set({ email: e.target.value })}
           />
           <SelectField
-            label="المصدر"
+            label={tr('المصدر')}
             value={form.source}
             onChange={(e) => set({ source: e.target.value })}
           >
-            <option value="">غير محدد</option>
+            <option value="">{tr('غير محدد')}</option>
             {Object.entries(SOURCE).map(([k, v]) => (
               <option key={k} value={k}>
-                {v}
+                {tr(v)}
               </option>
             ))}
           </SelectField>
           <Field
-            label={`القيمة المتوقعة (${currency})`}
+            label={tr('القيمة المتوقعة ({currency})', { currency })}
             inputMode="decimal"
             dir="ltr"
             value={form.expectedValue}
-            error={valueOk ? null : 'مبلغ غير صحيح'}
+            error={valueOk ? null : tr('مبلغ غير صحيح')}
             onChange={(e) => set({ expectedValue: latin(e.target.value) })}
           />
           <Field
-            label="تاريخ الإغلاق المتوقع"
+            label={tr('تاريخ الإغلاق المتوقع')}
             type="date"
             value={form.expectedClose}
             onChange={(e) => set({ expectedClose: e.target.value })}
           />
           <SelectField
-            label="المرحلة"
+            label={tr('المرحلة')}
             value={form.stageId}
             onChange={(e) => set({ stageId: e.target.value })}
           >
@@ -159,11 +160,11 @@ export function LeadDialog({
             ))}
           </SelectField>
           <SelectField
-            label="المسؤول"
+            label={tr('المسؤول')}
             value={form.ownerId}
             onChange={(e) => set({ ownerId: e.target.value })}
           >
-            <option value="">بدون مسؤول</option>
+            <option value="">{tr('بدون مسؤول')}</option>
             {form.ownerId && !known ? (
               <option value={form.ownerId}>{ownerName(form.ownerId)}</option>
             ) : null}
@@ -176,7 +177,7 @@ export function LeadDialog({
         </div>
         <div className="t-field">
           <label className="t-label" htmlFor={notesId}>
-            تفاصيل
+            {tr('تفاصيل')}
           </label>
           <textarea
             id={notesId}

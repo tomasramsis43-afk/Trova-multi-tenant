@@ -15,6 +15,7 @@ import { useSession } from '../../../../lib/session';
 import type { CompanyView } from '../../../../lib/types';
 import { SupportAccessPanel } from '../../../../components/shell/support-access';
 import { logoFromFile } from '../../../../components/print/logo';
+import { tr } from '../../../../lib/i18n';
 
 const COUNTRY: Record<string, string> = { SA: 'السعودية', EG: 'مصر' };
 
@@ -83,15 +84,15 @@ export default function CompanyPage() {
   return (
     <>
       <div className="t-ph">
-        <h1>بيانات الشركة</h1>
+        <h1>{tr('بيانات الشركة')}</h1>
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
-      {saved ? <Alert tone="info" title="حُفظت التغييرات." /> : null}
+      {saved ? <Alert tone="info" title={tr('حُفظت التغييرات.')} /> : null}
       <section className="t-panel">
         <form onSubmit={save}>
           <div className="t-panel-b" style={{ display: 'grid', gap: 12, maxWidth: 560 }}>
             <Field
-              label="الاسم القانوني"
+              label={tr('الاسم القانوني')}
               value={form.legalName}
               onChange={(e) => set({ legalName: e.target.value })}
               disabled={!manage}
@@ -99,13 +100,13 @@ export default function CompanyPage() {
               minLength={2}
             />
             <Field
-              label="الاسم التجاري"
+              label={tr('الاسم التجاري')}
               value={form.tradeName ?? ''}
               onChange={(e) => set({ tradeName: e.target.value })}
               disabled={!manage}
             />
             <Field
-              label="الرقم الضريبي"
+              label={tr('الرقم الضريبي')}
               value={form.vatNumber ?? ''}
               onChange={(e) => set({ vatNumber: e.target.value })}
               disabled={!manage}
@@ -113,7 +114,7 @@ export default function CompanyPage() {
               inputMode="numeric"
             />
             <Field
-              label="السجل التجاري"
+              label={tr('السجل التجاري')}
               value={form.crNumber ?? ''}
               onChange={(e) => set({ crNumber: e.target.value })}
               disabled={!manage}
@@ -123,17 +124,21 @@ export default function CompanyPage() {
             {form.logo === undefined ? null : (
               <div className="t-row" style={{ alignItems: 'center' }}>
                 {form.logo ? (
-                  <img src={form.logo} alt="شعار الشركة" style={{ maxHeight: 56, maxWidth: 160 }} />
+                  <img
+                    src={form.logo}
+                    alt={tr('شعار الشركة')}
+                    style={{ maxHeight: 56, maxWidth: 160 }}
+                  />
                 ) : null}
                 {manage ? (
                   <>
                     <label className="t-btn t-btn-secondary">
-                      {form.logo ? 'تغيير الشعار' : 'رفع شعار'}
+                      {form.logo ? tr('تغيير الشعار') : tr('رفع شعار')}
                       <input
                         type="file"
                         accept="image/png,image/jpeg,image/webp"
                         className="t-sr"
-                        aria-label="شعار الشركة على المطبوعات"
+                        aria-label={tr('شعار الشركة على المطبوعات')}
                         onChange={(e) => {
                           const file = e.target.files?.[0];
                           e.target.value = '';
@@ -157,7 +162,7 @@ export default function CompanyPage() {
                           set({ logo: null });
                         }}
                       >
-                        إزالة
+                        {tr('إزالة')}
                       </button>
                     ) : null}
                   </>
@@ -173,12 +178,12 @@ export default function CompanyPage() {
               <AddressFields value={addressForm(form)} onChange={set} disabled={!manage} />
             )}
             <SelectField
-              label="لغة الواجهة الافتراضية"
+              label={tr('لغة الواجهة الافتراضية')}
               value={form.defaultLocale}
               onChange={(e) => set({ defaultLocale: e.target.value as 'ar' | 'en' })}
               disabled={!manage}
             >
-              <option value="ar">العربية</option>
+              <option value="ar">{tr('العربية')}</option>
               <option value="en">English</option>
             </SelectField>
             <dl
@@ -189,11 +194,11 @@ export default function CompanyPage() {
                 margin: 0,
               }}
             >
-              <dt className="t-muted">الدولة</dt>
-              <dd style={{ margin: 0 }}>{COUNTRY[form.countryCode] ?? form.countryCode}</dd>
-              <dt className="t-muted">العملة الأساسية</dt>
+              <dt className="t-muted">{tr('الدولة')}</dt>
+              <dd style={{ margin: 0 }}>{tr(COUNTRY[form.countryCode] ?? form.countryCode)}</dd>
+              <dt className="t-muted">{tr('العملة الأساسية')}</dt>
               <dd style={{ margin: 0 }}>{form.baseCurrency}</dd>
-              <dt className="t-muted">المنطقة الزمنية</dt>
+              <dt className="t-muted">{tr('المنطقة الزمنية')}</dt>
               <dd style={{ margin: 0 }} dir="ltr">
                 {form.timezone}
               </dd>
@@ -202,7 +207,7 @@ export default function CompanyPage() {
           {manage ? (
             <div className="t-panel-f">
               <button type="submit" className="t-btn t-btn-primary" disabled={busy}>
-                حفظ
+                {tr('حفظ')}
               </button>
             </div>
           ) : null}

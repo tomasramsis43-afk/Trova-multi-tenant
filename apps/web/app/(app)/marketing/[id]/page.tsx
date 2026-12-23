@@ -24,6 +24,7 @@ import { Alert, Field } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { MARKETING_ERRORS } from '../../../../lib/messages/marketing';
 import { useSession } from '../../../../lib/session';
+import { isEn, tr } from '../../../../lib/i18n';
 
 interface Page {
   total: number;
@@ -87,7 +88,7 @@ export default function CampaignPage() {
         const res = await post(`recipients/${r.id}/whatsapp`);
         if (res.optedOut) {
           tab?.close();
-          return `${r.name} أوقف الرسائل، فتخطيناه.`;
+          return tr('{name} أوقف الرسائل، فتخطيناه.', { name: r.name });
         }
         if (tab) {
           tab.opener = null;
@@ -113,12 +114,12 @@ export default function CampaignPage() {
         <div>
           <h1>{c.name}</h1>
           <p className="t-muted">
-            <Link href="/marketing">الحملات</Link> · {CHANNEL_NAME[c.channel]} ·{' '}
+            <Link href="/marketing">{tr('الحملات')}</Link> · {tr(CHANNEL_NAME[c.channel])} ·{' '}
             {audienceText(c.audience)}
           </p>
         </div>
         <div className="t-row t-push">
-          <span className={`t-badge ${STATUS[c.status].tone}`}>{STATUS[c.status].text}</span>
+          <span className={`t-badge ${STATUS[c.status].tone}`}>{tr(STATUS[c.status].text)}</span>
           {c.status === 'draft' && can('manage') ? (
             <>
               <button
@@ -126,14 +127,14 @@ export default function CampaignPage() {
                 className="t-btn t-btn-secondary"
                 onClick={() => setDialog('edit')}
               >
-                تعديل
+                {tr('تعديل')}
               </button>
               <button
                 type="button"
                 className="t-btn t-btn-secondary"
                 onClick={() => setDialog('delete')}
               >
-                حذف
+                {tr('حذف')}
               </button>
             </>
           ) : null}
@@ -147,11 +148,11 @@ export default function CampaignPage() {
                   onClick={() =>
                     void act(async () => {
                       const r = await post('test');
-                      return `أُرسلت تجربة إلى ${r.to as string}.`;
+                      return tr('أُرسلت تجربة إلى {string}.', { string: r.to as string });
                     })
                   }
                 >
-                  أرسل تجربة لبريدي
+                  {tr('أرسل تجربة لبريدي')}
                 </button>
               ) : null}
               <button
@@ -159,7 +160,7 @@ export default function CampaignPage() {
                 className="t-btn t-btn-primary"
                 onClick={() => setDialog('send')}
               >
-                إرسال
+                {tr('إرسال')}
               </button>
             </>
           ) : null}
@@ -174,7 +175,7 @@ export default function CampaignPage() {
                 })
               }
             >
-              استئناف
+              {tr('استئناف')}
             </button>
           ) : null}
           {['scheduled', 'sending', 'paused'].includes(c.status) && can('send') ? (
@@ -183,30 +184,34 @@ export default function CampaignPage() {
               className="t-btn t-btn-secondary"
               onClick={() => setDialog('cancel')}
             >
-              {c.status === 'scheduled' ? 'إلغاء الموعد' : 'إيقاف الإرسال'}
+              {c.status === 'scheduled'
+                ? tr('إلغاء الموعد')
+                : tr('إيقاف الإرسال', undefined, 'campaign')}
             </button>
           ) : null}
         </div>
       </div>
       {message ? <Alert tone={message.tone} title={message.text} /> : null}
       {c.pausedReason ? (
-        <Alert tone="warn" title={PAUSE_REASON[c.pausedReason] ?? c.pausedReason} />
+        <Alert tone="warn" title={tr(PAUSE_REASON[c.pausedReason] ?? c.pausedReason)} />
       ) : null}
       {blocked ? (
-        <Alert tone="info" title="المتصفح منع فتح النافذة.">
+        <Alert tone="info" title={tr('المتصفح منع فتح النافذة.')}>
           <a href={blocked} target="_blank" rel="noopener noreferrer">
-            افتح الرسالة في واتساب
+            {tr('افتح الرسالة في واتساب')}
           </a>
         </Alert>
       ) : null}
       {c.status === 'scheduled' && c.scheduledAt ? (
         <Alert
           tone="info"
-          title={`موعد الإرسال: ${new Date(c.scheduledAt).toLocaleString('ar-EG')}`}
+          title={tr('موعد الإرسال: {value}', {
+            value: new Date(c.scheduledAt).toLocaleString(isEn() ? 'en-GB' : 'ar-EG'),
+          })}
         />
       ) : null}
       {c.status === 'sending' && c.channel === 'whatsapp' ? (
-        <Alert tone="info" title="افتح كل رسالة في واتساب، وأرسلها، ثم اضغط «تم الإرسال»." />
+        <Alert tone="info" title={tr('افتح كل رسالة في واتساب، وأرسلها، ثم اضغط «تم الإرسال».')} />
       ) : null}
 
       <section className="t-panel" style={{ padding: 16 }}>
@@ -219,8 +224,12 @@ export default function CampaignPage() {
       {listed ? (
         <section className="t-panel">
           <p className="t-muted" style={{ padding: '12px 16px 0' }}>
-            أُرسلت {c.counts.sent}، بالانتظار {c.counts.pending}، فشلت {c.counts.failed}، متوقفون{' '}
-            {c.counts.skipped}
+            {tr('أُرسلت {sent}، بالانتظار {pending}، فشلت {failed}، متوقفون {skipped}', {
+              sent: c.counts.sent,
+              pending: c.counts.pending,
+              failed: c.counts.failed,
+              skipped: c.counts.skipped,
+            })}
           </p>
           {!recipients.data ? (
             <Pending error={recipients.error} retry={recipients.reload} />
@@ -229,9 +238,9 @@ export default function CampaignPage() {
               <table className="t-table">
                 <thead>
                   <tr>
-                    <th>الاسم</th>
-                    <th>العنوان</th>
-                    <th>الحالة</th>
+                    <th>{tr('الاسم')}</th>
+                    <th>{tr('العنوان')}</th>
+                    <th>{tr('الحالة')}</th>
                     <th />
                   </tr>
                 </thead>
@@ -242,7 +251,7 @@ export default function CampaignPage() {
                       <td dir="ltr">{r.address}</td>
                       <td>
                         <span className={`t-badge ${RECIPIENT_STATUS[r.status].tone}`}>
-                          {RECIPIENT_STATUS[r.status].text}
+                          {tr(RECIPIENT_STATUS[r.status].text)}
                         </span>
                         {r.error ? <div className="t-hint">{r.error}</div> : null}
                       </td>
@@ -257,7 +266,7 @@ export default function CampaignPage() {
                               disabled={busy}
                               onClick={() => openWhatsApp(r)}
                             >
-                              فتح واتساب
+                              {tr('فتح واتساب')}
                             </button>
                             <button
                               type="button"
@@ -269,7 +278,7 @@ export default function CampaignPage() {
                                 })
                               }
                             >
-                              تم الإرسال
+                              {tr('تم الإرسال')}
                             </button>
                           </div>
                         ) : null}
@@ -288,18 +297,16 @@ export default function CampaignPage() {
                 disabled={page <= 1}
                 onClick={() => setPage(page - 1)}
               >
-                السابق
+                {tr('السابق', undefined, 'page')}
               </button>
-              <span className="t-muted">
-                {page} من {pages}
-              </span>
+              <span className="t-muted">{tr('{page} من {pages}', { page, pages })}</span>
               <button
                 type="button"
                 className="t-btn t-btn-secondary"
                 disabled={page >= pages}
                 onClick={() => setPage(page + 1)}
               >
-                التالي
+                {tr('التالي')}
               </button>
             </div>
           ) : null}
@@ -318,8 +325,8 @@ export default function CampaignPage() {
       ) : null}
       {dialog === 'send' ? (
         <ConfirmDialog
-          title="إرسال الحملة"
-          confirm={when ? 'جدولة' : 'إرسال الآن'}
+          title={tr('إرسال الحملة')}
+          confirm={when ? tr('جدولة') : tr('إرسال الآن')}
           busy={busy}
           onClose={() => setDialog(null)}
           onConfirm={() =>
@@ -328,9 +335,9 @@ export default function CampaignPage() {
             })
           }
         >
-          <p>تأكد أن من ستراسلهم وافقوا على استقبال رسائلك. لا يمكن استرجاع رسالة أُرسلت.</p>
+          <p>{tr('تأكد أن من ستراسلهم وافقوا على استقبال رسائلك. لا يمكن استرجاع رسالة أُرسلت.')}</p>
           <Field
-            label="موعد لاحق (اختياري)"
+            label={tr('موعد لاحق (اختياري)')}
             type="datetime-local"
             value={when}
             onChange={(e) => setWhen(e.target.value)}
@@ -339,8 +346,12 @@ export default function CampaignPage() {
       ) : null}
       {dialog === 'cancel' ? (
         <ConfirmDialog
-          title={c.status === 'scheduled' ? 'إلغاء الموعد' : 'إيقاف الإرسال'}
-          confirm="تأكيد"
+          title={
+            c.status === 'scheduled'
+              ? tr('إلغاء الموعد')
+              : tr('إيقاف الإرسال', undefined, 'campaign')
+          }
+          confirm={tr('تأكيد')}
           danger
           busy={busy}
           onClose={() => setDialog(null)}
@@ -352,15 +363,15 @@ export default function CampaignPage() {
         >
           <p>
             {c.status === 'scheduled'
-              ? 'ترجع الحملة مسودة.'
-              : 'لا تُرسل الرسائل المتبقية، ولا يمكن استئناف الحملة.'}
+              ? tr('ترجع الحملة مسودة.')
+              : tr('لا تُرسل الرسائل المتبقية، ولا يمكن استئناف الحملة.')}
           </p>
         </ConfirmDialog>
       ) : null}
       {dialog === 'delete' ? (
         <ConfirmDialog
-          title="حذف المسودة"
-          confirm="حذف"
+          title={tr('حذف المسودة')}
+          confirm={tr('حذف')}
           danger
           busy={busy}
           onClose={() => setDialog(null)}
@@ -378,7 +389,7 @@ export default function CampaignPage() {
             })()
           }
         >
-          <p>تُحذف «{c.name}» نهائيًا.</p>
+          <p>{tr('تُحذف «{name}» نهائيًا.', { name: c.name })}</p>
         </ConfirmDialog>
       ) : null}
     </>

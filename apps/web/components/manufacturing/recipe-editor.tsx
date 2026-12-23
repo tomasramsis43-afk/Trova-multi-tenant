@@ -21,6 +21,7 @@ import {
   type Material,
   type Recipe,
 } from './data';
+import { tr } from '../../lib/i18n';
 
 interface Line {
   key: number;
@@ -50,7 +51,7 @@ export function RecipeEditor({ id }: { id?: string }) {
   const [notice, setNotice] = useState<string | null>(null);
 
   if (!manage && !id) {
-    return <Alert tone="warn" title="ليست لديك صلاحية إضافة الوصفات." />;
+    return <Alert tone="warn" title={tr('ليست لديك صلاحية إضافة الوصفات.')} />;
   }
   if ((id && !recipe.data) || (manage && !choices.data)) {
     return (
@@ -70,12 +71,12 @@ export function RecipeEditor({ id }: { id?: string }) {
       <div className="t-ph">
         <div>
           <p>
-            <Link href="/manufacturing/recipes">الوصفات</Link>
+            <Link href="/manufacturing/recipes">{tr('الوصفات')}</Link>
           </p>
-          <h1>{data ? data.item.nameAr : 'وصفة جديدة'}</h1>
+          <h1>{data ? data.item.nameAr : tr('وصفة جديدة')}</h1>
           {data ? (
             <p>
-              <span className={`t-badge ${KIND[data.kind].tone}`}>{KIND[data.kind].text}</span>
+              <span className={`t-badge ${KIND[data.kind].tone}`}>{tr(KIND[data.kind].text)}</span>
             </p>
           ) : null}
         </div>
@@ -87,7 +88,7 @@ export function RecipeEditor({ id }: { id?: string }) {
           recipe={data}
           choices={choices.data!}
           onSaved={() => {
-            setNotice('حُفظت الوصفة.');
+            setNotice(tr('حُفظت الوصفة.'));
             recipe.reload();
           }}
         />
@@ -103,14 +104,20 @@ function CostSummary({ recipe }: { recipe: Recipe }) {
   const currency = access.company.baseCurrency;
   if (!may('costs.view')) return null;
   const facts: [string, string | null][] = [
-    [`تكلفة الدفعة (${qty(recipe.outputQty)} ${recipe.item.baseUnit})`, recipe.cost],
-    ['تكلفة الوحدة', recipe.unitCost],
-    ['سعر البيع', recipe.item.salePrice],
+    [
+      tr('تكلفة الدفعة ({outputQty} {baseUnit})', {
+        outputQty: qty(recipe.outputQty),
+        baseUnit: recipe.item.baseUnit,
+      }),
+      recipe.cost,
+    ],
+    [tr('تكلفة الوحدة'), recipe.unitCost],
+    [tr('سعر البيع'), recipe.item.salePrice],
   ];
   return (
-    <section className="t-panel" aria-label="ملخص التكلفة">
+    <section className="t-panel" aria-label={tr('ملخص التكلفة')}>
       <div className="t-panel-h">
-        <h2>التكلفة التقديرية الحالية</h2>
+        <h2>{tr('التكلفة التقديرية الحالية')}</h2>
       </div>
       <div className="t-panel-b">
         <dl className="t-facts">
@@ -124,13 +131,16 @@ function CostSummary({ recipe }: { recipe: Recipe }) {
           )}
           {recipe.margin !== null ? (
             <div>
-              <dt>هامش الربح</dt>
+              <dt>{tr('هامش الربح')}</dt>
               <dd className="t-num">{formatAmount(recipe.margin, 2)}%</dd>
             </div>
           ) : null}
         </dl>
         {recipe.missingCost || recipe.cost === null ? (
-          <Alert tone="warn" title="تكلفة بعض المكونات غير معروفة بعد، فلا تُحسب تكلفة الدفعة." />
+          <Alert
+            tone="warn"
+            title={tr('تكلفة بعض المكونات غير معروفة بعد، فلا تُحسب تكلفة الدفعة.')}
+          />
         ) : null}
       </div>
     </section>
@@ -145,10 +155,10 @@ function ReadOnly({ recipe }: { recipe: Recipe }) {
         <table className="t-table">
           <thead>
             <tr>
-              <th>المادة</th>
-              <th className="n">الكمية</th>
-              <th>الوحدة</th>
-              <th className="n">الهالك %</th>
+              <th>{tr('المادة')}</th>
+              <th className="n">{tr('الكمية')}</th>
+              <th>{tr('الوحدة')}</th>
+              <th className="n">{tr('الهالك %')}</th>
             </tr>
           </thead>
           <tbody>
@@ -221,13 +231,13 @@ function Form({
   const duplicate = new Set(picked.map((l) => l.itemId)).size !== picked.length;
   const amountOk = (v: string) => !v || PRICE_RE.test(v);
   const problem = !itemId
-    ? 'اختر المنتج'
+    ? tr('اختر المنتج')
     : !picked.length
-      ? 'أضف مكونًا واحدًا على الأقل'
+      ? tr('أضف مكونًا واحدًا على الأقل')
       : picked.some((l) => !l.itemId || !lineQtyOk(l.qty))
-        ? 'أكمل المادة والكمية في كل سطر'
+        ? tr('أكمل المادة والكمية في كل سطر')
         : duplicate
-          ? 'المادة مكررة في أكثر من سطر'
+          ? tr('المادة مكررة في أكثر من سطر')
           : null;
   const valid =
     !problem &&
@@ -278,46 +288,46 @@ function Form({
         <div className="t-panel-b" style={{ display: 'grid', gap: 12 }}>
           <div style={grid}>
             {recipe ? (
-              <Field label="المنتج" value={recipe.item.nameAr} readOnly />
+              <Field label={tr('المنتج')} value={recipe.item.nameAr} readOnly />
             ) : (
               <SelectField
-                label="المنتج"
+                label={tr('المنتج')}
                 value={itemId}
                 onChange={(e) => setItemId(e.target.value)}
               >
-                <option value="">اختر صنفًا ليست له وصفة</option>
+                <option value="">{tr('اختر صنفًا ليست له وصفة')}</option>
                 {choices.products.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.sku} {p.nameAr}
-                    {p.isStocked ? '' : ' (غير مخزني)'}
+                    {p.isStocked ? '' : tr(' (غير مخزني)')}
                   </option>
                 ))}
               </SelectField>
             )}
             <Field
-              label={`الكمية التي تنتجها الوصفة${unit ? ` (${unit})` : ''}`}
+              label={tr('الكمية التي تنتجها الوصفة{value}', { value: unit ? ` (${unit})` : '' })}
               inputMode="decimal"
               dir="ltr"
               value={outputQty}
-              error={isQty(outputQty) ? null : 'كمية غير صحيحة'}
+              error={isQty(outputQty) ? null : tr('كمية غير صحيحة')}
               onChange={(e) => setOutputQty(latin(e.target.value))}
             />
             {kind === 'produce' && costs ? (
               <>
                 <Field
-                  label="أجور التصنيع للدفعة"
+                  label={tr('أجور التصنيع للدفعة')}
                   inputMode="decimal"
                   dir="ltr"
                   value={labour}
-                  error={amountOk(labour) ? null : 'مبلغ غير صحيح'}
+                  error={amountOk(labour) ? null : tr('مبلغ غير صحيح')}
                   onChange={(e) => setLabour(latin(e.target.value))}
                 />
                 <Field
-                  label="مصاريف أخرى للدفعة"
+                  label={tr('مصاريف أخرى للدفعة')}
                   inputMode="decimal"
                   dir="ltr"
                   value={overhead}
-                  error={amountOk(overhead) ? null : 'مبلغ غير صحيح'}
+                  error={amountOk(overhead) ? null : tr('مبلغ غير صحيح')}
                   onChange={(e) => setOverhead(latin(e.target.value))}
                 />
               </>
@@ -326,15 +336,17 @@ function Form({
           {kind === 'on_sale' ? (
             <Alert
               tone="info"
-              title="هذا الصنف غير مخزني: عند ترحيل فاتورة بيعه (ومنها الكاشير) تُخصم مكوناته من مستودع الفاتورة تلقائيًا."
+              title={tr(
+                'هذا الصنف غير مخزني: عند ترحيل فاتورة بيعه (ومنها الكاشير) تُخصم مكوناته من مستودع الفاتورة تلقائيًا.',
+              )}
             />
           ) : null}
         </div>
       </section>
 
-      <section className="t-panel" aria-label="المكونات">
+      <section className="t-panel" aria-label={tr('المكونات')}>
         <div className="t-panel-h">
-          <h2>المكونات</h2>
+          <h2>{tr('المكونات')}</h2>
         </div>
         <div className="t-panel-b" style={{ display: 'grid', gap: 12 }}>
           {lines.map((l, i) => {
@@ -344,15 +356,15 @@ function Form({
               (m) => m.id !== itemId && (kind !== 'on_sale' || m.tracking === 'none'),
             );
             return (
-              <div key={l.key} className="t-row" role="group" aria-label={`المكون ${n}`}>
+              <div key={l.key} className="t-row" role="group" aria-label={tr('المكون {n}', { n })}>
                 <select
                   className="t-select"
                   style={{ flex: '3 1 200px', width: 'auto' }}
-                  aria-label={`المادة ${n}`}
+                  aria-label={tr('المادة {n}', { n })}
                   value={l.itemId}
                   onChange={(e) => patch(l.key, { itemId: e.target.value, unit: '' })}
                 >
-                  <option value="">اختر مادة</option>
+                  <option value="">{tr('اختر مادة')}</option>
                   {material && !usable.includes(material) ? (
                     <option value={material.id}>{material.nameAr}</option>
                   ) : null}
@@ -367,8 +379,8 @@ function Form({
                   style={{ flex: '1 1 90px', width: 'auto' }}
                   inputMode="decimal"
                   dir="ltr"
-                  placeholder="الكمية"
-                  aria-label={`الكمية ${n}`}
+                  placeholder={tr('الكمية')}
+                  aria-label={tr('الكمية {n}', { n })}
                   aria-invalid={l.qty && !lineQtyOk(l.qty) ? true : undefined}
                   value={l.qty}
                   onChange={(e) => patch(l.key, { qty: latin(e.target.value) })}
@@ -376,12 +388,12 @@ function Form({
                 <select
                   className="t-select"
                   style={{ flex: '1 1 110px', width: 'auto' }}
-                  aria-label={`الوحدة ${n}`}
+                  aria-label={tr('الوحدة {n}', { n })}
                   value={l.unit}
                   disabled={!material}
                   onChange={(e) => patch(l.key, { unit: e.target.value })}
                 >
-                  <option value="">{material?.baseUnit ?? 'الوحدة'}</option>
+                  <option value="">{material?.baseUnit ?? tr('الوحدة')}</option>
                   {material?.units.map((u) => (
                     <option key={u.unit} value={u.unit}>
                       {u.unit}
@@ -393,8 +405,8 @@ function Form({
                   style={{ flex: '1 1 90px', width: 'auto' }}
                   inputMode="decimal"
                   dir="ltr"
-                  placeholder="الهالك %"
-                  aria-label={`نسبة الهالك ${n}`}
+                  placeholder={tr('الهالك %')}
+                  aria-label={tr('نسبة الهالك {n}', { n })}
                   aria-invalid={wasteOk(l.wastePct) ? undefined : true}
                   value={l.wastePct}
                   onChange={(e) => patch(l.key, { wastePct: latin(e.target.value) })}
@@ -402,11 +414,11 @@ function Form({
                 <button
                   type="button"
                   className="t-btn t-btn-ghost t-btn-sm"
-                  aria-label={`حذف المكون ${n}`}
+                  aria-label={tr('حذف المكون {n}', { n })}
                   disabled={lines.length === 1}
                   onClick={() => setLines((all) => all.filter((x) => x.key !== l.key))}
                 >
-                  حذف
+                  {tr('حذف')}
                 </button>
               </div>
             );
@@ -429,7 +441,7 @@ function Form({
               ])
             }
           >
-            إضافة مكون
+            {tr('إضافة مكون')}
           </button>
         </div>
       </section>
@@ -438,7 +450,7 @@ function Form({
         <div className="t-panel-b" style={{ display: 'grid', gap: 12 }}>
           <div className="t-field">
             <label className="t-label" htmlFor={notesId}>
-              ملاحظات
+              {tr('ملاحظات')}
             </label>
             <textarea
               id={notesId}
@@ -455,7 +467,7 @@ function Form({
                 checked={active}
                 onChange={(e) => setActive(e.target.checked)}
               />
-              الوصفة فعالة
+              {tr('الوصفة فعالة')}
             </label>
           ) : null}
           <FailureAlert failure={failure} />
@@ -463,7 +475,7 @@ function Form({
         </div>
         <div className="t-panel-f">
           <SubmitButton busy={busy || !valid} className="t-btn t-btn-primary">
-            حفظ الوصفة
+            {tr('حفظ الوصفة')}
           </SubmitButton>
           {recipe ? (
             <button
@@ -471,15 +483,15 @@ function Form({
               className="t-btn t-btn-danger-quiet t-push"
               onClick={() => setDeleting(true)}
             >
-              حذف الوصفة
+              {tr('حذف الوصفة')}
             </button>
           ) : null}
         </div>
       </section>
       {deleting && recipe ? (
         <ConfirmDialog
-          title="حذف الوصفة"
-          confirm="نعم، احذفها"
+          title={tr('حذف الوصفة')}
+          confirm={tr('نعم، احذفها')}
           danger
           busy={busy}
           onClose={() => setDeleting(false)}
@@ -490,7 +502,7 @@ function Form({
             }).then((ok) => ok || setDeleting(false))
           }
         >
-          تُحذف الوصفة. أوامر الإنتاج السابقة تبقى بخاماتها.
+          {tr('تُحذف الوصفة. أوامر الإنتاج السابقة تبقى بخاماتها.')}
         </ConfirmDialog>
       ) : null}
     </form>

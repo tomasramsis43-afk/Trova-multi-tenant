@@ -17,6 +17,7 @@ import {
 import { Alert, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { PAYROLL_WORDING } from '../../../../lib/messages/hr';
+import { tr } from '../../../../lib/i18n';
 
 const PATH = '/v1/payroll/settings';
 const FIELDS: [keyof PayrollAccounts, string, string][] = [
@@ -60,18 +61,18 @@ export default function PayrollSettingsPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>حسابات الرواتب</h1>
-          <p className="t-muted">الحسابات التي يُرحَّل عليها كل مسير وكل سلفة.</p>
+          <h1>{tr('حسابات الرواتب')}</h1>
+          <p className="t-muted">{tr('الحسابات التي يُرحَّل عليها كل مسير وكل سلفة.')}</p>
         </div>
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
       {notice ? <Alert tone="info" title={notice} /> : null}
       {!settings.data.saved ? (
-        <Alert tone="warn" title="هذه حسابات مقترحة. راجعها مع محاسبك ثم احفظها." />
+        <Alert tone="warn" title={tr('هذه حسابات مقترحة. راجعها مع محاسبك ثم احفظها.')} />
       ) : null}
       {noTax ? (
-        <Alert tone="warn" title="اختر حساب ضريبة المرتبات المستحقة.">
-          إن لم يكن موجودًا فأضف حساب خصوم باسم «ضريبة المرتبات المستحقة» من دليل الحسابات.
+        <Alert tone="warn" title={tr('اختر حساب ضريبة المرتبات المستحقة.')}>
+          {tr('إن لم يكن موجودًا فأضف حساب خصوم باسم «ضريبة المرتبات المستحقة» من دليل الحسابات.')}
         </Alert>
       ) : null}
       <section className="t-panel">
@@ -83,7 +84,7 @@ export default function PayrollSettingsPage() {
           {fields.map(([key, label, type]) => (
             <SelectField
               key={key}
-              label={label}
+              label={tr(label)}
               value={value(key)}
               disabled={!manage}
               onChange={(e) => setChanged((c) => ({ ...c, [key]: e.target.value }))}
@@ -110,12 +111,12 @@ export default function PayrollSettingsPage() {
                       ]),
                     ),
                   });
-                  setNotice('حُفظت حسابات الرواتب.');
+                  setNotice(tr('حُفظت حسابات الرواتب.'));
                   settings.reload();
                 });
               }}
             >
-              حفظ
+              {tr('حفظ')}
             </button>
           </div>
         ) : null}

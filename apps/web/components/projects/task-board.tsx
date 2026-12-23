@@ -3,6 +3,7 @@
 import { useState, type DragEvent } from 'react';
 import { formatDate } from '../../lib/format';
 import { hoursText, isOverdue, TASK_STATUS, type Task, type TaskStatus, usePeople } from './data';
+import { tr } from '../../lib/i18n';
 
 const DRAG = 'application/x-trova-task';
 
@@ -46,12 +47,12 @@ export function TaskBoard({
           <section
             key={status}
             className="t-board-col"
-            aria-label={title}
+            aria-label={tr(title)}
             data-over={over === status || undefined}
             {...target(status)}
           >
             <header className="t-board-h">
-              <h2>{title}</h2>
+              <h2>{tr(title)}</h2>
               <span className="t-num t-muted">{column.length}</span>
             </header>
             {column.map((t) => (
@@ -68,7 +69,9 @@ export function TaskBoard({
               >
                 <b>{t.title}</b>
                 <span className="t-row">
-                  {t.highPriority ? <span className="t-badge is-warn">مهمة عاجلة</span> : null}
+                  {t.highPriority ? (
+                    <span className="t-badge is-warn">{tr('مهمة عاجلة')}</span>
+                  ) : null}
                   {t.minutes || t.estimatedMinutes ? (
                     <span className="t-num t-muted" dir="ltr">
                       {hoursText(t.minutes)}
@@ -81,7 +84,7 @@ export function TaskBoard({
                   <span
                     className={`t-lead-next${status !== 'done' && isOverdue(t.dueDate) ? ' is-bad' : ''}`}
                   >
-                    {status !== 'done' && isOverdue(t.dueDate) ? 'متأخرة: ' : 'التسليم: '}
+                    {status !== 'done' && isOverdue(t.dueDate) ? tr('متأخرة: ') : tr('التسليم: ')}
                     <span className="t-num">{formatDate(t.dueDate)}</span>
                   </span>
                 ) : null}

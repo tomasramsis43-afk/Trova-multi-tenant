@@ -18,6 +18,7 @@ import { formatDate } from '../../../../lib/format';
 import { problemText, type Problem } from '../../../../lib/messages/e-invoicing';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { tr, trx } from '../../../../lib/i18n';
 
 interface Overview {
   applicable: boolean;
@@ -57,7 +58,7 @@ function ZatcaScreen() {
   return (
     <>
       <div className="t-ph">
-        <h1>الفوترة الإلكترونية</h1>
+        <h1>{tr('الفوترة الإلكترونية')}</h1>
       </div>
       {data.applicable ? (
         <>
@@ -81,7 +82,10 @@ function ZatcaScreen() {
           <Calls system={ZATCA} />
         </>
       ) : (
-        <Alert tone="info" title="الربط مع هيئة الزكاة والضريبة والجمارك للشركات السعودية فقط." />
+        <Alert
+          tone="info"
+          title={tr('الربط مع هيئة الزكاة والضريبة والجمارك للشركات السعودية فقط.')}
+        />
       )}
     </>
   );
@@ -92,16 +96,18 @@ function Connection({ unit }: { unit: Overview['unit'] }) {
     <>
       {unit ? (
         <p style={{ margin: 0 }}>
-          مرتبطة: {ENVIRONMENT[unit.environment]}، بالرقم الضريبي{' '}
-          <span className="t-num">{unit.vatNumber}</span>. تنتهي الشهادة في{' '}
-          <span className="t-num">{formatDate(unit.expiresAt)}</span>.
+          {trx('مرتبطة: {environment}، بالرقم الضريبي {vat}. تنتهي الشهادة في {date}.', {
+            environment: tr(ENVIRONMENT[unit.environment]),
+            vat: <span className="t-num">{unit.vatNumber}</span>,
+            date: <span className="t-num">{formatDate(unit.expiresAt)}</span>,
+          })}
         </p>
       ) : (
-        <p style={{ margin: 0 }}>الشركة غير مرتبطة بالهيئة بعد. أكمل الخطوات بالأسفل.</p>
+        <p style={{ margin: 0 }}>{tr('الشركة غير مرتبطة بالهيئة بعد. أكمل الخطوات بالأسفل.')}</p>
       )}
       {unit && unit.environment !== 'production' ? (
-        <Alert tone="warn" title="هذا ربط للتجربة">
-          ما يُرسل إلى بيئة التجربة لا يُعد إصدارًا نظاميًا للفواتير.
+        <Alert tone="warn" title={tr('هذا ربط للتجربة')}>
+          {tr('ما يُرسل إلى بيئة التجربة لا يُعد إصدارًا نظاميًا للفواتير.')}
         </Alert>
       ) : null}
     </>
@@ -114,26 +120,29 @@ function Gaps({ gaps }: { gaps: Overview['gaps'] }) {
   return (
     <section className="t-panel">
       <div className="t-panel-h">
-        <b>بيانات تحتاج إكمالًا</b>
+        <b>{tr('بيانات تحتاج إكمالًا')}</b>
       </div>
       <div className="t-panel-b" style={stack}>
         {seller.length ? (
           <div>
             <Problems list={seller} />
-            <Link href="/settings/company">فتح بيانات الشركة</Link>
+            <Link href="/settings/company">{tr('فتح بيانات الشركة')}</Link>
           </div>
         ) : null}
         {taxCodes.length ? (
           <div>
-            رموز ضريبة بدون سبب إعفاء:{' '}
-            <span className="t-num">{taxCodes.map((t) => t.code).join('، ')}</span>.{' '}
-            <Link href="/sales/settings">فتح إعدادات الضرائب</Link>
+            {trx('رموز ضريبة بدون سبب إعفاء: {codes}.', {
+              codes: <span className="t-num">{taxCodes.map((t) => t.code).join(tr('، '))}</span>,
+            })}{' '}
+            <Link href="/sales/settings">{tr('فتح إعدادات الضرائب')}</Link>
           </div>
         ) : null}
         {customerCount ? (
           <div>
-            عملاء منشآت بياناتهم ناقصة ({customerCount}). فواتيرهم لن تُرسل قبل إكمالها.{' '}
-            <Link href="/sales/customers">فتح العملاء</Link>
+            {tr('عملاء منشآت بياناتهم ناقصة ({n}). فواتيرهم لن تُرسل قبل إكمالها.', {
+              n: customerCount,
+            })}{' '}
+            <Link href="/sales/customers">{tr('فتح العملاء')}</Link>
             <ul style={{ margin: 0, paddingInlineStart: 20 }}>
               {customers.map((c) => (
                 <li key={c.id}>
@@ -161,7 +170,7 @@ function Connect({ data, onChanged }: { data: Overview; onChanged: () => void })
     e.preventDefault();
     const ok = await run(async () => {
       await api('/v1/e-invoicing/connect', { method: 'POST', body: { environment: chosen, otp } });
-      return 'تم الربط. شغّل الإرسال من أعلى الصفحة عندما تكون جاهزًا.';
+      return tr('تم الربط. شغّل الإرسال من أعلى الصفحة عندما تكون جاهزًا.');
     });
     setOtp('');
     if (ok) onChanged();
@@ -170,33 +179,36 @@ function Connect({ data, onChanged }: { data: Overview; onChanged: () => void })
   return (
     <section className="t-panel">
       <div className="t-panel-h">
-        <b>{data.unit ? 'إعادة الربط' : 'الربط مع الهيئة'}</b>
+        <b>{data.unit ? tr('إعادة الربط') : tr('الربط مع الهيئة')}</b>
       </div>
       <div className="t-panel-b" style={stack}>
         <Messages error={error} notice={notice} />
         {data.environments.length === 0 ? (
-          <Alert tone="info" title="الربط غير متاح بعد">
-            لم يُفتح الاتصال بالهيئة على خادم Trova حتى الآن. أكمل بيانات الشركة والعملاء من الآن.
+          <Alert tone="info" title={tr('الربط غير متاح بعد')}>
+            {tr(
+              'لم يُفتح الاتصال بالهيئة على خادم Trova حتى الآن. أكمل بيانات الشركة والعملاء من الآن.',
+            )}
           </Alert>
         ) : (
           <form onSubmit={connect} style={{ display: 'grid', gap: 12, maxWidth: 420 }}>
             <p className="t-muted" style={{ margin: 0 }}>
-              ادخل بوابة فاتورة بحساب المنشأة، واختر إضافة جهاز جديد، ثم أنشئ رمزًا لمرة واحدة (OTP)
-              واكتبه هنا خلال ساعة.
+              {tr(
+                'ادخل بوابة فاتورة بحساب المنشأة، واختر إضافة جهاز جديد، ثم أنشئ رمزًا لمرة واحدة (OTP) واكتبه هنا خلال ساعة.',
+              )}
             </p>
             <SelectField
-              label="البيئة"
+              label={tr('البيئة')}
               value={chosen}
               onChange={(e) => setEnvironment(e.target.value as Environment)}
             >
               {data.environments.map((v) => (
                 <option key={v} value={v}>
-                  {ENVIRONMENT[v]}
+                  {tr(ENVIRONMENT[v])}
                 </option>
               ))}
             </SelectField>
             <Field
-              label="الرمز من بوابة فاتورة (6 أرقام)"
+              label={tr('الرمز من بوابة فاتورة (6 أرقام)')}
               value={otp}
               onChange={(e) => setOtp(latin(e.target.value))}
               dir="ltr"
@@ -211,9 +223,9 @@ function Connect({ data, onChanged }: { data: Overview; onChanged: () => void })
                 disabled={busy || !ready || !/^\d{6}$/.test(otp)}
                 aria-busy={busy}
               >
-                {busy ? 'جارٍ الربط، قد يستغرق دقيقة' : 'ربط'}
+                {busy ? tr('جارٍ الربط، قد يستغرق دقيقة') : tr('ربط')}
               </button>
-              {ready ? null : <p className="t-muted">أكمل بيانات الشركة بالأعلى أولًا.</p>}
+              {ready ? null : <p className="t-muted">{tr('أكمل بيانات الشركة بالأعلى أولًا.')}</p>}
             </div>
           </form>
         )}

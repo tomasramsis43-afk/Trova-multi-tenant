@@ -10,6 +10,7 @@ import { api } from '../../../../lib/api';
 import { formatDate } from '../../../../lib/format';
 import { today } from '../../../../lib/ledger';
 import { PAYROLL_WORDING } from '../../../../lib/messages/hr';
+import { tr } from '../../../../lib/i18n';
 
 export default function PayPage() {
   const { money } = useMoney();
@@ -20,28 +21,30 @@ export default function PayPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>الأجور والسلف</h1>
-          <p className="t-muted">افتح الموظف لتحديد راتبه وتأميناته، أو صرف سلفة، أو تصفيته.</p>
+          <h1>{tr('الأجور والسلف')}</h1>
+          <p className="t-muted">
+            {tr('افتح الموظف لتحديد راتبه وتأميناته، أو صرف سلفة، أو تصفيته.')}
+          </p>
         </div>
       </div>
       <section className="t-panel">
         {!rows ? (
           <Pending error={list.error} retry={list.reload} />
         ) : rows.length === 0 ? (
-          <Empty title="لا يوجد موظفون بعد" icon="info">
-            أضف الموظفين من شاشة «الموظفون» أولًا.
+          <Empty title={tr('لا يوجد موظفون بعد')} icon="info">
+            {tr('أضف الموظفين من شاشة «الموظفون» أولًا.')}
           </Empty>
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الرقم</th>
-                  <th>الاسم</th>
-                  <th>القسم</th>
-                  <th className="n">الأجر الشهري</th>
-                  <th>التأمينات</th>
-                  <th className="n">سلف متبقية</th>
+                  <th>{tr('الرقم')}</th>
+                  <th>{tr('الاسم')}</th>
+                  <th>{tr('القسم')}</th>
+                  <th className="n">{tr('الأجر الشهري')}</th>
+                  <th>{tr('التأمينات')}</th>
+                  <th className="n">{tr('سلف متبقية')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -53,23 +56,27 @@ export default function PayPage() {
                       {r.endDate ? (
                         <span className="t-badge is-warn">
                           {r.endDate < today()
-                            ? 'بانتظار التصفية'
-                            : `آخر يوم ${formatDate(r.endDate)}`}
+                            ? tr('بانتظار التصفية')
+                            : tr('آخر يوم {date}', { date: formatDate(r.endDate) })}
                         </span>
                       ) : null}
                       {r.payMethod === 'bank' && !r.hasIban ? (
-                        <span className="t-badge">بدون آيبان</span>
+                        <span className="t-badge">{tr('بدون آيبان')}</span>
                       ) : null}
                     </td>
                     <td>{r.department ?? ''}</td>
                     <td className="n t-num">
-                      {r.wage ? money(r.wage) : <span className="t-badge is-warn">لم يُحدد</span>}
+                      {r.wage ? (
+                        money(r.wage)
+                      ) : (
+                        <span className="t-badge is-warn">{tr('لم يُحدد')}</span>
+                      )}
                     </td>
                     <td>
                       {r.insuranceScheme ? (
-                        SCHEME[r.insuranceScheme]
+                        tr(SCHEME[r.insuranceScheme])
                       ) : (
-                        <span className="t-badge is-warn">لم تُحدد</span>
+                        <span className="t-badge is-warn">{tr('لم تُحدد')}</span>
                       )}
                     </td>
                     <td className="n t-num">{isZero(r.owes) ? '—' : money(r.owes)}</td>

@@ -17,6 +17,7 @@ import {
   type OrderDetail,
 } from './data';
 import { materialsOf, outputsOf, rowsOf, serialsOf, type Output, type Row } from './step-rows';
+import { tr } from '../../lib/i18n';
 
 const block = {
   display: 'grid',
@@ -66,11 +67,11 @@ export function StepDialog({
   const problem =
     used.problem ??
     (finish ? made.problem : null) ??
-    (firstDay && date < firstDay ? 'التاريخ قبل تاريخ بدء الإنتاج' : null) ??
-    (date > today() ? 'لا يُقبل تاريخ في المستقبل' : null) ??
+    (firstDay && date < firstDay ? tr('التاريخ قبل تاريخ بدء الإنتاج') : null) ??
+    (date > today() ? tr('لا يُقبل تاريخ في المستقبل') : null) ??
     // Without the right to see costs, the order's own labour may still carry it.
     (!used.materials.length && (!finish || (costs && !hasCost))
-      ? 'أضف مادة واحدة على الأقل'
+      ? tr('أضف مادة واحدة على الأقل')
       : null);
   const valid = !problem && Boolean(date) && scrapOk && amountOk(labour) && amountOk(overhead);
 
@@ -105,24 +106,30 @@ export function StepDialog({
   return (
     <Dialog
       wide
-      title={direct ? 'إنتاج وإنهاء مباشرة' : finish ? 'إنهاء الإنتاج' : 'بدء الإنتاج'}
+      title={
+        direct
+          ? tr('إنتاج وإنهاء مباشرة')
+          : finish
+            ? tr('إنهاء الإنتاج', undefined, 'do')
+            : tr('بدء الإنتاج', undefined, 'do')
+      }
       onClose={onClose}
       footer={
         <DialogButtons
           onClose={onClose}
           onSave={() => void submit()}
           disabled={busy || !valid}
-          label={finish ? 'إنهاء الإنتاج' : 'بدء الإنتاج'}
+          label={finish ? tr('إنهاء الإنتاج', undefined, 'do') : tr('بدء الإنتاج', undefined, 'do')}
         />
       }
     >
       <p className="t-muted">
         {finish
-          ? 'اكتب ما استُهلك فعلًا وما أُنتج. الزيادة تُصرف من المخزون والباقي يرجع إليه.'
-          : 'تخرج هذه الخامات من المخزون إلى الإنتاج.'}
+          ? tr('اكتب ما استُهلك فعلًا وما أُنتج. الزيادة تُصرف من المخزون والباقي يرجع إليه.')
+          : tr('تخرج هذه الخامات من المخزون إلى الإنتاج.')}
       </p>
       <Field
-        label={finish ? 'تاريخ الإنهاء' : 'تاريخ البدء'}
+        label={finish ? tr('تاريخ الإنهاء') : tr('تاريخ البدء')}
         type="date"
         value={date}
         min={firstDay}
@@ -130,7 +137,7 @@ export function StepDialog({
         onChange={(e) => setDate(e.target.value)}
       />
 
-      <h3>الخامات</h3>
+      <h3>{tr('الخامات')}</h3>
       {rows.map((r, i) => (
         <div key={r.itemId} style={block} role="group" aria-label={r.name}>
           <b>
@@ -146,15 +153,18 @@ export function StepDialog({
                   <select
                     className="t-select"
                     style={{ flex: '2 1 180px', width: 'auto' }}
-                    aria-label={`تشغيلة ${r.name}${nth}`}
+                    aria-label={tr('تشغيلة {name}{nth}', { name: r.name, nth })}
                     value={p.lotCode}
                     onChange={(e) => setPick({ lotCode: e.target.value })}
                   >
-                    <option value="">اختر التشغيلة</option>
+                    <option value="">{tr('اختر التشغيلة')}</option>
                     {r.lots.map((l) => (
                       <option key={l.code} value={l.code}>
-                        {l.code} (المتاح {qty(l.qty)}
-                        {l.expiryDate ? `، تنتهي ${l.expiryDate.slice(0, 10)}` : ''})
+                        {l.code} ({tr('المتاح {qty}', { qty: qty(l.qty) })}
+                        {l.expiryDate
+                          ? tr('، تنتهي {value}', { value: l.expiryDate.slice(0, 10) })
+                          : ''}
+                        )
                       </option>
                     ))}
                   </select>
@@ -162,8 +172,8 @@ export function StepDialog({
                   <input
                     className="t-input"
                     style={{ flex: '2 1 180px', width: 'auto' }}
-                    aria-label={`تشغيلة ${r.name}${nth}`}
-                    placeholder="رقم التشغيلة"
+                    aria-label={tr('تشغيلة {name}{nth}', { name: r.name, nth })}
+                    placeholder={tr('رقم التشغيلة')}
                     maxLength={60}
                     value={p.lotCode}
                     onChange={(e) => setPick({ lotCode: e.target.value })}
@@ -174,7 +184,7 @@ export function StepDialog({
                   style={{ flex: '1 1 110px', width: 'auto' }}
                   inputMode="decimal"
                   dir="ltr"
-                  aria-label={`كمية ${r.name}${nth}`}
+                  aria-label={tr('كمية {name}{nth}', { name: r.name, nth })}
                   value={p.qty}
                   onChange={(e) => setPick({ qty: latin(e.target.value) })}
                 />
@@ -188,7 +198,7 @@ export function StepDialog({
               style={{ justifySelf: 'start' }}
               onClick={() => patch(i, { picks: [...r.picks, { lotCode: '', qty: '' }] })}
             >
-              تشغيلة أخرى
+              {tr('تشغيلة أخرى')}
             </button>
           ) : null}
         </div>
@@ -196,7 +206,7 @@ export function StepDialog({
       {options.error ? <Alert tone="warn" title={options.error} /> : null}
       {extras.length ? (
         <SelectField
-          label="إضافة مادة غير مخططة"
+          label={tr('إضافة مادة غير مخططة')}
           value=""
           onChange={(e) => {
             const m = extras.find((x) => x.id === e.target.value);
@@ -214,7 +224,7 @@ export function StepDialog({
             ]);
           }}
         >
-          <option value="">اختر مادة</option>
+          <option value="">{tr('اختر مادة')}</option>
           {extras.map((m) => (
             <option key={m.id} value={m.id}>
               {m.sku} {m.nameAr}
@@ -225,11 +235,11 @@ export function StepDialog({
 
       {finish ? (
         <>
-          <h3>المنتج التام: {order.item.nameAr}</h3>
+          <h3>{tr('المنتج التام: {name}', { name: order.item.nameAr })}</h3>
           {order.item.tracking === 'serial' ? (
             <div className="t-field">
               <label className="t-label" htmlFor={serialsId}>
-                الأرقام التسلسلية (رقم في كل سطر)
+                {tr('الأرقام التسلسلية (رقم في كل سطر)')}
               </label>
               <textarea
                 id={serialsId}
@@ -240,10 +250,13 @@ export function StepDialog({
                 onChange={(e) => setSerials(e.target.value)}
               />
               <span className="t-hint">
-                الكمية المنتجة: {serialsOf(serials).length} من {qty(order.plannedQty)}
+                {tr('الكمية المنتجة: {done} من {total}', {
+                  done: serialsOf(serials).length,
+                  total: qty(order.plannedQty),
+                })}
               </span>
               <Field
-                label="تاريخ الانتهاء (اختياري)"
+                label={tr('تاريخ الانتهاء (اختياري)')}
                 type="date"
                 value={expiry}
                 onChange={(e) => setExpiry(e.target.value)}
@@ -255,24 +268,24 @@ export function StepDialog({
               return (
                 <div key={i} style={grid}>
                   <Field
-                    label={`الكمية المنتجة${nth}`}
+                    label={tr('الكمية المنتجة{nth}', { nth })}
                     inputMode="decimal"
                     dir="ltr"
                     value={o.qty}
-                    error={o.qty && !isQty(o.qty) ? 'كمية غير صحيحة' : null}
+                    error={o.qty && !isQty(o.qty) ? tr('كمية غير صحيحة') : null}
                     onChange={(e) => patchOutput(i, { qty: latin(e.target.value) })}
                   />
                   {order.item.tracking === 'batch' ? (
                     <>
                       <Field
-                        label={`تشغيلة المنتج${nth}`}
+                        label={tr('تشغيلة المنتج{nth}', { nth })}
                         dir="ltr"
                         maxLength={60}
                         value={o.lotCode}
                         onChange={(e) => patchOutput(i, { lotCode: e.target.value })}
                       />
                       <Field
-                        label={`تاريخ الانتهاء${nth}`}
+                        label={tr('تاريخ الانتهاء{nth}', { nth })}
                         type="date"
                         value={o.expiryDate}
                         onChange={(e) => patchOutput(i, { expiryDate: e.target.value })}
@@ -292,34 +305,34 @@ export function StepDialog({
                 setOutputs((all) => [...all, { qty: '', lotCode: '', expiryDate: '' }])
               }
             >
-              تشغيلة أخرى للمنتج
+              {tr('تشغيلة أخرى للمنتج')}
             </button>
           ) : null}
           <div style={grid}>
             <Field
-              label="كمية التالف (اختياري)"
+              label={tr('كمية التالف (اختياري)')}
               inputMode="decimal"
               dir="ltr"
               value={scrap}
-              error={scrapOk ? null : 'كمية غير صحيحة'}
+              error={scrapOk ? null : tr('كمية غير صحيحة')}
               onChange={(e) => setScrap(latin(e.target.value))}
             />
             {costs ? (
               <>
                 <Field
-                  label="أجور التصنيع"
+                  label={tr('أجور التصنيع')}
                   inputMode="decimal"
                   dir="ltr"
                   value={labour}
-                  error={amountOk(labour) ? null : 'مبلغ غير صحيح'}
+                  error={amountOk(labour) ? null : tr('مبلغ غير صحيح')}
                   onChange={(e) => setLabour(latin(e.target.value))}
                 />
                 <Field
-                  label="مصاريف تصنيع أخرى"
+                  label={tr('مصاريف تصنيع أخرى')}
                   inputMode="decimal"
                   dir="ltr"
                   value={overhead}
-                  error={amountOk(overhead) ? null : 'مبلغ غير صحيح'}
+                  error={amountOk(overhead) ? null : tr('مبلغ غير صحيح')}
                   onChange={(e) => setOverhead(latin(e.target.value))}
                 />
               </>

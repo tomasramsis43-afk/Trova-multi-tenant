@@ -5,6 +5,7 @@ import { useState, type DragEvent } from 'react';
 import { Icon } from '../icon';
 import { useMoney } from '../sales/common';
 import { ACTIVITY, dueText, type LeadList, type LeadRow, type Stage } from './data';
+import { tr } from '../../lib/i18n';
 
 const DRAG = 'application/x-trova-lead';
 
@@ -107,10 +108,10 @@ function LeadCard({
       {due && lead.next ? (
         <span className={`t-lead-next ${due.tone}`}>
           <Icon name={ACTIVITY[lead.next.kind].icon} size={14} />
-          {ACTIVITY[lead.next.kind].text} {due.text}
+          {tr(ACTIVITY[lead.next.kind].text)} {due.text}
         </span>
       ) : (
-        <span className="t-lead-next">بدون متابعة قادمة</span>
+        <span className="t-lead-next">{tr('بدون متابعة قادمة')}</span>
       )}
     </Link>
   );

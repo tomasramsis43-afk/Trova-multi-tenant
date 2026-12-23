@@ -15,6 +15,7 @@ import {
   type EquipmentRef,
   type Options,
 } from './data';
+import { tr } from '../../lib/i18n';
 
 /** Adds equipment, or edits it sending only what changed. */
 export function EquipmentDialog({
@@ -97,7 +98,7 @@ export function EquipmentDialog({
   return (
     <Dialog
       wide
-      title={equipment ? 'تعديل المعدة' : 'معدة جديدة'}
+      title={equipment ? tr('تعديل المعدة') : tr('معدة جديدة')}
       onClose={onClose}
       footer={
         <DialogButtons onClose={onClose} disabled={busy || !valid} onSave={() => void submit()} />
@@ -108,16 +109,16 @@ export function EquipmentDialog({
         <Pending error={options.error} retry={options.reload} />
       ) : (
         <div style={grid}>
-          {text('name', 'اسم المعدة')}
+          {text('name', tr('اسم المعدة'))}
           <Field
-            label={equipment ? 'الرمز' : 'الرمز (اختياري)'}
-            hint={equipment ? undefined : 'يُولَّد تلقائيًا إن تُرك فارغًا'}
+            label={equipment ? tr('الرمز') : tr('الرمز (اختياري)')}
+            hint={equipment ? undefined : tr('يُولَّد تلقائيًا إن تُرك فارغًا')}
             maxLength={40}
             value={form.code}
             onChange={(e) => set({ code: e.target.value })}
           />
           <Field
-            label="الفئة"
+            label={tr('الفئة')}
             list="mnt-categories"
             maxLength={100}
             value={form.category}
@@ -129,37 +130,37 @@ export function EquipmentDialog({
             ))}
           </datalist>
           <SelectField
-            label="الفرع"
+            label={tr('الفرع')}
             value={branchId}
             onChange={(e) => set({ branchId: e.target.value })}
           >
-            <option value="">اختر الفرع</option>
+            <option value="">{tr('اختر الفرع')}</option>
             {branches.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}
               </option>
             ))}
           </SelectField>
-          {text('location', 'المكان داخل الفرع')}
+          {text('location', tr('المكان داخل الفرع'))}
           <SelectField
-            label="المسؤول عنها"
+            label={tr('المسؤول عنها')}
             value={form.responsibleId}
             onChange={(e) => set({ responsibleId: e.target.value })}
           >
             <PeopleOptions people={options.data.people} current={equipment?.responsible} />
           </SelectField>
-          {text('manufacturer', 'الشركة المصنعة')}
-          {text('model', 'الطراز')}
-          {text('serialNo', 'الرقم التسلسلي')}
-          {text('purchasedOn', 'تاريخ الشراء', 'date')}
-          {text('warrantyUntil', 'الضمان حتى', 'date')}
+          {text('manufacturer', tr('الشركة المصنعة'))}
+          {text('model', tr('الطراز'))}
+          {text('serialNo', tr('الرقم التسلسلي'))}
+          {text('purchasedOn', tr('تاريخ الشراء'), 'date')}
+          {text('warrantyUntil', tr('الضمان حتى'), 'date')}
           {assetList.length ? (
             <SelectField
-              label="الأصل الثابت المرتبط"
+              label={tr('الأصل الثابت المرتبط')}
               value={form.assetId}
               onChange={(e) => set({ assetId: e.target.value })}
             >
-              <option value="">بدون</option>
+              <option value="">{tr('بدون')}</option>
               {assetList.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.code} {a.name}
@@ -168,7 +169,7 @@ export function EquipmentDialog({
             </SelectField>
           ) : null}
           <TextArea
-            label="ملاحظات"
+            label={tr('ملاحظات')}
             value={form.notes}
             onChange={(e) => set({ notes: e.target.value })}
           />

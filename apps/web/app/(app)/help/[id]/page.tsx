@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { Empty } from '../../../../components/ui';
 import { topicsFor } from '../../../../lib/help/articles';
 import { useSession } from '../../../../lib/session';
+import { tr } from '../../../../lib/i18n';
 
 export default function ArticlePage() {
   const { access } = useSession();
@@ -15,8 +16,8 @@ export default function ArticlePage() {
 
   if (!article) {
     return (
-      <Empty title="المقالة غير موجودة" icon="info">
-        <Link href="/help">كل المقالات</Link>
+      <Empty title={tr('المقالة غير موجودة')} icon="info">
+        <Link href="/help">{tr('كل المقالات')}</Link>
       </Empty>
     );
   }
@@ -29,7 +30,7 @@ export default function ArticlePage() {
         </div>
         <div className="t-row t-push">
           <Link className="t-btn t-btn-ghost" href="/help">
-            كل المقالات
+            {tr('كل المقالات')}
           </Link>
         </div>
       </div>
@@ -48,7 +49,7 @@ export default function ArticlePage() {
         </div>
       </section>
       <p className="t-muted">
-        لم تجد ما تحتاجه؟ <Link href="/help/tickets">افتح تذكرة دعم</Link>.
+        {tr('لم تجد ما تحتاجه؟')} <Link href="/help/tickets">{tr('افتح تذكرة دعم')}</Link>.
       </p>
     </>
   );

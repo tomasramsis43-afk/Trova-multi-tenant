@@ -16,10 +16,11 @@ import {
   type EtaInvoice,
   type TaxSystem,
 } from './data';
+import { tr } from '../../lib/i18n';
 
 export function EStatusBadge({ status }: { status: EInvoiceStatus }) {
   const s = E_STATUS[status];
-  return <span className={`t-badge ${s.tone}`}>{s.text}</span>;
+  return <span className={`t-badge ${s.tone}`}>{tr(s.text)}</span>;
 }
 
 export function Problems({ list }: { list: Problem[] }) {
@@ -69,7 +70,7 @@ export function EInvoicePanel({
   async function retry(id: string) {
     const ok = await run(async () => {
       await api(`${system.base}/documents/${id}/retry`, { method: 'POST' });
-      return 'سيُعاد إرسالها خلال لحظات. حدّث الصفحة لمعرفة النتيجة.';
+      return tr('سيُعاد إرسالها خلال لحظات. حدّث الصفحة لمعرفة النتيجة.');
     });
     if (ok) onChanged();
   }
@@ -78,15 +79,15 @@ export function EInvoicePanel({
   return (
     <section className="t-panel">
       <div className="t-panel-h t-row">
-        <b>الفاتورة الإلكترونية</b>
+        <b>{tr('الفاتورة الإلكترونية')}</b>
         <EStatusBadge status={e.status} />
         {typeof zatca?.simplified === 'boolean' ? (
-          <span className="t-muted">{zatca.simplified ? 'مبسطة' : 'ضريبية'}</span>
+          <span className="t-muted">{zatca.simplified ? tr('مبسطة') : tr('ضريبية')}</span>
         ) : null}
         {!zatca ? (
-          <span className="t-badge is-warn">بيئة تجريبية</span>
+          <span className="t-badge is-warn">{tr('بيئة تجريبية')}</span>
         ) : zatca.environment && zatca.environment !== 'production' ? (
-          <span className="t-badge is-warn">{ENVIRONMENT[zatca.environment]}</span>
+          <span className="t-badge is-warn">{tr(ENVIRONMENT[zatca.environment])}</span>
         ) : null}
         <div className="t-row t-push">
           {built && can(access, 'e_invoicing.documents.view') ? (
@@ -96,7 +97,7 @@ export function EInvoicePanel({
               disabled={busy}
               onClick={() => void run(() => downloadFile(system, e.id))}
             >
-              تنزيل {system.file}
+              {tr('تنزيل {file}', { file: system.file })}
             </button>
           ) : null}
           {canRetry(e.status, e.problems) && can(access, 'e_invoicing.documents.send') ? (
@@ -106,7 +107,7 @@ export function EInvoicePanel({
               disabled={busy}
               onClick={() => void retry(e.id)}
             >
-              إعادة الإرسال
+              {tr('إعادة الإرسال')}
             </button>
           ) : null}
         </div>
@@ -114,7 +115,9 @@ export function EInvoicePanel({
       {error || notice || e.problems.length ? (
         <div className="t-panel-b">
           <Messages error={error} notice={notice} />
-          {accepted && e.problems.length ? <p className="t-muted">ملاحظات من الهيئة:</p> : null}
+          {accepted && e.problems.length ? (
+            <p className="t-muted">{tr('ملاحظات من الهيئة:')}</p>
+          ) : null}
           <Problems list={e.problems} />
         </div>
       ) : null}

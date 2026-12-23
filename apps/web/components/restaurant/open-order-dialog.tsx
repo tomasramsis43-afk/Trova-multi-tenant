@@ -2,10 +2,11 @@
 
 import { useState, type FormEvent } from 'react';
 import { api } from '../../lib/api';
-import { orderPlace } from '../../lib/pos/orders';
+import { orderPlaceText } from '../../lib/pos/orders';
 import { latin } from '../sales/common';
 import { Alert, Dialog, Field } from '../ui';
 import { R, useRun, type OrderKind } from './data';
+import { tr } from '../../lib/i18n';
 
 /** Opens an order: guests for a table, who and where for takeaway and delivery. */
 export function OpenOrderDialog({
@@ -56,12 +57,14 @@ export function OpenOrderDialog({
 
   return (
     <Dialog
-      title={`طلب جديد، ${orderPlace({ kind, tableName: table?.name ?? null })}`}
+      title={tr('طلب جديد، {place}', {
+        place: orderPlaceText({ kind, tableName: table?.name ?? null }),
+      })}
       onClose={onClose}
       footer={
         <>
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-            تراجع
+            {tr('تراجع')}
           </button>
           <button
             type="button"
@@ -70,7 +73,7 @@ export function OpenOrderDialog({
             aria-busy={busy}
             onClick={() => void submit()}
           >
-            فتح الطلب
+            {tr('فتح الطلب')}
           </button>
         </>
       }
@@ -79,7 +82,7 @@ export function OpenOrderDialog({
       <form onSubmit={submit} className="rs-form">
         {table ? (
           <Field
-            label="عدد الضيوف (اختياري)"
+            label={tr('عدد الضيوف (اختياري)')}
             inputMode="numeric"
             autoFocus
             value={form.guests}
@@ -88,14 +91,14 @@ export function OpenOrderDialog({
         ) : (
           <>
             <Field
-              label={delivery ? 'اسم العميل' : 'اسم العميل (اختياري)'}
+              label={delivery ? tr('اسم العميل') : tr('اسم العميل (اختياري)')}
               maxLength={200}
               autoFocus
               value={form.customerName}
               onChange={set('customerName')}
             />
             <Field
-              label={delivery ? 'الجوال' : 'الجوال (اختياري)'}
+              label={delivery ? tr('الجوال') : tr('الجوال (اختياري)')}
               inputMode="tel"
               dir="ltr"
               maxLength={40}
@@ -104,7 +107,7 @@ export function OpenOrderDialog({
             />
             {delivery ? (
               <Field
-                label="العنوان"
+                label={tr('العنوان')}
                 maxLength={500}
                 value={form.address}
                 onChange={set('address')}

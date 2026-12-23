@@ -5,6 +5,7 @@ import { formatDate } from '../../lib/format';
 import type { CatalogItem, Lot } from '../../lib/pos/cart';
 import { isExpired, unitsOf } from '../../lib/pos/lots';
 import { Dialog } from '../ui';
+import { tr } from '../../lib/i18n';
 
 /** Which batch or serial is leaving the shop: scanned, typed or chosen, first expiring first. */
 export function LotDialog({
@@ -26,24 +27,25 @@ export function LotDialog({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const serial = item.tracking === 'serial';
-  const what = serial ? 'الرقم التسلسلي' : 'التشغيلة';
+  const what = serial ? tr('الرقم التسلسلي') : tr('التشغيلة');
   const q = query.trim().toLowerCase();
   const shown = lots.filter((l) => unitsOf(l) > 0 && l.code.toLowerCase().includes(q));
 
   function pick(lot: Lot) {
-    if (isExpired(lot)) return setError(`انتهت صلاحية ${lot.code}، ولا يمكن بيعه.`);
+    if (isExpired(lot))
+      return setError(tr('انتهت صلاحية {code}، ولا يمكن بيعه.', { code: lot.code }));
     onPick(lot.code);
   }
   function onEnter() {
     const exact = shown.find((l) => l.code.toLowerCase() === q);
     const lot = exact ?? (shown.length === 1 ? shown[0] : undefined);
     if (lot) pick(lot);
-    else if (q) setError(`${what} غير موجود في مستودع هذا الجهاز.`);
+    else if (q) setError(tr('{what} غير موجود في مستودع هذا الجهاز.', { what }));
   }
   async function refresh() {
     setBusy(true);
     setError('');
-    if (!(await onRefresh())) setError('تعذّر التحديث. اتصل بالإنترنت ثم أعد المحاولة.');
+    if (!(await onRefresh())) setError(tr('تعذّر التحديث. اتصل بالإنترنت ثم أعد المحاولة.'));
     setBusy(false);
   }
 
@@ -54,7 +56,7 @@ export function LotDialog({
       footer={
         <>
           <button type="button" className="t-btn t-btn-secondary" onClick={onClose}>
-            رجوع
+            {tr('رجوع')}
           </button>
           <button
             type="button"
@@ -63,7 +65,7 @@ export function LotDialog({
             aria-busy={busy}
             onClick={() => void refresh()}
           >
-            تحديث القائمة
+            {tr('تحديث القائمة')}
           </button>
         </>
       }
@@ -73,7 +75,7 @@ export function LotDialog({
         dir="ltr"
         autoFocus
         autoComplete="off"
-        aria-label={`امسح أو اكتب ${what}`}
+        aria-label={tr('امسح أو اكتب {what}', { what })}
         placeholder={serial ? 'Serial' : 'Batch'}
         value={query}
         onChange={(e) => {
@@ -107,14 +109,14 @@ export function LotDialog({
               </b>
               {l.expiryDate ? (
                 <span className="pos-muted">
-                  ينتهي <span className="t-num">{formatDate(l.expiryDate)}</span>
+                  {tr('ينتهي')} <span className="t-num">{formatDate(l.expiryDate)}</span>
                 </span>
               ) : null}
-              {isExpired(l) ? <span className="t-badge is-bad">منتهي الصلاحية</span> : null}
+              {isExpired(l) ? <span className="t-badge is-bad">{tr('منتهي الصلاحية')}</span> : null}
               <span className="pos-spacer" />
               {serial ? null : (
                 <span>
-                  المتاح <span className="t-num">{unitsOf(l)}</span>
+                  {tr('المتاح')} <span className="t-num">{unitsOf(l)}</span>
                 </span>
               )}
             </button>
@@ -122,7 +124,7 @@ export function LotDialog({
         </div>
       ) : (
         <p className="pos-empty">
-          {q ? 'لا توجد نتيجة بهذا الرقم' : 'لا توجد كمية متاحة في مستودع هذا الجهاز'}
+          {q ? tr('لا توجد نتيجة بهذا الرقم') : tr('لا توجد كمية متاحة في مستودع هذا الجهاز')}
         </p>
       )}
     </Dialog>

@@ -4,6 +4,7 @@ import { api } from '../../lib/api';
 import { useMoney } from '../sales/common';
 import { Alert } from '../ui';
 import { R, useRun, type Menu, type MenuItem } from './data';
+import { tr } from '../../lib/i18n';
 
 /**
  * The menu by section, with the «خلص» switch. Priced options have their own switch too: their
@@ -41,19 +42,19 @@ export function MenuItems({
     <label className="t-check rs-touch">
       <input
         type="checkbox"
-        aria-label={`${name} خلص`}
+        aria-label={tr('{name} خلص', { name })}
         checked={soldOut}
         disabled={busy}
         onChange={(e) => toggle(itemId, e.target.checked)}
       />
-      خلص
+      {tr('خلص')}
     </label>
   );
 
   return (
-    <section className="t-panel" aria-label="أصناف القائمة">
+    <section className="t-panel" aria-label={tr('أصناف القائمة')}>
       <div className="t-panel-h">
-        <h2>أصناف القائمة</h2>
+        <h2>{tr('أصناف القائمة')}</h2>
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
       {menu.sections.map((s) => (
@@ -69,7 +70,9 @@ export function MenuItems({
                       <span className="t-num">
                         {i.unitPrice === null ? '' : money(i.unitPrice)}
                       </span>
-                      {i.sellable ? null : <span className="t-badge is-warn">غير متاح للبيع</span>}
+                      {i.sellable ? null : (
+                        <span className="t-badge is-warn">{tr('غير متاح للبيع')}</span>
+                      )}
                     </div>
                   </div>
                   {soldSwitch(i.itemId, i.name, i.soldOut)}
@@ -77,23 +80,23 @@ export function MenuItems({
                     <button
                       type="button"
                       className="t-btn t-btn-ghost rs-touch"
-                      aria-label={`تعديل ${i.name}`}
+                      aria-label={tr('تعديل {name}', { name: i.name })}
                       onClick={() => onEdit(i, s.id)}
                     >
-                      تعديل
+                      {tr('تعديل')}
                     </button>
                   ) : null}
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="t-muted">لا توجد أصناف في هذا القسم.</p>
+            <p className="t-muted">{tr('لا توجد أصناف في هذا القسم.')}</p>
           )}
         </div>
       ))}
       {extras.length ? (
         <div className="rs-block">
-          <h3>إضافات بسعر</h3>
+          <h3>{tr('إضافات بسعر')}</h3>
           <ul className="t-list">
             {extras.map((o) => (
               <li key={o.itemId} className="t-list-row rs-name-row">
@@ -104,7 +107,9 @@ export function MenuItems({
           </ul>
         </div>
       ) : null}
-      {menu.sections.length ? null : <p className="rs-empty">لا توجد أقسام في القائمة بعد.</p>}
+      {menu.sections.length ? null : (
+        <p className="rs-empty">{tr('لا توجد أقسام في القائمة بعد.')}</p>
+      )}
     </section>
   );
 }

@@ -16,6 +16,7 @@ import type {
   PolicyView,
   RoleView,
 } from '../../../../lib/types';
+import { tr, nameOf } from '../../../../lib/i18n';
 
 type AmountOp = 'gt' | 'gte' | 'lt' | 'lte' | 'eq';
 const OPS: Record<AmountOp, string> = {
@@ -84,10 +85,10 @@ export default function ApprovalPoliciesPage() {
     void load();
   }, [load, access.companyId]);
 
-  const docName = (key: string) => docTypes.find((d) => d.key === key)?.nameAr ?? key;
+  const docName = (key: string) => nameOf(docTypes.find((d) => d.key === key) ?? { nameAr: key });
   const approverName = (l: ApprovalLevel) =>
     l.approverType === 'role'
-      ? (roles.find((r) => r.id === l.approverId)?.nameAr ?? '')
+      ? nameOf(roles.find((r) => r.id === l.approverId) ?? {})
       : (members.find((m) => m.userId === l.approverId)?.email ?? '');
 
   function open(p: PolicyView | null) {
@@ -184,13 +185,17 @@ export default function ApprovalPoliciesPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>سياسات الموافقة</h1>
-          <p className="t-muted">{policies ? `${policies.length} سياسات` : ' '}</p>
+          <h1>{tr('سياسات الموافقة')}</h1>
+          <p className="t-muted">
+            {policies
+              ? tr('{n} سياسات', { n: policies.length }, policies.length === 1 ? 'one' : undefined)
+              : ' '}
+          </p>
         </div>
         {manage && policies ? (
           <div className="t-row t-push">
             <button type="button" className="t-btn t-btn-primary" onClick={() => open(null)}>
-              سياسة جديدة
+              {tr('سياسة جديدة')}
             </button>
           </div>
         ) : null}
@@ -200,17 +205,17 @@ export default function ApprovalPoliciesPage() {
         {!policies ? (
           <Loading />
         ) : policies.length === 0 ? (
-          <Empty title="لا توجد سياسات. المستندات تُعتمد مباشرة" icon="info" />
+          <Empty title={tr('لا توجد سياسات. المستندات تُعتمد مباشرة')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>السياسة</th>
-                  <th>المستند</th>
-                  <th>الشرط</th>
-                  <th>المراحل</th>
-                  <th>الحالة</th>
+                  <th>{tr('السياسة')}</th>
+                  <th>{tr('المستند')}</th>
+                  <th>{tr('الشرط')}</th>
+                  <th>{tr('المراحل')}</th>
+                  <th>{tr('الحالة')}</th>
                   {manage ? <th /> : null}
                 </tr>
               </thead>
@@ -221,23 +226,32 @@ export default function ApprovalPoliciesPage() {
                     <tr key={p.id} style={p.isActive ? undefined : { opacity: 0.55 }}>
                       <td>
                         {p.name}
-                        <span className="t-sub t-num">الأولوية {p.priority}</span>
+                        <span className="t-sub t-num">
+                          {tr('الأولوية {priority}', { priority: p.priority })}
+                        </span>
                       </td>
                       <td>{docName(p.docType)}</td>
                       <td className="t-num">
-                        {a ? `المبلغ ${OPS[a.op]} ${formatAmount(a.value)}` : 'كل المستندات'}
+                        {a
+                          ? tr('المبلغ {op} {amount}', {
+                              op: tr(OPS[a.op]),
+                              amount: formatAmount(a.value),
+                            })
+                          : tr('كل المستندات')}
                       </td>
                       <td>
                         {p.levels.map((l) => (
                           <span key={l.level} className="t-sub">
                             {l.level}. {approverName(l)}
-                            {l.minApprovals > 1 ? ` (${l.minApprovals} موافقات)` : ''}
+                            {l.minApprovals > 1
+                              ? ` ${tr('({n} موافقات)', { n: l.minApprovals })}`
+                              : ''}
                           </span>
                         ))}
                       </td>
                       <td>
                         <span className={`t-badge ${p.isActive ? 'is-ok' : ''}`}>
-                          {p.isActive ? 'مفعّلة' : 'موقوفة'}
+                          {p.isActive ? tr('مفعّلة') : tr('موقوفة')}
                         </span>
                       </td>
                       {manage ? (
@@ -248,14 +262,14 @@ export default function ApprovalPoliciesPage() {
                               className="t-btn t-btn-ghost t-btn-sm"
                               onClick={() => open(p)}
                             >
-                              تعديل
+                              {tr('تعديل')}
                             </button>
                             <button
                               type="button"
                               className="t-btn t-btn-ghost t-btn-sm"
                               onClick={() => toggle(p)}
                             >
-                              {p.isActive ? 'إيقاف' : 'تفعيل'}
+                              {p.isActive ? tr('إيقاف', undefined, 'action') : tr('تفعيل')}
                             </button>
                           </div>
                         </td>
@@ -271,12 +285,12 @@ export default function ApprovalPoliciesPage() {
       {form ? (
         <Dialog
           wide
-          title={form.id ? 'تعديل سياسة' : 'سياسة جديدة'}
+          title={form.id ? tr('تعديل سياسة') : tr('سياسة جديدة')}
           onClose={() => setForm(null)}
           footer={
             <>
               <button type="button" className="t-btn t-btn-ghost" onClick={() => setForm(null)}>
-                إلغاء
+                {tr('إلغاء')}
               </button>
               <button
                 type="submit"
@@ -284,7 +298,7 @@ export default function ApprovalPoliciesPage() {
                 className="t-btn t-btn-primary"
                 disabled={busy || invalid}
               >
-                حفظ
+                {tr('حفظ')}
               </button>
             </>
           }
@@ -292,39 +306,39 @@ export default function ApprovalPoliciesPage() {
           <form id="policy-form" onSubmit={save} style={{ display: 'grid', gap: 12 }}>
             {formError ? <Alert tone="bad" title={formError} /> : null}
             <Field
-              label="اسم السياسة"
+              label={tr('اسم السياسة')}
               value={form.name}
               maxLength={120}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
               required
             />
             <SelectField
-              label="نوع المستند"
+              label={tr('نوع المستند')}
               value={form.docType}
               disabled={!!form.id}
               onChange={(e) => setForm({ ...form, docType: e.target.value })}
             >
               {docTypes.map((d) => (
                 <option key={d.key} value={d.key}>
-                  {d.nameAr}
+                  {nameOf(d)}
                 </option>
               ))}
             </SelectField>
             <div style={{ display: 'grid', gap: 12, gridTemplateColumns: '1fr 1fr' }}>
               <SelectField
-                label="شرط المبلغ"
+                label={tr('شرط المبلغ')}
                 value={form.amountOp}
                 onChange={(e) => setForm({ ...form, amountOp: e.target.value as AmountOp })}
               >
                 {(Object.keys(OPS) as AmountOp[]).map((o) => (
                   <option key={o} value={o}>
-                    {OPS[o]}
+                    {tr(OPS[o])}
                   </option>
                 ))}
               </SelectField>
               <Field
-                label="المبلغ"
-                hint="اتركه فارغًا لتشمل كل المستندات"
+                label={tr('المبلغ')}
+                hint={tr('اتركه فارغًا لتشمل كل المستندات')}
                 inputMode="decimal"
                 dir="ltr"
                 value={form.amount}
@@ -333,7 +347,7 @@ export default function ApprovalPoliciesPage() {
             </div>
             <div style={{ display: 'grid', gap: 12, gridTemplateColumns: '1fr 1fr' }}>
               <Field
-                label="الأولوية"
+                label={tr('الأولوية')}
                 type="number"
                 min={0}
                 max={10000}
@@ -346,10 +360,10 @@ export default function ApprovalPoliciesPage() {
                   checked={form.isActive}
                   onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
                 />
-                مفعّلة
+                {tr('مفعّلة')}
               </label>
             </div>
-            <b>مراحل الاعتماد</b>
+            <b>{tr('مراحل الاعتماد')}</b>
             {form.levels.map((l, i) => (
               <div
                 key={i}
@@ -357,24 +371,24 @@ export default function ApprovalPoliciesPage() {
               >
                 <select
                   className="t-select"
-                  aria-label={`نوع المعتمد، المرحلة ${i + 1}`}
+                  aria-label={tr('نوع المعتمد، المرحلة {n}', { n: i + 1 })}
                   value={l.approverType}
                   onChange={(e) => setLevel(i, { approverType: e.target.value as 'role' | 'user' })}
                 >
-                  <option value="role">دور</option>
-                  <option value="user">مستخدم</option>
+                  <option value="role">{tr('دور')}</option>
+                  <option value="user">{tr('مستخدم')}</option>
                 </select>
                 <select
                   className="t-select"
-                  aria-label={`المعتمد، المرحلة ${i + 1}`}
+                  aria-label={tr('المعتمد، المرحلة {n}', { n: i + 1 })}
                   value={l.approverId}
                   onChange={(e) => setLevel(i, { approverId: e.target.value })}
                 >
-                  <option value="">اختر</option>
+                  <option value="">{tr('اختر')}</option>
                   {l.approverType === 'role'
                     ? roles.map((r) => (
                         <option key={r.id} value={r.id}>
-                          {r.nameAr}
+                          {nameOf(r)}
                         </option>
                       ))
                     : members.map((m) => (
@@ -388,7 +402,7 @@ export default function ApprovalPoliciesPage() {
                   type="number"
                   min={1}
                   max={20}
-                  aria-label={`عدد الموافقات، المرحلة ${i + 1}`}
+                  aria-label={tr('عدد الموافقات، المرحلة {n}', { n: i + 1 })}
                   disabled={l.approverType === 'user'}
                   value={l.minApprovals}
                   onChange={(e) => setLevel(i, { minApprovals: Number(e.target.value) || 1 })}
@@ -397,7 +411,7 @@ export default function ApprovalPoliciesPage() {
                   <button
                     type="button"
                     className="t-btn t-btn-icon t-btn-ghost"
-                    aria-label={`حذف المرحلة ${i + 1}`}
+                    aria-label={tr('حذف المرحلة {n}', { n: i + 1 })}
                     onClick={() =>
                       setForm({ ...form, levels: form.levels.filter((_, idx) => idx !== i) })
                     }
@@ -418,7 +432,7 @@ export default function ApprovalPoliciesPage() {
                   setForm({ ...form, levels: [...form.levels, newLevel(form.levels.length + 1)] })
                 }
               >
-                إضافة مرحلة
+                {tr('إضافة مرحلة')}
               </button>
             </div>
           </form>

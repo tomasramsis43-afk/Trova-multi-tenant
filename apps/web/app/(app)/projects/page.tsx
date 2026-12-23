@@ -19,6 +19,7 @@ import { api } from '../../../lib/api';
 import { formatDate } from '../../../lib/format';
 import { can } from '../../../lib/nav';
 import { useSession } from '../../../lib/session';
+import { tr } from '../../../lib/i18n';
 
 /** Without a status the server answers the running ones: active and on hold. */
 type Shown = '' | 'done' | 'cancelled';
@@ -56,17 +57,17 @@ export default function ProjectsPage() {
   return (
     <>
       <div className="t-ph">
-        <h1>المشاريع</h1>
+        <h1>{tr('المشاريع')}</h1>
         <div className="t-row t-push">
           <Link href="/projects/tasks" className="t-btn t-btn-secondary">
-            مهامي
+            {tr('مهامي')}
           </Link>
           <Link href="/projects/time" className="t-btn t-btn-secondary">
-            ساعات العمل
+            {tr('ساعات العمل')}
           </Link>
           {manage ? (
             <button type="button" className="t-btn t-btn-primary" onClick={() => setCreating(true)}>
-              مشروع جديد
+              {tr('مشروع جديد')}
             </button>
           ) : null}
         </div>
@@ -74,25 +75,25 @@ export default function ProjectsPage() {
       <Messages error={list.error} />
       <div className="t-row">
         <Segments<Shown>
-          label="الحالة"
+          label={tr('الحالة')}
           value={status}
           onChange={setStatus}
           options={[
-            ['', 'الجارية'],
-            ['done', 'المنتهية'],
-            ['cancelled', 'الملغاة'],
+            ['', tr('الجارية')],
+            ['done', tr('المنتهية')],
+            ['cancelled', tr('الملغاة')],
           ]}
         />
         <label className="t-check">
           <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />
-          مشاريعي
+          {tr('مشاريعي')}
         </label>
         <input
           className="t-input"
           style={{ flex: '1 1 200px', width: 'auto', maxWidth: 360 }}
           type="search"
-          aria-label="بحث"
-          placeholder="بحث بالرمز أو الاسم"
+          aria-label={tr('بحث')}
+          placeholder={tr('بحث بالرمز أو الاسم')}
           maxLength={100}
           value={q}
           onChange={(e) => setQ(e.target.value)}
@@ -106,12 +107,12 @@ export default function ProjectsPage() {
         <section className="t-panel">
           {rows.length === 0 ? (
             search || mine || status ? (
-              <Empty title="لا توجد مشاريع مطابقة" icon="info" />
+              <Empty title={tr('لا توجد مشاريع مطابقة')} icon="info" />
             ) : (
-              <Empty title="لا توجد مشاريع بعد" icon="info">
+              <Empty title={tr('لا توجد مشاريع بعد')} icon="info">
                 {manage
-                  ? 'أنشئ مشروعًا لتتابع مهامه وساعاته وإيراده وتكلفته.'
-                  : 'ستظهر هنا المشاريع عند إنشائها.'}
+                  ? tr('أنشئ مشروعًا لتتابع مهامه وساعاته وإيراده وتكلفته.')
+                  : tr('ستظهر هنا المشاريع عند إنشائها.')}
               </Empty>
             )
           ) : (
@@ -119,17 +120,17 @@ export default function ProjectsPage() {
               <table className="t-table">
                 <thead>
                   <tr>
-                    <th>المشروع</th>
-                    <th>العميل</th>
-                    <th>المدير</th>
-                    <th>الإنجاز</th>
-                    <th>التسليم</th>
-                    <th className="n">الساعات</th>
+                    <th>{tr('المشروع')}</th>
+                    <th>{tr('العميل')}</th>
+                    <th>{tr('المدير')}</th>
+                    <th>{tr('الإنجاز')}</th>
+                    <th>{tr('التسليم')}</th>
+                    <th className="n">{tr('الساعات')}</th>
                     {finance ? (
                       <>
-                        <th className="n">الإيراد</th>
-                        <th className="n">التكلفة</th>
-                        <th className="n">الربح</th>
+                        <th className="n">{tr('الإيراد')}</th>
+                        <th className="n">{tr('التكلفة')}</th>
+                        <th className="n">{tr('الربح')}</th>
                       </>
                     ) : null}
                   </tr>
@@ -143,7 +144,7 @@ export default function ProjectsPage() {
                         </Link>{' '}
                         {r.status === 'on_hold' ? (
                           <span className={`t-badge ${PROJECT_STATUS.on_hold.tone}`}>
-                            {PROJECT_STATUS.on_hold.text}
+                            {tr(PROJECT_STATUS.on_hold.text)}
                           </span>
                         ) : null}
                       </td>
@@ -152,7 +153,9 @@ export default function ProjectsPage() {
                       <td>
                         <TaskProgress done={r.tasks.done} total={r.tasks.total} />
                         {r.tasks.overdue ? (
-                          <span className="t-badge is-bad">متأخرة: {r.tasks.overdue}</span>
+                          <span className="t-badge is-bad">
+                            {tr('متأخرة: {n}', { n: r.tasks.overdue })}
+                          </span>
                         ) : null}
                       </td>
                       <td className="t-num">

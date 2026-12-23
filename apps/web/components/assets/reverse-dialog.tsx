@@ -5,6 +5,7 @@ import { api } from '../../lib/api';
 import { ASSETS_ERRORS } from '../../lib/messages/assets';
 import { DialogButtons, errorText } from '../purchases/common';
 import { Alert, Dialog, Field } from '../ui';
+import { tr } from '../../lib/i18n';
 
 /** Asks for the reason, then posts the opposite entry. */
 export function ReverseDialog({
@@ -45,14 +46,14 @@ export function ReverseDialog({
           onClose={onClose}
           onSave={save}
           disabled={busy || !reason.trim()}
-          label="تأكيد العكس"
+          label={tr('تأكيد العكس')}
         />
       }
     >
       {error ? <Alert tone="bad" title={error} /> : null}
       <p>{children}</p>
       <Field
-        label="سبب العكس"
+        label={tr('سبب العكس')}
         maxLength={500}
         value={reason}
         onChange={(e) => setReason(e.target.value)}

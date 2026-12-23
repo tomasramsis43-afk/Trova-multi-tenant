@@ -10,6 +10,7 @@ import { ACCOUNT_TYPE } from '../../../../lib/labels';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import type { Account, AccountType } from '../../../../lib/types';
+import { tr, isEn, nameOf } from '../../../../lib/i18n';
 
 interface Row extends Account {
   depth: number;
@@ -149,14 +150,18 @@ export default function AccountsPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>دليل الحسابات</h1>
-          <p className="t-muted">{accounts ? `${accounts.length} حسابًا` : ' '}</p>
+          <h1>{tr('دليل الحسابات')}</h1>
+          <p className="t-muted">
+            {accounts
+              ? tr('{n} حسابًا', { n: accounts.length }, accounts.length === 1 ? 'one' : undefined)
+              : ' '}
+          </p>
         </div>
         {manage && accounts && accounts.length > 0 ? (
           <div className="t-row t-push">
             <ImportLink kind="accounts" />
             <button type="button" className="t-btn t-btn-primary" onClick={openCreate}>
-              حساب جديد
+              {tr('حساب جديد')}
             </button>
           </div>
         ) : null}
@@ -168,9 +173,9 @@ export default function AccountsPage() {
         <section className="t-panel">
           {manage ? (
             <form className="t-panel-b" onSubmit={setup} style={{ display: 'grid', gap: 12 }}>
-              <h2 style={{ margin: 0, fontSize: 18 }}>ابدأ بدليل حسابات جاهز لبلد شركتك</h2>
+              <h2 style={{ margin: 0, fontSize: 18 }}>{tr('ابدأ بدليل حسابات جاهز لبلد شركتك')}</h2>
               <Field
-                label="بداية أول سنة مالية"
+                label={tr('بداية أول سنة مالية')}
                 type="date"
                 value={yearStart}
                 onChange={(e) => setYearStart(e.target.value)}
@@ -178,13 +183,13 @@ export default function AccountsPage() {
               />
               <div>
                 <button type="submit" className="t-btn t-btn-primary" disabled={busy}>
-                  إنشاء الدليل والسنة المالية
+                  {tr('إنشاء الدليل والسنة المالية')}
                 </button>
               </div>
             </form>
           ) : (
-            <Empty title="لم تُعدّ المحاسبة بعد" icon="info">
-              يعدّها مدير الحسابات من هذه الشاشة.
+            <Empty title={tr('لم تُعدّ المحاسبة بعد')} icon="info">
+              {tr('يعدّها مدير الحسابات من هذه الشاشة.')}
             </Empty>
           )}
         </section>
@@ -193,12 +198,12 @@ export default function AccountsPage() {
           <div className="t-panel-h">
             <div className="t-search" style={{ flex: 1, minWidth: 220 }}>
               <label className="t-sr" htmlFor="acq">
-                بحث في الحسابات
+                {tr('بحث في الحسابات')}
               </label>
               <input
                 id="acq"
                 className="t-input"
-                placeholder="الرمز أو الاسم"
+                placeholder={tr('الرمز أو الاسم')}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -208,10 +213,10 @@ export default function AccountsPage() {
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الرمز</th>
-                  <th>الاسم</th>
-                  <th>النوع</th>
-                  <th>الحالة</th>
+                  <th>{tr('الرمز')}</th>
+                  <th>{tr('الاسم')}</th>
+                  <th>{tr('النوع')}</th>
+                  <th>{tr('الحالة')}</th>
                   {manage ? <th /> : null}
                 </tr>
               </thead>
@@ -220,17 +225,17 @@ export default function AccountsPage() {
                   <tr key={a.id} style={a.isActive ? undefined : { opacity: 0.55 }}>
                     <td className="t-num">{a.code}</td>
                     <td style={{ paddingInlineStart: `calc(var(--cell-px) + ${a.depth * 20}px)` }}>
-                      <span style={{ fontWeight: a.isPostable ? 400 : 700 }}>{a.nameAr}</span>
-                      <span className="t-sub">{a.nameEn}</span>
+                      <span style={{ fontWeight: a.isPostable ? 400 : 700 }}>{nameOf(a)}</span>
+                      <span className="t-sub">{isEn() ? a.nameAr : a.nameEn}</span>
                     </td>
-                    <td>{ACCOUNT_TYPE[a.type]}</td>
+                    <td>{tr(ACCOUNT_TYPE[a.type])}</td>
                     <td>
                       <span className={`t-badge ${a.isActive ? 'is-ok' : ''}`}>
-                        {a.isActive ? 'نشط' : 'موقوف'}
+                        {a.isActive ? tr('نشط') : tr('موقوف', undefined, 'record')}
                       </span>
                       {a.controlKind ? (
                         <span className="t-badge is-info" style={{ marginInlineStart: 6 }}>
-                          حساب رقابة
+                          {tr('حساب رقابة')}
                         </span>
                       ) : null}
                     </td>
@@ -242,14 +247,14 @@ export default function AccountsPage() {
                             className="t-btn t-btn-ghost t-btn-sm"
                             onClick={() => openEdit(a)}
                           >
-                            تعديل
+                            {tr('تعديل')}
                           </button>
                           <button
                             type="button"
                             className="t-btn t-btn-ghost t-btn-sm"
                             onClick={() => toggle(a)}
                           >
-                            {a.isActive ? 'إيقاف' : 'تفعيل'}
+                            {a.isActive ? tr('إيقاف', undefined, 'action') : tr('تفعيل')}
                           </button>
                         </div>
                       </td>
@@ -259,17 +264,17 @@ export default function AccountsPage() {
               </tbody>
             </table>
           </div>
-          {shown.length === 0 ? <Empty title="لا توجد نتائج" icon="info" /> : null}
+          {shown.length === 0 ? <Empty title={tr('لا توجد نتائج')} icon="info" /> : null}
         </section>
       )}
       {dialog ? (
         <Dialog
-          title={dialog.edit ? 'تعديل حساب' : 'حساب جديد'}
+          title={dialog.edit ? tr('تعديل حساب') : tr('حساب جديد')}
           onClose={() => setDialog(null)}
           footer={
             <>
               <button type="button" className="t-btn t-btn-ghost" onClick={() => setDialog(null)}>
-                إلغاء
+                {tr('إلغاء')}
               </button>
               <button
                 type="submit"
@@ -277,7 +282,7 @@ export default function AccountsPage() {
                 className="t-btn t-btn-primary"
                 disabled={busy}
               >
-                حفظ
+                {tr('حفظ')}
               </button>
             </>
           }
@@ -285,7 +290,7 @@ export default function AccountsPage() {
           <form id="account-form" onSubmit={save} style={{ display: 'grid', gap: 12 }}>
             {dialogError ? <Alert tone="bad" title={dialogError} /> : null}
             <Field
-              label="الرمز"
+              label={tr('الرمز')}
               value={form.code}
               onChange={(e) => setForm({ ...form, code: e.target.value })}
               disabled={!!dialog.edit}
@@ -293,13 +298,13 @@ export default function AccountsPage() {
               dir="ltr"
             />
             <Field
-              label="الاسم بالعربية"
+              label={tr('الاسم بالعربية')}
               value={form.nameAr}
               onChange={(e) => setForm({ ...form, nameAr: e.target.value })}
               required
             />
             <Field
-              label="الاسم بالإنجليزية"
+              label={tr('الاسم بالإنجليزية')}
               value={form.nameEn}
               onChange={(e) => setForm({ ...form, nameEn: e.target.value })}
               required
@@ -308,7 +313,7 @@ export default function AccountsPage() {
             {!dialog.edit ? (
               <>
                 <SelectField
-                  label="النوع"
+                  label={tr('النوع')}
                   value={form.type}
                   onChange={(e) =>
                     setForm({ ...form, type: e.target.value as AccountType, parentId: '' })
@@ -316,19 +321,19 @@ export default function AccountsPage() {
                 >
                   {(Object.keys(ACCOUNT_TYPE) as AccountType[]).map((t) => (
                     <option key={t} value={t}>
-                      {ACCOUNT_TYPE[t]}
+                      {tr(ACCOUNT_TYPE[t])}
                     </option>
                   ))}
                 </SelectField>
                 <SelectField
-                  label="الحساب الأب"
+                  label={tr('الحساب الأب')}
                   value={form.parentId}
                   onChange={(e) => setForm({ ...form, parentId: e.target.value })}
                 >
-                  <option value="">بدون</option>
+                  <option value="">{tr('بدون')}</option>
                   {parentChoices.map((g) => (
                     <option key={g.id} value={g.id}>
-                      {g.code} {g.nameAr}
+                      {g.code} {nameOf(g)}
                     </option>
                   ))}
                 </SelectField>
@@ -338,7 +343,7 @@ export default function AccountsPage() {
                     checked={!form.isPostable}
                     onChange={(e) => setForm({ ...form, isPostable: !e.target.checked })}
                   />
-                  حساب تجميعي، لا يُرحَّل عليه
+                  {tr('حساب تجميعي، لا يُرحَّل عليه')}
                 </label>
               </>
             ) : null}

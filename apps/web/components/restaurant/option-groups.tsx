@@ -6,6 +6,7 @@ import { latin } from '../sales/common';
 import { Alert, Dialog, Field } from '../ui';
 import { CandidateSearch } from './candidate-search';
 import { R, useRun, type OptionGroup } from './data';
+import { tr } from '../../lib/i18n';
 
 interface Row {
   key: string;
@@ -24,15 +25,15 @@ export function OptionGroups({
 }) {
   const [editing, setEditing] = useState<OptionGroup | 'new' | null>(null);
   return (
-    <section className="t-panel" aria-label="مجموعات الخيارات">
+    <section className="t-panel" aria-label={tr('مجموعات الخيارات')}>
       <div className="t-panel-h">
-        <h2>مجموعات الخيارات</h2>
+        <h2>{tr('مجموعات الخيارات')}</h2>
         <button
           type="button"
           className="t-btn t-btn-secondary rs-touch t-push"
           onClick={() => setEditing('new')}
         >
-          مجموعة جديدة
+          {tr('مجموعة جديدة')}
         </button>
       </div>
       {groups.length ? (
@@ -41,21 +42,21 @@ export function OptionGroups({
             <li key={g.id} className="t-list-row rs-name-row">
               <div className="rs-grow">
                 <b>{g.name}</b>
-                <div className="t-muted">{g.options.map((o) => o.name).join('، ')}</div>
+                <div className="t-muted">{g.options.map((o) => o.name).join(tr('، '))}</div>
               </div>
               <button
                 type="button"
                 className="t-btn t-btn-ghost rs-touch"
-                aria-label={`تعديل ${g.name}`}
+                aria-label={tr('تعديل {name}', { name: g.name })}
                 onClick={() => setEditing(g)}
               >
-                تعديل
+                {tr('تعديل')}
               </button>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="rs-empty">مثل الحجم أو الإضافات. اختيارية.</p>
+        <p className="rs-empty">{tr('مثل الحجم أو الإضافات. اختيارية.')}</p>
       )}
       {editing ? (
         <GroupDialog
@@ -138,7 +139,7 @@ function GroupDialog({
   return (
     <Dialog
       wide
-      title={group ? group.name : 'مجموعة خيارات جديدة'}
+      title={group ? group.name : tr('مجموعة خيارات جديدة')}
       onClose={onClose}
       footer={
         <>
@@ -149,11 +150,11 @@ function GroupDialog({
               disabled={busy}
               onClick={() => void remove()}
             >
-              حذف
+              {tr('حذف')}
             </button>
           ) : null}
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-            تراجع
+            {tr('تراجع')}
           </button>
           <button
             type="button"
@@ -161,27 +162,27 @@ function GroupDialog({
             disabled={!valid || busy}
             onClick={() => void save()}
           >
-            حفظ
+            {tr('حفظ')}
           </button>
         </>
       }
     >
       {error ? <Alert tone="bad" title={error} /> : null}
       <Field
-        label="اسم المجموعة"
+        label={tr('اسم المجموعة')}
         maxLength={60}
         value={name}
         onChange={(e) => setName(e.target.value)}
       />
       <div className="rs-pair">
         <Field
-          label="أقل عدد اختيارات"
+          label={tr('أقل عدد اختيارات')}
           inputMode="numeric"
           value={min}
           onChange={(e) => setMin(e.target.value)}
         />
         <Field
-          label="أكثر عدد اختيارات"
+          label={tr('أكثر عدد اختيارات')}
           inputMode="numeric"
           value={max}
           onChange={(e) => setMax(e.target.value)}
@@ -190,22 +191,24 @@ function GroupDialog({
       {rows.map((r, i) => (
         <div key={r.key} className="rs-option">
           <Field
-            label={`الخيار ${i + 1}`}
+            label={tr('الخيار {n}', { n: i + 1 })}
             maxLength={60}
             value={r.name}
             onChange={(e) => patch(r.key, { name: e.target.value })}
           />
           <div className="t-row">
             <span className="t-muted">
-              {r.itemId ? `يُحاسب كصنف: ${r.itemName ?? ''}` : 'بدون سعر إضافي'}
+              {r.itemId
+                ? tr('يُحاسب كصنف: {name}', { name: r.itemName ?? '' })
+                : tr('بدون سعر إضافي')}
             </span>
             <button
               type="button"
               className="t-btn t-btn-ghost rs-touch"
-              aria-label={`ربط الخيار ${i + 1} بصنف`}
+              aria-label={tr('ربط الخيار {n} بصنف', { n: i + 1 })}
               onClick={() => setLinking(linking === r.key ? null : r.key)}
             >
-              ربط بصنف
+              {tr('ربط بصنف')}
             </button>
             {r.itemId ? (
               <button
@@ -213,16 +216,16 @@ function GroupDialog({
                 className="t-btn t-btn-ghost rs-touch"
                 onClick={() => patch(r.key, { itemId: null, itemName: null })}
               >
-                بدون سعر
+                {tr('بدون سعر')}
               </button>
             ) : null}
             <button
               type="button"
               className="t-btn t-btn-danger-quiet rs-touch"
-              aria-label={`حذف الخيار ${i + 1}`}
+              aria-label={tr('حذف الخيار {n}', { n: i + 1 })}
               onClick={() => setRows((all) => all.filter((x) => x.key !== r.key))}
             >
-              حذف
+              {tr('حذف')}
             </button>
           </div>
           {linking === r.key ? (
@@ -241,7 +244,7 @@ function GroupDialog({
         className="t-btn t-btn-secondary rs-touch"
         onClick={() => setRows((all) => [...all, blank()])}
       >
-        خيار جديد
+        {tr('خيار جديد')}
       </button>
     </Dialog>
   );

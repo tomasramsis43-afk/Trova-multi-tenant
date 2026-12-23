@@ -25,6 +25,7 @@ import { Alert } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
 import { formatDate, formatDateTime } from '../../../../../lib/format';
 import { MAINTENANCE_ERRORS } from '../../../../../lib/messages/maintenance';
+import { tr } from '../../../../../lib/i18n';
 
 type Asking = 'start' | 'finish' | 'edit' | 'cancel' | 'reopen' | null;
 
@@ -46,10 +47,10 @@ export default function MaintenanceOrderPage() {
   };
   const costs = (
     [
-      ['قطع الغيار', o.partsCost],
-      ['أجور العمالة', o.labourCost],
-      ['تكلفة خارجية', o.externalCost],
-      ['الإجمالي', o.totalCost],
+      [tr('قطع الغيار'), o.partsCost],
+      [tr('أجور العمالة'), o.labourCost],
+      [tr('تكلفة خارجية'), o.externalCost],
+      [tr('الإجمالي'), o.totalCost],
     ] as [string, string | null][]
   ).filter((c): c is [string, string] => c[1] !== null);
   const button = (label: string, ask: Asking, tone = 't-btn-secondary') => (
@@ -63,7 +64,7 @@ export default function MaintenanceOrderPage() {
       <div className="t-ph">
         <div>
           <p>
-            <Link href="/maintenance">أوامر الصيانة</Link>
+            <Link href="/maintenance">{tr('أوامر الصيانة')}</Link>
           </p>
           <h1>{o.title}</h1>
           <p className="t-num t-muted">{o.number}</p>
@@ -73,9 +74,9 @@ export default function MaintenanceOrderPage() {
         </div>
       </div>
       <div className="t-row mnt-hits">
-        {work && o.status === 'open' ? button('بدء العمل', 'start', 't-btn-primary') : null}
+        {work && o.status === 'open' ? button(tr('بدء العمل'), 'start', 't-btn-primary') : null}
         {work && open
-          ? button('إنهاء', 'finish', o.status === 'open' ? 't-btn-secondary' : 't-btn-primary')
+          ? button(tr('إنهاء'), 'finish', o.status === 'open' ? 't-btn-secondary' : 't-btn-primary')
           : null}
         {work && open && o.isDown ? (
           <button
@@ -92,20 +93,25 @@ export default function MaintenanceOrderPage() {
               })
             }
           >
-            عادت المعدة للعمل
+            {tr('عادت المعدة للعمل')}
           </button>
         ) : null}
-        {work && open ? button('تعديل', 'edit') : null}
-        {o.can.manage && open ? button('إلغاء الأمر', 'cancel', 't-btn-danger-quiet') : null}
-        {o.can.manage && o.status === 'done' ? button('إعادة فتح', 'reopen') : null}
+        {work && open ? button(tr('تعديل'), 'edit') : null}
+        {o.can.manage && open ? button(tr('إلغاء الأمر'), 'cancel', 't-btn-danger-quiet') : null}
+        {o.can.manage && o.status === 'done' ? button(tr('إعادة فتح'), 'reopen') : null}
       </div>
       {order.error ? <Alert tone="bad" title={order.error} /> : null}
       <FailureAlert failure={failure} />
-      {o.closeReason ? <Alert tone="info" title={`سبب الإلغاء: ${o.closeReason}`} /> : null}
+      {o.closeReason ? (
+        <Alert
+          tone="info"
+          title={tr('سبب الإلغاء: {closeReason}', { closeReason: o.closeReason })}
+        />
+      ) : null}
 
       <section className="t-panel">
         <dl className="t-facts t-panel-b">
-          <Fact label="المعدة">
+          <Fact label={tr('المعدة')}>
             {may('equipment.view') ? (
               <Link href={`/maintenance/equipment/${o.equipment.id}`}>{o.equipment.name}</Link>
             ) : (
@@ -113,35 +119,35 @@ export default function MaintenanceOrderPage() {
             )}{' '}
             <span className="t-num t-muted">{o.equipment.code}</span>
           </Fact>
-          <Fact label="الفرع">{o.branch.name}</Fact>
-          {o.description ? <Fact label="التفاصيل">{o.description}</Fact> : null}
+          <Fact label={tr('الفرع')}>{o.branch.name}</Fact>
+          {o.description ? <Fact label={tr('التفاصيل')}>{o.description}</Fact> : null}
           {o.plan ? (
-            <Fact label="خطة الصيانة">
-              {o.plan.title} · موعد {formatDate(o.planDue)}
+            <Fact label={tr('خطة الصيانة')}>
+              {o.plan.title} · {tr('موعد {date}', { date: formatDate(o.planDue) })}
             </Fact>
           ) : null}
-          {o.reportedBy ? <Fact label="المبلّغ">{o.reportedBy.email}</Fact> : null}
-          <Fact label="المسؤول">{o.assignee?.email ?? 'لم يُحدد'}</Fact>
-          <Fact label="تاريخ البلاغ">{formatDateTime(o.createdAt)}</Fact>
-          {o.dueDate ? <Fact label="الاستحقاق">{formatDate(o.dueDate)}</Fact> : null}
-          {o.startedOn ? <Fact label="بدأ في">{formatDate(o.startedOn)}</Fact> : null}
-          {o.finishedOn ? <Fact label="انتهى في">{formatDate(o.finishedOn)}</Fact> : null}
-          {o.downFrom ? <Fact label="متوقفة منذ">{formatDateTime(o.downFrom)}</Fact> : null}
-          {o.downTo ? <Fact label="عادت للعمل">{formatDateTime(o.downTo)}</Fact> : null}
+          {o.reportedBy ? <Fact label={tr('المبلّغ')}>{o.reportedBy.email}</Fact> : null}
+          <Fact label={tr('المسؤول')}>{o.assignee?.email ?? tr('لم يُحدد')}</Fact>
+          <Fact label={tr('تاريخ البلاغ')}>{formatDateTime(o.createdAt)}</Fact>
+          {o.dueDate ? <Fact label={tr('الاستحقاق')}>{formatDate(o.dueDate)}</Fact> : null}
+          {o.startedOn ? <Fact label={tr('بدأ في')}>{formatDate(o.startedOn)}</Fact> : null}
+          {o.finishedOn ? <Fact label={tr('انتهى في')}>{formatDate(o.finishedOn)}</Fact> : null}
+          {o.downFrom ? <Fact label={tr('متوقفة منذ')}>{formatDateTime(o.downFrom)}</Fact> : null}
+          {o.downTo ? <Fact label={tr('عادت للعمل')}>{formatDateTime(o.downTo)}</Fact> : null}
           {o.downtimeHours !== null ? (
-            <Fact label="مدة التوقف">
-              <span className="t-num">{o.downtimeHours}</span> ساعة
+            <Fact label={tr('مدة التوقف')}>
+              <span className="t-num">{o.downtimeHours}</span> {tr('ساعة', undefined, 'downtime')}
             </Fact>
           ) : null}
-          {o.workDone ? <Fact label="العمل الذي تم">{o.workDone}</Fact> : null}
-          {o.vendor ? <Fact label="جهة خارجية">{o.vendor}</Fact> : null}
+          {o.workDone ? <Fact label={tr('العمل الذي تم')}>{o.workDone}</Fact> : null}
+          {o.vendor ? <Fact label={tr('جهة خارجية')}>{o.vendor}</Fact> : null}
         </dl>
       </section>
 
       {costs.length ? (
-        <section className="t-panel" aria-label="التكاليف">
+        <section className="t-panel" aria-label={tr('التكاليف')}>
           <div className="t-panel-h">
-            <h2>التكاليف</h2>
+            <h2>{tr('التكاليف')}</h2>
           </div>
           <div className="t-panel-b">
             <dl className="t-facts">
@@ -152,7 +158,7 @@ export default function MaintenanceOrderPage() {
               ))}
             </dl>
             <p className="t-muted">
-              أجور العمالة والتكلفة الخارجية للمتابعة فقط ولا تُرحّل إلى الحسابات.
+              {tr('أجور العمالة والتكلفة الخارجية للمتابعة فقط ولا تُرحّل إلى الحسابات.')}
             </p>
           </div>
         </section>
@@ -174,8 +180,8 @@ export default function MaintenanceOrderPage() {
       ) : null}
       {asking === 'reopen' ? (
         <ConfirmDialog
-          title="إعادة فتح الأمر"
-          confirm="إعادة فتح"
+          title={tr('إعادة فتح الأمر')}
+          confirm={tr('إعادة فتح')}
           busy={busy}
           onClose={() => setAsking(null)}
           onConfirm={() => {
@@ -186,7 +192,7 @@ export default function MaintenanceOrderPage() {
             });
           }}
         >
-          يعود الأمر قيد التنفيذ، ويمكن تعديله وإرجاع قطع الغيار.
+          {tr('يعود الأمر قيد التنفيذ، ويمكن تعديله وإرجاع قطع الغيار.')}
         </ConfirmDialog>
       ) : null}
     </>

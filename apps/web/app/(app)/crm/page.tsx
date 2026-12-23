@@ -29,6 +29,7 @@ import { isWaiting, openSentence, waitingSentence } from '../../../lib/leads';
 import { sum, today } from '../../../lib/ledger';
 import { can } from '../../../lib/nav';
 import { useSession } from '../../../lib/session';
+import { tr } from '../../../lib/i18n';
 
 type View = 'tracks' | 'board';
 const VIEW_KEY = 'trova-leads-view';
@@ -90,7 +91,9 @@ export default function LeadsPage() {
     try {
       await api(`${LEADS}/${lead.id}`, { method: 'PATCH', body: { stageId } });
       setMoves((m) => ({ ...m, [lead.id]: { stageId, done: true } }));
-      setSaid(`نُقلت «${lead.title}» إلى «${stageName(stageId)}».`);
+      setSaid(
+        tr('نُقلت «{title}» إلى «{stageId}».', { title: lead.title, stageId: stageName(stageId) }),
+      );
     } catch (err) {
       setMoves((m) => Object.fromEntries(Object.entries(m).filter(([id]) => id !== lead.id)));
       setFailed({ id: lead.id, text: salesMessage(err) });
@@ -117,7 +120,7 @@ export default function LeadsPage() {
   const headline =
     open && data
       ? waitingSentence(data.rows.filter((r) => isWaiting(r, now)).length, total > data.rows.length)
-      : 'العملاء المحتملون';
+      : tr('العملاء المحتملون');
   const value = sum(data?.totals.map((t) => t.value) ?? []);
 
   return (
@@ -131,13 +134,13 @@ export default function LeadsPage() {
                 total,
                 value === '0' ? null : `${money(value)} ${currencyLabel(currency)}`,
               )}
-              {tracks && total > 0 ? ' سُمك الخط على قدر المبلغ.' : null}
+              {tracks && total > 0 ? tr(' سُمك الخط على قدر المبلغ.') : null}
             </p>
           ) : null}
         </div>
         <div className="t-row t-push">
           <Link href="/crm/activities" className="t-btn t-btn-secondary">
-            المتابعات
+            {tr('المتابعات')}
           </Link>
           {manage ? (
             <button
@@ -146,7 +149,7 @@ export default function LeadsPage() {
               disabled={!stages.data}
               onClick={() => setCreating(true)}
             >
-              فرصة جديدة
+              {tr('فرصة جديدة')}
             </button>
           ) : null}
         </div>
@@ -157,21 +160,21 @@ export default function LeadsPage() {
       </p>
       <div className="t-row">
         <Segments<LeadStatus>
-          label="الحالة"
+          label={tr('الحالة')}
           value={status}
           onChange={setStatus}
           options={[
-            ['open', 'مفتوحة'],
-            ['won', 'رابحة'],
-            ['lost', 'خاسرة'],
+            ['open', tr('مفتوحة')],
+            ['won', tr('رابحة')],
+            ['lost', tr('خاسرة')],
           ]}
         />
         <input
           className="t-input"
           style={{ flex: '1 1 200px', width: 'auto', maxWidth: 360 }}
           type="search"
-          aria-label="بحث"
-          placeholder="بحث بالعنوان أو الاسم أو الجوال"
+          aria-label={tr('بحث')}
+          placeholder={tr('بحث بالعنوان أو الاسم أو الجوال')}
           maxLength={100}
           value={q}
           onChange={(e) => setQ(e.target.value)}
@@ -179,12 +182,12 @@ export default function LeadsPage() {
         <select
           className="t-select"
           style={{ width: 'auto', maxWidth: 240 }}
-          aria-label="المسؤول"
+          aria-label={tr('المسؤول')}
           value={ownerId}
           onChange={(e) => setOwnerId(e.target.value)}
         >
-          <option value="">كل المسؤولين</option>
-          <option value={me.user.id}>فرصي أنا</option>
+          <option value="">{tr('كل المسؤولين')}</option>
+          <option value={me.user.id}>{tr('فرصي أنا')}</option>
           {owners
             .filter((o) => o.userId !== me.user.id)
             .map((o) => (
@@ -196,12 +199,12 @@ export default function LeadsPage() {
         {open ? (
           <div className="t-push">
             <Segments<View>
-              label="طريقة العرض"
+              label={tr('طريقة العرض')}
               value={view}
               onChange={choose}
               options={[
-                ['tracks', 'مسارات'],
-                ['board', 'أعمدة'],
+                ['tracks', tr('مسارات')],
+                ['board', tr('أعمدة')],
               ]}
             />
           </div>
@@ -209,7 +212,10 @@ export default function LeadsPage() {
       </div>
       {data && total > data.rows.length ? (
         <p className="t-muted">
-          يظهر أحدث {data.rows.length} من {total}. ابحث أو اختر مسؤولًا لترى الباقي.
+          {tr('يظهر أحدث {shown} من {total}. ابحث أو اختر مسؤولًا لترى الباقي.', {
+            shown: data.rows.length,
+            total,
+          })}
         </p>
       ) : null}
       {!data || !stages.data ? (
@@ -218,14 +224,14 @@ export default function LeadsPage() {
         )
       ) : data.rows.length === 0 && (filtered || status !== 'open') ? (
         <section className="t-panel">
-          <Empty title="لا توجد فرص مطابقة" icon="info" />
+          <Empty title={tr('لا توجد فرص مطابقة')} icon="info" />
         </section>
       ) : data.rows.length === 0 ? (
         <section className="t-panel">
-          <Empty title="لا توجد فرص بعد" icon="info">
+          <Empty title={tr('لا توجد فرص بعد')} icon="info">
             {manage
-              ? 'سجّل كل من سأل عن خدمتك كفرصة، وحدد موعد متابعته حتى البيع.'
-              : 'ستظهر هنا الفرص عند تسجيلها.'}
+              ? tr('سجّل كل من سأل عن خدمتك كفرصة، وحدد موعد متابعته حتى البيع.')
+              : tr('ستظهر هنا الفرص عند تسجيلها.')}
           </Empty>
         </section>
       ) : tracks ? (
@@ -248,13 +254,13 @@ export default function LeadsPage() {
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الفرصة</th>
-                  <th>الاسم</th>
-                  <th className="n">القيمة</th>
-                  <th>آخر مرحلة</th>
-                  {status === 'lost' ? <th>السبب</th> : null}
-                  <th>المسؤول</th>
-                  <th>أُغلقت</th>
+                  <th>{tr('الفرصة')}</th>
+                  <th>{tr('الاسم')}</th>
+                  <th className="n">{tr('القيمة')}</th>
+                  <th>{tr('آخر مرحلة')}</th>
+                  {status === 'lost' ? <th>{tr('السبب')}</th> : null}
+                  <th>{tr('المسؤول')}</th>
+                  <th>{tr('أُغلقت')}</th>
                 </tr>
               </thead>
               <tbody>

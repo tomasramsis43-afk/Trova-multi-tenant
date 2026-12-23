@@ -19,6 +19,7 @@ import { Alert, Empty } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { formatDate } from '../../../lib/format';
 import { MANUFACTURING_ERRORS } from '../../../lib/messages/manufacturing';
+import { tr } from '../../../lib/i18n';
 
 const TABS: ['' | OrderStatus, string][] = [
   ['', 'الكل'],
@@ -58,34 +59,34 @@ export default function ProductionOrdersPage() {
   return (
     <>
       <div className="t-ph">
-        <h1>أوامر الإنتاج</h1>
+        <h1>{tr('أوامر الإنتاج')}</h1>
         <div className="t-row t-push">
           {may('recipes.view') ? (
             <Link href="/manufacturing/recipes" className="t-btn t-btn-secondary">
-              الوصفات
+              {tr('الوصفات')}
             </Link>
           ) : null}
           {manage ? (
             <button type="button" className="t-btn t-btn-primary" onClick={() => setCreating(true)}>
-              أمر إنتاج جديد
+              {tr('أمر إنتاج جديد')}
             </button>
           ) : null}
         </div>
       </div>
       <div style={{ overflowX: 'auto' }}>
         <Segments<'' | OrderStatus>
-          label="الحالة"
+          label={tr('الحالة')}
           value={status}
           onChange={setStatus}
-          options={TABS}
+          options={TABS.map(([k, text]) => [k, tr(text)])}
         />
       </div>
       <input
         className="t-input"
         style={{ maxWidth: 360 }}
         type="search"
-        aria-label="بحث"
-        placeholder="بحث برقم الأمر أو المنتج"
+        aria-label={tr('بحث')}
+        placeholder={tr('بحث برقم الأمر أو المنتج')}
         maxLength={100}
         value={q}
         onChange={(e) => setQ(e.target.value)}
@@ -97,19 +98,19 @@ export default function ProductionOrdersPage() {
         <section className="t-panel">
           {rows.length === 0 ? (
             search || status ? (
-              <Empty title="لا توجد أوامر مطابقة" icon="info" />
+              <Empty title={tr('لا توجد أوامر مطابقة')} icon="info" />
             ) : noRecipe ? (
-              <Empty title="ابدأ بأول وصفة" icon="info">
-                أمر الإنتاج يحتاج وصفة تحدد خامات المنتج.{' '}
+              <Empty title={tr('ابدأ بأول وصفة')} icon="info">
+                {tr('أمر الإنتاج يحتاج وصفة تحدد خامات المنتج.')}{' '}
                 {may('recipes.manage') ? (
-                  <Link href="/manufacturing/recipes/new">أنشئ أول وصفة</Link>
+                  <Link href="/manufacturing/recipes/new">{tr('أنشئ أول وصفة')}</Link>
                 ) : (
-                  'اطلب ممن يدير الوصفات إضافتها.'
+                  tr('اطلب ممن يدير الوصفات إضافتها.')
                 )}
               </Empty>
             ) : (
-              <Empty title="لا توجد أوامر إنتاج بعد" icon="info">
-                {manage ? 'أنشئ أمرًا لتخطيط أول دفعة.' : 'ستظهر هنا الأوامر عند إنشائها.'}
+              <Empty title={tr('لا توجد أوامر إنتاج بعد')} icon="info">
+                {manage ? tr('أنشئ أمرًا لتخطيط أول دفعة.') : tr('ستظهر هنا الأوامر عند إنشائها.')}
               </Empty>
             )
           ) : (
@@ -134,7 +135,7 @@ export default function ProductionOrdersPage() {
                           {money(r.productCost, access.company.baseCurrency)}
                         </span>
                       ) : null}
-                      {r.short ? <span className="t-badge is-warn">مواد ناقصة</span> : null}
+                      {r.short ? <span className="t-badge is-warn">{tr('مواد ناقصة')}</span> : null}
                       <StatusBadge status={r.status} of={ORDER_STATUS} />
                     </span>
                   </Link>

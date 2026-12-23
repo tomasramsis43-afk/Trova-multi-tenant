@@ -32,6 +32,7 @@ import { formatDate } from '../../../../../lib/format';
 import { saveXlsx } from '../../../../../lib/import/save';
 import type { Cell } from '../../../../../lib/import/table';
 import { PAYROLL_WORDING } from '../../../../../lib/messages/hr';
+import { tr } from '../../../../../lib/i18n';
 
 type Asking =
   | { what: 'post' | 'delete' | 'reverse' | 'pay' }
@@ -45,8 +46,8 @@ function transferSheet(run: Run, money: (v: string) => string): Cell[][] {
   const plain = (v: string) => ({ amount: money(v).replace(/,/g, '') });
   return [
     [
-      ...['رقم الموظف', 'الاسم', 'رقم الهوية', 'طريقة الدفع', 'البنك', 'الآيبان'],
-      ...['الأساسي', 'السكن', 'مستحقات أخرى', 'الخصومات', 'الصافي'],
+      ...['رقم الموظف', 'الاسم', 'رقم الهوية', 'طريقة الدفع', 'البنك', 'الآيبان'], // i18n-ignore
+      ...['الأساسي', 'السكن', 'مستحقات أخرى', 'الخصومات', 'الصافي'], // i18n-ignore
     ],
     ...run.slips.map((s) => {
       const others = s.items.filter(
@@ -56,7 +57,7 @@ function transferSheet(run: Run, money: (v: string) => string): Cell[][] {
         s.employee.code,
         s.employee.nameAr,
         s.employee.nationalId ?? '',
-        s.employee.pay?.payMethod === 'cash' ? 'نقدًا' : 'تحويل',
+        s.employee.pay?.payMethod === 'cash' ? 'نقدًا' : 'تحويل', // i18n-ignore
         s.employee.pay?.bankName ?? '',
         s.employee.pay?.iban ?? '',
         plain(of(s, 'basic')),
@@ -116,7 +117,7 @@ export default function RunPage() {
       <div className="t-ph">
         <div>
           <p>
-            <Link href="/payroll">مسيرات الرواتب</Link>
+            <Link href="/payroll">{tr('مسيرات الرواتب')}</Link>
           </p>
           <h1>{title}</h1>
         </div>
@@ -127,14 +128,20 @@ export default function RunPage() {
             className="t-btn t-btn-secondary"
             onClick={() => setPrinting('all')}
           >
-            طباعة القسائم
+            {tr('طباعة القسائم')}
           </button>
           <button
             type="button"
             className="t-btn t-btn-secondary"
-            onClick={() => saveXlsx(`payroll-${r.month}.xlsx`, 'الرواتب', transferSheet(r, money))}
+            onClick={() =>
+              saveXlsx(
+                `payroll-${r.month}.xlsx`,
+                'الرواتب', // i18n-ignore
+                transferSheet(r, money),
+              )
+            }
           >
-            ملف Excel للتحويل
+            {tr('ملف Excel للتحويل')}
           </button>
           {edit ? (
             <button
@@ -144,11 +151,11 @@ export default function RunPage() {
               onClick={() =>
                 void act(async () => {
                   await api(`${path}/recalculate`, { method: 'POST' });
-                  return 'أُعيد الحساب على البيانات الحالية.';
+                  return tr('أُعيد الحساب على البيانات الحالية.');
                 })
               }
             >
-              إعادة الحساب
+              {tr('إعادة الحساب')}
             </button>
           ) : null}
           {draft && post ? (
@@ -158,7 +165,7 @@ export default function RunPage() {
               disabled={busy}
               onClick={() => setAsking({ what: 'post' })}
             >
-              ترحيل
+              {tr('ترحيل', undefined, 'post')}
             </button>
           ) : null}
           {r.status === 'posted' && post && unpaid.length > 0 ? (
@@ -167,21 +174,23 @@ export default function RunPage() {
               className="t-btn t-btn-primary"
               onClick={() => setAsking({ what: 'pay' })}
             >
-              صرف الرواتب
+              {tr('صرف الرواتب', undefined, 'do')}
             </button>
           ) : null}
         </div>
       </div>
       {(error ?? loaded.error) ? <Alert tone="bad" title={(error ?? loaded.error)!} /> : null}
       {notice ? <Alert tone="info" title={notice} /> : null}
-      {r.reversalReason ? <Alert tone="warn" title={`سبب العكس: ${r.reversalReason}`} /> : null}
+      {r.reversalReason ? (
+        <Alert tone="warn" title={tr('سبب العكس: {reason}', { reason: r.reversalReason })} />
+      ) : null}
       <section className="t-panel t-stats">
         {(
           [
-            ['المستحقات', sum('gross')],
-            ['الخصومات', sum('deductions')],
-            ['صافي الموظفين', sum('net')],
-            ['تأمينات على الشركة', sum('employerCost')],
+            [tr('المستحقات'), sum('gross')],
+            [tr('الخصومات'), sum('deductions')],
+            [tr('صافي الموظفين'), sum('net')],
+            [tr('تأمينات على الشركة'), sum('employerCost')],
           ] as const
         ).map(([label, value]) => (
           <div className="t-stat" key={label}>
@@ -192,16 +201,16 @@ export default function RunPage() {
           </div>
         ))}
       </section>
-      <section className="t-panel" aria-label="الموظفون">
+      <section className="t-panel" aria-label={tr('الموظفون')}>
         <div className="t-tablewrap">
           <table className="t-table">
             <thead>
               <tr>
-                <th>الموظف</th>
-                <th className="n">المستحقات</th>
-                <th className="n">الخصومات</th>
-                <th className="n">الصافي</th>
-                <th>ملاحظات</th>
+                <th>{tr('الموظف')}</th>
+                <th className="n">{tr('المستحقات')}</th>
+                <th className="n">{tr('الخصومات')}</th>
+                <th className="n">{tr('الصافي')}</th>
+                <th>{tr('ملاحظات')}</th>
               </tr>
             </thead>
             <tbody>
@@ -224,11 +233,11 @@ export default function RunPage() {
                   </td>
                   <td>
                     {s.warnings.length ? (
-                      <span className="t-badge is-warn">يحتاج مراجعة</span>
+                      <span className="t-badge is-warn">{tr('يحتاج مراجعة')}</span>
                     ) : null}{' '}
                     {r.status === 'posted' && Number(s.net) > 0 ? (
                       <span className={`t-badge ${s.paid ? 'is-ok' : ''}`}>
-                        {s.paid ? 'صُرف' : 'لم يُصرف'}
+                        {s.paid ? tr('صُرف') : tr('لم يُصرف', undefined, 'pay')}
                       </span>
                     ) : null}
                   </td>
@@ -241,11 +250,11 @@ export default function RunPage() {
       <div className="t-leadpage">
         <section className="t-panel" aria-labelledby="h-payments">
           <div className="t-panel-h">
-            <h2 id="h-payments">عمليات الصرف</h2>
+            <h2 id="h-payments">{tr('عمليات الصرف')}</h2>
           </div>
           {r.payments.length === 0 ? (
             <p className="t-panel-b t-muted">
-              {r.status === 'posted' ? 'لم يُصرف شيء بعد.' : 'الصرف بعد الترحيل.'}
+              {r.status === 'posted' ? tr('لم يُصرف شيء بعد.') : tr('الصرف بعد الترحيل.')}
             </p>
           ) : (
             <div className="t-tablewrap">
@@ -257,14 +266,14 @@ export default function RunPage() {
                       <td className="n t-num">{money(p.amount)}</td>
                       <td className="n">
                         {p.reversed ? (
-                          <span className="t-badge is-bad">معكوس</span>
+                          <span className="t-badge is-bad">{tr('معكوس')}</span>
                         ) : post ? (
                           <button
                             type="button"
                             className="t-btn t-btn-ghost t-btn-sm"
                             onClick={() => setAsking({ what: 'unpay', id: p.id, amount: p.amount })}
                           >
-                            عكس الصرف
+                            {tr('عكس الصرف')}
                           </button>
                         ) : null}
                       </td>
@@ -277,17 +286,17 @@ export default function RunPage() {
         </section>
         <section className="t-panel" aria-labelledby="h-run">
           <div className="t-panel-h">
-            <h2 id="h-run">البيانات</h2>
+            <h2 id="h-run">{tr('البيانات')}</h2>
           </div>
           <Facts
             facts={[
-              ['الرقم', r.number ? <span className="t-num">{r.number}</span> : null],
-              ['تاريخ القيد', <span className="t-num">{formatDate(r.date)}</span>],
-              ['الفرع', branchName(r.branchId)],
+              [tr('الرقم'), r.number ? <span className="t-num">{r.number}</span> : null],
+              [tr('تاريخ القيد'), <span className="t-num">{formatDate(r.date)}</span>],
+              [tr('الفرع'), branchName(r.branchId)],
               [
-                'القيد',
+                tr('القيد'),
                 r.journalEntryId && may('accounting.journal.view') ? (
-                  <Link href={`/accounting/journal/${r.journalEntryId}`}>فتح القيد</Link>
+                  <Link href={`/accounting/journal/${r.journalEntryId}`}>{tr('فتح القيد')}</Link>
                 ) : null,
               ],
             ]}
@@ -299,7 +308,7 @@ export default function RunPage() {
                 className="t-btn t-btn-ghost t-btn-sm"
                 onClick={() => setAsking({ what: edit ? 'delete' : 'reverse' })}
               >
-                {edit ? 'حذف المسودة' : 'عكس المسير'}
+                {edit ? tr('حذف المسودة') : tr('عكس المسير')}
               </button>
             </div>
           ) : null}
@@ -312,7 +321,7 @@ export default function RunPage() {
           slip={asking.slip}
           editable={edit}
           onClose={() => setAsking(null)}
-          onSaved={() => done('حُفظت التعديلات وأُعيد الحساب.')}
+          onSaved={() => done(tr('حُفظت التعديلات وأُعيد الحساب.'))}
           onPrint={() => setPrinting(asking.slip)}
           onRemove={
             edit && r.slips.length > 1
@@ -322,8 +331,8 @@ export default function RunPage() {
         />
       ) : asking?.what === 'remove' ? (
         <ConfirmDialog
-          title="إزالة من المسير"
-          confirm="إزالة"
+          title={tr('إزالة من المسير')}
+          confirm={tr('إزالة')}
           busy={busy}
           onClose={() => setAsking(null)}
           onConfirm={() =>
@@ -332,13 +341,14 @@ export default function RunPage() {
             })
           }
         >
-          لن يُصرف راتب {asking.slip.employee.nameAr} في هذا المسير. يمكنك إنشاء مسير آخر له لنفس
-          الشهر.
+          {tr('لن يُصرف راتب {name} في هذا المسير. يمكنك إنشاء مسير آخر له لنفس الشهر.', {
+            name: asking.slip.employee.nameAr,
+          })}
         </ConfirmDialog>
       ) : asking?.what === 'post' ? (
         <ConfirmDialog
-          title="ترحيل المسير"
-          confirm="ترحيل"
+          title={tr('ترحيل المسير')}
+          confirm={tr('ترحيل', undefined, 'post')}
           busy={busy}
           onClose={() => setAsking(null)}
           onConfirm={() =>
@@ -347,19 +357,21 @@ export default function RunPage() {
                 method: 'POST',
               });
               return res.status === 'posted'
-                ? `رُحّل المسير برقم ${res.number}.`
-                : 'أُرسل المسير للموافقة، ويُرحّل عند اعتماده.';
+                ? tr('رُحّل المسير برقم {number}.', { number: res.number ?? '' })
+                : tr('أُرسل المسير للموافقة، ويُرحّل عند اعتماده.');
             })
           }
         >
-          يُرحَّل قيد بصافي {money(sum('net'))} {currency} مستحقًا للموظفين. بعد الترحيل لا يُعدّل المسير،
-          ويمكن عكسه قبل الصرف.
+          {tr(
+            'يُرحَّل قيد بصافي {amount} {currency} مستحقًا للموظفين. بعد الترحيل لا يُعدّل المسير، ويمكن عكسه قبل الصرف.',
+            { amount: money(sum('net')), currency },
+          )}
         </ConfirmDialog>
       ) : asking?.what === 'delete' ? (
         <ConfirmDialog
           danger
-          title="حذف المسودة"
-          confirm="حذف"
+          title={tr('حذف المسودة')}
+          confirm={tr('حذف')}
           busy={busy}
           onClose={() => setAsking(null)}
           onConfirm={() =>
@@ -369,31 +381,33 @@ export default function RunPage() {
             }).then((ok) => !ok && setAsking(null))
           }
         >
-          تُحذف المسودة وما كُتب فيها من غياب ومكافآت. لا يتأثر أي قيد.
+          {tr('تُحذف المسودة وما كُتب فيها من غياب ومكافآت. لا يتأثر أي قيد.')}
         </ConfirmDialog>
       ) : asking?.what === 'pay' ? (
         <PayRunDialog
           run={r}
           onClose={() => setAsking(null)}
-          onPaid={() => done('سُجّل صرف الرواتب.')}
+          onPaid={() => done(tr('سُجّل صرف الرواتب.'))}
         />
       ) : asking?.what === 'reverse' ? (
         <ReasonDialog
-          title="عكس المسير"
+          title={tr('عكس المسير')}
           path={`${path}/reverse`}
           onClose={() => setAsking(null)}
-          onDone={() => done('عُكس المسير، ويمكنك إنشاء مسير الشهر من جديد.')}
+          onDone={() => done(tr('عُكس المسير، ويمكنك إنشاء مسير الشهر من جديد.'))}
         >
-          يُرحَّل قيد عكسي بنفس التاريخ، وتعود أقساط السلف كما كانت.
+          {tr('يُرحَّل قيد عكسي بنفس التاريخ، وتعود أقساط السلف كما كانت.')}
         </ReasonDialog>
       ) : asking?.what === 'unpay' ? (
         <ReasonDialog
-          title="عكس الصرف"
+          title={tr('عكس الصرف')}
           path={`/v1/payroll/payments/${asking.id}/reverse`}
           onClose={() => setAsking(null)}
-          onDone={() => done('عُكس الصرف.')}
+          onDone={() => done(tr('عُكس الصرف.'))}
         >
-          يُرحَّل قيد عكسي بقيمة {money(asking.amount)}، وتعود هذه الرواتب مستحقة.
+          {tr('يُرحَّل قيد عكسي بقيمة {amount}، وتعود هذه الرواتب مستحقة.', {
+            amount: money(asking.amount),
+          })}
         </ReasonDialog>
       ) : null}
     </>

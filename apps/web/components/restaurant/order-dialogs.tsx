@@ -2,11 +2,12 @@
 
 import { useState } from 'react';
 import { api } from '../../lib/api';
-import { tableLabel } from '../../lib/pos/orders';
+import { tableLabelText } from '../../lib/pos/orders';
 import { latin } from '../sales/common';
 import { Alert, Dialog, Field, Loading, SelectField } from '../ui';
 import { R, useLive, type Area, type Order, type OrderLine } from './data';
 import { Stepper } from './stepper';
+import { tr } from '../../lib/i18n';
 
 /** Sends one change to the order; answers whether it went through. */
 export type Act = (method: 'POST' | 'PATCH', path: string, body: unknown) => Promise<boolean>;
@@ -44,7 +45,7 @@ function Frame({
       footer={
         <>
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-            تراجع
+            {tr('تراجع')}
           </button>
           <button
             type="button"
@@ -67,8 +68,8 @@ export function NoteDialog({ line, busy, error, act, onClose }: Props & { line: 
   const [note, setNote] = useState(line.note ?? '');
   return (
     <Frame
-      title={`ملاحظة على ${line.name}`}
-      confirm="حفظ"
+      title={tr('ملاحظة على {name}', { name: line.name })}
+      confirm={tr('حفظ')}
       disabled={busy}
       error={error}
       onClose={onClose}
@@ -79,7 +80,7 @@ export function NoteDialog({ line, busy, error, act, onClose }: Props & { line: 
       }
     >
       <Field
-        label="ملاحظة للمطبخ"
+        label={tr('ملاحظة للمطبخ')}
         maxLength={200}
         autoFocus
         value={note}
@@ -95,8 +96,8 @@ export function VoidDialog({ line, busy, error, act, onClose }: Props & { line: 
   const [reason, setReason] = useState('');
   return (
     <Frame
-      title={`إلغاء ${line.name}`}
-      confirm="إلغاء الصنف"
+      title={tr('إلغاء {name}', { name: line.name })}
+      confirm={tr('إلغاء الصنف')}
       danger
       disabled={busy || !reason.trim()}
       error={error}
@@ -108,10 +109,10 @@ export function VoidDialog({ line, busy, error, act, onClose }: Props & { line: 
       }
     >
       {most > 1 ? (
-        <Stepper label="الإلغاء" value={qty} min={1} max={most} onChange={setQty} />
+        <Stepper label={tr('الإلغاء')} value={qty} min={1} max={most} onChange={setQty} />
       ) : null}
       <Field
-        label="سبب الإلغاء"
+        label={tr('سبب الإلغاء')}
         maxLength={200}
         autoFocus
         value={reason}
@@ -125,8 +126,8 @@ export function CancelDialog({ busy, error, act, onClose }: Props) {
   const [reason, setReason] = useState('');
   return (
     <Frame
-      title="إلغاء الطلب"
-      confirm="تأكيد الإلغاء"
+      title={tr('إلغاء الطلب', undefined, 'order')}
+      confirm={tr('تأكيد الإلغاء')}
       danger
       disabled={busy || !reason.trim()}
       error={error}
@@ -136,7 +137,7 @@ export function CancelDialog({ busy, error, act, onClose }: Props) {
       }
     >
       <Field
-        label="سبب الإلغاء"
+        label={tr('سبب الإلغاء')}
         maxLength={200}
         autoFocus
         value={reason}
@@ -155,12 +156,12 @@ export function MoveDialog({ order, busy, error, act, onClose }: Props & { order
   const free = (floor.data?.areas ?? []).flatMap((a) =>
     a.tables
       .filter((t) => t.isActive && !t.order)
-      .map((t) => ({ id: t.id, label: `${a.name}، ${tableLabel(t.name)}` })),
+      .map((t) => ({ id: t.id, label: `${a.name}${tr('،')} ${tableLabelText(t.name)}` })),
   );
   return (
     <Frame
-      title="نقل الطاولة"
-      confirm="نقل"
+      title={tr('نقل الطاولة')}
+      confirm={tr('نقل')}
       disabled={busy || !tableId}
       error={error ?? floor.error}
       onClose={onClose}
@@ -171,8 +172,12 @@ export function MoveDialog({ order, busy, error, act, onClose }: Props & { order
           <Loading />
         )
       ) : free.length ? (
-        <SelectField label="إلى طاولة" value={tableId} onChange={(e) => setTableId(e.target.value)}>
-          <option value="">اختر طاولة فارغة</option>
+        <SelectField
+          label={tr('إلى طاولة')}
+          value={tableId}
+          onChange={(e) => setTableId(e.target.value)}
+        >
+          <option value="">{tr('اختر طاولة فارغة')}</option>
           {free.map((t) => (
             <option key={t.id} value={t.id}>
               {t.label}
@@ -180,7 +185,7 @@ export function MoveDialog({ order, busy, error, act, onClose }: Props & { order
           ))}
         </SelectField>
       ) : (
-        <p>لا توجد طاولة فارغة.</p>
+        <p>{tr('لا توجد طاولة فارغة.')}</p>
       )}
     </Frame>
   );
@@ -204,8 +209,8 @@ export function DetailsDialog({ order, busy, error, act, onClose }: Props & { or
     (!delivery || (form.phone.trim() !== '' && form.address.trim() !== ''));
   return (
     <Frame
-      title="بيانات الطلب"
-      confirm="حفظ"
+      title={tr('بيانات الطلب')}
+      confirm={tr('حفظ')}
       disabled={busy || !valid}
       error={error}
       onClose={onClose}
@@ -224,7 +229,7 @@ export function DetailsDialog({ order, busy, error, act, onClose }: Props & { or
     >
       {dineIn ? (
         <Field
-          label="عدد الضيوف"
+          label={tr('عدد الضيوف')}
           inputMode="numeric"
           value={form.guests}
           onChange={set('guests')}
@@ -232,13 +237,13 @@ export function DetailsDialog({ order, busy, error, act, onClose }: Props & { or
       ) : (
         <>
           <Field
-            label="اسم العميل"
+            label={tr('اسم العميل')}
             maxLength={200}
             value={form.customerName}
             onChange={set('customerName')}
           />
           <Field
-            label="الجوال"
+            label={tr('الجوال')}
             dir="ltr"
             inputMode="tel"
             maxLength={40}
@@ -248,9 +253,19 @@ export function DetailsDialog({ order, busy, error, act, onClose }: Props & { or
         </>
       )}
       {delivery ? (
-        <Field label="العنوان" maxLength={500} value={form.address} onChange={set('address')} />
+        <Field
+          label={tr('العنوان')}
+          maxLength={500}
+          value={form.address}
+          onChange={set('address')}
+        />
       ) : null}
-      <Field label="ملاحظات للمطبخ" maxLength={1000} value={form.notes} onChange={set('notes')} />
+      <Field
+        label={tr('ملاحظات للمطبخ')}
+        maxLength={1000}
+        value={form.notes}
+        onChange={set('notes')}
+      />
     </Frame>
   );
 }

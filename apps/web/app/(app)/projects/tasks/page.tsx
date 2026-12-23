@@ -15,6 +15,7 @@ import { api } from '../../../../lib/api';
 import { formatDate } from '../../../../lib/format';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { tr } from '../../../../lib/i18n';
 
 type Whose = 'mine' | 'all';
 
@@ -42,7 +43,7 @@ export default function MyTasksPage() {
   async function done(t: MyTask) {
     await run(async () => {
       await api(`${TASKS}/${t.id}`, { method: 'PATCH', body: { status: 'done' } });
-      return `تمت: ${t.title}`;
+      return tr('تمت: {title}', { title: t.title });
     });
     list.reload();
   }
@@ -50,10 +51,10 @@ export default function MyTasksPage() {
   return (
     <>
       <div className="t-ph">
-        <h1>مهامي</h1>
+        <h1>{tr('مهامي')}</h1>
         <div className="t-row t-push">
           <Link href="/projects" className="t-btn t-btn-secondary">
-            المشاريع
+            {tr('المشاريع')}
           </Link>
         </div>
       </div>
@@ -61,12 +62,12 @@ export default function MyTasksPage() {
       <section className="t-panel">
         <div className="t-panel-h">
           <Segments<Whose>
-            label="لمن"
+            label={tr('لمن')}
             value={whose}
             onChange={setWhose}
             options={[
-              ['mine', 'مهامي'],
-              ['all', 'فريقي'],
+              ['mine', tr('مهامي')],
+              ['all', tr('فريقي')],
             ]}
           />
         </div>
@@ -75,18 +76,18 @@ export default function MyTasksPage() {
             <Loading />
           )
         ) : rows.length === 0 ? (
-          <Empty title="لا توجد مهام مطلوبة" />
+          <Empty title={tr('لا توجد مهام مطلوبة')} />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
                   <th />
-                  <th>المهمة</th>
-                  <th>المشروع</th>
-                  <th>التسليم</th>
-                  <th>الحالة</th>
-                  {whose === 'all' ? <th>المكلَّف</th> : null}
+                  <th>{tr('المهمة')}</th>
+                  <th>{tr('المشروع')}</th>
+                  <th>{tr('التسليم')}</th>
+                  <th>{tr('الحالة')}</th>
+                  {whose === 'all' ? <th>{tr('المكلَّف')}</th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -98,16 +99,18 @@ export default function MyTasksPage() {
                           type="button"
                           className="t-btn t-btn-ghost t-btn-sm"
                           disabled={busy}
-                          aria-label={`تمت: ${t.title}`}
+                          aria-label={tr('تمت: {title}', { title: t.title })}
                           onClick={() => void done(t)}
                         >
-                          تمت
+                          {tr('تمت')}
                         </button>
                       ) : null}
                     </td>
                     <td style={{ minWidth: 160 }}>
                       {t.title}{' '}
-                      {t.highPriority ? <span className="t-badge is-warn">عاجلة</span> : null}
+                      {t.highPriority ? (
+                        <span className="t-badge is-warn">{tr('عاجلة')}</span>
+                      ) : null}
                     </td>
                     <td>
                       <Link href={`/projects/${t.project.id}?tab=tasks`}>
@@ -116,12 +119,14 @@ export default function MyTasksPage() {
                     </td>
                     <td className="t-num">
                       {isOverdue(t.dueDate) ? (
-                        <span className="t-badge is-bad">متأخرة {formatDate(t.dueDate)}</span>
+                        <span className="t-badge is-bad">
+                          {tr('متأخرة {date}', { date: formatDate(t.dueDate) })}
+                        </span>
                       ) : (
                         formatDate(t.dueDate)
                       )}
                     </td>
-                    <td>{TASK_STATUS[t.status]}</td>
+                    <td>{tr(TASK_STATUS[t.status])}</td>
                     {whose === 'all' ? <td>{personName(t.assigneeId)}</td> : null}
                   </tr>
                 ))}

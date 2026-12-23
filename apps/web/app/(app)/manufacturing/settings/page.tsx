@@ -18,6 +18,7 @@ import { Alert, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { MANUFACTURING_ERRORS } from '../../../../lib/messages/manufacturing';
 import { can } from '../../../../lib/nav';
+import { tr } from '../../../../lib/i18n';
 
 type Key = 'wipAccountId' | 'absorbedAccountId' | 'varianceAccountId';
 type Settings = Record<Key, string | null> & { saved: boolean };
@@ -62,15 +63,15 @@ export default function ManufacturingSettingsPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>إعدادات التصنيع</h1>
-          <p className="t-muted">الحسابات التي تُرحَّل عليها قيود أوامر الإنتاج.</p>
+          <h1>{tr('إعدادات التصنيع')}</h1>
+          <p className="t-muted">{tr('الحسابات التي تُرحَّل عليها قيود أوامر الإنتاج.')}</p>
         </div>
       </div>
       <FailureAlert failure={failure} />
       {notice ? <Alert tone="info" title={notice} /> : null}
       {!settings.data.saved ? (
-        <Alert tone="warn" title="لم تُحفظ حسابات التصنيع بعد.">
-          راجعها مع محاسبك ثم احفظها، أو أنشئ الحسابات المقترحة.
+        <Alert tone="warn" title={tr('لم تُحفظ حسابات التصنيع بعد.')}>
+          {tr('راجعها مع محاسبك ثم احفظها، أو أنشئ الحسابات المقترحة.')}
         </Alert>
       ) : null}
       <section className="t-panel">
@@ -81,7 +82,7 @@ export default function ManufacturingSettingsPage() {
           {FIELDS.map(([key, label, type]) => (
             <SelectField
               key={key}
-              label={label}
+              label={tr(label)}
               value={value(key)}
               disabled={!manage}
               onChange={(e) => setChanged((c) => ({ ...c, [key]: e.target.value }))}
@@ -103,11 +104,11 @@ export default function ManufacturingSettingsPage() {
                     method: 'PUT',
                     body: Object.fromEntries(FIELDS.map(([key]) => [key, value(key) || null])),
                   });
-                  done('حُفظت حسابات التصنيع.');
+                  done(tr('حُفظت حسابات التصنيع.'));
                 });
               }}
             >
-              حفظ
+              {tr('حفظ')}
             </button>
             {suggest ? (
               <button
@@ -118,11 +119,11 @@ export default function ManufacturingSettingsPage() {
                   setNotice(null);
                   void save(async () => {
                     await api(`${MFG}/settings/suggested`, { method: 'POST' });
-                    done('أُنشئت الحسابات المقترحة وحُفظت.');
+                    done(tr('أُنشئت الحسابات المقترحة وحُفظت.'));
                   });
                 }}
               >
-                إنشاء الحسابات المقترحة
+                {tr('إنشاء الحسابات المقترحة')}
               </button>
             ) : null}
           </div>

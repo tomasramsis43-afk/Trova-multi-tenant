@@ -6,6 +6,7 @@ import { api } from '../../lib/api';
 import { Messages, useAction, useLoad, useMoney } from '../sales/common';
 import { Dialog, Loading } from '../ui';
 import { SHOP, type Candidate } from './data';
+import { tr } from '../../lib/i18n';
 
 const MAX_PICK = 100;
 
@@ -43,12 +44,12 @@ export function ItemPicker({
   return (
     <Dialog
       wide
-      title="إضافة أصناف للمتجر"
+      title={tr('إضافة أصناف للمتجر', undefined, 'do')}
       onClose={onClose}
       footer={
         <>
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-            إلغاء
+            {tr('إلغاء')}
           </button>
           <button
             type="button"
@@ -64,7 +65,8 @@ export function ItemPicker({
               })
             }
           >
-            إضافة{picked.size ? ` (${picked.size})` : ''}
+            {tr('إضافة')}
+            {picked.size ? ` (${picked.size})` : ''}
           </button>
         </>
       }
@@ -73,8 +75,8 @@ export function ItemPicker({
       <input
         className="t-input"
         type="search"
-        aria-label="بحث في الأصناف"
-        placeholder="اسم الصنف أو رمزه"
+        aria-label={tr('بحث في الأصناف')}
+        placeholder={tr('اسم الصنف أو رمزه')}
         value={input}
         onChange={(e) => setInput(e.target.value)}
       />
@@ -95,7 +97,7 @@ export function ItemPicker({
                 <span>
                   {i.nameAr} <span className="t-muted">{i.sku}</span>{' '}
                   {i.salePrice === null ? (
-                    <span className="t-badge is-warn">بلا سعر</span>
+                    <span className="t-badge is-warn">{tr('بلا سعر')}</span>
                   ) : (
                     <span className="t-num">{money(i.salePrice)}</span>
                   )}
@@ -106,7 +108,8 @@ export function ItemPicker({
         </ul>
       ) : (
         <p className="t-muted">
-          لا توجد أصناف أخرى. أضف أصنافًا من <Link href="/inventory/items">الأصناف</Link>.
+          {tr('لا توجد أصناف أخرى. أضف أصنافًا من')}{' '}
+          <Link href="/inventory/items">{tr('الأصناف')}</Link>.
         </p>
       )}
     </Dialog>

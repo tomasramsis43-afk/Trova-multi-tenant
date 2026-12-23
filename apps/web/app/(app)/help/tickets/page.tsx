@@ -9,6 +9,7 @@ import { messageFor } from '../../../../lib/errors';
 import { formatDateTime } from '../../../../lib/format';
 import { CATEGORIES, STATUS, type Ticket } from '../../../../lib/help/support';
 import { useSession } from '../../../../lib/session';
+import { tr } from '../../../../lib/i18n';
 
 const EMPTY = { category: 'question', subject: '', body: '' };
 
@@ -55,14 +56,15 @@ export default function TicketsPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>تذاكر الدعم</h1>
+          <h1>{tr('تذاكر الدعم')}</h1>
           <p className="t-muted">
-            {access.isOwner ? 'كل تذاكر الشركة.' : 'التذاكر التي فتحتها.'} يصلك إشعار عند الرد.
+            {access.isOwner ? tr('كل تذاكر الشركة.') : tr('التذاكر التي فتحتها.')}{' '}
+            {tr('يصلك إشعار عند الرد.')}
           </p>
         </div>
         <div className="t-row t-push">
           <Link className="t-btn t-btn-ghost" href="/help">
-            المساعدة
+            {tr('المساعدة')}
           </Link>
           <button
             type="button"
@@ -73,7 +75,7 @@ export default function TicketsPage() {
               setOpen(true);
             }}
           >
-            تذكرة جديدة
+            {tr('تذكرة جديدة')}
           </button>
         </div>
       </div>
@@ -84,16 +86,16 @@ export default function TicketsPage() {
             <Loading />
           )
         ) : tickets.length === 0 ? (
-          <Empty title="لا توجد تذاكر" icon="info" />
+          <Empty title={tr('لا توجد تذاكر')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الموضوع</th>
-                  <th>النوع</th>
-                  <th>الحالة</th>
-                  <th>آخر رسالة</th>
+                  <th>{tr('الموضوع')}</th>
+                  <th>{tr('النوع')}</th>
+                  <th>{tr('الحالة')}</th>
+                  <th>{tr('آخر رسالة')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -102,10 +104,10 @@ export default function TicketsPage() {
                     <td>
                       <Link href={`/help/tickets/${t.id}`}>{t.subject}</Link>
                     </td>
-                    <td>{CATEGORIES[t.category]}</td>
+                    <td>{tr(CATEGORIES[t.category] ?? t.category)}</td>
                     <td>
                       <span className={`t-badge ${STATUS[t.status].badge}`}>
-                        {STATUS[t.status].label}
+                        {tr(STATUS[t.status].label)}
                       </span>
                     </td>
                     <td>{formatDateTime(t.lastMessageAt)}</td>
@@ -118,13 +120,13 @@ export default function TicketsPage() {
       </section>
       {open ? (
         <Dialog
-          title="تذكرة دعم جديدة"
+          title={tr('تذكرة دعم جديدة')}
           onClose={() => setOpen(false)}
           wide
           footer={
             <>
               <button type="button" className="t-btn t-btn-ghost" onClick={() => setOpen(false)}>
-                إلغاء
+                {tr('إلغاء')}
               </button>
               <button
                 type="submit"
@@ -132,7 +134,7 @@ export default function TicketsPage() {
                 className="t-btn t-btn-primary"
                 disabled={busy}
               >
-                إرسال
+                {tr('إرسال')}
               </button>
             </>
           }
@@ -140,7 +142,7 @@ export default function TicketsPage() {
           <form id="ticket-form" onSubmit={send} style={{ display: 'grid', gap: 12 }}>
             {dialogError ? <Alert tone="bad" title={dialogError} /> : null}
             <SelectField
-              label="النوع"
+              label={tr('النوع')}
               value={form.category}
               onChange={(e) => setForm({ ...form, category: e.target.value })}
             >
@@ -151,7 +153,7 @@ export default function TicketsPage() {
               ))}
             </SelectField>
             <Field
-              label="الموضوع"
+              label={tr('الموضوع')}
               value={form.subject}
               onChange={(e) => setForm({ ...form, subject: e.target.value })}
               minLength={3}
@@ -160,7 +162,7 @@ export default function TicketsPage() {
             />
             <div className="t-field">
               <label className="t-label" htmlFor="ticket-body">
-                التفاصيل
+                {tr('التفاصيل')}
               </label>
               <textarea
                 id="ticket-body"
@@ -171,7 +173,7 @@ export default function TicketsPage() {
                 onChange={(e) => setForm({ ...form, body: e.target.value })}
                 required
               />
-              <span className="t-hint">لا تكتب كلمات مرور أو أرقام بطاقات.</span>
+              <span className="t-hint">{tr('لا تكتب كلمات مرور أو أرقام بطاقات.')}</span>
             </div>
           </form>
         </Dialog>

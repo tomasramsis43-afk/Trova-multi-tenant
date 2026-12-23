@@ -292,4 +292,5 @@ export const purchases: Dictionary = {
   'one::{n}{value} سند': '{n}{value} note',
   'one::{n}{value} مرتجعًا': '{n}{value} return',
   'one::{n}{value} موردًا': '{n}{value} supplier',
+  'payment::عكس السند': 'Reverse payment',
 };

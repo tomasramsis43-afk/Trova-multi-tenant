@@ -1,3 +1,4 @@
+import { isEn } from '../../lib/i18n';
 // Pure helpers of the maintenance screens: intervals, due dates and local times.
 
 export type Unit = 'day' | 'week' | 'month' | 'year';
@@ -19,11 +20,12 @@ const FORMS: Record<Unit, [one: string, two: string, few: string, many: string]>
 
 /** "كل شهر", "كل أسبوعين", "كل 3 أشهر", "كل 11 يومًا". */
 export function intervalText(every: number, unit: Unit): string {
+  if (isEn()) return every === 1 ? `Every ${unit}` : `Every ${every} ${unit}s`;
   const [one, two, few, many] = FORMS[unit];
-  if (every === 1) return `كل ${one}`;
-  if (every === 2) return `كل ${two}`;
+  if (every === 1) return `كل ${one}`; // i18n-ignore: Arabic branch
+  if (every === 2) return `كل ${two}`; // i18n-ignore
   const tail = every % 100;
-  return `كل ${every} ${tail >= 3 && tail <= 10 ? few : tail >= 11 ? many : one}`;
+  return `كل ${every} ${tail >= 3 && tail <= 10 ? few : tail >= 11 ? many : one}`; // i18n-ignore
 }
 
 /** Late, or coming within the plan's notice (a week at least). Dates are YYYY-MM-DD. */

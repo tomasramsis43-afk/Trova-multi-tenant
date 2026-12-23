@@ -46,7 +46,7 @@ export function Receipt({
       ? 'فاتورة ضريبية مبسطة'
       : 'إيصال بيع';
   return (
-    <div className="pos-receipt">
+    <div className="pos-receipt" lang="ar" dir="rtl">
       {config.logo ? <img className="pos-logo" src={config.logo} alt="" /> : null}
       <h3>{title}</h3>
       <p className="pos-muted pos-center">{data.companyName}</p>

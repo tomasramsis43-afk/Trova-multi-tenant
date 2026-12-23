@@ -22,6 +22,7 @@ import { today } from '../../../../lib/ledger';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import type { Account } from '../../../../lib/types';
+import { tr, nameOf } from '../../../../lib/i18n';
 
 interface Options {
   accounts: Account[];
@@ -100,7 +101,11 @@ function NewVoucher({ options, onSaved }: { options: Options; onSaved: (text: st
       setPayee('');
       setTotal('');
       setMemo('');
-      onSaved(r.number ? `صدر السند ${r.number}.` : 'أُرسل السند للموافقة.');
+      onSaved(
+        r.number
+          ? tr('صدر السند {number}.', { number: String(r.number) })
+          : tr('أُرسل السند للموافقة.'),
+      );
     } catch (err) {
       setError(errorText(err, OWN));
     } finally {
@@ -114,51 +119,59 @@ function NewVoucher({ options, onSaved }: { options: Options; onSaved: (text: st
         {error ? <Alert tone="bad" title={error} /> : null}
         <div style={grid}>
           <Field
-            label="التاريخ"
+            label={tr('التاريخ')}
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
           />
-          <SelectField label="الفرع" value={branch} onChange={(e) => setBranchId(e.target.value)}>
-            <option value="">اختر الفرع</option>
+          <SelectField
+            label={tr('الفرع')}
+            value={branch}
+            onChange={(e) => setBranchId(e.target.value)}
+          >
+            <option value="">{tr('اختر الفرع')}</option>
             {options.branches.map((b) => (
               <option key={b.id} value={b.id}>
-                {b.nameAr}
+                {nameOf(b)}
               </option>
             ))}
           </SelectField>
-          <Field label="المستفيد" value={payee} onChange={(e) => setPayee(e.target.value)} />
+          <Field label={tr('المستفيد')} value={payee} onChange={(e) => setPayee(e.target.value)} />
           <SelectField
-            label="حساب المصروف"
+            label={tr('حساب المصروف')}
             value={expenseAccountId}
             onChange={(e) => setExpense(e.target.value)}
           >
             <AccountOptions accounts={options.accounts} types={['expense']} />
           </SelectField>
           <SelectField
-            label="دُفع من"
+            label={tr('دُفع من')}
             value={cashAccountId}
             onChange={(e) => setCash(e.target.value)}
           >
             <AccountOptions accounts={options.accounts} types={['asset']} />
           </SelectField>
           <Field
-            label="المبلغ المدفوع (شامل الضريبة)"
+            label={tr('المبلغ المدفوع (شامل الضريبة)')}
             inputMode="decimal"
             value={total}
             onChange={(e) => setTotal(latin(e.target.value))}
-            error={total && !amountOk ? 'اكتب مبلغًا صحيحًا.' : null}
-            hint={tax ? `منها ضريبة ${money(tax, currency)}` : undefined}
+            error={total && !amountOk ? tr('اكتب مبلغًا صحيحًا.') : null}
+            hint={tax ? tr('منها ضريبة {amount}', { amount: money(tax, currency) }) : undefined}
           />
-          <SelectField label="الضريبة" value={taxCodeId} onChange={(e) => setTax(e.target.value)}>
-            <option value="">بدون ضريبة</option>
+          <SelectField
+            label={tr('الضريبة')}
+            value={taxCodeId}
+            onChange={(e) => setTax(e.target.value)}
+          >
+            <option value="">{tr('بدون ضريبة')}</option>
             {options.taxCodes.map((t) => (
               <option key={t.id} value={t.id}>
-                {t.nameAr}
+                {nameOf(t)}
               </option>
             ))}
           </SelectField>
-          <Field label="البيان" value={memo} onChange={(e) => setMemo(e.target.value)} />
+          <Field label={tr('البيان')} value={memo} onChange={(e) => setMemo(e.target.value)} />
         </div>
       </div>
       <div className="t-panel-f t-row">
@@ -167,7 +180,7 @@ function NewVoucher({ options, onSaved }: { options: Options; onSaved: (text: st
           className="t-btn t-btn-primary"
           disabled={busy || !valid || !amountOk}
         >
-          صرف
+          {tr('صرف')}
         </button>
       </div>
     </form>
@@ -196,7 +209,7 @@ export default function ExpensesPage() {
   return (
     <>
       <div className="t-ph">
-        <h1>سندات المصروفات</h1>
+        <h1>{tr('سندات المصروفات')}</h1>
       </div>
       {notice ? <Alert tone="info" title={notice} /> : null}
       {options.error ? <Alert tone="bad" title={options.error} /> : null}
@@ -215,18 +228,18 @@ export default function ExpensesPage() {
           <Loading />
         )
       ) : rows.length === 0 ? (
-        <Empty title="لا توجد سندات مصروفات بعد" />
+        <Empty title={tr('لا توجد سندات مصروفات بعد')} />
       ) : (
         <div className="t-tablewrap">
           <table className="t-table">
             <thead>
               <tr>
-                <th>الرقم</th>
-                <th>التاريخ</th>
-                <th>المستفيد</th>
-                <th className="n">المبلغ</th>
-                <th className="n">الضريبة</th>
-                <th>الحالة</th>
+                <th>{tr('الرقم')}</th>
+                <th>{tr('التاريخ')}</th>
+                <th>{tr('المستفيد')}</th>
+                <th className="n">{tr('المبلغ')}</th>
+                <th className="n">{tr('الضريبة')}</th>
+                <th>{tr('الحالة')}</th>
                 <th />
               </tr>
             </thead>
@@ -234,7 +247,7 @@ export default function ExpensesPage() {
               {rows.map((v) => (
                 <tr key={v.id}>
                   <td className="t-num">
-                    <Link href={`/accounting/journal/${v.entryId}`}>{v.number ?? 'مسودة'}</Link>
+                    <Link href={`/accounting/journal/${v.entryId}`}>{v.number ?? tr('مسودة')}</Link>
                   </td>
                   <td className="t-num">{formatDate(v.date)}</td>
                   <td>{v.payee}</td>
@@ -242,14 +255,14 @@ export default function ExpensesPage() {
                   <td className="n t-num">
                     {compare(v.tax, '0') > 0 ? money(v.tax, currency) : ''}
                   </td>
-                  <td>{STATUS[v.status]}</td>
+                  <td>{tr(STATUS[v.status])}</td>
                   <td>
                     <button
                       type="button"
                       className="t-btn t-btn-ghost"
                       onClick={() => setPrinting({ ...v })}
                     >
-                      طباعة
+                      {tr('طباعة', undefined, 'action')}
                     </button>
                   </td>
                 </tr>
@@ -266,8 +279,8 @@ export default function ExpensesPage() {
             printing.status === 'posted'
               ? null
               : printing.status === 'reversed'
-                ? 'سند معكوس'
-                : 'سند غير مرحّل'
+                ? 'سند معكوس' // i18n-ignore
+                : 'سند غير مرحّل' // i18n-ignore
           }
           supplier={printing.payee}
           date={printing.date}

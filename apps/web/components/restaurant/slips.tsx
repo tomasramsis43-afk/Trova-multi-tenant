@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { tr } from '../../lib/i18n';
 import { currencyLabelAr, formatDateTime } from '../../lib/format';
 import { orderTitle } from '../../lib/pos/orders';
 import { printReceipt, type PrintSettings } from '../../lib/pos/print';
@@ -37,21 +38,21 @@ function SlipDialog({
       footer={
         <>
           <button type="button" className="t-btn t-btn-secondary" onClick={onClose}>
-            إغلاق
+            {tr('إغلاق')}
           </button>
           <button
             type="button"
             className="t-btn t-btn-primary"
             onClick={() => printReceipt(slip.current!.firstElementChild!, paper)}
           >
-            طباعة
+            {tr('طباعة', undefined, 'action')}
           </button>
         </>
       }
     >
       <div ref={slip}>{children}</div>
       <SelectField
-        label="عرض ورق الطابعة"
+        label={tr('عرض ورق الطابعة')}
         value={paper}
         onChange={(e) => {
           const next = e.target.value === '58' ? 58 : 80;
@@ -63,8 +64,8 @@ function SlipDialog({
           }
         }}
       >
-        <option value={80}>80 مم</option>
-        <option value={58}>58 مم</option>
+        <option value={80}>{tr('80 مم')}</option>
+        <option value={58}>{tr('58 مم')}</option>
       </SelectField>
     </Dialog>
   );
@@ -86,8 +87,8 @@ export function KitchenSlip({
   const [at] = useState(() => new Date().toISOString());
   const groups = [...new Set(lines.map((l) => l.stationId))];
   return (
-    <SlipDialog title="تذكرة المطبخ" onClose={onClose}>
-      <div className="pos-receipt">
+    <SlipDialog title={tr('تذكرة المطبخ')} onClose={onClose}>
+      <div className="pos-receipt" lang="ar" dir="rtl">
         <h3>{orderTitle(order)}</h3>
         <p className="pos-muted pos-center">
           دفعة <span className="t-num">{round}</span>،{' '}
@@ -140,8 +141,8 @@ export function PreBill({
   const { money, currency } = useMoney();
   const { company } = access;
   return (
-    <SlipDialog title="كشف حساب" onClose={onClose}>
-      <div className="pos-receipt">
+    <SlipDialog title={tr('كشف حساب', undefined, 'bill')} onClose={onClose}>
+      <div className="pos-receipt" lang="ar" dir="rtl">
         <h3>كشف حساب (ليس فاتورة)</h3>
         <p className="pos-muted pos-center">{company.tradeName ?? company.legalName}</p>
         <p className="pos-center pos-strong">{orderTitle(order)}</p>

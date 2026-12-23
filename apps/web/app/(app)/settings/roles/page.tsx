@@ -8,6 +8,7 @@ import { MODULE_NAME } from '../../../../lib/labels';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import type { PermissionDef, RoleView } from '../../../../lib/types';
+import { tr, isEn, nameOf } from '../../../../lib/i18n';
 
 interface Form {
   id: string | null;
@@ -112,13 +113,17 @@ export default function RolesPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>الأدوار والصلاحيات</h1>
-          <p className="t-muted">{roles ? `${roles.length} أدوار` : ' '}</p>
+          <h1>{tr('الأدوار والصلاحيات')}</h1>
+          <p className="t-muted">
+            {roles
+              ? tr('{n} أدوار', { n: roles.length }, roles.length === 1 ? 'one' : undefined)
+              : ' '}
+          </p>
         </div>
         {manage ? (
           <div className="t-row t-push">
             <button type="button" className="t-btn t-btn-primary" onClick={() => open(null)}>
-              دور جديد
+              {tr('دور جديد')}
             </button>
           </div>
         ) : null}
@@ -128,15 +133,15 @@ export default function RolesPage() {
         {!roles ? (
           <Loading />
         ) : roles.length === 0 ? (
-          <Empty title="لا توجد أدوار" icon="info" />
+          <Empty title={tr('لا توجد أدوار')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الدور</th>
-                  <th>الصلاحيات</th>
-                  <th>المستخدمون</th>
+                  <th>{tr('الدور')}</th>
+                  <th>{tr('الصلاحيات')}</th>
+                  <th>{tr('المستخدمون')}</th>
                   {manage ? <th /> : null}
                 </tr>
               </thead>
@@ -144,15 +149,15 @@ export default function RolesPage() {
                 {roles.map((r) => (
                   <tr key={r.id}>
                     <td>
-                      {r.nameAr}
-                      <span className="t-sub">{r.nameEn}</span>
+                      {nameOf(r)}
+                      <span className="t-sub">{isEn() ? r.nameAr : r.nameEn}</span>
                     </td>
                     <td className="t-num">{r.permissions.length}</td>
                     <td className="t-num">{r.memberCount}</td>
                     {manage ? (
                       <td>
                         {r.isSystem ? (
-                          <span className="t-badge">دور نظام</span>
+                          <span className="t-badge">{tr('دور نظام')}</span>
                         ) : (
                           <div className="t-row">
                             <button
@@ -160,14 +165,14 @@ export default function RolesPage() {
                               className="t-btn t-btn-ghost t-btn-sm"
                               onClick={() => open(r)}
                             >
-                              تعديل
+                              {tr('تعديل')}
                             </button>
                             <button
                               type="button"
                               className="t-btn t-btn-danger-quiet t-btn-sm"
                               onClick={() => remove(r)}
                             >
-                              حذف
+                              {tr('حذف')}
                             </button>
                           </div>
                         )}
@@ -183,12 +188,12 @@ export default function RolesPage() {
       {form ? (
         <Dialog
           wide
-          title={form.id ? 'تعديل دور' : 'دور جديد'}
+          title={form.id ? tr('تعديل دور') : tr('دور جديد')}
           onClose={() => setForm(null)}
           footer={
             <>
               <button type="button" className="t-btn t-btn-ghost" onClick={() => setForm(null)}>
-                إلغاء
+                {tr('إلغاء')}
               </button>
               <button
                 type="submit"
@@ -196,7 +201,7 @@ export default function RolesPage() {
                 className="t-btn t-btn-primary"
                 disabled={busy}
               >
-                حفظ
+                {tr('حفظ')}
               </button>
             </>
           }
@@ -205,8 +210,8 @@ export default function RolesPage() {
             {formError ? <Alert tone="bad" title={formError} /> : null}
             {!form.id ? (
               <Field
-                label="المفتاح"
-                hint="حروف إنجليزية صغيرة وأرقام و_"
+                label={tr('المفتاح')}
+                hint={tr('حروف إنجليزية صغيرة وأرقام و_')}
                 value={form.key}
                 onChange={(e) => setForm({ ...form, key: e.target.value })}
                 pattern="[a-z][a-z0-9_]{1,40}"
@@ -215,13 +220,13 @@ export default function RolesPage() {
               />
             ) : null}
             <Field
-              label="الاسم بالعربية"
+              label={tr('الاسم بالعربية')}
               value={form.nameAr}
               onChange={(e) => setForm({ ...form, nameAr: e.target.value })}
               required
             />
             <Field
-              label="الاسم بالإنجليزية"
+              label={tr('الاسم بالإنجليزية')}
               value={form.nameEn}
               onChange={(e) => setForm({ ...form, nameEn: e.target.value })}
               required
@@ -231,7 +236,7 @@ export default function RolesPage() {
               {byModule.map(([module, perms]) => (
                 <fieldset key={module} style={{ border: 0, padding: 0, margin: 0 }}>
                   <legend style={{ fontWeight: 700, marginBottom: 6 }}>
-                    {MODULE_NAME[module] ?? module}
+                    {tr(MODULE_NAME[module] ?? module)}
                   </legend>
                   {perms.map((p) => (
                     <label key={p.key} className="t-check">
@@ -240,7 +245,7 @@ export default function RolesPage() {
                         checked={form.permissions.has(p.key)}
                         onChange={() => toggle(p.key)}
                       />
-                      {p.nameAr}
+                      {nameOf(p)}
                     </label>
                   ))}
                 </fieldset>

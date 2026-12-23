@@ -23,6 +23,7 @@ import { Empty, Loading } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { tr } from '../../../../lib/i18n';
 
 const PAGE = 50;
 
@@ -73,8 +74,8 @@ export default function ShopProductsPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>منتجات المتجر</h1>
-          <p>أصناف من المخزون تظهر في متجرك. السعر والضريبة من الصنف نفسه.</p>
+          <h1>{tr('منتجات المتجر')}</h1>
+          <p>{tr('أصناف من المخزون تظهر في متجرك. السعر والضريبة من الصنف نفسه.')}</p>
         </div>
         {manage ? (
           <div className="t-actions">
@@ -83,10 +84,10 @@ export default function ShopProductsPage() {
               className="t-btn t-btn-secondary"
               onClick={() => setManaging(true)}
             >
-              التصنيفات
+              {tr('التصنيفات')}
             </button>
             <button type="button" className="t-btn t-btn-primary" onClick={() => setPicking(true)}>
-              إضافة أصناف
+              {tr('إضافة أصناف')}
             </button>
           </div>
         ) : null}
@@ -97,19 +98,19 @@ export default function ShopProductsPage() {
           className="t-input"
           style={{ maxWidth: 260 }}
           type="search"
-          aria-label="بحث في المنتجات"
-          placeholder="اسم المنتج أو رمزه"
+          aria-label={tr('بحث في المنتجات')}
+          placeholder={tr('اسم المنتج أو رمزه')}
           value={input}
           onChange={(e) => setInput(e.target.value)}
         />
         <select
           className="t-select"
           style={{ width: 'auto' }}
-          aria-label="التصنيف"
+          aria-label={tr('التصنيف')}
           value={categoryId}
           onChange={(e) => narrow({ categoryId: e.target.value })}
         >
-          <option value="">كل التصنيفات</option>
+          <option value="">{tr('كل التصنيفات')}</option>
           {(categories.data ?? []).map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -119,13 +120,13 @@ export default function ShopProductsPage() {
         <select
           className="t-select"
           style={{ width: 'auto' }}
-          aria-label="النشر"
+          aria-label={tr('النشر')}
           value={published}
           onChange={(e) => narrow({ published: e.target.value })}
         >
-          <option value="">الكل</option>
-          <option value="true">المنشورة</option>
-          <option value="false">غير المنشورة</option>
+          <option value="">{tr('الكل')}</option>
+          <option value="true">{tr('المنشورة')}</option>
+          <option value="false">{tr('غير المنشورة')}</option>
         </select>
       </div>
       {!list.data ? (
@@ -139,13 +140,13 @@ export default function ShopProductsPage() {
               <table className="t-table">
                 <thead>
                   <tr>
-                    <th>المنتج</th>
-                    <th>التصنيف</th>
-                    <th className="n">السعر شامل الضريبة ({currency})</th>
-                    <th className="n">المتاح</th>
-                    <th>منشور</th>
+                    <th>{tr('المنتج')}</th>
+                    <th>{tr('التصنيف')}</th>
+                    <th className="n">{tr('السعر شامل الضريبة ({currency})', { currency })}</th>
+                    <th className="n">{tr('المتاح')}</th>
+                    <th>{tr('منشور')}</th>
                     <th>
-                      <span className="t-sr">إجراءات</span>
+                      <span className="t-sr">{tr('إجراءات')}</span>
                     </th>
                   </tr>
                 </thead>
@@ -167,14 +168,18 @@ export default function ShopProductsPage() {
                             )}
                             <span>
                               <b>{name}</b>{' '}
-                              {p.isFeatured ? <span className="t-badge is-info">مميز</span> : null}
+                              {p.isFeatured ? (
+                                <span className="t-badge is-info">{tr('مميز')}</span>
+                              ) : null}
                               <br />
                               <span className="t-muted">{p.sku}</span>
                               {p.problem ? (
                                 <span className="t-error">
                                   <br />
-                                  {PROBLEM[p.problem]}{' '}
-                                  <Link href="/inventory/items">عدّل الصنف {p.sku}</Link>
+                                  {tr(PROBLEM[p.problem])}{' '}
+                                  <Link href="/inventory/items">
+                                    {tr('عدّل الصنف {sku}', { sku: p.sku })}
+                                  </Link>
                                 </span>
                               ) : null}
                             </span>
@@ -190,7 +195,7 @@ export default function ShopProductsPage() {
                             <input
                               type="checkbox"
                               role="switch"
-                              aria-label={`نشر ${name}`}
+                              aria-label={tr('نشر {name}', { name })}
                               checked={p.isPublished}
                               disabled={!manage || busy || (!p.isPublished && Boolean(p.problem))}
                               onChange={(e) => {
@@ -211,18 +216,18 @@ export default function ShopProductsPage() {
                               <button
                                 type="button"
                                 className="t-btn t-btn-ghost t-btn-sm"
-                                aria-label={`تعديل ${name}`}
+                                aria-label={tr('تعديل {name}', { name })}
                                 onClick={() => setEditing(p)}
                               >
-                                تعديل
+                                {tr('تعديل')}
                               </button>
                               <button
                                 type="button"
                                 className="t-btn t-btn-ghost t-btn-sm"
-                                aria-label={`إزالة ${name}`}
+                                aria-label={tr('إزالة {name}', { name })}
                                 onClick={() => setRemoving(p)}
                               >
-                                إزالة
+                                {tr('إزالة')}
                               </button>
                             </div>
                           ) : null}
@@ -234,10 +239,10 @@ export default function ShopProductsPage() {
               </table>
             </div>
           ) : (
-            <Empty title="لا توجد منتجات" icon="info">
+            <Empty title={tr('لا توجد منتجات')} icon="info">
               {q || categoryId || published
-                ? 'غيّر البحث أو التصفية.'
-                : 'أضف أصنافًا لتظهر في متجرك.'}
+                ? tr('غيّر البحث أو التصفية.')
+                : tr('أضف أصنافًا لتظهر في متجرك.')}
             </Empty>
           )}
           {list.data.total > PAGE ? (
@@ -248,7 +253,7 @@ export default function ShopProductsPage() {
                 disabled={offset === 0}
                 onClick={() => narrow({ offset: Math.max(0, offset - PAGE) })}
               >
-                السابق
+                {tr('السابق')}
               </button>
               <span className="t-muted t-num">
                 {offset + 1} - {Math.min(offset + PAGE, list.data.total)} / {list.data.total}
@@ -259,7 +264,7 @@ export default function ShopProductsPage() {
                 disabled={offset + PAGE >= list.data.total}
                 onClick={() => narrow({ offset: offset + PAGE })}
               >
-                التالي
+                {tr('التالي')}
               </button>
             </div>
           ) : null}
@@ -270,7 +275,7 @@ export default function ShopProductsPage() {
           onClose={() => setPicking(false)}
           onAdded={(n) => {
             setPicking(false);
-            setAdded(`أُضيفت ${n} من الأصناف غير منشورة. راجعها ثم انشرها.`);
+            setAdded(tr('أُضيفت {n} من الأصناف غير منشورة. راجعها ثم انشرها.', { n }));
             list.reload();
           }}
         />
@@ -298,19 +303,21 @@ export default function ShopProductsPage() {
       ) : null}
       {removing ? (
         <ConfirmDialog
-          title="إزالة من المتجر"
-          confirm="إزالة"
+          title={tr('إزالة من المتجر')}
+          confirm={tr('إزالة')}
           danger
           busy={busy}
           onClose={() => setRemoving(null)}
           onConfirm={() =>
             void act(async () => {
               await api(`${SHOP}/products/${removing.id}`, { method: 'DELETE' });
-              return 'أُزيل المنتج من المتجر.';
+              return tr('أُزيل المنتج من المتجر.');
             })
           }
         >
-          يُزال «{removing.title ?? removing.itemName}» من المتجر، ويبقى الصنف في المخزون.
+          {tr('يُزال «{name}» من المتجر، ويبقى الصنف في المخزون.', {
+            name: removing.title ?? removing.itemName,
+          })}
         </ConfirmDialog>
       ) : null}
     </>

@@ -17,6 +17,7 @@ import { today } from '../../../../lib/ledger';
 import { DELEGATION_ERRORS } from '../../../../lib/messages/approvals';
 import { useSession } from '../../../../lib/session';
 import type { ColleagueView, DelegationView } from '../../../../lib/types';
+import { tr } from '../../../../lib/i18n';
 
 export default function DelegationsPage() {
   const { me } = useSession();
@@ -37,7 +38,9 @@ export default function DelegationsPage() {
 
   const emails = new Map((people.data ?? []).map((p) => [p.userId, p.email]));
   const nameOf = (userId: string) =>
-    userId === me.user.id ? 'أنت' : (emails.get(userId) ?? (people.data ? 'عضو غير نشط' : ''));
+    userId === me.user.id
+      ? tr('أنت')
+      : (emails.get(userId) ?? (people.data ? tr('عضو غير نشط') : ''));
   const range = form ? delegationRange(form.from, form.until) : null;
 
   async function save() {
@@ -76,8 +79,8 @@ export default function DelegationsPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>تفويض الموافقات</h1>
-          <p className="t-muted">زميل يقرر بدلًا منك أثناء غيابك، ويُسجَّل القرار نيابةً عنك</p>
+          <h1>{tr('تفويض الموافقات')}</h1>
+          <p className="t-muted">{tr('زميل يقرر بدلًا منك أثناء غيابك، ويُسجَّل القرار نيابةً عنك')}</p>
         </div>
         <div className="t-row t-push">
           <button
@@ -88,7 +91,7 @@ export default function DelegationsPage() {
               setForm({ to: '', from: today(), until: today() });
             }}
           >
-            تفويض جديد
+            {tr('تفويض جديد')}
           </button>
         </div>
       </div>
@@ -98,17 +101,17 @@ export default function DelegationsPage() {
         {!data ? (
           <Pending error={error} retry={reload} />
         ) : data.length === 0 ? (
-          <Empty title="لا توجد تفويضات سارية أو قادمة" icon="info" />
+          <Empty title={tr('لا توجد تفويضات سارية أو قادمة')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>من</th>
-                  <th>إلى</th>
-                  <th>البداية</th>
-                  <th>النهاية</th>
-                  <th>الحالة</th>
+                  <th>{tr('من')}</th>
+                  <th>{tr('إلى')}</th>
+                  <th>{tr('البداية')}</th>
+                  <th>{tr('النهاية')}</th>
+                  <th>{tr('الحالة')}</th>
                   <th />
                 </tr>
               </thead>
@@ -123,7 +126,7 @@ export default function DelegationsPage() {
                       <td className="t-num">{formatDateTime(d.endsAt)}</td>
                       <td>
                         <span className={`t-badge ${active ? 'is-ok' : 'is-info'}`}>
-                          {active ? 'سارٍ' : 'يبدأ لاحقًا'}
+                          {active ? tr('سارٍ') : tr('يبدأ لاحقًا')}
                         </span>
                       </td>
                       <td>
@@ -131,10 +134,10 @@ export default function DelegationsPage() {
                           <button
                             type="button"
                             className="t-btn t-btn-danger-quiet t-btn-sm"
-                            aria-label={`إلغاء التفويض إلى ${nameOf(d.toUser)}`}
+                            aria-label={tr('إلغاء التفويض إلى {name}', { name: nameOf(d.toUser) })}
                             onClick={() => setCancelling(d)}
                           >
-                            إلغاء
+                            {tr('إلغاء')}
                           </button>
                         ) : null}
                       </td>
@@ -148,11 +151,11 @@ export default function DelegationsPage() {
       </section>
       {form ? (
         <Dialog
-          title="تفويض جديد"
+          title={tr('تفويض جديد')}
           onClose={() => setForm(null)}
           footer={
             <DialogButtons
-              label="تفويض"
+              label={tr('تفويض', undefined, 'do')}
               onClose={() => setForm(null)}
               onSave={() => void save()}
               disabled={busy || !form.to || !range}
@@ -162,12 +165,12 @@ export default function DelegationsPage() {
           {failed ? <Alert tone="bad" title={failed} /> : null}
           {people.error ? <Alert tone="bad" title={people.error} /> : null}
           <SelectField
-            label="الزميل"
+            label={tr('الزميل')}
             value={form.to}
             onChange={(e) => setForm({ ...form, to: e.target.value })}
           >
             <option value="">
-              {people.data?.length === 0 ? 'لا يوجد زملاء نشطون في الشركة' : 'اختر زميلًا'}
+              {people.data?.length === 0 ? tr('لا يوجد زملاء نشطون في الشركة') : tr('اختر زميلًا')}
             </option>
             {(people.data ?? []).map((p) => (
               <option key={p.userId} value={p.userId}>
@@ -177,14 +180,14 @@ export default function DelegationsPage() {
           </SelectField>
           <div style={grid}>
             <Field
-              label="من يوم"
+              label={tr('من يوم')}
               type="date"
               min={today()}
               value={form.from}
               onChange={(e) => setForm({ ...form, from: e.target.value })}
             />
             <Field
-              label="إلى يوم"
+              label={tr('إلى يوم')}
               type="date"
               min={form.from || today()}
               value={form.until}
@@ -192,20 +195,24 @@ export default function DelegationsPage() {
             />
           </div>
           <span className={range ? 't-hint' : 't-error'}>
-            {`اليومان محسوبان بالكامل، والمدة ${MAX_DELEGATION_DAYS} يومًا على الأكثر.`}
+            {tr('اليومان محسوبان بالكامل، والمدة {days} يومًا على الأكثر.', {
+              days: MAX_DELEGATION_DAYS,
+            })}
           </span>
         </Dialog>
       ) : null}
       {cancelling ? (
         <ConfirmDialog
-          title="إلغاء التفويض"
-          confirm="إلغاء التفويض"
+          title={tr('إلغاء التفويض')}
+          confirm={tr('إلغاء التفويض')}
           danger
           busy={busy}
           onConfirm={() => void cancel(cancelling)}
           onClose={() => setCancelling(null)}
         >
-          {`لن يستطيع ${nameOf(cancelling.toUser)} اتخاذ القرارات نيابةً عنك بعد الآن. القرارات السابقة تبقى كما هي.`}
+          {tr('لن يستطيع {name} اتخاذ القرارات نيابةً عنك بعد الآن. القرارات السابقة تبقى كما هي.', {
+            name: nameOf(cancelling.toUser),
+          })}
         </ConfirmDialog>
       ) : null}
     </>

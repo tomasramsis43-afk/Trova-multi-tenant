@@ -18,6 +18,7 @@ import {
   type Order,
 } from './data';
 import { toIso, toLocalInput } from './format';
+import { tr } from '../../lib/i18n';
 
 interface Props {
   order: Order;
@@ -25,7 +26,7 @@ interface Props {
   onDone: () => void;
 }
 
-const badCost = (v: string) => (v && !isDecimal(v) ? 'مبلغ غير صحيح' : null);
+const badCost = (v: string) => (v && !isDecimal(v) ? tr('مبلغ غير صحيح') : null);
 
 function CostFields({
   labour,
@@ -39,8 +40,8 @@ function CostFields({
   return (
     <>
       <Field
-        label="أجور العمالة"
-        hint="للمتابعة فقط ولا تُرحّل إلى الحسابات"
+        label={tr('أجور العمالة')}
+        hint={tr('للمتابعة فقط ولا تُرحّل إلى الحسابات')}
         inputMode="decimal"
         dir="ltr"
         value={labour}
@@ -48,8 +49,8 @@ function CostFields({
         onChange={(e) => onChange({ labourCost: latin(e.target.value) })}
       />
       <Field
-        label="تكلفة خارجية"
-        hint="للمتابعة فقط ولا تُرحّل إلى الحسابات"
+        label={tr('تكلفة خارجية')}
+        hint={tr('للمتابعة فقط ولا تُرحّل إلى الحسابات')}
         inputMode="decimal"
         dir="ltr"
         value={external}
@@ -65,12 +66,12 @@ export function StartDialog({ order, onClose, onDone }: Props) {
   const { busy, failure, save } = useMntSave();
   return (
     <Dialog
-      title="بدء العمل"
+      title={tr('بدء العمل')}
       onClose={onClose}
       footer={
         <DialogButtons
           onClose={onClose}
-          label="تأكيد البدء"
+          label={tr('تأكيد البدء')}
           disabled={busy || !date}
           onSave={() =>
             void save(async () => {
@@ -83,7 +84,7 @@ export function StartDialog({ order, onClose, onDone }: Props) {
     >
       <FailureAlert failure={failure} />
       <Field
-        label="تاريخ البدء"
+        label={tr('تاريخ البدء')}
         type="date"
         max={today()}
         value={date}
@@ -134,12 +135,12 @@ export function FinishDialog({ order, onClose, onDone }: Props) {
   return (
     <Dialog
       wide
-      title="إنهاء أمر الصيانة"
+      title={tr('إنهاء أمر الصيانة')}
       onClose={onClose}
       footer={
         <DialogButtons
           onClose={onClose}
-          label="تأكيد الإنهاء"
+          label={tr('تأكيد الإنهاء')}
           disabled={busy || !valid}
           onSave={() => void submit()}
         />
@@ -148,7 +149,7 @@ export function FinishDialog({ order, onClose, onDone }: Props) {
       <FailureAlert failure={failure} />
       <div style={grid}>
         <Field
-          label="تاريخ الإنهاء"
+          label={tr('تاريخ الإنهاء')}
           type="date"
           min={started}
           max={today()}
@@ -157,7 +158,7 @@ export function FinishDialog({ order, onClose, onDone }: Props) {
         />
         {order.isDown ? (
           <Field
-            label="وقت عودة المعدة للعمل"
+            label={tr('وقت عودة المعدة للعمل')}
             type="datetime-local"
             min={toLocalInput(order.downFrom)}
             max={toLocalInput(new Date())}
@@ -166,12 +167,12 @@ export function FinishDialog({ order, onClose, onDone }: Props) {
           />
         ) : null}
         <TextArea
-          label="العمل الذي تم"
+          label={tr('العمل الذي تم')}
           value={form.workDone}
           onChange={(e) => set({ workDone: e.target.value })}
         />
         <Field
-          label="جهة خارجية (اختياري)"
+          label={tr('جهة خارجية (اختياري)')}
           maxLength={200}
           value={form.vendor}
           onChange={(e) => set({ vendor: e.target.value })}
@@ -241,7 +242,7 @@ export function EditOrderDialog({ order, onClose, onDone }: Props) {
   return (
     <Dialog
       wide
-      title="تعديل أمر الصيانة"
+      title={tr('تعديل أمر الصيانة')}
       onClose={onClose}
       footer={
         <DialogButtons onClose={onClose} disabled={busy || !valid} onSave={() => void submit()} />
@@ -252,19 +253,19 @@ export function EditOrderDialog({ order, onClose, onDone }: Props) {
         {manage ? (
           <>
             <Field
-              label="ما العطل أو المطلوب؟"
+              label={tr('ما العطل أو المطلوب؟')}
               maxLength={200}
               value={form.title}
               onChange={(e) => set({ title: e.target.value })}
             />
             <TextArea
-              label="التفاصيل"
+              label={tr('التفاصيل')}
               value={form.description}
               onChange={(e) => set({ description: e.target.value })}
             />
             {options.data ? (
               <SelectField
-                label="المسؤول عن التنفيذ"
+                label={tr('المسؤول عن التنفيذ')}
                 value={form.assigneeId}
                 onChange={(e) => set({ assigneeId: e.target.value })}
               >
@@ -274,7 +275,7 @@ export function EditOrderDialog({ order, onClose, onDone }: Props) {
               <Pending error={options.error} retry={options.reload} />
             )}
             <Field
-              label="تاريخ الاستحقاق"
+              label={tr('تاريخ الاستحقاق')}
               type="date"
               value={form.dueDate}
               onChange={(e) => set({ dueDate: e.target.value })}
@@ -285,19 +286,19 @@ export function EditOrderDialog({ order, onClose, onDone }: Props) {
                 checked={form.urgent}
                 onChange={(e) => set({ urgent: e.target.checked })}
               />
-              عاجل
+              {tr('عاجل')}
             </label>
           </>
         ) : null}
         <Field
-          label="متوقفة منذ"
+          label={tr('متوقفة منذ')}
           type="datetime-local"
           max={toLocalInput(new Date())}
           value={form.downFrom}
           onChange={(e) => set({ downFrom: e.target.value })}
         />
         <Field
-          label="عادت للعمل في"
+          label={tr('عادت للعمل في')}
           type="datetime-local"
           min={form.downFrom}
           max={toLocalInput(new Date())}
@@ -305,12 +306,12 @@ export function EditOrderDialog({ order, onClose, onDone }: Props) {
           onChange={(e) => set({ downTo: e.target.value })}
         />
         <TextArea
-          label="العمل الذي تم"
+          label={tr('العمل الذي تم')}
           value={form.workDone}
           onChange={(e) => set({ workDone: e.target.value })}
         />
         <Field
-          label="جهة خارجية"
+          label={tr('جهة خارجية')}
           maxLength={200}
           value={form.vendor}
           onChange={(e) => set({ vendor: e.target.value })}
@@ -328,12 +329,12 @@ export function CancelDialog({ order, onClose, onDone }: Props) {
   const { busy, failure, save } = useMntSave();
   return (
     <Dialog
-      title="إلغاء أمر الصيانة"
+      title={tr('إلغاء أمر الصيانة')}
       onClose={onClose}
       footer={
         <DialogButtons
           onClose={onClose}
-          label="تأكيد الإلغاء"
+          label={tr('تأكيد الإلغاء')}
           disabled={busy}
           onSave={() =>
             void save(async () => {
@@ -348,12 +349,12 @@ export function CancelDialog({ order, onClose, onDone }: Props) {
       }
     >
       <p style={{ margin: 0 }}>
-        يبقى الأمر في السجل ملغى ولا يُعاد فتحه.
-        {order.kind === 'preventive' ? ' ويُتخطى هذا الموعد من خطة الصيانة.' : ''}
+        {tr('يبقى الأمر في السجل ملغى ولا يُعاد فتحه.')}
+        {order.kind === 'preventive' ? tr(' ويُتخطى هذا الموعد من خطة الصيانة.') : ''}
       </p>
       <FailureAlert failure={failure} />
       <Field
-        label="السبب (اختياري)"
+        label={tr('السبب (اختياري)')}
         maxLength={500}
         value={reason}
         onChange={(e) => setReason(e.target.value)}
