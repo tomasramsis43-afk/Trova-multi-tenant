@@ -1,0 +1,485 @@
+'use client';
+
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useState } from 'react';
+import { add, compare, sub } from '@trova/money';
+import {
+  ConfirmDialog,
+  DialogButtons,
+  Pending,
+  StatusBadge,
+  errorText,
+  grid,
+  isQty,
+  money,
+  useLoad,
+} from '../../../../components/purchases/common';
+import { share } from '../../../../components/purchases/return-preview';
+import type {
+  Invoice,
+  InvoiceRow,
+  Item,
+  PostResult,
+  ReturnDoc,
+  ReturnRow,
+  Supplier,
+} from '../../../../components/purchases/types';
+import { Alert, Dialog, Empty, Field, Loading, SelectField } from '../../../../components/ui';
+import { api } from '../../../../lib/api';
+import { formatDate } from '../../../../lib/format';
+import { today } from '../../../../lib/ledger';
+import { can } from '../../../../lib/nav';
+import { useSession } from '../../../../lib/session';
+import { MoreRows, useMore } from '../../../../components/paged';
+
+type Editing = { draft: ReturnDoc | null; invoiceId: string };
+
+function Returns() {
+  const { access } = useSession();
+  const currency = access.company.baseCurrency;
+  const params = useSearchParams();
+  const fromInvoice = params.get('invoice');
+  const create = can(access, 'purchases.invoices.create');
+  const [editing, setEditing] = useState<Editing | null>(
+    fromInvoice && create ? { draft: null, invoiceId: fromInvoice } : null,
+  );
+  const [showing, setShowing] = useState<string | null>(params.get('id'));
+  const [notice, setNotice] = useState<string | null>(null);
+  const fetchRows = (offset = 0) =>
+    api<ReturnRow[]>(`/v1/purchases/returns?limit=200${offset ? `&offset=${offset}` : ''}`);
+  const list = useLoad(() => fetchRows());
+  const older = useMore(list.data, fetchRows);
+  const suppliers = useLoad(() =>
+    api<Supplier[]>('/v1/purchases/suppliers?limit=200').catch(() => [] as Supplier[]),
+  );
+  const names = new Map(suppliers.data?.map((s) => [s.id, s.nameAr]));
+
+  return (
+    <>
+      <div className="t-ph">
+        <div>
+          <h1>مرتجعات الشراء</h1>
+          <p className="t-muted">
+            {older.rows ? `${older.rows.length}${older.hasMore ? '+' : ''} مرتجعًا` : ' '}
+          </p>
+        </div>
+        {create ? (
+          <div className="t-row t-push">
+            <button
+              type="button"
+              className="t-btn t-btn-primary"
+              onClick={() => {
+                setNotice(null);
+                setEditing({ draft: null, invoiceId: '' });
+              }}
+            >
+              مرتجع جديد
+            </button>
+          </div>
+        ) : null}
+      </div>
+      {notice ? <Alert tone="info" title={notice} /> : null}
+      {list.error && list.data ? <Alert tone="bad" title={list.error} /> : null}
+      <section className="t-panel">
+        {!older.rows ? (
+          list.error ? (
+            <Pending error={list.error} retry={list.reload} />
+          ) : (
+            <Loading />
+          )
+        ) : older.rows.length === 0 ? (
+          <Empty title="لا توجد مرتجعات" icon="info" />
+        ) : (
+          <div className="t-tablewrap">
+            <table className="t-table">
+              <thead>
+                <tr>
+                  <th>الرقم</th>
+                  <th>التاريخ</th>
+                  <th>المورد</th>
+                  <th className="n">الإجمالي</th>
+                  <th>الحالة</th>
+                </tr>
+              </thead>
+              <tbody>
+                {older.rows.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <button
+                        type="button"
+                        className="t-btn t-btn-ghost t-btn-sm"
+                        onClick={() => {
+                          setNotice(null);
+                          setShowing(r.id);
+                        }}
+                      >
+                        <span className="t-num">{r.number ?? 'مسودة'}</span>
+                      </button>
+                    </td>
+                    <td className="t-num">{formatDate(r.date)}</td>
+                    <td>{names.get(r.supplierId) ?? ''}</td>
+                    <td className="n t-num">{money(r.total, currency)}</td>
+                    <td>
+                      <StatusBadge status={r.status} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <MoreRows list={older} />
+      </section>
+      {editing ? (
+        <ReturnEditor
+          {...editing}
+          onClose={() => setEditing(null)}
+          onSaved={(id) => {
+            setEditing(null);
+            setNotice('حُفظت مسودة المرتجع. رحّلها لإخراج المخزون وإثبات القيد.');
+            setShowing(id);
+            list.reload();
+          }}
+        />
+      ) : null}
+      {showing ? (
+        <ReturnView
+          id={showing}
+          onClose={() => setShowing(null)}
+          onChanged={list.reload}
+          onEdit={(draft) => {
+            setShowing(null);
+            setNotice(null);
+            setEditing({ draft, invoiceId: draft.invoiceId });
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function ReturnEditor({
+  draft,
+  invoiceId: initial,
+  onClose,
+  onSaved,
+}: Editing & { onClose: () => void; onSaved: (id: string) => void }) {
+  const currency = useSession().access.company.baseCurrency;
+  const [invoiceId, setInvoiceId] = useState(initial);
+  const [date, setDate] = useState(draft?.date ?? today());
+  const [reason, setReason] = useState(draft?.reason ?? '');
+  const [qtys, setQtys] = useState<Record<number, string>>(() =>
+    Object.fromEntries((draft?.lines ?? []).map((l) => [l.invoiceLineNo, l.qty])),
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const lookups = useLoad(async () => {
+    const [invoices, items] = await Promise.all([
+      api<InvoiceRow[]>('/v1/purchases/invoices?status=posted&limit=200'),
+      api<Item[]>('/v1/inventory/items?limit=200').catch(() => [] as Item[]),
+    ]);
+    return { invoices, items: new Map(items.map((i) => [i.id, `${i.sku} ${i.nameAr}`])) };
+  });
+  // The invoice, and how much of each line earlier posted returns already took back.
+  const source = useLoad(async () => {
+    if (!invoiceId) return null;
+    const [invoice, rows] = await Promise.all([
+      api<Invoice>(`/v1/purchases/invoices/${invoiceId}`),
+      api<ReturnRow[]>(`/v1/purchases/returns?invoiceId=${invoiceId}&limit=200`),
+    ]);
+    const posted = await Promise.all(
+      rows
+        .filter((r) => r.status === 'posted')
+        .map((r) => api<ReturnDoc>(`/v1/purchases/returns/${r.id}`)),
+    );
+    const returned = new Map<number, string>();
+    for (const l of posted.flatMap((r) => r.lines)) {
+      returned.set(l.invoiceLineNo, add(returned.get(l.invoiceLineNo) ?? '0', l.qty));
+    }
+    return { invoice, returned };
+  }, invoiceId);
+
+  const src = source.data?.invoice.id === invoiceId ? source.data : null;
+  const rows = (src?.invoice.lines ?? []).map((l) => {
+    const before = src!.returned.get(l.lineNo) ?? '0';
+    const remaining = sub(l.qty, before);
+    const qty = (qtys[l.lineNo] ?? '').trim();
+    const ok = isQty(qty) && compare(qty, '0') > 0 && compare(qty, remaining) <= 0;
+    return {
+      line: l,
+      remaining,
+      qty,
+      ok,
+      net: ok ? share(l.net, l.qty, before, qty, currency) : '0',
+      tax: ok ? share(l.tax, l.qty, before, qty, currency) : '0',
+    };
+  });
+  const chosen = rows.filter((r) => r.qty);
+  const netTotal = add('0', ...chosen.map((r) => r.net));
+  const taxTotal = add('0', ...chosen.map((r) => r.tax));
+  const total = add(netTotal, taxTotal);
+  const valid =
+    !!src &&
+    !!date &&
+    !!reason.trim() &&
+    chosen.length > 0 &&
+    chosen.every((r) => r.ok) &&
+    compare(total, '0') > 0;
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    const body = {
+      invoiceId,
+      date,
+      reason: reason.trim(),
+      lines: chosen.map((r) => ({ invoiceLineNo: r.line.lineNo, qty: r.qty })),
+    };
+    try {
+      if (draft) {
+        await api(`/v1/purchases/returns/${draft.id}`, { method: 'PUT', body });
+        onSaved(draft.id);
+      } else {
+        const r = await api<{ id: string }>('/v1/purchases/returns', { method: 'POST', body });
+        onSaved(r.id);
+      }
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      wide
+      title={draft ? 'تعديل مرتجع' : 'مرتجع شراء جديد'}
+      onClose={onClose}
+      footer={<DialogButtons onClose={onClose} onSave={save} disabled={busy || !valid} />}
+    >
+      {error ? <Alert tone="bad" title={error} /> : null}
+      {!lookups.data ? (
+        <Pending error={lookups.error} retry={lookups.reload} />
+      ) : (
+        <>
+          <div style={grid}>
+            <SelectField
+              label="الفاتورة المرحّلة"
+              value={invoiceId}
+              disabled={!!draft}
+              onChange={(e) => {
+                setInvoiceId(e.target.value);
+                setQtys({});
+              }}
+            >
+              <option value="">اختر الفاتورة</option>
+              {lookups.data.invoices.map((i) => (
+                <option key={i.id} value={i.id}>
+                  {i.number} · {i.supplierRef}
+                </option>
+              ))}
+            </SelectField>
+            <Field
+              label="تاريخ المرتجع"
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+            <Field
+              label="سبب الإرجاع"
+              value={reason}
+              maxLength={500}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </div>
+          {!invoiceId ? null : !src ? (
+            <Pending error={source.error} retry={source.reload} />
+          ) : (
+            <>
+              <div className="t-tablewrap">
+                <table className="t-table">
+                  <thead>
+                    <tr>
+                      <th>الصنف</th>
+                      <th className="n">المشترى</th>
+                      <th className="n">المتبقي</th>
+                      <th style={{ minWidth: 100 }}>المرتجع</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((r) => (
+                      <tr key={r.line.lineNo}>
+                        <td>{lookups.data!.items.get(r.line.itemId) ?? r.line.itemId}</td>
+                        <td className="n t-num">{r.line.qty}</td>
+                        <td className="n t-num">{r.remaining}</td>
+                        <td>
+                          <input
+                            className="t-input t-num"
+                            inputMode="decimal"
+                            dir="ltr"
+                            aria-label={`الكمية المرتجعة، السطر ${r.line.lineNo}`}
+                            aria-invalid={r.qty && !r.ok ? true : undefined}
+                            disabled={compare(r.remaining, '0') <= 0}
+                            value={qtys[r.line.lineNo] ?? ''}
+                            onChange={(e) =>
+                              setQtys((q) => ({ ...q, [r.line.lineNo]: e.target.value }))
+                            }
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p role="status">
+                الصافي {money(netTotal, currency)} · الضريبة {money(taxTotal, currency)} · الإجمالي{' '}
+                <b className="t-num">{money(total, currency)}</b>
+              </p>
+            </>
+          )}
+        </>
+      )}
+    </Dialog>
+  );
+}
+
+function ReturnView({
+  id,
+  onClose,
+  onChanged,
+  onEdit,
+}: {
+  id: string;
+  onClose: () => void;
+  onChanged: () => void;
+  onEdit: (draft: ReturnDoc) => void;
+}) {
+  const { access } = useSession();
+  const currency = access.company.baseCurrency;
+  const doc = useLoad(() => api<ReturnDoc>(`/v1/purchases/returns/${id}`), id);
+  const [asking, setAsking] = useState<'post' | 'delete' | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const d = doc.data;
+
+  async function run(action: 'post' | 'delete') {
+    setBusy(true);
+    setError(null);
+    try {
+      if (action === 'delete') {
+        await api(`/v1/purchases/returns/${id}`, { method: 'DELETE' });
+        onChanged();
+        onClose();
+        return;
+      }
+      const r = await api<PostResult>(`/v1/purchases/returns/${id}/post`, { method: 'POST' });
+      setDone(
+        r.status === 'posted'
+          ? `رُحّل المرتجع برقم ${r.number}.`
+          : 'أُرسل المرتجع للموافقة. يُرحَّل بعد اعتماده.',
+      );
+      doc.reload();
+      onChanged();
+    } catch (err) {
+      setError(errorText(err));
+    }
+    setBusy(false);
+    setAsking(null);
+  }
+
+  if (asking) {
+    return (
+      <ConfirmDialog
+        title={asking === 'post' ? 'ترحيل المرتجع' : 'حذف المسودة'}
+        confirm={asking === 'post' ? 'تأكيد الترحيل' : 'تأكيد الحذف'}
+        danger={asking === 'delete'}
+        busy={busy}
+        onClose={() => setAsking(null)}
+        onConfirm={() => void run(asking)}
+      >
+        {asking === 'post'
+          ? 'الترحيل يخرج المخزون ويثبت القيد، ولا يمكن تعديل المرتجع بعده.'
+          : 'تُحذف المسودة نهائيًا.'}
+      </ConfirmDialog>
+    );
+  }
+
+  return (
+    <Dialog
+      wide
+      title={d?.number ? `مرتجع ${d.number}` : 'مرتجع شراء'}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
+            إغلاق
+          </button>
+          {d?.status === 'draft' && can(access, 'purchases.invoices.create') ? (
+            <>
+              <button
+                type="button"
+                className="t-btn t-btn-danger-quiet"
+                onClick={() => setAsking('delete')}
+              >
+                حذف
+              </button>
+              <button type="button" className="t-btn t-btn-secondary" onClick={() => onEdit(d)}>
+                تعديل
+              </button>
+            </>
+          ) : null}
+          {d?.status === 'draft' && can(access, 'purchases.invoices.post') ? (
+            <button type="button" className="t-btn t-btn-primary" onClick={() => setAsking('post')}>
+              ترحيل
+            </button>
+          ) : null}
+        </>
+      }
+    >
+      {error ? <Alert tone="bad" title={error} /> : null}
+      {done ? <Alert tone="info" title={done} /> : null}
+      {!d ? (
+        <Pending error={doc.error} retry={doc.reload} />
+      ) : (
+        <>
+          <p>
+            <StatusBadge status={d.status} /> {formatDate(d.date)} · {d.reason}
+          </p>
+          <div className="t-tablewrap">
+            <table className="t-table">
+              <thead>
+                <tr>
+                  <th>سطر الفاتورة</th>
+                  <th className="n">الكمية</th>
+                  <th className="n">الصافي</th>
+                  <th className="n">الضريبة</th>
+                </tr>
+              </thead>
+              <tbody>
+                {d.lines.map((l) => (
+                  <tr key={l.lineNo}>
+                    <td className="t-num">{l.invoiceLineNo}</td>
+                    <td className="n t-num">{l.qty}</td>
+                    <td className="n t-num">{money(l.net, currency)}</td>
+                    <td className="n t-num">{money(l.tax, currency)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p>
+            الإجمالي <b className="t-num">{money(d.total, currency)}</b>
+          </p>
+        </>
+      )}
+    </Dialog>
+  );
+}
+
+export default function PurchaseReturnsPage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Returns />
+    </Suspense>
+  );
+}

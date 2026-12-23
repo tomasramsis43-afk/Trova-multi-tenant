@@ -56,6 +56,9 @@
 
 ### numbering
 - `number_sequences` (tenant_id, branch_id, doc_type, fiscal_year, prefix, next_value) — PK مركب، يُحجز بـ `UPDATE ... RETURNING` داخل المعاملة
+- `pos_payment_methods` (id, tenant_id, name, account_id, is_active): لا تُحذف، تُوقف فقط
+- `pos_settings` (tenant_id, cash_difference_account_id)
+- `pos_sales.non_cash`: الجزء غير النقدي من الإجمالي. `pos_shifts.difference_entry_id` و`difference_error`: قيد فرق الصندوق أو سبب عدم ترحيله
 - `pos_number_blocks` (id, tenant_id, device_id, doc_type, range_start, range_end, consumed_upto, status)
 
 ### inventory
@@ -74,10 +77,61 @@
 - `purchase_requests`, `supplier_quotes`, `purchase_orders`, `goods_receipts`, `supplier_invoices`, `purchase_returns` + `_lines`
 - كل مستند: `number`, `status`, `currency`, `fx_rate`, `subtotal`, `discount_total`, `tax_total`, `grand_total`, `journal_entry_id`
 
+### crm
+- `crm_stages` (name, position): مراحل كل شركة
+- `crm_leads` (title، بيانات التواصل، stage_id, status[open|won|lost], expected_value, owner_id, customer_id?, lost_reason)
+- `crm_activities` (lead_id, kind[call|meeting|message|task|note], summary, due_date, done_at)
+- `sales_orders.lead_id`: الفرصة اللي صدر لها عرض السعر
+
+### restaurant
+- `restaurant_areas` (branch_id, name, position)، `restaurant_tables` (area_id, name, seats, is_active)، `restaurant_stations`: الصالة ومحطات المطبخ
+- `restaurant_menu_sections`، `restaurant_menu_items` (item_id من الأصناف، section_id, station_id?)، `restaurant_option_groups` (min/max)، `restaurant_options` (item_id? للإضافة المدفوعة)، `restaurant_menu_item_groups`، `restaurant_sold_out` (لكل فرع)
+- `restaurant_orders` (branch_id, day, number، kind[dine_in|takeaway|delivery]، table_id?، status[open|paid|cancelled]): طلب مفتوح واحد لكل طاولة
+- `restaurant_order_lines` (id من العميل، item_id، options، qty، paid_qty، status[new|sent|preparing|ready|served|cancelled]): بدون مبالغ، الدفع بفاتورة كاشير عادية تحدد السطور
+
+### manufacturing
+- `mfg_recipes` (item_id وحيد لكل شركة، output_qty، labour_cost، overhead_cost، is_active)، `mfg_recipe_lines` (item_id، qty بالوحدة unit، factor محفوظ من item_units، waste_pct). النوع من الصنف نفسه: مخزني = يُنتج بأمر إنتاج، غير مخزني = يُستهلك عند البيع
+- `mfg_orders` (number، branch_id، item_id، recipe_id لقطة بدون FK، status[planned|in_progress|done|cancelled|reversed]، warehouse_id للخامات، output_warehouse_id، labour_cost، overhead_cost، wip_amount، produced_qty، scrap_qty، material_cost، product_cost)
+- `mfg_order_materials` (المخطط)، `mfg_order_consumption` (صافي المنصرف لكل صنف ودفعة بتكلفته)، `mfg_order_outputs` (سطور الاستلام)
+- `mfg_settings` (wip_account_id، absorbed_account_id، variance_account_id): صف لكل شركة
+- أنواع حركة المخزون الجديدة: `production_out`، `production_return`، `production_in`، `production_undo`
+- قيود الأمر: `journal_entries.source_type = 'manufacturing.order'` و`source_id` الأمر، و`purpose` = الخطوة (start|finish|cancel|reverse)
+
+### maintenance
+- `maint_equipment` (code وحيد لكل شركة، branch_id، asset_id اختياري للأصل الثابت، responsible_id، is_active)
+- `maint_plans` (equipment_id، every وunit[day|week|month|year]، starts_on، next_due، lead_days، from_completion، last_done_on). ‏RLS مفعّل من غير FORCE عشان `maintenance_sweep()` تشوف كل الشركات وتضيف مهمة يومية لكل شركة عندها موعد
+- `maint_orders` (number، kind[corrective|preventive]، status[open|in_progress|done|cancelled]، plan_id وplan_due للدورية، down_from وdown_to، labour_cost وexternal_cost للمتابعة فقط). أمر مفتوح واحد لكل خطة بفهرس جزئي
+- `maint_part_issues` و`maint_part_lines` (كل صرف بسطوره وتكلفته، returned_on عند الإرجاع)، و`maint_settings` (parts_account_id)
+- القيود: `journal_entries.source_type = 'maintenance.parts'` و`source_id` الصرف، و`purpose` = main أو reverse
+
+### website / shop
+- `sites` (صف لكل شركة، slug وحيد على كل الشركات، published). الدالة `site_tenant(slug)` ‏SECURITY DEFINER ترجّع الشركة للموقع المنشور فقط
+- `site_pages`، و`site_messages` (رسائل الزوار)، و`site_images` (bytes بحد 300 كيلوبايت)
+- `shop_settings` (warehouse_id، طرق الدفع، is_open)، و`shop_delivery_methods` (الرسوم قبل الضريبة)، و`shop_categories`، و`shop_products` (صنف المخزون في المتجر)، و`shop_product_images`
+- `shop_orders` (number لكل شركة، status[new|accepted|shipped|delivered|cancelled]، مفتاح متابعة سري) و`shop_order_lines`. لا تحرّك فلوسًا ولا مخزونًا؛ القبول ينشئ أمر بيع عادي
+
+### projects
+- `projects` (code, name, customer_id?, manager_id?, status[active|on_hold|done|cancelled], start_date?, due_date?, contract_value?, budget?, hourly_cost?, cost_center_id): لكل مشروع مركز تكلفة خاص به، وأرقامه من `journal_lines` على المركز ده
+- `project_milestones` (name, due_date?, amount?, reached_at?)، و`project_tasks` (milestone_id?, title, status[todo|doing|review|done], high_priority, assignee_id?, due_date?, estimated_minutes?)
+- `project_time` (task_id?, user_id, date, minutes): بحد أقصى 24 ساعة للشخص في اليوم
+- `project_id?` على `sales_orders` و`sales_invoices` و`purchase_orders` و`purchase_invoices` و`stock_adjustments`
+
+### hr / payroll
+- `employees` (code, branch_id, cost_center_id?, hire_date, end_date?, end_reason?, contract_type, annual_leave_days?, opening_leave_days/date): بدون أي مبالغ
+- `employee_leaves` (type[annual|sick|maternity|other_paid|unpaid], start_date, end_date, days, pay_percent?): بدون نسبة = درجات المرض النظامية في السعودية
+- `employee_pay` (insurance_scheme, insured_wage?, raised_tax_exemption, pay_method, bank_name, iban)
+- `employee_salaries` (effective_from, basic, housing, transport, other): كل زيادة صف جديد
+- `employee_loans` (amount, installment, start_month, journal_entry_id, reversal_entry_id?)
+- `payroll_settings`: حسابات الترحيل، صف لكل شركة
+- `payroll_runs` (kind[monthly|settlement], branch_id, month, status, number, journal_entry_id): مسير الفرع في الشهر، أو التصفية النهائية
+- `payroll_slips` (run_id, employee_id, month, live، المدخلات اليدوية، والإجماليات)، و`payroll_slip_items` (side[earning|deduction|employer], kind, amount, loan_id?)
+- `payroll_payments`: كل عملية صرف بقيدها
+
 ### fixed-assets
 - `asset_categories` (طريقة الإهلاك الافتراضية، العمر، الحسابات)
 - `assets` (id, tenant_id, code, category_id, acquisition_date, cost, salvage_value, useful_life_months, method, status)
-- `depreciation_runs`, `depreciation_lines`
+- `depreciation_runs`, `depreciation_lines` (العكس يحتفظ بالسطور بعلامة `reversed`، وسطر حيّ واحد لكل أصل وشهر)
+- `depreciation_schedules` (صف لكل شركة: مفعّل، آخر شهر اكتمل، سبب التوقف)
 
 ### approvals
 - `approval_policies` (id, tenant_id, doc_type, condition_json, is_active)
@@ -85,8 +139,13 @@
 - `approval_requests`, `approval_actions`, `approval_delegations`
 
 ### einvoice
-- `einvoice_devices` (tenant_id, branch_id, country, csid_enc / eseal_ref, status, onboarded_at) — EGS للسعودية
-- `einvoice_documents` (tenant_id, source_type, source_id, country, uuid, icv, pih, hash, xml_or_json_ref, qr, status[pending|reported|cleared|rejected|accepted], attempts, last_error)
+- `integrations` (tenant_id, provider, enabled, changed_by, changed_at) — مفتاح كل تكامل لكل شركة، متوقف لحد ما يتشغل
+- `integration_calls` — سطر لكل اتصال خارجي (العملية، المستند، النتيجة، المدة) بدون المحتوى أو أي سر. إضافة فقط
+- `zatca_units` — وحدة إصدار (EGS) للشركة: البيئة، الشهادة، المفتاح والبيانات السرية مشفرة، وآخر عداد وHash. وحدة نشطة واحدة لكل شركة
+- `einvoice_documents` (invoice_id أو credit_note_id، uuid، counter، previous_hash، hash، xml، cleared_xml، qr، problems، status[pending|blocked|signed|failed|cleared|reported|rejected]). القاعدة تمنع تغيير الموقّع أو رد الهيئة أو حذفهما. المرفوض يفضل محفوظًا وإعادة إصداره سطر جديد
+- `eta_connections` — ربط الشركة بالمنظومة المصرية: البيئة، رقم التسجيل، كود النشاط، وبيانات الدخول مشفرة. سطر واحد لكل شركة
+- `eta_documents` (invoice_id أو credit_note_id، body، tried_at، uuid، submission_id، problems، status[pending|blocked|built|failed|submitted|valid|invalid]). القاعدة تمنع تغيير المرسل أو نتيجة المصلحة أو حذفهما
+- أكواد المصلحة المصرية: `items.eta_code_type/eta_code/eta_unit` و`tax_codes.eta_subtype` و`branches.eta_code`
 
 ### platform
 - `audit_logs` (id, tenant_id?, actor_id, actor_type[user|owner|system], action, entity, entity_id, before_json, after_json, ip_hash, at) — append-only
@@ -97,7 +156,13 @@
 - `import_jobs`, `import_mappings`
 - `deletion_schedule` (tenant_id, scheduled_for, warnings_sent[])
 
+### التسويق
+
+- `mkt_campaigns` (channel, status, subject, body, audience, scheduled_at, paused_reason)
+- `mkt_recipients` (campaign_id, address, status, sent_at, claimed_at, token_hash) — قائمة المستلمين بتتثبت وقت الإرسال
+- `mkt_optouts` (tenant_id, channel, address, source) — كل إرسال بيحترمها
+
 ## 3. مفتوح
 
-- مكان تخزين مفاتيح ZATCA الخاصة (KMS مدفوع مقابل تشفير بمفتاح من متغير بيئة). **[مفتوح]**
+- مفاتيح ZATCA الخاصة: مشفرة في القاعدة بـ `FIELD_ENCRYPTION_KEY`. الانتقال لـ KMS مدفوع **[مفتوح]**
 - تقسيم `stock_moves` و`journal_lines` (Partitioning) عند تجاوز الملايين — ليس في البداية.

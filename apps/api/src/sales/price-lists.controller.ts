@@ -1,0 +1,210 @@
+import {
+  Body,
+  ConflictException,
+  Controller,
+  Get,
+  HttpCode,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Put,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { z } from 'zod';
+import type { TenantTx } from '@trova/db';
+import { SessionGuard } from '../auth/session.guard.js';
+import {
+  PermissionGuard,
+  RequireModule,
+  RequirePermission,
+  type AuthzRequest,
+} from '../authz/permission.guard.js';
+import { writeAudit } from '../common/audit.js';
+import { ZodPipe } from '../common/zod.pipe.js';
+import { PrismaService } from '../database/prisma.service.js';
+
+const name = z.string().trim().min(1).max(100);
+const ListBody = z.strictObject({ name });
+const ListPatch = z
+  .strictObject({ name, isActive: z.boolean() })
+  .partial()
+  .refine((b) => Object.keys(b).length > 0);
+/** Null takes the item off the list, so it sells at its own price again. */
+const PriceBody = z.strictObject({
+  unitPrice: z
+    .string()
+    .regex(/^\d{1,14}(\.\d{1,6})?$/)
+    .nullable(),
+});
+
+/**
+ * Named sales prices. A list only decides the price a new document line starts from; the
+ * document keeps the price it was saved with.
+ */
+@Controller('sales/price-lists')
+@UseGuards(SessionGuard, PermissionGuard)
+@RequireModule('sales')
+export class PriceListsController {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
+    return this.prisma.forContext({ tenantId: req.auth!.tenantId!, userId: req.auth!.userId }, fn);
+  }
+
+  private audit(tx: TenantTx, req: AuthzRequest, action: string, entityId: string, after: object) {
+    return writeAudit(tx, {
+      tenantId: req.auth!.tenantId!,
+      actorId: req.auth!.userId,
+      action,
+      entity: 'price_list',
+      entityId,
+      after,
+    });
+  }
+
+  private async exists(tx: TenantTx, id: string) {
+    if (!(await tx.priceList.findUnique({ where: { id }, select: { id: true } }))) {
+      throw new NotFoundException({ code: 'PRICE_LIST_NOT_FOUND' });
+    }
+  }
+
+  private async nameFree(tx: TenantTx, value: string, except?: string) {
+    const other = await tx.priceList.findFirst({ where: { name: value }, select: { id: true } });
+    if (other && other.id !== except) {
+      throw new ConflictException({ code: 'PRICE_LIST_NAME_TAKEN' });
+    }
+  }
+
+  @Get()
+  @RequirePermission('sales.invoices.view')
+  async lists(@Req() req: AuthzRequest) {
+    const rows = await this.inTenant(req, (tx) =>
+      tx.priceList.findMany({
+        select: { id: true, name: true, isActive: true, _count: { select: { items: true } } },
+        orderBy: { name: 'asc' },
+      }),
+    );
+    return rows.map(({ _count, ...r }) => ({ ...r, itemCount: _count.items }));
+  }
+
+  /** What a new line for this customer starts from. Empty: no list, or a stopped one. */
+  @Get('for-customer/:customerId')
+  @RequirePermission('sales.invoices.view')
+  async forCustomer(
+    @Req() req: AuthzRequest,
+    @Param('customerId', new ParseUUIDPipe()) customerId: string,
+  ) {
+    const rows = await this.inTenant(req, async (tx) => {
+      const c = await tx.customer.findUnique({
+        where: { id: customerId },
+        select: { priceList: { select: { id: true, isActive: true } } },
+      });
+      if (!c) throw new NotFoundException({ code: 'CUSTOMER_NOT_FOUND' });
+      if (!c.priceList?.isActive) return [];
+      return tx.priceListItem.findMany({
+        where: { priceListId: c.priceList.id },
+        select: { itemId: true, unitPrice: true },
+      });
+    });
+    return rows.map((r) => ({ itemId: r.itemId, unitPrice: r.unitPrice.toFixed() }));
+  }
+
+  @Post()
+  @HttpCode(201)
+  @RequirePermission('sales.settings.manage')
+  async create(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(ListBody)) body: z.infer<typeof ListBody>,
+  ) {
+    return this.inTenant(req, async (tx) => {
+      await this.nameFree(tx, body.name);
+      const l = await tx.priceList.create({
+        data: { tenantId: req.auth!.tenantId!, name: body.name },
+        select: { id: true },
+      });
+      await this.audit(tx, req, 'sales.price_list.create', l.id, body);
+      return l;
+    });
+  }
+
+  @Patch(':id')
+  @RequirePermission('sales.settings.manage')
+  async update(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(ListPatch)) body: z.infer<typeof ListPatch>,
+  ): Promise<{ id: string }> {
+    return this.inTenant(req, async (tx) => {
+      await this.exists(tx, id);
+      if (body.name) await this.nameFree(tx, body.name, id);
+      await tx.priceList.update({ where: { id }, data: body, select: { id: true } });
+      await this.audit(tx, req, 'sales.price_list.update', id, body);
+      return { id };
+    });
+  }
+
+  @Get(':id/items')
+  @RequirePermission('sales.invoices.view')
+  async items(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const rows = await this.inTenant(req, async (tx) => {
+      await this.exists(tx, id);
+      return tx.priceListItem.findMany({
+        where: { priceListId: id },
+        select: {
+          itemId: true,
+          unitPrice: true,
+          item: { select: { sku: true, nameAr: true, salePrice: true } },
+        },
+        orderBy: { item: { sku: 'asc' } },
+      });
+    });
+    return rows.map((r) => ({
+      itemId: r.itemId,
+      sku: r.item.sku,
+      nameAr: r.item.nameAr,
+      salePrice: r.item.salePrice?.toFixed() ?? null,
+      unitPrice: r.unitPrice.toFixed(),
+    }));
+  }
+
+  @Put(':id/items/:itemId')
+  @RequirePermission('sales.settings.manage')
+  async setPrice(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('itemId', new ParseUUIDPipe()) itemId: string,
+    @Body(new ZodPipe(PriceBody)) body: z.infer<typeof PriceBody>,
+  ): Promise<{ id: string }> {
+    const tenantId = req.auth!.tenantId!;
+    return this.inTenant(req, async (tx) => {
+      await this.exists(tx, id);
+      if (!(await tx.item.findUnique({ where: { id: itemId }, select: { id: true } }))) {
+        throw new NotFoundException({ code: 'ITEM_NOT_FOUND' });
+      }
+      const key = { tenantId_priceListId_itemId: { tenantId, priceListId: id, itemId } };
+      const before = await tx.priceListItem.findUnique({
+        where: key,
+        select: { unitPrice: true },
+      });
+      if (body.unitPrice === null) {
+        await tx.priceListItem.deleteMany({ where: { priceListId: id, itemId } });
+      } else {
+        await tx.priceListItem.upsert({
+          where: key,
+          create: { tenantId, priceListId: id, itemId, unitPrice: body.unitPrice },
+          update: { unitPrice: body.unitPrice },
+          select: { id: true },
+        });
+      }
+      await this.audit(tx, req, 'sales.price_list.price', id, {
+        itemId,
+        from: before?.unitPrice.toFixed() ?? null,
+        to: body.unitPrice,
+      });
+      return { id };
+    });
+  }
+}

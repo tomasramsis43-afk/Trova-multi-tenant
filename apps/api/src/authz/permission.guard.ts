@@ -1,0 +1,118 @@
+import {
+  type CanActivate,
+  ConflictException,
+  type ExecutionContext,
+  ForbiddenException,
+  Injectable,
+  SetMetadata,
+} from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import type { AuthedRequest } from '../auth/auth.types.js';
+import { PrismaService } from '../database/prisma.service.js';
+import {
+  effectiveStatus,
+  isWritable,
+  type EffectiveStatus,
+} from '../billing/subscription-status.js';
+import { AuthzService, type Grants } from './authz.service.js';
+
+const REQUIRED = 'trova:requiredPermission';
+const MODULE = 'trova:requiredModule';
+const ALLOW_INACTIVE = 'trova:allowWhenInactive';
+
+/** Company-wide permission the route needs. Use after SessionGuard. */
+export const RequirePermission = (key: string) => SetMetadata(REQUIRED, key);
+
+/** The route belongs to a module the company must have switched on. */
+export const RequireModule = (key: string) => SetMetadata(MODULE, key);
+
+/**
+ * A write that stays allowed when the subscription is not active, such as managing
+ * or paying for the subscription itself (docs/SUBSCRIPTIONS.md section 3).
+ */
+export const AllowWhenInactive = () => SetMetadata(ALLOW_INACTIVE, true);
+
+export interface CompanyAccess {
+  status: EffectiveStatus;
+  writable: boolean;
+  modules: Set<string>;
+}
+
+export type AuthzRequest = AuthedRequest & { grants?: Grants; access?: CompanyAccess };
+
+const READ_METHODS = new Set(['GET', 'HEAD']);
+
+/**
+ * Checks the permission on the server for every call (docs/AUTHORIZATION.md).
+ * The company owner must have MFA on before using any guarded route (docs/SECURITY.md).
+ */
+@Injectable()
+export class PermissionGuard implements CanActivate {
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly prisma: PrismaService,
+    private readonly authz: AuthzService,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const key = this.reflector.get<string>(REQUIRED, context.getHandler());
+    const req = context.switchToHttp().getRequest<AuthzRequest>();
+    const auth = req.auth;
+    if (!auth) throw new ForbiddenException({ code: 'NOT_SIGNED_IN' });
+    if (!auth.tenantId) throw new ConflictException({ code: 'NO_ACTIVE_COMPANY' });
+    const tenantId = auth.tenantId;
+
+    const { grants, mfaOn, sub, modules } = await this.prisma.forContext(
+      { tenantId, userId: auth.userId },
+      async (tx) => ({
+        grants: await this.authz.grants(tx, tenantId, auth.userId),
+        mfaOn: Boolean(
+          (await tx.user.findUnique({ where: { id: auth.userId }, select: { mfaEnabledAt: true } }))
+            ?.mfaEnabledAt,
+        ),
+        sub: await tx.subscription.findUnique({
+          where: { tenantId },
+          select: {
+            status: true,
+            trialEndsAt: true,
+            currentPeriodEnd: true,
+            suspendedAt: true,
+            cancelledAt: true,
+          },
+        }),
+        modules: await tx.tenantModule.findMany({ select: { moduleKey: true } }),
+      }),
+    );
+    if (!grants) throw new ForbiddenException({ code: 'NOT_A_MEMBER' });
+    if (grants.isOwner && !mfaOn) throw new ForbiddenException({ code: 'MFA_SETUP_REQUIRED' });
+
+    // A company with no subscription row is treated as suspended: fail closed.
+    const status = sub ? effectiveStatus(sub) : 'suspended';
+    const access: CompanyAccess = {
+      status,
+      writable: isWritable(status),
+      modules: new Set(modules.map((m) => m.moduleKey)),
+    };
+    const handler = context.getHandler();
+    if (
+      !access.writable &&
+      !READ_METHODS.has(req.method) &&
+      !this.reflector.get<boolean>(ALLOW_INACTIVE, handler)
+    ) {
+      throw new ForbiddenException({ code: 'SUBSCRIPTION_INACTIVE', status });
+    }
+    const moduleKey = this.reflector.getAllAndOverride<string | undefined>(MODULE, [
+      handler,
+      context.getClass(),
+    ]);
+    if (moduleKey && !access.modules.has(moduleKey)) {
+      throw new ForbiddenException({ code: 'MODULE_DISABLED', module: moduleKey });
+    }
+    req.access = access;
+    if (key && !AuthzService.allows(grants, key)) {
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', permission: key });
+    }
+    req.grants = grants;
+    return true;
+  }
+}

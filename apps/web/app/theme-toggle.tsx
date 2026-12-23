@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Icon } from '../components/icon';
 
+/** Light and dark, remembered on this device (owner's decision, docs/DESIGN_SYSTEM.md). */
 export function ThemeToggle() {
   const [dark, setDark] = useState(false);
 
@@ -21,9 +23,16 @@ export function ThemeToggle() {
     }
   }
 
+  const label = dark ? 'التبديل إلى الوضع الفاتح' : 'التبديل إلى الوضع الداكن';
   return (
-    <button type="button" onClick={toggle} aria-pressed={dark} className="toggle">
-      {dark ? 'الوضع الفاتح' : 'الوضع الداكن'}
+    <button
+      type="button"
+      onClick={toggle}
+      className="t-btn t-btn-secondary t-btn-icon"
+      aria-label={label}
+      title={label}
+    >
+      <Icon name={dark ? 'sun' : 'moon'} />
     </button>
   );
 }

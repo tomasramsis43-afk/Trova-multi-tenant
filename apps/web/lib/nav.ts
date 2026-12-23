@@ -1,0 +1,888 @@
+// Every screen the app has, and who may see it. The dock, its module panels and the
+// Ctrl K search are all built from this list. The server still checks every call:
+// hiding a screen here is for clarity, not for security (docs/AUTHORIZATION.md).
+
+export interface Access {
+  companyId: string;
+  company: {
+    legalName: string;
+    tradeName: string | null;
+    countryCode: string;
+    baseCurrency: string;
+  };
+  isOwner: boolean;
+  mfaSetupRequired: boolean;
+  permissions: string[];
+  modules: string[];
+  subscription: { status: string; writable: boolean; trialEndsAt: string | null };
+  /** Null outside Saudi Arabia and Egypt. Missing: the server is older than e-invoicing. */
+  eInvoicing?: 'on' | 'test' | 'off' | null;
+}
+
+export type GroupId =
+  | 'home'
+  | 'pos'
+  | 'restaurant'
+  | 'sales'
+  | 'web'
+  | 'purchases'
+  | 'inventory'
+  | 'manufacturing'
+  | 'maintenance'
+  | 'assets'
+  | 'projects'
+  | 'people'
+  | 'accounting'
+  | 'approvals'
+  | 'settings'
+  | 'account';
+
+export interface Screen {
+  id: string;
+  title: string;
+  href: string;
+  group: GroupId;
+  /** Shown when the user has any of these permissions. None: everyone in the company. */
+  anyOf?: string[];
+  /** The company must have this module switched on. */
+  module?: string;
+  /** Only where e-invoicing with the tax authority exists (Saudi Arabia, Egypt). */
+  eInvoicing?: boolean;
+  /** Extra words people may type in Ctrl K. */
+  keywords?: string[];
+  /** A "create" shortcut rather than a list. */
+  create?: boolean;
+}
+
+export const SCREENS: readonly Screen[] = [
+  {
+    id: 'home',
+    title: 'الرئيسية',
+    href: '/',
+    group: 'home',
+    keywords: ['لوحة التحكم', 'dashboard'],
+  },
+  {
+    id: 'notifications',
+    title: 'الإشعارات',
+    href: '/notifications',
+    group: 'home',
+    keywords: ['تنبيهات', 'notifications'],
+  },
+  {
+    id: 'help',
+    title: 'مركز المساعدة',
+    href: '/help',
+    group: 'home',
+    keywords: ['مساعدة', 'شرح', 'جولة', 'help'],
+  },
+  {
+    id: 'support',
+    title: 'تذاكر الدعم',
+    href: '/help/tickets',
+    group: 'home',
+    keywords: ['دعم', 'تذكرة', 'مشكلة', 'support'],
+  },
+  {
+    id: 'cashier',
+    title: 'الكاشير',
+    href: '/pos',
+    group: 'pos',
+    anyOf: ['pos.sales.create'],
+    module: 'pos',
+    keywords: ['نقطة البيع', 'بيع', 'pos'],
+  },
+  {
+    id: 'pos-admin',
+    title: 'إدارة نقاط البيع',
+    href: '/pos-admin',
+    group: 'pos',
+    anyOf: ['pos.devices.manage', 'pos.sales.view'],
+    module: 'pos',
+    keywords: ['أجهزة', 'مبيعات مرفوضة', 'إيقاف جهاز', 'devices'],
+  },
+  {
+    id: 'restaurant',
+    title: 'الطاولات والطلبات',
+    href: '/restaurant',
+    group: 'restaurant',
+    anyOf: ['restaurant.orders.view'],
+    module: 'restaurant',
+    keywords: ['مطعم', 'طاولة', 'سفري', 'توصيل', 'restaurant'],
+  },
+  {
+    id: 'restaurant-orders',
+    title: 'سجل الطلبات',
+    href: '/restaurant/orders',
+    group: 'restaurant',
+    anyOf: ['restaurant.orders.view'],
+    module: 'restaurant',
+    keywords: ['طلبات', 'orders'],
+  },
+  {
+    id: 'kitchen',
+    title: 'شاشة المطبخ',
+    href: '/kitchen',
+    group: 'restaurant',
+    anyOf: ['restaurant.kitchen.manage'],
+    module: 'restaurant',
+    keywords: ['مطبخ', 'kitchen'],
+  },
+  {
+    id: 'restaurant-menu',
+    title: 'قائمة الطعام',
+    href: '/restaurant/menu',
+    group: 'restaurant',
+    anyOf: ['restaurant.settings.manage', 'restaurant.orders.manage'],
+    module: 'restaurant',
+    keywords: ['منيو', 'خيارات', 'خلص', 'menu'],
+  },
+  {
+    id: 'restaurant-setup',
+    title: 'الطاولات والمحطات',
+    href: '/restaurant/setup',
+    group: 'restaurant',
+    anyOf: ['restaurant.settings.manage'],
+    module: 'restaurant',
+    keywords: ['منطقة', 'محطة', 'إعدادات المطعم'],
+  },
+  {
+    id: 'crm',
+    title: 'العملاء المحتملون',
+    href: '/crm',
+    group: 'sales',
+    anyOf: ['crm.leads.view'],
+    module: 'crm',
+    keywords: ['فرصة', 'فرص البيع', 'crm', 'leads'],
+  },
+  {
+    id: 'crm-activities',
+    title: 'المتابعات',
+    href: '/crm/activities',
+    group: 'sales',
+    anyOf: ['crm.leads.view'],
+    module: 'crm',
+    keywords: ['متابعة', 'اتصال', 'موعد', 'follow up'],
+  },
+  {
+    id: 'crm-stages',
+    title: 'مراحل البيع',
+    href: '/crm/stages',
+    group: 'sales',
+    anyOf: ['crm.settings.manage'],
+    module: 'crm',
+    keywords: ['مرحلة', 'pipeline', 'stages'],
+  },
+  {
+    id: 'marketing',
+    title: 'الحملات التسويقية',
+    href: '/marketing',
+    group: 'sales',
+    anyOf: ['marketing.campaigns.view'],
+    module: 'marketing',
+    keywords: ['تسويق', 'حملة', 'رسائل', 'واتساب', 'marketing'],
+  },
+  {
+    id: 'marketing-optouts',
+    title: 'من أوقف الرسائل',
+    href: '/marketing/optouts',
+    group: 'sales',
+    anyOf: ['marketing.campaigns.manage'],
+    module: 'marketing',
+    keywords: ['إلغاء الاشتراك', 'إيقاف الرسائل', 'unsubscribe'],
+  },
+  {
+    id: 'sales-invoices',
+    title: 'فواتير المبيعات',
+    href: '/sales/invoices',
+    group: 'sales',
+    anyOf: ['sales.invoices.view'],
+    module: 'sales',
+    keywords: ['فاتورة', 'invoice'],
+  },
+  {
+    id: 'customers',
+    title: 'العملاء',
+    href: '/sales/customers',
+    group: 'sales',
+    anyOf: ['sales.customers.view'],
+    module: 'sales',
+    keywords: ['عميل', 'customers'],
+  },
+  {
+    id: 'price-lists',
+    title: 'قوائم الأسعار',
+    href: '/sales/price-lists',
+    group: 'sales',
+    anyOf: ['sales.settings.manage'],
+    module: 'sales',
+    keywords: ['سعر', 'جملة', 'price list'],
+  },
+  {
+    id: 'sales-orders',
+    title: 'عروض الأسعار وأوامر البيع',
+    href: '/sales/orders',
+    group: 'sales',
+    anyOf: ['sales.invoices.view'],
+    module: 'sales',
+    keywords: ['عرض سعر', 'أمر بيع', 'quotation'],
+  },
+  {
+    id: 'credit-notes',
+    title: 'الإشعارات الدائنة',
+    href: '/sales/credit-notes',
+    group: 'sales',
+    anyOf: ['sales.invoices.view'],
+    module: 'sales',
+    keywords: ['مرتجع', 'credit note'],
+  },
+  {
+    id: 'receipts',
+    title: 'سندات القبض',
+    href: '/sales/receipts',
+    group: 'sales',
+    anyOf: ['sales.receipts.view'],
+    module: 'sales',
+    keywords: ['تحصيل', 'receipt'],
+  },
+  {
+    id: 'sales-settings',
+    title: 'إعدادات المبيعات والضرائب',
+    href: '/sales/settings',
+    group: 'sales',
+    anyOf: ['sales.settings.manage'],
+    module: 'sales',
+    keywords: ['ضريبة', 'tax'],
+  },
+  {
+    id: 'shop-orders',
+    title: 'طلبات المتجر',
+    href: '/shop',
+    group: 'web',
+    anyOf: ['shop.orders.view'],
+    module: 'shop',
+    keywords: ['متجر', 'طلب أونلاين', 'shop', 'orders'],
+  },
+  {
+    id: 'shop-products',
+    title: 'منتجات المتجر',
+    href: '/shop/products',
+    group: 'web',
+    anyOf: ['shop.orders.view'],
+    module: 'shop',
+    keywords: ['متجر', 'تصنيفات', 'products'],
+  },
+  {
+    id: 'shop-settings',
+    title: 'إعدادات المتجر',
+    href: '/shop/settings',
+    group: 'web',
+    anyOf: ['shop.settings.manage'],
+    module: 'shop',
+    keywords: ['توصيل', 'دفع', 'فتح المتجر'],
+  },
+  {
+    id: 'site',
+    title: 'الموقع',
+    href: '/site',
+    group: 'web',
+    anyOf: ['website.site.view'],
+    module: 'website',
+    keywords: ['موقع الشركة', 'website'],
+  },
+  {
+    id: 'site-pages',
+    title: 'صفحات الموقع',
+    href: '/site/pages',
+    group: 'web',
+    anyOf: ['website.site.view'],
+    module: 'website',
+    keywords: ['سياسة الخصوصية', 'سياسة الاسترجاع', 'pages'],
+  },
+  {
+    id: 'site-messages',
+    title: 'رسائل الزوار',
+    href: '/site/messages',
+    group: 'web',
+    anyOf: ['website.messages.manage'],
+    module: 'website',
+    keywords: ['تواصل', 'messages'],
+  },
+  {
+    id: 'purchase-requests',
+    title: 'طلبات الشراء',
+    href: '/purchases/requests',
+    group: 'purchases',
+    anyOf: ['purchases.requests.view'],
+    module: 'purchases',
+    keywords: ['طلب شراء', 'عرض مورد', 'rfq', 'requisition'],
+  },
+  {
+    id: 'purchase-orders',
+    title: 'أوامر الشراء',
+    href: '/purchases/orders',
+    group: 'purchases',
+    anyOf: ['purchases.orders.view'],
+    module: 'purchases',
+    keywords: ['أمر شراء', 'purchase order', 'po'],
+  },
+  {
+    id: 'goods-receipts',
+    title: 'استلام البضاعة',
+    href: '/purchases/receipts',
+    group: 'purchases',
+    anyOf: ['purchases.receipts.view'],
+    module: 'purchases',
+    keywords: ['استلام', 'سند استلام', 'grn', 'goods receipt'],
+  },
+  {
+    id: 'purchase-invoices',
+    title: 'فواتير الشراء',
+    href: '/purchases/invoices',
+    group: 'purchases',
+    anyOf: ['purchases.invoices.view'],
+    module: 'purchases',
+    keywords: ['شراء', 'bill'],
+  },
+  {
+    id: 'suppliers',
+    title: 'الموردون',
+    href: '/purchases/suppliers',
+    group: 'purchases',
+    anyOf: ['purchases.suppliers.view'],
+    module: 'purchases',
+    keywords: ['مورد', 'suppliers'],
+  },
+  {
+    id: 'payments',
+    title: 'سندات الصرف',
+    href: '/purchases/payments',
+    group: 'purchases',
+    anyOf: ['purchases.payments.view'],
+    module: 'purchases',
+    keywords: ['دفع', 'payment'],
+  },
+  {
+    id: 'purchase-returns',
+    title: 'مرتجعات الشراء',
+    href: '/purchases/returns',
+    group: 'purchases',
+    anyOf: ['purchases.invoices.view'],
+    module: 'purchases',
+    keywords: ['مرتجع', 'return'],
+  },
+  {
+    id: 'items',
+    title: 'الأصناف',
+    href: '/inventory/items',
+    group: 'inventory',
+    anyOf: ['inventory.items.view'],
+    module: 'inventory',
+    keywords: ['صنف', 'منتج', 'باركود', 'items'],
+  },
+  {
+    id: 'labels',
+    title: 'ملصقات الباركود',
+    href: '/inventory/labels',
+    group: 'inventory',
+    anyOf: ['inventory.items.view'],
+    module: 'inventory',
+    keywords: ['ملصق', 'طباعة', 'label'],
+  },
+  {
+    id: 'warehouses',
+    title: 'المستودعات',
+    href: '/inventory/warehouses',
+    group: 'inventory',
+    anyOf: ['inventory.warehouses.view'],
+    module: 'inventory',
+    keywords: ['مخزن', 'warehouse'],
+  },
+  {
+    id: 'stock',
+    title: 'أرصدة المخزون والتقارير',
+    href: '/inventory/stock',
+    group: 'inventory',
+    anyOf: ['inventory.stock.view'],
+    module: 'inventory',
+    keywords: ['رصيد', 'تقييم', 'stock'],
+  },
+  {
+    id: 'adjustments',
+    title: 'تسويات المخزون',
+    href: '/inventory/adjustments',
+    group: 'inventory',
+    anyOf: ['inventory.adjustments.view'],
+    module: 'inventory',
+    keywords: ['رصيد افتتاحي', 'تسوية'],
+  },
+  {
+    id: 'counts',
+    title: 'الجرد الفعلي',
+    href: '/inventory/counts',
+    group: 'inventory',
+    anyOf: ['inventory.counts.view'],
+    module: 'inventory',
+    keywords: ['جرد', 'count'],
+  },
+  {
+    id: 'transfers',
+    title: 'تحويل بين المستودعات',
+    href: '/inventory/transfers',
+    group: 'inventory',
+    anyOf: ['inventory.transfers.create'],
+    module: 'inventory',
+    keywords: ['تحويل', 'transfer'],
+  },
+  {
+    id: 'manufacturing-orders',
+    title: 'أوامر الإنتاج',
+    href: '/manufacturing',
+    group: 'manufacturing',
+    anyOf: ['manufacturing.orders.view'],
+    module: 'manufacturing',
+    keywords: ['تصنيع', 'إنتاج', 'manufacturing', 'production'],
+  },
+  {
+    id: 'manufacturing-recipes',
+    title: 'الوصفات',
+    href: '/manufacturing/recipes',
+    group: 'manufacturing',
+    anyOf: ['manufacturing.recipes.view'],
+    module: 'manufacturing',
+    keywords: ['وصفة', 'مكونات', 'تكلفة المنتج', 'recipe', 'bom'],
+  },
+  {
+    id: 'manufacturing-materials',
+    title: 'احتياج الخامات',
+    href: '/manufacturing/materials',
+    group: 'manufacturing',
+    anyOf: ['manufacturing.orders.view'],
+    module: 'manufacturing',
+    keywords: ['مواد ناقصة', 'خامات', 'تخطيط', 'requirements'],
+  },
+  {
+    id: 'manufacturing-settings',
+    title: 'إعدادات التصنيع',
+    href: '/manufacturing/settings',
+    group: 'manufacturing',
+    anyOf: ['manufacturing.settings.manage'],
+    module: 'manufacturing',
+    keywords: ['حسابات التصنيع', 'إنتاج تحت التشغيل'],
+  },
+  {
+    id: 'maintenance-orders',
+    title: 'أوامر الصيانة',
+    href: '/maintenance',
+    group: 'maintenance',
+    anyOf: ['maintenance.orders.view', 'maintenance.orders.report', 'maintenance.orders.manage'],
+    module: 'maintenance',
+    keywords: ['عطل', 'بلاغ', 'صيانة', 'maintenance'],
+  },
+  {
+    id: 'maintenance-equipment',
+    title: 'المعدات',
+    href: '/maintenance/equipment',
+    group: 'maintenance',
+    anyOf: ['maintenance.equipment.view'],
+    module: 'maintenance',
+    keywords: ['معدة', 'ماكينة', 'أجهزة', 'equipment'],
+  },
+  {
+    id: 'maintenance-plans',
+    title: 'الصيانة الدورية',
+    href: '/maintenance/plans',
+    group: 'maintenance',
+    anyOf: ['maintenance.equipment.view'],
+    module: 'maintenance',
+    keywords: ['خطة صيانة', 'وقائية', 'preventive'],
+  },
+  {
+    id: 'maintenance-settings',
+    title: 'حساب الصيانة',
+    href: '/maintenance/settings',
+    group: 'maintenance',
+    anyOf: ['maintenance.settings.manage'],
+    module: 'maintenance',
+    keywords: ['قطع الغيار', 'إعدادات الصيانة'],
+  },
+  {
+    id: 'assets',
+    title: 'سجل الأصول الثابتة',
+    href: '/assets',
+    group: 'assets',
+    anyOf: ['fixed_assets.assets.view'],
+    module: 'fixed_assets',
+    keywords: ['أصول', 'إهلاك', 'assets'],
+  },
+  {
+    id: 'asset-categories',
+    title: 'فئات الأصول',
+    href: '/assets/categories',
+    group: 'assets',
+    anyOf: ['fixed_assets.assets.view'],
+    module: 'fixed_assets',
+    keywords: ['فئة'],
+  },
+  {
+    id: 'depreciation',
+    title: 'الإهلاك',
+    href: '/assets/depreciation',
+    group: 'assets',
+    anyOf: ['fixed_assets.assets.view', 'fixed_assets.depreciation.run'],
+    module: 'fixed_assets',
+    keywords: ['إهلاك', 'depreciation'],
+  },
+  {
+    id: 'projects',
+    title: 'المشاريع',
+    href: '/projects',
+    group: 'projects',
+    anyOf: ['projects.projects.view'],
+    module: 'projects',
+    keywords: ['مشروع', 'ربحية', 'تكلفة المشروع', 'projects'],
+  },
+  {
+    id: 'project-tasks',
+    title: 'مهامي',
+    href: '/projects/tasks',
+    group: 'projects',
+    anyOf: ['projects.projects.view'],
+    module: 'projects',
+    keywords: ['مهمة', 'مهام الفريق', 'tasks'],
+  },
+  {
+    id: 'project-time',
+    title: 'ساعات العمل',
+    href: '/projects/time',
+    group: 'projects',
+    anyOf: ['projects.projects.view'],
+    module: 'projects',
+    keywords: ['وقت', 'ساعات', 'timesheet'],
+  },
+  {
+    id: 'employees',
+    title: 'الموظفون',
+    href: '/hr',
+    group: 'people',
+    anyOf: ['hr.employees.view'],
+    module: 'hr',
+    keywords: ['موظف', 'عامل', 'employees', 'hr'],
+  },
+  {
+    id: 'leaves',
+    title: 'الإجازات',
+    href: '/hr/leaves',
+    group: 'people',
+    anyOf: ['hr.employees.view'],
+    module: 'hr',
+    keywords: ['إجازة', 'غياب', 'مرضي', 'leave'],
+  },
+  {
+    id: 'payroll',
+    title: 'مسيرات الرواتب',
+    href: '/payroll',
+    group: 'people',
+    anyOf: ['payroll.runs.view'],
+    module: 'payroll',
+    keywords: ['راتب', 'مرتبات', 'مسير', 'قسيمة', 'payroll', 'salary'],
+  },
+  {
+    id: 'payroll-employees',
+    title: 'الأجور والسلف',
+    href: '/payroll/employees',
+    group: 'people',
+    anyOf: ['payroll.runs.view'],
+    module: 'payroll',
+    keywords: ['سلفة', 'أجر', 'تأمينات', 'تصفية', 'نهاية الخدمة', 'loan'],
+  },
+  {
+    id: 'payroll-settings',
+    title: 'حسابات الرواتب',
+    href: '/payroll/settings',
+    group: 'people',
+    anyOf: ['payroll.settings.manage'],
+    module: 'payroll',
+    keywords: ['إعدادات الرواتب', 'payroll settings'],
+  },
+  {
+    id: 'accounts',
+    title: 'دليل الحسابات',
+    href: '/accounting/accounts',
+    group: 'accounting',
+    anyOf: ['accounting.accounts.view'],
+    module: 'accounting',
+    keywords: ['الحسابات', 'شجرة الحسابات', 'chart of accounts'],
+  },
+  {
+    id: 'journal',
+    title: 'قيود اليومية',
+    href: '/accounting/journal',
+    group: 'accounting',
+    anyOf: ['accounting.journal.view'],
+    module: 'accounting',
+    keywords: ['القيود', 'يومية', 'journal'],
+  },
+  {
+    id: 'journal-new',
+    title: 'قيد جديد',
+    href: '/accounting/journal/new',
+    group: 'accounting',
+    anyOf: ['accounting.journal.create'],
+    module: 'accounting',
+    keywords: ['إضافة قيد', 'new entry'],
+    create: true,
+  },
+  {
+    id: 'periods',
+    title: 'السنوات والفترات',
+    href: '/accounting/periods',
+    group: 'accounting',
+    anyOf: ['accounting.journal.view'],
+    module: 'accounting',
+    keywords: ['الفترات المالية', 'إقفال', 'السنة المالية', 'periods'],
+  },
+  {
+    id: 'reports',
+    title: 'التقارير المالية',
+    href: '/accounting/reports',
+    group: 'accounting',
+    anyOf: ['accounting.reports.view'],
+    module: 'accounting',
+    keywords: ['ميزان المراجعة', 'دفتر الأستاذ', 'قائمة الدخل', 'الميزانية', 'reports'],
+  },
+  {
+    id: 'approvals',
+    title: 'صندوق الموافقات',
+    href: '/approvals',
+    group: 'approvals',
+    keywords: ['الموافقات', 'اعتماد', 'approvals'],
+  },
+  {
+    id: 'delegations',
+    title: 'تفويض الموافقات',
+    href: '/approvals/delegations',
+    group: 'approvals',
+    keywords: ['تفويض', 'غياب', 'إجازة', 'delegation'],
+  },
+  {
+    id: 'members',
+    title: 'المستخدمون والدعوات',
+    href: '/settings/members',
+    group: 'settings',
+    anyOf: ['members.view'],
+    keywords: ['الموظفين', 'دعوة', 'users', 'members'],
+  },
+  {
+    id: 'roles',
+    title: 'الأدوار والصلاحيات',
+    href: '/settings/roles',
+    group: 'settings',
+    anyOf: ['roles.view'],
+    keywords: ['صلاحيات', 'roles'],
+  },
+  {
+    id: 'company',
+    title: 'بيانات الشركة',
+    href: '/settings/company',
+    group: 'settings',
+    anyOf: ['company.settings.view'],
+    keywords: ['الشركة', 'الرقم الضريبي', 'السجل التجاري', 'company'],
+  },
+  {
+    id: 'e-invoicing',
+    title: 'الفوترة الإلكترونية',
+    href: '/settings/e-invoicing',
+    group: 'settings',
+    anyOf: ['e_invoicing.documents.view'],
+    module: 'e_invoicing',
+    eInvoicing: true,
+    keywords: ['زاتكا', 'الهيئة', 'المصلحة', 'فاتورة', 'zatca', 'eta', 'e-invoicing'],
+  },
+  {
+    id: 'branches',
+    title: 'الفروع',
+    href: '/settings/branches',
+    group: 'settings',
+    anyOf: ['branches.view'],
+    keywords: ['فرع', 'branches'],
+  },
+  {
+    id: 'apps',
+    title: 'الأقسام والنشاط',
+    href: '/settings/apps',
+    group: 'settings',
+    anyOf: ['company.settings.view'],
+    keywords: ['الوحدات', 'تفعيل قسم', 'نشاط الشركة', 'القطاع', 'apps', 'modules'],
+  },
+  {
+    id: 'subscription',
+    title: 'الاشتراك',
+    href: '/settings/subscription',
+    group: 'settings',
+    anyOf: ['company.settings.view'],
+    keywords: ['الباقة', 'الفوترة', 'subscription', 'plan'],
+  },
+  {
+    id: 'data-export',
+    title: 'تنزيل البيانات',
+    href: '/settings/export',
+    group: 'settings',
+    anyOf: ['company.data.export'],
+    keywords: ['تصدير', 'نسخة', 'تحميل', 'export', 'backup'],
+  },
+  {
+    id: 'audit',
+    title: 'سجل التدقيق',
+    href: '/settings/audit',
+    group: 'settings',
+    anyOf: ['audit.view'],
+    keywords: ['سجل', 'تدقيق', 'audit'],
+  },
+  {
+    id: 'approval-policies',
+    title: 'سياسات الموافقة',
+    href: '/settings/approval-policies',
+    group: 'settings',
+    anyOf: ['approvals.policies.view'],
+    keywords: ['موافقات', 'مستويات الاعتماد', 'policies'],
+  },
+  {
+    id: 'imports',
+    title: 'استيراد البيانات',
+    href: '/imports',
+    group: 'settings',
+    anyOf: [
+      'accounting.accounts.manage',
+      'sales.customers.manage',
+      'purchases.suppliers.manage',
+      'inventory.items.manage',
+      'fixed_assets.assets.manage',
+      'inventory.adjustments.create',
+      'accounting.journal.create',
+    ],
+    keywords: [
+      'اكسل',
+      'ملف',
+      'ترحيل',
+      'رصيد افتتاحي',
+      'أرصدة افتتاحية',
+      'قيود',
+      'دفترة',
+      'excel',
+      'csv',
+      'import',
+    ],
+  },
+  {
+    id: 'security',
+    title: 'الأمان والأجهزة',
+    href: '/account/security',
+    group: 'account',
+    keywords: ['التحقق بخطوتين', 'كلمة المرور', 'الجلسات', 'mfa'],
+  },
+];
+
+export interface Group {
+  id: GroupId;
+  title: string;
+  hint: string;
+}
+
+export const GROUPS: readonly Group[] = [
+  { id: 'home', title: 'الرئيسية', hint: '' },
+  { id: 'pos', title: 'نقطة البيع', hint: 'الكاشير والأجهزة' },
+  { id: 'restaurant', title: 'المطاعم', hint: 'الطاولات والطلبات والمطبخ' },
+  { id: 'sales', title: 'المبيعات', hint: 'العملاء والفواتير والتحصيل' },
+  { id: 'web', title: 'الموقع والمتجر', hint: 'موقع الشركة وطلبات المتجر' },
+  { id: 'purchases', title: 'المشتريات', hint: 'الموردون والفواتير والمدفوعات' },
+  { id: 'inventory', title: 'المخزون', hint: 'الأصناف والأرصدة والجرد' },
+  { id: 'manufacturing', title: 'التصنيع', hint: 'الوصفات وأوامر الإنتاج' },
+  { id: 'maintenance', title: 'الصيانة', hint: 'الأعطال والصيانة الدورية' },
+  { id: 'accounting', title: 'المحاسبة', hint: 'القيود والتقارير المالية' },
+  { id: 'assets', title: 'الأصول', hint: 'الأصول الثابتة والإهلاك' },
+  { id: 'projects', title: 'المشاريع', hint: 'المهام والساعات والربحية' },
+  { id: 'people', title: 'الموظفون', hint: 'الملفات والإجازات والرواتب' },
+  { id: 'approvals', title: 'الموافقات', hint: 'المستندات بانتظار قرارك والتفويض' },
+  { id: 'settings', title: 'الإعدادات', hint: 'الشركة والمستخدمون والاشتراك' },
+];
+
+export function canSee(screen: Screen, access: Access | null): boolean {
+  if (screen.group === 'account') return true;
+  if (!access) return false;
+  if (screen.eInvoicing && !access.eInvoicing) return false;
+  if (screen.module && !access.modules.includes(screen.module)) return false;
+  if (screen.anyOf && !screen.anyOf.some((p) => access.permissions.includes(p))) return false;
+  return true;
+}
+
+export function visibleScreens(
+  access: Access | null,
+  screens: readonly Screen[] = SCREENS,
+): Screen[] {
+  return screens.filter((s) => canSee(s, access));
+}
+
+export interface DockGroup extends Group {
+  /**
+   * Alt + digit opens the group's panel: its place in this user's dock, 0 for the tenth.
+   * Empty after that: the keyboard has no more digits.
+   */
+  digit: string;
+  screens: Screen[];
+}
+
+/** Groups that have at least one screen this user can open, in dock order. */
+export function dockGroups(
+  access: Access | null,
+  screens: readonly Screen[] = SCREENS,
+): DockGroup[] {
+  const visible = visibleScreens(access, screens);
+  return GROUPS.map((g) => ({ ...g, screens: visible.filter((s) => s.group === g.id) }))
+    .filter((g) => g.id === 'home' || g.screens.length > 0)
+    .map((g, i) => ({ ...g, digit: i < 10 ? String((i + 1) % 10) : '' }));
+}
+
+/** Folds Arabic spelling variants and case so a search matches what people type. */
+export function normalize(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670]/g, '') // harakat
+    .replace(/[إأآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/ـ/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function searchScreens(query: string, screens: Screen[]): Screen[] {
+  const q = normalize(query);
+  if (!q) return screens;
+  const words = q.split(' ');
+  return screens.filter((s) => {
+    const hay = normalize([s.title, ...(s.keywords ?? [])].join(' '));
+    return words.every((w) => hay.includes(w));
+  });
+}
+
+/** Which group a path belongs to, for the dock's "current" mark. */
+export function groupOfPath(path: string, screens: readonly Screen[] = SCREENS): GroupId | null {
+  let best: Screen | null = null;
+  for (const s of screens) {
+    const match = s.href === '/' ? path === '/' : path === s.href || path.startsWith(`${s.href}/`);
+    if (match && (!best || s.href.length > best.href.length)) best = s;
+  }
+  return best?.group ?? null;
+}
+
+/** Only same-site paths may be used after sign-in, so a link cannot send people elsewhere. */
+export function safeNext(next: string | null | undefined): string {
+  if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return '/';
+  return next;
+}
+
+/** Owners hold every permission; everyone else needs it listed. */
+export function can(access: Access, permission: string): boolean {
+  return access.isOwner || access.permissions.includes(permission);
+}

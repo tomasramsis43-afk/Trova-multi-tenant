@@ -1,0 +1,269 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  type OnModuleInit,
+} from '@nestjs/common';
+import type { TenantTx } from '@trova/db';
+import { ApprovalsService } from '../approvals/approvals.service.js';
+import { writeAudit } from '../common/audit.js';
+import { winLead } from '../crm/quote-link.js';
+import type { StockCtx } from '../inventory/stock.service.js';
+import { checkProject } from '../projects/project-link.js';
+import { nextSalesNumber } from './posting.js';
+import { SalesInvoiceService, type InvoiceInput } from './sales-invoice.service.js';
+
+export type OrderKind = 'quote' | 'order';
+export type OrderInput = InvoiceInput & { validUntil?: Date };
+
+const DOC = { quote: 'sales.quote', order: 'sales.order' } as const;
+
+/**
+ * Quotes and sales orders: draft, confirm (through approval when a policy asks), then
+ * quote -> order -> draft invoice. They move no stock and no money, and reserve nothing.
+ */
+@Injectable()
+export class SalesOrderService implements OnModuleInit {
+  constructor(
+    private readonly invoices: SalesInvoiceService,
+    private readonly approvals: ApprovalsService,
+  ) {}
+
+  onModuleInit(): void {
+    for (const docType of Object.values(DOC)) {
+      this.approvals.onDecided(docType, async (tx, req) => {
+        const ctx = { tenantId: req.tenantId, userId: req.requestedBy };
+        if (req.status === 'approved') await this.markConfirmed(tx, ctx, req.docId);
+        else if (req.status === 'rejected') await this.setStatus(tx, req.docId, 'rejected');
+        else if (req.status === 'cancelled') await this.setStatus(tx, req.docId, 'draft');
+      });
+    }
+  }
+
+  async createDraft(
+    tx: TenantTx,
+    ctx: StockCtx,
+    kind: OrderKind,
+    input: OrderInput,
+    link: { sourceId?: string; leadId?: string } = {},
+  ): Promise<{ id: string }> {
+    // An order made from a quote takes over the quote's project, closed or not.
+    await checkProject(tx, input.projectId, {
+      customerId: input.customerId,
+      was: link.sourceId ? input.projectId : undefined,
+    });
+    const { header, lines } = await this.build(tx, ctx.tenantId, input);
+    const doc = await tx.salesOrder.create({
+      data: { ...header, ...link, kind, tenantId: ctx.tenantId, createdBy: ctx.userId },
+      select: { id: true },
+    });
+    await tx.salesOrderLine.createMany({
+      data: lines.map((l) => ({ ...l, tenantId: ctx.tenantId, orderId: doc.id })),
+    });
+    return doc;
+  }
+
+  async replaceDraft(
+    tx: TenantTx,
+    ctx: StockCtx,
+    kind: OrderKind,
+    id: string,
+    input: OrderInput,
+  ): Promise<void> {
+    const old = await this.expect(tx, kind, id, 'draft');
+    if (old.leadId && old.customerId !== input.customerId) {
+      throw new ConflictException({ code: 'LEAD_CUSTOMER_MISMATCH' });
+    }
+    await checkProject(tx, input.projectId === undefined ? old.projectId : input.projectId, {
+      customerId: input.customerId,
+      was: old.projectId,
+    });
+    const { header, lines } = await this.build(tx, ctx.tenantId, input);
+    await tx.salesOrder.update({ where: { id }, data: header, select: { id: true } });
+    await tx.salesOrderLine.deleteMany({ where: { orderId: id } });
+    await tx.salesOrderLine.createMany({
+      data: lines.map((l) => ({ ...l, tenantId: ctx.tenantId, orderId: id })),
+    });
+  }
+
+  async confirm(tx: TenantTx, ctx: StockCtx, kind: OrderKind, id: string) {
+    const doc = await this.expect(tx, kind, id, 'draft');
+    const tenant = await tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+      select: { baseCurrency: true },
+    });
+    const res = await this.approvals.submit(tx, {
+      tenantId: ctx.tenantId,
+      docType: DOC[kind],
+      docId: id,
+      facts: {
+        amount: doc.total.toFixed(),
+        currency: tenant.baseCurrency,
+        branchId: doc.branchId,
+      },
+      requestedBy: ctx.userId,
+    });
+    if (res.status === 'pending') {
+      await this.setStatus(tx, id, 'pending_approval');
+      return { status: 'pending_approval' as const, requestId: res.requestId! };
+    }
+    return { status: 'confirmed' as const, number: await this.markConfirmed(tx, ctx, id) };
+  }
+
+  async cancel(tx: TenantTx, ctx: StockCtx, kind: OrderKind, id: string): Promise<void> {
+    await this.expect(tx, kind, id, 'draft', 'confirmed');
+    await this.setStatus(tx, id, 'cancelled');
+    await this.audit(tx, ctx, id, `sales.${kind}.cancel`, {});
+  }
+
+  /** An order whose invoice was deleted or rejected is cancelled; a live invoice keeps it. */
+  async cancelUninvoiced(tx: TenantTx, ctx: StockCtx, id: string): Promise<void> {
+    const order = await this.expect(tx, 'order', id, 'converted');
+    if (order.invoiceId) {
+      const invoice = await tx.salesInvoice.findUnique({
+        where: { id: order.invoiceId },
+        select: { status: true },
+      });
+      if (invoice && invoice.status !== 'rejected') {
+        throw new ConflictException({ code: 'ORDER_ALREADY_INVOICED' });
+      }
+    }
+    await this.setStatus(tx, id, 'cancelled');
+    await this.audit(tx, ctx, id, 'sales.order.cancel', {});
+  }
+
+  /** An accepted quote becomes a draft order with the same lines. */
+  async toOrder(tx: TenantTx, ctx: StockCtx, id: string, date: Date): Promise<{ id: string }> {
+    const quote = await this.expect(tx, 'quote', id, 'confirmed');
+    if (quote.validUntil && date > quote.validUntil) {
+      throw new ConflictException({ code: 'QUOTE_EXPIRED' });
+    }
+    const order = await this.createDraft(tx, ctx, 'order', this.asInput(quote, date), {
+      sourceId: id,
+    });
+    await this.setStatus(tx, id, 'converted');
+    if (quote.leadId) await winLead(tx, ctx, quote.leadId);
+    await this.audit(tx, ctx, id, 'sales.quote.convert', { orderId: order.id });
+    return order;
+  }
+
+  /** A confirmed order becomes a draft invoice; posting that is what moves stock and money. */
+  async toInvoice(tx: TenantTx, ctx: StockCtx, id: string, date: Date): Promise<{ id: string }> {
+    const order = await this.expect(tx, 'order', id, 'confirmed', 'converted');
+    if (order.invoiceId) {
+      const old = await tx.salesInvoice.findUnique({
+        where: { id: order.invoiceId },
+        select: { status: true },
+      });
+      // A deleted or rejected invoice frees the order to be invoiced again.
+      if (old && old.status !== 'rejected') {
+        throw new ConflictException({ code: 'ORDER_ALREADY_INVOICED' });
+      }
+    }
+    const invoice = await this.invoices.createDraft(
+      tx,
+      ctx,
+      this.asInput(order, date),
+      order.projectId,
+    );
+    await tx.salesOrder.update({
+      where: { id },
+      data: { status: 'converted', invoiceId: invoice.id },
+      select: { id: true },
+    });
+    await this.audit(tx, ctx, id, 'sales.order.invoice', { invoiceId: invoice.id });
+    return invoice;
+  }
+
+  // ---------- internals ----------
+
+  private async build(tx: TenantTx, tenantId: string, input: OrderInput) {
+    const { validUntil, ...rest } = input;
+    if (validUntil && validUntil < input.date) {
+      throw new BadRequestException({ code: 'VALID_UNTIL_BEFORE_DATE' });
+    }
+    const built = await this.invoices.build(tx, tenantId, rest);
+    const header: Omit<typeof built.header, 'dueDate'> & { dueDate?: Date } = { ...built.header };
+    delete header.dueDate;
+    return { header: { ...header, validUntil: validUntil ?? null }, lines: built.lines };
+  }
+
+  private asInput(doc: Awaited<ReturnType<SalesOrderService['expect']>>, date: Date): OrderInput {
+    return {
+      customerId: doc.customerId,
+      warehouseId: doc.warehouseId,
+      date,
+      memo: doc.memo ?? undefined,
+      projectId: doc.projectId,
+      lines: doc.lines.map((l) => ({
+        itemId: l.itemId,
+        description: l.description ?? undefined,
+        qty: l.qty.toFixed(),
+        unitPrice: l.unitPrice.toFixed(),
+        discount: l.discount.toFixed(),
+        taxCodeId: l.taxCodeId,
+        lotCode: l.lotCode ?? undefined,
+      })),
+    };
+  }
+
+  /** Locks the document and checks it is the right kind and in one of the given states. */
+  private async expect(tx: TenantTx, kind: OrderKind, id: string, ...states: string[]) {
+    await tx.$executeRaw`SELECT 1 FROM sales_orders WHERE id = ${id}::uuid FOR UPDATE`;
+    const doc = await tx.salesOrder.findUnique({
+      where: { id },
+      include: { lines: { orderBy: { lineNo: 'asc' } } },
+    });
+    if (!doc || doc.kind !== kind) throw new NotFoundException({ code: 'DOCUMENT_NOT_FOUND' });
+    if (!states.includes(doc.status)) {
+      throw new ConflictException({ code: 'WRONG_STATUS', status: doc.status });
+    }
+    return doc;
+  }
+
+  private async setStatus(
+    tx: TenantTx,
+    id: string,
+    status: 'draft' | 'pending_approval' | 'rejected' | 'cancelled' | 'converted',
+  ): Promise<void> {
+    await tx.salesOrder.update({ where: { id }, data: { status }, select: { id: true } });
+  }
+
+  private async markConfirmed(tx: TenantTx, ctx: StockCtx, id: string): Promise<string> {
+    const doc = await tx.salesOrder.findUniqueOrThrow({
+      where: { id },
+      select: { kind: true, date: true, branchId: true },
+    });
+    const branch = await tx.branch.findUniqueOrThrow({
+      where: { id: doc.branchId },
+      select: { code: true },
+    });
+    const number = await nextSalesNumber(
+      tx,
+      ctx.tenantId,
+      doc.branchId,
+      branch.code,
+      doc.kind === 'quote' ? 'QUO' : 'SO',
+      doc.date.getUTCFullYear(),
+    );
+    await tx.salesOrder.update({
+      where: { id },
+      data: { status: 'confirmed', number },
+      select: { id: true },
+    });
+    await this.audit(tx, ctx, id, `sales.${doc.kind}.confirm`, { number });
+    return number;
+  }
+
+  private audit(tx: TenantTx, ctx: StockCtx, id: string, action: string, after: object) {
+    return writeAudit(tx, {
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action,
+      entity: 'sales_order',
+      entityId: id,
+      after,
+    });
+  }
+}

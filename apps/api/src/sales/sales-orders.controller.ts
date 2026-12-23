@@ -1,0 +1,240 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  HttpCode,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+  Req,
+  UseGuards,
+  type Type,
+} from '@nestjs/common';
+import { z } from 'zod';
+import type { TenantTx } from '@trova/db';
+import { DateOnly, fmt, toDate } from '../accounting/dates.js';
+import { SessionGuard } from '../auth/session.guard.js';
+import { AuthzService } from '../authz/authz.service.js';
+import {
+  PermissionGuard,
+  RequireModule,
+  RequirePermission,
+  type AuthzRequest,
+} from '../authz/permission.guard.js';
+import { ZodPipe } from '../common/zod.pipe.js';
+import { expectLeadFor } from '../crm/quote-link.js';
+import { PrismaService } from '../database/prisma.service.js';
+import { projectRef, requireProjectAccess } from '../projects/project-link.js';
+import { SalesOrderService, type OrderInput, type OrderKind } from './sales-order.service.js';
+
+const OrderBody = z.strictObject({
+  customerId: z.string().uuid(),
+  warehouseId: z.string().uuid(),
+  date: DateOnly,
+  validUntil: DateOnly.optional(),
+  memo: z.string().trim().max(500).optional(),
+  projectId: z.string().uuid().nullable().optional(),
+  lines: z
+    .array(
+      z.strictObject({
+        itemId: z.string().uuid(),
+        description: z.string().trim().min(1).max(500).optional(),
+        qty: z.string().regex(/^\d{1,12}(\.\d{1,4})?$/),
+        unitPrice: z.string().regex(/^\d{1,12}(\.\d{1,6})?$/),
+        discount: z
+          .string()
+          .regex(/^\d{1,12}(\.\d{1,6})?$/)
+          .optional(),
+        taxCodeId: z.string().uuid(),
+        lotCode: z.string().trim().min(1).max(80).optional(),
+      }),
+    )
+    .min(1)
+    .max(500),
+});
+/** Only a new quote names its opportunity; editing the draft leaves the link as it is. */
+const CreateBody = OrderBody.extend({ leadId: z.string().uuid().optional() });
+const DateBody = z.strictObject({ date: DateOnly });
+const ListQuery = z.strictObject({
+  status: z
+    .enum(['draft', 'pending_approval', 'confirmed', 'rejected', 'cancelled', 'converted'])
+    .optional(),
+  customerId: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
+});
+
+/** Quotes and orders share every route except the conversion, so one class serves both. */
+function controllerFor(path: string, kind: OrderKind): Type<unknown> {
+  @Controller(path)
+  @UseGuards(SessionGuard, PermissionGuard)
+  @RequireModule('sales')
+  class OrdersController {
+    constructor(
+      readonly prisma: PrismaService,
+      readonly orders: SalesOrderService,
+    ) {}
+
+    inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
+      return this.prisma.forContext(
+        { tenantId: req.auth!.tenantId!, userId: req.auth!.userId },
+        fn,
+      );
+    }
+
+    ctx(req: AuthzRequest) {
+      return { tenantId: req.auth!.tenantId!, userId: req.auth!.userId };
+    }
+
+    input(body: z.infer<typeof OrderBody>): OrderInput {
+      const { date, validUntil, ...rest } = body;
+      return {
+        ...rest,
+        date: toDate(date),
+        ...(validUntil ? { validUntil: toDate(validUntil) } : {}),
+      };
+    }
+
+    @Get()
+    @RequirePermission('sales.invoices.view')
+    async list(
+      @Req() req: AuthzRequest,
+      @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>,
+    ) {
+      const rows = await this.inTenant(req, (tx) =>
+        tx.salesOrder.findMany({
+          where: {
+            kind,
+            ...(q.status ? { status: q.status } : {}),
+            ...(q.customerId ? { customerId: q.customerId } : {}),
+          },
+          select: {
+            id: true,
+            number: true,
+            status: true,
+            date: true,
+            customerId: true,
+            total: true,
+          },
+          orderBy: [{ date: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+          take: q.limit,
+          skip: q.offset,
+        }),
+      );
+      return rows.map((r) => ({ ...r, date: fmt(r.date), total: r.total.toFixed() }));
+    }
+
+    @Get(':id')
+    @RequirePermission('sales.invoices.view')
+    async one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+      const d = await this.inTenant(req, async (tx) => {
+        const found = await tx.salesOrder.findFirst({
+          where: { id, kind },
+          include: { lines: { orderBy: { lineNo: 'asc' } } },
+        });
+        return found && { ...found, project: await projectRef(tx, found.projectId) };
+      });
+      if (!d) throw new NotFoundException({ code: 'DOCUMENT_NOT_FOUND' });
+      const doc: Omit<typeof d, 'tenantId'> & { tenantId?: string } = { ...d };
+      delete doc.tenantId;
+      return {
+        ...doc,
+        date: fmt(d.date),
+        validUntil: d.validUntil ? fmt(d.validUntil) : null,
+        netTotal: d.netTotal.toFixed(),
+        taxTotal: d.taxTotal.toFixed(),
+        total: d.total.toFixed(),
+        lines: d.lines.map(({ tenantId: _x, orderId: _o, id: _i, ...l }) => ({
+          ...l,
+          qty: l.qty.toFixed(),
+          unitPrice: l.unitPrice.toFixed(),
+          discount: l.discount.toFixed(),
+          taxRate: l.taxRate.toFixed(),
+          net: l.net.toFixed(),
+          tax: l.tax.toFixed(),
+        })),
+      };
+    }
+
+    @Post()
+    @HttpCode(201)
+    @RequirePermission('sales.invoices.create')
+    async create(
+      @Req() req: AuthzRequest,
+      @Body(new ZodPipe(CreateBody)) body: z.infer<typeof CreateBody>,
+    ) {
+      const { leadId, ...order } = body;
+      requireProjectAccess(req, order.projectId);
+      if (!leadId) {
+        return this.inTenant(req, (tx) =>
+          this.orders.createDraft(tx, this.ctx(req), kind, this.input(order)),
+        );
+      }
+      if (kind !== 'quote') throw new BadRequestException({ code: 'LEAD_NEEDS_A_QUOTE' });
+      // Accepting the quote wins the opportunity, so naming it takes the CRM app and its permission.
+      if (!req.access!.modules.has('crm')) {
+        throw new ForbiddenException({ code: 'MODULE_DISABLED', module: 'crm' });
+      }
+      if (!AuthzService.allows(req.grants!, 'crm.leads.view')) {
+        throw new ForbiddenException({ code: 'PERMISSION_DENIED', permission: 'crm.leads.view' });
+      }
+      return this.inTenant(req, async (tx) => {
+        await expectLeadFor(tx, leadId, order.customerId);
+        return this.orders.createDraft(tx, this.ctx(req), kind, this.input(order), { leadId });
+      });
+    }
+
+    @Put(':id')
+    @RequirePermission('sales.invoices.create')
+    async replace(
+      @Req() req: AuthzRequest,
+      @Param('id', new ParseUUIDPipe()) id: string,
+      @Body(new ZodPipe(OrderBody)) body: z.infer<typeof OrderBody>,
+    ) {
+      requireProjectAccess(req, body.projectId);
+      await this.inTenant(req, (tx) =>
+        this.orders.replaceDraft(tx, this.ctx(req), kind, id, this.input(body)),
+      );
+      return { id };
+    }
+
+    @Post(':id/confirm')
+    @HttpCode(200)
+    @RequirePermission('sales.invoices.post')
+    async confirm(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+      return this.inTenant(req, (tx) => this.orders.confirm(tx, this.ctx(req), kind, id));
+    }
+
+    @Post(':id/cancel')
+    @HttpCode(200)
+    @RequirePermission('sales.invoices.post')
+    async cancel(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+      await this.inTenant(req, (tx) => this.orders.cancel(tx, this.ctx(req), kind, id));
+      return { id };
+    }
+
+    @Post(':id/convert')
+    @HttpCode(201)
+    @RequirePermission('sales.invoices.create')
+    async convert(
+      @Req() req: AuthzRequest,
+      @Param('id', new ParseUUIDPipe()) id: string,
+      @Body(new ZodPipe(DateBody)) body: z.infer<typeof DateBody>,
+    ) {
+      return this.inTenant(req, (tx) =>
+        kind === 'quote'
+          ? this.orders.toOrder(tx, this.ctx(req), id, toDate(body.date))
+          : this.orders.toInvoice(tx, this.ctx(req), id, toDate(body.date)),
+      );
+    }
+  }
+  return OrdersController;
+}
+
+export const QuotesController = controllerFor('sales/quotes', 'quote');
+export const SalesOrdersController = controllerFor('sales/orders', 'order');

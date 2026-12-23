@@ -1,0 +1,611 @@
+'use client';
+
+import { add, compare, isZero } from '@trova/money';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState, type FormEvent } from 'react';
+import { useSession } from '../../lib/session';
+import { api, ApiError } from '../../lib/api';
+import { today } from '../../lib/ledger';
+import { priceSale, SaleError, type PricedSale } from '../../lib/pos/sale';
+import { LEADS, type LeadDetail } from '../crm/data';
+import { canPickProject, type ProjectRef } from '../projects/data';
+import { ProjectSelect } from '../projects/project-select';
+import { Alert, Field, Loading, SelectField } from '../ui';
+import { PRICE, QTY } from './amounts';
+import { fieldGrid, latin, Messages, qtyText, salesMessage, useAction, useMoney } from './common';
+import {
+  CUSTOMERS,
+  customerLabel,
+  itemLabel,
+  ITEMS,
+  PRICE_LISTS,
+  useSearchList,
+  type Customer,
+  type Invoice,
+  type Item,
+  type Order,
+  type TaxCode,
+  type Warehouse,
+} from './data';
+
+export type DocKind = 'invoice' | 'quote' | 'order';
+
+export const DOC_KIND: Record<DocKind, { api: string; one: string; page: (id: string) => string }> =
+  {
+    invoice: {
+      api: '/v1/sales/invoices',
+      one: 'فاتورة مبيعات',
+      page: (id) => `/sales/invoices/${id}`,
+    },
+    quote: {
+      api: '/v1/sales/quotes',
+      one: 'عرض سعر',
+      page: (id) => `/sales/orders/${id}?kind=quote`,
+    },
+    order: {
+      api: '/v1/sales/orders',
+      one: 'أمر بيع',
+      page: (id) => `/sales/orders/${id}?kind=order`,
+    },
+  };
+
+interface Line {
+  key: number;
+  itemId: string;
+  description: string;
+  qty: string;
+  unitPrice: string;
+  discount: string;
+  taxCodeId: string;
+  lotCode: string;
+  /** The price was filled in and not typed, so it follows the customer's price list. */
+  autoPrice?: boolean;
+}
+
+let nextKey = 1;
+const blank = (): Line => ({
+  key: nextKey++,
+  itemId: '',
+  description: '',
+  qty: '1',
+  unitPrice: '',
+  discount: '',
+  taxCodeId: '',
+  lotCode: '',
+});
+
+const lineOk = (l: Line) =>
+  Boolean(l.itemId && l.taxCodeId) &&
+  QTY.test(l.qty) &&
+  PRICE.test(l.unitPrice) &&
+  (!l.discount || PRICE.test(l.discount));
+
+const PRICE_ERROR: Record<string, string> = {
+  QTY_INVALID: 'الكمية يجب أن تكون أكبر من صفر.',
+  DISCOUNT_TOO_LARGE: 'الخصم أكبر من قيمة السطر.',
+  ZERO_VALUE: 'لا يمكن حفظ مستند قيمته صفر.',
+};
+
+/** New and draft editing for invoices, quotes and sales orders: the three share one body. */
+export function DocEditor({
+  kind,
+  editId,
+  leadId = null,
+  newProjectId = null,
+  correctsId = null,
+}: {
+  kind: DocKind;
+  editId: string | null;
+  /** The CRM opportunity a new quote is for: its customer is the quote's. */
+  leadId?: string | null;
+  /** ?project= on a new document. */
+  newProjectId?: string | null;
+  /** The posted invoice a new debit note adds to. */
+  correctsId?: string | null;
+}) {
+  const { access } = useSession();
+  const router = useRouter();
+  const { currency, money } = useMoney();
+  const meta = DOC_KIND[kind];
+  const customers = useSearchList<Customer>(CUSTOMERS);
+  const searchCustomers = customers.search;
+  const items = useSearchList<Item>(ITEMS);
+  const [warehouses, setWarehouses] = useState<Warehouse[] | null>(null);
+  const [taxes, setTaxes] = useState<TaxCode[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [ready, setReady] = useState(!editId && !leadId && !correctsId);
+  /** A debit note, new or saved: the invoice it adds to. */
+  const [corrects, setCorrects] = useState<{ id: string; number: string } | null>(null);
+  const [reason, setReason] = useState('');
+  const [fromLead, setFromLead] = useState(false);
+  const [customerId, setCustomerId] = useState('');
+  const [warehouseId, setWarehouseId] = useState('');
+  const [date, setDate] = useState(today());
+  const [validUntil, setValidUntil] = useState('');
+  const [memo, setMemo] = useState('');
+  /** Null: never had one and none was picked, so nothing is said about it. */
+  const [projectId, setProjectId] = useState<string | null>(newProjectId);
+  const [project, setProject] = useState<ProjectRef | null>(null);
+  const [lines, setLines] = useState<Line[]>(() => [blank()]);
+  const { busy, error, run } = useAction();
+  /** The customer's own prices, and whose they are: saving waits until they are here. */
+  const [special, setSpecial] = useState<{ customerId: string; prices: Map<string, string> }>({
+    customerId: '',
+    prices: new Map(),
+  });
+  const [pricesFailed, setPricesFailed] = useState(false);
+  /** The saved draft's customer: its prices were theirs. */
+  const [savedCustomer, setSavedCustomer] = useState('');
+
+  useEffect(() => {
+    setPricesFailed(false);
+    if (!customerId) return;
+    let stop = false;
+    api<{ itemId: string; unitPrice: string }[]>(`${PRICE_LISTS}/for-customer/${customerId}`)
+      .then(
+        (rows) => new Map((Array.isArray(rows) ? rows : []).map((r) => [r.itemId, r.unitPrice])),
+      )
+      .catch((err: unknown) => {
+        // A server without price lists yet answers 404: nothing to warn about.
+        if (!stop && !(err instanceof ApiError && err.status === 404)) setPricesFailed(true);
+        return new Map<string, string>();
+      })
+      .then((prices) => !stop && setSpecial({ customerId, prices }));
+    return () => {
+      stop = true;
+    };
+  }, [customerId]);
+
+  useEffect(() => {
+    let stop = false;
+    (async () => {
+      try {
+        const [w, t, doc, lead, original] = await Promise.all([
+          api<Warehouse[]>('/v1/inventory/warehouses'),
+          api<TaxCode[]>('/v1/sales/tax-codes'),
+          editId ? api<Invoice | Order>(`${meta.api}/${editId}`) : null,
+          leadId ? api<LeadDetail>(`${LEADS}/${leadId}`) : null,
+          correctsId ? api<Invoice>(`${meta.api}/${correctsId}`) : null,
+        ]);
+        if (stop) return;
+        const active = w.filter((x) => x.isActive);
+        setWarehouses(active);
+        setTaxes(t);
+        if (doc) {
+          setCustomerId(doc.customerId);
+          setSavedCustomer(doc.customerId);
+          setWarehouseId(doc.warehouseId);
+          setDate(doc.date);
+          setValidUntil(('validUntil' in doc && doc.validUntil) || '');
+          setMemo(doc.memo ?? '');
+          setProjectId(doc.projectId ?? '');
+          setProject(doc.project ?? null);
+          if ('correctsInvoiceId' in doc && doc.correctsInvoiceId) {
+            setCorrects({ id: doc.correctsInvoiceId, number: doc.correctsNumber ?? '' });
+            setReason(doc.correctionReason ?? '');
+          }
+          setLines(
+            doc.lines.map((l) => ({
+              key: nextKey++,
+              itemId: l.itemId,
+              description: l.description ?? '',
+              qty: qtyText(l.qty),
+              unitPrice: l.unitPrice,
+              discount: isZero(l.discount) ? '' : l.discount,
+              taxCodeId: l.taxCodeId,
+              lotCode: l.lotCode ?? '',
+            })),
+          );
+          setReady(true);
+          setFromLead(Boolean('leadId' in doc && doc.leadId));
+        } else if (active.length === 1) {
+          setWarehouseId(active[0]!.id);
+        }
+        if (original) {
+          setCorrects({ id: original.id, number: original.number ?? '' });
+          setCustomerId(original.customerId);
+          setWarehouseId(original.warehouseId);
+          setProjectId(original.projectId ?? null);
+          setProject(original.project ?? null);
+          setReady(true);
+        }
+        if (lead) {
+          // The list holds the first 200 only: make sure this one is in it.
+          if (lead.customer) await searchCustomers(lead.customer.code);
+          if (stop) return;
+          setCustomerId(lead.customerId ?? '');
+          setFromLead(true);
+          setReady(true);
+        }
+      } catch (err) {
+        if (!stop) setLoadError(salesMessage(err));
+      }
+    })();
+    return () => {
+      stop = true;
+    };
+  }, [editId, leadId, correctsId, meta.api, searchCustomers]);
+
+  const rateOf = (id: string) => taxes?.find((t) => t.id === id)?.rate;
+  const update = (key: number, patch: Partial<Line>) =>
+    setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+
+  const pricesReady = !customerId || special.customerId === customerId;
+  const priceOf = (itemId: string) => {
+    const listed = special.customerId === customerId ? special.prices.get(itemId) : undefined;
+    const base = items.byId.get(itemId)?.salePrice;
+    return listed ?? (base != null ? String(base) : undefined);
+  };
+  useEffect(() => {
+    if (!customerId || special.customerId !== customerId) return;
+    setLines((ls) =>
+      ls.map((l) => {
+        if (!l.autoPrice) return l;
+        // No price for this customer: empty, never the last customer's.
+        const price = priceOf(l.itemId) ?? '';
+        return price === l.unitPrice ? l : { ...l, unitPrice: price };
+      }),
+    );
+    // Only a new set of prices reprices; priceOf is a new function each render.
+  }, [special]);
+
+  function pickItem(key: number, itemId: string) {
+    const item = items.byId.get(itemId);
+    const price = priceOf(itemId);
+    update(key, {
+      itemId,
+      // Picking an item starts its price over, also when there is none to fill.
+      ...(itemId ? { unitPrice: price ?? '', autoPrice: true } : {}),
+      ...(item?.saleTaxCodeId && rateOf(item.saleTaxCodeId) !== undefined
+        ? { taxCodeId: item.saleTaxCodeId }
+        : {}),
+    });
+  }
+
+  // The same arithmetic as the server, so what is shown is what gets saved.
+  let priced: PricedSale | null = null;
+  let priceError = '';
+  if (lines.every((l) => lineOk(l) && rateOf(l.taxCodeId) !== undefined)) {
+    try {
+      priced = priceSale(
+        lines.map((l) => ({
+          itemId: l.itemId,
+          qty: l.qty,
+          unitPrice: l.unitPrice,
+          discount: l.discount || undefined,
+          taxCodeId: l.taxCodeId,
+          taxRate: rateOf(l.taxCodeId)!,
+        })),
+        currency,
+      );
+    } catch (e) {
+      priceError = e instanceof SaleError ? (PRICE_ERROR[e.code] ?? '') : salesMessage(e);
+    }
+  }
+  const badDate = kind !== 'invoice' && validUntil !== '' && validUntil < date;
+  // Only a filled price can still change under the user.
+  const settled = pricesReady || !lines.some((l) => l.autoPrice);
+  const valid =
+    Boolean(customerId && warehouseId && date && priced) &&
+    !badDate &&
+    settled &&
+    (!corrects || Boolean(reason.trim()));
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!valid) return;
+    const body = {
+      ...(leadId ? { leadId } : {}),
+      // Only when it is made: a saved debit note keeps its invoice and reason.
+      ...(correctsId && !editId
+        ? { correction: { invoiceId: correctsId, reason: reason.trim() } }
+        : {}),
+      // Without the right to pick, the server keeps the link it has.
+      ...(canPickProject(access) && projectId !== null ? { projectId: projectId || null } : {}),
+      customerId,
+      warehouseId,
+      date,
+      ...(kind !== 'invoice' && validUntil ? { validUntil } : {}),
+      ...(memo.trim() ? { memo: memo.trim() } : {}),
+      lines: lines.map((l) => ({
+        itemId: l.itemId,
+        ...(l.description.trim() ? { description: l.description.trim() } : {}),
+        qty: l.qty,
+        unitPrice: l.unitPrice,
+        ...(l.discount && compare(l.discount, '0') > 0 ? { discount: l.discount } : {}),
+        taxCodeId: l.taxCodeId,
+        ...(l.lotCode.trim() ? { lotCode: l.lotCode.trim() } : {}),
+      })),
+    };
+    void run(async () => {
+      const r = await api<{ id: string }>(editId ? `${meta.api}/${editId}` : meta.api, {
+        method: editId ? 'PUT' : 'POST',
+        body,
+      });
+      router.push(meta.page(r.id));
+    });
+  }
+
+  const failed = loadError ?? customers.error ?? items.error;
+  if (!ready || !warehouses || !taxes || !customers.ready || !items.ready) {
+    return failed ? <Alert tone="bad" title={failed} /> : <Loading />;
+  }
+  const newTitle = correctsId
+    ? 'إشعار مدين جديد'
+    : kind === 'invoice'
+      ? 'فاتورة مبيعات جديدة'
+      : `${meta.one} جديد`;
+
+  return (
+    <form onSubmit={submit}>
+      <div className="t-ph">
+        <h1>{editId ? `تعديل مسودة ${corrects ? 'إشعار مدين' : meta.one}` : newTitle}</h1>
+      </div>
+      <Messages error={error ?? failed} />
+      {savedCustomer && customerId && customerId !== savedCustomer ? (
+        <Alert tone="warn" title="غيّرت العميل: الأسعار المحفوظة لا تتغير، راجع سعر كل سطر." />
+      ) : null}
+      {corrects ? (
+        <Alert tone="warn" title={`إشعار مدين على الفاتورة ${corrects.number}`}>
+          يزيد المستحق على العميل ولا يصرف مخزونًا، فأصنافه خدمات ورسوم فقط (مثل «فرق سعر»).
+          {editId ? ` السبب: ${reason}` : ''}
+        </Alert>
+      ) : null}
+      {pricesFailed ? (
+        <Alert tone="warn" title="تعذر تحميل قائمة أسعار العميل، فالأسعار المعبأة هي الأساسية." />
+      ) : null}
+      {warehouses.length === 0 ? <Alert tone="warn" title="أضف مستودعًا نشطًا أولًا." /> : null}
+      {!taxes.some((t) => t.isActive) ? (
+        <Alert tone="warn" title="أضف رمز ضريبة نشطًا من إعدادات المبيعات أولًا." />
+      ) : null}
+      <section className="t-panel">
+        <div className="t-panel-b" style={fieldGrid}>
+          {correctsId ? (
+            <Field
+              label="سبب الإشعار"
+              value={reason}
+              required
+              maxLength={500}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          ) : null}
+          {fromLead || corrects ? null : (
+            <Field
+              label="بحث عن عميل"
+              placeholder="الرمز أو الاسم أو الجوال"
+              maxLength={100}
+              onChange={(e) => void customers.search(e.target.value)}
+            />
+          )}
+          <SelectField
+            label="العميل"
+            value={customerId}
+            required
+            disabled={fromLead || Boolean(corrects)}
+            onChange={(e) => setCustomerId(e.target.value)}
+          >
+            <option value="">اختر العميل</option>
+            {customerId && !customers.byId.has(customerId) ? (
+              <option value={customerId}>العميل المحدد</option>
+            ) : null}
+            {customers.rows
+              .filter((c) => c.isActive || c.id === customerId)
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {customerLabel(c)}
+                </option>
+              ))}
+          </SelectField>
+          <SelectField
+            label="المستودع"
+            value={warehouseId}
+            required
+            onChange={(e) => setWarehouseId(e.target.value)}
+          >
+            <option value="">اختر المستودع</option>
+            {warehouses.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.code} {w.nameAr}
+              </option>
+            ))}
+          </SelectField>
+          <ProjectSelect
+            value={projectId ?? ''}
+            current={project}
+            onChange={setProjectId}
+            sales={{ customerId, onCustomer: setCustomerId }}
+          />
+          <Field
+            label="التاريخ"
+            type="date"
+            value={date}
+            required
+            onChange={(e) => setDate(e.target.value)}
+          />
+          {kind !== 'invoice' ? (
+            <Field
+              label="صالح حتى"
+              type="date"
+              value={validUntil}
+              error={badDate ? 'قبل تاريخ المستند' : null}
+              onChange={(e) => setValidUntil(e.target.value)}
+            />
+          ) : null}
+          <Field
+            label="ملاحظات"
+            value={memo}
+            maxLength={500}
+            onChange={(e) => setMemo(e.target.value)}
+          />
+          <Field
+            label="بحث عن صنف"
+            placeholder="الرمز أو الاسم أو الباركود"
+            maxLength={100}
+            onChange={(e) => void items.search(e.target.value)}
+          />
+        </div>
+        <div className="t-tablewrap">
+          <table className="t-table">
+            <thead>
+              <tr>
+                <th style={{ minWidth: 220 }}>الصنف</th>
+                <th style={{ minWidth: 90 }}>الكمية</th>
+                <th style={{ minWidth: 110 }}>سعر الوحدة</th>
+                <th style={{ minWidth: 90 }}>خصم</th>
+                <th style={{ minWidth: 130 }}>الضريبة</th>
+                <th style={{ minWidth: 120 }}>تشغيلة / مسلسل</th>
+                <th style={{ minWidth: 160 }}>الوصف</th>
+                <th className="n">الصافي</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map((l, i) => {
+                const n = i + 1;
+                const num = (field: 'qty' | 'unitPrice' | 'discount', label: string) => (
+                  <input
+                    className="t-input t-num"
+                    inputMode="decimal"
+                    dir="ltr"
+                    aria-label={`${label}، السطر ${n}`}
+                    value={l[field]}
+                    aria-invalid={
+                      l[field] && !(field === 'qty' ? QTY : PRICE).test(l[field]) ? true : undefined
+                    }
+                    onChange={(e) =>
+                      update(l.key, {
+                        [field]: latin(e.target.value),
+                        ...(field === 'unitPrice' ? { autoPrice: false } : {}),
+                      })
+                    }
+                  />
+                );
+                const item = items.byId.get(l.itemId);
+                return (
+                  <tr key={l.key}>
+                    <td>
+                      <select
+                        className="t-select"
+                        aria-label={`الصنف، السطر ${n}`}
+                        value={l.itemId}
+                        onChange={(e) => pickItem(l.key, e.target.value)}
+                      >
+                        <option value="">اختر صنفًا</option>
+                        {items.rows
+                          .filter(
+                            (x) =>
+                              (x.isActive && (!corrects || x.isStocked === false)) ||
+                              x.id === l.itemId,
+                          )
+                          .map((x) => (
+                            <option key={x.id} value={x.id}>
+                              {itemLabel(x)}
+                            </option>
+                          ))}
+                      </select>
+                    </td>
+                    <td>{num('qty', 'الكمية')}</td>
+                    <td>{num('unitPrice', 'سعر الوحدة')}</td>
+                    <td>{num('discount', 'خصم')}</td>
+                    <td>
+                      <select
+                        className="t-select"
+                        aria-label={`الضريبة، السطر ${n}`}
+                        value={l.taxCodeId}
+                        onChange={(e) => update(l.key, { taxCodeId: e.target.value })}
+                      >
+                        <option value="">اختر</option>
+                        {taxes
+                          .filter((t) => t.isActive || t.id === l.taxCodeId)
+                          .map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.nameAr} ({t.rate}%)
+                            </option>
+                          ))}
+                      </select>
+                    </td>
+                    <td>
+                      <input
+                        className="t-input"
+                        dir="ltr"
+                        maxLength={80}
+                        aria-label={`تشغيلة، السطر ${n}`}
+                        value={l.lotCode}
+                        placeholder={item && item.tracking !== 'none' ? 'مطلوب' : ''}
+                        onChange={(e) => update(l.key, { lotCode: e.target.value })}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        className="t-input"
+                        maxLength={500}
+                        aria-label={`الوصف، السطر ${n}`}
+                        value={l.description}
+                        onChange={(e) => update(l.key, { description: e.target.value })}
+                      />
+                    </td>
+                    <td className="n t-num">{priced ? money(priced.lines[i]!.net) : ''}</td>
+                    <td>
+                      {lines.length > 1 ? (
+                        <button
+                          type="button"
+                          className="t-btn t-btn-icon t-btn-ghost"
+                          aria-label={`حذف السطر ${n}`}
+                          onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}
+                        >
+                          ×
+                        </button>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <div className="t-panel-b t-row">
+          <button
+            type="button"
+            className="t-btn t-btn-ghost t-btn-sm"
+            disabled={lines.length >= 500}
+            onClick={() => setLines((ls) => [...ls, blank()])}
+          >
+            إضافة سطر
+          </button>
+          <div className="t-push" role="status" aria-label="الإجماليات">
+            {priced ? (
+              <span className="t-num">
+                الصافي {money(priced.net)} · الضريبة {money(priced.tax)} ·{' '}
+                <b>
+                  الإجمالي {money(add(priced.net, priced.tax))} {currency}
+                </b>
+              </span>
+            ) : (
+              <span className="t-muted">{priceError || 'أكمل السطور لحساب الإجمالي'}</span>
+            )}
+          </div>
+        </div>
+        <div className="t-panel-f">
+          <button type="submit" className="t-btn t-btn-primary" disabled={busy || !valid}>
+            حفظ كمسودة
+          </button>
+          <Link
+            href={
+              leadId
+                ? `/crm/${leadId}`
+                : editId
+                  ? meta.page(editId)
+                  : kind === 'invoice'
+                    ? '/sales/invoices'
+                    : '/sales/orders'
+            }
+            className="t-btn t-btn-ghost"
+          >
+            إلغاء
+          </Link>
+        </div>
+      </section>
+    </form>
+  );
+}
