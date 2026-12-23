@@ -43,8 +43,16 @@ const SettingsBody = z.strictObject({
   insurancePayableId: uuid,
   taxPayableId: uuid.nullable().default(null),
   advancesId: uuid,
+  eosProvision: z.boolean().optional(),
+  eosProvisionAccountId: uuid.nullable().optional(),
 });
-const PayBody = z.strictObject({
+const RepaymentBody = z.strictObject({
+  date: DateOnly,
+  amount: money,
+  accountId: uuid,
+  memo: text(300).nullable().default(null),
+});
+export const PayBody = z.strictObject({
   insuranceScheme: z.enum(['none', 'sa_old', 'sa_new', 'sa_expat', 'eg']),
   insuredWage: money
     .refine((v) => Number(v) > 0)
@@ -60,7 +68,7 @@ const PayBody = z.strictObject({
     .nullable()
     .default(null),
 });
-const SalaryBody = z.strictObject({
+export const SalaryBody = z.strictObject({
   effectiveFrom: DateOnly,
   basic: money,
   housing: money.default('0'),
@@ -224,6 +232,10 @@ export class PayrollController {
         tx,
         e.loans.map((l) => l.id),
       );
+      const repayments = await tx.employeeLoanRepayment.findMany({
+        where: { loanId: { in: e.loans.map((l) => l.id) } },
+        orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
+      });
       return {
         code: e.code,
         nameAr: e.nameAr,
@@ -255,6 +267,14 @@ export class PayrollController {
           memo: l.memo,
           left: l.reversalEntryId ? '0' : sub(l.amount.toFixed(), repaid.get(l.id) ?? '0'),
           reversed: l.reversalEntryId !== null,
+          repayments: repayments
+            .filter((p) => p.loanId === l.id)
+            .map((p) => ({
+              id: p.id,
+              date: fmt(p.date),
+              amount: p.amount.toFixed(),
+              reversed: p.reversalEntryId !== null,
+            })),
         })),
         slips: e.slips.map(({ run, paymentId, ...s }) => ({
           ...s,
@@ -339,6 +359,34 @@ export class PayrollController {
     return { id };
   }
 
+  /** Money comes in here, so it takes the same permission as paying it out. */
+  @Post('loans/:id/repayments')
+  @HttpCode(201)
+  @RequirePermission('payroll.runs.post')
+  async repayLoan(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(RepaymentBody)) body: z.infer<typeof RepaymentBody>,
+  ) {
+    return this.inTenant(req, (tx) =>
+      this.payroll.repayLoan(tx, this.ctx(req), id, { ...body, date: toDate(body.date) }),
+    );
+  }
+
+  @Post('loan-repayments/:id/reverse')
+  @HttpCode(200)
+  @RequirePermission('payroll.runs.post')
+  async reverseRepayment(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(ReasonBody)) body: z.infer<typeof ReasonBody>,
+  ) {
+    await this.inTenant(req, (tx) =>
+      this.payroll.reverseRepayment(tx, this.ctx(req), id, body.reason),
+    );
+    return { id };
+  }
+
   // ---------- payrolls ----------
 
   @Get('runs')
@@ -420,8 +468,19 @@ export class PayrollController {
         },
       });
       if (!r) throw new NotFoundException({ code: 'RUN_NOT_FOUND' });
+      const provided = await tx.payrollProvision.aggregate({
+        where: { runId: id },
+        _sum: { amount: true },
+      });
+      const settings = await tx.payrollSettings.findUnique({
+        where: { tenantId: req.auth!.tenantId! },
+        select: { eosProvision: true },
+      });
       return {
         ...r,
+        /** Added to the end of service provision; negative when a settlement released it. */
+        provision: provided._sum.amount?.toFixed() ?? '0',
+        provisionEnabled: r.kind === 'monthly' && Boolean(settings?.eosProvision),
         month: fmt(r.month).slice(0, 7),
         date: fmt(r.date),
         payments: r.payments.map((p) => ({
@@ -463,6 +522,13 @@ export class PayrollController {
         })),
       };
     });
+  }
+
+  /** The same permission as seeing salaries and IBANs, which this holds. */
+  @Get('runs/:id/bank-file')
+  @RequirePermission('payroll.runs.view')
+  async bankFile(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, (tx) => this.payroll.bankFile(tx, req.auth!.tenantId!, id));
   }
 
   @Post('runs')

@@ -2785,8 +2785,43 @@ model PayrollSettings {
   /// Only where wages are taxed.
   taxPayableId          String? @map("tax_payable_id") @db.Uuid
   advancesId            String  @map("advances_id") @db.Uuid
+  /// The monthly end of service provision, off until the company turns it on.
+  eosProvision          Boolean @default(false) @map("eos_provision")
+  eosProvisionAccountId String? @map("eos_provision_account_id") @db.Uuid
 
   @@map("payroll_settings")
+}
+
+/// What a posted payroll added to the end of service provision, or released from it.
+model PayrollProvision {
+  id         String  @id @default(uuid(7)) @db.Uuid
+  tenantId   String  @map("tenant_id") @db.Uuid
+  runId      String  @map("run_id") @db.Uuid
+  employeeId String  @map("employee_id") @db.Uuid
+  accountId  String  @map("account_id") @db.Uuid
+  amount     Decimal @db.Decimal(20, 6)
+
+  @@index([tenantId, employeeId])
+  @@index([tenantId, runId])
+  @@map("payroll_provisions")
+}
+
+/// Part of an advance paid back in cash or by bank, outside a payroll.
+model EmployeeLoanRepayment {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  loanId          String   @map("loan_id") @db.Uuid
+  date            DateTime @db.Date
+  accountId       String   @map("account_id") @db.Uuid
+  amount          Decimal  @db.Decimal(20, 6)
+  memo            String?
+  journalEntryId  String   @map("journal_entry_id") @db.Uuid
+  reversalEntryId String?  @map("reversal_entry_id") @db.Uuid
+  createdBy       String   @map("created_by") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([tenantId, loanId])
+  @@map("employee_loan_repayments")
 }
 
 model PayrollRun {

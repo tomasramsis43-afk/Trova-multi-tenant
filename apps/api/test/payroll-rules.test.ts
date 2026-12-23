@@ -5,6 +5,7 @@ import {
   daysLost,
   egAnnualTax,
   endOfService,
+  endOfServiceAccrual,
   insuranceOn,
   insuredMonth,
   leaveBalance,
@@ -64,6 +65,22 @@ describe('Egyptian salary tax', () => {
 });
 
 describe('end of service', () => {
+  it('builds an Egyptian fixed-term award up month by month, with no jump at five years', () => {
+    const month = (m: string) =>
+      n(
+        endOfServiceAccrual({
+          country: 'EG',
+          contractType: 'fixed',
+          hireDate: d('2022-01-10'),
+          month: d(m),
+          wage: '10000',
+        }),
+      );
+    for (const m of ['2026-12-01', '2027-01-01', '2027-02-01']) {
+      expect(month(m)).toBeGreaterThan(700);
+      expect(month(m)).toBeLessThan(950);
+    }
+  });
   const eos = (reason: Parameters<typeof endOfService>[0]['reason'], from: string, over = {}) =>
     n(
       endOfService({

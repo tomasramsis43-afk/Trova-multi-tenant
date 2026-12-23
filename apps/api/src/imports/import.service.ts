@@ -8,6 +8,9 @@ import { JournalService, type LineInput } from '../accounting/journal.service.js
 import { writeAudit } from '../common/audit.js';
 import { AssetBody } from '../fixed-assets/fixed-assets.controller.js';
 import { monthStart } from '../fixed-assets/fixed-assets.service.js';
+import { companyCountry, lockPayroll } from '../hr/employee.service.js';
+import { EmployeeBody } from '../hr/employees.controller.js';
+import { PayBody, SalaryBody } from '../hr/payroll.controller.js';
 import { ItemBody } from '../inventory/inventory.controller.js';
 import {
   StockAdjustmentService,
@@ -80,6 +83,28 @@ const AssetRow = AssetBody.pick({
   openingMonths: true,
 });
 const MAX_LIFE_MONTHS = 1200;
+
+const SALARY_COLUMNS = ['basic', 'housing', 'transport', 'other'] as const;
+const BANK_COLUMNS = ['payMethod', 'bankName', 'iban', 'insuranceScheme', 'insuredWage'] as const;
+/** The employee columns that only payroll permissions may write. */
+export const PAY_COLUMNS: readonly string[] = [...SALARY_COLUMNS, ...BANK_COLUMNS];
+const EmployeeRow = EmployeeBody.omit({ branchId: true, costCenterId: true });
+
+const CONTRACT = n.wordList<'open' | 'fixed'>([
+  ['open', ['open', 'غير محدد', 'غير محدد المدة', 'مفتوح']],
+  ['fixed', ['fixed', 'محدد', 'محدد المدة']],
+]);
+const PAY_METHOD = n.wordList<'bank' | 'cash'>([
+  ['bank', ['bank', 'تحويل', 'تحويل بنكي', 'بنك']],
+  ['cash', ['cash', 'نقدا', 'نقدًا', 'نقدي', 'كاش']],
+]);
+const SCHEME = n.wordList<'none' | 'sa_old' | 'sa_new' | 'sa_expat' | 'eg'>([
+  ['none', ['none', 'غير مشترك', 'بدون']],
+  ['sa_old', ['sa_old', 'سعودي قديم']],
+  ['sa_new', ['sa_new', 'سعودي جديد']],
+  ['sa_expat', ['sa_expat', 'غير سعودي', 'وافد']],
+  ['eg', ['eg', 'مصري', 'التأمينات المصرية']],
+]);
 
 const MAX_ERRORS_SHOWN = 200;
 const WRITE_CHUNK = 1000;
@@ -261,6 +286,183 @@ export class ImportService {
       address: n.text(v.address),
       paymentTermsDays: terms === null ? 0 : Number(terms),
     };
+  }
+
+  // ---------- employees ----------
+
+  /**
+   * New employees, with their salary (from the hire date) and bank details when the file has
+   * them. The controller has checked that the caller may write those.
+   */
+  async employees(
+    tx: TenantTx,
+    ctx: Ctx,
+    rows: ImportRow[],
+    opts: MasterOptions,
+  ): Promise<ImportResult> {
+    await this.lock(tx, ctx);
+    await lockPayroll(tx, ctx.tenantId);
+    const report = new Report();
+    const taken = new Set(
+      (await tx.employee.findMany({ select: { code: true } })).map((e) => e.code),
+    );
+    const branches = await tx.branch.findMany({
+      where: { isActive: true },
+      select: { id: true, code: true, nameAr: true, nameEn: true },
+    });
+    const has = (v: Values, keys: readonly string[]) => keys.some((k) => n.text(v[k]) !== null);
+    const company = rows.some((r) => has(r.values, PAY_COLUMNS))
+      ? await companyCountry(tx, ctx.tenantId)
+      : null;
+    const seen = new Set<string>();
+    const ready: {
+      employee: Omit<Prisma.EmployeeCreateManyInput, 'tenantId' | 'createdBy'>;
+      salary: Omit<z.infer<typeof SalaryBody>, 'effectiveFrom'> | null;
+      pay: z.infer<typeof PayBody> | null;
+    }[] = [];
+
+    for (const { row, values: v } of rows) {
+      const code = n.code(v.code);
+      if (code !== null) {
+        if (seen.has(code)) {
+          report.add(row, 'code', 'DUPLICATE_IN_FILE');
+          continue;
+        }
+        seen.add(code);
+        if (taken.has(code)) {
+          this.exists(report, opts, row, 'code');
+          continue;
+        }
+      }
+      const branch =
+        n.text(v.branch) === null && branches.length === 1
+          ? branches[0]
+          : this.named(v.branch, branches);
+      if (!branch) report.add(row, 'branch', n.text(v.branch) ? 'BRANCH_NOT_FOUND' : 'REQUIRED');
+      const day = (field: string) => {
+        const value = n.date(v[field]);
+        if (value !== undefined) return value;
+        report.add(row, field, 'VALUE_INVALID');
+        return '2000-01-01';
+      };
+      const annual = this.number(v.annualLeaveDays, 'annualLeaveDays', report, row);
+      const file = this.check(
+        EmployeeRow,
+        {
+          code,
+          ...this.names(v),
+          nationalId: n.code(v.nationalId),
+          nationality: n.code(v.nationality)?.toUpperCase() ?? null,
+          birthDate: day('birthDate'),
+          phone: n.code(v.phone),
+          email: n.text(v.email),
+          jobTitle: n.text(v.jobTitle),
+          department: n.text(v.department),
+          hireDate: day('hireDate'),
+          contractType: this.word(v.contractType, CONTRACT, 'contractType', report, row) ?? 'open',
+          contractEnd: day('contractEnd'),
+          annualLeaveDays: annual === null ? null : Number(annual),
+          openingLeaveDays: this.number(v.openingLeaveDays, 'openingLeaveDays', report, row) ?? '0',
+          openingLeaveDate: day('openingLeaveDate'),
+          notes: n.text(v.notes),
+        },
+        report,
+        row,
+      );
+
+      const amount = (field: string) => {
+        const value = this.money(v[field], field, report, row);
+        if (value !== null && compare(value, roundToCurrency(value, company!.currency)) !== 0) {
+          report.add(row, field, 'VALUE_INVALID');
+        }
+        return value;
+      };
+      let salary = null;
+      if (file && has(v, SALARY_COLUMNS)) {
+        const basic = amount('basic');
+        if (basic !== null && isZero(basic)) report.add(row, 'basic', 'MUST_BE_POSITIVE');
+        salary = this.check(
+          SalaryBody,
+          {
+            effectiveFrom: file.hireDate,
+            basic,
+            housing: amount('housing') ?? '0',
+            transport: amount('transport') ?? '0',
+            other: amount('other') ?? '0',
+          },
+          report,
+          row,
+        );
+      }
+      let pay = null;
+      if (file && has(v, BANK_COLUMNS)) {
+        const scheme = this.word(v.insuranceScheme, SCHEME, 'insuranceScheme', report, row);
+        if (scheme && scheme !== 'none' && (scheme === 'eg') !== (company!.country === 'EG')) {
+          report.add(row, 'insuranceScheme', 'VALUE_INVALID');
+        }
+        pay = this.check(
+          PayBody,
+          {
+            insuranceScheme: scheme,
+            insuredWage: amount('insuredWage'),
+            payMethod: this.word(v.payMethod, PAY_METHOD, 'payMethod', report, row) ?? 'bank',
+            bankName: n.text(v.bankName),
+            iban: n.code(v.iban),
+          },
+          report,
+          row,
+        );
+      }
+      if (report.isBad(row) || !file || !branch) continue;
+      ready.push({
+        employee: {
+          ...file,
+          branchId: branch.id,
+          birthDate: file.birthDate ? toDate(file.birthDate) : null,
+          hireDate: toDate(file.hireDate),
+          contractEnd: file.contractEnd ? toDate(file.contractEnd) : null,
+          openingLeaveDate: file.openingLeaveDate ? toDate(file.openingLeaveDate) : null,
+        },
+        salary,
+        pay,
+      });
+    }
+
+    return this.finish(tx, ctx, 'employees', rows, ready, report, opts, async () => {
+      for (const part of chunks(ready)) {
+        const made = await tx.employee.createManyAndReturn({
+          data: part.map((r) => ({
+            ...r.employee,
+            tenantId: ctx.tenantId,
+            createdBy: ctx.userId,
+          })),
+          select: { id: true, code: true },
+        });
+        const ids = new Map(made.map((e) => [e.code, e.id]));
+        await tx.employeeSalary.createMany({
+          data: part.flatMap((r) =>
+            r.salary
+              ? [
+                  {
+                    ...r.salary,
+                    effectiveFrom: r.employee.hireDate,
+                    tenantId: ctx.tenantId,
+                    employeeId: ids.get(r.employee.code)!,
+                    createdBy: ctx.userId,
+                  },
+                ]
+              : [],
+          ),
+        });
+        await tx.employeePay.createMany({
+          data: part.flatMap((r) =>
+            r.pay
+              ? [{ ...r.pay, tenantId: ctx.tenantId, employeeId: ids.get(r.employee.code)! }]
+              : [],
+          ),
+        });
+      }
+    });
   }
 
   // ---------- items ----------

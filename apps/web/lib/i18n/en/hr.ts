@@ -302,4 +302,53 @@ export const hr: Dictionary = {
   'one::{days} يوم': '{days} day',
   'unit::ساعة': 'h',
   'unit::يوم': 'd',
+  'ملف التحويل البنكي': 'Bank transfer file',
+  'تنزيل ملف بنكي عام (CSV)': 'Download generic bank file (CSV)',
+  'ملف عام وليس ملف WPS معتمدًا. راجع الصيغة التي يطلبها بنكك قبل رفعه.':
+    'A generic file, not a certified WPS file. Check the format your bank asks for before uploading it.',
+  'في الملف {count} موظفًا بإجمالي {amount}.': 'Employees in the file: {count}, total {amount}.',
+  'ليسوا في الملف:': 'Not in the file:',
+  'لا يوجد آيبان': 'No IBAN',
+  'الآيبان غير صحيح': 'Invalid IBAN',
+  'يُصرف نقدًا': 'Paid in cash',
+  'صُرف من قبل': 'Already paid',
+  'لا يوجد صافٍ مستحق': 'Nothing due',
+  'اسم الموظف': 'Employee name',
+  'رقم الهوية / الإقامة': 'National ID / iqama',
+  'مستحقات أخرى': 'Other earnings',
+  'كشف المسير (Excel)': 'Payroll sheet (Excel)',
+  'مخصص نهاية الخدمة (تقديري)': 'End of service provision (estimate)',
+  'ويُرحَّل معه مخصص نهاية الخدمة للشهر، وهو تقديري يحتاج مراجعة المحاسب.':
+    "The month's end of service provision is posted with it. It is an estimate that needs your accountant's review.",
+  'ترحيل مخصص شهري لمكافأة نهاية الخدمة مع المسير':
+    'Post a monthly end of service provision with the payroll',
+  'تقدير من قواعد مكافأة نهاية الخدمة لشهر المسير فقط، ولا يشمل ما استحق قبل تفعيله. يحتاج مراجعة المحاسب.':
+    "Estimated from the end of service rules for the payroll month only; what was earned before turning it on is not included. Needs your accountant's review.",
+  'حساب مخصص نهاية الخدمة (خصوم)': 'End of service provision account (liability)',
+  'سداد سلفة': 'Advance repayment',
+  'تسجيل السداد': 'Record repayment',
+  'أكبر من صفر ولا يزيد على المتبقي': 'More than zero and no more than what is left',
+  'تاريخ السداد': 'Repayment date',
+  'سداد سلفة {date}': 'Repay advance of {date}',
+  'do::سداد': 'Repay',
+  'سداد {amount} في {date}': 'Repaid {amount} on {date}',
+  'عكس سداد {date}': 'Reverse repayment of {date}',
+  'عكس السداد': 'Reverse repayment',
+  'يُرحَّل قيد عكسي بقيمة {amount}، ويعود المبلغ متبقيًا على السلفة.':
+    'A reversing entry of {amount} is posted, and the amount is owed on the advance again.',
+  'اختر حساب مخصص نهاية الخدمة لتفعيل المخصص.':
+    'Choose the end of service provision account to turn the provision on.',
+  'سُجّل سداد على هذه السلفة. اعكس السداد أولًا.':
+    'A repayment is recorded on this advance. Reverse it first.',
+  'تاريخ السداد لا يكون قبل تاريخ السلفة.': 'The repayment date cannot be before the advance date.',
+  'المبلغ أكبر من المتبقي على السلفة.': 'The amount is more than what is left on the advance.',
+  'جزء من هذه السلفة في مسير بانتظار الموافقة. سدّد أقل، أو انتظر البت في المسير.':
+    'Part of this advance is in a payroll awaiting approval. Repay less, or wait for the decision.',
+  'للموظف تصفية نهائية بانتظار الموافقة. انتظر البت فيها قبل عكس السداد.':
+    'This employee has a final settlement awaiting approval. Wait for the decision before reversing the repayment.',
+  'عملية السداد غير موجودة.': 'Repayment not found.',
+  'عملية السداد معكوسة بالفعل.': 'This repayment is already reversed.',
+  'سداد سلفة موظف': 'Employee advance repayment',
+  'عكس سداد سلفة': 'Advance repayment reversal',
+  'استيراد موظفين': 'Employee import',
 };

@@ -20,6 +20,7 @@ import {
 import {
   LoanDialog,
   PayDetailsDialog,
+  RepayDialog,
   SalaryDialog,
 } from '../../../../../components/hr/pay-dialogs';
 import {
@@ -39,7 +40,8 @@ import { tr, trx } from '../../../../../lib/i18n';
 type Asking =
   | { what: 'salary' | 'pay' | 'loan' }
   | { what: 'removeSalary'; salary: Salary }
-  | { what: 'reverseLoan'; loan: Loan };
+  | { what: 'reverseLoan' | 'repay'; loan: Loan }
+  | { what: 'reverseRepayment'; repayment: NonNullable<Loan['repayments']>[number] };
 
 const total = (s: Salary) => add(s.basic, s.housing, s.transport, s.other);
 
@@ -311,6 +313,16 @@ export default function EmployeePayPage() {
                       })}
                       {l.memo ? `${tr('،')} ${l.memo}` : ''}
                     </span>
+                    {post && !l.reversed && Number(l.left) > 0 ? (
+                      <button
+                        type="button"
+                        className="t-btn t-btn-ghost t-btn-sm t-push"
+                        aria-label={tr('سداد سلفة {date}', { date: formatDate(l.date) })}
+                        onClick={() => setAsking({ what: 'repay', loan: l })}
+                      >
+                        {tr('سداد', undefined, 'do')}
+                      </button>
+                    ) : null}
                     {post && !l.reversed && Number(l.left) === Number(l.amount) ? (
                       <button
                         type="button"
@@ -322,6 +334,28 @@ export default function EmployeePayPage() {
                       </button>
                     ) : null}
                   </div>
+                  {(l.repayments ?? []).map((p) => (
+                    <div className="t-row t-muted" key={p.id}>
+                      <span>
+                        {trx('سداد {amount} في {date}', {
+                          amount: <span className="t-num">{money(p.amount)}</span>,
+                          date: <span className="t-num">{formatDate(p.date)}</span>,
+                        })}
+                      </span>
+                      {p.reversed ? (
+                        <span className="t-badge is-bad t-push">{tr('معكوس')}</span>
+                      ) : post ? (
+                        <button
+                          type="button"
+                          className="t-btn t-btn-ghost t-btn-sm t-push"
+                          aria-label={tr('عكس سداد {date}', { date: formatDate(p.date) })}
+                          onClick={() => setAsking({ what: 'reverseRepayment', repayment: p })}
+                        >
+                          {tr('عكس السداد')}
+                        </button>
+                      ) : null}
+                    </div>
+                  ))}
                 </div>
               ))}
             </div>
@@ -334,6 +368,24 @@ export default function EmployeePayPage() {
         <PayDetailsDialog id={id} pay={e.pay} onClose={close} onSaved={done} />
       ) : asking?.what === 'loan' ? (
         <LoanDialog id={id} onClose={close} onSaved={done} />
+      ) : asking?.what === 'repay' ? (
+        <RepayDialog
+          loanId={asking.loan.id}
+          left={asking.loan.left}
+          onClose={close}
+          onSaved={done}
+        />
+      ) : asking?.what === 'reverseRepayment' ? (
+        <ReasonDialog
+          title={tr('عكس السداد')}
+          path={`/v1/payroll/loan-repayments/${asking.repayment.id}/reverse`}
+          onClose={close}
+          onDone={done}
+        >
+          {tr('يُرحَّل قيد عكسي بقيمة {amount}، ويعود المبلغ متبقيًا على السلفة.', {
+            amount: money(asking.repayment.amount),
+          })}
+        </ReasonDialog>
       ) : asking?.what === 'removeSalary' ? (
         <ConfirmDialog
           danger

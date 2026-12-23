@@ -628,3 +628,163 @@ describe('several branches and cost centres', () => {
     expect(other.slips).toHaveLength(1);
   });
 });
+
+describe('the bank transfer file', () => {
+  it('holds posted pay with a sound IBAN and names everyone left out', async () => {
+    const c = await staffed();
+    const bad = await c.hire();
+    await c.wage(bad, '1000');
+    await c.insure(bad, 'none', { iban: 'SA0480000000608010167519' });
+    const none = await c.hire({ nationalId: '=1+1' });
+    await c.wage(none, '1000');
+    const eg = await c.hire({ nationalId: '29001011234567' });
+    await c.wage(eg, '2000');
+    await c.insure(eg, 'none', { iban: 'EG380019000500000000263180002' });
+    const id = (await c.make().expect(201)).body.id as string;
+    const path = `/v1/payroll/runs/${id}/bank-file`;
+    expect(await code(get(c.s, path), 409)).toBe('RUN_NOT_POSTED');
+    await c.post(id).expect(200);
+    const file = (await get(c.s, path).expect(200)).body;
+    expect(file.rows.map((r: { code: string }) => r.code)).toEqual(['E1', 'E5']);
+    expect(file.rows[0]).toMatchObject({
+      iban: 'SA0380000000608010167519',
+      basic: '6000',
+      housing: '1500',
+      transport: '500',
+      otherEarnings: '0',
+      deductions: '731.25',
+      net: '7268.75',
+    });
+    expect(file.total).toBe('9268.75');
+    expect(file.excluded.map((e: { code: string; reason: string }) => [e.code, e.reason])).toEqual([
+      ['E2', 'cash'],
+      ['E3', 'invalid_iban'],
+      ['E4', 'missing_iban'],
+    ]);
+    // Seeing it takes what seeing salaries takes.
+    const clerk = await roleWith(c, 'files', ['hr.employees.view']);
+    await get(clerk, path).expect(403);
+  });
+});
+
+describe('the end of service provision', () => {
+  it('is off until turned on, posts with the run, is released on leaving and reverses', async () => {
+    const c = await staffed();
+    expect((await get(c.s, '/v1/payroll/settings').expect(200)).body.eosProvision).toBe(false);
+    const list = (await get(c.s, '/v1/accounting/accounts').expect(200)).body as {
+      id: string;
+      code: string;
+      parentId: string;
+    }[];
+    const { id: account } = (
+      await send(c.s, 'post', '/v1/accounting/accounts', {
+        code: '2190',
+        nameAr: 'مخصص نهاية الخدمة',
+        nameEn: 'End of service provision',
+        type: 'liability',
+        parentId: list.find((a) => a.code === '2105')!.parentId,
+        isPostable: true,
+      }).expect(201)
+    ).body;
+    const save = (over: object) =>
+      send(c.s, 'put', '/v1/payroll/settings', { ...c.usual, ...over });
+    expect(await code(save({ eosProvision: true, eosProvisionAccountId: null }), 400)).toBe(
+      'EOS_PROVISION_ACCOUNT_REQUIRED',
+    );
+    const jan = await c.paid();
+    expect(await c.closing('2190')).toBe(0);
+    await send(c.s, 'post', `/v1/payroll/runs/${jan}/reverse`, { reason: 'x' }).expect(200);
+    await save({ eosProvision: true, eosProvisionAccountId: account }).expect(200);
+
+    const run = await c.paid();
+    // Past five years a month is earned a year: 31 days of it, on 8,000 and on 4,000.
+    const month = (wage: number) => Math.round(((wage * 31) / 365) * 100) / 100;
+    const held = Math.round((month(8000) + month(4000)) * 100) / 100;
+    expect(await c.closing('2190')).toBeCloseTo(-held, 2);
+    expect(Number((await c.run(run)).provision)).toBeCloseTo(held, 2);
+    await send(c.s, 'post', `/v1/payroll/runs/${run}/reverse`, { reason: 'x' }).expect(200);
+    expect(await c.closing('2190')).toBe(0);
+    await c.paid();
+
+    await send(c.s, 'post', `/v1/hr/employees/${c.a}/end`, {
+      endDate: '2027-02-10',
+      reason: 'resignation',
+    }).expect(200);
+    const settlement = (
+      await send(c.s, 'post', '/v1/payroll/settlements', { employeeId: c.a }).expect(201)
+    ).body.id;
+    await c.post(settlement).expect(200);
+    expect(await c.closing('2190')).toBeCloseTo(-month(4000), 2);
+    expect(Number((await c.run(settlement)).provision)).toBeCloseTo(-month(8000), 2);
+    await send(c.s, 'post', `/v1/payroll/runs/${settlement}/reverse`, { reason: 'x' }).expect(200);
+    expect(await c.closing('2190')).toBeCloseTo(-held, 2);
+  });
+});
+
+describe('advance repayments', () => {
+  it('take money back, reduce what is owed, reverse and respect closed periods', async () => {
+    const c = await staffed();
+    const path = `/v1/payroll/employees/${c.a}`;
+    const loan = (
+      await send(c.s, 'post', `${path}/loans`, {
+        date: '2027-01-05',
+        amount: '1000',
+        installment: '600',
+        startMonth: JAN,
+        accountId: c.acc['1101'],
+      }).expect(201)
+    ).body.id;
+    const repay = (amount: string, over: object = {}) =>
+      send(c.s, 'post', `/v1/payroll/loans/${loan}/repayments`, {
+        date: '2027-01-10',
+        amount,
+        accountId: c.acc['1102'],
+        ...over,
+      });
+    expect(await code(repay('1.001'), 400)).toBe('AMOUNT_INVALID');
+    expect(await code(repay('1001'), 409)).toBe('REPAYMENT_TOO_LARGE');
+    expect(await code(repay('1', { date: '2027-01-04' }), 400)).toBe('REPAYMENT_BEFORE_LOAN');
+    expect(await code(repay('1', { accountId: c.acc['1107'] }), 400)).toBe('ACCOUNT_INVALID');
+
+    const draft = (await c.make().expect(201)).body.id;
+    const id = (await repay('700').expect(201)).body.id;
+    expect(await c.closing('1107')).toBe(300);
+    expect(await c.closing('1102')).toBe(700);
+    // The draft still takes 600 of an advance that now owes 300.
+    expect(await code(c.post(draft), 409)).toBe('PAYROLL_STALE');
+    await send(c.s, 'delete', `/v1/payroll/runs/${draft}`).expect(204);
+    expect(
+      await code(send(c.s, 'post', `/v1/payroll/loans/${loan}/reverse`, { reason: 'x' }), 409),
+    ).toBe('LOAN_REPAID');
+    const owed = async () => (await get(c.s, path).expect(200)).body.loans[0].left as string;
+    expect(await owed()).toBe('300');
+
+    const reverse = () =>
+      send(c.s, 'post', `/v1/payroll/loan-repayments/${id}/reverse`, { reason: 'خطأ' });
+    await reverse().expect(200);
+    expect(await code(reverse(), 409)).toBe('REPAYMENT_REVERSED');
+    expect([await owed(), await c.closing('1102'), await c.closing('1107')]).toEqual([
+      '1000',
+      0,
+      1000,
+    ]);
+
+    const again = (await repay('100').expect(201)).body.id;
+    const preparer = await roleWith(c, 'prep', ['payroll.runs.view', 'payroll.runs.manage']);
+    await send(preparer, 'post', `/v1/payroll/loans/${loan}/repayments`, {}).expect(403);
+    await send(preparer, 'post', `/v1/payroll/loan-repayments/${again}/reverse`, {}).expect(403);
+
+    const years = (await get(c.s, '/v1/accounting/fiscal-years').expect(200)).body as {
+      periods: { id: string; startDate: string }[];
+    }[];
+    const january = years[0]!.periods.find((p) => p.startDate.startsWith('2027-01'))!.id;
+    await send(c.s, 'patch', `/v1/accounting/periods/${january}`, { status: 'closed' }).expect(200);
+    expect(await code(repay('1'), 409)).toBe('PERIOD_CLOSED');
+    expect(
+      await code(
+        send(c.s, 'post', `/v1/payroll/loan-repayments/${again}/reverse`, { reason: 'x' }),
+        409,
+      ),
+    ).toBe('PERIOD_CLOSED');
+  });
+});

@@ -52,6 +52,8 @@ export const SOURCE_TYPE: Record<string, string> = {
   'payroll.payment_reversal': 'عكس صرف رواتب',
   'payroll.loan': 'سلفة موظف',
   'payroll.loan_reversal': 'عكس سلفة موظف',
+  'payroll.loan_repayment': 'سداد سلفة موظف',
+  'payroll.loan_repayment_reversal': 'عكس سداد سلفة',
   'manufacturing.order': 'أمر إنتاج',
   'maintenance.parts': 'صرف قطع غيار للصيانة',
 };
@@ -221,6 +223,9 @@ export const AUDIT_ACTION: Record<string, string> = {
   'payroll.salary.delete': 'حذف راتب موظف',
   'payroll.loan.create': 'صرف سلفة موظف',
   'payroll.loan.reverse': 'عكس سلفة موظف',
+  'payroll.loan.repay': 'سداد سلفة موظف',
+  'payroll.loan.repayment_reverse': 'عكس سداد سلفة',
+  'import.employees': 'استيراد موظفين',
   'payroll.run.create': 'إنشاء مسير رواتب',
   'payroll.run.settlement': 'إنشاء تصفية نهائية',
   'payroll.run.delete': 'حذف مسودة رواتب',
