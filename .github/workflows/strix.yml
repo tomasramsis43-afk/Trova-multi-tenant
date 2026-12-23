@@ -1,0 +1,55 @@
+name: strix-security-scan
+
+# Manual only. The repo is public, so scan output is never printed to the log;
+# the report is uploaded encrypted with the REPORT_PASSWORD secret.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check secrets
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          REPORT_PASSWORD: ${{ secrets.REPORT_PASSWORD }}
+        run: test -n "$LLM_API_KEY" && test -n "$REPORT_PASSWORD"
+
+      - name: Install Strix
+        run: curl -sSL https://strix.ai/install | bash
+
+      - name: Run Strix
+        env:
+          STRIX_LLM: anthropic/claude-sonnet-5-5
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+        run: |
+          code=0
+          strix -n -t ./ --scan-mode standard > "$RUNNER_TEMP/strix.log" 2>&1 || code=$?
+          echo "Strix exit code: $code"
+
+      - name: Encrypt report
+        if: always()
+        env:
+          REPORT_PASSWORD: ${{ secrets.REPORT_PASSWORD }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/report"
+          cp "$RUNNER_TEMP/strix.log" "$RUNNER_TEMP/report/" || true
+          cp -r strix_runs agent_runs "$RUNNER_TEMP/report/" 2>/dev/null || true
+          tar -czf - -C "$RUNNER_TEMP" report |
+            openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:REPORT_PASSWORD -out report.tar.gz.enc
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: strix-report
+          path: report.tar.gz.enc
+          retention-days: 3

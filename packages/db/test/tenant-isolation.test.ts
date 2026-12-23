@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import {
   createPrismaClient,
+  withContext,
   withTenant,
   TenantContextError,
   type PrismaClient,
@@ -168,6 +169,40 @@ describe('tenant isolation (RLS)', () => {
     await expect(withTenant(prisma, A, (tx) => tx.user.deleteMany({}))).rejects.toThrow();
   });
 
+  it('the app role cannot read sessions or email tokens directly', async () => {
+    const c = new pg.Client({ connectionString: db.appUrl });
+    await c.connect();
+    try {
+      await expect(c.query('SELECT * FROM sessions')).rejects.toThrow(/permission denied/);
+      await expect(c.query('SELECT * FROM email_verification_tokens')).rejects.toThrow(
+        /permission denied/,
+      );
+    } finally {
+      await c.end();
+    }
+  });
+
+  it('a user context alone sees only that user and their own memberships', async () => {
+    const userX = randomUUID();
+    await withTenant(prisma, A, async (tx) => {
+      await tx.user.createMany({
+        data: [{ id: userX, email: `x-${userX}@example.com`, passwordHash: 'x' }],
+      });
+      await tx.membership.create({ data: { tenantId: A, userId: userX, status: 'active' } });
+    });
+    const seen = await withContext(prisma, { userId: userX }, async (tx) => ({
+      users: await tx.user.findMany({ select: { id: true } }),
+      memberships: await tx.membership.findMany({ select: { tenantId: true } }),
+      tenants: await tx.tenant.findMany({ select: { id: true } }),
+      branches: await tx.branch.findMany(),
+    }));
+    expect(seen.users.map((u) => u.id)).toEqual([userX]);
+    expect(seen.memberships.map((m) => m.tenantId)).toEqual([A]);
+    expect(seen.tenants.map((t) => t.id)).toEqual([A]);
+    // Company data still needs the company context, not just membership.
+    expect(seen.branches).toEqual([]);
+  });
+
   it('the app role cannot rewrite the audit log', async () => {
     await withTenant(prisma, A, (tx) =>
       tx.auditLog.create({
@@ -177,5 +212,145 @@ describe('tenant isolation (RLS)', () => {
     await expect(
       withTenant(prisma, A, (tx) => tx.auditLog.deleteMany({ where: { tenantId: A } })),
     ).rejects.toThrow();
+  });
+
+  it('roles, role permissions and invitations stay inside their company', async () => {
+    const roleA = await withTenant(prisma, A, (tx) =>
+      tx.role.create({
+        data: { tenantId: A, key: 'clerk', nameAr: 'كاتب', nameEn: 'Clerk' },
+        select: { id: true },
+      }),
+    );
+    await withTenant(prisma, A, (tx) =>
+      tx.rolePermission.create({
+        data: { tenantId: A, roleId: roleA.id, permissionKey: 'branches.view' },
+      }),
+    );
+    await withTenant(prisma, A, (tx) =>
+      tx.invitation.create({
+        data: {
+          tenantId: A,
+          email: 'a-invite@example.com',
+          roleId: roleA.id,
+          tokenHash: 'a'.repeat(64),
+          invitedBy: randomUUID(),
+          expiresAt: new Date(Date.now() + 60_000),
+        },
+        select: { id: true },
+      }),
+    );
+
+    const seenByB = await withTenant(prisma, B, async (tx) => ({
+      roles: await tx.role.count(),
+      perms: await tx.rolePermission.count(),
+      invites: await tx.invitation.count(),
+    }));
+    expect(seenByB).toEqual({ roles: 0, perms: 0, invites: 0 });
+
+    // B cannot attach A's role to anything in B: the composite key ties a role to its company.
+    await expect(
+      withTenant(prisma, B, (tx) =>
+        tx.rolePermission.create({ data: { tenantId: B, roleId: roleA.id, permissionKey: 'x' } }),
+      ),
+    ).rejects.toThrow();
+    // Nor write a row tagged with A's id.
+    await expect(
+      withTenant(prisma, B, (tx) =>
+        tx.role.create({
+          data: { tenantId: A, key: 'evil', nameAr: 'x', nameEn: 'x' },
+          select: { id: true },
+        }),
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('the owner-panel switch alone opens nothing: the user must also be a platform admin', async () => {
+    const userId = randomUUID();
+    const c = new pg.Client({ connectionString: db.migratorUrl });
+    await c.connect();
+    try {
+      await c.query(
+        `INSERT INTO users (id, email, password_hash, updated_at) VALUES ($1, $2, 'x', now())`,
+        [userId, `staff-${userId}@example.com`],
+      );
+      const asStaff = () =>
+        withContext(prisma, { userId, platform: true }, (tx) => tx.tenant.count());
+      expect(await asStaff()).toBe(0);
+
+      await c.query('INSERT INTO platform_admins (user_id) VALUES ($1)', [userId]);
+      expect(await asStaff()).toBe(0); // no MFA yet
+
+      await c.query('UPDATE users SET mfa_enabled_at = now() WHERE id = $1', [userId]);
+      expect(await asStaff()).toBe(2);
+      // Without the switch, the same admin sees no company.
+      expect(await withContext(prisma, { userId }, (tx) => tx.tenant.count())).toBe(0);
+    } finally {
+      await c.end();
+    }
+  });
+
+  it('the app role cannot read or write the platform admin list', async () => {
+    const c = new pg.Client({ connectionString: db.appUrl });
+    await c.connect();
+    try {
+      await expect(c.query('SELECT * FROM platform_admins')).rejects.toThrow(/permission denied/);
+      await expect(
+        c.query('INSERT INTO platform_admins (user_id) VALUES ($1)', [randomUUID()]),
+      ).rejects.toThrow(/permission denied/);
+    } finally {
+      await c.end();
+    }
+  });
+
+  it('a company cannot write its own subscription history', async () => {
+    await expect(
+      withTenant(prisma, A, (tx) =>
+        tx.subscriptionEvent.create({
+          data: {
+            tenantId: A,
+            action: 'activate',
+            toStatus: 'active',
+            reason: 'self',
+            actorId: randomUUID(),
+          },
+          select: { id: true },
+        }),
+      ),
+    ).rejects.toThrow();
+  });
+
+  it("the app role cannot read the job queue or another user's notifications directly", async () => {
+    const c = new pg.Client({ connectionString: db.appUrl });
+    await c.connect();
+    try {
+      await expect(c.query('SELECT * FROM jobs')).rejects.toThrow(/permission denied/);
+      await expect(c.query("UPDATE notifications SET title_en = 'x'")).rejects.toThrow(
+        /permission denied/,
+      );
+    } finally {
+      await c.end();
+    }
+    const other = randomUUID();
+    const seen = await withContext(prisma, { tenantId: A, userId: other }, (tx) =>
+      tx.notification.count(),
+    );
+    expect(seen).toBe(0);
+  });
+});
+
+describe('transaction options', () => {
+  it('stops a transaction at the timeout it was given', async () => {
+    const slow = (timeout: number) =>
+      withContext(
+        prisma,
+        {},
+        async (tx) => {
+          await new Promise((r) => setTimeout(r, 400));
+          return tx.tenant.count();
+        },
+        { timeout },
+      );
+    await expect(slow(100)).rejects.toMatchObject({ code: 'P2028' });
+    expect(await slow(5_000)).toBe(0);
   });
 });

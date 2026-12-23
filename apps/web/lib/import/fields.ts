@@ -1,0 +1,748 @@
+import { normalize } from '../nav';
+import type { SheetRow } from './table';
+
+// What each kind of file holds. `aliases` are the headings other systems and people use, so a file
+// exported elsewhere maps itself. The server checks every value (apps/api/src/imports).
+
+export type ImportKind =
+  | 'accounts'
+  | 'customers'
+  | 'suppliers'
+  | 'items'
+  | 'assets'
+  | 'opening-stock'
+  | 'opening-balances';
+
+export interface ImportField {
+  key: string;
+  label: string;
+  required?: boolean;
+  hint?: string;
+  aliases: string[];
+  /** Shown in the template's sample row. */
+  example: string;
+}
+
+export interface ImportType {
+  kind: ImportKind;
+  title: string;
+  about: string;
+  permission: string;
+  module: string;
+  maxRows: number;
+  /** Opening files take a date and an equity account, and make drafts to post. */
+  opening?: boolean;
+  /** Takes the first day on Trova, without making drafts. */
+  dated?: boolean;
+  /** Where the new records are listed. */
+  href: string;
+  fields: ImportField[];
+}
+
+const NAME_AR = [
+  'الاسم',
+  'الاسم بالعربي',
+  'الاسم العربي',
+  'اسم عربي',
+  'name',
+  'name ar',
+  'arabic name',
+];
+const NAME_EN = ['الاسم بالانجليزي', 'الاسم الانجليزي', 'اسم انجليزي', 'name en', 'english name'];
+
+const party = (who: string, whoEn: string[]): ImportField[] => [
+  {
+    key: 'code',
+    label: 'الرمز',
+    hint: 'حروف لاتينية وأرقام. لو فارغ يعطيه البرنامج رمزًا تلقائيًا.',
+    aliases: [
+      'الكود',
+      'الرقم',
+      `رقم ${who}`,
+      `كود ${who}`,
+      `رمز ${who}`,
+      'الرقم المرجعي',
+      'الرقم التعريفي',
+      'code',
+      'number',
+      'reference',
+      ...whoEn.flatMap((w) => [`${w} number`, `${w} code`, `${w} id`]),
+    ],
+    example: who === 'العميل' ? 'C001' : 'S001',
+  },
+  {
+    key: 'nameAr',
+    label: 'الاسم بالعربية',
+    required: true,
+    aliases: [
+      `اسم ${who}`,
+      ...NAME_AR,
+      'الاسم التجاري',
+      'اسم الشركة',
+      'اسم المنشاة',
+      'business name',
+      'company name',
+      ...whoEn.map((w) => `${w} name`),
+    ],
+    example: 'شركة النور للتجارة',
+  },
+  { key: 'nameEn', label: 'الاسم بالإنجليزية', aliases: NAME_EN, example: 'Al Noor Trading' },
+  {
+    key: 'vatNumber',
+    label: 'الرقم الضريبي',
+    aliases: [
+      'رقم التسجيل الضريبي',
+      'رقم ضريبة القيمة المضافة',
+      'رقم التعريف الضريبي',
+      'رقم الضريبة',
+      'vat number',
+      'vat',
+      'tax number',
+      'tax id',
+      'tax registration number',
+      'trn',
+    ],
+    example: '300000000000003',
+  },
+  {
+    key: 'email',
+    label: 'البريد الإلكتروني',
+    aliases: ['البريد', 'الايميل', 'ايميل', 'email', 'email address', 'e mail'],
+    example: 'info@example.com',
+  },
+  {
+    key: 'phone',
+    label: 'الجوال',
+    aliases: [
+      'رقم الجوال',
+      'الهاتف',
+      'رقم الهاتف',
+      'التليفون',
+      'الموبايل',
+      'رقم الموبايل',
+      'phone',
+      'phone number',
+      'mobile',
+      'telephone',
+      'primary phone number',
+    ],
+    example: '0500000000',
+  },
+  {
+    key: 'address',
+    label: 'العنوان',
+    aliases: ['عنوان الشارع', 'address', 'street address', 'billing address', 'address 1'],
+    example: 'الرياض، حي العليا',
+  },
+  {
+    key: 'paymentTermsDays',
+    label: 'مهلة السداد (أيام)',
+    aliases: ['مهلة السداد', 'مدة السداد', 'شروط الدفع', 'payment terms', 'payment terms days'],
+    example: '30',
+  },
+];
+
+export const IMPORT_TYPES: readonly ImportType[] = [
+  {
+    kind: 'accounts',
+    title: 'دليل الحسابات',
+    about: 'يضيف حساباتك تحت دليل الحسابات الموجود. الحساب الأب من الدليل أو من نفس الملف.',
+    permission: 'accounting.accounts.manage',
+    module: 'accounting',
+    maxRows: 5000,
+    href: '/accounting/accounts',
+    fields: [
+      {
+        key: 'code',
+        label: 'رمز الحساب',
+        required: true,
+        aliases: [
+          'الرمز',
+          'الكود',
+          'رقم الحساب',
+          'كود الحساب',
+          'code',
+          'account code',
+          'account number',
+        ],
+        example: '110201',
+      },
+      {
+        key: 'nameAr',
+        label: 'اسم الحساب بالعربية',
+        required: true,
+        aliases: ['اسم الحساب', 'الحساب', ...NAME_AR, 'account name', 'account'],
+        example: 'بنك الراجحي',
+      },
+      {
+        key: 'nameEn',
+        label: 'اسم الحساب بالإنجليزية',
+        aliases: [...NAME_EN, 'account name en'],
+        example: 'Al Rajhi Bank',
+      },
+      {
+        key: 'type',
+        label: 'النوع',
+        hint: 'أصول، التزامات، حقوق ملكية، إيرادات، أو مصروفات. لو فارغ يأخذ نوع الحساب الأب.',
+        aliases: ['نوع الحساب', 'التصنيف', 'type', 'account type'],
+        example: 'أصول',
+      },
+      {
+        key: 'parentCode',
+        label: 'رمز الحساب الأب',
+        aliases: [
+          'الحساب الاب',
+          'الحساب الرئيسي',
+          'رمز الحساب الرئيسي',
+          'رقم الحساب الرئيسي',
+          'كود الحساب الرئيسي',
+          'parent',
+          'parent code',
+          'parent account',
+          'parent account code',
+        ],
+        example: '11',
+      },
+      {
+        key: 'isGroup',
+        label: 'حساب تجميعي',
+        hint: 'نعم أو لا. الحساب الذي تحته حسابات في الملف يصبح تجميعيًا تلقائيًا.',
+        aliases: ['تجميعي', 'رئيسي', 'group', 'is group'],
+        example: 'لا',
+      },
+      {
+        key: 'currency',
+        label: 'العملة',
+        hint: 'لحساب بعملة واحدة فقط، مثل USD.',
+        aliases: ['عملة الحساب', 'currency'],
+        example: '',
+      },
+    ],
+  },
+  {
+    kind: 'customers',
+    title: 'العملاء',
+    about: 'يضيف العملاء ببياناتهم. الأرصدة لها ملف منفصل.',
+    permission: 'sales.customers.manage',
+    module: 'sales',
+    maxRows: 5000,
+    href: '/sales/customers',
+    fields: [
+      ...party('العميل', ['client', 'customer', 'contact']),
+      {
+        key: 'creditLimit',
+        label: 'الحد الائتماني',
+        aliases: ['حد الائتمان', 'credit limit'],
+        example: '10000',
+      },
+    ],
+  },
+  {
+    kind: 'suppliers',
+    title: 'الموردون',
+    about: 'يضيف الموردين ببياناتهم. الأرصدة لها ملف منفصل.',
+    permission: 'purchases.suppliers.manage',
+    module: 'purchases',
+    maxRows: 5000,
+    href: '/purchases/suppliers',
+    fields: party('المورد', ['supplier', 'vendor', 'contact']),
+  },
+  {
+    kind: 'items',
+    title: 'الأصناف',
+    about: 'يضيف الأصناف والخدمات بأسعارها. الكميات لها ملف منفصل.',
+    permission: 'inventory.items.manage',
+    module: 'inventory',
+    maxRows: 5000,
+    href: '/inventory/items',
+    fields: [
+      {
+        key: 'sku',
+        label: 'رمز الصنف',
+        required: true,
+        hint: 'حروف لاتينية وأرقام و . _ - بدون مسافات.',
+        aliases: [
+          'الرمز',
+          'الكود',
+          'كود الصنف',
+          'كود المنتج',
+          'رمز المنتج',
+          'رقم الصنف',
+          'الرقم التسلسلي',
+          'رمز التخزين',
+          'sku',
+          'code',
+          'item code',
+          'product code',
+          'serial number',
+        ],
+        example: 'A-001',
+      },
+      {
+        key: 'nameAr',
+        label: 'الاسم بالعربية',
+        required: true,
+        aliases: [
+          'اسم الصنف',
+          'اسم المنتج',
+          'الصنف',
+          'المنتج',
+          ...NAME_AR,
+          'product name',
+          'item name',
+        ],
+        example: 'قهوة عربية 250 جم',
+      },
+      {
+        key: 'nameEn',
+        label: 'الاسم بالإنجليزية',
+        aliases: [...NAME_EN, 'product name in english'],
+        example: 'Arabic coffee 250 g',
+      },
+      {
+        key: 'barcode',
+        label: 'الباركود',
+        aliases: ['باركود', 'barcode', 'gtin', 'ean', 'upc'],
+        example: '6280000000001',
+      },
+      {
+        key: 'baseUnit',
+        label: 'الوحدة',
+        hint: 'لو فارغة تصبح «قطعة».',
+        aliases: [
+          'وحدة القياس',
+          'الوحدة الاساسية',
+          'unit',
+          'unit of measure',
+          'unit of measurement',
+          'uom',
+        ],
+        example: 'قطعة',
+      },
+      {
+        key: 'isStocked',
+        label: 'مخزني',
+        hint: 'نعم أو لا، أو منتج وخدمة. لو فارغ يعتبر مخزنيًا.',
+        aliases: [
+          'نوع الصنف',
+          'نوع المنتج',
+          'النوع',
+          'تتبع المخزون',
+          'item type',
+          'product type',
+          'type',
+        ],
+        example: 'نعم',
+      },
+      {
+        key: 'tracking',
+        label: 'التتبع',
+        hint: 'بدون، تشغيلات، أو أرقام تسلسلية.',
+        aliases: ['نوع التتبع', 'tracking'],
+        example: 'بدون',
+      },
+      {
+        key: 'salePrice',
+        label: 'سعر البيع قبل الضريبة',
+        hint: 'لو أسعار ملفك شاملة الضريبة، احسبها قبل الضريبة أولًا.',
+        aliases: [
+          'سعر البيع',
+          'السعر',
+          'سعر الوحدة',
+          'selling price',
+          'sale price',
+          'price',
+          'unit price',
+        ],
+        example: '25.50',
+      },
+      {
+        key: 'taxCode',
+        label: 'رمز الضريبة',
+        hint: 'رمز ضريبة مسجل في البرنامج، أو نسبتها مثل 15%.',
+        aliases: ['الضريبة', 'نسبة الضريبة', 'tax', 'tax code', 'tax rate', 'vat'],
+        example: '',
+      },
+      {
+        key: 'reorderLevel',
+        label: 'حد الطلب',
+        aliases: [
+          'حد اعادة الطلب',
+          'الحد الادنى',
+          'reorder level',
+          'low stock threshold',
+          'minimum stock',
+        ],
+        example: '10',
+      },
+    ],
+  },
+  {
+    kind: 'assets',
+    title: 'الأصول الثابتة',
+    about:
+      'الأصول التي تملكها الشركة قبل البرنامج، بإهلاكها السابق. تُسجَّل في سجل الأصول بدون قيد، فأدخل رصيد حساب الأصل ومجمع الإهلاك من ملف الأرصدة الافتتاحية. أنشئ فئات الأصول أولًا.',
+    permission: 'fixed_assets.assets.manage',
+    module: 'fixed_assets',
+    maxRows: 5000,
+    dated: true,
+    href: '/assets',
+    fields: [
+      {
+        key: 'code',
+        label: 'رمز الأصل',
+        required: true,
+        aliases: [
+          'الرمز',
+          'الكود',
+          'كود الأصل',
+          'رقم الأصل',
+          'code',
+          'asset code',
+          'asset number',
+          'asset id',
+        ],
+        example: 'FA-001',
+      },
+      {
+        key: 'name',
+        label: 'اسم الأصل',
+        required: true,
+        aliases: ['الأصل', ...NAME_AR, 'asset name', 'asset'],
+        example: 'سيارة نقل',
+      },
+      {
+        key: 'category',
+        label: 'الفئة',
+        required: true,
+        hint: 'رمز الفئة أو اسمها كما في «فئات الأصول».',
+        aliases: ['فئة الأصل', 'التصنيف', 'نوع الأصل', 'category', 'asset category', 'asset type'],
+        example: 'CARS',
+      },
+      {
+        key: 'branch',
+        label: 'الفرع',
+        hint: 'رمز الفرع أو اسمه. لازم لو عندك أكثر من فرع.',
+        aliases: ['رمز الفرع', 'اسم الفرع', 'branch', 'branch code'],
+        example: '',
+      },
+      {
+        key: 'acquisitionDate',
+        label: 'تاريخ الاقتناء',
+        required: true,
+        aliases: ['تاريخ الشراء', 'تاريخ التملك', 'purchase date', 'acquisition date'],
+        example: '2024-01-15',
+      },
+      {
+        key: 'cost',
+        label: 'التكلفة',
+        required: true,
+        aliases: [
+          'تكلفة الأصل',
+          'سعر الشراء',
+          'قيمة الشراء',
+          'cost',
+          'purchase price',
+          'purchase value',
+          'acquisition cost',
+        ],
+        example: '60000',
+      },
+      {
+        key: 'openingAccumulated',
+        label: 'مجمع الإهلاك',
+        hint: 'الإهلاك حتى نهاية الشهر السابق للبدء. اكتب 0 لو الأصل لم يُهلك.',
+        aliases: ['الإهلاك المتراكم', 'مجمع الاستهلاك', 'accumulated depreciation'],
+        example: '35000',
+      },
+      {
+        key: 'salvageValue',
+        label: 'قيمة الخردة',
+        aliases: ['القيمة التخريدية', 'القيمة المتبقية', 'salvage value', 'residual value'],
+        example: '0',
+      },
+      {
+        key: 'usefulLifeYears',
+        label: 'العمر بالسنوات',
+        hint: 'لو لم تربط العمر بالسنوات أو بالأشهر يُستخدم عمر الفئة.',
+        aliases: ['العمر الإنتاجي بالسنوات', 'عدد سنوات الإهلاك', 'useful life years'],
+        example: '5',
+      },
+      {
+        key: 'usefulLifeMonths',
+        label: 'العمر بالأشهر',
+        aliases: ['العمر الإنتاجي بالأشهر', 'العمر بالشهور', 'useful life months'],
+        example: '',
+      },
+      {
+        key: 'openingMonths',
+        label: 'الأشهر المهلكة سابقًا',
+        hint: 'لو فارغ يُحسب من تاريخ الاقتناء.',
+        aliases: ['عدد الأشهر المهلكة', 'months depreciated'],
+        example: '',
+      },
+    ],
+  },
+  {
+    kind: 'opening-stock',
+    title: 'رصيد المخزون الافتتاحي',
+    about: 'كمية وتكلفة كل صنف في كل مستودع. يُحفظ كمسودات تراجعها ثم ترحّلها.',
+    permission: 'inventory.adjustments.create',
+    module: 'inventory',
+    maxRows: 2000,
+    opening: true,
+    href: '/inventory/adjustments',
+    fields: [
+      {
+        key: 'sku',
+        label: 'رمز الصنف',
+        required: true,
+        aliases: [
+          'الرمز',
+          'الكود',
+          'كود الصنف',
+          'كود المنتج',
+          'رمز المنتج',
+          'رقم الصنف',
+          'sku',
+          'code',
+          'item code',
+          'product code',
+        ],
+        example: 'A-001',
+      },
+      {
+        key: 'warehouseCode',
+        label: 'رمز المستودع',
+        hint: 'لازم لو عندك أكثر من مستودع.',
+        aliases: [
+          'المستودع',
+          'المخزن',
+          'كود المستودع',
+          'كود المخزن',
+          'warehouse',
+          'warehouse code',
+          'store',
+        ],
+        example: 'MAIN',
+      },
+      {
+        key: 'qty',
+        label: 'الكمية',
+        required: true,
+        aliases: [
+          'الرصيد',
+          'الكمية المتاحة',
+          'كمية',
+          'المخزون',
+          'quantity',
+          'qty',
+          'stock',
+          'on hand',
+          'stock balance',
+        ],
+        example: '100',
+      },
+      {
+        key: 'unitCost',
+        label: 'تكلفة الوحدة',
+        required: true,
+        aliases: [
+          'التكلفة',
+          'سعر التكلفة',
+          'سعر الشراء',
+          'متوسط التكلفة',
+          'cost',
+          'unit cost',
+          'average cost',
+          'purchase price',
+          'buying price',
+        ],
+        example: '18.75',
+      },
+      {
+        key: 'lotCode',
+        label: 'التشغيلة / الرقم التسلسلي',
+        hint: 'للأصناف المتتبعة فقط.',
+        aliases: [
+          'التشغيلة',
+          'رقم التشغيلة',
+          'الدفعة',
+          'رقم الدفعة',
+          'الرقم التسلسلي',
+          'lot',
+          'batch',
+          'batch number',
+          'serial number',
+        ],
+        example: '',
+      },
+      {
+        key: 'expiryDate',
+        label: 'تاريخ الانتهاء',
+        aliases: ['تاريخ الصلاحية', 'الصلاحية', 'expiry', 'expiry date', 'expiration date'],
+        example: '',
+      },
+    ],
+  },
+  {
+    kind: 'opening-balances',
+    title: 'الأرصدة الافتتاحية',
+    about: 'أرصدة الحسابات والعملاء والموردين في قيد افتتاحي واحد. يُحفظ كمسودة تراجعها ثم ترحّلها.',
+    permission: 'accounting.journal.create',
+    module: 'accounting',
+    maxRows: 2000,
+    opening: true,
+    href: '/accounting/journal',
+    fields: [
+      {
+        key: 'accountCode',
+        label: 'رمز الحساب',
+        required: true,
+        aliases: [
+          'الرمز',
+          'الكود',
+          'رقم الحساب',
+          'كود الحساب',
+          'code',
+          'account code',
+          'account number',
+        ],
+        example: '1101',
+      },
+      {
+        key: 'debit',
+        label: 'مدين',
+        required: true,
+        aliases: ['المدين', 'رصيد مدين', 'الرصيد المدين', 'debit', 'dr', 'debit balance'],
+        example: '5000',
+      },
+      {
+        key: 'credit',
+        label: 'دائن',
+        required: true,
+        aliases: ['الدائن', 'رصيد دائن', 'الرصيد الدائن', 'credit', 'cr', 'credit balance'],
+        example: '',
+      },
+      {
+        key: 'partyCode',
+        label: 'رمز العميل / المورد',
+        hint: 'لازم لحسابات العملاء والموردين: سطر لكل عميل أو مورد.',
+        aliases: [
+          'العميل',
+          'المورد',
+          'رمز العميل',
+          'رمز المورد',
+          'كود العميل',
+          'كود المورد',
+          'customer code',
+          'supplier code',
+          'party code',
+        ],
+        example: '',
+      },
+      {
+        key: 'description',
+        label: 'البيان',
+        aliases: ['الوصف', 'ملاحظات', 'description', 'memo', 'notes'],
+        example: 'رصيد أول المدة',
+      },
+    ],
+  },
+];
+
+/** Field key to column index. */
+export type Mapping = Record<string, number>;
+
+/** Headings compared without case, Arabic spelling variants, brackets or punctuation. */
+export function headingKey(text: string): string {
+  return normalize(
+    text
+      .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
+      .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
+      .replace(/[*:_./\\|-]+/g, ' '),
+  );
+}
+
+export function autoMap(type: ImportType, headings: string[]): Mapping {
+  const keys = headings.map(headingKey);
+  const used = new Set<number>();
+  const map: Mapping = {};
+  const take = (field: ImportField, name: string) => {
+    const at = keys.findIndex((k, i) => k !== '' && k === headingKey(name) && !used.has(i));
+    if (at < 0 || field.key in map) return;
+    map[field.key] = at;
+    used.add(at);
+  };
+  // Every field's own label first, so another field's alias cannot take its column.
+  for (const f of type.fields) take(f, f.label);
+  for (const f of type.fields) for (const a of f.aliases) take(f, a);
+  return map;
+}
+
+/** Exports often start with a title. The heading row is the one that names the most fields. */
+export function findHeader(type: ImportType, rows: SheetRow[]): number {
+  let best = 0;
+  let score = 0;
+  rows.slice(0, 15).forEach((r, i) => {
+    const found = Object.keys(autoMap(type, r.cells)).length;
+    if (found > score) {
+      best = i;
+      score = found;
+    }
+  });
+  return best;
+}
+
+export interface MappedRow {
+  row: number;
+  values: Record<string, string>;
+}
+
+/** The mapped cells of every row under the heading; rows with nothing mapped are left out. */
+export function mapRows(rows: SheetRow[], header: number, mapping: Mapping): MappedRow[] {
+  const out: MappedRow[] = [];
+  for (const r of rows.slice(header + 1)) {
+    const values: Record<string, string> = {};
+    for (const [key, at] of Object.entries(mapping)) {
+      const v = r.cells[at] ?? '';
+      // The longest field the server takes is 500 characters: a longer one is still refused there.
+      if (v.trim() !== '') values[key] = v.slice(0, 1000);
+    }
+    if (Object.keys(values).length > 0) out.push({ row: r.n, values });
+  }
+  return out;
+}
+
+/** The template a user downloads: headings, and one sample row to replace. */
+export function templateRows(type: ImportType): string[][] {
+  return [type.fields.map((f) => f.label), type.fields.map((f) => f.example)];
+}
+
+// A mapping corrected by hand is remembered on this device for the next file with the same headings.
+// Only headings and field names are kept, never the file's data.
+const storeKey = (type: ImportType, headings: string[]) =>
+  `trova.import.${type.kind}.${headings.map(headingKey).join('|')}`.slice(0, 2000);
+
+export function savedMapping(type: ImportType, headings: string[]): Mapping | null {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(storeKey(type, headings)) ?? 'null');
+    if (!raw || typeof raw !== 'object') return null;
+    const known = new Set(type.fields.map((f) => f.key));
+    return Object.fromEntries(
+      Object.entries(raw).filter(
+        ([k, v]) => known.has(k) && Number.isInteger(v) && v >= 0 && v < headings.length,
+      ),
+    );
+  } catch {
+    return null;
+  }
+}
+
+export function saveMapping(type: ImportType, headings: string[], mapping: Mapping): void {
+  try {
+    localStorage.setItem(storeKey(type, headings), JSON.stringify(mapping));
+  } catch {
+    // Private mode or a full store: the mapping is simply not remembered.
+  }
+}

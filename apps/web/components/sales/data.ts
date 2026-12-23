@@ -1,0 +1,217 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { api } from '../../lib/api';
+import { useSession } from '../../lib/session';
+import type { EInvoice, EtaInvoice } from '../e-invoicing/data';
+import type { ProjectRef } from '../projects/data';
+import { salesMessage } from './common';
+
+export interface Customer {
+  id: string;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  vatNumber: string | null;
+  email: string | null;
+  phone: string | null;
+  address: string | null;
+  // Missing on a server that has not been redeployed yet.
+  street?: string | null;
+  buildingNo?: string | null;
+  district?: string | null;
+  city?: string | null;
+  postalCode?: string | null;
+  countryCode?: string | null;
+  idScheme?: string | null;
+  idNumber?: string | null;
+  paymentTermsDays: number;
+  creditLimit: string | null;
+  /** Missing on a server that has not been redeployed yet. */
+  priceListId?: string | null;
+  isActive: boolean;
+}
+
+export interface PriceList {
+  id: string;
+  name: string;
+  isActive: boolean;
+  itemCount: number;
+}
+
+export interface PriceListRow {
+  itemId: string;
+  sku: string;
+  nameAr: string;
+  salePrice: string | null;
+  unitPrice: string;
+}
+
+export interface TaxCode {
+  id: string;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  rate: string;
+  category: 'S' | 'Z' | 'E' | 'O';
+  exemptionCode?: string | null;
+  isActive: boolean;
+}
+
+export interface Item {
+  id: string;
+  sku: string;
+  nameAr: string;
+  baseUnit: string;
+  tracking: 'none' | 'batch' | 'serial';
+  salePrice: string | number | null;
+  isStocked?: boolean;
+  saleTaxCodeId: string | null;
+  isActive: boolean;
+}
+
+export interface Warehouse {
+  id: string;
+  branchId: string;
+  code: string;
+  nameAr: string;
+  isActive: boolean;
+}
+
+export interface DocLine {
+  lineNo: number;
+  itemId: string;
+  description: string | null;
+  qty: string;
+  unitPrice: string;
+  discount: string;
+  taxCodeId: string;
+  taxRate: string;
+  net: string;
+  tax: string;
+  lotCode: string | null;
+}
+
+export interface Invoice {
+  id: string;
+  number: string | null;
+  status: 'draft' | 'pending_approval' | 'posted' | 'rejected';
+  date: string;
+  dueDate: string;
+  warehouseId: string;
+  customerId: string;
+  memo: string | null;
+  netTotal: string;
+  taxTotal: string;
+  total: string;
+  lines: DocLine[];
+  eInvoice?: EInvoice | EtaInvoice | null;
+  /** Missing on a server that has not been redeployed yet. */
+  projectId?: string | null;
+  project?: ProjectRef | null;
+  /** Set on a debit note. All four are missing on a server not redeployed yet. */
+  correctsInvoiceId?: string | null;
+  correctsNumber?: string | null;
+  correctionReason?: string | null;
+  debitNotes?: { id: string; number: string | null; status: string; total: string }[];
+}
+
+export interface Order extends Omit<Invoice, 'status' | 'dueDate'> {
+  status: 'draft' | 'pending_approval' | 'confirmed' | 'rejected' | 'cancelled' | 'converted';
+  validUntil: string | null;
+  sourceId: string | null;
+  invoiceId: string | null;
+  /** Missing on a server that has not been redeployed yet. */
+  leadId?: string | null;
+}
+
+export interface ListRow {
+  id: string;
+  number: string | null;
+  status: string;
+  date: string;
+  dueDate?: string;
+  customerId: string;
+  invoiceId?: string;
+  total: string;
+}
+
+export interface CreditNote {
+  id: string;
+  number: string | null;
+  status: 'draft' | 'pending_approval' | 'posted' | 'rejected';
+  date: string;
+  invoiceId: string;
+  customerId: string;
+  reason: string;
+  netTotal: string;
+  taxTotal: string;
+  total: string;
+  lines: { lineNo: number; invoiceLineNo: number; qty: string; net: string; tax: string }[];
+  eInvoice?: EInvoice | EtaInvoice | null;
+}
+
+export interface ReceiptRow {
+  id: string;
+  number: string;
+  date: string;
+  customerId: string;
+  amount: string;
+}
+
+export interface Receipt extends ReceiptRow {
+  branchId: string;
+  accountId: string;
+  reference: string | null;
+  memo: string | null;
+  allocations: { invoiceId: string; amount: string }[];
+  reversal: { date: string; reason: string } | null;
+}
+
+export interface OpenInvoice {
+  id: string;
+  number: string;
+  date: string;
+  dueDate: string;
+  total: string;
+  open: string;
+}
+
+export const CUSTOMERS = '/v1/sales/customers';
+export const ITEMS = '/v1/inventory/items';
+export const PRICE_LISTS = '/v1/sales/price-lists';
+
+/**
+ * A server list that only has a search and a 200-row limit: rows found by any search are
+ * kept, so a picked row does not disappear when the user searches again.
+ */
+export function useSearchList<T extends { id: string }>(path: string) {
+  const { access } = useSession();
+  const [rows, setRows] = useState<Map<string, T>>(new Map());
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const search = useCallback(
+    async (q: string) => {
+      const p = new URLSearchParams({ limit: '200' });
+      if (q.trim()) p.set('q', q.trim());
+      try {
+        const list = await api<T[]>(`${path}?${p}`);
+        setRows((m) => new Map([...m, ...list.map((r) => [r.id, r] as const)]));
+        setError(null);
+      } catch (err) {
+        setError(salesMessage(err));
+      } finally {
+        setReady(true);
+      }
+    },
+    [path],
+  );
+  useEffect(() => {
+    setRows(new Map());
+    void search('');
+  }, [search, access.companyId]);
+  return { rows: [...rows.values()], byId: rows, ready, error, search };
+}
+
+export const customerLabel = (c: Customer | undefined) => (c ? `${c.code} ${c.nameAr}` : '—');
+export const itemLabel = (i: Item | undefined) => (i ? `${i.sku} ${i.nameAr}` : '—');

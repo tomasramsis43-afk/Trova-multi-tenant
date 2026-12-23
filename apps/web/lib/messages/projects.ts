@@ -1,0 +1,22 @@
+/** Error codes of the projects API, in the words the user reads. */
+export const PROJECTS_ERRORS: Record<string, string> = {
+  PROJECT_NOT_FOUND: 'المشروع غير موجود أو حُذف.',
+  TASK_NOT_FOUND: 'المهمة غير موجودة في هذا المشروع أو حُذفت.',
+  MILESTONE_NOT_FOUND: 'المرحلة غير موجودة أو حُذفت. حدّث الصفحة.',
+  TIME_NOT_FOUND: 'تسجيل الوقت غير موجود أو حُذف.',
+  PERSON_NOT_FOUND: 'الشخص المختار ليس مستخدمًا نشطًا في الشركة.',
+  CUSTOMER_NOT_FOUND: 'العميل غير موجود أو موقوف.',
+  PROJECT_DATES_INVALID: 'تاريخ التسليم قبل تاريخ البداية.',
+  PROJECT_CODE_TAKEN: 'الرمز مستخدم في مشروع أو مركز تكلفة آخر.',
+  ORDER_NOT_CONFIRMED: 'أمر البيع ليس مؤكدًا، فلا يُنشأ منه مشروع.',
+  ORDER_HAS_PROJECT: 'لأمر البيع مشروع بالفعل. حدّث الصفحة.',
+  PROJECT_HAS_DOCUMENTS: 'للمشروع مستندات مبيعات، فلا يمكن تغيير عميله.',
+  PROJECT_IN_USE: 'المشروع مستخدم في مستندات أو قيود أو ساعات عمل، فلا يُحذف. ألغِه بدلًا من ذلك.',
+  TASK_HAS_TIME: 'على المهمة ساعات مسجلة، فلا تُحذف.',
+  TIME_OVER_DAY: 'مجموع ساعات الشخص في هذا اليوم يتجاوز 24 ساعة.',
+  TIME_IN_FUTURE: 'لا يُسجَّل وقت بتاريخ بعد الغد.',
+  PROJECT_CLOSED: 'المشروع منتهٍ أو ملغى. أعده إلى الجاري أولًا.',
+  PROJECT_CUSTOMER_MISMATCH: 'المشروع لعميل آخر. اختر عميل المشروع أو مشروعًا غيره.',
+  PROJECT_NOT_FOR_OPENING: 'الرصيد الافتتاحي لا يُحمَّل على مشروع.',
+  PROJECT_NEEDS_EXPENSE_ACCOUNT: 'مع اختيار مشروع يجب أن يكون الحساب المقابل مصروفًا أو إيرادًا.',
+};

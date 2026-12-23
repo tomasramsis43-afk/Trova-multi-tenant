@@ -1,0 +1,764 @@
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { captureException } from '@sentry/nestjs';
+import { createHash, createPublicKey, randomUUID, verify, type KeyObject } from 'node:crypto';
+import { z } from 'zod';
+import type { Prisma, TenantTx } from '@trova/db';
+import { add, compare, isZero, mul, roundToCurrency, sub } from '@trova/money';
+import { JournalService } from '../accounting/journal.service.js';
+import { writeAudit } from '../common/audit.js';
+import { isTransientDbError } from '../common/db-errors.js';
+import { PrismaService } from '../database/prisma.service.js';
+import { SettlementService } from '../restaurant/settlement.service.js';
+import { CreditNoteService } from '../sales/credit-note.service.js';
+import { controlAccount } from '../sales/posting.js';
+import { ReceiptService } from '../sales/receipt.service.js';
+import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
+
+export interface Ctx {
+  tenantId: string;
+  userId: string;
+}
+
+const amount = z.string().regex(/^\d{1,12}(\.\d{1,6})?$/);
+
+const qty = z.string().regex(/^\d{1,12}(\.\d{1,4})?$/);
+const MAX_LINES = 200;
+
+/** Every document the device signs. prevHash chains each to the one before ('' for the first). */
+const signedHeader = {
+  deviceId: z.string().uuid(),
+  shiftId: z.string().uuid(),
+  clientTxnId: z.string().uuid(),
+  seq: z.number().int().min(1),
+  prevHash: z.string().regex(/^([0-9a-f]{64})?$/),
+  soldAt: z.iso.datetime(),
+  total: amount,
+};
+const salePayload = z.strictObject({
+  ...signedHeader,
+  lines: z
+    .array(
+      z.strictObject({
+        itemId: z.string().uuid(),
+        qty,
+        unitPrice: amount,
+        discount: amount.optional(),
+        taxCodeId: z.string().uuid(),
+        /** Batch or serial number, on tracked items. */
+        lotCode: z.string().trim().min(1).max(80).optional(),
+      }),
+    )
+    .min(1)
+    .max(MAX_LINES),
+  /** What was paid by other means than cash. The rest of the total is cash in the drawer. */
+  payments: z
+    .array(z.strictObject({ methodId: z.string().uuid(), amount }))
+    .min(1)
+    .max(10)
+    .optional(),
+  /** The restaurant order this sale pays for, and how much of each of its lines. */
+  order: z
+    .strictObject({
+      id: z.string().uuid(),
+      lines: z
+        .array(z.strictObject({ id: z.string().uuid(), qty: z.number().int().min(1) }))
+        .min(1)
+        .max(MAX_LINES),
+    })
+    .optional(),
+});
+const SalePayload = salePayload.refine((p) => compare(paidOtherwise(p), p.total) <= 0);
+type SalePayload = z.infer<typeof salePayload>;
+
+/** Goods taken back from an earlier sale; total is the money handed back. */
+const ReturnPayload = z.strictObject({
+  kind: z.literal('return'),
+  ...signedHeader,
+  originalTxnId: z.string().uuid(),
+  reason: z.string().trim().min(1).max(200),
+  /** The method the whole amount went back through; cash when absent. */
+  methodId: z.string().uuid().optional(),
+  /** lineNo counts the original sale's lines from 1. */
+  lines: z
+    .array(z.strictObject({ lineNo: z.number().int().min(1), qty }))
+    .min(1)
+    .max(MAX_LINES),
+});
+type ReturnPayload = z.infer<typeof ReturnPayload>;
+
+const Payload = z.union([SalePayload, ReturnPayload]);
+type Payload = z.infer<typeof Payload>;
+
+/** The part of a sale's total that was not cash. */
+function paidOtherwise(p: Pick<SalePayload, 'payments'>): string {
+  return add('0', ...(p.payments ?? []).map((x) => x.amount));
+}
+
+type PosDevice = Prisma.PosDeviceGetPayload<object>;
+
+const isReturn = (p: Payload): p is ReturnPayload => 'kind' in p;
+
+export interface SignedSale {
+  payload: string;
+  signature: string;
+}
+
+export type SaleResult =
+  | { status: 'posted' | 'failed'; seq: number; id: string; errorCode?: string }
+  | { status: 'rejected'; errorCode: string };
+
+export type DifferenceResult = { status: 'posted' } | { status: 'failed'; errorCode: string };
+
+export interface SellableLot {
+  code: string;
+  qty: string;
+  expiryDate: string | null;
+}
+
+/** Asked for by mistake: reported to the caller, not recorded on the shift. */
+const NOTHING_TO_POST = new Set(['SHIFT_NOT_FOUND', 'SHIFT_NOT_CLOSED', 'NO_CASH_DIFFERENCE']);
+
+/** Offline sales older than this when they arrive are marked late (ZATCA simplified window). */
+const LATE_MS = 24 * 60 * 60 * 1000;
+
+/** A long sale on a busy database: far above the 5 second default, which would fail it for good. */
+const POST_TX = { timeout: 60_000, maxWait: 10_000 };
+/** How often a posting that met a database conflict is tried before the device must come back. */
+const POST_ATTEMPTS = 3;
+/** A cashier's own discount limit, as a share of the line. Above it the sale is flagged. */
+const DISCOUNT_LIMIT = '0.1';
+
+const REVOKED = 'DEVICE_REVOKED';
+
+export function parsePublicKey(spki: string): KeyObject {
+  try {
+    const key = createPublicKey({ key: Buffer.from(spki, 'base64'), format: 'der', type: 'spki' });
+    if (key.asymmetricKeyDetails?.namedCurve === 'prime256v1') return key;
+  } catch {
+    // fall through to the one error below
+  }
+  throw new BadRequestException({ code: 'PUBLIC_KEY_INVALID' });
+}
+
+/**
+ * Point of sale (docs/POS_OFFLINE.md). A sale is first stored exactly as signed, then posted as
+ * an ordinary invoice and its receipts; a return as a credit note and money paid out. The money has
+ * already changed hands, so what cannot post is kept as failed for review, never dropped. Only a
+ * broken signature or chain is refused, and what was refused is kept too.
+ */
+@Injectable()
+export class PosService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly invoices: SalesInvoiceService,
+    private readonly receipts: ReceiptService,
+    private readonly notes: CreditNoteService,
+    private readonly journal: JournalService,
+    private readonly restaurant: SettlementService,
+  ) {}
+
+  /** Sales are taken in order; the first refused one stops the batch so the chain holds. */
+  async sync(ctx: Ctx, deviceId: string, sales: SignedSale[]): Promise<SaleResult[]> {
+    const results: SaleResult[] = [];
+    for (const sale of sales) {
+      const stored = await this.prisma.forContext(ctx, (tx) => this.store(tx, ctx, deviceId, sale));
+      if ('errorCode' in stored) {
+        await this.prisma.forContext(ctx, async (tx) => {
+          await this.keepRefused(tx, ctx, deviceId, sale, stored.errorCode);
+          await this.audit(tx, ctx, 'sale_rejected', deviceId, { code: stored.errorCode });
+        });
+        results.push({ status: 'rejected', errorCode: stored.errorCode });
+        break;
+      }
+      results.push(stored.held ?? (await this.process(ctx, stored.id)));
+    }
+    return results;
+  }
+
+  /**
+   * Post a stored sale. Safe to call again: a posted sale is returned as it is.
+   * A sale that cannot post is marked failed so the ones behind it go on. Only a passing
+   * database problem is thrown: the sale stays pending and the device sends it again.
+   */
+  async process(ctx: Ctx, id: string): Promise<SaleResult> {
+    let errorCode = 'POST_FAILED';
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.prisma.forContext(ctx, (tx) => this.post(tx, ctx, id), POST_TX);
+      } catch (err) {
+        if (err instanceof HttpException) {
+          errorCode = (err.getResponse() as { code?: string }).code ?? errorCode;
+          if (errorCode === 'SALE_NOT_FOUND') throw err;
+          break;
+        }
+        if (!isTransientDbError(err)) {
+          captureException(err);
+          break;
+        }
+        if (attempt === POST_ATTEMPTS) throw err;
+        await new Promise((r) => setTimeout(r, attempt * 100));
+      }
+    }
+    return this.prisma.forContext(ctx, async (tx) => {
+      // Not when another request posted it in the meantime.
+      await tx.posSale.updateMany({
+        where: { id, status: { not: 'posted' } },
+        data: { status: 'failed', errorCode },
+      });
+      const row = await tx.posSale.findUniqueOrThrow({
+        where: { id },
+        select: { seq: true, status: true },
+      });
+      if (row.status === 'posted') return { status: 'posted', seq: row.seq, id };
+      return { status: 'failed', seq: row.seq, id, errorCode };
+    });
+  }
+
+  /**
+   * A till that stopped on a refused sale hands over what it could not send, before it is
+   * registered again. Nothing here is checked or posted: it is kept for a manager to record.
+   */
+  async keepUnsent(ctx: Ctx, deviceId: string, sales: SignedSale[]): Promise<{ kept: number }> {
+    return this.prisma.forContext(ctx, async (tx) => {
+      const device = await tx.posDevice.findUnique({
+        where: { id: deviceId },
+        select: { id: true },
+      });
+      if (!device) throw new NotFoundException({ code: 'DEVICE_NOT_FOUND' });
+      let kept = 0;
+      for (const sale of sales) {
+        const hash = createHash('sha256').update(sale.payload).digest('hex');
+        // Its answer may have been lost on the way back: it is on the books already.
+        if (await tx.posSale.findFirst({ where: { hash }, select: { id: true } })) continue;
+        // The one that stopped the till is kept already, under the reason it was refused for.
+        const refused = createHash('sha256')
+          .update(`${sale.signature}\n${sale.payload}`)
+          .digest('hex');
+        const seen = await tx.posRefusedSale.findFirst({
+          where: { deviceId, hash: refused },
+          select: { id: true },
+        });
+        if (seen) continue;
+        await this.keepRefused(tx, ctx, deviceId, sale, 'DEVICE_RETIRED');
+        kept++;
+      }
+      await this.audit(tx, ctx, 'device_unsent_kept', deviceId, { count: kept });
+      return { kept };
+    });
+  }
+
+  /** The same sale refused for the same reason is kept once, however often it is sent. */
+  private async keepRefused(
+    tx: TenantTx,
+    ctx: Ctx,
+    deviceId: string,
+    sale: SignedSale,
+    errorCode: string,
+  ): Promise<void> {
+    const hash = createHash('sha256').update(`${sale.signature}\n${sale.payload}`).digest('hex');
+    await tx.posRefusedSale.createMany({
+      data: { tenantId: ctx.tenantId, deviceId, ...sale, hash, errorCode, syncedBy: ctx.userId },
+      skipDuplicates: true,
+    });
+  }
+
+  /** What to look at later. The customer has left with the goods, so none of it refuses the sale. */
+  private async flags(tx: TenantTx, ctx: Ctx, lines: SalePayload['lines']): Promise<string[]> {
+    const tenant = await tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+      select: { baseCurrency: true },
+    });
+    const items = await tx.item.findMany({
+      where: { id: { in: lines.map((l) => l.itemId) } },
+      select: { id: true, salePrice: true },
+    });
+    const prices = new Map(items.map((i) => [i.id, i.salePrice?.toFixed()]));
+    const flags: string[] = [];
+    if (
+      lines.some((l) => {
+        const price = prices.get(l.itemId);
+        return price === undefined || compare(price, l.unitPrice) !== 0;
+      })
+    ) {
+      flags.push('PRICE_DIFFERS');
+    }
+    if (
+      lines.some((l) => {
+        // Rounded as the device rounds it, so exactly 10% is never flagged for a fraction.
+        const limit = mul(mul(l.qty, l.unitPrice), DISCOUNT_LIMIT);
+        return compare(l.discount ?? '0', roundToCurrency(limit, tenant.baseCurrency)) > 0;
+      })
+    ) {
+      flags.push('DISCOUNT_HIGH');
+    }
+    return flags;
+  }
+
+  /**
+   * Keep a sale as signed. A revoked device's sales are kept as well, if made before that, but
+   * `held` for a manager to post: the device may have been stolen and its clock turned back.
+   */
+  private async store(
+    tx: TenantTx,
+    ctx: Ctx,
+    deviceId: string,
+    sale: SignedSale,
+  ): Promise<{ id: string; held?: SaleResult } | { errorCode: string }> {
+    await tx.$executeRaw`SELECT 1 FROM pos_devices WHERE id = ${deviceId}::uuid FOR UPDATE`;
+    const device = await tx.posDevice.findUnique({ where: { id: deviceId } });
+    if (!device) throw new NotFoundException({ code: 'DEVICE_NOT_FOUND' });
+
+    const signed = verify(
+      'sha256',
+      Buffer.from(sale.payload),
+      { key: parsePublicKey(device.publicKey), dsaEncoding: 'ieee-p1363' },
+      Buffer.from(sale.signature, 'base64'),
+    );
+    if (!signed) return { errorCode: 'BAD_SIGNATURE' };
+    let parsed: Payload;
+    try {
+      parsed = Payload.parse(JSON.parse(sale.payload));
+    } catch {
+      return { errorCode: 'BAD_PAYLOAD' };
+    }
+    if (parsed.deviceId !== deviceId) return { errorCode: 'WRONG_DEVICE' };
+
+    const hash = createHash('sha256').update(sale.payload).digest('hex');
+    const known = await tx.posSale.findFirst({
+      where: { clientTxnId: parsed.clientTxnId },
+      select: { id: true, hash: true, seq: true, status: true, errorCode: true },
+    });
+    if (known) {
+      if (known.hash !== hash) return { errorCode: 'TXN_REUSED' };
+      if (device.isActive || known.status === 'posted') return { id: known.id };
+      if (known.status === 'pending') {
+        await tx.posSale.update({
+          where: { id: known.id },
+          data: { status: 'review', errorCode: REVOKED },
+          select: { id: true },
+        });
+      }
+      return this.held(known.id, known.seq, known.errorCode ?? REVOKED);
+    }
+
+    const last = await tx.posSale.findFirst({
+      where: { deviceId },
+      orderBy: { seq: 'desc' },
+      select: { seq: true, hash: true },
+    });
+    if (parsed.seq !== (last?.seq ?? 0) + 1 || parsed.prevHash !== (last?.hash ?? '')) {
+      return { errorCode: 'CHAIN_BROKEN' };
+    }
+    const block = await tx.posNumberBlock.findFirst({
+      where: { deviceId, rangeStart: { lte: parsed.seq }, rangeEnd: { gte: parsed.seq } },
+      select: { id: true },
+    });
+    if (!block) return { errorCode: 'NUMBER_NOT_RESERVED' };
+    const shift = await tx.posShift.findFirst({
+      where: { id: parsed.shiftId, deviceId },
+      select: { id: true },
+    });
+
+    const soldAt = new Date(parsed.soldAt);
+    if (device.revokedAt && soldAt > device.revokedAt) return { errorCode: REVOKED };
+    const original = isReturn(parsed) ? await this.original(tx, parsed.originalTxnId) : null;
+    // Only here, where the sale is new: sending it again must not pay the order again.
+    const flags = isReturn(parsed)
+      ? []
+      : [
+          ...(await this.flags(tx, ctx, parsed.lines)),
+          ...(parsed.order
+            ? await this.restaurant.settle(tx, parsed.order, {
+                branchId: device.branchId,
+                lines: parsed.lines,
+              })
+            : []),
+        ];
+    const created = await tx.posSale.create({
+      data: {
+        tenantId: ctx.tenantId,
+        deviceId,
+        shiftId: shift?.id ?? null,
+        clientTxnId: parsed.clientTxnId,
+        seq: parsed.seq,
+        soldAt,
+        total: parsed.total,
+        nonCash: isReturn(parsed) ? (parsed.methodId ? parsed.total : '0') : paidOtherwise(parsed),
+        kind: isReturn(parsed) ? 'return' : 'sale',
+        originalSaleId: original?.id ?? null,
+        payload: sale.payload,
+        hash,
+        signature: sale.signature,
+        status: device.isActive ? 'pending' : 'review',
+        errorCode: device.isActive ? null : REVOKED,
+        late: Date.now() - soldAt.getTime() > LATE_MS,
+        flags,
+        syncedBy: ctx.userId,
+      },
+      select: { id: true },
+    });
+    return device.isActive ? created : this.held(created.id, parsed.seq, REVOKED);
+  }
+
+  /** Reported to the device as failed: it is received, and only a manager can take it further. */
+  private held(id: string, seq: number, errorCode: string): { id: string; held: SaleResult } {
+    return { id, held: { status: 'failed', seq, id, errorCode } };
+  }
+
+  private async post(tx: TenantTx, ctx: Ctx, id: string): Promise<SaleResult> {
+    await tx.$executeRaw`SELECT 1 FROM pos_sales WHERE id = ${id}::uuid FOR UPDATE`;
+    const sale = await tx.posSale.findUnique({ where: { id } });
+    if (!sale) throw new NotFoundException({ code: 'SALE_NOT_FOUND' });
+    if (sale.status === 'posted') return { status: 'posted', seq: sale.seq, id };
+    if (!sale.shiftId) throw new ConflictException({ code: 'SHIFT_NOT_FOUND' });
+
+    const p = Payload.parse(JSON.parse(sale.payload));
+    const device = await tx.posDevice.findUniqueOrThrow({ where: { id: sale.deviceId } });
+    const date = await this.companyDay(tx, ctx, sale.soldAt);
+
+    const data = isReturn(p)
+      ? await this.postReturn(tx, ctx, id, device, p, date)
+      : { invoiceId: await this.postSale(tx, ctx, device, p, date) };
+    await tx.posSale.update({
+      where: { id },
+      data: { ...data, status: 'posted', errorCode: null },
+      select: { id: true },
+    });
+    return { status: 'posted', seq: sale.seq, id };
+  }
+
+  /** The company's calendar day at that moment, not the server's. */
+  private async companyDay(tx: TenantTx, ctx: Ctx, at: Date): Promise<Date> {
+    const tenant = await tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+      select: { timezone: true },
+    });
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: tenant.timezone }).format(at);
+    return new Date(`${day}T00:00:00.000Z`);
+  }
+
+  /** Where a method's money lands. A method switched off since the sale still counts. */
+  private async methodAccount(tx: TenantTx, id: string): Promise<string> {
+    const method = await tx.posPaymentMethod.findUnique({
+      where: { id },
+      select: { accountId: true },
+    });
+    if (!method) throw new ConflictException({ code: 'PAYMENT_METHOD_NOT_FOUND' });
+    return method.accountId;
+  }
+
+  /** Returns the invoice it became. */
+  private async postSale(
+    tx: TenantTx,
+    ctx: Ctx,
+    device: PosDevice,
+    p: SalePayload,
+    date: Date,
+  ): Promise<string> {
+    const invoice = await this.invoices.createDraft(tx, ctx, {
+      customerId: device.customerId,
+      warehouseId: device.warehouseId,
+      date,
+      memo: `POS ${device.code}-${p.seq}`,
+      lines: p.lines,
+    });
+    const built = await tx.salesInvoice.findUniqueOrThrow({
+      where: { id: invoice.id },
+      select: { total: true },
+    });
+    // The money taken is what the device printed; the server must agree with it.
+    if (compare(built.total.toFixed(), p.total) !== 0) {
+      throw new ConflictException({ code: 'TOTAL_MISMATCH' });
+    }
+    await this.invoices.post(tx, ctx, invoice.id, { allowNegativeStock: true, till: true });
+    const parts = [];
+    for (const paid of p.payments ?? []) {
+      // The stored sale is locked and posts once, so these receipts need no key of their own.
+      parts.push({
+        requestId: randomUUID(),
+        accountId: await this.methodAccount(tx, paid.methodId),
+        amount: paid.amount,
+      });
+    }
+    const cash = sub(p.total, paidOtherwise(p));
+    if (!isZero(cash)) {
+      parts.push({ requestId: p.clientTxnId, accountId: device.cashAccountId, amount: cash });
+    }
+    for (const part of parts) {
+      await this.receipts.create(tx, ctx, {
+        ...part,
+        customerId: device.customerId,
+        branchId: device.branchId,
+        date,
+        reference: `POS ${device.code}-${p.seq}`,
+        allocations: [{ invoiceId: invoice.id, amount: part.amount }],
+      });
+    }
+    return invoice.id;
+  }
+
+  private original(tx: TenantTx, clientTxnId: string) {
+    return tx.posSale.findFirst({
+      where: { clientTxnId, kind: 'sale' },
+      select: { id: true, invoiceId: true },
+    });
+  }
+
+  /**
+   * A credit note against the original invoice, then the money paid out of the drawer or the
+   * method's account. Like a sale it skips the approval policies: the customer already has it.
+   */
+  private async postReturn(
+    tx: TenantTx,
+    ctx: Ctx,
+    id: string,
+    device: PosDevice,
+    p: ReturnPayload,
+    date: Date,
+  ) {
+    const original = await this.original(tx, p.originalTxnId);
+    if (!original) throw new ConflictException({ code: 'ORIGINAL_NOT_FOUND' });
+    if (!original.invoiceId) throw new ConflictException({ code: 'ORIGINAL_NOT_POSTED' });
+    // Returns of one sale queue up here, so the amounts are worked out from what is posted.
+    await tx.$executeRaw`SELECT 1 FROM sales_invoices WHERE id = ${original.invoiceId}::uuid FOR UPDATE`;
+    const invoice = await tx.salesInvoice.findUniqueOrThrow({
+      where: { id: original.invoiceId },
+      select: { warehouseId: true, customerId: true },
+    });
+    // The credit note puts the goods back where they were sold from.
+    if (invoice.warehouseId !== device.warehouseId) {
+      throw new ConflictException({ code: 'RETURN_OTHER_WAREHOUSE' });
+    }
+    const note = await this.notes.createDraft(tx, ctx, {
+      invoiceId: original.invoiceId,
+      date,
+      reason: p.reason,
+      lines: p.lines.map((l) => ({ invoiceLineNo: l.lineNo, qty: l.qty })),
+    });
+    const built = await tx.salesCreditNote.findUniqueOrThrow({
+      where: { id: note.id },
+      select: { total: true },
+    });
+    if (compare(built.total.toFixed(), p.total) !== 0) {
+      throw new ConflictException({ code: 'TOTAL_MISMATCH' });
+    }
+    await this.notes.post(tx, ctx, note.id);
+    const reference = `POS ${device.code}-${p.seq}`;
+    const entry = await this.journal.postSystemEntry(tx, ctx, {
+      date,
+      branchId: device.branchId,
+      sourceType: 'pos.refund',
+      sourceId: id,
+      memo: reference,
+      lines: [
+        {
+          accountId: await controlAccount(tx, 'ar'),
+          debit: p.total,
+          partyType: 'customer',
+          partyId: invoice.customerId,
+          description: 'POS refund',
+        },
+        {
+          accountId: p.methodId ? await this.methodAccount(tx, p.methodId) : device.cashAccountId,
+          credit: p.total,
+          description: 'POS refund',
+        },
+      ],
+    });
+    await this.audit(tx, ctx, 'return', device.id, { reference, total: p.total });
+    return { originalSaleId: original.id, creditNoteId: note.id, refundEntryId: entry.id };
+  }
+
+  /** An earlier sale as a till needs it to take goods back. `number` is printed on the receipt. */
+  async returnable(tx: TenantTx, deviceId: string, number: string) {
+    const device = await tx.posDevice.findUniqueOrThrow({ where: { id: deviceId } });
+    const cut = number.lastIndexOf('-');
+    const seller = await tx.posDevice.findFirst({
+      where: { code: number.slice(0, cut) },
+      select: { id: true },
+    });
+    const sale =
+      seller &&
+      (await tx.posSale.findFirst({
+        where: { deviceId: seller.id, seq: Number(number.slice(cut + 1)), kind: 'sale' },
+        select: { id: true, clientTxnId: true, soldAt: true, invoiceId: true, payload: true },
+      }));
+    if (!sale) throw new NotFoundException({ code: 'SALE_NOT_FOUND' });
+    if (!sale.invoiceId) throw new ConflictException({ code: 'ORIGINAL_NOT_POSTED' });
+    const invoice = await tx.salesInvoice.findUniqueOrThrow({
+      where: { id: sale.invoiceId },
+      select: { warehouseId: true, lines: { orderBy: { lineNo: 'asc' } } },
+    });
+    if (invoice.warehouseId !== device.warehouseId) {
+      throw new ConflictException({ code: 'RETURN_OTHER_WAREHOUSE' });
+    }
+
+    const returned = new Map<number, string>();
+    const take = (lineNo: number, q: string) =>
+      returned.set(lineNo, add(returned.get(lineNo) ?? '0', q));
+    const credited = await tx.salesCreditNoteLine.groupBy({
+      by: ['invoiceLineNo'],
+      where: { creditNote: { invoiceId: sale.invoiceId, status: 'posted' } },
+      _sum: { qty: true },
+    });
+    for (const c of credited) take(c.invoiceLineNo, c._sum.qty?.toFixed() ?? '0');
+    // Money already went out for these too, although they are not in the books yet.
+    const waiting = await tx.posSale.findMany({
+      where: { originalSaleId: sale.id, status: { not: 'posted' } },
+      select: { payload: true },
+    });
+    for (const w of waiting) {
+      for (const l of ReturnPayload.parse(JSON.parse(w.payload)).lines) take(l.lineNo, l.qty);
+    }
+
+    const items = await tx.item.findMany({
+      where: { id: { in: invoice.lines.map((l) => l.itemId) } },
+      select: { id: true, nameAr: true },
+    });
+    const names = new Map(items.map((i) => [i.id, i.nameAr]));
+    const paid = SalePayload.parse(JSON.parse(sale.payload));
+    const [method] = paid.payments ?? [];
+    return {
+      txnId: sale.clientTxnId,
+      number,
+      soldAt: sale.soldAt,
+      // Paid in full by one method: the till offers to send the money back the same way.
+      methodId: method && compare(method.amount, paid.total) === 0 ? method.methodId : null,
+      lines: invoice.lines.map((l) => ({
+        lineNo: l.lineNo,
+        name: names.get(l.itemId) ?? '',
+        lotCode: l.lotCode,
+        qty: l.qty.toFixed(),
+        net: l.net.toFixed(),
+        tax: l.tax.toFixed(),
+        returned: returned.get(l.lineNo) ?? '0',
+      })),
+    };
+  }
+
+  /**
+   * What the drawer was over or short by at closing, against the company's account for it.
+   * Never stops a shift from closing: what cannot post is kept with its reason, for a manager
+   * to post again. Safe to repeat: a shift has one such entry at most.
+   */
+  async postDifference(ctx: Ctx, shiftId: string): Promise<DifferenceResult> {
+    let errorCode = 'POST_FAILED';
+    try {
+      return await this.prisma.forContext(ctx, (tx) => this.writeDifference(tx, ctx, shiftId));
+    } catch (err) {
+      if (err instanceof HttpException) {
+        errorCode = (err.getResponse() as { code?: string }).code ?? errorCode;
+        if (NOTHING_TO_POST.has(errorCode)) throw err;
+      } else {
+        captureException(err);
+      }
+    }
+    await this.prisma.forContext(ctx, (tx) =>
+      // Not when another request posted it in the meantime.
+      tx.posShift.updateMany({
+        where: { id: shiftId, differenceEntryId: null },
+        data: { differenceError: errorCode },
+      }),
+    );
+    return { status: 'failed', errorCode };
+  }
+
+  private async writeDifference(
+    tx: TenantTx,
+    ctx: Ctx,
+    shiftId: string,
+  ): Promise<DifferenceResult> {
+    await tx.$executeRaw`SELECT 1 FROM pos_shifts WHERE id = ${shiftId}::uuid FOR UPDATE`;
+    const shift = await tx.posShift.findUnique({ where: { id: shiftId } });
+    if (!shift) throw new NotFoundException({ code: 'SHIFT_NOT_FOUND' });
+    if (shift.differenceEntryId) return { status: 'posted' };
+    if (!shift.closedAt) throw new ConflictException({ code: 'SHIFT_NOT_CLOSED' });
+    const difference = sub(shift.countedCash!.toFixed(), shift.expectedCash!.toFixed());
+    if (isZero(difference)) throw new ConflictException({ code: 'NO_CASH_DIFFERENCE' });
+    const settings = await tx.posSettings.findUnique({ where: { tenantId: ctx.tenantId } });
+    if (!settings) throw new ConflictException({ code: 'CASH_DIFFERENCE_ACCOUNT_MISSING' });
+
+    const device = await tx.posDevice.findUniqueOrThrow({ where: { id: shift.deviceId } });
+    const over = compare(difference, '0') > 0;
+    const amount = over ? difference : sub('0', difference);
+    const description = over ? 'POS cash over' : 'POS cash short';
+    const [debit, credit] = over
+      ? [device.cashAccountId, settings.cashDifferenceAccountId]
+      : [settings.cashDifferenceAccountId, device.cashAccountId];
+    const entry = await this.journal.postSystemEntry(tx, ctx, {
+      date: await this.companyDay(tx, ctx, shift.closedAt),
+      branchId: device.branchId,
+      sourceType: 'pos.cash_difference',
+      sourceId: shiftId,
+      memo: `POS ${device.code}`,
+      lines: [
+        { accountId: debit, debit: amount, description },
+        { accountId: credit, credit: amount, description },
+      ],
+    });
+    await tx.posShift.update({
+      where: { id: shiftId },
+      data: { differenceEntryId: entry.id, differenceError: null },
+      select: { id: true },
+    });
+    await this.audit(tx, ctx, 'cash_difference', device.id, { shiftId, difference });
+    return { status: 'posted' };
+  }
+
+  /**
+   * Batches and serials a till may sell, by item: what the warehouse holds, less what was sold
+   * at a till and has not reached the stock yet. First expiring first.
+   */
+  async sellableLots(tx: TenantTx, warehouseId: string): Promise<Map<string, SellableLot[]>> {
+    const rows = await tx.$queryRaw<(SellableLot & { itemId: string })[]>`
+      SELECT m.item_id AS "itemId", m.lot_code AS "code", sum(m.qty)::text AS qty,
+             max(m.expiry_date)::text AS "expiryDate"
+        FROM stock_moves m
+       WHERE m.lot_code IS NOT NULL AND m.warehouse_id = ${warehouseId}::uuid
+       GROUP BY m.item_id, m.lot_code
+      HAVING sum(m.qty) > 0
+       ORDER BY max(m.expiry_date) NULLS LAST, m.lot_code`;
+    const devices = await tx.posDevice.findMany({ where: { warehouseId }, select: { id: true } });
+    const waiting = await tx.posSale.findMany({
+      where: {
+        deviceId: { in: devices.map((d) => d.id) },
+        kind: 'sale',
+        status: { not: 'posted' },
+      },
+      select: { payload: true },
+    });
+    const gone = new Map<string, string>();
+    const key = (itemId: string, code: string) => `${itemId} ${code}`;
+    for (const w of waiting) {
+      for (const l of SalePayload.parse(JSON.parse(w.payload)).lines) {
+        if (!l.lotCode) continue;
+        const k = key(l.itemId, l.lotCode);
+        gone.set(k, add(gone.get(k) ?? '0', l.qty));
+      }
+    }
+    const lots = new Map<string, SellableLot[]>();
+    for (const { itemId, ...lot } of rows) {
+      const qty = sub(lot.qty, gone.get(key(itemId, lot.code)) ?? '0');
+      if (compare(qty, '0') <= 0) continue;
+      lots.set(itemId, [...(lots.get(itemId) ?? []), { ...lot, qty }]);
+    }
+    return lots;
+  }
+
+  audit(tx: TenantTx, ctx: Ctx, action: string, entityId: string, after: object) {
+    return writeAudit(tx, {
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: `pos.${action}`,
+      entity: 'pos_device',
+      entityId,
+      after,
+    });
+  }
+}

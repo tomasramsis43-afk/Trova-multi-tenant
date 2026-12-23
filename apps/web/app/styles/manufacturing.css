@@ -1,0 +1,16 @@
+/* Manufacturing lists: rows that are links and wrap on a phone. */
+.t-app .mfg-row {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  color: var(--text);
+}
+.t-app .mfg-row:hover {
+  background: var(--tint);
+  text-decoration: none;
+}
+.mfg-main {
+  flex: 1 1 200px;
+  min-width: 0;
+}

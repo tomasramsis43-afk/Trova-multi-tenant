@@ -1,0 +1,497 @@
+'use client';
+
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { add, compare, div, mul, roundToCurrency, sub } from '@trova/money';
+import { Alert, Field, SelectField } from '../ui';
+import { api } from '../../lib/api';
+import { today } from '../../lib/ledger';
+import { useSession } from '../../lib/session';
+import { canPickProject, type ProjectRef } from '../projects/data';
+import { ProjectSelect } from '../projects/project-select';
+import { Pending, errorText, grid, isPrice, isQty, money, useLoad } from './common';
+import type { Billable, Invoice, Item, Named, Order, Supplier, TaxCode } from './types';
+
+interface Line {
+  key: number;
+  itemId: string;
+  description: string;
+  qty: string;
+  unitPrice: string;
+  discount: string;
+  taxCodeId: string;
+  lotCode: string;
+  expiryDate: string;
+  /** Set when the line bills an order: its item is fixed. */
+  orderLineId: string | null;
+  receiptLineId: string | null;
+  itemLabel: string;
+}
+
+let nextKey = 1;
+const blank = (): Line => ({
+  key: nextKey++,
+  itemId: '',
+  description: '',
+  qty: '1',
+  unitPrice: '',
+  discount: '',
+  taxCodeId: '',
+  lotCode: '',
+  expiryDate: '',
+  orderLineId: null,
+  receiptLineId: null,
+  itemLabel: '',
+});
+
+/** The same steps and rounding as the server (purchase-invoice.service build). */
+export function lineAmounts(
+  l: { qty: string; unitPrice: string; discount: string },
+  rate: string,
+  currency: string,
+): { net: string; tax: string } | null {
+  const qty = l.qty.trim();
+  const price = l.unitPrice.trim();
+  const discount = l.discount.trim() || '0';
+  if (!isQty(qty) || !isPrice(price) || !isPrice(discount) || compare(qty, '0') <= 0) return null;
+  const gross = sub(mul(qty, price), discount);
+  if (compare(gross, '0') < 0) return null;
+  const net = roundToCurrency(gross, currency);
+  return { net, tax: roundToCurrency(mul(net, div(rate, '100', 5)), currency) };
+}
+
+/** One editor for a direct invoice, an invoice that bills an order, and a purchase order. */
+export function InvoiceEditor({
+  kind = 'invoice',
+  draft,
+  billing = null,
+  newProjectId = null,
+  onDone,
+  onCancel,
+}: {
+  kind?: 'invoice' | 'order';
+  draft: Invoice | Order | null;
+  /** Starts a new invoice from what this order received. */
+  billing?: Billable | null;
+  /** ?project= on a new document. */
+  newProjectId?: string | null;
+  onDone: (id: string) => void;
+  onCancel: () => void;
+}) {
+  const { access } = useSession();
+  const currency = access.company.baseCurrency;
+  const ordering = kind === 'order';
+  const orderId = billing?.orderId ?? (draft && 'orderId' in draft ? draft.orderId : null);
+  const path = ordering ? '/v1/purchases/orders' : '/v1/purchases/invoices';
+  const lookups = useLoad(async () => {
+    const [suppliers, warehouses, items, taxes] = await Promise.all([
+      api<Supplier[]>('/v1/purchases/suppliers?limit=200'),
+      api<Named[]>('/v1/inventory/warehouses'),
+      api<Item[]>('/v1/inventory/items?limit=200'),
+      api<TaxCode[]>('/v1/purchases/tax-codes'),
+    ]);
+    return { suppliers, warehouses, items, taxes };
+  });
+  const [supplierId, setSupplierId] = useState(draft?.supplierId ?? billing?.supplierId ?? '');
+  const [supplierRef, setSupplierRef] = useState(
+    draft && 'supplierRef' in draft ? draft.supplierRef : '',
+  );
+  const [warehouseId, setWarehouseId] = useState(draft?.warehouseId ?? billing?.warehouseId ?? '');
+  const [date, setDate] = useState(draft?.date ?? today());
+  const [expectedDate, setExpectedDate] = useState(
+    draft && 'expectedDate' in draft ? (draft.expectedDate ?? '') : '',
+  );
+  const [memo, setMemo] = useState(draft?.memo ?? '');
+  /** Null: never had one and none was picked, so nothing is said about it. */
+  const [projectId, setProjectId] = useState<string | null>(
+    draft ? (draft.projectId ?? '') : newProjectId,
+  );
+  const [project, setProject] = useState<ProjectRef | null>(draft?.project ?? null);
+  const picks = canPickProject(access);
+  // A new invoice for an order starts on the order's project.
+  const billed = !draft && billing && picks ? billing.orderId : null;
+  useEffect(() => {
+    if (!billed) return;
+    let stop = false;
+    api<Order>(`/v1/purchases/orders/${billed}`).then(
+      (o) => {
+        if (stop || !o.projectId) return;
+        setProject(o.project ?? null);
+        setProjectId((v) => v ?? o.projectId!);
+      },
+      // Not allowed to read the order: the server still copies its project.
+      () => undefined,
+    );
+    return () => {
+      stop = true;
+    };
+  }, [billed]);
+  const [found, setFound] = useState<Item[]>([]);
+  const [lines, setLines] = useState<Line[]>(() => {
+    if (billing) {
+      return billing.lines.map((l) => ({
+        ...blank(),
+        itemId: l.itemId,
+        description: l.description ?? '',
+        qty: l.qty,
+        unitPrice: l.unitPrice,
+        discount: compare(l.discount, '0') > 0 ? l.discount : '',
+        taxCodeId: l.taxCodeId,
+        lotCode: l.lotCode ?? '',
+        orderLineId: l.orderLineId,
+        receiptLineId: l.receiptLineId,
+        itemLabel: `${l.sku} ${l.itemName}`,
+      }));
+    }
+    return draft
+      ? draft.lines.map((l) => ({
+          ...blank(),
+          itemId: l.itemId,
+          description: l.description ?? '',
+          qty: l.qty,
+          unitPrice: l.unitPrice,
+          discount: compare(l.discount, '0') > 0 ? l.discount : '',
+          taxCodeId: l.taxCodeId,
+          ...('lotCode' in l
+            ? {
+                lotCode: l.lotCode ?? '',
+                expiryDate: l.expiryDate ?? '',
+                orderLineId: l.orderLineId,
+                receiptLineId: l.receiptLineId,
+              }
+            : { itemLabel: `${l.sku} ${l.itemName}` }),
+        }))
+      : [blank()];
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const items = useMemo(() => {
+    const all = new Map<string, Item>();
+    for (const i of [...(lookups.data?.items ?? []), ...found]) all.set(i.id, i);
+    return all;
+  }, [lookups.data, found]);
+
+  if (!lookups.data) return <Pending error={lookups.error} retry={lookups.reload} />;
+  const { suppliers, warehouses, taxes } = lookups.data;
+
+  const update = (key: number, patch: Partial<Line>) =>
+    setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const amounts = lines.map((l) => {
+    const tax = taxes.find((t) => t.id === l.taxCodeId);
+    return tax ? lineAmounts(l, tax.rate, currency) : null;
+  });
+  const netTotal = add('0', ...amounts.map((a) => a?.net ?? '0'));
+  const taxTotal = add('0', ...amounts.map((a) => a?.tax ?? '0'));
+  const total = add(netTotal, taxTotal);
+  const valid =
+    !!supplierId &&
+    (ordering || !!supplierRef.trim()) &&
+    !!warehouseId &&
+    !!date &&
+    lines.length > 0 &&
+    lines.every((l, i) => l.itemId && l.taxCodeId && amounts[i]) &&
+    compare(total, '0') > 0;
+
+  async function search(q: string) {
+    if (!q.trim()) return;
+    try {
+      const params = new URLSearchParams({ q: q.trim(), limit: '50' });
+      const more = await api<Item[]>(`/v1/inventory/items?${params}`);
+      setFound((f) => [...f, ...more]);
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    const body = {
+      supplierId,
+      // Without the right to pick, the server keeps the link it has.
+      ...(picks && projectId !== null ? { projectId: projectId || null } : {}),
+      ...(ordering
+        ? { expectedDate: expectedDate || undefined }
+        : { supplierRef: supplierRef.trim(), orderId: orderId ?? undefined }),
+      warehouseId,
+      date,
+      memo: memo.trim() || undefined,
+      lines: lines.map((l) => {
+        const tracked = !ordering && !l.receiptLineId && items.get(l.itemId)?.tracking !== 'none';
+        return {
+          itemId: l.itemId,
+          description: l.description.trim() || undefined,
+          qty: l.qty.trim(),
+          unitPrice: l.unitPrice.trim(),
+          discount: l.discount.trim() || undefined,
+          taxCodeId: l.taxCodeId,
+          lotCode: tracked ? l.lotCode.trim() || undefined : undefined,
+          expiryDate: tracked ? l.expiryDate || undefined : undefined,
+          receiptLineId: l.receiptLineId ?? undefined,
+          orderLineId: l.receiptLineId ? undefined : (l.orderLineId ?? undefined),
+        };
+      }),
+    };
+    try {
+      if (draft) {
+        await api(`${path}/${draft.id}`, { method: 'PUT', body });
+        onDone(draft.id);
+      } else {
+        const r = await api<{ id: string }>(path, { method: 'POST', body });
+        onDone(r.id);
+      }
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <div className="t-ph">
+        <h1>
+          {ordering
+            ? draft
+              ? 'تعديل مسودة أمر شراء'
+              : 'أمر شراء جديد'
+            : draft
+              ? 'تعديل مسودة فاتورة'
+              : billing
+                ? `فاتورة على أمر الشراء ${billing.number}`
+                : 'فاتورة شراء جديدة'}
+        </h1>
+      </div>
+      {error ? <Alert tone="bad" title={error} /> : null}
+      {orderId ? (
+        <Alert
+          tone="info"
+          title="بضاعة هذه الفاتورة دخلت المخزون بسندات الاستلام. أي فرق عن سعر الأمر يُرحَّل على حساب مصروف المشتريات."
+        />
+      ) : null}
+      <section className="t-panel">
+        <div className="t-panel-b" style={grid}>
+          <SelectField
+            label="المورد"
+            value={supplierId}
+            disabled={!!orderId}
+            onChange={(e) => setSupplierId(e.target.value)}
+          >
+            <option value="">اختر المورد</option>
+            {suppliers
+              .filter((s) => s.isActive || s.id === supplierId)
+              .map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.code} {s.nameAr}
+                </option>
+              ))}
+          </SelectField>
+          {ordering ? null : (
+            <Field
+              label="رقم فاتورة المورد"
+              value={supplierRef}
+              maxLength={80}
+              onChange={(e) => setSupplierRef(e.target.value)}
+            />
+          )}
+          <SelectField
+            label="المستودع"
+            value={warehouseId}
+            disabled={!!orderId}
+            onChange={(e) => setWarehouseId(e.target.value)}
+          >
+            <option value="">اختر المستودع</option>
+            {warehouses
+              .filter((w) => w.isActive)
+              .map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.code} {w.nameAr}
+                </option>
+              ))}
+          </SelectField>
+          <Field
+            label={ordering ? 'تاريخ الأمر' : 'تاريخ الفاتورة'}
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
+          {ordering ? (
+            <Field
+              label="التسليم المتوقع (اختياري)"
+              type="date"
+              min={date}
+              value={expectedDate}
+              onChange={(e) => setExpectedDate(e.target.value)}
+            />
+          ) : null}
+          <ProjectSelect value={projectId ?? ''} current={project} onChange={setProjectId} />
+          <Field
+            label="البيان"
+            value={memo}
+            maxLength={500}
+            onChange={(e) => setMemo(e.target.value)}
+          />
+          <Field
+            label="بحث عن صنف"
+            type="search"
+            hint="اضغط Enter لإضافة النتائج إلى قوائم الأصناف"
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return;
+              e.preventDefault();
+              void search(e.currentTarget.value);
+            }}
+          />
+        </div>
+        <div className="t-tablewrap">
+          <table className="t-table">
+            <thead>
+              <tr>
+                <th style={{ minWidth: 220 }}>الصنف</th>
+                <th style={{ minWidth: 90 }}>الكمية</th>
+                <th style={{ minWidth: 110 }}>سعر الوحدة</th>
+                <th style={{ minWidth: 100 }}>خصم السطر</th>
+                <th style={{ minWidth: 140 }}>الضريبة</th>
+                <th className="n">الصافي</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map((l, i) => {
+                const n = i + 1;
+                const tracking = items.get(l.itemId)?.tracking;
+                const amount = amounts[i];
+                return (
+                  <tr key={l.key}>
+                    <td>
+                      <select
+                        className="t-select"
+                        aria-label={`الصنف، السطر ${n}`}
+                        value={l.itemId}
+                        disabled={!!l.orderLineId}
+                        onChange={(e) => update(l.key, { itemId: e.target.value })}
+                      >
+                        <option value="">اختر صنفًا</option>
+                        {l.itemId && !items.has(l.itemId) ? (
+                          <option value={l.itemId}>{l.itemLabel || l.itemId}</option>
+                        ) : null}
+                        {[...items.values()]
+                          .filter((x) => x.isActive || x.id === l.itemId)
+                          .map((x) => (
+                            <option key={x.id} value={x.id}>
+                              {x.sku} {x.nameAr}
+                            </option>
+                          ))}
+                      </select>
+                      <input
+                        className="t-input"
+                        aria-label={`وصف السطر ${n}`}
+                        placeholder="وصف (اختياري)"
+                        maxLength={500}
+                        value={l.description}
+                        onChange={(e) => update(l.key, { description: e.target.value })}
+                      />
+                      {l.receiptLineId ? (
+                        l.lotCode ? (
+                          <span className="t-sub t-num">{l.lotCode}</span>
+                        ) : null
+                      ) : !ordering && tracking && tracking !== 'none' ? (
+                        <div className="t-row">
+                          <input
+                            className="t-input"
+                            aria-label={`رقم التشغيلة، السطر ${n}`}
+                            placeholder={tracking === 'serial' ? 'الرقم التسلسلي' : 'رقم التشغيلة'}
+                            maxLength={80}
+                            value={l.lotCode}
+                            onChange={(e) => update(l.key, { lotCode: e.target.value })}
+                          />
+                          <input
+                            type="date"
+                            className="t-input"
+                            aria-label={`تاريخ الانتهاء، السطر ${n}`}
+                            value={l.expiryDate}
+                            onChange={(e) => update(l.key, { expiryDate: e.target.value })}
+                          />
+                        </div>
+                      ) : null}
+                    </td>
+                    {(
+                      [
+                        ['qty', 'الكمية'],
+                        ['unitPrice', 'سعر الوحدة'],
+                        ['discount', 'الخصم'],
+                      ] as const
+                    ).map(([field, text]) => (
+                      <td key={field}>
+                        <input
+                          className="t-input t-num"
+                          inputMode="decimal"
+                          dir="ltr"
+                          aria-label={`${text}، السطر ${n}`}
+                          value={l[field]}
+                          onChange={(e) => update(l.key, { [field]: e.target.value })}
+                        />
+                      </td>
+                    ))}
+                    <td>
+                      <select
+                        className="t-select"
+                        aria-label={`الضريبة، السطر ${n}`}
+                        value={l.taxCodeId}
+                        onChange={(e) => update(l.key, { taxCodeId: e.target.value })}
+                      >
+                        <option value="">اختر</option>
+                        {taxes
+                          .filter((t) => t.isActive || t.id === l.taxCodeId)
+                          .map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.nameAr} ({t.rate}%)
+                            </option>
+                          ))}
+                      </select>
+                    </td>
+                    <td className="n t-num">{amount ? money(amount.net, currency) : ''}</td>
+                    <td>
+                      {lines.length > 1 ? (
+                        <button
+                          type="button"
+                          className="t-btn t-btn-icon t-btn-ghost"
+                          aria-label={`حذف السطر ${n}`}
+                          onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}
+                        >
+                          ×
+                        </button>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <div className="t-panel-b">
+          <button
+            type="button"
+            className="t-btn t-btn-ghost t-btn-sm"
+            disabled={lines.length >= 500}
+            onClick={() => setLines((ls) => [...ls, blank()])}
+          >
+            إضافة سطر
+          </button>
+          <p role="status">
+            الصافي <span className="t-num">{money(netTotal, currency)}</span> · الضريبة{' '}
+            <span className="t-num">{money(taxTotal, currency)}</span> · الإجمالي{' '}
+            <b className="t-num">{money(total, currency)}</b>
+          </p>
+        </div>
+        <div className="t-panel-f">
+          <button type="submit" className="t-btn t-btn-primary" disabled={busy || !valid}>
+            حفظ كمسودة
+          </button>
+          <button type="button" className="t-btn t-btn-ghost" onClick={onCancel} disabled={busy}>
+            إلغاء
+          </button>
+        </div>
+      </section>
+    </form>
+  );
+}
