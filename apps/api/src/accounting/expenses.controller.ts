@@ -1,21 +1,8 @@
-import {
-  BadRequestException,
-  Body,
-  ConflictException,
-  Controller,
-  ForbiddenException,
-  Get,
-  HttpCode,
-  Post,
-  Query,
-  Req,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
-import { add, compare, div, mul, roundToCurrency, sub } from '@trova/money';
+import { add } from '@trova/money';
 import { SessionGuard } from '../auth/session.guard.js';
-import { AuthzService } from '../authz/authz.service.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -24,25 +11,10 @@ import {
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
-import { controlAccount } from '../sales/posting.js';
-import { DateOnly, fmt, toDate } from './dates.js';
+import { fmt } from './dates.js';
+import { createExpenseVoucher, ExpenseBody, type ExpenseInput } from './expense-voucher.js';
 import { JournalService } from './journal.service.js';
 
-const Body_ = z.strictObject({
-  /** Chosen by the caller: sending the same one again returns the first voucher. */
-  requestId: z.string().uuid(),
-  date: DateOnly,
-  branchId: z.string().uuid(),
-  payee: z.string().trim().min(1).max(160),
-  /** Cash or bank account the money left. */
-  cashAccountId: z.string().uuid(),
-  expenseAccountId: z.string().uuid(),
-  /** What was paid, tax included. */
-  total: z.string().regex(/^\d{1,14}(\.\d{1,6})?$/),
-  taxCodeId: z.string().uuid().optional(),
-  costCenterId: z.string().uuid().optional(),
-  memo: z.string().trim().max(500).optional(),
-});
 const ListQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(200).default(100),
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
@@ -137,120 +109,10 @@ export class ExpenseVouchersController {
   @Post()
   @HttpCode(201)
   @RequirePermission('accounting.journal.post')
-  async create(@Req() req: AuthzRequest, @Body(new ZodPipe(Body_)) body: z.infer<typeof Body_>) {
+  async create(@Req() req: AuthzRequest, @Body(new ZodPipe(ExpenseBody)) body: ExpenseInput) {
     const ctx = { tenantId: req.auth!.tenantId!, userId: req.auth!.userId };
-    return this.inTenant(req, async (tx) => {
-      const key = `expense:${body.requestId}`;
-      // Writing a voucher writes an entry too.
-      if (!AuthzService.allows(req.grants!, 'accounting.journal.create')) {
-        throw new ForbiddenException({
-          code: 'PERMISSION_DENIED',
-          permission: 'accounting.journal.create',
-        });
-      }
-      // Two sends of the same voucher queue here, so the second one finds the first.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${ctx.tenantId + key}))`;
-      const earlier = await tx.journalEntry.findFirst({
-        where: { idempotencyKey: key },
-        select: {
-          id: true,
-          number: true,
-          status: true,
-          expense: { select: { payee: true, net: true, tax: true } },
-        },
-      });
-      if (earlier) {
-        const kept = earlier.expense;
-        if (
-          !kept ||
-          kept.payee !== body.payee ||
-          compare(add(kept.net.toFixed(), kept.tax.toFixed()), body.total) !== 0
-        ) {
-          throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
-        }
-        return {
-          entryId: earlier.id,
-          number: earlier.number,
-          ...(earlier.status === 'draft' ? { status: 'pending_approval' as const } : {}),
-        };
-      }
-
-      const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
-        where: { id: ctx.tenantId },
-        select: { baseCurrency: true },
-      });
-      const total = body.total;
-      if (compare(total, '0') <= 0 || compare(total, roundToCurrency(total, baseCurrency)) !== 0) {
-        throw new BadRequestException({ code: 'AMOUNT_INVALID' });
-      }
-      const accounts = await tx.account.findMany({
-        where: {
-          id: { in: [body.cashAccountId, body.expenseAccountId] },
-          isActive: true,
-          isPostable: true,
-          controlKind: null,
-          OR: [{ currency: null }, { currency: baseCurrency }],
-        },
-        select: { id: true, type: true },
-      });
-      const typeOf = (id: string) => accounts.find((a) => a.id === id)?.type;
-      if (typeOf(body.cashAccountId) !== 'asset' || typeOf(body.expenseAccountId) !== 'expense') {
-        throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
-      }
-      let rate = '0';
-      if (body.taxCodeId) {
-        const code = await tx.taxCode.findUnique({
-          where: { id: body.taxCodeId },
-          select: { rate: true, isActive: true },
-        });
-        if (!code?.isActive) throw new BadRequestException({ code: 'TAX_CODE_NOT_FOUND' });
-        rate = code.rate.toFixed();
-      }
-      const tax = roundToCurrency(div(mul(total, rate), add('100', rate), 10), baseCurrency);
-      const net = sub(total, tax);
-      // The amount is in the company's currency, so neither side may be a foreign account.
-      const entry = await this.journal.createDraft(tx, ctx, {
-        date: toDate(body.date),
-        branchId: body.branchId,
-        memo: body.memo ?? `سند صرف: ${body.payee}`,
-        lines: [
-          { accountId: body.expenseAccountId, debit: net, costCenterId: body.costCenterId },
-          ...(compare(tax, '0') > 0
-            ? [{ accountId: await controlAccount(tx, 'vat_input'), debit: tax }]
-            : []),
-          { accountId: body.cashAccountId, credit: total },
-        ],
-      });
-      await tx.journalEntry.update({
-        where: { id: entry.id },
-        data: { idempotencyKey: key },
-        select: { id: true },
-      });
-      const opts = {
-        allowSoftClosed: AuthzService.allows(req.grants!, 'accounting.period.post_soft_closed'),
-        // The input VAT line; no other control account can be chosen above.
-        allowControl: true,
-      };
-      const posted = await this.journal.postOrSubmit(tx, ctx, entry.id, opts);
-      // Written after submitting: from here on the draft cannot be edited by hand.
-      await tx.expenseVoucher.create({
-        data: {
-          tenantId: ctx.tenantId,
-          entryId: entry.id,
-          payee: body.payee,
-          taxCodeId: body.taxCodeId ?? null,
-          taxRate: rate,
-          net,
-          tax,
-        },
-        select: { entryId: true },
-      });
-      if (posted.status !== 'posted') {
-        // Refused now, not to the last approver: a closed period or no fiscal year.
-        await this.journal.checkOpenDate(tx, toDate(body.date));
-        return { entryId: entry.id, number: null, status: 'pending_approval' as const };
-      }
-      return { entryId: entry.id, number: posted.number };
-    });
+    return this.inTenant(req, (tx) =>
+      createExpenseVoucher(tx, this.journal, ctx, req.grants!, body),
+    );
   }
 }

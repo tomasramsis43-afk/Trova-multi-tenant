@@ -652,6 +652,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['سند صرف', 'مصروف', 'expense voucher'],
   },
   {
+    id: 'recurring',
+    title: 'المستندات المتكررة',
+    href: '/accounting/recurring',
+    group: 'accounting',
+    anyOf: ['accounting.journal.view', 'sales.invoices.view'],
+    module: 'accounting',
+    keywords: ['متكرر', 'قيد متكرر', 'إيجار', 'اشتراك', 'recurring'],
+  },
+  {
     id: 'bank-reconciliation',
     title: 'تسوية البنك',
     href: '/accounting/bank-reconciliation',

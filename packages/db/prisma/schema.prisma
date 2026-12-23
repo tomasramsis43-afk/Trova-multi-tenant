@@ -101,6 +101,7 @@ model Branch {
   mfgOrders         MfgOrder[]
   maintEquipment    MaintEquipment[]
   maintOrders       MaintOrder[]
+  recurringTemplates RecurringTemplate[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -829,6 +830,50 @@ model ExpenseVoucher {
 
   @@id([tenantId, entryId])
   @@map("expense_vouchers")
+}
+
+/// A recurring journal entry, expense voucher or sales invoice (apps/api/src/recurring).
+model RecurringTemplate {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  kind        String
+  name        String
+  frequency   String
+  startDate   DateTime  @map("start_date") @db.Date
+  endDate     DateTime? @map("end_date") @db.Date
+  nextIndex   Int       @default(0) @map("next_index")
+  nextDue     DateTime? @map("next_due") @db.Date
+  paused      Boolean   @default(false)
+  resumedFrom DateTime? @map("resumed_from") @db.Date
+  version     Int       @default(1)
+  branchId    String    @map("branch_id") @db.Uuid
+  payload     Json
+  amount      Decimal   @db.Decimal(20, 6)
+  party       String?
+  ownerId     String    @map("owner_id") @db.Uuid
+  lastError   String?   @map("last_error")
+  lastErrorAt DateTime? @map("last_error_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  branch      Branch    @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "recurring_templates_branch_fkey")
+  occurrences RecurringOccurrence[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, kind, nextDue])
+  @@map("recurring_templates")
+}
+
+model RecurringOccurrence {
+  id         String            @id @default(uuid(7)) @db.Uuid
+  tenantId   String            @map("tenant_id") @db.Uuid
+  templateId String            @map("template_id") @db.Uuid
+  dueDate    DateTime          @map("due_date") @db.Date
+  status     String
+  docId      String?           @map("doc_id") @db.Uuid
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  template   RecurringTemplate @relation(fields: [tenantId, templateId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "recurring_occurrences_template_fkey")
+
+  @@unique([tenantId, templateId, dueDate], map: "recurring_occurrences_once")
+  @@map("recurring_occurrences")
 }
 
 model JournalLine {

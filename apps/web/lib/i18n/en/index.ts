@@ -29,6 +29,7 @@ import { nav } from './nav';
 import { pos } from './pos';
 import { publicPages } from './public';
 import { purchases } from './purchases';
+import { recurring } from './recurring';
 import { restaurant } from './restaurant';
 import { sales } from './sales';
 import { settings } from './settings';
@@ -49,6 +50,7 @@ const en: Dictionary = {
   ...inventory,
   ...accounting,
   ...approvals,
+  ...recurring,
   ...assets,
   ...settings,
   ...einvoicing,
