@@ -67,6 +67,8 @@ export const ItemBody = z.strictObject({
   saleTaxCodeId: z.string().uuid().nullable().default(null),
   categoryId: z.string().uuid().nullable().default(null),
 });
+/** With a request id the item takes it, so sending the request again finds it. */
+const NewItemBody = ItemBody.extend({ requestId: z.string().uuid().optional() });
 const ItemPatch = z.strictObject({
   tracking: z.enum(['none', 'batch', 'serial']).optional(),
   barcode: z.string().trim().min(1).max(64).nullable().optional(),
@@ -336,10 +338,25 @@ export class InventoryController {
   @RequirePermission('inventory.items.manage')
   async createItem(
     @Req() req: AuthzRequest,
-    @Body(new ZodPipe(ItemBody)) body: z.infer<typeof ItemBody>,
+    @Body(new ZodPipe(NewItemBody)) { requestId, ...body }: z.infer<typeof NewItemBody>,
   ) {
     const tenantId = req.auth!.tenantId!;
     return this.inTenant(req, async (tx) => {
+      if (requestId) {
+        // Two sends of the same request queue here, so the second one finds the first.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`item_request:${tenantId}:${requestId}`}, 0))`;
+        const earlier = await tx.item.findUnique({
+          where: { id: requestId },
+          select: { id: true, sku: true, nameAr: true },
+        });
+        if (earlier) {
+          // The code may differ: whoever retries takes the next free one.
+          if (earlier.nameAr !== body.nameAr) {
+            throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
+          }
+          return { id: earlier.id, sku: earlier.sku, replayed: true };
+        }
+      }
       if (await tx.item.findFirst({ where: { sku: body.sku }, select: { id: true } })) {
         throw new ConflictException({ code: 'SKU_TAKEN' });
       }
@@ -352,7 +369,7 @@ export class InventoryController {
       await this.assertTaxCode(tx, body.saleTaxCodeId);
       await this.assertCategory(tx, body.categoryId);
       const item = await tx.item.create({
-        data: { tenantId, ...body },
+        data: { id: requestId, tenantId, ...body },
         select: { id: true, sku: true },
       });
       await writeAudit(tx, {

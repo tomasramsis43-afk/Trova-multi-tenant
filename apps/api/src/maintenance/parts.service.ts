@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
 import { add, compare, div, isZero, mul, roundToCurrency, sub } from '@trova/money';
-import { toDate } from '../accounting/dates.js';
+import { fmt, toDate } from '../accounting/dates.js';
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { StockService } from '../inventory/stock.service.js';
 import { currencyOf } from '../manufacturing/common.js';
@@ -16,6 +16,8 @@ import { audit, type Ctx } from './common.js';
 import { expectVisible, lockOrder, type Viewer } from './orders.service.js';
 
 export interface IssueInput {
+  /** Becomes the issue's id, so sending the request again finds it. */
+  requestId?: string;
   warehouseId: string;
   date: string;
   lines: { itemId: string; qty: string; lotCode?: string }[];
@@ -83,12 +85,40 @@ export class PartsService {
     orderId: string,
     input: IssueInput,
   ): Promise<{ id: string }> {
-    const order = await this.openOrder(tx, viewer, orderId);
-    const date = await this.pastDay(tx, ctx, input.date);
+    // The order is locked, so two sends of one request queue here.
+    const order = await lockOrder(tx, orderId);
+    expectVisible(order, viewer);
     const lines = input.lines
       .map((l) => ({ ...l, key: `${l.itemId}:${l.lotCode ?? ''}` }))
       // One order of stock locks for everybody.
       .sort((a, b) => a.key.localeCompare(b.key));
+    // Before the order's state: parts already issued are answered even if it closed since.
+    const earlier = input.requestId
+      ? await tx.maintPartIssue.findUnique({
+          where: { id: input.requestId },
+          include: { lines: { orderBy: { lineNo: 'asc' } } },
+        })
+      : null;
+    if (earlier) {
+      const same =
+        earlier.orderId === orderId &&
+        earlier.createdBy === ctx.userId &&
+        earlier.warehouseId === input.warehouseId &&
+        fmt(earlier.date) === input.date &&
+        earlier.lines.length === lines.length &&
+        lines.every((l, i) => {
+          const was = earlier.lines[i]!;
+          return (
+            was.itemId === l.itemId &&
+            (was.lotCode ?? undefined) === l.lotCode &&
+            compare(was.qty.toFixed(), l.qty) === 0
+          );
+        });
+      if (!same) throw new ConflictException({ code: 'PARTS_REQUEST_REUSED' });
+      return { id: earlier.id };
+    }
+    this.expectOpen(order);
+    const date = await this.pastDay(tx, ctx, input.date);
     if (new Set(lines.map((l) => l.key)).size !== lines.length) {
       throw new BadRequestException({ code: 'DUPLICATE_ITEM' });
     }
@@ -99,6 +129,7 @@ export class PartsService {
 
     const issue = await tx.maintPartIssue.create({
       data: {
+        id: input.requestId,
         tenantId: ctx.tenantId,
         orderId,
         warehouseId: input.warehouseId,
@@ -309,10 +340,14 @@ export class PartsService {
   private async openOrder(tx: TenantTx, viewer: Viewer, id: string) {
     const order = await lockOrder(tx, id);
     expectVisible(order, viewer);
+    this.expectOpen(order);
+    return order;
+  }
+
+  private expectOpen(order: { status: string }): void {
     if (order.status !== 'open' && order.status !== 'in_progress') {
       throw new ConflictException({ code: 'ORDER_NOT_OPEN' });
     }
-    return order;
   }
 
   private async warehouse(tx: TenantTx, id: string) {
