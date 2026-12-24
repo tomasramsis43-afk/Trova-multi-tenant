@@ -26,6 +26,7 @@ import { OptionsDialog } from './options-dialog';
 import {
   CancelDialog,
   DetailsDialog,
+  MergeDialog,
   MoveDialog,
   NoteDialog,
   VoidDialog,
@@ -41,6 +42,7 @@ type Open =
   | { kind: 'void'; line: OrderLine }
   | { kind: 'cancel' }
   | { kind: 'move' }
+  | { kind: 'merge' }
   | { kind: 'details' }
   | { kind: 'prebill' }
   | { kind: 'ticket' };
@@ -189,6 +191,15 @@ export function OrderScreen({ id }: { id: string }) {
               {tr('نقل الطاولة')}
             </button>
           ) : null}
+          {editable && o.kind === 'dine_in' ? (
+            <button
+              type="button"
+              className="t-btn t-btn-secondary"
+              onClick={() => setOpen({ kind: 'merge' })}
+            >
+              {tr('دمج طاولة')}
+            </button>
+          ) : null}
           {editable && !anyPaid && (!anySent || mayVoid) ? (
             <button
               type="button"
@@ -324,6 +335,7 @@ export function OrderScreen({ id }: { id: string }) {
       {open?.kind === 'void' ? <VoidDialog line={open.line} {...dialog} /> : null}
       {open?.kind === 'cancel' ? <CancelDialog {...dialog} /> : null}
       {open?.kind === 'move' ? <MoveDialog order={o} {...dialog} /> : null}
+      {open?.kind === 'merge' ? <MergeDialog order={o} {...dialog} /> : null}
       {open?.kind === 'details' ? <DetailsDialog order={o} {...dialog} /> : null}
       {open?.kind === 'prebill' && due ? (
         <PreBill order={o} bill={due} unsent={fresh.length > 0} onClose={close} />

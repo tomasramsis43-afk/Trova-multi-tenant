@@ -1464,6 +1464,7 @@ model SalesInvoice {
   lines          SalesInvoiceLine[]
   salespersonId  String?            @map("salesperson_id") @db.Uuid
 
+  retentionAccountId String? @map("retention_account_id") @db.Uuid
   @@unique([tenantId, id])
   @@unique([tenantId, number])
   @@index([tenantId, date])
@@ -3116,6 +3117,7 @@ model RestaurantOrder {
   table        RestaurantTable?      @relation(fields: [tenantId, tableId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "restaurant_orders_table_fkey")
   lines        RestaurantOrderLine[]
 
+  mergedIntoId String? @map("merged_into_id") @db.Uuid
   @@unique([tenantId, id])
   @@unique([tenantId, branchId, day, number])
   @@index([tenantId, branchId, status])
@@ -3192,6 +3194,8 @@ model Project {
   tasks      ProjectTask[]
   time       ProjectTime[]
 
+  billingRate      Decimal? @map("billing_rate") @db.Decimal(20, 6)
+  retentionPercent Decimal? @map("retention_percent") @db.Decimal(5, 2)
   @@unique([tenantId, id])
   @@unique([tenantId, code])
   @@unique([tenantId, costCenterId])
@@ -3211,6 +3215,7 @@ model ProjectMilestone {
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   project   Project   @relation(fields: [tenantId, projectId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "project_milestones_project_fkey")
 
+  invoiceId String? @map("invoice_id") @db.Uuid
   @@unique([tenantId, id])
   @@index([tenantId, projectId])
   @@map("project_milestones")
@@ -3254,6 +3259,7 @@ model ProjectTime {
   project   Project      @relation(fields: [tenantId, projectId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "project_time_project_fkey")
   task      ProjectTask? @relation(fields: [tenantId, taskId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "project_time_task_fkey")
 
+  invoiceId String? @map("invoice_id") @db.Uuid
   @@index([tenantId, projectId])
   @@index([tenantId, userId, date])
   @@map("project_time")
@@ -4075,4 +4081,93 @@ model AttachmentBlob {
 
   @@id([tenantId, attachmentId])
   @@map("attachment_blobs")
+}
+
+model ProjectBillingRate {
+  tenantId String @map("tenant_id") @db.Uuid
+  projectId String @map("project_id") @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  rate Decimal @db.Decimal(20, 6)
+  @@id([tenantId, projectId, userId])
+  @@map("project_billing_rates")
+}
+
+model ProjectContractLine {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  projectId String @map("project_id") @db.Uuid
+  lineNo Int @map("line_no")
+  description String
+  qty Decimal @db.Decimal(20, 4)
+  unitPrice Decimal @map("unit_price") @db.Decimal(20, 6)
+  @@map("project_contract_lines")
+}
+
+model ProjectClaim {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  projectId String @map("project_id") @db.Uuid
+  number Int
+  date DateTime @db.Date
+  invoiceId String? @map("invoice_id") @db.Uuid
+  retention Decimal @db.Decimal(20, 6)
+  advance Decimal @db.Decimal(20, 6)
+  retentionReceiptId String? @map("retention_receipt_id") @db.Uuid
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  lines ProjectClaimLine[]
+  @@unique([tenantId, id])
+  @@unique([tenantId, projectId, number])
+  @@map("project_claims")
+}
+
+model ProjectClaimLine {
+  tenantId String @map("tenant_id") @db.Uuid
+  claimId String @map("claim_id") @db.Uuid
+  contractLineId String @map("contract_line_id") @db.Uuid
+  qty Decimal @db.Decimal(20, 4)
+  /// What this claim billed on the line, before tax.
+  value Decimal @db.Decimal(20, 6)
+  claim ProjectClaim @relation(fields: [tenantId, claimId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction)
+  @@id([tenantId, claimId, contractLineId])
+  @@map("project_claim_lines")
+}
+
+model ProjectRetentionRelease {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  projectId String @map("project_id") @db.Uuid
+  invoiceId String? @map("invoice_id") @db.Uuid
+  amount Decimal @db.Decimal(20, 6)
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  @@map("project_retention_releases")
+}
+
+model RetentionSettings {
+  tenantId String @id @map("tenant_id") @db.Uuid
+  accountId String? @map("account_id") @db.Uuid
+  @@map("retention_settings")
+}
+
+model RestaurantSettings {
+  tenantId String @id @map("tenant_id") @db.Uuid
+  serviceItemId String? @map("service_item_id") @db.Uuid
+  @@map("restaurant_settings")
+}
+
+model RestaurantReservation {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  branchId String @map("branch_id") @db.Uuid
+  tableId String? @map("table_id") @db.Uuid
+  at DateTime @db.Timestamptz(6)
+  guests Int
+  name String
+  phone String?
+  notes String?
+  status String @default("booked")
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  @@map("restaurant_reservations")
 }

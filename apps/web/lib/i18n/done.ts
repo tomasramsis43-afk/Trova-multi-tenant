@@ -3,6 +3,9 @@
  * them to that. This list only grows.
  */
 export const DONE: readonly string[] = [
+  'components/projects/billing.tsx',
+  'components/restaurant/service-charge.tsx',
+  'app/(app)/restaurant/reservations/page.tsx',
   'components/shell/announcements.tsx',
   'components/shell/app-shell.tsx',
   'components/shell/command-bar.tsx',

@@ -1,5 +1,9 @@
 /** Error codes of the restaurant API, in the words the user reads. */
 export const RESTAURANT_ERRORS: Record<string, string> = {
+  MERGE_SAME_ORDER: 'اختر طلبًا آخر للدمج.',
+  MERGE_BRANCH: 'الطلبان من فرعين مختلفين.',
+  RESERVATION_CLASH: 'الطاولة محجوزة في وقت قريب من هذا.',
+  RESERVATION_NOT_FOUND: 'الحجز غير موجود. حدّث الصفحة.',
   AREA_NOT_FOUND: 'المنطقة غير موجودة. حدّث الصفحة.',
   AREA_IN_USE: 'في المنطقة طاولات. انقلها أو احذفها أولًا.',
   TABLE_NOT_FOUND: 'الطاولة غير موجودة. حدّث الصفحة.',

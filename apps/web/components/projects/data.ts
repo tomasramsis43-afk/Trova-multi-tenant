@@ -61,7 +61,7 @@ export interface ProjectDetail extends Omit<ProjectRow, 'finance'> {
   hourlyCost: string | null;
   closedAt: string | null;
   milestones: Milestone[];
-  finance: (Finance & { timeCost: string; accounts: Account[] }) | null;
+  finance: (Finance & { timeCost: string; committed?: string; accounts: Account[] }) | null;
 }
 export interface Task {
   id: string;

@@ -1,5 +1,10 @@
 /** Error codes of the sales API, in the words the user reads. */
 export const SALES_ERRORS: Record<string, string> = {
+  INVOICE_FROM_CLAIM: 'الفاتورة من مستخلص أو إفراج محتجز. احذف المسودة وأنشئها من المشروع.',
+  CREDIT_NOTE_RETENTION: 'فاتورة الإفراج عن المحتجز لا يصدر عليها إشعار دائن.',
+  CLAIM_PARTIAL_CREDIT: 'فاتورة المستخلص ذات المحتجز تُلغى بإشعار دائن بكامل قيمتها فقط.',
+  RETENTION_RELEASED: 'أُفرج عن المحتجز بالفعل، فلا يُلغى المستخلص.',
+  RECEIPT_IS_RETENTION: 'هذا السند يمثل محتجز ضمان، ولا يُعكس من هنا.',
   DEBIT_NOTE_ORIGINAL: 'الإشعار المدين يكون على فاتورة مرحّلة ليست هي إشعارًا مدينًا.',
   DEBIT_NOTE_CUSTOMER: 'عميل الإشعار المدين هو عميل الفاتورة نفسها.',
   DEBIT_NOTE_DATE: 'تاريخ الإشعار المدين لا يسبق تاريخ الفاتورة.',

@@ -9,6 +9,7 @@ import { add, div, mul, roundToCurrency, sub } from '@trova/money';
 import { fmt, toDate } from '../accounting/dates.js';
 import { invoicedByLine } from '../sales/order-remaining.js';
 import { writeAudit } from '../common/audit.js';
+import { liveInvoices } from './billed.js';
 import { isClosed } from './project-link.js';
 
 export interface Ctx {
@@ -268,6 +269,9 @@ export class ProjectsService {
     // Tasks first: they hold on to their milestones.
     await tx.projectTask.deleteMany({ where });
     await tx.projectMilestone.deleteMany({ where });
+    if (await tx.projectClaim.count({ where })) {
+      throw new ConflictException({ code: 'PROJECT_IN_USE' });
+    }
     await tx.project.delete({ where: { id }, select: { id: true } });
     await tx.costCenter.delete({ where: { id: project.costCenterId }, select: { id: true } });
     await this.audit(tx, ctx, 'projects.project.delete', id, { code: project.code });
@@ -382,6 +386,7 @@ export class ProjectsService {
   ): Promise<void> {
     const old = await this.milestone(tx, id);
     const { reached, dueDate, ...fields } = input;
+    if (fields.amount !== undefined) await this.expectUnbilled(tx, old.invoiceId);
     await tx.projectMilestone.update({
       where: { id },
       data: {
@@ -398,16 +403,27 @@ export class ProjectsService {
 
   /** Its tasks stay, without a milestone. */
   async removeMilestone(tx: TenantTx, id: string): Promise<void> {
-    await this.milestone(tx, id);
+    const old = await this.milestone(tx, id);
+    await this.expectUnbilled(tx, old.invoiceId);
     await tx.projectTask.updateMany({ where: { milestoneId: id }, data: { milestoneId: null } });
     await tx.projectMilestone.delete({ where: { id }, select: { id: true } });
   }
 
+  private async expectUnbilled(tx: TenantTx, invoiceId: string | null): Promise<void> {
+    if (invoiceId && (await liveInvoices(tx, [invoiceId])).has(invoiceId)) {
+      throw new ConflictException({ code: 'MILESTONE_BILLED' });
+    }
+  }
+
   private async milestone(tx: TenantTx, id: string) {
-    const found = await tx.projectMilestone.findUnique({ where: { id } });
-    if (!found) throw new NotFoundException({ code: 'MILESTONE_NOT_FOUND' });
-    await lockOpen(tx, found.projectId);
-    return found;
+    const find = async () => {
+      const found = await tx.projectMilestone.findUnique({ where: { id } });
+      if (!found) throw new NotFoundException({ code: 'MILESTONE_NOT_FOUND' });
+      return found;
+    };
+    await lockOpen(tx, (await find()).projectId);
+    // Read again: it may have been billed or removed while waiting for the lock.
+    return find();
   }
 
   // ---------- internals ----------

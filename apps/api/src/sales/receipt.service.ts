@@ -46,6 +46,8 @@ export interface ReceiptInput {
   /** Set: money by a post-dated cheque, which goes to the cheques account, not to `accountId`. */
   cheque?: ChequeInput;
   /** `amount` on a base receipt, `fxAmount` on a foreign one. */
+  /** Set by the server only, never read from a request. */
+  held?: boolean;
   allocations: { invoiceId: string; amount?: string; fxAmount?: string }[];
 }
 
@@ -104,7 +106,12 @@ export async function receivingAccounts(tx: TenantTx, scope: BranchScope, id?: s
     reach = rows.map((r) => r.id);
   }
   const cheques = await tx.chequeSettings.findFirst();
-  const held = [cheques?.collectionAccountId, cheques?.payableAccountId].flatMap((a) => a ?? []);
+  const retention = await tx.retentionSettings.findFirst();
+  const held = [
+    cheques?.collectionAccountId,
+    cheques?.payableAccountId,
+    retention?.accountId,
+  ].flatMap((a) => a ?? []);
   return tx.account.findMany({
     where: {
       type: 'asset',
@@ -217,7 +224,8 @@ export class ReceiptService {
     if (!branch?.isActive || !inBranchScope(scope, input.branchId)) {
       throw new BadRequestException({ code: 'BRANCH_NOT_FOUND' });
     }
-    if (!cheque) {
+    // `held` is retention set aside by the server itself, on an account nobody picks.
+    if (!cheque && !input.held) {
       const [account] = await receivingAccounts(tx, scope, input.accountId);
       if (!account?.isActive) throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
       // Money in another currency is not booked yet: refused here, not as an unbalanced entry.
@@ -525,8 +533,13 @@ export class ReceiptService {
     scope: BranchScope,
     id: string,
     input: { date: Date; reason: string },
+    held = false,
   ): Promise<void> {
     const r = await this.lockLive(tx, scope, id);
+    // Retention comes back by a release invoice, or with a credit note on the claim.
+    if (!held && (await tx.projectClaim.count({ where: { retentionReceiptId: id } }))) {
+      throw new ConflictException({ code: 'RECEIPT_IS_RETENTION' });
+    }
     // Reversing reopens every invoice on the receipt, so all of them must be within reach.
     if (scope.kind === 'branches') {
       const beyond = await tx.salesInvoice.count({

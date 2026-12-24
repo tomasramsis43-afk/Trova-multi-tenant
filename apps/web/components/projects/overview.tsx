@@ -53,6 +53,9 @@ function Money({ project }: { project: ProjectDetail }) {
           />
           <Stat label={tr('الإيراد المرحَّل')} value={money(f.revenue)} />
           <Stat label={tr('التكلفة المرحَّلة')} value={money(f.cost)} />
+          {f.committed && compare(f.committed, '0') > 0 ? (
+            <Stat label={tr('مرتبط بأوامر شراء')} value={money(f.committed)} />
+          ) : null}
           <Stat label={tr('الربح')} value={money(f.profit)} />
           <Stat label={tr('المتبقي للفوترة')} value={contractValue === null ? '—' : money(left)} />
         </div>

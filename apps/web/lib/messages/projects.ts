@@ -1,5 +1,21 @@
 /** Error codes of the projects API, in the words the user reads. */
 export const PROJECTS_ERRORS: Record<string, string> = {
+  TIME_BILLED: 'هذه الساعات مفوترة. احذف مسودة الفاتورة أو أصدر إشعارًا دائنًا بكاملها أولًا.',
+  MILESTONE_BILLED: 'المرحلة مفوترة بالفعل.',
+  MILESTONE_NO_AMOUNT: 'للمرحلة المختارة لا يوجد مبلغ.',
+  BILLING_RATE_MISSING: 'حدّد سعر فوترة الساعة للمشروع أو للشخص أولًا.',
+  NOTHING_TO_BILL: 'لا يوجد ما يُفوتر.',
+  PROJECT_NO_CUSTOMER: 'اختر عميلًا للمشروع أولًا.',
+  ITEM_NOT_SERVICE: 'اختر صنف خدمة غير مخزني.',
+  CONTRACT_LINE_NOT_FOUND: 'بند العقد غير موجود. حدّث الصفحة.',
+  CONTRACT_LINE_CLAIMED: 'البند عليه مستخلص، فلا يُحذف ولا تقل كميته عن المستخلص.',
+  CLAIM_OVER_CONTRACT: 'الكمية التراكمية أكبر من كمية العقد.',
+  CLAIM_BELOW_PREVIOUS: 'الكمية التراكمية أقل من المستخلص السابق.',
+  ADVANCE_OVER_CLAIM: 'خصم الدفعة المقدمة أكبر من صافي المستخلص.',
+  ADVANCE_NOT_AVAILABLE: 'لا توجد دفعات مقدمة كافية غير مخصصة لهذا العميل.',
+  RETENTION_EXCEEDS_HELD: 'المبلغ أكبر من المحتجز.',
+  RETENTION_TAX_MUST_BE_ZERO:
+    'فاتورة الإفراج عن المحتجز تأخذ رمز ضريبة بنسبة صفر، لأن الضريبة حُسبت في المستخلص.',
   PROJECT_NOT_FOUND: 'المشروع غير موجود أو حُذف.',
   TASK_NOT_FOUND: 'المهمة غير موجودة في هذا المشروع أو حُذفت.',
   MILESTONE_NOT_FOUND: 'المرحلة غير موجودة أو حُذفت. حدّث الصفحة.',

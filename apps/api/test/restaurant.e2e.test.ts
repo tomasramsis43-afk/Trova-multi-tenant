@@ -994,3 +994,72 @@ describe('restaurant: paying at the till', () => {
     expect((await a.order(id)).lines[0]!.paidQty).toBe(0);
   });
 });
+
+describe('restaurant: service charge, merging tables and reservations', () => {
+  it('adds the charge once to a table, and a till pays merged lines by their old order', async () => {
+    const c = await withTill();
+    const service = await c.item('SERVICE', '10');
+    const t = await c.till();
+    const settings = () => get(c.s, '/v1/restaurant/settings').expect(200);
+    expect((await settings()).body).toEqual({ serviceItemId: null });
+    await send(c.s, 'put', '/v1/restaurant/settings', { serviceItemId: service }).expect(200);
+
+    const first = await c.open(c.t1);
+    const second = await c.open(c.t2);
+    const water = c.waterLine(2);
+    await c.add(first, [c.waterLine()]).expect(201);
+    await c.send(first).expect(200);
+    await c.add(second, [water]).expect(201);
+    await c.send(second).expect(200);
+    await c.add(second, [c.waterLine()]).expect(201);
+    await c.send(second).expect(200);
+    // Once, however many rounds: 3 waters and one charge, with their tax.
+    expect(await c.order(second)).toMatchObject({ total: '25.30' });
+
+    // Half of the two waters are paid before the tables are put together.
+    await t.sync(
+      t.sale('4.60', [[c.water, '1', '4']], { id: second, lines: [{ id: water.id, qty: 1 }] }),
+    );
+    await send(c.s, 'post', `/v1/restaurant/orders/${first}/merge`, { fromId: second }).expect(200);
+    expect(await c.order(second)).toMatchObject({ status: 'paid', unpaid: '0.00' });
+    // One charge, 1 water from the first table and 2 unpaid from the second.
+    expect(await c.order(first)).toMatchObject({ status: 'open', unpaid: '25.30' });
+    await send(c.s, 'post', `/v1/restaurant/orders/${first}/merge`, { fromId: second }).expect(409);
+
+    // A till that loaded the second table before the merge still pays the line.
+    await t.sync(
+      t.sale('4.60', [[c.water, '1', '4']], { id: second, lines: [{ id: water.id, qty: 1 }] }),
+    );
+    expect(await c.flags()).toEqual([[], []]);
+    expect((await c.order(first)).lines.find((l) => l.id === water.id)!.paidQty).toBe(1);
+  });
+
+  it('books a table without a deposit and refuses a second booking at the same time', async () => {
+    const c = await restaurant();
+    const body = {
+      branchId: c.branch,
+      tableId: c.t1,
+      at: '2027-02-01T18:00:00+03:00',
+      guests: 4,
+      name: 'سالم',
+    };
+    const id = (await send(c.s, 'post', '/v1/restaurant/reservations', body).expect(201)).body.id;
+    const clash = await send(c.s, 'post', '/v1/restaurant/reservations', {
+      ...body,
+      at: '2027-02-01T19:00:00+03:00',
+    }).expect(409);
+    expect(clash.body.code).toBe('RESERVATION_CLASH');
+    await send(c.s, 'patch', `/v1/restaurant/reservations/${id}`, { status: 'cancelled' }).expect(
+      200,
+    );
+    await send(c.s, 'post', '/v1/restaurant/reservations', body).expect(201);
+    const day = await get(
+      c.s,
+      `/v1/restaurant/reservations?branchId=${c.branch}&day=2027-02-01`,
+    ).expect(200);
+    expect(day.body.map((r: { status: string }) => r.status).sort()).toEqual([
+      'booked',
+      'cancelled',
+    ]);
+  });
+});

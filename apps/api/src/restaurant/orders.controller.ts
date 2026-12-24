@@ -88,6 +88,7 @@ const LinePatch = z
   .strictObject({ qty, note })
   .partial()
   .refine((b) => Object.keys(b).length > 0);
+const MergeBody = z.strictObject({ fromId: uuid });
 const VoidBody = z.strictObject({ qty, reason: text(300) });
 const ServedBody = z.strictObject({ lineIds: z.array(uuid).min(1).max(200) });
 const CancelBody = z.strictObject({ reason: text(300) });
@@ -246,6 +247,21 @@ export class OrdersController {
     @Param('lineId', new ParseUUIDPipe()) lineId: string,
   ): Promise<void> {
     await this.onOrder(req, id, (tx) => this.orders.removeLine(tx, id, lineId));
+  }
+
+  @Post('orders/:id/merge')
+  @HttpCode(200)
+  @RequirePermission('restaurant.orders.manage')
+  @BranchScoped()
+  merge(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(MergeBody)) body: z.infer<typeof MergeBody>,
+  ) {
+    return this.onOrder(req, id, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'restaurant_orders', body.fromId, 'ORDER_NOT_FOUND');
+      return this.orders.merge(tx, ctxOf(req), id, body.fromId);
+    });
   }
 
   @Post('orders/:id/send')

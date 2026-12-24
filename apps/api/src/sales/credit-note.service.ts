@@ -53,6 +53,12 @@ export class CreditNoteService implements OnModuleInit {
     private readonly approvals: ApprovalsService,
   ) {}
 
+  private readonly posted: ((tx: TenantTx, ctx: StockCtx, id: string) => Promise<void>)[] = [];
+
+  onPosted(fn: (tx: TenantTx, ctx: StockCtx, id: string) => Promise<void>): void {
+    this.posted.push(fn);
+  }
+
   onModuleInit(): void {
     this.approvals.onDecided(CREDIT_NOTE_DOC, async (tx, req) => {
       if (req.status === 'approved') {
@@ -332,6 +338,7 @@ export class CreditNoteService implements OnModuleInit {
       },
     });
     await queueEInvoice(tx, ctx.tenantId, { creditNoteId: id });
+    for (const fn of this.posted) await fn(tx, ctx, id);
     return number;
   }
 
@@ -448,11 +455,16 @@ export class CreditNoteService implements OnModuleInit {
         customerId: true,
         currency: true,
         fxRate: true,
+        retentionAccountId: true,
         lines: true,
       },
     });
     if (!invoice) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
     if (invoice.status !== 'posted') throw new ConflictException({ code: 'INVOICE_NOT_POSTED' });
+    // It would take the amount out of sales, which a release never put it into.
+    if (invoice.retentionAccountId) {
+      throw new ConflictException({ code: 'CREDIT_NOTE_RETENTION' });
+    }
     if (input.date < invoice.date) {
       throw new BadRequestException({ code: 'CREDIT_NOTE_BEFORE_INVOICE' });
     }

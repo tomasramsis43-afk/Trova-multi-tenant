@@ -16,6 +16,7 @@ import {
   type TaskStatus,
   type TimeList,
 } from '../../../../components/projects/data';
+import { ProjectBilling } from '../../../../components/projects/billing';
 import { ProjectDocuments } from '../../../../components/projects/documents';
 import { Overview } from '../../../../components/projects/overview';
 import { ProjectDialog } from '../../../../components/projects/project-dialog';
@@ -36,12 +37,13 @@ import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { tr } from '../../../../lib/i18n';
 
-type Tab = 'overview' | 'tasks' | 'time' | 'documents';
+type Tab = 'overview' | 'tasks' | 'time' | 'documents' | 'billing';
 const TABS: [Tab, string][] = [
   ['overview', 'نظرة عامة'],
   ['tasks', 'المهام'],
   ['time', 'الوقت'],
   ['documents', 'المستندات'],
+  ['billing', 'الفوترة'],
 ];
 
 function ProjectView() {
@@ -139,9 +141,14 @@ function ProjectView() {
           label={tr('أقسام المشروع')}
           value={tab}
           onChange={show}
-          options={TABS.map(([k, text]) => [k, tr(text)])}
+          options={TABS.filter(
+            ([k]) =>
+              k !== 'billing' ||
+              (can(access, 'projects.finance.view') && access.modules.includes('sales')),
+          ).map(([k, text]) => [k, tr(text)])}
         />
       </div>
+      {tab === 'billing' ? <ProjectBilling project={p} onChange={project.reload} /> : null}
       {tab === 'overview' ? <Overview project={p} onChange={project.reload} /> : null}
       {tab === 'tasks' ? <Tasks project={p} /> : null}
       {tab === 'time' ? <Time project={p} /> : null}

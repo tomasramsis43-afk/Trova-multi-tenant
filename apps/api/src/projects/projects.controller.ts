@@ -28,6 +28,7 @@ import {
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { committedCost } from './billing.service.js';
 import { projectDocuments } from './documents.js';
 import { expectSeenProject, projectScope } from './project-link.js';
 import { day, ProjectsService } from './projects.service.js';
@@ -302,7 +303,8 @@ export class ProjectsController {
           row!.minutes,
           hourlyCost,
         );
-        finance = { ...f, timeCost };
+        const committed = await committedCost(tx, req.auth!.tenantId!, id);
+        finance = { ...f, timeCost, committed };
       }
       return {
         ...row!,

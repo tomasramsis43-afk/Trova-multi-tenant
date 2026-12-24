@@ -8,13 +8,20 @@ import { MenuController } from './menu.controller.js';
 import { MenuService } from './menu.service.js';
 import { OrdersController } from './orders.controller.js';
 import { OrdersService } from './orders.service.js';
+import { ReservationsController } from './reservations.controller.js';
 import { SettlementService } from './settlement.service.js';
 import { SetupController } from './setup.controller.js';
 import { SetupService } from './setup.service.js';
 
 @Module({
   imports: [AuthModule],
-  controllers: [SetupController, MenuController, OrdersController, KitchenController],
+  controllers: [
+    ReservationsController,
+    SetupController,
+    MenuController,
+    OrdersController,
+    KitchenController,
+  ],
   providers: [
     SetupService,
     MenuService,
