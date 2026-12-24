@@ -31,7 +31,7 @@ const uuid = z.string().uuid();
 const optional = <T extends z.ZodType>(t: T) => t.nullable().default(null);
 const leaveDays = z.string().regex(/^\d{1,3}(\.\d{1,2})?$/);
 
-const EmployeeBody = z.strictObject({
+export const EmployeeBody = z.strictObject({
   branchId: uuid,
   costCenterId: optional(uuid),
   code: text(30),

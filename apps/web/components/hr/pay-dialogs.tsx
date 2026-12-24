@@ -314,3 +314,79 @@ export function LoanDialog({ id, onClose, onSaved }: Props) {
     </Dialog>
   );
 }
+
+/** The employee pays some of an advance back into a cash or bank account. */
+export function RepayDialog({
+  loanId,
+  left,
+  onClose,
+  onSaved,
+}: {
+  loanId: string;
+  left: string;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { currency, money } = useMoney();
+  const accounts = useLoad(loadAccounts);
+  const { busy, error, save } = useSave();
+  const [f, setF] = useState({ date: today(), amount: '', accountId: '', memo: '' });
+  const set = (patch: Partial<typeof f>) => setF((v) => ({ ...v, ...patch }));
+  const amountOk =
+    !f.amount || (positive(f.amount) && exact(f.amount, currency) && compare(f.amount, left) <= 0);
+  const valid = Boolean(f.amount && amountOk && f.date && f.accountId);
+  return (
+    <Dialog
+      title={tr('سداد سلفة')}
+      onClose={onClose}
+      footer={
+        <DialogButtons
+          onClose={onClose}
+          label={tr('تسجيل السداد')}
+          disabled={busy || !valid}
+          onSave={() =>
+            void save(async () => {
+              await api(`/v1/payroll/loans/${loanId}/repayments`, {
+                method: 'POST',
+                body: { ...f, memo: f.memo.trim() || null },
+              });
+              onSaved();
+            })
+          }
+        />
+      }
+    >
+      {(error ?? accounts.error) ? <Alert tone="bad" title={(error ?? accounts.error)!} /> : null}
+      <p className="t-muted">{tr('متبقي {amount}', { amount: money(left) })}</p>
+      <div style={grid}>
+        <Field
+          label={tr('المبلغ ({currency})', { currency })}
+          inputMode="decimal"
+          dir="ltr"
+          value={f.amount}
+          error={amountOk ? null : tr('أكبر من صفر ولا يزيد على المتبقي')}
+          onChange={(e) => set({ amount: latin(e.target.value) })}
+        />
+        <Field
+          label={tr('تاريخ السداد')}
+          type="date"
+          value={f.date}
+          onChange={(e) => set({ date: e.target.value })}
+        />
+        <SelectField
+          label={tr('إلى حساب')}
+          value={f.accountId}
+          onChange={(e) => set({ accountId: e.target.value })}
+        >
+          <AccountOptions accounts={accounts.data ?? []} types={['asset']} />
+        </SelectField>
+        <Field
+          label={tr('ملاحظة')}
+          maxLength={300}
+          value={f.memo}
+          onChange={(e) => set({ memo: e.target.value })}
+        />
+      </div>
+    </Dialog>
+  );
+}

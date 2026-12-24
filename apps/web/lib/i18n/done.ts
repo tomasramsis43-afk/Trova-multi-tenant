@@ -177,6 +177,7 @@ export const DONE: readonly string[] = [
   'app/(app)/payroll/page.tsx',
   'app/(app)/payroll/runs/[id]/page.tsx',
   'app/(app)/payroll/settings/page.tsx',
+  'components/hr/bank-file.tsx',
   'app/(app)/pos-admin/page.tsx',
   'app/(app)/restaurant/menu/page.tsx',
   'app/(app)/restaurant/orders/page.tsx',

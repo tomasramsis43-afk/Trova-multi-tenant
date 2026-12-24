@@ -14,7 +14,15 @@ import { writeAudit } from '../common/audit.js';
 import { nextSalesNumber } from '../sales/posting.js';
 import { calculateSlip, type SlipResult } from './calc.js';
 import { companyCountry, EmployeeService, lockPayroll, type Ctx } from './employee.service.js';
-import { daysLost, endOfService, monthEnd, type Country, type Scheme } from './rules.js';
+import { validIban } from './iban.js';
+import {
+  daysLost,
+  endOfService,
+  endOfServiceAccrual,
+  monthEnd,
+  type Country,
+  type Scheme,
+} from './rules.js';
 
 export const PAYROLL_DOC = 'payroll.run';
 
@@ -65,6 +73,20 @@ export interface PayrollAccounts {
   insurancePayableId: string;
   taxPayableId: string | null;
   advancesId: string;
+}
+
+export interface PayrollSettingsInput extends PayrollAccounts {
+  /** Left as it is when not sent. */
+  eosProvision?: boolean;
+  eosProvisionAccountId?: string | null;
+}
+
+export interface RepaymentInput {
+  date: Date;
+  amount: string;
+  /** Cash or bank the money came into. */
+  accountId: string;
+  memo: string | null;
 }
 
 const ACCOUNT_TYPES = {
@@ -165,6 +187,8 @@ export class PayrollService implements OnModuleInit {
         insurancePayableId: saved.insurancePayableId,
         taxPayableId: saved.taxPayableId,
         advancesId: saved.advancesId,
+        eosProvision: saved.eosProvision,
+        eosProvisionAccountId: saved.eosProvisionAccountId,
       };
     }
     const found = await tx.account.findMany({
@@ -188,10 +212,13 @@ export class PayrollService implements OnModuleInit {
       insurancePayableId: usual('insurancePayableId'),
       taxPayableId: country === 'EG' ? usual('taxPayableId') : null,
       advancesId: usual('advancesId'),
+      eosProvision: false,
+      eosProvisionAccountId: null,
     };
   }
 
-  async saveSettings(tx: TenantTx, ctx: Ctx, input: PayrollAccounts): Promise<void> {
+  async saveSettings(tx: TenantTx, ctx: Ctx, input: PayrollSettingsInput): Promise<void> {
+    await lockPayroll(tx, ctx.tenantId);
     const { country } = await companyCountry(tx, ctx.tenantId);
     if (country === 'EG' && !input.taxPayableId) {
       throw new BadRequestException({ code: 'TAX_ACCOUNT_REQUIRED' });
@@ -200,13 +227,30 @@ export class PayrollService implements OnModuleInit {
       const id = input[key as keyof PayrollAccounts];
       if (id) await this.checkAccount(tx, id, type);
     }
+    const saved = await tx.payrollSettings.findUnique({ where: { tenantId: ctx.tenantId } });
+    const eosProvision = input.eosProvision ?? saved?.eosProvision ?? false;
+    const provisionAccount =
+      input.eosProvisionAccountId === undefined
+        ? (saved?.eosProvisionAccountId ?? null)
+        : input.eosProvisionAccountId;
+    if (eosProvision && !provisionAccount) {
+      throw new BadRequestException({ code: 'EOS_PROVISION_ACCOUNT_REQUIRED' });
+    }
+    if (eosProvision && provisionAccount) {
+      await this.checkAccount(tx, provisionAccount, 'liability');
+      // Sharing a payable account would mix the provision into what is paid out every month.
+      const payables = [input.salariesPayableId, input.insurancePayableId, input.taxPayableId];
+      if (payables.includes(provisionAccount)) {
+        throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
+      }
+    }
     await tx.payrollSettings.upsert({
       where: { tenantId: ctx.tenantId },
       create: { ...input, tenantId: ctx.tenantId },
       update: input,
       select: { tenantId: true },
     });
-    await this.audit(tx, ctx, 'settings.update', ctx.tenantId, {});
+    await this.audit(tx, ctx, 'settings.update', ctx.tenantId, { eosProvision });
   }
 
   // ---------- what a person earns ----------
@@ -325,6 +369,10 @@ export class PayrollService implements OnModuleInit {
     if (loan.reversalEntryId) throw new ConflictException({ code: 'LOAN_REVERSED' });
     const used = await tx.payrollSlipItem.count({ where: { loanId: id, slip: { live: true } } });
     if (used > 0) throw new ConflictException({ code: 'LOAN_IN_PAYROLL' });
+    const back = await tx.employeeLoanRepayment.count({
+      where: { loanId: id, reversalEntryId: null },
+    });
+    if (back > 0) throw new ConflictException({ code: 'LOAN_REPAID' });
     const reversalEntryId = await this.mirror(
       tx,
       ctx,
@@ -341,14 +389,263 @@ export class PayrollService implements OnModuleInit {
     await this.audit(tx, ctx, 'loan.reverse', loan.employeeId, { reason });
   }
 
-  /** What posted payrolls have taken off each advance. */
+  /** The employee pays part of an advance back in cash or by bank. */
+  async repayLoan(
+    tx: TenantTx,
+    ctx: Ctx,
+    loanId: string,
+    input: RepaymentInput,
+  ): Promise<{ id: string }> {
+    await lockPayroll(tx, ctx.tenantId);
+    const loan = await tx.employeeLoan.findUnique({ where: { id: loanId } });
+    if (!loan) throw new NotFoundException({ code: 'LOAN_NOT_FOUND' });
+    if (loan.reversalEntryId) throw new ConflictException({ code: 'LOAN_REVERSED' });
+    if (input.date < loan.date) throw new BadRequestException({ code: 'REPAYMENT_BEFORE_LOAN' });
+    const { currency } = await companyCountry(tx, ctx.tenantId);
+    this.exact(input.amount, currency);
+    if (compare(input.amount, '0') <= 0) throw new BadRequestException({ code: 'AMOUNT_INVALID' });
+    await this.checkAccount(tx, input.accountId, 'asset');
+    if (input.accountId === loan.advancesAccountId) {
+      throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
+    }
+    const repaid = await this.repaid(tx, [loanId]);
+    const left = sub(loan.amount.toFixed(), repaid.get(loanId) ?? '0');
+    if (compare(input.amount, left) > 0) {
+      throw new ConflictException({ code: 'REPAYMENT_TOO_LARGE' });
+    }
+    // A payroll awaiting approval has its installment fixed: leave room for it.
+    const held = await tx.payrollSlipItem.aggregate({
+      where: { loanId, slip: { run: { status: 'pending_approval' } } },
+      _sum: { amount: true },
+    });
+    if (compare(input.amount, sub(left, held._sum.amount?.toFixed() ?? '0')) > 0) {
+      throw new ConflictException({ code: 'LOAN_IN_PENDING_PAYROLL' });
+    }
+    const e = await this.employees.find(tx, loan.employeeId);
+    const id = crypto.randomUUID();
+    const entry = await this.journal.postSystemEntry(tx, ctx, {
+      date: input.date,
+      branchId: e.branchId,
+      sourceType: 'payroll.loan_repayment',
+      sourceId: id,
+      memo: `Advance repayment ${e.code}`,
+      lines: [
+        { accountId: input.accountId, debit: input.amount, description: e.code },
+        { accountId: loan.advancesAccountId, credit: input.amount, description: e.code },
+      ],
+    });
+    await tx.employeeLoanRepayment.create({
+      data: {
+        id,
+        tenantId: ctx.tenantId,
+        loanId,
+        date: input.date,
+        accountId: input.accountId,
+        amount: input.amount,
+        memo: input.memo,
+        journalEntryId: entry.id,
+        createdBy: ctx.userId,
+      },
+      select: { id: true },
+    });
+    await this.audit(tx, ctx, 'loan.repay', loan.employeeId, { entry: entry.number });
+    return { id };
+  }
+
+  async reverseRepayment(tx: TenantTx, ctx: Ctx, id: string, reason: string): Promise<void> {
+    await lockPayroll(tx, ctx.tenantId);
+    const r = await tx.employeeLoanRepayment.findUnique({ where: { id } });
+    if (!r) throw new NotFoundException({ code: 'REPAYMENT_NOT_FOUND' });
+    if (r.reversalEntryId) throw new ConflictException({ code: 'REPAYMENT_REVERSED' });
+    const loan = await tx.employeeLoan.findUniqueOrThrow({
+      where: { id: r.loanId },
+      select: { employeeId: true },
+    });
+    // A final settlement awaiting approval was computed with this money already paid back.
+    const pending = await tx.payrollSlip.count({
+      where: {
+        employeeId: loan.employeeId,
+        run: { kind: 'settlement', status: 'pending_approval' },
+      },
+    });
+    if (pending > 0) throw new ConflictException({ code: 'REPAYMENT_IN_PENDING_SETTLEMENT' });
+    const reversalEntryId = await this.mirror(
+      tx,
+      ctx,
+      r.journalEntryId,
+      'payroll.loan_repayment_reversal',
+      id,
+      reason,
+    );
+    await tx.employeeLoanRepayment.update({
+      where: { id },
+      data: { reversalEntryId },
+      select: { id: true },
+    });
+    await this.audit(tx, ctx, 'loan.repayment_reverse', loan.employeeId, { reason });
+  }
+
+  /** What posted payrolls and cash or bank repayments have taken off each advance. */
   async repaid(tx: TenantTx, loanIds: string[]): Promise<Map<string, string>> {
-    const rows = await tx.payrollSlipItem.groupBy({
+    const slips = await tx.payrollSlipItem.groupBy({
       by: ['loanId'],
       where: { loanId: { in: loanIds }, slip: { run: { status: 'posted' } } },
       _sum: { amount: true },
     });
-    return new Map(rows.map((r) => [r.loanId!, r._sum.amount!.toFixed()]));
+    const cash = await tx.employeeLoanRepayment.groupBy({
+      by: ['loanId'],
+      where: { loanId: { in: loanIds }, reversalEntryId: null },
+      _sum: { amount: true },
+    });
+    const out = new Map(slips.map((r) => [r.loanId!, r._sum.amount!.toFixed()]));
+    for (const r of cash) {
+      out.set(r.loanId, add(out.get(r.loanId) ?? '0', r._sum.amount!.toFixed()));
+    }
+    return out;
+  }
+
+  // ---------- bank transfer file ----------
+
+  /**
+   * Who to transfer to for a posted payroll, for a generic bank file (not a certified WPS one).
+   * Anyone who cannot or must not be in it is listed in `excluded` with the reason.
+   */
+  async bankFile(tx: TenantTx, tenantId: string, runId: string) {
+    const run = await this.posted(tx, runId);
+    const { currency } = await companyCountry(tx, tenantId);
+    const slips = await tx.payrollSlip.findMany({
+      where: { runId },
+      select: {
+        net: true,
+        deductions: true,
+        paymentId: true,
+        items: { where: { side: 'earning' }, select: { kind: true, amount: true } },
+        employee: {
+          select: {
+            code: true,
+            nameAr: true,
+            nationalId: true,
+            pay: { select: { payMethod: true, bankName: true, iban: true } },
+          },
+        },
+      },
+      orderBy: { employee: { code: 'asc' } },
+    });
+    const rows = [];
+    const excluded = [];
+    for (const s of slips) {
+      const { code, nameAr, nationalId, pay } = s.employee;
+      const iban = pay?.iban?.replace(/\s/g, '').toUpperCase() ?? '';
+      const reason = s.paymentId
+        ? ('already_paid' as const)
+        : s.net.lte(0)
+          ? ('nothing_due' as const)
+          : pay?.payMethod === 'cash'
+            ? ('cash' as const)
+            : !iban
+              ? ('missing_iban' as const)
+              : !validIban(iban)
+                ? ('invalid_iban' as const)
+                : null;
+      if (reason) {
+        excluded.push({ code, nameAr, net: s.net.toFixed(), reason });
+        continue;
+      }
+      const of = (match: (kind: string) => boolean) =>
+        add('0', ...s.items.filter((i) => match(i.kind)).map((i) => i.amount.toFixed()));
+      rows.push({
+        code,
+        nameAr,
+        nationalId: nationalId ?? '',
+        bankName: pay?.bankName ?? '',
+        iban,
+        basic: of((k) => k === 'basic'),
+        housing: of((k) => k === 'housing'),
+        transport: of((k) => k === 'transport'),
+        otherEarnings: of((k) => !['basic', 'housing', 'transport'].includes(k)),
+        deductions: s.deductions.toFixed(),
+        net: s.net.toFixed(),
+      });
+    }
+    return {
+      number: run.number,
+      month: fmt(run.month).slice(0, 7),
+      currency,
+      total: add('0', ...rows.map((r) => r.net)),
+      rows,
+      excluded,
+    };
+  }
+
+  // ---------- end of service provision ----------
+
+  /**
+   * What posting this run does to the provision: a monthly run adds each person's month when the
+   * company has it on; a final settlement releases all that was set aside for the person.
+   */
+  private async provisionsOf(
+    tx: TenantTx,
+    tenantId: string,
+    run: { month: Date; kind: string },
+    settings: { eosProvision: boolean; eosProvisionAccountId: string | null },
+    slips: { employeeId: string; costCenterId: string | null }[],
+  ) {
+    const ids = slips.map((s) => s.employeeId);
+    const centre = new Map(slips.map((s) => [s.employeeId, s.costCenterId]));
+    if (run.kind === 'settlement') {
+      const held = await tx.$queryRaw<{ employeeId: string; accountId: string; amount: string }[]>`
+        SELECT p.employee_id AS "employeeId", p.account_id AS "accountId",
+               sum(p.amount)::text AS amount
+          FROM payroll_provisions p
+          JOIN payroll_runs r ON r.id = p.run_id AND r.status = 'posted'
+         WHERE p.employee_id = ANY (${ids}::uuid[])
+         GROUP BY 1, 2`;
+      return held
+        .filter((h) => !isZero(h.amount))
+        .map((h) => ({ ...h, amount: sub('0', h.amount), costCenterId: centre.get(h.employeeId) }));
+    }
+    const accountId = settings.eosProvisionAccountId;
+    if (!settings.eosProvision || !accountId) return [];
+    const { country, currency } = await companyCountry(tx, tenantId);
+    const settled = new Set(
+      (
+        await tx.payrollSlip.findMany({
+          where: { employeeId: { in: ids }, run: { kind: 'settlement', status: 'posted' } },
+          select: { employeeId: true },
+        })
+      ).map((s) => s.employeeId),
+    );
+    const staff = await tx.employee.findMany({
+      where: { id: { in: ids.filter((id) => !settled.has(id)) } },
+      select: {
+        id: true,
+        hireDate: true,
+        contractType: true,
+        salaries: { orderBy: { effectiveFrom: 'desc' } },
+      },
+    });
+    return staff.flatMap((e) => {
+      const s = e.salaries.find((x) => x.effectiveFrom <= monthEnd(run.month));
+      if (!s) return [];
+      const amount = roundToCurrency(
+        endOfServiceAccrual({
+          country,
+          contractType: e.contractType,
+          hireDate: e.hireDate,
+          month: run.month,
+          wage: add(
+            s.basic.toFixed(),
+            s.housing.toFixed(),
+            s.transport.toFixed(),
+            s.other.toFixed(),
+          ),
+        }),
+        currency,
+      );
+      return compare(amount, '0') > 0
+        ? [{ employeeId: e.id, accountId, amount, costCenterId: centre.get(e.id) }]
+        : [];
+    });
   }
 
   // ---------- payrolls ----------
@@ -577,6 +874,7 @@ export class PayrollService implements OnModuleInit {
     const slips = await tx.payrollSlip.findMany({
       where: { runId: id },
       select: {
+        employeeId: true,
         costCenterId: true,
         net: true,
         items: { select: { side: true, kind: true, amount: true, loanId: true } },
@@ -636,6 +934,11 @@ export class PayrollService implements OnModuleInit {
       }
       book(settings.salariesPayableId, sub('0', s.net.toFixed()));
     }
+    const provisions = await this.provisionsOf(tx, ctx.tenantId, run, settings, slips);
+    for (const p of provisions) {
+      book(settings.endOfServiceExpenseId, p.amount, p.costCenterId);
+      book(p.accountId, sub('0', p.amount));
+    }
     const lines: LineInput[] = [...sums.values()]
       .filter((l) => !isZero(l.amount))
       .map(({ amount, ...l }) =>
@@ -675,6 +978,17 @@ export class PayrollService implements OnModuleInit {
       },
       select: { id: true },
     });
+    if (provisions.length > 0) {
+      await tx.payrollProvision.createMany({
+        data: provisions.map(({ employeeId, accountId, amount }) => ({
+          tenantId: ctx.tenantId,
+          runId: id,
+          employeeId,
+          accountId,
+          amount,
+        })),
+      });
+    }
     await this.audit(tx, ctx, 'run.post', id, { number, journalNumber: entry.number });
     return number;
   }

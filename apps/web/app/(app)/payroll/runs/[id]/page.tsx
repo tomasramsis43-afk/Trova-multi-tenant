@@ -16,6 +16,7 @@ import {
   type Run,
   type Slip,
 } from '../../../../../components/hr/data';
+import { BankTransfer } from '../../../../../components/hr/bank-file';
 import { PayRunDialog } from '../../../../../components/hr/pay-run-dialog';
 import { Payslips } from '../../../../../components/hr/payslips';
 import { SlipDialog } from '../../../../../components/hr/slip-dialog';
@@ -141,7 +142,7 @@ export default function RunPage() {
               )
             }
           >
-            {tr('ملف Excel للتحويل')}
+            {tr('كشف المسير (Excel)')}
           </button>
           {edit ? (
             <button
@@ -247,6 +248,7 @@ export default function RunPage() {
           </table>
         </div>
       </section>
+      {r.status === 'posted' ? <BankTransfer runId={id} /> : null}
       <div className="t-leadpage">
         <section className="t-panel" aria-labelledby="h-payments">
           <div className="t-panel-h">
@@ -293,6 +295,12 @@ export default function RunPage() {
               [tr('الرقم'), r.number ? <span className="t-num">{r.number}</span> : null],
               [tr('تاريخ القيد'), <span className="t-num">{formatDate(r.date)}</span>],
               [tr('الفرع'), branchName(r.branchId)],
+              [
+                tr('مخصص نهاية الخدمة (تقديري)'),
+                r.status === 'posted' && Number(r.provision ?? 0) !== 0 ? (
+                  <span className="t-num">{money(r.provision!)}</span>
+                ) : null,
+              ],
               [
                 tr('القيد'),
                 r.journalEntryId && may('accounting.journal.view') ? (
@@ -366,6 +374,9 @@ export default function RunPage() {
             'يُرحَّل قيد بصافي {amount} {currency} مستحقًا للموظفين. بعد الترحيل لا يُعدّل المسير، ويمكن عكسه قبل الصرف.',
             { amount: money(sum('net')), currency },
           )}
+          {r.provisionEnabled
+            ? ` ${tr('ويُرحَّل معه مخصص نهاية الخدمة للشهر، وهو تقديري يحتاج مراجعة المحاسب.')}`
+            : null}
         </ConfirmDialog>
       ) : asking?.what === 'delete' ? (
         <ConfirmDialog

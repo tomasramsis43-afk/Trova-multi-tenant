@@ -105,6 +105,7 @@ export interface Loan {
   memo: string | null;
   left: string;
   reversed: boolean;
+  repayments?: { id: string; date: string; amount: string; reversed: boolean }[];
 }
 export type RunStatus = 'draft' | 'pending_approval' | 'posted' | 'reversed';
 export type RunKind = 'monthly' | 'settlement';
@@ -197,6 +198,8 @@ export interface Run {
   status: RunStatus;
   journalEntryId: string | null;
   reversalReason: string | null;
+  provision?: string;
+  provisionEnabled?: boolean;
   payments: { id: string; date: string; accountId: string; amount: string; reversed: boolean }[];
   slips: Slip[];
 }
@@ -209,7 +212,12 @@ export interface PayrollAccounts {
   taxPayableId: string | null;
   advancesId: string | null;
 }
-export type PayrollSettings = PayrollAccounts & { saved: boolean; country: 'SA' | 'EG' };
+export type PayrollSettings = PayrollAccounts & {
+  saved: boolean;
+  country: 'SA' | 'EG';
+  eosProvision?: boolean;
+  eosProvisionAccountId?: string | null;
+};
 
 export const LEAVE_TYPE: Record<LeaveType, string> = {
   annual: 'سنوية',

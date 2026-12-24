@@ -72,7 +72,15 @@ export function ImportScreen({ initial }: { initial: string | null }) {
   const [kind, setKind] = useState(() =>
     types.some((t) => t.kind === initial) ? initial! : (types[0]?.kind ?? ''),
   );
-  const type = types.find((t) => t.kind === kind);
+  const found = types.find((t) => t.kind === kind);
+  const type = found && {
+    ...found,
+    fields: found.fields.filter(
+      (f) =>
+        !f.permission ||
+        (access.modules.includes(f.permission.split('.')[0]!) && can(access, f.permission)),
+    ),
+  };
 
   const [file, setFile] = useState<OpenFile | null>(null);
   const [mapping, setMapping] = useState<Mapping>({});

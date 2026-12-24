@@ -2,6 +2,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  ForbiddenException,
   HttpCode,
   Post,
   Req,
@@ -17,9 +18,10 @@ import {
   RequirePermission,
   type AuthzRequest,
 } from '../authz/permission.guard.js';
+import { AuthzService } from '../authz/authz.service.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
-import { ImportService, type ImportResult } from './import.service.js';
+import { ImportService, PAY_COLUMNS, type ImportResult } from './import.service.js';
 
 /** Rows in one file. The web app holds the same numbers (lib/import/fields.ts). */
 export const MAX_ROWS = 5000;
@@ -109,6 +111,30 @@ export class ImportsController {
   @RequirePermission('inventory.items.manage')
   items(@Req() req: AuthzRequest, @Body(new ZodPipe(MasterBody)) body: Master) {
     return this.run(req, (tx, ctx) => this.imports.items(tx, ctx, body.rows, body));
+  }
+
+  /**
+   * Employee files take the HR permission. Salary and bank columns are written by hand with the
+   * payroll one, so a file holding any of them needs it too.
+   */
+  @Post('employees')
+  @HttpCode(200)
+  @RequireModule('hr')
+  @RequirePermission('hr.employees.manage')
+  employees(@Req() req: AuthzRequest, @Body(new ZodPipe(MasterBody)) body: Master) {
+    const pay = body.rows.some((r) => PAY_COLUMNS.some((k) => r.values[k]?.trim()));
+    if (pay) {
+      if (!req.access!.modules.has('payroll')) {
+        throw new ForbiddenException({ code: 'MODULE_DISABLED', module: 'payroll' });
+      }
+      if (!AuthzService.allows(req.grants!, 'payroll.runs.manage')) {
+        throw new ForbiddenException({
+          code: 'PERMISSION_DENIED',
+          permission: 'payroll.runs.manage',
+        });
+      }
+    }
+    return this.run(req, (tx, ctx) => this.imports.employees(tx, ctx, body.rows, body));
   }
 
   @Post('accounts')

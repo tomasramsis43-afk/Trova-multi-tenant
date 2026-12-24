@@ -282,3 +282,27 @@ export function endOfService(input: {
   if (compare(years, '2') < 0) return '0';
   return compare(years, '5') <= 0 ? div(full, '3', 10) : div(mul(full, '2'), '3', 10);
 }
+
+/**
+ * What one month adds to the award the company would owe for ending the service: the award at the
+ * end of the month less the award at the end of the month before, both on today's wage. Service
+ * from before the first provisioned month, and the effect of a raise on it, are not caught up.
+ * An Egyptian fixed-term award is due only past five years, but builds up from the first day, so
+ * that no single month takes five years of expense.
+ */
+export function endOfServiceAccrual(input: {
+  country: Country;
+  contractType: 'open' | 'fixed';
+  hireDate: Date;
+  month: Date;
+  wage: string;
+}): string {
+  const owed = (endDate: Date) => {
+    if (endDate < input.hireDate) return '0';
+    if (input.country === 'EG' && input.contractType === 'fixed') {
+      return mul(input.wage, serviceYears(input.hireDate, endDate));
+    }
+    return endOfService({ ...input, reason: 'employer', endDate });
+  };
+  return sub(owed(monthEnd(input.month)), owed(addDays(input.month, -1)));
+}

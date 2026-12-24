@@ -45,6 +45,16 @@ export const HR_ERRORS: Record<string, string> = {
   ALREADY_PAID: 'صُرفت هذه الرواتب من قبل. حدّث الصفحة.',
   PAYMENT_NOT_FOUND: 'عملية الصرف غير موجودة.',
   PAYMENT_REVERSED: 'عملية الصرف معكوسة بالفعل.',
+  EOS_PROVISION_ACCOUNT_REQUIRED: 'اختر حساب مخصص نهاية الخدمة لتفعيل المخصص.',
+  LOAN_REPAID: 'سُجّل سداد على هذه السلفة. اعكس السداد أولًا.',
+  REPAYMENT_BEFORE_LOAN: 'تاريخ السداد لا يكون قبل تاريخ السلفة.',
+  REPAYMENT_TOO_LARGE: 'المبلغ أكبر من المتبقي على السلفة.',
+  LOAN_IN_PENDING_PAYROLL:
+    'جزء من هذه السلفة في مسير بانتظار الموافقة. سدّد أقل، أو انتظر البت في المسير.',
+  REPAYMENT_IN_PENDING_SETTLEMENT:
+    'للموظف تصفية نهائية بانتظار الموافقة. انتظر البت فيها قبل عكس السداد.',
+  REPAYMENT_NOT_FOUND: 'عملية السداد غير موجودة.',
+  REPAYMENT_REVERSED: 'عملية السداد معكوسة بالفعل.',
 };
 
 /** Same codes as elsewhere, but about this module's screens. Kept out of the shared list. */

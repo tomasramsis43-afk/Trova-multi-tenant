@@ -139,4 +139,16 @@ export const imports: Dictionary = {
   'لازم لحسابات العملاء والموردين: سطر لكل عميل أو مورد.':
     'Required for customer and supplier accounts: one line per customer or supplier.',
   البيان: 'Description',
+  'يضيف موظفين جددًا ببياناتهم. أعمدة الراتب والبنك تظهر لمن له صلاحية تعديل الرواتب فقط.':
+    'Adds new employees with their details. Salary and bank columns appear only for those who may edit salaries.',
+  'رمز الدولة بحرفين مثل SA أو EG.': 'Two-letter country code such as SA or EG.',
+  'محدد المدة أو غير محدد المدة. لو فارغ يعتبر غير محدد.':
+    'Fixed-term or open-ended. Empty means open-ended.',
+  'الإجازة السنوية (أيام)': 'Annual leave (days)',
+  'لو فارغ تحسب حسب النظام.': 'If empty, as the law says.',
+  'يسري من تاريخ التعيين.': 'Effective from the hire date.',
+  'تحويل أو نقدًا. لو فارغ يعتبر تحويلًا.': 'Bank transfer or cash. Empty means bank transfer.',
+  'sa_old أو sa_new أو sa_expat أو eg أو غير مشترك. لازم مع بيانات البنك.':
+    'sa_old, sa_new, sa_expat, eg or none. Required with bank details.',
+  'الأجر المسجل في التأمينات': 'Insured wage',
 };

@@ -80,6 +80,8 @@ const REVERSALS = Prisma.sql`
    WHERE reversal_entry_id IS NOT NULL
   UNION ALL SELECT journal_entry_id, reversal_entry_id FROM employee_loans
    WHERE reversal_entry_id IS NOT NULL
+  UNION ALL SELECT journal_entry_id, reversal_entry_id FROM employee_loan_repayments
+   WHERE reversal_entry_id IS NOT NULL
   UNION ALL SELECT journal_entry_id, reversal_entry_id FROM asset_disposals
    WHERE reversal_entry_id IS NOT NULL`;
 

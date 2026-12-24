@@ -12,7 +12,7 @@ function journalSources(): string[] {
   );
   const text = files.map((f) => readFileSync(`${API}/${f}`, 'utf8')).join('\n');
   const found = text.matchAll(
-    /'((?:sales|purchases|inventory|payroll|pos|fixed_assets|maintenance|manufacturing)\.(?:invoice|credit_note|receipt|payment|return|adjustment|run|loan|refund|cash_difference|cash_move|order|parts|acquisition|depreciation|disposal)(?:_reversal)?)'/g,
+    /'((?:sales|purchases|inventory|payroll|pos|fixed_assets|maintenance|manufacturing)\.(?:invoice|credit_note|receipt|payment|return|adjustment|run|loan_repayment|loan|refund|cash_difference|cash_move|order|parts|acquisition|depreciation|disposal)(?:_reversal)?)'/g,
   );
   // These two are document types that never reach the journal under this name.
   const notEntries = new Set(['sales.order', 'purchases.order']);

@@ -669,3 +669,63 @@ describe('access', () => {
     }).expect(400);
   });
 });
+
+describe('employees', () => {
+  const person = { code: 'E1', nameAr: 'أحمد', hireDate: '2024-03-01' };
+  const money = {
+    basic: '5,000',
+    housing: '1000',
+    iban: 'sa0380000000608010167519',
+    insuranceScheme: 'sa_old',
+  };
+
+  it('are added with their salary and bank details, and errors write nothing', async () => {
+    const c = await company();
+    const bad = await run(
+      c.s,
+      'employees',
+      [
+        { ...person, hireDate: 'x' },
+        { code: 'E2', nameAr: 'منى', hireDate: '2024-01-01', basic: '10.001' },
+        { code: 'E3', nameAr: 'علي', hireDate: '2024-01-01', iban: 'nope' },
+      ],
+      { dryRun: true },
+    ).expect(200);
+    expect(errorsOf(bad)).toEqual(
+      expect.arrayContaining([
+        '2 hireDate VALUE_INVALID',
+        '3 basic VALUE_INVALID',
+        '4 insuranceScheme REQUIRED',
+        '4 iban VALUE_INVALID',
+      ]),
+    );
+    const res = await run(c.s, 'employees', [
+      { ...person, ...money, nationalId: '١٠١٢' },
+      { code: 'E2', nameEn: 'Mona', hireDate: '01/02/2024', contractType: 'محدد المدة' },
+    ]).expect(200);
+    expect(res.body.ready).toBe(2);
+    const list = (await get(c.s, '/v1/hr/employees').expect(200)).body;
+    expect(list.total).toBe(2);
+    const first = (await get(c.s, `/v1/payroll/employees/${list.rows[0].id}`).expect(200)).body;
+    expect(first.salaries).toMatchObject([
+      { effectiveFrom: '2024-03-01', basic: '5000', housing: '1000', transport: '0' },
+    ]);
+    expect(first.pay).toMatchObject({ iban: 'SA0380000000608010167519', payMethod: 'bank' });
+    const second = (await get(c.s, `/v1/payroll/employees/${list.rows[1].id}`).expect(200)).body;
+    expect([second.pay, second.salaries]).toEqual([null, []]);
+  });
+
+  it('take salary columns only from someone who may edit salaries', async () => {
+    const c = await company();
+    const role = await send(c.s, 'post', '/v1/roles', {
+      key: 'hrclerk',
+      nameAr: 'دور',
+      nameEn: 'Role',
+      permissions: ['hr.employees.view', 'hr.employees.manage'],
+    }).expect(201);
+    const clerk = await join(c.s, `clerk${seq}@example.com`, role.body.id);
+    await run(clerk, 'employees', [{ ...person, ...money }]).expect(403);
+    await run(clerk, 'employees', [{ ...person, iban: money.iban }], { dryRun: true }).expect(403);
+    await run(clerk, 'employees', [{ ...person, basic: ' ' }]).expect(200);
+  });
+});

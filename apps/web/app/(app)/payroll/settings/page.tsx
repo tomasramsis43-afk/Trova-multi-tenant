@@ -37,6 +37,7 @@ export default function PayrollSettingsPage() {
   const accounts = useLoad(loadAccounts, '', PAYROLL_WORDING);
   const [changed, setChanged] = useState<Partial<PayrollAccounts>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  const [eos, setEos] = useState<{ on?: boolean; account?: string }>({});
   const { busy, error, save } = useSave();
 
   if (!settings.data || !accounts.data) {
@@ -56,6 +57,8 @@ export default function PayrollSettingsPage() {
   const valid = fields.every(([key]) => value(key));
   // The starting chart had no such account before this app: older companies add one.
   const noTax = egypt && !settings.data.taxPayableId;
+  const provision = eos.on ?? settings.data.eosProvision ?? false;
+  const provisionAccount = eos.account ?? settings.data.eosProvisionAccountId ?? '';
 
   return (
     <>
@@ -93,23 +96,53 @@ export default function PayrollSettingsPage() {
             </SelectField>
           ))}
         </div>
+        <div className="t-panel-b" style={{ display: 'grid', gap: 10 }}>
+          <label className="t-check">
+            <input
+              type="checkbox"
+              checked={provision}
+              disabled={!manage}
+              onChange={(e) => setEos((v) => ({ ...v, on: e.target.checked }))}
+            />
+            {tr('ترحيل مخصص شهري لمكافأة نهاية الخدمة مع المسير')}
+          </label>
+          <span className="t-hint">
+            {tr(
+              'تقدير من قواعد مكافأة نهاية الخدمة لشهر المسير فقط، ولا يشمل ما استحق قبل تفعيله. يحتاج مراجعة المحاسب.',
+            )}
+          </span>
+          {provision ? (
+            <SelectField
+              label={tr('حساب مخصص نهاية الخدمة (خصوم)')}
+              value={provisionAccount}
+              disabled={!manage}
+              onChange={(e) => setEos((v) => ({ ...v, account: e.target.value }))}
+            >
+              <AccountOptions accounts={accounts.data!} types={['liability']} />
+            </SelectField>
+          ) : null}
+        </div>
         {manage ? (
           <div className="t-panel-f">
             <button
               type="button"
               className="t-btn t-btn-primary"
-              disabled={busy || !valid}
+              disabled={busy || !valid || (provision && !provisionAccount)}
               onClick={() => {
                 setNotice(null);
                 void save(async () => {
                   await api(PATH, {
                     method: 'PUT',
-                    body: Object.fromEntries(
-                      FIELDS.map(([key]) => [
-                        key,
-                        (egypt || key !== 'taxPayableId') && value(key) ? value(key) : null,
-                      ]),
-                    ),
+                    body: {
+                      ...Object.fromEntries(
+                        FIELDS.map(([key]) => [
+                          key,
+                          (egypt || key !== 'taxPayableId') && value(key) ? value(key) : null,
+                        ]),
+                      ),
+                      eosProvision: provision,
+                      eosProvisionAccountId: provisionAccount || null,
+                    },
                   });
                   setNotice(tr('حُفظت حسابات الرواتب.'));
                   settings.reload();

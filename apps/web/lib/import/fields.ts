@@ -12,6 +12,7 @@ export type ImportKind =
   | 'assets'
   | 'opening-stock'
   | 'opening-balances'
+  | 'employees'
   // Not on the import screen: the bank reconciliation screen reads statements itself.
   | 'bank-statement';
 
@@ -23,6 +24,8 @@ export interface ImportField {
   aliases: string[];
   /** Shown in the template's sample row. */
   example: string;
+  /** A column only holders of this may write; others do not see it. */
+  permission?: string;
 }
 
 export interface ImportType {
@@ -143,6 +146,8 @@ const party = (who: string, whoEn: string[]): ImportField[] => [
     example: '30',
   },
 ];
+
+const PAY_DATA = 'payroll.runs.manage';
 
 export const IMPORT_TYPES: readonly ImportType[] = [
   {
@@ -482,6 +487,215 @@ export const IMPORT_TYPES: readonly ImportType[] = [
         hint: 'لو فارغ يُحسب من تاريخ الاقتناء.',
         aliases: ['عدد الأشهر المهلكة', 'months depreciated'],
         example: '',
+      },
+    ],
+  },
+  {
+    kind: 'employees',
+    title: 'الموظفون',
+    about: 'يضيف موظفين جددًا ببياناتهم. أعمدة الراتب والبنك تظهر لمن له صلاحية تعديل الرواتب فقط.',
+    permission: 'hr.employees.manage',
+    module: 'hr',
+    maxRows: 5000,
+    href: '/hr',
+    fields: [
+      {
+        key: 'code',
+        label: 'رقم الموظف',
+        required: true,
+        aliases: [
+          'الرمز',
+          'الكود',
+          'كود الموظف',
+          'employee number',
+          'employee code',
+          'employee id',
+          'code',
+        ],
+        example: 'E001',
+      },
+      {
+        key: 'nameAr',
+        label: 'الاسم بالعربية',
+        required: true,
+        aliases: ['اسم الموظف', 'الاسم', 'الاسم العربي', 'employee name', 'name', 'arabic name'],
+        example: 'أحمد علي',
+      },
+      {
+        key: 'nameEn',
+        label: 'الاسم بالإنجليزية',
+        aliases: ['الاسم بالانجليزي', 'الاسم الانجليزي', 'english name', 'name en'],
+        example: 'Ahmed Ali',
+      },
+      {
+        key: 'branch',
+        label: 'الفرع',
+        hint: 'رمز الفرع أو اسمه. لازم لو عندك أكثر من فرع.',
+        aliases: ['رمز الفرع', 'اسم الفرع', 'branch', 'branch code'],
+        example: '',
+      },
+      {
+        key: 'hireDate',
+        label: 'تاريخ التعيين',
+        required: true,
+        aliases: ['تاريخ المباشرة', 'تاريخ الالتحاق', 'hire date', 'joining date', 'start date'],
+        example: '2024-01-01',
+      },
+      {
+        key: 'nationalId',
+        label: 'رقم الهوية / الإقامة',
+        aliases: [
+          'رقم الهوية',
+          'الهوية',
+          'الاقامة',
+          'رقم الإقامة',
+          'الرقم القومي',
+          'national id',
+          'iqama',
+          'id number',
+        ],
+        example: '1012345678',
+      },
+      {
+        key: 'nationality',
+        label: 'الجنسية',
+        hint: 'رمز الدولة بحرفين مثل SA أو EG.',
+        aliases: ['nationality'],
+        example: 'SA',
+      },
+      {
+        key: 'birthDate',
+        label: 'تاريخ الميلاد',
+        aliases: ['الميلاد', 'birth date', 'date of birth'],
+        example: '',
+      },
+      {
+        key: 'phone',
+        label: 'الجوال',
+        aliases: ['رقم الجوال', 'الهاتف', 'الموبايل', 'phone', 'mobile'],
+        example: '0500000000',
+      },
+      {
+        key: 'email',
+        label: 'البريد الإلكتروني',
+        aliases: ['البريد', 'الايميل', 'email'],
+        example: '',
+      },
+      {
+        key: 'jobTitle',
+        label: 'المسمى الوظيفي',
+        aliases: ['الوظيفة', 'job title', 'position'],
+        example: 'محاسب',
+      },
+      {
+        key: 'department',
+        label: 'القسم',
+        aliases: ['الادارة', 'department'],
+        example: '',
+      },
+      {
+        key: 'contractType',
+        label: 'نوع العقد',
+        hint: 'محدد المدة أو غير محدد المدة. لو فارغ يعتبر غير محدد.',
+        aliases: ['العقد', 'contract type'],
+        example: '',
+      },
+      {
+        key: 'contractEnd',
+        label: 'نهاية العقد',
+        aliases: ['تاريخ نهاية العقد', 'contract end'],
+        example: '',
+      },
+      {
+        key: 'annualLeaveDays',
+        label: 'الإجازة السنوية (أيام)',
+        hint: 'لو فارغ تحسب حسب النظام.',
+        aliases: ['ايام الاجازة السنوية', 'annual leave days'],
+        example: '',
+      },
+      {
+        key: 'openingLeaveDays',
+        label: 'رصيد إجازات سابق',
+        aliases: ['رصيد الاجازات', 'leave balance', 'opening leave days'],
+        example: '',
+      },
+      {
+        key: 'openingLeaveDate',
+        label: 'الرصيد حتى تاريخ',
+        aliases: ['تاريخ رصيد الاجازات', 'leave balance date'],
+        example: '',
+      },
+      {
+        key: 'notes',
+        label: 'ملاحظات',
+        aliases: ['notes'],
+        example: '',
+      },
+      {
+        key: 'basic',
+        label: 'الراتب الأساسي',
+        hint: 'يسري من تاريخ التعيين.',
+        aliases: ['الأساسي', 'الراتب', 'basic', 'basic salary'],
+        example: '5000',
+        permission: PAY_DATA,
+      },
+      {
+        key: 'housing',
+        label: 'بدل السكن',
+        aliases: ['السكن', 'housing', 'housing allowance'],
+        example: '',
+        permission: PAY_DATA,
+      },
+      {
+        key: 'transport',
+        label: 'بدل النقل',
+        aliases: ['النقل', 'transport', 'transport allowance'],
+        example: '',
+        permission: PAY_DATA,
+      },
+      {
+        key: 'other',
+        label: 'بدلات أخرى',
+        aliases: ['other allowances'],
+        example: '',
+        permission: PAY_DATA,
+      },
+      {
+        key: 'payMethod',
+        label: 'طريقة الدفع',
+        hint: 'تحويل أو نقدًا. لو فارغ يعتبر تحويلًا.',
+        aliases: ['payment method', 'pay method'],
+        example: '',
+        permission: PAY_DATA,
+      },
+      {
+        key: 'bankName',
+        label: 'البنك',
+        aliases: ['اسم البنك', 'bank', 'bank name'],
+        example: '',
+        permission: PAY_DATA,
+      },
+      {
+        key: 'iban',
+        label: 'رقم الآيبان',
+        aliases: ['الآيبان', 'ايبان', 'iban'],
+        example: '',
+        permission: PAY_DATA,
+      },
+      {
+        key: 'insuranceScheme',
+        label: 'التأمينات الاجتماعية',
+        hint: 'sa_old أو sa_new أو sa_expat أو eg أو غير مشترك. لازم مع بيانات البنك.',
+        aliases: ['نظام التأمينات', 'insurance scheme'],
+        example: '',
+        permission: PAY_DATA,
+      },
+      {
+        key: 'insuredWage',
+        label: 'الأجر المسجل في التأمينات',
+        aliases: ['الأجر التأميني', 'insured wage'],
+        example: '',
+        permission: PAY_DATA,
       },
     ],
   },

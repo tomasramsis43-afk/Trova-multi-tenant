@@ -8,6 +8,7 @@ export const MONEY_ACCOUNT = Prisma.sql`(a.code LIKE '1101%' OR a.code LIKE '110
   UNION SELECT cash_account_id FROM pos_devices
   UNION SELECT account_id FROM pos_payment_methods
   UNION SELECT account_id FROM payroll_payments
+  UNION SELECT account_id FROM employee_loan_repayments
   UNION SELECT proceeds_account_id FROM asset_disposals WHERE proceeds_account_id IS NOT NULL))`;
 
 /**

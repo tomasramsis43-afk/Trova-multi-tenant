@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { ImportLink } from '../../../components/import/import-link';
 import { EMPLOYEES, useBranches, useMay, type EmployeeRow } from '../../../components/hr/data';
 import { EmployeeDialog } from '../../../components/hr/employee-dialog';
 import { Pending, useLoad } from '../../../components/purchases/common';
@@ -51,6 +52,7 @@ export default function EmployeesPage() {
           <Link href="/hr/leaves" className="t-btn t-btn-secondary">
             {tr('الإجازات')}
           </Link>
+          {manage ? <ImportLink kind="employees" /> : null}
           {manage ? (
             <button type="button" className="t-btn t-btn-primary" onClick={() => setAdding(true)}>
               {tr('موظف جديد')}

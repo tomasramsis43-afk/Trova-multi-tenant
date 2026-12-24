@@ -13,6 +13,7 @@ import { PERMISSIONS } from '../../api/src/authz/permissions';
 import { MODULES } from '../../api/src/billing/modules';
 import EmployeePage from '../app/(app)/hr/[id]/page';
 import EmployeesPage from '../app/(app)/hr/page';
+import { bankCsv } from '../components/hr/bank-file';
 import EmployeePayPage from '../app/(app)/payroll/employees/[id]/page';
 import PayrollPage from '../app/(app)/payroll/page';
 import RunPage from '../app/(app)/payroll/runs/[id]/page';
@@ -562,4 +563,31 @@ it('the tenth group of a full menu answers Alt+0, and the ones after it have no 
   expect(screen.getByRole('heading', { name: 'الإعدادات' })).toBeTruthy();
   expect(screen.queryByText(/^Alt/)).toBeNull();
   window.localStorage.clear();
+});
+
+describe('the bank transfer file', () => {
+  it('is a CSV that cannot carry a formula', () => {
+    const row = {
+      code: 'E1',
+      nameAr: '=HYPERLINK("x")',
+      nationalId: '+1+1',
+      bankName: '@bank',
+      iban: 'SA0380000000608010167519',
+      basic: '6000',
+      housing: '0',
+      transport: '0',
+      otherEarnings: '0',
+      deductions: '0',
+      net: '6000',
+    };
+    const csv = bankCsv({
+      number: 'P1',
+      month: '2027-01',
+      currency: 'SAR',
+      total: '6000',
+      rows: [row],
+      excluded: [],
+    });
+    expect(csv).toContain(`"'=HYPERLINK(""x"")",'+1+1,'@bank,SA0380000000608010167519,6000`);
+  });
 });
