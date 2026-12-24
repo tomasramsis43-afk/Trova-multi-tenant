@@ -1,0 +1,156 @@
+'use client';
+
+import { compare } from '@trova/money';
+import { useCallback, useEffect, useState } from 'react';
+import { api } from '../../lib/api';
+import { daysBetween } from '../../lib/cash-timeline';
+import { readFlag } from '../../lib/device-flags';
+import { journeyOf, setupSteps, type SetupStep } from '../../lib/journey';
+import { today } from '../../lib/ledger';
+import { can, canCompany, type Access } from '../../lib/nav';
+import { useSession } from '../../lib/session';
+import { PROJECTS, type ProjectRow } from '../projects/data';
+
+/** Projects looked into for a contract or for work left to claim. */
+const LOOKED = 10;
+
+const mayBill = (access: Access) =>
+  access.modules.includes('projects') &&
+  access.modules.includes('sales') &&
+  can(access, 'projects.projects.view') &&
+  can(access, 'projects.finance.view') &&
+  !access.branchOnly?.includes('projects.projects.view');
+
+/** Claims go out about once a month: one made lately is not asked for again. */
+const CLAIM_EVERY_DAYS = 25;
+
+interface Contract {
+  contract: { qty: string; claimedQty: string }[];
+  claims?: { date: string }[];
+}
+
+const billingOf = (id: string) =>
+  api<Contract>(`${PROJECTS}/${id}/billing`).then(
+    (b) => ({ contract: b.contract ?? [], claims: b.claims ?? [] }),
+    () => ({ contract: [], claims: [] }),
+  );
+
+/** Running projects with contract value not claimed yet, and no recent claim. */
+export async function projectsToClaim(access: Access): Promise<ProjectRow[]> {
+  if (
+    !mayBill(access) ||
+    !can(access, 'projects.projects.manage') ||
+    !can(access, 'sales.invoices.create')
+  )
+    return [];
+  const rows = await api<ProjectRow[]>(PROJECTS);
+  const running = rows.filter((r) => r.status === 'active').slice(0, LOOKED);
+  const open = await Promise.all(
+    running.map(async (p) => {
+      const { contract, claims } = await billingOf(p.id);
+      const left = contract.some((l) => compare(l.claimedQty, l.qty) < 0);
+      const recent = claims.some((c) => daysBetween(c.date, today()) < CLAIM_EVERY_DAYS);
+      return left && !recent ? p : null;
+    }),
+  );
+  return open.filter((p) => p !== null);
+}
+
+export interface Setup {
+  steps: SetupStep[];
+  complete: boolean;
+  /** A project that still needs its contract lines. */
+  bareProject: string | null;
+  /** The company lacks accounts, a tax code, a warehouse or a service item. */
+  starterMissing: boolean;
+}
+
+async function firstContract() {
+  const all = await Promise.all(
+    ['', '?status=done'].map((q) => api<ProjectRow[]>(`${PROJECTS}${q}`)),
+  );
+  const rows = all.flat().slice(0, LOOKED);
+  for (const p of rows) {
+    if ((await billingOf(p.id)).contract.length) return { has: true, bare: null };
+  }
+  return { has: false, bare: rows[0]?.id ?? null };
+}
+
+/** The starter writes across apps, so it takes the right to each of them (as the server asks). */
+export const mayStart = (access: Access) =>
+  access.subscription.writable &&
+  [
+    'accounting.accounts.manage',
+    'sales.settings.manage',
+    'inventory.items.manage',
+    'inventory.warehouses.manage',
+  ].every((p) => canCompany(access, p));
+
+async function starterGaps(access: Access): Promise<boolean> {
+  if (!mayStart(access)) return false;
+  const lists = await Promise.allSettled([
+    api<unknown[]>('/v1/accounting/accounts'),
+    api<unknown[]>('/v1/sales/tax-codes'),
+    api<unknown[]>('/v1/inventory/warehouses'),
+    api<{ isStocked?: boolean }[]>('/v1/inventory/items?limit=200'),
+  ]);
+  // Only what was answered counts: a list that could not be read is not a missing one.
+  const [accounts, taxes, warehouses, items] = lists.map((l) =>
+    l.status === 'fulfilled' && Array.isArray(l.value) ? l.value : null,
+  );
+  return (
+    accounts?.length === 0 ||
+    taxes?.length === 0 ||
+    warehouses?.length === 0 ||
+    (items != null && !(items as { isStocked?: boolean }[]).some((i) => i.isStocked === false))
+  );
+}
+
+async function load(access: Access): Promise<Setup> {
+  const journey = journeyOf(access.company.sector)!;
+  const [company, customers, project] = await Promise.all([
+    can(access, 'company.settings.view')
+      ? api<{ legalName: string; vatNumber: string | null }>('/v1/company').catch(() => null)
+      : null,
+    access.modules.includes('sales') && can(access, 'sales.customers.view')
+      ? api<unknown[]>('/v1/sales/customers?limit=1').then(
+          (r) => r.length > 0,
+          () => null,
+        )
+      : null,
+    mayBill(access) ? firstContract().catch(() => null) : null,
+  ]);
+  const steps = setupSteps(journey, {
+    company,
+    noVat: readFlag('no-vat', access.companyId),
+    hasCustomer: customers,
+    hasContract: project?.has ?? null,
+  });
+  const complete = steps.every((s) => s.done);
+  return {
+    steps,
+    complete,
+    bareProject: project?.bare ?? null,
+    starterMissing: complete ? false : await starterGaps(access),
+  };
+}
+
+/** The first steps of a company with a road, read from its data; nothing is stored as done. */
+export function useSetup(enabled: boolean) {
+  const { access } = useSession();
+  const [data, setData] = useState<Setup | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!enabled) return;
+    let stop = false;
+    load(access).then(
+      (s) => !stop && setData(s),
+      () => !stop && setData(null),
+    );
+    return () => {
+      stop = true;
+    };
+  }, [enabled, access.companyId, access.company.sector, tick]);
+  const reload = useCallback(() => setTick((t) => t + 1), []);
+  return { data: enabled ? data : null, reload };
+}

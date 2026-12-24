@@ -1,7 +1,9 @@
 'use client';
 
 import type { Account } from '../../../../lib/types';
-import { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import { urlId } from '../../../../lib/commands';
 import { add, compare, mul, sub } from '@trova/money';
 import {
   AllocationTable,
@@ -69,11 +71,17 @@ interface PendingPayment {
 const openOf = (supplierId: string) =>
   api<OpenInvoice[]>(`/v1/purchases/payments/open-invoices?supplierId=${supplierId}`);
 
-export default function PaymentsPage() {
+function Payments() {
   const { access } = useSession();
   const currency = access.company.baseCurrency;
   const [supplierId, setSupplierId] = useState('');
-  const [creating, setCreating] = useState(false);
+  // «دفع لمورد» and «ادفع» open a new voucher, the latter for the supplier of one invoice.
+  const asked = useSearchParams();
+  const askedNew = asked.get('new') === '1';
+  const askedInvoice = urlId(asked.get('invoice'));
+  const [creating, setCreating] = useState(
+    () => askedNew && can(access, 'purchases.payments.create'),
+  );
   const [showing, setShowing] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const suppliers = useLoad(() => api<Supplier[]>('/v1/purchases/suppliers?limit=200'));
@@ -250,6 +258,7 @@ export default function PaymentsPage() {
       {creating ? (
         <NewPayment
           suppliers={suppliers.data ?? []}
+          invoiceId={askedInvoice}
           waiting={waiting.data ?? []}
           onClose={() => setCreating(false)}
           onSaved={(number) => {
@@ -311,11 +320,14 @@ async function paymentOptions(): Promise<{
 
 function NewPayment({
   suppliers,
+  invoiceId,
   waiting,
   onClose,
   onSaved,
 }: {
   suppliers: Supplier[];
+  /** Pay the supplier of this invoice. */
+  invoiceId: string;
   waiting: PendingPayment[];
   onClose: () => void;
   onSaved: (number: string | null) => void;
@@ -325,6 +337,17 @@ function NewPayment({
   const [requestId] = useState(() => crypto.randomUUID());
   const lookups = useLoad(paymentOptions);
   const [supplierId, setSupplierId] = useState('');
+  useEffect(() => {
+    if (!invoiceId) return;
+    let stop = false;
+    api<{ supplierId?: string }>(`/v1/purchases/invoices/${invoiceId}`).then(
+      (i) => !stop && i.supplierId && setSupplierId((picked) => picked || i.supplierId!),
+      () => undefined,
+    );
+    return () => {
+      stop = true;
+    };
+  }, [invoiceId]);
   const [branchId, setBranchId] = useState('');
   const [accountId, setAccountId] = useState('');
   const [cheque, setCheque] = useState<ChequeValue | null>(null);
@@ -843,5 +866,13 @@ function PaymentDialog({
         </>
       )}
     </Dialog>
+  );
+}
+
+export default function PaymentsPage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Payments />
+    </Suspense>
   );
 }

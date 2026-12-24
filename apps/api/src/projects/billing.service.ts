@@ -4,12 +4,13 @@ import {
   Injectable,
   type OnModuleInit,
 } from '@nestjs/common';
-import type { TenantTx } from '@trova/db';
+import type { Prisma, TenantTx } from '@trova/db';
 import { add, compare, div, isZero, mul, roundToCurrency, sub } from '@trova/money';
 import { fmt, toDate } from '../accounting/dates.js';
 import { advances } from '../accounting/refunds.js';
-import { COMPANY_SCOPE, type BranchScope } from '../authz/branch-scope.js';
+import { branchWhere, COMPANY_SCOPE, type BranchScope } from '../authz/branch-scope.js';
 import { writeAudit } from '../common/audit.js';
+import { SERVICE_SKU } from '../companies/starter.js';
 import type { StockCtx } from '../inventory/stock.service.js';
 import { orderProgress, shareOfRest } from '../purchases/order-matching.js';
 import { CreditNoteService } from '../sales/credit-note.service.js';
@@ -544,7 +545,7 @@ export class BillingService implements OnModuleInit {
 
   // ---------- reading ----------
 
-  async overview(tx: TenantTx, projectId: string) {
+  async overview(tx: TenantTx, tenantId: string, projectId: string, sales: BranchScope) {
     const project = await tx.project.findUniqueOrThrow({
       where: { id: projectId },
       select: { billingRate: true, retentionPercent: true, customerId: true },
@@ -603,7 +604,130 @@ export class BillingService implements OnModuleInit {
       advanceAvailable: project.customerId
         ? (await this.advanceMoney(tx, project.customerId)).available
         : '0',
+      ...(await this.defaults(tx, tenantId, sales)),
     };
+  }
+
+  /** What an invoice from a project is written with when the person picks nothing. */
+  private async defaults(tx: TenantTx, tenantId: string, sales: BranchScope) {
+    const { vatNumber } = await tx.tenant.findUniqueOrThrow({
+      where: { id: tenantId },
+      select: { vatNumber: true },
+    });
+    const vatRegistered = Boolean(vatNumber);
+    // The warehouse decides the invoice's branch: with a choice of branches, it is the person's.
+    const warehouses = await tx.warehouse.findMany({
+      where: { isActive: true, ...branchWhere(sales) },
+      select: { id: true, branchId: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    const oneBranch = new Set(warehouses.map((w) => w.branchId)).size === 1;
+    const service = { isStocked: false, isActive: true };
+    const item =
+      (await tx.item.findFirst({
+        where: { ...service, sku: SERVICE_SKU },
+        select: { id: true },
+      })) ??
+      (await tx.item.findFirst({
+        where: service,
+        select: { id: true },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      }));
+    // Tax codes have no creation date: their ids are time ordered.
+    const codes = await tx.taxCode.findMany({
+      where: { isActive: true },
+      select: { id: true, rate: true, category: true },
+      orderBy: { id: 'asc' },
+    });
+    const zeros = codes.filter((c) => c.rate.isZero());
+    const zero = zeros.find((c) => c.category === 'O') ?? zeros[0];
+    // A company that is not registered for VAT must not charge it.
+    const tax = vatRegistered ? codes.find((c) => c.category === 'S') : zero;
+    return {
+      vatRegistered,
+      defaults: {
+        warehouseId: oneBranch ? warehouses[0]!.id : null,
+        itemId: item?.id ?? null,
+        taxCodeId: tax?.id ?? null,
+        zeroTaxCodeId: zero?.id ?? null,
+        taxRate: tax?.rate.toFixed() ?? null,
+      },
+    };
+  }
+
+  /**
+   * Claims of the projects in `scope` whose invoice still stands, newest first, with what is
+   * still to collect on each posted invoice.
+   */
+  async claims(
+    tx: TenantTx,
+    scope: Prisma.ProjectWhereInput,
+    page: { limit: number; offset: number },
+  ) {
+    const projects = new Map(
+      (
+        await tx.project.findMany({ where: scope, select: { id: true, code: true, name: true } })
+      ).map((p) => [p.id, p]),
+    );
+    const all = await tx.projectClaim.findMany({
+      where: { projectId: { in: [...projects.keys()] } },
+      select: {
+        id: true,
+        projectId: true,
+        number: true,
+        date: true,
+        invoiceId: true,
+        retention: true,
+      },
+      orderBy: [{ date: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+    });
+    const live = await liveInvoices(
+      tx,
+      all.map((c) => c.invoiceId),
+    );
+    const standing = all.filter((c) => c.invoiceId && live.has(c.invoiceId));
+    const claims = standing.slice(page.offset, page.offset + page.limit);
+    const ids = claims.map((c) => c.invoiceId!);
+    const invoices = new Map(
+      (
+        await tx.salesInvoice.findMany({
+          where: { id: { in: ids } },
+          select: { id: true, number: true, status: true, total: true, customerId: true },
+        })
+      ).map((i) => [i.id, i]),
+    );
+    const customers = new Map(
+      (
+        await tx.customer.findMany({
+          where: { id: { in: [...invoices.values()].map((i) => i.customerId) } },
+          select: { id: true, nameAr: true },
+        })
+      ).map((c) => [c.id, c.nameAr]),
+    );
+    // The same figure the receipt form shows; a paid invoice is not in the list.
+    const open = new Map(
+      (await this.receipts.openInvoices(tx, COMPANY_SCOPE, null, ids)).map((i) => [i.id, i.open]),
+    );
+    const rows = claims.map((c) => {
+      const invoice = invoices.get(c.invoiceId!)!;
+      const project = projects.get(c.projectId)!;
+      return {
+        id: c.id,
+        projectId: c.projectId,
+        projectCode: project.code,
+        projectName: project.name,
+        customerName: customers.get(invoice.customerId) ?? null,
+        number: c.number,
+        date: fmt(c.date),
+        invoiceId: c.invoiceId,
+        invoiceNumber: invoice.number,
+        status: invoice.status,
+        total: invoice.total.toFixed(),
+        retention: c.retention.toFixed(),
+        open: invoice.status === 'posted' ? (open.get(invoice.id) ?? '0') : null,
+      };
+    });
+    return { rows, total: standing.length };
   }
 
   // ---------- internals ----------

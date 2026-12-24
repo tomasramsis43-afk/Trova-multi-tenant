@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { company, get, send, useApp, type Co } from './harness.js';
+import {
+  company,
+  enableMfa,
+  get,
+  member,
+  send,
+  signUpAndIn,
+  useApp,
+  type Co,
+  type Sess,
+} from './harness.js';
 
 useApp();
 
@@ -269,5 +279,301 @@ describe('claim corrections and guards', () => {
       await get(c.s, '/v1/accounting/reports/cash-flow?from=2027-01-01&to=2027-12-31').expect(200)
     ).body;
     expect(Number(flow.closing)).toBe(0);
+  });
+});
+
+const todayIn = (timeZone: string) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date());
+
+async function newCompany(email: string, body: object): Promise<Sess> {
+  const s = await signUpAndIn(email);
+  await send(s, 'post', '/v1/companies', { legalName: email, ...body }).expect(201);
+  await enableMfa(s);
+  return s;
+}
+
+/** A contract of ten at 100, claimed in full and posted, with nothing but the defaults. */
+async function claimWithDefaults(s: Sess, date: string) {
+  const customerId = (
+    await send(s, 'post', '/v1/sales/customers', {
+      code: 'C1',
+      nameAr: 'عميل',
+      nameEn: 'Customer',
+    }).expect(201)
+  ).body.id;
+  const project = (await send(s, 'post', '/v1/projects', { name: 'فيلا', customerId }).expect(201))
+    .body.id as string;
+  const path = `/v1/projects/${project}`;
+  await send(s, 'put', `${path}/contract`, {
+    retentionPercent: null,
+    lines: [{ description: 'بناء', qty: '10', unitPrice: '100' }],
+  }).expect(200);
+  const billing = (await get(s, `${path}/billing`).expect(200)).body;
+  const { warehouseId, itemId, taxCodeId } = billing.defaults;
+  const claim = (
+    await send(s, 'post', `${path}/claims`, {
+      date,
+      warehouseId,
+      itemId,
+      taxCodeId,
+      lines: [{ contractLineId: billing.contract[0].id, cumulativeQty: '10' }],
+    }).expect(201)
+  ).body;
+  await send(s, 'post', `/v1/sales/invoices/${claim.invoiceId}/post`).expect(200);
+  return { project, billing, invoiceId: claim.invoiceId as string };
+}
+
+const ALL = [
+  'chart',
+  'year',
+  'sales_accounts',
+  'purchase_account',
+  'tax',
+  'warehouse',
+  'service_item',
+];
+
+describe('the starter', () => {
+  it('lets a new Saudi company claim and post with no settings, once', async () => {
+    const s = await newCompany('starter-sa@example.com', {
+      countryCode: 'SA',
+      vatNumber: '300000000000003',
+      starter: true,
+    });
+    const date = todayIn('Asia/Riyadh');
+    const years = (await get(s, '/v1/accounting/fiscal-years').expect(200)).body;
+    // From October the next year is opened too, so that nothing stops on 1 January.
+    const [year, month] = date.split('-').map(Number) as [number, number];
+    expect(years.map((y: { startDate: string }) => y.startDate).sort()).toEqual(
+      (month >= 10 ? [year, year + 1] : [year]).map((y) => `${y}-01-01`),
+    );
+
+    const { billing, invoiceId } = await claimWithDefaults(s, date);
+    expect(billing).toMatchObject({ vatRegistered: true, defaults: { taxRate: '15' } });
+    expect(billing.defaults.zeroTaxCodeId).not.toBe(billing.defaults.taxCodeId);
+    expect((await get(s, `/v1/sales/invoices/${invoiceId}`).expect(200)).body.total).toBe('1150');
+
+    const again = await send(s, 'post', '/v1/company/starter').expect(200);
+    expect(again.body).toEqual({ created: [], missing: [] });
+    expect((await get(s, '/v1/sales/tax-codes').expect(200)).body).toHaveLength(2);
+    expect((await get(s, '/v1/inventory/warehouses').expect(200)).body).toHaveLength(1);
+    const audit = (await get(s, '/v1/audit-log?action=company.starter').expect(200)).body.items;
+    expect(audit).toHaveLength(1);
+    expect(audit[0].after.created).toEqual(ALL);
+  });
+
+  it('charges no tax for an Egyptian company that is not registered', async () => {
+    const s = await newCompany('starter-eg@example.com', { countryCode: 'EG' });
+    expect((await send(s, 'post', '/v1/company/starter').expect(200)).body).toEqual({
+      created: ALL,
+      missing: [],
+    });
+    const { billing, invoiceId } = await claimWithDefaults(s, todayIn('Africa/Cairo'));
+    expect(billing.vatRegistered).toBe(false);
+    expect(billing.defaults.taxRate).toBe('0');
+    expect(billing.defaults.taxCodeId).toBe(billing.defaults.zeroTaxCodeId);
+    expect((await get(s, `/v1/sales/invoices/${invoiceId}`).expect(200)).body.total).toBe('1000');
+    const codes = (await get(s, '/v1/sales/tax-codes').expect(200)).body;
+    expect(codes.map((c: { code: string }) => c.code).sort()).toEqual(['O0', 'S14']);
+  });
+
+  it('adds the missing zero rate, and leaves the branch of an invoice to the person', async () => {
+    const s = await newCompany('starter-part@example.com', { countryCode: 'SA' });
+    await send(s, 'post', '/v1/sales/tax-codes', {
+      code: 'VAT',
+      nameAr: 'ضريبة',
+      nameEn: 'VAT',
+      rate: '15',
+      category: 'S',
+    }).expect(201);
+    expect((await send(s, 'post', '/v1/company/starter').expect(200)).body.missing).toEqual([]);
+    const codes = (await get(s, '/v1/sales/tax-codes').expect(200)).body;
+    expect(codes.map((c: { code: string }) => c.code).sort()).toEqual(['O0', 'VAT']);
+    const id = (await send(s, 'post', '/v1/projects', { name: 'فيلا' }).expect(201)).body.id;
+    const defaults = async () =>
+      (await get(s, `/v1/projects/${id}/billing`).expect(200)).body.defaults;
+    expect((await defaults()).warehouseId).toBeTruthy();
+    const branchId = (
+      await send(s, 'post', '/v1/branches', { code: 'B2', nameAr: 'فرع', nameEn: 'B2' }).expect(201)
+    ).body.id;
+    await send(s, 'post', '/v1/inventory/warehouses', {
+      code: 'W2',
+      nameAr: 'مخزن',
+      nameEn: 'W2',
+      branchId,
+    }).expect(201);
+    expect((await defaults()).warehouseId).toBeNull();
+  });
+
+  it('adds nothing to a chart a company already has', async () => {
+    const c = await company();
+    const accounts = async () => (await get(c.s, '/v1/accounting/accounts').expect(200)).body;
+    const before = await accounts();
+    expect((await send(c.s, 'post', '/v1/company/starter').expect(200)).body).toEqual({
+      created: ['sales_accounts', 'purchase_account', 'tax', 'service_item'],
+      missing: [],
+    });
+    expect(await accounts()).toEqual(before);
+  });
+
+  it('keeps to the modules that are on, and to who may set them up', async () => {
+    const s = await newCompany('starter-books@example.com', {
+      countryCode: 'SA',
+      modules: ['accounting'],
+      starter: true,
+    });
+    const audit = (await get(s, '/v1/audit-log?action=company.starter').expect(200)).body.items;
+    expect(audit[0].after.created).toEqual(['chart', 'year']);
+
+    const c = await company();
+    const some = await member(c, `acc-${c.branch}@example.com`, ['accounting.accounts.manage']);
+    const refused = await send(some, 'post', '/v1/company/starter').expect(403);
+    expect(refused.body).toMatchObject({
+      code: 'PERMISSION_DENIED',
+      permission: 'sales.settings.manage',
+    });
+  });
+});
+
+describe('claims and profit across projects', () => {
+  it('lists standing claims and profit, only of this company and of projects shown', async () => {
+    const c = await setup();
+    const other = await setup();
+    const path = `/v1/projects/${c.project}`;
+    await send(c.s, 'put', `${path}/contract`, {
+      retentionPercent: '10',
+      lines: [{ description: 'خرسانة', qty: '100', unitPrice: '100' }],
+    }).expect(200);
+    const line = (await overview(c)).contract[0].id;
+    const claim = async (cumulativeQty: string) =>
+      (
+        await send(c.s, 'post', `${path}/claims`, {
+          ...c.target,
+          lines: [{ contractLineId: line, cumulativeQty }],
+        }).expect(201)
+      ).body.invoiceId as string;
+    const first = await claim('30');
+    await post(c, first).expect(200);
+    const second = await claim('50');
+
+    const claims = async (s: Sess, query = '') =>
+      (await get(s, `/v1/projects/claims${query}`).expect(200)).body;
+    const all = await claims(c.s);
+    expect(all.total).toBe(2);
+    expect(all.rows[0]).toMatchObject({
+      invoiceId: second,
+      number: 2,
+      status: 'draft',
+      open: null,
+    });
+    expect(all.rows[1]).toMatchObject({
+      projectId: c.project,
+      projectName: 'برج',
+      customerName: 'عميل',
+      number: 1,
+      status: 'posted',
+      total: '3450',
+      retention: '300',
+      open: '3150',
+    });
+    const page = await claims(c.s, '?limit=1&offset=1');
+    expect(page).toMatchObject({ total: 2, rows: [{ invoiceId: first }] });
+    await send(c.s, 'delete', `/v1/sales/invoices/${second}`).expect(204);
+    expect((await claims(c.s)).total).toBe(1);
+
+    const profit = async (s: Sess, query = '') =>
+      (await get(s, `/v1/projects/profit${query}`).expect(200)).body;
+    const mine = await profit(c.s);
+    expect(mine.rows).toMatchObject([{ id: c.project, revenue: '3000', profit: '3000' }]);
+    expect(mine.totals).toEqual({ revenue: '3000', cost: '0', profit: '3000' });
+    const finance = (await get(c.s, path).expect(200)).body.finance;
+    expect(mine.rows[0].revenue).toBe(finance.revenue);
+    expect((await profit(c.s, '?from=2027-02-01')).totals.revenue).toBe('0');
+    await get(c.s, '/v1/projects/profit?from=2027-02-01&to=2027-01-01').expect(400);
+
+    // Another company sees none of it.
+    expect(await claims(other.s)).toEqual({ rows: [], total: 0 });
+    expect((await profit(other.s)).totals.revenue).toBe('0');
+
+    // Without view_all: only the projects one manages, makes or works on.
+    const viewer = await member(c, `v-${c.project}@example.com`, [
+      'projects.projects.view',
+      'projects.finance.view',
+      'accounting.reports.view',
+    ]);
+    expect((await claims(viewer)).total).toBe(0);
+    expect((await profit(viewer)).rows).toEqual([]);
+    const summary = async (s: Sess) =>
+      (await get(s, '/v1/accounting/reports/summary?date=2027-01-31').expect(200)).body.projects;
+    expect(await summary(viewer)).toBeNull();
+    expect(await summary(c.s)).toEqual({
+      monthRevenue: '3000',
+      monthCost: '0',
+      monthProfit: '3000',
+    });
+    const me = (await get(viewer, '/v1/me').expect(200)).body.user.id;
+    await send(c.s, 'patch', path, { managerId: me }).expect(200);
+    expect((await claims(viewer)).total).toBe(1);
+    expect((await profit(viewer)).totals.revenue).toBe('3000');
+
+    const blind = await member(c, `b-${c.project}@example.com`, ['projects.projects.view']);
+    await get(blind, '/v1/projects/claims').expect(403);
+    await get(blind, '/v1/projects/profit').expect(403);
+  });
+
+  it('charges an expense voucher to a project', async () => {
+    const c = await setup();
+    const body = {
+      requestId: crypto.randomUUID(),
+      date: '2027-01-20',
+      branchId: c.branch,
+      payee: 'مقاول',
+      cashAccountId: c.acc['1101'],
+      expenseAccountId: c.acc['5108'],
+      total: '200',
+      projectId: c.project,
+    };
+    const spend = (extra: object = {}) =>
+      send(c.s, 'post', '/v1/accounting/expense-vouchers', { ...body, ...extra });
+    const other = (
+      await send(c.s, 'post', '/v1/projects', { name: 'آخر', customerId: c.customerId }).expect(201)
+    ).body.id;
+    const centre = (
+      await send(c.s, 'post', '/v1/accounting/cost-centers', {
+        code: 'X1',
+        nameAr: 'X',
+        nameEn: 'X',
+      }).expect(201)
+    ).body.id;
+    expect((await spend({ costCenterId: centre }).expect(400)).body.code).toBe(
+      'COST_CENTER_PROJECT_MISMATCH',
+    );
+    const first = (await spend().expect(201)).body;
+    expect((await spend().expect(201)).body.entryId).toBe(first.entryId);
+    for (const projectId of [other, undefined]) {
+      expect((await spend({ projectId }).expect(409)).body.code).toBe('REQUEST_ID_REUSED');
+    }
+
+    const list = (await get(c.s, '/v1/accounting/expense-vouchers').expect(200)).body;
+    expect(list[0].project).toMatchObject({ id: c.project, name: 'برج' });
+    const profit = (await get(c.s, '/v1/projects/profit').expect(200)).body;
+    expect(profit.rows.find((r: { id: string }) => r.id === c.project)).toMatchObject({
+      cost: '200',
+      profit: '-200',
+    });
+    const summary = await get(c.s, '/v1/accounting/reports/summary?date=2027-01-31').expect(200);
+    expect(summary.body.projects).toEqual({
+      monthRevenue: '0',
+      monthCost: '200',
+      monthProfit: '-200',
+    });
+    // Money, not the project: whoever is not shown it gets no name.
+    const clerk = await member(c, `e-${c.project}@example.com`, ['accounting.journal.view']);
+    const seen = (await get(clerk, '/v1/accounting/expense-vouchers').expect(200)).body;
+    expect(seen[0].project).toBeNull();
+
+    await send(c.s, 'post', `/v1/projects/${c.project}/status`, { status: 'done' }).expect(200);
+    const closed = await spend({ requestId: crypto.randomUUID() }).expect(409);
+    expect(closed.body.code).toBe('PROJECT_CLOSED');
   });
 });

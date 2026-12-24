@@ -50,7 +50,8 @@ function ProjectView() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { access } = useSession();
-  const asked = useSearchParams().get('tab');
+  const params = useSearchParams();
+  const asked = params.get('tab');
   const [tab, setTab] = useState<Tab>(TABS.find(([t]) => t === asked)?.[0] ?? 'overview');
   const project = useLoad(() => api<ProjectDetail>(`${PROJECTS}/${id}`), id);
   const [asking, setAsking] = useState<'edit' | 'done' | 'delete' | null>(null);
@@ -96,6 +97,11 @@ function ProjectView() {
         </div>
         <div className="t-row t-push">
           <span className={`t-badge ${status.tone}`}>{tr(status.text)}</span>
+          {access.modules.includes('accounting') && can(access, 'accounting.journal.post') ? (
+            <Link className="t-btn t-btn-secondary" href={`/accounting/expenses?project=${id}`}>
+              {tr('مصروف على المشروع')}
+            </Link>
+          ) : null}
           {manage ? (
             <>
               <select
@@ -148,7 +154,13 @@ function ProjectView() {
           ).map(([k, text]) => [k, tr(text)])}
         />
       </div>
-      {tab === 'billing' ? <ProjectBilling project={p} onChange={project.reload} /> : null}
+      {tab === 'billing' ? (
+        <ProjectBilling
+          project={p}
+          onChange={project.reload}
+          claiming={params.get('claim') === '1'}
+        />
+      ) : null}
       {tab === 'overview' ? <Overview project={p} onChange={project.reload} /> : null}
       {tab === 'tasks' ? <Tasks project={p} /> : null}
       {tab === 'time' ? <Time project={p} /> : null}

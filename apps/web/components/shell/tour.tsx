@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { tr } from '../../lib/i18n';
+import { PHONE, useMedia } from '../home/use-media';
 
 const EVENT = 'trova:start-tour';
 const seenKey = (userId: string) => `trova-tour-seen:${userId}`;
@@ -31,6 +32,23 @@ const STEPS = [
   },
 ] as const;
 
+/** A company with tabs: they are the sections, and search lives behind «المزيد» on a phone. */
+const JOURNEY_STEPS = [
+  {
+    target: 'dock',
+    title: 'الأقسام',
+    text: 'أهم أقسامك أعلى الشاشة، ومن «المزيد» تصل إلى باقي الشاشات والبحث.',
+  },
+  {
+    target: 'tabs',
+    title: 'الأقسام',
+    text: 'أهم أقسامك أسفل الشاشة، ومن «المزيد» بالأعلى تصل إلى باقي الشاشات والبحث.',
+  },
+  STEPS[2],
+  STEPS[3],
+  STEPS[4],
+] as const;
+
 export function startTour(): void {
   window.dispatchEvent(new Event(EVENT));
 }
@@ -43,7 +61,7 @@ function remember(userId: string): void {
   }
 }
 
-function seen(userId: string): boolean {
+function tourSeen(userId: string): boolean {
   try {
     return window.localStorage.getItem(seenKey(userId)) !== null;
   } catch {
@@ -52,11 +70,23 @@ function seen(userId: string): boolean {
 }
 
 /** A short walk round the shell: once on a user's first visit to the home page. */
-export function Tour({ userId, auto }: { userId: string; auto: boolean }) {
+export function Tour({
+  userId,
+  auto,
+  journey,
+}: {
+  userId: string;
+  auto: boolean;
+  journey?: boolean;
+}) {
   const [step, setStep] = useState<number | null>(null);
+  const phone = useMedia(PHONE);
+  const steps = journey
+    ? JOURNEY_STEPS.filter((s) => s.target !== (phone ? 'dock' : 'tabs'))
+    : STEPS;
 
   useEffect(() => {
-    if (auto && !seen(userId)) setStep(0);
+    if (auto && !tourSeen(userId)) setStep(0);
   }, [auto, userId]);
 
   useEffect(() => {
@@ -65,7 +95,7 @@ export function Tour({ userId, auto }: { userId: string; auto: boolean }) {
     return () => window.removeEventListener(EVENT, start);
   }, []);
 
-  const current = step === null ? null : STEPS[step];
+  const current = step === null ? null : steps[step];
 
   useEffect(() => {
     if (!current) return;
@@ -79,7 +109,7 @@ export function Tour({ userId, auto }: { userId: string; auto: boolean }) {
     remember(userId);
     setStep(null);
   };
-  const last = step === STEPS.length - 1;
+  const last = step === steps.length - 1;
   return (
     <section
       className="t-tour"
@@ -88,7 +118,7 @@ export function Tour({ userId, auto }: { userId: string; auto: boolean }) {
       onKeyDown={(e) => e.key === 'Escape' && end()}
     >
       <p className="t-muted" style={{ margin: 0, fontSize: 12 }}>
-        {tr('{n} من {total}', { n: step + 1, total: STEPS.length })}
+        {tr('{n} من {total}', { n: step + 1, total: steps.length })}
       </p>
       <h2 id="tour-title">{tr(current.title)}</h2>
       <p>{tr(current.text)}</p>

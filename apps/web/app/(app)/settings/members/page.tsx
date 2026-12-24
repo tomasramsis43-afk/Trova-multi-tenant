@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   CredentialsDialog,
@@ -8,7 +9,7 @@ import {
   type StaffCredentials,
 } from '../../../../components/members/staff-dialogs';
 import { Alert, Dialog, Empty, Field, Loading, SelectField } from '../../../../components/ui';
-import { api } from '../../../../lib/api';
+import { api, ApiError } from '../../../../lib/api';
 import { messageFor } from '../../../../lib/errors';
 import { formatDate } from '../../../../lib/format';
 import { MEMBER_STATUS } from '../../../../lib/labels';
@@ -44,6 +45,7 @@ export default function MembersPage() {
   const [editing, setEditing] = useState<MemberView | null>(null);
   const [picked, setPicked] = useState<Map<string, Where>>(new Map());
   const [dialogError, setDialogError] = useState<string | null>(null);
+  const [needsTwoSteps, setNeedsTwoSteps] = useState(false);
   const [busy, setBusy] = useState(false);
   const [code, setCode] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -103,6 +105,7 @@ export default function MembersPage() {
     setRoleId(roles[0]?.id ?? '');
     setBranchId('');
     setDialogError(null);
+    setNeedsTwoSteps(false);
     setInviting(true);
   }
 
@@ -122,6 +125,7 @@ export default function MembersPage() {
       setNotice(tr('أُرسلت دعوة إلى {email}.', { email }));
       await load();
     } catch (err) {
+      setNeedsTwoSteps(err instanceof ApiError && err.code === 'MFA_SETUP_REQUIRED');
       setDialogError(messageFor(err));
     } finally {
       setBusy(false);
@@ -413,7 +417,13 @@ export default function MembersPage() {
           }
         >
           <form id="invite-form" onSubmit={sendInvite} style={{ display: 'grid', gap: 12 }}>
-            {dialogError ? <Alert tone="bad" title={dialogError} /> : null}
+            {dialogError ? (
+              <Alert tone="bad" title={dialogError}>
+                {needsTwoSteps ? (
+                  <Link href="/account/security">{tr('فعّل التحقق بخطوتين')}</Link>
+                ) : null}
+              </Alert>
+            ) : null}
             {noBranches}
             <Field
               label={tr('البريد الإلكتروني')}

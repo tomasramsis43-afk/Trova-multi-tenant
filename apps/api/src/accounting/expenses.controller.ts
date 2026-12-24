@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { add } from '@trova/money';
 import { SessionGuard } from '../auth/session.guard.js';
+import { AuthzService } from '../authz/authz.service.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -11,6 +12,7 @@ import {
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { guardProject, projectScope, requireProjectAccess } from '../projects/project-link.js';
 import { fmt } from './dates.js';
 import { createExpenseVoucher, ExpenseBody, type ExpenseInput } from './expense-voucher.js';
 import { JournalService } from './journal.service.js';
@@ -80,14 +82,39 @@ export class ExpenseVouchersController {
     @Req() req: AuthzRequest,
     @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>,
   ) {
-    const rows = await this.inTenant(req, (tx) =>
-      tx.expenseVoucher.findMany({
-        include: { entry: { select: { number: true, date: true, status: true, memo: true } } },
+    // Projects are named only to who may see them.
+    const mayProjects =
+      req.access!.modules.has('projects') &&
+      AuthzService.allows(req.grants!, 'projects.projects.view');
+    const { rows, projects } = await this.inTenant(req, async (tx) => {
+      const rows = await tx.expenseVoucher.findMany({
+        include: {
+          entry: {
+            select: {
+              number: true,
+              date: true,
+              status: true,
+              memo: true,
+              lines: { select: { costCenterId: true }, orderBy: { lineNo: 'asc' }, take: 1 },
+            },
+          },
+        },
         orderBy: [{ entry: { date: 'desc' } }, { entryId: 'desc' }],
         take: q.limit,
         skip: q.offset,
-      }),
-    );
+      });
+      const centres = rows.flatMap((r) => r.entry.lines[0]?.costCenterId ?? []);
+      const projects = mayProjects
+        ? await tx.project.findMany({
+            where: {
+              AND: [{ costCenterId: { in: centres } }, projectScope(req.grants!, req.auth!.userId)],
+            },
+            select: { id: true, code: true, name: true, costCenterId: true },
+          })
+        : [];
+      return { rows, projects };
+    });
+    const byCentre = new Map(projects.map(({ costCenterId, ...p }) => [costCenterId, p]));
     return rows.map((r) => ({
       id: r.entryId,
       entryId: r.entryId,
@@ -99,6 +126,7 @@ export class ExpenseVouchersController {
       net: r.net.toFixed(),
       tax: r.tax.toFixed(),
       total: add(r.net.toFixed(), r.tax.toFixed()),
+      project: byCentre.get(r.entry.lines[0]?.costCenterId ?? '') ?? null,
     }));
   }
 
@@ -111,8 +139,10 @@ export class ExpenseVouchersController {
   @RequirePermission('accounting.journal.post')
   async create(@Req() req: AuthzRequest, @Body(new ZodPipe(ExpenseBody)) body: ExpenseInput) {
     const ctx = { tenantId: req.auth!.tenantId!, userId: req.auth!.userId };
-    return this.inTenant(req, (tx) =>
-      createExpenseVoucher(tx, this.journal, ctx, req.grants!, body),
-    );
+    requireProjectAccess(req, body.projectId);
+    return this.inTenant(req, async (tx) => {
+      await guardProject(tx, req, body);
+      return createExpenseVoucher(tx, this.journal, ctx, req.grants!, body);
+    });
   }
 }

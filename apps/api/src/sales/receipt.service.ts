@@ -467,16 +467,17 @@ export class ReceiptService {
   /**
    * Posted invoices with something left to pay: total, less credit notes, less receipts. A
    * foreign invoice is open while any of its currency is, whatever base value is left on it.
+   * A null customer takes `only`, the invoices of any customer.
    */
   async openInvoices(
     tx: TenantTx,
     scope: BranchScope,
-    customerId: string,
-    only?: string[],
+    customerId: string | null,
+    only: string[] | undefined = customerId ? undefined : [],
   ): Promise<OpenInvoice[]> {
     const invoices = await tx.salesInvoice.findMany({
       where: {
-        customerId,
+        ...(customerId ? { customerId } : {}),
         status: 'posted',
         ...(only ? { id: { in: only } } : {}),
         ...branchWhere(scope),

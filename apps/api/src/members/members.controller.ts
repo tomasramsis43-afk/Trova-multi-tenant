@@ -30,6 +30,7 @@ import {
   RequirePermission,
   type AuthzRequest,
 } from '../authz/permission.guard.js';
+import { requireOwnerMfa } from '../authz/owner-mfa.js';
 import { OWNER_ROLE, PERMISSIONS, PERMISSION_KEYS } from '../authz/permissions.js';
 import { PRESET_ROLES } from '../authz/preset-roles.js';
 import { RateLimiter } from '../common/rate-limiter.js';
@@ -450,6 +451,7 @@ export class MembersController {
     this.limiter.hit(`invite:${tenantId}`, 50, 60 * 60 * 1000);
     const token = newToken();
     const { id, companyName } = await this.inTenant(req, async (tx) => {
+      await requireOwnerMfa(tx, req);
       const role = await tx.role.findUnique({
         where: { id: body.roleId },
         select: { key: true, permissions: { select: { permissionKey: true } } },

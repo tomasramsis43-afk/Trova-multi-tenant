@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { add, compare, div, mul, roundToCurrency, sub } from '@trova/money';
 import { AuthzService, type Grants } from '../authz/authz.service.js';
+import { checkProject } from '../projects/project-link.js';
 import { controlAccount } from '../sales/posting.js';
 import { DateOnly, toDate } from './dates.js';
 import type { JournalService } from './journal.service.js';
@@ -20,6 +21,8 @@ export const ExpenseBody = z.strictObject({
   total: z.string().regex(/^\d{1,14}(\.\d{1,6})?$/),
   taxCodeId: z.string().uuid().optional(),
   costCenterId: z.string().uuid().optional(),
+  /** The expense goes to this project: its cost centre is put on the expense line. */
+  projectId: z.string().uuid().optional(),
   memo: z.string().trim().max(500).optional(),
 });
 export type ExpenseInput = z.infer<typeof ExpenseBody>;
@@ -79,6 +82,21 @@ export async function checkExpense(
   return { rate, net: sub(total, tax), tax };
 }
 
+/** Whether a voucher already written went to the project this request means. */
+async function sameProject(
+  tx: TenantTx,
+  written: string | null,
+  body: Pick<ExpenseInput, 'projectId' | 'costCenterId'>,
+): Promise<boolean> {
+  if (body.projectId) {
+    const where = { id: body.projectId, costCenterId: written ?? undefined };
+    return written !== null && (await tx.project.count({ where })) > 0;
+  }
+  // Naming a project's cost centre itself is the same voucher sent the other way.
+  if (!written || written === body.costCenterId) return true;
+  return (await tx.project.count({ where: { costCenterId: written } })) === 0;
+}
+
 /**
  * Posted at once, or left waiting when a journal approval policy covers it. The one way a voucher
  * is written, for the screen and for a confirmed recurring one. The caller has already checked
@@ -108,6 +126,8 @@ export async function createExpenseVoucher(
       number: true,
       status: true,
       expense: { select: { payee: true, net: true, tax: true } },
+      // The expense line, which carries the project's cost centre.
+      lines: { select: { costCenterId: true }, orderBy: { lineNo: 'asc' }, take: 1 },
     },
   });
   if (earlier) {
@@ -115,7 +135,8 @@ export async function createExpenseVoucher(
     if (
       !kept ||
       kept.payee !== body.payee ||
-      compare(add(kept.net.toFixed(), kept.tax.toFixed()), body.total) !== 0
+      compare(add(kept.net.toFixed(), kept.tax.toFixed()), body.total) !== 0 ||
+      !(await sameProject(tx, earlier.lines[0]?.costCenterId ?? null, body))
     ) {
       throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
     }
@@ -127,14 +148,27 @@ export async function createExpenseVoucher(
   }
 
   const total = body.total;
-  const { rate, net, tax } = await checkExpense(tx, ctx.tenantId, body);
+  let costCenterId = body.costCenterId;
+  if (body.projectId) {
+    // Refuses a closed project, and holds it open until the entry is written.
+    await checkProject(tx, body.projectId);
+    const project = await tx.project.findUniqueOrThrow({
+      where: { id: body.projectId },
+      select: { costCenterId: true },
+    });
+    if (costCenterId && costCenterId !== project.costCenterId) {
+      throw new BadRequestException({ code: 'COST_CENTER_PROJECT_MISMATCH' });
+    }
+    costCenterId = project.costCenterId;
+  }
+  const { rate, net, tax } = await checkExpense(tx, ctx.tenantId, { ...body, costCenterId });
   // The amount is in the company's currency, so neither side may be a foreign account.
   const entry = await journal.createDraft(tx, ctx, {
     date: toDate(body.date),
     branchId: body.branchId,
     memo: body.memo ?? `سند صرف: ${body.payee}`,
     lines: [
-      { accountId: body.expenseAccountId, debit: net, costCenterId: body.costCenterId },
+      { accountId: body.expenseAccountId, debit: net, costCenterId },
       ...(compare(tax, '0') > 0
         ? [{ accountId: await controlAccount(tx, 'vat_input'), debit: tax }]
         : []),

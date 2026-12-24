@@ -2998,3 +2998,292 @@ html[dir='ltr'] .t-rail i.is-ahead {
     margin-inline-start: 0;
   }
 }
+
+/* ---------- A line of business with a road of its own (lib/journey) ---------- */
+.t-tabbar {
+  display: none;
+}
+.t-app .t-check-row {
+  min-height: 44px;
+}
+.t-journey-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s4);
+  border-radius: var(--r-xl);
+  background: #1d1a45;
+  color: #fff;
+}
+.t-journey-hero p {
+  margin: 0;
+  color: #d6d4ee;
+  font-size: var(--fs-14);
+}
+.t-journey-hero strong {
+  font-family: var(--font-head);
+  font-size: var(--fs-28);
+}
+.t-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.t-rows > li {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s3) var(--s4);
+  border-bottom: 1px solid var(--border);
+}
+.t-rows > li:last-child {
+  border-bottom: 0;
+}
+.t-rows .t-grow {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.t-rows small {
+  color: var(--muted);
+}
+.t-rows .t-btn {
+  min-height: 44px;
+  flex: none;
+}
+.t-step-dot {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+  font-size: var(--fs-13);
+}
+.t-step-dot.is-done {
+  background: var(--ok-fill);
+  border-color: var(--ok-fill);
+  color: #fff;
+}
+.t-slim {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin: 0;
+  font-size: var(--fs-13);
+  color: var(--muted);
+}
+.t-slim :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+/* Contract lines and claim lines: stacked, so nothing scrolls sideways on a phone. */
+.t-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+.t-line {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: var(--s3) 0;
+  border-bottom: 1px solid var(--border);
+}
+.t-line-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s2);
+}
+.t-line-fields > .t-field {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.t-line-fields > .t-field.is-wide {
+  flex: 3 1 220px;
+}
+.t-check-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.t-check-row input {
+  width: 20px;
+  height: 20px;
+}
+.t-range {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  accent-color: var(--accent);
+}
+.t-claim-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+.t-claim-row > .t-range {
+  flex: 1;
+}
+.t-claim-row > .t-input {
+  width: 84px;
+  flex: none;
+}
+.t-sums {
+  margin: 0;
+}
+.t-sums > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: var(--s2) 0;
+  border-bottom: 1px solid var(--border);
+}
+.t-sums > div.is-total {
+  font-weight: 700;
+  font-size: var(--fs-18);
+  border-bottom: 0;
+}
+.t-sums dd {
+  margin: 0;
+}
+.t-app .t-disclosure > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  cursor: pointer;
+}
+.t-money-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.t-money-actions > .t-btn {
+  flex: 1 1 96px;
+  min-height: 48px;
+}
+.t-profit-bar {
+  height: 12px;
+  border-radius: 9px;
+  background: var(--tint);
+  overflow: hidden;
+}
+.t-profit-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 9px;
+  background: var(--series-1);
+}
+.t-profit-bar.is-loss i {
+  background: var(--series-2);
+}
+.t-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.t-cards > li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  padding: var(--s3) var(--s4);
+  border-bottom: 1px solid var(--border);
+}
+.t-cards > li:last-child {
+  border-bottom: 0;
+}
+.t-cards .t-row {
+  justify-content: space-between;
+}
+
+@media (max-width: 1100px) {
+  .t-app .t-top:has(.t-pill-tab) .t-navwrap {
+    order: 3;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 760px) {
+  .t-app .t-pill-tab {
+    display: none;
+  }
+  .t-app .t-top:has(.t-pill-tab) .t-navwrap {
+    order: 0;
+    width: auto;
+  }
+  .t-tabbar {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 140;
+    display: flex;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .t-app .t-tabbar a {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 56px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    color: var(--muted);
+    font-size: var(--fs-12);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .t-app .t-tabbar a[aria-current] {
+    color: var(--text);
+    font-weight: 700;
+    box-shadow: inset 0 3px var(--accent);
+  }
+  .t-page.t-page-tabs {
+    padding-bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+  html:has(.t-tabbar) {
+    scroll-padding-bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+  /* The bar no longer floats over the page. It stays reachable by Ctrl K (it shows while it
+     has the focus), and it sits in the page under «المزيد». */
+  .t-journey-cmd:not(.is-inline) .t-cmdzone:not(:focus-within) {
+    transform: translateY(200%);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .t-journey-cmd:not(.is-inline) .t-cmdzone:not(:focus-within) * {
+    pointer-events: none;
+  }
+  .t-journey-cmd:not(.is-inline) .t-cmdzone {
+    bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+  .t-journey-cmd.is-inline .t-cmdzone {
+    position: static;
+    flex-direction: column-reverse;
+  }
+  html:has(.t-journey-cmd) {
+    scroll-padding-bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+}
+/* A list shown as cards on a phone and as a table on a wide screen. */
+.t-phone-list {
+  display: none;
+}
+@media (max-width: 760px) {
+  .t-phone-list {
+    display: block;
+  }
+  .t-desk-table {
+    display: none;
+  }
+}

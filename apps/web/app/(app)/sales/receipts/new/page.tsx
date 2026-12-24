@@ -44,6 +44,8 @@ import {
 import { Alert, Field, Loading, SelectField } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
 import { urlId } from '../../../../../lib/commands';
+import { journeyOf } from '../../../../../lib/journey';
+import { useSession } from '../../../../../lib/session';
 import { today } from '../../../../../lib/ledger';
 import { tr } from '../../../../../lib/i18n';
 
@@ -51,6 +53,8 @@ function Editor() {
   const router = useRouter();
   const params = useSearchParams();
   const { currency, money } = useMoney();
+  const { access } = useSession();
+  const grouped = journeyOf(access.company.sector) !== null;
   const invoiceParam = params.get('invoice');
   // Sent again after a lost answer, the server returns the first receipt instead of a second.
   const [requestId] = useState(() => crypto.randomUUID());
@@ -253,11 +257,7 @@ function Editor() {
             onChange={(e) => setAccountId(e.target.value)}
           >
             <option value="">{tr('اختر الحساب')}</option>
-            {refs.data.accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.code} {a.nameAr}
-              </option>
-            ))}
+            <AccountChoices accounts={refs.data.accounts} grouped={grouped} />
           </SelectField>
           <Field
             label={tr('التاريخ')}
@@ -422,6 +422,31 @@ function Editor() {
         </ConfirmDialog>
       ) : null}
     </form>
+  );
+}
+
+/** Cash and bank (codes 1101, 1102 and under them) before the rest, when asked to. */
+function AccountChoices({
+  accounts,
+  grouped,
+}: {
+  accounts: { id: string; code: string; nameAr: string }[];
+  grouped: boolean;
+}) {
+  const options = (list: typeof accounts) =>
+    list.map((a) => (
+      <option key={a.id} value={a.id}>
+        {a.code} {a.nameAr}
+      </option>
+    ));
+  if (!grouped) return <>{options(accounts)}</>;
+  const money = accounts.filter((a) => /^110[12]/.test(a.code));
+  const others = accounts.filter((a) => !money.includes(a));
+  return (
+    <>
+      {options(money)}
+      {others.length ? <optgroup label={tr('حسابات أخرى')}>{options(others)}</optgroup> : null}
+    </>
   );
 }
 

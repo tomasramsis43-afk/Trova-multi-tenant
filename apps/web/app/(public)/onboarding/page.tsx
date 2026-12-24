@@ -8,6 +8,7 @@ import { AuthCard } from '../../../components/auth-card';
 import { Alert, Field, Loading, SubmitButton } from '../../../components/ui';
 import { api, ApiError } from '../../../lib/api';
 import { appName, offeredTo, industryOf, presetOf } from '../../../lib/apps';
+import { journeyOf } from '../../../lib/journey';
 import { messageFor } from '../../../lib/errors';
 import { loginPath, type Me } from '../../../lib/session';
 import { tr } from '../../../lib/i18n';
@@ -72,19 +73,25 @@ export default function OnboardingPage() {
     }
     setBusy(true);
     setError(null);
+    const body = {
+      legalName: legalName.trim(),
+      countryCode: country,
+      ...(tradeName.trim() ? { tradeName: tradeName.trim() } : {}),
+      ...(vatNumber.trim() ? { vatNumber: vatNumber.trim() } : {}),
+      ...(crNumber.trim() ? { crNumber: crNumber.trim() } : {}),
+      sector,
+      modules: [...picked],
+    };
+    const post = (more: object) =>
+      api('/v1/companies', { method: 'POST', body: { ...body, ...more } });
     try {
-      await api('/v1/companies', {
-        method: 'POST',
-        body: {
-          legalName: legalName.trim(),
-          countryCode: country,
-          ...(tradeName.trim() ? { tradeName: tradeName.trim() } : {}),
-          ...(vatNumber.trim() ? { vatNumber: vatNumber.trim() } : {}),
-          ...(crNumber.trim() ? { crNumber: crNumber.trim() } : {}),
-          sector,
-          modules: [...picked],
-        },
-      });
+      if (journeyOf(sector)) {
+        // An older server refuses the field it does not know; the company is made without it.
+        await post({ starter: true }).catch((err: unknown) => {
+          if (err instanceof ApiError && err.status === 400) return post({});
+          throw err;
+        });
+      } else await post({});
       router.replace('/');
     } catch (err) {
       setError(messageFor(err));
@@ -102,6 +109,27 @@ export default function OnboardingPage() {
 
   if (step === 'apps') {
     const later = industryOf(sector)?.later ?? [];
+    const picker = (
+      <>
+        <div>
+          <h2 style={{ fontSize: 'var(--fs-18)', margin: 0 }}>{tr('الأقسام')}</h2>
+          <p className="t-hint">
+            {tr('فعّلنا الأقسام المناسبة لنشاطك. عدّلها كما تحب.')}
+            {later.length > 0
+              ? ` ${tr('ويناسب نشاطك وسيتاح لاحقًا: {apps}.', {
+                  apps: later.map((k) => tr(appName(k))).join(tr('، ')),
+                })}`
+              : ''}
+          </p>
+        </div>
+        <AppPicker
+          picked={picked}
+          offered={offeredTo(industryOf(sector))}
+          onChange={setPicked}
+          disabled={busy}
+        />
+      </>
+    );
     return (
       <AuthCard
         wide="xl"
@@ -118,26 +146,16 @@ export default function OnboardingPage() {
               setPicked(presetOf(i));
             }}
           />
-          {sector ? (
+          {sector && journeyOf(sector) ? (
             <>
-              <div>
-                <h2 style={{ fontSize: 'var(--fs-18)', margin: 0 }}>{tr('الأقسام')}</h2>
-                <p className="t-hint">
-                  {tr('فعّلنا الأقسام المناسبة لنشاطك. عدّلها كما تحب.')}
-                  {later.length > 0
-                    ? ` ${tr('ويناسب نشاطك وسيتاح لاحقًا: {apps}.', {
-                        apps: later.map((k) => tr(appName(k))).join(tr('، ')),
-                      })}`
-                    : ''}
-                </p>
-              </div>
-              <AppPicker
-                picked={picked}
-                offered={offeredTo(industryOf(sector))}
-                onChange={setPicked}
-                disabled={busy}
-              />
+              <Alert tone="info" title={tr('سنجهّز لك الحسابات والضريبة والقائمة على نشاطك.')} />
+              <details className="t-disclosure">
+                <summary>{tr('اختيار الأقسام بنفسي')}</summary>
+                {picker}
+              </details>
             </>
+          ) : sector ? (
+            picker
           ) : null}
           <div className="t-row">
             <SubmitButton busy={busy}>{tr('إنشاء الشركة')}</SubmitButton>

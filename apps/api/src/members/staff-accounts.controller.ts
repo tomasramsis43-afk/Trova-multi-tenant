@@ -25,6 +25,7 @@ import {
   RequirePermission,
   type AuthzRequest,
 } from '../authz/permission.guard.js';
+import { requireOwnerMfa } from '../authz/owner-mfa.js';
 import { OWNER_ROLE } from '../authz/permissions.js';
 import { writeAudit } from '../common/audit.js';
 import { RateLimiter } from '../common/rate-limiter.js';
@@ -102,6 +103,7 @@ export class StaffAccountsController {
         : { scopeType: 'tenant' as const, scopeId: null };
     try {
       return await this.inTenant(req, async (tx) => {
+        await requireOwnerMfa(tx, req);
         const role = await tx.role.findUnique({
           where: { id: body.roleId },
           select: { key: true },
@@ -168,6 +170,7 @@ export class StaffAccountsController {
     this.limiter.hit(`staff-reset:${req.auth!.userId}`, 30, HOUR);
     const passwordHash = await this.passwords.hash(body.password);
     const userId = await this.inTenant(req, async (tx) => {
+      await requireOwnerMfa(tx, req);
       const member = await this.managedMember(tx, req, id);
       await tx.user.update({
         where: { id: member.userId },
@@ -195,6 +198,7 @@ export class StaffAccountsController {
     this.ownerOnly(req);
     const tenantId = req.auth!.tenantId!;
     const userId = await this.inTenant(req, async (tx) => {
+      await requireOwnerMfa(tx, req);
       const member = await this.managedMember(tx, req, id);
       if (member.status === 'active') return member.userId;
       await this.checkUserLimit(tx, tenantId);

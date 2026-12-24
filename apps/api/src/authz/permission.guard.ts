@@ -15,6 +15,7 @@ import {
   type EffectiveStatus,
 } from '../billing/subscription-status.js';
 import { AuthzService, type Grants } from './authz.service.js';
+import { ownerMfaDueAt } from './owner-mfa.js';
 import { BRANCH_ROUTE, COMPANY_SCOPE, type BranchRoute, type BranchScope } from './branch-scope.js';
 
 const REQUIRED = 'trova:requiredPermission';
@@ -57,7 +58,7 @@ const READ_METHODS = new Set(['GET', 'HEAD']);
 
 /**
  * Checks the permission on the server for every call (docs/AUTHORIZATION.md).
- * The company owner must have MFA on before using any guarded route (docs/SECURITY.md).
+ * The company owner must have MFA on to use any guarded route, after a short grace (owner-mfa.ts).
  */
 @Injectable()
 export class PermissionGuard implements CanActivate {
@@ -78,29 +79,37 @@ export class PermissionGuard implements CanActivate {
     if (!auth.tenantId) throw new ConflictException({ code: 'NO_ACTIVE_COMPANY' });
     const tenantId = auth.tenantId;
 
-    const { grants, mfaOn, sub, modules } = await this.prisma.forContext(
+    const { grants, mfaRequired, sub, modules } = await this.prisma.forContext(
       { tenantId, userId: auth.userId },
-      async (tx) => ({
-        grants: await this.authz.grants(tx, tenantId, auth.userId),
-        mfaOn: Boolean(
+      async (tx) => {
+        const grants = await this.authz.grants(tx, tenantId, auth.userId);
+        const mfaOn = Boolean(
           (await tx.user.findUnique({ where: { id: auth.userId }, select: { mfaEnabledAt: true } }))
             ?.mfaEnabledAt,
-        ),
-        sub: await tx.subscription.findUnique({
-          where: { tenantId },
-          select: {
-            status: true,
-            trialEndsAt: true,
-            currentPeriodEnd: true,
-            suspendedAt: true,
-            cancelledAt: true,
-          },
-        }),
-        modules: await tx.tenantModule.findMany({ select: { moduleKey: true } }),
-      }),
+        );
+        return {
+          grants,
+          // Only an owner without MFA costs the extra look.
+          mfaRequired:
+            Boolean(grants?.isOwner) &&
+            !mfaOn &&
+            (await ownerMfaDueAt(tx, tenantId, auth.userId)) === null,
+          sub: await tx.subscription.findUnique({
+            where: { tenantId },
+            select: {
+              status: true,
+              trialEndsAt: true,
+              currentPeriodEnd: true,
+              suspendedAt: true,
+              cancelledAt: true,
+            },
+          }),
+          modules: await tx.tenantModule.findMany({ select: { moduleKey: true } }),
+        };
+      },
     );
     if (!grants) throw new ForbiddenException({ code: 'NOT_A_MEMBER' });
-    if (grants.isOwner && !mfaOn) throw new ForbiddenException({ code: 'MFA_SETUP_REQUIRED' });
+    if (mfaRequired) throw new ForbiddenException({ code: 'MFA_SETUP_REQUIRED' });
     if (grants.support && !READ_METHODS.has(req.method)) {
       throw new ForbiddenException({ code: 'SUPPORT_READ_ONLY' });
     }

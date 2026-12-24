@@ -12,7 +12,7 @@ import type { ApprovalRequest, NotificationItem } from '../../lib/types';
 import { Alert, Empty, Loading } from '../ui';
 import { tr, isEn } from '../../lib/i18n';
 
-interface Decision {
+export interface Decision {
   key: string;
   title: string;
   note: string | null;
@@ -49,6 +49,22 @@ function rows(
   return [...pending, ...news].slice(0, 5);
 }
 
+/** Approvals this user can decide, then unread notifications; `failed` when neither answered. */
+export async function loadDecisions(currency: string) {
+  const [approvals, notices] = await Promise.allSettled([
+    api<ApprovalRequest[]>('/v1/approvals/inbox'),
+    api<{ items: NotificationItem[] }>('/v1/notifications?unread=true&limit=5'),
+  ]);
+  return {
+    failed: approvals.status === 'rejected' && notices.status === 'rejected',
+    items: rows(
+      approvals.status === 'fulfilled' && Array.isArray(approvals.value) ? approvals.value : [],
+      notices.status === 'fulfilled' ? (notices.value.items ?? []) : [],
+      currency,
+    ),
+  };
+}
+
 /** «ينتظر قرارك»: approvals this user can decide, then unread notifications. */
 export function Decisions() {
   const { access } = useSession();
@@ -57,18 +73,9 @@ export function Decisions() {
 
   const load = useCallback(async () => {
     setFailed(false);
-    const [approvals, notices] = await Promise.allSettled([
-      api<ApprovalRequest[]>('/v1/approvals/inbox'),
-      api<{ items: NotificationItem[] }>('/v1/notifications?unread=true&limit=5'),
-    ]);
-    setFailed(approvals.status === 'rejected' && notices.status === 'rejected');
-    setItems(
-      rows(
-        approvals.status === 'fulfilled' && Array.isArray(approvals.value) ? approvals.value : [],
-        notices.status === 'fulfilled' ? (notices.value.items ?? []) : [],
-        access.company.baseCurrency,
-      ),
-    );
+    const found = await loadDecisions(access.company.baseCurrency);
+    setFailed(found.failed);
+    setItems(found.items);
   }, [access.company.baseCurrency]);
 
   useEffect(() => {

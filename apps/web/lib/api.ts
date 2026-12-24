@@ -13,6 +13,9 @@ export class ApiError extends Error {
   }
 }
 
+/** The server asked an owner for two-step sign-in. */
+export const MFA_EVENT = 'trova:mfa-required';
+
 const CSRF_COOKIE = 'trova_csrf';
 
 /** Reads one cookie from a cookie header string. */
@@ -90,6 +93,10 @@ export async function api<T>(
   }
   if (!res.ok) {
     const { code, details } = errorCode(res.status, body);
+    // The days of grace may have run out while the page was open: the session is read again.
+    if (code === 'MFA_SETUP_REQUIRED' && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(MFA_EVENT));
+    }
     throw new ApiError(res.status, code, details);
   }
   return body as T;

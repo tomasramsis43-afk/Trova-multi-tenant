@@ -23,6 +23,7 @@ import { crm } from './crm';
 import { einvoicing } from './einvoicing';
 import { home } from './home';
 import { hr } from './hr';
+import { journey } from './journey';
 import { inventory } from './inventory';
 import { labels } from './labels';
 import { messages } from './messages';
@@ -66,6 +67,7 @@ const en: Dictionary = {
   ...marketing,
   ...billing,
   ...projects,
+  ...journey,
   ...support,
   ...website,
   ...cheques,

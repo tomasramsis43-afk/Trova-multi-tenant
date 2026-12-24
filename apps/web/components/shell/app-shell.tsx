@@ -5,13 +5,16 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api } from '../../lib/api';
 import { daysText, daysUntil, formatDate } from '../../lib/format';
+import { journeyOf } from '../../lib/journey';
 import { can, SCREENS } from '../../lib/nav';
 import { SessionProvider, useSession } from '../../lib/session';
 import { ETA, ZATCA } from '../e-invoicing/data';
+import { EInvoicingLine } from '../journey/einvoicing-line';
 import { Alert, Loading } from '../ui';
 import { CommandBar } from './command-bar';
 import { Announcements } from './announcements';
 import { TopBar } from './top-bar';
+import { TabBar } from './tab-bar';
 import { Tour } from './tour';
 import { tr } from '../../lib/i18n';
 
@@ -87,6 +90,10 @@ function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const { me, access } = useSession();
   const [unread, setUnread] = useState(0);
+  const journey = access.mfaSetupRequired ? null : journeyOf(access.company.sector);
+  // The first steps on the home page do the tour's work; it stays in the help menu.
+  const tourNow = path === '/' && journey === null;
+  const findsInMore = journey !== null && path === '/sections';
 
   useEffect(() => {
     if (access.mfaSetupRequired) return;
@@ -114,19 +121,32 @@ function Shell({ children }: { children: ReactNode }) {
   return (
     <>
       <TopBar unread={unread} />
-      <main className="t-page" id="main">
+      <main className={journey ? 't-page t-page-tabs' : 't-page'} id="main">
+        {findsInMore ? (
+          <div className="t-journey-cmd is-inline">
+            <CommandBar />
+          </div>
+        ) : null}
         <Announcements companyId={access.companyId} />
         {access.support ? (
           <Alert tone="warn" title={tr('وضع الدعم: اطلاع فقط على بيانات هذه الشركة.')} />
         ) : null}
         <SubscriptionNotice />
-        <EInvoicingNotice />
+        {/* A company with a road hears it quietly, and on the home page below its first steps. */}
+        {journey === null ? <EInvoicingNotice /> : path === '/' ? null : <EInvoicingLine />}
         {children}
       </main>
       {access.mfaSetupRequired ? null : (
         <>
-          <CommandBar />
-          <Tour userId={me.user.id} auto={path === '/'} />
+          {findsInMore ? null : journey ? (
+            <div className="t-journey-cmd">
+              <CommandBar />
+            </div>
+          ) : (
+            <CommandBar />
+          )}
+          {journey ? <TabBar /> : null}
+          <Tour userId={me.user.id} auto={tourNow} journey={journey !== null} />
         </>
       )}
     </>

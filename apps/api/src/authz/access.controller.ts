@@ -9,6 +9,7 @@ import {
 import { PrismaService } from '../database/prisma.service.js';
 import { eInvoicingState } from '../e-invoicing/queue.js';
 import { AuthzService } from './authz.service.js';
+import { ownerMfaDueAt } from './owner-mfa.js';
 
 export interface AccessView {
   companyId: string;
@@ -17,12 +18,16 @@ export interface AccessView {
     tradeName: string | null;
     countryCode: string;
     baseCurrency: string;
+    /** A line of business the web knows, or free text typed before there was a list. */
+    sector: string | null;
   };
   isOwner: boolean;
   /** A Trova support visit: read only. */
   support: boolean;
   /** The owner must turn on MFA before any company screen works (docs/SECURITY.md). */
   mfaSetupRequired: boolean;
+  /** An owner without MFA still in the grace: when it becomes required. */
+  mfaDueAt: string | null;
   /** Company-wide permissions, plus any permission held for at least one branch. */
   permissions: string[];
   /** Those of them held for branches only: what has no branch can at most be read. */
@@ -55,7 +60,13 @@ export class AccessController {
       // One query at a time: a transaction runs on a single connection.
       const tenant = await tx.tenant.findUniqueOrThrow({
         where: { id: tenantId },
-        select: { legalName: true, tradeName: true, countryCode: true, baseCurrency: true },
+        select: {
+          legalName: true,
+          tradeName: true,
+          countryCode: true,
+          baseCurrency: true,
+          sector: true,
+        },
       });
       const user = await tx.user.findUniqueOrThrow({
         where: { id: userId },
@@ -76,6 +87,8 @@ export class AccessController {
         orderBy: { moduleKey: 'asc' },
       });
       const status = sub ? effectiveStatus(sub) : 'suspended';
+      const noMfa = grants.isOwner && !user.mfaEnabledAt;
+      const mfaDueAt = noMfa ? await ownerMfaDueAt(tx, tenantId, userId) : null;
       const permissions = new Set(grants.tenantWide);
       for (const k of grants.byBranch.keys()) permissions.add(k);
       return {
@@ -84,7 +97,8 @@ export class AccessController {
           company: tenant,
           isOwner: grants.isOwner,
           support: Boolean(grants.support),
-          mfaSetupRequired: grants.isOwner && !user.mfaEnabledAt,
+          mfaSetupRequired: noMfa && !mfaDueAt,
+          mfaDueAt: mfaDueAt?.toISOString() ?? null,
           permissions: [...permissions].sort(),
           branchOnly: [...grants.byBranch.keys()].filter((k) => !grants.tenantWide.has(k)).sort(),
           modules: modules.map((m) => m.moduleKey),

@@ -11,7 +11,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { api, ApiError } from './api';
+import { api, ApiError, MFA_EVENT } from './api';
 import { accountLanguage } from './i18n/account';
 import { useLocale } from './i18n/locale-root';
 import type { Access } from './nav';
@@ -129,6 +129,12 @@ export function SessionProvider({
   useEffect(() => {
     if (!state) void load();
   }, [load, path, state]);
+
+  useEffect(() => {
+    const again = () => void load();
+    window.addEventListener(MFA_EVENT, again);
+    return () => window.removeEventListener(MFA_EVENT, again);
+  }, [load]);
 
   // The language saved on the account wins over the one this device remembers.
   const { setLang } = useLocale();

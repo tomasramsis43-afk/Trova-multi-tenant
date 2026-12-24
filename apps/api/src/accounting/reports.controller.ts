@@ -17,6 +17,7 @@ import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { add, compare, roundToCurrency, sub } from '@trova/money';
 import { SessionGuard } from '../auth/session.guard.js';
+import { AuthzService } from '../authz/authz.service.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -26,6 +27,7 @@ import {
 import { writeAudit } from '../common/audit.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { projectProfit } from '../projects/profit.js';
 import { DateOnly, fmt, toDate } from './dates.js';
 import { isSupportedCurrency } from './fx.js';
 import { JournalService } from './journal.service.js';
@@ -299,9 +301,25 @@ export class AccountingReportsController {
     @Req() req: AuthzRequest,
     @Query(new ZodPipe(DayQuery)) q: z.infer<typeof DayQuery>,
   ) {
-    return this.inTenant(req, async (tx) =>
-      homeSummary(tx, toDate(q.date), await this.base(tx, req.auth!.tenantId!)),
-    );
+    // All projects together: only for who may see each of them, and their money.
+    const projects =
+      req.access!.modules.has('projects') &&
+      AuthzService.allows(req.grants!, 'projects.finance.view') &&
+      AuthzService.allows(req.grants!, 'projects.projects.view_all');
+    return this.inTenant(req, async (tx) => {
+      const home = await homeSummary(tx, toDate(q.date), await this.base(tx, req.auth!.tenantId!));
+      if (!projects) return { ...home, projects: null };
+      const month = { from: `${q.date.slice(0, 7)}-01`, to: q.date };
+      const { totals } = await projectProfit(tx, {}, month);
+      return {
+        ...home,
+        projects: {
+          monthRevenue: totals.revenue,
+          monthCost: totals.cost,
+          monthProfit: totals.profit,
+        },
+      };
+    });
   }
 
   @Get('reports/cash-timeline')

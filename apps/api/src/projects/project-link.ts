@@ -8,7 +8,6 @@ import type { Prisma, TenantTx } from '@trova/db';
 import type { LineInput } from '../accounting/journal.service.js';
 import { AuthzService, type Grants } from '../authz/authz.service.js';
 import type { AuthzRequest } from '../authz/permission.guard.js';
-import { branchScope } from '../authz/branch-scope.js';
 
 // What sales, purchases and inventory need of projects. Plain functions, so that they import
 // no module and no service of this one.
@@ -36,7 +35,8 @@ export function requireProjectAccess(
  */
 export async function seesProject(tx: TenantTx, req: AuthzRequest, id: string): Promise<boolean> {
   if (
-    branchScope(req).kind === 'branches' &&
+    // Unset on a company-wide route, where no branch holder gets in.
+    req.branchScope?.kind === 'branches' &&
     !AuthzService.allows(req.grants!, 'projects.projects.view')
   ) {
     return false;

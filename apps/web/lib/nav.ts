@@ -1,4 +1,5 @@
 import { tr } from './i18n';
+import { journeyOf, type JourneyTab } from './journey';
 // Every screen the app has, and who may see it. The top bar, its section panels, the
 // sections page and the command bar are all built from this list. The server still checks every call:
 // hiding a screen here is for clarity, not for security (docs/AUTHORIZATION.md).
@@ -10,10 +11,14 @@ export interface Access {
     tradeName: string | null;
     countryCode: string;
     baseCurrency: string;
+    /** The line of business. Missing on a server that does not send it yet. */
+    sector?: string | null;
   };
   isOwner: boolean;
   support?: boolean;
   mfaSetupRequired: boolean;
+  /** When two-step verification becomes compulsory. Missing on an older server. */
+  mfaDueAt?: string | null;
   permissions: string[];
   /** Held for branches only. Missing on a server that has not been redeployed yet. */
   branchOnly?: string[];
@@ -54,6 +59,8 @@ export interface Screen {
   module?: string;
   /** Only where e-invoicing with the tax authority exists (Saudi Arabia, Egypt). */
   eInvoicing?: boolean;
+  /** Only for a company whose line of business has its own short road (lib/journey). */
+  journey?: boolean;
   /** Extra words people may type in Ctrl K. */
   keywords?: string[];
   /** A "create" shortcut rather than a list. */
@@ -584,6 +591,26 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['إهلاك', 'depreciation'],
   },
   {
+    id: 'claims',
+    title: 'المستخلصات',
+    href: '/projects/claims',
+    group: 'projects',
+    anyOf: ['projects.finance.view'],
+    wholeCompany: 'projects.finance.view',
+    module: 'projects',
+    journey: true,
+    keywords: ['مستخلص', 'claims'],
+  },
+  {
+    id: 'money',
+    title: 'الفلوس',
+    href: '/money',
+    group: 'accounting',
+    anyOf: ['accounting.reports.view', 'projects.finance.view'],
+    journey: true,
+    keywords: ['قبض', 'دفع', 'مصروف', 'مكسب', 'ربح', 'money'],
+  },
+  {
     id: 'projects',
     title: 'المشاريع',
     href: '/projects',
@@ -896,6 +923,7 @@ export const GROUPS: readonly Group[] = [
 export function canSee(screen: Screen, access: Access | null): boolean {
   if (screen.group === 'account') return true;
   if (!access) return false;
+  if (screen.journey && !journeyOf(access.company?.sector)) return false;
   if (screen.eInvoicing && !access.eInvoicing) return false;
   if (screen.module && !access.modules.includes(screen.module)) return false;
   if (screen.anyOf && !screen.anyOf.some((p) => access.permissions.includes(p))) return false;
@@ -908,6 +936,15 @@ export function visibleScreens(
   screens: readonly Screen[] = SCREENS,
 ): Screen[] {
   return screens.filter((s) => canSee(s, access));
+}
+
+/** The tabs of this company's road that the user may open; empty without a road. */
+export function journeyTabs(access: Access): JourneyTab[] {
+  const journey = journeyOf(access.company.sector);
+  return (journey?.tabs ?? []).filter((t) => {
+    const screen = SCREENS.find((s) => s.id === t.screen);
+    return screen !== undefined && canSee(screen, access);
+  });
 }
 
 export interface NavGroup extends Group {

@@ -1,0 +1,531 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const nav = vi.hoisted(() => {
+  const router = { replace: vi.fn(), push: vi.fn() };
+  return { router, path: '/', params: new URLSearchParams() };
+});
+vi.mock('next/navigation', () => ({
+  useRouter: () => nav.router,
+  usePathname: () => nav.path,
+  useSearchParams: () => nav.params,
+  useParams: () => ({ id: 'p1' }),
+}));
+
+import ExpensesPage from '../app/(app)/accounting/expenses/page';
+import MoneyPage from '../app/(app)/money/page';
+import HomePage from '../app/(app)/page';
+import ClaimsPage from '../app/(app)/projects/claims/page';
+import OnboardingPage from '../app/(public)/onboarding/page';
+import { ProjectBilling } from '../components/projects/billing';
+import type { ProjectDetail } from '../components/projects/data';
+import { SectionsNav } from '../components/shell/sections-nav';
+import { TabBar } from '../components/shell/tab-bar';
+import { SessionProvider } from '../lib/session';
+
+type Reply = { status: number; body?: unknown };
+let replies: Record<string, Reply>;
+let calls: { method: string; path: string; body: unknown }[];
+let access: Record<string, unknown>;
+const ok = (body: unknown, status = 200): Reply => ({ status, body });
+const sent = (method: string, path: string) =>
+  calls.filter((c) => c.method === method && c.path === path);
+
+const ALL = [
+  'projects.projects.view',
+  'projects.projects.manage',
+  'projects.finance.view',
+  'sales.invoices.view',
+  'sales.invoices.create',
+  'sales.invoices.post',
+  'sales.receipts.create',
+  'sales.customers.view',
+  'sales.customers.manage',
+  'purchases.invoices.view',
+  'purchases.payments.create',
+  'accounting.reports.view',
+  'accounting.accounts.manage',
+  'accounting.journal.view',
+  'accounting.journal.post',
+  'company.settings.view',
+  'company.settings.manage',
+];
+
+const company = (sector: string | null) => ({
+  legalName: 'البناء المتين',
+  tradeName: null,
+  countryCode: 'SA',
+  baseCurrency: 'SAR',
+  sector,
+});
+
+const BILLING = {
+  billingRate: null,
+  retentionPercent: '10',
+  people: [],
+  billedMilestoneIds: [],
+  unbilledMinutes: 0,
+  contract: [
+    { id: 'l1', description: 'أعمال الحفر', qty: '100', unitPrice: '900', claimedQty: '0' },
+    { id: 'l2', description: 'الخرسانة', qty: '100', unitPrice: '2600', claimedQty: '0' },
+  ],
+  claims: [],
+  retentionHeld: '0',
+  advanceAvailable: '0',
+  defaults: {
+    warehouseId: 'w1',
+    itemId: 'i1',
+    taxCodeId: 't1',
+    zeroTaxCodeId: 't0',
+    taxRate: '15',
+  },
+  vatRegistered: true,
+};
+
+const PROJECT = {
+  id: 'p1',
+  code: 'PRJ-0001',
+  name: 'فيلا النرجس',
+  status: 'active',
+  customer: { id: 'c1', code: 'C-0001', nameAr: 'خالد' },
+  milestones: [],
+} as unknown as ProjectDetail;
+
+beforeEach(() => {
+  nav.path = '/';
+  nav.params = new URLSearchParams();
+  nav.router.push.mockReset();
+  calls = [];
+  window.localStorage.clear();
+  access = {
+    companyId: 'co',
+    company: company('contracting'),
+    isOwner: true,
+    mfaSetupRequired: false,
+    permissions: ALL,
+    modules: ['projects', 'sales', 'accounting', 'inventory', 'purchases'],
+    subscription: { status: 'active', writable: true, trialEndsAt: null },
+  };
+  replies = {
+    'GET /v1/company': ok({ legalName: 'البناء المتين', vatNumber: null }),
+    'GET /v1/sales/customers': ok([]),
+    'GET /v1/projects': ok([]),
+    'GET /v1/accounting/accounts': ok([{ id: 'a' }]),
+    'GET /v1/sales/tax-codes': ok([{ id: 't1', code: 'VAT', rate: '15' }]),
+    'GET /v1/inventory/warehouses': ok([{ id: 'w1', nameAr: 'الرئيسي' }]),
+    'GET /v1/inventory/items': ok([
+      { id: 'i1', nameAr: 'أعمال', isStocked: false, isActive: true },
+    ]),
+    'GET /v1/projects/people': ok([]),
+    'GET /v1/projects/p1/billing': ok(BILLING),
+    'GET /v1/approvals/inbox': ok([]),
+    'GET /v1/notifications': ok({ items: [] }),
+  };
+  document.cookie = 'trova_csrf=abc123';
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init: RequestInit) => {
+      const path = url.split('?')[0]!;
+      const method = init.method ?? 'GET';
+      calls.push({ method, path, body: init.body ? JSON.parse(String(init.body)) : undefined });
+      const r =
+        path === '/v1/me'
+          ? ok({
+              user: { id: 'u1', email: 'a@b.co', mfaEnabled: false },
+              companies: [],
+              activeCompanyId: 'co',
+            })
+          : path === '/v1/me/access'
+            ? ok({ access })
+            : (replies[`${method} ${path}`] ?? { status: 404, body: { code: 'NOT_FOUND' } });
+      return new Response(r.body === undefined ? null : JSON.stringify(r.body), {
+        status: r.status,
+      });
+    }),
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const mount = (ui: React.ReactNode) =>
+  render(
+    <SessionProvider fallback={<p>…</p>} failed={() => <p>failed</p>}>
+      {ui}
+    </SessionProvider>,
+  );
+
+describe('the bar', () => {
+  const bar = () => screen.findByRole('navigation', { name: 'التنقل الرئيسي' });
+  const items = (el: HTMLElement) => [...el.children].map((c) => c.textContent);
+
+  it('gives a contracting company its five tabs and «المزيد»', async () => {
+    mount(
+      <>
+        <SectionsNav />
+        <TabBar />
+      </>,
+    );
+    expect(items(await bar())).toEqual([
+      'اليوم',
+      'المشاريع',
+      'المستخلصات',
+      'المشتريات',
+      'الفلوس',
+      'المزيد',
+    ]);
+    const tabs = screen.getByRole('navigation', { name: 'الأقسام الأساسية' });
+    expect(
+      within(tabs)
+        .getAllByRole('link')
+        .map((a) => a.getAttribute('href')),
+    ).toEqual(['/', '/projects', '/projects/claims', '/purchases/invoices', '/money']);
+  });
+
+  it('keeps the pins a user chose', async () => {
+    window.localStorage.setItem('trova-pins:u1', '["accounting"]');
+    mount(<SectionsNav />);
+    expect(items(await bar())).toEqual(['اليوم', 'المحاسبة', 'المزيد']);
+  });
+
+  it('is as it was for another activity', async () => {
+    access.company = company('retail');
+    mount(<SectionsNav />);
+    const found = items(await bar());
+    expect(found.at(-1)).toBe('كل الأقسام');
+    expect(found).not.toContain('الفلوس');
+    expect(found).toContain('المبيعات');
+  });
+});
+
+describe('اليوم', () => {
+  const checklist = () => screen.findByRole('region', { name: /بقيت/ });
+
+  beforeEach(() => {
+    access.eInvoicing = 'off';
+    access.mfaDueAt = '2027-01-15T00:00:00.000Z';
+  });
+
+  it('shows the three steps with one button on the next one', async () => {
+    mount(<HomePage />);
+    const box = await checklist();
+    expect(within(box).getByRole('heading').textContent).toBe('بقيت 3 خطوات');
+    expect(within(box).getAllByText('ابدأ')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: /احمِ حسابك قبل/ }).getAttribute('href')).toBe(
+      '/account/security',
+    );
+    // No posted invoice yet, so no word about e-invoicing.
+    expect(screen.queryByText(/الفوترة الإلكترونية/)).toBeNull();
+    fireEvent.click(within(box).getByText('غير مسجلين في ضريبة القيمة المضافة'));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'بقيت خطوتان' })).toBeTruthy());
+  });
+
+  it('collapses to one line, and offers to set up what is missing', async () => {
+    replies['GET /v1/sales/tax-codes'] = ok([]);
+    replies['POST /v1/company/starter'] = ok({ created: ['tax'], missing: [] });
+    mount(<HomePage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'جهّز الحسابات والضريبة' }));
+    await waitFor(() => expect(sent('POST', '/v1/company/starter')).toHaveLength(1));
+    fireEvent.click(await screen.findByRole('button', { name: 'أكمل لاحقًا' }));
+    expect(screen.getByRole('button', { name: 'أكملها' })).toBeTruthy();
+    expect(window.localStorage.getItem('trova-setup-later:co')).toBe('1');
+  });
+
+  it('drops the steps once they are done, and then warns quietly', async () => {
+    replies['GET /v1/company'] = ok({ legalName: 'Co', vatNumber: '3000' });
+    replies['GET /v1/sales/customers'] = ok([{ id: 'c1' }]);
+    replies['GET /v1/projects'] = ok([PROJECT]);
+    replies['GET /v1/sales/invoices'] = ok([{ id: 'inv1' }]);
+    mount(<HomePage />);
+    expect(await screen.findByText(/الفوترة الإلكترونية متوقفة/)).toBeTruthy();
+    // The running project has work left to claim.
+    const make = await screen.findByRole('link', { name: 'اعمله: فيلا النرجس' });
+    expect(make.getAttribute('href')).toBe('/projects/p1?tab=billing&claim=1');
+    expect(screen.queryByRole('heading', { name: /بقيت/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'إخفاء' }));
+    expect(screen.queryByText(/الفوترة الإلكترونية متوقفة/)).toBeNull();
+  });
+
+  it('does not ask for a claim right after one', async () => {
+    replies['GET /v1/projects'] = ok([PROJECT]);
+    replies['GET /v1/projects/p1/billing'] = ok({
+      ...BILLING,
+      claims: [{ id: 'k1', number: 1, date: new Date().toISOString().slice(0, 10) }],
+    });
+    mount(<HomePage />);
+    expect(await screen.findByText('لا شيء مطلوب منك الآن.')).toBeTruthy();
+    expect(screen.queryByText('جاهز لمستخلص جديد')).toBeNull();
+  });
+
+  it('measures a line of metres in metres', async () => {
+    const billing = {
+      ...BILLING,
+      contract: [
+        { id: 'l1', description: 'أسوار', qty: '30000', unitPrice: '500', claimedQty: '0' },
+      ],
+    };
+    replies['GET /v1/projects/p1/billing'] = ok(billing);
+    mount(<ProjectBilling project={PROJECT} onChange={() => {}} />);
+    const box = await screen.findByLabelText('الكمية المنجزة من أسوار');
+    fireEvent.change(box, { target: { value: '1234' } });
+    expect(screen.getAllByText('617,000.00').length).toBeGreaterThan(0);
+    fireEvent.change(box, { target: { value: '30001' } });
+    expect(screen.getByText('الكمية من 0 إلى 30000.')).toBeTruthy();
+  });
+
+  it('puts the profit of projects in place of the profit of sales', async () => {
+    replies['GET /v1/accounting/reports/summary'] = ok({
+      cash: '150000',
+      receivable: '81000',
+      payable: '94300',
+      salesToday: '0',
+      salesMonth: '220000',
+      profitMonth: '220000',
+      purchasesMonth: '0',
+      projects: { monthRevenue: '220000', monthCost: '82000', monthProfit: '138000' },
+    });
+    mount(<HomePage />);
+    expect(await screen.findByText('مكسب المشاريع هذا الشهر')).toBeTruthy();
+    expect(screen.queryByText('ربح مبيعات الشهر')).toBeNull();
+    expect(screen.getByText(/عند العملاء/).textContent).toContain('81,000');
+  });
+
+  it('is untouched for another activity', async () => {
+    access.company = company('retail');
+    mount(<HomePage />);
+    expect(await screen.findByRole('heading', { name: /أهلًا بك/ })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'المطلوب منك' })).toBeNull();
+    // Any owner in the days of grace is told by when.
+    expect(screen.getByText(/احمِ حسابك/)).toBeTruthy();
+    expect(calls.map((c) => c.path)).not.toContain('/v1/company');
+  });
+});
+
+describe('a claim', () => {
+  async function fill() {
+    mount(<ProjectBilling project={PROJECT} onChange={() => {}} />);
+    fireEvent.change(await screen.findByLabelText('النسبة % لبند أعمال الحفر'), {
+      target: { value: '100' },
+    });
+    fireEvent.change(screen.getByLabelText('النسبة % لبند الخرسانة'), { target: { value: '50' } });
+  }
+  async function approve() {
+    fireEvent.click(screen.getByRole('button', { name: 'اعتمد المستخلص' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'نعم، اعتمده' }));
+  }
+
+  beforeEach(() => {
+    replies['POST /v1/projects/p1/claims'] = ok({ id: 'cl1', invoiceId: 'inv1' }, 201);
+    replies['POST /v1/sales/invoices/inv1/post'] = ok({ status: 'posted', number: 'INV-7' });
+  });
+
+  it('is made from percents with the company defaults, then posted', async () => {
+    await fill();
+    expect(screen.getByText('العميل يدفع').parentElement!.textContent).toContain('231,000');
+    await approve();
+    expect(await screen.findByText('اعتُمد المستخلص برقم INV-7.')).toBeTruthy();
+    expect(sent('POST', '/v1/projects/p1/claims')[0]!.body).toMatchObject({
+      warehouseId: 'w1',
+      itemId: 'i1',
+      taxCodeId: 't1',
+      lines: [
+        { contractLineId: 'l1', cumulativeQty: '100' },
+        { contractLineId: 'l2', cumulativeQty: '50' },
+      ],
+    });
+    expect(screen.getByRole('link', { name: 'سجّل دفعة' }).getAttribute('href')).toBe(
+      '/sales/receipts/new?customer=c1&invoice=inv1',
+    );
+  });
+
+  it('keeps the draft when posting fails, and makes no second claim', async () => {
+    replies['POST /v1/sales/invoices/inv1/post'] = {
+      status: 409,
+      body: { code: 'PERIOD_CLOSED' },
+    };
+    await fill();
+    await approve();
+    const link = await screen.findByRole('link', { name: 'افتح المسودة' });
+    expect(link.getAttribute('href')).toBe('/sales/invoices/inv1');
+    expect(screen.queryByRole('button', { name: 'اعتمد المستخلص' })).toBeNull();
+    expect(sent('POST', '/v1/projects/p1/claims')).toHaveLength(1);
+  });
+
+  it('is only saved by someone who may not post', async () => {
+    access.isOwner = false;
+    access.permissions = ALL.filter((p) => p !== 'sales.invoices.post');
+    await fill();
+    fireEvent.click(screen.getByRole('button', { name: 'احفظ المستخلص' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'نعم، احفظه' }));
+    expect(await screen.findByText(/حُفظ المستخلص مسودة/)).toBeTruthy();
+    expect(sent('POST', '/v1/sales/invoices/inv1/post')).toHaveLength(0);
+  });
+
+  it('opens the accountant options when a default is missing, and says why there is no tax', async () => {
+    replies['GET /v1/projects/p1/billing'] = ok({
+      ...BILLING,
+      vatRegistered: false,
+      defaults: { ...BILLING.defaults, warehouseId: null },
+    });
+    await fill();
+    expect(screen.getByText('خيارات المحاسب').closest('details')!.open).toBe(true);
+    expect(screen.getByText(/لا تُحسب ضريبة/)).toBeTruthy();
+    expect((screen.getByLabelText('رمز الضريبة') as HTMLSelectElement).value).toBe('');
+    expect(
+      (screen.getByRole('button', { name: 'اعتمد المستخلص' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
+
+  it('writes a line given as one value as 100 units of its hundredth', async () => {
+    replies['GET /v1/projects/p1/billing'] = ok({ ...BILLING, contract: [] });
+    replies['PUT /v1/projects/p1/contract'] = ok({ id: 'p1' });
+    mount(<ProjectBilling project={PROJECT} onChange={() => {}} />);
+    fireEvent.change(await screen.findByLabelText('وصف البند 1'), { target: { value: 'حفر' } });
+    fireEvent.change(screen.getByLabelText('القيمة'), { target: { value: '١٢٣٤٫٥٦' } });
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ العقد' }));
+    await waitFor(() => expect(sent('PUT', '/v1/projects/p1/contract')).toHaveLength(1));
+    expect(sent('PUT', '/v1/projects/p1/contract')[0]!.body).toEqual({
+      retentionPercent: '10',
+      lines: [{ description: 'حفر', qty: '100', unitPrice: '12.3456' }],
+    });
+  });
+});
+
+describe('claims and money', () => {
+  it('lists claims with their state in words', async () => {
+    const claim = {
+      projectId: 'p1',
+      projectName: 'فيلا النرجس',
+      customerName: 'خالد',
+      number: 1,
+      date: '2026-12-01',
+      invoiceId: 'inv1',
+      invoiceNumber: null,
+      total: '1000',
+      retention: '100',
+    };
+    replies['GET /v1/projects/claims'] = ok({
+      rows: [
+        { ...claim, id: 'a', status: 'draft', open: null },
+        { ...claim, id: 'b', status: 'posted', open: '400' },
+        { ...claim, id: 'c', status: 'posted', open: '0' },
+      ],
+      total: 3,
+    });
+    mount(<ClaimsPage />);
+    expect((await screen.findAllByText('مسودة لم تُعتمد بعد')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/باقي على العميل 400/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('تم تحصيله').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'مستخلص جديد' })).toBeTruthy();
+  });
+
+  it('says a loss in words', async () => {
+    replies['GET /v1/projects/profit'] = ok({
+      rows: [
+        { id: 'p1', code: 'P1', name: 'ملحق', revenue: '96000', cost: '104000', profit: '-8000' },
+      ],
+      totals: { revenue: '96000', cost: '104000', profit: '-8000' },
+    });
+    mount(<MoneyPage />);
+    expect((await screen.findAllByText(/خسارة 8,000/)).length).toBe(2);
+    expect(screen.getByRole('link', { name: 'دفع لمورد' }).getAttribute('href')).toBe(
+      '/purchases/payments?new=1',
+    );
+  });
+});
+
+describe('an expense on a project', () => {
+  const account = (id: string, code: string, type: string) => ({
+    id,
+    code,
+    nameAr: id,
+    type,
+    isPostable: true,
+    isActive: true,
+  });
+
+  it('comes chosen from the project page and is sent with it', async () => {
+    nav.params = new URLSearchParams({ project: '00000000-0000-4000-8000-000000000001' });
+    const id = nav.params.get('project')!;
+    replies['GET /v1/accounting/expense-vouchers/options'] = ok({
+      accounts: [
+        account('other', '1201', 'asset'),
+        account('box', '1101', 'asset'),
+        account('wages', '5101', 'expense'),
+      ],
+      taxCodes: [],
+      branches: [{ id: 'br', nameAr: 'المركز' }],
+    });
+    replies['GET /v1/accounting/expense-vouchers'] = ok([
+      {
+        id: 'v1',
+        entryId: 'e1',
+        number: 'EXP-1',
+        date: '2026-12-01',
+        status: 'posted',
+        memo: null,
+        payee: 'عمال',
+        net: '100',
+        tax: '0',
+        total: '100',
+        project: { id, code: 'PRJ-1', name: 'فيلا النرجس' },
+      },
+    ]);
+    replies['GET /v1/projects/options'] = ok([
+      { id, code: 'PRJ-1', name: 'فيلا النرجس', customerId: null, status: 'active' },
+    ]);
+    replies['POST /v1/accounting/expense-vouchers'] = ok({ number: 'EXP-2' }, 201);
+    mount(<ExpensesPage />);
+    expect((await screen.findByRole('link', { name: 'فيلا النرجس' })).getAttribute('href')).toBe(
+      `/projects/${id}`,
+    );
+    // The cash box, the one expense account and the one branch are chosen already.
+    expect((screen.getByLabelText('دُفع من') as HTMLSelectElement).value).toBe('box');
+    expect((screen.getByLabelText('حساب المصروف') as HTMLSelectElement).value).toBe('wages');
+    fireEvent.change(screen.getByLabelText('المستفيد'), { target: { value: 'عمال' } });
+    fireEvent.change(screen.getByLabelText('المبلغ المدفوع (شامل الضريبة)'), {
+      target: { value: '250' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'صرف' }));
+    await waitFor(() => expect(sent('POST', '/v1/accounting/expense-vouchers')).toHaveLength(1));
+    expect(sent('POST', '/v1/accounting/expense-vouchers')[0]!.body).toMatchObject({
+      projectId: id,
+      cashAccountId: 'box',
+      expenseAccountId: 'wages',
+    });
+  });
+});
+
+describe('creating the company', () => {
+  async function toSector(name: string) {
+    replies['POST /v1/companies'] = ok({ id: 'co' }, 201);
+    render(<OnboardingPage />);
+    fireEvent.change(await screen.findByLabelText('الاسم القانوني للشركة'), {
+      target: { value: 'البناء المتين' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'التالي: اختيار الأقسام' }));
+    fireEvent.click(await screen.findByRole('radio', { name }));
+  }
+  const create = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'إنشاء الشركة' }));
+    await waitFor(() => expect(sent('POST', '/v1/companies').length).toBeGreaterThan(0));
+  };
+
+  it('hides the sections for contracting and asks for the starter', async () => {
+    await toSector('مقاولات');
+    expect(screen.getByText('سنجهّز لك الحسابات والضريبة والقائمة على نشاطك.')).toBeTruthy();
+    expect(screen.getByText('اختيار الأقسام بنفسي').closest('details')!.open).toBe(false);
+    await create();
+    expect(sent('POST', '/v1/companies')[0]!.body).toMatchObject({ starter: true });
+  });
+
+  it('is as before for another activity', async () => {
+    const { INDUSTRY_GROUPS } = await import('../lib/apps');
+    const other = INDUSTRY_GROUPS.flatMap((g) => g.items).find((i) => i.key !== 'contracting')!;
+    await toSector(other.name);
+    expect(screen.queryByText('اختيار الأقسام بنفسي')).toBeNull();
+    await create();
+    expect(sent('POST', '/v1/companies')[0]!.body).not.toHaveProperty('starter');
+  });
+});
