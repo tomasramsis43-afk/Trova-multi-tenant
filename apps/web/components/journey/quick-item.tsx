@@ -40,6 +40,7 @@ export async function createItem(
   requestId?: string,
   /** Told when the item was already there from an earlier try, which may have had another price. */
   onReplay?: () => void,
+  isStocked = true,
 ): Promise<string> {
   for (let skip = 0; ; skip++) {
     const sku = await nextSku(skip, prefix);
@@ -53,6 +54,7 @@ export async function createItem(
           baseUnit: 'pcs',
           salePrice: price,
           saleTaxCodeId: taxId,
+          ...(isStocked ? {} : { isStocked }),
           ...(barcode ? { barcode } : {}),
           ...(requestId ? { requestId } : {}),
         },

@@ -115,16 +115,26 @@ export async function stockOf(
  * The tax code delivery fees are sold under: the delivery item's own, or the company's best
  * one if that was switched off.
  */
-export async function bestTaxCode(tx: TenantTx) {
+export async function bestTaxCode(tx: TenantTx, tenantId: string) {
   const codes = await tx.taxCode.findMany({
     where: { isActive: true },
     select: { id: true, rate: true, category: true },
     orderBy: [{ rate: 'desc' }, { code: 'asc' }],
   });
+  // A company that is not registered for VAT charges none: out of scope before the other zeros.
+  const { vatNumber } = await tx.tenant.findUniqueOrThrow({
+    where: { id: tenantId },
+    select: { vatNumber: true },
+  });
+  if (!vatNumber) {
+    const zeros = codes.filter((c) => c.rate.isZero());
+    const zero = zeros.find((c) => c.category === 'O') ?? zeros[0];
+    if (zero) return zero;
+  }
   return codes.find((c) => c.category === 'S') ?? codes[0] ?? null;
 }
 
-export async function deliveryItem(tx: TenantTx, itemId: string | null) {
+export async function deliveryItem(tx: TenantTx, tenantId: string, itemId: string | null) {
   if (!itemId) return null;
   const item = await tx.item.findUnique({
     where: { id: itemId },
@@ -136,7 +146,7 @@ export async function deliveryItem(tx: TenantTx, itemId: string | null) {
     },
   });
   if (!item?.isActive) return null;
-  const code = item.saleTaxCode?.isActive ? item.saleTaxCode : await bestTaxCode(tx);
+  const code = item.saleTaxCode?.isActive ? item.saleTaxCode : await bestTaxCode(tx, tenantId);
   if (!code) return null;
   return { itemId: item.id, name: item.nameAr, taxCodeId: code.id, rate: code.rate.toFixed() };
 }
@@ -269,7 +279,7 @@ export async function priceCart(
   const fee = method?.fee.toFixed() ?? '0';
   const free = method?.freeOver && compare(goods, method.freeOver.toFixed()) >= 0;
   if (stored.length && compare(fee, '0') > 0 && !free) {
-    const item = await deliveryItem(tx, shop.deliveryItemId);
+    const item = await deliveryItem(tx, shop.tenantId, shop.deliveryItemId);
     if (!item) throw new ConflictException({ code: 'DELIVERY_UNAVAILABLE' });
     const amounts = lineAmounts('1', fee, '0', item.rate, currency);
     delivery = roundToCurrency(add(amounts.net, amounts.tax), currency);

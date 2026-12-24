@@ -135,7 +135,7 @@ interface TradeRow {
 }
 
 /** «إيه اللي بيكسّبك أكتر»: this month, what each item left after what it cost. */
-function ItemProfit({ factory = false }: { factory?: boolean }) {
+function ItemProfit({ factory = false, online = false }: { factory?: boolean; online?: boolean }) {
   const { money, currency } = useMoney();
   const from = `${today().slice(0, 8)}01`;
   const found = useLoad(
@@ -159,7 +159,11 @@ function ItemProfit({ factory = false }: { factory?: boolean }) {
       <div className="t-panel-b t-stack">
         <h2 id="h-earns">{factory ? tr('كل منتج بيكسب كام') : tr('أكثر ما يكسّبك')}</h2>
         <p className="t-muted">
-          {factory ? tr('هذا الشهر، بعد الخامات والأجور') : tr('هذا الشهر، بعد تكلفة الشراء')}
+          {factory
+            ? tr('هذا الشهر، بعد الخامات والأجور')
+            : online
+              ? tr('هذا الشهر، بعد تكلفة الشراء. أجرة شركة الشحن لا تُخصم هنا، سجّلها مصروفًا.')
+              : tr('هذا الشهر، بعد تكلفة الشراء')}
         </p>
         <Messages error={found.error} />
         {report && rows.length ? (
@@ -555,6 +559,10 @@ export default function MoneyPage() {
       ) : journeyOf(access.company.sector)?.kind === 'retail' ? (
         reports ? (
           <ItemProfit />
+        ) : null
+      ) : journeyOf(access.company.sector)?.kind === 'online' ? (
+        reports ? (
+          <ItemProfit online />
         ) : null
       ) : access.modules.includes('projects') && can(access, 'projects.finance.view') ? (
         <ProjectProfit />

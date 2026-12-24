@@ -208,7 +208,7 @@ export class PublicShopController {
         where: { isActive: true },
         orderBy: [{ position: 'asc' }, { name: 'asc' }],
       });
-      const item = await deliveryItem(tx, settings.deliveryItemId);
+      const item = await deliveryItem(tx, site.tenantId, settings.deliveryItemId);
       return {
         currency,
         methods: methods.flatMap((m) => {

@@ -249,6 +249,13 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
       industry('furniture', 'أثاث ومفروشات', [...SHOP, 'manufacturing', 'shop']),
       industry('hardware', 'مواد بناء وعدد', [...SHOP, 'crm']),
       industry('bookstore', 'مكتبة وقرطاسية', [...SHOP, 'shop']),
+      industry('ecommerce', 'متجر إلكتروني', [
+        'sales',
+        'purchases',
+        'e_invoicing',
+        'website',
+        'shop',
+      ]),
     ],
   },
   {

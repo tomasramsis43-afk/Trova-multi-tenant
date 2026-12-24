@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { add } from '@trova/money';
 import { useCallback, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { api } from '../../lib/api';
@@ -14,10 +15,12 @@ import { CashList } from '../home/cash-list';
 import { Figures, type Summary } from '../home/figures';
 import { Timeline } from '../home/timeline';
 import { PHONE, useMedia } from '../home/use-media';
+import { SHOP, type OrderList, type OrderRow, type SettingsReply } from '../shop-admin/data';
 import { Alert, Loading } from '../ui';
 import { EInvoicingLine } from './einvoicing-line';
 import { mayReceive } from './may-receive';
 import { SetupChecklist } from './setup-checklist';
+import { ShopLink } from './shop-link';
 import { Tasks } from './tasks';
 import { TwoStepLine } from './two-step-line';
 import { useSetup } from './use-setup';
@@ -49,6 +52,37 @@ export function JourneyHome({ reports }: { reports: boolean }) {
   const [producing, setProducing] = useState(false);
   const [receiving, setReceiving] = useState(false);
   const factory = journeyOf(access.company.sector)?.kind === 'factory';
+  const online =
+    journeyOf(access.company.sector)?.kind === 'online' &&
+    access.modules.includes('shop') &&
+    can(access, 'shop.orders.view');
+  const [shop, setShop] = useState<{
+    fresh: OrderRow[];
+    count: number;
+    slug: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!online) return;
+    let stop = false;
+    Promise.all([
+      api<OrderList>(`${SHOP}/orders?status=new&limit=200`),
+      can(access, 'shop.settings.manage')
+        ? api<SettingsReply>(`${SHOP}/settings`).then(
+            (r) => (r.settings?.isOpen && r.sitePublished ? r.siteSlug : null),
+            () => null,
+          )
+        : null,
+    ]).then(
+      ([orders, slug]) =>
+        !stop && setShop({ fresh: orders.rows, count: orders.counts.new ?? 0, slug }),
+      () => !stop && setShop(null),
+    );
+    return () => {
+      stop = true;
+    };
+    // The first steps reload the setup, and the shop may have just opened.
+  }, [online, access.companyId, setup.data?.complete]);
 
   const load = useCallback(async () => {
     if (!reports) return setCash({ timeline: null, summary: null });
@@ -94,6 +128,18 @@ export function JourneyHome({ reports }: { reports: boolean }) {
               })}
             </p>
           ) : null}
+          {shop ? (
+            <p>
+              {shop.count === 0
+                ? tr('لا طلبات جديدة من المتجر')
+                : shop.count > shop.fresh.length
+                  ? tr('{n} طلبات جديدة', { n: shop.count })
+                  : tr('{n} طلبات جديدة بـ {amount}', {
+                      n: shop.count,
+                      amount: money(add('0', ...shop.fresh.map((o) => o.total))),
+                    })}
+            </p>
+          ) : null}
           <p>
             {tr('لك {receivable} عند العملاء، وعليك {payable} للموردين', {
               receivable: money(summary.receivable),
@@ -130,6 +176,7 @@ export function JourneyHome({ reports }: { reports: boolean }) {
           {tr('استلم جهاز')}
         </button>
       ) : null}
+      {shop?.slug ? <ShopLink slug={shop.slug} /> : null}
       <Tasks timeline={timeline} />
       {receiving ? <QuickReceive onClose={() => setReceiving(false)} /> : null}
       {producing ? <QuickOrder onClose={() => setProducing(false)} /> : null}

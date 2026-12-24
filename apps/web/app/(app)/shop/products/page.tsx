@@ -19,8 +19,10 @@ import {
 } from '../../../../components/shop-admin/data';
 import { ItemPicker } from '../../../../components/shop-admin/item-picker';
 import { ProductDialog } from '../../../../components/shop-admin/product-dialog';
-import { Empty, Loading } from '../../../../components/ui';
+import { QuickWebProduct } from '../../../../components/journey/quick-web-product';
+import { Dialog, Empty, Loading } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
+import { journeyOf } from '../../../../lib/journey';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { tr } from '../../../../lib/i18n';
@@ -61,6 +63,16 @@ export default function ShopProductsPage() {
   const [editing, setEditing] = useState<Product | null>(null);
   const [removing, setRemoving] = useState<Product | null>(null);
   const [added, setAdded] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  // An online shop makes its products here, item and all, when its tax details can be read.
+  const online = journeyOf(access.company.sector)?.kind === 'online';
+  const company = useLoad(
+    () =>
+      online && can(access, 'company.settings.view') && can(access, 'inventory.items.manage')
+        ? api<{ vatNumber: string | null }>('/v1/company')
+        : Promise.resolve(null),
+    String(online),
+  );
 
   async function act(fn: () => Promise<string | void>) {
     setAdded(null);
@@ -86,9 +98,22 @@ export default function ShopProductsPage() {
             >
               {tr('التصنيفات')}
             </button>
-            <button type="button" className="t-btn t-btn-primary" onClick={() => setPicking(true)}>
+            <button
+              type="button"
+              className={`t-btn t-btn-${company.data ? 'secondary' : 'primary'}`}
+              onClick={() => setPicking(true)}
+            >
               {tr('إضافة أصناف')}
             </button>
+            {company.data ? (
+              <button
+                type="button"
+                className="t-btn t-btn-primary"
+                onClick={() => setCreating(true)}
+              >
+                {tr('منتج جديد')}
+              </button>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -270,6 +295,24 @@ export default function ShopProductsPage() {
           ) : null}
         </section>
       )}
+      {creating ? (
+        <Dialog
+          title={tr('منتج جديد')}
+          onClose={() => {
+            setCreating(false);
+            list.reload();
+          }}
+          footer={null}
+        >
+          <QuickWebProduct
+            registered={Boolean(company.data?.vatNumber)}
+            onClose={() => {
+              setCreating(false);
+              list.reload();
+            }}
+          />
+        </Dialog>
+      ) : null}
       {picking ? (
         <ItemPicker
           onClose={() => setPicking(false)}

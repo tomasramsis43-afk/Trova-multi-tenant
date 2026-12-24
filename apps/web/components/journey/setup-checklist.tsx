@@ -55,6 +55,17 @@ const QuickTables = dynamic(() => import('./quick-tables').then((m) => m.QuickTa
   ssr: false,
   loading: () => <Loading />,
 });
+const QuickShopOpen = dynamic(() => import('./quick-shop-open').then((m) => m.QuickShopOpen), {
+  ssr: false,
+  loading: () => <Loading />,
+});
+const QuickWebProduct = dynamic(
+  () => import('./quick-web-product').then((m) => m.QuickWebProduct),
+  {
+    ssr: false,
+    loading: () => <Loading />,
+  },
+);
 
 const STEPS: Record<SetupStepId, { title: string; hint: string }> = {
   company: { title: 'بيانات شركتك', hint: 'الاسم والرقم الضريبي' },
@@ -68,6 +79,8 @@ const STEPS: Record<SetupStepId, { title: string; hint: string }> = {
   tables: { title: 'الطاولات', hint: 'عددها في الصالة' },
   device: { title: 'استلم أول جهاز', hint: 'العميل والجهاز والعطل' },
   parts: { title: 'قطع الغيار', hint: 'سعرها ورصيدك منها' },
+  webProducts: { title: 'المنتجات', hint: 'الصورة والسعر والكمية' },
+  delivery: { title: 'التوصيل والدفع', hint: 'وبعدها ابعت رابط متجرك للناس' },
 };
 
 /** What a line of business calls its own details. */
@@ -77,6 +90,7 @@ const COMPANY_TITLE: Record<string, string> = {
   restaurant: 'بيانات المطعم',
   cafe: 'بيانات المقهى',
   field_service: 'بيانات المركز',
+  ecommerce: 'بيانات المتجر',
 };
 const SHOP_TITLE = 'بيانات المحل';
 
@@ -105,6 +119,8 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
     | 'tables'
     | 'device'
     | 'parts'
+    | 'webProducts'
+    | 'delivery'
     | null
   >(null);
   const tax = useAction();
@@ -164,6 +180,18 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
         canCompany(access, 'inventory.items.manage') &&
         canCompany(access, 'inventory.adjustments.create') &&
         canCompany(access, 'inventory.adjustments.post')
+        ? button(() => setAdding(id))
+        : null;
+    }
+    if (id === 'webProducts') {
+      return setup.companyKnown &&
+        canCompany(access, 'inventory.items.manage') &&
+        canCompany(access, 'shop.products.manage')
+        ? button(() => setAdding(id))
+        : null;
+    }
+    if (id === 'delivery') {
+      return canCompany(access, 'shop.settings.manage') && canCompany(access, 'website.site.manage')
         ? button(() => setAdding(id))
         : null;
     }
@@ -329,6 +357,41 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
         >
           <QuickPart
             registered={setup.registered}
+            onClose={() => {
+              setAdding(null);
+              onChange();
+            }}
+          />
+        </Dialog>
+      ) : null}
+      {adding === 'webProducts' ? (
+        <Dialog
+          title={tr('منتج جديد')}
+          onClose={() => {
+            setAdding(null);
+            onChange();
+          }}
+          footer={null}
+        >
+          <QuickWebProduct
+            registered={setup.registered}
+            onClose={() => {
+              setAdding(null);
+              onChange();
+            }}
+          />
+        </Dialog>
+      ) : null}
+      {adding === 'delivery' ? (
+        <Dialog
+          title={tr('التوصيل والدفع')}
+          onClose={() => {
+            setAdding(null);
+            onChange();
+          }}
+          footer={null}
+        >
+          <QuickShopOpen
             onClose={() => {
               setAdding(null);
               onChange();

@@ -15,8 +15,10 @@ vi.mock('next/navigation', () => ({
 import ExpensesPage from '../app/(app)/accounting/expenses/page';
 import MoneyPage from '../app/(app)/money/page';
 import HomePage from '../app/(app)/page';
+import ShopOrderPage from '../app/(app)/shop/orders/[id]/page';
 import ClaimsPage from '../app/(app)/projects/claims/page';
 import OnboardingPage from '../app/(public)/onboarding/page';
+import { QuickWebProduct } from '../components/journey/quick-web-product';
 import { ProjectBilling } from '../components/projects/billing';
 import type { ProjectDetail } from '../components/projects/data';
 import { SectionsNav } from '../components/shell/sections-nav';
@@ -1161,5 +1163,202 @@ describe('a repair shop', () => {
     expect(link.getAttribute('href')).toBe('/maintenance/orders/o1');
     expect(screen.getByText('لم يُحاسَب')).toBeTruthy();
     expect(screen.getByText(/أوامر منتهية لم تُحاسَب: 1/)).toBeTruthy();
+  });
+});
+
+describe('an online shop', () => {
+  beforeEach(() => {
+    access.company = company('ecommerce');
+    access.modules = ['shop', 'website', 'sales', 'accounting', 'inventory', 'purchases'];
+    access.permissions = [
+      ...ALL,
+      'shop.orders.view',
+      'shop.orders.manage',
+      'shop.products.manage',
+      'shop.settings.manage',
+      'website.site.view',
+      'website.site.manage',
+      'inventory.items.view',
+      'inventory.items.manage',
+    ];
+    replies['GET /v1/shop/products'] = ok({ total: 0, rows: [] });
+    replies['GET /v1/shop/settings'] = ok({
+      settings: null,
+      methods: [],
+      warehouses: [{ id: 'w1', nameAr: 'الرئيسي' }],
+      currency: 'SAR',
+      siteSlug: null,
+      sitePublished: false,
+      priceLists: [],
+    });
+    replies['GET /v1/shop/orders'] = ok({ rows: [], counts: {}, next: null });
+    replies['GET /v1/site'] = ok(null);
+    replies['GET /v1/accounting/reports/summary'] = ok({
+      salesToday: '0',
+      salesMonth: '0',
+      profitMonth: '0',
+      purchasesMonth: '0',
+      receivable: '0',
+      payable: '0',
+      cash: '5',
+    });
+  });
+
+  it('has its five tabs', async () => {
+    mount(<TabBar />);
+    const tabs = await screen.findByRole('navigation', { name: 'الأقسام الأساسية' });
+    expect(
+      within(tabs)
+        .getAllByRole('link')
+        .map((a) => a.getAttribute('href')),
+    ).toEqual(['/', '/shop', '/shop/products', '/shop/settings', '/money']);
+  });
+
+  it('lists new orders, oldest first, with what they are worth', async () => {
+    const order = (number: number, total: string) => ({
+      id: `o${number}`,
+      number,
+      status: 'new',
+      customerName: 'سارة',
+      total,
+    });
+    const inner = globalThis.fetch;
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+      if (url.includes('/v1/shop/orders?')) {
+        const fresh = url.includes('status=new');
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              rows: fresh ? [order(12, '80'), order(11, '20')] : [],
+              counts: { new: 2 },
+              next: null,
+            }),
+          ),
+        );
+      }
+      return inner(url, init);
+    });
+    mount(<HomePage />);
+    const first = await screen.findByRole('link', { name: /^جهّزه: طلب 11/ });
+    expect(first.getAttribute('href')).toBe('/shop/orders/o11');
+    const second = screen.getByRole('link', { name: /^جهّزه: طلب 12/ });
+    expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(await screen.findByText(/2 طلبات جديدة بـ 100/)).toBeTruthy();
+  });
+
+  it('opens the shop: the site, the settings, a delivery method, then the doors', async () => {
+    replies['PUT /v1/site'] = ok({ slug: 'store-abc' });
+    replies['PUT /v1/shop/settings'] = ok({});
+    replies['POST /v1/shop/delivery-methods'] = ok({ id: 'd1' }, 201);
+    replies['GET /v1/shop/products'] = ok({ total: 1, rows: [] });
+    mount(<HomePage />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'غير مسجلين في ضريبة القيمة المضافة' }),
+    );
+    const box = await screen.findByRole('region', { name: /بقيت/ });
+    fireEvent.click(await within(box).findByRole('button', { name: 'ابدأ' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(await within(dialog).findByLabelText(/رسوم التوصيل/), {
+      target: { value: '25' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'افتح المتجر' }));
+    expect(await within(dialog).findByText(/\/s\/store-abc$/)).toBeTruthy();
+    expect(sent('PUT', '/v1/site')[0]!.body).toMatchObject({
+      isPublished: true,
+      accent: expect.stringMatching(/^#[0-9a-f]{6}$/),
+    });
+    expect(sent('POST', '/v1/shop/delivery-methods')[0]!.body).toEqual({
+      name: 'توصيل',
+      kind: 'delivery',
+      fee: '25',
+    });
+    const saves = sent('PUT', '/v1/shop/settings').map((c) => c.body);
+    expect(saves).toEqual([
+      expect.objectContaining({ isOpen: false, warehouseId: 'w1', cod: true }),
+      expect.objectContaining({ isOpen: true }),
+    ]);
+  });
+});
+
+describe('a product for an online shop', () => {
+  beforeEach(() => {
+    access.permissions = [...ALL, 'inventory.items.manage', 'shop.products.manage'];
+    replies['GET /v1/inventory/items'] = ok([]);
+    replies['GET /v1/sales/tax-codes'] = ok([
+      { id: 't1', rate: '15', category: 'S', isActive: true },
+    ]);
+    replies['POST /v1/inventory/items'] = ok({ id: 'i9' }, 201);
+    replies['PATCH /v1/inventory/items/i9'] = ok({});
+    replies['POST /v1/shop/products'] = ok({ added: 1 }, 201);
+    replies['GET /v1/shop/products'] = ok({ total: 1, rows: [{ id: 'sp1', itemId: 'i9' }] });
+    replies['PATCH /v1/shop/products/sp1'] = ok({ id: 'sp1' });
+  });
+
+  const fill = (name: string) => {
+    fireEvent.change(screen.getByLabelText('اسم المنتج'), { target: { value: name } });
+    fireEvent.change(screen.getByLabelText('سعر البيع قبل الضريبة'), { target: { value: '50' } });
+  };
+
+  it('keeps no stock for one made to order', async () => {
+    mount(<QuickWebProduct registered onClose={() => undefined} />);
+    fireEvent.click(await screen.findByRole('checkbox'));
+    fill('كيكة');
+    fireEvent.click(screen.getByRole('button', { name: 'اعرضه في المتجر' }));
+    await waitFor(() => expect(sent('PATCH', '/v1/shop/products/sp1')).toHaveLength(1));
+    expect(sent('POST', '/v1/inventory/items')[0]!.body).toMatchObject({ isStocked: false });
+  });
+
+  it('does not make a second item when a try is repeated under another name', async () => {
+    delete replies['POST /v1/shop/products'];
+    mount(<QuickWebProduct registered onClose={() => undefined} />);
+    fireEvent.click(await screen.findByRole('checkbox'));
+    fill('كيكه');
+    fireEvent.click(screen.getByRole('button', { name: 'اعرضه في المتجر' }));
+    await screen.findByRole('alert');
+    replies['POST /v1/shop/products'] = ok({ added: 1 }, 201);
+    fill('كيكة');
+    fireEvent.click(screen.getByRole('button', { name: 'اعرضه في المتجر' }));
+    await waitFor(() => expect(sent('PATCH', '/v1/shop/products/sp1')).toHaveLength(1));
+    expect(sent('POST', '/v1/inventory/items')).toHaveLength(1);
+    expect(sent('PATCH', '/v1/inventory/items/i9')[0]!.body).toMatchObject({ nameAr: 'كيكة' });
+  });
+});
+
+describe('collecting a shop order', () => {
+  beforeEach(() => {
+    access.company = company('ecommerce');
+    access.modules = ['shop', 'website', 'sales', 'accounting'];
+    access.permissions = [...ALL, 'shop.orders.view', 'shop.orders.manage'];
+    replies['GET /v1/shop/orders/p1'] = ok({
+      id: 'p1',
+      number: 3,
+      status: 'accepted',
+      customerName: 'سارة',
+      phone: '0501234567',
+      paymentMethod: 'cod',
+      deliveryKind: 'delivery',
+      deliveryName: 'توصيل',
+      netTotal: '10',
+      taxTotal: '0',
+      total: '10',
+      discount: '0',
+      lines: [],
+      warehouse: null,
+      customer: { id: 'c1', code: 'WEB-1', nameAr: 'سارة' },
+      salesOrder: { id: 's1', number: 'SO-1', status: 'confirmed' },
+      invoice: null,
+      createdAt: new Date().toISOString(),
+    });
+    replies['POST /v1/shop/orders/p1/invoice'] = ok({ invoiceId: 'v1' }, 201);
+    replies['POST /v1/sales/invoices/v1/post'] = ok({ status: 'posted' });
+  });
+
+  it('invoices, posts, then opens the receipt', async () => {
+    mount(<ShopOrderPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'حصّل الفلوس' }));
+    await waitFor(() =>
+      expect(nav.router.push).toHaveBeenCalledWith('/sales/receipts/new?customer=c1&invoice=v1'),
+    );
+    expect(sent('POST', '/v1/sales/invoices/v1/post')).toHaveLength(1);
   });
 });
