@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { api, ApiError } from '../../lib/api';
 import { headline, money, type CashTimeline } from '../../lib/cash-timeline';
 import { messageFor } from '../../lib/errors';
@@ -16,10 +17,14 @@ import { Alert, Loading } from '../ui';
 import { CashList } from './cash-list';
 import { Decisions } from './decisions';
 import { Figures, type Summary } from './figures';
-import { LimitDialog } from './limit-dialog';
 import { Timeline } from './timeline';
 import { PHONE, useMedia } from './use-media';
 import { tr } from '../../lib/i18n';
+
+// Opened by a click only, so its code waits for it.
+const LimitDialog = dynamic(() => import('./limit-dialog').then((m) => m.LimitDialog), {
+  ssr: false,
+});
 
 /** The shell speaks near the end of a trial and for a stopped subscription; this covers the rest. */
 function SubscriptionLine() {

@@ -98,17 +98,29 @@ function Shell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (access.mfaSetupRequired) return;
     let stop = false;
-    const tick = () =>
-      api<{ unreadCount: number }>('/v1/notifications?unread=true&limit=1')
+    let asked = 0;
+    const tick = () => {
+      asked = Date.now();
+      return api<{ unreadCount: number }>('/v1/notifications?unread=true&limit=1')
         .then((r) => !stop && setUnread(r.unreadCount))
         .catch(() => undefined);
-    void tick();
-    const id = window.setInterval(tick, 60_000);
+    };
+    // A forgotten hidden tab must not keep the database awake.
+    const poll = () => {
+      if (!document.hidden) void tick();
+    };
+    const onShown = () => {
+      if (Date.now() - asked >= 60_000) poll();
+    };
+    poll();
+    const id = window.setInterval(poll, 60_000);
+    document.addEventListener('visibilitychange', onShown);
     const onRead = () => void tick();
     window.addEventListener('trova:notifications-changed', onRead);
     return () => {
       stop = true;
       window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onShown);
       window.removeEventListener('trova:notifications-changed', onRead);
     };
   }, [access.mfaSetupRequired, access.companyId]);
@@ -153,10 +165,30 @@ function Shell({ children }: { children: ReactNode }) {
   );
 }
 
+/** The free server sleeps when unused: a long wait is explained rather than left to guesswork. */
+function Opening() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const id = window.setTimeout(() => setSlow(true), 5_000);
+    return () => window.clearTimeout(id);
+  }, []);
+  return (
+    <>
+      <Loading label={tr('جارٍ فتح Trova')} />
+      {/* In the page from the start, so that screen readers announce what appears in it. */}
+      <div className="t-opening-note" role="status">
+        {slow ? (
+          <p>{tr('الخادم كان نائمًا وهو يستيقظ الآن. أول مرة قد يستغرق ذلك حتى دقيقة.')}</p>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   return (
     <SessionProvider
-      fallback={<Loading label={tr('جارٍ فتح Trova')} />}
+      fallback={<Opening />}
       failed={(retry) => (
         <main className="t-auth">
           <section className="t-auth-card">

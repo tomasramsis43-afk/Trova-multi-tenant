@@ -566,6 +566,36 @@ describe('a shop', () => {
     ).toEqual(['/', '/pos', '/inventory/items', '/purchases/invoices', '/money']);
   });
 
+  describe('once the first steps are done', () => {
+    const KEY = 'trova-setup-done:co:u1:grocery';
+    beforeEach(() => {
+      replies['GET /v1/company'] = ok({ legalName: 'بقالة', vatNumber: '3000' });
+      replies['GET /v1/inventory/items'] = ok([{ id: 'i1', salePrice: '6', saleTaxCodeId: 't1' }]);
+      replies['GET /v1/pos/sales'] = ok([{ id: 's1' }]);
+    });
+
+    it('remembers it for this user and asks for none of it again', async () => {
+      mount(<HomePage />);
+      await waitFor(() => expect(window.localStorage.getItem(KEY)).toBe('1'));
+      cleanup();
+      calls = [];
+      mount(<HomePage />);
+      await screen.findByText('لا شيء مطلوب منك الآن.');
+      expect(sent('GET', '/v1/company')).toHaveLength(0);
+      expect(sent('GET', '/v1/inventory/items')).toHaveLength(0);
+      expect(sent('GET', '/v1/pos/sales')).toHaveLength(0);
+    });
+
+    it('remembers nothing when a step could not be read', async () => {
+      replies['GET /v1/pos/sales'] = { status: 500 };
+      mount(<HomePage />);
+      await screen.findByText('لا شيء مطلوب منك الآن.');
+      await waitFor(() => expect(sent('GET', '/v1/pos/sales')).toHaveLength(1));
+      await new Promise((done) => setTimeout(done, 50));
+      expect(window.localStorage.getItem(KEY)).toBeNull();
+    });
+  });
+
   it('steps through items and the till, and adds the missing tax to priced items', async () => {
     replies['PATCH /v1/inventory/items/i1'] = ok({ id: 'i1' });
     replies['GET /v1/company'] = ok({ legalName: 'بقالة', vatNumber: '300000000000003' });

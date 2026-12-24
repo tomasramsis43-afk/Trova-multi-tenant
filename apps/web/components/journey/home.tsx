@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { add } from '@trova/money';
 import { useCallback, useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { api } from '../../lib/api';
 import { headline, money, type CashTimeline } from '../../lib/cash-timeline';
 import { currencyLabel } from '../../lib/format';
@@ -12,20 +13,29 @@ import { can, canCompany } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { CashList } from '../home/cash-list';
 import { Figures, type Summary } from '../home/figures';
-import { LimitDialog } from '../home/limit-dialog';
 import { Timeline } from '../home/timeline';
 import { PHONE, useMedia } from '../home/use-media';
 import { SHOP, type OrderList, type OrderRow, type SettingsReply } from '../shop-admin/data';
 import { Alert, Loading } from '../ui';
 import { EInvoicingLine } from './einvoicing-line';
-import { QuickOrder } from './quick-order';
-import { mayReceive, QuickReceive } from './quick-receive';
+import { mayReceive } from './may-receive';
 import { SetupChecklist } from './setup-checklist';
 import { ShopLink } from './shop-link';
 import { Tasks } from './tasks';
 import { TwoStepLine } from './two-step-line';
 import { useSetup } from './use-setup';
 import { tr } from '../../lib/i18n';
+
+// Opened by a click only, so their code waits for it.
+const LimitDialog = dynamic(() => import('../home/limit-dialog').then((m) => m.LimitDialog), {
+  ssr: false,
+});
+const QuickOrder = dynamic(() => import('./quick-order').then((m) => m.QuickOrder), {
+  ssr: false,
+});
+const QuickReceive = dynamic(() => import('./quick-receive').then((m) => m.QuickReceive), {
+  ssr: false,
+});
 
 interface Cash {
   timeline: CashTimeline | null;

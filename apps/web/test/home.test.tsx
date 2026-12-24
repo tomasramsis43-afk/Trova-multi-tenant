@@ -171,7 +171,7 @@ describe('home page', () => {
   it('saves and removes the safe limit', async () => {
     mount();
     fireEvent.click(await screen.findByRole('button', { name: 'غيّر حدك الآمن' }));
-    const dialog = screen.getByRole('dialog');
+    const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('المبلغ'), { target: { value: 'كثير' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
     expect(within(dialog).getByText('اكتب مبلغًا صحيحًا، مثل 40000.')).toBeTruthy();

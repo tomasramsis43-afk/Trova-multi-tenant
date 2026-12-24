@@ -4,6 +4,7 @@ import { englishUi } from '../lib/i18n';
 import { LocaleRoot } from '../lib/i18n/locale-root';
 import { languageScript } from '../lib/i18n/pre-paint';
 import './globals.css';
+import './styles/fonts.css';
 
 export const metadata: Metadata = {
   title: { default: 'Trova', template: '%s | Trova' },
@@ -26,12 +27,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         {englishUi() ? <script dangerouslySetInnerHTML={{ __html: languageScript }} /> : null}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Alexandria:wght@500;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
-        />
       </head>
       <body>
         <LocaleRoot>{children}</LocaleRoot>
