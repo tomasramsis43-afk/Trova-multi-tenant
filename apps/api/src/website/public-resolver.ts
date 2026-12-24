@@ -17,6 +17,7 @@ export interface Caller {
 }
 
 const HOUR = 60 * 60 * 1000;
+const WRONG_COUPONS = 10;
 const notFound = () => new NotFoundException({ code: 'SITE_NOT_FOUND' });
 
 /**
@@ -90,6 +91,16 @@ export class PublicSiteResolver {
 
   limitIp(req: Caller, what: string, limit: number, windowMs = HOUR): void {
     this.limiter.hit(`${what}:${clientIp(req, this.env.PROXY_SHARED_SECRET)}`, limit, windowMs);
+  }
+
+  /**
+   * Codes cannot be guessed at speed: after a few wrong ones an address is refused any answer
+   * about a code, a right one included. Call it once the code has been looked up.
+   */
+  limitCouponGuess(req: Caller, wrong: boolean): void {
+    const key = `shop-coupon:${clientIp(req, this.env.PROXY_SHARED_SECRET)}`;
+    this.limiter.check(key, WRONG_COUPONS);
+    if (wrong) this.limiter.hit(key, WRONG_COUPONS, 15 * 60 * 1000);
   }
 
   limitCompany(site: PublicSite, what: string, limit: number): void {

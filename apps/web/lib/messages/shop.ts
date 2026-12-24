@@ -40,4 +40,8 @@ export const SHOP_ERRORS: Record<string, string> = {
   BELOW_MINIMUM: 'الطلب أقل من الحد الأدنى.',
   ADDRESS_NEEDED: 'المدينة والعنوان مطلوبان للتوصيل.',
   PAYMENT_METHOD_OFF: 'طريقة الدفع غير متاحة.',
+  VARIANT_PARENT_INVALID: 'اختر منتجًا ليس هو نفسه خيارًا من منتج آخر، ولا يكون لهذا المنتج خيارات.',
+  PRICE_LIST_NOT_FOUND: 'قائمة الأسعار غير موجودة.',
+  COUPON_VALUE: 'النسبة لا تزيد على 100.',
+  COUPON_NOT_FOUND: 'الكوبون غير موجود.',
 };

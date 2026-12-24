@@ -7,8 +7,10 @@ import {
 import type { TenantTx } from '@trova/db';
 import { add, compare, div, mul, round, sub } from '@trova/money';
 import { fmt, toDate } from '../accounting/dates.js';
+import { invoicedByLine } from '../sales/order-remaining.js';
 import { nextSalesNumber } from '../sales/posting.js';
 import { audit, type Ctx } from './common.js';
+import { stepsCost } from './order.service.js';
 import { baseNeed } from './recipe-consumption.js';
 import { materialOptions } from './recipes.service.js';
 
@@ -38,17 +40,48 @@ async function balances(tx: TenantTx, itemIds: string[]): Promise<Map<string, st
 
 /** What `qty` of the product takes, following the recipe. */
 async function fromRecipe(tx: TenantTx, where: { id: string } | { itemId: string }, qty: string) {
-  const recipe = await tx.mfgRecipe.findFirst({
+  const found = await tx.mfgRecipe.findFirst({
     where: { ...where, ...('itemId' in where ? { isActive: true } : {}) },
-    include: { lines: { orderBy: { lineNo: 'asc' } } },
+    include: {
+      lines: { orderBy: { lineNo: 'asc' } },
+      steps: { orderBy: { no: 'asc' } },
+      byproducts: true,
+    },
   });
-  if (!recipe) return null;
+  if (!found) return null;
+  const centres = await tx.mfgWorkCentre.findMany({
+    where: { id: { in: found.steps.map((s) => s.workCentreId) } },
+  });
+  const recipe = {
+    ...found,
+    steps: found.steps.map((s) => ({
+      ...s,
+      hourlyCost: centres.find((c) => c.id === s.workCentreId)!.hourlyCost.toFixed(),
+    })),
+  };
   const output = recipe.outputQty.toFixed();
   const scaled = (cost: string) => div(mul(cost, qty), output, 6);
+  const steps = recipe.steps.map((s) => ({
+    minutes: round(scaled(s.minutes.toFixed()), 2, 'up'),
+    hourlyCost: s.hourlyCost,
+  }));
   return {
     id: recipe.id,
-    labourCost: scaled(recipe.labourCost.toFixed()),
+    // Steps, where there are any, are the labour: the fixed figure is not used.
+    labourCost: steps.length ? stepsCost(steps) : scaled(recipe.labourCost.toFixed()),
     overheadCost: scaled(recipe.overheadCost.toFixed()),
+    steps: recipe.steps.map((s) => ({
+      no: s.no,
+      name: s.name,
+      workCentreId: s.workCentreId,
+      hourlyCost: s.hourlyCost,
+      plannedMinutes: round(scaled(s.minutes.toFixed()), 2, 'up'),
+    })),
+    byProducts: recipe.byproducts.map((b) => ({
+      itemId: b.itemId,
+      unitValue: b.unitValue.toFixed(),
+      plannedQty: round(scaled(b.qty.toFixed()), 4),
+    })),
     materials: recipe.lines.map((l) => ({
       itemId: l.itemId,
       qty: round(
@@ -67,7 +100,17 @@ async function fromRecipe(tx: TenantTx, where: { id: string } | { itemId: string
 /** Planning production orders and reading them. Nothing here moves stock or money. */
 @Injectable()
 export class PlanningService {
-  async create(tx: TenantTx, ctx: Ctx, input: PlanInput & { itemId: string }) {
+  async create(
+    tx: TenantTx,
+    ctx: Ctx,
+    input: PlanInput & { itemId: string; salesOrderId?: string },
+  ) {
+    if (
+      input.salesOrderId &&
+      !(await tx.salesOrder.count({ where: { id: input.salesOrderId, kind: 'order' } }))
+    ) {
+      throw new BadRequestException({ code: 'ORDER_NOT_FOUND' });
+    }
     const item = await tx.item.findUnique({
       where: { id: input.itemId },
       select: { isStocked: true, isActive: true },
@@ -105,11 +148,13 @@ export class PlanningService {
         notes: input.notes ?? null,
         labourCost: recipe?.labourCost ?? '0',
         overheadCost: recipe?.overheadCost ?? '0',
+        salesOrderId: input.salesOrderId ?? null,
         createdBy: ctx.userId,
       },
       select: { id: true },
     });
     await this.writeMaterials(tx, ctx.tenantId, order.id, materials);
+    await this.writeRouting(tx, ctx.tenantId, order.id, recipe);
     await audit(tx, ctx, 'order.create', 'mfg_order', order.id, {
       number,
       plannedQty: input.plannedQty,
@@ -131,9 +176,11 @@ export class PlanningService {
 
     let materials = input.materials;
     let costs: { labourCost: string; overheadCost: string } | undefined;
+    let routing: Awaited<ReturnType<typeof fromRecipe>> = null;
     if (materials) await this.checkMaterials(tx, order.itemId, materials);
     if (rescale) {
       const recipe = order.recipeId ? await fromRecipe(tx, { id: order.recipeId }, qty) : null;
+      routing = recipe;
       const scale = (v: string) => div(mul(v, qty), was, 6);
       costs = recipe ?? {
         labourCost: scale(order.labourCost.toFixed()),
@@ -164,11 +211,93 @@ export class PlanningService {
       await tx.mfgOrderMaterial.deleteMany({ where: { orderId: id } });
       await this.writeMaterials(tx, ctx.tenantId, id, materials);
     }
+    if (routing) {
+      await tx.mfgOrderStep.deleteMany({ where: { orderId: id } });
+      await tx.mfgOrderByproduct.deleteMany({ where: { orderId: id } });
+      await this.writeRouting(tx, ctx.tenantId, id, routing);
+    } else if (rescale) {
+      // No recipe to follow any more: the order's own routing grows or shrinks with it.
+      const scale = (v: { toFixed(): string }, places: number) =>
+        round(div(mul(v.toFixed(), qty), was, 8), places, 'up');
+      for (const s of await tx.mfgOrderStep.findMany({ where: { orderId: id } })) {
+        await tx.mfgOrderStep.updateMany({
+          where: { orderId: id, no: s.no },
+          data: { plannedMinutes: scale(s.plannedMinutes, 2) },
+        });
+      }
+      for (const b of await tx.mfgOrderByproduct.findMany({ where: { orderId: id } })) {
+        await tx.mfgOrderByproduct.updateMany({
+          where: { orderId: id, itemId: b.itemId },
+          data: { plannedQty: scale(b.plannedQty, 4) },
+        });
+      }
+    }
     await audit(tx, ctx, 'order.update', 'mfg_order', id, {
       number: order.number,
       plannedQty: qty,
     });
     return { id };
+  }
+
+  /**
+   * What a sales order still lacks of each product that has a recipe: what is left to invoice,
+   * less what its warehouse holds and what open production orders are already making.
+   */
+  async shortages(tx: TenantTx, salesOrderId: string) {
+    const order = await tx.salesOrder.findFirst({
+      where: { id: salesOrderId, kind: 'order' },
+      include: { lines: { orderBy: { lineNo: 'asc' } } },
+    });
+    if (!order) throw new NotFoundException({ code: 'ORDER_NOT_FOUND' });
+    const { invoiced } = await invoicedByLine(tx, order);
+    const need = new Map<string, string>();
+    for (const l of order.lines) {
+      const left = sub(l.qty.toFixed(), invoiced.get(l.lineNo)!);
+      need.set(l.itemId, add(need.get(l.itemId) ?? '0', left));
+    }
+    const items = await tx.item.findMany({
+      where: {
+        id: { in: [...need.keys()] },
+        isStocked: true,
+        isActive: true,
+        mfgRecipes: { some: { isActive: true } },
+      },
+      select: itemSelect,
+      orderBy: { sku: 'asc' },
+    });
+    const ids = items.map((i) => i.id);
+    const onHand = await balances(tx, ids);
+    const open = await tx.mfgOrder.findMany({
+      where: {
+        itemId: { in: ids },
+        outputWarehouseId: order.warehouseId,
+        status: { in: ['planned', 'in_progress'] },
+      },
+      select: { itemId: true, plannedQty: true, producedQty: true },
+    });
+    return {
+      warehouseId: order.warehouseId,
+      lines: items.map((i) => {
+        const held = onHand.get(balanceKey(i.id, order.warehouseId)) ?? '0';
+        const coming = add(
+          '0',
+          ...open
+            .filter((o) => o.itemId === i.id)
+            .map((o) => short(o.plannedQty.toFixed(), o.producedQty?.toFixed() ?? '0')),
+        );
+        const have = add(compare(held, '0') > 0 ? held : '0', coming);
+        return {
+          itemId: i.id,
+          sku: i.sku,
+          nameAr: i.nameAr,
+          baseUnit: i.baseUnit,
+          required: need.get(i.id)!,
+          onHand: held,
+          inProduction: coming,
+          missing: short(need.get(i.id)!, have),
+        };
+      }),
+    };
   }
 
   async list(
@@ -233,10 +362,23 @@ export class PlanningService {
         materials: true,
         consumption: { orderBy: [{ itemId: 'asc' }, { lotCode: 'asc' }] },
         outputs: { orderBy: { lineNo: 'asc' } },
+        completions: { orderBy: { no: 'asc' } },
+        steps: { orderBy: { no: 'asc' } },
+        byproducts: true,
       },
     });
     if (!o) throw new NotFoundException({ code: 'ORDER_NOT_FOUND' });
     const ids = [...new Set([...o.materials, ...o.consumption].map((m) => m.itemId))];
+    const centres = await tx.mfgWorkCentre.findMany({
+      where: { id: { in: o.steps.map((s) => s.workCentreId) } },
+      select: { id: true, name: true },
+    });
+    const byItems = await tx.item.findMany({
+      where: { id: { in: o.byproducts.map((b) => b.itemId) } },
+      select: itemSelect,
+      orderBy: { sku: 'asc' },
+    });
+    const live = o.completions.filter((c) => !c.reversedOn);
     const items = await tx.item.findMany({
       where: { id: { in: ids } },
       select: { ...itemSelect, tracking: true },
@@ -323,7 +465,34 @@ export class PlanningService {
               }),
         };
       }),
+      completions: live.map((c) => ({
+        no: c.no,
+        date: fmt(c.date),
+        qty: c.qty.toFixed(),
+        cost: seen(c.productCost),
+      })),
+      steps: o.steps.map((s) => ({
+        no: s.no,
+        name: s.name,
+        workCentre: centres.find((c) => c.id === s.workCentreId)!.name,
+        hourlyCost: seen(s.hourlyCost),
+        plannedMinutes: s.plannedMinutes.toFixed(),
+        actualMinutes: s.actualMinutes?.toFixed() ?? null,
+      })),
+      byProducts: byItems.map((i) => {
+        const b = o.byproducts.find((x) => x.itemId === i.id)!;
+        return {
+          id: i.id,
+          sku: i.sku,
+          nameAr: i.nameAr,
+          baseUnit: i.baseUnit,
+          plannedQty: b.plannedQty.toFixed(),
+          madeQty: b.madeQty?.toFixed() ?? null,
+          value: seen(b.cost),
+        };
+      }),
       outputs: o.outputs.map((out) => ({
+        reversed: o.completions.some((c) => c.no === out.completionNo && c.reversedOn),
         qty: out.qty.toFixed(),
         lotCode: out.lotCode,
         expiryDate: out.expiryDate ? fmt(out.expiryDate) : null,
@@ -422,6 +591,23 @@ export class PlanningService {
       where: { id: { in: ids }, isActive: true, isStocked: true },
     });
     if (usable !== ids.length) throw new BadRequestException({ code: 'ITEM_NOT_STOCKABLE' });
+  }
+
+  private async writeRouting(
+    tx: TenantTx,
+    tenantId: string,
+    orderId: string,
+    recipe: Awaited<ReturnType<typeof fromRecipe>>,
+  ): Promise<void> {
+    if (!recipe) return;
+    await tx.mfgOrderStep.createMany({
+      data: recipe.steps.map((s) => ({ ...s, tenantId, orderId })),
+    });
+    await tx.mfgOrderByproduct.createMany({
+      data: recipe.byProducts
+        .filter((b) => compare(b.plannedQty, '0') > 0)
+        .map((b) => ({ ...b, tenantId, orderId })),
+    });
   }
 
   private async writeMaterials(

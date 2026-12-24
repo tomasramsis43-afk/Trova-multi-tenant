@@ -24,6 +24,14 @@ export class RateLimiter {
     }
   }
 
+  /** Refuses once the limit is used up, without counting this call. */
+  check(key: string, limit: number, now = Date.now()): void {
+    const entry = this.hits.get(key);
+    if (entry && entry.resetAt > now && entry.count >= limit) {
+      this.hit(key, limit, entry.resetAt - now, now);
+    }
+  }
+
   reset(key: string): void {
     this.hits.delete(key);
   }

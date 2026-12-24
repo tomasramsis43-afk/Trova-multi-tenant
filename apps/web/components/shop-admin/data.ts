@@ -78,6 +78,8 @@ export interface OrderDetail {
   netTotal: string;
   taxTotal: string;
   total: string;
+  discount: string;
+  couponCode: string | null;
   lines: OrderLine[];
   warehouse: { id: string; nameAr: string } | null;
   customer: { id: string; code: string; nameAr: string } | null;
@@ -111,6 +113,8 @@ export interface Product {
   isFeatured: boolean;
   madeToOrder: boolean;
   position: number;
+  parentId: string | null;
+  variantLabel: string | null;
   imageIds: string[];
   salePrice: string | null;
   priceWithTax: string | null;
@@ -140,6 +144,17 @@ export interface Settings {
   bankDetails: string | null;
   minOrder: string | null;
   note: string | null;
+  priceListId: string | null;
+}
+export interface Coupon {
+  id: string;
+  code: string;
+  kind: 'percent' | 'amount';
+  value: string;
+  maxUses: number | null;
+  used: number;
+  expiresOn: string | null;
+  isActive: boolean;
 }
 export interface DeliveryMethod {
   id: string;
@@ -159,6 +174,7 @@ export interface SettingsReply {
   currency: string;
   siteSlug: string | null;
   sitePublished: boolean;
+  priceLists: { id: string; name: string }[];
 }
 
 /** A stocked item has no figure until the shop has a warehouse. */

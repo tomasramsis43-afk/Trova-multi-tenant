@@ -53,6 +53,8 @@ const ProductPatch = z
     isFeatured: z.boolean(),
     madeToOrder: z.boolean(),
     position,
+    parentId: uuid.nullable(),
+    variantLabel: text(80).nullable(),
     imageIds: z
       .array(uuid)
       .max(6)

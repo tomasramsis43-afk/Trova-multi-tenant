@@ -22,6 +22,7 @@ import {
   type Recipe,
 } from './data';
 import { tr } from '../../lib/i18n';
+import { routingOk, RoutingFields } from './routing-fields';
 
 interface Line {
   key: number;
@@ -207,6 +208,8 @@ function Form({
         }))
       : [{ key: 0, itemId: '', qty: '', unit: '', wastePct: '' }],
   );
+  const [steps, setSteps] = useState(recipe?.steps ?? []);
+  const [byProducts, setByProducts] = useState(recipe?.byProducts ?? []);
   const [deleting, setDeleting] = useState(false);
   const { busy, failure, save } = useMfgSave();
 
@@ -244,7 +247,9 @@ function Form({
     isQty(outputQty) &&
     picked.every((l) => wasteOk(l.wastePct)) &&
     amountOk(labour) &&
-    amountOk(overhead);
+    amountOk(overhead) &&
+    // Without the right to see costs the by-products are left as they are.
+    routingOk(steps, costs ? byProducts : []);
 
   const patch = (key: number, next: Partial<Line>) =>
     setLines((all) => all.map((l) => (l.key === key ? { ...l, ...next } : l)));
@@ -256,6 +261,12 @@ function Form({
       outputQty,
       ...(kind === 'produce' && costs
         ? { labourCost: labour || '0', overheadCost: overhead || '0' }
+        : {}),
+      ...(kind === 'produce'
+        ? {
+            steps: steps.map((s) => ({ ...s, name: s.name.trim() })),
+            ...(costs ? { byProducts } : {}),
+          }
         : {}),
       notes: notes.trim() || null,
       lines: picked.map((l) => ({
@@ -445,6 +456,16 @@ function Form({
           </button>
         </div>
       </section>
+
+      {kind === 'produce' ? (
+        <RoutingFields
+          materials={choices.materials.filter((m) => m.id !== itemId)}
+          steps={steps}
+          setSteps={setSteps}
+          byProducts={costs ? byProducts : []}
+          setByProducts={setByProducts}
+        />
+      ) : null}
 
       <section className="t-panel">
         <div className="t-panel-b" style={{ display: 'grid', gap: 12 }}>

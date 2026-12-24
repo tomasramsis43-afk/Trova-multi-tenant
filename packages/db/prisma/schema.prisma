@@ -3288,6 +3288,8 @@ model MfgRecipe {
   item Item @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_recipes_item_fkey")
   lines MfgRecipeLine[]
 
+  steps MfgRecipeStep[]
+  byproducts MfgRecipeByproduct[]
   @@unique([tenantId, id])
   @@unique([tenantId, itemId])
   @@map("mfg_recipes")
@@ -3346,6 +3348,10 @@ model MfgOrder {
   consumption MfgOrderConsumption[]
   outputs MfgOrderOutput[]
 
+  salesOrderId String? @map("sales_order_id") @db.Uuid
+  completions MfgOrderCompletion[]
+  steps MfgOrderStep[]
+  byproducts MfgOrderByproduct[]
   @@unique([tenantId, id])
   @@unique([tenantId, number])
   @@index([tenantId, status])
@@ -3389,6 +3395,7 @@ model MfgOrderOutput {
   expiryDate DateTime? @map("expiry_date") @db.Date
   order MfgOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_order_outputs_order_fkey")
 
+  completionNo Int @default(1) @map("completion_no")
   @@id([tenantId, orderId, lineNo])
   @@map("mfg_order_outputs")
 }
@@ -3744,6 +3751,7 @@ model ShopSettings {
   note           String?
   deliveryItemId String?  @map("delivery_item_id") @db.Uuid
 
+  priceListId    String?  @map("price_list_id") @db.Uuid
   @@map("shop_settings")
 }
 
@@ -3793,6 +3801,10 @@ model ShopProduct {
   category ShopCategory?      @relation(fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "shop_products_category_fkey")
   images   ShopProductImage[]
 
+  parentId     String? @map("parent_id") @db.Uuid
+  variantLabel String? @map("variant_label")
+  parent   ShopProduct?  @relation("shopVariants", fields: [tenantId, parentId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction, map: "shop_products_parent_fkey")
+  variants ShopProduct[] @relation("shopVariants")
   @@unique([tenantId, id])
   @@unique([tenantId, itemId])
   @@index([tenantId, categoryId])
@@ -3839,6 +3851,9 @@ model ShopOrder {
   cancelledAt   DateTime?         @map("cancelled_at") @db.Timestamptz(6)
   lines         ShopOrderLine[]
 
+  couponId      String? @map("coupon_id") @db.Uuid
+  couponCode    String? @map("coupon_code")
+  discount      Decimal @default(0) @db.Decimal(20, 6)
   @@unique([tenantId, id])
   @@unique([tenantId, number])
   @@unique([tenantId, keyHash])
@@ -3863,6 +3878,7 @@ model ShopOrderLine {
   tax        Decimal   @db.Decimal(20, 6)
   order      ShopOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "shop_order_lines_order_fkey")
 
+  discount   Decimal   @default(0) @db.Decimal(20, 6)
   @@unique([orderId, lineNo])
   @@index([tenantId, itemId])
   @@map("shop_order_lines")
@@ -4170,4 +4186,96 @@ model RestaurantReservation {
   createdBy String @map("created_by") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   @@map("restaurant_reservations")
+}
+
+model MfgOrderCompletion {
+  tenantId String @map("tenant_id") @db.Uuid
+  orderId String @map("order_id") @db.Uuid
+  no Int
+  date DateTime @db.Date
+  qty Decimal @db.Decimal(20, 4)
+  materialCost Decimal @map("material_cost") @db.Decimal(20, 6)
+  labourCost Decimal @map("labour_cost") @db.Decimal(20, 6)
+  overheadCost Decimal @map("overhead_cost") @db.Decimal(20, 6)
+  productCost Decimal @map("product_cost") @db.Decimal(20, 6)
+  reversedOn DateTime? @map("reversed_on") @db.Date
+  order MfgOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_order_completions_tenant_id_order_id_fkey")
+  @@id([tenantId, orderId, no])
+  @@map("mfg_order_completions")
+}
+
+model MfgWorkCentre {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  name String
+  hourlyCost Decimal @map("hourly_cost") @db.Decimal(20, 6)
+  isActive Boolean @default(true) @map("is_active")
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@map("mfg_work_centres")
+}
+
+model MfgRecipeStep {
+  tenantId String @map("tenant_id") @db.Uuid
+  recipeId String @map("recipe_id") @db.Uuid
+  no Int
+  name String
+  workCentreId String @map("work_centre_id") @db.Uuid
+  minutes Decimal @db.Decimal(12, 2)
+  recipe MfgRecipe @relation(fields: [tenantId, recipeId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_recipe_steps_tenant_id_recipe_id_fkey")
+  @@id([tenantId, recipeId, no])
+  @@map("mfg_recipe_steps")
+}
+
+model MfgOrderStep {
+  tenantId String @map("tenant_id") @db.Uuid
+  orderId String @map("order_id") @db.Uuid
+  no Int
+  name String
+  workCentreId String @map("work_centre_id") @db.Uuid
+  hourlyCost Decimal @map("hourly_cost") @db.Decimal(20, 6)
+  plannedMinutes Decimal @map("planned_minutes") @db.Decimal(12, 2)
+  actualMinutes Decimal? @map("actual_minutes") @db.Decimal(12, 2)
+  order MfgOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_order_steps_tenant_id_order_id_fkey")
+  @@id([tenantId, orderId, no])
+  @@map("mfg_order_steps")
+}
+
+model MfgRecipeByproduct {
+  tenantId String @map("tenant_id") @db.Uuid
+  recipeId String @map("recipe_id") @db.Uuid
+  itemId String @map("item_id") @db.Uuid
+  qty Decimal @db.Decimal(20, 4)
+  unitValue Decimal @map("unit_value") @db.Decimal(20, 6)
+  recipe MfgRecipe @relation(fields: [tenantId, recipeId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_recipe_byproducts_tenant_id_recipe_id_fkey")
+  @@id([tenantId, recipeId, itemId])
+  @@map("mfg_recipe_byproducts")
+}
+
+model MfgOrderByproduct {
+  tenantId String @map("tenant_id") @db.Uuid
+  orderId String @map("order_id") @db.Uuid
+  itemId String @map("item_id") @db.Uuid
+  plannedQty Decimal @map("planned_qty") @db.Decimal(20, 4)
+  unitValue Decimal @map("unit_value") @db.Decimal(20, 6)
+  madeQty Decimal? @map("made_qty") @db.Decimal(20, 4)
+  cost Decimal? @map("cost") @db.Decimal(20, 6)
+  order MfgOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_order_byproducts_tenant_id_order_id_fkey")
+  @@id([tenantId, orderId, itemId])
+  @@map("mfg_order_byproducts")
+}
+
+model ShopCoupon {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  code String
+  kind String
+  value Decimal @db.Decimal(20, 6)
+  maxUses Int? @map("max_uses")
+  used Int @default(0)
+  expiresOn DateTime? @map("expires_on") @db.Date
+  isActive Boolean @default(true) @map("is_active")
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("shop_coupons")
 }

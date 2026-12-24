@@ -25,7 +25,7 @@ describe('manufacturing tables', () => {
            FROM pg_class c
           WHERE c.relkind = 'r' AND c.relname LIKE 'mfg\\_%'`,
       );
-      expect(rows).toHaveLength(7);
+      expect(rows).toHaveLength(13);
       expect(rows.filter((r) => !r.safe)).toEqual([]);
     } finally {
       await c.end();

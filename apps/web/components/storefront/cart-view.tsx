@@ -37,6 +37,8 @@ export function CartView({ slug }: { slug: string }) {
   const [version, setVersion] = useState(0);
   const [methodId, setMethodId] = useState('');
   const [payment, setPayment] = useState<Payment | ''>('');
+  const [coupon, setCoupon] = useState('');
+  const [typed, setTyped] = useState('');
   const [error, setError] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [repriced, setRepriced] = useState(false);
@@ -77,12 +79,22 @@ export function CartView({ slug }: { slug: string }) {
     setQuoteError('');
     api<Quote>(`${publicPath(slug)}/cart`, {
       method: 'POST',
-      body: { lines: items, ...(methodId ? { deliveryMethodId: methodId } : {}) },
+      body: {
+        lines: items,
+        ...(methodId ? { deliveryMethodId: methodId } : {}),
+        ...(coupon ? { coupon } : {}),
+      },
     })
       .then((q) => !stale && setQuote(q))
       .catch((e) => {
         if (stale) return;
         setQuote(null);
+        // Too many wrong codes: the basket is still priced, without one.
+        if (coupon && e instanceof ApiError && e.status === 429) {
+          setCoupon('');
+          setError(visitorError(e));
+          return;
+        }
         if (e instanceof ApiError && e.code === 'DELIVERY_METHOD_NOT_FOUND') void loadCheckout();
         fail(e, setQuoteError);
       })
@@ -90,7 +102,7 @@ export function CartView({ slug }: { slug: string }) {
     return () => {
       stale = true;
     };
-  }, [slug, wanted, methodId, checkout, version, fail, loadCheckout]);
+  }, [slug, wanted, methodId, coupon, checkout, version, fail, loadCheckout]);
 
   if (closed) return <ClosedShop slug={slug} />;
   if (placed) {
@@ -170,6 +182,7 @@ export function CartView({ slug }: { slug: string }) {
           key,
           lines,
           deliveryMethodId: method.id,
+          ...(coupon && !quote.couponProblem ? { coupon } : {}),
           paymentMethod: payment,
           name,
           phone,
@@ -192,7 +205,7 @@ export function CartView({ slug }: { slug: string }) {
         setQuote(null);
         setVersion((v) => v + 1);
       }
-      if (code === 'BELOW_MINIMUM') setVersion((v) => v + 1);
+      if (code === 'COUPON_NOT_USABLE' || code === 'BELOW_MINIMUM') setVersion((v) => v + 1);
       if (
         [
           'PAYMENT_METHOD_OFF',
@@ -331,12 +344,47 @@ export function CartView({ slug }: { slug: string }) {
           )}
         </fieldset>
 
+        <Field label="كوبون الخصم" optional>
+          {(p) => (
+            <span className="st-buy-row">
+              <input
+                {...p}
+                value={typed}
+                maxLength={40}
+                dir="ltr"
+                onChange={(e) => setTyped(e.target.value)}
+              />
+              <button
+                type="button"
+                className="st-btn st-btn-line"
+                onClick={() => setCoupon(typed.trim())}
+              >
+                تطبيق
+              </button>
+            </span>
+          )}
+        </Field>
+        {quote?.couponProblem && (
+          <p className="st-alert" role="alert">
+            {quote.couponProblem === 'EXPIRED'
+              ? 'انتهت صلاحية الكوبون.'
+              : quote.couponProblem === 'USED_UP'
+                ? 'استُنفد هذا الكوبون.'
+                : 'الكوبون غير صحيح.'}
+          </p>
+        )}
         {quote && (
           <dl className="st-totals" aria-live="polite">
             <div>
               <dt>المنتجات</dt>
               <dd>{moneyText(quote.goods, currency)}</dd>
             </div>
+            {/[1-9]/.test(quote.discount ?? '') && (
+              <div>
+                <dt>خصم الكوبون (قبل الضريبة)</dt>
+                <dd>{moneyText(quote.discount, currency)}</dd>
+              </div>
+            )}
             {method?.kind === 'delivery' && (
               <div>
                 <dt>التوصيل</dt>

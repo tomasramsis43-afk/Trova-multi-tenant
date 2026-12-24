@@ -374,7 +374,11 @@ describe('shop settings', () => {
     currency: 'SAR',
     siteSlug: 'ward',
     sitePublished: true,
+    priceLists: [],
   };
+  beforeEach(() => {
+    replies['GET /v1/shop/coupons'] = ok([]);
+  });
 
   it('saves the settings and says card payment is not available', async () => {
     replies['GET /v1/shop/settings'] = ok(REPLY);
@@ -396,6 +400,7 @@ describe('shop settings', () => {
           bankDetails: 'SA00',
           minOrder: '50',
           note: null,
+          priceListId: null,
         },
       ]),
     );

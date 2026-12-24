@@ -616,6 +616,78 @@ describe('shop', () => {
     expect(await available(c)).toBe('10.0000');
   });
 
+  it('groups variants into one product, each with its own stock', async () => {
+    const c = await shop();
+    await send(c.s, 'patch', `/v1/shop/products/${c.b}`, {
+      parentId: c.a,
+      variantLabel: 'أحمر',
+    }).expect(200);
+    await send(c.s, 'patch', `/v1/shop/products/${c.a}`, { parentId: c.b }).expect(400);
+    const list = (await anon().get(`${c.base}/products`).expect(200)).body;
+    expect(list).toMatchObject({ total: 1, rows: [{ id: c.a, hasVariants: true }] });
+    const one = (await anon().get(`${c.base}/products/${c.a}`).expect(200)).body;
+    expect(one.variants.map((v: { id: string }) => v.id)).toEqual([c.a, c.b]);
+    const cart = await anon()
+      .post(`${c.base}/cart`)
+      .send({ lines: [{ productId: c.b, qty: 1 }] })
+      .expect(200);
+    expect(cart.body.lines[0].name).toBe('صنف A - أحمر');
+  });
+
+  it('spreads a coupon before tax, spends its uses once and uses the shop price list', async () => {
+    const c = await shop();
+    const coupon = { code: 'eid10', kind: 'amount', value: '10', maxUses: 1 };
+    await send(c.s, 'post', '/v1/shop/coupons', coupon).expect(201);
+    // 3 × 10 = 30, less 10, plus tax: 23; delivery 20 + 15%: 23.
+    const cart = await anon()
+      .post(`${c.base}/cart`)
+      .send({ lines: [{ productId: c.a, qty: 3 }], deliveryMethodId: c.delivery, coupon: 'EID10' })
+      .expect(200);
+    expect(cart.body).toMatchObject({ discount: '10.00', total: '46.00', couponProblem: null });
+    const bought = await place(c, { coupon: 'eid10', expectedTotal: '46.00' }).expect(201);
+    const spent = await place(c, { coupon: 'eid10', expectedTotal: '46.00' }).expect(409);
+    expect(spent.body).toMatchObject({ code: 'COUPON_NOT_USABLE', problem: 'USED_UP' });
+
+    const id = await orderId(c, bought.body.number);
+    await send(c.s, 'post', `/v1/shop/orders/${id}/accept`, {}).expect(200);
+    await send(c.s, 'post', `/v1/shop/orders/${id}/cancel`, {}).expect(200);
+    await place(c, { coupon: 'eid10', expectedTotal: '46.00' }).expect(201);
+
+    const listId = (await send(c.s, 'post', '/v1/sales/price-lists', { name: 'Web' }).expect(201))
+      .body.id;
+    await send(c.s, 'post', `/v1/sales/price-lists/${listId}/import`, {
+      rows: [{ row: 1, sku: 'A', unitPrice: '8' }],
+    }).expect(200);
+    await send(c.s, 'put', '/v1/shop/settings', { ...c.settings, priceListId: listId }).expect(200);
+    const one = (await anon().get(`${c.base}/products/${c.a}`).expect(200)).body;
+    expect(one.price).toBe('9.20');
+    // A nought in the list is a gap: the item's own 10 stands.
+    await send(c.s, 'put', `/v1/sales/price-lists/${listId}/items/${c.itemA}`, {
+      unitPrice: '0',
+    }).expect(200);
+    const own = (await anon().get(`${c.base}/products/${c.a}`).expect(200)).body;
+    expect(own.price).toBe('11.50');
+  });
+
+  it('refuses short coupon codes and stops an address that guesses codes', async () => {
+    const c = await shop();
+    const coupon = { kind: 'amount', value: '1' };
+    await send(c.s, 'post', '/v1/shop/coupons', { ...coupon, code: 'abc' }).expect(400);
+    await send(c.s, 'post', '/v1/shop/coupons', { ...coupon, code: 'abcd' }).expect(201);
+    const cart = (code?: string) =>
+      anon()
+        .post(`${c.base}/cart`)
+        .send({ lines: [{ productId: c.a, qty: 1 }], ...(code ? { coupon: code } : {}) });
+    for (let i = 0; i < 10; i += 1) {
+      expect((await cart(`no-${i}`).expect(200)).body.couponProblem).toBe('INVALID');
+    }
+    await cart('wrong').expect(429);
+    // The right code gets no answer either, or the guessing would still work.
+    await cart('abcd').expect(429);
+    await place(c, { coupon: 'abcd', expectedTotal: '1' }).expect(429);
+    await cart().expect(200);
+  });
+
   it('checks permissions and notifies whoever handles orders', async () => {
     const c = await shop();
     const viewer = await member(c.o, `viewer${seq}@shop.example.com`, ['shop.orders.view']);

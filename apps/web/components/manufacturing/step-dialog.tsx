@@ -16,6 +16,7 @@ import {
   type Options,
   type OrderDetail,
 } from './data';
+import { MINUTES_RE } from './routing-fields';
 import { materialsOf, outputsOf, rowsOf, serialsOf, type Output, type Row } from './step-rows';
 import { tr } from '../../lib/i18n';
 
@@ -54,6 +55,8 @@ export function StepDialog({
   const [scrap, setScrap] = useState('');
   const [labour, setLabour] = useState(order.labourCost ?? '');
   const [overhead, setOverhead] = useState(order.overheadCost ?? '');
+  const [minutes, setMinutes] = useState<Record<number, string>>({});
+  const [byQty, setByQty] = useState<Record<string, string>>({});
   const serialsId = useId();
   const names = useMemo(() => new Map(rows.map((r) => [r.itemId, r.name])), [rows]);
   const { busy, failure, save } = useMfgSave(names);
@@ -73,7 +76,12 @@ export function StepDialog({
     (!used.materials.length && (!finish || (costs && !hasCost))
       ? tr('أضف مادة واحدة على الأقل')
       : null);
-  const valid = !problem && Boolean(date) && scrapOk && amountOk(labour) && amountOk(overhead);
+  const routed = order.steps.length > 0;
+  const routingOk =
+    Object.values(minutes).every((v) => !v || MINUTES_RE.test(v)) &&
+    Object.values(byQty).every((v) => !v || QTY_RE.test(v));
+  const valid =
+    !problem && Boolean(date) && routingOk && scrapOk && amountOk(labour) && amountOk(overhead);
 
   async function submit() {
     await save(async () => {
@@ -86,7 +94,28 @@ export function StepDialog({
             ? {
                 outputs: made.outputs,
                 ...(scrap ? { scrapQty: scrap } : {}),
-                ...(costs ? { labourCost: labour || '0', overheadCost: overhead || '0' } : {}),
+                ...(costs
+                  ? {
+                      ...(routed ? {} : { labourCost: labour || '0' }),
+                      overheadCost: overhead || '0',
+                    }
+                  : {}),
+                ...(routed
+                  ? {
+                      steps: order.steps.map((s) => ({
+                        no: s.no,
+                        minutes: minutes[s.no] || s.plannedMinutes,
+                      })),
+                    }
+                  : {}),
+                ...(order.byProducts.length
+                  ? {
+                      byProducts: order.byProducts.map((b) => ({
+                        itemId: b.id,
+                        qty: byQty[b.id] || b.plannedQty,
+                      })),
+                    }
+                  : {}),
               }
             : {}),
         },
@@ -319,14 +348,16 @@ export function StepDialog({
             />
             {costs ? (
               <>
-                <Field
-                  label={tr('أجور التصنيع')}
-                  inputMode="decimal"
-                  dir="ltr"
-                  value={labour}
-                  error={amountOk(labour) ? null : tr('مبلغ غير صحيح')}
-                  onChange={(e) => setLabour(latin(e.target.value))}
-                />
+                {routed ? null : (
+                  <Field
+                    label={tr('أجور التصنيع')}
+                    inputMode="decimal"
+                    dir="ltr"
+                    value={labour}
+                    error={amountOk(labour) ? null : tr('مبلغ غير صحيح')}
+                    onChange={(e) => setLabour(latin(e.target.value))}
+                  />
+                )}
                 <Field
                   label={tr('مصاريف تصنيع أخرى')}
                   inputMode="decimal"
@@ -337,6 +368,30 @@ export function StepDialog({
                 />
               </>
             ) : null}
+          </div>
+          <div style={grid}>
+            {order.steps.map((s) => (
+              <Field
+                key={s.no}
+                label={tr('الدقائق الفعلية: {name}', { name: s.name })}
+                inputMode="decimal"
+                dir="ltr"
+                placeholder={s.plannedMinutes}
+                value={minutes[s.no] ?? ''}
+                onChange={(e) => setMinutes((all) => ({ ...all, [s.no]: latin(e.target.value) }))}
+              />
+            ))}
+            {order.byProducts.map((b) => (
+              <Field
+                key={b.id}
+                label={tr('منتج ثانوي: {name}', { name: b.nameAr })}
+                inputMode="decimal"
+                dir="ltr"
+                placeholder={b.plannedQty}
+                value={byQty[b.id] ?? ''}
+                onChange={(e) => setByQty((all) => ({ ...all, [b.id]: latin(e.target.value) }))}
+              />
+            ))}
           </div>
         </>
       ) : null}

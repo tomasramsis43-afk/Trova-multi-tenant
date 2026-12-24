@@ -57,6 +57,20 @@ const Fields = {
     )
     .min(1)
     .max(200),
+  steps: z
+    .array(
+      z.strictObject({
+        name: text(100),
+        workCentreId: uuid,
+        minutes: z.string().regex(/^\d{1,8}(\.\d{1,2})?$/),
+      }),
+    )
+    .max(100)
+    .optional(),
+  byProducts: z
+    .array(z.strictObject({ itemId: uuid, qty: positive(quantity), unitValue: money }))
+    .max(50)
+    .optional(),
 };
 const CreateBody = z.strictObject({ itemId: uuid, ...Fields });
 const UpdateBody = z.strictObject({ ...Fields, isActive: z.boolean().optional() });
@@ -100,7 +114,12 @@ export class RecipesController {
     @Req() req: AuthzRequest,
     @Body(new ZodPipe(CreateBody)) { itemId, ...body }: z.infer<typeof CreateBody>,
   ) {
-    checkCostInput(req, body.labourCost, body.overheadCost);
+    checkCostInput(
+      req,
+      body.labourCost,
+      body.overheadCost,
+      ...(body.byProducts ?? []).map((b) => b.unitValue),
+    );
     try {
       return await inTenant(this.prisma, req, (tx) =>
         this.recipes.create(tx, ctxOf(req), itemId, body),
@@ -118,7 +137,12 @@ export class RecipesController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(UpdateBody)) body: z.infer<typeof UpdateBody>,
   ) {
-    checkCostInput(req, body.labourCost, body.overheadCost);
+    checkCostInput(
+      req,
+      body.labourCost,
+      body.overheadCost,
+      ...(body.byProducts ?? []).map((b) => b.unitValue),
+    );
     return inTenant(this.prisma, req, (tx) => this.recipes.update(tx, ctxOf(req), id, body));
   }
 

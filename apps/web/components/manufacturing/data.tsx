@@ -89,6 +89,24 @@ export interface Recipe extends Omit<RecipeRow, 'lineCount'> {
   labourCost: string | null;
   overheadCost: string | null;
   lines: RecipeLine[];
+  steps: RecipeStep[];
+  byProducts: RecipeByProduct[];
+}
+export interface RecipeStep {
+  name: string;
+  workCentreId: string;
+  minutes: string;
+}
+export interface RecipeByProduct {
+  itemId: string;
+  qty: string;
+  unitValue: string | null;
+}
+export interface WorkCentre {
+  id: string;
+  name: string;
+  isActive: boolean;
+  hourlyCost: string | null;
 }
 export interface OrderRow {
   id: string;
@@ -137,7 +155,17 @@ export interface OrderDetail {
   productCost: string | null;
   unitCost: string | null;
   materials: OrderMaterial[];
+  completions: { no: number; date: string; qty: string; cost: string | null }[];
+  steps: {
+    no: number;
+    name: string;
+    workCentre: string;
+    plannedMinutes: string;
+    actualMinutes: string | null;
+  }[];
+  byProducts: (ItemRef & { plannedQty: string; madeQty: string | null })[];
   outputs: {
+    reversed?: boolean;
     qty: string;
     lotCode: string | null;
     expiryDate: string | null;

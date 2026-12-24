@@ -16,12 +16,14 @@ export interface PublicProduct {
   imageId: string | null;
   stock: 'in' | 'low' | 'out';
   categoryId: string | null;
+  hasVariants?: boolean;
   left?: number | null;
 }
 
 export interface ProductDetail extends PublicProduct {
   description: string | null;
   imageIds: string[];
+  variants: { id: string; label: string; price: string; stock: 'in' | 'low' | 'out' }[];
 }
 
 export interface Category {
@@ -83,6 +85,8 @@ export interface Quote {
   delivery: string;
   tax: string;
   total: string;
+  discount: string;
+  couponProblem: 'INVALID' | 'EXPIRED' | 'USED_UP' | null;
   belowMinimum: boolean;
 }
 
@@ -94,6 +98,8 @@ export interface TrackedOrder {
   createdAt: string;
   lines: { name: string; qty: number | string; total: string }[];
   total: string;
+  couponCode: string | null;
+  discount: string;
   currency: string;
   deliveryName: string;
   deliveryKind: 'delivery' | 'pickup';

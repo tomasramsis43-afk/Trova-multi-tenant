@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { WorkCentres } from '../../../../components/manufacturing/work-centres';
 import {
   FailureAlert,
   MFG,
@@ -129,6 +130,7 @@ export default function ManufacturingSettingsPage() {
           </div>
         ) : null}
       </section>
+      <WorkCentres />
     </>
   );
 }

@@ -45,7 +45,7 @@ const PlanFields = {
   notes: text(1000).nullable().optional(),
   materials: z.array(planned).max(200).optional(),
 };
-const CreateBody = z.strictObject({ itemId: uuid, ...PlanFields });
+const CreateBody = z.strictObject({ itemId: uuid, salesOrderId: uuid.optional(), ...PlanFields });
 const UpdateBody = z
   .strictObject(PlanFields)
   .partial()
@@ -54,25 +54,43 @@ const used = z
   .array(z.strictObject({ itemId: uuid, qty: quantity, lotCode: text(60).optional() }))
   .max(500);
 const StartBody = z.strictObject({ date: DateOnly, materials: used });
-const FinishBody = z.strictObject({
-  date: DateOnly,
-  materials: used,
-  outputs: z
-    .array(
-      z.strictObject({
-        qty: positive(quantity),
-        lotCode: text(60).optional(),
-        expiryDate: DateOnly.optional(),
-      }),
-    )
-    .min(1)
-    .max(500),
-  scrapQty: quantity.optional(),
-  labourCost: money.optional(),
-  overheadCost: money.optional(),
-});
+const lastNo = z.number().int().min(0);
+const FinishBody = z
+  .strictObject({
+    date: DateOnly,
+    materials: used,
+    outputs: z
+      .array(
+        z.strictObject({
+          qty: positive(quantity),
+          lotCode: text(60).optional(),
+          expiryDate: DateOnly.optional(),
+        }),
+      )
+      .min(1)
+      .max(500),
+    scrapQty: quantity.optional(),
+    labourCost: money.optional(),
+    overheadCost: money.optional(),
+    partial: z.boolean().optional(),
+    steps: z
+      .array(
+        z.strictObject({
+          no: z.number().int().min(1).max(100),
+          minutes: z.string().regex(/^\d{1,8}(\.\d{1,2})?$/),
+        }),
+      )
+      .max(100)
+      .optional(),
+    byProducts: z
+      .array(z.strictObject({ itemId: uuid, qty: quantity }))
+      .max(50)
+      .optional(),
+    expectedNo: lastNo.optional(),
+  })
+  .refine((b) => !b.partial || b.expectedNo !== undefined, { path: ['expectedNo'] });
 const CancelBody = z.strictObject({ reason: text(500).optional() });
-const ReverseBody = z.strictObject({ date: DateOnly, reason: text(500) });
+const ReverseBody = z.strictObject({ date: DateOnly, reason: text(500), expectedNo: lastNo });
 const ListQuery = z.strictObject({
   status: z.enum(['planned', 'in_progress', 'done', 'cancelled', 'reversed']).optional(),
   q: text(100).optional(),
@@ -112,6 +130,12 @@ export class OrdersController {
     @Query(new ZodPipe(RequirementsQuery)) q: z.infer<typeof RequirementsQuery>,
   ) {
     return this.inTenant(req, (tx) => this.planning.requirements(tx, q.warehouseId));
+  }
+
+  @Get('sales-orders/:id/shortages')
+  @RequirePermission('manufacturing.orders.manage')
+  shortages(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, (tx) => this.planning.shortages(tx, id));
   }
 
   @Get('orders')

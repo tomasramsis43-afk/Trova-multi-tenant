@@ -128,18 +128,20 @@ export class ShopOrdersService {
         })
       : null;
 
-    const { lines, netTotal, taxTotal, total, ...stored } = order;
+    const { lines, netTotal, taxTotal, total, discount, ...stored } = order;
     const header: Partial<typeof stored> = { ...stored };
     delete header.tenantId;
     delete header.keyHash;
     delete header.warehouseId;
     delete header.customerId;
     delete header.salesOrderId;
+    delete header.couponId;
     return {
       ...header,
       netTotal: netTotal.toFixed(),
       taxTotal: taxTotal.toFixed(),
       total: total.toFixed(),
+      discount: discount.toFixed(),
       lines: lines.map((l) => {
         const available = stock.get(l.itemId) ?? null;
         return {
@@ -204,6 +206,7 @@ export class ShopOrdersService {
         description: l.name,
         qty: String(l.qty),
         unitPrice: l.unitPrice.toFixed(),
+        discount: l.discount.toFixed(),
         taxCodeId: l.taxCodeId,
       })),
     });
@@ -251,6 +254,13 @@ export class ShopOrdersService {
       throw new ConflictException({ code: 'WRONG_STATUS', status: order.status });
     }
     if (order.salesOrderId) await this.cancelSalesOrder(tx, ctx, order.salesOrderId);
+    if (order.couponId) {
+      // The use goes back to the coupon.
+      await tx.shopCoupon.updateMany({
+        where: { id: order.couponId, used: { gt: 0 } },
+        data: { used: { decrement: 1 } },
+      });
+    }
     await tx.shopOrder.update({
       where: { id },
       data: { status: 'cancelled', cancelReason: reason, cancelledAt: new Date() },

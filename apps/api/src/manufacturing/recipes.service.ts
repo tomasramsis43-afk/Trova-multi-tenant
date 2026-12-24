@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
 import { add, compare, div, isZero, mul, round, roundToCurrency, sub } from '@trova/money';
+import { stepsCost } from './order.service.js';
 import { audit, currencyOf, type Ctx } from './common.js';
 import { baseNeed } from './recipe-consumption.js';
 
@@ -16,6 +17,9 @@ export interface RecipeInput {
   notes?: string | null;
   isActive?: boolean;
   lines: { itemId: string; qty: string; unit?: string | null; wastePct?: string }[];
+  /** Left out: kept as they are. */
+  steps?: { name: string; workCentreId: string; minutes: string }[];
+  byProducts?: { itemId: string; qty: string; unitValue: string }[];
 }
 
 const itemSelect = { id: true, sku: true, nameAr: true, baseUnit: true } as const;
@@ -81,9 +85,17 @@ export class RecipesService {
           include: { item: { select: { ...itemSelect, tracking: true } } },
           orderBy: { lineNo: 'asc' },
         },
+        steps: { orderBy: { no: 'asc' } },
+        byproducts: true,
       },
       orderBy: { item: { sku: 'asc' } },
     });
+    const rates = new Map(
+      (await tx.mfgWorkCentre.findMany({ select: { id: true, hourlyCost: true } })).map((c) => [
+        c.id,
+        c.hourlyCost.toFixed(),
+      ]),
+    );
     const costs = seeCosts
       ? await unitCosts(tx, [...new Set(recipes.flatMap((r) => r.lines.map((l) => l.itemId)))])
       : new Map<string, string>();
@@ -115,9 +127,21 @@ export class RecipesService {
           tracking: l.item.tracking,
         };
       });
+      const labour = r.steps.length
+        ? stepsCost(
+            r.steps.map((s) => ({
+              minutes: s.minutes.toFixed(),
+              hourlyCost: rates.get(s.workCentreId)!,
+            })),
+          )
+        : r.labourCost.toFixed();
+      const byValue = add(
+        '0',
+        ...r.byproducts.map((b) => round(mul(b.qty.toFixed(), b.unitValue.toFixed()), 6)),
+      );
       const batch =
         seeCosts && !missingCost
-          ? add(materials, r.labourCost.toFixed(), r.overheadCost.toFixed())
+          ? sub(add(materials, labour, r.overheadCost.toFixed()), byValue)
           : null;
       const unitCost = batch === null ? null : div(batch, r.outputQty.toFixed(), 6);
       const price = r.item.salePrice?.toFixed() ?? null;
@@ -141,13 +165,33 @@ export class RecipesService {
         labourCost: seeCosts ? r.labourCost.toFixed() : null,
         overheadCost: seeCosts ? r.overheadCost.toFixed() : null,
         lines,
+        steps: r.steps.map((s) => ({
+          name: s.name,
+          workCentreId: s.workCentreId,
+          minutes: s.minutes.toFixed(),
+        })),
+        byProducts: r.byproducts.map((b) => ({
+          itemId: b.itemId,
+          qty: b.qty.toFixed(),
+          unitValue: seeCosts ? b.unitValue.toFixed() : null,
+        })),
       };
     });
   }
 
   async list(tx: TenantTx, tenantId: string, seeCosts: boolean, q?: string) {
     const all = await this.read(tx, tenantId, seeCosts, q);
-    return all.map(({ notes: _n, labourCost: _l, overheadCost: _o, lines: _x, ...r }) => r);
+    return all.map(
+      ({
+        notes: _n,
+        labourCost: _l,
+        overheadCost: _o,
+        lines: _x,
+        steps: _s,
+        byProducts: _b,
+        ...r
+      }) => r,
+    );
   }
 
   async get(tx: TenantTx, tenantId: string, seeCosts: boolean, id: string) {
@@ -184,6 +228,7 @@ export class RecipesService {
       select: { id: true },
     });
     await this.writeLines(tx, ctx.tenantId, recipe.id, lines);
+    await this.writeRouting(tx, ctx.tenantId, recipe.id, input);
     await audit(tx, ctx, 'recipe.create', 'mfg_recipe', recipe.id, { itemId });
     return recipe;
   }
@@ -212,6 +257,7 @@ export class RecipesService {
     });
     await tx.mfgRecipeLine.deleteMany({ where: { recipeId: id } });
     await this.writeLines(tx, ctx.tenantId, id, lines);
+    await this.writeRouting(tx, ctx.tenantId, id, input);
     await audit(tx, ctx, 'recipe.update', 'mfg_recipe', id, { itemId: recipe.itemId });
     return { id };
   }
@@ -281,7 +327,54 @@ export class RecipesService {
         wastePct: l.wastePct ?? '0',
       };
     });
+    await this.checkRouting(tx, itemId, ids, onSale, input);
     return { item, lines };
+  }
+
+  private async checkRouting(
+    tx: TenantTx,
+    itemId: string,
+    materialIds: string[],
+    onSale: boolean,
+    { steps, byProducts }: RecipeInput,
+  ): Promise<void> {
+    if (onSale && (steps?.length || byProducts?.length)) {
+      throw new BadRequestException({ code: 'RECIPE_COSTS_NOT_ALLOWED' });
+    }
+    const centres = [...new Set((steps ?? []).map((s) => s.workCentreId))];
+    if ((await tx.mfgWorkCentre.count({ where: { id: { in: centres } } })) !== centres.length) {
+      throw new BadRequestException({ code: 'WORK_CENTRE_NOT_FOUND' });
+    }
+    const ids = (byProducts ?? []).map((b) => b.itemId);
+    if (ids.includes(itemId) || ids.some((id) => materialIds.includes(id))) {
+      throw new BadRequestException({ code: 'RECIPE_USES_ITSELF' });
+    }
+    if (new Set(ids).size !== ids.length) throw new BadRequestException({ code: 'DUPLICATE_ITEM' });
+    // Batches and serials would need numbers at every finish: not for by-products.
+    const usable = await tx.item.count({
+      where: { id: { in: ids }, isActive: true, isStocked: true, tracking: 'none' },
+    });
+    if (usable !== ids.length) throw new BadRequestException({ code: 'BY_PRODUCT_NOT_ALLOWED' });
+  }
+
+  private async writeRouting(
+    tx: TenantTx,
+    tenantId: string,
+    recipeId: string,
+    { steps, byProducts }: RecipeInput,
+  ): Promise<void> {
+    if (steps) {
+      await tx.mfgRecipeStep.deleteMany({ where: { recipeId } });
+      await tx.mfgRecipeStep.createMany({
+        data: steps.map((s, i) => ({ ...s, no: i + 1, tenantId, recipeId })),
+      });
+    }
+    if (byProducts) {
+      await tx.mfgRecipeByproduct.deleteMany({ where: { recipeId } });
+      await tx.mfgRecipeByproduct.createMany({
+        data: byProducts.map((b) => ({ ...b, tenantId, recipeId })),
+      });
+    }
   }
 
   private async writeLines(

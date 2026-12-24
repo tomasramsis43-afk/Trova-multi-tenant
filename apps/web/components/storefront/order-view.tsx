@@ -125,6 +125,12 @@ export function OrderView({ slug, orderKey }: { slug: string; orderKey: string }
               <span>{moneyText(l.total, order.currency)}</span>
             </li>
           ))}
+          {order.couponCode && (
+            <li>
+              <span>خصم الكوبون {order.couponCode} (قبل الضريبة)</span>
+              <span>{moneyText(order.discount, order.currency)}</span>
+            </li>
+          )}
           <li className="st-summary-total">
             <span>الإجمالي شامل الضريبة</span>
             <span>{moneyText(order.total, order.currency)}</span>

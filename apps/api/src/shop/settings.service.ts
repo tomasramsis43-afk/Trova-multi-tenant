@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
 import { compare } from '@trova/money';
+import { fmt, toDate } from '../accounting/dates.js';
 import { audit, lockFor, type Ctx } from '../website/common.js';
 import { bestTaxCode, currencyOf, deliveryItem, withTax } from './cart.js';
 
@@ -17,6 +18,16 @@ export interface SettingsInput {
   bankDetails: string | null;
   minOrder: string | null;
   note: string | null;
+  priceListId?: string | null;
+}
+
+export interface CouponInput {
+  code: string;
+  kind: 'percent' | 'amount';
+  value: string;
+  maxUses: number | null;
+  expiresOn: string | null;
+  isActive: boolean;
 }
 
 export interface MethodInput {
@@ -56,7 +67,13 @@ export class ShopSettingsService {
         bankDetails: s.bankDetails,
         minOrder: s.minOrder?.toFixed() ?? null,
         note: s.note,
+        priceListId: s.priceListId,
       },
+      priceLists: await tx.priceList.findMany({
+        where: { isActive: true },
+        select: { id: true, name: true },
+        orderBy: { name: 'asc' },
+      }),
       methods: methods.map((m) => {
         const fee = m.fee.toFixed();
         return {
@@ -89,6 +106,11 @@ export class ShopSettingsService {
     if (input.bankTransfer && !input.bankDetails) {
       throw new BadRequestException({ code: 'BANK_DETAILS_NEEDED' });
     }
+    if (input.priceListId) {
+      if (!(await tx.priceList.count({ where: { id: input.priceListId } }))) {
+        throw new BadRequestException({ code: 'PRICE_LIST_NOT_FOUND' });
+      }
+    }
     if (input.isOpen) {
       if (!(await tx.site.count())) throw new ConflictException({ code: 'SITE_MISSING' });
       if (!(await tx.shopDeliveryMethod.count({ where: { isActive: true } }))) {
@@ -109,6 +131,37 @@ export class ShopSettingsService {
       warehouseId: input.warehouseId,
     });
     return this.read(tx, tenantId);
+  }
+
+  async coupons(tx: TenantTx) {
+    const rows = await tx.shopCoupon.findMany({ orderBy: { code: 'asc' } });
+    return rows.map(({ tenantId: _, value, expiresOn, ...c }) => ({
+      ...c,
+      value: value.toFixed(),
+      expiresOn: expiresOn ? fmt(expiresOn) : null,
+    }));
+  }
+
+  async saveCoupon(tx: TenantTx, ctx: Ctx, input: CouponInput, id?: string) {
+    if (input.kind === 'percent' && compare(input.value, '100') > 0) {
+      throw new BadRequestException({ code: 'COUPON_VALUE' });
+    }
+    if (id && !(await tx.shopCoupon.count({ where: { id } }))) {
+      throw new NotFoundException({ code: 'COUPON_NOT_FOUND' });
+    }
+    const data = {
+      ...input,
+      code: input.code.toUpperCase(),
+      expiresOn: input.expiresOn ? toDate(input.expiresOn) : null,
+    };
+    const row = id
+      ? await tx.shopCoupon.update({ where: { id }, data, select: { id: true } })
+      : await tx.shopCoupon.create({
+          data: { ...data, tenantId: ctx.tenantId },
+          select: { id: true },
+        });
+    await audit(tx, ctx, 'shop.coupon.save', 'shop_coupon', row.id, { code: data.code });
+    return row;
   }
 
   async addMethod(tx: TenantTx, ctx: Ctx, input: MethodInput) {

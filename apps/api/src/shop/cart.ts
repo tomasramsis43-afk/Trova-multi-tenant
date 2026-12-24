@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import type { TenantTx } from '@trova/db';
-import { add, compare, roundToCurrency } from '@trova/money';
+import type { Prisma, TenantTx } from '@trova/db';
+import { add, allocate, compare, currencyDecimals, div, mul, roundToCurrency } from '@trova/money';
+import { fmt } from '../accounting/dates.js';
+import { today } from '../projects/projects.service.js';
 import { lineAmounts } from '../sales/line-math.js';
 import { availability } from './availability.js';
 
@@ -13,6 +15,15 @@ export const PRODUCT_SELECT = {
   categoryId: true,
   title: true,
   madeToOrder: true,
+  parentId: true,
+  variantLabel: true,
+  parent: {
+    select: {
+      title: true,
+      item: { select: { nameAr: true } },
+      images: { select: { imageId: true }, orderBy: { position: 'asc' } },
+    },
+  },
   item: {
     select: {
       nameAr: true,
@@ -25,11 +36,12 @@ export const PRODUCT_SELECT = {
   images: { select: { imageId: true }, orderBy: { position: 'asc' } },
 } as const;
 
-/** Published, with everything needed to sell it. */
+/** Published, with everything needed to sell it. A variant also needs its product published. */
 export const SELLABLE = {
   isPublished: true,
+  AND: { OR: [{ parentId: null }, { parent: { isPublished: true } }] },
   item: { isActive: true, salePrice: { gt: 0 }, saleTaxCode: { isActive: true } },
-} as const;
+} satisfies Prisma.ShopProductWhereInput;
 
 export async function currencyOf(tx: TenantTx, tenantId: string): Promise<string> {
   const t = await tx.tenant.findUniqueOrThrow({
@@ -37,6 +49,44 @@ export async function currencyOf(tx: TenantTx, tenantId: string): Promise<string
     select: { baseCurrency: true },
   });
   return t.baseCurrency;
+}
+
+/** The name a buyer sees: a variant goes by its product's name and its own label. */
+export function shownName(p: {
+  title: string | null;
+  variantLabel: string | null;
+  parent: { title: string | null; item: { nameAr: string } } | null;
+  item: { nameAr: string };
+}): string {
+  if (!p.parent) return p.title ?? p.item.nameAr;
+  const base = p.parent.title ?? p.parent.item.nameAr;
+  return `${base} - ${p.variantLabel ?? p.title ?? p.item.nameAr}`;
+}
+
+/** The shop's own price list, where one is chosen and running. */
+export async function shopPrices(
+  tx: TenantTx,
+  priceListId: string | null,
+): Promise<Map<string, string>> {
+  if (!priceListId) return new Map();
+  const rows = await tx.priceListItem.findMany({
+    // A price of nothing is a gap in the list, not a gift: the item's own price stands.
+    where: { priceListId, priceList: { isActive: true }, unitPrice: { gt: 0 } },
+    select: { itemId: true, unitPrice: true },
+  });
+  return new Map(rows.map((r) => [r.itemId, r.unitPrice.toFixed()]));
+}
+
+export async function findCoupon(tx: TenantTx, tenantId: string, code: string) {
+  const c = await tx.shopCoupon.findFirst({ where: { code: code.toUpperCase() } });
+  if (!c?.isActive) return { coupon: null, problem: 'INVALID' as const };
+  if (c.expiresOn && fmt(c.expiresOn) < (await today(tx, tenantId))) {
+    return { coupon: null, problem: 'EXPIRED' as const };
+  }
+  if (c.maxUses !== null && c.used >= c.maxUses) {
+    return { coupon: null, problem: 'USED_UP' as const };
+  }
+  return { coupon: c, problem: null };
 }
 
 export function withTax(qty: string, unitPrice: string, rate: string, currency: string): string {
@@ -104,6 +154,7 @@ interface PricedLine {
   unitPrice: string;
   taxCodeId: string;
   taxRate: string;
+  discount: string;
   net: string;
   tax: string;
 }
@@ -113,6 +164,7 @@ export interface ShopContext {
   warehouseId: string;
   deliveryItemId: string | null;
   minOrder: { toFixed(): string } | null;
+  priceListId: string | null;
 }
 
 export async function methodOf(tx: TenantTx, id: string) {
@@ -127,6 +179,7 @@ export async function priceCart(
   shop: ShopContext,
   input: CartLineInput[],
   method: Awaited<ReturnType<typeof methodOf>> | null,
+  code?: string,
 ) {
   const currency = await currencyOf(tx, shop.tenantId);
   const products = await tx.shopProduct.findMany({
@@ -135,6 +188,7 @@ export async function priceCart(
   });
   const byId = new Map(products.map((p) => [p.id, p]));
   const stock = await stockOf(tx, shop.warehouseId, products);
+  const prices = await shopPrices(tx, shop.priceListId);
   const zero = roundToCurrency('0', currency);
 
   const stored: PricedLine[] = [];
@@ -153,14 +207,14 @@ export async function priceCart(
         problem: 'GONE' as const,
       };
     }
-    const unitPrice = p.item.salePrice!.toFixed();
+    const unitPrice = prices.get(p.itemId) ?? p.item.salePrice!.toFixed();
     const rate = p.item.saleTaxCode!.rate.toFixed();
     const amounts = lineAmounts(String(qty), unitPrice, '0', rate, currency);
     const total = roundToCurrency(add(amounts.net, amounts.tax), currency);
     const left = unitsLeft(stock.get(p.itemId));
     const problem =
       left === null || qty <= left ? null : left === 0 ? ('OUT' as const) : ('SHORT' as const);
-    const name = p.title ?? p.item.nameAr;
+    const name = shownName(p);
     if (problem !== 'OUT') {
       goods = roundToCurrency(add(goods, total), currency);
       tax = roundToCurrency(add(tax, amounts.tax), currency);
@@ -172,6 +226,7 @@ export async function priceCart(
         unitPrice,
         taxCodeId: p.item.saleTaxCodeId!,
         taxRate: rate,
+        discount: '0',
         net: amounts.net,
         tax: amounts.tax,
       });
@@ -179,7 +234,7 @@ export async function priceCart(
     return {
       productId,
       name,
-      imageId: p.images[0]?.imageId ?? null,
+      imageId: (p.images[0] ?? p.parent?.images[0])?.imageId ?? null,
       qty,
       price: withTax('1', unitPrice, rate, currency),
       total,
@@ -188,6 +243,27 @@ export async function priceCart(
       ...(problem === 'SHORT' && left! <= LOW_STOCK ? { left: left! } : {}),
     };
   });
+
+  // The coupon comes off the goods before tax, spread over the lines by what each is worth.
+  const found = code ? await findCoupon(tx, shop.tenantId, code) : null;
+  const coupon = found?.coupon ?? null;
+  let discount = zero;
+  const nets = stored.map((l) => l.net);
+  const worth = add('0', ...nets);
+  if (coupon && compare(worth, '0') > 0) {
+    const value = coupon.value.toFixed();
+    const off = coupon.kind === 'percent' ? div(mul(worth, value), '100', 6) : value;
+    discount = roundToCurrency(compare(off, worth) > 0 ? worth : off, currency);
+    const parts = allocate(discount, nets, currencyDecimals(currency));
+    goods = zero;
+    tax = zero;
+    stored.forEach((l, i) => {
+      const a = lineAmounts(String(l.qty), l.unitPrice, parts[i]!, l.taxRate, currency);
+      Object.assign(l, { discount: parts[i]!, net: a.net, tax: a.tax });
+      goods = roundToCurrency(add(goods, a.net, a.tax), currency);
+      tax = roundToCurrency(add(tax, a.tax), currency);
+    });
+  }
 
   let delivery = zero;
   const fee = method?.fee.toFixed() ?? '0';
@@ -206,6 +282,7 @@ export async function priceCart(
       unitPrice: fee,
       taxCodeId: item.taxCodeId,
       taxRate: item.rate,
+      discount: '0',
       net: amounts.net,
       tax: amounts.tax,
     });
@@ -216,12 +293,16 @@ export async function priceCart(
     currency,
     stored,
     netTotal: add('0', ...stored.map((l) => l.net)),
+    coupon,
+    discount,
     view: {
       lines,
       goods,
       delivery,
       tax,
       total,
+      discount,
+      couponProblem: found?.problem ?? null,
       belowMinimum: Boolean(shop.minOrder && compare(goods, shop.minOrder.toFixed()) < 0),
     },
   };

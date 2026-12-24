@@ -39,7 +39,14 @@ export interface EntryInput {
    * A document posts once for each purpose. 'opening' marks the imported opening balances
    * (imports/import.service.ts); the others are the steps of a production order.
    */
-  purpose?: 'opening' | 'start' | 'finish' | 'cancel' | 'reverse';
+  purpose?:
+    | 'opening'
+    | 'start'
+    | 'finish'
+    | 'cancel'
+    | 'reverse'
+    | `finish:${number}`
+    | `reverse:${number}`;
   lines: LineInput[];
 }
 

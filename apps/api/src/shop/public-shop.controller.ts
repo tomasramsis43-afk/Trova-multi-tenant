@@ -28,6 +28,8 @@ import {
   priceCart,
   PRODUCT_SELECT,
   SELLABLE,
+  shopPrices,
+  shownName,
   stockOf,
   unitsLeft,
   withTax,
@@ -40,12 +42,14 @@ const CartLines = z
   .max(50)
   .refine((l) => new Set(l.map((x) => x.productId.toLowerCase())).size === l.length)
   .transform((l) => l.map((x) => ({ ...x, productId: x.productId.toLowerCase() })));
-const CartBody = z.strictObject({ lines: CartLines, deliveryMethodId: uuid.optional() });
+const coupon = z.string().trim().min(1).max(40).optional();
+const CartBody = z.strictObject({ lines: CartLines, deliveryMethodId: uuid.optional(), coupon });
 const optional = (max: number) => text(max).nullable().default(null);
 const OrderBody = z.strictObject({
   key: uuid,
   lines: CartLines,
   deliveryMethodId: uuid,
+  coupon,
   paymentMethod: z.enum(['cod', 'bank_transfer']),
   name: z.string().trim().min(2).max(120),
   phone: PHONE,
@@ -84,6 +88,7 @@ export class PublicShopController {
       const currency = await currencyOf(tx, site.tenantId);
       const where: Prisma.ShopProductWhereInput = {
         ...SELLABLE,
+        parentId: null,
         ...(q.category ? { categoryId: q.category } : {}),
         ...(q.q
           ? {
@@ -107,8 +112,8 @@ export class PublicShopController {
               skip: q.offset,
               take: q.limit,
             })
-          : await this.byPrice(tx, where, currency, q);
-      return { rows: await publicProducts(tx, currency, settings.warehouseId, rows), total };
+          : await this.byPrice(tx, where, currency, settings.priceListId, q);
+      return { rows: await publicProducts(tx, currency, settings, rows), total };
     });
   }
 
@@ -117,12 +122,15 @@ export class PublicShopController {
     tx: TenantTx,
     where: Prisma.ShopProductWhereInput,
     currency: string,
+    priceListId: string | null,
     q: z.infer<typeof ProductsQuery>,
   ) {
+    const prices = await shopPrices(tx, priceListId);
     const all = await tx.shopProduct.findMany({
       where,
       select: {
         id: true,
+        itemId: true,
         item: { select: { salePrice: true, saleTaxCode: { select: { rate: true } } } },
       },
       orderBy: { id: 'asc' },
@@ -133,7 +141,7 @@ export class PublicShopController {
         id: p.id,
         price: withTax(
           '1',
-          p.item.salePrice!.toFixed(),
+          prices.get(p.itemId) ?? p.item.salePrice!.toFixed(),
           p.item.saleTaxCode!.rate.toFixed(),
           currency,
         ),
@@ -158,12 +166,34 @@ export class PublicShopController {
       });
       if (!p) throw new NotFoundException({ code: 'PRODUCT_NOT_FOUND' });
       const currency = await currencyOf(tx, site.tenantId);
-      const [view] = await publicProducts(tx, currency, settings.warehouseId, [p]);
+      const [view] = await publicProducts(tx, currency, settings, [p]);
+      const root = p.parentId ?? p.id;
+      const family = await tx.shopProduct.findMany({
+        where: { ...SELLABLE, OR: [{ id: root }, { parentId: root }] },
+        select: PRODUCT_SELECT,
+        orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+      });
+      const prices = await shopPrices(tx, settings.priceListId);
+      const stocks = await stockOf(tx, settings.warehouseId, family);
       const left = unitsLeft((await stockOf(tx, settings.warehouseId, [p])).get(p.itemId));
       return {
         ...view!,
         description: p.description,
         imageIds: p.images.map((i) => i.imageId),
+        variants:
+          family.length < 2
+            ? []
+            : family.map((v) => ({
+                id: v.id,
+                label: v.variantLabel ?? shownName(v),
+                price: withTax(
+                  '1',
+                  prices.get(v.itemId) ?? v.item.salePrice!.toFixed(),
+                  v.item.saleTaxCode!.rate.toFixed(),
+                  currency,
+                ),
+                stock: stockState(unitsLeft(stocks.get(v.itemId))),
+              })),
         left: stockState(left) === 'low' ? left : null,
       };
     });
@@ -215,7 +245,9 @@ export class PublicShopController {
     const site = await this.sites.resolve(slug);
     return this.sites.inShop(site, async (tx, settings) => {
       const method = body.deliveryMethodId ? await methodOf(tx, body.deliveryMethodId) : null;
-      return (await priceCart(tx, settings, body.lines, method)).view;
+      const { view } = await priceCart(tx, settings, body.lines, method, body.coupon);
+      if (body.coupon) this.sites.limitCouponGuess(req, view.couponProblem === 'INVALID');
+      return view;
     });
   }
 
@@ -253,7 +285,17 @@ export class PublicShopController {
       if (method.kind === 'delivery' && (!body.city || !body.address)) {
         throw new BadRequestException({ code: 'ADDRESS_NEEDED' });
       }
-      const { stored, netTotal, view } = await priceCart(tx, settings, body.lines, method);
+      // Two orders never spend a coupon's last use: its row is held from here to the commit.
+      if (body.coupon) {
+        await tx.$executeRaw`SELECT 1 FROM shop_coupons
+                              WHERE code = ${body.coupon.toUpperCase()} FOR UPDATE`;
+      }
+      const priced = await priceCart(tx, settings, body.lines, method, body.coupon);
+      const { stored, netTotal, view } = priced;
+      if (body.coupon) this.sites.limitCouponGuess(req, view.couponProblem === 'INVALID');
+      if (view.couponProblem) {
+        throw new ConflictException({ code: 'COUPON_NOT_USABLE', problem: view.couponProblem });
+      }
       if (view.lines.some((l) => l.problem)) {
         throw new ConflictException({ code: 'CART_CHANGED', lines: view.lines });
       }
@@ -282,9 +324,19 @@ export class PublicShopController {
           netTotal,
           taxTotal: view.tax,
           total: view.total,
+          couponId: priced.coupon?.id ?? null,
+          couponCode: priced.coupon?.code ?? null,
+          discount: priced.discount,
         },
         select: { id: true },
       });
+      if (priced.coupon) {
+        await tx.shopCoupon.update({
+          where: { id: priced.coupon.id },
+          data: { used: { increment: 1 } },
+          select: { id: true },
+        });
+      }
       await tx.shopOrderLine.createMany({
         data: stored.map((l, i) => ({ ...l, lineNo: i + 1, tenantId, orderId: order.id })),
       });
@@ -331,6 +383,8 @@ export class PublicShopController {
           total: amount(add(l.net.toFixed(), l.tax.toFixed())),
         })),
         total: amount(order.total.toFixed()),
+        couponCode: order.couponCode,
+        discount: amount(order.discount.toFixed()),
         currency,
         deliveryName: order.deliveryName,
         deliveryKind: order.deliveryKind,
