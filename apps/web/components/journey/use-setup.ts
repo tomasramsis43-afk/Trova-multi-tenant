@@ -67,7 +67,7 @@ export interface Setup {
   starterMissing: boolean;
   /** The company has a VAT number. */
   registered: boolean;
-  /** Its details could be read, so `registered` is not a guess. */
+  /** Its details were read and say whether it is registered, so `registered` is not a guess. */
   companyKnown: boolean;
   /** Retail: stock items that have no tax code yet, so the till does not show them. */
   untaxed: string[];
@@ -251,7 +251,8 @@ async function load(access: Access): Promise<Setup> {
       online && canCompany(access, 'shop.settings.manage') ? shopOpen().catch(() => null) : null,
     ]);
   const steps = setupSteps(journey, {
-    company,
+    // Only who may edit the company is asked to fill it in.
+    company: can(access, 'company.settings.manage') ? company : null,
     noVat: readFlag('no-vat', access.companyId),
     hasCustomer: customers,
     hasContract: project?.has ?? null,
@@ -273,7 +274,9 @@ async function load(access: Access): Promise<Setup> {
     bareProject: project?.bare ?? null,
     starterMissing: complete ? false : await starterGaps(access),
     registered: Boolean(company?.vatNumber),
-    companyKnown: company !== null,
+    // No number and nobody said «not registered»: it may simply not be filled in yet.
+    companyKnown:
+      company !== null && Boolean(company.vatNumber || readFlag('no-vat', access.companyId)),
     // Only a till hides them.
     untaxed: access.modules.includes('pos') ? (items?.untaxed ?? []) : [],
   };
@@ -301,7 +304,10 @@ export function useSetup(enabled: boolean) {
       (s) => {
         if (stop) return;
         // A step missing from the list could not be read: that is not done.
-        const steps = journeyOf(access.company.sector)!.steps;
+        // The company step is not asked of who may not edit the company.
+        const steps = journeyOf(access.company.sector)!.steps.filter(
+          (id) => id !== 'company' || can(access, 'company.settings.manage'),
+        );
         if (s.complete && s.steps.length === steps.length) writeFlag('setup-done', who, true);
         setData(s);
       },

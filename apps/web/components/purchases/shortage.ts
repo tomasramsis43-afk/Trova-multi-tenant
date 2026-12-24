@@ -1,0 +1,31 @@
+import { add, compare } from '@trova/money';
+import { api } from '../../lib/api';
+import type { Requirement } from '../manufacturing/data';
+import type { PrefillLine } from './invoice-editor';
+import type { Item, TaxCode } from './types';
+
+/** What the planned production orders are short of, one line per material. */
+export async function shortageLines(warehouseId = ''): Promise<PrefillLine[]> {
+  const where = warehouseId ? `?warehouseId=${encodeURIComponent(warehouseId)}` : '';
+  const [needs, items, taxes] = await Promise.all([
+    api<Requirement[]>(`/v1/manufacturing/requirements${where}`),
+    api<Item[]>('/v1/inventory/items?limit=200'),
+    api<TaxCode[]>('/v1/purchases/tax-codes'),
+  ]);
+  const live = new Set(taxes.filter((t) => t.isActive).map((t) => t.id));
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const lines = new Map<string, PrefillLine>();
+  for (const n of needs) {
+    if (compare(n.short, '0') <= 0) continue;
+    const had = lines.get(n.itemId);
+    lines.set(n.itemId, {
+      itemId: n.itemId,
+      qty: had ? add(had.qty, n.short) : n.short,
+      taxCodeId: live.has(byId.get(n.itemId)?.saleTaxCodeId ?? '')
+        ? byId.get(n.itemId)!.saleTaxCodeId!
+        : '',
+      itemLabel: `${n.sku} ${n.nameAr}`,
+    });
+  }
+  return [...lines.values()];
+}

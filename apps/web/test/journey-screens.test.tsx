@@ -744,7 +744,7 @@ describe('a factory', () => {
     await waitFor(() => expect(sent('POST', '/v1/manufacturing/recipes')).toHaveLength(1));
     expect(sent('POST', '/v1/inventory/items').map((c) => c.body)).toMatchObject([
       { sku: 'M-0001', nameAr: 'خشب', baseUnit: 'قطعة' },
-      { sku: 'P-0001', nameAr: 'مكتب', baseUnit: 'pcs' },
+      { sku: 'P-0001', nameAr: 'مكتب', baseUnit: 'قطعة' },
     ]);
     expect(sent('POST', '/v1/manufacturing/recipes')[0]!.body).toEqual({
       itemId: 'n',

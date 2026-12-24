@@ -610,6 +610,19 @@ function NewPayment({
                     {tr('توزيع على الأقدم استحقاقًا')}
                   </button>
                 )}
+                {amountOk &&
+                rows.length &&
+                !foreign &&
+                !withholding &&
+                alloc.ok &&
+                !alloc.rows.length ? (
+                  <Alert
+                    tone="warn"
+                    title={tr(
+                      'لم تختر أي فاتورة، فيُسجَّل المبلغ دفعة مقدمة وتبقى الفواتير غير مسددة.',
+                    )}
+                  />
+                ) : null}
                 <AllocationTable
                   open={rows}
                   picks={picks}

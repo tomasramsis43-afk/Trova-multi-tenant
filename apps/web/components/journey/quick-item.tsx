@@ -52,7 +52,7 @@ export async function createItem(
           sku,
           nameAr: name,
           nameEn: name,
-          baseUnit: 'pcs',
+          baseUnit: tr('قطعة'),
           ...(typeof price === 'string' ? { salePrice: price } : { salePriceGross: price.gross }),
           saleTaxCodeId: taxId,
           ...(isStocked ? {} : { isStocked }),
