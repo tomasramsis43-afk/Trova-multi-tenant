@@ -17,6 +17,7 @@ export type StarterKey =
   | 'warehouse'
   | 'service_item'
   | 'cash_customer'
+  | 'cash_difference'
   | 'mfg_accounts'
   | 'maint_account';
 
@@ -220,6 +221,23 @@ export async function ensureStarter(
       });
       created.push('cash_customer');
     } else missing.push('cash_customer');
+  }
+
+  // Where a drawer that is short or over is booked. Without it the difference stays out of the
+  // books until someone finds the setting.
+  if (
+    modules.has('pos') &&
+    modules.has('accounting') &&
+    !(await tx.posSettings.count({ where: { tenantId } }))
+  ) {
+    const cashDifferenceAccountId = (await templateAccount(tx, '5108', 'expense')).id;
+    if (cashDifferenceAccountId) {
+      await tx.posSettings.create({
+        data: { tenantId, cashDifferenceAccountId },
+        select: { tenantId: true },
+      });
+      created.push('cash_difference');
+    }
   }
 
   // The accounts production posts to: without them no order can start.

@@ -332,6 +332,7 @@ const ALL = [
   'warehouse',
   'service_item',
   'cash_customer',
+  'cash_difference',
   'mfg_accounts',
   'maint_account',
 ];
@@ -454,6 +455,7 @@ describe('the starter', () => {
         'tax',
         'service_item',
         'cash_customer',
+        'cash_difference',
         'mfg_accounts',
         'maint_account',
       ],

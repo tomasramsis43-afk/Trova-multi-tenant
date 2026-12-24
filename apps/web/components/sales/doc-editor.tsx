@@ -733,7 +733,7 @@ export function DocEditor({
           </div>
         ) : null}
         <div className="t-tablewrap">
-          <table className="t-table">
+          <table className="t-table t-lines">
             <thead>
               <tr>
                 <th style={{ minWidth: 220 }}>{tr('الصنف')}</th>
@@ -775,7 +775,7 @@ export function DocEditor({
                 const chosen = unitKey(l.unit, l.factor);
                 return (
                   <tr key={l.key}>
-                    <td>
+                    <td className="c-wide">
                       <select
                         className="t-select"
                         aria-label={tr('الصنف، السطر {n}', { n })}
@@ -796,7 +796,7 @@ export function DocEditor({
                           ))}
                       </select>
                     </td>
-                    <td>
+                    <td data-label={tr('الكمية')}>
                       {units.length || l.unit ? (
                         <div className="t-row">
                           {num('qty', tr('الكمية'))}
@@ -824,9 +824,9 @@ export function DocEditor({
                         num('qty', tr('الكمية'))
                       )}
                     </td>
-                    <td>{num('unitPrice', tr('سعر الوحدة'))}</td>
-                    <td>{num('discount', tr('خصم'))}</td>
-                    <td>
+                    <td data-label={tr('سعر الوحدة')}>{num('unitPrice', tr('سعر الوحدة'))}</td>
+                    <td data-label={tr('خصم')}>{num('discount', tr('خصم'))}</td>
+                    <td data-label={tr('الضريبة')}>
                       <select
                         className="t-select"
                         aria-label={tr('الضريبة، السطر {n}', { n })}
@@ -843,7 +843,7 @@ export function DocEditor({
                           ))}
                       </select>
                     </td>
-                    <td>
+                    <td data-label={tr('تشغيلة / مسلسل')}>
                       <input
                         className="t-input"
                         dir="ltr"
@@ -854,7 +854,7 @@ export function DocEditor({
                         onChange={(e) => update(l.key, { lotCode: e.target.value })}
                       />
                     </td>
-                    <td>
+                    <td data-label={tr('الوصف')}>
                       <input
                         className="t-input"
                         maxLength={500}
@@ -863,7 +863,9 @@ export function DocEditor({
                         onChange={(e) => update(l.key, { description: e.target.value })}
                       />
                     </td>
-                    <td className="n t-num">{priced ? docMoney(priced.lines[i]!.net) : ''}</td>
+                    <td className="n t-num" data-label={tr('الصافي')}>
+                      {priced ? docMoney(priced.lines[i]!.net) : ''}
+                    </td>
                     <td>
                       {lines.length > 1 ? (
                         <button

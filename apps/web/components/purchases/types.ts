@@ -76,6 +76,7 @@ export interface Item {
   tracking: 'none' | 'batch' | 'serial';
   isActive: boolean;
   baseUnit?: string;
+  saleTaxCodeId?: string | null;
   /** Other units it is bought in. Missing on a server that has not been redeployed yet. */
   units?: { unit: string; factor: string }[];
 }

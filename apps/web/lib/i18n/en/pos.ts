@@ -286,4 +286,6 @@ export const pos: Dictionary = {
   'one::{n} صنف': '{n} item',
   'one::في الطلب {n} صنف لم يُرسل للمطبخ، وهو غير محسوب هنا.':
     'The order has {n} item not sent to the kitchen; it is not counted here.',
+  'هذا الجهاز لم يُسجل بعد. يدخل المدير بحسابه عليه ويفتح الكاشير ويسجله مرة واحدة، ثم تدخل أنت.':
+    'This device is not registered yet. The manager signs in on it, opens the till and registers it once, then you sign in.',
 };

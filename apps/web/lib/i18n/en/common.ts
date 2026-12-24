@@ -5,4 +5,5 @@ export const common: Dictionary = {
     'Changing the language clears what you typed in open forms.',
   'do::دعوة مستخدم': 'Invite user',
   'do::صرف الرواتب': 'Pay salaries',
+  اختياري: 'Optional',
 };

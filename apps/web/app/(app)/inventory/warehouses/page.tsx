@@ -50,7 +50,7 @@ export default function WarehousesPage() {
     e.preventDefault();
     setBusy(true);
     setDialogError(null);
-    const names = { nameAr: form.nameAr.trim(), nameEn: form.nameEn.trim() };
+    const names = { nameAr: form.nameAr.trim(), nameEn: form.nameEn.trim() || form.nameAr.trim() };
     try {
       if (dialog?.edit) {
         await api(`/v1/inventory/warehouses/${dialog.edit.id}`, { method: 'PATCH', body: names });
@@ -134,7 +134,7 @@ export default function WarehousesPage() {
                     <td className="t-num">{w.code}</td>
                     <td>
                       {w.nameAr}
-                      <span className="t-sub">{w.nameEn}</span>
+                      {w.nameEn !== w.nameAr ? <span className="t-sub">{w.nameEn}</span> : null}
                     </td>
                     <td>{branchName.get(w.branchId) ?? ''}</td>
                     <td>
@@ -231,6 +231,7 @@ export default function WarehousesPage() {
             />
             <Field
               label={tr('الاسم بالإنجليزية')}
+              hint={tr('اختياري')}
               value={form.nameEn}
               onChange={(e) => setForm({ ...form, nameEn: e.target.value })}
               required

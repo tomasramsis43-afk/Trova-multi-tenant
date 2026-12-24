@@ -35,10 +35,7 @@ export function CustomerDialog({
   const [customerId, setCustomerId] = useState('');
   const { busy, error, run } = useAction();
   const codeOk = /^[0-9A-Za-z._-]{1,40}$/.test(form.code.trim());
-  const valid =
-    mode === 'existing'
-      ? Boolean(customerId)
-      : codeOk && Boolean(form.nameAr.trim() && form.nameEn.trim());
+  const valid = mode === 'existing' ? Boolean(customerId) : codeOk && Boolean(form.nameAr.trim());
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -51,7 +48,8 @@ export function CustomerDialog({
         const body = {
           code: form.code.trim(),
           nameAr: form.nameAr.trim(),
-          nameEn: form.nameEn.trim(),
+          // Left empty, the Arabic name stands for both.
+          nameEn: form.nameEn.trim() || form.nameAr.trim(),
           phone: form.phone.trim() || null,
           email: form.email.trim() || null,
         };
@@ -112,7 +110,11 @@ export function CustomerDialog({
               error: form.code && !codeOk ? tr('حروف لاتينية وأرقام و . _ - فقط') : null,
             })}
             {input('nameAr', tr('الاسم بالعربية'), { maxLength: 200 })}
-            {input('nameEn', tr('الاسم بالإنجليزية'), { maxLength: 200, dir: 'ltr' })}
+            {input('nameEn', tr('الاسم بالإنجليزية'), {
+              maxLength: 200,
+              dir: 'ltr',
+              hint: tr('اختياري'),
+            })}
             {input('phone', tr('الجوال'), { maxLength: 40, dir: 'ltr' })}
             {input('email', tr('البريد الإلكتروني'), { type: 'email', dir: 'ltr' })}
           </>

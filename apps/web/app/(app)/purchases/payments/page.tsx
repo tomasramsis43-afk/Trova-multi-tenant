@@ -378,6 +378,8 @@ function NewPayment({
     : all.filter((i) => !i.currency);
   const branches = lookups.data?.branches ?? [];
   const branch = branchId || (branches.length === 1 ? branches[0]!.id : '');
+  // The cash box unless another account is picked.
+  const account = accountId || (lookups.data?.accounts.find((a) => a.code === '1101')?.id ?? '');
   const paid = amount.trim();
   const amountOk = positive(paid) && exact(paid, currency);
   const rates = lookups.data?.withholdingRates ?? [];
@@ -406,7 +408,7 @@ function NewPayment({
   const valid =
     !!supplierId &&
     !!branch &&
-    (cheque ? chequeReady(cheque) : !!accountId) &&
+    (cheque ? chequeReady(cheque) : !!account) &&
     !!date &&
     amountOk &&
     alloc.ok &&
@@ -424,7 +426,7 @@ function NewPayment({
           requestId,
           supplierId,
           branchId: branch,
-          ...(cheque ? { cheque } : { accountId }),
+          ...(cheque ? { cheque } : { accountId: account }),
           date,
           amount: paid,
           ...(withholding ? { withholding } : {}),
@@ -497,7 +499,7 @@ function NewPayment({
             <SelectField
               disabled={!!cheque}
               label={tr('حساب الصندوق أو البنك')}
-              value={accountId}
+              value={account}
               onChange={(e) => setAccountId(e.target.value)}
             >
               <AccountOptions accounts={lookups.data.accounts} types={['asset']} />
