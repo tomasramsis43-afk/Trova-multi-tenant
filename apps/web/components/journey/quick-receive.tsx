@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api } from '../../lib/api';
 import { MAINTENANCE_ERRORS } from '../../lib/messages/maintenance';
-import { can, canCompany, type Access } from '../../lib/nav';
+import { can, canCompany } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { FailureAlert, MNT, useMntSave, type Options } from '../maintenance/data';
 import { Pending, useLoad } from '../purchases/common';
@@ -12,12 +12,7 @@ import { Dialog, Field, SelectField } from '../ui';
 import { QuickCustomer } from './quick-customer';
 import { tr } from '../../lib/i18n';
 
-/** Taking a device in writes a record of it and an order, so it takes the right to both. */
-export const mayReceive = (access: Access) =>
-  access.modules.includes('maintenance') &&
-  canCompany(access, 'maintenance.equipment.manage') &&
-  (canCompany(access, 'maintenance.orders.manage') ||
-    canCompany(access, 'maintenance.orders.report'));
+export { mayReceive } from './may-receive';
 
 /** The shop's everyday job: whose device it is, what it is and what is wrong with it. */
 export function QuickReceive({ onClose }: { onClose: () => void }) {

@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "start": "node --import ./dist/instrument.js dist/main.js",
+    "build": "tsc -p tsconfig.build.json && node scripts/bundle.mjs",
+    "start": "node dist/server.mjs",
     "dev": "node --watch --env-file-if-exists=../../.env --import ./dist/instrument.js dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
@@ -33,6 +33,7 @@
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
     "@types/supertest": "^7.2.1",
+    "esbuild": "0.28.2",
     "pg": "^8.23.1",
     "supertest": "^7.3.2",
     "unplugin-swc": "^2.0.0",

@@ -81,6 +81,11 @@ export async function api<T>(
   } catch {
     throw new ApiError(0, 'NETWORK_ERROR');
   }
+  return readResponse<T>(res);
+}
+
+/** The body of an answer, or its error: the same for a request started before the app loaded. */
+export async function readResponse<T>(res: Response): Promise<T> {
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   let body: unknown = null;

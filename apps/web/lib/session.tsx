@@ -11,7 +11,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { api, ApiError, MFA_EVENT } from './api';
+import { api, ApiError, MFA_EVENT, readResponse } from './api';
+import { takeEarlySession } from './early-session';
 import { accountLanguage } from './i18n/account';
 import { useLocale } from './i18n/locale-root';
 import type { Access } from './nav';
@@ -69,11 +70,26 @@ export type Gate =
   | { kind: 'redirect'; to: string }
   | { kind: 'error'; error: unknown };
 
+/** The answer asked for before the app loaded, or a new request where it never arrived. */
+function read<T>(path: string, early: Promise<Response> | undefined): Promise<T> {
+  if (!early) return api<T>(path);
+  return early.then(
+    (res) => readResponse<T>(res),
+    () => api<T>(path),
+  );
+}
+
 export async function loadSession(path: string): Promise<Gate> {
+  const early = takeEarlySession();
+  // Asked together to save a round trip; `me` is still judged first.
+  const meAsked = read<Me>('/v1/me', early?.['/v1/me']);
+  const accessAsked = read<{ access: Access | null }>('/v1/me/access', early?.['/v1/me/access']);
+  // Not looked at when `me` decides alone.
+  accessAsked.catch(() => undefined);
   try {
-    const me = await api<Me>('/v1/me');
+    const me = await meAsked;
     if (!me.activeCompanyId) return { kind: 'redirect', to: '/onboarding' };
-    const { access } = await api<{ access: Access | null }>('/v1/me/access');
+    const { access } = await accessAsked;
     if (!access) return { kind: 'redirect', to: '/onboarding' };
     if (access.mfaSetupRequired && path !== '/account/security') {
       return { kind: 'redirect', to: '/account/security?required=1' };

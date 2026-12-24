@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { readFlag, writeFlag } from '../../lib/device-flags';
@@ -8,20 +9,52 @@ import { api, ApiError } from '../../lib/api';
 import { journeyOf, type SetupStepId } from '../../lib/journey';
 import { can, canCompany } from '../../lib/nav';
 import { useSession } from '../../lib/session';
-import { ProjectDialog } from '../projects/project-dialog';
 import { Messages, useAction } from '../sales/common';
-import { Dialog } from '../ui';
-import { QuickCustomer } from './quick-customer';
-import { QuickDish } from './quick-dish';
-import { QuickItem, saleTax, type TaxCode } from './quick-item';
-import { QuickPart } from './quick-part';
-import { mayReceive, QuickReceive } from './quick-receive';
-import { QuickProduct } from './quick-product';
-import { QuickStock } from './quick-stock';
-import { QuickTables } from './quick-tables';
+import { Dialog, Loading } from '../ui';
+import { mayReceive } from './may-receive';
+import { saleTax, type TaxCode } from './sale-tax';
 import { StarterButton } from './starter-button';
 import type { Setup } from './use-setup';
 import { tr } from '../../lib/i18n';
+
+// Opened by a click only, so their code waits for it.
+const ProjectDialog = dynamic(
+  () => import('../projects/project-dialog').then((m) => m.ProjectDialog),
+  {
+    ssr: false,
+  },
+);
+const QuickCustomer = dynamic(() => import('./quick-customer').then((m) => m.QuickCustomer), {
+  ssr: false,
+  loading: () => <Loading />,
+});
+const QuickDish = dynamic(() => import('./quick-dish').then((m) => m.QuickDish), {
+  ssr: false,
+  loading: () => <Loading />,
+});
+const QuickItem = dynamic(() => import('./quick-item').then((m) => m.QuickItem), {
+  ssr: false,
+  loading: () => <Loading />,
+});
+const QuickPart = dynamic(() => import('./quick-part').then((m) => m.QuickPart), {
+  ssr: false,
+  loading: () => <Loading />,
+});
+const QuickProduct = dynamic(() => import('./quick-product').then((m) => m.QuickProduct), {
+  ssr: false,
+  loading: () => <Loading />,
+});
+const QuickReceive = dynamic(() => import('./quick-receive').then((m) => m.QuickReceive), {
+  ssr: false,
+});
+const QuickStock = dynamic(() => import('./quick-stock').then((m) => m.QuickStock), {
+  ssr: false,
+  loading: () => <Loading />,
+});
+const QuickTables = dynamic(() => import('./quick-tables').then((m) => m.QuickTables), {
+  ssr: false,
+  loading: () => <Loading />,
+});
 
 const STEPS: Record<SetupStepId, { title: string; hint: string }> = {
   company: { title: 'بيانات شركتك', hint: 'الاسم والرقم الضريبي' },
