@@ -316,4 +316,6 @@ export const journey: Dictionary = {
   'سعر البيع (اللي الزبون بيدفعه)': 'Selling price (what the customer pays)',
   'الضريبة جوه السعر، والبرنامج يحسبها لوحده.':
     'VAT is inside the price; the program works it out.',
+  'المبلغ الأول اتسجل بالفعل. راجعه في قيود اليومية.':
+    'The first amount was already recorded. Check it in the journal.',
 };

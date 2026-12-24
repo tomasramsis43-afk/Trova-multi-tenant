@@ -53,8 +53,11 @@ function OpeningDialog({ onClose }: { onClose: (tried: boolean) => void }) {
   const [waiting, setWaiting] = useState(false);
   const [equityId, setEquity] = useState('');
   const tried = useRef(false);
-  // The draft of a try whose answer was lost: the next one rewrites it instead of adding one.
+  // An entry already saved for this and not posted (a lost answer, or one waiting for approval):
+  // it is rewritten instead of adding a second.
   const draft = useRef<string | null>(null);
+  const sent = useRef<string | null>(null);
+  const [already, setAlready] = useState(false);
 
   const list = accounts.data ?? [];
   const money = list.filter((a) => a.type === 'asset' && /^110[12]/.test(a.code));
@@ -82,12 +85,25 @@ function OpeningDialog({ onClose }: { onClose: (tried: boolean) => void }) {
     };
     tried.current = true;
     try {
+      if (!draft.current) {
+        const drafts = await api<{ id: string; memo: string | null }[]>(
+          '/v1/accounting/journal?status=draft&limit=200',
+        );
+        draft.current = drafts.find((d) => d.memo === body.memo)?.id ?? null;
+      }
+      const figures = `${accountId} ${capitalId} ${value}`;
       if (draft.current) {
         // An earlier try whose answer was lost may have posted it already.
         const was = await api<{ status: string }>(`/v1/accounting/journal/${draft.current}`);
-        if (was.status === 'posted') return onClose(true);
+        if (was.status === 'posted') {
+          // What was posted is the first try's figures, not what is typed now.
+          if (sent.current === figures) return onClose(true);
+          return setAlready(true);
+        }
+        sent.current = figures;
         await api(`/v1/accounting/journal/${draft.current}`, { method: 'PUT', body });
       } else {
+        sent.current = figures;
         draft.current = (
           await api<{ id: string }>('/v1/accounting/journal', { method: 'POST', body })
         ).id;
@@ -116,9 +132,9 @@ function OpeningDialog({ onClose }: { onClose: (tried: boolean) => void }) {
             className="t-btn t-btn-ghost"
             onClick={() => onClose(tried.current)}
           >
-            {waiting ? tr('إغلاق') : tr('إلغاء')}
+            {waiting || already ? tr('إغلاق') : tr('إلغاء')}
           </button>
-          {waiting ? null : (
+          {waiting || already ? null : (
             <button
               type="submit"
               form="opening-money"
@@ -135,6 +151,9 @@ function OpeningDialog({ onClose }: { onClose: (tried: boolean) => void }) {
         {error ? <Alert tone="bad" title={error} /> : null}
         {waiting ? (
           <Alert tone="info" title={tr('أُرسل القيد للموافقة. يُرحَّل بعد اعتماده.')} />
+        ) : null}
+        {already ? (
+          <Alert tone="info" title={tr('المبلغ الأول اتسجل بالفعل. راجعه في قيود اليومية.')} />
         ) : null}
         {lacking ? (
           <Alert tone="warn" title={tr('لا يوجد حساب صندوق أو بنك أو رأس مال في دليل الحسابات.')} />
