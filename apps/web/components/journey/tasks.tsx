@@ -202,13 +202,15 @@ async function factoryTasks(access: Access): Promise<Task[]> {
   for (const o of running as OrderRow[]) {
     order(o, tr('قيد الإنتاج'), tr('أنهِه'));
   }
-  const buys = access.modules.includes('purchases') && can(access, 'purchases.orders.view');
+  const buys = access.modules.includes('purchases') && can(access, 'purchases.orders.create');
   for (const r of (needs as Requirement[]).filter((n) => compare(n.short, '0') > 0)) {
     out.push({
       key: `short-${r.itemId}-${r.warehouse.id}`,
       title: tr('{item} ناقص', { item: r.nameAr }),
       note: tr('محتاج {qty} {unit} للأوامر المخططة', { qty: qty(r.short), unit: r.baseUnit }),
-      href: buys ? '/purchases/orders?need=1' : '/manufacturing/materials',
+      href: buys
+        ? `/purchases/orders?need=1&warehouse=${r.warehouse.id}`
+        : '/manufacturing/materials',
       action: buys ? tr('اطلبه') : tr('افتح'),
     });
   }
@@ -224,7 +226,7 @@ async function receiveTasks(access: Access): Promise<Task[]> {
     !can(access, 'purchases.orders.view')
   )
     return [];
-  const rows = await api<PurchaseOrder[]>('/v1/purchases/orders?status=confirmed&limit=50');
+  const rows = await api<PurchaseOrder[]>('/v1/purchases/orders?status=confirmed&limit=200');
   return rows
     .filter((o) => o.received && o.received !== 'full')
     .map((o) => ({

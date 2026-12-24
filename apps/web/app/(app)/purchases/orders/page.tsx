@@ -37,7 +37,12 @@ import { tr } from '../../../../lib/i18n';
 
 type View =
   | { kind: 'list' }
-  | { kind: 'edit'; draft: Order | null; project?: string; prefill?: PrefillLine[] }
+  | {
+      kind: 'edit';
+      draft: Order | null;
+      project?: string;
+      need?: { warehouseId: string; lines: PrefillLine[] } | 'failed';
+    }
   | { kind: 'need' }
   | { kind: 'show'; id: string };
 
@@ -76,9 +81,16 @@ function Orders() {
   useEffect(() => {
     if (view.kind !== 'need') return;
     let stop = false;
-    shortageLines().then(
-      (prefill) => !stop && setView({ kind: 'edit', draft: null, prefill }),
-      () => !stop && setView({ kind: 'edit', draft: null }),
+    const warehouseId = params.get('warehouse') ?? '';
+    // Read once: coming back or reloading must not fill a second order.
+    const done = (need: Extract<View, { kind: 'edit' }>['need']) => {
+      if (stop) return;
+      window.history.replaceState(null, '', '/purchases/orders');
+      setView({ kind: 'edit', draft: null, need });
+    };
+    shortageLines(warehouseId).then(
+      (lines) => done({ warehouseId, lines }),
+      () => done('failed'),
     );
     return () => {
       stop = true;
@@ -92,18 +104,30 @@ function Orders() {
 
   if (view.kind === 'need') return <Loading />;
   if (view.kind === 'edit') {
+    const need = view.need;
     return (
-      <InvoiceEditor
+      <>
+        {need === 'failed' ? (
+          <Alert tone="warn" title={tr('تعذّر حساب الخامات الناقصة، أضف السطور بنفسك.')} />
+        ) : need ? (
+          <Alert
+            tone="warn"
+            title={tr('الكميات هي ناقص الإنتاج المخطط، من غير خصم أوامر الشراء المفتوحة. راجعها.')}
+          />
+        ) : null}
+        <InvoiceEditor
         kind="order"
         draft={view.draft}
         newProjectId={view.project}
-        prefill={view.prefill}
+        prefill={need === 'failed' ? undefined : need?.lines}
+        prefillWarehouseId={need === 'failed' ? undefined : need?.warehouseId}
         onCancel={back}
         onDone={(id) => {
           setNotice(tr('حُفظت المسودة. أكّد الأمر ليصبح جاهزًا للاستلام.'));
           setView({ kind: 'show', id });
         }}
       />
+      </>
     );
   }
   if (view.kind === 'show') {

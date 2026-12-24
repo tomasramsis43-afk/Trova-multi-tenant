@@ -119,6 +119,7 @@ export function InvoiceEditor({
   billing = null,
   newProjectId = null,
   prefill,
+  prefillWarehouseId,
   onDone,
   onCancel,
 }: {
@@ -129,6 +130,7 @@ export function InvoiceEditor({
   /** ?project= on a new document. */
   newProjectId?: string | null;
   prefill?: PrefillLine[];
+  prefillWarehouseId?: string;
   onDone: (id: string) => void;
   onCancel: () => void;
 }) {
@@ -150,7 +152,9 @@ export function InvoiceEditor({
   const [supplierRef, setSupplierRef] = useState(
     draft && 'supplierRef' in draft ? draft.supplierRef : '',
   );
-  const [warehouseId, setWarehouseId] = useState(draft?.warehouseId ?? billing?.warehouseId ?? '');
+  const [warehouseId, setWarehouseId] = useState(
+    draft?.warehouseId ?? billing?.warehouseId ?? prefillWarehouseId ?? '',
+  );
   const [date, setDate] = useState(draft?.date ?? today());
   const [expectedDate, setExpectedDate] = useState(
     draft && 'expectedDate' in draft ? (draft.expectedDate ?? '') : '',

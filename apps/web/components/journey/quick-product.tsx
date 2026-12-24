@@ -92,7 +92,12 @@ export function QuickProduct({
     if (!valid || busy) return;
     void run(async () => {
       // Materials get the tax too, so that buying them does not stop to ask for it.
-      const taxId = saleTax(await api<TaxCode[]>('/v1/sales/tax-codes'), registered);
+      // Without the right to read the codes (no sales app), an unpriced product goes without.
+      const codes = await api<TaxCode[]>('/v1/sales/tax-codes').catch((err) => {
+        if (sale) throw err;
+        return [] as TaxCode[];
+      });
+      const taxId = saleTax(codes, registered);
       if (sale && !taxId) throw new ApiError(400, 'TAX_CODE_NOT_FOUND', {});
       // Everything is looked up before anything is made: an item that is already there keeps its
       // unit, and a quantity written in another one would be wrong without a word.

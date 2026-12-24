@@ -313,4 +313,8 @@ export const journey: Dictionary = {
   قطعة: 'pcs',
   'لم تختر أي فاتورة، فيُسجَّل المبلغ دفعة مقدمة وتبقى الفواتير غير مسددة.':
     'No invoice is chosen, so the amount is kept as an advance and the invoices stay unpaid.',
+  'تعذّر حساب الخامات الناقصة، أضف السطور بنفسك.':
+    'Could not work out the missing materials; add the lines yourself.',
+  'الكميات هي ناقص الإنتاج المخطط، من غير خصم أوامر الشراء المفتوحة. راجعها.':
+    'These quantities are what planned production is short of, without open purchase orders taken off. Check them.',
 };

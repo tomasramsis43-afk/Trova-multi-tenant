@@ -600,7 +600,12 @@ function NewPayment({
                     {tr('توزيع على الأقدم استحقاقًا')}
                   </button>
                 )}
-                {amountOk && rows.length && alloc.ok && !alloc.rows.length ? (
+                {amountOk &&
+                rows.length &&
+                !foreign &&
+                !withholding &&
+                alloc.ok &&
+                !alloc.rows.length ? (
                   <Alert
                     tone="warn"
                     title={tr(

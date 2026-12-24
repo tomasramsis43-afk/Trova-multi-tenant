@@ -16,10 +16,17 @@ const need = (itemId: string, short: string) => ({
 
 describe('shortageLines', () => {
   beforeEach(() => {
-    replies['/v1/inventory/items'] = [{ id: 'a', saleTaxCodeId: 't' }];
+    replies['/v1/inventory/items'] = [
+      { id: 'a', saleTaxCodeId: 't' },
+      { id: 'c', saleTaxCodeId: 'old' },
+    ];
+    replies['/v1/purchases/tax-codes'] = [
+      { id: 't', isActive: true },
+      { id: 'old', isActive: false },
+    ];
   });
 
-  it('adds up one material across warehouses and skips what is not short', async () => {
+  it('adds up a material, skips what is not short and a stopped tax code', async () => {
     replies['/v1/manufacturing/requirements'] = [
       need('a', '5'),
       need('a', '2.5'),
