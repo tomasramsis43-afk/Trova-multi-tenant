@@ -943,14 +943,18 @@ describe('a restaurant', () => {
     fireEvent.change(await screen.findByLabelText('اسم الأكلة أو المشروب'), {
       target: { value: 'شاورما' },
     });
-    fireEvent.change(screen.getByLabelText('سعر البيع قبل الضريبة'), { target: { value: '20' } });
+    fireEvent.change(screen.getByLabelText('سعر البيع (اللي الزبون بيدفعه)'), {
+      target: { value: '20' },
+    });
     fireEvent.click(screen.getByText('مقاديره، لحساب مكسبه (اختياري)'));
     fireEvent.change(screen.getByLabelText('اسم الخامة 1'), { target: { value: 'دجاج' } });
     fireEvent.change(screen.getByLabelText('الكمية 1'), { target: { value: '0.2' } });
     fireEvent.click(screen.getByRole('button', { name: 'أضف للمنيو' }));
     await waitFor(() => expect(sent('POST', '/v1/restaurant/menu-items')).toHaveLength(1));
     const items = sent('POST', '/v1/inventory/items').map((c) => c.body);
-    expect(items[0]).toMatchObject({ nameAr: 'شاورما', isStocked: false, salePrice: '20' });
+    expect(items[0]).toMatchObject({ nameAr: 'شاورما', isStocked: false, salePriceGross: '20' });
+    // The material carries the tax too, so buying it starts with the right one.
+    expect(items[1]).toMatchObject({ saleTaxCodeId: 't1' });
     expect(items[1]).toMatchObject({ nameAr: 'دجاج' });
     expect(sent('POST', '/v1/manufacturing/recipes')[0]!.body).toEqual({
       itemId: 'n',

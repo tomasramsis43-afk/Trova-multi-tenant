@@ -105,7 +105,8 @@ export function QuickDish({ registered, onClose }: { registered: boolean; onClos
       const [branch] = await api<{ id: string }[]>(`${R}/branches`);
       if (!branch) throw new ApiError(404, 'BRANCH_NOT_FOUND', {});
       const where = await place(branch.id, section, kitchen);
-      const priced = { salePrice: value!, saleTaxCodeId: taxId };
+      // What is typed is what the guest pays, as in a shop: the tax is inside it.
+      const priced = { salePriceGross: value!, saleTaxCodeId: taxId };
       // A dish is not kept in stock: what it is made of is.
       const existing = bottle ?? (await findItem(name.trim(), false));
       if (existing) {
@@ -121,7 +122,9 @@ export function QuickDish({ registered, onClose }: { registered: boolean; onClos
       if (used.length) {
         const recipeLines: { itemId: string; qty: string }[] = [];
         for (const [i, l] of used.entries()) {
-          const id = found[i]?.id ?? (await createItem('M', l.name.trim(), l.unit.trim(), {}))!.id;
+          const id =
+            found[i]?.id ??
+            (await createItem('M', l.name.trim(), l.unit.trim(), { saleTaxCodeId: taxId }))!.id;
           recipeLines.push({ itemId: id, qty: l.qty });
         }
         await api('/v1/manufacturing/recipes', {
@@ -172,7 +175,8 @@ export function QuickDish({ registered, onClose }: { registered: boolean; onClos
         onChange={(e) => setName(e.target.value)}
       />
       <Field
-        label={tr('سعر البيع قبل الضريبة')}
+        label={tr('سعر البيع (اللي الزبون بيدفعه)')}
+        hint={registered ? tr('الضريبة جوه السعر، والبرنامج يحسبها لوحده.') : undefined}
         inputMode="decimal"
         readOnly={busy}
         value={price}

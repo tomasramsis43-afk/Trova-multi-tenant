@@ -55,6 +55,9 @@ function Invoices() {
     if (project && can(access, 'purchases.invoices.create')) {
       return { kind: 'edit', draft: null, project };
     }
+    if (params.get('new') === '1' && can(access, 'purchases.invoices.create')) {
+      return { kind: 'edit', draft: null };
+    }
     return { kind: 'list' };
   });
   const [notice, setNotice] = useState<string | null>(null);
@@ -461,6 +464,14 @@ function InvoiceView({
             <button type="button" className="t-btn t-btn-primary" onClick={() => setAsking('post')}>
               {tr('ترحيل', undefined, 'post')}
             </button>
+          ) : null}
+          {d?.status === 'posted' && can(access, 'purchases.payments.create') ? (
+            <Link
+              className="t-btn t-btn-primary"
+              href={`/purchases/payments?new=1&invoice=${d.id}`}
+            >
+              {tr('ادفع')}
+            </Link>
           ) : null}
           {d?.status === 'posted' && can(access, 'purchases.invoices.create') ? (
             <Link className="t-btn t-btn-secondary" href={`/purchases/returns?invoice=${d.id}`}>

@@ -589,6 +589,12 @@ describe('restaurant: floor to kitchen', () => {
       { qty: 1, status: 'cancelled', cancelReason: 'خطأ' },
     ]);
     expect((await c.order(id)).total).toBe('46.00');
+    // The cook still sees the dish taken back, so it is not made.
+    const [ticket] = await c.kitchen();
+    expect(ticket!.lines).toMatchObject([
+      { qty: 2, status: 'sent' },
+      { qty: 1, status: 'cancelled' },
+    ]);
     await voidIt(2).expect(200);
     expect((await voidIt(1).expect(409)).body.code).toBe('LINE_CANCELLED');
     // Nothing was paid: it stays open until someone cancels it.

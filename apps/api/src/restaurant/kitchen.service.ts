@@ -6,6 +6,8 @@ import { optionsOf } from './pricing.js';
 
 /** A line marked ready stays on the screen this long, so a mis-tap can be undone. */
 const UNDO_MS = 10 * 60 * 1000;
+/** A cancelled dish stays on the screen, struck through, so the cook stops making it. */
+const CANCELLED_MS = 30 * 60 * 1000;
 const IN_KITCHEN = ['sent', 'preparing', 'ready'] as const;
 
 @Injectable()
@@ -17,10 +19,21 @@ export class KitchenService {
       where: {
         // Lines without a station never pass through the kitchen.
         stationId: stationId ?? { not: null },
-        order: { branchId, status: { not: 'cancelled' } },
+        order: { branchId },
         OR: [
-          { status: { in: ['sent', 'preparing'] } },
-          { status: 'ready', readyAt: { gte: new Date(Date.now() - UNDO_MS) } },
+          { status: { in: ['sent', 'preparing'] }, order: { status: { not: 'cancelled' } } },
+          {
+            status: 'ready',
+            readyAt: { gte: new Date(Date.now() - UNDO_MS) },
+            order: { status: { not: 'cancelled' } },
+          },
+          // Cancelled before it was ready. A line moved into another order is not one.
+          {
+            status: 'cancelled',
+            readyAt: null,
+            sentAt: { gte: new Date(Date.now() - CANCELLED_MS) },
+            OR: [{ cancelReason: null }, { cancelReason: { not: 'merged' } }],
+          },
         ],
       },
       include: {

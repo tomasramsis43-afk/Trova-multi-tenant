@@ -91,7 +91,8 @@ export function QuickProduct({
   function save() {
     if (!valid || busy) return;
     void run(async () => {
-      const taxId = sale ? saleTax(await api<TaxCode[]>('/v1/sales/tax-codes'), registered) : null;
+      // Also given to the materials made here, so that buying them starts with the right tax.
+      const taxId = saleTax(await api<TaxCode[]>('/v1/sales/tax-codes'), registered);
       if (sale && !taxId) throw new ApiError(400, 'TAX_CODE_NOT_FOUND', {});
       // Everything is looked up before anything is made: an item that is already there keeps its
       // unit, and a quantity written in another one would be wrong without a word.
@@ -110,7 +111,14 @@ export function QuickProduct({
       }
       const recipeLines: { itemId: string; qty: string }[] = [];
       for (const [i, l] of used.entries()) {
-        const id = found[i]?.id ?? (await createItem('M', l.name.trim(), l.unit.trim(), {}))!.id;
+        const id =
+          found[i]?.id ??
+          (await createItem(
+            'M',
+            l.name.trim(),
+            l.unit.trim(),
+            taxId ? { saleTaxCodeId: taxId } : {},
+          ))!.id;
         recipeLines.push({ itemId: id, qty: l.qty });
       }
       const priced = sale ? { salePrice: sale, saleTaxCodeId: taxId } : null;

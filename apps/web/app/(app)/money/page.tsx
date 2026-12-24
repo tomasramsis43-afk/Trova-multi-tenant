@@ -272,7 +272,9 @@ function DishProfit() {
         ) : null}
         {rows.some((r) => r.cost === null) ? (
           <p className="t-hint">
-            {tr('الأصناف بلا مقادير أو بلا سعر شراء لخاماتها لا يظهر مكسبها.')}
+            {costs
+              ? tr('الأصناف بلا مقادير أو بلا سعر شراء لخاماتها لا يظهر مكسبها.')
+              : tr('تكلفة الأكلة من مقاديرها، ولا تظهر لصلاحيات حسابك.')}
           </p>
         ) : null}
       </div>
@@ -289,7 +291,7 @@ function DishProfit() {
               <span className="t-row">
                 <span>{r.name}</span>
                 <b className="t-num">
-                  {r.profit === null ? tr('بلا تكلفة') : outcome(r.profit, money)}
+                  {r.profit !== null ? outcome(r.profit, money) : costs ? tr('بلا تكلفة') : null}
                 </b>
               </span>
               <small className="t-muted">
@@ -505,6 +507,12 @@ export default function MoneyPage() {
   const actions = [
     access.modules.includes('sales') && can(access, 'sales.receipts.create')
       ? { href: '/sales/receipts/new', label: tr('قبض') }
+      : null,
+    // A kitchen buys every day and has no purchases tab of its own.
+    journeyOf(access.company.sector)?.kind === 'restaurant' &&
+    access.modules.includes('purchases') &&
+    can(access, 'purchases.invoices.create')
+      ? { href: '/purchases/invoices?new=1', label: tr('شراء خامات') }
       : null,
     access.modules.includes('purchases') && can(access, 'purchases.payments.create')
       ? { href: '/purchases/payments?new=1', label: tr('دفع لمورد') }

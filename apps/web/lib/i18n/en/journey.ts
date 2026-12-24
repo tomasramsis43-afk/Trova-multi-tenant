@@ -49,6 +49,11 @@ export const journey: Dictionary = {
   'باقي عليه {amount} {currency}': '{amount} {currency} still owed',
   ذكّره: 'Remind',
   ادفع: 'Pay',
+  'شراء خامات': 'Buy ingredients',
+  'تكلفة الأكلة من مقاديرها، ولا تظهر لصلاحيات حسابك.':
+    'A dish’s cost comes from its recipe, which your account cannot see.',
+  'لإلغاء صنف وصل المطبخ، اطلب من المدير.':
+    'To cancel a dish already in the kitchen, ask the manager.',
   'فواتير موردين': 'Supplier invoices',
   '{amount} {currency} تأخر سدادها': '{amount} {currency} overdue',
   '{amount} {currency} مستحقة اليوم': '{amount} {currency} due today',
