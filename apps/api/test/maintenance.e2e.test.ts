@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import pg from 'pg';
@@ -435,6 +435,89 @@ describe('maintenance: equipment and orders', () => {
     await c.plan({ startsOn: day(30) }, unused);
     await send(c.s, 'delete', `${c.api}/equipment/${unused}`).expect(204);
     expect(await c.plans()).toEqual([]);
+  });
+});
+
+describe('maintenance: taking a device in', () => {
+  const customerOf = async (c: Company) =>
+    (
+      await send(c.s, 'post', '/v1/sales/customers', {
+        code: 'C1',
+        nameAr: 'عميل',
+        nameEn: 'Client',
+      }).expect(201)
+    ).body.id as string;
+  const intake = async (c: Company, requestId = randomUUID()) => ({
+    requestId,
+    customerId: await customerOf(c),
+    branchId: c.branch,
+    name: 'Washer',
+    serialNo: 'SN-1',
+    title: 'Does not spin',
+  });
+  const devices = async (c: Company) =>
+    ((await get(c.s, `${c.api}/equipment?q=Washer`).expect(200)).body as unknown[]).length;
+
+  it('writes the device and its order once however often the same request is sent', async () => {
+    const c = await company();
+    const body = await intake(c);
+    // The two presses of someone who never saw the first answer, one still on its way.
+    const [a, b] = await Promise.all([
+      send(c.s, 'post', `${c.api}/receive`, body),
+      send(c.s, 'post', `${c.api}/receive`, body),
+    ]);
+    const again = await send(c.s, 'post', `${c.api}/receive`, body);
+    expect([a.status, b.status, again.status]).toEqual([201, 201, 201]);
+    expect([b.body.id, again.body.id]).toEqual([a.body.id, a.body.id]);
+    expect(await devices(c)).toBe(1);
+    expect(await c.orders()).toHaveLength(1);
+    expect(await c.order(a.body.id)).toMatchObject({ title: 'Does not spin', status: 'open' });
+  });
+
+  it('refuses the same request with other details and writes nothing', async () => {
+    const c = await company();
+    const body = await intake(c);
+    await send(c.s, 'post', `${c.api}/receive`, body).expect(201);
+    for (const change of [{ name: 'Fridge' }, { title: 'Noise' }, { serialNo: undefined }]) {
+      const res = await send(c.s, 'post', `${c.api}/receive`, { ...body, ...change }).expect(409);
+      expect(res.body.code).toBe('REQUEST_ID_REUSED');
+    }
+    expect(await devices(c)).toBe(1);
+    expect(await c.orders()).toHaveLength(1);
+    // A new request is a new device, even with the same words.
+    await send(c.s, 'post', `${c.api}/receive`, { ...body, requestId: randomUUID() }).expect(201);
+    expect(await devices(c)).toBe(2);
+  });
+
+  it('leaves no device behind when the order is refused, and needs both rights', async () => {
+    const c = await company();
+    const body = await intake(c);
+    await send(c.s, 'post', `${c.api}/receive`, { ...body, dueDate: 'soon' }).expect(400);
+    const clerk = await member(c.o, `clerk${seq}@maint.example.com`, ['maintenance.orders.report']);
+    await send(clerk, 'post', `${c.api}/receive`, body).expect(403);
+    const keeper = await member(c.o, `keeper${seq}@maint.example.com`, [
+      'maintenance.equipment.manage',
+    ]);
+    await send(keeper, 'post', `${c.api}/receive`, body).expect(403);
+    const counter = await member(c.o, `counter${seq}@maint.example.com`, [
+      'maintenance.equipment.manage',
+      'maintenance.orders.report',
+    ]);
+    await send(counter, 'post', `${c.api}/receive`, { ...body, dueDate: TODAY }).expect(403);
+    expect(await devices(c)).toBe(0);
+    await send(counter, 'post', `${c.api}/receive`, body).expect(201);
+    // Another member does not get the answer to someone else's request.
+    await send(c.s, 'post', `${c.api}/receive`, body).expect(409);
+  });
+
+  it("keeps one company's requests from another's", async () => {
+    const a = await company();
+    const b = await company();
+    const body = await intake(a);
+    await send(a.s, 'post', `${a.api}/receive`, body).expect(201);
+    // Another company's branch and customer are not there for this one.
+    await send(b.s, 'post', `${b.api}/receive`, body).expect(404);
+    expect(await devices(b)).toBe(0);
   });
 });
 

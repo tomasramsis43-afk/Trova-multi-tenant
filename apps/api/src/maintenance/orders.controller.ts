@@ -42,6 +42,7 @@ import {
 } from './common.js';
 import { expectVisible, lockOrder, OrdersService, type Viewer } from './orders.service.js';
 import { PartsService } from './parts.service.js';
+import { ReceiveService } from './receive.service.js';
 
 const instant = z.string().datetime({ offset: true });
 const note = text(2000).nullable();
@@ -54,6 +55,16 @@ const ReportBody = z.strictObject({
   downFrom: instant.optional(),
   dueDate: DateOnly.optional(),
   assigneeId: uuid.optional(),
+});
+const ReceiveBody = z.strictObject({
+  requestId: uuid,
+  customerId: uuid,
+  branchId: uuid,
+  name: text(200),
+  serialNo: text(200).optional(),
+  title: text(200),
+  urgent: z.boolean().optional(),
+  dueDate: DateOnly.optional(),
 });
 const PatchBody = z
   .strictObject({
@@ -153,6 +164,7 @@ export class MaintOrdersController {
     private readonly orders: OrdersService,
     private readonly parts: PartsService,
     private readonly billing: MaintBillingService,
+    private readonly intake: ReceiveService,
   ) {}
 
   private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
@@ -220,6 +232,19 @@ export class MaintOrdersController {
       need(req, 'maintenance.orders.manage');
     }
     return this.inTenant(req, (tx) => this.orders.report(tx, ctxOf(req), b));
+  }
+
+  /** A customer's device taken in, once however often the request is sent. */
+  @Post('receive')
+  @HttpCode(201)
+  @RequirePermission('maintenance.equipment.manage')
+  receive(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(ReceiveBody)) b: z.infer<typeof ReceiveBody>,
+  ) {
+    needAny(req, 'maintenance.orders.report', 'maintenance.orders.manage');
+    if (b.dueDate !== undefined) need(req, 'maintenance.orders.manage');
+    return this.inTenant(req, (tx) => this.intake.receive(tx, ctxOf(req), b));
   }
 
   @Patch('orders/:id')

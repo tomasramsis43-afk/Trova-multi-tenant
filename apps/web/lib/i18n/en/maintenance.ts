@@ -196,6 +196,8 @@ export const maintenance: Dictionary = {
     'Items return to stock at their cost with a reversing entry. Leave the quantities empty to return everything.',
   'للأمر فاتورة قائمة. احذف مسودتها أو أصدر إشعارًا دائنًا أولًا.':
     'The order already has an invoice. Delete its draft or issue a credit note first.',
+  'سُجّل هذا الجهاز من قبل ببيانات مختلفة. افتح «الأوامر» وعدّل أمره من هناك.':
+    'This device was already received with different details. Open Orders and edit its order there.',
   'معدة هذا الأمر ليست لعميل.': 'The equipment on this order does not belong to a customer.',
   'اختر صنف خدمة غير مخزني.': 'Select a non-stocked service item.',
   'حدد سعرًا لكل قطعة غيار.': 'Set a price for every spare part.',

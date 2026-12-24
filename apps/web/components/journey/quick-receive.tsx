@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { api } from '../../lib/api';
 import { MAINTENANCE_ERRORS } from '../../lib/messages/maintenance';
 import { can, canCompany, type Access } from '../../lib/nav';
@@ -34,9 +34,8 @@ export function QuickReceive({ onClose }: { onClose: () => void }) {
   const [dueDate, setDue] = useState('');
   const [urgent, setUrgent] = useState(false);
   const { busy, failure, save } = useMntSave();
-  // The device already written by a try whose order failed: it is not written twice.
-  const made = useRef<{ key: string; id: string } | null>(null);
-
+  // One per dialog: however often it is pressed, the server takes this device in once.
+  const [requestId] = useState(() => crypto.randomUUID());
   const customers = [
     ...(added ? [added] : []),
     ...(options.data?.customers ?? []).filter((c) => c.id !== added?.id),
@@ -49,23 +48,14 @@ export function QuickReceive({ onClose }: { onClose: () => void }) {
 
   const submit = () =>
     save(async () => {
-      const key = JSON.stringify([customerId, branchId, device.trim(), serial.trim()]);
-      if (made.current?.key !== key) {
-        const equipment = await api<{ id: string }>(`${MNT}/equipment`, {
-          method: 'POST',
-          body: {
-            name: device.trim(),
-            branchId,
-            customerId,
-            serialNo: serial.trim() || undefined,
-          },
-        });
-        made.current = { key, id: equipment.id };
-      }
-      const order = await api<{ id: string }>(`${MNT}/orders`, {
+      const order = await api<{ id: string }>(`${MNT}/receive`, {
         method: 'POST',
         body: {
-          equipmentId: made.current.id,
+          requestId,
+          customerId,
+          branchId,
+          name: device.trim(),
+          serialNo: serial.trim() || undefined,
           title: problem.trim(),
           urgent,
           dueDate: manage && dueDate ? dueDate : undefined,
