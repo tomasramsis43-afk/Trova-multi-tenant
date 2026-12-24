@@ -47,7 +47,7 @@ export const PRESET_ROLES: readonly PresetRole[] = [
       // To put purchases and expenses on a project and see what it earns (owner's decision).
       ...keys('projects.projects', 'view', 'view_all'),
       'projects.finance.view',
-      // What each repair order cost and earned (owner's decision).
+      // What each repair order cost and earned.
       'maintenance.orders.view',
       'maintenance.costs.view',
     ],
