@@ -17,6 +17,7 @@ import {
   RequirePermission,
   type AuthzRequest,
 } from '../authz/permission.guard.js';
+import { requireOwnerMfa } from '../authz/owner-mfa.js';
 import { writeAudit } from '../common/audit.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
@@ -61,6 +62,7 @@ export class SupportAccessController {
     const expiresAt = new Date(Date.now() + body.hours * HOUR);
     return this.inTenant(req, async (tx) => {
       await this.ownerOnly(tx, req);
+      await requireOwnerMfa(tx, req);
       const data = { expiresAt, grantedBy: req.auth!.userId };
       await tx.supportAccess.upsert({
         where: { tenantId },

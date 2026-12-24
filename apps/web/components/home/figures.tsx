@@ -9,9 +9,13 @@ export interface Summary {
   receivable: string;
   payable: string;
   cash: string;
+  /** Null or missing without the projects app, the right to see it, or on an older server. */
+  projects?: { monthRevenue: string; monthCost: string; monthProfit: string } | null;
 }
 
-const FIGURES: [keyof Summary, string][] = [
+type Figure = Exclude<keyof Summary, 'projects'>;
+
+const FIGURES: [Figure, string][] = [
   ['salesToday', 'مبيعات اليوم'],
   ['salesMonth', 'مبيعات الشهر'],
   ['profitMonth', 'ربح مبيعات الشهر'],
@@ -21,17 +25,27 @@ const FIGURES: [keyof Summary, string][] = [
   ['cash', 'الصندوق والبنك'],
 ];
 
-export function Figures({ summary }: { summary: Summary }) {
+export function Figures({
+  summary,
+  projectProfit,
+}: {
+  summary: Summary;
+  /** For a contracting company: the profit of its projects in place of the profit of sales. */
+  projectProfit?: string;
+}) {
   return (
     <section className="t-figures" aria-labelledby="h-figures">
       <h2 id="h-figures">{tr('أرقام الشهر')}</h2>
       <dl>
-        {FIGURES.map(([key, label]) => (
-          <div key={key}>
-            <dt>{tr(label)}</dt>
-            <dd className="t-num">{formatAmount(summary[key])}</dd>
-          </div>
-        ))}
+        {FIGURES.map(([key, label]) => {
+          const project = key === 'profitMonth' && projectProfit !== undefined;
+          return (
+            <div key={key}>
+              <dt>{project ? tr('مكسب المشاريع هذا الشهر') : tr(label)}</dt>
+              <dd className="t-num">{formatAmount(project ? projectProfit : summary[key])}</dd>
+            </div>
+          );
+        })}
       </dl>
     </section>
   );

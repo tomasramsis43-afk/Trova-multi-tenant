@@ -242,7 +242,7 @@ describe('audit log', () => {
 });
 
 describe('my access in the active company', () => {
-  it('is empty before a company, then tells the owner to set up MFA', async () => {
+  it('is empty before a company, then tells the owner when MFA is due', async () => {
     const s = await signUpAndIn('access-owner@example.com');
     expect((await get(s, '/v1/me/access').expect(200)).body).toEqual({ access: null });
 
@@ -252,7 +252,8 @@ describe('my access in the active company', () => {
     const before = (await get(s, '/v1/me/access').expect(200)).body.access;
     expect(before).toMatchObject({
       isOwner: true,
-      mfaSetupRequired: true,
+      mfaSetupRequired: false,
+      mfaDueAt: expect.any(String),
       company: { legalName: 'Access Co', countryCode: 'EG', baseCurrency: 'EGP' },
       subscription: { status: 'trialing', writable: true },
     });

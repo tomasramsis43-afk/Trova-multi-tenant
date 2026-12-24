@@ -58,18 +58,18 @@ function defaults(groups: NavGroup[]): GroupId[] {
 }
 
 /** The pinned sections this user can see now, in the order they were pinned. */
-export function pinnedIds(userId: string, groups: NavGroup[]): GroupId[] {
-  const chosen = stored(userId) ?? defaults(groups);
+export function pinnedIds(userId: string, groups: NavGroup[], own = false): GroupId[] {
+  const chosen = stored(userId) ?? (own ? [] : defaults(groups));
   return chosen
     .map((id) => groups.find((g) => g.id === id && g.id !== 'home')?.id)
     .filter((id) => id !== undefined)
     .slice(0, MAX_PINS);
 }
 
-export function togglePin(userId: string, id: GroupId, groups: NavGroup[]): void {
+export function togglePin(userId: string, id: GroupId, groups: NavGroup[], own = false): void {
   // Pins hidden for now (another company, a right taken away) stay stored.
-  const all = stored(userId) ?? defaults(groups);
-  const shown = pinnedIds(userId, groups);
+  const all = stored(userId) ?? (own ? [] : defaults(groups));
+  const shown = pinnedIds(userId, groups, own);
   if (shown.includes(id))
     save(
       userId,
@@ -91,13 +91,17 @@ function subscribe(changed: () => void): () => void {
   };
 }
 
-export function usePins(userId: string, groups: NavGroup[]) {
+/** `own`: only what the user pinned, without the usual first choice (a company with tabs). */
+export function usePins(userId: string, groups: NavGroup[], own = false) {
   // The stored text is the snapshot, so a change made before we listen is not lost.
   useSyncExternalStore(
     subscribe,
     () => read(userId),
     () => null,
   );
-  const toggle = useCallback((id: GroupId) => togglePin(userId, id, groups), [userId, groups]);
-  return { pins: pinnedIds(userId, groups), toggle };
+  const toggle = useCallback(
+    (id: GroupId) => togglePin(userId, id, groups, own),
+    [userId, groups, own],
+  );
+  return { pins: pinnedIds(userId, groups, own), toggle };
 }

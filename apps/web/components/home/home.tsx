@@ -6,9 +6,11 @@ import { api, ApiError } from '../../lib/api';
 import { headline, money, type CashTimeline } from '../../lib/cash-timeline';
 import { messageFor } from '../../lib/errors';
 import { currencyLabel, daysText, daysUntil, formatDate } from '../../lib/format';
+import { journeyOf } from '../../lib/journey';
 import { today } from '../../lib/ledger';
 import { can, canSee, SCREENS, visibleScreens } from '../../lib/nav';
 import { useSession } from '../../lib/session';
+import { JourneyHome } from '../journey/home';
 import { Alert, Loading } from '../ui';
 import { CashList } from './cash-list';
 import { Decisions } from './decisions';
@@ -206,5 +208,6 @@ function Money() {
 export function Home() {
   const { access } = useSession();
   const reports = can(access, 'accounting.reports.view') && access.modules.includes('accounting');
+  if (journeyOf(access.company.sector)) return <JourneyHome reports={reports} />;
   return reports ? <Money /> : <Welcome />;
 }

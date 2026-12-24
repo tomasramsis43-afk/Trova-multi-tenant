@@ -2,11 +2,13 @@
 
 import { useId, useState, type FormEvent } from 'react';
 import { api } from '../../lib/api';
-import { can } from '../../lib/nav';
+import { journeyOf } from '../../lib/journey';
+import { can, canCompany } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { PRICE } from '../sales/amounts';
 import { fieldGrid, latin, Messages, useAction, useMoney } from '../sales/common';
 import { customerLabel, CUSTOMERS, useSearchList, type Customer } from '../sales/data';
+import { QuickCustomer } from '../journey/quick-customer';
 import { Dialog, Field, SelectField } from '../ui';
 import { PROJECTS, usePeople, type ProjectDetail } from './data';
 import { tr } from '../../lib/i18n';
@@ -132,6 +134,10 @@ export function ProjectDialog({
               value={form.customerId}
               current={project?.customer ?? null}
               onChange={(customerId) => set({ customerId })}
+              quick={
+                journeyOf(access.company.sector) !== null &&
+                canCompany(access, 'sales.customers.manage')
+              }
             />
           ) : null}
           <SelectField
@@ -201,13 +207,19 @@ function CustomerFields({
   value,
   current,
   onChange,
+  quick,
 }: {
   value: string;
   current: { id: string; code: string; nameAr: string } | null;
   onChange: (id: string) => void;
+  /** «عميل جديد» without leaving the project. */
+  quick: boolean;
 }) {
   const customers = useSearchList<Customer>(CUSTOMERS);
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState<Customer | null>(null);
   const listed = customers.rows.filter((c) => c.isActive || c.id === value);
+  if (added && !listed.some((c) => c.id === added.id)) listed.push(added);
   return (
     <>
       <Field
@@ -234,6 +246,24 @@ function CustomerFields({
           </option>
         ))}
       </SelectField>
+      {!quick ? null : (
+        <div style={{ gridColumn: '1 / -1' }}>
+          {adding ? (
+            <QuickCustomer
+              onCancel={() => setAdding(false)}
+              onCreated={(c) => {
+                setAdded(c);
+                setAdding(false);
+                onChange(c.id);
+              }}
+            />
+          ) : (
+            <button type="button" className="t-btn t-btn-secondary" onClick={() => setAdding(true)}>
+              {tr('عميل جديد')}
+            </button>
+          )}
+        </div>
+      )}
     </>
   );
 }

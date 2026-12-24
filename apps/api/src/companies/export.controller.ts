@@ -17,6 +17,7 @@ import {
   RequirePermission,
   type AuthzRequest,
 } from '../authz/permission.guard.js';
+import { requireOwnerMfa } from '../authz/owner-mfa.js';
 import { writeAudit } from '../common/audit.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
@@ -84,7 +85,7 @@ export class ExportController {
     return { columns: shown, key: key.filter((k) => shown.includes(k.name)) };
   }
 
-  /** The whole company leaves in one file, so only its owner (who has two-step sign-in) may. */
+  /** The whole company leaves in one file, so only its owner, with two-step sign-in on, may. */
   private ownerOnly(req: AuthzRequest): void {
     if (!req.grants?.isOwner) throw new ForbiddenException({ code: 'PERMISSION_DENIED' });
   }
@@ -106,9 +107,10 @@ export class ExportController {
   @RequirePermission('company.settings.manage')
   async list(@Req() req: AuthzRequest) {
     this.ownerOnly(req);
-    return this.inTenant(req, async (tx) => ({
-      tables: ['company', MEMBERS, ...(await this.tables(tx))],
-    }));
+    return this.inTenant(req, async (tx) => {
+      await requireOwnerMfa(tx, req);
+      return { tables: ['company', MEMBERS, ...(await this.tables(tx))] };
+    });
   }
 
   /** One page of one table, every value as text so amounts keep all their digits. */
@@ -122,6 +124,7 @@ export class ExportController {
     this.ownerOnly(req);
     const tenantId = req.auth!.tenantId!;
     return this.inTenant(req, async (tx) => {
+      await requireOwnerMfa(tx, req);
       let from: string;
       let company = 't.tenant_id';
       let source: Source;

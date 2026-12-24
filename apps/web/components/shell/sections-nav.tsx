@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { groupOfPath, navGroups, type GroupId, type NavGroup } from '../../lib/nav';
+import { activeTab, journeyOf } from '../../lib/journey';
+import { groupOfPath, journeyTabs, navGroups, type GroupId, type NavGroup } from '../../lib/nav';
 import { usePins } from '../../lib/pins';
 import { useSession } from '../../lib/session';
 import { Icon } from '../icon';
@@ -29,7 +30,8 @@ export function SectionsNav({ badges = {} }: { badges?: Partial<Record<GroupId, 
   const { me, access } = useSession();
   const path = usePathname();
   const groups = useMemo(() => navGroups(access), [access]);
-  const { pins } = usePins(me.user.id, groups);
+  const journey = journeyOf(access.company.sector);
+  const { pins } = usePins(me.user.id, groups, journey !== null);
   const current = groupOfPath(path);
   const [open, setOpen] = useState<GroupId | null>(null);
   const ref = useRef<HTMLDivElement>(null);
@@ -75,6 +77,9 @@ export function SectionsNav({ badges = {} }: { badges?: Partial<Record<GroupId, 
   }, [open]);
 
   const pinned = pins.map((id) => groups.find((g) => g.id === id)!);
+  // A company with a road shows its five tabs until the user pins sections of their own.
+  const tabs = journey && !pins.length ? journeyTabs(access) : null;
+  const tab = tabs ? activeTab(path, tabs) : null;
   const elsewhere = current !== null && current !== 'home' && current !== 'account';
   const others = groups.reduce(
     (sum, g) => sum + (pins.includes(g.id) ? 0 : (badges[g.id] ?? 0)),
@@ -84,13 +89,26 @@ export function SectionsNav({ badges = {} }: { badges?: Partial<Record<GroupId, 
   return (
     <div className="t-navwrap" ref={ref}>
       <nav className="t-nav" aria-label={tr('التنقل الرئيسي')} data-tour="dock">
-        <Link
-          className="t-pill t-pill-home"
-          href="/"
-          aria-current={path === '/' ? 'page' : undefined}
-        >
-          {tr('اليوم')}
-        </Link>
+        {tabs ? (
+          tabs.map((t) => (
+            <Link
+              key={t.href}
+              className="t-pill t-pill-tab"
+              href={t.href}
+              aria-current={tab === t.href ? 'page' : undefined}
+            >
+              {tr(t.title)}
+            </Link>
+          ))
+        ) : (
+          <Link
+            className="t-pill t-pill-home"
+            href="/"
+            aria-current={path === '/' ? 'page' : undefined}
+          >
+            {tr('اليوم')}
+          </Link>
+        )}
         {pinned.map((g, i) => (
           <button
             key={g.id}
@@ -111,12 +129,12 @@ export function SectionsNav({ badges = {} }: { badges?: Partial<Record<GroupId, 
           aria-current={
             path === '/sections'
               ? 'page'
-              : elsewhere && !pins.includes(current)
+              : elsewhere && !tab && !pins.includes(current)
                 ? 'true'
                 : undefined
           }
         >
-          {tr('كل الأقسام')}
+          {journey ? tr('المزيد') : tr('كل الأقسام')}
           <Badge count={others} />
         </Link>
       </nav>

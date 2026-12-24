@@ -99,6 +99,45 @@ export async function lockOpen(tx: TenantTx, id: string) {
   return project;
 }
 
+/**
+ * Revenue and cost as the journal has them: every posted line on the cost centre, whether it
+ * came from a document, a manual entry or payroll. The one definition of a project's profit:
+ * its page, the profit report and the home page all read it here.
+ */
+export async function projectFinance(
+  tx: TenantTx,
+  centres: string[],
+  range: { from?: string; to?: string } = {},
+) {
+  const result = new Map<string, Finance & { accounts: FinanceAccount[] }>(
+    centres.map((c) => [c, { revenue: '0', cost: '0', profit: '0', accounts: [] }]),
+  );
+  if (centres.length === 0) return result;
+  const rows = await tx.$queryRaw<Balance[]>`
+    SELECT l.cost_center_id AS centre, a.id, a.code, a.name_ar, a.type::text AS type,
+           sum(l.debit_base - l.credit_base)::text AS balance
+      FROM journal_lines l
+      JOIN journal_entries e ON e.id = l.entry_id
+      JOIN accounts a ON a.id = l.account_id
+     WHERE l.cost_center_id IN (${Prisma.join(centres.map((c) => Prisma.sql`${c}::uuid`))})
+       AND e.status IN ('posted', 'reversed')
+       AND a.type IN ('revenue', 'expense')
+       ${range.from ? Prisma.sql`AND e.date >= ${range.from}::date` : Prisma.empty}
+       ${range.to ? Prisma.sql`AND e.date <= ${range.to}::date` : Prisma.empty}
+     GROUP BY l.cost_center_id, a.id, a.code, a.name_ar, a.type
+    HAVING sum(l.debit_base - l.credit_base) <> 0
+     ORDER BY a.code`;
+  for (const r of rows) {
+    const f = result.get(r.centre)!;
+    const amount = r.type === 'revenue' ? sub('0', r.balance) : add(r.balance);
+    if (r.type === 'revenue') f.revenue = add(f.revenue, amount);
+    else f.cost = add(f.cost, amount);
+    f.profit = sub(f.revenue, f.cost);
+    f.accounts.push({ id: r.id, code: r.code, nameAr: r.name_ar, type: r.type, amount });
+  }
+  return result;
+}
+
 @Injectable()
 export class ProjectsService {
   async create(
@@ -312,36 +351,8 @@ export class ProjectsService {
     return { tasks, minutes };
   }
 
-  /**
-   * Revenue and cost as the journal has them: every posted line on the cost centre, whether it
-   * came from a document, a manual entry or payroll.
-   */
-  async finance(tx: TenantTx, centres: string[]) {
-    const result = new Map<string, Finance & { accounts: FinanceAccount[] }>(
-      centres.map((c) => [c, { revenue: '0', cost: '0', profit: '0', accounts: [] }]),
-    );
-    if (centres.length === 0) return result;
-    const rows = await tx.$queryRaw<Balance[]>`
-      SELECT l.cost_center_id AS centre, a.id, a.code, a.name_ar, a.type::text AS type,
-             sum(l.debit_base - l.credit_base)::text AS balance
-        FROM journal_lines l
-        JOIN journal_entries e ON e.id = l.entry_id
-        JOIN accounts a ON a.id = l.account_id
-       WHERE l.cost_center_id IN (${Prisma.join(centres.map((c) => Prisma.sql`${c}::uuid`))})
-         AND e.status IN ('posted', 'reversed')
-         AND a.type IN ('revenue', 'expense')
-       GROUP BY l.cost_center_id, a.id, a.code, a.name_ar, a.type
-      HAVING sum(l.debit_base - l.credit_base) <> 0
-       ORDER BY a.code`;
-    for (const r of rows) {
-      const f = result.get(r.centre)!;
-      const amount = r.type === 'revenue' ? sub('0', r.balance) : add(r.balance);
-      if (r.type === 'revenue') f.revenue = add(f.revenue, amount);
-      else f.cost = add(f.cost, amount);
-      f.profit = sub(f.revenue, f.cost);
-      f.accounts.push({ id: r.id, code: r.code, nameAr: r.name_ar, type: r.type, amount });
-    }
-    return result;
+  finance(tx: TenantTx, centres: string[]) {
+    return projectFinance(tx, centres);
   }
 
   /** What the hours would cost at the project's rate. An estimate: it is never posted. */

@@ -31,7 +31,7 @@ const JournalPayload = z.strictObject({
 });
 
 /** A voucher without what each occurrence brings: its date and request id. */
-const ExpensePayload = ExpenseBody.omit({ requestId: true, date: true });
+const ExpensePayload = ExpenseBody.omit({ requestId: true, date: true, projectId: true });
 
 /** In the company's currency only, and without a project. */
 const SalesPayload = z.strictObject({

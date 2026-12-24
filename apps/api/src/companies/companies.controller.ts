@@ -16,6 +16,7 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { OWNER_ROLE, SYSTEM_ROLES } from '../authz/permissions.js';
 import { MODULES, MODULE_KEYS, TRIAL_DAYS } from '../billing/modules.js';
+import { ensureStarter, STARTER_TX } from './starter.js';
 
 // Country defaults (docs/REQUIREMENTS.md FR-CORE-01). Tax rates live in data, not here.
 const COUNTRY_DEFAULTS = {
@@ -36,6 +37,8 @@ const CreateCompanyBody = z.strictObject({
     .array(z.string().refine((k) => MODULE_KEYS.has(k), 'Unknown module'))
     .max(MODULES.length)
     .optional(),
+  /** Also make what the first invoice needs (starter.ts). */
+  starter: z.boolean().default(false),
 });
 
 const SwitchBody = z.strictObject({ companyId: z.string().uuid() });
@@ -61,64 +64,70 @@ export class CompaniesController {
     const { userId, tokenHash } = req.auth!;
     const tenantId = randomUUID();
     const defaults = COUNTRY_DEFAULTS[body.countryCode];
-    const { modules = MODULES.map((m) => m.key), ...company } = body;
-    await this.prisma.forContext({ tenantId, userId }, async (tx) => {
-      await tx.tenant.create({
-        data: { id: tenantId, ...company, ...defaults },
-        select: { id: true },
-      });
-      await tx.branch.create({
-        data: { tenantId, code: 'HQ', nameAr: 'المركز الرئيسي', nameEn: 'Head office' },
-        select: { id: true },
-      });
-      await tx.subscription.create({
-        data: {
-          tenantId,
-          status: 'trialing',
-          trialEndsAt: new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000),
-        },
-        select: { id: true },
-      });
-      await tx.tenantModule.createMany({
-        data: [...new Set(modules)].map((moduleKey) => ({ tenantId, moduleKey })),
-      });
-      const membership = await tx.membership.create({
-        data: { tenantId, userId, status: 'active', joinedAt: new Date() },
-        select: { id: true },
-      });
-      let ownerRoleId = '';
-      for (const r of SYSTEM_ROLES) {
-        const role = await tx.role.create({
-          data: { tenantId, key: r.key, nameAr: r.nameAr, nameEn: r.nameEn, isSystem: true },
+    const { modules = MODULES.map((m) => m.key), starter, ...company } = body;
+    await this.prisma.forContext(
+      { tenantId, userId },
+      async (tx) => {
+        await tx.tenant.create({
+          data: { id: tenantId, ...company, ...defaults },
           select: { id: true },
         });
-        if (r.permissions.length > 0) {
-          await tx.rolePermission.createMany({
-            data: r.permissions.map((permissionKey) => ({
-              tenantId,
-              roleId: role.id,
-              permissionKey,
-            })),
+        await tx.branch.create({
+          data: { tenantId, code: 'HQ', nameAr: 'المركز الرئيسي', nameEn: 'Head office' },
+          select: { id: true },
+        });
+        await tx.subscription.create({
+          data: {
+            tenantId,
+            status: 'trialing',
+            trialEndsAt: new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000),
+          },
+          select: { id: true },
+        });
+        await tx.tenantModule.createMany({
+          data: [...new Set(modules)].map((moduleKey) => ({ tenantId, moduleKey })),
+        });
+        const membership = await tx.membership.create({
+          data: { tenantId, userId, status: 'active', joinedAt: new Date() },
+          select: { id: true },
+        });
+        let ownerRoleId = '';
+        for (const r of SYSTEM_ROLES) {
+          const role = await tx.role.create({
+            data: { tenantId, key: r.key, nameAr: r.nameAr, nameEn: r.nameEn, isSystem: true },
+            select: { id: true },
           });
+          if (r.permissions.length > 0) {
+            await tx.rolePermission.createMany({
+              data: r.permissions.map((permissionKey) => ({
+                tenantId,
+                roleId: role.id,
+                permissionKey,
+              })),
+            });
+          }
+          if (r.key === OWNER_ROLE) ownerRoleId = role.id;
         }
-        if (r.key === OWNER_ROLE) ownerRoleId = role.id;
-      }
-      await tx.membershipRole.create({
-        data: { tenantId, membershipId: membership.id, roleId: ownerRoleId, scopeType: 'tenant' },
-        select: { id: true },
-      });
-      await tx.auditLog.create({
-        data: {
-          tenantId,
-          actorId: userId,
-          actorType: 'user',
-          action: 'company.create',
-          entity: 'tenant',
-          entityId: tenantId,
-        },
-        select: { id: true },
-      });
-    });
+        await tx.membershipRole.create({
+          data: { tenantId, membershipId: membership.id, roleId: ownerRoleId, scopeType: 'tenant' },
+          select: { id: true },
+        });
+        await tx.auditLog.create({
+          data: {
+            tenantId,
+            actorId: userId,
+            actorType: 'user',
+            action: 'company.create',
+            entity: 'tenant',
+            entityId: tenantId,
+          },
+          select: { id: true },
+        });
+        // In the same transaction: a company is never left half set up.
+        if (starter) await ensureStarter(tx, { tenantId, userId });
+      },
+      STARTER_TX,
+    );
     await this.auth.setActiveTenant(tokenHash, tenantId);
     return { id: tenantId };
   }

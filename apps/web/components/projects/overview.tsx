@@ -47,16 +47,16 @@ function Money({ project }: { project: ProjectDetail }) {
     <>
       <section className="t-panel" aria-label={tr('أرقام المشروع')}>
         <div className="t-stats">
+          <Stat label={tr('الربح')} value={money(f.profit)} />
+          <Stat label={tr('الدخل')} value={money(f.revenue)} />
+          <Stat label={tr('التكلفة')} value={money(f.cost)} />
+          {f.committed && compare(f.committed, '0') > 0 ? (
+            <Stat label={tr('مرتبط بأوامر شراء')} value={money(f.committed)} />
+          ) : null}
           <Stat
             label={tr('قيمة العقد ({currency})', { currency })}
             value={contractValue === null ? '—' : money(contractValue)}
           />
-          <Stat label={tr('الإيراد المرحَّل')} value={money(f.revenue)} />
-          <Stat label={tr('التكلفة المرحَّلة')} value={money(f.cost)} />
-          {f.committed && compare(f.committed, '0') > 0 ? (
-            <Stat label={tr('مرتبط بأوامر شراء')} value={money(f.committed)} />
-          ) : null}
-          <Stat label={tr('الربح')} value={money(f.profit)} />
           <Stat label={tr('المتبقي للفوترة')} value={contractValue === null ? '—' : money(left)} />
         </div>
         {budget !== null ? (
@@ -86,7 +86,7 @@ function Money({ project }: { project: ProjectDetail }) {
           <h2 id="h-accounts">{tr('حسابات الإيراد والتكلفة')}</h2>
         </div>
         {f.accounts.length === 0 ? (
-          <Empty title={tr('لم يُرحَّل على المشروع شيء بعد')} icon="info" />
+          <Empty title={tr('لم يُسجَّل على المشروع شيء بعد')} icon="info" />
         ) : (
           <div className="t-tablewrap">
             <table className="t-table">

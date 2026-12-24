@@ -9,7 +9,7 @@ import { createApp } from '../src/bootstrap.js';
 import { RateLimiter } from '../src/common/rate-limiter.js';
 import { loadEnv } from '../src/config/env.js';
 import { MemoryMailer } from '../src/mail/mailer.js';
-import { createTestDb, type TestDb } from '../../../packages/db/test/setup-db.js';
+import { ADMIN_URL, createTestDb, type TestDb } from '../../../packages/db/test/setup-db.js';
 
 let db: TestDb;
 let app: INestApplication;
@@ -118,20 +118,94 @@ beforeEach(() => {
   app.get(RateLimiter).clear();
 });
 
-describe('owner and system roles', () => {
-  it('the owner must turn on MFA before managing the company', async () => {
-    const s = await signUpAndIn('nomfa@example.com');
-    await send(s, 'post', '/v1/companies', { legalName: 'No MFA Co', countryCode: 'EG' }).expect(
-      201,
-    );
-    const blocked = await get(s, '/v1/roles');
-    expect(blocked.status).toBe(403);
-    expect(blocked.body.code).toBe('MFA_SETUP_REQUIRED');
+/** A superuser statement in the test database, past row level security. */
+async function admin(sql: string, values: unknown[]): Promise<void> {
+  const url = new URL(ADMIN_URL);
+  url.pathname = `/${db.name}`;
+  const c = new pg.Client({ connectionString: url.toString() });
+  await c.connect();
+  try {
+    await c.query(sql, values);
+  } finally {
+    await c.end();
+  }
+}
 
-    await enableMfa(s);
+const age = (companyId: string, days: number) =>
+  admin(`UPDATE tenants SET created_at = now() - make_interval(days => $2) WHERE id = $1`, [
+    companyId,
+    days,
+  ]);
+
+async function newCompany(email: string): Promise<{ s: Sess; companyId: string }> {
+  const s = await signUpAndIn(email);
+  const res = await send(s, 'post', '/v1/companies', {
+    legalName: email,
+    countryCode: 'SA',
+  }).expect(201);
+  return { s, companyId: res.body.id };
+}
+
+const accessOf = async (s: Sess) => (await get(s, '/v1/me/access').expect(200)).body.access;
+
+describe('owner and system roles', () => {
+  it('a new owner works without MFA for three days, but lets nobody in', async () => {
+    const { s, companyId } = await newCompany('nomfa@example.com');
     const roles = await get(s, '/v1/roles').expect(200);
     const keys = (roles.body as { key: string; isSystem: boolean }[]).map((r) => r.key).sort();
     expect(keys).toEqual(['auditor', 'owner']);
+    const access = await accessOf(s);
+    expect(access.mfaSetupRequired).toBe(false);
+    const days = (Date.parse(access.mfaDueAt) - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(2.9);
+    expect(days).toBeLessThanOrEqual(3);
+
+    const auditor = (roles.body as { key: string; id: string }[]).find((r) => r.key === 'auditor')!;
+    for (const res of [
+      await send(s, 'post', '/v1/invitations', {
+        email: 'early@example.com',
+        roleId: auditor.id,
+        scopeType: 'tenant',
+      }),
+      await send(s, 'put', '/v1/support-access', { hours: 1 }),
+      await get(s, '/v1/company/export'),
+      await get(s, '/v1/company/export/company'),
+    ]) {
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('MFA_SETUP_REQUIRED');
+    }
+
+    await age(companyId, 3);
+    const blocked = await get(s, '/v1/roles');
+    expect(blocked.status).toBe(403);
+    expect(blocked.body.code).toBe('MFA_SETUP_REQUIRED');
+    expect(await accessOf(s)).toMatchObject({ mfaSetupRequired: true, mfaDueAt: null });
+
+    await enableMfa(s);
+    await get(s, '/v1/roles').expect(200);
+    await get(s, '/v1/company/export').expect(200);
+    expect(await accessOf(s)).toMatchObject({ mfaSetupRequired: false, mfaDueAt: null });
+  });
+
+  it('the grace ends as soon as somebody else is invited or in the company', async () => {
+    const o = await owner('grace-two@example.com', 'Grace Two');
+    await send(o.s, 'post', '/v1/invitations', {
+      email: 'grace-second@example.com',
+      roleId: o.roles.auditor,
+      scopeType: 'tenant',
+    }).expect(201);
+    const token = tokenFromLastMail('grace-second@example.com');
+    await admin(`UPDATE users SET mfa_enabled_at = NULL WHERE email = $1`, [
+      'grace-two@example.com',
+    ]);
+    expect((await get(o.s, '/v1/roles')).body.code).toBe('MFA_SETUP_REQUIRED');
+
+    const second = await signUpAndIn('grace-second@example.com');
+    await send(second, 'post', '/v1/invitations/accept', { token }).expect(200);
+    // The member needs no MFA; the owner now does, on day one.
+    await get(second, '/v1/roles').expect(200);
+    expect((await get(o.s, '/v1/roles')).body.code).toBe('MFA_SETUP_REQUIRED');
+    expect(await accessOf(o.s)).toMatchObject({ mfaSetupRequired: true, mfaDueAt: null });
   });
 
   it('a route needing a company answers NO_ACTIVE_COMPANY without one', async () => {

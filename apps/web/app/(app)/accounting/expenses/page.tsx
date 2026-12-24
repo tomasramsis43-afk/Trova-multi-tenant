@@ -3,7 +3,8 @@
 import { Attachments } from '../../../../components/attachments/attachments';
 import { add, compare, div, mul, roundToCurrency } from '@trova/money';
 import Link from 'next/link';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState, type FormEvent } from 'react';
 import {
   AccountOptions,
   errorText,
@@ -14,11 +15,15 @@ import {
   useLoad,
 } from '../../../../components/purchases/common';
 import { VoucherPaper } from '../../../../components/purchases/paper';
+import { ProjectSelect } from '../../../../components/projects/project-select';
+import type { ProjectRef } from '../../../../components/projects/data';
 import { latin } from '../../../../components/sales/common';
 import { MoreRows, useMore } from '../../../../components/paged';
 import { Dialog, Alert, Empty, Field, Loading, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { formatDate } from '../../../../lib/format';
+import { urlId } from '../../../../lib/commands';
+import { journeyOf } from '../../../../lib/journey';
 import { today } from '../../../../lib/ledger';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
@@ -39,6 +44,8 @@ interface Voucher {
   status: 'draft' | 'posted' | 'reversed';
   memo: string | null;
   payee: string;
+  /** Missing on a server that does not keep it yet. */
+  project?: ProjectRef | null;
   net: string;
   tax: string;
   total: string;
@@ -52,16 +59,35 @@ const OWN = {
 };
 const STATUS = { draft: 'لم يُرحّل بعد', posted: 'مرحّل', reversed: 'معكوس' } as const;
 
-function NewVoucher({ options, onSaved }: { options: Options; onSaved: (text: string) => void }) {
+/** The cash box first, then other money accounts, then the rest. */
+const isMoney = (a: Account) => a.code.startsWith('1101') || a.code.startsWith('1102');
+
+function NewVoucher({
+  options,
+  project,
+  onSaved,
+}: {
+  options: Options;
+  /** From «مصروف على المشروع». */
+  project: string;
+  onSaved: (text: string) => void;
+}) {
   const { access } = useSession();
+  const easy = journeyOf(access.company.sector) !== null;
   const currency = access.company.baseCurrency;
   // One id per voucher, so a second press cannot pay twice.
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [date, setDate] = useState(today());
   const [branchId, setBranchId] = useState('');
   const [payee, setPayee] = useState('');
-  const [expenseAccountId, setExpense] = useState('');
-  const [cashAccountId, setCash] = useState('');
+  const assets = options.accounts.filter((a) => a.type === 'asset');
+  const expenses = options.accounts.filter((a) => a.type === 'expense');
+  const money1101 = assets.find((a) => a.code === '1101') ?? assets.find(isMoney);
+  const [expenseAccountId, setExpense] = useState(() =>
+    easy && expenses.length === 1 ? expenses[0]!.id : '',
+  );
+  const [cashAccountId, setCash] = useState(() => (easy ? (money1101?.id ?? '') : ''));
+  const [projectId, setProject] = useState(project);
   const [total, setTotal] = useState('');
   const [taxCodeId, setTax] = useState('');
   const [memo, setMemo] = useState('');
@@ -95,6 +121,7 @@ function NewVoucher({ options, onSaved }: { options: Options; onSaved: (text: st
           cashAccountId,
           total: paid,
           ...(taxCodeId ? { taxCodeId } : {}),
+          ...(projectId ? { projectId } : {}),
           ...(memo.trim() ? { memo: memo.trim() } : {}),
         },
       });
@@ -138,6 +165,7 @@ function NewVoucher({ options, onSaved }: { options: Options; onSaved: (text: st
             ))}
           </SelectField>
           <Field label={tr('المستفيد')} value={payee} onChange={(e) => setPayee(e.target.value)} />
+          <ProjectSelect value={projectId} onChange={setProject} />
           <SelectField
             label={tr('حساب المصروف')}
             value={expenseAccountId}
@@ -150,7 +178,22 @@ function NewVoucher({ options, onSaved }: { options: Options; onSaved: (text: st
             value={cashAccountId}
             onChange={(e) => setCash(e.target.value)}
           >
-            <AccountOptions accounts={options.accounts} types={['asset']} />
+            {easy ? (
+              <>
+                <AccountOptions accounts={assets.filter(isMoney)} types={['asset']} />
+                <optgroup label={tr('حسابات أخرى')}>
+                  {assets
+                    .filter((a) => !isMoney(a))
+                    .map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.code} {nameOf(a)}
+                      </option>
+                    ))}
+                </optgroup>
+              </>
+            ) : (
+              <AccountOptions accounts={options.accounts} types={['asset']} />
+            )}
           </SelectField>
           <Field
             label={tr('المبلغ المدفوع (شامل الضريبة)')}
@@ -188,8 +231,9 @@ function NewVoucher({ options, onSaved }: { options: Options; onSaved: (text: st
   );
 }
 
-export default function ExpensesPage() {
+function Expenses() {
   const { access } = useSession();
+  const asked = urlId(useSearchParams().get('project'));
   const currency = access.company.baseCurrency;
   const mayPay = can(access, 'accounting.journal.post');
   const options = useLoad(
@@ -207,6 +251,7 @@ export default function ExpensesPage() {
     window.print();
   }, [printing]);
   const rows = older.rows;
+  const byProject = rows?.some((v) => v.project) ?? false;
 
   return (
     <>
@@ -218,6 +263,7 @@ export default function ExpensesPage() {
       {options.data ? (
         <NewVoucher
           options={options.data}
+          project={asked}
           onSaved={(text) => {
             setNotice(text);
             list.reload();
@@ -239,6 +285,7 @@ export default function ExpensesPage() {
                 <th>{tr('الرقم')}</th>
                 <th>{tr('التاريخ')}</th>
                 <th>{tr('المستفيد')}</th>
+                {byProject ? <th>{tr('المشروع')}</th> : null}
                 <th className="n">{tr('المبلغ')}</th>
                 <th className="n">{tr('الضريبة')}</th>
                 <th>{tr('الحالة')}</th>
@@ -253,6 +300,13 @@ export default function ExpensesPage() {
                   </td>
                   <td className="t-num">{formatDate(v.date)}</td>
                   <td>{v.payee}</td>
+                  {byProject ? (
+                    <td>
+                      {v.project ? (
+                        <Link href={`/projects/${v.project.id}`}>{v.project.name}</Link>
+                      ) : null}
+                    </td>
+                  ) : null}
                   <td className="n t-num">{money(v.total, currency)}</td>
                   <td className="n t-num">
                     {compare(v.tax, '0') > 0 ? money(v.tax, currency) : ''}
@@ -319,5 +373,13 @@ export default function ExpensesPage() {
         />
       ) : null}
     </>
+  );
+}
+
+export default function ExpensesPage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Expenses />
+    </Suspense>
   );
 }

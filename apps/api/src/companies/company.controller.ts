@@ -3,6 +3,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  ForbiddenException,
   Get,
   HttpCode,
   NotFoundException,
@@ -17,6 +18,7 @@ import {
 import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { SessionGuard } from '../auth/session.guard.js';
+import { AuthzService } from '../authz/authz.service.js';
 import {
   PermissionGuard,
   RequirePermission,
@@ -26,6 +28,7 @@ import { AddressFields } from '../common/address.js';
 import { writeAudit } from '../common/audit.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { ensureStarter, STARTER_TX, type StarterResult } from './starter.js';
 
 const CompanyPatch = z
   .strictObject({
@@ -203,6 +206,25 @@ export class CompanyController {
       });
       return after;
     });
+  }
+
+  /** For a company opened without the starter: fills only what is missing. */
+  @Post('company/starter')
+  @HttpCode(200)
+  @RequirePermission('accounting.accounts.manage')
+  async starter(@Req() req: AuthzRequest): Promise<StarterResult> {
+    // It writes across apps, so it takes the right to each of them, company-wide.
+    for (const permission of [
+      'sales.settings.manage',
+      'inventory.items.manage',
+      'inventory.warehouses.manage',
+    ]) {
+      if (!AuthzService.allows(req.grants!, permission)) {
+        throw new ForbiddenException({ code: 'PERMISSION_DENIED', permission });
+      }
+    }
+    const ctx = { tenantId: req.auth!.tenantId!, userId: req.auth!.userId };
+    return this.prisma.forContext(ctx, (tx) => ensureStarter(tx, ctx), STARTER_TX);
   }
 
   // ---------- branches ----------

@@ -1,0 +1,217 @@
+'use client';
+
+import { compare, sub } from '@trova/money';
+import Link from 'next/link';
+import { useState } from 'react';
+import { Messages, Segments, useLoad, useMoney } from '../../../components/sales/common';
+import type { Summary } from '../../../components/home/figures';
+import { Empty, Loading } from '../../../components/ui';
+import { api, ApiError } from '../../../lib/api';
+import { currencyLabel } from '../../../lib/format';
+import { journeyOf } from '../../../lib/journey';
+import { today } from '../../../lib/ledger';
+import { can } from '../../../lib/nav';
+import { useSession } from '../../../lib/session';
+import { tr } from '../../../lib/i18n';
+
+interface Profit {
+  rows: {
+    id: string;
+    code: string;
+    name: string;
+    revenue: string;
+    cost: string;
+    profit: string;
+  }[];
+  totals: { revenue: string; cost: string; profit: string };
+}
+
+interface Owing {
+  partyId: string;
+  name: string;
+  balance: string;
+}
+
+type Period = 'month' | 'all';
+
+/** A loss is said in words, not only shown in another colour. */
+function outcome(profit: string, money: (v: string) => string): string {
+  return compare(profit, '0') < 0
+    ? tr('خسارة {amount}', { amount: money(sub('0', profit)) })
+    : tr('مكسب {amount}', { amount: money(profit) });
+}
+
+function ProjectProfit() {
+  const { money, currency } = useMoney();
+  const [period, setPeriod] = useState<Period>('month');
+  // No dates: all time.
+  const range = period === 'month' ? `?from=${today().slice(0, 8)}01&to=${today()}` : '';
+  const found = useLoad(
+    () =>
+      api<Profit>(`/v1/projects/profit${range}`).then(
+        (p) => ({ range, p }),
+        (err: unknown) => {
+          // A server without the report yet.
+          if (err instanceof ApiError && err.status === 404) return { range, p: null };
+          throw err;
+        },
+      ),
+    range,
+  );
+  const report = found.data?.range === range ? found.data.p : undefined;
+  if (report === null) return null;
+  // Bar lengths only: these numbers are pixels, never amounts.
+  const widest = Math.max(
+    1,
+    ...(report?.rows ?? []).map((r) => Math.max(Number(r.revenue), Number(r.cost))),
+  );
+
+  return (
+    <section className="t-panel" aria-labelledby="h-profit">
+      <div className="t-panel-b t-stack">
+        <h2 id="h-profit">{tr('مكسب كل مشروع')}</h2>
+        <Segments<Period>
+          label={tr('الفترة')}
+          value={period}
+          onChange={setPeriod}
+          options={[
+            ['month', tr('هذا الشهر')],
+            ['all', tr('كل المدة')],
+          ]}
+        />
+        <Messages error={found.error} />
+        {report ? (
+          <p>
+            <b className="t-num">{outcome(report.totals.profit, money)}</b>{' '}
+            {currencyLabel(currency)}
+          </p>
+        ) : null}
+      </div>
+      {!report ? (
+        found.error ? null : (
+          <Loading />
+        )
+      ) : report.rows.length === 0 ? (
+        <Empty title={tr('لا توجد أرقام للمشاريع في هذه الفترة')} icon="info" />
+      ) : (
+        <ul className="t-cards">
+          {report.rows.map((r) => {
+            const loss = compare(r.profit, '0') < 0;
+            const width = (Math.max(Number(r.revenue), Number(r.cost)) / widest) * 100;
+            return (
+              <li key={r.id}>
+                <span className="t-row">
+                  <Link href={`/projects/${r.id}`}>{r.name}</Link>
+                  <b className="t-num">{outcome(r.profit, money)}</b>
+                </span>
+                <small className="t-muted">
+                  {tr('دخل {revenue}، وصُرف {cost}', {
+                    revenue: money(r.revenue),
+                    cost: money(r.cost),
+                  })}
+                </small>
+                <div className={`t-profit-bar${loss ? ' is-loss' : ''}`} aria-hidden="true">
+                  <i style={{ width: `${Math.max(0, width)}%` }} />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function Debtors() {
+  const { access } = useSession();
+  const { money } = useMoney();
+  const found = useLoad(
+    () => api<{ rows: Owing[] }>(`/v1/accounting/reports/aging?party=customer&asOf=${today()}`),
+    'debtors',
+  );
+  const owing = (found.data?.rows ?? [])
+    .filter((r) => compare(r.balance, '0') > 0)
+    .sort((a, b) => compare(b.balance, a.balance))
+    .slice(0, 8);
+  if (!owing.length || !can(access, 'accounting.reports.view')) return null;
+  return (
+    <section className="t-panel" aria-labelledby="h-owing">
+      <div className="t-panel-h">
+        <h2 id="h-owing">{tr('لك عند العملاء')}</h2>
+      </div>
+      <ul className="t-rows">
+        {owing.map((r) => (
+          <li key={r.partyId}>
+            <span className="t-grow">{r.name}</span>
+            <span className="t-num">{money(r.balance)}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="t-panel-b">
+        <Link href="/accounting/reports?tab=aging&party=customer">{tr('كل العملاء')}</Link>
+      </div>
+    </section>
+  );
+}
+
+/** «الفلوس»: the cash now, the three everyday vouchers, and what each project earns. */
+export default function MoneyPage() {
+  const { access } = useSession();
+  const { money, currency } = useMoney();
+  const reports = can(access, 'accounting.reports.view') && access.modules.includes('accounting');
+  const summary = useLoad(
+    () =>
+      reports
+        ? api<Summary>(`/v1/accounting/reports/summary?date=${today()}`)
+        : Promise.resolve(null),
+    String(reports),
+  );
+  if (!journeyOf(access.company.sector)) {
+    return (
+      <p>
+        <Link href="/">{tr('اليوم')}</Link>
+      </p>
+    );
+  }
+  const actions = [
+    access.modules.includes('sales') && can(access, 'sales.receipts.create')
+      ? { href: '/sales/receipts/new', label: tr('قبض') }
+      : null,
+    access.modules.includes('purchases') && can(access, 'purchases.payments.create')
+      ? { href: '/purchases/payments?new=1', label: tr('دفع لمورد') }
+      : null,
+    access.modules.includes('accounting') && can(access, 'accounting.journal.post')
+      ? { href: '/accounting/expenses', label: tr('مصروف') }
+      : null,
+  ].filter((a) => a !== null);
+
+  return (
+    <>
+      <div className="t-ph">
+        <h1>{tr('الفلوس')}</h1>
+      </div>
+      <Messages error={summary.error} />
+      {summary.data?.cash ? (
+        <section className="t-journey-hero">
+          <p>{tr('معك اليوم')}</p>
+          <strong>
+            <span className="t-num">{money(summary.data.cash)}</span> {currencyLabel(currency)}
+          </strong>
+        </section>
+      ) : null}
+      {actions.length ? (
+        <div className="t-money-actions">
+          {actions.map((a) => (
+            <Link key={a.href} className="t-btn t-btn-secondary" href={a.href}>
+              {a.label}
+            </Link>
+          ))}
+        </div>
+      ) : null}
+      {access.modules.includes('projects') && can(access, 'projects.finance.view') ? (
+        <ProjectProfit />
+      ) : null}
+      {reports ? <Debtors /> : null}
+    </>
+  );
+}

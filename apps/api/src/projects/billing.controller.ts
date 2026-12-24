@@ -8,11 +8,12 @@ import {
   ParseUUIDPipe,
   Post,
   Put,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
 import { z } from 'zod';
-import type { TenantTx } from '@trova/db';
+import type { Prisma, TenantTx } from '@trova/db';
 import { DateOnly } from '../accounting/dates.js';
 import { SessionGuard } from '../auth/session.guard.js';
 import { AuthzService } from '../authz/authz.service.js';
@@ -26,6 +27,7 @@ import {
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { BillingService } from './billing.service.js';
+import { projectProfit } from './profit.js';
 import { expectSeenProject, projectScope } from './project-link.js';
 
 const uuid = z.string().uuid();
@@ -69,6 +71,13 @@ const ClaimBody = z.strictObject({
     .max(500),
 });
 const ReleaseBody = z.strictObject({ ...Target, amount: money });
+const ClaimsQuery = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
+});
+const ProfitQuery = z
+  .strictObject({ from: DateOnly.optional(), to: DateOnly.optional() })
+  .refine((q) => !q.from || !q.to || q.from <= q.to);
 
 /** Billing a project: company-wide project roles; the invoice stays inside the sales branches. */
 @Controller('projects')
@@ -84,16 +93,25 @@ export class BillingController {
     return { tenantId: req.auth!.tenantId!, userId: req.auth!.userId };
   }
 
-  /** `fn` on a project the caller is shown, for who may read its money. */
-  private run<T>(req: AuthzRequest, id: string, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
+  /** `fn` over the projects the caller is shown, for who may read their money. */
+  private money<T>(
+    req: AuthzRequest,
+    fn: (tx: TenantTx, scope: Prisma.ProjectWhereInput) => Promise<T>,
+  ): Promise<T> {
     if (!AuthzService.allows(req.grants!, 'projects.finance.view')) {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
         permission: 'projects.finance.view',
       });
     }
-    return this.prisma.forContext(this.ctx(req), async (tx) => {
-      await expectSeenProject(tx, projectScope(req.grants!, req.auth!.userId), id);
+    const scope = projectScope(req.grants!, req.auth!.userId);
+    return this.prisma.forContext(this.ctx(req), (tx) => fn(tx, scope));
+  }
+
+  /** `fn` on a project the caller is shown, for who may read its money. */
+  private run<T>(req: AuthzRequest, id: string, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
+    return this.money(req, async (tx, scope) => {
+      await expectSeenProject(tx, scope, id);
       return fn(tx);
     });
   }
@@ -111,10 +129,30 @@ export class BillingController {
     return scope;
   }
 
+  // `claims` and `profit` are matched here, before `projects/:id` of the projects controller.
+
+  @Get('claims')
+  @RequirePermission('projects.projects.view')
+  claims(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(ClaimsQuery)) q: z.infer<typeof ClaimsQuery>,
+  ) {
+    return this.money(req, (tx, scope) => this.billing.claims(tx, scope, q));
+  }
+
+  @Get('profit')
+  @RequirePermission('projects.projects.view')
+  profit(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(ProfitQuery)) q: z.infer<typeof ProfitQuery>,
+  ) {
+    return this.money(req, (tx, scope) => projectProfit(tx, scope, q));
+  }
+
   @Get(':id/billing')
   @RequirePermission('projects.projects.view')
   overview(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    return this.run(req, id, (tx) => this.billing.overview(tx, id));
+    return this.run(req, id, (tx) => this.billing.overview(tx, this.ctx(req).tenantId, id));
   }
 
   @Put(':id/billing/rates')

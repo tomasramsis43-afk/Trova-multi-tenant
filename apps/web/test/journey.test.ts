@@ -1,0 +1,152 @@
+import { describe, expect, it } from 'vitest';
+import { pickInTurn } from '../components/journey/tasks';
+import {
+  claimedPercent,
+  claimTotals,
+  claimValue,
+  isValueLine,
+  lineValue,
+  qtyAt,
+  valueLine,
+} from '../lib/claims';
+import { activeTab, journeyOf, setupSteps, type SetupFacts } from '../lib/journey';
+import { journeyTabs, visibleScreens, type Access } from '../lib/nav';
+
+const access = (over: Partial<Access> = {}, sector: string | null = 'contracting'): Access => ({
+  companyId: 'c1',
+  company: { legalName: 'Co', tradeName: null, countryCode: 'SA', baseCurrency: 'SAR', sector },
+  isOwner: false,
+  mfaSetupRequired: false,
+  permissions: [
+    'projects.projects.view',
+    'projects.finance.view',
+    'purchases.invoices.view',
+    'accounting.reports.view',
+  ],
+  modules: ['projects', 'sales', 'purchases', 'accounting'],
+  subscription: { status: 'active', writable: true, trialEndsAt: null },
+  ...over,
+});
+
+const titles = (a: Access) => journeyTabs(a).map((t) => t.title);
+
+describe('the road of an activity', () => {
+  it('exists for contracting only', () => {
+    expect(journeyOf('contracting')?.steps).toEqual(['company', 'customer', 'project']);
+    for (const sector of ['retail', 'restaurant', 'toString', null, undefined]) {
+      expect(journeyOf(sector)).toBeNull();
+    }
+  });
+
+  it('has five tabs, and drops what the user may not open', () => {
+    expect(titles(access())).toEqual(['اليوم', 'المشاريع', 'المستخلصات', 'المشتريات', 'الفلوس']);
+    expect(titles(access({ permissions: ['projects.projects.view'] }))).toEqual([
+      'اليوم',
+      'المشاريع',
+    ]);
+    expect(titles(access({ modules: ['accounting'] }))).toEqual(['اليوم', 'الفلوس']);
+    expect(titles(access({ branchOnly: ['projects.finance.view'] }))).not.toContain('المستخلصات');
+  });
+
+  it('leaves the screens of other activities as they were', () => {
+    const ids = (sector: string | null) => visibleScreens(access({}, sector)).map((s) => s.id);
+    expect(ids('contracting')).toEqual(expect.arrayContaining(['claims', 'money']));
+    for (const sector of ['retail', null]) {
+      expect(ids(sector)).not.toContain('claims');
+      expect(ids(sector)).not.toContain('money');
+      expect(titles(access({}, sector))).toEqual([]);
+    }
+  });
+
+  it('marks the tab of the longest matching path', () => {
+    const tabs = journeyTabs(access());
+    expect(activeTab('/projects/claims', tabs)).toBe('/projects/claims');
+    expect(activeTab('/projects/p1', tabs)).toBe('/projects');
+    expect(activeTab('/', tabs)).toBe('/');
+    expect(activeTab('/sections', tabs)).toBeNull();
+  });
+});
+
+describe('first steps', () => {
+  const journey = journeyOf('contracting')!;
+  const facts: SetupFacts = {
+    company: { legalName: 'Co', vatNumber: null },
+    noVat: false,
+    hasCustomer: false,
+    hasContract: false,
+  };
+  const done = (over: Partial<SetupFacts>) =>
+    setupSteps(journey, { ...facts, ...over }).map((s) => s.done);
+
+  it('reads each step from the data', () => {
+    expect(done({})).toEqual([false, false, false]);
+    expect(done({ company: { legalName: 'Co', vatNumber: '3' } })).toEqual([true, false, false]);
+    expect(done({ noVat: true, hasCustomer: true })).toEqual([true, true, false]);
+    expect(done({ noVat: true, hasCustomer: true, hasContract: true })).toEqual([true, true, true]);
+  });
+
+  it('leaves out a step the user can know nothing about', () => {
+    expect(setupSteps(journey, { ...facts, company: null }).map((s) => s.id)).toEqual([
+      'customer',
+      'project',
+    ]);
+  });
+});
+
+describe('percent of work and quantities', () => {
+  const line = { id: 'l', description: 'x', qty: '3', unitPrice: '100', claimedQty: '1' };
+
+  it('gives four decimals, and the whole contract at 100%', () => {
+    expect(qtyAt('50', line)).toBe('1.5');
+    expect(qtyAt('66.6667', line)).toBe('2');
+    expect(qtyAt('100', line)).toBe('3');
+    expect(qtyAt('100', { qty: '7.1234', claimedQty: '0' })).toBe('7.1234');
+    expect(qtyAt('33.3333', { qty: '1', claimedQty: '0' })).toBe('0.3333');
+  });
+
+  it('never goes below what was claimed', () => {
+    expect(claimedPercent(line)).toBe('33.33');
+    for (const percent of ['', '0', '10', '33.33']) expect(qtyAt(percent, line)).toBe('1');
+    expect(claimValue(qtyAt('33.33', line), line, 'SAR')).toBe('0');
+  });
+
+  it('prices a claim as the server does: to date, less what was claimed', () => {
+    const l = { ...line, unitPrice: '33.335', claimedQty: '1' };
+    expect(claimValue('2', l, 'SAR')).toBe('33.33');
+  });
+
+  it('keeps a single amount exact through 100 units', () => {
+    for (const value of ['1', '1234.56', '0.01', '99999999.999', '500000']) {
+      const stored = valueLine(value);
+      expect(isValueLine(stored.qty)).toBe(true);
+      expect(lineValue(stored.qty, stored.unitPrice)).toBe(value);
+    }
+    expect(valueLine('90000')).toEqual({ qty: '100', unitPrice: '900' });
+    expect(isValueLine('100.0000')).toBe(true);
+    expect(isValueLine('10')).toBe(false);
+  });
+
+  it('adds tax on the work and holds retention from it before tax', () => {
+    expect(claimTotals(['90000', '130000'], '15', '10', '', 'SAR')).toEqual({
+      work: '220000.00',
+      tax: '33000.00',
+      retention: '22000.00',
+      advance: '0.00',
+      pays: '231000',
+    });
+    expect(claimTotals(['100'], '0', null, '40', 'SAR').pays).toBe('60');
+  });
+});
+
+describe('what is asked of the user', () => {
+  it('takes one of each kind in turn, five at most', () => {
+    expect(pickInTurn([['a1', 'a2', 'a3', 'a4'], ['b1'], [], ['d1', 'd2']], 5)).toEqual([
+      'a1',
+      'a2',
+      'b1',
+      'd1',
+      'd2',
+    ]);
+    expect(pickInTurn([[], []], 5)).toEqual([]);
+  });
+});
