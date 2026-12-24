@@ -14,6 +14,7 @@ import { loadDecisions, type Decision } from '../home/decisions';
 import { minutesSince, R, type OrderRow as RestaurantOrder } from '../restaurant/data';
 import { orderTitleText } from '../../lib/pos/orders';
 import { qty, type OrderRow, type Requirement } from '../manufacturing/data';
+import type { OrderRow as MaintRow } from '../maintenance/data';
 import type { ProjectRow } from '../projects/data';
 import { ReminderDialog, type Reminder } from '../sales/reminder-dialog';
 import { Loading } from '../ui';
@@ -82,7 +83,7 @@ async function restaurantTasks(access: Access): Promise<Task[]> {
 /** A shop's day, and a restaurant's: what is running out, and a drawer left open. */
 async function retailTasks(access: Access): Promise<Task[]> {
   const kind = journeyOf(access.company.sector)?.kind;
-  if (kind !== 'retail' && kind !== 'restaurant') return [];
+  if (kind !== 'retail' && kind !== 'restaurant' && kind !== 'service') return [];
   const [low, shifts] = await Promise.all([
     access.modules.includes('inventory') && can(access, 'inventory.stock.view')
       ? api<{ sku: string; name?: string }[]>('/v1/inventory/reports/low-stock').catch(() => [])
@@ -121,6 +122,49 @@ async function retailTasks(access: Access): Promise<Task[]> {
     });
   }
   return out;
+}
+
+const HANDOVER_DAYS = 30;
+
+/** A repair shop's day: devices to hand over and charge, then the work still open. */
+async function serviceTasks(access: Access): Promise<Task[]> {
+  if (
+    journeyOf(access.company.sector)?.kind !== 'service' ||
+    !access.modules.includes('maintenance')
+  )
+    return [];
+  const mayBill =
+    access.modules.includes('sales') &&
+    canCompany(access, 'maintenance.orders.manage') &&
+    can(access, 'sales.invoices.create');
+  const [finished, open] = await Promise.all([
+    mayBill
+      ? api<MaintRow[]>('/v1/maintenance/orders?status=done&unbilled=true').catch(() => [])
+      : [],
+    api<MaintRow[]>('/v1/maintenance/orders?status=active').catch(() => []),
+  ]);
+  const task = (o: MaintRow, note: string, action: string): Task => ({
+    key: `mnt-${o.id}`,
+    title: `${o.equipment.name}: ${o.title}`,
+    note,
+    href: `/maintenance/orders/${o.id}`,
+    action,
+  });
+  // An old order, or one with nothing to charge, stops being asked about.
+  const recent = finished.filter(
+    (o) => o.finishedOn && daysBetween(o.finishedOn, today()) <= HANDOVER_DAYS,
+  );
+  return [
+    ...recent.map((o) => ({
+      ...task(o, tr('جاهز للتسليم'), tr('سلّمه وحاسب')),
+      key: `ready-${o.id}`,
+    })),
+    ...open.map((o) =>
+      o.status === 'in_progress'
+        ? task(o, o.overdue ? tr('متأخر') : tr('تحت الإصلاح'), tr('أنهِه'))
+        : task(o, o.overdue ? tr('متأخر') : tr('في الانتظار'), tr('ابدأه')),
+    ),
+  ];
 }
 
 /** A factory's day: orders not finished, and materials the planned ones are short of. */
@@ -173,6 +217,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
     decisions: Decision[];
     work: Task[];
     tables: Task[];
+    ready: Task[];
   } | null>(null);
   const [reminding, setReminding] = useState<Reminder | null>(null);
 
@@ -184,9 +229,17 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
       retailTasks(access).catch(() => [] as Task[]),
       factoryTasks(access).catch(() => [] as Task[]),
       restaurantTasks(access).catch(() => [] as Task[]),
+      serviceTasks(access).catch(() => [] as Task[]),
     ]).then(
-      ([projects, d, shop, factory, tables]) =>
-        !stop && setFound({ projects, decisions: d.items, tables, work: [...shop, ...factory] }),
+      ([projects, d, shop, factory, tables, repairs]) =>
+        !stop &&
+        setFound({
+          projects,
+          decisions: d.items,
+          tables,
+          ready: repairs.filter((r) => r.key.startsWith('ready-')),
+          work: [...repairs.filter((r) => !r.key.startsWith('ready-')), ...shop, ...factory],
+        }),
     );
     return () => {
       stop = true;
@@ -253,7 +306,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
   const others: Task[] = (found?.decisions ?? []).map((d) => ({ ...d }));
   // Tables are their own kind, so a busy room does not hide the rest.
   const rows = pickInTurn(
-    [late, found?.tables ?? [], found?.work ?? [], owing, claims, others],
+    [late, found?.tables ?? [], found?.ready ?? [], found?.work ?? [], owing, claims, others],
     ROWS,
   );
 

@@ -6,7 +6,7 @@ import type { BranchScope } from '../authz/branch-scope.js';
 import { liveInvoices } from '../projects/billed.js';
 import { SalesInvoiceService, type InvoiceLineInput } from '../sales/sales-invoice.service.js';
 import { audit, type Ctx } from './common.js';
-import { lockOrder } from './orders.service.js';
+import { lockOrder, orderCosts } from './orders.service.js';
 
 export interface MaintInvoiceInput {
   date: string;
@@ -24,6 +24,81 @@ export interface MaintInvoiceInput {
 @Injectable()
 export class MaintBillingService {
   constructor(private readonly invoices: SalesInvoiceService) {}
+
+  /**
+   * Finished orders in a period, each with what was billed for it (posted invoices only, less
+   * posted credit notes, before tax) and what it cost: parts, labour and outside work.
+   */
+  async profit(tx: TenantTx, q: { from?: string; to?: string }) {
+    const orders = await tx.maintOrder.findMany({
+      where: {
+        status: 'done',
+        customerId: { not: null },
+        finishedOn: {
+          gte: q.from ? toDate(q.from) : undefined,
+          lte: q.to ? toDate(q.to) : undefined,
+        },
+      },
+      select: {
+        id: true,
+        title: true,
+        invoiceId: true,
+        labourCost: true,
+        externalCost: true,
+        issues: { select: { cost: true, returnedCost: true } },
+        equipment: { select: { name: true } },
+      },
+      orderBy: [{ finishedOn: 'desc' }, { id: 'desc' }],
+    });
+    const ids = orders.flatMap((o) => o.invoiceId ?? []);
+    const live = await liveInvoices(tx, ids);
+    // The invoice of an order, and the debit notes that add to it.
+    const invoices = await tx.salesInvoice.findMany({
+      where: {
+        status: 'posted',
+        OR: [{ id: { in: [...live] } }, { correctsInvoiceId: { in: [...live] } }],
+      },
+      select: { id: true, netTotal: true, correctsInvoiceId: true },
+    });
+    const notes = await tx.salesCreditNote.findMany({
+      where: { invoiceId: { in: invoices.map((i) => i.id) }, status: 'posted' },
+      select: { invoiceId: true, netTotal: true },
+    });
+    const credited = new Map<string, string>();
+    for (const n of notes) {
+      credited.set(n.invoiceId, add(credited.get(n.invoiceId) ?? '0', n.netTotal.toFixed()));
+    }
+    const posted = new Set(invoices.map((i) => i.id));
+    const net = new Map<string, string>();
+    for (const i of invoices) {
+      const own = i.correctsInvoiceId ?? i.id;
+      // A debit note counts only beside its posted invoice.
+      if (!posted.has(own)) continue;
+      const left = sub(i.netTotal.toFixed(), credited.get(i.id) ?? '0');
+      net.set(own, add(net.get(own) ?? '0', left));
+    }
+    const rows = orders.map((o) => {
+      const revenue = o.invoiceId ? (net.get(o.invoiceId) ?? null) : null;
+      const cost = orderCosts(o).total;
+      return {
+        id: o.id,
+        title: o.title,
+        device: o.equipment.name,
+        revenue,
+        cost,
+        profit: revenue === null ? null : sub(revenue, cost),
+      };
+    });
+    const billed = rows.filter((r) => r.revenue !== null);
+    const revenue = add('0', ...billed.map((r) => r.revenue!));
+    const cost = add('0', ...billed.map((r) => r.cost));
+    return {
+      // The totals are of every order; the list shows the latest.
+      rows: rows.slice(0, 20),
+      totals: { revenue, cost, profit: sub(revenue, cost) },
+      notBilled: rows.length - billed.length,
+    };
+  }
 
   async bill(
     tx: TenantTx,

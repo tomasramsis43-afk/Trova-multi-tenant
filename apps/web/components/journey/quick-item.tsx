@@ -47,11 +47,17 @@ export async function nextSku(skip: number, prefix = 'I'): Promise<string> {
   return `${prefix}-${String(last + 1 + skip).padStart(4, '0')}`;
 }
 
-async function create(name: string, price: string, barcode: string, taxId: string) {
+export async function createItem(
+  name: string,
+  price: string,
+  barcode: string,
+  taxId: string,
+  prefix = 'I',
+): Promise<string> {
   for (let skip = 0; ; skip++) {
-    const sku = await nextSku(skip);
+    const sku = await nextSku(skip, prefix);
     try {
-      await api('/v1/inventory/items', {
+      const made = await api<{ id: string }>('/v1/inventory/items', {
         method: 'POST',
         body: {
           sku,
@@ -63,7 +69,7 @@ async function create(name: string, price: string, barcode: string, taxId: strin
           ...(barcode ? { barcode } : {}),
         },
       });
-      return;
+      return made.id;
     } catch (err) {
       // Someone else took the number meanwhile.
       if (!(err instanceof ApiError) || err.code !== 'SKU_TAKEN' || skip >= 4) throw err;
@@ -86,7 +92,7 @@ export function QuickItem({ registered, onClose }: { registered: boolean; onClos
     void run(async () => {
       const tax = saleTax(await api<TaxCode[]>('/v1/sales/tax-codes'), registered);
       if (!tax) throw new ApiError(400, 'TAX_CODE_NOT_FOUND', {});
-      await create(name.trim(), value, barcode.trim(), tax);
+      await createItem(name.trim(), value, barcode.trim(), tax);
       setName('');
       setPrice('');
       setBarcode('');

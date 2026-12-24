@@ -97,6 +97,8 @@ describe('first steps', () => {
     hasStock: null,
     hasMenu: null,
     hasTables: null,
+    hasOrder: null,
+    hasPart: null,
   };
   const done = (over: Partial<SetupFacts>) =>
     setupSteps(journey, { ...facts, ...over }).map((s) => s.done);
@@ -150,6 +152,8 @@ describe('a shop', () => {
       hasStock: null,
       hasMenu: null,
       hasTables: null,
+      hasOrder: null,
+      hasPart: null,
     };
     expect(setupSteps(journeyOf('grocery')!, facts)).toEqual([
       { id: 'company', done: true },
@@ -198,6 +202,8 @@ describe('a factory', () => {
       hasStock: false,
       hasMenu: null,
       hasTables: null,
+      hasOrder: null,
+      hasPart: null,
     };
     expect(setupSteps(journeyOf('factory')!, facts)).toEqual([
       { id: 'company', done: true },

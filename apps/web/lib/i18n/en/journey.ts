@@ -240,4 +240,32 @@ export const journey: Dictionary = {
     '“{name}” is kept in stock: add it without a recipe.',
   '«{name}» كان مسجلًا: حدّثنا سعره. قسمه من المنيو ومقاديره من الوصفات.':
     '“{name}” was already there: we updated its price. Change its section on the menu and its recipe under recipes.',
+  'أضف القطعة': 'Add the part',
+  'أوامر منتهية لم تُحاسَب: {n}، ولا تدخل في المجموع.':
+    'Finished orders not billed yet: {n}; they are not in the total.',
+  'استلم أول جهاز': 'Take in the first device',
+  'استلم جهاز': 'Take in a device',
+  استلمته: 'Received',
+  'اسم القطعة': 'Part name',
+  'اطلب ممن يدير العملاء إضافة العميل أولًا.':
+    'Ask whoever manages customers to add the customer first.',
+  الأجهزة: 'Devices',
+  'الرقم التسلسلي (اختياري)': 'Serial number (optional)',
+  العطل: 'Fault',
+  'العميل والجهاز والعطل': 'Customer, device and fault',
+  'بعد قطع الغيار والأجور المسجلة على الأمر':
+    'After spare parts and the costs recorded on the order',
+  'بيانات المركز': 'Your center’s details',
+  'تحت الإصلاح': 'Being repaired',
+  'تسليم وفاتورة': 'Hand over and invoice',
+  'جاهز للتسليم': 'Ready to hand over',
+  'سعرها ورصيدك منها': 'Price and how many you have',
+  'سلّمه وحاسب': 'Hand over and charge',
+  'صُرف {cost}': 'Spent {cost}',
+  'في الانتظار': 'Waiting',
+  'لا توجد أوامر منتهية في هذه الفترة': 'No finished orders in this period',
+  'لم يُحاسَب': 'Not billed',
+  'مثل: غسالة سامسونج 8 كيلو': 'e.g. Samsung 8 kg washing machine',
+  'مكسب كل أمر صيانة': 'Profit of each repair order',
+  'موعد التسليم (اختياري)': 'Due date (optional)',
 };

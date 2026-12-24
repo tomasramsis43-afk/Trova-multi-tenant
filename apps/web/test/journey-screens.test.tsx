@@ -1012,3 +1012,112 @@ describe('a restaurant', () => {
     expect(within(box).queryByRole('button', { name: 'ابدأ' })).toBeNull();
   });
 });
+
+describe('a repair shop', () => {
+  beforeEach(() => {
+    access.company = company('field_service');
+    access.modules = ['maintenance', 'sales', 'accounting', 'inventory', 'purchases'];
+    access.permissions = [
+      ...ALL,
+      'maintenance.orders.view',
+      'maintenance.orders.manage',
+      'maintenance.equipment.view',
+      'maintenance.equipment.manage',
+      'maintenance.costs.view',
+      'maintenance.settings.manage',
+      'inventory.items.view',
+      'inventory.stock.view',
+    ];
+    replies['GET /v1/maintenance/orders'] = ok([]);
+    replies['GET /v1/maintenance/settings'] = ok({ saved: true });
+    replies['GET /v1/maintenance/options'] = ok({
+      equipment: [],
+      people: [],
+      branches: [{ id: 'b1', name: 'الرئيسي' }],
+      warehouses: [],
+      canUseParts: false,
+      categories: [],
+      customers: [{ id: 'c1', nameAr: 'خالد' }],
+    });
+    replies['GET /v1/inventory/stock'] = ok([]);
+  });
+
+  it('has its five tabs', async () => {
+    mount(<TabBar />);
+    const tabs = await screen.findByRole('navigation', { name: 'الأقسام الأساسية' });
+    expect(
+      within(tabs)
+        .getAllByRole('link')
+        .map((a) => a.getAttribute('href')),
+    ).toEqual(['/', '/maintenance', '/maintenance/equipment', '/inventory/items', '/money']);
+  });
+
+  it('takes a device in: the record of it, then the order', async () => {
+    replies['POST /v1/maintenance/equipment'] = ok({ id: 'e1' }, 201);
+    replies['POST /v1/maintenance/orders'] = ok({ id: 'o1' }, 201);
+    mount(<HomePage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'استلم جهاز' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(await within(dialog).findByLabelText('العميل'), { target: { value: 'c1' } });
+    fireEvent.change(within(dialog).getByLabelText('الجهاز'), { target: { value: 'غسالة' } });
+    fireEvent.change(within(dialog).getByLabelText('العطل'), { target: { value: 'لا تعصر' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'استلمته' }));
+    await waitFor(() => expect(nav.router.push).toHaveBeenCalledWith('/maintenance/orders/o1'));
+    expect(sent('POST', '/v1/maintenance/equipment')[0]!.body).toEqual({
+      name: 'غسالة',
+      branchId: 'b1',
+      customerId: 'c1',
+    });
+    expect(sent('POST', '/v1/maintenance/orders')[0]!.body).toEqual({
+      equipmentId: 'e1',
+      title: 'لا تعصر',
+      urgent: false,
+    });
+  });
+
+  it('lists what is ready to hand over before the work still open', async () => {
+    const order = (id: string, status: string) => ({
+      id,
+      status,
+      title: `عطل ${id}`,
+      equipment: { id: 'e', code: 'EQ-0001', name: 'ثلاجة' },
+      overdue: false,
+      finishedOn: status === 'done' ? new Date().toISOString().slice(0, 10) : null,
+    });
+    const base = replies['GET /v1/maintenance/orders']!;
+    const inner = globalThis.fetch;
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+      if (url.includes('/v1/maintenance/orders?')) {
+        const rows = url.includes('unbilled=true')
+          ? [order('done1', 'done')]
+          : url.includes('status=active')
+            ? [order('open1', 'open')]
+            : [];
+        return Promise.resolve(new Response(JSON.stringify(rows), { status: base.status }));
+      }
+      return inner(url, init);
+    });
+    mount(<HomePage />);
+    const give = await screen.findByRole('link', { name: /سلّمه وحاسب/ });
+    expect(give.getAttribute('href')).toBe('/maintenance/orders/done1');
+    expect(screen.getByRole('link', { name: /ابدأه/ }).getAttribute('href')).toBe(
+      '/maintenance/orders/open1',
+    );
+  });
+
+  it('says what each repair order earned', async () => {
+    replies['GET /v1/maintenance/profit'] = ok({
+      rows: [
+        { id: 'o1', title: 'لا تعصر', device: 'غسالة', revenue: '100', cost: '25', profit: '75' },
+        { id: 'o2', title: 'تسريب', device: 'ثلاجة', revenue: null, cost: '10', profit: null },
+      ],
+      totals: { revenue: '100', cost: '25', profit: '75' },
+      notBilled: 1,
+    });
+    mount(<MoneyPage />);
+    const link = await screen.findByRole('link', { name: 'غسالة: لا تعصر' });
+    expect(link.getAttribute('href')).toBe('/maintenance/orders/o1');
+    expect(screen.getByText('لم يُحاسَب')).toBeTruthy();
+    expect(screen.getByText(/أوامر منتهية لم تُحاسَب: 1/)).toBeTruthy();
+  });
+});

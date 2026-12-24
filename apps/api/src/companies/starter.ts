@@ -1,9 +1,10 @@
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
 import { toDate } from '../accounting/dates.js';
 import { createChart, createFiscalYear, lockSetup } from '../accounting/setup.js';
 import { templateAccount } from '../accounting/template-accounts.js';
 import { writeAudit } from '../common/audit.js';
+import { MaintSettingsService } from '../maintenance/settings.service.js';
 import { MfgSettingsService } from '../manufacturing/settings.service.js';
 import { today } from '../projects/projects.service.js';
 
@@ -16,7 +17,8 @@ export type StarterKey =
   | 'warehouse'
   | 'service_item'
   | 'cash_customer'
-  | 'mfg_accounts';
+  | 'mfg_accounts'
+  | 'maint_account';
 
 export interface StarterResult {
   created: StarterKey[];
@@ -48,7 +50,12 @@ export async function ensureStarter(
   {
     mayAddCustomer = true,
     maySetUpProduction = true,
-  }: { mayAddCustomer?: boolean; maySetUpProduction?: boolean } = {},
+    maySetUpMaintenance = true,
+  }: {
+    mayAddCustomer?: boolean;
+    maySetUpProduction?: boolean;
+    maySetUpMaintenance?: boolean;
+  } = {},
 ): Promise<StarterResult> {
   await lockSetup(tx, tenantId);
   const created: StarterKey[] = [];
@@ -231,6 +238,25 @@ export async function ensureStarter(
         missing.push('mfg_accounts');
       }
     } else missing.push('mfg_accounts');
+  }
+
+  // What spare parts are expensed to: without it no part can be issued to an order.
+  if (
+    modules.has('maintenance') &&
+    modules.has('inventory') &&
+    modules.has('accounting') &&
+    !(await tx.maintSettings.count({ where: { tenantId } }))
+  ) {
+    if (maySetUpMaintenance && (await tx.account.count())) {
+      try {
+        await new MaintSettingsService().createSuggested(tx, { tenantId, userId });
+        created.push('maint_account');
+      } catch (err) {
+        // A company with its own chart may lack the group to put it under.
+        if (!(err instanceof ConflictException || err instanceof BadRequestException)) throw err;
+        missing.push('maint_account');
+      }
+    } else missing.push('maint_account');
   }
 
   if (created.length) {

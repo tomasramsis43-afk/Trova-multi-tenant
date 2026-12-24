@@ -333,6 +333,7 @@ const ALL = [
   'service_item',
   'cash_customer',
   'mfg_accounts',
+  'maint_account',
 ];
 
 describe('the starter', () => {
@@ -381,6 +382,20 @@ describe('the starter', () => {
     expect(settings.wipAccountId).toBeTruthy();
     expect(settings.absorbedAccountId).toBeTruthy();
     expect(settings.varianceAccountId).toBeTruthy();
+    const again = (await send(s, 'post', '/v1/company/starter').expect(200)).body;
+    expect(again).toEqual({ created: [], missing: [] });
+  });
+
+  it('makes the spare parts account, so that a repair shop can issue a part', async () => {
+    const s = await newCompany('starter-repair@example.com', {
+      countryCode: 'SA',
+      sector: 'field_service',
+      modules: ['accounting', 'inventory', 'sales', 'maintenance'],
+      starter: true,
+    });
+    const settings = (await get(s, '/v1/maintenance/settings').expect(200)).body;
+    expect(settings).toMatchObject({ saved: true });
+    expect(settings.partsAccountId).toBeTruthy();
     const again = (await send(s, 'post', '/v1/company/starter').expect(200)).body;
     expect(again).toEqual({ created: [], missing: [] });
   });
@@ -440,6 +455,7 @@ describe('the starter', () => {
         'service_item',
         'cash_customer',
         'mfg_accounts',
+        'maint_account',
       ],
       missing: [],
     });

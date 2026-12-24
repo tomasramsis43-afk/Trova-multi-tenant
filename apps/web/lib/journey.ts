@@ -22,11 +22,13 @@ export type SetupStepId =
   | 'recipe'
   | 'materials'
   | 'menu'
-  | 'tables';
+  | 'tables'
+  | 'device'
+  | 'parts';
 
 export interface SectorJourney {
   /** What the business is about: decides the job, the tasks of the day and the profit screen. */
-  kind: 'projects' | 'retail' | 'factory' | 'restaurant';
+  kind: 'projects' | 'retail' | 'factory' | 'restaurant' | 'service';
   tabs: readonly JourneyTab[];
   steps: readonly SetupStepId[];
 }
@@ -99,6 +101,24 @@ const RESTAURANT: SectorJourney = {
   steps: ['company', 'menu', 'tables'],
 };
 
+/** Repair and service shops: take a device in, repair it, hand it over with an invoice. */
+const SERVICE: SectorJourney = {
+  kind: 'service',
+  tabs: [
+    { screen: 'home', title: 'اليوم', href: '/', icon: 'home' },
+    { screen: 'maintenance-orders', title: 'الأوامر', href: '/maintenance', icon: 'board' },
+    {
+      screen: 'maintenance-equipment',
+      title: 'الأجهزة',
+      href: '/maintenance/equipment',
+      icon: 'wrench',
+    },
+    { screen: 'items', title: 'قطع الغيار', href: '/inventory/items', icon: 'inventory' },
+    { screen: 'money', title: 'الفلوس', href: '/money', icon: 'wallet' },
+  ],
+  steps: ['company', 'device', 'parts'],
+};
+
 const JOURNEYS: Readonly<Record<string, SectorJourney>> = {
   grocery: RETAIL,
   clothing: RETAIL,
@@ -111,6 +131,7 @@ const JOURNEYS: Readonly<Record<string, SectorJourney>> = {
   cafe: RESTAURANT,
   factory: FACTORY,
   workshop: FACTORY,
+  field_service: SERVICE,
   contracting: {
     kind: 'projects',
     tabs: [
@@ -159,6 +180,9 @@ export interface SetupFacts {
   /** Restaurant: something on the menu, and a table to sit at. */
   hasMenu: boolean | null;
   hasTables: boolean | null;
+  /** Repairs: a device taken in, and spare parts on the shelf. */
+  hasOrder: boolean | null;
+  hasPart: boolean | null;
 }
 
 export interface SetupStep {
@@ -179,6 +203,8 @@ export function setupSteps(journey: SectorJourney, facts: SetupFacts): SetupStep
     materials: facts.hasStock,
     menu: facts.hasMenu,
     tables: facts.hasTables,
+    device: facts.hasOrder,
+    parts: facts.hasPart,
   };
   return journey.steps.flatMap((id) => (done[id] === null ? [] : [{ id, done: done[id]! }]));
 }

@@ -912,4 +912,71 @@ describe("customers' equipment", () => {
     expect(Number(order.partsCost)).toBe(0);
     await books.matches();
   });
+
+  it('lists finished orders still to be billed and works out what each one earned', async () => {
+    const c = await company();
+    const books = await c.books();
+    const work = await books.item('WORK', { isStocked: false });
+    const customer = (
+      await send(c.s, 'post', '/v1/sales/customers', {
+        code: 'C1',
+        nameAr: 'عميل',
+        nameEn: 'Client',
+      }).expect(201)
+    ).body.id as string;
+    const tax = (
+      await send(c.s, 'post', '/v1/sales/tax-codes', {
+        code: 'S15',
+        nameAr: 'أساسية',
+        nameEn: 'Standard',
+        rate: '15',
+        category: 'S',
+      }).expect(201)
+    ).body.id as string;
+    const theirs = await c.equipment({ customerId: customer });
+    const own = await c.report({});
+    const billed = await c.report({}, theirs);
+    const waiting = await c.report({}, theirs);
+    await c.act(own, 'finish', { date: TODAY }).expect(200);
+    await c.act(billed, 'finish', { date: TODAY, externalCost: '25' }).expect(200);
+    await c.act(waiting, 'finish', { date: TODAY, labourCost: '10' }).expect(200);
+    const unbilled = async () =>
+      ((await c.orders('?status=done&unbilled=true')) as { id: string }[]).map((o) => o.id);
+    const made = await c.act(billed, 'invoice', {
+      date: TODAY,
+      warehouseId: books.warehouse,
+      itemId: work,
+      taxCodeId: tax,
+      charges: [{ description: 'أجور', amount: '100' }],
+    });
+    expect(made.status).toBe(201);
+    // The company's own equipment is never billed; a draft already covers its order.
+    expect(await unbilled()).toEqual([waiting]);
+    const profit = async () => (await get(c.s, '/v1/maintenance/profit').expect(200)).body;
+    // A draft is not income yet.
+    expect((await profit()).notBilled).toBe(2);
+    await send(c.s, 'post', `/v1/sales/invoices/${made.body.id}/post`).expect(200);
+    const report = await profit();
+    expect(report.notBilled).toBe(1);
+    expect(Number(report.totals.revenue)).toBe(100);
+    expect(Number(report.totals.cost)).toBe(25);
+    expect(Number(report.totals.profit)).toBe(75);
+    const row = report.rows.find((r: { id: string }) => r.id === billed);
+    expect(Number(row.profit)).toBe(75);
+    // A debit note adds to what the order earned.
+    const note = await send(c.s, 'post', '/v1/sales/invoices', {
+      customerId: customer,
+      warehouseId: books.warehouse,
+      date: TODAY,
+      lines: [{ itemId: work, taxCodeId: tax, qty: '1', unitPrice: '20' }],
+      correction: { invoiceId: made.body.id, reason: 'فرق سعر' },
+    }).expect(201);
+    await send(c.s, 'post', `/v1/sales/invoices/${note.body.id}/post`).expect(200);
+    expect(Number((await profit()).totals.profit)).toBe(95);
+    // Costs are not for whoever may not see them.
+    const clerk = await member(c.o, `clerk${billed.slice(-6)}@maint.example.com`, [
+      'maintenance.orders.view',
+    ]);
+    await get(clerk, '/v1/maintenance/profit').expect(403);
+  });
 });

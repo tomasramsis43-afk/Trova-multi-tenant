@@ -17,6 +17,7 @@ import { PHONE, useMedia } from '../home/use-media';
 import { Alert, Loading } from '../ui';
 import { EInvoicingLine } from './einvoicing-line';
 import { QuickOrder } from './quick-order';
+import { mayReceive, QuickReceive } from './quick-receive';
 import { SetupChecklist } from './setup-checklist';
 import { Tasks } from './tasks';
 import { TwoStepLine } from './two-step-line';
@@ -36,6 +37,7 @@ export function JourneyHome({ reports }: { reports: boolean }) {
   const [cash, setCash] = useState<Cash | null>(null);
   const [editing, setEditing] = useState(false);
   const [producing, setProducing] = useState(false);
+  const [receiving, setReceiving] = useState(false);
   const factory = journeyOf(access.company.sector)?.kind === 'factory';
 
   const load = useCallback(async () => {
@@ -72,8 +74,9 @@ export function JourneyHome({ reports }: { reports: boolean }) {
             <span className="t-num">{money(summary.cash)}</span>{' '}
             {currencyLabel(access.company.baseCurrency)}
           </strong>
-          {['retail', 'restaurant'].includes(journeyOf(access.company.sector)?.kind ?? '') &&
-          summary.salesCountToday !== undefined ? (
+          {['retail', 'restaurant', 'service'].includes(
+            journeyOf(access.company.sector)?.kind ?? '',
+          ) && summary.salesCountToday !== undefined ? (
             <p>
               {tr('بعت اليوم بـ {amount} قبل الضريبة في {n} فاتورة', {
                 amount: money(summary.salesToday),
@@ -110,7 +113,15 @@ export function JourneyHome({ reports }: { reports: boolean }) {
           {tr('خد طلب جديد')}
         </Link>
       ) : null}
+      {journeyOf(access.company.sector)?.kind === 'service' &&
+      access.subscription.writable &&
+      mayReceive(access) ? (
+        <button type="button" className="t-btn t-btn-primary" onClick={() => setReceiving(true)}>
+          {tr('استلم جهاز')}
+        </button>
+      ) : null}
       <Tasks timeline={timeline} />
+      {receiving ? <QuickReceive onClose={() => setReceiving(false)} /> : null}
       {producing ? <QuickOrder onClose={() => setProducing(false)} /> : null}
       {timeline && head?.kind !== 'empty' ? (
         phone ? (

@@ -14,6 +14,8 @@ import { Dialog } from '../ui';
 import { QuickCustomer } from './quick-customer';
 import { QuickDish } from './quick-dish';
 import { QuickItem, saleTax, type TaxCode } from './quick-item';
+import { QuickPart } from './quick-part';
+import { mayReceive, QuickReceive } from './quick-receive';
 import { QuickProduct } from './quick-product';
 import { QuickStock } from './quick-stock';
 import { QuickTables } from './quick-tables';
@@ -31,6 +33,8 @@ const STEPS: Record<SetupStepId, { title: string; hint: string }> = {
   materials: { title: 'رصيد الخامات', hint: 'اللي في المخزن دلوقتي' },
   menu: { title: 'المنيو', hint: 'أكلاتك وأسعارها' },
   tables: { title: 'الطاولات', hint: 'عددها في الصالة' },
+  device: { title: 'استلم أول جهاز', hint: 'العميل والجهاز والعطل' },
+  parts: { title: 'قطع الغيار', hint: 'سعرها ورصيدك منها' },
 };
 
 /** What a line of business calls its own details. */
@@ -39,6 +43,7 @@ const COMPANY_TITLE: Record<string, string> = {
   workshop: 'بيانات الورشة',
   restaurant: 'بيانات المطعم',
   cafe: 'بيانات المقهى',
+  field_service: 'بيانات المركز',
 };
 const SHOP_TITLE = 'بيانات المحل';
 
@@ -58,7 +63,16 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
   const { access } = useSession();
   const [later, setLater] = useState(() => readFlag('setup-later', access.companyId));
   const [adding, setAdding] = useState<
-    'customer' | 'project' | 'items' | 'recipe' | 'materials' | 'menu' | 'tables' | null
+    | 'customer'
+    | 'project'
+    | 'items'
+    | 'recipe'
+    | 'materials'
+    | 'menu'
+    | 'tables'
+    | 'device'
+    | 'parts'
+    | null
   >(null);
   const tax = useAction();
   const next = setup.steps.find((s) => !s.done);
@@ -106,6 +120,17 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
         can(access, 'sales.invoices.view') &&
         canCompany(access, 'restaurant.settings.manage') &&
         canCompany(access, 'inventory.items.manage')
+        ? button(() => setAdding(id))
+        : null;
+    }
+    if (id === 'device') {
+      return mayReceive(access) ? button(() => setAdding(id)) : null;
+    }
+    if (id === 'parts') {
+      return setup.companyKnown &&
+        canCompany(access, 'inventory.items.manage') &&
+        canCompany(access, 'inventory.adjustments.create') &&
+        canCompany(access, 'inventory.adjustments.post')
         ? button(() => setAdding(id))
         : null;
     }
@@ -251,6 +276,25 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
           footer={null}
         >
           <QuickDish
+            registered={setup.registered}
+            onClose={() => {
+              setAdding(null);
+              onChange();
+            }}
+          />
+        </Dialog>
+      ) : null}
+      {adding === 'device' ? <QuickReceive onClose={() => setAdding(null)} /> : null}
+      {adding === 'parts' ? (
+        <Dialog
+          title={tr('قطع الغيار')}
+          onClose={() => {
+            setAdding(null);
+            onChange();
+          }}
+          footer={null}
+        >
+          <QuickPart
             registered={setup.registered}
             onClose={() => {
               setAdding(null);

@@ -64,6 +64,8 @@ export interface ListQuery {
   equipmentId?: string;
   kind?: 'corrective' | 'preventive';
   mine: boolean;
+  /** Finished for a customer and not on an invoice yet. */
+  unbilled?: boolean;
   q?: string;
   limit: number;
 }
@@ -158,6 +160,7 @@ export class OrdersService {
     const where: Prisma.MaintOrderWhereInput = {
       equipmentId: q.equipmentId,
       kind: q.kind,
+      ...(q.unbilled ? { id: { in: await this.unbilledIds(tx) } } : {}),
       AND: [
         visibleTo(viewer),
         q.mine ? { assigneeId: viewer.userId } : {},
@@ -211,6 +214,18 @@ export class OrdersService {
     );
     const now = toDate(await today(tx, ctx.tenantId));
     return rows.map((r) => row(r, viewer, now, person(r.assigneeId)));
+  }
+
+  private async unbilledIds(tx: TenantTx): Promise<string[]> {
+    const done = await tx.maintOrder.findMany({
+      where: { status: 'done', customerId: { not: null } },
+      select: { id: true, invoiceId: true },
+    });
+    const live = await liveInvoices(
+      tx,
+      done.map((o) => o.invoiceId),
+    );
+    return done.filter((o) => !o.invoiceId || !live.has(o.invoiceId)).map((o) => o.id);
   }
 
   async get(tx: TenantTx, ctx: Ctx, viewer: Viewer, id: string) {

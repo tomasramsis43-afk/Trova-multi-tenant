@@ -5,11 +5,16 @@ import { api } from '../../lib/api';
 import { tr } from '../../lib/i18n';
 import { today } from '../../lib/ledger';
 import { MAINTENANCE_ERRORS } from '../../lib/messages/maintenance';
+import { journeyOf } from '../../lib/journey';
+import { can } from '../../lib/nav';
+import { saleTax, type TaxCode } from '../journey/quick-item';
 import { isExactAmount } from '../sales/amounts';
 import { latin } from '../inventory/common';
 import { DialogButtons, grid, Pending, useLoad } from '../purchases/common';
 import { Dialog, Field, SelectField } from '../ui';
 import { FailureAlert, MNT, useMntAccess, useMntSave, type Order } from './data';
+
+type ServiceItem = Named & { isStocked: boolean; sku?: string };
 
 interface Named {
   id: string;
@@ -31,15 +36,34 @@ export function InvoiceDialog({
   const currency = access.company.baseCurrency;
   const refs = useLoad(
     async () => {
-      const [warehouses, items, taxes] = await Promise.all([
+      const [warehouses, listed, works, taxes, company] = await Promise.all([
         api<Named[]>('/v1/inventory/warehouses'),
-        api<(Named & { isStocked: boolean })[]>('/v1/inventory/items?limit=200'),
-        api<Named[]>('/v1/sales/tax-codes'),
+        api<ServiceItem[]>('/v1/inventory/items?limit=200'),
+        // The list stops at 200 and parts sort before it: ask for the starter's item by name.
+        api<ServiceItem[]>('/v1/inventory/items?q=SVC-WORKS&limit=1'),
+        api<(TaxCode & Named)[]>('/v1/sales/tax-codes'),
+        can(access, 'company.settings.view')
+          ? api<{ vatNumber: string | null }>('/v1/company').catch(() => null)
+          : null,
       ]);
+      const items = [...listed, ...works.filter((w) => !listed.some((i) => i.id === w.id))];
+      const services = items.filter((i) => i.isActive && !i.isStocked);
+      const live = warehouses.filter((w) => w.isActive);
+      // Only a repair shop's: others may sell under several codes, so they choose.
+      const shop = journeyOf(access.company.sector)?.kind === 'service';
       return {
-        warehouses: warehouses.filter((w) => w.isActive),
-        services: items.filter((i) => i.isActive && !i.isStocked),
+        warehouses: live,
+        services,
         taxes: taxes.filter((t) => t.isActive),
+        // Picked for the person when there is no real choice; they can still change it.
+        picks: {
+          warehouse: shop && live.length === 1 ? live[0]!.id : '',
+          service: shop
+            ? (services.find((s) => s.sku === 'SVC-WORKS')?.id ??
+              (services.length === 1 ? services[0]!.id : ''))
+            : '',
+          tax: shop && company ? (saleTax(taxes, Boolean(company.vatNumber)) ?? '') : '',
+        },
       };
     },
     '',
@@ -52,9 +76,12 @@ export function InvoiceDialog({
     }
   }
   const [date, setDate] = useState(today());
-  const [warehouseId, setWarehouse] = useState('');
-  const [itemId, setItem] = useState('');
-  const [taxCodeId, setTax] = useState('');
+  const [pickedWarehouse, setWarehouse] = useState<string | null>(null);
+  const [pickedItem, setItem] = useState<string | null>(null);
+  const [pickedTax, setTax] = useState<string | null>(null);
+  const warehouseId = pickedWarehouse ?? refs.data?.picks.warehouse ?? '';
+  const itemId = pickedItem ?? refs.data?.picks.service ?? '';
+  const taxCodeId = pickedTax ?? refs.data?.picks.tax ?? '';
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [labour, setLabour] = useState('');
   const { busy, failure, save } = useMntSave();

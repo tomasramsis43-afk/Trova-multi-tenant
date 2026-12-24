@@ -89,9 +89,11 @@ const ListQuery = z.strictObject({
   equipmentId: uuid.optional(),
   kind: z.enum(['corrective', 'preventive']).optional(),
   mine: z.enum(['true', 'false']).default('false'),
+  unbilled: z.enum(['true', 'false']).default('false'),
   q: text(100).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(100),
 });
+const ProfitQuery = z.strictObject({ from: DateOnly.optional(), to: DateOnly.optional() });
 const ItemsQuery = z.strictObject({ warehouseId: uuid, q: text(100).optional() });
 const IssueBody = z.strictObject({
   warehouseId: uuid,
@@ -178,8 +180,31 @@ export class MaintOrdersController {
   @Get('orders')
   list(@Req() req: AuthzRequest, @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>) {
     return this.inTenant(req, (tx) =>
-      this.orders.list(tx, ctxOf(req), viewerOf(req), { ...q, mine: q.mine === 'true' }),
+      this.orders.list(tx, ctxOf(req), viewerOf(req), {
+        ...q,
+        mine: q.mine === 'true',
+        unbilled: q.unbilled === 'true',
+      }),
     );
+  }
+
+  /** What each finished order earned: its invoice less the parts and costs recorded on it. */
+  @Get('profit')
+  @RequirePermission('maintenance.costs.view')
+  profit(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(ProfitQuery)) q: z.infer<typeof ProfitQuery>,
+  ) {
+    needAny(req, 'maintenance.orders.view', 'maintenance.orders.manage');
+    const permission = 'sales.invoices.view';
+    if (!req.access!.modules.has('sales')) {
+      throw new ForbiddenException({ code: 'MODULE_DISABLED', module: 'sales' });
+    }
+    // Maintenance is company-wide, so a branch's right to invoices is not enough.
+    if (scopeFor(req.grants!, permission).kind !== 'company') {
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', permission });
+    }
+    return this.inTenant(req, (tx) => this.billing.profit(tx, q));
   }
 
   @Get('orders/:id')
