@@ -15,18 +15,18 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { z } from 'zod';
-import type { TenantTx } from '@trova/db';
+import type { Prisma, TenantTx } from '@trova/db';
 import { AuthService } from '../auth/auth.service.js';
 import { PasswordService } from '../auth/password.service.js';
 import { SessionGuard } from '../auth/session.guard.js';
 import { staffEmail } from '../auth/staff.js';
-import { AuthzService } from '../authz/authz.service.js';
 import {
   PermissionGuard,
   RequirePermission,
   type AuthzRequest,
 } from '../authz/permission.guard.js';
-import { OWNER_ROLE, PERMISSION_KEYS } from '../authz/permissions.js';
+import { OWNER_ROLE } from '../authz/permissions.js';
+import { writeAudit } from '../common/audit.js';
 import { RateLimiter } from '../common/rate-limiter.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
@@ -55,9 +55,12 @@ const CreateBody = z.discriminatedUnion('scopeType', [
 ]);
 const ResetBody = z.strictObject({ password: Password, resetMfa: z.boolean().default(false) });
 
+const HOUR = 60 * 60 * 1000;
+
 /**
- * Employee accounts without an email (company code + username). Managers create them with a
- * temporary password, reset it, and switch them off and on again.
+ * Employee accounts without an email (company code + username). Only the company owner creates
+ * them, sets their passwords and switches them back on: whoever knows an account's password can
+ * act as it, including approving what it may approve.
  */
 @Controller()
 @UseGuards(SessionGuard, PermissionGuard)
@@ -89,8 +92,9 @@ export class StaffAccountsController {
     @Req() req: AuthzRequest,
     @Body(new ZodPipe(CreateBody)) body: z.infer<typeof CreateBody>,
   ): Promise<{ id: string; code: string; username: string }> {
+    this.ownerOnly(req);
     const tenantId = req.auth!.tenantId!;
-    this.limiter.hit(`staff-create:${tenantId}`, 50, 60 * 60 * 1000);
+    this.limiter.hit(`staff-create:${tenantId}`, 50, HOUR);
     const passwordHash = await this.passwords.hash(body.password);
     const scope =
       body.scopeType === 'branch'
@@ -100,33 +104,16 @@ export class StaffAccountsController {
       return await this.inTenant(req, async (tx) => {
         const role = await tx.role.findUnique({
           where: { id: body.roleId },
-          select: { key: true, permissions: { select: { permissionKey: true } } },
+          select: { key: true },
         });
         if (!role) throw new BadRequestException({ code: 'ROLE_NOT_FOUND' });
         if (role.key === OWNER_ROLE) throw new BadRequestException({ code: 'OWNER_NEEDS_EMAIL' });
-        this.checkHeld(
-          req,
-          role.permissions.map((p) => p.permissionKey),
-        );
         if (body.scopeType === 'branch') {
           const branch = await tx.branch.count({ where: { id: body.scopeId } });
           if (!branch) throw new BadRequestException({ code: 'BRANCH_NOT_FOUND' });
         }
         await this.checkUserLimit(tx, tenantId);
-        const tenant = await tx.tenant.findUniqueOrThrow({
-          where: { id: tenantId },
-          select: { loginCode: true },
-        });
-        // The code is part of every employee's sign-in name, so it is set once.
-        const code = tenant.loginCode ?? body.code;
-        if (!code) throw new BadRequestException({ code: 'LOGIN_CODE_REQUIRED' });
-        if (!tenant.loginCode) {
-          await tx.tenant.update({
-            where: { id: tenantId },
-            data: { loginCode: code },
-            select: { id: true },
-          });
-        }
+        const code = await this.loginCode(tx, req, body.code);
         const userId = randomUUID();
         // createMany: the row is invisible to this company until its membership exists.
         await tx.user.createMany({
@@ -149,7 +136,11 @@ export class StaffAccountsController {
           data: { tenantId, membershipId: member.id, roleId: body.roleId, ...scope },
           select: { id: true },
         });
-        await this.audit(tx, req, 'staff.create', member.id);
+        await this.audit(tx, req, 'staff.create', member.id, {
+          username: body.username,
+          roleId: body.roleId,
+          ...scope,
+        });
         return { id: member.id, code, username: body.username };
       });
     } catch (err) {
@@ -173,6 +164,8 @@ export class StaffAccountsController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(ResetBody)) body: z.infer<typeof ResetBody>,
   ): Promise<{ id: string }> {
+    this.ownerOnly(req);
+    this.limiter.hit(`staff-reset:${req.auth!.userId}`, 30, HOUR);
     const passwordHash = await this.passwords.hash(body.password);
     const userId = await this.inTenant(req, async (tx) => {
       const member = await this.managedMember(tx, req, id);
@@ -185,13 +178,13 @@ export class StaffAccountsController {
         },
         select: { id: true },
       });
-      await this.audit(tx, req, 'staff.password.reset', id);
+      await this.audit(tx, req, 'staff.password.reset', id, { resetMfa: body.resetMfa });
       return member.userId;
     });
+    await this.auth.revokeAllSessions(userId);
     if (body.resetMfa) {
       await this.prisma.forUser(userId, (tx) => tx.mfaBackupCode.deleteMany({ where: { userId } }));
     }
-    await this.auth.revokeAllSessions(userId);
     return { id };
   }
 
@@ -199,6 +192,7 @@ export class StaffAccountsController {
   @HttpCode(200)
   @RequirePermission('members.manage')
   async enable(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    this.ownerOnly(req);
     const tenantId = req.auth!.tenantId!;
     const userId = await this.inTenant(req, async (tx) => {
       const member = await this.managedMember(tx, req, id);
@@ -217,58 +211,48 @@ export class StaffAccountsController {
     return { id, status: 'active' };
   }
 
-  /**
-   * An employee account of this company, which the caller may take over: whoever sets its
-   * password can sign in as it, so they must hold everything it holds.
-   */
+  private ownerOnly(req: AuthzRequest): void {
+    if (!req.grants!.isOwner) throw new ForbiddenException({ code: 'ONLY_OWNER_MANAGES_STAFF' });
+  }
+
   private async managedMember(tx: TenantTx, req: AuthzRequest, id: string) {
     const member = await tx.membership.findUnique({
       where: { id },
-      select: {
-        status: true,
-        userId: true,
-        user: { select: { managedByTenantId: true } },
-        roles: {
-          select: {
-            role: { select: { key: true, permissions: { select: { permissionKey: true } } } },
-          },
-        },
-      },
+      select: { status: true, userId: true, user: { select: { managedByTenantId: true } } },
     });
     if (!member) throw new NotFoundException({ code: 'MEMBER_NOT_FOUND' });
     if (member.user.managedByTenantId !== req.auth!.tenantId) {
       throw new ForbiddenException({ code: 'NOT_A_STAFF_ACCOUNT' });
     }
-    if (member.userId === req.auth!.userId) {
-      throw new ForbiddenException({ code: 'CANNOT_RESET_SELF' });
-    }
-    this.checkHeld(
-      req,
-      member.roles.flatMap((r) =>
-        r.role.key === OWNER_ROLE
-          ? [...PERMISSION_KEYS]
-          : r.role.permissions.map((p) => p.permissionKey),
-      ),
-    );
     return member;
   }
 
-  private checkHeld(req: AuthzRequest, keys: string[]): void {
-    for (const k of keys) {
-      if (!AuthzService.allows(req.grants!, k)) {
-        throw new ForbiddenException({ code: 'CANNOT_GRANT_PERMISSION', permission: k });
-      }
-    }
+  /** The company's code, choosing it on the first account. */
+  private async loginCode(tx: TenantTx, req: AuthzRequest, wanted?: string): Promise<string> {
+    const id = req.auth!.tenantId!;
+    const read = async () =>
+      (await tx.tenant.findUniqueOrThrow({ where: { id }, select: { loginCode: true } })).loginCode;
+    const current = await read();
+    if (current) return current;
+    if (!wanted) throw new BadRequestException({ code: 'LOGIN_CODE_REQUIRED' });
+    // Only the first of two at once sets it; the other takes what was set.
+    const set = await tx.tenant.updateMany({
+      where: { id, loginCode: null },
+      data: { loginCode: wanted },
+    });
+    if (!set.count) return (await read())!;
+    await this.audit(tx, req, 'company.login_code.set', id, { code: wanted }, 'tenant');
+    return wanted;
   }
 
   private async checkUserLimit(tx: TenantTx, tenantId: string): Promise<void> {
+    // Two creations at once queue here, so the second one counts the first.
+    await tx.$executeRaw`SELECT 1 FROM subscriptions WHERE tenant_id = ${tenantId}::uuid FOR UPDATE`;
     const sub = await tx.subscription.findUnique({
       where: { tenantId },
       select: { userLimit: true },
     });
     if (sub?.userLimit == null) return;
-    // Two creations at once queue here, so the second one counts the first.
-    await tx.$executeRaw`SELECT 1 FROM subscriptions WHERE tenant_id = ${tenantId}::uuid FOR UPDATE`;
     const [active, pending] = await Promise.all([
       tx.membership.count({ where: { status: 'active', expiresAt: null } }),
       tx.invitation.count({
@@ -284,18 +268,22 @@ export class StaffAccountsController {
     return this.prisma.forContext({ tenantId: req.auth!.tenantId!, userId: req.auth!.userId }, fn);
   }
 
-  private async audit(tx: TenantTx, req: AuthzRequest, action: string, entityId: string) {
-    await tx.auditLog.create({
-      data: {
-        id: randomUUID(),
-        tenantId: req.auth!.tenantId!,
-        actorId: req.auth!.userId,
-        actorType: 'user',
-        action,
-        entity: 'membership',
-        entityId,
-      },
-      select: { id: true },
+  private audit(
+    tx: TenantTx,
+    req: AuthzRequest,
+    action: string,
+    entityId: string,
+    after?: Prisma.InputJsonValue,
+    entity = 'membership',
+  ) {
+    const { tenantId, userId } = req.auth!;
+    return writeAudit(tx, {
+      tenantId: tenantId!,
+      actorId: userId,
+      action,
+      entity,
+      entityId,
+      ...(after === undefined ? {} : { after }),
     });
   }
 }

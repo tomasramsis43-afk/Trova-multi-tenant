@@ -1,7 +1,8 @@
 import 'reflect-metadata';
+import pg from 'pg';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { app, get, mailer, ownerOf, PASSWORD, send, sessOf, useApp } from './harness.js';
+import { app, db, get, mailer, ownerOf, PASSWORD, send, sessOf, useApp } from './harness.js';
 
 useApp();
 
@@ -117,7 +118,7 @@ describe('employee accounts without an email', () => {
     expect((await get(fresh, '/v1/me').expect(200)).body.user.mustChangePassword).toBe(true);
   });
 
-  it('refuses to hand someone an account that holds more than they do', async () => {
+  it('leaves employee accounts to the owner, and keeps them in one company', async () => {
     const o = await ownerOf('d@staff.test', 'Ddd');
     const limited = await send(o.s, 'post', '/v1/roles', {
       key: 'hr_clerk',
@@ -132,30 +133,54 @@ describe('employee accounts without an email', () => {
       roleId: limited.body.id,
       scopeType: 'tenant',
     }).expect(201);
-    const acc = await send(o.s, 'post', '/v1/staff-accounts', {
-      username: 'accountant',
+    const other = await send(o.s, 'post', '/v1/staff-accounts', {
+      username: 'other',
       password: TEMP,
       roleId: o.roles.auditor,
       scopeType: 'tenant',
     }).expect(201);
     const clerk = await employee('delta', 'clerk');
-    const reset = await send(clerk, 'post', `/v1/members/${acc.body.id}/reset-password`, {
-      password: TEMP,
-    });
-    expect(reset.body.code).toBe('CANNOT_GRANT_PERMISSION');
-    const create = await send(clerk, 'post', '/v1/staff-accounts', {
-      username: 'sneaky',
-      password: TEMP,
-      roleId: o.roles.auditor,
-      scopeType: 'tenant',
-    });
-    expect(create.body.code).toBe('CANNOT_GRANT_PERMISSION');
+    for (const [path, body] of [
+      [`/v1/members/${other.body.id}/reset-password`, { password: TEMP }],
+      [`/v1/members/${other.body.id}/enable`, {}],
+      [
+        '/v1/staff-accounts',
+        { username: 'sneaky', password: TEMP, roleId: o.roles.auditor, scopeType: 'tenant' },
+      ],
+    ] as const) {
+      const res = await send(clerk, 'post', path, body);
+      expect(res.body.code).toBe('ONLY_OWNER_MANAGES_STAFF');
+    }
     // An email account is its owner's, not the company's.
     const members = await get(o.s, '/v1/members').expect(200);
     const boss = members.body.find((m: { email: string }) => m.email === 'd@staff.test');
-    const foreign = await send(clerk, 'post', `/v1/members/${boss.id}/reset-password`, {
+    const foreign = await send(o.s, 'post', `/v1/members/${boss.id}/reset-password`, {
       password: TEMP,
     });
     expect(foreign.body.code).toBe('NOT_A_STAFF_ACCOUNT');
+    // A second company cannot take the account in, and the code stays.
+    const b = await ownerOf('e@staff.test', 'Eee');
+    const su = new pg.Client({ connectionString: db.migratorUrl });
+    await su.connect();
+    try {
+      await su.query(`SELECT set_config('app.tenant_id', $1, false)`, [o.companyId]);
+      await expect(
+        su.query(
+          `INSERT INTO memberships (id, tenant_id, user_id, status)
+           SELECT gen_random_uuid(), $1, id, 'active' FROM users WHERE email = $2`,
+          [b.companyId, 'clerk@delta.staff.invalid'],
+        ),
+      ).rejects.toThrow('STAFF_ACCOUNT');
+      await expect(
+        su.query(`UPDATE tenants SET login_code = 'other-code' WHERE id = $1`, [o.companyId]),
+      ).rejects.toThrow('LOGIN_CODE_FIXED');
+    } finally {
+      await su.end();
+    }
+    // Losing the phone: the owner clears the second factor with the password.
+    await send(o.s, 'post', `/v1/members/${other.body.id}/reset-password`, {
+      password: TEMP,
+      resetMfa: true,
+    }).expect(200);
   });
 });

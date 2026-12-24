@@ -143,4 +143,8 @@ export const settings: Dictionary = {
   'اختر كلمة مرور خاصة بك، 10 أحرف على الأقل.': 'Choose your own password, at least 10 characters.',
   'كلمة المرور الحالية': 'Current password',
   'أعد كتابة كلمة المرور الجديدة': 'Type the new password again',
+  'مدير الشركة فقط ينشئ حسابات الموظفين ويغيّر كلمات مرورهم.':
+    'Only the company owner creates employee accounts and changes their passwords.',
+  'حساب الموظف بلا بريد إلكتروني، فلا يمكن إرسال رسالة تجربة إليه.':
+    'An employee account has no email, so a test message cannot be sent to it.',
 };

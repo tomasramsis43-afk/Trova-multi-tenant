@@ -30,9 +30,15 @@ try {
       console.log(`${row.email}\tmfa=${row.mfa}\tsince=${row.created_at.toISOString()}`);
   } else {
     const email = emailArg.trim().toLowerCase();
-    const u = await client.query('SELECT id, mfa_enabled_at FROM users WHERE email = $1', [email]);
+    const u = await client.query(
+      'SELECT id, mfa_enabled_at, managed_by_tenant_id FROM users WHERE email = $1',
+      [email],
+    );
     if (u.rowCount === 0) {
       console.error(`No Trova account for ${email}. Sign up and verify the email first.`);
+      process.exitCode = 1;
+    } else if (cmd === 'add' && u.rows[0].managed_by_tenant_id) {
+      console.error('An employee account is run by its company and cannot be a platform admin.');
       process.exitCode = 1;
     } else if (cmd === 'add') {
       await client.query(

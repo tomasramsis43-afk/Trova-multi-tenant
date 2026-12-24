@@ -177,14 +177,14 @@ export class AuthService {
     );
     if (!(await this.passwords.verify(user.passwordHash, current))) return false;
     const passwordHash = await this.passwords.hash(next);
-    await this.prisma.forUser(userId, (tx) =>
-      tx.user.update({
-        where: { id: userId },
+    // Only over the password just checked: a manager's reset in between wins.
+    const changed = await this.prisma.forUser(userId, (tx) =>
+      tx.user.updateMany({
+        where: { id: userId, passwordHash: user.passwordHash },
         data: { passwordHash, mustChangePassword: false },
-        select: { id: true },
       }),
     );
-    return true;
+    return changed.count === 1;
   }
 
   async revokeAllSessions(userId: string): Promise<void> {

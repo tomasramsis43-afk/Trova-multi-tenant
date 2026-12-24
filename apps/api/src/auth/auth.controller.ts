@@ -121,7 +121,9 @@ export class AuthController {
     const email = 'email' in body ? body.email : staffEmail(body.company, body.username);
     const key = `login:${email}`;
     this.limiter.hit(key, 5, FIFTEEN_MIN);
-    this.limiter.hit(`login-ip:${this.ip(req)}`, 30, FIFTEEN_MIN);
+    // Only failures count against the address: a whole office signs in from one.
+    const ipKey = `login-ip:${this.ip(req)}`;
+    this.limiter.check(ipKey, 30);
     try {
       const { token, mfaRequired } = await this.auth.login(
         email,
@@ -134,6 +136,7 @@ export class AuthController {
       return { status: mfaRequired ? 'mfa_required' : 'signed_in' };
     } catch (err) {
       if (err instanceof InvalidCredentialsError) {
+        this.limiter.hit(ipKey, 30, FIFTEEN_MIN);
         throw new UnauthorizedException({ code: 'INVALID_CREDENTIALS' });
       }
       if (err instanceof EmailNotVerifiedError)

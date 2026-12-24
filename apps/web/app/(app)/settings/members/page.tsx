@@ -24,6 +24,8 @@ export default function MembersPage() {
   const { access, me } = useSession();
   const manage = can(access, 'members.manage');
   const invite = can(access, 'members.invite');
+  /** Employee accounts and their passwords are the owner's alone. */
+  const owner = access.isOwner;
   const [members, setMembers] = useState<MemberView[] | null>(null);
   const [invitations, setInvitations] = useState<InvitationView[]>([]);
   const [roles, setRoles] = useState<RoleView[]>([]);
@@ -233,9 +235,11 @@ export default function MembersPage() {
         </div>
         {invite ? (
           <div className="t-row t-push">
-            <button type="button" className="t-btn t-btn-primary" onClick={() => setAdding(true)}>
-              {tr('موظف جديد باسم مستخدم')}
-            </button>
+            {owner ? (
+              <button type="button" className="t-btn t-btn-primary" onClick={() => setAdding(true)}>
+                {tr('موظف جديد باسم مستخدم')}
+              </button>
+            ) : null}
             <button type="button" className="t-btn t-btn-ghost" onClick={openInvite}>
               {tr('دعوة مستخدم', undefined, 'do')}
             </button>
@@ -298,7 +302,7 @@ export default function MembersPage() {
                                   {tr('إيقاف', undefined, 'member')}
                                 </button>
                               ) : null}
-                              {m.staff && !self ? (
+                              {m.staff && owner ? (
                                 <button
                                   type="button"
                                   className="t-btn t-btn-ghost t-btn-sm"
@@ -308,7 +312,7 @@ export default function MembersPage() {
                                 </button>
                               ) : null}
                             </div>
-                          ) : m.staff ? (
+                          ) : m.staff && owner ? (
                             <button
                               type="button"
                               className="t-btn t-btn-ghost t-btn-sm"

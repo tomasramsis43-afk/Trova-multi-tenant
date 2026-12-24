@@ -58,3 +58,31 @@ BEGIN
   END IF;
 END
 $$;
+
+-- The code is part of every employee's sign-in name: once set, it does not change.
+CREATE FUNCTION tenants_login_code_fixed() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD.login_code IS NOT NULL AND NEW.login_code IS DISTINCT FROM OLD.login_code THEN
+    RAISE EXCEPTION 'LOGIN_CODE_FIXED' USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NEW;
+END
+$$;
+CREATE TRIGGER tenants_login_code_fixed BEFORE UPDATE OF login_code ON "tenants"
+  FOR EACH ROW EXECUTE FUNCTION tenants_login_code_fixed();
+
+-- A managed account belongs to its own company only, whatever path adds the membership.
+CREATE FUNCTION memberships_managed_one_company() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM users u
+              WHERE u.id = NEW.user_id AND u.managed_by_tenant_id <> NEW.tenant_id) THEN
+    RAISE EXCEPTION 'STAFF_ACCOUNT' USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NEW;
+END
+$$;
+CREATE TRIGGER memberships_managed_one_company BEFORE INSERT OR UPDATE OF user_id, tenant_id ON "memberships"
+  FOR EACH ROW EXECUTE FUNCTION memberships_managed_one_company();
+REVOKE ALL ON FUNCTION memberships_managed_one_company() FROM PUBLIC;

@@ -140,7 +140,7 @@ export const TOPICS_EN: Record<string, TopicText> = {
         title: 'An employee account with a username and no email',
         summary: 'The employee signs in with the company code, a username and a password.',
         steps: [
-          'In “Users and invitations” click “New employee with a username”.',
+          'In “Users and invitations” click “New employee with a username”. Only the company owner can.',
           'The first time, choose the company code. Every employee types it to sign in, and it cannot be changed.',
           'Enter the username, choose the role, and hand the employee the temporary password.',
           'The employee changes the password at the first sign-in.',
