@@ -83,9 +83,12 @@ function NewVoucher({
   const assets = options.accounts.filter((a) => a.type === 'asset');
   const expenses = options.accounts.filter((a) => a.type === 'expense');
   const money1101 = assets.find((a) => a.code === '1101') ?? assets.find(isMoney);
-  const [expenseAccountId, setExpense] = useState(() =>
-    easy && expenses.length === 1 ? expenses[0]!.id : '',
-  );
+  // What is spent on a project is its cost, unless the user says otherwise.
+  const [expenseAccountId, setExpense] = useState(() => {
+    if (!easy) return '';
+    if (expenses.length === 1) return expenses[0]!.id;
+    return (project && expenses.find((a) => a.code === '5101')?.id) || '';
+  });
   const [cashAccountId, setCash] = useState(() => (easy ? (money1101?.id ?? '') : ''));
   const [projectId, setProject] = useState(project);
   const [total, setTotal] = useState('');

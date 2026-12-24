@@ -116,4 +116,6 @@ export const journey: Dictionary = {
   المستخلص: 'Claim',
   المحتجز: 'Retention',
   'أنشئ مشروعًا أولًا.': 'Create a project first.',
+  'تفاصيل العقد': 'Contract details',
+  'فوترة بالمراحل أو الساعات': 'Bill by milestones or hours',
 };

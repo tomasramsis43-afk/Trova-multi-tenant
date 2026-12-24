@@ -61,7 +61,7 @@ function remember(userId: string): void {
   }
 }
 
-export function tourSeen(userId: string): boolean {
+function tourSeen(userId: string): boolean {
   try {
     return window.localStorage.getItem(seenKey(userId)) !== null;
   } catch {

@@ -10,13 +10,12 @@ import { can, SCREENS } from '../../lib/nav';
 import { SessionProvider, useSession } from '../../lib/session';
 import { ETA, ZATCA } from '../e-invoicing/data';
 import { EInvoicingLine } from '../journey/einvoicing-line';
-import { useSetup } from '../journey/use-setup';
 import { Alert, Loading } from '../ui';
 import { CommandBar } from './command-bar';
 import { Announcements } from './announcements';
 import { TopBar } from './top-bar';
 import { TabBar } from './tab-bar';
-import { Tour, tourSeen } from './tour';
+import { Tour } from './tour';
 import { tr } from '../../lib/i18n';
 
 const STATUS_TEXT: Record<string, string> = {
@@ -92,9 +91,8 @@ function Shell({ children }: { children: ReactNode }) {
   const { me, access } = useSession();
   const [unread, setUnread] = useState(0);
   const journey = access.mfaSetupRequired ? null : journeyOf(access.company.sector);
-  // With a road, the tour waits until the first steps are done; only then is it worth asking.
-  const setup = useSetup(journey !== null && path === '/' && !tourSeen(me.user.id));
-  const tourNow = path === '/' && (journey === null || setup.data?.complete === true);
+  // The first steps on the home page do the tour's work; it stays in the help menu.
+  const tourNow = path === '/' && journey === null;
   const findsInMore = journey !== null && path === '/sections';
 
   useEffect(() => {

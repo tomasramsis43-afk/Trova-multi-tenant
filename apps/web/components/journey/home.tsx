@@ -1,10 +1,9 @@
 'use client';
 
-import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/api';
 import { headline, money, type CashTimeline } from '../../lib/cash-timeline';
-import { currencyLabel, formatDate } from '../../lib/format';
+import { currencyLabel } from '../../lib/format';
 import { today } from '../../lib/ledger';
 import { can } from '../../lib/nav';
 import { useSession } from '../../lib/session';
@@ -17,24 +16,13 @@ import { Alert, Loading } from '../ui';
 import { EInvoicingLine } from './einvoicing-line';
 import { SetupChecklist } from './setup-checklist';
 import { Tasks } from './tasks';
+import { TwoStepLine } from './two-step-line';
 import { useSetup } from './use-setup';
 import { tr } from '../../lib/i18n';
 
 interface Cash {
   timeline: CashTimeline | null;
   summary: Summary | null;
-}
-
-function TwoStepLine() {
-  const { me, access } = useSession();
-  if (!access.mfaDueAt || me.user.mfaEnabled) return null;
-  return (
-    <p className="t-slim">
-      <Link href="/account/security">
-        {tr('احمِ حسابك قبل {date}', { date: formatDate(access.mfaDueAt.slice(0, 10)) })}
-      </Link>
-    </p>
-  );
 }
 
 /** «اليوم» for a company with a road: first steps, the cash, what to do, then the path. */

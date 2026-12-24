@@ -96,6 +96,18 @@ export function ProjectBilling({
     />
   );
 
+  const others = (
+    <MilestoneBilling
+      project={project}
+      billing={b}
+      target={target}
+      ready={ready}
+      members={members}
+      busy={busy}
+      send={send}
+    />
+  );
+
   return (
     <>
       <Messages error={error} notice={notice} />
@@ -127,7 +139,12 @@ export function ProjectBilling({
           onDone={reload}
         />
       ) : null}
-      {b.contract.length > 0 ? contract : null}
+      {b.contract.length > 0 ? (
+        <details className="t-disclosure">
+          <summary>{tr('تفاصيل العقد')}</summary>
+          {contract}
+        </details>
+      ) : null}
       <ClaimsHistory
         billing={b}
         target={target}
@@ -136,15 +153,14 @@ export function ProjectBilling({
         busy={busy}
         send={send}
       />
-      <MilestoneBilling
-        project={project}
-        billing={b}
-        target={target}
-        ready={ready}
-        members={members}
-        busy={busy}
-        send={send}
-      />
+      {b.contract.length > 0 ? (
+        <details className="t-disclosure">
+          <summary>{tr('فوترة بالمراحل أو الساعات')}</summary>
+          {others}
+        </details>
+      ) : (
+        others
+      )}
     </>
   );
 }

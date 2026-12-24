@@ -342,9 +342,11 @@ describe('the starter', () => {
     });
     const date = todayIn('Asia/Riyadh');
     const years = (await get(s, '/v1/accounting/fiscal-years').expect(200)).body;
-    expect(years.map((y: { startDate: string }) => y.startDate)).toEqual([
-      `${date.slice(0, 4)}-01-01`,
-    ]);
+    // From October the next year is opened too, so that nothing stops on 1 January.
+    const [year, month] = date.split('-').map(Number) as [number, number];
+    expect(years.map((y: { startDate: string }) => y.startDate).sort()).toEqual(
+      (month >= 10 ? [year, year + 1] : [year]).map((y) => `${y}-01-01`),
+    );
 
     const { billing, invoiceId } = await claimWithDefaults(s, date);
     expect(billing).toMatchObject({ vatRegistered: true, defaults: { taxRate: '15' } });

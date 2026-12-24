@@ -269,7 +269,8 @@ describe('اليوم', () => {
     mount(<HomePage />);
     expect(await screen.findByRole('heading', { name: /أهلًا بك/ })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'المطلوب منك' })).toBeNull();
-    expect(screen.queryByText(/احمِ حسابك/)).toBeNull();
+    // Any owner in the days of grace is told by when.
+    expect(screen.getByText(/احمِ حسابك/)).toBeTruthy();
     expect(calls.map((c) => c.path)).not.toContain('/v1/company');
   });
 });

@@ -3,8 +3,10 @@
 import { compare } from '@trova/money';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/api';
+import { daysBetween } from '../../lib/cash-timeline';
 import { readFlag } from '../../lib/device-flags';
 import { journeyOf, setupSteps, type SetupStep } from '../../lib/journey';
+import { today } from '../../lib/ledger';
 import { can, canCompany, type Access } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { PROJECTS, type ProjectRow } from '../projects/data';
@@ -19,17 +21,21 @@ const mayBill = (access: Access) =>
   can(access, 'projects.finance.view') &&
   !access.branchOnly?.includes('projects.projects.view');
 
+/** Claims go out about once a month: one made lately is not asked for again. */
+const CLAIM_EVERY_DAYS = 25;
+
 interface Contract {
   contract: { qty: string; claimedQty: string }[];
+  claims?: { date: string }[];
 }
 
-const contractOf = (id: string) =>
+const billingOf = (id: string) =>
   api<Contract>(`${PROJECTS}/${id}/billing`).then(
-    (b) => b.contract ?? [],
-    () => [],
+    (b) => ({ contract: b.contract ?? [], claims: b.claims ?? [] }),
+    () => ({ contract: [], claims: [] }),
   );
 
-/** Running projects with contract value not claimed yet. */
+/** Running projects with contract value not claimed yet, and no recent claim. */
 export async function projectsToClaim(access: Access): Promise<ProjectRow[]> {
   if (
     !mayBill(access) ||
@@ -40,9 +46,12 @@ export async function projectsToClaim(access: Access): Promise<ProjectRow[]> {
   const rows = await api<ProjectRow[]>(PROJECTS);
   const running = rows.filter((r) => r.status === 'active').slice(0, LOOKED);
   const open = await Promise.all(
-    running.map(async (p) =>
-      (await contractOf(p.id)).some((l) => compare(l.claimedQty, l.qty) < 0) ? p : null,
-    ),
+    running.map(async (p) => {
+      const { contract, claims } = await billingOf(p.id);
+      const left = contract.some((l) => compare(l.claimedQty, l.qty) < 0);
+      const recent = claims.some((c) => daysBetween(c.date, today()) < CLAIM_EVERY_DAYS);
+      return left && !recent ? p : null;
+    }),
   );
   return open.filter((p) => p !== null);
 }
@@ -62,7 +71,7 @@ async function firstContract() {
   );
   const rows = all.flat().slice(0, LOOKED);
   for (const p of rows) {
-    if ((await contractOf(p.id)).length) return { has: true, bare: null };
+    if ((await billingOf(p.id)).contract.length) return { has: true, bare: null };
   }
   return { has: false, bare: rows[0]?.id ?? null };
 }
