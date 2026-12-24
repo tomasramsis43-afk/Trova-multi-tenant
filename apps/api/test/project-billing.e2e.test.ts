@@ -332,6 +332,7 @@ const ALL = [
   'warehouse',
   'service_item',
   'cash_customer',
+  'mfg_accounts',
 ];
 
 describe('the starter', () => {
@@ -366,6 +367,22 @@ describe('the starter', () => {
     const audit = (await get(s, '/v1/audit-log?action=company.starter').expect(200)).body.items;
     expect(audit).toHaveLength(1);
     expect(audit[0].after.created).toEqual(ALL);
+  });
+
+  it('makes the production accounts, so that a factory can start an order', async () => {
+    const s = await newCompany('starter-factory@example.com', {
+      countryCode: 'SA',
+      sector: 'factory',
+      modules: ['accounting', 'inventory', 'sales', 'purchases', 'manufacturing'],
+      starter: true,
+    });
+    const settings = (await get(s, '/v1/manufacturing/settings').expect(200)).body;
+    expect(settings).toMatchObject({ saved: true });
+    expect(settings.wipAccountId).toBeTruthy();
+    expect(settings.absorbedAccountId).toBeTruthy();
+    expect(settings.varianceAccountId).toBeTruthy();
+    const again = (await send(s, 'post', '/v1/company/starter').expect(200)).body;
+    expect(again).toEqual({ created: [], missing: [] });
   });
 
   it('charges no tax for an Egyptian company that is not registered', async () => {
@@ -416,7 +433,14 @@ describe('the starter', () => {
     const accounts = async () => (await get(c.s, '/v1/accounting/accounts').expect(200)).body;
     const before = await accounts();
     expect((await send(c.s, 'post', '/v1/company/starter').expect(200)).body).toEqual({
-      created: ['sales_accounts', 'purchase_account', 'tax', 'service_item', 'cash_customer'],
+      created: [
+        'sales_accounts',
+        'purchase_account',
+        'tax',
+        'service_item',
+        'cash_customer',
+        'mfg_accounts',
+      ],
       missing: [],
     });
     expect(await accounts()).toEqual(before);

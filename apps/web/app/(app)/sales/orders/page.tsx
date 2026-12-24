@@ -21,6 +21,7 @@ import { DOC_KIND } from '../../../../components/sales/doc-editor';
 import { Empty, Loading } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { formatDate } from '../../../../lib/format';
+import { journeyOf } from '../../../../lib/journey';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
@@ -32,7 +33,10 @@ type Kind = 'quote' | 'order';
 function Orders() {
   const { access } = useSession();
   const { money } = useMoney();
-  const initial = useSearchParams().get('kind') === 'order' ? 'order' : 'quote';
+  // A factory's «الطلبيات» are its sales orders.
+  const asked = useSearchParams().get('kind');
+  const factory = journeyOf(access.company.sector)?.kind === 'factory';
+  const initial = asked === 'order' || (factory && asked !== 'quote') ? 'order' : 'quote';
   const [kind, setKind] = useState<Kind>(initial);
   const [status, setStatus] = useState('');
   const customers = useSearchList<Customer>(CUSTOMERS);

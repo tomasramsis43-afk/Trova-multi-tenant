@@ -13,6 +13,8 @@ import { Messages, useAction } from '../sales/common';
 import { Dialog } from '../ui';
 import { QuickCustomer } from './quick-customer';
 import { QuickItem, saleTax, type TaxCode } from './quick-item';
+import { QuickProduct } from './quick-product';
+import { QuickStock } from './quick-stock';
 import { StarterButton } from './starter-button';
 import type { Setup } from './use-setup';
 import { tr } from '../../lib/i18n';
@@ -23,7 +25,21 @@ const STEPS: Record<SetupStepId, { title: string; hint: string }> = {
   project: { title: 'أول مشروع', hint: 'اسمه وقيمته وبنود العقد' },
   items: { title: 'الأصناف', hint: 'اسم وسعر، أو من ملف Excel' },
   till: { title: 'افتح الكاشير', hint: 'وبيع أول فاتورة' },
+  recipe: { title: 'أول منتج', hint: 'خاماته وكمياتها' },
+  materials: { title: 'رصيد الخامات', hint: 'اللي في المخزن دلوقتي' },
 };
+
+/** What a line of business calls its own details. */
+const COMPANY_TITLE: Record<string, string> = {
+  factory: 'بيانات المصنع',
+  workshop: 'بيانات الورشة',
+};
+const SHOP_TITLE = 'بيانات المحل';
+
+function companyTitle(sector: string | null | undefined): string {
+  if (sector && Object.hasOwn(COMPANY_TITLE, sector)) return COMPANY_TITLE[sector]!;
+  return journeyOf(sector)?.kind === 'retail' ? SHOP_TITLE : STEPS.company.title;
+}
 
 function left(n: number): string {
   if (n === 1) return tr('بقيت خطوة واحدة');
@@ -35,7 +51,9 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
   const router = useRouter();
   const { access } = useSession();
   const [later, setLater] = useState(() => readFlag('setup-later', access.companyId));
-  const [adding, setAdding] = useState<'customer' | 'project' | 'items' | null>(null);
+  const [adding, setAdding] = useState<
+    'customer' | 'project' | 'items' | 'recipe' | 'materials' | null
+  >(null);
   const tax = useAction();
   const next = setup.steps.find((s) => !s.done);
   if (!next) return null;
@@ -75,6 +93,15 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
     }
     if (id === 'items') {
       return canCompany(access, 'inventory.items.manage') ? button(() => setAdding(id)) : null;
+    }
+    if (id === 'recipe') {
+      return canCompany(access, 'manufacturing.recipes.manage') &&
+        canCompany(access, 'inventory.items.manage')
+        ? button(() => setAdding(id))
+        : null;
+    }
+    if (id === 'materials') {
+      return canCompany(access, 'inventory.stock.view') ? button(() => setAdding(id)) : null;
     }
     if (id === 'till') {
       return can(access, 'pos.sales.create') ? (
@@ -132,11 +159,7 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
             </span>
             <span className="t-grow">
               <b>
-                {tr(
-                  s.id === 'company' && journeyOf(access.company.sector)?.kind === 'retail'
-                    ? 'بيانات المحل'
-                    : STEPS[s.id].title,
-                )}
+                {tr(s.id === 'company' ? companyTitle(access.company.sector) : STEPS[s.id].title)}
               </b>
               <small>{s.done ? tr('تم') : tr(STEPS[s.id].hint)}</small>
               {s.id === 'company' && !s.done ? (
@@ -193,6 +216,29 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
           <QuickItem
             registered={setup.registered}
             onClose={() => {
+              setAdding(null);
+              onChange();
+            }}
+          />
+        </Dialog>
+      ) : null}
+      {adding === 'recipe' ? (
+        <Dialog wide title={tr('أول منتج')} onClose={() => setAdding(null)} footer={null}>
+          <QuickProduct
+            registered={setup.registered}
+            onCancel={() => setAdding(null)}
+            onDone={() => {
+              setAdding(null);
+              onChange();
+            }}
+          />
+        </Dialog>
+      ) : null}
+      {adding === 'materials' ? (
+        <Dialog wide title={tr('رصيد الخامات')} onClose={() => setAdding(null)} footer={null}>
+          <QuickStock
+            onCancel={() => setAdding(null)}
+            onDone={() => {
               setAdding(null);
               onChange();
             }}

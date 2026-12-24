@@ -5,12 +5,13 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Messages, Segments, useLoad, useMoney } from '../../../components/sales/common';
 import type { Summary } from '../../../components/home/figures';
+import type { RecipeRow } from '../../../components/manufacturing/data';
 import { Empty, Loading } from '../../../components/ui';
 import { api, ApiError } from '../../../lib/api';
 import { currencyLabel } from '../../../lib/format';
 import { journeyOf } from '../../../lib/journey';
 import { today } from '../../../lib/ledger';
-import { can } from '../../../lib/nav';
+import { can, canCompany } from '../../../lib/nav';
 import { useSession } from '../../../lib/session';
 import { tr } from '../../../lib/i18n';
 
@@ -134,7 +135,7 @@ interface TradeRow {
 }
 
 /** «إيه اللي بيكسّبك أكتر»: this month, what each item left after what it cost. */
-function ItemProfit() {
+function ItemProfit({ factory = false }: { factory?: boolean }) {
   const { money, currency } = useMoney();
   const from = `${today().slice(0, 8)}01`;
   const found = useLoad(
@@ -156,8 +157,10 @@ function ItemProfit() {
   return (
     <section className="t-panel" aria-labelledby="h-earns">
       <div className="t-panel-b t-stack">
-        <h2 id="h-earns">{tr('أكثر ما يكسّبك')}</h2>
-        <p className="t-muted">{tr('هذا الشهر، بعد تكلفة الشراء')}</p>
+        <h2 id="h-earns">{factory ? tr('كل منتج بيكسب كام') : tr('أكثر ما يكسّبك')}</h2>
+        <p className="t-muted">
+          {factory ? tr('هذا الشهر، بعد الخامات والأجور') : tr('هذا الشهر، بعد تكلفة الشراء')}
+        </p>
         <Messages error={found.error} />
         {report && rows.length ? (
           <p>
@@ -167,7 +170,9 @@ function ItemProfit() {
         ) : null}
         {uncosted ? (
           <p className="t-hint">
-            {tr('بعض الأصناف بلا تكلفة شراء، سجّل مشترياتها ليظهر المكسب الحقيقي.')}
+            {factory
+              ? tr('بعض المنتجات بلا تكلفة، أنتجها بأمر إنتاج ليظهر المكسب الحقيقي.')
+              : tr('بعض الأصناف بلا تكلفة شراء، سجّل مشترياتها ليظهر المكسب الحقيقي.')}
           </p>
         ) : null}
       </div>
@@ -204,6 +209,38 @@ function ItemProfit() {
           })}
         </ul>
       )}
+    </section>
+  );
+}
+
+/** «تكلفة القطعة»: what each recipe costs today, before anything is sold. */
+function UnitCosts() {
+  const { money, currency } = useMoney();
+  const found = useLoad(() => api<RecipeRow[]>('/v1/manufacturing/recipes'), 'recipes');
+  const rows = (found.data ?? []).filter((r) => r.isActive && r.unitCost !== null).slice(0, 10);
+  if (!rows.length) return null;
+  return (
+    <section className="t-panel" aria-labelledby="h-unit">
+      <div className="t-panel-h">
+        <h2 id="h-unit">{tr('تكلفة القطعة')}</h2>
+      </div>
+      <ul className="t-rows">
+        {rows.map((r) => (
+          <li key={r.id}>
+            <span className="t-grow">
+              <b>{r.item.nameAr}</b>
+              <small>
+                {r.item.salePrice !== null
+                  ? tr('سعر البيع {price}', { price: money(r.item.salePrice) })
+                  : tr('لم يُحدَّد سعر بيع')}
+              </small>
+            </span>
+            <b className="t-num">
+              {money(r.unitCost!)} {currencyLabel(currency)}
+            </b>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -294,7 +331,16 @@ export default function MoneyPage() {
           ))}
         </div>
       ) : null}
-      {journeyOf(access.company.sector)?.kind === 'retail' ? (
+      {journeyOf(access.company.sector)?.kind === 'factory' ? (
+        <>
+          {reports ? <ItemProfit factory /> : null}
+          {access.modules.includes('manufacturing') &&
+          canCompany(access, 'manufacturing.recipes.view') &&
+          canCompany(access, 'manufacturing.costs.view') ? (
+            <UnitCosts />
+          ) : null}
+        </>
+      ) : journeyOf(access.company.sector)?.kind === 'retail' ? (
         reports ? (
           <ItemProfit />
         ) : null

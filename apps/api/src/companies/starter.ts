@@ -1,8 +1,10 @@
+import { ConflictException } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
 import { toDate } from '../accounting/dates.js';
 import { createChart, createFiscalYear, lockSetup } from '../accounting/setup.js';
 import { templateAccount } from '../accounting/template-accounts.js';
 import { writeAudit } from '../common/audit.js';
+import { MfgSettingsService } from '../manufacturing/settings.service.js';
 import { today } from '../projects/projects.service.js';
 
 export type StarterKey =
@@ -13,7 +15,8 @@ export type StarterKey =
   | 'tax'
   | 'warehouse'
   | 'service_item'
-  | 'cash_customer';
+  | 'cash_customer'
+  | 'mfg_accounts';
 
 export interface StarterResult {
   created: StarterKey[];
@@ -42,7 +45,10 @@ export const STARTER_TX = { timeout: 30_000 };
 export async function ensureStarter(
   tx: TenantTx,
   { tenantId, userId }: { tenantId: string; userId: string },
-  { mayAddCustomer = true }: { mayAddCustomer?: boolean } = {},
+  {
+    mayAddCustomer = true,
+    maySetUpProduction = true,
+  }: { mayAddCustomer?: boolean; maySetUpProduction?: boolean } = {},
 ): Promise<StarterResult> {
   await lockSetup(tx, tenantId);
   const created: StarterKey[] = [];
@@ -207,6 +213,24 @@ export async function ensureStarter(
       });
       created.push('cash_customer');
     } else missing.push('cash_customer');
+  }
+
+  // The accounts production posts to: without them no order can start.
+  if (
+    modules.has('manufacturing') &&
+    modules.has('accounting') &&
+    !(await tx.mfgSettings.count({ where: { tenantId } }))
+  ) {
+    if (maySetUpProduction && (await tx.account.count())) {
+      try {
+        await new MfgSettingsService().createSuggested(tx, { tenantId, userId });
+        created.push('mfg_accounts');
+      } catch (err) {
+        // A company with its own chart may lack the group to put them under.
+        if (!(err instanceof ConflictException)) throw err;
+        missing.push('mfg_accounts');
+      }
+    } else missing.push('mfg_accounts');
   }
 
   if (created.length) {

@@ -128,7 +128,17 @@ async function starterGaps(access: Access): Promise<boolean> {
   const [accounts, taxes, warehouses, items, customers] = lists.map((l) =>
     l.status === 'fulfilled' && Array.isArray(l.value) ? l.value : null,
   );
+  // The accounts production posts to: without them no order can start.
+  const noMfgAccounts =
+    journeyOf(access.company.sector)?.kind === 'factory' &&
+    access.modules.includes('manufacturing') &&
+    canCompany(access, 'manufacturing.settings.manage') &&
+    (await api<{ saved?: boolean }>('/v1/manufacturing/settings').then(
+      (r) => r?.saved === false,
+      () => false,
+    ));
   return (
+    noMfgAccounts ||
     accounts?.length === 0 ||
     taxes?.length === 0 ||
     warehouses?.length === 0 ||
@@ -143,7 +153,8 @@ async function load(access: Access): Promise<Setup> {
   const journey = journeyOf(access.company.sector)!;
   const projects = journey.kind === 'projects';
   const retail = journey.kind === 'retail';
-  const [company, customers, project, items, sale] = await Promise.all([
+  const factory = journey.kind === 'factory' && access.modules.includes('manufacturing');
+  const [company, customers, project, items, sale, recipe, stock] = await Promise.all([
     can(access, 'company.settings.view')
       ? api<{ legalName: string; vatNumber: string | null }>('/v1/company').catch(() => null)
       : null,
@@ -163,6 +174,18 @@ async function load(access: Access): Promise<Setup> {
           () => null,
         )
       : null,
+    factory && canCompany(access, 'manufacturing.recipes.view')
+      ? api<unknown[]>('/v1/manufacturing/recipes').then(
+          (r) => r.length > 0,
+          () => null,
+        )
+      : null,
+    factory && canCompany(access, 'inventory.stock.view')
+      ? api<{ qty: string }[]>('/v1/inventory/stock').then(
+          (r) => r.some((x) => compare(x.qty, '0') > 0),
+          () => null,
+        )
+      : null,
   ]);
   const steps = setupSteps(journey, {
     company,
@@ -171,6 +194,8 @@ async function load(access: Access): Promise<Setup> {
     hasContract: project?.has ?? null,
     hasItem: items?.has ?? null,
     hasSale: sale,
+    hasRecipe: recipe,
+    hasStock: stock,
   });
   const complete = steps.every((s) => s.done);
   return {

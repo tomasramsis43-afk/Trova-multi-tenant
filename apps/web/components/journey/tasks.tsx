@@ -3,12 +3,15 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api';
+import { compare } from '@trova/money';
 import { daysBetween, eventAction, money, type CashTimeline } from '../../lib/cash-timeline';
-import { currencyLabel, formatDateTime } from '../../lib/format';
+import { currencyLabel, formatDate, formatDateTime } from '../../lib/format';
+import { today } from '../../lib/ledger';
 import { journeyOf } from '../../lib/journey';
-import { can, type Access } from '../../lib/nav';
+import { can, canCompany, type Access } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { loadDecisions, type Decision } from '../home/decisions';
+import { qty, type OrderRow, type Requirement } from '../manufacturing/data';
 import type { ProjectRow } from '../projects/data';
 import { ReminderDialog, type Reminder } from '../sales/reminder-dialog';
 import { Loading } from '../ui';
@@ -84,6 +87,47 @@ async function retailTasks(access: Access): Promise<Task[]> {
   return out;
 }
 
+/** A factory's day: orders not finished, and materials the planned ones are short of. */
+async function factoryTasks(access: Access): Promise<Task[]> {
+  if (
+    journeyOf(access.company.sector)?.kind !== 'factory' ||
+    !access.modules.includes('manufacturing') ||
+    !canCompany(access, 'manufacturing.orders.view')
+  )
+    return [];
+  const [running, planned, needs] = await Promise.all(
+    ['orders?status=in_progress', 'orders?status=planned', 'requirements'].map((path) =>
+      api<unknown[]>(`/v1/manufacturing/${path}`).catch(() => []),
+    ),
+  );
+  const out: Task[] = [];
+  const order = (o: OrderRow, note: string, action: string) =>
+    out.push({
+      key: `order-${o.id}`,
+      title: `${o.item.nameAr} (${qty(o.plannedQty)})`,
+      note,
+      href: `/manufacturing/orders/${o.id}`,
+      action,
+    });
+  for (const o of (planned as OrderRow[]).filter((p) => p.plannedDate.slice(0, 10) < today())) {
+    order(o, tr('متأخر، موعده {date}', { date: formatDate(o.plannedDate) }), tr('ابدأه'));
+  }
+  for (const o of running as OrderRow[]) {
+    order(o, tr('قيد الإنتاج'), tr('أنهِه'));
+  }
+  const buys = access.modules.includes('purchases') && can(access, 'purchases.orders.view');
+  for (const r of (needs as Requirement[]).filter((n) => compare(n.short, '0') > 0)) {
+    out.push({
+      key: `short-${r.itemId}-${r.warehouse.id}`,
+      title: tr('{item} ناقص', { item: r.nameAr }),
+      note: tr('محتاج {qty} {unit} للأوامر المخططة', { qty: qty(r.short), unit: r.baseUnit }),
+      href: buys ? '/purchases/orders' : '/manufacturing/materials',
+      action: buys ? tr('اطلبه') : tr('افتح'),
+    });
+  }
+  return out;
+}
+
 /** «المطلوب منك»: each row is one thing to do, from data the company already has. */
 export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
   const { access } = useSession();
@@ -91,7 +135,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
   const [found, setFound] = useState<{
     projects: ProjectRow[];
     decisions: Decision[];
-    shop: Task[];
+    work: Task[];
   } | null>(null);
   const [reminding, setReminding] = useState<Reminder | null>(null);
 
@@ -101,7 +145,11 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
       projectsToClaim(access).catch(() => [] as ProjectRow[]),
       loadDecisions(access.company.baseCurrency),
       retailTasks(access).catch(() => [] as Task[]),
-    ]).then(([projects, d, shop]) => !stop && setFound({ projects, decisions: d.items, shop }));
+      factoryTasks(access).catch(() => [] as Task[]),
+    ]).then(
+      ([projects, d, shop, factory]) =>
+        !stop && setFound({ projects, decisions: d.items, work: [...shop, ...factory] }),
+    );
     return () => {
       stop = true;
     };
@@ -165,7 +213,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
     action: tr('اعمله'),
   }));
   const others: Task[] = (found?.decisions ?? []).map((d) => ({ ...d }));
-  const rows = pickInTurn([late, found?.shop ?? [], owing, claims, others], ROWS);
+  const rows = pickInTurn([late, found?.work ?? [], owing, claims, others], ROWS);
 
   return (
     <section className="t-panel" aria-labelledby="h-tasks">

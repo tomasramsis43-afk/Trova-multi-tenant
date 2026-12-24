@@ -32,16 +32,19 @@ export function saleTax(codes: TaxCode[], registered: boolean): string | null {
 }
 
 /** The next free code of the form I-0001, as customers number themselves. */
-async function nextSku(skip: number): Promise<string> {
+export async function nextSku(skip: number, prefix = 'I'): Promise<string> {
   let last = 0;
   for (let offset = 0; ; offset += PAGE) {
     const rows = await api<{ sku: string }[]>(
-      `/v1/inventory/items?q=I-&limit=${PAGE}&offset=${offset}`,
+      `/v1/inventory/items?q=${prefix}-&limit=${PAGE}&offset=${offset}`,
     );
-    last = Math.max(last, ...rows.map((r) => Number(/^I-(\d+)$/.exec(r.sku)?.[1] ?? 0)));
+    last = Math.max(
+      last,
+      ...rows.map((r) => Number(new RegExp(`^${prefix}-(\\d+)$`).exec(r.sku)?.[1] ?? 0)),
+    );
     if (rows.length < PAGE) break;
   }
-  return `I-${String(last + 1 + skip).padStart(4, '0')}`;
+  return `${prefix}-${String(last + 1 + skip).padStart(4, '0')}`;
 }
 
 async function create(name: string, price: string, barcode: string, taxId: string) {
