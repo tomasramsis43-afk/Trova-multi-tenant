@@ -94,6 +94,8 @@ export default function LabelsPage() {
 
   /** Price with tax, as the till charges it; null when it cannot be known. */
   function shelfPrice(i: Item): string | null {
+    // Typed with the tax inside: it is the shelf price already.
+    if (i.salePriceGross) return isZero(i.salePriceGross) ? null : i.salePriceGross;
     const rate = rates.get(i.saleTaxCodeId ?? '');
     if (!i.salePrice || rate === undefined || isZero(i.salePrice)) return null;
     const line = { itemId: i.id, qty: '1', unitPrice: i.salePrice, taxCodeId: '', taxRate: rate };

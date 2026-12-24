@@ -45,6 +45,17 @@ export interface ImportType {
   fields: ImportField[];
 }
 
+/** A price column that does not say whether tax is inside; see `withPriceMeaning`. */
+const PLAIN_PRICE = [
+  'سعر البيع',
+  'السعر',
+  'سعر الوحدة',
+  'selling price',
+  'sale price',
+  'price',
+  'unit price',
+];
+
 const NAME_AR = [
   'الاسم',
   'الاسم بالعربي',
@@ -352,17 +363,43 @@ export const IMPORT_TYPES: readonly ImportType[] = [
       {
         key: 'salePrice',
         label: 'سعر البيع قبل الضريبة',
-        hint: 'لو أسعار ملفك شاملة الضريبة، احسبها قبل الضريبة أولًا.',
+        hint: 'للأسعار من غير الضريبة. املأ عمود سعر واحد بس لكل صنف.',
         aliases: [
-          'سعر البيع',
-          'السعر',
-          'سعر الوحدة',
-          'selling price',
-          'sale price',
-          'price',
-          'unit price',
+          ...PLAIN_PRICE,
+          'السعر قبل الضريبة',
+          'السعر بدون ضريبة',
+          'سعر البيع بدون ضريبة',
+          'price before tax',
+          'price before vat',
+          'price excl vat',
+          'price excluding vat',
+          'price excl tax',
         ],
         example: '25.50',
+      },
+      {
+        key: 'salePriceGross',
+        label: 'سعر البيع شامل الضريبة',
+        hint: 'اللي الزبون بيدفعه، والبرنامج يحسب الضريبة من جواه.',
+        aliases: [
+          'السعر شامل الضريبة',
+          'شامل الضريبة',
+          'السعر مع الضريبة',
+          'سعر البيع مع الضريبة',
+          'السعر شامل ضريبة القيمة المضافة',
+          'شامل ضريبة القيمة المضافة',
+          'price incl vat',
+          'price including vat',
+          'price incl tax',
+          'price including tax',
+          'price with vat',
+          'price with tax',
+          'sale price incl vat',
+          'selling price incl vat',
+          'vat inclusive price',
+          'tax inclusive price',
+        ],
+        example: '',
       },
       {
         key: 'taxCode',
@@ -991,16 +1028,41 @@ export const BANK_STATEMENT: ImportType = {
   ],
 };
 
+/**
+ * A shop's plain «السعر» is what its shopper pays; elsewhere it is the price before tax. The
+ * template's sample row fills one of the two price columns only, as a file must.
+ */
+export function withPriceMeaning(type: ImportType, taxInside: boolean): ImportType {
+  if (type.kind !== 'items' || !taxInside) return type;
+  return {
+    ...type,
+    fields: type.fields.map((f) => {
+      if (f.key === 'salePrice') {
+        return { ...f, aliases: f.aliases.filter((a) => !PLAIN_PRICE.includes(a)), example: '' };
+      }
+      if (f.key !== 'salePriceGross') return f;
+      return { ...f, aliases: [...f.aliases, ...PLAIN_PRICE], example: '29.50' };
+    }),
+  };
+}
+
+/** Like `headingKey`, with the words in brackets kept: «السعر (شامل الضريبة)» says which price. */
+const fullKey = (text: string) => headingKey(text.replace(/[()[\]]/g, ' '));
+
 export function autoMap(type: ImportType, headings: string[]): Mapping {
-  const keys = headings.map(headingKey);
   const used = new Set<number>();
   const map: Mapping = {};
+  let keyOf = fullKey;
+  let keys = headings.map(keyOf);
   const take = (field: ImportField, name: string) => {
-    const at = keys.findIndex((k, i) => k !== '' && k === headingKey(name) && !used.has(i));
+    const at = keys.findIndex((k, i) => k !== '' && k === keyOf(name) && !used.has(i));
     if (at < 0 || field.key in map) return;
     map[field.key] = at;
     used.add(at);
   };
+  for (const f of type.fields) for (const name of [f.label, ...f.aliases]) take(f, name);
+  keyOf = headingKey;
+  keys = headings.map(keyOf);
   // Every field's own label first, so another field's alias cannot take its column.
   for (const f of type.fields) take(f, f.label);
   for (const f of type.fields) for (const a of f.aliases) take(f, a);
@@ -1049,7 +1111,11 @@ export function templateRows(type: ImportType): string[][] {
 // A mapping corrected by hand is remembered on this device for the next file with the same headings.
 // Only headings and field names are kept, never the file's data.
 const storeKey = (type: ImportType, headings: string[]) =>
-  `trova.import.${type.kind}.${headings.map(headingKey).join('|')}`.slice(0, 2000);
+  // Items are on a second key: a price column remembered before tax-inside prices must not stick.
+  `trova.import.${type.kind === 'items' ? 'items2' : type.kind}.${headings.map(headingKey).join('|')}`.slice(
+    0,
+    2000,
+  );
 
 export function savedMapping(type: ImportType, headings: string[]): Mapping | null {
   try {

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { normalize } from '../../lib/nav';
+import { shelfPrice } from '../../lib/pos/sale';
 import { Segments, useMoney } from '../sales/common';
 import type { Menu, MenuItem } from './data';
 import { tr } from '../../lib/i18n';
@@ -16,7 +17,7 @@ export function MenuPicker({
   disabled: boolean;
   onPick: (item: MenuItem) => void;
 }) {
-  const { money } = useMoney();
+  const { money, currency } = useMoney();
   const [sectionId, setSectionId] = useState('');
   const [query, setQuery] = useState('');
   const sections = menu.sections.filter((s) => s.items.length);
@@ -64,7 +65,9 @@ export function MenuPicker({
               ) : !i.sellable ? (
                 <span className="t-badge is-warn">{tr('غير متاح للبيع')}</span>
               ) : (
-                <span className="rs-price t-num">{money(i.unitPrice!)}</span>
+                <span className="rs-price t-num">
+                  {money(shelfPrice({ ...i, unitPrice: i.unitPrice! }, currency))}
+                </span>
               )}
             </button>
           ))}

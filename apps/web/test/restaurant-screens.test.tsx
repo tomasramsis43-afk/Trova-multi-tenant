@@ -204,6 +204,14 @@ describe('the bill', () => {
     // What the till would take now: two of the served line, not the unsent one.
     expect(billOf(lines, payableQty, 'SAR')!.total).toBe('52.9');
   });
+  it('prices a line with the tax inside as the till does', () => {
+    const bill = billOf(
+      [line({ status: 'served', qty: 3, unitPrice: '8.695652', priceWithTax: '10' })],
+      orderedQty,
+      'SAR',
+    )!;
+    expect(bill).toMatchObject({ net: '26.09', tax: '3.91', total: '30' });
+  });
   it('has no total when something lost its price', () => {
     expect(billOf([line({ unitPrice: null })], orderedQty, 'SAR')).toBeNull();
   });

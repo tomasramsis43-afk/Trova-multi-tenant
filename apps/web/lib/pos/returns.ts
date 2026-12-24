@@ -1,4 +1,4 @@
-import { add, compare, currencyDecimals, isZero, shareOf, sub } from '@trova/money';
+import { add, compare, currencyDecimals, isZero, shareOf, shareOfGross, sub } from '@trova/money';
 import { ApiError } from '../api';
 import type { PosConfig, ReceiptData } from './config';
 import type { Call } from './shift';
@@ -18,6 +18,8 @@ export interface ReturnableSale {
     qty: string;
     net: string;
     tax: string;
+    /** Sold at a price with the tax inside. */
+    priceIncludesTax?: true;
     /** Units already brought back. */
     returned: string;
   }[];
@@ -64,6 +66,7 @@ function fromDevice(sales: StoredSale[], seq: number, number: string): Returnabl
       qty: String(l.qty),
       net: l.net,
       tax: l.tax!,
+      ...(l.priceIncludesTax ? { priceIncludesTax: true as const } : {}),
       returned: '0',
     })),
   };
@@ -146,14 +149,17 @@ export function priceReturn(
     const qty = Math.min(units[l.lineNo] ?? 0, unitsLeft(l));
     if (qty <= 0) return [];
     const part = (amount: string) => shareOf(amount, l.qty, l.returned, String(qty), scale);
+    // With the tax inside, what was paid is shared out first, so no cent is made or lost.
+    const share = l.priceIncludesTax
+      ? shareOfGross(l, l.qty, l.returned, String(qty), scale)
+      : { net: part(l.net), tax: part(l.tax) };
     return [
       {
         lineNo: l.lineNo,
         name: l.name,
         ...(l.lotCode ? { lot: l.lotCode } : {}),
         qty,
-        net: part(l.net),
-        tax: part(l.tax),
+        ...share,
       },
     ];
   });

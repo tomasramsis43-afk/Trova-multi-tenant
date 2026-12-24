@@ -260,7 +260,10 @@ export class PosController {
     });
   }
 
-  /** What a device keeps locally to sell offline. Prices are before tax. */
+  /**
+   * What a device keeps locally to sell offline. `unitPrice` is before tax; `priceWithTax` is
+   * there when the shelf price was typed with the tax inside.
+   */
   @Get('catalog')
   @RequirePermission('pos.sales.create')
   catalog(
@@ -290,6 +293,7 @@ export class PosController {
           baseUnit: true,
           tracking: true,
           salePrice: true,
+          salePriceGross: true,
           saleTaxCode: { select: { id: true, rate: true } },
           categoryId: true,
         },
@@ -301,11 +305,15 @@ export class PosController {
         ),
       );
       // Added fields only: a till that does not know them ignores them (POS_OFFLINE.md).
-      return items.map(({ salePrice, saleTaxCode, categoryId, ...item }) => ({
+      return items.map(({ salePrice, salePriceGross, saleTaxCode, categoryId, ...item }) => ({
         ...item,
         category: categories.get(categoryId ?? '') ?? null,
         ...(lots && item.tracking !== 'none' ? { lots: lots.get(item.id) ?? [] } : {}),
         unitPrice: listed.get(item.id) ?? salePrice!.toFixed(),
+        // A price list is before tax, so the shelf price does not stand beside it.
+        ...(salePriceGross && !listed.has(item.id)
+          ? { priceWithTax: salePriceGross.toFixed() }
+          : {}),
         taxCodeId: saleTaxCode!.id,
         taxRate: saleTaxCode!.rate.toFixed(),
       }));

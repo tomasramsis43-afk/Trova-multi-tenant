@@ -68,7 +68,7 @@ export function MenuItems({
                     <b>{i.name}</b>
                     <div className="t-muted">
                       <span className="t-num">
-                        {i.unitPrice === null ? '' : money(i.unitPrice)}
+                        {i.unitPrice === null ? '' : money(i.priceWithTax ?? i.unitPrice)}
                       </span>
                       {i.sellable ? null : (
                         <span className="t-badge is-warn">{tr('غير متاح للبيع')}</span>

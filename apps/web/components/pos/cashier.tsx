@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { add, compare, isZero, mul, roundToCurrency, sub } from '@trova/money';
+import { add, compare, isZero, roundToCurrency, sub } from '@trova/money';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { currencyLabel, formatAmount, formatDateTime } from '../../lib/format';
 import { ApiError } from '../../lib/api';
@@ -35,7 +35,7 @@ import {
 } from '../../lib/pos/orders';
 import { isExpired, lotsLeft, unitsOf } from '../../lib/pos/lots';
 import { DEFAULT_PRINT, printReceipt, type PrintSettings } from '../../lib/pos/print';
-import { discountLines, priceSale, SaleError } from '../../lib/pos/sale';
+import { discountLines, lineTotal, priceSale, SaleError, shelfPrice } from '../../lib/pos/sale';
 import { closeShift, retireDevice, type Call, type ShiftResult } from '../../lib/pos/shift';
 import type { DeviceRecord, PosStore, StoredSale } from '../../lib/pos/store';
 import { reserveBlock, syncPending, type Post } from '../../lib/pos/sync';
@@ -199,6 +199,9 @@ export function Cashier({
     }
   }, [cart, discount, discountOk, config.currency]);
   const total = priced?.total ?? '0';
+  // The box adds up in what the customer pays: before the discount, the discount, the total.
+  const beforeDiscount = add('0', ...toCartLines(cart).map((l) => lineTotal(l, config.currency)));
+  const discounted = priced ? sub(beforeDiscount, total) : '0';
   const pieces = cart.reduce((a, l) => a + l.qty, 0);
   const pending = sales.filter((s) => s.status === 'pending').length;
   const problems = sales.filter((s) => s.status === 'failed' || s.status === 'rejected').length;
@@ -371,13 +374,15 @@ export function Cashier({
     paying.current = true;
     setBusy(true);
     try {
+      const asTyped = toCartLines(cart);
       const data: ReceiptData = {
         at: new Date().toISOString(),
         lines: cart.map((l, i) => ({
           name: l.item.nameAr,
           ...(l.lotCode !== undefined ? { lot: l.lotCode } : {}),
           qty: l.qty,
-          unitPrice: l.item.unitPrice,
+          unitPrice: asTyped[i]!.unitPrice,
+          ...(asTyped[i]!.priceIncludesTax ? { priceIncludesTax: true as const } : {}),
           net: priced.lines[i]!.net,
           tax: priced.lines[i]!.tax,
         })),
@@ -681,7 +686,7 @@ export function Cashier({
                 >
                   <b>{i.nameAr}</b>
                   <small className="t-num">{i.barcode ?? i.sku}</small>
-                  <span className="pos-price t-num">{money(i.unitPrice)}</span>
+                  <span className="pos-price t-num">{money(shelfPrice(i, config.currency))}</span>
                 </button>
               ))}
             </div>
@@ -754,10 +759,12 @@ export function Cashier({
                         </div>
                       ) : null}
                       <div className="pos-muted t-num">
-                        {money(item.unitPrice)} × {qty}
+                        {money(shelfPrice(item, config.currency))} × {qty}
                       </div>
                     </div>
-                    <b className="t-num">{money(mul(item.unitPrice, String(qty)))}</b>
+                    <b className="t-num">
+                      {money(lineTotal(toCartLines([line])[0]!, config.currency))}
+                    </b>
                     {order || item.tracking === 'serial' ? (
                       <span />
                     ) : (
@@ -820,18 +827,30 @@ export function Cashier({
                 })}
               </p>
             )}
-            <div className="pos-row pos-muted">
-              <span>{tr('قبل الضريبة')}</span>
-              <span className="t-num">{money(priced?.net ?? '0')}</span>
-            </div>
-            <div className="pos-row pos-muted">
-              <span>{tr('ضريبة القيمة المضافة')}</span>
-              <span className="t-num">{money(priced?.tax ?? '0')}</span>
-            </div>
+            {isZero(discounted) ? null : (
+              <>
+                <div className="pos-row pos-muted">
+                  <span>{tr('الإجمالي قبل الخصم')}</span>
+                  <span className="t-num">{money(beforeDiscount)}</span>
+                </div>
+                <div className="pos-row pos-muted">
+                  <span>{tr('الخصم')}</span>
+                  <span className="t-num" data-testid="discounted">
+                    {money(discounted)}
+                  </span>
+                </div>
+              </>
+            )}
             <div className="pos-row pos-grand">
               <span>{tr('الإجمالي')}</span>
               <span className="t-num" data-testid="total">
                 {money(total)} <small>{currencyLabel(config.currency)}</small>
+              </span>
+            </div>
+            <div className="pos-row pos-muted">
+              <span>{tr('منها ضريبة القيمة المضافة')}</span>
+              <span className="t-num" data-testid="tax-included">
+                {money(priced?.tax ?? '0')}
               </span>
             </div>
             <div className="pos-actions">

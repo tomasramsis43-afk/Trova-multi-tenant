@@ -6,7 +6,16 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
-import { add, compare, isZero, mul, round, roundToCurrency, sub } from '@trova/money';
+import {
+  add,
+  compare,
+  isZero,
+  mul,
+  round,
+  roundToCurrency,
+  splitGrossLine,
+  sub,
+} from '@trova/money';
 import { isSupportedCurrency } from '../accounting/fx.js';
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { ApprovalsService } from '../approvals/approvals.service.js';
@@ -30,6 +39,11 @@ export type InvoiceLineInput = {
   discount?: string;
   taxCodeId: string;
   lotCode?: string;
+  /**
+   * `unitPrice` and `discount` are what the customer sees, with the tax inside. Only the till
+   * passes it; a pack or a foreign currency cannot be combined with it.
+   */
+  priceIncludesTax?: true;
 } & (
   | {
       /** Base unit. */
@@ -612,6 +626,10 @@ export class SalesInvoiceService implements OnModuleInit {
       ).map((t) => [t.id, t.rate.toFixed()]),
     );
 
+    // Said before the currency and pack checks, which would name something else.
+    if (input.lines.some((l) => l.priceIncludesTax && (input.currency || l.pack))) {
+      throw new BadRequestException({ code: 'PRICE_INCLUDES_TAX_UNSUPPORTED' });
+    }
     await this.checkFx(tx, tenantId, tenant.baseCurrency, input);
     const { currency } = input;
     const toBase = (v: string) => roundToCurrency(mul(v, input.fxRate!), tenant.baseCurrency);
@@ -623,14 +641,20 @@ export class SalesInvoiceService implements OnModuleInit {
       if (rate === undefined) throw new BadRequestException({ code: 'TAX_CODE_NOT_FOUND' });
       const discount = l.discount ?? '0';
       const { qty, unitPrice } = l.pack ? packToBase(l.pack) : l;
+      // The tax is taken out of what the customer pays, so that amount stays as typed.
+      const inside = l.priceIncludesTax
+        ? splitGrossLine(qty, unitPrice, discount, rate, tenant.baseCurrency)
+        : null;
       // A pack line is priced from what was typed: the base price is rounded.
-      const typed = lineAmounts(
-        l.pack?.qty ?? qty,
-        l.pack?.unitPrice ?? unitPrice,
-        discount,
-        rate,
-        currency ?? tenant.baseCurrency,
-      );
+      const typed =
+        inside ??
+        lineAmounts(
+          l.pack?.qty ?? qty,
+          l.pack?.unitPrice ?? unitPrice,
+          discount,
+          rate,
+          currency ?? tenant.baseCurrency,
+        );
       const { gross } = typed;
       const net = currency ? toBase(typed.net) : typed.net;
       const tax = currency ? toBase(typed.tax) : typed.tax;
@@ -642,13 +666,16 @@ export class SalesInvoiceService implements OnModuleInit {
         description: l.description ?? null,
         qty,
         // A foreign price is kept as typed beside its value in the base currency.
-        unitPrice: currency ? round(mul(unitPrice, input.fxRate!), 6) : unitPrice,
+        unitPrice: currency
+          ? round(mul(unitPrice, input.fxRate!), 6)
+          : (inside?.unitPrice ?? unitPrice),
         ...packColumns(l.pack),
-        discount: currency ? toBase(discount) : discount,
+        discount: currency ? toBase(discount) : (inside?.discount ?? discount),
         // Quotes and orders share these lines and have no such columns.
         ...(currency
           ? { fxUnitPrice: unitPrice, fxDiscount: discount, fxNet: typed.net, fxTax: typed.tax }
           : {}),
+        ...(inside ? { grossUnitPrice: unitPrice, grossDiscount: discount } : {}),
         taxCodeId: l.taxCodeId,
         taxRate: rate,
         net,

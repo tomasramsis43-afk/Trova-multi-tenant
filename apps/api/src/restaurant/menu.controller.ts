@@ -122,12 +122,13 @@ export class MenuController {
     return inTenant(this.prisma, req, async (tx) =>
       (await this.menus.groups(tx)).map(({ options, ...g }) => ({
         ...g,
-        options: options.map(({ id, name, itemId, itemName, unitPrice }) => ({
+        options: options.map(({ id, name, itemId, itemName, unitPrice, priceWithTax }) => ({
           id,
           name,
           itemId,
           itemName,
           unitPrice,
+          priceWithTax,
         })),
       })),
     );

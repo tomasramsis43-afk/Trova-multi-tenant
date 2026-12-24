@@ -616,15 +616,19 @@ describe('a shop', () => {
     const box = await screen.findByRole('region', { name: /بقيت/ });
     fireEvent.click(within(box).getByRole('button', { name: 'ابدأ' }));
     fireEvent.change(await screen.findByLabelText('اسم الصنف'), { target: { value: 'حليب' } });
-    fireEvent.change(screen.getByLabelText('سعر البيع قبل الضريبة'), { target: { value: '6' } });
+    fireEvent.change(screen.getByLabelText('سعر البيع (اللي الزبون بيدفعه)'), {
+      target: { value: '6' },
+    });
+    expect(screen.getByText('الضريبة جوه السعر، والبرنامج يحسبها لوحده.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'أضف الصنف' }));
     await waitFor(() => expect(sent('POST', '/v1/inventory/items')).toHaveLength(1));
     expect(sent('POST', '/v1/inventory/items')[0]!.body).toMatchObject({
       sku: 'I-0001',
       nameAr: 'حليب',
-      salePrice: '6',
+      salePriceGross: '6',
       saleTaxCodeId: 't1',
     });
+    expect(sent('POST', '/v1/inventory/items')[0]!.body).not.toHaveProperty('salePrice');
   });
 
   it('asks for no tax before the VAT question, and sells with none when not registered', async () => {

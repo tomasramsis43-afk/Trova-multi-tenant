@@ -262,6 +262,34 @@ describe('items', () => {
   });
 });
 
+describe('item prices with the tax inside', () => {
+  it('takes either price of a row, never both', async () => {
+    const c = await company();
+    await send(c.s, 'post', '/v1/sales/tax-codes', {
+      code: 'VAT15',
+      nameAr: 'ضريبة',
+      nameEn: 'VAT',
+      rate: '15',
+      category: 'S',
+    }).expect(201);
+    await run(c.s, 'items', [
+      { sku: 'A', nameAr: 'أ', salePriceGross: '10', taxCode: 'VAT15' },
+      { sku: 'B', nameAr: 'ب', salePriceGross: '46' },
+    ]).expect(200);
+    expect((await get(c.s, '/v1/inventory/items').expect(200)).body).toMatchObject([
+      { sku: 'A', salePrice: '8.695652', salePriceGross: '10' },
+      { sku: 'B', salePrice: '46', salePriceGross: '46' },
+    ]);
+    const bad = await run(
+      c.s,
+      'items',
+      [{ sku: 'C', nameAr: 'ج', salePrice: '1', salePriceGross: '2' }],
+      { dryRun: true },
+    ).expect(200);
+    expect(errorsOf(bad)).toEqual(['2 salePriceGross PRICE_AMBIGUOUS']);
+  });
+});
+
 describe('chart of accounts', () => {
   it('builds the tree whatever the row order, and takes the type from the parent', async () => {
     const c = await company();

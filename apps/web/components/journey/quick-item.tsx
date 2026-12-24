@@ -32,7 +32,8 @@ export async function nextSku(skip: number, prefix = 'I'): Promise<string> {
 
 export async function createItem(
   name: string,
-  price: string,
+  /** Before tax, or `gross`: what the customer pays. */
+  price: string | { gross: string },
   barcode: string,
   taxId: string,
   prefix = 'I',
@@ -52,7 +53,7 @@ export async function createItem(
           nameAr: name,
           nameEn: name,
           baseUnit: 'pcs',
-          salePrice: price,
+          ...(typeof price === 'string' ? { salePrice: price } : { salePriceGross: price.gross }),
           saleTaxCodeId: taxId,
           ...(isStocked ? {} : { isStocked }),
           ...(barcode ? { barcode } : {}),
@@ -83,7 +84,7 @@ export function QuickItem({ registered, onClose }: { registered: boolean; onClos
     void run(async () => {
       const tax = saleTax(await api<TaxCode[]>('/v1/sales/tax-codes'), registered);
       if (!tax) throw new ApiError(400, 'TAX_CODE_NOT_FOUND', {});
-      await createItem(name.trim(), value, barcode.trim(), tax);
+      await createItem(name.trim(), { gross: value }, barcode.trim(), tax);
       setName('');
       setPrice('');
       setBarcode('');
@@ -108,7 +109,8 @@ export function QuickItem({ registered, onClose }: { registered: boolean; onClos
         onChange={(e) => setName(e.target.value)}
       />
       <Field
-        label={tr('سعر البيع قبل الضريبة')}
+        label={tr('سعر البيع (اللي الزبون بيدفعه)')}
+        hint={registered ? tr('الضريبة جوه السعر، والبرنامج يحسبها لوحده.') : undefined}
         inputMode="decimal"
         readOnly={busy}
         value={price}

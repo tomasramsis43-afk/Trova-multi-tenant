@@ -90,6 +90,21 @@ describe('barcode labels', () => {
     expect(printed()!.textContent).toContain('11.50');
     expect(printed()!.textContent).toContain(ITEM.barcode);
   });
+
+  it('prints the price typed with tax as it is', async () => {
+    replies['GET /v1/inventory/items'] = {
+      status: 200,
+      body: [{ ...ITEM, salePrice: '8.695652', salePriceGross: '10' }],
+    };
+    wrap(<LabelsPage />);
+    const box = await screen.findByLabelText('بحث بالاسم أو الرمز أو الباركود');
+    fireEvent.change(box, { target: { value: ITEM.barcode } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await screen.findByLabelText('عدد نسخ صنف');
+    await waitFor(() => expect(printed()?.querySelectorAll('.lbl')).toHaveLength(1));
+    expect(printed()!.textContent).toContain('10.00');
+    expect(printed()!.textContent).not.toContain('8.70');
+  });
 });
 
 describe('A4 document', () => {

@@ -7,12 +7,15 @@ import {
   convert,
   div,
   MoneyError,
+  mul,
   round,
   roundToCurrency,
   sub,
   taxFromGross,
   taxFromNet,
   shareOf,
+  shareOfGross,
+  splitGrossLine,
 } from '../src/index.js';
 
 describe('money basics', () => {
@@ -115,5 +118,61 @@ describe('allocate', () => {
     const parts = ['0', '1', '2'].map((before) => shareOf('10', '3', before, '1', 2));
     expect(parts).toEqual(['3.33', '3.34', '3.33']);
     expect(shareOf('10', '3', '0', '3', 2)).toBe('10');
+  });
+});
+
+describe('prices with the tax inside', () => {
+  it('charges a price that no price before tax can reach', () => {
+    const l = splitGrossLine('1', '10', '0', '15', 'SAR');
+    expect(l).toEqual({
+      net: '8.70',
+      tax: '1.30',
+      gross: '10.00',
+      unitPrice: '8.695652',
+      discount: '0',
+    });
+    expect(taxFromNet(l.unitPrice, '0.15', 'SAR').gross).toBe('10.01');
+  });
+
+  it('adds up for every price, quantity and discount, at both rates', () => {
+    for (const rate of ['15', '14', '5', '0']) {
+      for (let cents = 1; cents <= 2500; cents += 7) {
+        const price = (cents / 100).toFixed(2);
+        for (const qty of ['1', '2', '3', '7', '1.25']) {
+          for (const pct of ['0', '0.1', '0.033']) {
+            const off = roundToCurrency(mul(mul(qty, price), pct), 'SAR');
+            const l = splitGrossLine(qty, price, off, rate, 'SAR');
+            expect(l.gross).toBe(roundToCurrency(sub(mul(qty, price), off), 'SAR'));
+            expect(compare(add(l.net, l.tax), l.gross)).toBe(0);
+            // The tax authority allows one cent a line between the tax and net times rate.
+            const byRate = roundToCurrency(mul(l.net, div(rate, '100', 5)), 'SAR');
+            expect(Math.abs(Number(sub(l.tax, byRate)))).toBeLessThanOrEqual(0.01);
+          }
+        }
+      }
+    }
+  });
+
+  it('gives back what was paid, unit by unit, never a cent more', () => {
+    const line = splitGrossLine('2', '10', '0', '15', 'SAR');
+    // Net and tax on their own: 8.70 + 1.31.
+    expect(add(shareOf(line.net, '2', '0', '1', 2), shareOf(line.tax, '2', '0', '1', 2))).toBe(
+      '10.01',
+    );
+    for (let cents = 5; cents <= 3000; cents += 13) {
+      for (const units of [2, 3, 6]) {
+        const sold = splitGrossLine(String(units), (cents / 100).toFixed(2), '0', '15', 'SAR');
+        let net = '0';
+        let tax = '0';
+        for (let i = 0; i < units; i++) {
+          const part = shareOfGross(sold, String(units), String(i), '1', 2);
+          expect(compare(add(part.net, part.tax), (cents / 100).toFixed(2))).toBe(0);
+          net = add(net, part.net);
+          tax = add(tax, part.tax);
+        }
+        expect(compare(net, sold.net)).toBe(0);
+        expect(compare(tax, sold.tax)).toBe(0);
+      }
+    }
   });
 });
