@@ -15,7 +15,7 @@ export const bothPrices = (p: {
   salePriceGross?: string | null;
 }): boolean => p.salePrice != null && p.salePriceGross != null;
 
-async function rateOf(tx: TenantTx, taxCodeId: string | null): Promise<string> {
+export async function rateOf(tx: TenantTx, taxCodeId: string | null): Promise<string> {
   if (!taxCodeId) return '0';
   const code = await tx.taxCode.findUniqueOrThrow({
     where: { id: taxCodeId },
@@ -62,4 +62,25 @@ export async function changedItemPrice(
   if (gross === undefined) return {};
   const taxCodeId = patch.saleTaxCodeId === undefined ? current.saleTaxCodeId : patch.saleTaxCodeId;
   return { salePrice: priceBeforeTax(gross, await rateOf(tx, taxCodeId)) };
+}
+
+/** A price list row typed with the tax inside follows the item's tax rate, as the item does. */
+export async function repriceLists(
+  tx: TenantTx,
+  itemId: string,
+  taxCodeId: string | null,
+): Promise<void> {
+  const rows = await tx.priceListItem.findMany({
+    where: { itemId, unitPriceGross: { not: null } },
+    select: { id: true, unitPriceGross: true },
+  });
+  if (!rows.length) return;
+  const rate = await rateOf(tx, taxCodeId);
+  for (const r of rows) {
+    await tx.priceListItem.update({
+      where: { id: r.id },
+      data: { unitPrice: priceBeforeTax(r.unitPriceGross!.toFixed(), rate) },
+      select: { id: true },
+    });
+  }
 }

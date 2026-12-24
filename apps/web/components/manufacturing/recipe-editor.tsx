@@ -113,7 +113,7 @@ function CostSummary({ recipe }: { recipe: Recipe }) {
       recipe.cost,
     ],
     [tr('تكلفة الوحدة'), recipe.unitCost],
-    [tr('سعر البيع'), recipe.item.salePrice],
+    [tr('سعر البيع قبل الضريبة'), recipe.item.salePrice],
   ];
   return (
     <section className="t-panel" aria-label={tr('ملخص التكلفة')}>

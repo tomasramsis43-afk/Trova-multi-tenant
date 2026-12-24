@@ -79,6 +79,13 @@ export interface QuoteLine {
   left?: number | null;
 }
 
+/** Whether a coupon's figure has the tax inside; missing on an older server, which means not. */
+export type DiscountTax = 'inside' | 'before' | 'mixed';
+
+/** What follows the coupon's name. */
+export const discountNote = (t: DiscountTax | undefined) =>
+  t === 'inside' ? ' (شامل الضريبة)' : t === 'mixed' ? '' : ' (قبل الضريبة)';
+
 export interface Quote {
   lines: QuoteLine[];
   goods: string;
@@ -86,6 +93,7 @@ export interface Quote {
   tax: string;
   total: string;
   discount: string;
+  discountTax?: DiscountTax;
   couponProblem: 'INVALID' | 'EXPIRED' | 'USED_UP' | null;
   belowMinimum: boolean;
 }
@@ -100,6 +108,7 @@ export interface TrackedOrder {
   total: string;
   couponCode: string | null;
   discount: string;
+  discountTax?: DiscountTax;
   currency: string;
   deliveryName: string;
   deliveryKind: 'delivery' | 'pickup';

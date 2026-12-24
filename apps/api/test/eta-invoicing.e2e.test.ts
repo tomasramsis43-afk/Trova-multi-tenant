@@ -511,6 +511,29 @@ describe('issuing to ETA', () => {
     expect(sumsWrong(credit!.doc)).toEqual([]);
   });
 
+  it('a price with the tax inside reaches ETA with exactly what was paid', async () => {
+    const c = await live();
+    const id = await c.invoice(c.business, {
+      qty: '3',
+      unitPrice: '10',
+      discount: '0.99',
+      priceIncludesTax: true,
+    });
+    const note = await c.note(id, '1');
+    await work(8);
+    expect(await c.eInvoice(note, 'credit-notes')).toMatchObject({ status: 'valid' });
+    const [invoice, credit] = eta.received;
+    const book = async (kind: string, doc: string) =>
+      Number((await get(c.s, `/v1/sales/${kind}/${doc}`).expect(200)).body.total);
+    expect(await book('invoices', id)).toBe(29.01);
+    expect(Math.abs(invoice!.doc.totalAmount - 29.01)).toBeLessThanOrEqual(0.00001001);
+    expect(
+      Math.abs(credit!.doc.totalAmount - (await book('credit-notes', note))),
+    ).toBeLessThanOrEqual(0.00001001);
+    expect(sumsWrong(invoice!.doc)).toEqual([]);
+    expect(sumsWrong(credit!.doc)).toEqual([]);
+  });
+
   it('does not send a credit note for an invoice ETA never got', async () => {
     const c = await live();
     await turn(c.s, false, true).expect(200);

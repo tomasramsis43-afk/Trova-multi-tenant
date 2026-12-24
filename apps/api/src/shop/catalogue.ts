@@ -10,6 +10,7 @@ import {
   unitsLeft,
   withTax,
 } from './cart.js';
+import { effectivePrice } from '../sales/list-prices.js';
 
 type Row = Prisma.ShopProductGetPayload<{ select: typeof PRODUCT_SELECT }>;
 
@@ -37,8 +38,7 @@ export async function publicProducts(
       id: p.id,
       name: shownName(p),
       price: withTax(
-        '1',
-        prices.get(p.itemId) ?? p.item.salePrice!.toFixed(),
+        effectivePrice(prices.get(p.itemId), p.item)!,
         p.item.saleTaxCode!.rate.toFixed(),
         currency,
       ),

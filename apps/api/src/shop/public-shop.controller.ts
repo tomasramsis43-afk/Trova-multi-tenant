@@ -29,11 +29,13 @@ import {
   PRODUCT_SELECT,
   SELLABLE,
   shopPrices,
+  discountTaxOf,
   shownName,
   stockOf,
   unitsLeft,
   withTax,
 } from './cart.js';
+import { effectivePrice } from '../sales/list-prices.js';
 import { publicProducts, stockState } from './catalogue.js';
 
 const CartLines = z
@@ -131,7 +133,13 @@ export class PublicShopController {
       select: {
         id: true,
         itemId: true,
-        item: { select: { salePrice: true, saleTaxCode: { select: { rate: true } } } },
+        item: {
+          select: {
+            salePrice: true,
+            salePriceGross: true,
+            saleTaxCode: { select: { rate: true } },
+          },
+        },
       },
       orderBy: { id: 'asc' },
     });
@@ -140,8 +148,7 @@ export class PublicShopController {
       .map((p) => ({
         id: p.id,
         price: withTax(
-          '1',
-          prices.get(p.itemId) ?? p.item.salePrice!.toFixed(),
+          effectivePrice(prices.get(p.itemId), p.item)!,
           p.item.saleTaxCode!.rate.toFixed(),
           currency,
         ),
@@ -187,8 +194,7 @@ export class PublicShopController {
                 id: v.id,
                 label: v.variantLabel ?? shownName(v),
                 price: withTax(
-                  '1',
-                  prices.get(v.itemId) ?? v.item.salePrice!.toFixed(),
+                  effectivePrice(prices.get(v.itemId), v.item)!,
                   v.item.saleTaxCode!.rate.toFixed(),
                   currency,
                 ),
@@ -220,7 +226,7 @@ export class PublicShopController {
             name: m.name,
             kind: m.kind,
             feeWithTax: charged
-              ? withTax('1', fee, item!.rate, currency)
+              ? withTax({ unitPrice: fee, gross: null }, item!.rate, currency)
               : roundToCurrency('0', currency),
             freeOver: m.freeOver ? roundToCurrency(m.freeOver.toFixed(), currency) : null,
             note: m.note,
@@ -385,6 +391,7 @@ export class PublicShopController {
         total: amount(order.total.toFixed()),
         couponCode: order.couponCode,
         discount: amount(order.discount.toFixed()),
+        discountTax: discountTaxOf(order.lines),
         currency,
         deliveryName: order.deliveryName,
         deliveryKind: order.deliveryKind,

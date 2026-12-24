@@ -142,6 +142,24 @@ export function packPricing(
   return { unitPrice, discount: sub(fixed(mul(qty, unitPrice)), net) };
 }
 
+/**
+ * A line priced with the tax inside. The authority adds the tax to the net it is sent, so the
+ * net sent is the one that comes back to what was paid: the book line's net and tax together.
+ * `packFactor` is 1 on a line in the base unit.
+ */
+export function insidePricing(
+  qty: string,
+  grossPrice: string,
+  packFactor: string,
+  rate: string,
+  net: string,
+  tax: string,
+): { unitPrice: string; discount: string } {
+  const withTax = add('1', div(rate, '100', SCALE));
+  const beforeTax = div(add(net, tax), withTax, SCALE);
+  return packPricing(qty, grossPrice, mul(packFactor, withTax), beforeTax);
+}
+
 export function etaDocument(d: EtaDraft): Record<string, unknown> {
   const lines = d.lines.map((l) => ({ l, ...lineOf(l) }));
   const sum = (key: 'sales' | 'discount' | 'net' | 'tax' | 'total') =>

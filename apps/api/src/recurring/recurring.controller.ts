@@ -287,7 +287,8 @@ async function sourceOf(
         lines: doc.lines.map((l) => ({
           itemId: l.itemId,
           ...(l.description ? { description: l.description } : {}),
-          discount: l.discount.toFixed(),
+          discount: (l.grossDiscount ?? l.discount).toFixed(),
+          ...(l.grossUnitPrice ? { priceIncludesTax: true as const } : {}),
           taxCodeId: l.taxCodeId,
           // A serial or batch is sold once: it is not repeated.
           ...(l.packUnit
@@ -296,10 +297,10 @@ async function sourceOf(
                   unit: l.packUnit,
                   factor: l.packFactor!.toFixed(),
                   qty: l.packQty!.toFixed(),
-                  unitPrice: l.packPrice!.toFixed(),
+                  unitPrice: (l.grossUnitPrice ?? l.packPrice!).toFixed(),
                 },
               }
-            : { qty: l.qty.toFixed(), unitPrice: l.unitPrice.toFixed() }),
+            : { qty: l.qty.toFixed(), unitPrice: (l.grossUnitPrice ?? l.unitPrice).toFixed() }),
         })),
       },
     };

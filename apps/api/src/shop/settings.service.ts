@@ -81,7 +81,10 @@ export class ShopSettingsService {
           name: m.name,
           kind: m.kind,
           fee,
-          feeWithTax: compare(fee, '0') > 0 && item ? withTax('1', fee, item.rate, currency) : fee,
+          feeWithTax:
+            compare(fee, '0') > 0 && item
+              ? withTax({ unitPrice: fee, gross: null }, item.rate, currency)
+              : fee,
           freeOver: m.freeOver?.toFixed() ?? null,
           note: m.note,
           isActive: m.isActive,

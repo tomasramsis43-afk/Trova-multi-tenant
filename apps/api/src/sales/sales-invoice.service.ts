@@ -9,6 +9,7 @@ import type { TenantTx } from '@trova/db';
 import {
   add,
   compare,
+  div,
   isZero,
   mul,
   round,
@@ -35,20 +36,20 @@ export const INVOICE_DOC = 'sales.invoice';
 export type InvoiceLineInput = {
   itemId: string;
   description?: string;
-  /** Amount off the whole line, before tax. */
+  /** Amount off the whole line, before tax unless `priceIncludesTax`. */
   discount?: string;
   taxCodeId: string;
   lotCode?: string;
   /**
-   * `unitPrice` and `discount` are what the customer sees, with the tax inside. Only the till
-   * passes it; a pack or a foreign currency cannot be combined with it.
+   * `unitPrice` (or the pack's) and `discount` are what the customer sees, with the tax inside.
+   * A foreign currency cannot be combined with it.
    */
   priceIncludesTax?: true;
 } & (
   | {
       /** Base unit. */
       qty: string;
-      /** Before tax. */
+      /** Before tax unless `priceIncludesTax`. */
       unitPrice: string;
       pack?: undefined;
     }
@@ -626,8 +627,8 @@ export class SalesInvoiceService implements OnModuleInit {
       ).map((t) => [t.id, t.rate.toFixed()]),
     );
 
-    // Said before the currency and pack checks, which would name something else.
-    if (input.lines.some((l) => l.priceIncludesTax && (input.currency || l.pack))) {
+    // Said before the currency checks, which would name something else.
+    if (input.currency && input.lines.some((l) => l.priceIncludesTax)) {
       throw new BadRequestException({ code: 'PRICE_INCLUDES_TAX_UNSUPPORTED' });
     }
     await this.checkFx(tx, tenantId, tenant.baseCurrency, input);
@@ -643,7 +644,13 @@ export class SalesInvoiceService implements OnModuleInit {
       const { qty, unitPrice } = l.pack ? packToBase(l.pack) : l;
       // The tax is taken out of what the customer pays, so that amount stays as typed.
       const inside = l.priceIncludesTax
-        ? splitGrossLine(qty, unitPrice, discount, rate, tenant.baseCurrency)
+        ? splitGrossLine(
+            l.pack?.qty ?? qty,
+            l.pack?.unitPrice ?? unitPrice,
+            discount,
+            rate,
+            tenant.baseCurrency,
+          )
         : null;
       // A pack line is priced from what was typed: the base price is rounded.
       const typed =
@@ -660,22 +667,28 @@ export class SalesInvoiceService implements OnModuleInit {
       const tax = currency ? toBase(typed.tax) : typed.tax;
       if (compare(qty, '0') <= 0) throw new BadRequestException({ code: 'QTY_INVALID' });
       if (compare(gross, '0') < 0) throw new BadRequestException({ code: 'DISCOUNT_TOO_LARGE' });
+      // The base price of a gross pack comes from the pack price as typed, rounded once.
+      const beforeTax =
+        inside &&
+        (l.pack
+          ? div(l.pack.unitPrice, mul(l.pack.factor, add('1', div(rate, '100', 5))), 6)
+          : inside.unitPrice);
       return {
         lineNo: i + 1,
         itemId: l.itemId,
         description: l.description ?? null,
         qty,
         // A foreign price is kept as typed beside its value in the base currency.
-        unitPrice: currency
-          ? round(mul(unitPrice, input.fxRate!), 6)
-          : (inside?.unitPrice ?? unitPrice),
-        ...packColumns(l.pack),
+        unitPrice: currency ? round(mul(unitPrice, input.fxRate!), 6) : (beforeTax ?? unitPrice),
+        ...packColumns(l.pack && inside ? { ...l.pack, unitPrice: inside.unitPrice } : l.pack),
         discount: currency ? toBase(discount) : (inside?.discount ?? discount),
-        // Quotes and orders share these lines and have no such columns.
+        // Quotes and orders share these lines and have no foreign columns.
         ...(currency
           ? { fxUnitPrice: unitPrice, fxDiscount: discount, fxNet: typed.net, fxTax: typed.tax }
           : {}),
-        ...(inside ? { grossUnitPrice: unitPrice, grossDiscount: discount } : {}),
+        ...(inside
+          ? { grossUnitPrice: l.pack?.unitPrice ?? unitPrice, grossDiscount: discount }
+          : {}),
         taxCodeId: l.taxCodeId,
         taxRate: rate,
         net,

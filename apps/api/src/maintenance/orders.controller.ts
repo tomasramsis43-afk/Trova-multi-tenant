@@ -131,7 +131,13 @@ const InvoiceBody = z.strictObject({
   itemId: uuid,
   taxCodeId: uuid,
   parts: z
-    .array(z.strictObject({ itemId: uuid, unitPrice: money }))
+    .array(
+      z.strictObject({
+        itemId: uuid,
+        unitPrice: money,
+        priceIncludesTax: z.literal(true).optional(),
+      }),
+    )
     .max(100)
     .default([]),
   charges: z

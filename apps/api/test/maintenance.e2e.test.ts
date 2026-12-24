@@ -1049,6 +1049,60 @@ describe("customers' equipment", () => {
     await books.matches();
   });
 
+  it('bills a part at its price with the tax inside', async () => {
+    const c = await company();
+    const books = await c.books();
+    const tax = (
+      await send(c.s, 'post', '/v1/sales/tax-codes', {
+        code: 'S15',
+        nameAr: 'أساسية',
+        nameEn: 'Standard',
+        rate: '15',
+        category: 'S',
+      }).expect(201)
+    ).body.id as string;
+    const bolt = await books.item('BOLT', { salePriceGross: '10', saleTaxCodeId: tax });
+    const nut = await books.item('NUT', { salePrice: '1' });
+    const work = await books.item('WORK', { isStocked: false });
+    await books.stockIn([
+      { itemId: bolt, qty: '5', unitCost: '1' },
+      { itemId: nut, qty: '5', unitCost: '1' },
+    ]);
+    const customer = (
+      await send(c.s, 'post', '/v1/sales/customers', {
+        code: 'C1',
+        nameAr: 'عميل',
+        nameEn: 'Client',
+      }).expect(201)
+    ).body.id as string;
+    const theirs = await c.equipment({ customerId: customer });
+    const orderId = await c.report({}, theirs);
+    await books
+      .issue(orderId, [
+        { itemId: bolt, qty: '3' },
+        { itemId: nut, qty: '1' },
+      ])
+      .expect(201);
+    expect((await c.order(orderId)).parts[0].lines).toMatchObject([
+      { salePriceGross: '10' },
+      { salePriceGross: null },
+    ]);
+    await c.act(orderId, 'finish', { date: TODAY }).expect(200);
+    const made = await c
+      .act(orderId, 'invoice', {
+        date: TODAY,
+        warehouseId: books.warehouse,
+        itemId: work,
+        taxCodeId: tax,
+        parts: [{ itemId: nut, unitPrice: '2', priceIncludesTax: true }],
+        charges: [{ description: 'أجور', amount: '100' }],
+      })
+      .expect(201);
+    const doc = (await get(c.s, `/v1/sales/invoices/${made.body.id}`).expect(200)).body;
+    // 3 x 10.00 and 1 x 2.00 with the tax inside, and 100 of labour before it.
+    expect(doc.total).toBe('147');
+  });
+
   it('lists finished orders still to be billed and works out what each one earned', async () => {
     const c = await company();
     const books = await c.books();

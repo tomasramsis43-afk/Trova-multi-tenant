@@ -436,7 +436,7 @@ function UnitCosts() {
               <b>{r.item.nameAr}</b>
               <small>
                 {r.item.salePrice !== null
-                  ? tr('سعر البيع {price}', { price: money(r.item.salePrice) })
+                  ? tr('سعر البيع قبل الضريبة {price}', { price: money(r.item.salePrice) })
                   : tr('لم يُحدَّد سعر بيع')}
               </small>
             </span>

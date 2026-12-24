@@ -73,7 +73,7 @@ export function QuickWebProduct({
         let replayed = false;
         const itemId = await createItem(
           name.trim(),
-          value,
+          { gross: value },
           '',
           tax,
           'I',
@@ -85,7 +85,7 @@ export function QuickWebProduct({
         if (replayed) {
           await api(`/v1/inventory/items/${itemId}`, {
             method: 'PATCH',
-            body: { salePrice: value, nameAr: name.trim(), nameEn: name.trim() },
+            body: { salePriceGross: value, nameAr: name.trim(), nameEn: name.trim() },
           });
         }
         d = done.current = { itemId, name: name.trim(), price: value, stocked: false };
@@ -94,7 +94,7 @@ export function QuickWebProduct({
       } else if (d.price !== value || d.name !== name.trim()) {
         await api(`/v1/inventory/items/${d.itemId}`, {
           method: 'PATCH',
-          body: { salePrice: value, nameAr: name.trim(), nameEn: name.trim() },
+          body: { salePriceGross: value, nameAr: name.trim(), nameEn: name.trim() },
         });
         d.price = value;
         d.name = name.trim();
@@ -154,7 +154,8 @@ export function QuickWebProduct({
         onChange={(e) => setName(e.target.value)}
       />
       <Field
-        label={tr('سعر البيع قبل الضريبة')}
+        label={tr('سعر البيع (اللي العميل بيدفعه)')}
+        hint={registered ? tr('الضريبة جوه السعر، والبرنامج يحسبها لوحده.') : undefined}
         inputMode="decimal"
         readOnly={busy}
         value={price}

@@ -6,7 +6,7 @@ import { formatDateTime } from '../../lib/format';
 import { visitorError } from '../../lib/storefront/errors';
 import { moneyText } from '../../lib/storefront/money';
 import { publicPath } from '../../lib/storefront/safe';
-import type { TrackedOrder } from '../../lib/storefront/types';
+import { discountNote, type TrackedOrder } from '../../lib/storefront/types';
 import { Icon } from './icons';
 
 const REFRESH_MS = 30_000;
@@ -127,7 +127,10 @@ export function OrderView({ slug, orderKey }: { slug: string; orderKey: string }
           ))}
           {order.couponCode && (
             <li>
-              <span>خصم الكوبون {order.couponCode} (قبل الضريبة)</span>
+              <span>
+                خصم الكوبون {order.couponCode}
+                {discountNote(order.discountTax)}
+              </span>
               <span>{moneyText(order.discount, order.currency)}</span>
             </li>
           )}

@@ -141,6 +141,19 @@ describe('A4 document', () => {
     expect(printed()!.textContent).toContain('115.00');
   });
 
+  it('prints the price and discount with tax under those before it', async () => {
+    const [line] = doc.lines;
+    wrap(
+      <A4Document
+        {...doc}
+        lines={[{ ...line!, discount: '1', grossUnitPrice: '57.5', grossDiscount: '1.15' }]}
+      />,
+    );
+    await waitFor(() => expect(printed()?.textContent).toContain('شامل الضريبة 57.50'));
+    expect(printed()!.textContent).toContain('شامل الضريبة 1.15');
+    expect(printed()!.textContent).toContain('50.00');
+  });
+
   it('falls back to the company settings on a server without the print header', async () => {
     replies['GET /v1/company'] = { status: 200, body: { legalName: 'شركة', vatNumber: '3222' } };
     wrap(<A4Document {...doc} />);
