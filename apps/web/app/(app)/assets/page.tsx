@@ -64,6 +64,7 @@ export default function AssetsPage() {
               ['', tr('الكل')],
               ['active', tr('في الخدمة')],
               ['disposed', tr('مستبعدة')],
+              ['reversed', tr('شراء معكوس')],
             ].map(([value, text]) => (
               <button
                 key={value || 'all'}

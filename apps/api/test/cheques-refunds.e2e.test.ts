@@ -409,6 +409,133 @@ describe('refunds of excess credit', () => {
     const credit = await get(c.s, `/v1/sales/receipts/credit?customerId=${c.customer}`);
     expect(credit.body).toEqual({ available: '0.00' });
   });
+
+  it('counts the whole of a pending cheque against the credit, also what it paid', async () => {
+    const c = await setup();
+    await send(
+      c.s,
+      'post',
+      '/v1/sales/receipts',
+      receipt(c, '100', { accountId: c.acc['1101'] }),
+    ).expect(201);
+    const inv = await posted(c);
+    await send(
+      c.s,
+      'post',
+      '/v1/sales/receipts',
+      receipt(c, '92', { cheque: chq, allocations: [{ invoiceId: inv, amount: '92' }] }),
+    ).expect(201);
+    const credit = await get(c.s, `/v1/sales/receipts/credit?customerId=${c.customer}`);
+    expect(credit.body).toEqual({ available: '8.00' });
+  });
+
+  it('refuses to reverse a receipt or payment whose money was refunded', async () => {
+    const c = await setup();
+    const supplier = (
+      await send(c.s, 'post', '/v1/purchases/suppliers', {
+        code: 'S1',
+        nameAr: 'مورد',
+        nameEn: 'Vendor',
+      }).expect(201)
+    ).body.id as string;
+    const held = (
+      await send(
+        c.s,
+        'post',
+        '/v1/sales/receipts',
+        receipt(c, '100', { accountId: c.acc['1101'] }),
+      ).expect(201)
+    ).body.id;
+    const paid = (
+      await send(c.s, 'post', '/v1/purchases/payments', {
+        requestId: randomUUID(),
+        supplierId: supplier,
+        branchId: c.branch,
+        accountId: c.acc['1101'],
+        date: '2027-01-11',
+        amount: '50',
+      }).expect(201)
+    ).body.id;
+    for (const [side, partyId] of [
+      ['sales/receipts', c.customer],
+      ['purchases/payments', supplier],
+    ]) {
+      await send(c.s, 'post', `/v1/${side}/refunds`, {
+        requestId: randomUUID(),
+        partyId,
+        branchId: c.branch,
+        accountId: c.acc['1101'],
+        date: '2027-01-12',
+        amount: '10',
+      }).expect(201);
+    }
+    const body = { date: '2027-01-13', reason: 'Mistake' };
+    const receipts = await send(c.s, 'post', `/v1/sales/receipts/${held}/reverse`, body);
+    expect(receipts.status).toBe(409);
+    expect(receipts.body.code).toBe('RECEIPT_REFUNDED');
+    const payments = await send(c.s, 'post', `/v1/purchases/payments/${paid}/reverse`, body);
+    expect(payments.status).toBe(409);
+    expect(payments.body.code).toBe('PAYMENT_REFUNDED');
+  });
+
+  it('pays back credit that is no advance first, leaving the advance whole', async () => {
+    const c = await setup();
+    const inv = await posted(c);
+    await send(
+      c.s,
+      'post',
+      '/v1/sales/receipts',
+      receipt(c, '92', {
+        accountId: c.acc['1101'],
+        allocations: [{ invoiceId: inv, amount: '92' }],
+      }),
+    ).expect(201);
+    const note = (
+      await send(c.s, 'post', '/v1/sales/credit-notes', {
+        invoiceId: inv,
+        date: '2027-01-11',
+        reason: 'Returned',
+        lines: [{ invoiceLineNo: 1, qty: '2' }],
+      }).expect(201)
+    ).body.id;
+    await send(c.s, 'post', `/v1/sales/credit-notes/${note}/post`).expect(200);
+    const held = (
+      await send(
+        c.s,
+        'post',
+        '/v1/sales/receipts',
+        receipt(c, '50', { accountId: c.acc['1101'] }),
+      ).expect(201)
+    ).body.id;
+    await send(c.s, 'post', '/v1/sales/receipts/refunds', {
+      requestId: randomUUID(),
+      partyId: c.customer,
+      branchId: c.branch,
+      accountId: c.acc['1101'],
+      date: '2027-01-12',
+      amount: '60',
+    }).expect(201);
+    // 46 came from the credit note and only 14 from the advance, so 36 of it is left.
+    const next = await posted(c, '2');
+    const path = `/v1/sales/receipts/${held}/allocations`;
+    const over = await send(c.s, 'post', path, {
+      allocations: [{ invoiceId: next, amount: '46' }],
+    });
+    expect(over.body).toMatchObject({ code: 'ALLOCATED_MORE_THAN_RECEIVED', unallocated: '36' });
+  });
+
+  it('takes a pending cheque that pays no invoice off what the customer has due', async () => {
+    const c = await setup();
+    await posted(c);
+    await posted(c, '2');
+    await send(c.s, 'post', '/v1/sales/receipts', receipt(c, '100', { cheque: chq })).expect(201);
+    const timeline = (
+      await get(c.s, '/v1/accounting/reports/cash-timeline?date=2027-02-01').expect(200)
+    ).body;
+    // 92 (the older) and 46 due, less the 100 of the cheque: 38 of the newer remains.
+    const due = timeline.upcoming.filter((e: { kind: string }) => e.kind === 'sales_due');
+    expect(due).toMatchObject([{ amount: '38.00' }]);
+  });
 });
 
 describe('item categories and salespeople', () => {

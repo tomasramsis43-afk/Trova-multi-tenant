@@ -3,6 +3,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ENV, type Env } from '../config/env.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { Mailer } from '../mail/mailer.js';
+import { resetMail, userLocale, verificationMail, type Locale } from '../mail/texts.js';
 import { hashToken, newToken } from '../common/tokens.js';
 import { PasswordService } from './password.service.js';
 import {
@@ -43,13 +44,23 @@ export class AuthService {
     email: string;
     password: string;
     phone?: string | undefined;
+    locale?: Locale | undefined;
   }): Promise<void> {
     const passwordHash = await this.passwords.hash(input.password);
     const token = newToken();
+    const id = randomUUID();
     const created = await this.prisma.client.$queryRaw<{ ok: boolean }[]>`
-      SELECT auth_register_user(${randomUUID()}::uuid, ${input.email}, ${passwordHash}, ${input.phone ?? null},
+      SELECT auth_register_user(${id}::uuid, ${input.email}, ${passwordHash}, ${input.phone ?? null},
         ${randomUUID()}::uuid, ${hashToken(token)}, ${new Date(Date.now() + EMAIL_TOKEN_TTL_MS)}::timestamptz) AS ok`;
-    if (created[0]?.ok) await this.sendVerification(input.email, token);
+    if (!created[0]?.ok) return;
+    // The language the person signed up in is the account's until they change it.
+    const { locale } = input;
+    if (locale) {
+      await this.prisma.forUser(id, (tx) =>
+        tx.user.updateMany({ where: { id }, data: { locale } }),
+      );
+    }
+    await this.sendVerification(input.email, token);
   }
 
   /** Sends a fresh link if the account exists and is still unverified. Same answer either way. */
@@ -137,11 +148,8 @@ export class AuthService {
     if (!issued[0]?.ok) return;
     const link = `${this.env.WEB_ORIGIN}/reset-password?token=${encodeURIComponent(token)}`;
     try {
-      await this.mailer.send({
-        to: email,
-        subject: 'إعادة تعيين كلمة السر في Trova',
-        text: `مرحبًا،\n\nلتعيين كلمة سر جديدة افتح الرابط ده خلال 30 دقيقة:\n${link}\n\nلو ما طلبتش ده، تجاهل الرسالة، وكلمة السر الحالية هتفضل زي ما هي.`,
-      });
+      const locale = await userLocale(this.prisma, email);
+      await this.mailer.send({ to: email, ...resetMail(locale, link) });
     } catch (err) {
       this.log.error(`Reset mail failed: ${(err as Error).message}`);
     }
@@ -176,11 +184,8 @@ export class AuthService {
   private async sendVerification(email: string, token: string): Promise<void> {
     const link = `${this.env.WEB_ORIGIN}/verify-email?token=${encodeURIComponent(token)}`;
     try {
-      await this.mailer.send({
-        to: email,
-        subject: 'تأكيد بريدك في Trova',
-        text: `مرحبًا،\n\nلتأكيد بريدك في Trova افتح الرابط ده خلال 24 ساعة:\n${link}\n\nلو ما سجلتش في Trova، تجاهل الرسالة دي.`,
-      });
+      const locale = await userLocale(this.prisma, email);
+      await this.mailer.send({ to: email, ...verificationMail(locale, link) });
     } catch (err) {
       // The account exists; the user can ask for a new link. Never log the token.
       this.log.error(`Verification mail failed: ${(err as Error).message}`);

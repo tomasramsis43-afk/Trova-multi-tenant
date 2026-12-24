@@ -630,6 +630,10 @@ export class PaymentService implements OnModuleInit {
       if (beyond) throw new ForbiddenException({ code: 'PAYMENT_HAS_OTHER_BRANCH' });
     }
     await refuseCleared(tx, { paymentId: id });
+    // Money already given back cannot be taken back a second time.
+    if (compare(await refundedFrom(tx, { paymentId: id }), '0') > 0) {
+      throw new ConflictException({ code: 'PAYMENT_REFUNDED' });
+    }
     if (input.date < r.date) throw new BadRequestException({ code: 'REVERSAL_BEFORE_PAYMENT' });
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: input.date,

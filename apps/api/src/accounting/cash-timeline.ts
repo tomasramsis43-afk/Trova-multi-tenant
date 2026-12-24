@@ -149,18 +149,49 @@ async function entryNames(tx: TenantTx, ids: string[]): Promise<Named[]> {
      WHERE e.id = ANY (${ids}::uuid[])`;
 }
 
+/**
+ * A pending cheque's money that is set against no invoice is still to come as the cheque itself,
+ * so it is taken off what the same party has due, oldest first.
+ */
+function lessPendingCheques(party: 'customer' | 'supplier', open: Prisma.Sql) {
+  const c = party === 'customer';
+  const doc = Prisma.raw(c ? 'receipt_id' : 'payment_id');
+  return Prisma.sql`
+    SELECT o.id, o.number, o.memo, o.due_date, o.party_id,
+           greatest(0, o.v - greatest(0, coalesce(k.v, 0) - coalesce(
+             sum(greatest(o.v, 0)) OVER (PARTITION BY o.party_id ORDER BY o.due_date, o.id
+                                         ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0))) AS v
+      FROM (${open}) o
+      LEFT JOIN (
+        SELECT d.${Prisma.raw(c ? 'customer_id' : 'supplier_id')} AS party_id,
+               sum(d.amount - coalesce(
+                 (SELECT sum(a.amount) FROM ${Prisma.raw(c ? 'sales_receipt_allocations' : 'supplier_payment_allocations')} a
+                   WHERE a.${doc} = d.id), 0)) AS v
+          FROM cheques q
+          JOIN ${Prisma.raw(c ? 'sales_receipts' : 'supplier_payments')} d ON d.id = q.${doc}
+         WHERE q.cleared_date IS NULL AND d.currency IS NULL
+           AND NOT EXISTS (SELECT 1 FROM ${Prisma.raw(c ? 'sales_receipt_reversals' : 'supplier_payment_reversals')} r
+                            WHERE r.${doc} = d.id)
+         GROUP BY 1) k ON k.party_id = o.party_id`;
+}
+
 /** Posted sales invoices due by `to` with something left: the rule of the receipts screen. */
 function openSales(to: Date) {
-  return Prisma.sql`
+  return lessPendingCheques(
+    'customer',
+    Prisma.sql`
     SELECT i.id, i.number, i.memo, i.due_date, i.customer_id AS party_id,
            ${INVOICE_OPEN} AS v
       FROM sales_invoices i
-     WHERE i.status = 'posted' AND i.due_date <= ${to}::date`;
+     WHERE i.status = 'posted' AND i.due_date <= ${to}::date`,
+  );
 }
 
 /** The same for purchases: total, less returns, less payments that were not reversed. */
 function openPurchases(to: Date) {
-  return Prisma.sql`
+  return lessPendingCheques(
+    'supplier',
+    Prisma.sql`
     SELECT i.id, i.number, i.memo, i.due_date, i.supplier_id AS party_id,
            i.total
            - coalesce((SELECT sum(coalesce(r.settled_base, r.total)) FROM purchase_returns r
@@ -170,7 +201,8 @@ function openPurchases(to: Date) {
                           AND NOT EXISTS (SELECT 1 FROM supplier_payment_reversals v
                                            WHERE v.payment_id = a.payment_id)), 0) AS v
       FROM purchase_invoices i
-     WHERE i.status = 'posted' AND i.due_date <= ${to}::date`;
+     WHERE i.status = 'posted' AND i.due_date <= ${to}::date`,
+  );
 }
 
 /** Customers: what is due in the window, and apart from it what is already late. */

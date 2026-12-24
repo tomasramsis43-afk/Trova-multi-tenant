@@ -407,6 +407,18 @@ describe('fixed assets', () => {
       reason: 'x',
     }).expect(403);
     await undoDisposal(clerk, id).expect(403);
+    const keeper = (
+      await send(c.s, 'post', '/v1/roles', {
+        key: 'keeper',
+        nameAr: 'أمين',
+        nameEn: 'Keeper',
+        permissions: ['fixed_assets.assets.view', 'fixed_assets.assets.manage'],
+      }).expect(201)
+    ).body.id as string;
+    const manager = await join(c.s, `fa-keeper${seq}@example.com`, keeper);
+    const undo = `/v1/fixed-assets/assets/${id}/reverse-purchase`;
+    const refused = await send(manager, 'post', undo, { reason: 'x' }).expect(403);
+    expect(refused.body.permission).toBe('fixed_assets.assets.reverse_purchase');
   });
 
   it('edits a category, but keeps the balance accounts once assets use it', async () => {

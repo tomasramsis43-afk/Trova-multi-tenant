@@ -15,7 +15,9 @@ export interface Asset {
   branchId: string;
   code: string;
   name: string;
-  status: 'active' | 'disposed';
+  status: 'active' | 'disposed' | 'reversed';
+  /** Set when registering posted a purchase entry. */
+  journalEntryId?: string | null;
   acquisitionDate: string;
   depreciationStart: string;
   method: Category['method'];

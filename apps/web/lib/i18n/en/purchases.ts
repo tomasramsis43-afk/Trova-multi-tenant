@@ -294,4 +294,5 @@ export const purchases: Dictionary = {
   'one::{n}{value} موردًا': '{n}{value} supplier',
   'payment::عكس السند': 'Reverse payment',
   'في فرع آخر': 'of another branch',
+  'طباعة طلب عرض سعر': 'Print request for quotation',
 };

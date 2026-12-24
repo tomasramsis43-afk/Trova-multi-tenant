@@ -333,4 +333,6 @@ export const nav: Dictionary = {
   'صيانة ونظافة': 'Maintenance and cleaning',
   'جمعية غير ربحية': 'Non-profit',
   'نشاط آخر': 'Other activity',
+  'نسبة الفوز بالفرص': 'Opportunity win rate',
+  تقرير: 'report',
 };

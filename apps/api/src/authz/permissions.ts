@@ -203,6 +203,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'View opportunities and follow-ups',
   },
   {
+    key: 'crm.leads.view_all',
+    module: 'crm',
+    nameAr: 'عرض فرص كل الفريق (وإلا فرصه فقط)',
+    nameEn: "View everyone's opportunities (otherwise only their own)",
+  },
+  {
     key: 'crm.leads.manage',
     module: 'crm',
     nameAr: 'إدارة العملاء المحتملين والمتابعات',
@@ -365,6 +371,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Reverse asset disposals',
   },
   {
+    key: 'fixed_assets.assets.reverse_purchase',
+    module: 'fixed_assets',
+    nameAr: 'عكس قيد شراء الأصول',
+    nameEn: 'Reverse asset purchases',
+  },
+  {
     key: 'fixed_assets.depreciation.run',
     module: 'fixed_assets',
     nameAr: 'تشغيل الإهلاك',
@@ -417,6 +429,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     module: 'projects',
     nameAr: 'عرض المشاريع والمهام',
     nameEn: 'View projects and tasks',
+  },
+  {
+    key: 'projects.projects.view_all',
+    module: 'projects',
+    nameAr: 'عرض كل المشاريع (وإلا مشاريعه فقط)',
+    nameEn: 'View all projects (otherwise only their own)',
   },
   {
     key: 'projects.projects.manage',
@@ -703,7 +721,7 @@ export const SYSTEM_ROLES = [
     nameEn: 'Auditor',
     // Reads everything but what each person earns: the owner gives that out on purpose.
     permissions: PERMISSIONS.map((p) => p.key).filter(
-      (k) => k.endsWith('.view') && k !== 'payroll.runs.view',
+      (k) => /\.view(_all)?$/.test(k) && k !== 'payroll.runs.view',
     ),
   },
 ] as const;

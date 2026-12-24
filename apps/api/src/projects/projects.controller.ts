@@ -29,6 +29,7 @@ import {
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { projectDocuments } from './documents.js';
+import { expectSeenProject, projectScope } from './project-link.js';
 import { day, ProjectsService } from './projects.service.js';
 
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -122,6 +123,27 @@ export class ProjectsController {
     return { tenantId: req.auth!.tenantId!, userId: req.auth!.userId };
   }
 
+  private scope(req: AuthzRequest) {
+    return projectScope(req.grants!, req.auth!.userId);
+  }
+
+  private onProject<T>(req: AuthzRequest, id: string, fn: (tx: TenantTx) => Promise<T>) {
+    return this.inTenant(req, async (tx) => {
+      await expectSeenProject(tx, this.scope(req), id);
+      return fn(tx);
+    });
+  }
+
+  private onMilestone<T>(req: AuthzRequest, id: string, fn: (tx: TenantTx) => Promise<T>) {
+    return this.inTenant(req, async (tx) => {
+      const found = await tx.projectMilestone.count({
+        where: { id, project: this.scope(req) },
+      });
+      if (!found) throw new NotFoundException({ code: 'MILESTONE_NOT_FOUND' });
+      return fn(tx);
+    });
+  }
+
   private may(req: AuthzRequest, module: string, permission: string): boolean {
     return req.access!.modules.has(module) && AuthzService.allows(req.grants!, permission);
   }
@@ -195,7 +217,7 @@ export class ProjectsController {
     @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>,
   ) {
     const me = req.auth!.userId;
-    const and: Prisma.ProjectWhereInput[] = [];
+    const and: Prisma.ProjectWhereInput[] = [this.scope(req)];
     if (q.q) {
       and.push({
         OR: [
@@ -224,7 +246,7 @@ export class ProjectsController {
   async options(@Req() req: AuthzRequest) {
     return this.inTenant(req, (tx) =>
       tx.project.findMany({
-        where: { status: { in: ['active', 'on_hold'] } },
+        where: { status: { in: ['active', 'on_hold'] }, AND: [this.scope(req)] },
         select: { id: true, code: true, name: true, customerId: true, status: true },
         orderBy: { code: 'asc' },
       }),
@@ -249,8 +271,8 @@ export class ProjectsController {
   @RequirePermission('projects.projects.view')
   async one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
     return this.inTenant(req, async (tx) => {
-      const p = await tx.project.findUnique({
-        where: { id },
+      const p = await tx.project.findFirst({
+        where: { AND: [{ id }, this.scope(req)] },
         select: {
           ...PROJECT_SELECT,
           notes: true,
@@ -330,7 +352,7 @@ export class ProjectsController {
   ) {
     this.checkMoney(req, body);
     if (body.customerId) this.need(req, 'sales', 'sales.customers.view');
-    await this.inTenant(req, (tx) => this.projects.update(tx, this.ctx(req), id, body)).catch(
+    await this.onProject(req, id, (tx) => this.projects.update(tx, this.ctx(req), id, body)).catch(
       codeTaken,
     );
     return { id };
@@ -344,7 +366,9 @@ export class ProjectsController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(StatusBody)) body: z.infer<typeof StatusBody>,
   ) {
-    await this.inTenant(req, (tx) => this.projects.setStatus(tx, this.ctx(req), id, body.status));
+    await this.onProject(req, id, (tx) =>
+      this.projects.setStatus(tx, this.ctx(req), id, body.status),
+    );
     return { id };
   }
 
@@ -355,7 +379,7 @@ export class ProjectsController {
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<void> {
-    await this.inTenant(req, (tx) => this.projects.remove(tx, this.ctx(req), id));
+    await this.onProject(req, id, (tx) => this.projects.remove(tx, this.ctx(req), id));
   }
 
   /** The documents that name the project; each part only for those who may open them. */
@@ -369,9 +393,7 @@ export class ProjectsController {
       stock: this.may(req, 'inventory', 'inventory.adjustments.view'),
     };
     return this.inTenant(req, async (tx) => {
-      if (!(await tx.project.count({ where: { id } }))) {
-        throw new NotFoundException({ code: 'PROJECT_NOT_FOUND' });
-      }
+      await expectSeenProject(tx, this.scope(req), id);
       return projectDocuments(tx, id, rights);
     });
   }
@@ -387,7 +409,7 @@ export class ProjectsController {
     @Body(new ZodPipe(MilestoneBody)) body: z.infer<typeof MilestoneBody>,
   ) {
     this.checkMoney(req, body);
-    return this.inTenant(req, (tx) => this.projects.addMilestone(tx, this.ctx(req), id, body));
+    return this.onProject(req, id, (tx) => this.projects.addMilestone(tx, this.ctx(req), id, body));
   }
 
   @Patch('milestones/:id')
@@ -398,7 +420,7 @@ export class ProjectsController {
     @Body(new ZodPipe(MilestonePatch)) body: z.infer<typeof MilestonePatch>,
   ) {
     this.checkMoney(req, body);
-    await this.inTenant(req, (tx) => this.projects.updateMilestone(tx, id, body));
+    await this.onMilestone(req, id, (tx) => this.projects.updateMilestone(tx, id, body));
     return { id };
   }
 
@@ -409,6 +431,6 @@ export class ProjectsController {
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<void> {
-    await this.inTenant(req, (tx) => this.projects.removeMilestone(tx, id));
+    await this.onMilestone(req, id, (tx) => this.projects.removeMilestone(tx, id));
   }
 }

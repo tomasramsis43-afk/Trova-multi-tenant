@@ -58,6 +58,7 @@ export const PAUSE_REASON: Record<string, string> = {
   MAIL_REJECTED: 'رفض مزود البريد الإرسال. بدون دومين موثّق لا يصل البريد إلا لصاحب حساب الإرسال.',
   MAIL_UNAVAILABLE: 'تعذر الوصول إلى مزود البريد مرات متتالية.',
   SUBSCRIPTION: 'الاشتراك غير نشط أو قسم التسويق غير مفعّل.',
+  PERMISSION_DENIED: 'من جدول الحملة لا يملك صلاحية عرض كل الفرص.',
   MODULE_DISABLED: 'القسم الذي يأتي منه الجمهور غير مفعّل.',
   NO_RECIPIENTS: 'لم يوجد من تصله الرسالة في موعدها.',
   TOO_MANY_RECIPIENTS: 'عدد المستلمين أكبر من 2000.',

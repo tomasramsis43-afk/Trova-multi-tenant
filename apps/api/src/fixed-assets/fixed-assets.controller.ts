@@ -7,6 +7,7 @@ import {
   NotFoundException,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Put,
   Query,
@@ -61,6 +62,20 @@ export const AssetBody = z.strictObject({
   openingMonths: z.number().int().min(0).max(1200).default(0),
   depreciationStart: DateOnly.optional(),
 });
+const EditBody = z
+  .strictObject({
+    categoryId: z.string().uuid(),
+    branchId: z.string().uuid(),
+    code,
+    name,
+    acquisitionDate: DateOnly,
+    cost: money,
+    salvageValue: money,
+    usefulLifeMonths: life,
+    depreciationStart: DateOnly,
+  })
+  .partial()
+  .refine((b) => Object.keys(b).length > 0);
 const RunBody = z.strictObject({ month: z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/) });
 const DisposeBody = z.strictObject({
   date: DateOnly,
@@ -73,7 +88,7 @@ const DisposeBody = z.strictObject({
 const ReverseBody = z.strictObject({ reason: z.string().trim().min(1).max(500) });
 const ScheduleBody = z.strictObject({ enabled: z.boolean() });
 const ListQuery = z.strictObject({
-  status: z.enum(['active', 'disposed']).optional(),
+  status: z.enum(['active', 'disposed', 'reversed']).optional(),
   limit: z.coerce.number().int().min(1).max(5000).default(50),
 });
 
@@ -192,6 +207,38 @@ export class FixedAssetsController {
         depreciationStart: body.depreciationStart ? toDate(body.depreciationStart) : undefined,
       }),
     );
+  }
+
+  @Patch('assets/:id')
+  @RequirePermission('fixed_assets.assets.manage')
+  async update(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(EditBody)) body: z.infer<typeof EditBody>,
+  ) {
+    const { acquisitionDate, depreciationStart, ...rest } = body;
+    await this.inTenant(req, (tx) =>
+      this.assets.updateAsset(tx, this.ctx(req), id, {
+        ...rest,
+        ...(acquisitionDate ? { acquisitionDate: toDate(acquisitionDate) } : {}),
+        ...(depreciationStart ? { depreciationStart: toDate(depreciationStart) } : {}),
+      }),
+    );
+    return { id };
+  }
+
+  @Post('assets/:id/reverse-purchase')
+  @HttpCode(200)
+  @RequirePermission('fixed_assets.assets.reverse_purchase')
+  async reversePurchase(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(ReverseBody)) body: z.infer<typeof ReverseBody>,
+  ) {
+    await this.inTenant(req, (tx) =>
+      this.assets.reversePurchase(tx, this.ctx(req), id, body.reason),
+    );
+    return { id };
   }
 
   /** Newest first, reversed runs included. */

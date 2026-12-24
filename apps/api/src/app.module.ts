@@ -9,6 +9,7 @@ import { PlatformModule } from './platform/platform.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { ApprovalsModule } from './approvals/approvals.module.js';
 import { AccountingModule } from './accounting/accounting.module.js';
+import { AttachmentsModule } from './attachments/attachments.module.js';
 import { ImportsModule } from './imports/imports.module.js';
 import { CrmModule } from './crm/crm.module.js';
 import { HrModule } from './hr/hr.module.js';
@@ -57,6 +58,7 @@ export class AppModule {
         HrModule,
         ProjectsModule,
         ImportsModule,
+        AttachmentsModule,
         WebsiteModule,
         ShopModule,
         SupportModule,

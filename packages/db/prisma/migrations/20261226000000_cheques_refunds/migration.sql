@@ -26,7 +26,8 @@ CREATE TABLE "cheques" (
     CONSTRAINT cheques_one_document CHECK (num_nonnulls("receipt_id", "payment_id") = 1),
     CONSTRAINT "cheques_receipt_id_fkey" FOREIGN KEY ("tenant_id", "receipt_id") REFERENCES "sales_receipts"("tenant_id", "id") ON DELETE RESTRICT ON UPDATE NO ACTION,
     CONSTRAINT "cheques_payment_id_fkey" FOREIGN KEY ("tenant_id", "payment_id") REFERENCES "supplier_payments"("tenant_id", "id") ON DELETE RESTRICT ON UPDATE NO ACTION,
-    CONSTRAINT "cheques_clear_account_id_fkey" FOREIGN KEY ("tenant_id", "clear_account_id") REFERENCES "accounts"("tenant_id", "id") ON DELETE RESTRICT ON UPDATE NO ACTION
+    CONSTRAINT "cheques_clear_account_id_fkey" FOREIGN KEY ("tenant_id", "clear_account_id") REFERENCES "accounts"("tenant_id", "id") ON DELETE RESTRICT ON UPDATE NO ACTION,
+    CONSTRAINT "cheques_clear_entry_id_fkey" FOREIGN KEY ("tenant_id", "clear_entry_id") REFERENCES "journal_entries"("tenant_id", "id") ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 CREATE UNIQUE INDEX "cheques_tenant_id_receipt_id_key" ON "cheques"("tenant_id", "receipt_id");
 CREATE UNIQUE INDEX "cheques_tenant_id_payment_id_key" ON "cheques"("tenant_id", "payment_id");
@@ -56,7 +57,9 @@ CREATE TABLE "party_refunds" (
     CONSTRAINT "party_refunds_branch_id_fkey" FOREIGN KEY ("tenant_id", "branch_id") REFERENCES "branches"("tenant_id", "id") ON DELETE RESTRICT ON UPDATE NO ACTION,
     CONSTRAINT "party_refunds_customer_id_fkey" FOREIGN KEY ("tenant_id", "customer_id") REFERENCES "customers"("tenant_id", "id") ON DELETE RESTRICT ON UPDATE NO ACTION,
     CONSTRAINT "party_refunds_supplier_id_fkey" FOREIGN KEY ("tenant_id", "supplier_id") REFERENCES "suppliers"("tenant_id", "id") ON DELETE RESTRICT ON UPDATE NO ACTION,
-    CONSTRAINT "party_refunds_account_id_fkey" FOREIGN KEY ("tenant_id", "account_id") REFERENCES "accounts"("tenant_id", "id") ON DELETE RESTRICT ON UPDATE NO ACTION
+    CONSTRAINT "party_refunds_account_id_fkey" FOREIGN KEY ("tenant_id", "account_id") REFERENCES "accounts"("tenant_id", "id") ON DELETE RESTRICT ON UPDATE NO ACTION,
+    CONSTRAINT "party_refunds_journal_entry_id_fkey" FOREIGN KEY ("tenant_id", "journal_entry_id") REFERENCES "journal_entries"("tenant_id", "id") ON DELETE RESTRICT ON UPDATE NO ACTION,
+    CONSTRAINT "party_refunds_reversal_entry_id_fkey" FOREIGN KEY ("tenant_id", "reversal_entry_id") REFERENCES "journal_entries"("tenant_id", "id") ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 CREATE UNIQUE INDEX "party_refunds_tenant_id_id_key" ON "party_refunds"("tenant_id", "id");
 CREATE UNIQUE INDEX "party_refunds_tenant_id_number_key" ON "party_refunds"("tenant_id", "number");
@@ -89,6 +92,13 @@ BEGIN
     EXECUTE format('CREATE POLICY tenant_isolation ON %I USING ("tenant_id" = current_tenant_id()) WITH CHECK ("tenant_id" = current_tenant_id())', t);
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_user') THEN
       EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO app_user', t);
+      -- Money records are never removed, and what a refund took is never rewritten.
+      IF t <> 'cheque_settings' THEN
+        EXECUTE format('REVOKE DELETE ON %I FROM app_user', t);
+      END IF;
+      IF t = 'party_refund_sources' THEN
+        EXECUTE format('REVOKE UPDATE ON %I FROM app_user', t);
+      END IF;
     END IF;
   END LOOP;
 END

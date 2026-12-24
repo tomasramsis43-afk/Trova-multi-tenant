@@ -29,8 +29,8 @@ import {
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import {
-  keepHiddenProject,
-  projectHidden,
+  guardProject,
+  shownProject,
   projectRef,
   requireProjectAccess,
 } from '../projects/project-link.js';
@@ -158,13 +158,13 @@ export class PurchaseOrdersController {
   @BranchScoped()
   async one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
     const scope = branchScope(req);
-    const hidden = projectHidden(req, scope);
     return this.inTenant(req, async (tx) => {
       const d = await tx.purchaseOrder.findFirst({
         where: { id, ...branchWhere(scope) },
         include: { lines: { orderBy: { lineNo: 'asc' } } },
       });
       if (!d) throw new NotFoundException({ code: 'ORDER_NOT_FOUND' });
+      const projectId = await shownProject(tx, req, d.projectId);
       const progress = await orderProgress(tx, [id]);
       const supplier = await tx.supplier.findUniqueOrThrow({
         where: { id: d.supplierId },
@@ -190,8 +190,8 @@ export class PurchaseOrdersController {
         supplierId: d.supplierId,
         supplierName: supplier.nameAr,
         memo: d.memo,
-        projectId: hidden ? null : d.projectId,
-        project: await projectRef(tx, hidden ? null : d.projectId),
+        projectId,
+        project: await projectRef(tx, projectId),
         netTotal: d.netTotal.toFixed(),
         taxTotal: d.taxTotal.toFixed(),
         total: d.total.toFixed(),
@@ -245,7 +245,7 @@ export class PurchaseOrdersController {
       return this.orders.createDraft(
         tx,
         this.ctx(req),
-        this.input(keepHiddenProject(req, scope, body)),
+        this.input(await guardProject(tx, req, body)),
       );
     });
   }
@@ -263,11 +263,15 @@ export class PurchaseOrdersController {
     await this.inTenant(req, async (tx) => {
       await requireOwn(tx, scope, 'purchase_orders', id, 'ORDER_NOT_FOUND');
       await requireWarehouse(tx, scope, body.warehouseId);
+      const old = await tx.purchaseOrder.findUnique({
+        where: { id },
+        select: { projectId: true },
+      });
       await this.orders.replaceDraft(
         tx,
         this.ctx(req),
         id,
-        this.input(keepHiddenProject(req, scope, body)),
+        this.input(await guardProject(tx, req, body, old?.projectId)),
       );
     });
     return { id };

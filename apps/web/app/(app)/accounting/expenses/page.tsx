@@ -1,5 +1,6 @@
 'use client';
 
+import { Attachments } from '../../../../components/attachments/attachments';
 import { add, compare, div, mul, roundToCurrency } from '@trova/money';
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -15,7 +16,7 @@ import {
 import { VoucherPaper } from '../../../../components/purchases/paper';
 import { latin } from '../../../../components/sales/common';
 import { MoreRows, useMore } from '../../../../components/paged';
-import { Alert, Empty, Field, Loading, SelectField } from '../../../../components/ui';
+import { Dialog, Alert, Empty, Field, Loading, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { formatDate } from '../../../../lib/format';
 import { today } from '../../../../lib/ledger';
@@ -200,6 +201,7 @@ export default function ExpensesPage() {
   const older = useMore(list.data, fetchRows, 100);
   const [notice, setNotice] = useState<string | null>(null);
   const [printing, setPrinting] = useState<Voucher | null>(null);
+  const [files, setFiles] = useState<Voucher | null>(null);
   useEffect(() => {
     if (!printing) return;
     window.print();
@@ -264,6 +266,9 @@ export default function ExpensesPage() {
                     >
                       {tr('طباعة', undefined, 'action')}
                     </button>
+                    <button type="button" className="t-btn t-btn-ghost" onClick={() => setFiles(v)}>
+                      {tr('المرفقات')}
+                    </button>
                     {mayPay && can(access, 'accounting.journal.create') ? (
                       <Link
                         className="t-btn t-btn-ghost"
@@ -280,6 +285,19 @@ export default function ExpensesPage() {
         </div>
       )}
       <MoreRows list={older} />
+      {files ? (
+        <Dialog
+          title={tr('مرفقات السند {number}', { number: files.number ?? '' })}
+          onClose={() => setFiles(null)}
+          footer={
+            <button type="button" className="t-btn t-btn-ghost" onClick={() => setFiles(null)}>
+              {tr('إغلاق')}
+            </button>
+          }
+        >
+          <Attachments kind="expenses" id={files.entryId} canWrite={mayPay} />
+        </Dialog>
+      ) : null}
       {printing ? (
         <VoucherPaper
           number={printing.number}

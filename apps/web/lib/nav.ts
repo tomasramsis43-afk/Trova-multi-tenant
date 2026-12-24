@@ -180,6 +180,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['متابعة', 'اتصال', 'موعد', 'follow up'],
   },
   {
+    id: 'crm-report',
+    title: 'نسبة الفوز بالفرص',
+    href: '/crm/report',
+    group: 'sales',
+    anyOf: ['crm.leads.view'],
+    module: 'crm',
+    keywords: ['تقرير', 'رابحة', 'خاسرة', 'win rate'],
+  },
+  {
     id: 'crm-stages',
     title: 'مراحل البيع',
     href: '/crm/stages',

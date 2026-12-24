@@ -6,7 +6,7 @@ import { AuthCard } from '../../../components/auth-card';
 import { Alert, Field, SubmitButton } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { messageFor } from '../../../lib/errors';
-import { tr } from '../../../lib/i18n';
+import { isEn, tr } from '../../../lib/i18n';
 
 export default function RegisterPage() {
   const [email, setEmail] = useState('');
@@ -23,7 +23,10 @@ export default function RegisterPage() {
     setBusy(true);
     setError(null);
     try {
-      await api('/v1/auth/register', { method: 'POST', body: { email, password } });
+      await api('/v1/auth/register', {
+        method: 'POST',
+        body: { email, password, locale: isEn() ? 'en' : 'ar' },
+      });
       setDone(true);
     } catch (err) {
       setError(messageFor(err));

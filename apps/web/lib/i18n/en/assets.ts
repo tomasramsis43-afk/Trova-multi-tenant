@@ -111,4 +111,20 @@ export const assets: Dictionary = {
   'سيُرحَّل قيد الشراء فورًا.': 'The purchase entry is posted right away.',
   'القسط الثابت': 'Straight line',
   'القسط المتناقص': 'Declining balance',
+  'عُكس شراء هذا الأصل.': "This asset's purchase has been reversed.",
+  'سُجّل إهلاك على الأصل. اعكس الإهلاك أولًا، أو عدّل الاسم والرمز فقط.':
+    'The asset has depreciation. Reverse it first, or change only the name and code.',
+  'للأصل قيد شراء. اعكسه وسجّل الأصل من جديد لتغيير هذه البيانات.':
+    'The asset has a purchase entry. Reverse it and register the asset again to change these.',
+  'لا يوجد قيد شراء لهذا الأصل.': 'This asset has no purchase entry.',
+  'شراء معكوس': 'Purchase reversed',
+  'حُفظ التعديل.': 'Changes saved.',
+  'عكس شراء {name}': 'Reverse purchase of {name}',
+  'عُكس قيد الشراء وخرج الأصل من السجل.':
+    'The purchase entry was reversed and the asset left the register.',
+  'يُرحّل قيد عكسي بتاريخ الشراء ويخرج الأصل من السجل، ويصبح رمزه متاحًا من جديد.':
+    'A reversing entry is posted on the purchase date, the asset leaves the register and its code becomes free again.',
+  'عكس قيد الشراء': 'Reverse purchase entry',
+  'لتغيير تكلفة أصل له قيد شراء: اعكس القيد ثم سجّل الأصل من جديد.':
+    'To change the cost of an asset with a purchase entry, reverse the entry and register the asset again.',
 };

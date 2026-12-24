@@ -63,6 +63,7 @@ export const PURCHASES_ERRORS: Record<string, string> = {
   DUPLICATE_INVOICE: 'الفاتورة مكررة في التوزيع.',
   ALLOCATED_MORE_THAN_PAID: 'المبلغ الموزّع أكبر من المبلغ غير الموزّع في السند.',
   PAYMENT_BEFORE_INVOICE: 'تاريخ السند قبل تاريخ إحدى الفواتير الموزّع عليها.',
+  PAYMENT_REFUNDED: 'استُرد من هذا السند مبلغ من المورد، فلا يمكن عكسه. اعكس سند الاسترداد أولًا.',
   CHEQUE_CLEARED: 'الشيك محصَّل أو مصروف بالفعل ولا يمكن عكس سنده.',
   FX_CHEQUE_UNSUPPORTED: 'الشيك بعملة الشركة فقط.',
   ALLOCATION_EXCEEDS_OPEN: 'المبلغ الموزّع أكبر من المتبقي على الفاتورة.',

@@ -109,4 +109,11 @@ export const crm: Dictionary = {
   'كسبناها: افتح صفحة الفرصة لإغلاقها': 'We won it: open the opportunity page to close it',
   'مرحلة {title}': 'Stage of {title}',
   'المرحلة: {stage}': 'Stage: {stage}',
+  'نسبة الفوز': 'Win rate',
+  'قيمة الرابحة': 'Won value',
+  'قيمة الخاسرة': 'Lost value',
+  'الفرص التي أُغلقت في الفترة': 'Opportunities closed in the period',
+  'كل الفرص': 'All opportunities',
+  'حسب المسؤول': 'By owner',
+  'حسب المصدر': 'By source',
 };

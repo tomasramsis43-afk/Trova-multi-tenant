@@ -337,9 +337,13 @@ describe('projects', () => {
     const s = await owner();
     const id = await project(s, { contractValue: '1000', budget: '800', hourlyCost: '30' });
     const stage = await make(s, `${P}/${id}/milestones`, { name: 'أساسات', amount: '250' });
-    const viewer = await member(s, 'pviewer@example.com', ['projects.projects.view']);
+    const viewer = await member(s, 'pviewer@example.com', [
+      'projects.projects.view',
+      'projects.projects.view_all',
+    ]);
     const manager = await member(s, 'pmanager@example.com', [
       'projects.projects.view',
+      'projects.projects.view_all',
       'projects.projects.manage',
     ]);
     const outsider = await member(s, 'poutsider@example.com', ['crm.leads.view']);
@@ -390,6 +394,7 @@ describe('tasks, milestones and time', () => {
     const id = await project(s);
     const worker = await member(s, 'worker@example.com', [
       'projects.projects.view',
+      'projects.projects.view_all',
       'projects.time.log',
     ]);
     const stage = await make(s, `${P}/${id}/milestones`, { name: 'أساسات' });
@@ -438,7 +443,7 @@ describe('tasks, milestones and time', () => {
   it('log hours up to a full day, their own unless allowed the team', async () => {
     const s = await owner();
     const id = await project(s, { hourlyCost: '30' });
-    const rights = ['projects.projects.view', 'projects.time.log'];
+    const rights = ['projects.projects.view', 'projects.projects.view_all', 'projects.time.log'];
     const worker = await member(s, 'hours@example.com', rights);
     const second = await member(s, 'hours2@example.com', rights);
     const task = await make(s, `${P}/${id}/tasks`, { title: 'صب' });
@@ -495,7 +500,10 @@ describe('tasks, milestones and time', () => {
 
   it('remind the assignee that morning, unless it was moved or done', async () => {
     const { s, companyId } = await ownerOf('premind@example.com', 'Remind Projects');
-    const worker = await member(s, 'reminded@example.com', ['projects.projects.view']);
+    const worker = await member(s, 'reminded@example.com', [
+      'projects.projects.view',
+      'projects.projects.view_all',
+    ]);
     const id = await project(s);
     const assigneeId = await idOf(worker);
     const task = (dueDate: string) =>
@@ -548,6 +556,7 @@ describe('documents of a project', () => {
     // Without finance.view the value still comes from the order.
     const lead = await member(c.s, 'lead@example.com', [
       'projects.projects.view',
+      'projects.projects.view_all',
       'projects.projects.manage',
       'sales.invoices.create',
     ]);
@@ -594,7 +603,10 @@ describe('documents of a project', () => {
       'order',
     ]);
     expect(docs).toMatchObject({ purchases: [], stock: [] });
-    const viewer = await member(c.s, 'docs@example.com', ['projects.projects.view']);
+    const viewer = await member(c.s, 'docs@example.com', [
+      'projects.projects.view',
+      'projects.projects.view_all',
+    ]);
     expect((await get(viewer, `${P}/${id}/documents`).expect(200)).body).toEqual({
       sales: null,
       purchases: null,
@@ -663,6 +675,46 @@ describe('documents of a project', () => {
     }).expect(200);
     const off = send(c.s, 'post', '/v1/sales/invoices', c.sale({ projectId: id }));
     expect(await code(off, 403)).toBe('MODULE_DISABLED');
+  });
+
+  it('show and take only the projects the person sees, keeping the others as they are', async () => {
+    const c = await trading();
+    const hidden = await project(c.s);
+    const rep = await member(c.s, 'own@example.com', [
+      'sales.invoices.view',
+      'sales.invoices.create',
+      'purchases.invoices.view',
+      'purchases.invoices.create',
+      'purchases.orders.view',
+      'purchases.orders.create',
+      'inventory.adjustments.view',
+      'inventory.adjustments.create',
+      'projects.projects.view',
+    ]);
+    const docs: [string, object][] = [
+      ['/v1/sales/quotes', c.sale()],
+      ['/v1/sales/orders', c.sale()],
+      ['/v1/sales/invoices', c.sale()],
+      ['/v1/purchases/orders', c.order()],
+      ['/v1/purchases/invoices', c.bill('H-1')],
+      ['/v1/inventory/adjustments', c.adjustment()],
+    ];
+    for (const [path, body] of docs) {
+      const doc = await make(c.s, path, { ...body, projectId: hidden });
+      const seen = (await get(rep, `${path}/${doc}`).expect(200)).body;
+      expect(seen).toMatchObject({ projectId: null, project: null });
+      const link = send(rep, 'put', `${path}/${doc}`, { ...body, projectId: hidden });
+      // Sending the one it already names changes nothing.
+      await link.expect(200);
+      await send(rep, 'put', `${path}/${doc}`, { ...body, projectId: null }).expect(200);
+      await send(rep, 'put', `${path}/${doc}`, body).expect(200);
+      expect((await get(c.s, `${path}/${doc}`).expect(200)).body.projectId).toBe(hidden);
+    }
+    const fresh = send(rep, 'post', '/v1/sales/invoices', c.sale({ projectId: hidden }));
+    expect(await code(fresh, 400)).toBe('PROJECT_NOT_FOUND');
+    const plain = await make(c.s, '/v1/sales/quotes', c.sale());
+    const added = send(rep, 'put', `/v1/sales/quotes/${plain}`, c.sale({ projectId: hidden }));
+    expect(await code(added, 400)).toBe('PROJECT_NOT_FOUND');
   });
 
   it('charge purchases, returns, issued material and manual entries to the project', async () => {

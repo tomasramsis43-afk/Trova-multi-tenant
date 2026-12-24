@@ -308,4 +308,7 @@ export const DONE: readonly string[] = [
   'lib/help/support.ts',
   'app/(app)/accounting/recurring/page.tsx',
   'components/accounting/recurring-form.tsx',
+  'components/attachments/attachments.tsx',
+  'components/print/qty-paper.tsx',
+  'app/(app)/crm/report/page.tsx',
 ];

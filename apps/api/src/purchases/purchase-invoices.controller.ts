@@ -30,8 +30,8 @@ import {
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import {
-  keepHiddenProject,
-  projectHidden,
+  guardProject,
+  shownProject,
   projectRef,
   requireProjectAccess,
 } from '../projects/project-link.js';
@@ -152,7 +152,6 @@ export class PurchaseInvoicesController {
   @BranchScoped()
   async one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
     const scope = branchScope(req);
-    const hidden = projectHidden(req, scope);
     const d = await this.inTenant(req, async (tx) => {
       const found = await tx.purchaseInvoice.findFirst({
         where: { id, ...branchWhere(scope) },
@@ -210,7 +209,7 @@ export class PurchaseInvoicesController {
         },
       });
       if (!found) return found;
-      const projectId = hidden ? null : found.projectId;
+      const projectId = await shownProject(tx, req, found.projectId);
       return { ...found, projectId, project: await projectRef(tx, projectId) };
     });
     if (!d) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
@@ -258,10 +257,16 @@ export class PurchaseInvoicesController {
         await requireOwn(tx, scope, 'purchase_orders', body.orderId, 'ORDER_NOT_FOUND');
       }
       await requireWarehouse(tx, scope, body.warehouseId);
+      const order = body.orderId
+        ? await tx.purchaseOrder.findUnique({
+            where: { id: body.orderId },
+            select: { projectId: true },
+          })
+        : null;
       return this.invoices.createDraft(
         tx,
         this.ctx(req),
-        this.input(keepHiddenProject(req, scope, body)),
+        this.input(await guardProject(tx, req, body, order?.projectId)),
       );
     }).catch(supplierRefTaken);
   }
@@ -282,11 +287,15 @@ export class PurchaseInvoicesController {
         await requireOwn(tx, scope, 'purchase_orders', body.orderId, 'ORDER_NOT_FOUND');
       }
       await requireWarehouse(tx, scope, body.warehouseId);
+      const old = await tx.purchaseInvoice.findUnique({
+        where: { id },
+        select: { projectId: true },
+      });
       await this.invoices.replaceDraft(
         tx,
         this.ctx(req),
         id,
-        this.input(keepHiddenProject(req, scope, body)),
+        this.input(await guardProject(tx, req, body, old?.projectId)),
       );
     }).catch(supplierRefTaken);
     return { id };

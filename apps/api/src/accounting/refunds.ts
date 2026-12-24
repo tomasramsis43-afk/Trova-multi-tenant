@@ -49,8 +49,8 @@ async function lockParty(tx: TenantTx, party: Party, id: string): Promise<void> 
  */
 export async function advances(tx: TenantTx, party: Party, partyId: string) {
   const c = party === 'customer';
-  const rows = await tx.$queryRaw<{ id: string; left: string; pending: boolean }[]>`
-    SELECT d.id,
+  const rows = await tx.$queryRaw<{ id: string; amount: string; left: string; pending: boolean }[]>`
+    SELECT d.id, d.amount::text AS amount,
            (d.amount
              - coalesce((SELECT sum(a.amount) FROM ${Prisma.raw(c ? 'sales_receipt_allocations' : 'supplier_payment_allocations')} a
                           WHERE a.${Prisma.raw(c ? 'receipt_id' : 'payment_id')} = d.id), 0)
@@ -90,7 +90,8 @@ export async function availableCredit(
        AND e.status IN ('posted', 'reversed') AND e.source_type <> 'year_close'`;
   let v = b!.v;
   for (const a of await advances(tx, party, partyId)) {
-    if (a.pending && compare(a.left, '0') > 0) v = sub(v, a.left);
+    // The whole cheque, also the part set against invoices: none of it is in the bank yet.
+    if (a.pending) v = sub(v, a.amount);
   }
   return roundToCurrency(compare(v, '0') > 0 ? v : '0', baseCurrency);
 }
@@ -197,9 +198,13 @@ export async function createRefund(
     },
     select: { id: true },
   });
-  let rest = input.amount;
-  for (const a of sources) {
-    if (a.pending || compare(a.left, '0') <= 0 || compare(rest, '0') <= 0) continue;
+  // Credit that is no receipt's money (credit notes, returns, opening) goes first; only the
+  // remainder is taken from advances.
+  const free = sources.filter((a) => !a.pending && compare(a.left, '0') > 0);
+  const other = sub(available, add('0', ...free.map((a) => a.left)));
+  let rest = compare(other, '0') > 0 ? sub(input.amount, other) : input.amount;
+  for (const a of free) {
+    if (compare(rest, '0') <= 0) break;
     const take = compare(a.left, rest) < 0 ? a.left : rest;
     await tx.partyRefundSource.create({
       data: {

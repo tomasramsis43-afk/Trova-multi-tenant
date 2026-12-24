@@ -147,6 +147,9 @@ export interface Order extends Omit<Invoice, 'status' | 'dueDate'> {
   leadId?: string | null;
   /** The invoices made from this order. Missing on a server not redeployed yet. */
   invoiceIds?: string[];
+  /** What was left to invoice was given up. */
+  closedAt?: string | null;
+  closeReason?: string | null;
 }
 
 export interface ListRow {

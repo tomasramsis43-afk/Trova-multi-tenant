@@ -146,6 +146,37 @@ export class SalesOrderService implements OnModuleInit {
     await this.audit(tx, ctx, id, 'sales.order.cancel', {});
   }
 
+  /**
+   * Gives up on what is left of a partly invoiced order: nothing more is invoiced from it. With
+   * nothing invoiced yet, cancelling is the way.
+   */
+  async close(
+    tx: TenantTx,
+    ctx: StockCtx,
+    scope: BranchScope,
+    id: string,
+    reason: string,
+  ): Promise<void> {
+    const order = await this.expect(tx, scope, 'order', id, 'confirmed');
+    const { invoiced, invoiceIds } = await invoicedByLine(tx, order);
+    if (!invoiceIds.length) throw new ConflictException({ code: 'ORDER_NOT_INVOICED' });
+    await tx.salesOrder.update({
+      where: { id },
+      data: {
+        status: 'converted',
+        closedAt: new Date(),
+        closedBy: ctx.userId,
+        closeReason: reason,
+      },
+      select: { id: true },
+    });
+    const left = order.lines.flatMap((l) => {
+      const qty = sub(l.qty.toFixed(), invoiced.get(l.lineNo)!);
+      return isZero(qty) ? [] : [{ lineNo: l.lineNo, qty }];
+    });
+    await this.audit(tx, ctx, id, 'sales.order.close', { reason, left });
+  }
+
   /** An accepted quote becomes a draft order with the same lines. */
   async toOrder(
     tx: TenantTx,
@@ -180,6 +211,7 @@ export class SalesOrderService implements OnModuleInit {
     picked?: { lineNo: number; qty: string }[],
   ): Promise<{ id: string }> {
     const order = await this.expect(tx, scope, 'order', id, 'confirmed', 'converted');
+    if (order.closedAt) throw new ConflictException({ code: 'ORDER_CLOSED' });
     const { invoiced, discounted } = await invoicedByLine(tx, order);
     const remaining = new Map(
       order.lines.map((l) => [l.lineNo, sub(l.qty.toFixed(), invoiced.get(l.lineNo)!)]),

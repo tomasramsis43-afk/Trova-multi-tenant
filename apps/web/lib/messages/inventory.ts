@@ -39,6 +39,8 @@ export const INVENTORY_ERRORS: Record<string, string> = {
   LOT_INSUFFICIENT: 'رصيد التشغيلة لا يكفي.',
   LAYERS_OUT_OF_SYNC: 'طبقات التكلفة غير متطابقة مع الرصيد. تواصل مع الدعم.',
   SAME_WAREHOUSE: 'اختر مستودعين مختلفين.',
+  WRONG_STATUS: 'حالة المستند لا تسمح بهذا الإجراء.',
+  DOCUMENT_NOT_FOUND: 'المستند غير موجود.',
   COUNT_ALREADY_OPEN: 'يوجد جرد مفتوح لهذا المستودع.',
   NOTHING_TO_COUNT: 'لا توجد أصناف مخزنية لجردها.',
   UNIT_NOT_FOUND: 'الوحدة غير معرّفة لهذا الصنف.',

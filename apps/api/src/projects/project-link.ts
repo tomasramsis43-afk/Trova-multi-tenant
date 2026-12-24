@@ -1,9 +1,14 @@
-import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
-import type { TenantTx } from '@trova/db';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import type { Prisma, TenantTx } from '@trova/db';
 import type { LineInput } from '../accounting/journal.service.js';
-import { AuthzService } from '../authz/authz.service.js';
+import { AuthzService, type Grants } from '../authz/authz.service.js';
 import type { AuthzRequest } from '../authz/permission.guard.js';
-import type { BranchScope } from '../authz/branch-scope.js';
+import { branchScope } from '../authz/branch-scope.js';
 
 // What sales, purchases and inventory need of projects. Plain functions, so that they import
 // no module and no service of this one.
@@ -25,17 +30,46 @@ export function requireProjectAccess(
   }
 }
 
-/** A branch user without the right to see projects is told nothing of a document's project. */
-export const projectHidden = (req: AuthzRequest, scope: BranchScope): boolean =>
-  scope.kind === 'branches' && !AuthzService.allows(req.grants!, 'projects.projects.view');
+/**
+ * Whether the caller is shown this project: with `projects.projects.view_all` any, otherwise their
+ * own. A branch user needs the right to see projects at all.
+ */
+export async function seesProject(tx: TenantTx, req: AuthzRequest, id: string): Promise<boolean> {
+  if (
+    branchScope(req).kind === 'branches' &&
+    !AuthzService.allows(req.grants!, 'projects.projects.view')
+  ) {
+    return false;
+  }
+  const scope = projectScope(req.grants!, req.auth!.userId);
+  return (await tx.project.count({ where: { AND: [{ id }, scope] } })) > 0;
+}
 
-/** For who is not shown the project, sending none means "as it is", not "take it off". */
-export function keepHiddenProject<T extends { projectId?: string | null }>(
+/** A document's project as the caller may be told it. */
+export async function shownProject(
+  tx: TenantTx,
   req: AuthzRequest,
-  scope: BranchScope,
+  projectId: string | null,
+): Promise<string | null> {
+  return projectId && (await seesProject(tx, req, projectId)) ? projectId : null;
+}
+
+/**
+ * The body of a document as it may be written. `was` is the project the document, or the one it
+ * comes from, already names. For who is not shown that one, sending none means "as it is", not
+ * "take it off"; naming any other project they are not shown answers as a missing one.
+ */
+export async function guardProject<T extends { projectId?: string | null }>(
+  tx: TenantTx,
+  req: AuthzRequest,
   body: T,
-): T {
-  return body.projectId === null && projectHidden(req, scope)
+  was?: string | null,
+): Promise<T> {
+  const { projectId } = body;
+  if (projectId && projectId !== was && !(await seesProject(tx, req, projectId))) {
+    throw new BadRequestException({ code: 'PROJECT_NOT_FOUND' });
+  }
+  return projectId === null && was && !(await seesProject(tx, req, was))
     ? { ...body, projectId: undefined }
     : body;
 }
@@ -100,5 +134,32 @@ export async function tagProject(
   );
   for (const line of lines) {
     if (result.has(line.accountId)) line.costCenterId ??= costCenterId;
+  }
+}
+
+/**
+ * The projects the caller sees. Without `projects.projects.view_all`: those they manage, made
+ * or have a task in.
+ */
+export function projectScope(grants: Grants, userId: string): Prisma.ProjectWhereInput {
+  return AuthzService.allows(grants, 'projects.projects.view_all')
+    ? {}
+    : {
+        OR: [
+          { managerId: userId },
+          { createdBy: userId },
+          { tasks: { some: { assigneeId: userId } } },
+        ],
+      };
+}
+
+/** Somebody else's project answers as a missing one. */
+export async function expectSeenProject(
+  tx: TenantTx,
+  scope: Prisma.ProjectWhereInput,
+  id: string,
+): Promise<void> {
+  if (!(await tx.project.count({ where: { AND: [{ id }, scope] } }))) {
+    throw new NotFoundException({ code: 'PROJECT_NOT_FOUND' });
   }
 }

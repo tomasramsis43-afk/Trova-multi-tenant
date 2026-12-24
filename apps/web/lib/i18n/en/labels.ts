@@ -196,4 +196,5 @@ export const labels: Dictionary = {
   'شحن طلب المتجر': 'Shop order shipped',
   'تسليم طلب المتجر': 'Shop order delivered',
   'إلغاء طلب المتجر': 'Shop order cancelled',
+  'عكس شراء أصل': 'Asset purchase reversal',
 };

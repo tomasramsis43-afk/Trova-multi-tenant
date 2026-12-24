@@ -30,7 +30,7 @@ import { PrismaService } from '../database/prisma.service.js';
 import { MailError, Mailer } from '../mail/mailer.js';
 import { fill, normalizeEmail, normalizePhone } from './addresses.js';
 import { CampaignsService } from './campaigns.service.js';
-import { Audience, audit, companyName, ctxOf, inTenant, text } from './common.js';
+import { Audience, audit, companyName, ctxOf, inTenant, requireAudience, text } from './common.js';
 import { CampaignSender, footer, oneLine, senderName } from './sender.js';
 
 const CampaignBody = z.strictObject({
@@ -119,6 +119,7 @@ export class CampaignsController {
     @Req() req: AuthzRequest,
     @Body(new ZodPipe(PreviewBody)) body: z.infer<typeof PreviewBody>,
   ) {
+    requireAudience(req, body.audience);
     return inTenant(this.prisma, req, async (tx) => {
       const r = await this.campaigns.resolveAudience(
         tx,
@@ -139,6 +140,7 @@ export class CampaignsController {
   @Post('campaigns')
   @RequirePermission('marketing.campaigns.manage')
   create(@Req() req: AuthzRequest, @Body(new ZodPipe(CampaignBody)) body: CampaignBody) {
+    requireAudience(req, body.audience);
     return inTenant(this.prisma, req, (tx) => this.campaigns.create(tx, ctxOf(req), body));
   }
 
@@ -149,6 +151,7 @@ export class CampaignsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodPipe(CampaignBody)) body: CampaignBody,
   ) {
+    requireAudience(req, body.audience);
     return inTenant(this.prisma, req, (tx) => this.campaigns.update(tx, ctxOf(req), id, body));
   }
 
@@ -169,7 +172,9 @@ export class CampaignsController {
   ) {
     const at = body.scheduledAt ? new Date(body.scheduledAt) : null;
     await inTenant(this.prisma, req, (tx) =>
-      this.campaigns.launch(tx, ctxOf(req), id, req.access!.modules, at),
+      this.campaigns.launch(tx, ctxOf(req), id, req.access!.modules, at, (audience) =>
+        requireAudience(req, audience),
+      ),
     );
     return { launched: true };
   }

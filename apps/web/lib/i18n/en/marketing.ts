@@ -75,6 +75,8 @@ export const marketing: Dictionary = {
     'The email provider could not be reached several times in a row.',
   'الاشتراك غير نشط أو قسم التسويق غير مفعّل.':
     'The subscription is inactive or the Marketing app is not enabled.',
+  'من جدول الحملة لا يملك صلاحية عرض كل الفرص.':
+    'Whoever scheduled the campaign may not view all opportunities.',
   'القسم الذي يأتي منه الجمهور غير مفعّل.': 'The app the audience comes from is not enabled.',
   'لم يوجد من تصله الرسالة في موعدها.': 'No one to send to was found at the scheduled time.',
   'عدد المستلمين أكبر من 2000.': 'There are more than 2000 recipients.',

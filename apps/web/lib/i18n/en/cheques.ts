@@ -73,4 +73,8 @@ export const cheques: Dictionary = {
   'الجهاز موقوف. زامن مبيعاته أولًا إن أمكن.':
     'The device is stopped. Sync its sales first if you can.',
   'يختلف عن آخر إغلاق: {amount}': 'Differs from the last closing: {amount}',
+  'صُرف من هذا السند ردٌّ للعميل، فلا يمكن عكسه. اعكس سند الرد أولًا.':
+    'Money from this receipt was refunded to the customer, so it cannot be reversed. Reverse the refund first.',
+  'استُرد من هذا السند مبلغ من المورد، فلا يمكن عكسه. اعكس سند الاسترداد أولًا.':
+    'Money from this payment was refunded by the supplier, so it cannot be reversed. Reverse the refund first.',
 };

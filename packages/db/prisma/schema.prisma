@@ -1037,6 +1037,8 @@ model Warehouse {
   layers    FifoLayer[]
   adjustments StockAdjustment[]
   counts      StockCount[]
+  transfersFrom StockTransfer[] @relation("transferFrom")
+  transfersTo   StockTransfer[] @relation("transferTo")
   mfgOrders       MfgOrder[] @relation("mfgMaterials")
   mfgOutputOrders MfgOrder[] @relation("mfgOutput")
   maintPartIssues MaintPartIssue[]
@@ -1076,6 +1078,7 @@ model Item {
   adjustmentLines StockAdjustmentLine[]
   units           ItemUnit[]
   countLines      StockCountLine[]
+  transferLines   StockTransferLine[]
   restaurantMenuItems  RestaurantMenuItem[]
   restaurantOptions    RestaurantOption[]
   restaurantSoldOut    RestaurantSoldOut[]
@@ -1645,6 +1648,10 @@ model SalesOrder {
   total       Decimal          @db.Decimal(20, 6)
   sourceId    String?          @map("source_id") @db.Uuid
   invoiceId   String?          @map("invoice_id") @db.Uuid
+  /// Set when what was left to invoice was closed.
+  closedAt    DateTime?        @map("closed_at") @db.Timestamptz(6)
+  closedBy    String?          @map("closed_by") @db.Uuid
+  closeReason String?          @map("close_reason")
   /// The CRM opportunity a quote was made for.
   leadId      String?          @map("lead_id") @db.Uuid
   createdBy   String           @map("created_by") @db.Uuid
@@ -2148,13 +2155,15 @@ model Asset {
   monthsDepreciated Int      @map("months_depreciated")
   status            String   @default("active")
   journalEntryId    String?  @map("journal_entry_id") @db.Uuid
+  reversalEntryId   String?  @map("reversal_entry_id") @db.Uuid
+  reversalReason    String?  @map("reversal_reason")
   createdBy         String   @map("created_by") @db.Uuid
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   maintEquipment MaintEquipment[]
   
 
   @@unique([tenantId, id])
-  @@unique([tenantId, code])
+  // The code is unique among assets whose purchase was not reversed: a partial index in SQL.
   @@map("assets")
 }
 
@@ -2344,6 +2353,8 @@ model PosSale {
   creditNoteId   String?  @map("credit_note_id") @db.Uuid
   refundEntryId  String?  @map("refund_entry_id") @db.Uuid
   late           Boolean
+  /// Received after its shift closed: not in that close's expected cash until it posts.
+  afterClose     Boolean  @default(false) @map("after_close")
   /// PRICE_DIFFERS, DISCOUNT_HIGH: accepted, but someone should look.
   flags          String[] @default([])
   syncedBy       String   @map("synced_by") @db.Uuid
@@ -3997,4 +4008,71 @@ model Salesperson {
   @@unique([tenantId, id])
   @@unique([tenantId, name])
   @@map("salespeople")
+}
+
+/// A stock transfer between two warehouses: a draft until posting moves the goods.
+model StockTransfer {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  tenantId        String    @map("tenant_id") @db.Uuid
+  number          String?
+  status          String    @default("draft")
+  date            DateTime  @db.Date
+  fromWarehouseId String    @map("from_warehouse_id") @db.Uuid
+  toWarehouseId   String    @map("to_warehouse_id") @db.Uuid
+  memo            String?
+  createdBy       String    @map("created_by") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  postedAt        DateTime? @map("posted_at") @db.Timestamptz(6)
+
+  from  Warehouse           @relation("transferFrom", fields: [tenantId, fromWarehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_transfers_from_fkey")
+  to    Warehouse           @relation("transferTo", fields: [tenantId, toWarehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_transfers_to_fkey")
+  lines StockTransferLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@map("stock_transfers")
+}
+
+model StockTransferLine {
+  tenantId   String    @map("tenant_id") @db.Uuid
+  transferId String    @map("transfer_id") @db.Uuid
+  lineNo     Int       @map("line_no")
+  itemId     String    @map("item_id") @db.Uuid
+  qty        Decimal   @db.Decimal(20, 4)
+  lotCode    String?   @map("lot_code")
+  expiryDate DateTime? @map("expiry_date") @db.Date
+
+  transfer StockTransfer @relation(fields: [tenantId, transferId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "stock_transfer_lines_doc_fkey")
+  item     Item          @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_transfer_lines_item_fkey")
+
+  @@id([tenantId, transferId, lineNo])
+  @@map("stock_transfer_lines")
+}
+
+/// A file attached to a document (apps/api/src/attachments).
+model Attachment {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  tenantId    String          @map("tenant_id") @db.Uuid
+  parentType  String          @map("parent_type")
+  parentId    String          @map("parent_id") @db.Uuid
+  fileName    String          @map("file_name")
+  contentType String          @map("content_type")
+  size        Int
+  createdBy   String          @map("created_by") @db.Uuid
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  blob        AttachmentBlob?
+
+  @@unique([tenantId, id])
+  @@index([tenantId, parentType, parentId], map: "attachments_tenant_id_parent_idx")
+  @@map("attachments")
+}
+
+model AttachmentBlob {
+  tenantId     String     @map("tenant_id") @db.Uuid
+  attachmentId String     @map("attachment_id") @db.Uuid
+  bytes        Bytes
+  attachment   Attachment @relation(fields: [tenantId, attachmentId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([tenantId, attachmentId])
+  @@map("attachment_blobs")
 }

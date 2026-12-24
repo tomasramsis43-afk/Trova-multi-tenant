@@ -33,6 +33,11 @@ export async function createApp(env: Env): Promise<INestApplication> {
     (req: Request, res: Response, next: NextFunction) =>
       req.path === '/statements' ? importJson(req, res, next) : next(),
   );
+  // A file of up to 2 MB, base64 encoded.
+  const fileJson = json({ limit: '3mb' });
+  app.use('/v1/attachments', (req: Request, res: Response, next: NextFunction) =>
+    fileJson(req, res, next),
+  );
   // One picture, base64 encoded.
   // A sheet of up to 2000 prices.
   const priceJson = json({ limit: '500kb' });

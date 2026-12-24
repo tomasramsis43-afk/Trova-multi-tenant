@@ -151,4 +151,9 @@ export const imports: Dictionary = {
   'sa_old أو sa_new أو sa_expat أو eg أو غير مشترك. لازم مع بيانات البنك.':
     'sa_old, sa_new, sa_expat, eg or none. Required with bank details.',
   'الأجر المسجل في التأمينات': 'Insured wage',
+  'يضيف فرص بيع مفتوحة. المرحلة باسمها عندك، والمسؤول ببريده.':
+    'Adds open opportunities. Give the stage by its name and the owner by email.',
+  'عنوان الفرصة': 'Opportunity title',
+  'جهة الاتصال': 'Contact',
+  'بريد المستخدم. لو فارغ تكون الفرصة لك.': "The user's email. If empty, the opportunity is yours.",
 };

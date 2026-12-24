@@ -1,5 +1,6 @@
 'use client';
 
+import { ImportLink } from '../../../components/import/import-link';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -142,6 +143,7 @@ export default function LeadsPage() {
           <Link href="/crm/activities" className="t-btn t-btn-secondary">
             {tr('المتابعات')}
           </Link>
+          <ImportLink kind="leads" />
           {manage ? (
             <button
               type="button"

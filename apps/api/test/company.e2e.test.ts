@@ -270,7 +270,7 @@ describe('my access in the active company', () => {
     const a = (await get(viewer, '/v1/me/access').expect(200)).body.access;
     expect(a.isOwner).toBe(false);
     expect(a.mfaSetupRequired).toBe(false);
-    expect(a.permissions.every((p: string) => p.endsWith('.view'))).toBe(true);
+    expect(a.permissions.every((p: string) => /\.view(_all)?$/.test(p))).toBe(true);
     expect(a.permissions).not.toContain('accounting.journal.post');
   });
 });

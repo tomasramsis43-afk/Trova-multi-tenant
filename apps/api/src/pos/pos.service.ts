@@ -409,9 +409,11 @@ export class PosService {
       select: { id: true },
     });
     if (!block) return { errorCode: 'NUMBER_NOT_RESERVED' };
+    // The close takes the same lock, so a sale is either in its figures or marked as after it.
+    await tx.$executeRaw`SELECT 1 FROM pos_shifts WHERE id = ${parsed.shiftId}::uuid FOR UPDATE`;
     const shift = await tx.posShift.findFirst({
       where: { id: parsed.shiftId, deviceId },
-      select: { id: true },
+      select: { id: true, closedAt: true },
     });
 
     const soldAt = new Date(parsed.soldAt);
@@ -434,6 +436,7 @@ export class PosService {
         tenantId: ctx.tenantId,
         deviceId,
         shiftId: shift?.id ?? null,
+        afterClose: !!shift?.closedAt,
         clientTxnId: parsed.clientTxnId,
         seq: parsed.seq,
         soldAt,
@@ -474,12 +477,83 @@ export class PosService {
     const data = isReturn(p)
       ? await this.postReturn(tx, ctx, id, device, p, date)
       : { invoiceId: await this.postSale(tx, ctx, device, p, date) };
+    if (sale.afterClose) await this.addToClosedShift(tx, ctx, device, sale);
     await tx.posSale.update({
       where: { id },
       data: { ...data, status: 'posted', errorCode: null },
       select: { id: true },
     });
     return { status: 'posted', seq: sale.seq, id };
+  }
+
+  /**
+   * The cash of a sale or return that the close of its shift did not count: the expected cash
+   * follows it. Where the difference was already dealt with (posted, or there was none), the
+   * correcting entry posts with the sale; a failure here leaves the sale to be retried.
+   */
+  private async addToClosedShift(
+    tx: TenantTx,
+    ctx: Ctx,
+    device: PosDevice,
+    sale: {
+      id: string;
+      shiftId: string | null;
+      kind: string;
+      total: Prisma.Decimal;
+      nonCash: Prisma.Decimal;
+    },
+  ): Promise<void> {
+    const cash = sub(sale.total.toFixed(), sale.nonCash.toFixed());
+    if (isZero(cash)) return;
+    const change = sale.kind === 'return' ? sub('0', cash) : cash;
+    const shiftId = sale.shiftId!;
+    await tx.$executeRaw`SELECT 1 FROM pos_shifts WHERE id = ${shiftId}::uuid FOR UPDATE`;
+    const shift = await tx.posShift.findUniqueOrThrow({ where: { id: shiftId } });
+    const expected = shift.expectedCash!.toFixed();
+    const counted = shift.countedCash!.toFixed();
+    const exact = compare(counted, expected) === 0;
+    const now = add(expected, change);
+    await tx.posShift.update({
+      where: { id: shiftId },
+      data: {
+        expectedCash: now,
+        ...(compare(counted, now) === 0 ? { differenceError: null } : {}),
+      },
+      select: { id: true },
+    });
+    // Not posted yet: posting it later uses the new expected cash.
+    if (!shift.differenceEntryId && !exact) return;
+
+    const settings = await tx.posSettings.findUnique({ where: { tenantId: ctx.tenantId } });
+    if (!settings?.cashDifferenceAccountId) {
+      throw new ConflictException({ code: 'CASH_DIFFERENCE_ACCOUNT_MISSING' });
+    }
+    // More expected cash means the drawer was over by less, or short.
+    const [debit, credit] =
+      compare(change, '0') > 0
+        ? [settings.cashDifferenceAccountId, device.cashAccountId]
+        : [device.cashAccountId, settings.cashDifferenceAccountId];
+    const description = 'POS cash difference correction';
+    const entry = await this.journal.postSystemEntry(tx, ctx, {
+      date: await this.companyDay(tx, ctx, shift.closedAt!),
+      branchId: device.branchId,
+      sourceType: 'pos.cash_difference',
+      // The shift's own entry is keyed by the shift; each correction by its sale.
+      sourceId: sale.id,
+      memo: `POS ${device.code}`,
+      lines: [
+        { accountId: debit, debit: cash, description },
+        { accountId: credit, credit: cash, description },
+      ],
+    });
+    if (!shift.differenceEntryId) {
+      await tx.posShift.update({
+        where: { id: shiftId },
+        data: { differenceEntryId: entry.id },
+        select: { id: true },
+      });
+    }
+    await this.audit(tx, ctx, 'cash_difference_correction', device.id, { shiftId, change });
   }
 
   /** The company's calendar day at that moment, not the server's. */

@@ -9,6 +9,12 @@ const EnvSchema = z
     WEB_ORIGIN: z.string().url().default('http://localhost:3000'),
     TROVA_SITE_ORIGIN: z.union([z.string().url(), z.literal('')]).default(''),
     RESEND_API_KEY: z.string().default(''),
+    // All attachments of one company together.
+    ATTACHMENTS_COMPANY_MAX_BYTES: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .default(200 * 1024 * 1024),
     // Background job worker inside the API process (docs/ARCHITECTURE.md).
     JOBS_WORKER: z.enum(['on', 'off']).default('on'),
     MAIL_FROM: z.string().default('Trova <no-reply@localhost>'),

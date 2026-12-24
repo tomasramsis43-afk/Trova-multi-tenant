@@ -538,6 +538,10 @@ export class ReceiptService {
       if (beyond) throw new ForbiddenException({ code: 'RECEIPT_HAS_OTHER_BRANCH' });
     }
     await refuseCleared(tx, { receiptId: id });
+    // Money already given back cannot be taken back a second time.
+    if (compare(await refundedFrom(tx, { receiptId: id }), '0') > 0) {
+      throw new ConflictException({ code: 'RECEIPT_REFUNDED' });
+    }
     if (input.date < r.date) throw new BadRequestException({ code: 'REVERSAL_BEFORE_RECEIPT' });
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: input.date,

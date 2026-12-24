@@ -9,5 +9,6 @@ import { CrmService } from './crm.service.js';
   imports: [AuthModule],
   controllers: [CrmController],
   providers: [CrmService, AuthzService, PermissionGuard],
+  exports: [CrmService],
 })
 export class CrmModule {}

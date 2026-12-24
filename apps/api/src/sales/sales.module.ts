@@ -11,7 +11,11 @@ import { CreditNotesController } from './credit-notes.controller.js';
 import { ReceiptService } from './receipt.service.js';
 import { ReceiptsController } from './receipts.controller.js';
 import { SalesOrderService } from './sales-order.service.js';
-import { QuotesController, SalesOrdersController } from './sales-orders.controller.js';
+import {
+  QuotesController,
+  SalesOrderCloseController,
+  SalesOrdersController,
+} from './sales-orders.controller.js';
 import { SalesInvoiceService } from './sales-invoice.service.js';
 import { SalesInvoicesController } from './sales-invoices.controller.js';
 import { SalesMasterController } from './sales-master.controller.js';
@@ -26,6 +30,7 @@ import { SalesMasterController } from './sales-master.controller.js';
     ReceiptsController,
     QuotesController,
     SalesOrdersController,
+    SalesOrderCloseController,
   ],
   exports: [SalesInvoiceService, CreditNoteService, ReceiptService, SalesOrderService],
   providers: [
