@@ -114,7 +114,7 @@ export function QuickDish({ registered, onClose }: { registered: boolean; onClos
       }
       const dish =
         existing?.id ??
-        (await createItem('D', name.trim(), 'pcs', { isStocked: false, ...priced }))!.id;
+        (await createItem('D', name.trim(), tr('قطعة'), { isStocked: false, ...priced }))!.id;
       let there = false;
       const seen = () => {
         there = true;

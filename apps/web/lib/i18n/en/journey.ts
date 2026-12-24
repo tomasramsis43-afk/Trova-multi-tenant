@@ -322,6 +322,17 @@ export const journey: Dictionary = {
   'سعر البيع (اللي الزبون بيدفعه)': 'Selling price (what the customer pays)',
   'الضريبة جوه السعر، والبرنامج يحسبها لوحده.':
     'VAT is inside the price; the program works it out.',
+  'سعر البيع (اختياري)': 'Selling price (optional)',
+  'موعده اليوم': 'Planned for today',
+  'بضاعة من {supplier}': 'Goods from {supplier}',
+  استلمها: 'Receive them',
+  قطعة: 'pcs',
+  'لم تختر أي فاتورة، فيُسجَّل المبلغ دفعة مقدمة وتبقى الفواتير غير مسددة.':
+    'No invoice is chosen, so the amount is kept as an advance and the invoices stay unpaid.',
+  'تعذّر حساب الخامات الناقصة، أضف السطور بنفسك.':
+    'Could not work out the missing materials; add the lines yourself.',
+  'الكميات هي ناقص الإنتاج المخطط، من غير خصم أوامر الشراء المفتوحة. راجعها.':
+    'These quantities are what planned production is short of, without open purchase orders taken off. Check them.',
   'المبلغ الأول اتسجل بالفعل. راجعه في قيود اليومية.':
     'The first amount was already recorded. Check it in the journal.',
 };

@@ -91,8 +91,13 @@ export function QuickProduct({
   function save() {
     if (!valid || busy) return;
     void run(async () => {
-      // Also given to the materials made here, so that buying them starts with the right tax.
-      const taxId = saleTax(await api<TaxCode[]>('/v1/sales/tax-codes'), registered);
+      // Materials get the tax too, so that buying them does not stop to ask for it.
+      // Without the right to read the codes (no sales app), an unpriced product goes without.
+      const codes = await api<TaxCode[]>('/v1/sales/tax-codes').catch((err) => {
+        if (sale) throw err;
+        return [] as TaxCode[];
+      });
+      const taxId = saleTax(codes, registered);
       if (sale && !taxId) throw new ApiError(400, 'TAX_CODE_NOT_FOUND', {});
       // Everything is looked up before anything is made: an item that is already there keeps its
       // unit, and a quantity written in another one would be wrong without a word.
@@ -127,7 +132,8 @@ export function QuickProduct({
       if (existing && priced) {
         await api(`/v1/inventory/items/${existing.id}`, { method: 'PATCH', body: priced });
       }
-      const product = existing?.id ?? (await createItem('P', name.trim(), 'pcs', priced ?? {}))!.id;
+      const product =
+        existing?.id ?? (await createItem('P', name.trim(), tr('قطعة'), priced ?? {}))!.id;
       await api('/v1/manufacturing/recipes', {
         method: 'POST',
         body: {
@@ -158,7 +164,7 @@ export function QuickProduct({
         onChange={(e) => setName(e.target.value)}
       />
       <Field
-        label={tr('سعر البيع قبل الضريبة (اختياري)')}
+        label={registered ? tr('سعر البيع قبل الضريبة (اختياري)') : tr('سعر البيع (اختياري)')}
         inputMode="decimal"
         readOnly={busy}
         value={price}

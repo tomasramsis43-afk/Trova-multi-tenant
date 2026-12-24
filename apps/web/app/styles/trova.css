@@ -1124,14 +1124,13 @@
 }
 
 /* ---------- Dialog, toast ---------- */
-/* minmax(0, 1fr): a wide table inside a dialog must not push the dialog off a phone. */
 .t-scrim {
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: center;
   position: fixed;
   inset: 0;
   z-index: 400;
   display: grid;
+  /* A wide table inside a dialog scrolls there; it never widens the dialog past the screen. */
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   padding: var(--s4);
   background: rgba(0, 0, 0, 0.38);

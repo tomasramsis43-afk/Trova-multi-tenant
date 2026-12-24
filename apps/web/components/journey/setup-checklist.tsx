@@ -161,7 +161,9 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
       return canCompany(access, 'sales.customers.manage') ? button(() => setAdding(id)) : null;
     }
     if (id === 'items') {
-      return canCompany(access, 'inventory.items.manage') ? button(() => setAdding(id)) : null;
+      return setup.companyKnown && canCompany(access, 'inventory.items.manage')
+        ? button(() => setAdding(id))
+        : null;
     }
     if (id === 'menu') {
       // A dish takes its tax from the company's VAT number: never guessed.
@@ -199,7 +201,8 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
       return can(access, 'restaurant.settings.manage') ? button(() => setAdding(id)) : null;
     }
     if (id === 'recipe') {
-      return canCompany(access, 'manufacturing.recipes.manage') &&
+      return setup.companyKnown &&
+        canCompany(access, 'manufacturing.recipes.manage') &&
         canCompany(access, 'inventory.items.manage')
         ? button(() => setAdding(id))
         : null;
@@ -222,7 +225,7 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
   };
 
   // Which tax applies is known only once the company step is answered.
-  const taxKnown = setup.steps.some((s) => s.id === 'company' && s.done);
+  const taxKnown = setup.companyKnown;
   const addTax = () =>
     void tax.run(async () => {
       const id = saleTax(await api<TaxCode[]>('/v1/sales/tax-codes'), setup.registered);

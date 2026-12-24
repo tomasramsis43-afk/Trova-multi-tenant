@@ -3,8 +3,10 @@
 import { add, compare, CURRENCY_DECIMALS, div, isZero, mul, round } from '@trova/money';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSession } from '../../lib/session';
+import { canCompany } from '../../lib/nav';
 import { api, ApiError } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { today } from '../../lib/ledger';
@@ -36,6 +38,12 @@ import {
 } from './data';
 import { foreignMoney } from './fx';
 import { tr } from '../../lib/i18n';
+
+// Opened by a click only, so its code waits for it.
+const QuickCustomer = dynamic(
+  () => import('../journey/quick-customer').then((m) => m.QuickCustomer),
+  { ssr: false, loading: () => <Loading /> },
+);
 
 export type DocKind = 'invoice' | 'quote' | 'order';
 
@@ -161,6 +169,7 @@ export function DocEditor({
   const [corrects, setCorrects] = useState<{ id: string; number: string } | null>(null);
   const [reason, setReason] = useState('');
   const [fromLead, setFromLead] = useState(false);
+  const [addingCustomer, setAddingCustomer] = useState(false);
   const [customerId, setCustomerId] = useState('');
   const [warehouseId, setWarehouseId] = useState('');
   const [date, setDate] = useState(today());
@@ -700,6 +709,29 @@ export function DocEditor({
                 </option>
               ))}
           </SelectField>
+          {fromLead || corrects || !canCompany(access, 'sales.customers.manage') ? null : (
+            <div style={addingCustomer ? { gridColumn: '1 / -1' } : undefined}>
+              {addingCustomer ? (
+                <QuickCustomer
+                  onCreated={async (c) => {
+                    // The list must hold it before it can be picked.
+                    await customers.search(c.code);
+                    setCustomerId(c.id);
+                    setAddingCustomer(false);
+                  }}
+                  onCancel={() => setAddingCustomer(false)}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="t-btn t-btn-ghost"
+                  onClick={() => setAddingCustomer(true)}
+                >
+                  {tr('عميل جديد')}
+                </button>
+              )}
+            </div>
+          )}
           <SelectField
             label={tr('المستودع')}
             value={warehouseId}
