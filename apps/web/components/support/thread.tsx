@@ -12,12 +12,15 @@ export function Thread({
   mine,
   onReply,
   onClose,
+  templates,
 }: {
   ticket: TicketDetail;
   /** Which side is reading: its own messages are labelled "أنت". */
   mine: 'company' | 'support';
   onReply: (body: string) => Promise<string | null>;
   onClose: () => void;
+  /** Ready answers, for the support side. */
+  templates?: { id: string; title: string; body: string }[];
 }) {
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -53,6 +56,24 @@ export function Thread({
         ))}
         <form onSubmit={send} style={{ display: 'grid', gap: 8 }}>
           {error ? <Alert tone="bad" title={error} /> : null}
+          {templates?.length ? (
+            <select
+              className="t-select"
+              aria-label={tr('قالب رد')}
+              value=""
+              onChange={(e) => {
+                const picked = templates.find((t) => t.id === e.target.value);
+                if (picked) setText((was) => (was ? `${was}\n${picked.body}` : picked.body));
+              }}
+            >
+              <option value="">{tr('قالب رد')}</option>
+              {templates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.title}
+                </option>
+              ))}
+            </select>
+          ) : null}
           <label className="t-label" htmlFor="reply">
             {tr('ردك')}
           </label>

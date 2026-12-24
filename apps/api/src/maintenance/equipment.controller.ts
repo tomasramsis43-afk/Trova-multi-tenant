@@ -41,6 +41,7 @@ const Fields = {
   purchasedOn: DateOnly.nullable(),
   warrantyUntil: DateOnly.nullable(),
   assetId: uuid.nullable(),
+  customerId: uuid.nullable(),
   responsibleId: uuid.nullable(),
   notes: text(2000).nullable(),
 };

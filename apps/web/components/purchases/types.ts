@@ -104,6 +104,7 @@ export interface PaymentRow {
 export interface Payment extends PaymentRow {
   branchId: string;
   accountId: string;
+  withheld?: string;
   reference: string | null;
   memo: string | null;
   allocations: { invoiceId: string | null; amount: string; fxAmount?: string | null }[];

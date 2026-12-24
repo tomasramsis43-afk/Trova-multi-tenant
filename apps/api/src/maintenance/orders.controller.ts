@@ -2,6 +2,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  ForbiddenException,
   Get,
   HttpCode,
   Param,
@@ -16,6 +17,8 @@ import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { DateOnly } from '../accounting/dates.js';
 import { SessionGuard } from '../auth/session.guard.js';
+import { scopeFor } from '../authz/branch-scope.js';
+import { MaintBillingService } from './billing.service.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -98,7 +101,30 @@ const IssueBody = z.strictObject({
     .min(1)
     .max(100),
 });
-const ReturnBody = z.strictObject({ date: DateOnly, reason: text(500).optional() });
+const ReturnBody = z.strictObject({
+  date: DateOnly,
+  reason: text(500).optional(),
+  lines: z
+    .array(z.strictObject({ lineNo: z.number().int().positive(), qty: quantity }))
+    .min(1)
+    .max(100)
+    .optional(),
+});
+const InvoiceBody = z.strictObject({
+  date: DateOnly,
+  warehouseId: uuid,
+  /** A service item: every line is billed as it, so no stock leaves a second time. */
+  itemId: uuid,
+  taxCodeId: uuid,
+  parts: z
+    .array(z.strictObject({ itemId: uuid, unitPrice: money }))
+    .max(100)
+    .default([]),
+  charges: z
+    .array(z.strictObject({ description: text(200), amount: money }))
+    .max(20)
+    .default([]),
+});
 
 /** A hundred lines are a few hundred statements in one transaction. */
 const LONG = { timeout: 60_000 };
@@ -124,6 +150,7 @@ export class MaintOrdersController {
     private readonly prisma: PrismaService,
     private readonly orders: OrdersService,
     private readonly parts: PartsService,
+    private readonly billing: MaintBillingService,
   ) {}
 
   private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
@@ -268,5 +295,25 @@ export class MaintOrdersController {
       this.parts.giveBack(tx, ctxOf(req), viewerOf(req), id, issueId, b),
     );
     return { ok: true };
+  }
+
+  /** A draft sales invoice to the equipment's customer. */
+  @Post('orders/:id/invoice')
+  @HttpCode(201)
+  @RequirePermission('maintenance.orders.manage')
+  invoice(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(InvoiceBody)) b: z.infer<typeof InvoiceBody>,
+  ) {
+    const permission = 'sales.invoices.create';
+    if (!req.access!.modules.has('sales')) {
+      throw new ForbiddenException({ code: 'MODULE_DISABLED', module: 'sales' });
+    }
+    const scope = scopeFor(req.grants!, permission);
+    if (scope.kind === 'branches' && !scope.ids.size) {
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', permission });
+    }
+    return this.inTenant(req, (tx) => this.billing.bill(tx, ctxOf(req), scope, id, b));
   }
 }

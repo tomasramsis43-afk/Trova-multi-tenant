@@ -325,3 +325,174 @@ describe('supplier payments', () => {
     expect(list).toHaveLength(1);
   });
 });
+
+describe('withholding tax', () => {
+  it('is off until set up, then settles invoices with cash plus what was held', async () => {
+    const c = await setup();
+    const inv = await c.draft(c.invoice('W-1'));
+    await send(c.s, 'post', `/v1/purchases/invoices/${inv}/post`).expect(200);
+    const api = '/v1/accounting/withholding';
+    const rate = (await send(c.s, 'post', `${api}/rates`, { name: 'خدمات', rate: '5' }).expect(201))
+      .body.id as string;
+    const body = {
+      requestId: '7d2f6f0a-6f0e-4c0e-9d0b-0a1b2c3d4e5f',
+      supplierId: c.supplier,
+      branchId: c.branch,
+      accountId: c.acc['1101'],
+      date: '2027-01-11',
+      amount: '55',
+      withholding: { rateId: rate, base: '50' },
+      allocations: [{ invoiceId: inv, amount: '57.5' }],
+    };
+    const off = await send(c.s, 'post', '/v1/purchases/payments', body).expect(409);
+    expect(off.body.code).toBe('WITHHOLDING_OFF');
+
+    const mk = async (code: string, type: string, parent: string) =>
+      (
+        await send(c.s, 'post', '/v1/accounting/accounts', {
+          code,
+          nameAr: code,
+          nameEn: code,
+          type,
+          parentId: c.acc[parent],
+        }).expect(201)
+      ).body.id as string;
+    const payableAccountId = await mk('2199', 'liability', '2100');
+    const receivableAccountId = await mk('1199', 'asset', '1100');
+    const save = (receivable: string) =>
+      send(c.s, 'put', api, {
+        enabled: true,
+        payableAccountId,
+        receivableAccountId: receivable,
+      });
+    // Money in hand, a currency account and other features' holding accounts are refused.
+    const usd = (
+      await send(c.s, 'post', '/v1/accounting/accounts', {
+        code: '1198',
+        nameAr: '1198',
+        nameEn: '1198',
+        type: 'asset',
+        currency: 'USD',
+        parentId: c.acc['1100'],
+      }).expect(201)
+    ).body.id as string;
+    for (const taken of [c.acc['1101'] as string, usd]) {
+      expect((await save(taken).expect(400)).body.code).toBe('ACCOUNT_INVALID');
+    }
+    await save(receivableAccountId).expect(200);
+    // Saving what is already set stays allowed.
+    await save(receivableAccountId).expect(200);
+    const offered = await get(c.s, '/v1/purchases/payments/options').expect(200);
+    const ids = (offered.body.accounts as { id: string }[]).map((a) => a.id);
+    expect(ids).toContain(c.acc['1101']);
+    expect(ids).not.toContain(receivableAccountId);
+    const till = await send(c.s, 'post', '/v1/pos/payment-methods', {
+      name: 'بطاقة',
+      accountId: receivableAccountId,
+    }).expect(400);
+    expect(till.body.code).toBe('ACCOUNT_INVALID');
+    const advance = { ...body, allocations: [] };
+    const bare = await send(c.s, 'post', '/v1/purchases/payments', advance).expect(400);
+    expect(bare.body.code).toBe('WITHHOLDING_NEEDS_FULL_ALLOCATION');
+    // The invoice's net is 50: a base above it is refused.
+    const large = await send(c.s, 'post', '/v1/purchases/payments', {
+      ...body,
+      amount: '54.99',
+      withholding: { rateId: rate, base: '50.2' },
+    }).expect(400);
+    expect(large.body.code).toBe('WITHHOLDING_BASE_TOO_LARGE');
+    // 5% of 50 = 2.5: 55 in cash settles 57.5.
+    const paid = await send(c.s, 'post', '/v1/purchases/payments', body).expect(201);
+    const resent = await send(c.s, 'post', '/v1/purchases/payments', body).expect(201);
+    expect(resent.body.id).toBe(paid.body.id);
+    for (const withholding of [undefined, { rateId: rate, base: '49' }]) {
+      const reused = await send(c.s, 'post', '/v1/purchases/payments', {
+        ...body,
+        withholding,
+      }).expect(409);
+      expect(reused.body.code).toBe('REQUEST_ID_REUSED');
+    }
+    const open = () =>
+      get(c.s, `/v1/purchases/payments/open-invoices?supplierId=${c.supplier}`).expect(200);
+    expect((await open()).body).toEqual([]);
+    expect(Number(await closing(c, '1101'))).toBe(-55);
+    expect(Number(await closing(c, '2199'))).toBe(-2.5);
+    const report = async () =>
+      (await get(c.s, `${api}/report?from=2027-01-01&to=2027-12-31`).expect(200)).body;
+    expect((await report()).payableTotal).toBe('2.5');
+
+    await send(c.s, 'post', `/v1/purchases/payments/${paid.body.id}/reverse`, {
+      date: '2027-01-12',
+      reason: 'mistake',
+    }).expect(200);
+    expect(Number((await report()).payableTotal)).toBe(0);
+    expect(Number(await closing(c, '2199'))).toBe(0);
+
+    // The receiving side: the customer holds 2% of 100 and pays 113.
+    await send(c.s, 'put', '/v1/sales/settings', {
+      revenueAccountId: c.acc['4101'],
+      returnsAccountId: c.acc['4102'],
+      cogsAccountId: c.acc['5101'],
+    }).expect(200);
+    const customerId = (
+      await send(c.s, 'post', '/v1/sales/customers', {
+        code: 'C1',
+        nameAr: 'عميل',
+        nameEn: 'Client',
+      }).expect(201)
+    ).body.id as string;
+    const service = (
+      await send(c.s, 'post', '/v1/inventory/items', {
+        sku: 'SVC',
+        nameAr: 'خدمة',
+        nameEn: 'Service',
+        baseUnit: 'pcs',
+        isStocked: false,
+      }).expect(201)
+    ).body.id as string;
+    const sale = (
+      await send(c.s, 'post', '/v1/sales/invoices', {
+        customerId,
+        warehouseId: c.wh,
+        date: '2027-01-10',
+        lines: [{ itemId: service, qty: '1', unitPrice: '100', taxCodeId: c.tax }],
+      }).expect(201)
+    ).body.id as string;
+    await send(c.s, 'post', `/v1/sales/invoices/${sale}/post`).expect(200);
+    const two = (await send(c.s, 'post', `${api}/rates`, { name: 'تحصيل', rate: '2' }).expect(201))
+      .body.id as string;
+    const receipt = {
+      requestId: '8d2f6f0a-6f0e-4c0e-9d0b-0a1b2c3d4e5f',
+      customerId,
+      branchId: c.branch,
+      accountId: c.acc['1101'],
+      date: '2027-01-11',
+      amount: '113',
+      withholding: { rateId: two, base: '100' },
+      allocations: [{ invoiceId: sale, amount: '115' }],
+    };
+    const post = (b: object) => send(c.s, 'post', '/v1/sales/receipts', b);
+    // Half of the invoice carries half of its net: 50.
+    const half = await post({
+      ...receipt,
+      amount: '56.48',
+      withholding: { rateId: two, base: '51' },
+      allocations: [{ invoiceId: sale, amount: '57.5' }],
+    }).expect(400);
+    expect(half.body.code).toBe('WITHHOLDING_BASE_TOO_LARGE');
+    const got = await post(receipt).expect(201);
+    const reused = await post({ ...receipt, withholding: { rateId: rate, base: '100' } });
+    expect(reused.body.code).toBe('REQUEST_ID_REUSED');
+    expect(Number(await closing(c, '1199'))).toBe(2);
+    expect((await report()).receivableTotal).toBe('2');
+
+    await send(c.s, 'post', `/v1/sales/receipts/${got.body.id}/reverse`, {
+      date: '2027-01-12',
+      reason: 'bounced',
+    }).expect(200);
+    expect(Number(await closing(c, '1199'))).toBe(0);
+    expect(Number((await report()).receivableTotal)).toBe(0);
+    const due = await get(c.s, `/v1/sales/receipts/open-invoices?customerId=${customerId}`);
+    expect(due.body).toHaveLength(1);
+  });
+});

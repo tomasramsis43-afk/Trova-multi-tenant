@@ -67,6 +67,7 @@ export interface CompanyDetail {
     trialEndsAt: string | null;
     currentPeriodEnd: string | null;
     userLimit: number | null;
+    discountPercent?: string;
     deletionDueAt: string | null;
   } | null;
   history: HistoryRow[];
@@ -75,7 +76,7 @@ export interface CompanyDetail {
 
 export const COUNTRY: Record<string, string> = { SA: 'السعودية', EG: 'مصر' };
 
-export type SubAction = 'activate' | 'extend_trial' | 'suspend' | 'cancel';
+export type SubAction = 'activate' | 'extend_trial' | 'discount' | 'suspend' | 'cancel';
 
 /** The changes that make sense now. Suspending twice would restart the 90 days before deletion. */
 export function actionsFor(sub: CompanyDetail['subscription']): SubAction[] {

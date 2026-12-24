@@ -23,6 +23,12 @@ import {
   type ChequeInput,
 } from '../accounting/cheques.js';
 import { refundedFrom } from '../accounting/refunds.js';
+import {
+  refuseBaseBeyondNet,
+  sameWithholding,
+  withholdingOf,
+  type WithholdingInput,
+} from '../accounting/withholding.js';
 import { branchWhere, inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { writeAudit } from '../common/audit.js';
 import type { StockCtx } from '../inventory/stock.service.js';
@@ -45,6 +51,8 @@ export interface ReceiptInput {
   memo?: string;
   /** Set: money by a post-dated cheque, which goes to the cheques account, not to `accountId`. */
   cheque?: ChequeInput;
+  /** Tax held back: it settles the invoices beside the cash in `amount`. */
+  withholding?: WithholdingInput;
   /** `amount` on a base receipt, `fxAmount` on a foreign one. */
   /** Set by the server only, never read from a request. */
   held?: boolean;
@@ -76,7 +84,12 @@ interface Settled {
 
 /** Whether a repeated request asks for the same money as the one already kept. */
 function sameMoney(
-  kept: { amount: string; currency: string | null; fxAmount?: string },
+  kept: {
+    amount: string;
+    currency: string | null;
+    fxAmount?: string;
+    withholding?: WithholdingInput;
+  },
   input: ReceiptInput,
 ): boolean {
   return (
@@ -84,7 +97,8 @@ function sameMoney(
     kept.currency === (input.currency ?? null) &&
     (kept.fxAmount && input.fxAmount
       ? compare(kept.fxAmount, input.fxAmount) === 0
-      : !kept.fxAmount && !input.fxAmount)
+      : !kept.fxAmount && !input.fxAmount) &&
+    sameWithholding(kept.withholding, input.withholding)
   );
 }
 
@@ -107,7 +121,9 @@ export async function receivingAccounts(tx: TenantTx, scope: BranchScope, id?: s
   }
   const cheques = await tx.chequeSettings.findFirst();
   const retention = await tx.retentionSettings.findFirst();
+  const withholding = await tx.withholdingSettings.findFirst();
   const held = [
+    withholding?.receivableAccountId,
     cheques?.collectionAccountId,
     cheques?.payableAccountId,
     retention?.accountId,
@@ -157,6 +173,8 @@ export class ReceiptService {
         currency: true,
         fxAmount: true,
         branchId: true,
+        withholdingRateId: true,
+        withholdingBase: true,
       },
     });
     if (earlier) {
@@ -164,6 +182,9 @@ export class ReceiptService {
         amount: earlier.amount.toFixed(),
         currency: earlier.currency,
         fxAmount: earlier.fxAmount?.toFixed(),
+        withholding: earlier.withholdingRateId
+          ? { rateId: earlier.withholdingRateId, base: earlier.withholdingBase!.toFixed() }
+          : undefined,
       };
       // A receipt of a branch outside the scope is not handed back.
       if (
@@ -205,9 +226,31 @@ export class ReceiptService {
         throw new BadRequestException({ code: 'FX_CURRENCY_REQUIRED' });
       }
       input.allocations.forEach((a) => exact(a.amount));
+    }
+    let wht: Awaited<ReturnType<typeof withholdingOf>> | null = null;
+    if (input.withholding) {
+      // A cheque or another currency would need their own treatment: refused until built.
+      if (currency || cheque || input.held) {
+        throw new BadRequestException({ code: 'WITHHOLDING_UNSUPPORTED' });
+      }
+      wht = await withholdingOf(
+        tx,
+        ctx.tenantId,
+        'receivable',
+        input.withholding,
+        tenant.baseCurrency,
+      );
+    }
+    if (!currency) {
       // What is left over is an advance, even from a customer who also owes another currency.
-      if (compare(add('0', ...input.allocations.map((a) => a.amount!)), input.amount) > 0) {
+      const asked = add('0', ...input.allocations.map((a) => a.amount!));
+      const gross = add(input.amount, wht?.amount ?? '0');
+      if (compare(asked, gross) > 0) {
         throw new BadRequestException({ code: 'ALLOCATED_MORE_THAN_RECEIVED' });
+      }
+      // Tax is held from what is owed, never from an advance.
+      if (wht && compare(asked, gross) !== 0) {
+        throw new BadRequestException({ code: 'WITHHOLDING_NEEDS_FULL_ALLOCATION' });
       }
     }
 
@@ -280,6 +323,21 @@ export class ReceiptService {
       };
     });
 
+    if (wht) {
+      const nets = await tx.salesInvoice.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, netTotal: true, total: true },
+      });
+      refuseBaseBeyondNet(
+        wht.base,
+        settled.map((s) => {
+          const n = nets.find((x) => x.id === s.invoiceId)!;
+          return { settled: s.amount, net: n.netTotal.toFixed(), total: n.total.toFixed() };
+        }),
+        tenant.baseCurrency,
+      );
+    }
+
     const id = crypto.randomUUID();
     const ar = await controlAccount(tx, 'ar');
     const receivable = (amounts: Omit<LineInput, 'accountId'>): LineInput => ({
@@ -312,7 +370,10 @@ export class ReceiptService {
       );
       if (diff) lines.push(diff);
     } else {
-      lines.push(receivable({ credit: input.amount }));
+      lines.push(receivable({ credit: add(input.amount, wht?.amount ?? '0') }));
+      if (wht) {
+        lines.push({ accountId: wht.accountId, debit: wht.amount, description: 'Withholding' });
+      }
     }
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: input.date,
@@ -338,6 +399,9 @@ export class ReceiptService {
         accountId: input.accountId,
         date: input.date,
         amount: input.amount,
+        withheld: wht?.amount,
+        withholdingBase: wht?.base,
+        withholdingRateId: wht?.rateId,
         currency: input.currency,
         fxAmount: input.fxAmount,
         reference: input.reference,
@@ -484,7 +548,10 @@ export class ReceiptService {
     // A foreign receipt is fully set against its invoices: its cash is not their base value.
     if (r.currency) throw new ConflictException({ code: 'FX_ALLOCATE_UNSUPPORTED' });
     const used = add('0', ...r.allocations.map((a) => a.amount.toFixed()));
-    const left = sub(sub(r.amount.toFixed(), used), await refundedFrom(tx, { receiptId: id }));
+    const left = sub(
+      sub(add(r.amount.toFixed(), r.withheld.toFixed()), used),
+      await refundedFrom(tx, { receiptId: id }),
+    );
     const asked = add('0', ...allocations.map((a) => a.amount));
     if (compare(asked, left) > 0) {
       throw new ConflictException({ code: 'ALLOCATED_MORE_THAN_RECEIVED', unallocated: left });
@@ -602,6 +669,7 @@ export class ReceiptService {
         accountId: true,
         date: true,
         amount: true,
+        withheld: true,
         currency: true,
         journalEntryId: true,
         allocations: { select: { invoiceId: true, amount: true } },

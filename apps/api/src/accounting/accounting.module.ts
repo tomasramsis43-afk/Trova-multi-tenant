@@ -15,6 +15,7 @@ import {
 import { FxRevaluationService } from './fx-revaluation.service.js';
 import { JournalService } from './journal.service.js';
 import { AccountingReportsController } from './reports.controller.js';
+import { WithholdingController } from './withholding.controller.js';
 
 @Module({
   imports: [AuthModule, ApprovalsModule],
@@ -27,6 +28,7 @@ import { AccountingReportsController } from './reports.controller.js';
     FxRevaluationController,
     FxUnrealizedSettingsController,
     BankReconciliationController,
+    WithholdingController,
   ],
   providers: [
     JournalService,

@@ -5,11 +5,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Prisma, TenantTx } from '@trova/db';
-import { add, roundToCurrency } from '@trova/money';
+import { add, roundToCurrency, sub as minus } from '@trova/money';
 import { fmt, toDate } from '../accounting/dates.js';
 import { currencyOf } from '../manufacturing/common.js';
 import { NotifyService } from '../notifications/notify.service.js';
 import { expectMember, today } from '../projects/projects.service.js';
+import { liveInvoices } from '../projects/billed.js';
 import { nextSalesNumber } from '../sales/posting.js';
 import { activeMember, audit, people, type Ctx } from './common.js';
 import { lockPlan, openOrder, PlansService } from './plans.service.js';
@@ -87,9 +88,9 @@ export function downtimeHours(rows: { downFrom: Date | null; downTo: Date | null
 export function orderCosts(o: {
   labourCost: { toFixed(): string };
   externalCost: { toFixed(): string };
-  issues: { cost: { toFixed(): string }; returnedOn: Date | null }[];
+  issues: { cost: { toFixed(): string }; returnedCost: { toFixed(): string } }[];
 }) {
-  const parts = add('0', ...o.issues.filter((i) => !i.returnedOn).map((i) => i.cost.toFixed()));
+  const parts = add('0', ...o.issues.map((i) => minus(i.cost.toFixed(), i.returnedCost.toFixed())));
   const labour = o.labourCost.toFixed();
   const external = o.externalCost.toFixed();
   return { parts, labour, external, total: add(labour, external, parts) };
@@ -97,7 +98,7 @@ export function orderCosts(o: {
 
 const listInclude = {
   equipment: { select: { id: true, code: true, name: true } },
-  issues: { select: { cost: true, returnedOn: true } },
+  issues: { select: { cost: true, returnedCost: true } },
 } satisfies Prisma.MaintOrderInclude;
 
 type Row = Prisma.MaintOrderGetPayload<{ include: typeof listInclude }>;
@@ -224,7 +225,9 @@ export class OrdersService {
             warehouse: { select: { id: true, nameAr: true } },
             lines: {
               orderBy: { lineNo: 'asc' },
-              include: { item: { select: { sku: true, nameAr: true, baseUnit: true } } },
+              include: {
+                item: { select: { sku: true, nameAr: true, baseUnit: true, salePrice: true } },
+              },
             },
           },
           orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -234,8 +237,28 @@ export class OrdersService {
     if (!o) throw notFound();
     expectVisible(o, viewer);
     const person = await people(tx, [o.assigneeId, o.reportedBy]);
+    const returns = await tx.maintPartReturn.findMany({
+      where: { issueId: { in: o.issues.map((i) => i.id) } },
+      select: { id: true, issueId: true },
+    });
+    const issueOf = new Map(returns.map((r) => [r.id, r.issueId]));
+    const customer = o.customerId
+      ? await tx.customer.findUnique({
+          where: { id: o.customerId },
+          select: { id: true, nameAr: true },
+        })
+      : null;
+    const invoice = (await liveInvoices(tx, [o.invoiceId])).size
+      ? await tx.salesInvoice.findUnique({
+          where: { id: o.invoiceId! },
+          select: { id: true, number: true, status: true },
+        })
+      : null;
     const entries = await tx.journalEntry.findMany({
-      where: { sourceType: 'maintenance.parts', sourceId: { in: o.issues.map((i) => i.id) } },
+      where: {
+        sourceType: 'maintenance.parts',
+        sourceId: { in: [...o.issues.map((i) => i.id), ...issueOf.keys()] },
+      },
       select: { id: true, number: true, sourceId: true },
       orderBy: { number: 'asc' },
     });
@@ -249,6 +272,8 @@ export class OrdersService {
       plan: o.plan,
       planDue: day(o.planDue),
       reportedBy: person(o.reportedBy),
+      customer,
+      invoice,
       downFrom: iso(o.downFrom),
       downTo: iso(o.downTo),
       downtimeHours: o.downFrom ? downtimeHours([o]) : null,
@@ -273,6 +298,9 @@ export class OrdersService {
         returnedOn: day(i.returnedOn),
         returnReason: i.returnReason,
         lines: i.lines.map((l) => ({
+          lineNo: l.lineNo,
+          returnedQty: l.returnedQty.toFixed(),
+          salePrice: l.item.salePrice?.toFixed() ?? null,
           itemId: l.itemId,
           sku: l.item.sku,
           nameAr: l.item.nameAr,
@@ -282,7 +310,7 @@ export class OrdersService {
           cost: seen(l.cost.toFixed()),
         })),
         entries: entries
-          .filter((e) => e.sourceId === i.id)
+          .filter((e) => e.sourceId === i.id || issueOf.get(e.sourceId!) === i.id)
           .map((e) => ({ id: e.id, number: e.number })),
       })),
     };
@@ -316,6 +344,7 @@ export class OrdersService {
         number,
         kind: 'corrective',
         equipmentId: equipment.id,
+        customerId: equipment.customerId,
         branchId: equipment.branchId,
         title: input.title,
         description: input.description,
@@ -468,6 +497,10 @@ export class OrdersService {
   async reopen(tx: TenantTx, ctx: Ctx, id: string) {
     const { order, plan } = await this.lockWithPlan(tx, id);
     if (order.status !== 'done') throw new ConflictException({ code: 'ORDER_NOT_DONE' });
+    // The invoice states what was used; take it back first.
+    if ((await liveInvoices(tx, [order.invoiceId])).size) {
+      throw new ConflictException({ code: 'ORDER_INVOICED' });
+    }
     if (plan && (await openOrder(tx, plan.id))) {
       throw new ConflictException({ code: 'PLAN_HAS_OPEN_ORDER' });
     }

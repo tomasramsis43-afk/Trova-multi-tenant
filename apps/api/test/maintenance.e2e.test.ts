@@ -596,7 +596,10 @@ describe('maintenance: spare parts', () => {
       `SELECT bool_and(d = c) AS balanced, count(*)::int AS n FROM (
          SELECT sum(l.debit_base) AS d, sum(l.credit_base) AS c
            FROM journal_entries e JOIN journal_lines l ON l.entry_id = e.id
-          WHERE e.source_type = 'maintenance.parts' AND e.source_id = $1 GROUP BY e.id) x`,
+          WHERE e.source_type = 'maintenance.parts'
+            AND e.source_id::text IN (SELECT $1::text UNION ALL
+                SELECT id::text FROM maint_part_returns WHERE issue_id::text = $1::text)
+          GROUP BY e.id) x`,
       [issueId],
       c.o.companyId,
     );
@@ -834,5 +837,79 @@ describe('maintenance: tenant isolation', () => {
     expect((await get(b.s, `${b.api}/equipment`).expect(200)).body).toHaveLength(1);
     expect((await get(b.s, `${b.api}/plans`).expect(200)).body).toEqual([]);
     expect((await a.order(orderId)).status).toBe('open');
+  });
+});
+
+describe("customers' equipment", () => {
+  it('takes part of the parts back and bills the customer without issuing stock again', async () => {
+    const c = await company();
+    const books = await c.books();
+    const bolt = await books.item('BOLT', { salePrice: '30' });
+    const work = await books.item('WORK', { isStocked: false });
+    await books.stockIn([{ itemId: bolt, qty: '10', unitCost: '10' }]);
+    const customer = (
+      await send(c.s, 'post', '/v1/sales/customers', {
+        code: 'C1',
+        nameAr: 'عميل',
+        nameEn: 'Client',
+      }).expect(201)
+    ).body.id as string;
+    const tax = (
+      await send(c.s, 'post', '/v1/sales/tax-codes', {
+        code: 'S15',
+        nameAr: 'أساسية',
+        nameEn: 'Standard',
+        rate: '15',
+        category: 'S',
+      }).expect(201)
+    ).body.id as string;
+    const theirs = await c.equipment({ customerId: customer });
+    const orderId = await c.report({}, theirs);
+    await books.issue(orderId, [{ itemId: bolt, qty: '4' }]).expect(201);
+    const issueId = (await c.order(orderId)).parts[0].id as string;
+
+    const part = { date: TODAY, lines: [{ lineNo: 1, qty: '1' }] };
+    await books.back(orderId, issueId, part).expect(200);
+    const over = await books.back(orderId, issueId, {
+      date: TODAY,
+      lines: [{ lineNo: 1, qty: '4' }],
+    });
+    expect(over.body.code).toBe('RETURN_EXCEEDS_ISSUE');
+    let order = await c.order(orderId);
+    expect(order.parts[0]).toMatchObject({ returnedOn: null, lines: [{ returnedQty: '1' }] });
+    expect(Number(order.partsCost)).toBe(30);
+    expect(await books.balance('5112')).toBe(30);
+    await books.matches();
+
+    const bill = {
+      date: TODAY,
+      warehouseId: books.warehouse,
+      itemId: work,
+      taxCodeId: tax,
+      charges: [{ description: 'أجور', amount: '100' }],
+    };
+    const early = await c.act(orderId, 'invoice', bill).expect(409);
+    expect(early.body.code).toBe('ORDER_NOT_DONE');
+    await c.act(orderId, 'finish', { date: TODAY }).expect(200);
+    const made = await c.act(orderId, 'invoice', bill).expect(201);
+    expect((await c.act(orderId, 'invoice', bill).expect(409)).body.code).toBe('ORDER_INVOICED');
+    expect((await c.act(orderId, 'reopen').expect(409)).body.code).toBe('ORDER_INVOICED');
+    await send(c.s, 'post', `/v1/sales/invoices/${made.body.id}/post`).expect(200);
+    // 3 bolts at 30 and 100 of labour, plus tax; the stock left only once.
+    const doc = (await get(c.s, `/v1/sales/invoices/${made.body.id}`).expect(200)).body;
+    expect(Number(doc.total)).toBe(218.5);
+    expect(Number(await books.onHand(bolt))).toBe(7);
+    await books.matches();
+
+    // The rest comes back on a second order; the whole issue then reads as returned.
+    const second = await c.report({}, theirs);
+    await books.issue(second, [{ itemId: bolt, qty: '2' }]).expect(201);
+    const other = (await c.order(second)).parts[0].id as string;
+    await books.back(second, other, part).expect(200);
+    await books.back(second, other).expect(200);
+    order = await c.order(second);
+    expect(order.parts[0].returnedOn).toBe(TODAY);
+    expect(Number(order.partsCost)).toBe(0);
+    await books.matches();
   });
 });

@@ -404,6 +404,7 @@ export interface CheckoutPlan {
   includedUsers: number;
   minSeats: number;
   maxSeats: number;
+  discountPercent?: string;
 }
 
 export interface CheckoutOptions {

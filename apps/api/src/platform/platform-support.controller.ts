@@ -2,6 +2,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  Delete,
   Get,
   HttpCode,
   NotFoundException,
@@ -61,6 +62,51 @@ const view = ({ tenantId, createdBy: _c, tenant, author, ...t }: Row): PlatformT
   companyName: tenant.legalName,
   authorEmail: author.email,
 });
+
+const TemplateBody = z.strictObject({
+  title: z.string().trim().min(1).max(100),
+  body: z.string().trim().min(1).max(4000),
+});
+
+/** Ready answers staff pick from when replying; every company's tickets share them. */
+@Controller('platform/support/templates')
+@UseGuards(SessionGuard, PlatformGuard)
+export class PlatformTemplatesController {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private run<T>(req: AuthedRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
+    return this.prisma.forContext({ userId: req.auth!.userId, platform: true }, fn);
+  }
+
+  @Get()
+  list(@Req() req: AuthedRequest) {
+    return this.run(req, (tx) =>
+      tx.supportTemplate.findMany({
+        select: { id: true, title: true, body: true },
+        orderBy: { title: 'asc' },
+        take: 200,
+      }),
+    );
+  }
+
+  @Post()
+  @HttpCode(201)
+  add(
+    @Req() req: AuthedRequest,
+    @Body(new ZodPipe(TemplateBody)) body: z.infer<typeof TemplateBody>,
+  ): Promise<{ id: string }> {
+    return this.run(req, (tx) => tx.supportTemplate.create({ data: body, select: { id: true } }));
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  async remove(
+    @Req() req: AuthedRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<void> {
+    await this.run(req, (tx) => tx.supportTemplate.deleteMany({ where: { id } }));
+  }
+}
 
 /** Trova's side of the support tickets: every company, staff only. */
 @Controller('platform/support/tickets')

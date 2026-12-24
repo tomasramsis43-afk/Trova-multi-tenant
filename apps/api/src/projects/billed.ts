@@ -1,5 +1,5 @@
 import type { TenantTx } from '@trova/db';
-import { add, compare } from '@trova/money';
+import { add, compare, isZero } from '@trova/money';
 
 /**
  * Which of these invoices still bill what points at them. A rejected one does not, and neither
@@ -27,7 +27,8 @@ export async function liveInvoices(
           '0',
           ...notes.filter((n) => n.invoiceId === i.id).map((n) => n.total.toFixed()),
         );
-        return compare(credited, i.total.toFixed()) < 0;
+        // A free invoice has nothing to credit in money: it bills until it is deleted.
+        return isZero(i.total.toFixed()) || compare(credited, i.total.toFixed()) < 0;
       })
       .map((i) => i.id),
   );

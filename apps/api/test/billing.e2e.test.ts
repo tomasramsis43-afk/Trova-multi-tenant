@@ -7,6 +7,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { currentStep, totpAt } from '../src/auth/totp.js';
 import { effectiveStatus } from '../src/billing/subscription-status.js';
 import { createApp } from '../src/bootstrap.js';
+import { Prisma } from '@trova/db';
+import { RemindersService } from '../src/notifications/reminders.service.js';
+import { priceCents } from '../src/payments/pricing.js';
 import { RateLimiter } from '../src/common/rate-limiter.js';
 import { loadEnv } from '../src/config/env.js';
 import { MemoryMailer } from '../src/mail/mailer.js';
@@ -485,5 +488,96 @@ describe('owner panel', () => {
     await ownerOf('neighbour@example.com', 'Neighbour Co');
     const members = (await get(admin, '/v1/members').expect(200)).body as { email: string }[];
     expect(members.map((m) => m.email)).toEqual(['staff3@example.com']);
+  });
+});
+
+describe('owner panel extras', () => {
+  it('keeps price history, a special discount, templates, usage and retries a job', async () => {
+    const admin = await makePlatformAdmin('extras@example.com');
+    const o = await ownerOf('extra-co@example.com', 'Extra Co');
+    const plan = (
+      await send(admin, 'post', '/v1/platform/plans', { ...PLAN, key: 'history' }).expect(201)
+    ).body.id as string;
+    await send(admin, 'patch', `/v1/platform/plans/${plan}`, { nameAr: 'اسم' }).expect(200);
+    await send(admin, 'patch', `/v1/platform/plans/${plan}`, { basePrice: '300' }).expect(200);
+    const prices = (await get(admin, `/v1/platform/plans/${plan}/prices`).expect(200)).body;
+    expect(prices.map((p: { basePrice: string }) => p.basePrice)).toEqual(['300.00', '250.00']);
+
+    const company = `/v1/platform/companies/${o.companyId}`;
+    await send(admin, 'post', `${company}/subscription`, {
+      action: 'discount',
+      percent: '10',
+      reason: 'launch partner',
+    }).expect(200);
+    const detail = (await get(admin, company).expect(200)).body;
+    expect(detail.subscription).toMatchObject({ discountPercent: '10', status: 'trialing' });
+    expect(
+      priceCents(
+        {
+          basePrice: new Prisma.Decimal(250),
+          perUserPrice: new Prisma.Decimal(30),
+          includedUsers: 2,
+        },
+        3,
+        new Prisma.Decimal(10),
+      ),
+    ).toBe(25_200);
+
+    expect((await get(admin, `${company}/usage`).expect(200)).body).toEqual({
+      salesInvoices: 0,
+      purchaseInvoices: 0,
+      journalEntries: 0,
+      storageBytes: 0,
+    });
+    await get(o.s, `${company}/usage`).expect(404);
+
+    const templates = '/v1/platform/support/templates';
+    const made = await send(admin, 'post', templates, { title: 'ترحيب', body: 'أهلًا' }).expect(201);
+    expect((await get(admin, templates).expect(200)).body).toHaveLength(1);
+    await get(o.s, templates).expect(404);
+    await send(admin, 'delete', `${templates}/${made.body.id}`).expect(204);
+
+    await sql(
+      `INSERT INTO jobs (id, tenant_id, queue, payload, status, run_at, attempts, max_attempts, last_error, updated_at)
+       VALUES (gen_random_uuid(), $1, 'test.retry', '{}', 'dead', now(), 5, 5, 'private', now())`,
+      [o.companyId],
+    );
+    const dead = (await get(admin, '/v1/platform/jobs/dead').expect(200)).body.find(
+      (j: { queue: string }) => j.queue === 'test.retry',
+    );
+    expect(dead).toMatchObject({ companyName: 'Extra Co', attempts: 5 });
+    expect(Object.keys(dead)).not.toContain('payload');
+    await send(o.s, 'post', `/v1/platform/jobs/${dead.id}/retry`).expect(404);
+    await send(admin, 'post', `/v1/platform/jobs/${dead.id}/retry`).expect(204);
+    await send(admin, 'post', `/v1/platform/jobs/${dead.id}/retry`).expect(404);
+    const after = await sql('SELECT status, attempts FROM jobs WHERE id = $1', [dead.id]);
+    expect(after.rows[0]).toEqual({ status: 'queued', attempts: 0 });
+  });
+
+  it('warns a stopped company before its data falls due, once per step', async () => {
+    const admin = await makePlatformAdmin('warn@example.com');
+    const o = await ownerOf('warned@example.com', 'Warned Co');
+    await send(admin, 'post', `/v1/platform/companies/${o.companyId}/subscription`, {
+      action: 'cancel',
+      reason: 'left us',
+    }).expect(200);
+    const reminders = app.get(RemindersService);
+    const warned = async () =>
+      ((await get(o.s, '/v1/notifications').expect(200)).body.items as { kind: string }[]).filter(
+        (n) => n.kind === 'subscription.deletion_warning',
+      ).length;
+    const at = (days: number) => new Date(Date.now() + days * 86_400_000);
+    for (const [day, total] of [
+      [10, 0],
+      [61, 1],
+      [62, 1],
+      [77, 2],
+      [84, 3],
+      [89.5, 4],
+      [95, 4],
+    ] as const) {
+      await reminders.remind(o.companyId, at(day));
+      expect([day, await warned()]).toEqual([day, total]);
+    }
   });
 });

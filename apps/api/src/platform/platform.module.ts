@@ -5,7 +5,10 @@ import {
   AnnouncementsController,
   PlatformAnnouncementsController,
 } from './announcements.controller.js';
-import { PlatformSupportController } from './platform-support.controller.js';
+import {
+  PlatformSupportController,
+  PlatformTemplatesController,
+} from './platform-support.controller.js';
 import { PlatformController } from './platform.controller.js';
 import { PlatformGuard } from './platform.guard.js';
 
@@ -14,6 +17,7 @@ import { PlatformGuard } from './platform.guard.js';
   controllers: [
     PlatformController,
     PlatformSupportController,
+    PlatformTemplatesController,
     PlatformAnnouncementsController,
     PlatformAccessController,
     AnnouncementsController,

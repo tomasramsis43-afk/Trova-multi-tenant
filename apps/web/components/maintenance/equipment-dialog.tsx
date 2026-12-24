@@ -45,6 +45,7 @@ export function EquipmentDialog({
     purchasedOn: equipment?.purchasedOn?.slice(0, 10) ?? '',
     warrantyUntil: equipment?.warrantyUntil?.slice(0, 10) ?? '',
     assetId: equipment?.asset?.id ?? '',
+    customerId: equipment?.customer?.id ?? '',
     responsibleId: equipment?.responsible?.userId ?? '',
     notes: equipment?.notes ?? '',
   }));
@@ -148,6 +149,22 @@ export function EquipmentDialog({
             onChange={(e) => set({ responsibleId: e.target.value })}
           >
             <PeopleOptions people={options.data.people} current={equipment?.responsible} />
+          </SelectField>
+          <SelectField
+            label={tr('العميل صاحب المعدة')}
+            value={form.customerId}
+            onChange={(e) => set({ customerId: e.target.value })}
+          >
+            <option value="">{tr('معدة الشركة')}</option>
+            {equipment?.customer &&
+            !options.data.customers.some((c) => c.id === equipment.customer!.id) ? (
+              <option value={equipment.customer.id}>{equipment.customer.nameAr}</option>
+            ) : null}
+            {options.data.customers.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nameAr}
+              </option>
+            ))}
           </SelectField>
           {text('manufacturer', tr('الشركة المصنعة'))}
           {text('model', tr('الطراز'))}

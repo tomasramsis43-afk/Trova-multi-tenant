@@ -59,7 +59,8 @@ async function checkAccount(tx: TenantTx, id: string, types: string[]): Promise<
   if (
     (await tx.chequeSettings.count({ where: { collectionAccountId: id } })) ||
     // Retention is owed by customers, not held by the company.
-    (await tx.retentionSettings.count({ where: { accountId: id } }))
+    (await tx.retentionSettings.count({ where: { accountId: id } })) ||
+    (await tx.withholdingSettings.count({ where: { receivableAccountId: id } }))
   ) {
     throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
   }

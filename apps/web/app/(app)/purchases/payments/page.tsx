@@ -32,6 +32,12 @@ import type {
 import { Alert, Dialog, Empty, Field, Loading, SelectField } from '../../../../components/ui';
 import { ApiError, api } from '../../../../lib/api';
 import {
+  WithholdingFields,
+  withheldOf,
+  type WithholdingRate,
+  type WithholdingValue,
+} from '../../../../components/accounting/withholding-field';
+import {
   ChequeFields,
   chequeReady,
   type ChequeValue,
@@ -275,16 +281,26 @@ const invoiceName = (numbers: Map<string, string | null>, id: string | null) =>
   id ? (numbers.get(id) ?? id) : tr('في فرع آخر');
 
 /** The branches and accounts a payment picks from, for users without those screens too. */
-async function paymentOptions(): Promise<{ branches: Branch[]; accounts: Account[] }> {
+async function paymentOptions(): Promise<{
+  branches: Branch[];
+  accounts: Account[];
+  withholdingRates?: WithholdingRate[];
+}> {
   const usable = (list: Account[]) =>
     list.filter((a) => a.isPostable && a.isActive && !a.controlKind);
   const active = (list: Branch[]) => list.filter((b) => b.isActive);
   try {
-    const found = await api<{ branches: Branch[]; accounts: Account[] }>(
-      '/v1/purchases/payments/options',
-    );
+    const found = await api<{
+      branches: Branch[];
+      accounts: Account[];
+      withholdingRates?: WithholdingRate[];
+    }>('/v1/purchases/payments/options');
     if (Array.isArray(found.branches) && Array.isArray(found.accounts)) {
-      return { branches: active(found.branches), accounts: usable(found.accounts) };
+      return {
+        branches: active(found.branches),
+        accounts: usable(found.accounts),
+        withholdingRates: found.withholdingRates,
+      };
     }
   } catch {
     // A server that has not been redeployed yet: the two lists it is made of.
@@ -315,6 +331,7 @@ function NewPayment({
   const [date, setDate] = useState(today());
   const [amount, setAmount] = useState('');
   const [reference, setReference] = useState('');
+  const [withholding, setWithholding] = useState<WithholdingValue | null>(null);
   const [memo, setMemo] = useState('');
   const [picks, setPicks] = useState<Picks>({});
   /** Null until picked: the company's currency, unless only foreign invoices are open. */
@@ -340,10 +357,14 @@ function NewPayment({
   const branch = branchId || (branches.length === 1 ? branches[0]!.id : '');
   const paid = amount.trim();
   const amountOk = positive(paid) && exact(paid, currency);
+  const rates = lookups.data?.withholdingRates ?? [];
+  const tax = withheldOf(rates, withholding, paid, currency);
+  // What the invoices are settled by: the cash and what was held from it.
+  const gross = amountOk ? tax.gross : '0';
   const alloc = checkPicks(
     picks,
     rows,
-    foreign ? add('0', ...rows.map((r) => r.open)) : amountOk ? paid : '0',
+    foreign ? add('0', ...rows.map((r) => r.open)) : gross,
     foreign || currency,
   );
   // What the books hold for the part being paid; the cash differs from it by the FX result.
@@ -366,7 +387,8 @@ function NewPayment({
     !!date &&
     amountOk &&
     alloc.ok &&
-    (!foreign || alloc.rows.length > 0);
+    (!foreign || alloc.rows.length > 0) &&
+    (!withholding || (!foreign && !cheque && tax.ok && compare(alloc.total, gross) === 0));
 
   async function save() {
     if (!confirming) return setConfirming(true);
@@ -382,6 +404,7 @@ function NewPayment({
           ...(cheque ? { cheque } : { accountId }),
           date,
           amount: paid,
+          ...(withholding ? { withholding } : {}),
           ...(foreign ? { currency: foreign, fxAmount: alloc.total } : {}),
           reference: reference.trim() || undefined,
           memo: memo.trim() || undefined,
@@ -505,6 +528,15 @@ function NewPayment({
                 setConfirming(false);
               }}
             />
+            <WithholdingFields
+              rates={rates}
+              value={withholding}
+              onChange={(v) => {
+                setWithholding(v);
+                setConfirming(false);
+              }}
+              withheld={tax.withheld}
+            />
             <Field
               label={tr('المرجع')}
               value={reference}
@@ -538,7 +570,7 @@ function NewPayment({
                     type="button"
                     className="t-btn t-btn-ghost t-btn-sm"
                     disabled={!amountOk || rows.length === 0}
-                    onClick={() => setPicks(spread(paid, rows))}
+                    onClick={() => setPicks(spread(gross, rows))}
                   >
                     {tr('توزيع على الأقدم استحقاقًا')}
                   </button>
@@ -577,7 +609,7 @@ function NewPayment({
               {tr('الموزّع')} {money(alloc.total, currency)}
               {amountOk && alloc.ok
                 ? tr(' · يبقى دفعة مقدمة {amount}', {
-                    amount: money(sub(paid, alloc.total), currency),
+                    amount: money(sub(gross, alloc.total), currency),
                   })
                 : ''}
             </p>
@@ -644,7 +676,9 @@ function PaymentDialog({
   const p = d?.p;
   // A foreign payment is fully allocated; cash less the debt it settled is the FX difference.
   const unallocated =
-    p && !p.currency ? sub(p.amount, add('0', ...p.allocations.map((a) => a.amount))) : '0';
+    p && !p.currency
+      ? sub(add(p.amount, p.withheld ?? '0'), add('0', ...p.allocations.map((a) => a.amount)))
+      : '0';
   const foreign = p?.currency
     ? tr(
         'دُفع للمورد {amount} {currency}. مبالغ الفواتير بعملة الشركة بسعر كل فاتورة، وفرقها عن المبلغ المصروف فرق صرف.',
@@ -749,6 +783,7 @@ function PaymentDialog({
           <p>
             {names.get(p.supplierId) ?? ''} · {formatDate(p.date)} {tr('· المبلغ')}{' '}
             <b className="t-num">{money(p.amount, currency)}</b>
+            {Number(p.withheld) ? ` · ${tr('ضريبة مستقطعة:')} ${money(p.withheld!, currency)}` : ''}
             {p.reference ? ` · ${p.reference}` : ''}
             {p.memo ? ` · ${p.memo}` : ''}
           </p>

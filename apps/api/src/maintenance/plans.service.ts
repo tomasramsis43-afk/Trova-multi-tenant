@@ -224,6 +224,7 @@ export class PlansService {
         number,
         kind: 'preventive',
         equipmentId: equipment.id,
+        customerId: equipment.customerId,
         branchId: equipment.branchId,
         planId: plan.id,
         planDue: plan.nextDue,

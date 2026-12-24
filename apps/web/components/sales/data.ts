@@ -212,6 +212,7 @@ export interface Receipt extends ReceiptRow {
   /** Missing on a server that has not been redeployed yet. */
   account?: { code: string; nameAr: string; nameEn: string } | null;
   accountId: string;
+  withheld?: string;
   reference: string | null;
   memo: string | null;
   /** No invoice id: it is in a branch the reader has no access to. */
@@ -233,11 +234,17 @@ export interface OpenInvoice {
 }
 
 /** The branches and accounts a receipt picks from, for users without those screens too. */
-export async function receiptOptions(): Promise<{ branches: BranchView[]; accounts: Account[] }> {
+export async function receiptOptions(): Promise<{
+  branches: BranchView[];
+  accounts: Account[];
+  withholdingRates?: { id: string; name: string; rate: string }[];
+}> {
   try {
-    const found = await api<{ branches: BranchView[]; accounts: Account[] }>(
-      '/v1/sales/receipts/options',
-    );
+    const found = await api<{
+      branches: BranchView[];
+      accounts: Account[];
+      withholdingRates?: { id: string; name: string; rate: string }[];
+    }>('/v1/sales/receipts/options');
     if (Array.isArray(found.accounts) && Array.isArray(found.branches)) return found;
   } catch {
     // A server that has not been redeployed yet: the two lists it is made of.

@@ -4,9 +4,13 @@ import type { Prisma } from '@trova/db';
 export function priceCents(
   plan: { basePrice: Prisma.Decimal; perUserPrice: Prisma.Decimal; includedUsers: number },
   seats: number,
+  /** The company's special discount, in percent. */
+  discount?: Prisma.Decimal,
 ): number {
   const extra = Math.max(0, seats - plan.includedUsers);
-  return Number(plan.basePrice.plus(plan.perUserPrice.times(extra)).times(100).toFixed(0));
+  const full = plan.basePrice.plus(plan.perUserPrice.times(extra));
+  const due = discount ? full.minus(full.times(discount).dividedBy(100)) : full;
+  return Number(due.times(100).toFixed(0));
 }
 
 /** The same day some months later (UTC); the month's last day when it has no such day. */

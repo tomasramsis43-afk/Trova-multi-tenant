@@ -20,6 +20,7 @@ export interface EquipmentInput {
   purchasedOn?: string | null;
   warrantyUntil?: string | null;
   assetId?: string | null;
+  customerId?: string | null;
   responsibleId?: string | null;
   notes?: string | null;
   isActive?: boolean;
@@ -95,6 +96,14 @@ export class EquipmentService {
           orderBy: { code: 'asc' },
         })
       : [];
+    const customers = may.people
+      ? await tx.customer.findMany({
+          where: { isActive: true },
+          select: { id: true, nameAr: true },
+          orderBy: { code: 'asc' },
+          take: 2000,
+        })
+      : [];
     const categories = await tx.maintEquipment.findMany({
       where: { category: { not: null } },
       select: { category: true },
@@ -107,6 +116,7 @@ export class EquipmentService {
       branches: branches.map((b) => ({ id: b.id, name: b.nameAr })),
       warehouses: warehouses.map((w) => ({ id: w.id, name: w.nameAr })),
       canUseParts: may.parts,
+      customers,
       categories: categories.map((c) => c.category!),
     };
   }
@@ -152,6 +162,12 @@ export class EquipmentService {
         })
       : null;
     const person = await people(tx, [e.responsibleId]);
+    const customer = e.customerId
+      ? await tx.customer.findUnique({
+          where: { id: e.customerId },
+          select: { id: true, nameAr: true },
+        })
+      : null;
     const orders = await tx.maintOrder.findMany({
       where: { equipmentId: id, status: { not: 'cancelled' } },
       select: {
@@ -161,7 +177,7 @@ export class EquipmentService {
         downTo: true,
         labourCost: true,
         externalCost: true,
-        issues: { select: { cost: true, returnedOn: true } },
+        issues: { select: { cost: true, returnedCost: true } },
       },
     });
     const costs = orders.map(orderCosts);
@@ -176,6 +192,7 @@ export class EquipmentService {
       purchasedOn: day(e.purchasedOn),
       warrantyUntil: day(e.warrantyUntil),
       asset,
+      customer,
       responsible: person(e.responsibleId),
       notes: e.notes,
       plans: await this.plans.list(tx, { equipmentId: id }),
@@ -198,6 +215,7 @@ export class EquipmentService {
   ): Promise<{ id: string }> {
     await expectBranch(tx, input.branchId);
     if (input.assetId) await this.expectAsset(tx, input.assetId);
+    if (input.customerId) await this.expectCustomer(tx, input.customerId);
     if (input.responsibleId) await expectMember(tx, input.responsibleId);
     await this.lockCodes(tx, ctx.tenantId);
     if (input.code) await this.expectFreeCode(tx, input.code);
@@ -226,6 +244,9 @@ export class EquipmentService {
     if (!old) throw notFound();
     if (input.branchId && input.branchId !== old.branchId) await expectBranch(tx, input.branchId);
     if (input.assetId && input.assetId !== old.assetId) await this.expectAsset(tx, input.assetId);
+    if (input.customerId && input.customerId !== old.customerId) {
+      await this.expectCustomer(tx, input.customerId);
+    }
     if (input.responsibleId && input.responsibleId !== old.responsibleId) {
       await expectMember(tx, input.responsibleId);
     }
@@ -279,6 +300,12 @@ export class EquipmentService {
   private async expectAsset(tx: TenantTx, id: string): Promise<void> {
     if (!(await tx.asset.count({ where: { id } }))) {
       throw new NotFoundException({ code: 'ASSET_NOT_FOUND' });
+    }
+  }
+
+  private async expectCustomer(tx: TenantTx, id: string): Promise<void> {
+    if (!(await tx.customer.count({ where: { id, isActive: true } }))) {
+      throw new NotFoundException({ code: 'CUSTOMER_NOT_FOUND' });
     }
   }
 

@@ -24,6 +24,7 @@ import {
 } from '../accounting/refunds.js';
 import type { TenantTx } from '@trova/db';
 import { DateOnly, fmt, toDate } from '../accounting/dates.js';
+import { WithholdingBody, withholdingOptions } from '../accounting/withholding.js';
 import { SessionGuard } from '../auth/session.guard.js';
 import { BranchScoped, branchScope, branchWhere } from '../authz/branch-scope.js';
 import {
@@ -46,6 +47,7 @@ const ReceiptBody = z
     /** Not needed with a cheque: it goes to the cheques account. */
     accountId: z.string().uuid().optional(),
     cheque: ChequeBody.optional(),
+    withholding: WithholdingBody.optional(),
     date: DateOnly,
     amount: money,
     currency: z
@@ -170,6 +172,7 @@ export class ReceiptsController {
         orderBy: { createdAt: 'asc' },
       }),
       accounts: await receivingAccounts(tx, scope),
+      withholdingRates: await withholdingOptions(tx),
     }));
   }
 
@@ -296,6 +299,7 @@ export class ReceiptsController {
           customerId: true,
           accountId: true,
           amount: true,
+          withheld: true,
           currency: true,
           fxAmount: true,
           reference: true,
@@ -332,6 +336,7 @@ export class ReceiptsController {
       ...d,
       date: fmt(d.date),
       amount: d.amount.toFixed(),
+      withheld: d.withheld.toFixed(),
       cheque: await this.inTenant(req, (tx) => chequeOf(tx, { receiptId: id })),
       fxAmount: d.fxAmount?.toFixed() ?? null,
       reversal: d.reversal ? { ...d.reversal, date: fmt(d.reversal.date) } : null,

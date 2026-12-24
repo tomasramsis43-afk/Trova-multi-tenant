@@ -1,0 +1,146 @@
+'use client';
+
+import { useState } from 'react';
+import { api } from '../../lib/api';
+import { tr } from '../../lib/i18n';
+import { today } from '../../lib/ledger';
+import { MAINTENANCE_ERRORS } from '../../lib/messages/maintenance';
+import { isExactAmount } from '../sales/amounts';
+import { latin } from '../inventory/common';
+import { DialogButtons, grid, Pending, useLoad } from '../purchases/common';
+import { Dialog, Field, SelectField } from '../ui';
+import { FailureAlert, MNT, useMntAccess, useMntSave, type Order } from './data';
+
+interface Named {
+  id: string;
+  nameAr: string;
+  isActive: boolean;
+}
+
+/** A draft sales invoice to the customer: the parts used, and what is charged for the work. */
+export function InvoiceDialog({
+  order,
+  onClose,
+  onDone,
+}: {
+  order: Order;
+  onClose: () => void;
+  onDone: (invoiceId: string) => void;
+}) {
+  const { access } = useMntAccess();
+  const currency = access.company.baseCurrency;
+  const refs = useLoad(
+    async () => {
+      const [warehouses, items, taxes] = await Promise.all([
+        api<Named[]>('/v1/inventory/warehouses'),
+        api<(Named & { isStocked: boolean })[]>('/v1/inventory/items?limit=200'),
+        api<Named[]>('/v1/sales/tax-codes'),
+      ]);
+      return {
+        warehouses: warehouses.filter((w) => w.isActive),
+        services: items.filter((i) => i.isActive && !i.isStocked),
+        taxes: taxes.filter((t) => t.isActive),
+      };
+    },
+    '',
+    MAINTENANCE_ERRORS,
+  );
+  const used = new Map<string, { name: string; price: string }>();
+  for (const l of order.parts.flatMap((p) => p.lines)) {
+    if (Number(l.qty) > Number(l.returnedQty)) {
+      used.set(l.itemId, { name: l.nameAr, price: l.salePrice ?? '' });
+    }
+  }
+  const [date, setDate] = useState(today());
+  const [warehouseId, setWarehouse] = useState('');
+  const [itemId, setItem] = useState('');
+  const [taxCodeId, setTax] = useState('');
+  const [prices, setPrices] = useState<Record<string, string>>({});
+  const [labour, setLabour] = useState('');
+  const { busy, failure, save } = useMntSave();
+
+  const priceOf = (id: string) => prices[id] ?? used.get(id)!.price;
+  const priced = [...used.keys()].every((id) => priceOf(id) !== '' && !isNaN(Number(priceOf(id))));
+  const labourOk = !labour || isExactAmount(labour, currency);
+  const valid = Boolean(
+    date && warehouseId && itemId && taxCodeId && priced && labourOk && (used.size || labour),
+  );
+
+  const submit = () =>
+    save(async () => {
+      const made = await api<{ id: string }>(`${MNT}/orders/${order.id}/invoice`, {
+        method: 'POST',
+        body: {
+          date,
+          warehouseId,
+          itemId,
+          taxCodeId,
+          parts: [...used.keys()].map((id) => ({ itemId: id, unitPrice: priceOf(id) })),
+          charges: labour ? [{ description: tr('أجور الصيانة'), amount: labour }] : [],
+        },
+      });
+      onDone(made.id);
+    });
+
+  const pick = (label: string, value: string, set: (v: string) => void, rows: Named[]) => (
+    <SelectField label={label} value={value} onChange={(e) => set(e.target.value)}>
+      <option value="">{tr('اختر')}</option>
+      {rows.map((r) => (
+        <option key={r.id} value={r.id}>
+          {r.nameAr}
+        </option>
+      ))}
+    </SelectField>
+  );
+
+  return (
+    <Dialog
+      wide
+      title={tr('فاتورة للعميل')}
+      onClose={onClose}
+      footer={
+        <DialogButtons
+          onClose={onClose}
+          label={tr('إنشاء مسودة الفاتورة')}
+          disabled={busy || !valid}
+          onSave={() => void submit()}
+        />
+      }
+    >
+      <FailureAlert failure={failure} />
+      {!refs.data ? (
+        <Pending error={refs.error} retry={refs.reload} />
+      ) : (
+        <div style={grid}>
+          <Field
+            label={tr('التاريخ')}
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
+          {pick(tr('المستودع'), warehouseId, setWarehouse, refs.data.warehouses)}
+          {pick(tr('صنف الخدمة'), itemId, setItem, refs.data.services)}
+          {pick(tr('رمز الضريبة'), taxCodeId, setTax, refs.data.taxes)}
+          {[...used].map(([id, p]) => (
+            <Field
+              key={id}
+              label={tr('سعر {name}', { name: p.name })}
+              inputMode="decimal"
+              dir="ltr"
+              value={priceOf(id)}
+              onChange={(e) => setPrices((all) => ({ ...all, [id]: latin(e.target.value) }))}
+            />
+          ))}
+          <Field
+            label={tr('أجور الصيانة')}
+            inputMode="decimal"
+            dir="ltr"
+            value={labour}
+            error={labourOk ? null : tr('مبلغ غير صحيح')}
+            onChange={(e) => setLabour(latin(e.target.value))}
+          />
+        </div>
+      )}
+    </Dialog>
+  );
+}

@@ -335,4 +335,7 @@ export const nav: Dictionary = {
   'نشاط آخر': 'Other activity',
   'نسبة الفوز بالفرص': 'Opportunity win rate',
   تقرير: 'report',
+  'ضريبة الخصم والاستقطاع': 'Withholding tax',
+  استقطاع: 'withholding',
+  خصم: 'discount',
 };

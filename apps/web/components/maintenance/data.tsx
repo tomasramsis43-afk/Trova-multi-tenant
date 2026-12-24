@@ -43,6 +43,7 @@ export interface Options {
   warehouses: { id: string; name: string }[];
   canUseParts: boolean;
   categories: string[];
+  customers: { id: string; nameAr: string }[];
 }
 export interface EquipmentRow extends EquipmentRef {
   category: string | null;
@@ -78,6 +79,7 @@ export interface Equipment extends EquipmentRow {
   asset: EquipmentRef | null;
   responsible: Person;
   notes: string | null;
+  customer: CustomerRef;
   plans: Plan[];
   totals: {
     orders: number;
@@ -105,6 +107,8 @@ export interface OrderRow {
   finishedOn: string | null;
   totalCost: string | null;
 }
+export type CustomerRef = { id: string; nameAr: string } | null;
+
 export interface PartIssue {
   id: string;
   date: string;
@@ -113,6 +117,9 @@ export interface PartIssue {
   returnedOn: string | null;
   returnReason: string | null;
   lines: {
+    lineNo: number;
+    returnedQty: string;
+    salePrice: string | null;
     itemId: string;
     sku: string;
     nameAr: string;
@@ -129,6 +136,8 @@ export interface Order extends OrderRow {
   plan: { id: string; title: string } | null;
   planDue: string | null;
   reportedBy: Person;
+  customer: CustomerRef;
+  invoice: { id: string; number: string | null; status: string } | null;
   downFrom: string | null;
   downTo: string | null;
   downtimeHours: string | null;

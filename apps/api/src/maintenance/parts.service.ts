@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
-import { add, isZero, roundToCurrency } from '@trova/money';
+import { add, compare, div, isZero, mul, roundToCurrency, sub } from '@trova/money';
 import { toDate } from '../accounting/dates.js';
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { StockService } from '../inventory/stock.service.js';
@@ -161,14 +161,14 @@ export class PartsService {
     return issue;
   }
 
-  /** Always the whole issue, at what each line cost when it left. */
+  /** All that is still out, or only the quantities named. */
   async giveBack(
     tx: TenantTx,
     ctx: Ctx,
     viewer: Viewer,
     orderId: string,
     issueId: string,
-    input: { date: string; reason?: string },
+    input: { date: string; reason?: string; lines?: { lineNo: number; qty: string }[] },
   ): Promise<void> {
     const order = await this.openOrder(tx, viewer, orderId);
     const issue = await tx.maintPartIssue.findFirst({
@@ -180,9 +180,43 @@ export class PartsService {
     const date = await this.pastDay(tx, ctx, input.date);
     if (date < issue.date) throw new BadRequestException({ code: 'DATE_BEFORE_START' });
     const warehouse = await this.warehouse(tx, issue.warehouseId);
+    const currency = await currencyOf(tx, ctx.tenantId);
+
+    const left = new Map(
+      issue.lines.map((l) => [l.lineNo, sub(l.qty.toFixed(), l.returnedQty.toFixed())]),
+    );
+    const wanted =
+      input.lines ??
+      [...left].filter(([, qty]) => !isZero(qty)).map(([lineNo, qty]) => ({ lineNo, qty }));
+    if (new Set(wanted.map((w) => w.lineNo)).size !== wanted.length) {
+      throw new BadRequestException({ code: 'DUPLICATE_LINE' });
+    }
+    const back = await tx.maintPartReturn.create({
+      data: {
+        tenantId: ctx.tenantId,
+        issueId,
+        date,
+        cost: '0',
+        reason: input.reason ?? null,
+        createdBy: ctx.userId,
+      },
+      select: { id: true },
+    });
 
     let adjustment = '0';
+    let total = '0';
     for (const l of issue.lines) {
+      const want = wanted.find((w) => w.lineNo === l.lineNo);
+      if (!want) continue;
+      const out = left.get(l.lineNo)!;
+      if (compare(want.qty, out) > 0 || isZero(out)) {
+        throw new ConflictException({ code: 'RETURN_EXCEEDS_ISSUE' });
+      }
+      // The last of a line takes what is left of its cost, so rounding never strands any.
+      const cost =
+        compare(want.qty, out) === 0
+          ? sub(l.cost.toFixed(), l.returnedCost.toFixed())
+          : div(mul(l.cost.toFixed(), want.qty), l.qty.toFixed(), 6);
       const r = await this.stock.receive(tx, ctx, {
         kind: 'return_in',
         itemId: l.itemId,
@@ -190,16 +224,35 @@ export class PartsService {
         date,
         sourceType: SOURCE,
         sourceId: issueId,
-        qty: l.qty.toFixed(),
-        totalCost: l.cost.toFixed(),
+        qty: want.qty,
+        totalCost: cost,
         lotCode: l.lotCode ?? undefined,
-        idempotencyKey: `maint:${issueId}:back:${l.lineNo}`,
+        idempotencyKey: `maint:${back.id}:back:${l.lineNo}`,
       });
+      await tx.maintPartLine.update({
+        where: {
+          tenantId_issueId_lineNo: { tenantId: ctx.tenantId, issueId, lineNo: l.lineNo },
+        },
+        data: {
+          returnedQty: add(l.returnedQty.toFixed(), want.qty),
+          returnedCost: add(l.returnedCost.toFixed(), cost),
+        },
+        select: { lineNo: true },
+      });
+      left.set(l.lineNo, sub(out, want.qty));
+      total = add(total, cost);
       adjustment = add(adjustment, r.costAdjustment);
     }
-    const currency = await currencyOf(tx, ctx.tenantId);
+    if (wanted.some((w) => !left.has(w.lineNo))) {
+      throw new NotFoundException({ code: 'PARTS_NOT_FOUND' });
+    }
+
+    const whole = [...left.values()].every((q) => isZero(q));
+    const unbooked = sub(issue.cost.toFixed(), issue.returnedCost.toFixed());
+    const rounded = roundToCurrency(total, currency);
+    const amount = whole || compare(rounded, unbooked) > 0 ? unbooked : rounded;
     const lines: LineInput[] = [
-      ...(await this.mirror(tx, issueId)),
+      ...(await this.mirror(tx, issueId, amount)),
       ...(await costAdjustmentLines(tx, ctx.tenantId, adjustment, currency)),
     ];
     if (lines.length) {
@@ -207,15 +260,23 @@ export class PartsService {
         date,
         branchId: warehouse.branchId,
         sourceType: ENTRY_SOURCE,
-        sourceId: issueId,
+        sourceId: back.id,
         purpose: 'reverse',
         memo: input.reason ?? order.number,
         lines,
       });
     }
+    await tx.maintPartReturn.update({
+      where: { id: back.id },
+      data: { cost: amount },
+      select: { id: true },
+    });
     await tx.maintPartIssue.update({
       where: { id: issueId },
-      data: { returnedOn: date, returnReason: input.reason ?? null },
+      data: {
+        returnedCost: add(issue.returnedCost.toFixed(), amount),
+        ...(whole ? { returnedOn: date, returnReason: input.reason ?? null } : {}),
+      },
       select: { id: true },
     });
     await audit(tx, ctx, 'parts.return', 'maint_order', orderId, {
@@ -230,16 +291,15 @@ export class PartsService {
    * The original entry the other way round, on the account it debited, so that changing the
    * settings meanwhile strands nothing.
    */
-  private async mirror(tx: TenantTx, issueId: string): Promise<LineInput[]> {
+  private async mirror(tx: TenantTx, issueId: string, amount: string): Promise<LineInput[]> {
     const debit = await tx.journalLine.findFirst({
       where: {
         debitBase: { gt: 0 },
         entry: { sourceType: ENTRY_SOURCE, sourceId: issueId, purpose: 'main' },
       },
-      select: { accountId: true, debitBase: true },
+      select: { accountId: true },
     });
-    if (!debit) return [];
-    const amount = debit.debitBase.toFixed();
+    if (!debit || isZero(amount)) return [];
     return [
       { accountId: await controlAccount(tx, 'inventory'), debit: amount },
       { accountId: debit.accountId, credit: amount },

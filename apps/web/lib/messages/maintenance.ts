@@ -1,5 +1,12 @@
 /** Error codes of the maintenance API, in the words the user reads. */
 export const MAINTENANCE_ERRORS: Record<string, string> = {
+  ORDER_INVOICED: 'للأمر فاتورة قائمة. احذف مسودتها أو أصدر إشعارًا دائنًا أولًا.',
+  ORDER_NO_CUSTOMER: 'معدة هذا الأمر ليست لعميل.',
+  SERVICE_ITEM_REQUIRED: 'اختر صنف خدمة غير مخزني.',
+  PART_PRICE_MISSING: 'حدد سعرًا لكل قطعة غيار.',
+  NOTHING_TO_BILL: 'لا يوجد ما يُفوتر: أضف أجورًا أو قطع غيار.',
+  RETURN_EXCEEDS_ISSUE: 'الكمية المرتجعة أكبر من المصروف المتبقي.',
+  CUSTOMER_NOT_FOUND: 'العميل غير موجود أو موقوف.',
   EQUIPMENT_NOT_FOUND: 'المعدة غير موجودة أو حُذفت.',
   EQUIPMENT_CODE_TAKEN: 'رمز المعدة مستخدم من قبل.',
   EQUIPMENT_INACTIVE: 'المعدة خارج الخدمة. أعد تفعيلها أولًا.',

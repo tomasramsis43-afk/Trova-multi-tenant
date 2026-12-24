@@ -86,6 +86,12 @@ export function PartsSection({ order, onChanged }: { order: Order; onChanged: ()
                 <li key={i}>
                   {l.nameAr}: <span className="t-num">{formatQty(l.qty)}</span> {l.baseUnit}
                   {l.lotCode ? <span className="t-muted"> ({l.lotCode})</span> : null}
+                  {Number(l.returnedQty) && !p.returnedOn ? (
+                    <span className="t-muted">
+                      {' '}
+                      {tr('أُرجع منها {qty}', { qty: formatQty(l.returnedQty) })}
+                    </span>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -328,7 +334,12 @@ function ReturnDialog({
 }) {
   const [date, setDate] = useState(today());
   const [reason, setReason] = useState('');
+  // Empty everywhere means all that is still out.
+  const [qty, setQty] = useState<Record<number, string>>({});
   const { busy, failure, save } = useMntSave();
+  const lines = issue.lines.flatMap((l) =>
+    qty[l.lineNo] ? [{ lineNo: l.lineNo, qty: qty[l.lineNo]! }] : [],
+  );
   const issued = issue.date.slice(0, 10);
   return (
     <Dialog
@@ -338,12 +349,16 @@ function ReturnDialog({
         <DialogButtons
           onClose={onClose}
           label={tr('تأكيد الإرجاع')}
-          disabled={busy || !date || date < issued}
+          disabled={busy || !date || date < issued || lines.some((l) => !isQty(l.qty))}
           onSave={() =>
             void save(async () => {
               await api(`${MNT}/orders/${order.id}/parts/${issue.id}/return`, {
                 method: 'POST',
-                body: { date, reason: reason.trim() || undefined },
+                body: {
+                  date,
+                  reason: reason.trim() || undefined,
+                  ...(lines.length ? { lines } : {}),
+                },
               });
               onDone();
             })
@@ -352,9 +367,21 @@ function ReturnDialog({
       }
     >
       <p style={{ margin: 0 }}>
-        {tr('ترجع أصناف هذا الصرف كلها إلى المخزون بتكلفتها، ويُرحَّل قيد عكسي.')}
+        {tr('ترجع الأصناف إلى المخزون بتكلفتها ويُرحَّل قيد عكسي. اترك الكميات فارغة لإرجاع الكل.')}
       </p>
       <FailureAlert failure={failure} />
+      {issue.lines
+        .filter((l) => Number(l.qty) > Number(l.returnedQty))
+        .map((l) => (
+          <Field
+            key={l.lineNo}
+            label={tr('كمية {nameAr} ({baseUnit})', { nameAr: l.nameAr, baseUnit: l.baseUnit })}
+            inputMode="decimal"
+            dir="ltr"
+            value={qty[l.lineNo] ?? ''}
+            onChange={(e) => setQty((all) => ({ ...all, [l.lineNo]: latin(e.target.value) }))}
+          />
+        ))}
       <Field
         label={tr('تاريخ الإرجاع')}
         type="date"
