@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/api';
 import { headline, money, type CashTimeline } from '../../lib/cash-timeline';
 import { currencyLabel } from '../../lib/format';
+import { journeyOf } from '../../lib/journey';
 import { today } from '../../lib/ledger';
 import { can } from '../../lib/nav';
 import { useSession } from '../../lib/session';
@@ -67,6 +68,15 @@ export function JourneyHome({ reports }: { reports: boolean }) {
             <span className="t-num">{money(summary.cash)}</span>{' '}
             {currencyLabel(access.company.baseCurrency)}
           </strong>
+          {journeyOf(access.company.sector)?.kind === 'retail' &&
+          summary.salesCountToday !== undefined ? (
+            <p>
+              {tr('بعت اليوم بـ {amount} في {n} فاتورة', {
+                amount: money(summary.salesToday),
+                n: summary.salesCountToday,
+              })}
+            </p>
+          ) : null}
           <p>
             {tr('لك {receivable} عند العملاء، وعليك {payable} للموردين', {
               receivable: money(summary.receivable),

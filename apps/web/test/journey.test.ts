@@ -31,7 +31,18 @@ const access = (over: Partial<Access> = {}, sector: string | null = 'contracting
 const titles = (a: Access) => journeyTabs(a).map((t) => t.title);
 
 describe('the road of an activity', () => {
-  it('exists for contracting only', () => {
+  it('exists for contracting, shops and wholesale only', () => {
+    for (const sector of [
+      'grocery',
+      'clothing',
+      'electronics',
+      'furniture',
+      'hardware',
+      'bookstore',
+      'wholesale',
+    ]) {
+      expect(journeyOf(sector)?.steps).toEqual(['company', 'items', 'till']);
+    }
     expect(journeyOf('contracting')?.steps).toEqual(['company', 'customer', 'project']);
     for (const sector of ['retail', 'restaurant', 'toString', null, undefined]) {
       expect(journeyOf(sector)).toBeNull();
@@ -74,6 +85,8 @@ describe('first steps', () => {
     noVat: false,
     hasCustomer: false,
     hasContract: false,
+    hasItem: false,
+    hasSale: false,
   };
   const done = (over: Partial<SetupFacts>) =>
     setupSteps(journey, { ...facts, ...over }).map((s) => s.done);
@@ -89,6 +102,45 @@ describe('first steps', () => {
     expect(setupSteps(journey, { ...facts, company: null }).map((s) => s.id)).toEqual([
       'customer',
       'project',
+    ]);
+  });
+});
+
+describe('a shop', () => {
+  const shop = (over: Partial<Access> = {}) =>
+    access(
+      {
+        permissions: [
+          'pos.sales.create',
+          'inventory.items.view',
+          'purchases.invoices.view',
+          'accounting.reports.view',
+        ],
+        modules: ['pos', 'sales', 'inventory', 'purchases', 'accounting'],
+        ...over,
+      },
+      'grocery',
+    );
+
+  it('has the till as its second tab', () => {
+    expect(titles(shop())).toEqual(['اليوم', 'البيع', 'الأصناف', 'المشتريات', 'الفلوس']);
+    expect(titles(shop({ modules: ['accounting'] }))).toEqual(['اليوم', 'الفلوس']);
+    expect(titles(shop({ branchOnly: ['pos.sales.create'] }))).not.toContain('البيع');
+  });
+
+  it('asks for items and a first sale', () => {
+    const facts: SetupFacts = {
+      company: { legalName: 'Co', vatNumber: '3' },
+      noVat: false,
+      hasCustomer: null,
+      hasContract: null,
+      hasItem: true,
+      hasSale: false,
+    };
+    expect(setupSteps(journeyOf('grocery')!, facts)).toEqual([
+      { id: 'company', done: true },
+      { id: 'items', done: true },
+      { id: 'till', done: false },
     ]);
   });
 });

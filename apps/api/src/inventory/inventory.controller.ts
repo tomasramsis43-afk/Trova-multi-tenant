@@ -576,8 +576,10 @@ export class InventoryController {
     const scope = branchScope(req);
     return this.inTenant(req, async (tx) => {
       const own = (await warehouseIds(tx, scope)) ?? null;
-      return tx.$queryRaw<{ itemId: string; sku: string; qty: string; reorderLevel: string }[]>`
-        SELECT i.id AS "itemId", i.sku, COALESCE(sum(b.qty), 0)::text AS qty,
+      return tx.$queryRaw<
+        { itemId: string; sku: string; name: string; qty: string; reorderLevel: string }[]
+      >`
+        SELECT i.id AS "itemId", i.sku, i.name_ar AS name, COALESCE(sum(b.qty), 0)::text AS qty,
                i.reorder_level::text AS "reorderLevel"
           FROM items i
           LEFT JOIN stock_balances b ON b.tenant_id = i.tenant_id AND b.item_id = i.id

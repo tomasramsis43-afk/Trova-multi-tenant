@@ -187,6 +187,9 @@ export async function homeSummary(tx: TenantTx, today: Date, currency: string) {
     tradeReport(tx, 'sales', 'party', monthStart, today, currency),
     tradeReport(tx, 'purchases', 'party', monthStart, today, currency),
   ]);
+  const salesCountToday = await tx.salesInvoice.count({
+    where: { status: 'posted', date: today },
+  });
   const [b] = await tx.$queryRaw<{ receivable: string; payable: string; cash: string }[]>`
     SELECT
       coalesce(sum(l.debit_base - l.credit_base) FILTER (WHERE a.control_kind = 'ar'), 0)::text
@@ -203,6 +206,7 @@ export async function homeSummary(tx: TenantTx, today: Date, currency: string) {
   return {
     currency,
     salesToday: salesToday.total.net,
+    salesCountToday,
     salesMonth: salesMonth.total.net,
     profitMonth: salesMonth.total.profit,
     purchasesMonth: bought.total.net,

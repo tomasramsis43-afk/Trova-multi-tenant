@@ -331,6 +331,7 @@ const ALL = [
   'tax',
   'warehouse',
   'service_item',
+  'cash_customer',
 ];
 
 describe('the starter', () => {
@@ -352,6 +353,11 @@ describe('the starter', () => {
     expect(billing).toMatchObject({ vatRegistered: true, defaults: { taxRate: '15' } });
     expect(billing.defaults.zeroTaxCodeId).not.toBe(billing.defaults.taxCodeId);
     expect((await get(s, `/v1/sales/invoices/${invoiceId}`).expect(200)).body.total).toBe('1150');
+    // A till can be registered at once: there is a walk-in customer, and today's sales are counted.
+    const walkIn = (await get(s, '/v1/sales/customers?q=CASH').expect(200)).body;
+    expect(walkIn.map((c: { code: string }) => c.code)).toEqual(['CASH']);
+    const summary = (await get(s, `/v1/accounting/reports/summary?date=${date}`).expect(200)).body;
+    expect(summary.salesCountToday).toBe(1);
 
     const again = await send(s, 'post', '/v1/company/starter').expect(200);
     expect(again.body).toEqual({ created: [], missing: [] });
@@ -410,7 +416,7 @@ describe('the starter', () => {
     const accounts = async () => (await get(c.s, '/v1/accounting/accounts').expect(200)).body;
     const before = await accounts();
     expect((await send(c.s, 'post', '/v1/company/starter').expect(200)).body).toEqual({
-      created: ['sales_accounts', 'purchase_account', 'tax', 'service_item'],
+      created: ['sales_accounts', 'purchase_account', 'tax', 'service_item', 'cash_customer'],
       missing: [],
     });
     expect(await accounts()).toEqual(before);

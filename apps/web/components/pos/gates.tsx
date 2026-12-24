@@ -107,6 +107,7 @@ export function OpenShift({
 interface Option {
   id: string;
   label: string;
+  code?: string;
 }
 
 interface Lists {
@@ -143,7 +144,7 @@ async function loadLists(call: Call): Promise<Lists> {
     drawerAccounts(call),
     call<(Named & { creditLimit: string | null })[]>('/v1/sales/customers?limit=200'),
   ]);
-  const option = (r: Named) => ({ id: r.id, label: `${r.code} ${r.nameAr}` });
+  const option = (r: Named) => ({ id: r.id, label: `${r.code} ${r.nameAr}`, code: r.code });
   return {
     warehouses: warehouses.filter((w) => w.isActive).map(option),
     accounts: accounts
@@ -166,7 +167,7 @@ export function RegisterDevice({
   const [lists, setLists] = useState<Lists | null>(null);
   const [form, setForm] = useState<DeviceForm>({
     code: 'POS01',
-    name: '',
+    name: tr('الكاشير'),
     warehouseId: '',
     cashAccountId: '',
     customerId: '',
@@ -182,8 +183,9 @@ export function RegisterDevice({
         setForm((f) => ({
           ...f,
           warehouseId: l.warehouses[0]?.id ?? '',
-          cashAccountId: l.accounts[0]?.id ?? '',
-          customerId: l.customers[0]?.id ?? '',
+          // The cash drawer and the walk-in customer the books start with, when there.
+          cashAccountId: (l.accounts.find((a) => a.code === '1101') ?? l.accounts[0])?.id ?? '',
+          customerId: (l.customers.find((c) => c.code === 'CASH') ?? l.customers[0])?.id ?? '',
         }));
       },
       (err) => setError(messageFor(err)),

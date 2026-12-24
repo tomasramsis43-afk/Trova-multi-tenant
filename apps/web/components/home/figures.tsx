@@ -3,6 +3,8 @@ import { tr } from '../../lib/i18n';
 
 export interface Summary {
   salesToday: string;
+  /** Missing on an older server. */
+  salesCountToday?: number;
   salesMonth: string;
   profitMonth: string;
   purchasesMonth: string;
@@ -13,7 +15,7 @@ export interface Summary {
   projects?: { monthRevenue: string; monthCost: string; monthProfit: string } | null;
 }
 
-type Figure = Exclude<keyof Summary, 'projects'>;
+type Figure = Exclude<keyof Summary, 'projects' | 'salesCountToday'>;
 
 const FIGURES: [Figure, string][] = [
   ['salesToday', 'مبيعات اليوم'],
