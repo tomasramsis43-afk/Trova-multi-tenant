@@ -188,7 +188,7 @@ function ExpenseEditor({ value, onChange }: EditorProps) {
         value={text(value.cashAccountId)}
         onChange={(e) => set({ cashAccountId: e.target.value })}
       >
-        <AccountOptions accounts={accounts} types={['asset']} />
+        <AccountOptions accounts={accounts} types={['asset']} moneyFirst />
       </SelectField>
       <Field
         label={tr('المبلغ المدفوع (شامل الضريبة)')}

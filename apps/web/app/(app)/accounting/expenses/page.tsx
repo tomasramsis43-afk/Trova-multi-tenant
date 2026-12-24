@@ -282,7 +282,7 @@ function Expenses() {
         <Empty title={tr('لا توجد سندات مصروفات بعد')} />
       ) : (
         <div className="t-tablewrap">
-          <table className="t-table">
+          <table className="t-table t-cardlist">
             <thead>
               <tr>
                 <th>{tr('الرقم')}</th>
@@ -298,24 +298,28 @@ function Expenses() {
             <tbody>
               {rows.map((v) => (
                 <tr key={v.id}>
-                  <td className="t-num">
+                  <td data-label={tr('الرقم')} className="t-num">
                     <Link href={`/accounting/journal/${v.entryId}`}>{v.number ?? tr('مسودة')}</Link>
                   </td>
-                  <td className="t-num">{formatDate(v.date)}</td>
-                  <td>{v.payee}</td>
+                  <td data-label={tr('التاريخ')} className="t-num">
+                    {formatDate(v.date)}
+                  </td>
+                  <td data-label={tr('المستفيد')}>{v.payee}</td>
                   {byProject ? (
-                    <td>
+                    <td data-label={tr('المشروع')}>
                       {v.project ? (
                         <Link href={`/projects/${v.project.id}`}>{v.project.name}</Link>
                       ) : null}
                     </td>
                   ) : null}
-                  <td className="n t-num">{money(v.total, currency)}</td>
-                  <td className="n t-num">
+                  <td data-label={tr('المبلغ')} className="n t-num">
+                    {money(v.total, currency)}
+                  </td>
+                  <td data-label={tr('الضريبة')} className="n t-num">
                     {compare(v.tax, '0') > 0 ? money(v.tax, currency) : ''}
                   </td>
-                  <td>{tr(STATUS[v.status])}</td>
-                  <td>
+                  <td data-label={tr('الحالة')}>{tr(STATUS[v.status])}</td>
+                  <td className="c-wide">
                     <button
                       type="button"
                       className="t-btn t-btn-ghost"

@@ -117,7 +117,7 @@ export default function ProjectsPage() {
             )
           ) : (
             <div className="t-tablewrap">
-              <table className="t-table">
+              <table className="t-table t-cardlist">
                 <thead>
                   <tr>
                     <th>{tr('المشروع')}</th>
@@ -138,7 +138,7 @@ export default function ProjectsPage() {
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.id}>
-                      <td style={{ minWidth: 180 }}>
+                      <td className="c-wide" style={{ minWidth: 180 }}>
                         <Link href={`/projects/${r.id}`}>
                           <span className="t-num">{r.code}</span> {r.name}
                         </Link>{' '}
@@ -148,9 +148,11 @@ export default function ProjectsPage() {
                           </span>
                         ) : null}
                       </td>
-                      <td>{r.customer?.nameAr ?? ''}</td>
-                      <td>{r.managerId ? personName(r.managerId) : ''}</td>
-                      <td>
+                      <td data-label={tr('العميل')}>{r.customer?.nameAr ?? ''}</td>
+                      <td data-label={tr('المدير')}>
+                        {r.managerId ? personName(r.managerId) : ''}
+                      </td>
+                      <td data-label={tr('الإنجاز')}>
                         <TaskProgress done={r.tasks.done} total={r.tasks.total} />
                         {r.tasks.overdue ? (
                           <span className="t-badge is-bad">
@@ -158,19 +160,27 @@ export default function ProjectsPage() {
                           </span>
                         ) : null}
                       </td>
-                      <td className="t-num">
+                      <td data-label={tr('التسليم')} className="t-num">
                         {r.status !== 'done' && r.status !== 'cancelled' && isOverdue(r.dueDate) ? (
                           <span className="t-badge is-bad">{formatDate(r.dueDate)}</span>
                         ) : (
                           formatDate(r.dueDate)
                         )}
                       </td>
-                      <td className="n t-num">{hoursText(r.minutes)}</td>
+                      <td data-label={tr('الساعات')} className="n t-num">
+                        {hoursText(r.minutes)}
+                      </td>
                       {finance ? (
                         <>
-                          <td className="n t-num">{r.finance ? money(r.finance.revenue) : ''}</td>
-                          <td className="n t-num">{r.finance ? money(r.finance.cost) : ''}</td>
-                          <td className="n t-num">{r.finance ? money(r.finance.profit) : ''}</td>
+                          <td data-label={tr('الإيراد')} className="n t-num">
+                            {r.finance ? money(r.finance.revenue) : ''}
+                          </td>
+                          <td data-label={tr('التكلفة')} className="n t-num">
+                            {r.finance ? money(r.finance.cost) : ''}
+                          </td>
+                          <td data-label={tr('الربح')} className="n t-num">
+                            {r.finance ? money(r.finance.profit) : ''}
+                          </td>
                         </>
                       ) : null}
                     </tr>

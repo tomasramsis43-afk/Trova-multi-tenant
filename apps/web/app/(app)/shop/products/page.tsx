@@ -162,7 +162,7 @@ export default function ShopProductsPage() {
         <section className="t-panel">
           {list.data.rows.length ? (
             <div className="t-tablewrap">
-              <table className="t-table">
+              <table className="t-table t-cardlist">
                 <thead>
                   <tr>
                     <th>{tr('المنتج')}</th>
@@ -180,7 +180,7 @@ export default function ShopProductsPage() {
                     const name = p.title ?? p.itemName;
                     return (
                       <tr key={p.id}>
-                        <td>
+                        <td className="c-wide">
                           <div className="web-img">
                             {p.imageIds[0] ? (
                               <img
@@ -210,12 +210,17 @@ export default function ShopProductsPage() {
                             </span>
                           </div>
                         </td>
-                        <td>{categoryName(p.categoryId)}</td>
-                        <td className="n t-num">
+                        <td data-label={tr('التصنيف')}>{categoryName(p.categoryId)}</td>
+                        <td
+                          data-label={tr('السعر شامل الضريبة ({currency})', { currency })}
+                          className="n t-num"
+                        >
                           {p.priceWithTax === null ? '' : money(p.priceWithTax)}
                         </td>
-                        <td className="n t-num">{stockText(p)}</td>
-                        <td>
+                        <td data-label={tr('المتاح')} className="n t-num">
+                          {stockText(p)}
+                        </td>
+                        <td data-label={tr('منشور')}>
                           <label className="t-check web-check-row">
                             <input
                               type="checkbox"
@@ -235,7 +240,7 @@ export default function ShopProductsPage() {
                             />
                           </label>
                         </td>
-                        <td>
+                        <td className="c-wide">
                           {manage ? (
                             <div className="t-row">
                               <button

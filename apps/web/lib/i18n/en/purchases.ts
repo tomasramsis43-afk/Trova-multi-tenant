@@ -298,4 +298,12 @@ export const purchases: Dictionary = {
   'اسم المورد': 'Supplier name',
   'جوال المورد (اختياري)': 'Supplier mobile (optional)',
   'أضف المورد': 'Add supplier',
+  'اختر المورد.': 'Choose the supplier.',
+  'اكتب رقم فاتورة المورد.': "Enter the supplier's invoice number.",
+  'اختر المستودع.': 'Choose the warehouse.',
+  'اختر الصنف في كل سطر.': 'Choose the item on every line.',
+  'اختر الضريبة في كل سطر.': 'Choose the tax on every line.',
+  'اكتب الكمية وسعر الوحدة.': 'Enter the quantity and unit price.',
+  'اختر تاريخ الفاتورة.': 'Choose the invoice date.',
+  'اكتب سعر الصرف.': 'Enter the exchange rate.',
 };
