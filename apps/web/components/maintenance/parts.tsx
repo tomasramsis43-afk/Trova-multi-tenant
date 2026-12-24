@@ -270,12 +270,7 @@ function IssueDialog({
                     key={i.itemId}
                     type="button"
                     className="t-btn t-btn-ghost t-btn-sm"
-                    onClick={() =>
-                      setLines((all) => [
-                        ...all,
-                        { item: i, qty: i.tracking === 'serial' ? '1' : '', lotCode: '' },
-                      ])
-                    }
+                    onClick={() => setLines((all) => [...all, { item: i, qty: '1', lotCode: '' }])}
                   >
                     {i.sku} {i.nameAr} ({formatQty(i.onHand)})
                   </button>

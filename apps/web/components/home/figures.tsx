@@ -30,16 +30,22 @@ const FIGURES: [Figure, string][] = [
 export function Figures({
   summary,
   projectProfit,
+  noProfit = false,
 }: {
   summary: Summary;
   /** For a contracting company: the profit of its projects in place of the profit of sales. */
   projectProfit?: string;
+  /**
+   * For a repair centre: parts leave the stock on the order, not on the invoice, so a profit of
+   * sales would leave them out. «الفلوس» has the profit of each order.
+   */
+  noProfit?: boolean;
 }) {
   return (
     <section className="t-figures" aria-labelledby="h-figures">
       <h2 id="h-figures">{tr('أرقام الشهر')}</h2>
       <dl>
-        {FIGURES.map(([key, label]) => {
+        {FIGURES.filter(([key]) => !(noProfit && key === 'profitMonth')).map(([key, label]) => {
           const project = key === 'profitMonth' && projectProfit !== undefined;
           return (
             <div key={key}>

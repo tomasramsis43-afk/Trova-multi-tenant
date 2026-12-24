@@ -40,19 +40,30 @@ export function QuickPart({ registered, onClose }: { registered: boolean; onClos
           asked.current = { name: name.trim(), id: crypto.randomUUID() };
         }
         let replayed = false;
-        const id = await createItem(name.trim(), value, '', tax, 'P', asked.current.id, () => {
-          replayed = true;
-        });
+        const id = await createItem(
+          name.trim(),
+          { gross: value },
+          '',
+          tax,
+          'P',
+          asked.current.id,
+          () => {
+            replayed = true;
+          },
+        );
         // The first try may have been sent with another price.
         if (replayed) {
-          await api(`/v1/inventory/items/${id}`, { method: 'PATCH', body: { salePrice: value } });
+          await api(`/v1/inventory/items/${id}`, {
+            method: 'PATCH',
+            body: { salePriceGross: value },
+          });
         }
         item.current = { name: name.trim(), price: value, id };
         draft.current = null;
       } else if (item.current.price !== value) {
         await api(`/v1/inventory/items/${item.current.id}`, {
           method: 'PATCH',
-          body: { salePrice: value },
+          body: { salePriceGross: value },
         });
         item.current.price = value;
       }
@@ -89,7 +100,7 @@ export function QuickPart({ registered, onClose }: { registered: boolean; onClos
         onChange={(e) => setName(e.target.value)}
       />
       <Field
-        label={tr('سعر البيع قبل الضريبة')}
+        label={registered ? tr('سعر البيع شامل الضريبة') : tr('سعر البيع')}
         inputMode="decimal"
         readOnly={busy}
         value={price}

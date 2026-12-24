@@ -197,7 +197,7 @@ export async function ensureStarter(
             sku: SERVICE_SKU,
             nameAr: 'أعمال وخدمات',
             nameEn: 'Works and services',
-            baseUnit: 'pcs',
+            baseUnit: 'قطعة',
             isStocked: false,
           },
           select: { id: true },

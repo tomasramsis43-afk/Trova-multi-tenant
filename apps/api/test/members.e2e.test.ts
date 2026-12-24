@@ -537,7 +537,11 @@ describe('ready roles', () => {
 
   it('are given to older companies by the migration, once and as the code lists them', async () => {
     const o = await owner('older@example.com', 'Older Co');
-    const sql = ['20270102000000_preset_roles', '20270103000000_accountant_projects']
+    const sql = [
+      '20270102000000_preset_roles',
+      '20270103000000_accountant_projects',
+      '20270105000000_maintenance_reception',
+    ]
       .map((m) =>
         readFileSync(
           new URL(`../../../packages/db/prisma/migrations/${m}/migration.sql`, import.meta.url),

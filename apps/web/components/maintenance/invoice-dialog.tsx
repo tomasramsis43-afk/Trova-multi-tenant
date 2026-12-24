@@ -1,11 +1,13 @@
 'use client';
 
+import { add, div, mul, roundToCurrency, sub } from '@trova/money';
 import { useState } from 'react';
 import { api } from '../../lib/api';
 import { tr } from '../../lib/i18n';
 import { today } from '../../lib/ledger';
 import { MAINTENANCE_ERRORS } from '../../lib/messages/maintenance';
-import { journeyOf } from '../../lib/journey';
+import { formatAmount } from '../../lib/format';
+import { journeyOf, pricesWithTax } from '../../lib/journey';
 import { can } from '../../lib/nav';
 import { saleTax, type TaxCode } from '../journey/quick-item';
 import { isExactAmount } from '../sales/amounts';
@@ -69,13 +71,14 @@ export function InvoiceDialog({
     '',
     MAINTENANCE_ERRORS,
   );
-  const used = new Map<string, { name: string; price: string; gross: boolean }>();
+  const used = new Map<string, { name: string; price: string; gross: boolean; qty: string }>();
   for (const l of order.parts.flatMap((p) => p.lines)) {
     if (Number(l.qty) > Number(l.returnedQty)) {
       used.set(l.itemId, {
         name: l.nameAr,
         price: l.salePriceGross ?? l.salePrice ?? '',
         gross: l.salePriceGross != null,
+        qty: add(used.get(l.itemId)?.qty ?? '0', sub(l.qty, l.returnedQty)),
       });
     }
   }
@@ -90,12 +93,33 @@ export function InvoiceDialog({
   const [labour, setLabour] = useState('');
   const { busy, failure, save } = useMntSave();
 
+  // A repair centre names its price with the tax in it, as a shop does.
+  const inclusive = pricesWithTax(access.company.sector);
   const priceOf = (id: string) => prices[id] ?? used.get(id)!.price;
   const priced = [...used.keys()].every((id) => priceOf(id) !== '' && !isNaN(Number(priceOf(id))));
   const labourOk = !labour || isExactAmount(labour, currency);
   const valid = Boolean(
     date && warehouseId && itemId && taxCodeId && priced && labourOk && (used.size || labour),
   );
+
+  // What the customer will be asked for, so it can be said before the invoice is made.
+  const rate = refs.data?.taxes.find((t) => t.id === taxCodeId)?.rate;
+  const amount = (price: string, qty: string, gross: boolean) => {
+    const line = roundToCurrency(mul(price, qty), currency);
+    if (gross) return line;
+    return add(line, roundToCurrency(div(mul(line, rate!), '100', 6), currency));
+  };
+  const total =
+    rate !== undefined &&
+    [...used.keys()].every((id) => /^\d{1,12}(\.\d{1,6})?$/.test(priceOf(id))) &&
+    labourOk &&
+    (used.size || labour)
+      ? add(
+          '0',
+          ...[...used].map(([id, p]) => amount(priceOf(id), p.qty, p.gross)),
+          ...(labour ? [amount(labour, '1', inclusive)] : []),
+        )
+      : null;
 
   const submit = () =>
     save(async () => {
@@ -111,7 +135,15 @@ export function InvoiceDialog({
             unitPrice: priceOf(id),
             ...(p.gross ? { priceIncludesTax: true } : {}),
           })),
-          charges: labour ? [{ description: tr('أجور الصيانة'), amount: labour }] : [],
+          charges: labour
+            ? [
+                {
+                  description: tr('أجور الصيانة'),
+                  amount: labour,
+                  ...(inclusive ? { priceIncludesTax: true } : {}),
+                },
+              ]
+            : [],
         },
       });
       onDone(made.id);
@@ -171,13 +203,22 @@ export function InvoiceDialog({
             />
           ))}
           <Field
-            label={tr('أجور الصيانة')}
+            label={inclusive ? tr('أجور الصيانة (شامل الضريبة)') : tr('أجور الصيانة')}
             inputMode="decimal"
             dir="ltr"
             value={labour}
             error={labourOk ? null : tr('مبلغ غير صحيح')}
             onChange={(e) => setLabour(latin(e.target.value))}
           />
+          {total !== null ? (
+            <p style={{ margin: 0, gridColumn: '1 / -1' }}>
+              <b>
+                {tr('العميل هيدفع {total}', {
+                  total: `${formatAmount(total)} ${currency}`,
+                })}
+              </b>
+            </p>
+          ) : null}
         </div>
       )}
     </Dialog>

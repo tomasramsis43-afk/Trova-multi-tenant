@@ -1095,12 +1095,15 @@ describe("customers' equipment", () => {
         itemId: work,
         taxCodeId: tax,
         parts: [{ itemId: nut, unitPrice: '2', priceIncludesTax: true }],
-        charges: [{ description: 'أجور', amount: '100' }],
+        charges: [
+          { description: 'أجور', amount: '100' },
+          { description: 'كشف', amount: '23', priceIncludesTax: true },
+        ],
       })
       .expect(201);
     const doc = (await get(c.s, `/v1/sales/invoices/${made.body.id}`).expect(200)).body;
-    // 3 x 10.00 and 1 x 2.00 with the tax inside, and 100 of labour before it.
-    expect(doc.total).toBe('147');
+    // 3 x 10.00 and 1 x 2.00 with the tax inside, 100 of labour before it and 23 with it inside.
+    expect(doc.total).toBe('170');
   });
 
   it('lists finished orders still to be billed and works out what each one earned', async () => {
