@@ -10,6 +10,13 @@ html[data-i18n='loading'] body {
   visibility: hidden;
 }
 
+/* Under the opening spinner when the server is slow to wake */
+.t-opening-note {
+  padding-inline: var(--s6);
+  text-align: center;
+  color: var(--muted);
+}
+
 /* Sign-in, sign-up and the other pages before the app */
 .t-auth {
   min-height: 100vh;

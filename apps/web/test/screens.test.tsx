@@ -19,6 +19,8 @@ import ApprovalsPage from '../app/(app)/approvals/page';
 import LoginPage from '../app/(public)/login/page';
 import { CommandBar } from '../components/shell/command-bar';
 import { SectionsNav } from '../components/shell/sections-nav';
+import { MFA_EVENT } from '../lib/api';
+import { earlySessionScript } from '../lib/early-session';
 import { loadSession, SessionProvider } from '../lib/session';
 
 type Reply = { status: number; body?: unknown };
@@ -163,6 +165,96 @@ describe('opening the app', () => {
   it('reports a server that does not answer as an error, not a sign-out', async () => {
     replies['GET /v1/me'] = { status: 502 };
     expect((await loadSession('/')).kind).toBe('error');
+  });
+});
+
+describe('asking before the app has loaded', () => {
+  const asked = () => calls.map((c) => c.path);
+  const signedIn = () => {
+    replies['GET /v1/me'] = { status: 200, body: ME };
+    replies['GET /v1/me/access'] = { status: 200, body: { access: ACCESS } };
+  };
+  const answer = (path: string) => {
+    const r = replies[`GET ${path}`]!;
+    return Promise.resolve(new Response(JSON.stringify(r.body), { status: r.status }));
+  };
+  const leave = (age = 0, me = answer('/v1/me'), access = answer('/v1/me/access')) => {
+    Object.assign(window, {
+      __trovaEarly: { at: Date.now() - age, '/v1/me': me, '/v1/me/access': access },
+    });
+  };
+
+  it('asks for the user and the rights together, and judges the user first', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    const paths: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string) => {
+        paths.push(path);
+        if (path === '/v1/me/access') throw new TypeError('offline');
+        await held;
+        return new Response('{"code":"MFA_REQUIRED"}', { status: 401 });
+      }),
+    );
+    const gate = loadSession('/');
+    expect(paths).toEqual(['/v1/me', '/v1/me/access']);
+    release();
+    expect(await gate).toEqual({ kind: 'redirect', to: '/login/mfa?next=%2F' });
+  });
+
+  it('is what the inline script asks, and each answer is used once', async () => {
+    signedIn();
+    const early = vi.fn((path: string, _init?: RequestInit) => answer(path));
+    new Function('fetch', earlySessionScript)(early);
+    expect(early.mock.calls).toEqual(
+      ['/v1/me', '/v1/me/access'].map((p) => [
+        p,
+        { credentials: 'same-origin', cache: 'no-store' },
+      ]),
+    );
+    expect((await loadSession('/')).kind).toBe('ok');
+    expect(asked()).toEqual([]);
+    expect((await loadSession('/')).kind).toBe('ok');
+    expect(asked()).toEqual(['/v1/me', '/v1/me/access']);
+  });
+
+  it('reads an early refusal like any other, and leaves nothing for after sign-in', async () => {
+    signedIn();
+    leave(0, Promise.resolve(new Response('', { status: 401 })));
+    expect(await loadSession('/')).toEqual({ kind: 'redirect', to: '/login' });
+    expect('__trovaEarly' in window).toBe(false);
+    expect((await loadSession('/')).kind).toBe('ok');
+    expect(asked()).toEqual(['/v1/me', '/v1/me/access']);
+  });
+
+  it('asks again when the early request never arrived, or is old', async () => {
+    signedIn();
+    const lost = Promise.reject(new TypeError('offline'));
+    lost.catch(() => undefined);
+    leave(0, lost);
+    expect((await loadSession('/')).kind).toBe('ok');
+    expect(asked()).toEqual(['/v1/me']);
+    calls.length = 0;
+    leave(61_000);
+    expect((await loadSession('/')).kind).toBe('ok');
+    expect(asked()).toEqual(['/v1/me', '/v1/me/access']);
+  });
+
+  it('uses it for the first load of the page only', async () => {
+    signedIn();
+    leave();
+    render(
+      <SessionProvider fallback={<p>loading</p>} failed={() => <p>failed</p>}>
+        <p>page</p>
+      </SessionProvider>,
+    );
+    expect(await screen.findByText('page')).toBeTruthy();
+    expect(asked()).toEqual([]);
+    act(() => {
+      window.dispatchEvent(new Event(MFA_EVENT));
+    });
+    await waitFor(() => expect(asked()).toEqual(['/v1/me', '/v1/me/access']));
   });
 });
 

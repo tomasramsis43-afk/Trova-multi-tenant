@@ -14,6 +14,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 import SectionsPage from '../app/(app)/sections/page';
+import { AppShell } from '../components/shell/app-shell';
 import { CommandBar } from '../components/shell/command-bar';
 import { SectionsNav } from '../components/shell/sections-nav';
 import { TopBar } from '../components/shell/top-bar';
@@ -266,5 +267,70 @@ describe('pins without storage', () => {
     );
     press('ثبّت المخزون');
     expect(pills()).toContain('المخزون');
+  });
+});
+
+describe('the unread count', () => {
+  let hidden = false;
+  const polls = () =>
+    vi.mocked(fetch).mock.calls.filter((c) => String(c[0]).startsWith('/v1/notifications')).length;
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const show = (on: boolean) =>
+    act(async () => {
+      hidden = !on;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+  beforeEach(() => {
+    hidden = false;
+    vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('is not asked for while the page is hidden, and once when it is seen again', async () => {
+    render(
+      <AppShell>
+        <p>page</p>
+      </AppShell>,
+    );
+    await pass(0);
+    expect(polls()).toBe(1);
+    await pass(60_000);
+    expect(polls()).toBe(2);
+    await show(false);
+    await pass(10 * 60_000);
+    expect(polls()).toBe(2);
+    await show(true);
+    expect(polls()).toBe(3);
+    // Back again within the minute: nothing new to ask.
+    await show(false);
+    await show(true);
+    expect(polls()).toBe(3);
+  });
+});
+
+describe('opening screen', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('explains the wait after five seconds', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => {})),
+    );
+    render(
+      <AppShell>
+        <p>page</p>
+      </AppShell>,
+    );
+    await act(() => vi.advanceTimersByTimeAsync(4_900));
+    expect(screen.queryByText(/الخادم كان نائمًا/)).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(screen.getByText(/الخادم كان نائمًا/).closest('[role="status"]')).toBeTruthy();
   });
 });

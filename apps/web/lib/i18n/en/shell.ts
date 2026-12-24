@@ -20,6 +20,8 @@ export const shell: Dictionary = {
   'فتح الفوترة الإلكترونية': 'Open e-invoicing',
   'وضع الدعم: اطلاع فقط على بيانات هذه الشركة.': "Support mode: view only for this company's data.",
   'جارٍ فتح Trova': 'Opening Trova',
+  'الخادم كان نائمًا وهو يستيقظ الآن. أول مرة قد يستغرق ذلك حتى دقيقة.':
+    'The server was asleep and is waking up. The first time can take up to a minute.',
   'تعذّر الاتصال بالخادم.': 'Could not reach the server.',
   'تحقق من الإنترنت ثم أعد المحاولة.': 'Check your internet connection and try again.',
   'إعادة المحاولة': 'Try again',

@@ -4,7 +4,7 @@ import { compare } from '@trova/money';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/api';
 import { daysBetween } from '../../lib/cash-timeline';
-import { readFlag } from '../../lib/device-flags';
+import { readFlag, writeFlag } from '../../lib/device-flags';
 import { journeyOf, setupSteps, type SetupStep } from '../../lib/journey';
 import { today } from '../../lib/ledger';
 import { can, canCompany, type Access } from '../../lib/nav';
@@ -262,22 +262,38 @@ async function load(access: Access): Promise<Setup> {
   };
 }
 
-/** The first steps of a company with a road, read from its data; nothing is stored as done. */
+/**
+ * The first steps of a company with a road, read from its data. Once all are done this device
+ * remembers it for this user and asks no more: only the checklist shows them, and it is gone.
+ */
 export function useSetup(enabled: boolean) {
-  const { access } = useSession();
+  const { me, access } = useSession();
+  const userId = me.user.id;
   const [data, setData] = useState<Setup | null>(null);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!enabled) return;
+    // The activity too: another one has other steps.
+    const who = `${access.companyId}:${userId}:${access.company.sector}`;
+    if (readFlag('setup-done', who)) {
+      setData(null);
+      return;
+    }
     let stop = false;
     load(access).then(
-      (s) => !stop && setData(s),
+      (s) => {
+        if (stop) return;
+        // A step missing from the list could not be read: that is not done.
+        const steps = journeyOf(access.company.sector)!.steps;
+        if (s.complete && s.steps.length === steps.length) writeFlag('setup-done', who, true);
+        setData(s);
+      },
       () => !stop && setData(null),
     );
     return () => {
       stop = true;
     };
-  }, [enabled, access.companyId, access.company.sector, tick]);
+  }, [enabled, access.companyId, access.company.sector, userId, tick]);
   const reload = useCallback(() => setTick((t) => t + 1), []);
   return { data: enabled ? data : null, reload };
 }
