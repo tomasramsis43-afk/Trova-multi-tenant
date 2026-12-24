@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import QRCode from 'qrcode';
 import { Suspense, useCallback, useEffect, useState, type FormEvent } from 'react';
@@ -375,6 +376,9 @@ export default function SecurityPage() {
         <MfaPanel />
       </Suspense>
       <SessionsPanel />
+      <p>
+        <Link href="/login/password?next=/account/security">{tr('تغيير كلمة المرور')}</Link>
+      </p>
     </>
   );
 }

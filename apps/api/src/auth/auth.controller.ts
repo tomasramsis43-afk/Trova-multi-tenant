@@ -22,10 +22,17 @@ import { newToken } from '../common/tokens.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { AuthService, EmailNotVerifiedError, InvalidCredentialsError } from './auth.service.js';
-import { AllowMfaPending, SessionGuard } from './session.guard.js';
+import { AllowMfaPending, AllowPasswordChange, SessionGuard } from './session.guard.js';
+import { isReservedEmail, loginName, staffEmail } from './staff.js';
 import { CSRF_COOKIE, SESSION_COOKIE, SESSION_TTL_MS, type AuthedRequest } from './auth.types.js';
 
-const Email = z.string().trim().toLowerCase().email().max(254);
+const Email = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .email()
+  .max(254)
+  .refine((e) => !isReservedEmail(e), 'Reserved address');
 // docs/SECURITY.md: at least 10 characters, no composition rules.
 const Password = z.string().min(10).max(200);
 
@@ -41,7 +48,16 @@ const RegisterBody = z.strictObject({
 });
 const EmailBody = z.strictObject({ email: Email });
 const TokenBody = z.strictObject({ token: z.string().min(20).max(200) });
-const LoginBody = z.strictObject({ email: Email, password: z.string().min(1).max(200) });
+const LoginPassword = z.string().min(1).max(200);
+// An email, or an employee's company code and username.
+const LoginBody = z.union([
+  z.strictObject({ email: Email, password: LoginPassword }),
+  z.strictObject({
+    company: z.string().trim().toLowerCase().min(1).max(30),
+    username: z.string().trim().toLowerCase().min(1).max(31),
+    password: LoginPassword,
+  }),
+]);
 const ResetBody = z.strictObject({ token: z.string().min(20).max(200), password: Password });
 
 const LocaleBody = z.strictObject({ locale: z.enum(['ar', 'en']) });
@@ -102,12 +118,13 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
     @Body(new ZodPipe(LoginBody)) body: z.infer<typeof LoginBody>,
   ): Promise<{ status: 'signed_in' | 'mfa_required' }> {
-    const key = `login:${body.email}`;
+    const email = 'email' in body ? body.email : staffEmail(body.company, body.username);
+    const key = `login:${email}`;
     this.limiter.hit(key, 5, FIFTEEN_MIN);
     this.limiter.hit(`login-ip:${this.ip(req)}`, 30, FIFTEEN_MIN);
     try {
       const { token, mfaRequired } = await this.auth.login(
-        body.email,
+        email,
         body.password,
         req.header('user-agent'),
       );
@@ -154,6 +171,7 @@ export class AuthController {
   @HttpCode(204)
   @UseGuards(SessionGuard)
   @AllowMfaPending()
+  @AllowPasswordChange()
   async logout(
     @Req() req: AuthedRequest,
     @Res({ passthrough: true }) res: Response,
@@ -166,6 +184,7 @@ export class AuthController {
   /** The signed-in user, the companies they belong to, and the active one. */
   @Get('me')
   @UseGuards(SessionGuard)
+  @AllowPasswordChange()
   async me(@Req() req: AuthedRequest) {
     const { userId, tenantId } = req.auth!;
     return this.prisma.forUser(userId, async (tx) => {
@@ -178,6 +197,7 @@ export class AuthController {
           locale: true,
           emailVerifiedAt: true,
           mfaEnabledAt: true,
+          managedByTenantId: true,
         },
       });
       const memberships = await tx.membership.findMany({
@@ -191,9 +211,15 @@ export class AuthController {
         },
         orderBy: { createdAt: 'asc' },
       });
-      const { mfaEnabledAt, ...rest } = user;
+      const { mfaEnabledAt, managedByTenantId, email, ...rest } = user;
       return {
-        user: { ...rest, mfaEnabled: Boolean(mfaEnabledAt) },
+        user: {
+          ...rest,
+          email: loginName(email),
+          mfaEnabled: Boolean(mfaEnabledAt),
+          staff: Boolean(managedByTenantId),
+          mustChangePassword: req.auth!.mustChangePassword,
+        },
         companies: memberships.map((m) => m.tenant),
         activeCompanyId: tenantId,
       };

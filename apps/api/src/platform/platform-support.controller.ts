@@ -28,6 +28,7 @@ import {
   type TicketView,
 } from '../support/support.shared.js';
 import { PlatformGuard } from './platform.guard.js';
+import { loginName } from '../auth/staff.js';
 
 const ListQuery = z.strictObject({
   status: z.enum(['open', 'answered', 'closed']).optional(),
@@ -60,7 +61,7 @@ const view = ({ tenantId, createdBy: _c, tenant, author, ...t }: Row): PlatformT
   ...t,
   companyId: tenantId,
   companyName: tenant.legalName,
-  authorEmail: author.email,
+  authorEmail: loginName(author.email),
 });
 
 const TemplateBody = z.strictObject({

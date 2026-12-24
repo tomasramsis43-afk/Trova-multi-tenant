@@ -109,7 +109,13 @@ export class AuthService {
   async resolveSession(token: string): Promise<AuthContext | null> {
     const tokenHash = hashToken(token);
     const rows = await this.prisma.client.$queryRaw<
-      { session_id: string; user_id: string; tenant_id: string | null; mfa_pending: boolean }[]
+      {
+        session_id: string;
+        user_id: string;
+        tenant_id: string | null;
+        mfa_pending: boolean;
+        must_change_password: boolean;
+      }[]
     >`SELECT * FROM auth_resolve_session(${tokenHash}, ${SESSION_IDLE}::interval)`;
     const row = rows[0];
     return row
@@ -119,6 +125,7 @@ export class AuthService {
           tenantId: row.tenant_id,
           tokenHash,
           mfaPending: row.mfa_pending,
+          mustChangePassword: row.must_change_password,
         }
       : null;
   }
@@ -161,6 +168,27 @@ export class AuthService {
     const rows = await this.prisma.client.$queryRaw<{ user_id: string | null }[]>`
       SELECT auth_reset_password(${hashToken(token)}, ${passwordHash}) AS user_id`;
     return Boolean(rows[0]?.user_id);
+  }
+
+  /** False when the current password is wrong. */
+  async changePassword(userId: string, current: string, next: string): Promise<boolean> {
+    const user = await this.prisma.forUser(userId, (tx) =>
+      tx.user.findUniqueOrThrow({ where: { id: userId }, select: { passwordHash: true } }),
+    );
+    if (!(await this.passwords.verify(user.passwordHash, current))) return false;
+    const passwordHash = await this.passwords.hash(next);
+    await this.prisma.forUser(userId, (tx) =>
+      tx.user.update({
+        where: { id: userId },
+        data: { passwordHash, mustChangePassword: false },
+        select: { id: true },
+      }),
+    );
+    return true;
+  }
+
+  async revokeAllSessions(userId: string): Promise<void> {
+    await this.prisma.client.$executeRaw`SELECT auth_revoke_all_sessions(${userId}::uuid)`;
   }
 
   async listSessions(tokenHash: string): Promise<SessionRow[]> {

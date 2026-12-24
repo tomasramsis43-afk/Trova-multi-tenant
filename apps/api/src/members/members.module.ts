@@ -7,6 +7,7 @@ import { PlansController, SubscriptionController } from '../billing/subscription
 import { CompanyController } from '../companies/company.controller.js';
 import { ExportController } from '../companies/export.controller.js';
 import { MembersController } from './members.controller.js';
+import { StaffAccountsController } from './staff-accounts.controller.js';
 import { SupportAccessController } from './support-access.controller.js';
 
 @Module({
@@ -14,6 +15,7 @@ import { SupportAccessController } from './support-access.controller.js';
   controllers: [
     AccessController,
     MembersController,
+    StaffAccountsController,
     CompanyController,
     ExportController,
     SubscriptionController,
