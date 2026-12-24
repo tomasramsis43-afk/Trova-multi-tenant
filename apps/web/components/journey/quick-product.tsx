@@ -69,18 +69,22 @@ export function QuickProduct({
   const [lines, setLines] = useState<Line[]>([{ key: 0, name: '', qty: '', unit: UNITS[0]! }]);
   const { busy, error, run } = useAction();
 
-  const sale = price.trim() ? parseAmount(price) : '';
-  const labour = wages.trim() ? parseAmount(wages) : '';
+  const sale = price.trim() ? parseAmount(latin(price)) : '';
+  const labour = wages.trim() ? parseAmount(latin(wages)) : '';
   const used = lines.filter((l) => l.name.trim() || l.qty);
   const names = used.map((l) => l.name.trim());
-  const problem = !name.trim()
-    ? tr('اكتب اسم المنتج')
-    : !used.length || used.some((l) => !l.name.trim() || !qtyOk(l.qty) || !l.unit.trim())
-      ? tr('اكتب اسم كل خامة وكميتها ووحدتها')
-      : new Set(names).size !== names.length || names.includes(name.trim())
-        ? tr('الخامة مكررة أو بنفس اسم المنتج')
-        : null;
-  const valid = !problem && sale !== null && labour !== null;
+  const [clash, setClash] = useState<string | null>(null);
+  const problem =
+    sale === null || labour === null
+      ? tr('مبلغ غير صحيح')
+      : !name.trim()
+        ? tr('اكتب اسم المنتج')
+        : !used.length || used.some((l) => !l.name.trim() || !qtyOk(l.qty) || !l.unit.trim())
+          ? tr('اكتب اسم كل خامة وكميتها ووحدتها')
+          : new Set(names).size !== names.length || names.includes(name.trim())
+            ? tr('الخامة مكررة أو بنفس اسم المنتج')
+            : null;
+  const valid = !problem;
 
   const patch = (key: number, next: Partial<Line>) =>
     setLines((all) => all.map((l) => (l.key === key ? { ...l, ...next } : l)));
@@ -90,21 +94,33 @@ export function QuickProduct({
     void run(async () => {
       const taxId = sale ? saleTax(await api<TaxCode[]>('/v1/sales/tax-codes'), registered) : null;
       if (sale && !taxId) throw new ApiError(400, 'TAX_CODE_NOT_FOUND', {});
-      const recipeLines: { itemId: string; qty: string }[] = [];
-      for (const l of used) {
-        const item = (await findItem(l.name.trim())) ?? {
-          id: (await createItem('M', l.name.trim(), l.unit.trim(), {}))!.id,
-        };
-        recipeLines.push({ itemId: item.id, qty: l.qty });
+      // Everything is looked up before anything is made: an item that is already there keeps its
+      // unit, and a quantity written in another one would be wrong without a word.
+      setClash(null);
+      const found: (ItemRow | null)[] = [];
+      for (const l of used) found.push(await findItem(l.name.trim()));
+      const other = used.findIndex((l, i) => found[i] && found[i]!.baseUnit !== l.unit.trim());
+      if (other >= 0) {
+        setClash(
+          tr('«{name}» مسجلة بوحدة «{unit}». اكتب الكمية بنفس الوحدة.', {
+            name: used[other]!.name.trim(),
+            unit: found[other]!.baseUnit,
+          }),
+        );
+        return;
       }
-      const product =
-        (await findItem(name.trim()))?.id ??
-        (await createItem(
-          'P',
-          name.trim(),
-          'pcs',
-          sale ? { salePrice: sale, saleTaxCodeId: taxId } : {},
-        ))!.id;
+      const recipeLines: { itemId: string; qty: string }[] = [];
+      for (const [i, l] of used.entries()) {
+        const id = found[i]?.id ?? (await createItem('M', l.name.trim(), l.unit.trim(), {}))!.id;
+        recipeLines.push({ itemId: id, qty: l.qty });
+      }
+      const priced = sale ? { salePrice: sale, saleTaxCodeId: taxId } : null;
+      const existing = await findItem(name.trim());
+      // The price typed here is the one meant.
+      if (existing && priced) {
+        await api(`/v1/inventory/items/${existing.id}`, { method: 'PATCH', body: priced });
+      }
+      const product = existing?.id ?? (await createItem('P', name.trim(), 'pcs', priced ?? {}))!.id;
       await api('/v1/manufacturing/recipes', {
         method: 'POST',
         body: {
@@ -126,7 +142,7 @@ export function QuickProduct({
         save();
       }}
     >
-      <Messages error={error} />
+      <Messages error={clash ?? error} />
       <Field
         label={tr('اسم المنتج')}
         maxLength={200}
@@ -208,7 +224,9 @@ export function QuickProduct({
       >
         {tr('خامة أخرى')}
       </button>
-      {problem && (name || used.length) ? <p className="t-muted">{problem}</p> : null}
+      {problem && (name || used.length || price || wages) ? (
+        <p className="t-muted">{problem}</p>
+      ) : null}
       <div className="t-row">
         <button type="submit" className="t-btn t-btn-primary" disabled={busy || !valid}>
           {tr('احفظ المنتج')}

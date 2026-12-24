@@ -802,4 +802,46 @@ describe('a factory', () => {
     expect(box.textContent).toContain('مكتب');
     expect(box.textContent).toContain('330');
   });
+
+  it('stops when a material is recorded in another unit, and makes nothing', async () => {
+    replies['GET /v1/inventory/items'] = ok([{ id: 'w', nameAr: 'خشب', baseUnit: 'متر' }]);
+    mount(<HomePage />);
+    const box = await screen.findByRole('region', { name: /بقيت/ });
+    fireEvent.click(within(box).getByRole('button', { name: 'ابدأ' }));
+    fireEvent.change(await screen.findByLabelText('اسم المنتج'), { target: { value: 'مكتب' } });
+    fireEvent.change(screen.getByLabelText('اسم الخامة 1'), { target: { value: 'خشب' } });
+    fireEvent.change(screen.getByLabelText('الكمية 1'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'احفظ المنتج' }));
+    expect(await screen.findByText(/مسجلة بوحدة «متر»/)).toBeTruthy();
+    expect(sent('POST', '/v1/inventory/items')).toHaveLength(0);
+  });
+
+  it('removes a refused opening balance, and sends one for approval only once', async () => {
+    replies['GET /v1/manufacturing/recipes'] = ok(recipes);
+    replies['GET /v1/manufacturing/recipes/r1'] = ok({
+      lines: [{ itemId: 'm', nameAr: 'خشب', baseUnit: 'لوح', tracking: 'none' }],
+    });
+    replies['GET /v1/inventory/adjustments'] = ok([]);
+    replies['GET /v1/inventory/adjustments/options'] = ok({
+      accounts: [{ id: 'cap', code: '3101', type: 'equity', isActive: true, isPostable: true }],
+    });
+    replies['POST /v1/inventory/adjustments'] = ok({ id: 'd' }, 201);
+    replies['POST /v1/inventory/adjustments/d/post'] = { status: 409, body: { code: 'PERIOD' } };
+    replies['DELETE /v1/inventory/adjustments/d'] = { status: 204 };
+    mount(<HomePage />);
+    const box = await screen.findByRole('region', { name: /بقيت/ });
+    fireEvent.click(within(box).getByRole('button', { name: 'ابدأ' }));
+    fireEvent.change(await screen.findByLabelText('كمية خشب'), { target: { value: '100' } });
+    fireEvent.change(screen.getByLabelText('تكلفة الوحدة من خشب'), { target: { value: '90' } });
+    const save = () => screen.getByRole('button', { name: 'سجّل الرصيد' }) as HTMLButtonElement;
+    await waitFor(() => expect(save().disabled).toBe(false));
+    fireEvent.click(save());
+    await waitFor(() => expect(sent('DELETE', '/v1/inventory/adjustments/d')).toHaveLength(1));
+    replies['POST /v1/inventory/adjustments/d/post'] = ok({ status: 'pending_approval' });
+    await waitFor(() => expect(save().disabled).toBe(false));
+    fireEvent.click(save());
+    expect(await screen.findByText(/أرسلنا الرصيد للاعتماد/)).toBeTruthy();
+    expect(save().disabled).toBe(true);
+    expect(sent('POST', '/v1/inventory/adjustments')).toHaveLength(2);
+  });
 });

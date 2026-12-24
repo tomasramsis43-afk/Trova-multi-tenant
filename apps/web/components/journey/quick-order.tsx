@@ -8,7 +8,7 @@ import { api } from '../../lib/api';
 import { currencyLabel } from '../../lib/format';
 import { today } from '../../lib/ledger';
 import { MANUFACTURING_ERRORS } from '../../lib/messages/manufacturing';
-import { can } from '../../lib/nav';
+import { can, canCompany } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { isQty, latin } from '../inventory/common';
 import {
@@ -35,11 +35,12 @@ interface Stock {
  * The factory's everyday job: what to make and how many; what it takes and costs shows at once,
  * and one button takes the materials out. The order's page finishes it.
  */
-export function QuickOrder({ onClose }: { onClose: () => void }) {
+export function QuickOrder({ onClose, onMore }: { onClose: () => void; onMore?: () => void }) {
   const router = useRouter();
   const { access } = useSession();
   const currency = currencyLabel(access.company.baseCurrency);
-  const seeStock = can(access, 'inventory.stock.view');
+  // A branch's right shows that branch's stock only: it would read the others as empty.
+  const seeStock = canCompany(access, 'inventory.stock.view');
   const base = useLoad(
     async () => {
       const [options, recipes] = await Promise.all([
@@ -58,6 +59,7 @@ export function QuickOrder({ onClose }: { onClose: () => void }) {
   const [quantity, setQuantity] = useState('');
   const [picked, setWarehouse] = useState('');
   const [made, setMade] = useState<string | null>(null);
+  const [date, setDate] = useState(today());
 
   const recipes = base.data?.recipes ?? [];
   const warehouses = base.data?.options.warehouses ?? [];
@@ -68,6 +70,7 @@ export function QuickOrder({ onClose }: { onClose: () => void }) {
       chosen
         ? {
             id: chosen,
+            warehouseId,
             recipe: await api<Recipe>(`${MFG}/recipes/${chosen}`),
             stock: seeStock
               ? await api<Stock[]>(`/v1/inventory/stock?warehouseId=${warehouseId}`)
@@ -77,9 +80,12 @@ export function QuickOrder({ onClose }: { onClose: () => void }) {
     `${chosen}|${warehouseId}`,
     MANUFACTURING_ERRORS,
   );
-  const recipe = detail.data && detail.data.id === chosen ? detail.data.recipe : null;
+  const recipe =
+    detail.data && detail.data.id === chosen && detail.data.warehouseId === warehouseId
+      ? detail.data.recipe
+      : null;
   const amount = latin(quantity);
-  const ready = Boolean(recipe && isQty(amount) && compare(amount, '0') > 0);
+  const ready = Boolean(recipe && date && isQty(amount) && compare(amount, '0') > 0);
   const times = (perBatch: string) => div(mul(perBatch, amount), recipe!.outputQty, 4, 'up');
   const lines = ready
     ? recipe!.lines.map((l) => {
@@ -117,7 +123,7 @@ export function QuickOrder({ onClose }: { onClose: () => void }) {
           plannedQty: amount,
           warehouseId,
           outputWarehouseId: warehouseId,
-          plannedDate: today(),
+          plannedDate: date,
         },
       });
       setMade(order.id);
@@ -201,6 +207,12 @@ export function QuickOrder({ onClose }: { onClose: () => void }) {
             value={quantity}
             onChange={(e) => setQuantity(latin(e.target.value))}
           />
+          <Field
+            label={tr('التاريخ المخطط')}
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
           {warehouses.length > 1 ? (
             <SelectField
               label={tr('المستودع')}
@@ -265,6 +277,11 @@ export function QuickOrder({ onClose }: { onClose: () => void }) {
           ) : null}
           {short && access.modules.includes('purchases') && can(access, 'purchases.orders.view') ? (
             <Link href="/purchases/orders">{tr('اطلب الناقص')}</Link>
+          ) : null}
+          {onMore && !made ? (
+            <button type="button" className="t-linkbtn" onClick={onMore}>
+              {tr('خيارات أكثر')}
+            </button>
           ) : null}
         </div>
       )}

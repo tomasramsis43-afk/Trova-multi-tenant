@@ -8,7 +8,7 @@ import { daysBetween, eventAction, money, type CashTimeline } from '../../lib/ca
 import { currencyLabel, formatDate, formatDateTime } from '../../lib/format';
 import { today } from '../../lib/ledger';
 import { journeyOf } from '../../lib/journey';
-import { can, type Access } from '../../lib/nav';
+import { can, canCompany, type Access } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { loadDecisions, type Decision } from '../home/decisions';
 import { qty, type OrderRow, type Requirement } from '../manufacturing/data';
@@ -92,7 +92,7 @@ async function factoryTasks(access: Access): Promise<Task[]> {
   if (
     journeyOf(access.company.sector)?.kind !== 'factory' ||
     !access.modules.includes('manufacturing') ||
-    !can(access, 'manufacturing.orders.view')
+    !canCompany(access, 'manufacturing.orders.view')
   )
     return [];
   const [running, planned, needs] = await Promise.all(

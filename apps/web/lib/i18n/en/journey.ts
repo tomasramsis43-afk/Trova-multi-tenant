@@ -200,4 +200,8 @@ export const journey: Dictionary = {
   كيلو: 'kg',
   لوح: 'Sheet',
   علبة: 'Box',
+  'في رصيد افتتاحي مستني الاعتماد.': 'An opening balance is waiting for approval.',
+  '«{name}» مسجلة بوحدة «{unit}». اكتب الكمية بنفس الوحدة.':
+    '“{name}” is recorded in “{unit}”. Write the quantity in that unit.',
+  'خيارات أكثر': 'More options',
 };

@@ -332,6 +332,7 @@ const ALL = [
   'warehouse',
   'service_item',
   'cash_customer',
+  'mfg_accounts',
 ];
 
 describe('the starter', () => {
@@ -432,7 +433,14 @@ describe('the starter', () => {
     const accounts = async () => (await get(c.s, '/v1/accounting/accounts').expect(200)).body;
     const before = await accounts();
     expect((await send(c.s, 'post', '/v1/company/starter').expect(200)).body).toEqual({
-      created: ['sales_accounts', 'purchase_account', 'tax', 'service_item', 'cash_customer'],
+      created: [
+        'sales_accounts',
+        'purchase_account',
+        'tax',
+        'service_item',
+        'cash_customer',
+        'mfg_accounts',
+      ],
       missing: [],
     });
     expect(await accounts()).toEqual(before);

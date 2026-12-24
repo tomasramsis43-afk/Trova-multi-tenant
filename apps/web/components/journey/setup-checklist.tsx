@@ -101,7 +101,7 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
         : null;
     }
     if (id === 'materials') {
-      return can(access, 'inventory.stock.view') ? button(() => setAdding(id)) : null;
+      return canCompany(access, 'inventory.stock.view') ? button(() => setAdding(id)) : null;
     }
     if (id === 'till') {
       return can(access, 'pos.sales.create') ? (

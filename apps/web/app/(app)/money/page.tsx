@@ -11,7 +11,7 @@ import { api, ApiError } from '../../../lib/api';
 import { currencyLabel } from '../../../lib/format';
 import { journeyOf } from '../../../lib/journey';
 import { today } from '../../../lib/ledger';
-import { can } from '../../../lib/nav';
+import { can, canCompany } from '../../../lib/nav';
 import { useSession } from '../../../lib/session';
 import { tr } from '../../../lib/i18n';
 
@@ -335,8 +335,8 @@ export default function MoneyPage() {
         <>
           {reports ? <ItemProfit factory /> : null}
           {access.modules.includes('manufacturing') &&
-          can(access, 'manufacturing.recipes.view') &&
-          can(access, 'manufacturing.costs.view') ? (
+          canCompany(access, 'manufacturing.recipes.view') &&
+          canCompany(access, 'manufacturing.costs.view') ? (
             <UnitCosts />
           ) : null}
         </>

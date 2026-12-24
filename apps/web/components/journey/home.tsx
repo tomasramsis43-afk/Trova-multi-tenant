@@ -6,7 +6,7 @@ import { headline, money, type CashTimeline } from '../../lib/cash-timeline';
 import { currencyLabel } from '../../lib/format';
 import { journeyOf } from '../../lib/journey';
 import { today } from '../../lib/ledger';
-import { can } from '../../lib/nav';
+import { can, canCompany } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { CashList } from '../home/cash-list';
 import { Figures, type Summary } from '../home/figures';
@@ -96,8 +96,8 @@ export function JourneyHome({ reports }: { reports: boolean }) {
       {factory &&
       access.subscription.writable &&
       access.modules.includes('manufacturing') &&
-      can(access, 'manufacturing.orders.manage') &&
-      can(access, 'manufacturing.recipes.view') ? (
+      canCompany(access, 'manufacturing.orders.manage') &&
+      canCompany(access, 'manufacturing.recipes.view') ? (
         <button type="button" className="t-btn t-btn-primary" onClick={() => setProducing(true)}>
           {tr('أمر إنتاج جديد')}
         </button>

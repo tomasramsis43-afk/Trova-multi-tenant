@@ -174,13 +174,13 @@ async function load(access: Access): Promise<Setup> {
           () => null,
         )
       : null,
-    factory && can(access, 'manufacturing.recipes.view')
+    factory && canCompany(access, 'manufacturing.recipes.view')
       ? api<unknown[]>('/v1/manufacturing/recipes').then(
           (r) => r.length > 0,
           () => null,
         )
       : null,
-    factory && can(access, 'inventory.stock.view')
+    factory && canCompany(access, 'inventory.stock.view')
       ? api<{ qty: string }[]>('/v1/inventory/stock').then(
           (r) => r.some((x) => compare(x.qty, '0') > 0),
           () => null,

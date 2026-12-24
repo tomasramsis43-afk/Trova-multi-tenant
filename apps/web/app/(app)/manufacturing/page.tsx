@@ -54,6 +54,7 @@ export default function ProductionOrdersPage() {
   );
   const options = useLoad(() => api<Options>(`${MFG}/options`), '', MANUFACTURING_ERRORS);
   const [creating, setCreating] = useState(false);
+  const [full, setFull] = useState(false);
   const rows = list.data?.query === query ? list.data.rows : null;
   const costs = rows?.some((r) => r.productCost !== null) ?? false;
   const noRecipe = options.data !== null && options.data.products.length === 0;
@@ -147,11 +148,17 @@ export default function ProductionOrdersPage() {
           )}
         </section>
       )}
-      {creating && journeyOf(access.company.sector)?.kind === 'factory' && may('recipes.view') ? (
-        <QuickOrder onClose={() => setCreating(false)} />
+      {creating &&
+      !full &&
+      journeyOf(access.company.sector)?.kind === 'factory' &&
+      may('recipes.view') ? (
+        <QuickOrder onClose={() => setCreating(false)} onMore={() => setFull(true)} />
       ) : creating ? (
         <OrderDialog
-          onClose={() => setCreating(false)}
+          onClose={() => {
+            setCreating(false);
+            setFull(false);
+          }}
           onSaved={(id) => router.push(`/manufacturing/orders/${id}`)}
         />
       ) : null}
