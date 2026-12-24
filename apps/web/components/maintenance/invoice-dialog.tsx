@@ -5,6 +5,8 @@ import { api } from '../../lib/api';
 import { tr } from '../../lib/i18n';
 import { today } from '../../lib/ledger';
 import { MAINTENANCE_ERRORS } from '../../lib/messages/maintenance';
+import { can } from '../../lib/nav';
+import { saleTax, type TaxCode } from '../journey/quick-item';
 import { isExactAmount } from '../sales/amounts';
 import { latin } from '../inventory/common';
 import { DialogButtons, grid, Pending, useLoad } from '../purchases/common';
@@ -31,15 +33,28 @@ export function InvoiceDialog({
   const currency = access.company.baseCurrency;
   const refs = useLoad(
     async () => {
-      const [warehouses, items, taxes] = await Promise.all([
+      const [warehouses, items, taxes, company] = await Promise.all([
         api<Named[]>('/v1/inventory/warehouses'),
-        api<(Named & { isStocked: boolean })[]>('/v1/inventory/items?limit=200'),
-        api<Named[]>('/v1/sales/tax-codes'),
+        api<(Named & { isStocked: boolean; sku?: string })[]>('/v1/inventory/items?limit=200'),
+        api<(TaxCode & Named)[]>('/v1/sales/tax-codes'),
+        can(access, 'company.settings.view')
+          ? api<{ vatNumber: string | null }>('/v1/company').catch(() => null)
+          : null,
       ]);
+      const services = items.filter((i) => i.isActive && !i.isStocked);
+      const live = warehouses.filter((w) => w.isActive);
       return {
-        warehouses: warehouses.filter((w) => w.isActive),
-        services: items.filter((i) => i.isActive && !i.isStocked),
+        warehouses: live,
+        services,
         taxes: taxes.filter((t) => t.isActive),
+        // Picked for the person when there is no real choice; they can still change it.
+        picks: {
+          warehouse: live.length === 1 ? live[0]!.id : '',
+          service:
+            services.find((s) => s.sku === 'SVC-WORKS')?.id ??
+            (services.length === 1 ? services[0]!.id : ''),
+          tax: company ? (saleTax(taxes, Boolean(company.vatNumber)) ?? '') : '',
+        },
       };
     },
     '',
@@ -52,9 +67,12 @@ export function InvoiceDialog({
     }
   }
   const [date, setDate] = useState(today());
-  const [warehouseId, setWarehouse] = useState('');
-  const [itemId, setItem] = useState('');
-  const [taxCodeId, setTax] = useState('');
+  const [pickedWarehouse, setWarehouse] = useState<string | null>(null);
+  const [pickedItem, setItem] = useState<string | null>(null);
+  const [pickedTax, setTax] = useState<string | null>(null);
+  const warehouseId = pickedWarehouse ?? refs.data?.picks.warehouse ?? '';
+  const itemId = pickedItem ?? refs.data?.picks.service ?? '';
+  const taxCodeId = pickedTax ?? refs.data?.picks.tax ?? '';
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [labour, setLabour] = useState('');
   const { busy, failure, save } = useMntSave();

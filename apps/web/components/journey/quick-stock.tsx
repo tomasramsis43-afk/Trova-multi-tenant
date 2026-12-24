@@ -21,6 +21,62 @@ interface Material {
   tracking: string;
 }
 
+/**
+ * Books what is on hand today as an opening balance against capital. `draft` keeps the document
+ * of a try whose answer was lost, so the next one rewrites it instead of adding a second.
+ */
+export async function bookOpening(
+  lines: { itemId: string; qty: string; unitCost: string }[],
+  draft: { current: string | null },
+): Promise<'posted' | 'pending'> {
+  const [warehouses, accounts] = await Promise.all([
+    api<{ id: string; isActive?: boolean }[]>('/v1/inventory/warehouses'),
+    offsetAccountOptions(),
+  ]);
+  const warehouse = warehouses.find((w) => w.isActive !== false);
+  const equity = offsetChoices(accounts).filter((a) => a.type === 'equity');
+  const account = equity.find((a) => a.code === '3101') ?? equity[0];
+  if (!warehouse) throw new ApiError(400, 'WAREHOUSE_NOT_FOUND', {});
+  if (!account) throw new ApiError(400, 'OFFSET_ACCOUNT_INVALID', {});
+  const body = {
+    kind: 'opening',
+    warehouseId: warehouse.id,
+    date: today(),
+    offsetAccountId: account.id,
+    lines,
+  };
+  let posted: { status?: string } | null = null;
+  try {
+    if (draft.current) {
+      await api(`/v1/inventory/adjustments/${draft.current}`, { method: 'PUT', body });
+    } else {
+      draft.current = (
+        await api<{ id: string }>('/v1/inventory/adjustments', { method: 'POST', body })
+      ).id;
+    }
+    posted = await api<{ status?: string }>(`/v1/inventory/adjustments/${draft.current}/post`, {
+      method: 'POST',
+      body: {},
+    });
+  } catch (err) {
+    // Posted or waiting already: the answer of an earlier try was lost.
+    if (
+      !(err instanceof ApiError) ||
+      !['ADJUSTMENT_NOT_DRAFT', 'AWAITING_APPROVAL'].includes(err.code)
+    ) {
+      // A refused draft is taken away, so that nobody posts it later.
+      if (err instanceof ApiError && draft.current) {
+        await api(`/v1/inventory/adjustments/${draft.current}`, { method: 'DELETE' }).then(
+          () => (draft.current = null),
+          () => undefined,
+        );
+      }
+      throw err;
+    }
+  }
+  return posted?.status === 'pending_approval' ? 'pending' : 'posted';
+}
+
 /** The materials of the recipes that have nothing on hand yet. */
 async function emptyMaterials(): Promise<Material[]> {
   const [recipes, stock] = await Promise.all([
@@ -73,53 +129,8 @@ export function QuickStock({ onDone, onCancel }: { onDone: () => void; onCancel:
   function save() {
     if (!valid || busy) return;
     void run(async () => {
-      const [warehouses, accounts] = await Promise.all([
-        api<{ id: string; isActive?: boolean }[]>('/v1/inventory/warehouses'),
-        offsetAccountOptions(),
-      ]);
-      const warehouse = warehouses.find((w) => w.isActive !== false);
-      const equity = offsetChoices(accounts).filter((a) => a.type === 'equity');
-      const account = equity.find((a) => a.code === '3101') ?? equity[0];
-      if (!warehouse) throw new ApiError(400, 'WAREHOUSE_NOT_FOUND', {});
-      if (!account) throw new ApiError(400, 'OFFSET_ACCOUNT_INVALID', {});
-      const body = {
-        kind: 'opening',
-        warehouseId: warehouse.id,
-        date: today(),
-        offsetAccountId: account.id,
-        lines: filled.map((r) => ({ itemId: r.itemId, qty: r.qty, unitCost: r.cost })),
-      };
-      let posted: { status?: string } | null = null;
-      try {
-        if (draftId.current) {
-          await api(`/v1/inventory/adjustments/${draftId.current}`, { method: 'PUT', body });
-        } else {
-          draftId.current = (
-            await api<{ id: string }>('/v1/inventory/adjustments', { method: 'POST', body })
-          ).id;
-        }
-        posted = await api<{ status?: string }>(
-          `/v1/inventory/adjustments/${draftId.current}/post`,
-          { method: 'POST', body: {} },
-        );
-      } catch (err) {
-        // Posted or waiting already: the answer of an earlier try was lost.
-        if (
-          !(err instanceof ApiError) ||
-          !['ADJUSTMENT_NOT_DRAFT', 'AWAITING_APPROVAL'].includes(err.code)
-        ) {
-          // A refused draft is taken away, so that nobody posts it later.
-          if (err instanceof ApiError && draftId.current) {
-            const id = draftId.current;
-            await api(`/v1/inventory/adjustments/${id}`, { method: 'DELETE' }).then(
-              () => (draftId.current = null),
-              () => undefined,
-            );
-          }
-          throw err;
-        }
-      }
-      if (posted?.status === 'pending_approval') {
+      const lines = filled.map((r) => ({ itemId: r.itemId, qty: r.qty, unitCost: r.cost }));
+      if ((await bookOpening(lines, draftId)) === 'pending') {
         setSent(true);
         return tr('أرسلنا الرصيد للاعتماد، ويظهر بعد الموافقة.');
       }

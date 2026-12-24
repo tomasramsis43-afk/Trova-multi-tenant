@@ -25,6 +25,7 @@ import { PartsSection } from '../../../../../components/maintenance/parts';
 import { ConfirmDialog, money, Pending, useLoad } from '../../../../../components/purchases/common';
 import { Alert } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
+import { journeyOf } from '../../../../../lib/journey';
 import { can } from '../../../../../lib/nav';
 import { formatDate, formatDateTime } from '../../../../../lib/format';
 import { MAINTENANCE_ERRORS } from '../../../../../lib/messages/maintenance';
@@ -55,6 +56,20 @@ export default function MaintenanceOrderPage() {
   const done = () => {
     setAsking(null);
     order.reload();
+  };
+  const shop = journeyOf(access.company.sector)?.kind === 'service';
+  // A repair shop hands the device over as it finishes: the invoice opens straight after.
+  const finished = () => {
+    done();
+    if (
+      shop &&
+      o.customer &&
+      o.can.manage &&
+      access.modules.includes('sales') &&
+      can(access, 'sales.invoices.create')
+    ) {
+      setAsking('invoice');
+    }
   };
   const costs = (
     [
@@ -109,7 +124,9 @@ export default function MaintenanceOrderPage() {
         ) : null}
         {work && open ? button(tr('تعديل'), 'edit') : null}
         {o.can.manage && open ? button(tr('إلغاء الأمر'), 'cancel', 't-btn-danger-quiet') : null}
-        {canInvoice ? button(tr('فاتورة للعميل'), 'invoice', 't-btn-primary') : null}
+        {canInvoice
+          ? button(shop ? tr('تسليم وفاتورة') : tr('فاتورة للعميل'), 'invoice', 't-btn-primary')
+          : null}
         {o.can.manage && o.status === 'done' && !o.invoice
           ? button(tr('إعادة فتح'), 'reopen')
           : null}
@@ -125,7 +142,7 @@ export default function MaintenanceOrderPage() {
 
       <section className="t-panel">
         <dl className="t-facts t-panel-b">
-          <Fact label={tr('المعدة')}>
+          <Fact label={shop ? tr('الجهاز') : tr('المعدة')}>
             {may('equipment.view') ? (
               <Link href={`/maintenance/equipment/${o.equipment.id}`}>{o.equipment.name}</Link>
             ) : (
@@ -206,7 +223,7 @@ export default function MaintenanceOrderPage() {
         <StartDialog order={o} onClose={() => setAsking(null)} onDone={done} />
       ) : null}
       {asking === 'finish' ? (
-        <FinishDialog order={o} onClose={() => setAsking(null)} onDone={done} />
+        <FinishDialog order={o} onClose={() => setAsking(null)} onDone={finished} />
       ) : null}
       {asking === 'edit' ? (
         <EditOrderDialog order={o} onClose={() => setAsking(null)} onDone={done} />

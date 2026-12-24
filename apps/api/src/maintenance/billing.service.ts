@@ -6,7 +6,7 @@ import type { BranchScope } from '../authz/branch-scope.js';
 import { liveInvoices } from '../projects/billed.js';
 import { SalesInvoiceService, type InvoiceLineInput } from '../sales/sales-invoice.service.js';
 import { audit, type Ctx } from './common.js';
-import { lockOrder } from './orders.service.js';
+import { lockOrder, orderCosts } from './orders.service.js';
 
 export interface MaintInvoiceInput {
   date: string;
@@ -24,6 +24,71 @@ export interface MaintInvoiceInput {
 @Injectable()
 export class MaintBillingService {
   constructor(private readonly invoices: SalesInvoiceService) {}
+
+  /**
+   * Finished orders in a period, each with what was billed for it (posted invoices only, less
+   * posted credit notes, before tax) and what it cost: parts, labour and outside work.
+   */
+  async profit(tx: TenantTx, q: { from?: string; to?: string }) {
+    const orders = await tx.maintOrder.findMany({
+      where: {
+        status: 'done',
+        customerId: { not: null },
+        finishedOn: {
+          gte: q.from ? toDate(q.from) : undefined,
+          lte: q.to ? toDate(q.to) : undefined,
+        },
+      },
+      select: {
+        id: true,
+        title: true,
+        invoiceId: true,
+        labourCost: true,
+        externalCost: true,
+        issues: { select: { cost: true, returnedCost: true } },
+        equipment: { select: { name: true } },
+      },
+      orderBy: [{ finishedOn: 'desc' }, { id: 'desc' }],
+      take: 500,
+    });
+    const ids = orders.flatMap((o) => o.invoiceId ?? []);
+    const invoices = await tx.salesInvoice.findMany({
+      where: { id: { in: ids }, status: 'posted' },
+      select: { id: true, netTotal: true },
+    });
+    const notes = await tx.salesCreditNote.findMany({
+      where: { invoiceId: { in: ids }, status: 'posted' },
+      select: { invoiceId: true, netTotal: true },
+    });
+    const net = new Map(
+      invoices.map((i) => [
+        i.id,
+        notes
+          .filter((n) => n.invoiceId === i.id)
+          .reduce((sum, n) => sub(sum, n.netTotal.toFixed()), i.netTotal.toFixed()),
+      ]),
+    );
+    const rows = orders.map((o) => {
+      const revenue = o.invoiceId ? (net.get(o.invoiceId) ?? null) : null;
+      const cost = orderCosts(o).total;
+      return {
+        id: o.id,
+        title: o.title,
+        device: o.equipment.name,
+        revenue,
+        cost,
+        profit: revenue === null ? null : sub(revenue, cost),
+      };
+    });
+    const billed = rows.filter((r) => r.revenue !== null);
+    const revenue = add('0', ...billed.map((r) => r.revenue!));
+    const cost = add('0', ...billed.map((r) => r.cost));
+    return {
+      rows,
+      totals: { revenue, cost, profit: sub(revenue, cost) },
+      notBilled: rows.length - billed.length,
+    };
+  }
 
   async bill(
     tx: TenantTx,

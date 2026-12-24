@@ -10,12 +10,15 @@ import {
   type Options,
   type OrderRow,
 } from '../../../components/maintenance/data';
+import { mayReceive, QuickReceive } from '../../../components/journey/quick-receive';
 import { ReportDialog } from '../../../components/maintenance/report-dialog';
 import { Pending, useLoad } from '../../../components/purchases/common';
 import { Segments } from '../../../components/sales/common';
 import { Alert, Empty } from '../../../components/ui';
 import { api } from '../../../lib/api';
+import { journeyOf } from '../../../lib/journey';
 import { MAINTENANCE_ERRORS } from '../../../lib/messages/maintenance';
+import { useSession } from '../../../lib/session';
 import { tr } from '../../../lib/i18n';
 
 type Tab = '' | 'active' | 'done' | 'cancelled';
@@ -49,6 +52,10 @@ export default function MaintenanceOrdersPage() {
   );
   const options = useLoad(() => api<Options>(`${MNT}/options`), '', MAINTENANCE_ERRORS);
   const [reporting, setReporting] = useState(false);
+  const [receiving, setReceiving] = useState(false);
+  const { access } = useSession();
+  // A repair shop takes devices in from customers; others report their own equipment.
+  const shop = journeyOf(access.company.sector)?.kind === 'service' && mayReceive(access);
   const rows = list.data?.query === query ? list.data.rows : null;
   const noEquipment = options.data !== null && options.data.equipment.length === 0;
 
@@ -56,15 +63,26 @@ export default function MaintenanceOrdersPage() {
     <>
       <div className="t-ph">
         <h1>{tr('أوامر الصيانة')}</h1>
-        {mayReport ? (
+        {shop || mayReport ? (
           <div className="t-row t-push">
-            <button
-              type="button"
-              className="t-btn t-btn-primary"
-              onClick={() => setReporting(true)}
-            >
-              {tr('الإبلاغ عن عطل')}
-            </button>
+            {shop ? (
+              <button
+                type="button"
+                className="t-btn t-btn-primary"
+                onClick={() => setReceiving(true)}
+              >
+                {tr('استلم جهاز')}
+              </button>
+            ) : null}
+            {mayReport ? (
+              <button
+                type="button"
+                className={`t-btn ${shop ? 't-btn-secondary' : 't-btn-primary'}`}
+                onClick={() => setReporting(true)}
+              >
+                {tr('الإبلاغ عن عطل')}
+              </button>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -115,6 +133,7 @@ export default function MaintenanceOrdersPage() {
           )}
         </section>
       )}
+      {receiving ? <QuickReceive onClose={() => setReceiving(false)} /> : null}
       {reporting ? (
         <ReportDialog
           onClose={() => setReporting(false)}

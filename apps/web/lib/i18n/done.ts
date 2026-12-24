@@ -328,6 +328,8 @@ export const DONE: readonly string[] = [
   'components/journey/home.tsx',
   'components/journey/quick-dish.tsx',
   'components/journey/quick-item.tsx',
+  'components/journey/quick-part.tsx',
+  'components/journey/quick-receive.tsx',
   'components/journey/quick-tables.tsx',
   'components/journey/quick-order.tsx',
   'components/journey/quick-product.tsx',

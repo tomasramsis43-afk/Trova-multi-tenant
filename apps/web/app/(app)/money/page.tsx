@@ -309,6 +309,111 @@ function DishProfit() {
   );
 }
 
+interface JobRow {
+  id: string;
+  title: string;
+  device: string;
+  revenue: string | null;
+  cost: string;
+  profit: string | null;
+}
+
+interface Jobs {
+  rows: JobRow[];
+  totals: { revenue: string; cost: string; profit: string };
+  notBilled: number;
+}
+
+/** «مكسب كل أمر صيانة»: what was billed less the parts and costs recorded on the order. */
+function JobProfit() {
+  const { money, currency } = useMoney();
+  const [period, setPeriod] = useState<Period>('month');
+  const range = period === 'month' ? `?from=${today().slice(0, 8)}01&to=${today()}` : '';
+  const found = useLoad(
+    () =>
+      api<Jobs>(`/v1/maintenance/profit${range}`).then(
+        (p) => ({ range, p }),
+        (err: unknown) => {
+          // A server without the report yet.
+          if (err instanceof ApiError && err.status === 404) return { range, p: null };
+          throw err;
+        },
+      ),
+    range,
+  );
+  const report = found.data?.range === range ? found.data.p : undefined;
+  if (report === null) return null;
+  // Bar lengths only: these numbers are pixels, never amounts.
+  const widest = Math.max(1, ...(report?.rows ?? []).map((r) => Number(r.revenue ?? '0')));
+  return (
+    <section className="t-panel" aria-labelledby="h-jobs">
+      <div className="t-panel-b t-stack">
+        <h2 id="h-jobs">{tr('مكسب كل أمر صيانة')}</h2>
+        <p className="t-muted">{tr('بعد قطع الغيار والأجور المسجلة على الأمر')}</p>
+        <Segments<Period>
+          label={tr('الفترة')}
+          value={period}
+          onChange={setPeriod}
+          options={[
+            ['month', tr('هذا الشهر')],
+            ['all', tr('كل المدة')],
+          ]}
+        />
+        <Messages error={found.error} />
+        {report && report.rows.length ? (
+          <p>
+            <b className="t-num">{outcome(report.totals.profit, money)}</b>{' '}
+            {currencyLabel(currency)}
+          </p>
+        ) : null}
+        {report?.notBilled ? (
+          <p className="t-hint">
+            {tr('أوامر منتهية لم تُحاسَب: {n}، ولا تدخل في المجموع.', { n: report.notBilled })}
+          </p>
+        ) : null}
+      </div>
+      {!report ? (
+        found.error ? null : (
+          <Loading />
+        )
+      ) : report.rows.length === 0 ? (
+        <Empty title={tr('لا توجد أوامر منتهية في هذه الفترة')} icon="info" />
+      ) : (
+        <ul className="t-cards">
+          {report.rows.slice(0, 20).map((r) => (
+            <li key={r.id}>
+              <span className="t-row">
+                <Link href={`/maintenance/orders/${r.id}`}>
+                  {r.device}: {r.title}
+                </Link>
+                <b className="t-num">
+                  {r.profit === null ? tr('لم يُحاسَب') : outcome(r.profit, money)}
+                </b>
+              </span>
+              <small className="t-muted">
+                {r.revenue === null
+                  ? tr('صُرف {cost}', { cost: money(r.cost) })
+                  : tr('دخل {revenue}، وصُرف {cost}', {
+                      revenue: money(r.revenue),
+                      cost: money(r.cost),
+                    })}
+              </small>
+              <div
+                className={`t-profit-bar${r.profit !== null && compare(r.profit, '0') < 0 ? ' is-loss' : ''}`}
+                aria-hidden="true"
+              >
+                <i
+                  style={{ width: `${Math.max(0, (Number(r.revenue ?? '0') / widest) * 100)}%` }}
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 /** «تكلفة القطعة»: what each recipe costs today, before anything is sold. */
 function UnitCosts() {
   const { money, currency } = useMoney();
@@ -438,6 +543,13 @@ export default function MoneyPage() {
         </>
       ) : journeyOf(access.company.sector)?.kind === 'restaurant' ? (
         <>{reports ? <DishProfit /> : null}</>
+      ) : journeyOf(access.company.sector)?.kind === 'service' ? (
+        access.modules.includes('maintenance') &&
+        access.modules.includes('sales') &&
+        canCompany(access, 'maintenance.costs.view') &&
+        canCompany(access, 'sales.invoices.view') ? (
+          <JobProfit />
+        ) : null
       ) : journeyOf(access.company.sector)?.kind === 'retail' ? (
         reports ? (
           <ItemProfit />

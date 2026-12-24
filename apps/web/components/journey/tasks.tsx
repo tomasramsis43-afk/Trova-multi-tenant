@@ -14,6 +14,7 @@ import { loadDecisions, type Decision } from '../home/decisions';
 import { minutesSince, R, type OrderRow as RestaurantOrder } from '../restaurant/data';
 import { orderTitleText } from '../../lib/pos/orders';
 import { qty, type OrderRow, type Requirement } from '../manufacturing/data';
+import type { OrderRow as MaintRow } from '../maintenance/data';
 import type { ProjectRow } from '../projects/data';
 import { ReminderDialog, type Reminder } from '../sales/reminder-dialog';
 import { Loading } from '../ui';
@@ -82,7 +83,7 @@ async function restaurantTasks(access: Access): Promise<Task[]> {
 /** A shop's day, and a restaurant's: what is running out, and a drawer left open. */
 async function retailTasks(access: Access): Promise<Task[]> {
   const kind = journeyOf(access.company.sector)?.kind;
-  if (kind !== 'retail' && kind !== 'restaurant') return [];
+  if (kind !== 'retail' && kind !== 'restaurant' && kind !== 'service') return [];
   const [low, shifts] = await Promise.all([
     access.modules.includes('inventory') && can(access, 'inventory.stock.view')
       ? api<{ sku: string; name?: string }[]>('/v1/inventory/reports/low-stock').catch(() => [])
@@ -121,6 +122,40 @@ async function retailTasks(access: Access): Promise<Task[]> {
     });
   }
   return out;
+}
+
+/** A repair shop's day: devices to hand over and charge, then the work still open. */
+async function serviceTasks(access: Access): Promise<Task[]> {
+  if (
+    journeyOf(access.company.sector)?.kind !== 'service' ||
+    !access.modules.includes('maintenance')
+  )
+    return [];
+  const mayBill =
+    access.modules.includes('sales') &&
+    canCompany(access, 'maintenance.orders.manage') &&
+    can(access, 'sales.invoices.create');
+  const [finished, open] = await Promise.all([
+    mayBill
+      ? api<MaintRow[]>('/v1/maintenance/orders?status=done&unbilled=true').catch(() => [])
+      : [],
+    api<MaintRow[]>('/v1/maintenance/orders?status=active').catch(() => []),
+  ]);
+  const task = (o: MaintRow, note: string, action: string): Task => ({
+    key: `mnt-${o.id}`,
+    title: `${o.equipment.name}: ${o.title}`,
+    note,
+    href: `/maintenance/orders/${o.id}`,
+    action,
+  });
+  return [
+    ...finished.map((o) => task(o, tr('جاهز للتسليم'), tr('سلّمه وحاسب'))),
+    ...open.map((o) =>
+      o.status === 'in_progress'
+        ? task(o, o.overdue ? tr('متأخر') : tr('تحت الإصلاح'), tr('أنهِه'))
+        : task(o, o.overdue ? tr('متأخر') : tr('في الانتظار'), tr('ابدأه')),
+    ),
+  ];
 }
 
 /** A factory's day: orders not finished, and materials the planned ones are short of. */
@@ -184,9 +219,16 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
       retailTasks(access).catch(() => [] as Task[]),
       factoryTasks(access).catch(() => [] as Task[]),
       restaurantTasks(access).catch(() => [] as Task[]),
+      serviceTasks(access).catch(() => [] as Task[]),
     ]).then(
-      ([projects, d, shop, factory, tables]) =>
-        !stop && setFound({ projects, decisions: d.items, tables, work: [...shop, ...factory] }),
+      ([projects, d, shop, factory, tables, repairs]) =>
+        !stop &&
+        setFound({
+          projects,
+          decisions: d.items,
+          tables,
+          work: [...repairs, ...shop, ...factory],
+        }),
     );
     return () => {
       stop = true;
