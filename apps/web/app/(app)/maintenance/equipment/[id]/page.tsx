@@ -75,6 +75,7 @@ export default function OneEquipmentPage() {
     [tr('الرقم التسلسلي'), e.serialNo],
     [tr('تاريخ الشراء'), formatDate(e.purchasedOn) || null],
     [tr('الضمان حتى'), formatDate(e.warrantyUntil) || null],
+    [tr('العميل'), e.customer?.nameAr ?? null],
     [tr('الأصل الثابت'), e.asset ? `${e.asset.code} ${e.asset.name}` : null],
     [tr('ملاحظات'), e.notes],
   ];

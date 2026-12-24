@@ -1,7 +1,10 @@
 'use client';
 
+import { useState } from 'react';
 import { Denied, usePanel } from '../../../components/platform/common';
 import { Alert, Empty, Loading } from '../../../components/ui';
+import { api } from '../../../lib/api';
+import { messageFor } from '../../../lib/errors';
 import { formatDateTime } from '../../../lib/format';
 
 interface Queue {
@@ -12,8 +15,27 @@ interface Queue {
   oldestLate: string | null;
 }
 
+interface DeadJob {
+  id: string;
+  queue: string;
+  companyName: string | null;
+  attempts: number;
+  failedAt: string;
+}
+
 export default function PlatformHealthPage() {
   const health = usePanel<Queue[]>('/v1/platform/health');
+  const dead = usePanel<DeadJob[]>('/v1/platform/jobs/dead');
+  const [failed, setFailed] = useState<string | null>(null);
+  async function retry(id: string) {
+    setFailed(null);
+    try {
+      await api(`/v1/platform/jobs/${id}/retry`, { method: 'POST' });
+    } catch (err) {
+      setFailed(messageFor(err));
+    }
+    await Promise.all([health.reload(), dead.reload()]);
+  }
   if (health.denied) return <Denied />;
   const rows = health.data;
   const trouble = rows?.some((r) => r.dead > 0 || r.late > 0);
@@ -75,6 +97,33 @@ export default function PlatformHealthPage() {
           </div>
         )}
       </section>
+      {failed ? <Alert tone="bad" title={failed} /> : null}
+      {dead.data?.length ? (
+        <section className="t-panel" aria-label="مهام فشلت">
+          <div className="t-panel-h">
+            <b>مهام فشلت</b>
+          </div>
+          <ul className="t-list">
+            {dead.data.map((j) => (
+              <li key={j.id} className="t-list-row">
+                <div style={{ flex: 1 }}>
+                  <bdi>{j.queue}</bdi> · {j.companyName ?? 'المنصة'}
+                  <span className="t-sub">
+                    {j.attempts} محاولات · {formatDateTime(j.failedAt)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="t-btn t-btn-secondary t-btn-sm"
+                  onClick={() => void retry(j.id)}
+                >
+                  إعادة المحاولة
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </main>
   );
 }

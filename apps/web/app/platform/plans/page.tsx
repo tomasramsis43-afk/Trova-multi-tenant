@@ -3,14 +3,16 @@
 import { useState } from 'react';
 import { Denied, usePanel } from '../../../components/platform/common';
 import { PlanDialog } from '../../../components/platform/plan-dialog';
-import { Alert, Empty, Loading } from '../../../components/ui';
-import { currencyLabel, formatAmount } from '../../../lib/format';
+import { Alert, Dialog, Empty, Loading } from '../../../components/ui';
+import { currencyLabel, formatAmount, formatDateTime } from '../../../lib/format';
 import { BILLING_INTERVAL, MODULE_NAME } from '../../../lib/labels';
 import { COUNTRY, type PlatformPlan } from '../../../lib/platform';
 
 export default function PlansPage() {
   const { data: plans, error, denied, reload } = usePanel<PlatformPlan[]>('/v1/platform/plans');
   const [dialog, setDialog] = useState<{ plan: PlatformPlan | null } | null>(null);
+
+  const [history, setHistory] = useState<PlatformPlan | null>(null);
 
   if (denied) return <Denied />;
   return (
@@ -95,6 +97,14 @@ export default function PlansPage() {
                       >
                         تعديل
                       </button>
+                      <button
+                        type="button"
+                        className="t-btn t-btn-ghost t-btn-sm"
+                        aria-label={`سجل أسعار ${p.nameAr}`}
+                        onClick={() => setHistory(p)}
+                      >
+                        سجل الأسعار
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -103,6 +113,7 @@ export default function PlansPage() {
           </div>
         )}
       </section>
+      {history ? <PriceHistory plan={history} onClose={() => setHistory(null)} /> : null}
       {dialog ? (
         <PlanDialog
           plan={dialog.plan}
@@ -114,5 +125,55 @@ export default function PlansPage() {
         />
       ) : null}
     </main>
+  );
+}
+
+function PriceHistory({ plan, onClose }: { plan: PlatformPlan; onClose: () => void }) {
+  const { data, error } = usePanel<
+    {
+      id: string;
+      basePrice: string;
+      perUserPrice: string;
+      includedUsers: number;
+      currency: string;
+      at: string;
+      actorEmail: string | null;
+    }[]
+  >(`/v1/platform/plans/${plan.id}/prices`);
+  return (
+    <Dialog
+      title={`سجل أسعار ${plan.nameAr}`}
+      onClose={onClose}
+      footer={
+        <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
+          إغلاق
+        </button>
+      }
+    >
+      {error ? <Alert tone="bad" title={error} /> : null}
+      {!data ? (
+        error ? null : (
+          <Loading />
+        )
+      ) : data.length === 0 ? (
+        <Empty title="لا تغييرات مسجلة" icon="info" />
+      ) : (
+        <ul className="t-list">
+          {data.map((r) => (
+            <li key={r.id} className="t-list-row">
+              <div style={{ flex: 1 }}>
+                <span className="t-num">
+                  {formatAmount(r.basePrice)} + {formatAmount(r.perUserPrice)}{' '}
+                  {currencyLabel(r.currency)}
+                </span>
+                <span className="t-sub">
+                  {r.includedUsers} ضمن السعر · {formatDateTime(r.at)} · <bdi>{r.actorEmail}</bdi>
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Dialog>
   );
 }

@@ -34,4 +34,5 @@ export const support: Dictionary = {
   'بانتظار الدعم': 'Awaiting support',
   'تم الرد': 'Replied',
   مغلقة: 'Closed',
+  'قالب رد': 'Reply template',
 };

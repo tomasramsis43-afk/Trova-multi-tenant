@@ -9,7 +9,7 @@ import {
 import { captureException } from '@sentry/nestjs';
 import type { TenantTx } from '@trova/db';
 import { compare, currencyDecimals, div, mul, roundToCurrency, sub } from '@trova/money';
-import { effectiveStatus, isWritable } from '../billing/subscription-status.js';
+import { deletionDueAt, effectiveStatus, isWritable } from '../billing/subscription-status.js';
 import { ENV, type Env } from '../config/env.js';
 import { stockAndLedger } from '../inventory/stock-ledger.js';
 import { INVOICE_IS_OPEN } from '../sales/invoice-overview.js';
@@ -21,6 +21,7 @@ export const REMINDER_QUEUE = 'reminders.daily';
 const SWEEP_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TRIAL_WARNING_DAYS = 3;
+const DELETION_WARNING_DAYS = [1, 7, 14, 30];
 
 /**
  * Daily notices: low stock and overdue invoices at most once a week, the end of a trial once,
@@ -80,7 +81,11 @@ export class RemindersService implements OnModuleInit, OnApplicationBootstrap, O
         },
       });
       // The stored status lags behind: an ended trial or a lapsed period hears nothing more.
-      if (!sub || !isWritable(effectiveStatus(sub))) return;
+      if (!sub) return;
+      if (!isWritable(effectiveStatus(sub, now))) {
+        await this.deletionWarning(tx, tenantId, now, deletionDueAt(sub, now));
+        return;
+      }
       const on = async (moduleKey: string) =>
         (await tx.tenantModule.count({ where: { moduleKey } })) > 0;
       if (await on('inventory')) {
@@ -172,6 +177,37 @@ export class RemindersService implements OnModuleInit, OnApplicationBootstrap, O
       titleEn: 'Your trial ends in a few days',
       bodyAr: 'اشترك من صفحة الاشتراك لتستمر في الإضافة والتعديل.',
       bodyEn: 'Subscribe to keep adding and changing records.',
+      link: '/settings/subscription',
+      email: true,
+    });
+  }
+
+  /**
+   * Before a stopped company's data falls due (docs/SUBSCRIPTIONS.md): once at 30, 14, 7 and 1
+   * days. It only tells the owners; nothing here deletes anything.
+   */
+  private async deletionWarning(
+    tx: TenantTx,
+    tenantId: string,
+    now: Date,
+    due: Date | null,
+  ): Promise<void> {
+    if (!due) return;
+    const left = Math.ceil((due.getTime() - now.getTime()) / DAY_MS);
+    const step = DELETION_WARNING_DAYS.find((d) => left <= d);
+    if (left <= 0 || step === undefined) return;
+    const day = due.toISOString().slice(0, 10);
+    // The mark names the date and the step, so a later stop is warned about afresh.
+    const kind = `deletion:${day}:${step}`;
+    const key = { tenantId_kind: { tenantId, kind } };
+    if (await tx.reminderMark.findUnique({ where: key, select: { kind: true } })) return;
+    await tx.reminderMark.create({ data: { tenantId, kind, sentAt: now } });
+    await this.notifier.notify(tx, tenantId, await this.notifier.owners(tx, tenantId), {
+      kind: 'subscription.deletion_warning',
+      titleAr: `بيانات الشركة تستحق الحذف خلال ${left} يوم`,
+      titleEn: `Company data is due for deletion in ${left} days`,
+      bodyAr: `تاريخ الاستحقاق ${day}. أعد تفعيل الاشتراك أو صدّر بياناتك قبله.`,
+      bodyEn: `Due on ${day}. Reactivate the subscription or export your data before then.`,
       link: '/settings/subscription',
       email: true,
     });

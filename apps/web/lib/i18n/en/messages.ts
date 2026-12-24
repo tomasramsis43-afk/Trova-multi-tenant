@@ -1011,4 +1011,13 @@ export const messages: Dictionary = {
   'الطلب أقل من الحد الأدنى.': 'The order is below the minimum.',
   'المدينة والعنوان مطلوبان للتوصيل.': 'City and address are required for delivery.',
   'طريقة الدفع غير متاحة.': 'The payment method is not available.',
+  'ضريبة الاستقطاع غير مفعّلة.': 'Withholding tax is not switched on.',
+  'حدد حساب ضريبة الاستقطاع أولًا.': 'Set the withholding tax account first.',
+  'نسبة الاستقطاع غير موجودة أو موقوفة.': 'The withholding rate does not exist or is disabled.',
+  'الاستقطاع غير متاح مع الشيك أو العملة الأجنبية.':
+    'Withholding is not available with a cheque or a foreign currency.',
+  'مع الاستقطاع يجب توزيع المبلغ والمستقطع كاملًا على الفواتير.':
+    'With withholding, the cash and the withheld amount must be fully allocated to invoices.',
+  'وعاء الاستقطاع أكبر من صافي الفواتير الموزعة قبل الضريبة.':
+    'The withholding base exceeds the pre-tax net of the allocated invoices.',
 };

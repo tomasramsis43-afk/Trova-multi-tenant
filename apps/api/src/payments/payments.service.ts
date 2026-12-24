@@ -36,6 +36,7 @@ export interface CheckoutPlan {
   billingInterval: string;
   basePrice: string;
   perUserPrice: string;
+  discountPercent: string;
   includedUsers: number;
   minSeats: number;
   maxSeats: number;
@@ -117,6 +118,7 @@ export class PaymentsService {
         status: true,
         planId: true,
         userLimit: true,
+        discountPercent: true,
         trialEndsAt: true,
         currentPeriodEnd: true,
         suspendedAt: true,
@@ -159,7 +161,7 @@ export class PaymentsService {
       let minSeats = Math.max(p.includedUsers, activeUsers);
       let maxSeats = p.maxUsers ?? MAX_SEATS;
       if (running && sub.userLimit !== null) minSeats = maxSeats = sub.userLimit;
-      if (minSeats > maxSeats || priceCents(p, minSeats) <= 0) return [];
+      if (minSeats > maxSeats || priceCents(p, minSeats, sub.discountPercent) <= 0) return [];
       return [
         {
           id: p.id,
@@ -171,6 +173,7 @@ export class PaymentsService {
           includedUsers: p.includedUsers,
           minSeats,
           maxSeats,
+          discountPercent: sub.discountPercent.toFixed(),
         },
       ];
     });
@@ -212,7 +215,7 @@ export class PaymentsService {
           throw new BadRequestException({ code: 'SEATS_INVALID' });
         }
         const plan = await tx.plan.findUniqueOrThrow({ where: { id: planId } });
-        const cents = priceCents(plan, seats);
+        const cents = priceCents(plan, seats, s.sub.discountPercent);
         const order = await tx.paymentOrder.create({
           data: {
             tenantId: ctx.tenantId,

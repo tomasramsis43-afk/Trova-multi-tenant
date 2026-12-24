@@ -16,6 +16,7 @@ import { Alert, Dialog, Field, Loading, SelectField } from '../ui';
 
 const EFFECT: Record<SubAction, string> = {
   activate: 'تُفتح الشركة للعمل بوحدات الباقة وحد مستخدميها حتى آخر يوم في الفترة، ثم مهلة 7 أيام.',
+  discount: 'نسبة تُخصم من سعر الاشتراك المدفوع إلكترونيًا من الآن. صفر يلغي الخصم.',
   extend_trial: 'تُضاف الأيام إلى نهاية التجربة، أو تبدأ من الآن إذا كانت منتهية.',
   suspend: 'تصبح الشركة للعرض والتصدير فقط من الآن، ويبدأ عدّ 90 يومًا قبل موعد حذف البيانات.',
   cancel: 'يُلغى الاشتراك وتصبح الشركة للعرض والتصدير فقط، ويبدأ عدّ 90 يومًا قبل موعد حذف البيانات.',
@@ -37,6 +38,7 @@ export function SubscriptionDialog({
   const [periodEnd, setPeriodEnd] = useState('');
   const [paymentRef, setPaymentRef] = useState('');
   const [days, setDays] = useState('14');
+  const [percent, setPercent] = useState(company.subscription?.discountPercent ?? '0');
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -95,6 +97,7 @@ export function SubscriptionDialog({
             ? { planId, periodEnd: `${periodEnd}T23:59:59.000Z`, paymentRef: paymentRef.trim() }
             : {}),
           ...(action === 'extend_trial' ? { days: Number(days) } : {}),
+          ...(action === 'discount' ? { percent } : {}),
         },
       });
       onDone();
@@ -183,6 +186,18 @@ export function SubscriptionDialog({
               maxLength={200}
             />
           </>
+        ) : null}
+        {action === 'discount' ? (
+          <Field
+            label="نسبة الخصم %"
+            type="number"
+            min={0}
+            max={100}
+            step="0.01"
+            value={percent}
+            onChange={(e) => setPercent(e.target.value)}
+            required
+          />
         ) : null}
         {action === 'extend_trial' ? (
           <Field

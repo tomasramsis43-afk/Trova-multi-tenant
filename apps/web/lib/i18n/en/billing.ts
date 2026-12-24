@@ -87,4 +87,5 @@ export const billing: Dictionary = {
     'This receipt is retention held and cannot be reversed here.',
   'هذه الساعات مفوترة. احذف مسودة الفاتورة أو أصدر إشعارًا دائنًا بكاملها أولًا.':
     'These hours are billed. Delete the draft invoice or credit it in full first.',
+  '(بعد خصم خاص {percent}%)': '(after a special {percent}% discount)',
 };

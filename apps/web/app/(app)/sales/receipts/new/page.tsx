@@ -5,6 +5,11 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState, type FormEvent } from 'react';
 import {
+  WithholdingFields,
+  withheldOf,
+  type WithholdingValue,
+} from '../../../../../components/accounting/withholding-field';
+import {
   ChequeFields,
   chequeReady,
   type ChequeValue,
@@ -60,6 +65,7 @@ function Editor() {
     return isExactAmount(asked, currency) ? asked : '';
   });
   const [reference, setReference] = useState('');
+  const [withholding, setWithholding] = useState<WithholdingValue | null>(null);
   const [memo, setMemo] = useState('');
   const [values, setValues] = useState<Allocated>({});
   /** Null until picked: the company's currency, unless only foreign invoices are open. */
@@ -87,11 +93,12 @@ function Editor() {
   }, []);
 
   const refs = useLoad(async () => {
-    const { branches, accounts } = await receiptOptions();
+    const { branches, accounts, withholdingRates = [] } = await receiptOptions();
     const active = branches.filter((b) => b.isActive);
     if (active.length === 1) setBranchId(active[0]!.id);
     return {
       branches: active,
+      withholdingRates,
       accounts: accounts.filter(
         (a) =>
           a.type === 'asset' &&
@@ -129,11 +136,14 @@ function Editor() {
       : all.filter((i) => !i.currency));
 
   const amountOk = isExactAmount(amount, currency);
+  const tax = withheldOf(refs.data?.withholdingRates ?? [], withholding, amount, currency);
+  // What the invoices are settled by: the cash and what was held from it.
+  const gross = amountOk ? tax.gross : '0';
   const check = checkAllocations(
     invoices ?? [],
     values,
     foreign || currency,
-    foreign ? add('0', ...(invoices ?? []).map((i) => i.open)) : amountOk ? amount : '0',
+    foreign ? add('0', ...(invoices ?? []).map((i) => i.open)) : gross,
     date,
   );
   const typed = foreign && check.valid && compare(check.sum, '0') > 0;
@@ -154,7 +164,8 @@ function Editor() {
     (cheque ? chequeReady(cheque) && !foreign : Boolean(accountId)) &&
     amountOk &&
     check.valid &&
-    (!foreign || typed);
+    (!foreign || typed) &&
+    (!withholding || (!foreign && !cheque && tax.ok && compare(check.sum, gross) === 0));
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -174,6 +185,7 @@ function Editor() {
           ...(cheque ? { cheque } : { accountId }),
           date,
           amount,
+          ...(withholding ? { withholding } : {}),
           ...(foreign ? { currency: foreign, fxAmount: check.sum } : {}),
           ...(reference.trim() ? { reference: reference.trim() } : {}),
           ...(memo.trim() ? { memo: memo.trim() } : {}),
@@ -294,6 +306,12 @@ function Editor() {
             error={amount && !amountOk ? tr('مبلغ غير صحيح') : null}
             onChange={(e) => setAmount(latin(e.target.value))}
           />
+          <WithholdingFields
+            rates={refs.data.withholdingRates}
+            value={withholding}
+            onChange={setWithholding}
+            withheld={tax.withheld}
+          />
           <Field
             label={tr('المرجع')}
             maxLength={100}
@@ -357,14 +375,14 @@ function Editor() {
                 type="button"
                 className="t-btn t-btn-ghost t-btn-sm"
                 disabled={!amountOk}
-                onClick={() => setValues(spread(invoices, amount))}
+                onClick={() => setValues(spread(invoices, gross))}
               >
                 {tr('توزيع على الأقدم')}
               </button>
               <span className={`t-push t-num ${check.valid ? '' : 't-error'}`}>
                 {tr('الموزع')} {money(check.sum)}
                 {amountOk
-                  ? tr(' · غير الموزع {amount}', { amount: money(sub(amount, check.sum)) })
+                  ? tr(' · غير الموزع {amount}', { amount: money(sub(gross, check.sum)) })
                   : ''}
               </span>
             </div>

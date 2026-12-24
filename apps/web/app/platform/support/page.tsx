@@ -5,6 +5,8 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Denied, isDenied } from '../../../components/platform/common';
+import { MoreRows, useMore } from '../../../components/paged';
+import { Templates, type Template } from '../../../components/platform/templates';
 import { Thread } from '../../../components/support/thread';
 import { Alert, Empty, Loading } from '../../../components/ui';
 import { api } from '../../../lib/api';
@@ -14,6 +16,7 @@ import { CATEGORIES, STATUS, type Ticket, type TicketDetail } from '../../../lib
 
 type Row = Ticket & { companyId?: string; companyName: string; authorEmail: string };
 const BASE = '/v1/platform/support/tickets';
+const SIZE = 50;
 
 export default function SupportDeskPage() {
   const [status, setStatus] = useState<string>('open');
@@ -27,14 +30,25 @@ export default function SupportDeskPage() {
     else setError(messageFor(err));
   }, []);
 
+  const page = useCallback(
+    (offset: number) => {
+      const q = new URLSearchParams(status ? { status } : {});
+      if (offset) q.set('offset', String(offset));
+      return api<Row[]>(q.size ? `${BASE}?${q}` : BASE);
+    },
+    [status],
+  );
+  const list = useMore(rows, page, SIZE);
+  const [templates, setTemplates] = useState<Template[]>([]);
+
   const load = useCallback(async () => {
     try {
-      setRows(await api<Row[]>(`${BASE}${status ? `?status=${status}` : ''}`));
+      setRows(await page(0));
       setError(null);
     } catch (err) {
       fail(err);
     }
-  }, [status, fail]);
+  }, [page, fail]);
 
   useEffect(() => {
     void load();
@@ -97,7 +111,7 @@ export default function SupportDeskPage() {
       <section className="t-panel">
         {!rows ? (
           <Loading />
-        ) : rows.length === 0 ? (
+        ) : list.rows!.length === 0 ? (
           <Empty title="لا توجد تذاكر هنا" />
         ) : (
           <div className="t-tablewrap">
@@ -112,7 +126,7 @@ export default function SupportDeskPage() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((t) => (
+                {list.rows!.map((t) => (
                   <tr key={t.id}>
                     <td>
                       <button
@@ -146,13 +160,22 @@ export default function SupportDeskPage() {
             </table>
           </div>
         )}
+        <MoreRows list={list} />
       </section>
       {ticket ? (
         <>
           <h2>{ticket.subject}</h2>
-          <Thread key={ticket.id} ticket={ticket} mine="support" onReply={reply} onClose={close} />
+          <Thread
+            key={ticket.id}
+            ticket={ticket}
+            mine="support"
+            templates={templates}
+            onReply={reply}
+            onClose={close}
+          />
         </>
       ) : null}
+      <Templates list={templates} onChange={setTemplates} />
     </main>
   );
 }

@@ -287,6 +287,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['شيك', 'رد', 'cheque', 'refund'],
   },
   {
+    id: 'withholding',
+    title: 'ضريبة الخصم والاستقطاع',
+    href: '/accounting/withholding',
+    group: 'accounting',
+    anyOf: ['accounting.accounts.view'],
+    module: 'accounting',
+    keywords: ['استقطاع', 'خصم', 'withholding'],
+  },
+  {
     id: 'sales-settings',
     title: 'إعدادات المبيعات والضرائب',
     href: '/sales/settings',

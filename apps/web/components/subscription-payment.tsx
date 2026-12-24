@@ -13,7 +13,10 @@ import { tr } from '../lib/i18n';
 const price = (p: CheckoutPlan, seats: number): string => {
   const cents = (v: string) => Math.round(Number(v) * 100);
   const extra = Math.max(0, seats - p.includedUsers);
-  return formatAmount(((cents(p.basePrice) + cents(p.perUserPrice) * extra) / 100).toFixed(2));
+  const full = cents(p.basePrice) + cents(p.perUserPrice) * extra;
+  // The special discount, rounded as the server rounds it.
+  const due = Math.round((full * (10_000 - cents(p.discountPercent ?? '0'))) / 10_000);
+  return formatAmount((due / 100).toFixed(2));
 };
 
 /** Card payment on Paymob's page. Shows nothing until payment is set up for the company. */
@@ -152,6 +155,9 @@ export function SubscriptionPayment({ onPaid }: { onPaid: () => void }) {
                 <p className="t-num">
                   {tr('المبلغ:')}{' '}
                   {valid ? `${price(plan, count)} ${plan.currency}` : tr('غير محدد')}
+                  {Number(plan.discountPercent)
+                    ? ` ${tr('(بعد خصم خاص {percent}%)', { percent: plan.discountPercent! })}`
+                    : ''}
                 </p>
                 <SubmitButton busy={busy}>{tr('ادفع الآن')}</SubmitButton>
                 <span className="t-hint">

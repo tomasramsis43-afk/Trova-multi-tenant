@@ -20,6 +20,12 @@ export default function CompanyPage() {
     denied,
     reload,
   } = usePanel<CompanyDetail>(`/v1/platform/companies/${id}`);
+  const usage = usePanel<{
+    salesInvoices: number;
+    purchaseInvoices: number;
+    journalEntries: number;
+    storageBytes: number;
+  }>(`/v1/platform/companies/${id}/usage`);
   const [action, setAction] = useState<SubAction | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
 
@@ -38,6 +44,17 @@ export default function CompanyPage() {
     ['النشاط', industryOf(c.sector)?.name ?? c.sector],
     ['تاريخ التسجيل', formatDate(c.createdAt)],
     ['بريد المالك', c.ownerEmails.join('، ')],
+    [
+      'المستندات',
+      usage.data
+        ? `مبيعات ${usage.data.salesInvoices}، مشتريات ${usage.data.purchaseInvoices}، قيود ${usage.data.journalEntries}`
+        : null,
+    ],
+    [
+      'تخزين الملفات',
+      usage.data ? `${(usage.data.storageBytes / 1024 / 1024).toFixed(1)} ميجا` : null,
+    ],
+    ['خصم خاص', sub && Number(sub.discountPercent) ? `${sub.discountPercent}%` : 'لا يوجد'],
     ['الوحدات', c.modules.map((m) => MODULE_NAME[m] ?? m).join('، ')],
   ];
   return (
@@ -48,6 +65,18 @@ export default function CompanyPage() {
           <h1>{c.legalName}</h1>
         </div>
         <div className="t-actions">
+          {sub ? (
+            <button
+              type="button"
+              className="t-btn t-btn-secondary"
+              onClick={() => {
+                setSaved(null);
+                setAction('discount');
+              }}
+            >
+              {SUBSCRIPTION_ACTION.discount}
+            </button>
+          ) : null}
           {actionsFor(sub).map((a) => (
             <button
               key={a}

@@ -51,7 +51,7 @@ export async function advances(tx: TenantTx, party: Party, partyId: string) {
   const c = party === 'customer';
   const rows = await tx.$queryRaw<{ id: string; amount: string; left: string; pending: boolean }[]>`
     SELECT d.id, d.amount::text AS amount,
-           (d.amount
+           (d.amount + d.withheld
              - coalesce((SELECT sum(a.amount) FROM ${Prisma.raw(c ? 'sales_receipt_allocations' : 'supplier_payment_allocations')} a
                           WHERE a.${Prisma.raw(c ? 'receipt_id' : 'payment_id')} = d.id), 0)
              - coalesce((SELECT sum(s.amount) FROM party_refund_sources s

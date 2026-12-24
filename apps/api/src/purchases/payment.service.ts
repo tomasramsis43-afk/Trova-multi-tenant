@@ -23,6 +23,12 @@ import {
 } from '../accounting/cheques.js';
 import { refundedFrom } from '../accounting/refunds.js';
 import {
+  refuseBaseBeyondNet,
+  sameWithholding,
+  withholdingOf,
+  type WithholdingInput,
+} from '../accounting/withholding.js';
+import {
   branchWhere,
   COMPANY_SCOPE,
   inBranchScope,
@@ -52,6 +58,8 @@ export interface PaymentInput {
   memo?: string;
   /** Set: money by a post-dated cheque, which goes to the cheques account, not to `accountId`. */
   cheque?: ChequeInput;
+  /** Tax held back: it settles the invoices beside the cash in `amount`. */
+  withholding?: WithholdingInput;
   /** `amount` on a base payment, `fxAmount` on a foreign one. */
   allocations: { invoiceId: string; amount?: string; fxAmount?: string }[];
 }
@@ -91,7 +99,12 @@ interface Settled {
 
 /** Whether a repeated request asks for the same money as the one already kept. */
 function sameMoney(
-  kept: { amount: string; currency?: string | null; fxAmount?: string | null },
+  kept: {
+    amount: string;
+    currency?: string | null;
+    fxAmount?: string | null;
+    withholding?: WithholdingInput;
+  },
   input: PaymentInput,
 ): boolean {
   return (
@@ -99,9 +112,12 @@ function sameMoney(
     (kept.currency ?? null) === (input.currency ?? null) &&
     (kept.fxAmount && input.fxAmount
       ? compare(kept.fxAmount, input.fxAmount) === 0
-      : !kept.fxAmount && !input.fxAmount)
+      : !kept.fxAmount && !input.fxAmount) &&
+    sameWithholding(kept.withholding, input.withholding)
   );
 }
+
+type Wht = Awaited<ReturnType<typeof withholdingOf>>;
 
 /** Money paid to suppliers, set against their invoices. */
 @Injectable()
@@ -161,6 +177,8 @@ export class PaymentService implements OnModuleInit {
         currency: true,
         fxAmount: true,
         branchId: true,
+        withholdingRateId: true,
+        withholdingBase: true,
       },
     });
     if (earlier) {
@@ -168,6 +186,9 @@ export class PaymentService implements OnModuleInit {
         amount: earlier.amount.toFixed(),
         currency: earlier.currency,
         fxAmount: earlier.fxAmount?.toFixed(),
+        withholding: earlier.withholdingRateId
+          ? { rateId: earlier.withholdingRateId, base: earlier.withholdingBase!.toFixed() }
+          : undefined,
       };
       // A payment of a branch outside the scope is not handed back.
       if (
@@ -184,10 +205,10 @@ export class PaymentService implements OnModuleInit {
       select: { id: true, supplierId: true, amount: true, status: true, payload: true },
     });
     if (waiting) {
-      const { currency, fxAmount, branchId } = waiting.payload as unknown as Held;
+      const { currency, fxAmount, branchId, withholding } = waiting.payload as unknown as Held;
       if (
         waiting.supplierId !== input.supplierId ||
-        !sameMoney({ amount: waiting.amount.toFixed(), currency, fxAmount }, input) ||
+        !sameMoney({ amount: waiting.amount.toFixed(), currency, fxAmount, withholding }, input) ||
         waiting.status === 'posted' ||
         !inBranchScope(scope, branchId)
       ) {
@@ -220,7 +241,7 @@ export class PaymentService implements OnModuleInit {
       facts: {
         amount: input.currency
           ? largest(input.amount, add('0', ...checked.settled.map((s) => s.amount)))
-          : input.amount,
+          : add(input.amount, checked.wht?.amount ?? '0'),
         currency: baseCurrency,
         branchId: input.branchId,
       },
@@ -254,7 +275,7 @@ export class PaymentService implements OnModuleInit {
     ctx: StockCtx,
     scope: BranchScope,
     input: PaymentInput,
-  ): Promise<{ branchCode: string; settled: Settled[] }> {
+  ): Promise<{ branchCode: string; settled: Settled[]; wht: Wht | null }> {
     await tx.$executeRaw`SELECT 1 FROM suppliers WHERE id = ${input.supplierId}::uuid FOR UPDATE`;
     const tenant = await tx.tenant.findUniqueOrThrow({
       where: { id: ctx.tenantId },
@@ -283,8 +304,30 @@ export class PaymentService implements OnModuleInit {
         throw new BadRequestException({ code: 'FX_CURRENCY_REQUIRED' });
       }
       input.allocations.forEach((a) => exact(a.amount));
-      if (compare(add('0', ...input.allocations.map((a) => a.amount!)), input.amount) > 0) {
+    }
+    let wht: Wht | null = null;
+    if (input.withholding) {
+      // A cheque or another currency would need their own treatment: refused until built.
+      if (currency || input.cheque) {
+        throw new BadRequestException({ code: 'WITHHOLDING_UNSUPPORTED' });
+      }
+      wht = await withholdingOf(
+        tx,
+        ctx.tenantId,
+        'payable',
+        input.withholding,
+        tenant.baseCurrency,
+      );
+    }
+    if (!currency) {
+      const asked = add('0', ...input.allocations.map((a) => a.amount!));
+      const gross = add(input.amount, wht?.amount ?? '0');
+      if (compare(asked, gross) > 0) {
         throw new BadRequestException({ code: 'ALLOCATED_MORE_THAN_PAID' });
+      }
+      // Tax is held from what is owed, never from an advance.
+      if (wht && compare(asked, gross) !== 0) {
+        throw new BadRequestException({ code: 'WITHHOLDING_NEEDS_FULL_ALLOCATION' });
       }
     }
 
@@ -356,7 +399,22 @@ export class PaymentService implements OnModuleInit {
       };
     });
 
-    return { branchCode: branch.code, settled };
+    if (wht) {
+      const nets = await tx.purchaseInvoice.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, netTotal: true, total: true },
+      });
+      refuseBaseBeyondNet(
+        wht.base,
+        settled.map((s) => {
+          const n = nets.find((x) => x.id === s.invoiceId)!;
+          return { settled: s.amount, net: n.netTotal.toFixed(), total: n.total.toFixed() };
+        }),
+        tenant.baseCurrency,
+      );
+    }
+
+    return { branchCode: branch.code, settled, wht };
   }
 
   /** The terms of a foreign payment, before any invoice is looked at. */
@@ -389,7 +447,7 @@ export class PaymentService implements OnModuleInit {
     tx: TenantTx,
     ctx: StockCtx,
     input: PaymentInput,
-    checked: { branchCode: string; settled: Settled[] },
+    checked: { branchCode: string; settled: Settled[]; wht: Wht | null },
     heldId?: string,
   ): Promise<{ id: string; number: string }> {
     const id = crypto.randomUUID();
@@ -424,7 +482,11 @@ export class PaymentService implements OnModuleInit {
       );
       if (diff) lines.push(diff);
     } else {
-      lines.push(payable({ debit: input.amount }));
+      const { wht } = checked;
+      lines.push(payable({ debit: add(input.amount, wht?.amount ?? '0') }));
+      if (wht) {
+        lines.push({ accountId: wht.accountId, credit: wht.amount, description: 'Withholding' });
+      }
     }
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: input.date,
@@ -450,6 +512,9 @@ export class PaymentService implements OnModuleInit {
         accountId: input.accountId,
         date: input.date,
         amount: input.amount,
+        withheld: checked.wht?.amount,
+        withholdingBase: checked.wht?.base,
+        withholdingRateId: checked.wht?.rateId,
         currency: input.currency,
         fxAmount: input.fxAmount,
         reference: input.reference,
@@ -568,7 +633,10 @@ export class PaymentService implements OnModuleInit {
     // A foreign payment is fully set against its invoices: its cash is not their base value.
     if (r.currency) throw new ConflictException({ code: 'FX_ALLOCATE_UNSUPPORTED' });
     const used = add('0', ...r.allocations.map((a) => a.amount.toFixed()));
-    const left = sub(sub(r.amount.toFixed(), used), await refundedFrom(tx, { paymentId: id }));
+    const left = sub(
+      sub(add(r.amount.toFixed(), r.withheld.toFixed()), used),
+      await refundedFrom(tx, { paymentId: id }),
+    );
     const asked = add('0', ...allocations.map((a) => a.amount));
     if (compare(asked, left) > 0) {
       throw new ConflictException({ code: 'ALLOCATED_MORE_THAN_PAID', unallocated: left });
@@ -681,6 +749,7 @@ export class PaymentService implements OnModuleInit {
         accountId: true,
         date: true,
         amount: true,
+        withheld: true,
         currency: true,
         journalEntryId: true,
         allocations: { select: { invoiceId: true, amount: true } },

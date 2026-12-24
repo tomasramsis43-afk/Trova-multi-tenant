@@ -364,6 +364,7 @@ model Subscription {
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   plan   Plan?  @relation(fields: [planId], references: [id], onDelete: Restrict)
 
+  discountPercent Decimal @default(0) @map("discount_percent") @db.Decimal(5, 2)
   @@map("subscriptions")
 }
 
@@ -1580,6 +1581,9 @@ model SalesReceipt {
   allocations    SalesReceiptAllocation[]
   reversal       SalesReceiptReversal?
 
+  withheld Decimal @default(0) @db.Decimal(20, 6)
+  withholdingBase Decimal? @map("withholding_base") @db.Decimal(20, 6)
+  withholdingRateId String? @map("withholding_rate_id") @db.Uuid
   @@unique([tenantId, id])
   @@unique([tenantId, number])
   @@unique([tenantId, requestId])
@@ -2012,6 +2016,9 @@ model SupplierPayment {
   allocations    SupplierPaymentAllocation[]
   reversal       SupplierPaymentReversal?
 
+  withheld Decimal @default(0) @db.Decimal(20, 6)
+  withholdingBase Decimal? @map("withholding_base") @db.Decimal(20, 6)
+  withholdingRateId String? @map("withholding_rate_id") @db.Uuid
   @@unique([tenantId, id])
   @@unique([tenantId, number])
   @@unique([tenantId, requestId])
@@ -3456,6 +3463,7 @@ model MaintEquipment {
   plans MaintPlan[]
   orders MaintOrder[]
 
+  customerId String? @map("customer_id") @db.Uuid
   @@unique([tenantId, id])
   @@unique([tenantId, code])
   @@map("maint_equipment")
@@ -3520,6 +3528,8 @@ model MaintOrder {
   plan MaintPlan? @relation(fields: [tenantId, planId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_orders_plan_fkey")
   issues MaintPartIssue[]
 
+  customerId String? @map("customer_id") @db.Uuid
+  invoiceId String? @map("invoice_id") @db.Uuid
   @@unique([tenantId, id])
   @@unique([tenantId, number])
   @@index([tenantId, status])
@@ -3542,6 +3552,7 @@ model MaintPartIssue {
   warehouse Warehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_part_issues_warehouse_fkey")
   lines MaintPartLine[]
 
+  returnedCost Decimal @default(0) @map("returned_cost") @db.Decimal(20, 6)
   @@unique([tenantId, id])
   @@index([tenantId, orderId])
   @@map("maint_part_issues")
@@ -3558,6 +3569,8 @@ model MaintPartLine {
   issue MaintPartIssue @relation(fields: [tenantId, issueId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "maint_part_lines_issue_fkey")
   item Item @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_part_lines_item_fkey")
 
+  returnedQty Decimal @default(0) @map("returned_qty") @db.Decimal(20, 4)
+  returnedCost Decimal @default(0) @map("returned_cost") @db.Decimal(20, 6)
   @@id([tenantId, issueId, lineNo])
   @@map("maint_part_lines")
 }
@@ -4278,4 +4291,62 @@ model ShopCoupon {
   @@unique([tenantId, id])
   @@unique([tenantId, code])
   @@map("shop_coupons")
+}
+
+model MaintPartReturn {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  issueId   String   @map("issue_id") @db.Uuid
+  date      DateTime @db.Date
+  cost      Decimal  @db.Decimal(20, 6)
+  reason    String?
+  createdBy String   @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([tenantId, issueId])
+  @@map("maint_part_returns")
+}
+
+model WithholdingSettings {
+  tenantId            String  @id @map("tenant_id") @db.Uuid
+  enabled             Boolean @default(false)
+  payableAccountId    String? @map("payable_account_id") @db.Uuid
+  receivableAccountId String? @map("receivable_account_id") @db.Uuid
+
+  @@map("withholding_settings")
+}
+
+model WithholdingRate {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  name      String
+  rate      Decimal  @db.Decimal(7, 4)
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@map("withholding_rates")
+}
+
+model PlanPriceEvent {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  planId        String   @map("plan_id") @db.Uuid
+  basePrice     Decimal  @map("base_price") @db.Decimal(14, 2)
+  perUserPrice  Decimal  @map("per_user_price") @db.Decimal(14, 2)
+  includedUsers Int      @map("included_users")
+  currency      String   @db.Char(3)
+  actorId       String   @map("actor_id") @db.Uuid
+  at            DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([planId, at])
+  @@map("plan_price_events")
+}
+
+model SupportTemplate {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  title     String
+  body      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("support_templates")
 }

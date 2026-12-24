@@ -197,4 +197,9 @@ export const labels: Dictionary = {
   'تسليم طلب المتجر': 'Shop order delivered',
   'إلغاء طلب المتجر': 'Shop order cancelled',
   'عكس شراء أصل': 'Asset purchase reversal',
+  'خصم خاص': 'Special discount',
+  'فوترة أمر صيانة': 'Invoice maintenance order',
+  'تعديل إعدادات ضريبة الاستقطاع': 'Update withholding settings',
+  'إضافة نسبة استقطاع': 'Add withholding rate',
+  'تعديل نسبة استقطاع': 'Update withholding rate',
 };

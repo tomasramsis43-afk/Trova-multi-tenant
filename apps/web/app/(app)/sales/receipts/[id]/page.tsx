@@ -62,7 +62,10 @@ export default function ReceiptPage() {
   // A foreign receipt is fully allocated; cash less the debt it settled is the FX difference.
   const left = receipt.currency
     ? '0'
-    : sub(receipt.amount, add('0', ...receipt.allocations.map((a) => a.amount)));
+    : sub(
+        add(receipt.amount, receipt.withheld ?? '0'),
+        add('0', ...receipt.allocations.map((a) => a.amount)),
+      );
   const live = !receipt.reversal;
   const check = checkAllocations(open ?? [], values, currency, left);
 
@@ -163,6 +166,14 @@ export default function ReceiptPage() {
               {money(receipt.amount)} {currency}
             </b>
           </div>
+          {Number(receipt.withheld) ? (
+            <div>
+              {tr('ضريبة مستقطعة:')}{' '}
+              <b className="t-num">
+                {money(receipt.withheld!)} {currency}
+              </b>
+            </div>
+          ) : null}
           {receipt.currency ? (
             <div>
               {tr('دفع العميل')}{' '}

@@ -31,7 +31,7 @@ describe('maintenance tables', () => {
            FROM pg_class c
           WHERE c.relkind = 'r' AND c.relname LIKE 'maint\\_%'`,
       );
-      expect(rows).toHaveLength(6);
+      expect(rows).toHaveLength(7);
       expect(rows.filter((r) => !r.safe)).toEqual([]);
       expect(rows.filter((r) => !r.forced).map((r) => r.name)).toEqual(['maint_plans']);
     } finally {

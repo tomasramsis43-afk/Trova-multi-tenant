@@ -38,6 +38,10 @@ const SUBSCRIPTION_NOTICES = {
     bodyAr: 'بياناتك متاحة للعرض والتصدير. تواصل معنا لإعادة التفعيل.',
     bodyEn: 'You can still view and export your data. Contact us to reactivate.',
   },
+  discount: {
+    titleAr: 'تغيّر الخصم الخاص باشتراكك',
+    titleEn: 'Your subscription discount changed',
+  },
   cancel: {
     titleAr: 'تم إلغاء اشتراكك',
     titleEn: 'Your subscription was cancelled',
@@ -102,6 +106,11 @@ const SubAction = z.discriminatedUnion('action', [
   }),
   z.strictObject({ action: z.literal('suspend'), reason }),
   z.strictObject({ action: z.literal('cancel'), reason }),
+  z.strictObject({
+    action: z.literal('discount'),
+    percent: z.string().regex(/^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/),
+    reason,
+  }),
 ]);
 
 export interface CompanyRow {
@@ -155,6 +164,7 @@ export interface CompanyDetail {
     trialEndsAt: Date | null;
     currentPeriodEnd: Date | null;
     userLimit: number | null;
+    discountPercent: string;
     deletionDueAt: Date | null;
   } | null;
   history: HistoryRow[];
@@ -345,6 +355,7 @@ export class PlatformController {
               suspendedAt: true,
               cancelledAt: true,
               userLimit: true,
+              discountPercent: true,
               plan: { select: { id: true, key: true, nameAr: true } },
             },
           },
@@ -396,6 +407,7 @@ export class PlatformController {
               trialEndsAt: sub.trialEndsAt,
               currentPeriodEnd: sub.currentPeriodEnd,
               userLimit: sub.userLimit,
+              discountPercent: sub.discountPercent.toFixed(),
               deletionDueAt: deletionDueAt(sub),
             }
           : null,
@@ -434,13 +446,23 @@ export class PlatformController {
       if (!sub) throw new NotFoundException({ code: 'COMPANY_NOT_FOUND' });
       const now = new Date();
       let event: {
-        toStatus: 'trialing' | 'active' | 'suspended' | 'cancelled';
+        toStatus: 'trialing' | 'active' | 'past_due' | 'suspended' | 'cancelled';
         planId?: string;
         periodEnd?: Date;
         paymentRef?: string;
       };
 
       switch (body.action) {
+        // Applies to what is paid online from now on; the status stays.
+        case 'discount': {
+          await tx.subscription.update({
+            where: { tenantId: id },
+            data: { discountPercent: body.percent },
+            select: { id: true },
+          });
+          event = { toStatus: sub.status };
+          break;
+        }
         case 'activate': {
           if (body.periodEnd <= now) throw new BadRequestException({ code: 'PERIOD_END_IN_PAST' });
           const plan = await tx.plan.findUnique({
@@ -521,7 +543,7 @@ export class PlatformController {
           tenantId: id,
           action: body.action,
           fromStatus: sub.status,
-          reason: body.reason,
+          reason: body.action === 'discount' ? `${body.percent}% - ${body.reason}` : body.reason,
           actorId,
           ...event,
         },
@@ -538,7 +560,102 @@ export class PlatformController {
     });
   }
 
+  // ---------- jobs and usage ----------
+
+  /** Failed jobs by id: never their payload or error text. */
+  @Get('jobs/dead')
+  deadJobs(@Req() req: AuthedRequest) {
+    return this.run(req, async (tx) => {
+      const rows = await tx.$queryRaw<
+        {
+          id: string;
+          queue: string;
+          tenant_id: string | null;
+          attempts: number;
+          failed_at: Date;
+        }[]
+      >`SELECT * FROM platform_dead_jobs()`;
+      const names = new Map(
+        (
+          await tx.tenant.findMany({
+            where: { id: { in: rows.flatMap((r) => r.tenant_id ?? []) } },
+            select: { id: true, legalName: true },
+          })
+        ).map((t) => [t.id, t.legalName]),
+      );
+      return rows.map((r) => ({
+        id: r.id,
+        queue: r.queue,
+        companyName: (r.tenant_id && names.get(r.tenant_id)) || null,
+        attempts: r.attempts,
+        failedAt: r.failed_at,
+      }));
+    });
+  }
+
+  @Post('jobs/:id/retry')
+  @HttpCode(204)
+  async retryJob(
+    @Req() req: AuthedRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<void> {
+    await this.run(req, async (tx) => {
+      const [r] = await tx.$queryRaw<{ ok: boolean }[]>`
+        SELECT platform_retry_job(${id}::uuid) AS ok`;
+      if (!r?.ok) throw new NotFoundException({ code: 'JOB_NOT_FOUND' });
+    });
+  }
+
+  @Get('companies/:id/usage')
+  usage(@Req() req: AuthedRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.run(req, async (tx) => {
+      const [r] = await tx.$queryRaw<
+        {
+          sales_invoices: bigint;
+          purchase_invoices: bigint;
+          journal_entries: bigint;
+          attachment_bytes: bigint;
+          image_bytes: bigint;
+        }[]
+      >`SELECT * FROM platform_company_usage(${id}::uuid)`;
+      return {
+        salesInvoices: Number(r?.sales_invoices ?? 0),
+        purchaseInvoices: Number(r?.purchase_invoices ?? 0),
+        journalEntries: Number(r?.journal_entries ?? 0),
+        storageBytes: Number(r?.attachment_bytes ?? 0) + Number(r?.image_bytes ?? 0),
+      };
+    });
+  }
+
   // ---------- plans ----------
+
+  private async keepPrice(tx: TenantTx, actorId: string, planId: string): Promise<void> {
+    const p = await tx.plan.findUniqueOrThrow({
+      where: { id: planId },
+      select: { basePrice: true, perUserPrice: true, includedUsers: true, currency: true },
+    });
+    await tx.planPriceEvent.create({ data: { ...p, planId, actorId }, select: { id: true } });
+  }
+
+  @Get('plans/:id/prices')
+  prices(@Req() req: AuthedRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.run(req, async (tx) => {
+      const rows = await tx.planPriceEvent.findMany({
+        where: { planId: id },
+        orderBy: [{ at: 'desc' }, { id: 'desc' }],
+        take: 100,
+      });
+      return (await withActors(tx, rows)).map((r) => ({
+        id: r.id,
+        basePrice: r.basePrice.toFixed(2),
+        perUserPrice: r.perUserPrice.toFixed(2),
+        includedUsers: r.includedUsers,
+        currency: r.currency,
+        at: r.at,
+        actorEmail: r.actorEmail,
+      }));
+    });
+  }
 
   @Get('plans')
   async plans(@Req() req: AuthedRequest): Promise<(PlanView & { isActive: boolean })[]> {
@@ -556,12 +673,14 @@ export class PlatformController {
   ): Promise<{ id: string }> {
     checkUserLimits(body.includedUsers, body.maxUsers);
     try {
-      return await this.run(req, (tx) =>
-        tx.plan.create({
+      return await this.run(req, async (tx) => {
+        const made = await tx.plan.create({
           data: { ...body, modules: [...new Set(body.modules)] },
           select: { id: true },
-        }),
-      );
+        });
+        await this.keepPrice(tx, req.auth!.userId, made.id);
+        return made;
+      });
     } catch (err) {
       if ((err as { code?: string }).code === 'P2002')
         throw new ConflictException({ code: 'PLAN_KEY_TAKEN' });
@@ -579,7 +698,13 @@ export class PlatformController {
     return this.run(req, async (tx) => {
       const plan = await tx.plan.findUnique({
         where: { id },
-        select: { includedUsers: true, maxUsers: true },
+        select: {
+          includedUsers: true,
+          maxUsers: true,
+          basePrice: true,
+          perUserPrice: true,
+          currency: true,
+        },
       });
       if (!plan) throw new NotFoundException({ code: 'PLAN_NOT_FOUND' });
       checkUserLimits(
@@ -590,6 +715,13 @@ export class PlatformController {
         where: { id },
         data: { ...body, ...(body.modules ? { modules: [...new Set(body.modules)] } : {}) },
       });
+      const repriced =
+        (body.basePrice !== undefined && Number(body.basePrice) !== Number(plan.basePrice)) ||
+        (body.perUserPrice !== undefined &&
+          Number(body.perUserPrice) !== Number(plan.perUserPrice)) ||
+        (body.includedUsers !== undefined && body.includedUsers !== plan.includedUsers) ||
+        (body.currency !== undefined && body.currency !== plan.currency);
+      if (repriced) await this.keepPrice(tx, req.auth!.userId, id);
       return { id };
     });
   }

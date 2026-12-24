@@ -141,6 +141,7 @@ export const SUBSCRIPTION_ACTION: Record<string, string> = {
   activate: 'تفعيل الاشتراك',
   extend_trial: 'تمديد الفترة التجريبية',
   suspend: 'إيقاف',
+  discount: 'خصم خاص',
   cancel: 'إلغاء',
   payment: 'دفع إلكتروني',
 };
@@ -261,6 +262,10 @@ export const AUDIT_ACTION: Record<string, string> = {
   'maintenance.order.finish': 'إنهاء أمر صيانة',
   'maintenance.order.cancel': 'إلغاء أمر صيانة',
   'maintenance.order.reopen': 'إعادة فتح أمر صيانة',
+  'maintenance.order.invoice': 'فوترة أمر صيانة',
+  'accounting.withholding.settings': 'تعديل إعدادات ضريبة الاستقطاع',
+  'accounting.withholding.rate.create': 'إضافة نسبة استقطاع',
+  'accounting.withholding.rate.update': 'تعديل نسبة استقطاع',
   'maintenance.parts.issue': 'صرف قطع غيار',
   'maintenance.parts.return': 'إرجاع قطع غيار',
   'maintenance.settings.update': 'تعديل حساب الصيانة',

@@ -2,7 +2,7 @@
 
 import { Attachments } from '../../../../../components/attachments/attachments';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import {
   Fact,
@@ -20,19 +20,22 @@ import {
   FinishDialog,
   StartDialog,
 } from '../../../../../components/maintenance/order-dialogs';
+import { InvoiceDialog } from '../../../../../components/maintenance/invoice-dialog';
 import { PartsSection } from '../../../../../components/maintenance/parts';
 import { ConfirmDialog, money, Pending, useLoad } from '../../../../../components/purchases/common';
 import { Alert } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
+import { can } from '../../../../../lib/nav';
 import { formatDate, formatDateTime } from '../../../../../lib/format';
 import { MAINTENANCE_ERRORS } from '../../../../../lib/messages/maintenance';
 import { tr } from '../../../../../lib/i18n';
 
-type Asking = 'start' | 'finish' | 'edit' | 'cancel' | 'reopen' | null;
+type Asking = 'start' | 'finish' | 'edit' | 'cancel' | 'reopen' | 'invoice' | null;
 
 export default function MaintenanceOrderPage() {
   const { id } = useParams<{ id: string }>();
   const { access, may } = useMntAccess();
+  const router = useRouter();
   const order = useLoad(() => api<Order>(`${MNT}/orders/${id}`), id, MAINTENANCE_ERRORS);
   const [asking, setAsking] = useState<Asking>(null);
   const { busy, failure, save } = useMntSave();
@@ -42,6 +45,13 @@ export default function MaintenanceOrderPage() {
   const currency = access.company.baseCurrency;
   const open = isOpen(o.status);
   const work = o.can.work || o.can.manage;
+  const canInvoice =
+    o.status === 'done' &&
+    Boolean(o.customer) &&
+    !o.invoice &&
+    o.can.manage &&
+    access.modules.includes('sales') &&
+    can(access, 'sales.invoices.create');
   const done = () => {
     setAsking(null);
     order.reload();
@@ -99,7 +109,10 @@ export default function MaintenanceOrderPage() {
         ) : null}
         {work && open ? button(tr('تعديل'), 'edit') : null}
         {o.can.manage && open ? button(tr('إلغاء الأمر'), 'cancel', 't-btn-danger-quiet') : null}
-        {o.can.manage && o.status === 'done' ? button(tr('إعادة فتح'), 'reopen') : null}
+        {canInvoice ? button(tr('فاتورة للعميل'), 'invoice', 't-btn-primary') : null}
+        {o.can.manage && o.status === 'done' && !o.invoice
+          ? button(tr('إعادة فتح'), 'reopen')
+          : null}
       </div>
       {order.error ? <Alert tone="bad" title={order.error} /> : null}
       <FailureAlert failure={failure} />
@@ -121,6 +134,14 @@ export default function MaintenanceOrderPage() {
             <span className="t-num t-muted">{o.equipment.code}</span>
           </Fact>
           <Fact label={tr('الفرع')}>{o.branch.name}</Fact>
+          {o.customer ? <Fact label={tr('العميل')}>{o.customer.nameAr}</Fact> : null}
+          {o.invoice ? (
+            <Fact label={tr('فاتورة المبيعات')}>
+              <Link href={`/sales/invoices/${o.invoice.id}`}>
+                {o.invoice.number ?? tr('مسودة')}
+              </Link>
+            </Fact>
+          ) : null}
           {o.description ? <Fact label={tr('التفاصيل')}>{o.description}</Fact> : null}
           {o.plan ? (
             <Fact label={tr('خطة الصيانة')}>
@@ -174,6 +195,13 @@ export default function MaintenanceOrderPage() {
         canDelete={open || o.can.manage}
       />
 
+      {asking === 'invoice' ? (
+        <InvoiceDialog
+          order={o}
+          onClose={() => setAsking(null)}
+          onDone={(invoice) => router.push(`/sales/invoices/${invoice}`)}
+        />
+      ) : null}
       {asking === 'start' ? (
         <StartDialog order={o} onClose={() => setAsking(null)} onDone={done} />
       ) : null}
