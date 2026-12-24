@@ -97,10 +97,17 @@ const RESTAURANT: SectorJourney = {
     { screen: 'home', title: 'اليوم', href: '/', icon: 'home' },
     { screen: 'restaurant', title: 'الطاولات', href: '/restaurant', icon: 'board' },
     { screen: 'kitchen', title: 'المطبخ', href: '/kitchen', icon: 'meal' },
-    { screen: 'restaurant-menu', title: 'المنيو', href: '/restaurant/menu', icon: 'inventory' },
+    {
+      screen: 'restaurant-menu',
+      title: 'المنيو',
+      href: '/restaurant/menu',
+      icon: 'inventory',
+      // A cashier has no menu to keep: the till takes its place.
+      fallback: { screen: 'cashier', title: 'البيع', href: '/pos', icon: 'till' },
+    },
     { screen: 'money', title: 'الفلوس', href: '/money', icon: 'wallet' },
   ],
-  steps: ['company', 'menu', 'tables'],
+  steps: ['company', 'menu', 'tables', 'till'],
 };
 
 /** Repair and service shops: take a device in, repair it, hand it over with an invoice. */

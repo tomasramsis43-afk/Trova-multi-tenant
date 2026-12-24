@@ -211,7 +211,8 @@ async function load(access: Access): Promise<Setup> {
       retail && access.modules.includes('inventory') && can(access, 'inventory.items.view')
         ? sellable().catch(() => null)
         : null,
-      retail && access.modules.includes('pos') && can(access, 'pos.sales.view')
+      // A kitchen's bills are paid at the same till.
+      (retail || restaurant) && access.modules.includes('pos') && can(access, 'pos.sales.view')
         ? api<unknown[]>('/v1/pos/sales?limit=1').then(
             (r) => r.length > 0,
             () => null,

@@ -251,7 +251,7 @@ export class OrdersService {
     if (lines.some((l) => l.sentAt !== null)) needVoid();
     await tx.restaurantOrderLine.updateMany({
       where: { orderId: id, status: { not: 'cancelled' } },
-      data: { status: 'cancelled', cancelReason: reason },
+      data: { status: 'cancelled', cancelReason: reason, cancelledAt: new Date() },
     });
     await tx.restaurantOrder.update({
       where: { id },
@@ -524,7 +524,7 @@ export class OrdersService {
     if (qty === line.qty) {
       await tx.restaurantOrderLine.update({
         where: { id: lineId },
-        data: { status: 'cancelled', cancelReason: reason },
+        data: { status: 'cancelled', cancelReason: reason, cancelledAt: new Date() },
         select: { id: true },
       });
     } else {
@@ -542,6 +542,7 @@ export class OrdersService {
           paidQty: 0,
           status: 'cancelled',
           cancelReason: reason,
+          cancelledAt: new Date(),
           // After the other lines, not tied with the one it was split from.
           createdAt: new Date(),
         },

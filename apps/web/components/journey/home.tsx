@@ -172,6 +172,19 @@ export function JourneyHome({ reports }: { reports: boolean }) {
         <Link className="t-btn t-btn-primary" href="/restaurant">
           {tr('خد طلب جديد')}
         </Link>
+      ) : journeyOf(access.company.sector)?.kind === 'restaurant' &&
+        access.modules.includes('pos') &&
+        can(access, 'pos.sales.create') ? (
+        // Someone who only takes the money: the till is the job.
+        <Link className="t-btn t-btn-primary" href="/pos">
+          {tr('افتح الكاشير')}
+        </Link>
+      ) : journeyOf(access.company.sector)?.kind === 'restaurant' &&
+        access.modules.includes('restaurant') &&
+        can(access, 'restaurant.kitchen.manage') ? (
+        <Link className="t-btn t-btn-primary" href="/kitchen">
+          {tr('شاشة المطبخ')}
+        </Link>
       ) : null}
       {journeyOf(access.company.sector)?.kind === 'service' &&
       access.subscription.writable &&

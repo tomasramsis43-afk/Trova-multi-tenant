@@ -47,7 +47,7 @@ describe('the road of an activity', () => {
       expect(journeyOf(sector)?.steps).toEqual(['company', 'items', 'till']);
     }
     for (const sector of ['restaurant', 'cafe']) {
-      expect(journeyOf(sector)?.steps).toEqual(['company', 'menu', 'tables']);
+      expect(journeyOf(sector)?.steps).toEqual(['company', 'menu', 'tables', 'till']);
     }
     expect(journeyOf('contracting')?.steps).toEqual(['company', 'customer', 'project']);
     for (const sector of ['retail', 'bakery', 'toString', null, undefined]) {

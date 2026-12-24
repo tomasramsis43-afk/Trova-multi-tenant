@@ -210,7 +210,8 @@ function TicketCard({
   onMove: (lines: KitchenLine[], status: Target) => void;
 }) {
   const age = minutesSince(t.sentAt);
-  const waiting = t.lines.filter((l) => l.status !== 'ready');
+  const live = t.lines.filter((l) => l.status !== 'cancelled');
+  const waiting = live.filter((l) => l.status !== 'ready');
   const tone = !waiting.length ? 'done' : age >= VERY_LATE ? 'bad' : age >= LATE ? 'warn' : 'ok';
   const title = orderTitleText(t);
   return (
@@ -228,7 +229,7 @@ function TicketCard({
           key={l.id}
           className="rs-kline"
           data-status={l.status}
-          disabled={busy}
+          disabled={busy || l.status === 'cancelled'}
           onClick={() => onMove([l], next(l.status))}
         >
           <b className="t-num">{l.qty}×</b>
@@ -249,7 +250,7 @@ function TicketCard({
           type="button"
           className="t-btn t-btn-primary rs-touch"
           disabled={busy}
-          onClick={() => onMove(t.lines, 'ready')}
+          onClick={() => onMove(live, 'ready')}
         >
           {tr('الكل جاهز')}
         </button>

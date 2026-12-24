@@ -3163,6 +3163,7 @@ model RestaurantOrderLine {
   round        Int?
   status       RestaurantLineStatus @default(new)
   cancelReason String?              @map("cancel_reason")
+  cancelledAt  DateTime?            @map("cancelled_at") @db.Timestamptz(6)
   createdBy    String               @map("created_by") @db.Uuid
   createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
   sentAt       DateTime?            @map("sent_at") @db.Timestamptz(6)

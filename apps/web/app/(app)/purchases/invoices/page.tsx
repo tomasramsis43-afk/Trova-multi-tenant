@@ -55,6 +55,9 @@ function Invoices() {
     if (project && can(access, 'purchases.invoices.create')) {
       return { kind: 'edit', draft: null, project };
     }
+    if (params.get('new') === '1' && can(access, 'purchases.invoices.create')) {
+      return { kind: 'edit', draft: null };
+    }
     return { kind: 'list' };
   });
   const [notice, setNotice] = useState<string | null>(null);
@@ -365,6 +368,20 @@ function InvoiceView({
     api<Item[]>('/v1/inventory/items?limit=200').catch(() => [] as Item[]),
   );
   const [asking, setAsking] = useState<'post' | 'delete' | null>(null);
+  // «ادفع» only while something is still owed: paying a settled invoice would be an advance.
+  const unpaidSupplier =
+    doc.data?.status === 'posted' && can(access, 'purchases.payments.create')
+      ? doc.data.supplierId
+      : null;
+  const owed = useLoad(
+    () =>
+      unpaidSupplier
+        ? api<{ id: string }[]>(
+            `/v1/purchases/payments/open-invoices?supplierId=${unpaidSupplier}`,
+          ).catch(() => [] as { id: string }[])
+        : Promise.resolve([] as { id: string }[]),
+    `${unpaidSupplier}`,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const d = doc.data;
@@ -461,6 +478,14 @@ function InvoiceView({
             <button type="button" className="t-btn t-btn-primary" onClick={() => setAsking('post')}>
               {tr('ترحيل', undefined, 'post')}
             </button>
+          ) : null}
+          {d && owed.data?.some((i) => i.id === d.id) ? (
+            <Link
+              className="t-btn t-btn-primary"
+              href={`/purchases/payments?new=1&invoice=${d.id}`}
+            >
+              {tr('ادفع')}
+            </Link>
           ) : null}
           {d?.status === 'posted' && can(access, 'purchases.invoices.create') ? (
             <Link className="t-btn t-btn-secondary" href={`/purchases/returns?invoice=${d.id}`}>

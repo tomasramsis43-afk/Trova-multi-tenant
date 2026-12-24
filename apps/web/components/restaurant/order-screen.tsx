@@ -282,6 +282,9 @@ export function OrderScreen({ id }: { id: string }) {
                 </button>
               </div>
             ) : null}
+            {editable && !mayVoid && anySent ? (
+              <p className="t-muted">{tr('لإلغاء صنف وصل المطبخ، اطلب من المدير.')}</p>
+            ) : null}
             <div className="rs-actions">
               {editable ? (
                 <button

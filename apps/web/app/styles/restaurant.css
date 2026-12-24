@@ -348,6 +348,13 @@
 .rs-kline[data-status='ready'] {
   background: var(--ok-soft);
 }
+.rs-kline[data-status='cancelled'] {
+  cursor: default;
+}
+.rs-kline[data-status='cancelled'] :is(b, .rs-grow > span) {
+  text-decoration: line-through;
+  color: var(--muted);
+}
 
 @media (max-width: 900px) {
   .rs-order,
