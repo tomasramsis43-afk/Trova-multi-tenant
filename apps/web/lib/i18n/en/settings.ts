@@ -147,4 +147,7 @@ export const settings: Dictionary = {
     'Only the company owner creates employee accounts and changes their passwords.',
   'حساب الموظف بلا بريد إلكتروني، فلا يمكن إرسال رسالة تجربة إليه.':
     'An employee account has no email, so a test message cannot be sent to it.',
+  'اختر الدور': 'Choose a role',
+  'تم النسخ': 'Copied',
+  'نسخ البيانات': 'Copy details',
 };

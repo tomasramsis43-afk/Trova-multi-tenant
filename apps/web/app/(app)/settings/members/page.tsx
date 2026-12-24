@@ -252,10 +252,12 @@ export default function MembersPage() {
       {noBranches}
       <section className="t-panel">
         {!members ? (
-          <Loading />
+          error ? null : (
+            <Loading />
+          )
         ) : (
           <div className="t-tablewrap">
-            <table className="t-table">
+            <table className="t-table t-members">
               <thead>
                 <tr>
                   <th>{tr('المستخدم')}</th>
@@ -271,19 +273,19 @@ export default function MembersPage() {
                   const self = m.userId === me.user.id;
                   return (
                     <tr key={m.id}>
-                      <td dir="ltr" style={{ textAlign: 'start' }}>
+                      <td className="c-who" dir="ltr" style={{ textAlign: 'start' }}>
                         {m.email}
                         {m.support ? (
                           <span className="t-muted"> {tr('(زيارة دعم Trova)')}</span>
                         ) : null}
                       </td>
-                      <td>{rolesText(m)}</td>
-                      <td>
+                      <td className="c-roles">{rolesText(m)}</td>
+                      <td className="c-status">
                         <span className={`t-badge ${st.tone}`}>{tr(st.text)}</span>
                       </td>
-                      <td className="t-num">{formatDate(m.joinedAt)}</td>
+                      <td className="t-num c-joined">{formatDate(m.joinedAt)}</td>
                       {manage ? (
-                        <td>
+                        <td className="c-actions">
                           {m.status === 'active' ? (
                             <div className="t-row">
                               <button

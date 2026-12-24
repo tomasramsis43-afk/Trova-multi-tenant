@@ -59,7 +59,8 @@ export function NewStaffDialog({
   const [newCode, setNewCode] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState(() => temporaryPassword());
-  const [roleId, setRoleId] = useState(choices[0]?.id ?? '');
+  // Chosen on purpose: the first role in the list is not a safe default.
+  const [roleId, setRoleId] = useState('');
   const [branchId, setBranchId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -136,6 +137,7 @@ export function NewStaffDialog({
         />
         <PasswordField value={password} onChange={setPassword} />
         <SelectField label={tr('الدور')} value={roleId} onChange={(e) => setRoleId(e.target.value)}>
+          <option value="">{tr('اختر الدور')}</option>
           {choices.map((r) => (
             <option key={r.id} value={r.id}>
               {nameOf(r)}
@@ -238,14 +240,31 @@ export function CredentialsDialog({
   onClose: () => void;
 }) {
   const link = `${window.location.origin}/login?company=${encodeURIComponent(credentials.code)}`;
+  const [copied, setCopied] = useState(false);
+  // To paste into a message to the employee.
+  async function copy() {
+    await navigator.clipboard?.writeText(
+      [
+        `${tr('رابط الدخول')}: ${link}`,
+        `${tr('اسم المستخدم')}: ${credentials.username}`,
+        `${tr('كلمة مرور مؤقتة')}: ${credentials.password}`,
+      ].join('\n'),
+    );
+    setCopied(true);
+  }
   return (
     <Dialog
       title={tr('بيانات دخول الموظف')}
       onClose={onClose}
       footer={
-        <button type="button" className="t-btn t-btn-primary" onClick={onClose}>
-          {tr('تم')}
-        </button>
+        <>
+          <button type="button" className="t-btn t-btn-ghost" onClick={copy}>
+            {copied ? tr('تم النسخ') : tr('نسخ البيانات')}
+          </button>
+          <button type="button" className="t-btn t-btn-primary" onClick={onClose}>
+            {tr('تم')}
+          </button>
+        </>
       }
     >
       <p>{tr('سلّمها للموظف الآن، فلن تظهر كلمة المرور مرة أخرى.')}</p>

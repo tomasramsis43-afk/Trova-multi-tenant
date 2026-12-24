@@ -977,6 +977,59 @@
   }
 }
 
+/* Members on a phone: one card each, so the account's buttons are never off screen. */
+@media screen and (max-width: 760px) {
+  .t-tablewrap > .t-table.t-members {
+    width: 100%;
+  }
+  .t-members thead {
+    display: none;
+  }
+  .t-members tbody tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: var(--s1) var(--s3);
+    padding: var(--s3) 0;
+    border-bottom: 1px solid var(--border-strong);
+  }
+  .t-members tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .t-table.t-members td {
+    height: auto;
+    max-width: none;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .t-table.t-members tbody tr:hover td {
+    background: transparent;
+  }
+  .t-members .c-who {
+    grid-column: 1;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+  .t-members .c-status {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .t-members .c-roles {
+    grid-column: 1 / -1;
+    color: var(--muted);
+  }
+  .t-members .c-joined {
+    display: none;
+  }
+  .t-members .c-actions {
+    grid-column: 1 / -1;
+  }
+  .t-table.t-members td .t-row {
+    flex-wrap: wrap;
+  }
+}
+
 /* ---------- Dialog, toast ---------- */
 .t-scrim {
   position: fixed;
