@@ -65,6 +65,8 @@ export interface LineOption {
   name: string;
   itemId: string | null;
   unitPrice?: string | null;
+  /** Set when the price was typed with the tax inside; `unitPrice` stays before tax. */
+  priceWithTax?: string | null;
   taxRate?: string | null;
 }
 export interface OrderLine {
@@ -80,6 +82,8 @@ export interface OrderLine {
   stationId: string | null;
   /** Null when the item can no longer be sold. */
   unitPrice: string | null;
+  /** Set when the price was typed with the tax inside; `unitPrice` stays before tax. */
+  priceWithTax?: string | null;
   taxRate: string | null;
   cancelReason: string | null;
 }
@@ -108,6 +112,8 @@ export interface Option {
   itemId: string | null;
   itemName: string | null;
   unitPrice: string | null;
+  /** Set when the price was typed with the tax inside; `unitPrice` stays before tax. */
+  priceWithTax?: string | null;
   soldOut?: boolean;
   taxRate?: string | null;
 }
@@ -124,6 +130,8 @@ export interface MenuItem {
   sku: string;
   name: string;
   unitPrice: string | null;
+  /** Set when the price was typed with the tax inside; `unitPrice` stays before tax. */
+  priceWithTax?: string | null;
   taxRate: string | null;
   stationId: string | null;
   soldOut: boolean;
@@ -144,6 +152,8 @@ export interface Candidate {
   sku: string;
   name: string;
   unitPrice: string;
+  /** Set when the price was typed with the tax inside; `unitPrice` stays before tax. */
+  priceWithTax?: string | null;
 }
 
 export interface KitchenLine {

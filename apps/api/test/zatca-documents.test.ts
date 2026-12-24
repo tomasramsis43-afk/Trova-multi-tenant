@@ -1,11 +1,13 @@
 import { createHash, createPublicKey, verify, X509Certificate } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { add, round, shareOfGross, splitGrossLine } from '@trova/money';
 import { describe, expect, it } from 'vitest';
 import { invoiceHash, qrOf, stamp } from '../src/e-invoicing/zatca/stamp.js';
 import {
   buildXml,
   EXEMPTIONS,
   FIRST_HASH,
+  totals,
   type DocLine,
   type Party,
   type TaxDocument,
@@ -218,6 +220,55 @@ describe('ZATCA documents', () => {
     });
     expect(lines).toHaveLength(6);
     for (const [computed, net] of lines) expect(Math.abs(computed! - net!)).toBeLessThan(0.01);
+  });
+});
+
+describe('ZATCA documents of prices with the tax inside', () => {
+  /** A line as the invoice stores it, and what was paid for it. */
+  const sold = (qty: string, price: string, off = '0') => {
+    const l = splitGrossLine(qty, price, off, '15', 'SAR');
+    return { paid: l.gross, line: line({ qty, unitPrice: l.unitPrice, net: l.net, tax: l.tax }) };
+  };
+  const sales = [
+    sold('1', '10'),
+    sold('3', '10'),
+    sold('1', '10', '1'),
+    sold('3', '10', '0.99'),
+    sold('7', '0.5'),
+    sold('1.5', '46'),
+  ];
+  // One of three units returned: part of the line, as the credit note splits it.
+  const part = shareOfGross(sales[1]!.line, '3', '0', '1', 2);
+  const returned = line({ ...sales[1]!.line, qty: '1', ...part });
+
+  const check = (lines: DocLine[], paid: string, over: Partial<TaxDocument> = {}) => {
+    const { xml } = build({ lines, ...over });
+    for (const [block] of xml.matchAll(/<cac:InvoiceLine>.*?<\/cac:InvoiceLine>/gs)) {
+      const value = (tag: string) =>
+        Number(new RegExp(`<cbc:${tag}[^>]*>([^<]+)<`).exec(block)?.[1]);
+      const off = /<cac:AllowanceCharge>.*?<cbc:Amount[^>]*>([^<]+)</s.exec(block)?.[1];
+      const computed = value('InvoicedQuantity') * value('PriceAmount') - Number(off ?? 0);
+      expect(Math.round(computed * 100) / 100).toBe(value('LineExtensionAmount'));
+    }
+    const t = totals(lines);
+    expect(t.net).toBe(round(add('0', ...lines.map((l) => l.net)), 2));
+    expect(Number(add(t.net, t.tax))).toBe(Number(t.total));
+    // BR-CO-17, with the tolerance ZATCA gives a tax worked out line by line.
+    expect(Math.abs(Number(t.tax) - Number(t.net) * 0.15)).toBeLessThanOrEqual(0.01 * lines.length);
+    expect(Number(t.total)).toBe(Number(paid));
+    expect(xml).toContain(`<cbc:TaxInclusiveAmount currencyID="SAR">${t.total}<`);
+  };
+
+  it('adds up to what the customer paid', () => {
+    check(
+      sales.map((s) => s.line),
+      add('0', ...sales.map((s) => s.paid)),
+    );
+    for (const s of sales) check([s.line], s.paid);
+  });
+
+  it('adds up on a partial credit note', () => {
+    check([returned], '10', { type: '381', corrects: { number: 'INV-1', reason: 'رد' } });
   });
 });
 

@@ -39,7 +39,7 @@ export function CandidateSearch({
         {(data ?? []).map((c) => (
           <button type="button" key={c.id} className="rs-candidate" onClick={() => onPick(c)}>
             <span>{c.name}</span>
-            <span className="t-num t-muted">{money(c.unitPrice)}</span>
+            <span className="t-num t-muted">{money(c.priceWithTax ?? c.unitPrice)}</span>
           </button>
         ))}
         {data && !data.length ? (

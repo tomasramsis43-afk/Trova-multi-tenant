@@ -29,6 +29,7 @@ export interface SaleLinePayload {
   itemId: string;
   qty: string;
   unitPrice: string;
+  priceIncludesTax?: true;
   discount?: string;
   taxCodeId: string;
   lotCode?: string;
@@ -124,6 +125,7 @@ export function signSale(keys: DeviceKeys, ctx: SaleContext, state: ChainState, 
       ...(l.discount !== undefined ? { discount: l.discount } : {}),
       taxCodeId: l.taxCodeId,
       ...(l.lotCode !== undefined ? { lotCode: l.lotCode } : {}),
+      ...(l.priceIncludesTax ? { priceIncludesTax: true } : {}),
     })),
     ...(sale.payments?.length
       ? { payments: sale.payments.map(({ methodId, amount }) => ({ methodId, amount })) }

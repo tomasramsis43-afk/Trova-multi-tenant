@@ -14,6 +14,7 @@ import { companyCountry, lockPayroll } from '../hr/employee.service.js';
 import { EmployeeBody } from '../hr/employees.controller.js';
 import { PayBody, SalaryBody } from '../hr/payroll.controller.js';
 import { ItemBody } from '../inventory/inventory.controller.js';
+import { bothPrices, priceBeforeTax } from '../inventory/item-price.js';
 import {
   StockAdjustmentService,
   type AdjustmentLineInput,
@@ -611,12 +612,22 @@ export class ImportService {
           tracking: this.word(v.tracking, TRACKING, 'tracking', report, row) ?? 'none',
           reorderLevel: this.number(v.reorderLevel, 'reorderLevel', report, row),
           salePrice: this.money(v.salePrice, 'salePrice', report, row),
+          salePriceGross: this.money(v.salePriceGross, 'salePriceGross', report, row),
           saleTaxCodeId: this.taxCode(v.taxCode, taxCodes, report, row),
         },
         report,
         row,
       );
-      if (item) ready.push(item);
+      if (!item) continue;
+      if (bothPrices(item)) {
+        report.add(row, 'salePriceGross', 'PRICE_AMBIGUOUS');
+        continue;
+      }
+      if (item.salePriceGross !== null) {
+        const rate = taxCodes.find((t) => t.id === item.saleTaxCodeId)?.rate.toFixed() ?? '0';
+        item.salePrice = priceBeforeTax(item.salePriceGross, rate);
+      }
+      ready.push(item);
     }
     return this.finish(tx, ctx, 'items', rows, ready, report, opts, async () => {
       for (const part of chunks(ready)) {

@@ -350,7 +350,7 @@ async function withTill() {
     /** `of` lists [itemId, qty, unitPrice]; `paid` the order lines the sale settles. */
     const sale = (
       total: string,
-      of: [string, string, string][],
+      of: [string, string, string, true?][],
       paid?: { id: string; lines: { id: string; qty: number }[] },
     ) => {
       n += 1;
@@ -362,10 +362,11 @@ async function withTill() {
         prevHash,
         soldAt: '2027-01-10T09:00:00.000Z',
         total,
-        lines: of.map(([itemId, qty, unitPrice]) => ({
+        lines: of.map(([itemId, qty, unitPrice, priceIncludesTax]) => ({
           itemId,
           qty,
           unitPrice,
+          ...(priceIncludesTax ? { priceIncludesTax } : {}),
           taxCodeId: c.tax,
         })),
         ...(paid ? { order: paid } : {}),
@@ -675,6 +676,35 @@ describe('restaurant: floor to kitchen', () => {
     expect(groups.find((g) => g.id === c.doneness)!.options).toEqual([
       expect.objectContaining({ id: c.wellDone, name: 'مستوي جدا' }),
     ]);
+  });
+});
+
+describe('restaurant: prices with the tax inside', () => {
+  it('totals an order as the till charges it', async () => {
+    const c = await withTill();
+    const juice = await c.item('JUICE', null, { salePriceGross: '10', saleTaxCodeId: c.tax });
+    await send(c.s, 'post', '/v1/restaurant/menu-items', {
+      itemId: juice,
+      sectionId: c.section,
+    }).expect(201);
+    const menu = (await get(c.s, `/v1/restaurant/menu?branchId=${c.branch}`).expect(200)).body;
+    const items = menu.sections[0].items as { itemId: string; priceWithTax: string | null }[];
+    expect(items.map((i) => i.priceWithTax)).toEqual([null, null, '10']);
+
+    const id = await c.open(c.t1);
+    const line = { id: randomUUID(), itemId: juice, qty: 3 };
+    await c.add(id, [line]).expect(201);
+    await c.send(id).expect(200);
+    const order = await c.order(id);
+    expect(order).toMatchObject({ total: '30.00', unpaid: '30.00' });
+    expect(order.lines[0]).toMatchObject({ unitPrice: '8.695652', priceWithTax: '10' });
+
+    const till = await c.till();
+    await till.sync(
+      till.sale('30', [[juice, '3', '10', true]], { id, lines: [{ id: line.id, qty: 3 }] }),
+    );
+    expect(await c.flags()).toEqual([[]]);
+    expect(await c.order(id)).toMatchObject({ unpaid: '0.00' });
   });
 });
 

@@ -1068,6 +1068,8 @@ model Item {
   tracking    ItemTracking @default(none)
   reorderLevel Decimal? @map("reorder_level") @db.Decimal(20, 4)
   salePrice     Decimal? @map("sale_price") @db.Decimal(20, 6)
+  /// What the customer pays per unit, tax included; salePrice is then derived from it.
+  salePriceGross Decimal? @map("sale_price_gross") @db.Decimal(20, 6)
   saleTaxCodeId String?  @map("sale_tax_code_id") @db.Uuid
   /// The item as the Egyptian tax authority knows it: 'GS1' or 'EGS', the code, the unit code.
   etaCodeType String?  @map("eta_code_type")
@@ -1503,6 +1505,9 @@ model SalesInvoiceLine {
   fxDiscount  Decimal?     @map("fx_discount") @db.Decimal(20, 6)
   fxNet       Decimal?     @map("fx_net") @db.Decimal(20, 6)
   fxTax       Decimal?     @map("fx_tax") @db.Decimal(20, 6)
+  /// Set only on a line priced with the tax inside: price and discount as the customer saw them.
+  grossUnitPrice Decimal?  @map("gross_unit_price") @db.Decimal(20, 6)
+  grossDiscount  Decimal?  @map("gross_discount") @db.Decimal(20, 6)
   invoice     SalesInvoice @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "sales_invoice_lines_invoice_fkey")
 
   @@unique([invoiceId, lineNo])

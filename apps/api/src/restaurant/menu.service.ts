@@ -104,7 +104,7 @@ export class MenuService {
             }
           : {}),
       },
-      select: { id: true, sku: true, nameAr: true, salePrice: true },
+      select: { id: true, sku: true, nameAr: true, salePrice: true, salePriceGross: true },
       orderBy: { sku: 'asc' },
       take: 50,
     });
@@ -113,6 +113,7 @@ export class MenuService {
       sku: i.sku,
       name: i.nameAr,
       unitPrice: i.salePrice!.toFixed(),
+      priceWithTax: i.salePriceGross?.toFixed() ?? null,
     }));
   }
 

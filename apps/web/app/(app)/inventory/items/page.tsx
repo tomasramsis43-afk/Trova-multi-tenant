@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { add, div, splitGrossLine } from '@trova/money';
 import { useState, type FormEvent } from 'react';
 import { ImportLink } from '../../../../components/import/import-link';
 import {
@@ -16,9 +17,12 @@ import {
 } from '../../../../components/inventory/common';
 import { Alert, Dialog, Empty, Field, Loading, SelectField } from '../../../../components/ui';
 import { UnitsDialog } from '../../../../components/inventory/units-dialog';
+import { Segments } from '../../../../components/sales/common';
 import { api } from '../../../../lib/api';
 import { formatAmount } from '../../../../lib/format';
+import { journeyOf } from '../../../../lib/journey';
 import { canCompany } from '../../../../lib/nav';
+import { shelfPrice } from '../../../../lib/pos/sale';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
 import { tr } from '../../../../lib/i18n';
@@ -28,8 +32,15 @@ interface TaxCode {
   id: string;
   code: string;
   nameAr: string;
+  rate: string;
   isActive: boolean;
 }
+
+/** Whether the typed price is what the customer pays, or the price before tax. */
+type PriceMode = 'gross' | 'net';
+
+/** 40.000000 reads as 40. */
+const trimmed = (v: string) => (v.includes('.') ? v.replace(/\.?0+$/, '') : v);
 
 const EMPTY = {
   sku: '',
@@ -40,7 +51,9 @@ const EMPTY = {
   isStocked: true,
   tracking: 'none' as Item['tracking'],
   reorderLevel: '',
+  /** As typed, in the chosen mode. */
   salePrice: '',
+  priceMode: 'net' as PriceMode,
   saleTaxCodeId: '',
   categoryId: '',
 };
@@ -62,6 +75,12 @@ export default function ItemsPage() {
   );
   const [dialog, setDialog] = useState<{ edit: Item | null } | null>(null);
   const [form, setForm] = useState(EMPTY);
+  /** The last conversion, so switching back gives exactly what was there. */
+  const [switched, setSwitched] = useState<{ from: string; to: string; rate: string } | null>(null);
+  const currency = access.company.baseCurrency;
+  // A shop types the price on the shelf.
+  const usualMode: PriceMode =
+    journeyOf(access.company.sector)?.kind === 'retail' ? 'gross' : 'net';
   const [busy, setBusy] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -80,12 +99,14 @@ export default function ItemsPage() {
             isStocked: edit.isStocked,
             tracking: edit.tracking,
             reorderLevel: edit.reorderLevel ?? '',
-            salePrice: edit.salePrice ?? '',
+            salePrice: edit.salePriceGross ?? edit.salePrice ?? '',
+            priceMode: edit.salePriceGross ? 'gross' : edit.salePrice ? 'net' : usualMode,
             saleTaxCodeId: edit.saleTaxCodeId ?? '',
             categoryId: edit.categoryId ?? '',
           }
-        : EMPTY,
+        : { ...EMPTY, priceMode: usualMode },
     );
+    setSwitched(null);
     setDialogError(null);
     setDialog({ edit });
   }
@@ -94,6 +115,40 @@ export default function ItemsPage() {
   const reorder = latin(form.reorderLevel);
   const priceBad = price !== '' && !PRICE_RE.test(price);
   const reorderBad = reorder !== '' && !QTY_RE.test(reorder);
+
+  // Undefined while the chosen code's rate is not known (no permission to read the codes).
+  const rate = form.saleTaxCodeId
+    ? taxes.data?.find((t) => t.id === form.saleTaxCodeId)?.rate
+    : '0';
+  const priced = price !== '' && !priceBad && rate !== undefined;
+  let priceHint: string | undefined;
+  if (priced && form.priceMode === 'gross') {
+    const { net, tax } = splitGrossLine('1', price, '0', rate, currency);
+    priceHint = tr('قبل الضريبة {net} والضريبة {tax}', {
+      net: formatAmount(net),
+      tax: formatAmount(tax),
+    });
+  } else if (priced) {
+    priceHint = tr('الزبون هيدفع {total}', {
+      total: formatAmount(shelfPrice({ unitPrice: price, taxRate: rate }, currency)),
+    });
+  }
+
+  /** Switching keeps what the customer pays: the typed number is converted. */
+  function switchMode(mode: PriceMode) {
+    if (mode === form.priceMode || rate === undefined) return;
+    let next = form.salePrice;
+    if (switched && switched.to === form.salePrice && switched.rate === rate) {
+      next = switched.from;
+    } else if (priced) {
+      next =
+        mode === 'net'
+          ? trimmed(div(price, add('1', div(rate, '100', 5)), 6))
+          : trimmed(shelfPrice({ unitPrice: price, taxRate: rate }, currency));
+    }
+    setSwitched({ from: form.salePrice, to: next, rate });
+    setForm({ ...form, priceMode: mode, salePrice: next });
+  }
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -106,21 +161,32 @@ export default function ItemsPage() {
       // Left empty, the Arabic name stands for both.
       nameEn: form.nameEn.trim() || form.nameAr.trim(),
       reorderLevel: reorder || null,
-      salePrice: price || null,
       saleTaxCodeId: form.saleTaxCodeId || null,
       // Only where the server has categories.
       ...(categories.data ? { categoryId: form.categoryId || null } : {}),
     };
+    // One price key only: the server works the other one out.
+    const priceBody: Record<string, string | null> = !price
+      ? { salePrice: null }
+      : form.priceMode === 'gross'
+        ? { salePriceGross: price }
+        : { salePrice: price };
     try {
       const old = dialog?.edit;
       if (old) {
         // Only what changed: an untouched tax code that was since switched off stays as it is.
         const before: Record<string, unknown> = old as unknown as Record<string, unknown>;
-        const body = Object.fromEntries(
-          Object.entries({ ...values, tracking: form.tracking }).filter(
-            ([k, v]) => before[k] !== v,
+        const oldPrice = old.salePriceGross ?? old.salePrice ?? '';
+        const oldMode: PriceMode = old.salePriceGross ? 'gross' : 'net';
+        const repriced = price !== oldPrice || (price !== '' && form.priceMode !== oldMode);
+        const body = {
+          ...Object.fromEntries(
+            Object.entries({ ...values, tracking: form.tracking }).filter(
+              ([k, v]) => before[k] !== v,
+            ),
           ),
-        );
+          ...(repriced ? priceBody : {}),
+        };
         if (Object.keys(body).length) {
           await api(`/v1/inventory/items/${old.id}`, { method: 'PATCH', body });
         }
@@ -130,6 +196,7 @@ export default function ItemsPage() {
           body: {
             sku: form.sku.trim(),
             ...values,
+            ...priceBody,
             baseUnit: form.baseUnit.trim(),
             isStocked: form.isStocked,
             tracking: form.isStocked ? form.tracking : 'none',
@@ -250,7 +317,12 @@ export default function ItemsPage() {
                     </td>
                     <td>{i.baseUnit}</td>
                     <td className="n t-num">
-                      {i.salePrice ? formatAmount(i.salePrice) : ''}
+                      {i.salePriceGross || i.salePrice
+                        ? formatAmount(i.salePriceGross ?? i.salePrice!)
+                        : ''}
+                      {i.salePriceGross ? (
+                        <span className="t-sub">{tr('شامل الضريبة')}</span>
+                      ) : null}
                       {i.saleTaxCodeId && taxName.has(i.saleTaxCodeId) ? (
                         <span className="t-sub">{taxName.get(i.saleTaxCodeId)!.code}</span>
                       ) : null}
@@ -387,14 +459,31 @@ export default function ItemsPage() {
                 ))}
               </SelectField>
             ) : null}
-            <Field
-              label={tr('سعر البيع')}
-              value={form.salePrice}
-              onChange={(e) => setForm({ ...form, salePrice: e.target.value })}
-              inputMode="decimal"
-              dir="ltr"
-              error={priceBad ? tr('رقم موجب بحد أقصى 6 كسور') : null}
-            />
+            <div className="t-row" style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
+              <div style={{ flex: '1 1 180px' }}>
+                <Field
+                  label={tr('سعر البيع')}
+                  hint={priceHint}
+                  value={form.salePrice}
+                  onChange={(e) => setForm({ ...form, salePrice: e.target.value })}
+                  inputMode="decimal"
+                  dir="ltr"
+                  error={priceBad ? tr('رقم موجب بحد أقصى 6 كسور') : null}
+                />
+              </div>
+              {/* Level with the box, under its label. */}
+              <div style={{ marginTop: 22 }}>
+                <Segments<PriceMode>
+                  label={tr('السعر المكتوب')}
+                  value={form.priceMode}
+                  options={[
+                    ['gross', tr('شامل الضريبة')],
+                    ['net', tr('قبل الضريبة')],
+                  ]}
+                  onChange={switchMode}
+                />
+              </div>
+            </div>
             {taxes.data ? (
               <SelectField
                 label={tr('ضريبة البيع')}

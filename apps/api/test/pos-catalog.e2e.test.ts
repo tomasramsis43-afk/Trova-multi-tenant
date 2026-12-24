@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { randomBytes } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -177,5 +177,122 @@ describe('pos catalogue', () => {
       { id: c.itemA, unitPrice: '12.5', taxCodeId: tax, taxRate: '15' },
     ]);
     expect(res.body).toHaveLength(1);
+  });
+
+  async function priced() {
+    const c = await company();
+    const code = async (name: string, rate: string) =>
+      (
+        await send(c.o.s, 'post', '/v1/sales/tax-codes', {
+          code: name,
+          nameAr: name,
+          nameEn: name,
+          rate,
+          category: 'S',
+        }).expect(201)
+      ).body.id as string;
+    const patch = (body: object, status = 200) =>
+      send(c.o.s, 'patch', `/v1/inventory/items/${c.itemA}`, body).expect(status);
+    const item = async () =>
+      (
+        (await get(c.o.s, '/v1/inventory/items').expect(200)).body as {
+          id: string;
+          salePrice: string | null;
+          salePriceGross: string | null;
+        }[]
+      ).find((i) => i.id === c.itemA)!;
+    return { ...c, vat: await code('VAT15', '15'), low: await code('VAT5', '5'), patch, item };
+  }
+
+  it('derives the price before tax from a price typed with the tax inside', async () => {
+    const c = await priced();
+    const prices = async () => {
+      const { salePrice, salePriceGross } = await c.item();
+      return [salePrice, salePriceGross];
+    };
+    await c.patch({ salePriceGross: '10' });
+    expect(await prices()).toEqual(['10', '10']);
+    await c.patch({ saleTaxCodeId: c.vat });
+    expect(await prices()).toEqual(['8.695652', '10']);
+    await c.patch({ salePriceGross: '46', saleTaxCodeId: c.low });
+    expect(await prices()).toEqual(['43.809524', '46']);
+    await c.patch({ saleTaxCodeId: null });
+    expect(await prices()).toEqual(['46', '46']);
+    await c.patch({ saleTaxCodeId: c.vat });
+    await c.patch({ nameAr: 'اسم' });
+    expect(await prices()).toEqual(['40', '46']);
+    // A price before tax takes over, and so does removing the price.
+    await c.patch({ salePrice: '7' });
+    expect(await prices()).toEqual(['7', null]);
+    await c.patch({ salePriceGross: '46' });
+    await c.patch({ salePriceGross: null });
+    expect(await prices()).toEqual(['40', null]);
+    await c.patch({ salePriceGross: '46' });
+    await c.patch({ salePrice: null });
+    expect(await prices()).toEqual([null, null]);
+    const both = await c.patch({ salePrice: '1', salePriceGross: '2' }, 400);
+    expect(both.body.code).toBe('PRICE_AMBIGUOUS');
+  });
+
+  it('creates an item priced with the tax inside', async () => {
+    const c = await priced();
+    const create = (sku: string, more: object) =>
+      send(c.o.s, 'post', '/v1/inventory/items', {
+        sku,
+        nameAr: sku,
+        nameEn: sku,
+        baseUnit: 'pcs',
+        saleTaxCodeId: c.vat,
+        ...more,
+      });
+    await create('G', { salePriceGross: '10' }).expect(201);
+    const both = await create('H', { salePrice: '1', salePriceGross: '2' }).expect(400);
+    expect(both.body.code).toBe('PRICE_AMBIGUOUS');
+    const res = await get(c.o.s, '/v1/inventory/items?q=G').expect(200);
+    expect(res.body).toMatchObject([{ salePrice: '8.695652', salePriceGross: '10' }]);
+  });
+
+  it('gives the till the price with tax, unless its price comes from a price list', async () => {
+    const c = await priced();
+    await c.patch({ salePriceGross: '10', saleTaxCodeId: c.vat });
+    await send(c.o.s, 'patch', `/v1/inventory/items/${c.itemB}`, {
+      salePrice: '4',
+      saleTaxCodeId: c.vat,
+    }).expect(200);
+    const res = await get(c.o.s, '/v1/pos/catalog').expect(200);
+    expect(res.body).toMatchObject([
+      { id: c.itemA, unitPrice: '8.695652', priceWithTax: '10' },
+      { id: c.itemB, unitPrice: '4' },
+    ]);
+    expect(res.body[1]).not.toHaveProperty('priceWithTax');
+
+    const walkIn = (
+      await send(c.o.s, 'post', '/v1/sales/customers', {
+        code: 'CASH',
+        nameAr: 'نقدي',
+        nameEn: 'Cash',
+      }).expect(201)
+    ).body.id as string;
+    const device = (
+      await send(c.o.s, 'post', '/v1/pos/devices', {
+        code: 'T1',
+        name: 'Till 1',
+        warehouseId: c.wh,
+        cashAccountId: c.acc['1101'],
+        customerId: walkIn,
+        publicKey: generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+          .publicKey.export({ type: 'spki', format: 'der' })
+          .toString('base64'),
+      }).expect(201)
+    ).body.id as string;
+    const list = (await send(c.o.s, 'post', '/v1/sales/price-lists', { name: 'كاشير' }).expect(201))
+      .body.id as string;
+    await send(c.o.s, 'put', `/v1/sales/price-lists/${list}/items/${c.itemA}`, {
+      unitPrice: '8',
+    }).expect(200);
+    await send(c.o.s, 'patch', `/v1/sales/customers/${walkIn}`, { priceListId: list }).expect(200);
+    const listed = await get(c.o.s, `/v1/pos/catalog?deviceId=${device}`).expect(200);
+    expect(listed.body[0]).toMatchObject({ id: c.itemA, unitPrice: '8' });
+    expect(listed.body[0]).not.toHaveProperty('priceWithTax');
   });
 });

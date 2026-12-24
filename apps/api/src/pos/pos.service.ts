@@ -55,6 +55,8 @@ const salePayload = z.strictObject({
         taxCodeId: z.string().uuid(),
         /** Batch or serial number, on tracked items. */
         lotCode: z.string().trim().min(1).max(80).optional(),
+        /** `unitPrice` and `discount` are the shelf amounts, with the tax inside. */
+        priceIncludesTax: z.literal(true).optional(),
       }),
     )
     .min(1)
@@ -285,7 +287,7 @@ export class PosService {
     });
     const items = await tx.item.findMany({
       where: { id: { in: lines.map((l) => l.itemId) } },
-      select: { id: true, salePrice: true },
+      select: { id: true, salePrice: true, salePriceGross: true },
     });
     const listed = await tillPrices(
       tx,
@@ -293,10 +295,14 @@ export class PosService {
       lines.map((l) => l.itemId),
     );
     const prices = new Map(items.map((i) => [i.id, listed.get(i.id) ?? i.salePrice?.toFixed()]));
+    // A price list holds prices before tax: no price with the tax inside matches it.
+    const shelf = new Map(
+      items.map((i) => [i.id, listed.has(i.id) ? undefined : i.salePriceGross?.toFixed()]),
+    );
     const flags: string[] = [];
     if (
       lines.some((l) => {
-        const price = prices.get(l.itemId);
+        const price = (l.priceIncludesTax ? shelf : prices).get(l.itemId);
         return price === undefined || compare(price, l.unitPrice) !== 0;
       })
     ) {
@@ -761,6 +767,8 @@ export class PosService {
         net: l.net.toFixed(),
         tax: l.tax.toFixed(),
         returned: returned.get(l.lineNo) ?? '0',
+        // The till then splits what was paid, as the credit note does.
+        ...(l.grossUnitPrice !== null ? { priceIncludesTax: true as const } : {}),
       })),
     };
   }

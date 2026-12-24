@@ -1,8 +1,8 @@
 import type { Dictionary } from '../index';
 
 export const restaurant: Dictionary = {
-  'الأسعار من بطاقة الصنف قبل الضريبة. «خلص» يخص الفرع المختار ويُلغى يدويًا.':
-    'Prices come from the item card, before tax. "Sold out" applies to the chosen branch and is cleared by hand.',
+  'الأسعار من بطاقة الصنف كما كُتبت فيها. «خلص» يخص الفرع المختار ويُلغى يدويًا.':
+    'Prices come from the item card, as typed there. "Sold out" applies to the chosen branch and is cleared by hand.',
   'إضافة صنف': 'Add item',
   'أقسام القائمة': 'Menu sections',
   قسم: 'Section',

@@ -36,6 +36,8 @@ export interface ReceiptData {
     lot?: string;
     qty: number;
     unitPrice?: string;
+    /** `unitPrice` was what the customer pays: a return made offline splits it that way. */
+    priceIncludesTax?: true;
     net: string;
     tax?: string;
   }[];

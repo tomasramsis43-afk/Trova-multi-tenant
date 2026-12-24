@@ -1,4 +1,4 @@
-import { isZero } from '@trova/money';
+import { add, isZero } from '@trova/money';
 import QRCode from 'qrcode';
 import { currencyLabelAr, formatAmount, formatDateTime } from '../../lib/format';
 import type { PosConfig, ReceiptData } from '../../lib/pos/config';
@@ -38,6 +38,8 @@ export function Receipt({
   const money = (v: string) => formatAmount(v);
   const saudi = config.countryCode === 'SA';
   const back = data.returnOf;
+  // Receipts saved before lines kept their tax can only show the amounts before it.
+  const withTax = data.lines.every((l) => l.tax !== undefined);
   const title = back
     ? saudi
       ? 'إشعار دائن مبسط'
@@ -69,7 +71,7 @@ export function Receipt({
           <tr>
             <th>الصنف</th>
             <th>الكمية</th>
-            <th>المبلغ</th>
+            <th>{withTax && !isZero(data.tax) ? 'شامل الضريبة' : 'المبلغ'}</th>
           </tr>
         </thead>
         <tbody>
@@ -80,7 +82,7 @@ export function Receipt({
                 {l.lot ? <bdi className="pos-lot t-num">{l.lot}</bdi> : null}
               </td>
               <td className="t-num">{l.qty}</td>
-              <td className="t-num">{money(l.net)}</td>
+              <td className="t-num">{money(withTax ? add(l.net, l.tax!) : l.net)}</td>
             </tr>
           ))}
         </tbody>

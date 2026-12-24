@@ -13,6 +13,7 @@ import {
   isZero,
   roundToCurrency,
   shareOf,
+  shareOfGross,
   sub,
 } from '@trova/money';
 import { realizedAccount, realizedFxLine } from '../accounting/fx.js';
@@ -495,12 +496,21 @@ export class CreditNoteService implements OnModuleInit {
       const { currency } = invoice;
       const fxShare = (amount: string) =>
         shareOf(amount, soldQty, returnedBefore, l.qty, currencyDecimals(currency!));
+      const sale = { net: line.net.toFixed(), tax: line.tax.toFixed() };
+      // Priced with the tax inside: what was paid is split first, so no extra cent goes back.
+      const { net, tax } =
+        line.grossUnitPrice !== null
+          ? shareOfGross(sale, soldQty, returnedBefore, l.qty, scale)
+          : {
+              net: shareOf(sale.net, soldQty, returnedBefore, l.qty, scale),
+              tax: shareOf(sale.tax, soldQty, returnedBefore, l.qty, scale),
+            };
       return {
         lineNo: i + 1,
         invoiceLineNo: l.invoiceLineNo,
         qty: l.qty,
-        net: shareOf(line.net.toFixed(), soldQty, returnedBefore, l.qty, scale),
-        tax: shareOf(line.tax.toFixed(), soldQty, returnedBefore, l.qty, scale),
+        net,
+        tax,
         fxNet: currency ? fxShare(line.fxNet!.toFixed()) : null,
         fxTax: currency ? fxShare(line.fxTax!.toFixed()) : null,
         soldQty,

@@ -28,6 +28,8 @@ export interface Item {
   tracking: 'none' | 'batch' | 'serial';
   reorderLevel: string | null;
   salePrice: string | null;
+  /** What the customer pays, on an item priced with the tax inside; `salePrice` follows from it. */
+  salePriceGross?: string | null;
   saleTaxCodeId: string | null;
   categoryId?: string | null;
   isActive: boolean;

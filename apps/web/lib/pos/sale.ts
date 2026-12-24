@@ -1,4 +1,4 @@
-import { add, compare, div, isZero, mul, roundToCurrency, sub } from '@trova/money';
+import { add, compare, div, isZero, mul, roundToCurrency, splitGrossLine, sub } from '@trova/money';
 
 /** One line as the cashier rings it up. Tax is added on top of the net, as the server does. */
 export interface CartLine {
@@ -10,6 +10,8 @@ export interface CartLine {
   /** Percent, for example "15". */
   taxRate: string;
   lotCode?: string;
+  /** `unitPrice` and `discount` are what the customer pays; the tax is taken out of them. */
+  priceIncludesTax?: true;
 }
 
 export interface PricedLine {
@@ -19,6 +21,7 @@ export interface PricedLine {
   discount?: string;
   taxCodeId: string;
   lotCode?: string;
+  priceIncludesTax?: true;
   net: string;
   tax: string;
 }
@@ -36,9 +39,41 @@ export class SaleError extends Error {
   }
 }
 
+type Amounts = Pick<CartLine, 'qty' | 'unitPrice' | 'discount' | 'taxRate' | 'priceIncludesTax'>;
+
+function lineAmounts(l: Amounts, currency: string): { net: string; tax: string } {
+  const discount = l.discount ?? '0';
+  if (l.priceIncludesTax) {
+    const { net, tax } = splitGrossLine(l.qty, l.unitPrice, discount, l.taxRate, currency);
+    return { net, tax };
+  }
+  const net = roundToCurrency(sub(mul(l.qty, l.unitPrice), discount), currency);
+  return { net, tax: roundToCurrency(mul(net, div(l.taxRate, '100', 5)), currency) };
+}
+
+/** What the customer pays for a line. */
+export function lineTotal(l: Amounts, currency: string): string {
+  const { net, tax } = lineAmounts(l, currency);
+  return add(net, tax);
+}
+
+/**
+ * The price of one unit as the customer pays it, which is the price every screen at the counter
+ * shows. An item priced before tax gets its tax added here; only what is shown changes.
+ */
+export function shelfPrice(
+  item: { priceWithTax?: string | null; unitPrice: string; taxRate?: string | null },
+  currency: string,
+): string {
+  if (item.priceWithTax != null) return item.priceWithTax;
+  if (item.taxRate == null) return item.unitPrice;
+  return lineTotal({ qty: '1', unitPrice: item.unitPrice, taxRate: item.taxRate }, currency);
+}
+
 /**
  * The same arithmetic as the server's invoice builder (sales-invoice.service.ts): each line's
- * net is rounded to the currency, tax is rounded per line, and the total is their sum. The
+ * net is rounded to the currency, tax is rounded per line, and the total is their sum. A line
+ * priced with the tax inside has it taken out instead, so its total is exactly what was asked. The
  * server refuses a sale whose total differs, so keep this in step with it.
  */
 export function priceSale(lines: CartLine[], currency: string): PricedSale {
@@ -46,10 +81,10 @@ export function priceSale(lines: CartLine[], currency: string): PricedSale {
   const priced = lines.map((l): PricedLine => {
     if (compare(l.qty, '0') <= 0) throw new SaleError('QTY_INVALID');
     const discount = l.discount ?? '0';
-    const gross = sub(mul(l.qty, l.unitPrice), discount);
-    if (compare(gross, '0') < 0) throw new SaleError('DISCOUNT_TOO_LARGE');
-    const net = roundToCurrency(gross, currency);
-    const tax = roundToCurrency(mul(net, div(l.taxRate, '100', 5)), currency);
+    if (compare(sub(mul(l.qty, l.unitPrice), discount), '0') < 0) {
+      throw new SaleError('DISCOUNT_TOO_LARGE');
+    }
+    const { net, tax } = lineAmounts(l, currency);
     return {
       itemId: l.itemId,
       qty: l.qty,
@@ -57,6 +92,7 @@ export function priceSale(lines: CartLine[], currency: string): PricedSale {
       ...(compare(discount, '0') > 0 ? { discount } : {}),
       taxCodeId: l.taxCodeId,
       ...(l.lotCode !== undefined ? { lotCode: l.lotCode } : {}),
+      ...(l.priceIncludesTax ? { priceIncludesTax: true as const } : {}),
       net,
       tax,
     };

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { shelfPrice } from '../../lib/pos/sale';
 import { useMoney } from '../sales/common';
 import { Alert, Dialog, Field } from '../ui';
 import type { MenuItem, OptionGroup } from './data';
@@ -29,7 +30,7 @@ export function OptionsDialog({
   onAdd: (qty: number, optionIds: string[], note: string) => void;
   onClose: () => void;
 }) {
-  const { money } = useMoney();
+  const { money, currency } = useMoney();
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState('');
   const [picked, setPicked] = useState<Record<string, string[]>>({});
@@ -95,7 +96,9 @@ export function OptionsDialog({
                 {o.soldOut ? (
                   <small>{tr('خلص')}</small>
                 ) : o.itemId && o.unitPrice ? (
-                  <small className="t-num">+{money(o.unitPrice)}</small>
+                  <small className="t-num">
+                    +{money(shelfPrice({ ...o, unitPrice: o.unitPrice }, currency))}
+                  </small>
                 ) : null}
               </button>
             ))}

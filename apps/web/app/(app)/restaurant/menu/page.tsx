@@ -43,7 +43,7 @@ export default function RestaurantMenuPage() {
       <div className="t-ph">
         <div>
           <h1>{tr('قائمة الطعام')}</h1>
-          <p>{tr('الأسعار من بطاقة الصنف قبل الضريبة. «خلص» يخص الفرع المختار ويُلغى يدويًا.')}</p>
+          <p>{tr('الأسعار من بطاقة الصنف كما كُتبت فيها. «خلص» يخص الفرع المختار ويُلغى يدويًا.')}</p>
         </div>
         <div className="t-row t-push">
           <BranchPicker branches={branches} value={branchId} onChange={choose} />

@@ -382,3 +382,60 @@ describe('tracked items', () => {
     expect(payButton().disabled).toBe(true);
   });
 });
+
+describe('prices as the customer pays them', () => {
+  const inside: CatalogItem = {
+    ...ITEM,
+    id: '22222222-2222-4222-8222-222222222222',
+    sku: 'G',
+    barcode: '46',
+    nameAr: 'شامل',
+    unitPrice: '40',
+    priceWithTax: '46',
+  };
+  const before: CatalogItem = { ...ITEM, barcode: '40', nameAr: 'قبل', unitPrice: '40' };
+  const shown = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
+
+  it('shows 46 for both kinds of item, and the tax as part of the total', async () => {
+    const store = await setup([inside, before]);
+    expect(shown('شامل').textContent).toContain('46.00');
+    expect(shown('قبل').textContent).toContain('46.00');
+    scan('46');
+    expect(screen.getByTestId('total').textContent).toContain('46.00');
+    expect(screen.getByTestId('tax-included').textContent).toBe('6.00');
+    scan('40');
+    expect(screen.getByTestId('total').textContent).toContain('92.00');
+    expect(screen.queryByText('40.00')).toBeNull();
+    fireEvent.change(screen.getByLabelText('نسبة الخصم'), { target: { value: '10' } });
+    expect(screen.getByText('الإجمالي قبل الخصم').nextSibling!.textContent).toBe('92.00');
+    expect(screen.getByTestId('discounted').textContent).toBe('9.20');
+    expect(screen.getByTestId('total').textContent).toContain('82.80');
+    fireEvent.change(screen.getByLabelText('نسبة الخصم'), { target: { value: '' } });
+
+    fireEvent.click(payButton());
+    fireEvent.change(screen.getByLabelText('المبلغ المستلم'), { target: { value: '92' } });
+    fireEvent.click(screen.getByRole('button', { name: 'تأكيد الدفع' }));
+    await screen.findByText('فاتورة ضريبية مبسطة');
+    const receipt = document.querySelector('.pos-receipt')!;
+    expect(receipt.querySelector('th:last-child')!.textContent).toBe('شامل الضريبة');
+    expect([...receipt.querySelectorAll('td:last-child')].map((c) => c.textContent)).toEqual([
+      '46.00',
+      '46.00',
+    ]);
+    expect(receipt.textContent).toContain('الإجمالي قبل الضريبة80.00');
+
+    const [sale] = await store.listSales();
+    const lines = JSON.parse(sale!.payload).lines;
+    expect(lines[0]).toMatchObject({ unitPrice: '46', priceIncludesTax: true });
+    expect(lines[1]).toMatchObject({ unitPrice: '40' });
+    expect(lines[1]).not.toHaveProperty('priceIncludesTax');
+
+    // Offline, the device splits its own receipt the same way.
+    fireEvent.click(screen.getByRole('button', { name: 'بيع جديد' }));
+    fireEvent.click(screen.getByRole('button', { name: 'مرتجع' }));
+    fireEvent.change(screen.getByLabelText(/رقم الفاتورة/), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'بحث' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'زيادة مرتجع شامل' }));
+    expect(screen.getByTestId('refund').textContent).toContain('46.00');
+  });
+});

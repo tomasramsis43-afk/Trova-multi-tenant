@@ -30,6 +30,7 @@ import {
 import { writeAudit } from '../common/audit.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { changedItemPrice, newItemPrice } from './item-price.js';
 import { stockAndLedger } from './stock-ledger.js';
 import { assertRecipesAllow } from '../manufacturing/recipe-consumption.js';
 
@@ -38,6 +39,7 @@ const code = z
   .trim()
   .regex(/^[0-9A-Za-z._-]{1,40}$/);
 const qty = z.string().regex(/^\d{1,16}(\.\d{1,4})?$/);
+const price = z.string().regex(/^\d{1,14}(\.\d{1,6})?$/);
 
 const WarehouseBody = z.strictObject({
   branchId: z.string().uuid(),
@@ -59,11 +61,9 @@ export const ItemBody = z.strictObject({
   isStocked: z.boolean().default(true),
   tracking: z.enum(['none', 'batch', 'serial']).default('none'),
   reorderLevel: qty.nullable().default(null),
-  salePrice: z
-    .string()
-    .regex(/^\d{1,14}(\.\d{1,6})?$/)
-    .nullable()
-    .default(null),
+  salePrice: price.nullable().default(null),
+  /** With the tax inside; `salePrice` is then worked out from it (item-price.ts). */
+  salePriceGross: price.nullable().default(null),
   saleTaxCodeId: z.string().uuid().nullable().default(null),
   categoryId: z.string().uuid().nullable().default(null),
 });
@@ -75,11 +75,8 @@ const ItemPatch = z.strictObject({
   nameAr: z.string().trim().min(1).max(200).optional(),
   nameEn: z.string().trim().min(1).max(200).optional(),
   reorderLevel: qty.nullable().optional(),
-  salePrice: z
-    .string()
-    .regex(/^\d{1,14}(\.\d{1,6})?$/)
-    .nullable()
-    .optional(),
+  salePrice: price.nullable().optional(),
+  salePriceGross: price.nullable().optional(),
   saleTaxCodeId: z.string().uuid().nullable().optional(),
   categoryId: z.string().uuid().nullable().optional(),
   isActive: z.boolean().optional(),
@@ -317,6 +314,7 @@ export class InventoryController {
           tracking: true,
           reorderLevel: true,
           salePrice: true,
+          salePriceGross: true,
           saleTaxCodeId: true,
           categoryId: true,
           isActive: true,
@@ -369,7 +367,7 @@ export class InventoryController {
       await this.assertTaxCode(tx, body.saleTaxCodeId);
       await this.assertCategory(tx, body.categoryId);
       const item = await tx.item.create({
-        data: { id: requestId, tenantId, ...body },
+        data: { id: requestId, tenantId, ...(await newItemPrice(tx, body)) },
         select: { id: true, sku: true },
       });
       await writeAudit(tx, {
@@ -425,7 +423,7 @@ export class InventoryController {
       }
       return tx.item.update({
         where: { id },
-        data: body,
+        data: { ...body, ...(await changedItemPrice(tx, id, body)) },
         select: { id: true, sku: true, isActive: true },
       });
     });

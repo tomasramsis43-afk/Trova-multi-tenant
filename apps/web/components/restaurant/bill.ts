@@ -34,16 +34,30 @@ export function billOf(
 ): Bill | null {
   const items = new Map<
     string,
-    { name: string; qty: number; unitPrice: string; taxRate: string }
+    { name: string; qty: number; unitPrice: string; taxRate: string; priceIncludesTax?: true }
   >();
   for (const l of lines) {
     const qty = qtyOf(l);
     if (qty <= 0) continue;
     const parts = [
-      { itemId: l.itemId, name: l.name, unitPrice: l.unitPrice, taxRate: l.taxRate },
+      {
+        itemId: l.itemId,
+        name: l.name,
+        unitPrice: l.unitPrice,
+        priceWithTax: l.priceWithTax,
+        taxRate: l.taxRate,
+      },
       ...l.options.flatMap((o) =>
         o.itemId
-          ? [{ itemId: o.itemId, name: o.name, unitPrice: o.unitPrice, taxRate: o.taxRate }]
+          ? [
+              {
+                itemId: o.itemId,
+                name: o.name,
+                unitPrice: o.unitPrice,
+                priceWithTax: o.priceWithTax,
+                taxRate: o.taxRate,
+              },
+            ]
           : [],
       ),
     ];
@@ -51,7 +65,17 @@ export function billOf(
       if (p.unitPrice == null || p.taxRate == null) return null;
       const same = items.get(p.itemId);
       if (same) same.qty += qty;
-      else items.set(p.itemId, { name: p.name, qty, unitPrice: p.unitPrice, taxRate: p.taxRate });
+      else {
+        items.set(p.itemId, {
+          name: p.name,
+          qty,
+          taxRate: p.taxRate,
+          // As the till takes it from its catalogue (lib/pos/cart.ts).
+          ...(p.priceWithTax != null
+            ? { unitPrice: p.priceWithTax, priceIncludesTax: true as const }
+            : { unitPrice: p.unitPrice }),
+        });
+      }
     }
   }
   if (!items.size) return NOTHING;
@@ -64,6 +88,7 @@ export function billOf(
         unitPrice: i.unitPrice,
         taxCodeId: '',
         taxRate: i.taxRate,
+        ...(i.priceIncludesTax ? { priceIncludesTax: true as const } : {}),
       })),
       currency,
     );
