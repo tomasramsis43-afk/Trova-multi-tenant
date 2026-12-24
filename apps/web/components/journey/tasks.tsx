@@ -57,11 +57,9 @@ async function restaurantTasks(access: Access): Promise<Task[]> {
   const branches = await api<{ id: string }[]>(`${R}/branches`);
   const orders = (
     await Promise.all(
-      branches
-        .slice(0, 5)
-        .map((b) =>
-          api<RestaurantOrder[]>(`${R}/orders?branchId=${b.id}&status=open`).catch(() => []),
-        ),
+      branches.map((b) =>
+        api<RestaurantOrder[]>(`${R}/orders?branchId=${b.id}&status=open`).catch(() => []),
+      ),
     )
   ).flat();
   // What is waiting on someone first: plates on the pass, then orders not sent.
@@ -174,6 +172,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
     projects: ProjectRow[];
     decisions: Decision[];
     work: Task[];
+    tables: Task[];
   } | null>(null);
   const [reminding, setReminding] = useState<Reminder | null>(null);
 
@@ -187,7 +186,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
       restaurantTasks(access).catch(() => [] as Task[]),
     ]).then(
       ([projects, d, shop, factory, tables]) =>
-        !stop && setFound({ projects, decisions: d.items, work: [...tables, ...shop, ...factory] }),
+        !stop && setFound({ projects, decisions: d.items, tables, work: [...shop, ...factory] }),
     );
     return () => {
       stop = true;
@@ -252,7 +251,11 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
     action: tr('اعمله'),
   }));
   const others: Task[] = (found?.decisions ?? []).map((d) => ({ ...d }));
-  const rows = pickInTurn([late, found?.work ?? [], owing, claims, others], ROWS);
+  // Tables are their own kind, so a busy room does not hide the rest.
+  const rows = pickInTurn(
+    [late, found?.tables ?? [], found?.work ?? [], owing, claims, others],
+    ROWS,
+  );
 
   return (
     <section className="t-panel" aria-labelledby="h-tasks">

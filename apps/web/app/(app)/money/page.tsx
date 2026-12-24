@@ -221,7 +221,9 @@ function ItemProfit({ factory = false }: { factory?: boolean }) {
 function DishProfit() {
   const { money, currency } = useMoney();
   const { access } = useSession();
-  const costs = canCompany(access, 'manufacturing.recipes.view');
+  const costs =
+    canCompany(access, 'manufacturing.recipes.view') &&
+    canCompany(access, 'manufacturing.costs.view');
   const from = `${today().slice(0, 8)}01`;
   const found = useLoad(async () => {
     const [trade, recipes] = await Promise.all([
@@ -232,13 +234,18 @@ function DishProfit() {
         ? api<RecipeRow[]>('/v1/manufacturing/recipes').catch(() => [] as RecipeRow[])
         : Promise.resolve([] as RecipeRow[]),
     ]);
-    return { trade, unit: new Map(recipes.map((r) => [r.item.id, r.unitCost])) };
+    return {
+      trade,
+      unit: new Map(recipes.filter((r) => r.isActive).map((r) => [r.item.id, r.unitCost])),
+    };
   }, `${from}:${costs}`);
   const data = found.data;
   // Sold dishes only: the ingredients they took out have no sales of their own.
   const rows = (data?.trade.rows ?? [])
     .filter((r) => compare(r.net, '0') > 0)
     .map((r) => {
+      // Kept in stock (a bottle of water): the sale booked its real cost on it.
+      if (r.isStocked) return r;
       const each = data!.unit.get(r.id);
       const cost = each != null && r.qty !== null ? round(mul(r.qty, each), 2) : null;
       return { ...r, cost, profit: cost === null ? null : sub(r.net, cost) };
@@ -430,10 +437,7 @@ export default function MoneyPage() {
           ) : null}
         </>
       ) : journeyOf(access.company.sector)?.kind === 'restaurant' ? (
-        <>
-          {reports ? <DishProfit /> : null}
-          <Debtors />
-        </>
+        <>{reports ? <DishProfit /> : null}</>
       ) : journeyOf(access.company.sector)?.kind === 'retail' ? (
         reports ? (
           <ItemProfit />

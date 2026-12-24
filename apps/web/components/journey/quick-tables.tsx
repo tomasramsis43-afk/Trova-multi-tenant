@@ -29,10 +29,16 @@ export function QuickTables({ onDone, onCancel }: { onDone: () => void; onCancel
         floor.areas.find((a) => a.name === name) ??
         floor.areas[0] ??
         (await api<{ id: string }>(`${R}/areas`, { method: 'POST', body: { branchId, name } }));
-      // A second try fills in only the numbers that are missing.
-      const taken = new Set(floor.areas.flatMap((a) => a.tables.map((t) => t.name)));
+      // A second try fills in only the numbers that are missing; one switched off comes back.
+      const taken = new Map(floor.areas.flatMap((a) => a.tables.map((t) => [t.name, t])));
       for (let i = 1; i <= n; i++) {
-        if (taken.has(String(i))) continue;
+        const had = taken.get(String(i));
+        if (had) {
+          if (!had.isActive) {
+            await api(`${R}/tables/${had.id}`, { method: 'PATCH', body: { isActive: true } });
+          }
+          continue;
+        }
         await api(`${R}/tables`, {
           method: 'POST',
           body: { areaId: area.id, name: String(i), seats: SEATS },

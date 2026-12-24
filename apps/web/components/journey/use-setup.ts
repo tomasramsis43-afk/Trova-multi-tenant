@@ -66,6 +66,8 @@ export interface Setup {
   starterMissing: boolean;
   /** The company has a VAT number. */
   registered: boolean;
+  /** Its details could be read, so `registered` is not a guess. */
+  companyKnown: boolean;
   /** Retail: stock items that have no tax code yet, so the till does not show them. */
   untaxed: string[];
 }
@@ -228,6 +230,7 @@ async function load(access: Access): Promise<Setup> {
     bareProject: project?.bare ?? null,
     starterMissing: complete ? false : await starterGaps(access),
     registered: Boolean(company?.vatNumber),
+    companyKnown: company !== null,
     // Only a till hides them.
     untaxed: access.modules.includes('pos') ? (items?.untaxed ?? []) : [],
   };

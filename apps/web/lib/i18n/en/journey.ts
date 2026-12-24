@@ -236,4 +236,8 @@ export const journey: Dictionary = {
   'بأربعة مقاعد لكل طاولة، وتغيّرها من شاشة الطاولات.':
     'Four seats each; change them on the tables screen.',
   'أضف الطاولات': 'Add the tables',
+  '«{name}» صنف له رصيد في المخزن: يضاف من غير مقادير.':
+    '“{name}” is kept in stock: add it without a recipe.',
+  '«{name}» كان مسجلًا: حدّثنا سعره. قسمه من المنيو ومقاديره من الوصفات.':
+    '“{name}” was already there: we updated its price. Change its section on the menu and its recipe under recipes.',
 };

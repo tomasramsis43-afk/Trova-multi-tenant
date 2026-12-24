@@ -101,7 +101,10 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
       return canCompany(access, 'inventory.items.manage') ? button(() => setAdding(id)) : null;
     }
     if (id === 'menu') {
-      return canCompany(access, 'restaurant.settings.manage') &&
+      // A dish takes its tax from the company's VAT number: never guessed.
+      return setup.companyKnown &&
+        can(access, 'sales.invoices.view') &&
+        canCompany(access, 'restaurant.settings.manage') &&
         canCompany(access, 'inventory.items.manage')
         ? button(() => setAdding(id))
         : null;
@@ -266,7 +269,10 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
           footer={null}
         >
           <QuickTables
-            onCancel={() => setAdding(null)}
+            onCancel={() => {
+              setAdding(null);
+              onChange();
+            }}
             onDone={() => {
               setAdding(null);
               onChange();

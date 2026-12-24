@@ -869,6 +869,7 @@ describe('a restaurant', () => {
       'manufacturing.costs.view',
       'inventory.items.view',
       'inventory.items.manage',
+      'sales.invoices.view',
     ];
     replies['GET /v1/company'] = ok({ legalName: 'مطعم', vatNumber: '300000000000003' });
     replies['GET /v1/restaurant/branches'] = ok([{ id: 'b1', name: 'الرئيسي' }]);
@@ -983,15 +984,31 @@ describe('a restaurant', () => {
         { id: 'd1', name: 'شاورما', qty: '2', net: '40', cost: '0', profit: '40' },
         { id: 'm1', name: 'دجاج', qty: '0', net: '0', cost: '10', profit: '-10' },
         { id: 'd2', name: 'عصير', qty: '1', net: '8', cost: '0', profit: '8' },
+        { id: 'w', name: 'مياه', qty: '2', net: '6', cost: '2', profit: '4', isStocked: true },
       ],
-      total: { net: '48', cost: '10', profit: '38' },
+      total: { net: '54', cost: '12', profit: '42' },
     });
-    replies['GET /v1/manufacturing/recipes'] = ok([{ item: { id: 'd1' }, unitCost: '5' }]);
+    replies['GET /v1/accounting/reports/aging'] = ok({
+      rows: [{ partyId: 'c1', name: 'عميل', balance: '5' }],
+    });
+    replies['GET /v1/manufacturing/recipes'] = ok([
+      { item: { id: 'd1' }, unitCost: '5', isActive: true },
+    ]);
     mount(<MoneyPage />);
     const box = await screen.findByRole('region', { name: 'كل صنف بيكسب كام' });
     await waitFor(() => expect(box.textContent).toContain('شاورما'));
     expect(box.textContent).toMatch(/مكسب 30/);
     expect(box.textContent).toContain('بلا تكلفة');
     expect(box.textContent).not.toContain('دجاج');
+    expect(box.textContent).toMatch(/مكسب 4[^0-9]/);
+    expect(await screen.findAllByRole('region', { name: 'لك عند العملاء' })).toHaveLength(1);
+  });
+
+  it('does not add a dish while the company tax details are unknown', async () => {
+    delete replies['GET /v1/company'];
+    mount(<HomePage />);
+    const box = await screen.findByRole('region', { name: /بقيت/ });
+    expect(box.textContent).toContain('المنيو');
+    expect(within(box).queryByRole('button', { name: 'ابدأ' })).toBeNull();
   });
 });

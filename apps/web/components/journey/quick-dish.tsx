@@ -24,8 +24,9 @@ import { tr } from '../../lib/i18n';
 const blank = (): Line[] => [{ key: 0, name: '', qty: '', unit: UNITS[0]! }];
 
 /** What the server answers when the thing is already there: a second try of the same dish. */
-const already = (code: string) => (err: unknown) => {
+const already = (code: string, seen: () => void) => (err: unknown) => {
   if (!(err instanceof ApiError) || err.code !== code) throw err;
+  seen();
 };
 
 /** The section to put a dish in, and the station that cooks it; made the first time. */
@@ -38,7 +39,7 @@ async function place(branchId: string, section: string, kitchen: boolean) {
   if (!kitchen) return { sectionId, stationId: null };
   const stations = await api<Named[]>(`${R}/stations`);
   const stationId =
-    stations[0]?.id ??
+    (stations.find((s) => s.name === tr('المطبخ')) ?? stations[0])?.id ??
     (await api<{ id: string }>(`${R}/stations`, { method: 'POST', body: { name: tr('المطبخ') } }))
       .id;
   return { sectionId, stationId };
@@ -59,6 +60,7 @@ export function QuickDish({ registered, onClose }: { registered: boolean; onClos
   const [lines, setLines] = useState<Line[]>(blank);
   const [added, setAdded] = useState(0);
   const [clash, setClash] = useState<string | null>(null);
+  const [kept, setKept] = useState<string | null>(null);
   const { busy, error, run } = useAction();
 
   const value = price.trim() ? parseAmount(latin(price)) : null;
@@ -81,6 +83,13 @@ export function QuickDish({ registered, onClose }: { registered: boolean; onClos
       if (!taxId) throw new ApiError(400, 'TAX_CODE_NOT_FOUND', {});
       // Looked up before anything is made: a material already there keeps its own unit.
       setClash(null);
+      setKept(null);
+      // Something bought and sold as it is (a bottle) goes on the menu itself, with no recipe.
+      const bottle = await findItem(name.trim());
+      if (bottle && used.length) {
+        setClash(tr('«{name}» صنف له رصيد في المخزن: يضاف من غير مقادير.', { name: name.trim() }));
+        return;
+      }
       const found: (ItemRow | null)[] = [];
       for (const l of used) found.push(await findItem(l.name.trim()));
       const other = used.findIndex((l, i) => found[i] && found[i]!.baseUnit !== l.unit.trim());
@@ -98,13 +107,17 @@ export function QuickDish({ registered, onClose }: { registered: boolean; onClos
       const where = await place(branch.id, section, kitchen);
       const priced = { salePrice: value!, saleTaxCodeId: taxId };
       // A dish is not kept in stock: what it is made of is.
-      const existing = await findItem(name.trim(), false);
+      const existing = bottle ?? (await findItem(name.trim(), false));
       if (existing) {
         await api(`/v1/inventory/items/${existing.id}`, { method: 'PATCH', body: priced });
       }
       const dish =
         existing?.id ??
         (await createItem('D', name.trim(), 'pcs', { isStocked: false, ...priced }))!.id;
+      let there = false;
+      const seen = () => {
+        there = true;
+      };
       if (used.length) {
         const recipeLines: { itemId: string; qty: string }[] = [];
         for (const [i, l] of used.entries()) {
@@ -114,7 +127,7 @@ export function QuickDish({ registered, onClose }: { registered: boolean; onClos
         await api('/v1/manufacturing/recipes', {
           method: 'POST',
           body: { itemId: dish, outputQty: '1', lines: recipeLines },
-        }).catch(already('RECIPE_EXISTS'));
+        }).catch(already('RECIPE_EXISTS', seen));
       }
       await api(`${R}/menu-items`, {
         method: 'POST',
@@ -124,7 +137,14 @@ export function QuickDish({ registered, onClose }: { registered: boolean; onClos
           ...(where.stationId ? { stationId: where.stationId } : {}),
           groupIds: [],
         },
-      }).catch(already('ITEM_ON_MENU'));
+      }).catch(already('ITEM_ON_MENU', seen));
+      if (there) {
+        setKept(
+          tr('«{name}» كان مسجلًا: حدّثنا سعره. قسمه من المنيو ومقاديره من الوصفات.', {
+            name: name.trim(),
+          }),
+        );
+      }
       setName('');
       setPrice('');
       setLines(blank());
@@ -140,7 +160,10 @@ export function QuickDish({ registered, onClose }: { registered: boolean; onClos
         save();
       }}
     >
-      <Messages error={clash ?? error} notice={added ? tr('أضفنا {n}', { n: added }) : null} />
+      <Messages
+        error={clash ?? error}
+        notice={kept ?? (added ? tr('أضفنا {n}', { n: added }) : null)}
+      />
       <Field
         label={tr('اسم الأكلة أو المشروب')}
         maxLength={200}
