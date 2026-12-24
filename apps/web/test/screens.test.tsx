@@ -1,14 +1,14 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const nav = vi.hoisted(() => ({
-  replace: vi.fn(),
-  push: vi.fn(),
-  path: '/',
-  params: new URLSearchParams(),
-}));
+const nav = vi.hoisted(() => {
+  const replace = vi.fn();
+  const push = vi.fn();
+  // One router object for every render, as Next gives.
+  return { replace, push, router: { replace, push }, path: '/', params: new URLSearchParams() };
+});
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: nav.replace, push: nav.push }),
+  useRouter: () => nav.router,
   usePathname: () => nav.path,
   useSearchParams: () => nav.params,
 }));
@@ -163,6 +163,33 @@ describe('opening the app', () => {
   it('reports a server that does not answer as an error, not a sign-out', async () => {
     replies['GET /v1/me'] = { status: 502 };
     expect((await loadSession('/')).kind).toBe('error');
+  });
+});
+
+describe('owner without MFA', () => {
+  it('opens the security page after the redirect, inside the same layout', async () => {
+    replies['GET /v1/me'] = { status: 200, body: ME };
+    replies['GET /v1/me/access'] = {
+      status: 200,
+      body: { access: { ...ACCESS, mfaSetupRequired: true } },
+    };
+    const ui = () => (
+      <SessionProvider fallback={<p>loading</p>} failed={() => <p>failed</p>}>
+        <p>page</p>
+      </SessionProvider>
+    );
+    const view = render(ui());
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/account/security?required=1'));
+    expect(screen.queryByText('page')).toBeNull();
+    nav.path = '/account/security';
+    view.rerender(ui());
+    expect(await screen.findByText('page')).toBeTruthy();
+
+    // Still the only screen open to them.
+    nav.replace.mockReset();
+    nav.path = '/accounting/journal';
+    view.rerender(ui());
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/account/security?required=1'));
   });
 });
 
