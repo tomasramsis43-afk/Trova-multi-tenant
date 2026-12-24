@@ -691,6 +691,59 @@ describe('maintenance: spare parts', () => {
     expect((await b.issue(id, lines)).body.code).toBe('ORDER_NOT_OPEN');
   });
 
+  it('issues the parts once however often the same request is sent', async () => {
+    const c = await company();
+    const books = await c.books();
+    const bolt = await books.item('BOLT');
+    await books.stockIn([{ itemId: bolt, qty: '10', unitCost: '5' }]);
+    const orderId = await c.report();
+    const body = {
+      requestId: randomUUID(),
+      warehouseId: books.warehouse,
+      date: TODAY,
+      lines: [{ itemId: bolt, qty: '3' }],
+    };
+    const path = `${c.api}/orders/${orderId}/parts`;
+    const [a, b] = await Promise.all([
+      send(c.s, 'post', path, body),
+      send(c.s, 'post', path, body),
+    ]);
+    expect([a.status, b.status, b.body.id]).toEqual([201, 201, a.body.id]);
+    const other = await send(c.s, 'post', path, {
+      ...body,
+      lines: [{ itemId: bolt, qty: '4' }],
+    }).expect(409);
+    expect(other.body.code).toBe('PARTS_REQUEST_REUSED');
+    await send(c.s, 'post', `${c.api}/orders/${await c.report()}/parts`, body).expect(409);
+    // Closed since: the answer of the first send still stands.
+    await c.act(orderId, 'start', { date: TODAY }).expect(200);
+    await c.act(orderId, 'finish', { date: TODAY }).expect(200);
+    await send(c.s, 'post', path, body).expect(201);
+    expect((await c.order(orderId)).parts).toHaveLength(1);
+    const stock = (await get(c.s, `/v1/inventory/stock?itemId=${bolt}`).expect(200)).body as {
+      qty: string;
+    }[];
+    expect(stock.map((s) => s.qty)).toEqual(['7']);
+  });
+
+  it('adds a new part once however often the same request is sent', async () => {
+    const c = await company();
+    const body = { requestId: randomUUID(), nameAr: 'فلتر', nameEn: 'Filter', baseUnit: 'pcs' };
+    const post = (more: object) =>
+      send(c.s, 'post', '/v1/inventory/items', { ...body, sku: 'P-0001', ...more });
+    const [a, b] = await Promise.all([post({}), post({})]);
+    expect([a.status, b.status, b.body.id]).toEqual([201, 201, a.body.id]);
+    // The retry takes the next free code, and still gets the item it made.
+    expect((await post({ sku: 'P-0002' }).expect(201)).body).toMatchObject({
+      id: a.body.id,
+      sku: 'P-0001',
+      replayed: true,
+    });
+    await post({ nameAr: 'سير' }).expect(409);
+    const items = (await get(c.s, '/v1/inventory/items?q=P-').expect(200)).body as unknown[];
+    expect(items).toHaveLength(1);
+  });
+
   it('needs the account, both apps, the permission and sight of the order', async () => {
     const c = await company();
     const b = await c.books();

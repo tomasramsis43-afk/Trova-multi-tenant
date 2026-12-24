@@ -146,6 +146,8 @@ function IssueDialog({
   const [q, setQ] = useState('');
   const [search, setSearch] = useState('');
   const [lines, setLines] = useState<Line[]>([]);
+  // One per dialog: however often it is pressed, the parts leave the stock once.
+  const [requestId] = useState(() => crypto.randomUUID());
   const { busy, failure, save } = useMntSave(
     new Map(lines.map((l) => [l.item.itemId, l.item.nameAr])),
   );
@@ -183,11 +185,16 @@ function IssueDialog({
   const change = (index: number, patch: Partial<Line>) =>
     setLines((all) => all.map((l, i) => (i === index ? { ...l, ...patch } : l)));
 
+  // A lost answer may hide parts already issued, so closing after a failure reads the order again.
+  // While it is being sent the window stays, so that nobody starts a second one meanwhile.
+  const close = busy ? () => {} : failure ? onDone : onClose;
+
   const submit = () =>
     save(async () => {
       await api(`${MNT}/orders/${order.id}/parts`, {
         method: 'POST',
         body: {
+          requestId,
           warehouseId,
           date,
           lines: lines.map((l) => ({
@@ -204,10 +211,10 @@ function IssueDialog({
     <Dialog
       wide
       title={tr('صرف قطع غيار', undefined, 'do')}
-      onClose={onClose}
+      onClose={close}
       footer={
         <DialogButtons
-          onClose={onClose}
+          onClose={close}
           label={tr('تأكيد الصرف')}
           disabled={busy || !valid}
           onSave={() => void submit()}

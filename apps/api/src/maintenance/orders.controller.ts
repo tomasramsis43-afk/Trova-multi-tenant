@@ -107,6 +107,7 @@ const ListQuery = z.strictObject({
 const ProfitQuery = z.strictObject({ from: DateOnly.optional(), to: DateOnly.optional() });
 const ItemsQuery = z.strictObject({ warehouseId: uuid, q: text(100).optional() });
 const IssueBody = z.strictObject({
+  requestId: uuid.optional(),
   warehouseId: uuid,
   date: DateOnly,
   lines: z

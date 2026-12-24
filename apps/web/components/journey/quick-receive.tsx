@@ -41,6 +41,9 @@ export function QuickReceive({ onClose }: { onClose: () => void }) {
   const manage = can(access, 'maintenance.orders.manage');
   const valid = Boolean(customerId && branchId && device.trim() && problem.trim());
 
+  // While it is being sent the window stays, so that nobody starts a second one meanwhile.
+  const close = busy ? () => {} : onClose;
+
   const submit = () =>
     save(async () => {
       const order = await api<{ id: string }>(`${MNT}/receive`, {
@@ -64,7 +67,7 @@ export function QuickReceive({ onClose }: { onClose: () => void }) {
     <Dialog
       wide
       title={tr('استلم جهاز')}
-      onClose={onClose}
+      onClose={close}
       footer={
         <>
           <button
@@ -75,7 +78,7 @@ export function QuickReceive({ onClose }: { onClose: () => void }) {
           >
             {tr('استلمته')}
           </button>
-          <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
+          <button type="button" className="t-btn t-btn-ghost" onClick={close}>
             {tr('إلغاء')}
           </button>
         </>
