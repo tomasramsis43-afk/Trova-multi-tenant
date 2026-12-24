@@ -116,17 +116,17 @@ function Orders() {
           />
         ) : null}
         <InvoiceEditor
-        kind="order"
-        draft={view.draft}
-        newProjectId={view.project}
-        prefill={need === 'failed' ? undefined : need?.lines}
-        prefillWarehouseId={need === 'failed' ? undefined : need?.warehouseId}
-        onCancel={back}
-        onDone={(id) => {
-          setNotice(tr('حُفظت المسودة. أكّد الأمر ليصبح جاهزًا للاستلام.'));
-          setView({ kind: 'show', id });
-        }}
-      />
+          kind="order"
+          draft={view.draft}
+          newProjectId={view.project}
+          prefill={need === 'failed' ? undefined : need?.lines}
+          prefillWarehouseId={need === 'failed' ? undefined : need?.warehouseId}
+          onCancel={back}
+          onDone={(id) => {
+            setNotice(tr('حُفظت المسودة. أكّد الأمر ليصبح جاهزًا للاستلام.'));
+            setView({ kind: 'show', id });
+          }}
+        />
       </>
     );
   }

@@ -44,6 +44,9 @@ export const PRESET_ROLES: readonly PresetRole[] = [
       ...keys('fixed_assets.assets', 'view', 'manage', 'dispose'),
       ...keys('fixed_assets.depreciation', 'run', 'reverse'),
       ...keys('e_invoicing.documents', 'view', 'send'),
+      // To put purchases and expenses on a project and see what it earns (owner's decision).
+      ...keys('projects.projects', 'view', 'view_all'),
+      'projects.finance.view',
     ],
   },
   {

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { add } from '@trova/money';
+import { add, compare } from '@trova/money';
 import { useCallback, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { api } from '../../lib/api';
@@ -19,6 +19,7 @@ import { SHOP, type OrderList, type OrderRow, type SettingsReply } from '../shop
 import { Alert, Loading } from '../ui';
 import { EInvoicingLine } from './einvoicing-line';
 import { mayReceive } from './may-receive';
+import { OpeningMoney } from './opening-money';
 import { SetupChecklist } from './setup-checklist';
 import { ShopLink } from './shop-link';
 import { Tasks } from './tasks';
@@ -149,6 +150,9 @@ export function JourneyHome({ reports }: { reports: boolean }) {
         </section>
       ) : reports ? (
         <Alert tone="warn" title={tr('تعذّر تحميل أرقام اليوم.')} />
+      ) : null}
+      {summary && compare(summary.cash, '0') < 0 ? (
+        <OpeningMoney onDone={() => void load()} />
       ) : null}
       {head && (head.kind === 'below' || head.kind === 'breaks') ? (
         <Alert tone="warn" title={head.title} />

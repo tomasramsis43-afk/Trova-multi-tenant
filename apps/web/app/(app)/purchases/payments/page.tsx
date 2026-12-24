@@ -153,7 +153,7 @@ function Payments() {
             <h2>{tr('بانتظار الموافقة')}</h2>
           </div>
           <div className="t-tablewrap">
-            <table className="t-table">
+            <table className="t-table t-cardlist">
               <thead>
                 <tr>
                   <th>{tr('التاريخ')}</th>
@@ -165,10 +165,16 @@ function Payments() {
               <tbody>
                 {waiting.data.map((r) => (
                   <tr key={r.id}>
-                    <td className="t-num">{formatDate(r.date)}</td>
-                    <td>{names.get(r.supplierId) ?? ''}</td>
-                    <td className="n t-num">{money(r.amount, currency)}</td>
-                    <td>
+                    <td data-label={tr('التاريخ')} className="t-num">
+                      {formatDate(r.date)}
+                    </td>
+                    <td data-label={tr('المورد')} className="c-wide">
+                      {names.get(r.supplierId) ?? ''}
+                    </td>
+                    <td data-label={tr('المبلغ')} className="n t-num">
+                      {money(r.amount, currency)}
+                    </td>
+                    <td className="c-wide">
                       {r.mine && r.approvalRequestId ? (
                         <button
                           type="button"
@@ -213,7 +219,7 @@ function Payments() {
           <Empty title={tr('لا توجد سندات صرف')} icon="info" />
         ) : (
           <div className="t-tablewrap">
-            <table className="t-table">
+            <table className="t-table t-cardlist">
               <thead>
                 <tr>
                   <th>{tr('الرقم')}</th>
@@ -225,7 +231,7 @@ function Payments() {
               <tbody>
                 {older.rows.map((r) => (
                   <tr key={r.id}>
-                    <td>
+                    <td data-label={tr('الرقم')}>
                       <button
                         type="button"
                         className="t-btn t-btn-ghost t-btn-sm"
@@ -237,9 +243,13 @@ function Payments() {
                         <span className="t-num">{r.number}</span>
                       </button>
                     </td>
-                    <td className="t-num">{formatDate(r.date)}</td>
-                    <td>{names.get(r.supplierId) ?? ''}</td>
-                    <td className="n t-num">
+                    <td data-label={tr('التاريخ')} className="t-num">
+                      {formatDate(r.date)}
+                    </td>
+                    <td data-label={tr('المورد')} className="c-wide">
+                      {names.get(r.supplierId) ?? ''}
+                    </td>
+                    <td data-label={tr('المبلغ')} className="n t-num">
                       {money(r.amount, currency)}
                       {r.currency ? (
                         <span className="t-sub">
@@ -502,7 +512,7 @@ function NewPayment({
               value={account}
               onChange={(e) => setAccountId(e.target.value)}
             >
-              <AccountOptions accounts={lookups.data.accounts} types={['asset']} />
+              <AccountOptions accounts={lookups.data.accounts} types={['asset']} moneyFirst />
             </SelectField>
             <Field
               label={tr('التاريخ')}
