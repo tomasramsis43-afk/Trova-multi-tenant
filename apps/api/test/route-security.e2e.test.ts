@@ -51,6 +51,7 @@ const PUBLIC = [
 const ANY_MEMBER = [
   // The user's own account, sessions, notifications, companies and invitations.
   'DELETE /v1/me/sessions/:id',
+  'POST /v1/me/password',
   // Attachments of a maintenance order: the order's reporter or assignee, checked per record.
   'DELETE /v1/attachments/maintenance-orders/:parentId/:id',
   'GET /v1/attachments/maintenance-orders/:parentId',

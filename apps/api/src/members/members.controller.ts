@@ -23,6 +23,7 @@ import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { AuthService } from '../auth/auth.service.js';
 import { SessionGuard } from '../auth/session.guard.js';
+import { isReservedEmail, loginName } from '../auth/staff.js';
 import { AuthzService } from '../authz/authz.service.js';
 import {
   PermissionGuard,
@@ -64,7 +65,13 @@ const AssignBody = z.strictObject({
 });
 
 const InviteBody = scoped({
-  email: z.string().trim().toLowerCase().email().max(254),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email()
+    .max(254)
+    .refine((e) => !isReservedEmail(e), 'Reserved address'),
   roleId: z.string().uuid(),
 });
 const AcceptBody = z.strictObject({ token: z.string().min(20).max(200) });
@@ -75,6 +82,8 @@ interface MemberView {
   email: string;
   status: string;
   joinedAt: Date | null;
+  /** An employee account without email, run by this company. */
+  staff: boolean;
   /** A Trova support visit, not an employee of the company. */
   support: boolean;
   roles: { roleId: string; roleKey: string; scopeType: string; scopeId: string | null }[];
@@ -271,7 +280,7 @@ export class MembersController {
           status: true,
           joinedAt: true,
           expiresAt: true,
-          user: { select: { id: true, email: true } },
+          user: { select: { id: true, email: true, managedByTenantId: true } },
           roles: {
             select: {
               roleId: true,
@@ -287,7 +296,8 @@ export class MembersController {
     return rows.map((m) => ({
       id: m.id,
       userId: m.user.id,
-      email: m.user.email,
+      email: loginName(m.user.email),
+      staff: Boolean(m.user.managedByTenantId),
       status: m.status,
       joinedAt: m.joinedAt,
       support: Boolean(m.expiresAt),
@@ -312,7 +322,12 @@ export class MembersController {
     return this.inTenant(req, async (tx) => {
       const member = await tx.membership.findUnique({
         where: { id },
-        select: { id: true, status: true, expiresAt: true },
+        select: {
+          id: true,
+          status: true,
+          expiresAt: true,
+          user: { select: { managedByTenantId: true } },
+        },
       });
       if (!member) throw new NotFoundException({ code: 'MEMBER_NOT_FOUND' });
       // A support visit holds no roles; it is ended from the company settings.
@@ -333,7 +348,12 @@ export class MembersController {
       }
       await this.checkBranches(tx, body.roles);
       for (const r of body.roles) {
-        this.checkOwnerScope(roles.find((x) => x.id === r.roleId)!.key, r);
+        const key = roles.find((x) => x.id === r.roleId)!.key;
+        this.checkOwnerScope(key, r);
+        // An owner must be able to recover the account by email.
+        if (key === OWNER_ROLE && member.user.managedByTenantId) {
+          throw new BadRequestException({ code: 'OWNER_NEEDS_EMAIL' });
+        }
       }
 
       const keepsOwner = body.roles.some(
@@ -362,10 +382,15 @@ export class MembersController {
   @UseGuards(PermissionGuard)
   @RequirePermission('members.manage')
   async disable(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    return this.inTenant(req, async (tx) => {
+    let staffUserId: string | null = null;
+    const result = await this.inTenant(req, async (tx) => {
       const member = await tx.membership.findUnique({
         where: { id },
-        select: { id: true, expiresAt: true },
+        select: {
+          id: true,
+          expiresAt: true,
+          user: { select: { id: true, managedByTenantId: true } },
+        },
       });
       if (!member) throw new NotFoundException({ code: 'MEMBER_NOT_FOUND' });
       if (id === req.grants!.membershipId)
@@ -382,8 +407,12 @@ export class MembersController {
         select: { id: true },
       });
       await this.audit(tx, req, 'member.disable', 'membership', id);
+      if (member.user.managedByTenantId) staffUserId = member.user.id;
       return { id, status: 'disabled' };
     });
+    // Signs the employee out of every device at once.
+    if (staffUserId) await this.auth.revokeAllSessions(staffUserId);
+    return result;
   }
 
   // ---------- invitations ----------
@@ -538,7 +567,7 @@ export class MembersController {
         kind: 'member.joined',
         titleAr: 'انضم مستخدم جديد',
         titleEn: 'A new user joined',
-        bodyAr: `${me.email} قبل الدعوة وانضم للشركة.`,
+        bodyAr: `${loginName(me.email)} قبل الدعوة وانضم للشركة.`,
         bodyEn: `${me.email} accepted the invitation and joined.`,
         link: '/settings/members',
         email: true,

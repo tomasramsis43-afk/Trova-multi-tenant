@@ -32,6 +32,7 @@ import { fill, normalizeEmail, normalizePhone } from './addresses.js';
 import { CampaignsService } from './campaigns.service.js';
 import { Audience, audit, companyName, ctxOf, inTenant, requireAudience, text } from './common.js';
 import { CampaignSender, footer, oneLine, senderName } from './sender.js';
+import { isReservedEmail } from '../auth/staff.js';
 
 const CampaignBody = z.strictObject({
   name: text(120),
@@ -214,6 +215,8 @@ export class CampaignsController {
       });
       return { c, company: await companyName(tx, req.auth!.tenantId!), to: user.email };
     });
+    // An employee account has no mailbox to send the test to.
+    if (isReservedEmail(to)) throw new ConflictException({ code: 'NO_MAILBOX' });
     const name = 'اسم العميل';
     try {
       await this.mailer.send({

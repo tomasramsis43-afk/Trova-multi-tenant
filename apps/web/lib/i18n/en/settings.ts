@@ -96,4 +96,55 @@ export const settings: Dictionary = {
   'دور الفرع يفتح مستندات المبيعات لتلك الفروع فقط.':
     'A branch role opens the sales documents of those branches only.',
   'أقسام النشاط تضبطها من {link}.': "Your business's apps are set in {link}.",
+  'غيّر كلمة المرور المؤقتة أولًا.': 'Change the temporary password first.',
+  'كلمة المرور الحالية غير صحيحة.': 'The current password is wrong.',
+  'اختر كلمة مرور مختلفة عن الحالية.': 'Choose a password different from the current one.',
+  'حساب الموظف لا ينشئ شركات. استخدم حسابًا ببريد إلكتروني.':
+    'An employee account cannot create companies. Use an account with an email.',
+  'دور مدير الشركة لحسابات البريد الإلكتروني فقط.':
+    'The company owner role is for email accounts only.',
+  'هذا المستخدم يدخل ببريده، ويغيّر كلمة المرور بنفسه.':
+    'This user signs in by email and changes the password themselves.',
+  'غيّر كلمة مرورك من صفحة أمان الحساب.': 'Change your own password from the account security page.',
+  'اختر كود الشركة أولًا.': 'Choose the company code first.',
+  'كود الشركة مستخدم في شركة أخرى. اختر غيره.':
+    'Another company uses this code. Choose a different one.',
+  'اسم المستخدم مستخدم بالفعل في شركتك.': 'That username is already used in your company.',
+  'كود الشركة أو اسم المستخدم أو كلمة المرور غير صحيحة.':
+    'The company code, username or password is wrong.',
+  'طريقة الدخول': 'How to sign in',
+  بالبريد: 'With email',
+  'موظف باسم مستخدم': 'Employee with a username',
+  'كود الشركة': 'Company code',
+  'اسم المستخدم': 'Username',
+  'نسيت كلمة المرور؟ اطلب من مدير شركتك تعيين كلمة جديدة.':
+    'Forgot your password? Ask your company manager to set a new one.',
+  'تغيير كلمة المرور': 'Change password',
+  'موظف جديد باسم مستخدم': 'New employee with a username',
+  'كود الشركة لدخول الموظفين: {code}': 'Company code for employee sign-in: {code}',
+  'member::تشغيل': 'Switch on',
+  'كلمة مرور مؤقتة': 'Temporary password',
+  'اقتراح كلمة مرور': 'Suggest a password',
+  'يكتبه كل موظف عند الدخول. حروف إنجليزية وأرقام وشرطة، ولا يمكن تغييره لاحقًا.':
+    'Every employee types it to sign in. English letters, digits and hyphens; it cannot be changed later.',
+  'حروف إنجليزية وأرقام، من 3 إلى 31 حرفًا': 'English letters and digits, 3 to 31 characters',
+  'أنشئ دورًا أولًا من «الأدوار والصلاحيات».': 'Create a role first in “Roles and permissions”.',
+  'كلمة مرور جديدة لـ {name}': 'New password for {name}',
+  'إلغاء التحقق بخطوتين أيضًا (الموظف فقد هاتفه)':
+    'Also turn off two-step verification (the employee lost their phone)',
+  'سيخرج الموظف من كل أجهزته، ويغيّر كلمة المرور عند دخوله.':
+    'The employee is signed out of all devices and changes the password at the next sign-in.',
+  'بيانات دخول الموظف': 'Employee sign-in details',
+  'سلّمها للموظف الآن، فلن تظهر كلمة المرور مرة أخرى.':
+    'Hand these to the employee now; the password will not be shown again.',
+  'رابط الدخول': 'Sign-in link',
+  'كلمة المرور 10 أحرف على الأقل.': 'The password needs at least 10 characters.',
+  'كلمتا المرور غير متطابقتين.': 'The two passwords do not match.',
+  'اختر كلمة مرور خاصة بك، 10 أحرف على الأقل.': 'Choose your own password, at least 10 characters.',
+  'كلمة المرور الحالية': 'Current password',
+  'أعد كتابة كلمة المرور الجديدة': 'Type the new password again',
+  'مدير الشركة فقط ينشئ حسابات الموظفين ويغيّر كلمات مرورهم.':
+    'Only the company owner creates employee accounts and changes their passwords.',
+  'حساب الموظف بلا بريد إلكتروني، فلا يمكن إرسال رسالة تجربة إليه.':
+    'An employee account has no email, so a test message cannot be sent to it.',
 };

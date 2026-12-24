@@ -5,6 +5,7 @@ import { hashToken } from '../common/tokens.js';
 import { ENV, type Env } from '../config/env.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { PasswordService } from './password.service.js';
+import { loginName } from './staff.js';
 import { newTotpSecret, otpauthUri, verifyTotp } from './totp.js';
 
 const BACKUP_CODE_COUNT = 10;
@@ -55,7 +56,7 @@ export class MfaService {
         data: { mfaSecretEnc: box.encrypt(secret) },
         select: { id: true },
       });
-      return { secret, otpauthUri: otpauthUri(secret, user.email) };
+      return { secret, otpauthUri: otpauthUri(secret, loginName(user.email)) };
     });
   }
 

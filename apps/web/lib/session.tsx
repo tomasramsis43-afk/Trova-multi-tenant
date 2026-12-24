@@ -32,6 +32,9 @@ export interface Me {
     locale?: 'ar' | 'en' | null;
     emailVerifiedAt: string | null;
     mfaEnabled: boolean;
+    /** An employee account without email. */
+    staff?: boolean;
+    mustChangePassword?: boolean;
   };
   companies: Company[];
   activeCompanyId: string | null;
@@ -77,6 +80,9 @@ export async function loadSession(path: string): Promise<Gate> {
     }
     return { kind: 'ok', me, access };
   } catch (err) {
+    if (err instanceof ApiError && err.code === 'PASSWORD_CHANGE_REQUIRED') {
+      return { kind: 'redirect', to: `/login/password?next=${encodeURIComponent(path)}` };
+    }
     if (err instanceof ApiError && err.code === 'MFA_REQUIRED') {
       return { kind: 'redirect', to: `/login/mfa?next=${encodeURIComponent(path)}` };
     }

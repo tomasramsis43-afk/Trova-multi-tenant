@@ -30,6 +30,7 @@ import { PrismaService } from '../database/prisma.service.js';
 import { ApprovalsService, type RequestRow } from './approvals.service.js';
 import { Condition } from './conditions.js';
 import { DOC_TYPES, DOC_TYPE_KEYS } from './doc-types.js';
+import { loginName } from '../auth/staff.js';
 
 const MAX_DELEGATION_DAYS = 90;
 
@@ -392,7 +393,7 @@ export class ApprovalsController {
         orderBy: { user: { email: 'asc' } },
       }),
     );
-    return rows.map((m) => ({ userId: m.user.id, email: m.user.email }));
+    return rows.map((m) => ({ userId: m.user.id, email: loginName(m.user.email) }));
   }
 
   @Post('approval-delegations')

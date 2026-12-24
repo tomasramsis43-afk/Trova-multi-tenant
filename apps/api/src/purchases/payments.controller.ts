@@ -45,6 +45,7 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { receivingAccounts } from '../sales/receipt.service.js';
 import { PAYMENT_DOC, PaymentService } from './payment.service.js';
+import { loginName } from '../auth/staff.js';
 
 const money = z.string().regex(/^\d{1,14}(\.\d{1,6})?$/);
 
@@ -268,7 +269,7 @@ export class PaymentsController {
         accountName: account ? `${account.code} ${account.nameAr}` : '',
         reference: kept.reference ?? null,
         memo: kept.memo ?? null,
-        requestedBy: requester?.email ?? '',
+        requestedBy: requester ? loginName(requester.email) : '',
         allocations: kept.allocations.map((a) => ({
           number: numbers.has(a.invoiceId) ? numbers.get(a.invoiceId)! : '',
           // A foreign payment states each invoice's part in its currency; its base value is

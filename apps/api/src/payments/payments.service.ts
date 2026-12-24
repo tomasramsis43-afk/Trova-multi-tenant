@@ -28,6 +28,7 @@ import {
   type Transaction,
 } from './paymob.js';
 import { addMonths, monthsOf, priceCents } from './pricing.js';
+import { isReservedEmail } from '../auth/staff.js';
 
 export interface CheckoutPlan {
   id: string;
@@ -259,7 +260,7 @@ export class PaymentsService {
         billing_data: {
           first_name: first,
           last_name: rest.join(' ') || first,
-          email: payer.email,
+          email: isReservedEmail(payer.email) ? 'NA' : payer.email,
           // Required by Paymob.
           phone_number: payer.phone || 'NA',
         },

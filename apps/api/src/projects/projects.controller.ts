@@ -32,6 +32,7 @@ import { committedCost } from './billing.service.js';
 import { projectDocuments } from './documents.js';
 import { expectSeenProject, projectScope } from './project-link.js';
 import { day, ProjectsService } from './projects.service.js';
+import { loginName } from '../auth/staff.js';
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const uuid = z.string().uuid();
@@ -265,7 +266,7 @@ export class ProjectsController {
         orderBy: { user: { email: 'asc' } },
       }),
     );
-    return rows.map((m) => ({ userId: m.user.id, email: m.user.email }));
+    return rows.map((m) => ({ userId: m.user.id, email: loginName(m.user.email) }));
   }
 
   @Get(':id')

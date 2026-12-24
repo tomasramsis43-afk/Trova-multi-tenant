@@ -36,6 +36,7 @@ import { eInvoicingState } from '../e-invoicing/queue.js';
 import { checkMoneyAccount } from './pos-settings.controller.js';
 import { parsePublicKey, PosService } from './pos.service.js';
 import { receivingAccounts } from '../sales/receipt.service.js';
+import { loginName } from '../auth/staff.js';
 
 const money = z.string().regex(/^\d{1,14}(\.\d{1,6})?$/);
 const DeviceBody = z.strictObject({
@@ -780,7 +781,7 @@ export class PosController {
         select: { id: true, email: true },
       });
       const itemName = new Map(items.map((i) => [i.id, i.nameAr]));
-      const userName = new Map(users.map((u) => [u.id, u.email]));
+      const userName = new Map(users.map((u) => [u.id, loginName(u.email)]));
       return rows.map(({ syncedBy, ...r }, n) => ({
         ...r,
         cashier: userName.get(syncedBy) ?? null,

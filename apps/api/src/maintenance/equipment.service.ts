@@ -7,6 +7,7 @@ import { expectBranch } from '../restaurant/common.js';
 import { audit, people, type Ctx } from './common.js';
 import { downtimeHours, orderCosts } from './orders.service.js';
 import { PlansService } from './plans.service.js';
+import { loginName } from '../auth/staff.js';
 
 export interface EquipmentInput {
   name?: string;
@@ -112,7 +113,7 @@ export class EquipmentService {
     });
     return {
       equipment: equipment.map(({ orders, ...e }) => ({ ...e, isDown: isDown(orders) })),
-      people: members.map((m) => ({ userId: m.user.id, email: m.user.email })),
+      people: members.map((m) => ({ userId: m.user.id, email: loginName(m.user.email) })),
       branches: branches.map((b) => ({ id: b.id, name: b.nameAr })),
       warehouses: warehouses.map((w) => ({ id: w.id, name: w.nameAr })),
       canUseParts: may.parts,
