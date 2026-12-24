@@ -124,6 +124,7 @@ function sales(tx: TenantTx, by: TradeGroup, from: Date, to: Date) {
           FROM sales_invoice_lines l
           JOIN sales_invoices d ON d.id = l.invoice_id
          WHERE d.status = 'posted' AND d.date BETWEEN ${from}::date AND ${to}::date
+           AND d.retention_account_id IS NULL
         UNION ALL
         SELECT ${g.back}, -r.qty, -r.net, 0
           FROM sales_credit_note_lines r

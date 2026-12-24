@@ -56,7 +56,11 @@ async function checkAccount(tx: TenantTx, id: string, types: string[]): Promise<
   if (!a?.isActive || !a.isPostable || a.controlKind || !types.includes(a.type)) {
     throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
   }
-  if (await tx.chequeSettings.count({ where: { collectionAccountId: id } })) {
+  if (
+    (await tx.chequeSettings.count({ where: { collectionAccountId: id } })) ||
+    // Retention is owed by customers, not held by the company.
+    (await tx.retentionSettings.count({ where: { accountId: id } }))
+  ) {
     throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
   }
   // A sale into another currency's account would fail after the customer has paid and left.

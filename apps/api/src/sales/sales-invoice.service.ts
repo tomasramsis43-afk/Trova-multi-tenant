@@ -90,6 +90,13 @@ export class SalesInvoiceService implements OnModuleInit {
     private readonly approvals: ApprovalsService,
   ) {}
 
+  private readonly posted: ((tx: TenantTx, ctx: StockCtx, id: string) => Promise<void>)[] = [];
+
+  /** Runs in the posting transaction: whatever it throws stops the post. */
+  onPosted(fn: (tx: TenantTx, ctx: StockCtx, id: string) => Promise<void>): void {
+    this.posted.push(fn);
+  }
+
   onModuleInit(): void {
     this.approvals.onDecided(INVOICE_DOC, async (tx, req) => {
       if (req.status === 'approved') {
@@ -169,6 +176,13 @@ export class SalesInvoiceService implements OnModuleInit {
     input: InvoiceInput,
   ): Promise<void> {
     const { projectId: was, correctsInvoiceId, currency } = await this.editable(tx, scope, id);
+    // A claim's retention and a release's account were worked out from the lines.
+    if (
+      (await tx.projectClaim.count({ where: { invoiceId: id } })) ||
+      (await tx.projectRetentionRelease.count({ where: { invoiceId: id } }))
+    ) {
+      throw new ConflictException({ code: 'INVOICE_FROM_CLAIM' });
+    }
     // A client that knows nothing of currencies must not turn 100 dollars into 100 riyals.
     if (currency && input.currency === undefined) {
       throw new BadRequestException({ code: 'FX_CURRENCY_REQUIRED' });
@@ -279,6 +293,7 @@ export class SalesInvoiceService implements OnModuleInit {
         fxTotal: true,
         projectId: true,
         correctsInvoiceId: true,
+        retentionAccountId: true,
         lines: { orderBy: { lineNo: 'asc' } },
       },
     });
@@ -373,7 +388,11 @@ export class SalesInvoiceService implements OnModuleInit {
       },
     ];
     if (!isZero(doc.netTotal.toFixed())) {
-      lines.push({ accountId: settings.revenueAccountId, credit: doc.netTotal.toFixed() });
+      // Releasing retention moves a debt back to the customer: the revenue was booked already.
+      lines.push({
+        accountId: doc.retentionAccountId ?? settings.revenueAccountId,
+        credit: doc.netTotal.toFixed(),
+      });
     }
     if (!isZero(doc.taxTotal.toFixed())) {
       lines.push({
@@ -421,7 +440,10 @@ export class SalesInvoiceService implements OnModuleInit {
       entityId: id,
       after: { number, journalNumber: entry.number, total, cost: costAmount },
     });
-    await queueEInvoice(tx, ctx.tenantId, { invoiceId: id }, opts.till);
+    if (!doc.retentionAccountId) {
+      await queueEInvoice(tx, ctx.tenantId, { invoiceId: id }, opts.till);
+    }
+    for (const fn of this.posted) await fn(tx, ctx, id);
     return number;
   }
 
@@ -531,10 +553,11 @@ export class SalesInvoiceService implements OnModuleInit {
         date: true,
         correctsInvoiceId: true,
         currency: true,
+        retentionAccountId: true,
       },
     });
     if (!original) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
-    if (original.status !== 'posted' || original.correctsInvoiceId) {
+    if (original.status !== 'posted' || original.correctsInvoiceId || original.retentionAccountId) {
       throw new ConflictException({ code: 'DEBIT_NOTE_ORIGINAL' });
     }
     if (original.currency) {

@@ -147,6 +147,45 @@ export function CancelDialog({ busy, error, act, onClose }: Props) {
   );
 }
 
+/** Brings another table's unpaid lines onto this order. */
+export function MergeDialog({ order, busy, error, act, onClose }: Props & { order: Order }) {
+  const floor = useLive(
+    () => api<{ areas: Area[] }>(`${R}/floor?branchId=${order.branchId}`),
+    order.branchId,
+  );
+  const [fromId, setFromId] = useState('');
+  const others = (floor.data?.areas ?? []).flatMap((a) =>
+    a.tables.flatMap((t) =>
+      t.order && t.order.id !== order.id
+        ? [{ id: t.order.id, label: `${a.name}${tr('،')} ${tableLabelText(t.name)}` }]
+        : [],
+    ),
+  );
+  return (
+    <Frame
+      title={tr('دمج طاولة')}
+      confirm={tr('دمج')}
+      disabled={busy || !fromId}
+      error={error ?? floor.error}
+      onClose={onClose}
+      onConfirm={() => void act('POST', 'merge', { fromId }).then((ok) => ok && onClose())}
+    >
+      <SelectField
+        label={tr('من طاولة')}
+        value={fromId}
+        onChange={(e) => setFromId(e.target.value)}
+      >
+        <option value="">{tr('اختر طاولة عليها طلب')}</option>
+        {others.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.label}
+          </option>
+        ))}
+      </SelectField>
+    </Frame>
+  );
+}
+
 export function MoveDialog({ order, busy, error, act, onClose }: Props & { order: Order }) {
   const floor = useLive(
     () => api<{ areas: Area[] }>(`${R}/floor?branchId=${order.branchId}`),

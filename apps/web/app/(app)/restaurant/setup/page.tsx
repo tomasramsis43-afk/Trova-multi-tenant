@@ -9,6 +9,7 @@ import {
   type Named,
 } from '../../../../components/restaurant/data';
 import { NameList } from '../../../../components/restaurant/name-list';
+import { ServiceCharge } from '../../../../components/restaurant/service-charge';
 import { TablesPanel } from '../../../../components/restaurant/tables-panel';
 import { Alert, Loading } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
@@ -62,6 +63,7 @@ export default function RestaurantSetupPage() {
             ) : null}
           </div>
           <TablesPanel areas={floor.data.areas} onChanged={floor.reload} />
+          {canCompany(access, 'restaurant.settings.manage') ? <ServiceCharge /> : null}
         </>
       )}
     </>

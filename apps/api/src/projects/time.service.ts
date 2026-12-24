@@ -8,6 +8,7 @@ import {
 import type { TenantTx } from '@trova/db';
 import { addDays, fmt, toDate } from '../accounting/dates.js';
 import { writeAudit } from '../common/audit.js';
+import { liveInvoices } from './billed.js';
 import { expectMember, lockOpen, today, type Ctx } from './projects.service.js';
 
 const DAY_MINUTES = 1440;
@@ -95,6 +96,14 @@ export class TimeService {
     if (!entry) throw new NotFoundException({ code: 'TIME_NOT_FOUND' });
     this.mayTouch(ctx, entry.userId, rights);
     await lockOpen(tx, entry.projectId);
+    // Read again under the lock, which billing takes alone.
+    const { invoiceId } = await tx.projectTime.findUniqueOrThrow({
+      where: { id },
+      select: { invoiceId: true },
+    });
+    if (invoiceId && (await liveInvoices(tx, [invoiceId])).has(invoiceId)) {
+      throw new ConflictException({ code: 'TIME_BILLED' });
+    }
     return entry;
   }
 

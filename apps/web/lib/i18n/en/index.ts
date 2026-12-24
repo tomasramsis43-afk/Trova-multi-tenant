@@ -14,6 +14,7 @@ import { common } from './common';
 import { website } from './website';
 import { support } from './support';
 import { projects } from './projects';
+import { billing } from './billing';
 import { marketing } from './marketing';
 import { manufacturing } from './manufacturing';
 import { maintenance } from './maintenance';
@@ -63,6 +64,7 @@ const en: Dictionary = {
   ...maintenance,
   ...manufacturing,
   ...marketing,
+  ...billing,
   ...projects,
   ...support,
   ...website,

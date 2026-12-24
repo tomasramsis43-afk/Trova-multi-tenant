@@ -89,14 +89,25 @@ export class SettlementService {
     await tx.$executeRaw`SELECT 1 FROM restaurant_orders WHERE id = ${paid.id}::uuid FOR UPDATE`;
     const order = await tx.restaurantOrder.findUnique({
       where: { id: paid.id },
-      select: { id: true, branchId: true },
+      select: { id: true, branchId: true, mergedIntoId: true },
     });
     if (!order) return ['ORDER_MISMATCH'];
+    // A till may still name the order its lines were on before two tables were merged.
+    const orderIds = [order.id];
+    for (let next = order.mergedIntoId; next && !orderIds.includes(next);) {
+      await tx.$executeRaw`SELECT 1 FROM restaurant_orders WHERE id = ${next}::uuid FOR UPDATE`;
+      orderIds.push(next);
+      const merged: { mergedIntoId: string | null } = await tx.restaurantOrder.findUniqueOrThrow({
+        where: { id: next },
+        select: { mergedIntoId: true },
+      });
+      next = merged.mergedIntoId;
+    }
 
     const wanted = new Map<string, number>();
     for (const l of paid.lines) wanted.set(l.id, (wanted.get(l.id) ?? 0) + l.qty);
     const lines = await tx.restaurantOrderLine.findMany({
-      where: { orderId: order.id, id: { in: [...wanted.keys()] } },
+      where: { orderId: { in: orderIds }, id: { in: [...wanted.keys()] } },
       select: { id: true, itemId: true, options: true, qty: true, paidQty: true, status: true },
     });
     const byId = new Map(lines.map((l) => [l.id, l]));
@@ -123,7 +134,7 @@ export class SettlementService {
         });
       }
     }
-    await closeIfDone(tx, order.id);
+    for (const id of orderIds) await closeIfDone(tx, id);
     return [...flags];
   }
 }

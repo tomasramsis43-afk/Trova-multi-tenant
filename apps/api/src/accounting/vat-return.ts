@@ -38,6 +38,7 @@ export async function vatReturn(tx: TenantTx, from: Date, to: Date, currency: st
         JOIN sales_invoices d ON d.id = l.invoice_id
         JOIN tax_codes c ON c.id = l.tax_code_id
        WHERE d.status = 'posted' AND d.date BETWEEN ${from}::date AND ${to}::date
+         AND d.retention_account_id IS NULL
       UNION ALL
       SELECT c.category, l.tax_rate, -r.net, -r.tax
         FROM sales_credit_note_lines r

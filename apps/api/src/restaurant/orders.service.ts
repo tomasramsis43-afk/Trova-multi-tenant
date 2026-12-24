@@ -348,6 +348,103 @@ export class OrdersService {
     return { ids };
   }
 
+  /**
+   * The company's service charge, once on a table's order, as an ordinary line: the till bills
+   * it like any other. One taken off (voided) stays off.
+   */
+  private async serviceCharge(tx: TenantTx, orderId: string) {
+    const order = await tx.restaurantOrder.findUniqueOrThrow({ where: { id: orderId } });
+    if (order.kind !== 'dine_in') return;
+    const itemId = (await tx.restaurantSettings.findFirst())?.serviceItemId;
+    if (!itemId) return;
+    if (await tx.restaurantOrderLine.count({ where: { orderId, itemId } })) return;
+    const item = (await itemsById(tx, [itemId])).get(itemId);
+    // Never stops the kitchen: an item that can no longer be sold is left off.
+    if (!item || !isSellable(item)) return;
+    await tx.restaurantOrderLine.create({
+      data: {
+        tenantId: order.tenantId,
+        orderId,
+        itemId,
+        name: item.nameAr,
+        qty: 1,
+        status: 'served',
+        createdBy: order.openedBy,
+      },
+      select: { id: true },
+    });
+  }
+
+  /**
+   * Two tables become one bill: what is not paid for on `fromId` moves to `intoId`. A line keeps
+   * its id where it goes, so a till that already has it still pays the right one.
+   */
+  async merge(tx: TenantTx, ctx: Ctx, intoId: string, fromId: string) {
+    if (intoId === fromId) throw new BadRequestException({ code: 'MERGE_SAME_ORDER' });
+    const [a, b] = [intoId, fromId].sort();
+    const first = await lockOpenOrder(tx, a!);
+    const second = await lockOpenOrder(tx, b!);
+    const [into, from] = first.id === intoId ? [first, second] : [second, first];
+    if (into.branchId !== from.branchId) throw new ConflictException({ code: 'MERGE_BRANCH' });
+    if (into.kind !== 'dine_in' || from.kind !== 'dine_in') {
+      throw new BadRequestException({ code: 'NOT_DINE_IN' });
+    }
+    const serviceId = (await tx.restaurantSettings.findFirst())?.serviceItemId;
+    const charged = serviceId
+      ? await tx.restaurantOrderLine.count({
+          where: { orderId: intoId, itemId: serviceId, status: { not: 'cancelled' } },
+        })
+      : 0;
+    const lines = await tx.restaurantOrderLine.findMany({
+      where: { orderId: fromId, status: { not: 'cancelled' } },
+    });
+    let kept = false;
+    for (const l of lines) {
+      if (l.paidQty > 0) kept = true;
+      if (l.paidQty >= l.qty) continue;
+      // One table, one service charge.
+      if (charged && l.itemId === serviceId && l.paidQty === 0) {
+        await tx.restaurantOrderLine.update({
+          where: { id: l.id },
+          data: { status: 'cancelled', cancelReason: 'merged' },
+          select: { id: true },
+        });
+        continue;
+      }
+      await tx.restaurantOrderLine.update({
+        where: { id: l.id },
+        data: { orderId: intoId, qty: l.qty - l.paidQty, paidQty: 0 },
+        select: { id: true },
+      });
+      if (l.paidQty > 0) {
+        await tx.restaurantOrderLine.create({
+          data: {
+            ...l,
+            id: randomUUID(),
+            options: l.options as Prisma.InputJsonValue,
+            qty: l.paidQty,
+          },
+          select: { id: true },
+        });
+      }
+    }
+    await tx.restaurantOrder.update({
+      where: { id: fromId },
+      data: {
+        status: kept ? 'paid' : 'cancelled',
+        cancelReason: kept ? null : 'merged',
+        mergedIntoId: intoId,
+        closedAt: new Date(),
+      },
+      select: { id: true },
+    });
+    await audit(tx, ctx, 'order.merge', 'restaurant_order', intoId, {
+      number: into.number,
+      from: from.number,
+    });
+    return { id: intoId };
+  }
+
   private async line(tx: TenantTx, orderId: string, lineId: string) {
     const line = await tx.restaurantOrderLine.findFirst({ where: { id: lineId, orderId } });
     if (!line) throw new NotFoundException({ code: 'LINE_NOT_FOUND' });
@@ -397,6 +494,7 @@ export class OrdersService {
     });
     const round = (last._max.round ?? 0) + 1;
     const now = new Date();
+    await this.serviceCharge(tx, orderId);
     const at = (ids: string[]) => ({ id: { in: ids } });
     await tx.restaurantOrderLine.updateMany({
       where: at(fresh.filter((l) => l.stationId !== null).map((l) => l.id)),
