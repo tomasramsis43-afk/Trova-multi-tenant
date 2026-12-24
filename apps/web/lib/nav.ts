@@ -941,9 +941,13 @@ export function visibleScreens(
 /** The tabs of this company's road that the user may open; empty without a road. */
 export function journeyTabs(access: Access): JourneyTab[] {
   const journey = journeyOf(access.company.sector);
-  return (journey?.tabs ?? []).filter((t) => {
+  const open = (t: JourneyTab) => {
     const screen = SCREENS.find((s) => s.id === t.screen);
     return screen !== undefined && canSee(screen, access);
+  };
+  return (journey?.tabs ?? []).flatMap((t) => {
+    if (open(t)) return [t];
+    return t.fallback && open(t.fallback) ? [t.fallback] : [];
   });
 }
 

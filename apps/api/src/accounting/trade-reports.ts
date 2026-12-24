@@ -27,6 +27,17 @@ export async function tradeReport(
 ) {
   const rows = side === 'sales' ? await sales(tx, by, from, to) : await purchases(tx, by, from, to);
   const r = (v: string) => roundToCurrency(v, currency);
+  // A service has no cost to miss: say which rows are goods.
+  const stocked = new Set(
+    side === 'sales' && by === 'item'
+      ? (
+          await tx.item.findMany({
+            where: { isStocked: true },
+            select: { id: true },
+          })
+        ).map((i) => i.id)
+      : [],
+  );
   // Totals are of the unrounded figures, so both groupings add up to the same.
   let net = '0';
   let cost = '0';
@@ -37,6 +48,7 @@ export async function tradeReport(
       id: row.id,
       code: row.code,
       name: row.name,
+      ...(side === 'sales' && by === 'item' ? { isStocked: stocked.has(row.id) } : {}),
       qty: by === 'item' || by === 'category' ? row.qty : null,
       net: r(row.net),
       cost: side === 'sales' ? r(row.cost) : null,
@@ -187,6 +199,9 @@ export async function homeSummary(tx: TenantTx, today: Date, currency: string) {
     tradeReport(tx, 'sales', 'party', monthStart, today, currency),
     tradeReport(tx, 'purchases', 'party', monthStart, today, currency),
   ]);
+  const salesCountToday = await tx.salesInvoice.count({
+    where: { status: 'posted', date: today },
+  });
   const [b] = await tx.$queryRaw<{ receivable: string; payable: string; cash: string }[]>`
     SELECT
       coalesce(sum(l.debit_base - l.credit_base) FILTER (WHERE a.control_kind = 'ar'), 0)::text
@@ -203,6 +218,7 @@ export async function homeSummary(tx: TenantTx, today: Date, currency: string) {
   return {
     currency,
     salesToday: salesToday.total.net,
+    salesCountToday,
     salesMonth: salesMonth.total.net,
     profitMonth: salesMonth.total.profit,
     purchasesMonth: bought.total.net,

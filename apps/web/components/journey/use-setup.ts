@@ -63,6 +63,33 @@ export interface Setup {
   bareProject: string | null;
   /** The company lacks accounts, a tax code, a warehouse or a service item. */
   starterMissing: boolean;
+  /** The company has a VAT number. */
+  registered: boolean;
+  /** Retail: stock items that have no tax code yet, so the till does not show them. */
+  untaxed: string[];
+}
+
+interface ItemRow {
+  id: string;
+  isStocked?: boolean;
+  isActive?: boolean;
+  salePrice?: string | null;
+  saleTaxCodeId?: string | null;
+}
+
+/** Whether the till would show anything, and what is one tax code short of it. */
+async function sellable() {
+  const rows: ItemRow[] = [];
+  for (let offset = 0; offset < 2000; offset += 200) {
+    const page = await api<ItemRow[]>(`/v1/inventory/items?limit=200&offset=${offset}`);
+    rows.push(...page);
+    if (page.length < 200 || page.some((r) => r.salePrice != null && r.saleTaxCodeId)) break;
+  }
+  const priced = rows.filter((r) => r.isActive !== false && r.salePrice != null);
+  return {
+    has: priced.some((r) => r.saleTaxCodeId),
+    untaxed: priced.filter((r) => !r.saleTaxCodeId).map((r) => r.id),
+  };
 }
 
 async function firstContract() {
@@ -93,38 +120,57 @@ async function starterGaps(access: Access): Promise<boolean> {
     api<unknown[]>('/v1/sales/tax-codes'),
     api<unknown[]>('/v1/inventory/warehouses'),
     api<{ isStocked?: boolean }[]>('/v1/inventory/items?limit=200'),
+    access.modules.includes('pos')
+      ? api<unknown[]>('/v1/sales/customers?limit=1')
+      : Promise.resolve(null),
   ]);
   // Only what was answered counts: a list that could not be read is not a missing one.
-  const [accounts, taxes, warehouses, items] = lists.map((l) =>
+  const [accounts, taxes, warehouses, items, customers] = lists.map((l) =>
     l.status === 'fulfilled' && Array.isArray(l.value) ? l.value : null,
   );
   return (
     accounts?.length === 0 ||
     taxes?.length === 0 ||
     warehouses?.length === 0 ||
-    (items != null && !(items as { isStocked?: boolean }[]).some((i) => i.isStocked === false))
+    customers?.length === 0 ||
+    (journeyOf(access.company.sector)?.kind === 'projects' &&
+      items != null &&
+      !(items as { isStocked?: boolean }[]).some((i) => i.isStocked === false))
   );
 }
 
 async function load(access: Access): Promise<Setup> {
   const journey = journeyOf(access.company.sector)!;
-  const [company, customers, project] = await Promise.all([
+  const projects = journey.kind === 'projects';
+  const retail = journey.kind === 'retail';
+  const [company, customers, project, items, sale] = await Promise.all([
     can(access, 'company.settings.view')
       ? api<{ legalName: string; vatNumber: string | null }>('/v1/company').catch(() => null)
       : null,
-    access.modules.includes('sales') && can(access, 'sales.customers.view')
+    projects && access.modules.includes('sales') && can(access, 'sales.customers.view')
       ? api<unknown[]>('/v1/sales/customers?limit=1').then(
           (r) => r.length > 0,
           () => null,
         )
       : null,
-    mayBill(access) ? firstContract().catch(() => null) : null,
+    projects && mayBill(access) ? firstContract().catch(() => null) : null,
+    retail && access.modules.includes('inventory') && can(access, 'inventory.items.view')
+      ? sellable().catch(() => null)
+      : null,
+    retail && access.modules.includes('pos') && can(access, 'pos.sales.view')
+      ? api<unknown[]>('/v1/pos/sales?limit=1').then(
+          (r) => r.length > 0,
+          () => null,
+        )
+      : null,
   ]);
   const steps = setupSteps(journey, {
     company,
     noVat: readFlag('no-vat', access.companyId),
     hasCustomer: customers,
     hasContract: project?.has ?? null,
+    hasItem: items?.has ?? null,
+    hasSale: sale,
   });
   const complete = steps.every((s) => s.done);
   return {
@@ -132,6 +178,9 @@ async function load(access: Access): Promise<Setup> {
     complete,
     bareProject: project?.bare ?? null,
     starterMissing: complete ? false : await starterGaps(access),
+    registered: Boolean(company?.vatNumber),
+    // Only a till hides them.
+    untaxed: access.modules.includes('pos') ? (items?.untaxed ?? []) : [],
   };
 }
 

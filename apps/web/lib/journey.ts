@@ -9,17 +9,59 @@ export interface JourneyTab {
   title: string;
   href: string;
   icon: IconName;
+  /** Shown in this place when the user may not open the tab. */
+  fallback?: JourneyTab;
 }
 
-export type SetupStepId = 'company' | 'customer' | 'project';
+export type SetupStepId = 'company' | 'customer' | 'project' | 'items' | 'till';
 
 export interface SectorJourney {
+  /** What the business is about: decides the job, the tasks of the day and the profit screen. */
+  kind: 'projects' | 'retail';
   tabs: readonly JourneyTab[];
   steps: readonly SetupStepId[];
 }
 
+/** Shops and wholesale: sell at the till, keep items, buy, and see what earns. */
+const RETAIL: SectorJourney = {
+  kind: 'retail',
+  tabs: [
+    { screen: 'home', title: 'اليوم', href: '/', icon: 'home' },
+    {
+      screen: 'cashier',
+      title: 'البيع',
+      href: '/pos',
+      icon: 'till',
+      // Without a till (a company from before, a branch role): sales invoices.
+      fallback: {
+        screen: 'sales-invoices',
+        title: 'البيع',
+        href: '/sales/invoices',
+        icon: 'invoice',
+      },
+    },
+    { screen: 'items', title: 'الأصناف', href: '/inventory/items', icon: 'inventory' },
+    {
+      screen: 'purchase-invoices',
+      title: 'المشتريات',
+      href: '/purchases/invoices',
+      icon: 'purchases',
+    },
+    { screen: 'money', title: 'الفلوس', href: '/money', icon: 'wallet' },
+  ],
+  steps: ['company', 'items', 'till'],
+};
+
 const JOURNEYS: Readonly<Record<string, SectorJourney>> = {
+  grocery: RETAIL,
+  clothing: RETAIL,
+  electronics: RETAIL,
+  furniture: RETAIL,
+  hardware: RETAIL,
+  bookstore: RETAIL,
+  wholesale: RETAIL,
   contracting: {
+    kind: 'projects',
     tabs: [
       { screen: 'home', title: 'اليوم', href: '/', icon: 'home' },
       { screen: 'projects', title: 'المشاريع', href: '/projects', icon: 'board' },
@@ -57,6 +99,9 @@ export interface SetupFacts {
   noVat: boolean;
   hasCustomer: boolean | null;
   hasContract: boolean | null;
+  /** An item the till can sell: priced and with a tax code. */
+  hasItem: boolean | null;
+  hasSale: boolean | null;
 }
 
 export interface SetupStep {
@@ -71,6 +116,8 @@ export function setupSteps(journey: SectorJourney, facts: SetupFacts): SetupStep
       : null,
     customer: facts.hasCustomer,
     project: facts.hasContract,
+    items: facts.hasItem,
+    till: facts.hasSale,
   };
   return journey.steps.flatMap((id) => (done[id] === null ? [] : [{ id, done: done[id]! }]));
 }

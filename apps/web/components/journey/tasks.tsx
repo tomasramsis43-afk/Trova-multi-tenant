@@ -2,9 +2,11 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { api } from '../../lib/api';
 import { daysBetween, eventAction, money, type CashTimeline } from '../../lib/cash-timeline';
-import { currencyLabel } from '../../lib/format';
-import { can } from '../../lib/nav';
+import { currencyLabel, formatDateTime } from '../../lib/format';
+import { journeyOf } from '../../lib/journey';
+import { can, type Access } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { loadDecisions, type Decision } from '../home/decisions';
 import type { ProjectRow } from '../projects/data';
@@ -39,13 +41,58 @@ interface Task {
   remind?: Reminder;
 }
 
+/** A shop's day: what is running out, and a drawer left open. */
+async function retailTasks(access: Access): Promise<Task[]> {
+  if (journeyOf(access.company.sector)?.kind !== 'retail') return [];
+  const [low, shifts] = await Promise.all([
+    access.modules.includes('inventory') && can(access, 'inventory.stock.view')
+      ? api<{ sku: string; name?: string }[]>('/v1/inventory/reports/low-stock').catch(() => [])
+      : [],
+    access.modules.includes('pos') && can(access, 'pos.devices.manage')
+      ? api<{ shifts: { id: string; device: string; openedAt: string }[] }>(
+          '/v1/pos/shifts/open',
+        ).then(
+          (r) => r.shifts ?? [],
+          () => [],
+        )
+      : [],
+  ]);
+  const out: Task[] = [];
+  if (low.length) {
+    out.push({
+      key: 'low-stock',
+      title: low.length === 1 ? tr('صنف قرب يخلص') : tr('{n} أصناف قربت تخلص', { n: low.length }),
+      note: tr('أولها {item}', { item: low[0]!.name ?? low[0]!.sku }),
+      href: can(access, 'purchases.orders.view') ? '/purchases/orders' : '/inventory/stock',
+      action: can(access, 'purchases.orders.view') ? tr('اطلبها') : tr('افتح'),
+    });
+  }
+  // Open since before today, by the clock here: a drawer nobody counted.
+  const midnight = new Date().setHours(0, 0, 0, 0);
+  for (const s of shifts.filter((x) => new Date(x.openedAt).getTime() < midnight)) {
+    out.push({
+      key: `shift-${s.id}`,
+      title: tr('وردية لم تُقفل'),
+      note: tr('{device}، مفتوحة من {date}', {
+        device: s.device,
+        date: formatDateTime(s.openedAt),
+      }),
+      href: '/pos-admin',
+      action: tr('راجعها'),
+    });
+  }
+  return out;
+}
+
 /** «المطلوب منك»: each row is one thing to do, from data the company already has. */
 export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
   const { access } = useSession();
   const currency = currencyLabel(access.company.baseCurrency);
-  const [found, setFound] = useState<{ projects: ProjectRow[]; decisions: Decision[] } | null>(
-    null,
-  );
+  const [found, setFound] = useState<{
+    projects: ProjectRow[];
+    decisions: Decision[];
+    shop: Task[];
+  } | null>(null);
   const [reminding, setReminding] = useState<Reminder | null>(null);
 
   useEffect(() => {
@@ -53,7 +100,8 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
     Promise.all([
       projectsToClaim(access).catch(() => [] as ProjectRow[]),
       loadDecisions(access.company.baseCurrency),
-    ]).then(([projects, d]) => !stop && setFound({ projects, decisions: d.items }));
+      retailTasks(access).catch(() => [] as Task[]),
+    ]).then(([projects, d, shop]) => !stop && setFound({ projects, decisions: d.items, shop }));
     return () => {
       stop = true;
     };
@@ -117,7 +165,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
     action: tr('اعمله'),
   }));
   const others: Task[] = (found?.decisions ?? []).map((d) => ({ ...d }));
-  const rows = pickInTurn([late, owing, claims, others], ROWS);
+  const rows = pickInTurn([late, found?.shop ?? [], owing, claims, others], ROWS);
 
   return (
     <section className="t-panel" aria-labelledby="h-tasks">

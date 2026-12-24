@@ -4,12 +4,15 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { readFlag, writeFlag } from '../../lib/device-flags';
-import type { SetupStepId } from '../../lib/journey';
+import { api, ApiError } from '../../lib/api';
+import { journeyOf, type SetupStepId } from '../../lib/journey';
 import { can, canCompany } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { ProjectDialog } from '../projects/project-dialog';
+import { Messages, useAction } from '../sales/common';
 import { Dialog } from '../ui';
 import { QuickCustomer } from './quick-customer';
+import { QuickItem, saleTax, type TaxCode } from './quick-item';
 import { StarterButton } from './starter-button';
 import type { Setup } from './use-setup';
 import { tr } from '../../lib/i18n';
@@ -18,6 +21,8 @@ const STEPS: Record<SetupStepId, { title: string; hint: string }> = {
   company: { title: 'بيانات شركتك', hint: 'الاسم والرقم الضريبي' },
   customer: { title: 'أول عميل', hint: 'يكفي الاسم والجوال' },
   project: { title: 'أول مشروع', hint: 'اسمه وقيمته وبنود العقد' },
+  items: { title: 'الأصناف', hint: 'اسم وسعر، أو من ملف Excel' },
+  till: { title: 'افتح الكاشير', hint: 'وبيع أول فاتورة' },
 };
 
 function left(n: number): string {
@@ -30,7 +35,8 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
   const router = useRouter();
   const { access } = useSession();
   const [later, setLater] = useState(() => readFlag('setup-later', access.companyId));
-  const [adding, setAdding] = useState<'customer' | 'project' | null>(null);
+  const [adding, setAdding] = useState<'customer' | 'project' | 'items' | null>(null);
+  const tax = useAction();
   const next = setup.steps.find((s) => !s.done);
   if (!next) return null;
   const count = setup.steps.filter((s) => !s.done).length;
@@ -67,6 +73,16 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
     if (id === 'customer') {
       return canCompany(access, 'sales.customers.manage') ? button(() => setAdding(id)) : null;
     }
+    if (id === 'items') {
+      return canCompany(access, 'inventory.items.manage') ? button(() => setAdding(id)) : null;
+    }
+    if (id === 'till') {
+      return can(access, 'pos.sales.create') ? (
+        <Link className="t-btn t-btn-primary" href="/pos">
+          {label}
+        </Link>
+      ) : null;
+    }
     if (!can(access, 'projects.projects.manage')) return null;
     return button(() => {
       if (setup.bareProject) router.push(`/projects/${setup.bareProject}?tab=billing`);
@@ -74,11 +90,39 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
     });
   };
 
+  // Which tax applies is known only once the company step is answered.
+  const taxKnown = setup.steps.some((s) => s.id === 'company' && s.done);
+  const addTax = () =>
+    void tax.run(async () => {
+      const id = saleTax(await api<TaxCode[]>('/v1/sales/tax-codes'), setup.registered);
+      if (!id) throw new ApiError(400, 'TAX_CODE_NOT_FOUND');
+      for (const item of setup.untaxed) {
+        await api(`/v1/inventory/items/${item}`, { method: 'PATCH', body: { saleTaxCodeId: id } });
+      }
+      onChange();
+    });
+
   return (
     <section className="t-panel" aria-labelledby="h-setup">
       <div className="t-panel-b">
         <h2 id="h-setup">{left(count)}</h2>
         {setup.starterMissing ? <StarterButton onDone={onChange} /> : null}
+        <Messages error={tax.error} />
+        {taxKnown && setup.untaxed.length && canCompany(access, 'inventory.items.manage') ? (
+          <p className="t-slim">
+            <span>
+              {tr('{n} أصناف بسعر ومن غير ضريبة، فلا تظهر في الكاشير', { n: setup.untaxed.length })}
+            </span>
+            <button
+              type="button"
+              className="t-btn t-btn-secondary t-btn-sm"
+              disabled={tax.busy}
+              onClick={addTax}
+            >
+              {tr('أضف الضريبة لها')}
+            </button>
+          </p>
+        ) : null}
       </div>
       <ol className="t-rows">
         {setup.steps.map((s, i) => (
@@ -87,7 +131,13 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
               {s.done ? '✓' : i + 1}
             </span>
             <span className="t-grow">
-              <b>{tr(STEPS[s.id].title)}</b>
+              <b>
+                {tr(
+                  s.id === 'company' && journeyOf(access.company.sector)?.kind === 'retail'
+                    ? 'بيانات المحل'
+                    : STEPS[s.id].title,
+                )}
+              </b>
               <small>{s.done ? tr('تم') : tr(STEPS[s.id].hint)}</small>
               {s.id === 'company' && !s.done ? (
                 <button
@@ -125,6 +175,24 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
           <QuickCustomer
             onCancel={() => setAdding(null)}
             onCreated={() => {
+              setAdding(null);
+              onChange();
+            }}
+          />
+        </Dialog>
+      ) : null}
+      {adding === 'items' ? (
+        <Dialog
+          title={tr('الأصناف')}
+          onClose={() => {
+            setAdding(null);
+            onChange();
+          }}
+          footer={null}
+        >
+          <QuickItem
+            registered={setup.registered}
+            onClose={() => {
               setAdding(null);
               onChange();
             }}

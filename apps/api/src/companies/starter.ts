@@ -6,7 +6,14 @@ import { writeAudit } from '../common/audit.js';
 import { today } from '../projects/projects.service.js';
 
 export type StarterKey =
-  'chart' | 'year' | 'sales_accounts' | 'purchase_account' | 'tax' | 'warehouse' | 'service_item';
+  | 'chart'
+  | 'year'
+  | 'sales_accounts'
+  | 'purchase_account'
+  | 'tax'
+  | 'warehouse'
+  | 'service_item'
+  | 'cash_customer';
 
 export interface StarterResult {
   created: StarterKey[];
@@ -21,6 +28,8 @@ const STANDARD_TAX: Record<string, { code: string; rate: string }> = {
 };
 
 export const SERVICE_SKU = 'SVC-WORKS';
+/** The walk-in customer a till sells to. */
+export const CASH_CUSTOMER_CODE = 'CASH';
 
 /** The starter is some sixty writes in a row: more than the default allows a slow database. */
 export const STARTER_TX = { timeout: 30_000 };
@@ -33,6 +42,7 @@ export const STARTER_TX = { timeout: 30_000 };
 export async function ensureStarter(
   tx: TenantTx,
   { tenantId, userId }: { tenantId: string; userId: string },
+  { mayAddCustomer = true }: { mayAddCustomer?: boolean } = {},
 ): Promise<StarterResult> {
   await lockSetup(tx, tenantId);
   const created: StarterKey[] = [];
@@ -179,6 +189,24 @@ export async function ensureStarter(
         created.push('service_item');
       }
     }
+  }
+
+  // A till cannot be registered without a walk-in customer. One with a till already has its own.
+  if (modules.has('pos') && modules.has('sales') && !(await tx.posDevice.count())) {
+    const held = await tx.customer.findFirst({
+      where: { code: CASH_CUSTOMER_CODE },
+      select: { isActive: true, creditLimit: true },
+    });
+    if (held) {
+      // A switched-off customer, or one with a credit limit, cannot be the till's.
+      if (!held.isActive || held.creditLimit) missing.push('cash_customer');
+    } else if (mayAddCustomer) {
+      await tx.customer.create({
+        data: { tenantId, code: CASH_CUSTOMER_CODE, nameAr: 'عميل نقدي', nameEn: 'Cash customer' },
+        select: { id: true },
+      });
+      created.push('cash_customer');
+    } else missing.push('cash_customer');
   }
 
   if (created.length) {

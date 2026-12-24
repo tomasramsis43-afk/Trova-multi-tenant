@@ -293,7 +293,7 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
   {
     title: 'الجملة والتصنيع',
     items: [
-      industry('wholesale', 'تجارة جملة وتوزيع', [...TRADE, 'crm', 'hr']),
+      industry('wholesale', 'تجارة جملة وتوزيع', [...TRADE, 'pos', 'crm', 'hr']),
       industry('factory', 'مصنع', [...TRADE, 'manufacturing', 'payroll', 'maintenance']),
       industry('workshop', 'ورشة', [...TRADE, 'manufacturing', 'maintenance']),
     ],

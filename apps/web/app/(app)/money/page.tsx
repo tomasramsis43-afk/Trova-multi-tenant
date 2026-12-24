@@ -122,6 +122,92 @@ function ProjectProfit() {
   );
 }
 
+interface TradeRow {
+  id: string;
+  name: string;
+  qty: string | null;
+  net: string;
+  cost: string | null;
+  profit: string | null;
+  /** Missing on an older server. */
+  isStocked?: boolean;
+}
+
+/** «إيه اللي بيكسّبك أكتر»: this month, what each item left after what it cost. */
+function ItemProfit() {
+  const { money, currency } = useMoney();
+  const from = `${today().slice(0, 8)}01`;
+  const found = useLoad(
+    () =>
+      api<{ rows: TradeRow[]; total: TradeRow }>(
+        `/v1/accounting/reports/trade?side=sales&by=item&from=${from}&to=${today()}`,
+      ),
+    from,
+  );
+  const report = found.data;
+  const rows = [...(report?.rows ?? [])]
+    .sort((a, b) => compare(b.profit ?? '0', a.profit ?? '0'))
+    .slice(0, 10);
+  const widest = Math.max(1, ...rows.map((r) => Number(r.net)));
+  // Sold with nothing bought against it: the profit shown is too high.
+  const uncosted = (report?.rows ?? []).some(
+    (r) => r.isStocked && compare(r.net, '0') > 0 && compare(r.cost ?? '0', '0') === 0,
+  );
+  return (
+    <section className="t-panel" aria-labelledby="h-earns">
+      <div className="t-panel-b t-stack">
+        <h2 id="h-earns">{tr('أكثر ما يكسّبك')}</h2>
+        <p className="t-muted">{tr('هذا الشهر، بعد تكلفة الشراء')}</p>
+        <Messages error={found.error} />
+        {report && rows.length ? (
+          <p>
+            <b className="t-num">{outcome(report.total.profit ?? '0', money)}</b>{' '}
+            {currencyLabel(currency)}
+          </p>
+        ) : null}
+        {uncosted ? (
+          <p className="t-hint">
+            {tr('بعض الأصناف بلا تكلفة شراء، سجّل مشترياتها ليظهر المكسب الحقيقي.')}
+          </p>
+        ) : null}
+      </div>
+      {!report ? (
+        found.error ? null : (
+          <Loading />
+        )
+      ) : rows.length === 0 ? (
+        <Empty title={tr('لا توجد مبيعات هذا الشهر')} icon="info" />
+      ) : (
+        <ul className="t-cards">
+          {rows.map((r) => {
+            const profit = r.profit ?? '0';
+            return (
+              <li key={r.id}>
+                <span className="t-row">
+                  <span>{r.name}</span>
+                  <b className="t-num">{outcome(profit, money)}</b>
+                </span>
+                <small className="t-muted">
+                  {tr('دخل {revenue}، وصُرف {cost}', {
+                    revenue: money(r.net),
+                    cost: money(r.cost ?? '0'),
+                  })}
+                </small>
+                <div
+                  className={`t-profit-bar${compare(profit, '0') < 0 ? ' is-loss' : ''}`}
+                  aria-hidden="true"
+                >
+                  <i style={{ width: `${Math.max(0, (Number(r.net) / widest) * 100)}%` }} />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function Debtors() {
   const { access } = useSession();
   const { money } = useMoney();
@@ -154,7 +240,7 @@ function Debtors() {
   );
 }
 
-/** «الفلوس»: the cash now, the three everyday vouchers, and what each project earns. */
+/** «الفلوس»: the cash now, the three everyday vouchers, and what earns. */
 export default function MoneyPage() {
   const { access } = useSession();
   const { money, currency } = useMoney();
@@ -208,7 +294,11 @@ export default function MoneyPage() {
           ))}
         </div>
       ) : null}
-      {access.modules.includes('projects') && can(access, 'projects.finance.view') ? (
+      {journeyOf(access.company.sector)?.kind === 'retail' ? (
+        reports ? (
+          <ItemProfit />
+        ) : null
+      ) : access.modules.includes('projects') && can(access, 'projects.finance.view') ? (
         <ProjectProfit />
       ) : null}
       {reports ? <Debtors /> : null}

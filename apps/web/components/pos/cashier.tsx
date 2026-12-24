@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { add, compare, isZero, mul, roundToCurrency, sub } from '@trova/money';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { currencyLabel, formatAmount, formatDateTime } from '../../lib/format';
@@ -537,6 +538,12 @@ export function Cashier({
           <span className="t-badge is-warn">{tr('متبقي {n} رقم فاتورة', { n: range.left })}</span>
         ) : null}
         <ThemeToggle />
+        {/* Leaving drops the cart, and offline only the till itself is on the device. */}
+        {online && !cart.length ? (
+          <Link className="t-btn t-btn-ghost t-btn-sm" href="/">
+            {tr('البرنامج')}
+          </Link>
+        ) : null}
         <button
           type="button"
           className="t-btn t-btn-secondary t-btn-sm"

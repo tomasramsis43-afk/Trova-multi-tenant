@@ -21,6 +21,7 @@ import { ProjectBilling } from '../components/projects/billing';
 import type { ProjectDetail } from '../components/projects/data';
 import { SectionsNav } from '../components/shell/sections-nav';
 import { TabBar } from '../components/shell/tab-bar';
+import { journeyOf } from '../lib/journey';
 import { SessionProvider } from '../lib/session';
 
 type Reply = { status: number; body?: unknown };
@@ -522,10 +523,126 @@ describe('creating the company', () => {
 
   it('is as before for another activity', async () => {
     const { INDUSTRY_GROUPS } = await import('../lib/apps');
-    const other = INDUSTRY_GROUPS.flatMap((g) => g.items).find((i) => i.key !== 'contracting')!;
+    const other = INDUSTRY_GROUPS.flatMap((g) => g.items).find((i) => !journeyOf(i.key))!;
     await toSector(other.name);
     expect(screen.queryByText('اختيار الأقسام بنفسي')).toBeNull();
     await create();
     expect(sent('POST', '/v1/companies')[0]!.body).not.toHaveProperty('starter');
+  });
+});
+
+describe('a shop', () => {
+  beforeEach(() => {
+    access.company = company('grocery');
+    access.modules = ['pos', 'sales', 'inventory', 'purchases', 'accounting'];
+    access.permissions = [
+      ...ALL,
+      'pos.sales.create',
+      'pos.sales.view',
+      'pos.devices.manage',
+      'inventory.items.view',
+      'inventory.items.manage',
+      'inventory.stock.view',
+    ];
+    replies['GET /v1/inventory/items'] = ok([
+      { id: 'i1', isStocked: true, isActive: true, salePrice: '5', saleTaxCodeId: null },
+    ]);
+    replies['GET /v1/sales/tax-codes'] = ok([
+      { id: 't1', rate: '15', category: 'S', isActive: true },
+    ]);
+    replies['GET /v1/pos/sales'] = ok([]);
+    replies['GET /v1/sales/customers'] = ok([{ id: 'c1' }]);
+  });
+
+  it('gives a shop its five tabs, the till second', async () => {
+    mount(<TabBar />);
+    const tabs = await screen.findByRole('navigation', { name: 'الأقسام الأساسية' });
+    expect(
+      within(tabs)
+        .getAllByRole('link')
+        .map((a) => a.getAttribute('href')),
+    ).toEqual(['/', '/pos', '/inventory/items', '/purchases/invoices', '/money']);
+  });
+
+  it('steps through items and the till, and adds the missing tax to priced items', async () => {
+    replies['PATCH /v1/inventory/items/i1'] = ok({ id: 'i1' });
+    replies['GET /v1/company'] = ok({ legalName: 'بقالة', vatNumber: '300000000000003' });
+    mount(<HomePage />);
+    const box = await screen.findByRole('region', { name: /بقيت/ });
+    expect(box.textContent).toContain('بيانات المحل');
+    expect(box.textContent).toContain('افتح الكاشير');
+    fireEvent.click(within(box).getByRole('button', { name: 'أضف الضريبة لها' }));
+    await waitFor(() => expect(sent('PATCH', '/v1/inventory/items/i1')).toHaveLength(1));
+    expect(sent('PATCH', '/v1/inventory/items/i1')[0]!.body).toEqual({ saleTaxCodeId: 't1' });
+  });
+
+  it('adds an item with a name and a price only', async () => {
+    replies['GET /v1/company'] = ok({ legalName: 'بقالة', vatNumber: '300000000000003' });
+    replies['GET /v1/inventory/items'] = ok([]);
+    replies['POST /v1/inventory/items'] = ok({ id: 'n' }, 201);
+    mount(<HomePage />);
+    const box = await screen.findByRole('region', { name: /بقيت/ });
+    fireEvent.click(within(box).getByRole('button', { name: 'ابدأ' }));
+    fireEvent.change(await screen.findByLabelText('اسم الصنف'), { target: { value: 'حليب' } });
+    fireEvent.change(screen.getByLabelText('سعر البيع قبل الضريبة'), { target: { value: '6' } });
+    fireEvent.click(screen.getByRole('button', { name: 'أضف الصنف' }));
+    await waitFor(() => expect(sent('POST', '/v1/inventory/items')).toHaveLength(1));
+    expect(sent('POST', '/v1/inventory/items')[0]!.body).toMatchObject({
+      sku: 'I-0001',
+      nameAr: 'حليب',
+      salePrice: '6',
+      saleTaxCodeId: 't1',
+    });
+  });
+
+  it('asks for no tax before the VAT question, and sells with none when not registered', async () => {
+    replies['PATCH /v1/inventory/items/i1'] = ok({ id: 'i1' });
+    replies['GET /v1/sales/tax-codes'] = ok([
+      { id: 't1', rate: '15', category: 'S', isActive: true },
+      { id: 'e', rate: '0', category: 'E', isActive: true },
+      { id: 'o', rate: '0', category: 'O', isActive: true },
+    ]);
+    mount(<HomePage />);
+    const box = await screen.findByRole('region', { name: /بقيت/ });
+    expect(within(box).queryByRole('button', { name: 'أضف الضريبة لها' })).toBeNull();
+    fireEvent.click(
+      within(box).getByRole('button', { name: 'غير مسجلين في ضريبة القيمة المضافة' }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'أضف الضريبة لها' }));
+    await waitFor(() => expect(sent('PATCH', '/v1/inventory/items/i1')).toHaveLength(1));
+    expect(sent('PATCH', '/v1/inventory/items/i1')[0]!.body).toEqual({ saleTaxCodeId: 'o' });
+  });
+
+  it('gives a wholesaler without a till its sales invoices', async () => {
+    access.company = company('wholesale');
+    access.modules = ['sales', 'inventory', 'purchases', 'accounting'];
+    mount(<TabBar />);
+    const tabs = await screen.findByRole('navigation', { name: 'الأقسام الأساسية' });
+    expect(within(tabs).getByRole('link', { name: 'البيع' }).getAttribute('href')).toBe(
+      '/sales/invoices',
+    );
+  });
+
+  it('says what earns the most, and what has no cost yet', async () => {
+    replies['GET /v1/accounting/reports/summary'] = ok({
+      salesToday: '0',
+      salesMonth: '100',
+      profitMonth: '100',
+      purchasesMonth: '0',
+      receivable: '0',
+      payable: '0',
+      cash: '5',
+    });
+    replies['GET /v1/accounting/reports/trade'] = ok({
+      rows: [
+        { id: 'i1', name: 'حليب', qty: '2', net: '100', cost: '0', profit: '100', isStocked: true },
+      ],
+      total: { net: '100', cost: '0', profit: '100' },
+    });
+    mount(<MoneyPage />);
+    const box = await screen.findByRole('region', { name: 'أكثر ما يكسّبك' });
+    await waitFor(() => expect(box.textContent).toContain('حليب'));
+    expect(box.textContent).toContain('بلا تكلفة شراء');
+    expect(screen.queryByRole('region', { name: 'مكسب كل مشروع' })).toBeNull();
   });
 });
