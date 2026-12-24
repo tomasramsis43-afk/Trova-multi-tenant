@@ -39,6 +39,8 @@ export const PRESET_ROLES: readonly PresetRole[] = [
       'inventory.items.view',
       'inventory.warehouses.view',
       'inventory.stock.view',
+      ...keys('inventory.adjustments', 'view', 'post'),
+      'inventory.counts.view',
       ...keys('fixed_assets.assets', 'view', 'manage', 'dispose'),
       ...keys('fixed_assets.depreciation', 'run', 'reverse'),
       ...keys('e_invoicing.documents', 'view', 'send'),
@@ -77,14 +79,14 @@ export const PRESET_ROLES: readonly PresetRole[] = [
       ...keys('inventory.counts', 'view', 'manage'),
       'inventory.transfers.create',
       'purchases.orders.view',
-      ...keys('purchases.receipts', 'view', 'create'),
+      ...keys('purchases.receipts', 'view', 'create', 'post'),
     ],
   },
   {
     key: 'std_sales',
     nameAr: 'بائع',
     nameEn: 'Salesperson',
-    modules: ['sales'],
+    modules: ['sales', 'crm'],
     permissions: [
       ...keys('sales.customers', 'view', 'manage'),
       ...keys('sales.invoices', 'view', 'create'),
@@ -101,7 +103,7 @@ export const PRESET_ROLES: readonly PresetRole[] = [
     permissions: [
       ...keys('purchases.suppliers', 'view', 'manage'),
       ...keys('purchases.requests', 'view', 'create'),
-      ...keys('purchases.orders', 'view', 'create'),
+      ...keys('purchases.orders', 'view', 'create', 'confirm'),
       'purchases.receipts.view',
       ...keys('purchases.invoices', 'view', 'create'),
       'inventory.items.view',
@@ -141,7 +143,8 @@ export const PRESET_ROLES: readonly PresetRole[] = [
     nameEn: 'Maintenance technician',
     modules: ['maintenance'],
     permissions: [
-      ...keys('maintenance.orders', 'report', 'view', 'manage'),
+      // Without view or manage, a technician sees only what they reported or were given.
+      'maintenance.orders.report',
       'maintenance.parts.issue',
       'maintenance.equipment.view',
     ],
@@ -155,7 +158,8 @@ export const PRESET_ROLES: readonly PresetRole[] = [
       ...keys('projects.projects', 'view', 'view_all', 'manage'),
       'projects.tasks.manage',
       ...keys('projects.time', 'log', 'manage'),
-      'projects.finance.view',
+      // No `projects.finance.view`: project costs include payroll.
+      'sales.customers.view',
     ],
   },
   {
@@ -163,7 +167,7 @@ export const PRESET_ROLES: readonly PresetRole[] = [
     nameAr: 'عضو فريق مشروع',
     nameEn: 'Project team member',
     modules: ['projects'],
-    permissions: ['projects.projects.view', 'projects.tasks.manage', 'projects.time.log'],
+    permissions: ['projects.projects.view', 'projects.time.log'],
   },
   {
     key: 'std_marketing',

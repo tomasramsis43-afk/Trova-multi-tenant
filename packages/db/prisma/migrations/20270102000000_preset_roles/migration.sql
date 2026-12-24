@@ -39,6 +39,9 @@ WITH preset ("ord", "key", "name_ar", "name_en", "permissions") AS (
         'inventory.items.view',
         'inventory.warehouses.view',
         'inventory.stock.view',
+        'inventory.adjustments.view',
+        'inventory.adjustments.post',
+        'inventory.counts.view',
         'fixed_assets.assets.view',
         'fixed_assets.assets.manage',
         'fixed_assets.assets.dispose',
@@ -71,7 +74,8 @@ WITH preset ("ord", "key", "name_ar", "name_en", "permissions") AS (
         'inventory.transfers.create',
         'purchases.orders.view',
         'purchases.receipts.view',
-        'purchases.receipts.create'
+        'purchases.receipts.create',
+        'purchases.receipts.post'
       ]),
       (4, 'std_sales', 'بائع', 'Salesperson', ARRAY[
         'sales.customers.view',
@@ -90,6 +94,7 @@ WITH preset ("ord", "key", "name_ar", "name_en", "permissions") AS (
         'purchases.requests.create',
         'purchases.orders.view',
         'purchases.orders.create',
+        'purchases.orders.confirm',
         'purchases.receipts.view',
         'purchases.invoices.view',
         'purchases.invoices.create',
@@ -114,8 +119,6 @@ WITH preset ("ord", "key", "name_ar", "name_en", "permissions") AS (
       ]),
       (9, 'std_technician', 'فني صيانة', 'Maintenance technician', ARRAY[
         'maintenance.orders.report',
-        'maintenance.orders.view',
-        'maintenance.orders.manage',
         'maintenance.parts.issue',
         'maintenance.equipment.view'
       ]),
@@ -126,11 +129,10 @@ WITH preset ("ord", "key", "name_ar", "name_en", "permissions") AS (
         'projects.tasks.manage',
         'projects.time.log',
         'projects.time.manage',
-        'projects.finance.view'
+        'sales.customers.view'
       ]),
       (11, 'std_team_member', 'عضو فريق مشروع', 'Project team member', ARRAY[
         'projects.projects.view',
-        'projects.tasks.manage',
         'projects.time.log'
       ]),
       (12, 'std_marketing', 'مسؤول تسويق', 'Marketing officer', ARRAY[

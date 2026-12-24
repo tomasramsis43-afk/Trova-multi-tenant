@@ -87,27 +87,30 @@ export class CompaniesController {
         data: { tenantId, userId, status: 'active', joinedAt: new Date() },
         select: { id: true },
       });
-      let ownerRoleId = '';
+      // Two inserts for all roles, to stay well inside the transaction's time limit.
+      // The list order is kept by giving each role its own millisecond.
+      const now = Date.now();
       const starting = [
         ...SYSTEM_ROLES.map((r) => ({ ...r, isSystem: true })),
         ...PRESET_ROLES.map((r) => ({ ...r, isSystem: false })),
-      ];
-      for (const r of starting) {
-        const role = await tx.role.create({
-          data: { tenantId, key: r.key, nameAr: r.nameAr, nameEn: r.nameEn, isSystem: r.isSystem },
-          select: { id: true },
-        });
-        if (r.permissions.length > 0) {
-          await tx.rolePermission.createMany({
-            data: r.permissions.map((permissionKey) => ({
-              tenantId,
-              roleId: role.id,
-              permissionKey,
-            })),
-          });
-        }
-        if (r.key === OWNER_ROLE) ownerRoleId = role.id;
-      }
+      ].map((r, i) => ({ ...r, id: randomUUID(), createdAt: new Date(now + i) }));
+      await tx.role.createMany({
+        data: starting.map(({ id, key, nameAr, nameEn, isSystem, createdAt }) => ({
+          id,
+          tenantId,
+          key,
+          nameAr,
+          nameEn,
+          isSystem,
+          createdAt,
+        })),
+      });
+      await tx.rolePermission.createMany({
+        data: starting.flatMap((r) =>
+          r.permissions.map((permissionKey) => ({ tenantId, roleId: r.id, permissionKey })),
+        ),
+      });
+      const ownerRoleId = starting.find((r) => r.key === OWNER_ROLE)!.id;
       await tx.membershipRole.create({
         data: { tenantId, membershipId: membership.id, roleId: ownerRoleId, scopeType: 'tenant' },
         select: { id: true },
