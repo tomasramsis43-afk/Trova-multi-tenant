@@ -303,7 +303,20 @@ export const journey: Dictionary = {
   'حصّل الفلوس': 'Collect the money',
   'لا مبلغ متبقٍ': 'Nothing left to collect',
   حصّله: 'Collect it',
+  'كان معك فلوس قبل ما تبدأ؟ سجّلها': 'Had money before you started? Record it',
+  'الفلوس اللي بدأنا بيها': 'Money we started with',
+  'الفلوس اللي بدأت بيها': 'The money you started with',
+  سجّلها: 'Record it',
+  'موجودة فين؟': 'Where is it?',
+  'المبلغ ({currency})': 'Amount ({currency})',
+  'بتتسجل رأس مال، ومن غيرها «معك اليوم» بيطلع بالسالب.':
+    'It is booked as capital. Without it, "You have today" shows below zero.',
+  'لا يوجد حساب صندوق أو بنك أو رأس مال في دليل الحسابات.':
+    'The chart has no cash, bank or capital account.',
+  'تتسجل على أي حساب؟': 'Which account should it go to?',
   'سعر البيع (اللي الزبون بيدفعه)': 'Selling price (what the customer pays)',
   'الضريبة جوه السعر، والبرنامج يحسبها لوحده.':
     'VAT is inside the price; the program works it out.',
+  'المبلغ الأول اتسجل بالفعل. راجعه في قيود اليومية.':
+    'The first amount was already recorded. Check it in the journal.',
 };

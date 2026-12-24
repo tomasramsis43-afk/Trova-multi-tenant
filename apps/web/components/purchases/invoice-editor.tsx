@@ -261,6 +261,28 @@ export function InvoiceEditor({
     return all;
   }, [lookups.data, found]);
 
+  // One active item (a new contractor's «أعمال وخدمات»): nothing to choose.
+  const activeItems = lookups.data?.items.filter((i) => i.isActive) ?? [];
+  const onlyItem = activeItems.length === 1 ? activeItems[0]! : null;
+  const fresh = (): Line => {
+    if (!onlyItem) return blank();
+    const code = onlyItem.saleTaxCodeId;
+    const fill = !foreign && lookups.data!.taxes.some((t) => t.id === code && t.isActive);
+    return {
+      ...blank(),
+      itemId: onlyItem.id,
+      ...(fill ? { taxCodeId: code!, autoTax: true } : {}),
+    };
+  };
+  useEffect(() => {
+    if (draft || billing || !onlyItem) return;
+    setLines((ls) =>
+      ls.length === 1 && !ls[0]!.itemId && !ls[0]!.unitPrice
+        ? [{ ...fresh(), key: ls[0]!.key }]
+        : ls,
+    );
+  }, [lookups.data]);
+
   if (!lookups.data) return <Pending error={lookups.error} retry={lookups.reload} />;
   const { suppliers, warehouses, taxes } = lookups.data;
 
@@ -292,12 +314,34 @@ export function InvoiceEditor({
     compare(total, '0') > 0 &&
     (!foreign || rateOk) &&
     exact;
+  // Why «حفظ» is off, one thing at a time.
+  const missing = !supplierId
+    ? tr('اختر المورد.')
+    : !ordering && !supplierRef.trim()
+      ? tr('اكتب رقم فاتورة المورد.')
+      : !warehouse
+        ? tr('اختر المستودع.')
+        : !date
+          ? tr('اختر تاريخ الفاتورة.')
+          : foreign && !rateOk
+            ? tr('اكتب سعر الصرف.')
+            : lines.some((l) => !l.itemId)
+              ? tr('اختر الصنف في كل سطر.')
+              : lines.some((l) => !l.taxCodeId)
+                ? tr('اختر الضريبة في كل سطر.')
+                : amounts.some((a) => !a) || compare(total, '0') <= 0
+                  ? tr('اكتب الكمية وسعر الوحدة.')
+                  : null;
 
   function pickCurrency(code: string) {
     setForeign(code);
     // Figures typed in one currency are not converted to another: say so.
     setSwitched(lines.some((l) => l.unitPrice.trim() !== '' || l.discount.trim() !== ''));
     setTypedRate(code && code === was && draft && 'fxRate' in draft ? draft.fxRate! : null);
+    // The local tax filled in by itself is rarely the one on a foreign invoice.
+    if (code) {
+      setLines((ls) => ls.map((l) => (l.autoTax ? { ...l, taxCodeId: '', autoTax: false } : l)));
+    }
     // A foreign invoice is written in the base unit: a price per carton means nothing there.
     if (code) {
       setLines((ls) =>
@@ -755,7 +799,7 @@ export function InvoiceEditor({
             type="button"
             className="t-btn t-btn-ghost t-btn-sm"
             disabled={lines.length >= 500}
-            onClick={() => setLines((ls) => [...ls, blank()])}
+            onClick={() => setLines((ls) => [...ls, fresh()])}
           >
             {tr('إضافة سطر')}
           </button>
@@ -775,6 +819,7 @@ export function InvoiceEditor({
               {tr('· الإجمالي')} <b className="t-num">{money(add(baseNet, baseTax), base)}</b>
             </p>
           ) : null}
+          {!valid && missing ? <p className="t-muted">{missing}</p> : null}
         </div>
         <div className="t-panel-f">
           <button type="submit" className="t-btn t-btn-primary" disabled={busy || !valid}>

@@ -290,7 +290,7 @@ export default function ItemsPage() {
           <Empty title={q ? tr('لا توجد نتائج') : tr('لا توجد أصناف بعد')} icon="info" />
         ) : (
           <div className="t-tablewrap">
-            <table className="t-table">
+            <table className="t-table t-cardlist">
               <thead>
                 <tr>
                   <th>{tr('الرمز')}</th>
@@ -305,16 +305,16 @@ export default function ItemsPage() {
               <tbody>
                 {rows.map((i) => (
                   <tr key={i.id} style={i.isActive ? undefined : { opacity: 0.55 }}>
-                    <td className="t-num">
+                    <td data-label={tr('الرمز')} className="t-num">
                       {i.sku}
                       {i.barcode ? <span className="t-sub t-num">{i.barcode}</span> : null}
                     </td>
-                    <td>
+                    <td className="c-wide">
                       {i.nameAr}
                       {i.nameEn !== i.nameAr ? <span className="t-sub">{i.nameEn}</span> : null}
                     </td>
-                    <td>{i.baseUnit}</td>
-                    <td className="n t-num">
+                    <td data-label={tr('الوحدة')}>{i.baseUnit}</td>
+                    <td data-label={tr('سعر البيع')} className="n t-num">
                       {i.salePriceGross || i.salePrice
                         ? formatAmount(i.salePriceGross ?? i.salePrice!)
                         : ''}
@@ -325,8 +325,10 @@ export default function ItemsPage() {
                         <span className="t-sub">{taxName.get(i.saleTaxCodeId)!.code}</span>
                       ) : null}
                     </td>
-                    <td className="n t-num">{i.reorderLevel ? formatQty(i.reorderLevel) : ''}</td>
-                    <td>
+                    <td data-label={tr('حد الطلب')} className="n t-num">
+                      {i.reorderLevel ? formatQty(i.reorderLevel) : ''}
+                    </td>
+                    <td data-label={tr('الحالة')}>
                       <span className={`t-badge ${i.isActive ? 'is-ok' : ''}`}>
                         {i.isActive ? tr('نشط') : tr('موقوف', undefined, 'record')}
                       </span>
@@ -337,7 +339,7 @@ export default function ItemsPage() {
                       ) : null}
                     </td>
                     {manage ? (
-                      <td>
+                      <td className="c-wide">
                         <div className="t-row">
                           <button
                             type="button"

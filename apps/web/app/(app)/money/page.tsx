@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Messages, Segments, useLoad, useMoney } from '../../../components/sales/common';
 import type { Summary } from '../../../components/home/figures';
+import { OpeningMoney } from '../../../components/journey/opening-money';
 import type { RecipeRow } from '../../../components/manufacturing/data';
 import { Empty, Loading } from '../../../components/ui';
 import { api, ApiError } from '../../../lib/api';
@@ -526,6 +527,9 @@ export default function MoneyPage() {
             <span className="t-num">{money(summary.data.cash)}</span> {currencyLabel(currency)}
           </strong>
         </section>
+      ) : null}
+      {summary.data?.cash && compare(summary.data.cash, '0') < 0 ? (
+        <OpeningMoney onDone={summary.reload} />
       ) : null}
       {actions.length ? (
         <div className="t-money-actions">

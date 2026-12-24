@@ -198,7 +198,7 @@ function Invoices() {
           <Empty title={tr('لا توجد فواتير شراء')} icon="info" />
         ) : (
           <div className="t-tablewrap">
-            <table className="t-table">
+            <table className="t-table t-cardlist">
               <thead>
                 <tr>
                   <th>{tr('الرقم')}</th>
@@ -213,7 +213,7 @@ function Invoices() {
               <tbody>
                 {older.rows.map((r) => (
                   <tr key={r.id}>
-                    <td>
+                    <td data-label={tr('الرقم')}>
                       <button
                         type="button"
                         className="t-btn t-btn-ghost t-btn-sm"
@@ -226,11 +226,17 @@ function Invoices() {
                         <span className="t-num">{r.number ?? tr('مسودة')}</span>
                       </button>
                     </td>
-                    <td>{r.supplierRef}</td>
-                    <td>{names.get(r.supplierId) ?? ''}</td>
-                    <td className="t-num">{formatDate(r.date)}</td>
-                    <td className="t-num">{formatDate(r.dueDate)}</td>
-                    <td className="n t-num">
+                    <td data-label={tr('فاتورة المورد')}>{r.supplierRef}</td>
+                    <td data-label={tr('المورد')} className="c-wide">
+                      {names.get(r.supplierId) ?? ''}
+                    </td>
+                    <td data-label={tr('التاريخ')} className="t-num">
+                      {formatDate(r.date)}
+                    </td>
+                    <td data-label={tr('الاستحقاق')} className="t-num">
+                      {formatDate(r.dueDate)}
+                    </td>
+                    <td data-label={tr('الإجمالي')} className="n t-num">
                       {money(r.total, currency)}
                       {r.currency ? (
                         <span className="t-sub">
@@ -238,7 +244,7 @@ function Invoices() {
                         </span>
                       ) : null}
                     </td>
-                    <td>
+                    <td data-label={tr('الحالة')}>
                       <StatusBadge status={r.status} />
                     </td>
                   </tr>
@@ -489,7 +495,7 @@ function InvoiceView({
             ) : null}
           </div>
           <div className="t-tablewrap">
-            <table className="t-table">
+            <table className="t-table t-cardlist">
               <thead>
                 <tr>
                   <th>#</th>
@@ -504,19 +510,27 @@ function InvoiceView({
               <tbody>
                 {shown.map((l) => (
                   <tr key={l.lineNo}>
-                    <td className="t-num">{l.lineNo}</td>
-                    <td>
+                    <td className="c-no t-num">{l.lineNo}</td>
+                    <td className="c-wide">
                       {itemName.get(l.itemId) ?? l.itemId}
                       {l.description ? <span className="t-sub">{l.description}</span> : null}
                       {l.lotCode ? <span className="t-sub t-num">{l.lotCode}</span> : null}
                     </td>
-                    <td className="n t-num">
+                    <td data-label={tr('الكمية')} className="n t-num">
                       <PackQty qty={l.qty} pack={l.pack} baseUnit={baseUnit.get(l.itemId)} />
                     </td>
-                    <td className="n t-num">{l.pack?.unitPrice ?? l.unitPrice}</td>
-                    <td className="n t-num">{money(l.discount, written)}</td>
-                    <td className="n t-num">{money(l.net, written)}</td>
-                    <td className="n t-num">{money(l.tax, written)}</td>
+                    <td data-label={tr('سعر الوحدة')} className="n t-num">
+                      {l.pack?.unitPrice ?? l.unitPrice}
+                    </td>
+                    <td data-label={tr('الخصم')} className="n t-num">
+                      {money(l.discount, written)}
+                    </td>
+                    <td data-label={tr('الصافي')} className="n t-num">
+                      {money(l.net, written)}
+                    </td>
+                    <td data-label={tr('الضريبة')} className="n t-num">
+                      {money(l.tax, written)}
+                    </td>
                   </tr>
                 ))}
               </tbody>

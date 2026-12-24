@@ -1030,6 +1030,60 @@
   }
 }
 
+/* Lists of items and documents on a phone: one card per row, each figure under its own name, so
+   nothing hides off the side. */
+@media screen and (max-width: 760px) {
+  .t-tablewrap > .t-table.t-cardlist.t-cardlist {
+    width: 100%;
+  }
+  .t-cardlist thead {
+    display: none;
+  }
+  .t-cardlist tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--s2) var(--s3);
+    padding: var(--s3) 0;
+    border-bottom: 1px solid var(--border-strong);
+  }
+  .t-cardlist tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .t-table.t-cardlist.t-cardlist td {
+    display: block;
+    height: auto;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    box-shadow: none;
+  }
+  .t-table.t-cardlist td.c-wide {
+    grid-column: 1 / -1;
+  }
+  .t-table.t-cardlist td.c-no,
+  .t-table.t-cardlist td:empty {
+    display: none;
+  }
+  .t-cardlist td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: var(--fs-12);
+    color: var(--muted);
+  }
+  /* Long names wrap, and a row of buttons folds, inside the card. */
+  .t-table.t-cardlist.t-cardlist td :is(a, .t-num) {
+    white-space: normal;
+  }
+  .t-table.t-cardlist.t-cardlist td .t-row {
+    flex-wrap: wrap;
+  }
+}
+
 /* Lines being typed into, on a phone: one card per line, so the price and the tax are never off
    the screen. */
 @media screen and (max-width: 760px) {

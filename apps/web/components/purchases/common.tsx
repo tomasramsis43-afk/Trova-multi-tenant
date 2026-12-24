@@ -204,17 +204,36 @@ export async function loadAccounts(): Promise<Account[]> {
   return list.filter((a) => a.isPostable && a.isActive && !a.controlKind);
 }
 
-export function AccountOptions({ accounts, types }: { accounts: Account[]; types?: string[] }) {
+export function AccountOptions({
+  accounts,
+  types,
+  moneyFirst,
+}: {
+  accounts: Account[];
+  types?: string[];
+  /** For «paid from» lists: the cash box and bank first, the rest under their own heading. */
+  moneyFirst?: boolean;
+}) {
+  const shown = accounts.filter((a) => !types || types.includes(a.type));
+  const options = (list: Account[]) =>
+    list.map((a) => (
+      <option key={a.id} value={a.id}>
+        {a.code} {a.nameAr}
+      </option>
+    ));
+  const money = moneyFirst ? shown.filter((a) => /^110[12]/.test(a.code)) : [];
+  const others = shown.filter((a) => !money.includes(a));
   return (
     <>
       <option value="">{tr('اختر حسابًا')}</option>
-      {accounts
-        .filter((a) => !types || types.includes(a.type))
-        .map((a) => (
-          <option key={a.id} value={a.id}>
-            {a.code} {a.nameAr}
-          </option>
-        ))}
+      {money.length ? (
+        <>
+          <optgroup label={tr('الصندوق والبنك')}>{options(money)}</optgroup>
+          {others.length ? <optgroup label={tr('حسابات أخرى')}>{options(others)}</optgroup> : null}
+        </>
+      ) : (
+        options(others)
+      )}
     </>
   );
 }
