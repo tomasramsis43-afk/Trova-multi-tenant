@@ -426,6 +426,47 @@ describe('website', () => {
 });
 
 describe('shop', () => {
+  it('charges no VAT on delivery when the company has no VAT number', async () => {
+    const o = await ownerOf('owner@unregistered.example.com', 'Unregistered Co');
+    for (const [code, rate, category] of [
+      ['S15', '15', 'S'],
+      ['O0', '0', 'O'],
+    ] as const) {
+      await send(o.s, 'post', '/v1/sales/tax-codes', {
+        code,
+        nameAr: code,
+        nameEn: code,
+        rate,
+        category,
+      }).expect(201);
+    }
+    const branch = ((await get(o.s, '/v1/branches').expect(200)).body as { id: string }[])[0]!.id;
+    const warehouse = (
+      await send(o.s, 'post', '/v1/inventory/warehouses', {
+        branchId: branch,
+        code: 'MAIN',
+        nameAr: 'الرئيسي',
+        nameEn: 'Main',
+      }).expect(201)
+    ).body.id as string;
+    await send(o.s, 'put', '/v1/shop/settings', {
+      isOpen: false,
+      warehouseId: warehouse,
+      cod: true,
+      bankTransfer: false,
+      bankDetails: null,
+      minOrder: null,
+      note: null,
+    }).expect(200);
+    await send(o.s, 'post', '/v1/shop/delivery-methods', {
+      name: 'توصيل',
+      kind: 'delivery',
+      fee: '20',
+    }).expect(201);
+    const { methods } = (await get(o.s, '/v1/shop/settings').expect(200)).body;
+    expect(Number(methods[0].feeWithTax)).toBe(20);
+  });
+
   it('keeps one company out of another', async () => {
     const a = await shop();
     const b = await shop();

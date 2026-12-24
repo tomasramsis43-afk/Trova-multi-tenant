@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { PHONE, useMedia } from '../../../components/home/use-media';
 import { useLive } from '../../../components/restaurant/data';
 import { Segments, useAction, useMoney } from '../../../components/sales/common';
 import {
@@ -21,6 +22,7 @@ const TABS: ('' | OrderStatus)[] = ['', 'new', 'accepted', 'shipped', 'delivered
 
 export default function ShopOrdersPage() {
   const { money, currency } = useMoney();
+  const phone = useMedia(PHONE);
   const [status, setStatus] = useState<'' | OrderStatus>('');
   const [input, setInput] = useState('');
   const [q, setQ] = useState('');
@@ -90,7 +92,28 @@ export default function ShopOrdersPage() {
         )
       ) : (
         <section className="t-panel">
-          {rows.length ? (
+          {rows.length && phone ? (
+            // A phone shows each order whole: a table would hide its total and state.
+            <ul className="t-cards">
+              {rows.map((o) => (
+                <li key={o.id}>
+                  <span className="t-row">
+                    <Link href={`/shop/orders/${o.id}`}>
+                      {tr('طلب {number}: {name}', { number: o.number, name: o.customerName })}
+                    </Link>
+                    <span className={`t-badge ${ORDER_STATUS[o.status].tone}`}>
+                      {tr(ORDER_STATUS[o.status].text)}
+                    </span>
+                  </span>
+                  <small className="t-muted">
+                    <b className="t-num">{money(o.total)}</b> {currency}
+                    {' · '}
+                    {[o.deliveryName, o.city].filter(Boolean).join(tr('، '))}
+                  </small>
+                </li>
+              ))}
+            </ul>
+          ) : rows.length ? (
             <div className="t-tablewrap">
               <table className="t-table">
                 <thead>

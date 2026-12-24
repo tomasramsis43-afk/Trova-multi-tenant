@@ -1121,3 +1121,117 @@ describe('a repair shop', () => {
     expect(screen.getByText(/أوامر منتهية لم تُحاسَب: 1/)).toBeTruthy();
   });
 });
+
+describe('an online shop', () => {
+  beforeEach(() => {
+    access.company = company('ecommerce');
+    access.modules = ['shop', 'website', 'sales', 'accounting', 'inventory', 'purchases'];
+    access.permissions = [
+      ...ALL,
+      'shop.orders.view',
+      'shop.orders.manage',
+      'shop.products.manage',
+      'shop.settings.manage',
+      'website.site.view',
+      'website.site.manage',
+      'inventory.items.view',
+      'inventory.items.manage',
+    ];
+    replies['GET /v1/shop/products'] = ok({ total: 0, rows: [] });
+    replies['GET /v1/shop/settings'] = ok({
+      settings: null,
+      methods: [],
+      warehouses: [{ id: 'w1', nameAr: 'الرئيسي' }],
+      currency: 'SAR',
+      siteSlug: null,
+      sitePublished: false,
+      priceLists: [],
+    });
+    replies['GET /v1/shop/orders'] = ok({ rows: [], counts: {}, next: null });
+    replies['GET /v1/site'] = ok(null);
+    replies['GET /v1/accounting/reports/summary'] = ok({
+      salesToday: '0',
+      salesMonth: '0',
+      profitMonth: '0',
+      purchasesMonth: '0',
+      receivable: '0',
+      payable: '0',
+      cash: '5',
+    });
+  });
+
+  it('has its five tabs', async () => {
+    mount(<TabBar />);
+    const tabs = await screen.findByRole('navigation', { name: 'الأقسام الأساسية' });
+    expect(
+      within(tabs)
+        .getAllByRole('link')
+        .map((a) => a.getAttribute('href')),
+    ).toEqual(['/', '/shop', '/shop/products', '/shop/settings', '/money']);
+  });
+
+  it('lists new orders, oldest first, with what they are worth', async () => {
+    const order = (number: number, total: string) => ({
+      id: `o${number}`,
+      number,
+      status: 'new',
+      customerName: 'سارة',
+      total,
+    });
+    const inner = globalThis.fetch;
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+      if (url.includes('/v1/shop/orders?')) {
+        const fresh = url.includes('status=new');
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              rows: fresh ? [order(12, '80'), order(11, '20')] : [],
+              counts: { new: 2 },
+              next: null,
+            }),
+          ),
+        );
+      }
+      return inner(url, init);
+    });
+    mount(<HomePage />);
+    const first = await screen.findByRole('link', { name: /^جهّزه: طلب 11/ });
+    expect(first.getAttribute('href')).toBe('/shop/orders/o11');
+    const second = screen.getByRole('link', { name: /^جهّزه: طلب 12/ });
+    expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(await screen.findByText(/2 طلبات جديدة بـ 100/)).toBeTruthy();
+  });
+
+  it('opens the shop: the site, the settings, a delivery method, then the doors', async () => {
+    replies['PUT /v1/site'] = ok({ slug: 'store-abc' });
+    replies['PUT /v1/shop/settings'] = ok({});
+    replies['POST /v1/shop/delivery-methods'] = ok({ id: 'd1' }, 201);
+    replies['GET /v1/shop/products'] = ok({ total: 1, rows: [] });
+    mount(<HomePage />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'غير مسجلين في ضريبة القيمة المضافة' }),
+    );
+    const box = await screen.findByRole('region', { name: /بقيت/ });
+    fireEvent.click(await within(box).findByRole('button', { name: 'ابدأ' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(await within(dialog).findByLabelText(/رسوم التوصيل/), {
+      target: { value: '25' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'افتح المتجر' }));
+    expect(await within(dialog).findByText(/\/s\/store-abc$/)).toBeTruthy();
+    expect(sent('PUT', '/v1/site')[0]!.body).toMatchObject({
+      isPublished: true,
+      accent: expect.stringMatching(/^#[0-9a-f]{6}$/),
+    });
+    expect(sent('POST', '/v1/shop/delivery-methods')[0]!.body).toEqual({
+      name: 'توصيل',
+      kind: 'delivery',
+      fee: '25',
+    });
+    const saves = sent('PUT', '/v1/shop/settings').map((c) => c.body);
+    expect(saves).toEqual([
+      expect.objectContaining({ isOpen: false, warehouseId: 'w1', cod: true }),
+      expect.objectContaining({ isOpen: true }),
+    ]);
+  });
+});

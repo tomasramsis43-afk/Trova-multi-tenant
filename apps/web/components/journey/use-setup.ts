@@ -11,6 +11,7 @@ import { can, canCompany, type Access } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { PROJECTS, type ProjectRow } from '../projects/data';
 import { R, type Area, type Menu } from '../restaurant/data';
+import { SHOP, type SettingsReply } from '../shop-admin/data';
 
 /** Projects looked into for a contract or for work left to claim. */
 const LOOKED = 10;
@@ -111,6 +112,12 @@ async function diningRoom() {
   return { menu: menu.sections.some((s) => s.items.length > 0), tables };
 }
 
+/** Whether the shop can be seen and ordered from. */
+async function shopOpen() {
+  const s = await api<SettingsReply>(`${SHOP}/settings`);
+  return Boolean(s.settings?.isOpen && s.sitePublished);
+}
+
 async function firstContract() {
   const all = await Promise.all(
     ['', '?status=done'].map((q) => api<ProjectRow[]>(`${PROJECTS}${q}`)),
@@ -188,7 +195,8 @@ async function load(access: Access): Promise<Setup> {
     access.modules.includes('restaurant') &&
     can(access, 'restaurant.orders.view');
   const service = journey.kind === 'service' && access.modules.includes('maintenance');
-  const [company, customers, project, items, sale, recipe, stock, place, order, part] =
+  const online = journey.kind === 'online' && access.modules.includes('shop');
+  const [company, customers, project, items, sale, recipe, stock, place, order, part, web, open] =
     await Promise.all([
       can(access, 'company.settings.view')
         ? api<{ legalName: string; vatNumber: string | null }>('/v1/company').catch(() => null)
@@ -234,6 +242,13 @@ async function load(access: Access): Promise<Setup> {
             () => null,
           )
         : null,
+      online && can(access, 'shop.orders.view')
+        ? api<{ total: number }>(`${SHOP}/products?published=true&limit=1`).then(
+            (r) => r.total > 0,
+            () => null,
+          )
+        : null,
+      online && canCompany(access, 'shop.settings.manage') ? shopOpen().catch(() => null) : null,
     ]);
   const steps = setupSteps(journey, {
     company,
@@ -248,6 +263,8 @@ async function load(access: Access): Promise<Setup> {
     hasTables: place?.tables ?? null,
     hasOrder: order,
     hasPart: part,
+    hasProduct: web,
+    hasOpenShop: open,
   });
   const complete = steps.every((s) => s.done);
   return {

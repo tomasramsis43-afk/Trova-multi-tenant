@@ -9,6 +9,7 @@ import { currencyLabel, formatDate, formatDateTime } from '../../lib/format';
 import { today } from '../../lib/ledger';
 import { journeyOf } from '../../lib/journey';
 import { can, canCompany, type Access } from '../../lib/nav';
+import { SHOP, type OrderList, type OrderRow as ShopOrder, type Product } from '../shop-admin/data';
 import { useSession } from '../../lib/session';
 import { loadDecisions, type Decision } from '../home/decisions';
 import { minutesSince, R, type OrderRow as RestaurantOrder } from '../restaurant/data';
@@ -208,6 +209,68 @@ async function factoryTasks(access: Access): Promise<Task[]> {
   return out;
 }
 
+/** An online shop's day: orders to prepare, send and collect, and what has run out. */
+async function shopTasks(access: Access): Promise<Task[]> {
+  if (
+    journeyOf(access.company.sector)?.kind !== 'online' ||
+    !access.modules.includes('shop') ||
+    !can(access, 'shop.orders.view')
+  )
+    return [];
+  const of = (status: string) =>
+    api<OrderList>(`${SHOP}/orders?status=${status}&limit=50`).then(
+      (r) => r.rows,
+      () => [] as ShopOrder[],
+    );
+  const [fresh, accepted, shipped, products] = await Promise.all([
+    of('new'),
+    of('accepted'),
+    of('shipped'),
+    api<{ rows: Product[] }>(`${SHOP}/products?published=true&limit=200`).then(
+      (r) => r.rows,
+      () => [] as Product[],
+    ),
+  ]);
+  // The oldest order has waited longest.
+  const line = (rows: ShopOrder[], action: string, note: (o: ShopOrder) => string): Task[] =>
+    [...rows]
+      .sort((a, b) => a.number - b.number)
+      .map((o) => ({
+        key: `shop-${o.id}`,
+        title: tr('طلب {number}: {name}', { number: o.number, name: o.customerName }),
+        note: note(o),
+        href: `/shop/orders/${o.id}`,
+        action,
+      }));
+  const value = (o: ShopOrder) =>
+    tr('{amount} {currency}', {
+      amount: money(o.total),
+      currency: currencyLabel(access.company.baseCurrency),
+    });
+  const out = products.filter(
+    (p) => p.isStocked && !p.madeToOrder && p.available !== null && Number(p.available) <= 0,
+  );
+  return [
+    ...line(fresh, tr('جهّزه'), value),
+    ...line(accepted, tr('ابعته'), value),
+    ...line(shipped, tr('سلّمه وحصّل'), value),
+    ...(out.length
+      ? [
+          {
+            key: 'shop-out',
+            title:
+              out.length === 1
+                ? tr('منتج خلص من المتجر')
+                : tr('{n} منتجات خلصت من المتجر', { n: out.length }),
+            note: tr('أولها {item}', { item: out[0]!.title ?? out[0]!.itemName }),
+            href: '/shop/products',
+            action: tr('افتح'),
+          },
+        ]
+      : []),
+  ];
+}
+
 /** «المطلوب منك»: each row is one thing to do, from data the company already has. */
 export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
   const { access } = useSession();
@@ -230,15 +293,21 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
       factoryTasks(access).catch(() => [] as Task[]),
       restaurantTasks(access).catch(() => [] as Task[]),
       serviceTasks(access).catch(() => [] as Task[]),
+      shopTasks(access).catch(() => [] as Task[]),
     ]).then(
-      ([projects, d, shop, factory, tables, repairs]) =>
+      ([projects, d, shop, factory, tables, repairs, orders]) =>
         !stop &&
         setFound({
           projects,
           decisions: d.items,
           tables,
           ready: repairs.filter((r) => r.key.startsWith('ready-')),
-          work: [...repairs.filter((r) => !r.key.startsWith('ready-')), ...shop, ...factory],
+          work: [
+            ...orders,
+            ...repairs.filter((r) => !r.key.startsWith('ready-')),
+            ...shop,
+            ...factory,
+          ],
         }),
     );
     return () => {

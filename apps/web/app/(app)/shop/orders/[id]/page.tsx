@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import {
   ConfirmDialog,
@@ -12,6 +12,7 @@ import {
   useLoad,
   useMoney,
 } from '../../../../../components/sales/common';
+import type { OpenInvoice } from '../../../../../components/sales/data';
 import {
   PAYMENT,
   SHOP,
@@ -23,6 +24,7 @@ import { TextArea } from '../../../../../components/site-admin/fields';
 import { Alert, Dialog, Loading } from '../../../../../components/ui';
 import { api, ApiError } from '../../../../../lib/api';
 import { formatDateTime } from '../../../../../lib/format';
+import { journeyOf } from '../../../../../lib/journey';
 import { can } from '../../../../../lib/nav';
 import { useSession } from '../../../../../lib/session';
 import { tr } from '../../../../../lib/i18n';
@@ -48,6 +50,23 @@ export default function ShopOrderPage() {
   const [asking, setAsking] = useState<Asking>(null);
   const [customer, setCustomer] = useState('');
   const [reason, setReason] = useState('');
+  const router = useRouter();
+  // An online shop collects from the order itself: is its invoice still owed?
+  const online = journeyOf(access.company.sector)?.kind === 'online';
+  const bill = order.data?.invoice;
+  const buyer = order.data?.customer?.id;
+  const owed = useLoad(
+    () =>
+      online && bill?.status === 'posted' && buyer && can(access, 'sales.receipts.create')
+        ? api<OpenInvoice[]>(`/v1/sales/receipts/open-invoices?customerId=${buyer}`).then(
+            (all) => ({
+              id: bill.id,
+              open: all.some((i) => i.id === bill.id),
+            }),
+          )
+        : Promise.resolve(null),
+    `owed-${bill?.id}-${bill?.status}`,
+  );
 
   const o = order.data;
   if (!o) return order.error ? <Alert tone="bad" title={order.error} /> : <Loading />;
@@ -68,6 +87,41 @@ export default function ShopOrderPage() {
   const status = statusOf(o.status, o.deliveryKind);
   const pickup = o.deliveryKind === 'pickup';
   const matches = o.matches ?? [];
+
+  const paid = bill?.status === 'posted' && owed.data?.id === bill.id && !owed.data.open;
+  const mayCollect =
+    online &&
+    manage &&
+    sales &&
+    can(access, 'sales.receipts.create') &&
+    ['accepted', 'shipped', 'delivered'].includes(o.status) &&
+    Boolean(o.customer) &&
+    (invoiced
+      ? bill?.status === 'posted'
+        ? owed.data?.id === bill.id && owed.data.open
+        : bill?.status === 'draft' && can(access, 'sales.invoices.post')
+      : mayInvoice && can(access, 'sales.invoices.post'));
+
+  /** Invoice, post, then the receipt with its amount filled in: each step only if still needed. */
+  async function collect() {
+    let target: string | null = null;
+    await act(async () => {
+      let id = invoiced ? o!.invoice!.id : null;
+      let status = invoiced ? o!.invoice!.status : 'draft';
+      if (!id) id = ((await post('invoice')) as { invoiceId: string }).invoiceId;
+      if (status === 'draft') {
+        status = (
+          await api<{ status: string }>(`/v1/sales/invoices/${id}/post`, {
+            method: 'POST',
+            body: {},
+          })
+        ).status;
+      }
+      if (status !== 'posted') return tr('الفاتورة بانتظار الموافقة');
+      target = `/sales/receipts/new?customer=${o!.customer!.id}&invoice=${id}`;
+    });
+    if (target) router.push(target);
+  }
 
   async function act(fn: () => Promise<string | void>) {
     if (await run(fn)) setAsking(null);
@@ -114,7 +168,18 @@ export default function ShopOrderPage() {
               {tr('قبول الطلب')}
             </button>
           ) : null}
-          {mayInvoice ? (
+          {mayCollect ? (
+            <button
+              type="button"
+              className="t-btn t-btn-primary"
+              disabled={busy}
+              onClick={() => void collect()}
+            >
+              {tr('حصّل الفلوس')}
+            </button>
+          ) : null}
+          {paid ? <span className="t-badge is-ok">{tr('اتحصّل')}</span> : null}
+          {mayInvoice && !online ? (
             <button
               type="button"
               className="t-btn t-btn-secondary"

@@ -225,7 +225,21 @@ export class ShopSettingsService {
     const settings = await tx.shopSettings.findUnique({ where: { tenantId } });
     if (!settings) throw new ConflictException({ code: 'SHOP_SETTINGS_MISSING' });
     if (settings.deliveryItemId) return;
-    const taxCode = await bestTaxCode(tx);
+    // A company that is not registered for VAT charges none on its delivery either.
+    const { vatNumber } = await tx.tenant.findUniqueOrThrow({
+      where: { id: tenantId },
+      select: { vatNumber: true },
+    });
+    const zeros = vatNumber
+      ? []
+      : await tx.taxCode.findMany({
+          where: { isActive: true, rate: 0 },
+          select: { id: true, category: true },
+          orderBy: { code: 'asc' },
+        });
+    // Out of scope before exempt or zero-rated, as the screens choose for products.
+    const zero = zeros.find((c) => c.category === 'O') ?? zeros[0];
+    const taxCode = zero ?? (await bestTaxCode(tx));
     if (!taxCode) throw new ConflictException({ code: 'TAX_CODE_NEEDED' });
     let sku = 'DELIVERY';
     for (let n = 2; await tx.item.count({ where: { sku } }); n++) sku = `DELIVERY-${n}`;
