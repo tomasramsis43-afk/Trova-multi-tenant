@@ -186,7 +186,8 @@ function IssueDialog({
     setLines((all) => all.map((l, i) => (i === index ? { ...l, ...patch } : l)));
 
   // A lost answer may hide parts already issued, so closing after a failure reads the order again.
-  const close = failure ? onDone : onClose;
+  // While it is being sent the window stays, so that nobody starts a second one meanwhile.
+  const close = busy ? () => {} : failure ? onDone : onClose;
 
   const submit = () =>
     save(async () => {

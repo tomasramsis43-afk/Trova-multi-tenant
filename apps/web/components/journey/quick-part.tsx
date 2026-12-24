@@ -115,7 +115,7 @@ export function QuickPart({ registered, onClose }: { registered: boolean; onClos
         <button type="submit" className="t-btn t-btn-primary" disabled={busy || !valid}>
           {tr('أضف القطعة')}
         </button>
-        <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
+        <button type="button" className="t-btn t-btn-ghost" disabled={busy} onClick={onClose}>
           {tr('تم')}
         </button>
       </div>
