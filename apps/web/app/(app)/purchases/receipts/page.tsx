@@ -352,7 +352,7 @@ function ReceiptEditor({
             <p className="t-muted">{tr('استُلمت كل بضاعة هذا الأمر.')}</p>
           ) : (
             <div className="t-tablewrap">
-              <table className="t-table">
+              <table className="t-table t-edit-lines">
                 <thead>
                   <tr>
                     <th>{tr('الصنف')}</th>
@@ -370,12 +370,14 @@ function ReceiptEditor({
                     const bad = (!!e.qty.trim() && !isQty(e.qty.trim())) || over(l);
                     return (
                       <tr key={e.key}>
-                        <td>
+                        <td className="c-wide">
                           {l.sku} {l.itemName}
                           {packHint(l.pack, l)}
                         </td>
-                        <td className="n t-num">{left(l)}</td>
-                        <td>
+                        <td className="n t-num" data-label={tr('المتبقي')}>
+                          {left(l)}
+                        </td>
+                        <td data-label={tr('المستلم الآن')}>
                           <input
                             className="t-input t-num"
                             inputMode="decimal"

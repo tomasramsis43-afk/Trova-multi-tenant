@@ -222,7 +222,7 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
   };
 
   // Which tax applies is known only once the company step is answered.
-  const taxKnown = setup.steps.some((s) => s.id === 'company' && s.done);
+  const taxKnown = setup.registered || setup.steps.some((s) => s.id === 'company' && s.done);
   const addTax = () =>
     void tax.run(async () => {
       const id = saleTax(await api<TaxCode[]>('/v1/sales/tax-codes'), setup.registered);

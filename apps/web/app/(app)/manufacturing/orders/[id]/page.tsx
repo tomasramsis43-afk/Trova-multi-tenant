@@ -182,6 +182,14 @@ export default function ProductionOrderPage() {
       <section className="t-panel" aria-label={tr('الخامات')}>
         <div className="t-panel-h">
           <h2>{tr('الخامات')}</h2>
+          {o.status === 'planned' &&
+          o.materials.some((m) => /[1-9]/.test(m.short ?? '')) &&
+          access.modules.includes('purchases') &&
+          can(access, 'purchases.orders.create') ? (
+            <Link href="/purchases/orders?need=1" className="t-btn t-btn-secondary t-btn-sm t-push">
+              {tr('اطلب الناقص')}
+            </Link>
+          ) : null}
         </div>
         <div className="t-tablewrap">
           <table className="t-table">

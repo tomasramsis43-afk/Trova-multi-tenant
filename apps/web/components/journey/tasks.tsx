@@ -16,6 +16,7 @@ import { minutesSince, R, type OrderRow as RestaurantOrder } from '../restaurant
 import { orderTitleText } from '../../lib/pos/orders';
 import { qty, type OrderRow, type Requirement } from '../manufacturing/data';
 import type { OrderRow as MaintRow } from '../maintenance/data';
+import type { OrderRow as PurchaseOrder } from '../purchases/types';
 import type { ProjectRow } from '../projects/data';
 import { ReminderDialog, type Reminder } from '../sales/reminder-dialog';
 import { Loading } from '../ui';
@@ -190,8 +191,13 @@ async function factoryTasks(access: Access): Promise<Task[]> {
       href: `/manufacturing/orders/${o.id}`,
       action,
     });
-  for (const o of (planned as OrderRow[]).filter((p) => p.plannedDate.slice(0, 10) < today())) {
-    order(o, tr('متأخر، موعده {date}', { date: formatDate(o.plannedDate) }), tr('ابدأه'));
+  for (const o of (planned as OrderRow[]).filter((p) => p.plannedDate.slice(0, 10) <= today())) {
+    const late = o.plannedDate.slice(0, 10) < today();
+    order(
+      o,
+      late ? tr('متأخر، موعده {date}', { date: formatDate(o.plannedDate) }) : tr('موعده اليوم'),
+      tr('ابدأه'),
+    );
   }
   for (const o of running as OrderRow[]) {
     order(o, tr('قيد الإنتاج'), tr('أنهِه'));
@@ -202,11 +208,32 @@ async function factoryTasks(access: Access): Promise<Task[]> {
       key: `short-${r.itemId}-${r.warehouse.id}`,
       title: tr('{item} ناقص', { item: r.nameAr }),
       note: tr('محتاج {qty} {unit} للأوامر المخططة', { qty: qty(r.short), unit: r.baseUnit }),
-      href: buys ? '/purchases/orders' : '/manufacturing/materials',
+      href: buys ? '/purchases/orders?need=1' : '/manufacturing/materials',
       action: buys ? tr('اطلبه') : tr('افتح'),
     });
   }
   return out;
+}
+
+/** A factory storekeeper's day: confirmed purchase orders whose goods have not all come in. */
+async function receiveTasks(access: Access): Promise<Task[]> {
+  if (
+    journeyOf(access.company.sector)?.kind !== 'factory' ||
+    !access.modules.includes('purchases') ||
+    !can(access, 'purchases.receipts.create') ||
+    !can(access, 'purchases.orders.view')
+  )
+    return [];
+  const rows = await api<PurchaseOrder[]>('/v1/purchases/orders?status=confirmed&limit=50');
+  return rows
+    .filter((o) => o.received && o.received !== 'full')
+    .map((o) => ({
+      key: `receive-${o.id}`,
+      title: tr('بضاعة من {supplier}', { supplier: o.supplierName }),
+      note: o.number,
+      href: `/purchases/receipts?order=${o.id}`,
+      action: tr('استلمها'),
+    }));
 }
 
 /** An online shop's day: orders to prepare, send and collect, and what has run out. */
@@ -298,11 +325,12 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
       loadDecisions(access.company.baseCurrency),
       retailTasks(access).catch(() => [] as Task[]),
       factoryTasks(access).catch(() => [] as Task[]),
+      receiveTasks(access).catch(() => [] as Task[]),
       restaurantTasks(access).catch(() => [] as Task[]),
       serviceTasks(access).catch(() => [] as Task[]),
       shopTasks(access).catch(() => [] as Task[]),
     ]).then(
-      ([projects, d, shop, factory, tables, repairs, orders]) =>
+      ([projects, d, shop, factory, receiving, tables, repairs, orders]) =>
         !stop &&
         setFound({
           projects,
@@ -313,6 +341,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
             ...orders,
             ...repairs.filter((r) => !r.key.startsWith('ready-')),
             ...shop,
+            ...receiving,
             ...factory,
           ],
         }),

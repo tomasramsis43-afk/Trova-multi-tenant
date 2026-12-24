@@ -68,6 +68,14 @@ const blank = (): Line => ({
   itemLabel: '',
 });
 
+/** A line a new document starts with. */
+export interface PrefillLine {
+  itemId: string;
+  qty: string;
+  taxCodeId: string;
+  itemLabel: string;
+}
+
 /** A saved or billable line as the editor holds it: in the pack it was written in, if any. */
 function typed(l: { qty: string; unitPrice: string; pack?: Pack | null }) {
   return {
@@ -110,6 +118,7 @@ export function InvoiceEditor({
   draft,
   billing = null,
   newProjectId = null,
+  prefill,
   onDone,
   onCancel,
 }: {
@@ -119,6 +128,7 @@ export function InvoiceEditor({
   billing?: Billable | null;
   /** ?project= on a new document. */
   newProjectId?: string | null;
+  prefill?: PrefillLine[];
   onDone: (id: string) => void;
   onCancel: () => void;
 }) {
@@ -247,7 +257,9 @@ export function InvoiceEditor({
               }
             : { itemLabel: `${l.sku} ${l.itemName}` }),
         }))
-      : [blank()];
+      : prefill?.length
+        ? prefill.map((p) => ({ ...blank(), ...p, autoTax: Boolean(p.taxCodeId) }))
+        : [blank()];
   });
   const [adding, setAdding] = useState(false);
   /** Made here, so not in the list loaded with the page. */

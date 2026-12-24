@@ -306,4 +306,11 @@ export const journey: Dictionary = {
   'سعر البيع (اللي الزبون بيدفعه)': 'Selling price (what the customer pays)',
   'الضريبة جوه السعر، والبرنامج يحسبها لوحده.':
     'VAT is inside the price; the program works it out.',
+  'سعر البيع (اختياري)': 'Selling price (optional)',
+  'موعده اليوم': 'Planned for today',
+  'بضاعة من {supplier}': 'Goods from {supplier}',
+  استلمها: 'Receive them',
+  قطعة: 'pcs',
+  'لم تختر أي فاتورة، فيُسجَّل المبلغ دفعة مقدمة وتبقى الفواتير غير مسددة.':
+    'No invoice is chosen, so the amount is kept as an advance and the invoices stay unpaid.',
 };

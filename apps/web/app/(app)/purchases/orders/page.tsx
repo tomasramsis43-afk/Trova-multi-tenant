@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { compare, sub } from '@trova/money';
 import {
   ConfirmDialog,
@@ -16,7 +16,8 @@ import {
   useLoad,
 } from '../../../../components/purchases/common';
 import { ProjectLink } from '../../../../components/projects/project-select';
-import { InvoiceEditor } from '../../../../components/purchases/invoice-editor';
+import { InvoiceEditor, type PrefillLine } from '../../../../components/purchases/invoice-editor';
+import { shortageLines } from '../../../../components/purchases/shortage';
 import type {
   InvoiceRow,
   Order,
@@ -36,7 +37,8 @@ import { tr } from '../../../../lib/i18n';
 
 type View =
   | { kind: 'list' }
-  | { kind: 'edit'; draft: Order | null; project?: string }
+  | { kind: 'edit'; draft: Order | null; project?: string; prefill?: PrefillLine[] }
+  | { kind: 'need' }
   | { kind: 'show'; id: string };
 
 const PART: Record<OrderPart, { text: string; tone: string }> = {
@@ -56,6 +58,8 @@ function Orders() {
     if (project && can(access, 'purchases.orders.create')) {
       return { kind: 'edit', draft: null, project };
     }
+    // ?need=1: a new order already holding what the planned production is short of.
+    if (params.get('need') && can(access, 'purchases.orders.create')) return { kind: 'need' };
     return { kind: 'list' };
   });
   const [notice, setNotice] = useState<string | null>(null);
@@ -69,18 +73,31 @@ function Orders() {
     );
   const list = useLoad(() => fetchRows(), `${status}|${search.key}`);
   const older = useMore(list.data, fetchRows);
+  useEffect(() => {
+    if (view.kind !== 'need') return;
+    let stop = false;
+    shortageLines().then(
+      (prefill) => !stop && setView({ kind: 'edit', draft: null, prefill }),
+      () => !stop && setView({ kind: 'edit', draft: null }),
+    );
+    return () => {
+      stop = true;
+    };
+  }, [view.kind]);
   const back = () => {
     setNotice(null);
     setView({ kind: 'list' });
     list.reload();
   };
 
+  if (view.kind === 'need') return <Loading />;
   if (view.kind === 'edit') {
     return (
       <InvoiceEditor
         kind="order"
         draft={view.draft}
         newProjectId={view.project}
+        prefill={view.prefill}
         onCancel={back}
         onDone={(id) => {
           setNotice(tr('حُفظت المسودة. أكّد الأمر ليصبح جاهزًا للاستلام.'));

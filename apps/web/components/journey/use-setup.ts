@@ -251,7 +251,8 @@ async function load(access: Access): Promise<Setup> {
       online && canCompany(access, 'shop.settings.manage') ? shopOpen().catch(() => null) : null,
     ]);
   const steps = setupSteps(journey, {
-    company,
+    // Only who may edit the company is asked to fill it in.
+    company: can(access, 'company.settings.manage') ? company : null,
     noVat: readFlag('no-vat', access.companyId),
     hasCustomer: customers,
     hasContract: project?.has ?? null,
