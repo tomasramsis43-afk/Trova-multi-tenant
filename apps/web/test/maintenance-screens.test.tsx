@@ -384,10 +384,15 @@ describe('one order', () => {
     const link = await screen.findByRole('link', { name: 'افتح حساب الصيانة' });
     expect(link.getAttribute('href')).toBe('/maintenance/settings');
     expect(sent('POST')[0]!.body).toEqual({
+      requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
       warehouseId: 'w1',
       date: '2020-01-02',
       lines: [{ itemId: 'm1', qty: '2', lotCode: 'L1' }],
     });
+    // Pressed again, it is the same request, so the parts cannot leave the stock twice.
+    fireEvent.click(issue);
+    await waitFor(() => expect(sent('POST')).toHaveLength(2));
+    expect(sent('POST')[1]!.body).toEqual(sent('POST')[0]!.body);
   });
 
   it('returns an issue, and links its journal entry', async () => {

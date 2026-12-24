@@ -53,12 +53,16 @@ export async function createItem(
   barcode: string,
   taxId: string,
   prefix = 'I',
+  /** Kept across tries, so a lost answer does not add the item twice. */
+  requestId?: string,
+  /** Told when the item was already there from an earlier try, which may have had another price. */
+  onReplay?: () => void,
   isStocked = true,
 ): Promise<string> {
   for (let skip = 0; ; skip++) {
     const sku = await nextSku(skip, prefix);
     try {
-      const made = await api<{ id: string }>('/v1/inventory/items', {
+      const made = await api<{ id: string; replayed?: boolean }>('/v1/inventory/items', {
         method: 'POST',
         body: {
           sku,
@@ -69,8 +73,10 @@ export async function createItem(
           saleTaxCodeId: taxId,
           ...(isStocked ? {} : { isStocked }),
           ...(barcode ? { barcode } : {}),
+          ...(requestId ? { requestId } : {}),
         },
       });
+      if (made.replayed) onReplay?.();
       return made.id;
     } catch (err) {
       // Someone else took the number meanwhile.

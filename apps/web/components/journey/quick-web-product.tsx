@@ -48,6 +48,7 @@ export function QuickWebProduct({
   /** An item already made by a try that failed later: kept until the product is published. */
   const [made, setMade] = useState<Done | null>(null);
   const done = useRef<Done | null>(null);
+  const asked = useRef<{ toOrder: boolean; id: string } | null>(null);
   const picture = useRef<{ file: File; id: string } | null>(null);
   const draft = useRef<string | null>(null);
   const value = parseAmount(price);
@@ -65,7 +66,28 @@ export function QuickWebProduct({
         const tax = saleTax(await api<TaxCode[]>('/v1/sales/tax-codes'), registered);
         if (!tax) throw new ApiError(400, 'TAX_CODE_NOT_FOUND', {});
         // Made to order keeps no stock, or its invoice would find none to take.
-        const itemId = await createItem(name.trim(), value, '', tax, 'I', !toOrder);
+        // The same key for a repeated try, so a lost answer does not add the item twice.
+        if (asked.current?.toOrder !== toOrder) {
+          asked.current = { toOrder, id: crypto.randomUUID() };
+        }
+        let replayed = false;
+        const itemId = await createItem(
+          name.trim(),
+          value,
+          '',
+          tax,
+          'I',
+          asked.current.id,
+          () => (replayed = true),
+          !toOrder,
+        );
+        // A repeated try may carry another name or price than the item that is already there.
+        if (replayed) {
+          await api(`/v1/inventory/items/${itemId}`, {
+            method: 'PATCH',
+            body: { salePrice: value, nameAr: name.trim(), nameEn: name.trim() },
+          });
+        }
         d = done.current = { itemId, name: name.trim(), price: value, stocked: false };
         setMade(d);
         draft.current = null;
@@ -98,6 +120,7 @@ export function QuickWebProduct({
         },
       });
       done.current = null;
+      asked.current = null;
       picture.current = null;
       draft.current = null;
       setMade(null);
