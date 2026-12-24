@@ -5,9 +5,11 @@ import request from 'supertest';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { currentStep, totpAt } from '../src/auth/totp.js';
+import { COMPANY_SCOPE } from '../src/authz/branch-scope.js';
 import { createApp } from '../src/bootstrap.js';
 import { RateLimiter } from '../src/common/rate-limiter.js';
 import { loadEnv } from '../src/config/env.js';
+import { PrismaService } from '../src/database/prisma.service.js';
 import { MemoryMailer } from '../src/mail/mailer.js';
 import { SalesInvoiceService } from '../src/sales/sales-invoice.service.js';
 import { createTestDb, type TestDb } from '../../../packages/db/test/setup-db.js';
@@ -338,7 +340,7 @@ async function till() {
     });
   const sync = (sales: object[]) =>
     send(c.s, 'post', `/v1/pos/devices/${device}/sync`, { sales }).expect(200);
-  return { ...c, device, shiftId, walkIn, sale, giveBack, sync };
+  return { ...c, device, shiftId, walkIn, document, sale, giveBack, sync };
 }
 
 afterEach(() => {
@@ -1276,5 +1278,171 @@ describe('tracked items', () => {
       { status: 'failed', errorCode: 'TOTAL_MISMATCH' },
     ]);
     expect(await t.lots(t.batch)).toMatchObject([{ code: 'B2', qty: '1' }]);
+  });
+});
+
+describe('prices with the tax inside', () => {
+  /** Item A typed as 10.00 on the shelf, at 15%. */
+  async function shelf() {
+    const t = await till();
+    await send(t.s, 'patch', `/v1/inventory/items/${t.itemA}`, {
+      salePriceGross: '10',
+      saleTaxCodeId: t.tax,
+    }).expect(200);
+    const line = (qty: string, more: object = {}) => ({
+      itemId: t.itemA,
+      qty,
+      unitPrice: '10',
+      priceIncludesTax: true,
+      taxCodeId: t.tax,
+      ...more,
+    });
+    const sell = (total: string, ...lines: object[]) => t.document({ total, lines });
+    const invoice = async (seq: number) =>
+      (
+        await sql(
+          t.o.companyId,
+          `SELECT net_total::float AS net, tax_total::float AS tax, total::float AS total, status,
+                  (SELECT sum(l.debit_base - l.credit_base)::float FROM journal_lines l
+                    WHERE l.entry_id = i.journal_entry_id) AS out_of_balance
+             FROM sales_invoices i WHERE memo = $1`,
+          [`POS T1-${seq}`],
+        )
+      )[0];
+    const flags = async () =>
+      (await sql(t.o.companyId, 'SELECT flags FROM pos_sales ORDER BY seq')).map((r) => r.flags);
+    return { ...t, line, sell, invoice, flags };
+  }
+
+  it('charges exactly the shelf price and takes the tax out of it', async () => {
+    const t = await shelf();
+    const res = await t.sync([
+      t.sell('10', t.line('1')),
+      t.sell('30', t.line('3')),
+      t.sell('9', t.line('1', { discount: '1' })),
+      // 3.3% off 30.00.
+      t.sell('29.01', t.line('3', { discount: '0.99' })),
+    ]);
+    expect(res.body.results.map((r: { status: string }) => r.status)).toEqual(
+      Array(4).fill('posted'),
+    );
+    const posted = { status: 'posted', out_of_balance: 0 };
+    expect(await t.invoice(1)).toEqual({ ...posted, net: 8.7, tax: 1.3, total: 10 });
+    expect(await t.invoice(2)).toEqual({ ...posted, net: 26.09, tax: 3.91, total: 30 });
+    expect(await t.invoice(3)).toEqual({ ...posted, net: 7.83, tax: 1.17, total: 9 });
+    expect(await t.invoice(4)).toEqual({ ...posted, net: 25.23, tax: 3.78, total: 29.01 });
+    // Exactly 10% off is not flagged; neither is the right price.
+    expect(await t.flags()).toEqual([[], [], [], []]);
+    expect(await closing(t, '1101')).toBe('78.01');
+    const [stored] = await sql(
+      t.o.companyId,
+      `SELECT unit_price::float AS price, discount::float AS discount,
+              gross_unit_price::float AS gross, gross_discount::float AS off
+         FROM sales_invoice_lines l JOIN sales_invoices i ON i.id = l.invoice_id
+        WHERE i.memo = 'POS T1-3'`,
+    );
+    expect(stored).toEqual({ price: 8.695652, discount: 0.87, gross: 10, off: 1 });
+  });
+
+  it('takes a mixed cart, and an older till as before', async () => {
+    const t = await shelf();
+    const zero = (
+      await send(t.s, 'post', '/v1/sales/tax-codes', {
+        code: 'Z',
+        nameAr: 'صفرية',
+        nameEn: 'Zero',
+        rate: '0',
+        category: 'Z',
+        exemptionCode: 'VATEX-SA-35',
+      }).expect(201)
+    ).body.id as string;
+    const service = async (sku: string, more: object) =>
+      (
+        await send(t.s, 'post', '/v1/inventory/items', {
+          sku,
+          nameAr: sku,
+          nameEn: sku,
+          baseUnit: 'pcs',
+          isStocked: false,
+          ...more,
+        }).expect(201)
+      ).body.id as string;
+    const net = await service('NET', { salePrice: '20', saleTaxCodeId: t.tax });
+    const free = await service('ZERO', { salePriceGross: '5', saleTaxCodeId: zero });
+    const res = await t.sync([
+      t.sell(
+        '38',
+        t.line('1'),
+        { itemId: net, qty: '1', unitPrice: '20', taxCodeId: t.tax },
+        t.line('1', { itemId: free, unitPrice: '5', taxCodeId: zero }),
+      ),
+      // An older till sends the catalogue's price before tax and no flag.
+      t.sell('10.01', { itemId: t.itemA, qty: '1', unitPrice: '8.695652', taxCodeId: t.tax }),
+    ]);
+    expect(res.body.results).toMatchObject([{ status: 'posted' }, { status: 'posted' }]);
+    expect(await t.invoice(1)).toMatchObject({ net: 33.7, tax: 4.3, total: 38 });
+    expect(await t.invoice(2)).toMatchObject({ net: 8.7, tax: 1.31, total: 10.01 });
+    expect(await t.flags()).toEqual([[], []]);
+  });
+
+  it('pays back what was paid, cent for cent', async () => {
+    const t = await shelf();
+    const sold = t.sell('20', t.line('2'));
+    await t.sync([sold]);
+    const found = await get(t.s, `/v1/pos/devices/${t.device}/returnable?number=T1-1`).expect(200);
+    expect(found.body.lines).toMatchObject([{ net: '17.39', tax: '2.61', priceIncludesTax: true }]);
+    const res = await t.sync([t.giveBack(sold, '1', '10'), t.giveBack(sold, '1', '10')]);
+    expect(res.body.results).toMatchObject([{ status: 'posted' }, { status: 'posted' }]);
+    const notes = await sql(
+      t.o.companyId,
+      `SELECT net_total::text AS net, tax_total::text AS tax, total::float AS total
+         FROM sales_credit_notes ORDER BY number`,
+    );
+    expect(notes.map((n) => [Number(n.net), Number(n.tax), n.total])).toEqual([
+      [8.7, 1.3, 10],
+      [8.69, 1.31, 10],
+    ]);
+    expect(await closing(t, '1101')).toBe('0.00');
+  });
+
+  it('flags a wrong price, and any shelf price of an item on a price list', async () => {
+    const t = await shelf();
+    await t.sync([t.sell('9', t.line('1', { unitPrice: '9' }))]);
+    const list = (await send(t.s, 'post', '/v1/sales/price-lists', { name: 'كاشير' }).expect(201))
+      .body.id as string;
+    await send(t.s, 'put', `/v1/sales/price-lists/${list}/items/${t.itemA}`, {
+      unitPrice: '8',
+    }).expect(200);
+    await sql(
+      t.o.companyId,
+      `UPDATE customers SET price_list_id = '${list}' WHERE id = '${t.walkIn}'`,
+    );
+    await t.sync([t.sell('10', t.line('1'))]);
+    expect(await t.flags()).toEqual([['PRICE_DIFFERS'], ['PRICE_DIFFERS']]);
+  });
+
+  it('refuses a discount above the line, and a pack or a foreign currency', async () => {
+    const t = await shelf();
+    const res = await t.sync([t.sell('0', t.line('1', { discount: '10.01' }))]);
+    expect(res.body.results).toMatchObject([{ status: 'failed', errorCode: 'DISCOUNT_TOO_LARGE' }]);
+    const build = (more: object, line: object) =>
+      app.get(PrismaService).forContext({ tenantId: t.o.companyId, userId: randomUUID() }, (tx) =>
+        app.get(SalesInvoiceService).build(tx, t.o.companyId, COMPANY_SCOPE, {
+          customerId: t.walkIn,
+          warehouseId: t.wh,
+          date: new Date('2027-01-10'),
+          lines: [{ itemId: t.itemA, taxCodeId: t.tax, priceIncludesTax: true, ...line } as never],
+          ...more,
+        }),
+      );
+    const typed = { qty: '1', unitPrice: '10' };
+    for (const refused of [
+      build({ currency: 'USD', fxRate: '3.75' }, typed),
+      build({}, { pack: { unit: 'box', factor: '6', qty: '1', unitPrice: '10' } }),
+    ]) {
+      await expect(refused).rejects.toMatchObject({
+        response: { code: 'PRICE_INCLUDES_TAX_UNSUPPORTED' },
+      });
+    }
   });
 });

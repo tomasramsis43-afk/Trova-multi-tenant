@@ -14,6 +14,7 @@ export const IMPORT_ERRORS: Record<string, string> = {
 
 /** What is wrong with one cell. */
 export const ROW_ERRORS: Record<string, string> = {
+  PRICE_AMBIGUOUS: 'اكتب سعرًا واحدًا: شامل الضريبة أو قبل الضريبة.',
   REQUIRED: 'القيمة مطلوبة',
   VALUE_INVALID: 'قيمة غير مقبولة',
   CODE_INVALID: 'الرمز يقبل حروفًا إنجليزية وأرقامًا والعلامات . _ - فقط، بدون مسافات',

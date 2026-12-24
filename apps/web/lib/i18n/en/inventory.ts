@@ -236,4 +236,7 @@ export const inventory: Dictionary = {
   'تحويل جديد': 'New transfer',
   'مسودات التحويل': 'Transfer drafts',
   'تحويل {number}': 'Transfer {number}',
+  'قبل الضريبة {net} والضريبة {tax}': 'Before tax {net}, VAT {tax}',
+  'الزبون هيدفع {total}': 'The customer pays {total}',
+  'السعر المكتوب': 'The price typed is',
 };

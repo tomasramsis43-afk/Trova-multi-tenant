@@ -12,6 +12,7 @@ import {
   savedMapping,
   saveMapping,
   templateRows,
+  withPriceMeaning,
   type ImportField,
   type ImportType,
   type Mapping,
@@ -24,6 +25,7 @@ import {
   type TableFile,
 } from '../../lib/import/table';
 import { saveXlsx } from '../../lib/import/save';
+import { journeyOf } from '../../lib/journey';
 import { today } from '../../lib/ledger';
 import { FILE_ERRORS, IMPORT_ERRORS, ROW_ERRORS } from '../../lib/messages/import';
 import { can } from '../../lib/nav';
@@ -72,7 +74,9 @@ export function ImportScreen({ initial }: { initial: string | null }) {
   const [kind, setKind] = useState(() =>
     types.some((t) => t.kind === initial) ? initial! : (types[0]?.kind ?? ''),
   );
-  const found = types.find((t) => t.kind === kind);
+  const chosen = types.find((t) => t.kind === kind);
+  const found =
+    chosen && withPriceMeaning(chosen, journeyOf(access.company.sector)?.kind === 'retail');
   const type = found && {
     ...found,
     fields: found.fields.filter(

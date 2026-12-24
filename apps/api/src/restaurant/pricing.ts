@@ -1,5 +1,5 @@
 import type { Prisma, TenantTx } from '@trova/db';
-import { add, div, mul, roundToCurrency } from '@trova/money';
+import { add, div, mul, roundToCurrency, splitGrossLine } from '@trova/money';
 
 /** The snapshot of a chosen option, as stored on a line. */
 export interface LineOption {
@@ -18,6 +18,7 @@ export const PRICED_ITEM = {
   isActive: true,
   tracking: true,
   salePrice: true,
+  salePriceGross: true,
   saleTaxCode: { select: { rate: true, isActive: true } },
 } as const satisfies Prisma.ItemSelect;
 
@@ -27,11 +28,15 @@ export type PricedItem = Prisma.ItemGetPayload<{ select: typeof PRICED_ITEM }>;
 export const isSellable = (i: PricedItem): boolean =>
   i.isActive && i.tracking === 'none' && i.salePrice !== null && Boolean(i.saleTaxCode?.isActive);
 
-/** Price before tax and tax rate, both null when the item cannot be sold. */
+/**
+ * Price before tax and tax rate, both null when the item cannot be sold, and the shelf price
+ * with the tax inside when the item has one.
+ */
 export function priceOf(item: PricedItem | undefined) {
   const ok = item !== undefined && isSellable(item);
   return {
     unitPrice: ok ? item.salePrice!.toFixed() : null,
+    priceWithTax: ok ? (item.salePriceGross?.toFixed() ?? null) : null,
     taxRate: ok ? item.saleTaxCode!.rate.toFixed() : null,
   };
 }
@@ -66,8 +71,12 @@ export function totals(lines: BilledLine[], items: Map<string, PricedItem>, curr
   const amount = (itemId: string, qty: number): string => {
     const item = items.get(itemId);
     if (!item?.salePrice) return '0';
-    const net = roundToCurrency(mul(String(qty), item.salePrice.toFixed()), currency);
     const rate = item.saleTaxCode?.rate.toFixed() ?? '0';
+    if (item.salePriceGross) {
+      const shelf = item.salePriceGross.toFixed();
+      return splitGrossLine(String(qty), shelf, '0', rate, currency).gross;
+    }
+    const net = roundToCurrency(mul(String(qty), item.salePrice.toFixed()), currency);
     return add(net, roundToCurrency(mul(net, div(rate, '100', 5)), currency));
   };
   for (const line of lines) {

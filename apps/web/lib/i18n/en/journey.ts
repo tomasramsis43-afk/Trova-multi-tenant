@@ -302,4 +302,7 @@ export const journey: Dictionary = {
   'حصّل الفلوس': 'Collect the money',
   'لا مبلغ متبقٍ': 'Nothing left to collect',
   حصّله: 'Collect it',
+  'سعر البيع (اللي الزبون بيدفعه)': 'Selling price (what the customer pays)',
+  'الضريبة جوه السعر، والبرنامج يحسبها لوحده.':
+    'VAT is inside the price; the program works it out.',
 };

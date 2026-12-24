@@ -17,6 +17,7 @@ import {
   mapRows,
   templateRows,
   type ImportKind,
+  withPriceMeaning,
 } from '../lib/import/fields';
 import { decode, numberText, openTable, parseCsv, writeXlsx } from '../lib/import/table';
 import { SessionProvider } from '../lib/session';
@@ -135,6 +136,28 @@ describe('column mapping', () => {
     expect(mapRows(rows, header, mapping)).toEqual([
       { row: 3, values: { code: 'C1', nameAr: 'النور', phone: '0500' } },
     ]);
+  });
+
+  it('reads a plain price as tax inside for a shop, and as before tax elsewhere', () => {
+    const items = typeOf('items');
+    const shop = withPriceMeaning(items, true);
+    for (const plain of ['السعر', 'سعر البيع', 'Price', 'السعر (ريال)']) {
+      expect(autoMap(items, ['SKU', plain])).toEqual({ sku: 0, salePrice: 1 });
+      expect(autoMap(shop, ['SKU', plain])).toEqual({ sku: 0, salePriceGross: 1 });
+    }
+    for (const t of [items, shop]) {
+      expect(autoMap(t, ['السعر (شامل الضريبة)'])).toEqual({ salePriceGross: 0 });
+      expect(autoMap(t, ['Price (incl. VAT)'])).toEqual({ salePriceGross: 0 });
+      expect(autoMap(t, ['سعر البيع (قبل الضريبة)'])).toEqual({ salePrice: 0 });
+      // The heading of an older template still says which price it is.
+      expect(autoMap(t, ['سعر البيع قبل الضريبة'])).toEqual({ salePrice: 0 });
+      // The sample row of the template fills one price only.
+      const [head, sample] = templateRows(t);
+      const filled = ['سعر البيع قبل الضريبة', 'سعر البيع شامل الضريبة'].filter(
+        (h) => sample![head!.indexOf(h)] !== '',
+      );
+      expect(filled).toHaveLength(1);
+    }
   });
 
   it('gives a column to one field only', () => {

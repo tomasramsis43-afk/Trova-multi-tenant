@@ -447,7 +447,7 @@ export const TOPICS_EN: Record<string, TopicText> = {
         summary: 'Defining items and entering starting quantities.',
         steps: [
           'Add warehouses in “Warehouses”.',
-          'In “Items” click “New item”. Set the sale price and sales tax if you will sell it at the cashier.',
+          'In “Items” click “New item”. If you will sell it at the cashier, set the sale price and sales tax, and choose “Including tax” if the price is what the customer pays, or “Before tax”.',
           'In “Stock adjustments” create an opening stock document with the quantity and unit cost, then post it.',
           'Follow balances in “Stock balances and reports”, and move quantities in “Warehouse transfers”.',
           'To print labels: in “Barcode labels” scan or search for the item, set the copies and label size, then print. In the print dialog choose 100% scale with no margins.',

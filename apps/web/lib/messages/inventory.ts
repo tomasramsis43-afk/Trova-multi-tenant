@@ -6,6 +6,7 @@ export const INVENTORY_ERRORS: Record<string, string> = {
   WAREHOUSE_INACTIVE: 'المستودع موقوف.',
   TAX_CODE_NOT_FOUND: 'رمز الضريبة غير موجود أو موقوف.',
   SKU_TAKEN: 'رمز الصنف (SKU) مستخدم من قبل.',
+  PRICE_AMBIGUOUS: 'اكتب سعرًا واحدًا: شامل الضريبة أو قبل الضريبة.',
   BARCODE_TAKEN: 'الباركود مستخدم لصنف آخر.',
   ITEM_NOT_FOUND: 'الصنف غير موجود.',
   TRACKING_LOCKED: 'لا يمكن تغيير نوع التتبع بعد وجود حركات على الصنف.',

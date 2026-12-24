@@ -175,6 +175,77 @@ describe('items', () => {
     expect(sent('PATCH', '/v1/inventory/items/i1')!.body).toEqual({ isActive: false });
   });
 
+  const shop = () => {
+    replies['GET /v1/me/access'] = {
+      status: 200,
+      body: { access: { ...ACCESS, company: { ...ACCESS.company, sector: 'grocery' } } },
+    };
+    replies['GET /v1/sales/tax-codes'] = {
+      status: 200,
+      body: [{ id: 't1', code: 'S', nameAr: 'أساسية', rate: '15', isActive: true }],
+    };
+  };
+  const mode = (name: string) => screen.getByRole('button', { name });
+
+  it('takes a shop price with the tax inside, and converts it when switched', async () => {
+    shop();
+    replies['POST /v1/inventory/items'] = { status: 201, body: { id: 'i9' } };
+    mount(<ItemsPage />);
+    await screen.findByText('صنف i1');
+    click('صنف جديد');
+    expect(mode('شامل الضريبة').getAttribute('aria-pressed')).toBe('true');
+    type('رمز الصنف (SKU)', 'A1');
+    type('الاسم بالعربية', 'قلم');
+    await screen.findByRole('option', { name: 'S أساسية' });
+    type('ضريبة البيع', 't1');
+    type('سعر البيع', '46');
+    expect(screen.getByText('قبل الضريبة 40.00 والضريبة 6.00')).toBeTruthy();
+    click('قبل الضريبة');
+    expect((screen.getByLabelText('سعر البيع') as HTMLInputElement).value).toBe('40');
+    expect(screen.getByText('الزبون هيدفع 46.00')).toBeTruthy();
+    click('شامل الضريبة');
+    expect((screen.getByLabelText('سعر البيع') as HTMLInputElement).value).toBe('46');
+    click('حفظ');
+    await waitFor(() => expect(sent('POST', '/v1/inventory/items')).toBeTruthy());
+    const body = sent('POST', '/v1/inventory/items')!.body;
+    expect(body).toMatchObject({ salePriceGross: '46', saleTaxCodeId: 't1' });
+    expect(body).not.toHaveProperty('salePrice');
+  });
+
+  it('keeps each item its own mode, and sends a price only when it changed', async () => {
+    shop();
+    replies[ITEMS] = {
+      status: 200,
+      body: [item('i1', { salePrice: '8.695652', salePriceGross: '10', saleTaxCodeId: 't1' })],
+    };
+    replies['PATCH /v1/inventory/items/i1'] = { status: 200, body: {} };
+    mount(<ItemsPage />);
+    await screen.findByText('صنف i1');
+    expect(screen.getByText('10.00')).toBeTruthy();
+    expect(screen.getByText('شامل الضريبة')).toBeTruthy();
+    const patched = () => sent('PATCH', '/v1/inventory/items/i1')?.body;
+    const save = async (act: () => void) => {
+      calls = [];
+      click('تعديل');
+      await screen.findByRole('option', { name: 'S أساسية' });
+      act();
+      click('حفظ');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      return patched();
+    };
+    // Switched there and back: the same price, so nothing about it is sent.
+    expect(
+      await save(() => {
+        click('قبل الضريبة');
+        click('شامل الضريبة');
+        type('الباركود', '1');
+      }),
+    ).toEqual({ barcode: '1' });
+    expect(await save(() => type('سعر البيع', '12'))).toEqual({ salePriceGross: '12' });
+    expect(await save(() => click('قبل الضريبة'))).toEqual({ salePrice: '8.695652' });
+    expect(await save(() => type('سعر البيع', ''))).toEqual({ salePrice: null });
+  });
+
   it('replaces the units list', async () => {
     replies['GET /v1/inventory/items/i1/units'] = { status: 200, body: [] };
     replies['PUT /v1/inventory/items/i1/units'] = { status: 200, body: [] };

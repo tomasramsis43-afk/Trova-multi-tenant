@@ -97,8 +97,11 @@ export const imports: Dictionary = {
   التتبع: 'Tracking',
   'بدون، تشغيلات، أو أرقام تسلسلية.': 'None, batches or serial numbers.',
   'سعر البيع قبل الضريبة': 'Sale price before tax',
-  'لو أسعار ملفك شاملة الضريبة، احسبها قبل الضريبة أولًا.':
-    'If the prices in your file include tax, work them out before tax first.',
+  'للأسعار من غير الضريبة. املأ عمود سعر واحد بس لكل صنف.':
+    'For prices without tax. Fill one price column only for each item.',
+  'سعر البيع شامل الضريبة': 'Sale price including tax',
+  'اللي الزبون بيدفعه، والبرنامج يحسب الضريبة من جواه.':
+    'What the customer pays; the program takes the tax out of it.',
   'رمز الضريبة': 'Tax code',
   'رمز ضريبة مسجل في البرنامج، أو نسبتها مثل 15%.':
     'A tax code defined in the system, or its rate such as 15%.',

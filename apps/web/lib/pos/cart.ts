@@ -1,7 +1,7 @@
 import { normalize } from '../nav';
 import type { CartLine } from './sale';
 
-/** One sellable item as `GET /v1/pos/catalog` returns it. Prices are before tax. */
+/** One sellable item as `GET /v1/pos/catalog` returns it. `unitPrice` is before tax. */
 export interface CatalogItem {
   id: string;
   sku: string;
@@ -10,6 +10,8 @@ export interface CatalogItem {
   nameEn: string | null;
   baseUnit: string;
   unitPrice: string;
+  /** Set on an item priced with the tax inside: what the customer pays for one. */
+  priceWithTax?: string;
   taxCodeId: string;
   taxRate: string;
   /** Absent in a catalogue saved before tracked items could be sold here. */
@@ -42,7 +44,10 @@ export const toCartLines = (cart: CartItem[]): CartLine[] =>
   cart.map(({ item, qty, lotCode }) => ({
     itemId: item.id,
     qty: String(qty),
-    unitPrice: item.unitPrice,
+    // The flag goes with such an item only: the server refuses a field it does not expect.
+    ...(item.priceWithTax != null
+      ? { unitPrice: item.priceWithTax, priceIncludesTax: true as const }
+      : { unitPrice: item.unitPrice }),
     taxCodeId: item.taxCodeId,
     taxRate: item.taxRate,
     ...(lotCode !== undefined ? { lotCode } : {}),

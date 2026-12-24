@@ -288,4 +288,6 @@ export const pos: Dictionary = {
     'The order has {n} item not sent to the kitchen; it is not counted here.',
   'هذا الجهاز لم يُسجل بعد. يدخل المدير بحسابه عليه ويفتح الكاشير ويسجله مرة واحدة، ثم تدخل أنت.':
     'This device is not registered yet. The manager signs in on it, opens the till and registers it once, then you sign in.',
+  'الإجمالي قبل الخصم': 'Total before discount',
+  'منها ضريبة القيمة المضافة': 'Includes VAT of',
 };

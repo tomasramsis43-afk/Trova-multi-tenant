@@ -155,3 +155,50 @@ export function shareOf(
   const upTo = (q: string) => round(div(mul(amount, q), whole, 10), scale);
   return sub(upTo(add(before, qty)), upTo(before));
 }
+
+export interface GrossLine extends TaxBreakdown {
+  /** The unit price before tax, for documents that state one. It is rounded; `net` is not worked out from it. */
+  unitPrice: string;
+  /** What closes the gap between quantity times `unitPrice` and `net` on a discounted line. */
+  discount: string;
+}
+
+/**
+ * A line priced with the tax inside: the customer pays exactly quantity times price less the
+ * discount, and the tax is taken out of that. `ratePercent` is a percentage, for example "15".
+ * A negative gross means the discount is larger than the line.
+ */
+export function splitGrossLine(
+  qty: string,
+  price: string,
+  discount: string,
+  ratePercent: string,
+  currency: string,
+): GrossLine {
+  const rate = div(ratePercent, '100', 5);
+  const line = taxFromGross(sub(mul(qty, price), discount), rate, currency);
+  const unitPrice = div(price, add('1', rate), 6);
+  const gap = sub(roundToCurrency(mul(qty, unitPrice), currency), line.net);
+  return {
+    ...line,
+    unitPrice,
+    discount: isZero(discount) || compare(gap, '0') < 0 ? '0' : gap,
+  };
+}
+
+/**
+ * The part of such a line that belongs to `qty` units, as `shareOf` splits one amount. The
+ * share of what was paid is rounded first and the tax is the rest of it: rounding net and tax
+ * each on its own can hand back a cent more than was paid.
+ */
+export function shareOfGross(
+  line: { net: string; tax: string },
+  whole: string,
+  before: string,
+  qty: string,
+  scale: number,
+): { net: string; tax: string } {
+  const gross = shareOf(add(line.net, line.tax), whole, before, qty, scale);
+  const net = shareOf(line.net, whole, before, qty, scale);
+  return { net, tax: sub(gross, net) };
+}

@@ -518,6 +518,8 @@ export const messages: Dictionary = {
   'المستودع موقوف.': 'The warehouse is inactive.',
   'رمز الضريبة غير موجود أو موقوف.': 'The tax code does not exist or is inactive.',
   'رمز الصنف (SKU) مستخدم من قبل.': 'The item code (SKU) is already used.',
+  'اكتب سعرًا واحدًا: شامل الضريبة أو قبل الضريبة.':
+    'Give one price only: including tax or before tax.',
   'الباركود مستخدم لصنف آخر.': 'The barcode is used by another item.',
   'الصنف غير موجود.': 'The item does not exist.',
   'لا يمكن تغيير نوع التتبع بعد وجود حركات على الصنف.':
