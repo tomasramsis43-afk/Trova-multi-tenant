@@ -69,10 +69,14 @@ export function InvoiceDialog({
     '',
     MAINTENANCE_ERRORS,
   );
-  const used = new Map<string, { name: string; price: string }>();
+  const used = new Map<string, { name: string; price: string; gross: boolean }>();
   for (const l of order.parts.flatMap((p) => p.lines)) {
     if (Number(l.qty) > Number(l.returnedQty)) {
-      used.set(l.itemId, { name: l.nameAr, price: l.salePrice ?? '' });
+      used.set(l.itemId, {
+        name: l.nameAr,
+        price: l.salePriceGross ?? l.salePrice ?? '',
+        gross: l.salePriceGross != null,
+      });
     }
   }
   const [date, setDate] = useState(today());
@@ -102,7 +106,11 @@ export function InvoiceDialog({
           warehouseId,
           itemId,
           taxCodeId,
-          parts: [...used.keys()].map((id) => ({ itemId: id, unitPrice: priceOf(id) })),
+          parts: [...used].map(([id, p]) => ({
+            itemId: id,
+            unitPrice: priceOf(id),
+            ...(p.gross ? { priceIncludesTax: true } : {}),
+          })),
           charges: labour ? [{ description: tr('أجور الصيانة'), amount: labour }] : [],
         },
       });
@@ -151,7 +159,11 @@ export function InvoiceDialog({
           {[...used].map(([id, p]) => (
             <Field
               key={id}
-              label={tr('سعر {name}', { name: p.name })}
+              label={
+                p.gross
+                  ? tr('سعر {name} (شامل الضريبة)', { name: p.name })
+                  : tr('سعر {name}', { name: p.name })
+              }
               inputMode="decimal"
               dir="ltr"
               value={priceOf(id)}

@@ -238,27 +238,32 @@ export class SalesOrderService implements OnModuleInit {
     const lines = order.lines.flatMap((l, i) => {
       const qty = take.get(l.lineNo);
       if (!qty) return [];
+      // In the line's own terms: with the tax inside on a gross line, before tax on any other.
+      const gross = l.grossUnitPrice?.toFixed();
+      const whole = (l.grossDiscount ?? l.discount).toFixed();
       // The line's discount follows the quantity; the part that completes it takes the rest.
-      const left = sub(l.discount.toFixed(), discounted.get(l.lineNo)!);
+      const left = sub(whole, discounted.get(l.lineNo)!);
       let discount = left;
       if (compare(qty, remaining.get(l.lineNo)!) < 0) {
-        const share = div(mul(l.discount.toFixed(), qty), l.qty.toFixed(), 6);
+        const share = div(mul(whole, qty), l.qty.toFixed(), 6);
         const down = roundToCurrency(share, baseCurrency, 'down');
         if (compare(down, left) < 0) discount = down;
       }
       // A part that is a whole number of packs stays in packs; any other goes in the base unit.
       const pack = packOf(l);
       const packs = pack && packsOf(qty, pack.factor);
-      const price = packs ? pack!.unitPrice : l.unitPrice.toFixed();
+      const unitPrice =
+        gross === undefined ? l.unitPrice.toFixed() : pack ? div(gross, pack.factor, 6) : gross;
+      const price = packs ? (gross ?? pack!.unitPrice) : unitPrice;
       // Never more than this part is worth, if an earlier invoice carried less than its share.
       const worth = roundToCurrency(mul(packs ?? qty, price), baseCurrency, 'down');
       if (compare(discount, worth) > 0) discount = worth;
-      const { itemId, description, taxCodeId, lotCode } = input.lines[i]!;
-      const line = { itemId, description, taxCodeId, lotCode, discount };
+      const { itemId, description, taxCodeId, lotCode, priceIncludesTax } = input.lines[i]!;
+      const line = { itemId, description, taxCodeId, lotCode, discount, priceIncludesTax };
       return [
         packs
-          ? { ...line, pack: { ...pack!, qty: packs } }
-          : { ...line, qty, unitPrice: l.unitPrice.toFixed() },
+          ? { ...line, pack: { ...pack!, unitPrice: price, qty: packs } }
+          : { ...line, qty, unitPrice },
       ];
     });
     const invoice = await this.invoices.createDraft(
@@ -314,11 +319,15 @@ export class SalesOrderService implements OnModuleInit {
       fromDocument: true,
       lines: doc.lines.map((l) => {
         const pack = packOf(l);
+        const gross = l.grossUnitPrice?.toFixed();
         return {
           itemId: l.itemId,
           description: l.description ?? undefined,
-          ...(pack ? { pack } : { qty: l.qty.toFixed(), unitPrice: l.unitPrice.toFixed() }),
-          discount: l.discount.toFixed(),
+          ...(pack
+            ? { pack: gross ? { ...pack, unitPrice: gross } : pack }
+            : { qty: l.qty.toFixed(), unitPrice: gross ?? l.unitPrice.toFixed() }),
+          ...(gross ? { priceIncludesTax: true as const } : {}),
+          discount: (l.grossDiscount ?? l.discount).toFixed(),
           taxCodeId: l.taxCodeId,
           lotCode: l.lotCode ?? undefined,
         };

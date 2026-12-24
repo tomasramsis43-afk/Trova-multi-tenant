@@ -13,7 +13,7 @@ export interface MaintInvoiceInput {
   warehouseId: string;
   itemId: string;
   taxCodeId: string;
-  parts: { itemId: string; unitPrice: string }[];
+  parts: { itemId: string; unitPrice: string; priceIncludesTax?: true }[];
   charges: { description: string; amount: string }[];
 }
 
@@ -127,33 +127,42 @@ export class MaintBillingService {
         itemId: true,
         qty: true,
         returnedQty: true,
-        item: { select: { nameAr: true, salePrice: true } },
+        item: { select: { nameAr: true, salePrice: true, salePriceGross: true } },
       },
       orderBy: [{ issueId: 'asc' }, { lineNo: 'asc' }],
     });
-    const parts = new Map<string, { name: string; qty: string; price?: string }>();
+    type Price = { unitPrice: string; priceIncludesTax?: true };
+    const parts = new Map<string, { name: string; qty: string; price?: Price }>();
     for (const l of used) {
       const qty = sub(l.qty.toFixed(), l.returnedQty.toFixed());
       if (compare(qty, '0') <= 0) continue;
       parts.set(l.itemId, {
         name: l.item.nameAr,
         qty: add(parts.get(l.itemId)?.qty ?? '0', qty),
-        price: l.item.salePrice?.toFixed(),
+        // The item's own price, with the tax inside where it has one.
+        price: l.item.salePriceGross
+          ? { unitPrice: l.item.salePriceGross.toFixed(), priceIncludesTax: true }
+          : l.item.salePrice
+            ? { unitPrice: l.item.salePrice.toFixed() }
+            : undefined,
       });
     }
-    const line = (description: string, qty: string, unitPrice: string): InvoiceLineInput => ({
+    const line = (description: string, qty: string, price: Price): InvoiceLineInput => ({
       itemId: input.itemId,
       taxCodeId: input.taxCodeId,
       description,
       qty,
-      unitPrice,
+      ...price,
     });
     const lines = [...parts].map(([itemId, p]) => {
-      const price = input.parts.find((x) => x.itemId === itemId)?.unitPrice ?? p.price;
+      const sent = input.parts.find((x) => x.itemId === itemId);
+      const price = sent
+        ? { unitPrice: sent.unitPrice, priceIncludesTax: sent.priceIncludesTax }
+        : p.price;
       if (price === undefined) throw new BadRequestException({ code: 'PART_PRICE_MISSING' });
       return line(p.name, p.qty, price);
     });
-    lines.push(...input.charges.map((c) => line(c.description, '1', c.amount)));
+    lines.push(...input.charges.map((c) => line(c.description, '1', { unitPrice: c.amount })));
     if (!lines.length) throw new BadRequestException({ code: 'NOTHING_TO_BILL' });
 
     const doc = await this.invoices.createDraft(tx, ctx, scope, {

@@ -204,6 +204,8 @@ function controllerFor(path: string, kind: OrderKind): Type<unknown> {
           invoicedQty: billed.invoiced.get(l.lineNo) ?? '0',
           unitPrice: l.unitPrice.toFixed(),
           discount: l.discount.toFixed(),
+          grossUnitPrice: l.grossUnitPrice?.toFixed() ?? null,
+          grossDiscount: l.grossDiscount?.toFixed() ?? null,
           taxRate: l.taxRate.toFixed(),
           net: l.net.toFixed(),
           tax: l.tax.toFixed(),

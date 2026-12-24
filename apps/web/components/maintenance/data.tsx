@@ -120,6 +120,8 @@ export interface PartIssue {
     lineNo: number;
     returnedQty: string;
     salePrice: string | null;
+    /** Set when the item is priced with the tax inside. Missing on an older server. */
+    salePriceGross?: string | null;
     itemId: string;
     sku: string;
     nameAr: string;

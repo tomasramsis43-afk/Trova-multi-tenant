@@ -1,6 +1,6 @@
 'use client';
 
-import { add, compare, isZero, sub } from '@trova/money';
+import { add, compare, currencyDecimals, isZero, shareOfGross, sub } from '@trova/money';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState, type FormEvent } from 'react';
@@ -84,6 +84,11 @@ function NoteForm({
     const qty = qtys[l.lineNo] ?? '';
     const given = qty !== '' && !(QTY.test(qty) && isZero(qty));
     const ok = given && QTY.test(qty) && compare(qty, left) <= 0;
+    // Priced with the tax inside: what was paid is split first, as credit-note.service.ts does.
+    const inside =
+      ok && l.grossUnitPrice != null
+        ? shareOfGross(l, l.qty, before, qty, currencyDecimals(currency))
+        : null;
     return {
       line: l,
       before,
@@ -91,8 +96,8 @@ function NoteForm({
       qty,
       given,
       ok,
-      net: ok ? share(l.net, l, before, qty, currency) : '0',
-      tax: ok ? share(l.tax, l, before, qty, currency) : '0',
+      net: ok ? (inside?.net ?? share(l.net, l, before, qty, currency)) : '0',
+      tax: ok ? (inside?.tax ?? share(l.tax, l, before, qty, currency)) : '0',
       fxNet: ok && foreign ? share(l.fxNet!, l, before, qty, foreign) : '0',
       fxTax: ok && foreign ? share(l.fxTax!, l, before, qty, foreign) : '0',
     };

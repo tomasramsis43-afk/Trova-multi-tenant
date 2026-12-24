@@ -15,6 +15,7 @@ import {
 import { Empty, Field, Loading, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { priceRows, SheetError } from '../../../../lib/import/price-rows';
+import { pricesWithTax } from '../../../../lib/journey';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { tr } from '../../../../lib/i18n';
@@ -27,14 +28,23 @@ function Prices({ list, onChange }: { list: PriceList; onChange: () => void }) {
   const items = useSearchList<Item>(ITEMS);
   const [itemId, setItemId] = useState('');
   const [price, setPrice] = useState('');
+  const shop = pricesWithTax(access.company.sector);
+  /** Null until ticked by hand: the box follows the picked item. */
+  const [ticked, setTicked] = useState<boolean | null>(null);
+  const [fileInside, setFileInside] = useState(shop);
+  const item = items.byId.get(itemId);
+  // As the item's own price is typed; a shop's way where it has none.
+  const inside =
+    ticked ?? (item?.salePriceGross != null || (shop && (item?.salePrice ?? null) === null));
   const { busy, error, notice, run } = useAction();
   const [sheetError, setSheetError] = useState<string | null>(null);
   const valid = Boolean(itemId) && PRICE.test(price);
 
-  async function set(id: string, unitPrice: string | null) {
+  async function set(id: string, body: { unitPrice: string | null } | { unitPriceGross: string }) {
+    const removed = 'unitPrice' in body && body.unitPrice === null;
     const ok = await run(async () => {
-      await api(`${PRICE_LISTS}/${list.id}/items/${id}`, { method: 'PUT', body: { unitPrice } });
-      return unitPrice === null ? tr('حُذف السعر.') : tr('حُفظ السعر.');
+      await api(`${PRICE_LISTS}/${list.id}/items/${id}`, { method: 'PUT', body });
+      return removed ? tr('حُذف السعر.') : tr('حُفظ السعر.');
     });
     if (ok) {
       rows.reload();
@@ -46,9 +56,10 @@ function Prices({ list, onChange }: { list: PriceList; onChange: () => void }) {
   async function save(e: FormEvent) {
     e.preventDefault();
     if (!valid) return;
-    if (await set(itemId, price)) {
+    if (await set(itemId, inside ? { unitPriceGross: price } : { unitPrice: price })) {
       setItemId('');
       setPrice('');
+      setTicked(null);
     }
   }
 
@@ -67,7 +78,10 @@ function Prices({ list, onChange }: { list: PriceList; onChange: () => void }) {
     const ok = await run(async () => {
       const r = await api<{ saved: number; unknown: typeof unknown }>(
         `${PRICE_LISTS}/${list.id}/import`,
-        { method: 'POST', body: { rows: sheet } },
+        {
+          method: 'POST',
+          body: { rows: sheet, ...(fileInside ? { pricesIncludeTax: true } : {}) },
+        },
       );
       unknown = r.unknown;
       return r.unknown.length > 0
@@ -84,6 +98,17 @@ function Prices({ list, onChange }: { list: PriceList; onChange: () => void }) {
       onChange();
     }
   }
+
+  /** A price as it was typed, saying so when that is with the tax inside. */
+  const shown = (net: string | null, gross: string | null | undefined) => {
+    if (gross == null) return net ? money(net) : '—';
+    return (
+      <>
+        {money(gross)}
+        <span className="t-sub">{tr('شامل الضريبة')}</span>
+      </>
+    );
+  };
 
   return (
     <section className="t-panel">
@@ -102,7 +127,10 @@ function Prices({ list, onChange }: { list: PriceList; onChange: () => void }) {
           <SelectField
             label={tr('الصنف')}
             value={itemId}
-            onChange={(e) => setItemId(e.target.value)}
+            onChange={(e) => {
+              setItemId(e.target.value);
+              setTicked(null);
+            }}
           >
             <option value="">{tr('اختر صنفًا')}</option>
             {items.rows
@@ -120,13 +148,26 @@ function Prices({ list, onChange }: { list: PriceList; onChange: () => void }) {
             value={price}
             onChange={(e) => setPrice(latin(e.target.value))}
           />
+          <label className="t-check">
+            <input type="checkbox" checked={inside} onChange={(e) => setTicked(e.target.checked)} />
+            <span>{tr('السعر شامل الضريبة')}</span>
+          </label>
           <button type="submit" className="t-btn t-btn-primary" disabled={busy || !valid}>
             {tr('حفظ السعر')}
           </button>
         </form>
       ) : null}
       {manage ? (
-        <div className="t-panel-b">
+        <div className="t-panel-b t-row" style={{ flexWrap: 'wrap' }}>
+          <label className="t-check">
+            <input
+              type="checkbox"
+              checked={fileInside}
+              disabled={busy}
+              onChange={(e) => setFileInside(e.target.checked)}
+            />
+            <span>{tr('أسعار الملف شاملة الضريبة')}</span>
+          </label>
           <label>
             {tr('استيراد من Excel أو CSV (العمود الأول رمز الصنف، والثاني السعر):')}{' '}
             <input
@@ -165,8 +206,8 @@ function Prices({ list, onChange }: { list: PriceList; onChange: () => void }) {
                   <td>
                     {r.sku} {r.nameAr}
                   </td>
-                  <td className="n t-num">{r.salePrice ? money(r.salePrice) : '—'}</td>
-                  <td className="n t-num">{money(r.unitPrice)}</td>
+                  <td className="n t-num">{shown(r.salePrice, r.salePriceGross)}</td>
+                  <td className="n t-num">{shown(r.unitPrice, r.unitPriceGross)}</td>
                   <td>
                     {manage ? (
                       <button
@@ -174,7 +215,7 @@ function Prices({ list, onChange }: { list: PriceList; onChange: () => void }) {
                         className="t-btn t-btn-ghost t-btn-sm"
                         disabled={busy}
                         aria-label={tr('حذف سعر {sku}', { sku: r.sku })}
-                        onClick={() => void set(r.itemId, null)}
+                        onClick={() => void set(r.itemId, { unitPrice: null })}
                       >
                         {tr('حذف')}
                       </button>

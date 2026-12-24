@@ -51,6 +51,11 @@ export function DocSheet({
   const c = customers.byId.get(customerId);
   const inBase = (l: DocLine) =>
     `= ${qtyText(l.qty)} ${items.byId.get(l.itemId)?.baseUnit ?? ''}`.trim();
+  const withTax = (v: string) => (
+    <span className="t-sub">
+      {tr('شامل الضريبة')} {money(v)}
+    </span>
+  );
   return (
     <section className="t-panel">
       <div className="t-panel-b t-row" style={{ alignItems: 'flex-start', gap: 32 }}>
@@ -107,9 +112,15 @@ export function DocSheet({
                   {l.pack ? `${qtyText(l.pack.qty)} ${l.pack.unit}` : qtyText(l.qty)}
                   {l.pack ? <span className="t-sub">{inBase(l)}</span> : null}
                 </td>
-                <td className="c-price n t-num">{money(l.pack?.unitPrice ?? l.unitPrice)}</td>
+                <td className="c-price n t-num">
+                  {money(l.pack?.unitPrice ?? l.unitPrice)}
+                  {l.grossUnitPrice != null ? withTax(l.grossUnitPrice) : null}
+                </td>
                 <td className="c-discount n t-num">
                   {isZero(l.discount) ? '' : money(l.discount)}
+                  {l.grossDiscount != null && !isZero(l.grossDiscount)
+                    ? withTax(l.grossDiscount)
+                    : null}
                 </td>
                 <td className="c-net n t-num">{money(l.net)}</td>
                 <td className="c-tax n t-num">
@@ -157,6 +168,8 @@ export function DocSheet({
           unitPrice: l.pack?.unitPrice ?? l.unitPrice,
           ...(l.pack ? { unit: l.pack.unit, inBase: inBase(l) } : {}),
           discount: l.discount,
+          grossUnitPrice: l.grossUnitPrice,
+          grossDiscount: l.grossDiscount,
           net: l.net,
           tax: l.tax,
           taxRate: l.taxRate,

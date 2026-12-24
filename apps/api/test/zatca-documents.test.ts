@@ -267,6 +267,14 @@ describe('ZATCA documents of prices with the tax inside', () => {
     for (const s of sales) check([s.line], s.paid);
   });
 
+  it('adds up on a carton line beside other lines of a standard invoice', () => {
+    // 2 cartons of 12 at 100.00: the base price is rounded, the net is not worked out from it.
+    const l = splitGrossLine('2', '100', '0.99', '15', 'SAR');
+    const carton = line({ qty: '24', unitPrice: '7.246377', net: l.net, tax: l.tax });
+    check([carton], l.gross);
+    check([carton, sales[1]!.line, sales[5]!.line], add(l.gross, sales[1]!.paid, sales[5]!.paid));
+  });
+
   it('adds up on a partial credit note', () => {
     check([returned], '10', { type: '381', corrects: { number: 'INV-1', reason: 'رد' } });
   });

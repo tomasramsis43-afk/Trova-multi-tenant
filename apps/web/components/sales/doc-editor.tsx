@@ -3,7 +3,7 @@
 import { add, compare, CURRENCY_DECIMALS, div, isZero, mul, round } from '@trova/money';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSession } from '../../lib/session';
 import { api, ApiError } from '../../lib/api';
 import { formatDate } from '../../lib/format';
@@ -29,6 +29,7 @@ import {
   type Customer,
   type Invoice,
   type Item,
+  type ListPrice,
   type Order,
   type TaxCode,
   type Warehouse,
@@ -64,6 +65,8 @@ interface Line {
   qty: string;
   unitPrice: string;
   discount: string;
+  /** `unitPrice` and `discount` are what the customer pays, with the tax inside. */
+  gross: boolean;
   taxCodeId: string;
   lotCode: string;
   /** Another unit of the item; empty for the base unit. qty and unitPrice are in this unit. */
@@ -73,6 +76,21 @@ interface Line {
   autoPrice?: boolean;
   /** Loaded from a saved document: its price is converted when the unit is changed. */
   saved?: { unitPrice: string; factor: string };
+  /** The last change of mode, so switching back gives exactly what was there. */
+  switched?: {
+    from: Pick<Line, 'unitPrice' | 'discount' | 'autoPrice' | 'saved'>;
+    unitPrice: string;
+    discount: string;
+    rate: string | undefined;
+    of: object;
+  };
+}
+
+/** The same money written in the other mode: with the tax put inside, or taken out of it. */
+function converted(v: string, gross: boolean, rate: string) {
+  if (!PRICE.test(v)) return v;
+  const factor = add('1', div(rate, '100', 5));
+  return qtyText(gross ? round(mul(v, factor), 6) : div(v, factor, 6));
 }
 
 let nextKey = 1;
@@ -83,6 +101,7 @@ const blank = (): Line => ({
   qty: '1',
   unitPrice: '',
   discount: '',
+  gross: false,
   taxCodeId: '',
   lotCode: '',
   unit: '',
@@ -203,7 +222,7 @@ export function DocEditor({
   const docMoney = (v: string) => (foreign ? foreignMoney(v, foreign) : money(v));
   const { busy, error, run } = useAction();
   /** The customer's own prices, and whose they are: saving waits until they are here. */
-  const [special, setSpecial] = useState<{ customerId: string; prices: Map<string, string> }>({
+  const [special, setSpecial] = useState<{ customerId: string; prices: Map<string, ListPrice> }>({
     customerId: '',
     prices: new Map(),
   });
@@ -215,14 +234,12 @@ export function DocEditor({
     setPricesFailed(false);
     if (!customerId) return;
     let stop = false;
-    api<{ itemId: string; unitPrice: string }[]>(`${PRICE_LISTS}/for-customer/${customerId}`)
-      .then(
-        (rows) => new Map((Array.isArray(rows) ? rows : []).map((r) => [r.itemId, r.unitPrice])),
-      )
+    api<ListPrice[]>(`${PRICE_LISTS}/for-customer/${customerId}`)
+      .then((rows) => new Map((Array.isArray(rows) ? rows : []).map((r) => [r.itemId, r])))
       .catch((err: unknown) => {
         // A server without price lists yet answers 404: nothing to warn about.
         if (!stop && !(err instanceof ApiError && err.status === 404)) setPricesFailed(true);
-        return new Map<string, string>();
+        return new Map<string, ListPrice>();
       })
       .then((prices) => !stop && setSpecial({ customerId, prices }));
     return () => {
@@ -266,23 +283,27 @@ export function DocEditor({
           setSavedRate(fx ? (doc.fxRate ?? null) : null);
           setTypedRate(fx ? (doc.fxRate ?? null) : null);
           setLines(
-            doc.lines.map((l) => ({
-              key: nextKey++,
-              itemId: l.itemId,
-              description: l.description ?? '',
-              qty: qtyText(l.pack?.qty ?? l.qty),
-              unitPrice: (fx ? l.fxUnitPrice : l.pack?.unitPrice) ?? l.unitPrice,
-              unit: l.pack?.unit ?? '',
-              factor: l.pack?.factor ?? '',
-              discount: isZero((fx && l.fxDiscount) || l.discount)
-                ? ''
-                : (fx && l.fxDiscount) || l.discount,
-              taxCodeId: l.taxCodeId,
-              lotCode: l.lotCode ?? '',
-              saved: fx
-                ? undefined
-                : { unitPrice: l.pack?.unitPrice ?? l.unitPrice, factor: l.pack?.factor ?? '' },
-            })),
+            doc.lines.map((l) => {
+              // A line typed with the tax inside is edited as it was typed.
+              const gross = l.grossUnitPrice != null;
+              const unitPrice = l.grossUnitPrice ?? l.pack?.unitPrice ?? l.unitPrice;
+              const discount =
+                (gross ? l.grossDiscount : (fx && l.fxDiscount) || l.discount) ?? '0';
+              return {
+                key: nextKey++,
+                itemId: l.itemId,
+                description: l.description ?? '',
+                qty: qtyText(l.pack?.qty ?? l.qty),
+                unitPrice: (fx ? l.fxUnitPrice : unitPrice) ?? l.unitPrice,
+                unit: l.pack?.unit ?? '',
+                factor: l.pack?.factor ?? '',
+                discount: isZero(discount) ? '' : discount,
+                gross,
+                taxCodeId: l.taxCodeId,
+                lotCode: l.lotCode ?? '',
+                saved: fx ? undefined : { unitPrice, factor: l.pack?.factor ?? '' },
+              };
+            }),
           );
           setReady(true);
           setFromLead(Boolean('leadId' in doc && doc.leadId));
@@ -336,31 +357,89 @@ export function DocEditor({
 
   const pricesReady = !customerId || special.customerId === customerId;
   /** The customer's price in the document's currency; none until a foreign one has its rate. */
-  const priceOf = (itemId: string) => {
+  const priceOf = (itemId: string): { price: string; gross: boolean } | undefined => {
     const listed = special.customerId === customerId ? special.prices.get(itemId) : undefined;
-    const sale = items.byId.get(itemId)?.salePrice;
-    const price = listed ?? (sale != null ? String(sale) : undefined);
-    if (price === undefined || !foreign) return price;
+    const item = items.byId.get(itemId);
+    // A foreign invoice is priced before tax only.
+    const shelf = foreign ? null : listed ? listed.unitPriceGross : item?.salePriceGross;
+    if (shelf != null) return { price: shelf, gross: true };
+    const sale = item?.salePrice;
+    const price = listed?.unitPrice ?? (sale != null ? String(sale) : undefined);
+    if (price === undefined) return undefined;
+    if (!foreign) return { price, gross: false };
     // Prices are kept in the company's currency.
-    return rateOk ? qtyText(round(div(price, fxRate, 10), 4)) : undefined;
+    return rateOk ? { price: qtyText(round(div(price, fxRate, 10), 4)), gross: false } : undefined;
   };
-  /** The same price for a pack of `factor` base units. */
+  /** The same price for a pack of `factor` base units; empty when there is none. */
   const priceIn = (itemId: string, factor: string) => {
-    const price = priceOf(itemId);
-    return price === undefined || !factor ? price : qtyText(round(mul(price, factor), 6));
+    const found = priceOf(itemId);
+    if (!found) return { unitPrice: '', gross: false };
+    const unitPrice = factor ? qtyText(round(mul(found.price, factor), 6)) : found.price;
+    return { unitPrice, gross: found.gross };
   };
+  /** The discount of a line whose price is changing mode, so that it takes off the same. */
+  const discountIn = (l: Line, gross: boolean, taxCodeId = l.taxCodeId) => {
+    const rate = rateOf(taxCodeId);
+    return gross === l.gross || !l.discount || rate === undefined
+      ? {}
+      : { discount: converted(l.discount, gross, rate) };
+  };
+  const repricedFor = useRef('');
   useEffect(() => {
     if (customerId && special.customerId !== customerId) return;
+    // Typed figures are not converted between currencies, so neither is a discount.
+    const sameMoney = repricedFor.current === foreign;
+    repricedFor.current = foreign;
     setLines((ls) =>
       ls.map((l) => {
         if (!l.autoPrice) return l;
         // No price for this customer: empty, never the last customer's.
-        const price = priceIn(l.itemId, l.factor) ?? '';
-        return price === l.unitPrice ? l : { ...l, unitPrice: price };
+        const next = priceIn(l.itemId, l.factor);
+        return next.unitPrice === l.unitPrice && next.gross === l.gross
+          ? l
+          : { ...l, ...next, ...(sameMoney ? discountIn(l, next.gross) : {}) };
       }),
     );
     // Only new prices, another currency or another rate reprice; priceIn changes every render.
   }, [special, foreign, fxRate]);
+
+  /** Switching keeps what the customer pays: the typed price and discount are converted. */
+  function switchMode(l: Line, gross: boolean) {
+    const rate = rateOf(l.taxCodeId);
+    const s = l.switched;
+    if (
+      s &&
+      s.of === special &&
+      s.rate === rate &&
+      s.unitPrice === l.unitPrice &&
+      s.discount === l.discount
+    ) {
+      update(l.key, { ...s.from, gross, switched: undefined });
+      return;
+    }
+    const unitPrice = converted(l.unitPrice, gross, rate ?? '0');
+    const discount = converted(l.discount, gross, rate ?? '0');
+    update(l.key, {
+      gross,
+      unitPrice,
+      discount,
+      // The mode was chosen by hand: nothing reprices the line behind the user's back.
+      autoPrice: false,
+      saved: (l.autoPrice || l.saved) && unitPrice ? { unitPrice, factor: l.factor } : undefined,
+      switched: {
+        from: {
+          unitPrice: l.unitPrice,
+          discount: l.discount,
+          autoPrice: l.autoPrice,
+          saved: l.saved,
+        },
+        unitPrice,
+        discount,
+        rate,
+        of: special,
+      },
+    });
+  }
 
   /** A packed quantity in the base unit; empty when it cannot be written in four places. */
   const qtyInBase = (l: Line) => {
@@ -381,6 +460,8 @@ export function DocEditor({
       ls.map((l) => ({
         ...l,
         saved: undefined,
+        switched: undefined,
+        ...(code ? { gross: false } : {}),
         // A foreign invoice is written in the base unit: a price per carton means nothing there.
         ...(code && l.unit
           ? { unit: '', factor: '', qty: qtyInBase(l), unitPrice: l.autoPrice ? l.unitPrice : '' }
@@ -391,16 +472,19 @@ export function DocEditor({
 
   function pickItem(key: number, itemId: string) {
     const item = items.byId.get(itemId);
-    const price = priceOf(itemId);
+    const line = lines.find((l) => l.key === key)!;
+    const taxCodeId =
+      item?.saleTaxCodeId && rateOf(item.saleTaxCodeId) !== undefined
+        ? item.saleTaxCodeId
+        : line.taxCodeId;
+    const next = priceIn(itemId, '');
     update(key, {
       itemId,
       unit: '',
       factor: '',
+      taxCodeId,
       // Picking an item starts its price over, also when there is none to fill.
-      ...(itemId ? { unitPrice: price ?? '', autoPrice: true } : {}),
-      ...(item?.saleTaxCodeId && rateOf(item.saleTaxCodeId) !== undefined
-        ? { taxCodeId: item.saleTaxCodeId }
-        : {}),
+      ...(itemId ? { ...next, ...discountIn(line, next.gross, taxCodeId), autoPrice: true } : {}),
     });
   }
 
@@ -409,11 +493,12 @@ export function DocEditor({
     const cut = key.indexOf('|');
     const unit = cut < 0 ? '' : key.slice(cut + 1);
     const factor = cut < 0 ? '' : key.slice(0, cut);
+    const next = l.autoPrice ? priceIn(l.itemId, factor) : null;
     update(l.key, {
       unit,
       factor,
-      ...(l.autoPrice
-        ? { unitPrice: priceIn(l.itemId, factor) ?? '' }
+      ...(next
+        ? { ...next, ...discountIn(l, next.gross) }
         : // From the saved price: converting a rounded one again would drift.
           l.saved
           ? {
@@ -441,6 +526,7 @@ export function DocEditor({
           discount: l.discount || undefined,
           taxCodeId: l.taxCodeId,
           taxRate: rateOf(l.taxCodeId)!,
+          ...(l.gross ? { priceIncludesTax: true as const } : {}),
         })),
         docCurrency,
       );
@@ -506,6 +592,7 @@ export function DocEditor({
           ? { pack: { unit: l.unit, factor: l.factor, qty: l.qty, unitPrice: l.unitPrice } }
           : { qty: l.qty, unitPrice: l.unitPrice }),
         ...(l.discount && compare(l.discount, '0') > 0 ? { discount: l.discount } : {}),
+        ...(l.gross ? { priceIncludesTax: true } : {}),
         taxCodeId: l.taxCodeId,
         ...(l.lotCode.trim() ? { lotCode: l.lotCode.trim() } : {}),
       })),
@@ -824,7 +911,25 @@ export function DocEditor({
                         num('qty', tr('الكمية'))
                       )}
                     </td>
-                    <td data-label={tr('سعر الوحدة')}>{num('unitPrice', tr('سعر الوحدة'))}</td>
+                    <td data-label={tr('سعر الوحدة')}>
+                      {num('unitPrice', tr('سعر الوحدة'))}
+                      {foreign ? null : (
+                        <label className="t-check">
+                          <input
+                            type="checkbox"
+                            aria-label={tr('السعر شامل الضريبة، السطر {n}', { n })}
+                            checked={l.gross}
+                            // Typed figures cannot be converted before the tax is known.
+                            disabled={
+                              rateOf(l.taxCodeId) === undefined &&
+                              Boolean(l.unitPrice || l.discount)
+                            }
+                            onChange={(e) => switchMode(l, e.target.checked)}
+                          />
+                          <span>{tr('شامل الضريبة')}</span>
+                        </label>
+                      )}
+                    </td>
                     <td data-label={tr('خصم')}>{num('discount', tr('خصم'))}</td>
                     <td data-label={tr('الضريبة')}>
                       <select
@@ -865,6 +970,12 @@ export function DocEditor({
                     </td>
                     <td className="n t-num" data-label={tr('الصافي')}>
                       {priced ? docMoney(priced.lines[i]!.net) : ''}
+                      {priced && l.gross ? (
+                        <span className="t-sub">
+                          {tr('شامل الضريبة')}{' '}
+                          {docMoney(add(priced.lines[i]!.net, priced.lines[i]!.tax))}
+                        </span>
+                      ) : null}
                     </td>
                     <td>
                       {lines.length > 1 ? (

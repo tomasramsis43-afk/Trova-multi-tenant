@@ -294,5 +294,11 @@ describe('pos catalogue', () => {
     const listed = await get(c.o.s, `/v1/pos/catalog?deviceId=${device}`).expect(200);
     expect(listed.body[0]).toMatchObject({ id: c.itemA, unitPrice: '8' });
     expect(listed.body[0]).not.toHaveProperty('priceWithTax');
+    // A list price typed with the tax inside is announced as such.
+    await send(c.o.s, 'put', `/v1/sales/price-lists/${list}/items/${c.itemA}`, {
+      unitPriceGross: '9',
+    }).expect(200);
+    const inside = await get(c.o.s, `/v1/pos/catalog?deviceId=${device}`).expect(200);
+    expect(inside.body[0]).toMatchObject({ unitPrice: '7.826087', priceWithTax: '9' });
   });
 });

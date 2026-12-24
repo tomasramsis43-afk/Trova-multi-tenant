@@ -20,7 +20,7 @@ import { UnitsDialog } from '../../../../components/inventory/units-dialog';
 import { Segments } from '../../../../components/sales/common';
 import { api } from '../../../../lib/api';
 import { formatAmount } from '../../../../lib/format';
-import { journeyOf } from '../../../../lib/journey';
+import { pricesWithTax } from '../../../../lib/journey';
 import { canCompany } from '../../../../lib/nav';
 import { shelfPrice } from '../../../../lib/pos/sale';
 import { useSession } from '../../../../lib/session';
@@ -78,9 +78,7 @@ export default function ItemsPage() {
   /** The last conversion, so switching back gives exactly what was there. */
   const [switched, setSwitched] = useState<{ from: string; to: string; rate: string } | null>(null);
   const currency = access.company.baseCurrency;
-  // A shop types the price on the shelf.
-  const usualMode: PriceMode =
-    journeyOf(access.company.sector)?.kind === 'retail' ? 'gross' : 'net';
+  const usualMode: PriceMode = pricesWithTax(access.company.sector) ? 'gross' : 'net';
   const [busy, setBusy] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

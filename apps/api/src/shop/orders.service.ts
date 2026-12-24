@@ -12,6 +12,7 @@ import { COMPANY_SCOPE } from '../authz/branch-scope.js';
 import { SalesOrderService } from '../sales/sales-order.service.js';
 import { audit, type Ctx } from '../website/common.js';
 import { availability } from './availability.js';
+import { discountTaxOf } from './cart.js';
 
 export const ORDER_STATUSES = ['new', 'accepted', 'shipped', 'delivered', 'cancelled'] as const;
 type Status = (typeof ORDER_STATUSES)[number];
@@ -165,6 +166,7 @@ export class ShopOrdersService {
       taxTotal: taxTotal.toFixed(),
       total: total.toFixed(),
       discount: discount.toFixed(),
+      discountTax: discountTaxOf(lines),
       lines: lines.map((l) => {
         const available = stock.get(l.itemId) ?? null;
         return {
@@ -173,6 +175,8 @@ export class ShopOrdersService {
           name: l.name,
           qty: l.qty,
           unitPrice: l.unitPrice.toFixed(),
+          grossUnitPrice: l.grossUnitPrice?.toFixed() ?? null,
+          grossDiscount: l.grossDiscount?.toFixed() ?? null,
           taxRate: l.taxRate.toFixed(),
           net: l.net.toFixed(),
           tax: l.tax.toFixed(),
@@ -228,8 +232,9 @@ export class ShopOrdersService {
         itemId: l.itemId,
         description: l.name,
         qty: String(l.qty),
-        unitPrice: l.unitPrice.toFixed(),
-        discount: l.discount.toFixed(),
+        unitPrice: (l.grossUnitPrice ?? l.unitPrice).toFixed(),
+        discount: (l.grossDiscount ?? l.discount).toFixed(),
+        ...(l.grossUnitPrice ? { priceIncludesTax: true as const } : {}),
         taxCodeId: l.taxCodeId,
       })),
     });

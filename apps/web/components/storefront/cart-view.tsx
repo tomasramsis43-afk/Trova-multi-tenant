@@ -17,7 +17,12 @@ import {
 import { visitorError } from '../../lib/storefront/errors';
 import { moneyText } from '../../lib/storefront/money';
 import { imageUrl, PHONE, publicPath, westernDigits } from '../../lib/storefront/safe';
-import type { Checkout, Quote, QuoteLine } from '../../lib/storefront/types';
+import {
+  discountNote,
+  type Checkout,
+  type Quote,
+  type QuoteLine,
+} from '../../lib/storefront/types';
 import { Field, Honeypot } from './field';
 import { Photo } from './product-card';
 import { QtyStepper } from './qty';
@@ -381,7 +386,7 @@ export function CartView({ slug }: { slug: string }) {
             </div>
             {/[1-9]/.test(quote.discount ?? '') && (
               <div>
-                <dt>خصم الكوبون (قبل الضريبة)</dt>
+                <dt>خصم الكوبون{discountNote(quote.discountTax)}</dt>
                 <dd>{moneyText(quote.discount, currency)}</dd>
               </div>
             )}

@@ -46,6 +46,16 @@ export interface PriceListRow {
   nameAr: string;
   salePrice: string | null;
   unitPrice: string;
+  /** Set when the price was typed with the tax inside. Missing on an older server, as below. */
+  unitPriceGross?: string | null;
+  salePriceGross?: string | null;
+}
+
+/** A customer's own price of an item. */
+export interface ListPrice {
+  itemId: string;
+  unitPrice: string;
+  unitPriceGross?: string | null;
 }
 
 export interface TaxCode {
@@ -66,6 +76,8 @@ export interface Item {
   baseUnit: string;
   tracking: 'none' | 'batch' | 'serial';
   salePrice: string | number | null;
+  /** What the customer pays, on an item priced with the tax inside; `salePrice` follows from it. */
+  salePriceGross?: string | null;
   isStocked?: boolean;
   saleTaxCodeId: string | null;
   isActive: boolean;
@@ -100,6 +112,12 @@ export interface DocLine {
   lotCode: string | null;
   /** Typed in another unit; qty and unitPrice stay in the base unit. */
   pack?: { unit: string; factor: string; qty: string; unitPrice: string } | null;
+  /**
+   * The price and discount as typed with the tax inside, of one pack on a pack line; the ones
+   * above stay before tax. Missing on an older server.
+   */
+  grossUnitPrice?: string | null;
+  grossDiscount?: string | null;
   /** On a sales order: how much of the line is already on an invoice. */
   invoicedQty?: string;
 }

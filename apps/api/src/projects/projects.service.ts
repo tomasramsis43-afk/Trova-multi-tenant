@@ -161,7 +161,16 @@ export class ProjectsService {
           netTotal: true,
           invoiceId: true,
           lines: {
-            select: { lineNo: true, itemId: true, qty: true, unitPrice: true, discount: true },
+            select: {
+              lineNo: true,
+              itemId: true,
+              qty: true,
+              unitPrice: true,
+              discount: true,
+              grossUnitPrice: true,
+              grossDiscount: true,
+              packFactor: true,
+            },
           },
         },
       });

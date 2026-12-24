@@ -26,6 +26,7 @@ import {
 import { writeAudit } from '../common/audit.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { priceBeforeTax, rateOf } from '../inventory/item-price.js';
 
 const name = z.string().trim().min(1).max(100);
 const ListBody = z.strictObject({ name });
@@ -33,13 +34,15 @@ const ListPatch = z
   .strictObject({ name, isActive: z.boolean() })
   .partial()
   .refine((b) => Object.keys(b).length > 0);
-/** Null takes the item off the list, so it sells at its own price again. */
-const PriceBody = z.strictObject({
-  unitPrice: z
-    .string()
-    .regex(/^\d{1,14}(\.\d{1,6})?$/)
-    .nullable(),
-});
+const price = z.string().regex(/^\d{1,14}(\.\d{1,6})?$/);
+/**
+ * Before tax, or with it inside; exactly one of the two. A null `unitPrice` takes the item off
+ * the list, so it sells at its own price again.
+ */
+const PriceBody = z.union([
+  z.strictObject({ unitPrice: price.nullable() }),
+  z.strictObject({ unitPriceGross: price }),
+]);
 
 const ImportBody = z.strictObject({
   rows: z
@@ -47,11 +50,13 @@ const ImportBody = z.strictObject({
       z.strictObject({
         row: z.number().int().positive(),
         sku: z.string().trim().min(1).max(100),
-        unitPrice: z.string().regex(/^\d{1,14}(\.\d{1,6})?$/),
+        unitPrice: price,
       }),
     )
     .min(1)
     .max(2000),
+  /** The rows' prices are with the tax inside. */
+  pricesIncludeTax: z.literal(true).optional(),
 });
 
 /**
@@ -122,10 +127,14 @@ export class PriceListsController {
       if (!c.priceList?.isActive) return [];
       return tx.priceListItem.findMany({
         where: { priceListId: c.priceList.id },
-        select: { itemId: true, unitPrice: true },
+        select: { itemId: true, unitPrice: true, unitPriceGross: true },
       });
     });
-    return rows.map((r) => ({ itemId: r.itemId, unitPrice: r.unitPrice.toFixed() }));
+    return rows.map((r) => ({
+      itemId: r.itemId,
+      unitPrice: r.unitPrice.toFixed(),
+      unitPriceGross: r.unitPriceGross?.toFixed() ?? null,
+    }));
   }
 
   @Post()
@@ -173,7 +182,8 @@ export class PriceListsController {
         select: {
           itemId: true,
           unitPrice: true,
-          item: { select: { sku: true, nameAr: true, salePrice: true } },
+          unitPriceGross: true,
+          item: { select: { sku: true, nameAr: true, salePrice: true, salePriceGross: true } },
         },
         orderBy: { item: { sku: 'asc' } },
       });
@@ -183,7 +193,9 @@ export class PriceListsController {
       sku: r.item.sku,
       nameAr: r.item.nameAr,
       salePrice: r.item.salePrice?.toFixed() ?? null,
+      salePriceGross: r.item.salePriceGross?.toFixed() ?? null,
       unitPrice: r.unitPrice.toFixed(),
+      unitPriceGross: r.unitPriceGross?.toFixed() ?? null,
     }));
   }
 
@@ -201,7 +213,7 @@ export class PriceListsController {
       await this.exists(tx, id);
       const items = await tx.item.findMany({
         where: { sku: { in: body.rows.map((r) => r.sku) } },
-        select: { id: true, sku: true },
+        select: { id: true, sku: true, saleTaxCode: { select: { rate: true } } },
       });
       const bySku = new Map(items.map((i) => [i.sku, i.id]));
       const unknown = body.rows
@@ -210,19 +222,23 @@ export class PriceListsController {
       if (unknown.length > 0) return { saved: 0, unknown };
       // The last row wins when a code is written twice.
       const prices = new Map(body.rows.map((r) => [bySku.get(r.sku)!, r.unitPrice]));
+      const rates = new Map(items.map((i) => [i.id, i.saleTaxCode?.rate.toFixed() ?? '0']));
       await tx.priceListItem.deleteMany({
         where: { priceListId: id, itemId: { in: [...prices.keys()] } },
       });
       await tx.priceListItem.createMany({
-        data: [...prices].map(([itemId, unitPrice]) => ({
+        data: [...prices].map(([itemId, typed]) => ({
           tenantId,
           priceListId: id,
           itemId,
-          unitPrice,
+          ...(body.pricesIncludeTax
+            ? { unitPrice: priceBeforeTax(typed, rates.get(itemId)!), unitPriceGross: typed }
+            : { unitPrice: typed }),
         })),
       });
       await this.audit(tx, req, 'sales.price_list.import', id, {
         prices: [...prices].map(([itemId, unitPrice]) => ({ itemId, unitPrice })),
+        ...(body.pricesIncludeTax ? { pricesIncludeTax: true } : {}),
       });
       return { saved: prices.size, unknown: [] };
     });
@@ -239,28 +255,39 @@ export class PriceListsController {
     const tenantId = req.auth!.tenantId!;
     return this.inTenant(req, async (tx) => {
       await this.exists(tx, id);
-      if (!(await tx.item.findUnique({ where: { id: itemId }, select: { id: true } }))) {
-        throw new NotFoundException({ code: 'ITEM_NOT_FOUND' });
-      }
+      const item = await tx.item.findUnique({
+        where: { id: itemId },
+        select: { saleTaxCodeId: true },
+      });
+      if (!item) throw new NotFoundException({ code: 'ITEM_NOT_FOUND' });
       const key = { tenantId_priceListId_itemId: { tenantId, priceListId: id, itemId } };
       const before = await tx.priceListItem.findUnique({
         where: key,
-        select: { unitPrice: true },
+        select: { unitPrice: true, unitPriceGross: true },
       });
-      if (body.unitPrice === null) {
+      const gross = 'unitPriceGross' in body ? body.unitPriceGross : null;
+      const unitPrice =
+        'unitPrice' in body
+          ? body.unitPrice
+          : priceBeforeTax(body.unitPriceGross, await rateOf(tx, item.saleTaxCodeId));
+      if (unitPrice === null) {
         await tx.priceListItem.deleteMany({ where: { priceListId: id, itemId } });
       } else {
+        const data = { unitPrice, unitPriceGross: gross };
         await tx.priceListItem.upsert({
           where: key,
-          create: { tenantId, priceListId: id, itemId, unitPrice: body.unitPrice },
-          update: { unitPrice: body.unitPrice },
+          create: { tenantId, priceListId: id, itemId, ...data },
+          update: data,
           select: { id: true },
         });
       }
       await this.audit(tx, req, 'sales.price_list.price', id, {
         itemId,
         from: before?.unitPrice.toFixed() ?? null,
-        to: body.unitPrice,
+        to: unitPrice,
+        // Set where the price was typed with the tax inside.
+        fromGross: before?.unitPriceGross?.toFixed() ?? null,
+        toGross: gross,
       });
       return { id };
     });

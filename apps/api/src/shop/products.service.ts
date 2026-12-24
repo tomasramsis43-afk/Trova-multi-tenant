@@ -9,6 +9,7 @@ import { audit, lockFor, type Ctx } from '../website/common.js';
 import { ImageService } from '../website/image.service.js';
 import { availability } from './availability.js';
 import { currencyOf, shopPrices, withTax } from './cart.js';
+import { effectivePrice } from '../sales/list-prices.js';
 
 export interface ProductFilter {
   q?: string | undefined;
@@ -50,6 +51,7 @@ const SELECT = {
       isActive: true,
       isStocked: true,
       salePrice: true,
+      salePriceGross: true,
       saleTaxCode: { select: { rate: true, isActive: true } },
     },
   },
@@ -108,11 +110,11 @@ export class ProductsService {
           itemName: item.nameAr,
           imageIds: images.map((i) => i.imageId),
           salePrice: item.salePrice?.toFixed() ?? null,
+          salePriceGross: item.salePriceGross?.toFixed() ?? null,
           priceWithTax:
             sellable && item.salePrice && item.saleTaxCode
               ? withTax(
-                  '1',
-                  prices.get(p.itemId) ?? item.salePrice.toFixed(),
+                  effectivePrice(prices.get(p.itemId), item)!,
                   item.saleTaxCode.rate.toFixed(),
                   currency,
                 )
@@ -138,11 +140,22 @@ export class ProductsService {
           ? { OR: [{ sku: match }, { nameAr: match }, { nameEn: match }, { barcode: q }] }
           : {}),
       },
-      select: { id: true, sku: true, nameAr: true, salePrice: true, isStocked: true },
+      select: {
+        id: true,
+        sku: true,
+        nameAr: true,
+        salePrice: true,
+        salePriceGross: true,
+        isStocked: true,
+      },
       orderBy: { sku: 'asc' },
       take: 30,
     });
-    return items.map((i) => ({ ...i, salePrice: i.salePrice?.toFixed() ?? null }));
+    return items.map((i) => ({
+      ...i,
+      salePrice: i.salePrice?.toFixed() ?? null,
+      salePriceGross: i.salePriceGross?.toFixed() ?? null,
+    }));
   }
 
   async add(tx: TenantTx, ctx: Ctx, itemIds: string[]) {

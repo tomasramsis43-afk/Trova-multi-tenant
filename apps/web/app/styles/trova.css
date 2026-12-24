@@ -2971,6 +2971,17 @@ html[dir='ltr'] .t-rail i.is-ahead {
   html[dir='ltr'] .t-inv-paper .t-lines .c-discount:not(:empty)::after {
     content: ' off';
   }
+  /* The price with the tax inside goes under the figure and its sign, not between them. */
+  .t-inv-paper .t-lines :is(.c-price, .c-discount):has(.t-sub) {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: start;
+    column-gap: 4px;
+  }
+  .t-inv-paper .t-lines :is(.c-price, .c-discount) .t-sub {
+    order: 1;
+    grid-column: 1 / -1;
+  }
   .t-inv-paper .t-lines .c-net {
     grid-area: net;
   }

@@ -133,6 +133,7 @@ export const journey: Dictionary = {
   'أضفنا {n}': '{n} added',
   'اسم الصنف': 'Item name',
   'سعر البيع قبل الضريبة': 'Selling price before tax',
+  'سعر البيع (اللي العميل بيدفعه)': 'Selling price (what the customer pays)',
   'الباركود (اختياري)': 'Barcode (optional)',
   'أضف الصنف': 'Add the item',
   'عندك ملف Excel؟ استورد الأصناف منه': 'Have an Excel file? Import your items from it',
@@ -170,7 +171,7 @@ export const journey: Dictionary = {
   'بعض المنتجات بلا تكلفة، أنتجها بأمر إنتاج ليظهر المكسب الحقيقي.':
     'Some products have no cost. Make them with a production order to see the real profit.',
   'تكلفة القطعة': 'Cost per piece',
-  'سعر البيع {price}': 'Selling price {price}',
+  'سعر البيع قبل الضريبة {price}': 'Selling price before tax {price}',
   'لم يُحدَّد سعر بيع': 'No selling price',
   'اكتب اسم المنتج': 'Enter the product name',
   'اكتب اسم كل خامة وكميتها ووحدتها': 'Enter each material’s name, quantity and unit',

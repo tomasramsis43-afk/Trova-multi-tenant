@@ -10,6 +10,8 @@ const common = {
   discount: price.optional(),
   taxCodeId: z.string().uuid(),
   lotCode: z.string().trim().min(1).max(80).optional(),
+  /** The price and discount have the tax inside. */
+  priceIncludesTax: z.literal(true).optional(),
 };
 
 /** A line of an invoice, quote or order: qty and price in the base unit, or a pack, never both. */

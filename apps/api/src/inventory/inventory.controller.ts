@@ -30,7 +30,7 @@ import {
 import { writeAudit } from '../common/audit.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
-import { changedItemPrice, newItemPrice } from './item-price.js';
+import { changedItemPrice, newItemPrice, repriceLists } from './item-price.js';
 import { stockAndLedger } from './stock-ledger.js';
 import { assertRecipesAllow } from '../manufacturing/recipe-consumption.js';
 
@@ -421,6 +421,7 @@ export class InventoryController {
         const held = await tx.stockBalance.count({ where: { itemId: id, qty: { not: 0 } } });
         if (held > 0) throw new ConflictException({ code: 'ITEM_HAS_STOCK' });
       }
+      if (body.saleTaxCodeId !== undefined) await repriceLists(tx, id, body.saleTaxCodeId);
       return tx.item.update({
         where: { id },
         data: { ...body, ...(await changedItemPrice(tx, id, body)) },

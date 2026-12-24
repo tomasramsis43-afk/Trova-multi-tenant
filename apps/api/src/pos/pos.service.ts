@@ -18,7 +18,7 @@ import { PrismaService } from '../database/prisma.service.js';
 import { SettlementService } from '../restaurant/settlement.service.js';
 import { CreditNoteService } from '../sales/credit-note.service.js';
 import { controlAccount } from '../sales/posting.js';
-import { tillPrices } from '../sales/list-prices.js';
+import { effectivePrice, tillPrices } from '../sales/list-prices.js';
 import { ReceiptService } from '../sales/receipt.service.js';
 import { COMPANY_SCOPE } from '../authz/branch-scope.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
@@ -294,16 +294,13 @@ export class PosService {
       customerId,
       lines.map((l) => l.itemId),
     );
-    const prices = new Map(items.map((i) => [i.id, listed.get(i.id) ?? i.salePrice?.toFixed()]));
-    // A price list holds prices before tax: no price with the tax inside matches it.
-    const shelf = new Map(
-      items.map((i) => [i.id, listed.has(i.id) ? undefined : i.salePriceGross?.toFixed()]),
-    );
+    const current = new Map(items.map((i) => [i.id, effectivePrice(listed.get(i.id), i)]));
     const flags: string[] = [];
     if (
       lines.some((l) => {
-        const price = (l.priceIncludesTax ? shelf : prices).get(l.itemId);
-        return price === undefined || compare(price, l.unitPrice) !== 0;
+        const now = current.get(l.itemId);
+        const price = l.priceIncludesTax ? now?.gross : now?.unitPrice;
+        return price == null || compare(price, l.unitPrice) !== 0;
       })
     ) {
       flags.push('PRICE_DIFFERS');

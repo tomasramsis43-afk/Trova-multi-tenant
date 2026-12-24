@@ -87,6 +87,16 @@ export default function ShopOrderPage() {
   const status = statusOf(o.status, o.deliveryKind);
   const pickup = o.deliveryKind === 'pickup';
   const matches = o.matches ?? [];
+  const anyGross = o.lines.some((l) => l.grossUnitPrice != null);
+  /** The coupon's line, worded by the terms its figure is in. */
+  const couponText = () => {
+    const values = { code: o.couponCode!, amount: money(o.discount) };
+    if (o.discountTax === 'inside') {
+      return tr('الكوبون {code}: خصم {amount} شامل الضريبة ·', values);
+    }
+    if (o.discountTax === 'mixed') return tr('الكوبون {code}: خصم {amount} ·', values);
+    return tr('الكوبون {code}: خصم {amount} قبل الضريبة ·', values);
+  };
 
   const paid = bill?.status === 'posted' && owed.data?.id === bill.id && !owed.data.open;
   const mayCollect =
@@ -247,7 +257,7 @@ export default function ShopOrderPage() {
                   <tr>
                     <th>{tr('الصنف')}</th>
                     <th className="n">{tr('الكمية')}</th>
-                    <th className="n">{tr('السعر قبل الضريبة')}</th>
+                    <th className="n">{anyGross ? tr('سعر الوحدة') : tr('السعر قبل الضريبة')}</th>
                     <th className="n">{tr('الضريبة')}</th>
                     <th className="n">{tr('الصافي')}</th>
                     <th className="n">{tr('المتاح')}</th>
@@ -266,7 +276,14 @@ export default function ShopOrderPage() {
                         ) : null}
                       </td>
                       <td className="n t-num">{qtyText(String(l.qty))}</td>
-                      <td className="n t-num">{money(l.unitPrice)}</td>
+                      <td className="n t-num">
+                        {money(l.grossUnitPrice ?? l.unitPrice)}
+                        {anyGross ? (
+                          <span className="t-sub">
+                            {l.grossUnitPrice != null ? tr('شامل الضريبة') : tr('قبل الضريبة')}
+                          </span>
+                        ) : null}
+                      </td>
                       <td className="n t-num">{money(l.tax)}</td>
                       <td className="n t-num">{money(l.net)}</td>
                       <td className="n t-num">
@@ -279,13 +296,8 @@ export default function ShopOrderPage() {
             </div>
             <div className="t-panel-b">
               <span>
-                {o.couponCode
-                  ? tr('الكوبون {code}: خصم {amount} قبل الضريبة ·', {
-                      code: o.couponCode,
-                      amount: money(o.discount),
-                    })
-                  : ''}{' '}
-                {tr('الصافي:')} <b className="t-num">{money(o.netTotal)}</b> {tr('· الضريبة:')}{' '}
+                {o.couponCode ? couponText() : ''} {tr('الصافي:')}{' '}
+                <b className="t-num">{money(o.netTotal)}</b> {tr('· الضريبة:')}{' '}
                 <b className="t-num">{money(o.taxTotal)}</b>
               </span>
               <span>
