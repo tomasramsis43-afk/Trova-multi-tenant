@@ -198,6 +198,8 @@ export const maintenance: Dictionary = {
     'The order already has an invoice. Delete its draft or issue a credit note first.',
   'سُجّل هذا الجهاز من قبل ببيانات مختلفة. افتح «الأوامر» وعدّل أمره من هناك.':
     'This device was already received with different details. Open Orders and edit its order there.',
+  'صُرفت قطع من هذه النافذة من قبل. أغلقها وراجع قطع الغيار على الأمر.':
+    'Parts were already issued from this window. Close it and check the spare parts on the order.',
   'معدة هذا الأمر ليست لعميل.': 'The equipment on this order does not belong to a customer.',
   'اختر صنف خدمة غير مخزني.': 'Select a non-stocked service item.',
   'حدد سعرًا لكل قطعة غيار.': 'Set a price for every spare part.',
