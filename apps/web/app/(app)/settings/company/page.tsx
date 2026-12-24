@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   addressBody,
@@ -15,7 +16,7 @@ import { useSession } from '../../../../lib/session';
 import type { CompanyView } from '../../../../lib/types';
 import { SupportAccessPanel } from '../../../../components/shell/support-access';
 import { logoFromFile } from '../../../../components/print/logo';
-import { tr } from '../../../../lib/i18n';
+import { tr, trx } from '../../../../lib/i18n';
 
 const COUNTRY: Record<string, string> = { SA: 'السعودية', EG: 'مصر' };
 
@@ -174,6 +175,11 @@ export default function CompanyPage() {
               onChange={(sector) => set({ sector })}
               disabled={!manage}
             />
+            <p className="t-hint">
+              {trx('أقسام النشاط تضبطها من {link}.', {
+                link: <Link href="/settings/apps">{tr('الأقسام والنشاط')}</Link>,
+              })}
+            </p>
             {form.street === undefined ? null : (
               <AddressFields value={addressForm(form)} onChange={set} disabled={!manage} />
             )}

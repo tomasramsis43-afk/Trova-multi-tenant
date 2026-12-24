@@ -214,7 +214,7 @@ export default function BankReconciliationPage() {
             {rows.map((m) => (
               <tr key={m.id}>
                 <td className="t-num">{formatDate(m.date)}</td>
-                <td>{autoText(m.description)}</td>
+                <td>{m.description}</td>
                 <td className="t-num">{money(m.amount)}</td>
                 <td>
                   {m.journalLines.map((l) => (
