@@ -52,6 +52,9 @@ export interface OrderLine {
   name: string;
   qty: number | string;
   unitPrice: string;
+  /** Set when the price was shown with the tax inside; `unitPrice` stays before tax. */
+  grossUnitPrice?: string | null;
+  grossDiscount?: string | null;
   taxRate: string;
   net: string;
   tax: string;
@@ -81,6 +84,8 @@ export interface OrderDetail {
   taxTotal: string;
   total: string;
   discount: string;
+  /** Whether `discount` has the tax inside. Missing on an older server, as the other new fields. */
+  discountTax?: 'inside' | 'before' | 'mixed';
   couponCode: string | null;
   lines: OrderLine[];
   warehouse: { id: string; nameAr: string } | null;
@@ -119,6 +124,7 @@ export interface Product {
   variantLabel: string | null;
   imageIds: string[];
   salePrice: string | null;
+  salePriceGross?: string | null;
   priceWithTax: string | null;
   isStocked: boolean;
   available: number | string | null;
@@ -129,6 +135,7 @@ export interface Candidate {
   sku: string;
   nameAr: string;
   salePrice: string | null;
+  salePriceGross?: string | null;
   isStocked: boolean;
 }
 export interface Category {

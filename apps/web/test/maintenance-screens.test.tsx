@@ -14,6 +14,8 @@ import OrderPage from '../app/(app)/maintenance/orders/[id]/page';
 import OrdersPage from '../app/(app)/maintenance/page';
 import PlansPage from '../app/(app)/maintenance/plans/page';
 import SettingsPage from '../app/(app)/maintenance/settings/page';
+import { InvoiceDialog } from '../components/maintenance/invoice-dialog';
+import type { Order } from '../components/maintenance/data';
 import { dueState, intervalText, toIso, toLocalInput } from '../components/maintenance/format';
 import { articlesForScreen } from '../lib/help/articles';
 import { navGroups, visibleScreens, type Access } from '../lib/nav';
@@ -473,5 +475,48 @@ describe('settings', () => {
     mount(<SettingsPage />);
     expect(await screen.findByText(/قسمي المخزون والمحاسبة/)).toBeTruthy();
     expect(calls.some((c) => c.path.startsWith(M))).toBe(false);
+  });
+});
+
+describe('billing the parts', () => {
+  it('asks for the price with tax of a part that has one, and says so to the server', async () => {
+    const [part] = ISSUE.lines;
+    const lines = [
+      { ...part!, returnedQty: '0', salePrice: '8.695652', salePriceGross: '10' },
+      { ...part!, itemId: 'm2', nameAr: 'سير', returnedQty: '0', salePrice: '20' },
+    ];
+    replies['GET /v1/inventory/warehouses'] = ok([
+      { id: 'w1', nameAr: 'المستودع', isActive: true },
+    ]);
+    const work = { id: 's1', nameAr: 'خدمة', isActive: true, isStocked: false };
+    replies['GET /v1/inventory/items?limit=200'] = ok([work]);
+    replies['GET /v1/inventory/items?q=SVC-WORKS&limit=1'] = ok([]);
+    replies['GET /v1/sales/tax-codes'] = ok([{ id: 't1', nameAr: 'ض', isActive: true }]);
+    replies[`POST ${M}/orders/o1/invoice`] = ok({ id: 'v1' }, 201);
+    mount(
+      <InvoiceDialog
+        order={{ ...ORDER, parts: [{ ...ISSUE, lines }] } as unknown as Order}
+        onClose={() => undefined}
+        onDone={() => undefined}
+      />,
+    );
+    const gross = await screen.findByLabelText<HTMLInputElement>('سعر حشية (شامل الضريبة)');
+    expect(gross.value).toBe('10');
+    expect(screen.getByLabelText<HTMLInputElement>('سعر سير').value).toBe('20');
+    fireEvent.change(gross, { target: { value: '12' } });
+    type('المستودع', 'w1');
+    type('صنف الخدمة', 's1');
+    type('رمز الضريبة', 't1');
+    confirm('إنشاء مسودة الفاتورة');
+    await waitFor(() => expect(sent('POST')).toHaveLength(1));
+    expect(sent('POST')[0]!.body).toMatchObject({
+      parts: [
+        { itemId: 'm1', unitPrice: '12', priceIncludesTax: true },
+        { itemId: 'm2', unitPrice: '20' },
+      ],
+    });
+    expect((sent('POST')[0]!.body as { parts: object[] }).parts[1]).not.toHaveProperty(
+      'priceIncludesTax',
+    );
   });
 });

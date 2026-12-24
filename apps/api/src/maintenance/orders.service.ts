@@ -243,7 +243,15 @@ export class OrdersService {
             lines: {
               orderBy: { lineNo: 'asc' },
               include: {
-                item: { select: { sku: true, nameAr: true, baseUnit: true, salePrice: true } },
+                item: {
+                  select: {
+                    sku: true,
+                    nameAr: true,
+                    baseUnit: true,
+                    salePrice: true,
+                    salePriceGross: true,
+                  },
+                },
               },
             },
           },
@@ -318,6 +326,7 @@ export class OrdersService {
           lineNo: l.lineNo,
           returnedQty: l.returnedQty.toFixed(),
           salePrice: l.item.salePrice?.toFixed() ?? null,
+          salePriceGross: l.item.salePriceGross?.toFixed() ?? null,
           itemId: l.itemId,
           sku: l.item.sku,
           nameAr: l.item.nameAr,

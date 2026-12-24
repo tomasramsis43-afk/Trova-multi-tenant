@@ -1367,6 +1367,8 @@ model PriceListItem {
   priceListId String   @map("price_list_id") @db.Uuid
   itemId      String   @map("item_id") @db.Uuid
   unitPrice   Decimal  @map("unit_price") @db.Decimal(20, 6)
+  /// With the tax inside; unitPrice is then derived from it.
+  unitPriceGross Decimal? @map("unit_price_gross") @db.Decimal(20, 6)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   priceList PriceList @relation(fields: [tenantId, priceListId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction)
@@ -1506,6 +1508,7 @@ model SalesInvoiceLine {
   fxNet       Decimal?     @map("fx_net") @db.Decimal(20, 6)
   fxTax       Decimal?     @map("fx_tax") @db.Decimal(20, 6)
   /// Set only on a line priced with the tax inside: price and discount as the customer saw them.
+  /// On a pack line the price is of one pack.
   grossUnitPrice Decimal?  @map("gross_unit_price") @db.Decimal(20, 6)
   grossDiscount  Decimal?  @map("gross_discount") @db.Decimal(20, 6)
   invoice     SalesInvoice @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "sales_invoice_lines_invoice_fkey")
@@ -1703,6 +1706,10 @@ model SalesOrderLine {
   packFactor  Decimal?   @map("pack_factor") @db.Decimal(20, 6)
   packQty     Decimal?   @map("pack_qty") @db.Decimal(20, 4)
   packPrice   Decimal?   @map("pack_price") @db.Decimal(20, 6)
+  /// Set only on a line priced with the tax inside: price and discount as the customer saw them.
+  /// On a pack line the price is of one pack.
+  grossUnitPrice Decimal?  @map("gross_unit_price") @db.Decimal(20, 6)
+  grossDiscount  Decimal?  @map("gross_discount") @db.Decimal(20, 6)
   order       SalesOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "sales_order_lines_order_fkey")
 
   @@unique([orderId, lineNo])
@@ -3902,6 +3909,9 @@ model ShopOrderLine {
   order      ShopOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "shop_order_lines_order_fkey")
 
   discount   Decimal   @default(0) @db.Decimal(20, 6)
+  /// Set only on a line priced with the tax inside: price and discount as the buyer saw them.
+  grossUnitPrice Decimal? @map("gross_unit_price") @db.Decimal(20, 6)
+  grossDiscount  Decimal? @map("gross_discount") @db.Decimal(20, 6)
   @@unique([orderId, lineNo])
   @@index([tenantId, itemId])
   @@map("shop_order_lines")

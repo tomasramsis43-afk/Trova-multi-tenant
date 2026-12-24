@@ -1421,7 +1421,7 @@ describe('prices with the tax inside', () => {
     expect(await t.flags()).toEqual([['PRICE_DIFFERS'], ['PRICE_DIFFERS']]);
   });
 
-  it('refuses a discount above the line, and a pack or a foreign currency', async () => {
+  it('refuses a discount above the line, and a foreign currency', async () => {
     const t = await shelf();
     const res = await t.sync([t.sell('0', t.line('1', { discount: '10.01' }))]);
     expect(res.body.results).toMatchObject([{ status: 'failed', errorCode: 'DISCOUNT_TOO_LARGE' }]);
@@ -1436,13 +1436,9 @@ describe('prices with the tax inside', () => {
         }),
       );
     const typed = { qty: '1', unitPrice: '10' };
-    for (const refused of [
-      build({ currency: 'USD', fxRate: '3.75' }, typed),
-      build({}, { pack: { unit: 'box', factor: '6', qty: '1', unitPrice: '10' } }),
-    ]) {
-      await expect(refused).rejects.toMatchObject({
-        response: { code: 'PRICE_INCLUDES_TAX_UNSUPPORTED' },
-      });
-    }
+    // A pack may be priced that way since the documents beyond the till can be.
+    await expect(build({ currency: 'USD', fxRate: '3.75' }, typed)).rejects.toMatchObject({
+      response: { code: 'PRICE_INCLUDES_TAX_UNSUPPORTED' },
+    });
   });
 });

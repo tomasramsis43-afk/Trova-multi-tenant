@@ -287,6 +287,20 @@ describe('shop orders', () => {
     await waitFor(() => expect(sent('POST', '/v1/shop/orders/o1/invoice')).toHaveLength(1));
   });
 
+  it('words a coupon by the terms of its figure, and shows the price with tax', async () => {
+    replies['GET /v1/shop/orders/o1'] = ok({
+      ...ACCEPTED,
+      couponCode: 'TEN',
+      discount: '10',
+      discountTax: 'inside',
+      lines: [{ ...ORDER.lines[0], grossUnitPrice: '11.5', grossDiscount: '10' }],
+    });
+    mount(<OrderPage />);
+    expect(await screen.findByText(/الكوبون TEN: خصم 10\.00 شامل الضريبة/)).toBeTruthy();
+    const line = screen.getByRole('cell', { name: /11\.50/ });
+    expect(line.textContent).toContain('شامل الضريبة');
+  });
+
   it('cancels only with a reason', async () => {
     replies['POST /v1/shop/orders/o1/cancel'] = ok({ id: 'o1' });
     mount(<OrderPage />);

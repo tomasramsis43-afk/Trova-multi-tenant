@@ -104,7 +104,7 @@ export default function RecipesPage() {
                       ) : null}
                       {r.item.salePrice !== null ? (
                         <span>
-                          {tr('السعر')}{' '}
+                          {tr('السعر قبل الضريبة')}{' '}
                           <span className="t-num">{money(r.item.salePrice, currency)}</span>
                         </span>
                       ) : null}

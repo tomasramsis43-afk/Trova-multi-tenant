@@ -30,7 +30,7 @@ import {
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
-import { tillPrices } from '../sales/list-prices.js';
+import { effectivePrice, tillPrices, type Price } from '../sales/list-prices.js';
 import { SettlementService } from '../restaurant/settlement.service.js';
 import { eInvoicingState } from '../e-invoicing/queue.js';
 import { checkMoneyAccount } from './pos-settings.controller.js';
@@ -276,7 +276,7 @@ export class PosController {
       const device = q.deviceId ? await this.device(tx, q.deviceId) : null;
       const lots = device ? await this.pos.sellableLots(tx, device.warehouseId) : null;
       // The till sells at the price list of its cash customer, when that customer has one.
-      const listed = device ? await tillPrices(tx, device.customerId) : new Map<string, string>();
+      const listed = device ? await tillPrices(tx, device.customerId) : new Map<string, Price>();
       const items = await tx.item.findMany({
         where: {
           isActive: true,
@@ -305,18 +305,18 @@ export class PosController {
         ),
       );
       // Added fields only: a till that does not know them ignores them (POS_OFFLINE.md).
-      return items.map(({ salePrice, salePriceGross, saleTaxCode, categoryId, ...item }) => ({
-        ...item,
-        category: categories.get(categoryId ?? '') ?? null,
-        ...(lots && item.tracking !== 'none' ? { lots: lots.get(item.id) ?? [] } : {}),
-        unitPrice: listed.get(item.id) ?? salePrice!.toFixed(),
-        // A price list is before tax, so the shelf price does not stand beside it.
-        ...(salePriceGross && !listed.has(item.id)
-          ? { priceWithTax: salePriceGross.toFixed() }
-          : {}),
-        taxCodeId: saleTaxCode!.id,
-        taxRate: saleTaxCode!.rate.toFixed(),
-      }));
+      return items.map(({ salePrice, salePriceGross, saleTaxCode, categoryId, ...item }) => {
+        const price = effectivePrice(listed.get(item.id), { salePrice, salePriceGross })!;
+        return {
+          ...item,
+          category: categories.get(categoryId ?? '') ?? null,
+          ...(lots && item.tracking !== 'none' ? { lots: lots.get(item.id) ?? [] } : {}),
+          unitPrice: price.unitPrice,
+          ...(price.gross ? { priceWithTax: price.gross } : {}),
+          taxCodeId: saleTaxCode!.id,
+          taxRate: saleTaxCode!.rate.toFixed(),
+        };
+      });
     });
   }
 

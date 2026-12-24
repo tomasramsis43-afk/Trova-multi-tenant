@@ -3,6 +3,7 @@ import { etaProblems } from '../src/e-invoicing/eta/client.js';
 import {
   discountShare,
   etaDocument,
+  insidePricing,
   packPricing,
   vatSubtype,
   type EtaDraft,
@@ -125,6 +126,26 @@ describe('a line sold by the pack', () => {
       const sent = packPricing(qty, price, factor, net);
       const doc = etaDocument(draft([{ ...line, qty, ...sent }])) as unknown as SentDocument;
       expect(doc.netAmount).toBe(Number(net));
+      expect(doc.invoiceLines[0]!.discount.amount).toBeGreaterThanOrEqual(0);
+      expect(sumsWrong(doc)).toEqual([]);
+    }
+  });
+});
+
+describe('a line priced with the tax inside', () => {
+  it('comes back to what was paid, by the piece or by the pack', () => {
+    for (const [qty, gross, factor, net, tax] of [
+      ['1', '10', '1', '8.77', '1.23'],
+      ['1', '0.99', '1', '0.87', '0.12'],
+      ['1.5', '10', '1', '13.16', '1.84'],
+      ['3', '10', '1', '25.45', '3.56'],
+      ['24', '100', '12', '175.44', '24.56'],
+      ['1', '100', '12', '7.31', '1.02'],
+    ] as const) {
+      const sent = insidePricing(qty, gross, factor, '14', net, tax);
+      const doc = etaDocument(draft([{ ...line, qty, ...sent }])) as unknown as SentDocument;
+      const paid = Number(net) + Number(tax);
+      expect(Math.abs(doc.totalAmount - paid)).toBeLessThanOrEqual(0.00001001);
       expect(doc.invoiceLines[0]!.discount.amount).toBeGreaterThanOrEqual(0);
       expect(sumsWrong(doc)).toEqual([]);
     }

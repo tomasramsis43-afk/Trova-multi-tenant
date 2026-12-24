@@ -810,7 +810,7 @@ describe('price lists', () => {
     await send(c.s, 'patch', `/v1/sales/customers/${c.customer}`, { priceListId: list }).expect(
       200,
     );
-    expect(await mine()).toEqual([{ itemId: c.itemA, unitPrice: '18' }]);
+    expect(await mine()).toEqual([{ itemId: c.itemA, unitPrice: '18', unitPriceGross: null }]);
     await send(c.s, 'patch', `/v1/sales/price-lists/${list}`, { isActive: false }).expect(200);
     expect(await mine()).toEqual([]);
 
@@ -1091,5 +1091,196 @@ describe('selling by the carton', () => {
     await c.units('0.333333');
     expect(await refused(c.line(c.carton('0.5555', '100', '0.333333')))).toBe('UNIT_QTY_INEXACT');
     expect(await refused(c.line(c.carton('0', '100', '0.333333')))).toBe('QTY_INVALID');
+  });
+});
+
+describe('prices with the tax inside', () => {
+  async function shelf() {
+    const c = await setup();
+    await send(c.s, 'patch', `/v1/sales/customers/${c.customer}`, { creditLimit: null }).expect(
+      200,
+    );
+    const tax14 = (
+      await send(c.s, 'post', '/v1/sales/tax-codes', {
+        code: 'S14',
+        nameAr: 'أربعة عشر',
+        nameEn: 'Fourteen',
+        rate: '14',
+        category: 'S',
+      }).expect(201)
+    ).body.id as string;
+    const line = (qty: string, unitPrice: string, over: object = {}) => ({
+      itemId: c.itemA,
+      qty,
+      unitPrice,
+      taxCodeId: c.tax,
+      priceIncludesTax: true,
+      ...over,
+    });
+    const body = (...lines: object[]) => ({
+      customerId: c.customer,
+      warehouseId: c.wh,
+      date: '2027-01-10',
+      lines,
+    });
+    const view = async (kind: string, id: string) =>
+      (await get(c.s, `/v1/sales/${kind}/${id}`).expect(200)).body;
+    const confirmed = async (data: object) => {
+      const id = (await send(c.s, 'post', '/v1/sales/orders', data).expect(201)).body.id as string;
+      await send(c.s, 'post', `/v1/sales/orders/${id}/confirm`).expect(200);
+      return id;
+    };
+    const toInvoice = async (order: string, qty?: string) =>
+      (
+        await send(c.s, 'post', `/v1/sales/orders/${order}/convert`, {
+          date: '2027-01-12',
+          ...(qty ? { lines: [{ lineNo: 1, qty }] } : {}),
+        }).expect(201)
+      ).body.id as string;
+    return { ...c, tax14, line, body, view, confirmed, toInvoice };
+  }
+
+  it('charges exactly what was typed', async () => {
+    const c = await shelf();
+    for (const [line, total] of [
+      [c.line('1', '10'), '10'],
+      [c.line('1', '10', { taxCodeId: c.tax14 }), '10'],
+      [c.line('1', '0.99'), '0.99'],
+      [c.line('3', '10', { discount: '0.99' }), '29.01'],
+      [c.line('3', '10', { discount: '5', taxCodeId: c.tax14 }), '25'],
+      [c.line('1.5', '10'), '15'],
+    ] as const) {
+      const doc = await c.view('invoices', await c.draft(c.body(line)));
+      expect(doc.total).toBe(total);
+      expect(doc.lines[0]).toMatchObject({ grossUnitPrice: line.unitPrice });
+    }
+    const fx = await send(c.s, 'post', '/v1/sales/invoices', {
+      ...c.body(c.line('1', '10')),
+      currency: 'USD',
+      fxRate: '3.75',
+    }).expect(400);
+    expect(fx.body.code).toBe('PRICE_INCLUDES_TAX_UNSUPPORTED');
+  });
+
+  it('keeps the price from quote to order to invoices in parts, and returns all of it', async () => {
+    const c = await shelf();
+    const quote = (
+      await send(
+        c.s,
+        'post',
+        '/v1/sales/quotes',
+        c.body(c.line('3', '10', { discount: '5' })),
+      ).expect(201)
+    ).body.id;
+    await send(c.s, 'post', `/v1/sales/quotes/${quote}/confirm`).expect(200);
+    const order = (
+      await send(c.s, 'post', `/v1/sales/quotes/${quote}/convert`, { date: '2027-01-12' }).expect(
+        201,
+      )
+    ).body.id;
+    await send(c.s, 'post', `/v1/sales/orders/${order}/confirm`).expect(200);
+    expect(await c.view('orders', order)).toMatchObject({
+      total: '25',
+      lines: [{ grossUnitPrice: '10', grossDiscount: '5', unitPrice: '8.695652' }],
+    });
+    const first = await c.toInvoice(order, '1');
+    const second = await c.toInvoice(order, '2');
+    const docs = [await c.view('invoices', first), await c.view('invoices', second)];
+    expect(docs.map((d) => [d.total, d.lines[0].grossDiscount])).toEqual([
+      ['8.34', '1.66'],
+      ['16.66', '3.34'],
+    ]);
+
+    await send(c.s, 'post', `/v1/sales/invoices/${second}/post`).expect(200);
+    const returned = [];
+    for (const qty of ['1', '1']) {
+      const note = (
+        await send(c.s, 'post', '/v1/sales/credit-notes', {
+          invoiceId: second,
+          date: '2027-01-20',
+          reason: 'Damaged',
+          lines: [{ invoiceLineNo: 1, qty }],
+        }).expect(201)
+      ).body.id;
+      await send(c.s, 'post', `/v1/sales/credit-notes/${note}/post`).expect(200);
+      returned.push((await c.view('credit-notes', note)).total);
+    }
+    expect(returned).toEqual(['8.33', '8.33']);
+  });
+
+  it('carries a discount across a draft re-typed before tax', async () => {
+    const c = await shelf();
+    const order = await c.confirmed(c.body(c.line('3', '10', { discount: '5' })));
+    const first = await c.toInvoice(order, '1');
+    // 1.66 with the tax inside, typed again before tax.
+    await send(
+      c.s,
+      'put',
+      `/v1/sales/invoices/${first}`,
+      c.body({
+        itemId: c.itemA,
+        qty: '1',
+        unitPrice: '8.695652',
+        discount: '1.443478',
+        taxCodeId: c.tax,
+      }),
+    ).expect(200);
+    const rest = await c.view('invoices', await c.toInvoice(order));
+    expect(rest.lines[0]).toMatchObject({ grossDiscount: '3.34' });
+    expect(rest.total).toBe('16.66');
+  });
+
+  it('invoices part of a gross pack line in pieces', async () => {
+    const c = await shelf();
+    await send(c.s, 'put', `/v1/inventory/items/${c.itemA}/units`, {
+      units: [{ unit: 'كرتونة', factor: '12' }],
+    }).expect(200);
+    const pack = { unit: 'كرتونة', factor: '12', qty: '1', unitPrice: '120' };
+    const order = await c.confirmed(
+      c.body({ itemId: c.itemA, pack, taxCodeId: c.tax, priceIncludesTax: true }),
+    );
+    expect(await c.view('orders', order)).toMatchObject({
+      total: '120',
+      lines: [{ grossUnitPrice: '120', unitPrice: '8.695652', pack: { unitPrice: '104.347826' } }],
+    });
+    const part = await c.view('invoices', await c.toInvoice(order, '5'));
+    expect(part.lines[0]).toMatchObject({ grossUnitPrice: '10', pack: null });
+    const rest = await c.view('invoices', await c.toInvoice(order));
+    expect([part.total, rest.total]).toEqual(['50', '70']);
+  });
+
+  it('holds a list price with the tax inside, following the item tax rate', async () => {
+    const c = await shelf();
+    await send(c.s, 'patch', `/v1/inventory/items/${c.itemA}`, {
+      saleTaxCodeId: c.tax,
+      salePriceGross: '12',
+    }).expect(200);
+    const list = (await send(c.s, 'post', '/v1/sales/price-lists', { name: 'محل' }).expect(201))
+      .body.id as string;
+    await send(c.s, 'patch', `/v1/sales/customers/${c.customer}`, { priceListId: list }).expect(
+      200,
+    );
+    const url = `/v1/sales/price-lists/${list}/items/${c.itemA}`;
+    await send(c.s, 'put', url, { unitPrice: '1', unitPriceGross: '1' }).expect(400);
+    await send(c.s, 'put', url, {}).expect(400);
+    const rows = async () =>
+      (await get(c.s, `/v1/sales/price-lists/${list}/items`).expect(200)).body;
+    await send(c.s, 'put', url, { unitPriceGross: '10' }).expect(200);
+    expect(await rows()).toMatchObject([
+      { unitPrice: '8.695652', unitPriceGross: '10', salePriceGross: '12' },
+    ]);
+    await send(c.s, 'patch', `/v1/inventory/items/${c.itemA}`, {
+      saleTaxCodeId: c.tax14,
+    }).expect(200);
+    expect(
+      (await get(c.s, `/v1/sales/price-lists/for-customer/${c.customer}`).expect(200)).body,
+    ).toEqual([{ itemId: c.itemA, unitPrice: '8.77193', unitPriceGross: '10' }]);
+    await send(c.s, 'put', url, { unitPrice: '9' }).expect(200);
+    expect(await rows()).toMatchObject([{ unitPrice: '9', unitPriceGross: null }]);
+    await send(c.s, 'post', `/v1/sales/price-lists/${list}/import`, {
+      rows: [{ row: 1, sku: 'A', unitPrice: '11.40' }],
+      pricesIncludeTax: true,
+    }).expect(200);
+    expect(await rows()).toMatchObject([{ unitPrice: '10', unitPriceGross: '11.4' }]);
   });
 });

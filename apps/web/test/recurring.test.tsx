@@ -106,6 +106,41 @@ describe('recurring documents screen', () => {
     });
   });
 
+  it('takes the price with tax of an item that has one, and drops the flag for one without', async () => {
+    reply = (method, url) => {
+      if (method !== 'GET') return null;
+      if (url.startsWith('/v1/inventory/items')) {
+        return {
+          body: [
+            { id: 'i1', sku: 'A', nameAr: 'رف', salePrice: '8.695652', salePriceGross: '10' },
+            { id: 'i2', sku: 'B', nameAr: 'جملة', salePrice: '70' },
+          ],
+        };
+      }
+      if (url.startsWith('/v1/recurring/sales-invoices/t1')) {
+        const payload = { customerId: 'c1', warehouseId: 'w1', lines: [{ itemId: '' }] };
+        return { body: { ...TEMPLATE, startDate: '2027-01-01', endDate: null, payload } };
+      }
+      return /^\/v1\/(recurring|me)/.test(url) ? null : { body: [] };
+    };
+    show(<RecurringForm kind="sales_invoice" id="t1" onDone={() => {}} />);
+    await screen.findByRole('option', { name: 'A رف' });
+    const pick = (id: string) =>
+      fireEvent.change(screen.getByLabelText('الصنف، السطر 1'), { target: { value: id } });
+    pick('i1');
+    expect(screen.getByLabelText<HTMLInputElement>(/^السعر/).value).toBe('10');
+    expect(screen.getByText('شامل الضريبة')).toBeTruthy();
+    pick('i2');
+    expect(screen.queryByText('شامل الضريبة')).toBeNull();
+    pick('i1');
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
+    const sent = calls.find((c) => c.method === 'PUT')!.body as { payload: { lines: unknown[] } };
+    expect(sent.payload.lines).toEqual([
+      { itemId: 'i1', qty: '1', unitPrice: '10', priceIncludesTax: true },
+    ]);
+  });
+
   it('drops what belonged to the old item when an invoice line changes item', async () => {
     const line = {
       itemId: 'i1',

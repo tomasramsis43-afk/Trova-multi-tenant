@@ -5,6 +5,7 @@ import type { Source } from '../queue.js';
 import type { Problem } from '../zatca/client.js';
 import {
   discountShare,
+  insidePricing,
   packPricing,
   vatSubtype,
   type EtaAddress,
@@ -148,13 +149,22 @@ async function rawDocument(tx: TenantTx, source: Source) {
       unitPrice: l.unitPrice.toFixed(),
       discount: l.discount.toFixed(),
       rate: l.taxRate.toFixed(),
-      ...(l.packPrice &&
-        packPricing(
-          l.qty.toFixed(),
-          l.packPrice.toFixed(),
-          l.packFactor!.toFixed(),
-          l.net.toFixed(),
-        )),
+      ...(l.grossUnitPrice
+        ? insidePricing(
+            l.qty.toFixed(),
+            l.grossUnitPrice.toFixed(),
+            l.packFactor?.toFixed() ?? '1',
+            l.taxRate.toFixed(),
+            l.net.toFixed(),
+            l.tax.toFixed(),
+          )
+        : l.packPrice &&
+          packPricing(
+            l.qty.toFixed(),
+            l.packPrice.toFixed(),
+            l.packFactor!.toFixed(),
+            l.net.toFixed(),
+          )),
     }));
     return { doc: d, foreign: d.currency !== null, corrects: null, lines };
   }
@@ -178,13 +188,22 @@ async function rawDocument(tx: TenantTx, source: Source) {
       unitPrice: s.unitPrice.toFixed(),
       discount: discountShare(s.discount.toFixed(), s.qty.toFixed(), l.qty.toFixed()),
       rate: s.taxRate.toFixed(),
-      ...(s.packPrice &&
-        packPricing(
-          l.qty.toFixed(),
-          s.packPrice.toFixed(),
-          s.packFactor!.toFixed(),
-          l.net.toFixed(),
-        )),
+      ...(s.grossUnitPrice
+        ? insidePricing(
+            l.qty.toFixed(),
+            s.grossUnitPrice.toFixed(),
+            s.packFactor?.toFixed() ?? '1',
+            s.taxRate.toFixed(),
+            l.net.toFixed(),
+            l.tax.toFixed(),
+          )
+        : s.packPrice &&
+          packPricing(
+            l.qty.toFixed(),
+            s.packPrice.toFixed(),
+            s.packFactor!.toFixed(),
+            l.net.toFixed(),
+          )),
     };
   });
   const { currency } = await tx.salesInvoice.findUniqueOrThrow({

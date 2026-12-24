@@ -1,9 +1,19 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { Prisma, TenantTx } from '@trova/db';
-import { add, allocate, compare, currencyDecimals, div, mul, roundToCurrency } from '@trova/money';
+import {
+  add,
+  allocate,
+  compare,
+  currencyDecimals,
+  div,
+  mul,
+  roundToCurrency,
+  splitGrossLine,
+} from '@trova/money';
 import { fmt } from '../accounting/dates.js';
 import { today } from '../projects/projects.service.js';
 import { lineAmounts } from '../sales/line-math.js';
+import { effectivePrice, listedPrice, type Price } from '../sales/list-prices.js';
 import { availability } from './availability.js';
 
 /** Stock at or under this is "low", the only case in which a visitor is told a number. */
@@ -29,6 +39,7 @@ export const PRODUCT_SELECT = {
       nameAr: true,
       isStocked: true,
       salePrice: true,
+      salePriceGross: true,
       saleTaxCodeId: true,
       saleTaxCode: { select: { rate: true } },
     },
@@ -67,14 +78,14 @@ export function shownName(p: {
 export async function shopPrices(
   tx: TenantTx,
   priceListId: string | null,
-): Promise<Map<string, string>> {
+): Promise<Map<string, Price>> {
   if (!priceListId) return new Map();
   const rows = await tx.priceListItem.findMany({
     // A price of nothing is a gap in the list, not a gift: the item's own price stands.
     where: { priceListId, priceList: { isActive: true }, unitPrice: { gt: 0 } },
-    select: { itemId: true, unitPrice: true },
+    select: { itemId: true, unitPrice: true, unitPriceGross: true },
   });
-  return new Map(rows.map((r) => [r.itemId, r.unitPrice.toFixed()]));
+  return new Map(rows.map((r) => [r.itemId, listedPrice(r)]));
 }
 
 export async function findCoupon(tx: TenantTx, tenantId: string, code: string) {
@@ -89,9 +100,50 @@ export async function findCoupon(tx: TenantTx, tenantId: string, code: string) {
   return { coupon: c, problem: null };
 }
 
-export function withTax(qty: string, unitPrice: string, rate: string, currency: string): string {
-  const { net, tax } = lineAmounts(qty, unitPrice, '0', rate, currency);
-  return roundToCurrency(add(net, tax), currency);
+/**
+ * A shop line's amounts from its price: with the tax inside, the buyer pays exactly that.
+ * `discount` is in the price's own terms.
+ */
+function shopLine(qty: string, price: Price, discount: string, rate: string, currency: string) {
+  if (price.gross === null) {
+    const { net, tax } = lineAmounts(qty, price.unitPrice, discount, rate, currency);
+    return {
+      columns: {
+        unitPrice: price.unitPrice,
+        discount,
+        grossUnitPrice: null,
+        grossDiscount: null,
+        net,
+        tax,
+      },
+      total: roundToCurrency(add(net, tax), currency),
+    };
+  }
+  const s = splitGrossLine(qty, price.gross, discount, rate, currency);
+  return {
+    columns: {
+      unitPrice: s.unitPrice,
+      discount: s.discount,
+      grossUnitPrice: price.gross,
+      grossDiscount: discount,
+      net: s.net,
+      tax: s.tax,
+    },
+    total: s.gross,
+  };
+}
+
+/** What one unit costs a visitor, tax included. */
+export const withTax = (price: Price, rate: string, currency: string): string =>
+  shopLine('1', price, '0', rate, currency).total;
+
+/** Whether a coupon's discount on these lines has the tax inside, is before it, or some of each. */
+export function discountTaxOf(
+  lines: { isDelivery: boolean; grossUnitPrice: unknown }[],
+): 'inside' | 'before' | 'mixed' {
+  const goods = lines.filter((l) => !l.isDelivery);
+  const inside = goods.filter((l) => l.grossUnitPrice !== null).length;
+  return inside === 0 ? 'before' : inside === goods.length ? 'inside' : 'mixed';
 }
 
 /** Whole units that can still be ordered; null means no limit. */
@@ -165,6 +217,8 @@ interface PricedLine {
   taxCodeId: string;
   taxRate: string;
   discount: string;
+  grossUnitPrice: string | null;
+  grossDiscount: string | null;
   net: string;
   tax: string;
 }
@@ -202,6 +256,8 @@ export async function priceCart(
   const zero = roundToCurrency('0', currency);
 
   const stored: PricedLine[] = [];
+  /** The price of each goods line in `stored`, for working it out again under a coupon. */
+  const sold: Price[] = [];
   let goods = zero;
   let tax = zero;
   const lines = input.map(({ productId, qty }) => {
@@ -217,28 +273,25 @@ export async function priceCart(
         problem: 'GONE' as const,
       };
     }
-    const unitPrice = prices.get(p.itemId) ?? p.item.salePrice!.toFixed();
+    const price = effectivePrice(prices.get(p.itemId), p.item)!;
     const rate = p.item.saleTaxCode!.rate.toFixed();
-    const amounts = lineAmounts(String(qty), unitPrice, '0', rate, currency);
-    const total = roundToCurrency(add(amounts.net, amounts.tax), currency);
+    const { columns, total } = shopLine(String(qty), price, '0', rate, currency);
     const left = unitsLeft(stock.get(p.itemId));
     const problem =
       left === null || qty <= left ? null : left === 0 ? ('OUT' as const) : ('SHORT' as const);
     const name = shownName(p);
     if (problem !== 'OUT') {
       goods = roundToCurrency(add(goods, total), currency);
-      tax = roundToCurrency(add(tax, amounts.tax), currency);
+      tax = roundToCurrency(add(tax, columns.tax), currency);
+      sold.push(price);
       stored.push({
         itemId: p.itemId,
         isDelivery: false,
         name,
         qty,
-        unitPrice,
         taxCodeId: p.item.saleTaxCodeId!,
         taxRate: rate,
-        discount: '0',
-        net: amounts.net,
-        tax: amounts.tax,
+        ...columns,
       });
     }
     return {
@@ -246,7 +299,7 @@ export async function priceCart(
       name,
       imageId: (p.images[0] ?? p.parent?.images[0])?.imageId ?? null,
       qty,
-      price: withTax('1', unitPrice, rate, currency),
+      price: withTax(price, rate, currency),
       total,
       problem,
       // An exact number is only ever told when stock is low.
@@ -254,24 +307,25 @@ export async function priceCart(
     };
   });
 
-  // The coupon comes off the goods before tax, spread over the lines by what each is worth.
+  // The coupon comes off the goods, spread over the lines by what each is worth in its own
+  // terms: with the tax on a line priced that way, before it on any other.
   const found = code ? await findCoupon(tx, shop.tenantId, code) : null;
   const coupon = found?.coupon ?? null;
   let discount = zero;
-  const nets = stored.map((l) => l.net);
-  const worth = add('0', ...nets);
+  const worths = stored.map((l) => (l.grossUnitPrice === null ? l.net : add(l.net, l.tax)));
+  const worth = add('0', ...worths);
   if (coupon && compare(worth, '0') > 0) {
     const value = coupon.value.toFixed();
     const off = coupon.kind === 'percent' ? div(mul(worth, value), '100', 6) : value;
     discount = roundToCurrency(compare(off, worth) > 0 ? worth : off, currency);
-    const parts = allocate(discount, nets, currencyDecimals(currency));
+    const parts = allocate(discount, worths, currencyDecimals(currency));
     goods = zero;
     tax = zero;
     stored.forEach((l, i) => {
-      const a = lineAmounts(String(l.qty), l.unitPrice, parts[i]!, l.taxRate, currency);
-      Object.assign(l, { discount: parts[i]!, net: a.net, tax: a.tax });
-      goods = roundToCurrency(add(goods, a.net, a.tax), currency);
-      tax = roundToCurrency(add(tax, a.tax), currency);
+      const a = shopLine(String(l.qty), sold[i]!, parts[i]!, l.taxRate, currency);
+      Object.assign(l, a.columns);
+      goods = roundToCurrency(add(goods, a.total), currency);
+      tax = roundToCurrency(add(tax, a.columns.tax), currency);
     });
   }
 
@@ -293,6 +347,8 @@ export async function priceCart(
       taxCodeId: item.taxCodeId,
       taxRate: item.rate,
       discount: '0',
+      grossUnitPrice: null,
+      grossDiscount: null,
       net: amounts.net,
       tax: amounts.tax,
     });
@@ -312,6 +368,7 @@ export async function priceCart(
       tax,
       total,
       discount,
+      discountTax: discountTaxOf(stored),
       couponProblem: found?.problem ?? null,
       belowMinimum: Boolean(shop.minOrder && compare(goods, shop.minOrder.toFixed()) < 0),
     },

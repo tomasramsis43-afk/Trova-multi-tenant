@@ -1300,7 +1300,9 @@ describe('a product for an online shop', () => {
 
   const fill = (name: string) => {
     fireEvent.change(screen.getByLabelText('اسم المنتج'), { target: { value: name } });
-    fireEvent.change(screen.getByLabelText('سعر البيع قبل الضريبة'), { target: { value: '50' } });
+    fireEvent.change(screen.getByLabelText('سعر البيع (اللي العميل بيدفعه)'), {
+      target: { value: '50' },
+    });
   };
 
   it('keeps no stock for one made to order', async () => {
@@ -1309,7 +1311,11 @@ describe('a product for an online shop', () => {
     fill('كيكة');
     fireEvent.click(screen.getByRole('button', { name: 'اعرضه في المتجر' }));
     await waitFor(() => expect(sent('PATCH', '/v1/shop/products/sp1')).toHaveLength(1));
-    expect(sent('POST', '/v1/inventory/items')[0]!.body).toMatchObject({ isStocked: false });
+    expect(sent('POST', '/v1/inventory/items')[0]!.body).toMatchObject({
+      isStocked: false,
+      // What the customer pays: the tax is inside it.
+      salePriceGross: '50',
+    });
   });
 
   it('does not make a second item when a try is repeated under another name', async () => {
@@ -1324,7 +1330,10 @@ describe('a product for an online shop', () => {
     fireEvent.click(screen.getByRole('button', { name: 'اعرضه في المتجر' }));
     await waitFor(() => expect(sent('PATCH', '/v1/shop/products/sp1')).toHaveLength(1));
     expect(sent('POST', '/v1/inventory/items')).toHaveLength(1);
-    expect(sent('PATCH', '/v1/inventory/items/i9')[0]!.body).toMatchObject({ nameAr: 'كيكة' });
+    expect(sent('PATCH', '/v1/inventory/items/i9')[0]!.body).toMatchObject({
+      nameAr: 'كيكة',
+      salePriceGross: '50',
+    });
   });
 });
 

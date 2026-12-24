@@ -99,8 +99,9 @@ export function ItemPicker({
                   {i.salePrice === null ? (
                     <span className="t-badge is-warn">{tr('بلا سعر')}</span>
                   ) : (
-                    <span className="t-num">{money(i.salePrice)}</span>
+                    <span className="t-num">{money(i.salePriceGross ?? i.salePrice)}</span>
                   )}
+                  {i.salePriceGross ? <span className="t-muted"> {tr('شامل الضريبة')}</span> : null}
                 </span>
               </label>
             </li>

@@ -12,7 +12,7 @@ export interface Pack {
   /** Base units in one of this unit. */
   factor: string;
   qty: string;
-  /** Before tax, for one of this unit. */
+  /** For one of this unit: before tax, or with it inside on a line that says so. */
   unitPrice: string;
 }
 

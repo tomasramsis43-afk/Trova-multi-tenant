@@ -713,6 +713,73 @@ describe('shop', () => {
     expect(own.price).toBe('11.50');
   });
 
+  it('charges a price typed with the tax inside from the cart to the invoice', async () => {
+    const c = await shop();
+    const price = (id: string, salePriceGross: string) =>
+      send(c.s, 'patch', `/v1/inventory/items/${id}`, { salePriceGross }).expect(200);
+    await price(c.itemA, '10');
+    // Six orders of three: more than is on the shelf.
+    await send(c.s, 'patch', `/v1/shop/products/${c.a}`, { madeToOrder: true }).expect(200);
+    const coupon = (code: string, kind: string, value: string) =>
+      send(c.s, 'post', '/v1/shop/coupons', { code, kind, value }).expect(201);
+    await coupon('ten1', 'amount', '10');
+    await coupon('pct1', 'percent', '10');
+    const lines = [
+      { productId: c.a, qty: 3 },
+      { productId: c.b, qty: 1 },
+    ];
+    const buy = async (code: string | undefined, total: string, discountTax: string) => {
+      const cart = await anon()
+        .post(`${c.base}/cart`)
+        .send({ lines, ...(code ? { coupon: code } : {}) })
+        .expect(200);
+      expect(cart.body).toMatchObject({ total, discountTax });
+      const body = orderBody(c, {
+        lines,
+        deliveryMethodId: c.pickup,
+        expectedTotal: total,
+        ...(code ? { coupon: code } : {}),
+      });
+      const bought = await anon().post(`${c.base}/orders`).send(body).expect(201);
+      const tracked = await anon().get(`${c.base}/orders/${body.key}`).expect(200);
+      expect(tracked.body).toMatchObject({ total, discountTax });
+      const id = await orderId(c, bought.body.number);
+      await send(c.s, 'post', `/v1/shop/orders/${id}/accept`, {}).expect(200);
+      const { body: order } = await get(c.s, `/v1/shop/orders/${id}`).expect(200);
+      expect(order.discountTax).toBe(discountTax);
+      const sales = await get(c.s, `/v1/sales/orders/${order.salesOrder.id}`).expect(200);
+      expect(Number(sales.body.total)).toBe(Number(total));
+      const made = await send(c.s, 'post', `/v1/shop/orders/${id}/invoice`).expect(201);
+      const doc = await get(c.s, `/v1/sales/invoices/${made.body.invoiceId}`).expect(200);
+      expect(Number(doc.body.total)).toBe(Number(total));
+      return order;
+    };
+
+    // Mixed: 30.00 with the tax inside and 3.33 before it.
+    await buy('ten1', '23.68', 'mixed');
+    await buy('pct1', '30.45', 'mixed');
+    await price(c.itemB, '5');
+    const listed = await anon().get(`${c.base}/products/${c.a}`).expect(200);
+    expect(listed.body.price).toBe('10.00');
+    const order = await buy(undefined, '35.00', 'inside');
+    expect(order.lines[0]).toMatchObject({ grossUnitPrice: '10', grossDiscount: '0' });
+    await buy('ten1', '25.00', 'inside');
+
+    const list = (await send(c.s, 'post', '/v1/sales/price-lists', { name: 'Web' }).expect(201))
+      .body.id;
+    await send(c.s, 'put', `/v1/sales/price-lists/${list}/items/${c.itemA}`, {
+      unitPriceGross: '8',
+    }).expect(200);
+    await send(c.s, 'put', '/v1/shop/settings', { ...c.settings, priceListId: list }).expect(200);
+    expect((await anon().get(`${c.base}/products/${c.a}`).expect(200)).body.price).toBe('8.00');
+    const admin = (await get(c.s, '/v1/shop/products').expect(200)).body.rows;
+    expect(admin.find((r: { id: string }) => r.id === c.a)).toMatchObject({
+      salePriceGross: '10',
+      priceWithTax: '8.00',
+    });
+    await buy('pct1', '26.10', 'inside');
+  });
+
   it('refuses short coupon codes and stops an address that guesses codes', async () => {
     const c = await shop();
     const coupon = { kind: 'amount', value: '1' };

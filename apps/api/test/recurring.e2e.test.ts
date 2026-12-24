@@ -402,6 +402,48 @@ describe('recurring documents', () => {
     }).expect(201);
   });
 
+  it('repeats a price with the tax inside as it was typed', async () => {
+    const c = await company();
+    const sale = await selling(c);
+    const taxCodeId = await c.made('/v1/sales/tax-codes', {
+      code: 'S15',
+      nameAr: 'أساسية',
+      nameEn: 'Standard',
+      rate: '15',
+      category: 'S',
+    });
+    const line = {
+      itemId: sale.itemId,
+      taxCodeId,
+      qty: '3',
+      unitPrice: '10',
+      discount: '0.99',
+      priceIncludesTax: true,
+    };
+    const base = sale.template(FUTURE);
+    const doc = await c.made('/v1/sales/invoices', {
+      customerId: sale.customerId,
+      warehouseId: sale.warehouseId,
+      date: '2026-12-01',
+      lines: [line],
+    });
+    const source = await get(c.s, `/v1/recurring/sales-invoices/source/${doc}`).expect(200);
+    expect(source.body.payload.lines[0]).toMatchObject({
+      unitPrice: '10',
+      discount: '0.99',
+      priceIncludesTax: true,
+    });
+    const id = await c.made('/v1/recurring/sales-invoices', {
+      ...base,
+      startDate: '2026-12-01',
+      payload: source.body.payload,
+    });
+    await c.run();
+    const t = await c.template('sales-invoices', id);
+    const made = await get(c.s, `/v1/sales/invoices/${t.occurrences[0]!.docId}`).expect(200);
+    expect(made.body.total).toBe('29.01');
+  });
+
   it('refuses a template that could not become a document', async () => {
     const c = await company();
     const refused = async (payload: object, code: string, status = 400) => {

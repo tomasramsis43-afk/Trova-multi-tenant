@@ -22,6 +22,7 @@ import NewInvoicePage from '../app/(app)/sales/invoices/new/page';
 import OrderPage from '../app/(app)/sales/orders/[id]/page';
 import ReceiptPage from '../app/(app)/sales/receipts/[id]/page';
 import NewReceiptPage from '../app/(app)/sales/receipts/new/page';
+import PriceListsPage from '../app/(app)/sales/price-lists/page';
 import SettingsPage from '../app/(app)/sales/settings/page';
 import { SessionProvider } from '../lib/session';
 
@@ -532,6 +533,201 @@ describe('credit notes', () => {
       date: '2026-12-05',
       reason: 'تالف',
       lines: [{ invoiceLineNo: 1, qty: '1' }],
+    });
+  });
+});
+
+describe('prices with the tax inside', () => {
+  const shelf = { ...ITEM, salePrice: '8.695652', salePriceGross: '10' };
+  const box = () => screen.getByLabelText<HTMLInputElement>('السعر شامل الضريبة، السطر 1');
+  const discount = () => screen.getByLabelText<HTMLInputElement>('خصم، السطر 1').value;
+  const totals = () => screen.getByRole('status', { name: 'الإجماليات' }).textContent;
+
+  async function open(item: object = shelf) {
+    replies['GET /v1/inventory/items?limit=200'] = { status: 200, body: [item] };
+    replies['POST /v1/sales/invoices'] = { status: 201, body: { id: 'n1' } };
+    mount(<NewInvoicePage />);
+    type('العميل', 'c1', (await screen.findByText('فاتورة مبيعات جديدة')).closest('form')!);
+    type('الصنف، السطر 1', 'i1');
+  }
+  const body = async () => {
+    await waitFor(() => expect(save().disabled).toBe(false));
+    fireEvent.click(save());
+    return (await sent('POST', '/v1/sales/invoices')).body as { lines: object[] };
+  };
+
+  it('charges exactly the price typed with tax and sends it as such', async () => {
+    await open();
+    expect(price()).toBe('10');
+    expect(box().checked).toBe(true);
+    type('الكمية، السطر 1', '3');
+    type('خصم، السطر 1', '0.99');
+    expect(totals()).toContain('29.01');
+    expect(document.querySelector('.t-edit-lines tbody')!.textContent).toMatch(
+      /شامل الضريبة 29\.01/,
+    );
+    expect((await body()).lines).toEqual([
+      {
+        itemId: 'i1',
+        qty: '3',
+        unitPrice: '10',
+        discount: '0.99',
+        priceIncludesTax: true,
+        taxCodeId: 't1',
+      },
+    ]);
+  });
+
+  it('converts price and discount when the box changes, and back to what was there', async () => {
+    await open();
+    type('خصم، السطر 1', '5');
+    fireEvent.click(box());
+    expect(price()).toBe('8.695652');
+    expect(discount()).toBe('4.347826');
+    fireEvent.click(box());
+    expect(price()).toBe('10');
+    expect(discount()).toBe('5');
+    // Retyping the price keeps the mode.
+    fireEvent.click(box());
+    type('سعر الوحدة، السطر 1', '20');
+    expect(box().checked).toBe(false);
+    expect((await body()).lines[0]).not.toHaveProperty('priceIncludesTax');
+  });
+
+  it("takes the customer's gross list price, and a pack of it", async () => {
+    replies['GET /v1/sales/price-lists/for-customer/c1'] = {
+      status: 200,
+      body: [{ itemId: 'i1', unitPrice: '7.826087', unitPriceGross: '9' }],
+    };
+    await open({ ...shelf, units: [{ unit: 'كرتونة', factor: '12' }] });
+    await waitFor(() => expect(price()).toBe('9'));
+    type('الوحدة، السطر 1', '12|كرتونة');
+    expect(price()).toBe('108');
+    expect((await body()).lines[0]).toMatchObject({
+      pack: { qty: '1', unitPrice: '108' },
+      priceIncludesTax: true,
+    });
+  });
+
+  it('prices a foreign invoice before tax, with no box', async () => {
+    replies['GET /v1/accounting/fx-rates/latest?currency=USD&date=2026-12-01'] = {
+      status: 200,
+      body: { rate: '1', rateDate: '2026-11-30' },
+    };
+    await open();
+    type('التاريخ', '2026-12-01');
+    type('عملة الفاتورة', 'USD');
+    await waitFor(() => expect(price()).toBe('8.6957'));
+    expect(screen.queryByLabelText('السعر شامل الضريبة، السطر 1')).toBeNull();
+    expect((await body()).lines[0]).not.toHaveProperty('priceIncludesTax');
+  });
+
+  const SAVED = {
+    ...INVOICE,
+    netTotal: '25.22',
+    taxTotal: '3.78',
+    total: '29.00',
+    lines: [
+      {
+        ...INVOICE.lines[0],
+        unitPrice: '8.695652',
+        discount: '0.87',
+        net: '25.22',
+        tax: '3.78',
+        grossUnitPrice: '10',
+        grossDiscount: '1',
+      },
+    ],
+  };
+
+  it('edits a saved line in the figures it was typed in', async () => {
+    replies['GET /v1/sales/invoices/x1'] = { status: 200, body: SAVED };
+    replies['GET /v1/inventory/items?limit=200'] = { status: 200, body: [shelf] };
+    nav.params = new URLSearchParams('edit=x1');
+    mount(<NewInvoicePage />);
+    await screen.findByLabelText('خصم، السطر 1');
+    expect(price()).toBe('10');
+    expect(discount()).toBe('1');
+    expect(box().checked).toBe(true);
+    expect(totals()).toContain('29.00');
+  });
+
+  it('shows the price with tax under the one before it, on screen and on paper', async () => {
+    replies['GET /v1/sales/invoices/x1'] = { status: 200, body: SAVED };
+    mount(<InvoicePage />);
+    // Once on the screen and once on the A4 paper, for the price and for the discount.
+    await waitFor(() => {
+      expect(screen.getAllByText(/شامل الضريبة 10\.00/)).toHaveLength(2);
+      expect(screen.getAllByText(/شامل الضريبة 1\.00/)).toHaveLength(2);
+    });
+  });
+
+  it('gives back what was paid for part of such a line', async () => {
+    nav.params = new URLSearchParams('invoice=x1');
+    replies['GET /v1/sales/invoices?status=posted&limit=200'] = { status: 200, body: [] };
+    replies['GET /v1/sales/invoices/x1'] = {
+      status: 200,
+      body: {
+        ...SAVED,
+        status: 'posted',
+        lines: [{ ...SAVED.lines[0], net: '26.09', tax: '3.91' }],
+      },
+    };
+    replies['GET /v1/sales/credit-notes?invoiceId=x1&limit=200'] = { status: 200, body: [] };
+    mount(<CreditNoteNewPage />);
+    await screen.findByLabelText('كمية المرتجع، السطر 1');
+    type('كمية المرتجع، السطر 1', '1');
+    // A third of 30.00 is 10.00: net 8.70, and the tax is the rest, not a third of 3.91 alone.
+    const said = screen.getByRole('status', { name: 'الإجماليات' }).textContent;
+    expect(said).toContain('8.70');
+    expect(said).toContain('1.30');
+    expect(said).toContain('10.00');
+  });
+
+  it('saves a list price as typed, with the tax inside or before it', async () => {
+    replies['GET /v1/sales/price-lists'] = {
+      status: 200,
+      body: [{ id: 'p1', name: 'جملة', isActive: true, itemCount: 1 }],
+    };
+    replies['GET /v1/sales/price-lists/p1/items'] = {
+      status: 200,
+      body: [
+        {
+          itemId: 'i1',
+          sku: 'SKU1',
+          nameAr: 'صنف',
+          salePrice: '8.695652',
+          salePriceGross: '10',
+          unitPrice: '7.826087',
+          unitPriceGross: '9',
+        },
+      ],
+    };
+    replies['GET /v1/inventory/items?limit=200'] = { status: 200, body: [shelf] };
+    replies['PUT /v1/sales/price-lists/p1/items/i1'] = { status: 200, body: {} };
+    mount(<PriceListsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'جملة' }));
+    const row = (await screen.findByRole('button', { name: 'حذف سعر SKU1' })).closest('tr')!;
+    expect(row.textContent).toContain('10.00');
+    expect(row.textContent).toContain('9.00');
+    expect(within(row).getAllByText('شامل الضريبة')).toHaveLength(2);
+    await screen.findByRole('option', { name: 'SKU1 صنف' });
+    type('الصنف', 'i1');
+    const inside = screen.getByLabelText<HTMLInputElement>('السعر شامل الضريبة');
+    expect(inside.checked).toBe(true);
+    type('السعر في القائمة', '9.5');
+    click('حفظ السعر');
+    expect((await sent('PUT', '/v1/sales/price-lists/p1/items/i1')).body).toEqual({
+      unitPriceGross: '9.5',
+    });
+    await screen.findByText('حُفظ السعر.');
+    calls.length = 0;
+    type('الصنف', 'i1');
+    fireEvent.click(inside);
+    type('السعر في القائمة', '8');
+    click('حفظ السعر');
+    expect((await sent('PUT', '/v1/sales/price-lists/p1/items/i1')).body).toEqual({
+      unitPrice: '8',
     });
   });
 });

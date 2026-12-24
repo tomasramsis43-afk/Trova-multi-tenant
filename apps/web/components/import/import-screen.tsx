@@ -25,7 +25,7 @@ import {
   type TableFile,
 } from '../../lib/import/table';
 import { saveXlsx } from '../../lib/import/save';
-import { journeyOf } from '../../lib/journey';
+import { pricesWithTax } from '../../lib/journey';
 import { today } from '../../lib/ledger';
 import { FILE_ERRORS, IMPORT_ERRORS, ROW_ERRORS } from '../../lib/messages/import';
 import { can } from '../../lib/nav';
@@ -75,8 +75,7 @@ export function ImportScreen({ initial }: { initial: string | null }) {
     types.some((t) => t.kind === initial) ? initial! : (types[0]?.kind ?? ''),
   );
   const chosen = types.find((t) => t.kind === kind);
-  const found =
-    chosen && withPriceMeaning(chosen, journeyOf(access.company.sector)?.kind === 'retail');
+  const found = chosen && withPriceMeaning(chosen, pricesWithTax(access.company.sector));
   const type = found && {
     ...found,
     fields: found.fields.filter(

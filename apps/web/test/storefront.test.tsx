@@ -187,6 +187,16 @@ describe('checkout', () => {
     expect(readCart('noor')).toEqual([]);
   });
 
+  it.each([
+    ['inside', 'خصم الكوبون (شامل الضريبة)'],
+    ['mixed', 'خصم الكوبون'],
+    [undefined, 'خصم الكوبون (قبل الضريبة)'],
+  ])('words a %s coupon by the terms of its figure', async (discountTax, words) => {
+    replies[`${BASE}/cart`] = [ok({ ...quote('36'), discount: '10', discountTax })];
+    await fillCheckout();
+    expect(screen.getByText(words).textContent).toBe(words);
+  });
+
   it('sends the same key when retrying after the connection dropped', async () => {
     replies[`${BASE}/orders`] = ['offline', ok({ number: 8, total: '46' })];
     await fillCheckout();

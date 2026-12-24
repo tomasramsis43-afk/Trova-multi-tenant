@@ -280,7 +280,9 @@ function SalesEditor({ value, onChange }: EditorProps) {
                   description: undefined,
                   lotCode: undefined,
                   qty: text(l.qty) || '1',
-                  unitPrice: item?.salePrice == null ? '' : String(item.salePrice),
+                  unitPrice:
+                    item?.salePriceGross ?? (item?.salePrice == null ? '' : String(item.salePrice)),
+                  priceIncludesTax: item?.salePriceGross ? true : undefined,
                   taxCodeId: item?.saleTaxCodeId ?? text(l.taxCodeId),
                 });
               }}
@@ -301,6 +303,7 @@ function SalesEditor({ value, onChange }: EditorProps) {
             />
             <Field
               label={tr('السعر')}
+              hint={l.priceIncludesTax ? tr('شامل الضريبة') : undefined}
               inputMode="decimal"
               value={text(typed.unitPrice)}
               onChange={(e) => setTyped({ unitPrice: latin(e.target.value) })}

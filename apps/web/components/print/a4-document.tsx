@@ -83,6 +83,9 @@ export interface A4Line {
   qty: string;
   unitPrice: string | null;
   discount: string | null;
+  /** As typed with the tax inside; printed under the figures before tax. */
+  grossUnitPrice?: string | null;
+  grossDiscount?: string | null;
   net: string;
   tax: string;
   taxRate: string | null;
@@ -121,7 +124,9 @@ export function A4Document(doc: A4DocumentProps) {
     ? (v: string) => formatAmount(v, currencyDecimals(doc.currency!))
     : base.money;
   const buyerAddress = doc.customer ? addressLine(doc.customer) || doc.customer.address : null;
-  const discounts = doc.lines.some((l) => l.discount && !isZero(l.discount));
+  const discounts = doc.lines.some(
+    (l) => (l.discount && !isZero(l.discount)) || (l.grossDiscount && !isZero(l.grossDiscount)),
+  );
   const prices = doc.lines.some((l) => l.unitPrice !== null);
   return (
     <PrintPortal page="size: A4; margin: 12mm;">
@@ -183,10 +188,20 @@ export function A4Document(doc: A4DocumentProps) {
                       {l.unit ? ` ${l.unit}` : ''}
                       {l.inBase ? <div>{l.inBase}</div> : null}
                     </td>
-                    {prices ? <td className="n">{l.unitPrice ? money(l.unitPrice) : ''}</td> : null}
+                    {prices ? (
+                      <td className="n">
+                        {l.unitPrice ? money(l.unitPrice) : ''}
+                        {l.grossUnitPrice != null ? (
+                          <div>شامل الضريبة {money(l.grossUnitPrice)}</div>
+                        ) : null}
+                      </td>
+                    ) : null}
                     {discounts ? (
                       <td className="n">
                         {l.discount && !isZero(l.discount) ? money(l.discount) : ''}
+                        {l.grossDiscount != null && !isZero(l.grossDiscount) ? (
+                          <div>شامل الضريبة {money(l.grossDiscount)}</div>
+                        ) : null}
                       </td>
                     ) : null}
                     <td className="n">{money(l.net)}</td>

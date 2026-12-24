@@ -458,4 +458,10 @@ export const sales: Dictionary = {
   'تأكيد الإقفال': 'Confirm close',
   'لن يمكن فوترة الكميات المتبقية بعد الإقفال.':
     'The remaining quantities cannot be invoiced after closing.',
+  'السعر شامل الضريبة، السطر {n}': 'Price includes VAT, line {n}',
+  'سعر {name} (شامل الضريبة)': '{name} price (VAT included)',
+  'السعر شامل الضريبة': 'Price includes VAT',
+  'أسعار الملف شاملة الضريبة': 'Prices in the file include VAT',
+  'الكوبون {code}: خصم {amount} شامل الضريبة ·': 'Coupon {code}: {amount} off, VAT included ·',
+  'الكوبون {code}: خصم {amount} ·': 'Coupon {code}: {amount} off ·',
 };
