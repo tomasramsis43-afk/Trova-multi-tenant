@@ -234,7 +234,6 @@ export default function WarehousesPage() {
               hint={tr('اختياري')}
               value={form.nameEn}
               onChange={(e) => setForm({ ...form, nameEn: e.target.value })}
-              required
               maxLength={160}
               dir="ltr"
             />

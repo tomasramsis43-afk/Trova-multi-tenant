@@ -353,7 +353,6 @@ export default function ItemsPage() {
               hint={tr('اختياري')}
               value={form.nameEn}
               onChange={(e) => setForm({ ...form, nameEn: e.target.value })}
-              required
               maxLength={200}
               dir="ltr"
             />

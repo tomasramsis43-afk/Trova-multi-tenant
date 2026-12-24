@@ -1033,20 +1033,20 @@
 /* Lines being typed into, on a phone: one card per line, so the price and the tax are never off
    the screen. */
 @media screen and (max-width: 760px) {
-  .t-tablewrap > .t-table.t-lines {
+  .t-tablewrap > .t-table.t-edit-lines {
     width: 100%;
   }
-  .t-lines thead {
+  .t-edit-lines thead {
     display: none;
   }
-  .t-lines tbody tr {
+  .t-edit-lines tbody tr {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--s2) var(--s3);
     padding: var(--s3) 0;
     border-bottom: 1px solid var(--border-strong);
   }
-  .t-table.t-lines td {
+  .t-table.t-edit-lines td {
     display: block;
     height: auto;
     min-width: 0;
@@ -1054,16 +1054,16 @@
     border: 0;
     background: transparent;
   }
-  .t-table.t-lines td.c-wide {
+  .t-table.t-edit-lines td.c-wide {
     grid-column: 1 / -1;
   }
-  .t-lines td[data-label]::before {
+  .t-edit-lines td[data-label]::before {
     content: attr(data-label);
     display: block;
     font-size: var(--fs-12);
     color: var(--muted);
   }
-  .t-table.t-lines td :is(.t-input, .t-select) {
+  .t-table.t-edit-lines td :is(.t-input, .t-select) {
     width: 100%;
     min-width: 0;
   }

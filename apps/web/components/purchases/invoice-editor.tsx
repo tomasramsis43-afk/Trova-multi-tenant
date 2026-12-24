@@ -35,6 +35,8 @@ interface Line {
   unitPrice: string;
   discount: string;
   taxCodeId: string;
+  /** The tax was filled from the item, not picked: another item brings its own. */
+  autoTax?: boolean;
   lotCode: string;
   expiryDate: string;
   /** Another unit of the item; empty for the base unit. qty and unitPrice are in this unit. */
@@ -567,7 +569,7 @@ export function InvoiceEditor({
           </div>
         ) : null}
         <div className="t-tablewrap">
-          <table className="t-table t-lines">
+          <table className="t-table t-edit-lines">
             <thead>
               <tr>
                 <th style={{ minWidth: 220 }}>{tr('الصنف')}</th>
@@ -599,7 +601,8 @@ export function InvoiceEditor({
                         onChange={(e) => {
                           // The tax the item is sold with, unless one was picked already.
                           const code = items.get(e.target.value)?.saleTaxCodeId;
-                          const known = taxes.some((t) => t.id === code && t.isActive);
+                          // Not on a foreign invoice: the local tax is rarely the one there.
+                          const fill = !foreign && taxes.some((t) => t.id === code && t.isActive);
                           // The unit and a saved price belonged to the item before.
                           update(l.key, {
                             itemId: e.target.value,
@@ -607,7 +610,9 @@ export function InvoiceEditor({
                             factor: '',
                             saved: undefined,
                             ...(l.unit ? { unitPrice: '' } : {}),
-                            ...(!l.taxCodeId && code && known ? { taxCodeId: code } : {}),
+                            ...(!l.taxCodeId || l.autoTax
+                              ? { taxCodeId: fill ? code! : '', autoTax: fill }
+                              : {}),
                           });
                         }}
                       >
@@ -710,7 +715,9 @@ export function InvoiceEditor({
                         className="t-select"
                         aria-label={tr('الضريبة، السطر {n}', { n })}
                         value={l.taxCodeId}
-                        onChange={(e) => update(l.key, { taxCodeId: e.target.value })}
+                        onChange={(e) =>
+                          update(l.key, { taxCodeId: e.target.value, autoTax: false })
+                        }
                       >
                         <option value="">{tr('اختر')}</option>
                         {taxes

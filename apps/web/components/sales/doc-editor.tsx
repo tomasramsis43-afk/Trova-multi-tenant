@@ -733,7 +733,7 @@ export function DocEditor({
           </div>
         ) : null}
         <div className="t-tablewrap">
-          <table className="t-table t-lines">
+          <table className="t-table t-edit-lines">
             <thead>
               <tr>
                 <th style={{ minWidth: 220 }}>{tr('الصنف')}</th>

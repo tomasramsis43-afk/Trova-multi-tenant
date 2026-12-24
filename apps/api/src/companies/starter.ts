@@ -52,10 +52,12 @@ export async function ensureStarter(
     mayAddCustomer = true,
     maySetUpProduction = true,
     maySetUpMaintenance = true,
+    maySetUpPos = true,
   }: {
     mayAddCustomer?: boolean;
     maySetUpProduction?: boolean;
     maySetUpMaintenance?: boolean;
+    maySetUpPos?: boolean;
   } = {},
 ): Promise<StarterResult> {
   await lockSetup(tx, tenantId);
@@ -230,14 +232,15 @@ export async function ensureStarter(
     modules.has('accounting') &&
     !(await tx.posSettings.count({ where: { tenantId } }))
   ) {
-    const cashDifferenceAccountId = (await templateAccount(tx, '5108', 'expense')).id;
+    const account = maySetUpPos ? await templateAccount(tx, '5108', 'expense') : null;
+    const cashDifferenceAccountId = account?.id;
     if (cashDifferenceAccountId) {
       await tx.posSettings.create({
         data: { tenantId, cashDifferenceAccountId },
         select: { tenantId: true },
       });
       created.push('cash_difference');
-    }
+    } else missing.push('cash_difference');
   }
 
   // The accounts production posts to: without them no order can start.
