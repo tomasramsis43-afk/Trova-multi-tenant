@@ -19,7 +19,8 @@ const NOT_FORCED = [...NO_APP_ACCESS, 'depreciation_schedules', 'maint_plans'].s
 
 /** Policies that open a user's own rows across companies, pinned to their exact text. */
 const OWN_ROWS: Record<string, string> = {
-  'memberships.memberships_select_self': 'SELECT (user_id = current_app_user_id())',
+  'memberships.memberships_select_self':
+    'SELECT ((user_id = current_app_user_id()) AND (current_tenant_id() IS NULL))',
   'tenants.tenants_select_member':
     'SELECT (id IN ( SELECT memberships.tenant_id FROM memberships WHERE (memberships.user_id = current_app_user_id())))',
 };

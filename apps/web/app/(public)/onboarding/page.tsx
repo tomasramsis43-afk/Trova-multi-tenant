@@ -7,7 +7,7 @@ import { IndustryPicker } from '../../../components/apps/industry-picker';
 import { AuthCard } from '../../../components/auth-card';
 import { Alert, Field, Loading, SubmitButton } from '../../../components/ui';
 import { api, ApiError } from '../../../lib/api';
-import { appName, industryOf, presetOf, READY } from '../../../lib/apps';
+import { appName, offeredTo, industryOf, presetOf } from '../../../lib/apps';
 import { messageFor } from '../../../lib/errors';
 import { loginPath, type Me } from '../../../lib/session';
 import { tr } from '../../../lib/i18n';
@@ -27,7 +27,7 @@ export default function OnboardingPage() {
   const [crNumber, setCrNumber] = useState('');
   const [step, setStep] = useState<'company' | 'apps'>('company');
   const [sector, setSector] = useState<string | null>(null);
-  const [picked, setPicked] = useState<Set<string>>(() => new Set(READY.map((a) => a.key)));
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,6 +65,11 @@ export default function OnboardingPage() {
 
   async function create(e: FormEvent) {
     e.preventDefault();
+    if (!sector) {
+      setError(tr('اختر نشاط شركتك أولًا.'));
+      window.scrollTo?.(0, 0);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -76,7 +81,7 @@ export default function OnboardingPage() {
           ...(tradeName.trim() ? { tradeName: tradeName.trim() } : {}),
           ...(vatNumber.trim() ? { vatNumber: vatNumber.trim() } : {}),
           ...(crNumber.trim() ? { crNumber: crNumber.trim() } : {}),
-          ...(sector ? { sector } : {}),
+          sector,
           modules: [...picked],
         },
       });
@@ -113,20 +118,27 @@ export default function OnboardingPage() {
               setPicked(presetOf(i));
             }}
           />
-          <div>
-            <h2 style={{ fontSize: 'var(--fs-18)', margin: 0 }}>{tr('الأقسام')}</h2>
-            <p className="t-hint">
-              {sector
-                ? tr('فعّلنا الأقسام المناسبة لنشاطك. عدّلها كما تحب.')
-                : tr('كل الأقسام الجاهزة مفعّلة. اختر نشاطك لنكتفي بما يناسبه.')}
-              {later.length > 0
-                ? ` ${tr('ويناسب نشاطك وسيتاح لاحقًا: {apps}.', {
-                    apps: later.map((k) => tr(appName(k))).join(tr('، ')),
-                  })}`
-                : ''}
-            </p>
-          </div>
-          <AppPicker picked={picked} onChange={setPicked} disabled={busy} />
+          {sector ? (
+            <>
+              <div>
+                <h2 style={{ fontSize: 'var(--fs-18)', margin: 0 }}>{tr('الأقسام')}</h2>
+                <p className="t-hint">
+                  {tr('فعّلنا الأقسام المناسبة لنشاطك. عدّلها كما تحب.')}
+                  {later.length > 0
+                    ? ` ${tr('ويناسب نشاطك وسيتاح لاحقًا: {apps}.', {
+                        apps: later.map((k) => tr(appName(k))).join(tr('، ')),
+                      })}`
+                    : ''}
+                </p>
+              </div>
+              <AppPicker
+                picked={picked}
+                offered={offeredTo(industryOf(sector))}
+                onChange={setPicked}
+                disabled={busy}
+              />
+            </>
+          ) : null}
           <div className="t-row">
             <SubmitButton busy={busy}>{tr('إنشاء الشركة')}</SubmitButton>
             <button

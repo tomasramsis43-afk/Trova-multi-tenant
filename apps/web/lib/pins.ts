@@ -42,12 +42,19 @@ function save(userId: string, ids: string[]): void {
   window.dispatchEvent(new Event(EVENT));
 }
 
-/** The first four sections after home, leaving out settings and approvals. */
+// What sets a line of business apart.
+const OWN: readonly GroupId[] = ['pos', 'restaurant', 'manufacturing', 'projects', 'maintenance'];
+
+/**
+ * Four sections after home, leaving out settings and approvals. A company with one or two
+ * sections of its own line of business gets those first; one with most of them on keeps the
+ * menu's order.
+ */
 function defaults(groups: NavGroup[]): GroupId[] {
-  return groups
-    .filter((g) => !['home', 'settings', 'approvals'].includes(g.id))
-    .slice(0, 4)
-    .map((g) => g.id);
+  const rest = groups.filter((g) => !['home', 'settings', 'approvals'].includes(g.id));
+  const own = rest.filter((g) => OWN.includes(g.id));
+  const ordered = own.length <= 2 ? [...own, ...rest.filter((g) => !own.includes(g))] : rest;
+  return ordered.slice(0, 4).map((g) => g.id);
 }
 
 /** The pinned sections this user can see now, in the order they were pinned. */

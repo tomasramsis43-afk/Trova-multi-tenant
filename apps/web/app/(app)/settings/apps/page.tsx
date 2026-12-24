@@ -6,7 +6,7 @@ import { AppPicker } from '../../../../components/apps/app-picker';
 import { IndustryPicker } from '../../../../components/apps/industry-picker';
 import { Alert, Loading } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
-import { appName, industryOf, presetOf, READY } from '../../../../lib/apps';
+import { appName, industryOf, offeredTo, presetOf, READY } from '../../../../lib/apps';
 import { messageFor } from '../../../../lib/errors';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
@@ -124,9 +124,10 @@ export default function AppsPage() {
                 value={sector}
                 disabled={busy}
                 onPick={(i) => {
-                  // Only adds: a running company never loses an app by naming its business.
+                  // The new business's apps. What the company had and they leave out stays
+                  // listed, and the bar below names it before anything is saved.
                   setSector(i.key);
-                  setPicked(new Set([...current.modules, ...presetOf(i)]));
+                  setPicked(presetOf(i));
                   setSaved(false);
                 }}
               />
@@ -161,6 +162,7 @@ export default function AppsPage() {
         <div className="t-panel-b">
           <AppPicker
             picked={picked}
+            offered={offeredTo(industry, current.modules)}
             disabled={!editable || busy}
             onChange={(next) => {
               setPicked(next);

@@ -95,4 +95,5 @@ export const settings: Dictionary = {
     'A branch role opens the sales documents of that branch only. To add more branches, edit the roles after the invitation is accepted.',
   'دور الفرع يفتح مستندات المبيعات لتلك الفروع فقط.':
     'A branch role opens the sales documents of those branches only.',
+  'أقسام النشاط تضبطها من {link}.': "Your business's apps are set in {link}.",
 };
