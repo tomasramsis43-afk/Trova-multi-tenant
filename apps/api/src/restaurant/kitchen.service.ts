@@ -27,12 +27,12 @@ export class KitchenService {
             readyAt: { gte: new Date(Date.now() - UNDO_MS) },
             order: { status: { not: 'cancelled' } },
           },
-          // Cancelled before it was ready. A line moved into another order is not one.
+          // Cancelled after it reached the kitchen and before it was ready.
           {
             status: 'cancelled',
             readyAt: null,
-            sentAt: { gte: new Date(Date.now() - CANCELLED_MS) },
-            OR: [{ cancelReason: null }, { cancelReason: { not: 'merged' } }],
+            sentAt: { not: null },
+            cancelledAt: { gte: new Date(Date.now() - CANCELLED_MS) },
           },
         ],
       },

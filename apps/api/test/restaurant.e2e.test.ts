@@ -589,7 +589,12 @@ describe('restaurant: floor to kitchen', () => {
       { qty: 1, status: 'cancelled', cancelReason: 'خطأ' },
     ]);
     expect((await c.order(id)).total).toBe('46.00');
-    // The cook still sees the dish taken back, so it is not made.
+    // The cook still sees the dish taken back, so it is not made, however long ago it was sent.
+    await sql(
+      c.o.companyId,
+      "UPDATE restaurant_order_lines SET sent_at = now() - interval '2 hours' WHERE order_id = $1",
+      [id],
+    );
     const [ticket] = await c.kitchen();
     expect(ticket!.lines).toMatchObject([
       { qty: 2, status: 'sent' },
