@@ -20,6 +20,8 @@ import { useSession } from '../../lib/session';
 import { qtyText } from '../sales/common';
 import { canPickProject, type ProjectRef } from '../projects/data';
 import { ProjectSelect } from '../projects/project-select';
+import { canCompany } from '../../lib/nav';
+import { QuickSupplier } from './quick-supplier';
 import { isRate, rateDoubt, toBase } from './fx';
 import { Pending, errorText, grid, isPrice, isQty, money, useLoad } from './common';
 import type { Billable, Invoice, Item, Named, Order, Pack, Supplier, TaxCode } from './types';
@@ -33,6 +35,8 @@ interface Line {
   unitPrice: string;
   discount: string;
   taxCodeId: string;
+  /** The tax was filled from the item, not picked: another item brings its own. */
+  autoTax?: boolean;
   lotCode: string;
   expiryDate: string;
   /** Another unit of the item; empty for the base unit. qty and unitPrice are in this unit. */
@@ -245,6 +249,9 @@ export function InvoiceEditor({
         }))
       : [blank()];
   });
+  const [adding, setAdding] = useState(false);
+  /** Made here, so not in the list loaded with the page. */
+  const [added, setAdded] = useState<Supplier[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -257,6 +264,9 @@ export function InvoiceEditor({
   if (!lookups.data) return <Pending error={lookups.error} retry={lookups.reload} />;
   const { suppliers, warehouses, taxes } = lookups.data;
 
+  // One store: nothing to choose.
+  const active = warehouses.filter((w) => w.isActive);
+  const warehouse = warehouseId || (active.length === 1 ? active[0]!.id : '');
   const update = (key: number, patch: Partial<Line>) =>
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const amounts = lines.map((l) => {
@@ -275,7 +285,7 @@ export function InvoiceEditor({
   const valid =
     !!supplierId &&
     (ordering || !!supplierRef.trim()) &&
-    !!warehouseId &&
+    !!warehouse &&
     !!date &&
     lines.length > 0 &&
     lines.every((l, i) => l.itemId && l.taxCodeId && amounts[i]) &&
@@ -339,7 +349,7 @@ export function InvoiceEditor({
       ...(ordering
         ? { expectedDate: expectedDate || undefined }
         : { supplierRef: supplierRef.trim(), orderId: orderId ?? undefined }),
-      warehouseId,
+      warehouseId: warehouse,
       date,
       // Null turns a saved foreign draft back into one in the company's currency.
       ...(foreign ? { currency: foreign, fxRate } : was ? { currency: null } : {}),
@@ -421,7 +431,7 @@ export function InvoiceEditor({
             onChange={(e) => setSupplierId(e.target.value)}
           >
             <option value="">{tr('اختر المورد')}</option>
-            {suppliers
+            {[...suppliers, ...added]
               .filter((s) => s.isActive || s.id === supplierId)
               .map((s) => (
                 <option key={s.id} value={s.id}>
@@ -429,6 +439,24 @@ export function InvoiceEditor({
                 </option>
               ))}
           </SelectField>
+          {orderId || !canCompany(access, 'purchases.suppliers.manage') ? null : adding ? (
+            <div style={{ gridColumn: '1 / -1' }}>
+              <QuickSupplier
+                onCreated={(s) => {
+                  setAdded((a) => [...a, s]);
+                  setSupplierId(s.id);
+                  setAdding(false);
+                }}
+                onCancel={() => setAdding(false)}
+              />
+            </div>
+          ) : (
+            <div>
+              <button type="button" className="t-btn t-btn-ghost" onClick={() => setAdding(true)}>
+                {tr('مورد جديد')}
+              </button>
+            </div>
+          )}
           {ordering ? null : (
             <Field
               label={tr('رقم فاتورة المورد')}
@@ -439,7 +467,7 @@ export function InvoiceEditor({
           )}
           <SelectField
             label={tr('المستودع')}
-            value={warehouseId}
+            value={warehouse}
             disabled={!!orderId}
             onChange={(e) => setWarehouseId(e.target.value)}
           >
@@ -541,7 +569,7 @@ export function InvoiceEditor({
           </div>
         ) : null}
         <div className="t-tablewrap">
-          <table className="t-table">
+          <table className="t-table t-edit-lines">
             <thead>
               <tr>
                 <th style={{ minWidth: 220 }}>{tr('الصنف')}</th>
@@ -564,13 +592,17 @@ export function InvoiceEditor({
                 const chosen = unitKey(l.unit, l.factor);
                 return (
                   <tr key={l.key}>
-                    <td>
+                    <td className="c-wide">
                       <select
                         className="t-select"
                         aria-label={tr('الصنف، السطر {n}', { n })}
                         value={l.itemId}
                         disabled={!!l.orderLineId}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          // The tax the item is sold with, unless one was picked already.
+                          const code = items.get(e.target.value)?.saleTaxCodeId;
+                          // Not on a foreign invoice: the local tax is rarely the one there.
+                          const fill = !foreign && taxes.some((t) => t.id === code && t.isActive);
                           // The unit and a saved price belonged to the item before.
                           update(l.key, {
                             itemId: e.target.value,
@@ -578,8 +610,11 @@ export function InvoiceEditor({
                             factor: '',
                             saved: undefined,
                             ...(l.unit ? { unitPrice: '' } : {}),
-                          })
-                        }
+                            ...(!l.taxCodeId || l.autoTax
+                              ? { taxCodeId: fill ? code! : '', autoTax: fill }
+                              : {}),
+                          });
+                        }}
                       >
                         <option value="">{tr('اختر صنفًا')}</option>
                         {l.itemId && !items.has(l.itemId) ? (
@@ -634,7 +669,7 @@ export function InvoiceEditor({
                         ['discount', tr('الخصم')],
                       ] as const
                     ).map(([field, text]) => (
-                      <td key={field}>
+                      <td key={field} data-label={text}>
                         <div className={field === 'qty' ? 't-row' : undefined}>
                           <input
                             className="t-input t-num"
@@ -675,12 +710,14 @@ export function InvoiceEditor({
                         </div>
                       </td>
                     ))}
-                    <td>
+                    <td data-label={tr('الضريبة')}>
                       <select
                         className="t-select"
                         aria-label={tr('الضريبة، السطر {n}', { n })}
                         value={l.taxCodeId}
-                        onChange={(e) => update(l.key, { taxCodeId: e.target.value })}
+                        onChange={(e) =>
+                          update(l.key, { taxCodeId: e.target.value, autoTax: false })
+                        }
                       >
                         <option value="">{tr('اختر')}</option>
                         {taxes
@@ -692,7 +729,9 @@ export function InvoiceEditor({
                           ))}
                       </select>
                     </td>
-                    <td className="n t-num">{amount ? money(amount.net, currency) : ''}</td>
+                    <td className="n t-num" data-label={tr('الصافي')}>
+                      {amount ? money(amount.net, currency) : ''}
+                    </td>
                     <td>
                       {lines.length > 1 ? (
                         <button

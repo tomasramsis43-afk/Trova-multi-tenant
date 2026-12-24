@@ -103,7 +103,8 @@ export default function ItemsPage() {
     const values = {
       barcode: form.barcode.trim() || null,
       nameAr: form.nameAr.trim(),
-      nameEn: form.nameEn.trim(),
+      // Left empty, the Arabic name stands for both.
+      nameEn: form.nameEn.trim() || form.nameAr.trim(),
       reorderLevel: reorder || null,
       salePrice: price || null,
       saleTaxCodeId: form.saleTaxCodeId || null,
@@ -245,7 +246,7 @@ export default function ItemsPage() {
                     </td>
                     <td>
                       {i.nameAr}
-                      <span className="t-sub">{i.nameEn}</span>
+                      {i.nameEn !== i.nameAr ? <span className="t-sub">{i.nameEn}</span> : null}
                     </td>
                     <td>{i.baseUnit}</td>
                     <td className="n t-num">
@@ -349,9 +350,9 @@ export default function ItemsPage() {
             />
             <Field
               label={tr('الاسم بالإنجليزية')}
+              hint={tr('اختياري')}
               value={form.nameEn}
               onChange={(e) => setForm({ ...form, nameEn: e.target.value })}
-              required
               maxLength={200}
               dir="ltr"
             />

@@ -657,7 +657,8 @@ function VatView({ data }: { data: VatReturn }) {
               <td colSpan={3}>
                 {Number(data.due) < 0 ? tr('رصيد ضريبي لصالحك') : tr('صافي الضريبة المستحقة')}
               </td>
-              <td className="n t-num">{formatAmount(data.due)}</td>
+              {/* The label already says which way it goes. */}
+              <td className="n t-num">{formatAmount(String(data.due).replace(/^-/, ''))}</td>
             </tr>
           </tfoot>
         </table>

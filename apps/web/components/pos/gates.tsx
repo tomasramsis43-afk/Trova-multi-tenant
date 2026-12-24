@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
+import { ApiError } from '../../lib/api';
 import { messageFor } from '../../lib/errors';
 import { hashPin, verifyPin, type PinRecord } from '../../lib/pos/pin';
 import { parseAmount } from '../../lib/pos/amount';
@@ -188,7 +189,15 @@ export function RegisterDevice({
           customerId: (l.customers.find((c) => c.code === 'CASH') ?? l.customers[0])?.id ?? '',
         }));
       },
-      (err) => setError(messageFor(err)),
+      (err) =>
+        setError(
+          // A cashier on a new device: say who can do this step, not only that they cannot.
+          err instanceof ApiError && err.code === 'PERMISSION_DENIED'
+            ? tr(
+                'هذا الجهاز لم يُسجل بعد. يدخل المدير بحسابه عليه ويفتح الكاشير ويسجله مرة واحدة، ثم تدخل أنت.',
+              )
+            : messageFor(err),
+        ),
     );
   }, [call]);
 
@@ -245,7 +254,14 @@ export function RegisterDevice({
           <SubmitButton busy={busy}>{tr('تسجيل الجهاز')}</SubmitButton>
         </form>
       ) : (
-        <p className={error ? 't-error' : 't-hint'}>{error || tr('جارٍ تحميل البيانات')}</p>
+        <>
+          <p className={error ? 't-error' : 't-hint'}>{error || tr('جارٍ تحميل البيانات')}</p>
+          {error ? (
+            <a className="t-btn t-btn-secondary" href="/">
+              {tr('العودة للبرنامج')}
+            </a>
+          ) : null}
+        </>
       )}
     </Card>
   );

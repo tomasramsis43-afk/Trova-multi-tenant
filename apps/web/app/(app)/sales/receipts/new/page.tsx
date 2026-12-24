@@ -100,18 +100,18 @@ function Editor() {
     const { branches, accounts, withholdingRates = [] } = await receiptOptions();
     const active = branches.filter((b) => b.isActive);
     if (active.length === 1) setBranchId(active[0]!.id);
-    return {
-      branches: active,
-      withholdingRates,
-      accounts: accounts.filter(
-        (a) =>
-          a.type === 'asset' &&
-          a.isActive &&
-          a.isPostable &&
-          !a.controlKind &&
-          (!a.currency || a.currency === currency),
-      ),
-    };
+    const usable = accounts.filter(
+      (a) =>
+        a.type === 'asset' &&
+        a.isActive &&
+        a.isPostable &&
+        !a.controlKind &&
+        (!a.currency || a.currency === currency),
+    );
+    // Money at the counter goes to the cash box unless another account is picked.
+    const box = usable.find((a) => a.code === '1101');
+    if (box) setAccountId((id) => id || box.id);
+    return { branches: active, withholdingRates, accounts: usable };
   }, 'refs');
   const open = useLoad(async () => {
     if (!customerId) return null;

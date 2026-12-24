@@ -295,4 +295,7 @@ export const purchases: Dictionary = {
   'payment::عكس السند': 'Reverse payment',
   'في فرع آخر': 'of another branch',
   'طباعة طلب عرض سعر': 'Print request for quotation',
+  'اسم المورد': 'Supplier name',
+  'جوال المورد (اختياري)': 'Supplier mobile (optional)',
+  'أضف المورد': 'Add supplier',
 };

@@ -1,7 +1,8 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
-import { api } from '../../lib/api';
+import { api, ApiError } from '../../lib/api';
 import { messageFor } from '../../lib/errors';
 import { nameOf, tr } from '../../lib/i18n';
 import { temporaryPassword } from '../../lib/passwords';
@@ -64,6 +65,7 @@ export function NewStaffDialog({
   const [branchId, setBranchId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsTwoSteps, setNeedsTwoSteps] = useState(false);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -82,6 +84,7 @@ export function NewStaffDialog({
       });
       onDone({ code: r.code, username: r.username, password });
     } catch (err) {
+      setNeedsTwoSteps(err instanceof ApiError && err.code === 'MFA_SETUP_REQUIRED');
       setError(messageFor(err));
       setBusy(false);
     }
@@ -108,7 +111,13 @@ export function NewStaffDialog({
       }
     >
       <form id="staff-form" onSubmit={submit} style={{ display: 'grid', gap: 12 }}>
-        {error ? <Alert tone="bad" title={error} /> : null}
+        {error ? (
+          <Alert tone="bad" title={error}>
+            {needsTwoSteps ? (
+              <Link href="/account/security">{tr('فعّل التحقق بخطوتين')}</Link>
+            ) : null}
+          </Alert>
+        ) : null}
         {code ? null : (
           <>
             <Field

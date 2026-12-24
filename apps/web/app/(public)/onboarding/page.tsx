@@ -34,7 +34,19 @@ export default function OnboardingPage() {
 
   useEffect(() => {
     api<Me>('/v1/me')
-      .then(setMe)
+      .then(async (m) => {
+        // Just signed in, with one company: there is nothing to choose.
+        const [only, more] = m.companies;
+        if (!m.activeCompanyId && only && !more) {
+          try {
+            await api('/v1/session/company', { method: 'POST', body: { companyId: only.id } });
+            return router.replace('/');
+          } catch {
+            /* the list below shows why when it is picked */
+          }
+        }
+        setMe(m);
+      })
       .catch((err: unknown) => {
         if (err instanceof ApiError && err.code === 'MFA_REQUIRED') {
           router.replace('/login/mfa?next=/onboarding');

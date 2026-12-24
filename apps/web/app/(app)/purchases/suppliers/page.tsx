@@ -75,7 +75,6 @@ export default function SuppliersPage() {
     !!form &&
     /^[0-9A-Za-z._-]{1,40}$/.test(form.code.trim()) &&
     !!form.nameAr.trim() &&
-    !!form.nameEn.trim() &&
     /^\d{1,3}$/.test(form.terms) &&
     terms <= 365 &&
     (!form.email.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()));
@@ -86,7 +85,8 @@ export default function SuppliersPage() {
     setFailed(null);
     const fields = {
       nameAr: form.nameAr.trim(),
-      nameEn: form.nameEn.trim(),
+      // Left empty, the Arabic name stands for both.
+      nameEn: form.nameEn.trim() || form.nameAr.trim(),
       vatNumber: form.vatNumber.trim() || null,
       email: form.email.trim() || null,
       phone: form.phone.trim() || null,
@@ -264,6 +264,7 @@ export default function SuppliersPage() {
             />
             <Field
               label={tr('الاسم بالإنجليزية')}
+              hint={tr('اختياري')}
               dir="ltr"
               value={form.nameEn}
               maxLength={200}

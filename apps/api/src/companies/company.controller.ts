@@ -228,11 +228,9 @@ export class CompanyController {
     const mayAddCustomer = AuthzService.allows(req.grants!, 'sales.customers.manage');
     const maySetUpProduction = AuthzService.allows(req.grants!, 'manufacturing.settings.manage');
     const maySetUpMaintenance = AuthzService.allows(req.grants!, 'maintenance.settings.manage');
-    return this.prisma.forContext(
-      ctx,
-      (tx) => ensureStarter(tx, ctx, { mayAddCustomer, maySetUpProduction, maySetUpMaintenance }),
-      STARTER_TX,
-    );
+    const maySetUpPos = AuthzService.allows(req.grants!, 'pos.devices.manage');
+    const may = { mayAddCustomer, maySetUpProduction, maySetUpMaintenance, maySetUpPos };
+    return this.prisma.forContext(ctx, (tx) => ensureStarter(tx, ctx, may), STARTER_TX);
   }
 
   // ---------- branches ----------

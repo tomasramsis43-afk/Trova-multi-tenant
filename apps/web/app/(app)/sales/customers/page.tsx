@@ -126,8 +126,7 @@ export default function CustomersPage() {
   const limitOk = !form.creditLimit || MONEY.test(form.creditLimit);
   const countryOk = /^([A-Za-z]{2})?$/.test(form.countryCode.trim());
   const idOk = !form.idScheme || /^[0-9A-Za-z]{1,40}$/.test(form.idNumber.trim());
-  const valid =
-    codeOk && termsOk && limitOk && countryOk && idOk && form.nameAr.trim() && form.nameEn.trim();
+  const valid = codeOk && termsOk && limitOk && countryOk && idOk && form.nameAr.trim();
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -135,7 +134,8 @@ export default function CustomersPage() {
     const text = (v: string) => v.trim() || null;
     const fields = {
       nameAr: form.nameAr.trim(),
-      nameEn: form.nameEn.trim(),
+      // Left empty, the Arabic name stands for both.
+      nameEn: form.nameEn.trim() || form.nameAr.trim(),
       vatNumber: text(form.vatNumber),
       email: text(form.email),
       phone: text(form.phone),
@@ -312,7 +312,11 @@ export default function CustomersPage() {
                 })
               : null}
             {input('nameAr', tr('الاسم بالعربية'), { maxLength: 200 })}
-            {input('nameEn', tr('الاسم بالإنجليزية'), { maxLength: 200, dir: 'ltr' })}
+            {input('nameEn', tr('الاسم بالإنجليزية'), {
+              maxLength: 200,
+              dir: 'ltr',
+              hint: tr('اختياري'),
+            })}
             {input('vatNumber', tr('الرقم الضريبي'), { maxLength: 40, dir: 'ltr' })}
             {input('email', tr('البريد الإلكتروني'), { type: 'email', dir: 'ltr' })}
             {input('phone', tr('الجوال'), { maxLength: 40, dir: 'ltr' })}

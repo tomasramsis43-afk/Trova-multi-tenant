@@ -89,7 +89,7 @@ function NewVoucher({
     if (expenses.length === 1) return expenses[0]!.id;
     return (project && expenses.find((a) => a.code === '5101')?.id) || '';
   });
-  const [cashAccountId, setCash] = useState(() => (easy ? (money1101?.id ?? '') : ''));
+  const [cashAccountId, setCash] = useState(() => money1101?.id ?? '');
   const [projectId, setProject] = useState(project);
   const [total, setTotal] = useState('');
   const [taxCodeId, setTax] = useState('');
