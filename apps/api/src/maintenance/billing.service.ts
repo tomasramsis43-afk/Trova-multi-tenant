@@ -49,25 +49,34 @@ export class MaintBillingService {
         equipment: { select: { name: true } },
       },
       orderBy: [{ finishedOn: 'desc' }, { id: 'desc' }],
-      take: 500,
     });
     const ids = orders.flatMap((o) => o.invoiceId ?? []);
+    const live = await liveInvoices(tx, ids);
+    // The invoice of an order, and the debit notes that add to it.
     const invoices = await tx.salesInvoice.findMany({
-      where: { id: { in: ids }, status: 'posted' },
-      select: { id: true, netTotal: true },
+      where: {
+        status: 'posted',
+        OR: [{ id: { in: [...live] } }, { correctsInvoiceId: { in: [...live] } }],
+      },
+      select: { id: true, netTotal: true, correctsInvoiceId: true },
     });
     const notes = await tx.salesCreditNote.findMany({
-      where: { invoiceId: { in: ids }, status: 'posted' },
+      where: { invoiceId: { in: invoices.map((i) => i.id) }, status: 'posted' },
       select: { invoiceId: true, netTotal: true },
     });
-    const net = new Map(
-      invoices.map((i) => [
-        i.id,
-        notes
-          .filter((n) => n.invoiceId === i.id)
-          .reduce((sum, n) => sub(sum, n.netTotal.toFixed()), i.netTotal.toFixed()),
-      ]),
-    );
+    const credited = new Map<string, string>();
+    for (const n of notes) {
+      credited.set(n.invoiceId, add(credited.get(n.invoiceId) ?? '0', n.netTotal.toFixed()));
+    }
+    const posted = new Set(invoices.map((i) => i.id));
+    const net = new Map<string, string>();
+    for (const i of invoices) {
+      const own = i.correctsInvoiceId ?? i.id;
+      // A debit note counts only beside its posted invoice.
+      if (!posted.has(own)) continue;
+      const left = sub(i.netTotal.toFixed(), credited.get(i.id) ?? '0');
+      net.set(own, add(net.get(own) ?? '0', left));
+    }
     const rows = orders.map((o) => {
       const revenue = o.invoiceId ? (net.get(o.invoiceId) ?? null) : null;
       const cost = orderCosts(o).total;
@@ -84,7 +93,8 @@ export class MaintBillingService {
     const revenue = add('0', ...billed.map((r) => r.revenue!));
     const cost = add('0', ...billed.map((r) => r.cost));
     return {
-      rows,
+      // The totals are of every order; the list shows the latest.
+      rows: rows.slice(0, 20),
       totals: { revenue, cost, profit: sub(revenue, cost) },
       notBilled: rows.length - billed.length,
     };

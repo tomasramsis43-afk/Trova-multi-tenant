@@ -220,8 +220,6 @@ export class OrdersService {
     const done = await tx.maintOrder.findMany({
       where: { status: 'done', customerId: { not: null } },
       select: { id: true, invoiceId: true },
-      orderBy: [{ finishedOn: 'asc' }, { id: 'asc' }],
-      take: 500,
     });
     const live = await liveInvoices(
       tx,

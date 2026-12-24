@@ -124,6 +124,8 @@ async function retailTasks(access: Access): Promise<Task[]> {
   return out;
 }
 
+const HANDOVER_DAYS = 30;
+
 /** A repair shop's day: devices to hand over and charge, then the work still open. */
 async function serviceTasks(access: Access): Promise<Task[]> {
   if (
@@ -148,8 +150,15 @@ async function serviceTasks(access: Access): Promise<Task[]> {
     href: `/maintenance/orders/${o.id}`,
     action,
   });
+  // An old order, or one with nothing to charge, stops being asked about.
+  const recent = finished.filter(
+    (o) => o.finishedOn && daysBetween(o.finishedOn, today()) <= HANDOVER_DAYS,
+  );
   return [
-    ...finished.map((o) => task(o, tr('جاهز للتسليم'), tr('سلّمه وحاسب'))),
+    ...recent.map((o) => ({
+      ...task(o, tr('جاهز للتسليم'), tr('سلّمه وحاسب')),
+      key: `ready-${o.id}`,
+    })),
     ...open.map((o) =>
       o.status === 'in_progress'
         ? task(o, o.overdue ? tr('متأخر') : tr('تحت الإصلاح'), tr('أنهِه'))
@@ -208,6 +217,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
     decisions: Decision[];
     work: Task[];
     tables: Task[];
+    ready: Task[];
   } | null>(null);
   const [reminding, setReminding] = useState<Reminder | null>(null);
 
@@ -227,7 +237,8 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
           projects,
           decisions: d.items,
           tables,
-          work: [...repairs, ...shop, ...factory],
+          ready: repairs.filter((r) => r.key.startsWith('ready-')),
+          work: [...repairs.filter((r) => !r.key.startsWith('ready-')), ...shop, ...factory],
         }),
     );
     return () => {
@@ -295,7 +306,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
   const others: Task[] = (found?.decisions ?? []).map((d) => ({ ...d }));
   // Tables are their own kind, so a busy room does not hide the rest.
   const rows = pickInTurn(
-    [late, found?.tables ?? [], found?.work ?? [], owing, claims, others],
+    [late, found?.tables ?? [], found?.ready ?? [], found?.work ?? [], owing, claims, others],
     ROWS,
   );
 

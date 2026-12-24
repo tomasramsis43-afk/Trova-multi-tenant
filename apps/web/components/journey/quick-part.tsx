@@ -22,8 +22,8 @@ export function QuickPart({ registered, onClose }: { registered: boolean; onClos
   const [added, setAdded] = useState(0);
   const [waiting, setWaiting] = useState(false);
   const { busy, error, run } = useAction();
-  // A retry after a lost answer finishes the same part instead of adding it twice.
-  const item = useRef<{ name: string; id: string } | null>(null);
+  // A retry after the balance failed finishes the part already made instead of adding another.
+  const item = useRef<{ name: string; price: string; id: string } | null>(null);
   const draft = useRef<string | null>(null);
   const value = parseAmount(price);
   const valid = Boolean(name.trim()) && value !== null && qtyOk(qty) && costOk(cost);
@@ -35,8 +35,14 @@ export function QuickPart({ registered, onClose }: { registered: boolean; onClos
         const tax = saleTax(await api<TaxCode[]>('/v1/sales/tax-codes'), registered);
         if (!tax) throw new ApiError(400, 'TAX_CODE_NOT_FOUND', {});
         const id = await createItem(name.trim(), value, '', tax, 'P');
-        item.current = { name: name.trim(), id };
+        item.current = { name: name.trim(), price: value, id };
         draft.current = null;
+      } else if (item.current.price !== value) {
+        await api(`/v1/inventory/items/${item.current.id}`, {
+          method: 'PATCH',
+          body: { salePrice: value },
+        });
+        item.current.price = value;
       }
       const done = await bookOpening([{ itemId: item.current.id, qty, unitCost: cost }], draft);
       if (done === 'pending') setWaiting(true);

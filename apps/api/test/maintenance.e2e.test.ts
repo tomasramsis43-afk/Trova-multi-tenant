@@ -963,6 +963,16 @@ describe("customers' equipment", () => {
     expect(Number(report.totals.profit)).toBe(75);
     const row = report.rows.find((r: { id: string }) => r.id === billed);
     expect(Number(row.profit)).toBe(75);
+    // A debit note adds to what the order earned.
+    const note = await send(c.s, 'post', '/v1/sales/invoices', {
+      customerId: customer,
+      warehouseId: books.warehouse,
+      date: TODAY,
+      lines: [{ itemId: work, taxCodeId: tax, qty: '1', unitPrice: '20' }],
+      correction: { invoiceId: made.body.id, reason: 'فرق سعر' },
+    }).expect(201);
+    await send(c.s, 'post', `/v1/sales/invoices/${note.body.id}/post`).expect(200);
+    expect(Number((await profit()).totals.profit)).toBe(95);
     // Costs are not for whoever may not see them.
     const clerk = await member(c.o, `clerk${billed.slice(-6)}@maint.example.com`, [
       'maintenance.orders.view',

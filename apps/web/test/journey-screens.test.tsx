@@ -1082,6 +1082,7 @@ describe('a repair shop', () => {
       title: `عطل ${id}`,
       equipment: { id: 'e', code: 'EQ-0001', name: 'ثلاجة' },
       overdue: false,
+      finishedOn: status === 'done' ? new Date().toISOString().slice(0, 10) : null,
     });
     const base = replies['GET /v1/maintenance/orders']!;
     const inner = globalThis.fetch;

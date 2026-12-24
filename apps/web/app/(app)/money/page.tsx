@@ -380,7 +380,7 @@ function JobProfit() {
         <Empty title={tr('لا توجد أوامر منتهية في هذه الفترة')} icon="info" />
       ) : (
         <ul className="t-cards">
-          {report.rows.slice(0, 20).map((r) => (
+          {report.rows.map((r) => (
             <li key={r.id}>
               <span className="t-row">
                 <Link href={`/maintenance/orders/${r.id}`}>
@@ -547,6 +547,8 @@ export default function MoneyPage() {
         access.modules.includes('maintenance') &&
         access.modules.includes('sales') &&
         canCompany(access, 'maintenance.costs.view') &&
+        (canCompany(access, 'maintenance.orders.view') ||
+          canCompany(access, 'maintenance.orders.manage')) &&
         canCompany(access, 'sales.invoices.view') ? (
           <JobProfit />
         ) : null
