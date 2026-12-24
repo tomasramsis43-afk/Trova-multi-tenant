@@ -12,6 +12,7 @@ import { MaintOrdersController } from './orders.controller.js';
 import { OrdersService } from './orders.service.js';
 import { PartsService } from './parts.service.js';
 import { PlansService } from './plans.service.js';
+import { ReceiveService } from './receive.service.js';
 import { MaintenanceScheduler } from './scheduler.js';
 import { MaintSettingsController } from './settings.controller.js';
 import { MaintSettingsService } from './settings.service.js';
@@ -24,6 +25,7 @@ import { MaintSettingsService } from './settings.service.js';
     PlansService,
     OrdersService,
     PartsService,
+    ReceiveService,
     MaintBillingService,
     MaintSettingsService,
     MaintenanceScheduler,

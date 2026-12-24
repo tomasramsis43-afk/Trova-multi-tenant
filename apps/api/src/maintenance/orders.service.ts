@@ -27,6 +27,8 @@ export interface Viewer {
 }
 
 export interface ReportInput {
+  /** Set when the caller must be able to find the order it asked for again. */
+  id?: string;
   equipmentId: string;
   title: string;
   description?: string | null;
@@ -355,6 +357,7 @@ export class OrdersService {
     const downFrom = input.downFrom ? this.moment(input.downFrom) : null;
     const order = await tx.maintOrder.create({
       data: {
+        id: input.id,
         tenantId: ctx.tenantId,
         number,
         kind: 'corrective',

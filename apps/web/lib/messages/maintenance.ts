@@ -6,6 +6,7 @@ export const MAINTENANCE_ERRORS: Record<string, string> = {
   PART_PRICE_MISSING: 'حدد سعرًا لكل قطعة غيار.',
   NOTHING_TO_BILL: 'لا يوجد ما يُفوتر: أضف أجورًا أو قطع غيار.',
   RETURN_EXCEEDS_ISSUE: 'الكمية المرتجعة أكبر من المصروف المتبقي.',
+  REQUEST_ID_REUSED: 'سُجّل هذا الجهاز من قبل ببيانات مختلفة. افتح «الأوامر» وعدّل أمره من هناك.',
   CUSTOMER_NOT_FOUND: 'العميل غير موجود أو موقوف.',
   EQUIPMENT_NOT_FOUND: 'المعدة غير موجودة أو حُذفت.',
   EQUIPMENT_CODE_TAKEN: 'رمز المعدة مستخدم من قبل.',

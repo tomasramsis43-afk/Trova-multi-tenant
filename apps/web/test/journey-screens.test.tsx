@@ -1052,24 +1052,36 @@ describe('a repair shop', () => {
     ).toEqual(['/', '/maintenance', '/maintenance/equipment', '/inventory/items', '/money']);
   });
 
-  it('takes a device in: the record of it, then the order', async () => {
-    replies['POST /v1/maintenance/equipment'] = ok({ id: 'e1' }, 201);
-    replies['POST /v1/maintenance/orders'] = ok({ id: 'o1' }, 201);
+  it('takes a device in, and a try after a lost answer repeats the same request', async () => {
+    replies['POST /v1/maintenance/receive'] = ok({ id: 'o1' }, 201);
+    const inner = globalThis.fetch;
+    const tries: unknown[] = [];
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+      if (url.includes('/v1/maintenance/receive')) {
+        tries.push(JSON.parse(String(init.body)));
+        // The first answer never arrives.
+        if (tries.length === 1) return Promise.reject(new TypeError('Failed to fetch'));
+      }
+      return inner(url, init);
+    });
     mount(<HomePage />);
     fireEvent.click(await screen.findByRole('button', { name: 'استلم جهاز' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(await within(dialog).findByLabelText('العميل'), { target: { value: 'c1' } });
     fireEvent.change(within(dialog).getByLabelText('الجهاز'), { target: { value: 'غسالة' } });
     fireEvent.change(within(dialog).getByLabelText('العطل'), { target: { value: 'لا تعصر' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'استلمته' }));
+    const press = () => fireEvent.click(within(dialog).getByRole('button', { name: 'استلمته' }));
+    press();
+    await within(dialog).findByRole('alert');
+    press();
     await waitFor(() => expect(nav.router.push).toHaveBeenCalledWith('/maintenance/orders/o1'));
-    expect(sent('POST', '/v1/maintenance/equipment')[0]!.body).toEqual({
-      name: 'غسالة',
-      branchId: 'b1',
+    expect(tries).toHaveLength(2);
+    expect(tries[1]).toEqual(tries[0]);
+    expect(tries[0]).toEqual({
+      requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
       customerId: 'c1',
-    });
-    expect(sent('POST', '/v1/maintenance/orders')[0]!.body).toEqual({
-      equipmentId: 'e1',
+      branchId: 'b1',
+      name: 'غسالة',
       title: 'لا تعصر',
       urgent: false,
     });
