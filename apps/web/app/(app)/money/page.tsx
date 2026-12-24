@@ -1,6 +1,6 @@
 'use client';
 
-import { compare, sub } from '@trova/money';
+import { compare, mul, round, sub } from '@trova/money';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Messages, Segments, useLoad, useMoney } from '../../../components/sales/common';
@@ -213,6 +213,102 @@ function ItemProfit({ factory = false }: { factory?: boolean }) {
   );
 }
 
+/**
+ * «كل صنف بيكسب كام»: what a dish sold for less what its recipe takes. The stock a sale takes is
+ * booked on the ingredients, not on the dish, so the dish's cost is worked out from the recipe at
+ * today's prices.
+ */
+function DishProfit() {
+  const { money, currency } = useMoney();
+  const { access } = useSession();
+  const costs =
+    canCompany(access, 'manufacturing.recipes.view') &&
+    canCompany(access, 'manufacturing.costs.view');
+  const from = `${today().slice(0, 8)}01`;
+  const found = useLoad(async () => {
+    const [trade, recipes] = await Promise.all([
+      api<{ rows: TradeRow[]; total: TradeRow }>(
+        `/v1/accounting/reports/trade?side=sales&by=item&from=${from}&to=${today()}`,
+      ),
+      costs
+        ? api<RecipeRow[]>('/v1/manufacturing/recipes').catch(() => [] as RecipeRow[])
+        : Promise.resolve([] as RecipeRow[]),
+    ]);
+    return {
+      trade,
+      unit: new Map(recipes.filter((r) => r.isActive).map((r) => [r.item.id, r.unitCost])),
+    };
+  }, `${from}:${costs}`);
+  const data = found.data;
+  // Sold dishes only: the ingredients they took out have no sales of their own.
+  const rows = (data?.trade.rows ?? [])
+    .filter((r) => compare(r.net, '0') > 0)
+    .map((r) => {
+      // Kept in stock (a bottle of water): the sale booked its real cost on it.
+      if (r.isStocked) return r;
+      const each = data!.unit.get(r.id);
+      const cost = each != null && r.qty !== null ? round(mul(r.qty, each), 2) : null;
+      return { ...r, cost, profit: cost === null ? null : sub(r.net, cost) };
+    })
+    .sort((a, b) => compare(b.profit ?? b.net, a.profit ?? a.net))
+    .slice(0, 10);
+  const widest = Math.max(1, ...rows.map((r) => Number(r.net)));
+  return (
+    <section className="t-panel" aria-labelledby="h-earns">
+      <div className="t-panel-b t-stack">
+        <h2 id="h-earns">{tr('كل صنف بيكسب كام')}</h2>
+        <p className="t-muted">{tr('هذا الشهر، والتكلفة محسوبة من المقادير بأسعار اليوم')}</p>
+        <Messages error={found.error} />
+        {data && rows.length ? (
+          <p>
+            <b className="t-num">{outcome(data.trade.total.profit ?? '0', money)}</b>{' '}
+            {currencyLabel(currency)} {tr('من كل المبيعات')}
+          </p>
+        ) : null}
+        {rows.some((r) => r.cost === null) ? (
+          <p className="t-hint">
+            {tr('الأصناف بلا مقادير أو بلا سعر شراء لخاماتها لا يظهر مكسبها.')}
+          </p>
+        ) : null}
+      </div>
+      {!data ? (
+        found.error ? null : (
+          <Loading />
+        )
+      ) : rows.length === 0 ? (
+        <Empty title={tr('لا توجد مبيعات هذا الشهر')} icon="info" />
+      ) : (
+        <ul className="t-cards">
+          {rows.map((r) => (
+            <li key={r.id}>
+              <span className="t-row">
+                <span>{r.name}</span>
+                <b className="t-num">
+                  {r.profit === null ? tr('بلا تكلفة') : outcome(r.profit, money)}
+                </b>
+              </span>
+              <small className="t-muted">
+                {r.cost === null
+                  ? tr('دخل {revenue}', { revenue: money(r.net) })
+                  : tr('دخل {revenue}، وصُرف {cost}', {
+                      revenue: money(r.net),
+                      cost: money(r.cost),
+                    })}
+              </small>
+              <div
+                className={`t-profit-bar${r.profit !== null && compare(r.profit, '0') < 0 ? ' is-loss' : ''}`}
+                aria-hidden="true"
+              >
+                <i style={{ width: `${Math.max(0, (Number(r.net) / widest) * 100)}%` }} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 /** «تكلفة القطعة»: what each recipe costs today, before anything is sold. */
 function UnitCosts() {
   const { money, currency } = useMoney();
@@ -340,6 +436,8 @@ export default function MoneyPage() {
             <UnitCosts />
           ) : null}
         </>
+      ) : journeyOf(access.company.sector)?.kind === 'restaurant' ? (
+        <>{reports ? <DishProfit /> : null}</>
       ) : journeyOf(access.company.sector)?.kind === 'retail' ? (
         reports ? (
           <ItemProfit />

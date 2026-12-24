@@ -14,11 +14,19 @@ export interface JourneyTab {
 }
 
 export type SetupStepId =
-  'company' | 'customer' | 'project' | 'items' | 'till' | 'recipe' | 'materials';
+  | 'company'
+  | 'customer'
+  | 'project'
+  | 'items'
+  | 'till'
+  | 'recipe'
+  | 'materials'
+  | 'menu'
+  | 'tables';
 
 export interface SectorJourney {
   /** What the business is about: decides the job, the tasks of the day and the profit screen. */
-  kind: 'projects' | 'retail' | 'factory';
+  kind: 'projects' | 'retail' | 'factory' | 'restaurant';
   tabs: readonly JourneyTab[];
   steps: readonly SetupStepId[];
 }
@@ -78,6 +86,19 @@ const FACTORY: SectorJourney = {
   steps: ['company', 'recipe', 'materials'],
 };
 
+/** Restaurants and cafés: a menu and tables, orders to the kitchen, and the bill at the till. */
+const RESTAURANT: SectorJourney = {
+  kind: 'restaurant',
+  tabs: [
+    { screen: 'home', title: 'اليوم', href: '/', icon: 'home' },
+    { screen: 'restaurant', title: 'الطاولات', href: '/restaurant', icon: 'board' },
+    { screen: 'kitchen', title: 'المطبخ', href: '/kitchen', icon: 'meal' },
+    { screen: 'restaurant-menu', title: 'المنيو', href: '/restaurant/menu', icon: 'inventory' },
+    { screen: 'money', title: 'الفلوس', href: '/money', icon: 'wallet' },
+  ],
+  steps: ['company', 'menu', 'tables'],
+};
+
 const JOURNEYS: Readonly<Record<string, SectorJourney>> = {
   grocery: RETAIL,
   clothing: RETAIL,
@@ -86,6 +107,8 @@ const JOURNEYS: Readonly<Record<string, SectorJourney>> = {
   hardware: RETAIL,
   bookstore: RETAIL,
   wholesale: RETAIL,
+  restaurant: RESTAURANT,
+  cafe: RESTAURANT,
   factory: FACTORY,
   workshop: FACTORY,
   contracting: {
@@ -133,6 +156,9 @@ export interface SetupFacts {
   /** Factory: a product with its recipe, and something in the warehouse to make it from. */
   hasRecipe: boolean | null;
   hasStock: boolean | null;
+  /** Restaurant: something on the menu, and a table to sit at. */
+  hasMenu: boolean | null;
+  hasTables: boolean | null;
 }
 
 export interface SetupStep {
@@ -151,6 +177,8 @@ export function setupSteps(journey: SectorJourney, facts: SetupFacts): SetupStep
     till: facts.hasSale,
     recipe: facts.hasRecipe,
     materials: facts.hasStock,
+    menu: facts.hasMenu,
+    tables: facts.hasTables,
   };
   return journey.steps.flatMap((id) => (done[id] === null ? [] : [{ id, done: done[id]! }]));
 }

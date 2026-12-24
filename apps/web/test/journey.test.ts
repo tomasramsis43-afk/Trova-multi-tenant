@@ -31,7 +31,7 @@ const access = (over: Partial<Access> = {}, sector: string | null = 'contracting
 const titles = (a: Access) => journeyTabs(a).map((t) => t.title);
 
 describe('the road of an activity', () => {
-  it('exists for contracting, shops, wholesale and factories only', () => {
+  it('exists for contracting, shops, wholesale, factories and restaurants only', () => {
     for (const sector of ['factory', 'workshop']) {
       expect(journeyOf(sector)?.steps).toEqual(['company', 'recipe', 'materials']);
     }
@@ -46,8 +46,11 @@ describe('the road of an activity', () => {
     ]) {
       expect(journeyOf(sector)?.steps).toEqual(['company', 'items', 'till']);
     }
+    for (const sector of ['restaurant', 'cafe']) {
+      expect(journeyOf(sector)?.steps).toEqual(['company', 'menu', 'tables']);
+    }
     expect(journeyOf('contracting')?.steps).toEqual(['company', 'customer', 'project']);
-    for (const sector of ['retail', 'restaurant', 'toString', null, undefined]) {
+    for (const sector of ['retail', 'bakery', 'toString', null, undefined]) {
       expect(journeyOf(sector)).toBeNull();
     }
   });
@@ -92,6 +95,8 @@ describe('first steps', () => {
     hasSale: false,
     hasRecipe: null,
     hasStock: null,
+    hasMenu: null,
+    hasTables: null,
   };
   const done = (over: Partial<SetupFacts>) =>
     setupSteps(journey, { ...facts, ...over }).map((s) => s.done);
@@ -143,6 +148,8 @@ describe('a shop', () => {
       hasSale: false,
       hasRecipe: null,
       hasStock: null,
+      hasMenu: null,
+      hasTables: null,
     };
     expect(setupSteps(journeyOf('grocery')!, facts)).toEqual([
       { id: 'company', done: true },
@@ -189,6 +196,8 @@ describe('a factory', () => {
       hasSale: null,
       hasRecipe: true,
       hasStock: false,
+      hasMenu: null,
+      hasTables: null,
     };
     expect(setupSteps(journeyOf('factory')!, facts)).toEqual([
       { id: 'company', done: true },

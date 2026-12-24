@@ -204,4 +204,40 @@ export const journey: Dictionary = {
   '«{name}» مسجلة بوحدة «{unit}». اكتب الكمية بنفس الوحدة.':
     '“{name}” is recorded in “{unit}”. Write the quantity in that unit.',
   'خيارات أكثر': 'More options',
+  المطبخ: 'Kitchen',
+  المنيو: 'Menu',
+  الصالة: 'Dining room',
+  'خد طلب جديد': 'Take a new order',
+  'أكلاتك وأسعارها': 'Your dishes and prices',
+  'عددها في الصالة': 'How many you have',
+  'بيانات المطعم': 'Restaurant details',
+  'بيانات المقهى': 'Café details',
+  'مفتوح منذ {n} د': 'Open for {n} min',
+  قدّمها: 'Serve',
+  أرسلها: 'Send',
+  افتحه: 'Open',
+  'كل صنف بيكسب كام': 'What each dish earns',
+  'هذا الشهر، والتكلفة محسوبة من المقادير بأسعار اليوم':
+    'This month; costs are worked out from the recipes at today’s prices',
+  'من كل المبيعات': 'on all sales',
+  'الأصناف بلا مقادير أو بلا سعر شراء لخاماتها لا يظهر مكسبها.':
+    'Dishes with no recipe, or no purchase price for their ingredients, show no profit.',
+  'بلا تكلفة': 'No cost',
+  'دخل {revenue}': '{revenue} came in',
+  'اكتب اسم الصنف': 'Enter the item name',
+  'اكتب سعر البيع': 'Enter the selling price',
+  'اسم الأكلة أو المشروب': 'Dish or drink name',
+  'القسم في المنيو (اختياري)': 'Menu section (optional)',
+  'يروح المطبخ عند الطلب': 'Goes to the kitchen when ordered',
+  'مقاديره، لحساب مكسبه (اختياري)': 'Its recipe, to work out its profit (optional)',
+  'خامات الوحدة الواحدة المباعة': 'Ingredients of one portion sold',
+  'أضف للمنيو': 'Add to the menu',
+  'كم طاولة عندك؟': 'How many tables do you have?',
+  'بأربعة مقاعد لكل طاولة، وتغيّرها من شاشة الطاولات.':
+    'Four seats each; change them on the tables screen.',
+  'أضف الطاولات': 'Add the tables',
+  '«{name}» صنف له رصيد في المخزن: يضاف من غير مقادير.':
+    '“{name}” is kept in stock: add it without a recipe.',
+  '«{name}» كان مسجلًا: حدّثنا سعره. قسمه من المنيو ومقاديره من الوصفات.':
+    '“{name}” was already there: we updated its price. Change its section on the menu and its recipe under recipes.',
 };

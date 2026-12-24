@@ -10,6 +10,7 @@ import { today } from '../../lib/ledger';
 import { can, canCompany, type Access } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { PROJECTS, type ProjectRow } from '../projects/data';
+import { R, type Area, type Menu } from '../restaurant/data';
 
 /** Projects looked into for a contract or for work left to claim. */
 const LOOKED = 10;
@@ -65,6 +66,8 @@ export interface Setup {
   starterMissing: boolean;
   /** The company has a VAT number. */
   registered: boolean;
+  /** Its details could be read, so `registered` is not a guess. */
+  companyKnown: boolean;
   /** Retail: stock items that have no tax code yet, so the till does not show them. */
   untaxed: string[];
 }
@@ -90,6 +93,22 @@ async function sellable() {
     has: priced.some((r) => r.saleTaxCodeId),
     untaxed: priced.filter((r) => !r.saleTaxCodeId).map((r) => r.id),
   };
+}
+
+/** Whether there is anything on the menu, and a table, in any branch within reach. */
+async function diningRoom() {
+  const branches = await api<{ id: string }[]>(`${R}/branches`);
+  if (!branches.length) return null;
+  const menu = await api<Menu>(`${R}/menu?branchId=${branches[0]!.id}`);
+  let tables = false;
+  for (const b of branches.slice(0, LOOKED)) {
+    const floor = await api<{ areas: Area[] }>(`${R}/floor?branchId=${b.id}`);
+    if (floor.areas.some((a) => a.tables.some((t) => t.isActive))) {
+      tables = true;
+      break;
+    }
+  }
+  return { menu: menu.sections.some((s) => s.items.length > 0), tables };
 }
 
 async function firstContract() {
@@ -154,7 +173,11 @@ async function load(access: Access): Promise<Setup> {
   const projects = journey.kind === 'projects';
   const retail = journey.kind === 'retail';
   const factory = journey.kind === 'factory' && access.modules.includes('manufacturing');
-  const [company, customers, project, items, sale, recipe, stock] = await Promise.all([
+  const restaurant =
+    journey.kind === 'restaurant' &&
+    access.modules.includes('restaurant') &&
+    can(access, 'restaurant.orders.view');
+  const [company, customers, project, items, sale, recipe, stock, place] = await Promise.all([
     can(access, 'company.settings.view')
       ? api<{ legalName: string; vatNumber: string | null }>('/v1/company').catch(() => null)
       : null,
@@ -186,6 +209,7 @@ async function load(access: Access): Promise<Setup> {
           () => null,
         )
       : null,
+    restaurant ? diningRoom().catch(() => null) : null,
   ]);
   const steps = setupSteps(journey, {
     company,
@@ -196,6 +220,8 @@ async function load(access: Access): Promise<Setup> {
     hasSale: sale,
     hasRecipe: recipe,
     hasStock: stock,
+    hasMenu: place?.menu ?? null,
+    hasTables: place?.tables ?? null,
   });
   const complete = steps.every((s) => s.done);
   return {
@@ -204,6 +230,7 @@ async function load(access: Access): Promise<Setup> {
     bareProject: project?.bare ?? null,
     starterMissing: complete ? false : await starterGaps(access),
     registered: Boolean(company?.vatNumber),
+    companyKnown: company !== null,
     // Only a till hides them.
     untaxed: access.modules.includes('pos') ? (items?.untaxed ?? []) : [],
   };

@@ -12,9 +12,11 @@ import { ProjectDialog } from '../projects/project-dialog';
 import { Messages, useAction } from '../sales/common';
 import { Dialog } from '../ui';
 import { QuickCustomer } from './quick-customer';
+import { QuickDish } from './quick-dish';
 import { QuickItem, saleTax, type TaxCode } from './quick-item';
 import { QuickProduct } from './quick-product';
 import { QuickStock } from './quick-stock';
+import { QuickTables } from './quick-tables';
 import { StarterButton } from './starter-button';
 import type { Setup } from './use-setup';
 import { tr } from '../../lib/i18n';
@@ -27,12 +29,16 @@ const STEPS: Record<SetupStepId, { title: string; hint: string }> = {
   till: { title: 'افتح الكاشير', hint: 'وبيع أول فاتورة' },
   recipe: { title: 'أول منتج', hint: 'خاماته وكمياتها' },
   materials: { title: 'رصيد الخامات', hint: 'اللي في المخزن دلوقتي' },
+  menu: { title: 'المنيو', hint: 'أكلاتك وأسعارها' },
+  tables: { title: 'الطاولات', hint: 'عددها في الصالة' },
 };
 
 /** What a line of business calls its own details. */
 const COMPANY_TITLE: Record<string, string> = {
   factory: 'بيانات المصنع',
   workshop: 'بيانات الورشة',
+  restaurant: 'بيانات المطعم',
+  cafe: 'بيانات المقهى',
 };
 const SHOP_TITLE = 'بيانات المحل';
 
@@ -52,7 +58,7 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
   const { access } = useSession();
   const [later, setLater] = useState(() => readFlag('setup-later', access.companyId));
   const [adding, setAdding] = useState<
-    'customer' | 'project' | 'items' | 'recipe' | 'materials' | null
+    'customer' | 'project' | 'items' | 'recipe' | 'materials' | 'menu' | 'tables' | null
   >(null);
   const tax = useAction();
   const next = setup.steps.find((s) => !s.done);
@@ -93,6 +99,18 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
     }
     if (id === 'items') {
       return canCompany(access, 'inventory.items.manage') ? button(() => setAdding(id)) : null;
+    }
+    if (id === 'menu') {
+      // A dish takes its tax from the company's VAT number: never guessed.
+      return setup.companyKnown &&
+        can(access, 'sales.invoices.view') &&
+        canCompany(access, 'restaurant.settings.manage') &&
+        canCompany(access, 'inventory.items.manage')
+        ? button(() => setAdding(id))
+        : null;
+    }
+    if (id === 'tables') {
+      return can(access, 'restaurant.settings.manage') ? button(() => setAdding(id)) : null;
     }
     if (id === 'recipe') {
       return canCompany(access, 'manufacturing.recipes.manage') &&
@@ -216,6 +234,46 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
           <QuickItem
             registered={setup.registered}
             onClose={() => {
+              setAdding(null);
+              onChange();
+            }}
+          />
+        </Dialog>
+      ) : null}
+      {adding === 'menu' ? (
+        <Dialog
+          wide
+          title={tr('المنيو')}
+          onClose={() => {
+            setAdding(null);
+            onChange();
+          }}
+          footer={null}
+        >
+          <QuickDish
+            registered={setup.registered}
+            onClose={() => {
+              setAdding(null);
+              onChange();
+            }}
+          />
+        </Dialog>
+      ) : null}
+      {adding === 'tables' ? (
+        <Dialog
+          title={tr('الطاولات')}
+          onClose={() => {
+            setAdding(null);
+            onChange();
+          }}
+          footer={null}
+        >
+          <QuickTables
+            onCancel={() => {
+              setAdding(null);
+              onChange();
+            }}
+            onDone={() => {
               setAdding(null);
               onChange();
             }}
