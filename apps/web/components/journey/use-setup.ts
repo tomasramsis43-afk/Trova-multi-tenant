@@ -10,6 +10,7 @@ import { today } from '../../lib/ledger';
 import { can, canCompany, type Access } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { PROJECTS, type ProjectRow } from '../projects/data';
+import { R, type Area, type Menu } from '../restaurant/data';
 
 /** Projects looked into for a contract or for work left to claim. */
 const LOOKED = 10;
@@ -92,6 +93,22 @@ async function sellable() {
   };
 }
 
+/** Whether there is anything on the menu, and a table, in any branch within reach. */
+async function diningRoom() {
+  const branches = await api<{ id: string }[]>(`${R}/branches`);
+  if (!branches.length) return null;
+  const menu = await api<Menu>(`${R}/menu?branchId=${branches[0]!.id}`);
+  let tables = false;
+  for (const b of branches.slice(0, LOOKED)) {
+    const floor = await api<{ areas: Area[] }>(`${R}/floor?branchId=${b.id}`);
+    if (floor.areas.some((a) => a.tables.some((t) => t.isActive))) {
+      tables = true;
+      break;
+    }
+  }
+  return { menu: menu.sections.some((s) => s.items.length > 0), tables };
+}
+
 async function firstContract() {
   const all = await Promise.all(
     ['', '?status=done'].map((q) => api<ProjectRow[]>(`${PROJECTS}${q}`)),
@@ -154,7 +171,11 @@ async function load(access: Access): Promise<Setup> {
   const projects = journey.kind === 'projects';
   const retail = journey.kind === 'retail';
   const factory = journey.kind === 'factory' && access.modules.includes('manufacturing');
-  const [company, customers, project, items, sale, recipe, stock] = await Promise.all([
+  const restaurant =
+    journey.kind === 'restaurant' &&
+    access.modules.includes('restaurant') &&
+    can(access, 'restaurant.orders.view');
+  const [company, customers, project, items, sale, recipe, stock, place] = await Promise.all([
     can(access, 'company.settings.view')
       ? api<{ legalName: string; vatNumber: string | null }>('/v1/company').catch(() => null)
       : null,
@@ -186,6 +207,7 @@ async function load(access: Access): Promise<Setup> {
           () => null,
         )
       : null,
+    restaurant ? diningRoom().catch(() => null) : null,
   ]);
   const steps = setupSteps(journey, {
     company,
@@ -196,6 +218,8 @@ async function load(access: Access): Promise<Setup> {
     hasSale: sale,
     hasRecipe: recipe,
     hasStock: stock,
+    hasMenu: place?.menu ?? null,
+    hasTables: place?.tables ?? null,
   });
   const complete = steps.every((s) => s.done);
   return {

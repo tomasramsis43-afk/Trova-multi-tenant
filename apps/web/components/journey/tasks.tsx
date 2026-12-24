@@ -11,6 +11,8 @@ import { journeyOf } from '../../lib/journey';
 import { can, canCompany, type Access } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { loadDecisions, type Decision } from '../home/decisions';
+import { minutesSince, R, type OrderRow as RestaurantOrder } from '../restaurant/data';
+import { orderTitleText } from '../../lib/pos/orders';
 import { qty, type OrderRow, type Requirement } from '../manufacturing/data';
 import type { ProjectRow } from '../projects/data';
 import { ReminderDialog, type Reminder } from '../sales/reminder-dialog';
@@ -44,9 +46,45 @@ interface Task {
   remind?: Reminder;
 }
 
-/** A shop's day: what is running out, and a drawer left open. */
+/** A restaurant's day: dishes waiting to be served, to be sent, and tables to close. */
+async function restaurantTasks(access: Access): Promise<Task[]> {
+  if (
+    journeyOf(access.company.sector)?.kind !== 'restaurant' ||
+    !access.modules.includes('restaurant') ||
+    !can(access, 'restaurant.orders.view')
+  )
+    return [];
+  const branches = await api<{ id: string }[]>(`${R}/branches`);
+  const orders = (
+    await Promise.all(
+      branches
+        .slice(0, 5)
+        .map((b) =>
+          api<RestaurantOrder[]>(`${R}/orders?branchId=${b.id}&status=open`).catch(() => []),
+        ),
+    )
+  ).flat();
+  // What is waiting on someone first: plates on the pass, then orders not sent.
+  const rank = (o: RestaurantOrder) => (o.ready ? 0 : o.unsent ? 1 : 2);
+  return orders
+    .sort((a, b) => rank(a) - rank(b) || a.openedAt.localeCompare(b.openedAt))
+    .map((o) => ({
+      key: `table-${o.id}`,
+      title: orderTitleText(o),
+      note: o.ready
+        ? tr('أصناف جاهزة {n}', { n: o.ready })
+        : o.unsent
+          ? tr('لم يُرسل {n}', { n: o.unsent })
+          : tr('مفتوح منذ {n} د', { n: minutesSince(o.openedAt) }),
+      href: `/restaurant/orders/${o.id}`,
+      action: o.ready ? tr('قدّمها') : o.unsent ? tr('أرسلها') : tr('افتحه'),
+    }));
+}
+
+/** A shop's day, and a restaurant's: what is running out, and a drawer left open. */
 async function retailTasks(access: Access): Promise<Task[]> {
-  if (journeyOf(access.company.sector)?.kind !== 'retail') return [];
+  const kind = journeyOf(access.company.sector)?.kind;
+  if (kind !== 'retail' && kind !== 'restaurant') return [];
   const [low, shifts] = await Promise.all([
     access.modules.includes('inventory') && can(access, 'inventory.stock.view')
       ? api<{ sku: string; name?: string }[]>('/v1/inventory/reports/low-stock').catch(() => [])
@@ -146,9 +184,10 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
       loadDecisions(access.company.baseCurrency),
       retailTasks(access).catch(() => [] as Task[]),
       factoryTasks(access).catch(() => [] as Task[]),
+      restaurantTasks(access).catch(() => [] as Task[]),
     ]).then(
-      ([projects, d, shop, factory]) =>
-        !stop && setFound({ projects, decisions: d.items, work: [...shop, ...factory] }),
+      ([projects, d, shop, factory, tables]) =>
+        !stop && setFound({ projects, decisions: d.items, work: [...tables, ...shop, ...factory] }),
     );
     return () => {
       stop = true;

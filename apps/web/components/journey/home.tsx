@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/api';
 import { headline, money, type CashTimeline } from '../../lib/cash-timeline';
@@ -71,7 +72,7 @@ export function JourneyHome({ reports }: { reports: boolean }) {
             <span className="t-num">{money(summary.cash)}</span>{' '}
             {currencyLabel(access.company.baseCurrency)}
           </strong>
-          {journeyOf(access.company.sector)?.kind === 'retail' &&
+          {['retail', 'restaurant'].includes(journeyOf(access.company.sector)?.kind ?? '') &&
           summary.salesCountToday !== undefined ? (
             <p>
               {tr('بعت اليوم بـ {amount} قبل الضريبة في {n} فاتورة', {
@@ -101,6 +102,13 @@ export function JourneyHome({ reports }: { reports: boolean }) {
         <button type="button" className="t-btn t-btn-primary" onClick={() => setProducing(true)}>
           {tr('أمر إنتاج جديد')}
         </button>
+      ) : null}
+      {journeyOf(access.company.sector)?.kind === 'restaurant' &&
+      access.modules.includes('restaurant') &&
+      can(access, 'restaurant.orders.view') ? (
+        <Link className="t-btn t-btn-primary" href="/restaurant">
+          {tr('خد طلب جديد')}
+        </Link>
       ) : null}
       <Tasks timeline={timeline} />
       {producing ? <QuickOrder onClose={() => setProducing(false)} /> : null}

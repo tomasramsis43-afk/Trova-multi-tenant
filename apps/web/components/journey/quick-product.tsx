@@ -11,16 +11,16 @@ import { Field } from '../ui';
 import { nextSku, saleTax, type TaxCode } from './quick-item';
 import { tr } from '../../lib/i18n';
 
-const UNITS = ['قطعة', 'متر', 'كيلو', 'لتر', 'لوح', 'علبة'];
-const qtyOk = (v: string) => /^\d{1,10}(\.\d{1,6})?$/.test(v) && /[1-9]/.test(v);
+export const UNITS = ['قطعة', 'متر', 'كيلو', 'لتر', 'لوح', 'علبة'];
+export const qtyOk = (v: string) => /^\d{1,10}(\.\d{1,6})?$/.test(v) && /[1-9]/.test(v);
 
-interface Line {
+export interface Line {
   key: number;
   name: string;
   qty: string;
   unit: string;
 }
-interface ItemRow {
+export interface ItemRow {
   id: string;
   nameAr: string;
   baseUnit: string;
@@ -29,14 +29,16 @@ interface ItemRow {
 }
 
 /** The item of that exact name, so that a second product, or a second try, does not double it. */
-async function findItem(name: string): Promise<ItemRow | null> {
+export async function findItem(name: string, stocked = true): Promise<ItemRow | null> {
   const rows = await api<ItemRow[]>(`/v1/inventory/items?q=${encodeURIComponent(name)}&limit=200`);
   return (
-    rows.find((r) => r.nameAr === name && r.isActive !== false && r.isStocked !== false) ?? null
+    rows.find(
+      (r) => r.nameAr === name && r.isActive !== false && (r.isStocked !== false) === stocked,
+    ) ?? null
   );
 }
 
-async function createItem(prefix: string, name: string, unit: string, more: object) {
+export async function createItem(prefix: string, name: string, unit: string, more: object) {
   for (let skip = 0; ; skip++) {
     const sku = await nextSku(skip, prefix);
     try {
@@ -85,9 +87,6 @@ export function QuickProduct({
             ? tr('الخامة مكررة أو بنفس اسم المنتج')
             : null;
   const valid = !problem;
-
-  const patch = (key: number, next: Partial<Line>) =>
-    setLines((all) => all.map((l) => (l.key === key ? { ...l, ...next } : l)));
 
   function save() {
     if (!valid || busy) return;
@@ -167,6 +166,36 @@ export function QuickProduct({
         />
       ) : null}
       <p className="t-hint">{tr('خامات القطعة الواحدة')}</p>
+      <RecipeLines lines={lines} busy={busy} onChange={setLines} />
+      {problem && (name || used.length || price || wages) ? (
+        <p className="t-muted">{problem}</p>
+      ) : null}
+      <div className="t-row">
+        <button type="submit" className="t-btn t-btn-primary" disabled={busy || !valid}>
+          {tr('احفظ المنتج')}
+        </button>
+        <button type="button" className="t-btn t-btn-ghost" onClick={onCancel}>
+          {tr('إغلاق')}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** The rows of what one piece takes. */
+export function RecipeLines({
+  lines,
+  busy,
+  onChange,
+}: {
+  lines: Line[];
+  busy: boolean;
+  onChange: (next: Line[]) => void;
+}) {
+  const patch = (key: number, next: Partial<Line>) =>
+    onChange(lines.map((l) => (l.key === key ? { ...l, ...next } : l)));
+  return (
+    <>
       <datalist id="journey-units">
         {UNITS.map((u) => (
           <option key={u} value={u} />
@@ -225,25 +254,11 @@ export function QuickProduct({
         style={{ alignSelf: 'flex-start' }}
         disabled={busy || lines.length >= 50}
         onClick={() =>
-          setLines((all) => [
-            ...all,
-            { key: all.at(-1)!.key + 1, name: '', qty: '', unit: UNITS[0]! },
-          ])
+          onChange([...lines, { key: lines.at(-1)!.key + 1, name: '', qty: '', unit: UNITS[0]! }])
         }
       >
         {tr('خامة أخرى')}
       </button>
-      {problem && (name || used.length || price || wages) ? (
-        <p className="t-muted">{problem}</p>
-      ) : null}
-      <div className="t-row">
-        <button type="submit" className="t-btn t-btn-primary" disabled={busy || !valid}>
-          {tr('احفظ المنتج')}
-        </button>
-        <button type="button" className="t-btn t-btn-ghost" onClick={onCancel}>
-          {tr('إغلاق')}
-        </button>
-      </div>
-    </form>
+    </>
   );
 }

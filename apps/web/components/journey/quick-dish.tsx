@@ -1,0 +1,189 @@
+'use client';
+
+import { useState } from 'react';
+import { api, ApiError } from '../../lib/api';
+import { canCompany } from '../../lib/nav';
+import { parseAmount } from '../../lib/pos/amount';
+import { useSession } from '../../lib/session';
+import { latin } from '../inventory/common';
+import { R, type Menu, type Named } from '../restaurant/data';
+import { Messages, useAction } from '../sales/common';
+import { Field } from '../ui';
+import { saleTax, type TaxCode } from './quick-item';
+import {
+  createItem,
+  findItem,
+  qtyOk,
+  RecipeLines,
+  UNITS,
+  type ItemRow,
+  type Line,
+} from './quick-product';
+import { tr } from '../../lib/i18n';
+
+const blank = (): Line[] => [{ key: 0, name: '', qty: '', unit: UNITS[0]! }];
+
+/** What the server answers when the thing is already there: a second try of the same dish. */
+const already = (code: string) => (err: unknown) => {
+  if (!(err instanceof ApiError) || err.code !== code) throw err;
+};
+
+/** The section to put a dish in, and the station that cooks it; made the first time. */
+async function place(branchId: string, section: string, kitchen: boolean) {
+  const menu = await api<Menu>(`${R}/menu?branchId=${branchId}`);
+  const name = section.trim() || tr('المنيو');
+  const sectionId =
+    menu.sections.find((s) => s.name === name)?.id ??
+    (await api<{ id: string }>(`${R}/sections`, { method: 'POST', body: { name } })).id;
+  if (!kitchen) return { sectionId, stationId: null };
+  const stations = await api<Named[]>(`${R}/stations`);
+  const stationId =
+    stations[0]?.id ??
+    (await api<{ id: string }>(`${R}/stations`, { method: 'POST', body: { name: tr('المطبخ') } }))
+      .id;
+  return { sectionId, stationId };
+}
+
+/**
+ * Dishes one after the other: a name and a price, and if the company keeps recipes, what one
+ * plate takes, so that the sale takes it out of stock and shows what it earned.
+ */
+export function QuickDish({ registered, onClose }: { registered: boolean; onClose: () => void }) {
+  const { access } = useSession();
+  const recipes =
+    access.modules.includes('manufacturing') && canCompany(access, 'manufacturing.recipes.manage');
+  const [name, setName] = useState('');
+  const [price, setPrice] = useState('');
+  const [section, setSection] = useState('');
+  const [kitchen, setKitchen] = useState(true);
+  const [lines, setLines] = useState<Line[]>(blank);
+  const [added, setAdded] = useState(0);
+  const [clash, setClash] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
+
+  const value = price.trim() ? parseAmount(latin(price)) : null;
+  const used = lines.filter((l) => l.name.trim() || l.qty);
+  const names = used.map((l) => l.name.trim());
+  const problem = !name.trim()
+    ? tr('اكتب اسم الصنف')
+    : value === null
+      ? tr('اكتب سعر البيع')
+      : used.some((l) => !l.name.trim() || !qtyOk(l.qty) || !l.unit.trim())
+        ? tr('اكتب اسم كل خامة وكميتها ووحدتها')
+        : new Set(names).size !== names.length || names.includes(name.trim())
+          ? tr('الخامة مكررة أو بنفس اسم المنتج')
+          : null;
+
+  function save() {
+    if (problem || busy) return;
+    void run(async () => {
+      const taxId = saleTax(await api<TaxCode[]>('/v1/sales/tax-codes'), registered);
+      if (!taxId) throw new ApiError(400, 'TAX_CODE_NOT_FOUND', {});
+      // Looked up before anything is made: a material already there keeps its own unit.
+      setClash(null);
+      const found: (ItemRow | null)[] = [];
+      for (const l of used) found.push(await findItem(l.name.trim()));
+      const other = used.findIndex((l, i) => found[i] && found[i]!.baseUnit !== l.unit.trim());
+      if (other >= 0) {
+        setClash(
+          tr('«{name}» مسجلة بوحدة «{unit}». اكتب الكمية بنفس الوحدة.', {
+            name: used[other]!.name.trim(),
+            unit: found[other]!.baseUnit,
+          }),
+        );
+        return;
+      }
+      const [branch] = await api<{ id: string }[]>(`${R}/branches`);
+      if (!branch) throw new ApiError(404, 'BRANCH_NOT_FOUND', {});
+      const where = await place(branch.id, section, kitchen);
+      const priced = { salePrice: value!, saleTaxCodeId: taxId };
+      // A dish is not kept in stock: what it is made of is.
+      const existing = await findItem(name.trim(), false);
+      if (existing) {
+        await api(`/v1/inventory/items/${existing.id}`, { method: 'PATCH', body: priced });
+      }
+      const dish =
+        existing?.id ??
+        (await createItem('D', name.trim(), 'pcs', { isStocked: false, ...priced }))!.id;
+      if (used.length) {
+        const recipeLines: { itemId: string; qty: string }[] = [];
+        for (const [i, l] of used.entries()) {
+          const id = found[i]?.id ?? (await createItem('M', l.name.trim(), l.unit.trim(), {}))!.id;
+          recipeLines.push({ itemId: id, qty: l.qty });
+        }
+        await api('/v1/manufacturing/recipes', {
+          method: 'POST',
+          body: { itemId: dish, outputQty: '1', lines: recipeLines },
+        }).catch(already('RECIPE_EXISTS'));
+      }
+      await api(`${R}/menu-items`, {
+        method: 'POST',
+        body: {
+          itemId: dish,
+          sectionId: where.sectionId,
+          ...(where.stationId ? { stationId: where.stationId } : {}),
+          groupIds: [],
+        },
+      }).catch(already('ITEM_ON_MENU'));
+      setName('');
+      setPrice('');
+      setLines(blank());
+      setAdded((n) => n + 1);
+    });
+  }
+
+  return (
+    <form
+      className="t-stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      <Messages error={clash ?? error} notice={added ? tr('أضفنا {n}', { n: added }) : null} />
+      <Field
+        label={tr('اسم الأكلة أو المشروب')}
+        maxLength={200}
+        readOnly={busy}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <Field
+        label={tr('سعر البيع قبل الضريبة')}
+        inputMode="decimal"
+        readOnly={busy}
+        value={price}
+        onChange={(e) => setPrice(e.target.value)}
+      />
+      <Field
+        label={tr('القسم في المنيو (اختياري)')}
+        maxLength={60}
+        readOnly={busy}
+        value={section}
+        onChange={(e) => setSection(e.target.value)}
+      />
+      <label className="t-check">
+        <input type="checkbox" checked={kitchen} onChange={(e) => setKitchen(e.target.checked)} />
+        {tr('يروح المطبخ عند الطلب')}
+      </label>
+      {recipes ? (
+        <details className="t-disclosure">
+          <summary>{tr('مقاديره، لحساب مكسبه (اختياري)')}</summary>
+          <div className="t-stack">
+            <p className="t-hint">{tr('خامات الوحدة الواحدة المباعة')}</p>
+            <RecipeLines lines={lines} busy={busy} onChange={setLines} />
+          </div>
+        </details>
+      ) : null}
+      {problem && (name || price || used.length) ? <p className="t-muted">{problem}</p> : null}
+      <div className="t-row">
+        <button type="submit" className="t-btn t-btn-primary" disabled={busy || Boolean(problem)}>
+          {tr('أضف للمنيو')}
+        </button>
+        <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
+          {tr('تم')}
+        </button>
+      </div>
+    </form>
+  );
+}

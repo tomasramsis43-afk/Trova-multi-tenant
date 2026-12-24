@@ -845,3 +845,153 @@ describe('a factory', () => {
     expect(sent('POST', '/v1/inventory/adjustments')).toHaveLength(2);
   });
 });
+
+describe('a restaurant', () => {
+  beforeEach(() => {
+    access.company = company('restaurant');
+    access.modules = [
+      'pos',
+      'sales',
+      'restaurant',
+      'manufacturing',
+      'inventory',
+      'purchases',
+      'accounting',
+    ];
+    access.permissions = [
+      ...ALL,
+      'restaurant.orders.view',
+      'restaurant.orders.manage',
+      'restaurant.kitchen.manage',
+      'restaurant.settings.manage',
+      'manufacturing.recipes.view',
+      'manufacturing.recipes.manage',
+      'manufacturing.costs.view',
+      'inventory.items.view',
+      'inventory.items.manage',
+    ];
+    replies['GET /v1/company'] = ok({ legalName: 'مطعم', vatNumber: '300000000000003' });
+    replies['GET /v1/restaurant/branches'] = ok([{ id: 'b1', name: 'الرئيسي' }]);
+    replies['GET /v1/restaurant/menu'] = ok({ sections: [], groups: [], soldOut: [] });
+    replies['GET /v1/restaurant/floor'] = ok({ areas: [] });
+    replies['GET /v1/restaurant/orders'] = ok([]);
+    replies['GET /v1/restaurant/stations'] = ok([]);
+    replies['GET /v1/sales/customers'] = ok([{ id: 'c1' }]);
+  });
+
+  it('gives a restaurant its five tabs', async () => {
+    mount(<TabBar />);
+    const tabs = await screen.findByRole('navigation', { name: 'الأقسام الأساسية' });
+    expect(
+      within(tabs)
+        .getAllByRole('link')
+        .map((a) => a.getAttribute('href')),
+    ).toEqual(['/', '/restaurant', '/kitchen', '/restaurant/menu', '/money']);
+  });
+
+  it('adds a dish with its recipe: section, station, item, recipe and menu entry', async () => {
+    replies['GET /v1/sales/tax-codes'] = ok([
+      { id: 't1', rate: '15', category: 'S', isActive: true },
+    ]);
+    replies['GET /v1/inventory/items'] = ok([]);
+    replies['POST /v1/inventory/items'] = ok({ id: 'n' }, 201);
+    replies['POST /v1/restaurant/sections'] = ok({ id: 's1' }, 201);
+    replies['POST /v1/restaurant/stations'] = ok({ id: 'k1' }, 201);
+    replies['POST /v1/manufacturing/recipes'] = ok({ id: 'r1' }, 201);
+    replies['POST /v1/restaurant/menu-items'] = ok({ id: 'm1' }, 201);
+    mount(<HomePage />);
+    const box = await screen.findByRole('region', { name: /بقيت/ });
+    expect(box.textContent).toContain('بيانات المطعم');
+    fireEvent.click(within(box).getByRole('button', { name: 'ابدأ' }));
+    fireEvent.change(await screen.findByLabelText('اسم الأكلة أو المشروب'), {
+      target: { value: 'شاورما' },
+    });
+    fireEvent.change(screen.getByLabelText('سعر البيع قبل الضريبة'), { target: { value: '20' } });
+    fireEvent.click(screen.getByText('مقاديره، لحساب مكسبه (اختياري)'));
+    fireEvent.change(screen.getByLabelText('اسم الخامة 1'), { target: { value: 'دجاج' } });
+    fireEvent.change(screen.getByLabelText('الكمية 1'), { target: { value: '0.2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'أضف للمنيو' }));
+    await waitFor(() => expect(sent('POST', '/v1/restaurant/menu-items')).toHaveLength(1));
+    const items = sent('POST', '/v1/inventory/items').map((c) => c.body);
+    expect(items[0]).toMatchObject({ nameAr: 'شاورما', isStocked: false, salePrice: '20' });
+    expect(items[1]).toMatchObject({ nameAr: 'دجاج' });
+    expect(sent('POST', '/v1/manufacturing/recipes')[0]!.body).toEqual({
+      itemId: 'n',
+      outputQty: '1',
+      lines: [{ itemId: 'n', qty: '0.2' }],
+    });
+    expect(sent('POST', '/v1/restaurant/menu-items')[0]!.body).toEqual({
+      itemId: 'n',
+      sectionId: 's1',
+      stationId: 'k1',
+      groupIds: [],
+    });
+  });
+
+  it('adds numbered tables in a dining room, only those missing', async () => {
+    replies['GET /v1/restaurant/menu'] = ok({
+      sections: [{ id: 's1', name: 'المنيو', items: [{ id: 'm1' }] }],
+      groups: [],
+      soldOut: [],
+    });
+    replies['POST /v1/restaurant/areas'] = ok({ id: 'a1' }, 201);
+    replies['POST /v1/restaurant/tables'] = ok({ id: 'x' }, 201);
+    mount(<HomePage />);
+    const box = await screen.findByRole('region', { name: /بقيت/ });
+    fireEvent.click(within(box).getByRole('button', { name: 'ابدأ' }));
+    fireEvent.change(await screen.findByLabelText('كم طاولة عندك؟'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'أضف الطاولات' }));
+    await waitFor(() => expect(sent('POST', '/v1/restaurant/tables')).toHaveLength(3));
+    expect(sent('POST', '/v1/restaurant/tables')[0]!.body).toEqual({
+      areaId: 'a1',
+      name: '1',
+      seats: 4,
+    });
+  });
+
+  it('lists ready dishes before unsent ones on «اليوم»', async () => {
+    const order = (id: string, table: string, ready: number, unsent: number) => ({
+      id,
+      number: 1,
+      kind: 'dine_in',
+      tableName: table,
+      customerName: null,
+      openedAt: new Date().toISOString(),
+      ready,
+      unsent,
+    });
+    replies['GET /v1/restaurant/orders'] = ok([order('o1', '1', 0, 2), order('o2', '2', 1, 0)]);
+    mount(<HomePage />);
+    const serve = await screen.findByRole('link', { name: /^قدّمها/ });
+    expect(serve.getAttribute('href')).toBe('/restaurant/orders/o2');
+    const send = screen.getByRole('link', { name: /^أرسلها/ });
+    expect(serve.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('works out what each dish earns from its recipe', async () => {
+    replies['GET /v1/accounting/reports/summary'] = ok({
+      salesToday: '0',
+      salesMonth: '40',
+      profitMonth: '30',
+      purchasesMonth: '0',
+      receivable: '0',
+      payable: '0',
+      cash: '5',
+    });
+    replies['GET /v1/accounting/reports/trade'] = ok({
+      rows: [
+        { id: 'd1', name: 'شاورما', qty: '2', net: '40', cost: '0', profit: '40' },
+        { id: 'm1', name: 'دجاج', qty: '0', net: '0', cost: '10', profit: '-10' },
+        { id: 'd2', name: 'عصير', qty: '1', net: '8', cost: '0', profit: '8' },
+      ],
+      total: { net: '48', cost: '10', profit: '38' },
+    });
+    replies['GET /v1/manufacturing/recipes'] = ok([{ item: { id: 'd1' }, unitCost: '5' }]);
+    mount(<MoneyPage />);
+    const box = await screen.findByRole('region', { name: 'كل صنف بيكسب كام' });
+    await waitFor(() => expect(box.textContent).toContain('شاورما'));
+    expect(box.textContent).toMatch(/مكسب 30/);
+    expect(box.textContent).toContain('بلا تكلفة');
+    expect(box.textContent).not.toContain('دجاج');
+  });
+});
