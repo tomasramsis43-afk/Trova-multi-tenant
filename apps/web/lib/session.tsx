@@ -118,10 +118,11 @@ export function SessionProvider({
     setState({ me: gate.me, access: gate.access });
   }, [router]);
 
-  // Read the session once; moving between pages keeps it.
+  // Read the session once; moving between pages keeps it. A redirect to another
+  // page of this layout leaves it unread, so the next page reads it.
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (!state) void load();
+  }, [load, path, state]);
 
   // The language saved on the account wins over the one this device remembers.
   const { setLang } = useLocale();
