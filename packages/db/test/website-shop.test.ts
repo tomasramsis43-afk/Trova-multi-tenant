@@ -25,6 +25,7 @@ const TABLES = [
   'shop_product_images',
   'shop_orders',
   'shop_order_lines',
+  'shop_coupons',
 ];
 
 async function connect(): Promise<pg.Client> {
@@ -72,7 +73,7 @@ async function site(slug: string, published: boolean): Promise<string> {
 }
 
 describe('website and shop tables', () => {
-  it('all eleven have forced row level security with the tenant policy', async () => {
+  it('all twelve have forced row level security with the tenant policy', async () => {
     const c = await connect();
     try {
       const { rows } = await c.query<{ name: string; safe: boolean }>(
@@ -84,7 +85,7 @@ describe('website and shop tables', () => {
           WHERE c.relkind = 'r' AND c.relname = ANY($1)`,
         [TABLES],
       );
-      expect(rows).toHaveLength(11);
+      expect(rows).toHaveLength(12);
       expect(rows.filter((r) => !r.safe)).toEqual([]);
     } finally {
       await c.end();

@@ -572,8 +572,10 @@ describe('manufacturing: production orders', () => {
     await c.cakeRecipe();
     const materials = [c.m(c.flour, '5'), c.m(c.sugar, '2')];
     const { id } = await c.plan('10');
-    const back = { date: TODAY, reason: 'wrong batch' };
-    expect((await c.act(id, 'reverse', back)).body.code).toBe('ORDER_NOT_DONE');
+    const back = { date: TODAY, reason: 'wrong batch', expectedNo: 1 };
+    expect((await c.act(id, 'reverse', { ...back, expectedNo: 0 })).body.code).toBe(
+      'ORDER_NOT_DONE',
+    );
     await c.finish(id, materials, '10').expect(200);
     await c.books();
     expect((await c.act(id, 'reverse', { ...back, date: day(-1) })).body.code).toBe(
@@ -677,7 +679,7 @@ describe('manufacturing: production orders', () => {
       { lotCode: 'SN1', cost: '6.25' },
       { lotCode: 'SN2', cost: '6.25' },
     ]);
-    await c.act(id, 'reverse', { date: TODAY, reason: 'redo' }).expect(200);
+    await c.act(id, 'reverse', { date: TODAY, reason: 'redo', expectedNo: 1 }).expect(200);
     await c.books();
     expect((await c.onHand(milk))[0]).toBe('10');
     expect((await c.onHand(oven))[0]).toBe('0');
@@ -693,7 +695,7 @@ describe('manufacturing: production orders', () => {
     await c.finish(id, [c.m(c.flour, '3')], '3').expect(200);
     await c.books();
     expect(await c.onHand(c.flour)).toEqual(['11', 29]);
-    await c.act(id, 'reverse', { date: TODAY, reason: 'redo' }).expect(200);
+    await c.act(id, 'reverse', { date: TODAY, reason: 'redo', expectedNo: 1 }).expect(200);
     await c.books();
     expect(await c.onHand(c.flour)).toEqual(['14', 34]);
   });
@@ -792,6 +794,165 @@ describe('manufacturing: production orders', () => {
       varianceAccountId: null,
     });
     expect(bad.body.code).toBe('ACCOUNT_INVALID');
+  });
+});
+
+describe('manufacturing: parts, steps and by-products', () => {
+  it('finishes in parts, each taking its share, and reverses the newest first', async () => {
+    const f = await factory();
+    await f.basics();
+    await f.cakeRecipe();
+    const { id } = await f.plan('10');
+    const part = (qty: string, expectedNo = 0) =>
+      f.finish(id, [], qty, { partial: true, expectedNo });
+    await part('4').expect(409);
+    await f.act(id, 'start', { date: TODAY, materials: [f.m(f.flour, '5'), f.m(f.sugar, '2')] });
+    await part('10').expect(409);
+    await part('4').expect(200);
+    // A second click, or a screen left open, records nothing.
+    expect((await part('4')).body.code).toBe('ORDER_CHANGED');
+    await f.finish(id, [], '1', { partial: true }).expect(400);
+    // WIP 18 and costs 30: four tenths of each.
+    let o = await f.order(id);
+    expect(o).toMatchObject({ status: 'in_progress', producedQty: '4', productCost: '19.2' });
+    await f.books();
+    await f.act(id, 'cancel', {}).expect(409);
+    await f.finish(id, [f.m(f.flour, '5'), f.m(f.sugar, '2')], '6').expect(200);
+    o = await f.order(id);
+    expect(o).toMatchObject({ status: 'done', producedQty: '10', productCost: '48' });
+    await f.books();
+
+    const reverse = (expectedNo: number) =>
+      f.act(id, 'reverse', { date: TODAY, reason: 'wrong', expectedNo });
+    await reverse(2).expect(200);
+    expect((await reverse(2)).body.code).toBe('ORDER_CHANGED');
+    o = await f.order(id);
+    expect(o).toMatchObject({ status: 'in_progress', producedQty: '4' });
+    await f.books();
+    await reverse(1).expect(200);
+    await f.books();
+    await reverse(0).expect(409);
+    await f.act(id, 'cancel', {}).expect(200);
+    await f.books();
+    expect(await f.onHand(f.flour)).toEqual(['100', 200]);
+    expect(await f.onHand(f.cake)).toEqual(['0', 0]);
+  });
+
+  it('costs labour from the actual time of the steps and deducts by-products', async () => {
+    const f = await factory();
+    await f.basics();
+    const centre = (
+      await send(f.s, 'post', '/v1/manufacturing/settings/work-centres', {
+        name: 'Oven',
+        hourlyCost: '60',
+      }).expect(201)
+    ).body.id;
+    const crumbs = await f.item('CRUMBS');
+    await f.recipe(f.cake, {
+      outputQty: '10',
+      labourCost: '999',
+      lines: [{ itemId: f.flour, qty: '5' }],
+      steps: [{ name: 'bake', workCentreId: centre, minutes: '30' }],
+      byProducts: [{ itemId: crumbs, qty: '2', unitValue: '1.5' }],
+    });
+    const { id } = await f.plan('10');
+    let o = await f.order(id);
+    expect(o.labourCost).toBe('30');
+    await f.finish(id, [f.m(f.flour, '5')], '10', { labourCost: '1' }).expect(400);
+    await f
+      .finish(id, [f.m(f.flour, '5')], '10', { steps: [{ no: 1, minutes: '45' }] })
+      .expect(200);
+    o = await f.order(id);
+    // 10 of flour, 45 of time, less 3 of crumbs.
+    expect(o).toMatchObject({ labourCost: '45', productCost: '52' });
+    expect(await f.onHand(crumbs)).toEqual(['2', 3]);
+    await f.books();
+    await f.act(id, 'reverse', { date: TODAY, reason: 'wrong', expectedNo: 1 }).expect(200);
+    expect(await f.onHand(crumbs)).toEqual(['0', 0]);
+    await f.books();
+  });
+
+  it('suggests what a sales order lacks and makes the order for it', async () => {
+    const f = await factory();
+    await f.basics();
+    await f.cakeRecipe();
+    const customer = (
+      await send(f.s, 'post', '/v1/sales/customers', {
+        code: 'C1',
+        nameAr: 'C1',
+        nameEn: 'C1',
+      }).expect(201)
+    ).body.id;
+    const so = (
+      await send(f.s, 'post', '/v1/sales/orders', {
+        customerId: customer,
+        warehouseId: f.wh,
+        date: TODAY,
+        lines: [{ itemId: f.cake, qty: '12', unitPrice: '8', taxCodeId: f.tax }],
+      }).expect(201)
+    ).body.id;
+    const shortages = async () =>
+      (await get(f.s, `/v1/manufacturing/sales-orders/${so}/shortages`).expect(200)).body.lines;
+    expect(await shortages()).toMatchObject([{ required: '12', missing: '12' }]);
+    await f.plan('5', { salesOrderId: so });
+    expect(await shortages()).toMatchObject([{ inProduction: '5', missing: '7' }]);
+  });
+});
+
+describe('manufacturing: work in progress account and plan changes', () => {
+  it('uses the settings account when the start cost nothing, and keeps to it', async () => {
+    const f = await factory();
+    await f.basics();
+    const water = await f.item('WATER');
+    // Free water, beside something with a value: an adjustment worth nothing is refused.
+    await f.stockIn([
+      { itemId: water, qty: '10', unitCost: '0' },
+      { itemId: f.flour, qty: '1', unitCost: '2' },
+    ]);
+    await f.cakeRecipe();
+    const { id } = await f.plan('10');
+    await f.act(id, 'start', { date: TODAY, materials: [f.m(water, '1')] }).expect(200);
+    await f.finish(id, [], '4', { partial: true, expectedNo: 0 }).expect(200);
+    await f.finish(id, [f.m(water, '1'), f.m(f.flour, '5')], '6').expect(200);
+    const back = (expectedNo: number) =>
+      f.act(id, 'reverse', { date: TODAY, reason: 'wrong', expectedNo });
+    await back(2).expect(200);
+    await f.books();
+    await back(1).expect(200);
+    const settings = (await get(f.s, '/v1/manufacturing/settings').expect(200)).body;
+    await send(f.s, 'put', '/v1/manufacturing/settings', {
+      wipAccountId: null,
+      absorbedAccountId: settings.absorbedAccountId,
+      varianceAccountId: settings.varianceAccountId,
+    }).expect(200);
+    await f.act(id, 'cancel', {}).expect(200);
+    // 1108 is emptied although the settings no longer name it.
+    await f.books();
+  });
+
+  it('scales the routing of an order whose recipe was deleted', async () => {
+    const f = await factory();
+    const centre = (
+      await send(f.s, 'post', '/v1/manufacturing/settings/work-centres', {
+        name: 'Oven',
+        hourlyCost: '60',
+      }).expect(201)
+    ).body.id;
+    const crumbs = await f.item('CRUMBS');
+    const recipe = await f.recipe(f.cake, {
+      outputQty: '10',
+      lines: [{ itemId: f.flour, qty: '5' }],
+      steps: [{ name: 'bake', workCentreId: centre, minutes: '30' }],
+      byProducts: [{ itemId: crumbs, qty: '2', unitValue: '1' }],
+    });
+    const { id } = await f.plan('10');
+    await send(f.s, 'delete', `/v1/manufacturing/recipes/${recipe}`).expect(204);
+    await send(f.s, 'patch', `/v1/manufacturing/orders/${id}`, { plannedQty: '30' }).expect(200);
+    expect(await f.order(id)).toMatchObject({
+      labourCost: '90',
+      steps: [{ plannedMinutes: '90' }],
+      byProducts: [{ id: crumbs, plannedQty: '6' }],
+    });
   });
 });
 
@@ -982,6 +1143,7 @@ describe('manufacturing: guards and access', () => {
     await send(worker, 'post', `/v1/manufacturing/orders/${id}/reverse`, {
       date: TODAY,
       reason: 'x',
+      expectedNo: 1,
     }).expect(403);
     await send(worker, 'post', '/v1/manufacturing/settings/suggested').expect(403);
 
@@ -993,7 +1155,7 @@ describe('manufacturing: guards and access', () => {
     const b = await factory();
     await get(b.s, `/v1/manufacturing/orders/${id}`).expect(404);
     await get(b.s, `/v1/manufacturing/recipes/${recipeId}`).expect(404);
-    await b.act(id, 'reverse', { date: TODAY, reason: 'x' }).expect(404);
+    await b.act(id, 'reverse', { date: TODAY, reason: 'x', expectedNo: 1 }).expect(404);
     await send(b.s, 'delete', `/v1/manufacturing/recipes/${recipeId}`).expect(404);
     expect((await get(b.s, '/v1/manufacturing/orders').expect(200)).body).toEqual([]);
     const theirs = await send(b.s, 'post', '/v1/manufacturing/recipes', {

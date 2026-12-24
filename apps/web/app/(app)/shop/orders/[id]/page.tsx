@@ -214,6 +214,12 @@ export default function ShopOrderPage() {
             </div>
             <div className="t-panel-b">
               <span>
+                {o.couponCode
+                  ? tr('الكوبون {code}: خصم {amount} قبل الضريبة ·', {
+                      code: o.couponCode,
+                      amount: money(o.discount),
+                    })
+                  : ''}{' '}
                 {tr('الصافي:')} <b className="t-num">{money(o.netTotal)}</b> {tr('· الضريبة:')}{' '}
                 <b className="t-num">{money(o.taxTotal)}</b>
               </span>

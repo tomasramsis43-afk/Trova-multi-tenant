@@ -14,6 +14,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { DateOnly } from '../accounting/dates.js';
 import { SessionGuard } from '../auth/session.guard.js';
 import {
   PermissionGuard,
@@ -36,6 +37,19 @@ const SettingsBody = z.strictObject({
   bankDetails: text(1000).nullable(),
   minOrder: amount.nullable(),
   note: text(500).nullable(),
+  priceListId: uuid.nullable().optional(),
+});
+
+const CouponBody = z.strictObject({
+  code: z
+    .string()
+    .trim()
+    .regex(/^[\p{L}\p{N}_-]{4,40}$/u),
+  kind: z.enum(['percent', 'amount']),
+  value: amount.refine((v) => /[1-9]/.test(v)),
+  maxUses: z.number().int().min(1).max(1_000_000).nullable().default(null),
+  expiresOn: DateOnly.nullable().default(null),
+  isActive: z.boolean().default(true),
 });
 
 const MethodFields = {
@@ -82,6 +96,36 @@ export class ShopSettingsController {
     @Body(new ZodPipe(SettingsBody)) body: z.infer<typeof SettingsBody>,
   ) {
     return inTenant(this.prisma, req, (tx) => this.settings.save(tx, ctxOf(req), body));
+  }
+
+  @Get('coupons')
+  @RequirePermission('shop.orders.view')
+  coupons(@Req() req: AuthzRequest) {
+    return inTenant(this.prisma, req, (tx) => this.settings.coupons(tx));
+  }
+
+  @Post('coupons')
+  @HttpCode(201)
+  @RequirePermission('shop.settings.manage')
+  addCoupon(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(CouponBody)) body: z.infer<typeof CouponBody>,
+  ) {
+    return this.named(() =>
+      inTenant(this.prisma, req, (tx) => this.settings.saveCoupon(tx, ctxOf(req), body)),
+    );
+  }
+
+  @Put('coupons/:id')
+  @RequirePermission('shop.settings.manage')
+  updateCoupon(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(CouponBody)) body: z.infer<typeof CouponBody>,
+  ) {
+    return this.named(() =>
+      inTenant(this.prisma, req, (tx) => this.settings.saveCoupon(tx, ctxOf(req), body, id)),
+    );
   }
 
   @Post('delivery-methods')

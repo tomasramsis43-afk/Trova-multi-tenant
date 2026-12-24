@@ -18,6 +18,7 @@ import {
   type Settings,
   type SettingsReply,
 } from '../../../../components/shop-admin/data';
+import { Coupons } from '../../../../components/shop-admin/coupons';
 import { MethodDialog } from '../../../../components/shop-admin/method-dialog';
 import { Check, TextArea } from '../../../../components/site-admin/fields';
 import { Alert, Empty, Field, Loading, SelectField } from '../../../../components/ui';
@@ -43,6 +44,7 @@ function toForm(s: Settings | null, warehouseId: string) {
     bankDetails: s?.bankDetails ?? '',
     minOrder: s?.minOrder ?? '',
     note: s?.note ?? '',
+    priceListId: s?.priceListId ?? '',
   };
 }
 
@@ -76,6 +78,7 @@ function SettingsForm({ data, reload }: { data: SettingsReply; reload: () => voi
           bankDetails: form.bankDetails.trim() || null,
           minOrder: form.minOrder || null,
           note: form.note.trim() || null,
+          priceListId: form.priceListId || null,
         },
       });
       reload();
@@ -118,6 +121,18 @@ function SettingsForm({ data, reload }: { data: SettingsReply; reload: () => voi
                 {data.warehouses.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.nameAr}
+                  </option>
+                ))}
+              </SelectField>
+              <SelectField
+                label={tr('قائمة أسعار المتجر')}
+                value={form.priceListId}
+                onChange={(e) => set({ priceListId: e.target.value })}
+              >
+                <option value="">{tr('أسعار البيع الأساسية')}</option>
+                {data.priceLists.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
                   </option>
                 ))}
               </SelectField>
@@ -255,6 +270,7 @@ function SettingsForm({ data, reload }: { data: SettingsReply; reload: () => voi
           </div>
         ) : null}
       </section>
+      <Coupons manage={manage} />
       {editing ? (
         <MethodDialog
           method={editing.method}

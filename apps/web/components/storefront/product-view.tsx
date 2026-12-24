@@ -52,6 +52,21 @@ export function ProductView({
           <Price value={product.price} currency={currency} />
           <span className="st-muted">شامل الضريبة</span>
         </p>
+        {product.variants.length ? (
+          <nav className="st-buy-row" aria-label="الخيارات">
+            {product.variants.map((v) => (
+              <Link
+                key={v.id}
+                className={`st-btn ${v.id === product.id ? 'st-btn-fill' : 'st-btn-line'}`}
+                aria-current={v.id === product.id ? 'true' : undefined}
+                href={`/s/${slug}/products/${v.id}`}
+              >
+                {v.label}
+                {v.stock === 'out' ? ' (نفد)' : ''}
+              </Link>
+            ))}
+          </nav>
+        ) : null}
         {product.stock === 'out' ? (
           <>
             <p className="st-out">نفد من المخزون</p>

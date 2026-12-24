@@ -104,6 +104,9 @@ const DETAIL = {
     ]),
   ],
   outputs: [],
+  completions: [],
+  steps: [],
+  byProducts: [],
   entries: [] as unknown[],
 };
 const STARTED = {
@@ -410,6 +413,23 @@ describe('one order', () => {
     expect(link.getAttribute('href')).toBe('/manufacturing/settings');
   });
 
+  it('shows by-products and sends what was made of each, by item', async () => {
+    const crumbs = { id: 'm9', sku: 'CR', nameAr: 'فتات', baseUnit: 'كجم' };
+    replies[`GET ${M}/orders/o1`] = ok({
+      ...STARTED,
+      byProducts: [{ ...crumbs, plannedQty: '2', madeQty: null, value: null }],
+    });
+    replies[`POST ${M}/orders/o1/finish`] = ok({ status: 'done' });
+    mount(<OrderPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'إنهاء الإنتاج' }));
+    type('منتج ثانوي: فتات', '3');
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'إنهاء الإنتاج' }),
+    );
+    await waitFor(() => expect(sent('POST')).toHaveLength(1));
+    expect(sent('POST')[0]!.body).toMatchObject({ byProducts: [{ itemId: 'm9', qty: '3' }] });
+  });
+
   it('reverses a finished order only with that right, with a reason', async () => {
     replies[`GET ${M}/orders/o1`] = ok(DONE);
     replies[`POST ${M}/orders/o1/reverse`] = ok({ status: 'reversed' });
@@ -424,7 +444,11 @@ describe('one order', () => {
     type('تاريخ العكس', '2020-01-04');
     fireEvent.click(confirm);
     await waitFor(() =>
-      expect(sent('POST')[0]?.body).toEqual({ date: '2020-01-04', reason: 'خطأ' }),
+      expect(sent('POST')[0]?.body).toEqual({
+        date: '2020-01-04',
+        reason: 'خطأ',
+        expectedNo: 0,
+      }),
     );
     cleanup();
     only('manufacturing.orders.view', 'manufacturing.orders.manage');

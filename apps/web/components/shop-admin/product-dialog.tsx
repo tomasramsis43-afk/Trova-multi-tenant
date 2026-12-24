@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { useLoad } from '../sales/common';
 import { api } from '../../lib/api';
 import { Messages, useAction } from '../sales/common';
 import { Check, TextArea, UploadButton } from '../site-admin/fields';
@@ -30,7 +31,13 @@ export function ProductDialog({
     isPublished: product.isPublished,
     isFeatured: product.isFeatured,
     madeToOrder: product.madeToOrder,
+    parentId: product.parentId ?? '',
+    variantLabel: product.variantLabel ?? '',
   });
+  const others = useLoad(
+    () => api<{ rows: Product[] }>(`${SHOP}/products?limit=200`),
+    'variant-parents',
+  );
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
   const { busy, error, run } = useAction();
 
@@ -53,6 +60,8 @@ export function ProductDialog({
           isPublished: form.isPublished,
           isFeatured: form.isFeatured,
           madeToOrder: form.madeToOrder,
+          parentId: form.parentId || null,
+          variantLabel: form.variantLabel.trim() || null,
         },
       });
       onSaved();
@@ -104,6 +113,26 @@ export function ProductDialog({
             </option>
           ))}
         </SelectField>
+        <SelectField
+          label={tr('مقاس أو لون من منتج')}
+          value={form.parentId}
+          onChange={(e) => set({ parentId: e.target.value })}
+        >
+          <option value="">{tr('منتج مستقل')}</option>
+          {(others.data?.rows ?? [])
+            .filter((p) => p.id !== product.id && !p.parentId)
+            .map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title ?? p.itemName}
+              </option>
+            ))}
+        </SelectField>
+        <Field
+          label={tr('اسم الخيار (مثل: أحمر / L)')}
+          maxLength={80}
+          value={form.variantLabel}
+          onChange={(e) => set({ variantLabel: e.target.value })}
+        />
         <div className="t-field" role="group" aria-label={tr('صور المنتج')}>
           <span className="t-label">
             {tr('الصور (حتى {max}، والأولى هي الرئيسية)', { max: MAX_IMAGES })}

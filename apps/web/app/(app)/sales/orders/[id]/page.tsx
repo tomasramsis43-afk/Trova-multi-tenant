@@ -12,6 +12,7 @@ import {
   useLoad,
 } from '../../../../../components/sales/common';
 import { InvoiceQty, remainingQty } from '../../../../../components/sales/invoice-qty';
+import { ProduceForOrder } from '../../../../../components/manufacturing/from-sales-order';
 import { CreateFromOrder } from '../../../../../components/projects/from-order';
 import { ProjectLink } from '../../../../../components/projects/project-select';
 import type { Order } from '../../../../../components/sales/data';
@@ -135,6 +136,12 @@ function OrderView() {
             >
               {tr('تأكيد')}
             </button>
+          ) : null}
+          {kind === 'order' &&
+          convertible &&
+          access.modules.includes('manufacturing') &&
+          can(access, 'manufacturing.orders.manage') ? (
+            <ProduceForOrder salesOrderId={id} />
           ) : null}
           {kind === 'order' &&
           doc.status === 'confirmed' &&

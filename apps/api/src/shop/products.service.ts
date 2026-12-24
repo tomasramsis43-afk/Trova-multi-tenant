@@ -8,7 +8,7 @@ import type { Prisma, TenantTx } from '@trova/db';
 import { audit, lockFor, type Ctx } from '../website/common.js';
 import { ImageService } from '../website/image.service.js';
 import { availability } from './availability.js';
-import { currencyOf, withTax } from './cart.js';
+import { currencyOf, shopPrices, withTax } from './cart.js';
 
 export interface ProductFilter {
   q?: string | undefined;
@@ -27,6 +27,8 @@ export interface ProductPatch {
   madeToOrder?: boolean | undefined;
   position?: number | undefined;
   imageIds?: string[] | undefined;
+  parentId?: string | null | undefined;
+  variantLabel?: string | null | undefined;
 }
 
 const SELECT = {
@@ -39,6 +41,8 @@ const SELECT = {
   isFeatured: true,
   madeToOrder: true,
   position: true,
+  parentId: true,
+  variantLabel: true,
   item: {
     select: {
       sku: true,
@@ -92,6 +96,7 @@ export class ProductsService {
           rows.filter((r) => r.item.isStocked && !r.madeToOrder).map((r) => r.itemId),
         )
       : new Map<string, string>();
+    const prices = await shopPrices(tx, settings?.priceListId ?? null);
     return {
       total,
       rows: rows.map(({ item, images, ...p }) => {
@@ -105,7 +110,12 @@ export class ProductsService {
           salePrice: item.salePrice?.toFixed() ?? null,
           priceWithTax:
             sellable && item.salePrice && item.saleTaxCode
-              ? withTax('1', item.salePrice.toFixed(), item.saleTaxCode.rate.toFixed(), currency)
+              ? withTax(
+                  '1',
+                  prices.get(p.itemId) ?? item.salePrice.toFixed(),
+                  item.saleTaxCode.rate.toFixed(),
+                  currency,
+                )
               : null,
           isStocked: item.isStocked,
           available: stock.get(p.itemId) ?? null,
@@ -171,6 +181,7 @@ export class ProductsService {
         throw new BadRequestException({ code: 'CATEGORY_NOT_FOUND' });
       }
     }
+    if (data.parentId) await this.checkParent(tx, ctx.tenantId, id, data.parentId);
     if (data.isPublished && !product.isPublished) {
       const problem = problemOf(product.item);
       if (problem) throw new ConflictException({ code: 'PRODUCT_NOT_READY', problem });
@@ -192,6 +203,19 @@ export class ProductsService {
       fields: Object.keys(patch),
     });
     return { id };
+  }
+
+  /** One level only: a product with variants is never a variant itself. */
+  private async checkParent(tx: TenantTx, tenantId: string, id: string, parentId: string) {
+    await lockFor(tx, 'shop_products', tenantId);
+    const parent = await tx.shopProduct.findUnique({
+      where: { id: parentId },
+      select: { parentId: true },
+    });
+    const children = await tx.shopProduct.count({ where: { parentId: id } });
+    if (parentId === id || !parent || parent.parentId || children) {
+      throw new BadRequestException({ code: 'VARIANT_PARENT_INVALID' });
+    }
   }
 
   async remove(tx: TenantTx, ctx: Ctx, id: string): Promise<void> {

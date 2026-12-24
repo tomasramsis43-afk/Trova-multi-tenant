@@ -83,7 +83,7 @@ export class PublicSiteController {
         contactForm: s.contactForm,
         legal: tenant,
         pages,
-        shop: settings ? await shopFront(tx, site.tenantId, settings.warehouseId) : null,
+        shop: settings ? await shopFront(tx, site.tenantId, settings) : null,
       };
     });
   }

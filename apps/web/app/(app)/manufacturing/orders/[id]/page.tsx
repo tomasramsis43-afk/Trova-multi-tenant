@@ -15,6 +15,7 @@ import {
   type OrderMaterial,
 } from '../../../../../components/manufacturing/data';
 import { OrderDialog } from '../../../../../components/manufacturing/order-dialog';
+import { PartDialog } from '../../../../../components/manufacturing/part-dialog';
 import { StepDialog } from '../../../../../components/manufacturing/step-dialog';
 import {
   DialogButtons,
@@ -31,7 +32,7 @@ import { MANUFACTURING_ERRORS } from '../../../../../lib/messages/manufacturing'
 import { can } from '../../../../../lib/nav';
 import { tr } from '../../../../../lib/i18n';
 
-type Asking = 'start' | 'finish' | 'edit' | 'cancel' | 'reverse' | null;
+type Asking = 'start' | 'finish' | 'part' | 'edit' | 'cancel' | 'reverse' | null;
 
 export default function ProductionOrderPage() {
   const { id } = useParams<{ id: string }>();
@@ -50,6 +51,7 @@ export default function ProductionOrderPage() {
     setAsking(null);
     order.reload();
   };
+  const parts = o.completions.length;
   const costOf = (m: OrderMaterial) =>
     m.consumed.length && m.consumed.every((c) => c.cost !== null)
       ? total(m.consumed.map((c) => c.cost!))
@@ -105,13 +107,22 @@ export default function ProductionOrderPage() {
           {manage && o.status === 'in_progress' ? (
             <button
               type="button"
+              className="t-btn t-btn-secondary"
+              onClick={() => setAsking('part')}
+            >
+              {tr('إنتاج جزئي')}
+            </button>
+          ) : null}
+          {manage && o.status === 'in_progress' ? (
+            <button
+              type="button"
               className="t-btn t-btn-primary"
               onClick={() => setAsking('finish')}
             >
               {tr('إنهاء الإنتاج', undefined, 'do')}
             </button>
           ) : null}
-          {manage && open ? (
+          {manage && open && !parts ? (
             <button
               type="button"
               className="t-btn t-btn-danger-quiet"
@@ -120,13 +131,13 @@ export default function ProductionOrderPage() {
               {tr('إلغاء الأمر')}
             </button>
           ) : null}
-          {may('orders.reverse') && o.status === 'done' ? (
+          {may('orders.reverse') && (o.status === 'done' || (open && parts > 0)) ? (
             <button
               type="button"
               className="t-btn t-btn-danger-quiet"
               onClick={() => setAsking('reverse')}
             >
-              {tr('عكس')}
+              {parts > 1 || o.status === 'in_progress' ? tr('عكس آخر إنتاج') : tr('عكس')}
             </button>
           ) : null}
         </div>
@@ -227,6 +238,44 @@ export default function ProductionOrderPage() {
         </div>
       </section>
 
+      {o.steps.length ? (
+        <section className="t-panel" aria-label={tr('خطوات التشغيل')}>
+          <div className="t-panel-h">
+            <h2>{tr('خطوات التشغيل')}</h2>
+          </div>
+          <div className="t-panel-b" style={{ display: 'grid', gap: 8 }}>
+            {o.steps.map((s) => (
+              <div key={s.no} className="t-row">
+                <b>{s.name}</b>
+                <span className="t-muted">{s.workCentre}</span>
+                <span className="t-num t-push">
+                  {tr('المخطط {a} دقيقة', { a: qty(s.plannedMinutes) })}
+                  {s.actualMinutes !== null ? tr(' · الفعلي {b}', { b: qty(s.actualMinutes) }) : ''}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {o.byProducts.length ? (
+        <section className="t-panel" aria-label={tr('المنتجات الثانوية')}>
+          <div className="t-panel-h">
+            <h2>{tr('المنتجات الثانوية')}</h2>
+          </div>
+          <div className="t-panel-b" style={{ display: 'grid', gap: 8 }}>
+            {o.byProducts.map((b) => (
+              <div key={b.id} className="t-row">
+                <b>{b.nameAr}</b>
+                <span className="t-num t-push">
+                  {qty(b.madeQty ?? b.plannedQty)} {b.baseUnit}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       {o.outputs.length ? (
         <section className="t-panel" aria-label={tr('المنتج التام')}>
           <div className="t-panel-h">
@@ -245,7 +294,10 @@ export default function ProductionOrderPage() {
               <tbody>
                 {o.outputs.map((out, i) => (
                   <tr key={i}>
-                    <td className="t-num">{out.lotCode ?? ''}</td>
+                    <td className="t-num">
+                      {out.lotCode ?? ''}
+                      {out.reversed ? <span className="t-badge is-warn">{tr('معكوس')}</span> : null}
+                    </td>
                     <td className="t-num">{formatDate(out.expiryDate)}</td>
                     <td className="n t-num">{qty(out.qty)}</td>
                     {costs ? (
@@ -293,6 +345,9 @@ export default function ProductionOrderPage() {
 
       {asking === 'start' || asking === 'finish' ? (
         <StepDialog order={o} mode={asking} onClose={() => setAsking(null)} onDone={done} />
+      ) : null}
+      {asking === 'part' ? (
+        <PartDialog order={o} onClose={() => setAsking(null)} onDone={done} />
       ) : null}
       {asking === 'edit' ? (
         <OrderDialog order={o} onClose={() => setAsking(null)} onSaved={done} />
@@ -350,7 +405,11 @@ function CloseDialog({
               await api(`${MFG}/orders/${order.id}/${mode}`, {
                 method: 'POST',
                 body: reverse
-                  ? { date, reason: reason.trim() }
+                  ? {
+                      date,
+                      reason: reason.trim(),
+                      expectedNo: order.completions.at(-1)?.no ?? 0,
+                    }
                   : reason.trim()
                     ? { reason: reason.trim() }
                     : {},
