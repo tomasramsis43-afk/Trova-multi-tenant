@@ -224,10 +224,12 @@ export class CampaignsService {
     id: string,
     modules: ReadonlySet<string>,
     scheduledAt: Date | null,
+    allow: (audience: Audience) => void,
   ) {
     const c = await this.lock(tx, id);
     if (c.status !== 'draft') throw new ConflictException({ code: 'CAMPAIGN_NOT_DRAFT' });
     const audience = c.audience as Audience;
+    allow(audience);
     if (scheduledAt) {
       if (scheduledAt.getTime() < Date.now() + 60_000) {
         throw new BadRequestException({ code: 'SCHEDULE_IN_PAST' });

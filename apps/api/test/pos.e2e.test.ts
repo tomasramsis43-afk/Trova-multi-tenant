@@ -588,6 +588,58 @@ describe('point of sale', () => {
     expect((await get(t.s, '/v1/pos/refused-sales').expect(200)).body).toHaveLength(1);
   });
 
+  it('flags returns beyond the cashier limit, without refusing them, until a manager looks', async () => {
+    const t = await till();
+    await send(t.s, 'put', '/v1/pos/settings', { returnLimit: '30' }).expect(200);
+    const sold = t.sale('3', '69');
+    const res = await t.sync([sold, t.giveBack(sold, '1', '23'), t.giveBack(sold, '1', '23')]);
+    expect(res.body.results).toMatchObject([
+      { status: 'posted' },
+      { status: 'posted' },
+      { status: 'posted' },
+    ]);
+    const flagged = () => get(t.s, '/v1/pos/sales?flagged=1&kind=return').expect(200);
+    const rows = (await flagged()).body;
+    expect(rows).toMatchObject([{ seq: 3, flags: ['RETURN_OVER_LIMIT'] }]);
+    await send(t.s, 'post', `/v1/pos/sales/${rows[0].id}/approve`).expect(200);
+    expect((await flagged()).body).toEqual([]);
+  });
+
+  it('lets a manager close the drawer of a revoked device, and keeps the last count', async () => {
+    const t = await till();
+    const path = `/v1/pos/shifts/${t.shiftId}/close-revoked`;
+    const early = await send(t.s, 'post', path, { cash: '90' });
+    expect(early.body.code).toBe('DEVICE_ACTIVE');
+    await send(t.s, 'post', `/v1/pos/shifts/${t.shiftId}/close`, { cash: '90' }).expect(200);
+    const next = (
+      await send(t.s, 'post', `/v1/pos/devices/${t.device}/shifts`, { cash: '100' }).expect(201)
+    ).body.id;
+    await send(t.s, 'post', `/v1/pos/devices/${t.device}/revoke`).expect(200);
+    const open = (await get(t.s, '/v1/pos/shifts/open').expect(200)).body.shifts;
+    expect(open).toMatchObject([{ id: next, revoked: true, previousCounted: '90' }]);
+    await send(t.s, 'post', `/v1/pos/shifts/${next}/close-revoked`, { cash: '100' }).expect(200);
+    expect((await get(t.s, '/v1/pos/shifts/open').expect(200)).body.shifts).toEqual([]);
+  });
+
+  it('names the items and the cashier of a refused sale, and the category in the catalog', async () => {
+    const t = await till();
+    t.sale('1', '23');
+    await t.sync([t.sale('2', '46')]);
+    const [row] = (await get(t.s, '/v1/pos/refused-sales').expect(200)).body;
+    expect(row.items).toEqual([{ name: 'A', qty: '2' }]);
+    expect(row.cashier).toContain('@pos.example.com');
+    const category = (
+      await send(t.s, 'post', '/v1/inventory/item-categories', { nameAr: 'مشروبات' }).expect(201)
+    ).body.id;
+    await send(t.s, 'patch', `/v1/inventory/items/${t.itemA}`, {
+      salePrice: '20',
+      saleTaxCodeId: t.tax,
+      categoryId: category,
+    }).expect(200);
+    const catalog = (await get(t.s, '/v1/pos/catalog').expect(200)).body;
+    expect(catalog[0].category).toEqual({ id: category, nameAr: 'مشروبات', nameEn: null });
+  });
+
   it('flags changed prices and discounts above 10%, but still posts the sale', async () => {
     const t = await till();
     await send(t.s, 'patch', `/v1/inventory/items/${t.itemA}`, {
@@ -1019,6 +1071,8 @@ describe('cash difference at closing', () => {
   const post = (t: { s: Sess; shiftId: string }) =>
     send(t.s, 'post', `/v1/pos/shifts/${t.shiftId}/post-difference`);
   const shiftOf = async (t: { s: Sess }) => (await get(t.s, '/v1/pos/shifts').expect(200)).body[0];
+  const closedShiftSetup = (t: { s: Sess; acc: Record<string, string> }) =>
+    send(t.s, 'put', '/v1/pos/settings', { cashDifferenceAccountId: t.acc['4103'] }).expect(200);
 
   it('closes without an account for it, and posts a shortage once the account is chosen', async () => {
     const t = await till();
@@ -1074,6 +1128,49 @@ describe('cash difference at closing', () => {
       [t.acc['1101'], t.acc['4103']],
     );
     expect(entry).toEqual({ cash: 1.5, other: 1.5 });
+  });
+
+  it('corrects the difference when cash sales post into a shift already closed', async () => {
+    const t = await till();
+    await closedShiftSetup(t);
+    // Counted with the money of sales the server has not received: over until they post.
+    expect((await close(t, '146')).body.difference).toBe('46');
+    await closedIn2027(t);
+    expect((await post(t).expect(200)).body).toEqual({ status: 'posted' });
+    const sold = t.sale('1', '23');
+    const res = await t.sync([sold, t.sale('1', '23'), t.giveBack(sold, '1', '23')]);
+    expect(res.body.results).toMatchObject([
+      { status: 'posted' },
+      { status: 'posted' },
+      { status: 'posted' },
+    ]);
+    expect(await shiftOf(t)).toMatchObject({ expected: '123', difference: '23' });
+    // The drawer holds what was counted less what it opened with, which the books never saw.
+    expect(await closing(t, '1101')).toBe('46.00');
+    expect(await closing(t, '4103')).toBe('-23.00');
+  });
+
+  it('keeps a late sale failed until the difference account is chosen, when it needs one', async () => {
+    const t = await till();
+    await close(t, '100');
+    await closedIn2027(t);
+    const [result] = (await t.sync([t.sale('1', '23')])).body.results;
+    expect(result).toMatchObject({
+      status: 'failed',
+      errorCode: 'CASH_DIFFERENCE_ACCOUNT_MISSING',
+    });
+    expect(await closing(t, '1101')).toBe('0.00');
+    await send(t.s, 'put', '/v1/pos/settings', {
+      cashDifferenceAccountId: t.acc['5108'],
+    }).expect(200);
+    await send(t.s, 'post', `/v1/pos/sales/${result.id}/retry`).expect(200);
+    expect(await shiftOf(t)).toMatchObject({
+      expected: '123',
+      difference: '-23',
+      differencePosted: true,
+    });
+    expect(await closing(t, '5108')).toBe('23.00');
+    expect(await closing(t, '1101')).toBe('0.00');
   });
 
   it('has nothing to post for an open shift or an exact count, or for another company', async () => {

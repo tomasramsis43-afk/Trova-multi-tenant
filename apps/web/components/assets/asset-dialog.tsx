@@ -43,6 +43,8 @@ export function AssetDialog({
   const [disposing, setDisposing] = useState(false);
   const [reversing, setReversing] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [undoing, setUndoing] = useState(false);
   const a = loaded.data;
 
   if (disposing && a) {
@@ -57,6 +59,39 @@ export function AssetDialog({
           onChanged();
         }}
       />
+    );
+  }
+
+  if (editing && a) {
+    return (
+      <Edit
+        asset={a}
+        onClose={() => setEditing(false)}
+        onDone={() => {
+          setEditing(false);
+          setDone(tr('حُفظ التعديل.'));
+          loaded.reload();
+          onChanged();
+        }}
+      />
+    );
+  }
+
+  if (undoing && a) {
+    return (
+      <ReverseDialog
+        title={tr('عكس شراء {name}', { name: a.name })}
+        path={`/v1/fixed-assets/assets/${a.id}/reverse-purchase`}
+        onClose={() => setUndoing(false)}
+        onDone={() => {
+          setUndoing(false);
+          setDone(tr('عُكس قيد الشراء وخرج الأصل من السجل.'));
+          loaded.reload();
+          onChanged();
+        }}
+      >
+        {tr('يُرحّل قيد عكسي بتاريخ الشراء ويخرج الأصل من السجل، ويصبح رمزه متاحًا من جديد.')}
+      </ReverseDialog>
     );
   }
 
@@ -90,6 +125,30 @@ export function AssetDialog({
           <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
             {tr('إغلاق')}
           </button>
+          {a?.status === 'active' && !a.disposal && can(access, 'fixed_assets.assets.manage') ? (
+            <>
+              <button
+                type="button"
+                className="t-btn t-btn-secondary"
+                onClick={() => setEditing(true)}
+              >
+                {tr('تعديل')}
+              </button>
+            </>
+          ) : null}
+          {a?.status === 'active' &&
+          !a.disposal &&
+          a.journalEntryId &&
+          a.depreciation.length === 0 &&
+          can(access, 'fixed_assets.assets.reverse_purchase') ? (
+            <button
+              type="button"
+              className="t-btn t-btn-danger-quiet"
+              onClick={() => setUndoing(true)}
+            >
+              {tr('عكس قيد الشراء')}
+            </button>
+          ) : null}
           {a?.status === 'active' && !a.disposal && can(access, 'fixed_assets.assets.dispose') ? (
             <button type="button" className="t-btn t-btn-danger" onClick={() => setDisposing(true)}>
               {tr('استبعاد الأصل')}
@@ -155,6 +214,111 @@ export function AssetDialog({
           )}
         </>
       )}
+    </Dialog>
+  );
+}
+
+function Edit({
+  asset,
+  onClose,
+  onDone,
+}: {
+  asset: AssetDetail;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [name, setName] = useState(asset.name);
+  const [code, setCode] = useState(asset.code);
+  const [cost, setCost] = useState(asset.cost);
+  const [salvage, setSalvage] = useState(asset.salvageValue);
+  const [life, setLife] = useState(String(asset.usefulLifeMonths));
+  const [start, setStart] = useState(asset.depreciationStart);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Figures are fixed once depreciated; the cost also once its purchase entry is posted.
+  const figures = asset.depreciation.length === 0;
+  const priced = figures && !asset.journalEntryId;
+  const valid = !!name.trim() && !!code.trim() && Number(life) > 0 && !!start;
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/v1/fixed-assets/assets/${asset.id}`, {
+        method: 'PATCH',
+        body: {
+          name: name.trim(),
+          code: code.trim(),
+          ...(figures
+            ? {
+                salvageValue: salvage.trim() || '0',
+                usefulLifeMonths: Number(life),
+                depreciationStart: start,
+              }
+            : {}),
+          ...(priced ? { cost: cost.trim() } : {}),
+        },
+      });
+      onDone();
+    } catch (err) {
+      setError(errorText(err, ASSETS_ERRORS));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      wide
+      title={tr('تعديل {name}', { name: asset.name })}
+      onClose={onClose}
+      footer={<DialogButtons onClose={onClose} onSave={save} disabled={busy || !valid} />}
+    >
+      {error ? <Alert tone="bad" title={error} /> : null}
+      <div style={grid}>
+        <Field label={tr('الاسم')} value={name} onChange={(e) => setName(e.target.value)} />
+        <Field
+          label={tr('الرمز')}
+          dir="ltr"
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+        />
+        <Field
+          label={tr('التكلفة')}
+          dir="ltr"
+          inputMode="decimal"
+          disabled={!priced}
+          value={cost}
+          onChange={(e) => setCost(e.target.value)}
+        />
+        <Field
+          label={tr('الخردة')}
+          dir="ltr"
+          inputMode="decimal"
+          disabled={!figures}
+          value={salvage}
+          onChange={(e) => setSalvage(e.target.value)}
+        />
+        <Field
+          label={tr('العمر الإنتاجي بالأشهر')}
+          dir="ltr"
+          inputMode="numeric"
+          disabled={!figures}
+          value={life}
+          onChange={(e) => setLife(e.target.value)}
+        />
+        <Field
+          label={tr('بداية الإهلاك')}
+          type="date"
+          disabled={!figures}
+          value={start}
+          onChange={(e) => setStart(e.target.value)}
+        />
+      </div>
+      {!priced ? (
+        <p className="t-muted">
+          {tr('لتغيير تكلفة أصل له قيد شراء: اعكس القيد ثم سجّل الأصل من جديد.')}
+        </p>
+      ) : null}
     </Dialog>
   );
 }

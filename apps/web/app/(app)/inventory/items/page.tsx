@@ -22,6 +22,7 @@ import { canCompany } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { MoreRows, useMore } from '../../../../components/paged';
 import { tr } from '../../../../lib/i18n';
+import { NameList } from '../../../../components/name-list';
 
 interface TaxCode {
   id: string;
@@ -41,6 +42,7 @@ const EMPTY = {
   reorderLevel: '',
   salePrice: '',
   saleTaxCodeId: '',
+  categoryId: '',
 };
 
 export default function ItemsPage() {
@@ -55,6 +57,9 @@ export default function ItemsPage() {
   const older = useMore(list.data, (offset) => api<Item[]>(`${path}&offset=${offset}`));
   // Needs sales permission and module; without it the price is saved without a tax code.
   const taxes = useLoad<TaxCode[]>('/v1/sales/tax-codes');
+  const categories = useLoad<{ id: string; nameAr: string; isActive: boolean }[]>(
+    '/v1/inventory/item-categories',
+  );
   const [dialog, setDialog] = useState<{ edit: Item | null } | null>(null);
   const [form, setForm] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
@@ -77,6 +82,7 @@ export default function ItemsPage() {
             reorderLevel: edit.reorderLevel ?? '',
             salePrice: edit.salePrice ?? '',
             saleTaxCodeId: edit.saleTaxCodeId ?? '',
+            categoryId: edit.categoryId ?? '',
           }
         : EMPTY,
     );
@@ -101,6 +107,8 @@ export default function ItemsPage() {
       reorderLevel: reorder || null,
       salePrice: price || null,
       saleTaxCodeId: form.saleTaxCodeId || null,
+      // Only where the server has categories.
+      ...(categories.data ? { categoryId: form.categoryId || null } : {}),
     };
     try {
       const old = dialog?.edit;
@@ -402,6 +410,22 @@ export default function ItemsPage() {
                   ))}
               </SelectField>
             ) : null}
+            {categories.data ? (
+              <SelectField
+                label={tr('التصنيف')}
+                value={form.categoryId}
+                onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
+              >
+                <option value="">{tr('بدون')}</option>
+                {categories.data
+                  .filter((c) => c.isActive || c.id === form.categoryId)
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nameAr}
+                    </option>
+                  ))}
+              </SelectField>
+            ) : null}
             <Field
               label={tr('حد إعادة الطلب')}
               value={form.reorderLevel}
@@ -426,6 +450,14 @@ export default function ItemsPage() {
             ? tr('لن يظهر «{nameAr}» في المستندات الجديدة.', { nameAr: toggling.nameAr })
             : tr('سيعود «{nameAr}» للاستخدام.', { nameAr: toggling.nameAr })}
         </Confirm>
+      ) : null}
+      {manage ? (
+        <NameList
+          title={tr('تصنيفات الأصناف')}
+          path="/v1/inventory/item-categories"
+          field="nameAr"
+          onChange={() => void categories.reload()}
+        />
       ) : null}
       {units ? <UnitsDialog item={units} onClose={() => setUnits(null)} /> : null}
     </>

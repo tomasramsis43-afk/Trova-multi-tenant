@@ -36,6 +36,7 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { ENV, type Env } from '../config/env.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { Mailer } from '../mail/mailer.js';
+import { invitationMail, userLocale, type Locale } from '../mail/texts.js';
 import { NotifyService } from '../notifications/notify.service.js';
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -455,11 +456,17 @@ export class MembersController {
     });
     const link = `${this.env.WEB_ORIGIN}/accept-invitation?token=${encodeURIComponent(token)}`;
     try {
-      await this.mailer.send({
-        to: body.email,
-        subject: `دعوة للانضمام إلى ${companyName} على Trova`,
-        text: `مرحبًا،\n\nتمت دعوتك للانضمام إلى ${companyName} على Trova. الرابط صالح 7 أيام:\n${link}\n\nلو مش متوقع الدعوة دي، تجاهل الرسالة.`,
-      });
+      // The invited person's language if they have an account, else the inviter's.
+      const locale =
+        (await userLocale(this.prisma, body.email)) ??
+        (await this.prisma.forUser(req.auth!.userId, async (tx) => {
+          const me = await tx.user.findUnique({
+            where: { id: req.auth!.userId },
+            select: { locale: true },
+          });
+          return me?.locale as Locale | undefined;
+        }));
+      await this.mailer.send({ to: body.email, ...invitationMail(locale, companyName, link) });
     } catch (err) {
       this.log.error(`Invitation mail failed: ${(err as Error).message}`);
     }

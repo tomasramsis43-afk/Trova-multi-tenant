@@ -31,7 +31,8 @@ function OrderView() {
   const kind = useSearchParams().get('kind') === 'order' ? 'order' : 'quote';
   const meta = DOC_KIND[kind];
   const state = useLoad(() => api<Order>(`${meta.api}/${id}`), `${kind}${id}`);
-  const [asking, setAsking] = useState<'confirm' | 'cancel' | 'convert' | null>(null);
+  const [asking, setAsking] = useState<'confirm' | 'cancel' | 'convert' | 'close' | null>(null);
+  const [reason, setReason] = useState('');
   const [date, setDate] = useState(today());
   const [qtys, setQtys] = useState<Record<number, string>>({});
   const { busy, error, notice, run } = useAction();
@@ -75,6 +76,15 @@ function OrderView() {
     if (!ok) setAsking(null);
   }
 
+  async function close() {
+    await run(async () => {
+      await api(`${meta.api}/${id}/close`, { method: 'POST', body: { reason: reason.trim() } });
+      return tr('أُقفل المتبقي من الأمر.');
+    });
+    setAsking(null);
+    state.reload();
+  }
+
   if (!state.data) return state.error ? <Alert tone="bad" title={state.error} /> : <Loading />;
   const doc = state.data;
   const canPost = can(access, 'sales.invoices.post');
@@ -82,7 +92,9 @@ function OrderView() {
   // A deleted or rejected invoice gives its quantity back to a converted order.
   const convertible =
     kind === 'order'
-      ? (doc.status === 'confirmed' || doc.status === 'converted') && open.length > 0
+      ? !doc.closedAt &&
+        (doc.status === 'confirmed' || doc.status === 'converted') &&
+        open.length > 0
       : doc.status === 'confirmed';
   const invoiceIds = doc.invoiceIds ?? (doc.invoiceId ? [doc.invoiceId] : []);
 
@@ -130,6 +142,20 @@ function OrderView() {
           !invoiceIds.length ? (
             <CreateFromOrder orderId={id} number={doc.number} />
           ) : null}
+          {kind === 'order' &&
+          doc.status === 'confirmed' &&
+          canPost &&
+          invoiceIds.length > 0 &&
+          open.length > 0 ? (
+            <button
+              type="button"
+              className="t-btn t-btn-danger-quiet"
+              disabled={busy}
+              onClick={() => setAsking('close')}
+            >
+              {tr('إقفال المتبقي')}
+            </button>
+          ) : null}
           {convertible && canCreate ? (
             <button
               type="button"
@@ -149,6 +175,11 @@ function OrderView() {
       {doc.status === 'pending_approval' ? (
         <Alert tone="warn" title={tr('المستند بانتظار الموافقة')}>
           {tr('القرار من')} <Link href="/approvals">{tr('صندوق الموافقات')}</Link>.
+        </Alert>
+      ) : null}
+      {doc.closedAt ? (
+        <Alert tone="warn" title={tr('أُقفل المتبقي من هذا الأمر ولن يُفوتر.')}>
+          {doc.closeReason}
         </Alert>
       ) : null}
       {invoiceIds.map((invoiceId, i) => (
@@ -212,6 +243,24 @@ function OrderView() {
           onConfirm={() => void act('cancel')}
         >
           {tr('لا يمكن استرجاع المستند بعد إلغائه.')}
+        </ConfirmDialog>
+      ) : null}
+      {asking === 'close' ? (
+        <ConfirmDialog
+          title={tr('إقفال المتبقي')}
+          confirm={tr('تأكيد الإقفال')}
+          danger
+          busy={busy || !reason.trim()}
+          onClose={() => setAsking(null)}
+          onConfirm={() => void close()}
+        >
+          {tr('لن يمكن فوترة الكميات المتبقية بعد الإقفال.')}
+          <Field
+            label={tr('السبب')}
+            value={reason}
+            maxLength={500}
+            onChange={(e) => setReason(e.target.value)}
+          />
         </ConfirmDialog>
       ) : null}
       {asking === 'convert' ? (

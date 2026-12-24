@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { randomBytes } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
+import pg from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { currentStep, totpAt } from '../src/auth/totp.js';
@@ -369,5 +370,39 @@ describe('who may do what', () => {
     await get(viewer, `${API}/campaigns/${id}/recipients`).expect(403);
     await send(viewer, 'post', `${API}/campaigns/${id}/send`, {}).expect(403);
     await get(viewer, `${API}/optouts`).expect(403);
+  });
+
+  it('takes the right to see every opportunity to mail opportunities', async () => {
+    const c = await company(PEOPLE);
+    await send(c.s, 'post', '/v1/crm/leads', { title: 'x', email: 'lead@example.com' }).expect(201);
+    const base = ['marketing.campaigns.view', 'marketing.campaigns.manage'];
+    const own = await join(c.s, `own${seq}@mkt.example.com`, [...base, 'marketing.campaigns.send']);
+    const audience = { source: 'leads' };
+    const body = { name: 'n', channel: 'email', subject: 's', body: 'b', audience };
+    const preview = { channel: 'email', audience };
+    await send(own, 'post', `${API}/audience`, preview).expect(403);
+    await send(own, 'post', `${API}/campaigns`, body).expect(403);
+    const id = await c.draft({ audience });
+    await send(own, 'put', `${API}/campaigns/${id}`, body).expect(403);
+    await send(own, 'post', `${API}/campaigns/${id}/send`, {}).expect(403);
+
+    // Scheduled by someone who holds the right, then loses it before the hour.
+    const all = await join(c.s, `all${seq}@mkt.example.com`, [
+      ...base,
+      'marketing.campaigns.send',
+      'crm.leads.view_all',
+    ]);
+    const at = new Date(Date.now() + 120_000).toISOString();
+    await send(all, 'post', `${API}/campaigns/${id}/send`, { scheduledAt: at }).expect(200);
+    const admin = new pg.Client({ connectionString: db.migratorUrl });
+    await admin.connect();
+    await admin.query('ALTER TABLE role_permissions NO FORCE ROW LEVEL SECURITY');
+    await admin.query(`DELETE FROM role_permissions WHERE permission_key = 'crm.leads.view_all'`);
+    await admin.query('ALTER TABLE role_permissions FORCE ROW LEVEL SECURITY');
+    await admin.end();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(new Date(at).getTime());
+    await app.get(CampaignSender).run(await tenantOf(c.s), id);
+    now.mockRestore();
+    expect(await c.one(id)).toMatchObject({ status: 'draft', pausedReason: 'PERMISSION_DENIED' });
   });
 });

@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   HttpCode,
+  NotFoundException,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -25,6 +26,7 @@ import {
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { expectSeenProject, projectScope } from './project-link.js';
 import { TimeService, type TimeRights } from './time.service.js';
 
 const uuid = z.string().uuid();
@@ -70,6 +72,26 @@ export class TimeController {
     return { tenantId: req.auth!.tenantId!, userId: req.auth!.userId };
   }
 
+  private scope(req: AuthzRequest) {
+    return projectScope(req.grants!, req.auth!.userId);
+  }
+
+  /** Own entries, and those of the projects the caller sees. */
+  private reach(req: AuthzRequest): Prisma.ProjectTimeWhereInput {
+    const project = this.scope(req);
+    // Prisma drops an empty condition from an OR, which would leave only the own entries.
+    return Object.keys(project).length ? { OR: [{ userId: req.auth!.userId }, { project }] } : {};
+  }
+
+  /** Hours already logged stay their writer's to correct, whoever the project belongs to. */
+  private onEntry<T>(req: AuthzRequest, id: string, fn: (tx: TenantTx) => Promise<T>) {
+    return this.inTenant(req, async (tx) => {
+      const found = await tx.projectTime.count({ where: { AND: [{ id }, this.reach(req)] } });
+      if (!found) throw new NotFoundException({ code: 'TIME_NOT_FOUND' });
+      return fn(tx);
+    });
+  }
+
   private rights(req: AuthzRequest): TimeRights {
     return {
       log: AuthzService.allows(req.grants!, 'projects.time.log'),
@@ -86,7 +108,9 @@ export class TimeController {
   ) {
     const team =
       this.rights(req).manage || AuthzService.allows(req.grants!, 'projects.finance.view');
-    const and: Prisma.ProjectTimeWhereInput[] = team ? [] : [{ userId: req.auth!.userId }];
+    const and: Prisma.ProjectTimeWhereInput[] = team
+      ? [this.reach(req)]
+      : [{ userId: req.auth!.userId }];
     const where: Prisma.ProjectTimeWhereInput = {
       AND: and,
       ...(q.userId ? { userId: q.userId } : {}),
@@ -132,9 +156,10 @@ export class TimeController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(TimeBody)) body: z.infer<typeof TimeBody>,
   ) {
-    return this.inTenant(req, (tx) =>
-      this.time.create(tx, this.ctx(req), id, body, this.rights(req)),
-    );
+    return this.inTenant(req, async (tx) => {
+      await expectSeenProject(tx, this.scope(req), id);
+      return this.time.create(tx, this.ctx(req), id, body, this.rights(req));
+    });
   }
 
   @Patch('time/:id')
@@ -144,7 +169,7 @@ export class TimeController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(TimePatch)) body: z.infer<typeof TimePatch>,
   ) {
-    await this.inTenant(req, (tx) =>
+    await this.onEntry(req, id, (tx) =>
       this.time.update(tx, this.ctx(req), id, body, this.rights(req)),
     );
     return { id };
@@ -157,6 +182,6 @@ export class TimeController {
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<void> {
-    await this.inTenant(req, (tx) => this.time.remove(tx, this.ctx(req), id, this.rights(req)));
+    await this.onEntry(req, id, (tx) => this.time.remove(tx, this.ctx(req), id, this.rights(req)));
   }
 }

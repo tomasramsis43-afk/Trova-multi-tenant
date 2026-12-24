@@ -6,6 +6,10 @@ export const ASSETS_ERRORS: Record<string, string> = {
   ASSET_CODE_TAKEN: 'رمز الأصل مستخدم من قبل.',
   ASSET_NOT_FOUND: 'الأصل غير موجود.',
   ASSET_DISPOSED: 'الأصل مستبعد بالفعل.',
+  ASSET_REVERSED: 'عُكس شراء هذا الأصل.',
+  ASSET_DEPRECIATED: 'سُجّل إهلاك على الأصل. اعكس الإهلاك أولًا، أو عدّل الاسم والرمز فقط.',
+  ASSET_HAS_PURCHASE: 'للأصل قيد شراء. اعكسه وسجّل الأصل من جديد لتغيير هذه البيانات.',
+  ASSET_NO_PURCHASE: 'لا يوجد قيد شراء لهذا الأصل.',
   AMOUNT_INVALID:
     'راجع المبالغ: التكلفة أكبر من صفر، ولا تقل عن مجموع قيمة الخردة والإهلاك السابق، وبكسور تقبلها العملة.',
   OPENING_WITH_PURCHASE: 'الأصل المشترى الآن لا يقبل إهلاكًا سابقًا.',

@@ -371,6 +371,90 @@ export function ReturnsPanel({ codes }: { codes: Codes }) {
   );
 }
 
+/** Posted, but the price, discount or returns wanted a manager's look. */
+export function FlaggedPanel({ codes, manage }: { codes: Codes; manage: boolean }) {
+  const { access } = useSession();
+  const { data, error, reload } = useLoad(
+    () => api<PosSaleView[]>(`/v1/pos/sales?flagged=1&limit=${LIMIT}`),
+    '',
+    POS_ERRORS,
+  );
+  const [busy, setBusy] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+
+  async function approve(s: PosSaleView) {
+    setBusy(s.id);
+    setFailed(null);
+    try {
+      await api(`/v1/pos/sales/${s.id}/approve`, { method: 'POST' });
+    } catch (err) {
+      setFailed(errorText(err, POS_ERRORS));
+    } finally {
+      setBusy(null);
+      reload();
+    }
+  }
+
+  // A server that has not been redeployed refuses the filter: nothing to show.
+  if (!data?.length) return null;
+  return (
+    <section className="t-panel" aria-labelledby="pos-flagged">
+      <div className="t-panel-h">
+        <h2 id="pos-flagged" style={{ margin: 0, fontSize: 16 }}>
+          {tr('مبيعات مرحّلة تحتاج اطلاع المدير')}
+        </h2>
+      </div>
+      {(failed ?? error) ? <Alert tone="bad" title={failed ?? error!} /> : null}
+      <div className="t-tablewrap">
+        <table className="t-table">
+          <thead>
+            <tr>
+              <th>{tr('البيعة')}</th>
+              <th>{tr('وقت البيع')}</th>
+              <th className="n">{tr('الإجمالي')}</th>
+              <th>{tr('ملاحظات')}</th>
+              {manage ? <th /> : null}
+            </tr>
+          </thead>
+          <tbody>
+            {data.map((s) => (
+              <tr key={s.id}>
+                <td className="t-num" dir="ltr" style={{ textAlign: 'start' }}>
+                  {saleNo(codes, s.deviceId, s.seq)}
+                  {s.kind === 'return' ? <span className="t-badge">{tr('مرتجع')}</span> : null}
+                </td>
+                <td className="t-num">{formatDateTime(s.soldAt)}</td>
+                <td className="n t-num">{money(s.total, access.company.baseCurrency)}</td>
+                <td>
+                  {s.flags.map((f) => (
+                    <span key={f} className="t-badge is-warn">
+                      {tr(POS_FLAG[f] ?? f)}
+                    </span>
+                  ))}
+                </td>
+                {manage ? (
+                  <td>
+                    <button
+                      type="button"
+                      className="t-btn t-btn-secondary t-btn-sm"
+                      disabled={busy !== null}
+                      aria-busy={busy === s.id}
+                      onClick={() => void approve(s)}
+                    >
+                      {tr('اطلعت وأوافق')}
+                    </button>
+                  </td>
+                ) : null}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Capped count={data.length} />
+    </section>
+  );
+}
+
 /** What can be read of a refused sale. Nothing in it is trusted: it may be damaged or forged. */
 function readPayload(payload: string): {
   isReturn?: boolean;
@@ -474,6 +558,16 @@ export function RefusedPanel({ codes }: { codes: Codes }) {
           }
         >
           <p style={{ margin: 0 }}>{reason(detail.errorCode)}</p>
+          {detail.cashier ? <p>{tr('الكاشير: {name}', { name: detail.cashier })}</p> : null}
+          {detail.items?.length ? (
+            <ul>
+              {detail.items.map((i, n) => (
+                <li key={n}>
+                  {i.name ?? tr('صنف غير معروف')} × {i.qty}
+                </li>
+              ))}
+            </ul>
+          ) : null}
           <pre
             dir="ltr"
             style={{

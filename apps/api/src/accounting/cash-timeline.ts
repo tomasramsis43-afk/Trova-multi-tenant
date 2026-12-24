@@ -23,7 +23,9 @@ export type CashKind =
   | 'sales_due'
   | 'purchase_due'
   | 'payroll_due'
-  | 'recurring_due';
+  | 'recurring_due'
+  | 'cheque_in'
+  | 'cheque_out';
 
 export interface CashEvent {
   key: string;
@@ -90,8 +92,12 @@ async function entryGroups(tx: TenantTx, from: Date, to: Date): Promise<Group[]>
                       SELECT 1 FROM sales_receipt_allocations al
                         JOIN sales_invoices i ON i.id = al.invoice_id
                        WHERE al.receipt_id = r.id AND i.memo = r.reference) THEN 'pos'
-               WHEN m.source_type IN ('sales.receipt', 'sales.receipt_reversal') THEN 'receipt'
-               WHEN m.source_type IN ('purchases.payment', 'purchases.payment_reversal')
+               WHEN m.source_type IN ('sales.receipt', 'sales.receipt_reversal',
+                                      'sales.refund', 'sales.refund_reversal')
+                    OR (m.source_type = 'cheques.clear' AND m.v > 0) THEN 'receipt'
+               WHEN m.source_type IN ('purchases.payment', 'purchases.payment_reversal',
+                                      'purchases.refund', 'purchases.refund_reversal',
+                                      'cheques.clear')
                  THEN 'payment'
                WHEN coalesce(o.source_type, m.source_type) LIKE 'payroll.%' THEN 'payroll'
                ELSE 'other'
@@ -122,6 +128,13 @@ async function entryNames(tx: TenantTx, ids: string[]): Promise<Named[]> {
                 LEFT JOIN suppliers s ON l.party_type = 'supplier' AND s.id = l.party_id
                WHERE l.entry_id = e.id AND l.party_id IS NOT NULL
                ORDER BY l.line_no LIMIT 1),
+             (SELECT coalesce(c.name_ar, s.name_ar)
+                FROM cheques q
+                LEFT JOIN sales_receipts qr ON qr.id = q.receipt_id
+                LEFT JOIN customers c ON c.id = qr.customer_id
+                LEFT JOIN supplier_payments qp ON qp.id = q.payment_id
+                LEFT JOIN suppliers s ON s.id = qp.supplier_id
+               WHERE q.clear_entry_id = e.id),
              (SELECT x.payee FROM expense_vouchers x
                WHERE x.entry_id = coalesce(e.reversal_of_id, e.id))) AS party,
            coalesce(r.number, p.number, e.number) AS number,
@@ -136,18 +149,49 @@ async function entryNames(tx: TenantTx, ids: string[]): Promise<Named[]> {
      WHERE e.id = ANY (${ids}::uuid[])`;
 }
 
+/**
+ * A pending cheque's money that is set against no invoice is still to come as the cheque itself,
+ * so it is taken off what the same party has due, oldest first.
+ */
+function lessPendingCheques(party: 'customer' | 'supplier', open: Prisma.Sql) {
+  const c = party === 'customer';
+  const doc = Prisma.raw(c ? 'receipt_id' : 'payment_id');
+  return Prisma.sql`
+    SELECT o.id, o.number, o.memo, o.due_date, o.party_id,
+           greatest(0, o.v - greatest(0, coalesce(k.v, 0) - coalesce(
+             sum(greatest(o.v, 0)) OVER (PARTITION BY o.party_id ORDER BY o.due_date, o.id
+                                         ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0))) AS v
+      FROM (${open}) o
+      LEFT JOIN (
+        SELECT d.${Prisma.raw(c ? 'customer_id' : 'supplier_id')} AS party_id,
+               sum(d.amount - coalesce(
+                 (SELECT sum(a.amount) FROM ${Prisma.raw(c ? 'sales_receipt_allocations' : 'supplier_payment_allocations')} a
+                   WHERE a.${doc} = d.id), 0)) AS v
+          FROM cheques q
+          JOIN ${Prisma.raw(c ? 'sales_receipts' : 'supplier_payments')} d ON d.id = q.${doc}
+         WHERE q.cleared_date IS NULL AND d.currency IS NULL
+           AND NOT EXISTS (SELECT 1 FROM ${Prisma.raw(c ? 'sales_receipt_reversals' : 'supplier_payment_reversals')} r
+                            WHERE r.${doc} = d.id)
+         GROUP BY 1) k ON k.party_id = o.party_id`;
+}
+
 /** Posted sales invoices due by `to` with something left: the rule of the receipts screen. */
 function openSales(to: Date) {
-  return Prisma.sql`
+  return lessPendingCheques(
+    'customer',
+    Prisma.sql`
     SELECT i.id, i.number, i.memo, i.due_date, i.customer_id AS party_id,
            ${INVOICE_OPEN} AS v
       FROM sales_invoices i
-     WHERE i.status = 'posted' AND i.due_date <= ${to}::date`;
+     WHERE i.status = 'posted' AND i.due_date <= ${to}::date`,
+  );
 }
 
 /** The same for purchases: total, less returns, less payments that were not reversed. */
 function openPurchases(to: Date) {
-  return Prisma.sql`
+  return lessPendingCheques(
+    'supplier',
+    Prisma.sql`
     SELECT i.id, i.number, i.memo, i.due_date, i.supplier_id AS party_id,
            i.total
            - coalesce((SELECT sum(coalesce(r.settled_base, r.total)) FROM purchase_returns r
@@ -157,7 +201,8 @@ function openPurchases(to: Date) {
                           AND NOT EXISTS (SELECT 1 FROM supplier_payment_reversals v
                                            WHERE v.payment_id = a.payment_id)), 0) AS v
       FROM purchase_invoices i
-     WHERE i.status = 'posted' AND i.due_date <= ${to}::date`;
+     WHERE i.status = 'posted' AND i.due_date <= ${to}::date`,
+  );
 }
 
 /** Customers: what is due in the window, and apart from it what is already late. */
@@ -211,6 +256,52 @@ async function purchaseDue(tx: TenantTx, date: Date, to: Date) {
          WHERE i.id = ANY (${groups.map((g) => g.top)}::uuid[])`
     : [];
   return { groups, names };
+}
+
+/**
+ * Cheques the bank has not paid yet, on their due date (today once late). Their invoices are
+ * already closed by the receipt or payment, so nothing is counted twice.
+ */
+async function chequesDue(tx: TenantTx, date: Date, to: Date, side: 'in' | 'out') {
+  const list =
+    side === 'in'
+      ? await tx.$queryRaw<(Named & { due_date: Date; v: string })[]>`
+          SELECT d.id, t.name_ar AS party, c.number, c.bank_name AS memo, c.due_date,
+                 d.amount::text AS v
+            FROM cheques c JOIN sales_receipts d ON d.id = c.receipt_id
+            JOIN customers t ON t.id = d.customer_id
+           WHERE c.cleared_date IS NULL AND c.due_date <= ${to}::date
+             AND NOT EXISTS (SELECT 1 FROM sales_receipt_reversals v WHERE v.receipt_id = d.id)
+           ORDER BY d.amount DESC`
+      : await tx.$queryRaw<(Named & { due_date: Date; v: string })[]>`
+          SELECT d.id, t.name_ar AS party, c.number, c.bank_name AS memo, c.due_date,
+                 (-d.amount)::text AS v
+            FROM cheques c JOIN supplier_payments d ON d.id = c.payment_id
+            JOIN suppliers t ON t.id = d.supplier_id
+           WHERE c.cleared_date IS NULL AND c.due_date <= ${to}::date
+             AND NOT EXISTS (SELECT 1 FROM supplier_payment_reversals v WHERE v.payment_id = d.id)
+           ORDER BY d.amount DESC`;
+  const groups = new Map<string, Group>();
+  for (const c of list) {
+    const overdue = c.due_date < date;
+    const day = overdue ? date : c.due_date;
+    const key = `${fmt(day)}:${overdue}`;
+    const g = groups.get(key);
+    if (g) {
+      g.count += 1;
+      g.v = add(g.v, c.v);
+    } else {
+      groups.set(key, {
+        date: day,
+        kind: side === 'in' ? 'cheque_in' : 'cheque_out',
+        count: 1,
+        v: c.v,
+        top: c.id,
+        overdue,
+      });
+    }
+  }
+  return { groups: [...groups.values()], names: list };
 }
 
 /** Salaries of posted monthly payrolls not paid yet, as the payroll payment screen counts them. */
@@ -443,6 +534,8 @@ export async function cashTimeline(tx: TenantTx, tenantId: string, date: Date) {
     late = sales.late;
   }
   expected.push(await recurringDue(tx, date, to));
+  if (on.has('sales')) expected.push(await chequesDue(tx, date, to, 'in'));
+  if (on.has('purchases')) expected.push(await chequesDue(tx, date, to, 'out'));
   if (on.has('purchases')) expected.push(await purchaseDue(tx, date, to));
   if (on.has('payroll')) {
     expected.push(await payrollDue(tx, date, to));

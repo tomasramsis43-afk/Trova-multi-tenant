@@ -1,5 +1,6 @@
 'use client';
 
+import { Attachments } from '../../../../components/attachments/attachments';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
@@ -532,6 +533,13 @@ function InvoiceView({
           </div>
         </section>
       )}
+      {d ? (
+        <Attachments
+          kind="purchase-invoices"
+          id={d.id}
+          canWrite={can(access, 'purchases.invoices.create')}
+        />
+      ) : null}
       {d ? (
         <PurchasePaper
           title="فاتورة شراء" // i18n-ignore

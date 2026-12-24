@@ -11,6 +11,8 @@ export const EXCLUDED_TABLES: readonly string[] = [
   'zatca_units',
   // Each person's own bell, not company data.
   'notifications',
+  // Attached files: large, and the person has the originals. Their names are exported.
+  'attachment_blobs',
 ];
 
 export const EXCLUDED_COLUMNS: Readonly<Record<string, readonly string[]>> = {

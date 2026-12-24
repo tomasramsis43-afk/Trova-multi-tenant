@@ -57,6 +57,7 @@ export async function nextSalesNumber(
     | 'DBN'
     | 'CRN'
     | 'RCV'
+    | 'RFD'
     | 'QUO'
     | 'SO'
     | 'PO'
@@ -67,7 +68,8 @@ export async function nextSalesNumber(
     | 'PAYR'
     | 'RQ'
     | 'MO'
-    | 'MNT',
+    | 'MNT'
+    | 'TRF',
   year: number,
 ): Promise<string> {
   await tx.$executeRaw`

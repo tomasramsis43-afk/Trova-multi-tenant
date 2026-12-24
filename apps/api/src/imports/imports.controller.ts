@@ -19,6 +19,7 @@ import {
   type AuthzRequest,
 } from '../authz/permission.guard.js';
 import { AuthzService } from '../authz/authz.service.js';
+import { leadScope } from '../crm/scope.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { ImportService, PAY_COLUMNS, type ImportResult } from './import.service.js';
@@ -95,6 +96,20 @@ export class ImportsController {
   @RequirePermission('sales.customers.manage')
   customers(@Req() req: AuthzRequest, @Body(new ZodPipe(MasterBody)) body: Master) {
     return this.run(req, (tx, ctx) => this.imports.customers(tx, ctx, body.rows, body));
+  }
+
+  /** Opportunities of the sales pipeline. */
+  @Post('leads')
+  @HttpCode(200)
+  @RequireModule('crm')
+  @RequirePermission('crm.leads.manage')
+  leads(@Req() req: AuthzRequest, @Body(new ZodPipe(MasterBody)) body: Master) {
+    return this.run(req, (tx, ctx) =>
+      this.imports.leads(tx, ctx, body.rows, {
+        ...body,
+        seen: leadScope(req.grants!, ctx.userId),
+      }),
+    );
   }
 
   @Post('suppliers')

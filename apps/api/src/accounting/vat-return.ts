@@ -94,12 +94,16 @@ export async function vatReturn(tx: TenantTx, from: Date, to: Date, currency: st
     )
     SELECT kind,
            source IN ('fixed_assets.acquisition', 'fixed_assets.disposal',
-                      'fixed_assets.disposal_reversal') AS asset,
+                      'fixed_assets.disposal_reversal', 'fixed_assets.acquisition_reversal') AS asset,
            sum(sign * CASE source
                  WHEN 'fixed_assets.acquisition' THEN
                    (SELECT sum(l.debit_base) FROM journal_lines l
                      JOIN accounts a ON a.id = l.account_id
                     WHERE l.entry_id = source_id AND a.control_kind IS DISTINCT FROM 'vat_input')
+                 WHEN 'fixed_assets.acquisition_reversal' THEN
+                   -(SELECT sum(l.credit_base) FROM journal_lines l
+                      JOIN accounts a ON a.id = l.account_id
+                     WHERE l.entry_id = source_id AND a.control_kind IS DISTINCT FROM 'vat_input')
                  WHEN 'fixed_assets.disposal' THEN
                    (SELECT d.proceeds FROM asset_disposals d WHERE d.journal_entry_id = source_id)
                  WHEN 'fixed_assets.disposal_reversal' THEN

@@ -29,8 +29,8 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { eInvoiceOf } from '../e-invoicing/queue.js';
 import {
-  keepHiddenProject,
-  projectHidden,
+  guardProject,
+  shownProject,
   projectRef,
   requireProjectAccess,
 } from '../projects/project-link.js';
@@ -51,6 +51,7 @@ const InvoiceBody = z.strictObject({
   date: DateOnly,
   memo: z.string().trim().max(500).optional(),
   projectId: z.string().uuid().nullable().optional(),
+  salespersonId: z.string().uuid().nullable().optional(),
   currency: z
     .string()
     .regex(/^[A-Z]{3}$/)
@@ -223,6 +224,7 @@ export class SalesInvoicesController {
           journalEntryId: true,
           postedAt: true,
           projectId: true,
+          salespersonId: true,
           correctsInvoiceId: true,
           correctionReason: true,
           corrects: { select: { number: true, branchId: true } },
@@ -257,12 +259,18 @@ export class SalesInvoicesController {
           },
         },
       });
-      const projectId = !doc || projectHidden(req, scope) ? null : doc.projectId;
+      const projectId = doc && (await shownProject(tx, req, doc.projectId));
       return (
         doc && {
           ...doc,
           projectId,
           project: await projectRef(tx, projectId),
+          salesperson: doc.salespersonId
+            ? await tx.salesperson.findUnique({
+                where: { id: doc.salespersonId },
+                select: { id: true, name: true },
+              })
+            : null,
           eInvoice: await eInvoiceOf(tx, { invoiceId: id }),
         }
       );
@@ -311,17 +319,24 @@ export class SalesInvoicesController {
     @Body(new ZodPipe(CreateBody)) body: z.infer<typeof CreateBody>,
   ) {
     requireProjectAccess(req, body.projectId);
-    const { correction, ...input } = keepHiddenProject(req, branchScope(req), body);
-    return this.inTenant(req, (tx) =>
-      this.invoices.createDraft(
+    return this.inTenant(req, async (tx) => {
+      // A debit note starts on its invoice's project.
+      const source = body.correction
+        ? await tx.salesInvoice.findUnique({
+            where: { id: body.correction.invoiceId },
+            select: { projectId: true },
+          })
+        : null;
+      const { correction, ...input } = await guardProject(tx, req, body, source?.projectId);
+      return this.invoices.createDraft(
         tx,
         this.ctx(req),
         branchScope(req),
         this.input(input),
         undefined,
         correction,
-      ),
-    );
+      );
+    });
   }
 
   @Put(':id')
@@ -333,15 +348,16 @@ export class SalesInvoicesController {
     @Body(new ZodPipe(InvoiceBody)) body: z.infer<typeof InvoiceBody>,
   ): Promise<{ id: string }> {
     requireProjectAccess(req, body.projectId);
-    await this.inTenant(req, (tx) =>
-      this.invoices.replaceDraft(
+    await this.inTenant(req, async (tx) => {
+      const old = await tx.salesInvoice.findUnique({ where: { id }, select: { projectId: true } });
+      await this.invoices.replaceDraft(
         tx,
         this.ctx(req),
         branchScope(req),
         id,
-        this.input(keepHiddenProject(req, branchScope(req), body)),
-      ),
-    );
+        this.input(await guardProject(tx, req, body, old?.projectId)),
+      );
+    });
     return { id };
   }
 

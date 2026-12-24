@@ -143,6 +143,9 @@ const CUSTOMER_SELECT = {
   isActive: true,
 } as const;
 
+const SalespersonBody = z.strictObject({ name: z.string().trim().min(1).max(120) });
+const SalespersonPatch = SalespersonBody.extend({ isActive: z.boolean() }).partial();
+
 @Controller('sales')
 @UseGuards(SessionGuard, PermissionGuard)
 @RequireModule('sales')
@@ -199,6 +202,59 @@ export class SalesMasterController {
         },
       }),
     );
+  }
+
+  @Get('salespeople')
+  @RequirePermission('sales.invoices.view')
+  @BranchShared()
+  async salespeople(@Req() req: AuthzRequest) {
+    return this.inTenant(req, (tx) =>
+      tx.salesperson.findMany({
+        select: { id: true, name: true, isActive: true },
+        orderBy: { name: 'asc' },
+      }),
+    );
+  }
+
+  @Post('salespeople')
+  @HttpCode(201)
+  @RequirePermission('sales.settings.manage')
+  async addSalesperson(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(SalespersonBody)) body: z.infer<typeof SalespersonBody>,
+  ) {
+    return this.inTenant(req, async (tx) => {
+      await this.salespersonNameFree(tx, body.name);
+      return tx.salesperson.create({
+        data: { tenantId: req.auth!.tenantId!, name: body.name },
+        select: { id: true },
+      });
+    });
+  }
+
+  @Patch('salespeople/:id')
+  @RequirePermission('sales.settings.manage')
+  async changeSalesperson(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(SalespersonPatch)) body: z.infer<typeof SalespersonPatch>,
+  ) {
+    return this.inTenant(req, async (tx) => {
+      if (!(await tx.salesperson.findUnique({ where: { id }, select: { id: true } }))) {
+        throw new NotFoundException({ code: 'SALESPERSON_NOT_FOUND' });
+      }
+      if (body.name) await this.salespersonNameFree(tx, body.name, id);
+      await tx.salesperson.update({ where: { id }, data: body, select: { id: true } });
+      return { id };
+    });
+  }
+
+  private async salespersonNameFree(tx: TenantTx, name: string, except?: string) {
+    const taken = await tx.salesperson.findFirst({
+      where: { name, ...(except ? { id: { not: except } } : {}) },
+      select: { id: true },
+    });
+    if (taken) throw new ConflictException({ code: 'SALESPERSON_NAME_TAKEN' });
   }
 
   @Get('customers')

@@ -342,6 +342,7 @@ export interface PosSaleView {
   errorCode: string | null;
   late: boolean;
   flags: string[];
+  approvedAt?: string | null;
   kind: 'sale' | 'return';
   /** On a return: the sale it takes back, when it is known. */
   original: { deviceId: string; seq: number } | null;
@@ -359,6 +360,8 @@ export interface PosShiftView {
   nonCash: string;
   differencePosted: boolean;
   differenceError: string | null;
+  openingCash?: string;
+  previousCounted?: string | null;
 }
 
 export interface PosMethodView {
@@ -374,6 +377,9 @@ export interface PosRefusedSaleView {
   errorCode: string;
   payload: string;
   createdAt: string;
+  /** Missing from a server that has not been redeployed. */
+  cashier?: string | null;
+  items?: { name: string | null; qty: string }[];
 }
 
 export interface PaymentRow {

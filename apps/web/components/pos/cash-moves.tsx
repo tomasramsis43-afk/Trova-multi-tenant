@@ -26,6 +26,8 @@ interface OpenShift {
   cashAccountId: string;
   openedAt: string;
   openingCash: string;
+  previousCounted?: string | null;
+  revoked?: boolean;
   moves: {
     id: string;
     kind: 'in' | 'out';
@@ -131,6 +133,44 @@ function MoveForm({
   );
 }
 
+/** The device was stopped, so the drawer is counted and closed from here. */
+function CloseRevoked({ shift, onClosed }: { shift: OpenShift; onClosed: () => void }) {
+  const currency = useSession().access.company.baseCurrency;
+  const [cash, setCash] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const valid = /^\d+(\.\d+)?$/.test(cash) && exact(cash, currency);
+  async function close(e: FormEvent) {
+    e.preventDefault();
+    if (!valid || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/v1/pos/shifts/${shift.id}/close-revoked`, { method: 'POST', body: { cash } });
+      onClosed();
+    } catch (err) {
+      setError(errorText(err, OWN));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="t-panel-b" onSubmit={close}>
+      {error ? <Alert tone="bad" title={error} /> : null}
+      <Field
+        label={tr('النقدية المعدودة في الدرج')}
+        hint={tr('الجهاز موقوف. زامن مبيعاته أولًا إن أمكن.')}
+        inputMode="decimal"
+        value={cash}
+        onChange={(e) => setCash(latin(e.target.value))}
+      />
+      <button type="submit" className="t-btn t-btn-danger-quiet" disabled={busy || !valid}>
+        {tr('إغلاق الوردية')}
+      </button>
+    </form>
+  );
+}
+
 /** Drawers open now: what was moved in or out of each, apart from sales. */
 export function OpenShiftsPanel() {
   const currency = useSession().access.company.baseCurrency;
@@ -155,6 +195,13 @@ export function OpenShiftsPanel() {
               <span className="t-muted">{tr('منذ {at}', { at: formatDateTime(s.openedAt) })}</span>
               <ul>
                 <li>{tr('رصيد الافتتاح: {amount}', { amount: money(s.openingCash, currency) })}</li>
+                {s.previousCounted && s.previousCounted !== s.openingCash ? (
+                  <li className="t-error">
+                    {tr('يختلف عن آخر إغلاق: {amount}', {
+                      amount: money(s.previousCounted, currency),
+                    })}
+                  </li>
+                ) : null}
                 {s.moves.map((m) => (
                   <li key={m.id}>
                     {tr(KIND[m.kind])} {money(m.amount, currency)}
@@ -165,6 +212,7 @@ export function OpenShiftsPanel() {
               </ul>
             </div>
             <MoveForm shift={s} accounts={data.accounts} onSaved={reload} />
+            {s.revoked ? <CloseRevoked shift={s} onClosed={reload} /> : null}
           </div>
         ))
       )}

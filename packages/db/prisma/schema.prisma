@@ -1037,6 +1037,8 @@ model Warehouse {
   layers    FifoLayer[]
   adjustments StockAdjustment[]
   counts      StockCount[]
+  transfersFrom StockTransfer[] @relation("transferFrom")
+  transfersTo   StockTransfer[] @relation("transferTo")
   mfgOrders       MfgOrder[] @relation("mfgMaterials")
   mfgOutputOrders MfgOrder[] @relation("mfgOutput")
   maintPartIssues MaintPartIssue[]
@@ -1076,6 +1078,7 @@ model Item {
   adjustmentLines StockAdjustmentLine[]
   units           ItemUnit[]
   countLines      StockCountLine[]
+  transferLines   StockTransferLine[]
   restaurantMenuItems  RestaurantMenuItem[]
   restaurantOptions    RestaurantOption[]
   restaurantSoldOut    RestaurantSoldOut[]
@@ -1088,6 +1091,7 @@ model Item {
   mfgOrderConsumption  MfgOrderConsumption[]
   maintPartLines       MaintPartLine[]
   priceListItems       PriceListItem[]
+  categoryId  String?  @map("category_id") @db.Uuid
 
   @@unique([tenantId, id])
   @@unique([tenantId, sku])
@@ -1458,6 +1462,7 @@ model SalesInvoice {
   createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
   lines          SalesInvoiceLine[]
+  salespersonId  String?            @map("salesperson_id") @db.Uuid
 
   @@unique([tenantId, id])
   @@unique([tenantId, number])
@@ -1643,6 +1648,10 @@ model SalesOrder {
   total       Decimal          @db.Decimal(20, 6)
   sourceId    String?          @map("source_id") @db.Uuid
   invoiceId   String?          @map("invoice_id") @db.Uuid
+  /// Set when what was left to invoice was closed.
+  closedAt    DateTime?        @map("closed_at") @db.Timestamptz(6)
+  closedBy    String?          @map("closed_by") @db.Uuid
+  closeReason String?          @map("close_reason")
   /// The CRM opportunity a quote was made for.
   leadId      String?          @map("lead_id") @db.Uuid
   createdBy   String           @map("created_by") @db.Uuid
@@ -2146,13 +2155,15 @@ model Asset {
   monthsDepreciated Int      @map("months_depreciated")
   status            String   @default("active")
   journalEntryId    String?  @map("journal_entry_id") @db.Uuid
+  reversalEntryId   String?  @map("reversal_entry_id") @db.Uuid
+  reversalReason    String?  @map("reversal_reason")
   createdBy         String   @map("created_by") @db.Uuid
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   maintEquipment MaintEquipment[]
   
 
   @@unique([tenantId, id])
-  @@unique([tenantId, code])
+  // The code is unique among assets whose purchase was not reversed: a partial index in SQL.
   @@map("assets")
 }
 
@@ -2258,6 +2269,7 @@ model PosShift {
   differenceError   String? @map("difference_error")
 
   moves             PosCashMove[]
+  previousCounted Decimal? @map("previous_counted") @db.Decimal(20, 6)
 
   @@unique([tenantId, id])
   @@map("pos_shifts")
@@ -2299,7 +2311,8 @@ model PosPaymentMethod {
 
 model PosSettings {
   tenantId                String @id @map("tenant_id") @db.Uuid
-  cashDifferenceAccountId String @map("cash_difference_account_id") @db.Uuid
+  cashDifferenceAccountId String? @map("cash_difference_account_id") @db.Uuid
+  returnLimit             Decimal? @map("return_limit") @db.Decimal(20, 6)
 
   @@map("pos_settings")
 }
@@ -2340,10 +2353,14 @@ model PosSale {
   creditNoteId   String?  @map("credit_note_id") @db.Uuid
   refundEntryId  String?  @map("refund_entry_id") @db.Uuid
   late           Boolean
+  /// Received after its shift closed: not in that close's expected cash until it posts.
+  afterClose     Boolean  @default(false) @map("after_close")
   /// PRICE_DIFFERS, DISCOUNT_HIGH: accepted, but someone should look.
   flags          String[] @default([])
   syncedBy       String   @map("synced_by") @db.Uuid
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  approvedBy     String?   @map("approved_by") @db.Uuid
+  approvedAt     DateTime? @map("approved_at") @db.Timestamptz(6)
 
   @@unique([tenantId, id])
   @@unique([tenantId, clientTxnId])
@@ -3902,4 +3919,160 @@ model BankMatch {
   @@id([statementLineId, journalLineId])
   @@unique([tenantId, journalLineId])
   @@map("bank_matches")
+}
+
+model ChequeSettings {
+  tenantId String @id @map("tenant_id") @db.Uuid
+  collectionAccountId String? @map("collection_account_id") @db.Uuid
+  payableAccountId String? @map("payable_account_id") @db.Uuid
+
+  @@map("cheque_settings")
+}
+
+model Cheque {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  receiptId String? @map("receipt_id") @db.Uuid
+  paymentId String? @map("payment_id") @db.Uuid
+  number String
+  bankName String @map("bank_name")
+  dueDate DateTime @map("due_date") @db.Date
+  clearedDate DateTime? @map("cleared_date") @db.Date
+  clearAccountId String? @map("clear_account_id") @db.Uuid
+  clearEntryId String? @map("clear_entry_id") @db.Uuid
+  clearedBy String? @map("cleared_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, receiptId])
+  @@unique([tenantId, paymentId])
+  @@index([tenantId, dueDate])
+  @@map("cheques")
+}
+
+model PartyRefund {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  branchId String @map("branch_id") @db.Uuid
+  customerId String? @map("customer_id") @db.Uuid
+  supplierId String? @map("supplier_id") @db.Uuid
+  accountId String @map("account_id") @db.Uuid
+  number String
+  date DateTime @db.Date
+  amount Decimal @db.Decimal(20, 6)
+  memo String?
+  requestId String @map("request_id") @db.Uuid
+  journalEntryId String @map("journal_entry_id") @db.Uuid
+  reversalDate DateTime? @map("reversal_date") @db.Date
+  reversalReason String? @map("reversal_reason")
+  reversalEntryId String? @map("reversal_entry_id") @db.Uuid
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@unique([tenantId, requestId])
+  @@map("party_refunds")
+}
+
+model PartyRefundSource {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  refundId String @map("refund_id") @db.Uuid
+  receiptId String? @map("receipt_id") @db.Uuid
+  paymentId String? @map("payment_id") @db.Uuid
+  amount Decimal @db.Decimal(20, 6)
+
+  @@index([tenantId, receiptId])
+  @@index([tenantId, paymentId])
+  @@map("party_refund_sources")
+}
+
+model ItemCategory {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  nameAr String @map("name_ar")
+  nameEn String? @map("name_en")
+  isActive Boolean @default(true) @map("is_active")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, nameAr])
+  @@map("item_categories")
+}
+
+model Salesperson {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  name String
+  isActive Boolean @default(true) @map("is_active")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@map("salespeople")
+}
+
+/// A stock transfer between two warehouses: a draft until posting moves the goods.
+model StockTransfer {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  tenantId        String    @map("tenant_id") @db.Uuid
+  number          String?
+  status          String    @default("draft")
+  date            DateTime  @db.Date
+  fromWarehouseId String    @map("from_warehouse_id") @db.Uuid
+  toWarehouseId   String    @map("to_warehouse_id") @db.Uuid
+  memo            String?
+  createdBy       String    @map("created_by") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  postedAt        DateTime? @map("posted_at") @db.Timestamptz(6)
+
+  from  Warehouse           @relation("transferFrom", fields: [tenantId, fromWarehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_transfers_from_fkey")
+  to    Warehouse           @relation("transferTo", fields: [tenantId, toWarehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_transfers_to_fkey")
+  lines StockTransferLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@map("stock_transfers")
+}
+
+model StockTransferLine {
+  tenantId   String    @map("tenant_id") @db.Uuid
+  transferId String    @map("transfer_id") @db.Uuid
+  lineNo     Int       @map("line_no")
+  itemId     String    @map("item_id") @db.Uuid
+  qty        Decimal   @db.Decimal(20, 4)
+  lotCode    String?   @map("lot_code")
+  expiryDate DateTime? @map("expiry_date") @db.Date
+
+  transfer StockTransfer @relation(fields: [tenantId, transferId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "stock_transfer_lines_doc_fkey")
+  item     Item          @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_transfer_lines_item_fkey")
+
+  @@id([tenantId, transferId, lineNo])
+  @@map("stock_transfer_lines")
+}
+
+/// A file attached to a document (apps/api/src/attachments).
+model Attachment {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  tenantId    String          @map("tenant_id") @db.Uuid
+  parentType  String          @map("parent_type")
+  parentId    String          @map("parent_id") @db.Uuid
+  fileName    String          @map("file_name")
+  contentType String          @map("content_type")
+  size        Int
+  createdBy   String          @map("created_by") @db.Uuid
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  blob        AttachmentBlob?
+
+  @@unique([tenantId, id])
+  @@index([tenantId, parentType, parentId], map: "attachments_tenant_id_parent_idx")
+  @@map("attachments")
+}
+
+model AttachmentBlob {
+  tenantId     String     @map("tenant_id") @db.Uuid
+  attachmentId String     @map("attachment_id") @db.Uuid
+  bytes        Bytes
+  attachment   Attachment @relation(fields: [tenantId, attachmentId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([tenantId, attachmentId])
+  @@map("attachment_blobs")
 }

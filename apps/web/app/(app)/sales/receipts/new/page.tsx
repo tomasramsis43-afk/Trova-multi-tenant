@@ -5,6 +5,11 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState, type FormEvent } from 'react';
 import {
+  ChequeFields,
+  chequeReady,
+  type ChequeValue,
+} from '../../../../../components/sales/cheque-fields';
+import {
   AllocationTable,
   checkAllocations,
   spread,
@@ -48,6 +53,7 @@ function Editor() {
   const [customerId, setCustomerId] = useState(() => urlId(params.get('customer')));
   const [branchId, setBranchId] = useState('');
   const [accountId, setAccountId] = useState('');
+  const [cheque, setCheque] = useState<ChequeValue | null>(null);
   const [date, setDate] = useState(today());
   const [amount, setAmount] = useState(() => {
     const asked = params.get('amount') ?? '';
@@ -144,7 +150,8 @@ function Editor() {
   const diff = typed && amountOk ? sub(amount, settled) : '0';
   const unusual = compare(mul(diff.replace(/^-/, ''), '100'), mul(settled, '5')) > 0;
   const valid =
-    Boolean(customerId && branchId && accountId && date) &&
+    Boolean(customerId && branchId && date) &&
+    (cheque ? chequeReady(cheque) && !foreign : Boolean(accountId)) &&
     amountOk &&
     check.valid &&
     (!foreign || typed);
@@ -164,7 +171,7 @@ function Editor() {
           requestId,
           customerId,
           branchId,
-          accountId,
+          ...(cheque ? { cheque } : { accountId }),
           date,
           amount,
           ...(foreign ? { currency: foreign, fxAmount: check.sum } : {}),
@@ -225,10 +232,12 @@ function Editor() {
               </option>
             ))}
           </SelectField>
+          <ChequeFields value={cheque} onChange={setCheque} />
           <SelectField
+            disabled={!!cheque}
             label={tr('الصندوق أو البنك')}
             value={accountId}
-            required
+            required={!cheque}
             onChange={(e) => setAccountId(e.target.value)}
           >
             <option value="">{tr('اختر الحساب')}</option>

@@ -51,6 +51,18 @@ export interface CategoryInput {
   expenseAccountId: string;
 }
 
+export interface AssetEdit {
+  categoryId?: string;
+  branchId?: string;
+  code?: string;
+  name?: string;
+  acquisitionDate?: Date;
+  cost?: string;
+  salvageValue?: string;
+  usefulLifeMonths?: number;
+  depreciationStart?: Date;
+}
+
 export interface DisposalInput {
   date: Date;
   /** Before tax. */
@@ -167,7 +179,12 @@ export class FixedAssetsService implements OnModuleInit {
       select: { isActive: true },
     });
     if (!branch?.isActive) throw new BadRequestException({ code: 'BRANCH_NOT_FOUND' });
-    if (await tx.asset.findFirst({ where: { code: input.code }, select: { id: true } })) {
+    if (
+      await tx.asset.findFirst({
+        where: { code: input.code, status: { not: 'reversed' } },
+        select: { id: true },
+      })
+    ) {
       throw new ConflictException({ code: 'ASSET_CODE_TAKEN' });
     }
     const opening = !isZero(input.openingAccumulated) || input.openingMonths > 0;
@@ -430,6 +447,129 @@ export class FixedAssetsService implements OnModuleInit {
     await this.audit(tx, ctx, 'disposal_reverse', assetId, { reason });
   }
 
+  /**
+   * Corrects a registered asset. Name and code always change. The figures change only while
+   * nothing was depreciated, and what the purchase entry says only while there is no entry:
+   * reverse it and register again.
+   */
+  async updateAsset(tx: TenantTx, ctx: Ctx, id: string, input: AssetEdit): Promise<void> {
+    await this.lock(tx, ctx);
+    const old = await this.editable(tx, id);
+    const same = {
+      categoryId: old.categoryId,
+      branchId: old.branchId,
+      code: old.code,
+      name: old.name,
+      acquisitionDate: old.acquisitionDate,
+      cost: old.cost.toFixed(),
+      salvageValue: old.salvageValue.toFixed(),
+      usefulLifeMonths: old.usefulLifeMonths,
+      depreciationStart: old.depreciationStart,
+    };
+    const next = { ...same, ...input };
+    const changed = (Object.keys(same) as (keyof typeof same)[]).filter((k) => {
+      if (k === 'cost' || k === 'salvageValue') return compare(next[k], same[k]) !== 0;
+      if (k === 'acquisitionDate' || k === 'depreciationStart') {
+        return fmt(next[k]) !== fmt(same[k]);
+      }
+      return next[k] !== same[k];
+    });
+    if (changed.length === 0) return;
+    const figures = changed.filter((k) => k !== 'name' && k !== 'code');
+    if (figures.length) {
+      if (await tx.depreciationLine.count({ where: { assetId: id, reversed: false } })) {
+        throw new ConflictException({ code: 'ASSET_DEPRECIATED' });
+      }
+      const posted = ['cost', 'acquisitionDate', 'categoryId', 'branchId'];
+      if (old.journalEntryId && figures.some((k) => posted.includes(k))) {
+        throw new ConflictException({ code: 'ASSET_HAS_PURCHASE' });
+      }
+    }
+    const currency = await this.currency(tx, ctx.tenantId);
+    this.exact(next.cost, currency);
+    this.exact(next.salvageValue, currency);
+    const accumulated = old.accumulated.toFixed();
+    if (
+      compare(next.cost, '0') <= 0 ||
+      compare(add(next.salvageValue, accumulated), next.cost) > 0
+    ) {
+      throw new BadRequestException({ code: 'AMOUNT_INVALID' });
+    }
+    if (
+      old.monthsDepreciated >= next.usefulLifeMonths &&
+      compare(add(next.salvageValue, accumulated), next.cost) < 0
+    ) {
+      throw new BadRequestException({ code: 'OPENING_MONTHS_INVALID' });
+    }
+    const start = monthStart(next.depreciationStart);
+    if (start < monthStart(next.acquisitionDate)) {
+      throw new BadRequestException({ code: 'START_BEFORE_ACQUISITION' });
+    }
+    if (changed.includes('code')) {
+      const taken = await tx.asset.findFirst({
+        where: { code: next.code, status: { not: 'reversed' }, id: { not: id } },
+        select: { id: true },
+      });
+      if (taken) throw new ConflictException({ code: 'ASSET_CODE_TAKEN' });
+    }
+    let method = old.method;
+    if (changed.includes('categoryId')) {
+      const category = await tx.assetCategory.findUnique({ where: { id: next.categoryId } });
+      if (!category) throw new BadRequestException({ code: 'CATEGORY_NOT_FOUND' });
+      method = category.method;
+    }
+    if (changed.includes('branchId')) {
+      const branch = await tx.branch.findUnique({
+        where: { id: next.branchId },
+        select: { isActive: true },
+      });
+      if (!branch?.isActive) throw new BadRequestException({ code: 'BRANCH_NOT_FOUND' });
+    }
+    await tx.asset.update({
+      where: { id },
+      data: { ...next, depreciationStart: start, method },
+      select: { id: true },
+    });
+    await this.audit(tx, ctx, 'update', id, { code: next.code, fields: changed });
+  }
+
+  /** The purchase was entered by mistake: its entry is undone and the asset leaves the register. */
+  async reversePurchase(tx: TenantTx, ctx: Ctx, id: string, reason: string): Promise<void> {
+    await this.lock(tx, ctx);
+    const asset = await this.editable(tx, id);
+    if (!asset.journalEntryId) throw new ConflictException({ code: 'ASSET_NO_PURCHASE' });
+    if (await tx.depreciationLine.count({ where: { assetId: id, reversed: false } })) {
+      throw new ConflictException({ code: 'ASSET_DEPRECIATED' });
+    }
+    const reversalEntryId = await this.mirror(
+      tx,
+      ctx,
+      asset.journalEntryId,
+      'fixed_assets.acquisition_reversal',
+      id,
+      reason,
+    );
+    await tx.asset.update({
+      where: { id },
+      data: { status: 'reversed', reversalEntryId, reversalReason: reason },
+      select: { id: true },
+    });
+    await this.audit(tx, ctx, 'acquisition_reverse', id, { reason, cost: asset.cost.toFixed() });
+  }
+
+  private async editable(tx: TenantTx, id: string) {
+    const a = await tx.asset.findUnique({ where: { id } });
+    if (!a) throw new NotFoundException({ code: 'ASSET_NOT_FOUND' });
+    if (a.status !== 'active') {
+      const code = a.status === 'reversed' ? 'ASSET_REVERSED' : 'ASSET_DISPOSED';
+      throw new ConflictException({ code });
+    }
+    if (await tx.assetDisposal.count({ where: { assetId: id, status: 'pending_approval' } })) {
+      throw new ConflictException({ code: 'DISPOSAL_EXISTS' });
+    }
+    return a;
+  }
+
   async dispose(tx: TenantTx, ctx: Ctx, assetId: string, input: DisposalInput) {
     await this.lock(tx, ctx);
     const currency = await this.currency(tx, ctx.tenantId);
@@ -527,7 +667,10 @@ export class FixedAssetsService implements OnModuleInit {
   private async disposable(tx: TenantTx, assetId: string, date: Date) {
     const a = await tx.asset.findUnique({ where: { id: assetId } });
     if (!a) throw new NotFoundException({ code: 'ASSET_NOT_FOUND' });
-    if (a.status !== 'active') throw new ConflictException({ code: 'ASSET_DISPOSED' });
+    if (a.status !== 'active') {
+      const code = a.status === 'reversed' ? 'ASSET_REVERSED' : 'ASSET_DISPOSED';
+      throw new ConflictException({ code });
+    }
     if (date < a.acquisitionDate) {
       throw new BadRequestException({ code: 'DISPOSAL_BEFORE_ACQUISITION' });
     }

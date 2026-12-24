@@ -30,6 +30,8 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { CustomerBody } from '../sales/sales-master.controller.js';
 import { CrmService, MAX_STAGES } from './crm.service.js';
+import { expectSeen, leadScope } from './scope.js';
+import { winRate } from './win-rate.js';
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const uuid = z.string().uuid();
@@ -38,7 +40,7 @@ const StageBody = z.strictObject({ name: text(60) });
 const OrderBody = z.strictObject({ ids: z.array(uuid).min(1).max(MAX_STAGES) });
 const RemoveQuery = z.strictObject({ moveTo: uuid.optional() });
 
-const LeadFields = {
+export const LeadFields = {
   title: text(200),
   contactName: text(200).nullable(),
   phone: text(40).nullable(),
@@ -81,6 +83,7 @@ const CloseBody = z.discriminatedUnion('status', [
   z.strictObject({ status: z.literal('won') }),
   z.strictObject({ status: z.literal('lost'), reason: text(300) }),
 ]);
+const RangeQuery = z.strictObject({ from: DateOnly, to: DateOnly }).refine((q) => q.from <= q.to);
 const LinkBody = z.strictObject({ customerId: uuid });
 
 const ActivityBody = z.discriminatedUnion('kind', [
@@ -141,6 +144,30 @@ export class CrmController {
 
   private ctx(req: AuthzRequest) {
     return { tenantId: req.auth!.tenantId!, userId: req.auth!.userId };
+  }
+
+  private scope(req: AuthzRequest) {
+    return leadScope(req.grants!, req.auth!.userId);
+  }
+
+  /** Runs `fn` once the opportunity is known to be one the caller sees. */
+  private onLead<T>(req: AuthzRequest, id: string, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
+    return this.inTenant(req, async (tx) => {
+      await expectSeen(tx, this.scope(req), id);
+      return fn(tx);
+    });
+  }
+
+  private onActivity<T>(
+    req: AuthzRequest,
+    id: string,
+    fn: (tx: TenantTx) => Promise<T>,
+  ): Promise<T> {
+    return this.inTenant(req, async (tx) => {
+      const found = await tx.crmActivity.count({ where: { id, lead: this.scope(req) } });
+      if (!found) throw new NotFoundException({ code: 'ACTIVITY_NOT_FOUND' });
+      return fn(tx);
+    });
   }
 
   private maySell(req: AuthzRequest, permission: string): boolean {
@@ -231,6 +258,7 @@ export class CrmController {
     @Query(new ZodPipe(LeadsQuery)) q: z.infer<typeof LeadsQuery>,
   ) {
     const where: Prisma.CrmLeadWhereInput = {
+      AND: [this.scope(req)],
       status: q.status,
       ...(q.ownerId ? { ownerId: q.ownerId } : {}),
       ...(q.q
@@ -283,8 +311,8 @@ export class CrmController {
   @RequirePermission('crm.leads.view')
   async lead(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
     return this.inTenant(req, async (tx) => {
-      const l = await tx.crmLead.findUnique({
-        where: { id },
+      const l = await tx.crmLead.findFirst({
+        where: { AND: [{ id }, this.scope(req)] },
         select: {
           ...LEAD_SELECT,
           notes: true,
@@ -346,7 +374,7 @@ export class CrmController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(LeadPatch)) body: z.infer<typeof LeadPatch>,
   ) {
-    return this.inTenant(req, (tx) => this.crm.updateLead(tx, this.ctx(req), id, body));
+    return this.onLead(req, id, (tx) => this.crm.updateLead(tx, this.ctx(req), id, body));
   }
 
   @Delete('leads/:id')
@@ -356,7 +384,7 @@ export class CrmController {
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<void> {
-    await this.inTenant(req, (tx) => this.crm.removeLead(tx, this.ctx(req), id));
+    await this.onLead(req, id, (tx) => this.crm.removeLead(tx, this.ctx(req), id));
   }
 
   @Post('leads/:id/close')
@@ -367,7 +395,7 @@ export class CrmController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(CloseBody)) body: z.infer<typeof CloseBody>,
   ) {
-    await this.inTenant(req, (tx) => this.crm.closeLead(tx, this.ctx(req), id, body));
+    await this.onLead(req, id, (tx) => this.crm.closeLead(tx, this.ctx(req), id, body));
     return { id };
   }
 
@@ -375,7 +403,7 @@ export class CrmController {
   @HttpCode(200)
   @RequirePermission('crm.leads.manage')
   async reopenLead(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    await this.inTenant(req, (tx) => this.crm.reopenLead(tx, this.ctx(req), id));
+    await this.onLead(req, id, (tx) => this.crm.reopenLead(tx, this.ctx(req), id));
     return { id };
   }
 
@@ -388,7 +416,9 @@ export class CrmController {
     @Body(new ZodPipe(LinkBody)) body: z.infer<typeof LinkBody>,
   ) {
     this.needSales(req, 'sales.customers.view');
-    await this.inTenant(req, (tx) => this.crm.linkCustomer(tx, this.ctx(req), id, body.customerId));
+    await this.onLead(req, id, (tx) =>
+      this.crm.linkCustomer(tx, this.ctx(req), id, body.customerId),
+    );
     return { id: body.customerId };
   }
 
@@ -402,7 +432,21 @@ export class CrmController {
     @Body(new ZodPipe(CustomerBody)) body: z.infer<typeof CustomerBody>,
   ) {
     this.needSales(req, 'sales.customers.manage');
-    return this.inTenant(req, (tx) => this.crm.createCustomer(tx, this.ctx(req), id, body));
+    return this.onLead(req, id, (tx) => this.crm.createCustomer(tx, this.ctx(req), id, body));
+  }
+
+  // ---------- reports ----------
+
+  /** Won against lost among the opportunities closed in the period, by owner and by source. */
+  @Get('reports/win-rate')
+  @RequirePermission('crm.leads.view')
+  async winRate(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(RangeQuery)) q: z.infer<typeof RangeQuery>,
+  ) {
+    return this.inTenant(req, (tx) =>
+      winRate(tx, req.auth!.tenantId!, this.scope(req), q.from, q.to),
+    );
   }
 
   // ---------- follow-ups ----------
@@ -419,7 +463,7 @@ export class CrmController {
       tx.crmActivity.findMany({
         where: {
           doneAt: null,
-          lead: { status: 'open' },
+          lead: { status: 'open', ...this.scope(req) },
           ...(q.mine === 'true'
             ? { OR: [{ lead: { ownerId: me } }, { createdBy: me, lead: { ownerId: null } }] }
             : {}),
@@ -448,7 +492,7 @@ export class CrmController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(ActivityBody)) body: z.infer<typeof ActivityBody>,
   ) {
-    return this.inTenant(req, (tx) => this.crm.addActivity(tx, this.ctx(req), id, body));
+    return this.onLead(req, id, (tx) => this.crm.addActivity(tx, this.ctx(req), id, body));
   }
 
   @Patch('activities/:id')
@@ -458,7 +502,7 @@ export class CrmController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(ActivityPatch)) body: z.infer<typeof ActivityPatch>,
   ) {
-    await this.inTenant(req, (tx) => this.crm.updateActivity(tx, this.ctx(req), id, body));
+    await this.onActivity(req, id, (tx) => this.crm.updateActivity(tx, this.ctx(req), id, body));
     return { id };
   }
 
@@ -469,6 +513,6 @@ export class CrmController {
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<void> {
-    await this.inTenant(req, (tx) => this.crm.removeActivity(tx, id));
+    await this.onActivity(req, id, (tx) => this.crm.removeActivity(tx, id));
   }
 }

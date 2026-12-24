@@ -37,6 +37,7 @@ const RegisterBody = z.strictObject({
     .trim()
     .regex(/^\+?[0-9]{8,15}$/)
     .optional(),
+  locale: z.enum(['ar', 'en']).optional(),
 });
 const EmailBody = z.strictObject({ email: Email });
 const TokenBody = z.strictObject({ token: z.string().min(20).max(200) });

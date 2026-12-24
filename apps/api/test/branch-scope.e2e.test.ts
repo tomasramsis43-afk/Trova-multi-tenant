@@ -1037,10 +1037,46 @@ describe('branch-scoped roles on stock', () => {
     ]);
     await send(both, 'post', url, move(c.wh, c.whB)).expect(200);
     expect((await get(both, url).expect(200)).body).toHaveLength(2);
+
+    // Drafts, the printed document and posting stay within reach too.
+    const drafts = `${url}/drafts`;
+    const body = {
+      fromWarehouseId: c.wh,
+      toWarehouseId: c.whB,
+      date: '2027-01-09',
+      lines: [{ itemId: c.itemA, qty: '1' }],
+    };
+    const id = await made(c.s, drafts, body);
+    expect((await get(c.userA, drafts).expect(200)).body).toEqual([]);
+    for (const refused of [
+      get(c.userA, `${url}/${id}`),
+      send(c.userA, 'put', `${drafts}/${id}`, body),
+      send(c.userA, 'delete', `${drafts}/${id}`),
+      send(c.userA, 'post', `${drafts}/${id}/post`),
+    ]) {
+      await refusedWith(refused, 404, 'DOCUMENT_NOT_FOUND');
+    }
+    await refusedWith(send(c.userA, 'post', drafts, body), 404, 'WAREHOUSE_NOT_FOUND');
   });
 });
 
 describe('branch-scoped roles on purchases', () => {
+  it('reaches the attachments of the own branch only', async () => {
+    const c = await supply();
+    const theirs = await made(c.s, '/v1/purchases/invoices', c.bill(c.whB));
+    const url = `/v1/attachments/purchase-invoices/${theirs}`;
+    const file = { fileName: 'a.pdf', data: Buffer.from('%PDF-1.4').toString('base64') };
+    const added = await made(c.s, url, file);
+    for (const refused of [
+      get(c.userA, url),
+      get(c.userA, `${url}/${added}`),
+      send(c.userA, 'post', url, file),
+      send(c.userA, 'delete', `${url}/${added}`),
+    ]) {
+      await refusedWith(refused, 404, 'DOCUMENT_NOT_FOUND');
+    }
+  });
+
   it('keeps orders and receipts to the own warehouses', async () => {
     const c = await supply();
     const url = '/v1/purchases/orders';
@@ -1900,6 +1936,24 @@ describe('everything that did not opt in', () => {
             (n) => `scoped OrdersController.${n}`,
           ),
         ),
+        'scoped ReceiptsController.cheques',
+        'scoped ReceiptsController.chequeOptions',
+        'scoped ReceiptsController.clear',
+        'scoped ReceiptsController.credit',
+        'scoped ReceiptsController.refunds',
+        'scoped ReceiptsController.refund',
+        'scoped ReceiptsController.undoRefund',
+        'scoped PaymentsController.cheques',
+        'scoped PaymentsController.chequeOptions',
+        'scoped PaymentsController.clear',
+        'scoped PaymentsController.credit',
+        'scoped PaymentsController.refunds',
+        'scoped PaymentsController.refund',
+        'scoped PaymentsController.undoRefund',
+        'scoped PosController.approve',
+        'scoped PosController.closeRevoked',
+        'shared InventoryController.categories',
+        'shared SalesMasterController.salespeople',
         'scoped ReceiptsController.allocate',
         'scoped ReceiptsController.create',
         'scoped ReceiptsController.list',
@@ -1945,6 +1999,11 @@ describe('everything that did not opt in', () => {
         'scoped StockCountsController.one',
         'scoped StockCountsController.record',
         'scoped StockCountsController.start',
+        ...['add', 'download', 'list', 'remove'].map((n) => `scoped AttachmentsController.${n}`),
+        ...['createDraft', 'drafts', 'one', 'post', 'removeDraft', 'replaceDraft'].map(
+          (n) => `scoped StockTransfersController.${n}`,
+        ),
+        'scoped SalesOrderCloseController.close',
         'scoped StockTransfersController.create',
         'scoped StockTransfersController.list',
         'scoped InventoryController.stock',

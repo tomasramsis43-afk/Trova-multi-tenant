@@ -1,13 +1,15 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import type { Prisma, TenantTx } from '@trova/db';
 import { add, compare, isZero, mul, round, roundToCurrency, sub } from '@trova/money';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { AccountBody } from '../accounting/accounting.controller.js';
 import { fmt, toDate } from '../accounting/dates.js';
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { writeAudit } from '../common/audit.js';
 import { AssetBody } from '../fixed-assets/fixed-assets.controller.js';
 import { monthStart } from '../fixed-assets/fixed-assets.service.js';
+import { LeadFields } from '../crm/crm.controller.js';
+import { CrmService } from '../crm/crm.service.js';
 import { companyCountry, lockPayroll } from '../hr/employee.service.js';
 import { EmployeeBody } from '../hr/employees.controller.js';
 import { PayBody, SalaryBody } from '../hr/payroll.controller.js';
@@ -138,6 +140,19 @@ const ACCOUNT_TYPE = n.wordList<'asset' | 'liability' | 'equity' | 'revenue' | '
   ['expense', ['expense', 'expenses', 'مصروف', 'مصروفات', 'المصروفات', 'تكاليف']],
 ]);
 
+const LeadRow = z.strictObject(LeadFields);
+const SOURCE = n.wordList<
+  'website' | 'referral' | 'phone' | 'social' | 'visit' | 'exhibition' | 'other'
+>([
+  ['website', ['website', 'الموقع', 'الموقع الإلكتروني']],
+  ['referral', ['referral', 'ترشيح', 'توصية', 'إحالة']],
+  ['phone', ['phone', 'هاتف', 'تليفون', 'اتصال', 'مكالمة']],
+  ['social', ['social', 'social media', 'التواصل الاجتماعي', 'سوشيال ميديا']],
+  ['visit', ['visit', 'زيارة']],
+  ['exhibition', ['exhibition', 'معرض']],
+  ['other', ['other', 'أخرى', 'اخرى']],
+]);
+
 /** Collects row errors; a row with any error is not written. */
 class Report {
   private readonly all: RowError[] = [];
@@ -176,6 +191,7 @@ export class ImportService {
   constructor(
     private readonly journal: JournalService,
     private readonly adjustments: StockAdjustmentService,
+    private readonly crm: CrmService,
   ) {}
 
   // ---------- customers and suppliers ----------
@@ -286,6 +302,84 @@ export class ImportService {
       address: n.text(v.address),
       paymentTermsDays: terms === null ? 0 : Number(terms),
     };
+  }
+
+  // ---------- opportunities ----------
+
+  /**
+   * Opportunities have no code, so a row is the same one as another when its title, phone and
+   * email are. A stage is named as the company names it, an owner by email.
+   */
+  async leads(
+    tx: TenantTx,
+    ctx: Ctx,
+    rows: ImportRow[],
+    opts: MasterOptions & { seen: Prisma.CrmLeadWhereInput },
+  ): Promise<ImportResult> {
+    await this.lock(tx, ctx);
+    const report = new Report();
+    const stages = await this.crm.stages(tx, ctx.tenantId);
+    const stageByName = new Map(stages.map((s) => [n.fold(s.name), s.id]));
+    const members = await tx.membership.findMany({
+      where: { status: 'active', expiresAt: null },
+      select: { userId: true, user: { select: { email: true } } },
+    });
+    const owners = new Map(members.map((m) => [m.user.email, m.userId]));
+    const key = (l: { title: string | null; phone: string | null; email: string | null }) =>
+      [l.title ?? '', l.phone ?? '', l.email ?? ''].map(n.fold).join('|');
+    const have = new Set(
+      (
+        await tx.crmLead.findMany({
+          where: { AND: [opts.seen], status: 'open' },
+          select: { title: true, phone: true, email: true },
+        })
+      ).map(key),
+    );
+    const inFile = new Set<string>();
+    const ready: Prisma.CrmLeadCreateManyInput[] = [];
+    for (const { row, values: v } of rows) {
+      const close = n.date(v.expectedClose);
+      if (close === undefined) report.add(row, 'expectedClose', 'DATE_INVALID');
+      const fields = {
+        title: n.text(v.title),
+        contactName: n.text(v.contactName),
+        phone: n.code(v.phone),
+        email: n.text(v.email)?.toLowerCase() ?? null,
+        source: this.word(v.source, SOURCE, 'source', report, row),
+        expectedValue: this.money(v.expectedValue, 'expectedValue', report, row),
+        expectedClose: close ?? null,
+        notes: n.text(v.notes),
+      };
+      const stageName = n.text(v.stage);
+      const stageId = stageName ? stageByName.get(n.fold(stageName)) : stages[0]!.id;
+      if (!stageId) report.add(row, 'stage', 'WORD_UNKNOWN');
+      const ownerEmail = n.text(v.owner)?.toLowerCase();
+      const ownerId = ownerEmail ? owners.get(ownerEmail) : ctx.userId;
+      if (!ownerId) report.add(row, 'owner', 'PERSON_NOT_FOUND');
+      const lead = this.check(LeadRow, fields, report, row);
+      if (!lead) continue;
+      const same = key(lead);
+      if (inFile.has(same)) {
+        report.add(row, 'title', 'DUPLICATE_IN_FILE');
+        continue;
+      }
+      inFile.add(same);
+      if (have.has(same)) {
+        this.exists(report, opts, row, 'title');
+        continue;
+      }
+      ready.push({
+        ...lead,
+        expectedClose: lead.expectedClose ? toDate(lead.expectedClose) : null,
+        stageId: stageId!,
+        ownerId: ownerId!,
+        tenantId: ctx.tenantId,
+        createdBy: ctx.userId,
+      });
+    }
+    return this.finish(tx, ctx, 'leads', rows, ready, report, opts, async () => {
+      for (const part of chunks(ready)) await tx.crmLead.createMany({ data: part });
+    });
   }
 
   // ---------- employees ----------

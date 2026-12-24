@@ -18,6 +18,9 @@ export const DONE: readonly string[] = [
   'components/doc-search.tsx',
   'components/subscription-payment.tsx',
   'components/logo.tsx',
+  'components/name-list.tsx',
+  'components/sales/cheque-fields.tsx',
+  'app/(app)/accounting/cheques/page.tsx',
   'app/theme-toggle.tsx',
   'app/global-error.tsx',
   'components/apps/app-picker.tsx',
@@ -305,4 +308,7 @@ export const DONE: readonly string[] = [
   'lib/help/support.ts',
   'app/(app)/accounting/recurring/page.tsx',
   'components/accounting/recurring-form.tsx',
+  'components/attachments/attachments.tsx',
+  'components/print/qty-paper.tsx',
+  'app/(app)/crm/report/page.tsx',
 ];

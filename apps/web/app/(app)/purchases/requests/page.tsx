@@ -1,5 +1,6 @@
 'use client';
 
+import { QtyPaper } from '../../../../components/print/qty-paper';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import {
@@ -478,6 +479,9 @@ function RequestView({
           <button type="button" className="t-btn t-btn-ghost" onClick={onBack}>
             {tr('رجوع')}
           </button>
+          <button type="button" className="t-btn t-btn-ghost" onClick={() => window.print()}>
+            {tr('طباعة طلب عرض سعر')}
+          </button>
           {['draft', 'submitted'].includes(d.status) || open ? (
             <button
               type="button"
@@ -572,6 +576,24 @@ function RequestView({
           </table>
         </div>
       </section>
+      <QtyPaper
+        title="طلب عرض سعر" // i18n-ignore
+        number={d.number}
+        warning={d.status === 'cancelled' || d.status === 'rejected' ? 'طلب ملغى' : null} // i18n-ignore
+        partyLabel="إلى" // i18n-ignore
+        party="السادة الموردين" // i18n-ignore
+        date={d.date}
+        lines={d.lines.map((l, i) => ({
+          key: i + 1,
+          name: `${l.sku} ${l.itemName}`,
+          qty: l.qty,
+          note: l.description,
+        }))}
+        notes={[
+          d.neededDate ? `مطلوب التوريد قبل ${formatDate(d.neededDate)}` : null, // i18n-ignore
+          'برجاء إرسال أسعاركم ومدة التوريد وصلاحية العرض.', // i18n-ignore
+        ]}
+      />
       {d.quotes && (d.quotes.length > 0 || open) ? (
         <section className="t-panel">
           <div className="t-panel-h">{tr('عروض الموردين')}</div>

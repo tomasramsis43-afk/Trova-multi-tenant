@@ -1,5 +1,6 @@
 'use client';
 
+import { Attachments } from '../../../../../components/attachments/attachments';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
@@ -242,6 +243,11 @@ export default function JournalEntryPage() {
           </div>
         ) : null}
       </section>
+      <Attachments
+        kind="journal"
+        id={entry.id}
+        canWrite={can(access, 'accounting.journal.create')}
+      />
       {reversing ? (
         <Dialog
           title={tr('عكس القيد')}

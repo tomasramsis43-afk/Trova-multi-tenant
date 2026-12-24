@@ -198,6 +198,11 @@ const MESSAGES: Record<string, string> = {
   SHIFT_NOT_FOUND: 'الوردية غير موجودة.',
   AMOUNT_INVALID: 'المبلغ يحتوي على كسور أكثر مما تقبله العملة.',
   INVITATION_INVALID: 'الدعوة غير صالحة أو انتهت صلاحيتها.',
+  ATTACHMENT_TOO_LARGE: 'الملف أكبر من 2 ميجابايت.',
+  ATTACHMENT_TYPE: 'المسموح صور وملفات PDF فقط.',
+  TOO_MANY_ATTACHMENTS: 'وصل المستند إلى أقصى عدد من المرفقات.',
+  ATTACHMENTS_FULL: 'امتلأت المساحة المخصصة لمرفقات الشركة.',
+  ATTACHMENT_NOT_FOUND: 'المرفق غير موجود.',
 };
 
 export function messageFor(err: unknown): string {

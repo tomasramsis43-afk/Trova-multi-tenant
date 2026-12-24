@@ -27,6 +27,7 @@ import {
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { day } from './projects.service.js';
+import { expectSeenProject, projectScope } from './project-link.js';
 import { TasksService } from './tasks.service.js';
 
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -96,6 +97,18 @@ export class TasksController {
     return { tenantId: req.auth!.tenantId!, userId: req.auth!.userId };
   }
 
+  private scope(req: AuthzRequest) {
+    return projectScope(req.grants!, req.auth!.userId);
+  }
+
+  private onTask<T>(req: AuthzRequest, id: string, fn: (tx: TenantTx) => Promise<T>) {
+    return this.inTenant(req, async (tx) => {
+      const found = await tx.projectTask.count({ where: { id, project: this.scope(req) } });
+      if (!found) throw new NotFoundException({ code: 'TASK_NOT_FOUND' });
+      return fn(tx);
+    });
+  }
+
   /** Open tasks of open projects, what is due first at the top. */
   @Get('tasks/mine')
   @RequirePermission('projects.projects.view')
@@ -109,7 +122,7 @@ export class TasksController {
         await tx.projectTask.findMany({
           where: {
             status: { not: 'done' },
-            project: { status: { in: ['active', 'on_hold'] } },
+            project: { status: { in: ['active', 'on_hold'] }, AND: [this.scope(req)] },
             ...(q.all === 'true' ? {} : { assigneeId: req.auth!.userId }),
           },
           select: { ...SELECT, project: { select: { id: true, code: true, name: true } } },
@@ -124,9 +137,7 @@ export class TasksController {
   @RequirePermission('projects.projects.view')
   async list(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
     return this.inTenant(req, async (tx) => {
-      if (!(await tx.project.count({ where: { id } }))) {
-        throw new NotFoundException({ code: 'PROJECT_NOT_FOUND' });
-      }
+      await expectSeenProject(tx, this.scope(req), id);
       return withMinutes(
         tx,
         await tx.projectTask.findMany({
@@ -146,7 +157,10 @@ export class TasksController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(TaskBody)) body: z.infer<typeof TaskBody>,
   ) {
-    return this.inTenant(req, (tx) => this.tasks.create(tx, this.ctx(req), id, body));
+    return this.inTenant(req, async (tx) => {
+      await expectSeenProject(tx, this.scope(req), id);
+      return this.tasks.create(tx, this.ctx(req), id, body);
+    });
   }
 
   @Patch('tasks/:id')
@@ -157,7 +171,7 @@ export class TasksController {
     @Body(new ZodPipe(TaskPatch)) body: z.infer<typeof TaskPatch>,
   ) {
     const manage = AuthzService.allows(req.grants!, 'projects.tasks.manage');
-    await this.inTenant(req, (tx) => this.tasks.update(tx, this.ctx(req), id, body, manage));
+    await this.onTask(req, id, (tx) => this.tasks.update(tx, this.ctx(req), id, body, manage));
     return { id };
   }
 
@@ -168,6 +182,6 @@ export class TasksController {
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<void> {
-    await this.inTenant(req, (tx) => this.tasks.remove(tx, this.ctx(req), id));
+    await this.onTask(req, id, (tx) => this.tasks.remove(tx, this.ctx(req), id));
   }
 }

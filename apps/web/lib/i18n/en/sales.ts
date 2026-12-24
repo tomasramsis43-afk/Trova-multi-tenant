@@ -448,4 +448,14 @@ export const sales: Dictionary = {
   'خدمات مالية': 'Financial services',
   'تأمين على الحياة': 'Life insurance',
   'معاملات عقارية': 'Real estate transactions',
+  'أُقفل المتبقي من هذا الأمر.': 'The remainder of this order was closed.',
+  'لم يُفوتر من الأمر شيء بعد. ألغِه بدل إقفاله.':
+    'Nothing on this order has been invoiced. Cancel it instead of closing it.',
+  'أُقفل المتبقي من الأمر.': "The order's remainder was closed.",
+  'إقفال المتبقي': 'Close remainder',
+  'أُقفل المتبقي من هذا الأمر ولن يُفوتر.':
+    "This order's remainder was closed and will not be invoiced.",
+  'تأكيد الإقفال': 'Confirm close',
+  'لن يمكن فوترة الكميات المتبقية بعد الإقفال.':
+    'The remaining quantities cannot be invoiced after closing.',
 };

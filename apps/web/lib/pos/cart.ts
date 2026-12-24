@@ -16,6 +16,7 @@ export interface CatalogItem {
   tracking?: 'none' | 'batch' | 'serial';
   /** On a tracked item: what this till's warehouse held when the catalogue was fetched. */
   lots?: Lot[];
+  category?: { id: string; nameAr: string; nameEn: string | null } | null;
 }
 
 export interface Lot {

@@ -48,7 +48,7 @@ export class AuthzService {
         support: true,
         // Not what each person earns, as for the auditor role.
         tenantWide: new Set(
-          [...PERMISSION_KEYS].filter((k) => k.endsWith('.view') && k !== 'payroll.runs.view'),
+          [...PERMISSION_KEYS].filter((k) => /\.view(_all)?$/.test(k) && k !== 'payroll.runs.view'),
         ),
         byBranch: new Map<string, Set<string>>(),
       };

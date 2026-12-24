@@ -51,6 +51,11 @@ const PUBLIC = [
 const ANY_MEMBER = [
   // The user's own account, sessions, notifications, companies and invitations.
   'DELETE /v1/me/sessions/:id',
+  // Attachments of a maintenance order: the order's reporter or assignee, checked per record.
+  'DELETE /v1/attachments/maintenance-orders/:parentId/:id',
+  'GET /v1/attachments/maintenance-orders/:parentId',
+  'GET /v1/attachments/maintenance-orders/:parentId/:id',
+  'POST /v1/attachments/maintenance-orders/:parentId',
   // Checks in the handler for any of the sales, purchase or journal permissions.
   'GET /v1/accounting/fx-rates/latest',
   // Messages from Trova staff, for everyone in the company.

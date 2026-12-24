@@ -13,6 +13,7 @@ export type ImportKind =
   | 'opening-stock'
   | 'opening-balances'
   | 'employees'
+  | 'leads'
   // Not on the import screen: the bank reconciliation screen reads statements itself.
   | 'bank-statement';
 
@@ -488,6 +489,59 @@ export const IMPORT_TYPES: readonly ImportType[] = [
         aliases: ['عدد الأشهر المهلكة', 'months depreciated'],
         example: '',
       },
+    ],
+  },
+  {
+    kind: 'leads',
+    title: 'فرص البيع',
+    about: 'يضيف فرص بيع مفتوحة. المرحلة باسمها عندك، والمسؤول ببريده.',
+    permission: 'crm.leads.manage',
+    module: 'crm',
+    maxRows: 5000,
+    href: '/crm',
+    fields: [
+      {
+        key: 'title',
+        label: 'عنوان الفرصة',
+        required: true,
+        aliases: ['العنوان', 'الفرصة', 'title', 'opportunity', 'subject'],
+        example: 'توريد أجهزة',
+      },
+      {
+        key: 'contactName',
+        label: 'جهة الاتصال',
+        aliases: ['اسم العميل', 'العميل', 'contact', 'contact name'],
+        example: 'سارة',
+      },
+      {
+        key: 'phone',
+        label: 'الجوال',
+        aliases: ['رقم الجوال', 'الهاتف', 'phone', 'mobile'],
+        example: '0500000000',
+      },
+      { key: 'email', label: 'البريد الإلكتروني', aliases: ['البريد', 'email'], example: '' },
+      { key: 'source', label: 'المصدر', aliases: ['source', 'lead source'], example: 'معرض' },
+      {
+        key: 'expectedValue',
+        label: 'القيمة المتوقعة',
+        aliases: ['القيمة', 'expected value', 'value', 'amount'],
+        example: '5000',
+      },
+      {
+        key: 'expectedClose',
+        label: 'الإغلاق المتوقع',
+        aliases: ['تاريخ الإغلاق المتوقع', 'expected close', 'close date'],
+        example: '2027-03-01',
+      },
+      { key: 'stage', label: 'المرحلة', aliases: ['stage'], example: '' },
+      {
+        key: 'owner',
+        label: 'المسؤول',
+        hint: 'بريد المستخدم. لو فارغ تكون الفرصة لك.',
+        aliases: ['بريد المسؤول', 'owner', 'owner email'],
+        example: '',
+      },
+      { key: 'notes', label: 'ملاحظات', aliases: ['ملاحظة', 'notes'], example: '' },
     ],
   },
   {

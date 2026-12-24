@@ -185,6 +185,26 @@ describe('stock transfers', () => {
     };
     const first = await send(c.o.s, 'post', '/v1/inventory/transfers', body).expect(200);
     expect(Number(first.body.lines[0].totalCost)).toBe(20);
+    const again = await send(c.o.s, 'post', '/v1/inventory/transfers', body).expect(200);
+    expect(again.body.number).toBe(first.body.number);
+    expect(Number(again.body.lines[0].totalCost)).toBe(20);
+    const others = [
+      { date: '2027-01-03' },
+      { fromWarehouseId: second, toWarehouseId: c.wh },
+      { lines: [{ itemId: c.itemA, qty: '5' }] },
+      { lines: [...body.lines, ...body.lines] },
+    ];
+    const reused = async (more: object) => {
+      const r = await send(c.o.s, 'post', '/v1/inventory/transfers', { ...body, ...more });
+      expect([r.status, r.body.code]).toEqual([409, 'REQUEST_ID_REUSED']);
+    };
+    for (const more of others) await reused(more);
+    // Older transfers left moves and no document.
+    const legacy = new pg.Client({ connectionString: db.migratorUrl });
+    await legacy.connect();
+    await legacy.query('TRUNCATE stock_transfer_lines, stock_transfers');
+    await legacy.end();
+    for (const more of others) await reused(more);
     await send(c.o.s, 'post', '/v1/inventory/transfers', body).expect(200);
 
     const past = (

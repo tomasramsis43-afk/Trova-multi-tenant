@@ -1,5 +1,6 @@
 'use client';
 
+import { Attachments } from '../../../../../components/attachments/attachments';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
@@ -165,6 +166,13 @@ export default function MaintenanceOrderPage() {
       ) : null}
 
       <PartsSection order={o} onChanged={order.reload} />
+      {/* The server also decides who: the reporter, the assignee or a manager. */}
+      <Attachments
+        kind="maintenance-orders"
+        id={o.id}
+        canWrite={open}
+        canDelete={open || o.can.manage}
+      />
 
       {asking === 'start' ? (
         <StartDialog order={o} onClose={() => setAsking(null)} onDone={done} />

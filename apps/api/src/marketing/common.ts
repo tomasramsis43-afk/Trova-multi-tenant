@@ -1,5 +1,8 @@
+import { ForbiddenException } from '@nestjs/common';
 import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
+import { AuthzService } from '../authz/authz.service.js';
+import type { AuthzRequest } from '../authz/permission.guard.js';
 import { writeAudit } from '../common/audit.js';
 import type { Ctx } from '../restaurant/common.js';
 
@@ -14,6 +17,15 @@ export const Audience = z.discriminatedUnion('source', [
   }),
 ]);
 export type Audience = z.infer<typeof Audience>;
+
+/** An audience of opportunities is all of them, so it takes the right to see all. */
+export const AUDIENCE_PERMISSION = 'crm.leads.view_all';
+
+export function requireAudience(req: AuthzRequest, audience: Audience): void {
+  if (audience.source === 'leads' && !AuthzService.allows(req.grants!, AUDIENCE_PERMISSION)) {
+    throw new ForbiddenException({ code: 'PERMISSION_DENIED', permission: AUDIENCE_PERMISSION });
+  }
+}
 
 export async function companyName(tx: TenantTx, tenantId: string): Promise<string> {
   const t = await tx.tenant.findUniqueOrThrow({

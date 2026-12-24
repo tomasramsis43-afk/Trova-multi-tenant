@@ -1,6 +1,7 @@
 import { ConflictException, Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { captureException } from '@sentry/nestjs';
 import type { TenantTx } from '@trova/db';
+import { AuthzService } from '../authz/authz.service.js';
 import { effectiveStatus, isWritable } from '../billing/subscription-status.js';
 import { ENV, type Env } from '../config/env.js';
 import { PrismaService } from '../database/prisma.service.js';
@@ -9,7 +10,7 @@ import { JobWorker } from '../jobs/worker.service.js';
 import { MailError, Mailer } from '../mail/mailer.js';
 import { fill } from './addresses.js';
 import { CampaignsService, MKT_SEND_QUEUE } from './campaigns.service.js';
-import { companyName, type Audience } from './common.js';
+import { AUDIENCE_PERMISSION, companyName, type Audience } from './common.js';
 import { unsubscribeToken } from './token.js';
 
 /** Small enough to finish inside the job's lease even when the provider is slow. */
@@ -49,6 +50,7 @@ export class CampaignSender implements OnModuleInit {
     private readonly campaigns: CampaignsService,
     private readonly worker: JobWorker,
     private readonly mailer: Mailer,
+    private readonly authz: AuthzService,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -221,6 +223,18 @@ export class CampaignSender implements OnModuleInit {
     );
   }
 
+  /** Whoever scheduled the campaign, as the audit log has it, still holds what that took. */
+  private async mayStillSend(tx: TenantTx, tenantId: string, campaignId: string) {
+    const launch = await tx.auditLog.findFirst({
+      where: { action: 'marketing.campaign.launched', entityId: campaignId },
+      orderBy: [{ at: 'desc' }, { id: 'desc' }],
+      select: { actorId: true },
+    });
+    if (!launch?.actorId) return false;
+    const grants = await this.authz.grants(tx, tenantId, launch.actorId);
+    return grants !== null && AuthzService.allows(grants, AUDIENCE_PERMISSION);
+  }
+
   private async prepare(tx: TenantTx, tenantId: string, campaignId: string) {
     let c = await tx.mktCampaign.findUnique({ where: { id: campaignId } });
     if (!c || (c.status !== 'sending' && c.status !== 'scheduled')) return null;
@@ -244,6 +258,13 @@ export class CampaignSender implements OnModuleInit {
       let reason: string | null = allowed ? null : 'SUBSCRIPTION';
       const needed = audience.source === 'customers' ? 'sales' : 'crm';
       if (!reason && !modules.has(needed)) reason = 'MODULE_DISABLED';
+      if (
+        !reason &&
+        audience.source === 'leads' &&
+        !(await this.mayStillSend(tx, tenantId, c.id))
+      ) {
+        reason = 'PERMISSION_DENIED';
+      }
       if (!reason) {
         try {
           await this.campaigns.materialize(tx, tenantId, campaignId, c.channel, audience, modules);

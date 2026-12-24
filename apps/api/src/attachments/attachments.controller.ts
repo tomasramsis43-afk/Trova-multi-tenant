@@ -1,0 +1,244 @@
+import {
+  Body,
+  ConflictException,
+  Controller,
+  Delete,
+  ForbiddenException,
+  Get,
+  HttpCode,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+  type Type,
+} from '@nestjs/common';
+import type { Response } from 'express';
+import { z } from 'zod';
+import type { TenantTx } from '@trova/db';
+import { SessionGuard } from '../auth/session.guard.js';
+import { AuthzService } from '../authz/authz.service.js';
+import { BranchScoped, branchScope, branchWhere } from '../authz/branch-scope.js';
+import {
+  PermissionGuard,
+  RequireModule,
+  RequirePermission,
+  type AuthzRequest,
+} from '../authz/permission.guard.js';
+import { ZodPipe } from '../common/zod.pipe.js';
+import { PrismaService } from '../database/prisma.service.js';
+import { expectVisible, lockOrder } from '../maintenance/orders.service.js';
+import { AttachmentsService, type ParentType } from './attachments.service.js';
+
+const UploadBody = z.strictObject({
+  fileName: z.string().min(1).max(300),
+  /** Base64 of at most 2 MB. */
+  data: z
+    .string()
+    .min(1)
+    .max(2_800_000)
+    .regex(/^[A-Za-z0-9+/]+={0,2}$/),
+});
+
+/** `delete` names the file that is to go. */
+type Action = 'read' | 'add' | { delete: string };
+
+interface Parent {
+  type: ParentType;
+  path: string;
+  module: string;
+  /** Left out: decided per record, as the document's own routes do. */
+  view?: string;
+  write?: string;
+  branches?: boolean;
+  /** Throws unless the caller reaches the document, and may do this with its files. */
+  check(tx: TenantTx, req: AuthzRequest, id: string, action: Action): Promise<void>;
+}
+
+const missing = () => new NotFoundException({ code: 'DOCUMENT_NOT_FOUND' });
+const found = (n: number) => {
+  if (!n) throw missing();
+};
+
+const PARENTS: Parent[] = [
+  {
+    type: 'purchase_invoice',
+    path: 'purchase-invoices',
+    module: 'purchases',
+    view: 'purchases.invoices.view',
+    write: 'purchases.invoices.create',
+    branches: true,
+    check: async (tx, req, id) =>
+      found(await tx.purchaseInvoice.count({ where: { id, ...branchWhere(branchScope(req)) } })),
+  },
+  {
+    type: 'expense',
+    path: 'expenses',
+    module: 'accounting',
+    view: 'accounting.journal.view',
+    write: 'accounting.journal.post',
+    check: async (tx, _req, id) => found(await tx.expenseVoucher.count({ where: { entryId: id } })),
+  },
+  {
+    type: 'journal',
+    path: 'journal',
+    module: 'accounting',
+    view: 'accounting.journal.view',
+    write: 'accounting.journal.create',
+    check: async (tx, _req, id) => found(await tx.journalEntry.count({ where: { id } })),
+  },
+  {
+    type: 'employee',
+    path: 'employees',
+    module: 'hr',
+    view: 'hr.employees.view',
+    write: 'hr.employees.manage',
+    check: async (tx, _req, id) => found(await tx.employee.count({ where: { id } })),
+  },
+  {
+    type: 'maintenance_order',
+    path: 'maintenance-orders',
+    module: 'maintenance',
+    // Whoever reported an order or was given it needs no permission, as on the order itself.
+    check: async (tx, req, id, action) => {
+      // Locked while its files change, so that it cannot be finished or given away meanwhile.
+      const order =
+        action === 'read'
+          ? await tx.maintOrder.findUnique({ where: { id } })
+          : await lockOrder(tx, id);
+      if (!order) throw missing();
+      const has = (key: string) => AuthzService.allows(req.grants!, key);
+      const manage = has('maintenance.orders.manage');
+      const userId = req.auth!.userId;
+      expectVisible(order, {
+        userId,
+        view: manage || has('maintenance.orders.view'),
+        manage,
+        costs: false,
+        parts: false,
+      });
+      if (action === 'read') return;
+      const denied = () =>
+        new ForbiddenException({
+          code: 'PERMISSION_DENIED',
+          permission: 'maintenance.orders.manage',
+        });
+      if (!manage && order.reportedBy !== userId && order.assigneeId !== userId) throw denied();
+      // A manager removes any file at any time.
+      if (manage && action !== 'add') return;
+      if (order.status !== 'open' && order.status !== 'in_progress') {
+        throw new ConflictException({ code: 'WRONG_STATUS', status: order.status });
+      }
+      if (action === 'add') return;
+      const others = await tx.attachment.count({
+        where: {
+          id: action.delete,
+          parentType: 'maintenance_order',
+          parentId: id,
+          createdBy: { not: userId },
+        },
+      });
+      if (others) throw denied();
+    },
+  },
+];
+
+const none: MethodDecorator = () => {};
+
+/** The same four routes for every kind of document, each behind that document's permissions. */
+function controllerFor(parent: Parent): Type<unknown> {
+  const view = parent.view ? RequirePermission(parent.view) : none;
+  const write = parent.write ? RequirePermission(parent.write) : none;
+  const branch = parent.branches ? BranchScoped() : none;
+
+  @Controller(`attachments/${parent.path}`)
+  @UseGuards(SessionGuard, PermissionGuard)
+  @RequireModule(parent.module)
+  class AttachmentsController {
+    constructor(
+      readonly prisma: PrismaService,
+      readonly files: AttachmentsService,
+    ) {}
+
+    run<T>(
+      req: AuthzRequest,
+      id: string,
+      action: Action,
+      fn: (tx: TenantTx, ctx: { tenantId: string; userId: string }) => Promise<T>,
+    ): Promise<T> {
+      const ctx = { tenantId: req.auth!.tenantId!, userId: req.auth!.userId };
+      return this.prisma.forContext(ctx, async (tx) => {
+        await parent.check(tx, req, id, action);
+        return fn(tx, ctx);
+      });
+    }
+
+    @Get(':parentId')
+    @view
+    @branch
+    list(@Req() req: AuthzRequest, @Param('parentId', new ParseUUIDPipe()) parentId: string) {
+      return this.run(req, parentId, 'read', (tx) => this.files.list(tx, parent.type, parentId));
+    }
+
+    @Post(':parentId')
+    @HttpCode(201)
+    @write
+    @branch
+    add(
+      @Req() req: AuthzRequest,
+      @Param('parentId', new ParseUUIDPipe()) parentId: string,
+      @Body(new ZodPipe(UploadBody)) body: z.infer<typeof UploadBody>,
+    ) {
+      return this.run(req, parentId, 'add', (tx, ctx) =>
+        this.files.add(tx, ctx, parent.type, parentId, body),
+      );
+    }
+
+    /** Always saved, never shown in place: a file from a user is not a page of ours. */
+    @Get(':parentId/:id')
+    @view
+    @branch
+    async download(
+      @Req() req: AuthzRequest,
+      @Param('parentId', new ParseUUIDPipe()) parentId: string,
+      @Param('id', new ParseUUIDPipe()) id: string,
+      @Res() res: Response,
+    ): Promise<void> {
+      const file = await this.run(req, parentId, 'read', (tx) =>
+        this.files.read(tx, parent.type, parentId, id),
+      );
+      const encoded = encodeURIComponent(file.fileName).replace(
+        /['()*]/g,
+        (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+      );
+      res.setHeader('Content-Type', file.contentType);
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="attachment"; filename*=UTF-8''${encoded}`,
+      );
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.end(Buffer.from(file.bytes));
+    }
+
+    @Delete(':parentId/:id')
+    @HttpCode(204)
+    @write
+    @branch
+    async remove(
+      @Req() req: AuthzRequest,
+      @Param('parentId', new ParseUUIDPipe()) parentId: string,
+      @Param('id', new ParseUUIDPipe()) id: string,
+    ): Promise<void> {
+      await this.run(req, parentId, { delete: id }, (tx, ctx) =>
+        this.files.remove(tx, ctx, parent.type, parentId, id),
+      );
+    }
+  }
+  return AttachmentsController;
+}
+
+export const attachmentControllers = PARENTS.map(controllerFor);

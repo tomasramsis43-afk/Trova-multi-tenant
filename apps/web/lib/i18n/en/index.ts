@@ -9,6 +9,7 @@ import type { Dictionary } from '../index';
 import { accounting } from './accounting';
 import { approvals } from './approvals';
 import { assets } from './assets';
+import { cheques } from './cheques';
 import { common } from './common';
 import { website } from './website';
 import { support } from './support';
@@ -65,6 +66,7 @@ const en: Dictionary = {
   ...projects,
   ...support,
   ...website,
+  ...cheques,
   ...common,
 };
 

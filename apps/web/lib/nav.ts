@@ -180,6 +180,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['متابعة', 'اتصال', 'موعد', 'follow up'],
   },
   {
+    id: 'crm-report',
+    title: 'نسبة الفوز بالفرص',
+    href: '/crm/report',
+    group: 'sales',
+    anyOf: ['crm.leads.view'],
+    module: 'crm',
+    keywords: ['تقرير', 'رابحة', 'خاسرة', 'win rate'],
+  },
+  {
     id: 'crm-stages',
     title: 'مراحل البيع',
     href: '/crm/stages',
@@ -259,6 +268,14 @@ export const SCREENS: readonly Screen[] = [
     anyOf: ['sales.receipts.view'],
     module: 'sales',
     keywords: ['تحصيل', 'receipt'],
+  },
+  {
+    id: 'cheques',
+    title: 'الشيكات ورد الأرصدة',
+    href: '/accounting/cheques',
+    group: 'accounting',
+    anyOf: ['sales.receipts.view', 'purchases.payments.view'],
+    keywords: ['شيك', 'رد', 'cheque', 'refund'],
   },
   {
     id: 'sales-settings',

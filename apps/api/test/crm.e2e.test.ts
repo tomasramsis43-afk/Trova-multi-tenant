@@ -268,8 +268,9 @@ describe('opportunities', () => {
   it('follow permissions and the module switch', async () => {
     const { s } = await ownerOf('perm@example.com', 'Perm Co');
     const id = await lead(s);
-    const viewer = await member(s, 'viewer@example.com', ['crm.leads.view']);
-    const rep = await member(s, 'rep@example.com', ['crm.leads.view', 'crm.leads.manage']);
+    const all = ['crm.leads.view', 'crm.leads.view_all'];
+    const viewer = await member(s, 'viewer@example.com', all);
+    const rep = await member(s, 'rep@example.com', [...all, 'crm.leads.manage']);
     const outsider = await member(s, 'outsider@example.com', ['sales.customers.view']);
     await get(outsider, LEADS).expect(403);
     await get(viewer, `${LEADS}/${id}`).expect(200);

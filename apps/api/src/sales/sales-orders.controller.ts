@@ -30,10 +30,11 @@ import {
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { expectLeadFor } from '../crm/quote-link.js';
+import { expectSeen, leadScope } from '../crm/scope.js';
 import { PrismaService } from '../database/prisma.service.js';
 import {
-  keepHiddenProject,
-  projectHidden,
+  guardProject,
+  shownProject,
   projectRef,
   requireProjectAccess,
 } from '../projects/project-link.js';
@@ -66,6 +67,7 @@ const ConvertBody = z.strictObject({
     .max(500)
     .optional(),
 });
+const CloseBody = z.strictObject({ reason: z.string().trim().min(1).max(500) });
 const ListQuery = z.strictObject({
   status: z
     .enum(['draft', 'pending_approval', 'confirmed', 'rejected', 'cancelled', 'converted'])
@@ -178,7 +180,7 @@ function controllerFor(path: string, kind: OrderKind): Type<unknown> {
             found.sourceId = null;
           }
         }
-        if (projectHidden(req, scope)) found.projectId = null;
+        found.projectId = await shownProject(tx, req, found.projectId);
         if (scope.kind === 'branches' && !AuthzService.allows(req.grants!, 'crm.leads.view')) {
           found.leadId = null;
         }
@@ -217,12 +219,13 @@ function controllerFor(path: string, kind: OrderKind): Type<unknown> {
       @Req() req: AuthzRequest,
       @Body(new ZodPipe(CreateBody)) body: z.infer<typeof CreateBody>,
     ) {
-      const { leadId, ...order } = keepHiddenProject(req, branchScope(req), body);
+      const { leadId, ...order } = body;
       requireProjectAccess(req, order.projectId);
       if (!leadId) {
-        return this.inTenant(req, (tx) =>
-          this.orders.createDraft(tx, this.ctx(req), branchScope(req), kind, this.input(order)),
-        );
+        return this.inTenant(req, async (tx) => {
+          const input = this.input(await guardProject(tx, req, order));
+          return this.orders.createDraft(tx, this.ctx(req), branchScope(req), kind, input);
+        });
       }
       if (kind !== 'quote') throw new BadRequestException({ code: 'LEAD_NEEDS_A_QUOTE' });
       // Accepting the quote wins the opportunity, so naming it takes the CRM app and its permission.
@@ -233,6 +236,7 @@ function controllerFor(path: string, kind: OrderKind): Type<unknown> {
         throw new ForbiddenException({ code: 'PERMISSION_DENIED', permission: 'crm.leads.view' });
       }
       return this.inTenant(req, async (tx) => {
+        await expectSeen(tx, leadScope(req.grants!, req.auth!.userId), leadId);
         await expectLeadFor(tx, leadId, order.customerId);
         const link = { leadId };
         return this.orders.createDraft(
@@ -240,7 +244,7 @@ function controllerFor(path: string, kind: OrderKind): Type<unknown> {
           this.ctx(req),
           branchScope(req),
           kind,
-          this.input(order),
+          this.input(await guardProject(tx, req, order)),
           link,
         );
       });
@@ -255,16 +259,17 @@ function controllerFor(path: string, kind: OrderKind): Type<unknown> {
       @Body(new ZodPipe(OrderBody)) body: z.infer<typeof OrderBody>,
     ) {
       requireProjectAccess(req, body.projectId);
-      await this.inTenant(req, (tx) =>
-        this.orders.replaceDraft(
+      await this.inTenant(req, async (tx) => {
+        const old = await tx.salesOrder.findUnique({ where: { id }, select: { projectId: true } });
+        await this.orders.replaceDraft(
           tx,
           this.ctx(req),
           branchScope(req),
           kind,
           id,
-          this.input(keepHiddenProject(req, branchScope(req), body)),
-        ),
-      );
+          this.input(await guardProject(tx, req, body, old?.projectId)),
+        );
+      });
       return { id };
     }
 
@@ -311,3 +316,29 @@ function controllerFor(path: string, kind: OrderKind): Type<unknown> {
 
 export const QuotesController = controllerFor('sales/quotes', 'quote');
 export const SalesOrdersController = controllerFor('sales/orders', 'order');
+
+@Controller('sales/orders')
+@UseGuards(SessionGuard, PermissionGuard)
+@RequireModule('sales')
+export class SalesOrderCloseController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly orders: SalesOrderService,
+  ) {}
+
+  @Post(':id/close')
+  @HttpCode(200)
+  @RequirePermission('sales.invoices.post')
+  @BranchScoped()
+  async close(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(CloseBody)) body: z.infer<typeof CloseBody>,
+  ) {
+    const ctx = { tenantId: req.auth!.tenantId!, userId: req.auth!.userId };
+    await this.prisma.forContext(ctx, (tx) =>
+      this.orders.close(tx, ctx, branchScope(req), id, body.reason),
+    );
+    return { id };
+  }
+}

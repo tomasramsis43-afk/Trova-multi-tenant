@@ -13,6 +13,15 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { chequeList, chequeOf, clearCheque, ChequeBody, ClearBody } from '../accounting/cheques.js';
+import { JournalService } from '../accounting/journal.service.js';
+import {
+  availableCredit,
+  createRefund,
+  refundList,
+  RefundBody,
+  reverseRefund,
+} from '../accounting/refunds.js';
 import type { TenantTx } from '@trova/db';
 import { DateOnly, fmt, toDate } from '../accounting/dates.js';
 import { SessionGuard } from '../auth/session.guard.js';
@@ -29,31 +38,36 @@ import { receivingAccounts, ReceiptService } from './receipt.service.js';
 
 const money = z.string().regex(/^\d{1,14}(\.\d{1,6})?$/);
 
-const ReceiptBody = z.strictObject({
-  requestId: z.string().uuid(),
-  customerId: z.string().uuid(),
-  branchId: z.string().uuid(),
-  accountId: z.string().uuid(),
-  date: DateOnly,
-  amount: money,
-  currency: z
-    .string()
-    .regex(/^[A-Z]{3}$/)
-    .optional(),
-  fxAmount: money.optional(),
-  reference: z.string().trim().min(1).max(100).optional(),
-  memo: z.string().trim().max(500).optional(),
-  allocations: z
-    .array(
-      z.strictObject({
-        invoiceId: z.string().uuid(),
-        amount: money.optional(),
-        fxAmount: money.optional(),
-      }),
-    )
-    .max(200)
-    .default([]),
-});
+const ReceiptBody = z
+  .strictObject({
+    requestId: z.string().uuid(),
+    customerId: z.string().uuid(),
+    branchId: z.string().uuid(),
+    /** Not needed with a cheque: it goes to the cheques account. */
+    accountId: z.string().uuid().optional(),
+    cheque: ChequeBody.optional(),
+    date: DateOnly,
+    amount: money,
+    currency: z
+      .string()
+      .regex(/^[A-Z]{3}$/)
+      .optional(),
+    fxAmount: money.optional(),
+    reference: z.string().trim().min(1).max(100).optional(),
+    memo: z.string().trim().max(500).optional(),
+    allocations: z
+      .array(
+        z.strictObject({
+          invoiceId: z.string().uuid(),
+          amount: money.optional(),
+          fxAmount: money.optional(),
+        }),
+      )
+      .max(200)
+      .default([]),
+  })
+  .refine((b) => b.accountId || b.cheque, { path: ['accountId'] })
+  .transform((b) => ({ ...b, accountId: b.accountId ?? '' }));
 
 const AllocateBody = z.strictObject({
   allocations: z
@@ -78,6 +92,7 @@ export class ReceiptsController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly receipts: ReceiptService,
+    private readonly journal: JournalService,
   ) {}
 
   private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
@@ -158,6 +173,113 @@ export class ReceiptsController {
     }));
   }
 
+  /** The cheque register of this side, pending ones first. */
+  @Get('cheques')
+  @RequirePermission('sales.receipts.view')
+  @BranchScoped()
+  cheques(@Req() req: AuthzRequest) {
+    const scope = branchScope(req);
+    return this.inTenant(req, (tx) => chequeList(tx, scope, 'in'));
+  }
+
+  /** Where a cheque may clear to. */
+  @Get('cheques/options')
+  @RequirePermission('sales.receipts.create')
+  @BranchScoped()
+  chequeOptions(@Req() req: AuthzRequest) {
+    const scope = branchScope(req);
+    return this.inTenant(req, async (tx) => ({
+      accounts: await receivingAccounts(tx, scope),
+    }));
+  }
+
+  @Post(':id/clear')
+  @HttpCode(200)
+  @RequirePermission('sales.receipts.create')
+  @BranchScoped()
+  async clear(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(ClearBody)) body: z.infer<typeof ClearBody>,
+  ) {
+    const scope = branchScope(req);
+    await this.inTenant(req, async (tx) =>
+      clearCheque(
+        tx,
+        this.journal,
+        this.ctx(req),
+        scope,
+        'in',
+        id,
+        body,
+        await receivingAccounts(tx, scope),
+      ),
+    );
+    return { id };
+  }
+
+  /** What of the customer's excess credit may be given back now. */
+  @Get('credit')
+  @RequirePermission('sales.receipts.view')
+  @BranchScoped()
+  async credit(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(OpenQuery)) q: z.infer<typeof OpenQuery>,
+  ) {
+    // A company-wide figure: not told to someone who works for a branch only.
+    if (branchScope(req).kind !== 'company') return { available: null };
+    return this.inTenant(req, async (tx) => ({
+      available: await availableCredit(tx, req.auth!.tenantId!, 'customer', q.customerId),
+    }));
+  }
+
+  @Get('refunds')
+  @RequirePermission('sales.receipts.view')
+  @BranchScoped()
+  refunds(@Req() req: AuthzRequest) {
+    const scope = branchScope(req);
+    return this.inTenant(req, (tx) => refundList(tx, scope, 'customer'));
+  }
+
+  /** Money going back is as serious as taking a document back: the same permission. */
+  @Post('refunds')
+  @HttpCode(201)
+  @RequirePermission('sales.receipts.reverse')
+  @BranchScoped()
+  async refund(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(RefundBody)) body: z.infer<typeof RefundBody>,
+  ) {
+    const scope = branchScope(req);
+    return this.inTenant(req, async (tx) =>
+      createRefund(
+        tx,
+        this.journal,
+        this.ctx(req),
+        scope,
+        'customer',
+        body,
+        await receivingAccounts(tx, scope),
+      ),
+    );
+  }
+
+  @Post('refunds/:id/reverse')
+  @HttpCode(200)
+  @RequirePermission('sales.receipts.reverse')
+  @BranchScoped()
+  async undoRefund(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(ReverseBody)) body: z.infer<typeof ReverseBody>,
+  ) {
+    const scope = branchScope(req);
+    await this.inTenant(req, (tx) =>
+      reverseRefund(tx, this.journal, this.ctx(req), scope, 'customer', id, body),
+    );
+    return { id };
+  }
+
   @Get(':id')
   @RequirePermission('sales.receipts.view')
   @BranchScoped()
@@ -210,6 +332,7 @@ export class ReceiptsController {
       ...d,
       date: fmt(d.date),
       amount: d.amount.toFixed(),
+      cheque: await this.inTenant(req, (tx) => chequeOf(tx, { receiptId: id })),
       fxAmount: d.fxAmount?.toFixed() ?? null,
       reversal: d.reversal ? { ...d.reversal, date: fmt(d.reversal.date) } : null,
       allocations: d.allocations.map((a) => ({

@@ -42,7 +42,8 @@ const LedgerQuery = z.strictObject({
 });
 const TradeQuery = z.strictObject({
   side: z.enum(['sales', 'purchases']),
-  by: z.enum(['item', 'party']),
+  /** The last three group sales only. */
+  by: z.enum(['item', 'party', 'category', 'branch', 'salesperson']),
   from: DateOnly,
   to: DateOnly,
 });
@@ -284,6 +285,9 @@ export class AccountingReportsController {
     const from = toDate(q.from);
     const to = toDate(q.to);
     if (to < from) throw new BadRequestException({ code: 'BAD_RANGE' });
+    if (q.side === 'purchases' && q.by !== 'item' && q.by !== 'party') {
+      throw new BadRequestException({ code: 'GROUP_SALES_ONLY' });
+    }
     return this.inTenant(req, async (tx) =>
       tradeReport(tx, q.side, q.by, from, to, await this.base(tx, req.auth!.tenantId!)),
     );

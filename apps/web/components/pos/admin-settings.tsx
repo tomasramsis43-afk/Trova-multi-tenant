@@ -17,6 +17,7 @@ import {
   useLoad,
 } from '../purchases/common';
 import { Alert, Dialog, Empty, Field, SelectField } from '../ui';
+import { latin } from '../sales/common';
 import { tr } from '../../lib/i18n';
 
 const LIMIT = 100;
@@ -77,6 +78,7 @@ export function ShiftsPanel({ codes, manage }: { codes: Map<string, string>; man
                 <th>{tr('الجهاز')}</th>
                 <th>{tr('الفتح')}</th>
                 <th>{tr('الإغلاق')}</th>
+                <th className="n">{tr('رصيد الفتح')}</th>
                 <th className="n">{tr('المتوقع نقدًا')}</th>
                 <th className="n">{tr('المعدود')}</th>
                 <th className="n">{tr('الفرق')}</th>
@@ -94,6 +96,16 @@ export function ShiftsPanel({ codes, manage }: { codes: Map<string, string>; man
                     <td className="t-num">{codes.get(s.deviceId) ?? tr('؟')}</td>
                     <td className="t-num">{formatDateTime(s.openedAt)}</td>
                     <td className="t-num">{formatDateTime(s.closedAt)}</td>
+                    <td className="n t-num">
+                      {s.openingCash ? money(s.openingCash, currency) : ''}
+                      {s.previousCounted && s.previousCounted !== s.openingCash ? (
+                        <span className="t-sub t-error">
+                          {tr('آخر إغلاق: {amount}', {
+                            amount: money(s.previousCounted, currency),
+                          })}
+                        </span>
+                      ) : null}
+                    </td>
                     <td className="n t-num">{money(s.expected, currency)}</td>
                     <td className="n t-num">{money(s.counted, currency)}</td>
                     <td className="n t-num">{money(s.difference, currency)}</td>
@@ -162,7 +174,7 @@ export function PaymentsPanel() {
     async () => {
       const [methods, settings, accounts] = await Promise.all([
         api<PosMethodView[]>('/v1/pos/payment-methods'),
-        api<{ cashDifferenceAccountId: string | null }>('/v1/pos/settings'),
+        api<{ cashDifferenceAccountId: string | null; returnLimit?: string }>('/v1/pos/settings'),
         loadAccounts(),
       ]);
       return { methods, settings, accounts };
@@ -206,6 +218,13 @@ export function PaymentsPanel() {
   const saveAccount = (cashDifferenceAccountId: string) =>
     run(tr('حُفظ حساب فروق الصندوق.'), () =>
       api('/v1/pos/settings', { method: 'PUT', body: { cashDifferenceAccountId } }),
+    );
+
+  const [limit, setLimit] = useState<string | null>(null);
+  const typedLimit = limit ?? data?.settings.returnLimit ?? '';
+  const saveLimit = () =>
+    run(tr('حُفظ حد المرتجعات.'), () =>
+      api('/v1/pos/settings', { method: 'PUT', body: { returnLimit: typedLimit || null } }),
     );
 
   const accountName = (accounts: Account[], id: string) => {
@@ -353,6 +372,25 @@ export function PaymentsPanel() {
             <AccountOptions accounts={data.accounts} types={['asset']} />
           </SelectField>
         </Dialog>
+      ) : null}
+      {data ? (
+        <div className="t-panel-b t-row">
+          <Field
+            label={tr('حد مرتجعات الكاشير في الوردية')}
+            hint={tr('ما يتجاوزه يُقبل ويظهر للمدير للموافقة. فارغ: بلا حد.')}
+            inputMode="decimal"
+            value={typedLimit}
+            onChange={(e) => setLimit(latin(e.target.value))}
+          />
+          <button
+            type="button"
+            className="t-btn t-btn-secondary"
+            disabled={busy || limit === null || !/^(\d+(\.\d+)?)?$/.test(typedLimit)}
+            onClick={() => void saveLimit()}
+          >
+            {tr('حفظ الحد')}
+          </button>
+        </div>
       ) : null}
     </section>
   );

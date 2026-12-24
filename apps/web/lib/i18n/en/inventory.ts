@@ -230,4 +230,10 @@ export const inventory: Dictionary = {
     '{count} line of stock will move from «{from}» to «{to}» at once.',
   'one::{free} سطرًا فيه زيادة بلا تكلفة، وستُضاف للمخزون بقيمة صفر. اكتب التكلفة واحفظ العدّ.':
     '{free} line has a surplus without a cost, and will be added to stock at zero value. Enter the cost and save the count.',
+  'حالة المستند لا تسمح بهذا الإجراء.': "The document's status does not allow this.",
+  'الصنف غير موجود أو موقوف.': 'Item not found or inactive.',
+  'حذف المسودة؟': 'Delete the draft?',
+  'تحويل جديد': 'New transfer',
+  'مسودات التحويل': 'Transfer drafts',
+  'تحويل {number}': 'Transfer {number}',
 };

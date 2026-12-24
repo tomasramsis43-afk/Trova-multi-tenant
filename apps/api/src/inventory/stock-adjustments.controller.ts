@@ -29,8 +29,8 @@ import {
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import {
-  keepHiddenProject,
-  projectHidden,
+  guardProject,
+  shownProject,
   projectRef,
   requireProjectAccess,
 } from '../projects/project-link.js';
@@ -154,7 +154,6 @@ export class StockAdjustmentsController {
   @BranchScoped()
   async one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
     const scope = branchScope(req);
-    const hidden = projectHidden(req, scope);
     const d = await this.inTenant(req, async (tx) => {
       const found = await tx.stockAdjustment.findFirst({
         where: { id, ...branchWhere(scope) },
@@ -185,7 +184,7 @@ export class StockAdjustmentsController {
         },
       });
       if (!found) return found;
-      const projectId = hidden ? null : found.projectId;
+      const projectId = await shownProject(tx, req, found.projectId);
       return {
         ...found,
         // Named here, so that the page needs nothing of the accounts themselves.
@@ -226,7 +225,7 @@ export class StockAdjustmentsController {
       return this.adjustments.createDraft(
         tx,
         this.ctx(req),
-        this.input(keepHiddenProject(req, scope, body)),
+        this.input(await guardProject(tx, req, body)),
       );
     });
   }
@@ -245,11 +244,15 @@ export class StockAdjustmentsController {
       await requireOwn(tx, scope, 'stock_adjustments', id, 'ADJUSTMENT_NOT_FOUND');
       await requireWarehouse(tx, scope, body.warehouseId);
       await requireOffset(tx, scope, body.offsetAccountId);
+      const old = await tx.stockAdjustment.findUnique({
+        where: { id },
+        select: { projectId: true },
+      });
       await this.adjustments.replaceDraft(
         tx,
         this.ctx(req),
         id,
-        this.input(keepHiddenProject(req, scope, body)),
+        this.input(await guardProject(tx, req, body, old?.projectId)),
       );
     });
     return { id };
