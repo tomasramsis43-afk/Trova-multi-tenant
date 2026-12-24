@@ -637,16 +637,17 @@ export class BillingService implements OnModuleInit {
       select: { id: true, rate: true, category: true },
       orderBy: { id: 'asc' },
     });
-    const zero = codes.filter((c) => c.rate.isZero());
+    const zeros = codes.filter((c) => c.rate.isZero());
+    const zero = zeros.find((c) => c.category === 'O') ?? zeros[0];
     // A company that is not registered for VAT must not charge it.
-    const tax = vatRegistered ? codes.find((c) => c.category === 'S') : zero[0];
+    const tax = vatRegistered ? codes.find((c) => c.category === 'S') : zero;
     return {
       vatRegistered,
       defaults: {
         warehouseId: warehouse?.id ?? null,
         itemId: item?.id ?? null,
         taxCodeId: tax?.id ?? null,
-        zeroTaxCodeId: (zero.find((c) => c.category === 'O') ?? zero[0])?.id ?? null,
+        zeroTaxCodeId: zero?.id ?? null,
         taxRate: tax?.rate.toFixed() ?? null,
       },
     };

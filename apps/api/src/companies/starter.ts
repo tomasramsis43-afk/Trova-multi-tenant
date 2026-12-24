@@ -54,8 +54,13 @@ export async function ensureStarter(
     if ((await tx.fiscalYear.count()) === 0) {
       // A company with its own chart may run a year that does not start in January: ask.
       if (noAccounts) {
-        const year = (await today(tx, tenantId)).slice(0, 4);
+        const [year, month] = (await today(tx, tenantId)).split('-').map(Number) as [
+          number,
+          number,
+        ];
         await createFiscalYear(tx, tenantId, toDate(`${year}-01-01`));
+        // Opened near the end of a year: the next one too, or nothing posts within weeks.
+        if (month >= 10) await createFiscalYear(tx, tenantId, toDate(`${year + 1}-01-01`));
         created.push('year');
       } else missing.push('year');
     }

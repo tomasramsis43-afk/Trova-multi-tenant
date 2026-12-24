@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import type { INestApplication } from '@nestjs/common';
 import pg from 'pg';
 import request from 'supertest';
@@ -8,6 +9,8 @@ import { currentStep, totpAt } from '../src/auth/totp.js';
 import { createApp } from '../src/bootstrap.js';
 import { RateLimiter } from '../src/common/rate-limiter.js';
 import { loadEnv } from '../src/config/env.js';
+import { PERMISSION_KEYS } from '../src/authz/permissions.js';
+import { PRESET_ROLES } from '../src/authz/preset-roles.js';
 import { MemoryMailer } from '../src/mail/mailer.js';
 import { ADMIN_URL, createTestDb, type TestDb } from '../../../packages/db/test/setup-db.js';
 
@@ -152,8 +155,16 @@ describe('owner and system roles', () => {
   it('a new owner works without MFA for three days, but lets nobody in', async () => {
     const { s, companyId } = await newCompany('nomfa@example.com');
     const roles = await get(s, '/v1/roles').expect(200);
-    const keys = (roles.body as { key: string; isSystem: boolean }[]).map((r) => r.key).sort();
-    expect(keys).toEqual(['auditor', 'owner']);
+    const list = roles.body as { key: string; isSystem: boolean }[];
+    expect(
+      list
+        .filter((r) => r.isSystem)
+        .map((r) => r.key)
+        .sort(),
+    ).toEqual(['auditor', 'owner']);
+    expect(list.filter((r) => !r.isSystem).map((r) => r.key)).toEqual(
+      PRESET_ROLES.map((r) => r.key),
+    );
     const access = await accessOf(s);
     expect(access.mfaSetupRequired).toBe(false);
     const days = (Date.parse(access.mfaDueAt) - Date.now()) / 86_400_000;
@@ -478,5 +489,97 @@ describe('isolation between companies', () => {
       roleId: a.roles.auditor,
       scopeType: 'tenant',
     }).expect(400);
+  });
+});
+
+describe('ready roles', () => {
+  it('name real permissions and leave salaries to HR', () => {
+    for (const r of PRESET_ROLES) {
+      expect(r.permissions.filter((p) => !PERMISSION_KEYS.has(p))).toEqual([]);
+      expect(r.permissions.some((p) => p.startsWith('payroll.'))).toBe(r.key === 'std_hr');
+    }
+  });
+
+  it("lists only the roles of the company's apps, and keeps one that someone holds", async () => {
+    const s = await signUpAndIn('shop-only@example.com');
+    await send(s, 'post', '/v1/companies', {
+      legalName: 'Till Only',
+      countryCode: 'EG',
+      modules: ['pos'],
+    }).expect(201);
+    await enableMfa(s);
+    const listed = async () =>
+      (await get(s, '/v1/roles').expect(200)).body as { id: string; key: string }[];
+    const roles = await listed();
+    expect(roles.map((r) => r.key).sort()).toEqual(['auditor', 'owner', 'std_cashier']);
+
+    const cashier = await join(
+      s,
+      'till@example.com',
+      roles.find((r) => r.key === 'std_cashier')!.id,
+    );
+    const access = (await get(cashier, '/v1/me/access').expect(200)).body.access;
+    expect(access.permissions).toEqual(['pos.sales.create']);
+    await get(cashier, '/v1/payroll/runs').expect(403);
+    await get(cashier, '/v1/members').expect(403);
+
+    // The app is switched off later: the held role stays listed.
+    const c = new pg.Client({ connectionString: db.migratorUrl });
+    await c.connect();
+    await c.query('ALTER TABLE tenant_modules NO FORCE ROW LEVEL SECURITY');
+    await c.query(`DELETE FROM tenant_modules WHERE module_key = 'pos' AND tenant_id = $1`, [
+      access.companyId,
+    ]);
+    await c.query('ALTER TABLE tenant_modules FORCE ROW LEVEL SECURITY');
+    await c.end();
+    expect((await listed()).map((r) => r.key).sort()).toEqual(['auditor', 'owner', 'std_cashier']);
+  });
+
+  it('are given to older companies by the migration, once and as the code lists them', async () => {
+    const o = await owner('older@example.com', 'Older Co');
+    const sql = readFileSync(
+      new URL(
+        '../../../packages/db/prisma/migrations/20270102000000_preset_roles/migration.sql',
+        import.meta.url,
+      ),
+      'utf8',
+    );
+    const c = new pg.Client({ connectionString: db.migratorUrl });
+    await c.connect();
+    const snapshot = async () =>
+      (await get(o.s, '/v1/roles').expect(200)).body.map(
+        (r: { key: string; nameAr: string; nameEn: string; permissions: string[] }) => ({
+          key: r.key,
+          nameAr: r.nameAr,
+          nameEn: r.nameEn,
+          permissions: [...r.permissions].sort(),
+        }),
+      );
+    const fresh = await snapshot();
+    // Back to a company from before, which had made its own cashier role.
+    for (const table of ['roles', 'role_permissions']) {
+      await c.query(`ALTER TABLE ${table} NO FORCE ROW LEVEL SECURITY`);
+    }
+    await c.query(`DELETE FROM roles WHERE key LIKE 'std\\_%' AND tenant_id = $1`, [o.companyId]);
+    for (const table of ['roles', 'role_permissions']) {
+      await c.query(`ALTER TABLE ${table} FORCE ROW LEVEL SECURITY`);
+    }
+    await send(o.s, 'post', '/v1/roles', {
+      key: 'std_cashier',
+      nameAr: 'كاشيري',
+      nameEn: 'My cashier',
+      permissions: [],
+    }).expect(201);
+
+    await c.query(sql);
+    await c.query(sql);
+    await c.end();
+
+    const after = await snapshot();
+    const byKey = (rows: { key: string }[]) => [...rows].sort((a, b) => a.key.localeCompare(b.key));
+    const mine = { key: 'std_cashier', nameAr: 'كاشيري', nameEn: 'My cashier', permissions: [] };
+    expect(byKey(after)).toEqual(
+      byKey(fresh.map((r: { key: string }) => (r.key === mine.key ? mine : r))),
+    );
   });
 });
