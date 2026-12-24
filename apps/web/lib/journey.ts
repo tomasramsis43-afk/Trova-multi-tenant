@@ -13,11 +13,12 @@ export interface JourneyTab {
   fallback?: JourneyTab;
 }
 
-export type SetupStepId = 'company' | 'customer' | 'project' | 'items' | 'till';
+export type SetupStepId =
+  'company' | 'customer' | 'project' | 'items' | 'till' | 'recipe' | 'materials';
 
 export interface SectorJourney {
   /** What the business is about: decides the job, the tasks of the day and the profit screen. */
-  kind: 'projects' | 'retail';
+  kind: 'projects' | 'retail' | 'factory';
   tabs: readonly JourneyTab[];
   steps: readonly SetupStepId[];
 }
@@ -52,6 +53,31 @@ const RETAIL: SectorJourney = {
   steps: ['company', 'items', 'till'],
 };
 
+/** Factories and workshops: take orders, make from a recipe, and see what each product earns. */
+const FACTORY: SectorJourney = {
+  kind: 'factory',
+  tabs: [
+    { screen: 'home', title: 'اليوم', href: '/', icon: 'home' },
+    { screen: 'sales-orders', title: 'الطلبيات', href: '/sales/orders', icon: 'invoice' },
+    { screen: 'manufacturing-orders', title: 'الإنتاج', href: '/manufacturing', icon: 'board' },
+    {
+      screen: 'stock',
+      title: 'الخامات',
+      href: '/inventory/stock',
+      icon: 'inventory',
+      // Without the right to balances: what the planned orders need.
+      fallback: {
+        screen: 'manufacturing-materials',
+        title: 'الخامات',
+        href: '/manufacturing/materials',
+        icon: 'inventory',
+      },
+    },
+    { screen: 'money', title: 'الفلوس', href: '/money', icon: 'wallet' },
+  ],
+  steps: ['company', 'recipe', 'materials'],
+};
+
 const JOURNEYS: Readonly<Record<string, SectorJourney>> = {
   grocery: RETAIL,
   clothing: RETAIL,
@@ -60,6 +86,8 @@ const JOURNEYS: Readonly<Record<string, SectorJourney>> = {
   hardware: RETAIL,
   bookstore: RETAIL,
   wholesale: RETAIL,
+  factory: FACTORY,
+  workshop: FACTORY,
   contracting: {
     kind: 'projects',
     tabs: [
@@ -102,6 +130,9 @@ export interface SetupFacts {
   /** An item the till can sell: priced and with a tax code. */
   hasItem: boolean | null;
   hasSale: boolean | null;
+  /** Factory: a product with its recipe, and something in the warehouse to make it from. */
+  hasRecipe: boolean | null;
+  hasStock: boolean | null;
 }
 
 export interface SetupStep {
@@ -118,6 +149,8 @@ export function setupSteps(journey: SectorJourney, facts: SetupFacts): SetupStep
     project: facts.hasContract,
     items: facts.hasItem,
     till: facts.hasSale,
+    recipe: facts.hasRecipe,
+    materials: facts.hasStock,
   };
   return journey.steps.flatMap((id) => (done[id] === null ? [] : [{ id, done: done[id]! }]));
 }

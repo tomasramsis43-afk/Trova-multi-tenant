@@ -15,6 +15,7 @@ import { Timeline } from '../home/timeline';
 import { PHONE, useMedia } from '../home/use-media';
 import { Alert, Loading } from '../ui';
 import { EInvoicingLine } from './einvoicing-line';
+import { QuickOrder } from './quick-order';
 import { SetupChecklist } from './setup-checklist';
 import { Tasks } from './tasks';
 import { TwoStepLine } from './two-step-line';
@@ -33,6 +34,8 @@ export function JourneyHome({ reports }: { reports: boolean }) {
   const setup = useSetup(true);
   const [cash, setCash] = useState<Cash | null>(null);
   const [editing, setEditing] = useState(false);
+  const [producing, setProducing] = useState(false);
+  const factory = journeyOf(access.company.sector)?.kind === 'factory';
 
   const load = useCallback(async () => {
     if (!reports) return setCash({ timeline: null, summary: null });
@@ -90,7 +93,17 @@ export function JourneyHome({ reports }: { reports: boolean }) {
       {head && (head.kind === 'below' || head.kind === 'breaks') ? (
         <Alert tone="warn" title={head.title} />
       ) : null}
+      {factory &&
+      access.subscription.writable &&
+      access.modules.includes('manufacturing') &&
+      can(access, 'manufacturing.orders.manage') &&
+      can(access, 'manufacturing.recipes.view') ? (
+        <button type="button" className="t-btn t-btn-primary" onClick={() => setProducing(true)}>
+          {tr('أمر إنتاج جديد')}
+        </button>
+      ) : null}
       <Tasks timeline={timeline} />
+      {producing ? <QuickOrder onClose={() => setProducing(false)} /> : null}
       {timeline && head?.kind !== 'empty' ? (
         phone ? (
           <CashList data={timeline} access={access} />

@@ -646,3 +646,160 @@ describe('a shop', () => {
     expect(screen.queryByRole('region', { name: 'مكسب كل مشروع' })).toBeNull();
   });
 });
+
+describe('a factory', () => {
+  const recipes = [
+    {
+      id: 'r1',
+      kind: 'produce',
+      isActive: true,
+      outputQty: '1',
+      item: { id: 'p', sku: 'P-0001', nameAr: 'مكتب', baseUnit: 'pcs', salePrice: '900' },
+      unitCost: '330',
+    },
+  ];
+  beforeEach(() => {
+    access.company = company('factory');
+    access.modules = ['sales', 'manufacturing', 'inventory', 'purchases', 'accounting'];
+    access.permissions = [
+      ...ALL,
+      'manufacturing.orders.view',
+      'manufacturing.orders.manage',
+      'manufacturing.recipes.view',
+      'manufacturing.recipes.manage',
+      'manufacturing.costs.view',
+      'inventory.items.view',
+      'inventory.items.manage',
+      'inventory.stock.view',
+      'inventory.adjustments.create',
+      'inventory.adjustments.post',
+    ];
+    replies['GET /v1/company'] = ok({ legalName: 'مصنع', vatNumber: '300000000000003' });
+    replies['GET /v1/manufacturing/recipes'] = ok([]);
+    replies['GET /v1/inventory/stock'] = ok([]);
+  });
+
+  it('gives a factory its five tabs', async () => {
+    mount(<TabBar />);
+    const tabs = await screen.findByRole('navigation', { name: 'الأقسام الأساسية' });
+    expect(
+      within(tabs)
+        .getAllByRole('link')
+        .map((a) => a.getAttribute('href')),
+    ).toEqual(['/', '/sales/orders', '/manufacturing', '/inventory/stock', '/money']);
+  });
+
+  it('asks for a first product and makes its materials and recipe on the way', async () => {
+    replies['GET /v1/inventory/items'] = ok([]);
+    replies['GET /v1/sales/tax-codes'] = ok([
+      { id: 't1', rate: '15', category: 'S', isActive: true },
+    ]);
+    replies['POST /v1/inventory/items'] = ok({ id: 'n' }, 201);
+    replies['POST /v1/manufacturing/recipes'] = ok({ id: 'r1' }, 201);
+    mount(<HomePage />);
+    const box = await screen.findByRole('region', { name: /بقيت/ });
+    expect(box.textContent).toContain('بيانات المصنع');
+    expect(box.textContent).toContain('رصيد الخامات');
+    fireEvent.click(within(box).getByRole('button', { name: 'ابدأ' }));
+    fireEvent.change(await screen.findByLabelText('اسم المنتج'), { target: { value: 'مكتب' } });
+    fireEvent.change(screen.getByLabelText('اسم الخامة 1'), { target: { value: 'خشب' } });
+    fireEvent.change(screen.getByLabelText('الكمية 1'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'احفظ المنتج' }));
+    await waitFor(() => expect(sent('POST', '/v1/manufacturing/recipes')).toHaveLength(1));
+    expect(sent('POST', '/v1/inventory/items').map((c) => c.body)).toMatchObject([
+      { sku: 'M-0001', nameAr: 'خشب', baseUnit: 'قطعة' },
+      { sku: 'P-0001', nameAr: 'مكتب', baseUnit: 'pcs' },
+    ]);
+    expect(sent('POST', '/v1/manufacturing/recipes')[0]!.body).toEqual({
+      itemId: 'n',
+      outputQty: '1',
+      lines: [{ itemId: 'n', qty: '3' }],
+    });
+  });
+
+  it('starts an order from the product and the quantity', async () => {
+    replies['GET /v1/manufacturing/recipes'] = ok(recipes);
+    replies['GET /v1/inventory/stock'] = ok([{ itemId: 'm', warehouseId: 'w1', qty: '100' }]);
+    replies['GET /v1/manufacturing/options'] = ok({
+      warehouses: [{ id: 'w1', name: 'الرئيسي', branchId: 'b' }],
+      products: [],
+      materials: [],
+    });
+    replies['GET /v1/manufacturing/recipes/r1'] = ok({
+      ...recipes[0],
+      lines: [
+        {
+          itemId: 'm',
+          nameAr: 'خشب',
+          baseUnit: 'لوح',
+          baseQty: '3',
+          unitCost: '90',
+          tracking: 'none',
+        },
+      ],
+    });
+    replies['POST /v1/manufacturing/orders'] = ok({ id: 'o1' }, 201);
+    replies['GET /v1/manufacturing/orders/o1'] = ok({
+      materials: [{ itemId: 'm', plannedQty: '60' }],
+    });
+    replies['POST /v1/manufacturing/orders/o1/start'] = ok({ status: 'in_progress' });
+    mount(<HomePage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'أمر إنتاج جديد' }));
+    fireEvent.change(await screen.findByLabelText('الكمية المطلوبة'), { target: { value: '20' } });
+    expect(await screen.findByText(/تكلفة الأمر 6,600/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'بدء الإنتاج' }));
+    await waitFor(() => expect(sent('POST', '/v1/manufacturing/orders/o1/start')).toHaveLength(1));
+    expect(sent('POST', '/v1/manufacturing/orders/o1/start')[0]!.body).toMatchObject({
+      materials: [{ itemId: 'm', qty: '60' }],
+    });
+    expect(nav.router.push).toHaveBeenCalledWith('/manufacturing/orders/o1');
+  });
+
+  it('records the materials on hand as an opening balance', async () => {
+    replies['GET /v1/manufacturing/recipes'] = ok(recipes);
+    replies['GET /v1/manufacturing/recipes/r1'] = ok({
+      lines: [{ itemId: 'm', nameAr: 'خشب', baseUnit: 'لوح', tracking: 'none' }],
+    });
+    replies['GET /v1/inventory/adjustments/options'] = ok({
+      accounts: [{ id: 'cap', code: '3101', type: 'equity', isActive: true, isPostable: true }],
+    });
+    replies['POST /v1/inventory/adjustments'] = ok({ id: 'd' }, 201);
+    replies['POST /v1/inventory/adjustments/d/post'] = ok({ status: 'posted' });
+    mount(<HomePage />);
+    const box = await screen.findByRole('region', { name: /بقيت/ });
+    fireEvent.click(within(box).getByRole('button', { name: 'ابدأ' }));
+    fireEvent.change(await screen.findByLabelText('كمية خشب'), { target: { value: '100' } });
+    fireEvent.change(screen.getByLabelText('تكلفة الوحدة من خشب'), { target: { value: '90' } });
+    fireEvent.click(screen.getByRole('button', { name: 'سجّل الرصيد' }));
+    await waitFor(() => expect(sent('POST', '/v1/inventory/adjustments/d/post')).toHaveLength(1));
+    expect(sent('POST', '/v1/inventory/adjustments')[0]!.body).toMatchObject({
+      kind: 'opening',
+      warehouseId: 'w1',
+      offsetAccountId: 'cap',
+      lines: [{ itemId: 'm', qty: '100', unitCost: '90' }],
+    });
+  });
+
+  it('lists late orders and short materials, and shows the cost of a piece', async () => {
+    replies['GET /v1/manufacturing/orders'] = ok([
+      {
+        id: 'o1',
+        item: { nameAr: 'مكتب' },
+        plannedQty: '20',
+        plannedDate: '2020-01-01',
+      },
+    ]);
+    replies['GET /v1/manufacturing/requirements'] = ok([
+      { itemId: 'm', nameAr: 'خشب', baseUnit: 'لوح', warehouse: { id: 'w1' }, short: '40' },
+    ]);
+    mount(<HomePage />);
+    expect((await screen.findAllByText(/متأخر، موعده/)).length).toBeGreaterThan(0);
+    expect(screen.getByText('خشب ناقص')).toBeTruthy();
+    cleanup();
+    replies['GET /v1/manufacturing/recipes'] = ok(recipes);
+    mount(<MoneyPage />);
+    const box = await screen.findByRole('region', { name: 'تكلفة القطعة' });
+    expect(box.textContent).toContain('مكتب');
+    expect(box.textContent).toContain('330');
+  });
+});

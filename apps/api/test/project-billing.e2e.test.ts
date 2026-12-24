@@ -368,6 +368,22 @@ describe('the starter', () => {
     expect(audit[0].after.created).toEqual(ALL);
   });
 
+  it('makes the production accounts, so that a factory can start an order', async () => {
+    const s = await newCompany('starter-factory@example.com', {
+      countryCode: 'SA',
+      sector: 'factory',
+      modules: ['accounting', 'inventory', 'sales', 'purchases', 'manufacturing'],
+      starter: true,
+    });
+    const settings = (await get(s, '/v1/manufacturing/settings').expect(200)).body;
+    expect(settings).toMatchObject({ saved: true });
+    expect(settings.wipAccountId).toBeTruthy();
+    expect(settings.absorbedAccountId).toBeTruthy();
+    expect(settings.varianceAccountId).toBeTruthy();
+    const again = (await send(s, 'post', '/v1/company/starter').expect(200)).body;
+    expect(again).toEqual({ created: [], missing: [] });
+  });
+
   it('charges no tax for an Egyptian company that is not registered', async () => {
     const s = await newCompany('starter-eg@example.com', { countryCode: 'EG' });
     expect((await send(s, 'post', '/v1/company/starter').expect(200)).body).toEqual({

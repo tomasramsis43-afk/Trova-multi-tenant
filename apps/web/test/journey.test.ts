@@ -31,7 +31,10 @@ const access = (over: Partial<Access> = {}, sector: string | null = 'contracting
 const titles = (a: Access) => journeyTabs(a).map((t) => t.title);
 
 describe('the road of an activity', () => {
-  it('exists for contracting, shops and wholesale only', () => {
+  it('exists for contracting, shops, wholesale and factories only', () => {
+    for (const sector of ['factory', 'workshop']) {
+      expect(journeyOf(sector)?.steps).toEqual(['company', 'recipe', 'materials']);
+    }
     for (const sector of [
       'grocery',
       'clothing',
@@ -87,6 +90,8 @@ describe('first steps', () => {
     hasContract: false,
     hasItem: false,
     hasSale: false,
+    hasRecipe: null,
+    hasStock: null,
   };
   const done = (over: Partial<SetupFacts>) =>
     setupSteps(journey, { ...facts, ...over }).map((s) => s.done);
@@ -136,11 +141,59 @@ describe('a shop', () => {
       hasContract: null,
       hasItem: true,
       hasSale: false,
+      hasRecipe: null,
+      hasStock: null,
     };
     expect(setupSteps(journeyOf('grocery')!, facts)).toEqual([
       { id: 'company', done: true },
       { id: 'items', done: true },
       { id: 'till', done: false },
+    ]);
+  });
+});
+
+describe('a factory', () => {
+  const factory = (over: Partial<Access> = {}) =>
+    access(
+      {
+        permissions: [
+          'sales.invoices.view',
+          'manufacturing.orders.view',
+          'inventory.stock.view',
+          'accounting.reports.view',
+        ],
+        modules: ['sales', 'manufacturing', 'inventory', 'accounting'],
+        ...over,
+      },
+      'factory',
+    );
+
+  it('has orders, production and materials between today and money', () => {
+    expect(titles(factory())).toEqual(['اليوم', 'الطلبيات', 'الإنتاج', 'الخامات', 'الفلوس']);
+    const noStock = factory({
+      permissions: ['manufacturing.orders.view', 'accounting.reports.view'],
+    });
+    expect(journeyTabs(noStock).find((t) => t.title === 'الخامات')?.href).toBe(
+      '/manufacturing/materials',
+    );
+    expect(activeTab('/manufacturing/orders/x', journeyTabs(factory()))).toBe('/manufacturing');
+  });
+
+  it('asks for a product with its recipe, then its materials on hand', () => {
+    const facts: SetupFacts = {
+      company: { legalName: 'Co', vatNumber: '3' },
+      noVat: false,
+      hasCustomer: null,
+      hasContract: null,
+      hasItem: null,
+      hasSale: null,
+      hasRecipe: true,
+      hasStock: false,
+    };
+    expect(setupSteps(journeyOf('factory')!, facts)).toEqual([
+      { id: 'company', done: true },
+      { id: 'recipe', done: true },
+      { id: 'materials', done: false },
     ]);
   });
 });

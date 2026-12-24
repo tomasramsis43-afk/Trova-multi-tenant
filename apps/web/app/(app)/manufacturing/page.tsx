@@ -12,12 +12,14 @@ import {
   type OrderRow,
   type OrderStatus,
 } from '../../../components/manufacturing/data';
+import { QuickOrder } from '../../../components/journey/quick-order';
 import { OrderDialog } from '../../../components/manufacturing/order-dialog';
 import { money, Pending, StatusBadge, useLoad } from '../../../components/purchases/common';
 import { Segments } from '../../../components/sales/common';
 import { Alert, Empty } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { formatDate } from '../../../lib/format';
+import { journeyOf } from '../../../lib/journey';
 import { MANUFACTURING_ERRORS } from '../../../lib/messages/manufacturing';
 import { tr } from '../../../lib/i18n';
 
@@ -145,7 +147,9 @@ export default function ProductionOrdersPage() {
           )}
         </section>
       )}
-      {creating ? (
+      {creating && journeyOf(access.company.sector)?.kind === 'factory' && may('recipes.view') ? (
+        <QuickOrder onClose={() => setCreating(false)} />
+      ) : creating ? (
         <OrderDialog
           onClose={() => setCreating(false)}
           onSaved={(id) => router.push(`/manufacturing/orders/${id}`)}
