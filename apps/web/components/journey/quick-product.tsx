@@ -175,33 +175,42 @@ export function QuickProduct({
       {lines.map((l, i) => {
         const n = i + 1;
         return (
-          <div key={l.key} className="t-row" role="group" aria-label={tr('الخامة {n}', { n })}>
-            <input
-              className="t-input"
-              style={{ flex: '3 1 160px', width: 'auto' }}
-              aria-label={tr('اسم الخامة {n}', { n })}
-              placeholder={tr('اسم الخامة')}
-              maxLength={200}
-              readOnly={busy}
-              value={l.name}
-              onChange={(e) => patch(l.key, { name: e.target.value })}
-            />
-            <input
-              className="t-input t-num"
-              style={{ flex: '1 1 80px', width: 'auto' }}
+          <div
+            key={l.key}
+            role="group"
+            aria-label={tr('الخامة {n}', { n })}
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: 8,
+              padding: 12,
+              border: '1px solid var(--border)',
+              borderRadius: 'var(--r-md)',
+            }}
+          >
+            <div style={{ gridColumn: '1 / -1' }}>
+              <Field
+                label={tr('اسم الخامة')}
+                aria-label={tr('اسم الخامة {n}', { n })}
+                maxLength={200}
+                readOnly={busy}
+                value={l.name}
+                onChange={(e) => patch(l.key, { name: e.target.value })}
+              />
+            </div>
+            <Field
+              label={tr('الكمية')}
+              aria-label={tr('الكمية {n}', { n })}
               inputMode="decimal"
               dir="ltr"
-              aria-label={tr('الكمية {n}', { n })}
-              placeholder={tr('الكمية')}
               readOnly={busy}
               value={l.qty}
               onChange={(e) => patch(l.key, { qty: latin(e.target.value) })}
             />
-            <input
-              className="t-input"
-              style={{ flex: '1 1 80px', width: 'auto' }}
-              list="journey-units"
+            <Field
+              label={tr('الوحدة')}
               aria-label={tr('الوحدة {n}', { n })}
+              list="journey-units"
               maxLength={20}
               readOnly={busy}
               value={l.unit}

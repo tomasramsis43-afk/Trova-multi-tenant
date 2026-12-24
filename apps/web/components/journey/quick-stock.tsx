@@ -8,7 +8,7 @@ import { can } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { latin, offsetAccountOptions, offsetChoices } from '../inventory/common';
 import { Messages, useAction, useLoad } from '../sales/common';
-import { Loading } from '../ui';
+import { Field, Loading } from '../ui';
 import { tr } from '../../lib/i18n';
 
 const qtyOk = (v: string) => /^\d{1,16}(\.\d{1,4})?$/.test(v) && /[1-9]/.test(v);
@@ -157,27 +157,23 @@ export function QuickStock({ onDone, onCancel }: { onDone: () => void; onCancel:
             setRows((all) => ({ ...all, [m.itemId]: { ...r, ...next } }));
           return (
             <div key={m.itemId} className="t-row" role="group" aria-label={m.nameAr}>
-              <b style={{ flex: '2 1 140px' }}>
+              <b style={{ flex: '1 1 100%' }}>
                 {m.nameAr} <span className="t-muted">({m.baseUnit})</span>
               </b>
-              <input
-                className="t-input t-num"
-                style={{ flex: '1 1 90px', width: 'auto' }}
+              <Field
+                label={tr('الكمية')}
+                aria-label={tr('كمية {name}', { name: m.nameAr })}
                 inputMode="decimal"
                 dir="ltr"
-                aria-label={tr('كمية {name}', { name: m.nameAr })}
-                placeholder={tr('الكمية')}
                 readOnly={busy}
                 value={r.qty}
                 onChange={(e) => set({ qty: latin(e.target.value) })}
               />
-              <input
-                className="t-input t-num"
-                style={{ flex: '1 1 110px', width: 'auto' }}
+              <Field
+                label={tr('تكلفة الوحدة')}
+                aria-label={tr('تكلفة الوحدة من {name}', { name: m.nameAr })}
                 inputMode="decimal"
                 dir="ltr"
-                aria-label={tr('تكلفة الوحدة من {name}', { name: m.nameAr })}
-                placeholder={tr('تكلفة الوحدة')}
                 readOnly={busy}
                 value={r.cost}
                 onChange={(e) => set({ cost: latin(e.target.value) })}
