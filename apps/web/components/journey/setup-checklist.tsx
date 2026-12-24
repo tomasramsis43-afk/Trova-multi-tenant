@@ -90,10 +90,11 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
     });
   };
 
-  const noVat = () => readFlag('no-vat', access.companyId);
+  // Which tax applies is known only once the company step is answered.
+  const taxKnown = setup.steps.some((s) => s.id === 'company' && s.done);
   const addTax = () =>
     void tax.run(async () => {
-      const id = saleTax(await api<TaxCode[]>('/v1/sales/tax-codes'), noVat());
+      const id = saleTax(await api<TaxCode[]>('/v1/sales/tax-codes'), setup.registered);
       if (!id) throw new ApiError(400, 'TAX_CODE_NOT_FOUND');
       for (const item of setup.untaxed) {
         await api(`/v1/inventory/items/${item}`, { method: 'PATCH', body: { saleTaxCodeId: id } });
@@ -107,7 +108,7 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
         <h2 id="h-setup">{left(count)}</h2>
         {setup.starterMissing ? <StarterButton onDone={onChange} /> : null}
         <Messages error={tax.error} />
-        {setup.untaxed.length && canCompany(access, 'inventory.items.manage') ? (
+        {taxKnown && setup.untaxed.length && canCompany(access, 'inventory.items.manage') ? (
           <p className="t-slim">
             <span>
               {tr('{n} أصناف بسعر ومن غير ضريبة، فلا تظهر في الكاشير', { n: setup.untaxed.length })}
@@ -190,7 +191,7 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
           footer={null}
         >
           <QuickItem
-            noVat={noVat()}
+            registered={setup.registered}
             onClose={() => {
               setAdding(null);
               onChange();

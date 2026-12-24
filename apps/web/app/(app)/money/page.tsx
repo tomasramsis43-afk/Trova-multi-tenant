@@ -129,6 +129,8 @@ interface TradeRow {
   net: string;
   cost: string | null;
   profit: string | null;
+  /** Missing on an older server. */
+  isStocked?: boolean;
 }
 
 /** «إيه اللي بيكسّبك أكتر»: this month, what each item left after what it cost. */
@@ -148,7 +150,9 @@ function ItemProfit() {
     .slice(0, 10);
   const widest = Math.max(1, ...rows.map((r) => Number(r.net)));
   // Sold with nothing bought against it: the profit shown is too high.
-  const uncosted = rows.some((r) => compare(r.net, '0') > 0 && compare(r.cost ?? '0', '0') === 0);
+  const uncosted = (report?.rows ?? []).some(
+    (r) => r.isStocked && compare(r.net, '0') > 0 && compare(r.cost ?? '0', '0') === 0,
+  );
   return (
     <section className="t-panel" aria-labelledby="h-earns">
       <div className="t-panel-b t-stack">

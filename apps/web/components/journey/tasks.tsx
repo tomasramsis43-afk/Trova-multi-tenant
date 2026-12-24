@@ -4,9 +4,8 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api';
 import { daysBetween, eventAction, money, type CashTimeline } from '../../lib/cash-timeline';
-import { currencyLabel, formatDate } from '../../lib/format';
+import { currencyLabel, formatDateTime } from '../../lib/format';
 import { journeyOf } from '../../lib/journey';
-import { today } from '../../lib/ledger';
 import { can, type Access } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { loadDecisions, type Decision } from '../home/decisions';
@@ -68,14 +67,18 @@ async function retailTasks(access: Access): Promise<Task[]> {
       action: can(access, 'purchases.orders.view') ? tr('اطلبها') : tr('افتح'),
     });
   }
-  // Open since before today: a drawer nobody counted.
-  for (const s of shifts.filter((x) => x.openedAt.slice(0, 10) < today())) {
+  // Open since before today, by the clock here: a drawer nobody counted.
+  const midnight = new Date().setHours(0, 0, 0, 0);
+  for (const s of shifts.filter((x) => new Date(x.openedAt).getTime() < midnight)) {
     out.push({
       key: `shift-${s.id}`,
       title: tr('وردية لم تُقفل'),
-      note: tr('{device}، مفتوحة من {date}', { device: s.device, date: formatDate(s.openedAt) }),
-      href: '/pos',
-      action: tr('اقفلها'),
+      note: tr('{device}، مفتوحة من {date}', {
+        device: s.device,
+        date: formatDateTime(s.openedAt),
+      }),
+      href: '/pos-admin',
+      action: tr('راجعها'),
     });
   }
   return out;

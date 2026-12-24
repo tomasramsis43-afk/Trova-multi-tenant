@@ -566,6 +566,7 @@ describe('a shop', () => {
 
   it('steps through items and the till, and adds the missing tax to priced items', async () => {
     replies['PATCH /v1/inventory/items/i1'] = ok({ id: 'i1' });
+    replies['GET /v1/company'] = ok({ legalName: 'بقالة', vatNumber: '300000000000003' });
     mount(<HomePage />);
     const box = await screen.findByRole('region', { name: /بقيت/ });
     expect(box.textContent).toContain('بيانات المحل');
@@ -594,6 +595,34 @@ describe('a shop', () => {
     });
   });
 
+  it('asks for no tax before the VAT question, and sells with none when not registered', async () => {
+    replies['PATCH /v1/inventory/items/i1'] = ok({ id: 'i1' });
+    replies['GET /v1/sales/tax-codes'] = ok([
+      { id: 't1', rate: '15', category: 'S', isActive: true },
+      { id: 'e', rate: '0', category: 'E', isActive: true },
+      { id: 'o', rate: '0', category: 'O', isActive: true },
+    ]);
+    mount(<HomePage />);
+    const box = await screen.findByRole('region', { name: /بقيت/ });
+    expect(within(box).queryByRole('button', { name: 'أضف الضريبة لها' })).toBeNull();
+    fireEvent.click(
+      within(box).getByRole('button', { name: 'غير مسجلين في ضريبة القيمة المضافة' }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'أضف الضريبة لها' }));
+    await waitFor(() => expect(sent('PATCH', '/v1/inventory/items/i1')).toHaveLength(1));
+    expect(sent('PATCH', '/v1/inventory/items/i1')[0]!.body).toEqual({ saleTaxCodeId: 'o' });
+  });
+
+  it('gives a wholesaler without a till its sales invoices', async () => {
+    access.company = company('wholesale');
+    access.modules = ['sales', 'inventory', 'purchases', 'accounting'];
+    mount(<TabBar />);
+    const tabs = await screen.findByRole('navigation', { name: 'الأقسام الأساسية' });
+    expect(within(tabs).getByRole('link', { name: 'البيع' }).getAttribute('href')).toBe(
+      '/sales/invoices',
+    );
+  });
+
   it('says what earns the most, and what has no cost yet', async () => {
     replies['GET /v1/accounting/reports/summary'] = ok({
       salesToday: '0',
@@ -605,7 +634,9 @@ describe('a shop', () => {
       cash: '5',
     });
     replies['GET /v1/accounting/reports/trade'] = ok({
-      rows: [{ id: 'i1', name: 'حليب', qty: '2', net: '100', cost: '0', profit: '100' }],
+      rows: [
+        { id: 'i1', name: 'حليب', qty: '2', net: '100', cost: '0', profit: '100', isStocked: true },
+      ],
       total: { net: '100', cost: '0', profit: '100' },
     });
     mount(<MoneyPage />);

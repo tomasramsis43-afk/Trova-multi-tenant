@@ -18,12 +18,17 @@ export interface TaxCode {
   isActive: boolean;
 }
 
-/** The VAT the company sells with: none when it said it is not registered. */
-export function saleTax(codes: TaxCode[], noVat: boolean): string | null {
+/**
+ * The VAT the company sells with, by the same rule as the server: with a VAT number the standard
+ * rate, without one a zero rate, out of scope first.
+ */
+export function saleTax(codes: TaxCode[], registered: boolean): string | null {
   const live = codes.filter((c) => c.isActive);
-  const zero = live.find((c) => Number(c.rate) === 0);
-  const standard = live.find((c) => c.category === 'S' && Number(c.rate) > 0);
-  return (noVat ? zero : (standard ?? zero))?.id ?? null;
+  if (registered) {
+    return live.find((c) => c.category === 'S' && Number(c.rate) > 0)?.id ?? null;
+  }
+  const zero = live.filter((c) => Number(c.rate) === 0);
+  return (zero.find((c) => c.category === 'O') ?? zero[0])?.id ?? null;
 }
 
 /** The next free code of the form I-0001, as customers number themselves. */
@@ -64,7 +69,7 @@ async function create(name: string, price: string, barcode: string, taxId: strin
 }
 
 /** Items one after the other with a name and a price, as they come off the shelf. */
-export function QuickItem({ noVat, onClose }: { noVat: boolean; onClose: () => void }) {
+export function QuickItem({ registered, onClose }: { registered: boolean; onClose: () => void }) {
   const { access } = useSession();
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
@@ -76,7 +81,7 @@ export function QuickItem({ noVat, onClose }: { noVat: boolean; onClose: () => v
   function save() {
     if (!name.trim() || value === null || busy) return;
     void run(async () => {
-      const tax = saleTax(await api<TaxCode[]>('/v1/sales/tax-codes'), noVat);
+      const tax = saleTax(await api<TaxCode[]>('/v1/sales/tax-codes'), registered);
       if (!tax) throw new ApiError(400, 'TAX_CODE_NOT_FOUND', {});
       await create(name.trim(), value, barcode.trim(), tax);
       setName('');

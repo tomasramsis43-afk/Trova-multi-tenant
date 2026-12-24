@@ -225,7 +225,12 @@ export class CompanyController {
       }
     }
     const ctx = { tenantId: req.auth!.tenantId!, userId: req.auth!.userId };
-    return this.prisma.forContext(ctx, (tx) => ensureStarter(tx, ctx), STARTER_TX);
+    const mayAddCustomer = AuthzService.allows(req.grants!, 'sales.customers.manage');
+    return this.prisma.forContext(
+      ctx,
+      (tx) => ensureStarter(tx, ctx, { mayAddCustomer }),
+      STARTER_TX,
+    );
   }
 
   // ---------- branches ----------

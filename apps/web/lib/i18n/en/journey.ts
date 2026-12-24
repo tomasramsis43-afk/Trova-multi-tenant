@@ -142,8 +142,9 @@ export const journey: Dictionary = {
   اطلبها: 'Order them',
   'وردية لم تُقفل': 'A shift was not closed',
   '{device}، مفتوحة من {date}': '{device}, open since {date}',
-  اقفلها: 'Close it',
-  'بعت اليوم بـ {amount} في {n} فاتورة': 'Sold today: {amount} in {n} invoices',
+  راجعها: 'Review it',
+  'بعت اليوم بـ {amount} قبل الضريبة في {n} فاتورة':
+    'Sold today: {amount} before tax, in {n} invoices',
   'أكثر ما يكسّبك': 'What earns you the most',
   'هذا الشهر، بعد تكلفة الشراء': 'This month, after purchase cost',
   'بعض الأصناف بلا تكلفة شراء، سجّل مشترياتها ليظهر المكسب الحقيقي.':

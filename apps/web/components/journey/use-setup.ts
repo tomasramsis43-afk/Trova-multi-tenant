@@ -63,6 +63,8 @@ export interface Setup {
   bareProject: string | null;
   /** The company lacks accounts, a tax code, a warehouse or a service item. */
   starterMissing: boolean;
+  /** The company has a VAT number. */
+  registered: boolean;
   /** Retail: stock items that have no tax code yet, so the till does not show them. */
   untaxed: string[];
 }
@@ -77,7 +79,12 @@ interface ItemRow {
 
 /** Whether the till would show anything, and what is one tax code short of it. */
 async function sellable() {
-  const rows = await api<ItemRow[]>('/v1/inventory/items?limit=200');
+  const rows: ItemRow[] = [];
+  for (let offset = 0; offset < 2000; offset += 200) {
+    const page = await api<ItemRow[]>(`/v1/inventory/items?limit=200&offset=${offset}`);
+    rows.push(...page);
+    if (page.length < 200 || page.some((r) => r.salePrice != null && r.saleTaxCodeId)) break;
+  }
   const priced = rows.filter((r) => r.isActive !== false && r.salePrice != null);
   return {
     has: priced.some((r) => r.saleTaxCodeId),
@@ -171,7 +178,9 @@ async function load(access: Access): Promise<Setup> {
     complete,
     bareProject: project?.bare ?? null,
     starterMissing: complete ? false : await starterGaps(access),
-    untaxed: items?.untaxed ?? [],
+    registered: Boolean(company?.vatNumber),
+    // Only a till hides them.
+    untaxed: access.modules.includes('pos') ? (items?.untaxed ?? []) : [],
   };
 }
 

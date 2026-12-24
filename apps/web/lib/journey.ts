@@ -9,6 +9,8 @@ export interface JourneyTab {
   title: string;
   href: string;
   icon: IconName;
+  /** Shown in this place when the user may not open the tab. */
+  fallback?: JourneyTab;
 }
 
 export type SetupStepId = 'company' | 'customer' | 'project' | 'items' | 'till';
@@ -25,7 +27,19 @@ const RETAIL: SectorJourney = {
   kind: 'retail',
   tabs: [
     { screen: 'home', title: 'اليوم', href: '/', icon: 'home' },
-    { screen: 'cashier', title: 'البيع', href: '/pos', icon: 'till' },
+    {
+      screen: 'cashier',
+      title: 'البيع',
+      href: '/pos',
+      icon: 'till',
+      // Without a till (a company from before, a branch role): sales invoices.
+      fallback: {
+        screen: 'sales-invoices',
+        title: 'البيع',
+        href: '/sales/invoices',
+        icon: 'invoice',
+      },
+    },
     { screen: 'items', title: 'الأصناف', href: '/inventory/items', icon: 'inventory' },
     {
       screen: 'purchase-invoices',

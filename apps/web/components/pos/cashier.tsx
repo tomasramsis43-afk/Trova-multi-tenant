@@ -538,9 +538,12 @@ export function Cashier({
           <span className="t-badge is-warn">{tr('متبقي {n} رقم فاتورة', { n: range.left })}</span>
         ) : null}
         <ThemeToggle />
-        <Link className="t-btn t-btn-ghost t-btn-sm" href="/">
-          {tr('البرنامج')}
-        </Link>
+        {/* Leaving drops the cart, and offline only the till itself is on the device. */}
+        {online && !cart.length ? (
+          <Link className="t-btn t-btn-ghost t-btn-sm" href="/">
+            {tr('البرنامج')}
+          </Link>
+        ) : null}
         <button
           type="button"
           className="t-btn t-btn-secondary t-btn-sm"

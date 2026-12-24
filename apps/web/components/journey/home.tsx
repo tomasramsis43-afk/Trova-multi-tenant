@@ -71,7 +71,7 @@ export function JourneyHome({ reports }: { reports: boolean }) {
           {journeyOf(access.company.sector)?.kind === 'retail' &&
           summary.salesCountToday !== undefined ? (
             <p>
-              {tr('بعت اليوم بـ {amount} في {n} فاتورة', {
+              {tr('بعت اليوم بـ {amount} قبل الضريبة في {n} فاتورة', {
                 amount: money(summary.salesToday),
                 n: summary.salesCountToday,
               })}
