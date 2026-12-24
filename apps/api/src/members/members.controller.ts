@@ -30,6 +30,7 @@ import {
   type AuthzRequest,
 } from '../authz/permission.guard.js';
 import { OWNER_ROLE, PERMISSIONS, PERMISSION_KEYS } from '../authz/permissions.js';
+import { PRESET_ROLES } from '../authz/preset-roles.js';
 import { RateLimiter } from '../common/rate-limiter.js';
 import { hashToken, newToken } from '../common/tokens.js';
 import { ZodPipe } from '../common/zod.pipe.js';
@@ -124,8 +125,12 @@ export class MembersController {
   @UseGuards(PermissionGuard)
   @RequirePermission('roles.view')
   async roles(@Req() req: AuthzRequest) {
-    return this.inTenant(req, (tx) =>
-      tx.role.findMany({
+    return this.inTenant(req, async (tx) => {
+      // One query at a time: a transaction runs on a single connection.
+      const modules = new Set(
+        (await tx.tenantModule.findMany({ select: { moduleKey: true } })).map((m) => m.moduleKey),
+      );
+      const rows = await tx.role.findMany({
         select: {
           id: true,
           key: true,
@@ -133,11 +138,21 @@ export class MembersController {
           nameEn: true,
           isSystem: true,
           permissions: { select: { permissionKey: true } },
-          _count: { select: { members: true } },
+          _count: { select: { members: true, invitations: true } },
         },
-        orderBy: { createdAt: 'asc' },
-      }),
-    ).then((rows) =>
+        // Presets are created in one transaction and share a timestamp; ids keep their order.
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      });
+      // A ready role for an app the company does not use stays out of the way, unless held.
+      return rows.filter((r) => {
+        const preset = PRESET_ROLES.find((p) => p.key === r.key);
+        return (
+          !preset ||
+          preset.modules.some((m) => modules.has(m)) ||
+          r._count.members + r._count.invitations > 0
+        );
+      });
+    }).then((rows) =>
       rows.map((r) => ({
         id: r.id,
         key: r.key,

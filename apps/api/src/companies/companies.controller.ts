@@ -15,6 +15,7 @@ import type { AuthedRequest } from '../auth/auth.types.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { OWNER_ROLE, SYSTEM_ROLES } from '../authz/permissions.js';
+import { PRESET_ROLES } from '../authz/preset-roles.js';
 import { MODULES, MODULE_KEYS, TRIAL_DAYS } from '../billing/modules.js';
 
 // Country defaults (docs/REQUIREMENTS.md FR-CORE-01). Tax rates live in data, not here.
@@ -87,9 +88,13 @@ export class CompaniesController {
         select: { id: true },
       });
       let ownerRoleId = '';
-      for (const r of SYSTEM_ROLES) {
+      const starting = [
+        ...SYSTEM_ROLES.map((r) => ({ ...r, isSystem: true })),
+        ...PRESET_ROLES.map((r) => ({ ...r, isSystem: false })),
+      ];
+      for (const r of starting) {
         const role = await tx.role.create({
-          data: { tenantId, key: r.key, nameAr: r.nameAr, nameEn: r.nameEn, isSystem: true },
+          data: { tenantId, key: r.key, nameAr: r.nameAr, nameEn: r.nameEn, isSystem: r.isSystem },
           select: { id: true },
         });
         if (r.permissions.length > 0) {
