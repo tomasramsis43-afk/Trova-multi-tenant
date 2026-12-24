@@ -15,8 +15,10 @@ vi.mock('next/navigation', () => ({
 import ExpensesPage from '../app/(app)/accounting/expenses/page';
 import MoneyPage from '../app/(app)/money/page';
 import HomePage from '../app/(app)/page';
+import ShopOrderPage from '../app/(app)/shop/orders/[id]/page';
 import ClaimsPage from '../app/(app)/projects/claims/page';
 import OnboardingPage from '../app/(public)/onboarding/page';
+import { QuickWebProduct } from '../components/journey/quick-web-product';
 import { ProjectBilling } from '../components/projects/billing';
 import type { ProjectDetail } from '../components/projects/data';
 import { SectionsNav } from '../components/shell/sections-nav';
@@ -1245,5 +1247,88 @@ describe('an online shop', () => {
       expect.objectContaining({ isOpen: false, warehouseId: 'w1', cod: true }),
       expect.objectContaining({ isOpen: true }),
     ]);
+  });
+});
+
+describe('a product for an online shop', () => {
+  beforeEach(() => {
+    access.permissions = [...ALL, 'inventory.items.manage', 'shop.products.manage'];
+    replies['GET /v1/inventory/items'] = ok([]);
+    replies['GET /v1/sales/tax-codes'] = ok([
+      { id: 't1', rate: '15', category: 'S', isActive: true },
+    ]);
+    replies['POST /v1/inventory/items'] = ok({ id: 'i9' }, 201);
+    replies['PATCH /v1/inventory/items/i9'] = ok({});
+    replies['POST /v1/shop/products'] = ok({ added: 1 }, 201);
+    replies['GET /v1/shop/products'] = ok({ total: 1, rows: [{ id: 'sp1', itemId: 'i9' }] });
+    replies['PATCH /v1/shop/products/sp1'] = ok({ id: 'sp1' });
+  });
+
+  const fill = (name: string) => {
+    fireEvent.change(screen.getByLabelText('اسم المنتج'), { target: { value: name } });
+    fireEvent.change(screen.getByLabelText('سعر البيع قبل الضريبة'), { target: { value: '50' } });
+  };
+
+  it('keeps no stock for one made to order', async () => {
+    mount(<QuickWebProduct registered onClose={() => undefined} />);
+    fireEvent.click(await screen.findByRole('checkbox'));
+    fill('كيكة');
+    fireEvent.click(screen.getByRole('button', { name: 'اعرضه في المتجر' }));
+    await waitFor(() => expect(sent('PATCH', '/v1/shop/products/sp1')).toHaveLength(1));
+    expect(sent('POST', '/v1/inventory/items')[0]!.body).toMatchObject({ isStocked: false });
+  });
+
+  it('does not make a second item when a try is repeated under another name', async () => {
+    delete replies['POST /v1/shop/products'];
+    mount(<QuickWebProduct registered onClose={() => undefined} />);
+    fireEvent.click(await screen.findByRole('checkbox'));
+    fill('كيكه');
+    fireEvent.click(screen.getByRole('button', { name: 'اعرضه في المتجر' }));
+    await screen.findByRole('alert');
+    replies['POST /v1/shop/products'] = ok({ added: 1 }, 201);
+    fill('كيكة');
+    fireEvent.click(screen.getByRole('button', { name: 'اعرضه في المتجر' }));
+    await waitFor(() => expect(sent('PATCH', '/v1/shop/products/sp1')).toHaveLength(1));
+    expect(sent('POST', '/v1/inventory/items')).toHaveLength(1);
+    expect(sent('PATCH', '/v1/inventory/items/i9')[0]!.body).toMatchObject({ nameAr: 'كيكة' });
+  });
+});
+
+describe('collecting a shop order', () => {
+  beforeEach(() => {
+    access.company = company('ecommerce');
+    access.modules = ['shop', 'website', 'sales', 'accounting'];
+    access.permissions = [...ALL, 'shop.orders.view', 'shop.orders.manage'];
+    replies['GET /v1/shop/orders/p1'] = ok({
+      id: 'p1',
+      number: 3,
+      status: 'accepted',
+      customerName: 'سارة',
+      phone: '0501234567',
+      paymentMethod: 'cod',
+      deliveryKind: 'delivery',
+      deliveryName: 'توصيل',
+      netTotal: '10',
+      taxTotal: '0',
+      total: '10',
+      discount: '0',
+      lines: [],
+      warehouse: null,
+      customer: { id: 'c1', code: 'WEB-1', nameAr: 'سارة' },
+      salesOrder: { id: 's1', number: 'SO-1', status: 'confirmed' },
+      invoice: null,
+      createdAt: new Date().toISOString(),
+    });
+    replies['POST /v1/shop/orders/p1/invoice'] = ok({ invoiceId: 'v1' }, 201);
+    replies['POST /v1/sales/invoices/v1/post'] = ok({ status: 'posted' });
+  });
+
+  it('invoices, posts, then opens the receipt', async () => {
+    mount(<ShopOrderPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'حصّل الفلوس' }));
+    await waitFor(() =>
+      expect(nav.router.push).toHaveBeenCalledWith('/sales/receipts/new?customer=c1&invoice=v1'),
+    );
+    expect(sent('POST', '/v1/sales/invoices/v1/post')).toHaveLength(1);
   });
 });

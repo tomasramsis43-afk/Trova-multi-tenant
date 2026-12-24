@@ -18,11 +18,10 @@ const costOk = (v: string) => /^\d{1,12}(\.\d{1,6})?$/.test(v) && /[1-9]/.test(v
 
 /** What a try has done so far, so that trying again finishes it instead of adding a second one. */
 interface Done {
+  itemId: string;
   name: string;
   price: string;
-  itemId: string;
   stocked: boolean;
-  image: { file: File; id: string } | null;
 }
 
 /**
@@ -46,7 +45,10 @@ export function QuickWebProduct({
   /** A new key empties the file picker after each product. */
   const [round, setRound] = useState(0);
   const { busy, error, run } = useAction();
+  /** An item already made by a try that failed later: kept until the product is published. */
+  const [made, setMade] = useState<Done | null>(null);
   const done = useRef<Done | null>(null);
+  const picture = useRef<{ file: File; id: string } | null>(null);
   const draft = useRef<string | null>(null);
   const value = parseAmount(price);
   const valid = Boolean(name.trim()) && value !== null && (toOrder || (qtyOk(qty) && costOk(cost)));
@@ -54,30 +56,32 @@ export function QuickWebProduct({
   function save() {
     if (!valid || busy || value === null) return;
     void run(async () => {
+      // The picture first: one that cannot be read or sent leaves nothing behind.
+      if (photo && picture.current?.file !== photo) {
+        picture.current = { file: photo, id: await uploadImage(`${SHOP}/images`, photo) };
+      }
       let d = done.current;
-      if (d?.name !== name.trim()) {
+      if (!d) {
         const tax = saleTax(await api<TaxCode[]>('/v1/sales/tax-codes'), registered);
         if (!tax) throw new ApiError(400, 'TAX_CODE_NOT_FOUND', {});
-        const itemId = await createItem(name.trim(), value, '', tax);
-        d = done.current = {
-          name: name.trim(),
-          price: value,
-          itemId,
-          stocked: false,
-          image: null,
-        };
+        // Made to order keeps no stock, or its invoice would find none to take.
+        const itemId = await createItem(name.trim(), value, '', tax, 'I', !toOrder);
+        d = done.current = { itemId, name: name.trim(), price: value, stocked: false };
+        setMade(d);
         draft.current = null;
-      } else if (d.price !== value) {
+      } else if (d.price !== value || d.name !== name.trim()) {
         await api(`/v1/inventory/items/${d.itemId}`, {
           method: 'PATCH',
-          body: { salePrice: value },
+          body: { salePrice: value, nameAr: name.trim(), nameEn: name.trim() },
         });
         d.price = value;
+        d.name = name.trim();
       }
       if (!toOrder && !d.stocked) {
         const booked = await bookOpening([{ itemId: d.itemId, qty, unitCost: cost }], draft);
         if (booked === 'pending') setWaiting(true);
         d.stocked = true;
+        setMade({ ...d });
       }
       await api(`${SHOP}/products`, { method: 'POST', body: { itemIds: [d.itemId] } });
       const { rows } = await api<{ rows: { id: string; itemId: string }[] }>(
@@ -85,19 +89,18 @@ export function QuickWebProduct({
       );
       const product = rows.find((r) => r.itemId === d.itemId);
       if (!product) throw new ApiError(404, 'PRODUCT_NOT_FOUND', {});
-      if (photo && d.image?.file !== photo) {
-        d.image = { file: photo, id: await uploadImage(`${SHOP}/images`, photo) };
-      }
       await api(`${SHOP}/products/${product.id}`, {
         method: 'PATCH',
         body: {
           isPublished: true,
           madeToOrder: toOrder,
-          ...(photo && d.image ? { imageIds: [d.image.id] } : {}),
+          ...(photo && picture.current ? { imageIds: [picture.current.id] } : {}),
         },
       });
       done.current = null;
+      picture.current = null;
       draft.current = null;
+      setMade(null);
       setName('');
       setPrice('');
       setQty('');
@@ -134,14 +137,19 @@ export function QuickWebProduct({
         value={price}
         onChange={(e) => setPrice(e.target.value)}
       />
-      <Check label={tr('بصنعه عند الطلب، من غير مخزون')} checked={toOrder} onChange={setToOrder} />
+      <Check
+        label={tr('بصنعه عند الطلب، من غير مخزون')}
+        checked={toOrder}
+        disabled={busy || made !== null}
+        onChange={setToOrder}
+      />
       {toOrder ? null : (
         <>
           <Field
             label={tr('الكمية')}
             inputMode="decimal"
             dir="ltr"
-            readOnly={busy}
+            readOnly={busy || made?.stocked}
             value={qty}
             onChange={(e) => setQty(latin(e.target.value))}
           />
@@ -149,7 +157,7 @@ export function QuickWebProduct({
             label={tr('تكلفة الوحدة')}
             inputMode="decimal"
             dir="ltr"
-            readOnly={busy}
+            readOnly={busy || made?.stocked}
             value={cost}
             onChange={(e) => setCost(latin(e.target.value))}
           />

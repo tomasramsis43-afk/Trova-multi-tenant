@@ -36,6 +36,8 @@ export interface OrderRow {
   paymentMethod: PaymentMethod;
   total: string;
   itemsCount: number;
+  /** Has a posted invoice. Missing on an older server. */
+  invoiced?: boolean;
   createdAt: string;
 }
 export interface OrderList {

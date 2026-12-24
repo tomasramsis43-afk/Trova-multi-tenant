@@ -53,6 +53,7 @@ export async function createItem(
   barcode: string,
   taxId: string,
   prefix = 'I',
+  isStocked = true,
 ): Promise<string> {
   for (let skip = 0; ; skip++) {
     const sku = await nextSku(skip, prefix);
@@ -66,6 +67,7 @@ export async function createItem(
           baseUnit: 'pcs',
           salePrice: price,
           saleTaxCodeId: taxId,
+          ...(isStocked ? {} : { isStocked }),
           ...(barcode ? { barcode } : {}),
         },
       });

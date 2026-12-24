@@ -178,8 +178,8 @@ export default function ShopOrderPage() {
               {tr('حصّل الفلوس')}
             </button>
           ) : null}
-          {paid ? <span className="t-badge is-ok">{tr('اتحصّل')}</span> : null}
-          {mayInvoice && !online ? (
+          {paid ? <span className="t-badge is-ok">{tr('لا مبلغ متبقٍ')}</span> : null}
+          {mayInvoice && !mayCollect ? (
             <button
               type="button"
               className="t-btn t-btn-secondary"

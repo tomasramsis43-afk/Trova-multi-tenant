@@ -45,7 +45,7 @@ export class ShopSettingsService {
   async read(tx: TenantTx, tenantId: string) {
     const s = await tx.shopSettings.findUnique({ where: { tenantId } });
     const currency = await currencyOf(tx, tenantId);
-    const item = await deliveryItem(tx, s?.deliveryItemId ?? null);
+    const item = await deliveryItem(tx, tenantId, s?.deliveryItemId ?? null);
     const methods = await tx.shopDeliveryMethod.findMany({
       orderBy: [{ position: 'asc' }, { name: 'asc' }],
     });
@@ -225,21 +225,7 @@ export class ShopSettingsService {
     const settings = await tx.shopSettings.findUnique({ where: { tenantId } });
     if (!settings) throw new ConflictException({ code: 'SHOP_SETTINGS_MISSING' });
     if (settings.deliveryItemId) return;
-    // A company that is not registered for VAT charges none on its delivery either.
-    const { vatNumber } = await tx.tenant.findUniqueOrThrow({
-      where: { id: tenantId },
-      select: { vatNumber: true },
-    });
-    const zeros = vatNumber
-      ? []
-      : await tx.taxCode.findMany({
-          where: { isActive: true, rate: 0 },
-          select: { id: true, category: true },
-          orderBy: { code: 'asc' },
-        });
-    // Out of scope before exempt or zero-rated, as the screens choose for products.
-    const zero = zeros.find((c) => c.category === 'O') ?? zeros[0];
-    const taxCode = zero ?? (await bestTaxCode(tx));
+    const taxCode = await bestTaxCode(tx, tenantId);
     if (!taxCode) throw new ConflictException({ code: 'TAX_CODE_NEEDED' });
     let sku = 'DELIVERY';
     for (let n = 2; await tx.item.count({ where: { sku } }); n++) sku = `DELIVERY-${n}`;
@@ -251,7 +237,8 @@ export class ShopSettingsService {
         nameEn: 'Delivery fee',
         baseUnit: 'قطعة',
         isStocked: false,
-        saleTaxCodeId: taxCode.id,
+        // Unregistered: no code of its own, so the fee follows the VAT number when it comes.
+        saleTaxCodeId: taxCode.rate.isZero() ? null : taxCode.id,
       },
       select: { id: true },
     });

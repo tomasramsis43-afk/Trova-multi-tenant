@@ -300,5 +300,6 @@ export const journey: Dictionary = {
   '{n} طلبات جديدة': '{n} new orders',
   '{n} طلبات جديدة بـ {amount}': '{n} new orders worth {amount}',
   'حصّل الفلوس': 'Collect the money',
-  اتحصّل: 'Collected',
+  'لا مبلغ متبقٍ': 'Nothing left to collect',
+  حصّله: 'Collect it',
 };

@@ -80,9 +80,10 @@ export function QuickShopOpen({ onClose }: { onClose: () => void }) {
   const [slug, setSlug] = useState(randomSlug);
   const [fee, setFee] = useState('');
   const [pickup, setPickup] = useState(false);
-  const [cod, setCod] = useState(true);
-  const [bank, setBank] = useState(false);
-  const [bankDetails, setBankDetails] = useState('');
+  /** Null until touched: what the shop already saved, or cash on delivery for a new one. */
+  const [codPick, setCod] = useState<boolean | null>(null);
+  const [bankPick, setBank] = useState<boolean | null>(null);
+  const [detailsPick, setBankDetails] = useState<string | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
   const { busy, error, run } = useAction();
 
@@ -100,6 +101,9 @@ export function QuickShopOpen({ onClose }: { onClose: () => void }) {
   const data = found.data;
   if (!data) return found.error ? <Messages error={found.error} /> : <Loading />;
 
+  const cod = codPick ?? data.shop.settings?.cod ?? true;
+  const bank = bankPick ?? data.shop.settings?.bankTransfer ?? false;
+  const bankDetails = detailsPick ?? data.shop.settings?.bankDetails ?? '';
   const needSlug = !data.site;
   const needMethod = !data.shop.methods.some((m) => m.isActive);
   const feeValue = fee.trim() ? parseAmount(fee) : '0';
@@ -125,7 +129,7 @@ export function QuickShopOpen({ onClose }: { onClose: () => void }) {
         warehouseId: settings?.warehouseId ?? shop.warehouses[0]?.id,
         cod,
         bankTransfer: bank,
-        bankDetails: bank ? bankDetails.trim() : null,
+        bankDetails: bankDetails.trim() || null,
         minOrder: settings?.minOrder ?? null,
         note: settings?.note ?? null,
         priceListId: settings?.priceListId ?? null,

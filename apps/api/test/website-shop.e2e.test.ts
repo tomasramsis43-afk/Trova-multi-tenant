@@ -465,6 +465,9 @@ describe('shop', () => {
     }).expect(201);
     const { methods } = (await get(o.s, '/v1/shop/settings').expect(200)).body;
     expect(Number(methods[0].feeWithTax)).toBe(20);
+    await send(o.s, 'patch', '/v1/company', { vatNumber: '300000000000003' }).expect(200);
+    const after = (await get(o.s, '/v1/shop/settings').expect(200)).body.methods;
+    expect(Number(after[0].feeWithTax)).toBe(23);
   });
 
   it('keeps one company out of another', async () => {

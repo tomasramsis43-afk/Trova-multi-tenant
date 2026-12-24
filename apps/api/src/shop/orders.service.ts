@@ -54,6 +54,7 @@ export class ShopOrdersService {
         paymentMethod: true,
         total: true,
         createdAt: true,
+        salesOrderId: true,
         _count: { select: { lines: { where: { isDelivery: false } } } },
       },
       orderBy: { number: 'desc' },
@@ -64,15 +65,37 @@ export class ShopOrdersService {
       ORDER_STATUSES.map((s) => [s, grouped.find((g) => g.status === s)?._count._all ?? 0]),
     ) as Record<Status, number>;
     const page = rows.slice(0, f.limit);
+    const invoiced = await this.invoiced(
+      tx,
+      page.flatMap((r) => r.salesOrderId ?? []),
+    );
     return {
-      rows: page.map(({ _count, total, ...r }) => ({
+      rows: page.map(({ _count, total, salesOrderId, ...r }) => ({
         ...r,
+        invoiced: salesOrderId !== null && invoiced.has(salesOrderId),
         total: total.toFixed(),
         itemsCount: _count.lines,
       })),
       counts,
       next: rows.length > f.limit ? String(page.at(-1)!.number) : null,
     };
+  }
+
+  /** Which of these sales orders have a posted invoice. */
+  private async invoiced(tx: TenantTx, salesOrderIds: string[]): Promise<Set<string>> {
+    const orders = await tx.salesOrder.findMany({
+      where: { id: { in: salesOrderIds }, invoiceId: { not: null } },
+      select: { id: true, invoiceId: true },
+    });
+    const posted = new Set(
+      (
+        await tx.salesInvoice.findMany({
+          where: { id: { in: orders.map((o) => o.invoiceId!) }, status: 'posted' },
+          select: { id: true },
+        })
+      ).map((i) => i.id),
+    );
+    return new Set(orders.filter((o) => posted.has(o.invoiceId!)).map((o) => o.id));
   }
 
   /** `canAccept`: only whoever picks the customer sees who the buyer might be. */

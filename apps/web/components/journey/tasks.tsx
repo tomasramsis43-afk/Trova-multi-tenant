@@ -222,10 +222,11 @@ async function shopTasks(access: Access): Promise<Task[]> {
       (r) => r.rows,
       () => [] as ShopOrder[],
     );
-  const [fresh, accepted, shipped, products] = await Promise.all([
+  const [fresh, accepted, shipped, delivered, products] = await Promise.all([
     of('new'),
     of('accepted'),
     of('shipped'),
+    of('delivered'),
     api<{ rows: Product[] }>(`${SHOP}/products?published=true&limit=200`).then(
       (r) => r.rows,
       () => [] as Product[],
@@ -254,6 +255,12 @@ async function shopTasks(access: Access): Promise<Task[]> {
     ...line(fresh, tr('جهّزه'), value),
     ...line(accepted, tr('ابعته'), value),
     ...line(shipped, tr('سلّمه وحصّل'), value),
+    // Handed over with no invoice: the money shows nowhere else.
+    ...line(
+      delivered.filter((o) => o.invoiced === false),
+      tr('حصّله'),
+      value,
+    ),
     ...(out.length
       ? [
           {
