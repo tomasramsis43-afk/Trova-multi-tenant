@@ -317,6 +317,25 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
 
 const INDUSTRIES = new Map(INDUSTRY_GROUPS.flatMap((g) => g.items).map((i) => [i.key, i]));
 
+// Apps that belong to particular lines of business. The rest are shared by every company.
+const SPECIALTY = new Set([
+  'pos',
+  'restaurant',
+  'shop',
+  'manufacturing',
+  'maintenance',
+  'projects',
+]);
+
+/**
+ * The apps a company is offered: the shared ones, its line of business's own, and whatever it
+ * already has on (so that it can still be switched off).
+ */
+export function offeredTo(i: Industry | null, on: Iterable<string> = []): Set<string> {
+  const shared = APPS.filter((a) => !SPECIALTY.has(a.key)).map((a) => a.key);
+  return withNeeds([...shared, ...(i ? presetOf(i) : []), ...on]);
+}
+
 /** The company's `sector` is one of our keys, or free text typed before there was a list. */
 export const industryOf = (sector: string | null | undefined): Industry | null =>
   (sector && INDUSTRIES.get(sector)) || null;

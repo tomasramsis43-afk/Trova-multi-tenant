@@ -130,15 +130,14 @@ describe('choosing apps in settings', () => {
     expect(box('الموافقات اعتماد المستندات بمستويات وتفويض أساسي').disabled).toBe(true);
   });
 
-  it('picking a business only adds apps; dropping the rest is a separate choice', async () => {
+  it('picking a business keeps to its apps, naming what stops before saving', async () => {
     company(['accounting', 'fixed_assets', 'approvals'], 'أدوية');
     mount();
     fireEvent.click(await screen.findByRole('radio', { name: 'صيدلية' }));
-    expect(box('الأصول الثابتة سجل الأصول والإهلاك').checked).toBe(true);
+    expect(box('الأصول الثابتة سجل الأصول والإهلاك').checked).toBe(false);
     expect(box('نقاط البيع كاشير يعمل بدون إنترنت').checked).toBe(true);
     expect(calls.some((c) => c.method !== 'GET')).toBe(false);
 
-    fireEvent.click(screen.getByRole('button', { name: 'الاكتفاء بأقسام هذا النشاط' }));
     expect(screen.getByText(/سيُوقف: الأصول الثابتة/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
     await waitFor(() => expect(sent('PUT')).toHaveLength(1));
@@ -160,14 +159,12 @@ describe('choosing apps in settings', () => {
     expect(await screen.findByText('حُفظت التغييرات.')).toBeTruthy();
   });
 
-  it('naming the business of a company with every app leaves its modules alone', async () => {
-    company(ALL);
+  it("lists no other business's apps once a business is picked and saved", async () => {
+    company(['accounting', 'approvals'], 'law');
     mount();
-    fireEvent.click(await screen.findByRole('radio', { name: 'محاماة' }));
-    fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
-    await waitFor(() => expect(sent('PATCH')).toHaveLength(1));
-    await screen.findByText('حُفظت التغييرات.');
-    expect(sent('PUT')).toHaveLength(0);
+    await screen.findByRole('checkbox', { name: /^المشاريع/ });
+    expect(screen.queryByRole('checkbox', { name: /^المطاعم/ })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /^نقاط البيع/ })).toBeNull();
   });
 
   it('is read-only once the plan decides', async () => {
@@ -209,11 +206,19 @@ describe('creating a company', () => {
     ]);
   });
 
-  it('keeps every app on when no business is chosen', async () => {
+  it('asks for the business before creating', async () => {
     await toApps();
     fireEvent.click(screen.getByRole('button', { name: 'إنشاء الشركة' }));
-    await waitFor(() => expect(sent('POST')).toHaveLength(1));
-    expect(modulesOf(sent('POST')[0]!.body)).toEqual([...ALL].sort());
-    expect(sent('POST')[0]!.body).not.toHaveProperty('sector');
+    expect(await screen.findByText('اختر نشاط شركتك أولًا.')).toBeTruthy();
+    expect(sent('POST')).toHaveLength(0);
+  });
+
+  it("offers no other business's apps", async () => {
+    await toApps();
+    fireEvent.click(screen.getByRole('radio', { name: 'مقاولات' }));
+    expect(screen.getByRole('checkbox', { name: /^المشاريع/ })).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: /^المطاعم/ })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /^نقاط البيع/ })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /^التصنيع/ })).toBeNull();
   });
 });

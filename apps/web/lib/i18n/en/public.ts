@@ -86,8 +86,7 @@ export const publicPages: Dictionary = {
     'We pick the apps that suit you, and you can change them any time during the trial.',
   'فعّلنا الأقسام المناسبة لنشاطك. عدّلها كما تحب.':
     'We switched on the apps that suit your business. Change them as you like.',
-  'كل الأقسام الجاهزة مفعّلة. اختر نشاطك لنكتفي بما يناسبه.':
-    'All ready apps are on. Choose your business activity to keep only what suits it.',
+  'اختر نشاط شركتك أولًا.': "Choose your company's line of business first.",
   'ويناسب نشاطك وسيتاح لاحقًا: {apps}.': 'Also suited to your business and coming later: {apps}.',
   'إنشاء الشركة': 'Create the company',
   رجوع: 'Back',

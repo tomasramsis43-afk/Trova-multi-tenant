@@ -12,8 +12,11 @@ export function AppPicker({
   picked,
   onChange,
   disabled = false,
+  offered,
 }: {
   picked: ReadonlySet<string>;
+  /** Only these are listed. Missing: all of them. */
+  offered?: ReadonlySet<string>;
   onChange: (next: Set<string>) => void;
   disabled?: boolean;
 }) {
@@ -37,40 +40,45 @@ export function AppPicker({
 
   return (
     <div className="t-appgroups">
-      {APP_GROUPS.map((g) => (
-        <section key={g.id} aria-labelledby={`${base}-${g.id}`}>
-          <h3 id={`${base}-${g.id}`}>{tr(g.title)}</h3>
-          <div className="t-apps">
-            {g.apps.map((a) => {
-              const on = !a.soon && isOn(a, picked);
-              return (
-                <label key={a.key} className="t-apptile" data-on={on} data-soon={Boolean(a.soon)}>
-                  <span className="t-ico-tile">
-                    <Icon name={a.icon} size={18} />
-                  </span>
-                  <span className="t-apptile-t">
-                    <b>{tr(a.name)}</b>
-                    <small>{tr(a.hint)}</small>
-                  </span>
-                  {a.soon ? (
-                    <span className="t-apptile-tag">{tr('قريبًا')}</span>
-                  ) : a.always ? (
-                    <span className="t-apptile-tag">{tr('أساسي')}</span>
-                  ) : null}
-                  {a.soon ? null : (
-                    <input
-                      type="checkbox"
-                      checked={on}
-                      disabled={disabled || a.always}
-                      onChange={() => toggle(a)}
-                    />
-                  )}
-                </label>
-              );
-            })}
-          </div>
-        </section>
-      ))}
+      {APP_GROUPS.map((g) => ({
+        ...g,
+        apps: g.apps.filter((a) => !offered || offered.has(a.key)),
+      }))
+        .filter((g) => g.apps.length > 0)
+        .map((g) => (
+          <section key={g.id} aria-labelledby={`${base}-${g.id}`}>
+            <h3 id={`${base}-${g.id}`}>{tr(g.title)}</h3>
+            <div className="t-apps">
+              {g.apps.map((a) => {
+                const on = !a.soon && isOn(a, picked);
+                return (
+                  <label key={a.key} className="t-apptile" data-on={on} data-soon={Boolean(a.soon)}>
+                    <span className="t-ico-tile">
+                      <Icon name={a.icon} size={18} />
+                    </span>
+                    <span className="t-apptile-t">
+                      <b>{tr(a.name)}</b>
+                      <small>{tr(a.hint)}</small>
+                    </span>
+                    {a.soon ? (
+                      <span className="t-apptile-tag">{tr('قريبًا')}</span>
+                    ) : a.always ? (
+                      <span className="t-apptile-tag">{tr('أساسي')}</span>
+                    ) : null}
+                    {a.soon ? null : (
+                      <input
+                        type="checkbox"
+                        checked={on}
+                        disabled={disabled || a.always}
+                        onChange={() => toggle(a)}
+                      />
+                    )}
+                  </label>
+                );
+              })}
+            </div>
+          </section>
+        ))}
       <p className="t-appnote" role="status">
         {note}
       </p>
