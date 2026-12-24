@@ -14,6 +14,7 @@ import { can } from '../../../../../lib/nav';
 import { useSession } from '../../../../../lib/session';
 import type { Account, CostCenter, JournalEntry } from '../../../../../lib/types';
 import { tr, nameOf } from '../../../../../lib/i18n';
+import { autoText } from '../../../../../lib/auto-text';
 
 export default function JournalEntryPage() {
   const { id } = useParams<{ id: string }>();
@@ -174,7 +175,7 @@ export default function JournalEntryPage() {
       {error ? <Alert tone="bad" title={error} /> : null}
       {notice ? <Alert tone="info" title={notice} /> : null}
       <section className="t-panel">
-        {entry.memo ? <div className="t-panel-h">{entry.memo}</div> : null}
+        {entry.memo ? <div className="t-panel-h">{autoText(entry.memo)}</div> : null}
         <div className="t-tablewrap">
           <table className="t-table">
             <thead>
@@ -205,7 +206,7 @@ export default function JournalEntryPage() {
                     </td>
                     {charged ? <td>{l.costCenterId ? centerName(l.costCenterId) : ''}</td> : null}
                     <td>
-                      {l.description ?? ''}
+                      {autoText(l.description)}
                       {foreign ? (
                         <span className="t-sub t-num">
                           {formatAmount(isPositive(l.debit) ? l.debit : l.credit)} {l.currency} ×{' '}

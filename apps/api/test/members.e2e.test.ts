@@ -364,6 +364,21 @@ describe('permissions', () => {
 });
 
 describe('isolation between companies', () => {
+  it("lists and counts only this company's members for someone who owns several", async () => {
+    const o = await owner('two-cos@example.com', 'First Co');
+    await send(o.s, 'post', '/v1/companies', {
+      legalName: 'Second Co',
+      countryCode: 'SA',
+    }).expect(201);
+
+    const members = (await get(o.s, '/v1/members').expect(200)).body as { email: string }[];
+    expect(members.map((m) => m.email)).toEqual(['two-cos@example.com']);
+    const sub = await get(o.s, '/v1/subscription').expect(200);
+    expect(sub.body.activeUsers).toBe(1);
+    // Both companies are still offered in the switcher.
+    expect((await get(o.s, '/v1/me').expect(200)).body.companies).toHaveLength(2);
+  });
+
   it("one company cannot see or change another company's members, roles or invitations", async () => {
     const a = await owner('iso-a@example.com', 'Iso A');
     const b = await owner('iso-b@example.com', 'Iso B');

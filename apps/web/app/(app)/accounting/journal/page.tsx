@@ -12,6 +12,7 @@ import { useSession } from '../../../../lib/session';
 import type { JournalRow } from '../../../../lib/types';
 import { MoreRows, useMore } from '../../../../components/paged';
 import { tr } from '../../../../lib/i18n';
+import { autoText } from '../../../../lib/auto-text';
 
 type Filter = '' | JournalRow['status'];
 
@@ -143,7 +144,7 @@ export default function JournalPage() {
                       <Link href={`/accounting/journal/${r.id}`}>{r.number ?? tr('مسودة')}</Link>
                     </td>
                     <td className="t-num">{formatDate(r.date)}</td>
-                    <td>{r.memo ?? ''}</td>
+                    <td>{autoText(r.memo)}</td>
                     <td>
                       {r.sourceType ? tr(SOURCE_TYPE[r.sourceType] ?? r.sourceType) : tr('يدوي')}
                     </td>

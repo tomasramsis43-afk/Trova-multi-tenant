@@ -23,6 +23,7 @@ import type {
   VatSide,
 } from '../../../../lib/types';
 import { tr, nameOf } from '../../../../lib/i18n';
+import { autoText } from '../../../../lib/auto-text';
 
 type Tab =
   | 'trial'
@@ -519,7 +520,7 @@ function LedgerView({ data }: { data: Ledger }) {
             <tr key={`${l.entryId}-${i}`}>
               <td className="t-num">{formatDate(l.date)}</td>
               <td className="t-num">{l.number}</td>
-              <td>{l.description ?? l.memo ?? ''}</td>
+              <td>{autoText(l.description ?? l.memo)}</td>
               <td className="n t-num">{formatAmount(l.debit)}</td>
               <td className="n t-num">{formatAmount(l.credit)}</td>
               <td className="n t-num">{formatAmount(l.balance)}</td>
@@ -720,7 +721,7 @@ function StatementView({ data }: { data: Statement }) {
               <tr key={`${l.number}-${i}`}>
                 <td className="t-num">{formatDate(l.date)}</td>
                 <td className="t-num">{l.number}</td>
-                <td>{l.description ?? ''}</td>
+                <td>{autoText(l.description)}</td>
                 <td className="n t-num">{amount(l.charge)}</td>
                 <td className="n t-num">{amount(l.payment)}</td>
                 <td className="n t-num">{amount(l.balance)}</td>

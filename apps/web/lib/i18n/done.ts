@@ -3,6 +3,7 @@
  * them to that. This list only grows.
  */
 export const DONE: readonly string[] = [
+  'lib/auto-text.ts',
   'components/projects/billing.tsx',
   'components/restaurant/service-charge.tsx',
   'app/(app)/restaurant/reservations/page.tsx',

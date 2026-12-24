@@ -12,6 +12,7 @@ import { formatAmount, formatDate } from '../../../../lib/format';
 import { nameOf, tr } from '../../../../lib/i18n';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { autoText } from '../../../../lib/auto-text';
 
 interface BankAccount {
   id: string;
@@ -158,7 +159,7 @@ export default function BankReconciliationPage() {
           tr('في الدفاتر وليس مطابَقًا'),
           l.date,
           l.number,
-          l.text,
+          autoText(l.text),
           l.amount,
         ]),
         ...data.ignored.map((l) => [
@@ -213,7 +214,7 @@ export default function BankReconciliationPage() {
             {rows.map((m) => (
               <tr key={m.id}>
                 <td className="t-num">{formatDate(m.date)}</td>
-                <td>{m.description}</td>
+                <td>{autoText(m.description)}</td>
                 <td className="t-num">{money(m.amount)}</td>
                 <td>
                   {m.journalLines.map((l) => (
@@ -521,7 +522,7 @@ export default function BankReconciliationPage() {
                         ) : null}
                         <td className="t-num">{formatDate(l.date)}</td>
                         <td>{entryLink(l)}</td>
-                        <td>{l.text}</td>
+                        <td>{autoText(l.text)}</td>
                         <td className="t-num">{money(l.amount)}</td>
                       </tr>
                     ))}
