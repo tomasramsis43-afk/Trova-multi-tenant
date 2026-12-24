@@ -133,10 +133,12 @@ export async function aging(tx: TenantTx, party: Party, asOf: Date, currency: st
             AND (
               x.reversal_of_id = e.id OR x.id = e.reversal_of_id
               OR (x.source_id = e.source_id
-                  AND e.source_type IN ('sales.receipt', 'purchases.payment')
+                  AND e.source_type IN
+                    ('sales.receipt', 'purchases.payment', 'sales.refund', 'purchases.refund')
                   AND x.source_type = e.source_type || '_reversal')
               OR (x.source_id = e.source_id
-                  AND e.source_type IN ('sales.receipt_reversal', 'purchases.payment_reversal')
+                  AND e.source_type IN ('sales.receipt_reversal', 'purchases.payment_reversal',
+                    'sales.refund_reversal', 'purchases.refund_reversal')
                   AND x.source_type || '_reversal' = e.source_type)
             ))
      GROUP BY l.party_id, e.date

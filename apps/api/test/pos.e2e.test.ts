@@ -588,6 +588,58 @@ describe('point of sale', () => {
     expect((await get(t.s, '/v1/pos/refused-sales').expect(200)).body).toHaveLength(1);
   });
 
+  it('flags returns beyond the cashier limit, without refusing them, until a manager looks', async () => {
+    const t = await till();
+    await send(t.s, 'put', '/v1/pos/settings', { returnLimit: '30' }).expect(200);
+    const sold = t.sale('3', '69');
+    const res = await t.sync([sold, t.giveBack(sold, '1', '23'), t.giveBack(sold, '1', '23')]);
+    expect(res.body.results).toMatchObject([
+      { status: 'posted' },
+      { status: 'posted' },
+      { status: 'posted' },
+    ]);
+    const flagged = () => get(t.s, '/v1/pos/sales?flagged=1&kind=return').expect(200);
+    const rows = (await flagged()).body;
+    expect(rows).toMatchObject([{ seq: 3, flags: ['RETURN_OVER_LIMIT'] }]);
+    await send(t.s, 'post', `/v1/pos/sales/${rows[0].id}/approve`).expect(200);
+    expect((await flagged()).body).toEqual([]);
+  });
+
+  it('lets a manager close the drawer of a revoked device, and keeps the last count', async () => {
+    const t = await till();
+    const path = `/v1/pos/shifts/${t.shiftId}/close-revoked`;
+    const early = await send(t.s, 'post', path, { cash: '90' });
+    expect(early.body.code).toBe('DEVICE_ACTIVE');
+    await send(t.s, 'post', `/v1/pos/shifts/${t.shiftId}/close`, { cash: '90' }).expect(200);
+    const next = (
+      await send(t.s, 'post', `/v1/pos/devices/${t.device}/shifts`, { cash: '100' }).expect(201)
+    ).body.id;
+    await send(t.s, 'post', `/v1/pos/devices/${t.device}/revoke`).expect(200);
+    const open = (await get(t.s, '/v1/pos/shifts/open').expect(200)).body.shifts;
+    expect(open).toMatchObject([{ id: next, revoked: true, previousCounted: '90' }]);
+    await send(t.s, 'post', `/v1/pos/shifts/${next}/close-revoked`, { cash: '100' }).expect(200);
+    expect((await get(t.s, '/v1/pos/shifts/open').expect(200)).body.shifts).toEqual([]);
+  });
+
+  it('names the items and the cashier of a refused sale, and the category in the catalog', async () => {
+    const t = await till();
+    t.sale('1', '23');
+    await t.sync([t.sale('2', '46')]);
+    const [row] = (await get(t.s, '/v1/pos/refused-sales').expect(200)).body;
+    expect(row.items).toEqual([{ name: 'A', qty: '2' }]);
+    expect(row.cashier).toContain('@pos.example.com');
+    const category = (
+      await send(t.s, 'post', '/v1/inventory/item-categories', { nameAr: 'مشروبات' }).expect(201)
+    ).body.id;
+    await send(t.s, 'patch', `/v1/inventory/items/${t.itemA}`, {
+      salePrice: '20',
+      saleTaxCodeId: t.tax,
+      categoryId: category,
+    }).expect(200);
+    const catalog = (await get(t.s, '/v1/pos/catalog').expect(200)).body;
+    expect(catalog[0].category).toEqual({ id: category, nameAr: 'مشروبات', nameEn: null });
+  });
+
   it('flags changed prices and discounts above 10%, but still posts the sale', async () => {
     const t = await till();
     await send(t.s, 'patch', `/v1/inventory/items/${t.itemA}`, {

@@ -210,6 +210,9 @@ export default function InvoicePage() {
               </Link>
             </p>
           ) : null}
+          {invoice.salesperson ? (
+            <p className="t-muted">{tr('المندوب: {name}', { name: invoice.salesperson.name })}</p>
+          ) : null}
           <ProjectLink project={invoice.project} />
         </header>
         {note ? <Alert tone="info" title={note} /> : null}

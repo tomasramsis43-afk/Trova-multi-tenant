@@ -16,6 +16,13 @@ import {
 } from '../accounting/fx.js';
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { reversalLines } from '../accounting/reversal-lines.js';
+import {
+  chequeAccount,
+  keepCheque,
+  refuseCleared,
+  type ChequeInput,
+} from '../accounting/cheques.js';
+import { refundedFrom } from '../accounting/refunds.js';
 import { branchWhere, inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { writeAudit } from '../common/audit.js';
 import type { StockCtx } from '../inventory/stock.service.js';
@@ -36,6 +43,8 @@ export interface ReceiptInput {
   fxAmount?: string;
   reference?: string;
   memo?: string;
+  /** Set: money by a post-dated cheque, which goes to the cheques account, not to `accountId`. */
+  cheque?: ChequeInput;
   /** `amount` on a base receipt, `fxAmount` on a foreign one. */
   allocations: { invoiceId: string; amount?: string; fxAmount?: string }[];
 }
@@ -94,12 +103,14 @@ export async function receivingAccounts(tx: TenantTx, scope: BranchScope, id?: s
                   AND d.branch_id <> ALL (${[...scope.ids]}::uuid[])))`);
     reach = rows.map((r) => r.id);
   }
+  const cheques = await tx.chequeSettings.findFirst();
+  const held = [cheques?.collectionAccountId, cheques?.payableAccountId].flatMap((a) => a ?? []);
   return tx.account.findMany({
     where: {
       type: 'asset',
       isPostable: true,
       controlKind: null,
-      AND: [reach ? { id: { in: reach } } : {}, id ? { id } : {}],
+      AND: [reach ? { id: { in: reach } } : {}, id ? { id } : {}, { id: { notIn: held } }],
     },
     select: {
       id: true,
@@ -171,7 +182,9 @@ export class ReceiptService {
     if (new Set(input.allocations.map((a) => a.invoiceId)).size !== input.allocations.length) {
       throw new BadRequestException({ code: 'DUPLICATE_INVOICE' });
     }
-    const { currency } = input;
+    const { currency, cheque } = input;
+    if (cheque && currency) throw new BadRequestException({ code: 'FX_CHEQUE_UNSUPPORTED' });
+    if (cheque) input = { ...input, accountId: await chequeAccount(tx, ctx.tenantId, 'in') };
     if (currency) {
       await this.checkForeign(tx, ctx.tenantId, tenant.baseCurrency, input);
       input.allocations.forEach((a) => exact(a.fxAmount, currency));
@@ -204,11 +217,13 @@ export class ReceiptService {
     if (!branch?.isActive || !inBranchScope(scope, input.branchId)) {
       throw new BadRequestException({ code: 'BRANCH_NOT_FOUND' });
     }
-    const [account] = await receivingAccounts(tx, scope, input.accountId);
-    if (!account?.isActive) throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
-    // Money in another currency is not booked yet: refused here, not as an unbalanced entry.
-    if (account.currency && account.currency !== tenant.baseCurrency) {
-      throw new BadRequestException({ code: 'ACCOUNT_CURRENCY_UNSUPPORTED' });
+    if (!cheque) {
+      const [account] = await receivingAccounts(tx, scope, input.accountId);
+      if (!account?.isActive) throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
+      // Money in another currency is not booked yet: refused here, not as an unbalanced entry.
+      if (account.currency && account.currency !== tenant.baseCurrency) {
+        throw new BadRequestException({ code: 'ACCOUNT_CURRENCY_UNSUPPORTED' });
+      }
     }
 
     // Same lock a credit note takes. Sorted, so two receipts cannot deadlock.
@@ -327,6 +342,7 @@ export class ReceiptService {
       },
       select: { id: true },
     });
+    if (cheque) await keepCheque(tx, ctx.tenantId, { receiptId: id }, cheque);
     await tx.salesReceiptAllocation.createMany({
       data: settled.map(({ fxRate: _rate, ...a }) => ({
         ...a,
@@ -460,7 +476,7 @@ export class ReceiptService {
     // A foreign receipt is fully set against its invoices: its cash is not their base value.
     if (r.currency) throw new ConflictException({ code: 'FX_ALLOCATE_UNSUPPORTED' });
     const used = add('0', ...r.allocations.map((a) => a.amount.toFixed()));
-    const left = sub(r.amount.toFixed(), used);
+    const left = sub(sub(r.amount.toFixed(), used), await refundedFrom(tx, { receiptId: id }));
     const asked = add('0', ...allocations.map((a) => a.amount));
     if (compare(asked, left) > 0) {
       throw new ConflictException({ code: 'ALLOCATED_MORE_THAN_RECEIVED', unallocated: left });
@@ -521,6 +537,7 @@ export class ReceiptService {
       });
       if (beyond) throw new ForbiddenException({ code: 'RECEIPT_HAS_OTHER_BRANCH' });
     }
+    await refuseCleared(tx, { receiptId: id });
     if (input.date < r.date) throw new BadRequestException({ code: 'REVERSAL_BEFORE_RECEIPT' });
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: input.date,

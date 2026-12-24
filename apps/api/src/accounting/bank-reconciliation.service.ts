@@ -76,6 +76,8 @@ const REVERSALS = Prisma.sql`
     JOIN sales_receipts r ON r.id = x.receipt_id
   UNION ALL SELECT p.journal_entry_id, x.journal_entry_id FROM supplier_payment_reversals x
     JOIN supplier_payments p ON p.id = x.payment_id
+  UNION ALL SELECT journal_entry_id, reversal_entry_id FROM party_refunds
+   WHERE reversal_entry_id IS NOT NULL
   UNION ALL SELECT journal_entry_id, reversal_entry_id FROM payroll_payments
    WHERE reversal_entry_id IS NOT NULL
   UNION ALL SELECT journal_entry_id, reversal_entry_id FROM employee_loans

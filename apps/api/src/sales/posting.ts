@@ -57,6 +57,7 @@ export async function nextSalesNumber(
     | 'DBN'
     | 'CRN'
     | 'RCV'
+    | 'RFD'
     | 'QUO'
     | 'SO'
     | 'PO'

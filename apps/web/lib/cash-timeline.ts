@@ -18,7 +18,9 @@ export type CashKind =
   | 'sales_due'
   | 'purchase_due'
   | 'payroll_due'
-  | 'recurring_due';
+  | 'recurring_due'
+  | 'cheque_in'
+  | 'cheque_out';
 
 export interface CashEvent {
   key: string;
@@ -297,6 +299,12 @@ export function eventTitle(e: CashEvent): string {
     case 'purchase_due':
       if (many) return tr('سداد فواتير موردين ({n})', { n: e.count });
       return e.party ? tr('سداد المورد {party}', { party: e.party }) : tr('سداد فاتورة مورد');
+    case 'cheque_in':
+      if (many) return tr('شيكات عملاء للتحصيل ({n})', { n: e.count });
+      return e.party ? tr('شيك من {party}', { party: e.party }) : tr('شيك عميل');
+    case 'cheque_out':
+      if (many) return tr('شيكات للموردين تُصرف ({n})', { n: e.count });
+      return e.party ? tr('شيك لصالح {party}', { party: e.party }) : tr('شيك مورد');
     default:
       if (many) return tr('قيود أخرى ({n})', { n: e.count });
       return e.memo ?? tr('قيد محاسبي');
@@ -332,27 +340,29 @@ const ENTRY_SCREEN = { screen: 'journal', list: '/accounting/journal' };
 export function eventAction(e: CashEvent, access: Access): { href: string; label: string } | null {
   const id = e.count === 1 && e.sourceId ? encodeURIComponent(e.sourceId) : null;
   const to =
-    e.kind === 'recurring_due'
-      ? { screen: 'recurring', href: null, list: '/accounting/recurring' }
-      : e.kind === 'sales_due'
-        ? {
-            screen: 'sales-invoices',
-            href: id && `/sales/invoices/${id}`,
-            list: '/sales/invoices',
-          }
-        : e.kind === 'purchase_due'
+    e.kind === 'cheque_in' || e.kind === 'cheque_out'
+      ? { screen: 'cheques', href: null, list: '/accounting/cheques' }
+      : e.kind === 'recurring_due'
+        ? { screen: 'recurring', href: null, list: '/accounting/recurring' }
+        : e.kind === 'sales_due'
           ? {
-              screen: 'purchase-invoices',
-              href: id && `/purchases/invoices?id=${id}`,
-              list: '/purchases/invoices',
+              screen: 'sales-invoices',
+              href: id && `/sales/invoices/${id}`,
+              list: '/sales/invoices',
             }
-          : e.kind === 'payroll_due'
+          : e.kind === 'purchase_due'
             ? {
-                screen: 'payroll',
-                href: id && !e.estimated ? `/payroll/runs/${id}` : null,
-                list: '/payroll',
+                screen: 'purchase-invoices',
+                href: id && `/purchases/invoices?id=${id}`,
+                list: '/purchases/invoices',
               }
-            : { ...ENTRY_SCREEN, href: id && `/accounting/journal/${id}` };
+            : e.kind === 'payroll_due'
+              ? {
+                  screen: 'payroll',
+                  href: id && !e.estimated ? `/payroll/runs/${id}` : null,
+                  list: '/payroll',
+                }
+              : { ...ENTRY_SCREEN, href: id && `/accounting/journal/${id}` };
   const screen = SCREENS.find((s) => s.id === to.screen);
   if (!screen || !canSee(screen, access)) return null;
   if (!to.href) return { href: to.list, label: tr('افتح {screen}', { screen: tr(screen.title) }) };

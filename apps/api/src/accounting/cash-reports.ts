@@ -2,14 +2,17 @@ import { Prisma, type TenantTx } from '@trova/db';
 import { add, roundToCurrency, sub } from '@trova/money';
 
 /** The accounts that hold money: cash and bank, and whatever documents were paid from or into. */
-export const MONEY_ACCOUNT = Prisma.sql`(a.code LIKE '1101%' OR a.code LIKE '1102%' OR a.id IN (
+export const MONEY_ACCOUNT = Prisma.sql`((a.code LIKE '1101%' OR a.code LIKE '1102%' OR a.id IN (
   SELECT account_id FROM sales_receipts
+  UNION SELECT account_id FROM party_refunds
   UNION SELECT account_id FROM supplier_payments
   UNION SELECT cash_account_id FROM pos_devices
   UNION SELECT account_id FROM pos_payment_methods
   UNION SELECT account_id FROM payroll_payments
   UNION SELECT account_id FROM employee_loan_repayments
-  UNION SELECT proceeds_account_id FROM asset_disposals WHERE proceeds_account_id IS NOT NULL))`;
+  UNION SELECT proceeds_account_id FROM asset_disposals WHERE proceeds_account_id IS NOT NULL))
+  AND NOT EXISTS (SELECT 1 FROM cheque_settings q
+                   WHERE a.id IN (q.collection_account_id, q.payable_account_id)))`;
 
 /**
  * The opening balances entry, or its reversal: money the company started with, not money that

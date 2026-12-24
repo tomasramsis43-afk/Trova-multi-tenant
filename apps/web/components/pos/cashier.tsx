@@ -488,9 +488,17 @@ export function Cashier({
     void store.setMeta('print', next);
   }
 
+  const [category, setCategory] = useState<string | null>(null);
   const closeDialog = useCallback(() => setOpen(null), []);
   const money = (v: string) => formatAmount(v);
-  const list = filterCatalog(catalog, query);
+  // Categories arrive with the catalogue; a saved or older one has none, and no chips show.
+  const categories = [
+    ...new Map(catalog.flatMap((i) => (i.category ? [[i.category.id, i.category]] : []))).values(),
+  ];
+  const chosenCategory = categories.some((c) => c.id === category) ? category : null;
+  const list = filterCatalog(catalog, query).filter(
+    (i) => !chosenCategory || i.category?.id === chosenCategory,
+  );
   const [sold, returned] = [
     shiftSales.filter((s) => s.kind !== 'return'),
     shiftSales.filter((s) => s.kind === 'return'),
@@ -637,6 +645,23 @@ export function Cashier({
               }}
             />
           </div>
+          {categories.length ? (
+            <div className="t-row" style={{ flexWrap: 'wrap' }}>
+              {[null, ...categories].map((c) => (
+                <button
+                  type="button"
+                  key={c?.id ?? 'all'}
+                  className={`t-btn t-btn-sm ${
+                    chosenCategory === (c?.id ?? null) ? 't-btn-secondary' : 't-btn-ghost'
+                  }`}
+                  aria-pressed={chosenCategory === (c?.id ?? null)}
+                  onClick={() => setCategory(c?.id ?? null)}
+                >
+                  {c ? c.nameAr : tr('الكل')}
+                </button>
+              ))}
+            </div>
+          ) : null}
           {list.length ? (
             <div className="pos-items">
               {list.map((i) => (

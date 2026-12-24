@@ -2,7 +2,7 @@ import { Prisma, type TenantTx } from '@trova/db';
 import { add, roundToCurrency, sub } from '@trova/money';
 import { MONEY_ACCOUNT } from './cash-reports.js';
 
-export type TradeGroup = 'item' | 'party';
+export type TradeGroup = 'item' | 'party' | 'category' | 'branch' | 'salesperson';
 
 interface Raw {
   id: string;
@@ -37,7 +37,7 @@ export async function tradeReport(
       id: row.id,
       code: row.code,
       name: row.name,
-      qty: by === 'item' ? row.qty : null,
+      qty: by === 'item' || by === 'category' ? row.qty : null,
       net: r(row.net),
       cost: side === 'sales' ? r(row.cost) : null,
       profit: side === 'sales' ? sub(r(row.net), r(row.cost)) : null,
@@ -53,33 +53,86 @@ export async function tradeReport(
   };
 }
 
+/**
+ * For each grouping: the key of an invoice line (`d`, `l`), of a credit note line (`n`, `l`
+ * the invoice line), of a stock move of either document, and of a late cost correction, which
+ * belongs to an item only; then where its code and name come from, and what "none" is called.
+ */
+const SALES_GROUPS = {
+  item: {
+    line: Prisma.sql`l.item_id`,
+    back: Prisma.sql`l.item_id`,
+    move: Prisma.sql`m.item_id`,
+    late: Prisma.sql`m.item_id`,
+    master: Prisma.sql`items`,
+    code: Prisma.sql`t.sku`,
+    name: Prisma.sql`t.name_ar`,
+    none: 'فروق تكلفة غير موزعة',
+  },
+  party: {
+    line: Prisma.sql`d.customer_id`,
+    back: Prisma.sql`n.customer_id`,
+    move: Prisma.sql`coalesce(d.customer_id, n.customer_id)`,
+    late: Prisma.sql`NULL::uuid`,
+    master: Prisma.sql`customers`,
+    code: Prisma.sql`t.code`,
+    name: Prisma.sql`t.name_ar`,
+    none: 'فروق تكلفة غير موزعة',
+  },
+  category: {
+    line: Prisma.sql`(SELECT i.category_id FROM items i WHERE i.id = l.item_id)`,
+    back: Prisma.sql`(SELECT i.category_id FROM items i WHERE i.id = l.item_id)`,
+    move: Prisma.sql`(SELECT i.category_id FROM items i WHERE i.id = m.item_id)`,
+    late: Prisma.sql`(SELECT i.category_id FROM items i WHERE i.id = m.item_id)`,
+    master: Prisma.sql`item_categories`,
+    code: Prisma.sql`NULL::text`,
+    name: Prisma.sql`t.name_ar`,
+    none: 'بدون تصنيف',
+  },
+  branch: {
+    line: Prisma.sql`d.branch_id`,
+    back: Prisma.sql`n.branch_id`,
+    move: Prisma.sql`coalesce(d.branch_id, n.branch_id)`,
+    late: Prisma.sql`NULL::uuid`,
+    master: Prisma.sql`branches`,
+    code: Prisma.sql`t.code`,
+    name: Prisma.sql`t.name_ar`,
+    none: 'فروق تكلفة غير موزعة',
+  },
+  // A return counts against whoever sold.
+  salesperson: {
+    line: Prisma.sql`d.salesperson_id`,
+    back: Prisma.sql`(SELECT o.salesperson_id FROM sales_invoices o WHERE o.id = n.invoice_id)`,
+    move: Prisma.sql`coalesce(d.salesperson_id,
+      (SELECT o.salesperson_id FROM sales_invoices o WHERE o.id = n.invoice_id))`,
+    late: Prisma.sql`NULL::uuid`,
+    master: Prisma.sql`salespeople`,
+    code: Prisma.sql`NULL::text`,
+    name: Prisma.sql`t.name`,
+    none: 'بدون مندوب',
+  },
+};
+
 function sales(tx: TenantTx, by: TradeGroup, from: Date, to: Date) {
-  const item = by === 'item';
-  const key = item ? Prisma.sql`l.item_id` : Prisma.sql`d.customer_id`;
-  const returnKey = item ? Prisma.sql`l.item_id` : Prisma.sql`n.customer_id`;
-  const moveKey = item ? Prisma.sql`m.item_id` : Prisma.sql`coalesce(d.customer_id, n.customer_id)`;
-  // Cost corrections (goods sold before they arrived) belong to an item, not to one customer.
-  const lateKey = item ? Prisma.sql`m.item_id` : Prisma.sql`NULL::uuid`;
-  const master = item ? Prisma.sql`items` : Prisma.sql`customers`;
-  const code = item ? Prisma.sql`t.sku` : Prisma.sql`t.code`;
+  const g = SALES_GROUPS[by];
   return tx.$queryRaw<Raw[]>`
-    SELECT coalesce(x.id::text, 'unallocated') AS id, coalesce(${code}, '') AS code,
-           coalesce(t.name_ar, 'فروق تكلفة غير موزعة') AS name,
+    SELECT coalesce(x.id::text, 'unallocated') AS id, coalesce(${g.code}, '') AS code,
+           coalesce(${g.name}, ${g.none}) AS name,
            sum(x.qty)::text AS qty, sum(x.net)::text AS net, sum(x.cost)::text AS cost
       FROM (
-        SELECT ${key} AS id, l.qty, l.net, 0::numeric AS cost
+        SELECT ${g.line} AS id, l.qty, l.net, 0::numeric AS cost
           FROM sales_invoice_lines l
           JOIN sales_invoices d ON d.id = l.invoice_id
          WHERE d.status = 'posted' AND d.date BETWEEN ${from}::date AND ${to}::date
         UNION ALL
-        SELECT ${returnKey}, -r.qty, -r.net, 0
+        SELECT ${g.back}, -r.qty, -r.net, 0
           FROM sales_credit_note_lines r
           JOIN sales_credit_notes n ON n.id = r.credit_note_id
           JOIN sales_invoice_lines l
             ON l.invoice_id = n.invoice_id AND l.line_no = r.invoice_line_no
          WHERE n.status = 'posted' AND n.date BETWEEN ${from}::date AND ${to}::date
         UNION ALL
-        SELECT ${moveKey}, 0, 0, -m.total_cost
+        SELECT ${g.move}, 0, 0, -m.total_cost
           FROM stock_moves m
           LEFT JOIN sales_invoices d
             ON m.source_type = 'sales_invoice' AND d.id::text = m.source_id
@@ -89,13 +142,13 @@ function sales(tx: TenantTx, by: TradeGroup, from: Date, to: Date) {
            AND m.kind <> 'cost_adjustment'
            AND m.date BETWEEN ${from}::date AND ${to}::date
         UNION ALL
-        SELECT ${lateKey}, 0, 0, -m.total_cost
+        SELECT ${g.late}, 0, 0, -m.total_cost
           FROM stock_moves m
          WHERE m.kind = 'cost_adjustment' AND m.date BETWEEN ${from}::date AND ${to}::date
       ) x
-      LEFT JOIN ${master} t ON t.id = x.id
-     GROUP BY x.id, ${code}, t.name_ar
-     ORDER BY sum(x.net) DESC, ${code}`;
+      LEFT JOIN ${g.master} t ON t.id = x.id
+     GROUP BY x.id, ${g.code}, ${g.name}
+     ORDER BY sum(x.net) DESC, ${g.code}`;
 }
 
 function purchases(tx: TenantTx, by: TradeGroup, from: Date, to: Date) {

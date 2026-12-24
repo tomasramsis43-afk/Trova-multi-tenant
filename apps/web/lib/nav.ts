@@ -261,6 +261,14 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['تحصيل', 'receipt'],
   },
   {
+    id: 'cheques',
+    title: 'الشيكات ورد الأرصدة',
+    href: '/accounting/cheques',
+    group: 'accounting',
+    anyOf: ['sales.receipts.view', 'purchases.payments.view'],
+    keywords: ['شيك', 'رد', 'cheque', 'refund'],
+  },
+  {
     id: 'sales-settings',
     title: 'إعدادات المبيعات والضرائب',
     href: '/sales/settings',

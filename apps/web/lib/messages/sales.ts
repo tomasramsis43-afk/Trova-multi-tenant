@@ -56,6 +56,8 @@ export const SALES_ERRORS: Record<string, string> = {
   ALLOCATED_MORE_THAN_RECEIVED: 'مجموع التوزيع أكبر من المبلغ المتاح.',
   BRANCH_NOT_FOUND: 'الفرع غير موجود أو موقوف.',
   RECEIPT_BEFORE_INVOICE: 'تاريخ السند قبل تاريخ الفاتورة.',
+  CHEQUE_CLEARED: 'الشيك محصَّل أو مصروف بالفعل ولا يمكن عكس سنده.',
+  FX_CHEQUE_UNSUPPORTED: 'الشيك بعملة الشركة فقط.',
   ALLOCATION_EXCEEDS_OPEN: 'المبلغ الموزع أكبر من المتبقي على الفاتورة.',
   ALREADY_ALLOCATED: 'وُزّع على هذه الفاتورة من هذا السند بالفعل.',
   RECEIPT_REVERSED: 'السند معكوس ولا يقبل أي إجراء.',

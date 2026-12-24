@@ -49,6 +49,8 @@ export interface InvoiceInput {
   memo?: string;
   /** Left out when replacing: the document keeps the project it has. */
   projectId?: string | null;
+  /** Who sold. Left out when replacing: the document keeps what it has. */
+  salespersonId?: string | null;
   /**
    * A foreign currency and its rate: line prices and discounts are then in that currency.
    * Both are left out on an invoice in the company's currency. Null turns a saved foreign
@@ -126,9 +128,19 @@ export class SalesInvoiceService implements OnModuleInit {
     if (correction && input.currency) {
       throw new BadRequestException({ code: 'FX_DEBIT_NOTE_UNSUPPORTED' });
     }
+    const salespersonId =
+      input.salespersonId === undefined && correction
+        ? (
+            await tx.salesInvoice.findUnique({
+              where: { id: correction.invoiceId },
+              select: { salespersonId: true },
+            })
+          )?.salespersonId
+        : input.salespersonId;
     const { header, fxHeader, lines } = await this.build(tx, ctx.tenantId, scope, {
       ...input,
       projectId,
+      salespersonId,
     });
     if (correction) await this.checkCorrection(tx, ctx.tenantId, correction.invoiceId, input);
     const doc = await tx.salesInvoice.create({
@@ -621,6 +633,15 @@ export class SalesInvoiceService implements OnModuleInit {
         lotCode: l.lotCode ?? null,
       };
     });
+    if (
+      input.salespersonId &&
+      !(await tx.salesperson.findUnique({
+        where: { id: input.salespersonId },
+        select: { id: true },
+      }))
+    ) {
+      throw new BadRequestException({ code: 'SALESPERSON_NOT_FOUND' });
+    }
     const netTotal = add('0', ...lines.map((l) => l.net));
     const taxTotal = add('0', ...lines.map((l) => l.tax));
     const total = add(netTotal, taxTotal);
@@ -638,6 +659,7 @@ export class SalesInvoiceService implements OnModuleInit {
         dueDate,
         memo: input.memo ?? null,
         projectId: input.projectId,
+        salespersonId: input.salespersonId,
         netTotal,
         taxTotal,
         total,

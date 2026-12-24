@@ -70,6 +70,8 @@ const SalesQuery = z.strictObject({
   status: z.enum(['pending', 'posted', 'failed', 'review']).optional(),
   kind: z.enum(['sale', 'return']).optional(),
   shiftId: z.string().uuid().optional(),
+  /** Posted, flagged and not yet looked at by a manager. */
+  flagged: z.enum(['1']).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 
@@ -113,6 +115,20 @@ async function drawerAccounts(tx: TenantTx, scope: BranchScope, id?: string) {
        AND NOT EXISTS (SELECT 1 FROM supplier_payments p WHERE p.account_id = a.id AND p.${outside}))`);
   const own = new Set(rows.map((r) => r.id));
   return found.filter((a) => own.has(a.id));
+}
+
+/** The lines of a refused sale that name an item. Nothing in it is trusted. */
+function refusedItems(payload: string): { itemId: string; qty: string }[] {
+  const line = z.object({ itemId: z.string().uuid(), qty: z.string().max(20) });
+  try {
+    const lines = (JSON.parse(payload) as { lines?: unknown } | null)?.lines;
+    return (Array.isArray(lines) ? lines.slice(0, 200) : []).flatMap((l) => {
+      const read = line.safeParse(l);
+      return read.success ? [read.data] : [];
+    });
+  } catch {
+    return [];
+  }
 }
 
 @Controller('pos')
@@ -274,11 +290,19 @@ export class PosController {
           tracking: true,
           salePrice: true,
           saleTaxCode: { select: { id: true, rate: true } },
+          categoryId: true,
         },
         orderBy: { sku: 'asc' },
       });
-      return items.map(({ salePrice, saleTaxCode, ...item }) => ({
+      const categories = new Map(
+        (await tx.itemCategory.findMany({ select: { id: true, nameAr: true, nameEn: true } })).map(
+          (c) => [c.id, c],
+        ),
+      );
+      // Added fields only: a till that does not know them ignores them (POS_OFFLINE.md).
+      return items.map(({ salePrice, saleTaxCode, categoryId, ...item }) => ({
         ...item,
+        category: categories.get(categoryId ?? '') ?? null,
         ...(lots && item.tracking !== 'none' ? { lots: lots.get(item.id) ?? [] } : {}),
         unitPrice: listed.get(item.id) ?? salePrice!.toFixed(),
         taxCodeId: saleTaxCode!.id,
@@ -409,6 +433,13 @@ export class PosController {
           deviceId: id,
           openedBy: req.auth!.userId,
           openingCash: body.cash,
+          previousCounted: (
+            await tx.posShift.findFirst({
+              where: { deviceId: id, closedAt: { not: null } },
+              orderBy: { closedAt: 'desc' },
+              select: { countedCash: true },
+            })
+          )?.countedCash,
         },
         select: { id: true },
       });
@@ -427,6 +458,31 @@ export class PosController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(CashBody)) body: z.infer<typeof CashBody>,
   ) {
+    return this.closeShift(req, id, body.cash);
+  }
+
+  /** A revoked device can no longer close its drawer: a manager counts it and closes it. */
+  @Post('shifts/:id/close-revoked')
+  @HttpCode(200)
+  @RequirePermission('pos.devices.manage')
+  @BranchScoped()
+  async closeRevoked(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(CashBody)) body: z.infer<typeof CashBody>,
+  ) {
+    await this.inTenant(req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'pos_shifts', id, 'SHIFT_NOT_FOUND', false);
+      const shift = await tx.posShift.findUnique({ where: { id }, select: { deviceId: true } });
+      if (!shift) throw new NotFoundException({ code: 'SHIFT_NOT_FOUND' });
+      const device = await tx.posDevice.findUniqueOrThrow({ where: { id: shift.deviceId } });
+      if (device.isActive) throw new ConflictException({ code: 'DEVICE_ACTIVE' });
+    });
+    return this.closeShift(req, id, body.cash);
+  }
+
+  private async closeShift(req: AuthzRequest, id: string, counted: string) {
+    const body = { cash: counted };
     const { closedNow, ...result } = await this.inTenant(req, async (tx) => {
       await tx.$executeRaw`SELECT 1 FROM pos_shifts WHERE id = ${id}::uuid FOR UPDATE`;
       const shift = await tx.posShift.findUnique({ where: { id } });
@@ -502,7 +558,7 @@ export class PosController {
       });
       const devices = await tx.posDevice.findMany({
         where: { id: { in: rows.map((r) => r.deviceId) } },
-        select: { id: true, code: true, name: true, cashAccountId: true },
+        select: { id: true, code: true, name: true, cashAccountId: true, isActive: true },
       });
       const accounts = await tx.account.findMany({
         where: {
@@ -526,6 +582,8 @@ export class PosController {
             cashAccountId: d.cashAccountId,
             openedAt: r.openedAt,
             openingCash: r.openingCash.toFixed(),
+            previousCounted: r.previousCounted?.toFixed() ?? null,
+            revoked: !d.isActive,
             moves: r.moves.map((m) => ({
               id: m.id,
               kind: m.kind,
@@ -586,6 +644,9 @@ export class PosController {
         deviceId: r.deviceId,
         openedAt: r.openedAt,
         closedAt: r.closedAt,
+        openingCash: r.openingCash.toFixed(),
+        /** What the drawer held when it was last closed: the float should match it. */
+        previousCounted: r.previousCounted?.toFixed() ?? null,
         expected: r.expectedCash!.toFixed(),
         counted: r.countedCash!.toFixed(),
         difference: sub(r.countedCash!.toFixed(), r.expectedCash!.toFixed()),
@@ -651,6 +712,7 @@ export class PosController {
           ...(q.status ? { status: q.status } : {}),
           ...(q.kind ? { kind: q.kind } : {}),
           ...(q.shiftId ? { shiftId: q.shiftId } : {}),
+          ...(q.flagged ? { status: 'posted', approvedAt: null, flags: { isEmpty: false } } : {}),
         },
         select: {
           id: true,
@@ -668,6 +730,7 @@ export class PosController {
           creditNoteId: true,
           late: true,
           flags: true,
+          approvedAt: true,
         },
         orderBy: { createdAt: 'desc' },
         take: q.limit,
@@ -692,8 +755,8 @@ export class PosController {
   @BranchScoped()
   refused(@Req() req: AuthzRequest, @Query(new ZodPipe(LimitQuery)) q: z.infer<typeof LimitQuery>) {
     const scope = branchScope(req);
-    return this.inTenant(req, async (tx) =>
-      tx.posRefusedSale.findMany({
+    return this.inTenant(req, async (tx) => {
+      const rows = await tx.posRefusedSale.findMany({
         where: { deviceId: { in: await deviceIds(tx, scope) } },
         select: {
           id: true,
@@ -702,11 +765,39 @@ export class PosController {
           payload: true,
           signature: true,
           createdAt: true,
+          syncedBy: true,
         },
         orderBy: { createdAt: 'desc' },
         take: q.limit,
-      }),
-    );
+      });
+      const lines = rows.map((r) => refusedItems(r.payload));
+      const items = await tx.item.findMany({
+        where: { id: { in: lines.flat().map((l) => l.itemId) } },
+        select: { id: true, nameAr: true },
+      });
+      const users = await tx.user.findMany({
+        where: { id: { in: rows.map((r) => r.syncedBy) } },
+        select: { id: true, email: true },
+      });
+      const itemName = new Map(items.map((i) => [i.id, i.nameAr]));
+      const userName = new Map(users.map((u) => [u.id, u.email]));
+      return rows.map(({ syncedBy, ...r }, n) => ({
+        ...r,
+        cashier: userName.get(syncedBy) ?? null,
+        items: lines[n]!.map((l) => ({ name: itemName.get(l.itemId) ?? null, qty: l.qty })),
+      }));
+    });
+  }
+
+  @Post('sales/:id/approve')
+  @HttpCode(200)
+  @RequirePermission('pos.devices.manage')
+  @BranchScoped()
+  approve(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'pos_sales', id, 'SALE_NOT_FOUND', false);
+      return this.pos.approveFlagged(tx, this.ctx(req), id);
+    });
   }
 
   /** Posts a failed sale, or one held for review because its device was revoked. */

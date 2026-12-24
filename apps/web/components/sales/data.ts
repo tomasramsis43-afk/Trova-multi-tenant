@@ -105,6 +105,8 @@ export interface DocLine {
 }
 
 export interface Invoice {
+  salespersonId?: string | null;
+  salesperson?: { id: string; name: string } | null;
   id: string;
   number: string | null;
   status: 'draft' | 'pending_approval' | 'posted' | 'rejected';

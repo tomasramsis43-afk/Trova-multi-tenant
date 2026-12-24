@@ -31,6 +31,11 @@ import type {
 } from '../../../../components/purchases/types';
 import { Alert, Dialog, Empty, Field, Loading, SelectField } from '../../../../components/ui';
 import { ApiError, api } from '../../../../lib/api';
+import {
+  ChequeFields,
+  chequeReady,
+  type ChequeValue,
+} from '../../../../components/sales/cheque-fields';
 import { formatDate } from '../../../../lib/format';
 import { today } from '../../../../lib/ledger';
 import { can } from '../../../../lib/nav';
@@ -306,6 +311,7 @@ function NewPayment({
   const [supplierId, setSupplierId] = useState('');
   const [branchId, setBranchId] = useState('');
   const [accountId, setAccountId] = useState('');
+  const [cheque, setCheque] = useState<ChequeValue | null>(null);
   const [date, setDate] = useState(today());
   const [amount, setAmount] = useState('');
   const [reference, setReference] = useState('');
@@ -356,7 +362,7 @@ function NewPayment({
   const valid =
     !!supplierId &&
     !!branch &&
-    !!accountId &&
+    (cheque ? chequeReady(cheque) : !!accountId) &&
     !!date &&
     amountOk &&
     alloc.ok &&
@@ -373,7 +379,7 @@ function NewPayment({
           requestId,
           supplierId,
           branchId: branch,
-          accountId,
+          ...(cheque ? { cheque } : { accountId }),
           date,
           amount: paid,
           ...(foreign ? { currency: foreign, fxAmount: alloc.total } : {}),
@@ -441,7 +447,9 @@ function NewPayment({
                 </option>
               ))}
             </SelectField>
+            <ChequeFields value={cheque} onChange={setCheque} />
             <SelectField
+              disabled={!!cheque}
               label={tr('حساب الصندوق أو البنك')}
               value={accountId}
               onChange={(e) => setAccountId(e.target.value)}

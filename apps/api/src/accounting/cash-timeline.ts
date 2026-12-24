@@ -23,7 +23,9 @@ export type CashKind =
   | 'sales_due'
   | 'purchase_due'
   | 'payroll_due'
-  | 'recurring_due';
+  | 'recurring_due'
+  | 'cheque_in'
+  | 'cheque_out';
 
 export interface CashEvent {
   key: string;
@@ -90,8 +92,12 @@ async function entryGroups(tx: TenantTx, from: Date, to: Date): Promise<Group[]>
                       SELECT 1 FROM sales_receipt_allocations al
                         JOIN sales_invoices i ON i.id = al.invoice_id
                        WHERE al.receipt_id = r.id AND i.memo = r.reference) THEN 'pos'
-               WHEN m.source_type IN ('sales.receipt', 'sales.receipt_reversal') THEN 'receipt'
-               WHEN m.source_type IN ('purchases.payment', 'purchases.payment_reversal')
+               WHEN m.source_type IN ('sales.receipt', 'sales.receipt_reversal',
+                                      'sales.refund', 'sales.refund_reversal')
+                    OR (m.source_type = 'cheques.clear' AND m.v > 0) THEN 'receipt'
+               WHEN m.source_type IN ('purchases.payment', 'purchases.payment_reversal',
+                                      'purchases.refund', 'purchases.refund_reversal',
+                                      'cheques.clear')
                  THEN 'payment'
                WHEN coalesce(o.source_type, m.source_type) LIKE 'payroll.%' THEN 'payroll'
                ELSE 'other'
@@ -122,6 +128,13 @@ async function entryNames(tx: TenantTx, ids: string[]): Promise<Named[]> {
                 LEFT JOIN suppliers s ON l.party_type = 'supplier' AND s.id = l.party_id
                WHERE l.entry_id = e.id AND l.party_id IS NOT NULL
                ORDER BY l.line_no LIMIT 1),
+             (SELECT coalesce(c.name_ar, s.name_ar)
+                FROM cheques q
+                LEFT JOIN sales_receipts qr ON qr.id = q.receipt_id
+                LEFT JOIN customers c ON c.id = qr.customer_id
+                LEFT JOIN supplier_payments qp ON qp.id = q.payment_id
+                LEFT JOIN suppliers s ON s.id = qp.supplier_id
+               WHERE q.clear_entry_id = e.id),
              (SELECT x.payee FROM expense_vouchers x
                WHERE x.entry_id = coalesce(e.reversal_of_id, e.id))) AS party,
            coalesce(r.number, p.number, e.number) AS number,
@@ -211,6 +224,52 @@ async function purchaseDue(tx: TenantTx, date: Date, to: Date) {
          WHERE i.id = ANY (${groups.map((g) => g.top)}::uuid[])`
     : [];
   return { groups, names };
+}
+
+/**
+ * Cheques the bank has not paid yet, on their due date (today once late). Their invoices are
+ * already closed by the receipt or payment, so nothing is counted twice.
+ */
+async function chequesDue(tx: TenantTx, date: Date, to: Date, side: 'in' | 'out') {
+  const list =
+    side === 'in'
+      ? await tx.$queryRaw<(Named & { due_date: Date; v: string })[]>`
+          SELECT d.id, t.name_ar AS party, c.number, c.bank_name AS memo, c.due_date,
+                 d.amount::text AS v
+            FROM cheques c JOIN sales_receipts d ON d.id = c.receipt_id
+            JOIN customers t ON t.id = d.customer_id
+           WHERE c.cleared_date IS NULL AND c.due_date <= ${to}::date
+             AND NOT EXISTS (SELECT 1 FROM sales_receipt_reversals v WHERE v.receipt_id = d.id)
+           ORDER BY d.amount DESC`
+      : await tx.$queryRaw<(Named & { due_date: Date; v: string })[]>`
+          SELECT d.id, t.name_ar AS party, c.number, c.bank_name AS memo, c.due_date,
+                 (-d.amount)::text AS v
+            FROM cheques c JOIN supplier_payments d ON d.id = c.payment_id
+            JOIN suppliers t ON t.id = d.supplier_id
+           WHERE c.cleared_date IS NULL AND c.due_date <= ${to}::date
+             AND NOT EXISTS (SELECT 1 FROM supplier_payment_reversals v WHERE v.payment_id = d.id)
+           ORDER BY d.amount DESC`;
+  const groups = new Map<string, Group>();
+  for (const c of list) {
+    const overdue = c.due_date < date;
+    const day = overdue ? date : c.due_date;
+    const key = `${fmt(day)}:${overdue}`;
+    const g = groups.get(key);
+    if (g) {
+      g.count += 1;
+      g.v = add(g.v, c.v);
+    } else {
+      groups.set(key, {
+        date: day,
+        kind: side === 'in' ? 'cheque_in' : 'cheque_out',
+        count: 1,
+        v: c.v,
+        top: c.id,
+        overdue,
+      });
+    }
+  }
+  return { groups: [...groups.values()], names: list };
 }
 
 /** Salaries of posted monthly payrolls not paid yet, as the payroll payment screen counts them. */
@@ -443,6 +502,8 @@ export async function cashTimeline(tx: TenantTx, tenantId: string, date: Date) {
     late = sales.late;
   }
   expected.push(await recurringDue(tx, date, to));
+  if (on.has('sales')) expected.push(await chequesDue(tx, date, to, 'in'));
+  if (on.has('purchases')) expected.push(await chequesDue(tx, date, to, 'out'));
   if (on.has('purchases')) expected.push(await purchaseDue(tx, date, to));
   if (on.has('payroll')) {
     expected.push(await payrollDue(tx, date, to));

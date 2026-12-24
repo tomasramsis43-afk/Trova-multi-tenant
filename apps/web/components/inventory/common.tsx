@@ -29,6 +29,7 @@ export interface Item {
   reorderLevel: string | null;
   salePrice: string | null;
   saleTaxCodeId: string | null;
+  categoryId?: string | null;
   isActive: boolean;
 }
 

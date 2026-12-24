@@ -33,7 +33,15 @@ const MethodBody = z.strictObject({
   accountId: z.string().uuid(),
 });
 const MethodPatch = MethodBody.extend({ isActive: z.boolean() }).partial();
-const SettingsBody = z.strictObject({ cashDifferenceAccountId: z.string().uuid() });
+const SettingsBody = z.strictObject({
+  cashDifferenceAccountId: z.string().uuid().optional(),
+  /** What a cashier may hand back in one shift before a manager must approve. Null: no limit. */
+  returnLimit: z
+    .string()
+    .regex(/^\d{1,12}(\.\d{1,6})?$/)
+    .nullable()
+    .optional(),
+});
 
 /** Money taken at a till goes to a cash or bank account: never to one fed by documents. */
 export async function checkMoneyAccount(tx: TenantTx, id: string): Promise<void> {
@@ -46,6 +54,9 @@ async function checkAccount(tx: TenantTx, id: string, types: string[]): Promise<
     select: { type: true, isActive: true, isPostable: true, controlKind: true, currency: true },
   });
   if (!a?.isActive || !a.isPostable || a.controlKind || !types.includes(a.type)) {
+    throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
+  }
+  if (await tx.chequeSettings.count({ where: { collectionAccountId: id } })) {
     throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
   }
   // A sale into another currency's account would fail after the customer has paid and left.
@@ -146,7 +157,11 @@ export class PosSettingsController {
   settings(@Req() req: AuthzRequest) {
     return this.inTenant(req, async (tx) => {
       const s = await tx.posSettings.findUnique({ where: { tenantId: req.auth!.tenantId! } });
-      return { cashDifferenceAccountId: s?.cashDifferenceAccountId ?? null };
+      return {
+        cashDifferenceAccountId: s?.cashDifferenceAccountId ?? null,
+        // Only when set, so that a company without a limit gets what it got before.
+        ...(s?.returnLimit ? { returnLimit: s.returnLimit.toFixed() } : {}),
+      };
     });
   }
 
@@ -158,7 +173,9 @@ export class PosSettingsController {
   ) {
     const tenantId = req.auth!.tenantId!;
     return this.inTenant(req, async (tx) => {
-      await checkAccount(tx, body.cashDifferenceAccountId, ['expense', 'revenue']);
+      if (body.cashDifferenceAccountId) {
+        await checkAccount(tx, body.cashDifferenceAccountId, ['expense', 'revenue']);
+      }
       await tx.posSettings.upsert({
         where: { tenantId },
         create: { tenantId, ...body },

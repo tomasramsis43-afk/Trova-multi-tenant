@@ -168,7 +168,7 @@ function Reports({ params }: { params: URLSearchParams }) {
   // Empty is the company's currency and everything in it.
   const [currency, setCurrency] = useState('');
   const [currencies, setCurrencies] = useState<string[]>([]);
-  const [by, setBy] = useState<'item' | 'party'>('item');
+  const [by, setBy] = useState<'item' | 'party' | 'category' | 'branch' | 'salesperson'>('item');
 
   useEffect(() => {
     if (tab !== 'statement') return;
@@ -219,7 +219,7 @@ function Reports({ params }: { params: URLSearchParams }) {
       tab === 'cash' || tab === 'centers'
         ? `/v1/accounting/reports/${tab === 'cash' ? 'cash-flow' : 'cost-centers'}?from=${from}&to=${to}`
         : tab === 'sales' || tab === 'purchases'
-          ? `/v1/accounting/reports/trade?side=${tab}&by=${by}&from=${from}&to=${to}`
+          ? `/v1/accounting/reports/trade?side=${tab}&by=${tab === 'sales' || by === 'party' ? by : 'item'}&from=${from}&to=${to}`
           : tab === 'aging'
             ? `/v1/accounting/reports/aging?party=${kind}&asOf=${to}`
             : tab === 'statement'
@@ -345,13 +345,20 @@ function Reports({ params }: { params: URLSearchParams }) {
                 value={by}
                 onChange={(e) => {
                   setResult(null);
-                  setBy(e.target.value as 'item' | 'party');
+                  setBy(e.target.value as typeof by);
                 }}
               >
                 <option value="item">{tr('حسب الصنف')}</option>
                 <option value="party">
                   {tab === 'sales' ? tr('حسب العميل') : tr('حسب المورد')}
                 </option>
+                {tab === 'sales' ? (
+                  <>
+                    <option value="category">{tr('حسب التصنيف')}</option>
+                    <option value="branch">{tr('حسب الفرع')}</option>
+                    <option value="salesperson">{tr('حسب المندوب')}</option>
+                  </>
+                ) : null}
               </select>
             ) : null}
             {tab === 'statement' || tab === 'aging' ? (

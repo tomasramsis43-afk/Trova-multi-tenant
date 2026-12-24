@@ -315,6 +315,41 @@ export class PosService {
   }
 
   /**
+   * A cashier may hand back up to the company's limit in one shift. Beyond it the return is
+   * flagged for a manager to approve: the cash has already left, so it is never refused.
+   */
+  private async returnFlags(tx: TenantTx, ctx: Ctx, p: ReturnPayload): Promise<string[]> {
+    const limit = (await tx.posSettings.findUnique({ where: { tenantId: ctx.tenantId } }))
+      ?.returnLimit;
+    if (!limit) return [];
+    const before = await tx.posSale.aggregate({
+      where: { shiftId: p.shiftId, kind: 'return' },
+      _sum: { total: true },
+    });
+    const sum = add(before._sum.total?.toFixed() ?? '0', p.total);
+    return compare(sum, limit.toFixed()) > 0 ? ['RETURN_OVER_LIMIT'] : [];
+  }
+
+  /** A manager has looked at a flagged sale or return. Nothing in the books changes. */
+  async approveFlagged(tx: TenantTx, ctx: Ctx, id: string): Promise<{ id: string }> {
+    const sale = await tx.posSale.findUnique({
+      where: { id },
+      select: { flags: true, approvedAt: true, deviceId: true },
+    });
+    if (!sale) throw new NotFoundException({ code: 'SALE_NOT_FOUND' });
+    if (!sale.flags.length) throw new ConflictException({ code: 'SALE_NOT_FLAGGED' });
+    if (!sale.approvedAt) {
+      await tx.posSale.update({
+        where: { id },
+        data: { approvedBy: ctx.userId, approvedAt: new Date() },
+        select: { id: true },
+      });
+      await this.audit(tx, ctx, 'flag_approve', sale.deviceId, { saleId: id, flags: sale.flags });
+    }
+    return { id };
+  }
+
+  /**
    * Keep a sale as signed. A revoked device's sales are kept as well, if made before that, but
    * `held` for a manager to post: the device may have been stolen and its clock turned back.
    */
@@ -384,7 +419,7 @@ export class PosService {
     const original = isReturn(parsed) ? await this.original(tx, parsed.originalTxnId) : null;
     // Only here, where the sale is new: sending it again must not pay the order again.
     const flags = isReturn(parsed)
-      ? []
+      ? await this.returnFlags(tx, ctx, parsed)
       : [
           ...(await this.flags(tx, ctx, device.customerId, parsed.lines)),
           ...(parsed.order
@@ -801,7 +836,9 @@ export class PosService {
     const difference = sub(shift.countedCash!.toFixed(), shift.expectedCash!.toFixed());
     if (isZero(difference)) throw new ConflictException({ code: 'NO_CASH_DIFFERENCE' });
     const settings = await tx.posSettings.findUnique({ where: { tenantId: ctx.tenantId } });
-    if (!settings) throw new ConflictException({ code: 'CASH_DIFFERENCE_ACCOUNT_MISSING' });
+    if (!settings?.cashDifferenceAccountId) {
+      throw new ConflictException({ code: 'CASH_DIFFERENCE_ACCOUNT_MISSING' });
+    }
 
     const device = await tx.posDevice.findUniqueOrThrow({ where: { id: shift.deviceId } });
     const over = compare(difference, '0') > 0;

@@ -1,5 +1,6 @@
 'use client';
 
+import { NameList } from '../../../../components/name-list';
 import { useState, type FormEvent } from 'react';
 import { EXEMPTION } from '../../../../components/e-invoicing/data';
 import {
@@ -382,6 +383,7 @@ export default function SalesSettingsPage() {
       </div>
       <PostingAccounts />
       <TaxCodes />
+      <NameList title={tr('مندوبو المبيعات')} path="/v1/sales/salespeople" field="name" />
     </>
   );
 }

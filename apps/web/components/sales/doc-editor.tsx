@@ -147,6 +147,18 @@ export function DocEditor({
   const [date, setDate] = useState(today());
   const [validUntil, setValidUntil] = useState('');
   const [memo, setMemo] = useState('');
+  /** Invoices only. Null: never had one and none was picked. */
+  const [salespersonId, setSalesperson] = useState<string | null>(null);
+  const [salespeople, setSalespeople] = useState<{ id: string; name: string; isActive: boolean }[]>(
+    [],
+  );
+  useEffect(() => {
+    if (kind !== 'invoice') return;
+    // None on a server that has not been redeployed: the field stays hidden.
+    api<{ id: string; name: string; isActive: boolean }[]>('/v1/sales/salespeople')
+      .then(setSalespeople)
+      .catch(() => undefined);
+  }, [kind]);
   /** Null: never had one and none was picked, so nothing is said about it. */
   const [projectId, setProjectId] = useState<string | null>(newProjectId);
   const [project, setProject] = useState<ProjectRef | null>(null);
@@ -240,6 +252,7 @@ export function DocEditor({
           setDate(doc.date);
           setValidUntil(('validUntil' in doc && doc.validUntil) || '');
           setMemo(doc.memo ?? '');
+          if ('salespersonId' in doc && doc.salespersonId) setSalesperson(doc.salespersonId);
           setProjectId(doc.projectId ?? '');
           setProject(doc.project ?? null);
           if ('correctsInvoiceId' in doc && doc.correctsInvoiceId) {
@@ -483,6 +496,9 @@ export function DocEditor({
       date,
       ...(kind !== 'invoice' && validUntil ? { validUntil } : {}),
       ...(memo.trim() ? { memo: memo.trim() } : {}),
+      ...(kind === 'invoice' && salespersonId !== null
+        ? { salespersonId: salespersonId || null }
+        : {}),
       lines: lines.map((l) => ({
         itemId: l.itemId,
         ...(l.description.trim() ? { description: l.description.trim() } : {}),
@@ -669,6 +685,22 @@ export function DocEditor({
               error={badDate ? tr('قبل تاريخ المستند') : null}
               onChange={(e) => setValidUntil(e.target.value)}
             />
+          ) : null}
+          {kind === 'invoice' && salespeople.length ? (
+            <SelectField
+              label={tr('مندوب المبيعات')}
+              value={salespersonId ?? ''}
+              onChange={(e) => setSalesperson(e.target.value)}
+            >
+              <option value="">{tr('بدون')}</option>
+              {salespeople
+                .filter((p) => p.isActive || p.id === salespersonId)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+            </SelectField>
           ) : null}
           <Field
             label={tr('ملاحظات')}

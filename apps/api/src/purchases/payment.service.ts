@@ -16,6 +16,13 @@ import {
 } from '../accounting/fx.js';
 import { reversalLines } from '../accounting/reversal-lines.js';
 import {
+  chequeAccount,
+  keepCheque,
+  refuseCleared,
+  type ChequeInput,
+} from '../accounting/cheques.js';
+import { refundedFrom } from '../accounting/refunds.js';
+import {
   branchWhere,
   COMPANY_SCOPE,
   inBranchScope,
@@ -43,6 +50,8 @@ export interface PaymentInput {
   fxAmount?: string;
   reference?: string;
   memo?: string;
+  /** Set: money by a post-dated cheque, which goes to the cheques account, not to `accountId`. */
+  cheque?: ChequeInput;
   /** `amount` on a base payment, `fxAmount` on a foreign one. */
   allocations: { invoiceId: string; amount?: string; fxAmount?: string }[];
 }
@@ -190,6 +199,10 @@ export class PaymentService implements OnModuleInit {
       return { id: waiting.id, number: null, status: 'pending_approval' };
     }
 
+    if (input.cheque) {
+      if (input.currency) throw new BadRequestException({ code: 'FX_CHEQUE_UNSUPPORTED' });
+      input = { ...input, accountId: await chequeAccount(tx, ctx.tenantId, 'out') };
+    }
     const checked = await this.check(tx, ctx, scope, input);
     // Refused now, not to the last approver: a closed period or a chart with no payables.
     await this.journal.checkOpenDate(tx, input.date);
@@ -289,11 +302,13 @@ export class PaymentService implements OnModuleInit {
       throw new BadRequestException({ code: 'BRANCH_NOT_FOUND' });
     }
     // Money leaves by the same rule as it arrives (receipt.service.ts).
-    const [account] = await receivingAccounts(tx, scope, input.accountId);
-    if (!account?.isActive) throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
-    // Money in another currency is not booked yet: refused here, not as an unbalanced entry.
-    if (account.currency && account.currency !== tenant.baseCurrency) {
-      throw new BadRequestException({ code: 'ACCOUNT_CURRENCY_UNSUPPORTED' });
+    if (!input.cheque) {
+      const [account] = await receivingAccounts(tx, scope, input.accountId);
+      if (!account?.isActive) throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
+      // Money in another currency is not booked yet: refused here, not as an unbalanced entry.
+      if (account.currency && account.currency !== tenant.baseCurrency) {
+        throw new BadRequestException({ code: 'ACCOUNT_CURRENCY_UNSUPPORTED' });
+      }
     }
 
     // Same lock a purchase return takes. Sorted, so two payments cannot deadlock.
@@ -447,6 +462,7 @@ export class PaymentService implements OnModuleInit {
       },
       select: { id: true },
     });
+    if (input.cheque) await keepCheque(tx, ctx.tenantId, { paymentId: id }, input.cheque);
     await tx.supplierPaymentAllocation.createMany({
       data: checked.settled.map(({ fxRate: _rate, ...a }) => ({
         ...a,
@@ -552,7 +568,7 @@ export class PaymentService implements OnModuleInit {
     // A foreign payment is fully set against its invoices: its cash is not their base value.
     if (r.currency) throw new ConflictException({ code: 'FX_ALLOCATE_UNSUPPORTED' });
     const used = add('0', ...r.allocations.map((a) => a.amount.toFixed()));
-    const left = sub(r.amount.toFixed(), used);
+    const left = sub(sub(r.amount.toFixed(), used), await refundedFrom(tx, { paymentId: id }));
     const asked = add('0', ...allocations.map((a) => a.amount));
     if (compare(asked, left) > 0) {
       throw new ConflictException({ code: 'ALLOCATED_MORE_THAN_PAID', unallocated: left });
@@ -613,6 +629,7 @@ export class PaymentService implements OnModuleInit {
       });
       if (beyond) throw new ForbiddenException({ code: 'PAYMENT_HAS_OTHER_BRANCH' });
     }
+    await refuseCleared(tx, { paymentId: id });
     if (input.date < r.date) throw new BadRequestException({ code: 'REVERSAL_BEFORE_PAYMENT' });
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: input.date,

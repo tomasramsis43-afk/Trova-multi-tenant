@@ -65,6 +65,7 @@ export const ItemBody = z.strictObject({
     .nullable()
     .default(null),
   saleTaxCodeId: z.string().uuid().nullable().default(null),
+  categoryId: z.string().uuid().nullable().default(null),
 });
 const ItemPatch = z.strictObject({
   tracking: z.enum(['none', 'batch', 'serial']).optional(),
@@ -78,6 +79,16 @@ const ItemPatch = z.strictObject({
     .nullable()
     .optional(),
   saleTaxCodeId: z.string().uuid().nullable().optional(),
+  categoryId: z.string().uuid().nullable().optional(),
+  isActive: z.boolean().optional(),
+});
+const CategoryBody = z.strictObject({
+  nameAr: z.string().trim().min(1).max(80),
+  nameEn: z.string().trim().min(1).max(80).nullable().default(null),
+});
+const CategoryPatch = z.strictObject({
+  nameAr: z.string().trim().min(1).max(80).optional(),
+  nameEn: z.string().trim().min(1).max(80).nullable().optional(),
   isActive: z.boolean().optional(),
 });
 const UnitsBody = z.strictObject({
@@ -305,6 +316,7 @@ export class InventoryController {
           reorderLevel: true,
           salePrice: true,
           saleTaxCodeId: true,
+          categoryId: true,
           isActive: true,
           units: { select: { unit: true, factor: true }, orderBy: { factor: 'asc' } },
         },
@@ -338,6 +350,7 @@ export class InventoryController {
         throw new ConflictException({ code: 'BARCODE_TAKEN' });
       }
       await this.assertTaxCode(tx, body.saleTaxCodeId);
+      await this.assertCategory(tx, body.categoryId);
       const item = await tx.item.create({
         data: { tenantId, ...body },
         select: { id: true, sku: true },
@@ -372,6 +385,7 @@ export class InventoryController {
           (body.tracking ?? current.tracking) !== current.tracking && body.tracking !== 'none',
       });
       await this.assertTaxCode(tx, body.saleTaxCodeId);
+      await this.assertCategory(tx, body.categoryId);
       if (body.tracking !== undefined) {
         const item = await tx.item.findUniqueOrThrow({
           where: { id },
@@ -401,6 +415,65 @@ export class InventoryController {
   }
 
   // ---------- units of measure ----------
+
+  @Get('item-categories')
+  @RequirePermission('inventory.items.view')
+  @BranchShared()
+  async categories(@Req() req: AuthzRequest) {
+    return this.inTenant(req, (tx) =>
+      tx.itemCategory.findMany({
+        select: { id: true, nameAr: true, nameEn: true, isActive: true },
+        orderBy: { nameAr: 'asc' },
+      }),
+    );
+  }
+
+  @Post('item-categories')
+  @HttpCode(201)
+  @RequirePermission('inventory.items.manage')
+  async createCategory(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(CategoryBody)) body: z.infer<typeof CategoryBody>,
+  ) {
+    return this.inTenant(req, async (tx) => {
+      await this.categoryNameFree(tx, body.nameAr);
+      return tx.itemCategory.create({
+        data: { tenantId: req.auth!.tenantId!, ...body },
+        select: { id: true },
+      });
+    });
+  }
+
+  @Patch('item-categories/:id')
+  @RequirePermission('inventory.items.manage')
+  async updateCategory(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(CategoryPatch)) body: z.infer<typeof CategoryPatch>,
+  ) {
+    return this.inTenant(req, async (tx) => {
+      if (!(await tx.itemCategory.findUnique({ where: { id }, select: { id: true } }))) {
+        throw new NotFoundException({ code: 'CATEGORY_NOT_FOUND' });
+      }
+      if (body.nameAr) await this.categoryNameFree(tx, body.nameAr, id);
+      await tx.itemCategory.update({ where: { id }, data: body, select: { id: true } });
+      return { id };
+    });
+  }
+
+  private async categoryNameFree(tx: TenantTx, nameAr: string, except?: string) {
+    const taken = await tx.itemCategory.findFirst({
+      where: { nameAr, ...(except ? { id: { not: except } } : {}) },
+      select: { id: true },
+    });
+    if (taken) throw new ConflictException({ code: 'CATEGORY_NAME_TAKEN' });
+  }
+
+  private async assertCategory(tx: TenantTx, id: string | null | undefined) {
+    if (id && !(await tx.itemCategory.findUnique({ where: { id }, select: { id: true } }))) {
+      throw new NotFoundException({ code: 'CATEGORY_NOT_FOUND' });
+    }
+  }
 
   @Get('items/:id/units')
   @RequirePermission('inventory.items.view')

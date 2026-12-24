@@ -1088,6 +1088,7 @@ model Item {
   mfgOrderConsumption  MfgOrderConsumption[]
   maintPartLines       MaintPartLine[]
   priceListItems       PriceListItem[]
+  categoryId  String?  @map("category_id") @db.Uuid
 
   @@unique([tenantId, id])
   @@unique([tenantId, sku])
@@ -1458,6 +1459,7 @@ model SalesInvoice {
   createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
   lines          SalesInvoiceLine[]
+  salespersonId  String?            @map("salesperson_id") @db.Uuid
 
   @@unique([tenantId, id])
   @@unique([tenantId, number])
@@ -2258,6 +2260,7 @@ model PosShift {
   differenceError   String? @map("difference_error")
 
   moves             PosCashMove[]
+  previousCounted Decimal? @map("previous_counted") @db.Decimal(20, 6)
 
   @@unique([tenantId, id])
   @@map("pos_shifts")
@@ -2299,7 +2302,8 @@ model PosPaymentMethod {
 
 model PosSettings {
   tenantId                String @id @map("tenant_id") @db.Uuid
-  cashDifferenceAccountId String @map("cash_difference_account_id") @db.Uuid
+  cashDifferenceAccountId String? @map("cash_difference_account_id") @db.Uuid
+  returnLimit             Decimal? @map("return_limit") @db.Decimal(20, 6)
 
   @@map("pos_settings")
 }
@@ -2344,6 +2348,8 @@ model PosSale {
   flags          String[] @default([])
   syncedBy       String   @map("synced_by") @db.Uuid
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  approvedBy     String?   @map("approved_by") @db.Uuid
+  approvedAt     DateTime? @map("approved_at") @db.Timestamptz(6)
 
   @@unique([tenantId, id])
   @@unique([tenantId, clientTxnId])
@@ -3902,4 +3908,93 @@ model BankMatch {
   @@id([statementLineId, journalLineId])
   @@unique([tenantId, journalLineId])
   @@map("bank_matches")
+}
+
+model ChequeSettings {
+  tenantId String @id @map("tenant_id") @db.Uuid
+  collectionAccountId String? @map("collection_account_id") @db.Uuid
+  payableAccountId String? @map("payable_account_id") @db.Uuid
+
+  @@map("cheque_settings")
+}
+
+model Cheque {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  receiptId String? @map("receipt_id") @db.Uuid
+  paymentId String? @map("payment_id") @db.Uuid
+  number String
+  bankName String @map("bank_name")
+  dueDate DateTime @map("due_date") @db.Date
+  clearedDate DateTime? @map("cleared_date") @db.Date
+  clearAccountId String? @map("clear_account_id") @db.Uuid
+  clearEntryId String? @map("clear_entry_id") @db.Uuid
+  clearedBy String? @map("cleared_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, receiptId])
+  @@unique([tenantId, paymentId])
+  @@index([tenantId, dueDate])
+  @@map("cheques")
+}
+
+model PartyRefund {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  branchId String @map("branch_id") @db.Uuid
+  customerId String? @map("customer_id") @db.Uuid
+  supplierId String? @map("supplier_id") @db.Uuid
+  accountId String @map("account_id") @db.Uuid
+  number String
+  date DateTime @db.Date
+  amount Decimal @db.Decimal(20, 6)
+  memo String?
+  requestId String @map("request_id") @db.Uuid
+  journalEntryId String @map("journal_entry_id") @db.Uuid
+  reversalDate DateTime? @map("reversal_date") @db.Date
+  reversalReason String? @map("reversal_reason")
+  reversalEntryId String? @map("reversal_entry_id") @db.Uuid
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@unique([tenantId, requestId])
+  @@map("party_refunds")
+}
+
+model PartyRefundSource {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  refundId String @map("refund_id") @db.Uuid
+  receiptId String? @map("receipt_id") @db.Uuid
+  paymentId String? @map("payment_id") @db.Uuid
+  amount Decimal @db.Decimal(20, 6)
+
+  @@index([tenantId, receiptId])
+  @@index([tenantId, paymentId])
+  @@map("party_refund_sources")
+}
+
+model ItemCategory {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  nameAr String @map("name_ar")
+  nameEn String? @map("name_en")
+  isActive Boolean @default(true) @map("is_active")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, nameAr])
+  @@map("item_categories")
+}
+
+model Salesperson {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  name String
+  isActive Boolean @default(true) @map("is_active")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@map("salespeople")
 }

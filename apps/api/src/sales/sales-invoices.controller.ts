@@ -51,6 +51,7 @@ const InvoiceBody = z.strictObject({
   date: DateOnly,
   memo: z.string().trim().max(500).optional(),
   projectId: z.string().uuid().nullable().optional(),
+  salespersonId: z.string().uuid().nullable().optional(),
   currency: z
     .string()
     .regex(/^[A-Z]{3}$/)
@@ -223,6 +224,7 @@ export class SalesInvoicesController {
           journalEntryId: true,
           postedAt: true,
           projectId: true,
+          salespersonId: true,
           correctsInvoiceId: true,
           correctionReason: true,
           corrects: { select: { number: true, branchId: true } },
@@ -263,6 +265,12 @@ export class SalesInvoicesController {
           ...doc,
           projectId,
           project: await projectRef(tx, projectId),
+          salesperson: doc.salespersonId
+            ? await tx.salesperson.findUnique({
+                where: { id: doc.salespersonId },
+                select: { id: true, name: true },
+              })
+            : null,
           eInvoice: await eInvoiceOf(tx, { invoiceId: id }),
         }
       );

@@ -2,6 +2,7 @@
 
 import {
   DevicesPanel,
+  FlaggedPanel,
   RefusedPanel,
   ReturnsPanel,
   SalesPanel,
@@ -38,6 +39,7 @@ export default function PosAdminPage() {
         </div>
       </div>
       {review ? <SalesPanel codes={codes} manage={manage} /> : null}
+      {review ? <FlaggedPanel codes={codes} manage={manage} /> : null}
       {review ? <RefusedPanel codes={codes} /> : null}
       {review ? <ReturnsPanel codes={codes} /> : null}
       {manage ? <OpenShiftsPanel /> : null}
