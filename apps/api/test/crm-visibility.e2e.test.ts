@@ -75,14 +75,17 @@ describe('own opportunities and projects', () => {
     );
     await admin.query(sql);
     await admin.query('ALTER TABLE role_permissions NO FORCE ROW LEVEL SECURITY');
+    await admin.query('ALTER TABLE roles NO FORCE ROW LEVEL SECURITY');
     const rows = await admin.query(
-      `SELECT permission_key FROM role_permissions WHERE permission_key LIKE '%view_all'
-          AND tenant_id = $1`,
+      `SELECT p.permission_key FROM role_permissions p JOIN roles r ON r.id = p.role_id
+        WHERE p.permission_key LIKE '%view_all' AND p.tenant_id = $1
+          AND r.key NOT LIKE 'std\\_%'`,
       [c.o.companyId],
     );
     await admin.query('ALTER TABLE role_permissions FORCE ROW LEVEL SECURITY');
+    await admin.query('ALTER TABLE roles FORCE ROW LEVEL SECURITY');
     await admin.end();
-    // The auditor made with the company and the role above, both keys each.
+    // The auditor made with the company and the role above, both keys each (ready roles aside).
     expect(rows.rows).toHaveLength(4);
   });
 
