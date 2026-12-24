@@ -177,10 +177,10 @@ export function journeyOf(sector: string | null | undefined): SectorJourney | nu
   return sector && Object.hasOwn(JOURNEYS, sector) ? JOURNEYS[sector]! : null;
 }
 
-/** A shop, in the street or online, types the price its shopper pays: tax inside. */
+/** A shop or a repair centre types the price its customer pays: tax inside. */
 export function pricesWithTax(sector: string | null | undefined): boolean {
   const kind = journeyOf(sector)?.kind;
-  return kind === 'retail' || kind === 'online';
+  return kind === 'retail' || kind === 'online' || kind === 'service';
 }
 
 /** The tab a path belongs to: the longest one that holds it. */

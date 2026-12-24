@@ -141,7 +141,13 @@ const InvoiceBody = z.strictObject({
     .max(100)
     .default([]),
   charges: z
-    .array(z.strictObject({ description: text(200), amount: money }))
+    .array(
+      z.strictObject({
+        description: text(200),
+        amount: money,
+        priceIncludesTax: z.literal(true).optional(),
+      }),
+    )
     .max(20)
     .default([]),
 });

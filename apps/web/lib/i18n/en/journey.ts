@@ -28,6 +28,7 @@ export const journey: Dictionary = {
   'تعذّر تحميل أرقام اليوم.': 'Could not load today’s figures.',
   'جوال العميل': 'Customer mobile',
   'أضف العميل': 'Add the customer',
+  'عميل مسجل من قبل': 'A customer already on file',
   'بيانات شركتك': 'Your company details',
   'الاسم والرقم الضريبي': 'Name and VAT number',
   'أول عميل': 'First customer',

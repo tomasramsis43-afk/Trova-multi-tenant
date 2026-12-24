@@ -47,6 +47,9 @@ export const PRESET_ROLES: readonly PresetRole[] = [
       // To put purchases and expenses on a project and see what it earns (owner's decision).
       ...keys('projects.projects', 'view', 'view_all'),
       'projects.finance.view',
+      // What each repair order cost and earned.
+      'maintenance.orders.view',
+      'maintenance.costs.view',
     ],
   },
   {
@@ -189,6 +192,24 @@ export const PRESET_ROLES: readonly PresetRole[] = [
       'shop.products.manage',
       ...keys('website.site', 'view', 'manage'),
       'website.messages.manage',
+    ],
+  },
+  {
+    key: 'std_reception',
+    nameAr: 'استقبال الصيانة',
+    nameEn: 'Maintenance reception',
+    modules: ['maintenance'],
+    permissions: [
+      // Takes devices in, gives them to a technician, and hands them over paid.
+      ...keys('maintenance.orders', 'report', 'view', 'manage'),
+      ...keys('maintenance.equipment', 'view', 'manage'),
+      'company.settings.view',
+      'branches.view',
+      ...keys('sales.customers', 'view', 'manage'),
+      ...keys('sales.invoices', 'view', 'create', 'post'),
+      ...keys('sales.receipts', 'view', 'create'),
+      'inventory.items.view',
+      'inventory.warehouses.view',
     ],
   },
 ];

@@ -20,7 +20,7 @@ import { UnitsDialog } from '../../../../components/inventory/units-dialog';
 import { Segments } from '../../../../components/sales/common';
 import { api } from '../../../../lib/api';
 import { formatAmount } from '../../../../lib/format';
-import { pricesWithTax } from '../../../../lib/journey';
+import { journeyOf, pricesWithTax } from '../../../../lib/journey';
 import { canCompany } from '../../../../lib/nav';
 import { shelfPrice } from '../../../../lib/pos/sale';
 import { useSession } from '../../../../lib/session';
@@ -73,6 +73,13 @@ export default function ItemsPage() {
   const categories = useLoad<{ id: string; nameAr: string; isActive: boolean }[]>(
     '/v1/inventory/item-categories',
   );
+  // A repair centre's tab is its spare parts, so how many are on the shelf is said here too.
+  const counted =
+    journeyOf(access.company.sector)?.kind === 'service' &&
+    canCompany(access, 'inventory.stock.view');
+  const stock = useLoad<{ itemId: string; qty: string }[]>(counted ? '/v1/inventory/stock' : null);
+  const onHand = new Map<string, string>();
+  for (const b of stock.data ?? []) onHand.set(b.itemId, add(onHand.get(b.itemId) ?? '0', b.qty));
   const [dialog, setDialog] = useState<{ edit: Item | null } | null>(null);
   const [form, setForm] = useState(EMPTY);
   /** The last conversion, so switching back gives exactly what was there. */
@@ -297,6 +304,7 @@ export default function ItemsPage() {
                   <th>{tr('الاسم')}</th>
                   <th>{tr('الوحدة')}</th>
                   <th className="n">{tr('سعر البيع')}</th>
+                  {stock.data ? <th className="n">{tr('الرصيد')}</th> : null}
                   <th className="n">{tr('حد الطلب')}</th>
                   <th>{tr('الحالة')}</th>
                   {manage ? <th /> : null}
@@ -325,6 +333,11 @@ export default function ItemsPage() {
                         <span className="t-sub">{taxName.get(i.saleTaxCodeId)!.code}</span>
                       ) : null}
                     </td>
+                    {stock.data ? (
+                      <td data-label={tr('الرصيد')} className="n t-num">
+                        {i.isStocked ? formatQty(onHand.get(i.id) ?? '0') : ''}
+                      </td>
+                    ) : null}
                     <td data-label={tr('حد الطلب')} className="n t-num">
                       {i.reorderLevel ? formatQty(i.reorderLevel) : ''}
                     </td>

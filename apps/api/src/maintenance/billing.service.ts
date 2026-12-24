@@ -14,7 +14,7 @@ export interface MaintInvoiceInput {
   itemId: string;
   taxCodeId: string;
   parts: { itemId: string; unitPrice: string; priceIncludesTax?: true }[];
-  charges: { description: string; amount: string }[];
+  charges: { description: string; amount: string; priceIncludesTax?: true }[];
 }
 
 /**
@@ -162,7 +162,11 @@ export class MaintBillingService {
       if (price === undefined) throw new BadRequestException({ code: 'PART_PRICE_MISSING' });
       return line(p.name, p.qty, price);
     });
-    lines.push(...input.charges.map((c) => line(c.description, '1', { unitPrice: c.amount })));
+    lines.push(
+      ...input.charges.map((c) =>
+        line(c.description, '1', { unitPrice: c.amount, priceIncludesTax: c.priceIncludesTax }),
+      ),
+    );
     if (!lines.length) throw new BadRequestException({ code: 'NOTHING_TO_BILL' });
 
     const doc = await this.invoices.createDraft(tx, ctx, scope, {

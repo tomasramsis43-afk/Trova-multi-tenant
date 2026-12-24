@@ -1127,6 +1127,34 @@ describe('a repair shop', () => {
     });
   });
 
+  it('adds a new customer and takes their device in with one press', async () => {
+    replies['GET /v1/maintenance/options'] = ok({
+      equipment: [],
+      people: [],
+      branches: [{ id: 'b1', name: 'الرئيسي' }],
+      warehouses: [],
+      canUseParts: false,
+      categories: [],
+      customers: [],
+    });
+    access.permissions = [...(access.permissions as string[]), 'sales.customers.manage'];
+    replies['GET /v1/sales/customers'] = ok([]);
+    replies['POST /v1/sales/customers'] = ok({ id: 'c9', code: 'C-0001' }, 201);
+    replies['POST /v1/maintenance/receive'] = ok({ id: 'o1' }, 201);
+    mount(<HomePage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'استلم جهاز' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(await within(dialog).findByLabelText('اسم العميل'), {
+      target: { value: 'منى' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('الجهاز'), { target: { value: 'ثلاجة' } });
+    fireEvent.change(within(dialog).getByLabelText('العطل'), { target: { value: 'لا تبرد' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'استلمته' }));
+    await waitFor(() => expect(nav.router.push).toHaveBeenCalledWith('/maintenance/orders/o1'));
+    expect(sent('POST', '/v1/sales/customers')).toHaveLength(1);
+    expect(sent('POST', '/v1/maintenance/receive')[0]!.body).toMatchObject({ customerId: 'c9' });
+  });
+
   it('lists what is ready to hand over before the work still open', async () => {
     const order = (id: string, status: string) => ({
       id,

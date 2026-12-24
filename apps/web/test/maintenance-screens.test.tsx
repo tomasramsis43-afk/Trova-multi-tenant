@@ -519,4 +519,45 @@ describe('billing the parts', () => {
       'priceIncludesTax',
     );
   });
+
+  it("takes a repair centre's labour as the price with tax, and says what the customer pays", async () => {
+    access({
+      company: {
+        legalName: 'Co',
+        tradeName: null,
+        countryCode: 'SA',
+        baseCurrency: 'SAR',
+        sector: 'field_service',
+      },
+    });
+    replies['GET /v1/inventory/warehouses'] = ok([
+      { id: 'w1', nameAr: 'المستودع', isActive: true },
+    ]);
+    const work = { id: 's1', nameAr: 'خدمة', isActive: true, isStocked: false };
+    replies['GET /v1/inventory/items?limit=200'] = ok([work]);
+    replies['GET /v1/inventory/items?q=SVC-WORKS&limit=1'] = ok([]);
+    replies['GET /v1/sales/tax-codes'] = ok([
+      { id: 't1', nameAr: 'ض', isActive: true, rate: '15', category: 'S' },
+    ]);
+    replies[`POST ${M}/orders/o1/invoice`] = ok({ id: 'v1' }, 201);
+    mount(
+      <InvoiceDialog
+        order={{ ...ORDER, parts: [] } as unknown as Order}
+        onClose={() => undefined}
+        onDone={() => undefined}
+      />,
+    );
+    fireEvent.change(await screen.findByLabelText('أجور الصيانة (شامل الضريبة)'), {
+      target: { value: '100' },
+    });
+    type('المستودع', 'w1');
+    type('صنف الخدمة', 's1');
+    type('رمز الضريبة', 't1');
+    expect(screen.getByText(/العميل هيدفع 100\.00/)).toBeTruthy();
+    confirm('إنشاء مسودة الفاتورة');
+    await waitFor(() => expect(sent('POST')).toHaveLength(1));
+    expect(sent('POST')[0]!.body).toMatchObject({
+      charges: [{ amount: '100', priceIncludesTax: true }],
+    });
+  });
 });

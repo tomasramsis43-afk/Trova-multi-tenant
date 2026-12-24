@@ -214,6 +214,7 @@ export function JourneyHome({ reports }: { reports: boolean }) {
       {summary ? (
         <Figures
           summary={summary}
+          noProfit={journeyOf(access.company.sector)?.kind === 'service'}
           projectProfit={
             access.modules.includes('projects') ? summary.projects?.monthProfit : undefined
           }

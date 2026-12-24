@@ -9,7 +9,7 @@ import { useSession } from '../../lib/session';
 import { FailureAlert, MNT, useMntSave, type Options } from '../maintenance/data';
 import { Pending, useLoad } from '../purchases/common';
 import { Dialog, Field, SelectField } from '../ui';
-import { QuickCustomer } from './quick-customer';
+import { createCustomer } from './quick-customer';
 import { tr } from '../../lib/i18n';
 
 export { mayReceive } from './may-receive';
@@ -22,6 +22,8 @@ export function QuickReceive({ onClose }: { onClose: () => void }) {
   const [customerId, setCustomer] = useState('');
   const [added, setAdded] = useState<{ id: string; nameAr: string } | null>(null);
   const [adding, setAdding] = useState(false);
+  const [newName, setName] = useState('');
+  const [phone, setPhone] = useState('');
   const [branch, setBranch] = useState('');
   const [device, setDevice] = useState('');
   const [serial, setSerial] = useState('');
@@ -39,18 +41,30 @@ export function QuickReceive({ onClose }: { onClose: () => void }) {
   const branchId = branch || branches[0]?.id || '';
   const mayAdd = canCompany(access, 'sales.customers.manage') && access.modules.includes('sales');
   const manage = can(access, 'maintenance.orders.manage');
-  const valid = Boolean(customerId && branchId && device.trim() && problem.trim());
+  // A new customer is added by the same press that takes the device in.
+  const isNew = Boolean(options.data) && mayAdd && (adding || !customers.length);
+  const who = isNew ? newName.trim() : customerId;
+  const valid = Boolean(who && branchId && device.trim() && problem.trim());
 
   // While it is being sent the window stays, so that nobody starts a second one meanwhile.
   const close = busy ? () => {} : onClose;
 
   const submit = () =>
     save(async () => {
+      let customer = customerId;
+      if (isNew) {
+        const c = await createCustomer(newName.trim(), phone.trim());
+        // Kept, so a second try after a failure uses them instead of adding them twice.
+        setAdded({ id: c.id, nameAr: c.nameAr });
+        setCustomer(c.id);
+        setAdding(false);
+        customer = c.id;
+      }
       const order = await api<{ id: string }>(`${MNT}/receive`, {
         method: 'POST',
         body: {
           requestId,
-          customerId,
+          customerId: customer,
           branchId,
           name: device.trim(),
           serialNo: serial.trim() || undefined,
@@ -89,19 +103,38 @@ export function QuickReceive({ onClose }: { onClose: () => void }) {
         <Pending error={options.error} retry={options.reload} />
       ) : (
         <div className="t-stack">
-          {adding || !customers.length ? (
-            mayAdd ? (
-              <QuickCustomer
-                onCancel={() => (customers.length ? setAdding(false) : onClose())}
-                onCreated={(c) => {
-                  setAdded({ id: c.id, nameAr: c.nameAr });
-                  setCustomer(c.id);
-                  setAdding(false);
-                }}
-              />
-            ) : (
-              <p className="t-muted">{tr('اطلب ممن يدير العملاء إضافة العميل أولًا.')}</p>
-            )
+          {isNew ? (
+            <fieldset className="t-stack" style={{ border: 0, padding: 0, margin: 0 }}>
+              <legend className="t-label">{tr('عميل جديد')}</legend>
+              <div className="t-line-fields">
+                <Field
+                  label={tr('اسم العميل')}
+                  maxLength={200}
+                  value={newName}
+                  onChange={(e) => setName(e.target.value)}
+                />
+                <Field
+                  label={tr('جوال العميل')}
+                  type="tel"
+                  dir="ltr"
+                  maxLength={40}
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                />
+              </div>
+              {customers.length ? (
+                <button
+                  type="button"
+                  className="t-btn t-btn-ghost t-btn-sm"
+                  style={{ alignSelf: 'flex-start' }}
+                  onClick={() => setAdding(false)}
+                >
+                  {tr('عميل مسجل من قبل')}
+                </button>
+              ) : null}
+            </fieldset>
+          ) : !customers.length ? (
+            <p className="t-muted">{tr('اطلب ممن يدير العملاء إضافة العميل أولًا.')}</p>
           ) : (
             <>
               <SelectField

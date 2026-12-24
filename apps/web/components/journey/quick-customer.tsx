@@ -21,7 +21,7 @@ async function nextCode(skip: number): Promise<string> {
   return `C-${String(last + 1 + skip).padStart(4, '0')}`;
 }
 
-async function create(name: string, phone: string): Promise<Customer> {
+export async function createCustomer(name: string, phone: string): Promise<Customer> {
   for (let skip = 0; ; skip++) {
     const code = await nextCode(skip);
     try {
@@ -51,7 +51,7 @@ export function QuickCustomer({
 
   function save() {
     if (!name.trim() || busy) return;
-    void run(async () => onCreated(await create(name.trim(), phone.trim())));
+    void run(async () => onCreated(await createCustomer(name.trim(), phone.trim())));
   }
   const enter = (e: React.KeyboardEvent) => {
     if (e.key !== 'Enter') return;
