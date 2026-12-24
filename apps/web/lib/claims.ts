@@ -36,8 +36,8 @@ export const claimedPercent = (l: Pick<ContractLine, 'qty' | 'claimedQty'>) =>
 export function qtyAt(percent: string, l: Pick<ContractLine, 'qty' | 'claimedQty'>): string {
   if (!/^\d+(\.\d+)?$/.test(percent)) return trim(l.claimedQty);
   // What the box shows for the claimed part is rounded: typing it back claims nothing.
-  if (compare(percent, claimedPercent(l)) <= 0) return trim(l.claimedQty);
   if (compare(percent, '100') >= 0) return trim(l.qty);
+  if (compare(percent, claimedPercent(l)) <= 0) return trim(l.claimedQty);
   const qty = div(mul(l.qty, percent), '100', 4);
   if (compare(qty, l.claimedQty) < 0) return trim(l.claimedQty);
   return trim(compare(qty, l.qty) > 0 ? l.qty : qty);

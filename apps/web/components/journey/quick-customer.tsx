@@ -7,10 +7,17 @@ import { Messages, useAction } from '../sales/common';
 import { Field } from '../ui';
 import { tr } from '../../lib/i18n';
 
+const PAGE = 200;
+
 /** The next free code of the form C-0001, as projects and equipment number themselves. */
 async function nextCode(skip: number): Promise<string> {
-  const rows = await api<{ code: string }[]>(`${CUSTOMERS}?q=C-&limit=200`);
-  const last = Math.max(0, ...rows.map((r) => Number(/^C-(\d+)$/.exec(r.code)?.[1] ?? 0)));
+  let last = 0;
+  // Every page: the list is in the order of the code, so the last number is at its end.
+  for (let offset = 0; ; offset += PAGE) {
+    const rows = await api<{ code: string }[]>(`${CUSTOMERS}?q=C-&limit=${PAGE}&offset=${offset}`);
+    last = Math.max(last, ...rows.map((r) => Number(/^C-(\d+)$/.exec(r.code)?.[1] ?? 0)));
+    if (rows.length < PAGE) break;
+  }
   return `C-${String(last + 1 + skip).padStart(4, '0')}`;
 }
 

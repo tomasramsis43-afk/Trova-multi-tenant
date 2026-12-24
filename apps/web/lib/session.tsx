@@ -11,7 +11,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { api, ApiError } from './api';
+import { api, ApiError, MFA_EVENT } from './api';
 import { accountLanguage } from './i18n/account';
 import { useLocale } from './i18n/locale-root';
 import type { Access } from './nav';
@@ -32,6 +32,9 @@ export interface Me {
     locale?: 'ar' | 'en' | null;
     emailVerifiedAt: string | null;
     mfaEnabled: boolean;
+    /** An employee account without email. */
+    staff?: boolean;
+    mustChangePassword?: boolean;
   };
   companies: Company[];
   activeCompanyId: string | null;
@@ -77,6 +80,9 @@ export async function loadSession(path: string): Promise<Gate> {
     }
     return { kind: 'ok', me, access };
   } catch (err) {
+    if (err instanceof ApiError && err.code === 'PASSWORD_CHANGE_REQUIRED') {
+      return { kind: 'redirect', to: `/login/password?next=${encodeURIComponent(path)}` };
+    }
     if (err instanceof ApiError && err.code === 'MFA_REQUIRED') {
       return { kind: 'redirect', to: `/login/mfa?next=${encodeURIComponent(path)}` };
     }
@@ -123,6 +129,12 @@ export function SessionProvider({
   useEffect(() => {
     if (!state) void load();
   }, [load, path, state]);
+
+  useEffect(() => {
+    const again = () => void load();
+    window.addEventListener(MFA_EVENT, again);
+    return () => window.removeEventListener(MFA_EVENT, again);
+  }, [load]);
 
   // The language saved on the account wins over the one this device remembers.
   const { setLang } = useLocale();

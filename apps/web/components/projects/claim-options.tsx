@@ -19,6 +19,7 @@ export function ClaimOptions({
   taxes,
   services,
   missing,
+  bare,
   vatRegistered,
   onSetUp,
 }: {
@@ -28,6 +29,8 @@ export function ClaimOptions({
   taxes: TaxCode[];
   services: Item[];
   missing: boolean;
+  /** Something the starter can make does not exist, rather than waiting to be picked. */
+  bare: boolean;
   vatRegistered: boolean;
   onSetUp: () => void;
 }) {
@@ -56,7 +59,7 @@ export function ClaimOptions({
             <p className="t-muted" role="status">
               {tr('ينقص إعداد لإصدار الفاتورة. اختره من خيارات المحاسب.')}
             </p>
-            <StarterButton onDone={onSetUp} />
+            {bare ? <StarterButton onDone={onSetUp} /> : null}
           </>
         ) : null}
         <details

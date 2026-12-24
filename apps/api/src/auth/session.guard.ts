@@ -11,6 +11,7 @@ import { safeEqual } from '../common/tokens.js';
 import { AuthService } from './auth.service.js';
 import {
   ALLOW_MFA_PENDING,
+  ALLOW_PASSWORD_CHANGE,
   CSRF_COOKIE,
   CSRF_HEADER,
   SESSION_COOKIE,
@@ -19,6 +20,9 @@ import {
 
 /** Lets a half-signed-in session (password done, second factor not yet) reach a route. */
 export const AllowMfaPending = () => SetMetadata(ALLOW_MFA_PENDING, true);
+
+/** The few routes open while a temporary password is still in place. */
+export const AllowPasswordChange = () => SetMetadata(ALLOW_PASSWORD_CHANGE, true);
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -50,6 +54,14 @@ export class SessionGuard implements CanActivate {
       !this.reflector.get<boolean>(ALLOW_MFA_PENDING, context.getHandler())
     ) {
       throw new UnauthorizedException({ code: 'MFA_REQUIRED' });
+    }
+    // The second factor comes first; after it, only the password change is open.
+    if (
+      session.mustChangePassword &&
+      !session.mfaPending &&
+      !this.reflector.get<boolean>(ALLOW_PASSWORD_CHANGE, context.getHandler())
+    ) {
+      throw new ForbiddenException({ code: 'PASSWORD_CHANGE_REQUIRED' });
     }
     req.auth = session;
     return true;

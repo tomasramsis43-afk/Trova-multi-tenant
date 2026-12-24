@@ -377,6 +377,34 @@ describe('the starter', () => {
     expect(codes.map((c: { code: string }) => c.code).sort()).toEqual(['O0', 'S14']);
   });
 
+  it('adds the missing zero rate, and leaves the branch of an invoice to the person', async () => {
+    const s = await newCompany('starter-part@example.com', { countryCode: 'SA' });
+    await send(s, 'post', '/v1/sales/tax-codes', {
+      code: 'VAT',
+      nameAr: 'ضريبة',
+      nameEn: 'VAT',
+      rate: '15',
+      category: 'S',
+    }).expect(201);
+    expect((await send(s, 'post', '/v1/company/starter').expect(200)).body.missing).toEqual([]);
+    const codes = (await get(s, '/v1/sales/tax-codes').expect(200)).body;
+    expect(codes.map((c: { code: string }) => c.code).sort()).toEqual(['O0', 'VAT']);
+    const id = (await send(s, 'post', '/v1/projects', { name: 'فيلا' }).expect(201)).body.id;
+    const defaults = async () =>
+      (await get(s, `/v1/projects/${id}/billing`).expect(200)).body.defaults;
+    expect((await defaults()).warehouseId).toBeTruthy();
+    const branchId = (
+      await send(s, 'post', '/v1/branches', { code: 'B2', nameAr: 'فرع', nameEn: 'B2' }).expect(201)
+    ).body.id;
+    await send(s, 'post', '/v1/inventory/warehouses', {
+      code: 'W2',
+      nameAr: 'مخزن',
+      nameEn: 'W2',
+      branchId,
+    }).expect(201);
+    expect((await defaults()).warehouseId).toBeNull();
+  });
+
   it('adds nothing to a chart a company already has', async () => {
     const c = await company();
     const accounts = async () => (await get(c.s, '/v1/accounting/accounts').expect(200)).body;

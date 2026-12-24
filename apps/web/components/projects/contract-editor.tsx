@@ -88,6 +88,8 @@ export function ContractEditor({
 
   function toggle(i: number, byQty: boolean) {
     const r = rows[i]!;
+    // A claimed line keeps its price: its own quantity is what may grow.
+    if (r.claimed) return set(i, { byQty });
     // The amount stays what it was, whichever way it is written.
     if (byQty) set(i, { byQty, qty: r.value ? '1' : '', unitPrice: r.value });
     else set(i, { byQty, value: worth(r) === '0' ? '' : worth(r) });
@@ -161,6 +163,8 @@ export function ContractEditor({
                       inputMode="decimal"
                       dir="ltr"
                       value={r.value}
+                      // A claimed line may grow in quantity only, never in price.
+                      disabled={r.claimed}
                       error={r.value && !above0(VALUE, r.value) ? tr('مبلغ غير صحيح') : null}
                       onChange={(e) => set(i, { value: latin(e.target.value) })}
                     />
@@ -171,8 +175,7 @@ export function ContractEditor({
                     <input
                       type="checkbox"
                       checked={r.byQty}
-                      // A line already claimed keeps its way of counting.
-                      disabled={r.claimed}
+                      disabled={r.claimed && r.byQty}
                       onChange={(e) => toggle(i, e.target.checked)}
                     />
                     {tr('بالكمية والسعر')}

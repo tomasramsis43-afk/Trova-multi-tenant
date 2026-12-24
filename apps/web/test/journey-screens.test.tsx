@@ -247,6 +247,33 @@ describe('اليوم', () => {
     expect(screen.queryByText(/الفوترة الإلكترونية متوقفة/)).toBeNull();
   });
 
+  it('does not ask for a claim right after one', async () => {
+    replies['GET /v1/projects'] = ok([PROJECT]);
+    replies['GET /v1/projects/p1/billing'] = ok({
+      ...BILLING,
+      claims: [{ id: 'k1', number: 1, date: new Date().toISOString().slice(0, 10) }],
+    });
+    mount(<HomePage />);
+    expect(await screen.findByText('لا شيء مطلوب منك الآن.')).toBeTruthy();
+    expect(screen.queryByText('جاهز لمستخلص جديد')).toBeNull();
+  });
+
+  it('measures a line of metres in metres', async () => {
+    const billing = {
+      ...BILLING,
+      contract: [
+        { id: 'l1', description: 'أسوار', qty: '30000', unitPrice: '500', claimedQty: '0' },
+      ],
+    };
+    replies['GET /v1/projects/p1/billing'] = ok(billing);
+    mount(<ProjectBilling project={PROJECT} onChange={() => {}} />);
+    const box = await screen.findByLabelText('الكمية المنجزة من أسوار');
+    fireEvent.change(box, { target: { value: '1234' } });
+    expect(screen.getAllByText('617,000.00').length).toBeGreaterThan(0);
+    fireEvent.change(box, { target: { value: '30001' } });
+    expect(screen.getByText('الكمية من 0 إلى 30000.')).toBeTruthy();
+  });
+
   it('puts the profit of projects in place of the profit of sales', async () => {
     replies['GET /v1/accounting/reports/summary'] = ok({
       cash: '150000',

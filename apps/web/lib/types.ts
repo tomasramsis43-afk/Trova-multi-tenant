@@ -200,6 +200,8 @@ export interface MemberView {
   status: string;
   joinedAt: string | null;
   support?: boolean;
+  /** An employee account without email, run by the company. */
+  staff?: boolean;
   roles: {
     roleId: string;
     roleKey: string;

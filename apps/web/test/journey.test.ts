@@ -108,6 +108,8 @@ describe('percent of work and quantities', () => {
     expect(claimedPercent(line)).toBe('33.33');
     for (const percent of ['', '0', '10', '33.33']) expect(qtyAt(percent, line)).toBe('1');
     expect(claimValue(qtyAt('33.33', line), line, 'SAR')).toBe('0');
+    // Shown as 100 when rounded, yet the last unit can still be claimed.
+    expect(qtyAt('100', { qty: '30000', claimedQty: '29999' })).toBe('30000');
   });
 
   it('prices a claim as the server does: to date, less what was claimed', () => {

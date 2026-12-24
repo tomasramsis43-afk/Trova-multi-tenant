@@ -90,45 +90,64 @@ export async function ensureStarter(
     } else missing.push('purchase_account');
   }
 
-  if ((modules.has('sales') || modules.has('purchases')) && !(await tx.taxCode.count())) {
+  if (modules.has('sales') || modules.has('purchases')) {
+    const codes = await tx.taxCode.findMany({
+      select: { code: true, rate: true, category: true, isActive: true },
+    });
+    const live = codes.filter((c) => c.isActive);
     const standard = STANDARD_TAX[countryCode];
-    if (standard) {
-      // One at a time: their ids keep the order they were made in.
-      await tx.taxCode.create({
-        data: {
-          tenantId,
+    const wanted: {
+      code: string;
+      nameAr: string;
+      nameEn: string;
+      rate: string;
+      category: string;
+    }[] = [];
+    if (!live.some((c) => c.category === 'S')) {
+      if (standard) {
+        wanted.push({
           code: standard.code,
           nameAr: `ضريبة القيمة المضافة ${standard.rate}%`,
           nameEn: `VAT ${standard.rate}%`,
           rate: standard.rate,
           category: 'S',
-        },
-        select: { id: true },
+        });
+      } else missing.push('tax');
+    }
+    // What a company that is not registered for VAT bills with. Out of scope takes no exemption
+    // code: the e-invoice supplies its own.
+    if (!live.some((c) => c.rate.isZero())) {
+      wanted.push({
+        code: 'O0',
+        nameAr: 'خارج نطاق الضريبة',
+        nameEn: 'Out of scope',
+        rate: '0',
+        category: 'O',
       });
-      // Out of scope takes no exemption code: the e-invoice supplies its own.
-      await tx.taxCode.create({
-        data: {
-          tenantId,
-          code: 'O0',
-          nameAr: 'خارج نطاق الضريبة',
-          nameEn: 'Out of scope',
-          rate: '0',
-          category: 'O',
-        },
-        select: { id: true },
-      });
-      created.push('tax');
-    } else missing.push('tax');
+    }
+    // One at a time: their ids keep the order they were made in.
+    let made = false;
+    for (const data of wanted) {
+      // The code may be held by a switched-off or different one, which stays as it is.
+      if (codes.some((c) => c.code === data.code)) {
+        if (!missing.includes('tax')) missing.push('tax');
+        continue;
+      }
+      await tx.taxCode.create({ data: { tenantId, ...data }, select: { id: true } });
+      made = true;
+    }
+    if (made) created.push('tax');
   }
 
   if (modules.has('inventory')) {
-    if (!(await tx.warehouse.count())) {
+    if (!(await tx.warehouse.count({ where: { isActive: true } }))) {
       const branch = await tx.branch.findFirst({
         where: { isActive: true },
         select: { id: true },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       });
-      if (branch) {
+      const taken = await tx.warehouse.count({ where: { code: 'MAIN' } });
+      if (branch && !taken) {
         await tx.warehouse.create({
           data: {
             tenantId,

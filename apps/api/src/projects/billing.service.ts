@@ -8,7 +8,7 @@ import type { Prisma, TenantTx } from '@trova/db';
 import { add, compare, div, isZero, mul, roundToCurrency, sub } from '@trova/money';
 import { fmt, toDate } from '../accounting/dates.js';
 import { advances } from '../accounting/refunds.js';
-import { COMPANY_SCOPE, type BranchScope } from '../authz/branch-scope.js';
+import { branchWhere, COMPANY_SCOPE, type BranchScope } from '../authz/branch-scope.js';
 import { writeAudit } from '../common/audit.js';
 import { SERVICE_SKU } from '../companies/starter.js';
 import type { StockCtx } from '../inventory/stock.service.js';
@@ -545,7 +545,7 @@ export class BillingService implements OnModuleInit {
 
   // ---------- reading ----------
 
-  async overview(tx: TenantTx, tenantId: string, projectId: string) {
+  async overview(tx: TenantTx, tenantId: string, projectId: string, sales: BranchScope) {
     const project = await tx.project.findUniqueOrThrow({
       where: { id: projectId },
       select: { billingRate: true, retentionPercent: true, customerId: true },
@@ -604,22 +604,24 @@ export class BillingService implements OnModuleInit {
       advanceAvailable: project.customerId
         ? (await this.advanceMoney(tx, project.customerId)).available
         : '0',
-      ...(await this.defaults(tx, tenantId)),
+      ...(await this.defaults(tx, tenantId, sales)),
     };
   }
 
   /** What an invoice from a project is written with when the person picks nothing. */
-  private async defaults(tx: TenantTx, tenantId: string) {
+  private async defaults(tx: TenantTx, tenantId: string, sales: BranchScope) {
     const { vatNumber } = await tx.tenant.findUniqueOrThrow({
       where: { id: tenantId },
       select: { vatNumber: true },
     });
     const vatRegistered = Boolean(vatNumber);
-    const warehouse = await tx.warehouse.findFirst({
-      where: { isActive: true },
-      select: { id: true },
+    // The warehouse decides the invoice's branch: with a choice of branches, it is the person's.
+    const warehouses = await tx.warehouse.findMany({
+      where: { isActive: true, ...branchWhere(sales) },
+      select: { id: true, branchId: true },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
+    const oneBranch = new Set(warehouses.map((w) => w.branchId)).size === 1;
     const service = { isStocked: false, isActive: true };
     const item =
       (await tx.item.findFirst({
@@ -644,7 +646,7 @@ export class BillingService implements OnModuleInit {
     return {
       vatRegistered,
       defaults: {
-        warehouseId: warehouse?.id ?? null,
+        warehouseId: oneBranch ? warehouses[0]!.id : null,
         itemId: item?.id ?? null,
         taxCodeId: tax?.id ?? null,
         zeroTaxCodeId: zero?.id ?? null,

@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { isReservedEmail } from '../auth/staff.js';
 import { ENV, type Env } from '../config/env.js';
 
 export interface MailMessage {
@@ -41,6 +42,8 @@ export class ResendMailer extends Mailer {
   }
 
   async send(message: MailMessage): Promise<void> {
+    // Employee accounts have no mailbox.
+    if (isReservedEmail(message.to)) return;
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
@@ -77,6 +80,7 @@ export class MemoryMailer extends Mailer {
   readonly sent: MailMessage[] = [];
 
   async send(message: MailMessage): Promise<void> {
+    if (isReservedEmail(message.to)) return;
     this.sent.push(message);
     this.log.log(`Mail to ${message.to}: ${message.subject}`);
   }

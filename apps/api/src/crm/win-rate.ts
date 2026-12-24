@@ -1,5 +1,6 @@
 import type { Prisma, TenantTx } from '@trova/db';
 import { add } from '@trova/money';
+import { loginName } from '../auth/staff.js';
 
 interface Group {
   won: number;
@@ -61,7 +62,7 @@ export async function winRate(
         where: { id: { in: [...owners.keys()].filter((k): k is string => k !== null) } },
         select: { id: true, email: true },
       })
-    ).map((u) => [u.id, u.email]),
+    ).map((u) => [u.id, loginName(u.email)]),
   );
   return {
     total: withRate(total),

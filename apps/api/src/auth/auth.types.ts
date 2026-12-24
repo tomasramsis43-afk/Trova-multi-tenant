@@ -6,6 +6,8 @@ export interface AuthContext {
   tenantId: string | null;
   tokenHash: string;
   mfaPending: boolean;
+  /** A temporary password set by a manager: nothing else opens until it is changed. */
+  mustChangePassword: boolean;
 }
 
 export type AuthedRequest = Request & { auth?: AuthContext };
@@ -20,3 +22,4 @@ export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const EMAIL_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 export const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
 export const ALLOW_MFA_PENDING = 'trova:allowMfaPending';
+export const ALLOW_PASSWORD_CHANGE = 'trova:allowPasswordChange';

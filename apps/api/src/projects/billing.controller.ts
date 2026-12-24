@@ -152,7 +152,14 @@ export class BillingController {
   @Get(':id/billing')
   @RequirePermission('projects.projects.view')
   overview(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    return this.run(req, id, (tx) => this.billing.overview(tx, this.ctx(req).tenantId, id));
+    return this.run(req, id, (tx) =>
+      this.billing.overview(
+        tx,
+        this.ctx(req).tenantId,
+        id,
+        scopeFor(req.grants!, 'sales.invoices.create'),
+      ),
+    );
   }
 
   @Put(':id/billing/rates')

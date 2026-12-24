@@ -21,6 +21,7 @@ import {
 import { SupplierBody } from '../purchases/suppliers.controller.js';
 import { CustomerBody } from '../sales/sales-master.controller.js';
 import * as n from './normalize.js';
+import { loginName } from '../auth/staff.js';
 
 export interface ImportRow {
   /** The row's number in the user's file, so an error points at what they see. */
@@ -324,7 +325,7 @@ export class ImportService {
       where: { status: 'active', expiresAt: null },
       select: { userId: true, user: { select: { email: true } } },
     });
-    const owners = new Map(members.map((m) => [m.user.email, m.userId]));
+    const owners = new Map(members.map((m) => [loginName(m.user.email), m.userId]));
     const key = (l: { title: string | null; phone: string | null; email: string | null }) =>
       [l.title ?? '', l.phone ?? '', l.email ?? ''].map(n.fold).join('|');
     const have = new Set(

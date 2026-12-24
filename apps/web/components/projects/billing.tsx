@@ -119,6 +119,9 @@ export function ProjectBilling({
           taxes={taxes}
           services={services}
           missing={!ready}
+          bare={
+            !warehouses.length || !services.length || !(vatRegistered ? taxes : zeroRates).length
+          }
           vatRegistered={vatRegistered}
           onSetUp={() => {
             setPicked({});

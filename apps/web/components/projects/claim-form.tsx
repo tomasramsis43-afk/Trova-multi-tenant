@@ -4,7 +4,15 @@ import { compare } from '@trova/money';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../../lib/api';
-import { claimedPercent, claimTotals, claimValue, lineValue, qtyAt } from '../../lib/claims';
+import {
+  claimedPercent,
+  claimTotals,
+  claimValue,
+  isValueLine,
+  lineValue,
+  qtyAt,
+  trim,
+} from '../../lib/claims';
 import type { Journey } from '../../lib/invoices';
 import { can } from '../../lib/nav';
 import { useSession } from '../../lib/session';
@@ -25,6 +33,7 @@ interface Made {
 }
 
 const PERCENT = /^\d{1,3}(\.\d{1,4})?$/;
+const QTY = /^\d{1,12}(\.\d{1,4})?$/;
 
 /**
  * A new claim: how much of each line is done. It is created and then posted; once the draft
@@ -50,7 +59,8 @@ export function ClaimForm({
 }) {
   const { access } = useSession();
   const { money, currency } = useMoney();
-  const [percents, setPercents] = useState<Record<string, string>>({});
+  // Percent done, or the quantity done, as each line is measured.
+  const [dones, setDones] = useState<Record<string, string>>({});
   const [advance, setAdvance] = useState('');
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -65,13 +75,27 @@ export function ClaimForm({
 
   const mayPost = can(access, 'sales.invoices.post');
   const rows = billing.contract.map((l) => {
-    const min = claimedPercent(l);
-    const typed = percents[l.id] ?? min;
-    const bad = typed !== '' && (!PERCENT.test(typed) || compare(typed, '100') > 0);
-    const cumulativeQty = bad ? l.claimedQty : qtyAt(typed, l);
+    // A line of so many metres is measured in metres; one of a value, in percent.
+    const byQty = !isValueLine(l.qty);
+    const min = byQty ? trim(l.claimedQty) : claimedPercent(l);
+    const typed = dones[l.id] ?? min;
+    const bad =
+      typed !== '' &&
+      (byQty
+        ? !QTY.test(typed) || compare(typed, l.qty) > 0
+        : !PERCENT.test(typed) || compare(typed, '100') > 0);
+    const cumulativeQty = bad
+      ? l.claimedQty
+      : byQty
+        ? typed === '' || compare(typed, l.claimedQty) < 0
+          ? trim(l.claimedQty)
+          : typed
+        : qtyAt(typed, l);
     return {
       line: l,
+      byQty,
       min,
+      percent: byQty ? claimedPercent({ qty: l.qty, claimedQty: cumulativeQty }) : typed || min,
       typed,
       bad,
       cumulativeQty,
@@ -96,7 +120,7 @@ export function ClaimForm({
     !rows.some((r) => r.bad) &&
     compare(totals.pays, '0') >= 0;
 
-  const set = (id: string, v: string) => setPercents((p) => ({ ...p, [id]: v }));
+  const set = (id: string, v: string) => setDones((p) => ({ ...p, [id]: v }));
 
   async function approve() {
     setBusy(true);
@@ -116,6 +140,8 @@ export function ClaimForm({
       setError({ text: salesMessage(err), mfa: needsTwoSteps(err) });
       setBusy(false);
       setAsking(false);
+      // The answer may be lost and the draft made: what is claimed so far is read again.
+      onDone();
       return;
     }
     // The draft exists from here on: whatever happens, this form does not send it again.
@@ -135,7 +161,7 @@ export function ClaimForm({
       }
     }
     setMade(result);
-    setPercents({});
+    setDones({});
     setAdvance('');
     setAsking(false);
     setBusy(false);
@@ -190,9 +216,16 @@ export function ClaimForm({
                     max={100}
                     step={5}
                     aria-label={tr('نسبة إنجاز {line}', { line: r.line.description })}
-                    value={r.bad ? r.min : r.typed || r.min}
+                    value={r.bad ? claimedPercent(r.line) : r.percent}
                     onChange={(e) =>
-                      set(r.line.id, compare(e.target.value, r.min) < 0 ? r.min : e.target.value)
+                      set(
+                        r.line.id,
+                        r.byQty
+                          ? qtyAt(e.target.value, r.line)
+                          : compare(e.target.value, r.min) < 0
+                            ? r.min
+                            : e.target.value,
+                      )
                     }
                   />
                   <input
@@ -200,8 +233,12 @@ export function ClaimForm({
                     inputMode="decimal"
                     dir="ltr"
                     min={r.min}
-                    max={100}
-                    aria-label={tr('النسبة % لبند {line}', { line: r.line.description })}
+                    max={r.byQty ? trim(r.line.qty) : 100}
+                    aria-label={
+                      r.byQty
+                        ? tr('الكمية المنجزة من {line}', { line: r.line.description })
+                        : tr('النسبة % لبند {line}', { line: r.line.description })
+                    }
                     aria-invalid={r.bad ? true : undefined}
                     value={r.typed}
                     onChange={(e) => set(r.line.id, latin(e.target.value))}
@@ -214,10 +251,24 @@ export function ClaimForm({
                 <span className="t-muted">
                   {tr('من {total}، وسبق استخلاص {percent}%', {
                     total: money(lineValue(r.line.qty, r.line.unitPrice)),
-                    percent: r.min,
+                    percent: claimedPercent(r.line),
                   })}
                 </span>
-                {r.bad ? <span className="t-error">{tr('النسبة من 0 إلى 100.')}</span> : null}
+                {r.byQty ? (
+                  <span className="t-muted">
+                    {tr('الكمية المنجزة {done} من {qty}', {
+                      done: r.cumulativeQty,
+                      qty: trim(r.line.qty),
+                    })}
+                  </span>
+                ) : null}
+                {r.bad ? (
+                  <span className="t-error">
+                    {r.byQty
+                      ? tr('الكمية من 0 إلى {qty}.', { qty: trim(r.line.qty) })
+                      : tr('النسبة من 0 إلى 100.')}
+                  </span>
+                ) : null}
               </div>
             ))}
             {compare(billing.advanceAvailable, '0') > 0 ? (

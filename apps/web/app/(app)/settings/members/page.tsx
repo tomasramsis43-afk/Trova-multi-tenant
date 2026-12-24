@@ -2,6 +2,12 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import {
+  CredentialsDialog,
+  NewStaffDialog,
+  ResetPasswordDialog,
+  type StaffCredentials,
+} from '../../../../components/members/staff-dialogs';
 import { Alert, Dialog, Empty, Field, Loading, SelectField } from '../../../../components/ui';
 import { api, ApiError } from '../../../../lib/api';
 import { messageFor } from '../../../../lib/errors';
@@ -19,6 +25,8 @@ export default function MembersPage() {
   const { access, me } = useSession();
   const manage = can(access, 'members.manage');
   const invite = can(access, 'members.invite');
+  /** Employee accounts and their passwords are the owner's alone. */
+  const owner = access.isOwner;
   const [members, setMembers] = useState<MemberView[] | null>(null);
   const [invitations, setInvitations] = useState<InvitationView[]>([]);
   const [roles, setRoles] = useState<RoleView[]>([]);
@@ -39,15 +47,21 @@ export default function MembersPage() {
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [needsTwoSteps, setNeedsTwoSteps] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [code, setCode] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [resetting, setResetting] = useState<MemberView | null>(null);
+  const [credentials, setCredentials] = useState<StaffCredentials | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [m, i, r, b] = await Promise.all([
+      const [m, i, r, b, c] = await Promise.all([
         api<MemberView[]>('/v1/members'),
         api<InvitationView[]>('/v1/invitations'),
         api<RoleView[]>('/v1/roles').catch(() => [] as RoleView[]),
         api<BranchView[]>('/v1/branches').catch(() => null),
+        api<{ code: string | null }>('/v1/staff-accounts/code').catch(() => null),
       ]);
+      setCode(c?.code ?? null);
       setBranches(Array.isArray(b) ? b : null);
       setMembers(m);
       setInvitations(i);
@@ -187,6 +201,22 @@ export default function MembersPage() {
     }
   }
 
+  async function enable(m: MemberView) {
+    try {
+      await api(`/v1/members/${m.id}/enable`, { method: 'POST' });
+      await load();
+    } catch (err) {
+      setError(messageFor(err));
+    }
+  }
+
+  async function staffDone(c: StaffCredentials) {
+    setAdding(false);
+    setResetting(null);
+    setCredentials(c);
+    await load();
+  }
+
   async function disable(m: MemberView) {
     try {
       await api(`/v1/members/${m.id}/disable`, { method: 'POST' });
@@ -209,7 +239,12 @@ export default function MembersPage() {
         </div>
         {invite ? (
           <div className="t-row t-push">
-            <button type="button" className="t-btn t-btn-primary" onClick={openInvite}>
+            {owner ? (
+              <button type="button" className="t-btn t-btn-primary" onClick={() => setAdding(true)}>
+                {tr('موظف جديد باسم مستخدم')}
+              </button>
+            ) : null}
+            <button type="button" className="t-btn t-btn-ghost" onClick={openInvite}>
               {tr('دعوة مستخدم', undefined, 'do')}
             </button>
           </div>
@@ -217,6 +252,7 @@ export default function MembersPage() {
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
       {notice ? <Alert tone="info" title={notice} /> : null}
+      {code ? <p className="t-muted">{tr('كود الشركة لدخول الموظفين: {code}', { code })}</p> : null}
       {noBranches}
       <section className="t-panel">
         {!members ? (
@@ -226,7 +262,7 @@ export default function MembersPage() {
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>{tr('البريد الإلكتروني')}</th>
+                  <th>{tr('المستخدم')}</th>
                   <th>{tr('الأدوار')}</th>
                   <th>{tr('الحالة')}</th>
                   <th>{tr('انضم')}</th>
@@ -270,7 +306,24 @@ export default function MembersPage() {
                                   {tr('إيقاف', undefined, 'member')}
                                 </button>
                               ) : null}
+                              {m.staff && owner ? (
+                                <button
+                                  type="button"
+                                  className="t-btn t-btn-ghost t-btn-sm"
+                                  onClick={() => setResetting(m)}
+                                >
+                                  {tr('كلمة المرور')}
+                                </button>
+                              ) : null}
                             </div>
+                          ) : m.staff && owner ? (
+                            <button
+                              type="button"
+                              className="t-btn t-btn-ghost t-btn-sm"
+                              onClick={() => enable(m)}
+                            >
+                              {tr('تشغيل', undefined, 'member')}
+                            </button>
                           ) : null}
                         </td>
                       ) : null}
@@ -317,6 +370,26 @@ export default function MembersPage() {
           </ul>
         )}
       </section>
+      {adding ? (
+        <NewStaffDialog
+          roles={roles}
+          branches={loaded}
+          code={code}
+          onClose={() => setAdding(false)}
+          onDone={staffDone}
+        />
+      ) : null}
+      {resetting ? (
+        <ResetPasswordDialog
+          member={resetting}
+          code={code}
+          onClose={() => setResetting(null)}
+          onDone={staffDone}
+        />
+      ) : null}
+      {credentials ? (
+        <CredentialsDialog credentials={credentials} onClose={() => setCredentials(null)} />
+      ) : null}
       {inviting ? (
         <Dialog
           title={tr('دعوة مستخدم', undefined, 'do')}

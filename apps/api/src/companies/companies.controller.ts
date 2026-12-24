@@ -66,6 +66,11 @@ export class CompaniesController {
     const tenantId = randomUUID();
     const defaults = COUNTRY_DEFAULTS[body.countryCode];
     const { modules = MODULES.map((m) => m.key), starter, ...company } = body;
+    const me = await this.prisma.forUser(userId, (tx) =>
+      tx.user.findUniqueOrThrow({ where: { id: userId }, select: { managedByTenantId: true } }),
+    );
+    // An employee account is run by its company's managers, so it can never own another one.
+    if (me.managedByTenantId) throw new ForbiddenException({ code: 'STAFF_ACCOUNT' });
     await this.prisma.forContext(
       { tenantId, userId },
       async (tx) => {

@@ -32,6 +32,7 @@ import { CustomerBody } from '../sales/sales-master.controller.js';
 import { CrmService, MAX_STAGES } from './crm.service.js';
 import { expectSeen, leadScope } from './scope.js';
 import { winRate } from './win-rate.js';
+import { loginName } from '../auth/staff.js';
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const uuid = z.string().uuid();
@@ -247,7 +248,7 @@ export class CrmController {
         orderBy: { user: { email: 'asc' } },
       }),
     );
-    return rows.map((m) => ({ userId: m.user.id, email: m.user.email }));
+    return rows.map((m) => ({ userId: m.user.id, email: loginName(m.user.email) }));
   }
 
   /** The totals cover everything that matches, also when there are more rows than the limit. */

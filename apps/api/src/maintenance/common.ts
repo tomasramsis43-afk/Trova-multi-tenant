@@ -5,6 +5,7 @@ import { AuthzService } from '../authz/authz.service.js';
 import type { AuthzRequest } from '../authz/permission.guard.js';
 import { writeAudit } from '../common/audit.js';
 import type { Ctx } from '../restaurant/common.js';
+import { loginName } from '../auth/staff.js';
 
 export { ctxOf, inTenant, needAny, text, uuid, type Ctx } from '../restaurant/common.js';
 
@@ -47,7 +48,7 @@ export async function people(
     where: { id: { in: ids.filter((id): id is string => id !== null) } },
     select: { id: true, email: true },
   });
-  const emails = new Map(users.map((u) => [u.id, u.email]));
+  const emails = new Map(users.map((u) => [u.id, loginName(u.email)]));
   return (id) => (id && emails.has(id) ? { userId: id, email: emails.get(id)! } : null);
 }
 

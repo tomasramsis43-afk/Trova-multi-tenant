@@ -118,4 +118,7 @@ export const journey: Dictionary = {
   'أنشئ مشروعًا أولًا.': 'Create a project first.',
   'تفاصيل العقد': 'Contract details',
   'فوترة بالمراحل أو الساعات': 'Bill by milestones or hours',
+  'الكمية المنجزة من {line}': 'Quantity done of {line}',
+  'الكمية المنجزة {done} من {qty}': '{done} of {qty} done',
+  'الكمية من 0 إلى {qty}.': 'Quantity from 0 to {qty}.',
 };

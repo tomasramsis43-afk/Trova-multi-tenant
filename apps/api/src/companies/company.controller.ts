@@ -29,6 +29,7 @@ import { writeAudit } from '../common/audit.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { ensureStarter, STARTER_TX, type StarterResult } from './starter.js';
+import { loginName } from '../auth/staff.js';
 
 const CompanyPatch = z
   .strictObject({
@@ -352,7 +353,7 @@ export class CompanyController {
             select: { id: true, email: true },
           })
         : [];
-      const emails = new Map(actors.map((a) => [a.id, a.email]));
+      const emails = new Map(actors.map((a) => [a.id, loginName(a.email)]));
       const last = page[page.length - 1];
       return {
         items: page.map((r) => ({

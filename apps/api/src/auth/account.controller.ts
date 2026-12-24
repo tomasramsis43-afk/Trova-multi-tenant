@@ -20,12 +20,17 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { AuthService } from './auth.service.js';
 import type { AuthedRequest } from './auth.types.js';
 import { MfaService, MfaStateError } from './mfa.service.js';
-import { AllowMfaPending, SessionGuard } from './session.guard.js';
+import { AllowMfaPending, AllowPasswordChange, SessionGuard } from './session.guard.js';
 
 const CodeBody = z.strictObject({ code: z.string().trim().min(6).max(20) });
 const DisableBody = z.strictObject({
   password: z.string().min(1).max(200),
   code: z.string().trim().min(6).max(20),
+});
+
+const PasswordChangeBody = z.strictObject({
+  currentPassword: z.string().min(1).max(200),
+  newPassword: z.string().min(10).max(200),
 });
 
 const FIFTEEN_MIN = 15 * 60 * 1000;
@@ -43,6 +48,7 @@ export class AccountController {
   @Post('auth/mfa/verify')
   @HttpCode(200)
   @AllowMfaPending()
+  @AllowPasswordChange()
   async verifyLogin(
     @Req() req: AuthedRequest,
     @Body(new ZodPipe(CodeBody)) body: z.infer<typeof CodeBody>,
@@ -55,6 +61,27 @@ export class AccountController {
     }
     this.limiter.reset(`mfa:${userId}`);
     return { status: 'signed_in' };
+  }
+
+  /** Change one's own password. Other devices are signed out. */
+  @Post('me/password')
+  @HttpCode(200)
+  @AllowPasswordChange()
+  async changePassword(
+    @Req() req: AuthedRequest,
+    @Body(new ZodPipe(PasswordChangeBody)) body: z.infer<typeof PasswordChangeBody>,
+  ): Promise<{ status: 'password_changed' }> {
+    const { userId, tokenHash } = req.auth!;
+    this.limiter.hit(`password:${userId}`, 5, FIFTEEN_MIN);
+    if (body.newPassword === body.currentPassword) {
+      throw new BadRequestException({ code: 'PASSWORD_UNCHANGED' });
+    }
+    if (!(await this.auth.changePassword(userId, body.currentPassword, body.newPassword))) {
+      throw new BadRequestException({ code: 'CURRENT_PASSWORD_WRONG' });
+    }
+    this.limiter.reset(`password:${userId}`);
+    await this.auth.revokeOtherSessions(tokenHash);
+    return { status: 'password_changed' };
   }
 
   @Post('me/mfa/setup')
