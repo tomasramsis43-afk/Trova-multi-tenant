@@ -10,12 +10,14 @@ import {
   PlatformTemplatesController,
 } from './platform-support.controller.js';
 import { PlatformController } from './platform.controller.js';
+import { PlatformUsersController } from './platform-users.controller.js';
 import { PlatformGuard } from './platform.guard.js';
 
 @Module({
   imports: [AuthModule],
   controllers: [
     PlatformController,
+    PlatformUsersController,
     PlatformSupportController,
     PlatformTemplatesController,
     PlatformAnnouncementsController,
