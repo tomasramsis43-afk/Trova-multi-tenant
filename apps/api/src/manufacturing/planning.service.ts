@@ -39,12 +39,17 @@ async function balances(tx: TenantTx, itemIds: string[]): Promise<Map<string, st
 }
 
 /**
- * Ordered from suppliers and not yet received, by item and warehouse: confirmed orders only,
- * a draft has not been sent and a closed one is not coming.
+ * Ordered from suppliers and not yet received, by item and warehouse: orders confirmed or
+ * waiting for approval, so that nobody orders twice. A draft has not been sent and a closed
+ * one is not coming.
  */
 async function onOrder(tx: TenantTx, itemIds: string[]): Promise<Map<string, string>> {
   const lines = await tx.purchaseOrderLine.findMany({
-    where: { itemId: { in: itemIds }, isStocked: true, order: { status: 'confirmed' } },
+    where: {
+      itemId: { in: itemIds },
+      isStocked: true,
+      order: { status: { in: ['confirmed', 'pending_approval'] } },
+    },
     select: { id: true, itemId: true, qty: true, order: { select: { warehouseId: true } } },
   });
   const received = await tx.goodsReceiptLine.groupBy({

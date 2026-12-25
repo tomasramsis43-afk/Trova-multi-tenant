@@ -344,8 +344,9 @@ export const journey: Dictionary = {
     'No invoice is chosen, so the amount is kept as an advance and the invoices stay unpaid.',
   'تعذّر حساب الخامات الناقصة، أضف السطور بنفسك.':
     'Could not work out the missing materials; add the lines yourself.',
-  'الكميات هي ناقص الإنتاج المخطط بعد خصم أوامر الشراء المؤكدة. راجعها.':
-    'Quantities are what planned production is short of, after confirmed purchase orders. Check them.',
+  'الكميات هي ناقص الإنتاج المخطط بعد خصم المطلوب من الموردين. راجعها.':
+    'Quantities are what planned production is short of, less what is on order. Check them.',
+  'كل الناقص مطلوب من الموردين بالفعل.': 'Everything short is already on order.',
   'المبلغ الأول اتسجل بالفعل. راجعه في قيود اليومية.':
     'The first amount was already recorded. Check it in the journal.',
 };

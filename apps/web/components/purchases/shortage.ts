@@ -18,6 +18,15 @@ export async function shortageLines(warehouseId = ''): Promise<PrefillLine[]> {
   // Older materials were saved without a tax: they get the one a new material would.
   const usual = (company && saleTax(taxes, Boolean(company.vatNumber))) ?? '';
   const byId = new Map(items.map((i) => [i.id, i]));
+  // A switched-off code, or an item past the first page, is left for the person to choose.
+  const taxFor = (item: Item | undefined) =>
+    !item
+      ? ''
+      : !item.saleTaxCodeId
+        ? usual
+        : live.has(item.saleTaxCodeId)
+          ? item.saleTaxCodeId
+          : '';
   const lines = new Map<string, PrefillLine>();
   for (const n of needs) {
     if (compare(n.short, '0') <= 0) continue;
@@ -25,9 +34,7 @@ export async function shortageLines(warehouseId = ''): Promise<PrefillLine[]> {
     lines.set(n.itemId, {
       itemId: n.itemId,
       qty: had ? add(had.qty, n.short) : n.short,
-      taxCodeId: live.has(byId.get(n.itemId)?.saleTaxCodeId ?? '')
-        ? byId.get(n.itemId)!.saleTaxCodeId!
-        : usual,
+      taxCodeId: taxFor(byId.get(n.itemId)),
       itemLabel: `${n.sku} ${n.nameAr}`,
     });
   }

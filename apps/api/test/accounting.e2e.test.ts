@@ -216,6 +216,8 @@ describe('accounting setup', () => {
     );
     expect(await names()).toHaveLength(1);
 
+    // Checking an import dated there does not open it; posting does.
+    expect(await names()).toHaveLength(1);
     // Two at once: the year is made once and both post.
     const now = [
       await draft(o.s, b, `${year}-01-05`, '1'),
