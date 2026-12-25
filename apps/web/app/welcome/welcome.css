@@ -1,0 +1,469 @@
+/* The public home page (served at `/` to signed-out visitors). Tokens from styles/trova.css. */
+
+.hp {
+  --hp-ink: #1d1a45;
+  --hp-on-ink: #ffffff;
+  --hp-on-ink-2: #dcdbf2;
+  --hp-page: var(--surface);
+  --hp-lead-text: var(--muted);
+  overflow-x: clip;
+  background: var(--hp-page);
+  font-size: 18px;
+  line-height: 1.75;
+}
+.t-app[data-theme='dark'] .hp {
+  --hp-page: var(--bg);
+}
+.hp-wrap {
+  max-width: 1240px;
+  margin-inline: auto;
+  padding-inline: 24px;
+}
+.hp section {
+  scroll-margin-top: 16px;
+}
+
+/* ---------- On ink: the hero and the footer, the same in both themes ---------- */
+.hp-ink {
+  /* The third petal is ink on light pages; here it must be white. */
+  --petal-3: #ffffff;
+  background: var(--hp-ink);
+  color: var(--hp-on-ink);
+}
+.hp .hp-ink a:not(.hp-cta) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--hp-on-ink);
+}
+.hp .hp-ink :focus-visible {
+  outline-color: var(--petal-1);
+}
+.hp-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-head);
+  font-weight: 700;
+  font-size: 24px;
+}
+.hp-logo {
+  width: 38px;
+  height: 38px;
+}
+.hp-brand-sm {
+  gap: 10px;
+  font-size: 18px;
+}
+.hp-brand-sm .hp-logo {
+  width: 28px;
+  height: 28px;
+}
+
+/* ---------- Header and hero ---------- */
+.hp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 32px;
+  padding-top: 20px;
+}
+.hp-nav {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0 28px;
+}
+.hp-lead {
+  padding-top: clamp(40px, 7vw, 92px);
+}
+.hp .hp-lead h1 {
+  max-width: 980px;
+  font-size: clamp(36px, 5.6vw, 76px);
+  font-weight: 700;
+  line-height: 1.28;
+  text-wrap: balance;
+}
+.hp-lead-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px 48px;
+  margin-top: 28px;
+}
+.hp .hp-lead-row p {
+  max-width: 600px;
+  color: var(--hp-on-ink-2);
+  font-size: 20px;
+}
+.hp a.hp-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 0 28px;
+  border-radius: var(--r-pill);
+  font-size: 17px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.hp a.hp-cta-peach {
+  background: var(--petal-2);
+  color: var(--hp-ink);
+}
+.hp a.hp-cta-ink {
+  background: var(--hp-ink);
+  color: var(--hp-on-ink);
+}
+.hp a.hp-cta:hover {
+  filter: brightness(1.08);
+}
+
+/* ---------- The money line ---------- */
+.hp-chart {
+  margin-top: 40px;
+}
+.hp-line {
+  display: none;
+  width: 100%;
+  height: auto;
+  font-family: var(--font);
+}
+.hp-line-narrow {
+  display: block;
+}
+@media (min-width: 600px) {
+  .hp-line-narrow {
+    display: none;
+  }
+  .hp-line-mid {
+    display: block;
+  }
+}
+@media (min-width: 1000px) {
+  .hp-line-mid {
+    display: none;
+  }
+  .hp-line-wide {
+    display: block;
+  }
+}
+.hp-line text {
+  text-anchor: middle;
+}
+.hp-under {
+  fill: var(--petal-4);
+  opacity: 0.14;
+}
+.hp-safe {
+  stroke: var(--petal-4);
+  stroke-width: 2;
+  stroke-dasharray: 2 9;
+}
+.hp-past,
+.hp-coming {
+  fill: none;
+  stroke: var(--hp-on-ink);
+  stroke-width: 5;
+}
+.hp-coming {
+  stroke-dasharray: 14 11;
+}
+.hp-today {
+  stroke: var(--petal-1);
+  stroke-width: 2;
+}
+.hp-line .hp-today-name {
+  fill: var(--petal-1);
+  font-family: var(--font-head);
+  font-size: 20px;
+  font-weight: 700;
+  text-anchor: start;
+}
+.hp-in {
+  --hp-flow: var(--petal-1);
+}
+.hp-out {
+  --hp-flow: var(--petal-2);
+}
+.hp-line circle {
+  fill: var(--hp-ink);
+  stroke: var(--hp-flow);
+  stroke-width: 5;
+}
+.hp-amount {
+  fill: var(--hp-flow);
+  font-family: var(--font-head);
+  font-size: 22px;
+  font-weight: 700;
+}
+.hp-what {
+  fill: var(--hp-on-ink-2);
+  font-size: 17px;
+}
+.hp-line .hp-floor,
+.hp-line .hp-note {
+  fill: #c9c0f3;
+  font-size: 17px;
+  text-anchor: start;
+}
+.hp-line .hp-note {
+  font-size: 15px;
+}
+.hp-line-narrow .hp-amount {
+  font-size: 18px;
+}
+.hp-line-narrow .hp-what,
+.hp-line-narrow .hp-floor {
+  font-size: 14px;
+}
+.hp-line-narrow .hp-note {
+  font-size: 13px;
+}
+
+/* ---------- Sections ---------- */
+.hp-block {
+  padding-block: clamp(64px, 8vw, 112px);
+}
+.hp h2 {
+  font-size: clamp(28px, 3.4vw, 44px);
+  font-weight: 700;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.hp .hp-sub {
+  max-width: 620px;
+  margin: 12px 0 40px;
+  color: var(--hp-lead-text);
+}
+
+.hp-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 32px 72px;
+}
+.hp-jobs {
+  display: flex;
+  flex: 1 1 260px;
+  flex-direction: column;
+}
+.hp .hp-job {
+  min-height: 60px;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--faint);
+  font-family: var(--font-head);
+  font-size: 22px;
+  text-align: start;
+  cursor: pointer;
+}
+.hp .hp-job:hover {
+  color: var(--text);
+}
+.hp .hp-job[aria-pressed='true'] {
+  border-bottom-color: var(--text);
+  color: var(--text);
+  font-weight: 700;
+}
+.hp-panels {
+  display: grid;
+  flex: 2 1 420px;
+  min-width: 0;
+}
+.hp-panel {
+  display: flex;
+  flex-direction: column;
+  grid-area: 1 / 1;
+  justify-content: space-between;
+  gap: 48px;
+  padding: clamp(28px, 4vw, 56px);
+  border-radius: 32px;
+  visibility: hidden;
+}
+.hp-panel[data-shown='true'] {
+  visibility: visible;
+}
+.hp-panel-blue {
+  background: var(--accent-soft);
+}
+.hp-panel-peach {
+  background: var(--warn-soft);
+}
+.hp-panel-violet {
+  background: #e6e1f9;
+}
+.t-app[data-theme='dark'] .hp-panel-violet {
+  background: var(--tint);
+}
+.hp .hp-panel p {
+  font-family: var(--font-head);
+  font-size: clamp(24px, 2.8vw, 36px);
+  font-weight: 500;
+  line-height: 1.55;
+  text-wrap: balance;
+}
+.hp-panel ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hp-panel li {
+  padding: 8px 20px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.hp-till {
+  background: var(--tint);
+}
+.t-app[data-theme='dark'] .hp-till {
+  background: var(--surface);
+}
+.hp-till-in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 40px 64px;
+  padding-top: clamp(64px, 8vw, 104px);
+}
+.hp-till-text {
+  flex: 1 1 320px;
+  padding-bottom: clamp(0px, 6vw, 88px);
+}
+.hp .hp-till-text p {
+  margin-top: 16px;
+  color: var(--text-2);
+}
+.hp-till img {
+  display: block;
+  flex: 2 1 480px;
+  width: 100%;
+  max-width: 780px;
+  height: auto;
+  min-width: 0;
+  border-radius: 24px 24px 0 0;
+  box-shadow: var(--e2);
+}
+
+.hp-safety {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 48px 88px;
+}
+.hp-phone {
+  flex: 0 1 340px;
+  height: 560px;
+  margin-inline: auto;
+  overflow: hidden;
+  border: 10px solid var(--hp-ink);
+  border-radius: 36px;
+  background: #eceef6;
+}
+.t-app[data-theme='dark'] .hp-phone {
+  border-color: var(--border-strong);
+}
+.hp-phone img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.hp-safety-text {
+  flex: 1 1 420px;
+  min-width: 0;
+}
+.hp-safety dl {
+  margin: 32px 0 0;
+}
+.hp-safety dl div {
+  padding: 18px 0;
+  border-top: 1px solid var(--border);
+}
+.hp-safety dt {
+  font-family: var(--font-head);
+  font-size: 19px;
+  font-weight: 700;
+}
+.hp-safety dd {
+  margin: 4px 0 0;
+  color: var(--hp-lead-text);
+}
+
+.hp-band {
+  background: var(--petal-2);
+  color: var(--hp-ink);
+}
+.hp-band-in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px 64px;
+  padding-block: clamp(56px, 7vw, 96px);
+}
+.hp-band h2 {
+  flex: 1 1 320px;
+}
+.hp .hp-band :focus-visible {
+  outline-color: var(--hp-ink);
+}
+
+/* ---------- Footer ---------- */
+.hp-foot {
+  color: var(--hp-on-ink-2);
+}
+.hp-foot-in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 32px;
+  padding-block: 40px;
+}
+.hp-foot .hp-brand {
+  color: var(--hp-on-ink);
+}
+.hp-about {
+  flex: 1 1 240px;
+}
+.hp-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hp .hp-tools .t-btn {
+  border-color: rgba(255, 255, 255, 0.24);
+  background: transparent;
+  color: var(--hp-on-ink);
+}
+.hp .hp-tools .t-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* Phones: brand and sign-in on one row, the three section links on the next. */
+@media (max-width: 699px) {
+  .hp-bar {
+    justify-content: space-between;
+    padding-top: 12px;
+  }
+  .hp-brand {
+    font-size: 22px;
+  }
+  .hp-nav {
+    flex-basis: 100%;
+    justify-content: space-between;
+    order: 3;
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    font-size: 16px;
+  }
+  .hp-jobs {
+    flex-basis: 100%;
+  }
+}
