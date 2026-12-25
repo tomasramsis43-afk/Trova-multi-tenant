@@ -444,6 +444,27 @@ describe('point of sale', () => {
     expect((await move('in', '1')).body.code).toBe('SHIFT_CLOSED');
   });
 
+  it('says what an open shift float the books do not hold, until it is booked', async () => {
+    const t = await till();
+    const gap = async () =>
+      (await get(t.s, '/v1/accounting/reports/summary?date=2027-01-31').expect(200)).body.floatGap;
+    expect(await gap()).toEqual({ accountId: t.acc['1101'], amount: '100.00' });
+    // A posted sale is in both the drawer and the books, so the gap stays the float.
+    await t.sync([t.sale('1', '23')]);
+    expect(await gap()).toEqual({ accountId: t.acc['1101'], amount: '100.00' });
+    const entry = (
+      await send(t.s, 'post', '/v1/accounting/journal', {
+        date: '2027-01-10',
+        lines: [
+          { accountId: t.acc['1101'], debit: '100' },
+          { accountId: t.acc['3101'], credit: '100' },
+        ],
+      }).expect(201)
+    ).body.id as string;
+    await send(t.s, 'post', `/v1/accounting/journal/${entry}/post`).expect(200);
+    expect(await gap()).toBeNull();
+  });
+
   it('keeps till sales and returns out of Egyptian e-invoicing, which has e-receipts for them', async () => {
     const t = await till();
     await sql(

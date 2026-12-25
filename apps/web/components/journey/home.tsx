@@ -166,7 +166,9 @@ export function JourneyHome({ reports }: { reports: boolean }) {
       ) : reports ? (
         <Alert tone="warn" title={tr('تعذّر تحميل أرقام اليوم.')} />
       ) : null}
-      {summary && compare(summary.cash, '0') < 0 ? (
+      {summary?.floatGap ? (
+        <OpeningMoney float={summary.floatGap} onDone={() => void load()} />
+      ) : summary && compare(summary.cash, '0') < 0 ? (
         <OpeningMoney onDone={() => void load()} />
       ) : null}
       {head && (head.kind === 'below' || head.kind === 'breaks') ? (
