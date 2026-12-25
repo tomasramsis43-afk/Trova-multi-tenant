@@ -7,6 +7,7 @@ import { Logo } from '../logo';
 
 const PAGES = [
   ['/platform', 'الشركات'],
+  ['/platform/users', 'المستخدمون'],
   ['/platform/plans', 'الباقات'],
   ['/platform/log', 'سجل العمليات'],
   ['/platform/support', 'الدعم الفني'],
