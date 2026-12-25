@@ -19,7 +19,22 @@ export const FILTERS = [
 ] as const;
 export type CompanyFilter = (typeof FILTERS)[number][0];
 
-export type Overview = Record<Exclude<CompanyFilter, ''> | 'total' | 'openTickets', number>;
+export type Overview = Record<
+  Exclude<CompanyFilter, ''> | 'total' | 'openTickets' | 'users',
+  number
+>;
+
+export interface UserRow {
+  id: string;
+  login: string;
+  staff: boolean;
+  phone: string | null;
+  status: 'active' | 'disabled';
+  emailVerified: boolean;
+  mfaEnabled: boolean;
+  createdAt: string;
+  companies: { id: string; name: string; status: string; roles: string[]; support: boolean }[];
+}
 
 export interface CompanyRow {
   id: string;

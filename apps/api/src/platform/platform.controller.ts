@@ -130,6 +130,7 @@ export interface CompanyRow {
 
 export type PlatformOverview = Record<(typeof COMPANY_FILTERS)[number] | 'total', number> & {
   openTickets: number;
+  users: number;
 };
 
 interface HistoryRow {
@@ -220,6 +221,7 @@ export class PlatformController {
       const out = {
         total: await tx.tenant.count(),
         openTickets: await tx.supportTicket.count({ where: { status: 'open' } }),
+        users: await tx.user.count(),
       } as PlatformOverview;
       for (const f of COMPANY_FILTERS)
         out[f] = await tx.tenant.count({ where: companiesWhere(f, now) });

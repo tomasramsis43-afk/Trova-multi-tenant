@@ -133,6 +133,9 @@ export default function CompanyPage() {
               {c.activeUsers}
               {sub?.userLimit != null ? <small>من {sub.userLimit}</small> : null}
             </span>
+            <Link className="t-stat-n" href={`/platform/users?company=${id}`}>
+              عرض المستخدمين
+            </Link>
           </div>
         </div>
       </section>
