@@ -787,6 +787,37 @@ describe('shop', () => {
     await buy('pct1', '26.10', 'inside');
   });
 
+  it('charges a delivery fee typed with the tax inside exactly, and leaves older fees alone', async () => {
+    const c = await shop();
+    const inside = (
+      await send(c.s, 'post', '/v1/shop/delivery-methods', {
+        name: 'سريع',
+        kind: 'delivery',
+        fee: '20',
+        feeIncludesTax: true,
+      }).expect(201)
+    ).body.id as string;
+    const { body: read } = await get(c.s, '/v1/shop/settings').expect(200);
+    const of = (id: string) => read.methods.find((m: { id: string }) => m.id === id);
+    expect(of(inside)).toMatchObject({ feeIncludesTax: true, feeWithTax: '20.00' });
+    // One added without saying: before tax, as before.
+    expect(of(c.delivery)).toMatchObject({ feeIncludesTax: false, feeWithTax: '23.00' });
+
+    const lines = [{ productId: c.a, qty: 3 }];
+    const cart = await anon()
+      .post(`${c.base}/cart`)
+      .send({ lines, deliveryMethodId: inside })
+      .expect(200);
+    expect(cart.body).toMatchObject({ delivery: '20.00', total: '54.50', tax: '7.11' });
+    const body = orderBody(c, { lines, deliveryMethodId: inside, expectedTotal: '54.50' });
+    const bought = await anon().post(`${c.base}/orders`).send(body).expect(201);
+    const id = await orderId(c, bought.body.number);
+    await send(c.s, 'post', `/v1/shop/orders/${id}/accept`, {}).expect(200);
+    const made = await send(c.s, 'post', `/v1/shop/orders/${id}/invoice`).expect(201);
+    const doc = await get(c.s, `/v1/sales/invoices/${made.body.invoiceId}`).expect(200);
+    expect(Number(doc.body.total)).toBe(54.5);
+  });
+
   it('refuses short coupon codes and stops an address that guesses codes', async () => {
     const c = await shop();
     const coupon = { kind: 'amount', value: '1' };

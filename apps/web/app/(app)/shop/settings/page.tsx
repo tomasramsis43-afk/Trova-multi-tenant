@@ -218,8 +218,9 @@ function SettingsForm({ data, reload }: { data: SettingsReply; reload: () => voi
                   <br />
                   {compare(m.fee, '0') > 0 ? (
                     <>
-                      <span className="t-num">{money(m.fee)}</span> {tr('قبل الضريبة')}
-                      {m.feeWithTax ? (
+                      <span className="t-num">{money(m.fee)}</span>{' '}
+                      {m.feeIncludesTax ? tr('شامل الضريبة') : tr('قبل الضريبة')}
+                      {!m.feeIncludesTax && m.feeWithTax ? (
                         <>
                           {tr('،')} <span className="t-num">{money(m.feeWithTax)}</span>{' '}
                           {tr('شامل الضريبة')}

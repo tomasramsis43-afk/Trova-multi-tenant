@@ -273,14 +273,10 @@ function Refunds({ side }: { side: Side }) {
   const options = useLoad(
     async () => {
       if (!may) return null;
-      const [parties, form] = await Promise.all([
-        api<Choice[]>(conf.parties),
-        api<{ branches: (Choice & { isActive: boolean })[]; accounts: Choice[] }>(
-          `${conf.api}/options`,
-        ),
-      ]);
+      const form = await api<{ branches: (Choice & { isActive: boolean })[]; accounts: Choice[] }>(
+        `${conf.api}/options`,
+      );
       return {
-        parties,
         branches: form.branches.filter((b) => b.isActive),
         accounts: form.accounts,
       };
@@ -289,6 +285,27 @@ function Refunds({ side }: { side: Side }) {
     OWN,
   );
   const [partyId, setParty] = useState('');
+  const [chosen, setChosen] = useState<Choice | null>(null);
+  const [typed, setTyped] = useState('');
+  // Ask once the typing pauses, not on every letter.
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setQ(typed.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [typed]);
+  // The list holds 200 at a time: the rest are found by name, code or phone.
+  const found = useLoad(
+    () =>
+      may
+        ? api<Choice[]>(q ? `${conf.parties}&q=${encodeURIComponent(q)}` : conf.parties)
+        : Promise.resolve([]),
+    q,
+    OWN,
+  );
+  const parties = [
+    ...(chosen && !found.data?.some((p) => p.id === chosen.id) ? [chosen] : []),
+    ...(found.data ?? []),
+  ];
   const [available, setAvailable] = useState<string | null>(null);
   const [branchId, setBranch] = useState('');
   const [accountId, setAccount] = useState('');
@@ -302,6 +319,7 @@ function Refunds({ side }: { side: Side }) {
 
   async function pick(id: string) {
     setParty(id);
+    setChosen(parties.find((p) => p.id === id) ?? null);
     setAvailable(null);
     if (!id) return;
     try {
@@ -317,7 +335,13 @@ function Refunds({ side }: { side: Side }) {
   // Opened from a return: the customer it came from is already picked.
   useEffect(() => {
     const asked = side === 'in' ? new URLSearchParams(window.location.search).get('refund') : null;
-    if (asked && may) void pick(asked);
+    if (!asked || !may) return;
+    void pick(asked);
+    // They may be beyond the first 200, so their name is asked for on its own. A server not
+    // yet redeployed refuses this, and the list then stands as it is.
+    api<Choice[]>(`${conf.parties}&id=${encodeURIComponent(asked)}`)
+      .then((rows) => setChosen(rows[0] ?? null))
+      .catch(() => {});
     // Once, on opening.
   }, []);
 
@@ -368,13 +392,20 @@ function Refunds({ side }: { side: Side }) {
       {options.data ? (
         <div className="t-panel-b">
           <div style={grid}>
+            <Field
+              label={tr('بحث بالاسم أو الرقم')}
+              type="search"
+              maxLength={100}
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+            />
             <SelectField
               label={tr(conf.party)}
               value={partyId}
               onChange={(e) => void pick(e.target.value)}
             >
               <option value="">{tr('اختر')}</option>
-              {options.data.parties.map((p) => (
+              {parties.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.code} {p.nameAr}
                 </option>

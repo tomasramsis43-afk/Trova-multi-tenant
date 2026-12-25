@@ -26,6 +26,7 @@ export function QuickReceive({ onClose }: { onClose: () => void }) {
   const [phone, setPhone] = useState('');
   const [branch, setBranch] = useState('');
   const [device, setDevice] = useState('');
+  const [known, setKnown] = useState('');
   const [serial, setSerial] = useState('');
   const [problem, setProblem] = useState('');
   const [dueDate, setDue] = useState('');
@@ -38,13 +39,20 @@ export function QuickReceive({ onClose }: { onClose: () => void }) {
     ...(options.data?.customers ?? []).filter((c) => c.id !== added?.id),
   ];
   const branches = options.data?.branches ?? [];
-  const branchId = branch || branches[0]?.id || '';
   const mayAdd = canCompany(access, 'sales.customers.manage') && access.modules.includes('sales');
   const manage = can(access, 'maintenance.orders.manage');
   // A new customer is added by the same press that takes the device in.
   const isNew = Boolean(options.data) && mayAdd && (adding || !customers.length);
   const who = isNew ? newName.trim() : customerId;
-  const valid = Boolean(who && branchId && device.trim() && problem.trim());
+  // The devices this customer brought before; one of them may be back.
+  const theirs =
+    !isNew && customerId
+      ? (options.data?.equipment ?? []).filter((e) => e.customerId === customerId)
+      : [];
+  const back = theirs.find((e) => e.id === known);
+  const usual = branches.find((b) => b.id === back?.branchId) ?? branches[0];
+  const branchId = branch || usual?.id || '';
+  const valid = Boolean(who && branchId && (back || device.trim()) && problem.trim());
 
   // While it is being sent the window stays, so that nobody starts a second one meanwhile.
   const close = busy ? () => {} : onClose;
@@ -66,8 +74,9 @@ export function QuickReceive({ onClose }: { onClose: () => void }) {
           requestId,
           customerId: customer,
           branchId,
-          name: device.trim(),
-          serialNo: serial.trim() || undefined,
+          ...(back
+            ? { equipmentId: back.id }
+            : { name: device.trim(), serialNo: serial.trim() || undefined }),
           title: problem.trim(),
           urgent,
           dueDate: manage && dueDate ? dueDate : undefined,
@@ -174,20 +183,38 @@ export function QuickReceive({ onClose }: { onClose: () => void }) {
               ))}
             </SelectField>
           ) : null}
-          <Field
-            label={tr('الجهاز')}
-            hint={tr('مثل: غسالة سامسونج 8 كيلو')}
-            maxLength={200}
-            value={device}
-            onChange={(e) => setDevice(e.target.value)}
-          />
-          <Field
-            label={tr('الرقم التسلسلي (اختياري)')}
-            dir="ltr"
-            maxLength={200}
-            value={serial}
-            onChange={(e) => setSerial(e.target.value)}
-          />
+          {theirs.length ? (
+            <SelectField
+              label={tr('أجهزة العميل المسجلة')}
+              value={back?.id ?? ''}
+              onChange={(e) => setKnown(e.target.value)}
+            >
+              <option value="">{tr('جهاز جديد')}</option>
+              {theirs.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {[e.name, e.serialNo, e.code].filter(Boolean).join(' · ')}
+                </option>
+              ))}
+            </SelectField>
+          ) : null}
+          {back ? null : (
+            <>
+              <Field
+                label={tr('الجهاز')}
+                hint={tr('مثل: غسالة سامسونج 8 كيلو')}
+                maxLength={200}
+                value={device}
+                onChange={(e) => setDevice(e.target.value)}
+              />
+              <Field
+                label={tr('الرقم التسلسلي (اختياري)')}
+                dir="ltr"
+                maxLength={200}
+                value={serial}
+                onChange={(e) => setSerial(e.target.value)}
+              />
+            </>
+          )}
           <Field
             label={tr('العطل')}
             maxLength={200}

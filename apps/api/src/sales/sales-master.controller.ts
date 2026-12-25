@@ -96,6 +96,8 @@ const CustomerPatch = z
   .refine(idComplete);
 const CustomersQuery = z.strictObject({
   q: z.string().trim().min(1).max(100).optional(),
+  /** One customer by id, for a screen opened on them. */
+  id: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
@@ -266,16 +268,19 @@ export class SalesMasterController {
   ) {
     const rows = await this.inTenant(req, (tx) =>
       tx.customer.findMany({
-        where: q.q
-          ? {
-              OR: [
-                { code: { contains: q.q, mode: 'insensitive' } },
-                { nameAr: { contains: q.q, mode: 'insensitive' } },
-                { nameEn: { contains: q.q, mode: 'insensitive' } },
-                { phone: { contains: q.q } },
-              ],
-            }
-          : undefined,
+        where: {
+          id: q.id,
+          ...(q.q
+            ? {
+                OR: [
+                  { code: { contains: q.q, mode: 'insensitive' } },
+                  { nameAr: { contains: q.q, mode: 'insensitive' } },
+                  { nameEn: { contains: q.q, mode: 'insensitive' } },
+                  { phone: { contains: q.q } },
+                ],
+              }
+            : {}),
+        },
         select: CUSTOMER_SELECT,
         orderBy: { code: 'asc' },
         take: q.limit,

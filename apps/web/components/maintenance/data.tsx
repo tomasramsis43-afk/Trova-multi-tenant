@@ -37,6 +37,9 @@ export interface Options {
     location: string | null;
     branchId: string;
     isDown: boolean;
+    /** Absent on a server that has not been redeployed: then every receive is a new device. */
+    serialNo?: string | null;
+    customerId?: string | null;
   })[];
   people: { userId: string; email: string }[];
   branches: { id: string; name: string }[];

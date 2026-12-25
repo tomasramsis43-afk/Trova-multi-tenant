@@ -35,6 +35,7 @@ import {
   unitsLeft,
   withTax,
   beforeDiscount,
+  feePrice,
 } from './cart.js';
 import { effectivePrice } from '../sales/list-prices.js';
 import { publicProducts, stockState } from './catalogue.js';
@@ -227,7 +228,7 @@ export class PublicShopController {
             name: m.name,
             kind: m.kind,
             feeWithTax: charged
-              ? withTax({ unitPrice: fee, gross: null }, item!.rate, currency)
+              ? withTax(feePrice(m), item!.rate, currency)
               : roundToCurrency('0', currency),
             freeOver: m.freeOver ? roundToCurrency(m.freeOver.toFixed(), currency) : null,
             note: m.note,

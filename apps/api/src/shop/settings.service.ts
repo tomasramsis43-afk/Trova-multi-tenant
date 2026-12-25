@@ -8,7 +8,7 @@ import type { TenantTx } from '@trova/db';
 import { compare } from '@trova/money';
 import { fmt, toDate } from '../accounting/dates.js';
 import { audit, lockFor, type Ctx } from '../website/common.js';
-import { bestTaxCode, currencyOf, deliveryItem, withTax } from './cart.js';
+import { bestTaxCode, currencyOf, deliveryItem, feePrice, withTax } from './cart.js';
 
 export interface SettingsInput {
   isOpen: boolean;
@@ -34,6 +34,7 @@ export interface MethodInput {
   name: string;
   kind: 'delivery' | 'pickup';
   fee: string;
+  feeIncludesTax: boolean;
   freeOver: string | null;
   note: string | null;
   isActive: boolean;
@@ -81,10 +82,9 @@ export class ShopSettingsService {
           name: m.name,
           kind: m.kind,
           fee,
+          feeIncludesTax: m.feeIncludesTax,
           feeWithTax:
-            compare(fee, '0') > 0 && item
-              ? withTax({ unitPrice: fee, gross: null }, item.rate, currency)
-              : fee,
+            compare(fee, '0') > 0 && item ? withTax(feePrice(m), item.rate, currency) : fee,
           freeOver: m.freeOver?.toFixed() ?? null,
           note: m.note,
           isActive: m.isActive,

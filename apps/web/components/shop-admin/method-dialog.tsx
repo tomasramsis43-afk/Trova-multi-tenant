@@ -25,6 +25,8 @@ export function MethodDialog({
     name: method?.name ?? '',
     kind: method?.kind ?? ('delivery' as DeliveryKind),
     fee: method?.fee ?? '0',
+    // A new fee is what the buyer pays; one saved earlier keeps its meaning.
+    feeIncludesTax: method ? (method.feeIncludesTax ?? false) : true,
     freeOver: method?.freeOver ?? '',
     note: method?.note ?? '',
     isActive: method?.isActive ?? true,
@@ -46,6 +48,7 @@ export function MethodDialog({
           name: form.name.trim(),
           kind: form.kind,
           fee: pickup ? '0' : form.fee,
+          ...(pickup ? {} : { feeIncludesTax: form.feeIncludesTax }),
           freeOver: pickup ? null : form.freeOver || null,
           note: form.note.trim() || null,
           isActive: form.isActive,
@@ -95,13 +98,26 @@ export function MethodDialog({
         {pickup ? null : (
           <>
             <Field
-              label={tr('الرسوم قبل الضريبة ({currency})', { currency })}
-              hint={tr('يظهر السعر شامل الضريبة في القائمة بعد الحفظ.')}
+              label={
+                form.feeIncludesTax
+                  ? tr('الرسوم شاملة الضريبة ({currency})', { currency })
+                  : tr('الرسوم قبل الضريبة ({currency})', { currency })
+              }
+              hint={
+                form.feeIncludesTax
+                  ? tr('هذا ما يدفعه العميل للتوصيل.')
+                  : tr('يظهر السعر شامل الضريبة في القائمة بعد الحفظ.')
+              }
               inputMode="decimal"
               dir="ltr"
               value={form.fee}
               error={feeOk ? null : tr('مبلغ غير صحيح')}
               onChange={(e) => set({ fee: latin(e.target.value) })}
+            />
+            <Check
+              label={tr('الرسوم شاملة الضريبة')}
+              checked={form.feeIncludesTax}
+              onChange={(feeIncludesTax) => set({ feeIncludesTax })}
             />
             <Field
               label={tr('مجاني عندما تبلغ البضاعة شاملة الضريبة (اختياري)')}

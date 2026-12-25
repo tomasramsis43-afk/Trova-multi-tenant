@@ -74,6 +74,8 @@ export class EquipmentService {
         location: true,
         branchId: true,
         isActive: true,
+        serialNo: true,
+        customerId: true,
         orders: { where: OPEN, select: { downFrom: true, downTo: true } },
       },
       orderBy: { code: 'asc' },
@@ -112,7 +114,12 @@ export class EquipmentService {
       orderBy: { category: 'asc' },
     });
     return {
-      equipment: equipment.map(({ orders, ...e }) => ({ ...e, isDown: isDown(orders) })),
+      equipment: equipment.map(({ orders, customerId, ...e }) => ({
+        ...e,
+        isDown: isDown(orders),
+        // Whose it is matters only to those who take devices in or plan the work.
+        customerId: may.people ? customerId : null,
+      })),
       people: members.map((m) => ({ userId: m.user.id, email: loginName(m.user.email) })),
       branches: branches.map((b) => ({ id: b.id, name: b.nameAr })),
       warehouses: warehouses.map((w) => ({ id: w.id, name: w.nameAr })),
@@ -304,7 +311,7 @@ export class EquipmentService {
     }
   }
 
-  private async expectCustomer(tx: TenantTx, id: string): Promise<void> {
+  async expectCustomer(tx: TenantTx, id: string): Promise<void> {
     if (!(await tx.customer.count({ where: { id, isActive: true } }))) {
       throw new NotFoundException({ code: 'CUSTOMER_NOT_FOUND' });
     }
