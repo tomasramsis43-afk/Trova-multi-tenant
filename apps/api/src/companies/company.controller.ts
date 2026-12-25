@@ -25,6 +25,7 @@ import {
   type AuthzRequest,
 } from '../authz/permission.guard.js';
 import { AddressFields } from '../common/address.js';
+import { applyPlanModules } from '../billing/apply-plan.js';
 import { writeAudit } from '../common/audit.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
@@ -194,6 +195,18 @@ export class CompanyController {
         data: body,
         select: COMPANY_SELECT,
       });
+      // On a paid plan the company cannot switch apps itself: a new line of business brings its own.
+      if (after.sector !== before.sector) {
+        const sub = await tx.subscription.findUnique({
+          where: { tenantId },
+          select: { status: true, planId: true },
+        });
+        const plan =
+          sub?.status !== 'trialing' && sub?.planId
+            ? await tx.plan.findUnique({ where: { id: sub.planId }, select: { modules: true } })
+            : null;
+        if (plan) await applyPlanModules(tx, tenantId, plan.modules);
+      }
       const keys = Object.keys(body) as (keyof typeof body)[];
       await writeAudit(tx, {
         tenantId,

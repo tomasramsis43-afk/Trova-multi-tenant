@@ -18,6 +18,7 @@ import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import type { AuthedRequest } from '../auth/auth.types.js';
 import { SessionGuard } from '../auth/session.guard.js';
+import { applyPlanModules } from '../billing/apply-plan.js';
 import { MODULES, MODULE_KEYS } from '../billing/modules.js';
 import { planView, type PlanView } from '../billing/subscription.controller.js';
 import { companiesWhere, deletionDueAt, effectiveStatus } from '../billing/subscription-status.js';
@@ -484,10 +485,7 @@ export class PlatformController {
             },
             select: { id: true },
           });
-          await tx.tenantModule.deleteMany({ where: { tenantId: id } });
-          await tx.tenantModule.createMany({
-            data: plan.modules.map((moduleKey) => ({ tenantId: id, moduleKey })),
-          });
+          await applyPlanModules(tx, id, plan.modules);
           await tx.tenant.update({
             where: { id },
             data: { status: 'active' },

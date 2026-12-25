@@ -35,3 +35,62 @@ export const TRIAL_DAYS = 14;
 export const GRACE_DAYS = 7;
 /** Days after suspension before the company's data is deleted (owner's decision). */
 export const RETENTION_DAYS = 90;
+
+// Modules that belong to particular lines of business; every company is offered the rest.
+export const SPECIALTY_MODULES: ReadonlySet<string> = new Set([
+  'pos',
+  'restaurant',
+  'shop',
+  'manufacturing',
+  'maintenance',
+  'projects',
+]);
+
+// The specialty modules of each line of business (Tenant.sector). Same choices as
+// INDUSTRY_GROUPS in apps/web/lib/apps.ts; a web test keeps the two in step.
+export const SECTOR_MODULES: Readonly<Record<string, readonly string[]>> = {
+  grocery: ['pos', 'shop'],
+  clothing: ['pos', 'shop'],
+  electronics: ['pos', 'shop'],
+  furniture: ['pos', 'manufacturing', 'shop'],
+  hardware: ['pos'],
+  bookstore: ['pos', 'shop'],
+  ecommerce: ['shop'],
+  restaurant: ['pos', 'restaurant', 'manufacturing'],
+  cafe: ['pos', 'restaurant', 'manufacturing'],
+  bakery: ['pos', 'manufacturing', 'shop'],
+  hotel: ['maintenance'],
+  pharmacy: ['pos', 'shop'],
+  clinic: [],
+  optics: ['pos', 'shop'],
+  salon: ['pos'],
+  gym: ['pos', 'maintenance'],
+  contracting: ['projects'],
+  engineering: ['projects'],
+  real_estate: ['maintenance'],
+  wholesale: ['pos'],
+  factory: ['manufacturing', 'maintenance'],
+  workshop: ['manufacturing', 'maintenance'],
+  consulting: ['projects'],
+  law: ['projects'],
+  agency: ['projects'],
+  field_service: ['maintenance'],
+  nonprofit: ['projects'],
+  other: [...SPECIALTY_MODULES],
+};
+
+/**
+ * What a plan switches on for one company: the plan's modules without those of other lines of
+ * business. What the company already uses stays if the plan has it. A company without a known
+ * line of business gets the whole plan.
+ */
+export function modulesFor(
+  planModules: readonly string[],
+  sector: string | null,
+  on: Iterable<string>,
+): string[] {
+  const own = sector !== null && Object.hasOwn(SECTOR_MODULES, sector) && SECTOR_MODULES[sector];
+  if (!own) return [...planModules];
+  const keep = new Set([...own, ...on]);
+  return planModules.filter((m) => !SPECIALTY_MODULES.has(m) || keep.has(m));
+}
