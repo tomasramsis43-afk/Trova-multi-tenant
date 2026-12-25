@@ -444,6 +444,66 @@ describe('point of sale', () => {
     expect((await move('in', '1')).body.code).toBe('SHIFT_CLOSED');
   });
 
+  it('offers to book a shift float the books did not hold, once', async () => {
+    const t = await till();
+    // A cash entry is dated today by the company's clock: stretch the first period back to it.
+    await sql(
+      t.o.companyId,
+      `UPDATE fiscal_periods SET start_date = LEAST(start_date, current_date - 1)
+        WHERE start_date = '2027-01-01'`,
+    );
+    const gap = async () =>
+      (await get(t.s, '/v1/accounting/reports/summary?date=2027-01-31').expect(200)).body.floatGap;
+    const expected = { shiftId: t.shiftId, accountId: t.acc['1101'], amount: '100.00' };
+    expect(await gap()).toMatchObject(expected);
+    // Sales and what is paid from the drawer after opening do not change it.
+    await t.sync([t.sale('1', '23')]);
+    expect(await gap()).toMatchObject(expected);
+    // Money put on the drawer by hand since it opened may be this very float.
+    const byHand = async (debit: string, credit: string) => {
+      const id = (
+        await send(t.s, 'post', '/v1/accounting/journal', {
+          date: '2027-01-10',
+          lines: [
+            { accountId: t.acc[debit], debit: '1' },
+            { accountId: t.acc[credit], credit: '1' },
+          ],
+        }).expect(201)
+      ).body.id as string;
+      await send(t.s, 'post', `/v1/accounting/journal/${id}/post`).expect(200);
+      return id;
+    };
+    // Paid out of the drawer by hand: still the same float.
+    await byHand('3101', '1101');
+    expect(await gap()).toMatchObject(expected);
+    const book = (cash: string) => send(t.s, 'post', `/v1/pos/shifts/${t.shiftId}/float`, { cash });
+    expect((await book('90').expect(409)).body.code).toBe('FLOAT_CHANGED');
+    await book('100').expect(201);
+    expect(await gap()).toBeNull();
+    expect((await book('100').expect(409)).body.code).toBe('FLOAT_CHANGED');
+    // Only the first shift of a drawer is asked about.
+    await send(t.s, 'post', `/v1/pos/shifts/${t.shiftId}/close`, { cash: '123' }).expect(200);
+    await send(t.s, 'post', `/v1/pos/devices/${t.device}/shifts`, { cash: '900' }).expect(201);
+    expect(await gap()).toBeNull();
+
+    // Money put on the drawer by hand since it opened may be this very float.
+    const u = await till();
+    const gapOf = async () =>
+      (await get(u.s, '/v1/accounting/reports/summary?date=2027-01-31').expect(200)).body.floatGap;
+    expect(await gapOf()).not.toBeNull();
+    const put = (
+      await send(u.s, 'post', '/v1/accounting/journal', {
+        date: '2027-01-10',
+        lines: [
+          { accountId: u.acc['1101'], debit: '1' },
+          { accountId: u.acc['3101'], credit: '1' },
+        ],
+      }).expect(201)
+    ).body.id as string;
+    await send(u.s, 'post', `/v1/accounting/journal/${put}/post`).expect(200);
+    expect(await gapOf()).toBeNull();
+  });
+
   it('keeps till sales and returns out of Egyptian e-invoicing, which has e-receipts for them', async () => {
     const t = await till();
     await sql(

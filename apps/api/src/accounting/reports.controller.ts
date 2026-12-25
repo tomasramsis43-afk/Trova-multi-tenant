@@ -34,6 +34,7 @@ import { JournalService } from './journal.service.js';
 import { aging, partyExists, partyList, statement, statementCurrencies } from './party-reports.js';
 import { cashFlow, costCenterReport } from './cash-reports.js';
 import { cashTimeline } from './cash-timeline.js';
+import { floatGap } from '../pos/float-gap.js';
 import { homeSummary, tradeReport } from './trade-reports.js';
 import { vatReturn } from './vat-return.js';
 
@@ -307,7 +308,14 @@ export class AccountingReportsController {
       AuthzService.allows(req.grants!, 'projects.finance.view') &&
       AuthzService.allows(req.grants!, 'projects.projects.view_all');
     return this.inTenant(req, async (tx) => {
-      const home = await homeSummary(tx, toDate(q.date), await this.base(tx, req.auth!.tenantId!));
+      const currency = await this.base(tx, req.auth!.tenantId!);
+      const home = {
+        ...(await homeSummary(tx, toDate(q.date), currency)),
+        floatGap:
+          req.access!.modules.has('pos') && req.access!.modules.has('accounting')
+            ? await floatGap(tx, currency)
+            : null,
+      };
       if (!projects) return { ...home, projects: null };
       const month = { from: `${q.date.slice(0, 7)}-01`, to: q.date };
       const { totals } = await projectProfit(tx, {}, month);

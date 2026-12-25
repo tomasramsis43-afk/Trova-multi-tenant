@@ -199,6 +199,7 @@ export const messages: Dictionary = {
   'اختر حساب صندوق من الأصول يقبل الترحيل.': 'Choose an asset cash account that accepts posting.',
   'اختر عميلًا نقديًا نشطًا بدون حد ائتمان.': 'Choose an active cash customer with no credit limit.',
   'توجد وردية مفتوحة على هذا الجهاز.': 'There is an open shift on this device.',
+  'الأرقام اتغيرت. حدّث الصفحة وراجعها.': 'The figures changed. Reload the page and check them.',
   'الوردية مغلقة بالفعل.': 'The shift is already closed.',
   'الوردية غير موجودة.': 'The shift does not exist.',
   'المبلغ يحتوي على كسور أكثر مما تقبله العملة.':

@@ -118,6 +118,11 @@ export const journey: Dictionary = {
   'دخل {revenue}، وصُرف {cost}': 'Income {revenue}, spent {cost}',
   'لك عند العملاء': 'Customers owe you',
   'في الطريق': 'On order',
+  'عهدة الوردية فيها {amount} مش في الدفاتر. سجّلها':
+    '{amount} of the shift float is not in the books. Record it',
+  'عهدة فتح الوردية': 'Shift opening float',
+  'سجّلها لو فلوس العهدة دي جديدة على الشغل (مش من الخزنة). بتتسجل {amount} رأس مال.':
+    'Record it if this float is new money for the business (not from the safe). {amount} is booked as capital.',
   'العميل هيدفع بالشبكة؟ المدير يضيف طريقة دفع من «إدارة نقاط البيع».':
     'Card payment? A manager adds a payment method in Point of sale admin.',
   'تقبل شبكة؟ أضف طريقة الدفع من هنا': 'Taking cards? Add the payment method here',
