@@ -158,6 +158,10 @@ describe('notifications', () => {
     await app.get(JobWorker).runOnce();
     const mail = mailer.sent.find(joinedMail);
     expect(mail?.subject).toBe('Trova: انضم مستخدم جديد');
+    // The queued job carries the designed version to the mailer, next to the text.
+    expect(mail?.html).toContain('<html lang="ar" dir="rtl">');
+    expect(mail?.html).toContain('/settings/members"');
+    expect(mail?.text).toContain('/settings/members');
 
     // Each user sees only their own.
     expect((await get(emp, '/v1/notifications').expect(200)).body.items).toEqual([]);

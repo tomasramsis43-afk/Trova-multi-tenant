@@ -6,6 +6,8 @@ export interface MailMessage {
   to: string;
   subject: string;
   text: string;
+  /** Sent beside `text`, never instead of it. */
+  html?: string;
   /** Shown as the sender's name in front of the platform's own address. */
   fromName?: string;
   replyTo?: string;
@@ -58,6 +60,7 @@ export class ResendMailer extends Mailer {
         to: [message.to],
         subject: message.subject,
         text: message.text,
+        ...(message.html ? { html: message.html } : {}),
         ...(message.replyTo ? { reply_to: message.replyTo } : {}),
         ...(message.headers ? { headers: message.headers } : {}),
       }),

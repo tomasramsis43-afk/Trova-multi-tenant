@@ -512,7 +512,10 @@ export class MembersController {
           });
           return me?.locale as Locale | undefined;
         }));
-      await this.mailer.send({ to: body.email, ...invitationMail(locale, companyName, link) });
+      await this.mailer.send({
+        to: body.email,
+        ...invitationMail(locale, this.env.WEB_ORIGIN, companyName, link),
+      });
     } catch (err) {
       this.log.error(`Invitation mail failed: ${(err as Error).message}`);
     }

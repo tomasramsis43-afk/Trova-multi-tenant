@@ -156,7 +156,7 @@ export class AuthService {
     const link = `${this.env.WEB_ORIGIN}/reset-password?token=${encodeURIComponent(token)}`;
     try {
       const locale = await userLocale(this.prisma, email);
-      await this.mailer.send({ to: email, ...resetMail(locale, link) });
+      await this.mailer.send({ to: email, ...resetMail(locale, this.env.WEB_ORIGIN, link) });
     } catch (err) {
       this.log.error(`Reset mail failed: ${(err as Error).message}`);
     }
@@ -213,7 +213,7 @@ export class AuthService {
     const link = `${this.env.WEB_ORIGIN}/verify-email?token=${encodeURIComponent(token)}`;
     try {
       const locale = await userLocale(this.prisma, email);
-      await this.mailer.send({ to: email, ...verificationMail(locale, link) });
+      await this.mailer.send({ to: email, ...verificationMail(locale, this.env.WEB_ORIGIN, link) });
     } catch (err) {
       // The account exists; the user can ask for a new link. Never log the token.
       this.log.error(`Verification mail failed: ${(err as Error).message}`);
