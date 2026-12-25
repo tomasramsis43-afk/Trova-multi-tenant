@@ -27,6 +27,7 @@ export const DONE: readonly string[] = [
   'app/(app)/accounting/cheques/page.tsx',
   'app/theme-toggle.tsx',
   'app/global-error.tsx',
+  'app/not-found.tsx',
   'components/apps/app-picker.tsx',
   'components/apps/industry-picker.tsx',
   'components/apps/sector-field.tsx',
