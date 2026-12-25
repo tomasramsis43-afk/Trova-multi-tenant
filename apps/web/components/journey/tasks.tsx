@@ -251,6 +251,12 @@ async function shopTasks(access: Access): Promise<Task[]> {
       (r) => r.rows,
       () => [] as ShopOrder[],
     );
+  // Taking the money makes an invoice and a receipt: only for those who may do both.
+  const collects =
+    can(access, 'shop.orders.manage') &&
+    can(access, 'sales.invoices.create') &&
+    can(access, 'sales.invoices.post') &&
+    can(access, 'sales.receipts.create');
   const [fresh, accepted, shipped, delivered, products] = await Promise.all([
     of('new'),
     of('accepted'),
@@ -283,13 +289,9 @@ async function shopTasks(access: Access): Promise<Task[]> {
   return [
     ...line(fresh, tr('جهّزه'), value),
     ...line(accepted, tr('ابعته'), value),
-    ...line(shipped, tr('سلّمه وحصّل'), value),
+    ...line(shipped, collects ? tr('سلّمه وحصّل') : tr('سلّمه'), value),
     // Handed over with no invoice: the money shows nowhere else.
-    ...line(
-      delivered.filter((o) => o.invoiced === false),
-      tr('حصّله'),
-      value,
-    ),
+    ...line(collects ? delivered.filter((o) => o.invoiced === false) : [], tr('حصّله'), value),
     ...(out.length
       ? [
           {
@@ -324,7 +326,14 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
     let stop = false;
     Promise.all([
       projectsToClaim(access).catch(() => [] as ProjectRow[]),
-      loadDecisions(access.company.baseCurrency),
+      loadDecisions(
+        access.company.baseCurrency,
+        // An online shop's orders are listed by where they stand now; the "new order" notices
+        // would repeat them, or show one that is already delivered or cancelled.
+        journeyOf(access.company.sector)?.kind === 'online' && can(access, 'shop.orders.view')
+          ? (d) => d.href.startsWith('/shop/orders/')
+          : undefined,
+      ),
       retailTasks(access).catch(() => [] as Task[]),
       factoryTasks(access).catch(() => [] as Task[]),
       receiveTasks(access).catch(() => [] as Task[]),

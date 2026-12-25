@@ -108,8 +108,8 @@ function Editor() {
         !a.controlKind &&
         (!a.currency || a.currency === currency),
     );
-    // Money at the counter goes to the cash box unless another account is picked.
-    const box = usable.find((a) => a.code === '1101');
+    // Money goes to the cash box unless another account is picked, or the buyer paid by transfer.
+    const box = usable.find((a) => a.code === (params.get('bank') ? '1102' : '1101'));
     if (box) setAccountId((id) => id || box.id);
     return { branches: active, withholdingRates, accounts: usable };
   }, 'refs');

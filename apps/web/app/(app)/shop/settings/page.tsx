@@ -210,9 +210,11 @@ function SettingsForm({ data, reload }: { data: SettingsReply; reload: () => voi
               <li key={m.id} className="t-list-row web-row">
                 <span className="web-main">
                   <b>{m.name}</b>{' '}
-                  <span className="t-muted">
-                    {m.kind === 'pickup' ? tr('استلام من المحل') : tr('توصيل')}
-                  </span>
+                  {m.name === (m.kind === 'pickup' ? tr('استلام من المحل') : tr('توصيل')) ? null : (
+                    <span className="t-muted">
+                      {m.kind === 'pickup' ? tr('استلام من المحل') : tr('توصيل')}
+                    </span>
+                  )}
                   <br />
                   {compare(m.fee, '0') > 0 ? (
                     <>

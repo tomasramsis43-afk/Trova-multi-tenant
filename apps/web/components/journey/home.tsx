@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { add, compare } from '@trova/money';
+import { add, compare, sub } from '@trova/money';
 import { useCallback, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { api } from '../../lib/api';
@@ -135,17 +135,25 @@ export function JourneyHome({ reports }: { reports: boolean }) {
                 ? tr('لا طلبات جديدة من المتجر')
                 : shop.count > shop.fresh.length
                   ? tr('{n} طلبات جديدة', { n: shop.count })
-                  : tr('{n} طلبات جديدة بـ {amount}', {
-                      n: shop.count,
-                      amount: money(add('0', ...shop.fresh.map((o) => o.total))),
-                    })}
+                  : shop.count === 1
+                    ? tr('طلب جديد بـ {amount}', { amount: money(shop.fresh[0]!.total) })
+                    : tr('{n} طلبات جديدة بـ {amount}', {
+                        n: shop.count,
+                        amount: money(add('0', ...shop.fresh.map((o) => o.total))),
+                      })}
             </p>
           ) : null}
           <p>
-            {tr('لك {receivable} عند العملاء، وعليك {payable} للموردين', {
-              receivable: money(summary.receivable),
-              payable: money(summary.payable),
-            })}
+            {compare(summary.receivable, '0') < 0
+              ? // Returned goods already paid for: the shop owes the buyer until it pays back.
+                tr('للعملاء عندك {credit}، وعليك {payable} للموردين', {
+                  credit: money(sub('0', summary.receivable)),
+                  payable: money(summary.payable),
+                })
+              : tr('لك {receivable} عند العملاء، وعليك {payable} للموردين', {
+                  receivable: money(summary.receivable),
+                  payable: money(summary.payable),
+                })}
           </p>
         </section>
       ) : reports ? (

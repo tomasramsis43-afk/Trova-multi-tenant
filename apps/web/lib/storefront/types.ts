@@ -94,6 +94,9 @@ export interface Quote {
   total: string;
   discount: string;
   discountTax?: DiscountTax;
+  /** The goods before the coupon and the cut itself, both tax included; missing on an older server. */
+  fullGoods?: string;
+  couponOff?: string;
   couponProblem: 'INVALID' | 'EXPIRED' | 'USED_UP' | null;
   belowMinimum: boolean;
 }
@@ -104,7 +107,8 @@ export interface TrackedOrder {
   number: number;
   status: OrderStatus;
   createdAt: string;
-  lines: { name: string; qty: number | string; total: string }[];
+  lines: { name: string; qty: number | string; total: string; fullTotal?: string }[];
+  couponOff?: string;
   total: string;
   couponCode: string | null;
   discount: string;

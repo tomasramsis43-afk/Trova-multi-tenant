@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Pending,
   errorText,
@@ -313,6 +313,13 @@ function Refunds({ side }: { side: Side }) {
       setFailed(errorText(err, OWN));
     }
   }
+
+  // Opened from a return: the customer it came from is already picked.
+  useEffect(() => {
+    const asked = side === 'in' ? new URLSearchParams(window.location.search).get('refund') : null;
+    if (asked && may) void pick(asked);
+    // Once, on opening.
+  }, []);
 
   async function run(fn: () => Promise<unknown>) {
     setBusy(true);

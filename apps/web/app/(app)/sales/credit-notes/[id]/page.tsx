@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { compare } from '@trova/money';
 import {
   ConfirmDialog,
   Messages,
@@ -45,7 +46,17 @@ export default function CreditNotePage() {
   const state = useLoad(async () => {
     const note = await api<CreditNote>(`/v1/sales/credit-notes/${id}`);
     const invoice = await api<Invoice>(`/v1/sales/invoices/${note.invoiceId}`);
-    return { note, invoice };
+    // Paid for already: what was returned is now owed back to the customer.
+    const credit =
+      note.status === 'posted' && can(access, 'sales.receipts.reverse')
+        ? await api<{ available: string | null }>(
+            `/v1/sales/receipts/credit?customerId=${note.customerId}`,
+          ).then(
+            (r) => r.available,
+            () => null,
+          )
+        : null;
+    return { note, invoice, credit };
   }, id);
   const [asking, setAsking] = useState<'post' | 'delete' | null>(null);
   const { busy, error, notice, run } = useAction();
@@ -73,7 +84,7 @@ export default function CreditNotePage() {
   }
 
   if (!state.data) return state.error ? <Alert tone="bad" title={state.error} /> : <Loading />;
-  const { note, invoice } = state.data;
+  const { note, invoice, credit } = state.data;
   const draft = note.status === 'draft';
   const paper = printed(note.eInvoice, 'credit-note', 'إشعار دائن'); // i18n-ignore
   const foreign = note.currency ?? null;
@@ -104,6 +115,14 @@ export default function CreditNotePage() {
         </div>
         <div className="t-row t-push">
           <StatusBadge status={note.status} />
+          {credit && compare(credit, '0') > 0 ? (
+            <Link
+              className="t-btn t-btn-primary"
+              href={`/accounting/cheques?refund=${note.customerId}`}
+            >
+              {tr('رد المبلغ للعميل')}
+            </Link>
+          ) : null}
           {draft && can(access, 'sales.invoices.create') ? (
             <>
               <Link className="t-btn t-btn-secondary" href={`/sales/credit-notes/new?edit=${id}`}>

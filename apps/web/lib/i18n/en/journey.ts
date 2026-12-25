@@ -301,6 +301,12 @@ export const journey: Dictionary = {
   جهّزه: 'Prepare it',
   ابعته: 'Send it',
   'سلّمه وحصّل': 'Hand over and collect',
+  سلّمه: 'Hand over',
+  'رد المبلغ للعميل': 'Refund the customer',
+  'مبلغ ثابت': 'Fixed amount',
+  'طلب جديد بـ {amount}': '1 new order worth {amount}',
+  'للعملاء عندك {credit}، وعليك {payable} للموردين':
+    'You owe customers {credit}, and suppliers {payable}',
   'منتج خلص من المتجر': 'A product is sold out',
   '{n} منتجات خلصت من المتجر': '{n} products are sold out',
   'لا طلبات جديدة من المتجر': 'No new store orders',

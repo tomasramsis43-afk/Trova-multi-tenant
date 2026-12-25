@@ -128,7 +128,8 @@ export default function ShopOrderPage() {
         ).status;
       }
       if (status !== 'posted') return tr('الفاتورة بانتظار الموافقة');
-      target = `/sales/receipts/new?customer=${o!.customer!.id}&invoice=${id}`;
+      const bank = o!.paymentMethod === 'bank_transfer' ? '&bank=1' : '';
+      target = `/sales/receipts/new?customer=${o!.customer!.id}&invoice=${id}${bank}`;
     });
     if (target) router.push(target);
   }
@@ -204,6 +205,17 @@ export default function ShopOrderPage() {
               {tr('إنشاء فاتورة')}
             </button>
           ) : null}
+          {o.status === 'delivered' &&
+          bill?.status === 'posted' &&
+          sales &&
+          can(access, 'sales.invoices.create') ? (
+            <Link
+              className="t-btn t-btn-secondary"
+              href={`/sales/credit-notes/new?invoice=${bill.id}`}
+            >
+              {tr('مرتجع')}
+            </Link>
+          ) : null}
           {manage && o.status === 'accepted' ? (
             <button
               type="button"
@@ -252,7 +264,7 @@ export default function ShopOrderPage() {
         <div className="web-side">
           <section className="t-panel" aria-label={tr('أصناف الطلب')}>
             <div className="t-tablewrap">
-              <table className="t-table">
+              <table className="t-table t-cardlist">
                 <thead>
                   <tr>
                     <th>{tr('الصنف')}</th>
@@ -269,14 +281,16 @@ export default function ShopOrderPage() {
                       key={`${l.itemId}-${i}`}
                       className={short.includes(l) ? 'web-short' : undefined}
                     >
-                      <td>
+                      <td className="c-wide">
                         {l.name}{' '}
                         {short.includes(l) ? (
                           <span className="t-badge is-warn">{tr('ناقص')}</span>
                         ) : null}
                       </td>
-                      <td className="n t-num">{qtyText(String(l.qty))}</td>
-                      <td className="n t-num">
+                      <td data-label={tr('الكمية')} className="n t-num">
+                        {qtyText(String(l.qty))}
+                      </td>
+                      <td data-label={tr('سعر الوحدة')} className="n t-num">
                         {money(l.grossUnitPrice ?? l.unitPrice)}
                         {anyGross ? (
                           <span className="t-sub">
@@ -284,9 +298,13 @@ export default function ShopOrderPage() {
                           </span>
                         ) : null}
                       </td>
-                      <td className="n t-num">{money(l.tax)}</td>
-                      <td className="n t-num">{money(l.net)}</td>
-                      <td className="n t-num">
+                      <td data-label={tr('الضريبة')} className="n t-num">
+                        {money(l.tax)}
+                      </td>
+                      <td data-label={tr('الصافي')} className="n t-num">
+                        {money(l.net)}
+                      </td>
+                      <td data-label={tr('المتاح')} className="n t-num">
                         {l.available === null ? '' : qtyText(String(l.available))}
                       </td>
                     </tr>

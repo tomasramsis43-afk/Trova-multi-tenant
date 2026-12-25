@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { api } from '../../lib/api';
 import { tr } from '../../lib/i18n';
+import { pricesWithTax } from '../../lib/journey';
+import { useSession } from '../../lib/session';
 import { MONEY } from '../sales/amounts';
 import { latin, Messages, useAction, useLoad } from '../sales/common';
 import { Field, SelectField } from '../ui';
@@ -11,6 +13,8 @@ import { SHOP, type Coupon } from './data';
 const PATH = `${SHOP}/coupons`;
 
 export function Coupons({ manage }: { manage: boolean }) {
+  // Such a shop's amount comes off what the buyer pays, as long as its prices carry the tax.
+  const inclusive = pricesWithTax(useSession().access.company.sector);
   const list = useLoad(() => api<Coupon[]>(PATH), 'coupons');
   const blank = { code: '', kind: 'percent' as Coupon['kind'], value: '', max: '', until: '' };
   const [form, setForm] = useState(blank);
@@ -70,7 +74,7 @@ export function Coupons({ manage }: { manage: boolean }) {
               onChange={(e) => set({ kind: e.target.value as Coupon['kind'] })}
             >
               <option value="percent">{tr('نسبة مئوية')}</option>
-              <option value="amount">{tr('مبلغ قبل الضريبة')}</option>
+              <option value="amount">{inclusive ? tr('مبلغ ثابت') : tr('مبلغ قبل الضريبة')}</option>
             </SelectField>
             <Field
               label={tr('قيمة الخصم')}
