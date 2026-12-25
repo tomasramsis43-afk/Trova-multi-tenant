@@ -122,16 +122,19 @@ export function OrderView({ slug, orderKey }: { slug: string; orderKey: string }
               <span>
                 {l.name} <small className="st-muted">× {String(l.qty)}</small>
               </span>
-              <span>{moneyText(l.total, order.currency)}</span>
+              <span>{moneyText(l.fullTotal ?? l.total, order.currency)}</span>
             </li>
           ))}
           {order.couponCode && (
             <li>
               <span>
                 خصم الكوبون {order.couponCode}
-                {discountNote(order.discountTax)}
+                {order.couponOff ? '' : discountNote(order.discountTax)}
               </span>
-              <span>{moneyText(order.discount, order.currency)}</span>
+              <span>
+                <bdi dir="ltr">−</bdi>{' '}
+                {moneyText(order.couponOff ?? order.discount, order.currency)}
+              </span>
             </li>
           )}
           <li className="st-summary-total">

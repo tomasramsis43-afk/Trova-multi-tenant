@@ -63,7 +63,7 @@ export function AllocationTable({
   const money = foreign ? (v: string) => foreignMoney(v, foreign) : base.money;
   return (
     <div className="t-tablewrap">
-      <table className="t-table">
+      <table className="t-table t-cardlist">
         <thead>
           <tr>
             <th>{tr('الفاتورة')}</th>
@@ -78,10 +78,14 @@ export function AllocationTable({
             const bad = v !== '' && !(isExactAmount(v, currency) && compare(v, i.open) <= 0);
             return (
               <tr key={i.id}>
-                <td className="t-num">{i.number}</td>
-                <td className="t-num">{formatDate(i.dueDate)}</td>
-                <td className="n t-num">{money(i.open)}</td>
-                <td>
+                <td className="c-wide t-num">{i.number}</td>
+                <td data-label={tr('الاستحقاق')} className="t-num">
+                  {formatDate(i.dueDate)}
+                </td>
+                <td data-label={tr('المتبقي')} className="n t-num">
+                  {money(i.open)}
+                </td>
+                <td data-label={tr('المبلغ الموزع')}>
                   <input
                     className="t-input t-num"
                     dir="ltr"

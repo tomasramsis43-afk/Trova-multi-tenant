@@ -382,12 +382,14 @@ export function CartView({ slug }: { slug: string }) {
           <dl className="st-totals" aria-live="polite">
             <div>
               <dt>المنتجات</dt>
-              <dd>{moneyText(quote.goods, currency)}</dd>
+              <dd>{moneyText(quote.fullGoods ?? quote.goods, currency)}</dd>
             </div>
             {/[1-9]/.test(quote.discount ?? '') && (
               <div>
-                <dt>خصم الكوبون{discountNote(quote.discountTax)}</dt>
-                <dd>{moneyText(quote.discount, currency)}</dd>
+                <dt>خصم الكوبون{quote.couponOff ? '' : discountNote(quote.discountTax)}</dt>
+                <dd>
+                  <bdi dir="ltr">−</bdi> {moneyText(quote.couponOff ?? quote.discount, currency)}
+                </dd>
               </div>
             )}
             {method?.kind === 'delivery' && (

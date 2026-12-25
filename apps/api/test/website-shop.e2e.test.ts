@@ -688,6 +688,8 @@ describe('shop', () => {
       .send({ lines: [{ productId: c.a, qty: 3 }], deliveryMethodId: c.delivery, coupon: 'EID10' })
       .expect(200);
     expect(cart.body).toMatchObject({ discount: '10.00', total: '46.00', couponProblem: null });
+    // What the buyer sees adds up with the tax in: 34.50 of goods, 11.50 off, 23 delivery.
+    expect(cart.body).toMatchObject({ fullGoods: '34.50', couponOff: '11.50' });
     const bought = await place(c, { coupon: 'eid10', expectedTotal: '46.00' }).expect(201);
     const spent = await place(c, { coupon: 'eid10', expectedTotal: '46.00' }).expect(409);
     expect(spent.body).toMatchObject({ code: 'COUPON_NOT_USABLE', problem: 'USED_UP' });
@@ -743,6 +745,11 @@ describe('shop', () => {
       const bought = await anon().post(`${c.base}/orders`).send(body).expect(201);
       const tracked = await anon().get(`${c.base}/orders/${body.key}`).expect(200);
       expect(tracked.body).toMatchObject({ total, discountTax });
+      const listed = (tracked.body.lines as { fullTotal: string }[]).reduce(
+        (sum, l) => sum + Number(l.fullTotal),
+        0,
+      );
+      expect((listed - Number(tracked.body.couponOff)).toFixed(2)).toBe(total);
       const id = await orderId(c, bought.body.number);
       await send(c.s, 'post', `/v1/shop/orders/${id}/accept`, {}).expect(200);
       const { body: order } = await get(c.s, `/v1/shop/orders/${id}`).expect(200);

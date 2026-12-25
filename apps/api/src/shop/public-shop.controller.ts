@@ -15,7 +15,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import type { Prisma, TenantTx } from '@trova/db';
-import { add, compare, roundToCurrency } from '@trova/money';
+import { add, compare, roundToCurrency, sub } from '@trova/money';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { NotifyService } from '../notifications/notify.service.js';
@@ -34,6 +34,7 @@ import {
   stockOf,
   unitsLeft,
   withTax,
+  beforeDiscount,
 } from './cart.js';
 import { effectivePrice } from '../sales/list-prices.js';
 import { publicProducts, stockState } from './catalogue.js';
@@ -379,15 +380,18 @@ export class PublicShopController {
       const awaitingPayment =
         order.paymentMethod === 'bank_transfer' &&
         (order.status === 'new' || order.status === 'accepted');
+      const lines = order.lines.map((l) => {
+        const total = amount(add(l.net.toFixed(), l.tax.toFixed()));
+        const full = order.couponCode && !l.isDelivery ? beforeDiscount(l, currency) : total;
+        return { name: l.name, qty: l.qty, total, fullTotal: full };
+      });
       return {
         number: order.number,
         status: order.status,
         createdAt: order.createdAt,
-        lines: order.lines.map((l) => ({
-          name: l.name,
-          qty: l.qty,
-          total: amount(add(l.net.toFixed(), l.tax.toFixed())),
-        })),
+        lines,
+        // The cut the buyer sees, tax included.
+        couponOff: amount(sub(add('0', ...lines.map((l) => l.fullTotal)), order.total.toFixed())),
         total: amount(order.total.toFixed()),
         couponCode: order.couponCode,
         discount: amount(order.discount.toFixed()),

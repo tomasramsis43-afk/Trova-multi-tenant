@@ -9,6 +9,7 @@ import {
   mul,
   roundToCurrency,
   splitGrossLine,
+  sub,
 } from '@trova/money';
 import { fmt } from '../accounting/dates.js';
 import { today } from '../projects/projects.service.js';
@@ -132,6 +133,24 @@ function shopLine(qty: string, price: Price, discount: string, rate: string, cur
     total: s.gross,
   };
 }
+
+/** What a stored goods line came to before the coupon, tax included. */
+export const beforeDiscount = (
+  l: {
+    qty: { toString(): string };
+    unitPrice: { toFixed(): string };
+    grossUnitPrice: { toFixed(): string } | null;
+    taxRate: { toFixed(): string };
+  },
+  currency: string,
+): string =>
+  shopLine(
+    String(l.qty),
+    { unitPrice: l.unitPrice.toFixed(), gross: l.grossUnitPrice?.toFixed() ?? null },
+    '0',
+    l.taxRate.toFixed(),
+    currency,
+  ).total;
 
 /** What one unit costs a visitor, tax included. */
 export const withTax = (price: Price, rate: string, currency: string): string =>
@@ -312,6 +331,8 @@ export async function priceCart(
   const found = code ? await findCoupon(tx, shop.tenantId, code) : null;
   const coupon = found?.coupon ?? null;
   let discount = zero;
+  /** The goods as the buyer pays them without a coupon: what the coupon's cut is seen against. */
+  const fullGoods = goods;
   const worths = stored.map((l) => (l.grossUnitPrice === null ? l.net : add(l.net, l.tax)));
   const worth = add('0', ...worths);
   if (coupon && compare(worth, '0') > 0) {
@@ -364,6 +385,9 @@ export async function priceCart(
     view: {
       lines,
       goods,
+      // Tax included whatever terms the discount is in, so the rows of a basket add up.
+      fullGoods,
+      couponOff: roundToCurrency(sub(fullGoods, goods), currency),
       delivery,
       tax,
       total,

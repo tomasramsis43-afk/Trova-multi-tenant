@@ -196,7 +196,7 @@ function NoteForm({
         ) : (
           <>
             <div className="t-tablewrap">
-              <table className="t-table">
+              <table className="t-table t-cardlist">
                 <thead>
                   <tr>
                     <th>{tr('الصنف')}</th>
@@ -210,13 +210,17 @@ function NoteForm({
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.line.lineNo}>
-                      <td>
+                      <td className="c-wide">
                         {r.line.description ?? itemLabel(items.byId.get(r.line.itemId))}
                         {packHint(r.line.pack, items.byId.get(r.line.itemId))}
                       </td>
-                      <td className="n t-num">{qtyText(r.line.qty)}</td>
-                      <td className="n t-num">{qtyText(r.before)}</td>
-                      <td>
+                      <td data-label={tr('المباع')} className="n t-num">
+                        {qtyText(r.line.qty)}
+                      </td>
+                      <td data-label={tr('المرتجع سابقًا')} className="n t-num">
+                        {qtyText(r.before)}
+                      </td>
+                      <td data-label={tr('كمية المرتجع')}>
                         <input
                           className="t-input t-num"
                           dir="ltr"
@@ -235,8 +239,12 @@ function NoteForm({
                           </span>
                         ) : null}
                       </td>
-                      <td className="n t-num">{r.ok ? shown(foreign ? r.fxNet : r.net) : ''}</td>
-                      <td className="n t-num">{r.ok ? shown(foreign ? r.fxTax : r.tax) : ''}</td>
+                      <td data-label={tr('الصافي')} className="n t-num">
+                        {r.ok ? shown(foreign ? r.fxNet : r.net) : ''}
+                      </td>
+                      <td data-label={tr('الضريبة')} className="n t-num">
+                        {r.ok ? shown(foreign ? r.fxTax : r.tax) : ''}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
