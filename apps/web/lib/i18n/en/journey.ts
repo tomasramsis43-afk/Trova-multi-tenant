@@ -299,6 +299,8 @@ export const journey: Dictionary = {
   'عنوان الرابط بحروف إنجليزية': 'Link address in English letters',
   'العميل يستلم من المحل، من غير توصيل': 'Buyers pick up from the shop, no delivery',
   'أجهزة العميل المسجلة': "The customer's devices on record",
+  'على الجهاز ده أمر صيانة مفتوح. راجعه قبل ما تفتح أمر تاني.':
+    'This device already has an open maintenance order. Check it before opening another.',
   'جهاز جديد': 'A new device',
   'بحث بالاسم أو الرقم': 'Search by name or number',
   'رسوم التوصيل اللي العميل بيدفعها (فارغة = مجانًا)': 'Delivery fee the buyer pays (empty = free)',

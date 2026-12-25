@@ -508,6 +508,20 @@ describe('maintenance: taking a device in', () => {
     expect(await c.orders()).toHaveLength(2);
     // Either a device on record or a name for a new one, and only the customer's own.
     await send(c.s, 'post', `${c.api}/receive`, { ...back, name, serialNo }).expect(400);
+    // Brought to another branch: the device and the order are that branch's now.
+    const branch = (
+      await send(c.s, 'post', '/v1/branches', {
+        code: 'B2',
+        nameAr: 'فرع',
+        nameEn: 'Second',
+      }).expect(201)
+    ).body.id as string;
+    const moved = { ...back, requestId: randomUUID(), branchId: branch };
+    const third = await send(c.s, 'post', `${c.api}/receive`, moved).expect(201);
+    await send(c.s, 'post', `${c.api}/receive`, moved).expect(201);
+    const after = await get(c.s, `${c.api}/equipment/${device.id}`).expect(200);
+    expect(after.body.branch.id).toBe(branch);
+    expect((await c.order(third.body.id)).number).toContain('B2');
     const other = await send(c.s, 'post', '/v1/sales/customers', {
       code: 'C2',
       nameAr: 'آخر',
@@ -520,7 +534,7 @@ describe('maintenance: taking a device in', () => {
       requestId: randomUUID(),
       customerId: other.body.id,
     }).expect(404);
-    expect(await c.orders()).toHaveLength(2);
+    expect(await c.orders()).toHaveLength(3);
   });
 
   it('leaves no device behind when the order is refused, and needs both rights', async () => {

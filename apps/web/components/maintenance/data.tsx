@@ -40,6 +40,7 @@ export interface Options {
     /** Absent on a server that has not been redeployed: then every receive is a new device. */
     serialNo?: string | null;
     customerId?: string | null;
+    hasOpenOrder?: boolean;
   })[];
   people: { userId: string; email: string }[];
   branches: { id: string; name: string }[];

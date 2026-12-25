@@ -1,6 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
 import { fmt } from '../accounting/dates.js';
+import { expectBranch } from '../restaurant/common.js';
 import type { Ctx } from './common.js';
 import { EquipmentService } from './equipment.service.js';
 import { OrdersService } from './orders.service.js';
@@ -65,6 +66,7 @@ export class ReceiveService {
     customerId: string,
     branchId: string,
   ): Promise<string> {
+    await this.equipment.lock(tx, id);
     const device = await tx.maintEquipment.findUnique({
       where: { id },
       select: { customerId: true, branchId: true },
@@ -73,6 +75,7 @@ export class ReceiveService {
       throw new NotFoundException({ code: 'EQUIPMENT_NOT_FOUND' });
     }
     await this.equipment.expectCustomer(tx, customerId);
+    await expectBranch(tx, branchId);
     if (device.branchId !== branchId.toLowerCase()) {
       await this.equipment.update(tx, ctx, id, { branchId });
     }

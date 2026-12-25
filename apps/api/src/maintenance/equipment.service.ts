@@ -117,6 +117,8 @@ export class EquipmentService {
       equipment: equipment.map(({ orders, customerId, ...e }) => ({
         ...e,
         isDown: isDown(orders),
+        hasOpenOrder: orders.length > 0,
+        serialNo: may.people ? e.serialNo : null,
         // Whose it is matters only to those who take devices in or plan the work.
         customerId: may.people ? customerId : null,
       })),
@@ -309,6 +311,12 @@ export class EquipmentService {
     if (!(await tx.asset.count({ where: { id } }))) {
       throw new NotFoundException({ code: 'ASSET_NOT_FOUND' });
     }
+  }
+
+  /** Holds a device still, its plans first, in the order every change of it takes them. */
+  async lock(tx: TenantTx, id: string): Promise<void> {
+    await this.lockPlans(tx, id);
+    await tx.$executeRaw`SELECT 1 FROM maint_equipment WHERE id = ${id}::uuid FOR NO KEY UPDATE`;
   }
 
   async expectCustomer(tx: TenantTx, id: string): Promise<void> {

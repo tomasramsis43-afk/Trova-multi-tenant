@@ -197,6 +197,11 @@ export function QuickReceive({ onClose }: { onClose: () => void }) {
               ))}
             </SelectField>
           ) : null}
+          {back?.hasOpenOrder ? (
+            <p className="t-muted" role="status">
+              {tr('على الجهاز ده أمر صيانة مفتوح. راجعه قبل ما تفتح أمر تاني.')}
+            </p>
+          ) : null}
           {back ? null : (
             <>
               <Field

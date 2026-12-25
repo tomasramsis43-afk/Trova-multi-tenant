@@ -340,7 +340,10 @@ function Refunds({ side }: { side: Side }) {
     // They may be beyond the first 200, so their name is asked for on its own. A server not
     // yet redeployed refuses this, and the list then stands as it is.
     api<Choice[]>(`${conf.parties}&id=${encodeURIComponent(asked)}`)
-      .then((rows) => setChosen(rows[0] ?? null))
+      .then((rows) => {
+        // Not over a choice made while the answer was on its way.
+        if (rows[0]) setChosen((now) => (now && now.id !== asked ? now : rows[0]!));
+      })
       .catch(() => {});
     // Once, on opening.
   }, []);
@@ -391,6 +394,7 @@ function Refunds({ side }: { side: Side }) {
       {failed ? <Alert tone="bad" title={failed} /> : null}
       {options.data ? (
         <div className="t-panel-b">
+          {found.error ? <Alert tone="bad" title={found.error} /> : null}
           <div style={grid}>
             <Field
               label={tr('بحث بالاسم أو الرقم')}

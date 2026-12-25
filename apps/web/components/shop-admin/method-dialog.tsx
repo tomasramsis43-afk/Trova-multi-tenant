@@ -26,7 +26,7 @@ export function MethodDialog({
     kind: method?.kind ?? ('delivery' as DeliveryKind),
     fee: method?.fee ?? '0',
     // A new fee is what the buyer pays; one saved earlier keeps its meaning.
-    feeIncludesTax: method ? (method.feeIncludesTax ?? false) : true,
+    feeIncludesTax: method?.kind === 'delivery' ? (method.feeIncludesTax ?? false) : true,
     freeOver: method?.freeOver ?? '',
     note: method?.note ?? '',
     isActive: method?.isActive ?? true,
@@ -48,7 +48,10 @@ export function MethodDialog({
           name: form.name.trim(),
           kind: form.kind,
           fee: pickup ? '0' : form.fee,
-          ...(pickup ? {} : { feeIncludesTax: form.feeIncludesTax }),
+          // A server not yet redeployed refuses the field, and never sends it on a saved method.
+          ...(pickup || (method && method.feeIncludesTax === undefined)
+            ? {}
+            : { feeIncludesTax: form.feeIncludesTax }),
           freeOver: pickup ? null : form.freeOver || null,
           note: form.note.trim() || null,
           isActive: form.isActive,
