@@ -388,7 +388,8 @@ export function CartView({ slug }: { slug: string }) {
               <div>
                 <dt>خصم الكوبون{quote.couponOff ? '' : discountNote(quote.discountTax)}</dt>
                 <dd>
-                  <bdi dir="ltr">−</bdi> {moneyText(quote.couponOff ?? quote.discount, currency)}
+                  {quote.couponOff && <bdi dir="ltr">− </bdi>}
+                  {moneyText(quote.couponOff ?? quote.discount, currency)}
                 </dd>
               </div>
             )}

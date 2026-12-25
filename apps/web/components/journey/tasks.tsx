@@ -326,7 +326,14 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
     let stop = false;
     Promise.all([
       projectsToClaim(access).catch(() => [] as ProjectRow[]),
-      loadDecisions(access.company.baseCurrency),
+      loadDecisions(
+        access.company.baseCurrency,
+        // An online shop's orders are listed by where they stand now; the "new order" notices
+        // would repeat them, or show one that is already delivered or cancelled.
+        journeyOf(access.company.sector)?.kind === 'online' && can(access, 'shop.orders.view')
+          ? (d) => d.href.startsWith('/shop/orders/')
+          : undefined,
+      ),
       retailTasks(access).catch(() => [] as Task[]),
       factoryTasks(access).catch(() => [] as Task[]),
       receiveTasks(access).catch(() => [] as Task[]),
@@ -412,13 +419,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
     href: `/projects/${p.id}?tab=billing&claim=1`,
     action: tr('اعمله'),
   }));
-  // An online shop's orders are listed by where they stand now; the "new order" notices
-  // would repeat them, or show one that is already delivered or cancelled.
-  const listsOrders =
-    journeyOf(access.company.sector)?.kind === 'online' && can(access, 'shop.orders.view');
-  const others: Task[] = (found?.decisions ?? [])
-    .filter((d) => !(listsOrders && d.href.startsWith('/shop/orders/')))
-    .map((d) => ({ ...d }));
+  const others: Task[] = (found?.decisions ?? []).map((d) => ({ ...d }));
   // Tables are their own kind, so a busy room does not hide the rest.
   const rows = pickInTurn(
     [late, found?.tables ?? [], found?.ready ?? [], found?.work ?? [], owing, claims, others],

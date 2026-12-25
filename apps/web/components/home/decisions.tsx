@@ -24,6 +24,7 @@ function rows(
   approvals: ApprovalRequest[],
   notices: NotificationItem[],
   currency: string,
+  skip?: (d: Decision) => boolean,
 ): Decision[] {
   const pending = approvals.map<Decision>((r) => ({
     key: r.id,
@@ -46,14 +47,17 @@ function rows(
       href: n.link ? noticeHref(n.link) : '/notifications',
       action: tr('افتح'),
     }));
-  return [...pending, ...news].slice(0, 5);
+  return [...pending, ...news.filter((d) => !skip?.(d))].slice(0, 5);
 }
 
 /** Approvals this user can decide, then unread notifications; `failed` when neither answered. */
-export async function loadDecisions(currency: string) {
+export async function loadDecisions(currency: string, skip?: (d: Decision) => boolean) {
   const [approvals, notices] = await Promise.allSettled([
     api<ApprovalRequest[]>('/v1/approvals/inbox'),
-    api<{ items: NotificationItem[] }>('/v1/notifications?unread=true&limit=5'),
+    api<{ items: NotificationItem[] }>(
+      // More than are shown when some are left out, so the rest still have a place.
+      `/v1/notifications?unread=true&limit=${skip ? 30 : 5}`,
+    ),
   ]);
   return {
     failed: approvals.status === 'rejected' && notices.status === 'rejected',
@@ -61,6 +65,7 @@ export async function loadDecisions(currency: string) {
       approvals.status === 'fulfilled' && Array.isArray(approvals.value) ? approvals.value : [],
       notices.status === 'fulfilled' ? (notices.value.items ?? []) : [],
       currency,
+      skip,
     ),
   };
 }

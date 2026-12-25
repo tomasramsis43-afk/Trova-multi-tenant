@@ -132,7 +132,7 @@ export function OrderView({ slug, orderKey }: { slug: string; orderKey: string }
                 {order.couponOff ? '' : discountNote(order.discountTax)}
               </span>
               <span>
-                <bdi dir="ltr">−</bdi>{' '}
+                {order.couponOff && <bdi dir="ltr">− </bdi>}
                 {moneyText(order.couponOff ?? order.discount, order.currency)}
               </span>
             </li>
