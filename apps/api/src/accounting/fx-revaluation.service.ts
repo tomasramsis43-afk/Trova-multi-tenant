@@ -8,6 +8,7 @@ import type { TenantTx } from '@trova/db';
 import { add, compare, isZero, sub } from '@trova/money';
 import { writeAudit } from '../common/audit.js';
 import { addDays, fmt } from './dates.js';
+import { openYearsFor } from './setup.js';
 import { atRate, foreignBalances, type ForeignBalance } from './fx-balances.js';
 import { isSupportedCurrency, realizedAccount } from './fx.js';
 import { JournalService, type LineInput } from './journal.service.js';
@@ -149,6 +150,8 @@ export class FxRevaluationService {
       throw new BadRequestException({ code: 'DUPLICATE_CURRENCY' });
     }
     const next = addDays(date, 1);
+    // The reversal lands on the next day, which may be a new year nobody has opened.
+    await openYearsFor(tx, next);
     // Waits for postings in flight, and makes two runs queue up.
     await tx.$executeRaw`
       SELECT 1 FROM fiscal_periods WHERE start_date <= ${next}::date

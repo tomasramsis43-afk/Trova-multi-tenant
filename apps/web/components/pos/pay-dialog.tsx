@@ -113,7 +113,11 @@ export function PayDialog({
             </button>
           ))}
         </div>
-      ) : null}
+      ) : (
+        <p className="t-muted">
+          {tr('العميل هيدفع بالشبكة؟ المدير يضيف طريقة دفع من «إدارة نقاط البيع».')}
+        </p>
+      )}
       {method ? (
         <>
           <label className="t-label" htmlFor="pay-part">

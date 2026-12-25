@@ -181,6 +181,8 @@ export interface Requirement {
   warehouse: { id: string; name: string };
   required: string;
   onHand: string;
+  /** Ordered from suppliers and not yet received. Missing on an older server. */
+  onOrder?: string;
   short: string;
   orders: number;
 }

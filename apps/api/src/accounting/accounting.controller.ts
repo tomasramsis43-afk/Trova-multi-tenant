@@ -331,9 +331,10 @@ export class AccountingController {
     @Req() req: AuthzRequest,
     @Body(new ZodPipe(YearBody)) body: z.infer<typeof YearBody>,
   ): Promise<{ id: string }> {
-    return this.inTenant(req, async (tx) => ({
-      id: await createFiscalYear(tx, req.auth!.tenantId!, toDate(body.startDate)),
-    }));
+    return this.inTenant(req, async (tx) => {
+      await lockSetup(tx, req.auth!.tenantId!);
+      return { id: await createFiscalYear(tx, req.auth!.tenantId!, toDate(body.startDate)) };
+    });
   }
 
   @Patch('periods/:id')

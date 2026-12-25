@@ -752,6 +752,32 @@ describe('manufacturing: production orders', () => {
       { sku: 'FLOUR', required: '160', onHand: '100', short: '60', orders: 2 },
       { sku: 'SUGAR', required: '64', short: '14' },
     ]);
+    // What is on a confirmed purchase order is no longer short; a draft one still is.
+    const supplierId = (
+      await send(c.s, 'post', '/v1/purchases/suppliers', {
+        code: 'S1',
+        nameAr: 'مورد',
+        nameEn: 'Vendor',
+      }).expect(201)
+    ).body.id as string;
+    const order = (
+      await send(c.s, 'post', '/v1/purchases/orders', {
+        supplierId,
+        warehouseId: c.wh,
+        date: TODAY,
+        lines: [{ itemId: req[0].itemId, qty: '45', unitPrice: '2', taxCodeId: c.tax }],
+      }).expect(201)
+    ).body.id as string;
+    const short = async () =>
+      (
+        (await get(c.s, `/v1/manufacturing/requirements?warehouseId=${c.wh}`).expect(200)).body as {
+          short: string;
+          onOrder: string;
+        }[]
+      )[0]!;
+    expect(await short()).toMatchObject({ short: '60', onOrder: '0' });
+    await send(c.s, 'post', `/v1/purchases/orders/${order}/confirm`).expect(200);
+    expect(await short()).toMatchObject({ short: '15', onOrder: '45' });
     const list = (await get(c.s, '/v1/manufacturing/orders').expect(200)).body;
     expect(list.map((o: { short: boolean }) => o.short).sort()).toEqual([false, true]);
     const options = (await get(c.s, '/v1/manufacturing/options').expect(200)).body;

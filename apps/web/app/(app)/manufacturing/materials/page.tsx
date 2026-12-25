@@ -80,6 +80,7 @@ export default function RequirementsPage() {
                     <th>{tr('المستودع')}</th>
                     <th className="n">{tr('المطلوب', undefined, 'need')}</th>
                     <th className="n">{tr('المتاح')}</th>
+                    <th className="n">{tr('في الطريق')}</th>
                     <th className="n">{tr('الناقص')}</th>
                     <th className="n">{tr('الأوامر')}</th>
                   </tr>
@@ -93,6 +94,7 @@ export default function RequirementsPage() {
                       <td>{r.warehouse.name}</td>
                       <td className="n t-num">{qty(r.required)}</td>
                       <td className="n t-num">{qty(r.onHand)}</td>
+                      <td className="n t-num">{qty(r.onOrder ?? '0')}</td>
                       <td className="n">
                         {/[1-9]/.test(r.short) ? (
                           <span className="t-badge is-bad">{qty(r.short)}</span>

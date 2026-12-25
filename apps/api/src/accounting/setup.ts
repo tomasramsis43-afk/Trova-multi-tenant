@@ -1,7 +1,8 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
+import { writeAudit } from '../common/audit.js';
 import { chartTemplate } from './chart-template.js';
-import { addDays, addMonths, fmt } from './dates.js';
+import { addDays, addMonths, fmt, toDate } from './dates.js';
 
 // What a company's books start with: shared by POST /accounting/setup and the starter.
 
@@ -35,6 +36,52 @@ export async function createChart(tx: TenantTx, tenantId: string): Promise<numbe
     ids.set(a.code, row.id);
   }
   return template.length;
+}
+
+/** How far ahead of today the next year may be opened by itself: what the starter does too. */
+const AHEAD_MONTHS = 3;
+
+const lastYear = (tx: TenantTx) =>
+  tx.fiscalYear.findFirst({ select: { endDate: true }, orderBy: { endDate: 'desc' } });
+
+/**
+ * A company that ran a year never has to open the next one by hand: the first posting dated
+ * after it does. Only for dates not far past today (by the company's clock), so a mistyped
+ * year makes nothing. A company with no year at all chooses its own first one.
+ * Writes nothing: the company it would open for, or null.
+ */
+export async function yearWouldOpen(
+  tx: TenantTx,
+  date: Date,
+): Promise<{ tenantId: string; userId: string | null } | null> {
+  const last = await lastYear(tx);
+  if (!last || date <= last.endDate) return null;
+  const [ctx] = await tx.$queryRaw<{ tenantId: string; userId: string | null; day: string }[]>`
+    SELECT id AS "tenantId", nullif(current_setting('app.user_id', true), '') AS "userId",
+           to_char(now() AT TIME ZONE timezone, 'YYYY-MM-DD') AS day
+      FROM tenants WHERE id = current_setting('app.tenant_id')::uuid`;
+  if (!ctx || date >= addMonths(toDate(ctx.day), AHEAD_MONTHS + 1)) return null;
+  return ctx;
+}
+
+export async function openYearsFor(tx: TenantTx, date: Date): Promise<void> {
+  const ctx = await yearWouldOpen(tx, date);
+  if (!ctx) return;
+  const { tenantId, userId } = ctx;
+  await lockSetup(tx, tenantId);
+  // Another posting may have opened it while this one waited.
+  for (let last = await lastYear(tx); last && date > last.endDate; last = await lastYear(tx)) {
+    const id = await createFiscalYear(tx, tenantId, addDays(last.endDate, 1));
+    if (!userId) continue;
+    await writeAudit(tx, {
+      tenantId,
+      actorId: userId,
+      action: 'fiscal_year.open',
+      entity: 'fiscal_year',
+      entityId: id,
+      after: { firstDate: fmt(date) },
+    });
+  }
 }
 
 /** Twelve monthly periods from `start`, which follows the last year without a gap. */

@@ -534,6 +534,13 @@ export default function MoneyPage() {
           <strong>
             <span className="t-num">{money(summary.data.cash)}</span> {currencyLabel(currency)}
           </strong>
+          {summary.data.retentionHeld && compare(summary.data.retentionHeld, '0') > 0 ? (
+            <p>
+              {tr('ولك كمان {held} محتجزة عند العملاء لحد تسليم الأعمال', {
+                held: money(summary.data.retentionHeld),
+              })}
+            </p>
+          ) : null}
         </section>
       ) : null}
       {summary.data?.cash && compare(summary.data.cash, '0') < 0 ? (

@@ -88,6 +88,7 @@ export interface Named {
 }
 export interface TaxCode extends Named {
   rate: string;
+  category: string;
 }
 export type PostResult =
   { status: 'posted'; number: string } | { status: 'pending_approval'; requestId: string };

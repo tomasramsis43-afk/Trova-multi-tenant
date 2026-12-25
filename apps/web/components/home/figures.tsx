@@ -11,11 +11,13 @@ export interface Summary {
   receivable: string;
   payable: string;
   cash: string;
+  /** Held back from contract claims until the works are handed over. Missing on an older server. */
+  retentionHeld?: string;
   /** Null or missing without the projects app, the right to see it, or on an older server. */
   projects?: { monthRevenue: string; monthCost: string; monthProfit: string } | null;
 }
 
-type Figure = Exclude<keyof Summary, 'projects' | 'salesCountToday'>;
+type Figure = Exclude<keyof Summary, 'projects' | 'salesCountToday' | 'retentionHeld'>;
 
 const FIGURES: [Figure, string][] = [
   ['salesToday', 'مبيعات اليوم'],

@@ -38,6 +38,35 @@ async function balances(tx: TenantTx, itemIds: string[]): Promise<Map<string, st
   return new Map(rows.map((r) => [balanceKey(r.itemId, r.warehouseId), r.qty.toFixed()]));
 }
 
+/**
+ * Ordered from suppliers and not yet received, by item and warehouse: orders confirmed or
+ * waiting for approval, so that nobody orders twice. A draft has not been sent and a closed
+ * one is not coming.
+ */
+async function onOrder(tx: TenantTx, itemIds: string[]): Promise<Map<string, string>> {
+  const lines = await tx.purchaseOrderLine.findMany({
+    where: {
+      itemId: { in: itemIds },
+      isStocked: true,
+      order: { status: { in: ['confirmed', 'pending_approval'] } },
+    },
+    select: { id: true, itemId: true, qty: true, order: { select: { warehouseId: true } } },
+  });
+  const received = await tx.goodsReceiptLine.groupBy({
+    by: ['orderLineId'],
+    where: { orderLineId: { in: lines.map((l) => l.id) }, receipt: { status: 'posted' } },
+    _sum: { qty: true },
+  });
+  const came = new Map(received.map((r) => [r.orderLineId, r._sum.qty?.toFixed() ?? '0']));
+  const open = new Map<string, string>();
+  for (const l of lines) {
+    const key = balanceKey(l.itemId, l.order.warehouseId);
+    const left = short(l.qty.toFixed(), came.get(l.id) ?? '0');
+    open.set(key, add(open.get(key) ?? '0', left));
+  }
+  return open;
+}
+
 /** What `qty` of the product takes, following the recipe. */
 async function fromRecipe(tx: TenantTx, where: { id: string } | { itemId: string }, qty: string) {
   const found = await tx.mfgRecipe.findFirst({
@@ -517,6 +546,10 @@ export class PlanningService {
       tx,
       rows.map((r) => r.itemId),
     );
+    const coming = await onOrder(
+      tx,
+      rows.map((r) => r.itemId),
+    );
     const need = new Map<
       string,
       { row: (typeof rows)[number]; required: string; orders: number }
@@ -537,7 +570,8 @@ export class PlanningService {
         warehouse: { id: row.order.warehouseId, name: row.order.warehouse.nameAr },
         required,
         onHand: onHand.get(key) ?? '0',
-        short: short(required, onHand.get(key) ?? '0'),
+        onOrder: coming.get(key) ?? '0',
+        short: short(short(required, onHand.get(key) ?? '0'), coming.get(key) ?? '0'),
         orders,
       }))
       .sort(

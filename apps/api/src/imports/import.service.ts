@@ -4,6 +4,7 @@ import { add, compare, isZero, mul, round, roundToCurrency, sub } from '@trova/m
 import { z } from 'zod';
 import { AccountBody } from '../accounting/accounting.controller.js';
 import { fmt, toDate } from '../accounting/dates.js';
+import { yearWouldOpen } from '../accounting/setup.js';
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { writeAudit } from '../common/audit.js';
 import { AssetBody } from '../fixed-assets/fixed-assets.controller.js';
@@ -1353,8 +1354,11 @@ export class ImportService {
       where: { startDate: { lte: date }, endDate: { gte: date } },
       select: { status: true },
     });
-    if (!period) throw new ConflictException({ code: 'NO_FISCAL_PERIOD', date: fmt(date) });
-    if (period.status === 'closed') {
+    // A year the posting would open is fine; a check run must not be the thing that opens it.
+    if (!period && !(await yearWouldOpen(tx, date))) {
+      throw new ConflictException({ code: 'NO_FISCAL_PERIOD', date: fmt(date) });
+    }
+    if (period?.status === 'closed') {
       throw new ConflictException({ code: 'PERIOD_CLOSED', date: fmt(date) });
     }
     return date;

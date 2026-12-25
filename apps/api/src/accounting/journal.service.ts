@@ -11,6 +11,7 @@ import { add, compare, isZero, mul, roundToCurrency } from '@trova/money';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
 import { fmt } from './dates.js';
+import { openYearsFor } from './setup.js';
 import { checkForeignRevalued } from './fx-balances.js';
 
 export interface LineInput {
@@ -721,6 +722,7 @@ export class JournalService implements OnModuleInit {
     date: Date,
     allowSoftClosed: boolean,
   ): Promise<{ id: string; year: number }> {
+    await openYearsFor(tx, date);
     await tx.$executeRaw`
       SELECT 1 FROM fiscal_periods
        WHERE start_date <= ${date}::date AND end_date >= ${date}::date FOR SHARE`;
