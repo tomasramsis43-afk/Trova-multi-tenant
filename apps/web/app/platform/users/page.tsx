@@ -55,24 +55,31 @@ function Users() {
           </button>
         ) : null}
       </div>
-      <form className="t-row" role="search" onSubmit={submit} style={{ flexWrap: 'nowrap' }}>
-        <input
-          type="search"
-          className="t-input"
-          style={{ width: 360, flexShrink: 1, minWidth: 0 }}
-          aria-label="بحث في المستخدمين"
-          placeholder="البريد أو اسم الدخول أو الهاتف أو اسم الشركة"
-          maxLength={100}
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            if (!e.target.value) setSearch('');
-          }}
-        />
-        <button type="submit" className="t-btn t-btn-secondary">
-          بحث
-        </button>
-      </form>
+      <div className="t-row">
+        <form
+          className="t-row"
+          role="search"
+          onSubmit={submit}
+          style={{ flexWrap: 'nowrap', maxWidth: '100%', minWidth: 0 }}
+        >
+          <input
+            type="search"
+            className="t-input"
+            style={{ width: 360, flexShrink: 1, minWidth: 0 }}
+            aria-label="بحث في المستخدمين"
+            placeholder="البريد أو اسم الدخول أو الهاتف أو اسم الشركة"
+            maxLength={100}
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              if (!e.target.value) setSearch('');
+            }}
+          />
+          <button type="submit" className="t-btn t-btn-secondary">
+            بحث
+          </button>
+        </form>
+      </div>
       {list.error ? <Alert tone="bad" title={list.error} /> : null}
       <section className="t-panel">
         {!list.rows ? (

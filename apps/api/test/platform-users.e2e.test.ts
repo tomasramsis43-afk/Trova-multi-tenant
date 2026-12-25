@@ -19,6 +19,13 @@ async function platformAdmin(email: string) {
   return s;
 }
 
+async function sql(text: string, params: unknown[]) {
+  const client = new pg.Client({ connectionString: db.migratorUrl });
+  await client.connect();
+  await client.query(text, params);
+  await client.end();
+}
+
 describe('owner panel: all users', () => {
   it('lists every account with its companies and finds it by login, name or company', async () => {
     const a = await ownerOf('a@users.test', 'Alpha Trading');
@@ -74,6 +81,33 @@ describe('owner panel: all users', () => {
     await get(a.s, '/v1/platform/users').expect(404);
     const plain = await signUpAndIn('nomfa@users.test');
     await get(plain, '/v1/platform/users').expect(404);
+    // Listed as staff, but without two-step sign-in.
+    await sql('INSERT INTO platform_admins (user_id) SELECT id FROM users WHERE email = $1', [
+      'nomfa@users.test',
+    ]);
+    await get(plain, '/v1/platform/users').expect(404);
     await request(app.getHttpServer()).get('/v1/platform/users').expect(401);
+  });
+
+  it('shows a running support visit as such and forgets an ended one', async () => {
+    const a = await ownerOf('v@users.test', 'Delta');
+    const staff = await platformAdmin('visit@users.test');
+    await sql(
+      `INSERT INTO memberships (id, tenant_id, user_id, status, expires_at)
+       SELECT gen_random_uuid(), $1, id, 'active', now() + interval '1 hour'
+       FROM users WHERE email = $2`,
+      [a.companyId, 'visit@users.test'],
+    );
+    const ofCompany = () => get(staff, `/v1/platform/users?companyId=${a.companyId}`).expect(200);
+    const during = await ofCompany();
+    expect(
+      during.body.find((u: { login: string }) => u.login === 'visit@users.test').companies,
+    ).toEqual([expect.objectContaining({ support: true })]);
+    await sql(
+      `UPDATE memberships SET expires_at = now() - interval '1 minute'
+                WHERE tenant_id = $1 AND expires_at IS NOT NULL`,
+      [a.companyId],
+    );
+    expect((await ofCompany()).body).toHaveLength(1);
   });
 });
