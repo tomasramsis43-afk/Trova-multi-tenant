@@ -55,7 +55,7 @@ describe('mail layout', () => {
       closing: '<c>',
       button: { label: '<l>', url: `${ORIGIN}/a?x="><script>` },
     });
-    expect(html).not.toMatch(/<h>|<b>|<c>|<l>|<script>/);
+    for (const tag of ['<h>', '<b>', '<c>', '<l>', '<script>']) expect(html).not.toContain(tag);
     expect(html).toContain('&lt;b&gt;<br>second');
     for (const url of ['javascript:alert(1)', 'data:text/html,x', '//evil.example']) {
       const out = mailHtml({ ...base, heading: 'h', closing: 'c', button: { label: 'l', url } });
