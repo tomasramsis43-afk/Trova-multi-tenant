@@ -24,15 +24,17 @@ export async function generateMetadata({ params }: Omit<Props, 'children'>): Pro
         : undefined,
     title: { absolute: site.name, template: `%s | ${site.name}` },
     description,
-    icons: logo ? { icon: logo } : undefined,
+    // A company's site never wears Trova's icon: without a logo it has a blank one.
+    icons: { icon: logo ?? 'data:,', apple: logo ?? undefined },
     openGraph: {
       title: site.name,
       description,
       siteName: site.name,
       locale: 'ar_SA',
       type: 'website',
-      images: cover ? [cover] : undefined,
+      images: cover ? [cover] : [],
     },
+    twitter: { card: cover ? 'summary_large_image' : 'summary' },
   };
 }
 
