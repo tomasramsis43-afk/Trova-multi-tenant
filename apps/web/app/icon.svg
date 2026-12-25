@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <style>
+    .dark { fill: #2e2a6b }
+    @media (prefers-color-scheme: dark) { .dark { fill: #e9e8f8 } }
+  </style>
+  <path d="M30 30C30 15 19 4 4 4C4 19 15 30 30 30Z" fill="#8db9f0"/>
+  <path d="M30 30C30 15 19 4 4 4C4 19 15 30 30 30Z" fill="#f5b69e" transform="rotate(90 32 32)"/>
+  <path d="M30 30C30 15 19 4 4 4C4 19 15 30 30 30Z" class="dark" transform="rotate(180 32 32)"/>
+  <path d="M30 30C30 15 19 4 4 4C4 19 15 30 30 30Z" fill="#b7a6ee" transform="rotate(270 32 32)"/>
+</svg>

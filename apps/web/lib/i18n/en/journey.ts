@@ -118,6 +118,11 @@ export const journey: Dictionary = {
   'دخل {revenue}، وصُرف {cost}': 'Income {revenue}, spent {cost}',
   'لك عند العملاء': 'Customers owe you',
   'في الطريق': 'On order',
+  'عهدة الوردية فيها {amount} مش في الدفاتر. سجّلها':
+    '{amount} of the shift float is not in the books. Record it',
+  'عهدة فتح الوردية': 'Shift opening float',
+  'سجّلها لو فلوس العهدة دي جديدة على الشغل (مش من الخزنة). بتتسجل {amount} رأس مال.':
+    'Record it if this float is new money for the business (not from the safe). {amount} is booked as capital.',
   'العميل هيدفع بالشبكة؟ المدير يضيف طريقة دفع من «إدارة نقاط البيع».':
     'Card payment? A manager adds a payment method in Point of sale admin.',
   'تقبل شبكة؟ أضف طريقة الدفع من هنا': 'Taking cards? Add the payment method here',
@@ -298,7 +303,12 @@ export const journey: Dictionary = {
   'اسم المتجر': 'Store name',
   'عنوان الرابط بحروف إنجليزية': 'Link address in English letters',
   'العميل يستلم من المحل، من غير توصيل': 'Buyers pick up from the shop, no delivery',
-  'رسوم التوصيل قبل الضريبة (فارغة = مجانًا)': 'Delivery fee before VAT (empty = free)',
+  'أجهزة العميل المسجلة': "The customer's devices on record",
+  'على الجهاز ده أمر صيانة مفتوح. راجعه قبل ما تفتح أمر تاني.':
+    'This device already has an open maintenance order. Check it before opening another.',
+  'جهاز جديد': 'A new device',
+  'بحث بالاسم أو الرقم': 'Search by name or number',
+  'رسوم التوصيل اللي العميل بيدفعها (فارغة = مجانًا)': 'Delivery fee the buyer pays (empty = free)',
   'منتج جديد': 'New product',
   'هذا الشهر، بعد تكلفة الشراء. أجرة شركة الشحن لا تُخصم هنا، سجّلها مصروفًا.':
     'This month, after purchase cost. Courier fees are not taken off here; record them as expenses.',

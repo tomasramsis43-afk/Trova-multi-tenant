@@ -132,7 +132,7 @@ export function VoucherPaper({
               </tbody>
             </table>
           ) : null}
-          <table className="a4-totals">
+          <table className="a4-totals a4-sign">
             <tbody>
               <tr>
                 <td>المستلم</td>

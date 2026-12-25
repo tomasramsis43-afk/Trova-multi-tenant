@@ -12,6 +12,7 @@ import { assets } from './assets';
 import { cheques } from './cheques';
 import { common } from './common';
 import { website } from './website';
+import { welcome } from './welcome';
 import { support } from './support';
 import { projects } from './projects';
 import { billing } from './billing';
@@ -41,6 +42,7 @@ import { shell } from './shell';
 /** Every area's sentences. Loaded as one chunk, only when English is chosen. */
 const en: Dictionary = {
   // An Arabic sentence shared by two areas takes the later wording.
+  ...welcome,
   ...messages,
   ...nav,
   ...labels,

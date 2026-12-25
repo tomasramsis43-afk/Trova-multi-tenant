@@ -156,6 +156,12 @@ export const beforeDiscount = (
 export const withTax = (price: Price, rate: string, currency: string): string =>
   shopLine('1', price, '0', rate, currency).total;
 
+/** A delivery method's fee as a price: typed with the tax inside, or before it. */
+export const feePrice = (m: { fee: { toFixed(): string }; feeIncludesTax: boolean }): Price => {
+  const fee = m.fee.toFixed();
+  return { unitPrice: fee, gross: m.feeIncludesTax ? fee : null };
+};
+
 /** Whether a coupon's discount on these lines has the tax inside, is before it, or some of each. */
 export function discountTaxOf(
   lines: { isDelivery: boolean; grossUnitPrice: unknown }[],
@@ -356,22 +362,17 @@ export async function priceCart(
   if (stored.length && compare(fee, '0') > 0 && !free) {
     const item = await deliveryItem(tx, shop.tenantId, shop.deliveryItemId);
     if (!item) throw new ConflictException({ code: 'DELIVERY_UNAVAILABLE' });
-    const amounts = lineAmounts('1', fee, '0', item.rate, currency);
-    delivery = roundToCurrency(add(amounts.net, amounts.tax), currency);
-    tax = roundToCurrency(add(tax, amounts.tax), currency);
+    const { columns, total } = shopLine('1', feePrice(method!), '0', item.rate, currency);
+    delivery = total;
+    tax = roundToCurrency(add(tax, columns.tax), currency);
     stored.push({
       itemId: item.itemId,
       isDelivery: true,
       name: item.name,
       qty: 1,
-      unitPrice: fee,
       taxCodeId: item.taxCodeId,
       taxRate: item.rate,
-      discount: '0',
-      grossUnitPrice: null,
-      grossDiscount: null,
-      net: amounts.net,
-      tax: amounts.tax,
+      ...columns,
     });
   }
 

@@ -21,6 +21,7 @@ import { EInvoicingLine } from './einvoicing-line';
 import { mayReceive } from './may-receive';
 import { OpeningMoney } from './opening-money';
 import { SetupChecklist } from './setup-checklist';
+import { ShiftFloat } from './shift-float';
 import { ShopLink } from './shop-link';
 import { Tasks } from './tasks';
 import { TwoStepLine } from './two-step-line';
@@ -166,6 +167,7 @@ export function JourneyHome({ reports }: { reports: boolean }) {
       ) : reports ? (
         <Alert tone="warn" title={tr('تعذّر تحميل أرقام اليوم.')} />
       ) : null}
+      {summary?.floatGap ? <ShiftFloat gap={summary.floatGap} onDone={() => void load()} /> : null}
       {summary && compare(summary.cash, '0') < 0 ? (
         <OpeningMoney onDone={() => void load()} />
       ) : null}

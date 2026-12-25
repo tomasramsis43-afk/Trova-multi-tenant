@@ -4,6 +4,7 @@ import { OWNER_ROLE } from '../authz/permissions.js';
 import { ENV, type Env } from '../config/env.js';
 import { enqueue } from '../jobs/queue.js';
 import { JobWorker } from '../jobs/worker.service.js';
+import { mailHtml } from '../mail/layout.js';
 import { Mailer } from '../mail/mailer.js';
 
 export interface NoticeInput {
@@ -22,6 +23,8 @@ interface EmailJob {
   to: string;
   subject: string;
   text: string;
+  /** Missing on jobs queued before mails had a design. */
+  html?: string;
 }
 
 export const EMAIL_QUEUE = 'email.send';
@@ -37,7 +40,12 @@ export class NotifyService implements OnModuleInit {
   onModuleInit(): void {
     this.worker.register(EMAIL_QUEUE, async (job) => {
       const p = job.payload as EmailJob;
-      await this.mailer.send({ to: p.to, subject: p.subject, text: p.text });
+      await this.mailer.send({
+        to: p.to,
+        subject: p.subject,
+        text: p.text,
+        ...(p.html ? { html: p.html } : {}),
+      });
     });
   }
 
@@ -104,11 +112,23 @@ export class NotifyService implements OnModuleInit {
     const ar = (tenant?.defaultLocale ?? 'ar') === 'ar';
     const body = ar ? n.bodyAr : n.bodyEn;
     const url = n.link ? `${this.env.WEB_ORIGIN}${n.link}` : this.env.WEB_ORIGIN;
+    const title = ar ? n.titleAr : n.titleEn;
+    const html = mailHtml({
+      locale: ar ? 'ar' : 'en',
+      origin: this.env.WEB_ORIGIN,
+      heading: title,
+      body,
+      button: n.link ? { label: ar ? 'فتح في Trova' : 'Open in Trova', url } : undefined,
+      closing: ar
+        ? 'وصلتك هذه الرسالة لأن لك حسابًا في Trova.'
+        : 'You got this message because you have a Trova account.',
+    });
     for (const u of users) {
       const job: EmailJob = {
         to: u.email,
-        subject: `Trova: ${ar ? n.titleAr : n.titleEn}`,
-        text: `${ar ? n.titleAr : n.titleEn}\n\n${body ? `${body}\n\n` : ''}${url}`,
+        subject: `Trova: ${title}`,
+        text: `${title}\n\n${body ? `${body}\n\n` : ''}${url}`,
+        html,
       };
       await enqueue(tx, EMAIL_QUEUE, { ...job });
     }

@@ -32,6 +32,9 @@ export const publicPages: Dictionary = {
   'التبديل إلى الوضع الداكن': 'Switch to dark mode',
   'حدث خطأ غير متوقع': 'An unexpected error happened',
   'حاول مرة أخرى': 'Try again',
+  'الصفحة غير موجودة': 'Page not found',
+  'ربما تغيّر عنوانها أو لم تعد متاحة.': 'Its address may have changed, or it is no longer here.',
+  'العودة إلى الرئيسية': 'Back to the home page',
   '، ': ', ',
   '«{app}» يحتاج إلى: {names}. فُعّلت معه.': '«{app}» needs: {names}. Switched on with it.',
   'لا تعمل بدون «{app}»: {names}. أُوقفت معه.':

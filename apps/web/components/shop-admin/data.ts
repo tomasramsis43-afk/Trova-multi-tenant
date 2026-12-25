@@ -170,6 +170,8 @@ export interface DeliveryMethod {
   name: string;
   kind: DeliveryKind;
   fee: string;
+  /** Absent on a server that has not been redeployed: the fee is then before tax. */
+  feeIncludesTax?: boolean;
   feeWithTax?: string | null;
   freeOver: string | null;
   note: string | null;
