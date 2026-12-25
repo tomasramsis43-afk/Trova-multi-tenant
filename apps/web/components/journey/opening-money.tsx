@@ -4,7 +4,6 @@
 // This books that starting money against capital, without a visit to the journal.
 import { useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../../lib/api';
-import { money } from '../../lib/cash-timeline';
 import { today } from '../../lib/ledger';
 import { can } from '../../lib/nav';
 import { useSession } from '../../lib/session';
@@ -14,14 +13,7 @@ import { Alert, Dialog, Field, SelectField } from '../ui';
 import { messageFor } from '../../lib/errors';
 import { tr } from '../../lib/i18n';
 
-export function OpeningMoney({
-  onDone,
-  float,
-}: {
-  onDone: () => void;
-  /** A shift's float missing from the books: the dialog starts with it. */
-  float?: { accountId: string; amount: string };
-}) {
+export function OpeningMoney({ onDone }: { onDone: () => void }) {
   const { access } = useSession();
   const [open, setOpen] = useState(false);
   const may =
@@ -35,13 +27,10 @@ export function OpeningMoney({
   return (
     <>
       <button type="button" className="t-linkbtn" onClick={() => setOpen(true)}>
-        {float
-          ? tr('عهدة الوردية {amount} مش مسجلة في الدفاتر. سجّلها', { amount: money(float.amount) })
-          : tr('كان معك فلوس قبل ما تبدأ؟ سجّلها')}
+        {tr('كان معك فلوس قبل ما تبدأ؟ سجّلها')}
       </button>
       {open ? (
         <OpeningDialog
-          float={float}
           // The figures are read again: a try whose answer was lost may have gone through.
           onClose={(tried) => {
             setOpen(false);
@@ -53,18 +42,12 @@ export function OpeningMoney({
   );
 }
 
-function OpeningDialog({
-  onClose,
-  float,
-}: {
-  onClose: (tried: boolean) => void;
-  float?: { accountId: string; amount: string };
-}) {
+function OpeningDialog({ onClose }: { onClose: (tried: boolean) => void }) {
   const { access } = useSession();
   const currency = access.company.baseCurrency;
   const accounts = useLoad(loadAccounts);
-  const [chosen, setAccount] = useState(float?.accountId ?? '');
-  const [amount, setAmount] = useState(float?.amount ?? '');
+  const [chosen, setAccount] = useState('');
+  const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
@@ -77,10 +60,7 @@ function OpeningDialog({
   const [already, setAlready] = useState(false);
 
   const list = accounts.data ?? [];
-  // The drawer's own account may be outside the cash and bank codes.
-  const money = list.filter(
-    (a) => a.type === 'asset' && (/^110[12]/.test(a.code) || a.id === float?.accountId),
-  );
+  const money = list.filter((a) => a.type === 'asset' && /^110[12]/.test(a.code));
   const accountId = chosen || money[0]?.id || '';
   const equity = list.filter((a) => a.type === 'equity');
   // Without the capital account of the chart, the user says which one: never a silent pick.
@@ -97,7 +77,7 @@ function OpeningDialog({
     setError(null);
     const body = {
       date: today(),
-      memo: float ? tr('عهدة فتح الوردية') : tr('الفلوس اللي بدأنا بيها'),
+      memo: tr('الفلوس اللي بدأنا بيها'),
       lines: [
         { accountId, debit: value },
         { accountId: capitalId, credit: value },
@@ -204,9 +184,7 @@ function OpeningDialog({
           autoFocus
         />
         <p className="t-muted" style={{ margin: 0 }}>
-          {float
-            ? tr('سجّلها لو فلوس العهدة دي جديدة على الشغل (مش من الخزنة). بتتسجل رأس مال.')
-            : tr('بتتسجل رأس مال، ومن غيرها «معك اليوم» بيطلع بالسالب.')}
+          {tr('بتتسجل رأس مال، ومن غيرها «معك اليوم» بيطلع بالسالب.')}
         </p>
       </form>
     </Dialog>

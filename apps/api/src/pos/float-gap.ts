@@ -1,69 +1,93 @@
-import type { TenantTx } from '@trova/db';
+import { Prisma, type TenantTx } from '@trova/db';
 import { add, compare, roundToCurrency, sub } from '@trova/money';
+import { JOURNAL_DOC } from '../accounting/journal.service.js';
+import { templateAccount } from '../accounting/template-accounts.js';
+
+/** The journal source of a booked float: its unique index allows one entry per shift. */
+export const FLOAT_SOURCE = 'pos.float';
 
 export interface FloatGap {
-  /** The drawer's account. */
+  shiftId: string;
+  /** The drawer's account, and where the money is booked as coming from. */
   accountId: string;
+  capitalId: string;
+  branchId: string;
+  deviceCode: string;
   amount: string;
 }
 
 /**
- * Opening floats of the open shifts that the books do not know about: what the drawer should
- * hold, less what its account holds. Never more than the floats themselves, and only posted
- * sales count, as only they are in the account. Nothing is booked here: a person is asked.
+ * The oldest open shift whose opening float the books did not hold when it opened. Judged on
+ * what was written before it opened, so what is paid from the drawer afterwards is not mistaken
+ * for float. Nothing is offered when the books cannot tell: the drawer's account is in the red,
+ * an earlier sale or drawer difference on it is not posted yet, a journal approval policy is on,
+ * or the chart lacks the capital account. Nothing is booked here: a person is asked.
  */
 export async function floatGap(tx: TenantTx, currency: string): Promise<FloatGap | null> {
-  const shifts = await tx.posShift.findMany({
+  const open = await tx.posShift.findMany({
     where: { closedAt: null },
-    select: {
-      id: true,
-      deviceId: true,
-      openingCash: true,
-      moves: { select: { kind: true, amount: true } },
-    },
+    select: { id: true, deviceId: true, openingCash: true, openedAt: true },
+    orderBy: { openedAt: 'asc' },
   });
-  if (!shifts.length) return null;
-  const [devices, sales] = await Promise.all([
-    tx.posDevice.findMany({
-      where: { id: { in: shifts.map((s) => s.deviceId) } },
-      select: { id: true, cashAccountId: true },
-    }),
-    tx.posSale.groupBy({
-      by: ['shiftId', 'kind'],
-      where: { shiftId: { in: shifts.map((s) => s.id) }, status: 'posted' },
-      _sum: { total: true, nonCash: true },
-    }),
-  ]);
-  const accountOf = new Map(devices.map((d) => [d.id, d.cashAccountId]));
-  const drawers = new Map<string, { floats: string; expected: string }>();
-  for (const s of shifts) {
-    const accountId = accountOf.get(s.deviceId)!;
-    let expected = s.openingCash.toFixed();
-    for (const m of s.moves) {
-      expected = (m.kind === 'in' ? add : sub)(expected, m.amount.toFixed());
-    }
-    for (const g of sales.filter((x) => x.shiftId === s.id)) {
-      const cash = sub(g._sum.total?.toFixed() ?? '0', g._sum.nonCash?.toFixed() ?? '0');
-      expected = (g.kind === 'return' ? sub : add)(expected, cash);
-    }
-    const drawer = drawers.get(accountId) ?? { floats: '0', expected: '0' };
-    drawers.set(accountId, {
-      floats: add(drawer.floats, s.openingCash.toFixed()),
-      expected: add(drawer.expected, expected),
-    });
+  if (!open.length) return null;
+  const devices = await tx.posDevice.findMany({
+    select: { id: true, code: true, cashAccountId: true, branchId: true, isActive: true },
+  });
+  const deviceOf = new Map(devices.map((d) => [d.id, d]));
+  // A revoked till's shift may hold the same cash as the till that replaced it.
+  const live = open.filter((s) => deviceOf.get(s.deviceId)?.isActive);
+  const booked = new Set(
+    (
+      await tx.journalEntry.findMany({
+        where: { sourceType: FLOAT_SOURCE, sourceId: { in: live.map((s) => s.id) } },
+        select: { sourceId: true },
+      })
+    ).map((e) => e.sourceId),
+  );
+  const todo = live.filter((s) => !booked.has(s.id) && compare(s.openingCash.toFixed(), '0') > 0);
+  if (!todo.length) return null;
+  if (await tx.approvalPolicy.count({ where: { docType: JOURNAL_DOC, isActive: true } })) {
+    return null;
   }
-  let worst: FloatGap | null = null;
-  for (const [accountId, { floats, expected }] of drawers) {
+  const capitalId = (await templateAccount(tx, '3101', 'equity')).id;
+  if (!capitalId) return null;
+
+  for (const shift of todo) {
+    const device = deviceOf.get(shift.deviceId)!;
+    const tills = devices.filter((d) => d.cashAccountId === device.cashAccountId).map((d) => d.id);
+    const unsettled =
+      (await tx.posSale.count({ where: { deviceId: { in: tills }, status: { not: 'posted' } } })) +
+      (await tx.posShift.count({
+        where: {
+          deviceId: { in: tills },
+          differenceError: { not: null },
+          differenceEntryId: null,
+        },
+      }));
+    if (unsettled) continue;
+    const sharing = live.filter((s) => tills.includes(s.deviceId) && s.openedAt <= shift.openedAt);
+    const floats = add('0', ...sharing.map((s) => s.openingCash.toFixed()));
+    const ids = live.filter((s) => tills.includes(s.deviceId)).map((s) => s.id);
     const [row] = await tx.$queryRaw<{ balance: string }[]>`
       SELECT coalesce(sum(l.debit_base - l.credit_base), 0)::text AS balance
         FROM journal_lines l
         JOIN journal_entries e ON e.id = l.entry_id
-       WHERE l.account_id = ${accountId}::uuid AND e.status IN ('posted', 'reversed')`;
-    const short = sub(expected, row!.balance);
-    const amount = roundToCurrency(compare(short, floats) > 0 ? floats : short, currency);
-    if (compare(amount, '0') > 0 && (!worst || compare(amount, worst.amount) > 0)) {
-      worst = { accountId, amount };
-    }
+       WHERE l.account_id = ${device.cashAccountId}::uuid AND e.status IN ('posted', 'reversed')
+         AND (e.created_at < ${shift.openedAt}
+              OR (e.source_type = ${FLOAT_SOURCE} AND e.source_id IN (${Prisma.join(ids)})))`;
+    if (compare(row!.balance, '0') < 0) continue;
+    const short = sub(floats, row!.balance);
+    const float = shift.openingCash.toFixed();
+    const amount = roundToCurrency(compare(short, float) > 0 ? float : short, currency);
+    if (compare(amount, '0') <= 0) continue;
+    return {
+      shiftId: shift.id,
+      accountId: device.cashAccountId,
+      capitalId,
+      branchId: device.branchId,
+      deviceCode: device.code,
+      amount,
+    };
   }
-  return worst;
+  return null;
 }

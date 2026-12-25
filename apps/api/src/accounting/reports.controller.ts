@@ -311,7 +311,10 @@ export class AccountingReportsController {
       const currency = await this.base(tx, req.auth!.tenantId!);
       const home = {
         ...(await homeSummary(tx, toDate(q.date), currency)),
-        floatGap: req.access!.modules.has('pos') ? await floatGap(tx, currency) : null,
+        floatGap:
+          req.access!.modules.has('pos') && req.access!.modules.has('accounting')
+            ? await floatGap(tx, currency)
+            : null,
       };
       if (!projects) return { ...home, projects: null };
       const month = { from: `${q.date.slice(0, 7)}-01`, to: q.date };

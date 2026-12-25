@@ -2,7 +2,7 @@ import { ConflictException } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
 import { chartTemplate } from './chart-template.js';
 
-export type TemplateType = 'asset' | 'expense' | 'revenue';
+export type TemplateType = 'asset' | 'equity' | 'expense' | 'revenue';
 
 /** What an app's own account must be to be posted to. */
 export const usable = (type: TemplateType) => ({

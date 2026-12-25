@@ -14,7 +14,7 @@ export interface Summary {
   /** Held back from contract claims until the works are handed over. Missing on an older server. */
   retentionHeld?: string;
   /** An open shift's float the books do not hold yet. Missing on an older server. */
-  floatGap?: { accountId: string; amount: string } | null;
+  floatGap?: { shiftId: string; amount: string } | null;
   /** Null or missing without the projects app, the right to see it, or on an older server. */
   projects?: { monthRevenue: string; monthCost: string; monthProfit: string } | null;
 }

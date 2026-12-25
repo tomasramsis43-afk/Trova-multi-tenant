@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { FLOAT_SOURCE, floatGap } from './float-gap.js';
 import { captureException } from '@sentry/nestjs';
 import { createHash, createPublicKey, randomUUID, verify, type KeyObject } from 'node:crypto';
 import { z } from 'zod';
@@ -900,6 +901,36 @@ export class PosService {
       }),
     );
     return { status: 'failed', errorCode };
+  }
+
+  /**
+   * Books a shift's missing float as capital. The amount is the one the person was shown: if
+   * the books moved since, they are asked again.
+   */
+  async bookFloat(tx: TenantTx, ctx: Ctx, shiftId: string, shown: string) {
+    await tx.$executeRaw`SELECT 1 FROM pos_shifts WHERE id = ${shiftId}::uuid FOR UPDATE`;
+    const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+      select: { baseCurrency: true },
+    });
+    const gap = await floatGap(tx, baseCurrency);
+    if (!gap || gap.shiftId !== shiftId || compare(gap.amount, shown) !== 0) {
+      throw new ConflictException({ code: 'FLOAT_CHANGED' });
+    }
+    const description = 'POS opening float';
+    const entry = await this.journal.postSystemEntry(tx, ctx, {
+      date: await this.companyDay(tx, ctx, new Date()),
+      branchId: gap.branchId,
+      sourceType: FLOAT_SOURCE,
+      sourceId: shiftId,
+      memo: `POS ${gap.deviceCode}`,
+      lines: [
+        { accountId: gap.accountId, debit: gap.amount, description },
+        { accountId: gap.capitalId, credit: gap.amount, description },
+      ],
+    });
+    await this.audit(tx, ctx, 'float', shiftId, { amount: gap.amount });
+    return { number: entry.number };
   }
 
   private async writeDifference(

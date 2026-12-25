@@ -629,6 +629,21 @@ export class PosController {
     });
   }
 
+  /** Booked only when a person confirms what «اليوم» showed them. */
+  @Post('shifts/:id/float')
+  @HttpCode(201)
+  @RequirePermission('accounting.journal.post')
+  bookFloat(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(CashBody)) body: z.infer<typeof CashBody>,
+  ) {
+    if (!req.access!.modules.has('accounting')) {
+      throw new ConflictException({ code: 'FLOAT_CHANGED' });
+    }
+    return this.inTenant(req, (tx) => this.pos.bookFloat(tx, this.ctx(req), id, body.cash));
+  }
+
   /** Closed shifts, for whoever reviews the drawers. */
   @Get('shifts')
   @RequirePermission('pos.sales.view')

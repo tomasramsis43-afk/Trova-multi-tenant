@@ -444,25 +444,26 @@ describe('point of sale', () => {
     expect((await move('in', '1')).body.code).toBe('SHIFT_CLOSED');
   });
 
-  it('says what an open shift float the books do not hold, until it is booked', async () => {
+  it('offers to book a shift float the books did not hold, once', async () => {
     const t = await till();
+    // A cash entry is dated today by the company's clock: stretch the first period back to it.
+    await sql(
+      t.o.companyId,
+      `UPDATE fiscal_periods SET start_date = LEAST(start_date, current_date - 1)
+        WHERE start_date = '2027-01-01'`,
+    );
     const gap = async () =>
       (await get(t.s, '/v1/accounting/reports/summary?date=2027-01-31').expect(200)).body.floatGap;
-    expect(await gap()).toEqual({ accountId: t.acc['1101'], amount: '100.00' });
-    // A posted sale is in both the drawer and the books, so the gap stays the float.
+    const expected = { shiftId: t.shiftId, accountId: t.acc['1101'], amount: '100.00' };
+    expect(await gap()).toMatchObject(expected);
+    // Sales and what is paid from the drawer after opening do not change it.
     await t.sync([t.sale('1', '23')]);
-    expect(await gap()).toEqual({ accountId: t.acc['1101'], amount: '100.00' });
-    const entry = (
-      await send(t.s, 'post', '/v1/accounting/journal', {
-        date: '2027-01-10',
-        lines: [
-          { accountId: t.acc['1101'], debit: '100' },
-          { accountId: t.acc['3101'], credit: '100' },
-        ],
-      }).expect(201)
-    ).body.id as string;
-    await send(t.s, 'post', `/v1/accounting/journal/${entry}/post`).expect(200);
+    expect(await gap()).toMatchObject(expected);
+    const book = (cash: string) => send(t.s, 'post', `/v1/pos/shifts/${t.shiftId}/float`, { cash });
+    expect((await book('90').expect(409)).body.code).toBe('FLOAT_CHANGED');
+    await book('100').expect(201);
     expect(await gap()).toBeNull();
+    expect((await book('100').expect(409)).body.code).toBe('FLOAT_CHANGED');
   });
 
   it('keeps till sales and returns out of Egyptian e-invoicing, which has e-receipts for them', async () => {

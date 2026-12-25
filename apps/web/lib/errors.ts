@@ -205,6 +205,7 @@ const MESSAGES: Record<string, string> = {
   ACCOUNT_INVALID: 'اختر حساب صندوق من الأصول يقبل الترحيل.',
   CUSTOMER_INVALID: 'اختر عميلًا نقديًا نشطًا بدون حد ائتمان.',
   SHIFT_ALREADY_OPEN: 'توجد وردية مفتوحة على هذا الجهاز.',
+  FLOAT_CHANGED: 'الأرقام اتغيرت. حدّث الصفحة وراجعها.',
   SHIFT_CLOSED: 'الوردية مغلقة بالفعل.',
   SHIFT_NOT_FOUND: 'الوردية غير موجودة.',
   AMOUNT_INVALID: 'المبلغ يحتوي على كسور أكثر مما تقبله العملة.',
