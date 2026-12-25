@@ -2,11 +2,12 @@
 
 import { add, currencyDecimals, isZero } from '@trova/money';
 import QRCode from 'qrcode';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { api } from '../../lib/api';
 import { formatAmount, formatDate } from '../../lib/format';
 import { useSession } from '../../lib/session';
 import { qtyText, useMoney } from '../sales/common';
+import { accentFromLogo, NEUTRAL_ACCENT } from './accent';
 import { PrintPortal } from './print-portal';
 
 interface Address {
@@ -52,6 +53,20 @@ function useQr(text: string | null | undefined): string | null {
     };
   }, [text]);
   return src;
+}
+
+/** Neutral until the logo has been read, so printing never waits for it. */
+function useAccent(logo: string | null | undefined): string {
+  const [accent, setAccent] = useState(NEUTRAL_ACCENT);
+  useEffect(() => {
+    let stop = false;
+    setAccent(NEUTRAL_ACCENT);
+    if (logo) void accentFromLogo(logo).then((v) => !stop && setAccent(v));
+    return () => {
+      stop = true;
+    };
+  }, [logo]);
+  return accent;
 }
 
 /**
@@ -118,6 +133,7 @@ export interface A4DocumentProps {
 export function A4Document(doc: A4DocumentProps) {
   const seller = useSeller();
   const qr = useQr(doc.qr);
+  const accent = useAccent(seller.logo);
   const base = useMoney();
   const currency = doc.currency ?? base.currency;
   const money = doc.currency
@@ -128,48 +144,57 @@ export function A4Document(doc: A4DocumentProps) {
     (l) => (l.discount && !isZero(l.discount)) || (l.grossDiscount && !isZero(l.grossDiscount)),
   );
   const prices = doc.lines.some((l) => l.unitPrice !== null);
+  const code = qr ? <img className="a4-qr" src={qr} alt="رمز الفاتورة الإلكترونية" /> : null;
   return (
     <PrintPortal page="size: A4; margin: 12mm;">
-      <div className="a4">
+      <div className="a4" style={{ '--a4-accent': accent } as CSSProperties}>
         {doc.warning ? <div className="a4-warn">{doc.warning}</div> : null}
         <div className="a4-head">
-          <div>
+          <div className="a4-seller">
             {seller.logo ? <img className="a4-logo" src={seller.logo} alt="" /> : null}
-            <h2>{seller.tradeName ?? seller.legalName}</h2>
-            {seller.tradeName ? <div>{seller.legalName}</div> : null}
-            {seller.vatNumber ? <div>الرقم الضريبي: {seller.vatNumber}</div> : null}
-            {seller.crNumber ? <div>السجل التجاري: {seller.crNumber}</div> : null}
-            {addressLine(seller) ? <div>{addressLine(seller)}</div> : null}
+            <div>
+              <h2>{seller.tradeName ?? seller.legalName}</h2>
+              {seller.tradeName ? <div>{seller.legalName}</div> : null}
+              {seller.vatNumber ? <div>الرقم الضريبي: {seller.vatNumber}</div> : null}
+              {seller.crNumber ? <div>السجل التجاري: {seller.crNumber}</div> : null}
+              {addressLine(seller) ? <div>{addressLine(seller)}</div> : null}
+            </div>
           </div>
-          <div>
+          <div className="a4-title">
             <h1>{doc.title}</h1>
-            {doc.number ? <div>رقم: {doc.number}</div> : null}
-            {doc.dates.map(([label, value]) =>
-              value ? (
-                <div key={label}>
-                  {label}: {formatDate(value)}
-                </div>
-              ) : null,
-            )}
+            {doc.number ? (
+              <div className="a4-number">
+                رقم: <bdi>{doc.number}</bdi>
+              </div>
+            ) : null}
           </div>
         </div>
-        <div className="a4-parties">
-          <div>
-            <b>
-              {doc.partyLabel ?? 'العميل'}: {doc.customer?.nameAr ?? '—'}
-            </b>
+        <div className="a4-meta">
+          <div className="a4-party">
+            <div>
+              <span className="a4-label">{doc.partyLabel ?? 'العميل'}: </span>
+              <span className="a4-value">{doc.customer?.nameAr ?? '—'}</span>
+            </div>
             {doc.customer?.vatNumber ? <div>الرقم الضريبي: {doc.customer.vatNumber}</div> : null}
             {buyerAddress ? <div>{buyerAddress}</div> : null}
           </div>
-          {qr ? <img className="a4-qr" src={qr} alt="رمز الفاتورة الإلكترونية" /> : null}
+          {doc.dates.map(([label, value]) =>
+            value ? (
+              <div key={label}>
+                <span className="a4-label">{label}: </span>
+                <span className="a4-value">{formatDate(value)}</span>
+              </div>
+            ) : null,
+          )}
+          {doc.body ? code : null}
         </div>
         {doc.body ?? (
           <>
-            <table>
+            <table className="a4-lines">
               <thead>
                 <tr>
                   <th>#</th>
-                  <th>الصنف</th>
+                  <th className="a4-item">الصنف</th>
                   <th className="n">الكمية</th>
                   {prices ? <th className="n">سعر الوحدة</th> : null}
                   {discounts ? <th className="n">خصم</th> : null}
@@ -182,17 +207,19 @@ export function A4Document(doc: A4DocumentProps) {
                 {doc.lines.map((l) => (
                   <tr key={l.key}>
                     <td>{l.key}</td>
-                    <td>{l.name}</td>
+                    <td className="a4-item">{l.name}</td>
                     <td className="n">
-                      {qtyText(l.qty)}
-                      {l.unit ? ` ${l.unit}` : ''}
-                      {l.inBase ? <div>{l.inBase}</div> : null}
+                      <span className="a4-qty">
+                        {qtyText(l.qty)}
+                        {l.unit ? ` ${l.unit}` : ''}
+                      </span>
+                      {l.inBase ? <div className="a4-sub a4-base">{l.inBase}</div> : null}
                     </td>
                     {prices ? (
                       <td className="n">
                         {l.unitPrice ? money(l.unitPrice) : ''}
                         {l.grossUnitPrice != null ? (
-                          <div>شامل الضريبة {money(l.grossUnitPrice)}</div>
+                          <div className="a4-sub">شامل الضريبة {money(l.grossUnitPrice)}</div>
                         ) : null}
                       </td>
                     ) : null}
@@ -200,40 +227,45 @@ export function A4Document(doc: A4DocumentProps) {
                       <td className="n">
                         {l.discount && !isZero(l.discount) ? money(l.discount) : ''}
                         {l.grossDiscount != null && !isZero(l.grossDiscount) ? (
-                          <div>شامل الضريبة {money(l.grossDiscount)}</div>
+                          <div className="a4-sub">شامل الضريبة {money(l.grossDiscount)}</div>
                         ) : null}
                       </td>
                     ) : null}
                     <td className="n">{money(l.net)}</td>
-                    <td className="n">
-                      {money(l.tax)}
-                      {l.taxRate !== null ? ` (${l.taxRate}%)` : ''}
+                    <td className="n a4-tax">
+                      <span>{money(l.tax)}</span>
+                      {l.taxRate !== null ? <span className="a4-sub"> ({l.taxRate}%)</span> : null}
                     </td>
                     <td className="n">{money(add(l.net, l.tax))}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <table className="a4-totals">
-              <tbody>
-                <tr>
-                  <td>الإجمالي قبل الضريبة</td>
-                  <td className="n">{money(doc.totals.netTotal)}</td>
-                </tr>
-                <tr>
-                  <td>ضريبة القيمة المضافة</td>
-                  <td className="n">{money(doc.totals.taxTotal)}</td>
-                </tr>
-                <tr>
-                  <td>
-                    <b>الإجمالي ({currency})</b>
-                  </td>
-                  <td className="n">
-                    <b>{money(doc.totals.total)}</b>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+            <div className="a4-foot">
+              <div className="a4-sum">
+                <table className="a4-totals">
+                  <tbody>
+                    <tr>
+                      <td>الإجمالي قبل الضريبة</td>
+                      <td className="n">{money(doc.totals.netTotal)}</td>
+                    </tr>
+                    <tr>
+                      <td>ضريبة القيمة المضافة</td>
+                      <td className="n">{money(doc.totals.taxTotal)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+                <div className="a4-grand">
+                  {/* Drawn, not a background: it prints even where backgrounds are dropped. */}
+                  <svg aria-hidden="true">
+                    <rect width="100%" height="100%" rx="10" />
+                  </svg>
+                  <span>الإجمالي ({currency})</span>
+                  <b>{money(doc.totals.total)}</b>
+                </div>
+              </div>
+              {code}
+            </div>
           </>
         )}
         {doc.notes.map((n, i) =>

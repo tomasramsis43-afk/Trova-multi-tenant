@@ -22,10 +22,18 @@
   }
 }
 
-/* A4 document */
+/* A4 document. Payslips (components/hr/payslips.tsx) share these rules. */
 .a4 {
-  font-size: 10.5pt;
-  line-height: 1.5;
+  --a4-accent: #1d1a45;
+  --a4-muted: #55555f;
+  --a4-rule: #c9cddd;
+  color: #1a1a1f;
+  font-family: var(--font, 'IBM Plex Sans Arabic', Tahoma, sans-serif);
+  font-size: 10pt;
+  line-height: 1.6;
+  overflow-wrap: break-word;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }
 .a4-page:not(:last-child) {
   break-after: page;
@@ -35,34 +43,83 @@
   display: flex;
   justify-content: space-between;
   gap: 8mm;
-  margin-bottom: 5mm;
+  margin-bottom: 7mm;
 }
 .a4-head {
-  border-bottom: 2px solid #000;
-  padding-bottom: 4mm;
+  align-items: flex-start;
+}
+.a4-seller {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4mm;
+  color: var(--a4-muted);
+}
+.a4-seller > div {
+  min-width: 0;
 }
 .a4-logo {
-  display: block;
-  max-width: 45mm;
+  flex: none;
+  max-width: 42mm;
   max-height: 22mm;
-  margin-bottom: 2mm;
 }
-.a4 h1 {
-  margin: 0;
-  font-size: 17pt;
+.a4-title {
+  flex: none;
+  max-width: 55%;
+  text-align: end;
 }
+.a4 h1,
 .a4 h2 {
   margin: 0;
-  font-size: 13pt;
+  font-family: var(--font-head, 'Alexandria', 'IBM Plex Sans Arabic', sans-serif);
+  font-weight: 700;
+  line-height: 1.45;
+}
+.a4 h1 {
+  color: var(--a4-accent);
+  font-size: 20pt;
+}
+.a4 h2 {
+  color: #1a1a1f;
+  font-size: 14pt;
+}
+.a4-number {
+  white-space: nowrap;
+  font-weight: 600;
+}
+.a4-meta {
+  display: flex;
+  align-items: flex-start;
+  gap: 10mm;
+  margin-bottom: 8mm;
+  break-inside: avoid;
+}
+.a4-meta > div {
+  flex: none;
+}
+.a4-meta > .a4-party {
+  flex: 1;
+  min-width: 0;
+}
+.a4-label {
+  display: block;
+  color: var(--a4-muted);
+}
+.a4-value {
+  display: block;
+  font-size: 11.5pt;
+  font-weight: 700;
 }
 .a4-warn {
   border: 2px solid #000;
   padding: 2mm;
-  margin-bottom: 4mm;
+  margin-bottom: 5mm;
   text-align: center;
   font-weight: 700;
 }
 .a4-qr {
+  flex: none;
   width: 38mm;
   height: 38mm;
 }
@@ -70,32 +127,138 @@
   width: 100%;
   border-collapse: collapse;
 }
+.a4 thead {
+  display: table-header-group;
+}
 .a4 th,
 .a4 td {
-  border: 1px solid #777;
-  padding: 1.5mm 2mm;
+  padding: 2mm 1.5mm;
   text-align: start;
   vertical-align: top;
 }
+.a4 th:first-child,
+.a4 td:first-child {
+  padding-inline-start: 0;
+}
+.a4 th:last-child,
+.a4 td:last-child {
+  padding-inline-end: 0;
+}
 .a4 th {
-  font-weight: 700;
+  border-bottom: 2px solid var(--a4-accent);
+  color: var(--a4-muted);
+  font-weight: 600;
+}
+.a4 td {
+  border-bottom: 1px solid var(--a4-rule);
 }
 .a4 .n {
   text-align: end;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+.a4-lines td.a4-item {
+  width: 28%;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.a4-qty,
+.a4 .a4-tax {
+  white-space: normal;
+}
+/* The rate goes under its amount only when the column is short of room. */
+.a4-tax > span {
+  white-space: nowrap;
+}
+/* Small second lines may wrap, so they never widen a money column. */
+.a4 .a4-sub {
+  color: var(--a4-muted);
+  font-size: 8pt;
+  white-space: normal;
+}
+.a4 .a4-base {
+  white-space: nowrap;
+}
 .a4 tr {
   break-inside: avoid;
 }
-.a4-totals {
-  width: 80mm !important;
-  margin-top: 4mm;
+.a4-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 10mm;
+  margin-top: 6mm;
+  break-inside: avoid;
+}
+/* The totals sit at the end of the line, the e-invoice code at its start. */
+.a4-foot > .a4-qr {
+  order: -1;
+}
+.a4-sum {
+  width: 90mm;
+  margin-inline-start: auto;
+}
+.a4 .a4-totals td {
+  border: 0;
+  padding-block: 1mm;
+}
+.a4 .a4-sum .a4-totals td {
+  padding-inline: 5mm;
+}
+.a4-grand {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1mm 4mm;
+  margin-top: 2mm;
+  padding: 3.5mm 5mm;
+  color: #fff;
+  font-weight: 600;
+  font-size: 11.5pt;
+}
+.a4-grand svg {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: var(--a4-accent);
+}
+.a4-grand b {
+  margin-inline-start: auto;
+  font-family: var(--font-head, 'Alexandria', 'IBM Plex Sans Arabic', sans-serif);
+  font-size: 17pt;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+/* Body papers (receipts, payslips): a narrow table of figures or places to sign. */
+.a4 table.a4-totals {
+  width: 80mm;
+  margin-top: 6mm;
   margin-inline-start: auto;
   break-inside: avoid;
 }
+/* A body paper's closing figure (a payslip's net) is ruled off in the accent. */
+.a4 > table.a4-totals:not(.a4-sign) td {
+  border-top: 2px solid var(--a4-accent);
+}
+.a4 .a4-sum table.a4-totals {
+  width: 100%;
+  margin-top: 0;
+}
+.a4 table.a4-sign {
+  table-layout: fixed;
+}
+.a4 table.a4-sign th,
+.a4 table.a4-sign td {
+  border: 1px solid var(--a4-rule);
+  padding: 1.5mm 2mm;
+}
 .a4-memo {
-  margin-top: 4mm;
+  margin-top: 6mm;
   white-space: pre-wrap;
 }
 
