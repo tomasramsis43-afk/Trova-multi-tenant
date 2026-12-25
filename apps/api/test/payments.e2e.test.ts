@@ -358,6 +358,24 @@ describe('the callback', () => {
     });
   });
 
+  it("paying keeps the apps in use and leaves out other lines of business's", async () => {
+    const plan = await send(admin, 'post', '/v1/platform/plans', {
+      ...PLAN,
+      key: 'pay_wide',
+      modules: ['accounting', 'sales', 'pos', 'projects'],
+    }).expect(201);
+    const o = await payer('clinic');
+    await send(o.s, 'patch', '/v1/company', { sector: 'clinic' }).expect(200);
+    await send(o.s, 'put', '/v1/subscription/modules', {
+      modules: ['accounting', 'projects'],
+    }).expect(200);
+    await callback(transaction(await startPayment(o.s, plan.body.id))).expect(200);
+    expect((await subscription(o.s)).modules).toEqual(['accounting', 'projects', 'sales']);
+    await send(admin, 'patch', `/v1/platform/plans/${plan.body.id}`, { isActive: false }).expect(
+      200,
+    );
+  });
+
   it('renewing while paid adds a period to the same plan only', async () => {
     const o = await payer('renewer');
     await callback(transaction(await startPayment(o.s))).expect(200);

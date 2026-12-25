@@ -248,6 +248,7 @@ describe('owner panel', () => {
       key: 'growth',
       modules: ['accounting', 'sales', 'inventory', 'pos', 'restaurant', 'projects', 'shop'],
     }).expect(201);
+    let last!: Sess;
     const activated = async (email: string, sector?: string) => {
       const o = await ownerOf(email, email);
       // Its own apps are off when it subscribes: the plan brings them.
@@ -260,6 +261,7 @@ describe('owner panel', () => {
         reason: 'bank transfer',
         paymentRef: 'TRX-9',
       }).expect(200);
+      last = o.s;
       return (await get(o.s, '/v1/subscription')).body.modules;
     };
     const shared = ['accounting', 'inventory', 'sales'];
@@ -268,6 +270,11 @@ describe('owner panel', () => {
     );
     expect(await activated('builder@example.com', 'contracting')).toEqual(
       [...shared, 'projects'].sort(),
+    );
+    // A new line of business brings its apps; the ones in use stay.
+    await send(last, 'patch', '/v1/company', { sector: 'grocery' }).expect(200);
+    expect((await get(last, '/v1/subscription')).body.modules).toEqual(
+      [...shared, 'pos', 'projects', 'shop'].sort(),
     );
     expect(await activated('unknown@example.com')).toHaveLength(7);
     await send(admin, 'patch', `/v1/platform/plans/${plan.body.id}`, { isActive: false }).expect(
