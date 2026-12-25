@@ -3792,6 +3792,8 @@ model ShopDeliveryMethod {
   name     String
   kind     ShopDeliveryKind
   fee      Decimal          @default(0) @db.Decimal(20, 6)
+  /// The fee as typed already holds the tax. False on every fee typed before this existed.
+  feeIncludesTax Boolean @default(false) @map("fee_includes_tax")
   freeOver Decimal?         @map("free_over") @db.Decimal(20, 6)
   note     String?
   isActive Boolean          @default(true) @map("is_active")

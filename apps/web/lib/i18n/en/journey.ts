@@ -298,7 +298,12 @@ export const journey: Dictionary = {
   'اسم المتجر': 'Store name',
   'عنوان الرابط بحروف إنجليزية': 'Link address in English letters',
   'العميل يستلم من المحل، من غير توصيل': 'Buyers pick up from the shop, no delivery',
-  'رسوم التوصيل قبل الضريبة (فارغة = مجانًا)': 'Delivery fee before VAT (empty = free)',
+  'أجهزة العميل المسجلة': "The customer's devices on record",
+  'على الجهاز ده أمر صيانة مفتوح. راجعه قبل ما تفتح أمر تاني.':
+    'This device already has an open maintenance order. Check it before opening another.',
+  'جهاز جديد': 'A new device',
+  'بحث بالاسم أو الرقم': 'Search by name or number',
+  'رسوم التوصيل اللي العميل بيدفعها (فارغة = مجانًا)': 'Delivery fee the buyer pays (empty = free)',
   'منتج جديد': 'New product',
   'هذا الشهر، بعد تكلفة الشراء. أجرة شركة الشحن لا تُخصم هنا، سجّلها مصروفًا.':
     'This month, after purchase cost. Courier fees are not taken off here; record them as expenses.',

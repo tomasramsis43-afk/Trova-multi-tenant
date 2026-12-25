@@ -221,6 +221,9 @@ export const website: Dictionary = {
   'حفظ الطريقة': 'Save method',
   'اسم الطريقة': 'Method name',
   'توصيل للعميل': 'Delivery to customer',
+  'الرسوم شاملة الضريبة ({currency})': 'Fee with tax ({currency})',
+  'الرسوم شاملة الضريبة': 'The fee includes tax',
+  'هذا ما يدفعه العميل للتوصيل.': 'This is what the buyer pays for delivery.',
   'الرسوم قبل الضريبة ({currency})': 'Fee before tax ({currency})',
   'يظهر السعر شامل الضريبة في القائمة بعد الحفظ.':
     'The price including tax appears in the list after saving.',

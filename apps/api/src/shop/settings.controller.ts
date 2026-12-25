@@ -56,6 +56,7 @@ const MethodFields = {
   name: text(80),
   kind: z.enum(['delivery', 'pickup']),
   fee: amount,
+  feeIncludesTax: z.boolean(),
   freeOver: amount.nullable(),
   note: text(300).nullable(),
   isActive: z.boolean(),
@@ -64,6 +65,8 @@ const MethodFields = {
 const MethodBody = z.strictObject({
   ...MethodFields,
   fee: MethodFields.fee.default('0'),
+  // An older screen says nothing: its fee is before tax, as it always was.
+  feeIncludesTax: MethodFields.feeIncludesTax.default(false),
   freeOver: MethodFields.freeOver.default(null),
   note: MethodFields.note.default(null),
   isActive: MethodFields.isActive.default(true),

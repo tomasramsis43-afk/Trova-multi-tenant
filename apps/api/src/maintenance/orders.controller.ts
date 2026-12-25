@@ -56,16 +56,22 @@ const ReportBody = z.strictObject({
   dueDate: DateOnly.optional(),
   assigneeId: uuid.optional(),
 });
-const ReceiveBody = z.strictObject({
-  requestId: uuid,
-  customerId: uuid,
-  branchId: uuid,
-  name: text(200),
-  serialNo: text(200).optional(),
-  title: text(200),
-  urgent: z.boolean().optional(),
-  dueDate: DateOnly.optional(),
-});
+const ReceiveBody = z
+  .strictObject({
+    requestId: uuid,
+    customerId: uuid,
+    branchId: uuid,
+    // A device the customer brought before, or else what a new one is called.
+    equipmentId: uuid.optional(),
+    name: text(200).optional(),
+    serialNo: text(200).optional(),
+    title: text(200),
+    urgent: z.boolean().optional(),
+    dueDate: DateOnly.optional(),
+  })
+  .refine((b) =>
+    b.equipmentId ? b.name === undefined && b.serialNo === undefined : b.name !== undefined,
+  );
 const PatchBody = z
   .strictObject({
     title: text(200),

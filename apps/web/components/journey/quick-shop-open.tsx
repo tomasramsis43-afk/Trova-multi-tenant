@@ -141,7 +141,7 @@ export function QuickShopOpen({ onClose }: { onClose: () => void }) {
           method: 'POST',
           body: pickup
             ? { name: tr('استلام من المحل'), kind: 'pickup' }
-            : { name: tr('توصيل'), kind: 'delivery', fee: feeValue },
+            : { name: tr('توصيل'), kind: 'delivery', fee: feeValue, feeIncludesTax: true },
         });
       }
       await api(`${SHOP}/settings`, { method: 'PUT', body: { ...body, isOpen: true } });
@@ -186,7 +186,7 @@ export function QuickShopOpen({ onClose }: { onClose: () => void }) {
           />
           {pickup ? null : (
             <Field
-              label={tr('رسوم التوصيل قبل الضريبة (فارغة = مجانًا)')}
+              label={tr('رسوم التوصيل اللي العميل بيدفعها (فارغة = مجانًا)')}
               inputMode="decimal"
               dir="ltr"
               readOnly={busy}

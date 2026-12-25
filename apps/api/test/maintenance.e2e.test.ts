@@ -489,6 +489,54 @@ describe('maintenance: taking a device in', () => {
     expect(await devices(c)).toBe(2);
   });
 
+  it('takes back a device already on record without adding another', async () => {
+    const c = await company();
+    const body = await intake(c);
+    const first = await send(c.s, 'post', `${c.api}/receive`, body).expect(201);
+    const { body: options } = await get(c.s, `${c.api}/options`).expect(200);
+    const device = options.equipment.find(
+      (e: { customerId: string | null }) => e.customerId === body.customerId,
+    );
+    expect(device).toMatchObject({ name: 'Washer', serialNo: 'SN-1' });
+    const { name, serialNo, ...rest } = body;
+    const back = { ...rest, requestId: randomUUID(), equipmentId: device.id, title: 'Leaks' };
+    const second = await send(c.s, 'post', `${c.api}/receive`, back).expect(201);
+    const again = await send(c.s, 'post', `${c.api}/receive`, back).expect(201);
+    expect(again.body.id).toBe(second.body.id);
+    expect(second.body.id).not.toBe(first.body.id);
+    expect(await devices(c)).toBe(1);
+    expect(await c.orders()).toHaveLength(2);
+    // Either a device on record or a name for a new one, and only the customer's own.
+    await send(c.s, 'post', `${c.api}/receive`, { ...back, name, serialNo }).expect(400);
+    // Brought to another branch: the device and the order are that branch's now.
+    const branch = (
+      await send(c.s, 'post', '/v1/branches', {
+        code: 'B2',
+        nameAr: 'فرع',
+        nameEn: 'Second',
+      }).expect(201)
+    ).body.id as string;
+    const moved = { ...back, requestId: randomUUID(), branchId: branch };
+    const third = await send(c.s, 'post', `${c.api}/receive`, moved).expect(201);
+    await send(c.s, 'post', `${c.api}/receive`, moved).expect(201);
+    const after = await get(c.s, `${c.api}/equipment/${device.id}`).expect(200);
+    expect(after.body.branch.id).toBe(branch);
+    expect((await c.order(third.body.id)).number).toContain('B2');
+    const other = await send(c.s, 'post', '/v1/sales/customers', {
+      code: 'C2',
+      nameAr: 'آخر',
+      nameEn: 'Other',
+    }).expect(201);
+    const { body: one } = await get(c.s, `/v1/sales/customers?id=${other.body.id}`).expect(200);
+    expect(one).toMatchObject([{ code: 'C2' }]);
+    await send(c.s, 'post', `${c.api}/receive`, {
+      ...back,
+      requestId: randomUUID(),
+      customerId: other.body.id,
+    }).expect(404);
+    expect(await c.orders()).toHaveLength(3);
+  });
+
   it('leaves no device behind when the order is refused, and needs both rights', async () => {
     const c = await company();
     const body = await intake(c);
