@@ -241,6 +241,40 @@ describe('owner panel', () => {
     await send(admin, 'post', `/v1/platform/announcements/${all}/end`).expect(404);
   });
 
+  it("a plan switches on only the apps of the company's line of business", async () => {
+    const admin = await makePlatformAdmin('sector-staff@example.com');
+    const plan = await send(admin, 'post', '/v1/platform/plans', {
+      ...PLAN,
+      key: 'growth',
+      modules: ['accounting', 'sales', 'inventory', 'pos', 'restaurant', 'projects', 'shop'],
+    }).expect(201);
+    const activated = async (email: string, sector?: string) => {
+      const o = await ownerOf(email, email);
+      // Its own apps are off when it subscribes: the plan brings them.
+      await send(o.s, 'put', '/v1/subscription/modules', { modules: ['accounting'] }).expect(200);
+      if (sector) await send(o.s, 'patch', '/v1/company', { sector }).expect(200);
+      await send(admin, 'post', `/v1/platform/companies/${o.companyId}/subscription`, {
+        action: 'activate',
+        planId: plan.body.id,
+        periodEnd: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+        reason: 'bank transfer',
+        paymentRef: 'TRX-9',
+      }).expect(200);
+      return (await get(o.s, '/v1/subscription')).body.modules;
+    };
+    const shared = ['accounting', 'inventory', 'sales'];
+    expect(await activated('diner@example.com', 'restaurant')).toEqual(
+      [...shared, 'pos', 'restaurant'].sort(),
+    );
+    expect(await activated('builder@example.com', 'contracting')).toEqual(
+      [...shared, 'projects'].sort(),
+    );
+    expect(await activated('unknown@example.com')).toHaveLength(7);
+    await send(admin, 'patch', `/v1/platform/plans/${plan.body.id}`, { isActive: false }).expect(
+      200,
+    );
+  });
+
   it('activates a company by hand and the plan sets its modules and user limit', async () => {
     const admin = await makePlatformAdmin('staff@example.com');
     const o = await ownerOf('customer@example.com', 'Customer Co');

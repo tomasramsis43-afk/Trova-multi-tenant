@@ -9,6 +9,7 @@ import {
 import { captureMessage } from '@sentry/nestjs';
 import { Prisma, type TenantTx } from '@trova/db';
 import { randomUUID } from 'node:crypto';
+import { applyPlanModules } from '../billing/apply-plan.js';
 import { effectiveStatus } from '../billing/subscription-status.js';
 import { ENV, type Env } from '../config/env.js';
 import { PrismaService } from '../database/prisma.service.js';
@@ -565,10 +566,7 @@ export class PaymentsService {
       },
       select: { id: true },
     });
-    await tx.tenantModule.deleteMany({ where: { tenantId } });
-    await tx.tenantModule.createMany({
-      data: plan.modules.map((moduleKey) => ({ tenantId, moduleKey })),
-    });
+    await applyPlanModules(tx, tenantId, plan.modules);
     await tx.tenant.update({
       where: { id: tenantId },
       data: { status: 'active' },

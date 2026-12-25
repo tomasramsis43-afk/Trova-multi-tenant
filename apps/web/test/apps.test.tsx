@@ -8,10 +8,18 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-import { MODULES } from '../../api/src/billing/modules';
+import { MODULES, SECTOR_MODULES, SPECIALTY_MODULES } from '../../api/src/billing/modules';
 import AppsPage from '../app/(app)/settings/apps/page';
 import OnboardingPage from '../app/(public)/onboarding/page';
-import { APPS, INDUSTRY_GROUPS, presetOf, READY, toggleApp, withNeeds } from '../lib/apps';
+import {
+  APPS,
+  INDUSTRY_GROUPS,
+  offeredTo,
+  presetOf,
+  READY,
+  toggleApp,
+  withNeeds,
+} from '../lib/apps';
 import { MODULE_CHOICES } from '../lib/labels';
 import type { Access } from '../lib/nav';
 import { SessionProvider } from '../lib/session';
@@ -96,6 +104,20 @@ describe('the catalogue', () => {
       expect(withNeeds(preset)).toEqual(preset);
       for (const k of i.later) expect(soon).toContain(k);
     }
+  });
+
+  it("the server's list of each line of business's own apps matches", () => {
+    const own = INDUSTRY_GROUPS.flatMap((g) => g.items).map((i) => [
+      i.key,
+      [...presetOf(i)].filter((k) => SPECIALTY_MODULES.has(k)).sort(),
+    ]);
+    const server = Object.entries(SECTOR_MODULES).map(([k, v]) => [k, [...v].sort()]);
+    expect(Object.fromEntries(server)).toEqual(Object.fromEntries(own));
+    // Offered to everyone or only to some: the two sides agree on which.
+    const shared = offeredTo(null);
+    expect(MODULES.map((m) => m.key).filter((k) => !shared.has(k))).toEqual(
+      MODULES.map((m) => m.key).filter((k) => SPECIALTY_MODULES.has(k)),
+    );
   });
 
   it('brings what an app needs, and takes away what cannot work without it', () => {
