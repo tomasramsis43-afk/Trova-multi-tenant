@@ -269,6 +269,11 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
                 {tr(s.id === 'company' ? companyTitle(access.company.sector) : STEPS[s.id].title)}
               </b>
               <small>{s.done ? tr('تم') : tr(STEPS[s.id].hint)}</small>
+              {s.id === 'till' && can(access, 'pos.devices.manage') ? (
+                <small>
+                  <Link href="/pos-admin">{tr('تقبل شبكة؟ أضف طريقة الدفع من هنا')}</Link>
+                </small>
+              ) : null}
               {s.id === 'company' && !s.done ? (
                 <button
                   type="button"

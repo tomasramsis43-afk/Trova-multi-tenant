@@ -100,13 +100,17 @@ function SectionRows({ title, section }: { title: string; section: Section }) {
   return (
     <>
       <tr>
-        <td colSpan={3} style={{ fontWeight: 700, background: 'var(--surface-2)' }}>
+        <td
+          colSpan={3}
+          className="c-wide"
+          style={{ fontWeight: 700, background: 'var(--surface-2)' }}
+        >
           {title}
         </td>
       </tr>
       {section.lines.map((l) => (
         <tr key={l.accountId}>
-          <td className="t-num">{l.code}</td>
+          <td className="t-num c-no">{l.code}</td>
           <td>{nameOf(l)}</td>
           <td className="n t-num">{formatAmount(l.amount)}</td>
         </tr>
@@ -459,7 +463,7 @@ function Trial({ data }: { data: TrialBalance }) {
   if (data.rows.length === 0) return <Empty title={tr('لا توجد حركة في هذه الفترة')} icon="info" />;
   return (
     <div className="t-tablewrap">
-      <table className="t-table">
+      <table className="t-table t-cardlist">
         <thead>
           <tr>
             <th>{tr('الرمز')}</th>
@@ -474,21 +478,37 @@ function Trial({ data }: { data: TrialBalance }) {
         <tbody>
           {data.rows.map((r) => (
             <tr key={r.accountId}>
-              <td className="t-num">{r.code}</td>
-              <td>{nameOf(r)}</td>
-              <td>{tr(ACCOUNT_TYPE[r.type])}</td>
-              <td className="n t-num">{formatAmount(r.opening)}</td>
-              <td className="n t-num">{formatAmount(r.debit)}</td>
-              <td className="n t-num">{formatAmount(r.credit)}</td>
-              <td className="n t-num">{formatAmount(r.closing)}</td>
+              <td className="t-num c-no">{r.code}</td>
+              <td className="c-wide">
+                <b>{nameOf(r)}</b>
+              </td>
+              <td className="c-no">{tr(ACCOUNT_TYPE[r.type])}</td>
+              <td className="n t-num" data-label={tr('رصيد أول')}>
+                {formatAmount(r.opening)}
+              </td>
+              <td className="n t-num" data-label={tr('مدين')}>
+                {formatAmount(r.debit)}
+              </td>
+              <td className="n t-num" data-label={tr('دائن')}>
+                {formatAmount(r.credit)}
+              </td>
+              <td className="n t-num" data-label={tr('رصيد آخر')}>
+                {formatAmount(r.closing)}
+              </td>
             </tr>
           ))}
         </tbody>
         <tfoot>
           <tr>
-            <td colSpan={4}>{tr('الإجمالي')}</td>
-            <td className="n t-num">{formatAmount(data.totals.debit)}</td>
-            <td className="n t-num">{formatAmount(data.totals.credit)}</td>
+            <td colSpan={4} className="c-wide">
+              {tr('الإجمالي')}
+            </td>
+            <td className="n t-num" data-label={tr('مدين')}>
+              {formatAmount(data.totals.debit)}
+            </td>
+            <td className="n t-num" data-label={tr('دائن')}>
+              {formatAmount(data.totals.credit)}
+            </td>
             <td />
           </tr>
         </tfoot>
@@ -500,7 +520,7 @@ function Trial({ data }: { data: TrialBalance }) {
 function LedgerView({ data }: { data: Ledger }) {
   return (
     <div className="t-tablewrap">
-      <table className="t-table">
+      <table className="t-table t-cardlist">
         <thead>
           <tr>
             <th>{tr('التاريخ')}</th>
@@ -520,10 +540,16 @@ function LedgerView({ data }: { data: Ledger }) {
             <tr key={`${l.entryId}-${i}`}>
               <td className="t-num">{formatDate(l.date)}</td>
               <td className="t-num">{l.number}</td>
-              <td>{autoText(l.description ?? l.memo)}</td>
-              <td className="n t-num">{formatAmount(l.debit)}</td>
-              <td className="n t-num">{formatAmount(l.credit)}</td>
-              <td className="n t-num">{formatAmount(l.balance)}</td>
+              <td className="c-wide">{autoText(l.description ?? l.memo)}</td>
+              <td className="n t-num" data-label={tr('مدين')}>
+                {formatAmount(l.debit)}
+              </td>
+              <td className="n t-num" data-label={tr('دائن')}>
+                {formatAmount(l.credit)}
+              </td>
+              <td className="n t-num" data-label={tr('الرصيد')}>
+                {formatAmount(l.balance)}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -541,7 +567,7 @@ function LedgerView({ data }: { data: Ledger }) {
 function Income({ data }: { data: IncomeStatement }) {
   return (
     <div className="t-tablewrap">
-      <table className="t-table">
+      <table className="t-table t-cardlist">
         <tbody>
           <SectionRows title={tr('الإيرادات')} section={data.revenue} />
           <SectionRows title={tr('المصروفات')} section={data.expenses} />
@@ -564,7 +590,7 @@ function Balance({ data }: { data: BalanceSheet }) {
         <Alert tone="bad" title={tr('الميزانية غير متوازنة. راجع القيود قبل الاعتماد.')} />
       ) : null}
       <div className="t-tablewrap">
-        <table className="t-table">
+        <table className="t-table t-cardlist">
           <tbody>
             <SectionRows title={tr('الأصول')} section={data.assets} />
             <SectionRows title={tr('الخصوم')} section={data.liabilities} />
@@ -597,33 +623,55 @@ function VatRows({ title, side }: { title: string; side: VatSide }) {
   return (
     <>
       <tr>
-        <td colSpan={4} style={{ fontWeight: 700, background: 'var(--surface-2)' }}>
+        <td
+          colSpan={4}
+          className="c-wide"
+          style={{ fontWeight: 700, background: 'var(--surface-2)' }}
+        >
           {title}
         </td>
       </tr>
       {side.rows.map((r) => (
         <tr key={`${r.category}-${r.rate}`}>
           <td>{tr(CATEGORY[r.category] ?? r.category)}</td>
-          <td className="n t-num">{tr('{rate}٪', { rate: r.rate })}</td>
-          <td className="n t-num">{formatAmount(r.net)}</td>
-          <td className="n t-num">{formatAmount(r.tax)}</td>
+          <td className="n t-num" data-label={tr('النسبة')}>
+            {tr('{rate}٪', { rate: r.rate })}
+          </td>
+          <td className="n t-num" data-label={tr('المبلغ قبل الضريبة')}>
+            {formatAmount(r.net)}
+          </td>
+          <td className="n t-num" data-label={tr('الضريبة')}>
+            {formatAmount(r.tax)}
+          </td>
         </tr>
       ))}
       <tr>
-        <td colSpan={2}>{tr('إجمالي المستندات')}</td>
-        <td className="n t-num">{formatAmount(side.net)}</td>
-        <td className="n t-num">{formatAmount(side.tax)}</td>
+        <td colSpan={2} className="c-wide">
+          {tr('إجمالي المستندات')}
+        </td>
+        <td className="n t-num" data-label={tr('المبلغ قبل الضريبة')}>
+          {formatAmount(side.net)}
+        </td>
+        <td className="n t-num" data-label={tr('الضريبة')}>
+          {formatAmount(side.tax)}
+        </td>
       </tr>
       {Number(side.assets.tax) !== 0 ? (
         <tr>
-          <td colSpan={2}>{tr('أصول ثابتة')}</td>
-          <td className="n t-num">{formatAmount(side.assets.net)}</td>
-          <td className="n t-num">{formatAmount(side.assets.tax)}</td>
+          <td colSpan={2} className="c-wide">
+            {tr('أصول ثابتة')}
+          </td>
+          <td className="n t-num" data-label={tr('المبلغ قبل الضريبة')}>
+            {formatAmount(side.assets.net)}
+          </td>
+          <td className="n t-num" data-label={tr('الضريبة')}>
+            {formatAmount(side.assets.tax)}
+          </td>
         </tr>
       ) : null}
       {Number(side.other) !== 0 ? (
         <tr>
-          <td colSpan={3} className="t-muted">
+          <td colSpan={3} className="t-muted c-wide">
             {tr(
               'حركات أخرى على حساب الضريبة (قيود يدوية وسداد وأرصدة افتتاحية)، لا تدخل في المستحق',
             )}
@@ -639,7 +687,7 @@ function VatView({ data }: { data: VatReturn }) {
   return (
     <>
       <div className="t-tablewrap">
-        <table className="t-table">
+        <table className="t-table t-cardlist">
           <thead>
             <tr>
               <th>{tr('الفئة')}</th>
@@ -693,7 +741,7 @@ function StatementView({ data }: { data: Statement }) {
   return (
     <>
       <div className="t-tablewrap">
-        <table className="t-table">
+        <table className="t-table t-cardlist">
           <thead>
             <tr>
               <th>{tr('التاريخ')}</th>
@@ -722,10 +770,16 @@ function StatementView({ data }: { data: Statement }) {
               <tr key={`${l.number}-${i}`}>
                 <td className="t-num">{formatDate(l.date)}</td>
                 <td className="t-num">{l.number}</td>
-                <td>{autoText(l.description)}</td>
-                <td className="n t-num">{amount(l.charge)}</td>
-                <td className="n t-num">{amount(l.payment)}</td>
-                <td className="n t-num">{amount(l.balance)}</td>
+                <td className="c-wide">{autoText(l.description)}</td>
+                <td className="n t-num" data-label={tr('مستحق') + unit}>
+                  {amount(l.charge)}
+                </td>
+                <td className="n t-num" data-label={tr('مسدد') + unit}>
+                  {amount(l.payment)}
+                </td>
+                <td className="n t-num" data-label={tr('الرصيد') + unit}>
+                  {amount(l.balance)}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -756,10 +810,11 @@ interface Aging {
 
 function AgingView({ data }: { data: Aging }) {
   if (data.rows.length === 0) return <Empty title={tr('لا توجد أرصدة')} icon="info" />;
+  const buckets = [tr('0–30 يومًا'), '31–60', '61–90', tr('أكثر من 90')];
   return (
     <>
       <div className="t-tablewrap">
-        <table className="t-table">
+        <table className="t-table t-cardlist">
           <thead>
             <tr>
               <th>{tr('الرمز')}</th>
@@ -774,26 +829,34 @@ function AgingView({ data }: { data: Aging }) {
           <tbody>
             {data.rows.map((r) => (
               <tr key={r.partyId}>
-                <td className="t-num">{r.code}</td>
-                <td>{r.name}</td>
+                <td className="t-num c-no">{r.code}</td>
+                <td className="c-wide">
+                  <b>{r.name}</b>
+                </td>
                 {r.buckets.map((b, i) => (
-                  <td key={i} className="n t-num">
+                  <td key={i} className="n t-num" data-label={buckets[i]}>
                     {formatAmount(b)}
                   </td>
                 ))}
-                <td className="n t-num">{formatAmount(r.balance)}</td>
+                <td className="n t-num" data-label={tr('الرصيد')}>
+                  {formatAmount(r.balance)}
+                </td>
               </tr>
             ))}
           </tbody>
           <tfoot>
             <tr>
-              <td colSpan={2}>{tr('الإجمالي')}</td>
+              <td colSpan={2} className="c-wide">
+                {tr('الإجمالي')}
+              </td>
               {data.totals.map((b, i) => (
-                <td key={i} className="n t-num">
+                <td key={i} className="n t-num" data-label={buckets[i]}>
                   {formatAmount(b)}
                 </td>
               ))}
-              <td className="n t-num">{formatAmount(data.total)}</td>
+              <td className="n t-num" data-label={tr('الرصيد')}>
+                {formatAmount(data.total)}
+              </td>
             </tr>
           </tfoot>
         </table>
@@ -812,7 +875,7 @@ function TradeView({ data, sales }: { data: Trade; sales: boolean }) {
   const byItem = data.rows.some((r) => r.qty !== null);
   return (
     <div className="t-tablewrap">
-      <table className="t-table">
+      <table className="t-table t-cardlist">
         <thead>
           <tr>
             <th>{tr('الرمز')}</th>
@@ -826,21 +889,49 @@ function TradeView({ data, sales }: { data: Trade; sales: boolean }) {
         <tbody>
           {data.rows.map((r) => (
             <tr key={r.id}>
-              <td className="t-num">{r.code}</td>
-              <td>{r.name}</td>
-              {byItem ? <td className="n t-num">{r.qty}</td> : null}
-              <td className="n t-num">{formatAmount(r.net)}</td>
-              {sales ? <td className="n t-num">{formatAmount(r.cost ?? '0')}</td> : null}
-              {sales ? <td className="n t-num">{formatAmount(r.profit ?? '0')}</td> : null}
+              <td className="t-num c-no">{r.code}</td>
+              <td className="c-wide">
+                <b>{r.name}</b>
+              </td>
+              {byItem ? (
+                <td className="n t-num" data-label={tr('الكمية')}>
+                  {r.qty}
+                </td>
+              ) : null}
+              <td className="n t-num" data-label={tr('الصافي قبل الضريبة')}>
+                {formatAmount(r.net)}
+              </td>
+              {sales ? (
+                <td className="n t-num" data-label={tr('التكلفة')}>
+                  {formatAmount(r.cost ?? '0')}
+                </td>
+              ) : null}
+              {sales ? (
+                <td className="n t-num" data-label={tr('الربح')}>
+                  {formatAmount(r.profit ?? '0')}
+                </td>
+              ) : null}
             </tr>
           ))}
         </tbody>
         <tfoot>
           <tr>
-            <td colSpan={byItem ? 3 : 2}>{tr('الإجمالي')}</td>
-            <td className="n t-num">{formatAmount(data.total.net)}</td>
-            {sales ? <td className="n t-num">{formatAmount(data.total.cost ?? '0')}</td> : null}
-            {sales ? <td className="n t-num">{formatAmount(data.total.profit ?? '0')}</td> : null}
+            <td colSpan={byItem ? 3 : 2} className="c-wide">
+              {tr('الإجمالي')}
+            </td>
+            <td className="n t-num" data-label={tr('الصافي قبل الضريبة')}>
+              {formatAmount(data.total.net)}
+            </td>
+            {sales ? (
+              <td className="n t-num" data-label={tr('التكلفة')}>
+                {formatAmount(data.total.cost ?? '0')}
+              </td>
+            ) : null}
+            {sales ? (
+              <td className="n t-num" data-label={tr('الربح')}>
+                {formatAmount(data.total.profit ?? '0')}
+              </td>
+            ) : null}
           </tr>
         </tfoot>
       </table>
@@ -857,7 +948,7 @@ const ACTIVITY = {
 function CashView({ data }: { data: CashFlow }) {
   return (
     <div className="t-tablewrap">
-      <table className="t-table">
+      <table className="t-table t-cardlist">
         <tbody>
           <tr>
             <td colSpan={2} style={{ fontWeight: 700 }}>
@@ -892,7 +983,7 @@ function CentersView({ data }: { data: Centers }) {
   if (data.rows.length === 0) return <Empty title={tr('لا توجد حركة في هذه الفترة')} icon="info" />;
   return (
     <div className="t-tablewrap">
-      <table className="t-table">
+      <table className="t-table t-cardlist">
         <thead>
           <tr>
             <th>{tr('الرمز')}</th>
@@ -905,20 +996,36 @@ function CentersView({ data }: { data: Centers }) {
         <tbody>
           {data.rows.map((r) => (
             <tr key={r.id}>
-              <td className="t-num">{r.code}</td>
-              <td>{r.name}</td>
-              <td className="n t-num">{formatAmount(r.revenue)}</td>
-              <td className="n t-num">{formatAmount(r.expenses)}</td>
-              <td className="n t-num">{formatAmount(r.net)}</td>
+              <td className="t-num c-no">{r.code}</td>
+              <td className="c-wide">
+                <b>{r.name}</b>
+              </td>
+              <td className="n t-num" data-label={tr('الإيرادات')}>
+                {formatAmount(r.revenue)}
+              </td>
+              <td className="n t-num" data-label={tr('المصروفات')}>
+                {formatAmount(r.expenses)}
+              </td>
+              <td className="n t-num" data-label={tr('الصافي')}>
+                {formatAmount(r.net)}
+              </td>
             </tr>
           ))}
         </tbody>
         <tfoot>
           <tr>
-            <td colSpan={2}>{tr('الإجمالي')}</td>
-            <td className="n t-num">{formatAmount(data.total.revenue)}</td>
-            <td className="n t-num">{formatAmount(data.total.expenses)}</td>
-            <td className="n t-num">{formatAmount(data.total.net)}</td>
+            <td colSpan={2} className="c-wide">
+              {tr('الإجمالي')}
+            </td>
+            <td className="n t-num" data-label={tr('الإيرادات')}>
+              {formatAmount(data.total.revenue)}
+            </td>
+            <td className="n t-num" data-label={tr('المصروفات')}>
+              {formatAmount(data.total.expenses)}
+            </td>
+            <td className="n t-num" data-label={tr('الصافي')}>
+              {formatAmount(data.total.net)}
+            </td>
           </tr>
         </tfoot>
       </table>

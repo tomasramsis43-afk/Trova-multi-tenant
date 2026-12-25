@@ -174,6 +174,10 @@ describe('progress claims and retention', () => {
       ).body.find((i: { id: string }) => i.id === id)?.open;
     expect(Number(await openOf(first))).toBe(2950);
     expect(await overview(c)).toMatchObject({ retentionHeld: '300', advanceAvailable: '300' });
+    const held = async () =>
+      (await get(c.s, '/v1/accounting/reports/summary?date=2027-12-31').expect(200)).body
+        .retentionHeld as string;
+    expect(Number(await held())).toBe(300);
 
     expect((await claim('20').expect(409)).body.code).toBe('CLAIM_BELOW_PREVIOUS');
     const second = (await claim('50').expect(201)).body.invoiceId;
@@ -189,6 +193,7 @@ describe('progress claims and retention', () => {
     await post(c, released).expect(200);
     expect(Number(await openOf(released))).toBe(100);
     expect((await overview(c)).retentionHeld).toBe('200');
+    expect(Number(await held())).toBe(200);
     // Sales and VAT do not count the release again.
     const vat = (
       await get(c.s, '/v1/accounting/reports/vat?from=2027-01-01&to=2027-12-31').expect(200)

@@ -193,6 +193,41 @@ describe('accounting setup', () => {
     );
   });
 
+  it('opens the next year by itself at its first posting, but not for a far-off date', async () => {
+    const year = new Date().getUTCFullYear();
+    seq += 1;
+    const o = await ownerOf(`roll${seq}@example.com`, `Rolling ${seq}`);
+    await send(o.s, 'post', '/v1/accounting/setup', {
+      firstYearStart: `${year - 1}-01-01`,
+    }).expect(201);
+    const accounts = (await get(o.s, '/v1/accounting/accounts').expect(200)).body as {
+      code: string;
+      id: string;
+    }[];
+    const b = { o, acc: Object.fromEntries(accounts.map((a) => [a.code, a.id])) };
+    const names = async () =>
+      ((await get(o.s, '/v1/accounting/fiscal-years').expect(200)).body as { name: string }[]).map(
+        (y) => y.name,
+      );
+
+    const far = await draft(o.s, b, `${year + 2}-01-05`, '10');
+    expect((await send(o.s, 'post', `/v1/accounting/journal/${far}/post`)).body.code).toBe(
+      'NO_FISCAL_PERIOD',
+    );
+    expect(await names()).toHaveLength(1);
+
+    // Two at once: the year is made once and both post.
+    const now = [
+      await draft(o.s, b, `${year}-01-05`, '1'),
+      await draft(o.s, b, `${year}-01-05`, '2'),
+    ];
+    const posted = await Promise.all(
+      now.map((id) => send(o.s, 'post', `/v1/accounting/journal/${id}/post`)),
+    );
+    expect(posted.map((r) => r.status)).toEqual([200, 200]);
+    expect((await names()).sort()).toEqual([`FY${year - 1}`, `FY${year}`]);
+  });
+
   it('is closed to a company that switched the accounting module off', async () => {
     const o = await ownerOf('noacct@example.com', 'No Accounting Co');
     await send(o.s, 'put', '/v1/subscription/modules', { modules: ['sales'] }).expect(200);

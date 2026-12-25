@@ -1039,7 +1039,8 @@
   .t-cardlist thead {
     display: none;
   }
-  .t-cardlist tbody tr {
+  .t-cardlist tbody tr,
+  .t-cardlist tfoot tr {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--s2) var(--s3);

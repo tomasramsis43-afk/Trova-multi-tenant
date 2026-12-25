@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
 import { chartTemplate } from './chart-template.js';
-import { addDays, addMonths, fmt } from './dates.js';
+import { addDays, addMonths, fmt, toDate } from './dates.js';
 
 // What a company's books start with: shared by POST /accounting/setup and the starter.
 
@@ -35,6 +35,31 @@ export async function createChart(tx: TenantTx, tenantId: string): Promise<numbe
     ids.set(a.code, row.id);
   }
   return template.length;
+}
+
+/** How far ahead of today the next year may be opened by itself: what the starter does too. */
+const AHEAD_MONTHS = 3;
+
+/**
+ * A company that ran a year never has to open the next one by hand: the first date after it
+ * opens it. Only for dates not far past today (by the company's clock), so a mistyped year
+ * makes nothing. A company with no year at all chooses its own first one.
+ */
+export async function openYearsFor(tx: TenantTx, date: Date): Promise<void> {
+  const lastYear = () =>
+    tx.fiscalYear.findFirst({ select: { endDate: true }, orderBy: { endDate: 'desc' } });
+  let last = await lastYear();
+  if (!last || date <= last.endDate) return;
+  const [ctx] = await tx.$queryRaw<{ tenantId: string; day: string }[]>`
+    SELECT id AS "tenantId", to_char(now() AT TIME ZONE timezone, 'YYYY-MM-DD') AS day
+      FROM tenants WHERE id = current_setting('app.tenant_id')::uuid`;
+  if (!ctx || date >= addMonths(toDate(ctx.day), AHEAD_MONTHS + 1)) return;
+  const { tenantId } = ctx;
+  await lockSetup(tx, tenantId);
+  // Another posting may have opened it while this one waited.
+  for (last = await lastYear(); last && date > last.endDate; last = await lastYear()) {
+    await createFiscalYear(tx, tenantId, addDays(last.endDate, 1));
+  }
 }
 
 /** Twelve monthly periods from `start`, which follows the last year without a gap. */

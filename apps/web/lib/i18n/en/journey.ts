@@ -117,6 +117,12 @@ export const journey: Dictionary = {
   'لا توجد أرقام للمشاريع في هذه الفترة': 'No project figures in this period',
   'دخل {revenue}، وصُرف {cost}': 'Income {revenue}, spent {cost}',
   'لك عند العملاء': 'Customers owe you',
+  'في الطريق': 'On order',
+  'العميل هيدفع بالشبكة؟ المدير يضيف طريقة دفع من «إدارة نقاط البيع».':
+    'Card payment? A manager adds a payment method in Point of sale admin.',
+  'تقبل شبكة؟ أضف طريقة الدفع من هنا': 'Taking cards? Add the payment method here',
+  'ولك كمان {held} محتجزة عند العملاء لحد تسليم الأعمال':
+    'Customers also hold back {held} until the works are handed over',
   'دفع لمورد': 'Pay a supplier',
   'لا توجد مستخلصات بعد': 'No claims yet',
   المستخلص: 'Claim',
@@ -338,8 +344,8 @@ export const journey: Dictionary = {
     'No invoice is chosen, so the amount is kept as an advance and the invoices stay unpaid.',
   'تعذّر حساب الخامات الناقصة، أضف السطور بنفسك.':
     'Could not work out the missing materials; add the lines yourself.',
-  'الكميات هي ناقص الإنتاج المخطط، من غير خصم أوامر الشراء المفتوحة. راجعها.':
-    'These quantities are what planned production is short of, without open purchase orders taken off. Check them.',
+  'الكميات هي ناقص الإنتاج المخطط بعد خصم أوامر الشراء المؤكدة. راجعها.':
+    'Quantities are what planned production is short of, after confirmed purchase orders. Check them.',
   'المبلغ الأول اتسجل بالفعل. راجعه في قيود اليومية.':
     'The first amount was already recorded. Check it in the journal.',
 };

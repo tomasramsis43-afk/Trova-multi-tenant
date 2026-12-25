@@ -202,14 +202,19 @@ export async function homeSummary(tx: TenantTx, today: Date, currency: string) {
   const salesCountToday = await tx.salesInvoice.count({
     where: { status: 'posted', date: today },
   });
-  const [b] = await tx.$queryRaw<{ receivable: string; payable: string; cash: string }[]>`
+  const [b] = await tx.$queryRaw<
+    { receivable: string; payable: string; cash: string; held: string }[]
+  >`
     SELECT
       coalesce(sum(l.debit_base - l.credit_base) FILTER (WHERE a.control_kind = 'ar'), 0)::text
         AS receivable,
       coalesce(sum(l.credit_base - l.debit_base) FILTER (WHERE a.control_kind = 'ap'), 0)::text
         AS payable,
       coalesce(sum(l.debit_base - l.credit_base) FILTER (WHERE ${MONEY_ACCOUNT}), 0)::text
-        AS cash
+        AS cash,
+      coalesce(sum(l.debit_base - l.credit_base)
+        FILTER (WHERE EXISTS (SELECT 1 FROM retention_settings t WHERE t.account_id = a.id)), 0)::text
+        AS held
       FROM journal_lines l
       JOIN journal_entries e ON e.id = l.entry_id
       JOIN accounts a ON a.id = l.account_id
@@ -225,5 +230,7 @@ export async function homeSummary(tx: TenantTx, today: Date, currency: string) {
     receivable: r(b!.receivable),
     payable: r(b!.payable),
     cash: r(b!.cash),
+    // Retention customers hold back: owed, but not yet due, so not in `receivable`.
+    retentionHeld: r(b!.held),
   };
 }

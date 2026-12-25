@@ -4,6 +4,7 @@ import { add, compare, isZero, mul, round, roundToCurrency, sub } from '@trova/m
 import { z } from 'zod';
 import { AccountBody } from '../accounting/accounting.controller.js';
 import { fmt, toDate } from '../accounting/dates.js';
+import { openYearsFor } from '../accounting/setup.js';
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { writeAudit } from '../common/audit.js';
 import { AssetBody } from '../fixed-assets/fixed-assets.controller.js';
@@ -1349,6 +1350,7 @@ export class ImportService {
   /** The draft is posted later, but a date no period covers is better refused now. */
   private async openDate(tx: TenantTx, value: string): Promise<Date> {
     const date = toDate(value);
+    await openYearsFor(tx, date);
     const period = await tx.fiscalPeriod.findFirst({
       where: { startDate: { lte: date }, endDate: { gte: date } },
       select: { status: true },

@@ -155,6 +155,13 @@ export function JourneyHome({ reports }: { reports: boolean }) {
                   payable: money(summary.payable),
                 })}
           </p>
+          {summary.retentionHeld && compare(summary.retentionHeld, '0') > 0 ? (
+            <p>
+              {tr('ولك كمان {held} محتجزة عند العملاء لحد تسليم الأعمال', {
+                held: money(summary.retentionHeld),
+              })}
+            </p>
+          ) : null}
         </section>
       ) : reports ? (
         <Alert tone="warn" title={tr('تعذّر تحميل أرقام اليوم.')} />
