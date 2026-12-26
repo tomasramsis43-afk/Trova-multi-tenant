@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { siteOrigin, siteRewrites } from './site-origin';
 
 // The browser talks to one origin. /v1/* is forwarded to the API so its cookies are
 // first-party (SameSite=Lax works, the CSRF cookie is readable). Set API_ORIGIN at
@@ -8,8 +9,14 @@ const apiOrigin = (process.env.API_ORIGIN ?? 'http://localhost:4000').replace(/\
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Fixed at build, like the rewrites below, so proxy.ts always agrees with them.
+  env: { SITE_ORIGIN: siteOrigin() },
   async rewrites() {
-    return [{ source: '/v1/:path*', destination: `${apiOrigin}/v1/:path*` }];
+    return {
+      beforeFiles: siteRewrites(),
+      afterFiles: [{ source: '/v1/:path*', destination: `${apiOrigin}/v1/:path*` }],
+      fallback: [],
+    };
   },
   async headers() {
     return [
