@@ -18,6 +18,7 @@ export const DONE: readonly string[] = [
   'components/shell/use-commands.ts',
   'components/ui.tsx',
   'components/auth-card.tsx',
+  'components/google-button.tsx',
   'components/paged.tsx',
   'components/doc-search.tsx',
   'components/subscription-payment.tsx',

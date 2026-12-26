@@ -107,6 +107,32 @@ export class AuthService {
     return { token, mfaRequired: Boolean(opened[0]?.pending) };
   }
 
+  /**
+   * Opens a session for a person Google has vouched for, creating or linking the account.
+   * The rules are in auth_google_sign_in.
+   */
+  async googleSignIn(input: {
+    sub: string;
+    email: string;
+    trusted: boolean;
+    locale: Locale;
+    userAgent: string | undefined;
+  }): Promise<{
+    result: 'signed_in' | 'mfa_required' | 'use_password' | 'refused';
+    token: string;
+  }> {
+    // For a new or taken-over account: the hash of a secret that is thrown away.
+    const passwordHash = await this.passwords.hash(newToken());
+    const token = newToken();
+    const rows = await this.prisma.client.$queryRaw<
+      { result: 'signed_in' | 'mfa_required' | 'use_password' | 'refused' }[]
+    >`
+      SELECT auth_google_sign_in(${randomUUID()}::uuid, ${input.sub}, ${input.email}, ${input.trusted},
+        ${passwordHash}, ${input.locale}, ${randomUUID()}::uuid, ${hashToken(token)},
+        ${new Date(Date.now() + SESSION_TTL_MS)}::timestamptz, ${input.userAgent ?? null}) AS result`;
+    return { result: rows[0]?.result ?? 'refused', token };
+  }
+
   async resolveSession(token: string): Promise<AuthContext | null> {
     const tokenHash = hashToken(token);
     const rows = await this.prisma.client.$queryRaw<
@@ -184,7 +210,27 @@ export class AuthService {
     const changed = await this.prisma.forUser(userId, (tx) =>
       tx.user.updateMany({
         where: { id: userId, passwordHash: user.passwordHash },
-        data: { passwordHash, mustChangePassword: false },
+        data: { passwordHash, passwordSet: true, mustChangePassword: false },
+      }),
+    );
+    return changed.count === 1;
+  }
+
+  /** False for an account made through Google that has not chosen a password. */
+  async hasPassword(userId: string): Promise<boolean> {
+    const user = await this.prisma.forUser(userId, (tx) =>
+      tx.user.findUniqueOrThrow({ where: { id: userId }, select: { passwordSet: true } }),
+    );
+    return user.passwordSet;
+  }
+
+  /** The first password. False when one was set in the meantime. */
+  async setFirstPassword(userId: string, next: string): Promise<boolean> {
+    const passwordHash = await this.passwords.hash(next);
+    const changed = await this.prisma.forUser(userId, (tx) =>
+      tx.user.updateMany({
+        where: { id: userId, passwordSet: false },
+        data: { passwordHash, passwordSet: true, mustChangePassword: false },
       }),
     );
     return changed.count === 1;

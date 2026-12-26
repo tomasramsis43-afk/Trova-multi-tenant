@@ -23,6 +23,9 @@ const EnvSchema = z
     // All companies together. Keeps room in the sender's quota for sign-up and reset mail.
     MARKETING_PLATFORM_PER_DAY: z.coerce.number().int().min(0).max(1_000_000).default(60),
     FIELD_ENCRYPTION_KEY: z.string().default(''),
+    // Sign in with Google. Either one missing = off (docs/AUTHENTICATION.md).
+    GOOGLE_CLIENT_ID: z.string().trim().default(''),
+    GOOGLE_CLIENT_SECRET: z.string().trim().default(''),
     // Which ZATCA environments may be called (comma list of sandbox, simulation, production).
     // Empty: e-invoicing cannot be connected and nothing is ever sent.
     ZATCA_ENVIRONMENTS: z

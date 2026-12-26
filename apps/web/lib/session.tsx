@@ -35,6 +35,8 @@ export interface Me {
     mfaEnabled: boolean;
     /** False when the code is asked only for the owner panel. Absent from an older server. */
     mfaAtLogin?: boolean;
+    /** False for an account made through Google with no password yet. Absent from an older server. */
+    hasPassword?: boolean;
     /** An employee account without email. */
     staff?: boolean;
     mustChangePassword?: boolean;

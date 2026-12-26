@@ -120,6 +120,10 @@ model User {
   mfaSecretEnc    String?    @map("mfa_secret_enc")
   mfaEnabledAt    DateTime?  @map("mfa_enabled_at") @db.Timestamptz(6)
   mfaAtLogin      Boolean   @default(true) @map("mfa_at_login")
+  // Google's id for the person, once linked.
+  googleSub       String?   @unique @map("google_sub")
+  // False: made through Google, the password hash is of a secret nobody has.
+  passwordSet     Boolean   @default(true) @map("password_set")
   // Last accepted TOTP time step, so a code cannot be used twice.
   mfaLastStep     BigInt?    @map("mfa_last_step")
   status          UserStatus @default(active)
@@ -195,6 +199,8 @@ model Session {
   // True between the password step and the second factor.
   mfaPending Boolean   @default(false) @map("mfa_pending")
   mfaSkipped Boolean   @default(false) @map("mfa_skipped")
+  // A Google link waiting for the two-step code.
+  googleSub  String?   @map("google_sub")
 
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 

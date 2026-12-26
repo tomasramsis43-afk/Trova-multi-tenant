@@ -206,4 +206,20 @@ export const publicPages: Dictionary = {
   'تسجيل خروج': 'Sign out',
   'احمِ حسابك وراجع الأجهزة التي دخلت منها.':
     'Protect your account and review the devices that signed in.',
+  'المتابعة بحساب Google': 'Continue with Google',
+  أو: 'or',
+  'الدخول بحساب Google غير مفعّل الآن. ادخل بالبريد وكلمة المرور.':
+    'Signing in with Google is not available right now. Use your email and password.',
+  'ألغيت الدخول بحساب Google.': 'You cancelled signing in with Google.',
+  'لم يكتمل الدخول بحساب Google. حاول مرة أخرى.':
+    'Signing in with Google did not complete. Try again.',
+  'لهذا البريد حساب بالفعل. ادخل بكلمة المرور، أو اضغط «نسيت كلمة المرور؟» لتعيين كلمة جديدة.':
+    'There is already an account for this email. Sign in with the password, or press «Forgot your password?» to set a new one.',
+  'لا يمكن الدخول بحساب Google إلى هذا الحساب. ادخل بالبريد وكلمة المرور.':
+    'This account cannot be opened with Google. Use your email and password.',
+  'لأمان حسابك: سجّل الخروج، ثم ادخل بحساب Google من جديد وعيّن كلمة المرور خلال 15 دقيقة.':
+    'For your security: sign out, sign in with Google again, then set the password within 15 minutes.',
+  'لتغيير هذا الإعداد عيّن كلمة مرور لحسابك أولًا.':
+    'Set a password for your account first to change this.',
+  'تعيين كلمة مرور': 'Set a password',
 };
