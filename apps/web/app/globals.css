@@ -56,6 +56,20 @@ html[data-i18n='loading'] body {
   flex-wrap: wrap;
   font-size: var(--fs-13);
 }
+/* "or" between signing in with Google and the form */
+.t-or {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  color: var(--muted);
+  font-size: var(--fs-13);
+}
+.t-or::before,
+.t-or::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--border);
+}
 .t-auth-tools {
   position: fixed;
   inset-block-start: var(--s4);

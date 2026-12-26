@@ -4,6 +4,7 @@ import {
   ConflictException,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   HttpCode,
   NotFoundException,
@@ -31,11 +32,14 @@ const DisableBody = z.strictObject({
 const AtLoginBody = DisableBody.extend({ ask: z.boolean() });
 
 const PasswordChangeBody = z.strictObject({
-  currentPassword: z.string().min(1).max(200),
+  // Left out only by an account that has no password yet.
+  currentPassword: z.string().min(1).max(200).optional(),
   newPassword: z.string().min(10).max(200),
 });
 
 const FIFTEEN_MIN = 15 * 60 * 1000;
+// How fresh a sign-in must be to set the first password.
+const RECENT_SIGN_IN = 15 * 60 * 1000;
 
 @Controller()
 @UseGuards(SessionGuard)
@@ -81,8 +85,22 @@ export class AccountController {
     if (body.newPassword === body.currentPassword) {
       throw new BadRequestException({ code: 'PASSWORD_UNCHANGED' });
     }
-    if (!(await this.auth.changePassword(userId, body.currentPassword, body.newPassword))) {
-      throw new BadRequestException({ code: 'CURRENT_PASSWORD_WRONG' });
+    if (await this.auth.hasPassword(userId)) {
+      if (
+        !body.currentPassword ||
+        !(await this.auth.changePassword(userId, body.currentPassword, body.newPassword))
+      ) {
+        throw new BadRequestException({ code: 'CURRENT_PASSWORD_WRONG' });
+      }
+    } else {
+      // Nothing to check against, so the sign-in itself has to be fresh.
+      const current = (await this.auth.listSessions(tokenHash)).find((s) => s.is_current);
+      if (!current || Date.now() - current.created_at.getTime() > RECENT_SIGN_IN) {
+        throw new ForbiddenException({ code: 'RECENT_SIGN_IN_REQUIRED' });
+      }
+      if (!(await this.auth.setFirstPassword(userId, body.newPassword))) {
+        throw new BadRequestException({ code: 'CURRENT_PASSWORD_WRONG' });
+      }
     }
     this.limiter.reset(`password:${userId}`);
     await this.auth.revokeOtherSessions(tokenHash);

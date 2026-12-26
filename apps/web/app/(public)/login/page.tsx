@@ -4,17 +4,31 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState, type FormEvent } from 'react';
 import { AuthCard } from '../../../components/auth-card';
+import { GoogleButton } from '../../../components/google-button';
 import { Alert, Field, SubmitButton } from '../../../components/ui';
 import { api, ApiError } from '../../../lib/api';
 import { messageFor } from '../../../lib/errors';
 import { safeNext } from '../../../lib/nav';
 import { tr } from '../../../lib/i18n';
 
+// Why the trip to Google ended back here (?error=). Any other value shows nothing.
+const GOOGLE_ERRORS = new Map([
+  ['google_off', 'الدخول بحساب Google غير مفعّل الآن. ادخل بالبريد وكلمة المرور.'],
+  ['google_cancelled', 'ألغيت الدخول بحساب Google.'],
+  ['google_failed', 'لم يكتمل الدخول بحساب Google. حاول مرة أخرى.'],
+  [
+    'google_use_password',
+    'لهذا البريد حساب بالفعل. ادخل بكلمة المرور، أو اضغط «نسيت كلمة المرور؟» لتعيين كلمة جديدة.',
+  ],
+  ['google_refused', 'لا يمكن الدخول بحساب Google إلى هذا الحساب. ادخل بالبريد وكلمة المرور.'],
+]);
+
 function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
   const next = safeNext(params.get('next'));
   const company = params.get('company') ?? '';
+  const googleError = GOOGLE_ERRORS.get(params.get('error') ?? '');
   const [staff, setStaff] = useState(company !== '');
   const [code, setCode] = useState(company);
   const [username, setUsername] = useState('');
@@ -69,6 +83,8 @@ function LoginForm() {
             </button>
           ) : null}
         </Alert>
+      ) : googleError ? (
+        <Alert tone="bad" title={tr(googleError)} />
       ) : null}
       {resent ? <Alert tone="info" title={tr('أرسلنا رسالة تأكيد جديدة إلى بريدك.')} /> : null}
       <div className="t-seg" role="group" aria-label={tr('طريقة الدخول')}>
@@ -79,6 +95,7 @@ function LoginForm() {
           {tr('موظف باسم مستخدم')}
         </button>
       </div>
+      {staff ? null : <GoogleButton next={next} />}
       <form onSubmit={submit} noValidate>
         {staff ? (
           <>

@@ -46,6 +46,16 @@ function deviceName(ua: string | null): string {
   return tr('{browser} على {os}', { browser, os });
 }
 
+/** In place of a form that needs a password, for an account that has none yet. */
+function NeedsPassword() {
+  return (
+    <p className="t-muted">
+      {tr('لتغيير هذا الإعداد عيّن كلمة مرور لحسابك أولًا.')}{' '}
+      <Link href="/login/password?next=/account/security">{tr('تعيين كلمة مرور')}</Link>
+    </p>
+  );
+}
+
 function MfaPanel() {
   const { me, access, refresh } = useSession();
   const router = useRouter();
@@ -180,7 +190,9 @@ function MfaPanel() {
                 ? ` ${tr('لا يمكن لمالك الشركة استخدام الشركة دون هذه الحماية.')}`
                 : ''}
             </p>
-            {access.isOwner ? null : (
+            {access.isOwner ? null : me.user.hasPassword === false ? (
+              <NeedsPassword />
+            ) : (
               <>
                 <Field
                   label={tr('كلمة المرور')}
@@ -324,27 +336,33 @@ function AtLoginPanel() {
             : tr('أي حد يعرف كلمة المرور يقدر يدخل شركتك. اطلب الرمز عند كل دخول لحماية أقوى.')}
         </p>
         {error ? <Alert tone="bad" title={error} /> : null}
-        <Field
-          label={tr('كلمة المرور')}
-          type="password"
-          autoComplete="current-password"
-          dir="ltr"
-          required
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-        <Field
-          label={tr('رمز التحقق الحالي')}
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          dir="ltr"
-          required
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-        />
-        <SubmitButton busy={busy} className="t-btn t-btn-secondary">
-          {asks ? tr('لا تطلب الرمز عند الدخول') : tr('اطلب الرمز عند كل دخول')}
-        </SubmitButton>
+        {me.user.hasPassword === false ? (
+          <NeedsPassword />
+        ) : (
+          <>
+            <Field
+              label={tr('كلمة المرور')}
+              type="password"
+              autoComplete="current-password"
+              dir="ltr"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <Field
+              label={tr('رمز التحقق الحالي')}
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              dir="ltr"
+              required
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+            />
+            <SubmitButton busy={busy} className="t-btn t-btn-secondary">
+              {asks ? tr('لا تطلب الرمز عند الدخول') : tr('اطلب الرمز عند كل دخول')}
+            </SubmitButton>
+          </>
+        )}
       </form>
     </section>
   );
@@ -442,6 +460,15 @@ function SessionsPanel() {
   );
 }
 
+function PasswordLink() {
+  const { me } = useSession();
+  return (
+    <Link href="/login/password?next=/account/security">
+      {me.user.hasPassword === false ? tr('تعيين كلمة مرور') : tr('تغيير كلمة المرور')}
+    </Link>
+  );
+}
+
 export default function SecurityPage() {
   return (
     <>
@@ -457,7 +484,7 @@ export default function SecurityPage() {
       </Suspense>
       <SessionsPanel />
       <p>
-        <Link href="/login/password?next=/account/security">{tr('تغيير كلمة المرور')}</Link>
+        <PasswordLink />
       </p>
     </>
   );
