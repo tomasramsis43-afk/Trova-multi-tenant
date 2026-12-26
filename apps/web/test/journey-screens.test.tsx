@@ -523,6 +523,19 @@ describe('creating the company', () => {
     expect(sent('POST', '/v1/companies')[0]!.body).toMatchObject({ starter: true });
   });
 
+  it('starts from the activity picked on the site', async () => {
+    window.localStorage.setItem('trova-activity', 'maintenance');
+    replies['POST /v1/companies'] = ok({ id: 'co' }, 201);
+    render(<OnboardingPage />);
+    fireEvent.change(await screen.findByLabelText('الاسم القانوني للشركة'), {
+      target: { value: 'البناء المتين' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'التالي: اختيار الأقسام' }));
+    await create();
+    expect(sent('POST', '/v1/companies')[0]!.body).toMatchObject({ sector: 'field_service' });
+    await waitFor(() => expect(window.localStorage.getItem('trova-activity')).toBeNull());
+  });
+
   it('is as before for another activity', async () => {
     const { INDUSTRY_GROUPS } = await import('../lib/apps');
     const other = INDUSTRY_GROUPS.flatMap((g) => g.items).find((i) => !journeyOf(i.key))!;
