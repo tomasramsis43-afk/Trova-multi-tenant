@@ -18,6 +18,35 @@ const COUNTRIES = [
   { code: 'EG', name: 'مصر', hint: 'العملة الأساسية جنيه مصري، والتوقيت توقيت القاهرة.' },
 ] as const;
 
+/**
+ * What the visitor picked on the public site (same address, so same storage), as an industry here.
+ * Its "shop or wholesale" covers several, so that one is left to the user.
+ */
+const SITE_ACTIVITY = 'trova-activity';
+const FROM_SITE: Readonly<Record<string, string>> = {
+  restaurant: 'restaurant',
+  contracting: 'contracting',
+  factory: 'factory',
+  maintenance: 'field_service',
+  online: 'ecommerce',
+};
+
+function siteChoice() {
+  try {
+    return industryOf(FROM_SITE[window.localStorage.getItem(SITE_ACTIVITY) ?? '']);
+  } catch {
+    return null;
+  }
+}
+
+function forgetSiteChoice() {
+  try {
+    window.localStorage.removeItem(SITE_ACTIVITY);
+  } catch {
+    /* private mode */
+  }
+}
+
 export default function OnboardingPage() {
   const router = useRouter();
   const [me, setMe] = useState<Me | null>(null);
@@ -44,6 +73,12 @@ export default function OnboardingPage() {
           } catch {
             /* the list below shows why when it is picked */
           }
+        }
+        // Only for a first company: an old visit to the site says nothing about another one.
+        const chosen = m.companies.length ? null : siteChoice();
+        if (chosen) {
+          setSector(chosen.key);
+          setPicked(presetOf(chosen));
         }
         setMe(m);
       })
@@ -104,6 +139,7 @@ export default function OnboardingPage() {
           throw err;
         });
       } else await post({});
+      forgetSiteChoice();
       router.replace('/');
     } catch (err) {
       setError(messageFor(err));
