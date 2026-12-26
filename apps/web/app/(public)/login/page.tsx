@@ -11,8 +11,10 @@ import { messageFor } from '../../../lib/errors';
 import { safeNext } from '../../../lib/nav';
 import { tr } from '../../../lib/i18n';
 
-// Why the trip to Google ended back here (?error=). Any other value shows nothing.
-const GOOGLE_ERRORS = new Map([
+// Why a trip to Google or to the code screen ended back here (?error=). Any other value shows
+// nothing.
+const RETURN_ERRORS = new Map([
+  ['mfa_expired', 'انتهت مهلة رمز التحقق. سجّل الدخول من جديد.'],
   ['google_off', 'الدخول بحساب Google غير مفعّل الآن. ادخل بالبريد وكلمة المرور.'],
   ['google_cancelled', 'ألغيت الدخول بحساب Google.'],
   ['google_failed', 'لم يكتمل الدخول بحساب Google. حاول مرة أخرى.'],
@@ -28,7 +30,7 @@ function LoginForm() {
   const params = useSearchParams();
   const next = safeNext(params.get('next'));
   const company = params.get('company') ?? '';
-  const googleError = GOOGLE_ERRORS.get(params.get('error') ?? '');
+  const returnError = RETURN_ERRORS.get(params.get('error') ?? '');
   const [staff, setStaff] = useState(company !== '');
   const [code, setCode] = useState(company);
   const [username, setUsername] = useState('');
@@ -83,8 +85,8 @@ function LoginForm() {
             </button>
           ) : null}
         </Alert>
-      ) : googleError ? (
-        <Alert tone="bad" title={tr(googleError)} />
+      ) : returnError ? (
+        <Alert tone="bad" title={tr(returnError)} />
       ) : null}
       {resent ? <Alert tone="info" title={tr('أرسلنا رسالة تأكيد جديدة إلى بريدك.')} /> : null}
       <div className="t-seg" role="group" aria-label={tr('طريقة الدخول')}>

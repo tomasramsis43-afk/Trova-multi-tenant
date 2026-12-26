@@ -126,4 +126,18 @@ describe('two-step code at sign-in as a choice', () => {
       .expect(200);
     expect((await signIn('c@skip.test', 'another pass phrase')).status).toBe('mfa_required');
   });
+
+  it('ends a sign-in whose code was not given within ten minutes', async () => {
+    const s = await signUpAndIn('late@skip.test');
+    const codes = await mfa(s);
+    const waiting = (await signIn('late@skip.test')).s;
+    expect((await get(waiting, '/v1/me').expect(401)).body.code).toBe('MFA_REQUIRED');
+    await sql("UPDATE sessions SET created_at = now() - interval '11 minutes' WHERE mfa_pending");
+    expect((await get(waiting, '/v1/me').expect(401)).body.code).toBe('SESSION_EXPIRED');
+    const late = await send(waiting, 'post', '/v1/auth/mfa/verify', { code: codes[0] });
+    expect(late.body.code).toBe('SESSION_EXPIRED');
+    // The backup code was not spent on it.
+    const again = (await signIn('late@skip.test')).s;
+    await send(again, 'post', '/v1/auth/mfa/verify', { code: codes[0] }).expect(200);
+  });
 });

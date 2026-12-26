@@ -1005,7 +1005,10 @@ export function groupOfPath(path: string, screens: readonly Screen[] = SCREENS):
 
 /** Only same-site paths may be used after sign-in, so a link cannot send people elsewhere. */
 export function safeNext(next: string | null | undefined): string {
-  if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return '/';
+  if (!next || !next.startsWith('/') || next.startsWith('//')) return '/';
+  // The URL parser reads a backslash as a slash and drops tabs and newlines.
+  // eslint-disable-next-line no-control-regex
+  if (/[\\\u0000-\u001f\u007f-\u009f]/.test(next)) return '/';
   return next;
 }
 

@@ -169,6 +169,9 @@ describe('navigation', () => {
     expect(safeNext('https://evil.example')).toBe('/');
     expect(safeNext('//evil.example')).toBe('/');
     expect(safeNext('/\\evil.example')).toBe('/');
+    for (const sneaky of ['/\t/evil.example', '/\n/evil.example', '/x\\y']) {
+      expect(safeNext(sneaky)).toBe('/');
+    }
     expect(safeNext(null)).toBe('/');
     expect(noticeHref('/approvals/0190a000-0000-7000-8000-000000000001')).toBe('/approvals');
     expect(noticeHref('/approvals/delegations')).toBe('/approvals/delegations');

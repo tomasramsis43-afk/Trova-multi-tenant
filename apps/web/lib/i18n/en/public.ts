@@ -179,6 +179,9 @@ export const publicPages: Dictionary = {
   'لا يمكن لمالك الشركة استخدام الشركة دون هذه الحماية.':
     'The company owner cannot use the company without this protection.',
   'رمز التحقق الحالي': 'Current verification code',
+  'ارجع لتسجيل الدخول': 'Back to sign in',
+  'انتهت مهلة رمز التحقق. سجّل الدخول من جديد.':
+    'The time for the verification code ran out. Sign in again.',
   'الدخول بكلمة المرور فقط. الرمز مطلوب للوحة المالك.':
     'Sign-in uses the password only. The code is asked for the owner panel.',
   'طلب الرمز عند الدخول': 'Code at sign-in',

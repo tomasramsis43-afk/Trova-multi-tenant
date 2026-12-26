@@ -1,10 +1,11 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useState, type FormEvent } from 'react';
+import { Suspense, useCallback, useEffect, useState, type FormEvent } from 'react';
 import { AuthCard } from '../../../../components/auth-card';
 import { Alert, Field, SubmitButton } from '../../../../components/ui';
-import { api } from '../../../../lib/api';
+import { api, ApiError } from '../../../../lib/api';
 import { messageFor } from '../../../../lib/errors';
 import { safeNext } from '../../../../lib/nav';
 import { tr } from '../../../../lib/i18n';
@@ -16,6 +17,21 @@ function MfaForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // The sign-in waiting for this code is gone: no code will be taken, so start again.
+  const startOver = useCallback(
+    (err: unknown) => {
+      const gone =
+        err instanceof ApiError && ['SESSION_EXPIRED', 'NOT_SIGNED_IN'].includes(err.code);
+      if (gone) router.replace(`/login?error=mfa_expired&next=${encodeURIComponent(next)}`);
+      return gone;
+    },
+    [router, next],
+  );
+
+  useEffect(() => {
+    api('/v1/me').catch(startOver);
+  }, [startOver]);
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -24,6 +40,7 @@ function MfaForm() {
       await api('/v1/auth/mfa/verify', { method: 'POST', body: { code: code.replace(/\s/g, '') } });
       router.replace(next);
     } catch (err) {
+      if (startOver(err)) return;
       setError(messageFor(err));
       setBusy(false);
     }
@@ -48,6 +65,9 @@ function MfaForm() {
         />
         <SubmitButton busy={busy}>{tr('تأكيد')}</SubmitButton>
       </form>
+      <p>
+        <Link href={`/login?next=${encodeURIComponent(next)}`}>{tr('ارجع لتسجيل الدخول')}</Link>
+      </p>
     </AuthCard>
   );
 }
