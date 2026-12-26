@@ -69,6 +69,7 @@ const ANY_MEMBER = [
   'POST /v1/auth/mfa/verify',
   'POST /v1/companies',
   'POST /v1/invitations/accept',
+  'POST /v1/me/mfa/at-login',
   'POST /v1/me/mfa/disable',
   'POST /v1/me/mfa/enable',
   'POST /v1/me/mfa/setup',

@@ -33,6 +33,8 @@ export interface Me {
     locale?: 'ar' | 'en' | null;
     emailVerifiedAt: string | null;
     mfaEnabled: boolean;
+    /** False when the code is asked only for the owner panel. Absent from an older server. */
+    mfaAtLogin?: boolean;
     /** An employee account without email. */
     staff?: boolean;
     mustChangePassword?: boolean;

@@ -177,6 +177,7 @@ export class StaffAccountsController {
         data: {
           passwordHash,
           mustChangePassword: true,
+          mfaAtLogin: true,
           ...(body.resetMfa ? { mfaEnabledAt: null, mfaSecretEnc: null, mfaLastStep: null } : {}),
         },
         select: { id: true },

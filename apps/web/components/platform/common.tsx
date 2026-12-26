@@ -10,8 +10,15 @@ import { SUBSCRIPTION_ACTION, SUBSCRIPTION_STATUS } from '../../lib/labels';
 import type { EventRow, HistoryRow } from '../../lib/platform';
 import { Empty } from '../ui';
 
-/** The server hides the panel behind a plain 404; its own "not found" answers carry a code. */
+/**
+ * The server hides the panel behind a plain 404; its own "not found" answers carry a code.
+ * An owner who signed in without the two-step code is sent to give it, then comes back.
+ */
 export function isDenied(err: unknown): boolean {
+  if (err instanceof ApiError && err.code === 'MFA_REQUIRED' && typeof window !== 'undefined') {
+    const here = window.location.pathname + window.location.search;
+    window.location.replace(`/login/mfa?next=${encodeURIComponent(here)}`);
+  }
   return (
     err instanceof ApiError &&
     (err.status === 401 || err.code === 'MFA_REQUIRED' || err.code === 'NOT_FOUND')

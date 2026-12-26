@@ -6,6 +6,8 @@ export interface AuthContext {
   tenantId: string | null;
   tokenHash: string;
   mfaPending: boolean;
+  /** Signed in without the code, by the account's choice: asked again where it matters. */
+  mfaSkipped: boolean;
   /** A temporary password set by a manager: nothing else opens until it is changed. */
   mustChangePassword: boolean;
 }

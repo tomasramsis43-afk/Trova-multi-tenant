@@ -90,6 +90,7 @@ export class AuthService {
         active: boolean;
         email_verified: boolean;
         mfa_enabled: boolean;
+        mfa_at_login: boolean;
       }[]
     >`SELECT * FROM auth_login_lookup(${email})`;
     const user = rows[0];
@@ -100,10 +101,11 @@ export class AuthService {
     if (!user.email_verified) throw new EmailNotVerifiedError();
 
     const token = newToken();
+    const mfaRequired = user.mfa_enabled && user.mfa_at_login;
     await this.prisma.client.$executeRaw`
       SELECT auth_create_session(${randomUUID()}::uuid, ${user.user_id}::uuid, ${hashToken(token)},
-        ${new Date(Date.now() + SESSION_TTL_MS)}::timestamptz, ${userAgent ?? null}, ${user.mfa_enabled})`;
-    return { token, mfaRequired: user.mfa_enabled };
+        ${new Date(Date.now() + SESSION_TTL_MS)}::timestamptz, ${userAgent ?? null}, ${mfaRequired})`;
+    return { token, mfaRequired };
   }
 
   async resolveSession(token: string): Promise<AuthContext | null> {
@@ -115,6 +117,7 @@ export class AuthService {
         tenant_id: string | null;
         mfa_pending: boolean;
         must_change_password: boolean;
+        mfa_skipped: boolean;
       }[]
     >`SELECT * FROM auth_resolve_session(${tokenHash}, ${SESSION_IDLE}::interval)`;
     const row = rows[0];
@@ -126,6 +129,7 @@ export class AuthService {
           tokenHash,
           mfaPending: row.mfa_pending,
           mustChangePassword: row.must_change_password,
+          mfaSkipped: row.mfa_skipped,
         }
       : null;
   }

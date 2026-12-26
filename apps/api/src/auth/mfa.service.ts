@@ -78,7 +78,7 @@ export class MfaService {
       });
       await tx.user.update({
         where: { id: userId },
-        data: { mfaEnabledAt: new Date(), mfaLastStep: BigInt(step) },
+        data: { mfaEnabledAt: new Date(), mfaLastStep: BigInt(step), mfaAtLogin: true },
         select: { id: true },
       });
       return { backupCodes: codes };
@@ -112,13 +112,26 @@ export class MfaService {
     });
   }
 
-  /** Turning MFA off needs the password and a current code. */
-  async disable(userId: string, password: string, code: string): Promise<boolean> {
+  /** The password and a current code, before the second factor is loosened or removed. */
+  private async confirm(userId: string, password: string, code: string): Promise<boolean> {
     const hash = await this.prisma.forUser(userId, (tx) =>
       tx.user.findUniqueOrThrow({ where: { id: userId }, select: { passwordHash: true } }),
     );
     if (!(await this.passwords.verify(hash.passwordHash, password))) return false;
-    if (!(await this.check(userId, code))) return false;
+    return this.check(userId, code);
+  }
+
+  async setAtLogin(userId: string, password: string, code: string, ask: boolean): Promise<boolean> {
+    if (!(await this.confirm(userId, password, code))) return false;
+    await this.prisma.forUser(userId, (tx) =>
+      tx.user.update({ where: { id: userId }, data: { mfaAtLogin: ask }, select: { id: true } }),
+    );
+    return true;
+  }
+
+  /** Turning MFA off needs the password and a current code. */
+  async disable(userId: string, password: string, code: string): Promise<boolean> {
+    if (!(await this.confirm(userId, password, code))) return false;
     await this.prisma.forUser(userId, async (tx) => {
       await tx.mfaBackupCode.deleteMany({ where: { userId } });
       await tx.user.update({
