@@ -95,7 +95,7 @@ describe('sign-in page', () => {
     render(<LoginPage />);
     fill();
     await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/notifications'));
-    expect(calls[0]).toMatchObject({
+    expect(calls.find((c) => c.method === 'POST')).toMatchObject({
       method: 'POST',
       path: '/v1/auth/login',
       body: { email: 'a@example.com', password: 'secret-pass' },

@@ -13,18 +13,18 @@ import {
   ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
-import type { CookieOptions, Response } from 'express';
+import type { Response } from 'express';
 import { z } from 'zod';
 import { ENV, type Env } from '../config/env.js';
 import { clientIp } from '../common/client-ip.js';
 import { RateLimiter } from '../common/rate-limiter.js';
-import { newToken } from '../common/tokens.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { AuthService, EmailNotVerifiedError, InvalidCredentialsError } from './auth.service.js';
+import { sessionCookie, setSessionCookies } from './cookies.js';
 import { AllowMfaPending, AllowPasswordChange, SessionGuard } from './session.guard.js';
 import { isReservedEmail, loginName, staffEmail } from './staff.js';
-import { CSRF_COOKIE, SESSION_COOKIE, SESSION_TTL_MS, type AuthedRequest } from './auth.types.js';
+import { CSRF_COOKIE, SESSION_COOKIE, type AuthedRequest } from './auth.types.js';
 
 const Email = z
   .string()
@@ -131,8 +131,7 @@ export class AuthController {
         req.header('user-agent'),
       );
       this.limiter.reset(key);
-      res.cookie(SESSION_COOKIE, token, this.cookie(true));
-      res.cookie(CSRF_COOKIE, newToken(), this.cookie(false));
+      setSessionCookies(res, this.env, token);
       return { status: mfaRequired ? 'mfa_required' : 'signed_in' };
     } catch (err) {
       if (err instanceof InvalidCredentialsError) {
@@ -180,8 +179,8 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
     await this.auth.logout(req.auth!.tokenHash);
-    res.clearCookie(SESSION_COOKIE, this.cookie(true));
-    res.clearCookie(CSRF_COOKIE, this.cookie(false));
+    res.clearCookie(SESSION_COOKIE, sessionCookie(this.env, true));
+    res.clearCookie(CSRF_COOKIE, sessionCookie(this.env, false));
   }
 
   /** The signed-in user, the companies they belong to, and the active one. */
@@ -201,6 +200,7 @@ export class AuthController {
           emailVerifiedAt: true,
           mfaEnabledAt: true,
           mfaAtLogin: true,
+          passwordSet: true,
           managedByTenantId: true,
         },
       });
@@ -215,13 +215,14 @@ export class AuthController {
         },
         orderBy: { createdAt: 'asc' },
       });
-      const { mfaEnabledAt, managedByTenantId, email, ...rest } = user;
+      const { mfaEnabledAt, managedByTenantId, email, passwordSet, ...rest } = user;
       return {
         user: {
           ...rest,
           email: loginName(email),
           mfaEnabled: Boolean(mfaEnabledAt),
           staff: Boolean(managedByTenantId),
+          hasPassword: passwordSet,
           mustChangePassword: req.auth!.mustChangePassword,
         },
         companies: memberships.map((m) => m.tenant),
@@ -245,15 +246,5 @@ export class AuthController {
         select: { id: true },
       }),
     );
-  }
-
-  private cookie(httpOnly: boolean): CookieOptions {
-    return {
-      httpOnly,
-      secure: this.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: SESSION_TTL_MS,
-    };
   }
 }

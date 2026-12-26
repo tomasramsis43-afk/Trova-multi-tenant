@@ -1,14 +1,20 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type FormEvent } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useState, type FormEvent } from 'react';
 import { AuthCard } from '../../../components/auth-card';
+import { GoogleButton } from '../../../components/google-button';
 import { Alert, Field, SubmitButton } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { messageFor } from '../../../lib/errors';
 import { isEn, tr } from '../../../lib/i18n';
+import { safeNext } from '../../../lib/nav';
+import { loginPath } from '../../../lib/session';
 
-export default function RegisterPage() {
+function RegisterForm() {
+  // Where to go afterwards, e.g. back to an invitation.
+  const next = safeNext(useSearchParams().get('next'));
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -51,7 +57,7 @@ export default function RegisterPage() {
             'لم تصلك الرسالة؟ تحقق من مجلد الرسائل غير المرغوب فيها، ثم جرّب الدخول لطلب رسالة جديدة.',
           )}
         </Alert>
-        <Link className="t-btn t-btn-secondary t-btn-lg" href="/login">
+        <Link className="t-btn t-btn-secondary t-btn-lg" href={loginPath(next)}>
           {tr('الذهاب إلى تسجيل الدخول')}
         </Link>
       </AuthCard>
@@ -61,6 +67,7 @@ export default function RegisterPage() {
   return (
     <AuthCard title={tr('إنشاء حساب')} subtitle={tr('جرّب Trova مجانًا لمدة 14 يومًا')}>
       {error ? <Alert tone="bad" title={error} /> : null}
+      <GoogleButton next={next} />
       <form onSubmit={submit} noValidate>
         <Field
           label={tr('البريد الإلكتروني')}
@@ -87,9 +94,17 @@ export default function RegisterPage() {
       </form>
       <div className="t-auth-foot">
         <span>
-          {tr('لديك حساب؟')} <Link href="/login">{tr('تسجيل الدخول')}</Link>
+          {tr('لديك حساب؟')} <Link href={loginPath(next)}>{tr('تسجيل الدخول')}</Link>
         </span>
       </div>
     </AuthCard>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense>
+      <RegisterForm />
+    </Suspense>
   );
 }

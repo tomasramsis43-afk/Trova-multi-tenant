@@ -5,17 +5,20 @@ import { ENV, type Env } from '../config/env.js';
 import { Mailer, MemoryMailer, ResendMailer } from '../mail/mailer.js';
 import { AccountController } from './account.controller.js';
 import { AuthController } from './auth.controller.js';
+import { GoogleClient } from './google.client.js';
+import { GoogleController } from './google.controller.js';
 import { MfaService } from './mfa.service.js';
 import { AuthService } from './auth.service.js';
 import { PasswordService } from './password.service.js';
 import { SessionGuard } from './session.guard.js';
 
 @Module({
-  controllers: [AuthController, AccountController, CompaniesController],
+  controllers: [AuthController, GoogleController, AccountController, CompaniesController],
   providers: [
     AuthService,
     PasswordService,
     MfaService,
+    GoogleClient,
     SessionGuard,
     RateLimiter,
     MemoryMailer,

@@ -71,7 +71,10 @@ function Accept() {
         <Link className="t-btn t-btn-primary t-btn-lg" href={loginPath(here)}>
           {tr('تسجيل الدخول')}
         </Link>
-        <Link className="t-btn t-btn-secondary t-btn-lg" href="/register">
+        <Link
+          className="t-btn t-btn-secondary t-btn-lg"
+          href={`/register?next=${encodeURIComponent(here)}`}
+        >
           {tr('إنشاء حساب')}
         </Link>
       </AuthCard>

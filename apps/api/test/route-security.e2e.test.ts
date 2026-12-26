@@ -25,6 +25,10 @@ const PUBLIC = [
   // Paymob's servers have no session; the HMAC signature is checked instead.
   'POST /v1/payments/paymob/webhook',
   'POST /v1/auth/forgot-password',
+  // Sign in with Google: before there is a session. The way back is bound to a cookie.
+  'GET /v1/auth/google/callback',
+  'GET /v1/auth/google/start',
+  'GET /v1/auth/providers',
   'POST /v1/auth/login',
   'POST /v1/auth/register',
   'POST /v1/auth/resend-verification',
