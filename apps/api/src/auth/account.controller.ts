@@ -28,6 +28,8 @@ const DisableBody = z.strictObject({
   code: z.string().trim().min(6).max(20),
 });
 
+const AtLoginBody = DisableBody.extend({ ask: z.boolean() });
+
 const PasswordChangeBody = z.strictObject({
   currentPassword: z.string().min(1).max(200),
   newPassword: z.string().min(10).max(200),
@@ -44,7 +46,10 @@ export class AccountController {
     private readonly limiter: RateLimiter,
   ) {}
 
-  /** Second login step: a code from the authenticator app or a backup code. */
+  /**
+   * Second login step: a code from the authenticator app or a backup code. Also given later
+   * by a session that signed in without it, before what still asks for it.
+   */
   @Post('auth/mfa/verify')
   @HttpCode(200)
   @AllowMfaPending()
@@ -53,8 +58,8 @@ export class AccountController {
     @Req() req: AuthedRequest,
     @Body(new ZodPipe(CodeBody)) body: z.infer<typeof CodeBody>,
   ): Promise<{ status: 'signed_in' }> {
-    const { userId, tokenHash, mfaPending } = req.auth!;
-    if (!mfaPending) return { status: 'signed_in' };
+    const { userId, tokenHash, mfaPending, mfaSkipped } = req.auth!;
+    if (!mfaPending && !mfaSkipped) return { status: 'signed_in' };
     this.limiter.hit(`mfa:${userId}`, 5, FIFTEEN_MIN);
     if (!(await this.mfa.check(userId, body.code)) || !(await this.auth.completeMfa(tokenHash))) {
       throw new UnauthorizedException({ code: 'MFA_CODE_INVALID' });
@@ -120,11 +125,30 @@ export class AccountController {
     @Body(new ZodPipe(DisableBody)) body: z.infer<typeof DisableBody>,
   ) {
     const { userId } = req.auth!;
-    this.limiter.hit(`mfa-disable:${userId}`, 5, FIFTEEN_MIN);
+    this.limiter.hit(`mfa:${userId}`, 5, FIFTEEN_MIN);
     if (!(await this.mfa.disable(userId, body.password, body.code))) {
       throw new UnauthorizedException({ code: 'MFA_DISABLE_REFUSED' });
     }
+    this.limiter.reset(`mfa:${userId}`);
     return { status: 'disabled' };
+  }
+
+  /** Whether the code is asked at every sign-in, or only for the owner panel. */
+  @Post('me/mfa/at-login')
+  @HttpCode(200)
+  async atLogin(
+    @Req() req: AuthedRequest,
+    @Body(new ZodPipe(AtLoginBody)) body: z.infer<typeof AtLoginBody>,
+  ): Promise<{ status: 'saved' }> {
+    const { userId, tokenHash } = req.auth!;
+    this.limiter.hit(`mfa:${userId}`, 5, FIFTEEN_MIN);
+    if (!(await this.mfa.setAtLogin(userId, body.password, body.code, body.ask))) {
+      throw new UnauthorizedException({ code: 'MFA_DISABLE_REFUSED' });
+    }
+    // Asking again is a tightening: devices that got in without the code go.
+    if (body.ask) await this.auth.revokeOtherSessions(tokenHash);
+    this.limiter.reset(`mfa:${userId}`);
+    return { status: 'saved' };
   }
 
   /** "My devices": live sessions of the signed-in user. */

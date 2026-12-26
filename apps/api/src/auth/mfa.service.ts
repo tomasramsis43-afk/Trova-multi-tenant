@@ -78,7 +78,7 @@ export class MfaService {
       });
       await tx.user.update({
         where: { id: userId },
-        data: { mfaEnabledAt: new Date(), mfaLastStep: BigInt(step) },
+        data: { mfaEnabledAt: new Date(), mfaLastStep: BigInt(step), mfaAtLogin: true },
         select: { id: true },
       });
       return { backupCodes: codes };
@@ -112,13 +112,28 @@ export class MfaService {
     });
   }
 
-  /** Turning MFA off needs the password and a current code. */
-  async disable(userId: string, password: string, code: string): Promise<boolean> {
+  /** The password and a current code, before the second factor is loosened or removed. */
+  private async confirm(userId: string, password: string, code: string): Promise<string | null> {
     const hash = await this.prisma.forUser(userId, (tx) =>
       tx.user.findUniqueOrThrow({ where: { id: userId }, select: { passwordHash: true } }),
     );
-    if (!(await this.passwords.verify(hash.passwordHash, password))) return false;
-    if (!(await this.check(userId, code))) return false;
+    if (!(await this.passwords.verify(hash.passwordHash, password))) return null;
+    return (await this.check(userId, code)) ? hash.passwordHash : null;
+  }
+
+  async setAtLogin(userId: string, password: string, code: string, ask: boolean): Promise<boolean> {
+    const passwordHash = await this.confirm(userId, password, code);
+    if (!passwordHash) return false;
+    // Only over the password just checked: a reset in between keeps the code asked.
+    const saved = await this.prisma.forUser(userId, (tx) =>
+      tx.user.updateMany({ where: { id: userId, passwordHash }, data: { mfaAtLogin: ask } }),
+    );
+    return saved.count === 1;
+  }
+
+  /** Turning MFA off needs the password and a current code. */
+  async disable(userId: string, password: string, code: string): Promise<boolean> {
+    if (!(await this.confirm(userId, password, code))) return false;
     await this.prisma.forUser(userId, async (tx) => {
       await tx.mfaBackupCode.deleteMany({ where: { userId } });
       await tx.user.update({

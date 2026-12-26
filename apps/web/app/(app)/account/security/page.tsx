@@ -173,7 +173,9 @@ function MfaPanel() {
             style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 420 }}
           >
             <p className="t-muted">
-              {tr('حسابك محمي برمز من تطبيق المصادقة عند كل دخول.')}
+              {me.user.mfaAtLogin === false
+                ? tr('الدخول بكلمة المرور فقط. الرمز مطلوب للوحة المالك.')
+                : tr('حسابك محمي برمز من تطبيق المصادقة عند كل دخول.')}
               {access.isOwner
                 ? ` ${tr('لا يمكن لمالك الشركة استخدام الشركة دون هذه الحماية.')}`
                 : ''}
@@ -267,6 +269,83 @@ function MfaPanel() {
           </div>
         )}
       </div>
+    </section>
+  );
+}
+
+/** Whether the code is asked at every sign-in, or only where the owner panel needs it. */
+function AtLoginPanel() {
+  const { me, refresh } = useSession();
+  const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const asks = me.user.mfaAtLogin;
+  // An older server does not send the choice, so there is nothing to offer.
+  if (!me.user.mfaEnabled || asks === undefined) return null;
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await api('/v1/me/mfa/at-login', {
+        method: 'POST',
+        body: { password, code: code.replace(/\s/g, ''), ask: !asks },
+      });
+      setPassword('');
+      setCode('');
+      await refresh();
+    } catch (err) {
+      setError(messageFor(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="t-panel" aria-labelledby="h-at-login">
+      <div className="t-panel-h">
+        <h2 id="h-at-login">{tr('طلب الرمز عند الدخول')}</h2>
+        <span className={`t-badge t-push ${asks ? 'is-ok' : 'is-warn'}`}>
+          {asks ? tr('مفعّل') : tr('غير مفعّل')}
+        </span>
+      </div>
+      <form
+        onSubmit={save}
+        className="t-panel-b"
+        style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 420 }}
+      >
+        <p className="t-muted">
+          {asks
+            ? tr(
+                'تقدر تدخل بكلمة المرور فقط، ويفضل الرمز مطلوبًا للوحة المالك. ساعتها أي حد يعرف كلمة المرور يقدر يدخل شركتك.',
+              )
+            : tr('أي حد يعرف كلمة المرور يقدر يدخل شركتك. اطلب الرمز عند كل دخول لحماية أقوى.')}
+        </p>
+        {error ? <Alert tone="bad" title={error} /> : null}
+        <Field
+          label={tr('كلمة المرور')}
+          type="password"
+          autoComplete="current-password"
+          dir="ltr"
+          required
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+        <Field
+          label={tr('رمز التحقق الحالي')}
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          dir="ltr"
+          required
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+        />
+        <SubmitButton busy={busy} className="t-btn t-btn-secondary">
+          {asks ? tr('لا تطلب الرمز عند الدخول') : tr('اطلب الرمز عند كل دخول')}
+        </SubmitButton>
+      </form>
     </section>
   );
 }
@@ -374,6 +453,7 @@ export default function SecurityPage() {
       </div>
       <Suspense fallback={<Loading />}>
         <MfaPanel />
+        <AtLoginPanel />
       </Suspense>
       <SessionsPanel />
       <p>

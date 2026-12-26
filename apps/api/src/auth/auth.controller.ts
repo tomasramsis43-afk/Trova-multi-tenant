@@ -200,6 +200,7 @@ export class AuthController {
           locale: true,
           emailVerifiedAt: true,
           mfaEnabledAt: true,
+          mfaAtLogin: true,
           managedByTenantId: true,
         },
       });

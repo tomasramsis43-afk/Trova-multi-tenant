@@ -179,6 +179,15 @@ export const publicPages: Dictionary = {
   'لا يمكن لمالك الشركة استخدام الشركة دون هذه الحماية.':
     'The company owner cannot use the company without this protection.',
   'رمز التحقق الحالي': 'Current verification code',
+  'الدخول بكلمة المرور فقط. الرمز مطلوب للوحة المالك.':
+    'Sign-in uses the password only. The code is asked for the owner panel.',
+  'طلب الرمز عند الدخول': 'Code at sign-in',
+  'تقدر تدخل بكلمة المرور فقط، ويفضل الرمز مطلوبًا للوحة المالك. ساعتها أي حد يعرف كلمة المرور يقدر يدخل شركتك.':
+    'You can sign in with the password only; the code stays required for the owner panel. Anyone who knows the password can then get into your company.',
+  'أي حد يعرف كلمة المرور يقدر يدخل شركتك. اطلب الرمز عند كل دخول لحماية أقوى.':
+    'Anyone who knows the password can get into your company. Ask for the code at every sign-in for stronger protection.',
+  'لا تطلب الرمز عند الدخول': 'Do not ask for the code at sign-in',
+  'اطلب الرمز عند كل دخول': 'Ask for the code at every sign-in',
   'إيقاف التحقق بخطوتين': 'Turn off two-step verification',
   'افتح تطبيق مصادقة على هاتفك، مثل Google Authenticator أو Microsoft Authenticator.':
     'Open an authenticator app on your phone, such as Google Authenticator or Microsoft Authenticator.',

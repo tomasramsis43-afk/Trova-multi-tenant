@@ -3,6 +3,7 @@ import {
   type ExecutionContext,
   Injectable,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import type { AuthedRequest } from '../auth/auth.types.js';
 import { PrismaService } from '../database/prisma.service.js';
@@ -25,6 +26,8 @@ export class PlatformGuard implements CanActivate {
       (tx) => tx.$queryRaw<{ ok: boolean }[]>`SELECT is_platform_admin() AS ok`,
     );
     if (!rows[0]?.ok) throw new NotFoundException();
+    // Signed in without the code by choice: the panel still asks for it.
+    if (req.auth!.mfaSkipped) throw new UnauthorizedException({ code: 'MFA_REQUIRED' });
     return true;
   }
 }

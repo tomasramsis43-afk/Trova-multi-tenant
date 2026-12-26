@@ -119,6 +119,7 @@ model User {
   // TOTP secret, AES-256-GCM encrypted by the app (FIELD_ENCRYPTION_KEY). Never stored in clear.
   mfaSecretEnc    String?    @map("mfa_secret_enc")
   mfaEnabledAt    DateTime?  @map("mfa_enabled_at") @db.Timestamptz(6)
+  mfaAtLogin      Boolean   @default(true) @map("mfa_at_login")
   // Last accepted TOTP time step, so a code cannot be used twice.
   mfaLastStep     BigInt?    @map("mfa_last_step")
   status          UserStatus @default(active)
@@ -193,6 +194,7 @@ model Session {
   revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
   // True between the password step and the second factor.
   mfaPending Boolean   @default(false) @map("mfa_pending")
+  mfaSkipped Boolean   @default(false) @map("mfa_skipped")
 
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 
