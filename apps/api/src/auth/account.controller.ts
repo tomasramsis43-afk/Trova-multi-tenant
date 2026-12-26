@@ -125,10 +125,11 @@ export class AccountController {
     @Body(new ZodPipe(DisableBody)) body: z.infer<typeof DisableBody>,
   ) {
     const { userId } = req.auth!;
-    this.limiter.hit(`mfa-disable:${userId}`, 5, FIFTEEN_MIN);
+    this.limiter.hit(`mfa:${userId}`, 5, FIFTEEN_MIN);
     if (!(await this.mfa.disable(userId, body.password, body.code))) {
       throw new UnauthorizedException({ code: 'MFA_DISABLE_REFUSED' });
     }
+    this.limiter.reset(`mfa:${userId}`);
     return { status: 'disabled' };
   }
 
@@ -140,13 +141,13 @@ export class AccountController {
     @Body(new ZodPipe(AtLoginBody)) body: z.infer<typeof AtLoginBody>,
   ): Promise<{ status: 'saved' }> {
     const { userId, tokenHash } = req.auth!;
-    this.limiter.hit(`mfa-disable:${userId}`, 5, FIFTEEN_MIN);
+    this.limiter.hit(`mfa:${userId}`, 5, FIFTEEN_MIN);
     if (!(await this.mfa.setAtLogin(userId, body.password, body.code, body.ask))) {
       throw new UnauthorizedException({ code: 'MFA_DISABLE_REFUSED' });
     }
     // Asking again is a tightening: devices that got in without the code go.
     if (body.ask) await this.auth.revokeOtherSessions(tokenHash);
-    this.limiter.reset(`mfa-disable:${userId}`);
+    this.limiter.reset(`mfa:${userId}`);
     return { status: 'saved' };
   }
 

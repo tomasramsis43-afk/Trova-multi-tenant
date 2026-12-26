@@ -18,17 +18,22 @@ AS $$
     FROM users u WHERE u.email = lower(p_email)
 $$;
 
--- A session not asked for the code of an account that has one is a skipped session. Decided
--- here from the account itself, so the caller cannot open an unmarked one by mistake.
-CREATE OR REPLACE FUNCTION auth_create_session(
+-- Whether the code is due is read from the account as the session is opened, so a choice
+-- changed while the password was being checked still counts. A session let in without the
+-- code of an account that has one is marked as skipped.
+DROP FUNCTION auth_create_session(uuid, uuid, text, timestamptz, text, boolean);
+CREATE FUNCTION auth_create_session(
   p_id uuid, p_user_id uuid, p_token_hash text, p_expires timestamptz, p_user_agent text, p_mfa_pending boolean
-) RETURNS void
+) RETURNS boolean
   LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp
 AS $$
   INSERT INTO sessions (id, user_id, tenant_id, token_hash, expires_at, user_agent, mfa_pending, mfa_skipped)
   SELECT p_id, p_user_id, u.managed_by_tenant_id, p_token_hash, p_expires, left(p_user_agent, 300),
-         p_mfa_pending, NOT p_mfa_pending AND u.mfa_enabled_at IS NOT NULL
-    FROM users u WHERE u.id = p_user_id
+         due.pending, NOT due.pending AND u.mfa_enabled_at IS NOT NULL
+    FROM users u,
+         LATERAL (SELECT p_mfa_pending OR (u.mfa_enabled_at IS NOT NULL AND u.mfa_at_login) AS pending) due
+   WHERE u.id = p_user_id
+  RETURNING mfa_pending
 $$;
 
 -- A skipped session standing in a company it only visits for support counts as not yet
@@ -94,7 +99,8 @@ $$;
 DO $$
 DECLARE f text;
 BEGIN
-  FOREACH f IN ARRAY ARRAY['auth_login_lookup(text)', 'auth_resolve_session(text,interval)']
+  FOREACH f IN ARRAY ARRAY['auth_login_lookup(text)', 'auth_resolve_session(text,interval)',
+    'auth_create_session(uuid,uuid,text,timestamptz,text,boolean)']
   LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_user') THEN

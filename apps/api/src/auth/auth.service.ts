@@ -101,11 +101,10 @@ export class AuthService {
     if (!user.email_verified) throw new EmailNotVerifiedError();
 
     const token = newToken();
-    const mfaRequired = user.mfa_enabled && user.mfa_at_login;
-    await this.prisma.client.$executeRaw`
+    const opened = await this.prisma.client.$queryRaw<{ pending: boolean }[]>`
       SELECT auth_create_session(${randomUUID()}::uuid, ${user.user_id}::uuid, ${hashToken(token)},
-        ${new Date(Date.now() + SESSION_TTL_MS)}::timestamptz, ${userAgent ?? null}, ${mfaRequired})`;
-    return { token, mfaRequired };
+        ${new Date(Date.now() + SESSION_TTL_MS)}::timestamptz, ${userAgent ?? null}, ${user.mfa_enabled && user.mfa_at_login}) AS pending`;
+    return { token, mfaRequired: Boolean(opened[0]?.pending) };
   }
 
   async resolveSession(token: string): Promise<AuthContext | null> {

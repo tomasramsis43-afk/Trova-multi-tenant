@@ -113,20 +113,22 @@ export class MfaService {
   }
 
   /** The password and a current code, before the second factor is loosened or removed. */
-  private async confirm(userId: string, password: string, code: string): Promise<boolean> {
+  private async confirm(userId: string, password: string, code: string): Promise<string | null> {
     const hash = await this.prisma.forUser(userId, (tx) =>
       tx.user.findUniqueOrThrow({ where: { id: userId }, select: { passwordHash: true } }),
     );
-    if (!(await this.passwords.verify(hash.passwordHash, password))) return false;
-    return this.check(userId, code);
+    if (!(await this.passwords.verify(hash.passwordHash, password))) return null;
+    return (await this.check(userId, code)) ? hash.passwordHash : null;
   }
 
   async setAtLogin(userId: string, password: string, code: string, ask: boolean): Promise<boolean> {
-    if (!(await this.confirm(userId, password, code))) return false;
-    await this.prisma.forUser(userId, (tx) =>
-      tx.user.update({ where: { id: userId }, data: { mfaAtLogin: ask }, select: { id: true } }),
+    const passwordHash = await this.confirm(userId, password, code);
+    if (!passwordHash) return false;
+    // Only over the password just checked: a reset in between keeps the code asked.
+    const saved = await this.prisma.forUser(userId, (tx) =>
+      tx.user.updateMany({ where: { id: userId, passwordHash }, data: { mfaAtLogin: ask } }),
     );
-    return true;
+    return saved.count === 1;
   }
 
   /** Turning MFA off needs the password and a current code. */
