@@ -33,36 +33,36 @@ enum UserStatus {
 }
 
 model Tenant {
-  id            String       @id @default(uuid(7)) @db.Uuid
-  legalName     String       @map("legal_name")
-  tradeName     String?      @map("trade_name")
-  countryCode   String       @map("country_code") @db.Char(2)
-  baseCurrency  String       @map("base_currency") @db.Char(3)
-  timezone      String
-  defaultLocale String       @default("ar") @map("default_locale")
-  vatNumber     String?      @map("vat_number")
-  crNumber      String?      @map("cr_number")
-  sector        String?
+  id                  String              @id @default(uuid(7)) @db.Uuid
+  legalName           String              @map("legal_name")
+  tradeName           String?             @map("trade_name")
+  countryCode         String              @map("country_code") @db.Char(2)
+  baseCurrency        String              @map("base_currency") @db.Char(3)
+  timezone            String
+  defaultLocale       String              @default("ar") @map("default_locale")
+  vatNumber           String?             @map("vat_number")
+  crNumber            String?             @map("cr_number")
+  sector              String?
   /// Short code employees type to sign in (company code + username). Set once.
-  loginCode     String?      @unique @map("login_code")
-  street        String?
-  buildingNo    String?      @map("building_no")
-  district      String?
-  city          String?
-  postalCode    String?      @map("postal_code")
+  loginCode           String?             @unique @map("login_code")
+  street              String?
+  buildingNo          String?             @map("building_no")
+  district            String?
+  city                String?
+  postalCode          String?             @map("postal_code")
   /// Data URL of a small PNG or JPEG, printed on documents.
-  logo          String?
+  logo                String?
   /// Cash balance under which the home page warns, in the base currency; null: no warning.
-  cashSafeLimit Decimal?     @map("cash_safe_limit") @db.Decimal(20, 6)
+  cashSafeLimit       Decimal?            @map("cash_safe_limit") @db.Decimal(20, 6)
   // Inventory (docs/INVENTORY_RULES.md section 1 and 3). The costing method is fixed
   // by the first stock move: costing_locked_at is set then and the database refuses a change.
   costingMethod       CostingMethod       @default(weighted_average) @map("costing_method")
   costingLockedAt     DateTime?           @map("costing_locked_at") @db.Timestamptz(6)
   negativeStockPolicy NegativeStockPolicy @default(block) @map("negative_stock_policy")
-  status        TenantStatus @default(trialing)
-  cell          String       @default("default")
-  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  status              TenantStatus        @default(trialing)
+  cell                String              @default("default")
+  createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   branches           Branch[]
   memberships        Membership[]
@@ -74,8 +74,8 @@ model Tenant {
   paymentEvents      PaymentEvent[]
   subscriptionEvents SubscriptionEvent[]
   notifications      Notification[]
-  reminderMarks ReminderMark[]
-  supportTickets SupportTicket[]
+  reminderMarks      ReminderMark[]
+  supportTickets     SupportTicket[]
 
   @@map("tenants")
 }
@@ -93,20 +93,23 @@ model Branch {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
   version   Int      @default(1)
 
-  tenant         Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  journalEntries JournalEntry[]
-  warehouses     Warehouse[]
-  stockAdjustments StockAdjustment[]
-  restaurantAreas   RestaurantArea[]
-  restaurantOrders  RestaurantOrder[]
-  restaurantSoldOut RestaurantSoldOut[]
-  mfgOrders         MfgOrder[]
-  maintEquipment    MaintEquipment[]
-  maintOrders       MaintOrder[]
+  tenant             Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  journalEntries     JournalEntry[]
+  warehouses         Warehouse[]
+  stockAdjustments   StockAdjustment[]
+  restaurantAreas    RestaurantArea[]
+  restaurantOrders   RestaurantOrder[]
+  restaurantSoldOut  RestaurantSoldOut[]
+  mfgOrders          MfgOrder[]
+  maintEquipment     MaintEquipment[]
+  maintOrders        MaintOrder[]
   recurringTemplates RecurringTemplate[]
-  clinicDepartments ClinicDepartment[]
-  bookingProviders  BookingProvider[]
-  bookings          Booking[]
+  clinicDepartments  ClinicDepartment[]
+  bookingProviders   BookingProvider[]
+  bookings           Booking[]
+
+  clinicBeds       ClinicBed[]
+  clinicAdmissions ClinicAdmission[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -114,29 +117,29 @@ model Branch {
 }
 
 model User {
-  id              String     @id @default(uuid(7)) @db.Uuid
-  email           String     @unique
-  phone           String?
-  passwordHash    String     @map("password_hash")
-  emailVerifiedAt DateTime?  @map("email_verified_at") @db.Timestamptz(6)
+  id                 String     @id @default(uuid(7)) @db.Uuid
+  email              String     @unique
+  phone              String?
+  passwordHash       String     @map("password_hash")
+  emailVerifiedAt    DateTime?  @map("email_verified_at") @db.Timestamptz(6)
   // TOTP secret, AES-256-GCM encrypted by the app (FIELD_ENCRYPTION_KEY). Never stored in clear.
-  mfaSecretEnc    String?    @map("mfa_secret_enc")
-  mfaEnabledAt    DateTime?  @map("mfa_enabled_at") @db.Timestamptz(6)
-  mfaAtLogin      Boolean   @default(true) @map("mfa_at_login")
+  mfaSecretEnc       String?    @map("mfa_secret_enc")
+  mfaEnabledAt       DateTime?  @map("mfa_enabled_at") @db.Timestamptz(6)
+  mfaAtLogin         Boolean    @default(true) @map("mfa_at_login")
   // Google's id for the person, once linked.
-  googleSub       String?   @unique @map("google_sub")
+  googleSub          String?    @unique @map("google_sub")
   // False: made through Google, the password hash is of a secret nobody has.
-  passwordSet     Boolean   @default(true) @map("password_set")
+  passwordSet        Boolean    @default(true) @map("password_set")
   // Last accepted TOTP time step, so a code cannot be used twice.
-  mfaLastStep     BigInt?    @map("mfa_last_step")
-  status          UserStatus @default(active)
+  mfaLastStep        BigInt?    @map("mfa_last_step")
+  status             UserStatus @default(active)
   // The language chosen for the web app (ar | en, CHECK in SQL). Null: never chosen.
-  locale          String?
+  locale             String?
   /// Set for an employee account without email: the only company it belongs to.
-  managedByTenantId  String? @map("managed_by_tenant_id") @db.Uuid
-  mustChangePassword Boolean @default(false) @map("must_change_password")
-  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  managedByTenantId  String?    @map("managed_by_tenant_id") @db.Uuid
+  mustChangePassword Boolean    @default(false) @map("must_change_password")
+  createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   memberships         Membership[]
   sessions            Session[]
@@ -145,8 +148,8 @@ model User {
   mfaBackupCodes      MfaBackupCode[]
   platformAdmin       PlatformAdmin?
   notifications       Notification[]
-  supportTickets SupportTicket[]
-  supportMessages SupportMessage[]
+  supportTickets      SupportTicket[]
+  supportMessages     SupportMessage[]
 
   @@map("users")
 }
@@ -381,6 +384,7 @@ model Subscription {
   plan   Plan?  @relation(fields: [planId], references: [id], onDelete: Restrict)
 
   discountPercent Decimal @default(0) @map("discount_percent") @db.Decimal(5, 2)
+
   @@map("subscriptions")
 }
 
@@ -671,39 +675,39 @@ enum AccountType {
 }
 
 model Account {
-  id           String        @id @default(uuid(7)) @db.Uuid
-  tenantId     String        @map("tenant_id") @db.Uuid
+  id           String            @id @default(uuid(7)) @db.Uuid
+  tenantId     String            @map("tenant_id") @db.Uuid
   code         String
-  nameAr       String        @map("name_ar")
-  nameEn       String        @map("name_en")
+  nameAr       String            @map("name_ar")
+  nameEn       String            @map("name_en")
   type         AccountType
-  parentId     String?       @map("parent_id") @db.Uuid
+  parentId     String?           @map("parent_id") @db.Uuid
   // Group accounts only add up their children; lines go to postable accounts.
-  isPostable   Boolean       @default(true) @map("is_postable")
+  isPostable   Boolean           @default(true) @map("is_postable")
   // ar, ap, inventory, vat_output, vat_input, grni: fed by documents, not by hand.
-  controlKind  String?       @map("control_kind")
+  controlKind  String?           @map("control_kind")
   // Set for accounts kept in one foreign currency (a USD bank account).
-  currency     String?       @db.Char(3)
-  isActive     Boolean       @default(true) @map("is_active")
-  version      Int           @default(1)
-  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  currency     String?           @db.Char(3)
+  isActive     Boolean           @default(true) @map("is_active")
+  version      Int               @default(1)
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
   journalLines JournalLine[]
   adjustments  StockAdjustment[]
 
-  parent   Account?  @relation("AccountTree", fields: [tenantId, parentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "accounts_parent_fkey")
-  children Account[] @relation("AccountTree")
-  stockCounts StockCount[]
-  salesRevenueOf SalesSettings[] @relation("salesRevenue")
-  salesReturnsOf SalesSettings[] @relation("salesReturns")
-  salesCogsOf    SalesSettings[] @relation("salesCogs")
-  mfgWipOf       MfgSettings[] @relation("mfgWip")
-  mfgAbsorbedOf  MfgSettings[] @relation("mfgAbsorbed")
-  mfgVarianceOf  MfgSettings[] @relation("mfgVariance")
-  maintPartsOf   MaintSettings[]
-  fxSettingsOf   FxSettings[] @relation("fxRealized")
-  fxGainOf       FxSettings[] @relation("fxGain")
-  fxLossOf       FxSettings[] @relation("fxLoss")
+  parent             Account?            @relation("AccountTree", fields: [tenantId, parentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "accounts_parent_fkey")
+  children           Account[]           @relation("AccountTree")
+  stockCounts        StockCount[]
+  salesRevenueOf     SalesSettings[]     @relation("salesRevenue")
+  salesReturnsOf     SalesSettings[]     @relation("salesReturns")
+  salesCogsOf        SalesSettings[]     @relation("salesCogs")
+  mfgWipOf           MfgSettings[]       @relation("mfgWip")
+  mfgAbsorbedOf      MfgSettings[]       @relation("mfgAbsorbed")
+  mfgVarianceOf      MfgSettings[]       @relation("mfgVariance")
+  maintPartsOf       MaintSettings[]
+  fxSettingsOf       FxSettings[]        @relation("fxRealized")
+  fxGainOf           FxSettings[]        @relation("fxGain")
+  fxLossOf           FxSettings[]        @relation("fxLoss")
   fxRevaluationLines FxRevaluationLine[]
   bankStatements     BankStatement[]
   bankStatementLines BankStatementLine[]
@@ -814,17 +818,17 @@ model JournalEntry {
   createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  lines       JournalLine[]
-  period      FiscalPeriod?  @relation(fields: [tenantId, periodId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "journal_entries_period_fkey")
-  reversalOf  JournalEntry?  @relation("Reversal", fields: [tenantId, reversalOfId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "journal_entries_reversal_fkey")
-  closesYears FiscalYear[]   @relation("YearClose")
-  reversals   JournalEntry[] @relation("Reversal")
-  stockAdjustments StockAdjustment[]
-  expense     ExpenseVoucher?
-  fxRevaluations         FxRevaluation[] @relation("fxRevalEntry")
-  fxRevaluationReversals FxRevaluation[] @relation("fxRevalReversal")
-  fxRevaluationClearings FxRevaluation[] @relation("fxRevalClearing")
-  branch      Branch         @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "journal_entries_branch_fkey")
+  lines                  JournalLine[]
+  period                 FiscalPeriod?     @relation(fields: [tenantId, periodId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "journal_entries_period_fkey")
+  reversalOf             JournalEntry?     @relation("Reversal", fields: [tenantId, reversalOfId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "journal_entries_reversal_fkey")
+  closesYears            FiscalYear[]      @relation("YearClose")
+  reversals              JournalEntry[]    @relation("Reversal")
+  stockAdjustments       StockAdjustment[]
+  expense                ExpenseVoucher?
+  fxRevaluations         FxRevaluation[]   @relation("fxRevalEntry")
+  fxRevaluationReversals FxRevaluation[]   @relation("fxRevalReversal")
+  fxRevaluationClearings FxRevaluation[]   @relation("fxRevalClearing")
+  branch                 Branch            @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "journal_entries_branch_fkey")
 
   @@unique([tenantId, id])
   @@unique([tenantId, number])
@@ -851,27 +855,27 @@ model ExpenseVoucher {
 
 /// A recurring journal entry, expense voucher or sales invoice (apps/api/src/recurring).
 model RecurringTemplate {
-  id          String    @id @default(uuid(7)) @db.Uuid
-  tenantId    String    @map("tenant_id") @db.Uuid
+  id          String                @id @default(uuid(7)) @db.Uuid
+  tenantId    String                @map("tenant_id") @db.Uuid
   kind        String
   name        String
   frequency   String
-  startDate   DateTime  @map("start_date") @db.Date
-  endDate     DateTime? @map("end_date") @db.Date
-  nextIndex   Int       @default(0) @map("next_index")
-  nextDue     DateTime? @map("next_due") @db.Date
-  paused      Boolean   @default(false)
-  resumedFrom DateTime? @map("resumed_from") @db.Date
-  version     Int       @default(1)
-  branchId    String    @map("branch_id") @db.Uuid
+  startDate   DateTime              @map("start_date") @db.Date
+  endDate     DateTime?             @map("end_date") @db.Date
+  nextIndex   Int                   @default(0) @map("next_index")
+  nextDue     DateTime?             @map("next_due") @db.Date
+  paused      Boolean               @default(false)
+  resumedFrom DateTime?             @map("resumed_from") @db.Date
+  version     Int                   @default(1)
+  branchId    String                @map("branch_id") @db.Uuid
   payload     Json
-  amount      Decimal   @db.Decimal(20, 6)
+  amount      Decimal               @db.Decimal(20, 6)
   party       String?
-  ownerId     String    @map("owner_id") @db.Uuid
-  lastError   String?   @map("last_error")
-  lastErrorAt DateTime? @map("last_error_at") @db.Timestamptz(6)
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  branch      Branch    @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "recurring_templates_branch_fkey")
+  ownerId     String                @map("owner_id") @db.Uuid
+  lastError   String?               @map("last_error")
+  lastErrorAt DateTime?             @map("last_error_at") @db.Timestamptz(6)
+  createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  branch      Branch                @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "recurring_templates_branch_fkey")
   occurrences RecurringOccurrence[]
 
   @@unique([tenantId, id])
@@ -941,15 +945,15 @@ model FxRate {
 
 // Where realised exchange differences are posted (accounting/fx.ts).
 model FxSettings {
-  tenantId          String   @id @map("tenant_id") @db.Uuid
-  realizedAccountId String   @map("realized_account_id") @db.Uuid
+  tenantId                String   @id @map("tenant_id") @db.Uuid
+  realizedAccountId       String   @map("realized_account_id") @db.Uuid
   // Unrealised differences of a revaluation; empty means the chart's own accounts.
-  unrealizedGainAccountId String? @map("unrealized_gain_account_id") @db.Uuid
-  unrealizedLossAccountId String? @map("unrealized_loss_account_id") @db.Uuid
-  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  unrealizedGainAccountId String?  @map("unrealized_gain_account_id") @db.Uuid
+  unrealizedLossAccountId String?  @map("unrealized_loss_account_id") @db.Uuid
+  createdAt               DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  realizedAccount Account @relation("fxRealized", fields: [tenantId, realizedAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fx_settings_realized_fkey")
+  realizedAccount       Account  @relation("fxRealized", fields: [tenantId, realizedAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fx_settings_realized_fkey")
   unrealizedGainAccount Account? @relation("fxGain", fields: [tenantId, unrealizedGainAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fx_settings_unrealized_gain_fkey")
   unrealizedLossAccount Account? @relation("fxLoss", fields: [tenantId, unrealizedLossAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fx_settings_unrealized_loss_fkey")
 
@@ -975,9 +979,9 @@ model FxRevaluation {
   reversedBy      String?   @map("reversed_by") @db.Uuid
 
   lines         FxRevaluationLine[]
-  entry         JournalEntry? @relation("fxRevalEntry", fields: [tenantId, entryId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fx_revaluations_entry_fkey")
-  reversalEntry JournalEntry? @relation("fxRevalReversal", fields: [tenantId, reversalEntryId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fx_revaluations_reversal_fkey")
-  clearingEntry JournalEntry? @relation("fxRevalClearing", fields: [tenantId, clearingEntryId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fx_revaluations_clearing_fkey")
+  entry         JournalEntry?       @relation("fxRevalEntry", fields: [tenantId, entryId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fx_revaluations_entry_fkey")
+  reversalEntry JournalEntry?       @relation("fxRevalReversal", fields: [tenantId, reversalEntryId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fx_revaluations_reversal_fkey")
+  clearingEntry JournalEntry?       @relation("fxRevalClearing", fields: [tenantId, clearingEntryId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fx_revaluations_clearing_fkey")
 
   @@unique([tenantId, id])
   @@map("fx_revaluations")
@@ -1048,16 +1052,16 @@ model Warehouse {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  branch    Branch         @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "warehouses_branch_fkey")
-  moves     StockMove[]
-  balances  StockBalance[]
-  layers    FifoLayer[]
-  adjustments StockAdjustment[]
-  counts      StockCount[]
-  transfersFrom StockTransfer[] @relation("transferFrom")
-  transfersTo   StockTransfer[] @relation("transferTo")
-  mfgOrders       MfgOrder[] @relation("mfgMaterials")
-  mfgOutputOrders MfgOrder[] @relation("mfgOutput")
+  branch          Branch            @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "warehouses_branch_fkey")
+  moves           StockMove[]
+  balances        StockBalance[]
+  layers          FifoLayer[]
+  adjustments     StockAdjustment[]
+  counts          StockCount[]
+  transfersFrom   StockTransfer[]   @relation("transferFrom")
+  transfersTo     StockTransfer[]   @relation("transferTo")
+  mfgOrders       MfgOrder[]        @relation("mfgMaterials")
+  mfgOutputOrders MfgOrder[]        @relation("mfgOutput")
   maintPartIssues MaintPartIssue[]
 
   @@unique([tenantId, id])
@@ -1067,37 +1071,37 @@ model Warehouse {
 
 // One row per product. Quantities are always in the base unit (section 6).
 model Item {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  tenantId    String   @map("tenant_id") @db.Uuid
-  sku         String
-  barcode     String?
-  nameAr      String   @map("name_ar")
-  nameEn      String   @map("name_en")
-  baseUnit    String   @map("base_unit")
+  id             String       @id @default(uuid(7)) @db.Uuid
+  tenantId       String       @map("tenant_id") @db.Uuid
+  sku            String
+  barcode        String?
+  nameAr         String       @map("name_ar")
+  nameEn         String       @map("name_en")
+  baseUnit       String       @map("base_unit")
   // Stock items move through warehouses; services and fees do not.
-  isStocked   Boolean  @default(true) @map("is_stocked")
-  tracking    ItemTracking @default(none)
-  reorderLevel Decimal? @map("reorder_level") @db.Decimal(20, 4)
-  salePrice     Decimal? @map("sale_price") @db.Decimal(20, 6)
+  isStocked      Boolean      @default(true) @map("is_stocked")
+  tracking       ItemTracking @default(none)
+  reorderLevel   Decimal?     @map("reorder_level") @db.Decimal(20, 4)
+  salePrice      Decimal?     @map("sale_price") @db.Decimal(20, 6)
   /// What the customer pays per unit, tax included; salePrice is then derived from it.
-  salePriceGross Decimal? @map("sale_price_gross") @db.Decimal(20, 6)
-  saleTaxCodeId String?  @map("sale_tax_code_id") @db.Uuid
+  salePriceGross Decimal?     @map("sale_price_gross") @db.Decimal(20, 6)
+  saleTaxCodeId  String?      @map("sale_tax_code_id") @db.Uuid
   /// The item as the Egyptian tax authority knows it: 'GS1' or 'EGS', the code, the unit code.
-  etaCodeType String?  @map("eta_code_type")
-  etaCode     String?  @map("eta_code")
-  etaUnit     String?  @map("eta_unit")
-  saleTaxCode   TaxCode? @relation(fields: [tenantId, saleTaxCodeId], references: [tenantId, id], onUpdate: NoAction)
-  isActive    Boolean  @default(true) @map("is_active")
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  etaCodeType    String?      @map("eta_code_type")
+  etaCode        String?      @map("eta_code")
+  etaUnit        String?      @map("eta_unit")
+  saleTaxCode    TaxCode?     @relation(fields: [tenantId, saleTaxCodeId], references: [tenantId, id], onUpdate: NoAction)
+  isActive       Boolean      @default(true) @map("is_active")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  moves    StockMove[]
-  balances StockBalance[]
-  layers   FifoLayer[]
-  adjustmentLines StockAdjustmentLine[]
-  units           ItemUnit[]
-  countLines      StockCountLine[]
-  transferLines   StockTransferLine[]
+  moves                StockMove[]
+  balances             StockBalance[]
+  layers               FifoLayer[]
+  adjustmentLines      StockAdjustmentLine[]
+  units                ItemUnit[]
+  countLines           StockCountLine[]
+  transferLines        StockTransferLine[]
   restaurantMenuItems  RestaurantMenuItem[]
   restaurantOptions    RestaurantOption[]
   restaurantSoldOut    RestaurantSoldOut[]
@@ -1110,7 +1114,7 @@ model Item {
   mfgOrderConsumption  MfgOrderConsumption[]
   maintPartLines       MaintPartLine[]
   priceListItems       PriceListItem[]
-  categoryId  String?  @map("category_id") @db.Uuid
+  categoryId           String?               @map("category_id") @db.Uuid
 
   @@unique([tenantId, id])
   @@unique([tenantId, sku])
@@ -1140,8 +1144,8 @@ model StockMove {
   createdBy      String        @map("created_by") @db.Uuid
   createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  item      Item      @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_moves_item_fkey")
-  warehouse Warehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_moves_warehouse_fkey")
+  item      Item        @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_moves_item_fkey")
+  warehouse Warehouse   @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_moves_warehouse_fkey")
   layers    FifoLayer[]
 
   @@unique([tenantId, id])
@@ -1216,7 +1220,7 @@ model StockAdjustment {
   // The other side of the journal entry: opening balance equity, stock loss or gain.
   offsetAccountId String                @map("offset_account_id") @db.Uuid
   memo            String?
-  projectId       String? @map("project_id") @db.Uuid
+  projectId       String?               @map("project_id") @db.Uuid
   status          StockAdjustmentStatus @default(draft)
   journalEntryId  String?               @map("journal_entry_id") @db.Uuid
   createdBy       String                @map("created_by") @db.Uuid
@@ -1240,17 +1244,17 @@ model StockAdjustment {
 }
 
 model StockAdjustmentLine {
-  id           String   @id @default(uuid(7)) @db.Uuid
-  tenantId     String   @map("tenant_id") @db.Uuid
-  adjustmentId String   @map("adjustment_id") @db.Uuid
-  lineNo       Int      @map("line_no")
-  itemId       String   @map("item_id") @db.Uuid
+  id           String    @id @default(uuid(7)) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  adjustmentId String    @map("adjustment_id") @db.Uuid
+  lineNo       Int       @map("line_no")
+  itemId       String    @map("item_id") @db.Uuid
   // Signed, base unit: above zero adds stock, below zero removes it.
-  qty          Decimal  @db.Decimal(20, 4)
+  qty          Decimal   @db.Decimal(20, 4)
   // Cost of one unit received. Lines that remove stock take the engine's cost instead.
-  unitCost     Decimal? @map("unit_cost") @db.Decimal(20, 6)
-  lotCode    String?   @map("lot_code")
-  expiryDate DateTime? @map("expiry_date") @db.Date
+  unitCost     Decimal?  @map("unit_cost") @db.Decimal(20, 6)
+  lotCode      String?   @map("lot_code")
+  expiryDate   DateTime? @map("expiry_date") @db.Date
 
   adjustment StockAdjustment @relation(fields: [tenantId, adjustmentId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "stock_adjustment_lines_adjustment_fkey")
   item       Item            @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_adjustment_lines_item_fkey")
@@ -1324,32 +1328,32 @@ model StockCountLine {
 }
 
 model Customer {
-  id               String   @id @default(uuid(7)) @db.Uuid
-  tenantId         String   @map("tenant_id") @db.Uuid
+  id               String     @id @default(uuid(7)) @db.Uuid
+  tenantId         String     @map("tenant_id") @db.Uuid
   code             String
-  nameAr           String   @map("name_ar")
-  nameEn           String   @map("name_en")
-  vatNumber        String?  @map("vat_number")
+  nameAr           String     @map("name_ar")
+  nameEn           String     @map("name_en")
+  vatNumber        String?    @map("vat_number")
   email            String?
   phone            String?
   address          String?
-  paymentTermsDays Int      @default(0) @map("payment_terms_days")
+  paymentTermsDays Int        @default(0) @map("payment_terms_days")
   // Buyer details an e-invoice needs. No country: the same as the company's.
   street           String?
-  buildingNo       String?  @map("building_no")
+  buildingNo       String?    @map("building_no")
   district         String?
   city             String?
-  postalCode       String?  @map("postal_code")
-  countryCode      String?  @map("country_code") @db.Char(2)
-  idScheme         String?  @map("id_scheme")
-  idNumber         String?  @map("id_number")
-  creditLimit      Decimal? @map("credit_limit") @db.Decimal(20, 6)
+  postalCode       String?    @map("postal_code")
+  countryCode      String?    @map("country_code") @db.Char(2)
+  idScheme         String?    @map("id_scheme")
+  idNumber         String?    @map("id_number")
+  creditLimit      Decimal?   @map("credit_limit") @db.Decimal(20, 6)
   /// Whose prices a new sales document starts from. None: the item's own sale price.
-  priceListId      String?  @map("price_list_id") @db.Uuid
+  priceListId      String?    @map("price_list_id") @db.Uuid
   priceList        PriceList? @relation(fields: [tenantId, priceListId], references: [tenantId, id], onUpdate: NoAction)
-  isActive         Boolean  @default(true) @map("is_active")
-  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  isActive         Boolean    @default(true) @map("is_active")
+  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -1373,14 +1377,14 @@ model PriceList {
 }
 
 model PriceListItem {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  tenantId    String   @map("tenant_id") @db.Uuid
-  priceListId String   @map("price_list_id") @db.Uuid
-  itemId      String   @map("item_id") @db.Uuid
-  unitPrice   Decimal  @map("unit_price") @db.Decimal(20, 6)
+  id             String   @id @default(uuid(7)) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  priceListId    String   @map("price_list_id") @db.Uuid
+  itemId         String   @map("item_id") @db.Uuid
+  unitPrice      Decimal  @map("unit_price") @db.Decimal(20, 6)
   /// With the tax inside; unitPrice is then derived from it.
   unitPriceGross Decimal? @map("unit_price_gross") @db.Decimal(20, 6)
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   priceList PriceList @relation(fields: [tenantId, priceListId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction)
   item      Item      @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction)
@@ -1410,20 +1414,20 @@ model Supplier {
 }
 
 model TaxCode {
-  id       String  @id @default(uuid(7)) @db.Uuid
-  tenantId String  @map("tenant_id") @db.Uuid
-  code     String
-  nameAr   String  @map("name_ar")
-  nameEn   String  @map("name_en")
-  rate     Decimal @db.Decimal(6, 3)
-  category String
+  id            String           @id @default(uuid(7)) @db.Uuid
+  tenantId      String           @map("tenant_id") @db.Uuid
+  code          String
+  nameAr        String           @map("name_ar")
+  nameEn        String           @map("name_en")
+  rate          Decimal          @db.Decimal(6, 3)
+  category      String
   /// Why an untaxed line carries no tax (VATEX-SA-...). E-invoices need it.
-  exemptionCode String? @map("exemption_code")
+  exemptionCode String?          @map("exemption_code")
   /// Subtype of T1 in the Egyptian authority's list (V001...).
-  etaSubtype    String? @map("eta_subtype")
-  isActive Boolean @default(true) @map("is_active")
-  items    Item[]
-  expenses ExpenseVoucher[]
+  etaSubtype    String?          @map("eta_subtype")
+  isActive      Boolean          @default(true) @map("is_active")
+  items         Item[]
+  expenses      ExpenseVoucher[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -1451,41 +1455,42 @@ enum SalesDocStatus {
 }
 
 model SalesInvoice {
-  id             String             @id @default(uuid(7)) @db.Uuid
-  tenantId       String             @map("tenant_id") @db.Uuid
-  branchId       String             @map("branch_id") @db.Uuid
-  warehouseId    String             @map("warehouse_id") @db.Uuid
-  customerId     String             @map("customer_id") @db.Uuid
-  number         String?
-  date           DateTime           @db.Date
-  dueDate        DateTime           @map("due_date") @db.Date
-  memo           String?
-  projectId      String? @map("project_id") @db.Uuid
+  id                String             @id @default(uuid(7)) @db.Uuid
+  tenantId          String             @map("tenant_id") @db.Uuid
+  branchId          String             @map("branch_id") @db.Uuid
+  warehouseId       String             @map("warehouse_id") @db.Uuid
+  customerId        String             @map("customer_id") @db.Uuid
+  number            String?
+  date              DateTime           @db.Date
+  dueDate           DateTime           @map("due_date") @db.Date
+  memo              String?
+  projectId         String?            @map("project_id") @db.Uuid
   /// Set on a debit note: the posted invoice it adds to, and why.
-  correctsInvoiceId String? @map("corrects_invoice_id") @db.Uuid
-  correctionReason  String? @map("correction_reason")
-  corrects          SalesInvoice?  @relation("debitNotes", fields: [tenantId, correctsInvoiceId], references: [tenantId, id], onUpdate: NoAction)
-  debitNotes        SalesInvoice[] @relation("debitNotes")
-  status         SalesDocStatus     @default(draft)
-  netTotal       Decimal            @map("net_total") @db.Decimal(20, 6)
-  taxTotal       Decimal            @map("tax_total") @db.Decimal(20, 6)
-  total          Decimal            @db.Decimal(20, 6)
+  correctsInvoiceId String?            @map("corrects_invoice_id") @db.Uuid
+  correctionReason  String?            @map("correction_reason")
+  corrects          SalesInvoice?      @relation("debitNotes", fields: [tenantId, correctsInvoiceId], references: [tenantId, id], onUpdate: NoAction)
+  debitNotes        SalesInvoice[]     @relation("debitNotes")
+  status            SalesDocStatus     @default(draft)
+  netTotal          Decimal            @map("net_total") @db.Decimal(20, 6)
+  taxTotal          Decimal            @map("tax_total") @db.Decimal(20, 6)
+  total             Decimal            @db.Decimal(20, 6)
   /// Set together on a foreign invoice; the money columns above stay in the base currency.
-  currency       String?            @db.Char(3)
-  fxRate         Decimal?           @map("fx_rate") @db.Decimal(20, 10)
-  fxNetTotal     Decimal?           @map("fx_net_total") @db.Decimal(20, 6)
-  fxTaxTotal     Decimal?           @map("fx_tax_total") @db.Decimal(20, 6)
-  fxTotal        Decimal?           @map("fx_total") @db.Decimal(20, 6)
-  journalEntryId String?            @map("journal_entry_id") @db.Uuid
-  createdBy      String             @map("created_by") @db.Uuid
-  postedBy       String?            @map("posted_by") @db.Uuid
-  postedAt       DateTime?          @map("posted_at") @db.Timestamptz(6)
-  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
-  lines          SalesInvoiceLine[]
-  salespersonId  String?            @map("salesperson_id") @db.Uuid
+  currency          String?            @db.Char(3)
+  fxRate            Decimal?           @map("fx_rate") @db.Decimal(20, 10)
+  fxNetTotal        Decimal?           @map("fx_net_total") @db.Decimal(20, 6)
+  fxTaxTotal        Decimal?           @map("fx_tax_total") @db.Decimal(20, 6)
+  fxTotal           Decimal?           @map("fx_total") @db.Decimal(20, 6)
+  journalEntryId    String?            @map("journal_entry_id") @db.Uuid
+  createdBy         String             @map("created_by") @db.Uuid
+  postedBy          String?            @map("posted_by") @db.Uuid
+  postedAt          DateTime?          @map("posted_at") @db.Timestamptz(6)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  lines             SalesInvoiceLine[]
+  salespersonId     String?            @map("salesperson_id") @db.Uuid
 
   retentionAccountId String? @map("retention_account_id") @db.Uuid
+
   @@unique([tenantId, id])
   @@unique([tenantId, number])
   @@index([tenantId, date])
@@ -1496,33 +1501,33 @@ model SalesInvoice {
 }
 
 model SalesInvoiceLine {
-  id          String       @id @default(uuid(7)) @db.Uuid
-  tenantId    String       @map("tenant_id") @db.Uuid
-  invoiceId   String       @map("invoice_id") @db.Uuid
-  lineNo      Int          @map("line_no")
-  itemId      String       @map("item_id") @db.Uuid
-  description String?
-  qty         Decimal      @db.Decimal(20, 4)
-  unitPrice   Decimal      @map("unit_price") @db.Decimal(20, 6)
-  discount    Decimal      @default(0) @db.Decimal(20, 6)
-  taxCodeId   String       @map("tax_code_id") @db.Uuid
-  taxRate     Decimal      @map("tax_rate") @db.Decimal(6, 3)
-  net         Decimal      @db.Decimal(20, 6)
-  tax         Decimal      @db.Decimal(20, 6)
-  lotCode     String?      @map("lot_code")
-  packUnit    String?      @map("pack_unit")
-  packFactor  Decimal?     @map("pack_factor") @db.Decimal(20, 6)
-  packQty     Decimal?     @map("pack_qty") @db.Decimal(20, 4)
-  packPrice   Decimal?     @map("pack_price") @db.Decimal(20, 6)
-  fxUnitPrice Decimal?     @map("fx_unit_price") @db.Decimal(20, 6)
-  fxDiscount  Decimal?     @map("fx_discount") @db.Decimal(20, 6)
-  fxNet       Decimal?     @map("fx_net") @db.Decimal(20, 6)
-  fxTax       Decimal?     @map("fx_tax") @db.Decimal(20, 6)
+  id             String       @id @default(uuid(7)) @db.Uuid
+  tenantId       String       @map("tenant_id") @db.Uuid
+  invoiceId      String       @map("invoice_id") @db.Uuid
+  lineNo         Int          @map("line_no")
+  itemId         String       @map("item_id") @db.Uuid
+  description    String?
+  qty            Decimal      @db.Decimal(20, 4)
+  unitPrice      Decimal      @map("unit_price") @db.Decimal(20, 6)
+  discount       Decimal      @default(0) @db.Decimal(20, 6)
+  taxCodeId      String       @map("tax_code_id") @db.Uuid
+  taxRate        Decimal      @map("tax_rate") @db.Decimal(6, 3)
+  net            Decimal      @db.Decimal(20, 6)
+  tax            Decimal      @db.Decimal(20, 6)
+  lotCode        String?      @map("lot_code")
+  packUnit       String?      @map("pack_unit")
+  packFactor     Decimal?     @map("pack_factor") @db.Decimal(20, 6)
+  packQty        Decimal?     @map("pack_qty") @db.Decimal(20, 4)
+  packPrice      Decimal?     @map("pack_price") @db.Decimal(20, 6)
+  fxUnitPrice    Decimal?     @map("fx_unit_price") @db.Decimal(20, 6)
+  fxDiscount     Decimal?     @map("fx_discount") @db.Decimal(20, 6)
+  fxNet          Decimal?     @map("fx_net") @db.Decimal(20, 6)
+  fxTax          Decimal?     @map("fx_tax") @db.Decimal(20, 6)
   /// Set only on a line priced with the tax inside: price and discount as the customer saw them.
   /// On a pack line the price is of one pack.
-  grossUnitPrice Decimal?  @map("gross_unit_price") @db.Decimal(20, 6)
-  grossDiscount  Decimal?  @map("gross_discount") @db.Decimal(20, 6)
-  invoice     SalesInvoice @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "sales_invoice_lines_invoice_fkey")
+  grossUnitPrice Decimal?     @map("gross_unit_price") @db.Decimal(20, 6)
+  grossDiscount  Decimal?     @map("gross_discount") @db.Decimal(20, 6)
+  invoice        SalesInvoice @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "sales_invoice_lines_invoice_fkey")
 
   @@unique([invoiceId, lineNo])
   @@index([tenantId, invoiceId])
@@ -1605,9 +1610,10 @@ model SalesReceipt {
   allocations    SalesReceiptAllocation[]
   reversal       SalesReceiptReversal?
 
-  withheld Decimal @default(0) @db.Decimal(20, 6)
-  withholdingBase Decimal? @map("withholding_base") @db.Decimal(20, 6)
-  withholdingRateId String? @map("withholding_rate_id") @db.Uuid
+  withheld          Decimal  @default(0) @db.Decimal(20, 6)
+  withholdingBase   Decimal? @map("withholding_base") @db.Decimal(20, 6)
+  withholdingRateId String?  @map("withholding_rate_id") @db.Uuid
+
   @@unique([tenantId, id])
   @@unique([tenantId, number])
   @@unique([tenantId, requestId])
@@ -1660,32 +1666,32 @@ enum SalesOrderStatus {
 }
 
 model SalesOrder {
-  id          String           @id @default(uuid(7)) @db.Uuid
-  tenantId    String           @map("tenant_id") @db.Uuid
+  id          String              @id @default(uuid(7)) @db.Uuid
+  tenantId    String              @map("tenant_id") @db.Uuid
   kind        SalesOrderKind
-  branchId    String           @map("branch_id") @db.Uuid
-  warehouseId String           @map("warehouse_id") @db.Uuid
-  customerId  String           @map("customer_id") @db.Uuid
+  branchId    String              @map("branch_id") @db.Uuid
+  warehouseId String              @map("warehouse_id") @db.Uuid
+  customerId  String              @map("customer_id") @db.Uuid
   number      String?
-  date        DateTime         @db.Date
-  validUntil  DateTime?        @map("valid_until") @db.Date
+  date        DateTime            @db.Date
+  validUntil  DateTime?           @map("valid_until") @db.Date
   memo        String?
-  projectId   String? @map("project_id") @db.Uuid
-  status      SalesOrderStatus @default(draft)
-  netTotal    Decimal          @map("net_total") @db.Decimal(20, 6)
-  taxTotal    Decimal          @map("tax_total") @db.Decimal(20, 6)
-  total       Decimal          @db.Decimal(20, 6)
-  sourceId    String?          @map("source_id") @db.Uuid
-  invoiceId   String?          @map("invoice_id") @db.Uuid
+  projectId   String?             @map("project_id") @db.Uuid
+  status      SalesOrderStatus    @default(draft)
+  netTotal    Decimal             @map("net_total") @db.Decimal(20, 6)
+  taxTotal    Decimal             @map("tax_total") @db.Decimal(20, 6)
+  total       Decimal             @db.Decimal(20, 6)
+  sourceId    String?             @map("source_id") @db.Uuid
+  invoiceId   String?             @map("invoice_id") @db.Uuid
   /// Set when what was left to invoice was closed.
-  closedAt    DateTime?        @map("closed_at") @db.Timestamptz(6)
-  closedBy    String?          @map("closed_by") @db.Uuid
-  closeReason String?          @map("close_reason")
+  closedAt    DateTime?           @map("closed_at") @db.Timestamptz(6)
+  closedBy    String?             @map("closed_by") @db.Uuid
+  closeReason String?             @map("close_reason")
   /// The CRM opportunity a quote was made for.
-  leadId      String?          @map("lead_id") @db.Uuid
-  createdBy   String           @map("created_by") @db.Uuid
-  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  leadId      String?             @map("lead_id") @db.Uuid
+  createdBy   String              @map("created_by") @db.Uuid
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
   lines       SalesOrderLine[]
   invoices    SalesOrderInvoice[]
 
@@ -1699,29 +1705,29 @@ model SalesOrder {
 }
 
 model SalesOrderLine {
-  id          String     @id @default(uuid(7)) @db.Uuid
-  tenantId    String     @map("tenant_id") @db.Uuid
-  orderId     String     @map("order_id") @db.Uuid
-  lineNo      Int        @map("line_no")
-  itemId      String     @map("item_id") @db.Uuid
-  description String?
-  qty         Decimal    @db.Decimal(20, 4)
-  unitPrice   Decimal    @map("unit_price") @db.Decimal(20, 6)
-  discount    Decimal    @default(0) @db.Decimal(20, 6)
-  taxCodeId   String     @map("tax_code_id") @db.Uuid
-  taxRate     Decimal    @map("tax_rate") @db.Decimal(6, 3)
-  net         Decimal    @db.Decimal(20, 6)
-  tax         Decimal    @db.Decimal(20, 6)
-  lotCode     String?    @map("lot_code")
-  packUnit    String?    @map("pack_unit")
-  packFactor  Decimal?   @map("pack_factor") @db.Decimal(20, 6)
-  packQty     Decimal?   @map("pack_qty") @db.Decimal(20, 4)
-  packPrice   Decimal?   @map("pack_price") @db.Decimal(20, 6)
+  id             String     @id @default(uuid(7)) @db.Uuid
+  tenantId       String     @map("tenant_id") @db.Uuid
+  orderId        String     @map("order_id") @db.Uuid
+  lineNo         Int        @map("line_no")
+  itemId         String     @map("item_id") @db.Uuid
+  description    String?
+  qty            Decimal    @db.Decimal(20, 4)
+  unitPrice      Decimal    @map("unit_price") @db.Decimal(20, 6)
+  discount       Decimal    @default(0) @db.Decimal(20, 6)
+  taxCodeId      String     @map("tax_code_id") @db.Uuid
+  taxRate        Decimal    @map("tax_rate") @db.Decimal(6, 3)
+  net            Decimal    @db.Decimal(20, 6)
+  tax            Decimal    @db.Decimal(20, 6)
+  lotCode        String?    @map("lot_code")
+  packUnit       String?    @map("pack_unit")
+  packFactor     Decimal?   @map("pack_factor") @db.Decimal(20, 6)
+  packQty        Decimal?   @map("pack_qty") @db.Decimal(20, 4)
+  packPrice      Decimal?   @map("pack_price") @db.Decimal(20, 6)
   /// Set only on a line priced with the tax inside: price and discount as the customer saw them.
   /// On a pack line the price is of one pack.
-  grossUnitPrice Decimal?  @map("gross_unit_price") @db.Decimal(20, 6)
-  grossDiscount  Decimal?  @map("gross_discount") @db.Decimal(20, 6)
-  order       SalesOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "sales_order_lines_order_fkey")
+  grossUnitPrice Decimal?   @map("gross_unit_price") @db.Decimal(20, 6)
+  grossDiscount  Decimal?   @map("gross_discount") @db.Decimal(20, 6)
+  order          SalesOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "sales_order_lines_order_fkey")
 
   @@unique([orderId, lineNo])
   @@map("sales_order_lines")
@@ -1754,35 +1760,35 @@ model PurchaseSettings {
 }
 
 model PurchaseInvoice {
-  id             String             @id @default(uuid(7)) @db.Uuid
-  tenantId       String             @map("tenant_id") @db.Uuid
-  branchId       String             @map("branch_id") @db.Uuid
-  warehouseId    String             @map("warehouse_id") @db.Uuid
-  supplierId     String             @map("supplier_id") @db.Uuid
+  id             String                @id @default(uuid(7)) @db.Uuid
+  tenantId       String                @map("tenant_id") @db.Uuid
+  branchId       String                @map("branch_id") @db.Uuid
+  warehouseId    String                @map("warehouse_id") @db.Uuid
+  supplierId     String                @map("supplier_id") @db.Uuid
   number         String?
-  supplierRef    String             @map("supplier_ref")
+  supplierRef    String                @map("supplier_ref")
   /// Set when the invoice bills what a purchase order received; its goods are already in stock.
-  orderId        String?            @map("order_id") @db.Uuid
-  date           DateTime           @db.Date
-  dueDate        DateTime           @map("due_date") @db.Date
+  orderId        String?               @map("order_id") @db.Uuid
+  date           DateTime              @db.Date
+  dueDate        DateTime              @map("due_date") @db.Date
   memo           String?
-  projectId      String? @map("project_id") @db.Uuid
+  projectId      String?               @map("project_id") @db.Uuid
   status         PurchaseDocStatus     @default(draft)
-  netTotal       Decimal            @map("net_total") @db.Decimal(20, 6)
-  taxTotal       Decimal            @map("tax_total") @db.Decimal(20, 6)
-  total          Decimal            @db.Decimal(20, 6)
+  netTotal       Decimal               @map("net_total") @db.Decimal(20, 6)
+  taxTotal       Decimal               @map("tax_total") @db.Decimal(20, 6)
+  total          Decimal               @db.Decimal(20, 6)
   /// A foreign invoice only: the money columns above stay in the base currency.
-  currency       String?            @db.Char(3)
-  fxRate         Decimal?           @map("fx_rate") @db.Decimal(20, 10)
-  fxNetTotal     Decimal?           @map("fx_net_total") @db.Decimal(20, 6)
-  fxTaxTotal     Decimal?           @map("fx_tax_total") @db.Decimal(20, 6)
-  fxTotal        Decimal?           @map("fx_total") @db.Decimal(20, 6)
-  journalEntryId String?            @map("journal_entry_id") @db.Uuid
-  createdBy      String             @map("created_by") @db.Uuid
-  postedBy       String?            @map("posted_by") @db.Uuid
-  postedAt       DateTime?          @map("posted_at") @db.Timestamptz(6)
-  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  currency       String?               @db.Char(3)
+  fxRate         Decimal?              @map("fx_rate") @db.Decimal(20, 10)
+  fxNetTotal     Decimal?              @map("fx_net_total") @db.Decimal(20, 6)
+  fxTaxTotal     Decimal?              @map("fx_tax_total") @db.Decimal(20, 6)
+  fxTotal        Decimal?              @map("fx_total") @db.Decimal(20, 6)
+  journalEntryId String?               @map("journal_entry_id") @db.Uuid
+  createdBy      String                @map("created_by") @db.Uuid
+  postedBy       String?               @map("posted_by") @db.Uuid
+  postedAt       DateTime?             @map("posted_at") @db.Timestamptz(6)
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
   lines          PurchaseInvoiceLine[]
 
   @@unique([tenantId, id])
@@ -1795,34 +1801,34 @@ model PurchaseInvoice {
 }
 
 model PurchaseInvoiceLine {
-  id          String       @id @default(uuid(7)) @db.Uuid
-  tenantId    String       @map("tenant_id") @db.Uuid
-  invoiceId   String       @map("invoice_id") @db.Uuid
-  lineNo      Int          @map("line_no")
-  itemId      String       @map("item_id") @db.Uuid
-  description String?
-  qty         Decimal      @db.Decimal(20, 4)
-  unitPrice   Decimal      @map("unit_price") @db.Decimal(20, 6)
-  discount    Decimal      @default(0) @db.Decimal(20, 6)
-  taxCodeId   String       @map("tax_code_id") @db.Uuid
-  taxRate     Decimal      @map("tax_rate") @db.Decimal(6, 3)
-  net         Decimal      @db.Decimal(20, 6)
-  tax         Decimal      @db.Decimal(20, 6)
-  fxUnitPrice Decimal?     @map("fx_unit_price") @db.Decimal(20, 6)
-  fxDiscount  Decimal?     @map("fx_discount") @db.Decimal(20, 6)
-  fxNet       Decimal?     @map("fx_net") @db.Decimal(20, 6)
-  fxTax       Decimal?     @map("fx_tax") @db.Decimal(20, 6)
-  lotCode     String?      @map("lot_code")
-  expiryDate  DateTime?    @map("expiry_date") @db.Date
-  orderLineId   String?    @map("order_line_id") @db.Uuid
-  receiptLineId String?    @map("receipt_line_id") @db.Uuid
+  id            String          @id @default(uuid(7)) @db.Uuid
+  tenantId      String          @map("tenant_id") @db.Uuid
+  invoiceId     String          @map("invoice_id") @db.Uuid
+  lineNo        Int             @map("line_no")
+  itemId        String          @map("item_id") @db.Uuid
+  description   String?
+  qty           Decimal         @db.Decimal(20, 4)
+  unitPrice     Decimal         @map("unit_price") @db.Decimal(20, 6)
+  discount      Decimal         @default(0) @db.Decimal(20, 6)
+  taxCodeId     String          @map("tax_code_id") @db.Uuid
+  taxRate       Decimal         @map("tax_rate") @db.Decimal(6, 3)
+  net           Decimal         @db.Decimal(20, 6)
+  tax           Decimal         @db.Decimal(20, 6)
+  fxUnitPrice   Decimal?        @map("fx_unit_price") @db.Decimal(20, 6)
+  fxDiscount    Decimal?        @map("fx_discount") @db.Decimal(20, 6)
+  fxNet         Decimal?        @map("fx_net") @db.Decimal(20, 6)
+  fxTax         Decimal?        @map("fx_tax") @db.Decimal(20, 6)
+  lotCode       String?         @map("lot_code")
+  expiryDate    DateTime?       @map("expiry_date") @db.Date
+  orderLineId   String?         @map("order_line_id") @db.Uuid
+  receiptLineId String?         @map("receipt_line_id") @db.Uuid
   /// What the billed goods were received at; clears goods received not invoiced.
-  receivedValue Decimal?   @map("received_value") @db.Decimal(20, 6)
-  packUnit    String?      @map("pack_unit")
-  packFactor  Decimal?     @map("pack_factor") @db.Decimal(20, 6)
-  packQty     Decimal?     @map("pack_qty") @db.Decimal(20, 4)
-  packPrice   Decimal?     @map("pack_price") @db.Decimal(20, 6)
-  invoice     PurchaseInvoice @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "purchase_invoice_lines_invoice_fkey")
+  receivedValue Decimal?        @map("received_value") @db.Decimal(20, 6)
+  packUnit      String?         @map("pack_unit")
+  packFactor    Decimal?        @map("pack_factor") @db.Decimal(20, 6)
+  packQty       Decimal?        @map("pack_qty") @db.Decimal(20, 4)
+  packPrice     Decimal?        @map("pack_price") @db.Decimal(20, 6)
+  invoice       PurchaseInvoice @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "purchase_invoice_lines_invoice_fkey")
 
   @@unique([invoiceId, lineNo])
   @@index([tenantId, invoiceId])
@@ -1850,7 +1856,7 @@ model PurchaseOrder {
   date         DateTime            @db.Date
   expectedDate DateTime?           @map("expected_date") @db.Date
   memo         String?
-  projectId    String? @map("project_id") @db.Uuid
+  projectId    String?             @map("project_id") @db.Uuid
   status       PurchaseOrderStatus @default(draft)
   netTotal     Decimal             @map("net_total") @db.Decimal(20, 6)
   taxTotal     Decimal             @map("tax_total") @db.Decimal(20, 6)
@@ -2023,30 +2029,31 @@ model GoodsReceiptLine {
 }
 
 model SupplierPayment {
-  id             String                   @id @default(uuid(7)) @db.Uuid
-  tenantId       String                   @map("tenant_id") @db.Uuid
-  branchId       String                   @map("branch_id") @db.Uuid
-  supplierId     String                   @map("supplier_id") @db.Uuid
-  accountId      String                   @map("account_id") @db.Uuid
+  id             String                      @id @default(uuid(7)) @db.Uuid
+  tenantId       String                      @map("tenant_id") @db.Uuid
+  branchId       String                      @map("branch_id") @db.Uuid
+  supplierId     String                      @map("supplier_id") @db.Uuid
+  accountId      String                      @map("account_id") @db.Uuid
   number         String
-  date           DateTime                 @db.Date
+  date           DateTime                    @db.Date
   /// Cash that left, in the base currency.
-  amount         Decimal                  @db.Decimal(20, 6)
+  amount         Decimal                     @db.Decimal(20, 6)
   /// A payment of foreign invoices only: what was paid, in their currency.
-  currency       String?                  @db.Char(3)
-  fxAmount       Decimal?                 @map("fx_amount") @db.Decimal(20, 6)
+  currency       String?                     @db.Char(3)
+  fxAmount       Decimal?                    @map("fx_amount") @db.Decimal(20, 6)
   reference      String?
   memo           String?
-  requestId      String                   @map("request_id") @db.Uuid
-  journalEntryId String                   @map("journal_entry_id") @db.Uuid
-  createdBy      String                   @map("created_by") @db.Uuid
-  createdAt      DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  requestId      String                      @map("request_id") @db.Uuid
+  journalEntryId String                      @map("journal_entry_id") @db.Uuid
+  createdBy      String                      @map("created_by") @db.Uuid
+  createdAt      DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
   allocations    SupplierPaymentAllocation[]
   reversal       SupplierPaymentReversal?
 
-  withheld Decimal @default(0) @db.Decimal(20, 6)
-  withholdingBase Decimal? @map("withholding_base") @db.Decimal(20, 6)
-  withholdingRateId String? @map("withholding_rate_id") @db.Uuid
+  withheld          Decimal  @default(0) @db.Decimal(20, 6)
+  withholdingBase   Decimal? @map("withholding_base") @db.Decimal(20, 6)
+  withholdingRateId String?  @map("withholding_rate_id") @db.Uuid
+
   @@unique([tenantId, id])
   @@unique([tenantId, number])
   @@unique([tenantId, requestId])
@@ -2074,13 +2081,13 @@ model SupplierPaymentRequest {
 }
 
 model SupplierPaymentAllocation {
-  id        String       @id @default(uuid(7)) @db.Uuid
-  tenantId  String       @map("tenant_id") @db.Uuid
-  paymentId String       @map("payment_id") @db.Uuid
-  invoiceId String       @map("invoice_id") @db.Uuid
+  id        String          @id @default(uuid(7)) @db.Uuid
+  tenantId  String          @map("tenant_id") @db.Uuid
+  paymentId String          @map("payment_id") @db.Uuid
+  invoiceId String          @map("invoice_id") @db.Uuid
   /// Base value of the debt settled.
-  amount    Decimal      @db.Decimal(20, 6)
-  fxAmount  Decimal?     @map("fx_amount") @db.Decimal(20, 6)
+  amount    Decimal         @db.Decimal(20, 6)
+  fxAmount  Decimal?        @map("fx_amount") @db.Decimal(20, 6)
   payment   SupplierPayment @relation(fields: [tenantId, paymentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "supplier_payment_allocations_payment_fkey")
 
   @@unique([paymentId, invoiceId])
@@ -2089,14 +2096,14 @@ model SupplierPaymentAllocation {
 }
 
 model SupplierPaymentReversal {
-  id             String       @id @default(uuid(7)) @db.Uuid
-  tenantId       String       @map("tenant_id") @db.Uuid
-  paymentId      String       @map("payment_id") @db.Uuid
-  date           DateTime     @db.Date
+  id             String          @id @default(uuid(7)) @db.Uuid
+  tenantId       String          @map("tenant_id") @db.Uuid
+  paymentId      String          @map("payment_id") @db.Uuid
+  date           DateTime        @db.Date
   reason         String
-  journalEntryId String       @map("journal_entry_id") @db.Uuid
-  createdBy      String       @map("created_by") @db.Uuid
-  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  journalEntryId String          @map("journal_entry_id") @db.Uuid
+  createdBy      String          @map("created_by") @db.Uuid
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   payment        SupplierPayment @relation(fields: [tenantId, paymentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "supplier_payment_reversals_payment_fkey")
 
   @@unique([tenantId, paymentId])
@@ -2104,33 +2111,33 @@ model SupplierPaymentReversal {
 }
 
 model PurchaseReturn {
-  id             String                @id @default(uuid(7)) @db.Uuid
-  tenantId       String                @map("tenant_id") @db.Uuid
-  invoiceId      String                @map("invoice_id") @db.Uuid
-  branchId       String                @map("branch_id") @db.Uuid
-  warehouseId    String                @map("warehouse_id") @db.Uuid
-  supplierId     String                @map("supplier_id") @db.Uuid
+  id             String               @id @default(uuid(7)) @db.Uuid
+  tenantId       String               @map("tenant_id") @db.Uuid
+  invoiceId      String               @map("invoice_id") @db.Uuid
+  branchId       String               @map("branch_id") @db.Uuid
+  warehouseId    String               @map("warehouse_id") @db.Uuid
+  supplierId     String               @map("supplier_id") @db.Uuid
   number         String?
-  date           DateTime              @db.Date
+  date           DateTime             @db.Date
   reason         String
-  status         PurchaseDocStatus        @default(draft)
-  netTotal       Decimal               @map("net_total") @db.Decimal(20, 6)
-  taxTotal       Decimal               @map("tax_total") @db.Decimal(20, 6)
-  total          Decimal               @db.Decimal(20, 6)
+  status         PurchaseDocStatus    @default(draft)
+  netTotal       Decimal              @map("net_total") @db.Decimal(20, 6)
+  taxTotal       Decimal              @map("tax_total") @db.Decimal(20, 6)
+  total          Decimal              @db.Decimal(20, 6)
   /// Set on a return of a foreign invoice, at the invoice's rate.
-  currency       String?               @db.Char(3)
-  fxRate         Decimal?              @map("fx_rate") @db.Decimal(20, 10)
-  fxNetTotal     Decimal?              @map("fx_net_total") @db.Decimal(20, 6)
-  fxTaxTotal     Decimal?              @map("fx_tax_total") @db.Decimal(20, 6)
-  fxTotal        Decimal?              @map("fx_total") @db.Decimal(20, 6)
+  currency       String?              @db.Char(3)
+  fxRate         Decimal?             @map("fx_rate") @db.Decimal(20, 10)
+  fxNetTotal     Decimal?             @map("fx_net_total") @db.Decimal(20, 6)
+  fxTaxTotal     Decimal?             @map("fx_tax_total") @db.Decimal(20, 6)
+  fxTotal        Decimal?             @map("fx_total") @db.Decimal(20, 6)
   /// Base value taken off the debt when it is not `total`.
-  settledBase    Decimal?              @map("settled_base") @db.Decimal(20, 6)
-  journalEntryId String?               @map("journal_entry_id") @db.Uuid
-  createdBy      String                @map("created_by") @db.Uuid
-  postedBy       String?               @map("posted_by") @db.Uuid
-  postedAt       DateTime?             @map("posted_at") @db.Timestamptz(6)
-  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  settledBase    Decimal?             @map("settled_base") @db.Decimal(20, 6)
+  journalEntryId String?              @map("journal_entry_id") @db.Uuid
+  createdBy      String               @map("created_by") @db.Uuid
+  postedBy       String?              @map("posted_by") @db.Uuid
+  postedAt       DateTime?            @map("posted_at") @db.Timestamptz(6)
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
   lines          PurchaseReturnLine[]
 
   @@unique([tenantId, id])
@@ -2140,17 +2147,17 @@ model PurchaseReturn {
 }
 
 model PurchaseReturnLine {
-  id            String          @id @default(uuid(7)) @db.Uuid
-  tenantId      String          @map("tenant_id") @db.Uuid
-  returnId  String          @map("return_id") @db.Uuid
-  lineNo        Int             @map("line_no")
-  invoiceLineNo Int             @map("invoice_line_no")
-  qty           Decimal         @db.Decimal(20, 4)
-  net           Decimal         @db.Decimal(20, 6)
-  tax           Decimal         @db.Decimal(20, 6)
-  fxNet         Decimal?        @map("fx_net") @db.Decimal(20, 6)
-  fxTax         Decimal?        @map("fx_tax") @db.Decimal(20, 6)
-  purchaseReturn    PurchaseReturn @relation(fields: [tenantId, returnId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "purchase_return_lines_return_fkey")
+  id             String         @id @default(uuid(7)) @db.Uuid
+  tenantId       String         @map("tenant_id") @db.Uuid
+  returnId       String         @map("return_id") @db.Uuid
+  lineNo         Int            @map("line_no")
+  invoiceLineNo  Int            @map("invoice_line_no")
+  qty            Decimal        @db.Decimal(20, 4)
+  net            Decimal        @db.Decimal(20, 6)
+  tax            Decimal        @db.Decimal(20, 6)
+  fxNet          Decimal?       @map("fx_net") @db.Decimal(20, 6)
+  fxTax          Decimal?       @map("fx_tax") @db.Decimal(20, 6)
+  purchaseReturn PurchaseReturn @relation(fields: [tenantId, returnId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "purchase_return_lines_return_fkey")
 
   @@unique([returnId, lineNo])
   @@index([tenantId, returnId])
@@ -2175,28 +2182,27 @@ model AssetCategory {
 }
 
 model Asset {
-  id                String   @id @default(uuid(7)) @db.Uuid
-  tenantId          String   @map("tenant_id") @db.Uuid
-  categoryId        String   @map("category_id") @db.Uuid
-  branchId          String   @map("branch_id") @db.Uuid
+  id                String           @id @default(uuid(7)) @db.Uuid
+  tenantId          String           @map("tenant_id") @db.Uuid
+  categoryId        String           @map("category_id") @db.Uuid
+  branchId          String           @map("branch_id") @db.Uuid
   code              String
   name              String
-  acquisitionDate   DateTime @map("acquisition_date") @db.Date
-  depreciationStart DateTime @map("depreciation_start") @db.Date
+  acquisitionDate   DateTime         @map("acquisition_date") @db.Date
+  depreciationStart DateTime         @map("depreciation_start") @db.Date
   method            String
-  usefulLifeMonths  Int      @map("useful_life_months")
-  cost              Decimal  @db.Decimal(20, 6)
-  salvageValue      Decimal  @map("salvage_value") @db.Decimal(20, 6)
-  accumulated       Decimal  @db.Decimal(20, 6)
-  monthsDepreciated Int      @map("months_depreciated")
-  status            String   @default("active")
-  journalEntryId    String?  @map("journal_entry_id") @db.Uuid
-  reversalEntryId   String?  @map("reversal_entry_id") @db.Uuid
-  reversalReason    String?  @map("reversal_reason")
-  createdBy         String   @map("created_by") @db.Uuid
-  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  maintEquipment MaintEquipment[]
-  
+  usefulLifeMonths  Int              @map("useful_life_months")
+  cost              Decimal          @db.Decimal(20, 6)
+  salvageValue      Decimal          @map("salvage_value") @db.Decimal(20, 6)
+  accumulated       Decimal          @db.Decimal(20, 6)
+  monthsDepreciated Int              @map("months_depreciated")
+  status            String           @default("active")
+  journalEntryId    String?          @map("journal_entry_id") @db.Uuid
+  reversalEntryId   String?          @map("reversal_entry_id") @db.Uuid
+  reversalReason    String?          @map("reversal_reason")
+  createdBy         String           @map("created_by") @db.Uuid
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  maintEquipment    MaintEquipment[]
 
   @@unique([tenantId, id])
   // The code is unique among assets whose purchase was not reversed: a partial index in SQL.
@@ -2204,15 +2210,15 @@ model Asset {
 }
 
 model DepreciationRun {
-  id             String   @id @default(uuid(7)) @db.Uuid
-  tenantId       String   @map("tenant_id") @db.Uuid
-  branchId       String   @map("branch_id") @db.Uuid
-  month          DateTime @db.Date
-  total          Decimal  @db.Decimal(20, 6)
-  journalEntryId String   @map("journal_entry_id") @db.Uuid
-  createdBy      String   @map("created_by") @db.Uuid
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  scheduled      Boolean  @default(false)
+  id              String    @id @default(uuid(7)) @db.Uuid
+  tenantId        String    @map("tenant_id") @db.Uuid
+  branchId        String    @map("branch_id") @db.Uuid
+  month           DateTime  @db.Date
+  total           Decimal   @db.Decimal(20, 6)
+  journalEntryId  String    @map("journal_entry_id") @db.Uuid
+  createdBy       String    @map("created_by") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  scheduled       Boolean   @default(false)
   reversalEntryId String?   @map("reversal_entry_id") @db.Uuid
   reversalReason  String?   @map("reversal_reason")
   reversedBy      String?   @map("reversed_by") @db.Uuid
@@ -2248,23 +2254,23 @@ model DepreciationSchedule {
 }
 
 model AssetDisposal {
-  id                String   @id @default(uuid(7)) @db.Uuid
-  tenantId          String   @map("tenant_id") @db.Uuid
-  assetId           String   @map("asset_id") @db.Uuid
-  date              DateTime @db.Date
-  proceeds          Decimal  @db.Decimal(20, 6)
-  vatAmount         Decimal  @map("vat_amount") @db.Decimal(20, 6)
-  proceedsAccountId String?  @map("proceeds_account_id") @db.Uuid
-  gainLossAccountId String   @map("gain_loss_account_id") @db.Uuid
+  id                String    @id @default(uuid(7)) @db.Uuid
+  tenantId          String    @map("tenant_id") @db.Uuid
+  assetId           String    @map("asset_id") @db.Uuid
+  date              DateTime  @db.Date
+  proceeds          Decimal   @db.Decimal(20, 6)
+  vatAmount         Decimal   @map("vat_amount") @db.Decimal(20, 6)
+  proceedsAccountId String?   @map("proceeds_account_id") @db.Uuid
+  gainLossAccountId String    @map("gain_loss_account_id") @db.Uuid
   reason            String
   status            String
-  journalEntryId    String?  @map("journal_entry_id") @db.Uuid
-  createdBy         String   @map("created_by") @db.Uuid
-  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  reversalEntryId String?   @map("reversal_entry_id") @db.Uuid
-  reversalReason  String?   @map("reversal_reason")
-  reversedBy      String?   @map("reversed_by") @db.Uuid
-  reversedAt      DateTime? @map("reversed_at") @db.Timestamptz(6)
+  journalEntryId    String?   @map("journal_entry_id") @db.Uuid
+  createdBy         String    @map("created_by") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  reversalEntryId   String?   @map("reversal_entry_id") @db.Uuid
+  reversalReason    String?   @map("reversal_reason")
+  reversedBy        String?   @map("reversed_by") @db.Uuid
+  reversedAt        DateTime? @map("reversed_at") @db.Timestamptz(6)
 
   @@unique([tenantId, id])
   @@map("asset_disposals")
@@ -2290,22 +2296,22 @@ model PosDevice {
 }
 
 model PosShift {
-  id           String    @id @default(uuid(7)) @db.Uuid
-  tenantId     String    @map("tenant_id") @db.Uuid
-  deviceId     String    @map("device_id") @db.Uuid
-  openedBy     String    @map("opened_by") @db.Uuid
-  openedAt     DateTime  @default(now()) @map("opened_at") @db.Timestamptz(6)
-  openingCash  Decimal   @map("opening_cash") @db.Decimal(20, 6)
-  closedAt     DateTime? @map("closed_at") @db.Timestamptz(6)
-  closedBy     String?   @map("closed_by") @db.Uuid
-  countedCash  Decimal?  @map("counted_cash") @db.Decimal(20, 6)
-  expectedCash Decimal?  @map("expected_cash") @db.Decimal(20, 6)
+  id                String    @id @default(uuid(7)) @db.Uuid
+  tenantId          String    @map("tenant_id") @db.Uuid
+  deviceId          String    @map("device_id") @db.Uuid
+  openedBy          String    @map("opened_by") @db.Uuid
+  openedAt          DateTime  @default(now()) @map("opened_at") @db.Timestamptz(6)
+  openingCash       Decimal   @map("opening_cash") @db.Decimal(20, 6)
+  closedAt          DateTime? @map("closed_at") @db.Timestamptz(6)
+  closedBy          String?   @map("closed_by") @db.Uuid
+  countedCash       Decimal?  @map("counted_cash") @db.Decimal(20, 6)
+  expectedCash      Decimal?  @map("expected_cash") @db.Decimal(20, 6)
   /// The entry for counted less expected cash, or the error code that stopped it.
-  differenceEntryId String? @map("difference_entry_id") @db.Uuid
-  differenceError   String? @map("difference_error")
+  differenceEntryId String?   @map("difference_entry_id") @db.Uuid
+  differenceError   String?   @map("difference_error")
 
-  moves             PosCashMove[]
-  previousCounted Decimal? @map("previous_counted") @db.Decimal(20, 6)
+  moves           PosCashMove[]
+  previousCounted Decimal?      @map("previous_counted") @db.Decimal(20, 6)
 
   @@unique([tenantId, id])
   @@map("pos_shifts")
@@ -2346,8 +2352,8 @@ model PosPaymentMethod {
 }
 
 model PosSettings {
-  tenantId                String @id @map("tenant_id") @db.Uuid
-  cashDifferenceAccountId String? @map("cash_difference_account_id") @db.Uuid
+  tenantId                String   @id @map("tenant_id") @db.Uuid
+  cashDifferenceAccountId String?  @map("cash_difference_account_id") @db.Uuid
   returnLimit             Decimal? @map("return_limit") @db.Decimal(20, 6)
 
   @@map("pos_settings")
@@ -2366,35 +2372,35 @@ model PosNumberBlock {
 }
 
 model PosSale {
-  id             String   @id @default(uuid(7)) @db.Uuid
-  tenantId       String   @map("tenant_id") @db.Uuid
-  deviceId       String   @map("device_id") @db.Uuid
-  shiftId        String?  @map("shift_id") @db.Uuid
-  clientTxnId    String   @map("client_txn_id") @db.Uuid
+  id             String    @id @default(uuid(7)) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  deviceId       String    @map("device_id") @db.Uuid
+  shiftId        String?   @map("shift_id") @db.Uuid
+  clientTxnId    String    @map("client_txn_id") @db.Uuid
   seq            Int
-  soldAt         DateTime @map("sold_at") @db.Timestamptz(6)
-  total          Decimal  @db.Decimal(20, 6)
+  soldAt         DateTime  @map("sold_at") @db.Timestamptz(6)
+  total          Decimal   @db.Decimal(20, 6)
   /// The part of the total that did not pass through the drawer (card, transfer).
-  nonCash        Decimal  @default(0) @map("non_cash") @db.Decimal(20, 6)
+  nonCash        Decimal   @default(0) @map("non_cash") @db.Decimal(20, 6)
   payload        String
   hash           String
   signature      String
   status         String
-  errorCode      String?  @map("error_code")
-  invoiceId      String?  @map("invoice_id") @db.Uuid
+  errorCode      String?   @map("error_code")
+  invoiceId      String?   @map("invoice_id") @db.Uuid
   /// 'sale' or 'return'. A return's total is the cash handed back, as a positive amount.
-  kind           String   @default("sale")
+  kind           String    @default("sale")
   /// Return only: the sale it takes back, its credit note and the entry that paid the cash out.
-  originalSaleId String?  @map("original_sale_id") @db.Uuid
-  creditNoteId   String?  @map("credit_note_id") @db.Uuid
-  refundEntryId  String?  @map("refund_entry_id") @db.Uuid
+  originalSaleId String?   @map("original_sale_id") @db.Uuid
+  creditNoteId   String?   @map("credit_note_id") @db.Uuid
+  refundEntryId  String?   @map("refund_entry_id") @db.Uuid
   late           Boolean
   /// Received after its shift closed: not in that close's expected cash until it posts.
-  afterClose     Boolean  @default(false) @map("after_close")
+  afterClose     Boolean   @default(false) @map("after_close")
   /// PRICE_DIFFERS, DISCOUNT_HIGH: accepted, but someone should look.
-  flags          String[] @default([])
-  syncedBy       String   @map("synced_by") @db.Uuid
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  flags          String[]  @default([])
+  syncedBy       String    @map("synced_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   approvedBy     String?   @map("approved_by") @db.Uuid
   approvedAt     DateTime? @map("approved_at") @db.Timestamptz(6)
 
@@ -3153,6 +3159,7 @@ model RestaurantOrder {
   lines        RestaurantOrderLine[]
 
   mergedIntoId String? @map("merged_into_id") @db.Uuid
+
   @@unique([tenantId, id])
   @@unique([tenantId, branchId, day, number])
   @@index([tenantId, branchId, status])
@@ -3232,6 +3239,7 @@ model Project {
 
   billingRate      Decimal? @map("billing_rate") @db.Decimal(20, 6)
   retentionPercent Decimal? @map("retention_percent") @db.Decimal(5, 2)
+
   @@unique([tenantId, id])
   @@unique([tenantId, code])
   @@unique([tenantId, costCenterId])
@@ -3252,6 +3260,7 @@ model ProjectMilestone {
   project   Project   @relation(fields: [tenantId, projectId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "project_milestones_project_fkey")
 
   invoiceId String? @map("invoice_id") @db.Uuid
+
   @@unique([tenantId, id])
   @@index([tenantId, projectId])
   @@map("project_milestones")
@@ -3296,6 +3305,7 @@ model ProjectTime {
   task      ProjectTask? @relation(fields: [tenantId, taskId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "project_time_task_fkey")
 
   invoiceId String? @map("invoice_id") @db.Uuid
+
   @@index([tenantId, projectId])
   @@index([tenantId, userId, date])
   @@map("project_time")
@@ -3310,39 +3320,40 @@ enum MfgOrderStatus {
 }
 
 model MfgRecipe {
-  id String @id @default(uuid(7)) @db.Uuid
-  tenantId String @map("tenant_id") @db.Uuid
-  itemId String @map("item_id") @db.Uuid
-  outputQty Decimal @map("output_qty") @db.Decimal(20, 4)
-  labourCost Decimal @map("labour_cost") @db.Decimal(20, 6) @default(0)
-  overheadCost Decimal @map("overhead_cost") @db.Decimal(20, 6) @default(0)
-  notes String?
-  isActive Boolean @default(true) @map("is_active")
-  createdBy String @map("created_by") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
-  item Item @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_recipes_item_fkey")
-  lines MfgRecipeLine[]
+  id           String          @id @default(uuid(7)) @db.Uuid
+  tenantId     String          @map("tenant_id") @db.Uuid
+  itemId       String          @map("item_id") @db.Uuid
+  outputQty    Decimal         @map("output_qty") @db.Decimal(20, 4)
+  labourCost   Decimal         @default(0) @map("labour_cost") @db.Decimal(20, 6)
+  overheadCost Decimal         @default(0) @map("overhead_cost") @db.Decimal(20, 6)
+  notes        String?
+  isActive     Boolean         @default(true) @map("is_active")
+  createdBy    String          @map("created_by") @db.Uuid
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  item         Item            @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_recipes_item_fkey")
+  lines        MfgRecipeLine[]
 
-  steps MfgRecipeStep[]
+  steps      MfgRecipeStep[]
   byproducts MfgRecipeByproduct[]
+
   @@unique([tenantId, id])
   @@unique([tenantId, itemId])
   @@map("mfg_recipes")
 }
 
 model MfgRecipeLine {
-  id String @id @default(uuid(7)) @db.Uuid
-  tenantId String @map("tenant_id") @db.Uuid
-  recipeId String @map("recipe_id") @db.Uuid
-  lineNo Int @map("line_no")
-  itemId String @map("item_id") @db.Uuid
-  qty Decimal @db.Decimal(20, 6)
-  unit String?
-  factor Decimal @default(1) @db.Decimal(20, 6)
-  wastePct Decimal @map("waste_pct") @db.Decimal(5, 2) @default(0)
-  recipe MfgRecipe @relation(fields: [tenantId, recipeId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_recipe_lines_recipe_fkey")
-  item Item @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_recipe_lines_item_fkey")
+  id       String    @id @default(uuid(7)) @db.Uuid
+  tenantId String    @map("tenant_id") @db.Uuid
+  recipeId String    @map("recipe_id") @db.Uuid
+  lineNo   Int       @map("line_no")
+  itemId   String    @map("item_id") @db.Uuid
+  qty      Decimal   @db.Decimal(20, 6)
+  unit     String?
+  factor   Decimal   @default(1) @db.Decimal(20, 6)
+  wastePct Decimal   @default(0) @map("waste_pct") @db.Decimal(5, 2)
+  recipe   MfgRecipe @relation(fields: [tenantId, recipeId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_recipe_lines_recipe_fkey")
+  item     Item      @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_recipe_lines_item_fkey")
 
   @@unique([tenantId, recipeId, itemId])
   @@index([tenantId, itemId])
@@ -3350,44 +3361,45 @@ model MfgRecipeLine {
 }
 
 model MfgOrder {
-  id String @id @default(uuid(7)) @db.Uuid
-  tenantId String @map("tenant_id") @db.Uuid
-  number String
-  branchId String @map("branch_id") @db.Uuid
-  itemId String @map("item_id") @db.Uuid
-  recipeId String? @map("recipe_id") @db.Uuid
-  status MfgOrderStatus @default(planned)
-  plannedQty Decimal @map("planned_qty") @db.Decimal(20, 4)
-  warehouseId String @map("warehouse_id") @db.Uuid
-  outputWarehouseId String @map("output_warehouse_id") @db.Uuid
-  plannedDate DateTime @map("planned_date") @db.Date
-  notes String?
-  labourCost Decimal @map("labour_cost") @db.Decimal(20, 6) @default(0)
-  overheadCost Decimal @map("overhead_cost") @db.Decimal(20, 6) @default(0)
-  wipAmount Decimal @map("wip_amount") @db.Decimal(20, 6) @default(0)
-  producedQty Decimal? @map("produced_qty") @db.Decimal(20, 4)
-  scrapQty Decimal @map("scrap_qty") @db.Decimal(20, 4) @default(0)
-  startedOn DateTime? @map("started_on") @db.Date
-  finishedOn DateTime? @map("finished_on") @db.Date
-  materialCost Decimal? @map("material_cost") @db.Decimal(20, 6)
-  productCost Decimal? @map("product_cost") @db.Decimal(20, 6)
-  reversedOn DateTime? @map("reversed_on") @db.Date
-  closeReason String? @map("close_reason")
-  createdBy String @map("created_by") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
-  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_orders_branch_fkey")
-  item Item @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_orders_item_fkey")
-  warehouse Warehouse @relation("mfgMaterials", fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_orders_warehouse_fkey")
-  outputWarehouse Warehouse @relation("mfgOutput", fields: [tenantId, outputWarehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_orders_output_warehouse_fkey")
-  materials MfgOrderMaterial[]
-  consumption MfgOrderConsumption[]
-  outputs MfgOrderOutput[]
+  id                String                @id @default(uuid(7)) @db.Uuid
+  tenantId          String                @map("tenant_id") @db.Uuid
+  number            String
+  branchId          String                @map("branch_id") @db.Uuid
+  itemId            String                @map("item_id") @db.Uuid
+  recipeId          String?               @map("recipe_id") @db.Uuid
+  status            MfgOrderStatus        @default(planned)
+  plannedQty        Decimal               @map("planned_qty") @db.Decimal(20, 4)
+  warehouseId       String                @map("warehouse_id") @db.Uuid
+  outputWarehouseId String                @map("output_warehouse_id") @db.Uuid
+  plannedDate       DateTime              @map("planned_date") @db.Date
+  notes             String?
+  labourCost        Decimal               @default(0) @map("labour_cost") @db.Decimal(20, 6)
+  overheadCost      Decimal               @default(0) @map("overhead_cost") @db.Decimal(20, 6)
+  wipAmount         Decimal               @default(0) @map("wip_amount") @db.Decimal(20, 6)
+  producedQty       Decimal?              @map("produced_qty") @db.Decimal(20, 4)
+  scrapQty          Decimal               @default(0) @map("scrap_qty") @db.Decimal(20, 4)
+  startedOn         DateTime?             @map("started_on") @db.Date
+  finishedOn        DateTime?             @map("finished_on") @db.Date
+  materialCost      Decimal?              @map("material_cost") @db.Decimal(20, 6)
+  productCost       Decimal?              @map("product_cost") @db.Decimal(20, 6)
+  reversedOn        DateTime?             @map("reversed_on") @db.Date
+  closeReason       String?               @map("close_reason")
+  createdBy         String                @map("created_by") @db.Uuid
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  branch            Branch                @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_orders_branch_fkey")
+  item              Item                  @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_orders_item_fkey")
+  warehouse         Warehouse             @relation("mfgMaterials", fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_orders_warehouse_fkey")
+  outputWarehouse   Warehouse             @relation("mfgOutput", fields: [tenantId, outputWarehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_orders_output_warehouse_fkey")
+  materials         MfgOrderMaterial[]
+  consumption       MfgOrderConsumption[]
+  outputs           MfgOrderOutput[]
 
-  salesOrderId String? @map("sales_order_id") @db.Uuid
-  completions MfgOrderCompletion[]
-  steps MfgOrderStep[]
-  byproducts MfgOrderByproduct[]
+  salesOrderId String?              @map("sales_order_id") @db.Uuid
+  completions  MfgOrderCompletion[]
+  steps        MfgOrderStep[]
+  byproducts   MfgOrderByproduct[]
+
   @@unique([tenantId, id])
   @@unique([tenantId, number])
   @@index([tenantId, status])
@@ -3396,54 +3408,55 @@ model MfgOrder {
 }
 
 model MfgOrderMaterial {
-  tenantId String @map("tenant_id") @db.Uuid
-  orderId String @map("order_id") @db.Uuid
-  itemId String @map("item_id") @db.Uuid
-  plannedQty Decimal @map("planned_qty") @db.Decimal(20, 4)
-  order MfgOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_order_materials_order_fkey")
-  item Item @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_order_materials_item_fkey")
+  tenantId   String   @map("tenant_id") @db.Uuid
+  orderId    String   @map("order_id") @db.Uuid
+  itemId     String   @map("item_id") @db.Uuid
+  plannedQty Decimal  @map("planned_qty") @db.Decimal(20, 4)
+  order      MfgOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_order_materials_order_fkey")
+  item       Item     @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_order_materials_item_fkey")
 
   @@id([tenantId, orderId, itemId])
   @@map("mfg_order_materials")
 }
 
 model MfgOrderConsumption {
-  tenantId String @map("tenant_id") @db.Uuid
-  orderId String @map("order_id") @db.Uuid
-  itemId String @map("item_id") @db.Uuid
-  lotCode String @default("") @map("lot_code")
-  qty Decimal @db.Decimal(20, 4)
-  cost Decimal @db.Decimal(20, 6)
-  order MfgOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_order_consumption_order_fkey")
-  item Item @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_order_consumption_item_fkey")
+  tenantId String   @map("tenant_id") @db.Uuid
+  orderId  String   @map("order_id") @db.Uuid
+  itemId   String   @map("item_id") @db.Uuid
+  lotCode  String   @default("") @map("lot_code")
+  qty      Decimal  @db.Decimal(20, 4)
+  cost     Decimal  @db.Decimal(20, 6)
+  order    MfgOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_order_consumption_order_fkey")
+  item     Item     @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_order_consumption_item_fkey")
 
   @@id([tenantId, orderId, itemId, lotCode])
   @@map("mfg_order_consumption")
 }
 
 model MfgOrderOutput {
-  tenantId String @map("tenant_id") @db.Uuid
-  orderId String @map("order_id") @db.Uuid
-  lineNo Int @map("line_no")
-  qty Decimal @db.Decimal(20, 4)
-  cost Decimal @db.Decimal(20, 6)
-  lotCode String? @map("lot_code")
+  tenantId   String    @map("tenant_id") @db.Uuid
+  orderId    String    @map("order_id") @db.Uuid
+  lineNo     Int       @map("line_no")
+  qty        Decimal   @db.Decimal(20, 4)
+  cost       Decimal   @db.Decimal(20, 6)
+  lotCode    String?   @map("lot_code")
   expiryDate DateTime? @map("expiry_date") @db.Date
-  order MfgOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_order_outputs_order_fkey")
+  order      MfgOrder  @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_order_outputs_order_fkey")
 
   completionNo Int @default(1) @map("completion_no")
+
   @@id([tenantId, orderId, lineNo])
   @@map("mfg_order_outputs")
 }
 
 model MfgSettings {
-  tenantId String @id @map("tenant_id") @db.Uuid
-  wipAccountId String? @map("wip_account_id") @db.Uuid
-  absorbedAccountId String? @map("absorbed_account_id") @db.Uuid
-  varianceAccountId String? @map("variance_account_id") @db.Uuid
-  wip Account? @relation("mfgWip", fields: [tenantId, wipAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_settings_wip_fkey")
-  absorbed Account? @relation("mfgAbsorbed", fields: [tenantId, absorbedAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_settings_absorbed_fkey")
-  variance Account? @relation("mfgVariance", fields: [tenantId, varianceAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_settings_variance_fkey")
+  tenantId          String   @id @map("tenant_id") @db.Uuid
+  wipAccountId      String?  @map("wip_account_id") @db.Uuid
+  absorbedAccountId String?  @map("absorbed_account_id") @db.Uuid
+  varianceAccountId String?  @map("variance_account_id") @db.Uuid
+  wip               Account? @relation("mfgWip", fields: [tenantId, wipAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_settings_wip_fkey")
+  absorbed          Account? @relation("mfgAbsorbed", fields: [tenantId, absorbedAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_settings_absorbed_fkey")
+  variance          Account? @relation("mfgVariance", fields: [tenantId, varianceAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_settings_variance_fkey")
 
   @@map("mfg_settings")
 }
@@ -3468,31 +3481,32 @@ enum MaintOrderStatus {
 }
 
 model MaintEquipment {
-  id String @id @default(uuid(7)) @db.Uuid
-  tenantId String @map("tenant_id") @db.Uuid
-  code String
-  name String
-  category String?
-  branchId String @map("branch_id") @db.Uuid
-  location String?
-  manufacturer String?
-  model String?
-  serialNo String? @map("serial_no")
-  purchasedOn DateTime? @map("purchased_on") @db.Date
-  warrantyUntil DateTime? @map("warranty_until") @db.Date
-  assetId String? @map("asset_id") @db.Uuid
-  responsibleId String? @map("responsible_id") @db.Uuid
-  notes String?
-  isActive Boolean @map("is_active") @default(true)
-  createdBy String @map("created_by") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
-  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_equipment_branch_fkey")
-  asset Asset? @relation(fields: [tenantId, assetId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_equipment_asset_fkey")
-  plans MaintPlan[]
-  orders MaintOrder[]
+  id            String       @id @default(uuid(7)) @db.Uuid
+  tenantId      String       @map("tenant_id") @db.Uuid
+  code          String
+  name          String
+  category      String?
+  branchId      String       @map("branch_id") @db.Uuid
+  location      String?
+  manufacturer  String?
+  model         String?
+  serialNo      String?      @map("serial_no")
+  purchasedOn   DateTime?    @map("purchased_on") @db.Date
+  warrantyUntil DateTime?    @map("warranty_until") @db.Date
+  assetId       String?      @map("asset_id") @db.Uuid
+  responsibleId String?      @map("responsible_id") @db.Uuid
+  notes         String?
+  isActive      Boolean      @default(true) @map("is_active")
+  createdBy     String       @map("created_by") @db.Uuid
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  branch        Branch       @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_equipment_branch_fkey")
+  asset         Asset?       @relation(fields: [tenantId, assetId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_equipment_asset_fkey")
+  plans         MaintPlan[]
+  orders        MaintOrder[]
 
   customerId String? @map("customer_id") @db.Uuid
+
   @@unique([tenantId, id])
   @@unique([tenantId, code])
   @@map("maint_equipment")
@@ -3500,25 +3514,25 @@ model MaintEquipment {
 
 /// RLS enabled but not forced: maintenance_sweep() runs as the owner.
 model MaintPlan {
-  id String @id @default(uuid(7)) @db.Uuid
-  tenantId String @map("tenant_id") @db.Uuid
-  equipmentId String @map("equipment_id") @db.Uuid
-  title String
-  instructions String?
-  every Int
-  unit MaintUnit
-  startsOn DateTime @map("starts_on") @db.Date
-  nextDue DateTime @map("next_due") @db.Date
-  leadDays Int @map("lead_days") @default(0)
-  fromCompletion Boolean @map("from_completion") @default(true)
-  assigneeId String? @map("assignee_id") @db.Uuid
-  isActive Boolean @map("is_active") @default(true)
-  lastDoneOn DateTime? @map("last_done_on") @db.Date
-  createdBy String @map("created_by") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
-  equipment MaintEquipment @relation(fields: [tenantId, equipmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_plans_equipment_fkey")
-  orders MaintOrder[]
+  id             String         @id @default(uuid(7)) @db.Uuid
+  tenantId       String         @map("tenant_id") @db.Uuid
+  equipmentId    String         @map("equipment_id") @db.Uuid
+  title          String
+  instructions   String?
+  every          Int
+  unit           MaintUnit
+  startsOn       DateTime       @map("starts_on") @db.Date
+  nextDue        DateTime       @map("next_due") @db.Date
+  leadDays       Int            @default(0) @map("lead_days")
+  fromCompletion Boolean        @default(true) @map("from_completion")
+  assigneeId     String?        @map("assignee_id") @db.Uuid
+  isActive       Boolean        @default(true) @map("is_active")
+  lastDoneOn     DateTime?      @map("last_done_on") @db.Date
+  createdBy      String         @map("created_by") @db.Uuid
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  equipment      MaintEquipment @relation(fields: [tenantId, equipmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_plans_equipment_fkey")
+  orders         MaintOrder[]
 
   @@unique([tenantId, id])
   @@index([tenantId, equipmentId])
@@ -3526,39 +3540,40 @@ model MaintPlan {
 }
 
 model MaintOrder {
-  id String @id @default(uuid(7)) @db.Uuid
-  tenantId String @map("tenant_id") @db.Uuid
-  number String
-  kind MaintOrderKind
-  status MaintOrderStatus @default(open)
-  equipmentId String @map("equipment_id") @db.Uuid
-  branchId String @map("branch_id") @db.Uuid
-  planId String? @map("plan_id") @db.Uuid
-  planDue DateTime? @map("plan_due") @db.Date
-  title String
-  description String?
-  urgent Boolean @default(false)
-  reportedBy String @map("reported_by") @db.Uuid
-  assigneeId String? @map("assignee_id") @db.Uuid
-  dueDate DateTime? @map("due_date") @db.Date
-  downFrom DateTime? @map("down_from") @db.Timestamptz(6)
-  downTo DateTime? @map("down_to") @db.Timestamptz(6)
-  startedOn DateTime? @map("started_on") @db.Date
-  finishedOn DateTime? @map("finished_on") @db.Date
-  workDone String? @map("work_done")
-  vendor String?
-  labourCost Decimal @map("labour_cost") @db.Decimal(20, 6) @default(0)
-  externalCost Decimal @map("external_cost") @db.Decimal(20, 6) @default(0)
-  closeReason String? @map("close_reason")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
-  equipment MaintEquipment @relation(fields: [tenantId, equipmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_orders_equipment_fkey")
-  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_orders_branch_fkey")
-  plan MaintPlan? @relation(fields: [tenantId, planId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_orders_plan_fkey")
-  issues MaintPartIssue[]
+  id           String           @id @default(uuid(7)) @db.Uuid
+  tenantId     String           @map("tenant_id") @db.Uuid
+  number       String
+  kind         MaintOrderKind
+  status       MaintOrderStatus @default(open)
+  equipmentId  String           @map("equipment_id") @db.Uuid
+  branchId     String           @map("branch_id") @db.Uuid
+  planId       String?          @map("plan_id") @db.Uuid
+  planDue      DateTime?        @map("plan_due") @db.Date
+  title        String
+  description  String?
+  urgent       Boolean          @default(false)
+  reportedBy   String           @map("reported_by") @db.Uuid
+  assigneeId   String?          @map("assignee_id") @db.Uuid
+  dueDate      DateTime?        @map("due_date") @db.Date
+  downFrom     DateTime?        @map("down_from") @db.Timestamptz(6)
+  downTo       DateTime?        @map("down_to") @db.Timestamptz(6)
+  startedOn    DateTime?        @map("started_on") @db.Date
+  finishedOn   DateTime?        @map("finished_on") @db.Date
+  workDone     String?          @map("work_done")
+  vendor       String?
+  labourCost   Decimal          @default(0) @map("labour_cost") @db.Decimal(20, 6)
+  externalCost Decimal          @default(0) @map("external_cost") @db.Decimal(20, 6)
+  closeReason  String?          @map("close_reason")
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  equipment    MaintEquipment   @relation(fields: [tenantId, equipmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_orders_equipment_fkey")
+  branch       Branch           @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_orders_branch_fkey")
+  plan         MaintPlan?       @relation(fields: [tenantId, planId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_orders_plan_fkey")
+  issues       MaintPartIssue[]
 
   customerId String? @map("customer_id") @db.Uuid
-  invoiceId String? @map("invoice_id") @db.Uuid
+  invoiceId  String? @map("invoice_id") @db.Uuid
+
   @@unique([tenantId, id])
   @@unique([tenantId, number])
   @@index([tenantId, status])
@@ -3567,47 +3582,49 @@ model MaintOrder {
 }
 
 model MaintPartIssue {
-  id String @id @default(uuid(7)) @db.Uuid
-  tenantId String @map("tenant_id") @db.Uuid
-  orderId String @map("order_id") @db.Uuid
-  warehouseId String @map("warehouse_id") @db.Uuid
-  date DateTime @db.Date
-  cost Decimal @db.Decimal(20, 6)
-  returnedOn DateTime? @map("returned_on") @db.Date
-  returnReason String? @map("return_reason")
-  createdBy String @map("created_by") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  order MaintOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_part_issues_order_fkey")
-  warehouse Warehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_part_issues_warehouse_fkey")
-  lines MaintPartLine[]
+  id           String          @id @default(uuid(7)) @db.Uuid
+  tenantId     String          @map("tenant_id") @db.Uuid
+  orderId      String          @map("order_id") @db.Uuid
+  warehouseId  String          @map("warehouse_id") @db.Uuid
+  date         DateTime        @db.Date
+  cost         Decimal         @db.Decimal(20, 6)
+  returnedOn   DateTime?       @map("returned_on") @db.Date
+  returnReason String?         @map("return_reason")
+  createdBy    String          @map("created_by") @db.Uuid
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  order        MaintOrder      @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_part_issues_order_fkey")
+  warehouse    Warehouse       @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_part_issues_warehouse_fkey")
+  lines        MaintPartLine[]
 
   returnedCost Decimal @default(0) @map("returned_cost") @db.Decimal(20, 6)
+
   @@unique([tenantId, id])
   @@index([tenantId, orderId])
   @@map("maint_part_issues")
 }
 
 model MaintPartLine {
-  tenantId String @map("tenant_id") @db.Uuid
-  issueId String @map("issue_id") @db.Uuid
-  lineNo Int @map("line_no")
-  itemId String @map("item_id") @db.Uuid
-  qty Decimal @db.Decimal(20, 4)
-  cost Decimal @db.Decimal(20, 6)
-  lotCode String? @map("lot_code")
-  issue MaintPartIssue @relation(fields: [tenantId, issueId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "maint_part_lines_issue_fkey")
-  item Item @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_part_lines_item_fkey")
+  tenantId String         @map("tenant_id") @db.Uuid
+  issueId  String         @map("issue_id") @db.Uuid
+  lineNo   Int            @map("line_no")
+  itemId   String         @map("item_id") @db.Uuid
+  qty      Decimal        @db.Decimal(20, 4)
+  cost     Decimal        @db.Decimal(20, 6)
+  lotCode  String?        @map("lot_code")
+  issue    MaintPartIssue @relation(fields: [tenantId, issueId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "maint_part_lines_issue_fkey")
+  item     Item           @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_part_lines_item_fkey")
 
-  returnedQty Decimal @default(0) @map("returned_qty") @db.Decimal(20, 4)
+  returnedQty  Decimal @default(0) @map("returned_qty") @db.Decimal(20, 4)
   returnedCost Decimal @default(0) @map("returned_cost") @db.Decimal(20, 6)
+
   @@id([tenantId, issueId, lineNo])
   @@map("maint_part_lines")
 }
 
 model MaintSettings {
-  tenantId String @id @map("tenant_id") @db.Uuid
-  partsAccountId String? @map("parts_account_id") @db.Uuid
-  partsAccount Account? @relation(fields: [tenantId, partsAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_settings_parts_fkey")
+  tenantId       String   @id @map("tenant_id") @db.Uuid
+  partsAccountId String?  @map("parts_account_id") @db.Uuid
+  partsAccount   Account? @relation(fields: [tenantId, partsAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_settings_parts_fkey")
 
   @@map("maint_settings")
 }
@@ -3636,23 +3653,23 @@ enum MktRecipientStatus {
 }
 
 model MktCampaign {
-  id          String     @id @default(uuid(7)) @db.Uuid
-  tenantId    String     @map("tenant_id") @db.Uuid
-  name        String
-  channel     MktChannel
-  status      MktStatus  @default(draft)
-  subject     String?
-  body        String
-  replyTo     String?    @map("reply_to")
-  audience    Json
-  scheduledAt DateTime?  @map("scheduled_at") @db.Timestamptz(6)
-  startedAt   DateTime?  @map("started_at") @db.Timestamptz(6)
+  id           String     @id @default(uuid(7)) @db.Uuid
+  tenantId     String     @map("tenant_id") @db.Uuid
+  name         String
+  channel      MktChannel
+  status       MktStatus  @default(draft)
+  subject      String?
+  body         String
+  replyTo      String?    @map("reply_to")
+  audience     Json
+  scheduledAt  DateTime?  @map("scheduled_at") @db.Timestamptz(6)
+  startedAt    DateTime?  @map("started_at") @db.Timestamptz(6)
   finishedAt   DateTime?  @map("finished_at") @db.Timestamptz(6)
   pausedReason String?    @map("paused_reason")
   stalls       Int        @default(0)
-  createdBy   String     @map("created_by") @db.Uuid
-  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy    String     @map("created_by") @db.Uuid
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   recipients MktRecipient[]
 
@@ -3793,22 +3810,23 @@ model ShopSettings {
   note           String?
   deliveryItemId String?  @map("delivery_item_id") @db.Uuid
 
-  priceListId    String?  @map("price_list_id") @db.Uuid
+  priceListId String? @map("price_list_id") @db.Uuid
+
   @@map("shop_settings")
 }
 
 model ShopDeliveryMethod {
-  id       String           @id @default(uuid(7)) @db.Uuid
-  tenantId String           @map("tenant_id") @db.Uuid
-  name     String
-  kind     ShopDeliveryKind
-  fee      Decimal          @default(0) @db.Decimal(20, 6)
+  id             String           @id @default(uuid(7)) @db.Uuid
+  tenantId       String           @map("tenant_id") @db.Uuid
+  name           String
+  kind           ShopDeliveryKind
+  fee            Decimal          @default(0) @db.Decimal(20, 6)
   /// The fee as typed already holds the tax. False on every fee typed before this existed.
-  feeIncludesTax Boolean @default(false) @map("fee_includes_tax")
-  freeOver Decimal?         @map("free_over") @db.Decimal(20, 6)
-  note     String?
-  isActive Boolean          @default(true) @map("is_active")
-  position Int
+  feeIncludesTax Boolean          @default(false) @map("fee_includes_tax")
+  freeOver       Decimal?         @map("free_over") @db.Decimal(20, 6)
+  note           String?
+  isActive       Boolean          @default(true) @map("is_active")
+  position       Int
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
@@ -3845,10 +3863,11 @@ model ShopProduct {
   category ShopCategory?      @relation(fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "shop_products_category_fkey")
   images   ShopProductImage[]
 
-  parentId     String? @map("parent_id") @db.Uuid
-  variantLabel String? @map("variant_label")
-  parent   ShopProduct?  @relation("shopVariants", fields: [tenantId, parentId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction, map: "shop_products_parent_fkey")
-  variants ShopProduct[] @relation("shopVariants")
+  parentId     String?       @map("parent_id") @db.Uuid
+  variantLabel String?       @map("variant_label")
+  parent       ShopProduct?  @relation("shopVariants", fields: [tenantId, parentId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction, map: "shop_products_parent_fkey")
+  variants     ShopProduct[] @relation("shopVariants")
+
   @@unique([tenantId, id])
   @@unique([tenantId, itemId])
   @@index([tenantId, categoryId])
@@ -3895,9 +3914,10 @@ model ShopOrder {
   cancelledAt   DateTime?         @map("cancelled_at") @db.Timestamptz(6)
   lines         ShopOrderLine[]
 
-  couponId      String? @map("coupon_id") @db.Uuid
-  couponCode    String? @map("coupon_code")
-  discount      Decimal @default(0) @db.Decimal(20, 6)
+  couponId   String? @map("coupon_id") @db.Uuid
+  couponCode String? @map("coupon_code")
+  discount   Decimal @default(0) @db.Decimal(20, 6)
+
   @@unique([tenantId, id])
   @@unique([tenantId, number])
   @@unique([tenantId, keyHash])
@@ -3922,10 +3942,11 @@ model ShopOrderLine {
   tax        Decimal   @db.Decimal(20, 6)
   order      ShopOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "shop_order_lines_order_fkey")
 
-  discount   Decimal   @default(0) @db.Decimal(20, 6)
+  discount       Decimal  @default(0) @db.Decimal(20, 6)
   /// Set only on a line priced with the tax inside: price and discount as the buyer saw them.
   grossUnitPrice Decimal? @map("gross_unit_price") @db.Decimal(20, 6)
   grossDiscount  Decimal? @map("gross_discount") @db.Decimal(20, 6)
+
   @@unique([orderId, lineNo])
   @@index([tenantId, itemId])
   @@map("shop_order_lines")
@@ -3991,26 +4012,26 @@ model BankMatch {
 }
 
 model ChequeSettings {
-  tenantId String @id @map("tenant_id") @db.Uuid
+  tenantId            String  @id @map("tenant_id") @db.Uuid
   collectionAccountId String? @map("collection_account_id") @db.Uuid
-  payableAccountId String? @map("payable_account_id") @db.Uuid
+  payableAccountId    String? @map("payable_account_id") @db.Uuid
 
   @@map("cheque_settings")
 }
 
 model Cheque {
-  id String @id @default(uuid(7)) @db.Uuid
-  tenantId String @map("tenant_id") @db.Uuid
-  receiptId String? @map("receipt_id") @db.Uuid
-  paymentId String? @map("payment_id") @db.Uuid
-  number String
-  bankName String @map("bank_name")
-  dueDate DateTime @map("due_date") @db.Date
-  clearedDate DateTime? @map("cleared_date") @db.Date
-  clearAccountId String? @map("clear_account_id") @db.Uuid
-  clearEntryId String? @map("clear_entry_id") @db.Uuid
-  clearedBy String? @map("cleared_by") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id             String    @id @default(uuid(7)) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  receiptId      String?   @map("receipt_id") @db.Uuid
+  paymentId      String?   @map("payment_id") @db.Uuid
+  number         String
+  bankName       String    @map("bank_name")
+  dueDate        DateTime  @map("due_date") @db.Date
+  clearedDate    DateTime? @map("cleared_date") @db.Date
+  clearAccountId String?   @map("clear_account_id") @db.Uuid
+  clearEntryId   String?   @map("clear_entry_id") @db.Uuid
+  clearedBy      String?   @map("cleared_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@unique([tenantId, receiptId])
   @@unique([tenantId, paymentId])
@@ -4019,23 +4040,23 @@ model Cheque {
 }
 
 model PartyRefund {
-  id String @id @default(uuid(7)) @db.Uuid
-  tenantId String @map("tenant_id") @db.Uuid
-  branchId String @map("branch_id") @db.Uuid
-  customerId String? @map("customer_id") @db.Uuid
-  supplierId String? @map("supplier_id") @db.Uuid
-  accountId String @map("account_id") @db.Uuid
-  number String
-  date DateTime @db.Date
-  amount Decimal @db.Decimal(20, 6)
-  memo String?
-  requestId String @map("request_id") @db.Uuid
-  journalEntryId String @map("journal_entry_id") @db.Uuid
-  reversalDate DateTime? @map("reversal_date") @db.Date
-  reversalReason String? @map("reversal_reason")
-  reversalEntryId String? @map("reversal_entry_id") @db.Uuid
-  createdBy String @map("created_by") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id              String    @id @default(uuid(7)) @db.Uuid
+  tenantId        String    @map("tenant_id") @db.Uuid
+  branchId        String    @map("branch_id") @db.Uuid
+  customerId      String?   @map("customer_id") @db.Uuid
+  supplierId      String?   @map("supplier_id") @db.Uuid
+  accountId       String    @map("account_id") @db.Uuid
+  number          String
+  date            DateTime  @db.Date
+  amount          Decimal   @db.Decimal(20, 6)
+  memo            String?
+  requestId       String    @map("request_id") @db.Uuid
+  journalEntryId  String    @map("journal_entry_id") @db.Uuid
+  reversalDate    DateTime? @map("reversal_date") @db.Date
+  reversalReason  String?   @map("reversal_reason")
+  reversalEntryId String?   @map("reversal_entry_id") @db.Uuid
+  createdBy       String    @map("created_by") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@unique([tenantId, id])
   @@unique([tenantId, number])
@@ -4044,12 +4065,12 @@ model PartyRefund {
 }
 
 model PartyRefundSource {
-  id String @id @default(uuid(7)) @db.Uuid
-  tenantId String @map("tenant_id") @db.Uuid
-  refundId String @map("refund_id") @db.Uuid
+  id        String  @id @default(uuid(7)) @db.Uuid
+  tenantId  String  @map("tenant_id") @db.Uuid
+  refundId  String  @map("refund_id") @db.Uuid
   receiptId String? @map("receipt_id") @db.Uuid
   paymentId String? @map("payment_id") @db.Uuid
-  amount Decimal @db.Decimal(20, 6)
+  amount    Decimal @db.Decimal(20, 6)
 
   @@index([tenantId, receiptId])
   @@index([tenantId, paymentId])
@@ -4057,10 +4078,10 @@ model PartyRefundSource {
 }
 
 model ItemCategory {
-  id String @id @default(uuid(7)) @db.Uuid
-  tenantId String @map("tenant_id") @db.Uuid
-  nameAr String @map("name_ar")
-  nameEn String? @map("name_en")
+  id       String  @id @default(uuid(7)) @db.Uuid
+  tenantId String  @map("tenant_id") @db.Uuid
+  nameAr   String  @map("name_ar")
+  nameEn   String? @map("name_en")
   isActive Boolean @default(true) @map("is_active")
 
   @@unique([tenantId, id])
@@ -4069,9 +4090,9 @@ model ItemCategory {
 }
 
 model Salesperson {
-  id String @id @default(uuid(7)) @db.Uuid
-  tenantId String @map("tenant_id") @db.Uuid
-  name String
+  id       String  @id @default(uuid(7)) @db.Uuid
+  tenantId String  @map("tenant_id") @db.Uuid
+  name     String
   isActive Boolean @default(true) @map("is_active")
 
   @@unique([tenantId, id])
@@ -4147,181 +4168,196 @@ model AttachmentBlob {
 }
 
 model ProjectBillingRate {
-  tenantId String @map("tenant_id") @db.Uuid
-  projectId String @map("project_id") @db.Uuid
-  userId String @map("user_id") @db.Uuid
-  rate Decimal @db.Decimal(20, 6)
+  tenantId  String  @map("tenant_id") @db.Uuid
+  projectId String  @map("project_id") @db.Uuid
+  userId    String  @map("user_id") @db.Uuid
+  rate      Decimal @db.Decimal(20, 6)
+
   @@id([tenantId, projectId, userId])
   @@map("project_billing_rates")
 }
 
 model ProjectContractLine {
-  id String @id @default(uuid(7)) @db.Uuid
-  tenantId String @map("tenant_id") @db.Uuid
-  projectId String @map("project_id") @db.Uuid
-  lineNo Int @map("line_no")
+  id          String  @id @default(uuid(7)) @db.Uuid
+  tenantId    String  @map("tenant_id") @db.Uuid
+  projectId   String  @map("project_id") @db.Uuid
+  lineNo      Int     @map("line_no")
   description String
-  qty Decimal @db.Decimal(20, 4)
-  unitPrice Decimal @map("unit_price") @db.Decimal(20, 6)
+  qty         Decimal @db.Decimal(20, 4)
+  unitPrice   Decimal @map("unit_price") @db.Decimal(20, 6)
+
   @@map("project_contract_lines")
 }
 
 model ProjectClaim {
-  id String @id @default(uuid(7)) @db.Uuid
-  tenantId String @map("tenant_id") @db.Uuid
-  projectId String @map("project_id") @db.Uuid
-  number Int
-  date DateTime @db.Date
-  invoiceId String? @map("invoice_id") @db.Uuid
-  retention Decimal @db.Decimal(20, 6)
-  advance Decimal @db.Decimal(20, 6)
-  retentionReceiptId String? @map("retention_receipt_id") @db.Uuid
-  createdBy String @map("created_by") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  lines ProjectClaimLine[]
+  id                 String             @id @default(uuid(7)) @db.Uuid
+  tenantId           String             @map("tenant_id") @db.Uuid
+  projectId          String             @map("project_id") @db.Uuid
+  number             Int
+  date               DateTime           @db.Date
+  invoiceId          String?            @map("invoice_id") @db.Uuid
+  retention          Decimal            @db.Decimal(20, 6)
+  advance            Decimal            @db.Decimal(20, 6)
+  retentionReceiptId String?            @map("retention_receipt_id") @db.Uuid
+  createdBy          String             @map("created_by") @db.Uuid
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  lines              ProjectClaimLine[]
+
   @@unique([tenantId, id])
   @@unique([tenantId, projectId, number])
   @@map("project_claims")
 }
 
 model ProjectClaimLine {
-  tenantId String @map("tenant_id") @db.Uuid
-  claimId String @map("claim_id") @db.Uuid
-  contractLineId String @map("contract_line_id") @db.Uuid
-  qty Decimal @db.Decimal(20, 4)
+  tenantId       String       @map("tenant_id") @db.Uuid
+  claimId        String       @map("claim_id") @db.Uuid
+  contractLineId String       @map("contract_line_id") @db.Uuid
+  qty            Decimal      @db.Decimal(20, 4)
   /// What this claim billed on the line, before tax.
-  value Decimal @db.Decimal(20, 6)
-  claim ProjectClaim @relation(fields: [tenantId, claimId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction)
+  value          Decimal      @db.Decimal(20, 6)
+  claim          ProjectClaim @relation(fields: [tenantId, claimId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction)
+
   @@id([tenantId, claimId, contractLineId])
   @@map("project_claim_lines")
 }
 
 model ProjectRetentionRelease {
-  id String @id @default(uuid(7)) @db.Uuid
-  tenantId String @map("tenant_id") @db.Uuid
-  projectId String @map("project_id") @db.Uuid
-  invoiceId String? @map("invoice_id") @db.Uuid
-  amount Decimal @db.Decimal(20, 6)
-  createdBy String @map("created_by") @db.Uuid
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  projectId String   @map("project_id") @db.Uuid
+  invoiceId String?  @map("invoice_id") @db.Uuid
+  amount    Decimal  @db.Decimal(20, 6)
+  createdBy String   @map("created_by") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
   @@map("project_retention_releases")
 }
 
 model RetentionSettings {
-  tenantId String @id @map("tenant_id") @db.Uuid
+  tenantId  String  @id @map("tenant_id") @db.Uuid
   accountId String? @map("account_id") @db.Uuid
+
   @@map("retention_settings")
 }
 
 model RestaurantSettings {
-  tenantId String @id @map("tenant_id") @db.Uuid
+  tenantId      String  @id @map("tenant_id") @db.Uuid
   serviceItemId String? @map("service_item_id") @db.Uuid
+
   @@map("restaurant_settings")
 }
 
 model RestaurantReservation {
-  id String @id @default(uuid(7)) @db.Uuid
-  tenantId String @map("tenant_id") @db.Uuid
-  branchId String @map("branch_id") @db.Uuid
-  tableId String? @map("table_id") @db.Uuid
-  at DateTime @db.Timestamptz(6)
-  guests Int
-  name String
-  phone String?
-  notes String?
-  status String @default("booked")
-  createdBy String @map("created_by") @db.Uuid
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  branchId  String   @map("branch_id") @db.Uuid
+  tableId   String?  @map("table_id") @db.Uuid
+  at        DateTime @db.Timestamptz(6)
+  guests    Int
+  name      String
+  phone     String?
+  notes     String?
+  status    String   @default("booked")
+  createdBy String   @map("created_by") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
   @@map("restaurant_reservations")
 }
 
 model MfgOrderCompletion {
-  tenantId String @map("tenant_id") @db.Uuid
-  orderId String @map("order_id") @db.Uuid
-  no Int
-  date DateTime @db.Date
-  qty Decimal @db.Decimal(20, 4)
-  materialCost Decimal @map("material_cost") @db.Decimal(20, 6)
-  labourCost Decimal @map("labour_cost") @db.Decimal(20, 6)
-  overheadCost Decimal @map("overhead_cost") @db.Decimal(20, 6)
-  productCost Decimal @map("product_cost") @db.Decimal(20, 6)
-  reversedOn DateTime? @map("reversed_on") @db.Date
-  order MfgOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_order_completions_tenant_id_order_id_fkey")
+  tenantId     String    @map("tenant_id") @db.Uuid
+  orderId      String    @map("order_id") @db.Uuid
+  no           Int
+  date         DateTime  @db.Date
+  qty          Decimal   @db.Decimal(20, 4)
+  materialCost Decimal   @map("material_cost") @db.Decimal(20, 6)
+  labourCost   Decimal   @map("labour_cost") @db.Decimal(20, 6)
+  overheadCost Decimal   @map("overhead_cost") @db.Decimal(20, 6)
+  productCost  Decimal   @map("product_cost") @db.Decimal(20, 6)
+  reversedOn   DateTime? @map("reversed_on") @db.Date
+  order        MfgOrder  @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_order_completions_tenant_id_order_id_fkey")
+
   @@id([tenantId, orderId, no])
   @@map("mfg_order_completions")
 }
 
 model MfgWorkCentre {
-  id String @id @default(uuid(7)) @db.Uuid
-  tenantId String @map("tenant_id") @db.Uuid
-  name String
+  id         String  @id @default(uuid(7)) @db.Uuid
+  tenantId   String  @map("tenant_id") @db.Uuid
+  name       String
   hourlyCost Decimal @map("hourly_cost") @db.Decimal(20, 6)
-  isActive Boolean @default(true) @map("is_active")
+  isActive   Boolean @default(true) @map("is_active")
+
   @@unique([tenantId, id])
   @@unique([tenantId, name])
   @@map("mfg_work_centres")
 }
 
 model MfgRecipeStep {
-  tenantId String @map("tenant_id") @db.Uuid
-  recipeId String @map("recipe_id") @db.Uuid
-  no Int
-  name String
-  workCentreId String @map("work_centre_id") @db.Uuid
-  minutes Decimal @db.Decimal(12, 2)
-  recipe MfgRecipe @relation(fields: [tenantId, recipeId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_recipe_steps_tenant_id_recipe_id_fkey")
+  tenantId     String    @map("tenant_id") @db.Uuid
+  recipeId     String    @map("recipe_id") @db.Uuid
+  no           Int
+  name         String
+  workCentreId String    @map("work_centre_id") @db.Uuid
+  minutes      Decimal   @db.Decimal(12, 2)
+  recipe       MfgRecipe @relation(fields: [tenantId, recipeId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_recipe_steps_tenant_id_recipe_id_fkey")
+
   @@id([tenantId, recipeId, no])
   @@map("mfg_recipe_steps")
 }
 
 model MfgOrderStep {
-  tenantId String @map("tenant_id") @db.Uuid
-  orderId String @map("order_id") @db.Uuid
-  no Int
-  name String
-  workCentreId String @map("work_centre_id") @db.Uuid
-  hourlyCost Decimal @map("hourly_cost") @db.Decimal(20, 6)
-  plannedMinutes Decimal @map("planned_minutes") @db.Decimal(12, 2)
-  actualMinutes Decimal? @map("actual_minutes") @db.Decimal(12, 2)
-  order MfgOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_order_steps_tenant_id_order_id_fkey")
+  tenantId       String   @map("tenant_id") @db.Uuid
+  orderId        String   @map("order_id") @db.Uuid
+  no             Int
+  name           String
+  workCentreId   String   @map("work_centre_id") @db.Uuid
+  hourlyCost     Decimal  @map("hourly_cost") @db.Decimal(20, 6)
+  plannedMinutes Decimal  @map("planned_minutes") @db.Decimal(12, 2)
+  actualMinutes  Decimal? @map("actual_minutes") @db.Decimal(12, 2)
+  order          MfgOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_order_steps_tenant_id_order_id_fkey")
+
   @@id([tenantId, orderId, no])
   @@map("mfg_order_steps")
 }
 
 model MfgRecipeByproduct {
-  tenantId String @map("tenant_id") @db.Uuid
-  recipeId String @map("recipe_id") @db.Uuid
-  itemId String @map("item_id") @db.Uuid
-  qty Decimal @db.Decimal(20, 4)
-  unitValue Decimal @map("unit_value") @db.Decimal(20, 6)
-  recipe MfgRecipe @relation(fields: [tenantId, recipeId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_recipe_byproducts_tenant_id_recipe_id_fkey")
+  tenantId  String    @map("tenant_id") @db.Uuid
+  recipeId  String    @map("recipe_id") @db.Uuid
+  itemId    String    @map("item_id") @db.Uuid
+  qty       Decimal   @db.Decimal(20, 4)
+  unitValue Decimal   @map("unit_value") @db.Decimal(20, 6)
+  recipe    MfgRecipe @relation(fields: [tenantId, recipeId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_recipe_byproducts_tenant_id_recipe_id_fkey")
+
   @@id([tenantId, recipeId, itemId])
   @@map("mfg_recipe_byproducts")
 }
 
 model MfgOrderByproduct {
-  tenantId String @map("tenant_id") @db.Uuid
-  orderId String @map("order_id") @db.Uuid
-  itemId String @map("item_id") @db.Uuid
-  plannedQty Decimal @map("planned_qty") @db.Decimal(20, 4)
-  unitValue Decimal @map("unit_value") @db.Decimal(20, 6)
-  madeQty Decimal? @map("made_qty") @db.Decimal(20, 4)
-  cost Decimal? @map("cost") @db.Decimal(20, 6)
-  order MfgOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_order_byproducts_tenant_id_order_id_fkey")
+  tenantId   String   @map("tenant_id") @db.Uuid
+  orderId    String   @map("order_id") @db.Uuid
+  itemId     String   @map("item_id") @db.Uuid
+  plannedQty Decimal  @map("planned_qty") @db.Decimal(20, 4)
+  unitValue  Decimal  @map("unit_value") @db.Decimal(20, 6)
+  madeQty    Decimal? @map("made_qty") @db.Decimal(20, 4)
+  cost       Decimal? @map("cost") @db.Decimal(20, 6)
+  order      MfgOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_order_byproducts_tenant_id_order_id_fkey")
+
   @@id([tenantId, orderId, itemId])
   @@map("mfg_order_byproducts")
 }
 
 model ShopCoupon {
-  id String @id @default(uuid(7)) @db.Uuid
-  tenantId String @map("tenant_id") @db.Uuid
-  code String
-  kind String
-  value Decimal @db.Decimal(20, 6)
-  maxUses Int? @map("max_uses")
-  used Int @default(0)
+  id        String    @id @default(uuid(7)) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  code      String
+  kind      String
+  value     Decimal   @db.Decimal(20, 6)
+  maxUses   Int?      @map("max_uses")
+  used      Int       @default(0)
   expiresOn DateTime? @map("expires_on") @db.Date
-  isActive Boolean @default(true) @map("is_active")
+  isActive  Boolean   @default(true) @map("is_active")
+
   @@unique([tenantId, id])
   @@unique([tenantId, code])
   @@map("shop_coupons")
@@ -4400,13 +4436,13 @@ enum BookingStatus {
 }
 
 model ClinicDepartment {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  tenantId  String   @map("tenant_id") @db.Uuid
+  id        String         @id @default(uuid(7)) @db.Uuid
+  tenantId  String         @map("tenant_id") @db.Uuid
   name      String
-  branchId  String   @map("branch_id") @db.Uuid
-  isActive  Boolean  @default(true) @map("is_active")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  branch    Branch   @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_departments_branch_fkey")
+  branchId  String         @map("branch_id") @db.Uuid
+  isActive  Boolean        @default(true) @map("is_active")
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  branch    Branch         @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_departments_branch_fkey")
   doctors   ClinicDoctor[]
 
   @@unique([tenantId, id])
@@ -4416,18 +4452,20 @@ model ClinicDepartment {
 
 /// Who can be booked. A doctor is one; salons and gyms will book their staff here too.
 model BookingProvider {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  tenantId    String   @map("tenant_id") @db.Uuid
+  id          String            @id @default(uuid(7)) @db.Uuid
+  tenantId    String            @map("tenant_id") @db.Uuid
   name        String
-  branchId    String   @map("branch_id") @db.Uuid
-  userId      String?  @map("user_id") @db.Uuid
-  slotMinutes Int      @default(20) @map("slot_minutes")
-  isActive    Boolean  @default(true) @map("is_active")
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
-  branch      Branch   @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "booking_providers_branch_fkey")
+  branchId    String            @map("branch_id") @db.Uuid
+  userId      String?           @map("user_id") @db.Uuid
+  slotMinutes Int               @default(20) @map("slot_minutes")
+  isActive    Boolean           @default(true) @map("is_active")
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  branch      Branch            @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "booking_providers_branch_fkey")
   doctor      ClinicDoctor?
   bookings    Booking[]
+  admissions  ClinicAdmission[]
+  operations  ClinicOperation[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, userId])
@@ -4435,12 +4473,12 @@ model BookingProvider {
 }
 
 model ClinicDoctor {
-  tenantId     String  @map("tenant_id") @db.Uuid
-  providerId   String  @map("provider_id") @db.Uuid
-  departmentId String  @map("department_id") @db.Uuid
+  tenantId     String           @map("tenant_id") @db.Uuid
+  providerId   String           @map("provider_id") @db.Uuid
+  departmentId String           @map("department_id") @db.Uuid
   specialty    String?
   phone        String?
-  fee          Decimal @default(0) @db.Decimal(20, 6)
+  fee          Decimal          @default(0) @db.Decimal(20, 6)
   provider     BookingProvider  @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "clinic_doctors_provider_fkey")
   department   ClinicDepartment @relation(fields: [tenantId, departmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_doctors_department_fkey")
 
@@ -4449,33 +4487,34 @@ model ClinicDoctor {
 }
 
 model ClinicPatient {
-  id               String        @id @default(uuid(7)) @db.Uuid
-  tenantId         String        @map("tenant_id") @db.Uuid
-  fileNo           String        @map("file_no")
+  id               String            @id @default(uuid(7)) @db.Uuid
+  tenantId         String            @map("tenant_id") @db.Uuid
+  fileNo           String            @map("file_no")
   name             String
   phone            String?
-  nationalId       String?       @map("national_id")
-  birthDate        DateTime?     @map("birth_date") @db.Date
+  nationalId       String?           @map("national_id")
+  birthDate        DateTime?         @map("birth_date") @db.Date
   gender           ClinicGender?
   address          String?
-  emergencyContact String?       @map("emergency_contact")
-  bloodGroup       String?       @map("blood_group")
+  emergencyContact String?           @map("emergency_contact")
+  bloodGroup       String?           @map("blood_group")
   allergies        String?
   chronic          String?
-  medicalNotes     String?       @map("medical_notes")
-  insurerId        String?       @map("insurer_id") @db.Uuid
-  memberNo         String?       @map("member_no")
-  copayPercent     Int?          @map("copay_percent")
-  policyExpiry     DateTime?     @map("policy_expiry") @db.Date
-  insurer          ClinicInsurer? @relation(fields: [tenantId, insurerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_patients_insurer_fkey")
-  isActive         Boolean       @default(true) @map("is_active")
-  createdBy        String        @map("created_by") @db.Uuid
-  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  medicalNotes     String?           @map("medical_notes")
+  insurerId        String?           @map("insurer_id") @db.Uuid
+  memberNo         String?           @map("member_no")
+  copayPercent     Int?              @map("copay_percent")
+  policyExpiry     DateTime?         @map("policy_expiry") @db.Date
+  insurer          ClinicInsurer?    @relation(fields: [tenantId, insurerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_patients_insurer_fkey")
+  isActive         Boolean           @default(true) @map("is_active")
+  createdBy        String            @map("created_by") @db.Uuid
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
   bookings         Booking[]
   visits           ClinicVisit[]
   claims           ClinicClaim[]
   orders           ClinicOrder[]
+  admissions       ClinicAdmission[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, fileNo])
@@ -4485,23 +4524,23 @@ model ClinicPatient {
 }
 
 model Booking {
-  id          String        @id @default(uuid(7)) @db.Uuid
-  tenantId    String        @map("tenant_id") @db.Uuid
-  providerId  String        @map("provider_id") @db.Uuid
-  branchId    String        @map("branch_id") @db.Uuid
-  patientId   String?       @map("patient_id") @db.Uuid
-  date        DateTime      @db.Date
-  startMinute Int?          @map("start_minute")
+  id          String          @id @default(uuid(7)) @db.Uuid
+  tenantId    String          @map("tenant_id") @db.Uuid
+  providerId  String          @map("provider_id") @db.Uuid
+  branchId    String          @map("branch_id") @db.Uuid
+  patientId   String?         @map("patient_id") @db.Uuid
+  date        DateTime        @db.Date
+  startMinute Int?            @map("start_minute")
   duration    Int
-  queueNo     Int           @map("queue_no")
-  status      BookingStatus @default(booked)
-  followUp    Boolean       @default(false) @map("follow_up")
+  queueNo     Int             @map("queue_no")
+  status      BookingStatus   @default(booked)
+  followUp    Boolean         @default(false) @map("follow_up")
   reason      String?
-  arrivedAt   DateTime?     @map("arrived_at") @db.Timestamptz(6)
-  invoiceId   String?       @map("invoice_id") @db.Uuid
-  createdBy   String        @map("created_by") @db.Uuid
-  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  arrivedAt   DateTime?       @map("arrived_at") @db.Timestamptz(6)
+  invoiceId   String?         @map("invoice_id") @db.Uuid
+  createdBy   String          @map("created_by") @db.Uuid
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
   provider    BookingProvider @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "bookings_provider_fkey")
   branch      Branch          @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "bookings_branch_fkey")
   patient     ClinicPatient?  @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "bookings_patient_fkey")
@@ -4517,26 +4556,26 @@ model Booking {
 }
 
 model ClinicVisit {
-  id           String        @id @default(uuid(7)) @db.Uuid
-  tenantId     String        @map("tenant_id") @db.Uuid
-  bookingId    String        @map("booking_id") @db.Uuid
-  patientId    String        @map("patient_id") @db.Uuid
-  bpSystolic   Int?          @map("bp_systolic")
-  bpDiastolic  Int?          @map("bp_diastolic")
+  id           String                   @id @default(uuid(7)) @db.Uuid
+  tenantId     String                   @map("tenant_id") @db.Uuid
+  bookingId    String                   @map("booking_id") @db.Uuid
+  patientId    String                   @map("patient_id") @db.Uuid
+  bpSystolic   Int?                     @map("bp_systolic")
+  bpDiastolic  Int?                     @map("bp_diastolic")
   pulse        Int?
-  temperature  Decimal?      @db.Decimal(4, 1)
-  weight       Decimal?      @db.Decimal(5, 1)
-  height       Decimal?      @db.Decimal(5, 1)
+  temperature  Decimal?                 @db.Decimal(4, 1)
+  weight       Decimal?                 @db.Decimal(5, 1)
+  height       Decimal?                 @db.Decimal(5, 1)
   oxygen       Int?
   complaint    String?
   diagnosis    String?
   notes        String?
-  followUpDate DateTime?     @map("follow_up_date") @db.Date
-  createdBy    String        @map("created_by") @db.Uuid
-  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
-  booking      Booking       @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_visits_booking_fkey")
-  patient      ClinicPatient @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_visits_patient_fkey")
+  followUpDate DateTime?                @map("follow_up_date") @db.Date
+  createdBy    String                   @map("created_by") @db.Uuid
+  createdAt    DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+  booking      Booking                  @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_visits_booking_fkey")
+  patient      ClinicPatient            @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_visits_patient_fkey")
   lines        ClinicPrescriptionLine[]
 
   @@unique([tenantId, id])
@@ -4657,4 +4696,111 @@ model ClinicOrder {
   @@index([tenantId, patientId])
   @@index([tenantId, status, createdAt], map: "clinic_orders_tenant_id_status_idx")
   @@map("clinic_orders")
+}
+
+enum ClinicAdmissionStatus {
+  admitted
+  discharged
+  cancelled
+}
+
+enum ClinicOperationStatus {
+  scheduled
+  done
+  cancelled
+}
+
+model ClinicBed {
+  id         String            @id @default(uuid(7)) @db.Uuid
+  tenantId   String            @map("tenant_id") @db.Uuid
+  branchId   String            @map("branch_id") @db.Uuid
+  ward       String
+  name       String
+  dailyPrice Decimal           @default(0) @map("daily_price") @db.Decimal(20, 6)
+  isActive   Boolean           @default(true) @map("is_active")
+  admissions ClinicAdmission[]
+  branch     Branch            @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_beds_branch_fkey")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, branchId, ward, name], map: "clinic_beds_name_key")
+  @@map("clinic_beds")
+}
+
+model ClinicProcedure {
+  id         String            @id @default(uuid(7)) @db.Uuid
+  tenantId   String            @map("tenant_id") @db.Uuid
+  name       String
+  price      Decimal           @default(0) @db.Decimal(20, 6)
+  isActive   Boolean           @default(true) @map("is_active")
+  operations ClinicOperation[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@map("clinic_procedures")
+}
+
+model ClinicAdmission {
+  id            String                @id @default(uuid(7)) @db.Uuid
+  tenantId      String                @map("tenant_id") @db.Uuid
+  patientId     String                @map("patient_id") @db.Uuid
+  providerId    String                @map("provider_id") @db.Uuid
+  bedId         String                @map("bed_id") @db.Uuid
+  branchId      String                @map("branch_id") @db.Uuid
+  status        ClinicAdmissionStatus @default(admitted)
+  reason        String?
+  summary       String?
+  admittedDay   DateTime              @map("admitted_day") @db.Date
+  dischargedDay DateTime?             @map("discharged_day") @db.Date
+  dailyPrice    Decimal               @map("daily_price") @db.Decimal(20, 6)
+  segmentDay    DateTime              @map("segment_day") @db.Date
+  nightsBefore  Int                   @default(0) @map("nights_before")
+  billedBefore  Decimal               @default(0) @map("billed_before") @db.Decimal(20, 6)
+  total         Decimal?              @db.Decimal(20, 6)
+  invoiceId     String?               @map("invoice_id") @db.Uuid
+  createdBy     String                @map("created_by") @db.Uuid
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  notes         ClinicAdmissionNote[]
+  operations    ClinicOperation[]
+  patient       ClinicPatient         @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_patient_fkey")
+  provider      BookingProvider       @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_provider_fkey")
+  bed           ClinicBed             @relation(fields: [tenantId, bedId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_bed_fkey")
+  branch        Branch                @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_branch_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status])
+  @@map("clinic_admissions")
+}
+
+model ClinicAdmissionNote {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  tenantId    String          @map("tenant_id") @db.Uuid
+  admissionId String          @map("admission_id") @db.Uuid
+  text        String
+  createdBy   String          @map("created_by") @db.Uuid
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  admission   ClinicAdmission @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admission_notes_admission_fkey")
+
+  @@index([tenantId, admissionId], map: "clinic_admission_notes_admission_idx")
+  @@map("clinic_admission_notes")
+}
+
+model ClinicOperation {
+  id          String                @id @default(uuid(7)) @db.Uuid
+  tenantId    String                @map("tenant_id") @db.Uuid
+  admissionId String                @map("admission_id") @db.Uuid
+  procedureId String                @map("procedure_id") @db.Uuid
+  surgeonId   String                @map("surgeon_id") @db.Uuid
+  name        String
+  price       Decimal               @db.Decimal(20, 6)
+  date        DateTime              @db.Date
+  startMinute Int?                  @map("start_minute")
+  status      ClinicOperationStatus @default(scheduled)
+  report      String?
+  createdBy   String                @map("created_by") @db.Uuid
+  admission   ClinicAdmission       @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_operations_admission_fkey")
+  procedure   ClinicProcedure       @relation(fields: [tenantId, procedureId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_operations_procedure_fkey")
+  surgeon     BookingProvider       @relation(fields: [tenantId, surgeonId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_operations_surgeon_fkey")
+
+  @@index([tenantId, admissionId], map: "clinic_operations_admission_idx")
+  @@map("clinic_operations")
 }

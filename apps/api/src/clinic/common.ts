@@ -34,6 +34,15 @@ export function need(req: AuthzRequest, permission: string): void {
 /** Allergies, chronic conditions and medical notes. */
 export const seesRecords = (req: AuthzRequest): boolean => may(req, 'clinic.records.view');
 
+/** Today on the company's own calendar. */
+export async function companyDay(tx: TenantTx, tenantId: string): Promise<string> {
+  const { timezone } = await tx.tenant.findUniqueOrThrow({
+    where: { id: tenantId },
+    select: { timezone: true },
+  });
+  return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date());
+}
+
 /** Ids and file numbers only: patient details never go into the audit log. */
 export function audit(
   tx: TenantTx,

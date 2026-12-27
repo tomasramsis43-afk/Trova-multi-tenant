@@ -11,7 +11,7 @@ import type { BranchScope } from '../authz/branch-scope.js';
 import { liveInvoices } from '../projects/billed.js';
 import { ReceiptService, receivingAccounts } from '../sales/receipt.service.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
-import { audit, type Ctx } from './common.js';
+import { audit, companyDay, type Ctx } from './common.js';
 
 /** Exemptions that need the buyer's national id, which the walk-in customer does not have. */
 const NEEDS_BUYER_ID = ['VATEX-SA-HEA', 'VATEX-SA-EDU'];
@@ -30,10 +30,6 @@ const deskScope = (branchId: string): BranchScope => ({
   kind: 'branches',
   ids: new Set([branchId]),
 });
-
-/** Today on the company's own calendar. */
-const companyDay = (timeZone: string) =>
-  new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date());
 
 const CUSTOMER_CODE = 'CLINIC-CASH';
 const CUSTOMER = 'مرضى العيادة (نقدي)';
@@ -352,11 +348,11 @@ export class ClinicBillingService {
       throw new BadRequestException({ code: 'AMOUNT_INVALID' });
     }
     // The company's own day, never one the desk chooses.
-    const { timezone, baseCurrency } = await tx.tenant.findUniqueOrThrow({
+    const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
       where: { id: ctx.tenantId },
-      select: { timezone: true, baseCurrency: true },
+      select: { baseCurrency: true },
     });
-    const today = companyDay(timezone);
+    const today = await companyDay(tx, ctx.tenantId);
     const date = new Date(`${today}T00:00:00.000Z`);
     // Already billed: a receipt reversed, or the insurer's part posted without the patient's.
     const fixed = resend ?? owed ?? claim?.patientShare ?? null;
@@ -575,11 +571,7 @@ export class ClinicBillingService {
     if (compare(input.amount, due.total) !== 0) {
       throw new ConflictException({ code: 'TESTS_CHANGED' });
     }
-    const { timezone } = await tx.tenant.findUniqueOrThrow({
-      where: { id: ctx.tenantId },
-      select: { timezone: true },
-    });
-    const date = new Date(`${companyDay(timezone)}T00:00:00.000Z`);
+    const date = new Date(`${await companyDay(tx, ctx.tenantId)}T00:00:00.000Z`);
     let invoiceId = due.invoiceId;
     let customerId: string;
     if (invoiceId) {
@@ -619,6 +611,118 @@ export class ClinicBillingService {
       allocations: [{ invoiceId, amount }],
     });
     await audit(tx, ctx, 'fee.collect_tests', 'booking', bookingId, { invoiceId, amount });
+    return { invoiceId, receiptId: receipt.id, amount };
+  }
+
+  /** What each discharged stay still owes: the same invoice if its receipt was reversed. */
+  private async stayDebts(tx: TenantTx, ids: string[]) {
+    const rows = await tx.clinicAdmission.findMany({
+      where: { id: { in: ids }, status: 'discharged' },
+      select: { id: true, total: true, invoiceId: true },
+    });
+    const live = await liveInvoices(
+      tx,
+      rows.map((a) => a.invoiceId),
+    );
+    const open = live.size
+      ? await this.receipts.openInvoices(tx, { kind: 'company' }, null, [...live])
+      : [];
+    const owing = new Map(open.filter((i) => compare(i.open, '0') > 0).map((i) => [i.id, i.open]));
+    const debts = new Map<string, { total: string; invoiceId: string | null }>();
+    for (const a of rows) {
+      if (a.invoiceId && live.has(a.invoiceId)) {
+        const left = owing.get(a.invoiceId);
+        if (left) debts.set(a.id, { total: left, invoiceId: a.invoiceId });
+      } else if (a.total && !isZero(a.total.toFixed())) {
+        debts.set(a.id, { total: a.total.toFixed(), invoiceId: null });
+      }
+    }
+    return debts;
+  }
+
+  async staysDue(tx: TenantTx, ids: string[]) {
+    return new Set((await this.stayDebts(tx, ids)).keys());
+  }
+
+  private async stay(tx: TenantTx, id: string) {
+    const a = await tx.clinicAdmission.findUnique({
+      where: { id },
+      select: {
+        status: true,
+        branchId: true,
+        admittedDay: true,
+        dischargedDay: true,
+        patient: { select: { fileNo: true, name: true } },
+      },
+    });
+    if (!a) throw new NotFoundException({ code: 'ADMISSION_NOT_FOUND' });
+    if (a.status !== 'discharged') throw new ConflictException({ code: 'NOT_DISCHARGED' });
+    return a;
+  }
+
+  async stayPreview(tx: TenantTx, id: string) {
+    const a = await this.stay(tx, id);
+    const due = (await this.stayDebts(tx, [id])).get(id);
+    const { baseCurrency } = await tx.tenant.findFirstOrThrow({ select: { baseCurrency: true } });
+    const accounts = await receivingAccounts(tx, deskScope(a.branchId));
+    return {
+      patient: a.patient.name,
+      admittedDay: a.admittedDay.toISOString().slice(0, 10),
+      dischargedDay: a.dischargedDay!.toISOString().slice(0, 10),
+      total: due?.total ?? '0',
+      accounts: accounts
+        .filter((x) => x.isActive && (!x.currency || x.currency === baseCurrency))
+        .map((x) => ({ id: x.id, code: x.code, nameAr: x.nameAr })),
+    };
+  }
+
+  /** One cash invoice and receipt for a stay; the invoice says neither why nor what was done. */
+  async collectStay(
+    tx: TenantTx,
+    ctx: Ctx,
+    id: string,
+    input: { accountId: string; amount: string },
+  ) {
+    await tx.$executeRaw`SELECT 1 FROM clinic_admissions WHERE id = ${id}::uuid FOR UPDATE`;
+    const a = await this.stay(tx, id);
+    const due = (await this.stayDebts(tx, [id])).get(id);
+    if (!due) throw new ConflictException({ code: 'FEE_COLLECTED' });
+    if (compare(input.amount, due.total) !== 0) {
+      throw new ConflictException({ code: 'TESTS_CHANGED' });
+    }
+    const date = new Date(`${await companyDay(tx, ctx.tenantId)}T00:00:00.000Z`);
+    let invoiceId = due.invoiceId;
+    let customerId: string;
+    let amount = due.total;
+    if (invoiceId) {
+      ({ customerId } = await tx.salesInvoice.findUniqueOrThrow({
+        where: { id: invoiceId },
+        select: { customerId: true },
+      }));
+    } else {
+      const s = await tx.clinicSettings.findUnique({ where: { tenantId: ctx.tenantId } });
+      if (!s?.serviceItemId || !s.taxCodeId) {
+        throw new ConflictException({ code: 'CLINIC_BILLING_NOT_SET' });
+      }
+      customerId = await this.customer(tx, ctx.tenantId, s.customerId);
+      const doc = await this.invoice(tx, ctx, a, 'إقامة وعمليات', customerId, due.total, date, {
+        serviceItemId: s.serviceItemId,
+        taxCodeId: s.taxCodeId,
+      });
+      invoiceId = doc.id;
+      amount = doc.total;
+      await tx.clinicAdmission.update({ where: { id }, data: { invoiceId } });
+    }
+    const receipt = await this.receipts.create(tx, ctx, deskScope(a.branchId), {
+      requestId: randomUUID(),
+      customerId,
+      branchId: a.branchId,
+      accountId: input.accountId,
+      date,
+      amount,
+      allocations: [{ invoiceId, amount }],
+    });
+    await audit(tx, ctx, 'fee.collect_stay', 'clinic_admission', id, { invoiceId, amount });
     return { invoiceId, receiptId: receipt.id, amount };
   }
 }

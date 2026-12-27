@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { company, get, join, member, send, useApp, type Co, type Sess } from './harness.js';
+import { db, company, get, join, member, send, useApp, type Co, type Sess } from './harness.js';
 
 useApp();
 
@@ -528,5 +528,144 @@ describe('clinic lab', () => {
     const other = await clinic();
     await get(other.c.s, `${url}/orders`).expect(200, []);
     await send(other.c.s, 'post', `/v1/clinic/orders/${done}/result`, { result: 'x' }).expect(404);
+  });
+});
+
+describe('clinic inpatient', () => {
+  it('keeps one patient a bed, bills the stay once and hides the reason from the desk', async () => {
+    const { c, doctor, patient } = await clinic('2026-01-01');
+    const branches = (await get(c.s, '/v1/clinic/departments').expect(200)).body as {
+      branch: { id: string };
+    }[];
+    const branchId = branches[0]!.branch.id;
+    const bed = async (name: string, dailyPrice: string) =>
+      (
+        await send(c.s, 'post', '/v1/clinic/beds', {
+          branchId,
+          ward: 'Ward A',
+          name,
+          dailyPrice,
+        }).expect(201)
+      ).body.id as string;
+    const one = await bed('1', '300');
+    const two = await bed('2', '500');
+    const surgery = (
+      await send(c.s, 'post', '/v1/clinic/procedures', { name: 'Appendix', price: '2000' }).expect(
+        201,
+      )
+    ).body.id as string;
+    const reception = await join(c.s, 'ward@example.com', await roleId(c, 'std_clinic_reception'));
+    const p = await patient('Lina Secret');
+    const admit = (patientId: string, bedId: string, extra: object = {}) =>
+      send(reception, 'post', '/v1/clinic/admissions', {
+        patientId,
+        doctorId: doctor,
+        bedId,
+        ...extra,
+      });
+    await admit(p.id, one, { reason: 'pain' }).expect(403);
+    const id = (await admit(p.id, one).expect(201)).body.id as string;
+    await admit(p.id, two).expect(409);
+    await admit((await patient('Z')).id, one).expect(409);
+    await send(c.s, 'patch', `/v1/clinic/beds/${one}`, { isActive: false }).expect(409);
+    const url = `/v1/clinic/admissions/${id}`;
+    await get(reception, url).expect(403);
+    await send(reception, 'post', `${url}/notes`, { text: 'x' }).expect(403);
+    await send(c.s, 'post', `${url}/notes`, { text: 'stable' }).expect(201);
+    await send(reception, 'post', `${url}/cancel`, {}).expect(409);
+    // Two nights in the first bed, so the move has something to keep.
+    const admin = new URL(process.env.TEST_DATABASE_ADMIN_URL!);
+    admin.pathname = `/${db.name}`;
+    const { default: pg } = await import('pg');
+    const sql = new pg.Client({ connectionString: admin.href });
+    await sql.connect();
+    await sql.query(
+      `update clinic_admissions set admitted_day = admitted_day - 2, segment_day = segment_day - 2
+         where id = $1`,
+      [id],
+    );
+    await sql.end();
+    await send(c.s, 'post', `${url}/operations`, {
+      procedureId: surgery,
+      surgeonId: doctor,
+      date: '2099-01-01',
+    }).expect(201);
+    await send(reception, 'post', `${url}/discharge`, {}).expect(409);
+    let stay = (await get(c.s, url).expect(200)).body;
+    await send(c.s, 'post', `/v1/clinic/operations/${stay.operations[0].id}/done`, {}).expect(409);
+    await send(c.s, 'post', `/v1/clinic/operations/${stay.operations[0].id}/cancel`, {}).expect(
+      200,
+    );
+    await send(c.s, 'post', `${url}/operations`, {
+      procedureId: surgery,
+      surgeonId: doctor,
+      date: stay.admittedDay,
+    }).expect(201);
+    stay = (await get(c.s, url).expect(200)).body;
+    await send(c.s, 'post', `/v1/clinic/operations/${stay.operations[0].id}/done`, {
+      report: 'fine',
+    }).expect(200);
+    await send(reception, 'post', `${url}/cancel`, {}).expect(409);
+    await send(reception, 'post', `${url}/transfer`, { bedId: two }).expect(200);
+    await get(reception, `${url}/fee`).expect(409);
+    await send(reception, 'post', `${url}/discharge`, {}).expect(200);
+    await send(c.s, 'post', `${url}/notes`, { text: 'late' }).expect(409);
+
+    // Money.
+    const tax = (
+      await send(c.s, 'post', '/v1/sales/tax-codes', {
+        code: 'S15',
+        nameAr: 'أساسية',
+        nameEn: 'Standard',
+        rate: '15',
+        category: 'S',
+      }).expect(201)
+    ).body.id as string;
+    const service = (
+      await send(c.s, 'post', '/v1/inventory/items', {
+        sku: 'VISIT',
+        nameAr: 'كشف',
+        nameEn: 'Visit',
+        baseUnit: 'pcs',
+        isStocked: false,
+      }).expect(201)
+    ).body.id as string;
+    await send(c.s, 'put', '/v1/sales/settings', {
+      revenueAccountId: c.pick('revenue'),
+      returnsAccountId: c.pick('revenue'),
+      cogsAccountId: c.pick('expense'),
+    }).expect(200);
+    await send(c.s, 'put', '/v1/clinic/billing-settings', {
+      serviceItemId: service,
+      taxCodeId: tax,
+    }).expect(200);
+    // Two nights at 300 before the move, none after, and the operation.
+    const preview = (await get(reception, `${url}/fee`).expect(200)).body;
+    expect(preview).toMatchObject({ total: '2600' });
+    const pay = (amount: string) =>
+      send(reception, 'post', `${url}/fee`, { accountId: c.acc['1101'], amount });
+    await pay('1').expect(409);
+    const paid = (await pay('2600').expect(201)).body;
+    await pay('2600').expect(409);
+    const invoice = (await get(c.s, `/v1/sales/invoices/${paid.invoiceId}`).expect(200)).body;
+    // A reversed receipt leaves the same invoice to be paid.
+    await send(c.s, 'post', `/v1/sales/receipts/${paid.receiptId}/reverse`, {
+      date: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10),
+      reason: 'wrong box',
+    }).expect(200);
+    expect((await pay('2600').expect(201)).body.invoiceId).toBe(paid.invoiceId);
+    expect(JSON.stringify(invoice)).not.toContain('Appendix');
+    expect(JSON.stringify(invoice)).not.toContain('Lina');
+    const list = (await get(reception, '/v1/clinic/admissions?status=discharged').expect(200))
+      .body as { due: boolean }[];
+    expect(list.map((a) => a.due)).toEqual([false]);
+    const beds = (await get(reception, '/v1/clinic/beds').expect(200)).body as {
+      occupant: unknown;
+    }[];
+    expect(beds.map((b) => b.occupant)).toEqual([null, null]);
+
+    const other = await clinic();
+    await get(other.c.s, url).expect(404);
+    await get(other.c.s, `${url}/fee`).expect(404);
   });
 });

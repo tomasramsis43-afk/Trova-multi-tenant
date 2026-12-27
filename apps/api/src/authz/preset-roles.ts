@@ -222,6 +222,7 @@ export const PRESET_ROLES: readonly PresetRole[] = [
       ...keys('clinic.patients', 'view', 'manage'),
       ...keys('clinic.appointments', 'view', 'manage'),
       ...keys('clinic.records', 'view', 'write'),
+      'clinic.inpatient.manage',
     ],
   },
   {
@@ -234,6 +235,7 @@ export const PRESET_ROLES: readonly PresetRole[] = [
       ...keys('clinic.patients', 'view', 'manage'),
       ...keys('clinic.appointments', 'view', 'manage'),
       'clinic.billing.collect',
+      'clinic.inpatient.manage',
     ],
   },
   {

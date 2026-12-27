@@ -27,6 +27,7 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { AppointmentsService } from './appointments.service.js';
 import { ClinicBillingService } from './billing.service.js';
+import { InpatientService } from './inpatient.service.js';
 import { InsuranceService } from './insurance.service.js';
 import { LabService } from './lab.service.js';
 import { ctxOf, inTenant, may, money, need, phone, seesRecords, text, uuid } from './common.js';
@@ -174,6 +175,41 @@ const RequestBody = z.strictObject({
 const QueueQuery = z.strictObject({ status: z.enum(['requested', 'done']).default('requested') });
 const ResultBody = z.strictObject({ result: text(4000) });
 const TestsFeeBody = z.strictObject({ accountId: uuid, amount: money });
+const BedFields = { ward: text(100), name: text(100), dailyPrice: money };
+const BedBody = z
+  .strictObject({ ...BedFields, branchId: uuid })
+  .partial()
+  .required({ branchId: true, ward: true, name: true });
+const BedPatch = z
+  .strictObject({ ...BedFields, isActive: z.boolean() })
+  .partial()
+  .refine((b) => Object.keys(b).length > 0);
+const ProcedureFields = { name: text(160), price: money };
+const ProcedureBody = z.strictObject(ProcedureFields).partial().required({ name: true });
+const ProcedurePatch = z
+  .strictObject({ ...ProcedureFields, isActive: z.boolean() })
+  .partial()
+  .refine((b) => Object.keys(b).length > 0);
+const AdmissionsQuery = z.strictObject({
+  status: z.enum(['admitted', 'discharged']).default('admitted'),
+});
+const AdmitBody = z.strictObject({
+  patientId: uuid,
+  doctorId: uuid,
+  bedId: uuid,
+  reason: text(500).optional(),
+});
+const TransferBody = z.strictObject({ bedId: uuid });
+const DischargeBody = z.strictObject({ summary: text(4000).optional() });
+const NoteBody = z.strictObject({ text: text(4000) });
+const OperationBody = z.strictObject({
+  procedureId: uuid,
+  surgeonId: uuid,
+  date: DateOnly,
+  startMinute: minute.optional(),
+});
+const DoneBody = z.strictObject({ report: text(4000).optional() });
+const StayFeeBody = z.strictObject({ accountId: uuid, amount: money });
 const ClaimsQuery = z.strictObject({ from: DateOnly, to: DateOnly, insurerId: uuid.optional() });
 
 @Controller('clinic')
@@ -189,6 +225,7 @@ export class ClinicController {
     private readonly billing: ClinicBillingService,
     private readonly insurance: InsuranceService,
     private readonly lab: LabService,
+    private readonly inpatient: InpatientService,
   ) {}
 
   private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
@@ -533,5 +570,178 @@ export class ClinicController {
     @Body(new ZodPipe(TestsFeeBody)) b: z.infer<typeof TestsFeeBody>,
   ) {
     return this.inTenant(req, (tx) => this.billing.collectTests(tx, ctxOf(req), id, b));
+  }
+
+  @Get('beds')
+  @RequireAnyPermission('clinic.inpatient.manage', 'clinic.setup.manage')
+  beds(@Req() req: AuthzRequest) {
+    return this.inTenant(req, (tx) => this.inpatient.beds(tx, may(req, 'clinic.inpatient.manage')));
+  }
+
+  @Post('beds')
+  @HttpCode(201)
+  @RequirePermission('clinic.setup.manage')
+  createBed(@Req() req: AuthzRequest, @Body(new ZodPipe(BedBody)) b: z.infer<typeof BedBody>) {
+    return this.inTenant(req, (tx) => this.inpatient.createBed(tx, ctxOf(req), b));
+  }
+
+  @Patch('beds/:id')
+  @RequirePermission('clinic.setup.manage')
+  async updateBed(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(BedPatch)) b: z.infer<typeof BedPatch>,
+  ) {
+    await this.inTenant(req, (tx) => this.inpatient.updateBed(tx, ctxOf(req), id, b));
+    return { ok: true };
+  }
+
+  @Get('procedures')
+  @RequireAnyPermission('clinic.records.view', 'clinic.setup.manage')
+  procedures(@Req() req: AuthzRequest) {
+    return this.inTenant(req, (tx) => this.inpatient.procedures(tx));
+  }
+
+  @Post('procedures')
+  @HttpCode(201)
+  @RequirePermission('clinic.setup.manage')
+  createProcedure(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(ProcedureBody)) b: z.infer<typeof ProcedureBody>,
+  ) {
+    return this.inTenant(req, (tx) => this.inpatient.createProcedure(tx, ctxOf(req), b));
+  }
+
+  @Patch('procedures/:id')
+  @RequirePermission('clinic.setup.manage')
+  async updateProcedure(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(ProcedurePatch)) b: z.infer<typeof ProcedurePatch>,
+  ) {
+    await this.inTenant(req, (tx) => this.inpatient.updateProcedure(tx, ctxOf(req), id, b));
+    return { ok: true };
+  }
+
+  @Get('admissions')
+  @RequireAnyPermission('clinic.inpatient.manage', 'clinic.records.view', 'clinic.billing.collect')
+  admissions(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(AdmissionsQuery)) b: z.infer<typeof AdmissionsQuery>,
+  ) {
+    return this.inTenant(req, (tx) => this.inpatient.list(tx, b.status));
+  }
+
+  @Post('admissions')
+  @HttpCode(201)
+  @RequirePermission('clinic.inpatient.manage')
+  admit(@Req() req: AuthzRequest, @Body(new ZodPipe(AdmitBody)) b: z.infer<typeof AdmitBody>) {
+    // The reason is medical: whoever may not write records admits without one.
+    if (b.reason) need(req, 'clinic.records.write');
+    return this.inTenant(req, (tx) => this.inpatient.admit(tx, ctxOf(req), b));
+  }
+
+  @Get('admissions/:id')
+  @RequirePermission('clinic.records.view')
+  admission(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, (tx) => this.inpatient.get(tx, ctxOf(req), id));
+  }
+
+  @Post('admissions/:id/transfer')
+  @HttpCode(200)
+  @RequirePermission('clinic.inpatient.manage')
+  async transfer(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(TransferBody)) b: z.infer<typeof TransferBody>,
+  ) {
+    await this.inTenant(req, (tx) => this.inpatient.transfer(tx, ctxOf(req), id, b.bedId));
+    return { ok: true };
+  }
+
+  @Post('admissions/:id/discharge')
+  @HttpCode(200)
+  @RequirePermission('clinic.inpatient.manage')
+  async discharge(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(DischargeBody)) b: z.infer<typeof DischargeBody>,
+  ) {
+    if (b.summary) need(req, 'clinic.records.write');
+    await this.inTenant(req, (tx) => this.inpatient.discharge(tx, ctxOf(req), id, b.summary));
+    return { ok: true };
+  }
+
+  @Post('admissions/:id/cancel')
+  @HttpCode(200)
+  @RequirePermission('clinic.inpatient.manage')
+  async cancelAdmission(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    await this.inTenant(req, (tx) => this.inpatient.cancel(tx, ctxOf(req), id));
+    return { ok: true };
+  }
+
+  @Post('admissions/:id/notes')
+  @HttpCode(201)
+  @RequirePermission('clinic.records.write')
+  async note(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(NoteBody)) b: z.infer<typeof NoteBody>,
+  ) {
+    need(req, 'clinic.records.view');
+    await this.inTenant(req, (tx) => this.inpatient.note(tx, ctxOf(req), id, b.text));
+    return { ok: true };
+  }
+
+  @Post('admissions/:id/operations')
+  @HttpCode(201)
+  @RequirePermission('clinic.records.write')
+  async schedule(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(OperationBody)) b: z.infer<typeof OperationBody>,
+  ) {
+    need(req, 'clinic.records.view');
+    await this.inTenant(req, (tx) => this.inpatient.schedule(tx, ctxOf(req), id, b));
+    return { ok: true };
+  }
+
+  @Post('operations/:id/done')
+  @HttpCode(200)
+  @RequirePermission('clinic.records.write')
+  async operationDone(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(DoneBody)) b: z.infer<typeof DoneBody>,
+  ) {
+    need(req, 'clinic.records.view');
+    await this.inTenant(req, (tx) => this.inpatient.done(tx, ctxOf(req), id, b.report));
+    return { ok: true };
+  }
+
+  @Post('operations/:id/cancel')
+  @HttpCode(200)
+  @RequirePermission('clinic.records.write')
+  async cancelOperation(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    need(req, 'clinic.records.view');
+    await this.inTenant(req, (tx) => this.inpatient.cancelOperation(tx, ctxOf(req), id));
+    return { ok: true };
+  }
+
+  @Get('admissions/:id/fee')
+  @RequirePermission('clinic.billing.collect')
+  stayFee(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, (tx) => this.billing.stayPreview(tx, id));
+  }
+
+  @Post('admissions/:id/fee')
+  @HttpCode(201)
+  @RequirePermission('clinic.billing.collect')
+  collectStay(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(StayFeeBody)) b: z.infer<typeof StayFeeBody>,
+  ) {
+    return this.inTenant(req, (tx) => this.billing.collectStay(tx, ctxOf(req), id, b));
   }
 }

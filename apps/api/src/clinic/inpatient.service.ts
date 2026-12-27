@@ -1,0 +1,453 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { TenantTx } from '@trova/db';
+import { add, mul } from '@trova/money';
+import { toDate } from '../accounting/dates.js';
+import { ClinicBillingService } from './billing.service.js';
+import { audit, companyDay, expectBranch, isDuplicate, type Ctx } from './common.js';
+
+export interface BedInput {
+  branchId?: string;
+  ward?: string;
+  name?: string;
+  dailyPrice?: string;
+  isActive?: boolean;
+}
+export interface ProcedureInput {
+  name?: string;
+  price?: string;
+  isActive?: boolean;
+}
+
+const day = (d: Date) => d.toISOString().slice(0, 10);
+const nights = (from: Date, to: Date) =>
+  Math.max(0, Math.round((to.getTime() - from.getTime()) / 86_400_000));
+
+/**
+ * Beds, stays and operations. The reception sees who is in which bed; why they are there, the
+ * notes and the operations need the records permissions.
+ */
+@Injectable()
+export class InpatientService {
+  constructor(private readonly billing: ClinicBillingService) {}
+
+  private async today(tx: TenantTx, ctx: Ctx): Promise<Date> {
+    return toDate(await companyDay(tx, ctx.tenantId));
+  }
+
+  /** Without the right to admit, a bed is only taken or free: no names. */
+  async beds(tx: TenantTx, names: boolean) {
+    const rows = await tx.clinicBed.findMany({
+      include: {
+        branch: { select: { id: true, nameAr: true } },
+        admissions: {
+          where: { status: 'admitted' },
+          select: {
+            id: true,
+            admittedDay: true,
+            patient: { select: { name: true, fileNo: true } },
+            provider: { select: { name: true } },
+          },
+        },
+      },
+      orderBy: [{ branchId: 'asc' }, { ward: 'asc' }, { name: 'asc' }],
+    });
+    return rows.map((b) => {
+      const a = b.admissions[0];
+      return {
+        id: b.id,
+        ward: b.ward,
+        name: b.name,
+        branch: { id: b.branch.id, name: b.branch.nameAr },
+        dailyPrice: b.dailyPrice.toFixed(),
+        isActive: b.isActive,
+        taken: Boolean(a),
+        occupant:
+          a && names
+            ? {
+                admissionId: a.id,
+                patient: a.patient.name,
+                fileNo: a.patient.fileNo,
+                doctor: a.provider.name,
+                since: day(a.admittedDay),
+              }
+            : null,
+      };
+    });
+  }
+
+  async createBed(
+    tx: TenantTx,
+    ctx: Ctx,
+    input: BedInput & { branchId: string; ward: string; name: string },
+  ) {
+    await expectBranch(tx, input.branchId);
+    try {
+      const row = await tx.clinicBed.create({
+        data: { ...input, tenantId: ctx.tenantId },
+        select: { id: true },
+      });
+      await audit(tx, ctx, 'bed.create', 'clinic_bed', row.id);
+      return row;
+    } catch (err) {
+      if (isDuplicate(err)) throw new ConflictException({ code: 'BED_EXISTS' });
+      throw err;
+    }
+  }
+
+  async updateBed(tx: TenantTx, ctx: Ctx, id: string, input: Omit<BedInput, 'branchId'>) {
+    await this.lockBed(tx, id);
+    if (input.isActive === false) {
+      const busy = await tx.clinicAdmission.count({ where: { bedId: id, status: 'admitted' } });
+      if (busy) throw new ConflictException({ code: 'BED_OCCUPIED' });
+    }
+    try {
+      await tx.clinicBed.update({ where: { id }, data: input });
+    } catch (err) {
+      if (isDuplicate(err)) throw new ConflictException({ code: 'BED_EXISTS' });
+      throw err;
+    }
+    await audit(tx, ctx, 'bed.update', 'clinic_bed', id);
+  }
+
+  async procedures(tx: TenantTx) {
+    const rows = await tx.clinicProcedure.findMany({ orderBy: { name: 'asc' } });
+    return rows.map((p) => ({
+      id: p.id,
+      name: p.name,
+      price: p.price.toFixed(),
+      isActive: p.isActive,
+    }));
+  }
+
+  async createProcedure(tx: TenantTx, ctx: Ctx, input: ProcedureInput & { name: string }) {
+    try {
+      const row = await tx.clinicProcedure.create({
+        data: { ...input, tenantId: ctx.tenantId },
+        select: { id: true },
+      });
+      await audit(tx, ctx, 'procedure.create', 'clinic_procedure', row.id);
+      return row;
+    } catch (err) {
+      if (isDuplicate(err)) throw new ConflictException({ code: 'PROCEDURE_EXISTS' });
+      throw err;
+    }
+  }
+
+  async updateProcedure(tx: TenantTx, ctx: Ctx, id: string, input: ProcedureInput) {
+    if (!(await tx.clinicProcedure.count({ where: { id } }))) {
+      throw new NotFoundException({ code: 'PROCEDURE_NOT_FOUND' });
+    }
+    try {
+      await tx.clinicProcedure.update({ where: { id }, data: input });
+    } catch (err) {
+      if (isDuplicate(err)) throw new ConflictException({ code: 'PROCEDURE_EXISTS' });
+      throw err;
+    }
+    await audit(tx, ctx, 'procedure.update', 'clinic_procedure', id);
+  }
+
+  /** Who is in, or who left and may still owe. */
+  async list(tx: TenantTx, status: 'admitted' | 'discharged') {
+    const include = {
+      patient: { select: { name: true, fileNo: true } },
+      provider: { select: { name: true } },
+      bed: { select: { ward: true, name: true } },
+    } as const;
+    const latest = await tx.clinicAdmission.findMany({
+      where: { status },
+      include,
+      orderBy:
+        status === 'admitted'
+          ? { admittedDay: 'asc' }
+          : [{ dischargedDay: 'desc' }, { id: 'desc' }],
+      take: 200,
+    });
+    let due = new Set<string>();
+    let older: typeof latest = [];
+    if (status === 'discharged') {
+      // An old debt never drops off the list behind newer discharges.
+      const all = await tx.clinicAdmission.findMany({ where: { status }, select: { id: true } });
+      due = await this.billing.staysDue(
+        tx,
+        all.map((a) => a.id),
+      );
+      const shown = new Set(latest.map((a) => a.id));
+      older = await tx.clinicAdmission.findMany({
+        where: { id: { in: [...due].filter((id) => !shown.has(id)) } },
+        include,
+        orderBy: [{ dischargedDay: 'desc' }, { id: 'desc' }],
+      });
+    }
+    return [...latest, ...older].map((a) => ({
+      id: a.id,
+      status: a.status,
+      patient: a.patient.name,
+      fileNo: a.patient.fileNo,
+      doctor: a.provider.name,
+      bed: `${a.bed.ward} · ${a.bed.name}`,
+      admittedDay: day(a.admittedDay),
+      dischargedDay: a.dischargedDay ? day(a.dischargedDay) : null,
+      due: due.has(a.id),
+    }));
+  }
+
+  /** The stay as the doctor reads it. */
+  async get(tx: TenantTx, ctx: Ctx, id: string) {
+    const a = await tx.clinicAdmission.findUnique({
+      where: { id },
+      include: {
+        patient: { select: { id: true, name: true, fileNo: true, allergies: true } },
+        provider: { select: { name: true } },
+        bed: { select: { id: true, ward: true, name: true } },
+        notes: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 200 },
+        operations: {
+          where: { status: { not: 'cancelled' } },
+          include: { surgeon: { select: { name: true } } },
+          orderBy: [{ date: 'asc' }, { startMinute: 'asc' }, { id: 'asc' }],
+        },
+      },
+    });
+    if (!a) throw new NotFoundException({ code: 'ADMISSION_NOT_FOUND' });
+    await audit(tx, ctx, 'admission.view', 'clinic_admission', id);
+    const authors = new Map(
+      (
+        await tx.user.findMany({
+          where: { id: { in: a.notes.map((n) => n.createdBy) } },
+          select: { id: true, email: true },
+        })
+      ).map((u) => [u.id, u.email]),
+    );
+    return {
+      id: a.id,
+      status: a.status,
+      patient: a.patient,
+      doctor: a.provider.name,
+      bed: { id: a.bed.id, name: `${a.bed.ward} · ${a.bed.name}` },
+      reason: a.reason,
+      summary: a.summary,
+      admittedDay: day(a.admittedDay),
+      dischargedDay: a.dischargedDay ? day(a.dischargedDay) : null,
+      notes: a.notes.map((n) => ({
+        id: n.id,
+        text: n.text,
+        at: n.createdAt.toISOString(),
+        by: authors.get(n.createdBy) ?? '',
+      })),
+      operations: a.operations.map((o) => ({
+        id: o.id,
+        name: o.name,
+        surgeon: o.surgeon.name,
+        date: day(o.date),
+        startMinute: o.startMinute,
+        status: o.status,
+        report: o.report,
+      })),
+    };
+  }
+
+  private async lockBed(tx: TenantTx, id: string) {
+    await tx.$executeRaw`SELECT 1 FROM clinic_beds WHERE id = ${id}::uuid FOR UPDATE`;
+    const bed = await tx.clinicBed.findUnique({ where: { id } });
+    if (!bed) throw new NotFoundException({ code: 'BED_NOT_FOUND' });
+    return bed;
+  }
+
+  private async freeBed(tx: TenantTx, id: string) {
+    const bed = await this.lockBed(tx, id);
+    if (!bed.isActive) throw new BadRequestException({ code: 'BED_NOT_FOUND' });
+    if (await tx.clinicAdmission.count({ where: { bedId: id, status: 'admitted' } })) {
+      throw new ConflictException({ code: 'BED_OCCUPIED' });
+    }
+    return bed;
+  }
+
+  private async doctor(tx: TenantTx, providerId: string): Promise<void> {
+    const ok = await tx.clinicDoctor.count({
+      where: { providerId, provider: { isActive: true } },
+    });
+    if (!ok) throw new BadRequestException({ code: 'PROVIDER_NOT_FOUND' });
+  }
+
+  async admit(
+    tx: TenantTx,
+    ctx: Ctx,
+    input: { patientId: string; doctorId: string; bedId: string; reason?: string },
+  ) {
+    await this.doctor(tx, input.doctorId);
+    if (!(await tx.clinicPatient.count({ where: { id: input.patientId, isActive: true } }))) {
+      throw new BadRequestException({ code: 'PATIENT_NOT_FOUND' });
+    }
+    const bed = await this.freeBed(tx, input.bedId);
+    const today = await this.today(tx, ctx);
+    if (
+      await tx.clinicAdmission.count({
+        where: { patientId: input.patientId, status: 'admitted' },
+      })
+    ) {
+      throw new ConflictException({ code: 'PATIENT_ADMITTED' });
+    }
+    try {
+      const row = await tx.clinicAdmission.create({
+        data: {
+          tenantId: ctx.tenantId,
+          patientId: input.patientId,
+          providerId: input.doctorId,
+          bedId: bed.id,
+          branchId: bed.branchId,
+          reason: input.reason,
+          admittedDay: today,
+          segmentDay: today,
+          dailyPrice: bed.dailyPrice,
+          createdBy: ctx.userId,
+        },
+        select: { id: true },
+      });
+      await audit(tx, ctx, 'admission.create', 'clinic_admission', row.id);
+      return row;
+    } catch (err) {
+      // The same patient admitted by two desks at once.
+      if (isDuplicate(err)) throw new ConflictException({ code: 'PATIENT_ADMITTED' });
+      throw err;
+    }
+  }
+
+  /** The stay, locked, while the patient is still in. */
+  private async open(tx: TenantTx, id: string) {
+    await tx.$executeRaw`SELECT 1 FROM clinic_admissions WHERE id = ${id}::uuid FOR UPDATE`;
+    const a = await tx.clinicAdmission.findUnique({ where: { id } });
+    if (!a) throw new NotFoundException({ code: 'ADMISSION_NOT_FOUND' });
+    if (a.status !== 'admitted') throw new ConflictException({ code: 'ADMISSION_CLOSED' });
+    return a;
+  }
+
+  /** The nights so far stay at the old bed's price. */
+  async transfer(tx: TenantTx, ctx: Ctx, id: string, bedId: string): Promise<void> {
+    const a = await this.open(tx, id);
+    const bed = await this.freeBed(tx, bedId);
+    if (bed.branchId !== a.branchId) throw new BadRequestException({ code: 'BED_OTHER_BRANCH' });
+    const today = await this.today(tx, ctx);
+    const n = nights(a.segmentDay, today);
+    await tx.clinicAdmission.update({
+      where: { id },
+      data: {
+        bedId,
+        dailyPrice: bed.dailyPrice,
+        segmentDay: today,
+        nightsBefore: a.nightsBefore + n,
+        billedBefore: add(a.billedBefore.toFixed(), mul(a.dailyPrice.toFixed(), String(n))),
+      },
+    });
+    await audit(tx, ctx, 'admission.transfer', 'clinic_admission', id);
+  }
+
+  async discharge(tx: TenantTx, ctx: Ctx, id: string, summary?: string): Promise<void> {
+    const a = await this.open(tx, id);
+    const operations = await tx.clinicOperation.findMany({ where: { admissionId: id } });
+    if (operations.some((o) => o.status === 'scheduled')) {
+      throw new ConflictException({ code: 'OPERATION_PENDING' });
+    }
+    const today = await this.today(tx, ctx);
+    let n = nights(a.segmentDay, today);
+    // In and out on one day is still a day.
+    if (a.nightsBefore + n === 0) n = 1;
+    const total = add(
+      a.billedBefore.toFixed(),
+      mul(a.dailyPrice.toFixed(), String(n)),
+      ...operations.filter((o) => o.status === 'done').map((o) => o.price.toFixed()),
+    );
+    await tx.clinicAdmission.update({
+      where: { id },
+      data: { status: 'discharged', dischargedDay: today, summary, total },
+    });
+    await audit(tx, ctx, 'admission.discharge', 'clinic_admission', id);
+  }
+
+  /** An admission made by mistake: nothing was done in it. */
+  async cancel(tx: TenantTx, ctx: Ctx, id: string): Promise<void> {
+    const a = await this.open(tx, id);
+    // A stay that has begun is discharged and billed, never wiped.
+    const notes = await tx.clinicAdmissionNote.count({ where: { admissionId: id } });
+    if (notes || a.nightsBefore + nights(a.segmentDay, await this.today(tx, ctx)) > 0) {
+      throw new ConflictException({ code: 'STAY_STARTED' });
+    }
+    if (await tx.clinicOperation.count({ where: { admissionId: id, status: 'done' } })) {
+      throw new ConflictException({ code: 'OPERATION_DONE' });
+    }
+    await tx.clinicOperation.updateMany({
+      where: { admissionId: id },
+      data: { status: 'cancelled' },
+    });
+    await tx.clinicAdmission.update({ where: { id }, data: { status: 'cancelled' } });
+    await audit(tx, ctx, 'admission.cancel', 'clinic_admission', id);
+  }
+
+  async note(tx: TenantTx, ctx: Ctx, id: string, text: string): Promise<void> {
+    await this.open(tx, id);
+    await tx.clinicAdmissionNote.create({
+      data: { tenantId: ctx.tenantId, admissionId: id, text, createdBy: ctx.userId },
+    });
+    await audit(tx, ctx, 'admission.note', 'clinic_admission', id);
+  }
+
+  async schedule(
+    tx: TenantTx,
+    ctx: Ctx,
+    id: string,
+    input: { procedureId: string; surgeonId: string; date: string; startMinute?: number },
+  ): Promise<void> {
+    const a = await this.open(tx, id);
+    await this.doctor(tx, input.surgeonId);
+    const p = await tx.clinicProcedure.findUnique({ where: { id: input.procedureId } });
+    if (!p?.isActive) throw new BadRequestException({ code: 'PROCEDURE_NOT_FOUND' });
+    if (toDate(input.date) < a.admittedDay) {
+      throw new BadRequestException({ code: 'OPERATION_BEFORE_ADMISSION' });
+    }
+    await tx.clinicOperation.create({
+      data: {
+        tenantId: ctx.tenantId,
+        admissionId: id,
+        procedureId: p.id,
+        surgeonId: input.surgeonId,
+        name: p.name,
+        price: p.price,
+        date: toDate(input.date),
+        startMinute: input.startMinute,
+        createdBy: ctx.userId,
+      },
+    });
+    await audit(tx, ctx, 'operation.schedule', 'clinic_admission', id);
+  }
+
+  private async scheduled(tx: TenantTx, id: string) {
+    const found = await tx.clinicOperation.findUnique({
+      where: { id },
+      select: { admissionId: true },
+    });
+    if (!found) throw new NotFoundException({ code: 'OPERATION_NOT_FOUND' });
+    // The stay first: a discharge in progress is waited for.
+    await this.open(tx, found.admissionId);
+    const o = await tx.clinicOperation.findUniqueOrThrow({ where: { id } });
+    if (o.status !== 'scheduled') throw new ConflictException({ code: 'OPERATION_CLOSED' });
+    return o;
+  }
+
+  async done(tx: TenantTx, ctx: Ctx, id: string, report?: string): Promise<void> {
+    const o = await this.scheduled(tx, id);
+    if (o.date > (await this.today(tx, ctx))) {
+      throw new ConflictException({ code: 'OPERATION_NOT_YET' });
+    }
+    await tx.clinicOperation.update({ where: { id }, data: { status: 'done', report } });
+    await audit(tx, ctx, 'operation.done', 'clinic_operation', id);
+  }
+
+  async cancelOperation(tx: TenantTx, ctx: Ctx, id: string): Promise<void> {
+    await this.scheduled(tx, id);
+    await tx.clinicOperation.update({ where: { id }, data: { status: 'cancelled' } });
+    await audit(tx, ctx, 'operation.cancel', 'clinic_operation', id);
+  }
+}
