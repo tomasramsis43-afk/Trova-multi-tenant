@@ -245,4 +245,24 @@ export const PRESET_ROLES: readonly PresetRole[] = [
     modules: ['clinic'],
     permissions: ['branches.view', 'clinic.lab.manage'],
   },
+  {
+    key: 'std_sales_rep',
+    nameAr: 'مندوب مبيعات',
+    nameEn: 'Sales rep',
+    modules: ['distribution'],
+    permissions: ['branches.view', 'distribution.route.work'],
+  },
+  {
+    key: 'std_distribution_supervisor',
+    nameAr: 'مشرف توزيع',
+    nameEn: 'Distribution supervisor',
+    modules: ['distribution'],
+    permissions: [
+      'branches.view',
+      'distribution.setup.manage',
+      'distribution.visits.view',
+      ...keys('sales.customers', 'view', 'manage'),
+      'inventory.stock.view',
+    ],
+  },
 ];

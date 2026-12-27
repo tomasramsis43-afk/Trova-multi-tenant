@@ -766,6 +766,24 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameAr: 'إعداد الأقسام والأطباء',
     nameEn: 'Set up departments and doctors',
   },
+  {
+    key: 'distribution.route.work',
+    module: 'distribution',
+    nameAr: 'زيارة عملاء خط السير وتسجيلها',
+    nameEn: "Visit and record the customers on one's route",
+  },
+  {
+    key: 'distribution.visits.view',
+    module: 'distribution',
+    nameAr: 'متابعة زيارات المناديب',
+    nameEn: "Follow the reps' visits",
+  },
+  {
+    key: 'distribution.setup.manage',
+    module: 'distribution',
+    nameAr: 'إعداد المناديب وخطوط السير',
+    nameEn: 'Set up reps and routes',
+  },
 ] as const;
 
 export const PERMISSION_KEYS = new Set(PERMISSIONS.map((p) => p.key));

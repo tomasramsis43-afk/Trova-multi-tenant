@@ -197,6 +197,7 @@ async function load(access: Access): Promise<Setup> {
   const service = journey.kind === 'service' && access.modules.includes('maintenance');
   const online = journey.kind === 'online' && access.modules.includes('shop');
   const clinic = journey.kind === 'clinic' && access.modules.includes('clinic');
+  const distribution = journey.kind === 'distribution' && access.modules.includes('distribution');
   const [
     company,
     customers,
@@ -212,6 +213,8 @@ async function load(access: Access): Promise<Setup> {
     open,
     doctor,
     patient,
+    rep,
+    route,
   ] = await Promise.all([
     can(access, 'company.settings.view')
       ? api<{ legalName: string; vatNumber: string | null }>('/v1/company').catch(() => null)
@@ -223,7 +226,9 @@ async function load(access: Access): Promise<Setup> {
         )
       : null,
     projects && mayBill(access) ? firstContract().catch(() => null) : null,
-    retail && access.modules.includes('inventory') && can(access, 'inventory.items.view')
+    (retail || distribution) &&
+    access.modules.includes('inventory') &&
+    can(access, 'inventory.items.view')
       ? sellable().catch(() => null)
       : null,
     // A kitchen's bills are paid at the same till.
@@ -277,6 +282,18 @@ async function load(access: Access): Promise<Setup> {
           () => null,
         )
       : null,
+    distribution && canCompany(access, 'distribution.setup.manage')
+      ? api<unknown[]>('/v1/distribution/reps').then(
+          (r) => r.length > 0,
+          () => null,
+        )
+      : null,
+    distribution && canCompany(access, 'distribution.setup.manage')
+      ? api<unknown[]>('/v1/distribution/routes').then(
+          (r) => r.length > 0,
+          () => null,
+        )
+      : null,
   ]);
   const steps = setupSteps(journey, {
     // Only who may edit the company is asked to fill it in.
@@ -296,6 +313,8 @@ async function load(access: Access): Promise<Setup> {
     hasOpenShop: open,
     hasDoctor: doctor,
     hasPatient: patient,
+    hasRep: rep,
+    hasRoute: route,
   });
   const complete = steps.every((s) => s.done);
   return {

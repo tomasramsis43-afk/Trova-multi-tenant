@@ -323,7 +323,6 @@ export const nav: Dictionary = {
   'مكتب هندسي': 'Engineering office',
   'إدارة أو تسويق عقارات': 'Real estate management or marketing',
   'الجملة والتصنيع': 'Wholesale and manufacturing',
-  'تجارة جملة وتوزيع': 'Wholesale and distribution',
   مصنع: 'Factory',
   ورشة: 'Workshop',
   الخدمات: 'Services',

@@ -9,7 +9,7 @@ import { useSession } from '../../../lib/session';
 import { tr } from '../../../lib/i18n';
 
 const COLUMNS: { title: string; groups: GroupId[] }[] = [
-  { title: 'البيع', groups: ['sales', 'pos', 'restaurant', 'web'] },
+  { title: 'البيع', groups: ['sales', 'pos', 'distribution', 'restaurant', 'web'] },
   {
     title: 'الشراء والتشغيل',
     groups: ['purchases', 'inventory', 'manufacturing', 'maintenance', 'clinic'],
