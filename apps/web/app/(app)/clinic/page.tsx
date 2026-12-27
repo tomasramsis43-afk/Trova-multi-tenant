@@ -23,6 +23,10 @@ const CollectDialog = dynamic(
   () => import('../../../components/clinic/collect-dialog').then((m) => m.CollectDialog),
   { ssr: false },
 );
+const TestsFeeDialog = dynamic(
+  () => import('../../../components/clinic/tests-fee-dialog').then((m) => m.TestsFeeDialog),
+  { ssr: false },
+);
 const BookDialog = dynamic(
   () => import('../../../components/clinic/book-dialog').then((m) => m.BookDialog),
   { ssr: false },
@@ -64,6 +68,7 @@ export default function ClinicDayPage() {
   );
   const [booking, setBooking] = useState(false);
   const [collecting, setCollecting] = useState<string | null>(null);
+  const [billingTests, setBillingTests] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const rows = day.data?.query === query ? day.data.rows : null;
@@ -200,6 +205,15 @@ export default function ClinicDayPage() {
                             {tr('تحصيل')}
                           </button>
                         ) : null}
+                        {may('billing.collect') && writable && r.testsDue ? (
+                          <button
+                            type="button"
+                            className="t-btn t-btn-ghost"
+                            onClick={() => setBillingTests(r.id)}
+                          >
+                            {tr('تحصيل التحاليل')}
+                          </button>
+                        ) : null}
                       </td>
                     </tr>
                   ))}
@@ -221,6 +235,16 @@ export default function ClinicDayPage() {
           onClose={() => setCollecting(null)}
           onSaved={() => {
             setCollecting(null);
+            day.reload();
+          }}
+        />
+      ) : null}
+      {billingTests ? (
+        <TestsFeeDialog
+          appointmentId={billingTests}
+          onClose={() => setBillingTests(null)}
+          onSaved={() => {
+            setBillingTests(null);
             day.reload();
           }}
         />

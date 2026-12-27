@@ -49,6 +49,7 @@ export interface Appointment {
   reason: string | null;
   arrivedAt: string | null;
   paid: boolean;
+  testsDue: boolean;
   doctor: { id: string; name: string };
   patient: {
     id: string;
@@ -182,6 +183,35 @@ export interface Claim {
   patientShare: string;
   owed: string;
   status: 'open' | 'paid' | 'cancelled';
+}
+
+export type TestKind = 'lab' | 'imaging';
+export const KIND: Record<TestKind, string> = { lab: 'تحليل', imaging: 'أشعة' };
+export interface ClinicTest {
+  id: string;
+  name: string;
+  kind: TestKind;
+  price: string;
+  isActive: boolean;
+}
+export interface Order {
+  id: string;
+  name: string;
+  kind: TestKind;
+  status: 'requested' | 'done' | 'cancelled';
+  result: string | null;
+}
+export interface QueuedOrder extends Order {
+  requestedAt: string;
+  patient: string;
+  fileNo: string;
+  doctor: string;
+}
+export interface TestsFee {
+  patient: string;
+  count: number;
+  total: string;
+  accounts: { id: string; code: string; nameAr: string }[];
 }
 
 /** 615 → "10:15". */

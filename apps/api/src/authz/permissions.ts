@@ -749,6 +749,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Collect visit fees',
   },
   {
+    key: 'clinic.lab.manage',
+    module: 'clinic',
+    nameAr: 'نتائج المعمل والأشعة',
+    nameEn: 'Lab and imaging results',
+  },
+  {
     key: 'clinic.setup.manage',
     module: 'clinic',
     nameAr: 'إعداد الأقسام والأطباء',

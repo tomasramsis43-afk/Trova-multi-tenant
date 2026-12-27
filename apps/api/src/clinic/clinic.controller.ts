@@ -28,6 +28,7 @@ import { PrismaService } from '../database/prisma.service.js';
 import { AppointmentsService } from './appointments.service.js';
 import { ClinicBillingService } from './billing.service.js';
 import { InsuranceService } from './insurance.service.js';
+import { LabService } from './lab.service.js';
 import { ctxOf, inTenant, may, money, need, phone, seesRecords, text, uuid } from './common.js';
 import { MEDICAL_FIELDS, PatientsService } from './patients.service.js';
 import { ClinicSetupService } from './setup.service.js';
@@ -153,6 +154,26 @@ const InsurerPatch = z
   .strictObject({ ...InsurerFields, isActive: z.boolean() })
   .partial()
   .refine((b) => Object.keys(b).length > 0);
+const TestFields = {
+  name: text(160),
+  kind: z.enum(['lab', 'imaging']),
+  price: money,
+};
+const TestBody = z.strictObject(TestFields).partial().required({ name: true, kind: true });
+const TestPatch = z
+  .strictObject({ ...TestFields, isActive: z.boolean() })
+  .partial()
+  .refine((b) => Object.keys(b).length > 0);
+const RequestBody = z.strictObject({
+  testIds: z
+    .array(uuid)
+    .min(1)
+    .max(40)
+    .refine((ids) => new Set(ids).size === ids.length),
+});
+const QueueQuery = z.strictObject({ status: z.enum(['requested', 'done']).default('requested') });
+const ResultBody = z.strictObject({ result: text(4000) });
+const TestsFeeBody = z.strictObject({ accountId: uuid, amount: money });
 const ClaimsQuery = z.strictObject({ from: DateOnly, to: DateOnly, insurerId: uuid.optional() });
 
 @Controller('clinic')
@@ -167,6 +188,7 @@ export class ClinicController {
     private readonly visits: VisitsService,
     private readonly billing: ClinicBillingService,
     private readonly insurance: InsuranceService,
+    private readonly lab: LabService,
   ) {}
 
   private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
@@ -425,5 +447,91 @@ export class ClinicController {
     @Query(new ZodPipe(ClaimsQuery)) q: z.infer<typeof ClaimsQuery>,
   ) {
     return this.inTenant(req, (tx) => this.insurance.claims(tx, ctxOf(req), q));
+  }
+
+  @Get('tests')
+  @RequireAnyPermission('clinic.records.view', 'clinic.setup.manage')
+  tests(@Req() req: AuthzRequest) {
+    return this.inTenant(req, (tx) => this.lab.tests(tx));
+  }
+
+  @Post('tests')
+  @HttpCode(201)
+  @RequirePermission('clinic.setup.manage')
+  createTest(@Req() req: AuthzRequest, @Body(new ZodPipe(TestBody)) b: z.infer<typeof TestBody>) {
+    return this.inTenant(req, (tx) => this.lab.createTest(tx, ctxOf(req), b));
+  }
+
+  @Patch('tests/:id')
+  @RequirePermission('clinic.setup.manage')
+  async updateTest(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(TestPatch)) b: z.infer<typeof TestPatch>,
+  ) {
+    await this.inTenant(req, (tx) => this.lab.updateTest(tx, ctxOf(req), id, b));
+    return { ok: true };
+  }
+
+  @Get('appointments/:id/orders')
+  @RequirePermission('clinic.records.view')
+  orders(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, (tx) => this.lab.ofAppointment(tx, ctxOf(req), id));
+  }
+
+  @Post('appointments/:id/orders')
+  @HttpCode(201)
+  @RequirePermission('clinic.records.write')
+  async requestTests(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(RequestBody)) b: z.infer<typeof RequestBody>,
+  ) {
+    need(req, 'clinic.records.view');
+    await this.inTenant(req, (tx) => this.lab.request(tx, ctxOf(req), id, b.testIds));
+    return { ok: true };
+  }
+
+  @Post('orders/:id/cancel')
+  @HttpCode(200)
+  @RequirePermission('clinic.records.write')
+  async cancelOrder(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    await this.inTenant(req, (tx) => this.lab.cancel(tx, ctxOf(req), id));
+    return { ok: true };
+  }
+
+  @Get('orders')
+  @RequirePermission('clinic.lab.manage')
+  queue(@Req() req: AuthzRequest, @Query(new ZodPipe(QueueQuery)) q: z.infer<typeof QueueQuery>) {
+    return this.inTenant(req, (tx) => this.lab.queue(tx, ctxOf(req), q.status));
+  }
+
+  @Post('orders/:id/result')
+  @HttpCode(200)
+  @RequirePermission('clinic.lab.manage')
+  async result(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(ResultBody)) b: z.infer<typeof ResultBody>,
+  ) {
+    await this.inTenant(req, (tx) => this.lab.result(tx, ctxOf(req), id, b.result));
+    return { ok: true };
+  }
+
+  @Get('appointments/:id/tests-fee')
+  @RequirePermission('clinic.billing.collect')
+  testsFee(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, (tx) => this.billing.testsPreview(tx, id));
+  }
+
+  @Post('appointments/:id/tests-fee')
+  @HttpCode(201)
+  @RequirePermission('clinic.billing.collect')
+  collectTests(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(TestsFeeBody)) b: z.infer<typeof TestsFeeBody>,
+  ) {
+    return this.inTenant(req, (tx) => this.billing.collectTests(tx, ctxOf(req), id, b));
   }
 }

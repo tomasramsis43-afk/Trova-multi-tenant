@@ -236,4 +236,11 @@ export const PRESET_ROLES: readonly PresetRole[] = [
       'clinic.billing.collect',
     ],
   },
+  {
+    key: 'std_lab_tech',
+    nameAr: 'فني معمل وأشعة',
+    nameEn: 'Lab and imaging technician',
+    modules: ['clinic'],
+    permissions: ['branches.view', 'clinic.lab.manage'],
+  },
 ];

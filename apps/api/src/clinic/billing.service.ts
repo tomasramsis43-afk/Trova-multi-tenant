@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
-import { compare, div, isZero, mul, roundToCurrency, sub } from '@trova/money';
+import { add, compare, div, isZero, mul, roundToCurrency, sub } from '@trova/money';
 import type { BranchScope } from '../authz/branch-scope.js';
 import { liveInvoices } from '../projects/billed.js';
 import { ReceiptService, receivingAccounts } from '../sales/receipt.service.js';
@@ -204,7 +204,12 @@ export class ClinicBillingService {
       where: { id: bookingId },
       select: { invoiceId: true, claim: { select: { invoiceId: true } } },
     });
-    return (await liveInvoices(tx, [b?.invoiceId, b?.claim?.invoiceId])).size > 0;
+    const orders = await tx.clinicOrder.findMany({
+      where: { bookingId },
+      select: { invoiceId: true },
+    });
+    const ids = [b?.invoiceId, b?.claim?.invoiceId, ...orders.map((o) => o.invoiceId)];
+    return (await liveInvoices(tx, ids)).size > 0;
   }
 
   /** What the desk shows before taking the money. */
@@ -271,7 +276,8 @@ export class ClinicBillingService {
   private async invoice(
     tx: TenantTx,
     ctx: Ctx,
-    b: { branchId: string; provider: { name: string }; patient: { fileNo: string } },
+    b: { branchId: string; patient: { fileNo: string } },
+    description: string,
     customerId: string,
     amount: string,
     date: Date,
@@ -293,7 +299,7 @@ export class ClinicBillingService {
         {
           itemId: settings.serviceItemId,
           taxCodeId: settings.taxCodeId,
-          description: `كشف: ${b.provider.name}`,
+          description,
           qty: '1',
           // The fee is what is paid.
           unitPrice: amount,
@@ -396,7 +402,16 @@ export class ClinicBillingService {
       }
       const rest = sub(fee, cash);
       if (compare(rest, '0') > 0) {
-        const doc = await this.invoice(tx, ctx, b, p.insurer.customerId, rest, date, settings());
+        const doc = await this.invoice(
+          tx,
+          ctx,
+          b,
+          `كشف: ${b.provider.name}`,
+          p.insurer.customerId,
+          rest,
+          date,
+          settings(),
+        );
         const data = {
           patientId: p.id,
           insurerId: p.insurer.id,
@@ -434,7 +449,16 @@ export class ClinicBillingService {
       } else {
         const need = settings();
         customerId = await this.customer(tx, ctx.tenantId, s!.customerId);
-        const doc = await this.invoice(tx, ctx, b, customerId, cash, date, need);
+        const doc = await this.invoice(
+          tx,
+          ctx,
+          b,
+          `كشف: ${b.provider.name}`,
+          customerId,
+          cash,
+          date,
+          need,
+        );
         invoiceId = doc.id;
         total = doc.total;
       }
@@ -472,5 +496,129 @@ export class ClinicBillingService {
       amount: taken?.amount ?? '0',
       claimed: claimed?.amount ?? '0',
     };
+  }
+
+  /**
+   * What is still to be taken for tests, per appointment. First an invoice already made whose
+   * receipt was reversed; otherwise the tests no counting invoice covers. The desk is told how
+   * many and how much, never which: a test's name says why someone came.
+   */
+  private async testDebts(tx: TenantTx, bookingIds: string[]) {
+    const orders = await tx.clinicOrder.findMany({
+      where: { bookingId: { in: bookingIds }, status: { not: 'cancelled' } },
+      select: { id: true, bookingId: true, price: true, invoiceId: true },
+    });
+    const live = await liveInvoices(
+      tx,
+      orders.map((o) => o.invoiceId),
+    );
+    const open = live.size
+      ? await this.receipts.openInvoices(tx, { kind: 'company' }, null, [...live])
+      : [];
+    const owing = new Map(open.filter((i) => compare(i.open, '0') > 0).map((i) => [i.id, i.open]));
+    const debts = new Map<string, { ids: string[]; total: string; invoiceId: string | null }>();
+    for (const bookingId of new Set(orders.map((o) => o.bookingId))) {
+      const own = orders.filter((o) => o.bookingId === bookingId);
+      const owed = own.find((o) => o.invoiceId && owing.has(o.invoiceId))?.invoiceId;
+      if (owed) {
+        debts.set(bookingId, {
+          ids: own.filter((o) => o.invoiceId === owed).map((o) => o.id),
+          total: owing.get(owed)!,
+          invoiceId: owed,
+        });
+        continue;
+      }
+      const due = own.filter(
+        (o) => !(o.invoiceId && live.has(o.invoiceId)) && !isZero(o.price.toFixed()),
+      );
+      if (!due.length) continue;
+      debts.set(bookingId, {
+        ids: due.map((o) => o.id),
+        total: add('0', ...due.map((o) => o.price.toFixed())),
+        invoiceId: null,
+      });
+    }
+    return debts;
+  }
+
+  /** Of these appointments, the ones with tests to be paid for. */
+  async testsDue(tx: TenantTx, bookingIds: string[]) {
+    return new Set((await this.testDebts(tx, bookingIds)).keys());
+  }
+
+  async testsPreview(tx: TenantTx, id: string) {
+    const b = await this.booking(tx, id);
+    const due = (await this.testDebts(tx, [id])).get(id);
+    const { baseCurrency } = await tx.tenant.findFirstOrThrow({ select: { baseCurrency: true } });
+    const accounts = await receivingAccounts(tx, deskScope(b.branchId));
+    return {
+      patient: b.patient.name,
+      count: due?.ids.length ?? 0,
+      total: due?.total ?? '0',
+      accounts: accounts
+        .filter((a) => a.isActive && (!a.currency || a.currency === baseCurrency))
+        .map((a) => ({ id: a.id, code: a.code, nameAr: a.nameAr })),
+    };
+  }
+
+  /** One cash invoice and receipt for every test not yet paid, at the list's prices. */
+  async collectTests(
+    tx: TenantTx,
+    ctx: Ctx,
+    bookingId: string,
+    input: { accountId: string; amount: string },
+  ) {
+    await tx.$executeRaw`SELECT 1 FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
+    const b = await this.booking(tx, bookingId);
+    const due = (await this.testDebts(tx, [bookingId])).get(bookingId);
+    if (!due) throw new ConflictException({ code: 'FEE_COLLECTED' });
+    if (compare(input.amount, due.total) !== 0) {
+      throw new ConflictException({ code: 'TESTS_CHANGED' });
+    }
+    const { timezone } = await tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+      select: { timezone: true },
+    });
+    const date = new Date(`${companyDay(timezone)}T00:00:00.000Z`);
+    let invoiceId = due.invoiceId;
+    let customerId: string;
+    if (invoiceId) {
+      // Its receipt was reversed: the same invoice, a new receipt.
+      ({ customerId } = await tx.salesInvoice.findUniqueOrThrow({
+        where: { id: invoiceId },
+        select: { customerId: true },
+      }));
+    } else {
+      const s = await tx.clinicSettings.findUnique({ where: { tenantId: ctx.tenantId } });
+      if (!s?.serviceItemId || !s.taxCodeId) {
+        throw new ConflictException({ code: 'CLINIC_BILLING_NOT_SET' });
+      }
+      customerId = await this.customer(tx, ctx.tenantId, s.customerId);
+      const doc = await this.invoice(tx, ctx, b, 'تحاليل وأشعة', customerId, due.total, date, {
+        serviceItemId: s.serviceItemId,
+        taxCodeId: s.taxCodeId,
+      });
+      invoiceId = doc.id;
+      await tx.clinicOrder.updateMany({ where: { id: { in: due.ids } }, data: { invoiceId } });
+    }
+    const amount = due.invoiceId
+      ? due.total
+      : (
+          await tx.salesInvoice.findUniqueOrThrow({
+            where: { id: invoiceId },
+            select: { total: true },
+          })
+        ).total.toFixed();
+    const receipt = await this.receipts.create(tx, ctx, deskScope(b.branchId), {
+      requestId: randomUUID(),
+      customerId,
+      branchId: b.branchId,
+      accountId: input.accountId,
+      date,
+      amount,
+      allocations: [{ invoiceId, amount }],
+    });
+    await audit(tx, ctx, 'fee.collect_tests', 'booking', bookingId, { invoiceId, amount });
+    return { invoiceId, receiptId: receipt.id, amount };
   }
 }

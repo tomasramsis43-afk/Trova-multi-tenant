@@ -7,6 +7,7 @@ import { SalesModule } from '../sales/sales.module.js';
 import { AppointmentsService } from './appointments.service.js';
 import { ClinicBillingService } from './billing.service.js';
 import { InsuranceService } from './insurance.service.js';
+import { LabService } from './lab.service.js';
 import { ClinicController } from './clinic.controller.js';
 import { PatientsService } from './patients.service.js';
 import { ClinicSetupService } from './setup.service.js';
@@ -22,6 +23,7 @@ import { VisitsService } from './visits.service.js';
     VisitsService,
     ClinicBillingService,
     InsuranceService,
+    LabService,
     AuthzService,
     PermissionGuard,
   ],

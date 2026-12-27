@@ -9,6 +9,7 @@ import {
   type VisitFile,
   type VisitNote,
 } from '../../../../../components/clinic/data';
+import { VisitOrders } from '../../../../../components/clinic/visit-orders';
 import { PrescriptionPaper } from '../../../../../components/clinic/prescription-paper';
 import { latin } from '../../../../../components/inventory/common';
 import { errorText, grid, Pending, useLoad } from '../../../../../components/purchases/common';
@@ -265,6 +266,7 @@ function VisitForm({ file }: { file: VisitFile }) {
           {tr('حفظ الكشف')}
         </button>
       ) : null}
+      <VisitOrders appointmentId={a.id} canWrite={canWrite} />
       {kept?.lines.length ? <PrescriptionPaper file={file} visit={kept} unsaved={dirty} /> : null}
     </>
   );
