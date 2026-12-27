@@ -427,3 +427,106 @@ describe('clinic insurance', () => {
     expect(file.insurance).toMatchObject({ memberNo: null, copayPercent: null });
   });
 });
+
+describe('clinic lab', () => {
+  it('lets the doctor request, the technician answer and the desk collect once', async () => {
+    const { c, doctor, patient } = await clinic('2026-01-01');
+    const test = async (name: string, kind: string, price: string) =>
+      (await send(c.s, 'post', '/v1/clinic/tests', { name, kind, price }).expect(201)).body
+        .id as string;
+    const cbc = await test('CBC', 'lab', '100');
+    const xray = await test('Chest X-ray', 'imaging', '150');
+    const p = await patient('Lina Secret');
+    const appt = (await book(c.s, p.id, doctor).expect(201)).body.id as string;
+    const url = `/v1/clinic/appointments/${appt}`;
+    const reception = await join(c.s, 'front@example.com', await roleId(c, 'std_clinic_reception'));
+    const tech = await join(c.s, 'bench@example.com', await roleId(c, 'std_lab_tech'));
+    await send(reception, 'post', `${url}/orders`, { testIds: [cbc] }).expect(403);
+    await send(c.s, 'post', `${url}/orders`, { testIds: [cbc, xray] }).expect(201);
+    await send(c.s, 'post', `${url}/orders`, { testIds: [cbc] }).expect(409);
+
+    await get(reception, `${url}/orders`).expect(403);
+    await get(tech, `${url}/orders`).expect(403);
+    await get(tech, `/v1/clinic/patients/${p.id}`).expect(403);
+    const queue = (await get(tech, '/v1/clinic/orders').expect(200)).body as {
+      id: string;
+      name: string;
+    }[];
+    expect(queue.map((o) => o.name).sort()).toEqual(['CBC', 'Chest X-ray']);
+    const done = queue.find((o) => o.name === 'CBC')!.id;
+    await send(reception, 'post', `/v1/clinic/orders/${done}/result`, { result: 'x' }).expect(403);
+    await send(tech, 'post', `/v1/clinic/orders/${done}/result`, { result: 'Hb 13' }).expect(200);
+    const seen = (await get(c.s, `${url}/orders`).expect(200)).body;
+    expect(seen.find((o: { name: string }) => o.name === 'CBC').result).toBe('Hb 13');
+    await send(c.s, 'post', `/v1/clinic/orders/${done}/cancel`, {}).expect(409);
+
+    // Money.
+    const tax = (
+      await send(c.s, 'post', '/v1/sales/tax-codes', {
+        code: 'S15',
+        nameAr: 'أساسية',
+        nameEn: 'Standard',
+        rate: '15',
+        category: 'S',
+      }).expect(201)
+    ).body.id as string;
+    const service = (
+      await send(c.s, 'post', '/v1/inventory/items', {
+        sku: 'VISIT',
+        nameAr: 'كشف',
+        nameEn: 'Visit',
+        baseUnit: 'pcs',
+        isStocked: false,
+      }).expect(201)
+    ).body.id as string;
+    await send(c.s, 'put', '/v1/sales/settings', {
+      revenueAccountId: c.pick('revenue'),
+      returnsAccountId: c.pick('revenue'),
+      cogsAccountId: c.pick('expense'),
+    }).expect(200);
+    await send(c.s, 'put', '/v1/clinic/billing-settings', {
+      serviceItemId: service,
+      taxCodeId: tax,
+    }).expect(200);
+    const preview = (await get(reception, `${url}/tests-fee`).expect(200)).body;
+    expect(preview).toMatchObject({ count: 2, total: '250' });
+    expect(JSON.stringify(preview)).not.toContain('CBC');
+    const pay = (amount: string) =>
+      send(reception, 'post', `${url}/tests-fee`, { accountId: c.acc['1101'], amount });
+    await pay('100').expect(409);
+    const paid = (await pay('250').expect(201)).body;
+    await pay('250').expect(409);
+    const invoice = (await get(c.s, `/v1/sales/invoices/${paid.invoiceId}`).expect(200)).body;
+    expect(JSON.stringify(invoice)).not.toContain('CBC');
+    expect(JSON.stringify(invoice)).not.toContain('Lina');
+    await move(c.s, appt, 'cancelled').expect(409);
+
+    const dayRow = async () =>
+      (
+        (await get(reception, `/v1/clinic/appointments?date=${DAY}`).expect(200)).body as {
+          testsDue: boolean;
+        }[]
+      )[0]!;
+    expect((await dayRow()).testsDue).toBe(false);
+    // A reversed receipt leaves the same invoice to be paid.
+    await send(c.s, 'post', `/v1/sales/receipts/${paid.receiptId}/reverse`, {
+      date: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10),
+      reason: 'wrong box',
+    }).expect(200);
+    expect((await dayRow()).testsDue).toBe(true);
+    expect((await pay('250').expect(201)).body.invoiceId).toBe(paid.invoiceId);
+
+    // Cancelling an appointment drops the requests nobody will come for.
+    const second = (await book(c.s, (await patient('Z')).id, doctor).expect(201)).body.id;
+    await send(c.s, 'post', `/v1/clinic/appointments/${second}/orders`, { testIds: [cbc] }).expect(
+      201,
+    );
+    await move(c.s, second, 'cancelled').expect(200);
+    const left = (await get(tech, '/v1/clinic/orders').expect(200)).body as { fileNo: string }[];
+    expect(left.map((o) => o.fileNo)).not.toContain('P-00002');
+
+    const other = await clinic();
+    await get(other.c.s, `${url}/orders`).expect(200, []);
+    await send(other.c.s, 'post', `/v1/clinic/orders/${done}/result`, { result: 'x' }).expect(404);
+  });
+});

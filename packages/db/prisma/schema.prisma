@@ -4475,6 +4475,7 @@ model ClinicPatient {
   bookings         Booking[]
   visits           ClinicVisit[]
   claims           ClinicClaim[]
+  orders           ClinicOrder[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, fileNo])
@@ -4506,6 +4507,7 @@ model Booking {
   patient     ClinicPatient?  @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "bookings_patient_fkey")
   visit       ClinicVisit?
   claim       ClinicClaim?
+  orders      ClinicOrder[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, providerId, date, queueNo], map: "bookings_queue_key")
@@ -4604,4 +4606,55 @@ model ClinicClaim {
   @@unique([tenantId, bookingId])
   @@index([tenantId, insurerId])
   @@map("clinic_claims")
+}
+
+enum ClinicTestKind {
+  lab
+  imaging
+}
+
+enum ClinicOrderStatus {
+  requested
+  done
+  cancelled
+}
+
+model ClinicTest {
+  id       String         @id @default(uuid(7)) @db.Uuid
+  tenantId String         @map("tenant_id") @db.Uuid
+  name     String
+  kind     ClinicTestKind
+  price    Decimal        @default(0) @db.Decimal(20, 6)
+  isActive Boolean        @default(true) @map("is_active")
+  orders   ClinicOrder[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@map("clinic_tests")
+}
+
+model ClinicOrder {
+  id        String            @id @default(uuid(7)) @db.Uuid
+  tenantId  String            @map("tenant_id") @db.Uuid
+  bookingId String            @map("booking_id") @db.Uuid
+  patientId String            @map("patient_id") @db.Uuid
+  testId    String            @map("test_id") @db.Uuid
+  name      String
+  kind      ClinicTestKind
+  price     Decimal           @db.Decimal(20, 6)
+  status    ClinicOrderStatus @default(requested)
+  result    String?
+  resultBy  String?           @map("result_by") @db.Uuid
+  resultAt  DateTime?         @map("result_at") @db.Timestamptz(6)
+  invoiceId String?           @map("invoice_id") @db.Uuid
+  createdBy String            @map("created_by") @db.Uuid
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  booking   Booking           @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_booking_fkey")
+  patient   ClinicPatient     @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_patient_fkey")
+  test      ClinicTest        @relation(fields: [tenantId, testId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_test_fkey")
+
+  @@index([tenantId, bookingId])
+  @@index([tenantId, patientId])
+  @@index([tenantId, status, createdAt], map: "clinic_orders_tenant_id_status_idx")
+  @@map("clinic_orders")
 }

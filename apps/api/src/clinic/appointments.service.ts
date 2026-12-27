@@ -35,6 +35,10 @@ export class AppointmentsService {
       },
       orderBy: [{ providerId: 'asc' }, { startMinute: 'asc' }, { queueNo: 'asc' }],
     });
+    const unpaidTests = await this.billing.testsDue(
+      tx,
+      rows.map((b) => b.id),
+    );
     const paid = await this.billing.paid(tx, rows);
     return rows.map((b) => ({
       id: b.id,
@@ -47,6 +51,7 @@ export class AppointmentsService {
       arrivedAt: b.arrivedAt?.toISOString() ?? null,
       doctor: b.provider,
       paid: paid.has(b.id),
+      testsDue: unpaidTests.has(b.id),
       patient: {
         id: b.patient!.id,
         fileNo: b.patient!.fileNo,
@@ -81,6 +86,11 @@ export class AppointmentsService {
       if (await this.billing.billed(tx, id)) {
         throw new ConflictException({ code: 'FEE_REFUND_FIRST' });
       }
+      // Nobody is coming for these; a result already in stays, and can still be collected.
+      await tx.clinicOrder.updateMany({
+        where: { bookingId: id, status: 'requested' },
+        data: { status: 'cancelled' },
+      });
     }
     await this.bookings.move(tx, id, to);
     await audit(tx, ctx, `appointment.${to}`, 'booking', id);
