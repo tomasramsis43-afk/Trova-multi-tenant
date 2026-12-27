@@ -125,60 +125,60 @@ export default function ClinicDayPage() {
         <section className="t-panel">
           {rows.length ? (
             <div className="t-tablewrap">
-<table className="t-table t-cardlist">
-              <thead>
-                <tr>
-                  <th>{tr('الدور')}</th>
-                  <th>{tr('الساعة')}</th>
-                  <th>{tr('المريض')}</th>
-                  <th>{tr('الطبيب')}</th>
-                  <th>{tr('الحالة')}</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.id}>
-                    <td data-label={tr('الدور')}>{r.queueNo}</td>
-                    <td data-label={tr('الساعة')}>
-                      {r.startMinute === null ? tr('بدون موعد') : clock(r.startMinute)}
-                    </td>
-                    <td data-label={tr('المريض')} className="c-title">
-                      <Link href={`/clinic/patients/${r.patient.id}`}>{r.patient.name}</Link>
-                      <span className="t-muted">
-                        {' '}
-                        {r.patient.fileNo}
-                        {r.followUp ? ` · ${tr('متابعة')}` : ''}
-                        {r.reason ? ` · ${r.reason}` : ''}
-                      </span>
-                      {r.patient.hasAllergy ? (
-                        <span className="t-badge is-bad">{tr('لديه حساسية')}</span>
-                      ) : null}
-                    </td>
-                    <td data-label={tr('الطبيب')}>{r.doctor.name}</td>
-                    <td data-label={tr('الحالة')}>
-                      <StatusBadge status={r.status} of={STATUS} />
-                    </td>
-                    <td>
-                      {manage
-                        ? (NEXT[r.status] ?? []).map(([to, text], i) => (
-                            <button
-                              key={to}
-                              type="button"
-                              className={`t-btn ${i ? 't-btn-ghost' : 't-btn-secondary'}`}
-                              disabled={busy === r.id}
-                              onClick={() => void move(r.id, to)}
-                            >
-                              {tr(text)}
-                            </button>
-                          ))
-                        : null}
-                    </td>
+              <table className="t-table t-cardlist">
+                <thead>
+                  <tr>
+                    <th>{tr('الدور')}</th>
+                    <th>{tr('الساعة')}</th>
+                    <th>{tr('المريض')}</th>
+                    <th>{tr('الطبيب')}</th>
+                    <th>{tr('الحالة')}</th>
+                    <th />
                   </tr>
-                ))}
-              </tbody>
-            </table>
-</div>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.id}>
+                      <td data-label={tr('الدور')}>{r.queueNo}</td>
+                      <td data-label={tr('الساعة')}>
+                        {r.startMinute === null ? tr('بدون موعد') : clock(r.startMinute)}
+                      </td>
+                      <td data-label={tr('المريض')} className="c-title">
+                        <Link href={`/clinic/patients/${r.patient.id}`}>{r.patient.name}</Link>
+                        <span className="t-muted">
+                          {' '}
+                          {r.patient.fileNo}
+                          {r.followUp ? ` · ${tr('متابعة')}` : ''}
+                          {r.reason ? ` · ${r.reason}` : ''}
+                        </span>
+                        {r.patient.hasAllergy ? (
+                          <span className="t-badge is-bad">{tr('لديه حساسية')}</span>
+                        ) : null}
+                      </td>
+                      <td data-label={tr('الطبيب')}>{r.doctor.name}</td>
+                      <td data-label={tr('الحالة')}>
+                        <StatusBadge status={r.status} of={STATUS} />
+                      </td>
+                      <td>
+                        {manage
+                          ? (NEXT[r.status] ?? []).map(([to, text], i) => (
+                              <button
+                                key={to}
+                                type="button"
+                                className={`t-btn ${i ? 't-btn-ghost' : 't-btn-secondary'}`}
+                                disabled={busy === r.id}
+                                onClick={() => void move(r.id, to)}
+                              >
+                                {tr(text)}
+                              </button>
+                            ))
+                          : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : (
             <Empty title={tr('لا توجد مواعيد في هذا اليوم')} icon="info">
               {doctors.data && !doctors.data.length && may('setup.manage') ? (

@@ -118,31 +118,31 @@ export default function ClinicPatientPage() {
         </div>
         {p.appointments.length ? (
           <div className="t-tablewrap">
-<table className="t-table t-cardlist">
-            <thead>
-              <tr>
-                <th>{tr('اليوم')}</th>
-                <th>{tr('الساعة')}</th>
-                <th>{tr('الطبيب')}</th>
-                <th>{tr('الحالة')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {p.appointments.map((a) => (
-                <tr key={a.id}>
-                  <td data-label={tr('اليوم')}>{formatDate(a.date)}</td>
-                  <td data-label={tr('الساعة')}>
-                    {a.startMinute === null ? tr('بدون موعد') : clock(a.startMinute)}
-                  </td>
-                  <td data-label={tr('الطبيب')}>{a.doctor}</td>
-                  <td data-label={tr('الحالة')}>
-                    <StatusBadge status={a.status} of={STATUS} />
-                  </td>
+            <table className="t-table t-cardlist">
+              <thead>
+                <tr>
+                  <th>{tr('اليوم')}</th>
+                  <th>{tr('الساعة')}</th>
+                  <th>{tr('الطبيب')}</th>
+                  <th>{tr('الحالة')}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-</div>
+              </thead>
+              <tbody>
+                {p.appointments.map((a) => (
+                  <tr key={a.id}>
+                    <td data-label={tr('اليوم')}>{formatDate(a.date)}</td>
+                    <td data-label={tr('الساعة')}>
+                      {a.startMinute === null ? tr('بدون موعد') : clock(a.startMinute)}
+                    </td>
+                    <td data-label={tr('الطبيب')}>{a.doctor}</td>
+                    <td data-label={tr('الحالة')}>
+                      <StatusBadge status={a.status} of={STATUS} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : (
           <Empty title={tr('لا توجد مواعيد بعد')} icon="info" />
         )}

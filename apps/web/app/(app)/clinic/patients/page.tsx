@@ -70,31 +70,31 @@ export default function ClinicPatientsPage() {
         <section className="t-panel">
           {data.rows.length ? (
             <div className="t-tablewrap">
-<table className="t-table t-cardlist">
-              <thead>
-                <tr>
-                  <th>{tr('رقم الملف')}</th>
-                  <th>{tr('المريض')}</th>
-                  <th>{tr('الجوال')}</th>
-                  <th>{tr('العمر')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.rows.map((p) => (
-                  <tr key={p.id}>
-                    <td data-label={tr('رقم الملف')}>{p.fileNo}</td>
-                    <td data-label={tr('المريض')} className="c-title">
-                      <Link href={`/clinic/patients/${p.id}`}>{p.name}</Link>
-                    </td>
-                    <td data-label={tr('الجوال')} dir="ltr">
-                      {p.phone ?? ''}
-                    </td>
-                    <td data-label={tr('العمر')}>{ageOf(p.birthDate, today()) ?? ''}</td>
+              <table className="t-table t-cardlist">
+                <thead>
+                  <tr>
+                    <th>{tr('رقم الملف')}</th>
+                    <th>{tr('المريض')}</th>
+                    <th>{tr('الجوال')}</th>
+                    <th>{tr('العمر')}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-</div>
+                </thead>
+                <tbody>
+                  {data.rows.map((p) => (
+                    <tr key={p.id}>
+                      <td data-label={tr('رقم الملف')}>{p.fileNo}</td>
+                      <td data-label={tr('المريض')} className="c-title">
+                        <Link href={`/clinic/patients/${p.id}`}>{p.name}</Link>
+                      </td>
+                      <td data-label={tr('الجوال')} dir="ltr">
+                        {p.phone ?? ''}
+                      </td>
+                      <td data-label={tr('العمر')}>{ageOf(p.birthDate, today()) ?? ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : (
             <Empty
               title={search ? tr('لا يوجد مريض مطابق') : tr('لا توجد ملفات مرضى بعد')}
