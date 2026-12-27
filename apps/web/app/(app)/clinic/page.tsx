@@ -19,6 +19,10 @@ import { today } from '../../../lib/ledger';
 import { CLINIC_ERRORS } from '../../../lib/messages/clinic';
 import { tr } from '../../../lib/i18n';
 
+const CollectDialog = dynamic(
+  () => import('../../../components/clinic/collect-dialog').then((m) => m.CollectDialog),
+  { ssr: false },
+);
 const BookDialog = dynamic(
   () => import('../../../components/clinic/book-dialog').then((m) => m.BookDialog),
   { ssr: false },
@@ -39,6 +43,9 @@ const NEXT: Partial<Record<AppointmentStatus, [AppointmentStatus, string][]>> = 
   no_show: [['arrived', 'حضر متأخرًا']],
 };
 
+/** The patient has been here: there is a visit to write. */
+const SEEN: AppointmentStatus[] = ['arrived', 'in_room', 'done'];
+
 export default function ClinicDayPage() {
   const { may, writable } = useClinicAccess();
   const manage = may('appointments.manage') && writable;
@@ -56,6 +63,7 @@ export default function ClinicDayPage() {
     CLINIC_ERRORS,
   );
   const [booking, setBooking] = useState(false);
+  const [collecting, setCollecting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const rows = day.data?.query === query ? day.data.rows : null;
@@ -158,6 +166,7 @@ export default function ClinicDayPage() {
                       <td data-label={tr('الطبيب')}>{r.doctor.name}</td>
                       <td data-label={tr('الحالة')}>
                         <StatusBadge status={r.status} of={STATUS} />
+                        {r.paid ? <span className="t-badge is-ok">{tr('مدفوع')}</span> : null}
                       </td>
                       <td>
                         {manage
@@ -173,6 +182,24 @@ export default function ClinicDayPage() {
                               </button>
                             ))
                           : null}
+                        {may('records.view') && SEEN.includes(r.status) ? (
+                          <Link className="t-btn t-btn-ghost" href={`/clinic/visits/${r.id}`}>
+                            {tr('الكشف')}
+                          </Link>
+                        ) : null}
+                        {may('billing.collect') &&
+                        writable &&
+                        !r.paid &&
+                        r.status !== 'cancelled' &&
+                        r.status !== 'no_show' ? (
+                          <button
+                            type="button"
+                            className="t-btn t-btn-ghost"
+                            onClick={() => setCollecting(r.id)}
+                          >
+                            {tr('تحصيل')}
+                          </button>
+                        ) : null}
                       </td>
                     </tr>
                   ))}
@@ -188,6 +215,16 @@ export default function ClinicDayPage() {
           )}
         </section>
       )}
+      {collecting ? (
+        <CollectDialog
+          appointmentId={collecting}
+          onClose={() => setCollecting(null)}
+          onSaved={() => {
+            setCollecting(null);
+            day.reload();
+          }}
+        />
+      ) : null}
       {booking ? (
         <BookDialog
           date={date}

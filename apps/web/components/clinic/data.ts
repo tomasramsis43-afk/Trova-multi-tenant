@@ -48,6 +48,7 @@ export interface Appointment {
   followUp: boolean;
   reason: string | null;
   arrivedAt: string | null;
+  paid: boolean;
   doctor: { id: string; name: string };
   patient: {
     id: string;
@@ -84,7 +85,64 @@ export interface Patient extends PatientRow {
     status: AppointmentStatus;
     followUp: boolean;
     doctor: string;
+    diagnosis: string | null;
   }[];
+}
+
+export interface RxLine {
+  drug: string;
+  dose: string | null;
+  frequency: string | null;
+  duration: string | null;
+  note: string | null;
+}
+export interface VisitNote {
+  updatedAt: string | null;
+  bpSystolic: number | null;
+  bpDiastolic: number | null;
+  pulse: number | null;
+  temperature: number | null;
+  weight: number | null;
+  height: number | null;
+  oxygen: number | null;
+  complaint: string | null;
+  diagnosis: string | null;
+  notes: string | null;
+  followUpDate: string | null;
+  lines: RxLine[];
+}
+export interface VisitFile {
+  appointment: {
+    id: string;
+    date: string;
+    status: AppointmentStatus;
+    reason: string | null;
+    doctor: string;
+  };
+  patient: {
+    id: string;
+    fileNo: string;
+    name: string;
+    birthDate: string | null;
+    gender: 'male' | 'female' | null;
+    allergies: string | null;
+    chronic: string | null;
+  };
+  visit: VisitNote | null;
+}
+export interface FeePreview {
+  patient: string;
+  doctor: string;
+  fee: string;
+  fixed: boolean;
+  invoiceId: string | null;
+  accounts: { id: string; code: string; nameAr: string }[];
+}
+export interface BillingSettings {
+  serviceItemId: string | null;
+  taxCodeId: string | null;
+  items: { id: string; nameAr: string }[];
+  taxCodes: { id: string; nameAr: string }[];
 }
 
 /** 615 → "10:15". */

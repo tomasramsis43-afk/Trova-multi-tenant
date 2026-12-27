@@ -4468,6 +4468,7 @@ model ClinicPatient {
   createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
   bookings         Booking[]
+  visits           ClinicVisit[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, fileNo])
@@ -4490,16 +4491,72 @@ model Booking {
   followUp    Boolean       @default(false) @map("follow_up")
   reason      String?
   arrivedAt   DateTime?     @map("arrived_at") @db.Timestamptz(6)
+  invoiceId   String?       @map("invoice_id") @db.Uuid
   createdBy   String        @map("created_by") @db.Uuid
   createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
   provider    BookingProvider @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "bookings_provider_fkey")
   branch      Branch          @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "bookings_branch_fkey")
   patient     ClinicPatient?  @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "bookings_patient_fkey")
+  visit       ClinicVisit?
 
   @@unique([tenantId, id])
   @@unique([tenantId, providerId, date, queueNo], map: "bookings_queue_key")
   @@index([tenantId, date])
   @@index([tenantId, patientId])
   @@map("bookings")
+}
+
+model ClinicVisit {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  tenantId     String        @map("tenant_id") @db.Uuid
+  bookingId    String        @map("booking_id") @db.Uuid
+  patientId    String        @map("patient_id") @db.Uuid
+  bpSystolic   Int?          @map("bp_systolic")
+  bpDiastolic  Int?          @map("bp_diastolic")
+  pulse        Int?
+  temperature  Decimal?      @db.Decimal(4, 1)
+  weight       Decimal?      @db.Decimal(5, 1)
+  height       Decimal?      @db.Decimal(5, 1)
+  oxygen       Int?
+  complaint    String?
+  diagnosis    String?
+  notes        String?
+  followUpDate DateTime?     @map("follow_up_date") @db.Date
+  createdBy    String        @map("created_by") @db.Uuid
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  booking      Booking       @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_visits_booking_fkey")
+  patient      ClinicPatient @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_visits_patient_fkey")
+  lines        ClinicPrescriptionLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, bookingId])
+  @@index([tenantId, patientId])
+  @@map("clinic_visits")
+}
+
+model ClinicPrescriptionLine {
+  id        String      @id @default(uuid(7)) @db.Uuid
+  tenantId  String      @map("tenant_id") @db.Uuid
+  visitId   String      @map("visit_id") @db.Uuid
+  lineNo    Int         @map("line_no")
+  drug      String
+  dose      String?
+  frequency String?
+  duration  String?
+  note      String?
+  visit     ClinicVisit @relation(fields: [tenantId, visitId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "clinic_prescription_lines_visit_fkey")
+
+  @@unique([tenantId, visitId, lineNo], map: "clinic_prescription_lines_visit_key")
+  @@map("clinic_prescription_lines")
+}
+
+model ClinicSettings {
+  tenantId      String  @id @map("tenant_id") @db.Uuid
+  serviceItemId String? @map("service_item_id") @db.Uuid
+  taxCodeId     String? @map("tax_code_id") @db.Uuid
+  customerId    String? @map("customer_id") @db.Uuid
+
+  @@map("clinic_settings")
 }

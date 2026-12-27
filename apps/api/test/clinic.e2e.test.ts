@@ -5,8 +5,8 @@ useApp();
 
 const DAY = new Date().toISOString().slice(0, 10);
 
-async function clinic() {
-  const c = await company();
+async function clinic(firstYearStart?: string) {
+  const c = await company(firstYearStart);
   const dept = (
     await send(c.s, 'post', '/v1/clinic/departments', {
       name: 'Internal',
@@ -156,6 +156,130 @@ describe('clinic', () => {
     await get(two.c.s, `/v1/clinic/patients/${p.id}`).expect(404);
     await book(two.c.s, p.id, two.doctor, 600).expect(400);
     await book(two.c.s, (await two.patient('B')).id, one.doctor, 600).expect(400);
+  });
+});
+
+describe('clinic visit', () => {
+  const visit = (s: Sess, id: string, body: object) =>
+    send(s, 'put', `/v1/clinic/appointments/${id}/visit`, {
+      lines: [],
+      updatedAt: null,
+      ...body,
+    });
+
+  it('keeps the note and prescription with whoever may read records', async () => {
+    const { c, doctor, patient } = await clinic();
+    const reception = await join(c.s, 'desk@example.com', await roleId(c, 'std_clinic_reception'));
+    const p = await patient('Nour');
+    const later = (await book(c.s, p.id, doctor, 600).expect(201)).body;
+    // Not before the patient is here.
+    await visit(c.s, later.id, { diagnosis: 'x' }).expect(409);
+    await move(c.s, later.id, 'arrived').expect(200);
+    await visit(reception, later.id, { diagnosis: 'x' }).expect(403);
+    const first = await visit(c.s, later.id, {
+      temperature: 38.5,
+      diagnosis: 'Flu',
+      lines: [{ drug: 'Paracetamol', dose: '500mg' }, { drug: 'Vitamin C' }],
+    }).expect(200);
+    // A screen that never saw that save does not wipe it.
+    await visit(c.s, later.id, { diagnosis: 'blind' }).expect(409);
+    // Saved again, the prescription is replaced, not added to.
+    await visit(c.s, later.id, {
+      temperature: 38.5,
+      diagnosis: 'Flu',
+      lines: [{ drug: 'Ibuprofen' }],
+      updatedAt: first.body.updatedAt,
+    }).expect(200);
+    const got = (await get(c.s, `/v1/clinic/appointments/${later.id}/visit`).expect(200)).body;
+    expect(got.visit.temperature).toBe(38.5);
+    expect(got.visit.lines.map((l: { drug: string }) => l.drug)).toEqual(['Ibuprofen']);
+    await get(reception, `/v1/clinic/appointments/${later.id}/visit`).expect(403);
+    const file = (await get(c.s, `/v1/clinic/patients/${p.id}`).expect(200)).body;
+    expect(file.appointments[0].diagnosis).toBe('Flu');
+    const desk = (await get(reception, `/v1/clinic/patients/${p.id}`).expect(200)).body;
+    expect(JSON.stringify(desk)).not.toContain('Flu');
+
+    const other = await clinic();
+    await get(other.c.s, `/v1/clinic/appointments/${later.id}/visit`).expect(404);
+    await visit(other.c.s, later.id, { diagnosis: 'y' }).expect(404);
+  });
+
+  it('takes the fee once, as an invoice and receipt without the patient name', async () => {
+    const { c, doctor, patient } = await clinic('2026-01-01');
+    const tax = (
+      await send(c.s, 'post', '/v1/sales/tax-codes', {
+        code: 'S15',
+        nameAr: 'أساسية',
+        nameEn: 'Standard',
+        rate: '15',
+        category: 'S',
+      }).expect(201)
+    ).body.id as string;
+    const service = (
+      await send(c.s, 'post', '/v1/inventory/items', {
+        sku: 'VISIT',
+        nameAr: 'كشف',
+        nameEn: 'Visit',
+        baseUnit: 'pcs',
+        isStocked: false,
+      }).expect(201)
+    ).body.id as string;
+    const reception = await join(c.s, 'cash@example.com', await roleId(c, 'std_clinic_reception'));
+    const appt = (await book(c.s, (await patient('Mona Secret')).id, doctor).expect(201)).body;
+    const preview = (await get(reception, `/v1/clinic/appointments/${appt.id}/fee`).expect(200))
+      .body;
+    expect(preview.fee).toBe('200');
+    const pay = (amount: string, account = '1101') =>
+      send(reception, 'post', `/v1/clinic/appointments/${appt.id}/fee`, {
+        accountId: c.acc[account],
+        amount,
+      });
+    expect((await pay('200').expect(409)).body.code).toBe('CLINIC_BILLING_NOT_SET');
+    await send(reception, 'put', '/v1/clinic/billing-settings', {
+      serviceItemId: service,
+      taxCodeId: tax,
+    }).expect(403);
+    await send(c.s, 'put', '/v1/clinic/billing-settings', {
+      serviceItemId: c.itemA,
+      taxCodeId: tax,
+    }).expect(400);
+    await send(c.s, 'put', '/v1/clinic/billing-settings', {
+      serviceItemId: service,
+      taxCodeId: tax,
+    }).expect(200);
+    await pay('0').expect(400);
+    // The books the company gets when it starts.
+    await send(c.s, 'put', '/v1/sales/settings', {
+      revenueAccountId: c.pick('revenue'),
+      returnsAccountId: c.pick('revenue'),
+      cogsAccountId: c.pick('expense'),
+    }).expect(200);
+    // The desk takes money into cash and bank accounts only, not any asset.
+    await pay('200', '1201').expect(400);
+    const paid = (await pay('200').expect(201)).body;
+    expect(paid.amount).toBe('200');
+    await pay('200').expect(409);
+    const invoice = (await get(c.s, `/v1/sales/invoices/${paid.invoiceId}`).expect(200)).body;
+    expect(invoice.status).toBe('posted');
+    // The tax is inside the fee.
+    expect(Number(invoice.total)).toBe(200);
+    expect(JSON.stringify(invoice)).not.toContain('Mona');
+    const rows = (await get(c.s, `/v1/clinic/appointments?date=${DAY}`).expect(200)).body as {
+      paid: boolean;
+    }[];
+    expect(rows[0]!.paid).toBe(true);
+    await move(c.s, appt.id, 'cancelled').expect(409);
+
+    // A reversed receipt leaves the invoice owing: collected again, not invoiced again.
+    await send(c.s, 'post', `/v1/sales/receipts/${paid.receiptId}/reverse`, {
+      // The receipt is dated in the company's time zone, which may already be tomorrow.
+      date: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10),
+      reason: 'wrong box',
+    }).expect(200);
+    const again = (await get(reception, `/v1/clinic/appointments/${appt.id}/fee`).expect(200)).body;
+    expect(again).toMatchObject({ fixed: true, fee: '200' });
+    expect((await pay('200').expect(201)).body.invoiceId).toBe(paid.invoiceId);
+    await pay('200').expect(409);
   });
 });
 

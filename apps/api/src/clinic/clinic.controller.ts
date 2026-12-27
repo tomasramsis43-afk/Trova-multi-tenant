@@ -7,6 +7,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   UseGuards,
@@ -25,9 +26,11 @@ import {
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { AppointmentsService } from './appointments.service.js';
+import { ClinicBillingService } from './billing.service.js';
 import { ctxOf, inTenant, may, money, need, phone, seesRecords, text, uuid } from './common.js';
 import { MEDICAL_FIELDS, PatientsService } from './patients.service.js';
 import { ClinicSetupService } from './setup.service.js';
+import { VisitsService } from './visits.service.js';
 
 const DepartmentBody = z.strictObject({ name: text(100), branchId: uuid });
 const DepartmentPatch = z
@@ -102,6 +105,34 @@ const StatusBody = z.strictObject({
 });
 const RescheduleBody = z.strictObject({ date: DateOnly, startMinute: minute });
 
+const vital = (min: number, max: number) => z.number().int().min(min).max(max).nullable();
+const measure = (min: number, max: number) => z.number().min(min).max(max).nullable();
+const RxLine = z.strictObject({
+  drug: text(200),
+  dose: text(100).nullable().optional(),
+  frequency: text(100).nullable().optional(),
+  duration: text(100).nullable().optional(),
+  note: text(300).nullable().optional(),
+});
+const VisitBody = z.strictObject({
+  /** The note as it was read; null for the first save. */
+  updatedAt: z.string().datetime().nullable(),
+  bpSystolic: vital(40, 300).optional(),
+  bpDiastolic: vital(20, 200).optional(),
+  pulse: vital(20, 300).optional(),
+  temperature: measure(30, 45).optional(),
+  weight: measure(0.3, 500).optional(),
+  height: measure(20, 260).optional(),
+  oxygen: vital(30, 100).optional(),
+  complaint: text(2000).nullable().optional(),
+  diagnosis: text(2000).nullable().optional(),
+  notes: text(4000).nullable().optional(),
+  followUpDate: DateOnly.nullable().optional(),
+  lines: z.array(RxLine).max(40),
+});
+const BillingSettingsBody = z.strictObject({ serviceItemId: uuid, taxCodeId: uuid });
+const CollectBody = z.strictObject({ accountId: uuid, amount: money });
+
 @Controller('clinic')
 @UseGuards(SessionGuard, PermissionGuard)
 @RequireModule('clinic')
@@ -111,6 +142,8 @@ export class ClinicController {
     private readonly setup: ClinicSetupService,
     private readonly patients: PatientsService,
     private readonly appointments: AppointmentsService,
+    private readonly visits: VisitsService,
+    private readonly billing: ClinicBillingService,
   ) {}
 
   private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
@@ -282,5 +315,56 @@ export class ClinicController {
       this.appointments.reschedule(tx, ctxOf(req), id, b.date, b.startMinute),
     );
     return { ok: true };
+  }
+
+  @Get('appointments/:id/visit')
+  @RequirePermission('clinic.records.view')
+  visit(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, (tx) => this.visits.get(tx, ctxOf(req), id));
+  }
+
+  @Put('appointments/:id/visit')
+  @RequirePermission('clinic.records.write')
+  async saveVisit(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(VisitBody)) b: z.infer<typeof VisitBody>,
+  ) {
+    // Nobody overwrites what they may not read.
+    need(req, 'clinic.records.view');
+    return this.inTenant(req, (tx) => this.visits.save(tx, ctxOf(req), id, b));
+  }
+
+  @Get('billing-settings')
+  @RequirePermission('clinic.setup.manage')
+  billingSettings(@Req() req: AuthzRequest) {
+    return this.inTenant(req, (tx) => this.billing.settings(tx, ctxOf(req).tenantId));
+  }
+
+  @Put('billing-settings')
+  @RequirePermission('clinic.setup.manage')
+  async saveBillingSettings(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(BillingSettingsBody)) b: z.infer<typeof BillingSettingsBody>,
+  ) {
+    await this.inTenant(req, (tx) => this.billing.save(tx, ctxOf(req), b));
+    return { ok: true };
+  }
+
+  @Get('appointments/:id/fee')
+  @RequirePermission('clinic.billing.collect')
+  fee(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, (tx) => this.billing.preview(tx, id));
+  }
+
+  @Post('appointments/:id/fee')
+  @HttpCode(201)
+  @RequirePermission('clinic.billing.collect')
+  collect(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(CollectBody)) b: z.infer<typeof CollectBody>,
+  ) {
+    return this.inTenant(req, (tx) => this.billing.collect(tx, ctxOf(req), id, b));
   }
 }

@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic';
 import { useState } from 'react';
 import { useClinicAccess, useDoctors, type Doctor } from '../../../../components/clinic/data';
+import { BillingSettingsPanel } from '../../../../components/clinic/billing-settings';
 import { Pending } from '../../../../components/purchases/common';
 import { Empty } from '../../../../components/ui';
 import { currencyLabel, formatAmount } from '../../../../lib/format';
@@ -86,6 +87,7 @@ export default function ClinicDoctorsPage() {
           )}
         </section>
       )}
+      {manage ? <BillingSettingsPanel /> : null}
       {open ? (
         <DoctorDialog
           doctor={open === 'new' ? undefined : open}
