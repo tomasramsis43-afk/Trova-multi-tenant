@@ -3,7 +3,6 @@ import type { TenantTx } from '@trova/db';
 import { toDate } from '../accounting/dates.js';
 import { BookingService, type NewBooking } from '../booking/booking.service.js';
 import type { Status } from '../booking/rules.js';
-import { liveInvoices } from '../projects/billed.js';
 import { ClinicBillingService } from './billing.service.js';
 import { audit, type Ctx } from './common.js';
 
@@ -36,10 +35,7 @@ export class AppointmentsService {
       },
       orderBy: [{ providerId: 'asc' }, { startMinute: 'asc' }, { queueNo: 'asc' }],
     });
-    const paid = await this.billing.paid(
-      tx,
-      rows.map((b) => b.invoiceId),
-    );
+    const paid = await this.billing.paid(tx, rows);
     return rows.map((b) => ({
       id: b.id,
       startMinute: b.startMinute,
@@ -50,7 +46,7 @@ export class AppointmentsService {
       reason: b.reason,
       arrivedAt: b.arrivedAt?.toISOString() ?? null,
       doctor: b.provider,
-      paid: Boolean(b.invoiceId && paid.has(b.invoiceId)),
+      paid: paid.has(b.id),
       patient: {
         id: b.patient!.id,
         fileNo: b.patient!.fileNo,
@@ -82,8 +78,7 @@ export class AppointmentsService {
     if (to === 'cancelled' || to === 'no_show') {
       // Waits for a collection in progress, then refuses while the money is in the books.
       await tx.$executeRaw`SELECT 1 FROM bookings WHERE id = ${id}::uuid FOR UPDATE`;
-      const b = await tx.booking.findUnique({ where: { id }, select: { invoiceId: true } });
-      if ((await liveInvoices(tx, [b?.invoiceId])).size) {
+      if (await this.billing.billed(tx, id)) {
         throw new ConflictException({ code: 'FEE_REFUND_FIRST' });
       }
     }

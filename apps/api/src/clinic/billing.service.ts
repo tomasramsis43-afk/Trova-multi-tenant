@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
-import { compare, isZero } from '@trova/money';
+import { compare, div, isZero, mul, roundToCurrency, sub } from '@trova/money';
 import type { BranchScope } from '../authz/branch-scope.js';
 import { liveInvoices } from '../projects/billed.js';
 import { ReceiptService, receivingAccounts } from '../sales/receipt.service.js';
@@ -16,6 +16,12 @@ import { audit, type Ctx } from './common.js';
 /** Exemptions that need the buyer's national id, which the walk-in customer does not have. */
 const NEEDS_BUYER_ID = ['VATEX-SA-HEA', 'VATEX-SA-EDU'];
 
+/** What the patient pays of an insured fee: the share, never above the cap. */
+export function copayOf(fee: string, percent: number, max: string | null, currency: string) {
+  const share = roundToCurrency(div(mul(fee, String(percent)), '100', 6), currency);
+  return max !== null && compare(share, max) > 0 ? roundToCurrency(max, currency) : share;
+}
+
 /**
  * The desk works inside the appointment's branch: its warehouse, and only cash and bank accounts
  * that branch may receive into.
@@ -24,6 +30,10 @@ const deskScope = (branchId: string): BranchScope => ({
   kind: 'branches',
   ids: new Set([branchId]),
 });
+
+/** Today on the company's own calendar. */
+const companyDay = (timeZone: string) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date());
 
 const CUSTOMER_CODE = 'CLINIC-CASH';
 const CUSTOMER = 'مرضى العيادة (نقدي)';
@@ -91,7 +101,18 @@ export class ClinicBillingService {
         invoiceId: true,
         providerId: true,
         provider: { select: { name: true } },
-        patient: { select: { fileNo: true, name: true } },
+        patient: {
+          select: {
+            id: true,
+            fileNo: true,
+            name: true,
+            memberNo: true,
+            copayPercent: true,
+            policyExpiry: true,
+            insurer: true,
+          },
+        },
+        claim: { select: { invoiceId: true, patientShare: true } },
       },
     });
     if (!b?.patient) throw new NotFoundException({ code: 'APPOINTMENT_NOT_FOUND' });
@@ -111,13 +132,79 @@ export class ClinicBillingService {
     return open?.open ?? '0';
   }
 
-  /** Of these invoices, the ones whose money is in: a reversed receipt leaves one owing. */
-  async paid(tx: TenantTx, invoiceIds: (string | null)[]): Promise<Set<string>> {
-    const live = [...(await liveInvoices(tx, invoiceIds))];
-    if (!live.length) return new Set();
-    const open = await this.receipts.openInvoices(tx, { kind: 'company' }, null, live);
+  /** The claim that still counts: one whose invoice a credit note has not taken back. */
+  private async liveClaim(
+    tx: TenantTx,
+    claim: { invoiceId: string; patientShare: { toFixed(): string } } | null,
+  ) {
+    if (!claim || !(await liveInvoices(tx, [claim.invoiceId])).size) return null;
+    return { invoiceId: claim.invoiceId, patientShare: claim.patientShare.toFixed() };
+  }
+
+  /**
+   * Of these appointments, the ones with nothing left to take at the desk: the cash is in, or an
+   * insurer was billed for all of it. A reversed receipt leaves one owing.
+   */
+  async paid(tx: TenantTx, bookings: { id: string; invoiceId: string | null }[]) {
+    const claims = await tx.clinicClaim.findMany({
+      where: { bookingId: { in: bookings.map((b) => b.id) } },
+      select: { bookingId: true, invoiceId: true, patientShare: true },
+    });
+    const live = await liveInvoices(tx, [
+      ...bookings.map((b) => b.invoiceId),
+      ...claims.map((c) => c.invoiceId),
+    ]);
+    const cash = bookings.flatMap((b) => (b.invoiceId && live.has(b.invoiceId) ? b.invoiceId : []));
+    const open = cash.length
+      ? await this.receipts.openInvoices(tx, { kind: 'company' }, null, cash)
+      : [];
     const owing = new Set(open.filter((i) => compare(i.open, '0') > 0).map((i) => i.id));
-    return new Set(live.filter((id) => !owing.has(id)));
+    // A claim taken back by a credit note: the insurer's part is to be sent again.
+    const rejected = new Set(claims.filter((c) => !live.has(c.invoiceId)).map((c) => c.bookingId));
+    const covered = new Set(
+      claims
+        .filter((c) => live.has(c.invoiceId) && isZero(c.patientShare.toFixed()))
+        .map((c) => c.bookingId),
+    );
+    return new Set(
+      bookings
+        .filter(
+          (b) =>
+            covered.has(b.id) ||
+            (!rejected.has(b.id) &&
+              b.invoiceId !== null &&
+              live.has(b.invoiceId) &&
+              !owing.has(b.invoiceId)),
+        )
+        .map((b) => b.id),
+    );
+  }
+
+  /**
+   * The insurer's part of a claim a credit note took back, when the patient's own part is
+   * already in: what is to be claimed again.
+   */
+  private async resend(
+    tx: TenantTx,
+    claim: { invoiceId: string; patientShare: { toFixed(): string } } | null,
+    owed: string | null,
+  ): Promise<string | null> {
+    if (!claim || owed === null || compare(owed, '0') > 0) return null;
+    if ((await liveInvoices(tx, [claim.invoiceId])).size) return null;
+    const { total } = await tx.salesInvoice.findUniqueOrThrow({
+      where: { id: claim.invoiceId },
+      select: { total: true },
+    });
+    return total.toFixed();
+  }
+
+  /** Whether any money of this appointment is in the books. */
+  async billed(tx: TenantTx, bookingId: string): Promise<boolean> {
+    const b = await tx.booking.findUnique({
+      where: { id: bookingId },
+      select: { invoiceId: true, claim: { select: { invoiceId: true } } },
+    });
+    return (await liveInvoices(tx, [b?.invoiceId, b?.claim?.invoiceId])).size > 0;
   }
 
   /** What the desk shows before taking the money. */
@@ -128,18 +215,38 @@ export class ClinicBillingService {
       select: { fee: true },
     });
     const owed = await this.owed(tx, b.invoiceId);
-    const { baseCurrency } = await tx.tenant.findFirstOrThrow({ select: { baseCurrency: true } });
+    const claim = await this.liveClaim(tx, b.claim);
+    const tenant = await tx.tenant.findFirstOrThrow({ select: { baseCurrency: true } });
     const accounts = await receivingAccounts(tx, deskScope(b.branchId));
     const open = owed !== null && compare(owed, '0') > 0;
+    // The insurer was billed already: only the patient's own share is left.
+    const share = !open && owed === null && claim ? claim.patientShare : null;
+    const resend = await this.resend(tx, b.claim, owed);
+    const done =
+      resend === null &&
+      ((owed !== null && !open) || (claim !== null && !open && isZero(claim.patientShare)));
+    const p = b.patient;
+    const policy =
+      !claim && !open && !done && p.insurer?.isActive
+        ? {
+            insurer: p.insurer.name,
+            memberNo: p.memberNo,
+            percent: p.copayPercent ?? p.insurer.copayPercent,
+            max: p.insurer.copayMax?.toFixed() ?? null,
+            expired: p.policyExpiry !== null && p.policyExpiry < b.date,
+          }
+        : null;
     return {
-      patient: b.patient.name,
+      patient: p.name,
       doctor: b.provider.name,
-      fee: open ? owed : (doctor?.fee.toFixed() ?? '0'),
-      // An invoice still owing is collected whole: the amount is not typed again.
-      fixed: open,
-      invoiceId: owed !== null && !open ? b.invoiceId : null,
+      fee: open ? owed : (resend ?? share ?? doctor?.fee.toFixed() ?? '0'),
+      // What is already billed is collected whole: the amount is not typed again.
+      fixed: open || resend !== null || share !== null,
+      resend: resend !== null,
+      collected: done,
+      policy,
       accounts: accounts
-        .filter((a) => a.isActive && (!a.currency || a.currency === baseCurrency))
+        .filter((a) => a.isActive && (!a.currency || a.currency === tenant.baseCurrency))
         .map((a) => ({ id: a.id, code: a.code, nameAr: a.nameAr })),
     };
   }
@@ -160,11 +267,65 @@ export class ClinicBillingService {
     return made.id;
   }
 
+  /** A posted invoice of one visit, to the walk-in customer or to an insurer. */
+  private async invoice(
+    tx: TenantTx,
+    ctx: Ctx,
+    b: { branchId: string; provider: { name: string }; patient: { fileNo: string } },
+    customerId: string,
+    amount: string,
+    date: Date,
+    settings: { serviceItemId: string; taxCodeId: string },
+  ) {
+    const warehouse = await tx.warehouse.findFirst({
+      where: { branchId: b.branchId, isActive: true },
+      select: { id: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (!warehouse) throw new ConflictException({ code: 'BRANCH_HAS_NO_WAREHOUSE' });
+    const scope = deskScope(b.branchId);
+    const doc = await this.invoices.createDraft(tx, ctx, scope, {
+      customerId,
+      warehouseId: warehouse.id,
+      date,
+      memo: b.patient.fileNo,
+      lines: [
+        {
+          itemId: settings.serviceItemId,
+          taxCodeId: settings.taxCodeId,
+          description: `كشف: ${b.provider.name}`,
+          qty: '1',
+          // The fee is what is paid.
+          unitPrice: amount,
+          priceIncludesTax: true,
+        },
+      ],
+    });
+    const posted = await this.invoices.postOrSubmit(tx, ctx, scope, doc.id);
+    // A policy that sends it for approval would leave the money taken and nothing booked.
+    if (posted.status !== 'posted') throw new ConflictException({ code: 'FEE_NEEDS_APPROVAL' });
+    const { total } = await tx.salesInvoice.findUniqueOrThrow({
+      where: { id: doc.id },
+      select: { total: true },
+    });
+    return { id: doc.id, total: total.toFixed() };
+  }
+
+  /**
+   * `amount` is the whole fee when an insurer is billed, and the cash taken otherwise.
+   */
   async collect(
     tx: TenantTx,
     ctx: Ctx,
     bookingId: string,
-    input: { accountId: string; amount: string },
+    input: {
+      accountId?: string;
+      amount: string;
+      insured?: boolean;
+      approvalNo?: string;
+      /** What the desk was shown: refused if the policy changed since. */
+      patientShare?: string;
+    },
   ) {
     // One collection per appointment: a second press waits here, then finds the invoice.
     await tx.$executeRaw`SELECT 1 FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
@@ -173,96 +334,143 @@ export class ClinicBillingService {
       throw new ConflictException({ code: 'APPOINTMENT_CLOSED' });
     }
     const owed = await this.owed(tx, b.invoiceId);
-    if (owed !== null && compare(owed, '0') <= 0) {
+    const claim = await this.liveClaim(tx, b.claim);
+    const resend = await this.resend(tx, b.claim, owed);
+    if (
+      resend === null &&
+      (owed !== null ? compare(owed, '0') <= 0 : claim !== null && isZero(claim.patientShare))
+    ) {
       throw new ConflictException({ code: 'FEE_COLLECTED' });
     }
     if (isZero(input.amount) || compare(input.amount, '0') < 0) {
       throw new BadRequestException({ code: 'AMOUNT_INVALID' });
     }
     // The company's own day, never one the desk chooses.
-    const { timezone } = await tx.tenant.findUniqueOrThrow({
+    const { timezone, baseCurrency } = await tx.tenant.findUniqueOrThrow({
       where: { id: ctx.tenantId },
-      select: { timezone: true },
+      select: { timezone: true, baseCurrency: true },
     });
-    const today = new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date());
+    const today = companyDay(timezone);
     const date = new Date(`${today}T00:00:00.000Z`);
-    const scope = deskScope(b.branchId);
-    let invoiceId = b.invoiceId!;
-    let customerId: string;
-    let total: string;
-    if (owed !== null) {
-      // Its receipt was reversed: take the money again against the same invoice.
-      if (compare(input.amount, owed) !== 0) {
-        throw new BadRequestException({ code: 'AMOUNT_INVALID' });
-      }
-      ({ customerId } = await tx.salesInvoice.findUniqueOrThrow({
-        where: { id: invoiceId },
-        select: { customerId: true },
-      }));
-      total = owed;
-    } else {
-      const s = await tx.clinicSettings.findUnique({ where: { tenantId: ctx.tenantId } });
+    // Already billed: a receipt reversed, or the insurer's part posted without the patient's.
+    const fixed = resend ?? owed ?? claim?.patientShare ?? null;
+    if (
+      fixed !== null &&
+      (Boolean(input.insured) !== (resend !== null) || compare(input.amount, fixed) !== 0)
+    ) {
+      throw new BadRequestException({ code: 'AMOUNT_INVALID' });
+    }
+    const s = await tx.clinicSettings.findUnique({ where: { tenantId: ctx.tenantId } });
+    const settings = () => {
       if (!s?.serviceItemId || !s.taxCodeId) {
         throw new ConflictException({ code: 'CLINIC_BILLING_NOT_SET' });
       }
-      const warehouse = await tx.warehouse.findFirst({
-        where: { branchId: b.branchId, isActive: true },
-        select: { id: true },
-        orderBy: { createdAt: 'asc' },
-      });
-      if (!warehouse) throw new ConflictException({ code: 'BRANCH_HAS_NO_WAREHOUSE' });
-      customerId = await this.customer(tx, ctx.tenantId, s.customerId);
-      const doc = await this.invoices.createDraft(tx, ctx, scope, {
-        customerId,
-        warehouseId: warehouse.id,
-        date,
-        memo: b.patient.fileNo,
-        lines: [
-          {
-            itemId: s.serviceItemId,
-            taxCodeId: s.taxCodeId,
-            description: `كشف: ${b.provider.name}`,
-            qty: '1',
-            // The fee is what the patient pays.
-            unitPrice: input.amount,
-            priceIncludesTax: true,
-          },
-        ],
-      });
-      const posted = await this.invoices.postOrSubmit(tx, ctx, scope, doc.id);
-      // A policy that sends it for approval would leave the money taken and nothing booked.
-      if (posted.status !== 'posted') throw new ConflictException({ code: 'FEE_NEEDS_APPROVAL' });
-      const made = await tx.salesInvoice.findUniqueOrThrow({
-        where: { id: doc.id },
-        select: { total: true },
-      });
-      invoiceId = doc.id;
-      total = made.total.toFixed();
+      return { serviceItemId: s.serviceItemId, taxCodeId: s.taxCodeId };
+    };
+
+    let cash = input.amount;
+    let claimed: { invoiceId: string; amount: string } | null = null;
+    if (input.insured) {
+      const p = b.patient;
+      if (!p.insurer?.isActive) throw new ConflictException({ code: 'NO_POLICY' });
+      // Covered or not is a matter of the day of the visit.
+      if (p.policyExpiry && p.policyExpiry < b.date) {
+        throw new ConflictException({ code: 'POLICY_EXPIRED' });
+      }
+      const fee = roundToCurrency(input.amount, baseCurrency);
+      cash =
+        resend !== null
+          ? '0'
+          : copayOf(
+              fee,
+              p.copayPercent ?? p.insurer.copayPercent,
+              p.insurer.copayMax?.toFixed() ?? null,
+              baseCurrency,
+            );
+      if (
+        resend === null &&
+        input.patientShare !== undefined &&
+        compare(cash, input.patientShare) !== 0
+      ) {
+        throw new ConflictException({ code: 'SHARE_CHANGED' });
+      }
+      const rest = sub(fee, cash);
+      if (compare(rest, '0') > 0) {
+        const doc = await this.invoice(tx, ctx, b, p.insurer.customerId, rest, date, settings());
+        const data = {
+          patientId: p.id,
+          insurerId: p.insurer.id,
+          memberNo: p.memberNo,
+          approvalNo: input.approvalNo ?? null,
+          invoiceId: doc.id,
+          // What the patient paid stays theirs when the insurer's part is sent again.
+          patientShare: resend !== null ? b.claim!.patientShare.toFixed() : cash,
+          createdBy: ctx.userId,
+        };
+        // A claim taken back by a credit note is replaced.
+        await tx.clinicClaim.upsert({
+          where: { tenantId_bookingId: { tenantId: ctx.tenantId, bookingId } },
+          create: { ...data, tenantId: ctx.tenantId, bookingId },
+          update: data,
+          select: { id: true },
+        });
+        claimed = { invoiceId: doc.id, amount: doc.total };
+      }
     }
-    const receipt = await this.receipts.create(tx, ctx, scope, {
-      requestId: randomUUID(),
-      customerId,
-      branchId: b.branchId,
-      accountId: input.accountId,
-      date,
-      amount: total,
-      allocations: [{ invoiceId, amount: total }],
-    });
-    await tx.booking.update({
-      where: { id: bookingId },
-      data: { invoiceId },
-      select: { id: true },
-    });
+
+    let taken: { invoiceId: string; receiptId: string; amount: string } | null = null;
+    if (compare(cash, '0') > 0) {
+      if (!input.accountId) throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
+      let invoiceId = b.invoiceId!;
+      let customerId: string;
+      let total: string;
+      if (owed !== null) {
+        // Its receipt was reversed: take the money again against the same invoice.
+        ({ customerId } = await tx.salesInvoice.findUniqueOrThrow({
+          where: { id: invoiceId },
+          select: { customerId: true },
+        }));
+        total = owed;
+      } else {
+        const need = settings();
+        customerId = await this.customer(tx, ctx.tenantId, s!.customerId);
+        const doc = await this.invoice(tx, ctx, b, customerId, cash, date, need);
+        invoiceId = doc.id;
+        total = doc.total;
+      }
+      const receipt = await this.receipts.create(tx, ctx, deskScope(b.branchId), {
+        requestId: randomUUID(),
+        customerId,
+        branchId: b.branchId,
+        accountId: input.accountId,
+        date,
+        amount: total,
+        allocations: [{ invoiceId, amount: total }],
+      });
+      await tx.booking.update({
+        where: { id: bookingId },
+        data: { invoiceId },
+        select: { id: true },
+      });
+      taken = { invoiceId, receiptId: receipt.id, amount: total };
+    }
     const doctor = await tx.clinicDoctor.findFirst({
       where: { providerId: b.providerId },
       select: { fee: true },
     });
     // The doctor's fee beside what was taken: a discount shows.
     await audit(tx, ctx, 'fee.collect', 'booking', bookingId, {
-      invoiceId,
-      amount: total,
+      invoiceId: taken?.invoiceId,
+      amount: taken?.amount ?? '0',
+      claimInvoiceId: claimed?.invoiceId,
+      claimed: claimed?.amount,
       fee: doctor?.fee.toFixed() ?? '0',
     });
-    return { invoiceId, receiptId: receipt.id, amount: total };
+    return {
+      invoiceId: taken?.invoiceId ?? null,
+      receiptId: taken?.receiptId ?? null,
+      amount: taken?.amount ?? '0',
+      claimed: claimed?.amount ?? '0',
+    };
   }
 }

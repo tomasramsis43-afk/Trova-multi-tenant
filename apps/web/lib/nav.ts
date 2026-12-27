@@ -595,6 +595,16 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['طبيب', 'قسم', 'doctors'],
   },
   {
+    id: 'clinic-insurance',
+    title: 'التأمين',
+    href: '/clinic/insurance',
+    group: 'clinic',
+    anyOf: ['clinic.billing.collect', 'clinic.setup.manage'],
+    module: 'clinic',
+    wholeCompany: 'clinic.billing.collect',
+    keywords: ['تأمين', 'مطالبات', 'insurance'],
+  },
+  {
     id: 'assets',
     title: 'سجل الأصول الثابتة',
     href: '/assets',

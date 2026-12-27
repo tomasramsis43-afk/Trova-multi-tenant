@@ -78,6 +78,13 @@ export interface Patient extends PatientRow {
   address: string | null;
   emergencyContact: string | null;
   medical: Medical | null;
+  insurance: {
+    insurerId: string;
+    insurer: string;
+    memberNo: string | null;
+    copayPercent: number | null;
+    policyExpiry: string | null;
+  } | null;
   appointments: {
     id: string;
     date: string;
@@ -135,7 +142,15 @@ export interface FeePreview {
   doctor: string;
   fee: string;
   fixed: boolean;
-  invoiceId: string | null;
+  collected: boolean;
+  resend: boolean;
+  policy: {
+    insurer: string;
+    memberNo: string | null;
+    percent: number;
+    max: string | null;
+    expired: boolean;
+  } | null;
   accounts: { id: string; code: string; nameAr: string }[];
 }
 export interface BillingSettings {
@@ -143,6 +158,30 @@ export interface BillingSettings {
   taxCodeId: string | null;
   items: { id: string; nameAr: string }[];
   taxCodes: { id: string; nameAr: string }[];
+}
+
+export interface Insurer {
+  id: string;
+  name: string;
+  copayPercent: number;
+  copayMax: string | null;
+  isActive: boolean;
+}
+export interface Claim {
+  id: string;
+  date: string;
+  insurer: string;
+  patient: string;
+  fileNo: string;
+  memberNo: string | null;
+  approvalNo: string | null;
+  doctor: string;
+  invoiceId: string;
+  invoice: string | null;
+  amount: string;
+  patientShare: string;
+  owed: string;
+  status: 'open' | 'paid' | 'cancelled';
 }
 
 /** 615 → "10:15". */
