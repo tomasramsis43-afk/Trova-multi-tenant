@@ -17,6 +17,7 @@ import { Timeline } from '../home/timeline';
 import { PHONE, useMedia } from '../home/use-media';
 import { SHOP, type OrderList, type OrderRow, type SettingsReply } from '../shop-admin/data';
 import { Alert, Loading } from '../ui';
+import { BalanceFigure } from './balance-figure';
 import { EInvoicingLine } from './einvoicing-line';
 import { mayReceive } from './may-receive';
 import { OpeningMoney } from './opening-money';
@@ -113,105 +114,118 @@ export function JourneyHome({ reports }: { reports: boolean }) {
       {setup.data ? <SetupChecklist setup={setup.data} onChange={setup.reload} /> : null}
       <EInvoicingLine />
       <TwoStepLine />
-      {summary ? (
-        <section className="t-journey-hero">
-          <p>{tr('معك اليوم')}</p>
-          <strong>
-            <span className="t-num">{money(summary.cash)}</span>{' '}
-            {currencyLabel(access.company.baseCurrency)}
-          </strong>
-          {['retail', 'restaurant', 'service'].includes(
-            journeyOf(access.company.sector)?.kind ?? '',
-          ) && summary.salesCountToday !== undefined ? (
-            <p>
-              {tr('بعت اليوم بـ {amount} قبل الضريبة في {n} فاتورة', {
-                amount: money(summary.salesToday),
-                n: summary.salesCountToday,
-              })}
-            </p>
+      <div className="t-today-top">
+        <div className="t-today-lead">
+          {summary ? (
+            <section className="t-journey-hero">
+              <p>{tr('معك اليوم')}</p>
+              <strong>
+                <BalanceFigure value={summary.cash} /> {currencyLabel(access.company.baseCurrency)}
+              </strong>
+              {['retail', 'restaurant', 'service'].includes(
+                journeyOf(access.company.sector)?.kind ?? '',
+              ) && summary.salesCountToday !== undefined ? (
+                <p>
+                  {tr('بعت اليوم بـ {amount} قبل الضريبة في {n} فاتورة', {
+                    amount: money(summary.salesToday),
+                    n: summary.salesCountToday,
+                  })}
+                </p>
+              ) : null}
+              {shop ? (
+                <p>
+                  {shop.count === 0
+                    ? tr('لا طلبات جديدة من المتجر')
+                    : shop.count > shop.fresh.length
+                      ? tr('{n} طلبات جديدة', { n: shop.count })
+                      : shop.count === 1
+                        ? tr('طلب جديد بـ {amount}', { amount: money(shop.fresh[0]!.total) })
+                        : tr('{n} طلبات جديدة بـ {amount}', {
+                            n: shop.count,
+                            amount: money(add('0', ...shop.fresh.map((o) => o.total))),
+                          })}
+                </p>
+              ) : null}
+              <p>
+                {compare(summary.receivable, '0') < 0
+                  ? // Returned goods already paid for: the shop owes the buyer until it pays back.
+                    tr('للعملاء عندك {credit}، وعليك {payable} للموردين', {
+                      credit: money(sub('0', summary.receivable)),
+                      payable: money(summary.payable),
+                    })
+                  : tr('لك {receivable} عند العملاء، وعليك {payable} للموردين', {
+                      receivable: money(summary.receivable),
+                      payable: money(summary.payable),
+                    })}
+              </p>
+              {summary.retentionHeld && compare(summary.retentionHeld, '0') > 0 ? (
+                <p>
+                  {tr('ولك كمان {held} محتجزة عند العملاء لحد تسليم الأعمال', {
+                    held: money(summary.retentionHeld),
+                  })}
+                </p>
+              ) : null}
+            </section>
+          ) : reports ? (
+            <Alert tone="warn" title={tr('تعذّر تحميل أرقام اليوم.')} />
           ) : null}
-          {shop ? (
-            <p>
-              {shop.count === 0
-                ? tr('لا طلبات جديدة من المتجر')
-                : shop.count > shop.fresh.length
-                  ? tr('{n} طلبات جديدة', { n: shop.count })
-                  : shop.count === 1
-                    ? tr('طلب جديد بـ {amount}', { amount: money(shop.fresh[0]!.total) })
-                    : tr('{n} طلبات جديدة بـ {amount}', {
-                        n: shop.count,
-                        amount: money(add('0', ...shop.fresh.map((o) => o.total))),
-                      })}
-            </p>
+          {summary?.floatGap ? (
+            <ShiftFloat gap={summary.floatGap} onDone={() => void load()} />
           ) : null}
-          <p>
-            {compare(summary.receivable, '0') < 0
-              ? // Returned goods already paid for: the shop owes the buyer until it pays back.
-                tr('للعملاء عندك {credit}، وعليك {payable} للموردين', {
-                  credit: money(sub('0', summary.receivable)),
-                  payable: money(summary.payable),
-                })
-              : tr('لك {receivable} عند العملاء، وعليك {payable} للموردين', {
-                  receivable: money(summary.receivable),
-                  payable: money(summary.payable),
-                })}
-          </p>
-          {summary.retentionHeld && compare(summary.retentionHeld, '0') > 0 ? (
-            <p>
-              {tr('ولك كمان {held} محتجزة عند العملاء لحد تسليم الأعمال', {
-                held: money(summary.retentionHeld),
-              })}
-            </p>
+          {summary && compare(summary.cash, '0') < 0 ? (
+            <OpeningMoney onDone={() => void load()} />
           ) : null}
-        </section>
-      ) : reports ? (
-        <Alert tone="warn" title={tr('تعذّر تحميل أرقام اليوم.')} />
-      ) : null}
-      {summary?.floatGap ? <ShiftFloat gap={summary.floatGap} onDone={() => void load()} /> : null}
-      {summary && compare(summary.cash, '0') < 0 ? (
-        <OpeningMoney onDone={() => void load()} />
-      ) : null}
-      {head && (head.kind === 'below' || head.kind === 'breaks') ? (
-        <Alert tone="warn" title={head.title} />
-      ) : null}
-      {factory &&
-      access.subscription.writable &&
-      access.modules.includes('manufacturing') &&
-      canCompany(access, 'manufacturing.orders.manage') &&
-      canCompany(access, 'manufacturing.recipes.view') ? (
-        <button type="button" className="t-btn t-btn-primary" onClick={() => setProducing(true)}>
-          {tr('أمر إنتاج جديد')}
-        </button>
-      ) : null}
-      {journeyOf(access.company.sector)?.kind === 'restaurant' &&
-      access.modules.includes('restaurant') &&
-      can(access, 'restaurant.orders.manage') ? (
-        <Link className="t-btn t-btn-primary" href="/restaurant">
-          {tr('خد طلب جديد')}
-        </Link>
-      ) : journeyOf(access.company.sector)?.kind === 'restaurant' &&
-        access.modules.includes('pos') &&
-        can(access, 'pos.sales.create') ? (
-        // Someone who only takes the money: the till is the job.
-        <Link className="t-btn t-btn-primary" href="/pos">
-          {tr('افتح الكاشير')}
-        </Link>
-      ) : journeyOf(access.company.sector)?.kind === 'restaurant' &&
-        access.modules.includes('restaurant') &&
-        can(access, 'restaurant.kitchen.manage') ? (
-        <Link className="t-btn t-btn-primary" href="/kitchen">
-          {tr('شاشة المطبخ')}
-        </Link>
-      ) : null}
-      {journeyOf(access.company.sector)?.kind === 'service' &&
-      access.subscription.writable &&
-      mayReceive(access) ? (
-        <button type="button" className="t-btn t-btn-primary" onClick={() => setReceiving(true)}>
-          {tr('استلم جهاز')}
-        </button>
-      ) : null}
-      {shop?.slug ? <ShopLink slug={shop.slug} /> : null}
-      <Tasks timeline={timeline} />
+          {head && (head.kind === 'below' || head.kind === 'breaks') ? (
+            <Alert tone="warn" title={head.title} />
+          ) : null}
+          {factory &&
+          access.subscription.writable &&
+          access.modules.includes('manufacturing') &&
+          canCompany(access, 'manufacturing.orders.manage') &&
+          canCompany(access, 'manufacturing.recipes.view') ? (
+            <button
+              type="button"
+              className="t-btn t-btn-primary"
+              onClick={() => setProducing(true)}
+            >
+              {tr('أمر إنتاج جديد')}
+            </button>
+          ) : null}
+          {journeyOf(access.company.sector)?.kind === 'restaurant' &&
+          access.modules.includes('restaurant') &&
+          can(access, 'restaurant.orders.manage') ? (
+            <Link className="t-btn t-btn-primary" href="/restaurant">
+              {tr('خد طلب جديد')}
+            </Link>
+          ) : journeyOf(access.company.sector)?.kind === 'restaurant' &&
+            access.modules.includes('pos') &&
+            can(access, 'pos.sales.create') ? (
+            // Someone who only takes the money: the till is the job.
+            <Link className="t-btn t-btn-primary" href="/pos">
+              {tr('افتح الكاشير')}
+            </Link>
+          ) : journeyOf(access.company.sector)?.kind === 'restaurant' &&
+            access.modules.includes('restaurant') &&
+            can(access, 'restaurant.kitchen.manage') ? (
+            <Link className="t-btn t-btn-primary" href="/kitchen">
+              {tr('شاشة المطبخ')}
+            </Link>
+          ) : null}
+          {journeyOf(access.company.sector)?.kind === 'service' &&
+          access.subscription.writable &&
+          mayReceive(access) ? (
+            <button
+              type="button"
+              className="t-btn t-btn-primary"
+              onClick={() => setReceiving(true)}
+            >
+              {tr('استلم جهاز')}
+            </button>
+          ) : null}
+          {shop?.slug ? <ShopLink slug={shop.slug} /> : null}
+        </div>
+        <Tasks timeline={timeline} />
+      </div>
       {receiving ? <QuickReceive onClose={() => setReceiving(false)} /> : null}
       {producing ? <QuickOrder onClose={() => setProducing(false)} /> : null}
       {timeline && head?.kind !== 'empty' ? (

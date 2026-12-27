@@ -14,16 +14,16 @@
   --petal-4: #b7a6ee;
 
   /* Neutrals */
-  --bg: #eceef6;
+  --bg: #f4f4f8;
   --surface: #ffffff;
-  --surface-2: #f6f7fb;
+  --surface-2: #fafafc;
   --tint: #e1e4f1;
   --text: #1d1a45;
   --text-2: #33305c;
   --muted: #55557a;
   --faint: #5f5f85;
-  --border: #dcdfec;
-  --border-strong: #cfd2e4;
+  --border: #e6e6ef;
+  --border-strong: #d9d9e6;
   --control: #7f7fa0;
 
   /* Accent (Hospital blue) */
@@ -373,8 +373,8 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: #b7a6ee;
-  color: #1d1a45;
+  background: var(--accent-fill);
+  color: var(--on-fill);
   font-weight: 700;
   font-size: var(--fs-13);
   border: 0;
@@ -1631,6 +1631,7 @@ html:has(.t-cmdzone) {
   fill: none;
   stroke: var(--text);
   stroke-width: 5;
+  stroke-linecap: round;
   stroke-linejoin: round;
 }
 .t-tl-future {
@@ -3113,23 +3114,121 @@ html[dir='ltr'] .t-rail i.is-ahead {
 .t-app .t-check-row {
   min-height: 44px;
 }
+/* The balance: the logo in points of light behind it, as on the public site. */
 .t-journey-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: var(--s4);
-  border-radius: var(--r-xl);
-  background: #1d1a45;
+  justify-content: center;
+  gap: 6px;
+  padding: 28px 22px;
+  border-radius: 26px;
+  background: #0a0920;
   color: #fff;
+}
+.t-journey-hero::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset-block: 0;
+  inset-inline-end: -70px;
+  width: 200px;
+  background: url('/home/petals.webp') center / contain no-repeat;
 }
 .t-journey-hero p {
   margin: 0;
-  color: #d6d4ee;
-  font-size: var(--fs-14);
+  color: #c9c8e6;
+  font-size: 15px;
+}
+.t-app .t-journey-hero > p:first-child {
+  font-size: var(--fs-16);
 }
 .t-journey-hero strong {
+  margin: 2px 0 10px;
+  color: #c9c8e6;
   font-family: var(--font-head);
-  font-size: var(--fs-28);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.t-journey-hero strong .t-num {
+  display: inline-block;
+  color: #fff;
+  font-family: var(--font-head);
+  font-size: clamp(38px, 12vw, 52px);
+  letter-spacing: -0.02em;
+}
+/* A balance in the millions, or with halalas, still fits one line on a phone. */
+.t-journey-hero strong .t-num.is-long {
+  font-size: clamp(28px, 8.4vw, 44px);
+}
+.t-journey-hero:has(.is-long)::after {
+  opacity: 0.45;
+}
+.t-today-top,
+.t-today-lead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s5);
+  min-width: 0;
+}
+.t-today-lead:empty {
+  display: none;
+}
+.t-today-lead > .t-alert.is-warn {
+  padding: 0 var(--s2);
+  background: none;
+}
+.t-today-top .t-panel-h {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.t-app .t-today-top .t-panel-h h2 {
+  font-size: 20px;
+  font-weight: 600;
+}
+.t-app:not([data-theme='dark']) :is(.t-today-top > .t-panel, .t-tl-panel) {
+  box-shadow:
+    0 0 0 1px #ececf3,
+    0 24px 48px -36px rgba(29, 26, 69, 0.35);
+}
+@media (min-width: 1000px) {
+  .t-page:has(> .t-today-top) {
+    max-width: 1368px;
+  }
+  /* The balance beside what needs doing; one column when there is no balance to show. */
+  .t-today-top:has(.t-journey-hero) {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  }
+  .t-journey-hero {
+    min-height: 200px;
+    padding: 36px;
+  }
+  .t-journey-hero::after {
+    inset-block: 24px;
+    inset-inline-end: 36px;
+    width: 36%;
+    max-width: 260px;
+  }
+  .t-today-lead .t-journey-hero {
+    flex: 1;
+    min-height: 290px;
+  }
+  .t-journey-hero strong {
+    font-size: 22px;
+  }
+  .t-journey-hero strong .t-num {
+    font-size: 68px;
+  }
+  .t-journey-hero strong .t-num.is-long {
+    font-size: 48px;
+  }
+  .t-today-top > .t-panel {
+    padding: var(--s3) 6px;
+  }
 }
 .t-rows {
   list-style: none;
