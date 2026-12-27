@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
-import { OWNER_ROLE, PERMISSION_KEYS } from './permissions.js';
+import { OWNER_ROLE, PERMISSION_KEYS, readsAll } from './permissions.js';
 
 export interface Grants {
   membershipId: string;
@@ -46,10 +46,8 @@ export class AuthzService {
         membershipId: membership.id,
         isOwner: false,
         support: true,
-        // Not what each person earns, as for the auditor role.
-        tenantWide: new Set(
-          [...PERMISSION_KEYS].filter((k) => /\.view(_all)?$/.test(k) && k !== 'payroll.runs.view'),
-        ),
+        // As for the auditor role.
+        tenantWide: new Set([...PERMISSION_KEYS].filter(readsAll)),
         byBranch: new Map<string, Set<string>>(),
       };
     }

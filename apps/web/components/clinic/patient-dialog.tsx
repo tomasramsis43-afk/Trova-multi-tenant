@@ -21,10 +21,10 @@ export function PatientDialog({
   patient?: Patient;
   name?: string;
   onClose: () => void;
-  onSaved: (id: string) => void;
+  onSaved: (id: string, name: string) => void;
 }) {
   const { may } = useClinicAccess();
-  const writesRecords = may('records.write');
+  const writesRecords = may('records.view') && may('records.write');
   const [before] = useState(() => ({
     name: patient?.name ?? name ?? '',
     phone: patient?.phone ?? '',
@@ -59,10 +59,10 @@ export function PatientDialog({
     try {
       if (!patient) {
         const made = await api<{ id: string }>(`${CLN}/patients`, { method: 'POST', body });
-        onSaved(made.id);
+        onSaved(made.id, form.name.trim());
       } else {
         if (keys.length) await api(`${CLN}/patients/${patient.id}`, { method: 'PATCH', body });
-        onSaved(patient.id);
+        onSaved(patient.id, form.name.trim());
       }
     } catch (err) {
       setError(errorText(err, CLINIC_ERRORS));

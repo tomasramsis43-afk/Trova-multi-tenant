@@ -212,10 +212,10 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
         : null;
     }
     if (id === 'doctor') {
-      return can(access, 'clinic.setup.manage') ? button(() => setAdding(id)) : null;
+      return canCompany(access, 'clinic.setup.manage') ? button(() => setAdding(id)) : null;
     }
     if (id === 'patient') {
-      return can(access, 'clinic.patients.manage') ? button(() => setAdding(id)) : null;
+      return canCompany(access, 'clinic.patients.manage') ? button(() => setAdding(id)) : null;
     }
     if (id === 'tables') {
       return can(access, 'restaurant.settings.manage') ? button(() => setAdding(id)) : null;

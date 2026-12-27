@@ -152,13 +152,16 @@ export class ClinicSetupService {
 
   async updateDoctor(tx: TenantTx, ctx: Ctx, id: string, input: DoctorInput): Promise<void> {
     const where = { tenantId_providerId: { tenantId: ctx.tenantId, providerId: id } };
-    if (!(await tx.clinicDoctor.findUnique({ where }))) {
-      throw new NotFoundException({ code: 'PROVIDER_NOT_FOUND' });
+    const found = await tx.clinicDoctor.findUnique({ where, include: { provider: true } });
+    if (!found) throw new NotFoundException({ code: 'PROVIDER_NOT_FOUND' });
+    // Only what changes is checked: a doctor who left can still be stopped.
+    const department =
+      input.departmentId && input.departmentId !== found.departmentId
+        ? await this.department(tx, input.departmentId)
+        : undefined;
+    if (input.userId && input.userId !== found.provider.userId) {
+      await this.expectMember(tx, input.userId);
     }
-    const department = input.departmentId
-      ? await this.department(tx, input.departmentId)
-      : undefined;
-    if (input.userId) await this.expectMember(tx, input.userId);
     try {
       await tx.bookingProvider.update({
         where: { id },

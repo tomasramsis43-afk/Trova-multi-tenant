@@ -175,7 +175,7 @@ async function clinicTasks(access: Access): Promise<Task[]> {
   if (
     journeyOf(access.company.sector)?.kind !== 'clinic' ||
     !access.modules.includes('clinic') ||
-    !can(access, 'clinic.appointments.view')
+    !canCompany(access, 'clinic.appointments.view')
   )
     return [];
   const rows = await api<Appointment[]>(`${CLN}/appointments?date=${today()}`);

@@ -571,6 +571,7 @@ export const SCREENS: readonly Screen[] = [
     group: 'clinic',
     anyOf: ['clinic.appointments.view'],
     module: 'clinic',
+    wholeCompany: 'clinic.appointments.view',
     keywords: ['حجز', 'دور', 'عيادة', 'appointments'],
   },
   {
@@ -580,6 +581,7 @@ export const SCREENS: readonly Screen[] = [
     group: 'clinic',
     anyOf: ['clinic.patients.view'],
     module: 'clinic',
+    wholeCompany: 'clinic.patients.view',
     keywords: ['مريض', 'ملف طبي', 'patients'],
   },
   {
@@ -589,6 +591,7 @@ export const SCREENS: readonly Screen[] = [
     group: 'clinic',
     anyOf: ['clinic.appointments.view', 'clinic.setup.manage'],
     module: 'clinic',
+    wholeCompany: 'clinic.appointments.view',
     keywords: ['طبيب', 'قسم', 'doctors'],
   },
   {

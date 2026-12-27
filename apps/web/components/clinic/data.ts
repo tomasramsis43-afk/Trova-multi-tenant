@@ -2,7 +2,7 @@
 
 import { api } from '../../lib/api';
 import { CLINIC_ERRORS } from '../../lib/messages/clinic';
-import { can } from '../../lib/nav';
+import { canCompany } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { useLoad } from '../purchases/common';
 
@@ -105,7 +105,8 @@ export function ageOf(birthDate: string | null, on: string): number | null {
 
 export function useClinicAccess() {
   const { access } = useSession();
-  const may = (p: string) => can(access, `clinic.${p}`);
+  // No clinic route takes a right held for one branch only.
+  const may = (p: string) => canCompany(access, `clinic.${p}`);
   return { access, may, writable: access.subscription.writable };
 }
 

@@ -231,7 +231,7 @@ export function JourneyHome({ reports }: { reports: boolean }) {
           {journeyOf(access.company.sector)?.kind === 'clinic' &&
           access.subscription.writable &&
           access.modules.includes('clinic') &&
-          can(access, 'clinic.appointments.manage') ? (
+          canCompany(access, 'clinic.appointments.manage') ? (
             <button type="button" className="t-btn t-btn-primary" onClick={() => setBooking(true)}>
               {tr('حجز موعد')}
             </button>

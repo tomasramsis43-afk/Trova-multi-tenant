@@ -190,11 +190,19 @@ export class ClinicController {
   @Get('patients/:id')
   @RequirePermission('clinic.patients.view')
   patient(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    return this.inTenant(req, (tx) => this.patients.get(tx, ctxOf(req), id, seesRecords(req)));
+    return this.inTenant(req, (tx) =>
+      this.patients.get(tx, ctxOf(req), id, {
+        medical: seesRecords(req),
+        visits: may(req, 'clinic.appointments.view'),
+      }),
+    );
   }
 
   private expectMayWrite(req: AuthzRequest, body: object): void {
-    if (MEDICAL_FIELDS.some((f) => f in body)) need(req, 'clinic.records.write');
+    if (!MEDICAL_FIELDS.some((f) => f in body)) return;
+    // Nobody overwrites what they may not read.
+    need(req, 'clinic.records.view');
+    need(req, 'clinic.records.write');
   }
 
   @Post('patients')

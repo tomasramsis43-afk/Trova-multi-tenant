@@ -20,6 +20,8 @@ export interface NewBooking {
   patientId?: string | null;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** Appointments for whoever can be booked: one queue per provider per day, no double booking. */
 @Injectable()
 export class BookingService {
@@ -55,27 +57,30 @@ export class BookingService {
     }
   }
 
+  private async expectNotBooked(
+    tx: TenantTx,
+    providerId: string,
+    date: Date,
+    patientId: string,
+  ): Promise<void> {
+    const open = await tx.booking.count({
+      where: { providerId, date, patientId, status: { in: ['booked', 'arrived', 'in_room'] } },
+    });
+    if (open) throw new ConflictException({ code: 'ALREADY_BOOKED' });
+  }
+
   async create(tx: TenantTx, tenantId: string, userId: string, input: NewBooking) {
     const provider = await this.lockProvider(tx, input.providerId);
     if (!provider.isActive) throw new ConflictException({ code: 'PROVIDER_INACTIVE' });
     const date = toDate(input.date);
+    if (input.startMinute === null && Math.abs(date.getTime() - Date.now()) > 2 * DAY_MS) {
+      throw new BadRequestException({ code: 'WALK_IN_TODAY' });
+    }
     const duration = input.duration ?? provider.slotMinutes;
     if (input.startMinute !== null) {
       await this.expectFree(tx, provider.id, date, input.startMinute, duration);
     }
-    if (
-      input.patientId &&
-      (await tx.booking.count({
-        where: {
-          providerId: provider.id,
-          date,
-          patientId: input.patientId,
-          status: { in: ['booked', 'arrived', 'in_room'] },
-        },
-      }))
-    ) {
-      throw new ConflictException({ code: 'ALREADY_BOOKED' });
-    }
+    if (input.patientId) await this.expectNotBooked(tx, provider.id, date, input.patientId);
     const last = await tx.booking.aggregate({
       where: { providerId: provider.id, date },
       _max: { queueNo: true },
@@ -112,6 +117,10 @@ export class BookingService {
     if (!canMove(booking.status, to)) {
       throw new ConflictException({ code: 'BOOKING_STATUS', status: booking.status });
     }
+    // A walk-in has no time to go back to.
+    if (to === 'booked' && booking.startMinute === null) {
+      throw new ConflictException({ code: 'BOOKING_STATUS', status: booking.status });
+    }
     // Taking back a cancellation of the slot someone else now holds is not possible.
     if (booking.status === 'no_show' && booking.startMinute !== null) {
       await this.expectFree(
@@ -127,7 +136,8 @@ export class BookingService {
       where: { id },
       data: {
         status: to,
-        arrivedAt: to === 'arrived' && !booking.arrivedAt ? new Date() : undefined,
+        arrivedAt:
+          to === 'booked' ? null : to === 'arrived' && !booking.arrivedAt ? new Date() : undefined,
       },
     });
   }
@@ -142,6 +152,9 @@ export class BookingService {
     }
     const day = toDate(date);
     await this.expectFree(tx, booking.providerId, day, startMinute, booking.duration, id);
+    if (booking.patientId && day.getTime() !== booking.date.getTime()) {
+      await this.expectNotBooked(tx, booking.providerId, day, booking.patientId);
+    }
     let queueNo = booking.queueNo;
     if (day.getTime() !== booking.date.getTime()) {
       const last = await tx.booking.aggregate({

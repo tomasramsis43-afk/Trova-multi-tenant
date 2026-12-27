@@ -69,7 +69,7 @@ export function BookDialog({
         body: {
           patientId: chosen!.id,
           doctorId: picked,
-          date: day,
+          date: walkIn ? today() : day,
           ...(walkIn ? {} : { startMinute: minute }),
           ...(followUp ? { followUp: true } : {}),
           ...(reason.trim() ? { reason: reason.trim() } : {}),
@@ -87,8 +87,8 @@ export function BookDialog({
       <PatientDialog
         name={q.trim()}
         onClose={() => setAdding(false)}
-        onSaved={(id) => {
-          setChosen({ id, name: q.trim() });
+        onSaved={(id, name) => {
+          setChosen({ id, name });
           setAdding(false);
         }}
       />
@@ -133,6 +133,7 @@ export function BookDialog({
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
               />
+              {found.error ? <Alert tone="bad" title={found.error} /> : null}
               <div className="t-row" style={{ flexWrap: 'wrap' }}>
                 {found.data?.map((p) => (
                   <button
@@ -165,12 +166,14 @@ export function BookDialog({
                 </option>
               ))}
             </SelectField>
-            <Field
-              label={tr('اليوم')}
-              type="date"
-              value={day}
-              onChange={(e) => setDay(e.target.value)}
-            />
+            {walkIn ? null : (
+              <Field
+                label={tr('اليوم')}
+                type="date"
+                value={day}
+                onChange={(e) => setDay(e.target.value)}
+              />
+            )}
             {walkIn ? null : (
               <Field
                 label={tr('الساعة')}
@@ -183,6 +186,7 @@ export function BookDialog({
             )}
             <Field
               label={tr('سبب الزيارة (اختياري)')}
+              hint={tr('معلومة غير طبية، يراها الاستقبال')}
               maxLength={500}
               value={reason}
               onChange={(e) => setReason(e.target.value)}

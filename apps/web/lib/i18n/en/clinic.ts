@@ -1,6 +1,8 @@
 import type { Dictionary } from '../index';
 
 export const clinic: Dictionary = {
+  'الحضور من غير موعد يكون ليوم النهارده.': 'A walk-in is for today.',
+  'معلومة غير طبية، يراها الاستقبال': 'Not medical: the reception sees it',
   المواعيد: 'Appointments',
   عيادة: 'Clinic',
   المرضى: 'Patients',

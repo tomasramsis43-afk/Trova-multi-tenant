@@ -265,13 +265,13 @@ async function load(access: Access): Promise<Setup> {
         )
       : null,
     online && canCompany(access, 'shop.settings.manage') ? shopOpen().catch(() => null) : null,
-    clinic && can(access, 'clinic.setup.manage')
+    clinic && canCompany(access, 'clinic.setup.manage')
       ? api<unknown[]>('/v1/clinic/doctors').then(
           (r) => r.length > 0,
           () => null,
         )
       : null,
-    clinic && can(access, 'clinic.patients.manage')
+    clinic && canCompany(access, 'clinic.patients.manage')
       ? api<{ total: number }>('/v1/clinic/patients?limit=1').then(
           (r) => r.total > 0,
           () => null,

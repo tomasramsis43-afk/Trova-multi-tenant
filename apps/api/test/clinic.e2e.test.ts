@@ -3,7 +3,7 @@ import { company, get, join, member, send, useApp, type Co, type Sess } from './
 
 useApp();
 
-const DAY = '2027-03-01';
+const DAY = new Date().toISOString().slice(0, 10);
 
 async function clinic() {
   const c = await company();
@@ -67,6 +67,11 @@ describe('clinic', () => {
     await book(c.s, b.id, doctor, 620).expect(201);
     const walk = await patient('C');
     expect((await book(c.s, walk.id, doctor).expect(201)).body.queueNo).toBe(3);
+    await send(c.s, 'post', '/v1/clinic/appointments', {
+      patientId: walk.id,
+      doctorId: doctor,
+      date: '2020-01-01',
+    }).expect(400);
     const rows = await day(c.s);
     expect(rows).toHaveLength(3);
     expect(rows.find((r) => r.queueNo === 3)!.status).toBe('arrived');
@@ -127,6 +132,21 @@ describe('clinic', () => {
     const other = await member(c, 'other@example.com', ['sales.customers.view']);
     await get(other, '/v1/clinic/patients').expect(403);
     await get(other, '/v1/clinic/doctors').expect(403);
+  });
+
+  it('lets a doctor who left be stopped, and keeps medical fields from a blind writer', async () => {
+    const { c, doctor, patient } = await clinic();
+    const writer = await member(c, 'writer@example.com', [
+      'clinic.patients.view',
+      'clinic.patients.manage',
+      'clinic.records.write',
+    ]);
+    const p = await patient('A');
+    await send(writer, 'patch', `/v1/clinic/patients/${p.id}`, { allergies: 'x' }).expect(403);
+    await book(c.s, p.id, doctor, 600).expect(201);
+    const seen = (await get(writer, `/v1/clinic/patients/${p.id}`).expect(200)).body;
+    expect(seen.appointments).toEqual([]);
+    await send(c.s, 'patch', `/v1/clinic/doctors/${doctor}`, { isActive: false }).expect(200);
   });
 
   it('keeps one company away from another', async () => {

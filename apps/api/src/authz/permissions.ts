@@ -754,6 +754,13 @@ export const PERMISSION_KEYS = new Set(PERMISSIONS.map((p) => p.key));
 
 export const OWNER_ROLE = 'owner';
 
+/**
+ * What a reader of everything gets (auditor, support visit): every view but what each person
+ * earns, and patients and their records. The owner gives those out on purpose.
+ */
+export const readsAll = (key: string): boolean =>
+  /\.view(_all)?$/.test(key) && key !== 'payroll.runs.view' && !key.startsWith('clinic.');
+
 /** System roles created with every company. The owner role always holds every permission. */
 export const SYSTEM_ROLES = [
   { key: OWNER_ROLE, nameAr: 'مدير الشركة', nameEn: 'Company owner', permissions: [] as string[] },
@@ -761,10 +768,6 @@ export const SYSTEM_ROLES = [
     key: 'auditor',
     nameAr: 'مراجع',
     nameEn: 'Auditor',
-    // Reads everything but what each person earns, and patients and their records: the owner
-    // gives those out on purpose.
-    permissions: PERMISSIONS.filter((p) => p.module !== 'clinic')
-      .map((p) => p.key)
-      .filter((k) => /\.view(_all)?$/.test(k) && k !== 'payroll.runs.view'),
+    permissions: PERMISSIONS.map((p) => p.key).filter(readsAll),
   },
 ] as const;

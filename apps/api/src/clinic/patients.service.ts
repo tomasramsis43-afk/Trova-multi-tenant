@@ -74,11 +74,16 @@ export class PatientsService {
     return { total, rows: rows.map(basic) };
   }
 
-  async get(tx: TenantTx, ctx: Ctx, id: string, medical: boolean) {
+  async get(
+    tx: TenantTx,
+    ctx: Ctx,
+    id: string,
+    { medical, visits }: { medical: boolean; visits: boolean },
+  ) {
     const p = await tx.clinicPatient.findUnique({ where: { id } });
     if (!p) throw new NotFoundException({ code: 'PATIENT_NOT_FOUND' });
     const history = await tx.booking.findMany({
-      where: { patientId: id },
+      where: { patientId: id, ...(visits ? {} : { id: { in: [] } }) },
       include: { provider: { select: { name: true } } },
       orderBy: [{ date: 'desc' }, { queueNo: 'desc' }],
       take: 50,

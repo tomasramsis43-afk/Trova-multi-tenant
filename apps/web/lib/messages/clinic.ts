@@ -1,5 +1,6 @@
 /** Error codes of the clinic API, in the words the user reads. */
 export const CLINIC_ERRORS: Record<string, string> = {
+  WALK_IN_TODAY: 'الحضور من غير موعد يكون ليوم النهارده.',
   SLOT_TAKEN: 'هذا الموعد محجوز لمريض آخر. اختر وقتًا غيره.',
   ALREADY_BOOKED: 'للمريض حجز قائم عند هذا الطبيب في اليوم نفسه.',
   BOOKING_STATUS: 'تغيّرت حالة الموعد. حدّث الصفحة وحاول مرة أخرى.',
