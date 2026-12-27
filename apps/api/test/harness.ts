@@ -127,11 +127,11 @@ export async function join(o: Sess, email: string, roleId: string): Promise<Sess
 
 let seq = 0;
 /** A company with a chart of accounts, one warehouse and two stock items. */
-export async function company() {
+export async function company(firstYearStart = '2027-01-01') {
   seq += 1;
   const o = await ownerOf(`own${seq}-${randomBytes(3).toString('hex')}@example.com`, `Co ${seq}`);
   const s = o.s;
-  await send(s, 'post', '/v1/accounting/setup', { firstYearStart: '2027-01-01' }).expect(201);
+  await send(s, 'post', '/v1/accounting/setup', { firstYearStart }).expect(201);
   const accounts = (await get(s, '/v1/accounting/accounts').expect(200)).body as {
     code: string;
     id: string;

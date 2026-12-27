@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import {
@@ -125,6 +126,7 @@ export default function ClinicPatientPage() {
                   <th>{tr('الساعة')}</th>
                   <th>{tr('الطبيب')}</th>
                   <th>{tr('الحالة')}</th>
+                  {p.medical ? <th>{tr('التشخيص')}</th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -138,6 +140,13 @@ export default function ClinicPatientPage() {
                     <td data-label={tr('الحالة')}>
                       <StatusBadge status={a.status} of={STATUS} />
                     </td>
+                    {p.medical ? (
+                      <td data-label={tr('التشخيص')}>
+                        {['arrived', 'in_room', 'done'].includes(a.status) ? (
+                          <Link href={`/clinic/visits/${a.id}`}>{a.diagnosis ?? tr('الكشف')}</Link>
+                        ) : null}
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>

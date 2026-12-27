@@ -233,6 +233,7 @@ export const PRESET_ROLES: readonly PresetRole[] = [
       'branches.view',
       ...keys('clinic.patients', 'view', 'manage'),
       ...keys('clinic.appointments', 'view', 'manage'),
+      'clinic.billing.collect',
     ],
   },
 ];

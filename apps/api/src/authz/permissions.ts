@@ -743,6 +743,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Write medical records',
   },
   {
+    key: 'clinic.billing.collect',
+    module: 'clinic',
+    nameAr: 'تحصيل قيمة الكشف',
+    nameEn: 'Collect visit fees',
+  },
+  {
     key: 'clinic.setup.manage',
     module: 'clinic',
     nameAr: 'إعداد الأقسام والأطباء',

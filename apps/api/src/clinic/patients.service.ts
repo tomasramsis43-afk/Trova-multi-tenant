@@ -84,7 +84,10 @@ export class PatientsService {
     if (!p) throw new NotFoundException({ code: 'PATIENT_NOT_FOUND' });
     const history = await tx.booking.findMany({
       where: { patientId: id, ...(visits ? {} : { id: { in: [] } }) },
-      include: { provider: { select: { name: true } } },
+      include: {
+        provider: { select: { name: true } },
+        visit: { select: { diagnosis: true } },
+      },
       orderBy: [{ date: 'desc' }, { queueNo: 'desc' }],
       take: 50,
     });
@@ -110,6 +113,8 @@ export class PatientsService {
         status: b.status,
         followUp: b.followUp,
         doctor: b.provider.name,
+        // Medical: null for who may not read records.
+        diagnosis: medical ? (b.visit?.diagnosis ?? null) : null,
       })),
     };
   }
