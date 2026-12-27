@@ -615,6 +615,16 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['تحاليل', 'أشعة', 'lab'],
   },
   {
+    id: 'clinic-inpatient',
+    title: 'الإقامة والعمليات',
+    href: '/clinic/inpatient',
+    group: 'clinic',
+    anyOf: ['clinic.inpatient.manage', 'clinic.setup.manage'],
+    module: 'clinic',
+    wholeCompany: 'clinic.inpatient.manage',
+    keywords: ['أسرة', 'تنويم', 'عمليات', 'inpatient', 'beds'],
+  },
+  {
     id: 'assets',
     title: 'سجل الأصول الثابتة',
     href: '/assets',

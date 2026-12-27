@@ -214,6 +214,67 @@ export interface TestsFee {
   accounts: { id: string; code: string; nameAr: string }[];
 }
 
+export interface Bed {
+  id: string;
+  ward: string;
+  name: string;
+  branch: { id: string; name: string };
+  dailyPrice: string;
+  isActive: boolean;
+  taken: boolean;
+  occupant: {
+    admissionId: string;
+    patient: string;
+    fileNo: string;
+    doctor: string;
+    since: string;
+  } | null;
+}
+export interface Procedure {
+  id: string;
+  name: string;
+  price: string;
+  isActive: boolean;
+}
+export interface AdmissionRow {
+  id: string;
+  patient: string;
+  fileNo: string;
+  doctor: string;
+  bed: string;
+  admittedDay: string;
+  dischargedDay: string | null;
+  due: boolean;
+}
+export interface Stay {
+  id: string;
+  status: 'admitted' | 'discharged' | 'cancelled';
+  patient: { id: string; name: string; fileNo: string; allergies: string | null };
+  doctor: string;
+  bed: { id: string; name: string };
+  reason: string | null;
+  summary: string | null;
+  admittedDay: string;
+  dischargedDay: string | null;
+  notes: { id: string; text: string; at: string; by: string }[];
+  operations: {
+    id: string;
+    name: string;
+    surgeon: string;
+    date: string;
+    startMinute: number | null;
+    status: 'scheduled' | 'done';
+    report: string | null;
+  }[];
+}
+export interface StayFee {
+  patient: string;
+  admittedDay: string;
+  dischargedDay: string;
+  total: string;
+  accounts: { id: string; code: string; nameAr: string }[];
+}
+
 /** 615 → "10:15". */
 export const clock = (minute: number): string =>
   `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
