@@ -128,6 +128,7 @@ describe('the catalogue', () => {
     expect([...off.next].sort()).toEqual([
       'accounting',
       'approvals',
+      'clinic',
       'crm',
       'fixed_assets',
       'hr',

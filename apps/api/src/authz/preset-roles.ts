@@ -212,4 +212,27 @@ export const PRESET_ROLES: readonly PresetRole[] = [
       'inventory.warehouses.view',
     ],
   },
+  {
+    key: 'std_doctor',
+    nameAr: 'طبيب',
+    nameEn: 'Doctor',
+    modules: ['clinic'],
+    permissions: [
+      'branches.view',
+      ...keys('clinic.patients', 'view', 'manage'),
+      ...keys('clinic.appointments', 'view', 'manage'),
+      ...keys('clinic.records', 'view', 'write'),
+    ],
+  },
+  {
+    key: 'std_clinic_reception',
+    nameAr: 'استقبال العيادة',
+    nameEn: 'Clinic reception',
+    modules: ['clinic'],
+    permissions: [
+      'branches.view',
+      ...keys('clinic.patients', 'view', 'manage'),
+      ...keys('clinic.appointments', 'view', 'manage'),
+    ],
+  },
 ];

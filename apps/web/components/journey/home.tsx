@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { add, compare, sub } from '@trova/money';
 import { useCallback, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
@@ -39,6 +40,9 @@ const QuickOrder = dynamic(() => import('./quick-order').then((m) => m.QuickOrde
 const QuickReceive = dynamic(() => import('./quick-receive').then((m) => m.QuickReceive), {
   ssr: false,
 });
+const BookDialog = dynamic(() => import('../clinic/book-dialog').then((m) => m.BookDialog), {
+  ssr: false,
+});
 
 interface Cash {
   timeline: CashTimeline | null;
@@ -48,12 +52,14 @@ interface Cash {
 /** «اليوم» for a company with a road: first steps, the cash, what to do, then the path. */
 export function JourneyHome({ reports }: { reports: boolean }) {
   const { access } = useSession();
+  const router = useRouter();
   const phone = useMedia(PHONE);
   const setup = useSetup(true);
   const [cash, setCash] = useState<Cash | null>(null);
   const [editing, setEditing] = useState(false);
   const [producing, setProducing] = useState(false);
   const [receiving, setReceiving] = useState(false);
+  const [booking, setBooking] = useState(false);
   const factory = journeyOf(access.company.sector)?.kind === 'factory';
   const online =
     journeyOf(access.company.sector)?.kind === 'online' &&
@@ -222,10 +228,21 @@ export function JourneyHome({ reports }: { reports: boolean }) {
               {tr('استلم جهاز')}
             </button>
           ) : null}
+          {journeyOf(access.company.sector)?.kind === 'clinic' &&
+          access.subscription.writable &&
+          access.modules.includes('clinic') &&
+          canCompany(access, 'clinic.appointments.manage') ? (
+            <button type="button" className="t-btn t-btn-primary" onClick={() => setBooking(true)}>
+              {tr('حجز موعد')}
+            </button>
+          ) : null}
           {shop?.slug ? <ShopLink slug={shop.slug} /> : null}
         </div>
         <Tasks timeline={timeline} />
       </div>
+      {booking ? (
+        <BookDialog onClose={() => setBooking(false)} onSaved={() => router.push('/clinic')} />
+      ) : null}
       {receiving ? <QuickReceive onClose={() => setReceiving(false)} /> : null}
       {producing ? <QuickOrder onClose={() => setProducing(false)} /> : null}
       {timeline && head?.kind !== 'empty' ? (

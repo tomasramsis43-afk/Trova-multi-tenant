@@ -1,0 +1,204 @@
+'use client';
+
+import dynamic from 'next/dynamic';
+import Link from 'next/link';
+import { useState } from 'react';
+import {
+  CLN,
+  clock,
+  STATUS,
+  useClinicAccess,
+  useDoctors,
+  type Appointment,
+  type AppointmentStatus,
+} from '../../../components/clinic/data';
+import { errorText, Pending, StatusBadge, useLoad } from '../../../components/purchases/common';
+import { Alert, Empty, Field, SelectField } from '../../../components/ui';
+import { api } from '../../../lib/api';
+import { today } from '../../../lib/ledger';
+import { CLINIC_ERRORS } from '../../../lib/messages/clinic';
+import { tr } from '../../../lib/i18n';
+
+const BookDialog = dynamic(
+  () => import('../../../components/clinic/book-dialog').then((m) => m.BookDialog),
+  { ssr: false },
+);
+
+/** The next step of each status, and what the button says. */
+const NEXT: Partial<Record<AppointmentStatus, [AppointmentStatus, string][]>> = {
+  booked: [
+    ['arrived', 'حضر'],
+    ['no_show', 'لم يحضر'],
+    ['cancelled', 'إلغاء الحجز'],
+  ],
+  arrived: [
+    ['in_room', 'دخل للطبيب'],
+    ['booked', 'تراجع'],
+  ],
+  in_room: [['done', 'انتهى الكشف']],
+  no_show: [['arrived', 'حضر متأخرًا']],
+};
+
+export default function ClinicDayPage() {
+  const { may, writable } = useClinicAccess();
+  const manage = may('appointments.manage') && writable;
+  const [date, setDate] = useState(today());
+  const [doctorId, setDoctorId] = useState('');
+  const [mine, setMine] = useState(false);
+  const doctors = useDoctors();
+  const params = new URLSearchParams({ date });
+  if (doctorId) params.set('doctorId', doctorId);
+  if (mine) params.set('mine', 'true');
+  const query = params.toString();
+  const day = useLoad(
+    async () => ({ query, rows: await api<Appointment[]>(`${CLN}/appointments?${query}`) }),
+    query,
+    CLINIC_ERRORS,
+  );
+  const [booking, setBooking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const rows = day.data?.query === query ? day.data.rows : null;
+  const linked = Boolean(doctors.data?.some((d) => d.userId));
+  const waiting = rows?.filter((r) => r.status === 'arrived').length ?? 0;
+
+  async function move(id: string, status: AppointmentStatus) {
+    setBusy(id);
+    setError(null);
+    try {
+      await api(`${CLN}/appointments/${id}/status`, { method: 'POST', body: { status } });
+    } catch (err) {
+      setError(errorText(err, CLINIC_ERRORS));
+    }
+    day.reload();
+    setBusy(null);
+  }
+
+  return (
+    <>
+      <div className="t-ph">
+        <div>
+          <h1>{tr('المواعيد')}</h1>
+          {rows ? <p className="t-muted">{tr('المنتظرون الآن: {n}', { n: waiting })}</p> : null}
+        </div>
+        {manage ? (
+          <div className="t-row t-push">
+            <button type="button" className="t-btn t-btn-primary" onClick={() => setBooking(true)}>
+              {tr('حجز موعد')}
+            </button>
+          </div>
+        ) : null}
+      </div>
+      <div className="t-row" style={{ flexWrap: 'wrap', alignItems: 'end' }}>
+        <Field
+          label={tr('اليوم')}
+          type="date"
+          value={date}
+          onChange={(e) => e.target.value && setDate(e.target.value)}
+        />
+        {(doctors.data?.length ?? 0) > 1 ? (
+          <SelectField
+            label={tr('الطبيب')}
+            value={doctorId}
+            onChange={(e) => setDoctorId(e.target.value)}
+          >
+            <option value="">{tr('كل الأطباء')}</option>
+            {doctors.data!.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </SelectField>
+        ) : null}
+        {linked ? (
+          <label className="t-check">
+            <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />
+            {tr('مرضاي فقط')}
+          </label>
+        ) : null}
+      </div>
+      {error ? <Alert tone="bad" title={error} /> : null}
+      {day.error && rows ? <Alert tone="bad" title={day.error} /> : null}
+      {!rows ? (
+        <Pending error={day.error} retry={day.reload} />
+      ) : (
+        <section className="t-panel">
+          {rows.length ? (
+            <div className="t-tablewrap">
+              <table className="t-table t-cardlist">
+                <thead>
+                  <tr>
+                    <th>{tr('الدور')}</th>
+                    <th>{tr('الساعة')}</th>
+                    <th>{tr('المريض')}</th>
+                    <th>{tr('الطبيب')}</th>
+                    <th>{tr('الحالة')}</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.id}>
+                      <td data-label={tr('الدور')}>{r.queueNo}</td>
+                      <td data-label={tr('الساعة')}>
+                        {r.startMinute === null ? tr('بدون موعد') : clock(r.startMinute)}
+                      </td>
+                      <td data-label={tr('المريض')} className="c-title">
+                        <Link href={`/clinic/patients/${r.patient.id}`}>{r.patient.name}</Link>
+                        <span className="t-muted">
+                          {' '}
+                          {r.patient.fileNo}
+                          {r.followUp ? ` · ${tr('متابعة')}` : ''}
+                          {r.reason ? ` · ${r.reason}` : ''}
+                        </span>
+                        {r.patient.hasAllergy ? (
+                          <span className="t-badge is-bad">{tr('لديه حساسية')}</span>
+                        ) : null}
+                      </td>
+                      <td data-label={tr('الطبيب')}>{r.doctor.name}</td>
+                      <td data-label={tr('الحالة')}>
+                        <StatusBadge status={r.status} of={STATUS} />
+                      </td>
+                      <td>
+                        {manage
+                          ? (NEXT[r.status] ?? []).map(([to, text], i) => (
+                              <button
+                                key={to}
+                                type="button"
+                                className={`t-btn ${i ? 't-btn-ghost' : 't-btn-secondary'}`}
+                                disabled={busy === r.id}
+                                onClick={() => void move(r.id, to)}
+                              >
+                                {tr(text)}
+                              </button>
+                            ))
+                          : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <Empty title={tr('لا توجد مواعيد في هذا اليوم')} icon="info">
+              {doctors.data && !doctors.data.length && may('setup.manage') ? (
+                <Link href="/clinic/doctors">{tr('أضف أول طبيب')}</Link>
+              ) : null}
+            </Empty>
+          )}
+        </section>
+      )}
+      {booking ? (
+        <BookDialog
+          date={date}
+          doctorId={doctorId || undefined}
+          onClose={() => setBooking(false)}
+          onSaved={() => {
+            setBooking(false);
+            day.reload();
+          }}
+        />
+      ) : null}
+    </>
+  );
+}

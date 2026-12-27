@@ -55,6 +55,14 @@ const QuickTables = dynamic(() => import('./quick-tables').then((m) => m.QuickTa
   ssr: false,
   loading: () => <Loading />,
 });
+const DoctorDialog = dynamic(() => import('../clinic/doctor-dialog').then((m) => m.DoctorDialog), {
+  ssr: false,
+  loading: () => <Loading />,
+});
+const PatientDialog = dynamic(
+  () => import('../clinic/patient-dialog').then((m) => m.PatientDialog),
+  { ssr: false, loading: () => <Loading /> },
+);
 const QuickShopOpen = dynamic(() => import('./quick-shop-open').then((m) => m.QuickShopOpen), {
   ssr: false,
   loading: () => <Loading />,
@@ -81,6 +89,8 @@ const STEPS: Record<SetupStepId, { title: string; hint: string }> = {
   parts: { title: 'قطع الغيار', hint: 'سعرها ورصيدك منها' },
   webProducts: { title: 'المنتجات', hint: 'الصورة والسعر والكمية' },
   delivery: { title: 'التوصيل والدفع', hint: 'وبعدها ابعت رابط متجرك للناس' },
+  doctor: { title: 'أول طبيب', hint: 'القسم وسعر الكشف' },
+  patient: { title: 'أول مريض', hint: 'يكفي الاسم والجوال' },
 };
 
 /** What a line of business calls its own details. */
@@ -91,6 +101,8 @@ const COMPANY_TITLE: Record<string, string> = {
   cafe: 'بيانات المقهى',
   field_service: 'بيانات المركز',
   ecommerce: 'بيانات المتجر',
+  clinic: 'بيانات العيادة',
+  hospital: 'بيانات المستشفى',
 };
 const SHOP_TITLE = 'بيانات المحل';
 
@@ -121,6 +133,8 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
     | 'parts'
     | 'webProducts'
     | 'delivery'
+    | 'doctor'
+    | 'patient'
     | null
   >(null);
   const tax = useAction();
@@ -196,6 +210,12 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
       return canCompany(access, 'shop.settings.manage') && canCompany(access, 'website.site.manage')
         ? button(() => setAdding(id))
         : null;
+    }
+    if (id === 'doctor') {
+      return canCompany(access, 'clinic.setup.manage') ? button(() => setAdding(id)) : null;
+    }
+    if (id === 'patient') {
+      return canCompany(access, 'clinic.patients.manage') ? button(() => setAdding(id)) : null;
     }
     if (id === 'tables') {
       return can(access, 'restaurant.settings.manage') ? button(() => setAdding(id)) : null;
@@ -371,6 +391,24 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
             }}
           />
         </Dialog>
+      ) : null}
+      {adding === 'doctor' ? (
+        <DoctorDialog
+          onClose={() => setAdding(null)}
+          onSaved={() => {
+            setAdding(null);
+            onChange();
+          }}
+        />
+      ) : null}
+      {adding === 'patient' ? (
+        <PatientDialog
+          onClose={() => setAdding(null)}
+          onSaved={() => {
+            setAdding(null);
+            onChange();
+          }}
+        />
       ) : null}
       {adding === 'webProducts' ? (
         <Dialog

@@ -541,6 +541,7 @@ describe('ready roles', () => {
       '20270102000000_preset_roles',
       '20270103000000_accountant_projects',
       '20270105000000_maintenance_reception',
+      '20270110010000_clinic_roles',
     ]
       .map((m) =>
         readFileSync(

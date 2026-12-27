@@ -1,0 +1,80 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import type { TenantTx } from '@trova/db';
+import { toDate } from '../accounting/dates.js';
+import { BookingService, type NewBooking } from '../booking/booking.service.js';
+import type { Status } from '../booking/rules.js';
+import { audit, type Ctx } from './common.js';
+
+@Injectable()
+export class AppointmentsService {
+  constructor(private readonly bookings: BookingService) {}
+
+  /** One day, in the order the patients are to be seen. */
+  async day(
+    tx: TenantTx,
+    ctx: Ctx,
+    q: { date: string; doctorId?: string; mine: boolean },
+    medical: boolean,
+  ) {
+    const rows = await tx.booking.findMany({
+      where: {
+        date: toDate(q.date),
+        providerId: q.doctorId,
+        patientId: { not: null },
+        provider: q.mine ? { userId: ctx.userId } : undefined,
+      },
+      include: {
+        provider: { select: { id: true, name: true } },
+        patient: {
+          select: { id: true, fileNo: true, name: true, phone: true, allergies: true },
+        },
+      },
+      orderBy: [{ providerId: 'asc' }, { startMinute: 'asc' }, { queueNo: 'asc' }],
+    });
+    return rows.map((b) => ({
+      id: b.id,
+      startMinute: b.startMinute,
+      duration: b.duration,
+      queueNo: b.queueNo,
+      status: b.status,
+      followUp: b.followUp,
+      reason: b.reason,
+      arrivedAt: b.arrivedAt?.toISOString() ?? null,
+      doctor: b.provider,
+      patient: {
+        id: b.patient!.id,
+        fileNo: b.patient!.fileNo,
+        name: b.patient!.name,
+        phone: b.patient!.phone,
+        // A flag, not the text: the doctor opens the file to read it.
+        hasAllergy: medical ? Boolean(b.patient!.allergies) : null,
+      },
+    }));
+  }
+
+  private async expectDoctor(tx: TenantTx, providerId: string): Promise<void> {
+    if (!(await tx.clinicDoctor.count({ where: { providerId } }))) {
+      throw new BadRequestException({ code: 'PROVIDER_NOT_FOUND' });
+    }
+  }
+
+  async create(tx: TenantTx, ctx: Ctx, input: NewBooking & { patientId: string }) {
+    await this.expectDoctor(tx, input.providerId);
+    if (!(await tx.clinicPatient.count({ where: { id: input.patientId, isActive: true } }))) {
+      throw new BadRequestException({ code: 'PATIENT_NOT_FOUND' });
+    }
+    const row = await this.bookings.create(tx, ctx.tenantId, ctx.userId, input);
+    await audit(tx, ctx, 'appointment.create', 'booking', row.id);
+    return { id: row.id, queueNo: row.queueNo };
+  }
+
+  async move(tx: TenantTx, ctx: Ctx, id: string, to: Status): Promise<void> {
+    await this.bookings.move(tx, id, to);
+    await audit(tx, ctx, `appointment.${to}`, 'booking', id);
+  }
+
+  async reschedule(tx: TenantTx, ctx: Ctx, id: string, date: string, startMinute: number) {
+    await this.bookings.reschedule(tx, id, date, startMinute);
+    await audit(tx, ctx, 'appointment.reschedule', 'booking', id);
+  }
+}

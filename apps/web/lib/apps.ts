@@ -108,6 +108,12 @@ export const APP_GROUPS: readonly AppGroup[] = [
         needs: ['accounting', 'inventory'],
       },
       {
+        key: 'clinic',
+        name: 'العيادات والمستشفيات',
+        hint: 'المرضى والأطباء والمواعيد',
+        icon: 'clinic',
+      },
+      {
         key: 'maintenance',
         name: 'الصيانة',
         hint: 'أعطال المعدات والصيانة الدورية',
@@ -277,7 +283,8 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
     title: 'الصحة والعناية',
     items: [
       industry('pharmacy', 'صيدلية', [...SHOP, 'hr', 'shop']),
-      industry('clinic', 'عيادة أو مركز طبي', [...TRADE, 'payroll']),
+      industry('clinic', 'عيادة أو مركز طبي', [...TRADE, 'payroll', 'clinic']),
+      industry('hospital', 'مستشفى', [...TRADE, 'payroll', 'clinic', 'maintenance']),
       industry('optics', 'نظارات وبصريات', [...SHOP, 'crm', 'shop']),
       industry('salon', 'صالون أو مركز تجميل', [...SHOP, 'hr']),
       industry('gym', 'نادٍ رياضي', [...SHOP, 'fixed_assets', 'crm', 'maintenance']),
@@ -332,6 +339,7 @@ const SPECIALTY = new Set([
   'manufacturing',
   'maintenance',
   'projects',
+  'clinic',
 ]);
 
 /**

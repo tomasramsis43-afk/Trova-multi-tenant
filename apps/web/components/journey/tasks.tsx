@@ -16,6 +16,7 @@ import { minutesSince, R, type OrderRow as RestaurantOrder } from '../restaurant
 import { orderTitleText } from '../../lib/pos/orders';
 import { qty, type OrderRow, type Requirement } from '../manufacturing/data';
 import type { OrderRow as MaintRow } from '../maintenance/data';
+import { CLN, clock, STATUS, type Appointment } from '../clinic/data';
 import type { OrderRow as PurchaseOrder } from '../purchases/types';
 import type { ProjectRow } from '../projects/data';
 import { ReminderDialog, type Reminder } from '../sales/reminder-dialog';
@@ -167,6 +168,30 @@ async function serviceTasks(access: Access): Promise<Task[]> {
         : task(o, o.overdue ? tr('متأخر') : tr('في الانتظار'), tr('ابدأه')),
     ),
   ];
+}
+
+/** A clinic's day: who is with the doctor, who is waiting, and who has not come yet. */
+async function clinicTasks(access: Access): Promise<Task[]> {
+  if (
+    journeyOf(access.company.sector)?.kind !== 'clinic' ||
+    !access.modules.includes('clinic') ||
+    !canCompany(access, 'clinic.appointments.view')
+  )
+    return [];
+  const rows = await api<Appointment[]>(`${CLN}/appointments?date=${today()}`);
+  const order = ['in_room', 'arrived', 'booked'];
+  return rows
+    .filter((r) => order.includes(r.status))
+    .sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status))
+    .map((r) => ({
+      key: `appt-${r.id}`,
+      title: r.patient.name,
+      note: `${tr(STATUS[r.status].text)} · ${r.doctor.name}${
+        r.startMinute === null ? '' : ` · ${clock(r.startMinute)}`
+      }`,
+      href: '/clinic',
+      action: tr('افتح المواعيد'),
+    }));
 }
 
 /** A factory's day: orders not finished, and materials the planned ones are short of. */
@@ -340,8 +365,9 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
       restaurantTasks(access).catch(() => [] as Task[]),
       serviceTasks(access).catch(() => [] as Task[]),
       shopTasks(access).catch(() => [] as Task[]),
+      clinicTasks(access).catch(() => [] as Task[]),
     ]).then(
-      ([projects, d, shop, factory, receiving, tables, repairs, orders]) =>
+      ([projects, d, shop, factory, receiving, tables, repairs, orders, visits]) =>
         !stop &&
         setFound({
           projects,
@@ -349,6 +375,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
           tables,
           ready: repairs.filter((r) => r.key.startsWith('ready-')),
           work: [
+            ...visits,
             ...orders,
             ...repairs.filter((r) => !r.key.startsWith('ready-')),
             ...shop,

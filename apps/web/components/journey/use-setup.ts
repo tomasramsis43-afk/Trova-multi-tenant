@@ -196,61 +196,88 @@ async function load(access: Access): Promise<Setup> {
     can(access, 'restaurant.orders.view');
   const service = journey.kind === 'service' && access.modules.includes('maintenance');
   const online = journey.kind === 'online' && access.modules.includes('shop');
-  const [company, customers, project, items, sale, recipe, stock, place, order, part, web, open] =
-    await Promise.all([
-      can(access, 'company.settings.view')
-        ? api<{ legalName: string; vatNumber: string | null }>('/v1/company').catch(() => null)
-        : null,
-      projects && access.modules.includes('sales') && can(access, 'sales.customers.view')
-        ? api<unknown[]>('/v1/sales/customers?limit=1').then(
-            (r) => r.length > 0,
-            () => null,
-          )
-        : null,
-      projects && mayBill(access) ? firstContract().catch(() => null) : null,
-      retail && access.modules.includes('inventory') && can(access, 'inventory.items.view')
-        ? sellable().catch(() => null)
-        : null,
-      // A kitchen's bills are paid at the same till.
-      (retail || restaurant) && access.modules.includes('pos') && can(access, 'pos.sales.view')
-        ? api<unknown[]>('/v1/pos/sales?limit=1').then(
-            (r) => r.length > 0,
-            () => null,
-          )
-        : null,
-      factory && canCompany(access, 'manufacturing.recipes.view')
-        ? api<unknown[]>('/v1/manufacturing/recipes').then(
-            (r) => r.length > 0,
-            () => null,
-          )
-        : null,
-      factory && canCompany(access, 'inventory.stock.view')
-        ? api<{ qty: string }[]>('/v1/inventory/stock').then(
-            (r) => r.some((x) => compare(x.qty, '0') > 0),
-            () => null,
-          )
-        : null,
-      restaurant ? diningRoom().catch(() => null) : null,
-      service && canCompany(access, 'maintenance.orders.view')
-        ? api<unknown[]>('/v1/maintenance/orders?limit=1').then(
-            (r) => r.length > 0,
-            () => null,
-          )
-        : null,
-      service && access.modules.includes('inventory') && canCompany(access, 'inventory.stock.view')
-        ? api<{ qty: string }[]>('/v1/inventory/stock').then(
-            (r) => r.some((x) => compare(x.qty, '0') > 0),
-            () => null,
-          )
-        : null,
-      online && can(access, 'shop.orders.view')
-        ? api<{ total: number }>(`${SHOP}/products?published=true&limit=1`).then(
-            (r) => r.total > 0,
-            () => null,
-          )
-        : null,
-      online && canCompany(access, 'shop.settings.manage') ? shopOpen().catch(() => null) : null,
-    ]);
+  const clinic = journey.kind === 'clinic' && access.modules.includes('clinic');
+  const [
+    company,
+    customers,
+    project,
+    items,
+    sale,
+    recipe,
+    stock,
+    place,
+    order,
+    part,
+    web,
+    open,
+    doctor,
+    patient,
+  ] = await Promise.all([
+    can(access, 'company.settings.view')
+      ? api<{ legalName: string; vatNumber: string | null }>('/v1/company').catch(() => null)
+      : null,
+    projects && access.modules.includes('sales') && can(access, 'sales.customers.view')
+      ? api<unknown[]>('/v1/sales/customers?limit=1').then(
+          (r) => r.length > 0,
+          () => null,
+        )
+      : null,
+    projects && mayBill(access) ? firstContract().catch(() => null) : null,
+    retail && access.modules.includes('inventory') && can(access, 'inventory.items.view')
+      ? sellable().catch(() => null)
+      : null,
+    // A kitchen's bills are paid at the same till.
+    (retail || restaurant) && access.modules.includes('pos') && can(access, 'pos.sales.view')
+      ? api<unknown[]>('/v1/pos/sales?limit=1').then(
+          (r) => r.length > 0,
+          () => null,
+        )
+      : null,
+    factory && canCompany(access, 'manufacturing.recipes.view')
+      ? api<unknown[]>('/v1/manufacturing/recipes').then(
+          (r) => r.length > 0,
+          () => null,
+        )
+      : null,
+    factory && canCompany(access, 'inventory.stock.view')
+      ? api<{ qty: string }[]>('/v1/inventory/stock').then(
+          (r) => r.some((x) => compare(x.qty, '0') > 0),
+          () => null,
+        )
+      : null,
+    restaurant ? diningRoom().catch(() => null) : null,
+    service && canCompany(access, 'maintenance.orders.view')
+      ? api<unknown[]>('/v1/maintenance/orders?limit=1').then(
+          (r) => r.length > 0,
+          () => null,
+        )
+      : null,
+    service && access.modules.includes('inventory') && canCompany(access, 'inventory.stock.view')
+      ? api<{ qty: string }[]>('/v1/inventory/stock').then(
+          (r) => r.some((x) => compare(x.qty, '0') > 0),
+          () => null,
+        )
+      : null,
+    online && can(access, 'shop.orders.view')
+      ? api<{ total: number }>(`${SHOP}/products?published=true&limit=1`).then(
+          (r) => r.total > 0,
+          () => null,
+        )
+      : null,
+    online && canCompany(access, 'shop.settings.manage') ? shopOpen().catch(() => null) : null,
+    clinic && canCompany(access, 'clinic.setup.manage')
+      ? api<unknown[]>('/v1/clinic/doctors').then(
+          (r) => r.length > 0,
+          () => null,
+        )
+      : null,
+    clinic && canCompany(access, 'clinic.patients.manage')
+      ? api<{ total: number }>('/v1/clinic/patients?limit=1').then(
+          (r) => r.total > 0,
+          () => null,
+        )
+      : null,
+  ]);
   const steps = setupSteps(journey, {
     // Only who may edit the company is asked to fill it in.
     company: can(access, 'company.settings.manage') ? company : null,
@@ -267,6 +294,8 @@ async function load(access: Access): Promise<Setup> {
     hasPart: part,
     hasProduct: web,
     hasOpenShop: open,
+    hasDoctor: doctor,
+    hasPatient: patient,
   });
   const complete = steps.every((s) => s.done);
   return {

@@ -15,6 +15,7 @@ import { CrmModule } from './crm/crm.module.js';
 import { HrModule } from './hr/hr.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
 import { MarketingModule } from './marketing/marketing.module.js';
+import { ClinicModule } from './clinic/clinic.module.js';
 import { MaintenanceModule } from './maintenance/maintenance.module.js';
 import { ManufacturingModule } from './manufacturing/manufacturing.module.js';
 import { EInvoicingModule } from './e-invoicing/e-invoicing.module.js';
@@ -46,6 +47,7 @@ export class AppModule {
         InventoryModule,
         ManufacturingModule,
         MaintenanceModule,
+        ClinicModule,
         SalesModule,
         CrmModule,
         MarketingModule,
