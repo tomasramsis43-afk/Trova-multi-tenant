@@ -38,6 +38,7 @@ export type GroupId =
   | 'inventory'
   | 'manufacturing'
   | 'maintenance'
+  | 'clinic'
   | 'assets'
   | 'projects'
   | 'people'
@@ -564,6 +565,33 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['قطع الغيار', 'إعدادات الصيانة'],
   },
   {
+    id: 'clinic-appointments',
+    title: 'المواعيد',
+    href: '/clinic',
+    group: 'clinic',
+    anyOf: ['clinic.appointments.view'],
+    module: 'clinic',
+    keywords: ['حجز', 'دور', 'عيادة', 'appointments'],
+  },
+  {
+    id: 'clinic-patients',
+    title: 'المرضى',
+    href: '/clinic/patients',
+    group: 'clinic',
+    anyOf: ['clinic.patients.view'],
+    module: 'clinic',
+    keywords: ['مريض', 'ملف طبي', 'patients'],
+  },
+  {
+    id: 'clinic-doctors',
+    title: 'الأطباء',
+    href: '/clinic/doctors',
+    group: 'clinic',
+    anyOf: ['clinic.appointments.view', 'clinic.setup.manage'],
+    module: 'clinic',
+    keywords: ['طبيب', 'قسم', 'doctors'],
+  },
+  {
     id: 'assets',
     title: 'سجل الأصول الثابتة',
     href: '/assets',
@@ -915,6 +943,7 @@ export const GROUPS: readonly Group[] = [
   { id: 'accounting', title: 'المحاسبة', hint: 'القيود والتقارير المالية' },
   { id: 'assets', title: 'الأصول', hint: 'الأصول الثابتة والإهلاك' },
   { id: 'projects', title: 'المشاريع', hint: 'المهام والساعات والربحية' },
+  { id: 'clinic', title: 'العيادة', hint: 'المواعيد وملفات المرضى' },
   { id: 'people', title: 'الموظفون', hint: 'الملفات والإجازات والرواتب' },
   { id: 'approvals', title: 'الموافقات', hint: 'المستندات بانتظار قرارك والتفويض' },
   { id: 'settings', title: 'الإعدادات', hint: 'الشركة والمستخدمون والاشتراك' },

@@ -18,6 +18,7 @@ import { projects } from './projects';
 import { billing } from './billing';
 import { marketing } from './marketing';
 import { manufacturing } from './manufacturing';
+import { clinic } from './clinic';
 import { maintenance } from './maintenance';
 import { imports } from './imports';
 import { crm } from './crm';
@@ -65,6 +66,7 @@ const en: Dictionary = {
   ...crm,
   ...imports,
   ...maintenance,
+  ...clinic,
   ...manufacturing,
   ...marketing,
   ...billing,

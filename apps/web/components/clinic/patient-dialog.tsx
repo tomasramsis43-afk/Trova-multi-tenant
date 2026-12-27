@@ -1,0 +1,176 @@
+'use client';
+
+import { useState } from 'react';
+import { api } from '../../lib/api';
+import { CLINIC_ERRORS } from '../../lib/messages/clinic';
+import { latin } from '../inventory/common';
+import { DialogButtons, errorText, grid } from '../purchases/common';
+import { Alert, Dialog, Field, SelectField } from '../ui';
+import { CLN, GENDER, useClinicAccess, type Patient } from './data';
+import { tr } from '../../lib/i18n';
+
+const BLOOD = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+
+/** Adds a patient, or edits a file. */
+export function PatientDialog({
+  patient,
+  name,
+  onClose,
+  onSaved,
+}: {
+  patient?: Patient;
+  name?: string;
+  onClose: () => void;
+  onSaved: (id: string) => void;
+}) {
+  const { may } = useClinicAccess();
+  const writesRecords = may('records.write');
+  const [before] = useState(() => ({
+    name: patient?.name ?? name ?? '',
+    phone: patient?.phone ?? '',
+    nationalId: patient?.nationalId ?? '',
+    birthDate: patient?.birthDate ?? '',
+    gender: patient?.gender ?? '',
+    address: patient?.address ?? '',
+    emergencyContact: patient?.emergencyContact ?? '',
+    bloodGroup: patient?.medical?.bloodGroup ?? '',
+    allergies: patient?.medical?.allergies ?? '',
+    chronic: patient?.medical?.chronic ?? '',
+    medicalNotes: patient?.medical?.medicalNotes ?? '',
+  }));
+  const [form, setForm] = useState(before);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
+  const phoneOk = !form.phone.trim() || /^\+?[0-9 ()-]{6,20}$/.test(form.phone.trim());
+  const idOk = !form.nationalId.trim() || /^[0-9A-Za-z-]{5,20}$/.test(form.nationalId.trim());
+
+  async function submit() {
+    setBusy(true);
+    setError(null);
+    const keys = (Object.keys(form) as (keyof typeof form)[]).filter(
+      (k) => !patient || form[k] !== before[k],
+    );
+    const body = Object.fromEntries(
+      keys
+        .map((k) => [k, form[k].trim() || null] as const)
+        .filter(([, v]) => patient !== undefined || v !== null),
+    );
+    try {
+      if (!patient) {
+        const made = await api<{ id: string }>(`${CLN}/patients`, { method: 'POST', body });
+        onSaved(made.id);
+      } else {
+        if (keys.length) await api(`${CLN}/patients/${patient.id}`, { method: 'PATCH', body });
+        onSaved(patient.id);
+      }
+    } catch (err) {
+      setError(errorText(err, CLINIC_ERRORS));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      wide
+      title={patient ? tr('تعديل بيانات المريض') : tr('مريض جديد')}
+      onClose={onClose}
+      footer={
+        <DialogButtons
+          onClose={onClose}
+          disabled={busy || !form.name.trim() || !phoneOk || !idOk}
+          onSave={() => void submit()}
+        />
+      }
+    >
+      {error ? <Alert tone="bad" title={error} /> : null}
+      <div style={grid}>
+        <Field
+          label={tr('اسم المريض')}
+          maxLength={200}
+          value={form.name}
+          onChange={(e) => set({ name: e.target.value })}
+        />
+        <Field
+          label={tr('الجوال')}
+          inputMode="tel"
+          dir="ltr"
+          value={form.phone}
+          error={phoneOk ? null : tr('رقم جوال غير صحيح')}
+          onChange={(e) => set({ phone: latin(e.target.value) })}
+        />
+        <Field
+          label={tr('رقم الهوية (اختياري)')}
+          dir="ltr"
+          value={form.nationalId}
+          error={idOk ? null : tr('من 5 إلى 20 حرفًا أو رقمًا')}
+          onChange={(e) => set({ nationalId: latin(e.target.value) })}
+        />
+        <Field
+          label={tr('تاريخ الميلاد')}
+          type="date"
+          value={form.birthDate}
+          onChange={(e) => set({ birthDate: e.target.value })}
+        />
+        <SelectField
+          label={tr('النوع')}
+          value={form.gender}
+          onChange={(e) => set({ gender: e.target.value as typeof form.gender })}
+        >
+          <option value="">{tr('غير محدد')}</option>
+          {Object.entries(GENDER).map(([k, v]) => (
+            <option key={k} value={k}>
+              {tr(v)}
+            </option>
+          ))}
+        </SelectField>
+        <Field
+          label={tr('العنوان')}
+          maxLength={500}
+          value={form.address}
+          onChange={(e) => set({ address: e.target.value })}
+        />
+        <Field
+          label={tr('للتواصل في الطوارئ')}
+          maxLength={200}
+          value={form.emergencyContact}
+          onChange={(e) => set({ emergencyContact: e.target.value })}
+        />
+        {writesRecords ? (
+          <>
+            <SelectField
+              label={tr('فصيلة الدم')}
+              value={form.bloodGroup}
+              onChange={(e) => set({ bloodGroup: e.target.value })}
+            >
+              <option value="">{tr('غير محدد')}</option>
+              {BLOOD.map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
+              ))}
+            </SelectField>
+            <Field
+              label={tr('الحساسية')}
+              maxLength={1000}
+              value={form.allergies}
+              onChange={(e) => set({ allergies: e.target.value })}
+            />
+            <Field
+              label={tr('أمراض مزمنة')}
+              maxLength={1000}
+              value={form.chronic}
+              onChange={(e) => set({ chronic: e.target.value })}
+            />
+            <Field
+              label={tr('ملاحظات طبية')}
+              maxLength={4000}
+              value={form.medicalNotes}
+              onChange={(e) => set({ medicalNotes: e.target.value })}
+            />
+          </>
+        ) : null}
+      </div>
+    </Dialog>
+  );
+}

@@ -104,6 +104,9 @@ model Branch {
   maintEquipment    MaintEquipment[]
   maintOrders       MaintOrder[]
   recurringTemplates RecurringTemplate[]
+  clinicDepartments ClinicDepartment[]
+  bookingProviders  BookingProvider[]
+  bookings          Booking[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -4380,4 +4383,123 @@ model SupportTemplate {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@map("support_templates")
+}
+
+enum ClinicGender {
+  male
+  female
+}
+
+enum BookingStatus {
+  booked
+  arrived
+  in_room
+  done
+  cancelled
+  no_show
+}
+
+model ClinicDepartment {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  name      String
+  branchId  String   @map("branch_id") @db.Uuid
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  branch    Branch   @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_departments_branch_fkey")
+  doctors   ClinicDoctor[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, branchId, name])
+  @@map("clinic_departments")
+}
+
+/// Who can be booked. A doctor is one; salons and gyms will book their staff here too.
+model BookingProvider {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  name        String
+  branchId    String   @map("branch_id") @db.Uuid
+  userId      String?  @map("user_id") @db.Uuid
+  slotMinutes Int      @default(20) @map("slot_minutes")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  branch      Branch   @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "booking_providers_branch_fkey")
+  doctor      ClinicDoctor?
+  bookings    Booking[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, userId])
+  @@map("booking_providers")
+}
+
+model ClinicDoctor {
+  tenantId     String  @map("tenant_id") @db.Uuid
+  providerId   String  @map("provider_id") @db.Uuid
+  departmentId String  @map("department_id") @db.Uuid
+  specialty    String?
+  phone        String?
+  fee          Decimal @default(0) @db.Decimal(20, 6)
+  provider     BookingProvider  @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "clinic_doctors_provider_fkey")
+  department   ClinicDepartment @relation(fields: [tenantId, departmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_doctors_department_fkey")
+
+  @@id([tenantId, providerId])
+  @@map("clinic_doctors")
+}
+
+model ClinicPatient {
+  id               String        @id @default(uuid(7)) @db.Uuid
+  tenantId         String        @map("tenant_id") @db.Uuid
+  fileNo           String        @map("file_no")
+  name             String
+  phone            String?
+  nationalId       String?       @map("national_id")
+  birthDate        DateTime?     @map("birth_date") @db.Date
+  gender           ClinicGender?
+  address          String?
+  emergencyContact String?       @map("emergency_contact")
+  bloodGroup       String?       @map("blood_group")
+  allergies        String?
+  chronic          String?
+  medicalNotes     String?       @map("medical_notes")
+  isActive         Boolean       @default(true) @map("is_active")
+  createdBy        String        @map("created_by") @db.Uuid
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  bookings         Booking[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, fileNo])
+  @@unique([tenantId, nationalId])
+  @@index([tenantId, phone])
+  @@map("clinic_patients")
+}
+
+model Booking {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  tenantId    String        @map("tenant_id") @db.Uuid
+  providerId  String        @map("provider_id") @db.Uuid
+  branchId    String        @map("branch_id") @db.Uuid
+  patientId   String?       @map("patient_id") @db.Uuid
+  date        DateTime      @db.Date
+  startMinute Int?          @map("start_minute")
+  duration    Int
+  queueNo     Int           @map("queue_no")
+  status      BookingStatus @default(booked)
+  followUp    Boolean       @default(false) @map("follow_up")
+  reason      String?
+  arrivedAt   DateTime?     @map("arrived_at") @db.Timestamptz(6)
+  createdBy   String        @map("created_by") @db.Uuid
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  provider    BookingProvider @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "bookings_provider_fkey")
+  branch      Branch          @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "bookings_branch_fkey")
+  patient     ClinicPatient?  @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "bookings_patient_fkey")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, providerId, date, queueNo], map: "bookings_queue_key")
+  @@index([tenantId, date])
+  @@index([tenantId, patientId])
+  @@map("bookings")
 }

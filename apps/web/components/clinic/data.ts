@@ -1,0 +1,112 @@
+'use client';
+
+import { api } from '../../lib/api';
+import { CLINIC_ERRORS } from '../../lib/messages/clinic';
+import { can } from '../../lib/nav';
+import { useSession } from '../../lib/session';
+import { useLoad } from '../purchases/common';
+
+export const CLN = '/v1/clinic';
+
+export type AppointmentStatus = 'booked' | 'arrived' | 'in_room' | 'done' | 'cancelled' | 'no_show';
+
+export const STATUS: Record<AppointmentStatus, { text: string; tone: string }> = {
+  booked: { text: 'محجوز', tone: '' },
+  arrived: { text: 'في الانتظار', tone: 'is-warn' },
+  in_room: { text: 'عند الطبيب', tone: 'is-info' },
+  done: { text: 'انتهى', tone: 'is-ok' },
+  cancelled: { text: 'ملغى', tone: 'is-bad' },
+  no_show: { text: 'لم يحضر', tone: 'is-bad' },
+};
+
+export const GENDER: Record<'male' | 'female', string> = { male: 'ذكر', female: 'أنثى' };
+
+export interface Department {
+  id: string;
+  name: string;
+  isActive: boolean;
+  branch: { id: string; name: string };
+}
+export interface Doctor {
+  id: string;
+  name: string;
+  department: { id: string; name: string };
+  userId: string | null;
+  login: string | null;
+  specialty: string | null;
+  phone: string | null;
+  fee: string | null;
+  slotMinutes: number;
+  isActive: boolean;
+}
+export interface Appointment {
+  id: string;
+  startMinute: number | null;
+  duration: number;
+  queueNo: number;
+  status: AppointmentStatus;
+  followUp: boolean;
+  reason: string | null;
+  arrivedAt: string | null;
+  doctor: { id: string; name: string };
+  patient: {
+    id: string;
+    fileNo: string;
+    name: string;
+    phone: string | null;
+    hasAllergy: boolean | null;
+  };
+}
+export interface PatientRow {
+  id: string;
+  fileNo: string;
+  name: string;
+  phone: string | null;
+  birthDate: string | null;
+  gender: 'male' | 'female' | null;
+  isActive: boolean;
+}
+export interface Medical {
+  bloodGroup: string | null;
+  allergies: string | null;
+  chronic: string | null;
+  medicalNotes: string | null;
+}
+export interface Patient extends PatientRow {
+  nationalId: string | null;
+  address: string | null;
+  emergencyContact: string | null;
+  medical: Medical | null;
+  appointments: {
+    id: string;
+    date: string;
+    startMinute: number | null;
+    status: AppointmentStatus;
+    followUp: boolean;
+    doctor: string;
+  }[];
+}
+
+/** 615 → "10:15". */
+export const clock = (minute: number): string =>
+  `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+
+/** "10:15" → 615; null when it is not a time of day. */
+export function minutesOf(value: string): number | null {
+  const m = value.match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+
+export function ageOf(birthDate: string | null, on: string): number | null {
+  if (!birthDate) return null;
+  const years = Number(on.slice(0, 4)) - Number(birthDate.slice(0, 4));
+  return on.slice(5) < birthDate.slice(5) ? years - 1 : years;
+}
+
+export function useClinicAccess() {
+  const { access } = useSession();
+  const may = (p: string) => can(access, `clinic.${p}`);
+  return { access, may, writable: access.subscription.writable };
+}
+
+export const useDoctors = () => useLoad(() => api<Doctor[]>(`${CLN}/doctors`), '', CLINIC_ERRORS);

@@ -706,6 +706,48 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameAr: 'إعدادات المتجر',
     nameEn: 'Shop settings',
   },
+  {
+    key: 'clinic.patients.view',
+    module: 'clinic',
+    nameAr: 'عرض المرضى',
+    nameEn: 'View patients',
+  },
+  {
+    key: 'clinic.patients.manage',
+    module: 'clinic',
+    nameAr: 'إضافة المرضى وتعديل بياناتهم',
+    nameEn: 'Add and edit patients',
+  },
+  {
+    key: 'clinic.appointments.view',
+    module: 'clinic',
+    nameAr: 'عرض المواعيد',
+    nameEn: 'View appointments',
+  },
+  {
+    key: 'clinic.appointments.manage',
+    module: 'clinic',
+    nameAr: 'حجز المواعيد وإدارة الدور',
+    nameEn: 'Book appointments and run the queue',
+  },
+  {
+    key: 'clinic.records.view',
+    module: 'clinic',
+    nameAr: 'عرض الملف الطبي',
+    nameEn: 'View medical records',
+  },
+  {
+    key: 'clinic.records.write',
+    module: 'clinic',
+    nameAr: 'كتابة الملف الطبي',
+    nameEn: 'Write medical records',
+  },
+  {
+    key: 'clinic.setup.manage',
+    module: 'clinic',
+    nameAr: 'إعداد الأقسام والأطباء',
+    nameEn: 'Set up departments and doctors',
+  },
 ] as const;
 
 export const PERMISSION_KEYS = new Set(PERMISSIONS.map((p) => p.key));
@@ -719,9 +761,10 @@ export const SYSTEM_ROLES = [
     key: 'auditor',
     nameAr: 'مراجع',
     nameEn: 'Auditor',
-    // Reads everything but what each person earns: the owner gives that out on purpose.
-    permissions: PERMISSIONS.map((p) => p.key).filter(
-      (k) => /\.view(_all)?$/.test(k) && k !== 'payroll.runs.view',
-    ),
+    // Reads everything but what each person earns, and patients and their records: the owner
+    // gives those out on purpose.
+    permissions: PERMISSIONS.filter((p) => p.module !== 'clinic')
+      .map((p) => p.key)
+      .filter((k) => /\.view(_all)?$/.test(k) && k !== 'payroll.runs.view'),
   },
 ] as const;

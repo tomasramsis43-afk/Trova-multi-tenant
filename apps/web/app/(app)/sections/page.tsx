@@ -10,7 +10,10 @@ import { tr } from '../../../lib/i18n';
 
 const COLUMNS: { title: string; groups: GroupId[] }[] = [
   { title: 'البيع', groups: ['sales', 'pos', 'restaurant', 'web'] },
-  { title: 'الشراء والتشغيل', groups: ['purchases', 'inventory', 'manufacturing', 'maintenance'] },
+  {
+    title: 'الشراء والتشغيل',
+    groups: ['purchases', 'inventory', 'manufacturing', 'maintenance', 'clinic'],
+  },
   { title: 'المال', groups: ['accounting', 'assets', 'approvals'] },
   { title: 'الناس والعمل', groups: ['people', 'projects', 'settings'] },
 ];

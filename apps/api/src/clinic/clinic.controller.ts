@@ -1,0 +1,278 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { z } from 'zod';
+import type { TenantTx } from '@trova/db';
+import { DateOnly } from '../accounting/dates.js';
+import { SessionGuard } from '../auth/session.guard.js';
+import {
+  PermissionGuard,
+  RequireAnyPermission,
+  RequireModule,
+  RequirePermission,
+  type AuthzRequest,
+} from '../authz/permission.guard.js';
+import { ZodPipe } from '../common/zod.pipe.js';
+import { PrismaService } from '../database/prisma.service.js';
+import { AppointmentsService } from './appointments.service.js';
+import { ctxOf, inTenant, may, money, need, phone, seesRecords, text, uuid } from './common.js';
+import { MEDICAL_FIELDS, PatientsService } from './patients.service.js';
+import { ClinicSetupService } from './setup.service.js';
+
+const DepartmentBody = z.strictObject({ name: text(100), branchId: uuid });
+const DepartmentPatch = z
+  .strictObject({ name: text(100), isActive: z.boolean() })
+  .partial()
+  .refine((b) => Object.keys(b).length > 0);
+
+const DoctorFields = {
+  name: text(200),
+  departmentId: uuid,
+  userId: uuid.nullable(),
+  specialty: text(200).nullable(),
+  phone: phone.nullable(),
+  fee: money,
+  slotMinutes: z.number().int().min(5).max(240),
+};
+const DoctorBody = z
+  .strictObject(DoctorFields)
+  .partial()
+  .required({ name: true, departmentId: true });
+const DoctorPatch = z
+  .strictObject({ ...DoctorFields, isActive: z.boolean() })
+  .partial()
+  .refine((b) => Object.keys(b).length > 0);
+
+const PatientFields = {
+  name: text(200),
+  phone: phone.nullable(),
+  nationalId: z
+    .string()
+    .trim()
+    .regex(/^[0-9A-Za-z-]{5,20}$/)
+    .nullable(),
+  birthDate: DateOnly.nullable(),
+  gender: z.enum(['male', 'female']).nullable(),
+  address: text(500).nullable(),
+  emergencyContact: text(200).nullable(),
+  bloodGroup: z.enum(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']).nullable(),
+  allergies: text(1000).nullable(),
+  chronic: text(1000).nullable(),
+  medicalNotes: text(4000).nullable(),
+};
+const PatientBody = z.strictObject(PatientFields).partial().required({ name: true });
+const PatientPatch = z
+  .strictObject({ ...PatientFields, isActive: z.boolean() })
+  .partial()
+  .refine((b) => Object.keys(b).length > 0);
+const PatientsQuery = z.strictObject({
+  q: text(100).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+const minute = z.number().int().min(0).max(1439);
+const DayQuery = z.strictObject({
+  date: DateOnly,
+  doctorId: uuid.optional(),
+  mine: z.enum(['true', 'false']).default('false'),
+});
+const AppointmentBody = z.strictObject({
+  patientId: uuid,
+  doctorId: uuid,
+  date: DateOnly,
+  /** Missing: a walk-in, here now. */
+  startMinute: minute.optional(),
+  duration: z.number().int().min(5).max(240).optional(),
+  followUp: z.boolean().optional(),
+  reason: text(500).optional(),
+});
+const StatusBody = z.strictObject({
+  status: z.enum(['booked', 'arrived', 'in_room', 'done', 'cancelled', 'no_show']),
+});
+const RescheduleBody = z.strictObject({ date: DateOnly, startMinute: minute });
+
+@Controller('clinic')
+@UseGuards(SessionGuard, PermissionGuard)
+@RequireModule('clinic')
+export class ClinicController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly setup: ClinicSetupService,
+    private readonly patients: PatientsService,
+    private readonly appointments: AppointmentsService,
+  ) {}
+
+  private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
+    return inTenant(this.prisma, req, fn);
+  }
+
+  @Get('departments')
+  @RequireAnyPermission('clinic.appointments.view', 'clinic.setup.manage')
+  departments(@Req() req: AuthzRequest) {
+    return this.inTenant(req, (tx) => this.setup.departments(tx));
+  }
+
+  @Post('departments')
+  @HttpCode(201)
+  @RequirePermission('clinic.setup.manage')
+  createDepartment(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(DepartmentBody)) b: z.infer<typeof DepartmentBody>,
+  ) {
+    return this.inTenant(req, (tx) => this.setup.createDepartment(tx, ctxOf(req), b));
+  }
+
+  @Patch('departments/:id')
+  @RequirePermission('clinic.setup.manage')
+  async updateDepartment(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(DepartmentPatch)) b: z.infer<typeof DepartmentPatch>,
+  ) {
+    await this.inTenant(req, (tx) => this.setup.updateDepartment(tx, ctxOf(req), id, b));
+    return { ok: true };
+  }
+
+  @Get('doctors')
+  @RequireAnyPermission('clinic.appointments.view', 'clinic.setup.manage')
+  doctors(@Req() req: AuthzRequest) {
+    // The fee is what the patient is asked to pay: the reception needs it.
+    return this.inTenant(req, (tx) => this.setup.doctors(tx, true));
+  }
+
+  @Get('members')
+  @RequirePermission('clinic.setup.manage')
+  members(@Req() req: AuthzRequest) {
+    return this.inTenant(req, (tx) => this.setup.members(tx));
+  }
+
+  @Post('doctors')
+  @HttpCode(201)
+  @RequirePermission('clinic.setup.manage')
+  createDoctor(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(DoctorBody)) b: z.infer<typeof DoctorBody>,
+  ) {
+    return this.inTenant(req, (tx) => this.setup.createDoctor(tx, ctxOf(req), b));
+  }
+
+  @Patch('doctors/:id')
+  @RequirePermission('clinic.setup.manage')
+  async updateDoctor(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(DoctorPatch)) b: z.infer<typeof DoctorPatch>,
+  ) {
+    await this.inTenant(req, (tx) => this.setup.updateDoctor(tx, ctxOf(req), id, b));
+    return { ok: true };
+  }
+
+  @Get('patients')
+  @RequirePermission('clinic.patients.view')
+  listPatients(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(PatientsQuery)) q: z.infer<typeof PatientsQuery>,
+  ) {
+    return this.inTenant(req, (tx) => this.patients.list(tx, q));
+  }
+
+  @Get('patients/:id')
+  @RequirePermission('clinic.patients.view')
+  patient(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, (tx) => this.patients.get(tx, ctxOf(req), id, seesRecords(req)));
+  }
+
+  private expectMayWrite(req: AuthzRequest, body: object): void {
+    if (MEDICAL_FIELDS.some((f) => f in body)) need(req, 'clinic.records.write');
+  }
+
+  @Post('patients')
+  @HttpCode(201)
+  @RequirePermission('clinic.patients.manage')
+  createPatient(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(PatientBody)) b: z.infer<typeof PatientBody>,
+  ) {
+    this.expectMayWrite(req, b);
+    return this.inTenant(req, (tx) => this.patients.create(tx, ctxOf(req), b));
+  }
+
+  @Patch('patients/:id')
+  @RequirePermission('clinic.patients.manage')
+  async updatePatient(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(PatientPatch)) b: z.infer<typeof PatientPatch>,
+  ) {
+    this.expectMayWrite(req, b);
+    await this.inTenant(req, (tx) => this.patients.update(tx, ctxOf(req), id, b));
+    return { ok: true };
+  }
+
+  @Get('appointments')
+  @RequirePermission('clinic.appointments.view')
+  day(@Req() req: AuthzRequest, @Query(new ZodPipe(DayQuery)) q: z.infer<typeof DayQuery>) {
+    return this.inTenant(req, (tx) =>
+      this.appointments.day(
+        tx,
+        ctxOf(req),
+        { ...q, mine: q.mine === 'true' },
+        may(req, 'clinic.records.view'),
+      ),
+    );
+  }
+
+  @Post('appointments')
+  @HttpCode(201)
+  @RequirePermission('clinic.appointments.manage')
+  book(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(AppointmentBody)) b: z.infer<typeof AppointmentBody>,
+  ) {
+    const { doctorId, startMinute, ...rest } = b;
+    return this.inTenant(req, (tx) =>
+      this.appointments.create(tx, ctxOf(req), {
+        ...rest,
+        providerId: doctorId,
+        startMinute: startMinute ?? null,
+      }),
+    );
+  }
+
+  @Post('appointments/:id/status')
+  @HttpCode(200)
+  @RequirePermission('clinic.appointments.manage')
+  async status(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(StatusBody)) b: z.infer<typeof StatusBody>,
+  ) {
+    await this.inTenant(req, (tx) => this.appointments.move(tx, ctxOf(req), id, b.status));
+    return { ok: true };
+  }
+
+  @Post('appointments/:id/reschedule')
+  @HttpCode(200)
+  @RequirePermission('clinic.appointments.manage')
+  async reschedule(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(RescheduleBody)) b: z.infer<typeof RescheduleBody>,
+  ) {
+    await this.inTenant(req, (tx) =>
+      this.appointments.reschedule(tx, ctxOf(req), id, b.date, b.startMinute),
+    );
+    return { ok: true };
+  }
+}

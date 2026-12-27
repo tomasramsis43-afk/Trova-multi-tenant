@@ -26,11 +26,13 @@ export type SetupStepId =
   | 'device'
   | 'parts'
   | 'webProducts'
-  | 'delivery';
+  | 'delivery'
+  | 'doctor'
+  | 'patient';
 
 export interface SectorJourney {
   /** What the business is about: decides the job, the tasks of the day and the profit screen. */
-  kind: 'projects' | 'retail' | 'factory' | 'restaurant' | 'service' | 'online';
+  kind: 'projects' | 'retail' | 'factory' | 'restaurant' | 'service' | 'online' | 'clinic';
   tabs: readonly JourneyTab[];
   steps: readonly SetupStepId[];
 }
@@ -141,6 +143,19 @@ const ONLINE: SectorJourney = {
   steps: ['company', 'webProducts', 'delivery'],
 };
 
+/** Clinics and hospitals: book, see the patient, and keep the file. */
+const CLINIC: SectorJourney = {
+  kind: 'clinic',
+  tabs: [
+    { screen: 'home', title: 'اليوم', href: '/', icon: 'home' },
+    { screen: 'clinic-appointments', title: 'المواعيد', href: '/clinic', icon: 'board' },
+    { screen: 'clinic-patients', title: 'المرضى', href: '/clinic/patients', icon: 'contacts' },
+    { screen: 'clinic-doctors', title: 'الأطباء', href: '/clinic/doctors', icon: 'clinic' },
+    { screen: 'money', title: 'الفلوس', href: '/money', icon: 'wallet' },
+  ],
+  steps: ['company', 'doctor', 'patient'],
+};
+
 const JOURNEYS: Readonly<Record<string, SectorJourney>> = {
   grocery: RETAIL,
   clothing: RETAIL,
@@ -155,6 +170,8 @@ const JOURNEYS: Readonly<Record<string, SectorJourney>> = {
   workshop: FACTORY,
   field_service: SERVICE,
   ecommerce: ONLINE,
+  clinic: CLINIC,
+  hospital: CLINIC,
   contracting: {
     kind: 'projects',
     tabs: [
@@ -215,6 +232,9 @@ export interface SetupFacts {
   /** Online shop: a published product, and the doors open to buyers. */
   hasProduct: boolean | null;
   hasOpenShop: boolean | null;
+  /** Clinic: a doctor to book with, and a patient file. */
+  hasDoctor: boolean | null;
+  hasPatient: boolean | null;
 }
 
 export interface SetupStep {
@@ -239,6 +259,8 @@ export function setupSteps(journey: SectorJourney, facts: SetupFacts): SetupStep
     parts: facts.hasPart,
     webProducts: facts.hasProduct,
     delivery: facts.hasOpenShop,
+    doctor: facts.hasDoctor,
+    patient: facts.hasPatient,
   };
   return journey.steps.flatMap((id) => (done[id] === null ? [] : [{ id, done: done[id]! }]));
 }
