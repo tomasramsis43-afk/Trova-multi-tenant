@@ -31,7 +31,7 @@
   --accent-hover: #35306e;
   --accent-press: #100e2c;
   --accent-soft: #e3edf9;
-  --accent-fill: #1d1a45;
+  --accent-fill: #14122f;
   --on-fill: #ffffff;
 
   /* Status */
@@ -51,8 +51,8 @@
   --series-muted: #83839f;
 
   /* Command bar: an ink pill */
-  --bar-bg: #1d1a45;
-  --bar-edge: #1d1a45;
+  --bar-bg: #0a0920;
+  --bar-edge: #0a0920;
   --bar-text: #ffffff;
   --bar-muted: #c9c8e6;
   --bar-ring: #8db9f0;
@@ -541,7 +541,7 @@
   border-radius: var(--r-pill);
   border: 1px solid transparent;
   font-size: var(--fs-14);
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
   transition:
@@ -905,20 +905,20 @@
 .t-table th {
   position: sticky;
   top: 0;
-  height: 36px;
+  height: 44px;
   padding: 0 var(--cell-px);
   text-align: start;
-  font-size: var(--fs-12);
-  font-weight: 700;
+  font-size: var(--fs-13);
+  font-weight: 500;
   color: var(--muted);
   background: var(--surface);
-  border-bottom: 2px solid var(--text);
+  border-bottom: 1px solid var(--border-strong);
   white-space: nowrap;
 }
 .t-table td {
   height: var(--row-h);
   padding: 4px var(--cell-px);
-  border-bottom: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border);
   vertical-align: middle;
 }
 .t-table tbody tr:last-child td {
@@ -3492,4 +3492,157 @@ html[dir='ltr'] .t-rail i.is-ahead {
   .t-desk-table {
     display: none;
   }
+}
+
+/* ---------- The calm look (approved 2026-12-27): big plain headings, soft panels, open rows ---------- */
+.t-app .t-ph h1 {
+  font-size: clamp(26px, 2.6vw, 38px);
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.t-app .t-ph p {
+  font-size: 15px;
+}
+.t-page > .t-panel > .t-panel-h {
+  border-bottom-color: transparent;
+}
+.t-app .t-page > .t-panel > .t-panel-h h2 {
+  font-size: 20px;
+  font-weight: 600;
+}
+@media screen {
+  .t-app:not([data-theme='dark']) :is(.t-page > .t-panel, .t-inv-paper) {
+    box-shadow:
+      0 0 0 1px #ececf3,
+      0 24px 48px -36px rgba(29, 26, 69, 0.35);
+  }
+}
+/* A state in a list is a dot and a word; the pill is for a state standing alone. */
+.t-table .t-badge {
+  padding: 0;
+  background: none;
+  font-weight: 500;
+}
+.t-table .t-badge + .t-badge {
+  margin-inline-start: var(--s3);
+}
+/* Views of a list: words on the page, and one ink pill on the open view. */
+.t-app .t-pills a:not([aria-current='page']),
+.t-panel-h > .t-seg button:not([aria-pressed='true'], [aria-checked='true']) {
+  border-color: transparent;
+  background: transparent;
+}
+.t-app .t-pills a:not([aria-current='page']):hover,
+.t-panel-h > .t-seg button:not([aria-pressed='true'], [aria-checked='true']):hover {
+  background: var(--tint);
+}
+/* The next step carries the logo in points of light, like the balance on «اليوم». */
+.t-next {
+  position: relative;
+  isolation: isolate;
+}
+.t-app .t-next h2 {
+  font-size: 20px;
+  font-weight: 600;
+}
+.t-app .t-inv-title h1 {
+  font-size: clamp(26px, 2.4vw, 34px);
+  font-weight: 600;
+}
+
+@media screen and (min-width: 761px) {
+  .t-app:not([data-density='compact']) .t-table:not(.t-lines, .t-edit-lines) tbody td {
+    height: 60px;
+  }
+  .t-inv-head {
+    padding: 36px var(--s8) var(--s4);
+    border-radius: 26px 26px 0 0;
+  }
+  .t-app:not([data-theme='dark']) .t-inv-head {
+    box-shadow: 0 0 0 1px #ececf3;
+    clip-path: inset(-1px -1px 0 -1px round 26px 26px 0 0);
+  }
+  .t-app:not([data-theme='dark']) .t-inv-paper {
+    clip-path: inset(0 -60px -60px -60px);
+  }
+  .t-inv-sum strong {
+    font-size: 48px;
+    font-weight: 600;
+    line-height: 1.15;
+  }
+  .t-next {
+    overflow: hidden;
+    padding: 28px var(--s6) var(--s6);
+    border-radius: 26px;
+  }
+  .t-next::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    top: -34px;
+    inset-inline-end: -44px;
+    width: 128px;
+    aspect-ratio: 1;
+    background: url('/home/petals.webp') center / contain no-repeat;
+    opacity: 0.8;
+  }
+}
+
+@media screen and (max-width: 760px) {
+  /* The views slide sideways instead of filling three rows. */
+  .t-pills,
+  .t-panel-h > .t-seg {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-block: 4px;
+    scrollbar-width: none;
+  }
+  .t-pills {
+    margin-inline: calc(-1 * var(--s4));
+    padding-inline: var(--s4);
+  }
+  .t-panel-h > .t-seg {
+    max-width: 100%;
+  }
+  .t-pills > *,
+  .t-panel-h > .t-seg > * {
+    flex: none;
+  }
+  /* A record opens with its name, then its code and figures. */
+  .t-table.t-cardlist.t-cardlist td.c-title {
+    order: -1;
+    font-size: var(--fs-16);
+    font-weight: 600;
+  }
+  .t-cardlist td.c-title::before {
+    content: none;
+  }
+  /* Figures run left to right, so their side is named: each sits under its own label. */
+  .t-table.t-cardlist.t-cardlist td {
+    text-align: right;
+  }
+  html[dir='ltr'] .t-table.t-cardlist.t-cardlist td {
+    text-align: left;
+  }
+  .t-app .t-cardlist .t-btn-ghost.t-btn-sm {
+    min-width: 44px;
+    justify-content: flex-start;
+    padding-inline: 0;
+    margin-inline-end: var(--s4);
+  }
+  .t-app .t-panel.t-invpanel.t-invpanel {
+    box-shadow: none;
+  }
+  .t-app .t-inv-paper {
+    border-radius: 22px;
+    overflow: hidden;
+  }
+  .t-app .t-invlist td.c-open {
+    font-size: var(--fs-18);
+    font-weight: 600;
+  }
+}
+.t-app[data-density='compact'] .t-table th {
+  height: 36px;
 }

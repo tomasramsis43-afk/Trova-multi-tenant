@@ -317,7 +317,7 @@ export default function ItemsPage() {
                       {i.sku}
                       {i.barcode ? <span className="t-sub t-num">{i.barcode}</span> : null}
                     </td>
-                    <td className="c-wide">
+                    <td className="c-wide c-title">
                       {i.nameAr}
                       {i.nameEn !== i.nameAr ? <span className="t-sub">{i.nameEn}</span> : null}
                     </td>

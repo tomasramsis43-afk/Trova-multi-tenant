@@ -191,12 +191,7 @@ export default function StockPage() {
       </div>
       <section className="t-panel">
         <div className="t-panel-h" style={{ flexWrap: 'wrap' }}>
-          <div
-            className="t-seg"
-            role="group"
-            aria-label={tr('التقرير')}
-            style={{ flexWrap: 'wrap' }}
-          >
+          <div className="t-seg" role="group" aria-label={tr('التقرير')}>
             {tabs.map(([value, text]) => (
               <button
                 key={value}
