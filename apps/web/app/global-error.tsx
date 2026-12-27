@@ -28,7 +28,7 @@ export default function GlobalError({
           placeItems: 'center',
           padding: '24px 16px',
           boxSizing: 'border-box',
-          background: '#eceef6',
+          background: '#f4f4f8',
           color: '#1d1a45',
           fontFamily: 'system-ui, sans-serif',
           textAlign: 'center',

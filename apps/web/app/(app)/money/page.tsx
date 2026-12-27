@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Messages, Segments, useLoad, useMoney } from '../../../components/sales/common';
 import type { Summary } from '../../../components/home/figures';
+import { BalanceFigure } from '../../../components/journey/balance-figure';
 import { OpeningMoney } from '../../../components/journey/opening-money';
 import type { RecipeRow } from '../../../components/manufacturing/data';
 import { Empty, Loading } from '../../../components/ui';
@@ -532,7 +533,7 @@ export default function MoneyPage() {
         <section className="t-journey-hero">
           <p>{tr('معك اليوم')}</p>
           <strong>
-            <span className="t-num">{money(summary.data.cash)}</span> {currencyLabel(currency)}
+            <BalanceFigure value={summary.data.cash} /> {currencyLabel(currency)}
           </strong>
           {summary.data.retentionHeld && compare(summary.data.retentionHeld, '0') > 0 ? (
             <p>
