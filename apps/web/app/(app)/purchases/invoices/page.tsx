@@ -230,7 +230,7 @@ function Invoices() {
                       </button>
                     </td>
                     <td data-label={tr('فاتورة المورد')}>{r.supplierRef}</td>
-                    <td data-label={tr('المورد')} className="c-wide">
+                    <td data-label={tr('المورد')} className="c-wide c-title">
                       {names.get(r.supplierId) ?? ''}
                     </td>
                     <td data-label={tr('التاريخ')} className="t-num">
