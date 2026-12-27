@@ -1064,6 +1064,7 @@ model Warehouse {
   mfgOutputOrders MfgOrder[]        @relation("mfgOutput")
   maintPartIssues MaintPartIssue[]
 
+  clinicSupplies ClinicSupply[]
   @@unique([tenantId, id])
   @@unique([tenantId, code])
   @@map("warehouses")
@@ -1116,6 +1117,7 @@ model Item {
   priceListItems       PriceListItem[]
   categoryId           String?               @map("category_id") @db.Uuid
 
+  clinicSupplies ClinicSupply[]
   @@unique([tenantId, id])
   @@unique([tenantId, sku])
   @@map("items")
@@ -4756,11 +4758,13 @@ model ClinicAdmission {
   nightsBefore  Int                   @default(0) @map("nights_before")
   billedBefore  Decimal               @default(0) @map("billed_before") @db.Decimal(20, 6)
   total         Decimal?              @db.Decimal(20, 6)
+  totalReason   String?               @map("total_reason")
   invoiceId     String?               @map("invoice_id") @db.Uuid
   createdBy     String                @map("created_by") @db.Uuid
   createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   notes         ClinicAdmissionNote[]
   operations    ClinicOperation[]
+  supplies      ClinicSupply[]
   patient       ClinicPatient         @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_patient_fkey")
   provider      BookingProvider       @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_provider_fkey")
   bed           ClinicBed             @relation(fields: [tenantId, bedId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_bed_fkey")
@@ -4803,4 +4807,28 @@ model ClinicOperation {
 
   @@index([tenantId, admissionId], map: "clinic_operations_admission_idx")
   @@map("clinic_operations")
+}
+
+model ClinicSupply {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  admissionId String   @map("admission_id") @db.Uuid
+  itemId      String   @map("item_id") @db.Uuid
+  warehouseId String   @map("warehouse_id") @db.Uuid
+  lotCode     String?  @map("lot_code")
+  name        String
+  qty         Decimal  @db.Decimal(20, 4)
+  unitPrice   Decimal  @map("unit_price") @db.Decimal(20, 6)
+  amount      Decimal  @db.Decimal(20, 6)
+  cost        Decimal  @db.Decimal(20, 6)
+  date        DateTime @db.Date
+  returned    Boolean  @default(false)
+  createdBy   String   @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  admission ClinicAdmission @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_supplies_admission_fkey")
+  item Item @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_supplies_item_fkey")
+  warehouse Warehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_supplies_warehouse_fkey")
+
+  @@index([tenantId, admissionId], map: "clinic_supplies_admission_idx")
+  @@map("clinic_supplies")
 }
