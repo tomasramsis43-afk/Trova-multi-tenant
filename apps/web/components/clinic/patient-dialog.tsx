@@ -4,9 +4,9 @@ import { useState } from 'react';
 import { api } from '../../lib/api';
 import { CLINIC_ERRORS } from '../../lib/messages/clinic';
 import { latin } from '../inventory/common';
-import { DialogButtons, errorText, grid } from '../purchases/common';
+import { DialogButtons, errorText, grid, useLoad } from '../purchases/common';
 import { Alert, Dialog, Field, SelectField } from '../ui';
-import { CLN, GENDER, useClinicAccess, type Patient } from './data';
+import { CLN, GENDER, useClinicAccess, type Insurer, type Patient } from './data';
 import { tr } from '../../lib/i18n';
 
 const BLOOD = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
@@ -37,13 +37,20 @@ export function PatientDialog({
     allergies: patient?.medical?.allergies ?? '',
     chronic: patient?.medical?.chronic ?? '',
     medicalNotes: patient?.medical?.medicalNotes ?? '',
+    insurerId: patient?.insurance?.insurerId ?? '',
+    memberNo: patient?.insurance?.memberNo ?? '',
+    copayPercent: patient?.insurance?.copayPercent?.toString() ?? '',
+    policyExpiry: patient?.insurance?.policyExpiry ?? '',
   }));
+  const insurers = useLoad(() => api<Insurer[]>(`${CLN}/insurers`), '', CLINIC_ERRORS);
   const [form, setForm] = useState(before);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
   const phoneOk = !form.phone.trim() || /^\+?[0-9 ()-]{6,20}$/.test(form.phone.trim());
   const idOk = !form.nationalId.trim() || /^[0-9A-Za-z-]{5,20}$/.test(form.nationalId.trim());
+
+  const percentOk = !form.copayPercent || /^(100|\d{1,2})$/.test(form.copayPercent);
 
   async function submit() {
     setBusy(true);
@@ -53,7 +60,10 @@ export function PatientDialog({
     );
     const body = Object.fromEntries(
       keys
-        .map((k) => [k, form[k].trim() || null] as const)
+        .map((k) => {
+          const v = form[k].trim() || null;
+          return [k, k === 'copayPercent' && v !== null ? Number(v) : v] as const;
+        })
         .filter(([, v]) => patient !== undefined || v !== null),
     );
     try {
@@ -78,7 +88,7 @@ export function PatientDialog({
       footer={
         <DialogButtons
           onClose={onClose}
-          disabled={busy || !form.name.trim() || !phoneOk || !idOk}
+          disabled={busy || !form.name.trim() || !phoneOk || !idOk || !percentOk}
           onSave={() => void submit()}
         />
       }
@@ -136,6 +146,48 @@ export function PatientDialog({
           value={form.emergencyContact}
           onChange={(e) => set({ emergencyContact: e.target.value })}
         />
+        {insurers.data?.length ? (
+          <SelectField
+            label={tr('شركة التأمين')}
+            value={form.insurerId}
+            onChange={(e) => set({ insurerId: e.target.value })}
+          >
+            <option value="">{tr('بدون تأمين')}</option>
+            {insurers.data
+              .filter((i) => i.isActive || i.id === form.insurerId)
+              .map((i) => (
+                <option key={i.id} value={i.id}>
+                  {i.name}
+                </option>
+              ))}
+          </SelectField>
+        ) : null}
+        {form.insurerId ? (
+          <>
+            <Field
+              label={tr('رقم العضوية')}
+              dir="ltr"
+              maxLength={50}
+              value={form.memberNo}
+              onChange={(e) => set({ memberNo: latin(e.target.value) })}
+            />
+            <Field
+              label={tr('نسبة تحمل المريض % (اختياري)')}
+              hint={tr('فاضي: نسبة الشركة')}
+              inputMode="numeric"
+              dir="ltr"
+              value={form.copayPercent}
+              error={percentOk ? null : tr('من 0 إلى 100')}
+              onChange={(e) => set({ copayPercent: latin(e.target.value) })}
+            />
+            <Field
+              label={tr('انتهاء الوثيقة')}
+              type="date"
+              value={form.policyExpiry}
+              onChange={(e) => set({ policyExpiry: e.target.value })}
+            />
+          </>
+        ) : null}
         {writesRecords ? (
           <>
             <SelectField

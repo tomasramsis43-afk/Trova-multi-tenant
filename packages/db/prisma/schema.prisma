@@ -4463,12 +4463,18 @@ model ClinicPatient {
   allergies        String?
   chronic          String?
   medicalNotes     String?       @map("medical_notes")
+  insurerId        String?       @map("insurer_id") @db.Uuid
+  memberNo         String?       @map("member_no")
+  copayPercent     Int?          @map("copay_percent")
+  policyExpiry     DateTime?     @map("policy_expiry") @db.Date
+  insurer          ClinicInsurer? @relation(fields: [tenantId, insurerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_patients_insurer_fkey")
   isActive         Boolean       @default(true) @map("is_active")
   createdBy        String        @map("created_by") @db.Uuid
   createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
   bookings         Booking[]
   visits           ClinicVisit[]
+  claims           ClinicClaim[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, fileNo])
@@ -4499,6 +4505,7 @@ model Booking {
   branch      Branch          @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "bookings_branch_fkey")
   patient     ClinicPatient?  @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "bookings_patient_fkey")
   visit       ClinicVisit?
+  claim       ClinicClaim?
 
   @@unique([tenantId, id])
   @@unique([tenantId, providerId, date, queueNo], map: "bookings_queue_key")
@@ -4559,4 +4566,42 @@ model ClinicSettings {
   customerId    String? @map("customer_id") @db.Uuid
 
   @@map("clinic_settings")
+}
+
+model ClinicInsurer {
+  id           String          @id @default(uuid(7)) @db.Uuid
+  tenantId     String          @map("tenant_id") @db.Uuid
+  name         String
+  customerId   String          @map("customer_id") @db.Uuid
+  copayPercent Int             @default(0) @map("copay_percent")
+  copayMax     Decimal?        @map("copay_max") @db.Decimal(20, 6)
+  isActive     Boolean         @default(true) @map("is_active")
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  patients     ClinicPatient[]
+  claims       ClinicClaim[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@map("clinic_insurers")
+}
+
+model ClinicClaim {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  tenantId     String        @map("tenant_id") @db.Uuid
+  bookingId    String        @map("booking_id") @db.Uuid
+  patientId    String        @map("patient_id") @db.Uuid
+  insurerId    String        @map("insurer_id") @db.Uuid
+  memberNo     String?       @map("member_no")
+  approvalNo   String?       @map("approval_no")
+  invoiceId    String        @map("invoice_id") @db.Uuid
+  patientShare Decimal       @map("patient_share") @db.Decimal(20, 6)
+  createdBy    String        @map("created_by") @db.Uuid
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  booking      Booking       @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_claims_booking_fkey")
+  patient      ClinicPatient @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_claims_patient_fkey")
+  insurer      ClinicInsurer @relation(fields: [tenantId, insurerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_claims_insurer_fkey")
+
+  @@unique([tenantId, bookingId])
+  @@index([tenantId, insurerId])
+  @@map("clinic_claims")
 }

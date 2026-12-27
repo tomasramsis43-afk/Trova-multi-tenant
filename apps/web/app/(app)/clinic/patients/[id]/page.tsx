@@ -47,6 +47,9 @@ export default function ClinicPatientPage() {
     [tr('النوع'), p.gender ? tr(GENDER[p.gender]) : null],
     [tr('العنوان'), p.address],
     [tr('للتواصل في الطوارئ'), p.emergencyContact],
+    [tr('شركة التأمين'), p.insurance?.insurer ?? null],
+    [tr('رقم العضوية'), p.insurance?.memberNo ?? null],
+    [tr('انتهاء الوثيقة'), p.insurance?.policyExpiry ?? null],
   ];
   const medical: [string, string | null][] = p.medical
     ? [

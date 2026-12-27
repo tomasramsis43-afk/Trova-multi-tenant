@@ -27,6 +27,7 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { AppointmentsService } from './appointments.service.js';
 import { ClinicBillingService } from './billing.service.js';
+import { InsuranceService } from './insurance.service.js';
 import { ctxOf, inTenant, may, money, need, phone, seesRecords, text, uuid } from './common.js';
 import { MEDICAL_FIELDS, PatientsService } from './patients.service.js';
 import { ClinicSetupService } from './setup.service.js';
@@ -72,6 +73,10 @@ const PatientFields = {
   allergies: text(1000).nullable(),
   chronic: text(1000).nullable(),
   medicalNotes: text(4000).nullable(),
+  insurerId: uuid.nullable(),
+  memberNo: text(50).nullable(),
+  copayPercent: z.number().int().min(0).max(100).nullable(),
+  policyExpiry: DateOnly.nullable(),
 };
 const PatientBody = z.strictObject(PatientFields).partial().required({ name: true });
 const PatientPatch = z
@@ -131,7 +136,24 @@ const VisitBody = z.strictObject({
   lines: z.array(RxLine).max(40),
 });
 const BillingSettingsBody = z.strictObject({ serviceItemId: uuid, taxCodeId: uuid });
-const CollectBody = z.strictObject({ accountId: uuid, amount: money });
+const CollectBody = z.strictObject({
+  accountId: uuid.optional(),
+  amount: money,
+  insured: z.boolean().optional(),
+  approvalNo: text(50).optional(),
+  patientShare: money.optional(),
+});
+const InsurerFields = {
+  name: text(160),
+  copayPercent: z.number().int().min(0).max(100),
+  copayMax: money.nullable(),
+};
+const InsurerBody = z.strictObject(InsurerFields).partial().required({ name: true });
+const InsurerPatch = z
+  .strictObject({ ...InsurerFields, isActive: z.boolean() })
+  .partial()
+  .refine((b) => Object.keys(b).length > 0);
+const ClaimsQuery = z.strictObject({ from: DateOnly, to: DateOnly, insurerId: uuid.optional() });
 
 @Controller('clinic')
 @UseGuards(SessionGuard, PermissionGuard)
@@ -144,6 +166,7 @@ export class ClinicController {
     private readonly appointments: AppointmentsService,
     private readonly visits: VisitsService,
     private readonly billing: ClinicBillingService,
+    private readonly insurance: InsuranceService,
   ) {}
 
   private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
@@ -366,5 +389,41 @@ export class ClinicController {
     @Body(new ZodPipe(CollectBody)) b: z.infer<typeof CollectBody>,
   ) {
     return this.inTenant(req, (tx) => this.billing.collect(tx, ctxOf(req), id, b));
+  }
+
+  @Get('insurers')
+  @RequireAnyPermission('clinic.patients.view', 'clinic.setup.manage', 'clinic.billing.collect')
+  insurers(@Req() req: AuthzRequest) {
+    return this.inTenant(req, (tx) => this.insurance.list(tx));
+  }
+
+  @Post('insurers')
+  @HttpCode(201)
+  @RequirePermission('clinic.setup.manage')
+  createInsurer(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(InsurerBody)) b: z.infer<typeof InsurerBody>,
+  ) {
+    return this.inTenant(req, (tx) => this.insurance.create(tx, ctxOf(req), b));
+  }
+
+  @Patch('insurers/:id')
+  @RequirePermission('clinic.setup.manage')
+  async updateInsurer(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(InsurerPatch)) b: z.infer<typeof InsurerPatch>,
+  ) {
+    await this.inTenant(req, (tx) => this.insurance.update(tx, ctxOf(req), id, b));
+    return { ok: true };
+  }
+
+  @Get('claims')
+  @RequirePermission('clinic.billing.collect')
+  claims(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(ClaimsQuery)) q: z.infer<typeof ClaimsQuery>,
+  ) {
+    return this.inTenant(req, (tx) => this.insurance.claims(tx, ctxOf(req), q));
   }
 }

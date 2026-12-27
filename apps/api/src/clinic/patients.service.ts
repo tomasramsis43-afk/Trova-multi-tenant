@@ -1,4 +1,9 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { Prisma, TenantTx } from '@trova/db';
 import { toDate } from '../accounting/dates.js';
 import { audit, isDuplicate, type Ctx } from './common.js';
@@ -15,6 +20,10 @@ export interface PatientInput {
   allergies?: string | null;
   chronic?: string | null;
   medicalNotes?: string | null;
+  insurerId?: string | null;
+  memberNo?: string | null;
+  copayPercent?: number | null;
+  policyExpiry?: string | null;
   isActive?: boolean;
 }
 
@@ -29,6 +38,12 @@ const data = (input: PatientInput) => ({
       : input.birthDate === null
         ? null
         : toDate(input.birthDate),
+  policyExpiry:
+    input.policyExpiry === undefined
+      ? undefined
+      : input.policyExpiry === null
+        ? null
+        : toDate(input.policyExpiry),
 });
 
 const basic = (p: {
@@ -80,7 +95,10 @@ export class PatientsService {
     id: string,
     { medical, visits }: { medical: boolean; visits: boolean },
   ) {
-    const p = await tx.clinicPatient.findUnique({ where: { id } });
+    const p = await tx.clinicPatient.findUnique({
+      where: { id },
+      include: { insurer: { select: { name: true } } },
+    });
     if (!p) throw new NotFoundException({ code: 'PATIENT_NOT_FOUND' });
     const history = await tx.booking.findMany({
       where: { patientId: id, ...(visits ? {} : { id: { in: [] } }) },
@@ -98,6 +116,15 @@ export class PatientsService {
       nationalId: p.nationalId,
       address: p.address,
       emergencyContact: p.emergencyContact,
+      insurance: p.insurerId
+        ? {
+            insurerId: p.insurerId,
+            insurer: p.insurer!.name,
+            memberNo: p.memberNo,
+            copayPercent: p.copayPercent,
+            policyExpiry: p.policyExpiry?.toISOString().slice(0, 10) ?? null,
+          }
+        : null,
       medical: medical
         ? {
             bloodGroup: p.bloodGroup,
@@ -119,7 +146,14 @@ export class PatientsService {
     };
   }
 
+  private async expectInsurer(tx: TenantTx, id: string | null | undefined): Promise<void> {
+    if (id && !(await tx.clinicInsurer.count({ where: { id } }))) {
+      throw new BadRequestException({ code: 'INSURER_NOT_FOUND' });
+    }
+  }
+
   async create(tx: TenantTx, ctx: Ctx, input: PatientInput & { name: string }) {
+    await this.expectInsurer(tx, input.insurerId);
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`clinic_patients:${ctx.tenantId}`}, 0))`;
     const next = (await tx.clinicPatient.count()) + 1;
     try {
@@ -141,9 +175,22 @@ export class PatientsService {
   }
 
   async update(tx: TenantTx, ctx: Ctx, id: string, input: PatientInput): Promise<void> {
-    if (!(await tx.clinicPatient.count({ where: { id } }))) {
-      throw new NotFoundException({ code: 'PATIENT_NOT_FOUND' });
+    const before = await tx.clinicPatient.findUnique({
+      where: { id },
+      select: { insurerId: true },
+    });
+    if (!before) throw new NotFoundException({ code: 'PATIENT_NOT_FOUND' });
+    // One insurer's member number and share never follow the patient to another.
+    if (input.insurerId !== undefined && input.insurerId !== before.insurerId) {
+      const gone = input.insurerId === null;
+      input = {
+        ...input,
+        memberNo: gone ? null : (input.memberNo ?? null),
+        copayPercent: gone ? null : (input.copayPercent ?? null),
+        policyExpiry: gone ? null : (input.policyExpiry ?? null),
+      };
     }
+    await this.expectInsurer(tx, input.insurerId);
     try {
       await tx.clinicPatient.update({ where: { id }, data: data(input) });
     } catch (err) {

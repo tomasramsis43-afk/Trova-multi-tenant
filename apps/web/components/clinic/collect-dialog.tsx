@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { div, mul, compare, roundToCurrency, sub } from '@trova/money';
 import { api } from '../../lib/api';
 import { currencyLabel } from '../../lib/format';
 import { CLINIC_ERRORS } from '../../lib/messages/clinic';
@@ -29,6 +30,8 @@ export function CollectDialog({
   );
   const [typed, setTyped] = useState<string | null>(null);
   const [account, setAccount] = useState('');
+  const [insured, setInsured] = useState<boolean | null>(null);
+  const [approval, setApproval] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const amount = typed ?? fee.data?.fee ?? '';
@@ -37,7 +40,22 @@ export function CollectDialog({
     account ||
     (fee.data?.accounts.find((a) => a.code === '1101') ?? fee.data?.accounts[0])?.id ||
     '';
-  const valid = /^\d{1,12}(\.\d{1,3})?$/.test(amount) && Number(amount) > 0 && Boolean(picked);
+  const policy = fee.data?.policy ?? null;
+  // An insured patient is billed to the insurer unless the desk says otherwise.
+  const resend = Boolean(fee.data?.resend);
+  const useInsurance = Boolean(policy && !policy.expired && (resend || (insured ?? true)));
+  const typedOk = /^\d{1,12}(\.\d{1,3})?$/.test(amount) && Number(amount) > 0;
+  const currency = access.company.baseCurrency;
+  let patientShare = amount;
+  if (resend) patientShare = '0';
+  else if (useInsurance && typedOk) {
+    patientShare = roundToCurrency(div(mul(amount, String(policy!.percent)), '100', 6), currency);
+    if (policy!.max !== null && compare(patientShare, policy!.max) > 0) {
+      patientShare = roundToCurrency(policy!.max, currency);
+    }
+  }
+  const cashNeeded = !useInsurance || (typedOk && compare(patientShare, '0') > 0);
+  const valid = typedOk && (!cashNeeded || Boolean(picked));
 
   async function submit() {
     setBusy(true);
@@ -45,7 +63,17 @@ export function CollectDialog({
     try {
       await api(`${CLN}/appointments/${appointmentId}/fee`, {
         method: 'POST',
-        body: { accountId: picked, amount },
+        body: {
+          amount,
+          ...(cashNeeded ? { accountId: picked } : {}),
+          ...(useInsurance
+            ? {
+                insured: true,
+                patientShare,
+                ...(approval.trim() ? { approvalNo: approval.trim() } : {}),
+              }
+            : {}),
+        },
       });
       onSaved();
     } catch (err) {
@@ -61,7 +89,7 @@ export function CollectDialog({
       footer={
         <DialogButtons
           onClose={onClose}
-          disabled={busy || !valid}
+          disabled={busy || !valid || Boolean(fee.data?.collected) || (resend && !useInsurance)}
           label={tr('تحصيل')}
           onSave={() => void submit()}
         />
@@ -75,6 +103,40 @@ export function CollectDialog({
           <p>
             <b>{fee.data.patient}</b> · {fee.data.doctor}
           </p>
+          {fee.data.collected ? <Alert tone="info" title={tr('القيمة محصّلة من قبل')} /> : null}
+          {resend ? (
+            <Alert tone="warn" title={tr('مطالبة التأمين اتلغت. ممكن تترسل للشركة من جديد.')} />
+          ) : null}
+          {policy ? (
+            policy.expired ? (
+              <Alert tone="warn" title={tr('وثيقة التأمين منتهية، التحصيل على المريض')} />
+            ) : (
+              <label className="t-check">
+                <input
+                  type="checkbox"
+                  checked={useInsurance}
+                  disabled={resend}
+                  onChange={(e) => setInsured(e.target.checked)}
+                />
+                {tr('على التأمين')}: {policy.insurer}
+              </label>
+            )
+          ) : null}
+          {useInsurance ? (
+            <Field
+              label={tr('رقم الموافقة (اختياري)')}
+              dir="ltr"
+              maxLength={50}
+              value={approval}
+              onChange={(e) => setApproval(latin(e.target.value))}
+            />
+          ) : null}
+          {useInsurance && typedOk ? (
+            <p>
+              {tr('على المريض')}: <b>{patientShare}</b> · {tr('على التأمين')}:{' '}
+              <b>{sub(roundToCurrency(amount, currency), patientShare)}</b>
+            </p>
+          ) : null}
           <Field
             label={`${tr('المبلغ')} (${currencyLabel(access.company.baseCurrency)})`}
             hint={tr('شامل الضريبة')}
@@ -84,17 +146,19 @@ export function CollectDialog({
             readOnly={fee.data.fixed}
             onChange={(e) => setTyped(latin(e.target.value))}
           />
-          <SelectField
-            label={tr('يدخل في')}
-            value={picked}
-            onChange={(e) => setAccount(e.target.value)}
-          >
-            {fee.data.accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.code} {a.nameAr}
-              </option>
-            ))}
-          </SelectField>
+          {cashNeeded ? (
+            <SelectField
+              label={tr('يدخل في')}
+              value={picked}
+              onChange={(e) => setAccount(e.target.value)}
+            >
+              {fee.data.accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.code} {a.nameAr}
+                </option>
+              ))}
+            </SelectField>
+          ) : null}
           {error ? <Link href="/clinic/doctors">{tr('إعدادات التحصيل')}</Link> : null}
         </>
       )}

@@ -287,3 +287,143 @@ async function roleId(c: Co, key: string): Promise<string> {
   const roles = (await get(c.s, '/v1/roles').expect(200)).body as { key: string; id: string }[];
   return roles.find((r) => r.key === key)!.id;
 }
+
+describe('clinic insurance', () => {
+  async function insured(copayPercent: number) {
+    const all = await clinic('2026-01-01');
+    const { c, doctor, patient } = all;
+    const tax = (
+      await send(c.s, 'post', '/v1/sales/tax-codes', {
+        code: 'S15',
+        nameAr: 'أساسية',
+        nameEn: 'Standard',
+        rate: '15',
+        category: 'S',
+      }).expect(201)
+    ).body.id as string;
+    const service = (
+      await send(c.s, 'post', '/v1/inventory/items', {
+        sku: 'VISIT',
+        nameAr: 'كشف',
+        nameEn: 'Visit',
+        baseUnit: 'pcs',
+        isStocked: false,
+      }).expect(201)
+    ).body.id as string;
+    await send(c.s, 'put', '/v1/sales/settings', {
+      revenueAccountId: c.pick('revenue'),
+      returnsAccountId: c.pick('revenue'),
+      cogsAccountId: c.pick('expense'),
+    }).expect(200);
+    await send(c.s, 'put', '/v1/clinic/billing-settings', {
+      serviceItemId: service,
+      taxCodeId: tax,
+    }).expect(200);
+    const insurer = (
+      await send(c.s, 'post', '/v1/clinic/insurers', { name: 'Care Co', copayPercent }).expect(201)
+    ).body.id as string;
+    await send(c.s, 'post', '/v1/clinic/insurers', { name: 'Care Co' }).expect(409);
+    const p = await patient('Huda');
+    await send(c.s, 'patch', `/v1/clinic/patients/${p.id}`, {
+      insurerId: insurer,
+      memberNo: 'M-77',
+    }).expect(200);
+    const appt = (await book(c.s, p.id, doctor).expect(201)).body.id as string;
+    const pay = (body: object) => send(c.s, 'post', `/v1/clinic/appointments/${appt}/fee`, body);
+    const claims = async () =>
+      (await get(c.s, `/v1/clinic/claims?from=${DAY}&to=${DAY}`).expect(200)).body as {
+        amount: string;
+        owed: string;
+        status: string;
+        memberNo: string;
+        invoiceId: string;
+      }[];
+    return { ...all, p, appt, insurer, pay, claims };
+  }
+
+  it('splits the fee between the patient and the insurer, once', async () => {
+    const { c, appt, pay, claims } = await insured(20);
+    const preview = (await get(c.s, `/v1/clinic/appointments/${appt}/fee`).expect(200)).body;
+    expect(preview.policy).toMatchObject({ percent: 20, expired: false });
+    const paid = (await pay({ amount: '200', insured: true, accountId: c.acc['1101'] }).expect(201))
+      .body;
+    expect(paid).toMatchObject({ amount: '40', claimed: '160' });
+    await pay({ amount: '200', insured: true, accountId: c.acc['1101'] }).expect(409);
+    await pay({ amount: '40', accountId: c.acc['1101'] }).expect(409);
+    const [claim] = await claims();
+    expect(claim).toMatchObject({ amount: '160', owed: '160', status: 'open', memberNo: 'M-77' });
+    const invoice = (await get(c.s, `/v1/sales/invoices/${claim!.invoiceId}`).expect(200)).body;
+    expect(JSON.stringify(invoice)).not.toContain('Huda');
+    await move(c.s, appt, 'cancelled').expect(409);
+  });
+
+  it('takes nothing at the desk when the insurer covers it all', async () => {
+    const { c, appt, pay, claims } = await insured(0);
+    const paid = (await pay({ amount: '200', insured: true }).expect(201)).body;
+    expect(paid).toMatchObject({ amount: '0', claimed: '200', invoiceId: null });
+    await pay({ amount: '200', insured: true }).expect(409);
+    expect(await claims()).toHaveLength(1);
+    const rows = (await get(c.s, `/v1/clinic/appointments?date=${DAY}`).expect(200)).body as {
+      paid: boolean;
+    }[];
+    expect(rows[0]!.paid).toBe(true);
+    await move(c.s, appt, 'cancelled').expect(409);
+  });
+
+  it('refuses an expired policy, and keeps claims to the desk and to one company', async () => {
+    const { c, p, pay, insurer } = await insured(10);
+    await send(c.s, 'patch', `/v1/clinic/patients/${p.id}`, { policyExpiry: '2020-01-01' }).expect(
+      200,
+    );
+    expect(
+      (await pay({ amount: '200', insured: true, accountId: c.acc['1101'] }).expect(409)).body.code,
+    ).toBe('POLICY_EXPIRED');
+    const doctorRole = await join(c.s, 'doc@example.com', await roleId(c, 'std_doctor'));
+    await get(doctorRole, `/v1/clinic/claims?from=${DAY}&to=${DAY}`).expect(403);
+    const other = await clinic();
+    const theirs = (await other.patient('B')).id;
+    await send(other.c.s, 'patch', `/v1/clinic/patients/${theirs}`, { insurerId: insurer }).expect(
+      400,
+    );
+    await send(other.c.s, 'patch', `/v1/clinic/insurers/${insurer}`, { name: 'x' }).expect(404);
+  });
+
+  it('sends a rejected claim again, and caps the patient share', async () => {
+    const { c, appt, pay, claims, insurer } = await insured(50);
+    await send(c.s, 'patch', `/v1/clinic/insurers/${insurer}`, { copayMax: '30' }).expect(200);
+    // The desk was shown another share than the policy now gives.
+    await pay({
+      amount: '200',
+      insured: true,
+      accountId: c.acc['1101'],
+      patientShare: '100',
+    }).expect(409);
+    await pay({ amount: '200', insured: true, accountId: c.acc['1101'] }).expect(201);
+    const [claim] = await claims();
+    expect(claim!.amount).toBe('170');
+    const made = await send(c.s, 'post', '/v1/sales/credit-notes', {
+      invoiceId: claim!.invoiceId,
+      date: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10),
+      reason: 'rejected',
+      lines: [{ invoiceLineNo: 1, qty: '1' }],
+    }).expect(201);
+    await send(c.s, 'post', `/v1/sales/credit-notes/${made.body.id}/post`, {}).expect((r) =>
+      expect(r.body.code).toBeUndefined(),
+    );
+    const again = (await get(c.s, `/v1/clinic/appointments/${appt}/fee`).expect(200)).body;
+    expect(again).toMatchObject({ resend: true, fixed: true, fee: '170', collected: false });
+    const resent = (await pay({ amount: '170', insured: true }).expect(201)).body;
+    expect(resent).toMatchObject({ amount: '0', claimed: '170' });
+    await pay({ amount: '170', insured: true }).expect(409);
+  });
+
+  it('forgets the old policy when the insurer changes', async () => {
+    const { c, p } = await insured(10);
+    await send(c.s, 'patch', `/v1/clinic/patients/${p.id}`, { insurerId: null }).expect(200);
+    const other = (await send(c.s, 'post', '/v1/clinic/insurers', { name: 'Other' }).expect(201))
+      .body.id as string;
+    await send(c.s, 'patch', `/v1/clinic/patients/${p.id}`, { insurerId: other }).expect(200);
+    const file = (await get(c.s, `/v1/clinic/patients/${p.id}`).expect(200)).body;
+    expect(file.insurance).toMatchObject({ memberNo: null, copayPercent: null });
+  });
+});
