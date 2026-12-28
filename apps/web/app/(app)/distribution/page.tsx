@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { useState } from 'react';
 import {
   DIST,
@@ -9,6 +10,7 @@ import {
   type Round,
   type Summary,
 } from '../../../components/distribution/data';
+import { RefusedOps } from '../../../components/distribution/refused-ops';
 import { Pending, StatusBadge, useLoad } from '../../../components/purchases/common';
 import { Empty, Field } from '../../../components/ui';
 import { api } from '../../../lib/api';
@@ -49,6 +51,11 @@ export default function DistributionDayPage() {
       <div className="t-ph">
         <h1>{tr('الزيارات')}</h1>
         <div className="t-row t-push">
+          {may('route.work') ? (
+            <Link className="t-btn t-btn-primary" href="/rep">
+              {tr('شاشة المندوب (بيع وتحصيل)')}
+            </Link>
+          ) : null}
           <Field
             label={tr('اليوم')}
             type="date"
@@ -57,6 +64,8 @@ export default function DistributionDayPage() {
           />
         </div>
       </div>
+
+      {follows ? <RefusedOps /> : null}
 
       {follows && summary.data ? (
         <section className="t-panel">
@@ -104,7 +113,7 @@ export default function DistributionDayPage() {
       {!data ? (
         <Pending error={round.error} retry={round.reload} />
       ) : data.rep ? (
-        <section className="t-panel">
+        <section className="t-panel t-panel-b">
           <div className="t-row">
             <h2>{data.rep.name}</h2>
             {repId ? (

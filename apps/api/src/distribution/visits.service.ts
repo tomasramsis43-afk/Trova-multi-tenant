@@ -119,15 +119,23 @@ export class VisitsService {
    * Records today's visit of a rep to a customer on one of their routes. Recording again the same
    * day corrects it; a sale already recorded stays a sale.
    */
-  async record(tx: TenantTx, ctx: Ctx, repId: string, input: VisitInput) {
+  async record(
+    tx: TenantTx,
+    ctx: Ctx,
+    repId: string,
+    input: VisitInput,
+    /** For a visit sent later: when it happened, and whether a supervisor lets the route go. */
+    later: { date?: Date; at?: Date; anyRoute?: boolean } = {},
+  ) {
     const onRoute = await tx.distRouteStop.count({
       where: { customerId: input.customerId, route: { repId, isActive: true } },
     });
-    if (!onRoute) throw new ForbiddenException({ code: 'CUSTOMER_NOT_ON_ROUTE' });
+    if (!onRoute && !later.anyRoute)
+      throw new ForbiddenException({ code: 'CUSTOMER_NOT_ON_ROUTE' });
     if (!(await tx.customer.count({ where: { id: input.customerId, isActive: true } }))) {
       throw new NotFoundException({ code: 'CUSTOMER_NOT_FOUND' });
     }
-    const date = new Date(await companyDay(tx, ctx.tenantId));
+    const date = later.date ?? new Date(await companyDay(tx, ctx.tenantId));
     const key = {
       tenantId_repId_customerId_date: {
         tenantId: ctx.tenantId,
@@ -143,7 +151,7 @@ export class VisitsService {
       // A correction sent without a location keeps the one already taken.
       latitude: input.latitude ?? found?.latitude ?? null,
       longitude: input.longitude ?? found?.longitude ?? null,
-      visitedAt: new Date(),
+      visitedAt: later.at ?? new Date(),
       createdBy: ctx.userId,
     };
     const visit = await tx.distVisit.upsert({
