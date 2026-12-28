@@ -576,6 +576,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['مندوب', 'خط السير', 'توزيع', 'visits'],
   },
   {
+    id: 'distribution-settle',
+    title: 'تسوية آخر اليوم',
+    href: '/distribution/settle',
+    group: 'distribution',
+    anyOf: ['distribution.settle.manage'],
+    module: 'distribution',
+    keywords: ['تسوية', 'توريد', 'جرد', 'settlement'],
+  },
+  {
     id: 'distribution-loads',
     title: 'تحميل السيارات',
     href: '/distribution/loads',

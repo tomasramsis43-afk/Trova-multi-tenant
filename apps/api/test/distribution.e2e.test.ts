@@ -393,3 +393,64 @@ describe("distribution: the rep's phone", () => {
     }).expect(403);
   });
 });
+
+describe('distribution: the end of the day', () => {
+  it('takes the cash over once, and opens a count only for what differs', async () => {
+    const { c, person, rep, item, tax, shops } = await loadedVan();
+    await push(person, {
+      id: randomUUID(),
+      at: new Date().toISOString(),
+      customerId: shops[1],
+      kind: 'sale',
+      lines: [{ itemId: item, qty: '2', unitPrice: '10', taxCodeId: tax }],
+      total: '23',
+      paid: '23',
+    });
+    const day = async () =>
+      (await get(c.s, `/v1/distribution/settlements/${rep}/day`).expect(200)).body;
+    const before = await day();
+    expect(before).toMatchObject({
+      cashExpected: '23',
+      salesTotal: '23',
+      collected: '23',
+      planned: 2,
+      stock: [{ itemId: item, qty: '8' }],
+    });
+    await get(person, `/v1/distribution/settlements/${rep}/day`).expect(403);
+
+    const body = {
+      id: randomUUID(),
+      repId: rep,
+      cashReceived: '20',
+      accountId: c.acc['1101'],
+      counts: [{ itemId: item, qty: '7' }],
+    };
+    // More than was collected, or a difference with nowhere to book it, saves nothing.
+    await send(c.s, 'post', '/v1/distribution/settlements', {
+      ...body,
+      cashReceived: '24',
+    }).expect(409);
+    await send(c.s, 'post', '/v1/distribution/settlements', body).expect(400);
+    expect((await day()).cashExpected).toBe('23');
+    const full = { ...body, offsetAccountId: c.pick('expense') };
+    await send(c.s, 'post', '/v1/distribution/settlements', full).expect(201);
+    await send(c.s, 'post', '/v1/distribution/settlements', full).expect(201);
+    const after = await day();
+    // What was not handed over stays owed by the rep.
+    expect(after.cashExpected).toBe('3');
+    expect(after.history).toMatchObject([
+      { cashReceived: '20', differences: [{ book: '8', counted: '7' }] },
+    ]);
+    const counts = (await get(c.s, '/v1/inventory/counts').expect(200)).body;
+    expect(counts).toHaveLength(1);
+    // The van's stock waits for whoever completes the count.
+    expect(after.stock[0].qty).toBe('8');
+    // A count that misses a line on the van is refused.
+    await send(c.s, 'post', '/v1/distribution/settlements', {
+      id: randomUUID(),
+      repId: rep,
+      cashReceived: '0',
+      counts: [],
+    }).expect(409);
+  });
+});
