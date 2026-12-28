@@ -1,0 +1,240 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Put,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { z } from 'zod';
+import type { TenantTx } from '@trova/db';
+import { SessionGuard } from '../auth/session.guard.js';
+import { warehouseIds } from '../authz/branch-docs.js';
+import { BranchScoped, branchScope } from '../authz/branch-scope.js';
+import {
+  PermissionGuard,
+  RequireModule,
+  RequirePermission,
+  type AuthzRequest,
+} from '../authz/permission.guard.js';
+import { writeAudit } from '../common/audit.js';
+import { ZodPipe } from '../common/zod.pipe.js';
+import { PrismaService } from '../database/prisma.service.js';
+import { ctxOf, inTenant, text } from '../restaurant/common.js';
+
+const DrugsQuery = z.strictObject({
+  q: text(100).optional(),
+  /** Items that have no medicine details yet, to add them. */
+  missing: z.literal('true').optional(),
+});
+const DrugBody = z.strictObject({
+  ingredient: text(200),
+  strength: text(60).nullable().default(null),
+  form: text(60).nullable().default(null),
+  manufacturer: text(120).nullable().default(null),
+  prescription: z.boolean().default(false),
+});
+const ExpiryQuery = z.strictObject({
+  days: z.coerce.number().int().min(0).max(3650).default(90),
+});
+
+export const ingredientKey = (s: string): string =>
+  s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+
+export interface DrugRow {
+  itemId: string;
+  sku: string;
+  barcode: string | null;
+  name: string;
+  salePrice: string | null;
+  tracking: string;
+  ingredient: string | null;
+  strength: string | null;
+  form: string | null;
+  manufacturer: string | null;
+  prescription: boolean;
+  qty: string;
+  nextExpiry: string | null;
+}
+
+/** `own`: the warehouses of the caller's branches, or null for all of them. */
+function drugRows(
+  tx: TenantTx,
+  own: string[] | null,
+  filter: { like?: string; missing?: boolean; ingredientKey?: string; exclude?: string },
+): Promise<DrugRow[]> {
+  const like = filter.like ?? null;
+  return tx.$queryRaw<DrugRow[]>`
+    SELECT i.id AS "itemId", i.sku, i.barcode, i.name_ar AS name,
+           COALESCE(i.sale_price_gross, i.sale_price)::text AS "salePrice", i.tracking::text,
+           d.ingredient, d.strength, d.form, d.manufacturer,
+           COALESCE(d.prescription, false) AS prescription,
+           COALESCE((SELECT sum(b.qty) FROM stock_balances b
+                      WHERE b.item_id = i.id
+                        AND (${own}::uuid[] IS NULL OR b.warehouse_id = ANY (${own}::uuid[]))),
+                    0)::text AS qty,
+           (SELECT min(l.expiry)::text FROM (
+              SELECT max(m.expiry_date) AS expiry FROM stock_moves m
+               WHERE m.item_id = i.id AND m.lot_code IS NOT NULL
+                 AND (${own}::uuid[] IS NULL OR m.warehouse_id = ANY (${own}::uuid[]))
+               GROUP BY m.warehouse_id, m.lot_code
+              HAVING sum(m.qty) > 0) l) AS "nextExpiry"
+      FROM items i
+      LEFT JOIN drug_infos d ON d.item_id = i.id
+     WHERE i.is_active
+       AND (CASE WHEN ${filter.missing ?? false} THEN d.item_id IS NULL AND i.is_stocked
+                 ELSE d.item_id IS NOT NULL END)
+       AND (${like}::text IS NULL OR i.name_ar ILIKE ${like} OR i.name_en ILIKE ${like}
+            OR i.sku ILIKE ${like} OR i.barcode ILIKE ${like} OR d.ingredient ILIKE ${like})
+       AND (${filter.ingredientKey ?? null}::text IS NULL
+            OR d.ingredient_key = ${filter.ingredientKey ?? null})
+       AND (${filter.exclude ?? null}::uuid IS NULL OR i.id <> ${filter.exclude ?? null}::uuid)
+     ORDER BY i.name_ar, i.sku
+     LIMIT 200`;
+}
+
+@Controller('pharmacy')
+@UseGuards(SessionGuard, PermissionGuard)
+@RequireModule('pharmacy')
+export class PharmacyController {
+  constructor(private readonly prisma: PrismaService) {}
+
+  @Get('drugs')
+  @RequirePermission('pharmacy.drugs.view')
+  @BranchScoped()
+  drugs(@Req() req: AuthzRequest, @Query(new ZodPipe(DrugsQuery)) q: z.infer<typeof DrugsQuery>) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, async (tx) =>
+      drugRows(tx, (await warehouseIds(tx, scope)) ?? null, {
+        like: q.q ? `%${q.q.replace(/[\\%_]/g, '\\$&')}%` : undefined,
+        missing: q.missing === 'true',
+      }),
+    );
+  }
+
+  /** Medicines with the same active ingredient: the same strength and form first, then in stock. */
+  @Get('drugs/:itemId/alternatives')
+  @RequirePermission('pharmacy.drugs.view')
+  @BranchScoped()
+  alternatives(@Req() req: AuthzRequest, @Param('itemId', new ParseUUIDPipe()) itemId: string) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, async (tx) => {
+      const drug = await tx.drugInfo.findFirst({ where: { itemId } });
+      if (!drug) throw new NotFoundException({ code: 'DRUG_NOT_FOUND' });
+      const rows = await drugRows(tx, (await warehouseIds(tx, scope)) ?? null, {
+        ingredientKey: drug.ingredientKey,
+        exclude: itemId,
+      });
+      const same = (r: DrugRow) =>
+        ingredientKey(r.strength ?? '') === ingredientKey(drug.strength ?? '') &&
+        ingredientKey(r.form ?? '') === ingredientKey(drug.form ?? '');
+      return rows
+        .map((r) => ({ ...r, sameStrengthAndForm: same(r) }))
+        .sort(
+          (a, b) =>
+            Number(b.sameStrengthAndForm) - Number(a.sameStrengthAndForm) ||
+            Number(Number(b.qty) > 0) - Number(Number(a.qty) > 0),
+        );
+    });
+  }
+
+  @Put('drugs/:itemId')
+  @RequirePermission('pharmacy.drugs.manage')
+  save(
+    @Req() req: AuthzRequest,
+    @Param('itemId', new ParseUUIDPipe()) itemId: string,
+    @Body(new ZodPipe(DrugBody)) body: z.infer<typeof DrugBody>,
+  ) {
+    const ctx = ctxOf(req);
+    return inTenant(this.prisma, req, async (tx) => {
+      const item = await tx.item.findFirst({ where: { id: itemId }, select: { id: true } });
+      if (!item) throw new NotFoundException({ code: 'ITEM_NOT_FOUND' });
+      const data = { ...body, ingredientKey: ingredientKey(body.ingredient) };
+      await tx.drugInfo.upsert({
+        where: { tenantId_itemId: { tenantId: ctx.tenantId, itemId } },
+        create: { tenantId: ctx.tenantId, itemId, ...data },
+        update: data,
+      });
+      await writeAudit(tx, {
+        tenantId: ctx.tenantId,
+        actorId: ctx.userId,
+        action: 'pharmacy.drug.save',
+        entity: 'item',
+        entityId: itemId,
+        after: body,
+      });
+      return { itemId };
+    });
+  }
+
+  @Delete('drugs/:itemId')
+  @RequirePermission('pharmacy.drugs.manage')
+  remove(@Req() req: AuthzRequest, @Param('itemId', new ParseUUIDPipe()) itemId: string) {
+    const ctx = ctxOf(req);
+    return inTenant(this.prisma, req, async (tx) => {
+      const { count } = await tx.drugInfo.deleteMany({ where: { itemId } });
+      if (!count) throw new NotFoundException({ code: 'DRUG_NOT_FOUND' });
+      await writeAudit(tx, {
+        tenantId: ctx.tenantId,
+        actorId: ctx.userId,
+        action: 'pharmacy.drug.remove',
+        entity: 'item',
+        entityId: itemId,
+        after: {},
+      });
+      return { itemId };
+    });
+  }
+
+  /** Batches of medicines that are expired or expire within `days`, with what they cost. */
+  @Get('expiry')
+  @RequirePermission('inventory.stock.view')
+  @BranchScoped()
+  expiry(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(ExpiryQuery)) q: z.infer<typeof ExpiryQuery>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, async (tx) => {
+      const own = (await warehouseIds(tx, scope)) ?? null;
+      return tx.$queryRaw<
+        {
+          itemId: string;
+          name: string;
+          warehouse: string;
+          lotCode: string;
+          qty: string;
+          expiryDate: string;
+          daysLeft: number;
+          cost: string;
+        }[]
+      >`
+        WITH lots AS (
+          SELECT m.item_id, m.warehouse_id, m.lot_code, sum(m.qty) AS qty,
+                 max(m.expiry_date) AS expiry
+            FROM stock_moves m
+           WHERE m.lot_code IS NOT NULL
+             AND (${own}::uuid[] IS NULL OR m.warehouse_id = ANY (${own}::uuid[]))
+           GROUP BY m.item_id, m.warehouse_id, m.lot_code
+          HAVING sum(m.qty) > 0
+        )
+        SELECT l.item_id AS "itemId", i.name_ar AS name, w.name_ar AS warehouse,
+               l.lot_code AS "lotCode", l.qty::text AS qty, l.expiry::text AS "expiryDate",
+               (l.expiry - CURRENT_DATE)::int AS "daysLeft",
+               round(l.qty * COALESCE(b.value / NULLIF(b.qty, 0), 0), 2)::text AS cost
+          FROM lots l
+          JOIN drug_infos d ON d.item_id = l.item_id
+          JOIN items i ON i.id = l.item_id
+          JOIN warehouses w ON w.id = l.warehouse_id
+          LEFT JOIN stock_balances b ON b.item_id = l.item_id AND b.warehouse_id = l.warehouse_id
+         WHERE l.expiry <= CURRENT_DATE + ${q.days}::int
+         ORDER BY l.expiry, i.name_ar, l.lot_code
+         LIMIT 500`;
+    });
+  }
+}

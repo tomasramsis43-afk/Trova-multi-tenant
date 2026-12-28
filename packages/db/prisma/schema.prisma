@@ -1119,6 +1119,7 @@ model Item {
   mfgOrderMaterials    MfgOrderMaterial[]
   mfgOrderConsumption  MfgOrderConsumption[]
   maintPartLines       MaintPartLine[]
+  drugInfo             DrugInfo?
   priceListItems       PriceListItem[]
   categoryId           String?               @map("category_id") @db.Uuid
 
@@ -5119,4 +5120,25 @@ model SalesCommissionRun {
   @@id([tenantId, id])
   @@unique([tenantId, salespersonId, month])
   @@map("sales_commission_runs")
+}
+
+/// What a medicine is, beside its item (apps/api/src/pharmacy).
+model DrugInfo {
+  tenantId      String   @map("tenant_id") @db.Uuid
+  itemId        String   @map("item_id") @db.Uuid
+  ingredient    String
+  /// The ingredient as compared: lower case, single spaces.
+  ingredientKey String   @map("ingredient_key")
+  strength      String?
+  form          String?
+  manufacturer  String?
+  prescription  Boolean  @default(false)
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  item Item @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "drug_infos_item_fkey")
+
+  @@id([tenantId, itemId])
+  @@unique([tenantId, itemId])
+  @@index([tenantId, ingredientKey])
+  @@map("drug_infos")
 }

@@ -133,6 +133,20 @@ function refusedItems(payload: string): { itemId: string; qty: string }[] {
   }
 }
 
+const drugOf = (d: {
+  ingredient: string;
+  ingredientKey: string;
+  strength: string | null;
+  form: string | null;
+  prescription: boolean;
+}) => ({
+  ingredient: d.ingredient,
+  key: d.ingredientKey,
+  strength: d.strength,
+  form: d.form,
+  prescription: d.prescription,
+});
+
 @Controller('pos')
 @UseGuards(SessionGuard, PermissionGuard)
 @RequireModule('pos')
@@ -310,6 +324,7 @@ export class PosController {
           (c) => [c.id, c],
         ),
       );
+      const drugs = new Map((await tx.drugInfo.findMany()).map((d) => [d.itemId, d]));
       // Added fields only: a till that does not know them ignores them (POS_OFFLINE.md).
       return items.map(({ salePrice, salePriceGross, saleTaxCode, categoryId, ...item }) => {
         const price = effectivePrice(listed.get(item.id), { salePrice, salePriceGross })!;
@@ -322,6 +337,7 @@ export class PosController {
           taxCodeId: saleTaxCode!.id,
           taxRate: saleTaxCode!.rate.toFixed(),
           offers: offers.get(item.id) ?? [],
+          ...(drugs.has(item.id) ? { drug: drugOf(drugs.get(item.id)!) } : {}),
         };
       });
     });

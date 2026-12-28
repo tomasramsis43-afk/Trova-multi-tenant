@@ -73,6 +73,19 @@ export const PRESET_ROLES: readonly PresetRole[] = [
     permissions: ['pos.sales.create'],
   },
   {
+    key: 'std_pharmacist',
+    nameAr: 'صيدلي',
+    nameEn: 'Pharmacist',
+    modules: ['pharmacy'],
+    permissions: [
+      'branches.view',
+      'pos.sales.create',
+      ...keys('pharmacy.drugs', 'view', 'manage'),
+      ...keys('inventory.items', 'view', 'manage'),
+      'inventory.stock.view',
+    ],
+  },
+  {
     key: 'std_storekeeper',
     nameAr: 'أمين مخزن',
     nameEn: 'Storekeeper',

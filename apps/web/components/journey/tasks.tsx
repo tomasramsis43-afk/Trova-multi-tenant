@@ -17,6 +17,7 @@ import { orderTitleText } from '../../lib/pos/orders';
 import { qty, type OrderRow, type Requirement } from '../manufacturing/data';
 import type { OrderRow as MaintRow } from '../maintenance/data';
 import { DIST, type Summary } from '../distribution/data';
+import { PHARM, type ExpiryRow } from '../pharmacy/data';
 import { CLN, clock, STATUS, type Appointment } from '../clinic/data';
 import type { OrderRow as PurchaseOrder } from '../purchases/types';
 import type { ProjectRow } from '../projects/data';
@@ -215,6 +216,26 @@ async function distributionTasks(access: Access): Promise<Task[]> {
     }));
 }
 
+/** A pharmacy's day: batches that are expired or will be soon. */
+async function pharmacyTasks(access: Access): Promise<Task[]> {
+  if (!access.modules.includes('pharmacy') || !canCompany(access, 'inventory.stock.view'))
+    return [];
+  const rows = await api<ExpiryRow[]>(`${PHARM}/expiry?days=30`);
+  if (!rows.length) return [];
+  const expired = rows.filter((r) => r.daysLeft < 0).length;
+  return [
+    {
+      key: 'expiry',
+      title: tr('أدوية منتهية أو قرّبت تنتهي'),
+      note: expired
+        ? tr('{n} تشغيلة، منها {expired} منتهية', { n: rows.length, expired })
+        : tr('{n} تشغيلة خلال 30 يوم', { n: rows.length }),
+      href: '/pharmacy/expiry',
+      action: tr('افتح الصلاحية'),
+    },
+  ];
+}
+
 /** A factory's day: orders not finished, and materials the planned ones are short of. */
 async function factoryTasks(access: Access): Promise<Task[]> {
   if (
@@ -388,8 +409,21 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
       shopTasks(access).catch(() => [] as Task[]),
       clinicTasks(access).catch(() => [] as Task[]),
       distributionTasks(access).catch(() => [] as Task[]),
+      pharmacyTasks(access).catch(() => [] as Task[]),
     ]).then(
-      ([projects, d, shop, factory, receiving, tables, repairs, orders, visits, rounds]) =>
+      ([
+        projects,
+        d,
+        shop,
+        factory,
+        receiving,
+        tables,
+        repairs,
+        orders,
+        visits,
+        rounds,
+        expiring,
+      ]) =>
         !stop &&
         setFound({
           projects,
@@ -399,6 +433,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
           work: [
             ...visits,
             ...rounds,
+            ...expiring,
             ...orders,
             ...repairs.filter((r) => !r.key.startsWith('ready-')),
             ...shop,

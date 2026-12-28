@@ -186,6 +186,22 @@ const DISTRIBUTION: SectorJourney = {
   steps: ['company', 'items', 'rep', 'route'],
 };
 
+/** Pharmacies: a shop whose shelf is medicines, with batches that expire. */
+const PHARMACY: SectorJourney = {
+  ...RETAIL,
+  tabs: RETAIL.tabs.map((t) =>
+    t.screen === 'items'
+      ? {
+          screen: 'pharmacy-drugs',
+          title: 'الأدوية',
+          href: '/pharmacy',
+          icon: 'clinic' as const,
+          fallback: t,
+        }
+      : t,
+  ),
+};
+
 const JOURNEYS: Readonly<Record<string, SectorJourney>> = {
   grocery: RETAIL,
   clothing: RETAIL,
@@ -194,6 +210,7 @@ const JOURNEYS: Readonly<Record<string, SectorJourney>> = {
   hardware: RETAIL,
   bookstore: RETAIL,
   wholesale: RETAIL,
+  pharmacy: PHARMACY,
   restaurant: RESTAURANT,
   cafe: RESTAURANT,
   factory: FACTORY,

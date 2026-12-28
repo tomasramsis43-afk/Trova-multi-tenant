@@ -12,7 +12,7 @@ const COLUMNS: { title: string; groups: GroupId[] }[] = [
   { title: 'البيع', groups: ['sales', 'pos', 'distribution', 'restaurant', 'web'] },
   {
     title: 'الشراء والتشغيل',
-    groups: ['purchases', 'inventory', 'manufacturing', 'maintenance', 'clinic'],
+    groups: ['purchases', 'inventory', 'manufacturing', 'maintenance', 'clinic', 'pharmacy'],
   },
   { title: 'المال', groups: ['accounting', 'assets', 'approvals'] },
   { title: 'الناس والعمل', groups: ['people', 'projects', 'settings'] },
