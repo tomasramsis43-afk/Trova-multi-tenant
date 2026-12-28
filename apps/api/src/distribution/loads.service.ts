@@ -230,6 +230,8 @@ export class LoadsService {
     lines: LineInput[],
     transferId: string = randomUUID(),
   ): Promise<string> {
+    // A van does not move while its rep's day is being settled.
+    await tx.$executeRaw`SELECT 1 FROM dist_reps WHERE id = ${repId}::uuid FOR UPDATE`;
     const rep = await this.rep(tx, repId);
     const store = await tx.warehouse.findUnique({ where: { id: storeId } });
     if (!store?.isActive || (await tx.distRep.count({ where: { vanWarehouseId: storeId } }))) {

@@ -194,4 +194,13 @@ export const distribution: Dictionary = {
   'تسجيل عملية مرفوضة': 'Refused operation recorded',
   'استبعاد عملية مرفوضة': 'Refused operation dismissed',
   'تسوية يوم مندوب': 'Rep day settlement',
+  'يوم التسوية': 'Settlement day',
+  'اتأكد إن موبايل المندوب اتزامن قبل العدّ.': 'Make sure the rep phone has synced before counting.',
+  'توريد مندوب': 'Rep cash handover',
+  'فيه عمليات مرفوضة للمندوب. سجّلها أو استبعدها من «الزيارات» قبل العدّ.':
+    'The rep has refused operations. Record or dismiss them under Visits before counting.',
+  'فيه فرق جرد سابق لسه ما اترحّلش. رحّله الأول.':
+    'An earlier count difference is not posted yet. Post it first.',
+  'يوم التسوية لازم يكون النهارده أو خلال أسبوع فات.':
+    'The settlement day must be today or within the past week.',
 };

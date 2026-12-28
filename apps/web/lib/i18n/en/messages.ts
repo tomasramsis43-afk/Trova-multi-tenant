@@ -1023,4 +1023,6 @@ export const messages: Dictionary = {
     'With withholding, the cash and the withheld amount must be fully allocated to invoices.',
   'وعاء الاستقطاع أكبر من صافي الفواتير الموزعة قبل الضريبة.':
     'The withholding base exceeds the pre-tax net of the allocated invoices.',
+  'يوجد فرق جرد سابق لنفس الأصناف لم يُرحَّل بعد. رحّله أولاً.':
+    'An earlier count difference for these items is not posted yet. Post it first.',
 };

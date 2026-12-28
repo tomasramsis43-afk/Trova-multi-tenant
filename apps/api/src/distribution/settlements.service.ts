@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
-import { add, compare, sub } from '@trova/money';
+import { add, compare, roundToCurrency, sub } from '@trova/money';
 import { JournalService } from '../accounting/journal.service.js';
 import { COMPANY_SCOPE } from '../authz/branch-scope.js';
 import { offsetAccounts } from '../inventory/offset-accounts.js';
@@ -20,6 +20,8 @@ export interface SettlementInput {
   id: string;
   repId: string;
   cashReceived: string;
+  /** The day being settled: today, or one of the last few. */
+  date?: string;
   accountId?: string;
   /** What is on the van, item by item and lot by lot. Left out, the van is not counted. */
   counts?: { itemId: string; lotCode?: string; qty: string }[];
@@ -91,15 +93,7 @@ export class SettlementsService {
       select: { id: true, total: true },
     });
     const returns = await tx.salesCreditNote.findMany({
-      where: {
-        date: day,
-        status: 'posted',
-        invoiceId: {
-          in: (
-            await tx.salesInvoice.findMany({ where: { warehouseId }, select: { id: true } })
-          ).map((i) => i.id),
-        },
-      },
+      where: { warehouseId, date: day, status: 'posted' },
       select: { total: true },
     });
     const receipts = rep.cashAccountId
@@ -122,9 +116,22 @@ export class SettlementsService {
     };
   }
 
-  async day(tx: TenantTx, tenantId: string, repId: string) {
+  /** A rep may be settled the next morning: a date up to a week back is taken. */
+  private async settledDate(tx: TenantTx, tenantId: string, wanted?: string) {
+    const today = await companyDay(tx, tenantId);
+    if (!wanted) return today;
+    const age = (Date.parse(today) - Date.parse(wanted)) / 86_400_000;
+    if (!(age >= 0 && age <= 7)) throw new BadRequestException({ code: 'DATE_INVALID' });
+    return wanted;
+  }
+
+  async day(tx: TenantTx, tenantId: string, repId: string, wanted?: string) {
     const rep = await this.rep(tx, repId);
-    const date = await companyDay(tx, tenantId);
+    const date = await this.settledDate(tx, tenantId, wanted);
+    const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
+      where: { id: tenantId },
+      select: { baseCurrency: true },
+    });
     const history = await tx.distSettlement.findMany({
       where: { repId },
       orderBy: { createdAt: 'desc' },
@@ -143,9 +150,11 @@ export class SettlementsService {
       cashExpected: await this.custody(tx, rep.cashAccountId),
       stock: await this.vanStock(tx, repId, rep.vanWarehouseId),
       // Money is handed over to the company, not to another rep.
-      accounts: names(await receivingAccounts(tx, COMPANY_SCOPE)).filter(
-        (a) => !custodyAccounts.has(a.id),
-      ),
+      accounts: names(
+        (await receivingAccounts(tx, COMPANY_SCOPE)).filter(
+          (a) => !a.currency || a.currency === baseCurrency,
+        ),
+      ).filter((a) => !custodyAccounts.has(a.id)),
       offsetAccounts: names(await offsetAccounts(tx, COMPANY_SCOPE)),
       history: history.map((s) => ({
         id: s.id,
@@ -162,17 +171,31 @@ export class SettlementsService {
     // Two settlements of one rep take turns, so the same cash is not handed over twice.
     await tx.$executeRaw`SELECT 1 FROM dist_reps WHERE id = ${input.repId}::uuid FOR UPDATE`;
     const earlier = await tx.distSettlement.findFirst({ where: { id: input.id } });
+    // The whole request is kept: a repeat with anything changed is not a repeat.
+    const request = JSON.stringify([
+      input.repId,
+      input.date ?? null,
+      input.cashReceived,
+      input.accountId ?? null,
+      (input.counts ?? null)?.map((c) => [c.itemId, c.lotCode ?? null, c.qty]) ?? null,
+      input.offsetAccountId ?? null,
+      input.note ?? null,
+    ]);
     if (earlier) {
-      if (
-        earlier.repId !== input.repId ||
-        compare(earlier.cashReceived.toFixed(), input.cashReceived) !== 0
-      ) {
+      if ((earlier.summary as { request?: string }).request !== request) {
         throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
       }
       return { id: earlier.id };
     }
     const rep = await this.rep(tx, input.repId);
-    const date = await companyDay(tx, ctx.tenantId);
+    const date = await this.settledDate(tx, ctx.tenantId, input.date);
+    const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+      select: { baseCurrency: true },
+    });
+    if (compare(input.cashReceived, roundToCurrency(input.cashReceived, baseCurrency)) !== 0) {
+      throw new BadRequestException({ code: 'AMOUNT_INVALID' });
+    }
     const expected = await this.custody(tx, rep.cashAccountId);
     let journalEntryId: string | null = null;
     if (compare(input.cashReceived, '0') > 0) {
@@ -186,7 +209,8 @@ export class SettlementsService {
       const custodian = await tx.distRep.count({
         where: { cashAccountId: input.accountId ?? null },
       });
-      if (!account?.isActive || custodian) {
+      const foreign = account?.currency && account.currency !== baseCurrency;
+      if (!account?.isActive || foreign || custodian) {
         throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
       }
       const entry = await this.journal.postSystemEntry(tx, ctx, {
@@ -201,11 +225,19 @@ export class SettlementsService {
         ],
       });
       journalEntryId = entry.id;
+      // A receipt reversed meanwhile would leave the rep owing less than nothing.
+      if (compare(await this.custody(tx, rep.cashAccountId), '0') < 0) {
+        throw new ConflictException({ code: 'CASH_MORE_THAN_CUSTODY' });
+      }
     }
 
     const differences: Difference[] = [];
     let stockCountId: string | null = null;
     if (input.counts) {
+      // A refused sale recorded after the count would take its goods off the books twice.
+      if (await tx.distRepOp.count({ where: { repId: rep.id, status: 'refused' } })) {
+        throw new ConflictException({ code: 'OPS_WAITING' });
+      }
       const book = await this.vanStock(tx, rep.id, rep.vanWarehouseId);
       const key = (l: { itemId: string; lotCode?: string | null }) =>
         `${l.itemId}:${l.lotCode ?? ''}`;
@@ -234,7 +266,7 @@ export class SettlementsService {
         // The stock itself changes only when someone who holds counting completes this.
         const count = await this.stockCounts.start(tx, ctx, {
           warehouseId: rep.vanWarehouseId,
-          date: new Date(date),
+          date: new Date(await companyDay(tx, ctx.tenantId)),
           offsetAccountId: input.offsetAccountId,
           memo: `تسوية المندوب ${rep.name}`,
           itemIds: items,
@@ -264,7 +296,7 @@ export class SettlementsService {
           accountId: journalEntryId ? input.accountId : null,
           journalEntryId,
           stockCountId,
-          summary,
+          summary: { ...summary, request },
           differences: differences as unknown as object[],
           note: input.note ?? null,
           createdBy: ctx.userId,

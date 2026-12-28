@@ -435,6 +435,10 @@ describe('distribution: the end of the day', () => {
     const full = { ...body, offsetAccountId: c.pick('expense') };
     await send(c.s, 'post', '/v1/distribution/settlements', full).expect(201);
     await send(c.s, 'post', '/v1/distribution/settlements', full).expect(201);
+    await send(c.s, 'post', '/v1/distribution/settlements', {
+      ...full,
+      counts: [{ itemId: item, qty: '5' }],
+    }).expect(409);
     const after = await day();
     // What was not handed over stays owed by the rep.
     expect(after.cashExpected).toBe('3');
@@ -445,6 +449,13 @@ describe('distribution: the end of the day', () => {
     expect(counts).toHaveLength(1);
     // The van's stock waits for whoever completes the count.
     expect(after.stock[0].qty).toBe('8');
+    // Once completed, its difference waits to be posted; counting again would book it twice.
+    await send(c.s, 'post', `/v1/inventory/counts/${counts[0].id}/complete`).expect(200);
+    await send(c.s, 'post', '/v1/distribution/settlements', {
+      ...full,
+      id: randomUUID(),
+      cashReceived: '0',
+    }).expect(409);
     // A count that misses a line on the van is refused.
     await send(c.s, 'post', '/v1/distribution/settlements', {
       id: randomUUID(),

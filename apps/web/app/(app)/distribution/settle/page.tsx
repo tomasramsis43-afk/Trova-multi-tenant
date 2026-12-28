@@ -82,9 +82,11 @@ export default function SettlePage() {
 }
 
 function RepDay({ repId, writable }: { repId: string; writable: boolean }) {
+  // Empty is today.
+  const [date, setDate] = useState('');
   const load = useLoad(
-    () => api<Day>(`${DIST}/settlements/${repId}/day`),
-    repId,
+    () => api<Day>(`${DIST}/settlements/${repId}/day${date ? `?date=${date}` : ''}`),
+    `${repId}:${date}`,
     DISTRIBUTION_ERRORS,
   );
   const [done, setDone] = useState(false);
@@ -100,6 +102,15 @@ function RepDay({ repId, writable }: { repId: string; writable: boolean }) {
   ];
   return (
     <>
+      <Field
+        label={tr('يوم التسوية')}
+        type="date"
+        value={date || day.date}
+        onChange={(e) => {
+          setDone(false);
+          setDate(e.target.value);
+        }}
+      />
       {done ? <Alert tone="info" title={tr('اتسجلت التسوية.')} /> : null}
       {day.waiting ? (
         <Alert tone="warn" title={tr('فيه عمليات من الموبايل لسه محتاجة مراجعة في «الزيارات».')} />
@@ -120,7 +131,7 @@ function RepDay({ repId, writable }: { repId: string; writable: boolean }) {
       {writable ? (
         <SettleForm
           // A new form after each save or reload, filled from the fresh figures.
-          key={`${day.cashExpected}:${day.history.length}`}
+          key={`${day.cashExpected}:${day.history[0]?.id ?? ''}`}
           repId={repId}
           day={day}
           onSaved={() => {
@@ -193,6 +204,7 @@ function SettleForm({ repId, day, onSaved }: { repId: string; day: Day; onSaved:
           id,
           repId,
           cashReceived: received,
+          date: day.date,
           ...(accountId ? { accountId } : {}),
           ...(counting ? { counts } : {}),
           ...(counting && differs ? { offsetAccountId: offsetId } : {}),
@@ -200,6 +212,7 @@ function SettleForm({ repId, day, onSaved }: { repId: string; day: Day; onSaved:
         },
       });
       onSaved();
+      setBusy(false);
     } catch (err) {
       setError(errorText(err, DISTRIBUTION_ERRORS));
       setBusy(false);
@@ -237,6 +250,9 @@ function SettleForm({ repId, day, onSaved }: { repId: string; day: Day; onSaved:
           />
           {tr('هعدّ البضاعة اللي على السيارة')}
         </label>
+      ) : null}
+      {counting ? (
+        <p className="t-muted">{tr('اتأكد إن موبايل المندوب اتزامن قبل العدّ.')}</p>
       ) : null}
       {counting
         ? day.stock.map((l) => (

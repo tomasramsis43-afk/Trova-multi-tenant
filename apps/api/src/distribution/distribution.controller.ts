@@ -160,10 +160,11 @@ const SettlementBody = z.strictObject({
   id: uuid,
   repId: uuid,
   cashReceived: counted,
+  date: z.iso.date().optional(),
   accountId: uuid.optional(),
   counts: z
-    .array(z.strictObject({ itemId: uuid, lotCode: text(60).optional(), qty: counted }))
-    .max(500)
+    .array(z.strictObject({ itemId: uuid, lotCode: text(80).optional(), qty: counted }))
+    .max(2000)
     .optional(),
   offsetAccountId: uuid.optional(),
   note: text(500).optional(),
@@ -503,8 +504,13 @@ export class DistributionController {
 
   @Get('settlements/:repId/day')
   @RequirePermission('distribution.settle.manage')
-  settlementDay(@Req() req: AuthzRequest, @Param('repId', new ParseUUIDPipe()) repId: string) {
-    return this.inTenant(req, (tx) => this.settlements.day(tx, ctxOf(req).tenantId, repId));
+  settlementDay(
+    @Req() req: AuthzRequest,
+    @Param('repId', new ParseUUIDPipe()) repId: string,
+    @Query('date') date?: string,
+  ) {
+    const wanted = date && z.iso.date().safeParse(date).success ? date : undefined;
+    return this.inTenant(req, (tx) => this.settlements.day(tx, ctxOf(req).tenantId, repId, wanted));
   }
 
   @Post('settlements')

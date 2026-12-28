@@ -43,6 +43,7 @@ export const INVENTORY_ERRORS: Record<string, string> = {
   WRONG_STATUS: 'حالة المستند لا تسمح بهذا الإجراء.',
   DOCUMENT_NOT_FOUND: 'المستند غير موجود.',
   COUNT_ALREADY_OPEN: 'يوجد جرد مفتوح لهذا المستودع.',
+  COUNT_ADJUSTMENT_PENDING: 'يوجد فرق جرد سابق لنفس الأصناف لم يُرحَّل بعد. رحّله أولاً.',
   NOTHING_TO_COUNT: 'لا توجد أصناف مخزنية لجردها.',
   UNIT_NOT_FOUND: 'الوحدة غير معرّفة لهذا الصنف.',
   ITEM_NOT_IN_COUNT: 'الصنف أو التشغيلة ليست ضمن هذا الجرد.',
