@@ -1,6 +1,11 @@
 /** Error codes of the real estate API, in the words the user reads. */
 export const REAL_ESTATE_ERRORS: Record<string, string> = {
   OWNER_NOT_FOUND: 'المالك غير موجود.',
+  OWNER_FUNDS_SHORT: 'المبلغ أكبر من المتاح للمالك.',
+  NO_FEE_DUE: 'مفيش أتعاب مستحقة دلوقتي.',
+  FEE_NOT_REVERSIBLE: 'خصم الأتعاب بيتلغي من المبيعات بإشعار دائن.',
+  MOVE_REVERSED: 'العملية دي اتلغت قبل كده.',
+  OWNER_MOVE_NOT_FOUND: 'العملية غير موجودة.',
   PROPERTY_NOT_FOUND: 'العقار غير موجود.',
   UNIT_NOT_FOUND: 'الوحدة غير موجودة أو موقوفة.',
   UNIT_CODE_TAKEN: 'رقم الوحدة مستخدم في العقار ده.',

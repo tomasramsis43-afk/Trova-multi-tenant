@@ -11,6 +11,8 @@ export const DONE: readonly string[] = [
   'components/real-estate/collect-dialog.tsx',
   'app/(app)/realestate/page.tsx',
   'app/(app)/realestate/due/page.tsx',
+  'app/(app)/realestate/owners/page.tsx',
+  'components/real-estate/owner-dialog.tsx',
   'app/(app)/realestate/leases/page.tsx',
   'app/(app)/realestate/leases/[id]/page.tsx',
   'app/(app)/pharmacy/insurance/page.tsx',

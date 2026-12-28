@@ -5225,6 +5225,7 @@ model ReSettings {
   /// Made on first use and kept, so that a renamed or recoded account is still the one used.
   ownerFundsAccountId String? @map("owner_funds_account_id") @db.Uuid
   depositsAccountId   String? @map("deposits_account_id") @db.Uuid
+  feeItemId           String? @map("fee_item_id") @db.Uuid
 
   @@map("re_settings")
 }
@@ -5237,6 +5238,8 @@ model ReOwner {
   notes     String?
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
+  /// The owner as a customer of the management fee, made on the first charge.
+  customerId String? @map("customer_id") @db.Uuid
   @@unique([tenantId, id])
   @@map("re_owners")
 }
@@ -5344,6 +5347,9 @@ model ReCollection {
   createdBy       String    @map("created_by") @db.Uuid
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
+  feePercent        Decimal @default(0) @map("fee_percent") @db.Decimal(5, 2)
+  feeMoveId         String? @map("fee_move_id") @db.Uuid
+  feeReturnedMoveId String? @map("fee_returned_move_id") @db.Uuid
   @@index([tenantId, installmentId])
   @@map("re_collections")
 }
@@ -5363,4 +5369,24 @@ model ReDepositMove {
 
   @@index([tenantId, leaseId])
   @@map("re_deposit_moves")
+}
+
+model ReOwnerMove {
+  id              String    @id @db.Uuid
+  tenantId        String    @map("tenant_id") @db.Uuid
+  branchId        String    @map("branch_id") @db.Uuid
+  ownerId         String    @map("owner_id") @db.Uuid
+  kind            String
+  accountId       String    @map("account_id") @db.Uuid
+  date            DateTime  @db.Date
+  amount          Decimal   @db.Decimal(20, 6)
+  journalEntryId  String    @map("journal_entry_id") @db.Uuid
+  invoiceId       String?   @map("invoice_id") @db.Uuid
+  note            String?
+  reversedAt      DateTime? @map("reversed_at") @db.Timestamptz(6)
+  reversalEntryId String?   @map("reversal_entry_id") @db.Uuid
+  createdBy       String    @map("created_by") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("re_owner_moves")
 }

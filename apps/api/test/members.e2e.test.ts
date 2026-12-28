@@ -552,6 +552,7 @@ describe('ready roles', () => {
       '20270121010000_pharmacy_role',
       '20270123010000_pharmacy_insurance_role',
       '20270125010000_real_estate_role',
+      '20270126010000_real_estate_payouts_role',
     ]
       .map((m) =>
         readFileSync(

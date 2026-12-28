@@ -19,6 +19,7 @@ import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
 import {
   audit,
   lockLease,
+  lockOwner,
   lockSettings,
   ownerFunds,
   requireActive,
@@ -568,6 +569,14 @@ export class LeasesService {
     }
     if (lease.ownerId) {
       const funds = await ownerFunds(tx, ctx.tenantId);
+      const unit = await tx.reUnit.findUniqueOrThrow({
+        where: { id: lease.unitId },
+        select: { propertyId: true },
+      });
+      const { feePercent } = await tx.reProperty.findUniqueOrThrow({
+        where: { id: unit.propertyId },
+        select: { feePercent: true },
+      });
       const entry = await this.journal.postSystemEntry(tx, ctx, {
         date,
         branchId: lease.branchId,
@@ -589,6 +598,7 @@ export class LeasesService {
           date,
           amount: input.amount,
           journalEntryId: entry.id,
+          feePercent,
           createdBy: ctx.userId,
         },
         select: { id: true },
@@ -617,7 +627,8 @@ export class LeasesService {
   async reverseCollection(tx: TenantTx, ctx: Ctx, scope: BranchScope, id: string) {
     const c = await tx.reCollection.findUnique({ where: { id }, select: { installmentId: true } });
     if (!c) throw new NotFoundException({ code: 'COLLECTION_NOT_FOUND' });
-    await this.installment(tx, scope, c.installmentId);
+    const { lease } = await this.installment(tx, scope, c.installmentId);
+    if (lease.ownerId) await lockOwner(tx, lease.ownerId);
     const row = await tx.reCollection.findUniqueOrThrow({ where: { id } });
     if (row.reversedAt) throw new ConflictException({ code: 'COLLECTION_REVERSED' });
     const entry = await this.journal.postSystemEntry(tx, ctx, {

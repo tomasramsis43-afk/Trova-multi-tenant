@@ -63,6 +63,14 @@ export function requireBranch(scope: BranchScope, branchId: string, code: string
   if (!inBranchScope(scope, branchId)) throw new NotFoundException({ code });
 }
 
+/** One writer at a time for an owner's money. */
+export async function lockOwner(tx: TenantTx, id: string) {
+  await tx.$executeRaw`SELECT 1 FROM re_owners WHERE id = ${id}::uuid FOR UPDATE`;
+  const owner = await tx.reOwner.findUnique({ where: { id } });
+  if (!owner) throw new NotFoundException({ code: 'OWNER_NOT_FOUND' });
+  return owner;
+}
+
 /** One writer at a time for a contract's money. */
 export async function lockLease(tx: TenantTx, scope: BranchScope, id: string) {
   await tx.$executeRaw`SELECT 1 FROM re_leases WHERE id = ${id}::uuid FOR UPDATE`;
