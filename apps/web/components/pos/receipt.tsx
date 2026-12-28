@@ -87,6 +87,14 @@ export function Receipt({
           ))}
         </tbody>
       </table>
+      {data.loyalty ? (
+        <div className="receipt-row">
+          <span>
+            {data.loyalty.used ? `نقاط مستخدمة: ${data.loyalty.used} · ` : ''}
+            {`نقاط هذه الفاتورة: ${data.loyalty.earned}`}
+          </span>
+        </div>
+      ) : null}
       {Number(data.discountPercent) > 0 ? (
         <p className="pos-row">
           <span>خصم {data.discountPercent}% مطبق على الأسطر</span>

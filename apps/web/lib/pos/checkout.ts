@@ -27,6 +27,7 @@ export interface CheckoutInput {
   lines: CartLine[];
   payments?: { methodId: string; amount: string }[];
   order?: SaleInput['order'];
+  loyalty?: SaleInput['loyalty'];
   currency: string;
   receipt: unknown;
   now?: Date;
@@ -88,6 +89,7 @@ export async function checkout(store: PosStore, input: CheckoutInput): Promise<C
       lines: priced.lines,
       payments: input.payments,
       order: input.order,
+      loyalty: input.loyalty,
     }),
   );
   return { sale, priced };

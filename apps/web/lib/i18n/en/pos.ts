@@ -298,4 +298,22 @@ export const pos: Dictionary = {
   'من 20 إلى 29. اضبط الميزان على: الرقمين، ثم 5 أرقام للصنف، ثم 5 أرقام للوزن بالجرام. سعر الصنف هو سعر الكيلو. فارغ: بلا ميزان.':
     'From 20 to 29. Set the scale to print: these two digits, 5 digits of item code, then 5 digits of weight in grams. The item price is the price per kilogram. Empty: no scale.',
   'حفظ إعداد الميزان': 'Save scale setting',
+  'جوال العميل (النقاط)': 'Customer mobile (points)',
+  'رصيد النقاط': 'Points balance',
+  '{n} نقطة': '{n} points',
+  'استخدم النقاط': 'Use points',
+  'تعذّر معرفة الرصيد. يلزم اتصال بالإنترنت.':
+    'Could not get the balance. An internet connection is needed.',
+  'تُخصم {n} نقطة من هذا البيع.': '{n} points are taken off this sale.',
+  'حُفظ إعداد النقاط.': 'Points settings saved.',
+  'نقاط الولاء: نقاط لكل وحدة عملة': 'Loyalty: points per currency unit',
+  'مثال: 1 يعني نقطة لكل ريال أو جنيه. فارغ مع قيمة النقطة: بلا نقاط.':
+    'Example: 1 means one point per riyal or pound. Empty, with the point value: no points.',
+  'قيمة النقطة عند الخصم': 'What a point takes off',
+  'مثال: 0.05 يعني أن 100 نقطة تخصم 5.': 'Example: 0.05 means 100 points take off 5.',
+  'حفظ النقاط': 'Save points',
+  النقاط: 'Points',
+  'صرف نقاط أكثر من رصيد العميل': 'More points spent than the customer had',
+  'نقاط مصروفة': 'Points used',
+  'عدد الحركات': 'Entries',
 };

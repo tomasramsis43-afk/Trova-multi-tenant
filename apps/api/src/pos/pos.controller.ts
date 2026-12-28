@@ -38,6 +38,7 @@ import { checkMoneyAccount } from './pos-settings.controller.js';
 import { parsePublicKey, PosService } from './pos.service.js';
 import { receivingAccounts } from '../sales/receipt.service.js';
 import { loginName } from '../auth/staff.js';
+import { balanceByPhone, loyaltyOf } from './loyalty.js';
 
 const money = z.string().regex(/^\d{1,14}(\.\d{1,6})?$/);
 const DeviceBody = z.strictObject({
@@ -379,6 +380,7 @@ export class PosController {
         where: { tenantId: req.auth!.tenantId! },
         select: { scalePrefix: true },
       });
+      const loyalty = await loyaltyOf(tx, req.auth!.tenantId!);
       return {
         // For the receipts: a cashier may not read the company settings.
         vatNumber: tenant.vatNumber,
@@ -403,7 +405,24 @@ export class PosController {
         restaurantOrders: req.access!.modules.has('restaurant'),
         // Labels starting with this carry an item and its weight (lib/pos/cart.ts on the till).
         ...(settings?.scalePrefix ? { scalePrefix: settings.scalePrefix } : {}),
+        // A till names a member on a sale only once it has seen this.
+        ...(loyalty ? { loyalty } : {}),
       };
+    });
+  }
+
+  /** A member's points, for the till to offer them. */
+  @Get('devices/:id/loyalty')
+  @RequirePermission('pos.sales.create')
+  loyaltyBalance(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Query('phone') phone: string,
+  ) {
+    if (!/^\d{7,15}$/.test(phone ?? '')) throw new BadRequestException({ code: 'PHONE_INVALID' });
+    return this.inTenant(req, async (tx) => {
+      await this.device(tx, id);
+      return { points: await balanceByPhone(tx, phone) };
     });
   }
 

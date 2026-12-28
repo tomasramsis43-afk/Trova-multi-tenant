@@ -71,6 +71,8 @@ export interface SaleInput extends DocumentInput {
   payments?: { methodId: string; amount: string }[];
   /** The restaurant order lines this sale pays. Only for a server that said it takes them. */
   order?: { id: string; lines: { id: string; qty: number }[] };
+  /** The loyalty member, and points spent. Only for a server that said it takes them. */
+  loyalty?: { phone: string; points?: number };
 }
 
 /** Goods taken back. `lineNo` counts the original sale's lines from 1; total is the money paid out. */
@@ -135,6 +137,14 @@ export function signSale(keys: DeviceKeys, ctx: SaleContext, state: ChainState, 
           order: {
             id: sale.order.id,
             lines: sale.order.lines.map(({ id, qty }) => ({ id, qty })),
+          },
+        }
+      : {}),
+    ...(sale.loyalty
+      ? {
+          loyalty: {
+            phone: sale.loyalty.phone,
+            ...(sale.loyalty.points ? { points: sale.loyalty.points } : {}),
           },
         }
       : {}),

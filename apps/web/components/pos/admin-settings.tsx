@@ -178,6 +178,8 @@ export function PaymentsPanel() {
           cashDifferenceAccountId: string | null;
           returnLimit?: string;
           scalePrefix?: string;
+          loyaltyEarnRate?: string;
+          loyaltyPointValue?: string;
         }>('/v1/pos/settings'),
         loadAccounts(),
       ]);
@@ -236,6 +238,21 @@ export function PaymentsPanel() {
   const savePrefix = () =>
     run(tr('حُفظ إعداد الميزان.'), () =>
       api('/v1/pos/settings', { method: 'PUT', body: { scalePrefix: typedPrefix || null } }),
+    );
+
+  const [earn, setEarn] = useState<string | null>(null);
+  const [worth, setWorth] = useState<string | null>(null);
+  const typedEarn = earn ?? data?.settings.loyaltyEarnRate ?? '';
+  const typedWorth = worth ?? data?.settings.loyaltyPointValue ?? '';
+  const rateOk = (v: string) => /^\d{1,6}(\.\d{1,6})?$/.test(v) && Number(v) > 0;
+  const loyaltyOk =
+    (typedEarn === '' && typedWorth === '') || (rateOk(typedEarn) && rateOk(typedWorth));
+  const saveLoyalty = () =>
+    run(tr('حُفظ إعداد النقاط.'), () =>
+      api('/v1/pos/settings', {
+        method: 'PUT',
+        body: { loyaltyEarnRate: typedEarn || null, loyaltyPointValue: typedWorth || null },
+      }),
     );
 
   const accountName = (accounts: Account[], id: string) => {
@@ -406,6 +423,33 @@ export function PaymentsPanel() {
       {data ? (
         <div className="t-panel-b t-row">
           <Field
+            label={tr('نقاط الولاء: نقاط لكل وحدة عملة')}
+            hint={tr('مثال: 1 يعني نقطة لكل ريال أو جنيه. فارغ مع قيمة النقطة: بلا نقاط.')}
+            inputMode="decimal"
+            value={typedEarn}
+            onChange={(e) => setEarn(latin(e.target.value))}
+          />
+          <Field
+            label={tr('قيمة النقطة عند الخصم')}
+            hint={tr('مثال: 0.05 يعني أن 100 نقطة تخصم 5.')}
+            inputMode="decimal"
+            value={typedWorth}
+            onChange={(e) => setWorth(latin(e.target.value))}
+          />
+          <button
+            type="button"
+            className="t-btn t-btn-secondary"
+            disabled={busy || (earn === null && worth === null) || !loyaltyOk}
+            onClick={() => void saveLoyalty()}
+          >
+            {tr('حفظ النقاط')}
+          </button>
+        </div>
+      ) : null}
+      {data?.settings.loyaltyEarnRate ? <Members /> : null}
+      {data ? (
+        <div className="t-panel-b t-row">
+          <Field
             label={tr('أول رقمين في باركود الميزان')}
             hint={tr(
               'من 20 إلى 29. اضبط الميزان على: الرقمين، ثم 5 أرقام للصنف، ثم 5 أرقام للوزن بالجرام. سعر الصنف هو سعر الكيلو. فارغ: بلا ميزان.',
@@ -426,5 +470,42 @@ export function PaymentsPanel() {
         </div>
       ) : null}
     </section>
+  );
+}
+
+/** Who has points, highest first. */
+function Members() {
+  const { data, error, reload } = useLoad(() =>
+    api<{ phone: string; points: number; used: number; sales: number }[]>(
+      '/v1/pos/loyalty-members',
+    ),
+  );
+  if (!data) return <Pending error={error} retry={reload} />;
+  if (!data.length) return null;
+  return (
+    <div className="t-tablewrap">
+      <table className="t-table">
+        <thead>
+          <tr>
+            <th>{tr('الجوال')}</th>
+            <th>{tr('النقاط')}</th>
+            <th>{tr('نقاط مصروفة')}</th>
+            <th>{tr('عدد الحركات')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.map((m) => (
+            <tr key={m.phone}>
+              <td className="t-num">
+                <bdi>{m.phone}</bdi>
+              </td>
+              <td className="t-num">{m.points}</td>
+              <td className="t-num">{m.used}</td>
+              <td className="t-num">{m.sales}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

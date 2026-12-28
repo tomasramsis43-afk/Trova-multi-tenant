@@ -40,4 +40,5 @@ export const POS_FLAG: Record<string, string> = {
   RETURN_OVER_LIMIT: 'مرتجعات تتجاوز حد الكاشير',
   ORDER_PAID_TWICE: 'أصناف الطلب دُفعت أكثر من مرة',
   ORDER_MISMATCH: 'طلب المطعم المرتبط بالبيعة غير موجود',
+  LOYALTY_OVERDRAWN: 'صرف نقاط أكثر من رصيد العميل',
 };

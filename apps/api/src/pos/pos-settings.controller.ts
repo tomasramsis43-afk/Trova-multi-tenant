@@ -33,6 +33,10 @@ const MethodBody = z.strictObject({
   accountId: z.string().uuid(),
 });
 const MethodPatch = MethodBody.extend({ isActive: z.boolean() }).partial();
+const rate = z
+  .string()
+  .regex(/^\d{1,6}(\.\d{1,6})?$/)
+  .refine((v) => Number(v) > 0 && Number(v) <= 1000);
 const SettingsBody = z.strictObject({
   cashDifferenceAccountId: z.string().uuid().optional(),
   /** What a cashier may hand back in one shift before a manager must approve. Null: no limit. */
@@ -43,6 +47,9 @@ const SettingsBody = z.strictObject({
     .optional(),
   /** The first two digits of the scale's labels, 20 to 29. Null: no scale. */
   scalePrefix: z.string().regex(/^2\d$/).nullable().optional(),
+  /** Loyalty: points per 1 of the currency, and what a point takes off. Null: off. */
+  loyaltyEarnRate: rate.nullable().optional(),
+  loyaltyPointValue: rate.nullable().optional(),
 });
 
 /** Money taken at a till goes to a cash or bank account: never to one fed by documents. */
@@ -169,8 +176,30 @@ export class PosSettingsController {
         // Only when set, so that a company without a limit gets what it got before.
         ...(s?.returnLimit ? { returnLimit: s.returnLimit.toFixed() } : {}),
         ...(s?.scalePrefix ? { scalePrefix: s.scalePrefix } : {}),
+        ...(s?.loyaltyEarnRate ? { loyaltyEarnRate: s.loyaltyEarnRate.toFixed() } : {}),
+        ...(s?.loyaltyPointValue ? { loyaltyPointValue: s.loyaltyPointValue.toFixed() } : {}),
       };
     });
+  }
+
+  /** Loyalty members and their points, highest first. */
+  @Get('loyalty-members')
+  @RequirePermission('pos.devices.manage')
+  @BranchShared()
+  members(@Req() req: AuthzRequest) {
+    return this.inTenant(
+      req,
+      (tx) => tx.$queryRaw<{ phone: string; points: number; used: number; sales: number }[]>`
+        SELECT m.phone, COALESCE(sum(e.points), 0)::float8 AS points,
+               -- What was spent, and on how many sales: a manager sees a till collecting its own.
+               COALESCE(-sum(e.points) FILTER (WHERE e.kind IN ('redeem', 'redeem_return')), 0)::float8 AS used,
+               count(*) FILTER (WHERE e.kind IN ('earn', 'redeem'))::int AS sales
+          FROM loyalty_members m
+          LEFT JOIN loyalty_entries e ON e.member_id = m.id
+         GROUP BY m.id
+         ORDER BY 2 DESC, m.phone
+         LIMIT 200`,
+    );
   }
 
   @Put('settings')

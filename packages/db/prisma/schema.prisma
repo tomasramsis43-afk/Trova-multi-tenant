@@ -2387,8 +2387,40 @@ model PosSettings {
   returnLimit             Decimal? @map("return_limit") @db.Decimal(20, 6)
   /// The first two digits of the labels the company's scale prints. Null: no scale.
   scalePrefix             String?  @map("scale_prefix")
+  /// Points given per 1 of the base currency, and what one point takes off. Both, or no loyalty.
+  loyaltyEarnRate         Decimal? @map("loyalty_earn_rate") @db.Decimal(12, 6)
+  loyaltyPointValue       Decimal? @map("loyalty_point_value") @db.Decimal(12, 6)
 
   @@map("pos_settings")
+}
+
+model LoyaltyMember {
+  id        String         @id @default(uuid(7)) @db.Uuid
+  tenantId  String         @map("tenant_id") @db.Uuid
+  /// Digits only.
+  phone     String
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  entries   LoyaltyEntry[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, phone])
+  @@map("loyalty_members")
+}
+
+/// What one till sale or return did to a member's points.
+model LoyaltyEntry {
+  tenantId  String        @map("tenant_id") @db.Uuid
+  posSaleId String        @map("pos_sale_id") @db.Uuid
+  kind      String
+  memberId  String        @map("member_id") @db.Uuid
+  points    Int
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  member    LoyaltyMember @relation(fields: [tenantId, memberId], references: [tenantId, id], onUpdate: NoAction)
+  sale      PosSale       @relation(fields: [tenantId, posSaleId], references: [tenantId, id], onUpdate: NoAction)
+
+  @@id([tenantId, posSaleId, kind])
+  @@index([tenantId, memberId])
+  @@map("loyalty_entries")
 }
 
 model PosNumberBlock {
@@ -2437,6 +2469,8 @@ model PosSale {
   approvedAt     DateTime? @map("approved_at") @db.Timestamptz(6)
 
   @@unique([tenantId, id])
+  loyalty LoyaltyEntry[]
+
   @@unique([tenantId, clientTxnId])
   @@unique([tenantId, deviceId, seq])
   @@index([tenantId, originalSaleId], map: "pos_sales_original_idx")

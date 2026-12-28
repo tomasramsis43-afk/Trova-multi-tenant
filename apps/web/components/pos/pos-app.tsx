@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../../lib/api';
 import { messageFor } from '../../lib/errors';
+import type { Loyalty } from '../../lib/pos/sale';
 import type { PaymentMethod, PosConfig } from '../../lib/pos/config';
 import type { PinRecord } from '../../lib/pos/pin';
 import { fetchCatalog, loadCatalog, type Catalog } from '../../lib/pos/lots';
@@ -39,6 +40,7 @@ type View =
       returns: boolean;
       restaurant: boolean;
       scalePrefix: string | null;
+      loyalty: Loyalty | null;
       methods: PaymentMethod[];
     };
 
@@ -110,6 +112,7 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
           acceptsReturns?: boolean;
           restaurantOrders?: boolean;
           scalePrefix?: string;
+          loyalty?: Loyalty;
           vatNumber?: string | null;
           logo?: string | null;
           taxQr?: boolean;
@@ -120,6 +123,7 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
         // Only a server that says so takes an order on a sale.
         await store.setMeta('restaurantOrders', state.restaurantOrders === true);
         await store.setMeta('scalePrefix', state.scalePrefix ?? null);
+        await store.setMeta('loyalty', state.loyalty ?? null);
         // An older server sends no list, and would refuse a sale that names a method.
         await store.setMeta('paymentMethods', state.paymentMethods ?? []);
         if (state.vatNumber !== undefined) {
@@ -145,6 +149,7 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
       returns: (await store.getMeta<boolean>('acceptsReturns')) ?? false,
       restaurant: (await store.getMeta<boolean>('restaurantOrders')) ?? false,
       scalePrefix: (await store.getMeta<string | null>('scalePrefix')) ?? null,
+      loyalty: (await store.getMeta<Loyalty | null>('loyalty')) ?? null,
       methods: (await store.getMeta<PaymentMethod[]>('paymentMethods')) ?? [],
     });
   }, [store, call]);
@@ -249,6 +254,7 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
             returns={view.returns}
             restaurant={view.restaurant}
             scalePrefix={view.scalePrefix}
+            loyalty={view.loyalty}
             openOrder={wanted}
             onOrderOpened={opened}
             methods={view.methods}
