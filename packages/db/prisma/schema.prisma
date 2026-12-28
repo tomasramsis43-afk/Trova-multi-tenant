@@ -112,6 +112,7 @@ model Branch {
   clinicAdmissions ClinicAdmission[]
 
   distReps DistRep[]
+
   @@unique([tenantId, id])
   @@unique([tenantId, code])
   @@map("branches")
@@ -1065,8 +1066,9 @@ model Warehouse {
   mfgOutputOrders MfgOrder[]        @relation("mfgOutput")
   maintPartIssues MaintPartIssue[]
 
-  distReps DistRep[]
+  distReps       DistRep[]
   clinicSupplies ClinicSupply[]
+
   @@unique([tenantId, id])
   @@unique([tenantId, code])
   @@map("warehouses")
@@ -1120,7 +1122,8 @@ model Item {
   categoryId           String?               @map("category_id") @db.Uuid
 
   clinicSupplies ClinicSupply[]
-  distLoadLines DistLoadLine[]
+  distLoadLines  DistLoadLine[]
+
   @@unique([tenantId, id])
   @@unique([tenantId, sku])
   @@map("items")
@@ -1360,8 +1363,9 @@ model Customer {
   createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  distStops DistRouteStop[]
+  distStops  DistRouteStop[]
   distVisits DistVisit[]
+
   @@unique([tenantId, id])
   @@unique([tenantId, code])
   @@map("customers")
@@ -1615,6 +1619,7 @@ model SalesReceipt {
   createdBy      String                   @map("created_by") @db.Uuid
   createdAt      DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
   allocations    SalesReceiptAllocation[]
+  clinicDeposits ClinicDeposit[]
   reversal       SalesReceiptReversal?
 
   withheld          Decimal  @default(0) @db.Decimal(20, 6)
@@ -4103,6 +4108,7 @@ model Salesperson {
   isActive Boolean @default(true) @map("is_active")
 
   distReps DistRep[]
+
   @@unique([tenantId, id])
   @@unique([tenantId, name])
   @@map("salespeople")
@@ -4771,6 +4777,7 @@ model ClinicAdmission {
   notes         ClinicAdmissionNote[]
   operations    ClinicOperation[]
   supplies      ClinicSupply[]
+  deposits      ClinicDeposit[]
   patient       ClinicPatient         @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_patient_fkey")
   provider      BookingProvider       @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_provider_fkey")
   bed           ClinicBed             @relation(fields: [tenantId, bedId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_bed_fkey")
@@ -4835,7 +4842,8 @@ model DistRep {
   branch         Branch      @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_reps_branch_fkey")
   van            Warehouse   @relation(fields: [tenantId, vanWarehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_reps_van_fkey")
 
-  loads          DistLoad[]
+  loads DistLoad[]
+
   @@unique([tenantId, id])
   @@unique([tenantId, name])
   @@unique([tenantId, userId])
@@ -4899,27 +4907,42 @@ model DistVisit {
 }
 
 model ClinicSupply {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  tenantId    String   @map("tenant_id") @db.Uuid
-  admissionId String   @map("admission_id") @db.Uuid
-  itemId      String   @map("item_id") @db.Uuid
-  warehouseId String   @map("warehouse_id") @db.Uuid
-  lotCode     String?  @map("lot_code")
+  id          String          @id @default(uuid(7)) @db.Uuid
+  tenantId    String          @map("tenant_id") @db.Uuid
+  admissionId String          @map("admission_id") @db.Uuid
+  itemId      String          @map("item_id") @db.Uuid
+  warehouseId String          @map("warehouse_id") @db.Uuid
+  lotCode     String?         @map("lot_code")
   name        String
-  qty         Decimal  @db.Decimal(20, 4)
-  unitPrice   Decimal  @map("unit_price") @db.Decimal(20, 6)
-  amount      Decimal  @db.Decimal(20, 6)
-  cost        Decimal  @db.Decimal(20, 6)
-  date        DateTime @db.Date
-  returned    Boolean  @default(false)
-  createdBy   String   @map("created_by") @db.Uuid
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  admission ClinicAdmission @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_supplies_admission_fkey")
-  item Item @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_supplies_item_fkey")
-  warehouse Warehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_supplies_warehouse_fkey")
+  qty         Decimal         @db.Decimal(20, 4)
+  unitPrice   Decimal         @map("unit_price") @db.Decimal(20, 6)
+  amount      Decimal         @db.Decimal(20, 6)
+  cost        Decimal         @db.Decimal(20, 6)
+  date        DateTime        @db.Date
+  returned    Boolean         @default(false)
+  createdBy   String          @map("created_by") @db.Uuid
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  admission   ClinicAdmission @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_supplies_admission_fkey")
+  item        Item            @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_supplies_item_fkey")
+  warehouse   Warehouse       @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_supplies_warehouse_fkey")
 
   @@index([tenantId, admissionId], map: "clinic_supplies_admission_idx")
   @@map("clinic_supplies")
+}
+
+/// Money taken ahead of a stay's bill: the receipt itself holds the amount.
+model ClinicDeposit {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  tenantId    String          @map("tenant_id") @db.Uuid
+  admissionId String          @map("admission_id") @db.Uuid
+  receiptId   String          @map("receipt_id") @db.Uuid
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  admission   ClinicAdmission @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_deposits_admission_fkey")
+  receipt     SalesReceipt    @relation(fields: [tenantId, receiptId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_deposits_receipt_fkey")
+
+  @@unique([tenantId, receiptId], map: "clinic_deposits_receipt_key")
+  @@index([tenantId, admissionId], map: "clinic_deposits_admission_idx")
+  @@map("clinic_deposits")
 }
 
 /// A rep's request for goods on their van; loading it makes a posted stock transfer.

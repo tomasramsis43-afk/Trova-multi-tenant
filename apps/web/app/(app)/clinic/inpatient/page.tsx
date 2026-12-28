@@ -23,6 +23,7 @@ import { Alert, Dialog, Empty, Field, SelectField } from '../../../../components
 import { api } from '../../../../lib/api';
 import { formatAmount, formatDate } from '../../../../lib/format';
 import { CLINIC_ERRORS } from '../../../../lib/messages/clinic';
+import { DepositDialog } from '../../../../components/clinic/deposit-dialog';
 import { tr } from '../../../../lib/i18n';
 
 const PRICE = /^\d{1,12}(\.\d{1,3})?$/;
@@ -49,6 +50,11 @@ export default function InpatientPage() {
 function Beds({ writable, onChanged }: { writable: boolean; onChanged: () => void }) {
   const { may } = useClinicAccess();
   const beds = useLoad(() => api<Bed[]>(`${CLN}/beds`), '', CLINIC_ERRORS);
+  const [deposit, setDeposit] = useState<{
+    id: string;
+    patient: string;
+    admitted: boolean;
+  } | null>(null);
   const [admit, setAdmit] = useState<Bed | null>(null);
   const [edit, setEdit] = useState<Bed | 'new' | null>(null);
   const setup = may('setup.manage') && writable;
@@ -123,6 +129,21 @@ function Beds({ writable, onChanged }: { writable: boolean; onChanged: () => voi
                         }}
                       />
                     ) : null}
+                    {may('billing.collect') && b.occupant ? (
+                      <button
+                        type="button"
+                        className="t-btn t-btn-ghost"
+                        onClick={() =>
+                          setDeposit({
+                            id: b.occupant!.admissionId,
+                            patient: b.occupant!.patient,
+                            admitted: true,
+                          })
+                        }
+                      >
+                        {tr('العربون')}
+                      </button>
+                    ) : null}
                     {setup ? (
                       <button
                         type="button"
@@ -141,6 +162,14 @@ function Beds({ writable, onChanged }: { writable: boolean; onChanged: () => voi
       ) : (
         <Empty title={tr('أضف الأسرّة وسعر الليلة لكل سرير')} icon="info" />
       )}
+      {deposit ? (
+        <DepositDialog
+          admissionId={deposit.id}
+          patient={deposit.patient}
+          admitted={deposit.admitted}
+          onClose={() => setDeposit(null)}
+        />
+      ) : null}
       {admit ? (
         <AdmitDialog
           bed={admit}
@@ -273,6 +302,7 @@ function Discharged({ writable }: { writable: boolean }) {
     CLINIC_ERRORS,
   );
   const [collect, setCollect] = useState<string | null>(null);
+  const [deposits, setDeposits] = useState<AdmissionRow | null>(null);
   const [adjust, setAdjust] = useState<AdmissionRow | null>(null);
   return (
     <section className="t-panel" aria-labelledby="h-out">
@@ -320,6 +350,11 @@ function Discharged({ writable }: { writable: boolean }) {
                     ) : a.due ? (
                       <span className="t-badge is-warn">{tr('لم يُحصّل')}</span>
                     ) : null}
+                    {may('billing.collect') ? (
+                      <button type="button" className="t-linkbtn" onClick={() => setDeposits(a)}>
+                        {tr('العربون')}
+                      </button>
+                    ) : null}
                     {a.adjustable && writable && may('billing.adjust') ? (
                       <button type="button" className="t-linkbtn" onClick={() => setAdjust(a)}>
                         {tr('تعديل الحساب')}
@@ -334,6 +369,14 @@ function Discharged({ writable }: { writable: boolean }) {
       ) : (
         <Empty title={tr('لا يوجد خروج بعد')} icon="info" />
       )}
+      {deposits ? (
+        <DepositDialog
+          admissionId={deposits.id}
+          patient={deposits.patient}
+          admitted={false}
+          onClose={() => setDeposits(null)}
+        />
+      ) : null}
       {adjust ? (
         <AdjustDialog
           row={adjust}

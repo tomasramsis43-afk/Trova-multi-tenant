@@ -343,4 +343,22 @@ export const clinic: Dictionary = {
   'اكتب رقم التشغيلة.': 'Enter the batch number.',
   'أحد حسابات الرقابة غير مُعدّ. أكمل إعداد المحاسبة.': 'A control account is not set up.',
   'مستلزمات إقامة': 'Inpatient supplies',
+  العربون: 'Deposits',
+  'لا يوجد عربون': 'No deposits',
+  'مبلغ العربون': 'Deposit amount',
+  'استلم العربون': 'Take deposit',
+  'من العربون': 'From deposits',
+  'المطلوب دلوقتي': 'Due now',
+  'استلام عربون': 'Deposit taken',
+  'المريض خرج، حصّل الحساب مباشرة.': 'The patient has left; collect the bill directly.',
+  'اتسجلت قبل كده بمبلغ مختلف، حدّث الصفحة.':
+    'Already recorded with a different amount; reload the page.',
+  'العربون اتغير، حدّث الصفحة.': 'The deposit changed; reload the page.',
+  'رد المتبقي': 'Refund remaining',
+  'للمريض باقي من العربون': 'Left over from the deposit',
+  'المريض ليه عربون. رده الأول من زرار «العربون».':
+    'The patient has a deposit. Refund it first from the Deposits button.',
+  'الحساب أو العربون اتغير، اقفل وافتح تاني.': 'The bill or the deposit changed; close and reopen.',
+  'المبلغ أكبر من المتبقي في العربون.': 'The amount is more than what is left of the deposit.',
+  'رد عربون': 'Deposit refunded',
 };

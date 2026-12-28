@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
-import { add, mul } from '@trova/money';
+import { add, mul, compare } from '@trova/money';
 import { toDate } from '../accounting/dates.js';
 import { liveInvoices } from '../projects/billed.js';
 import { ClinicBillingService } from './billing.service.js';
@@ -398,6 +398,10 @@ export class InpatientService {
     }
     if (await tx.clinicOperation.count({ where: { admissionId: id, status: 'done' } })) {
       throw new ConflictException({ code: 'OPERATION_DONE' });
+    }
+    // Money taken ahead is given back from the accounts first.
+    if (compare(await this.billing.depositLeft(tx, id), '0') > 0) {
+      throw new ConflictException({ code: 'DEPOSIT_HELD' });
     }
     await tx.clinicOperation.updateMany({
       where: { admissionId: id },
