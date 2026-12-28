@@ -21,6 +21,7 @@ import { manufacturing } from './manufacturing';
 import { clinic } from './clinic';
 import { distribution } from './distribution';
 import { pharmacy } from './pharmacy';
+import { realEstate } from './real-estate';
 import { maintenance } from './maintenance';
 import { imports } from './imports';
 import { crm } from './crm';
@@ -71,6 +72,7 @@ const en: Dictionary = {
   ...clinic,
   ...distribution,
   ...pharmacy,
+  ...realEstate,
   ...manufacturing,
   ...marketing,
   ...billing,

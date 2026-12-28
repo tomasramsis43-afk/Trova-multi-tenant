@@ -41,6 +41,7 @@ export type GroupId =
   | 'clinic'
   | 'distribution'
   | 'pharmacy'
+  | 'realestate'
   | 'assets'
   | 'projects'
   | 'people'
@@ -661,6 +662,33 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['تأمين', 'مطالبات', 'insurance'],
   },
   {
+    id: 'realestate-properties',
+    title: 'العقارات',
+    href: '/realestate',
+    group: 'realestate',
+    anyOf: ['realestate.properties.view'],
+    module: 'real_estate',
+    keywords: ['عقار', 'وحدة', 'شقة', 'property'],
+  },
+  {
+    id: 'realestate-due',
+    title: 'مستحقات الإيجار',
+    href: '/realestate/due',
+    group: 'realestate',
+    anyOf: ['realestate.leases.view'],
+    module: 'real_estate',
+    keywords: ['أقساط', 'تحصيل', 'rent'],
+  },
+  {
+    id: 'realestate-leases',
+    title: 'عقود الإيجار',
+    href: '/realestate/leases',
+    group: 'realestate',
+    anyOf: ['realestate.leases.view'],
+    module: 'real_estate',
+    keywords: ['عقد', 'إيجار', 'lease'],
+  },
+  {
     id: 'clinic-appointments',
     title: 'المواعيد',
     href: '/clinic',
@@ -1074,6 +1102,7 @@ export const GROUPS: readonly Group[] = [
   { id: 'projects', title: 'المشاريع', hint: 'المهام والساعات والربحية' },
   { id: 'distribution', title: 'التوزيع', hint: 'المناديب وخطوط السير' },
   { id: 'pharmacy', title: 'الصيدلية', hint: 'الأدوية والصلاحية' },
+  { id: 'realestate', title: 'العقارات', hint: 'الوحدات والعقود والتحصيل' },
   { id: 'clinic', title: 'العيادة', hint: 'المواعيد وملفات المرضى' },
   { id: 'people', title: 'الموظفون', hint: 'الملفات والإجازات والرواتب' },
   { id: 'approvals', title: 'الموافقات', hint: 'المستندات بانتظار قرارك والتفويض' },

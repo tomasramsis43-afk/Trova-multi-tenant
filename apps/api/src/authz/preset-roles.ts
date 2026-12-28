@@ -87,6 +87,19 @@ export const PRESET_ROLES: readonly PresetRole[] = [
     ],
   },
   {
+    key: 'std_property_manager',
+    nameAr: 'مسؤول عقارات',
+    nameEn: 'Property manager',
+    modules: ['real_estate'],
+    permissions: [
+      'branches.view',
+      ...keys('realestate.properties', 'view', 'manage'),
+      ...keys('realestate.leases', 'view', 'manage'),
+      'realestate.collect',
+      ...keys('sales.customers', 'view', 'manage'),
+    ],
+  },
+  {
     key: 'std_storekeeper',
     nameAr: 'أمين مخزن',
     nameEn: 'Storekeeper',

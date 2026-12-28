@@ -1,0 +1,749 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { TenantTx } from '@trova/db';
+import { add, compare, sub } from '@trova/money';
+import { toDate } from '../accounting/dates.js';
+import { JournalService } from '../accounting/journal.service.js';
+import { reversalLines } from '../accounting/reversal-lines.js';
+import { branchWhere, type BranchScope } from '../authz/branch-scope.js';
+import { companyDay } from '../clinic/common.js';
+import { liveInvoices } from '../projects/billed.js';
+import type { Ctx } from '../restaurant/common.js';
+import { nextSalesNumber } from '../sales/posting.js';
+import { ReceiptService, receivingAccounts } from '../sales/receipt.service.js';
+import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
+import {
+  audit,
+  lockLease,
+  lockSettings,
+  ownerFunds,
+  requireActive,
+  tenantDeposits,
+  voided,
+} from './common.js';
+import { schedule } from './schedule.js';
+
+export interface LeaseInput {
+  unitId: string;
+  customerId: string;
+  startDate: string;
+  months: number;
+  frequencyMonths: number;
+  amount: string;
+  escalationPercent?: string;
+  deposit?: string;
+  taxCodeId: string;
+  externalNo?: string | null;
+  notes?: string | null;
+}
+
+export interface CollectInput {
+  /** Chosen by the caller: sending the same one again takes the money once. */
+  requestId: string;
+  accountId: string;
+  amount: string;
+  date?: string;
+}
+
+export interface DepositInput {
+  requestId: string;
+  kind: 'receive' | 'refund' | 'deduct';
+  amount: string;
+  accountId?: string;
+  date?: string;
+}
+
+/** The desk works inside the contract's branch: its warehouse and its cash accounts. */
+const deskScope = (branchId: string): BranchScope => ({
+  kind: 'branches',
+  ids: new Set([branchId]),
+});
+
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+
+type InstallmentRow = {
+  id: string;
+  sourceId: string;
+  amount: { toFixed(): string };
+  invoiceId: string | null;
+  cancelled: boolean;
+};
+
+@Injectable()
+export class LeasesService {
+  constructor(
+    private readonly invoices: SalesInvoiceService,
+    private readonly receipts: ReceiptService,
+    private readonly journal: JournalService,
+  ) {}
+
+  /** What the forms need. */
+  async options(tx: TenantTx, scope: BranchScope) {
+    const branches = await tx.branch.findMany({
+      where: {
+        isActive: true,
+        ...(scope.kind === 'company' ? {} : { id: { in: [...scope.ids] } }),
+      },
+      select: { id: true, nameAr: true },
+      orderBy: { code: 'asc' },
+    });
+    const { baseCurrency } = await tx.tenant.findFirstOrThrow({ select: { baseCurrency: true } });
+    const out = [];
+    for (const b of branches) {
+      const accounts = (await receivingAccounts(tx, deskScope(b.id)))
+        .filter((a) => a.isActive && (!a.currency || a.currency === baseCurrency))
+        .map((a) => ({ id: a.id, code: a.code, nameAr: a.nameAr }));
+      out.push({ ...b, accounts });
+    }
+    const taxCodes = await tx.taxCode.findMany({
+      where: { isActive: true },
+      select: { id: true, nameAr: true, rate: true },
+      orderBy: { code: 'asc' },
+    });
+    return {
+      currency: baseCurrency,
+      branches: out,
+      taxCodes: taxCodes.map((t) => ({ id: t.id, nameAr: t.nameAr, rate: t.rate.toFixed() })),
+    };
+  }
+
+  async create(tx: TenantTx, ctx: Ctx, scope: BranchScope, input: LeaseInput) {
+    // Two contracts for one unit queue here, so their dates cannot both pass the check.
+    await tx.$executeRaw`SELECT 1 FROM re_units WHERE id = ${input.unitId}::uuid FOR UPDATE`;
+    const unit = await tx.reUnit.findUnique({ where: { id: input.unitId } });
+    const property = unit
+      ? await tx.reProperty.findUnique({ where: { id: unit.propertyId } })
+      : null;
+    if (
+      !unit?.isActive ||
+      !property?.isActive ||
+      (scope.kind !== 'company' && !scope.ids.has(property.branchId))
+    ) {
+      throw new NotFoundException({ code: 'UNIT_NOT_FOUND' });
+    }
+    const customer = await tx.customer.findUnique({
+      where: { id: input.customerId },
+      select: { isActive: true },
+    });
+    if (!customer?.isActive) throw new BadRequestException({ code: 'CUSTOMER_NOT_FOUND' });
+    const tax = await tx.taxCode.findUnique({
+      where: { id: input.taxCodeId },
+      select: { isActive: true },
+    });
+    if (!tax?.isActive) throw new BadRequestException({ code: 'TAX_CODE_NOT_FOUND' });
+    const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+      select: { baseCurrency: true },
+    });
+    const start = toDate(input.startDate);
+    const plan = schedule({
+      start,
+      months: input.months,
+      frequencyMonths: input.frequencyMonths,
+      amount: input.amount,
+      escalationPercent: input.escalationPercent ?? '0',
+      currency: baseCurrency,
+    });
+    if (!plan.length) throw new BadRequestException({ code: 'LEASE_PERIODS_INVALID' });
+    if (plan.some((p) => compare(p.amount, '0') <= 0)) {
+      throw new BadRequestException({ code: 'AMOUNT_INVALID' });
+    }
+    const end = plan[plan.length - 1]!.periodTo;
+    const overlap = await tx.reLease.findMany({
+      where: { unitId: unit.id, startDate: { lte: end }, endDate: { gte: start } },
+      select: { status: true, endedOn: true },
+    });
+    // An ended contract holds the unit only up to the day it ended.
+    if (overlap.some((l) => l.status === 'active' || (l.endedOn && l.endedOn >= start))) {
+      throw new ConflictException({ code: 'UNIT_ALREADY_LEASED' });
+    }
+    const branch = await tx.branch.findUniqueOrThrow({
+      where: { id: property.branchId },
+      select: { code: true },
+    });
+    const number = await nextSalesNumber(
+      tx,
+      ctx.tenantId,
+      property.branchId,
+      branch.code,
+      'LSE',
+      start.getUTCFullYear(),
+    );
+    const lease = await tx.reLease.create({
+      data: {
+        tenantId: ctx.tenantId,
+        branchId: property.branchId,
+        unitId: unit.id,
+        customerId: input.customerId,
+        ownerId: property.ownerId,
+        number,
+        startDate: start,
+        endDate: end,
+        frequencyMonths: input.frequencyMonths,
+        amount: input.amount,
+        escalationPercent: input.escalationPercent ?? '0',
+        deposit: input.deposit ?? '0',
+        taxCodeId: input.taxCodeId,
+        externalNo: input.externalNo ?? null,
+        notes: input.notes ?? null,
+        createdBy: ctx.userId,
+      },
+      select: { id: true },
+    });
+    await tx.installment.createMany({
+      data: plan.map((p) => ({
+        ...p,
+        tenantId: ctx.tenantId,
+        branchId: property.branchId,
+        source: 'lease',
+        sourceId: lease.id,
+        customerId: input.customerId,
+      })),
+    });
+    await audit(tx, ctx, 'lease.create', 're_lease', lease.id, { number });
+    return { id: lease.id, number };
+  }
+
+  /**
+   * How much of each instalment is in: for the company's own property what its invoice no longer
+   * owes, for another owner's the rent collected and not reversed.
+   */
+  private async paidOf(
+    tx: TenantTx,
+    rows: InstallmentRow[],
+    managed: ReadonlySet<string>,
+  ): Promise<Map<string, { paid: string; invoiceId: string | null }>> {
+    const out = new Map<string, { paid: string; invoiceId: string | null }>();
+    const own = rows.filter((r) => !managed.has(r.sourceId));
+    const live = await liveInvoices(
+      tx,
+      own.map((r) => r.invoiceId),
+    );
+    const open = new Map(
+      (live.size
+        ? await this.receipts.openInvoices(tx, { kind: 'company' }, null, [...live])
+        : []
+      ).map((i) => [i.id, i.open]),
+    );
+    for (const r of own) {
+      const billed = r.invoiceId && live.has(r.invoiceId) ? r.invoiceId : null;
+      out.set(r.id, {
+        paid: billed ? sub(r.amount.toFixed(), open.get(billed) ?? '0') : '0',
+        invoiceId: billed,
+      });
+    }
+    const ids = rows.filter((r) => managed.has(r.sourceId)).map((r) => r.id);
+    const taken = ids.length
+      ? await tx.reCollection.groupBy({
+          by: ['installmentId'],
+          where: { installmentId: { in: ids }, reversedAt: null },
+          _sum: { amount: true },
+        })
+      : [];
+    const got = new Map(taken.map((t) => [t.installmentId, t._sum.amount?.toFixed() ?? '0']));
+    for (const id of ids) out.set(id, { paid: got.get(id) ?? '0', invoiceId: null });
+    return out;
+  }
+
+  private async names(tx: TenantTx, leases: { customerId: string; unitId: string }[]) {
+    const customers = new Map(
+      (
+        await tx.customer.findMany({
+          where: { id: { in: leases.map((l) => l.customerId) } },
+          select: { id: true, nameAr: true, phone: true },
+        })
+      ).map((c) => [c.id, c]),
+    );
+    const units = await tx.reUnit.findMany({
+      where: { id: { in: leases.map((l) => l.unitId) } },
+      select: { id: true, code: true, propertyId: true },
+    });
+    const properties = new Map(
+      (
+        await tx.reProperty.findMany({
+          where: { id: { in: units.map((u) => u.propertyId) } },
+          select: { id: true, name: true },
+        })
+      ).map((p) => [p.id, p.name]),
+    );
+    const unit = new Map(
+      units.map((u) => [u.id, { code: u.code, property: properties.get(u.propertyId) ?? '' }]),
+    );
+    return { customers, unit };
+  }
+
+  async list(tx: TenantTx, scope: BranchScope, status?: 'active' | 'ended') {
+    const leases = await tx.reLease.findMany({
+      where: { ...(status ? { status } : {}), ...branchWhere(scope) },
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+    });
+    const { customers, unit } = await this.names(tx, leases);
+    return leases.map((l) => ({
+      id: l.id,
+      number: l.number,
+      tenant: customers.get(l.customerId)?.nameAr ?? '',
+      property: unit.get(l.unitId)?.property ?? '',
+      unit: unit.get(l.unitId)?.code ?? '',
+      startDate: iso(l.startDate),
+      endDate: iso(l.endDate),
+      amount: l.amount.toFixed(),
+      frequencyMonths: l.frequencyMonths,
+      status: l.status,
+      managed: l.ownerId !== null,
+    }));
+  }
+
+  async get(tx: TenantTx, scope: BranchScope, id: string) {
+    const l = await tx.reLease.findUnique({ where: { id } });
+    if (!l || (scope.kind !== 'company' && !scope.ids.has(l.branchId))) {
+      throw new NotFoundException({ code: 'LEASE_NOT_FOUND' });
+    }
+    const { customers, unit } = await this.names(tx, [l]);
+    const rows = await tx.installment.findMany({
+      where: { source: 'lease', sourceId: id },
+      orderBy: { seq: 'asc' },
+    });
+    const paid = await this.paidOf(tx, rows, new Set(l.ownerId ? [id] : []));
+    const collections = await tx.reCollection.findMany({
+      where: { installmentId: { in: rows.map((r) => r.id) } },
+      orderBy: { createdAt: 'asc' },
+    });
+    const moves = await tx.reDepositMove.findMany({
+      where: { leaseId: id },
+      orderBy: { createdAt: 'asc' },
+    });
+    return {
+      id: l.id,
+      number: l.number,
+      branchId: l.branchId,
+      tenant: customers.get(l.customerId)?.nameAr ?? '',
+      phone: customers.get(l.customerId)?.phone ?? null,
+      property: unit.get(l.unitId)?.property ?? '',
+      unit: unit.get(l.unitId)?.code ?? '',
+      startDate: iso(l.startDate),
+      endDate: iso(l.endDate),
+      frequencyMonths: l.frequencyMonths,
+      amount: l.amount.toFixed(),
+      escalationPercent: l.escalationPercent.toFixed(),
+      deposit: l.deposit.toFixed(),
+      depositHeld: this.held(moves),
+      externalNo: l.externalNo,
+      notes: l.notes,
+      status: l.status,
+      endedOn: l.endedOn ? iso(l.endedOn) : null,
+      managed: l.ownerId !== null,
+      installments: rows.map((r) => ({
+        id: r.id,
+        seq: r.seq,
+        dueDate: iso(r.dueDate),
+        periodFrom: r.periodFrom ? iso(r.periodFrom) : null,
+        periodTo: r.periodTo ? iso(r.periodTo) : null,
+        amount: r.amount.toFixed(),
+        paid: paid.get(r.id)!.paid,
+        invoiceId: paid.get(r.id)!.invoiceId,
+        cancelled: r.cancelled || voided(l, r, paid.get(r.id)!),
+        collections: collections
+          .filter((c) => c.installmentId === r.id)
+          .map((c) => ({
+            id: c.id,
+            date: iso(c.date),
+            amount: c.amount.toFixed(),
+            reversed: c.reversedAt !== null,
+          })),
+      })),
+      deposits: moves.map((m) => ({ kind: m.kind, date: iso(m.date), amount: m.amount.toFixed() })),
+    };
+  }
+
+  private held(moves: { kind: string; amount: { toFixed(): string } }[]): string {
+    return moves.reduce(
+      (held, m) =>
+        m.kind === 'receive' ? add(held, m.amount.toFixed()) : sub(held, m.amount.toFixed()),
+      '0',
+    );
+  }
+
+  /** Still owed and due by `days` from today: what to chase and what is coming. */
+  async due(tx: TenantTx, ctx: Ctx, scope: BranchScope, days: number) {
+    const today = await companyDay(tx, ctx.tenantId);
+    const horizon = new Date(toDate(today).getTime() + days * 86_400_000);
+    const rows = await tx.installment.findMany({
+      where: {
+        source: 'lease',
+        cancelled: false,
+        dueDate: { lte: horizon },
+        ...branchWhere(scope),
+      },
+      orderBy: { dueDate: 'asc' },
+    });
+    const leases = await tx.reLease.findMany({
+      where: { id: { in: [...new Set(rows.map((r) => r.sourceId))] } },
+    });
+    const byId = new Map(leases.map((l) => [l.id, l]));
+    const paid = await this.paidOf(
+      tx,
+      rows,
+      new Set(leases.filter((l) => l.ownerId).map((l) => l.id)),
+    );
+    const { customers, unit } = await this.names(tx, leases);
+    return rows.flatMap((r) => {
+      const l = byId.get(r.sourceId)!;
+      const open = sub(r.amount.toFixed(), paid.get(r.id)!.paid);
+      if (compare(open, '0') <= 0 || voided(l, r, paid.get(r.id)!)) return [];
+      return [
+        {
+          id: r.id,
+          leaseId: l.id,
+          number: l.number,
+          branchId: l.branchId,
+          tenant: customers.get(l.customerId)?.nameAr ?? '',
+          phone: customers.get(l.customerId)?.phone ?? null,
+          property: unit.get(l.unitId)?.property ?? '',
+          unit: unit.get(l.unitId)?.code ?? '',
+          seq: r.seq,
+          dueDate: iso(r.dueDate),
+          amount: r.amount.toFixed(),
+          open,
+          overdue: iso(r.dueDate) < today,
+        },
+      ];
+    });
+  }
+
+  private async installment(tx: TenantTx, scope: BranchScope, id: string) {
+    const first = await tx.installment.findUnique({
+      where: { id },
+      select: { source: true, sourceId: true },
+    });
+    if (!first || first.source !== 'lease') {
+      throw new NotFoundException({ code: 'INSTALLMENT_NOT_FOUND' });
+    }
+    const lease = await lockLease(tx, scope, first.sourceId);
+    const row = await tx.installment.findUniqueOrThrow({ where: { id } });
+    if (row.cancelled) throw new ConflictException({ code: 'INSTALLMENT_CANCELLED' });
+    return { lease, row };
+  }
+
+  /** The rent item, made the first time an invoice needs it. */
+  private async rentItem(tx: TenantTx, ctx: Ctx): Promise<string> {
+    const s = await lockSettings(tx, ctx.tenantId);
+    if (s.rentItemId) return s.rentItemId;
+    let sku = 'RENT';
+    for (let n = 2; await tx.item.count({ where: { sku } }); n++) sku = `RENT-${n}`;
+    const item = await tx.item.create({
+      data: {
+        tenantId: ctx.tenantId,
+        sku,
+        nameAr: 'إيجار',
+        nameEn: 'Rent',
+        baseUnit: 'دفعة',
+        isStocked: false,
+      },
+      select: { id: true },
+    });
+    await tx.reSettings.update({
+      where: { tenantId: ctx.tenantId },
+      data: { rentItemId: item.id },
+      select: { tenantId: true },
+    });
+    await audit(tx, ctx, 'rent_item.create', 'item', item.id, { sku });
+    return item.id;
+  }
+
+  /** An ordinary sales invoice for one instalment of the company's own property. */
+  private async bill(
+    tx: TenantTx,
+    ctx: Ctx,
+    lease: {
+      branchId: string;
+      customerId: string;
+      taxCodeId: string;
+      number: string;
+      unitId: string;
+    },
+    row: { id: string; seq: number; amount: { toFixed(): string } },
+    paidNow?: string,
+    on?: Date,
+  ): Promise<string> {
+    const warehouse = await tx.warehouse.findFirst({
+      where: { branchId: lease.branchId, isActive: true },
+      select: { id: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (!warehouse) throw new ConflictException({ code: 'WAREHOUSE_NOT_FOUND' });
+    const itemId = await this.rentItem(tx, ctx);
+    const unit = await tx.reUnit.findUniqueOrThrow({
+      where: { id: lease.unitId },
+      select: { code: true },
+    });
+    const scope = deskScope(lease.branchId);
+    const doc = await this.invoices.createDraft(tx, ctx, scope, {
+      customerId: lease.customerId,
+      warehouseId: warehouse.id,
+      date: on ?? toDate(await companyDay(tx, ctx.tenantId)),
+      memo: `عقد ${lease.number}، وحدة ${unit.code}، قسط ${row.seq}`,
+      lines: [
+        {
+          itemId,
+          qty: '1',
+          unitPrice: row.amount.toFixed(),
+          priceIncludesTax: true,
+          taxCodeId: lease.taxCodeId,
+          description: `إيجار وحدة ${unit.code}، قسط ${row.seq}`,
+        },
+      ],
+    });
+    const posted = await this.invoices.postOrSubmit(tx, ctx, scope, doc.id, paidNow);
+    if (posted.status !== 'posted') throw new ConflictException({ code: 'INVOICE_NEEDS_APPROVAL' });
+    await tx.installment.update({
+      where: { id: row.id },
+      data: { invoiceId: doc.id },
+      select: { id: true },
+    });
+    return doc.id;
+  }
+
+  async invoiceOne(tx: TenantTx, ctx: Ctx, scope: BranchScope, id: string) {
+    const { lease, row } = await this.installment(tx, scope, id);
+    if (lease.ownerId) throw new ConflictException({ code: 'LEASE_MANAGED' });
+    if (row.invoiceId && (await liveInvoices(tx, [row.invoiceId])).size) {
+      return { invoiceId: row.invoiceId };
+    }
+    if (
+      voided(lease, row, {
+        paid: (await this.paidOf(tx, [row], new Set())).get(row.id)!.paid,
+        invoiceId: null,
+      })
+    ) {
+      throw new ConflictException({ code: 'INSTALLMENT_CANCELLED' });
+    }
+    return { invoiceId: await this.bill(tx, ctx, lease, row) };
+  }
+
+  /** Takes rent for an instalment; all of what is open, or part of it. */
+  async collect(tx: TenantTx, ctx: Ctx, scope: BranchScope, id: string, input: CollectInput) {
+    const { lease, row } = await this.installment(tx, scope, id);
+    const day = await companyDay(tx, ctx.tenantId);
+    const date = toDate(input.date ?? day);
+    const managed = new Set(lease.ownerId ? [lease.id] : []);
+    const before = (await this.paidOf(tx, [row], managed)).get(row.id)!;
+    const open = sub(row.amount.toFixed(), before.paid);
+    if (lease.ownerId) {
+      const earlier = await tx.reCollection.findUnique({ where: { id: input.requestId } });
+      if (earlier) {
+        if (earlier.installmentId !== id || compare(earlier.amount.toFixed(), input.amount) !== 0) {
+          throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
+        }
+        return { id: earlier.id };
+      }
+    } else {
+      const earlier = await tx.salesReceipt.findFirst({
+        where: { requestId: input.requestId },
+        select: { id: true, amount: true, allocations: { select: { invoiceId: true } } },
+      });
+      if (earlier) {
+        if (
+          compare(earlier.amount.toFixed(), input.amount) !== 0 ||
+          !earlier.allocations.some((a) => a.invoiceId === row.invoiceId)
+        ) {
+          throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
+        }
+        return { id: earlier.id };
+      }
+    }
+    if (voided(lease, row, before)) {
+      throw new ConflictException({ code: 'INSTALLMENT_CANCELLED' });
+    }
+    if (compare(input.amount, '0') <= 0 || compare(input.amount, open) > 0) {
+      throw new ConflictException({ code: 'AMOUNT_ABOVE_DUE', open });
+    }
+    const accounts = await receivingAccounts(tx, deskScope(lease.branchId), input.accountId);
+    if (!accounts.some((a) => a.isActive)) {
+      throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
+    }
+    if (lease.ownerId) {
+      const funds = await ownerFunds(tx, ctx.tenantId);
+      const entry = await this.journal.postSystemEntry(tx, ctx, {
+        date,
+        branchId: lease.branchId,
+        sourceType: 'realestate.collection',
+        sourceId: input.requestId,
+        memo: `تحصيل إيجار لحساب المالك، عقد ${lease.number}، قسط ${row.seq}`,
+        lines: [
+          { accountId: input.accountId, debit: input.amount },
+          { accountId: funds, credit: input.amount },
+        ],
+      });
+      await tx.reCollection.create({
+        data: {
+          id: input.requestId,
+          tenantId: ctx.tenantId,
+          branchId: lease.branchId,
+          installmentId: id,
+          accountId: input.accountId,
+          date,
+          amount: input.amount,
+          journalEntryId: entry.id,
+          createdBy: ctx.userId,
+        },
+        select: { id: true },
+      });
+      await audit(tx, ctx, 'collection.create', 're_collection', input.requestId, {
+        amount: input.amount,
+      });
+      return { id: input.requestId };
+    }
+    const invoiceId =
+      before.invoiceId ?? (await this.bill(tx, ctx, lease, row, input.amount, date));
+    const receipt = await this.receipts.create(tx, ctx, deskScope(lease.branchId), {
+      requestId: input.requestId,
+      customerId: lease.customerId,
+      branchId: lease.branchId,
+      accountId: input.accountId,
+      date,
+      amount: input.amount,
+      reference: lease.number,
+      allocations: [{ invoiceId, amount: input.amount }],
+    });
+    return { id: receipt.id };
+  }
+
+  /** Takes back rent collected for an owner. Our own invoices' receipts are reversed in Sales. */
+  async reverseCollection(tx: TenantTx, ctx: Ctx, scope: BranchScope, id: string) {
+    const c = await tx.reCollection.findUnique({ where: { id }, select: { installmentId: true } });
+    if (!c) throw new NotFoundException({ code: 'COLLECTION_NOT_FOUND' });
+    await this.installment(tx, scope, c.installmentId);
+    const row = await tx.reCollection.findUniqueOrThrow({ where: { id } });
+    if (row.reversedAt) throw new ConflictException({ code: 'COLLECTION_REVERSED' });
+    const entry = await this.journal.postSystemEntry(tx, ctx, {
+      date: toDate(await companyDay(tx, ctx.tenantId)),
+      branchId: row.branchId,
+      sourceType: 'realestate.collection_reversal',
+      sourceId: id,
+      lines: await reversalLines(tx, ctx.tenantId, row.journalEntryId, 'Collection reversal'),
+    });
+    await tx.reCollection.update({
+      where: { id },
+      data: { reversedAt: new Date(), reversalEntryId: entry.id },
+      select: { id: true },
+    });
+    await audit(tx, ctx, 'collection.reverse', 're_collection', id, {});
+  }
+
+  /** The security deposit: taken, given back, or kept against damage. Arrears are collected on their instalments. */
+  async deposit(tx: TenantTx, ctx: Ctx, scope: BranchScope, leaseId: string, input: DepositInput) {
+    const lease = await lockLease(tx, scope, leaseId);
+    const earlier = await tx.reDepositMove.findUnique({ where: { id: input.requestId } });
+    if (earlier) {
+      if (
+        earlier.leaseId !== leaseId ||
+        earlier.kind !== input.kind ||
+        compare(earlier.amount.toFixed(), input.amount) !== 0
+      ) {
+        throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
+      }
+      return { id: earlier.id };
+    }
+    if (compare(input.amount, '0') <= 0) throw new BadRequestException({ code: 'AMOUNT_INVALID' });
+    const held = this.held(await tx.reDepositMove.findMany({ where: { leaseId } }));
+    if (input.kind === 'receive') {
+      requireActive(lease);
+      if (compare(add(held, input.amount), lease.deposit.toFixed()) > 0) {
+        throw new ConflictException({ code: 'DEPOSIT_ABOVE_CONTRACT' });
+      }
+    } else if (compare(input.amount, held) > 0) {
+      throw new ConflictException({ code: 'DEPOSIT_NOT_HELD', held });
+    }
+    const deposits = await tenantDeposits(tx, ctx.tenantId);
+    let other: string;
+    if (input.kind === 'deduct') {
+      if (lease.ownerId) {
+        other = await ownerFunds(tx, ctx.tenantId);
+      } else {
+        const s = await tx.salesSettings.findUnique({ where: { tenantId: ctx.tenantId } });
+        if (!s) throw new ConflictException({ code: 'SALES_SETTINGS_MISSING' });
+        other = s.revenueAccountId;
+      }
+    } else {
+      const accounts = await receivingAccounts(tx, deskScope(lease.branchId), input.accountId);
+      if (!input.accountId || !accounts.some((a) => a.isActive)) {
+        throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
+      }
+      other = input.accountId;
+    }
+    const date = toDate(input.date ?? (await companyDay(tx, ctx.tenantId)));
+    const amount = input.amount;
+    const entry = await this.journal.postSystemEntry(tx, ctx, {
+      date,
+      branchId: lease.branchId,
+      sourceType: 'realestate.deposit',
+      sourceId: input.requestId,
+      memo: `تأمين عقد ${lease.number}`,
+      lines:
+        input.kind === 'receive'
+          ? [
+              { accountId: other, debit: amount },
+              { accountId: deposits, credit: amount },
+            ]
+          : [
+              { accountId: deposits, debit: amount },
+              { accountId: other, credit: amount },
+            ],
+    });
+    await tx.reDepositMove.create({
+      data: {
+        id: input.requestId,
+        tenantId: ctx.tenantId,
+        branchId: lease.branchId,
+        leaseId,
+        kind: input.kind,
+        accountId: input.kind === 'deduct' ? null : other,
+        date,
+        amount,
+        journalEntryId: entry.id,
+        createdBy: ctx.userId,
+      },
+      select: { id: true },
+    });
+    await audit(tx, ctx, `deposit.${input.kind}`, 're_lease', leaseId, { amount });
+    return { id: input.requestId };
+  }
+
+  /**
+   * Ends a contract on a day. Periods that had not started by then and nothing was billed or
+   * collected on are dropped; money owed for time already used stays owed.
+   */
+  async end(tx: TenantTx, ctx: Ctx, scope: BranchScope, id: string, on: string) {
+    const lease = await lockLease(tx, scope, id);
+    requireActive(lease);
+    const date = toDate(on);
+    if (date < lease.startDate || date > lease.endDate) {
+      throw new BadRequestException({ code: 'END_DATE_OUTSIDE_CONTRACT' });
+    }
+    const rows = await tx.installment.findMany({
+      where: { source: 'lease', sourceId: id, cancelled: false, periodFrom: { gt: date } },
+    });
+    const paid = await this.paidOf(tx, rows, new Set(lease.ownerId ? [id] : []));
+    const drop = rows.filter((r) => {
+      const p = paid.get(r.id)!;
+      return !p.invoiceId && compare(p.paid, '0') === 0;
+    });
+    await tx.installment.updateMany({
+      where: { id: { in: drop.map((r) => r.id) } },
+      data: { cancelled: true },
+    });
+    await tx.reLease.update({
+      where: { id },
+      data: { status: 'ended', endedOn: date },
+      select: { id: true },
+    });
+    await audit(tx, ctx, 'lease.end', 're_lease', id, { on, dropped: drop.length });
+    // Billed or paid ahead for time that will not be used: to be credited or returned by hand.
+    return { dropped: drop.length, ahead: rows.length - drop.length };
+  }
+}
