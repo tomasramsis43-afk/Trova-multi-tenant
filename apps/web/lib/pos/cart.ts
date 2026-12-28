@@ -21,6 +21,14 @@ export interface CatalogItem {
   category?: { id: string; nameAr: string; nameEn: string | null } | null;
   /** The company offers running when the catalogue was fetched. */
   offers?: import('@trova/money').Offer[];
+  /** A medicine's details (pharmacy). `key` is the ingredient as compared. */
+  drug?: {
+    ingredient: string;
+    key: string;
+    strength: string | null;
+    form: string | null;
+    prescription: boolean;
+  };
 }
 
 export interface Lot {
@@ -87,6 +95,26 @@ export function filterCatalog(items: CatalogItem[], query: string): CatalogItem[
   const q = normalize(query);
   if (!q) return items;
   return items.filter((i) =>
-    normalize([i.nameAr, i.nameEn ?? '', i.sku, i.barcode ?? ''].join(' ')).includes(q),
+    normalize(
+      [i.nameAr, i.nameEn ?? '', i.sku, i.barcode ?? '', i.drug?.ingredient ?? ''].join(' '),
+    ).includes(q),
   );
 }
+
+/** Other items with the same active ingredient, the same strength and form first. */
+export function sameDrugs(items: CatalogItem[], item: CatalogItem): CatalogItem[] {
+  if (!item.drug) return [];
+  const exact = (i: CatalogItem) => sameStrengthAndForm(i, item);
+  return items
+    .filter((i) => i.id !== item.id && i.drug?.key === item.drug!.key)
+    .sort((a, b) => Number(exact(b)) - Number(exact(a)));
+}
+
+const plain = (v: string | null | undefined) =>
+  (v ?? '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+
+export const sameStrengthAndForm = (a: CatalogItem, b: CatalogItem) =>
+  plain(a.drug?.strength) === plain(b.drug?.strength) &&
+  plain(a.drug?.form) === plain(b.drug?.form);
+
+export const stockOf = (units: number[]) => units.reduce((a, b) => a + b, 0);

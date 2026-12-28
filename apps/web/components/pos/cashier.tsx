@@ -12,6 +12,7 @@ import {
   findBySerial,
   isTracked,
   lineKey,
+  sameDrugs,
   toCartLines,
   type CartItem,
   type CatalogItem,
@@ -48,6 +49,7 @@ import type { DeviceRecord, PosStore, StoredSale } from '../../lib/pos/store';
 import { reserveBlock, syncPending, type Post } from '../../lib/pos/sync';
 import { Dialog, SelectField } from '../ui';
 import { ThemeToggle } from '../../app/theme-toggle';
+import { AlternativesDialog } from './alternatives-dialog';
 import { LotDialog } from './lot-dialog';
 import { OrdersDialog } from './orders-dialog';
 import { PayDialog, type Paid } from './pay-dialog';
@@ -72,6 +74,8 @@ type Open =
   | { kind: 'pay' }
   /** Choosing the batch or serial of a tracked item. */
   | { kind: 'lot'; item: CatalogItem }
+  /** Other medicines with the same ingredient. */
+  | { kind: 'alternatives'; item: CatalogItem; outOfStock?: boolean }
   /** `fresh` when just saved, rather than opened again from the list. */
   | { kind: 'receipt'; number: string; data: ReceiptData; fresh: boolean }
   | { kind: 'receipts' }
@@ -260,6 +264,9 @@ export function Cashier({
       return setMessage(tr('الحد الأقصى {max} سطر في الفاتورة الواحدة.', { max: MAX_LINES }));
     }
     setCart((c) => [...c, line]);
+    if (item.drug?.prescription) {
+      setMessage(tr('{name} يصرف بوصفة طبية، تأكد منها.', { name: item.nameAr }));
+    }
   }
   function addItem(item: CatalogItem) {
     if (order) return setMessage(LOCKED);
@@ -274,6 +281,11 @@ export function Cashier({
       );
       const lot = again ?? (lots.length === 1 ? lots[0] : undefined);
       if (lot) return addLine(item, lot.code);
+      // Out of stock: what else has the same ingredient.
+      if (!lots.length && sameDrugs(catalog, item).length) {
+        setMessage('');
+        return setOpen({ kind: 'alternatives', item, outOfStock: true });
+      }
     }
     setMessage('');
     setOpen({ kind: 'lot', item });
@@ -700,6 +712,7 @@ export function Cashier({
                 >
                   <b>{i.nameAr}</b>
                   <small className="t-num">{i.barcode ?? i.sku}</small>
+                  {i.drug?.prescription ? <small>{tr('بوصفة')}</small> : null}
                   <span className="pos-price t-num">{money(shelfPrice(i, config.currency))}</span>
                 </button>
               ))}
@@ -766,6 +779,15 @@ export function Cashier({
                   <div className="pos-line" key={lineKey(line)}>
                     <div>
                       <b>{item.nameAr}</b>
+                      {!order && sameDrugs(catalog, item).length ? (
+                        <button
+                          type="button"
+                          className="t-btn t-btn-ghost t-btn-sm"
+                          onClick={() => setOpen({ kind: 'alternatives', item })}
+                        >
+                          {tr('البدائل')}
+                        </button>
+                      ) : null}
                       {lotCode !== undefined ? (
                         <div className="pos-muted">
                           {item.tracking === 'serial' ? tr('رقم تسلسلي') : tr('تشغيلة')}{' '}
@@ -904,6 +926,24 @@ export function Cashier({
           methods={methods}
           busy={busy}
           onPay={(paid) => void confirmPay(paid)}
+          onClose={closeDialog}
+        />
+      ) : null}
+
+      {open?.kind === 'alternatives' ? (
+        <AlternativesDialog
+          item={fresh(open.item)}
+          catalog={catalog}
+          sales={sales}
+          since={catalogSince}
+          cart={cart}
+          currency={config.currency}
+          onPick={(picked) => {
+            setOpen(null);
+            addItem(picked);
+            searchRef.current?.focus();
+          }}
+          onBatches={open.outOfStock ? () => setOpen({ kind: 'lot', item: open.item }) : undefined}
           onClose={closeDialog}
         />
       ) : null}

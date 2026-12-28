@@ -172,6 +172,7 @@ describe('choosing apps in settings', () => {
         'e_invoicing',
         'hr',
         'inventory',
+        'pharmacy',
         'pos',
         'purchases',
         'sales',

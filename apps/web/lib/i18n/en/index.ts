@@ -20,6 +20,7 @@ import { marketing } from './marketing';
 import { manufacturing } from './manufacturing';
 import { clinic } from './clinic';
 import { distribution } from './distribution';
+import { pharmacy } from './pharmacy';
 import { maintenance } from './maintenance';
 import { imports } from './imports';
 import { crm } from './crm';
@@ -69,6 +70,7 @@ const en: Dictionary = {
   ...maintenance,
   ...clinic,
   ...distribution,
+  ...pharmacy,
   ...manufacturing,
   ...marketing,
   ...billing,

@@ -808,6 +808,18 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameAr: 'إعداد المناديب وخطوط السير',
     nameEn: 'Set up reps and routes',
   },
+  {
+    key: 'pharmacy.drugs.view',
+    module: 'pharmacy',
+    nameAr: 'عرض الأدوية وبدائلها وتواريخ الصلاحية',
+    nameEn: 'View medicines, alternatives and expiry',
+  },
+  {
+    key: 'pharmacy.drugs.manage',
+    module: 'pharmacy',
+    nameAr: 'تعديل بيانات الأدوية',
+    nameEn: 'Edit medicine details',
+  },
 ] as const;
 
 export const PERMISSION_KEYS = new Set(PERMISSIONS.map((p) => p.key));

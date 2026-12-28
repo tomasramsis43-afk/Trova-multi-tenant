@@ -40,6 +40,7 @@ export type GroupId =
   | 'maintenance'
   | 'clinic'
   | 'distribution'
+  | 'pharmacy'
   | 'assets'
   | 'projects'
   | 'people'
@@ -633,6 +634,24 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['مندوب', 'سيارة', 'reps'],
   },
   {
+    id: 'pharmacy-drugs',
+    title: 'الأدوية',
+    href: '/pharmacy',
+    group: 'pharmacy',
+    anyOf: ['pharmacy.drugs.view'],
+    module: 'pharmacy',
+    keywords: ['دواء', 'صيدلية', 'بدائل', 'drugs'],
+  },
+  {
+    id: 'pharmacy-expiry',
+    title: 'الصلاحية',
+    href: '/pharmacy/expiry',
+    group: 'pharmacy',
+    anyOf: ['inventory.stock.view'],
+    module: 'pharmacy',
+    keywords: ['تشغيلات', 'منتهي', 'expiry'],
+  },
+  {
     id: 'clinic-appointments',
     title: 'المواعيد',
     href: '/clinic',
@@ -1045,6 +1064,7 @@ export const GROUPS: readonly Group[] = [
   { id: 'assets', title: 'الأصول', hint: 'الأصول الثابتة والإهلاك' },
   { id: 'projects', title: 'المشاريع', hint: 'المهام والساعات والربحية' },
   { id: 'distribution', title: 'التوزيع', hint: 'المناديب وخطوط السير' },
+  { id: 'pharmacy', title: 'الصيدلية', hint: 'الأدوية والصلاحية' },
   { id: 'clinic', title: 'العيادة', hint: 'المواعيد وملفات المرضى' },
   { id: 'people', title: 'الموظفون', hint: 'الملفات والإجازات والرواتب' },
   { id: 'approvals', title: 'الموافقات', hint: 'المستندات بانتظار قرارك والتفويض' },

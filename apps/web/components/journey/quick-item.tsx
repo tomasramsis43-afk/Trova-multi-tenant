@@ -42,6 +42,7 @@ export async function createItem(
   /** Told when the item was already there from an earlier try, which may have had another price. */
   onReplay?: () => void,
   isStocked = true,
+  tracking?: 'batch',
 ): Promise<string> {
   for (let skip = 0; ; skip++) {
     const sku = await nextSku(skip, prefix);
@@ -53,8 +54,13 @@ export async function createItem(
           nameAr: name,
           nameEn: name,
           baseUnit: tr('قطعة'),
-          ...(typeof price === 'string' ? { salePrice: price } : { salePriceGross: price.gross }),
-          saleTaxCodeId: taxId,
+          ...(typeof price !== 'string'
+            ? { salePriceGross: price.gross }
+            : price
+              ? { salePrice: price }
+              : {}),
+          ...(taxId ? { saleTaxCodeId: taxId } : {}),
+          ...(tracking ? { tracking } : {}),
           ...(isStocked ? {} : { isStocked }),
           ...(barcode ? { barcode } : {}),
           ...(requestId ? { requestId } : {}),
