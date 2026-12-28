@@ -576,6 +576,16 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['مندوب', 'خط السير', 'توزيع', 'visits'],
   },
   {
+    id: 'distribution-loads',
+    title: 'تحميل السيارات',
+    href: '/distribution/loads',
+    group: 'distribution',
+    anyOf: ['distribution.route.work', 'distribution.load.manage', 'distribution.visits.view'],
+    module: 'distribution',
+    wholeCompany: 'distribution.route.work',
+    keywords: ['تحميل', 'سيارة', 'loads', 'van'],
+  },
+  {
     id: 'distribution-routes',
     title: 'خطوط السير',
     href: '/distribution/routes',

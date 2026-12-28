@@ -791,6 +791,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: "Follow the reps' visits",
   },
   {
+    key: 'distribution.load.manage',
+    module: 'distribution',
+    nameAr: 'تحميل سيارات المناديب واسترجاعها',
+    nameEn: "Load and unload the reps' vans",
+  },
+  {
     key: 'distribution.setup.manage',
     module: 'distribution',
     nameAr: 'إعداد المناديب وخطوط السير',
