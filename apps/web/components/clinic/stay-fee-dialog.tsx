@@ -7,6 +7,7 @@ import { CLINIC_ERRORS } from '../../lib/messages/clinic';
 import { DialogButtons, errorText, Pending, useLoad } from '../purchases/common';
 import { Alert, Dialog, SelectField } from '../ui';
 import { CLN, useClinicAccess, type StayFee } from './data';
+import { InsuranceChoice } from './insurance-choice';
 import { tr } from '../../lib/i18n';
 
 /** Takes what a finished stay costs. The reason and the operations stay off the desk. */
@@ -26,6 +27,8 @@ export function StayFeeDialog({
     CLINIC_ERRORS,
   );
   const [account, setAccount] = useState('');
+  const [insured, setInsured] = useState(true);
+  const [approval, setApproval] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const picked =
@@ -34,7 +37,10 @@ export function StayFeeDialog({
     '';
 
   // Deposits may already cover the whole bill: then no money changes hands.
-  const needsCash = Number(fee.data?.toPay ?? 0) > 0;
+  const insurance = fee.data?.insurance ?? null;
+  const useInsurance = Boolean(insurance && insured);
+  const view = useInsurance ? insurance! : fee.data;
+  const needsCash = Number(view?.toPay ?? 0) > 0;
 
   const money = (v: string) =>
     `${formatAmount(v, 2)} ${currencyLabel(access.company.baseCurrency)}`;
@@ -45,7 +51,17 @@ export function StayFeeDialog({
     try {
       await api(`${CLN}/admissions/${admissionId}/fee`, {
         method: 'POST',
-        body: { ...(picked ? { accountId: picked } : {}), amount: fee.data!.toPay },
+        body: {
+          amount: view!.toPay,
+          ...(picked && needsCash ? { accountId: picked } : {}),
+          ...(useInsurance
+            ? {
+                insured: true,
+                total: fee.data!.total,
+                ...(approval.trim() ? { approvalNo: approval.trim() } : {}),
+              }
+            : {}),
+        },
       });
       onSaved();
     } catch (err) {
@@ -79,15 +95,27 @@ export function StayFeeDialog({
           <p>
             {tr('المبلغ')}: <b>{money(fee.data.total)}</b>
           </p>
-          {Number(fee.data.deposit) > 0 ? (
+          <InsuranceChoice
+            insurance={insurance}
+            used={useInsurance}
+            onUsed={setInsured}
+            approval={approval}
+            onApproval={setApproval}
+          />
+          {useInsurance ? (
             <p>
-              {tr('من العربون')}: <b>{money(fee.data.deposit)}</b> · {tr('المطلوب دلوقتي')}:{' '}
-              <b>{money(fee.data.toPay)}</b>
+              {tr('على المريض')}: <b>{money(insurance!.share)}</b>
             </p>
           ) : null}
-          {Number(fee.data.excess) > 0 ? (
+          {Number(view!.deposit) > 0 ? (
+            <p>
+              {tr('من العربون')}: <b>{money(view!.deposit)}</b> · {tr('المطلوب دلوقتي')}:{' '}
+              <b>{money(view!.toPay)}</b>
+            </p>
+          ) : null}
+          {Number(view!.excess) > 0 ? (
             <p className="t-muted">
-              {tr('للمريض باقي من العربون')}: {money(fee.data.excess)}
+              {tr('للمريض باقي من العربون')}: {money(view!.excess)}
             </p>
           ) : null}
           {needsCash ? (

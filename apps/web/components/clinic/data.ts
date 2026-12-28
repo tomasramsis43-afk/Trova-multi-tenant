@@ -170,6 +170,7 @@ export interface Insurer {
 }
 export interface Claim {
   id: string;
+  kind: 'visit' | 'tests' | 'stay';
   date: string;
   insurer: string;
   patient: string;
@@ -211,6 +212,8 @@ export interface TestsFee {
   patient: string;
   count: number;
   total: string;
+  /** The patient's share if the tests go to the insurer. */
+  insurance: { insurer: string; share: string } | null;
   accounts: { id: string; code: string; nameAr: string }[];
 }
 
@@ -283,6 +286,13 @@ export interface StayFee {
   toPay: string;
   /** Deposit money above the bill, still the patient's. */
   excess: string;
+  insurance: {
+    insurer: string;
+    share: string;
+    deposit: string;
+    toPay: string;
+    excess: string;
+  } | null;
   accounts: { id: string; code: string; nameAr: string }[];
 }
 

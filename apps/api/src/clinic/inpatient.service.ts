@@ -155,6 +155,7 @@ export class InpatientService {
   /** Who is in, or who left and may still owe. */
   async list(tx: TenantTx, status: 'admitted' | 'discharged') {
     const include = {
+      extraClaims: { select: { invoiceId: true } },
       patient: { select: { name: true, fileNo: true } },
       provider: { select: { name: true } },
       bed: { select: { ward: true, name: true } },
@@ -187,7 +188,7 @@ export class InpatientService {
     const rows = [...latest, ...older];
     const live = await liveInvoices(
       tx,
-      rows.map((a) => a.invoiceId),
+      rows.flatMap((a) => [a.invoiceId, ...a.extraClaims.map((c) => c.invoiceId)]),
     );
     return rows.map((a) => ({
       id: a.id,
@@ -200,7 +201,10 @@ export class InpatientService {
       dischargedDay: a.dischargedDay ? day(a.dischargedDay) : null,
       due: due.has(a.id),
       total: a.total?.toFixed() ?? null,
-      adjustable: status === 'discharged' && !live.has(a.invoiceId ?? ''),
+      adjustable:
+        status === 'discharged' &&
+        !live.has(a.invoiceId ?? '') &&
+        !a.extraClaims.some((c) => live.has(c.invoiceId)),
     }));
   }
 
@@ -422,7 +426,12 @@ export class InpatientService {
     const a = await tx.clinicAdmission.findUnique({ where: { id } });
     if (!a) throw new NotFoundException({ code: 'ADMISSION_NOT_FOUND' });
     if (a.status !== 'discharged') throw new ConflictException({ code: 'NOT_DISCHARGED' });
-    if ((await liveInvoices(tx, [a.invoiceId])).size) {
+    // An insurer billed for part of it counts too.
+    const claims = await tx.clinicExtraClaim.findMany({
+      where: { admissionId: id },
+      select: { invoiceId: true },
+    });
+    if ((await liveInvoices(tx, [a.invoiceId, ...claims.map((c) => c.invoiceId)])).size) {
       throw new ConflictException({ code: 'FEE_REFUND_FIRST' });
     }
     await tx.clinicAdmission.update({

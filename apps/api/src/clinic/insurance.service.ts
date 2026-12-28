@@ -104,9 +104,41 @@ export class InsuranceService {
       orderBy: [{ createdAt: 'asc' }],
       take: 2001,
     });
+    const extra = await tx.clinicExtraClaim.findMany({
+      where: {
+        insurerId: q.insurerId,
+        OR: [
+          { booking: { date: { gte: toDate(q.from), lte: toDate(q.to) } } },
+          { admission: { dischargedDay: { gte: toDate(q.from), lte: toDate(q.to) } } },
+        ],
+      },
+      include: {
+        booking: { select: { date: true, provider: { select: { name: true } } } },
+        admission: { select: { dischargedDay: true, provider: { select: { name: true } } } },
+        patient: { select: { fileNo: true, name: true } },
+        insurer: { select: { name: true } },
+      },
+      orderBy: [{ createdAt: 'asc' }],
+      take: 2001,
+    });
     // Totals of a cut list would be wrong ones.
-    if (rows.length > 2000) throw new BadRequestException({ code: 'RANGE_TOO_LARGE' });
-    const ids = rows.map((r) => r.invoiceId);
+    if (rows.length + extra.length > 2000) {
+      throw new BadRequestException({ code: 'RANGE_TOO_LARGE' });
+    }
+    const all = [
+      ...rows.map((r) => ({
+        ...r,
+        kind: 'visit',
+        on: r.booking.date,
+        doctor: r.booking.provider.name,
+      })),
+      ...extra.map((r) => ({
+        ...r,
+        on: r.booking?.date ?? r.admission!.dischargedDay!,
+        doctor: (r.booking ?? r.admission!).provider.name,
+      })),
+    ].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    const ids = all.map((r) => r.invoiceId);
     const live = await liveInvoices(tx, ids);
     const invoices = await tx.salesInvoice.findMany({
       where: { id: { in: ids } },
@@ -121,19 +153,20 @@ export class InsuranceService {
     );
     // Patient names leave the screen with this list: who read it is kept.
     await audit(tx, ctx, 'claims.view', 'tenant', ctx.tenantId);
-    return rows.map((r) => {
+    return all.map((r) => {
       const invoice = byId.get(r.invoiceId)!;
       const amount = invoice.total.toFixed();
       const owed = live.has(r.invoiceId) ? (open.get(r.invoiceId) ?? '0') : '0';
       return {
         id: r.id,
-        date: r.booking.date.toISOString().slice(0, 10),
+        kind: r.kind,
+        date: r.on.toISOString().slice(0, 10),
         insurer: r.insurer.name,
         patient: r.patient.name,
         fileNo: r.patient.fileNo,
         memberNo: r.memberNo,
         approvalNo: r.approvalNo,
-        doctor: r.booking.provider.name,
+        doctor: r.doctor,
         invoiceId: r.invoiceId,
         invoice: invoice.number,
         amount,

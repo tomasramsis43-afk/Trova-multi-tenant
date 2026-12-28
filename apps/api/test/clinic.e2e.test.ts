@@ -532,6 +532,162 @@ describe('clinic lab', () => {
   });
 });
 
+describe('clinic insurance beyond the visit', () => {
+  it('bills the insurer its part of tests and of a stay, and the patient the rest', async () => {
+    const { c, doctor, patient } = await clinic('2026-01-01');
+    const tax = (
+      await send(c.s, 'post', '/v1/sales/tax-codes', {
+        code: 'S15',
+        nameAr: 'أساسية',
+        nameEn: 'Standard',
+        rate: '15',
+        category: 'S',
+      }).expect(201)
+    ).body.id as string;
+    const service = (
+      await send(c.s, 'post', '/v1/inventory/items', {
+        sku: 'VISIT',
+        nameAr: 'كشف',
+        nameEn: 'Visit',
+        baseUnit: 'pcs',
+        isStocked: false,
+      }).expect(201)
+    ).body.id as string;
+    await send(c.s, 'put', '/v1/sales/settings', {
+      revenueAccountId: c.pick('revenue'),
+      returnsAccountId: c.pick('revenue'),
+      cogsAccountId: c.pick('expense'),
+    }).expect(200);
+    await send(c.s, 'put', '/v1/clinic/billing-settings', {
+      serviceItemId: service,
+      taxCodeId: tax,
+    }).expect(200);
+    const insurer = (
+      await send(c.s, 'post', '/v1/clinic/insurers', { name: 'Care Co', copayPercent: 20 }).expect(
+        201,
+      )
+    ).body.id as string;
+    const reception = await join(
+      c.s,
+      'cover-desk@example.com',
+      await roleId(c, 'std_clinic_reception'),
+    );
+    const p = await patient('Lina Secret');
+    await send(c.s, 'patch', `/v1/clinic/patients/${p.id}`, { insurerId: insurer }).expect(200);
+    const account = c.acc['1101'];
+
+    const test = (
+      await send(c.s, 'post', '/v1/clinic/tests', {
+        name: 'CBC',
+        kind: 'lab',
+        price: '100',
+      }).expect(201)
+    ).body.id as string;
+    const appt = (await book(c.s, p.id, doctor).expect(201)).body.id as string;
+    const url = `/v1/clinic/appointments/${appt}`;
+    await send(c.s, 'post', `${url}/orders`, { testIds: [test] }).expect(201);
+    const orderId = async () =>
+      ((await get(c.s, `${url}/orders`).expect(200)).body as { id: string }[])[0]!.id;
+    const preview = (await get(reception, `${url}/tests-fee`).expect(200)).body;
+    expect(preview).toMatchObject({ total: '100', insurance: { share: '20.00' } });
+    await send(reception, 'post', `${url}/tests-fee`, {
+      accountId: account,
+      amount: '100',
+      total: '100',
+      insured: true,
+    }).expect(409);
+    const paid = (
+      await send(reception, 'post', `${url}/tests-fee`, {
+        accountId: account,
+        amount: '20',
+        total: '100',
+        insured: true,
+      }).expect(201)
+    ).body;
+    expect(paid).toMatchObject({ amount: '20', claimed: '80' });
+    await send(reception, 'post', `${url}/tests-fee`, { accountId: account, amount: '100' }).expect(
+      409,
+    );
+
+    // The same patient stays a night.
+    const branchId = (
+      (await get(c.s, '/v1/clinic/departments').expect(200)).body as { branch: { id: string } }[]
+    )[0]!.branch.id;
+    const bed = (
+      await send(c.s, 'post', '/v1/clinic/beds', {
+        branchId,
+        ward: 'A',
+        name: '1',
+        dailyPrice: '1000',
+      }).expect(201)
+    ).body.id as string;
+    const id = (
+      await send(reception, 'post', '/v1/clinic/admissions', {
+        patientId: p.id,
+        doctorId: doctor,
+        bedId: bed,
+      }).expect(201)
+    ).body.id as string;
+    const stay = `/v1/clinic/admissions/${id}`;
+    await send(reception, 'post', `${stay}/deposits`, {
+      requestId: randomUUID(),
+      accountId: account,
+      amount: '50',
+    }).expect(201);
+    await send(reception, 'post', `${stay}/discharge`, {}).expect(200);
+    const fee = (await get(reception, `${stay}/fee`).expect(200)).body;
+    expect(fee).toMatchObject({
+      total: '1000',
+      toPay: '950',
+      insurance: { share: '200.00', deposit: '50', toPay: '150' },
+    });
+    const done = (
+      await send(reception, 'post', `${stay}/fee`, {
+        accountId: account,
+        amount: '150',
+        total: '1000',
+        insured: true,
+      }).expect(201)
+    ).body;
+    expect(done).toMatchObject({ amount: '150', claimed: '800' });
+    await send(reception, 'post', `${stay}/fee`, { accountId: account, amount: '950' }).expect(409);
+    await send(c.s, 'post', `${stay}/total`, { total: '1', reason: 'x' }).expect(409);
+
+    const from = '2026-01-01';
+    const to = '2099-01-01';
+    const claims = (await get(c.s, `/v1/clinic/claims?from=${from}&to=${to}`).expect(200)).body as {
+      kind: string;
+      amount: string;
+      patientShare: string;
+      invoiceId: string;
+    }[];
+    expect(claims.map((r) => [r.kind, r.amount, r.patientShare]).sort()).toEqual([
+      ['stay', '800', '200'],
+      ['tests', '80', '20'],
+    ]);
+    const invoice = await get(c.s, `/v1/sales/invoices/${claims[0]!.invoiceId}`).expect(200);
+    expect(JSON.stringify(invoice.body)).not.toContain('Lina');
+
+    // The patient's invoice taken back: the share is owed again, the insurer is not billed twice.
+    const takeBack = async (invoiceId: string) => {
+      const made = await send(c.s, 'post', '/v1/sales/credit-notes', {
+        invoiceId,
+        date: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10),
+        reason: 'x',
+        lines: [{ invoiceLineNo: 1, qty: '1' }],
+      }).expect(201);
+      await send(c.s, 'post', `/v1/sales/credit-notes/${made.body.id}/post`, {}).expect((r) =>
+        expect(r.body.code).toBeUndefined(),
+      );
+    };
+    await takeBack(paid.invoiceId);
+    const owedAgain = (await get(reception, `${url}/tests-fee`).expect(200)).body;
+    expect(owedAgain).toMatchObject({ insurance: null });
+    expect(Number(owedAgain.total)).toBe(20);
+    await send(c.s, 'post', `/v1/clinic/orders/${await orderId()}/cancel`, {}).expect(409);
+  });
+});
+
 describe('clinic inpatient', () => {
   it('keeps one patient a bed, bills the stay once and hides the reason from the desk', async () => {
     const { c, doctor, patient } = await clinic('2026-01-01');
