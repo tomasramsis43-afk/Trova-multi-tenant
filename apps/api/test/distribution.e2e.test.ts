@@ -569,6 +569,11 @@ describe('commissions', () => {
     }).expect(201);
     await send(c.s, 'post', `/v1/sales/invoices/${invoice.body.id}/post`).expect(200);
     const closed = { ...body, month: before.slice(0, 7), amount: '22.00' };
+    // An account of the wrong kind is refused whatever the screen offers.
+    await send(c.s, 'post', '/v1/sales/commissions/approve', {
+      ...closed,
+      payableAccountId: c.acc['1101'],
+    }).expect(400);
     await send(c.s, 'post', '/v1/sales/commissions/approve', closed).expect(201);
     await send(c.s, 'post', '/v1/sales/commissions/approve', closed).expect(409);
     const after = (
@@ -577,5 +582,18 @@ describe('commissions', () => {
     // 10% of 100 and 20% of the 60 above the target.
     expect(after).toMatchObject({ approved: true, figures: { sales: '100' } });
     expect(Number(after.figures.amount)).toBe(22);
+    // An invoice dated in the approved month, entered after it, is paid with the next one.
+    const late = await send(c.s, 'post', '/v1/sales/invoices', {
+      customerId: shops[0],
+      warehouseId: warehouses[0].id,
+      salespersonId: salesperson,
+      date: before,
+      lines: [{ itemId: service.body.id, qty: '1', unitPrice: '30', taxCodeId: tax }],
+    }).expect(201);
+    await send(c.s, 'post', `/v1/sales/invoices/${late.body.id}/post`).expect(200);
+    const next = (
+      await get(c.s, `/v1/sales/commissions?month=${thisMonth}`).expect(200)
+    ).body.rows.find((r: { id: string }) => r.id === salesperson);
+    expect(Number(next.figures.earlierSales)).toBe(30);
   });
 });

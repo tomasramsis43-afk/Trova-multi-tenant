@@ -17,15 +17,14 @@ import { SessionGuard } from '../auth/session.guard.js';
 import {
   PermissionGuard,
   RequireModule,
+  RequireAnyPermission,
   RequirePermission,
   type AuthzRequest,
 } from '../authz/permission.guard.js';
 import { companyDay } from '../clinic/common.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
-import { offsetAccounts } from '../inventory/offset-accounts.js';
-import { COMPANY_SCOPE } from '../authz/branch-scope.js';
-import { CommissionsService } from './commissions.service.js';
+import { commissionAccounts, CommissionsService } from './commissions.service.js';
 
 const Month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const percent = z
@@ -65,14 +64,18 @@ export class CommissionsController {
   }
 
   @Get()
-  @RequirePermission('sales.settings.manage')
+  @RequireAnyPermission('sales.settings.manage', 'accounting.journal.post')
   report(@Req() req: AuthzRequest, @Query('month', new ZodPipe(Month)) month: string) {
-    return this.inTenant(req, async (tx) => ({
-      rows: await this.commissions.report(tx, req.auth!.tenantId!, month),
-      accounts: (await offsetAccounts(tx, COMPANY_SCOPE))
-        .filter((a) => a.isActive)
-        .map((a) => ({ id: a.id, code: a.code, name: a.nameAr })),
-    }));
+    return this.inTenant(req, async (tx) => {
+      const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
+        where: { id: req.auth!.tenantId! },
+        select: { baseCurrency: true },
+      });
+      return {
+        rows: await this.commissions.report(tx, req.auth!.tenantId!, month),
+        accounts: await commissionAccounts(tx, baseCurrency),
+      };
+    });
   }
 
   @Put('plans/:salespersonId')

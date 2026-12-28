@@ -274,7 +274,7 @@ export const SCREENS: readonly Screen[] = [
     title: 'عمولات البائعين',
     href: '/sales/commissions',
     group: 'sales',
-    anyOf: ['sales.settings.manage'],
+    anyOf: ['sales.settings.manage', 'accounting.journal.post'],
     module: 'sales',
     keywords: ['عمولة', 'هدف', 'commission'],
   },

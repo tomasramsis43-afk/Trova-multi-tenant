@@ -227,8 +227,6 @@ export const distribution: Dictionary = {
   'طبّق العروض': 'Apply offers',
   'العرض وقتها': 'Offer at the time',
   'عمولات البائعين': 'Salesperson commissions',
-  'المبيعات قبل الضريبة بعد المرتجعات، والتحصيل من فواتير البائع، حسب تاريخ المستند.':
-    'Sales before tax less returns, and collections on the person’s invoices, by document date.',
   'حساب مصروف العمولة': 'Commission expense account',
   'حساب العمولة المستحقة': 'Commission payable account',
   'لا يوجد بائعون بعد': 'No salespeople yet',
@@ -250,4 +248,12 @@ export const distribution: Dictionary = {
   'الشهر لسه ما خلصش.': 'The month has not ended.',
   'عمولة الشهر ده اتعتمدت قبل كده.': 'This month is already approved.',
   'مفيش عمولة للاعتماد.': 'No commission to approve.',
+  'من شهور سابقة بعد اعتمادها': 'From earlier months, entered after their approval',
+  'اعتماد العمولة': 'Approve commission',
+  'الاعتماد بيعمل قيد، ومفيش إلغاء من هنا.':
+    'Approving posts a journal entry and cannot be undone here.',
+  'المبيعات قبل الضريبة بعد المرتجعات، والتحصيل (شامل الضريبة) من فواتير البائع، حسب تاريخ المستند.':
+    'Sales before tax less returns, and collections (tax included) on the person’s invoices, by document date.',
+  'اختر حساب مصروف وحساب التزام صالحين للقيد.':
+    'Choose a valid expense account and liability account.',
 };

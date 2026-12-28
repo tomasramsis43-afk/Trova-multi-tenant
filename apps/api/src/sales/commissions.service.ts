@@ -17,6 +17,11 @@ export interface Figures {
   sales: string;
   /** Money that came in against their invoices, less receipts reversed in the month. */
   collected: string;
+  /** What entered an already approved month after its approval, paid with this one. */
+  earlierSales?: string;
+  earlierCollected?: string;
+  /** The same, by the month it belongs to, so it is not paid twice. */
+  carried?: Record<string, { sales: string; collected: string }>;
   salesPart: string;
   collectPart: string;
   /** The extra on sales above the target. */
@@ -37,22 +42,43 @@ export function commission(
   sales: string,
   collected: string,
   currency: string,
+  earlier: { sales: string; collected: string } = { sales: '0', collected: '0' },
 ): Figures {
   // A month with more returns than sales pays nothing on them; it is not taken back.
   const positive = (v: string) => (compare(v, '0') > 0 ? v : '0');
   const share = (base: string, percent: string) =>
     roundToCurrency(mul(positive(base), div(percent, '100', 6)), currency);
-  const salesPart = share(sales, plan.salesPercent);
-  const collectPart = share(collected, plan.collectPercent);
+  const salesPart = share(add(sales, earlier.sales), plan.salesPercent);
+  const collectPart = share(add(collected, earlier.collected), plan.collectPercent);
   const overPart = plan.target ? share(sub(sales, plan.target), plan.overPercent) : '0';
   return {
     sales,
     collected,
+    earlierSales: earlier.sales,
+    earlierCollected: earlier.collected,
     salesPart,
     collectPart,
     overPart,
     amount: add(salesPart, collectPart, overPart),
   };
+}
+
+/** Where a commission may be booked: by hand accounts of the right kind, in company money. */
+export async function commissionAccounts(tx: TenantTx, currency: string) {
+  const rows = await tx.account.findMany({
+    where: {
+      isActive: true,
+      isPostable: true,
+      controlKind: null,
+      type: { in: ['expense', 'liability'] },
+      OR: [{ currency: null }, { currency }],
+    },
+    select: { id: true, code: true, nameAr: true, type: true },
+    orderBy: { code: 'asc' },
+  });
+  const of = (type: string) =>
+    rows.filter((a) => a.type === type).map((a) => ({ id: a.id, code: a.code, name: a.nameAr }));
+  return { expense: of('expense'), payable: of('liability') };
 }
 
 /** `YYYY-MM` to its first day and the first day after it. */
@@ -77,7 +103,8 @@ export class CommissionsService {
       map.set(id, add(map.get(id) ?? '0', value));
 
     for (const i of await tx.salesInvoice.findMany({
-      where: { date, status: 'posted', salespersonId: { not: null } },
+      // A release of retention was already counted with the claim that held it.
+      where: { date, status: 'posted', salespersonId: { not: null }, retentionAccountId: null },
       select: { salespersonId: true, netTotal: true },
     })) {
       put(sales, i.salespersonId!, i.netTotal.toFixed());
@@ -88,12 +115,19 @@ export class CommissionsService {
       select: { invoiceId: true, netTotal: true },
     });
     const allocation = { select: { invoiceId: true, amount: true } };
+    // A receipt of held retention brings in no money.
+    const held = (
+      await tx.projectClaim.findMany({
+        where: { retentionReceiptId: { not: null } },
+        select: { retentionReceiptId: true },
+      })
+    ).map((c) => c.retentionReceiptId!);
     const received = await tx.salesReceipt.findMany({
-      where: { date },
+      where: { date, id: { notIn: held } },
       select: { allocations: allocation },
     });
     const reversed = await tx.salesReceiptReversal.findMany({
-      where: { date },
+      where: { date, receiptId: { notIn: held } },
       select: { receipt: { select: { allocations: allocation } } },
     });
     const money = [
@@ -124,6 +158,48 @@ export class CommissionsService {
     return { sales, collected };
   }
 
+  /**
+   * For each person, what the approved months before `month` hold now beyond what was paid on
+   * them: a backdated document, or an advance applied to an invoice later.
+   */
+  private async carried(tx: TenantTx, month: string) {
+    const runs = await tx.salesCommissionRun.findMany({
+      where: { month: { lt: span(month).from } },
+      orderBy: { month: 'desc' },
+      take: 2000,
+    });
+    const seen = new Map<string, { sales: string; collected: string }>();
+    for (const run of runs) {
+      const figures = run.figures as unknown as Figures;
+      const own = run.month.toISOString().slice(0, 7);
+      for (const [m, v] of [[own, figures] as const, ...Object.entries(figures.carried ?? {})]) {
+        const key = `${run.salespersonId}|${m}`;
+        const before = seen.get(key) ?? { sales: '0', collected: '0' };
+        seen.set(key, {
+          sales: add(before.sales, v.sales),
+          collected: add(before.collected, v.collected),
+        });
+      }
+    }
+    // A year back is as far as a late document is looked for.
+    const months = [...new Set(runs.map((r) => r.month.toISOString().slice(0, 7)))]
+      .sort()
+      .slice(-12);
+    const result = new Map<string, NonNullable<Figures['carried']>>();
+    for (const m of months) {
+      const now = await this.totals(tx, m);
+      for (const [key, paid] of seen) {
+        const [person, of] = key.split('|') as [string, string];
+        if (of !== m) continue;
+        const sales = sub(now.sales.get(person) ?? '0', paid.sales);
+        const collected = sub(now.collected.get(person) ?? '0', paid.collected);
+        if (compare(sales, '0') === 0 && compare(collected, '0') === 0) continue;
+        result.set(person, { ...result.get(person), [m]: { sales, collected } });
+      }
+    }
+    return result;
+  }
+
   async report(tx: TenantTx, tenantId: string, month: string) {
     const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
       where: { id: tenantId },
@@ -140,8 +216,16 @@ export class CommissionsService {
       ]),
     );
     const totals = await this.totals(tx, month);
+    const carried = await this.carried(tx, month);
     return people
-      .filter((p) => p.isActive || runs.has(p.id) || totals.sales.has(p.id))
+      .filter(
+        (p) =>
+          p.isActive ||
+          runs.has(p.id) ||
+          totals.sales.has(p.id) ||
+          totals.collected.has(p.id) ||
+          carried.has(p.id),
+      )
       .map((p) => {
         const plan = p.commissionPlan && {
           salesPercent: p.commissionPlan.salesPercent.toFixed(),
@@ -150,6 +234,9 @@ export class CommissionsService {
           overPercent: p.commissionPlan.overPercent.toFixed(),
         };
         const run = runs.get(p.id);
+        const late = carried.get(p.id) ?? {};
+        const lateOf = (pick: 'sales' | 'collected') =>
+          add('0', ...Object.values(late).map((v) => v[pick]));
         return {
           id: p.id,
           name: p.name,
@@ -158,12 +245,21 @@ export class CommissionsService {
           // An approved month shows what was approved, whatever was entered since.
           figures: run
             ? (run.figures as unknown as Figures)
-            : commission(
-                plan ?? { salesPercent: '0', collectPercent: '0', target: null, overPercent: '0' },
-                totals.sales.get(p.id) ?? '0',
-                totals.collected.get(p.id) ?? '0',
-                baseCurrency,
-              ),
+            : {
+                ...commission(
+                  plan ?? {
+                    salesPercent: '0',
+                    collectPercent: '0',
+                    target: null,
+                    overPercent: '0',
+                  },
+                  totals.sales.get(p.id) ?? '0',
+                  totals.collected.get(p.id) ?? '0',
+                  baseCurrency,
+                  { sales: lateOf('sales'), collected: lateOf('collected') },
+                ),
+                carried: late,
+              },
         };
       });
   }
@@ -212,6 +308,18 @@ export class CommissionsService {
     }
     if (compare(row.figures.amount, '0') <= 0) {
       throw new BadRequestException({ code: 'NOTHING_TO_APPROVE' });
+    }
+    // The screen only offers right accounts; the request is checked again here.
+    const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+      select: { baseCurrency: true },
+    });
+    const accounts = await commissionAccounts(tx, baseCurrency);
+    if (
+      !accounts.expense.some((a) => a.id === input.expenseAccountId) ||
+      !accounts.payable.some((a) => a.id === input.payableAccountId)
+    ) {
+      throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
     }
     const id = randomUUID();
     const last = new Date(to);

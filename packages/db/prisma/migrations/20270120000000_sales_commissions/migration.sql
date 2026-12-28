@@ -46,7 +46,8 @@ CREATE POLICY tenant_isolation ON "sales_commission_runs" USING ("tenant_id" = c
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_user') THEN
-    GRANT SELECT, INSERT, UPDATE, DELETE ON "sales_commission_runs" TO app_user;
+    REVOKE UPDATE, DELETE ON "sales_commission_runs" FROM app_user;
+    GRANT SELECT, INSERT ON "sales_commission_runs" TO app_user;
   END IF;
 END
 $$;
