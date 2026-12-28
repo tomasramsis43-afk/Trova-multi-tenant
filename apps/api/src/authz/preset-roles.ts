@@ -223,6 +223,7 @@ export const PRESET_ROLES: readonly PresetRole[] = [
       ...keys('clinic.appointments', 'view', 'manage'),
       ...keys('clinic.records', 'view', 'write'),
       'clinic.inpatient.manage',
+      'clinic.nursing.write',
     ],
   },
   {
@@ -263,6 +264,19 @@ export const PRESET_ROLES: readonly PresetRole[] = [
       'distribution.visits.view',
       ...keys('sales.customers', 'view', 'manage'),
       'inventory.stock.view',
+    ],
+  },
+  {
+    key: 'std_nurse',
+    nameAr: 'تمريض',
+    nameEn: 'Nurse',
+    modules: ['clinic'],
+    permissions: [
+      'branches.view',
+      'clinic.patients.view',
+      'clinic.records.view',
+      'clinic.inpatient.manage',
+      'clinic.nursing.write',
     ],
   },
 ];

@@ -273,6 +273,7 @@ function Discharged({ writable }: { writable: boolean }) {
     CLINIC_ERRORS,
   );
   const [collect, setCollect] = useState<string | null>(null);
+  const [adjust, setAdjust] = useState<AdmissionRow | null>(null);
   return (
     <section className="t-panel" aria-labelledby="h-out">
       <div className="t-panel-h">
@@ -319,6 +320,11 @@ function Discharged({ writable }: { writable: boolean }) {
                     ) : a.due ? (
                       <span className="t-badge is-warn">{tr('لم يُحصّل')}</span>
                     ) : null}
+                    {a.adjustable && writable && may('billing.adjust') ? (
+                      <button type="button" className="t-linkbtn" onClick={() => setAdjust(a)}>
+                        {tr('تعديل الحساب')}
+                      </button>
+                    ) : null}
                   </td>
                 </tr>
               ))}
@@ -328,6 +334,16 @@ function Discharged({ writable }: { writable: boolean }) {
       ) : (
         <Empty title={tr('لا يوجد خروج بعد')} icon="info" />
       )}
+      {adjust ? (
+        <AdjustDialog
+          row={adjust}
+          onClose={() => setAdjust(null)}
+          onSaved={() => {
+            setAdjust(null);
+            list.reload();
+          }}
+        />
+      ) : null}
       {collect ? (
         <StayFeeDialog
           admissionId={collect}
@@ -339,6 +355,67 @@ function Discharged({ writable }: { writable: boolean }) {
         />
       ) : null}
     </section>
+  );
+}
+
+/** A new total with its reason, kept in the audit log. Refused once an invoice stands. */
+function AdjustDialog({
+  row,
+  onClose,
+  onSaved,
+}: {
+  row: AdmissionRow;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [total, setTotal] = useState(row.total ?? '');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`${CLN}/admissions/${row.id}/total`, {
+        method: 'POST',
+        body: { total, reason: reason.trim() },
+      });
+      onSaved();
+    } catch (err) {
+      setError(errorText(err, CLINIC_ERRORS));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      title={`${tr('تعديل الحساب')} · ${row.patient}`}
+      onClose={onClose}
+      footer={
+        <DialogButtons
+          onClose={onClose}
+          disabled={busy || !PRICE.test(total) || !reason.trim()}
+          onSave={() => void submit()}
+        />
+      }
+    >
+      {error ? <Alert tone="bad" title={error} /> : null}
+      <Field
+        label={tr('الإجمالي الجديد')}
+        hint={tr('شامل الضريبة')}
+        inputMode="decimal"
+        dir="ltr"
+        value={total}
+        onChange={(e) => setTotal(latin(e.target.value))}
+      />
+      <Field
+        label={tr('السبب')}
+        maxLength={300}
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+      />
+    </Dialog>
   );
 }
 

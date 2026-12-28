@@ -7,6 +7,7 @@ import {
 import type { TenantTx } from '@trova/db';
 import { add, mul } from '@trova/money';
 import { toDate } from '../accounting/dates.js';
+import { liveInvoices } from '../projects/billed.js';
 import { ClinicBillingService } from './billing.service.js';
 import { audit, companyDay, expectBranch, isDuplicate, type Ctx } from './common.js';
 
@@ -183,7 +184,12 @@ export class InpatientService {
         orderBy: [{ dischargedDay: 'desc' }, { id: 'desc' }],
       });
     }
-    return [...latest, ...older].map((a) => ({
+    const rows = [...latest, ...older];
+    const live = await liveInvoices(
+      tx,
+      rows.map((a) => a.invoiceId),
+    );
+    return rows.map((a) => ({
       id: a.id,
       status: a.status,
       patient: a.patient.name,
@@ -193,6 +199,8 @@ export class InpatientService {
       admittedDay: day(a.admittedDay),
       dischargedDay: a.dischargedDay ? day(a.dischargedDay) : null,
       due: due.has(a.id),
+      total: a.total?.toFixed() ?? null,
+      adjustable: status === 'discharged' && !live.has(a.invoiceId ?? ''),
     }));
   }
 
@@ -210,6 +218,7 @@ export class InpatientService {
           include: { surgeon: { select: { name: true } } },
           orderBy: [{ date: 'asc' }, { startMinute: 'asc' }, { id: 'asc' }],
         },
+        supplies: { where: { returned: false }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
       },
     });
     if (!a) throw new NotFoundException({ code: 'ADMISSION_NOT_FOUND' });
@@ -232,6 +241,12 @@ export class InpatientService {
       summary: a.summary,
       admittedDay: day(a.admittedDay),
       dischargedDay: a.dischargedDay ? day(a.dischargedDay) : null,
+      supplies: a.supplies.map((s) => ({
+        id: s.id,
+        name: s.name,
+        qty: s.qty.toFixed(),
+        amount: s.amount.toFixed(),
+      })),
       notes: a.notes.map((n) => ({
         id: n.id,
         text: n.text,
@@ -355,7 +370,12 @@ export class InpatientService {
     let n = nights(a.segmentDay, today);
     // In and out on one day is still a day.
     if (a.nightsBefore + n === 0) n = 1;
+    const supplies = await tx.clinicSupply.findMany({
+      where: { admissionId: id, returned: false },
+      select: { amount: true },
+    });
     const total = add(
+      ...supplies.map((s) => s.amount.toFixed()),
       a.billedBefore.toFixed(),
       mul(a.dailyPrice.toFixed(), String(n)),
       ...operations.filter((o) => o.status === 'done').map((o) => o.price.toFixed()),
@@ -372,7 +392,8 @@ export class InpatientService {
     const a = await this.open(tx, id);
     // A stay that has begun is discharged and billed, never wiped.
     const notes = await tx.clinicAdmissionNote.count({ where: { admissionId: id } });
-    if (notes || a.nightsBefore + nights(a.segmentDay, await this.today(tx, ctx)) > 0) {
+    const given = await tx.clinicSupply.count({ where: { admissionId: id, returned: false } });
+    if (given || notes || a.nightsBefore + nights(a.segmentDay, await this.today(tx, ctx)) > 0) {
       throw new ConflictException({ code: 'STAY_STARTED' });
     }
     if (await tx.clinicOperation.count({ where: { admissionId: id, status: 'done' } })) {
@@ -384,6 +405,30 @@ export class InpatientService {
     });
     await tx.clinicAdmission.update({ where: { id }, data: { status: 'cancelled' } });
     await audit(tx, ctx, 'admission.cancel', 'clinic_admission', id);
+  }
+
+  /** A wrong or forgiven bill: a new total, only while no invoice counts. */
+  async adjust(
+    tx: TenantTx,
+    ctx: Ctx,
+    id: string,
+    input: { total: string; reason: string },
+  ): Promise<void> {
+    await tx.$executeRaw`SELECT 1 FROM clinic_admissions WHERE id = ${id}::uuid FOR UPDATE`;
+    const a = await tx.clinicAdmission.findUnique({ where: { id } });
+    if (!a) throw new NotFoundException({ code: 'ADMISSION_NOT_FOUND' });
+    if (a.status !== 'discharged') throw new ConflictException({ code: 'NOT_DISCHARGED' });
+    if ((await liveInvoices(tx, [a.invoiceId])).size) {
+      throw new ConflictException({ code: 'FEE_REFUND_FIRST' });
+    }
+    await tx.clinicAdmission.update({
+      where: { id },
+      data: { total: input.total, totalReason: input.reason },
+    });
+    await audit(tx, ctx, 'admission.adjust', 'clinic_admission', id, {
+      from: a.total?.toFixed() ?? null,
+      to: input.total,
+    });
   }
 
   async note(tx: TenantTx, ctx: Ctx, id: string, text: string): Promise<void> {

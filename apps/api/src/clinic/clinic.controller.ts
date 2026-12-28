@@ -1,5 +1,6 @@
 import {
   Body,
+  ConflictException,
   Controller,
   Get,
   HttpCode,
@@ -33,6 +34,7 @@ import { LabService } from './lab.service.js';
 import { ctxOf, inTenant, may, money, need, phone, seesRecords, text, uuid } from './common.js';
 import { MEDICAL_FIELDS, PatientsService } from './patients.service.js';
 import { ClinicSetupService } from './setup.service.js';
+import { SuppliesService } from './supplies.service.js';
 import { VisitsService } from './visits.service.js';
 
 const DepartmentBody = z.strictObject({ name: text(100), branchId: uuid });
@@ -210,6 +212,23 @@ const OperationBody = z.strictObject({
 });
 const DoneBody = z.strictObject({ report: text(4000).optional() });
 const StayFeeBody = z.strictObject({ accountId: uuid, amount: money });
+const SupplyQuery = z.strictObject({ q: text(100).optional() });
+const SupplyBody = z.strictObject({
+  requestId: uuid,
+  itemId: uuid,
+  warehouseId: uuid,
+  qty: z
+    .string()
+    .regex(/^\d{1,9}(\.\d{1,4})?$/)
+    .refine((v) => Number(v) > 0),
+  lotCode: text(100).optional(),
+});
+const AdjustBody = z.strictObject({ total: money, reason: text(300) });
+/** Supplies move stock and post to the books: both apps must be on. */
+function needStock(req: AuthzRequest): void {
+  if (req.access!.modules.has('inventory') && req.access!.modules.has('accounting')) return;
+  throw new ConflictException({ code: 'SUPPLY_NEEDS_STOCK' });
+}
 const ClaimsQuery = z.strictObject({ from: DateOnly, to: DateOnly, insurerId: uuid.optional() });
 
 @Controller('clinic')
@@ -226,6 +245,7 @@ export class ClinicController {
     private readonly insurance: InsuranceService,
     private readonly lab: LabService,
     private readonly inpatient: InpatientService,
+    private readonly supplies: SuppliesService,
   ) {}
 
   private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
@@ -682,7 +702,7 @@ export class ClinicController {
 
   @Post('admissions/:id/notes')
   @HttpCode(201)
-  @RequirePermission('clinic.records.write')
+  @RequireAnyPermission('clinic.records.write', 'clinic.nursing.write')
   async note(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -743,5 +763,51 @@ export class ClinicController {
     @Body(new ZodPipe(StayFeeBody)) b: z.infer<typeof StayFeeBody>,
   ) {
     return this.inTenant(req, (tx) => this.billing.collectStay(tx, ctxOf(req), id, b));
+  }
+
+  @Get('admissions/:id/supply-items')
+  @RequirePermission('clinic.nursing.write')
+  supplyItems(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Query(new ZodPipe(SupplyQuery)) q: z.infer<typeof SupplyQuery>,
+  ) {
+    return this.inTenant(req, (tx) => this.supplies.items(tx, id, q.q));
+  }
+
+  @Post('admissions/:id/supplies')
+  @HttpCode(201)
+  @RequirePermission('clinic.nursing.write')
+  async giveSupply(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(SupplyBody)) b: z.infer<typeof SupplyBody>,
+  ) {
+    need(req, 'clinic.records.view');
+    needStock(req);
+    await this.inTenant(req, (tx) => this.supplies.give(tx, ctxOf(req), id, b));
+    return { ok: true };
+  }
+
+  @Post('supplies/:id/return')
+  @HttpCode(200)
+  @RequirePermission('clinic.nursing.write')
+  async returnSupply(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    need(req, 'clinic.records.view');
+    needStock(req);
+    await this.inTenant(req, (tx) => this.supplies.takeBack(tx, ctxOf(req), id));
+    return { ok: true };
+  }
+
+  @Post('admissions/:id/total')
+  @HttpCode(200)
+  @RequirePermission('clinic.billing.adjust')
+  async adjustTotal(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(AdjustBody)) b: z.infer<typeof AdjustBody>,
+  ) {
+    await this.inTenant(req, (tx) => this.inpatient.adjust(tx, ctxOf(req), id, b));
+    return { ok: true };
   }
 }

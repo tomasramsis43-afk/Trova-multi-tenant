@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { db, company, get, join, member, send, useApp, type Co, type Sess } from './harness.js';
 
@@ -608,6 +609,58 @@ describe('clinic inpatient', () => {
     await send(reception, 'post', `${url}/cancel`, {}).expect(409);
     await send(reception, 'post', `${url}/transfer`, { bedId: two }).expect(200);
     await get(reception, `${url}/fee`).expect(409);
+    // A nurse gives from stock: the shelf goes down, the bill goes up.
+    const gauze = (
+      await send(c.s, 'post', '/v1/inventory/items', {
+        sku: 'GAUZE',
+        nameAr: 'Gauze Secret',
+        nameEn: 'Gauze',
+        baseUnit: 'pcs',
+        salePriceGross: '10',
+      }).expect(201)
+    ).body.id as string;
+    const nurse = await join(c.s, 'nurse@example.com', await roleId(c, 'std_nurse'));
+    const found = (await get(nurse, `${url}/supply-items?q=Gauze`).expect(200)).body;
+    const warehouseId = found.warehouses[0].id as string;
+    await send(c.s, 'put', '/v1/sales/settings', {
+      revenueAccountId: c.pick('revenue'),
+      returnsAccountId: c.pick('revenue'),
+      cogsAccountId: c.pick('expense'),
+    }).expect(200);
+    const give = (s: typeof nurse, qty: string) =>
+      send(s, 'post', `${url}/supplies`, {
+        requestId: randomUUID(),
+        itemId: gauze,
+        warehouseId,
+        qty,
+      });
+    await give(reception, '1').expect(403);
+    await give(nurse, '1').expect(409);
+    const opening = (
+      await send(c.s, 'post', '/v1/inventory/adjustments', {
+        kind: 'opening',
+        warehouseId,
+        date: '2026-01-02',
+        offsetAccountId: c.acc['3101'],
+        lines: [{ itemId: gauze, qty: '10', unitCost: '4' }],
+      }).expect(201)
+    ).body.id as string;
+    await send(c.s, 'post', `/v1/inventory/adjustments/${opening}/post`).expect(200);
+    const once = { requestId: randomUUID(), itemId: gauze, warehouseId, qty: '3' };
+    await send(nurse, 'post', `${url}/supplies`, once).expect(201);
+    await send(nurse, 'post', `${url}/supplies`, once).expect(201);
+    await give(nurse, '1').expect(201);
+    await give(nurse, '20').expect(409);
+    const given = (await get(c.s, url).expect(200)).body.supplies as { id: string; qty: string }[];
+    expect(given.map((g) => g.qty)).toEqual(['3', '1']);
+    await send(nurse, 'post', `/v1/clinic/supplies/${given[1]!.id}/return`, {}).expect(200);
+    await send(nurse, 'post', `/v1/clinic/supplies/${given[1]!.id}/return`, {}).expect(409);
+    const moves = (await get(c.s, `/v1/inventory/stock?warehouseId=${warehouseId}`)).body;
+    expect(JSON.stringify(moves)).not.toContain('Lina');
+    // The inventory account is worth what the shelf holds.
+    const valuation = (await get(c.s, '/v1/inventory/valuation').expect(200)).body;
+    expect(Number(valuation.total)).toBe(Number(valuation.ledger));
+    await send(nurse, 'post', `${url}/notes`, { text: 'given' }).expect(201);
     await send(reception, 'post', `${url}/discharge`, {}).expect(200);
     await send(c.s, 'post', `${url}/notes`, { text: 'late' }).expect(409);
 
@@ -641,24 +694,27 @@ describe('clinic inpatient', () => {
     }).expect(200);
     // Two nights at 300 before the move, none after, and the operation.
     const preview = (await get(reception, `${url}/fee`).expect(200)).body;
-    expect(preview).toMatchObject({ total: '2600' });
+    expect(preview).toMatchObject({ total: '2630' });
     const pay = (amount: string) =>
       send(reception, 'post', `${url}/fee`, { accountId: c.acc['1101'], amount });
     await pay('1').expect(409);
-    const paid = (await pay('2600').expect(201)).body;
-    await pay('2600').expect(409);
+    const paid = (await pay('2630').expect(201)).body;
+    await pay('2630').expect(409);
     const invoice = (await get(c.s, `/v1/sales/invoices/${paid.invoiceId}`).expect(200)).body;
     // A reversed receipt leaves the same invoice to be paid.
     await send(c.s, 'post', `/v1/sales/receipts/${paid.receiptId}/reverse`, {
       date: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10),
       reason: 'wrong box',
     }).expect(200);
-    expect((await pay('2600').expect(201)).body.invoiceId).toBe(paid.invoiceId);
+    expect((await pay('2630').expect(201)).body.invoiceId).toBe(paid.invoiceId);
     expect(JSON.stringify(invoice)).not.toContain('Appendix');
     expect(JSON.stringify(invoice)).not.toContain('Lina');
     const list = (await get(reception, '/v1/clinic/admissions?status=discharged').expect(200))
       .body as { due: boolean }[];
     expect(list.map((a) => a.due)).toEqual([false]);
+    // Correcting a bill: only while no invoice counts, and only the right to adjust.
+    await send(reception, 'post', `${url}/total`, { total: '1', reason: 'x' }).expect(403);
+    await send(c.s, 'post', `${url}/total`, { total: '1', reason: 'x' }).expect(409);
     const beds = (await get(reception, '/v1/clinic/beds').expect(200)).body as {
       occupant: unknown;
     }[];

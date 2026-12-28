@@ -11,12 +11,13 @@ import {
   useDoctors,
   type Procedure,
   type Stay,
+  type SupplyItems,
 } from '../../../../../components/clinic/data';
 import { latin } from '../../../../../components/inventory/common';
 import { errorText, grid, Pending, useLoad } from '../../../../../components/purchases/common';
 import { Alert, Field, SelectField } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
-import { formatDate } from '../../../../../lib/format';
+import { formatAmount, formatDate } from '../../../../../lib/format';
 import { today } from '../../../../../lib/ledger';
 import { CLINIC_ERRORS } from '../../../../../lib/messages/clinic';
 import { isEn, tr } from '../../../../../lib/i18n';
@@ -46,7 +47,9 @@ export default function StayPage() {
 
   const a = stay.data;
   if (!a) return <Pending error={stay.error} retry={stay.reload} />;
-  const open = a.status === 'admitted' && writable && may('records.write');
+  const admitted = a.status === 'admitted' && writable;
+  const open = admitted && may('records.write');
+  const nursing = admitted && may('nursing.write');
   return (
     <>
       <div className="t-ph">
@@ -100,12 +103,45 @@ export default function StayPage() {
         </div>
       </section>
 
+      <section className="t-panel" aria-labelledby="h-supplies">
+        <div className="t-panel-h">
+          <h2 id="h-supplies">{tr('الأدوية والمستلزمات')}</h2>
+        </div>
+        <div className="t-panel-b">
+          {a.supplies.length ? (
+            <ul>
+              {a.supplies.map((s) => (
+                <li key={s.id}>
+                  <b>{s.name}</b>{' '}
+                  <span className="t-muted">
+                    × {s.qty} · {formatAmount(s.amount, 2)}
+                  </span>{' '}
+                  {nursing ? (
+                    <button
+                      type="button"
+                      className="t-linkbtn"
+                      disabled={busy}
+                      onClick={() => void send(`supplies/${s.id}/return`, {})}
+                    >
+                      {tr('رجّع للمخزن')}
+                    </button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="t-muted">{tr('لم يُصرف شيء')}</p>
+          )}
+          {nursing ? <Give id={id} busy={busy} send={send} /> : null}
+        </div>
+      </section>
+
       <section className="t-panel" aria-labelledby="h-notes">
         <div className="t-panel-h">
           <h2 id="h-notes">{tr('ملاحظات المتابعة')}</h2>
         </div>
         <div className="t-panel-b">
-          {open ? <NoteForm id={id} busy={busy} send={send} /> : null}
+          {open || nursing ? <NoteForm id={id} busy={busy} send={send} /> : null}
           {a.notes.length ? (
             <ul>
               {a.notes.map((n) => (
@@ -294,5 +330,87 @@ function NoteForm({ id, busy, send }: { id: string; busy: boolean; send: Send })
         {tr('أضف')}
       </button>
     </div>
+  );
+}
+
+function Give({ id, busy, send }: { id: string; busy: boolean; send: Send }) {
+  const [q, setQ] = useState('');
+  const found = useLoad(
+    () =>
+      api<SupplyItems>(
+        `${CLN}/admissions/${id}/supply-items${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`,
+      ),
+    q.trim(),
+    CLINIC_ERRORS,
+  );
+  const [item, setItem] = useState('');
+  const [warehouse, setWarehouse] = useState('');
+  const [qty, setQty] = useState('1');
+  const [lot, setLot] = useState('');
+  // One number for one give: sending it again after a lost answer gives once.
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  const picked = found.data?.items.find((i) => i.id === item);
+  const from = warehouse || found.data?.warehouses[0]?.id || '';
+  const qtyOk = /^\d{1,9}(\.\d{1,4})?$/.test(qty) && Number(qty) > 0;
+  return (
+    <>
+      <div style={grid}>
+        <Field label={tr('ابحث عن صنف')} value={q} onChange={(e) => setQ(e.target.value)} />
+        <SelectField label={tr('الصنف')} value={item} onChange={(e) => setItem(e.target.value)}>
+          <option value="">{tr('اختر')}</option>
+          {found.data?.items.map((i) => (
+            <option key={i.id} value={i.id}>
+              {i.nameAr}
+            </option>
+          ))}
+        </SelectField>
+        {(found.data?.warehouses.length ?? 0) > 1 ? (
+          <SelectField
+            label={tr('من مخزن')}
+            value={from}
+            onChange={(e) => setWarehouse(e.target.value)}
+          >
+            {found.data!.warehouses.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.nameAr}
+              </option>
+            ))}
+          </SelectField>
+        ) : null}
+        <Field
+          label={tr('الكمية')}
+          inputMode="decimal"
+          dir="ltr"
+          value={qty}
+          onChange={(e) => setQty(latin(e.target.value))}
+        />
+        {picked && picked.tracking !== 'none' ? (
+          <Field label={tr('رقم التشغيلة')} value={lot} onChange={(e) => setLot(e.target.value)} />
+        ) : null}
+      </div>
+      <button
+        type="button"
+        className="t-btn t-btn-secondary"
+        disabled={busy || !picked || !from || !qtyOk || (picked.tracking !== 'none' && !lot.trim())}
+        onClick={() =>
+          void send(`admissions/${id}/supplies`, {
+            requestId,
+            itemId: item,
+            warehouseId: from,
+            qty,
+            ...(picked!.tracking === 'none' ? {} : { lotCode: lot.trim() }),
+          }).then((ok) => {
+            if (ok) {
+              setItem('');
+              setQty('1');
+              setLot('');
+              setRequestId(crypto.randomUUID());
+            }
+          })
+        }
+      >
+        {tr('اصرف')}
+      </button>
+    </>
   );
 }
