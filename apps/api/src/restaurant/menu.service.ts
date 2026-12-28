@@ -98,6 +98,7 @@ export class MenuService {
               OR: [
                 { sku: contains },
                 { barcode: contains },
+                { extraBarcodes: { some: { code: contains } } },
                 { nameAr: contains },
                 { nameEn: contains },
               ],

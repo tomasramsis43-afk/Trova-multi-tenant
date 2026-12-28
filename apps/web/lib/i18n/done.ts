@@ -4,6 +4,7 @@
  */
 export const DONE: readonly string[] = [
   'lib/auto-text.ts',
+  'components/inventory/barcodes-dialog.tsx',
   'components/projects/billing.tsx',
   'components/restaurant/service-charge.tsx',
   'app/(app)/restaurant/reservations/page.tsx',

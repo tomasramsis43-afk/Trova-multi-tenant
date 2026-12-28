@@ -9,6 +9,9 @@ import { messageFor } from '../../lib/errors';
 import {
   filterCatalog,
   findByCode,
+  findByPlu,
+  parseScale,
+  piecesOf,
   findBySerial,
   isTracked,
   lineKey,
@@ -105,6 +108,7 @@ export function Cashier({
   returns = false,
   methods = NO_METHODS,
   restaurant = false,
+  scalePrefix = null,
   openOrder = null,
   onOrderOpened,
   onRefresh = NO_REFRESH,
@@ -123,6 +127,8 @@ export function Cashier({
   methods?: PaymentMethod[];
   /** The server is known to take restaurant orders. */
   restaurant?: boolean;
+  /** The first digits of the labels the company's scale prints. */
+  scalePrefix?: string | null;
   /** An order to show in the orders list as soon as the till is open. */
   openOrder?: string | null;
   onOrderOpened?: () => void;
@@ -216,7 +222,7 @@ export function Cashier({
   // The box adds up in what the customer pays: before the discount, the discount, the total.
   const beforeDiscount = add('0', ...toCartLines(cart).map((l) => lineTotal(l, config.currency)));
   const discounted = priced ? sub(beforeDiscount, total) : '0';
-  const pieces = cart.reduce((a, l) => a + l.qty, 0);
+  const pieces = piecesOf(cart);
   const pending = sales.filter((s) => s.status === 'pending').length;
   const problems = sales.filter((s) => s.status === 'failed' || s.status === 'rejected').length;
   const range = device ? rangeStatus(device) : null;
@@ -264,6 +270,9 @@ export function Cashier({
       return setMessage(tr('الحد الأقصى {max} سطر في الفاتورة الواحدة.', { max: MAX_LINES }));
     }
     setCart((c) => [...c, line]);
+    sayPrescription(item);
+  }
+  function sayPrescription(item: CatalogItem) {
     if (item.drug?.prescription) {
       setMessage(tr('{name} يصرف بوصفة طبية، تأكد منها.', { name: item.nameAr }));
     }
@@ -290,6 +299,16 @@ export function Cashier({
     setMessage('');
     setOpen({ kind: 'lot', item });
   }
+  function addWeighed(item: CatalogItem, qty: number) {
+    if (order) return setMessage(LOCKED);
+    if (isTracked(item)) return setMessage(tr('لا يُباع صنف له تشغيلة أو رقم تسلسلي بالميزان.'));
+    if (cart.length >= MAX_LINES) {
+      return setMessage(tr('الحد الأقصى {max} سطر في الفاتورة الواحدة.', { max: MAX_LINES }));
+    }
+    setMessage('');
+    setCart((c) => [...c, { item, qty, weighed: crypto.randomUUID() }]);
+    sayPrescription(item);
+  }
   function addSerial(item: CatalogItem, code: string) {
     const lot = lotsLeft(item, sales, catalogSince, cart).find((l) => l.code === code);
     if (!lot) return setMessage(tr('الرقم التسلسلي {code} في السلة أو تم بيعه.', { code }));
@@ -302,6 +321,14 @@ export function Cashier({
     const serial = byCode ? null : findBySerial(catalog, query);
     if (serial) {
       addSerial(serial.item, serial.lotCode);
+      return setQuery('');
+    }
+    const label = byCode || !scalePrefix ? null : parseScale(query, scalePrefix);
+    if (label) {
+      const named = findByPlu(catalog, label.plu);
+      if (!named) {
+        setMessage(tr('لا يوجد صنف برقم الميزان {plu}.', { plu: label.plu }));
+      } else addWeighed(named, label.qty);
       return setQuery('');
     }
     const item = byCode ?? (list.length === 1 ? list[0]! : null);
@@ -796,12 +823,13 @@ export function Cashier({
                       ) : null}
                       <div className="pos-muted t-num">
                         {money(shelfPrice(item, config.currency))} × {qty}
+                        {line.weighed ? ` ${item.baseUnit}` : ''}
                       </div>
                     </div>
                     <b className="t-num">
                       {money(lineTotal(toCartLines([line])[0]!, config.currency))}
                     </b>
-                    {order || item.tracking === 'serial' ? (
+                    {order || item.tracking === 'serial' || line.weighed ? (
                       <span />
                     ) : (
                       <div className="pos-qty">
@@ -1128,13 +1156,13 @@ export function Cashier({
                 {tr(
                   '{n} قطعة، الساعة {time}',
                   {
-                    n: h.cart.reduce((a, l) => a + l.qty, 0),
+                    n: piecesOf(h.cart),
                     time: new Date(h.at).toLocaleTimeString('en-GB', {
                       hour: '2-digit',
                       minute: '2-digit',
                     }),
                   },
-                  h.cart.reduce((a, l) => a + l.qty, 0) === 1 ? 'one' : undefined,
+                  piecesOf(h.cart) === 1 ? 'one' : undefined,
                 )}
               </button>
             ))

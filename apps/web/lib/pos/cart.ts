@@ -6,6 +6,8 @@ export interface CatalogItem {
   id: string;
   sku: string;
   barcode: string | null;
+  /** Further barcodes of the same item. */
+  barcodes?: string[];
   nameAr: string;
   nameEn: string | null;
   baseUnit: string;
@@ -43,12 +45,17 @@ export interface CartItem {
   qty: number;
   /** The batch or serial number, on a tracked item. */
   lotCode?: string;
+  /** Set on a line read from a scale label: its own key, and its weight is not edited. */
+  weighed?: string;
 }
 
 export const isTracked = (item: CatalogItem) => (item.tracking ?? 'none') !== 'none';
 
-/** One line per item, and per batch or serial of it. */
-export const lineKey = (l: CartItem) => `${l.item.id} ${l.lotCode ?? ''}`;
+/** One line per item, per batch or serial of it, and per weighing. */
+export const lineKey = (l: CartItem) => `${l.item.id} ${l.lotCode ?? ''} ${l.weighed ?? ''}`;
+
+/** What the customer is handed: a weighed pack is one, whatever it weighs. */
+export const piecesOf = (cart: CartItem[]) => cart.reduce((a, l) => a + (l.weighed ? 1 : l.qty), 0);
 
 export const toCartLines = (cart: CartItem[]): CartLine[] =>
   cart.map(({ item, qty, lotCode }) => ({
@@ -69,10 +76,28 @@ export function findByCode(items: CatalogItem[], code: string): CatalogItem | nu
   if (!c) return null;
   return (
     items.find((i) => i.barcode?.toLowerCase() === c) ??
+    items.find((i) => i.barcodes?.some((b) => b.toLowerCase() === c)) ??
     items.find((i) => i.sku.toLowerCase() === c) ??
     null
   );
 }
+
+/**
+ * A label printed by a scale: EAN-13 made of the company's two-digit prefix, five digits of item
+ * code, five of weight in grams and the check digit. The quantity is in kilograms.
+ */
+export function parseScale(code: string, prefix: string): { plu: string; qty: number } | null {
+  const c = code.trim();
+  if (!/^\d{13}$/.test(c) || !c.startsWith(prefix)) return null;
+  const sum = [...c.slice(0, 12)].reduce((a, d, i) => a + Number(d) * (i % 2 ? 3 : 1), 0);
+  if ((10 - (sum % 10)) % 10 !== Number(c[12])) return null;
+  const grams = Number(c.slice(7, 12));
+  return grams > 0 ? { plu: c.slice(2, 7), qty: grams / 1000 } : null;
+}
+
+/** The item a scale label names: its code as printed, or without the leading zeros. */
+export const findByPlu = (items: CatalogItem[], plu: string) =>
+  findByCode(items, plu) ?? findByCode(items, plu.replace(/^0+/, ''));
 
 /** A serial number scanned on its own names both the item and the unit. */
 export function findBySerial(
@@ -96,7 +121,14 @@ export function filterCatalog(items: CatalogItem[], query: string): CatalogItem[
   if (!q) return items;
   return items.filter((i) =>
     normalize(
-      [i.nameAr, i.nameEn ?? '', i.sku, i.barcode ?? '', i.drug?.ingredient ?? ''].join(' '),
+      [
+        i.nameAr,
+        i.nameEn ?? '',
+        i.sku,
+        i.barcode ?? '',
+        ...(i.barcodes ?? []),
+        i.drug?.ingredient ?? '',
+      ].join(' '),
     ).includes(q),
   );
 }

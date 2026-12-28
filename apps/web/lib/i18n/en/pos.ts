@@ -290,4 +290,12 @@ export const pos: Dictionary = {
     'This device is not registered yet. The manager signs in on it, opens the till and registers it once, then you sign in.',
   'الإجمالي قبل الخصم': 'Total before discount',
   'منها ضريبة القيمة المضافة': 'Includes VAT of',
+  'لا يُباع صنف له تشغيلة أو رقم تسلسلي بالميزان.':
+    'An item with batches or serial numbers cannot be sold by scale label.',
+  'لا يوجد صنف برقم الميزان {plu}.': 'No item has the scale code {plu}.',
+  'حُفظ إعداد الميزان.': 'Scale setting saved.',
+  'أول رقمين في باركود الميزان': 'First two digits of scale barcodes',
+  'من 20 إلى 29. اضبط الميزان على: الرقمين، ثم 5 أرقام للصنف، ثم 5 أرقام للوزن بالجرام. سعر الصنف هو سعر الكيلو. فارغ: بلا ميزان.':
+    'From 20 to 29. Set the scale to print: these two digits, 5 digits of item code, then 5 digits of weight in grams. The item price is the price per kilogram. Empty: no scale.',
+  'حفظ إعداد الميزان': 'Save scale setting',
 };

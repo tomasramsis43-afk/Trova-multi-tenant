@@ -14,7 +14,7 @@ import { CrmService } from '../crm/crm.service.js';
 import { companyCountry, lockPayroll } from '../hr/employee.service.js';
 import { EmployeeBody } from '../hr/employees.controller.js';
 import { PayBody, SalaryBody } from '../hr/payroll.controller.js';
-import { ItemBody } from '../inventory/inventory.controller.js';
+import { ItemBody, lockBarcodes } from '../inventory/inventory.controller.js';
 import { bothPrices, priceBeforeTax } from '../inventory/item-price.js';
 import {
   StockAdjustmentService,
@@ -571,10 +571,12 @@ export class ImportService {
     opts: MasterOptions,
   ): Promise<ImportResult> {
     await this.lock(tx, ctx);
+    await lockBarcodes(tx, ctx.tenantId);
     const report = new Report();
     const existing = await tx.item.findMany({ select: { sku: true, barcode: true } });
     const taken = new Set(existing.map((i) => i.sku));
-    const barcodes = new Set(existing.map((i) => i.barcode));
+    const further = await tx.itemBarcode.findMany({ select: { code: true } });
+    const barcodes = new Set([...existing.map((i) => i.barcode), ...further.map((b) => b.code)]);
     const taxCodes = await tx.taxCode.findMany({
       where: { isActive: true },
       select: { id: true, code: true, rate: true, category: true },

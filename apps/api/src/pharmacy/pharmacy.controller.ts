@@ -91,7 +91,8 @@ function drugRows(
        AND (CASE WHEN ${filter.missing ?? false} THEN d.item_id IS NULL AND i.is_stocked
                  ELSE d.item_id IS NOT NULL END)
        AND (${like}::text IS NULL OR i.name_ar ILIKE ${like} OR i.name_en ILIKE ${like}
-            OR i.sku ILIKE ${like} OR i.barcode ILIKE ${like} OR d.ingredient ILIKE ${like})
+            OR i.sku ILIKE ${like} OR i.barcode ILIKE ${like} OR d.ingredient ILIKE ${like}
+            OR EXISTS (SELECT 1 FROM item_barcodes b WHERE b.item_id = i.id AND b.code ILIKE ${like}))
        AND (${filter.ingredientKey ?? null}::text IS NULL
             OR d.ingredient_key = ${filter.ingredientKey ?? null})
        AND (${filter.exclude ?? null}::uuid IS NULL OR i.id <> ${filter.exclude ?? null}::uuid)

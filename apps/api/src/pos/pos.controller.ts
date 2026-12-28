@@ -325,6 +325,10 @@ export class PosController {
         ),
       );
       const drugs = new Map((await tx.drugInfo.findMany()).map((d) => [d.itemId, d]));
+      const further = new Map<string, string[]>();
+      for (const b of await tx.itemBarcode.findMany({ orderBy: { code: 'asc' } })) {
+        further.set(b.itemId, [...(further.get(b.itemId) ?? []), b.code]);
+      }
       // Added fields only: a till that does not know them ignores them (POS_OFFLINE.md).
       return items.map(({ salePrice, salePriceGross, saleTaxCode, categoryId, ...item }) => {
         const price = effectivePrice(listed.get(item.id), { salePrice, salePriceGross })!;
@@ -338,6 +342,7 @@ export class PosController {
           taxRate: saleTaxCode!.rate.toFixed(),
           offers: offers.get(item.id) ?? [],
           ...(drugs.has(item.id) ? { drug: drugOf(drugs.get(item.id)!) } : {}),
+          ...(further.has(item.id) ? { barcodes: further.get(item.id) } : {}),
         };
       });
     });
@@ -370,6 +375,10 @@ export class PosController {
         select: { id: true, name: true },
         orderBy: { createdAt: 'asc' },
       });
+      const settings = await tx.posSettings.findUnique({
+        where: { tenantId: req.auth!.tenantId! },
+        select: { scalePrefix: true },
+      });
       return {
         // For the receipts: a cashier may not read the company settings.
         vatNumber: tenant.vatNumber,
@@ -392,6 +401,8 @@ export class PosController {
         paymentMethods,
         // And for restaurant orders: a sale names one only once this was true.
         restaurantOrders: req.access!.modules.has('restaurant'),
+        // Labels starting with this carry an item and its weight (lib/pos/cart.ts on the till).
+        ...(settings?.scalePrefix ? { scalePrefix: settings.scalePrefix } : {}),
       };
     });
   }

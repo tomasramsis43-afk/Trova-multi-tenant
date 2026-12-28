@@ -82,6 +82,16 @@ describe('cashier', () => {
     expect(screen.getByTestId('total').textContent).toContain('23.00');
   });
 
+  it('reads a scale label: the item, its weight, and a quantity that is not edited', async () => {
+    // 21 + item 00042 + 350 grams + check digit, at 10 the kilogram.
+    await setup([{ ...ITEM, sku: '42', baseUnit: 'كجم' }], offline, { scalePrefix: '21' });
+    scan('2100042003507');
+    scan('2100042003507');
+    expect(screen.getByTestId('total').textContent).toContain('8.06');
+    expect(screen.queryByRole('textbox', { name: /كمية/ })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'حذف' })).toHaveLength(2);
+  });
+
   it('stays up and blocks payment when the cart is worth nothing', async () => {
     await setup([{ ...ITEM, unitPrice: '0' }]);
     scan('6281001');
@@ -183,6 +193,23 @@ describe('cashier', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'زيادة مرتجع شاي' }));
     // The second of three units of 10.00 + 1.50: 3.34 + 0.50, as the server's credit note has it.
     expect(screen.getByTestId('refund').textContent).toContain('3.84');
+  });
+
+  it('takes a weighed line back whole, with a quantity the server accepts', async () => {
+    const call = (async () => ({
+      txnId: '55555555-5555-4555-8555-555555555555',
+      number: 'POS02-7',
+      soldAt: '2027-01-10T09:00:00.000Z',
+      lines: [{ lineNo: 1, name: 'جبنة', qty: '1.35', net: '13.5', tax: '2.03', returned: '0' }],
+    })) as Call;
+    await setup([ITEM], call);
+    lookUp('POS02-7');
+    const qty = (await screen.findByLabelText('كمية مرتجع جبنة')) as HTMLInputElement;
+    const more = screen.getByRole('button', { name: 'زيادة مرتجع جبنة' });
+    fireEvent.click(more);
+    expect(qty.value).toBe('1.35');
+    fireEvent.click(screen.getByRole('button', { name: 'إنقاص مرتجع جبنة' }));
+    expect(qty.value).toBe('0');
   });
 
   it('prints the receipt on its own page, by itself when asked to, and again from the list', async () => {

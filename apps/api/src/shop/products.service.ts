@@ -137,7 +137,15 @@ export class ProductsService {
         shopProducts: { none: {} },
         ...(settings?.deliveryItemId ? { id: { not: settings.deliveryItemId } } : {}),
         ...(match
-          ? { OR: [{ sku: match }, { nameAr: match }, { nameEn: match }, { barcode: q }] }
+          ? {
+              OR: [
+                { sku: match },
+                { nameAr: match },
+                { nameEn: match },
+                { barcode: q },
+                { extraBarcodes: { some: { code: q } } },
+              ],
+            }
           : {}),
       },
       select: {

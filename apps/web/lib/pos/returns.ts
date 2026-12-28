@@ -123,9 +123,9 @@ export async function findReturnable(
   throw unreachable ? new ApiError(0, 'RETURN_NEEDS_NETWORK') : failure;
 }
 
-/** Whole units still returnable: the till sells whole units only. */
+/** What is still returnable. A weighed line is a fraction. */
 export function unitsLeft(line: ReturnableSale['lines'][number]): number {
-  return Math.max(0, Math.floor(Number(sub(line.qty, line.returned))));
+  return Math.max(0, Number(sub(line.qty, line.returned)));
 }
 
 export interface PricedReturn {

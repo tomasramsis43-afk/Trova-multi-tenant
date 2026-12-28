@@ -251,7 +251,8 @@ export default function CountPage() {
   const shown = c.lines.filter((l) => {
     if (!q) return true;
     const i = byId.get(l.itemId);
-    return `${name(l.itemId)} ${i?.barcode ?? ''} ${l.lotCode ?? ''}`.toLowerCase().includes(q);
+    const codes = [i?.barcode ?? '', ...(i?.barcodes ?? [])].join(' ');
+    return `${name(l.itemId)} ${codes} ${l.lotCode ?? ''}`.toLowerCase().includes(q);
   });
   const st = COUNT_STATUS[c.status];
 

@@ -174,7 +174,11 @@ export function PaymentsPanel() {
     async () => {
       const [methods, settings, accounts] = await Promise.all([
         api<PosMethodView[]>('/v1/pos/payment-methods'),
-        api<{ cashDifferenceAccountId: string | null; returnLimit?: string }>('/v1/pos/settings'),
+        api<{
+          cashDifferenceAccountId: string | null;
+          returnLimit?: string;
+          scalePrefix?: string;
+        }>('/v1/pos/settings'),
         loadAccounts(),
       ]);
       return { methods, settings, accounts };
@@ -225,6 +229,13 @@ export function PaymentsPanel() {
   const saveLimit = () =>
     run(tr('حُفظ حد المرتجعات.'), () =>
       api('/v1/pos/settings', { method: 'PUT', body: { returnLimit: typedLimit || null } }),
+    );
+
+  const [prefix, setPrefix] = useState<string | null>(null);
+  const typedPrefix = prefix ?? data?.settings.scalePrefix ?? '';
+  const savePrefix = () =>
+    run(tr('حُفظ إعداد الميزان.'), () =>
+      api('/v1/pos/settings', { method: 'PUT', body: { scalePrefix: typedPrefix || null } }),
     );
 
   const accountName = (accounts: Account[], id: string) => {
@@ -389,6 +400,28 @@ export function PaymentsPanel() {
             onClick={() => void saveLimit()}
           >
             {tr('حفظ الحد')}
+          </button>
+        </div>
+      ) : null}
+      {data ? (
+        <div className="t-panel-b t-row">
+          <Field
+            label={tr('أول رقمين في باركود الميزان')}
+            hint={tr(
+              'من 20 إلى 29. اضبط الميزان على: الرقمين، ثم 5 أرقام للصنف، ثم 5 أرقام للوزن بالجرام. سعر الصنف هو سعر الكيلو. فارغ: بلا ميزان.',
+            )}
+            inputMode="numeric"
+            maxLength={2}
+            value={typedPrefix}
+            onChange={(e) => setPrefix(latin(e.target.value))}
+          />
+          <button
+            type="button"
+            className="t-btn t-btn-secondary"
+            disabled={busy || prefix === null || !/^(2\d)?$/.test(typedPrefix)}
+            onClick={() => void savePrefix()}
+          >
+            {tr('حفظ إعداد الميزان')}
           </button>
         </div>
       ) : null}

@@ -1502,3 +1502,39 @@ describe('prices with the tax inside', () => {
     });
   });
 });
+
+describe('pos: further barcodes and the scale', () => {
+  it('tells the till the scale prefix and the barcodes, and takes a weighed quantity', async () => {
+    const t = await till();
+    const state = () => get(t.s, `/v1/pos/devices/${t.device}/state`).expect(200);
+    expect((await state()).body.scalePrefix).toBeUndefined();
+    await send(t.s, 'put', '/v1/pos/settings', { scalePrefix: '30' }).expect(400);
+    await send(t.s, 'put', '/v1/pos/settings', { scalePrefix: '21' }).expect(200);
+    expect((await state()).body.scalePrefix).toBe('21');
+    expect((await get(t.s, '/v1/pos/settings').expect(200)).body.scalePrefix).toBe('21');
+
+    await send(t.s, 'patch', `/v1/inventory/items/${t.itemA}`, {
+      salePrice: '20',
+      saleTaxCodeId: t.tax,
+    }).expect(200);
+    const catalog = async () =>
+      (await get(t.s, `/v1/pos/catalog?deviceId=${t.device}`).expect(200)).body as {
+        id: string;
+        barcodes?: string[];
+      }[];
+    const first = (await catalog())[0]!;
+    expect(first.barcodes).toBeUndefined();
+    await send(t.s, 'put', `/v1/inventory/items/${first.id}/barcodes`, {
+      barcodes: ['6001'],
+    }).expect(200);
+    expect((await catalog())[0]!.barcodes).toEqual(['6001']);
+
+    await send(t.s, 'put', '/v1/pos/settings', { scalePrefix: null }).expect(200);
+    expect((await state()).body.scalePrefix).toBeUndefined();
+
+    // A pack of 0.35 at 20 the kilogram, sold and then handed back.
+    const sale = t.sale('0.35', '8.05');
+    const res = await t.sync([sale, t.giveBack(sale, '0.35', '8.05')]);
+    expect(res.body.results).toMatchObject([{ status: 'posted' }, { status: 'posted' }]);
+  });
+});

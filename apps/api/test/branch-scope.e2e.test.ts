@@ -1952,6 +1952,7 @@ describe('everything that did not opt in', () => {
         'scoped PaymentsController.undoRefund',
         'scoped PosController.approve',
         'scoped PosController.closeRevoked',
+        'shared InventoryController.barcodes',
         'shared InventoryController.categories',
         'shared SalesMasterController.salespeople',
         'scoped ReceiptsController.allocate',
