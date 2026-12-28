@@ -419,6 +419,8 @@ export class ClinicBillingService {
         throw new ConflictException({ code: 'SHARE_CHANGED' });
       }
       const rest = sub(fee, cash);
+      // Taken before the invoice: two desks billing one insurer queue instead of deadlocking.
+      await tx.$executeRaw`SELECT 1 FROM customers WHERE id = ${p.insurer.customerId}::uuid FOR UPDATE`;
       if (compare(rest, '0') > 0) {
         const doc = await this.invoice(
           tx,

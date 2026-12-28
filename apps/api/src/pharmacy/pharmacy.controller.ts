@@ -82,8 +82,19 @@ const SellBody = z.strictObject({
   memberNo: text(60).optional(),
   approvalNo: text(60).optional(),
   accountId: z.string().uuid().optional(),
+  total: amount,
   patientShare: amount,
+  picked: z
+    .array(
+      z.strictObject({
+        itemId: z.string().uuid(),
+        qty: z.string().regex(/^\d{1,12}(\.\d{1,4})?$/),
+        lotCode: z.string().max(100).optional(),
+      }),
+    )
+    .max(500),
 });
+const SearchQuery = z.strictObject({ warehouseId: z.string().uuid(), q: text(100) });
 const ClaimsQuery = z.strictObject({
   from: DateOnly,
   to: DateOnly,
@@ -194,6 +205,17 @@ export class PharmacyController {
   options(@Req() req: AuthzRequest) {
     const scope = branchScope(req);
     return inTenant(this.prisma, req, (tx) => this.dispense.options(tx, scope));
+  }
+
+  @Get('insurance/items')
+  @RequirePermission('pharmacy.insurance.sell')
+  @BranchScoped()
+  search(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(SearchQuery)) q: z.infer<typeof SearchQuery>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.dispense.search(tx, scope, q.warehouseId, q.q));
   }
 
   @Post('insurance/quote')

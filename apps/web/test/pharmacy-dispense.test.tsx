@@ -18,11 +18,16 @@ describe('pharmacy: dispensing screen', () => {
     api.mockImplementation(async (path: string) => {
       if (path.endsWith('/options')) {
         return {
-          warehouses: [{ id: 'w1', nameAr: 'الرئيسي' }],
-          accounts: [{ id: 'a1', code: '1101', nameAr: 'الصندوق' }],
+          warehouses: [
+            {
+              id: 'w1',
+              nameAr: 'الرئيسي',
+              accounts: [{ id: 'a1', code: '1101', nameAr: 'الصندوق' }],
+            },
+          ],
         };
       }
-      if (path.includes('/drugs?')) {
+      if (path.includes('/insurance/items?')) {
         return [{ itemId: 'm1', name: 'بانادول', qty: '6.0000', ingredient: 'Paracetamol' }];
       }
       if (path.endsWith('/quote')) {
@@ -58,6 +63,8 @@ describe('pharmacy: dispensing screen', () => {
       accountId: 'a1',
       patientName: 'مريض',
       patientShare: '46',
+      total: '230',
+      picked: [{ itemId: 'm1', qty: '2', lotCode: 'G1' }],
       lines: [{ itemId: 'm1', qty: '2' }],
     });
   });

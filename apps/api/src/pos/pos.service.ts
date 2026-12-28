@@ -159,6 +159,49 @@ export function parsePublicKey(spki: string): KeyObject {
  * already changed hands, so what cannot post is kept as failed for review, never dropped. Only a
  * broken signature or chain is refused, and what was refused is kept too.
  */
+/**
+ * Batches and serials that may be sold, by item: what the warehouse holds, less what was sold
+ * at a till and has not reached the stock yet. First expiring first.
+ */
+export async function sellableLots(
+  tx: TenantTx,
+  warehouseId: string,
+): Promise<Map<string, SellableLot[]>> {
+  const rows = await tx.$queryRaw<(SellableLot & { itemId: string })[]>`
+    SELECT m.item_id AS "itemId", m.lot_code AS "code", sum(m.qty)::text AS qty,
+           max(m.expiry_date)::text AS "expiryDate"
+      FROM stock_moves m
+     WHERE m.lot_code IS NOT NULL AND m.warehouse_id = ${warehouseId}::uuid
+     GROUP BY m.item_id, m.lot_code
+    HAVING sum(m.qty) > 0
+     ORDER BY max(m.expiry_date) NULLS LAST, m.lot_code`;
+  const devices = await tx.posDevice.findMany({ where: { warehouseId }, select: { id: true } });
+  const waiting = await tx.posSale.findMany({
+    where: {
+      deviceId: { in: devices.map((d) => d.id) },
+      kind: 'sale',
+      status: { not: 'posted' },
+    },
+    select: { payload: true },
+  });
+  const gone = new Map<string, string>();
+  const key = (itemId: string, code: string) => `${itemId} ${code}`;
+  for (const w of waiting) {
+    for (const l of SalePayload.parse(JSON.parse(w.payload)).lines) {
+      if (!l.lotCode) continue;
+      const k = key(l.itemId, l.lotCode);
+      gone.set(k, add(gone.get(k) ?? '0', l.qty));
+    }
+  }
+  const lots = new Map<string, SellableLot[]>();
+  for (const { itemId, ...lot } of rows) {
+    const qty = sub(lot.qty, gone.get(key(itemId, lot.code)) ?? '0');
+    if (compare(qty, '0') <= 0) continue;
+    lots.set(itemId, [...(lots.get(itemId) ?? []), { ...lot, qty }]);
+  }
+  return lots;
+}
+
 @Injectable()
 export class PosService {
   constructor(
@@ -1003,44 +1046,8 @@ export class PosService {
     return { status: 'posted' };
   }
 
-  /**
-   * Batches and serials a till may sell, by item: what the warehouse holds, less what was sold
-   * at a till and has not reached the stock yet. First expiring first.
-   */
-  async sellableLots(tx: TenantTx, warehouseId: string): Promise<Map<string, SellableLot[]>> {
-    const rows = await tx.$queryRaw<(SellableLot & { itemId: string })[]>`
-      SELECT m.item_id AS "itemId", m.lot_code AS "code", sum(m.qty)::text AS qty,
-             max(m.expiry_date)::text AS "expiryDate"
-        FROM stock_moves m
-       WHERE m.lot_code IS NOT NULL AND m.warehouse_id = ${warehouseId}::uuid
-       GROUP BY m.item_id, m.lot_code
-      HAVING sum(m.qty) > 0
-       ORDER BY max(m.expiry_date) NULLS LAST, m.lot_code`;
-    const devices = await tx.posDevice.findMany({ where: { warehouseId }, select: { id: true } });
-    const waiting = await tx.posSale.findMany({
-      where: {
-        deviceId: { in: devices.map((d) => d.id) },
-        kind: 'sale',
-        status: { not: 'posted' },
-      },
-      select: { payload: true },
-    });
-    const gone = new Map<string, string>();
-    const key = (itemId: string, code: string) => `${itemId} ${code}`;
-    for (const w of waiting) {
-      for (const l of SalePayload.parse(JSON.parse(w.payload)).lines) {
-        if (!l.lotCode) continue;
-        const k = key(l.itemId, l.lotCode);
-        gone.set(k, add(gone.get(k) ?? '0', l.qty));
-      }
-    }
-    const lots = new Map<string, SellableLot[]>();
-    for (const { itemId, ...lot } of rows) {
-      const qty = sub(lot.qty, gone.get(key(itemId, lot.code)) ?? '0');
-      if (compare(qty, '0') <= 0) continue;
-      lots.set(itemId, [...(lots.get(itemId) ?? []), { ...lot, qty }]);
-    }
-    return lots;
+  sellableLots(tx: TenantTx, warehouseId: string): Promise<Map<string, SellableLot[]>> {
+    return sellableLots(tx, warehouseId);
   }
 
   audit(tx: TenantTx, ctx: Ctx, action: string, entityId: string, after: object) {

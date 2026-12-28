@@ -12,9 +12,14 @@ import { Alert, Field, SelectField } from '../ui';
 import { describeDrug, PHARM, shortQty, type DispenseQuote, type Drug, type Insurer } from './data';
 
 interface Options {
-  warehouses: { id: string; nameAr: string }[];
-  accounts: { id: string; code: string; nameAr: string }[];
+  warehouses: {
+    id: string;
+    nameAr: string;
+    accounts: { id: string; code: string; nameAr: string }[];
+  }[];
 }
+
+type Found = Pick<Drug, 'itemId' | 'name' | 'ingredient' | 'strength' | 'form' | 'qty'>;
 
 interface Line {
   itemId: string;
@@ -33,7 +38,7 @@ export function Dispense({ insurers, onSold }: { insurers: Insurer[]; onSold: ()
   const [approvalNo, setApprovalNo] = useState('');
   const [percent, setPercent] = useState('');
   const [search, setSearch] = useState('');
-  const [found, setFound] = useState<Drug[] | null>(null);
+  const [found, setFound] = useState<Found[] | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
   /** The split shown, with the id its sale is sent under: sending it again sells once. */
   const [quote, setQuote] = useState<(DispenseQuote & { requestId: string }) | null>(null);
@@ -43,7 +48,8 @@ export function Dispense({ insurers, onSold }: { insurers: Insurer[]; onSold: ()
 
   const insurer = insurerId || insurers[0]!.id;
   const warehouse = warehouseId || options.data?.warehouses[0]?.id || '';
-  const account = accountId || options.data?.accounts[0]?.id || '';
+  const accounts = options.data?.warehouses.find((w) => w.id === warehouse)?.accounts ?? [];
+  const account = accounts.some((a) => a.id === accountId) ? accountId : (accounts[0]?.id ?? '');
   const share = latin(percent);
   const shareOk = share === '' || (/^\d{1,3}$/.test(share) && Number(share) <= 100);
   const qtyOk = (v: string) => /^\d{1,9}(\.\d{1,4})?$/.test(latin(v)) && Number(latin(v)) > 0;
@@ -75,7 +81,9 @@ export function Dispense({ insurers, onSold }: { insurers: Insurer[]; onSold: ()
   const find = () =>
     run(async () => {
       const q = search.trim();
-      if (q) setFound(await api<Drug[]>(`${PHARM}/drugs?${new URLSearchParams({ q })}`));
+      if (!q) return;
+      const query = new URLSearchParams({ warehouseId: warehouse, q });
+      setFound(await api<Found[]>(`${PHARM}/insurance/items?${query}`));
     });
   const price = () =>
     run(async () => {
@@ -96,7 +104,13 @@ export function Dispense({ insurers, onSold }: { insurers: Insurer[]; onSold: ()
           ...(memberNo.trim() ? { memberNo: memberNo.trim() } : {}),
           ...(approvalNo.trim() ? { approvalNo: approvalNo.trim() } : {}),
           ...(compare(quote!.patientShare, '0') > 0 ? { accountId: account } : {}),
+          total: quote!.total,
           patientShare: quote!.patientShare,
+          picked: quote!.lines.map(({ itemId, qty, lotCode }) => ({
+            itemId,
+            qty,
+            ...(lotCode ? { lotCode } : {}),
+          })),
         },
       });
       setLines([]);
@@ -270,7 +284,7 @@ export function Dispense({ insurers, onSold }: { insurers: Insurer[]; onSold: ()
                 value={account}
                 onChange={(e) => setAccountId(e.target.value)}
               >
-                {options.data.accounts.map((a) => (
+                {accounts.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.code} {a.nameAr}
                   </option>

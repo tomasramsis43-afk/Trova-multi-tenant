@@ -11,9 +11,15 @@ import { writeAudit } from '../common/audit.js';
 import { liveInvoices } from '../projects/billed.js';
 import type { Ctx } from '../restaurant/common.js';
 import { lineAmounts } from '../sales/line-math.js';
+import { sellableLots, type SellableLot } from '../pos/pos.service.js';
 import { effectivePrice, listPrices } from '../sales/list-prices.js';
 import { ReceiptService, receivingAccounts } from '../sales/receipt.service.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
+
+const deskScope = (branchId: string): BranchScope => ({
+  kind: 'branches',
+  ids: new Set([branchId]),
+});
 
 export interface DispenseInput {
   insurerId: string;
@@ -30,9 +36,14 @@ export interface SellInput extends DispenseInput {
   memberNo?: string;
   approvalNo?: string;
   accountId?: string;
-  /** What the pharmacist was shown: refused if the price or the policy changed since. */
+  /** The bill and batches the pharmacist was shown: refused if any of it changed since. */
+  total: string;
   patientShare: string;
+  picked: { itemId: string; qty: string; lotCode?: string }[];
 }
+
+const picks = (lines: SellInput['picked']) =>
+  lines.map((l) => `${l.itemId}|${l.lotCode ?? ''}|${add('0', l.qty)}`).join(';');
 
 /** Medicines dispensed to an insured patient (HANDOFF.md). */
 @Injectable()
@@ -42,18 +53,66 @@ export class DispenseService {
     private readonly receipts: ReceiptService,
   ) {}
 
+  /** The warehouses in reach, each with the cash and bank accounts of its own branch. */
   async options(tx: TenantTx, scope: BranchScope) {
     const own = await warehouseIds(tx, scope);
     const warehouses = await tx.warehouse.findMany({
       where: { isActive: true, ...(own ? { id: { in: own } } : {}) },
-      select: { id: true, nameAr: true },
+      select: { id: true, nameAr: true, branchId: true },
       orderBy: { createdAt: 'asc' },
     });
     const { baseCurrency } = await tx.tenant.findFirstOrThrow({ select: { baseCurrency: true } });
-    const accounts = (await receivingAccounts(tx, scope))
-      .filter((a) => a.isActive && (!a.currency || a.currency === baseCurrency))
-      .map((a) => ({ id: a.id, code: a.code, nameAr: a.nameAr }));
-    return { warehouses, accounts, currency: baseCurrency };
+    const out = [];
+    for (const w of warehouses) {
+      const accounts = (await receivingAccounts(tx, deskScope(w.branchId)))
+        .filter((a) => a.isActive && (!a.currency || a.currency === baseCurrency))
+        .map((a) => ({ id: a.id, code: a.code, nameAr: a.nameAr }));
+      out.push({ id: w.id, nameAr: w.nameAr, accounts });
+    }
+    return { warehouses: out, currency: baseCurrency };
+  }
+
+  /** Medicines and other items that can be dispensed, with what the warehouse holds. */
+  async search(tx: TenantTx, scope: BranchScope, warehouseId: string, q: string) {
+    await requireWarehouse(tx, scope, warehouseId);
+    const contains = { contains: q, mode: 'insensitive' as const };
+    const drugs = await tx.drugInfo.findMany({
+      where: { ingredient: contains },
+      select: { itemId: true },
+      take: 50,
+    });
+    const items = await tx.item.findMany({
+      where: {
+        isActive: true,
+        tracking: { not: 'serial' },
+        salePrice: { not: null },
+        saleTaxCode: { is: { isActive: true } },
+        OR: [
+          { nameAr: contains },
+          { nameEn: contains },
+          { sku: contains },
+          { barcode: contains },
+          { extraBarcodes: { some: { code: contains } } },
+          { id: { in: drugs.map((d) => d.itemId) } },
+        ],
+      },
+      select: {
+        id: true,
+        nameAr: true,
+        drugInfo: { select: { ingredient: true, strength: true, form: true } },
+        balances: { where: { warehouseId }, select: { qty: true } },
+      },
+      orderBy: { nameAr: 'asc' },
+      take: 20,
+    });
+    return items.map((i) => ({
+      itemId: i.id,
+      name: i.nameAr,
+      ingredient: i.drugInfo?.ingredient ?? null,
+      strength: i.drugInfo?.strength ?? null,
+      form: i.drugInfo?.form ?? null,
+      qty: add('0', ...i.balances.map((b) => b.qty.toFixed())),
+    }));
   }
 
   /** The lines as they will be invoiced, batches picked nearest expiry first, and the split. */
@@ -89,6 +148,8 @@ export class DispenseService {
       ).map((i) => [i.id, i]),
     );
     const listed = await listPrices(tx, insurer.customerId, ids);
+    // Less what a till sold and has not posted yet.
+    const lots = await sellableLots(tx, input.warehouseId);
     const lines = [];
     let total = '0';
     for (const { itemId, qty } of input.lines) {
@@ -98,7 +159,7 @@ export class DispenseService {
       if (item.tracking === 'serial') throw new ConflictException({ code: 'ITEM_SERIAL' });
       const parts =
         item.tracking === 'batch'
-          ? await this.pickLots(tx, input.warehouseId, itemId, qty, today)
+          ? this.pickLots(lots.get(itemId) ?? [], qty, today)
           : [{ qty, lotCode: undefined as string | undefined }];
       const rate = item.saleTaxCode!.rate.toFixed();
       for (const part of parts) {
@@ -131,26 +192,12 @@ export class DispenseService {
   }
 
   /** Batches still in date, the one that expires first taken first. */
-  private async pickLots(
-    tx: TenantTx,
-    warehouseId: string,
-    itemId: string,
-    qty: string,
-    today: string,
-  ) {
-    const lots = await tx.$queryRaw<{ code: string; qty: string }[]>`
-      SELECT m.lot_code AS "code", sum(m.qty)::text AS qty
-        FROM stock_moves m
-       WHERE m.lot_code IS NOT NULL AND m.warehouse_id = ${warehouseId}::uuid
-         AND m.item_id = ${itemId}::uuid
-       GROUP BY m.lot_code
-      HAVING sum(m.qty) > 0
-         AND (max(m.expiry_date) IS NULL OR max(m.expiry_date) >= ${today}::date)
-       ORDER BY max(m.expiry_date) NULLS LAST, m.lot_code`;
+  private pickLots(lots: SellableLot[], qty: string, today: string) {
     const picked: { qty: string; lotCode: string | undefined }[] = [];
     let left = qty;
     for (const lot of lots) {
       if (compare(left, '0') <= 0) break;
+      if (lot.expiryDate !== null && lot.expiryDate < today) continue;
       const take = compare(lot.qty, left) < 0 ? lot.qty : left;
       picked.push({ qty: add('0', take), lotCode: lot.code });
       left = sub(left, take);
@@ -171,7 +218,7 @@ export class DispenseService {
         earlier.patientName !== input.patientName ||
         (scope.kind !== 'company' && !scope.ids.has(earlier.branchId))
       ) {
-        throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
+        throw new ConflictException({ code: 'CLAIM_REQUEST_REUSED' });
       }
       const { number } = await tx.salesInvoice.findUniqueOrThrow({
         where: { id: earlier.invoiceId },
@@ -179,8 +226,17 @@ export class DispenseService {
       });
       return { invoiceId: earlier.invoiceId, number, replayed: true };
     }
+    // Invoicing locks the insurer's customer row further on; taken first, two counters queue
+    // here instead of deadlocking, and pick their batches one after the other.
+    await tx.$executeRaw`SELECT 1 FROM customers
+      WHERE id = (SELECT customer_id FROM clinic_insurers WHERE id = ${input.insurerId}::uuid)
+        FOR UPDATE`;
     const quote = await this.quote(tx, ctx, scope, input);
-    if (compare(quote.patientShare, input.patientShare) !== 0) {
+    if (
+      compare(quote.patientShare, input.patientShare) !== 0 ||
+      compare(quote.total, input.total) !== 0 ||
+      picks(quote.lines) !== picks(input.picked)
+    ) {
       throw new ConflictException({ code: 'SHARE_CHANGED' });
     }
     if (compare(quote.patientShare, '0') > 0 && !input.accountId) {
@@ -204,8 +260,10 @@ export class DispenseService {
     if (compare(invoice.total.toFixed(), quote.total) !== 0) {
       throw new ConflictException({ code: 'TOTAL_MISMATCH' });
     }
+    let receiptId: string | null = null;
     if (compare(quote.patientShare, '0') > 0) {
-      await this.receipts.create(tx, ctx, scope, {
+      // Money goes into a cash or bank account of the warehouse's branch, never any asset.
+      ({ id: receiptId } = await this.receipts.create(tx, ctx, deskScope(invoice.branchId), {
         requestId: randomUUID(),
         customerId: quote.customerId,
         branchId: invoice.branchId,
@@ -214,7 +272,7 @@ export class DispenseService {
         amount: quote.patientShare,
         reference: invoice.number ?? undefined,
         allocations: [{ invoiceId: doc.id, amount: quote.patientShare }],
-      });
+      }));
     }
     await tx.pharmacyClaim.create({
       data: {
@@ -227,6 +285,7 @@ export class DispenseService {
         memberNo: input.memberNo ?? null,
         approvalNo: input.approvalNo ?? null,
         patientShare: quote.patientShare,
+        receiptId,
         createdBy: ctx.userId,
       },
       select: { id: true },
@@ -275,6 +334,17 @@ export class DispenseService {
         : []
       ).map((i) => [i.id, i.open]),
     );
+    const reversed = new Set(
+      (
+        await tx.salesReceipt.findMany({
+          where: {
+            id: { in: rows.flatMap((r) => r.receiptId ?? []) },
+            reversal: { isNot: null },
+          },
+          select: { id: true },
+        })
+      ).map((r) => r.id),
+    );
     // Patient names leave the screen with this list: who read it is kept.
     await writeAudit(tx, {
       tenantId: ctx.tenantId,
@@ -285,7 +355,12 @@ export class DispenseService {
       after: {},
     });
     return rows.map((r) => {
-      const owed = live.has(r.invoiceId) ? (open.get(r.invoiceId) ?? '0') : '0';
+      const open_ = live.has(r.invoiceId) ? (open.get(r.invoiceId) ?? '0') : '0';
+      const gone = r.receiptId !== null && reversed.has(r.receiptId);
+      // A patient's receipt taken back is the patient's debt, not the insurer's.
+      const patientDue = gone && live.has(r.invoiceId) ? r.patientShare.toFixed() : '0';
+      const rest = sub(open_, patientDue);
+      const owed = compare(rest, '0') > 0 ? rest : '0';
       return {
         id: r.id,
         date: r.invoice.date.toISOString().slice(0, 10),
@@ -298,9 +373,12 @@ export class DispenseService {
         amount: r.invoice.total.toFixed(),
         patientShare: r.patientShare.toFixed(),
         owed,
+        patientDue,
+        /** Cancelled with the patient's money still in: its receipt is to be reversed. */
+        refundDue: !live.has(r.invoiceId) && r.receiptId !== null && !gone,
         status: !live.has(r.invoiceId)
           ? ('cancelled' as const)
-          : compare(owed, '0') > 0
+          : compare(open_, '0') > 0
             ? ('open' as const)
             : ('paid' as const),
       };

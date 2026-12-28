@@ -66,7 +66,12 @@ const sale = (c: Co, insurerId: string, itemId: string, over: object = {}) => ({
   patientName: 'مريض',
   memberNo: 'M-7',
   accountId: c.acc['1101'],
+  total: '230',
   patientShare: '30',
+  picked: [
+    { itemId, qty: '1', lotCode: 'SOON' },
+    { itemId, qty: '1', lotCode: 'LATE' },
+  ],
   ...over,
 });
 
@@ -110,6 +115,48 @@ describe('pharmacy: dispensing on insurance', () => {
     expect((await post({ accountId: undefined }).expect(400)).body.code).toBe('ACCOUNT_INVALID');
     const none = await get(c.s, `/v1/pharmacy/claims?from=${day(-1)}&to=${day(1)}`).expect(200);
     expect(none.body).toEqual([]);
+  });
+
+  it('refuses a bill or batches that changed, and queues two counters', async () => {
+    const { c, a, insurer } = await setup();
+    const post = (over: object) =>
+      send(c.s, 'post', '/v1/pharmacy/insurance/sales', sale(c, insurer, a, over));
+    expect((await post({ total: '115' }).expect(409)).body.code).toBe('SHARE_CHANGED');
+    expect(
+      (await post({ picked: [{ itemId: a, qty: '2', lotCode: 'LATE' }] }).expect(409)).body.code,
+    ).toBe('SHARE_CHANGED');
+    const one = {
+      lines: [{ itemId: a, qty: '1' }],
+      total: '115',
+      patientShare: '23.00',
+      picked: [{ itemId: a, qty: '1', lotCode: 'SOON' }],
+    };
+    const both = await Promise.all([post(one), post(one)]);
+    // One takes the last box of the first batch; the other is told the batch changed.
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(both.find((r) => r.status === 409)!.body.code).toBe('SHARE_CHANGED');
+
+    const items = (
+      await get(c.s, `/v1/pharmacy/insurance/items?warehouseId=${c.wh}&q=M1`).expect(200)
+    ).body;
+    expect(items.map((i: { itemId: string }) => i.itemId)).toEqual([a]);
+    const { warehouses } = (await get(c.s, '/v1/pharmacy/insurance/options').expect(200)).body;
+    const codes = warehouses[0].accounts.map((x: { id: string }) => x.id);
+    expect(codes).toContain(c.acc['1101']);
+  });
+
+  it('flags the patient money of a reversed receipt', async () => {
+    const { c, a, insurer } = await setup();
+    await send(c.s, 'post', '/v1/pharmacy/insurance/sales', sale(c, insurer, a)).expect(201);
+    const receipts = (await get(c.s, '/v1/sales/receipts').expect(200)).body;
+    const list = Array.isArray(receipts) ? receipts : receipts.rows;
+    await send(c.s, 'post', `/v1/sales/receipts/${list[0].id}/reverse`, {
+      date: day(0),
+      reason: 'خطأ',
+    }).expect(200);
+    const [row] = (await get(c.s, `/v1/pharmacy/claims?from=${day(-1)}&to=${day(1)}`).expect(200))
+      .body;
+    expect([Number(row.owed), Number(row.patientDue)]).toEqual([200, 30]);
   });
 
   it('needs the right to dispense, and keeps companies apart', async () => {

@@ -5171,6 +5171,8 @@ model PharmacyClaim {
   memberNo     String?       @map("member_no")
   approvalNo   String?       @map("approval_no")
   patientShare Decimal       @map("patient_share") @db.Decimal(20, 6)
+  /// The patient's own receipt, when there was a share to pay.
+  receiptId    String?       @map("receipt_id") @db.Uuid
   createdBy    String        @map("created_by") @db.Uuid
   createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   insurer      ClinicInsurer @relation(fields: [tenantId, insurerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "pharmacy_claims_insurer_fkey")

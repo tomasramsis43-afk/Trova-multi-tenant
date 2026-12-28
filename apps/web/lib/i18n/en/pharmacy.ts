@@ -95,8 +95,8 @@ export const pharmacy: Dictionary = {
   'صنف له أرقام تسلسلية لا يُصرف من هنا.': 'An item with serial numbers cannot be dispensed here.',
   'الكمية الصالحة للبيع في المستودع لا تكفي.':
     'The warehouse does not hold enough sellable quantity.',
-  'السعر أو نسبة التحمل اتغيرت. احسب التحمل تاني.':
-    'The price or patient share changed. Work it out again.',
+  'السعر أو التشغيلة أو نسبة التحمل اتغيرت. احسب التحمل تاني.':
+    'The price, batch or patient share changed. Work it out again.',
   'سياسة الاعتماد في الشركة بتوقف الفاتورة دي، فما اتصرفتش.':
     'A company approval policy holds this invoice, so nothing was dispensed.',
   'حدد حسابات المبيعات في إعدادات المبيعات الأول.':
@@ -107,4 +107,13 @@ export const pharmacy: Dictionary = {
   'رقم الموافقة': 'Approval number',
   'تحمل المريض': 'Patient share',
   'الإجمالي {total}، والمتبقي على التأمين {owed}': 'Total {total}, still owed by insurers {owed}',
+  'اعكس سند قبض تحمل المريض': 'Reverse the patient share receipt',
+  'على المريض {amount}': 'Patient owes {amount}',
+  'الصرف ده اتسجل قبل كده. راجع المطالبات قبل ما تعيده.':
+    'This dispensing is already recorded. Check the claims before repeating it.',
+  'رصيد التشغيلة لا يكفي. احسب التحمل تاني.':
+    'The batch does not hold enough. Work out the share again.',
+  'الإجمالي اتغير. احسب التحمل تاني.': 'The total changed. Work out the share again.',
+  'صرف على التأمين': 'Insurance dispensing',
+  'عرض مطالبات الصيدلية': 'Viewed pharmacy claims',
 };

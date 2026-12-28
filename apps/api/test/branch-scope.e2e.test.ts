@@ -2013,6 +2013,7 @@ describe('everything that did not opt in', () => {
         'scoped InventoryController.slowMoving',
         'scoped InventoryController.lots',
         'scoped PharmacyController.options',
+        'scoped PharmacyController.search',
         'scoped PharmacyController.quote',
         'scoped PharmacyController.sell',
         'scoped PharmacyController.claims',

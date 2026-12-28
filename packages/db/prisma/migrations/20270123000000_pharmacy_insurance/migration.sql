@@ -10,6 +10,7 @@ CREATE TABLE "pharmacy_claims" (
     "member_no" TEXT,
     "approval_no" TEXT,
     "patient_share" DECIMAL(20,6) NOT NULL,
+    "receipt_id" UUID,
     "created_by" UUID NOT NULL,
     "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "pharmacy_claims_pkey" PRIMARY KEY ("id")

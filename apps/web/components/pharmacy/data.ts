@@ -70,5 +70,7 @@ export interface Claim {
   amount: string;
   patientShare: string;
   owed: string;
+  patientDue: string;
+  refundDue: boolean;
   status: 'open' | 'paid' | 'cancelled';
 }

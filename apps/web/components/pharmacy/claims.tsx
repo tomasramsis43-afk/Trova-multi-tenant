@@ -159,6 +159,14 @@ export function Claims({ insurers, version }: { insurers: Insurer[]; version: nu
                     </td>
                     <td data-label={tr('الحالة')}>
                       <StatusBadge status={r.status} of={STATUS} />
+                      {r.refundDue ? (
+                        <div className="t-muted">{tr('اعكس سند قبض تحمل المريض')}</div>
+                      ) : null}
+                      {Number(r.patientDue) > 0 ? (
+                        <div className="t-muted">
+                          {tr('على المريض {amount}', { amount: formatAmount(r.patientDue) })}
+                        </div>
+                      ) : null}
                     </td>
                   </tr>
                 ))}
