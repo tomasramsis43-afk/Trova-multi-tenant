@@ -247,6 +247,8 @@ export class SalesInvoiceService implements OnModuleInit {
     ctx: StockCtx,
     scope: BranchScope,
     id: string,
+    /** Money taken together with the invoice: it never becomes credit. */
+    paidNow?: string,
   ): Promise<InvoicePostResult> {
     const { currency } = await this.editable(tx, scope, id);
     // Refused when asked for, not left for the approver.
@@ -280,7 +282,7 @@ export class SalesInvoiceService implements OnModuleInit {
     }
     // What a customer owes spans every branch, so a branch user is not told the amount.
     const hideOwed = scope.kind !== 'company';
-    return { status: 'posted', number: await this.post(tx, ctx, id, { hideOwed }) };
+    return { status: 'posted', number: await this.post(tx, ctx, id, { hideOwed, paidNow }) };
   }
 
   /** Issue the stock, write the journal entry, number the invoice and close it. */
@@ -288,7 +290,12 @@ export class SalesInvoiceService implements OnModuleInit {
     tx: TenantTx,
     ctx: StockCtx,
     id: string,
-    opts: { allowNegativeStock?: boolean; till?: boolean; hideOwed?: boolean } = {},
+    opts: {
+      allowNegativeStock?: boolean;
+      till?: boolean;
+      hideOwed?: boolean;
+      paidNow?: string;
+    } = {},
   ): Promise<string> {
     await tx.$executeRaw`SELECT 1 FROM sales_invoices WHERE id = ${id}::uuid FOR UPDATE`;
     const doc = await tx.salesInvoice.findUnique({
@@ -330,7 +337,11 @@ export class SalesInvoiceService implements OnModuleInit {
 
     const total = doc.total.toFixed();
     const receivable = await controlAccount(tx, 'ar');
-    await this.checkCredit(tx, doc.customerId, receivable, total, opts.hideOwed);
+    // What is paid on the spot adds nothing to what the customer owes.
+    const onCredit = opts.paidNow ? sub(total, opts.paidNow) : total;
+    if (!opts.paidNow || compare(onCredit, '0') > 0) {
+      await this.checkCredit(tx, doc.customerId, receivable, onCredit, opts.hideOwed);
+    }
 
     const stocked = new Set(
       (

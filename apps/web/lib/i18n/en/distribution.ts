@@ -109,4 +109,58 @@ export const distribution: Dictionary = {
   'استرجاع من سيارة': 'Return from van',
   'تحميل سيارة': 'Load van',
   'تشغيلة تانية': 'Another lot',
+  'سعر الصنف اتغيّر بعد البيع. المشرف يراجعها.':
+    'The item price changed after the sale. A supervisor will review it.',
+  'إجمالي الموبايل مختلف عن الخادم. المشرف يراجعها.':
+    'The phone total differs from the server. A supervisor will review it.',
+  'محتاجة موافقة حسب قواعد الشركة: سجّلها من المبيعات ثم استبعدها هنا.':
+    'Company rules require approval: enter it from Sales, then discard it here.',
+  'العملية أقدم من أسبوع. المشرف يراجعها.':
+    'The operation is more than a week old. A supervisor will review it.',
+  'العملية اترد عليها من قبل. حدّث الصفحة.': 'This operation was already decided. Refresh the page.',
+  'حسابات المبيعات مش متحددة في إعدادات المبيعات.': 'Sales accounts are not set in sales settings.',
+  'العميل وصل لحد الائتمان.': 'The customer reached the credit limit.',
+  'الكمية المرتجعة أكبر من الباقي في الفاتورة.':
+    'The return is more than what is left on the invoice.',
+  'محتاج إنترنت أول مرة عشان تحمّل خط سيرك.':
+    'You need the internet the first time to load your route.',
+  'سجّل الدخول عشان تكمل': 'Sign in to continue',
+  'حاول تاني': 'Try again',
+  'الموبايل مش قادر يحفظ العملية. فضّي مساحة وحاول تاني.':
+    'The phone cannot save this. Free some space and try again.',
+  مزامنة: 'Sync',
+  'مفيش إنترنت. اللي بتسجله محفوظ على الموبايل.':
+    'No internet. What you record is saved on the phone.',
+  'في انتظار الإرسال': 'Waiting to be sent',
+  'محتاجة مراجعة المشرف': 'Needs supervisor review',
+  'العملية ما اتقبلتش.': 'The operation was not accepted.',
+  اخفِ: 'Hide',
+  'أكبر من اللي على السيارة.': 'More than what is on the van.',
+  'أكبر من التشغيلة.': 'More than the batch holds.',
+  'اتسجل البيع': 'Sale recorded',
+  'على السيارة': 'On the van',
+  كمية: 'Quantity',
+  'بيع نقدي': 'Cash sale',
+  'بيع آجل': 'Credit sale',
+  'المبلغ المحصّل': 'Amount collected',
+  'سجّل التحصيل': 'Record collection',
+  'اتسجل التحصيل': 'Collection recorded',
+  'مفيش فواتير من سيارتك للعميل ده في آخر 30 يوم.':
+    'No invoices from your van for this customer in the last 30 days.',
+  'اختر الفاتورة.': 'Choose the invoice.',
+  'اكتب سبب المرتجع.': 'Enter the reason for the return.',
+  'اتسجل المرتجع.': 'Return recorded.',
+  الباقي: 'Left',
+  'سبب المرتجع': 'Return reason',
+  'سجّل المرتجع': 'Record return',
+  'اتسجلت الزيارة.': 'Visit recorded.',
+  'عمليات من الموبايل محتاجة مراجعة': 'Phone operations needing review',
+  'سجّلها كده': 'Record anyway',
+  استبعدها: 'Discard',
+  'شاشة المندوب (بيع وتحصيل)': 'Rep screen (sell and collect)',
+  عليه: 'Owes',
+  'المندوب موقوف. المشرف يراجعها.': 'The rep is stopped. A supervisor will review it.',
+  'الخادم ما قدرش يقرأ العملية. بلّغ المشرف.':
+    'The server could not read the operation. Tell your supervisor.',
+  'السعر الحالي': 'Current price',
 };

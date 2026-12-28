@@ -29,6 +29,8 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { companyDay, ctxOf, inTenant, may, phone, text, uuid } from './common.js';
 import { LoadsService } from './loads.service.js';
+import { OpsService } from './ops.service.js';
+import { PhoneService } from './phone.service.js';
 import { RepsService } from './reps.service.js';
 import { RoutesService } from './routes.service.js';
 import { VisitsService } from './visits.service.js';
@@ -101,6 +103,57 @@ const VisitBody = z
   })
   .refine((b) => (b.latitude === undefined) === (b.longitude === undefined));
 
+const amount = z.string().regex(/^\d{1,12}(\.\d{1,4})?$/);
+const positive = amount.refine((v) => Number(v) > 0);
+const OpBase = { id: uuid, at: z.iso.datetime(), customerId: uuid };
+const Op = z.discriminatedUnion('kind', [
+  z.strictObject({
+    ...OpBase,
+    kind: z.literal('sale'),
+    lines: z
+      .array(
+        z.strictObject({
+          itemId: uuid,
+          qty: positive,
+          unitPrice: z.string().regex(/^\d{1,12}(\.\d{1,6})?$/),
+          priceIncludesTax: z.literal(true).optional(),
+          taxCodeId: uuid,
+          lotCode: text(60).optional(),
+        }),
+      )
+      .min(1)
+      .max(100),
+    total: amount,
+    paid: amount,
+  }),
+  z.strictObject({ ...OpBase, kind: z.literal('collect'), amount: positive }),
+  z.strictObject({
+    ...OpBase,
+    kind: z.literal('return'),
+    invoiceId: uuid,
+    lines: z
+      .array(z.strictObject({ invoiceLineNo: z.number().int().positive(), qty: positive }))
+      .min(1)
+      .max(100),
+    reason: text(300),
+  }),
+  z.strictObject({
+    ...OpBase,
+    kind: z.literal('visit'),
+    outcome: z.enum(['visited', 'no_sale', 'closed']),
+    note: text(500).optional(),
+    latitude: z.number().min(-90).max(90).optional(),
+    longitude: z.number().min(-180).max(180).optional(),
+  }),
+]);
+// Each is checked on its own, so that one the server cannot read does not stop the others.
+const OpsBody = z.strictObject({
+  ops: z
+    .array(z.looseObject({ id: uuid }))
+    .min(1)
+    .max(50),
+});
+
 @Controller('distribution')
 @UseGuards(SessionGuard, PermissionGuard)
 @RequireModule('distribution')
@@ -111,6 +164,8 @@ export class DistributionController {
     private readonly routes: RoutesService,
     private readonly visits: VisitsService,
     private readonly loads: LoadsService,
+    private readonly phoneData: PhoneService,
+    private readonly ops: OpsService,
   ) {}
 
   private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
@@ -365,5 +420,67 @@ export class DistributionController {
         b.id,
       ),
     }));
+  }
+
+  /** The signed-in rep, for the routes only a rep's own phone calls. */
+  private async ownRep(tx: TenantTx, userId: string) {
+    // A stopped rep's phone may still hold work done before: it is taken in and held for review.
+    const own = await tx.distRep.findFirst({ where: { userId } });
+    if (!own) throw new ForbiddenException({ code: 'NOT_A_REP' });
+    return own;
+  }
+
+  @Get('phone')
+  @RequirePermission('distribution.route.work')
+  snapshot(@Req() req: AuthzRequest) {
+    const ctx = ctxOf(req);
+    return this.prisma.forContext(
+      ctx,
+      async (tx) => {
+        const rep = await this.ownRep(tx, ctx.userId);
+        if (!rep.isActive) throw new ForbiddenException({ code: 'NOT_A_REP' });
+        return this.phoneData.snapshot(tx, ctx.tenantId, rep);
+      },
+      { timeout: 30_000 },
+    );
+  }
+
+  @Post('phone/ops')
+  @HttpCode(200)
+  @RequirePermission('distribution.route.work')
+  async submitOps(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(OpsBody)) b: z.infer<typeof OpsBody>,
+  ) {
+    const ctx = ctxOf(req);
+    const rep = await this.inTenant(req, (tx) => this.ownRep(tx, ctx.userId));
+    const read = b.ops.map((raw) => ({ id: raw.id, parsed: Op.safeParse(raw) }));
+    const good = read.flatMap((r) => (r.parsed.success ? [r.parsed.data] : []));
+    const done = await this.ops.submit(ctx, rep, good);
+    const bad = read
+      .filter((r) => !r.parsed.success)
+      .map((r) => ({ id: r.id, status: 'refused', errorCode: 'VALIDATION_FAILED', number: null }));
+    return { results: [...done, ...bad] };
+  }
+
+  @Get('ops')
+  @RequirePermission('distribution.visits.view')
+  refusedOps(@Req() req: AuthzRequest) {
+    return this.inTenant(req, (tx) => this.ops.refused(tx));
+  }
+
+  @Post('ops/:id/retry')
+  @HttpCode(200)
+  @RequirePermission('distribution.setup.manage')
+  retryOp(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.ops.retry(ctxOf(req), id);
+  }
+
+  @Post('ops/:id/void')
+  @HttpCode(200)
+  @RequirePermission('distribution.setup.manage')
+  async voidOp(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    await this.inTenant(req, (tx) => this.ops.void(tx, ctxOf(req), id));
+    return { ok: true };
   }
 }
