@@ -1518,6 +1518,7 @@ model SalesInvoice {
 
   retentionAccountId String? @map("retention_account_id") @db.Uuid
   clinicExtraClaims ClinicExtraClaim[]
+  pharmacyClaims PharmacyClaim[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, number])
@@ -4658,6 +4659,7 @@ model ClinicInsurer {
   patients     ClinicPatient[]
   claims       ClinicClaim[]
   extraClaims ClinicExtraClaim[]
+  pharmacyClaims PharmacyClaim[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
@@ -5156,4 +5158,27 @@ model DrugInfo {
   @@unique([tenantId, itemId])
   @@index([tenantId, ingredientKey])
   @@map("drug_infos")
+}
+
+/// Medicines dispensed on insurance; `id` is the caller's own, so sending it twice sells once.
+model PharmacyClaim {
+  id           String        @id @db.Uuid
+  tenantId     String        @map("tenant_id") @db.Uuid
+  branchId     String        @map("branch_id") @db.Uuid
+  insurerId    String        @map("insurer_id") @db.Uuid
+  invoiceId    String        @map("invoice_id") @db.Uuid
+  patientName  String        @map("patient_name")
+  memberNo     String?       @map("member_no")
+  approvalNo   String?       @map("approval_no")
+  patientShare Decimal       @map("patient_share") @db.Decimal(20, 6)
+  /// The patient's own receipt, when there was a share to pay.
+  receiptId    String?       @map("receipt_id") @db.Uuid
+  createdBy    String        @map("created_by") @db.Uuid
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  insurer      ClinicInsurer @relation(fields: [tenantId, insurerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "pharmacy_claims_insurer_fkey")
+  invoice      SalesInvoice  @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "pharmacy_claims_invoice_fkey")
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, insurerId])
+  @@map("pharmacy_claims")
 }

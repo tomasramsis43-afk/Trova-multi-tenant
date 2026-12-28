@@ -652,6 +652,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['تشغيلات', 'منتهي', 'expiry'],
   },
   {
+    id: 'pharmacy-insurance',
+    title: 'صرف التأمين',
+    href: '/pharmacy/insurance',
+    group: 'pharmacy',
+    anyOf: ['pharmacy.insurance.sell'],
+    module: 'pharmacy',
+    keywords: ['تأمين', 'مطالبات', 'insurance'],
+  },
+  {
     id: 'clinic-appointments',
     title: 'المواعيد',
     href: '/clinic',

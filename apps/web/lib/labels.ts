@@ -307,6 +307,8 @@ export const AUDIT_ACTION: Record<string, string> = {
   'clinic.insurer.create': 'إضافة شركة تأمين',
   'clinic.insurer.update': 'تعديل شركة تأمين',
   'clinic.claims.view': 'عرض مطالبات التأمين',
+  'pharmacy.insurance.sale': 'صرف على التأمين',
+  'pharmacy.claims.view': 'عرض مطالبات الصيدلية',
   'clinic.visit.save': 'حفظ كشف وروشتة',
   'clinic.fee.collect': 'تحصيل كشف',
   'clinic.settings.update': 'تعديل إعدادات تحصيل العيادة',
