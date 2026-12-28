@@ -241,6 +241,66 @@ describe('rent collected for another owner', () => {
   });
 });
 
+describe('money taken once, and only for time that was used', () => {
+  it('refuses a request id used for other money and takes an earlier date', async () => {
+    const x = await setup();
+    const { c } = x;
+    const id = await lease(c, x, await unit(c));
+    const [first, second] = (await detail(c, id)).installments;
+    const body = { requestId: randomUUID(), accountId: x.cash, amount: '500', date: day(-10) };
+    const path = (i: Inst) => `/v1/realestate/installments/${i.id}/collect`;
+    await send(c.s, 'post', path(first!), body).expect(201);
+    await send(c.s, 'post', path(first!), { ...body, amount: '600' }).expect(409);
+    await send(c.s, 'post', path(second!), body).expect(409);
+    expect(Number((await detail(c, id)).installments[0]!.paid)).toBe(500);
+  });
+
+  it('keeps one owner-funds account and drops unused time whose money was taken back', async () => {
+    const x = await setup();
+    const { c } = x;
+    const owner = (await send(c.s, 'post', '/v1/realestate/owners', { name: 'مالك' }).expect(201))
+      .body.id as string;
+    const id = await lease(c, x, await unit(c, owner, '301'));
+    const rows = (await detail(c, id)).installments;
+    const collect = async (i: Inst) => {
+      const requestId = randomUUID();
+      await send(c.s, 'post', `/v1/realestate/installments/${i.id}/collect`, {
+        requestId,
+        accountId: x.cash,
+        amount: '3000',
+      }).expect(201);
+      return requestId;
+    };
+    const accounts = async () =>
+      (await get(c.s, '/v1/accounting/accounts').expect(200)).body as {
+        id: string;
+        code: string;
+        version: number;
+      }[];
+    await collect(rows[0]!);
+    const made = (await accounts()).find((a) => a.code === '2115')!;
+    await send(c.s, 'patch', `/v1/accounting/accounts/${made.id}`, {
+      version: made.version,
+      nameAr: 'أمانات',
+      nameEn: 'Held',
+    }).expect(200);
+    const count = (await accounts()).length;
+    const ahead = await collect(rows[2]!);
+    expect((await accounts()).length).toBe(count);
+
+    await send(c.s, 'post', `/v1/realestate/leases/${id}/end`, { date: day(0) }).expect(200);
+    await send(c.s, 'post', `/v1/realestate/collections/${ahead}/reverse`).expect(200);
+    const due = (await get(c.s, '/v1/realestate/due?days=365').expect(200)).body;
+    expect(due).toEqual([]);
+    expect((await detail(c, id)).installments[2]!.cancelled).toBe(true);
+    await send(c.s, 'post', `/v1/realestate/installments/${rows[2]!.id}/collect`, {
+      requestId: randomUUID(),
+      accountId: x.cash,
+      amount: '3000',
+    }).expect(409);
+  });
+});
+
 describe('access', () => {
   it('keeps companies apart and asks for the right to collect', async () => {
     const x = await setup();
@@ -272,6 +332,11 @@ describe('access', () => {
       accountId: x.cash,
       amount: '1',
     }).expect(403);
+    const collector = await member(c, 'collector@re.example', [
+      'realestate.leases.view',
+      'realestate.collect',
+    ]);
+    await get(collector, '/v1/realestate/options').expect(200);
     const manager = await join(c.s, 'mgr@re.example', c.o.roles.std_property_manager!);
     await send(manager, 'post', `/v1/realestate/installments/${inst.id}/collect`, {
       requestId: randomUUID(),

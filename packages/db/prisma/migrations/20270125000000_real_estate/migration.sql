@@ -2,10 +2,14 @@
 -- later apps (school fees, unit sales) share: an instalment belongs to a `source` contract.
 CREATE TABLE "re_settings" (
     "tenant_id" UUID NOT NULL,
-    "rent_item_id" UUID NOT NULL,
+    "rent_item_id" UUID,
+    "owner_funds_account_id" UUID,
+    "deposits_account_id" UUID,
     CONSTRAINT "re_settings_pkey" PRIMARY KEY ("tenant_id")
 );
 ALTER TABLE "re_settings" ADD CONSTRAINT "re_settings_rent_item_fkey" FOREIGN KEY ("tenant_id", "rent_item_id") REFERENCES "items"("tenant_id", "id") ON DELETE RESTRICT ON UPDATE NO ACTION;
+ALTER TABLE "re_settings" ADD CONSTRAINT "re_settings_owner_funds_fkey" FOREIGN KEY ("tenant_id", "owner_funds_account_id") REFERENCES "accounts"("tenant_id", "id") ON DELETE RESTRICT ON UPDATE NO ACTION;
+ALTER TABLE "re_settings" ADD CONSTRAINT "re_settings_deposits_fkey" FOREIGN KEY ("tenant_id", "deposits_account_id") REFERENCES "accounts"("tenant_id", "id") ON DELETE RESTRICT ON UPDATE NO ACTION;
 CREATE TABLE "re_owners" (
     "id" UUID NOT NULL,
     "tenant_id" UUID NOT NULL,

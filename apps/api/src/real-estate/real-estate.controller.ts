@@ -17,6 +17,7 @@ import { SessionGuard } from '../auth/session.guard.js';
 import { BranchScoped, BranchShared, branchScope } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
+  RequireAnyPermission,
   RequireModule,
   RequirePermission,
   type AuthzRequest,
@@ -103,7 +104,7 @@ export class RealEstateController {
   ) {}
 
   @Get('options')
-  @RequirePermission('realestate.properties.view')
+  @RequireAnyPermission('realestate.properties.view', 'realestate.collect')
   @BranchScoped()
   options(@Req() req: AuthzRequest) {
     const scope = branchScope(req);

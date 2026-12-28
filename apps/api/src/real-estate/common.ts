@@ -9,10 +9,36 @@ import type { Ctx } from '../restaurant/common.js';
 export const OWNER_FUNDS = '2115';
 export const TENANT_DEPOSITS = '2116';
 
+/** The company's settings row, locked so that whatever is made on first use is made once. */
+export async function lockSettings(tx: TenantTx, tenantId: string) {
+  await tx.$executeRaw`
+    INSERT INTO re_settings (tenant_id) VALUES (${tenantId}::uuid) ON CONFLICT DO NOTHING`;
+  await tx.$executeRaw`SELECT 1 FROM re_settings WHERE tenant_id = ${tenantId}::uuid FOR UPDATE`;
+  return tx.reSettings.findUniqueOrThrow({ where: { tenantId } });
+}
+
+async function keptAccount(
+  tx: TenantTx,
+  tenantId: string,
+  field: 'ownerFundsAccountId' | 'depositsAccountId',
+  code: string,
+): Promise<string> {
+  const settings = await lockSettings(tx, tenantId);
+  const kept = settings[field];
+  if (kept) return kept;
+  const id = await findOrCreate(tx, tenantId, code, 'liability');
+  await tx.reSettings.update({
+    where: { tenantId },
+    data: { [field]: id },
+    select: { tenantId: true },
+  });
+  return id;
+}
+
 export const ownerFunds = (tx: TenantTx, tenantId: string) =>
-  findOrCreate(tx, tenantId, OWNER_FUNDS, 'liability');
+  keptAccount(tx, tenantId, 'ownerFundsAccountId', OWNER_FUNDS);
 export const tenantDeposits = (tx: TenantTx, tenantId: string) =>
-  findOrCreate(tx, tenantId, TENANT_DEPOSITS, 'liability');
+  keptAccount(tx, tenantId, 'depositsAccountId', TENANT_DEPOSITS);
 
 export function audit(
   tx: TenantTx,
@@ -44,6 +70,22 @@ export async function lockLease(tx: TenantTx, scope: BranchScope, id: string) {
   if (!lease) throw new NotFoundException({ code: 'LEASE_NOT_FOUND' });
   requireBranch(scope, lease.branchId, 'LEASE_NOT_FOUND');
   return lease;
+}
+
+/** Time after a contract ended that nothing was billed or collected for is not owed. */
+export function voided(
+  lease: { status: string; endedOn: Date | null },
+  row: { periodFrom: Date | null },
+  money: { paid: string; invoiceId: string | null },
+): boolean {
+  return (
+    lease.status === 'ended' &&
+    !!lease.endedOn &&
+    !!row.periodFrom &&
+    row.periodFrom > lease.endedOn &&
+    !money.invoiceId &&
+    Number(money.paid) === 0
+  );
 }
 
 export function requireActive(lease: { status: string }): void {

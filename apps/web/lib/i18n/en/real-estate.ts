@@ -90,7 +90,7 @@ export const realEstate: Dictionary = {
   'التأمين المحفوظ {held} من {all}': 'Deposit held {held} of {all}',
   'استلم التأمين': 'Take the deposit',
   'رد التأمين': 'Return the deposit',
-  'خصم من التأمين': 'Deduct from the deposit',
+  'خصم تلفيات من التأمين': 'Deduct damages from the deposit',
   القسط: 'Instalment',
   'أصدر الفاتورة': 'Raise the invoice',
   'ألغِ تحصيل {amount}': 'Reverse collection of {amount}',

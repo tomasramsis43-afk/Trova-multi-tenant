@@ -16,7 +16,15 @@ import type { Ctx } from '../restaurant/common.js';
 import { nextSalesNumber } from '../sales/posting.js';
 import { ReceiptService, receivingAccounts } from '../sales/receipt.service.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
-import { audit, lockLease, ownerFunds, requireActive, tenantDeposits } from './common.js';
+import {
+  audit,
+  lockLease,
+  lockSettings,
+  ownerFunds,
+  requireActive,
+  tenantDeposits,
+  voided,
+} from './common.js';
 import { schedule } from './schedule.js';
 
 export interface LeaseInput {
@@ -338,7 +346,7 @@ export class LeasesService {
         amount: r.amount.toFixed(),
         paid: paid.get(r.id)!.paid,
         invoiceId: paid.get(r.id)!.invoiceId,
-        cancelled: r.cancelled,
+        cancelled: r.cancelled || voided(l, r, paid.get(r.id)!),
         collections: collections
           .filter((c) => c.installmentId === r.id)
           .map((c) => ({
@@ -386,7 +394,7 @@ export class LeasesService {
     return rows.flatMap((r) => {
       const l = byId.get(r.sourceId)!;
       const open = sub(r.amount.toFixed(), paid.get(r.id)!.paid);
-      if (compare(open, '0') <= 0) return [];
+      if (compare(open, '0') <= 0 || voided(l, r, paid.get(r.id)!)) return [];
       return [
         {
           id: r.id,
@@ -423,8 +431,8 @@ export class LeasesService {
 
   /** The rent item, made the first time an invoice needs it. */
   private async rentItem(tx: TenantTx, ctx: Ctx): Promise<string> {
-    const s = await tx.reSettings.findUnique({ where: { tenantId: ctx.tenantId } });
-    if (s) return s.rentItemId;
+    const s = await lockSettings(tx, ctx.tenantId);
+    if (s.rentItemId) return s.rentItemId;
     let sku = 'RENT';
     for (let n = 2; await tx.item.count({ where: { sku } }); n++) sku = `RENT-${n}`;
     const item = await tx.item.create({
@@ -438,8 +446,9 @@ export class LeasesService {
       },
       select: { id: true },
     });
-    await tx.reSettings.create({
-      data: { tenantId: ctx.tenantId, rentItemId: item.id },
+    await tx.reSettings.update({
+      where: { tenantId: ctx.tenantId },
+      data: { rentItemId: item.id },
       select: { tenantId: true },
     });
     await audit(tx, ctx, 'rent_item.create', 'item', item.id, { sku });
@@ -459,6 +468,7 @@ export class LeasesService {
     },
     row: { id: string; seq: number; amount: { toFixed(): string } },
     paidNow?: string,
+    on?: Date,
   ): Promise<string> {
     const warehouse = await tx.warehouse.findFirst({
       where: { branchId: lease.branchId, isActive: true },
@@ -475,7 +485,7 @@ export class LeasesService {
     const doc = await this.invoices.createDraft(tx, ctx, scope, {
       customerId: lease.customerId,
       warehouseId: warehouse.id,
-      date: toDate(await companyDay(tx, ctx.tenantId)),
+      date: on ?? toDate(await companyDay(tx, ctx.tenantId)),
       memo: `عقد ${lease.number}، وحدة ${unit.code}، قسط ${row.seq}`,
       lines: [
         {
@@ -504,6 +514,14 @@ export class LeasesService {
     if (row.invoiceId && (await liveInvoices(tx, [row.invoiceId])).size) {
       return { invoiceId: row.invoiceId };
     }
+    if (
+      voided(lease, row, {
+        paid: (await this.paidOf(tx, [row], new Set())).get(row.id)!.paid,
+        invoiceId: null,
+      })
+    ) {
+      throw new ConflictException({ code: 'INSTALLMENT_CANCELLED' });
+    }
     return { invoiceId: await this.bill(tx, ctx, lease, row) };
   }
 
@@ -523,12 +541,23 @@ export class LeasesService {
         }
         return { id: earlier.id };
       }
-    } else if (await tx.salesReceipt.count({ where: { requestId: input.requestId } })) {
-      const r = await tx.salesReceipt.findFirstOrThrow({
+    } else {
+      const earlier = await tx.salesReceipt.findFirst({
         where: { requestId: input.requestId },
-        select: { id: true },
+        select: { id: true, amount: true, allocations: { select: { invoiceId: true } } },
       });
-      return { id: r.id };
+      if (earlier) {
+        if (
+          compare(earlier.amount.toFixed(), input.amount) !== 0 ||
+          !earlier.allocations.some((a) => a.invoiceId === row.invoiceId)
+        ) {
+          throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
+        }
+        return { id: earlier.id };
+      }
+    }
+    if (voided(lease, row, before)) {
+      throw new ConflictException({ code: 'INSTALLMENT_CANCELLED' });
     }
     if (compare(input.amount, '0') <= 0 || compare(input.amount, open) > 0) {
       throw new ConflictException({ code: 'AMOUNT_ABOVE_DUE', open });
@@ -569,7 +598,8 @@ export class LeasesService {
       });
       return { id: input.requestId };
     }
-    const invoiceId = before.invoiceId ?? (await this.bill(tx, ctx, lease, row, input.amount));
+    const invoiceId =
+      before.invoiceId ?? (await this.bill(tx, ctx, lease, row, input.amount, date));
     const receipt = await this.receipts.create(tx, ctx, deskScope(lease.branchId), {
       requestId: input.requestId,
       customerId: lease.customerId,
@@ -605,7 +635,7 @@ export class LeasesService {
     await audit(tx, ctx, 'collection.reverse', 're_collection', id, {});
   }
 
-  /** The security deposit: taken, given back, or kept against damage or arrears. */
+  /** The security deposit: taken, given back, or kept against damage. Arrears are collected on their instalments. */
   async deposit(tx: TenantTx, ctx: Ctx, scope: BranchScope, leaseId: string, input: DepositInput) {
     const lease = await lockLease(tx, scope, leaseId);
     const earlier = await tx.reDepositMove.findUnique({ where: { id: input.requestId } });

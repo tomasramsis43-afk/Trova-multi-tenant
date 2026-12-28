@@ -166,7 +166,7 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
                       className="t-btn t-btn-ghost t-btn-sm"
                       onClick={() => setOpen({ kind: 'deposit', move: 'deduct' })}
                     >
-                      {tr('خصم من التأمين')}
+                      {tr('خصم تلفيات من التأمين')}
                     </button>
                   </>
                 ) : null}
@@ -284,7 +284,7 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
               ? tr('استلام التأمين')
               : open.move === 'refund'
                 ? tr('رد التأمين')
-                : tr('خصم من التأمين')
+                : tr('خصم تلفيات من التأمين')
           }
           branchId={l.branchId}
           options={options}

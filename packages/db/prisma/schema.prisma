@@ -5220,8 +5220,11 @@ model PharmacyClaim {
 // Real estate (apps/api/src/real-estate). Foreign keys are declared in the migration only.
 
 model ReSettings {
-  tenantId   String @id @map("tenant_id") @db.Uuid
-  rentItemId String @map("rent_item_id") @db.Uuid
+  tenantId            String  @id @map("tenant_id") @db.Uuid
+  rentItemId          String? @map("rent_item_id") @db.Uuid
+  /// Made on first use and kept, so that a renamed or recoded account is still the one used.
+  ownerFundsAccountId String? @map("owner_funds_account_id") @db.Uuid
+  depositsAccountId   String? @map("deposits_account_id") @db.Uuid
 
   @@map("re_settings")
 }
