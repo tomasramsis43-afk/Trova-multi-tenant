@@ -70,7 +70,8 @@ export async function nextSalesNumber(
     | 'MO'
     | 'MNT'
     | 'TRF'
-    | 'LSE',
+    | 'LSE'
+    | 'USL',
   year: number,
 ): Promise<string> {
   await tx.$executeRaw`

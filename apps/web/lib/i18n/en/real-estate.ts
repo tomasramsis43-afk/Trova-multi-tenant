@@ -145,4 +145,30 @@ export const realEstate: Dictionary = {
   'الأتعاب المستحقة اتغيرت. حدّث الصفحة وراجع.': 'The fee due has changed. Refresh and check.',
   'فيه أتعاب لم تُخصم: {amount} قبل الضريبة. اخصمها الأول.':
     'Fees of {amount} before tax are not yet charged. Charge them first.',
+  'الوحدة دي مباعة.': 'This unit is sold.',
+  'الوحدة دي لمالك تاني؛ البيع لوحدات الشركة بس.':
+    "This unit belongs to another owner; only the company's own units can be sold.",
+  'أول قسط لازم يكون في تاريخ البيع أو بعده.':
+    'The first instalment must be on or after the sale date.',
+  'عقد البيع غير موجود.': 'Sale contract not found.',
+  مباعة: 'Sold',
+  'بيع الوحدات': 'Unit sales',
+  'عقد البيع': 'Sale contract',
+  'مفيش وحدات مباعة. البيع من زرار «بيع» على الوحدة الفاضية.':
+    'No units sold yet. Sell from the Sell button on a vacant unit.',
+  'رقم العقد': 'Contract number',
+  المشتري: 'Buyer',
+  المحصل: 'Collected',
+  'عقد بيع {number}': 'Sale contract {number}',
+  'السعر {price}، المحصل {paid}': 'Price {price}, collected {paid}',
+  'بيع وحدة {unit}': 'Sell unit {unit}',
+  'مشتري جديد': 'New buyer',
+  'المقدم (اختياري)': 'Down payment (optional)',
+  'عدد الأقساط على الباقي': 'Number of instalments for the rest',
+  'أول قسط (اختياري)': 'First instalment (optional)',
+  'في السعودية بيع العقار عليه ضريبة تصرفات عقارية مش قيمة مضافة؛ راجع محاسبك.':
+    'In Saudi Arabia a property sale carries the real estate transaction tax, not VAT; check with your accountant.',
+  'رقم الصك أو العقد (اختياري)': 'Deed or contract number (optional)',
+  تمليك: 'ownership',
+  مشتري: 'buyer',
 };

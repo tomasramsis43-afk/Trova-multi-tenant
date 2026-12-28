@@ -5226,6 +5226,7 @@ model ReSettings {
   ownerFundsAccountId String? @map("owner_funds_account_id") @db.Uuid
   depositsAccountId   String? @map("deposits_account_id") @db.Uuid
   feeItemId           String? @map("fee_item_id") @db.Uuid
+  saleItemId          String? @map("sale_item_id") @db.Uuid
 
   @@map("re_settings")
 }
@@ -5392,4 +5393,28 @@ model ReOwnerMove {
 
   @@index([tenantId, ownerId])
   @@map("re_owner_moves")
+}
+
+model ReSale {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  branchId    String   @map("branch_id") @db.Uuid
+  unitId      String   @map("unit_id") @db.Uuid
+  customerId  String   @map("customer_id") @db.Uuid
+  number      String
+  date        DateTime @db.Date
+  price       Decimal  @db.Decimal(20, 6)
+  downPayment Decimal  @default(0) @map("down_payment") @db.Decimal(20, 6)
+  externalNo  String?  @map("external_no")
+  notes       String?
+  /// The sale lives while this invoice does: crediting it in Sales frees the unit.
+  invoiceId   String   @map("invoice_id") @db.Uuid
+  createdBy   String   @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@index([tenantId, unitId])
+  @@index([tenantId, branchId])
+  @@map("re_sales")
 }

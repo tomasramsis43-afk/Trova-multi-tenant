@@ -423,6 +423,76 @@ describe('the management fee', () => {
   });
 });
 
+describe('selling a unit on instalments', () => {
+  it('bills the price once, takes it by instalments and frees the unit when credited', async () => {
+    const x = await setup();
+    const { c } = x;
+    const unitId = await unit(c, undefined, '601');
+    const body = {
+      unitId,
+      customerId: x.customer,
+      price: '100000',
+      downPayment: '10000',
+      count: 7,
+      frequencyMonths: 3,
+      taxCodeId: x.exempt,
+    };
+    const id = (await send(c.s, 'post', '/v1/realestate/sales', body).expect(201)).body
+      .id as string;
+    await send(c.s, 'post', '/v1/realestate/sales', body).expect(409);
+    await send(c.s, 'post', '/v1/realestate/leases', {
+      unitId,
+      customerId: x.customer,
+      startDate: day(0),
+      months: 1,
+      frequencyMonths: 1,
+      amount: '1',
+      taxCodeId: x.exempt,
+    }).expect(409);
+    const sale = async () =>
+      (await get(c.s, `/v1/realestate/sales/${id}`).expect(200)).body as {
+        paid: string;
+        cancelled: boolean;
+        invoiceId: string;
+        installments: { id: string; amount: string; paid: string }[];
+      };
+    const plan = (await sale()).installments;
+    expect(plan).toHaveLength(8);
+    expect(plan.reduce((sum, r) => sum + Number(r.amount), 0)).toBeCloseTo(100000, 2);
+    const due = (await get(c.s, '/v1/realestate/due?days=0').expect(200)).body;
+    expect(due.map((d: { saleId: string; open: string }) => [d.saleId, Number(d.open)])).toEqual([
+      [id, 10000],
+    ]);
+    const pay = { requestId: randomUUID(), accountId: x.cash, amount: '10000' };
+    const path = `/v1/realestate/installments/${plan[0]!.id}/collect`;
+    await send(c.s, 'post', path, pay).expect(201);
+    await send(c.s, 'post', path, pay).expect(201);
+    await send(c.s, 'post', path, { ...pay, amount: '1' }).expect(409);
+    await send(c.s, 'post', path, { ...pay, requestId: randomUUID(), amount: '1' }).expect(409);
+    expect(Number((await sale()).paid)).toBe(10000);
+    const properties = (await get(c.s, '/v1/realestate/properties').expect(200)).body;
+    expect(properties[0].units[0].status).toBe('sold');
+    const other = await setup();
+    await get(other.c.s, `/v1/realestate/sales/${id}`).expect(404);
+    expect((await get(other.c.s, '/v1/realestate/sales').expect(200)).body).toEqual([]);
+  });
+
+  it('refuses another owner’s unit', async () => {
+    const x = await setup();
+    const { c } = x;
+    const owner = (await send(c.s, 'post', '/v1/realestate/owners', { name: 'مالك' }).expect(201))
+      .body.id as string;
+    await send(c.s, 'post', '/v1/realestate/sales', {
+      unitId: await unit(c, owner, '701'),
+      customerId: x.customer,
+      price: '1000',
+      count: 0,
+      frequencyMonths: 1,
+      taxCodeId: x.exempt,
+    }).expect(409);
+  });
+});
+
 describe('access', () => {
   it('keeps companies apart and asks for the right to collect', async () => {
     const x = await setup();

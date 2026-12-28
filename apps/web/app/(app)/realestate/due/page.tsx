@@ -72,7 +72,7 @@ export default function DuePage() {
             <table className="t-table t-cardlist">
               <thead>
                 <tr>
-                  <th>{tr('المستأجر')}</th>
+                  <th>{tr('العميل')}</th>
                   <th>{tr('الوحدة')}</th>
                   <th>{tr('الاستحقاق')}</th>
                   <th>{tr('المتبقي')}</th>
@@ -82,8 +82,16 @@ export default function DuePage() {
               <tbody>
                 {list.data.rows.map((r) => (
                   <tr key={r.id}>
-                    <td data-label={tr('المستأجر')} className="c-title">
-                      <Link href={`/realestate/leases/${r.leaseId}`}>{r.tenant}</Link>{' '}
+                    <td data-label={tr('العميل')} className="c-title">
+                      <Link
+                        href={
+                          r.saleId
+                            ? `/realestate/sales/${r.saleId}`
+                            : `/realestate/leases/${r.leaseId}`
+                        }
+                      >
+                        {r.tenant}
+                      </Link>{' '}
                       {r.phone ? (
                         <a href={`tel:${r.phone}`} dir="ltr">
                           {r.phone}

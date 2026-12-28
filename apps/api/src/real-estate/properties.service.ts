@@ -9,7 +9,7 @@ import { toDate } from '../accounting/dates.js';
 import { branchWhere, inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { companyDay } from '../clinic/common.js';
 import { expectBranch, isDuplicate, type Ctx } from '../restaurant/common.js';
-import { audit, requireBranch } from './common.js';
+import { audit, requireBranch, soldUnits } from './common.js';
 
 export interface OwnerInput {
   name: string;
@@ -73,6 +73,10 @@ export class PropertiesService {
       select: { id: true, unitId: true, customerId: true, startDate: true, endDate: true },
       orderBy: { startDate: 'asc' },
     });
+    const sold = await soldUnits(
+      tx,
+      units.map((u) => u.id),
+    );
     const names = new Map(
       (
         await tx.customer.findMany({
@@ -104,11 +108,14 @@ export class PropertiesService {
             area: u.area?.toFixed() ?? null,
             defaultRent: u.defaultRent?.toFixed() ?? null,
             isActive: u.isActive,
-            status: !lease
-              ? ('vacant' as const)
-              : lease.startDate <= today
-                ? ('rented' as const)
-                : ('reserved' as const),
+            saleId: sold.get(u.id) ?? null,
+            status: sold.has(u.id)
+              ? ('sold' as const)
+              : !lease
+                ? ('vacant' as const)
+                : lease.startDate <= today
+                  ? ('rented' as const)
+                  : ('reserved' as const),
             leaseId: lease?.id ?? null,
             tenant: lease ? (names.get(lease.customerId) ?? null) : null,
             until: lease?.endDate.toISOString().slice(0, 10) ?? null,

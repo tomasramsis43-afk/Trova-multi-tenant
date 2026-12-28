@@ -690,6 +690,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['عقد', 'إيجار', 'lease'],
   },
   {
+    id: 'realestate-sales',
+    title: 'بيع الوحدات',
+    href: '/realestate/sales',
+    group: 'realestate',
+    anyOf: ['realestate.sales.view'],
+    module: 'real_estate',
+    keywords: ['بيع', 'تمليك', 'مشتري'],
+  },
+  {
     id: 'realestate-owners',
     title: 'أرصدة الملاك',
     href: '/realestate/owners',

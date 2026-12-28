@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import type { TenantTx } from '@trova/db';
 import { compare, roundToCurrency } from '@trova/money';
 import { findOrCreate } from '../accounting/template-accounts.js';
+import { liveInvoices } from '../projects/billed.js';
 import { inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { writeAudit } from '../common/audit.js';
 import type { Ctx } from '../restaurant/common.js';
@@ -103,6 +104,19 @@ export async function requireExact(tx: TenantTx, amount: string): Promise<void> 
   if (compare(amount, roundToCurrency(amount, baseCurrency)) !== 0) {
     throw new BadRequestException({ code: 'AMOUNT_INVALID' });
   }
+}
+
+/** The units among these that are sold: a sale whose invoice still stands. */
+export async function soldUnits(tx: TenantTx, unitIds: string[]): Promise<Map<string, string>> {
+  const sales = await tx.reSale.findMany({
+    where: { unitId: { in: unitIds } },
+    select: { id: true, unitId: true, invoiceId: true },
+  });
+  const live = await liveInvoices(
+    tx,
+    sales.map((s) => s.invoiceId),
+  );
+  return new Map(sales.filter((s) => live.has(s.invoiceId)).map((s) => [s.unitId, s.id]));
 }
 
 export function requireActive(lease: { status: string }): void {
