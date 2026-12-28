@@ -41,6 +41,8 @@ const SettingsBody = z.strictObject({
     .regex(/^\d{1,12}(\.\d{1,6})?$/)
     .nullable()
     .optional(),
+  /** The first two digits of the scale's labels, 20 to 29. Null: no scale. */
+  scalePrefix: z.string().regex(/^2\d$/).nullable().optional(),
 });
 
 /** Money taken at a till goes to a cash or bank account: never to one fed by documents. */
@@ -166,6 +168,7 @@ export class PosSettingsController {
         cashDifferenceAccountId: s?.cashDifferenceAccountId ?? null,
         // Only when set, so that a company without a limit gets what it got before.
         ...(s?.returnLimit ? { returnLimit: s.returnLimit.toFixed() } : {}),
+        ...(s?.scalePrefix ? { scalePrefix: s.scalePrefix } : {}),
       };
     });
   }

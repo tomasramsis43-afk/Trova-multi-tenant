@@ -8,6 +8,7 @@ export const INVENTORY_ERRORS: Record<string, string> = {
   SKU_TAKEN: 'رمز الصنف (SKU) مستخدم من قبل.',
   PRICE_AMBIGUOUS: 'اكتب سعرًا واحدًا: شامل الضريبة أو قبل الضريبة.',
   BARCODE_TAKEN: 'الباركود مستخدم لصنف آخر.',
+  DUPLICATE_BARCODE: 'الباركود مكرر في نفس الصنف.',
   ITEM_NOT_FOUND: 'الصنف غير موجود.',
   TRACKING_LOCKED: 'لا يمكن تغيير نوع التتبع بعد وجود حركات على الصنف.',
   ITEM_IN_RECIPE:

@@ -574,7 +574,8 @@ export class ImportService {
     const report = new Report();
     const existing = await tx.item.findMany({ select: { sku: true, barcode: true } });
     const taken = new Set(existing.map((i) => i.sku));
-    const barcodes = new Set(existing.map((i) => i.barcode));
+    const further = await tx.itemBarcode.findMany({ select: { code: true } });
+    const barcodes = new Set([...existing.map((i) => i.barcode), ...further.map((b) => b.code)]);
     const taxCodes = await tx.taxCode.findMany({
       where: { isActive: true },
       select: { id: true, code: true, rate: true, category: true },

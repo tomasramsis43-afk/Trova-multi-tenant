@@ -1076,6 +1076,18 @@ model Warehouse {
 }
 
 // One row per product. Quantities are always in the base unit (section 6).
+/// Further barcodes of an item (another pack, a supplier's code). Item.barcode stays the main one.
+model ItemBarcode {
+  tenantId String @map("tenant_id") @db.Uuid
+  code     String
+  itemId   String @map("item_id") @db.Uuid
+  item     Item   @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([tenantId, code])
+  @@index([tenantId, itemId])
+  @@map("item_barcodes")
+}
+
 model Item {
   id             String       @id @default(uuid(7)) @db.Uuid
   tenantId       String       @map("tenant_id") @db.Uuid
@@ -1120,6 +1132,7 @@ model Item {
   mfgOrderConsumption  MfgOrderConsumption[]
   maintPartLines       MaintPartLine[]
   drugInfo             DrugInfo?
+  extraBarcodes        ItemBarcode[]
   priceListItems       PriceListItem[]
   categoryId           String?               @map("category_id") @db.Uuid
 
@@ -2371,6 +2384,8 @@ model PosSettings {
   tenantId                String   @id @map("tenant_id") @db.Uuid
   cashDifferenceAccountId String?  @map("cash_difference_account_id") @db.Uuid
   returnLimit             Decimal? @map("return_limit") @db.Decimal(20, 6)
+  /// The first two digits of the labels the company's scale prints. Null: no scale.
+  scalePrefix             String?  @map("scale_prefix")
 
   @@map("pos_settings")
 }

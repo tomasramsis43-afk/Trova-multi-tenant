@@ -90,6 +90,9 @@ const CategoryPatch = z.strictObject({
   nameEn: z.string().trim().min(1).max(80).nullable().optional(),
   isActive: z.boolean().optional(),
 });
+const BarcodesBody = z.strictObject({
+  barcodes: z.array(z.string().trim().min(1).max(64)).max(20),
+});
 const UnitsBody = z.strictObject({
   units: z
     .array(
@@ -298,6 +301,7 @@ export class InventoryController {
               OR: [
                 { sku: { contains: q.q, mode: 'insensitive' } },
                 { barcode: q.q },
+                { extraBarcodes: { some: { code: q.q } } },
                 { nameAr: { contains: q.q, mode: 'insensitive' } },
                 { nameEn: { contains: q.q, mode: 'insensitive' } },
               ],
@@ -358,12 +362,7 @@ export class InventoryController {
       if (await tx.item.findFirst({ where: { sku: body.sku }, select: { id: true } })) {
         throw new ConflictException({ code: 'SKU_TAKEN' });
       }
-      if (
-        body.barcode &&
-        (await tx.item.findFirst({ where: { barcode: body.barcode }, select: { id: true } }))
-      ) {
-        throw new ConflictException({ code: 'BARCODE_TAKEN' });
-      }
+      if (body.barcode) await this.barcodesFree(tx, tenantId, [body.barcode]);
       await this.assertTaxCode(tx, body.saleTaxCodeId);
       await this.assertCategory(tx, body.categoryId);
       const item = await tx.item.create({
@@ -411,11 +410,9 @@ export class InventoryController {
         }
       }
       if (body.barcode) {
-        const other = await tx.item.findFirst({
-          where: { barcode: body.barcode, NOT: { id } },
-          select: { id: true },
-        });
-        if (other) throw new ConflictException({ code: 'BARCODE_TAKEN' });
+        await this.barcodesFree(tx, req.auth!.tenantId!, [body.barcode], id);
+        // Made the main one: it is no longer also a further one.
+        await tx.itemBarcode.deleteMany({ where: { itemId: id, code: body.barcode } });
       }
       if (body.isActive === false) {
         const held = await tx.stockBalance.count({ where: { itemId: id, qty: { not: 0 } } });
@@ -538,6 +535,76 @@ export class InventoryController {
       });
       return body.units;
     });
+  }
+
+  @Get('items/:id/barcodes')
+  @RequirePermission('inventory.items.view')
+  @BranchShared()
+  async barcodes(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, async (tx) => {
+      if (!(await tx.item.findUnique({ where: { id }, select: { id: true } }))) {
+        throw new NotFoundException({ code: 'ITEM_NOT_FOUND' });
+      }
+      const rows = await tx.itemBarcode.findMany({
+        where: { itemId: id },
+        select: { code: true },
+        orderBy: { code: 'asc' },
+      });
+      return rows.map((r) => r.code);
+    });
+  }
+
+  /** Replaces the further barcodes; the main one is edited with the item. */
+  @Put('items/:id/barcodes')
+  @RequirePermission('inventory.items.manage')
+  async setBarcodes(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(BarcodesBody)) { barcodes }: z.infer<typeof BarcodesBody>,
+  ) {
+    const tenantId = req.auth!.tenantId!;
+    return this.inTenant(req, async (tx) => {
+      // The item first, as when the item itself is edited.
+      await tx.$executeRaw`SELECT 1 FROM items WHERE id = ${id}::uuid FOR NO KEY UPDATE`;
+      const item = await tx.item.findUnique({ where: { id }, select: { barcode: true } });
+      if (!item) throw new NotFoundException({ code: 'ITEM_NOT_FOUND' });
+      if (new Set(barcodes).size !== barcodes.length || barcodes.includes(item.barcode ?? '')) {
+        throw new ConflictException({ code: 'DUPLICATE_BARCODE' });
+      }
+      await this.barcodesFree(tx, tenantId, barcodes, id);
+      await tx.itemBarcode.deleteMany({ where: { itemId: id } });
+      await tx.itemBarcode.createMany({
+        data: barcodes.map((code) => ({ tenantId, itemId: id, code })),
+      });
+      await writeAudit(tx, {
+        tenantId,
+        actorId: req.auth!.userId,
+        action: 'inventory.item.barcodes',
+        entity: 'item',
+        entityId: id,
+        after: { barcodes },
+      });
+      return barcodes;
+    });
+  }
+
+  /**
+   * A scanned code names one item: none of these may be another item's, main or further. The
+   * two live in different tables, so each code is locked while it is checked.
+   */
+  private async barcodesFree(tx: TenantTx, tenantId: string, codes: string[], itemId?: string) {
+    for (const code of [...codes].sort()) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`barcode:${tenantId}:${code}`}, 0))`;
+    }
+    const main = await tx.item.findFirst({
+      where: { barcode: { in: codes }, ...(itemId ? { id: { not: itemId } } : {}) },
+      select: { id: true },
+    });
+    const further = await tx.itemBarcode.findFirst({
+      where: { code: { in: codes }, ...(itemId ? { itemId: { not: itemId } } : {}) },
+      select: { itemId: true },
+    });
+    if (main || further) throw new ConflictException({ code: 'BARCODE_TAKEN' });
   }
 
   // ---------- stock views ----------

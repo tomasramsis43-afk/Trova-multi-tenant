@@ -17,6 +17,7 @@ import {
 } from '../../../../components/inventory/common';
 import { Alert, Dialog, Empty, Field, Loading, SelectField } from '../../../../components/ui';
 import { UnitsDialog } from '../../../../components/inventory/units-dialog';
+import { BarcodesDialog } from '../../../../components/inventory/barcodes-dialog';
 import { Segments } from '../../../../components/sales/common';
 import { api } from '../../../../lib/api';
 import { formatAmount } from '../../../../lib/format';
@@ -91,6 +92,7 @@ export default function ItemsPage() {
   const [error, setError] = useState<string | null>(null);
   const [toggling, setToggling] = useState<Item | null>(null);
   const [units, setUnits] = useState<Item | null>(null);
+  const [barcodes, setBarcodes] = useState<Item | null>(null);
 
   function open(edit: Item | null) {
     setForm(
@@ -371,6 +373,13 @@ export default function ItemsPage() {
                           <button
                             type="button"
                             className="t-btn t-btn-ghost t-btn-sm"
+                            onClick={() => setBarcodes(i)}
+                          >
+                            {tr('الباركود')}
+                          </button>
+                          <button
+                            type="button"
+                            className="t-btn t-btn-ghost t-btn-sm"
                             onClick={() => setToggling(i)}
                           >
                             {i.isActive ? tr('إيقاف', undefined, 'action') : tr('تفعيل')}
@@ -563,6 +572,7 @@ export default function ItemsPage() {
         />
       ) : null}
       {units ? <UnitsDialog item={units} onClose={() => setUnits(null)} /> : null}
+      {barcodes ? <BarcodesDialog item={barcodes} onClose={() => setBarcodes(null)} /> : null}
     </>
   );
 }

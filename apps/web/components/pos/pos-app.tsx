@@ -38,6 +38,7 @@ type View =
       hasShift: boolean;
       returns: boolean;
       restaurant: boolean;
+      scalePrefix: string | null;
       methods: PaymentMethod[];
     };
 
@@ -108,6 +109,7 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
         const state = await call<{
           acceptsReturns?: boolean;
           restaurantOrders?: boolean;
+          scalePrefix?: string;
           vatNumber?: string | null;
           logo?: string | null;
           taxQr?: boolean;
@@ -117,6 +119,7 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
         await store.setMeta('acceptsReturns', state.acceptsReturns === true);
         // Only a server that says so takes an order on a sale.
         await store.setMeta('restaurantOrders', state.restaurantOrders === true);
+        await store.setMeta('scalePrefix', state.scalePrefix ?? null);
         // An older server sends no list, and would refuse a sale that names a method.
         await store.setMeta('paymentMethods', state.paymentMethods ?? []);
         if (state.vatNumber !== undefined) {
@@ -141,6 +144,7 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
       hasShift: device.shiftId !== null,
       returns: (await store.getMeta<boolean>('acceptsReturns')) ?? false,
       restaurant: (await store.getMeta<boolean>('restaurantOrders')) ?? false,
+      scalePrefix: (await store.getMeta<string | null>('scalePrefix')) ?? null,
       methods: (await store.getMeta<PaymentMethod[]>('paymentMethods')) ?? [],
     });
   }, [store, call]);
@@ -244,6 +248,7 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
             config={view.config}
             returns={view.returns}
             restaurant={view.restaurant}
+            scalePrefix={view.scalePrefix}
             openOrder={wanted}
             onOrderOpened={opened}
             methods={view.methods}

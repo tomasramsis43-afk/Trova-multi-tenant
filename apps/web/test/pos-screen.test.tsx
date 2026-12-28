@@ -82,6 +82,16 @@ describe('cashier', () => {
     expect(screen.getByTestId('total').textContent).toContain('23.00');
   });
 
+  it('reads a scale label: the item, its weight, and a quantity that is not edited', async () => {
+    // 21 + item 00042 + 350 grams + check digit, at 10 the kilogram.
+    await setup([{ ...ITEM, sku: '42', baseUnit: 'كجم' }], offline, { scalePrefix: '21' });
+    scan('2100042003507');
+    scan('2100042003507');
+    expect(screen.getByTestId('total').textContent).toContain('8.06');
+    expect(screen.queryByRole('textbox', { name: /كمية/ })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'حذف' })).toHaveLength(2);
+  });
+
   it('stays up and blocks payment when the cart is worth nothing', async () => {
     await setup([{ ...ITEM, unitPrice: '0' }]);
     scan('6281001');

@@ -39,7 +39,12 @@ export class SuppliesService {
       where: {
         isStocked: true,
         isActive: true,
-        OR: [{ sku: contains }, { nameAr: contains }, { barcode: contains }],
+        OR: [
+          { sku: contains },
+          { nameAr: contains },
+          { barcode: contains },
+          { extraBarcodes: { some: { code: contains } } },
+        ],
       },
       select: { id: true, nameAr: true, baseUnit: true, tracking: true },
       orderBy: { nameAr: 'asc' },

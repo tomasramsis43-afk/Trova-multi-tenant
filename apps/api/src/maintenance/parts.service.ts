@@ -45,7 +45,16 @@ export class PartsService {
       where: {
         isStocked: true,
         isActive: true,
-        ...(q ? { OR: [{ sku: contains }, { nameAr: contains }, { barcode: contains }] } : {}),
+        ...(q
+          ? {
+              OR: [
+                { sku: contains },
+                { nameAr: contains },
+                { barcode: contains },
+                { extraBarcodes: { some: { code: contains } } },
+              ],
+            }
+          : {}),
       },
       select: { id: true, sku: true, nameAr: true, baseUnit: true, tracking: true },
       orderBy: { sku: 'asc' },

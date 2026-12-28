@@ -185,6 +185,8 @@ export function ReturnDialog({
         {sale.lines.map((l) => {
           const left = unitsLeft(l);
           const chosen = units[l.lineNo] ?? 0;
+          // A weighed line is stepped to with the buttons: typing digits would lose the point.
+          const weighed = !Number.isInteger(Number(l.qty));
           const set = (n: number) =>
             setUnits((u) => ({ ...u, [l.lineNo]: Math.max(0, Math.min(left, n)) }));
           return (
@@ -218,6 +220,7 @@ export function ReturnDialog({
                   inputMode="numeric"
                   aria-label={tr('كمية مرتجع {name}', { name: l.name })}
                   disabled={left === 0}
+                  readOnly={weighed}
                   value={chosen}
                   onChange={(e) => set(Number(e.target.value.replace(/\D/g, '')) || 0)}
                 />

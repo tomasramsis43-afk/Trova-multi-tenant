@@ -239,4 +239,13 @@ export const inventory: Dictionary = {
   'قبل الضريبة {net} والضريبة {tax}': 'Before tax {net}, VAT {tax}',
   'الزبون هيدفع {total}': 'The customer pays {total}',
   'السعر المكتوب': 'The price typed is',
+  'باركود {nameAr}': 'Barcodes of {nameAr}',
+  'حفظ الباركود': 'Save barcodes',
+  'الباركود الأساسي: {code}. أضف هنا أي باركود آخر لنفس الصنف.':
+    'Main barcode: {code}. Add any other barcode of the same item here.',
+  'أضف هنا كل باركود يُقرأ لهذا الصنف.': 'Add here every barcode that should read as this item.',
+  'باركود إضافي {n}': 'Additional barcode {n}',
+  'حذف الباركود {n}': 'Remove barcode {n}',
+  'إضافة باركود': 'Add barcode',
+  'الباركود مكرر في نفس الصنف.': 'The barcode is repeated on the same item.',
 };
