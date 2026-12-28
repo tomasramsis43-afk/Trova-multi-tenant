@@ -70,7 +70,7 @@ export const SECTOR_MODULES: Readonly<Record<string, readonly string[]>> = {
   hotel: ['maintenance'],
   pharmacy: ['pos', 'shop', 'pharmacy'],
   clinic: ['clinic'],
-  hospital: ['clinic', 'maintenance'],
+  hospital: ['clinic', 'maintenance', 'pharmacy'],
   optics: ['pos', 'shop'],
   salon: ['pos'],
   gym: ['pos', 'maintenance'],

@@ -16,6 +16,7 @@ import { Alert, Dialog, Empty, Field, Loading, SelectField } from '../../../../c
 import { api } from '../../../../lib/api';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { suits } from '../../../../lib/sector-screens';
 import type { Account } from '../../../../lib/types';
 import { tr } from '../../../../lib/i18n';
 
@@ -383,7 +384,9 @@ export default function SalesSettingsPage() {
       </div>
       <PostingAccounts />
       <TaxCodes />
-      <NameList title={tr('مندوبو المبيعات')} path="/v1/sales/salespeople" field="name" />
+      {suits('sales-commissions', access) ? (
+        <NameList title={tr('مندوبو المبيعات')} path="/v1/sales/salespeople" field="name" />
+      ) : null}
     </>
   );
 }

@@ -15,7 +15,7 @@ import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSession } from '../../lib/session';
-import { canCompany } from '../../lib/nav';
+import { can, canCompany } from '../../lib/nav';
 import { api, ApiError } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { today } from '../../lib/ledger';
@@ -731,7 +731,14 @@ export function DocEditor({
           title={tr('تعذر تحميل قائمة أسعار العميل، فالأسعار المعبأة هي الأساسية.')}
         />
       ) : null}
-      {warehouses.length === 0 ? <Alert tone="warn" title={tr('أضف مستودعًا نشطًا أولًا.')} /> : null}
+      {warehouses.length === 0 ? (
+        <Alert tone="warn" title={tr('أضف مستودعًا نشطًا أولًا.')}>
+          {/* Some lines of business have no warehouses in their menu. */}
+          {can(access, 'inventory.warehouses.view') ? (
+            <Link href="/inventory/warehouses">{tr('المستودعات')}</Link>
+          ) : null}
+        </Alert>
+      ) : null}
       {!taxes.some((t) => t.isActive) ? (
         <Alert tone="warn" title={tr('أضف رمز ضريبة نشطًا من إعدادات المبيعات أولًا.')} />
       ) : null}

@@ -22,9 +22,10 @@ import { Segments } from '../../../../components/sales/common';
 import { api } from '../../../../lib/api';
 import { formatAmount } from '../../../../lib/format';
 import { journeyOf, pricesWithTax } from '../../../../lib/journey';
-import { canCompany } from '../../../../lib/nav';
+import { canCompany, SCREENS, screenTitle } from '../../../../lib/nav';
 import { shelfPrice } from '../../../../lib/pos/sale';
 import { useSession } from '../../../../lib/session';
+import { suits } from '../../../../lib/sector-screens';
 import { MoreRows, useMore } from '../../../../components/paged';
 import { tr } from '../../../../lib/i18n';
 import { NameList } from '../../../../components/name-list';
@@ -243,7 +244,14 @@ export default function ItemsPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>{tr('الأصناف')}</h1>
+          <h1>
+            {tr(
+              screenTitle(
+                SCREENS.find((s) => s.id === 'items')!,
+                access,
+              ),
+            )}
+          </h1>
           <p className="t-muted">
             {rows
               ? tr(
@@ -255,9 +263,11 @@ export default function ItemsPage() {
           </p>
         </div>
         <div className="t-row t-push">
-          <Link className="t-btn t-btn-ghost" href="/inventory/labels">
-            {tr('ملصقات الباركود')}
-          </Link>
+          {suits('labels', access) ? (
+            <Link className="t-btn t-btn-ghost" href="/inventory/labels">
+              {tr('ملصقات الباركود')}
+            </Link>
+          ) : null}
           {manage ? (
             <>
               <ImportLink kind="items" />

@@ -62,6 +62,7 @@ export const DONE: readonly string[] = [
   'components/home/timeline.tsx',
   'components/home/use-media.ts',
   'lib/nav.ts',
+  'lib/sector-screens.ts',
   'lib/apps.ts',
   'lib/format.ts',
   'lib/cash-timeline.ts',

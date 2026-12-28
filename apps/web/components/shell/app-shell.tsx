@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { api } from '../../lib/api';
 import { daysText, daysUntil, formatDate } from '../../lib/format';
 import { journeyOf } from '../../lib/journey';
-import { can, SCREENS } from '../../lib/nav';
+import { can, SCREENS, screenTitle, type Access } from '../../lib/nav';
 import { SessionProvider, useSession } from '../../lib/session';
 import { ETA, ZATCA } from '../e-invoicing/data';
 import { EInvoicingLine } from '../journey/einvoicing-line';
@@ -24,13 +24,13 @@ const STATUS_TEXT: Record<string, string> = {
   cancelled: 'الاشتراك ملغي، لذلك يمكنك العرض والتصدير فقط.',
 };
 
-function titleOf(path: string): string {
-  let best: { href: string; title: string } | null = null;
+function titleOf(path: string, access: Access): string {
+  let best: (typeof SCREENS)[number] | null = null;
   for (const s of SCREENS) {
     const hit = s.href === '/' ? path === '/' : path === s.href || path.startsWith(`${s.href}/`);
     if (hit && (!best || s.href.length > best.href.length)) best = s;
   }
-  return best ? tr(best.title) : 'Trova';
+  return best ? tr(screenTitle(best, access)) : 'Trova';
 }
 
 function SubscriptionNotice() {
@@ -125,7 +125,7 @@ function Shell({ children }: { children: ReactNode }) {
     };
   }, [access.mfaSetupRequired, access.companyId]);
 
-  const title = titleOf(path);
+  const title = titleOf(path, access);
   useEffect(() => {
     document.title = title === 'Trova' ? title : `${title} | Trova`;
   }, [title]);

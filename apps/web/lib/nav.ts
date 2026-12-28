@@ -1,5 +1,6 @@
 import { tr } from './i18n';
 import { journeyOf, type JourneyTab } from './journey';
+import { namesFor, suits } from './sector-screens';
 // Every screen the app has, and who may see it. The top bar, its section panels, the
 // sections page and the command bar are all built from this list. The server still checks every call:
 // hiding a screen here is for clarity, not for security (docs/AUTHORIZATION.md).
@@ -1126,14 +1127,20 @@ export function canSee(screen: Screen, access: Access | null): boolean {
   if (screen.module && !access.modules.includes(screen.module)) return false;
   if (screen.anyOf && !screen.anyOf.some((p) => access.permissions.includes(p))) return false;
   if (screen.wholeCompany && access.branchOnly?.includes(screen.wholeCompany)) return false;
-  return true;
+  return suits(screen.id, access);
 }
+
+/** A screen's name as this company knows it. */
+export const screenTitle = (screen: Pick<Screen, 'id' | 'title'>, access: Access | null): string =>
+  namesFor(access?.company?.sector).screens?.[screen.id] ?? screen.title;
 
 export function visibleScreens(
   access: Access | null,
   screens: readonly Screen[] = SCREENS,
 ): Screen[] {
-  return screens.filter((s) => canSee(s, access));
+  return screens
+    .filter((s) => canSee(s, access))
+    .map((s) => ({ ...s, title: screenTitle(s, access) }));
 }
 
 /** The tabs of this company's road that the user may open; empty without a road. */
@@ -1161,7 +1168,12 @@ export interface NavGroup extends Group {
 /** Groups that have at least one screen this user can open, in menu order. */
 export function navGroups(access: Access | null, screens: readonly Screen[] = SCREENS): NavGroup[] {
   const visible = visibleScreens(access, screens);
-  return GROUPS.map((g) => ({ ...g, screens: visible.filter((s) => s.group === g.id) }))
+  const names = namesFor(access?.company?.sector).groups;
+  return GROUPS.map((g) => ({
+    ...g,
+    ...names?.[g.id],
+    screens: visible.filter((s) => s.group === g.id),
+  }))
     .filter((g) => g.id === 'home' || g.screens.length > 0)
     .map((g, i) => ({ ...g, digit: i < 10 ? String((i + 1) % 10) : '' }));
 }

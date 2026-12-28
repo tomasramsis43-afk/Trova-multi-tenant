@@ -1,0 +1,99 @@
+// Which screens suit a line of business (Tenant.sector). Hiding is for clarity only, never for
+// security: the address still opens and the server checks every call. A company without a known
+// line of business, and «other», see everything.
+import type { Access } from './nav';
+
+type Ids = readonly string[];
+
+// The building blocks most rows share.
+const QUOTES: Ids = ['sales-orders', 'sales-commissions'];
+const RETAIL_PRICING: Ids = ['price-lists', 'labels'];
+const PROJECT_BASED: Ids = ['sales-offers', 'sales-commissions', ...RETAIL_PRICING];
+const NO_STOCK: Ids = ['warehouses', 'stock', 'adjustments', 'counts', 'transfers'];
+const OFFICE: Ids = [...PROJECT_BASED, ...NO_STOCK];
+const REPAIRS: Ids = ['sales-offers', 'sales-commissions', 'price-lists'];
+const EATERY: Ids = [...QUOTES, ...RETAIL_PRICING];
+const CARE: Ids = ['sales-orders', 'sales-offers', 'sales-commissions'];
+
+/** The screens each line of business does not get; a web test keeps the keys in step. */
+export const HIDDEN_SCREENS: Readonly<Record<string, Ids>> = {
+  grocery: QUOTES,
+  clothing: QUOTES,
+  electronics: [],
+  furniture: [],
+  hardware: [],
+  bookstore: ['sales-commissions'],
+  ecommerce: CARE,
+  restaurant: EATERY,
+  cafe: EATERY,
+  bakery: ['sales-commissions'],
+  hotel: PROJECT_BASED,
+  pharmacy: QUOTES,
+  clinic: [...CARE, ...RETAIL_PRICING, 'clinic-inpatient'],
+  // Price lists and labels come back with the pharmacy app (hiddenFor).
+  hospital: [...CARE, ...RETAIL_PRICING],
+  optics: ['sales-commissions'],
+  salon: [...QUOTES, 'price-lists'],
+  gym: ['sales-commissions', ...RETAIL_PRICING],
+  contracting: PROJECT_BASED,
+  engineering: OFFICE,
+  real_estate: [...PROJECT_BASED, 'sales-orders'],
+  wholesale: [],
+  distribution: [],
+  factory: [],
+  workshop: REPAIRS,
+  consulting: OFFICE,
+  law: OFFICE,
+  agency: OFFICE,
+  field_service: REPAIRS,
+  nonprofit: ['labels'],
+};
+
+type Company = Pick<Access, 'modules'> & { company?: { sector?: string | null } };
+
+function hiddenFor(access: Company): Ids {
+  const sector = access.company?.sector;
+  if (!sector || !Object.hasOwn(HIDDEN_SCREENS, sector)) return [];
+  const hidden = HIDDEN_SCREENS[sector]!;
+  // A hospital with its own pharmacy prices medicines and labels them.
+  return sector === 'hospital' && access.modules.includes('pharmacy')
+    ? hidden.filter((id) => !RETAIL_PRICING.includes(id))
+    : hidden;
+}
+
+export const suits = (screenId: string, access: Company): boolean =>
+  !hiddenFor(access).includes(screenId);
+
+const SCALES = new Set(['grocery', 'bakery', 'restaurant', 'cafe', 'hardware', 'wholesale']);
+
+/** Whether barcodes from a weighing scale make sense at this company's till. */
+export const weighs = (sector: string | null | undefined): boolean =>
+  !sector || !Object.hasOwn(HIDDEN_SCREENS, sector) || SCALES.has(sector);
+
+interface Names {
+  groups?: Readonly<Record<string, { title: string; hint?: string }>>;
+  screens?: Readonly<Record<string, string>>;
+}
+
+const OFFICE_NAMES: Names = {
+  groups: { inventory: { title: 'الأصناف والخدمات', hint: 'ما تبيعه وأسعاره' } },
+  screens: { items: 'الأصناف والخدمات' },
+};
+const KITCHEN_NAMES: Names = {
+  groups: { manufacturing: { title: 'الوصفات والتحضير', hint: 'مكونات الأصناف وتحضيرها' } },
+};
+
+const NAMES: Readonly<Record<string, Names>> = {
+  hospital: { groups: { clinic: { title: 'المستشفى' } } },
+  engineering: OFFICE_NAMES,
+  consulting: OFFICE_NAMES,
+  law: OFFICE_NAMES,
+  agency: OFFICE_NAMES,
+  restaurant: KITCHEN_NAMES,
+  cafe: KITCHEN_NAMES,
+  bakery: KITCHEN_NAMES,
+};
+
+/** What this line of business calls a section or a screen, where the usual name does not fit. */
+export const namesFor = (sector: string | null | undefined): Names =>
+  (sector && Object.hasOwn(NAMES, sector) && NAMES[sector]) || {};

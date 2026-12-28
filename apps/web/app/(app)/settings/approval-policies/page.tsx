@@ -8,6 +8,7 @@ import { formatAmount } from '../../../../lib/format';
 import { isValidAmount } from '../../../../lib/ledger';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { suits } from '../../../../lib/sector-screens';
 import type {
   ApprovalLevel,
   DocTypeDef,
@@ -85,6 +86,13 @@ export default function ApprovalPoliciesPage() {
     void load();
   }, [load, access.companyId]);
 
+  // The company's own documents; a policy being edited keeps its type.
+  const choices = docTypes.filter(
+    (d) =>
+      access.modules.includes(d.module) &&
+      ((d.key !== 'sales.quote' && d.key !== 'sales.order') || suits('sales-orders', access)),
+  );
+
   const docName = (key: string) => nameOf(docTypes.find((d) => d.key === key) ?? { nameAr: key });
   const approverName = (l: ApprovalLevel) =>
     l.approverType === 'role'
@@ -97,7 +105,7 @@ export default function ApprovalPoliciesPage() {
     setForm({
       id: p?.id ?? null,
       version: p?.version ?? 1,
-      docType: p?.docType ?? docTypes[0]?.key ?? '',
+      docType: p?.docType ?? choices[0]?.key ?? '',
       name: p?.name ?? '',
       priority: String(p?.priority ?? 100),
       isActive: p?.isActive ?? true,
@@ -318,7 +326,7 @@ export default function ApprovalPoliciesPage() {
               disabled={!!form.id}
               onChange={(e) => setForm({ ...form, docType: e.target.value })}
             >
-              {docTypes.map((d) => (
+              {(form.id ? docTypes.filter((d) => d.key === form.docType) : choices).map((d) => (
                 <option key={d.key} value={d.key}>
                   {nameOf(d)}
                 </option>

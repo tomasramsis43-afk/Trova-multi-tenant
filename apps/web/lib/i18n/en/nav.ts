@@ -337,4 +337,9 @@ export const nav: Dictionary = {
   'ضريبة الخصم والاستقطاع': 'Withholding tax',
   استقطاع: 'withholding',
   خصم: 'discount',
+  المستشفى: 'Hospital',
+  'الأصناف والخدمات': 'Items and services',
+  'ما تبيعه وأسعاره': 'What you sell and its prices',
+  'الوصفات والتحضير': 'Recipes and preparation',
+  'مكونات الأصناف وتحضيرها': 'What items are made of and how',
 };

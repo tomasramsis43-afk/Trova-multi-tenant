@@ -305,7 +305,7 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
     items: [
       industry('pharmacy', 'صيدلية', [...SHOP, 'hr', 'shop', 'pharmacy']),
       industry('clinic', 'عيادة أو مركز طبي', [...TRADE, 'payroll', 'clinic']),
-      industry('hospital', 'مستشفى', [...TRADE, 'payroll', 'clinic', 'maintenance']),
+      industry('hospital', 'مستشفى', [...TRADE, 'payroll', 'clinic', 'maintenance', 'pharmacy']),
       industry('optics', 'نظارات وبصريات', [...SHOP, 'crm', 'shop']),
       industry('salon', 'صالون أو مركز تجميل', [...SHOP, 'hr']),
       industry('gym', 'نادٍ رياضي', [...SHOP, 'fixed_assets', 'crm', 'maintenance']),
