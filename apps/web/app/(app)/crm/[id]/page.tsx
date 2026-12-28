@@ -30,6 +30,7 @@ import { api } from '../../../../lib/api';
 import { formatDate } from '../../../../lib/format';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
+import { suits } from '../../../../lib/sector-screens';
 import { tr } from '../../../../lib/i18n';
 
 export default function LeadPage() {
@@ -67,7 +68,8 @@ export default function LeadPage() {
     manage &&
     l.status !== 'lost' &&
     (canSell(access, 'sales.customers.manage') || canSell(access, 'sales.customers.view'));
-  const mayQuote = open && canSell(access, 'sales.invoices.create');
+  const mayQuote =
+    open && canSell(access, 'sales.invoices.create') && suits('sales-orders', access);
   const status = LEAD_STATUS[l.status];
 
   const facts: [string, React.ReactNode][] = [
