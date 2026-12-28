@@ -294,6 +294,8 @@ export const AUDIT_ACTION: Record<string, string> = {
   'clinic.operation.done': 'تسجيل عملية تمت',
   'clinic.operation.cancel': 'إلغاء عملية',
   'clinic.fee.collect_stay': 'تحصيل إقامة',
+  'clinic.fee.deposit': 'استلام عربون',
+  'clinic.fee.deposit_refund': 'رد عربون',
   'clinic.order.view': 'فتح نتائج الفحوص',
   'clinic.fee.collect_tests': 'تحصيل فحوص',
   'clinic.insurer.create': 'إضافة شركة تأمين',

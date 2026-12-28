@@ -279,7 +279,23 @@ export interface StayFee {
   admittedDay: string;
   dischargedDay: string;
   total: string;
+  deposit: string;
+  toPay: string;
+  /** Deposit money above the bill, still the patient's. */
+  excess: string;
   accounts: { id: string; code: string; nameAr: string }[];
+}
+
+export interface Deposits {
+  rows: {
+    receiptId: string;
+    number: string;
+    date: string;
+    amount: string;
+    left: string;
+    reversed: boolean;
+  }[];
+  accounts: StayFee['accounts'];
 }
 
 /** 615 → "10:15". */

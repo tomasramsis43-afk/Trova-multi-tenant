@@ -8,6 +8,8 @@ import {
 import type { TenantTx } from '@trova/db';
 import { add, compare, div, isZero, mul, roundToCurrency, sub } from '@trova/money';
 import type { BranchScope } from '../authz/branch-scope.js';
+import { JournalService } from '../accounting/journal.service.js';
+import { createRefund, refundedFrom } from '../accounting/refunds.js';
 import { liveInvoices } from '../projects/billed.js';
 import { ReceiptService, receivingAccounts } from '../sales/receipt.service.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
@@ -43,6 +45,7 @@ export class ClinicBillingService {
   constructor(
     private readonly invoices: SalesInvoiceService,
     private readonly receipts: ReceiptService,
+    private readonly journal: JournalService,
   ) {}
 
   async settings(tx: TenantTx, tenantId: string) {
@@ -614,6 +617,163 @@ export class ClinicBillingService {
     return { invoiceId, receiptId: receipt.id, amount };
   }
 
+  /** The stay's deposits and what is left of each to set against a bill. */
+  private async held(tx: TenantTx, admissionId: string) {
+    const rows = await tx.clinicDeposit.findMany({
+      where: { admissionId },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        receipt: {
+          select: {
+            id: true,
+            number: true,
+            date: true,
+            amount: true,
+            customerId: true,
+            reversal: { select: { id: true } },
+            allocations: { select: { invoiceId: true, amount: true } },
+          },
+        },
+      },
+    });
+    const list = [];
+    for (const { receipt: r } of rows) {
+      const used = add('0', ...r.allocations.map((a) => a.amount.toFixed()));
+      const left = r.reversal
+        ? '0'
+        : sub(sub(r.amount.toFixed(), used), await refundedFrom(tx, { receiptId: r.id }));
+      list.push({
+        receiptId: r.id,
+        number: r.number,
+        date: r.date.toISOString().slice(0, 10),
+        amount: r.amount.toFixed(),
+        left: r.reversal ? '0' : left,
+        reversed: !!r.reversal,
+        customerId: r.customerId,
+        invoiceIds: r.allocations.map((a) => a.invoiceId),
+      });
+    }
+    return list;
+  }
+
+  /** Money taken for this stay that is still the patient's. */
+  async depositLeft(tx: TenantTx, admissionId: string): Promise<string> {
+    return add('0', ...(await this.held(tx, admissionId)).map((d) => d.left));
+  }
+
+  async deposits(tx: TenantTx, id: string) {
+    const a = await tx.clinicAdmission.findUnique({ where: { id }, select: { branchId: true } });
+    if (!a) throw new NotFoundException({ code: 'ADMISSION_NOT_FOUND' });
+    const { baseCurrency } = await tx.tenant.findFirstOrThrow({ select: { baseCurrency: true } });
+    const accounts = await receivingAccounts(tx, deskScope(a.branchId));
+    return {
+      rows: (await this.held(tx, id)).map(
+        ({ receiptId, number, date, amount, left, reversed }) => ({
+          receiptId,
+          number,
+          date,
+          amount,
+          left,
+          reversed,
+        }),
+      ),
+      accounts: accounts
+        .filter((x) => x.isActive && (!x.currency || x.currency === baseCurrency))
+        .map((x) => ({ id: x.id, code: x.code, nameAr: x.nameAr })),
+    };
+  }
+
+  /** A receipt set against nothing yet, to the walk-in customer; the file number, never the name. */
+  async takeDeposit(
+    tx: TenantTx,
+    ctx: Ctx,
+    id: string,
+    input: { requestId: string; accountId: string; amount: string },
+  ) {
+    await tx.$executeRaw`SELECT 1 FROM clinic_admissions WHERE id = ${id}::uuid FOR UPDATE`;
+    const a = await tx.clinicAdmission.findUnique({
+      where: { id },
+      select: { status: true, branchId: true, patient: { select: { fileNo: true } } },
+    });
+    if (!a) throw new NotFoundException({ code: 'ADMISSION_NOT_FOUND' });
+    const sent = await tx.salesReceipt.findFirst({
+      where: { requestId: input.requestId },
+      select: { id: true, clinicDeposits: { select: { admissionId: true } } },
+    });
+    if (sent && sent.clinicDeposits[0]?.admissionId !== id) {
+      throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
+    }
+    if (!sent && a.status !== 'admitted') throw new ConflictException({ code: 'NOT_ADMITTED' });
+    const s = await tx.clinicSettings.findUnique({ where: { tenantId: ctx.tenantId } });
+    if (!s?.serviceItemId || !s.taxCodeId) {
+      throw new ConflictException({ code: 'CLINIC_BILLING_NOT_SET' });
+    }
+    const receipt = await this.receipts.create(tx, ctx, deskScope(a.branchId), {
+      requestId: input.requestId,
+      customerId: await this.customer(tx, ctx.tenantId, s.customerId),
+      branchId: a.branchId,
+      accountId: input.accountId,
+      date: new Date(`${await companyDay(tx, ctx.tenantId)}T00:00:00.000Z`),
+      amount: input.amount,
+      memo: `عربون إقامة، ملف ${a.patient.fileNo}`,
+      allocations: [],
+    });
+    if (!sent) {
+      await tx.clinicDeposit.create({
+        data: { tenantId: ctx.tenantId, admissionId: id, receiptId: receipt.id },
+        select: { id: true },
+      });
+      await audit(tx, ctx, 'fee.deposit', 'clinic_admission', id, {
+        receiptId: receipt.id,
+        amount: input.amount,
+      });
+    }
+    return { receiptId: receipt.id, number: receipt.number };
+  }
+
+  /** Gives back what is left of one deposit, from that receipt alone. */
+  async refundDeposit(
+    tx: TenantTx,
+    ctx: Ctx,
+    id: string,
+    receiptId: string,
+    input: { requestId: string; accountId: string; amount: string },
+  ) {
+    await tx.$executeRaw`SELECT 1 FROM clinic_admissions WHERE id = ${id}::uuid FOR UPDATE`;
+    const d = await tx.clinicDeposit.findFirst({
+      where: { admissionId: id, receiptId },
+      select: {
+        admission: { select: { branchId: true, patient: { select: { fileNo: true } } } },
+        receipt: { select: { customerId: true } },
+      },
+    });
+    if (!d) throw new NotFoundException({ code: 'ADMISSION_NOT_FOUND' });
+    const { branchId } = d.admission;
+    const refund = await createRefund(
+      tx,
+      this.journal,
+      ctx,
+      deskScope(branchId),
+      'customer',
+      {
+        requestId: input.requestId,
+        partyId: d.receipt.customerId,
+        branchId,
+        accountId: input.accountId,
+        date: await companyDay(tx, ctx.tenantId),
+        amount: input.amount,
+        memo: `رد عربون، ملف ${d.admission.patient.fileNo}`,
+      },
+      await receivingAccounts(tx, deskScope(branchId)),
+      receiptId,
+    );
+    await audit(tx, ctx, 'fee.deposit_refund', 'clinic_admission', id, {
+      receiptId,
+      amount: input.amount,
+    });
+    return refund;
+  }
+
   /** What each discharged stay still owes: the same invoice if its receipt was reversed. */
   private async stayDebts(tx: TenantTx, ids: string[]) {
     const rows = await tx.clinicAdmission.findMany({
@@ -670,10 +830,42 @@ export class ClinicBillingService {
       admittedDay: a.admittedDay.toISOString().slice(0, 10),
       dischargedDay: a.dischargedDay!.toISOString().slice(0, 10),
       total: due?.total ?? '0',
+      ...(await this.split(tx, id, due)),
       accounts: accounts
         .filter((x) => x.isActive && (!x.currency || x.currency === baseCurrency))
         .map((x) => ({ id: x.id, code: x.code, nameAr: x.nameAr })),
     };
+  }
+
+  /** How much of the bill the deposits cover, and what is still to be paid now. */
+  private async split(
+    tx: TenantTx,
+    id: string,
+    due: { total: string; invoiceId: string | null } | undefined,
+  ) {
+    const total = due?.total ?? '0';
+    const rows = await this.held(tx, id);
+    let payer: string | null = null;
+    if (due?.invoiceId) {
+      ({ customerId: payer } = await tx.salesInvoice.findUniqueOrThrow({
+        where: { id: due.invoiceId },
+        select: { customerId: true },
+      }));
+    } else if (rows.length) {
+      const a = await tx.clinicAdmission.findUniqueOrThrow({
+        where: { id },
+        select: { tenantId: true },
+      });
+      const s = await tx.clinicSettings.findUnique({ where: { tenantId: a.tenantId } });
+      payer = s?.customerId ?? null;
+    }
+    // The same receipts the collection will set against the invoice.
+    const usable = rows.filter(
+      (d) => d.customerId === payer && !(due?.invoiceId && d.invoiceIds.includes(due.invoiceId)),
+    );
+    const left = add('0', ...usable.map((d) => d.left));
+    const deposit = compare(left, total) > 0 ? total : left;
+    return { deposit, toPay: sub(total, deposit), excess: sub(left, deposit) };
   }
 
   /** One cash invoice and receipt for a stay; the invoice says neither why nor what was done. */
@@ -681,14 +873,19 @@ export class ClinicBillingService {
     tx: TenantTx,
     ctx: Ctx,
     id: string,
-    input: { accountId: string; amount: string },
+    input: { accountId?: string; amount: string },
   ) {
     await tx.$executeRaw`SELECT 1 FROM clinic_admissions WHERE id = ${id}::uuid FOR UPDATE`;
     const a = await this.stay(tx, id);
     const due = (await this.stayDebts(tx, [id])).get(id);
     if (!due) throw new ConflictException({ code: 'FEE_COLLECTED' });
-    if (compare(input.amount, due.total) !== 0) {
-      throw new ConflictException({ code: 'TESTS_CHANGED' });
+    // The cash expected at the desk: the bill less what was taken ahead of it.
+    const { toPay } = await this.split(tx, id, due);
+    if (compare(input.amount, toPay) !== 0) {
+      throw new ConflictException({ code: 'STAY_DUE_CHANGED' });
+    }
+    if (!isZero(toPay) && !input.accountId) {
+      throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
     }
     const date = new Date(`${await companyDay(tx, ctx.tenantId)}T00:00:00.000Z`);
     let invoiceId = due.invoiceId;
@@ -713,16 +910,35 @@ export class ClinicBillingService {
       amount = doc.total;
       await tx.clinicAdmission.update({ where: { id }, data: { invoiceId } });
     }
-    const receipt = await this.receipts.create(tx, ctx, deskScope(a.branchId), {
-      requestId: randomUUID(),
-      customerId,
-      branchId: a.branchId,
-      accountId: input.accountId,
-      date,
-      amount,
-      allocations: [{ invoiceId, amount }],
-    });
+    let remaining = amount;
+    for (const d of await this.held(tx, id)) {
+      if (d.customerId !== customerId || d.invoiceIds.includes(invoiceId)) continue;
+      const part = compare(d.left, remaining) > 0 ? remaining : d.left;
+      if (compare(part, '0') <= 0) continue;
+      await this.receipts.allocate(tx, ctx, deskScope(a.branchId), d.receiptId, [
+        { invoiceId, amount: part },
+      ]);
+      remaining = sub(remaining, part);
+    }
+    // A refund or an allocation from the accounts may have slipped in since the desk looked.
+    if (compare(remaining, add(input.amount, sub(amount, due.total))) !== 0) {
+      throw new ConflictException({ code: 'STAY_DUE_CHANGED' });
+    }
+    let receiptId: string | null = null;
+    if (compare(remaining, '0') > 0) {
+      if (!input.accountId) throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
+      const receipt = await this.receipts.create(tx, ctx, deskScope(a.branchId), {
+        requestId: randomUUID(),
+        customerId,
+        branchId: a.branchId,
+        accountId: input.accountId,
+        date,
+        amount: remaining,
+        allocations: [{ invoiceId, amount: remaining }],
+      });
+      receiptId = receipt.id;
+    }
     await audit(tx, ctx, 'fee.collect_stay', 'clinic_admission', id, { invoiceId, amount });
-    return { invoiceId, receiptId: receipt.id, amount };
+    return { invoiceId, receiptId, amount: remaining };
   }
 }

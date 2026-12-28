@@ -661,10 +661,6 @@ describe('clinic inpatient', () => {
     const valuation = (await get(c.s, '/v1/inventory/valuation').expect(200)).body;
     expect(Number(valuation.total)).toBe(Number(valuation.ledger));
     await send(nurse, 'post', `${url}/notes`, { text: 'given' }).expect(201);
-    await send(reception, 'post', `${url}/discharge`, {}).expect(200);
-    await send(c.s, 'post', `${url}/notes`, { text: 'late' }).expect(409);
-
-    // Money.
     const tax = (
       await send(c.s, 'post', '/v1/sales/tax-codes', {
         code: 'S15',
@@ -692,21 +688,65 @@ describe('clinic inpatient', () => {
       serviceItemId: service,
       taxCodeId: tax,
     }).expect(200);
+
+    // A deposit while admitted: taken once, and it holds up a cancellation.
+    const account = c.acc['1101'];
+    const once2 = { requestId: randomUUID(), accountId: account, amount: '500' };
+    await send(nurse, 'post', `${url}/deposits`, once2).expect(403);
+    const deposit = (await send(reception, 'post', `${url}/deposits`, once2).expect(201)).body;
+    const again = (await send(reception, 'post', `${url}/deposits`, once2).expect(201)).body;
+    expect(again.receiptId).toBe(deposit.receiptId);
+    await send(reception, 'post', `${url}/deposits`, { ...once2, amount: '600' }).expect(409);
+    const receipt = (await get(c.s, `/v1/sales/receipts/${deposit.receiptId}`).expect(200)).body;
+    expect(JSON.stringify(receipt)).not.toContain('Lina');
+    // Refunding the customer's credit in the accounts leaves a patient's deposit alone.
+    const credit = (
+      await get(c.s, `/v1/sales/receipts/credit?customerId=${receipt.customerId}`).expect(200)
+    ).body;
+    expect(Number(credit.available)).toBe(0);
+    const spare = (await admit((await patient('Early')).id, one).expect(201)).body.id as string;
+    const early = `/v1/clinic/admissions/${spare}`;
+    await send(reception, 'post', `${early}/deposits`, once2).expect(409);
+    const back = (
+      await send(reception, 'post', `${early}/deposits`, {
+        requestId: randomUUID(),
+        accountId: account,
+        amount: '100',
+      }).expect(201)
+    ).body;
+    await send(reception, 'post', `${early}/cancel`, {}).expect(409);
+    const giveBack = { requestId: randomUUID(), accountId: account, amount: '100' };
+    const path = `${early}/deposits/${back.receiptId}/refund`;
+    await send(reception, 'post', path, giveBack).expect(403);
+    await send(c.s, 'post', path, { ...giveBack, amount: '101' }).expect(409);
+    await send(c.s, 'post', path, giveBack).expect(201);
+    // Only its own receipt gave the money: the other patient's deposit is whole.
+    const kept = (await get(reception, `${url}/deposits`).expect(200)).body.rows;
+    expect(kept).toMatchObject([{ left: '500' }]);
+    await send(reception, 'post', `${early}/cancel`, {}).expect(200);
+    await send(reception, 'post', `${url}/discharge`, {}).expect(200);
+    await send(c.s, 'post', `${url}/notes`, { text: 'late' }).expect(409);
+    await send(reception, 'post', `${url}/deposits`, { ...once2, requestId: randomUUID() }).expect(
+      409,
+    );
+
     // Two nights at 300 before the move, none after, and the operation.
     const preview = (await get(reception, `${url}/fee`).expect(200)).body;
-    expect(preview).toMatchObject({ total: '2630' });
+    expect(preview).toMatchObject({ total: '2630', deposit: '500', toPay: '2130' });
     const pay = (amount: string) =>
       send(reception, 'post', `${url}/fee`, { accountId: c.acc['1101'], amount });
-    await pay('1').expect(409);
-    const paid = (await pay('2630').expect(201)).body;
     await pay('2630').expect(409);
+    const paid = (await pay('2130').expect(201)).body;
+    await pay('2130').expect(409);
     const invoice = (await get(c.s, `/v1/sales/invoices/${paid.invoiceId}`).expect(200)).body;
     // A reversed receipt leaves the same invoice to be paid.
     await send(c.s, 'post', `/v1/sales/receipts/${paid.receiptId}/reverse`, {
       date: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10),
       reason: 'wrong box',
     }).expect(200);
-    expect((await pay('2630').expect(201)).body.invoiceId).toBe(paid.invoiceId);
+    expect((await pay('2130').expect(201)).body.invoiceId).toBe(paid.invoiceId);
+    const held = (await get(reception, `${url}/deposits`).expect(200)).body.rows;
+    expect(held).toMatchObject([{ amount: '500', left: '0' }]);
     expect(JSON.stringify(invoice)).not.toContain('Appendix');
     expect(JSON.stringify(invoice)).not.toContain('Lina');
     const list = (await get(reception, '/v1/clinic/admissions?status=discharged').expect(200))

@@ -1620,6 +1620,7 @@ model SalesReceipt {
   createdBy      String                   @map("created_by") @db.Uuid
   createdAt      DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
   allocations    SalesReceiptAllocation[]
+  clinicDeposits ClinicDeposit[]
   reversal       SalesReceiptReversal?
 
   withheld          Decimal  @default(0) @db.Decimal(20, 6)
@@ -4777,6 +4778,7 @@ model ClinicAdmission {
   notes         ClinicAdmissionNote[]
   operations    ClinicOperation[]
   supplies      ClinicSupply[]
+  deposits      ClinicDeposit[]
   patient       ClinicPatient         @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_patient_fkey")
   provider      BookingProvider       @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_provider_fkey")
   bed           ClinicBed             @relation(fields: [tenantId, bedId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_bed_fkey")
@@ -4930,6 +4932,21 @@ model ClinicSupply {
 
   @@index([tenantId, admissionId], map: "clinic_supplies_admission_idx")
   @@map("clinic_supplies")
+}
+
+/// Money taken ahead of a stay's bill: the receipt itself holds the amount.
+model ClinicDeposit {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  tenantId    String          @map("tenant_id") @db.Uuid
+  admissionId String          @map("admission_id") @db.Uuid
+  receiptId   String          @map("receipt_id") @db.Uuid
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  admission   ClinicAdmission @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_deposits_admission_fkey")
+  receipt     SalesReceipt    @relation(fields: [tenantId, receiptId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_deposits_receipt_fkey")
+
+  @@unique([tenantId, receiptId], map: "clinic_deposits_receipt_key")
+  @@index([tenantId, admissionId], map: "clinic_deposits_admission_idx")
+  @@map("clinic_deposits")
 }
 
 /// A rep's request for goods on their van; loading it makes a posted stock transfer.

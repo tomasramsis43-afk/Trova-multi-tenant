@@ -33,13 +33,19 @@ export function StayFeeDialog({
     (fee.data?.accounts.find((a) => a.code === '1101') ?? fee.data?.accounts[0])?.id ||
     '';
 
+  // Deposits may already cover the whole bill: then no money changes hands.
+  const needsCash = Number(fee.data?.toPay ?? 0) > 0;
+
+  const money = (v: string) =>
+    `${formatAmount(v, 2)} ${currencyLabel(access.company.baseCurrency)}`;
+
   async function submit() {
     setBusy(true);
     setError(null);
     try {
       await api(`${CLN}/admissions/${admissionId}/fee`, {
         method: 'POST',
-        body: { accountId: picked, amount: fee.data!.total },
+        body: { ...(picked ? { accountId: picked } : {}), amount: fee.data!.toPay },
       });
       onSaved();
     } catch (err) {
@@ -55,7 +61,7 @@ export function StayFeeDialog({
       footer={
         <DialogButtons
           onClose={onClose}
-          disabled={busy || !picked || fee.data?.total === '0'}
+          disabled={busy || !fee.data || fee.data.total === '0' || (!picked && needsCash)}
           label={tr('تحصيل')}
           onSave={() => void submit()}
         />
@@ -71,22 +77,32 @@ export function StayFeeDialog({
             {formatDate(fee.data.dischargedDay)}
           </p>
           <p>
-            {tr('المبلغ')}:{' '}
-            <b>
-              {formatAmount(fee.data.total, 2)} {currencyLabel(access.company.baseCurrency)}
-            </b>
+            {tr('المبلغ')}: <b>{money(fee.data.total)}</b>
           </p>
-          <SelectField
-            label={tr('يدخل في')}
-            value={picked}
-            onChange={(e) => setAccount(e.target.value)}
-          >
-            {fee.data.accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.code} {a.nameAr}
-              </option>
-            ))}
-          </SelectField>
+          {Number(fee.data.deposit) > 0 ? (
+            <p>
+              {tr('من العربون')}: <b>{money(fee.data.deposit)}</b> · {tr('المطلوب دلوقتي')}:{' '}
+              <b>{money(fee.data.toPay)}</b>
+            </p>
+          ) : null}
+          {Number(fee.data.excess) > 0 ? (
+            <p className="t-muted">
+              {tr('للمريض باقي من العربون')}: {money(fee.data.excess)}
+            </p>
+          ) : null}
+          {needsCash ? (
+            <SelectField
+              label={tr('يدخل في')}
+              value={picked}
+              onChange={(e) => setAccount(e.target.value)}
+            >
+              {fee.data.accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.code} {a.nameAr}
+                </option>
+              ))}
+            </SelectField>
+          ) : null}
         </>
       )}
     </Dialog>
