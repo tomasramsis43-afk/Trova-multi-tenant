@@ -29,6 +29,6 @@ import { StockService } from './stock.service.js';
     AuthzService,
     PermissionGuard,
   ],
-  exports: [StockService, StockAdjustmentService, StockTransferService],
+  exports: [StockService, StockAdjustmentService, StockTransferService, StockCountService],
 })
 export class InventoryModule {}

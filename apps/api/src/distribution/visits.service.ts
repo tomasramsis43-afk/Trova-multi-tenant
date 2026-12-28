@@ -36,6 +36,16 @@ export class VisitsService {
       where: { date: new Date(date) },
       select: { repId: true, customerId: true, outcome: true },
     });
+    // A settled day keeps the plan it had then, however the routes changed since.
+    const settled = new Map(
+      (
+        await tx.distSettlement.findMany({
+          where: { date: new Date(date) },
+          orderBy: { createdAt: 'asc' },
+          select: { repId: true, summary: true },
+        })
+      ).map((s) => [s.repId, (s.summary as { planned: number }).planned]),
+    );
     return reps.map((r) => {
       const mine = stops.filter((s) => s.repId === r.id);
       const planned = new Set(mine.map((s) => s.customerId));
@@ -44,7 +54,7 @@ export class VisitsService {
       return {
         id: r.id,
         name: r.name,
-        planned: planned.size,
+        planned: settled.get(r.id) ?? planned.size,
         visited: done.length,
         noSale: done.filter((v) => v.outcome !== 'sold').length,
       };

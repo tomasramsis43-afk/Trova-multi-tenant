@@ -163,4 +163,44 @@ export const distribution: Dictionary = {
   'الخادم ما قدرش يقرأ العملية. بلّغ المشرف.':
     'The server could not read the operation. Tell your supervisor.',
   'السعر الحالي': 'Current price',
+  'تسوية آخر اليوم': 'End of day settlement',
+  'المبلغ أكبر من المسجل مع المندوب. سجّل البيع أو التحصيل الناقص الأول.':
+    'More than what is recorded with the rep. Record the missing sale or collection first.',
+  'الحساب المختار مش صالح للاستلام.': 'The chosen account cannot receive money.',
+  'بضاعة السيارة اتغيرت. حدّث الصفحة وعدّ تاني.': 'The van stock changed. Refresh and count again.',
+  'اختر حساب فرق الجرد.': 'Choose the count difference account.',
+  'حساب فرق الجرد مش صالح.': 'The count difference account is not valid.',
+  'فيه جرد مفتوح لمخزن السيارة. خلّصه أو الغيه الأول.':
+    'A count is already open for the van. Complete or cancel it first.',
+  'التسوية دي اتسجلت قبل كده. حدّث الصفحة.': 'This settlement was already saved. Refresh the page.',
+  'فواتير البيع': 'Sales invoices',
+  'المفروض مع المندوب': 'Cash the rep should hold',
+  'اتسجلت التسوية.': 'Settlement saved.',
+  'فيه عمليات من الموبايل لسه محتاجة مراجعة في «الزيارات».':
+    'Some phone operations still need review under Visits.',
+  'التسويات السابقة': 'Past settlements',
+  الدفاتر: 'Books',
+  'اختر الحساب المستلم.': 'Choose the receiving account.',
+  'استلام الفلوس والجرد': 'Cash handover and count',
+  'يدخل في حساب': 'Into account',
+  'هعدّ البضاعة اللي على السيارة': 'Count the goods on the van',
+  'حساب فرق الجرد': 'Count difference account',
+  'سجّل التسوية': 'Save settlement',
+  توريد: 'Handover',
+  'بيع من موبايل المندوب': 'Sale from the rep phone',
+  'تحصيل من موبايل المندوب': 'Collection from the rep phone',
+  'مرتجع من موبايل المندوب': 'Return from the rep phone',
+  'زيارة من موبايل المندوب': 'Visit from the rep phone',
+  'تسجيل عملية مرفوضة': 'Refused operation recorded',
+  'استبعاد عملية مرفوضة': 'Refused operation dismissed',
+  'تسوية يوم مندوب': 'Rep day settlement',
+  'يوم التسوية': 'Settlement day',
+  'اتأكد إن موبايل المندوب اتزامن قبل العدّ.': 'Make sure the rep phone has synced before counting.',
+  'توريد مندوب': 'Rep cash handover',
+  'فيه عمليات مرفوضة للمندوب. سجّلها أو استبعدها من «الزيارات» قبل العدّ.':
+    'The rep has refused operations. Record or dismiss them under Visits before counting.',
+  'فيه فرق جرد سابق لسه ما اترحّلش. رحّله الأول.':
+    'An earlier count difference is not posted yet. Post it first.',
+  'يوم التسوية لازم يكون النهارده أو خلال أسبوع فات.':
+    'The settlement day must be today or within the past week.',
 };

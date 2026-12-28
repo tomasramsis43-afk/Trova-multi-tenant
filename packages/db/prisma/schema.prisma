@@ -4847,6 +4847,7 @@ model DistRep {
   updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
   cashAccountId  String?     @map("cash_account_id") @db.Uuid
   ops            DistRepOp[]
+  settlements    DistSettlement[]
   cashAccount    Account?    @relation(fields: [tenantId, cashAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_reps_cash_account_fkey")
   routes         DistRoute[]
   visits         DistVisit[]
@@ -5039,4 +5040,27 @@ model DistRepOp {
   @@id([tenantId, id])
   @@index([tenantId, status, createdAt])
   @@map("dist_rep_ops")
+}
+
+/// The end of a rep's day; `id` is the screen's own, so saving twice settles once.
+model DistSettlement {
+  id             String   @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  repId          String   @map("rep_id") @db.Uuid
+  date           DateTime @db.Date
+  cashExpected   Decimal  @map("cash_expected") @db.Decimal(20, 6)
+  cashReceived   Decimal  @map("cash_received") @db.Decimal(20, 6)
+  accountId      String?  @map("account_id") @db.Uuid
+  journalEntryId String?  @map("journal_entry_id") @db.Uuid
+  stockCountId   String?  @map("stock_count_id") @db.Uuid
+  summary        Json
+  differences    Json
+  note           String?
+  createdBy      String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  rep            DistRep  @relation(fields: [tenantId, repId], references: [tenantId, id], onUpdate: NoAction, map: "dist_settlements_rep_fkey")
+
+  @@id([tenantId, id])
+  @@index([tenantId, repId, date])
+  @@map("dist_settlements")
 }

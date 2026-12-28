@@ -797,6 +797,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: "Load and unload the reps' vans",
   },
   {
+    key: 'distribution.settle.manage',
+    module: 'distribution',
+    nameAr: 'تسوية آخر اليوم واستلام فلوس المندوب',
+    nameEn: "Settle a rep's day and take over their cash",
+  },
+  {
     key: 'distribution.setup.manage',
     module: 'distribution',
     nameAr: 'إعداد المناديب وخطوط السير',

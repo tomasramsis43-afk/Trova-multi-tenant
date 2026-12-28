@@ -69,6 +69,21 @@ export class StockCountService {
     }
     if (items.length === 0) throw new BadRequestException({ code: 'NOTHING_TO_COUNT' });
 
+    // Until a count's adjustment is posted the books still hold the old figure: counting the
+    // same items again would book the same difference twice.
+    const waiting = await tx.stockCount.count({
+      where: {
+        warehouseId: input.warehouseId,
+        adjustment: {
+          is: {
+            status: { in: ['draft', 'pending_approval'] },
+            lines: { some: { itemId: { in: items.map((i) => i.id) } } },
+          },
+        },
+      },
+    });
+    if (waiting) throw new ConflictException({ code: 'COUNT_ADJUSTMENT_PENDING' });
+
     const balances = new Map(
       (
         await tx.stockBalance.findMany({

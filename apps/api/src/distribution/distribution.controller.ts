@@ -31,6 +31,7 @@ import { companyDay, ctxOf, inTenant, may, phone, text, uuid } from './common.js
 import { LoadsService } from './loads.service.js';
 import { OpsService } from './ops.service.js';
 import { PhoneService } from './phone.service.js';
+import { SettlementsService } from './settlements.service.js';
 import { RepsService } from './reps.service.js';
 import { RoutesService } from './routes.service.js';
 import { VisitsService } from './visits.service.js';
@@ -154,6 +155,21 @@ const OpsBody = z.strictObject({
     .max(50),
 });
 
+const counted = z.string().regex(/^\d{1,12}(\.\d{1,4})?$/);
+const SettlementBody = z.strictObject({
+  id: uuid,
+  repId: uuid,
+  cashReceived: counted,
+  date: z.iso.date().optional(),
+  accountId: uuid.optional(),
+  counts: z
+    .array(z.strictObject({ itemId: uuid, lotCode: text(80).optional(), qty: counted }))
+    .max(2000)
+    .optional(),
+  offsetAccountId: uuid.optional(),
+  note: text(500).optional(),
+});
+
 @Controller('distribution')
 @UseGuards(SessionGuard, PermissionGuard)
 @RequireModule('distribution')
@@ -166,6 +182,7 @@ export class DistributionController {
     private readonly loads: LoadsService,
     private readonly phoneData: PhoneService,
     private readonly ops: OpsService,
+    private readonly settlements: SettlementsService,
   ) {}
 
   private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
@@ -177,6 +194,7 @@ export class DistributionController {
     'distribution.setup.manage',
     'distribution.visits.view',
     'distribution.load.manage',
+    'distribution.settle.manage',
   )
   listReps(@Req() req: AuthzRequest) {
     return this.inTenant(req, (tx) => this.reps.list(tx));
@@ -482,5 +500,26 @@ export class DistributionController {
   async voidOp(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
     await this.inTenant(req, (tx) => this.ops.void(tx, ctxOf(req), id));
     return { ok: true };
+  }
+
+  @Get('settlements/:repId/day')
+  @RequirePermission('distribution.settle.manage')
+  settlementDay(
+    @Req() req: AuthzRequest,
+    @Param('repId', new ParseUUIDPipe()) repId: string,
+    @Query('date') date?: string,
+  ) {
+    const wanted = date && z.iso.date().safeParse(date).success ? date : undefined;
+    return this.inTenant(req, (tx) => this.settlements.day(tx, ctxOf(req).tenantId, repId, wanted));
+  }
+
+  @Post('settlements')
+  @HttpCode(201)
+  @RequirePermission('distribution.settle.manage')
+  settle(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(SettlementBody)) b: z.infer<typeof SettlementBody>,
+  ) {
+    return this.inTenant(req, (tx) => this.settlements.settle(tx, ctxOf(req), b));
   }
 }
