@@ -262,6 +262,7 @@ export const PRESET_ROLES: readonly PresetRole[] = [
       'branches.view',
       'distribution.setup.manage',
       'distribution.visits.view',
+      'distribution.load.manage',
       ...keys('sales.customers', 'view', 'manage'),
       'inventory.stock.view',
     ],

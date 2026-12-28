@@ -69,6 +69,47 @@ export interface Summary {
   reps: { id: string; name: string; planned: number; visited: number; noSale: number }[];
 }
 
+export interface PickItem {
+  id: string;
+  sku: string;
+  nameAr: string;
+  baseUnit: string;
+  tracking: string;
+}
+export interface Load {
+  id: string;
+  rep: { id: string; name: string };
+  status: 'requested' | 'loaded' | 'rejected';
+  note: string | null;
+  createdAt: string;
+  lines: {
+    lineNo: number;
+    itemId: string;
+    name: string;
+    unit: string;
+    tracking: string;
+    qty: string;
+    qtyLoaded: string | null;
+  }[];
+}
+export interface VanStock {
+  repId: string | null;
+  warehouseId: string | null;
+  items: {
+    itemId: string;
+    sku: string;
+    name: string;
+    unit: string;
+    tracking: string;
+    qty: string;
+  }[];
+}
+export const LOAD_STATUS: Record<Load['status'], { text: string; tone: string }> = {
+  requested: { text: 'في الانتظار', tone: 'is-warn' },
+  loaded: { text: 'اتحمل', tone: 'is-ok' },
+  rejected: { text: 'مرفوض', tone: 'is-bad' },
+};
+
 export function useDistributionAccess() {
   const { access } = useSession();
   // No distribution route takes a right held for one branch only.

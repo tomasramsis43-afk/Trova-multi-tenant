@@ -1120,6 +1120,7 @@ model Item {
   categoryId           String?               @map("category_id") @db.Uuid
 
   clinicSupplies ClinicSupply[]
+  distLoadLines DistLoadLine[]
   @@unique([tenantId, id])
   @@unique([tenantId, sku])
   @@map("items")
@@ -4834,6 +4835,7 @@ model DistRep {
   branch         Branch      @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_reps_branch_fkey")
   van            Warehouse   @relation(fields: [tenantId, vanWarehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_reps_van_fkey")
 
+  loads          DistLoad[]
   @@unique([tenantId, id])
   @@unique([tenantId, name])
   @@unique([tenantId, userId])
@@ -4918,4 +4920,38 @@ model ClinicSupply {
 
   @@index([tenantId, admissionId], map: "clinic_supplies_admission_idx")
   @@map("clinic_supplies")
+}
+
+/// A rep's request for goods on their van; loading it makes a posted stock transfer.
+model DistLoad {
+  id         String         @id @default(uuid(7)) @db.Uuid
+  tenantId   String         @map("tenant_id") @db.Uuid
+  repId      String         @map("rep_id") @db.Uuid
+  status     String         @default("requested")
+  note       String?
+  transferId String?        @map("transfer_id") @db.Uuid
+  createdBy  String         @map("created_by") @db.Uuid
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  decidedBy  String?        @map("decided_by") @db.Uuid
+  decidedAt  DateTime?      @map("decided_at") @db.Timestamptz(6)
+  rep        DistRep        @relation(fields: [tenantId, repId], references: [tenantId, id], onUpdate: NoAction, map: "dist_loads_rep_fkey")
+  lines      DistLoadLine[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, repId])
+  @@map("dist_loads")
+}
+
+model DistLoadLine {
+  tenantId  String   @map("tenant_id") @db.Uuid
+  loadId    String   @map("load_id") @db.Uuid
+  lineNo    Int      @map("line_no")
+  itemId    String   @map("item_id") @db.Uuid
+  qty       Decimal  @db.Decimal(20, 4)
+  qtyLoaded Decimal? @map("qty_loaded") @db.Decimal(20, 4)
+  load      DistLoad @relation(fields: [tenantId, loadId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "dist_load_lines_load_fkey")
+  item      Item     @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_load_lines_item_fkey")
+
+  @@id([tenantId, loadId, lineNo])
+  @@map("dist_load_lines")
 }

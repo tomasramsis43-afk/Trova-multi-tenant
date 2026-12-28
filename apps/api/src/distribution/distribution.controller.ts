@@ -28,6 +28,7 @@ import {
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { companyDay, ctxOf, inTenant, may, phone, text, uuid } from './common.js';
+import { LoadsService } from './loads.service.js';
 import { RepsService } from './reps.service.js';
 import { RoutesService } from './routes.service.js';
 import { VisitsService } from './visits.service.js';
@@ -58,6 +59,37 @@ const StopsBody = z.strictObject({ customerIds: z.array(uuid).max(300) });
 const CustomersQuery = z.strictObject({ q: text(100).optional() });
 const DayQuery = z.strictObject({ date: DateOnly.optional(), repId: uuid.optional() });
 
+const qty = z.string().regex(/^\d{1,12}(\.\d{1,4})?$/);
+const ItemsQuery = z.strictObject({ q: text(100).optional() });
+const RequestBody = z.strictObject({
+  lines: z
+    .array(z.strictObject({ itemId: uuid, qty: qty.refine((v) => /[1-9]/.test(v)) }))
+    .min(1)
+    .max(200),
+  note: text(500).optional(),
+});
+const MovedLine = z.strictObject({
+  itemId: uuid,
+  qty,
+  lotCode: text(80).optional(),
+  expiryDate: DateOnly.optional(),
+});
+const movedLines = z.array(MovedLine).min(1).max(300);
+const ApproveBody = z.strictObject({ fromWarehouseId: uuid, lines: movedLines });
+/** `id` is chosen by the client: sending the same one again moves nothing. */
+const VanBody = z.strictObject({
+  id: uuid,
+  repId: uuid,
+  direction: z.enum(['load', 'unload']),
+  warehouseId: uuid,
+  lines: movedLines,
+});
+const LoadsQuery = z.strictObject({
+  repId: uuid.optional(),
+  status: z.enum(['requested', 'loaded', 'rejected']).optional(),
+});
+const LotsQuery = z.strictObject({ warehouseId: uuid, itemId: uuid });
+
 const coordinate = (limit: number) => z.number().min(-limit).max(limit);
 const VisitBody = z
   .strictObject({
@@ -78,6 +110,7 @@ export class DistributionController {
     private readonly reps: RepsService,
     private readonly routes: RoutesService,
     private readonly visits: VisitsService,
+    private readonly loads: LoadsService,
   ) {}
 
   private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
@@ -85,7 +118,11 @@ export class DistributionController {
   }
 
   @Get('reps')
-  @RequireAnyPermission('distribution.setup.manage', 'distribution.visits.view')
+  @RequireAnyPermission(
+    'distribution.setup.manage',
+    'distribution.visits.view',
+    'distribution.load.manage',
+  )
   listReps(@Req() req: AuthzRequest) {
     return this.inTenant(req, (tx) => this.reps.list(tx));
   }
@@ -213,5 +250,120 @@ export class DistributionController {
       if (!own) throw new ForbiddenException({ code: 'NOT_A_REP' });
       return this.visits.record(tx, ctxOf(req), own.id, b);
     });
+  }
+
+  /** The rep sees their own van and requests; who loads or follows sees any. */
+  private async repFor(tx: TenantTx, req: AuthzRequest, asked?: string): Promise<string | null> {
+    const own = await this.visits.own(tx, ctxOf(req).userId);
+    if (!asked || asked === own?.id) return own?.id ?? null;
+    if (may(req, 'distribution.load.manage') || may(req, 'distribution.visits.view')) return asked;
+    throw new ForbiddenException({
+      code: 'PERMISSION_DENIED',
+      permission: 'distribution.visits.view',
+    });
+  }
+
+  @Get('van')
+  @RequireAnyPermission(
+    'distribution.route.work',
+    'distribution.load.manage',
+    'distribution.visits.view',
+  )
+  van(@Req() req: AuthzRequest, @Query(new ZodPipe(DayQuery)) q: z.infer<typeof DayQuery>) {
+    return this.inTenant(req, async (tx) => {
+      const repId = await this.repFor(tx, req, q.repId);
+      if (!repId) return { repId, warehouseId: null, items: [] };
+      return {
+        repId,
+        warehouseId: await this.loads.van(tx, repId),
+        items: await this.loads.stock(tx, repId),
+      };
+    });
+  }
+
+  @Get('items')
+  @RequireAnyPermission('distribution.route.work', 'distribution.load.manage')
+  items(@Req() req: AuthzRequest, @Query(new ZodPipe(ItemsQuery)) q: z.infer<typeof ItemsQuery>) {
+    return this.inTenant(req, (tx) => this.loads.items(tx, q.q));
+  }
+
+  @Get('stores')
+  @RequirePermission('distribution.load.manage')
+  stores(@Req() req: AuthzRequest) {
+    return this.inTenant(req, (tx) => this.loads.stores(tx));
+  }
+
+  @Get('lots')
+  @RequirePermission('distribution.load.manage')
+  lots(@Req() req: AuthzRequest, @Query(new ZodPipe(LotsQuery)) q: z.infer<typeof LotsQuery>) {
+    return this.inTenant(req, (tx) => this.loads.lots(tx, q.warehouseId, q.itemId));
+  }
+
+  @Get('loads')
+  @RequireAnyPermission(
+    'distribution.route.work',
+    'distribution.load.manage',
+    'distribution.visits.view',
+  )
+  listLoads(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(LoadsQuery)) q: z.infer<typeof LoadsQuery>,
+  ) {
+    return this.inTenant(req, async (tx) => {
+      const all = may(req, 'distribution.load.manage') || may(req, 'distribution.visits.view');
+      const repId = all && !q.repId ? undefined : await this.repFor(tx, req, q.repId);
+      if (repId === null) return [];
+      return this.loads.list(tx, repId, q.status);
+    });
+  }
+
+  @Post('loads')
+  @HttpCode(201)
+  @RequirePermission('distribution.route.work')
+  requestLoad(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(RequestBody)) b: z.infer<typeof RequestBody>,
+  ) {
+    return this.inTenant(req, async (tx) => {
+      const own = await this.visits.own(tx, ctxOf(req).userId);
+      if (!own) throw new ForbiddenException({ code: 'NOT_A_REP' });
+      return this.loads.request(tx, ctxOf(req), own.id, b);
+    });
+  }
+
+  @Post('loads/:id/approve')
+  @HttpCode(200)
+  @RequirePermission('distribution.load.manage')
+  approveLoad(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(ApproveBody)) b: z.infer<typeof ApproveBody>,
+  ) {
+    return this.inTenant(req, (tx) => this.loads.approve(tx, ctxOf(req), id, b));
+  }
+
+  @Post('loads/:id/reject')
+  @HttpCode(200)
+  @RequirePermission('distribution.load.manage')
+  async rejectLoad(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    await this.inTenant(req, (tx) => this.loads.reject(tx, ctxOf(req), id));
+    return { ok: true };
+  }
+
+  @Post('van-moves')
+  @HttpCode(200)
+  @RequirePermission('distribution.load.manage')
+  move(@Req() req: AuthzRequest, @Body(new ZodPipe(VanBody)) b: z.infer<typeof VanBody>) {
+    return this.inTenant(req, async (tx) => ({
+      transferId: await this.loads.move(
+        tx,
+        ctxOf(req),
+        b.repId,
+        b.direction,
+        b.warehouseId,
+        b.lines,
+        b.id,
+      ),
+    }));
   }
 }
