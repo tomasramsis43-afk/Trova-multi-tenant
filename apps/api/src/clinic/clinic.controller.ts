@@ -211,7 +211,12 @@ const OperationBody = z.strictObject({
   startMinute: minute.optional(),
 });
 const DoneBody = z.strictObject({ report: text(4000).optional() });
-const StayFeeBody = z.strictObject({ accountId: uuid, amount: money });
+const StayFeeBody = z.strictObject({ accountId: uuid.optional(), amount: money });
+const DepositBody = z.strictObject({
+  requestId: uuid,
+  accountId: uuid,
+  amount: money.refine((v) => Number(v) > 0),
+});
 const SupplyQuery = z.strictObject({ q: text(100).optional() });
 const SupplyBody = z.strictObject({
   requestId: uuid,
@@ -763,6 +768,35 @@ export class ClinicController {
     @Body(new ZodPipe(StayFeeBody)) b: z.infer<typeof StayFeeBody>,
   ) {
     return this.inTenant(req, (tx) => this.billing.collectStay(tx, ctxOf(req), id, b));
+  }
+
+  @Get('admissions/:id/deposits')
+  @RequirePermission('clinic.billing.collect')
+  deposits(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, (tx) => this.billing.deposits(tx, id));
+  }
+
+  @Post('admissions/:id/deposits')
+  @HttpCode(201)
+  @RequirePermission('clinic.billing.collect')
+  takeDeposit(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(DepositBody)) b: z.infer<typeof DepositBody>,
+  ) {
+    return this.inTenant(req, (tx) => this.billing.takeDeposit(tx, ctxOf(req), id, b));
+  }
+
+  @Post('admissions/:id/deposits/:receiptId/refund')
+  @HttpCode(201)
+  @RequirePermission('clinic.billing.adjust')
+  refundDeposit(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('receiptId', new ParseUUIDPipe()) receiptId: string,
+    @Body(new ZodPipe(DepositBody)) b: z.infer<typeof DepositBody>,
+  ) {
+    return this.inTenant(req, (tx) => this.billing.refundDeposit(tx, ctxOf(req), id, receiptId, b));
   }
 
   @Get('admissions/:id/supply-items')

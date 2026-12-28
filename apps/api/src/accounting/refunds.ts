@@ -49,8 +49,11 @@ async function lockParty(tx: TenantTx, party: Party, id: string): Promise<void> 
  */
 export async function advances(tx: TenantTx, party: Party, partyId: string) {
   const c = party === 'customer';
-  const rows = await tx.$queryRaw<{ id: string; amount: string; left: string; pending: boolean }[]>`
+  const rows = await tx.$queryRaw<
+    { id: string; amount: string; left: string; pending: boolean; held: boolean }[]
+  >`
     SELECT d.id, d.amount::text AS amount,
+           ${c ? Prisma.sql`EXISTS (SELECT 1 FROM clinic_deposits cd WHERE cd.receipt_id = d.id)` : Prisma.sql`false`} AS held,
            (d.amount + d.withheld
              - coalesce((SELECT sum(a.amount) FROM ${Prisma.raw(c ? 'sales_receipt_allocations' : 'supplier_payment_allocations')} a
                           WHERE a.${Prisma.raw(c ? 'receipt_id' : 'payment_id')} = d.id), 0)
@@ -92,6 +95,8 @@ export async function availableCredit(
   for (const a of await advances(tx, party, partyId)) {
     // The whole cheque, also the part set against invoices: none of it is in the bank yet.
     if (a.pending) v = sub(v, a.amount);
+    // A patient's deposit is given back only from its own stay, never to another payer.
+    else if (a.held) v = sub(v, a.left);
   }
   return roundToCurrency(compare(v, '0') > 0 ? v : '0', baseCurrency);
 }
@@ -104,6 +109,8 @@ export async function createRefund(
   party: Party,
   input: RefundInput,
   accounts: { id: string; isActive: boolean; currency: string | null }[],
+  /** Set by the server only: give back from this held receipt and no other. */
+  from?: string,
 ): Promise<{ id: string; number: string }> {
   await lockParty(tx, party, input.partyId);
   const earlier = await tx.partyRefund.findFirst({ where: { requestId: input.requestId } });
@@ -136,7 +143,12 @@ export async function createRefund(
   if (!account?.isActive || (account.currency && account.currency !== baseCurrency)) {
     throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
   }
-  const available = await availableCredit(tx, ctx.tenantId, party, input.partyId);
+  const held = from
+    ? (await advances(tx, party, input.partyId)).find((a) => a.id === from && !a.pending)
+    : undefined;
+  const available = from
+    ? (held?.left ?? '0')
+    : await availableCredit(tx, ctx.tenantId, party, input.partyId);
   if (compare(input.amount, available) > 0) {
     throw new ConflictException({
       code: 'CREDIT_EXCEEDED',
@@ -200,7 +212,9 @@ export async function createRefund(
   });
   // Credit that is no receipt's money (credit notes, returns, opening) goes first; only the
   // remainder is taken from advances.
-  const free = sources.filter((a) => !a.pending && compare(a.left, '0') > 0);
+  const free = sources.filter(
+    (a) => !a.pending && compare(a.left, '0') > 0 && (from ? a.id === from : !a.held),
+  );
   const other = sub(available, add('0', ...free.map((a) => a.left)));
   let rest = compare(other, '0') > 0 ? sub(input.amount, other) : input.amount;
   for (const a of free) {
