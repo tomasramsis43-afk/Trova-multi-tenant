@@ -761,6 +761,18 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Admit, move and discharge inpatients',
   },
   {
+    key: 'clinic.nursing.write',
+    module: 'clinic',
+    nameAr: 'التمريض: ملاحظات وصرف للمقيم',
+    nameEn: 'Nursing notes and inpatient supplies',
+  },
+  {
+    key: 'clinic.billing.adjust',
+    module: 'clinic',
+    nameAr: 'تعديل حساب إقامة بعد الخروج',
+    nameEn: 'Correct a discharged stay total',
+  },
+  {
     key: 'clinic.setup.manage',
     module: 'clinic',
     nameAr: 'إعداد الأقسام والأطباء',

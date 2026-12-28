@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
 import { AuthzService } from '../authz/authz.service.js';
 import { PermissionGuard } from '../authz/permission.guard.js';
+import { AccountingModule } from '../accounting/accounting.module.js';
+import { InventoryModule } from '../inventory/inventory.module.js';
 import { BookingModule } from '../booking/booking.module.js';
 import { SalesModule } from '../sales/sales.module.js';
 import { AppointmentsService } from './appointments.service.js';
@@ -12,10 +14,11 @@ import { LabService } from './lab.service.js';
 import { ClinicController } from './clinic.controller.js';
 import { PatientsService } from './patients.service.js';
 import { ClinicSetupService } from './setup.service.js';
+import { SuppliesService } from './supplies.service.js';
 import { VisitsService } from './visits.service.js';
 
 @Module({
-  imports: [AuthModule, BookingModule, SalesModule],
+  imports: [AuthModule, BookingModule, SalesModule, InventoryModule, AccountingModule],
   controllers: [ClinicController],
   providers: [
     ClinicSetupService,
@@ -26,6 +29,7 @@ import { VisitsService } from './visits.service.js';
     InsuranceService,
     LabService,
     InpatientService,
+    SuppliesService,
     AuthzService,
     PermissionGuard,
   ],

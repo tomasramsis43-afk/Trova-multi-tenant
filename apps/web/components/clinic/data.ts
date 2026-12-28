@@ -245,6 +245,8 @@ export interface AdmissionRow {
   admittedDay: string;
   dischargedDay: string | null;
   due: boolean;
+  total: string | null;
+  adjustable: boolean;
 }
 export interface Stay {
   id: string;
@@ -256,6 +258,7 @@ export interface Stay {
   summary: string | null;
   admittedDay: string;
   dischargedDay: string | null;
+  supplies: { id: string; name: string; qty: string; amount: string }[];
   notes: { id: string; text: string; at: string; by: string }[];
   operations: {
     id: string;
@@ -266,6 +269,10 @@ export interface Stay {
     status: 'scheduled' | 'done';
     report: string | null;
   }[];
+}
+export interface SupplyItems {
+  warehouses: { id: string; nameAr: string }[];
+  items: { id: string; nameAr: string; baseUnit: string; tracking: string }[];
 }
 export interface StayFee {
   patient: string;
