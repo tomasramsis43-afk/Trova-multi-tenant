@@ -170,6 +170,7 @@ export function MoveDialog({
   request,
   direction,
   held,
+  vanWarehouseId,
   onClose,
   onSaved,
 }: {
@@ -177,7 +178,9 @@ export function MoveDialog({
   request?: Load;
   direction: 'load' | 'unload';
   /** On an unload, what the van holds now: it starts filled. */
-  held?: { itemId: string; name: string; unit: string; qty: string }[];
+  held?: { itemId: string; name: string; unit: string; tracking: string; qty: string }[];
+  /** The lots of a return are picked from the van. */
+  vanWarehouseId?: string | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -206,8 +209,9 @@ export function MoveDialog({
           itemId: h.itemId,
           name: h.name,
           unit: h.unit,
-          tracking: 'none',
-          qty: h.qty,
+          tracking: h.tracking,
+          // A tracked item is returned lot by lot, so it starts empty.
+          qty: h.tracking === 'none' ? h.qty : '',
           lotCode: '',
         })),
   );
@@ -218,14 +222,12 @@ export function MoveDialog({
   const [moveId] = useState(() => crypto.randomUUID());
   const store = storeId || stores.data?.[0]?.id || '';
   // The warehouse the goods leave, whose lots are picked from.
-  const from = direction === 'load' ? store : '';
+  const from = direction === 'load' ? store : (vanWarehouseId ?? '');
   const valid =
     Boolean(store) &&
     lines.every((l) => l.qty === '' || isQty(l.qty)) &&
     lines.some((l) => l.qty !== '' && positive(l.qty)) &&
-    lines.every(
-      (l) => l.tracking === 'none' || !positive(l.qty || '0') || l.lotCode || direction !== 'load',
-    );
+    lines.every((l) => l.tracking === 'none' || !positive(l.qty || '0') || l.lotCode);
 
   async function submit() {
     setBusy(true);
@@ -268,7 +270,11 @@ export function MoveDialog({
       <SelectField
         label={direction === 'load' ? tr('من مستودع') : tr('إلى مستودع')}
         value={store}
-        onChange={(e) => setStoreId(e.target.value)}
+        onChange={(e) => {
+          setStoreId(e.target.value);
+          // A lot picked from the other store is not in this one.
+          if (direction === 'load') setLines(lines.map((l) => ({ ...l, lotCode: '' })));
+        }}
       >
         {stores.data?.map((s) => (
           <option key={s.id} value={s.id}>
@@ -280,7 +286,7 @@ export function MoveDialog({
         <p className="t-muted">{tr('السيارة فاضية.')}</p>
       ) : null}
       {lines.map((l, n) => (
-        <div key={l.itemId} className="t-row">
+        <div key={`${l.itemId}:${n}`} className="t-row">
           <span>
             {l.name}
             {l.asked ? (
@@ -306,6 +312,19 @@ export function MoveDialog({
                 setLines(lines.map((x, i) => (i === n ? { ...x, lotCode } : x)))
               }
             />
+          ) : null}
+          {l.tracking !== 'none' ? (
+            <button
+              type="button"
+              className="t-btn t-btn-ghost t-push"
+              onClick={() =>
+                setLines(
+                  lines.toSpliced(n + 1, 0, { ...l, qty: '', lotCode: '', asked: undefined }),
+                )
+              }
+            >
+              {tr('تشغيلة تانية')}
+            </button>
           ) : null}
         </div>
       ))}

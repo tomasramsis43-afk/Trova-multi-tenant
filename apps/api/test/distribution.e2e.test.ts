@@ -183,5 +183,9 @@ describe('distribution: reps, routes and visits', () => {
     await back('1', id).expect(200);
     const after = (await get(person, '/v1/distribution/van').expect(200)).body;
     expect(after.items).toMatchObject([{ qty: '3' }]);
+    // A full return that is sent again answers the same instead of finding the van empty.
+    const all = randomUUID();
+    await back('3', all).expect(200);
+    await back('3', all).expect(200);
   });
 });

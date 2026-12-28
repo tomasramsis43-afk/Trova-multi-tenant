@@ -94,7 +94,15 @@ export interface Load {
 }
 export interface VanStock {
   repId: string | null;
-  items: { itemId: string; sku: string; name: string; unit: string; qty: string }[];
+  warehouseId: string | null;
+  items: {
+    itemId: string;
+    sku: string;
+    name: string;
+    unit: string;
+    tracking: string;
+    qty: string;
+  }[];
 }
 export const LOAD_STATUS: Record<Load['status'], { text: string; tone: string }> = {
   requested: { text: 'في الانتظار', tone: 'is-warn' },

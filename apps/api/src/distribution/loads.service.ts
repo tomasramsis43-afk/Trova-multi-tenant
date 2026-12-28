@@ -72,7 +72,7 @@ export class LoadsService {
       where: { warehouseId: rep.vanWarehouseId, qty: { not: 0 } },
       select: {
         qty: true,
-        item: { select: { id: true, sku: true, nameAr: true, baseUnit: true } },
+        item: { select: { id: true, sku: true, nameAr: true, baseUnit: true, tracking: true } },
       },
       orderBy: { item: { nameAr: 'asc' } },
     });
@@ -81,8 +81,14 @@ export class LoadsService {
       sku: b.item.sku,
       name: b.item.nameAr,
       unit: b.item.baseUnit,
+      tracking: b.item.tracking,
       qty: b.qty.toFixed(),
     }));
+  }
+
+  /** The warehouse of a rep's van. */
+  async van(tx: TenantTx, repId: string): Promise<string> {
+    return (await this.rep(tx, repId)).vanWarehouseId;
   }
 
   /** Lots of one item with something left in a warehouse, first to expire first. */
@@ -109,7 +115,8 @@ export class LoadsService {
           },
         },
       },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      // Waiting requests first, so a busy history never pushes one off the list.
+      orderBy: [{ status: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
       take: 50,
     });
     return rows.map((r) => ({
@@ -230,15 +237,26 @@ export class LoadsService {
     }
     const moved = lines.filter((l) => compare(l.qty, '0') > 0);
     if (!moved.length) throw new BadRequestException({ code: 'NOTHING_TO_LOAD' });
-    if (direction === 'unload') await this.expectOnVan(tx, rep.vanWarehouseId, moved);
     const [from, to] =
       direction === 'load' ? [storeId, rep.vanWarehouseId] : [rep.vanWarehouseId, storeId];
+    // The same lock the transfer takes, so a repeat of this move is seen before any check of it.
+    const lock = `transfer:${ctx.tenantId}:${transferId}`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))`;
+    const done = await tx.stockMove.count({
+      where: { sourceType: 'stock_transfer', sourceId: transferId },
+    });
+    if (!done) {
+      if (direction === 'load' && !rep.isActive) {
+        throw new BadRequestException({ code: 'REP_NOT_FOUND' });
+      }
+      if (direction === 'unload') await this.expectOnVan(tx, rep.vanWarehouseId, moved);
+    }
     const body: Draft = {
       fromWarehouseId: from,
       toWarehouseId: to,
       date: await companyDay(tx, ctx.tenantId),
       memo: rep.name,
-      lines: moved,
+      lines: await this.withExpiry(tx, from, moved),
     };
     await this.transfers.postNow(tx, ctx, COMPANY_SCOPE, transferId, body);
     if (direction === 'unload') await audit(tx, ctx, 'van.unload', 'dist_rep', repId);
@@ -246,10 +264,30 @@ export class LoadsService {
     return transferId;
   }
 
+  /** A lot keeps its expiry date wherever it goes. */
+  private async withExpiry(tx: TenantTx, warehouseId: string, lines: LineInput[]) {
+    const out = [];
+    for (const l of lines) {
+      if (!l.lotCode || l.expiryDate) {
+        out.push(l);
+        continue;
+      }
+      const lot = (await this.lots(tx, warehouseId, l.itemId)).find((x) => x.lotCode === l.lotCode);
+      out.push(lot?.expiryDate ? { ...l, expiryDate: lot.expiryDate } : l);
+    }
+    return out;
+  }
+
   /** A return never takes more than the van holds, whatever the company's negative-stock rule. */
   private async expectOnVan(tx: TenantTx, warehouseId: string, lines: LineInput[]) {
     const asked = new Map<string, string>();
     for (const l of lines) asked.set(l.itemId, add(asked.get(l.itemId) ?? '0', l.qty));
+    // Locked in item order: two returns of the same goods take turns.
+    for (const itemId of [...asked.keys()].sort()) {
+      await tx.$executeRaw`
+        SELECT 1 FROM stock_balances
+         WHERE warehouse_id = ${warehouseId}::uuid AND item_id = ${itemId}::uuid FOR UPDATE`;
+    }
     const held = await tx.stockBalance.findMany({
       where: { warehouseId, itemId: { in: [...asked.keys()] } },
     });

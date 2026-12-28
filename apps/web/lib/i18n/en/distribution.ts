@@ -108,4 +108,5 @@ export const distribution: Dictionary = {
   'رفض طلب تحميل': 'Reject load request',
   'استرجاع من سيارة': 'Return from van',
   'تحميل سيارة': 'Load van',
+  'تشغيلة تانية': 'Another lot',
 };

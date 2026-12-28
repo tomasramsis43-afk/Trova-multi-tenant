@@ -33,11 +33,16 @@ export default function LoadsPage() {
   const rep = may('route.work') && writable;
   const [repId, setRepId] = useState('');
   const reps = useReps();
-  const van = useLoad(
-    () => api<VanStock>(`${DIST}/van${repId ? `?repId=${repId}` : ''}`),
+  const vanLoad = useLoad(
+    async () => ({
+      asked: repId,
+      data: await api<VanStock>(`${DIST}/van${repId ? `?repId=${repId}` : ''}`),
+    }),
     repId,
     DISTRIBUTION_ERRORS,
   );
+  // Never another rep's van while the chosen one is still loading.
+  const van = { data: vanLoad.data?.asked === repId ? vanLoad.data.data : null };
   const loads = useLoad(
     () => api<Load[]>(`${DIST}/loads${repId ? `?repId=${repId}` : ''}`),
     repId,
@@ -56,7 +61,7 @@ export default function LoadsPage() {
     setAsking(false);
     setMoving(null);
     loads.reload();
-    van.reload();
+    vanLoad.reload();
   }
 
   async function reject(id: string) {
@@ -185,6 +190,7 @@ export default function LoadsPage() {
           request={moving.request}
           direction={moving.direction}
           held={moving.direction === 'unload' ? van.data?.items : undefined}
+          vanWarehouseId={van.data?.warehouseId}
           onClose={() => setMoving(null)}
           onSaved={done}
         />

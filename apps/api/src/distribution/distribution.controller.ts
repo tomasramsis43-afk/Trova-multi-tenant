@@ -118,7 +118,11 @@ export class DistributionController {
   }
 
   @Get('reps')
-  @RequireAnyPermission('distribution.setup.manage', 'distribution.visits.view')
+  @RequireAnyPermission(
+    'distribution.setup.manage',
+    'distribution.visits.view',
+    'distribution.load.manage',
+  )
   listReps(@Req() req: AuthzRequest) {
     return this.inTenant(req, (tx) => this.reps.list(tx));
   }
@@ -268,7 +272,12 @@ export class DistributionController {
   van(@Req() req: AuthzRequest, @Query(new ZodPipe(DayQuery)) q: z.infer<typeof DayQuery>) {
     return this.inTenant(req, async (tx) => {
       const repId = await this.repFor(tx, req, q.repId);
-      return { repId, items: repId ? await this.loads.stock(tx, repId) : [] };
+      if (!repId) return { repId, warehouseId: null, items: [] };
+      return {
+        repId,
+        warehouseId: await this.loads.van(tx, repId),
+        items: await this.loads.stock(tx, repId),
+      };
     });
   }
 
