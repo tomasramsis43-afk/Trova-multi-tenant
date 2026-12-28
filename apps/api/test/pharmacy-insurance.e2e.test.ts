@@ -4,8 +4,9 @@ import { company, get, member, send, useApp, type Co } from './harness.js';
 
 useApp();
 
+/** The company's own day (Riyadh, UTC+3): near midnight it is not the UTC one. */
 const day = (offset: number) =>
-  new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  new Date(Date.now() + offset * 86_400_000 + 3 * 3_600_000).toISOString().slice(0, 10);
 
 async function setup() {
   const c = await company('2026-01-01');
