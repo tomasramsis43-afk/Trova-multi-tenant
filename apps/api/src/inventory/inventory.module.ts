@@ -9,6 +9,7 @@ import { StockAdjustmentsController } from './stock-adjustments.controller.js';
 import { StockCountsController } from './stock-counts.controller.js';
 import { StockCountService } from './stock-count.service.js';
 import { StockAdjustmentService } from './stock-adjustment.service.js';
+import { StockTransferService } from './stock-transfer.service.js';
 import { StockTransfersController } from './stock-transfers.controller.js';
 import { StockService } from './stock.service.js';
 
@@ -24,9 +25,10 @@ import { StockService } from './stock.service.js';
     StockService,
     StockAdjustmentService,
     StockCountService,
+    StockTransferService,
     AuthzService,
     PermissionGuard,
   ],
-  exports: [StockService, StockAdjustmentService],
+  exports: [StockService, StockAdjustmentService, StockTransferService],
 })
 export class InventoryModule {}

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { company, get, member, ownerOf, send, useApp, type Co, type Sess } from './harness.js';
 
@@ -19,7 +20,7 @@ async function customer(c: Co, n: number) {
 
 let seq = 0;
 async function setup() {
-  const c = await company();
+  const c = await company('2026-01-01');
   const email = `rep${++seq}@example.com`;
   const person = await member(c, email, ['branches.view', 'distribution.route.work']);
   const members = (await get(c.s, '/v1/distribution/members').expect(200)).body as {
@@ -130,5 +131,57 @@ describe('distribution: reps, routes and visits', () => {
     await send(c.s, 'post', '/v1/distribution/reps', { name: 'Sami', branchId: c.branch }).expect(
       201,
     );
+  });
+
+  it('loads a van from a request and takes goods back, never more than it holds', async () => {
+    const { c, person, rep } = await setup();
+    const opening = (
+      await send(c.s, 'post', '/v1/inventory/adjustments', {
+        kind: 'opening',
+        warehouseId: c.wh,
+        date: TODAY(),
+        offsetAccountId: c.acc['3101'],
+        lines: [{ itemId: c.itemA, qty: '10', unitCost: '5' }],
+      }).expect(201)
+    ).body.id as string;
+    await send(c.s, 'post', `/v1/inventory/adjustments/${opening}/post`).expect(200);
+
+    const asked = (await get(person, '/v1/distribution/items').expect(200)).body;
+    expect(asked[0].id).toBe(c.itemA);
+    const load = (
+      await send(person, 'post', '/v1/distribution/loads', {
+        lines: [{ itemId: c.itemA, qty: '6' }],
+      }).expect(201)
+    ).body.id as string;
+    await send(person, 'post', `/v1/distribution/loads/${load}/approve`, {
+      fromWarehouseId: c.wh,
+      lines: [{ itemId: c.itemA, qty: '6' }],
+    }).expect(403);
+    const approve = () =>
+      send(c.s, 'post', `/v1/distribution/loads/${load}/approve`, {
+        fromWarehouseId: c.wh,
+        lines: [{ itemId: c.itemA, qty: '4' }],
+      });
+    await approve().expect(200);
+    await approve().expect(409);
+    const van = (await get(person, '/v1/distribution/van').expect(200)).body;
+    expect(van.items).toMatchObject([{ itemId: c.itemA, qty: '4' }]);
+    const loads = (await get(person, '/v1/distribution/loads').expect(200)).body;
+    expect(loads[0]).toMatchObject({ status: 'loaded', lines: [{ qty: '6', qtyLoaded: '4' }] });
+
+    const back = (qty: string, id: string) =>
+      send(c.s, 'post', '/v1/distribution/van-moves', {
+        id,
+        repId: rep,
+        direction: 'unload',
+        warehouseId: c.wh,
+        lines: [{ itemId: c.itemA, qty }],
+      });
+    await back('5', randomUUID()).expect(409);
+    const id = randomUUID();
+    await back('1', id).expect(200);
+    await back('1', id).expect(200);
+    const after = (await get(person, '/v1/distribution/van').expect(200)).body;
+    expect(after.items).toMatchObject([{ qty: '3' }]);
   });
 });
