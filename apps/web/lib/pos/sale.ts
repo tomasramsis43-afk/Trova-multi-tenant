@@ -1,11 +1,14 @@
 import {
   add,
+  allocate,
   compare,
+  currencyDecimals,
   div,
   isZero,
   mul,
   offerDiscounts,
   offersRunning,
+  round,
   roundToCurrency,
   splitGrossLine,
   sub,
@@ -145,17 +148,37 @@ export interface Loyalty {
   pointValue: string;
 }
 
-/** What a line is worth before points, in its own price basis. */
-const lineBase = (l: CartLine) => sub(mul(l.qty, l.unitPrice), l.discount ?? '0');
+/** The largest redemption the server takes on one sale. */
+const MAX_POINTS = 1_000_000_000;
 
-/** The most points this sale can take, leaving something to pay. */
-export function maxPoints(lines: CartLine[], balance: number, pointValue: string): number {
-  const worth = Number(add('0', ...lines.map(lineBase)));
-  const room = Math.ceil(Number((worth / Number(pointValue)).toFixed(6))) - 1;
-  return Math.max(0, Math.min(balance, room));
+/**
+ * What points can take off each line: `room` in the line's own price basis, `gross` as the
+ * customer pays it. Both rounded down, so a discount never exceeds its line.
+ */
+function redeemable(lines: CartLine[], currency: string) {
+  const d = currencyDecimals(currency);
+  return lines.map((l) => {
+    const room = round(sub(mul(l.qty, l.unitPrice), l.discount ?? '0'), d, 'down');
+    const factor = l.priceIncludesTax ? '1' : add('1', div(l.taxRate, '100', 5));
+    return { room, factor, gross: round(mul(room, factor), d, 'down') };
+  });
 }
 
-/** Points as money off, spread over the lines by their worth; the parts add up exactly. */
+/** The most points this sale can take, leaving something to pay. */
+export function maxPoints(
+  lines: CartLine[],
+  balance: number,
+  pointValue: string,
+  currency: string,
+): number {
+  const d = currencyDecimals(currency);
+  const payable = add('0', ...redeemable(lines, currency).map((r) => r.gross));
+  const room = sub(payable, div('1', `1${'0'.repeat(d)}`, d));
+  if (compare(room, '0') <= 0) return 0;
+  return Math.max(0, Math.min(balance, MAX_POINTS, Number(div(room, pointValue, 0, 'down'))));
+}
+
+/** Points as money off what the customer pays, spread over the lines by their worth. */
 export function redeemPoints(
   lines: CartLine[],
   points: number,
@@ -163,16 +186,21 @@ export function redeemPoints(
   currency: string,
 ): CartLine[] {
   if (points <= 0) return lines;
-  let left = roundToCurrency(mul(String(points), pointValue), currency);
-  let worth = add('0', ...lines.map(lineBase));
-  return lines.map((l) => {
-    const base = lineBase(l);
-    if (isZero(left) || isZero(base)) return l;
-    let part =
-      compare(base, worth) >= 0 ? left : roundToCurrency(div(mul(left, base), worth, 6), currency);
-    if (compare(part, base) > 0) part = roundToCurrency(base, currency);
-    left = sub(left, part);
-    worth = sub(worth, base);
-    return { ...l, discount: add(l.discount ?? '0', part) };
+  const d = currencyDecimals(currency);
+  const room = redeemable(lines, currency);
+  const payable = add('0', ...room.map((r) => r.gross));
+  if (isZero(payable)) return lines;
+  let value = round(mul(String(points), pointValue), d, 'down');
+  if (compare(value, payable) > 0) value = payable;
+  const parts = allocate(
+    value,
+    room.map((r) => r.gross),
+    d,
+  );
+  return lines.map((l, i) => {
+    const { factor, room: most } = room[i]!;
+    let part = div(parts[i]!, factor, d, 'down');
+    if (compare(part, most) > 0) part = most;
+    return isZero(part) ? l : { ...l, discount: add(l.discount ?? '0', part) };
   });
 }

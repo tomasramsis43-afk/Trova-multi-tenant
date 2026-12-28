@@ -75,6 +75,8 @@ interface Held {
   cart: CartItem[];
   discount: string;
   order?: OrderLink;
+  /** The loyalty member on it. */
+  phone?: string;
 }
 
 type Open =
@@ -152,11 +154,15 @@ export function Cashier({
   const [balance, setBalance] = useState<number | null>(null);
   const [spend, setSpend] = useState(false);
   const [lookupFailed, setLookupFailed] = useState(false);
+  /** Counts balance questions, so a late answer is not applied to someone else. */
+  const asked = useRef(0);
   /** Set while the cart pays a restaurant order: its items and quantities are then fixed. */
   const [order, setOrder] = useState<OrderLink | null>(null);
   const [counted, setCounted] = useState('');
   const [held, setHeld] = useState<Held[]>([]);
   const [open, setOpen] = useState<Open | null>(null);
+  const openRef = useRef(open);
+  openRef.current = open;
   const [printing, setPrinting] = useState<PrintSettings>(DEFAULT_PRINT);
   const receiptRef = useRef<HTMLDivElement>(null);
   const [online, setOnline] = useState(true);
@@ -224,7 +230,9 @@ export function Cashier({
     const offered = withOffers(toCartLines(cart), offersOf(catalog), config.currency);
     const lines = discountOk ? discountLines(offered, discount || '0', config.currency) : offered;
     const points =
-      member && spend && loyalty && balance ? maxPoints(lines, balance, loyalty.pointValue) : 0;
+      member && spend && loyalty && balance
+        ? maxPoints(lines, balance, loyalty.pointValue, config.currency)
+        : 0;
     const spent = loyalty
       ? redeemPoints(lines, points, loyalty.pointValue, config.currency)
       : lines;
@@ -355,10 +363,7 @@ export function Cashier({
     setQuery('');
   }
   function reset() {
-    setPhone('');
-    setBalance(null);
-    setSpend(false);
-    setLookupFailed(false);
+    setMember('');
     setCart([]);
     setDiscount('');
     setOrder(null);
@@ -373,6 +378,7 @@ export function Cashier({
     cart,
     discount,
     ...(order ? { order } : {}),
+    ...(phone ? { phone } : {}),
   });
   async function hold() {
     await saveHeld([...held, onScreen()]);
@@ -388,6 +394,7 @@ export function Cashier({
     setCart(sale.cart);
     setDiscount(sale.discount);
     setOrder(sale.order ?? null);
+    setMember(sale.phone ?? '');
     setOpen(null);
     void saveHeld(next);
   }
@@ -415,6 +422,7 @@ export function Cashier({
     }
     // An ordinary sale on screen is put aside, not lost. A linked one is simply replaced.
     if (cart.length > 0 && !order) await saveHeld([...held, onScreen()]);
+    setMember('');
     setCart(made.cart);
     setOrder(made.link);
     setDiscount('');
@@ -439,8 +447,18 @@ export function Cashier({
     setOpen(null);
   }
 
+  /** Another member (or none): whatever was asked about the one before is dropped. */
+  function setMember(value: string) {
+    asked.current += 1;
+    setPhone(value);
+    setBalance(null);
+    setSpend(false);
+    setLookupFailed(false);
+  }
+
   async function lookUp() {
     if (!member) return;
+    const mine = ++asked.current;
     setLookupFailed(false);
     try {
       const d = await store.loadDevice();
@@ -449,9 +467,10 @@ export function Cashier({
       const found = await (call as Call)<{ points: number }>(
         `/v1/pos/devices/${d!.deviceId}/loyalty?phone=${member}`,
       );
-      setBalance(found.points);
+      // Not for a phone typed since, nor under a payment already on screen.
+      if (mine === asked.current && !openRef.current) setBalance(found.points);
     } catch {
-      setLookupFailed(true);
+      if (mine === asked.current) setLookupFailed(true);
     }
   }
 
@@ -951,10 +970,7 @@ export function Cashier({
                     aria-label={tr('جوال العميل (النقاط)')}
                     value={phone}
                     onChange={(e) => {
-                      setPhone(latin(e.target.value).replace(/\D/g, '').slice(0, 15));
-                      setBalance(null);
-                      setSpend(false);
-                      setLookupFailed(false);
+                      setMember(latin(e.target.value).replace(/\D/g, '').slice(0, 15));
                     }}
                   />
                 </label>

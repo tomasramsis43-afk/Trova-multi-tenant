@@ -20,14 +20,19 @@ export async function balanceOf(tx: TenantTx, memberId: string): Promise<number>
   return sum._sum.points ?? 0;
 }
 
-export async function balanceByPhone(tx: TenantTx, phone: string): Promise<number> {
+/** `lock`: two tills spending one member's points queue up, so the second sees the first. */
+export async function balanceByPhone(tx: TenantTx, phone: string, lock = false): Promise<number> {
+  if (lock) await tx.$executeRaw`SELECT 1 FROM loyalty_members WHERE phone = ${phone} FOR UPDATE`;
   const member = await tx.loyaltyMember.findFirst({ where: { phone }, select: { id: true } });
   return member ? balanceOf(tx, member.id) : 0;
 }
 
+/** Far above any real sale, and safely inside the column. */
+const MAX_POINTS = 1_000_000_000;
+
 /** Whole points of a decimal amount times a rate, rounded down. */
 const floorTimes = (amount: string, rate: string): number =>
-  Math.floor(Number((Number(amount) * Number(rate)).toFixed(6)));
+  Math.min(MAX_POINTS, Math.floor(Number((Number(amount) * Number(rate)).toFixed(6))));
 
 /**
  * What a sale gives and takes. Safe to call again for the same sale: each kind is written once.
@@ -41,14 +46,15 @@ export async function recordSalePoints(
 ): Promise<void> {
   if (!sale.loyalty) return;
   const rates = await loyaltyOf(tx, tenantId);
-  if (!rates) return;
   const { phone, points: spent } = sale.loyalty;
   await tx.loyaltyMember.createMany({ data: { tenantId, phone }, skipDuplicates: true });
   const member = await tx.loyaltyMember.findFirstOrThrow({
     where: { phone },
     select: { id: true },
   });
-  const earned = floorTimes(sale.total, rates.earnRate);
+  // Points spent were already taken off the price, so they are recorded even if loyalty is off now.
+  const earned = rates ? floorTimes(sale.total, rates.earnRate) : 0;
+  if (!earned && !spent) return;
   const base = { tenantId, posSaleId, memberId: member.id };
   await tx.loyaltyEntry.createMany({
     data: [
@@ -69,26 +75,27 @@ export async function recordReturnPoints(
   posSaleId: string,
   originalSaleId: string,
 ): Promise<void> {
+  // Two tills returning goods of one sale queue up here.
+  await tx.$executeRaw`SELECT 1 FROM pos_sales WHERE id = ${originalSaleId}::uuid FOR UPDATE`;
   const original = await tx.loyaltyEntry.findMany({ where: { posSaleId: originalSaleId } });
   if (!original.length) return;
   const sale = await tx.posSale.findUniqueOrThrow({
     where: { id: originalSaleId },
     select: { total: true },
   });
+  // Every return received, whether or not it was large enough to move a point on its own.
   const returns = await tx.posSale.findMany({
-    where: { originalSaleId, kind: 'return' },
+    where: {
+      originalSaleId,
+      kind: 'return',
+      OR: [{ id: posSaleId }, { status: { not: 'review' } }],
+    },
     select: { id: true, total: true },
   });
-  if (!returns.some((r) => r.id === posSaleId)) return;
-  if (await tx.loyaltyEntry.count({ where: { posSaleId } })) return;
-  // Only the returns already counted, and this one.
   const counted = await tx.loyaltyEntry.findMany({
     where: { posSaleId: { in: returns.map((r) => r.id) } },
   });
-  const done = new Set([...counted.map((e) => e.posSaleId), posSaleId]);
-  const back = returns
-    .filter((r) => done.has(r.id))
-    .reduce((sum, r) => sum + Number(r.total.toFixed()), 0);
+  const back = returns.reduce((sum, r) => sum + Number(r.total.toFixed()), 0);
   const share = Math.min(1, back / Number(sale.total.toFixed()));
   const data = original.flatMap((e) => {
     const kind = e.kind === 'earn' ? 'earn_return' : 'redeem_return';

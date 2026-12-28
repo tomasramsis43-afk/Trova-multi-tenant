@@ -378,7 +378,7 @@ export class PosService {
       if (rates) {
         spent = roundToCurrency(mul(String(loyalty.points), rates.pointValue), tenant.baseCurrency);
       }
-      if (!rates || (await balanceByPhone(tx, loyalty.phone)) < loyalty.points) {
+      if (!rates || (await balanceByPhone(tx, loyalty.phone, true)) < loyalty.points) {
         flags.push('LOYALTY_OVERDRAWN');
       }
     }

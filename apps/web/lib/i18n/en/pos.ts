@@ -313,4 +313,7 @@ export const pos: Dictionary = {
   'مثال: 0.05 يعني أن 100 نقطة تخصم 5.': 'Example: 0.05 means 100 points take off 5.',
   'حفظ النقاط': 'Save points',
   النقاط: 'Points',
+  'صرف نقاط أكثر من رصيد العميل': 'More points spent than the customer had',
+  'نقاط مصروفة': 'Points used',
+  'عدد الحركات': 'Entries',
 };

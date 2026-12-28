@@ -476,7 +476,9 @@ export function PaymentsPanel() {
 /** Who has points, highest first. */
 function Members() {
   const { data, error, reload } = useLoad(() =>
-    api<{ phone: string; points: number }[]>('/v1/pos/loyalty-members'),
+    api<{ phone: string; points: number; used: number; sales: number }[]>(
+      '/v1/pos/loyalty-members',
+    ),
   );
   if (!data) return <Pending error={error} retry={reload} />;
   if (!data.length) return null;
@@ -487,6 +489,8 @@ function Members() {
           <tr>
             <th>{tr('الجوال')}</th>
             <th>{tr('النقاط')}</th>
+            <th>{tr('نقاط مصروفة')}</th>
+            <th>{tr('عدد الحركات')}</th>
           </tr>
         </thead>
         <tbody>
@@ -496,6 +500,8 @@ function Members() {
                 <bdi>{m.phone}</bdi>
               </td>
               <td className="t-num">{m.points}</td>
+              <td className="t-num">{m.used}</td>
+              <td className="t-num">{m.sales}</td>
             </tr>
           ))}
         </tbody>

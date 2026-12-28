@@ -779,10 +779,22 @@ describe('point of sale', () => {
     await t.sync([t.giveBack(first, '1', '23')]);
     expect(await points()).toBe(35 - 46);
 
+    // Returns too small to move a point on their own still add up.
+    await send(t.s, 'put', '/v1/pos/settings', { loyaltyEarnRate: '0.02' }).expect(200);
+    const third = { phone: '0500000003' };
+    const big = t.sale('4', '92', {}, { loyalty: third });
+    await t.sync([big]);
+    for (let i = 0; i < 4; i += 1) await t.sync([t.giveBack(big, '1', '23')]);
+    expect(
+      (await get(t.s, `/v1/pos/devices/${t.device}/loyalty?phone=0500000003`).expect(200)).body
+        .points,
+    ).toBe(0);
+
     const members = (await get(t.s, '/v1/pos/loyalty-members').expect(200)).body;
     expect(members.map((m: { phone: string }) => m.phone).sort()).toEqual([
       '0500000001',
       '0500000002',
+      '0500000003',
     ]);
     // Another company sees none of them.
     const other = await till();
