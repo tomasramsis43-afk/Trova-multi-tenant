@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { company, get, member, send, useApp, type Co } from './harness.js';
+import { company, get, join, member, send, useApp, type Co } from './harness.js';
 
 useApp();
 
@@ -102,6 +102,32 @@ describe('pharmacy: medicines, alternatives and expiry', () => {
       [generic, 'G1', 12],
     ]);
     expect(rows[0]!.daysLeft).toBeLessThan(0);
+  });
+
+  it('gives the pharmacist role what adding a medicine needs', async () => {
+    const c = await company('2026-01-01');
+    await send(c.s, 'post', '/v1/sales/tax-codes', {
+      code: 'Z',
+      nameAr: 'صفرية',
+      nameEn: 'Zero',
+      rate: '0',
+      category: 'Z',
+    }).expect(201);
+    const pharmacist = await join(c.s, `ph@pharm.example`, c.o.roles.std_pharmacist!);
+    const { taxCodeId } = (await get(pharmacist, '/v1/pharmacy/sale-tax').expect(200)).body;
+    expect(taxCodeId).toBeTruthy();
+    const id = (
+      await send(pharmacist, 'post', '/v1/inventory/items', {
+        sku: 'M-1',
+        nameAr: 'دواء',
+        nameEn: 'Drug',
+        baseUnit: 'box',
+        tracking: 'batch',
+        salePriceGross: '5',
+        saleTaxCodeId: taxCodeId,
+      }).expect(201)
+    ).body.id;
+    await send(pharmacist, 'put', `/v1/pharmacy/drugs/${id}`, PANADOL).expect(200);
   });
 
   it('keeps each company to itself and asks for the right to see cost', async () => {

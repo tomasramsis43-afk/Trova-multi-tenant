@@ -640,7 +640,6 @@ export const SCREENS: readonly Screen[] = [
     group: 'pharmacy',
     anyOf: ['pharmacy.drugs.view'],
     module: 'pharmacy',
-    wholeCompany: 'pharmacy.drugs.view',
     keywords: ['دواء', 'صيدلية', 'بدائل', 'drugs'],
   },
   {

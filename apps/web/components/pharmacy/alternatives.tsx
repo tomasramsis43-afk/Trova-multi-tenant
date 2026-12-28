@@ -56,7 +56,19 @@ export function Alternatives({ drug, onClose }: { drug: Drug; onClose: () => voi
                     {shortQty(r.qty)}
                   </td>
                   <td data-label={tr('أقرب صلاحية')} className="t-num">
-                    {r.nextExpiry ? formatDate(r.nextExpiry) : '—'}
+                    {r.nextExpiry ? (
+                      <span
+                        className={
+                          r.nextExpiry < new Intl.DateTimeFormat('en-CA').format(new Date())
+                            ? 't-badge is-bad'
+                            : ''
+                        }
+                      >
+                        {formatDate(r.nextExpiry)}
+                      </span>
+                    ) : (
+                      '—'
+                    )}
                   </td>
                 </tr>
               ))}

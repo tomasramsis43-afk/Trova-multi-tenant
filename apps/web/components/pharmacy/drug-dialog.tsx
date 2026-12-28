@@ -7,8 +7,8 @@ import { tr } from '../../lib/i18n';
 import { PHARMACY_ERRORS } from '../../lib/messages/pharmacy';
 import { parseAmount } from '../../lib/pos/amount';
 import { useSession } from '../../lib/session';
-import { createItem, saleTax, type TaxCode } from '../journey/quick-item';
-import { DialogButtons, errorText, grid, useLoad } from '../purchases/common';
+import { createItem } from '../journey/quick-item';
+import { DialogButtons, errorText, grid } from '../purchases/common';
 import { Alert, Dialog, Field, SelectField } from '../ui';
 import { PHARM, type Drug } from './data';
 
@@ -28,11 +28,6 @@ export function DrugDialog({
 }) {
   const { access } = useSession();
   const gross = pricesWithTax(access.company.sector) || journeyOf(access.company.sector) === null;
-  const company = useLoad(
-    () => api<{ vatNumber: string | null }>('/v1/company').catch(() => null),
-    '',
-    PHARMACY_ERRORS,
-  );
   const [form, setForm] = useState({
     name: drug?.name ?? '',
     barcode: '',
@@ -51,6 +46,8 @@ export function DrugDialog({
   const valid = Boolean(form.ingredient.trim() && (drug || (form.name.trim() && !badPrice)));
   /** Set once the item is made, so a second try after a failure does not make it twice. */
   const [made, setMade] = useState<string | null>(null);
+  /** The same on every try: a lost answer finds the item again instead of adding another. */
+  const [requestId] = useState(() => crypto.randomUUID());
 
   async function submit() {
     setBusy(true);
@@ -58,8 +55,7 @@ export function DrugDialog({
     try {
       let itemId = drug?.itemId ?? made;
       if (!itemId) {
-        const codes = await api<TaxCode[]>('/v1/sales/tax-codes');
-        const tax = saleTax(codes, Boolean(company.data?.vatNumber));
+        const { taxCodeId: tax } = await api<{ taxCodeId: string | null }>(`${PHARM}/sale-tax`);
         if (price !== null && !tax) throw new ApiError(400, 'TAX_CODE_NOT_FOUND', {});
         itemId = await createItem(
           form.name.trim(),
@@ -67,7 +63,7 @@ export function DrugDialog({
           form.barcode.trim(),
           tax ?? '',
           'M',
-          undefined,
+          requestId,
           undefined,
           true,
           'batch',
@@ -112,6 +108,7 @@ export function DrugDialog({
               label={tr('اسم الدواء التجاري')}
               maxLength={200}
               value={form.name}
+              readOnly={made !== null}
               onChange={(e) => set({ name: e.target.value })}
             />
             <Field
@@ -121,6 +118,7 @@ export function DrugDialog({
               inputMode="decimal"
               dir="ltr"
               value={form.price}
+              readOnly={made !== null}
               onChange={(e) => set({ price: e.target.value })}
             />
             <Field
@@ -128,6 +126,7 @@ export function DrugDialog({
               dir="ltr"
               maxLength={64}
               value={form.barcode}
+              readOnly={made !== null}
               onChange={(e) => set({ barcode: e.target.value })}
             />
           </>

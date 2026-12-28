@@ -71,7 +71,7 @@ export default function ExpiryPage() {
               <table className="t-table t-cardlist">
                 <thead>
                   <tr>
-                    <th>{tr('الدواء')}</th>
+                    <th>{tr('الصنف')}</th>
                     <th>{tr('التشغيلة')}</th>
                     <th>{tr('المستودع')}</th>
                     <th>{tr('الكمية')}</th>
@@ -82,7 +82,7 @@ export default function ExpiryPage() {
                 <tbody>
                   {list.data.map((r) => (
                     <tr key={`${r.itemId} ${r.warehouse} ${r.lotCode}`}>
-                      <td data-label={tr('الدواء')} className="c-title">
+                      <td data-label={tr('الصنف')} className="c-title">
                         {r.name}
                       </td>
                       <td data-label={tr('التشغيلة')} dir="ltr">

@@ -22,6 +22,7 @@ import {
   RequirePermission,
   type AuthzRequest,
 } from '../authz/permission.guard.js';
+import { companyDay } from '../clinic/common.js';
 import { writeAudit } from '../common/audit.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
@@ -117,6 +118,32 @@ export class PharmacyController {
     );
   }
 
+  /**
+   * The tax a new medicine is sold with, by the same rule as the web's saleTax: with a VAT number
+   * the standard rate, without one a zero rate. Here so that adding a medicine needs neither the
+   * company settings nor the sales invoices.
+   */
+  @Get('sale-tax')
+  @RequirePermission('pharmacy.drugs.manage')
+  saleTax(@Req() req: AuthzRequest) {
+    return inTenant(this.prisma, req, async (tx) => {
+      const { vatNumber } = await tx.tenant.findUniqueOrThrow({
+        where: { id: req.auth!.tenantId! },
+        select: { vatNumber: true },
+      });
+      const live = await tx.taxCode.findMany({
+        where: { isActive: true },
+        select: { id: true, rate: true, category: true },
+        orderBy: { code: 'asc' },
+      });
+      const zero = live.filter((c) => c.rate.isZero());
+      const chosen = vatNumber
+        ? live.find((c) => c.category === 'S' && !c.rate.isZero())
+        : (zero.find((c) => c.category === 'O') ?? zero[0]);
+      return { taxCodeId: chosen?.id ?? null };
+    });
+  }
+
   /** Medicines with the same active ingredient: the same strength and form first, then in stock. */
   @Get('drugs/:itemId/alternatives')
   @RequirePermission('pharmacy.drugs.view')
@@ -191,7 +218,10 @@ export class PharmacyController {
     });
   }
 
-  /** Batches of medicines that are expired or expire within `days`, with what they cost. */
+  /**
+   * Batches that are expired or expire within `days`, with what they cost. Every batch with a
+   * date counts, so an item still without medicine details is not left out.
+   */
   @Get('expiry')
   @RequirePermission('inventory.stock.view')
   @BranchScoped()
@@ -202,6 +232,8 @@ export class PharmacyController {
     const scope = branchScope(req);
     return inTenant(this.prisma, req, async (tx) => {
       const own = (await warehouseIds(tx, scope)) ?? null;
+      // The company's day, not the database's: a batch that ended yesterday is expired at once.
+      const today = await companyDay(tx, req.auth!.tenantId!);
       return tx.$queryRaw<
         {
           itemId: string;
@@ -225,16 +257,15 @@ export class PharmacyController {
         )
         SELECT l.item_id AS "itemId", i.name_ar AS name, w.name_ar AS warehouse,
                l.lot_code AS "lotCode", l.qty::text AS qty, l.expiry::text AS "expiryDate",
-               (l.expiry - CURRENT_DATE)::int AS "daysLeft",
+               (l.expiry - ${today}::date)::int AS "daysLeft",
                round(l.qty * COALESCE(b.value / NULLIF(b.qty, 0), 0), 2)::text AS cost
           FROM lots l
-          JOIN drug_infos d ON d.item_id = l.item_id
           JOIN items i ON i.id = l.item_id
           JOIN warehouses w ON w.id = l.warehouse_id
           LEFT JOIN stock_balances b ON b.item_id = l.item_id AND b.warehouse_id = l.warehouse_id
-         WHERE l.expiry <= CURRENT_DATE + ${q.days}::int
+         WHERE l.expiry <= ${today}::date + ${q.days}::int
          ORDER BY l.expiry, i.name_ar, l.lot_code
-         LIMIT 500`;
+         LIMIT 2000`;
     });
   }
 }

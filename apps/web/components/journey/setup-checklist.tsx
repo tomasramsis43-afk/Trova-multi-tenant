@@ -32,6 +32,10 @@ const QuickDish = dynamic(() => import('./quick-dish').then((m) => m.QuickDish),
   ssr: false,
   loading: () => <Loading />,
 });
+const DrugDialog = dynamic(() => import('../pharmacy/drug-dialog').then((m) => m.DrugDialog), {
+  ssr: false,
+  loading: () => <Loading />,
+});
 const QuickItem = dynamic(() => import('./quick-item').then((m) => m.QuickItem), {
   ssr: false,
   loading: () => <Loading />,
@@ -151,6 +155,8 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
     | null
   >(null);
   const tax = useAction();
+  // A pharmacy's first items are medicines, sold by batch with an expiry date.
+  const pharmacy = access.company.sector === 'pharmacy' && access.modules.includes('pharmacy');
   const next = setup.steps.find((s) => !s.done);
   if (!next) return null;
   const count = setup.steps.filter((s) => !s.done).length;
@@ -352,7 +358,16 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
           />
         </Dialog>
       ) : null}
-      {adding === 'items' ? (
+      {adding === 'items' && pharmacy ? (
+        <DrugDialog
+          onClose={() => setAdding(null)}
+          onSaved={() => {
+            setAdding(null);
+            onChange();
+          }}
+        />
+      ) : null}
+      {adding === 'items' && !pharmacy ? (
         <Dialog
           title={tr('الأصناف')}
           onClose={() => {

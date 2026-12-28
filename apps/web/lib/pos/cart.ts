@@ -104,11 +104,17 @@ export function filterCatalog(items: CatalogItem[], query: string): CatalogItem[
 /** Other items with the same active ingredient, the same strength and form first. */
 export function sameDrugs(items: CatalogItem[], item: CatalogItem): CatalogItem[] {
   if (!item.drug) return [];
-  const exact = (i: CatalogItem) =>
-    i.drug!.strength === item.drug!.strength && i.drug!.form === item.drug!.form;
+  const exact = (i: CatalogItem) => sameStrengthAndForm(i, item);
   return items
     .filter((i) => i.id !== item.id && i.drug?.key === item.drug!.key)
     .sort((a, b) => Number(exact(b)) - Number(exact(a)));
 }
+
+const plain = (v: string | null | undefined) =>
+  (v ?? '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+
+export const sameStrengthAndForm = (a: CatalogItem, b: CatalogItem) =>
+  plain(a.drug?.strength) === plain(b.drug?.strength) &&
+  plain(a.drug?.form) === plain(b.drug?.form);
 
 export const stockOf = (units: number[]) => units.reduce((a, b) => a + b, 0);

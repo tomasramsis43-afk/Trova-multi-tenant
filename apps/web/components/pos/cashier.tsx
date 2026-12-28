@@ -75,7 +75,7 @@ type Open =
   /** Choosing the batch or serial of a tracked item. */
   | { kind: 'lot'; item: CatalogItem }
   /** Other medicines with the same ingredient. */
-  | { kind: 'alternatives'; item: CatalogItem }
+  | { kind: 'alternatives'; item: CatalogItem; outOfStock?: boolean }
   /** `fresh` when just saved, rather than opened again from the list. */
   | { kind: 'receipt'; number: string; data: ReceiptData; fresh: boolean }
   | { kind: 'receipts' }
@@ -284,7 +284,7 @@ export function Cashier({
       // Out of stock: what else has the same ingredient.
       if (!lots.length && sameDrugs(catalog, item).length) {
         setMessage('');
-        return setOpen({ kind: 'alternatives', item });
+        return setOpen({ kind: 'alternatives', item, outOfStock: true });
       }
     }
     setMessage('');
@@ -941,7 +941,9 @@ export function Cashier({
           onPick={(picked) => {
             setOpen(null);
             addItem(picked);
+            searchRef.current?.focus();
           }}
+          onBatches={open.outOfStock ? () => setOpen({ kind: 'lot', item: open.item }) : undefined}
           onClose={closeDialog}
         />
       ) : null}

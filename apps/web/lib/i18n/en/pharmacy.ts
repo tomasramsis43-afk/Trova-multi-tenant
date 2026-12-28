@@ -35,6 +35,10 @@ export const pharmacy: Dictionary = {
   'رقم غير صحيح': 'Not a valid number',
   'بدائل {name}': 'Alternatives to {name}',
   الدواء: 'Medicine',
+  'التشغيلات وتحديث القائمة': 'Batches and refresh',
+  'مفيش تشغيلة صالحة للبيع من {name} على الجهاز ده.': 'This till has no sellable batch of {name}.',
+  'الدواء اتحفظ قبل كده باسم مختلف. اقفل النافذة وراجع القايمة.':
+    'This medicine was already saved under another name. Close and check the list.',
   السعر: 'Price',
   المتوفر: 'On hand',
   'أقرب صلاحية': 'Next expiry',

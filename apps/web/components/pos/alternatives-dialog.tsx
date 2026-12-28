@@ -1,7 +1,7 @@
 'use client';
 
 import { shelfPrice } from '../../lib/pos/sale';
-import { sameDrugs, stockOf, type CatalogItem } from '../../lib/pos/cart';
+import { sameDrugs, sameStrengthAndForm, stockOf, type CatalogItem } from '../../lib/pos/cart';
 import { isExpired, lotsLeft, unitsOf } from '../../lib/pos/lots';
 import type { StoredSale } from '../../lib/pos/store';
 import { tr } from '../../lib/i18n';
@@ -17,6 +17,7 @@ export function AlternativesDialog({
   cart,
   currency,
   onPick,
+  onBatches,
   onClose,
 }: {
   item: CatalogItem;
@@ -26,6 +27,8 @@ export function AlternativesDialog({
   cart: Parameters<typeof lotsLeft>[3];
   currency: string;
   onPick: (item: CatalogItem) => void;
+  /** Set when the item asked for has nothing to sell: its batches, where the list is refreshed. */
+  onBatches?: () => void;
   onClose: () => void;
 }) {
   const left = (i: CatalogItem) =>
@@ -42,11 +45,23 @@ export function AlternativesDialog({
       title={tr('بدائل {name}', { name: item.nameAr })}
       onClose={onClose}
       footer={
-        <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
-          {tr('إغلاق')}
-        </button>
+        <>
+          <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
+            {tr('إغلاق')}
+          </button>
+          {onBatches ? (
+            <button type="button" className="t-btn t-btn-secondary" onClick={onBatches}>
+              {tr('التشغيلات وتحديث القائمة')}
+            </button>
+          ) : null}
+        </>
       }
     >
+      {onBatches ? (
+        <p className="pos-muted">
+          {tr('مفيش تشغيلة صالحة للبيع من {name} على الجهاز ده.', { name: item.nameAr })}
+        </p>
+      ) : null}
       {list.length ? (
         <div className="pos-lines pos-receipt-list">
           {list.map(({ item: i, qty }) => (
@@ -63,6 +78,9 @@ export function AlternativesDialog({
                   {' '}
                   {[i.drug?.strength, i.drug?.form].filter(Boolean).join(' · ')}
                 </small>
+                {sameStrengthAndForm(i, item) ? null : (
+                  <span className="t-badge is-warn">{tr('تركيز أو شكل مختلف')}</span>
+                )}
               </span>
               <span className="pos-muted t-num">
                 {qty === null ? '' : tr('متوفر {n}', { n: qty })}
