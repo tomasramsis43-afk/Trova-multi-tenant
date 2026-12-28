@@ -4,9 +4,11 @@ import { company, get, member, send, useApp, type Co } from './harness.js';
 
 useApp();
 
-/** The company's own day (Riyadh, UTC+3): near midnight it is not the UTC one. */
+/** The company's day, not UTC's: the two differ for three hours each night in Riyadh. */
 const day = (offset: number) =>
-  new Date(Date.now() + offset * 86_400_000 + 3 * 3_600_000).toISOString().slice(0, 10);
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(
+    Date.now() + offset * 86_400_000,
+  );
 
 async function setup() {
   const c = await company('2026-01-01');

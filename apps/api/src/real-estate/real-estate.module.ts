@@ -1,0 +1,16 @@
+import { Module } from '@nestjs/common';
+import { AccountingModule } from '../accounting/accounting.module.js';
+import { AuthModule } from '../auth/auth.module.js';
+import { AuthzService } from '../authz/authz.service.js';
+import { PermissionGuard } from '../authz/permission.guard.js';
+import { SalesModule } from '../sales/sales.module.js';
+import { LeasesService } from './leases.service.js';
+import { PropertiesService } from './properties.service.js';
+import { RealEstateController } from './real-estate.controller.js';
+
+@Module({
+  imports: [AuthModule, SalesModule, AccountingModule],
+  controllers: [RealEstateController],
+  providers: [PropertiesService, LeasesService, AuthzService, PermissionGuard],
+})
+export class RealEstateModule {}

@@ -137,6 +137,20 @@ const COMMON: TemplateAccount[] = [
     type: 'liability',
   },
   {
+    code: '2115',
+    parent: '21',
+    nameAr: 'أمانات ملاك العقارات',
+    nameEn: 'Funds held for property owners',
+    type: 'liability',
+  },
+  {
+    code: '2116',
+    parent: '21',
+    nameAr: 'تأمينات المستأجرين',
+    nameEn: 'Tenant security deposits',
+    type: 'liability',
+  },
+  {
     code: '22',
     parent: '2',
     nameAr: 'الالتزامات غير المتداولة',

@@ -128,6 +128,13 @@ export const APP_GROUPS: readonly AppGroup[] = [
         needs: ['inventory'],
       },
       {
+        key: 'real_estate',
+        name: 'العقارات',
+        hint: 'الوحدات وعقود الإيجار وتحصيل الأقساط',
+        icon: 'building',
+        needs: ['sales', 'accounting'],
+      },
+      {
         key: 'maintenance',
         name: 'الصيانة',
         hint: 'أعطال المعدات والصيانة الدورية',
@@ -315,6 +322,7 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
         'crm',
         'maintenance',
         'website',
+        'real_estate',
       ]),
     ],
   },
@@ -357,6 +365,7 @@ const SPECIALTY = new Set([
   'clinic',
   'distribution',
   'pharmacy',
+  'real_estate',
 ]);
 
 /**
