@@ -52,6 +52,11 @@ const WarehousePatch = z.strictObject({
   nameEn: z.string().trim().min(1).max(160).optional(),
   isActive: z.boolean().optional(),
 });
+/** Held to the end of the transaction by whoever gives an item a barcode. */
+export async function lockBarcodes(tx: TenantTx, tenantId: string): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`barcode:${tenantId}`}, 0))`;
+}
+
 export const ItemBody = z.strictObject({
   sku: code,
   barcode: z.string().trim().min(1).max(64).nullable().default(null),
@@ -311,6 +316,7 @@ export class InventoryController {
           id: true,
           sku: true,
           barcode: true,
+          extraBarcodes: { select: { code: true }, orderBy: { code: 'asc' } },
           nameAr: true,
           nameEn: true,
           baseUnit: true,
@@ -328,8 +334,9 @@ export class InventoryController {
         take: q.limit,
         skip: q.offset,
       });
-      return rows.map((r) => ({
+      return rows.map(({ extraBarcodes, ...r }) => ({
         ...r,
+        ...(extraBarcodes.length ? { barcodes: extraBarcodes.map((b) => b.code) } : {}),
         units: r.units.map((u) => ({ unit: u.unit, factor: u.factor.toFixed() })),
       }));
     });
@@ -590,12 +597,10 @@ export class InventoryController {
 
   /**
    * A scanned code names one item: none of these may be another item's, main or further. The
-   * two live in different tables, so each code is locked while it is checked.
+   * two live in different tables, so barcode writes of a company (the import too) queue here.
    */
   private async barcodesFree(tx: TenantTx, tenantId: string, codes: string[], itemId?: string) {
-    for (const code of [...codes].sort()) {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`barcode:${tenantId}:${code}`}, 0))`;
-    }
+    await lockBarcodes(tx, tenantId);
     const main = await tx.item.findFirst({
       where: { barcode: { in: codes }, ...(itemId ? { id: { not: itemId } } : {}) },
       select: { id: true },

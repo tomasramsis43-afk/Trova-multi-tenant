@@ -195,6 +195,23 @@ describe('cashier', () => {
     expect(screen.getByTestId('refund').textContent).toContain('3.84');
   });
 
+  it('takes a weighed line back whole, with a quantity the server accepts', async () => {
+    const call = (async () => ({
+      txnId: '55555555-5555-4555-8555-555555555555',
+      number: 'POS02-7',
+      soldAt: '2027-01-10T09:00:00.000Z',
+      lines: [{ lineNo: 1, name: 'جبنة', qty: '1.35', net: '13.5', tax: '2.03', returned: '0' }],
+    })) as Call;
+    await setup([ITEM], call);
+    lookUp('POS02-7');
+    const qty = (await screen.findByLabelText('كمية مرتجع جبنة')) as HTMLInputElement;
+    const more = screen.getByRole('button', { name: 'زيادة مرتجع جبنة' });
+    fireEvent.click(more);
+    expect(qty.value).toBe('1.35');
+    fireEvent.click(screen.getByRole('button', { name: 'إنقاص مرتجع جبنة' }));
+    expect(qty.value).toBe('0');
+  });
+
   it('prints the receipt on its own page, by itself when asked to, and again from the list', async () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
     const store = await setup();

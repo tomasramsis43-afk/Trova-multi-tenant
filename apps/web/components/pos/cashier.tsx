@@ -270,6 +270,9 @@ export function Cashier({
       return setMessage(tr('الحد الأقصى {max} سطر في الفاتورة الواحدة.', { max: MAX_LINES }));
     }
     setCart((c) => [...c, line]);
+    sayPrescription(item);
+  }
+  function sayPrescription(item: CatalogItem) {
     if (item.drug?.prescription) {
       setMessage(tr('{name} يصرف بوصفة طبية، تأكد منها.', { name: item.nameAr }));
     }
@@ -304,6 +307,7 @@ export function Cashier({
     }
     setMessage('');
     setCart((c) => [...c, { item, qty, weighed: crypto.randomUUID() }]);
+    sayPrescription(item);
   }
   function addSerial(item: CatalogItem, code: string) {
     const lot = lotsLeft(item, sales, catalogSince, cart).find((l) => l.code === code);

@@ -21,6 +21,8 @@ export interface Item {
   id: string;
   sku: string;
   barcode: string | null;
+  /** Further barcodes, when the item has any. */
+  barcodes?: string[];
   nameAr: string;
   nameEn: string;
   baseUnit: string;

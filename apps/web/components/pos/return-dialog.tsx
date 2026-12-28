@@ -185,7 +185,8 @@ export function ReturnDialog({
         {sale.lines.map((l) => {
           const left = unitsLeft(l);
           const chosen = units[l.lineNo] ?? 0;
-          // A weighed line is stepped to with the buttons: typing digits would lose the point.
+          // A weighed pack comes back whole: one press takes it all, one gives it up. Stepping by
+          // one would also leave float noise in the signed quantity, which the server refuses.
           const weighed = !Number.isInteger(Number(l.qty));
           const set = (n: number) =>
             setUnits((u) => ({ ...u, [l.lineNo]: Math.max(0, Math.min(left, n)) }));
@@ -211,7 +212,7 @@ export function ReturnDialog({
                   type="button"
                   aria-label={tr('إنقاص مرتجع {name}', { name: l.name })}
                   disabled={chosen === 0}
-                  onClick={() => set(chosen - 1)}
+                  onClick={() => set(weighed ? 0 : chosen - 1)}
                 >
                   −
                 </button>
@@ -228,7 +229,7 @@ export function ReturnDialog({
                   type="button"
                   aria-label={tr('زيادة مرتجع {name}', { name: l.name })}
                   disabled={chosen >= left}
-                  onClick={() => set(chosen + 1)}
+                  onClick={() => set(weighed ? left : chosen + 1)}
                 >
                   +
                 </button>

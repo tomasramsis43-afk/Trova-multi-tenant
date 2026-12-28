@@ -14,7 +14,7 @@ import { CrmService } from '../crm/crm.service.js';
 import { companyCountry, lockPayroll } from '../hr/employee.service.js';
 import { EmployeeBody } from '../hr/employees.controller.js';
 import { PayBody, SalaryBody } from '../hr/payroll.controller.js';
-import { ItemBody } from '../inventory/inventory.controller.js';
+import { ItemBody, lockBarcodes } from '../inventory/inventory.controller.js';
 import { bothPrices, priceBeforeTax } from '../inventory/item-price.js';
 import {
   StockAdjustmentService,
@@ -571,6 +571,7 @@ export class ImportService {
     opts: MasterOptions,
   ): Promise<ImportResult> {
     await this.lock(tx, ctx);
+    await lockBarcodes(tx, ctx.tenantId);
     const report = new Report();
     const existing = await tx.item.findMany({ select: { sku: true, barcode: true } });
     const taken = new Set(existing.map((i) => i.sku));
