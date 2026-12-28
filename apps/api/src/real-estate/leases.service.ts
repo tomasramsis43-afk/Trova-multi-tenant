@@ -19,9 +19,11 @@ import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
 import {
   audit,
   lockLease,
+  lockOwner,
   lockSettings,
   ownerFunds,
   requireActive,
+  requireExact,
   tenantDeposits,
   voided,
 } from './common.js';
@@ -180,6 +182,7 @@ export class LeasesService {
         unitId: unit.id,
         customerId: input.customerId,
         ownerId: property.ownerId,
+        feePercent: property.ownerId ? property.feePercent : 0,
         number,
         startDate: start,
         endDate: end,
@@ -559,6 +562,7 @@ export class LeasesService {
     if (voided(lease, row, before)) {
       throw new ConflictException({ code: 'INSTALLMENT_CANCELLED' });
     }
+    await requireExact(tx, input.amount);
     if (compare(input.amount, '0') <= 0 || compare(input.amount, open) > 0) {
       throw new ConflictException({ code: 'AMOUNT_ABOVE_DUE', open });
     }
@@ -589,6 +593,7 @@ export class LeasesService {
           date,
           amount: input.amount,
           journalEntryId: entry.id,
+          feePercent: lease.feePercent,
           createdBy: ctx.userId,
         },
         select: { id: true },
@@ -617,7 +622,8 @@ export class LeasesService {
   async reverseCollection(tx: TenantTx, ctx: Ctx, scope: BranchScope, id: string) {
     const c = await tx.reCollection.findUnique({ where: { id }, select: { installmentId: true } });
     if (!c) throw new NotFoundException({ code: 'COLLECTION_NOT_FOUND' });
-    await this.installment(tx, scope, c.installmentId);
+    const { lease } = await this.installment(tx, scope, c.installmentId);
+    if (lease.ownerId) await lockOwner(tx, lease.ownerId);
     const row = await tx.reCollection.findUniqueOrThrow({ where: { id } });
     if (row.reversedAt) throw new ConflictException({ code: 'COLLECTION_REVERSED' });
     const entry = await this.journal.postSystemEntry(tx, ctx, {
@@ -650,6 +656,7 @@ export class LeasesService {
       return { id: earlier.id };
     }
     if (compare(input.amount, '0') <= 0) throw new BadRequestException({ code: 'AMOUNT_INVALID' });
+    await requireExact(tx, input.amount);
     const held = this.held(await tx.reDepositMove.findMany({ where: { leaseId } }));
     if (input.kind === 'receive') {
       requireActive(lease);

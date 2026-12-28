@@ -37,7 +37,7 @@ export const HIDDEN_SCREENS: Readonly<Record<string, Ids>> = {
   gym: ['sales-commissions', ...RETAIL_PRICING],
   contracting: PROJECT_BASED,
   engineering: OFFICE,
-  real_estate: PROJECT_BASED,
+  real_estate: [...PROJECT_BASED, 'sales-orders'],
   wholesale: [],
   distribution: [],
   factory: [],

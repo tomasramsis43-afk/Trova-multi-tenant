@@ -90,6 +90,31 @@ export interface DueRow {
   overdue: boolean;
 }
 
+export interface StatementLine {
+  date: string;
+  kind: 'rent' | 'deposit' | 'payout' | 'expense' | 'fee';
+  reversed: boolean;
+  text: string;
+  amount: string;
+  moveId?: string;
+}
+export interface Statement {
+  owner: Owner;
+  opening: string;
+  lines: StatementLine[];
+  closing: string;
+  available: string;
+  feeDue: string;
+}
+
+export const LINE_KINDS = {
+  rent: 'إيجار محصّل',
+  deposit: 'خصم من تأمين',
+  payout: 'توريد للمالك',
+  expense: 'مصروف على المالك',
+  fee: 'أتعاب الإدارة',
+} as const;
+
 export const UNIT_KINDS = { residential: 'سكني', commercial: 'تجاري', other: 'أخرى' } as const;
 export const UNIT_STATUS = { vacant: 'فاضية', rented: 'مؤجرة', reserved: 'محجوزة' } as const;
 export const FREQUENCIES = { 1: 'شهري', 3: 'ربع سنوي', 6: 'نصف سنوي', 12: 'سنوي' } as const;

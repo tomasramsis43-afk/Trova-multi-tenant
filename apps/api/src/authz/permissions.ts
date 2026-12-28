@@ -862,6 +862,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameAr: 'تحصيل الإيجار والتأمين',
     nameEn: 'Collect rent and deposits',
   },
+  {
+    key: 'realestate.payouts',
+    module: 'real_estate',
+    nameAr: 'توريد الملاك وخصم الأتعاب ومصروفاتهم',
+    nameEn: 'Pay owners, charge the fee and record their expenses',
+  },
 ] as const;
 
 export const PERMISSION_KEYS = new Set(PERMISSIONS.map((p) => p.key));

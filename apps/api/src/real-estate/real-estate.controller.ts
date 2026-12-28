@@ -26,6 +26,7 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { ctxOf, inTenant, text, uuid } from '../restaurant/common.js';
 import { LeasesService } from './leases.service.js';
+import { OwnersService } from './owners.service.js';
 import { PropertiesService } from './properties.service.js';
 
 const money = z.string().regex(/^\d{1,12}(\.\d{1,4})?$/);
@@ -93,6 +94,21 @@ const DepositBody = z.strictObject({
   date: DateOnly.optional(),
 });
 
+const StatementQuery = z.strictObject({
+  branchId: uuid,
+  from: DateOnly.optional(),
+  to: DateOnly.optional(),
+});
+const Money = {
+  requestId: uuid,
+  branchId: uuid,
+  accountId: uuid,
+  date: DateOnly.optional(),
+  note: text(300).nullable().optional(),
+};
+const PayBody = z.strictObject({ ...Money, amount: positive });
+const FeeBody = z.strictObject({ ...Money, taxCodeId: uuid, expectedFee: positive });
+
 @Controller('realestate')
 @UseGuards(SessionGuard, PermissionGuard)
 @RequireModule('real_estate')
@@ -101,10 +117,11 @@ export class RealEstateController {
     private readonly prisma: PrismaService,
     private readonly properties: PropertiesService,
     private readonly leases: LeasesService,
+    private readonly ownerMoney: OwnersService,
   ) {}
 
   @Get('options')
-  @RequireAnyPermission('realestate.properties.view', 'realestate.collect')
+  @RequireAnyPermission('realestate.properties.view', 'realestate.collect', 'realestate.payouts')
   @BranchScoped()
   options(@Req() req: AuthzRequest) {
     const scope = branchScope(req);
@@ -112,7 +129,7 @@ export class RealEstateController {
   }
 
   @Get('owners')
-  @RequirePermission('realestate.properties.view')
+  @RequireAnyPermission('realestate.properties.view', 'realestate.leases.view')
   @BranchShared()
   owners(@Req() req: AuthzRequest) {
     return inTenant(this.prisma, req, (tx) => this.properties.owners(tx));
@@ -136,6 +153,77 @@ export class RealEstateController {
     @Body(new ZodPipe(OwnerPatch)) body: z.infer<typeof OwnerPatch>,
   ) {
     await inTenant(this.prisma, req, (tx) => this.properties.updateOwner(tx, ctxOf(req), id, body));
+    return { id };
+  }
+
+  @Get('owners/:id/statement')
+  @RequirePermission('realestate.leases.view')
+  @BranchScoped()
+  statement(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Query(new ZodPipe(StatementQuery)) q: z.infer<typeof StatementQuery>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) =>
+      this.ownerMoney.statement(tx, ctxOf(req), scope, id, q),
+    );
+  }
+
+  @Post('owners/:id/payout')
+  @HttpCode(201)
+  @RequirePermission('realestate.payouts')
+  @BranchScoped()
+  payout(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(PayBody)) body: z.infer<typeof PayBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) =>
+      this.ownerMoney.pay(tx, ctxOf(req), scope, id, 'payout', body),
+    );
+  }
+
+  @Post('owners/:id/expense')
+  @HttpCode(201)
+  @RequirePermission('realestate.payouts')
+  @BranchScoped()
+  expense(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(PayBody)) body: z.infer<typeof PayBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) =>
+      this.ownerMoney.pay(tx, ctxOf(req), scope, id, 'expense', body),
+    );
+  }
+
+  @Post('owners/:id/fee')
+  @HttpCode(201)
+  @RequirePermission('realestate.payouts')
+  @BranchScoped()
+  fee(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(FeeBody)) body: z.infer<typeof FeeBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) =>
+      this.ownerMoney.chargeFee(tx, ctxOf(req), scope, id, body),
+    );
+  }
+
+  @Post('owner-moves/:id/reverse')
+  @HttpCode(200)
+  @RequirePermission('realestate.payouts')
+  @BranchScoped()
+  async reverseMove(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    await inTenant(this.prisma, req, (tx) =>
+      this.ownerMoney.reverseMove(tx, ctxOf(req), scope, id),
+    );
     return { id };
   }
 
