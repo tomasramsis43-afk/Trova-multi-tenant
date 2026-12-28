@@ -91,8 +91,18 @@ export class UnitSalesService {
     if (property.ownerId) throw new ConflictException({ code: 'UNIT_MANAGED' });
     if ((await soldUnits(tx, [unit.id])).size) throw new ConflictException({ code: 'UNIT_SOLD' });
     const today = await companyDay(tx, ctx.tenantId);
+    const date = toDate(input.date ?? today);
+    // A later date would refuse the down payment taken today.
+    if (date > toDate(today)) throw new BadRequestException({ code: 'SALE_IN_FUTURE' });
+    // A lease holds the unit while it runs, and an ended one up to the day it ended.
     const leased = await tx.reLease.count({
-      where: { unitId: unit.id, status: 'active', endDate: { gte: toDate(today) } },
+      where: {
+        unitId: unit.id,
+        OR: [
+          { status: 'active', endDate: { gte: date } },
+          { status: 'ended', endedOn: { gte: date } },
+        ],
+      },
     });
     if (leased) throw new ConflictException({ code: 'UNIT_ALREADY_LEASED' });
     const customer = await tx.customer.findUnique({
@@ -108,7 +118,6 @@ export class UnitSalesService {
     if (compare(rest, '0') < 0) throw new BadRequestException({ code: 'AMOUNT_INVALID' });
     const count = compare(rest, '0') === 0 ? 0 : input.count;
     if (count > MAX_INSTALLMENTS) throw new BadRequestException({ code: 'LEASE_PERIODS_INVALID' });
-    const date = toDate(input.date ?? today);
     const first = toDate(input.firstDue ?? iso(monthsAfter(date, input.frequencyMonths)));
     if (first < date) throw new BadRequestException({ code: 'DUE_BEFORE_SALE' });
     const { baseCurrency } = await tx.tenant.findFirstOrThrow({ select: { baseCurrency: true } });
@@ -202,46 +211,54 @@ export class UnitSalesService {
   }
 
   /**
-   * Each sale's instalments with what is in: everything the invoice no longer owes, given to the
-   * earliest first. A sale whose invoice was credited in full is cancelled and owes nothing.
+   * Each sale's instalments with what is in: receipts not reversed, given to the earliest first.
+   * A partial credit note lowers the price from the last instalment back. A sale whose invoice
+   * was credited in full is cancelled; what had been received is still shown.
    */
   private async plans(tx: TenantTx, sales: { id: string; invoiceId: string }[]) {
     const rows = await tx.installment.findMany({
       where: { source: 'sale', sourceId: { in: sales.map((s) => s.id) } },
       orderBy: { seq: 'asc' },
     });
-    const live = await liveInvoices(
-      tx,
-      sales.map((s) => s.invoiceId),
-    );
-    const invoices = new Map(
+    const invoiceIds = sales.map((s) => s.invoiceId);
+    const live = await liveInvoices(tx, invoiceIds);
+    const received = new Map(
       (
-        await tx.salesInvoice.findMany({
-          where: { id: { in: [...live] } },
-          select: { id: true, total: true },
+        await tx.salesReceiptAllocation.groupBy({
+          by: ['invoiceId'],
+          where: { invoiceId: { in: invoiceIds }, receipt: { reversal: { is: null } } },
+          _sum: { amount: true },
         })
-      ).map((i) => [i.id, i.total.toFixed()]),
+      ).map((r) => [r.invoiceId, r._sum.amount?.toFixed() ?? '0']),
     );
-    const open = new Map(
-      (live.size
-        ? await this.receipts.openInvoices(tx, { kind: 'company' }, null, [...live])
-        : []
-      ).map((i) => [i.id, i.open]),
-    );
+    const notes = await tx.salesCreditNote.findMany({
+      where: { invoiceId: { in: invoiceIds }, status: 'posted' },
+      select: { invoiceId: true, total: true },
+    });
     return new Map(
       sales.map((s) => {
-        let paid = live.has(s.invoiceId)
-          ? sub(invoices.get(s.invoiceId)!, open.get(s.invoiceId) ?? '0')
-          : '0';
-        const plan = rows
-          .filter((r) => r.sourceId === s.id)
-          .map((r) => {
-            const amount = r.amount.toFixed();
-            const taken = compare(paid, amount) < 0 ? paid : amount;
-            paid = sub(paid, taken);
-            return { id: r.id, seq: r.seq, dueDate: iso(r.dueDate), amount, paid: taken };
-          });
-        return [s.id, { cancelled: !live.has(s.invoiceId), rows: plan }] as const;
+        const got = received.get(s.invoiceId) ?? '0';
+        const credited = add(
+          '0',
+          ...notes.filter((n) => n.invoiceId === s.invoiceId).map((n) => n.total.toFixed()),
+        );
+        const mine = rows.filter((r) => r.sourceId === s.id);
+        const amounts = mine.map((r) => r.amount.toFixed());
+        let off = credited;
+        for (let i = amounts.length - 1; i >= 0; i--) {
+          const cut = compare(off, amounts[i]!) < 0 ? off : amounts[i]!;
+          amounts[i] = sub(amounts[i]!, cut);
+          off = sub(off, cut);
+        }
+        let left = got;
+        const plan = mine.map((r, i) => {
+          const amount = amounts[i]!;
+          const taken = compare(left, amount) < 0 ? left : amount;
+          left = sub(left, taken);
+          return { id: r.id, seq: r.seq, dueDate: iso(r.dueDate), amount, paid: taken };
+        });
+        const cancelled = !live.has(s.invoiceId);
+        return [s.id, { cancelled, received: got, credited, rows: plan }] as const;
       }),
     );
   }
@@ -281,7 +298,6 @@ export class UnitSalesService {
     const { customers, unit } = await this.names(tx, sales);
     return sales.map((s) => {
       const plan = plans.get(s.id)!;
-      const paid = add('0', ...plan.rows.map((r) => r.paid));
       return {
         id: s.id,
         number: s.number,
@@ -292,7 +308,8 @@ export class UnitSalesService {
         unit: unit.get(s.unitId)?.code ?? '',
         date: iso(s.date),
         price: s.price.toFixed(),
-        paid,
+        paid: plan.received,
+        credited: plan.credited,
         cancelled: plan.cancelled,
         invoiceId: s.invoiceId,
         externalNo: s.externalNo,

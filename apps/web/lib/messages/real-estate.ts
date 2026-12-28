@@ -3,6 +3,8 @@ export const REAL_ESTATE_ERRORS: Record<string, string> = {
   OWNER_NOT_FOUND: 'المالك غير موجود.',
   OWNER_FUNDS_SHORT: 'المبلغ أكبر من المتاح للمالك.',
   FEE_CHANGED: 'الأتعاب المستحقة اتغيرت. حدّث الصفحة وراجع.',
+  SALE_IN_FUTURE: 'تاريخ البيع ما ينفعش يكون بعد النهارده.',
+  RECEIPT_BEFORE_INVOICE: 'تاريخ التحصيل قبل تاريخ الفاتورة.',
   UNIT_SOLD: 'الوحدة دي مباعة.',
   UNIT_MANAGED: 'الوحدة دي لمالك تاني؛ البيع لوحدات الشركة بس.',
   DUE_BEFORE_SALE: 'أول قسط لازم يكون في تاريخ البيع أو بعده.',
@@ -33,9 +35,9 @@ export const REAL_ESTATE_ERRORS: Record<string, string> = {
   DEPOSIT_NOT_HELD: 'المبلغ أكبر من التأمين المحفوظ.',
   REQUEST_ID_REUSED: 'العملية دي اتسجلت قبل كده. حدّث الصفحة وراجع.',
   SALES_SETTINGS_MISSING: 'حدد حسابات المبيعات في إعدادات المبيعات الأول.',
-  INVOICE_NEEDS_APPROVAL: 'سياسة الاعتماد في الشركة بتوقف فاتورة الإيجار دي.',
+  INVOICE_NEEDS_APPROVAL: 'سياسة الاعتماد في الشركة بتوقف الفاتورة دي.',
   WAREHOUSE_NOT_FOUND:
     'الفرع ده محتاج مستودع واحد على الأقل (من شاشة المخزون) علشان تطلع الفاتورة.',
-  CREDIT_LIMIT_EXCEEDED: 'حد ائتمان المستأجر لا يسمح بالفاتورة دي.',
+  CREDIT_LIMIT_EXCEEDED: 'حد ائتمان العميل لا يسمح بالفاتورة دي.',
   CHART_GROUP_MISSING: 'دليل الحسابات ناقص مجموعة الالتزامات المتداولة.',
 };

@@ -676,7 +676,7 @@ export const SCREENS: readonly Screen[] = [
     title: 'مستحقات الإيجار',
     href: '/realestate/due',
     group: 'realestate',
-    anyOf: ['realestate.leases.view'],
+    anyOf: ['realestate.leases.view', 'realestate.sales.view'],
     module: 'real_estate',
     keywords: ['أقساط', 'تحصيل', 'rent'],
   },

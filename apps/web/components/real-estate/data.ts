@@ -128,7 +128,9 @@ export interface Sale {
   unit: string;
   date: string;
   price: string;
+  /** Received from the buyer, whatever became of the sale. */
   paid: string;
+  credited: string;
   cancelled: boolean;
   invoiceId: string;
   externalNo: string | null;

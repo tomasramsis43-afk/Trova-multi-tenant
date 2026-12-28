@@ -424,7 +424,7 @@ describe('the management fee', () => {
 });
 
 describe('selling a unit on instalments', () => {
-  it('bills the price once, takes it by instalments and frees the unit when credited', async () => {
+  it('bills the price once, takes it by instalments and sells the unit only once', async () => {
     const x = await setup();
     const { c } = x;
     const unitId = await unit(c, undefined, '601');
@@ -475,6 +475,62 @@ describe('selling a unit on instalments', () => {
     const other = await setup();
     await get(other.c.s, `/v1/realestate/sales/${id}`).expect(404);
     expect((await get(other.c.s, '/v1/realestate/sales').expect(200)).body).toEqual([]);
+  });
+
+  it('keeps credits apart from money received and respects a lease still running', async () => {
+    const x = await setup();
+    const { c } = x;
+    const unitId = await unit(c, undefined, '801');
+    const leaseId = await lease(c, x, unitId);
+    await send(c.s, 'post', `/v1/realestate/leases/${leaseId}/end`, { date: day(60) }).expect(200);
+    const body = {
+      unitId,
+      customerId: x.customer,
+      price: '1000',
+      downPayment: '100',
+      count: 3,
+      frequencyMonths: 1,
+      taxCodeId: x.exempt,
+    };
+    await send(c.s, 'post', '/v1/realestate/sales', body).expect(409);
+    const free = await unit(c, undefined, '802');
+    await send(c.s, 'post', '/v1/realestate/sales', {
+      ...body,
+      unitId: free,
+      date: day(5),
+    }).expect(400);
+    const id = (
+      await send(c.s, 'post', '/v1/realestate/sales', { ...body, unitId: free }).expect(201)
+    ).body.id as string;
+    const sale = async () =>
+      (await get(c.s, `/v1/realestate/sales/${id}`).expect(200)).body as {
+        paid: string;
+        credited: string;
+        cancelled: boolean;
+        invoiceId: string;
+        date: string;
+        installments: { amount: string; paid: string }[];
+      };
+    const { invoiceId, date } = await sale();
+    const note = (
+      await send(c.s, 'post', '/v1/sales/credit-notes', {
+        invoiceId,
+        // The company's day, which is not always UTC's.
+        date,
+        reason: 'خصم',
+        lines: [{ invoiceLineNo: 1, qty: '0.4' }],
+      }).expect(201)
+    ).body.id as string;
+    await send(c.s, 'post', `/v1/sales/credit-notes/${note}/post`).expect(200);
+    const after = await sale();
+    expect([Number(after.paid), Number(after.credited)]).toEqual([0, 400]);
+    expect(after.installments.map((r) => Number(r.amount))).toEqual([100, 300, 200, 0]);
+    const seller = await member(c, 'seller@re.example', ['realestate.sales.view']);
+    const due = (await get(seller, '/v1/realestate/due?days=365').expect(200)).body;
+    expect(due.every((d: { saleId?: string }) => d.saleId === id)).toBe(true);
+    const clerk = await member(c, 'clerk@re.example', ['realestate.leases.view']);
+    const rents = (await get(clerk, '/v1/realestate/due?days=365').expect(200)).body;
+    expect(rents.some((d: { saleId?: string }) => d.saleId)).toBe(false);
   });
 
   it('refuses another owner’s unit', async () => {

@@ -14,7 +14,7 @@ import {
 import { z } from 'zod';
 import { DateOnly } from '../accounting/dates.js';
 import { SessionGuard } from '../auth/session.guard.js';
-import { BranchScoped, BranchShared, branchScope } from '../authz/branch-scope.js';
+import { BranchScoped, BranchShared, branchScope, scopeFor } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
   RequireAnyPermission,
@@ -372,13 +372,15 @@ export class RealEstateController {
   }
 
   @Get('due')
-  @RequirePermission('realestate.leases.view')
+  @RequireAnyPermission('realestate.leases.view', 'realestate.sales.view')
   @BranchScoped()
   due(@Req() req: AuthzRequest, @Query(new ZodPipe(DueQuery)) q: z.infer<typeof DueQuery>) {
-    const scope = branchScope(req);
+    // Each half is shown for the branches its own right covers, if any.
+    const rentScope = scopeFor(req.grants!, 'realestate.leases.view');
+    const saleScope = scopeFor(req.grants!, 'realestate.sales.view');
     return inTenant(this.prisma, req, async (tx) => {
-      const rents = await this.leases.due(tx, ctxOf(req), scope, q.days);
-      const sales = await this.unitSales.due(tx, ctxOf(req), scope, q.days);
+      const rents = await this.leases.due(tx, ctxOf(req), rentScope, q.days);
+      const sales = await this.unitSales.due(tx, ctxOf(req), saleScope, q.days);
       return [...rents, ...sales].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
     });
   }

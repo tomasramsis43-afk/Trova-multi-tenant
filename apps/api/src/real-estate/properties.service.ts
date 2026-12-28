@@ -69,8 +69,22 @@ export class PropertiesService {
     });
     const today = toDate(await companyDay(tx, ctx.tenantId));
     const leases = await tx.reLease.findMany({
-      where: { unitId: { in: units.map((u) => u.id) }, status: 'active', endDate: { gte: today } },
-      select: { id: true, unitId: true, customerId: true, startDate: true, endDate: true },
+      where: {
+        unitId: { in: units.map((u) => u.id) },
+        OR: [
+          { status: 'active', endDate: { gte: today } },
+          // Ended for a day still to come: the tenant is in the unit until then.
+          { status: 'ended', endedOn: { gte: today } },
+        ],
+      },
+      select: {
+        id: true,
+        unitId: true,
+        customerId: true,
+        startDate: true,
+        endDate: true,
+        endedOn: true,
+      },
       orderBy: { startDate: 'asc' },
     });
     const sold = await soldUnits(
@@ -118,7 +132,7 @@ export class PropertiesService {
                   : ('reserved' as const),
             leaseId: lease?.id ?? null,
             tenant: lease ? (names.get(lease.customerId) ?? null) : null,
-            until: lease?.endDate.toISOString().slice(0, 10) ?? null,
+            until: (lease?.endedOn ?? lease?.endDate)?.toISOString().slice(0, 10) ?? null,
           };
         }),
     }));

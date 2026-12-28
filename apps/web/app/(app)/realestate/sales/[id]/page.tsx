@@ -57,6 +57,9 @@ export default function SalePage({ params }: { params: Promise<{ id: string }> }
             })}
             {s.cancelled ? <span className="t-badge is-bad">{tr('ملغي')}</span> : null}
           </p>
+          {Number(s.credited) > 0 ? (
+            <p>{tr('إشعارات دائنة: {amount}', { amount: formatAmount(s.credited) })}</p>
+          ) : null}
           <div className="t-tablewrap">
             <table className="t-table t-cardlist">
               <thead>
