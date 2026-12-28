@@ -832,6 +832,36 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameAr: 'إضافة شركات التأمين وتعديلها',
     nameEn: 'Add and edit insurance companies',
   },
+  {
+    key: 'realestate.properties.view',
+    module: 'real_estate',
+    nameAr: 'عرض العقارات والوحدات والملاك',
+    nameEn: 'View properties, units and owners',
+  },
+  {
+    key: 'realestate.properties.manage',
+    module: 'real_estate',
+    nameAr: 'إضافة العقارات والوحدات والملاك وتعديلها',
+    nameEn: 'Add and edit properties, units and owners',
+  },
+  {
+    key: 'realestate.leases.view',
+    module: 'real_estate',
+    nameAr: 'عرض عقود الإيجار والأقساط المستحقة',
+    nameEn: 'View leases and instalments due',
+  },
+  {
+    key: 'realestate.leases.manage',
+    module: 'real_estate',
+    nameAr: 'توقيع عقود الإيجار وإنهاؤها',
+    nameEn: 'Create and end leases',
+  },
+  {
+    key: 'realestate.collect',
+    module: 'real_estate',
+    nameAr: 'تحصيل الإيجار والتأمين',
+    nameEn: 'Collect rent and deposits',
+  },
 ] as const;
 
 export const PERMISSION_KEYS = new Set(PERMISSIONS.map((p) => p.key));

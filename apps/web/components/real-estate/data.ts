@@ -1,0 +1,95 @@
+export const RE = '/v1/realestate';
+
+export interface Unit {
+  id: string;
+  code: string;
+  kind: 'residential' | 'commercial' | 'other';
+  floor: string | null;
+  area: string | null;
+  defaultRent: string | null;
+  isActive: boolean;
+  status: 'vacant' | 'rented' | 'reserved';
+  leaseId: string | null;
+  tenant: string | null;
+  until: string | null;
+}
+export interface Property {
+  id: string;
+  name: string;
+  branchId: string;
+  address: string | null;
+  ownerId: string | null;
+  owner: string | null;
+  feePercent: string;
+  isActive: boolean;
+  units: Unit[];
+}
+export interface Owner {
+  id: string;
+  name: string;
+  phone: string | null;
+}
+export interface Options {
+  currency: string;
+  branches: {
+    id: string;
+    nameAr: string;
+    accounts: { id: string; code: string; nameAr: string }[];
+  }[];
+  taxCodes: { id: string; nameAr: string; rate: string }[];
+}
+export interface LeaseRow {
+  id: string;
+  number: string;
+  tenant: string;
+  property: string;
+  unit: string;
+  startDate: string;
+  endDate: string;
+  amount: string;
+  frequencyMonths: number;
+  status: 'active' | 'ended';
+}
+export interface Installment {
+  id: string;
+  seq: number;
+  dueDate: string;
+  periodFrom: string | null;
+  periodTo: string | null;
+  amount: string;
+  paid: string;
+  invoiceId: string | null;
+  cancelled: boolean;
+  collections: { id: string; date: string; amount: string; reversed: boolean }[];
+}
+export interface Lease extends LeaseRow {
+  branchId: string;
+  phone: string | null;
+  deposit: string;
+  depositHeld: string;
+  escalationPercent: string;
+  externalNo: string | null;
+  notes: string | null;
+  endedOn: string | null;
+  managed: boolean;
+  installments: Installment[];
+}
+export interface DueRow {
+  id: string;
+  leaseId: string;
+  number: string;
+  branchId: string;
+  tenant: string;
+  phone: string | null;
+  property: string;
+  unit: string;
+  seq: number;
+  dueDate: string;
+  amount: string;
+  open: string;
+  overdue: boolean;
+}
+
+export const UNIT_KINDS = { residential: 'سكني', commercial: 'تجاري', other: 'أخرى' } as const;
+export const UNIT_STATUS = { vacant: 'فاضية', rented: 'مؤجرة', reserved: 'محجوزة' } as const;
+export const FREQUENCIES = { 1: 'شهري', 3: 'ربع سنوي', 6: 'نصف سنوي', 12: 'سنوي' } as const;

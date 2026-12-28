@@ -17,6 +17,7 @@ import { InventoryModule } from './inventory/inventory.module.js';
 import { MarketingModule } from './marketing/marketing.module.js';
 import { DistributionModule } from './distribution/distribution.module.js';
 import { PharmacyModule } from './pharmacy/pharmacy.module.js';
+import { RealEstateModule } from './real-estate/real-estate.module.js';
 import { ClinicModule } from './clinic/clinic.module.js';
 import { MaintenanceModule } from './maintenance/maintenance.module.js';
 import { ManufacturingModule } from './manufacturing/manufacturing.module.js';
@@ -52,6 +53,7 @@ export class AppModule {
         ClinicModule,
         DistributionModule,
         PharmacyModule,
+        RealEstateModule,
         SalesModule,
         CrmModule,
         MarketingModule,

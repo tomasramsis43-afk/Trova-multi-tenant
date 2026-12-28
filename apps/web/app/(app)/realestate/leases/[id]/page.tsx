@@ -1,0 +1,304 @@
+'use client';
+
+import Link from 'next/link';
+import { use, useState } from 'react';
+import { MoneyDialog } from '../../../../../components/real-estate/collect-dialog';
+import {
+  RE,
+  type Installment,
+  type Lease,
+  type Options,
+} from '../../../../../components/real-estate/data';
+import { useSave } from '../../../../../components/real-estate/dialogs';
+import { DialogButtons, Pending, useLoad } from '../../../../../components/purchases/common';
+import { Alert, Dialog, Field } from '../../../../../components/ui';
+import { api } from '../../../../../lib/api';
+import { formatAmount, formatDate } from '../../../../../lib/format';
+import { tr } from '../../../../../lib/i18n';
+import { today } from '../../../../../lib/ledger';
+import { REAL_ESTATE_ERRORS } from '../../../../../lib/messages/real-estate';
+import { can } from '../../../../../lib/nav';
+import { useSession } from '../../../../../lib/session';
+
+type Open =
+  | { kind: 'collect'; row: Installment }
+  | { kind: 'deposit'; move: 'receive' | 'refund' | 'deduct' }
+  | { kind: 'end' }
+  | null;
+
+const left = (r: Installment) => (Number(r.amount) - Number(r.paid)).toFixed(2);
+
+function EndDialog({
+  id,
+  onClose,
+  onSaved,
+}: {
+  id: string;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [date, setDate] = useState(today());
+  const { busy, error, save } = useSave(onSaved);
+  return (
+    <Dialog
+      title={tr('إنهاء العقد')}
+      onClose={onClose}
+      footer={
+        <DialogButtons
+          onClose={onClose}
+          onSave={() =>
+            void save(() => api(`${RE}/leases/${id}/end`, { method: 'POST', body: { date } }))
+          }
+          disabled={busy || !date}
+          label={tr('إنهاء العقد')}
+        />
+      }
+    >
+      {error ? <Alert tone="bad" title={error} /> : null}
+      <p>{tr('الأقساط اللي لسه ما بدأتش فترتها ولا اتحصل منها حاجة هتتلغى.')}</p>
+      <Field
+        label={tr('تاريخ الإنهاء')}
+        type="date"
+        value={date}
+        onChange={(e) => setDate(e.target.value)}
+      />
+    </Dialog>
+  );
+}
+
+export default function LeasePage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const { access } = useSession();
+  const writable = access.subscription.writable;
+  const collect = writable && can(access, 'realestate.collect');
+  const manage = writable && can(access, 'realestate.leases.manage');
+  const [open, setOpen] = useState<Open>(null);
+  const data = useLoad(
+    async () => ({
+      lease: await api<Lease>(`${RE}/leases/${id}`),
+      options: collect ? await api<Options>(`${RE}/options`) : null,
+    }),
+    id,
+    REAL_ESTATE_ERRORS,
+  );
+  const act = useSave(() => data.reload());
+  const saved = () => {
+    setOpen(null);
+    data.reload();
+  };
+  if (!data.data) return <Pending error={data.error} retry={data.reload} />;
+  const { lease: l, options } = data.data;
+  const held = Number(l.depositHeld);
+
+  return (
+    <>
+      <div className="t-ph">
+        <h1>
+          {l.property} - {l.unit}
+        </h1>
+        <div className="t-row t-push">
+          <Link href="/realestate/leases" className="t-btn t-btn-ghost">
+            {tr('العقود')}
+          </Link>
+          {manage && l.status === 'active' ? (
+            <button
+              type="button"
+              className="t-btn t-btn-secondary"
+              onClick={() => setOpen({ kind: 'end' })}
+            >
+              {tr('إنهاء العقد')}
+            </button>
+          ) : null}
+        </div>
+      </div>
+      {act.error ? <Alert tone="bad" title={act.error} /> : null}
+      <section className="t-panel">
+        <p>
+          <span dir="ltr">{l.number}</span> · {l.tenant}
+          {l.phone ? (
+            <>
+              {' '}
+              ·{' '}
+              <a href={`tel:${l.phone}`} dir="ltr">
+                {l.phone}
+              </a>
+            </>
+          ) : null}
+        </p>
+        <p className="t-num">
+          {formatDate(l.startDate)} {tr('إلى')} {formatDate(l.endDate)}
+          {l.status === 'ended' && l.endedOn
+            ? ` · ${tr('انتهى {date}', { date: formatDate(l.endedOn) })}`
+            : ''}
+          {l.externalNo ? ` · ${tr('رقم إيجار')} ${l.externalNo}` : ''}
+        </p>
+        {l.managed ? <p>{tr('الإيجار يتحصل لحساب مالك العقار.')}</p> : null}
+        {Number(l.deposit) > 0 ? (
+          <div className="t-row">
+            <span>
+              {tr('التأمين المحفوظ {held} من {all}', {
+                held: formatAmount(l.depositHeld),
+                all: formatAmount(l.deposit),
+              })}
+            </span>
+            {collect && options ? (
+              <>
+                {l.status === 'active' && held < Number(l.deposit) ? (
+                  <button
+                    type="button"
+                    className="t-btn t-btn-secondary t-btn-sm"
+                    onClick={() => setOpen({ kind: 'deposit', move: 'receive' })}
+                  >
+                    {tr('استلم التأمين')}
+                  </button>
+                ) : null}
+                {held > 0 ? (
+                  <>
+                    <button
+                      type="button"
+                      className="t-btn t-btn-ghost t-btn-sm"
+                      onClick={() => setOpen({ kind: 'deposit', move: 'refund' })}
+                    >
+                      {tr('رد التأمين')}
+                    </button>
+                    <button
+                      type="button"
+                      className="t-btn t-btn-ghost t-btn-sm"
+                      onClick={() => setOpen({ kind: 'deposit', move: 'deduct' })}
+                    >
+                      {tr('خصم من التأمين')}
+                    </button>
+                  </>
+                ) : null}
+              </>
+            ) : null}
+          </div>
+        ) : null}
+      </section>
+      <section className="t-panel">
+        <div className="t-tablewrap">
+          <table className="t-table t-cardlist">
+            <thead>
+              <tr>
+                <th>{tr('القسط')}</th>
+                <th>{tr('الاستحقاق')}</th>
+                <th>{tr('المبلغ')}</th>
+                <th>{tr('المحصّل')}</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {l.installments.map((r) => (
+                <tr key={r.id}>
+                  <td data-label={tr('القسط')} className="c-title t-num">
+                    {r.seq}
+                  </td>
+                  <td data-label={tr('الاستحقاق')} className="t-num">
+                    {formatDate(r.dueDate)}
+                  </td>
+                  <td data-label={tr('المبلغ')} className="t-num">
+                    {formatAmount(r.amount)}
+                  </td>
+                  <td data-label={tr('المحصّل')} className="t-num">
+                    {r.cancelled ? (
+                      <span className="t-badge">{tr('ملغي')}</span>
+                    ) : (
+                      formatAmount(r.paid)
+                    )}
+                  </td>
+                  <td>
+                    {r.invoiceId ? (
+                      <Link
+                        href={`/sales/invoices/${r.invoiceId}`}
+                        className="t-btn t-btn-ghost t-btn-sm"
+                      >
+                        {tr('الفاتورة')}
+                      </Link>
+                    ) : null}
+                    {!r.cancelled && collect && Number(left(r)) > 0 ? (
+                      <>
+                        <button
+                          type="button"
+                          className="t-btn t-btn-secondary t-btn-sm"
+                          onClick={() => setOpen({ kind: 'collect', row: r })}
+                        >
+                          {tr('حصّل')}
+                        </button>
+                        {!l.managed && !r.invoiceId ? (
+                          <button
+                            type="button"
+                            className="t-btn t-btn-ghost t-btn-sm"
+                            disabled={act.busy}
+                            onClick={() =>
+                              void act.save(() =>
+                                api(`${RE}/installments/${r.id}/invoice`, { method: 'POST' }),
+                              )
+                            }
+                          >
+                            {tr('أصدر الفاتورة')}
+                          </button>
+                        ) : null}
+                      </>
+                    ) : null}
+                    {collect
+                      ? r.collections
+                          .filter((c) => !c.reversed)
+                          .map((c) => (
+                            <button
+                              type="button"
+                              key={c.id}
+                              className="t-btn t-btn-ghost t-btn-sm"
+                              disabled={act.busy}
+                              onClick={() =>
+                                void act.save(() =>
+                                  api(`${RE}/collections/${c.id}/reverse`, { method: 'POST' }),
+                                )
+                              }
+                            >
+                              {tr('ألغِ تحصيل {amount}', { amount: formatAmount(c.amount) })}
+                            </button>
+                          ))
+                      : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      {open?.kind === 'collect' && options ? (
+        <MoneyDialog
+          title={tr('تحصيل القسط {n}', { n: open.row.seq })}
+          branchId={l.branchId}
+          options={options}
+          initial={left(open.row)}
+          path={`installments/${open.row.id}/collect`}
+          onClose={() => setOpen(null)}
+          onSaved={saved}
+        />
+      ) : null}
+      {open?.kind === 'deposit' && options ? (
+        <MoneyDialog
+          title={
+            open.move === 'receive'
+              ? tr('استلام التأمين')
+              : open.move === 'refund'
+                ? tr('رد التأمين')
+                : tr('خصم من التأمين')
+          }
+          branchId={l.branchId}
+          options={options}
+          initial={open.move === 'receive' ? (Number(l.deposit) - held).toFixed(2) : l.depositHeld}
+          path={`leases/${l.id}/deposit`}
+          extra={{ kind: open.move }}
+          withAccount={open.move !== 'deduct'}
+          onClose={() => setOpen(null)}
+          onSaved={saved}
+        />
+      ) : null}
+      {open?.kind === 'end' ? (
+        <EndDialog id={l.id} onClose={() => setOpen(null)} onSaved={saved} />
+      ) : null}
+    </>
+  );
+}
