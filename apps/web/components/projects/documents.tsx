@@ -5,6 +5,7 @@ import { api } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { can } from '../../lib/nav';
 import { useSession } from '../../lib/session';
+import { suits } from '../../lib/sector-screens';
 import { Messages, StatusBadge, useLoad, useMoney } from '../sales/common';
 import { DOC_KIND } from '../sales/doc-editor';
 import { Empty, Loading } from '../ui';
@@ -102,12 +103,14 @@ export function ProjectDocuments({ projectId, closed }: { projectId: string; clo
             >
               {tr('فاتورة مبيعات جديدة')}
             </Link>
-            <Link
-              className="t-btn t-btn-secondary"
-              href={`/sales/orders/new?kind=quote&project=${projectId}`}
-            >
-              {tr('عرض سعر جديد')}
-            </Link>
+            {suits('sales-orders', access) ? (
+              <Link
+                className="t-btn t-btn-secondary"
+                href={`/sales/orders/new?kind=quote&project=${projectId}`}
+              >
+                {tr('عرض سعر جديد')}
+              </Link>
+            ) : null}
           </>
         ) : null}
         {may('purchases', 'purchases.invoices.create') ? (
@@ -115,7 +118,7 @@ export function ProjectDocuments({ projectId, closed }: { projectId: string; clo
             {tr('فاتورة شراء جديدة')}
           </Link>
         ) : null}
-        {may('inventory', 'inventory.adjustments.create') ? (
+        {may('inventory', 'inventory.adjustments.create') && suits('adjustments', access) ? (
           <Link
             className="t-btn t-btn-secondary"
             href={`/inventory/adjustments/new?project=${projectId}`}

@@ -50,9 +50,14 @@ export default function RolesPage() {
 
   const byModule = useMemo(() => {
     const m = new Map<string, PermissionDef[]>();
-    for (const p of catalog) m.set(p.module, [...(m.get(p.module) ?? []), p]);
+    // Only the company's own apps are offered. What a role holds of the others stays in
+    // the form's set, so saving keeps it.
+    for (const p of catalog) {
+      if (p.module !== 'core' && !access.modules.includes(p.module)) continue;
+      m.set(p.module, [...(m.get(p.module) ?? []), p]);
+    }
     return [...m.entries()];
-  }, [catalog]);
+  }, [catalog, access.modules]);
 
   function open(role: RoleView | null) {
     setFormError(null);

@@ -1,6 +1,7 @@
 // Typed commands of the bottom bar (docs/DESIGN_SYSTEM.md section 5): plain rules, no AI and
 // no server. A command only opens a screen or shows a figure; nothing is saved from here.
 import { can, normalize, type Access } from './nav';
+import { suits } from './sector-screens';
 
 export type Figure =
   'salesToday' | 'salesMonth' | 'profitMonth' | 'cash' | 'receivable' | 'payable';
@@ -283,6 +284,10 @@ const NEEDS: Record<Command['kind'], [permission: string, module: string]> = {
 export function commandAllowed(command: Command, access: Access | null): boolean {
   if (!access) return false;
   const [permission, module] = NEEDS[command.kind];
+  // Quotes and sales orders are not every line of business's.
+  if (command.kind === 'new' && command.doc !== 'invoice' && !suits('sales-orders', access)) {
+    return false;
+  }
   return access.modules.includes(module) && can(access, permission);
 }
 

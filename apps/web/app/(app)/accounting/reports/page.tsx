@@ -12,6 +12,7 @@ import { formatAmount, formatDate } from '../../../../lib/format';
 import { ACCOUNT_TYPE } from '../../../../lib/labels';
 import { today } from '../../../../lib/ledger';
 import { useSession } from '../../../../lib/session';
+import { suits } from '../../../../lib/sector-screens';
 import type {
   Account,
   BalanceSheet,
@@ -361,7 +362,9 @@ function Reports({ params }: { params: URLSearchParams }) {
                   <>
                     <option value="category">{tr('حسب التصنيف')}</option>
                     <option value="branch">{tr('حسب الفرع')}</option>
-                    <option value="salesperson">{tr('حسب المندوب')}</option>
+                    {suits('sales-commissions', access) ? (
+                      <option value="salesperson">{tr('حسب المندوب')}</option>
+                    ) : null}
                   </>
                 ) : null}
               </select>

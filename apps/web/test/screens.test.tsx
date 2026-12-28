@@ -15,6 +15,7 @@ vi.mock('next/navigation', () => ({
 
 import NewJournalPage from '../app/(app)/accounting/journal/new/page';
 import PoliciesPage from '../app/(app)/settings/approval-policies/page';
+import RolesPage from '../app/(app)/settings/roles/page';
 import ApprovalsPage from '../app/(app)/approvals/page';
 import LoginPage from '../app/(public)/login/page';
 import { CommandBar } from '../components/shell/command-bar';
@@ -306,11 +307,12 @@ describe('top bar and search', () => {
 
   it('opens search with Ctrl K, filters, and opens the picked screen with Enter', async () => {
     await renderShell();
-    act(() => {
-      fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
-    });
     const box = await screen.findByRole('combobox');
-    expect(document.activeElement).toBe(box);
+    // The bar listens for the keys just after it is drawn: on a busy machine, press again.
+    await waitFor(() => {
+      fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
+      expect(document.activeElement).toBe(box);
+    });
     fireEvent.change(box, { target: { value: 'الامان' } });
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['الأمان والأجهزة']);
     fireEvent.keyDown(box, { key: 'Enter' });
@@ -419,7 +421,10 @@ describe('journal editor', () => {
 describe('approval policies', () => {
   it('sends the amount condition and levels without level numbers', async () => {
     replies['GET /v1/me'] = { status: 200, body: ME };
-    replies['GET /v1/me/access'] = { status: 200, body: { access: ACCESS } };
+    replies['GET /v1/me/access'] = {
+      status: 200,
+      body: { access: { ...ACCESS, modules: ['accounting'] } },
+    };
     replies['GET /v1/approval-policies'] = { status: 200, body: [] };
     replies['GET /v1/approval-doc-types'] = {
       status: 200,
@@ -465,6 +470,62 @@ describe('approval policies', () => {
       isActive: true,
       conditions: [{ field: 'amount', op: 'gte', value: '5000' }],
       levels: [{ approverType: 'role', approverId: 'r1', minApprovals: 1 }],
+    });
+  });
+});
+
+describe('roles of a company', () => {
+  it('offers its own apps and keeps what a role holds of the others', async () => {
+    replies['GET /v1/me'] = { status: 200, body: ME };
+    replies['GET /v1/me/access'] = {
+      status: 200,
+      body: { access: { ...ACCESS, modules: ['sales'] } },
+    };
+    replies['GET /v1/permissions'] = {
+      status: 200,
+      body: [
+        { key: 'members.view', module: 'core', nameAr: 'عرض المستخدمين', nameEn: 'members.view' },
+        {
+          key: 'sales.invoices.view',
+          module: 'sales',
+          nameAr: 'عرض الفواتير',
+          nameEn: 'sales.invoices.view',
+        },
+        {
+          key: 'clinic.patients.view',
+          module: 'clinic',
+          nameAr: 'عرض المرضى',
+          nameEn: 'clinic.patients.view',
+        },
+      ],
+    };
+    replies['GET /v1/roles'] = {
+      status: 200,
+      body: [
+        {
+          id: 'r1',
+          key: 'desk',
+          nameAr: 'استقبال',
+          nameEn: 'Desk',
+          isSystem: false,
+          permissions: ['clinic.patients.view'],
+          memberCount: 0,
+        },
+      ],
+    };
+    replies['PATCH /v1/roles/r1'] = { status: 200, body: {} };
+    render(
+      <SessionProvider fallback={<p>loading</p>} failed={() => <p>failed</p>}>
+        <RolesPage />
+      </SessionProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'تعديل' }));
+    expect(screen.queryByText('عرض المرضى')).toBeNull();
+    fireEvent.click(screen.getByLabelText('عرض الفواتير'));
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toMatchObject({
+      permissions: ['clinic.patients.view', 'sales.invoices.view'],
     });
   });
 });

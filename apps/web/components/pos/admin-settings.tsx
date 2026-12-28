@@ -6,6 +6,7 @@ import { ApiError, api } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
 import { POS_ERRORS } from '../../lib/messages/pos';
 import { useSession } from '../../lib/session';
+import { weighs } from '../../lib/sector-screens';
 import type { Account, PosMethodView, PosShiftView } from '../../lib/types';
 import {
   AccountOptions,
@@ -170,6 +171,7 @@ interface MethodForm {
 
 /** What the tills take besides cash, and where a drawer difference is posted. */
 export function PaymentsPanel() {
+  const { access } = useSession();
   const { data, error, reload } = useLoad(
     async () => {
       const [methods, settings, accounts] = await Promise.all([
@@ -447,7 +449,7 @@ export function PaymentsPanel() {
         </div>
       ) : null}
       {data?.settings.loyaltyEarnRate ? <Members /> : null}
-      {data ? (
+      {data && (weighs(access.company.sector) || data.settings.scalePrefix) ? (
         <div className="t-panel-b t-row">
           <Field
             label={tr('أول رقمين في باركود الميزان')}
