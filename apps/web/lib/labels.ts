@@ -315,6 +315,8 @@ export const AUDIT_ACTION: Record<string, string> = {
   'distribution.load.approve': 'تحميل طلب',
   'distribution.load.reject': 'رفض طلب تحميل',
   'distribution.van.load': 'تحميل سيارة',
+  'sales.offer.create': 'عرض جديد',
+  'sales.offer.update': 'إيقاف أو تشغيل عرض',
   'distribution.van.unload': 'استرجاع من سيارة',
   'distribution.op.sale': 'بيع من موبايل المندوب',
   'distribution.op.collect': 'تحصيل من موبايل المندوب',

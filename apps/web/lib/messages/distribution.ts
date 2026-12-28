@@ -36,6 +36,7 @@ export const DISTRIBUTION_ERRORS: Record<string, string> = {
   OFFSET_ACCOUNT_INVALID: 'حساب فرق الجرد مش صالح.',
   COUNT_ALREADY_OPEN: 'فيه جرد مفتوح لمخزن السيارة. خلّصه أو الغيه الأول.',
   REQUEST_ID_REUSED: 'التسوية دي اتسجلت قبل كده. حدّث الصفحة.',
+  OFFER_CHANGED: 'العرض اتغير من وقت البيع. راجعه وسجّله لو صح.',
   OPS_WAITING: 'فيه عمليات مرفوضة للمندوب. سجّلها أو استبعدها من «الزيارات» قبل العدّ.',
   COUNT_ADJUSTMENT_PENDING: 'فيه فرق جرد سابق لسه ما اترحّلش. رحّله الأول.',
   DATE_INVALID: 'يوم التسوية لازم يكون النهارده أو خلال أسبوع فات.',

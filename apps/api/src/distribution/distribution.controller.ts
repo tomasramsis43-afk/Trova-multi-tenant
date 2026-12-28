@@ -120,6 +120,11 @@ const Op = z.discriminatedUnion('kind', [
           priceIncludesTax: z.literal(true).optional(),
           taxCodeId: uuid,
           lotCode: text(60).optional(),
+          /** What an offer took off, in the price's own terms. */
+          discount: z
+            .string()
+            .regex(/^\d{1,12}(\.\d{1,6})?$/)
+            .optional(),
         }),
       )
       .min(1)

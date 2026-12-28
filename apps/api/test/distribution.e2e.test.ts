@@ -465,3 +465,43 @@ describe('distribution: the end of the day', () => {
     }).expect(409);
   });
 });
+
+describe('distribution: offers on the phone', () => {
+  it('sells with the company offer and refuses any other discount', async () => {
+    const { c, person, rep, item, tax, shops } = await loadedVan();
+    await send(c.s, 'post', '/v1/sales/offers', {
+      itemId: item,
+      name: 'عشرة في المية',
+      kind: 'percent',
+      minQty: '2',
+      percent: '10',
+      startsOn: '2020-01-01',
+    }).expect(201);
+    await get(person, '/v1/sales/offers').expect(403);
+    const snapshot = (await get(person, '/v1/distribution/phone').expect(200)).body;
+    expect(snapshot.items[0].offers).toMatchObject([{ kind: 'percent', percent: '10' }]);
+    const sale = (discount: string | undefined, total: string) => ({
+      id: randomUUID(),
+      at: new Date().toISOString(),
+      customerId: shops[1],
+      kind: 'sale',
+      lines: [
+        {
+          itemId: item,
+          qty: '2',
+          unitPrice: '10',
+          taxCodeId: tax,
+          ...(discount ? { discount } : {}),
+        },
+      ],
+      total,
+      paid: total,
+    });
+    expect((await push(person, sale('10', '11.5')))[0]).toMatchObject({
+      status: 'refused',
+      errorCode: 'OFFER_CHANGED',
+    });
+    expect((await push(person, sale('2', '20.7')))[0]).toMatchObject({ status: 'posted' });
+    expect(rep).toBeTruthy();
+  });
+});

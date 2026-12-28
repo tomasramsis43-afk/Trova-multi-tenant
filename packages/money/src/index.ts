@@ -202,3 +202,79 @@ export function shareOfGross(
   const net = shareOf(line.net, whole, before, qty, scale);
   return { net, tax: sub(gross, net) };
 }
+/** A company offer on one item, as the tills and phones carry it. */
+export interface Offer {
+  /** "percent": off the line from `minQty` up. "bonus": buy `minQty`, get `freeQty` more free. */
+  kind: 'percent' | 'bonus';
+  minQty: string;
+  percent?: string | null;
+  freeQty?: string | null;
+  /** First and last day it runs, so a saved catalogue does not sell an ended offer. */
+  startsOn?: string;
+  endsOn?: string | null;
+}
+
+/**
+ * What the best of an item's offers takes off a line, in the same terms as `unitPrice` (with or
+ * without the tax). Offers never add up. A bonus is booked as a discount, so the free units are
+ * on the line's quantity and leave the stock like any others.
+ */
+export function offerDiscount(
+  offers: readonly Offer[],
+  qty: string,
+  unitPrice: string,
+  currency: string,
+): string {
+  let best = '0';
+  for (const o of offers) {
+    let off = '0';
+    if (o.kind === 'percent') {
+      if (o.percent && compare(qty, o.minQty) >= 0) {
+        off = mul(mul(qty, unitPrice), div(o.percent, '100', 6));
+      }
+    } else if (o.freeQty && compare(o.minQty, '0') > 0) {
+      const sets = round(div(qty, add(o.minQty, o.freeQty), 6, 'down'), 0, 'down');
+      off = mul(mul(sets, o.freeQty), unitPrice);
+    }
+    off = roundToCurrency(off, currency);
+    if (compare(off, best) > 0) best = off;
+  }
+  // Never more than the line itself.
+  // Rounded down: the line must not go below nothing.
+  const gross = roundToCurrency(mul(qty, unitPrice), currency, 'down');
+  return compare(best, gross) > 0 ? gross : best;
+}
+
+/** The offers of the list that run on a day, `YYYY-MM-DD`. */
+export function offersRunning(offers: readonly Offer[], day: string): Offer[] {
+  return offers.filter((o) => (!o.startsOn || o.startsOn <= day) && (!o.endsOn || o.endsOn >= day));
+}
+
+/**
+ * Each line's discount. An offer counts the whole quantity of an item at one price, however many
+ * lines it is split into (serials, batches), and what it takes off is shared by quantity.
+ */
+export function offerDiscounts(
+  lines: readonly { itemId: string; qty: string; unitPrice: string }[],
+  offers: (itemId: string) => readonly Offer[],
+  currency: string,
+): string[] {
+  const groups = new Map<string, number[]>();
+  lines.forEach((l, i) => {
+    const key = `${l.itemId}|${add('0', l.unitPrice)}`;
+    groups.set(key, [...(groups.get(key) ?? []), i]);
+  });
+  const result = lines.map(() => '0');
+  for (const at of groups.values()) {
+    const first = lines[at[0]!]!;
+    const qtys = at.map((i) => lines[i]!.qty);
+    const total = offerDiscount(offers(first.itemId), add('0', ...qtys), first.unitPrice, currency);
+    if (isZero(total)) continue;
+    const shares = at.length === 1 ? [total] : allocate(total, qtys, currencyDecimals(currency));
+    at.forEach((i, n) => {
+      const gross = roundToCurrency(mul(qtys[n]!, first.unitPrice), currency, 'down');
+      result[i] = compare(shares[n]!, gross) > 0 ? gross : shares[n]!;
+    });
+  }
+  return result;
+}

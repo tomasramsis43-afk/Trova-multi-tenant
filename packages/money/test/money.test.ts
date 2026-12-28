@@ -16,6 +16,8 @@ import {
   shareOf,
   shareOfGross,
   splitGrossLine,
+  offerDiscount,
+  offerDiscounts,
 } from '../src/index.js';
 
 describe('money basics', () => {
@@ -174,5 +176,35 @@ describe('prices with the tax inside', () => {
         expect(compare(tax, sold.tax)).toBe(0);
       }
     }
+  });
+});
+
+describe('offerDiscount', () => {
+  it('takes the best offer, gives a bonus as money off and never more than the line', () => {
+    const percent = { kind: 'percent' as const, minQty: '10', percent: '5' };
+    const bonus = { kind: 'bonus' as const, minQty: '10', freeQty: '1' };
+    expect(Number(offerDiscount([percent], '9', '10', 'SAR'))).toBe(0);
+    expect(Number(offerDiscount([percent], '10', '10', 'SAR'))).toBe(5);
+    expect(Number(offerDiscount([percent, bonus], '22', '10', 'SAR'))).toBe(20);
+    expect(Number(offerDiscount([bonus], '10', '10', 'SAR'))).toBe(0);
+    expect(Number(offerDiscount([{ ...percent, percent: '200' }], '10', '10', 'SAR'))).toBe(100);
+  });
+});
+
+describe('offerDiscounts', () => {
+  it('counts an item split over lines and never goes past a line', () => {
+    const bonus = () => [{ kind: 'bonus' as const, minQty: '2', freeQty: '1' }];
+    const split = offerDiscounts(
+      [
+        { itemId: 'a', qty: '2', unitPrice: '10' },
+        { itemId: 'a', qty: '1', unitPrice: '10' },
+      ],
+      bonus,
+      'SAR',
+    );
+    expect(split.reduce((s, v) => s + Number(v), 0)).toBe(10);
+    const all = () => [{ kind: 'percent' as const, minQty: '1', percent: '100' }];
+    const [off] = offerDiscounts([{ itemId: 'a', qty: '1', unitPrice: '8.695652' }], all, 'SAR');
+    expect(Number(off)).toBeLessThanOrEqual(8.695652);
   });
 });

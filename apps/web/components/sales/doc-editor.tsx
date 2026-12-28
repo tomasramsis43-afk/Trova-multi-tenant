@@ -1,6 +1,15 @@
 'use client';
 
-import { add, compare, CURRENCY_DECIMALS, div, isZero, mul, round } from '@trova/money';
+import {
+  add,
+  compare,
+  CURRENCY_DECIMALS,
+  div,
+  isZero,
+  mul,
+  round,
+  offerDiscounts,
+} from '@trova/money';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
@@ -11,6 +20,7 @@ import { api, ApiError } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { today } from '../../lib/ledger';
 import { spreadDiscount } from '../../lib/spread-discount';
+import { activeOffers, type OfferRow } from '../../lib/offers';
 import { SALES_ERRORS } from '../../lib/messages/sales';
 import { priceSale, SaleError, type PricedSale } from '../../lib/pos/sale';
 import { LEADS, type LeadDetail } from '../crm/data';
@@ -73,6 +83,8 @@ interface Line {
   qty: string;
   unitPrice: string;
   discount: string;
+  /** The discount came from an offer: it goes when what it was worked out from changes. */
+  fromOffer?: boolean;
   /** `unitPrice` and `discount` are what the customer pays, with the tax inside. */
   gross: boolean;
   taxCodeId: string;
@@ -551,12 +563,64 @@ export function DocEditor({
   const badDate = kind !== 'invoice' && validUntil !== '' && validUntil < date;
   // Only a filled price can still change under the user.
   const settled = pricesReady || !lines.some((l) => l.autoPrice);
+  const [offers, setOffers] = useState<OfferRow[]>([]);
+  useEffect(() => {
+    let stop = false;
+    api<OfferRow[]>('/v1/sales/offers')
+      .then((rows) => {
+        if (!stop) setOffers(Array.isArray(rows) ? rows : []);
+      })
+      // Without the list there is nothing to offer; the document saves as before.
+      .catch(() => undefined);
+    return () => {
+      stop = true;
+    };
+  }, []);
+  const running = activeOffers(offers, date);
+  // Offers are on base units in the company's money, the way the price of one is.
+  const plain = lines.map(
+    (l) => !foreign && lineOk(l) && (!l.factor || compare(l.factor, '1') === 0),
+  );
+  const due = offerDiscounts(
+    lines.map((l, i) => ({
+      itemId: plain[i] ? l.itemId : `skip-${l.key}`,
+      qty: plain[i] ? l.qty : '0',
+      unitPrice: plain[i] ? l.unitPrice : '0',
+    })),
+    running,
+    docCurrency,
+  );
+  // A discount typed by hand is left alone unless the offer is better.
+  const offered = lines.map((l, i) => {
+    const off = due[i]!;
+    if (!plain[i]) return l.fromOffer ? '' : null;
+    if (l.fromOffer) return compare(off, l.discount || '0') === 0 ? null : off;
+    return compare(off, l.discount || '0') > 0 ? off : null;
+  });
+  const stale = lines.some((l, i) => l.fromOffer && offered[i] !== null);
+  useEffect(() => {
+    // Only what an offer filled follows the line.
+    if (stale) applyOffers(true);
+  });
+  function applyOffers(onlyFilled = false) {
+    if (!settled) return;
+    setLines((ls) =>
+      ls.map((l, i) => {
+        const off = offered[i];
+        if (off === null || off === undefined || (onlyFilled && !l.fromOffer)) return l;
+        const none = off === '' || compare(off, '0') === 0;
+        return { ...l, discount: none ? '' : off, fromOffer: !none };
+      }),
+    );
+  }
   const [wholeDiscount, setWholeDiscount] = useState('');
   const spread = wholeDiscount ? spreadDiscount(lines, wholeDiscount, docCurrency) : null;
   function applyDiscount() {
     // Prices still on their way would change under a fixed discount.
     if (!spread || !settled) return;
-    setLines((ls) => ls.map((l, i) => ({ ...l, discount: spread[i] ?? l.discount })));
+    setLines((ls) =>
+      ls.map((l, i) => ({ ...l, discount: spread[i] ?? l.discount, fromOffer: false })),
+    );
     setWholeDiscount('');
   }
   // Converted line by line, as the server does.
@@ -883,6 +947,7 @@ export function DocEditor({
                       update(l.key, {
                         [field]: latin(e.target.value),
                         ...(field === 'unitPrice' ? { autoPrice: false, saved: undefined } : {}),
+                        ...(field === 'discount' ? { fromOffer: false } : {}),
                       })
                     }
                   />
@@ -1062,6 +1127,16 @@ export function DocEditor({
           >
             {tr('وزّع على السطور')}
           </button>
+          {offered.some((o, i) => o && !lines[i]!.fromOffer) ? (
+            <button
+              type="button"
+              className="t-btn t-btn-sm"
+              disabled={!settled}
+              onClick={() => applyOffers()}
+            >
+              {tr('طبّق العروض')}
+            </button>
+          ) : null}
           <div className="t-push" role="status" aria-label={tr('الإجماليات')}>
             {priced ? (
               <span className="t-num">

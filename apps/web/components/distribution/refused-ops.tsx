@@ -1,5 +1,6 @@
 'use client';
 
+import { compare } from '@trova/money';
 import { useState } from 'react';
 import { api } from '../../lib/api';
 import { tr } from '../../lib/i18n';
@@ -17,7 +18,14 @@ interface Refused {
   customer: string;
   total: string | null;
   paid: string | null;
-  lines: { name: string; qty: string; unitPrice: string; current: string | null }[];
+  lines: {
+    name: string;
+    qty: string;
+    unitPrice: string;
+    current: string | null;
+    discount: string;
+    offered: string;
+  }[];
 }
 
 const KIND = { sale: 'بيع', collect: 'تحصيل', return: 'مرتجع', visit: 'زيارة' };
@@ -67,6 +75,13 @@ export function RefusedOps() {
               {r.lines.map((l, i) => (
                 <span key={i} className="t-muted" style={{ display: 'block' }}>
                   {l.name}: {l.qty} × {l.unitPrice}
+                  {l.discount !== '0' || l.offered !== '0'
+                    ? ` · ${tr('خصم')} ${l.discount}${
+                        compare(l.discount, l.offered) === 0
+                          ? ''
+                          : ` (${tr('العرض وقتها')} ${l.offered})`
+                      }`
+                    : ''}
                   {l.current !== null && l.current !== l.unitPrice
                     ? ` (${tr('السعر الحالي')} ${l.current})`
                     : ''}

@@ -1,4 +1,16 @@
-import { add, compare, div, isZero, mul, roundToCurrency, splitGrossLine, sub } from '@trova/money';
+import {
+  add,
+  compare,
+  div,
+  isZero,
+  mul,
+  offerDiscounts,
+  offersRunning,
+  roundToCurrency,
+  splitGrossLine,
+  sub,
+  type Offer,
+} from '@trova/money';
 
 /** One line as the cashier rings it up. Tax is added on top of the net, as the server does. */
 export interface CartLine {
@@ -104,12 +116,26 @@ export function priceSale(lines: CartLine[], currency: string): PricedSale {
   return { lines: priced, net, tax, total };
 }
 
+/** Each line with what the best offer on its item takes off, as of this device's day. */
+export function withOffers(
+  lines: CartLine[],
+  offers: (itemId: string) => readonly Offer[] | undefined,
+  currency: string,
+): CartLine[] {
+  const day = new Date().toLocaleDateString('en-CA');
+  const off = offerDiscounts(lines, (id) => offersRunning(offers(id) ?? [], day), currency);
+  return lines.map((l, i) => (isZero(off[i]!) ? l : { ...l, discount: off[i] }));
+}
+
 /** A percentage off the whole sale, spread over the lines so each line's discount is exact. */
 export function discountLines(lines: CartLine[], percent: string, currency: string): CartLine[] {
   if (compare(percent, '0') <= 0) return lines;
   return lines.map((l) => {
-    const gross = mul(l.qty, l.unitPrice);
-    const discount = roundToCurrency(mul(gross, div(percent, '100', 6)), currency);
+    // On what is left after an offer.
+    const already = l.discount ?? '0';
+    const gross = sub(mul(l.qty, l.unitPrice), already);
+    const own = roundToCurrency(mul(gross, div(percent, '100', 6)), currency);
+    const discount = isZero(already) ? own : add(already, own);
     return { ...l, discount };
   });
 }

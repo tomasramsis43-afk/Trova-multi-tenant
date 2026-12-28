@@ -35,7 +35,14 @@ import {
 } from '../../lib/pos/orders';
 import { isExpired, lotsLeft, unitsOf } from '../../lib/pos/lots';
 import { DEFAULT_PRINT, printReceipt, type PrintSettings } from '../../lib/pos/print';
-import { discountLines, lineTotal, priceSale, SaleError, shelfPrice } from '../../lib/pos/sale';
+import {
+  discountLines,
+  lineTotal,
+  priceSale,
+  SaleError,
+  shelfPrice,
+  withOffers,
+} from '../../lib/pos/sale';
 import { closeShift, retireDevice, type Call, type ShiftResult } from '../../lib/pos/shift';
 import type { DeviceRecord, PosStore, StoredSale } from '../../lib/pos/store';
 import { reserveBlock, syncPending, type Post } from '../../lib/pos/sync';
@@ -80,6 +87,10 @@ const validPercent = (text: string) =>
 
 const NO_METHODS: PaymentMethod[] = [];
 const NO_REFRESH = async () => false;
+
+// From the catalogue as last fetched, not from a cart held since yesterday.
+const offersOf = (catalog: CatalogItem[]) => (itemId: string) =>
+  catalog.find((i) => i.id === itemId)?.offers;
 
 export function Cashier({
   store,
@@ -187,9 +198,8 @@ export function Cashier({
   const discountOk = validPercent(discount);
   const priced = useMemo(() => {
     if (cart.length === 0) return null;
-    const lines = discountOk
-      ? discountLines(toCartLines(cart), discount || '0', config.currency)
-      : toCartLines(cart);
+    const offered = withOffers(toCartLines(cart), offersOf(catalog), config.currency);
+    const lines = discountOk ? discountLines(offered, discount || '0', config.currency) : offered;
     // A cart worth nothing (a free item alone) cannot be sold; it must not take the screen down.
     try {
       return priceSale(lines, config.currency);
@@ -197,7 +207,7 @@ export function Cashier({
       if (err instanceof SaleError && err.code === 'ZERO_VALUE') return null;
       throw err;
     }
-  }, [cart, discount, discountOk, config.currency]);
+  }, [cart, catalog, discount, discountOk, config.currency]);
   const total = priced?.total ?? '0';
   // The box adds up in what the customer pays: before the discount, the discount, the total.
   const beforeDiscount = add('0', ...toCartLines(cart).map((l) => lineTotal(l, config.currency)));
@@ -401,7 +411,11 @@ export function Cashier({
         taxQr: config.taxQr,
         legalName: config.legalName,
       };
-      const lines = discountLines(toCartLines(cart), discount || '0', config.currency);
+      const lines = discountLines(
+        withOffers(toCartLines(cart), offersOf(catalog), config.currency),
+        discount || '0',
+        config.currency,
+      );
       const { sale } = await checkout(store, {
         lines,
         payments: paid.payments,
