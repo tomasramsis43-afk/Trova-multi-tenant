@@ -41,3 +41,34 @@ export const describeDrug = (d: {
   strength: string | null;
   form: string | null;
 }) => [d.ingredient, d.strength, d.form].filter(Boolean).join(' · ');
+
+export interface Insurer {
+  id: string;
+  name: string;
+  copayPercent: number;
+  copayMax: string | null;
+  isActive: boolean;
+}
+
+export interface DispenseQuote {
+  lines: { itemId: string; name: string; qty: string; lotCode?: string; amount: string }[];
+  total: string;
+  copayPercent: number;
+  patientShare: string;
+  insurerShare: string;
+}
+
+export interface Claim {
+  id: string;
+  date: string;
+  insurer: string;
+  patient: string;
+  memberNo: string | null;
+  approvalNo: string | null;
+  invoiceId: string;
+  invoice: string | null;
+  amount: string;
+  patientShare: string;
+  owed: string;
+  status: 'open' | 'paid' | 'cancelled';
+}

@@ -3,9 +3,12 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   NotFoundException,
   Param,
   ParseUUIDPipe,
+  Patch,
+  Post,
   Put,
   Query,
   Req,
@@ -15,7 +18,7 @@ import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { SessionGuard } from '../auth/session.guard.js';
 import { warehouseIds } from '../authz/branch-docs.js';
-import { BranchScoped, branchScope } from '../authz/branch-scope.js';
+import { BranchScoped, BranchShared, branchScope } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -23,10 +26,12 @@ import {
   type AuthzRequest,
 } from '../authz/permission.guard.js';
 import { companyDay } from '../clinic/common.js';
+import { InsuranceService } from '../clinic/insurance.service.js';
 import { writeAudit } from '../common/audit.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { ctxOf, inTenant, text } from '../restaurant/common.js';
+import { DispenseService } from './dispense.service.js';
 
 const DrugsQuery = z.strictObject({
   q: text(100).optional(),
@@ -39,6 +44,50 @@ const DrugBody = z.strictObject({
   form: text(60).nullable().default(null),
   manufacturer: text(120).nullable().default(null),
   prescription: z.boolean().default(false),
+});
+const DateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const amount = z.string().regex(/^\d{1,12}(\.\d{1,6})?$/);
+const InsurerFields = {
+  name: text(120),
+  copayPercent: z.number().int().min(0).max(100),
+  copayMax: amount.nullable(),
+};
+const InsurerBody = z.strictObject(InsurerFields).partial().required({ name: true });
+const InsurerPatch = z
+  .strictObject({ ...InsurerFields, isActive: z.boolean() })
+  .partial()
+  .refine((b) => Object.keys(b).length > 0);
+const DispenseFields = {
+  insurerId: z.string().uuid(),
+  warehouseId: z.string().uuid(),
+  copayPercent: z.number().int().min(0).max(100).optional(),
+  lines: z
+    .array(
+      z.strictObject({
+        itemId: z.string().uuid(),
+        qty: z
+          .string()
+          .regex(/^\d{1,9}(\.\d{1,4})?$/)
+          .refine((v) => Number(v) > 0),
+      }),
+    )
+    .min(1)
+    .max(50),
+};
+const QuoteBody = z.strictObject(DispenseFields);
+const SellBody = z.strictObject({
+  ...DispenseFields,
+  requestId: z.string().uuid(),
+  patientName: text(160),
+  memberNo: text(60).optional(),
+  approvalNo: text(60).optional(),
+  accountId: z.string().uuid().optional(),
+  patientShare: amount,
+});
+const ClaimsQuery = z.strictObject({
+  from: DateOnly,
+  to: DateOnly,
+  insurerId: z.string().uuid().optional(),
 });
 const ExpiryQuery = z.strictObject({
   days: z.coerce.number().int().min(0).max(3650).default(90),
@@ -104,7 +153,87 @@ function drugRows(
 @UseGuards(SessionGuard, PermissionGuard)
 @RequireModule('pharmacy')
 export class PharmacyController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly insurance: InsuranceService,
+    private readonly dispense: DispenseService,
+  ) {}
+
+  /** The insurers are the clinic's too: one list, whoever added them. */
+  @Get('insurers')
+  @RequirePermission('pharmacy.insurance.sell')
+  @BranchShared()
+  insurers(@Req() req: AuthzRequest) {
+    return inTenant(this.prisma, req, (tx) => this.insurance.list(tx));
+  }
+
+  @Post('insurers')
+  @HttpCode(201)
+  @RequirePermission('pharmacy.insurance.manage')
+  createInsurer(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(InsurerBody)) body: z.infer<typeof InsurerBody>,
+  ) {
+    return inTenant(this.prisma, req, (tx) => this.insurance.create(tx, ctxOf(req), body));
+  }
+
+  @Patch('insurers/:id')
+  @RequirePermission('pharmacy.insurance.manage')
+  async updateInsurer(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(InsurerPatch)) body: z.infer<typeof InsurerPatch>,
+  ) {
+    await inTenant(this.prisma, req, (tx) => this.insurance.update(tx, ctxOf(req), id, body));
+    return { id };
+  }
+
+  @Get('insurance/options')
+  @RequirePermission('pharmacy.insurance.sell')
+  @BranchScoped()
+  options(@Req() req: AuthzRequest) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.dispense.options(tx, scope));
+  }
+
+  @Post('insurance/quote')
+  @HttpCode(200)
+  @RequirePermission('pharmacy.insurance.sell')
+  @BranchScoped()
+  quote(@Req() req: AuthzRequest, @Body(new ZodPipe(QuoteBody)) body: z.infer<typeof QuoteBody>) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, async (tx) => {
+      const q = await this.dispense.quote(tx, ctxOf(req), scope, body);
+      // The insurer's customer record stays on the server.
+      return {
+        lines: q.lines,
+        total: q.total,
+        copayPercent: q.copayPercent,
+        patientShare: q.patientShare,
+        insurerShare: q.insurerShare,
+      };
+    });
+  }
+
+  @Post('insurance/sales')
+  @HttpCode(201)
+  @RequirePermission('pharmacy.insurance.sell')
+  @BranchScoped()
+  sell(@Req() req: AuthzRequest, @Body(new ZodPipe(SellBody)) body: z.infer<typeof SellBody>) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.dispense.sell(tx, ctxOf(req), scope, body));
+  }
+
+  @Get('claims')
+  @RequirePermission('pharmacy.insurance.sell')
+  @BranchScoped()
+  claims(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(ClaimsQuery)) q: z.infer<typeof ClaimsQuery>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.dispense.claims(tx, ctxOf(req), scope, q));
+  }
 
   @Get('drugs')
   @RequirePermission('pharmacy.drugs.view')

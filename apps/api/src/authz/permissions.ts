@@ -820,6 +820,18 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameAr: 'تعديل بيانات الأدوية',
     nameEn: 'Edit medicine details',
   },
+  {
+    key: 'pharmacy.insurance.sell',
+    module: 'pharmacy',
+    nameAr: 'الصرف على التأمين ومتابعة المطالبات',
+    nameEn: 'Dispense on insurance and follow claims',
+  },
+  {
+    key: 'pharmacy.insurance.manage',
+    module: 'pharmacy',
+    nameAr: 'إضافة شركات التأمين وتعديلها',
+    nameEn: 'Add and edit insurance companies',
+  },
 ] as const;
 
 export const PERMISSION_KEYS = new Set(PERMISSIONS.map((p) => p.key));

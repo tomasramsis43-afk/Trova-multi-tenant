@@ -550,6 +550,7 @@ describe('ready roles', () => {
       '20270114010000_clinic_inpatient_roles',
       '20270115010000_clinic_nurse_role',
       '20270121010000_pharmacy_role',
+      '20270123010000_pharmacy_insurance_role',
     ]
       .map((m) =>
         readFileSync(

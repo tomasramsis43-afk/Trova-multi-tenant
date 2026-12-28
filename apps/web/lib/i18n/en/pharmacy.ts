@@ -76,4 +76,35 @@ export const pharmacy: Dictionary = {
   'رمز الضريبة غير موجود.': 'The tax code was not found.',
   'تعديل بيانات دواء': 'Edit medicine details',
   'حذف بيانات دواء': 'Remove medicine details',
+  'صرف التأمين': 'Insurance dispensing',
+  'شركات التأمين': 'Insurance companies',
+  'تم الصرف بفاتورة {number}.': 'Dispensed on invoice {number}.',
+  'صرف جديد': 'New dispensing',
+  'رقم العضوية (اختياري)': 'Member number (optional)',
+  'نسبة تحمل مختلفة (اختياري)': 'Different patient share % (optional)',
+  'الإجمالي {total}: يدفع المريض {patient}، وعلى التأمين {insurer}.':
+    'Total {total}: the patient pays {patient}, the insurer {insurer}.',
+  'استلام تحمل المريض في': 'Receive the patient share into',
+  'احسب التحمل': 'Work out the share',
+  'تعديل شركة التأمين': 'Edit insurance company',
+  'أقصى مبلغ يتحمله المريض (اختياري)': 'Most the patient pays (optional)',
+  'شركة التأمين دي موجودة.': 'This insurance company already exists.',
+  'شركة التأمين غير موجودة أو موقوفة.': 'The insurance company was not found or is stopped.',
+  'فيه صنف من غير سعر بيع أو ضريبة. أضفهم من شاشة الأصناف.':
+    'An item has no sale price or tax. Add them on the items screen.',
+  'صنف له أرقام تسلسلية لا يُصرف من هنا.': 'An item with serial numbers cannot be dispensed here.',
+  'الكمية الصالحة للبيع في المستودع لا تكفي.':
+    'The warehouse does not hold enough sellable quantity.',
+  'السعر أو نسبة التحمل اتغيرت. احسب التحمل تاني.':
+    'The price or patient share changed. Work it out again.',
+  'سياسة الاعتماد في الشركة بتوقف الفاتورة دي، فما اتصرفتش.':
+    'A company approval policy holds this invoice, so nothing was dispensed.',
+  'حدد حسابات المبيعات في إعدادات المبيعات الأول.':
+    'Set the sales accounts in the sales settings first.',
+  'اختر حساب نقدية أو بنك لتحمل المريض.': 'Choose a cash or bank account for the patient share.',
+  'حد ائتمان شركة التأمين لا يسمح بالفاتورة دي.':
+    'The insurer credit limit does not allow this invoice.',
+  'رقم الموافقة': 'Approval number',
+  'تحمل المريض': 'Patient share',
+  'الإجمالي {total}، والمتبقي على التأمين {owed}': 'Total {total}, still owed by insurers {owed}',
 };
