@@ -202,3 +202,41 @@ export function shareOfGross(
   const net = shareOf(line.net, whole, before, qty, scale);
   return { net, tax: sub(gross, net) };
 }
+/** A company offer on one item, as the tills and phones carry it. */
+export interface Offer {
+  /** "percent": off the line from `minQty` up. "bonus": buy `minQty`, get `freeQty` more free. */
+  kind: 'percent' | 'bonus';
+  minQty: string;
+  percent?: string | null;
+  freeQty?: string | null;
+}
+
+/**
+ * What the best of an item's offers takes off a line, in the same terms as `unitPrice` (with or
+ * without the tax). Offers never add up. A bonus is booked as a discount, so the free units are
+ * on the line's quantity and leave the stock like any others.
+ */
+export function offerDiscount(
+  offers: readonly Offer[],
+  qty: string,
+  unitPrice: string,
+  currency: string,
+): string {
+  let best = '0';
+  for (const o of offers) {
+    let off = '0';
+    if (o.kind === 'percent') {
+      if (o.percent && compare(qty, o.minQty) >= 0) {
+        off = mul(mul(qty, unitPrice), div(o.percent, '100', 6));
+      }
+    } else if (o.freeQty && compare(o.minQty, '0') > 0) {
+      const sets = round(div(qty, add(o.minQty, o.freeQty), 6, 'down'), 0, 'down');
+      off = mul(mul(sets, o.freeQty), unitPrice);
+    }
+    off = roundToCurrency(off, currency);
+    if (compare(off, best) > 0) best = off;
+  }
+  // Never more than the line itself.
+  const gross = roundToCurrency(mul(qty, unitPrice), currency);
+  return compare(best, gross) > 0 ? gross : best;
+}

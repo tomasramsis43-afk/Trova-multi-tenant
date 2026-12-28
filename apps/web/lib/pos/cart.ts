@@ -19,6 +19,8 @@ export interface CatalogItem {
   /** On a tracked item: what this till's warehouse held when the catalogue was fetched. */
   lots?: Lot[];
   category?: { id: string; nameAr: string; nameEn: string | null } | null;
+  /** The company offers running when the catalogue was fetched. */
+  offers?: import('@trova/money').Offer[];
 }
 
 export interface Lot {

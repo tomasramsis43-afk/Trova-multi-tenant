@@ -261,6 +261,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['سعر', 'جملة', 'price list'],
   },
   {
+    id: 'sales-offers',
+    title: 'العروض',
+    href: '/sales/offers',
+    group: 'sales',
+    anyOf: ['sales.settings.manage'],
+    module: 'sales',
+    keywords: ['عرض', 'خصم', 'بونص', 'offers'],
+  },
+  {
     id: 'sales-orders',
     title: 'عروض الأسعار وأوامر البيع',
     href: '/sales/orders',

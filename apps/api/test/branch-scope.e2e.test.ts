@@ -1980,6 +1980,7 @@ describe('everything that did not opt in', () => {
         'scoped SalesInvoicesController.replace',
         'scoped SalesInvoicesController.summary',
         'shared InventoryController.items',
+        'shared OffersController.list',
         'shared PriceListsController.forCustomer',
         'shared PriceListsController.items',
         'shared PriceListsController.lists',

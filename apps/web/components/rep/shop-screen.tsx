@@ -1,6 +1,6 @@
 'use client';
 
-import { add, compare } from '@trova/money';
+import { add, compare, offerDiscount } from '@trova/money';
 import { useState } from 'react';
 import { tr } from '../../lib/i18n';
 import { priceSale } from '../../lib/pos/sale';
@@ -126,8 +126,10 @@ function Sale({
         if (compare(amount, left) > 0) throw new Error(`${i.name}: ${tr('أكبر من التشغيلة.')}`);
       }
       const price = priceOf(i);
+      const off = offerDiscount(i.offers ?? [], amount, price.gross ?? price.unitPrice, currency);
       return [
         {
+          ...(compare(off, '0') > 0 ? { discount: off } : {}),
           itemId: i.itemId,
           qty: amount,
           ...(price.gross
@@ -180,6 +182,11 @@ function Sale({
             <li key={i.itemId} className="t-list-row t-row">
               <span>
                 <strong>{i.name}</strong>
+                {i.offers?.map((o) => (
+                  <span key={o.name} className="t-muted" style={{ display: 'block' }}>
+                    {tr('عرض')}: {o.name}
+                  </span>
+                ))}
                 <span className="t-muted">
                   {' '}
                   {price.gross ?? price.unitPrice} · {tr('على السيارة')} {i.qty} {i.unit}

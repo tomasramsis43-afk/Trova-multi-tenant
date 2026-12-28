@@ -7,11 +7,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
-import { add, compare, sub } from '@trova/money';
+import { add, compare, offerDiscount, sub } from '@trova/money';
 import { COMPANY_SCOPE } from '../authz/branch-scope.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { CreditNoteService } from '../sales/credit-note.service.js';
 import { effectivePrice, listPrices } from '../sales/list-prices.js';
+import { offersOn } from '../sales/offers.js';
 import { ReceiptService } from '../sales/receipt.service.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
 import { audit, isDuplicate, type Ctx } from './common.js';
@@ -26,6 +27,7 @@ export type SaleOp = {
     priceIncludesTax?: true;
     taxCodeId: string;
     lotCode?: string;
+    discount?: string;
   }[];
   /** What the phone showed the customer. */
   total: string;
@@ -251,7 +253,13 @@ export class OpsService {
   }
 
   /** The price is the company's, not the phone's: a changed price waits for a supervisor. */
-  private async expectPrices(tx: TenantTx, customerId: string, lines: SaleOp['lines']) {
+  private async expectPrices(
+    tx: TenantTx,
+    tenantId: string,
+    customerId: string,
+    lines: SaleOp['lines'],
+    date: Date,
+  ) {
     const ids = lines.map((l) => l.itemId);
     const items = new Map(
       (
@@ -262,6 +270,11 @@ export class OpsService {
       ).map((i) => [i.id, i]),
     );
     const listed = await listPrices(tx, customerId, ids);
+    const offers = await offersOn(tx, date, ids);
+    const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
+      where: { id: tenantId },
+      select: { baseCurrency: true },
+    });
     for (const l of lines) {
       const item = items.get(l.itemId);
       if (!item) throw new BadRequestException({ code: 'ITEM_NOT_FOUND' });
@@ -276,6 +289,11 @@ export class OpsService {
       ) {
         throw new ConflictException({ code: 'PRICE_CHANGED' });
       }
+      // The discount is the company's offer too, never the rep's own.
+      const off = offerDiscount(offers.get(l.itemId) ?? [], l.qty, l.unitPrice, baseCurrency);
+      if (compare(off, l.discount ?? '0') !== 0) {
+        throw new ConflictException({ code: 'OFFER_CHANGED' });
+      }
     }
   }
 
@@ -287,7 +305,7 @@ export class OpsService {
     date: Date,
     o: Override,
   ) {
-    if (!o.accept) await this.expectPrices(tx, op.customerId, op.lines);
+    if (!o.accept) await this.expectPrices(tx, ctx.tenantId, op.customerId, op.lines, date);
     const draft = await this.invoices.createDraft(tx, ctx, COMPANY_SCOPE, {
       customerId: op.customerId,
       warehouseId: rep.vanWarehouseId,

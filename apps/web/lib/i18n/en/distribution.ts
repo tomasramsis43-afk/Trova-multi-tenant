@@ -203,4 +203,26 @@ export const distribution: Dictionary = {
     'An earlier count difference is not posted yet. Post it first.',
   'يوم التسوية لازم يكون النهارده أو خلال أسبوع فات.':
     'The settlement day must be today or within the past week.',
+  بونص: 'Bonus',
+  'عرض جديد': 'New offer',
+  'إيقاف أو تشغيل عرض': 'Offer stopped or started',
+  'العرض اتغير من وقت البيع. راجعه وسجّله لو صح.':
+    'The offer changed since the sale. Review and record it if correct.',
+  'حُفظ العرض.': 'Offer saved.',
+  'خصم {percent}% من {qty} فأكثر': '{percent}% off from {qty} up',
+  'اشترِ {qty} وخذ {free} مجانًا': 'Buy {qty}, get {free} free',
+  'تطبق على كاشير نقطة البيع وموبايل المندوب تلقائيًا، وعلى الفاتورة بزر «طبّق العروض».':
+    'Applied automatically at the till and on the rep phone, and on invoices with the “Apply offers” button.',
+  'اسم العرض': 'Offer name',
+  'نوع العرض': 'Offer type',
+  'خصم بالنسبة': 'Percentage off',
+  'كمية مجانية': 'Free quantity',
+  'من كمية': 'From quantity',
+  'اشترِ كمية': 'Buy quantity',
+  'نسبة الخصم %': 'Discount %',
+  'الكمية المجانية': 'Free quantity',
+  'إلى تاريخ (اختياري)': 'To date (optional)',
+  'أضف العرض': 'Add offer',
+  'لا توجد عروض بعد': 'No offers yet',
+  'طبّق العروض': 'Apply offers',
 };

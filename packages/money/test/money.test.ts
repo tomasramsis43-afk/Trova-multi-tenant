@@ -16,6 +16,7 @@ import {
   shareOf,
   shareOfGross,
   splitGrossLine,
+  offerDiscount,
 } from '../src/index.js';
 
 describe('money basics', () => {
@@ -174,5 +175,17 @@ describe('prices with the tax inside', () => {
         expect(compare(tax, sold.tax)).toBe(0);
       }
     }
+  });
+});
+
+describe('offerDiscount', () => {
+  it('takes the best offer, gives a bonus as money off and never more than the line', () => {
+    const percent = { kind: 'percent' as const, minQty: '10', percent: '5' };
+    const bonus = { kind: 'bonus' as const, minQty: '10', freeQty: '1' };
+    expect(Number(offerDiscount([percent], '9', '10', 'SAR'))).toBe(0);
+    expect(Number(offerDiscount([percent], '10', '10', 'SAR'))).toBe(5);
+    expect(Number(offerDiscount([percent, bonus], '22', '10', 'SAR'))).toBe(20);
+    expect(Number(offerDiscount([bonus], '10', '10', 'SAR'))).toBe(0);
+    expect(Number(offerDiscount([{ ...percent, percent: '200' }], '10', '10', 'SAR'))).toBe(100);
   });
 });

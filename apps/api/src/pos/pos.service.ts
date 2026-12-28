@@ -10,7 +10,7 @@ import { captureException } from '@sentry/nestjs';
 import { createHash, createPublicKey, randomUUID, verify, type KeyObject } from 'node:crypto';
 import { z } from 'zod';
 import type { Prisma, TenantTx } from '@trova/db';
-import { add, compare, isZero, mul, roundToCurrency, sub } from '@trova/money';
+import { add, compare, isZero, mul, offerDiscount, roundToCurrency, sub } from '@trova/money';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { JOURNAL_DOC, JournalService } from '../accounting/journal.service.js';
 import { writeAudit } from '../common/audit.js';
@@ -20,6 +20,7 @@ import { SettlementService } from '../restaurant/settlement.service.js';
 import { CreditNoteService } from '../sales/credit-note.service.js';
 import { controlAccount } from '../sales/posting.js';
 import { effectivePrice, tillPrices } from '../sales/list-prices.js';
+import { offersOn } from '../sales/offers.js';
 import { ReceiptService } from '../sales/receipt.service.js';
 import { COMPANY_SCOPE } from '../authz/branch-scope.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
@@ -281,6 +282,7 @@ export class PosService {
     ctx: Ctx,
     customerId: string,
     lines: SalePayload['lines'],
+    day: Date,
   ): Promise<string[]> {
     const tenant = await tx.tenant.findUniqueOrThrow({
       where: { id: ctx.tenantId },
@@ -296,6 +298,11 @@ export class PosService {
       lines.map((l) => l.itemId),
     );
     const current = new Map(items.map((i) => [i.id, effectivePrice(listed.get(i.id), i)]));
+    const offers = await offersOn(
+      tx,
+      day,
+      lines.map((l) => l.itemId),
+    );
     const flags: string[] = [];
     if (
       lines.some((l) => {
@@ -310,7 +317,16 @@ export class PosService {
       lines.some((l) => {
         // Rounded as the device rounds it, so exactly 10% is never flagged for a fraction.
         const limit = mul(mul(l.qty, l.unitPrice), DISCOUNT_LIMIT);
-        return compare(l.discount ?? '0', roundToCurrency(limit, tenant.baseCurrency)) > 0;
+        // What a company offer takes off is not the cashier's discount.
+        const offered = offerDiscount(
+          offers.get(l.itemId) ?? [],
+          l.qty,
+          l.unitPrice,
+          tenant.baseCurrency,
+        );
+        return (
+          compare(sub(l.discount ?? '0', offered), roundToCurrency(limit, tenant.baseCurrency)) > 0
+        );
       })
     ) {
       flags.push('DISCOUNT_HIGH');
@@ -427,7 +443,13 @@ export class PosService {
     const flags = isReturn(parsed)
       ? await this.returnFlags(tx, ctx, parsed)
       : [
-          ...(await this.flags(tx, ctx, device.customerId, parsed.lines)),
+          ...(await this.flags(
+            tx,
+            ctx,
+            device.customerId,
+            parsed.lines,
+            await this.companyDay(tx, ctx, soldAt),
+          )),
           ...(parsed.order
             ? await this.restaurant.settle(tx, parsed.order, {
                 branchId: device.branchId,
@@ -561,7 +583,7 @@ export class PosService {
   }
 
   /** The company's calendar day at that moment, not the server's. */
-  private async companyDay(tx: TenantTx, ctx: Ctx, at: Date): Promise<Date> {
+  async companyDay(tx: TenantTx, ctx: Ctx, at: Date): Promise<Date> {
     const tenant = await tx.tenant.findUniqueOrThrow({
       where: { id: ctx.tenantId },
       select: { timezone: true },

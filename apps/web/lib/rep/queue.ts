@@ -20,6 +20,8 @@ export interface VanItem {
   priceWithTax: string | null;
   taxCodeId: string;
   taxRate: string;
+  /** Absent in a snapshot saved before offers. */
+  offers?: (import('@trova/money').Offer & { name: string })[];
   lots?: Lot[];
 }
 

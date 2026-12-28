@@ -1,6 +1,15 @@
 'use client';
 
-import { add, compare, CURRENCY_DECIMALS, div, isZero, mul, round } from '@trova/money';
+import {
+  add,
+  compare,
+  CURRENCY_DECIMALS,
+  div,
+  isZero,
+  mul,
+  round,
+  offerDiscount,
+} from '@trova/money';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
@@ -11,6 +20,7 @@ import { api, ApiError } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { today } from '../../lib/ledger';
 import { spreadDiscount } from '../../lib/spread-discount';
+import { activeOffers, type OfferRow } from '../../lib/offers';
 import { SALES_ERRORS } from '../../lib/messages/sales';
 import { priceSale, SaleError, type PricedSale } from '../../lib/pos/sale';
 import { LEADS, type LeadDetail } from '../crm/data';
@@ -551,6 +561,30 @@ export function DocEditor({
   const badDate = kind !== 'invoice' && validUntil !== '' && validUntil < date;
   // Only a filled price can still change under the user.
   const settled = pricesReady || !lines.some((l) => l.autoPrice);
+  const [offers, setOffers] = useState<OfferRow[]>([]);
+  useEffect(() => {
+    let stop = false;
+    api<OfferRow[]>('/v1/sales/offers')
+      .then((rows) => {
+        if (!stop) setOffers(Array.isArray(rows) ? rows : []);
+      })
+      // Without the list there is nothing to offer; the document saves as before.
+      .catch(() => undefined);
+    return () => {
+      stop = true;
+    };
+  }, []);
+  const running = activeOffers(offers, date);
+  // Offers are on base units in the company's money, the way the price of one is.
+  const offered = lines.map((l) => {
+    if (foreign || !lineOk(l) || (l.factor && compare(l.factor, '1') !== 0)) return null;
+    const off = offerDiscount(running(l.itemId), l.qty, l.unitPrice, docCurrency);
+    return compare(off, '0') > 0 && compare(off, l.discount || '0') > 0 ? off : null;
+  });
+  function applyOffers() {
+    if (!settled) return;
+    setLines((ls) => ls.map((l, i) => ({ ...l, discount: offered[i] ?? l.discount })));
+  }
   const [wholeDiscount, setWholeDiscount] = useState('');
   const spread = wholeDiscount ? spreadDiscount(lines, wholeDiscount, docCurrency) : null;
   function applyDiscount() {
@@ -1062,6 +1096,16 @@ export function DocEditor({
           >
             {tr('وزّع على السطور')}
           </button>
+          {offered.some(Boolean) ? (
+            <button
+              type="button"
+              className="t-btn t-btn-sm"
+              disabled={!settled}
+              onClick={applyOffers}
+            >
+              {tr('طبّق العروض')}
+            </button>
+          ) : null}
           <div className="t-push" role="status" aria-label={tr('الإجماليات')}>
             {priced ? (
               <span className="t-num">

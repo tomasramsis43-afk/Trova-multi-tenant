@@ -1124,6 +1124,7 @@ model Item {
 
   clinicSupplies ClinicSupply[]
   distLoadLines  DistLoadLine[]
+  offers SalesOffer[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, sku])
@@ -5063,4 +5064,25 @@ model DistSettlement {
   @@id([tenantId, id])
   @@index([tenantId, repId, date])
   @@map("dist_settlements")
+}
+
+/// A percentage off, or free units with a quantity bought, on one item.
+model SalesOffer {
+  id        String    @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  itemId    String    @map("item_id") @db.Uuid
+  name      String
+  kind      String
+  minQty    Decimal   @map("min_qty") @db.Decimal(20, 4)
+  percent   Decimal?  @db.Decimal(6, 3)
+  freeQty   Decimal?  @map("free_qty") @db.Decimal(20, 4)
+  startsOn  DateTime  @map("starts_on") @db.Date
+  endsOn    DateTime? @map("ends_on") @db.Date
+  isActive  Boolean   @default(true) @map("is_active")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  item      Item      @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "sales_offers_item_fkey")
+
+  @@id([tenantId, id])
+  @@index([tenantId, itemId])
+  @@map("sales_offers")
 }
