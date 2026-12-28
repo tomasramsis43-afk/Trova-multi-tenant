@@ -189,3 +189,207 @@ describe('distribution: reps, routes and visits', () => {
     await back('3', all).expect(200);
   });
 });
+
+/** A van holding ten of an item that sells for 10 before 15% tax, and a second item. */
+async function loadedVan() {
+  const x = await setup();
+  const { c, rep } = x;
+  await send(c.s, 'put', '/v1/sales/settings', {
+    revenueAccountId: c.pick('revenue'),
+    returnsAccountId: c.pick('revenue'),
+    cogsAccountId: c.pick('expense'),
+  }).expect(200);
+  const tax = (
+    await send(c.s, 'post', '/v1/sales/tax-codes', {
+      code: 'VAT15X',
+      nameAr: 'ضريبة',
+      nameEn: 'VAT',
+      rate: '15',
+      category: 'S',
+    }).expect(201)
+  ).body.id as string;
+  const item = (
+    await send(c.s, 'post', '/v1/inventory/items', {
+      sku: 'B',
+      nameAr: 'B',
+      nameEn: 'B',
+      baseUnit: 'pcs',
+      salePrice: '10',
+      saleTaxCodeId: tax,
+    }).expect(201)
+  ).body.id as string;
+  const opening = (
+    await send(c.s, 'post', '/v1/inventory/adjustments', {
+      kind: 'opening',
+      warehouseId: c.wh,
+      date: TODAY(),
+      offsetAccountId: c.acc['3101'],
+      lines: [{ itemId: item, qty: '20', unitCost: '5' }],
+    }).expect(201)
+  ).body.id as string;
+  await send(c.s, 'post', `/v1/inventory/adjustments/${opening}/post`).expect(200);
+  await send(c.s, 'post', '/v1/distribution/van-moves', {
+    id: randomUUID(),
+    repId: rep,
+    direction: 'load',
+    warehouseId: c.wh,
+    lines: [{ itemId: item, qty: '10' }],
+  }).expect(200);
+  return { ...x, item, tax };
+}
+
+type Snapshot = {
+  items: { itemId: string; qty: string; unitPrice: string; taxCodeId: string }[];
+  customers: {
+    id: string;
+    balance: string;
+    visit: string | null;
+    invoices: { id: string; lines: { lineNo: number; left: string }[] }[];
+  }[];
+};
+const snapshot = async (s: Sess) =>
+  (await get(s, '/v1/distribution/phone').expect(200)).body as Snapshot;
+const push = async (s: Sess, ...ops: object[]) =>
+  (await send(s, 'post', '/v1/distribution/phone/ops', { ops }).expect(200)).body.results as {
+    id: string;
+    status: string;
+    errorCode: string | null;
+    number: string | null;
+  }[];
+
+describe("distribution: the rep's phone", () => {
+  const sale = (
+    customerId: string,
+    itemId: string,
+    taxCodeId: string,
+    paid: string,
+    qty = '2',
+  ) => ({
+    id: randomUUID(),
+    at: new Date().toISOString(),
+    customerId,
+    kind: 'sale',
+    lines: [{ itemId, qty, unitPrice: '10', taxCodeId }],
+    total: String(Number(qty) * 11.5),
+    paid,
+  });
+
+  it('sells from the van, collects and takes back, once each however often it is sent', async () => {
+    const { c, person, item, tax, shops } = await loadedVan();
+    const before = await snapshot(person);
+    expect(before.items).toMatchObject([
+      { itemId: item, qty: '10', unitPrice: '10', taxCodeId: tax },
+    ]);
+
+    const credit = sale(shops[1]!, item, tax, '0');
+    const cash = sale(shops[0]!, item, tax, '23');
+    const first = await push(person, credit, cash);
+    expect(first.map((r) => r.status)).toEqual(['posted', 'posted']);
+    expect(await push(person, credit, cash)).toEqual(first);
+
+    let now = await snapshot(person);
+    expect(now.items[0]!.qty).toBe('6');
+    const debtor = now.customers.find((x) => x.id === shops[1])!;
+    expect(debtor).toMatchObject({ balance: '23', visit: 'sold' });
+    expect(now.customers.find((x) => x.id === shops[0])!.balance).toBe('0');
+
+    const collect = {
+      id: randomUUID(),
+      at: new Date().toISOString(),
+      customerId: shops[1],
+      kind: 'collect',
+      amount: '10',
+    };
+    expect((await push(person, collect))[0]!.status).toBe('posted');
+    await push(person, collect);
+
+    const back = {
+      id: randomUUID(),
+      at: new Date().toISOString(),
+      customerId: shops[1],
+      kind: 'return',
+      invoiceId: debtor.invoices[0]!.id,
+      lines: [{ invoiceLineNo: 1, qty: '1' }],
+      reason: 'تالف',
+    };
+    expect((await push(person, back))[0]!.status).toBe('posted');
+    now = await snapshot(person);
+    expect(now.items[0]!.qty).toBe('7');
+    const after = now.customers.find((x) => x.id === shops[1])!;
+    expect(after.balance).toBe('1.5');
+    expect(after.invoices[0]!.lines[0]!.left).toBe('1');
+
+    // The cash is in the rep's own account.
+    const accounts = (await get(c.s, '/v1/accounting/accounts').expect(200)).body as {
+      code: string;
+    }[];
+    expect(accounts.filter((a) => a.code === 'REP-1')).toHaveLength(1);
+  });
+
+  it('keeps what it cannot accept for a supervisor, who retries or sets it aside', async () => {
+    const { c, person, item, tax, shops } = await loadedVan();
+    const oversold = sale(shops[1]!, item, tax, '0', '11');
+    await send(c.s, 'patch', `/v1/inventory/items/${item}`, { salePrice: '12' }).expect(200);
+    const stale = sale(shops[1]!, item, tax, '0');
+    const offRoute = sale(shops[2]!, item, tax, '0');
+    const results = await push(person, oversold, stale, offRoute);
+    expect(results.map((r) => r.status)).toEqual(['refused', 'refused', 'refused']);
+    expect(results[1]!.errorCode).toBe('PRICE_CHANGED');
+    expect(results[2]!.errorCode).toBe('CUSTOMER_NOT_ON_ROUTE');
+
+    await get(person, '/v1/distribution/ops').expect(403);
+    const waiting = (await get(c.s, '/v1/distribution/ops').expect(200)).body;
+    expect(waiting).toHaveLength(3);
+
+    await send(person, 'post', `/v1/distribution/ops/${stale.id}/retry`).expect(403);
+    const again = await send(c.s, 'post', `/v1/distribution/ops/${stale.id}/retry`).expect(200);
+    expect(again.body.status).toBe('posted');
+    await send(c.s, 'post', `/v1/distribution/ops/${stale.id}/retry`).expect(409);
+    await send(c.s, 'post', `/v1/distribution/ops/${oversold.id}/retry`).expect(409);
+    await send(c.s, 'post', `/v1/distribution/ops/${offRoute.id}/void`).expect(200);
+    expect((await get(c.s, '/v1/distribution/ops').expect(200)).body).toHaveLength(1);
+    // The phone asking again is told what became of it.
+    expect((await push(person, stale))[0]!.status).toBe('posted');
+  });
+
+  it('records a visit made without a network, on the day it was made', async () => {
+    const { person, shops } = await loadedVan();
+    const visit = {
+      id: randomUUID(),
+      at: new Date().toISOString(),
+      customerId: shops[0],
+      kind: 'visit',
+      outcome: 'no_sale',
+    };
+    expect((await push(person, visit))[0]!.status).toBe('posted');
+    expect((await snapshot(person)).customers.find((x) => x.id === shops[0])!.visit).toBe(
+      'no_sale',
+    );
+  });
+
+  it('takes a fully paid sale past a credit limit, and one bad operation alone is refused', async () => {
+    const { c, person, item, tax, shops } = await loadedVan();
+    await send(c.s, 'patch', `/v1/sales/customers/${shops[1]}`, { creditLimit: '1' }).expect(200);
+    const results = await push(
+      person,
+      sale(shops[1]!, item, tax, '23'),
+      sale(shops[1]!, item, tax, '0'),
+      { id: randomUUID(), kind: 'sale' },
+    );
+    expect(results.map((r) => [r.status, r.errorCode])).toEqual([
+      ['posted', null],
+      ['refused', 'CREDIT_LIMIT_EXCEEDED'],
+      ['refused', 'VALIDATION_FAILED'],
+    ]);
+    const waiting = (await get(c.s, '/v1/distribution/ops').expect(200)).body;
+    expect(waiting[0].lines).toMatchObject([{ qty: '2', unitPrice: '10', current: '10' }]);
+  });
+
+  it('is only for a rep, and never shows another rep their invoices', async () => {
+    const { c, item, tax, shops } = await loadedVan();
+    await get(c.s, '/v1/distribution/phone').expect(403);
+    await send(c.s, 'post', '/v1/distribution/phone/ops', {
+      ops: [sale(shops[1]!, item, tax, '0')],
+    }).expect(403);
+  });
+});

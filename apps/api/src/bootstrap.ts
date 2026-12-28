@@ -49,6 +49,11 @@ export async function createApp(env: Env): Promise<INestApplication> {
     ['/v1/site/images', '/v1/shop/images'],
     (req: Request, res: Response, next: NextFunction) => imageJson(req, res, next),
   );
+  // A rep's day of offline sales, sent together.
+  const phoneJson = json({ limit: '500kb' });
+  app.use('/v1/distribution/phone', (req: Request, res: Response, next: NextFunction) =>
+    phoneJson(req, res, next),
+  );
   app.setGlobalPrefix('v1', { exclude: ['health/live', 'health/ready'] });
   app.useGlobalFilters(new SentryFilter(app.get(HttpAdapterHost).httpAdapter));
   app.enableShutdownHooks();

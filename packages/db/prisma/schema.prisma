@@ -694,6 +694,7 @@ model Account {
   version      Int               @default(1)
   createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  distReps     DistRep[]
   journalLines JournalLine[]
   adjustments  StockAdjustment[]
 
@@ -4836,6 +4837,9 @@ model DistRep {
   isActive       Boolean     @default(true) @map("is_active")
   createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  cashAccountId  String?     @map("cash_account_id") @db.Uuid
+  ops            DistRepOp[]
+  cashAccount    Account?    @relation(fields: [tenantId, cashAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_reps_cash_account_fkey")
   routes         DistRoute[]
   visits         DistVisit[]
   salesperson    Salesperson @relation(fields: [tenantId, salespersonId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_reps_salesperson_fkey")
@@ -4977,4 +4981,25 @@ model DistLoadLine {
 
   @@id([tenantId, loadId, lineNo])
   @@map("dist_load_lines")
+}
+
+/// Something a rep did on the phone; `id` is the phone's own, so sending it twice does it once.
+model DistRepOp {
+  id         String   @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  repId      String   @map("rep_id") @db.Uuid
+  kind       String
+  payload    Json
+  status     String
+  errorCode  String?  @map("error_code")
+  docId      String?  @map("doc_id") @db.Uuid
+  number     String?
+  occurredAt DateTime @map("occurred_at") @db.Timestamptz(6)
+  createdBy  String   @map("created_by") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  rep        DistRep  @relation(fields: [tenantId, repId], references: [tenantId, id], onUpdate: NoAction, map: "dist_rep_ops_rep_fkey")
+
+  @@id([tenantId, id])
+  @@index([tenantId, status, createdAt])
+  @@map("dist_rep_ops")
 }
