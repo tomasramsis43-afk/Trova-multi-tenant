@@ -7,7 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
-import { add, compare, offerDiscount, sub } from '@trova/money';
+import { add, compare, offerDiscounts, sub } from '@trova/money';
 import { COMPANY_SCOPE } from '../authz/branch-scope.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { CreditNoteService } from '../sales/credit-note.service.js';
@@ -259,6 +259,7 @@ export class OpsService {
     customerId: string,
     lines: SaleOp['lines'],
     date: Date,
+    at: Date,
   ) {
     const ids = lines.map((l) => l.itemId);
     const items = new Map(
@@ -270,12 +271,13 @@ export class OpsService {
       ).map((i) => [i.id, i]),
     );
     const listed = await listPrices(tx, customerId, ids);
-    const offers = await offersOn(tx, date, ids);
+    const offers = await offersOn(tx, date, ids, at);
     const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
       where: { id: tenantId },
       select: { baseCurrency: true },
     });
-    for (const l of lines) {
+    const offered = offerDiscounts(lines, (id) => offers.get(id) ?? [], baseCurrency);
+    for (const [i, l] of lines.entries()) {
       const item = items.get(l.itemId);
       if (!item) throw new BadRequestException({ code: 'ITEM_NOT_FOUND' });
       const price = effectivePrice(listed.get(l.itemId), item);
@@ -290,8 +292,7 @@ export class OpsService {
         throw new ConflictException({ code: 'PRICE_CHANGED' });
       }
       // The discount is the company's offer too, never the rep's own.
-      const off = offerDiscount(offers.get(l.itemId) ?? [], l.qty, l.unitPrice, baseCurrency);
-      if (compare(off, l.discount ?? '0') !== 0) {
+      if (compare(offered[i]!, l.discount ?? '0') !== 0) {
         throw new ConflictException({ code: 'OFFER_CHANGED' });
       }
     }
@@ -301,11 +302,12 @@ export class OpsService {
     tx: TenantTx,
     ctx: Ctx,
     rep: Rep,
-    op: SaleOp & { id: string; customerId: string },
+    op: SaleOp & { id: string; customerId: string; at: string },
     date: Date,
     o: Override,
   ) {
-    if (!o.accept) await this.expectPrices(tx, ctx.tenantId, op.customerId, op.lines, date);
+    if (!o.accept)
+      await this.expectPrices(tx, ctx.tenantId, op.customerId, op.lines, date, new Date(op.at));
     const draft = await this.invoices.createDraft(tx, ctx, COMPANY_SCOPE, {
       customerId: op.customerId,
       warehouseId: rep.vanWarehouseId,
@@ -427,7 +429,13 @@ export class OpsService {
       total?: string;
       paid?: string;
       amount?: string;
-      lines?: { itemId?: string; qty: string; unitPrice?: string; priceIncludesTax?: true }[];
+      lines?: {
+        itemId?: string;
+        qty: string;
+        unitPrice?: string;
+        priceIncludesTax?: true;
+        discount?: string;
+      }[];
     };
     const kept = rows.map((r) => r.payload as unknown as Kept);
     const customers = new Map(
@@ -447,9 +455,25 @@ export class OpsService {
       ).map((i) => [i.id, i]),
     );
     const result = [];
+    const { baseCurrency, timezone } = await tx.tenant.findFirstOrThrow({
+      select: { baseCurrency: true, timezone: true },
+    });
     for (const [n, r] of rows.entries()) {
       const p = kept[n]!;
       const listed = await listPrices(tx, p.customerId);
+      const sold = r.kind === 'sale' ? (p.lines ?? []) : [];
+      // What the offers of that moment give, beside what the phone took off.
+      const offers = await offersOn(
+        tx,
+        new Date(new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(r.occurredAt)),
+        sold.map((l) => l.itemId!),
+        r.occurredAt,
+      );
+      const due = offerDiscounts(
+        sold.map((l) => ({ itemId: l.itemId!, qty: l.qty, unitPrice: l.unitPrice! })),
+        (id) => offers.get(id) ?? [],
+        baseCurrency,
+      );
       result.push({
         id: r.id,
         rep: r.rep,
@@ -459,13 +483,15 @@ export class OpsService {
         customer: customers.get(p.customerId) ?? '',
         total: p.total ?? p.amount ?? null,
         paid: p.paid ?? null,
-        lines: (r.kind === 'sale' ? (p.lines ?? []) : []).map((l) => {
+        lines: (r.kind === 'sale' ? (p.lines ?? []) : []).map((l, i) => {
           const item = items.get(l.itemId!);
           const price = item && effectivePrice(listed.get(item.id), item);
           return {
             name: item?.nameAr ?? '',
             qty: l.qty,
             unitPrice: l.unitPrice!,
+            discount: l.discount ?? '0',
+            offered: due[i]!,
             /** What the company charges now, typed the same way. */
             current: (l.priceIncludesTax ? price?.gross : price?.unitPrice) ?? null,
           };

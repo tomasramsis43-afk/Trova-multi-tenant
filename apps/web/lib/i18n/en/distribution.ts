@@ -225,4 +225,5 @@ export const distribution: Dictionary = {
   'أضف العرض': 'Add offer',
   'لا توجد عروض بعد': 'No offers yet',
   'طبّق العروض': 'Apply offers',
+  'العرض وقتها': 'Offer at the time',
 };

@@ -78,8 +78,9 @@ export class OffersController {
     return this.inTenant(req, async (tx) => {
       const rows = await tx.salesOffer.findMany({
         include: { item: { select: { sku: true, nameAr: true } } },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        take: 500,
+        // The working ones are all here; old stopped ones fall off the end.
+        orderBy: [{ isActive: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+        take: 2000,
       });
       return rows.map((r) => ({
         id: r.id,
@@ -132,7 +133,10 @@ export class OffersController {
     @Body(new ZodPipe(OfferPatch)) body: z.infer<typeof OfferPatch>,
   ) {
     return this.inTenant(req, async (tx) => {
-      const { count } = await tx.salesOffer.updateMany({ where: { id }, data: body });
+      const { count } = await tx.salesOffer.updateMany({
+        where: { id, isActive: !body.isActive },
+        data: { isActive: body.isActive, stoppedAt: body.isActive ? null : new Date() },
+      });
       if (!count) throw new NotFoundException({ code: 'OFFER_NOT_FOUND' });
       await this.audit(tx, req, 'sales.offer.update', id, body);
       return { id };

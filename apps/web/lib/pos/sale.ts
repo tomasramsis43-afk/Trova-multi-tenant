@@ -4,7 +4,8 @@ import {
   div,
   isZero,
   mul,
-  offerDiscount,
+  offerDiscounts,
+  offersRunning,
   roundToCurrency,
   splitGrossLine,
   sub,
@@ -115,16 +116,15 @@ export function priceSale(lines: CartLine[], currency: string): PricedSale {
   return { lines: priced, net, tax, total };
 }
 
-/** Each line with what the best offer on its item takes off. */
+/** Each line with what the best offer on its item takes off, as of this device's day. */
 export function withOffers(
   lines: CartLine[],
   offers: (itemId: string) => readonly Offer[] | undefined,
   currency: string,
 ): CartLine[] {
-  return lines.map((l) => {
-    const off = offerDiscount(offers(l.itemId) ?? [], l.qty, l.unitPrice, currency);
-    return isZero(off) ? l : { ...l, discount: off };
-  });
+  const day = new Date().toLocaleDateString('en-CA');
+  const off = offerDiscounts(lines, (id) => offersRunning(offers(id) ?? [], day), currency);
+  return lines.map((l, i) => (isZero(off[i]!) ? l : { ...l, discount: off[i] }));
 }
 
 /** A percentage off the whole sale, spread over the lines so each line's discount is exact. */

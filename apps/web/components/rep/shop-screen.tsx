@@ -1,6 +1,6 @@
 'use client';
 
-import { add, compare, offerDiscount } from '@trova/money';
+import { add, compare, offerDiscounts, offersRunning, type Offer } from '@trova/money';
 import { useState } from 'react';
 import { tr } from '../../lib/i18n';
 import { priceSale } from '../../lib/pos/sale';
@@ -111,7 +111,15 @@ function Sale({
   const priceOf = (i: VanItem) =>
     shop.prices[i.itemId] ?? { unitPrice: i.unitPrice, gross: i.priceWithTax };
 
-  const lines = () =>
+  const day = new Date().toLocaleDateString('en-CA');
+  const running = (itemId: string) =>
+    offersRunning(items.find((i) => i.itemId === itemId)?.offers ?? [], day);
+  const terms = (o: Offer) =>
+    o.kind === 'percent'
+      ? tr('خصم {percent}% من {qty} فأكثر', { percent: o.percent!, qty: o.minQty })
+      : tr('اشترِ {qty} وخذ {free} مجانًا', { qty: o.minQty, free: o.freeQty! });
+
+  const picked = () =>
     items.flatMap((i) => {
       const typed = qty[i.itemId]?.trim();
       if (!typed) return [];
@@ -126,10 +134,8 @@ function Sale({
         if (compare(amount, left) > 0) throw new Error(`${i.name}: ${tr('أكبر من التشغيلة.')}`);
       }
       const price = priceOf(i);
-      const off = offerDiscount(i.offers ?? [], amount, price.gross ?? price.unitPrice, currency);
       return [
         {
-          ...(compare(off, '0') > 0 ? { discount: off } : {}),
           itemId: i.itemId,
           qty: amount,
           ...(price.gross
@@ -141,6 +147,12 @@ function Sale({
         },
       ];
     });
+
+  const lines = () => {
+    const chosen = picked();
+    const off = offerDiscounts(chosen, running, currency);
+    return chosen.map((l, i) => (compare(off[i]!, '0') > 0 ? { ...l, discount: off[i] } : l));
+  };
 
   let total = '0';
   try {
@@ -182,9 +194,9 @@ function Sale({
             <li key={i.itemId} className="t-list-row t-row">
               <span>
                 <strong>{i.name}</strong>
-                {i.offers?.map((o) => (
-                  <span key={o.name} className="t-muted" style={{ display: 'block' }}>
-                    {tr('عرض')}: {o.name}
+                {running(i.itemId).map((o, n) => (
+                  <span key={n} className="t-muted" style={{ display: 'block' }}>
+                    {tr('عرض')}: {terms(o)}
                   </span>
                 ))}
                 <span className="t-muted">

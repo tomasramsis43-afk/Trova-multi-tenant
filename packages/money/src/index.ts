@@ -209,6 +209,9 @@ export interface Offer {
   minQty: string;
   percent?: string | null;
   freeQty?: string | null;
+  /** First and last day it runs, so a saved catalogue does not sell an ended offer. */
+  startsOn?: string;
+  endsOn?: string | null;
 }
 
 /**
@@ -237,6 +240,41 @@ export function offerDiscount(
     if (compare(off, best) > 0) best = off;
   }
   // Never more than the line itself.
-  const gross = roundToCurrency(mul(qty, unitPrice), currency);
+  // Rounded down: the line must not go below nothing.
+  const gross = roundToCurrency(mul(qty, unitPrice), currency, 'down');
   return compare(best, gross) > 0 ? gross : best;
+}
+
+/** The offers of the list that run on a day, `YYYY-MM-DD`. */
+export function offersRunning(offers: readonly Offer[], day: string): Offer[] {
+  return offers.filter((o) => (!o.startsOn || o.startsOn <= day) && (!o.endsOn || o.endsOn >= day));
+}
+
+/**
+ * Each line's discount. An offer counts the whole quantity of an item at one price, however many
+ * lines it is split into (serials, batches), and what it takes off is shared by quantity.
+ */
+export function offerDiscounts(
+  lines: readonly { itemId: string; qty: string; unitPrice: string }[],
+  offers: (itemId: string) => readonly Offer[],
+  currency: string,
+): string[] {
+  const groups = new Map<string, number[]>();
+  lines.forEach((l, i) => {
+    const key = `${l.itemId}|${add('0', l.unitPrice)}`;
+    groups.set(key, [...(groups.get(key) ?? []), i]);
+  });
+  const result = lines.map(() => '0');
+  for (const at of groups.values()) {
+    const first = lines[at[0]!]!;
+    const qtys = at.map((i) => lines[i]!.qty);
+    const total = offerDiscount(offers(first.itemId), add('0', ...qtys), first.unitPrice, currency);
+    if (isZero(total)) continue;
+    const shares = at.length === 1 ? [total] : allocate(total, qtys, currencyDecimals(currency));
+    at.forEach((i, n) => {
+      const gross = roundToCurrency(mul(qtys[n]!, first.unitPrice), currency, 'down');
+      result[i] = compare(shares[n]!, gross) > 0 ? gross : shares[n]!;
+    });
+  }
+  return result;
 }

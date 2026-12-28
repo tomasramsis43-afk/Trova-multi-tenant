@@ -3,7 +3,7 @@ import type { TenantTx } from '@trova/db';
 import { add, compare, sub } from '@trova/money';
 import { COMPANY_SCOPE } from '../authz/branch-scope.js';
 import { effectivePrice, listPrices } from '../sales/list-prices.js';
-import { offersOn } from '../sales/offers.js';
+import { offersFrom } from '../sales/offers.js';
 import { ReceiptService } from '../sales/receipt.service.js';
 import { companyDay } from './common.js';
 import { LoadsService } from './loads.service.js';
@@ -47,7 +47,7 @@ export class PhoneService {
       },
     });
     const sale = new Map(items.map((i) => [i.id, i]));
-    const offers = await offersOn(tx, new Date(date), [...sale.keys()]);
+    const offers = await offersFrom(tx, new Date(date));
     const sellable = [];
     for (const s of stock) {
       const item = sale.get(s.itemId);

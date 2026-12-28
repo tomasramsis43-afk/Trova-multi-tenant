@@ -12,6 +12,8 @@ CREATE TABLE "sales_offers" (
     "starts_on" DATE NOT NULL,
     "ends_on" DATE,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
+    -- A sale made before this moment keeps the offer, however late it arrives.
+    "stopped_at" TIMESTAMPTZ(6),
     "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "sales_offers_pkey" PRIMARY KEY ("tenant_id", "id"),
     CONSTRAINT sales_offers_valid CHECK (

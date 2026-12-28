@@ -5079,6 +5079,7 @@ model SalesOffer {
   startsOn  DateTime  @map("starts_on") @db.Date
   endsOn    DateTime? @map("ends_on") @db.Date
   isActive  Boolean   @default(true) @map("is_active")
+  stoppedAt DateTime? @map("stopped_at") @db.Timestamptz(6)
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   item      Item      @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "sales_offers_item_fkey")
 

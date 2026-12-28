@@ -31,7 +31,7 @@ import {
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { effectivePrice, tillPrices, type Price } from '../sales/list-prices.js';
-import { offersOn } from '../sales/offers.js';
+import { offersFrom } from '../sales/offers.js';
 import { SettlementService } from '../restaurant/settlement.service.js';
 import { eInvoicingState } from '../e-invoicing/queue.js';
 import { checkMoneyAccount } from './pos-settings.controller.js';
@@ -300,7 +300,11 @@ export class PosController {
         },
         orderBy: { sku: 'asc' },
       });
-      const offers = await offersOn(tx, await this.pos.companyDay(tx, this.ctx(req), new Date()));
+      // A restaurant's printed bill uses the plain price, as it does with price lists.
+      const offers =
+        (await tx.restaurantMenuItem.count()) > 0
+          ? new Map<string, never[]>()
+          : await offersFrom(tx, await this.pos.companyDay(tx, this.ctx(req), new Date()));
       const categories = new Map(
         (await tx.itemCategory.findMany({ select: { id: true, nameAr: true, nameEn: true } })).map(
           (c) => [c.id, c],

@@ -10,7 +10,7 @@ import { captureException } from '@sentry/nestjs';
 import { createHash, createPublicKey, randomUUID, verify, type KeyObject } from 'node:crypto';
 import { z } from 'zod';
 import type { Prisma, TenantTx } from '@trova/db';
-import { add, compare, isZero, mul, offerDiscount, roundToCurrency, sub } from '@trova/money';
+import { add, compare, isZero, mul, offerDiscounts, roundToCurrency, sub } from '@trova/money';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { JOURNAL_DOC, JournalService } from '../accounting/journal.service.js';
 import { writeAudit } from '../common/audit.js';
@@ -283,6 +283,7 @@ export class PosService {
     customerId: string,
     lines: SalePayload['lines'],
     day: Date,
+    at: Date,
   ): Promise<string[]> {
     const tenant = await tx.tenant.findUniqueOrThrow({
       where: { id: ctx.tenantId },
@@ -298,11 +299,16 @@ export class PosService {
       lines.map((l) => l.itemId),
     );
     const current = new Map(items.map((i) => [i.id, effectivePrice(listed.get(i.id), i)]));
-    const offers = await offersOn(
-      tx,
-      day,
-      lines.map((l) => l.itemId),
-    );
+    const offers =
+      (await tx.restaurantMenuItem.count()) > 0
+        ? new Map<string, never[]>()
+        : await offersOn(
+            tx,
+            day,
+            lines.map((l) => l.itemId),
+            at,
+          );
+    const offered = offerDiscounts(lines, (id) => offers.get(id) ?? [], tenant.baseCurrency);
     const flags: string[] = [];
     if (
       lines.some((l) => {
@@ -314,18 +320,15 @@ export class PosService {
       flags.push('PRICE_DIFFERS');
     }
     if (
-      lines.some((l) => {
+      lines.some((l, i) => {
         // Rounded as the device rounds it, so exactly 10% is never flagged for a fraction.
         const limit = mul(mul(l.qty, l.unitPrice), DISCOUNT_LIMIT);
         // What a company offer takes off is not the cashier's discount.
-        const offered = offerDiscount(
-          offers.get(l.itemId) ?? [],
-          l.qty,
-          l.unitPrice,
-          tenant.baseCurrency,
-        );
         return (
-          compare(sub(l.discount ?? '0', offered), roundToCurrency(limit, tenant.baseCurrency)) > 0
+          compare(
+            sub(l.discount ?? '0', offered[i]!),
+            roundToCurrency(limit, tenant.baseCurrency),
+          ) > 0
         );
       })
     ) {
@@ -449,6 +452,7 @@ export class PosService {
             device.customerId,
             parsed.lines,
             await this.companyDay(tx, ctx, soldAt),
+            soldAt,
           )),
           ...(parsed.order
             ? await this.restaurant.settle(tx, parsed.order, {
