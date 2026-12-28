@@ -28,11 +28,21 @@ export type SetupStepId =
   | 'webProducts'
   | 'delivery'
   | 'doctor'
-  | 'patient';
+  | 'patient'
+  | 'rep'
+  | 'route';
 
 export interface SectorJourney {
   /** What the business is about: decides the job, the tasks of the day and the profit screen. */
-  kind: 'projects' | 'retail' | 'factory' | 'restaurant' | 'service' | 'online' | 'clinic';
+  kind:
+    | 'projects'
+    | 'retail'
+    | 'factory'
+    | 'restaurant'
+    | 'service'
+    | 'online'
+    | 'clinic'
+    | 'distribution';
   tabs: readonly JourneyTab[];
   steps: readonly SetupStepId[];
 }
@@ -156,6 +166,26 @@ const CLINIC: SectorJourney = {
   steps: ['company', 'doctor', 'patient'],
 };
 
+/** Distribution companies: reps go out on routes from their vans. */
+const DISTRIBUTION: SectorJourney = {
+  kind: 'distribution',
+  tabs: [
+    { screen: 'home', title: 'اليوم', href: '/', icon: 'home' },
+    { screen: 'distribution-day', title: 'الزيارات', href: '/distribution', icon: 'board' },
+    {
+      screen: 'distribution-routes',
+      title: 'خطوط السير',
+      href: '/distribution/routes',
+      icon: 'contacts',
+      // A rep keeps no routes: their items instead.
+      fallback: { screen: 'items', title: 'الأصناف', href: '/inventory/items', icon: 'inventory' },
+    },
+    { screen: 'distribution-reps', title: 'المناديب', href: '/distribution/reps', icon: 'truck' },
+    { screen: 'money', title: 'الفلوس', href: '/money', icon: 'wallet' },
+  ],
+  steps: ['company', 'items', 'rep', 'route'],
+};
+
 const JOURNEYS: Readonly<Record<string, SectorJourney>> = {
   grocery: RETAIL,
   clothing: RETAIL,
@@ -172,6 +202,7 @@ const JOURNEYS: Readonly<Record<string, SectorJourney>> = {
   ecommerce: ONLINE,
   clinic: CLINIC,
   hospital: CLINIC,
+  distribution: DISTRIBUTION,
   contracting: {
     kind: 'projects',
     tabs: [
@@ -235,6 +266,9 @@ export interface SetupFacts {
   /** Clinic: a doctor to book with, and a patient file. */
   hasDoctor: boolean | null;
   hasPatient: boolean | null;
+  /** Distribution: someone to send out, and a round for them. */
+  hasRep: boolean | null;
+  hasRoute: boolean | null;
 }
 
 export interface SetupStep {
@@ -261,6 +295,8 @@ export function setupSteps(journey: SectorJourney, facts: SetupFacts): SetupStep
     delivery: facts.hasOpenShop,
     doctor: facts.hasDoctor,
     patient: facts.hasPatient,
+    rep: facts.hasRep,
+    route: facts.hasRoute,
   };
   return journey.steps.flatMap((id) => (done[id] === null ? [] : [{ id, done: done[id]! }]));
 }

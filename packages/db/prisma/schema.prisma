@@ -111,6 +111,7 @@ model Branch {
   clinicBeds       ClinicBed[]
   clinicAdmissions ClinicAdmission[]
 
+  distReps DistRep[]
   @@unique([tenantId, id])
   @@unique([tenantId, code])
   @@map("branches")
@@ -1064,6 +1065,7 @@ model Warehouse {
   mfgOutputOrders MfgOrder[]        @relation("mfgOutput")
   maintPartIssues MaintPartIssue[]
 
+  distReps DistRep[]
   clinicSupplies ClinicSupply[]
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -1357,6 +1359,8 @@ model Customer {
   createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  distStops DistRouteStop[]
+  distVisits DistVisit[]
   @@unique([tenantId, id])
   @@unique([tenantId, code])
   @@map("customers")
@@ -4097,6 +4101,7 @@ model Salesperson {
   name     String
   isActive Boolean @default(true) @map("is_active")
 
+  distReps DistRep[]
   @@unique([tenantId, id])
   @@unique([tenantId, name])
   @@map("salespeople")
@@ -4807,6 +4812,88 @@ model ClinicOperation {
 
   @@index([tenantId, admissionId], map: "clinic_operations_admission_idx")
   @@map("clinic_operations")
+}
+
+/// A sales rep of a distribution company: a van warehouse of their own and the salesperson their sales carry.
+model DistRep {
+  id             String      @id @default(uuid(7)) @db.Uuid
+  tenantId       String      @map("tenant_id") @db.Uuid
+  name           String
+  userId         String?     @map("user_id") @db.Uuid
+  salespersonId  String      @map("salesperson_id") @db.Uuid
+  branchId       String      @map("branch_id") @db.Uuid
+  vanWarehouseId String      @map("van_warehouse_id") @db.Uuid
+  phone          String?
+  vehiclePlate   String?     @map("vehicle_plate")
+  isActive       Boolean     @default(true) @map("is_active")
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  routes         DistRoute[]
+  visits         DistVisit[]
+  salesperson    Salesperson @relation(fields: [tenantId, salespersonId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_reps_salesperson_fkey")
+  branch         Branch      @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_reps_branch_fkey")
+  van            Warehouse   @relation(fields: [tenantId, vanWarehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_reps_van_fkey")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@unique([tenantId, userId])
+  @@unique([tenantId, salespersonId])
+  @@unique([tenantId, vanWarehouseId])
+  @@map("dist_reps")
+}
+
+/// The customers a rep goes through on some weekdays (0 = Sunday), in order.
+model DistRoute {
+  id        String          @id @default(uuid(7)) @db.Uuid
+  tenantId  String          @map("tenant_id") @db.Uuid
+  name      String
+  repId     String          @map("rep_id") @db.Uuid
+  weekdays  Int[]
+  isActive  Boolean         @default(true) @map("is_active")
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  rep       DistRep         @relation(fields: [tenantId, repId], references: [tenantId, id], onUpdate: NoAction, map: "dist_routes_rep_fkey")
+  stops     DistRouteStop[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@index([tenantId, repId])
+  @@map("dist_routes")
+}
+
+model DistRouteStop {
+  tenantId   String    @map("tenant_id") @db.Uuid
+  routeId    String    @map("route_id") @db.Uuid
+  customerId String    @map("customer_id") @db.Uuid
+  seq        Int
+  route      DistRoute @relation(fields: [tenantId, routeId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "dist_route_stops_route_fkey")
+  customer   Customer  @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_route_stops_customer_fkey")
+
+  @@id([tenantId, routeId, customerId])
+  @@index([tenantId, customerId])
+  @@map("dist_route_stops")
+}
+
+/// What happened when a rep reached a customer; one row per rep, customer and day.
+model DistVisit {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  repId      String   @map("rep_id") @db.Uuid
+  customerId String   @map("customer_id") @db.Uuid
+  date       DateTime @db.Date
+  outcome    String
+  note       String?
+  latitude   Decimal? @db.Decimal(9, 6)
+  longitude  Decimal? @db.Decimal(9, 6)
+  visitedAt  DateTime @default(now()) @map("visited_at") @db.Timestamptz(6)
+  createdBy  String   @map("created_by") @db.Uuid
+  rep        DistRep  @relation(fields: [tenantId, repId], references: [tenantId, id], onUpdate: NoAction, map: "dist_visits_rep_fkey")
+  customer   Customer @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_visits_customer_fkey")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, repId, customerId, date])
+  @@index([tenantId, date])
+  @@map("dist_visits")
 }
 
 model ClinicSupply {

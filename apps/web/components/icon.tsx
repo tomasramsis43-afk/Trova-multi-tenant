@@ -35,6 +35,7 @@ const PATHS = {
   message: 'M4 4h16v12H9l-5 4zM8 8h8M8 12h5',
   wrench: 'M15 3a6 6 0 0 0-5.6 8L3 17.4 6.6 21l6.4-6.4A6 6 0 0 0 21 9l-4 2-4-4z',
   clinic: 'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z',
+  truck: 'M3 6h11v10H3zM14 10h4l3 3v3h-7M7 18.5a1.8 1.8 0 1 0 0-.1zM17 18.5a1.8 1.8 0 1 0 0-.1z',
   badge: 'M5 5h14v16H5zM10 5V3h4v2M12 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8.5 18a3.5 3.5 0 0 1 7 0',
   wallet: 'M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 7l12-4v4M21 12h-5v3h5',
   board: 'M3 4h18v16H3zM9 4v16M15 4v16M5.5 8h1M11.5 8h1M11.5 12h1M17.5 8h1',

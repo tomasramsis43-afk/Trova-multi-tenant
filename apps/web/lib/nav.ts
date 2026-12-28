@@ -39,6 +39,7 @@ export type GroupId =
   | 'manufacturing'
   | 'maintenance'
   | 'clinic'
+  | 'distribution'
   | 'assets'
   | 'projects'
   | 'people'
@@ -565,6 +566,36 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['قطع الغيار', 'إعدادات الصيانة'],
   },
   {
+    id: 'distribution-day',
+    title: 'الزيارات',
+    href: '/distribution',
+    group: 'distribution',
+    anyOf: ['distribution.route.work', 'distribution.visits.view'],
+    module: 'distribution',
+    wholeCompany: 'distribution.route.work',
+    keywords: ['مندوب', 'خط السير', 'توزيع', 'visits'],
+  },
+  {
+    id: 'distribution-routes',
+    title: 'خطوط السير',
+    href: '/distribution/routes',
+    group: 'distribution',
+    anyOf: ['distribution.setup.manage', 'distribution.visits.view'],
+    module: 'distribution',
+    wholeCompany: 'distribution.visits.view',
+    keywords: ['خط سير', 'routes'],
+  },
+  {
+    id: 'distribution-reps',
+    title: 'المناديب',
+    href: '/distribution/reps',
+    group: 'distribution',
+    anyOf: ['distribution.setup.manage', 'distribution.visits.view'],
+    module: 'distribution',
+    wholeCompany: 'distribution.visits.view',
+    keywords: ['مندوب', 'سيارة', 'reps'],
+  },
+  {
     id: 'clinic-appointments',
     title: 'المواعيد',
     href: '/clinic',
@@ -976,6 +1007,7 @@ export const GROUPS: readonly Group[] = [
   { id: 'accounting', title: 'المحاسبة', hint: 'القيود والتقارير المالية' },
   { id: 'assets', title: 'الأصول', hint: 'الأصول الثابتة والإهلاك' },
   { id: 'projects', title: 'المشاريع', hint: 'المهام والساعات والربحية' },
+  { id: 'distribution', title: 'التوزيع', hint: 'المناديب وخطوط السير' },
   { id: 'clinic', title: 'العيادة', hint: 'المواعيد وملفات المرضى' },
   { id: 'people', title: 'الموظفون', hint: 'الملفات والإجازات والرواتب' },
   { id: 'approvals', title: 'الموافقات', hint: 'المستندات بانتظار قرارك والتفويض' },
