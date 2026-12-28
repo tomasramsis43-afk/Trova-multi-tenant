@@ -270,6 +270,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['عرض', 'خصم', 'بونص', 'offers'],
   },
   {
+    id: 'sales-commissions',
+    title: 'عمولات البائعين',
+    href: '/sales/commissions',
+    group: 'sales',
+    anyOf: ['sales.settings.manage', 'accounting.journal.post'],
+    module: 'sales',
+    keywords: ['عمولة', 'هدف', 'commission'],
+  },
+  {
     id: 'sales-orders',
     title: 'عروض الأسعار وأوامر البيع',
     href: '/sales/orders',

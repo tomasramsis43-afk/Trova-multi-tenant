@@ -1,3 +1,5 @@
+import { CommissionsController } from './commissions.controller.js';
+import { CommissionsService } from './commissions.service.js';
 import { OffersController } from './offers.controller.js';
 import { PriceListsController } from './price-lists.controller.js';
 import { Module } from '@nestjs/common';
@@ -27,6 +29,7 @@ import { SalesMasterController } from './sales-master.controller.js';
     SalesMasterController,
     PriceListsController,
     OffersController,
+    CommissionsController,
     SalesInvoicesController,
     CreditNotesController,
     ReceiptsController,
@@ -36,6 +39,7 @@ import { SalesMasterController } from './sales-master.controller.js';
   ],
   exports: [SalesInvoiceService, CreditNoteService, ReceiptService, SalesOrderService],
   providers: [
+    CommissionsService,
     SalesInvoiceService,
     CreditNoteService,
     ReceiptService,

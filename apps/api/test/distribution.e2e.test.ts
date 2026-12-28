@@ -505,3 +505,95 @@ describe('distribution: offers on the phone', () => {
     expect(rep).toBeTruthy();
   });
 });
+
+describe('commissions', () => {
+  it('pays on sales, collections and above the target, once per finished month', async () => {
+    const { c, person, rep, item, tax, shops } = await loadedVan();
+    await push(person, {
+      id: randomUUID(),
+      at: new Date().toISOString(),
+      customerId: shops[1],
+      kind: 'sale',
+      lines: [{ itemId: item, qty: '5', unitPrice: '10', taxCodeId: tax }],
+      total: '57.5',
+      paid: '23',
+    });
+    const thisMonth = new Date().toISOString().slice(0, 7);
+    const salesperson = (await get(c.s, `/v1/sales/commissions?month=${thisMonth}`).expect(200))
+      .body.rows[0].id;
+    expect(rep).toBeTruthy();
+    await send(c.s, 'put', `/v1/sales/commissions/plans/${salesperson}`, {
+      salesPercent: '10',
+      collectPercent: '5',
+      target: '40',
+      overPercent: '20',
+    }).expect(200);
+    const month = new Date().toISOString().slice(0, 7);
+    const report = (await get(c.s, `/v1/sales/commissions?month=${month}`).expect(200)).body;
+    const row = report.rows.find((r: { id: string }) => r.id === salesperson);
+    // 10% of 50, 5% of 23 and 20% of the 10 above the target.
+    expect(row.figures).toMatchObject({ sales: '50', collected: '23' });
+    expect(Number(row.figures.overPart)).toBe(2);
+    expect(Number(row.figures.amount)).toBe(8.15);
+    await get(person, `/v1/sales/commissions?month=${month}`).expect(403);
+    const body = {
+      salespersonId: salesperson,
+      month,
+      amount: row.figures.amount,
+      expenseAccountId: c.pick('expense'),
+      payableAccountId: c.pick('liability'),
+    };
+    // The month is still running.
+    await send(c.s, 'post', '/v1/sales/commissions/approve', body).expect(409);
+    const past = { ...body, month: '2020-01' };
+    await send(c.s, 'post', '/v1/sales/commissions/approve', past).expect(409);
+
+    // A finished month, with one invoice of a service, is approved once and booked.
+    const d = new Date();
+    d.setUTCDate(0);
+    const before = d.toISOString().slice(0, 10);
+    const service = await send(c.s, 'post', '/v1/inventory/items', {
+      sku: 'SRV-1',
+      nameAr: 'خدمة',
+      nameEn: 'Service',
+      baseUnit: 'PCE',
+      isStocked: false,
+    }).expect(201);
+    const warehouses = (await get(c.s, '/v1/inventory/warehouses').expect(200)).body;
+    const invoice = await send(c.s, 'post', '/v1/sales/invoices', {
+      customerId: shops[0],
+      warehouseId: warehouses[0].id,
+      salespersonId: salesperson,
+      date: before,
+      lines: [{ itemId: service.body.id, qty: '1', unitPrice: '100', taxCodeId: tax }],
+    }).expect(201);
+    await send(c.s, 'post', `/v1/sales/invoices/${invoice.body.id}/post`).expect(200);
+    const closed = { ...body, month: before.slice(0, 7), amount: '22.00' };
+    // An account of the wrong kind is refused whatever the screen offers.
+    await send(c.s, 'post', '/v1/sales/commissions/approve', {
+      ...closed,
+      payableAccountId: c.acc['1101'],
+    }).expect(400);
+    await send(c.s, 'post', '/v1/sales/commissions/approve', closed).expect(201);
+    await send(c.s, 'post', '/v1/sales/commissions/approve', closed).expect(409);
+    const after = (
+      await get(c.s, `/v1/sales/commissions?month=${closed.month}`).expect(200)
+    ).body.rows.find((r: { id: string }) => r.id === salesperson);
+    // 10% of 100 and 20% of the 60 above the target.
+    expect(after).toMatchObject({ approved: true, figures: { sales: '100' } });
+    expect(Number(after.figures.amount)).toBe(22);
+    // An invoice dated in the approved month, entered after it, is paid with the next one.
+    const late = await send(c.s, 'post', '/v1/sales/invoices', {
+      customerId: shops[0],
+      warehouseId: warehouses[0].id,
+      salespersonId: salesperson,
+      date: before,
+      lines: [{ itemId: service.body.id, qty: '1', unitPrice: '30', taxCodeId: tax }],
+    }).expect(201);
+    await send(c.s, 'post', `/v1/sales/invoices/${late.body.id}/post`).expect(200);
+    const next = (
+      await get(c.s, `/v1/sales/commissions?month=${thisMonth}`).expect(200)
+    ).body.rows.find((r: { id: string }) => r.id === salesperson);
+    expect(Number(next.figures.earlierSales)).toBe(30);
+  });
+});
