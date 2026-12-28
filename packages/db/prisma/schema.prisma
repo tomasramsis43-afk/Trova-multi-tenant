@@ -4111,6 +4111,8 @@ model Salesperson {
   isActive Boolean @default(true) @map("is_active")
 
   distReps DistRep[]
+  commissionPlan SalesCommissionPlan?
+  commissionRuns SalesCommissionRun[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
@@ -5086,4 +5088,35 @@ model SalesOffer {
   @@id([tenantId, id])
   @@index([tenantId, itemId])
   @@map("sales_offers")
+}
+
+model SalesCommissionPlan {
+  tenantId       String      @map("tenant_id") @db.Uuid
+  salespersonId  String      @map("salesperson_id") @db.Uuid
+  salesPercent   Decimal     @default(0) @map("sales_percent") @db.Decimal(6, 3)
+  collectPercent Decimal     @default(0) @map("collect_percent") @db.Decimal(6, 3)
+  target         Decimal?    @db.Decimal(20, 6)
+  overPercent    Decimal     @default(0) @map("over_percent") @db.Decimal(6, 3)
+  salesperson    Salesperson @relation(fields: [tenantId, salespersonId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "sales_commission_plans_person_fkey")
+
+  @@id([tenantId, salespersonId])
+  @@map("sales_commission_plans")
+}
+
+/// A month's commission as approved, with the figures it was worked out from.
+model SalesCommissionRun {
+  id             String      @db.Uuid
+  tenantId       String      @map("tenant_id") @db.Uuid
+  salespersonId  String      @map("salesperson_id") @db.Uuid
+  month          DateTime    @db.Date
+  figures        Json
+  amount         Decimal     @db.Decimal(20, 6)
+  journalEntryId String      @map("journal_entry_id") @db.Uuid
+  createdBy      String      @map("created_by") @db.Uuid
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  salesperson    Salesperson @relation(fields: [tenantId, salespersonId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "sales_commission_runs_person_fkey")
+
+  @@id([tenantId, id])
+  @@unique([tenantId, salespersonId, month])
+  @@map("sales_commission_runs")
 }
