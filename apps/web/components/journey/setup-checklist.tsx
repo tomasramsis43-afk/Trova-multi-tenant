@@ -63,6 +63,14 @@ const PatientDialog = dynamic(
   () => import('../clinic/patient-dialog').then((m) => m.PatientDialog),
   { ssr: false, loading: () => <Loading /> },
 );
+const RepDialog = dynamic(() => import('../distribution/rep-dialog').then((m) => m.RepDialog), {
+  ssr: false,
+  loading: () => <Loading />,
+});
+const RouteDialog = dynamic(
+  () => import('../distribution/route-dialog').then((m) => m.RouteDialog),
+  { ssr: false, loading: () => <Loading /> },
+);
 const QuickShopOpen = dynamic(() => import('./quick-shop-open').then((m) => m.QuickShopOpen), {
   ssr: false,
   loading: () => <Loading />,
@@ -91,6 +99,8 @@ const STEPS: Record<SetupStepId, { title: string; hint: string }> = {
   delivery: { title: 'التوصيل والدفع', hint: 'وبعدها ابعت رابط متجرك للناس' },
   doctor: { title: 'أول طبيب', hint: 'القسم وسعر الكشف' },
   patient: { title: 'أول مريض', hint: 'يكفي الاسم والجوال' },
+  rep: { title: 'أول مندوب', hint: 'اسمه، وسيارته بتتعمل لوحدها' },
+  route: { title: 'أول خط سير', hint: 'أيامه وعملاؤه بالترتيب' },
 };
 
 /** What a line of business calls its own details. */
@@ -103,6 +113,7 @@ const COMPANY_TITLE: Record<string, string> = {
   ecommerce: 'بيانات المتجر',
   clinic: 'بيانات العيادة',
   hospital: 'بيانات المستشفى',
+  distribution: 'بيانات الشركة',
 };
 const SHOP_TITLE = 'بيانات المحل';
 
@@ -135,6 +146,8 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
     | 'delivery'
     | 'doctor'
     | 'patient'
+    | 'rep'
+    | 'route'
     | null
   >(null);
   const tax = useAction();
@@ -216,6 +229,9 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
     }
     if (id === 'patient') {
       return canCompany(access, 'clinic.patients.manage') ? button(() => setAdding(id)) : null;
+    }
+    if (id === 'rep' || id === 'route') {
+      return canCompany(access, 'distribution.setup.manage') ? button(() => setAdding(id)) : null;
     }
     if (id === 'tables') {
       return can(access, 'restaurant.settings.manage') ? button(() => setAdding(id)) : null;
@@ -403,6 +419,24 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
       ) : null}
       {adding === 'patient' ? (
         <PatientDialog
+          onClose={() => setAdding(null)}
+          onSaved={() => {
+            setAdding(null);
+            onChange();
+          }}
+        />
+      ) : null}
+      {adding === 'rep' ? (
+        <RepDialog
+          onClose={() => setAdding(null)}
+          onSaved={() => {
+            setAdding(null);
+            onChange();
+          }}
+        />
+      ) : null}
+      {adding === 'route' ? (
+        <RouteDialog
           onClose={() => setAdding(null)}
           onSaved={() => {
             setAdding(null);

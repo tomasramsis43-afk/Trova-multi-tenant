@@ -16,6 +16,7 @@ import { minutesSince, R, type OrderRow as RestaurantOrder } from '../restaurant
 import { orderTitleText } from '../../lib/pos/orders';
 import { qty, type OrderRow, type Requirement } from '../manufacturing/data';
 import type { OrderRow as MaintRow } from '../maintenance/data';
+import { DIST, type Summary } from '../distribution/data';
 import { CLN, clock, STATUS, type Appointment } from '../clinic/data';
 import type { OrderRow as PurchaseOrder } from '../purchases/types';
 import type { ProjectRow } from '../projects/data';
@@ -194,6 +195,26 @@ async function clinicTasks(access: Access): Promise<Task[]> {
     }));
 }
 
+/** A distribution company's day: which reps still have shops to visit. */
+async function distributionTasks(access: Access): Promise<Task[]> {
+  if (
+    journeyOf(access.company.sector)?.kind !== 'distribution' ||
+    !access.modules.includes('distribution') ||
+    !canCompany(access, 'distribution.visits.view')
+  )
+    return [];
+  const { reps } = await api<Summary>(`${DIST}/summary`);
+  return reps
+    .filter((r) => r.planned > r.visited)
+    .map((r) => ({
+      key: `rep-${r.id}`,
+      title: r.name,
+      note: tr('زار {done} من {all}', { done: r.visited, all: r.planned }),
+      href: '/distribution',
+      action: tr('افتح الزيارات'),
+    }));
+}
+
 /** A factory's day: orders not finished, and materials the planned ones are short of. */
 async function factoryTasks(access: Access): Promise<Task[]> {
   if (
@@ -366,8 +387,9 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
       serviceTasks(access).catch(() => [] as Task[]),
       shopTasks(access).catch(() => [] as Task[]),
       clinicTasks(access).catch(() => [] as Task[]),
+      distributionTasks(access).catch(() => [] as Task[]),
     ]).then(
-      ([projects, d, shop, factory, receiving, tables, repairs, orders, visits]) =>
+      ([projects, d, shop, factory, receiving, tables, repairs, orders, visits, rounds]) =>
         !stop &&
         setFound({
           projects,
@@ -376,6 +398,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
           ready: repairs.filter((r) => r.key.startsWith('ready-')),
           work: [
             ...visits,
+            ...rounds,
             ...orders,
             ...repairs.filter((r) => !r.key.startsWith('ready-')),
             ...shop,
