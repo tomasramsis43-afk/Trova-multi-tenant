@@ -1501,6 +1501,7 @@ model SalesInvoice {
   salespersonId     String?            @map("salesperson_id") @db.Uuid
 
   retentionAccountId String? @map("retention_account_id") @db.Uuid
+  clinicExtraClaims ClinicExtraClaim[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, number])
@@ -4529,6 +4530,7 @@ model ClinicPatient {
   claims           ClinicClaim[]
   orders           ClinicOrder[]
   admissions       ClinicAdmission[]
+  extraClaims ClinicExtraClaim[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, fileNo])
@@ -4561,6 +4563,7 @@ model Booking {
   visit       ClinicVisit?
   claim       ClinicClaim?
   orders      ClinicOrder[]
+  extraClaims ClinicExtraClaim[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, providerId, date, queueNo], map: "bookings_queue_key")
@@ -4634,6 +4637,7 @@ model ClinicInsurer {
   createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   patients     ClinicPatient[]
   claims       ClinicClaim[]
+  extraClaims ClinicExtraClaim[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
@@ -4700,11 +4704,14 @@ model ClinicOrder {
   resultBy  String?           @map("result_by") @db.Uuid
   resultAt  DateTime?         @map("result_at") @db.Timestamptz(6)
   invoiceId String?           @map("invoice_id") @db.Uuid
+  /// Billed to an insurer: the order is not asked of the patient again.
+  claimId   String?           @map("claim_id") @db.Uuid
   createdBy String            @map("created_by") @db.Uuid
   createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   booking   Booking           @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_booking_fkey")
   patient   ClinicPatient     @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_patient_fkey")
   test      ClinicTest        @relation(fields: [tenantId, testId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_test_fkey")
+  claim     ClinicExtraClaim? @relation(fields: [tenantId, claimId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_claim_fkey")
 
   @@index([tenantId, bookingId])
   @@index([tenantId, patientId])
@@ -4782,6 +4789,7 @@ model ClinicAdmission {
   provider      BookingProvider       @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_provider_fkey")
   bed           ClinicBed             @relation(fields: [tenantId, bedId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_bed_fkey")
   branch        Branch                @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_branch_fkey")
+  extraClaims ClinicExtraClaim[]
 
   @@unique([tenantId, id])
   @@index([tenantId, status])
@@ -4977,4 +4985,33 @@ model DistLoadLine {
 
   @@id([tenantId, loadId, lineNo])
   @@map("dist_load_lines")
+}
+
+/// The insurer's part of lab tests or of a stay.
+model ClinicExtraClaim {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  tenantId     String           @map("tenant_id") @db.Uuid
+  kind         String
+  bookingId    String?          @map("booking_id") @db.Uuid
+  admissionId  String?          @map("admission_id") @db.Uuid
+  patientId    String           @map("patient_id") @db.Uuid
+  insurerId    String           @map("insurer_id") @db.Uuid
+  memberNo     String?          @map("member_no")
+  approvalNo   String?          @map("approval_no")
+  invoiceId    String           @map("invoice_id") @db.Uuid
+  patientShare Decimal          @map("patient_share") @db.Decimal(20, 6)
+  createdBy    String           @map("created_by") @db.Uuid
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  booking      Booking?         @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_extra_claims_booking_fkey")
+  admission    ClinicAdmission? @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_extra_claims_admission_fkey")
+  patient      ClinicPatient    @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_extra_claims_patient_fkey")
+  insurer      ClinicInsurer    @relation(fields: [tenantId, insurerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_extra_claims_insurer_fkey")
+  orders       ClinicOrder[]
+  invoice      SalesInvoice     @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_extra_claims_invoice_fkey")
+
+  @@unique([tenantId, id], map: "clinic_extra_claims_id_key")
+  @@index([tenantId, admissionId], map: "clinic_extra_claims_admission_idx")
+  @@index([tenantId, bookingId], map: "clinic_extra_claims_booking_idx")
+  @@index([tenantId, insurerId], map: "clinic_extra_claims_insurer_idx")
+  @@map("clinic_extra_claims")
 }

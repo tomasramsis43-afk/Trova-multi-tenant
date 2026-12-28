@@ -361,4 +361,7 @@ export const clinic: Dictionary = {
   'الحساب أو العربون اتغير، اقفل وافتح تاني.': 'The bill or the deposit changed; close and reopen.',
   'المبلغ أكبر من المتبقي في العربون.': 'The amount is more than what is left of the deposit.',
   'رد عربون': 'Deposit refunded',
+  كشف: 'Consultation',
+  'تحاليل وأشعة': 'Lab and imaging',
+  'إقامة وعمليات': 'Stay and operations',
 };

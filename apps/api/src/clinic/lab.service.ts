@@ -131,7 +131,14 @@ export class LabService {
       (SELECT booking_id FROM clinic_orders WHERE id = ${id}::uuid) FOR UPDATE`;
     const o = await this.locked(tx, id);
     if (o.status !== 'requested') throw new ConflictException({ code: 'ORDER_CLOSED' });
-    if ((await liveInvoices(tx, [o.invoiceId])).size) {
+    // Billed to the patient or to an insurer: either way the money comes back first.
+    const claim = o.claimId
+      ? await tx.clinicExtraClaim.findUnique({
+          where: { id: o.claimId },
+          select: { invoiceId: true },
+        })
+      : null;
+    if ((await liveInvoices(tx, [o.invoiceId, claim?.invoiceId ?? null])).size) {
       throw new ConflictException({ code: 'FEE_REFUND_FIRST' });
     }
     await tx.clinicOrder.update({ where: { id }, data: { status: 'cancelled' } });

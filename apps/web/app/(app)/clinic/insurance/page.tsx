@@ -21,6 +21,11 @@ import { today } from '../../../../lib/ledger';
 import { CLINIC_ERRORS } from '../../../../lib/messages/clinic';
 import { tr } from '../../../../lib/i18n';
 
+const KIND: Record<Claim['kind'], string> = {
+  visit: 'كشف',
+  tests: 'تحاليل وأشعة',
+  stay: 'إقامة وعمليات',
+};
 const STATUS: Record<Claim['status'], { text: string; tone: string }> = {
   open: { text: 'لم تسدد', tone: 'is-warn' },
   paid: { text: 'مسددة', tone: 'is-ok' },
@@ -136,6 +141,7 @@ function Claims({ insurers }: { insurers: Insurer[] }) {
         'رقم العضوية',
         'رقم الموافقة',
         'الطبيب',
+        'البند',
         'الفاتورة',
         'المبلغ',
         'تحمل المريض',
@@ -150,6 +156,7 @@ function Claims({ insurers }: { insurers: Insurer[] }) {
         r.memberNo,
         r.approvalNo,
         r.doctor,
+        tr(KIND[r.kind]),
         r.invoice,
         r.amount,
         r.patientShare,
@@ -237,7 +244,8 @@ function Claims({ insurers }: { insurers: Insurer[] }) {
                     </td>
                     <td data-label={tr('شركة التأمين')}>{r.insurer}</td>
                     <td data-label={tr('الفاتورة')}>
-                      <Link href={`/sales/invoices/${r.invoiceId}`}>{r.invoice}</Link>
+                      <Link href={`/sales/invoices/${r.invoiceId}`}>{r.invoice}</Link>{' '}
+                      <span className="t-muted">{tr(KIND[r.kind])}</span>
                     </td>
                     <td data-label={tr('المبلغ')}>{formatAmount(r.amount, 2)}</td>
                     <td data-label={tr('الحالة')}>

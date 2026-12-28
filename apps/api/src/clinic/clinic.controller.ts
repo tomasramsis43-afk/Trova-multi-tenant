@@ -176,7 +176,13 @@ const RequestBody = z.strictObject({
 });
 const QueueQuery = z.strictObject({ status: z.enum(['requested', 'done']).default('requested') });
 const ResultBody = z.strictObject({ result: text(4000) });
-const TestsFeeBody = z.strictObject({ accountId: uuid, amount: money });
+const TestsFeeBody = z.strictObject({
+  accountId: uuid.optional(),
+  amount: money,
+  total: money.optional(),
+  insured: z.boolean().optional(),
+  approvalNo: text(50).optional(),
+});
 const BedFields = { ward: text(100), name: text(100), dailyPrice: money };
 const BedBody = z
   .strictObject({ ...BedFields, branchId: uuid })
@@ -211,7 +217,7 @@ const OperationBody = z.strictObject({
   startMinute: minute.optional(),
 });
 const DoneBody = z.strictObject({ report: text(4000).optional() });
-const StayFeeBody = z.strictObject({ accountId: uuid.optional(), amount: money });
+const StayFeeBody = TestsFeeBody;
 const DepositBody = z.strictObject({
   requestId: uuid,
   accountId: uuid,

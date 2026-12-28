@@ -7,6 +7,7 @@ import { CLINIC_ERRORS } from '../../lib/messages/clinic';
 import { DialogButtons, errorText, Pending, useLoad } from '../purchases/common';
 import { Alert, Dialog, SelectField } from '../ui';
 import { CLN, useClinicAccess, type TestsFee } from './data';
+import { InsuranceChoice } from './insurance-choice';
 import { tr } from '../../lib/i18n';
 
 /** Takes the price of the requested tests. Their names stay off the desk and the invoice. */
@@ -26,6 +27,8 @@ export function TestsFeeDialog({
     CLINIC_ERRORS,
   );
   const [account, setAccount] = useState('');
+  const [insured, setInsured] = useState(true);
+  const [approval, setApproval] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const picked =
@@ -33,13 +36,28 @@ export function TestsFeeDialog({
     (fee.data?.accounts.find((a) => a.code === '1101') ?? fee.data?.accounts[0])?.id ||
     '';
 
+  const insurance = fee.data?.insurance ?? null;
+  const useInsurance = Boolean(insurance && insured);
+  const toPay = (useInsurance ? insurance!.share : fee.data?.total) ?? '0';
+  const needsCash = Number(toPay) > 0;
+
   async function submit() {
     setBusy(true);
     setError(null);
     try {
       await api(`${CLN}/appointments/${appointmentId}/tests-fee`, {
         method: 'POST',
-        body: { accountId: picked, amount: fee.data!.total },
+        body: {
+          amount: toPay,
+          ...(needsCash ? { accountId: picked } : {}),
+          ...(useInsurance
+            ? {
+                insured: true,
+                total: fee.data!.total,
+                ...(approval.trim() ? { approvalNo: approval.trim() } : {}),
+              }
+            : {}),
+        },
       });
       onSaved();
     } catch (err) {
@@ -55,7 +73,7 @@ export function TestsFeeDialog({
       footer={
         <DialogButtons
           onClose={onClose}
-          disabled={busy || !picked || !fee.data?.count}
+          disabled={busy || (needsCash && !picked) || !fee.data?.count}
           label={tr('تحصيل')}
           onSave={() => void submit()}
         />
@@ -75,17 +93,31 @@ export function TestsFeeDialog({
               {formatAmount(fee.data.total, 2)} {currencyLabel(access.company.baseCurrency)}
             </b>
           </p>
-          <SelectField
-            label={tr('يدخل في')}
-            value={picked}
-            onChange={(e) => setAccount(e.target.value)}
-          >
-            {fee.data.accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.code} {a.nameAr}
-              </option>
-            ))}
-          </SelectField>
+          {useInsurance ? (
+            <p>
+              {tr('على المريض')}: <b>{formatAmount(toPay, 2)}</b>
+            </p>
+          ) : null}
+          <InsuranceChoice
+            insurance={insurance}
+            used={useInsurance}
+            onUsed={setInsured}
+            approval={approval}
+            onApproval={setApproval}
+          />
+          {needsCash ? (
+            <SelectField
+              label={tr('يدخل في')}
+              value={picked}
+              onChange={(e) => setAccount(e.target.value)}
+            >
+              {fee.data.accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.code} {a.nameAr}
+                </option>
+              ))}
+            </SelectField>
+          ) : null}
         </>
       )}
     </Dialog>
