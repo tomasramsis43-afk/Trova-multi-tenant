@@ -24,6 +24,7 @@ import { offersOn } from '../sales/offers.js';
 import { ReceiptService } from '../sales/receipt.service.js';
 import { COMPANY_SCOPE } from '../authz/branch-scope.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
+import { balanceByPhone, loyaltyOf, recordReturnPoints, recordSalePoints } from './loyalty.js';
 
 export interface Ctx {
   tenantId: string;
@@ -77,6 +78,13 @@ const salePayload = z.strictObject({
         .array(z.strictObject({ id: z.string().uuid(), qty: z.number().int().min(1) }))
         .min(1)
         .max(MAX_LINES),
+    })
+    .optional(),
+  /** The loyalty member by phone, and the points spent as a discount on the lines. */
+  loyalty: z
+    .strictObject({
+      phone: z.string().regex(/^\d{7,15}$/),
+      points: z.number().int().min(1).max(1_000_000_000).optional(),
     })
     .optional(),
 });
@@ -327,6 +335,7 @@ export class PosService {
     lines: SalePayload['lines'],
     day: Date,
     at: Date,
+    loyalty?: SalePayload['loyalty'],
   ): Promise<string[]> {
     const tenant = await tx.tenant.findUniqueOrThrow({
       where: { id: ctx.tenantId },
@@ -362,21 +371,28 @@ export class PosService {
     ) {
       flags.push('PRICE_DIFFERS');
     }
-    if (
-      lines.some((l, i) => {
-        // Rounded as the device rounds it, so exactly 10% is never flagged for a fraction.
-        const limit = mul(mul(l.qty, l.unitPrice), DISCOUNT_LIMIT);
-        // What a company offer takes off is not the cashier's discount.
-        return (
-          compare(
-            sub(l.discount ?? '0', offered[i]!),
-            roundToCurrency(limit, tenant.baseCurrency),
-          ) > 0
-        );
-      })
-    ) {
-      flags.push('DISCOUNT_HIGH');
+    // What points pay for is not the cashier's discount either.
+    let spent = '0';
+    if (loyalty?.points) {
+      const rates = await loyaltyOf(tx, ctx.tenantId);
+      if (rates) {
+        spent = roundToCurrency(mul(String(loyalty.points), rates.pointValue), tenant.baseCurrency);
+      }
+      if (!rates || (await balanceByPhone(tx, loyalty.phone)) < loyalty.points) {
+        flags.push('LOYALTY_OVERDRAWN');
+      }
     }
+    const over = lines.map((l, i) => {
+      // Rounded as the device rounds it, so exactly 10% is never flagged for a fraction.
+      const limit = mul(mul(l.qty, l.unitPrice), DISCOUNT_LIMIT);
+      // What a company offer takes off is not the cashier's discount.
+      const excess = sub(
+        sub(l.discount ?? '0', offered[i]!),
+        roundToCurrency(limit, tenant.baseCurrency),
+      );
+      return compare(excess, '0') > 0 ? excess : '0';
+    });
+    if (compare(add('0', ...over), spent) > 0) flags.push('DISCOUNT_HIGH');
     return flags;
   }
 
@@ -496,6 +512,7 @@ export class PosService {
             parsed.lines,
             await this.companyDay(tx, ctx, soldAt),
             soldAt,
+            parsed.loyalty,
           )),
           ...(parsed.order
             ? await this.restaurant.settle(tx, parsed.order, {
@@ -528,7 +545,20 @@ export class PosService {
       },
       select: { id: true },
     });
+    // Points follow the money: now, and not when the books catch up.
+    if (device.isActive) await this.points(tx, ctx, created.id, parsed, original?.id);
     return device.isActive ? created : this.held(created.id, parsed.seq, REVOKED);
+  }
+
+  private async points(
+    tx: TenantTx,
+    ctx: Ctx,
+    id: string,
+    p: Payload,
+    originalSaleId: string | undefined,
+  ): Promise<void> {
+    if (!isReturn(p)) await recordSalePoints(tx, ctx.tenantId, id, p);
+    else if (originalSaleId) await recordReturnPoints(tx, ctx.tenantId, id, originalSaleId);
   }
 
   /** Reported to the device as failed: it is received, and only a manager can take it further. */
@@ -551,6 +581,8 @@ export class PosService {
       ? await this.postReturn(tx, ctx, id, device, p, date)
       : { invoiceId: await this.postSale(tx, ctx, device, p, date) };
     if (sale.afterClose) await this.addToClosedShift(tx, ctx, device, sale);
+    // A sale held for a manager gets its points now; others have them already.
+    await this.points(tx, ctx, id, p, sale.originalSaleId ?? undefined);
     await tx.posSale.update({
       where: { id },
       data: { ...data, status: 'posted', errorCode: null },

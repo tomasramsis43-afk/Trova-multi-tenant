@@ -139,3 +139,40 @@ export function discountLines(lines: CartLine[], percent: string, currency: stri
     return { ...l, discount };
   });
 }
+
+export interface Loyalty {
+  earnRate: string;
+  pointValue: string;
+}
+
+/** What a line is worth before points, in its own price basis. */
+const lineBase = (l: CartLine) => sub(mul(l.qty, l.unitPrice), l.discount ?? '0');
+
+/** The most points this sale can take, leaving something to pay. */
+export function maxPoints(lines: CartLine[], balance: number, pointValue: string): number {
+  const worth = Number(add('0', ...lines.map(lineBase)));
+  const room = Math.ceil(Number((worth / Number(pointValue)).toFixed(6))) - 1;
+  return Math.max(0, Math.min(balance, room));
+}
+
+/** Points as money off, spread over the lines by their worth; the parts add up exactly. */
+export function redeemPoints(
+  lines: CartLine[],
+  points: number,
+  pointValue: string,
+  currency: string,
+): CartLine[] {
+  if (points <= 0) return lines;
+  let left = roundToCurrency(mul(String(points), pointValue), currency);
+  let worth = add('0', ...lines.map(lineBase));
+  return lines.map((l) => {
+    const base = lineBase(l);
+    if (isZero(left) || isZero(base)) return l;
+    let part =
+      compare(base, worth) >= 0 ? left : roundToCurrency(div(mul(left, base), worth, 6), currency);
+    if (compare(part, base) > 0) part = roundToCurrency(base, currency);
+    left = sub(left, part);
+    worth = sub(worth, base);
+    return { ...l, discount: add(l.discount ?? '0', part) };
+  });
+}

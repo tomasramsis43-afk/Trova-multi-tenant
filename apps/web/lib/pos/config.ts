@@ -51,6 +51,8 @@ export interface ReceiptData {
   net: string;
   tax: string;
   total: string;
+  /** Loyalty points spent on this sale and earned by it. */
+  loyalty?: { used: number; earned: number };
   tendered: string;
   change: string;
   companyName: string;

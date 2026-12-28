@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { add, compare, isZero, roundToCurrency, sub } from '@trova/money';
+import { add, compare, isZero, mul, roundToCurrency, sub } from '@trova/money';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { currencyLabel, formatAmount, formatDateTime } from '../../lib/format';
 import { ApiError } from '../../lib/api';
@@ -41,6 +41,9 @@ import { isExpired, lotsLeft, unitsOf } from '../../lib/pos/lots';
 import { DEFAULT_PRINT, printReceipt, type PrintSettings } from '../../lib/pos/print';
 import {
   discountLines,
+  maxPoints,
+  redeemPoints,
+  type Loyalty,
   lineTotal,
   priceSale,
   SaleError,
@@ -59,6 +62,7 @@ import { PayDialog, type Paid } from './pay-dialog';
 import { Receipt } from './receipt';
 import { ReturnDialog } from './return-dialog';
 import { tr, trx } from '../../lib/i18n';
+import { latin } from '../sales/common';
 
 const SYNC_EVERY_MS = 60_000;
 /** Receipts offered for printing again. */
@@ -109,6 +113,7 @@ export function Cashier({
   methods = NO_METHODS,
   restaurant = false,
   scalePrefix = null,
+  loyalty = null,
   openOrder = null,
   onOrderOpened,
   onRefresh = NO_REFRESH,
@@ -129,6 +134,8 @@ export function Cashier({
   restaurant?: boolean;
   /** The first digits of the labels the company's scale prints. */
   scalePrefix?: string | null;
+  /** The company's loyalty rates; null while it has none. */
+  loyalty?: Loyalty | null;
   /** An order to show in the orders list as soon as the till is open. */
   openOrder?: string | null;
   onOrderOpened?: () => void;
@@ -140,6 +147,11 @@ export function Cashier({
   const [cart, setCart] = useState<CartItem[]>([]);
   const [query, setQuery] = useState('');
   const [discount, setDiscount] = useState('');
+  /** The loyalty member on this sale, the balance last asked for, and whether to spend it. */
+  const [phone, setPhone] = useState('');
+  const [balance, setBalance] = useState<number | null>(null);
+  const [spend, setSpend] = useState(false);
+  const [lookupFailed, setLookupFailed] = useState(false);
   /** Set while the cart pays a restaurant order: its items and quantities are then fixed. */
   const [order, setOrder] = useState<OrderLink | null>(null);
   const [counted, setCounted] = useState('');
@@ -206,18 +218,24 @@ export function Cashier({
   }, [store, sync, refresh]);
 
   const discountOk = validPercent(discount);
-  const priced = useMemo(() => {
-    if (cart.length === 0) return null;
+  const member = loyalty && /^\d{7,15}$/.test(phone) ? phone : null;
+  const { priced, points } = useMemo(() => {
+    if (cart.length === 0) return { priced: null, points: 0 };
     const offered = withOffers(toCartLines(cart), offersOf(catalog), config.currency);
     const lines = discountOk ? discountLines(offered, discount || '0', config.currency) : offered;
+    const points =
+      member && spend && loyalty && balance ? maxPoints(lines, balance, loyalty.pointValue) : 0;
+    const spent = loyalty
+      ? redeemPoints(lines, points, loyalty.pointValue, config.currency)
+      : lines;
     // A cart worth nothing (a free item alone) cannot be sold; it must not take the screen down.
     try {
-      return priceSale(lines, config.currency);
+      return { priced: priceSale(spent, config.currency), points };
     } catch (err) {
-      if (err instanceof SaleError && err.code === 'ZERO_VALUE') return null;
+      if (err instanceof SaleError && err.code === 'ZERO_VALUE') return { priced: null, points: 0 };
       throw err;
     }
-  }, [cart, catalog, discount, discountOk, config.currency]);
+  }, [cart, catalog, discount, discountOk, config.currency, member, spend, loyalty, balance]);
   const total = priced?.total ?? '0';
   // The box adds up in what the customer pays: before the discount, the discount, the total.
   const beforeDiscount = add('0', ...toCartLines(cart).map((l) => lineTotal(l, config.currency)));
@@ -337,6 +355,10 @@ export function Cashier({
     setQuery('');
   }
   function reset() {
+    setPhone('');
+    setBalance(null);
+    setSpend(false);
+    setLookupFailed(false);
     setCart([]);
     setDiscount('');
     setOrder(null);
@@ -417,6 +439,22 @@ export function Cashier({
     setOpen(null);
   }
 
+  async function lookUp() {
+    if (!member) return;
+    setLookupFailed(false);
+    try {
+      const d = await store.loadDevice();
+      // Sales still waiting on this till would change the balance.
+      await sync();
+      const found = await (call as Call)<{ points: number }>(
+        `/v1/pos/devices/${d!.deviceId}/loyalty?phone=${member}`,
+      );
+      setBalance(found.points);
+    } catch {
+      setLookupFailed(true);
+    }
+  }
+
   async function confirmPay(paid: Paid) {
     // A second Enter must not take the same money twice.
     if (!priced || badLink || paying.current) return;
@@ -445,16 +483,27 @@ export function Cashier({
           : {}),
         tendered: paid.tendered,
         change: paid.change,
+        ...(member && loyalty
+          ? {
+              loyalty: {
+                used: points,
+                earned: Math.floor(Number(mul(priced.total, loyalty.earnRate))),
+              },
+            }
+          : {}),
         companyName: config.companyName,
         vatNumber: config.vatNumber,
         taxQr: config.taxQr,
         legalName: config.legalName,
       };
-      const lines = discountLines(
+      const discountedLines = discountLines(
         withOffers(toCartLines(cart), offersOf(catalog), config.currency),
         discount || '0',
         config.currency,
       );
+      const lines = loyalty
+        ? redeemPoints(discountedLines, points, loyalty.pointValue, config.currency)
+        : discountedLines;
       const { sale } = await checkout(store, {
         lines,
         payments: paid.payments,
@@ -468,6 +517,7 @@ export function Cashier({
           : {}),
         currency: config.currency,
         receipt: data,
+        ...(member ? { loyalty: { phone: member, ...(points ? { points } : {}) } } : {}),
       });
       reset();
       setOpen({ kind: 'receipt', number: `${config.deviceCode}-${sale.seq}`, data, fresh: true });
@@ -891,6 +941,55 @@ export function Cashier({
                 })}
               </p>
             )}
+            {loyalty ? (
+              <>
+                <label className="pos-row">
+                  <span>{tr('جوال العميل (النقاط)')}</span>
+                  <input
+                    className="t-input t-num"
+                    inputMode="numeric"
+                    aria-label={tr('جوال العميل (النقاط)')}
+                    value={phone}
+                    onChange={(e) => {
+                      setPhone(latin(e.target.value).replace(/\D/g, '').slice(0, 15));
+                      setBalance(null);
+                      setSpend(false);
+                      setLookupFailed(false);
+                    }}
+                  />
+                </label>
+                {member ? (
+                  <div className="pos-row">
+                    <button
+                      type="button"
+                      className="t-btn t-btn-ghost t-btn-sm"
+                      onClick={() => void lookUp()}
+                    >
+                      {tr('رصيد النقاط')}
+                    </button>
+                    {balance === null ? null : (
+                      <span className="t-num">{tr('{n} نقطة', { n: balance })}</span>
+                    )}
+                    {balance ? (
+                      <label className="t-row">
+                        <input
+                          type="checkbox"
+                          checked={spend}
+                          onChange={(e) => setSpend(e.target.checked)}
+                        />
+                        <span>{tr('استخدم النقاط')}</span>
+                      </label>
+                    ) : null}
+                  </div>
+                ) : null}
+                {lookupFailed ? (
+                  <p className="t-error">{tr('تعذّر معرفة الرصيد. يلزم اتصال بالإنترنت.')}</p>
+                ) : null}
+                {points ? (
+                  <p className="pos-muted">{tr('تُخصم {n} نقطة من هذا البيع.', { n: points })}</p>
+                ) : null}
+              </>
+            ) : null}
             {isZero(discounted) ? null : (
               <>
                 <div className="pos-row pos-muted">

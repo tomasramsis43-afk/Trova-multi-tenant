@@ -729,6 +729,66 @@ describe('point of sale', () => {
     ]);
   });
 
+  it('gives loyalty points, spends them as a discount and takes them back on a return', async () => {
+    const t = await till();
+    await send(t.s, 'patch', `/v1/inventory/items/${t.itemA}`, {
+      salePrice: '20',
+      saleTaxCodeId: t.tax,
+    }).expect(200);
+    const state = async () =>
+      (await get(t.s, `/v1/pos/devices/${t.device}/state`).expect(200)).body;
+    const points = async () =>
+      (await get(t.s, `/v1/pos/devices/${t.device}/loyalty?phone=0500000001`).expect(200)).body
+        .points as number;
+    const loyalty = { phone: '0500000001' };
+    expect((await state()).loyalty).toBeUndefined();
+    await send(t.s, 'put', '/v1/pos/settings', {
+      loyaltyEarnRate: '1',
+      loyaltyPointValue: '0.1',
+    }).expect(200);
+    expect((await state()).loyalty).toEqual({ earnRate: '1', pointValue: '0.1' });
+
+    // 2 x 20 + tax = 46 points.
+    const first = t.sale('2', '46', {}, { loyalty });
+    await t.sync([first]);
+    expect(await points()).toBe(46);
+    // Sent again, it gives nothing more.
+    await t.sync([first]);
+    expect(await points()).toBe(46);
+
+    // 30 points take 3 off the line, above the cashier's 10% and not held against them.
+    const second = t.sale('1', '19.55', { discount: '3' }, { loyalty: { ...loyalty, points: 30 } });
+    await t.sync([second]);
+    expect(await points()).toBe(46 - 30 + 19);
+    // More than the balance: recorded, and a manager sees it.
+    await t.sync([
+      t.sale('1', '19.55', { discount: '3' }, { loyalty: { phone: '0500000002', points: 30 } }),
+    ]);
+    const flags = (
+      (await get(t.s, '/v1/pos/sales').expect(200)).body as { seq: number; flags: string[] }[]
+    )
+      .sort((a, b) => a.seq - b.seq)
+      .map((r) => r.flags);
+    expect(flags).toEqual([[], [], ['LOYALTY_OVERDRAWN']]);
+
+    // Half of the first sale back takes half of its points, once.
+    const back = t.giveBack(first, '1', '23');
+    await t.sync([back]);
+    await t.sync([back]);
+    expect(await points()).toBe(35 - 23);
+    await t.sync([t.giveBack(first, '1', '23')]);
+    expect(await points()).toBe(35 - 46);
+
+    const members = (await get(t.s, '/v1/pos/loyalty-members').expect(200)).body;
+    expect(members.map((m: { phone: string }) => m.phone).sort()).toEqual([
+      '0500000001',
+      '0500000002',
+    ]);
+    // Another company sees none of them.
+    const other = await till();
+    expect((await get(other.s, '/v1/pos/loyalty-members').expect(200)).body).toEqual([]);
+  });
+
   it('marks a sale failed when posting breaks, and carries on with the next', async () => {
     const t = await till();
     vi.spyOn(app.get(SalesInvoiceService), 'createDraft').mockRejectedValueOnce(

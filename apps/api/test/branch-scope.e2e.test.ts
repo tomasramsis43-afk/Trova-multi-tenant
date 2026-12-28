@@ -2111,6 +2111,7 @@ describe('everything that did not opt in', () => {
         'shared InventoryController.units',
         'shared MenuController.candidates',
         'shared MenuController.groups',
+        'shared PosSettingsController.members',
         'shared PosSettingsController.methods',
         'shared PosSettingsController.settings',
         'shared ReservationsController.settings',
