@@ -142,4 +142,7 @@ export const realEstate: Dictionary = {
   'بيان المصروف': 'What the expense was',
   مالك: 'owner',
   أتعاب: 'fee',
+  'الأتعاب المستحقة اتغيرت. حدّث الصفحة وراجع.': 'The fee due has changed. Refresh and check.',
+  'فيه أتعاب لم تُخصم: {amount} قبل الضريبة. اخصمها الأول.':
+    'Fees of {amount} before tax are not yet charged. Charge them first.',
 };

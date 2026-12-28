@@ -2,6 +2,7 @@
 export const REAL_ESTATE_ERRORS: Record<string, string> = {
   OWNER_NOT_FOUND: 'المالك غير موجود.',
   OWNER_FUNDS_SHORT: 'المبلغ أكبر من المتاح للمالك.',
+  FEE_CHANGED: 'الأتعاب المستحقة اتغيرت. حدّث الصفحة وراجع.',
   NO_FEE_DUE: 'مفيش أتعاب مستحقة دلوقتي.',
   FEE_NOT_REVERSIBLE: 'خصم الأتعاب بيتلغي من المبيعات بإشعار دائن.',
   MOVE_REVERSED: 'العملية دي اتلغت قبل كده.',

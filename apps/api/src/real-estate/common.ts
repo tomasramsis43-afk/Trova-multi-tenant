@@ -1,5 +1,6 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
+import { compare, roundToCurrency } from '@trova/money';
 import { findOrCreate } from '../accounting/template-accounts.js';
 import { inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { writeAudit } from '../common/audit.js';
@@ -94,6 +95,14 @@ export function voided(
     !money.invoiceId &&
     Number(money.paid) === 0
   );
+}
+
+/** The ledger keeps the currency's decimals, so money with more would differ from the statement. */
+export async function requireExact(tx: TenantTx, amount: string): Promise<void> {
+  const { baseCurrency } = await tx.tenant.findFirstOrThrow({ select: { baseCurrency: true } });
+  if (compare(amount, roundToCurrency(amount, baseCurrency)) !== 0) {
+    throw new BadRequestException({ code: 'AMOUNT_INVALID' });
+  }
 }
 
 export function requireActive(lease: { status: string }): void {

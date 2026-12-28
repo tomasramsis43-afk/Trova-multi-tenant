@@ -608,6 +608,11 @@ export class ReceiptService {
     if (!held && (await tx.projectClaim.count({ where: { retentionReceiptId: id } }))) {
       throw new ConflictException({ code: 'RECEIPT_IS_RETENTION' });
     }
+    // The money behind a management fee left the owner's funds with it: a credit note undoes it.
+    const invoiceIds = r.allocations.map((a) => a.invoiceId);
+    if (await tx.reOwnerMove.count({ where: { kind: 'fee', invoiceId: { in: invoiceIds } } })) {
+      throw new ConflictException({ code: 'RECEIPT_IS_OWNER_FEE' });
+    }
     // Reversing reopens every invoice on the receipt, so all of them must be within reach.
     if (scope.kind === 'branches') {
       const beyond = await tx.salesInvoice.count({

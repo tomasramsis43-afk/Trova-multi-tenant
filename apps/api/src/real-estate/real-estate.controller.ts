@@ -107,7 +107,7 @@ const Money = {
   note: text(300).nullable().optional(),
 };
 const PayBody = z.strictObject({ ...Money, amount: positive });
-const FeeBody = z.strictObject({ ...Money, taxCodeId: uuid });
+const FeeBody = z.strictObject({ ...Money, taxCodeId: uuid, expectedFee: positive });
 
 @Controller('realestate')
 @UseGuards(SessionGuard, PermissionGuard)
@@ -129,7 +129,7 @@ export class RealEstateController {
   }
 
   @Get('owners')
-  @RequirePermission('realestate.properties.view')
+  @RequireAnyPermission('realestate.properties.view', 'realestate.leases.view')
   @BranchShared()
   owners(@Req() req: AuthzRequest) {
     return inTenant(this.prisma, req, (tx) => this.properties.owners(tx));

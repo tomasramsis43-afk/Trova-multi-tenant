@@ -46,13 +46,17 @@ export default function OwnersPage() {
   const statement = useLoad(
     async () =>
       ownerId && branchId
-        ? await api<Statement>(`${RE}/owners/${ownerId}/statement?${query}`)
+        ? {
+            query: `${ownerId}?${query}`,
+            statement: await api<Statement>(`${RE}/owners/${ownerId}/statement?${query}`),
+          }
         : null,
     `${ownerId}?${query}`,
     REAL_ESTATE_ERRORS,
   );
   const undo = useSave(statement.reload);
-  const s = statement.data;
+  // A slow or failed answer must not leave one owner's figures under another's name.
+  const s = statement.data?.query === `${ownerId}?${query}` ? statement.data.statement : null;
 
   return (
     <>

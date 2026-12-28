@@ -693,7 +693,7 @@ export const SCREENS: readonly Screen[] = [
     title: 'أرصدة الملاك',
     href: '/realestate/owners',
     group: 'realestate',
-    anyOf: ['realestate.properties.view'],
+    anyOf: ['realestate.leases.view'],
     module: 'real_estate',
     keywords: ['مالك', 'توريد', 'أتعاب', 'owner'],
   },

@@ -14,7 +14,14 @@ import { companyDay } from '../clinic/common.js';
 import type { Ctx } from '../restaurant/common.js';
 import { ReceiptService, receivingAccounts } from '../sales/receipt.service.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
-import { audit, lockOwner, lockSettings, ownerFunds, requireBranch } from './common.js';
+import {
+  audit,
+  lockOwner,
+  lockSettings,
+  ownerFunds,
+  requireBranch,
+  requireExact,
+} from './common.js';
 
 export interface MoneyInput {
   /** Chosen by the caller: sending the same one again moves the money once. */
@@ -29,6 +36,8 @@ export interface PayInput extends MoneyInput {
 }
 export interface FeeInput extends MoneyInput {
   taxCodeId: string;
+  /** The fee before tax the caller was shown: a different one now is refused. */
+  expectedFee: string;
 }
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -153,7 +162,25 @@ export class OwnersService {
     const charge = all.filter(
       (c) => !c.reversedAt && !c.feeMoveId && c.date <= upTo && compare(feeOf(c), '0') > 0,
     );
-    const giveBack = all.filter((c) => c.reversedAt && c.feeMoveId && !c.feeReturnedMoveId);
+    const returnable = all.filter((c) => c.reversedAt && c.feeMoveId && !c.feeReturnedMoveId);
+    // A fee already credited in Sales has been given back there.
+    const moves = await tx.reOwnerMove.findMany({
+      where: { id: { in: returnable.flatMap((c) => c.feeMoveId ?? []) } },
+      select: { id: true, invoiceId: true },
+    });
+    const credited = new Set(
+      (
+        await tx.salesCreditNote.findMany({
+          where: {
+            invoiceId: { in: moves.flatMap((m) => m.invoiceId ?? []) },
+            status: 'posted',
+          },
+          select: { invoiceId: true },
+        })
+      ).map((n) => n.invoiceId),
+    );
+    const invoiceOf = new Map(moves.map((m) => [m.id, m.invoiceId]));
+    const giveBack = returnable.filter((c) => !credited.has(invoiceOf.get(c.feeMoveId!) ?? ''));
     const fee = sub(
       charge.reduce((s, c) => add(s, feeOf(c)), '0'),
       giveBack.reduce((s, c) => add(s, feeOf(c)), '0'),
@@ -187,7 +214,9 @@ export class OwnersService {
       closing: add(opening, this.balance(lines)),
       /** As of now, whatever the dates asked for. */
       available: this.balance(all),
-      feeDue: (await this.unbilled(tx, ownerId, q.branchId, toDate(to))).fee,
+      feeDue: (
+        await this.unbilled(tx, ownerId, q.branchId, toDate(await companyDay(tx, ctx.tenantId)))
+      ).fee,
     };
   }
 
@@ -281,6 +310,7 @@ export class OwnersService {
     const again = await this.earlier(tx, ownerId, kind, input, input.amount);
     if (again) return again;
     await this.account(tx, input.branchId, input.accountId);
+    await requireExact(tx, input.amount);
     // An expense may be more than is held: the owner then owes it. A payout may not.
     if (kind === 'payout') {
       const available = this.balance(await this.lines(tx, ownerId, input.branchId));
@@ -301,6 +331,8 @@ export class OwnersService {
     owner: { id: string; name: string; phone: string | null; customerId: string | null },
   ): Promise<string> {
     if (owner.customerId) return owner.customerId;
+    // Two owners' first fees queue here, so they cannot pick the same code.
+    await lockSettings(tx, ctx.tenantId);
     let n = 1;
     while (await tx.customer.count({ where: { code: `OWNER-${n}` } })) n++;
     const c = await tx.customer.create({
@@ -359,6 +391,9 @@ export class OwnersService {
     const date = toDate(input.date ?? (await companyDay(tx, ctx.tenantId)));
     const { fee, charge, giveBack } = await this.unbilled(tx, ownerId, input.branchId, date);
     if (compare(fee, '0') <= 0) throw new ConflictException({ code: 'NO_FEE_DUE' });
+    if (compare(fee, input.expectedFee) !== 0) {
+      throw new ConflictException({ code: 'FEE_CHANGED', fee });
+    }
     const warehouse = await tx.warehouse.findFirst({
       where: { branchId: input.branchId, isActive: true },
       select: { id: true },
@@ -387,6 +422,11 @@ export class OwnersService {
       select: { total: true },
     });
     const amount = total.toFixed();
+    // Never out of what is held for other owners.
+    const available = this.balance(await this.lines(tx, ownerId, input.branchId));
+    if (compare(amount, available) > 0) {
+      throw new ConflictException({ code: 'OWNER_FUNDS_SHORT', available });
+    }
     const posted = await this.invoices.postOrSubmit(tx, ctx, desk, doc.id, amount);
     if (posted.status !== 'posted') throw new ConflictException({ code: 'INVOICE_NEEDS_APPROVAL' });
     await this.receipts.create(tx, ctx, desk, {

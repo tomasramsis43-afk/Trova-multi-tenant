@@ -23,6 +23,7 @@ import {
   lockSettings,
   ownerFunds,
   requireActive,
+  requireExact,
   tenantDeposits,
   voided,
 } from './common.js';
@@ -181,6 +182,7 @@ export class LeasesService {
         unitId: unit.id,
         customerId: input.customerId,
         ownerId: property.ownerId,
+        feePercent: property.ownerId ? property.feePercent : 0,
         number,
         startDate: start,
         endDate: end,
@@ -560,6 +562,7 @@ export class LeasesService {
     if (voided(lease, row, before)) {
       throw new ConflictException({ code: 'INSTALLMENT_CANCELLED' });
     }
+    await requireExact(tx, input.amount);
     if (compare(input.amount, '0') <= 0 || compare(input.amount, open) > 0) {
       throw new ConflictException({ code: 'AMOUNT_ABOVE_DUE', open });
     }
@@ -569,14 +572,6 @@ export class LeasesService {
     }
     if (lease.ownerId) {
       const funds = await ownerFunds(tx, ctx.tenantId);
-      const unit = await tx.reUnit.findUniqueOrThrow({
-        where: { id: lease.unitId },
-        select: { propertyId: true },
-      });
-      const { feePercent } = await tx.reProperty.findUniqueOrThrow({
-        where: { id: unit.propertyId },
-        select: { feePercent: true },
-      });
       const entry = await this.journal.postSystemEntry(tx, ctx, {
         date,
         branchId: lease.branchId,
@@ -598,7 +593,7 @@ export class LeasesService {
           date,
           amount: input.amount,
           journalEntryId: entry.id,
-          feePercent,
+          feePercent: lease.feePercent,
           createdBy: ctx.userId,
         },
         select: { id: true },
@@ -661,6 +656,7 @@ export class LeasesService {
       return { id: earlier.id };
     }
     if (compare(input.amount, '0') <= 0) throw new BadRequestException({ code: 'AMOUNT_INVALID' });
+    await requireExact(tx, input.amount);
     const held = this.held(await tx.reDepositMove.findMany({ where: { leaseId } }));
     if (input.kind === 'receive') {
       requireActive(lease);

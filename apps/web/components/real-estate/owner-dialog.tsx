@@ -41,8 +41,9 @@ export function OwnerDialog({
   const accounts = options.branches.find((b) => b.id === branchId)?.accounts ?? [];
   const [accountId, setAccount] = useState(accounts[0]?.id ?? '');
   const [taxCodeId, setTax] = useState(options.taxCodes[0]?.id ?? '');
+  // With a fee still to charge, the whole balance is not the owner's to take: nothing is filled in.
   const [amount, setAmount] = useState(
-    action === 'payout' && Number(available) > 0 ? available : '',
+    action === 'payout' && Number(available) > 0 && Number(feeDue) <= 0 ? available : '',
   );
   const [note, setNote] = useState('');
   // The same key on a retry, so a lost answer never moves the money twice.
@@ -63,7 +64,9 @@ export function OwnerDialog({
           requestId,
           branchId,
           accountId,
-          ...(action === 'fee' ? { taxCodeId } : { amount: value, note: note.trim() || null }),
+          ...(action === 'fee'
+            ? { taxCodeId, expectedFee: feeDue }
+            : { amount: value, note: note.trim() || null }),
         },
       }),
     );
@@ -77,6 +80,14 @@ export function OwnerDialog({
       }
     >
       {error ? <Alert tone="bad" title={error} /> : null}
+      {action === 'payout' && Number(feeDue) > 0 ? (
+        <Alert
+          tone="warn"
+          title={tr('فيه أتعاب لم تُخصم: {amount} قبل الضريبة. اخصمها الأول.', {
+            amount: formatAmount(feeDue),
+          })}
+        />
+      ) : null}
       {action === 'fee' ? (
         <>
           <p>{tr('الأتعاب المستحقة قبل الضريبة: {amount}', { amount: formatAmount(feeDue) })}</p>

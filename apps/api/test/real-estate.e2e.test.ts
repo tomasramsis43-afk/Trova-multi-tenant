@@ -336,11 +336,18 @@ describe('an owner’s account', () => {
       3000, 150,
     ]);
     const money = { branchId: c.branch, accountId: x.cash };
-    const fee = { ...money, requestId: randomUUID(), taxCodeId: vat };
+    const fee = { ...money, requestId: randomUUID(), taxCodeId: vat, expectedFee: '150' };
+    await send(c.s, 'post', `${base}/fee`, { ...fee, expectedFee: '100' }).expect(409);
     await send(c.s, 'post', `${base}/fee`, fee).expect(201);
     await send(c.s, 'post', `${base}/fee`, fee).expect(201);
     await send(c.s, 'post', `${base}/fee`, { ...fee, requestId: randomUUID() }).expect(409);
     expect(Number((await statement()).available)).toBe(2827.5);
+    // Money the ledger cannot keep is refused.
+    await send(c.s, 'post', `${base}/payout`, {
+      ...money,
+      requestId: randomUUID(),
+      amount: '10.005',
+    }).expect(400);
 
     await send(c.s, 'post', `${base}/expense`, {
       ...money,
@@ -360,8 +367,16 @@ describe('an owner’s account', () => {
     // Rent taken back after its fee was charged: the fee comes off the next charge.
     await send(c.s, 'post', `/v1/realestate/collections/${collected}/reverse`).expect(200);
     expect(Number((await statement()).feeDue)).toBe(-150);
-    const invoices = (await get(c.s, '/v1/sales/invoices').expect(200)).body;
-    expect(invoices).toBeDefined();
+    const receipts = (await get(c.s, '/v1/sales/receipts').expect(200)).body;
+    const [receipt] = (Array.isArray(receipts) ? receipts : receipts.rows) as {
+      id: string;
+      amount: string;
+    }[];
+    expect(Number(receipt!.amount)).toBe(172.5);
+    await send(c.s, 'post', `/v1/sales/receipts/${receipt!.id}/reverse`, {
+      date: day(1),
+      reason: 'خطأ',
+    }).expect(409);
 
     const viewer = await member(c, 'v2@re.example', ['realestate.leases.view']);
     await get(viewer, `${base}/statement?branchId=${c.branch}`).expect(200);
@@ -370,6 +385,41 @@ describe('an owner’s account', () => {
     );
     const other = await setup();
     await get(other.c.s, `${base}/statement?branchId=${other.c.branch}`).expect(404);
+  });
+});
+
+describe('the management fee', () => {
+  it('keeps the signed percentage and never comes out of other owners’ money', async () => {
+    const x = await setup();
+    const { c } = x;
+    const owner = (await send(c.s, 'post', '/v1/realestate/owners', { name: 'مالك' }).expect(201))
+      .body.id as string;
+    const id = await lease(c, x, await unit(c, owner, '501'));
+    const [first] = (await detail(c, id)).installments;
+    const properties = (await get(c.s, '/v1/realestate/properties').expect(200)).body;
+    await send(c.s, 'patch', `/v1/realestate/properties/${properties[0].id}`, {
+      ownerId: null,
+    }).expect(200);
+    await send(c.s, 'post', `/v1/realestate/installments/${first!.id}/collect`, {
+      requestId: randomUUID(),
+      accountId: x.cash,
+      amount: '3000',
+    }).expect(201);
+    const base = `/v1/realestate/owners/${owner}`;
+    const money = { branchId: c.branch, accountId: x.cash };
+    await send(c.s, 'post', `${base}/payout`, {
+      ...money,
+      requestId: randomUUID(),
+      amount: '3000',
+    }).expect(201);
+    const { body } = await get(c.s, `${base}/statement?branchId=${c.branch}`).expect(200);
+    expect(Number(body.feeDue)).toBe(150);
+    await send(c.s, 'post', `${base}/fee`, {
+      ...money,
+      requestId: randomUUID(),
+      taxCodeId: x.exempt,
+      expectedFee: '150',
+    }).expect(409);
   });
 });
 

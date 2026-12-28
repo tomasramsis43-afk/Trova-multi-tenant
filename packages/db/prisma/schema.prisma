@@ -5302,6 +5302,8 @@ model ReLease {
   createdBy         String    @map("created_by") @db.Uuid
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
+  /// The management fee agreed when the contract was signed.
+  feePercent Decimal @default(0) @map("fee_percent") @db.Decimal(5, 2)
   @@unique([tenantId, id])
   @@unique([tenantId, number])
   @@index([tenantId, unitId])
@@ -5388,5 +5390,6 @@ model ReOwnerMove {
   createdBy       String    @map("created_by") @db.Uuid
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
+  @@index([tenantId, ownerId])
   @@map("re_owner_moves")
 }

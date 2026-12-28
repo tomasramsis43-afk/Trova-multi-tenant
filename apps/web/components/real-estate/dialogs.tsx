@@ -21,6 +21,7 @@ export function useSave(onSaved: () => void) {
       onSaved();
     } catch (err) {
       setError(errorText(err, REAL_ESTATE_ERRORS));
+    } finally {
       setBusy(false);
     }
   }
