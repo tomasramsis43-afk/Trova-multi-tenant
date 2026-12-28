@@ -73,17 +73,29 @@ export class RepsService {
     return `VAN-${n}`;
   }
 
+  /** The same person may already sell under this name: take that salesperson over, if free. */
+  private async salesperson(tx: TenantTx, ctx: Ctx, name: string) {
+    const found = await tx.salesperson.findFirst({ where: { name } });
+    if (!found) return tx.salesperson.create({ data: { tenantId: ctx.tenantId, name } });
+    if (await tx.distRep.count({ where: { salespersonId: found.id } })) {
+      throw new ConflictException({ code: 'REP_EXISTS' });
+    }
+    if (!found.isActive) {
+      await tx.salesperson.update({ where: { id: found.id }, data: { isActive: true } });
+    }
+    return found;
+  }
+
   async create(tx: TenantTx, ctx: Ctx, input: RepInput & { name: string; branchId: string }) {
     await expectBranch(tx, input.branchId);
     if (input.userId) await this.expectMember(tx, input.userId);
     if (await tx.distRep.count({ where: { name: input.name } })) {
       throw new ConflictException({ code: 'REP_EXISTS' });
     }
-    // The same person may already sell under this name: take that salesperson over.
-    const existing = await tx.salesperson.findFirst({ where: { name: input.name } });
-    const salesperson =
-      existing ??
-      (await tx.salesperson.create({ data: { tenantId: ctx.tenantId, name: input.name } }));
+    if (input.userId && (await tx.distRep.count({ where: { userId: input.userId } }))) {
+      throw new ConflictException({ code: 'REP_USER_TAKEN' });
+    }
+    const salesperson = await this.salesperson(tx, ctx, input.name);
     const van = await tx.warehouse.create({
       data: {
         tenantId: ctx.tenantId,
@@ -93,35 +105,38 @@ export class RepsService {
         nameEn: `Van ${input.name}`,
       },
     });
-    try {
-      const rep = await tx.distRep.create({
-        data: {
-          tenantId: ctx.tenantId,
-          name: input.name,
-          userId: input.userId ?? null,
-          salespersonId: salesperson.id,
-          branchId: input.branchId,
-          vanWarehouseId: van.id,
-          phone: input.phone ?? null,
-          vehiclePlate: input.vehiclePlate ?? null,
-        },
-      });
-      await audit(tx, ctx, 'rep.create', 'dist_rep', rep.id);
-      return { id: rep.id };
-    } catch (err) {
-      if (isDuplicate(err)) throw new ConflictException({ code: 'REP_USER_TAKEN' });
-      throw err;
-    }
+    const rep = await tx.distRep.create({
+      data: {
+        tenantId: ctx.tenantId,
+        name: input.name,
+        userId: input.userId ?? null,
+        salespersonId: salesperson.id,
+        branchId: input.branchId,
+        vanWarehouseId: van.id,
+        phone: input.phone ?? null,
+        vehiclePlate: input.vehiclePlate ?? null,
+      },
+    });
+    await audit(tx, ctx, 'rep.create', 'dist_rep', rep.id);
+    return { id: rep.id };
   }
 
   async update(tx: TenantTx, ctx: Ctx, id: string, input: RepInput): Promise<void> {
     const rep = await tx.distRep.findUnique({ where: { id } });
     if (!rep) throw new NotFoundException({ code: 'REP_NOT_FOUND' });
     if (input.userId && input.userId !== rep.userId) await this.expectMember(tx, input.userId);
-    if (input.name && input.name !== rep.name) {
-      if (await tx.distRep.count({ where: { name: input.name } })) {
-        throw new ConflictException({ code: 'REP_EXISTS' });
-      }
+    const renamed = input.name && input.name !== rep.name ? input.name : null;
+    if (renamed) {
+      const taken =
+        (await tx.distRep.count({ where: { name: renamed } })) +
+        (await tx.salesperson.count({ where: { name: renamed, id: { not: rep.salespersonId } } }));
+      if (taken) throw new ConflictException({ code: 'REP_EXISTS' });
+      // Sales reports and stock screens show these names.
+      await tx.salesperson.update({ where: { id: rep.salespersonId }, data: { name: renamed } });
+      await tx.warehouse.update({
+        where: { id: rep.vanWarehouseId },
+        data: { nameAr: `سيارة ${renamed}`, nameEn: `Van ${renamed}` },
+      });
     }
     try {
       await tx.distRep.update({ where: { id }, data: input });

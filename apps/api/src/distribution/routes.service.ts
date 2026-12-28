@@ -128,12 +128,23 @@ export class RoutesService {
   }
 
   async setStops(tx: TenantTx, ctx: Ctx, id: string, customerIds: string[]): Promise<void> {
+    // Two saves of one route take turns.
+    await tx.$executeRaw`SELECT 1 FROM dist_routes WHERE id = ${id}::uuid FOR UPDATE`;
     await this.route(tx, id);
     if (new Set(customerIds).size !== customerIds.length) {
       throw new BadRequestException({ code: 'CUSTOMER_REPEATED' });
     }
-    const found = await tx.customer.count({ where: { id: { in: customerIds } } });
-    if (found !== customerIds.length) throw new BadRequestException({ code: 'CUSTOMER_NOT_FOUND' });
+    const found = await tx.customer.findMany({
+      where: { id: { in: customerIds } },
+      select: { id: true, isActive: true },
+    });
+    // A stopped customer already on the route stays; a new one cannot be added.
+    const kept = new Set(
+      (await tx.distRouteStop.findMany({ where: { routeId: id } })).map((s) => s.customerId),
+    );
+    if (found.length !== customerIds.length || found.some((c) => !c.isActive && !kept.has(c.id))) {
+      throw new BadRequestException({ code: 'CUSTOMER_NOT_FOUND' });
+    }
     await tx.distRouteStop.deleteMany({ where: { routeId: id } });
     await tx.distRouteStop.createMany({
       data: customerIds.map((customerId, i) => ({

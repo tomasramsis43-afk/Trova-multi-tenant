@@ -121,4 +121,14 @@ describe('distribution: reps, routes and visits', () => {
     }).expect(404);
     expect((await get(b.s, '/v1/distribution/reps').expect(200)).body).toEqual([]);
   });
+
+  it('renames the salesperson and van with the rep, and frees the old name', async () => {
+    const { c, rep } = await setup();
+    await send(c.s, 'patch', `/v1/distribution/reps/${rep}`, { name: 'Ali' }).expect(200);
+    const reps = (await get(c.s, '/v1/distribution/reps').expect(200)).body;
+    expect(reps[0].van.nameAr).toBe('سيارة Ali');
+    await send(c.s, 'post', '/v1/distribution/reps', { name: 'Sami', branchId: c.branch }).expect(
+      201,
+    );
+  });
 });

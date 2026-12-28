@@ -25,5 +25,12 @@ SELECT m."tenant_id", m."id", k
   FROM made m JOIN preset p USING ("key") CROSS JOIN unnest(p."permissions") k
 ON CONFLICT DO NOTHING;
 
+-- The auditor role reads everything, but companies made before today stored its list without it.
+INSERT INTO "role_permissions" ("tenant_id", "role_id", "permission_key")
+SELECT r."tenant_id", r."id", 'distribution.visits.view'
+  FROM "roles" r
+ WHERE r."key" = 'auditor' AND r."is_system"
+ON CONFLICT DO NOTHING;
+
 ALTER TABLE "roles" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "role_permissions" FORCE ROW LEVEL SECURITY;

@@ -966,6 +966,13 @@ export class ImportService {
       select: { id: true, code: true },
       orderBy: { code: 'asc' },
     });
+    // A rep's van is never the warehouse a file means when it names none.
+    const vans = new Set(
+      (await tx.distRep.findMany({ select: { vanWarehouseId: true } })).map(
+        (r) => r.vanWarehouseId,
+      ),
+    );
+    const stores = warehouses.filter((w) => !vans.has(w.id));
     const opened = await tx.stockAdjustmentLine.findMany({
       where: { adjustment: { kind: 'opening', status: { not: 'rejected' } } },
       select: { itemId: true, lotCode: true, adjustment: { select: { warehouseId: true } } },
@@ -1002,8 +1009,8 @@ export class ImportService {
       const whCode = n.code(v.warehouseCode);
       const wh =
         whCode === null
-          ? warehouses.length === 1
-            ? warehouses[0]
+          ? stores.length === 1
+            ? stores[0]
             : undefined
           : warehouses.find((w) => w.code === whCode);
       if (!wh) {

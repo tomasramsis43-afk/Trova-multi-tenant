@@ -7,7 +7,6 @@ import {
   OUTCOME,
   useDistributionAccess,
   type Round,
-  type Shop,
   type Summary,
 } from '../../../components/distribution/data';
 import { Pending, StatusBadge, useLoad } from '../../../components/purchases/common';
@@ -27,7 +26,7 @@ export default function DistributionDayPage() {
   const follows = may('visits.view');
   const [date, setDate] = useState(today());
   const [repId, setRepId] = useState('');
-  const [visiting, setVisiting] = useState<Shop | null>(null);
+  const [visiting, setVisiting] = useState<Round['stops'][number] | null>(null);
   // A rep records today only; an older day is for reading.
   const manage = may('route.work') && writable && date === today() && !repId;
   const summary = useLoad(
@@ -138,11 +137,7 @@ export default function DistributionDayPage() {
                     ) : null}
                     {s.visit ? <StatusBadge status={s.visit.outcome} of={OUTCOME} /> : null}
                     {manage ? (
-                      <button
-                        type="button"
-                        className="t-btn"
-                        onClick={() => setVisiting(s.customer)}
-                      >
+                      <button type="button" className="t-btn" onClick={() => setVisiting(s)}>
                         {s.visit ? tr('عدّل') : tr('سجّل الزيارة')}
                       </button>
                     ) : null}
@@ -159,7 +154,8 @@ export default function DistributionDayPage() {
       ) : null}
       {visiting ? (
         <VisitDialog
-          shop={visiting}
+          shop={visiting.customer}
+          visit={visiting.visit}
           onClose={() => setVisiting(null)}
           onSaved={() => {
             setVisiting(null);

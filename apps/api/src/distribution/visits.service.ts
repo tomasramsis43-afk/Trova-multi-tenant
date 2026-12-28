@@ -22,7 +22,8 @@ export class VisitsService {
   /** How far each active rep has got on a day. */
   async summary(tx: TenantTx, date: string) {
     const reps = await tx.distRep.findMany({
-      where: { isActive: true },
+      // A rep stopped since then keeps the days they worked.
+      where: { OR: [{ isActive: true }, { visits: { some: { date: new Date(date) } } }] },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
       select: { id: true, name: true },
     });
@@ -38,7 +39,8 @@ export class VisitsService {
     return reps.map((r) => {
       const mine = stops.filter((s) => s.repId === r.id);
       const planned = new Set(mine.map((s) => s.customerId));
-      const done = visits.filter((v) => v.repId === r.id && planned.has(v.customerId));
+      // Every visit counts, also to a customer taken off the route since.
+      const done = visits.filter((v) => v.repId === r.id);
       return {
         id: r.id,
         name: r.name,
@@ -55,8 +57,19 @@ export class VisitsService {
       include: { stops: { orderBy: { seq: 'asc' } } },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
+    const ids = routes.flatMap((r) => r.stops.map((s) => s.customerId));
+    const active = new Set(
+      (
+        await tx.customer.findMany({
+          where: { id: { in: ids }, isActive: true },
+          select: { id: true },
+        })
+      ).map((c) => c.id),
+    );
     return routes.flatMap((r) =>
-      r.stops.map((s) => ({ repId: r.repId, route: r.name, customerId: s.customerId })),
+      r.stops
+        .filter((s) => active.has(s.customerId))
+        .map((s) => ({ repId: r.repId, route: r.name, customerId: s.customerId })),
     );
   }
 
@@ -111,7 +124,7 @@ export class VisitsService {
       where: { customerId: input.customerId, route: { repId, isActive: true } },
     });
     if (!onRoute) throw new ForbiddenException({ code: 'CUSTOMER_NOT_ON_ROUTE' });
-    if (!(await tx.customer.count({ where: { id: input.customerId } }))) {
+    if (!(await tx.customer.count({ where: { id: input.customerId, isActive: true } }))) {
       throw new NotFoundException({ code: 'CUSTOMER_NOT_FOUND' });
     }
     const date = new Date(await companyDay(tx, ctx.tenantId));
@@ -127,8 +140,9 @@ export class VisitsService {
     const data = {
       outcome: found?.outcome === 'sold' ? 'sold' : input.outcome,
       note: input.note ?? null,
-      latitude: input.latitude ?? null,
-      longitude: input.longitude ?? null,
+      // A correction sent without a location keeps the one already taken.
+      latitude: input.latitude ?? found?.latitude ?? null,
+      longitude: input.longitude ?? found?.longitude ?? null,
       visitedAt: new Date(),
       createdBy: ctx.userId,
     };

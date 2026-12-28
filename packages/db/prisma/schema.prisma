@@ -111,6 +111,7 @@ model Branch {
   clinicBeds       ClinicBed[]
   clinicAdmissions ClinicAdmission[]
 
+  distReps DistRep[]
   @@unique([tenantId, id])
   @@unique([tenantId, code])
   @@map("branches")
@@ -1064,6 +1065,7 @@ model Warehouse {
   mfgOutputOrders MfgOrder[]        @relation("mfgOutput")
   maintPartIssues MaintPartIssue[]
 
+  distReps DistRep[]
   @@unique([tenantId, id])
   @@unique([tenantId, code])
   @@map("warehouses")
@@ -1355,6 +1357,8 @@ model Customer {
   createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  distStops DistRouteStop[]
+  distVisits DistVisit[]
   @@unique([tenantId, id])
   @@unique([tenantId, code])
   @@map("customers")
@@ -4095,6 +4099,7 @@ model Salesperson {
   name     String
   isActive Boolean @default(true) @map("is_active")
 
+  distReps DistRep[]
   @@unique([tenantId, id])
   @@unique([tenantId, name])
   @@map("salespeople")
@@ -4821,6 +4826,9 @@ model DistRep {
   updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
   routes         DistRoute[]
   visits         DistVisit[]
+  salesperson    Salesperson @relation(fields: [tenantId, salespersonId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_reps_salesperson_fkey")
+  branch         Branch      @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_reps_branch_fkey")
+  van            Warehouse   @relation(fields: [tenantId, vanWarehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_reps_van_fkey")
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
@@ -4855,6 +4863,7 @@ model DistRouteStop {
   customerId String    @map("customer_id") @db.Uuid
   seq        Int
   route      DistRoute @relation(fields: [tenantId, routeId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "dist_route_stops_route_fkey")
+  customer   Customer  @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_route_stops_customer_fkey")
 
   @@id([tenantId, routeId, customerId])
   @@index([tenantId, customerId])
@@ -4875,6 +4884,7 @@ model DistVisit {
   visitedAt  DateTime @default(now()) @map("visited_at") @db.Timestamptz(6)
   createdBy  String   @map("created_by") @db.Uuid
   rep        DistRep  @relation(fields: [tenantId, repId], references: [tenantId, id], onUpdate: NoAction, map: "dist_visits_rep_fkey")
+  customer   Customer @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_visits_customer_fkey")
 
   @@unique([tenantId, id])
   @@unique([tenantId, repId, customerId, date])

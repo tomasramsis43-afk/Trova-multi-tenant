@@ -22,15 +22,20 @@ function position(): Promise<{ latitude: number; longitude: number } | object> {
 
 export function VisitDialog({
   shop,
+  visit,
   onClose,
   onSaved,
 }: {
   shop: Shop;
+  /** What is already recorded today, to correct it. */
+  visit?: { outcome: Outcome; note: string | null } | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [outcome, setOutcome] = useState<Exclude<Outcome, 'sold'>>('visited');
-  const [note, setNote] = useState('');
+  const [outcome, setOutcome] = useState<Exclude<Outcome, 'sold'>>(
+    visit && visit.outcome !== 'sold' ? visit.outcome : 'visited',
+  );
+  const [note, setNote] = useState(visit?.note ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
