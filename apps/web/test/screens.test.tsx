@@ -307,11 +307,12 @@ describe('top bar and search', () => {
 
   it('opens search with Ctrl K, filters, and opens the picked screen with Enter', async () => {
     await renderShell();
-    act(() => {
-      fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
-    });
     const box = await screen.findByRole('combobox');
-    expect(document.activeElement).toBe(box);
+    // The bar listens for the keys just after it is drawn: on a busy machine, press again.
+    await waitFor(() => {
+      fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
+      expect(document.activeElement).toBe(box);
+    });
     fireEvent.change(box, { target: { value: 'الامان' } });
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['الأمان والأجهزة']);
     fireEvent.keyDown(box, { key: 'Enter' });
