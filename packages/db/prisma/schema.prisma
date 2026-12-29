@@ -1259,12 +1259,29 @@ model StockAdjustment {
   offsetAccount Account               @relation(fields: [tenantId, offsetAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_adjustments_offset_account_fkey")
   journalEntry  JournalEntry?         @relation(fields: [tenantId, journalEntryId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_adjustments_journal_fkey")
   counts        StockCount[]
+  reversal      StockAdjustmentReversal?
 
   @@unique([tenantId, id])
   @@unique([tenantId, number])
   @@index([tenantId, date])
   @@index([tenantId, projectId])
   @@map("stock_adjustments")
+}
+
+/// Undoes a posted adjustment: its own stock moves and journal entry. Never changes.
+model StockAdjustmentReversal {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  tenantId       String          @map("tenant_id") @db.Uuid
+  adjustmentId   String          @map("adjustment_id") @db.Uuid
+  date           DateTime        @db.Date
+  reason         String
+  journalEntryId String          @map("journal_entry_id") @db.Uuid
+  createdBy      String          @map("created_by") @db.Uuid
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  adjustment     StockAdjustment @relation(fields: [tenantId, adjustmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_adjustment_reversals_adjustment_fkey")
+
+  @@unique([tenantId, adjustmentId])
+  @@map("stock_adjustment_reversals")
 }
 
 model StockAdjustmentLine {

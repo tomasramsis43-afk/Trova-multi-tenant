@@ -71,9 +71,16 @@ export async function projectDocuments(tx: TenantTx, projectId: string, may: Doc
     ]);
   }
   const stock = may.stock
-    ? (await tx.stockAdjustment.findMany({ ...own, select: SELECT })).map(
-        ({ createdAt: _at, date, ...r }) => ({ ...r, date: fmt(date) }),
-      )
+    ? (
+        await tx.stockAdjustment.findMany({
+          ...own,
+          select: { ...SELECT, reversal: { select: { id: true } } },
+        })
+      ).map(({ createdAt: _at, date, reversal, ...r }) => ({
+        ...r,
+        date: fmt(date),
+        reversed: reversal !== null,
+      }))
     : null;
   return { sales, purchases, stock };
 }

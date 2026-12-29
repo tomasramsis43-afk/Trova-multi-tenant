@@ -531,6 +531,9 @@ export const messages: Dictionary = {
     'The item has stock. Bring the balance to zero before deactivating.',
   'وحدة مكررة، أو تطابق وحدة الأساس.': 'Duplicate unit, or the same as the base unit.',
   'التسوية غير موجودة.': 'The adjustment does not exist.',
+  'لا تُعكس إلا تسوية مرحَّلة.': 'Only a posted adjustment can be reversed.',
+  'عُكست هذه التسوية من قبل.': 'This adjustment has already been reversed.',
+  'تاريخ العكس قبل تاريخ التسوية.': 'The reversal date is before the adjustment date.',
   'هذه التسوية ناتجة عن جرد، ولا تُعدّل. احذفها أو رحّلها كما هي.':
     'This adjustment comes from a stock count and cannot be edited. Delete or post it as it is.',
   'التسوية ليست مسودة، ولا يمكن تعديلها.': 'The adjustment is not a draft and cannot be edited.',

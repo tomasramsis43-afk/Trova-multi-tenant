@@ -1997,6 +1997,7 @@ describe('everything that did not opt in', () => {
         'scoped StockAdjustmentsController.post',
         'scoped StockAdjustmentsController.remove',
         'scoped StockAdjustmentsController.replace',
+        'scoped StockAdjustmentsController.reverse',
         'scoped StockCountsController.cancel',
         'scoped StockCountsController.complete',
         'scoped StockCountsController.list',

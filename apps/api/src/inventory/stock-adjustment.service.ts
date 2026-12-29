@@ -6,8 +6,9 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
-import { add, compare, div, isZero, mul, round, roundToCurrency } from '@trova/money';
+import { add, compare, div, isZero, mul, round, roundToCurrency, sub } from '@trova/money';
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
+import { templateAccount } from '../accounting/template-accounts.js';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { writeAudit } from '../common/audit.js';
 import { checkProject, tagProject } from '../projects/project-link.js';
@@ -15,6 +16,7 @@ import { costAdjustmentLines } from '../sales/posting.js';
 import { StockService, type StockCtx } from './stock.service.js';
 
 export const ADJUSTMENT_DOC = 'inventory.adjustment';
+const REVERSAL_DOC = 'inventory.adjustment_reversal';
 
 export interface AdjustmentLineInput {
   itemId: string;
@@ -193,12 +195,7 @@ export class StockAdjustmentService implements OnModuleInit {
       throw new ConflictException({ code: 'ADJUSTMENT_NOT_OPEN' });
     }
     if (doc.lines.length === 0) throw new BadRequestException({ code: 'ADJUSTMENT_NEEDS_LINES' });
-    const inventory = await tx.account.findFirst({
-      where: { controlKind: 'inventory', isPostable: true, isActive: true },
-      select: { id: true },
-      orderBy: { code: 'asc' },
-    });
-    if (!inventory) throw new ConflictException({ code: 'NO_INVENTORY_ACCOUNT' });
+    const inventory = await this.inventoryAccount(tx);
     const tenant = await tx.tenant.findUniqueOrThrow({
       where: { id: ctx.tenantId },
       select: { baseCurrency: true },
@@ -292,7 +289,170 @@ export class StockAdjustmentService implements OnModuleInit {
     return number;
   }
 
+  /**
+   * Undo a posted adjustment with new moves and a new journal entry; the document stays as it was.
+   * Stock that was added leaves at today's cost; stock that was removed comes back at exactly the
+   * cost it left with. The offset account gets back what it was given, and any difference between
+   * that and what the stock is worth now goes to the cost of sales account.
+   */
+  async reverse(
+    tx: TenantTx,
+    ctx: StockCtx,
+    id: string,
+    input: { date: Date; reason: string },
+  ): Promise<void> {
+    await tx.$executeRaw`SELECT 1 FROM stock_adjustments WHERE id = ${id}::uuid FOR UPDATE`;
+    const doc = await tx.stockAdjustment.findUnique({
+      where: { id },
+      select: {
+        status: true,
+        date: true,
+        branchId: true,
+        warehouseId: true,
+        offsetAccountId: true,
+        projectId: true,
+        reversal: { select: { id: true } },
+        // Last line first: what was done last is undone first.
+        lines: { orderBy: { lineNo: 'desc' } },
+      },
+    });
+    if (!doc) throw new NotFoundException({ code: 'ADJUSTMENT_NOT_FOUND' });
+    if (doc.status !== 'posted') throw new ConflictException({ code: 'ADJUSTMENT_NOT_POSTED' });
+    if (doc.reversal) throw new ConflictException({ code: 'ADJUSTMENT_ALREADY_REVERSED' });
+    if (input.date < doc.date) {
+      throw new BadRequestException({ code: 'REVERSAL_BEFORE_ADJUSTMENT' });
+    }
+    const inventory = await this.inventoryAccount(tx);
+    const { baseCurrency: currency } = await tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+      select: { baseCurrency: true },
+    });
+    const originals = new Map(
+      (
+        await tx.stockMove.findMany({
+          where: { idempotencyKey: { in: doc.lines.map((l) => `adj:${id}:${l.lineNo}`) } },
+          select: { idempotencyKey: true, totalCost: true },
+        })
+      ).map((m) => [m.idempotencyKey, m.totalCost.abs().toFixed()]),
+    );
+
+    let givenIn = '0';
+    let givenOut = '0';
+    let takenBack = '0';
+    let adjustment = '0';
+    for (const l of doc.lines) {
+      const qty = l.qty.toFixed();
+      const cost = originals.get(`adj:${id}:${l.lineNo}`)!;
+      const common = {
+        itemId: l.itemId,
+        warehouseId: doc.warehouseId,
+        date: input.date,
+        sourceType: 'stock_adjustment_reversal',
+        sourceId: id,
+        lotCode: l.lotCode ?? undefined,
+        idempotencyKey: `adjrev:${id}:${l.lineNo}`,
+      };
+      if (compare(qty, '0') > 0) {
+        givenIn = add(givenIn, cost);
+        const r = await this.stock.issue(tx, ctx, { ...common, kind: 'adjustment_out', qty });
+        takenBack = add(takenBack, r.totalCost);
+      } else {
+        givenOut = add(givenOut, cost);
+        const r = await this.stock.receive(tx, ctx, {
+          ...common,
+          kind: 'adjustment_in',
+          qty: qty.replace(/^-/, ''),
+          totalCost: cost,
+          expiryDate: l.expiryDate ?? undefined,
+        });
+        adjustment = add(adjustment, r.costAdjustment);
+      }
+    }
+
+    // The same rounded amounts as the original entry, the other way round.
+    const inAmt = roundToCurrency(givenIn, currency);
+    const outAmt = roundToCurrency(givenOut, currency);
+    const description = 'Adjustment reversal';
+    const lines: LineInput[] = [];
+    if (!isZero(inAmt)) {
+      lines.push({ accountId: doc.offsetAccountId, debit: inAmt, description });
+      lines.push({ accountId: inventory.id, credit: inAmt, description });
+    }
+    if (!isZero(outAmt)) {
+      lines.push({ accountId: inventory.id, debit: outAmt, description });
+      lines.push({ accountId: doc.offsetAccountId, credit: outAmt, description });
+    }
+    await tagProject(tx, lines, doc.projectId);
+    // Added stock may leave at another cost than it came in with.
+    const difference = add(sub(roundToCurrency(takenBack, currency), inAmt), adjustment);
+    lines.push(...(await this.differenceLines(tx, ctx.tenantId, difference, currency)));
+    const entry = await this.journal.postSystemEntry(tx, ctx, {
+      date: input.date,
+      branchId: doc.branchId,
+      sourceType: REVERSAL_DOC,
+      sourceId: id,
+      memo: input.reason,
+      lines,
+    });
+    await tx.stockAdjustmentReversal.create({
+      data: {
+        ...input,
+        tenantId: ctx.tenantId,
+        adjustmentId: id,
+        journalEntryId: entry.id,
+        createdBy: ctx.userId,
+      },
+      select: { id: true },
+    });
+    await writeAudit(tx, {
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'inventory.adjustment.reverse',
+      entity: 'stock_adjustment',
+      entityId: id,
+      after: { reason: input.reason, journalNumber: entry.number },
+    });
+  }
+
   // ---------- internals ----------
+
+  private async inventoryAccount(tx: TenantTx): Promise<{ id: string }> {
+    const inventory = await tx.account.findFirst({
+      where: { controlKind: 'inventory', isPostable: true, isActive: true },
+      select: { id: true },
+      orderBy: { code: 'asc' },
+    });
+    if (!inventory) throw new ConflictException({ code: 'NO_INVENTORY_ACCOUNT' });
+    return inventory;
+  }
+
+  /**
+   * costAdjustmentLines, also for a company without the sales app, which has no sales settings
+   * to name the cost account: the chart's own cost of sales account then takes it.
+   */
+  private async differenceLines(
+    tx: TenantTx,
+    tenantId: string,
+    amount: string,
+    currency: string,
+  ): Promise<LineInput[]> {
+    const value = roundToCurrency(amount, currency);
+    if (isZero(value)) return [];
+    const description = 'Cost difference on reversal';
+    if (await tx.salesSettings.count({ where: { tenantId } })) {
+      const lines = await costAdjustmentLines(tx, tenantId, value, currency);
+      return lines.map((l) => ({ ...l, description }));
+    }
+    const { id: cost } = await templateAccount(tx, '5101', 'expense');
+    if (!cost) throw new ConflictException({ code: 'SALES_SETTINGS_MISSING' });
+    const { id: inventory } = await this.inventoryAccount(tx);
+    const more = compare(value, '0') > 0;
+    const abs = value.replace(/^-/, '');
+    return [
+      { accountId: more ? cost : inventory, debit: abs, description },
+      { accountId: more ? inventory : cost, credit: abs, description },
+    ];
+  }
 
   /** Only a draft that is not waiting for a decision can change. */
   private async editable(tx: TenantTx, id: string) {

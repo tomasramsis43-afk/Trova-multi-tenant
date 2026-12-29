@@ -44,6 +44,7 @@ export const SOURCE_TYPE: Record<string, string> = {
   'accounting.fx_revaluation_reversal': 'عكس إعادة تقييم العملات',
   'accounting.fx_clearing': 'تصفية فرق عملة',
   'inventory.adjustment': 'تسوية مخزون',
+  'inventory.adjustment_reversal': 'عكس تسوية مخزون',
   'fixed_assets.acquisition': 'شراء أصل',
   'fixed_assets.acquisition_reversal': 'عكس شراء أصل',
   'fixed_assets.depreciation': 'إهلاك',

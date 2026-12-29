@@ -18,7 +18,13 @@ import type { TenantTx } from '@trova/db';
 import { DateOnly, fmt, toDate } from '../accounting/dates.js';
 import { SessionGuard } from '../auth/session.guard.js';
 import { requireOwn, requireWarehouse } from '../authz/branch-docs.js';
-import { BranchScoped, branchScope, branchWhere } from '../authz/branch-scope.js';
+import {
+  BranchScoped,
+  branchScope,
+  branchWhere,
+  inBranchScope,
+  scopeFor,
+} from '../authz/branch-scope.js';
 import {
   PermissionGuard,
   RequireAnyPermission,
@@ -59,6 +65,11 @@ const AdjustmentBody = z.strictObject({
     )
     .min(1)
     .max(500),
+});
+
+const ReverseBody = z.strictObject({
+  date: DateOnly,
+  reason: z.string().trim().min(1).max(500),
 });
 
 const ListQuery = z.strictObject({
@@ -128,13 +139,19 @@ export class StockAdjustmentsController {
           memo: true,
           createdAt: true,
           _count: { select: { lines: true } },
+          reversal: { select: { id: true } },
         },
         orderBy: [{ date: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
         take: q.limit,
         skip: q.offset,
       }),
     );
-    return rows.map(({ _count, ...r }) => ({ ...r, date: fmt(r.date), lineCount: _count.lines }));
+    return rows.map(({ _count, reversal, ...r }) => ({
+      ...r,
+      date: fmt(r.date),
+      lineCount: _count.lines,
+      reversed: reversal !== null,
+    }));
   }
 
   /**
@@ -170,6 +187,7 @@ export class StockAdjustmentsController {
           journalEntryId: true,
           postedAt: true,
           projectId: true,
+          reversal: { select: { date: true, reason: true } },
           lines: {
             select: {
               lineNo: true,
@@ -187,6 +205,12 @@ export class StockAdjustmentsController {
       const projectId = await shownProject(tx, req, found.projectId);
       return {
         ...found,
+        // Whether «عكس التسوية» is offered to this caller.
+        reversible:
+          (req.access?.writable ?? false) &&
+          found.status === 'posted' &&
+          !found.reversal &&
+          inBranchScope(scopeFor(req.grants!, 'inventory.adjustments.post'), found.branchId),
         // Named here, so that the page needs nothing of the accounts themselves.
         offsetAccount: await tx.account.findUnique({
           where: { id: found.offsetAccountId },
@@ -200,6 +224,7 @@ export class StockAdjustmentsController {
     return {
       ...d,
       date: fmt(d.date),
+      reversal: d.reversal && { date: fmt(d.reversal.date), reason: d.reversal.reason },
       lines: d.lines.map((l) => ({
         ...l,
         qty: l.qty.toFixed(),
@@ -287,5 +312,28 @@ export class StockAdjustmentsController {
       },
       { timeout: 60_000 },
     );
+  }
+
+  @Post(':id/reverse')
+  @HttpCode(200)
+  @RequirePermission('inventory.adjustments.post')
+  @BranchScoped()
+  async reverse(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(ReverseBody)) body: z.infer<typeof ReverseBody>,
+  ): Promise<{ id: string }> {
+    await this.prisma.forContext(
+      this.ctx(req),
+      async (tx) => {
+        await requireOwn(tx, branchScope(req), 'stock_adjustments', id, 'ADJUSTMENT_NOT_FOUND');
+        await this.adjustments.reverse(tx, this.ctx(req), id, {
+          date: toDate(body.date),
+          reason: body.reason,
+        });
+      },
+      { timeout: 60_000 },
+    );
+    return { id };
   }
 }

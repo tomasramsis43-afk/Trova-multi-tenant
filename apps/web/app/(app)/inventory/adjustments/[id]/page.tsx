@@ -17,9 +17,10 @@ import {
   inventoryMessage,
 } from '../../../../../components/inventory/common';
 import { ProjectLink } from '../../../../../components/projects/project-select';
-import { Alert, Loading } from '../../../../../components/ui';
+import { Alert, Dialog, Field, Loading } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
 import { formatAmount, formatDate, formatDateTime } from '../../../../../lib/format';
+import { today } from '../../../../../lib/ledger';
 import { can } from '../../../../../lib/nav';
 import { useSession } from '../../../../../lib/session';
 import { tr } from '../../../../../lib/i18n';
@@ -39,6 +40,10 @@ export default function AdjustmentPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState<'post' | 'delete' | null>(null);
+  const [reversing, setReversing] = useState(false);
+  const [revDate, setRevDate] = useState<string | null>(null);
+  const [reason, setReason] = useState('');
+  const [revError, setRevError] = useState<string | null>(null);
 
   async function post() {
     setBusy(true);
@@ -75,6 +80,26 @@ export default function AdjustmentPage() {
     }
   }
 
+  async function reverse(date: string) {
+    setBusy(true);
+    setRevError(null);
+    setError(null);
+    try {
+      await api(`/v1/inventory/adjustments/${id}/reverse`, {
+        method: 'POST',
+        body: { date, reason: reason.trim() },
+      });
+      setReversing(false);
+      setNotice(tr('عُكست التسوية: أُعيدت الأرصدة وسُجّل قيد عكسي.'));
+      await doc.reload();
+    } catch (err) {
+      // Shown inside the dialog, which covers the page.
+      setRevError(inventoryMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const d = doc.data;
   if (!d) return doc.error ? <Alert tone="bad" title={doc.error} /> : <Loading />;
 
@@ -82,6 +107,8 @@ export default function AdjustmentPage() {
   const wh = warehouses.data?.find((w) => w.id === d.warehouseId);
   const account = d.offsetAccount ?? accounts.data?.find((a) => a.id === d.offsetAccountId);
   const draft = d.status === 'draft';
+  // Today, unless the adjustment is dated later than that.
+  const reversalDate = revDate ?? (today() > d.date ? today() : d.date);
 
   return (
     <>
@@ -99,7 +126,9 @@ export default function AdjustmentPage() {
           </p>
         </div>
         <div className="t-row t-push">
-          <span className={`t-badge ${st.tone}`}>{tr(st.text)}</span>
+          <span className={`t-badge ${d.reversal ? 'is-bad' : st.tone}`}>
+            {d.reversal ? tr('معكوسة') : tr(st.text)}
+          </span>
           {draft && can(access, 'inventory.adjustments.create') ? (
             <>
               <Link
@@ -128,10 +157,28 @@ export default function AdjustmentPage() {
               {tr('ترحيل', undefined, 'post')}
             </button>
           ) : null}
+          {d.reversible ? (
+            <button
+              type="button"
+              className="t-btn t-btn-danger-quiet"
+              disabled={busy}
+              onClick={() => {
+                setRevError(null);
+                setReversing(true);
+              }}
+            >
+              {tr('عكس التسوية')}
+            </button>
+          ) : null}
         </div>
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
       {notice ? <Alert tone="info" title={notice} /> : null}
+      {d.reversal ? (
+        <Alert tone="bad" title={tr('عُكست بتاريخ {date}', { date: formatDate(d.reversal.date) })}>
+          {d.reversal.reason}
+        </Alert>
+      ) : null}
       <ProjectLink project={d.project} />
       {d.status === 'pending_approval' ? (
         <Alert tone="info" title={tr('بانتظار الموافقة قبل الترحيل.')} />
@@ -188,8 +235,53 @@ export default function AdjustmentPage() {
           onClose={() => setAsking(null)}
           onConfirm={() => void post()}
         >
-          {tr('ستتحرك الأرصدة ويُكتب قيد محاسبي. لا يمكن التراجع بعد الترحيل.')}
+          {tr('ستتحرك الأرصدة ويُكتب قيد محاسبي. لا تُعدَّل التسوية بعد ترحيلها، ويُصحَّح الخطأ بعكسها.')}
         </Confirm>
+      ) : null}
+      {reversing ? (
+        <Dialog
+          title={tr('عكس التسوية')}
+          onClose={() => setReversing(false)}
+          footer={
+            <>
+              <button
+                type="button"
+                className="t-btn t-btn-ghost"
+                onClick={() => setReversing(false)}
+              >
+                {tr('تراجع')}
+              </button>
+              <button
+                type="button"
+                className="t-btn t-btn-danger"
+                disabled={busy || !reason.trim() || !reversalDate || reversalDate < d.date}
+                onClick={() => void reverse(reversalDate)}
+              >
+                {tr('تأكيد العكس')}
+              </button>
+            </>
+          }
+        >
+          {revError ? <Alert tone="bad" title={revError} /> : null}
+          <p style={{ margin: 0 }}>
+            {tr(
+              'تُعكس حركات المخزون وقيد اليومية بحركات وقيد جديدين، وتبقى التسوية كما هي في السجل.',
+            )}
+          </p>
+          <Field
+            label={tr('تاريخ العكس')}
+            type="date"
+            min={d.date}
+            value={reversalDate}
+            onChange={(e) => setRevDate(e.target.value)}
+          />
+          <Field
+            label={tr('سبب العكس')}
+            maxLength={500}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+        </Dialog>
       ) : null}
       {asking === 'delete' ? (
         <Confirm
