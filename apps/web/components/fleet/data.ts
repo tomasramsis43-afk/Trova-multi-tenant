@@ -3,7 +3,12 @@ export const FLEET = '/v1/fleet';
 export interface Options {
   currency: string;
   saleTaxId?: string | null;
-  branches: { id: string; nameAr: string }[];
+  branches: {
+    id: string;
+    nameAr: string;
+    /** Cash and bank accounts this branch's desk may receive into. */
+    accounts: { id: string; code: string; nameAr: string }[];
+  }[];
   taxCodes: { id: string; nameAr: string; rate: string }[];
   accounts: { id: string; code: string; nameAr: string; type: 'asset' | 'expense' }[];
 }

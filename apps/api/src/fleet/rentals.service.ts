@@ -19,19 +19,13 @@ import { isDuplicate, type Ctx } from '../restaurant/common.js';
 import { nextSalesNumber } from '../sales/posting.js';
 import { ReceiptService, receivingAccounts } from '../sales/receipt.service.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
-import { audit, findVehicle, iso, isoOrNull, requireBranch } from './common.js';
+import { audit, deskScope, findVehicle, iso, isoOrNull, requireBranch } from './common.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const plusDays = (d: Date, n: number): Date => new Date(d.getTime() + n * DAY);
 const daysBetween = (from: Date, to: Date): number =>
   Math.round((to.getTime() - from.getTime()) / DAY);
 const MAX_DAYS = 365;
-
-/** The desk works inside the rental's branch: its warehouse and its cash accounts. */
-const deskScope = (branchId: string): BranchScope => ({
-  kind: 'branches',
-  ids: new Set([branchId]),
-});
 
 export interface RentalInput {
   vehicleId: string;
@@ -195,6 +189,9 @@ export class RentalsService {
       throw new ConflictException({ code: 'VEHICLE_TAKEN' });
     }
     // Found out now rather than at return, when the desk cannot fix it.
+    if (!(await tx.salesSettings.count())) {
+      throw new ConflictException({ code: 'SALES_SETTINGS_MISSING' });
+    }
     if (!(await tx.warehouse.count({ where: { branchId: vehicle.branchId, isActive: true } }))) {
       throw new ConflictException({ code: 'BRANCH_HAS_NO_WAREHOUSE' });
     }
@@ -238,7 +235,13 @@ export class RentalsService {
     ctx: Ctx,
     scope: BranchScope,
     id: string,
-    patch: { startDate?: string; endDate?: string; dailyRate?: string; notes?: string | null },
+    patch: {
+      startDate?: string;
+      endDate?: string;
+      dailyRate?: string;
+      kmOut?: number;
+      notes?: string | null;
+    },
   ): Promise<void> {
     const r = await this.lock(tx, scope, id);
     if (r.status !== 'booked' && r.status !== 'active') {
@@ -247,7 +250,18 @@ export class RentalsService {
     if (r.status === 'active' && (patch.startDate || patch.dailyRate)) {
       throw new ConflictException({ code: 'ALREADY_OUT' });
     }
-    await this.lockVehicle(tx, scope, r.vehicleId);
+    const vehicle = await this.lockVehicle(tx, scope, r.vehicleId);
+    // A hand-over reading typed wrong is put right while the car is out.
+    if (patch.kmOut !== undefined && r.status !== 'active') {
+      throw new ConflictException({ code: 'NOT_OUT' });
+    }
+    if (patch.kmOut !== undefined && vehicle.odometer === r.kmOut) {
+      await tx.flVehicle.update({
+        where: { id: vehicle.id },
+        data: { odometer: patch.kmOut },
+        select: { id: true },
+      });
+    }
     const start = patch.startDate ? toDate(patch.startDate) : r.startDate;
     const end = patch.endDate ? toDate(patch.endDate) : r.endDate;
     this.period(start, end);
@@ -265,11 +279,15 @@ export class RentalsService {
         startDate: start,
         endDate: end,
         dailyRate: patch.dailyRate,
+        kmOut: patch.kmOut,
         notes: patch.notes,
       },
       select: { id: true },
     });
-    await audit(tx, ctx, 'rental.update', 'fl_rental', id, { endDate: iso(end) });
+    await audit(tx, ctx, 'rental.update', 'fl_rental', id, {
+      endDate: iso(end),
+      ...(patch.kmOut !== undefined ? { kmOut: { from: r.kmOut, to: patch.kmOut } } : {}),
+    });
   }
 
   async handOver(
@@ -289,6 +307,12 @@ export class RentalsService {
     }
     const vehicle = await this.lockVehicle(tx, scope, r.vehicleId);
     if (vehicle.status !== 'active') throw new ConflictException({ code: 'VEHICLE_OUT' });
+    if (await tx.flTrip.count({ where: { vehicleId: vehicle.id, status: 'started' } })) {
+      throw new ConflictException({ code: 'VEHICLE_ON_ROAD' });
+    }
+    if (input.kmOut < vehicle.odometer) {
+      throw new BadRequestException({ code: 'ODOMETER_BACKWARDS' });
+    }
     try {
       await tx.flRental.update({
         where: { id },
@@ -502,7 +526,7 @@ export class RentalsService {
   /**
    * The car is back: one invoice for the days, extra kilometres and charges, the money held set
    * against it, the rest taken now or left on account. Money held above the bill stays held until
-   * it is given back (fines may still arrive).
+   * it is given back. A fine that arrives later is billed outside the rental.
    */
   async returnCar(tx: TenantTx, ctx: Ctx, scope: BranchScope, id: string, input: ReturnInput) {
     const r = await this.lock(tx, scope, id);
@@ -694,10 +718,15 @@ export class RentalsService {
     if (r.status !== 'returned' || !r.invoiceId) throw new ConflictException({ code: 'NOT_BACK' });
     const sent = await tx.salesReceipt.findFirst({
       where: { requestId: input.requestId },
-      select: { id: true, number: true, allocations: { select: { invoiceId: true } } },
+      select: {
+        id: true,
+        number: true,
+        allocations: { select: { invoiceId: true, amount: true } },
+      },
     });
     if (sent) {
-      if (!sent.allocations.some((a) => a.invoiceId === r.invoiceId)) {
+      const part = sent.allocations.find((a) => a.invoiceId === r.invoiceId);
+      if (!part || compare(part.amount.toFixed(), input.amount) !== 0) {
         throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
       }
       return { receiptId: sent.id, number: sent.number };

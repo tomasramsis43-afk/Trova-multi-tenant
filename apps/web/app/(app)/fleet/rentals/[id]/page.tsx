@@ -272,6 +272,7 @@ export default function RentalPage() {
         <MoneyDialog
           title={tr('خذ تأمين أو دفعة')}
           options={data.data.options}
+          branchId={r.branchId}
           initial=""
           path={`rentals/${r.id}/payments`}
           onClose={() => setOpen(null)}
@@ -282,6 +283,7 @@ export default function RentalPage() {
         <MoneyDialog
           title={tr('رد للعميل')}
           options={data.data.options}
+          branchId={r.branchId}
           initial={open.left}
           path={`rentals/${r.id}/payments/${open.receiptId}/refund`}
           onClose={() => setOpen(null)}
@@ -292,6 +294,7 @@ export default function RentalPage() {
         <MoneyDialog
           title={tr('حصّل')}
           options={data.data.options}
+          branchId={r.branchId}
           initial={r.owed}
           path={`rentals/${r.id}/collect`}
           onClose={() => setOpen(null)}

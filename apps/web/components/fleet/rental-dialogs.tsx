@@ -317,6 +317,9 @@ export function ExtendDialog({
   onSaved: () => void;
 }) {
   const [endDate, setEnd] = useState(rental.endDate);
+  const out = rental.status === 'active';
+  const [kmOut, setKmOut] = useState(String(rental.kmOut ?? ''));
+  const reading = latin(kmOut);
   const { busy, error, save } = useSave(onSaved);
   return (
     <Dialog
@@ -327,10 +330,16 @@ export function ExtendDialog({
           onClose={onClose}
           onSave={() =>
             void save(() =>
-              api(`${FLEET}/rentals/${rental.id}`, { method: 'PATCH', body: { endDate } }),
+              api(`${FLEET}/rentals/${rental.id}`, {
+                method: 'PATCH',
+                body: {
+                  endDate,
+                  ...(out && Number(reading) !== rental.kmOut ? { kmOut: Number(reading) } : {}),
+                },
+              }),
             )
           }
-          disabled={busy || endDate <= rental.startDate}
+          disabled={busy || endDate <= rental.startDate || (out && !isKm(reading))}
         />
       }
     >
@@ -341,6 +350,14 @@ export function ExtendDialog({
         value={endDate}
         onChange={(e) => setEnd(e.target.value)}
       />
+      {out ? (
+        <Field
+          label={tr('العداد عند التسليم')}
+          inputMode="numeric"
+          value={kmOut}
+          onChange={(e) => setKmOut(e.target.value)}
+        />
+      ) : null}
     </Dialog>
   );
 }
@@ -349,6 +366,7 @@ export function ExtendDialog({
 export function MoneyDialog({
   title,
   options,
+  branchId,
   initial,
   path,
   onClose,
@@ -356,12 +374,13 @@ export function MoneyDialog({
 }: {
   title: string;
   options: Options;
+  branchId: string;
   initial: string;
   path: string;
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const cash = options.accounts.filter((a) => a.type === 'asset');
+  const cash = options.branches.find((b) => b.id === branchId)?.accounts ?? [];
   const [accountId, setAccount] = useState(cash[0]?.id ?? '');
   const [amount, setAmount] = useState(initial);
   // The same key on a retry, so a lost answer never takes the money twice.
@@ -420,7 +439,7 @@ export function ReturnDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const cash = options.accounts.filter((a) => a.type === 'asset');
+  const cash = options.branches.find((b) => b.id === rental.branchId)?.accounts ?? [];
   const [returnDate, setDate] = useState(rental.today);
   const [km, setKm] = useState('');
   const [accountId, setAccount] = useState(cash[0]?.id ?? '');

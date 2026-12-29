@@ -27,7 +27,9 @@ import {
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { receivingAccounts } from '../sales/receipt.service.js';
 import { ctxOf, inTenant, text, uuid } from '../restaurant/common.js';
+import { deskScope } from './common.js';
 import { EXPENSE_KINDS, FleetExpensesService } from './expenses.service.js';
 import { FleetRegistryService } from './registry.service.js';
 import { RentalsService } from './rentals.service.js';
@@ -117,7 +119,7 @@ const RentalBody = z.strictObject({
   kmPerDay: z.number().int().min(1).max(100_000).nullable().optional(),
   extraKmPrice: money.optional(),
 });
-const RentalPatch = z.strictObject(Rental).partial();
+const RentalPatch = z.strictObject({ ...Rental, kmOut: km }).partial();
 const RentalQuery = z.strictObject({
   open: z
     .enum(['true', 'false'])
@@ -166,7 +168,12 @@ export class FleetController {
 
   /** What the forms offer: branches, tax codes and, for who records expenses, the accounts. */
   @Get('options')
-  @RequireAnyPermission('fleet.vehicles.view', 'fleet.invoice', 'fleet.collect')
+  @RequireAnyPermission(
+    'fleet.vehicles.view',
+    'fleet.rentals.view',
+    'fleet.invoice',
+    'fleet.collect',
+  )
   @BranchScoped()
   options(@Req() req: AuthzRequest) {
     const scope = branchScope(req);
@@ -190,7 +197,7 @@ export class FleetController {
           select: { id: true, nameAr: true, rate: true, category: true },
           orderBy: { code: 'asc' },
         }),
-        AuthzService.allows(req.grants!, 'fleet.collect') || books
+        books
           ? tx.account.findMany({
               where: {
                 isActive: true,
@@ -209,10 +216,20 @@ export class FleetController {
       const usual = tenant.vatNumber
         ? taxCodes.find((t) => t.category === 'S' && !t.rate.isZero())
         : (zero.find((t) => t.category === 'O') ?? zero[0]);
+      // Who takes money at a desk sees only the cash and bank accounts that desk may receive into.
+      const desks = [];
+      for (const b of branches) {
+        const receiving = AuthzService.allows(req.grants!, 'fleet.collect', b.id)
+          ? (await receivingAccounts(tx, deskScope(b.id)))
+              .filter((a) => a.isActive && (!a.currency || a.currency === tenant.baseCurrency))
+              .map((a) => ({ id: a.id, code: a.code, nameAr: a.nameAr }))
+          : [];
+        desks.push({ ...b, accounts: receiving });
+      }
       return {
         saleTaxId: usual?.id ?? null,
         currency: tenant.baseCurrency,
-        branches,
+        branches: desks,
         taxCodes: taxCodes.map((t) => ({ ...t, rate: t.rate.toFixed() })),
         accounts,
       };

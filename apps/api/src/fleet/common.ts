@@ -111,3 +111,9 @@ export async function lockTrip(tx: TenantTx, scope: BranchScope, id: string) {
   requireBranch(scope, trip.branchId, 'TRIP_NOT_FOUND');
   return trip;
 }
+
+/** The desk works inside one branch: its warehouse and its cash accounts. */
+export const deskScope = (branchId: string): BranchScope => ({
+  kind: 'branches',
+  ids: new Set([branchId]),
+});

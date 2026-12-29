@@ -22,7 +22,7 @@ export const FLEET_ERRORS: Record<string, string> = {
   AMOUNT_INVALID: 'المبلغ غير صحيح.',
   ACCOUNT_INVALID: 'اختر حساب نقدية وحساب مصروف.',
   REQUEST_ID_REUSED: 'العملية دي اتسجلت قبل كده. حدّث الصفحة وراجع.',
-  INVOICE_NEEDS_APPROVAL: 'سياسة الاعتماد في الشركة بتوقف فاتورة الرحلات.',
+  INVOICE_NEEDS_APPROVAL: 'سياسة الاعتماد في الشركة بتوقف الفاتورة.',
   RENTAL_NOT_FOUND: 'الحجز غير موجود.',
   VEHICLE_TAKEN: 'السيارة محجوزة في الفترة دي.',
   START_PAST: 'تاريخ البداية ما ينفعش يكون قبل النهارده.',
@@ -38,6 +38,8 @@ export const FLEET_ERRORS: Record<string, string> = {
   RENTAL_CHANGED: 'الحساب اتغير. حدّث الصفحة وراجع.',
   NOT_BACK: 'السيارة لسه ما رجعتش.',
   RECEIPT_NOT_FOUND: 'سند القبض غير موجود.',
+  CREDIT_EXCEEDED: 'المبلغ أكبر من المتبقي من الدفعة.',
+  VEHICLE_RENTED: 'السيارة مع مستأجر.',
   SALES_SETTINGS_MISSING: 'حدد حسابات المبيعات في إعدادات المبيعات الأول.',
   CREDIT_LIMIT_EXCEEDED: 'حد ائتمان العميل لا يسمح بالفاتورة.',
 };

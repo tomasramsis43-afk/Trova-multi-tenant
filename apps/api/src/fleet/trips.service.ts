@@ -233,6 +233,12 @@ export class TripsService {
     if (input.status === 'started' && vehicle.status !== 'active') {
       throw new ConflictException({ code: 'VEHICLE_OUT' });
     }
+    if (
+      input.status === 'started' &&
+      (await tx.flRental.count({ where: { vehicleId: trip.vehicleId, status: 'active' } }))
+    ) {
+      throw new ConflictException({ code: 'VEHICLE_RENTED' });
+    }
     const odometer = input.status === 'cancelled' ? undefined : input.odometer;
     if (
       odometer !== undefined &&

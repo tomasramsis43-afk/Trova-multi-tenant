@@ -2,8 +2,7 @@ import type { Dictionary } from '../index';
 
 export const fleet: Dictionary = {
   'بحث عن عميل': 'Find a customer',
-  'سياسة الاعتماد في الشركة بتوقف فاتورة الرحلات.':
-    'Your approval policy holds back trip invoices.',
+  'سياسة الاعتماد في الشركة بتوقف الفاتورة.': 'An approval policy holds the invoice.',
   'السيارة غير موجودة.': 'Vehicle not found.',
   'رقم اللوحة مستخدم قبل كده.': 'That plate number is already used.',
   'السيارة خارج الخدمة.': 'The vehicle is out of service.',
@@ -173,4 +172,5 @@ export const fleet: Dictionary = {
   'رد دفعة تأجير': 'Rental payment refunded',
   'استلام سيارة': 'Car returned',
   'تحصيل تأجير': 'Rental collection',
+  'السيارة مع مستأجر.': 'The car is out with a renter.',
 };

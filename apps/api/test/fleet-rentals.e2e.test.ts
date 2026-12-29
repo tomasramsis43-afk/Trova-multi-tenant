@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { company, get, send, useApp } from './harness.js';
+import { company, get, send, signUpAndIn, tokenFromLastMail, useApp } from './harness.js';
 
 useApp();
 
@@ -147,5 +147,64 @@ describe('fleet: car rental', () => {
     const other = await company('2026-01-01');
     expect((await get(other.s, '/v1/fleet/rentals').expect(200)).body).toEqual([]);
     await get(other.s, `/v1/fleet/rentals/${id}`).expect(404);
+  });
+
+  it('lets a branch desk take money, and keeps one car from a trip and a renter at once', async () => {
+    const x = await setup();
+    const role = (
+      await send(x.c.s, 'post', '/v1/roles', {
+        key: 'rent_desk',
+        nameAr: 'مكتب التأجير',
+        nameEn: 'Rental desk',
+        permissions: ['fleet.rentals.view', 'fleet.rentals.manage', 'fleet.collect'],
+      }).expect(201)
+    ).body.id as string;
+    await send(x.c.s, 'post', '/v1/invitations', {
+      email: 'desk@example.com',
+      roleId: role,
+      scopeType: 'branch',
+      scopeId: x.c.branch,
+    }).expect(201);
+    const token = tokenFromLastMail('desk@example.com');
+    const desk = await signUpAndIn('desk@example.com');
+    await send(desk, 'post', '/v1/invitations/accept', { token }).expect(200);
+    const options = (await get(desk, '/v1/fleet/options').expect(200)).body;
+    expect(options.accounts).toEqual([]);
+    expect(options.branches[0].accounts.map((a: { code: string }) => a.code)).toContain('1101');
+
+    const id = (await book(x, 0, 2).expect(201)).body.id as string;
+    const driver = (
+      await send(x.c.s, 'post', '/v1/fleet/drivers', { branchId: x.c.branch, name: 'سائق' }).expect(
+        201,
+      )
+    ).body.id as string;
+    const trip = (
+      await send(x.c.s, 'post', '/v1/fleet/trips', {
+        vehicleId: x.car,
+        driverId: driver,
+        customerId: x.customer,
+        origin: 'الرياض',
+        destination: 'جدة',
+        tripDate: day(0),
+        price: '100',
+      }).expect(201)
+    ).body.id as string;
+    const move = (status: string) =>
+      send(x.c.s, 'post', `/v1/fleet/trips/${trip}/status`, { status });
+    const handOver = (kmOut: number) =>
+      send(x.c.s, 'post', `/v1/fleet/rentals/${id}/hand-over`, { ...papers(), kmOut });
+
+    await move('started').expect(200);
+    await handOver(100).expect(409);
+    await move('cancelled').expect(200);
+    await handOver(99).expect(400);
+    await handOver(1500).expect(200);
+    await send(x.c.s, 'patch', `/v1/fleet/vehicles/${x.car}`, { status: 'out_of_service' }).expect(
+      409,
+    );
+    // The reading typed wrong is corrected while the car is out.
+    await send(x.c.s, 'patch', `/v1/fleet/rentals/${id}`, { kmOut: 150 }).expect(200);
+    const vehicles = (await get(x.c.s, '/v1/fleet/vehicles').expect(200)).body;
+    expect(vehicles[0].odometer).toBe(150);
   });
 });

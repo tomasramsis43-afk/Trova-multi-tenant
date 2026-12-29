@@ -100,7 +100,7 @@ export function VehicleDialog({
     name.trim() !== '' &&
     branchId !== '' &&
     (km === '' || isKm(km)) &&
-    (daily === '' || isMoney(daily)) &&
+    (daily === '' || (isMoney(daily) && Number(daily) > 0)) &&
     (y === '' || /^\d{4}$/.test(y));
   const body = {
     plate: plate.trim(),

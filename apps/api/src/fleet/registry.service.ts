@@ -3,6 +3,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import type { TenantTx } from '@trova/db';
 import { toDate } from '../accounting/dates.js';
 import { branchWhere, type BranchScope } from '../authz/branch-scope.js';
+import { requireExact } from '../real-estate/common.js';
 import { expectBranch, isDuplicate, type Ctx } from '../restaurant/common.js';
 import { audit, findVehicle, isoOrNull, requireBranch } from './common.js';
 
@@ -70,6 +71,7 @@ export class FleetRegistryService {
   async createVehicle(tx: TenantTx, ctx: Ctx, scope: BranchScope, input: VehicleInput) {
     await expectBranch(tx, input.branchId);
     requireBranch(scope, input.branchId, 'BRANCH_NOT_FOUND');
+    if (input.dailyRate) await requireExact(tx, input.dailyRate);
     try {
       const vehicle = await tx.flVehicle.create({
         data: {
@@ -110,6 +112,13 @@ export class FleetRegistryService {
     ) {
       throw new ConflictException({ code: 'VEHICLE_ON_ROAD' });
     }
+    if (
+      patch.status === 'out_of_service' &&
+      (await tx.flRental.count({ where: { vehicleId: id, status: 'active' } }))
+    ) {
+      throw new ConflictException({ code: 'VEHICLE_RENTED' });
+    }
+    if (patch.dailyRate) await requireExact(tx, patch.dailyRate);
     try {
       await tx.flVehicle.update({
         where: { id },
