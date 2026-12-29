@@ -41,7 +41,7 @@ export function Figures({
   projectProfit?: string;
   /**
    * For a repair centre: parts leave the stock on the order, not on the invoice, so a profit of
-   * sales would leave them out. «الفلوس» has the profit of each order.
+   * sales would leave them out. «الماليات» has the profit of each order.
    */
   noProfit?: boolean;
 }) {

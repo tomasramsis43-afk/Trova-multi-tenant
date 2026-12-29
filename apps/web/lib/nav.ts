@@ -918,12 +918,12 @@ export const SCREENS: readonly Screen[] = [
   },
   {
     id: 'money',
-    title: 'الفلوس',
+    title: 'الماليات',
     href: '/money',
     group: 'accounting',
     anyOf: ['accounting.reports.view', 'projects.finance.view'],
     journey: true,
-    keywords: ['قبض', 'دفع', 'مصروف', 'مكسب', 'ربح', 'money'],
+    keywords: ['قبض', 'دفع', 'مصروف', 'مكسب', 'ربح', 'فلوس', 'money'],
   },
   {
     id: 'projects',

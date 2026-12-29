@@ -13,7 +13,7 @@ import { RE, type IncomeRow } from './data';
 
 type Period = 'month' | 'year' | 'all';
 
-/** «الفلوس» for a property office: what each property brought in, and what of it is its own. */
+/** «الماليات» for a property office: what each property brought in, and what of it is its own. */
 export function IncomePanel() {
   const { money, currency } = useMoney();
   const [period, setPeriod] = useState<Period>('month');

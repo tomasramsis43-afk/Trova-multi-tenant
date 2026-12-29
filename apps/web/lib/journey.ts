@@ -83,7 +83,7 @@ const RETAIL: SectorJourney = {
       href: '/purchases/invoices',
       icon: 'purchases',
     },
-    { screen: 'money', title: 'الفلوس', href: '/money', icon: 'wallet' },
+    { screen: 'money', title: 'الماليات', href: '/money', icon: 'wallet' },
   ],
   steps: ['company', 'items', 'till'],
 };
@@ -108,7 +108,7 @@ const FACTORY: SectorJourney = {
         icon: 'inventory',
       },
     },
-    { screen: 'money', title: 'الفلوس', href: '/money', icon: 'wallet' },
+    { screen: 'money', title: 'الماليات', href: '/money', icon: 'wallet' },
   ],
   steps: ['company', 'recipe', 'materials'],
 };
@@ -128,7 +128,7 @@ const RESTAURANT: SectorJourney = {
       // A cashier has no menu to keep: the till takes its place.
       fallback: { screen: 'cashier', title: 'البيع', href: '/pos', icon: 'till' },
     },
-    { screen: 'money', title: 'الفلوس', href: '/money', icon: 'wallet' },
+    { screen: 'money', title: 'الماليات', href: '/money', icon: 'wallet' },
   ],
   steps: ['company', 'menu', 'tables', 'till'],
 };
@@ -146,7 +146,7 @@ const SERVICE: SectorJourney = {
       icon: 'wrench',
     },
     { screen: 'items', title: 'قطع الغيار', href: '/inventory/items', icon: 'inventory' },
-    { screen: 'money', title: 'الفلوس', href: '/money', icon: 'wallet' },
+    { screen: 'money', title: 'الماليات', href: '/money', icon: 'wallet' },
   ],
   steps: ['company', 'device', 'parts'],
 };
@@ -159,7 +159,7 @@ const ONLINE: SectorJourney = {
     { screen: 'shop-orders', title: 'الطلبات', href: '/shop', icon: 'invoice' },
     { screen: 'shop-products', title: 'المنتجات', href: '/shop/products', icon: 'inventory' },
     { screen: 'shop-settings', title: 'المتجر', href: '/shop/settings', icon: 'shop' },
-    { screen: 'money', title: 'الفلوس', href: '/money', icon: 'wallet' },
+    { screen: 'money', title: 'الماليات', href: '/money', icon: 'wallet' },
   ],
   steps: ['company', 'webProducts', 'delivery'],
 };
@@ -172,7 +172,7 @@ const CLINIC: SectorJourney = {
     { screen: 'clinic-appointments', title: 'المواعيد', href: '/clinic', icon: 'board' },
     { screen: 'clinic-patients', title: 'المرضى', href: '/clinic/patients', icon: 'contacts' },
     { screen: 'clinic-doctors', title: 'الأطباء', href: '/clinic/doctors', icon: 'clinic' },
-    { screen: 'money', title: 'الفلوس', href: '/money', icon: 'wallet' },
+    { screen: 'money', title: 'الماليات', href: '/money', icon: 'wallet' },
   ],
   steps: ['company', 'doctor', 'patient'],
 };
@@ -192,7 +192,7 @@ const DISTRIBUTION: SectorJourney = {
       fallback: { screen: 'items', title: 'الأصناف', href: '/inventory/items', icon: 'inventory' },
     },
     { screen: 'distribution-reps', title: 'المناديب', href: '/distribution/reps', icon: 'truck' },
-    { screen: 'money', title: 'الفلوس', href: '/money', icon: 'wallet' },
+    { screen: 'money', title: 'الماليات', href: '/money', icon: 'wallet' },
   ],
   steps: ['company', 'items', 'rep', 'route'],
 };
@@ -206,7 +206,7 @@ const SCHOOL: SectorJourney = {
     { screen: 'school-groups', title: 'الفصول', href: '/school', icon: 'board' },
     { screen: 'school-students', title: 'الطلاب', href: '/school/students', icon: 'contacts' },
     { screen: 'school-due', title: 'التحصيل', href: '/school/due', icon: 'till' },
-    { screen: 'money', title: 'الفلوس', href: '/money', icon: 'wallet' },
+    { screen: 'money', title: 'الماليات', href: '/money', icon: 'wallet' },
   ],
   steps: ['company', 'group', 'student'],
 };
@@ -231,7 +231,7 @@ const PROPERTY: SectorJourney = {
     { screen: 'realestate-properties', title: 'العقارات', href: '/realestate', icon: 'board' },
     { screen: 'realestate-leases', title: 'العقود', href: '/realestate/leases', icon: 'invoice' },
     { screen: 'realestate-due', title: 'التحصيل', href: '/realestate/due', icon: 'till' },
-    { screen: 'money', title: 'الفلوس', href: '/money', icon: 'wallet' },
+    { screen: 'money', title: 'الماليات', href: '/money', icon: 'wallet' },
   ],
   steps: ['company', 'property', 'lease'],
 };
@@ -248,7 +248,7 @@ const LODGING: SectorJourney = {
       href: '/hotel/reservations',
       icon: 'invoice',
     },
-    { screen: 'money', title: 'الفلوس', href: '/money', icon: 'wallet' },
+    { screen: 'money', title: 'الماليات', href: '/money', icon: 'wallet' },
   ],
   steps: ['company', 'rooms', 'booking'],
 };
@@ -303,7 +303,7 @@ const JOURNEYS: Readonly<Record<string, SectorJourney>> = {
         href: '/purchases/invoices',
         icon: 'purchases',
       },
-      { screen: 'money', title: 'الفلوس', href: '/money', icon: 'wallet' },
+      { screen: 'money', title: 'الماليات', href: '/money', icon: 'wallet' },
     ],
     steps: ['company', 'customer', 'project'],
   },
