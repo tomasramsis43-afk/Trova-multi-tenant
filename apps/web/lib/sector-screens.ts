@@ -68,6 +68,10 @@ function hiddenFor(access: Company): Ids {
 export const suits = (screenId: string, access: Company): boolean =>
   !hiddenFor(access).includes(screenId);
 
+/** Whether this company builds on sites and gives parts of the work to subcontractors. */
+export const buildsSites = (sector: string | null | undefined): boolean =>
+  !sector || !Object.hasOwn(HIDDEN_SCREENS, sector) || sector === 'contracting';
+
 const SCALES = new Set(['grocery', 'bakery', 'restaurant', 'cafe', 'hardware', 'wholesale']);
 
 /** Whether barcodes from a weighing scale make sense at this company's till. */

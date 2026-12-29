@@ -1815,6 +1815,8 @@ model PurchaseInvoice {
   fxNetTotal     Decimal?              @map("fx_net_total") @db.Decimal(20, 6)
   fxTaxTotal     Decimal?              @map("fx_tax_total") @db.Decimal(20, 6)
   fxTotal        Decimal?              @map("fx_total") @db.Decimal(20, 6)
+  /// Set on an invoice that releases retention held from a subcontractor.
+  retentionAccountId String?          @map("retention_account_id") @db.Uuid
   journalEntryId String?               @map("journal_entry_id") @db.Uuid
   createdBy      String                @map("created_by") @db.Uuid
   postedBy       String?               @map("posted_by") @db.Uuid
@@ -4307,6 +4309,7 @@ model ProjectRetentionRelease {
 
 model RetentionSettings {
   tenantId  String  @id @map("tenant_id") @db.Uuid
+  payableAccountId String? @map("payable_account_id") @db.Uuid
   accountId String? @map("account_id") @db.Uuid
 
   @@map("retention_settings")
@@ -5793,4 +5796,83 @@ model FlPayment {
   @@unique([tenantId, receiptId])
   @@index([tenantId, rentalId])
   @@map("fl_payments")
+}
+
+model ProjectSubcontract {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  projectId        String   @map("project_id") @db.Uuid
+  supplierId       String   @map("supplier_id") @db.Uuid
+  number           Int
+  title            String
+  date             DateTime @db.Date
+  retentionPercent Decimal? @map("retention_percent") @db.Decimal(5, 2)
+  status           String   @default("active")
+  notes            String?
+  createdBy        String   @map("created_by") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, projectId, number])
+  @@index([tenantId, supplierId])
+  @@map("project_subcontracts")
+}
+
+model ProjectSubcontractLine {
+  id            String  @id @default(uuid(7)) @db.Uuid
+  tenantId      String  @map("tenant_id") @db.Uuid
+  subcontractId String  @map("subcontract_id") @db.Uuid
+  lineNo        Int     @map("line_no")
+  description   String
+  qty           Decimal @db.Decimal(20, 4)
+  unitPrice     Decimal @map("unit_price") @db.Decimal(20, 6)
+
+  @@index([tenantId, subcontractId])
+  @@map("project_subcontract_lines")
+}
+
+model ProjectSubClaim {
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  tenantId           String   @map("tenant_id") @db.Uuid
+  subcontractId      String   @map("subcontract_id") @db.Uuid
+  number             Int
+  date               DateTime @db.Date
+  invoiceId          String?  @map("invoice_id") @db.Uuid
+  retention          Decimal  @db.Decimal(20, 6)
+  advance            Decimal  @db.Decimal(20, 6)
+  retentionPaymentId String?  @map("retention_payment_id") @db.Uuid
+  createdBy          String   @map("created_by") @db.Uuid
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  lines ProjectSubClaimLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, subcontractId, number])
+  @@index([tenantId, invoiceId])
+  @@map("project_sub_claims")
+}
+
+model ProjectSubClaimLine {
+  tenantId String          @map("tenant_id") @db.Uuid
+  claimId  String          @map("claim_id") @db.Uuid
+  lineId   String          @map("line_id") @db.Uuid
+  qty      Decimal         @db.Decimal(20, 4)
+  value    Decimal         @db.Decimal(20, 6)
+  claim    ProjectSubClaim @relation(fields: [tenantId, claimId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([tenantId, claimId, lineId])
+  @@map("project_sub_claim_lines")
+}
+
+model ProjectSubRelease {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  subcontractId String   @map("subcontract_id") @db.Uuid
+  invoiceId     String?  @map("invoice_id") @db.Uuid
+  amount        Decimal  @db.Decimal(20, 6)
+  createdBy     String   @map("created_by") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([tenantId, invoiceId])
+  @@map("project_sub_releases")
 }
