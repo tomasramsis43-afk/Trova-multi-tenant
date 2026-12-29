@@ -655,7 +655,7 @@ export function CaseDialog({
           <History file={c} />
           {c.bookingId && may('records.view') ? (
             <ServicesPanel
-              appointmentId={c.bookingId}
+              base={`appointments/${c.bookingId}`}
               open={c.status === 'treating'}
               onChanged={onChanged}
             />

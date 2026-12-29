@@ -275,8 +275,11 @@ function VisitForm({ file }: { file: VisitFile }) {
           {tr('حفظ الكشف')}
         </button>
       ) : null}
-      <VisitOrders appointmentId={a.id} canWrite={canWrite} onPrint={setReport} />
-      <ServicesPanel appointmentId={a.id} open={a.status === 'arrived' || a.status === 'in_room'} />
+      <VisitOrders base={`appointments/${a.id}`} canWrite={canWrite} onPrint={setReport} />
+      <ServicesPanel
+        base={`appointments/${a.id}`}
+        open={a.status === 'arrived' || a.status === 'in_room'}
+      />
       {report ? (
         <ReportDialog orderId={report} onClose={() => setReport(null)} />
       ) : kept?.lines.length ? (

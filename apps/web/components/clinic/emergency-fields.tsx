@@ -133,7 +133,7 @@ export function CaseFields({
   );
 }
 
-const VITALS = [
+export const VITALS = [
   ['bpSystolic', 'الضغط الانقباضي', 0, 300],
   ['bpDiastolic', 'الضغط الانبساطي', 0, 200],
   ['pulse', 'النبض', 0, 300],
@@ -151,7 +151,7 @@ export interface TriageValues {
 }
 export const emptyTriage: TriageValues = { level: null, vitals: {}, consciousness: '', note: '' };
 
-const vitalOk = (key: string, min: number, max: number, v: string) =>
+export const vitalOk = (key: string, min: number, max: number, v: string) =>
   v === '' ||
   ((key === 'temperature' ? /^\d{2}(\.\d)?$/ : /^\d{1,3}$/).test(v) &&
     Number(v) >= min &&
