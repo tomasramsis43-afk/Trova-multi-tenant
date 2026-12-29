@@ -7,6 +7,7 @@ import { CLINIC_ERRORS } from '../../lib/messages/clinic';
 import { DialogButtons, errorText, Pending, useLoad } from '../purchases/common';
 import { Alert, Dialog, SelectField } from '../ui';
 import { CLN, useClinicAccess, type StayFee } from './data';
+import { BillBreakdown, blocks, Refused } from './bill-breakdown';
 import { InsuranceChoice } from './insurance-choice';
 import { tr } from '../../lib/i18n';
 
@@ -41,6 +42,7 @@ export function StayFeeDialog({
   const useInsurance = Boolean(insurance && insured);
   const view = useInsurance ? insurance! : fee.data;
   const needsCash = Number(view?.toPay ?? 0) > 0;
+  const bill = useInsurance ? insurance!.bill : undefined;
 
   const money = (v: string) =>
     `${formatAmount(v, 2)} ${currencyLabel(access.company.baseCurrency)}`;
@@ -58,6 +60,8 @@ export function StayFeeDialog({
             ? {
                 insured: true,
                 total: fee.data!.total,
+                // Sent only when the contract speaks: an older server refuses unknown fields.
+                ...(bill?.contract ? { billed: bill.billed } : {}),
                 ...(approval.trim() ? { approvalNo: approval.trim() } : {}),
               }
             : {}),
@@ -77,7 +81,9 @@ export function StayFeeDialog({
       footer={
         <DialogButtons
           onClose={onClose}
-          disabled={busy || !fee.data || fee.data.total === '0' || (!picked && needsCash)}
+          disabled={
+            busy || !fee.data || fee.data.total === '0' || (!picked && needsCash) || blocks(bill)
+          }
           label={tr('تحصيل')}
           onSave={() => void submit()}
         />
@@ -103,6 +109,7 @@ export function StayFeeDialog({
               })}
             </p>
           ) : null}
+          <Refused why={fee.data.refused} />
           <InsuranceChoice
             insurance={insurance}
             used={useInsurance}
@@ -115,6 +122,7 @@ export function StayFeeDialog({
               {tr('على المريض')}: <b>{money(insurance!.share)}</b>
             </p>
           ) : null}
+          <BillBreakdown bill={bill} />
           {Number(view!.deposit) > 0 ? (
             <p>
               {tr('من الدفعة المقدمة')}: <b>{money(view!.deposit)}</b> · {tr('المطلوب الآن')}:{' '}

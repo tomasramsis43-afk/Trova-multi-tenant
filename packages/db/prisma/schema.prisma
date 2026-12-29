@@ -108,10 +108,10 @@ model Branch {
   bookingProviders   BookingProvider[]
   bookings           Booking[]
 
-  clinicEmergencies ClinicEmergency[]
-  clinicBeds       ClinicBed[]
+  clinicEmergencies    ClinicEmergency[]
+  clinicBeds           ClinicBed[]
   clinicOperatingRooms ClinicOperatingRoom[]
-  clinicAdmissions ClinicAdmission[]
+  clinicAdmissions     ClinicAdmission[]
 
   distReps DistRep[]
 
@@ -1140,7 +1140,7 @@ model Item {
 
   clinicSupplies ClinicSupply[]
   distLoadLines  DistLoadLine[]
-  offers SalesOffer[]
+  offers         SalesOffer[]
 
   medOrders ClinicMedOrder[]
 
@@ -1259,10 +1259,10 @@ model StockAdjustment {
   updatedAt       DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   lines         StockAdjustmentLine[]
-  branch        Branch                @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_adjustments_branch_fkey")
-  warehouse     Warehouse             @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_adjustments_warehouse_fkey")
-  offsetAccount Account               @relation(fields: [tenantId, offsetAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_adjustments_offset_account_fkey")
-  journalEntry  JournalEntry?         @relation(fields: [tenantId, journalEntryId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_adjustments_journal_fkey")
+  branch        Branch                   @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_adjustments_branch_fkey")
+  warehouse     Warehouse                @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_adjustments_warehouse_fkey")
+  offsetAccount Account                  @relation(fields: [tenantId, offsetAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_adjustments_offset_account_fkey")
+  journalEntry  JournalEntry?            @relation(fields: [tenantId, journalEntryId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_adjustments_journal_fkey")
   counts        StockCount[]
   reversal      StockAdjustmentReversal?
 
@@ -1538,9 +1538,10 @@ model SalesInvoice {
   lines             SalesInvoiceLine[]
   salespersonId     String?            @map("salesperson_id") @db.Uuid
 
-  retentionAccountId String? @map("retention_account_id") @db.Uuid
-  clinicExtraClaims ClinicExtraClaim[]
-  pharmacyClaims PharmacyClaim[]
+  retentionAccountId String?             @map("retention_account_id") @db.Uuid
+  clinicExtraClaims  ClinicExtraClaim[]
+  pharmacyClaims     PharmacyClaim[]
+  approvalUses       ClinicApprovalUse[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, number])
@@ -1861,38 +1862,38 @@ model PurchaseSettings {
 }
 
 model PurchaseInvoice {
-  id             String                @id @default(uuid(7)) @db.Uuid
-  tenantId       String                @map("tenant_id") @db.Uuid
-  branchId       String                @map("branch_id") @db.Uuid
-  warehouseId    String                @map("warehouse_id") @db.Uuid
-  supplierId     String                @map("supplier_id") @db.Uuid
-  number         String?
-  supplierRef    String                @map("supplier_ref")
+  id                 String                @id @default(uuid(7)) @db.Uuid
+  tenantId           String                @map("tenant_id") @db.Uuid
+  branchId           String                @map("branch_id") @db.Uuid
+  warehouseId        String                @map("warehouse_id") @db.Uuid
+  supplierId         String                @map("supplier_id") @db.Uuid
+  number             String?
+  supplierRef        String                @map("supplier_ref")
   /// Set when the invoice bills what a purchase order received; its goods are already in stock.
-  orderId        String?               @map("order_id") @db.Uuid
-  date           DateTime              @db.Date
-  dueDate        DateTime              @map("due_date") @db.Date
-  memo           String?
-  projectId      String?               @map("project_id") @db.Uuid
-  status         PurchaseDocStatus     @default(draft)
-  netTotal       Decimal               @map("net_total") @db.Decimal(20, 6)
-  taxTotal       Decimal               @map("tax_total") @db.Decimal(20, 6)
-  total          Decimal               @db.Decimal(20, 6)
+  orderId            String?               @map("order_id") @db.Uuid
+  date               DateTime              @db.Date
+  dueDate            DateTime              @map("due_date") @db.Date
+  memo               String?
+  projectId          String?               @map("project_id") @db.Uuid
+  status             PurchaseDocStatus     @default(draft)
+  netTotal           Decimal               @map("net_total") @db.Decimal(20, 6)
+  taxTotal           Decimal               @map("tax_total") @db.Decimal(20, 6)
+  total              Decimal               @db.Decimal(20, 6)
   /// A foreign invoice only: the money columns above stay in the base currency.
-  currency       String?               @db.Char(3)
-  fxRate         Decimal?              @map("fx_rate") @db.Decimal(20, 10)
-  fxNetTotal     Decimal?              @map("fx_net_total") @db.Decimal(20, 6)
-  fxTaxTotal     Decimal?              @map("fx_tax_total") @db.Decimal(20, 6)
-  fxTotal        Decimal?              @map("fx_total") @db.Decimal(20, 6)
+  currency           String?               @db.Char(3)
+  fxRate             Decimal?              @map("fx_rate") @db.Decimal(20, 10)
+  fxNetTotal         Decimal?              @map("fx_net_total") @db.Decimal(20, 6)
+  fxTaxTotal         Decimal?              @map("fx_tax_total") @db.Decimal(20, 6)
+  fxTotal            Decimal?              @map("fx_total") @db.Decimal(20, 6)
   /// Set on an invoice that releases retention held from a subcontractor.
-  retentionAccountId String?          @map("retention_account_id") @db.Uuid
-  journalEntryId String?               @map("journal_entry_id") @db.Uuid
-  createdBy      String                @map("created_by") @db.Uuid
-  postedBy       String?               @map("posted_by") @db.Uuid
-  postedAt       DateTime?             @map("posted_at") @db.Timestamptz(6)
-  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
-  lines          PurchaseInvoiceLine[]
+  retentionAccountId String?               @map("retention_account_id") @db.Uuid
+  journalEntryId     String?               @map("journal_entry_id") @db.Uuid
+  createdBy          String                @map("created_by") @db.Uuid
+  postedBy           String?               @map("posted_by") @db.Uuid
+  postedAt           DateTime?             @map("posted_at") @db.Timestamptz(6)
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  lines              PurchaseInvoiceLine[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, number])
@@ -2509,41 +2510,40 @@ model PosNumberBlock {
 }
 
 model PosSale {
-  id             String    @id @default(uuid(7)) @db.Uuid
-  tenantId       String    @map("tenant_id") @db.Uuid
-  deviceId       String    @map("device_id") @db.Uuid
-  shiftId        String?   @map("shift_id") @db.Uuid
-  clientTxnId    String    @map("client_txn_id") @db.Uuid
+  id             String         @id @default(uuid(7)) @db.Uuid
+  tenantId       String         @map("tenant_id") @db.Uuid
+  deviceId       String         @map("device_id") @db.Uuid
+  shiftId        String?        @map("shift_id") @db.Uuid
+  clientTxnId    String         @map("client_txn_id") @db.Uuid
   seq            Int
-  soldAt         DateTime  @map("sold_at") @db.Timestamptz(6)
-  total          Decimal   @db.Decimal(20, 6)
+  soldAt         DateTime       @map("sold_at") @db.Timestamptz(6)
+  total          Decimal        @db.Decimal(20, 6)
   /// The part of the total that did not pass through the drawer (card, transfer).
-  nonCash        Decimal   @default(0) @map("non_cash") @db.Decimal(20, 6)
+  nonCash        Decimal        @default(0) @map("non_cash") @db.Decimal(20, 6)
   payload        String
   hash           String
   signature      String
   status         String
-  errorCode      String?   @map("error_code")
-  invoiceId      String?   @map("invoice_id") @db.Uuid
+  errorCode      String?        @map("error_code")
+  invoiceId      String?        @map("invoice_id") @db.Uuid
   /// 'sale' or 'return'. A return's total is the cash handed back, as a positive amount.
-  kind           String    @default("sale")
+  kind           String         @default("sale")
   /// Return only: the sale it takes back, its credit note and the entry that paid the cash out.
-  originalSaleId String?   @map("original_sale_id") @db.Uuid
-  creditNoteId   String?   @map("credit_note_id") @db.Uuid
-  refundEntryId  String?   @map("refund_entry_id") @db.Uuid
+  originalSaleId String?        @map("original_sale_id") @db.Uuid
+  creditNoteId   String?        @map("credit_note_id") @db.Uuid
+  refundEntryId  String?        @map("refund_entry_id") @db.Uuid
   late           Boolean
   /// Received after its shift closed: not in that close's expected cash until it posts.
-  afterClose     Boolean   @default(false) @map("after_close")
+  afterClose     Boolean        @default(false) @map("after_close")
   /// PRICE_DIFFERS, DISCOUNT_HIGH: accepted, but someone should look.
-  flags          String[]  @default([])
-  syncedBy       String    @map("synced_by") @db.Uuid
-  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  approvedBy     String?   @map("approved_by") @db.Uuid
-  approvedAt     DateTime? @map("approved_at") @db.Timestamptz(6)
+  flags          String[]       @default([])
+  syncedBy       String         @map("synced_by") @db.Uuid
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  approvedBy     String?        @map("approved_by") @db.Uuid
+  approvedAt     DateTime?      @map("approved_at") @db.Timestamptz(6)
+  loyalty        LoyaltyEntry[]
 
   @@unique([tenantId, id])
-  loyalty LoyaltyEntry[]
-
   @@unique([tenantId, clientTxnId])
   @@unique([tenantId, deviceId, seq])
   @@index([tenantId, originalSaleId], map: "pos_sales_original_idx")
@@ -2659,26 +2659,26 @@ model ZatcaUnit {
 }
 
 model EinvoiceDocument {
-  id           String    @id @default(uuid(7)) @db.Uuid
-  tenantId     String    @map("tenant_id") @db.Uuid
-  invoiceId    String?   @map("invoice_id") @db.Uuid
-  creditNoteId String?   @map("credit_note_id") @db.Uuid
-  advanceId    String?   @map("advance_id") @db.Uuid
-  advanceReleaseId String? @map("advance_release_id") @db.Uuid
-  status       String    @default("pending")
-  simplified   Boolean?
-  unitId       String?   @map("unit_id") @db.Uuid
-  uuid         String?   @db.Uuid
-  counter      Int?
-  previousHash String?   @map("previous_hash")
-  hash         String?
-  xml          String?
-  clearedXml   String?   @map("cleared_xml")
-  qr           String?
-  problems     Json      @default("[]")
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  signedAt     DateTime? @map("signed_at") @db.Timestamptz(6)
-  answeredAt   DateTime? @map("answered_at") @db.Timestamptz(6)
+  id               String    @id @default(uuid(7)) @db.Uuid
+  tenantId         String    @map("tenant_id") @db.Uuid
+  invoiceId        String?   @map("invoice_id") @db.Uuid
+  creditNoteId     String?   @map("credit_note_id") @db.Uuid
+  advanceId        String?   @map("advance_id") @db.Uuid
+  advanceReleaseId String?   @map("advance_release_id") @db.Uuid
+  status           String    @default("pending")
+  simplified       Boolean?
+  unitId           String?   @map("unit_id") @db.Uuid
+  uuid             String?   @db.Uuid
+  counter          Int?
+  previousHash     String?   @map("previous_hash")
+  hash             String?
+  xml              String?
+  clearedXml       String?   @map("cleared_xml")
+  qr               String?
+  problems         Json      @default("[]")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  signedAt         DateTime? @map("signed_at") @db.Timestamptz(6)
+  answeredAt       DateTime? @map("answered_at") @db.Timestamptz(6)
 
   @@unique([tenantId, id])
   @@unique([unitId, counter], map: "einvoice_documents_counter")
@@ -4237,7 +4237,7 @@ model Salesperson {
   name     String
   isActive Boolean @default(true) @map("is_active")
 
-  distReps DistRep[]
+  distReps       DistRep[]
   commissionPlan SalesCommissionPlan?
   commissionRuns SalesCommissionRun[]
 
@@ -4324,13 +4324,13 @@ model ProjectBillingRate {
 }
 
 model ProjectContractLine {
-  id          String  @id @default(uuid(7)) @db.Uuid
-  tenantId    String  @map("tenant_id") @db.Uuid
-  projectId   String  @map("project_id") @db.Uuid
-  lineNo      Int     @map("line_no")
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  projectId   String   @map("project_id") @db.Uuid
+  lineNo      Int      @map("line_no")
   description String
-  qty         Decimal @db.Decimal(20, 4)
-  unitPrice   Decimal @map("unit_price") @db.Decimal(20, 6)
+  qty         Decimal  @db.Decimal(20, 4)
+  unitPrice   Decimal  @map("unit_price") @db.Decimal(20, 6)
   unitCost    Decimal? @map("unit_cost") @db.Decimal(20, 6)
 
   @@map("project_contract_lines")
@@ -4381,9 +4381,9 @@ model ProjectRetentionRelease {
 }
 
 model RetentionSettings {
-  tenantId  String  @id @map("tenant_id") @db.Uuid
+  tenantId         String  @id @map("tenant_id") @db.Uuid
   payableAccountId String? @map("payable_account_id") @db.Uuid
-  accountId String? @map("account_id") @db.Uuid
+  accountId        String? @map("account_id") @db.Uuid
 
   @@map("retention_settings")
 }
@@ -4600,24 +4600,25 @@ model ClinicDepartment {
 
 /// Who can be booked. A doctor is one; salons and gyms will book their staff here too.
 model BookingProvider {
-  id          String            @id @default(uuid(7)) @db.Uuid
-  tenantId    String            @map("tenant_id") @db.Uuid
-  name        String
-  branchId    String            @map("branch_id") @db.Uuid
-  userId      String?           @map("user_id") @db.Uuid
-  slotMinutes Int               @default(20) @map("slot_minutes")
-  isActive    Boolean           @default(true) @map("is_active")
-  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
-  branch      Branch            @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "booking_providers_branch_fkey")
-  doctor      ClinicDoctor?
-  bookings    Booking[]
-  admissions  ClinicAdmission[]
-  operations  ClinicOperation[]
-  teamOf      ClinicOperationTeam[]
-  hours       BookingHours[]
-  absences    BookingAbsence[]
-  clinicReports ClinicMedicalReport[]
+  id             String                @id @default(uuid(7)) @db.Uuid
+  tenantId       String                @map("tenant_id") @db.Uuid
+  name           String
+  branchId       String                @map("branch_id") @db.Uuid
+  userId         String?               @map("user_id") @db.Uuid
+  slotMinutes    Int                   @default(20) @map("slot_minutes")
+  isActive       Boolean               @default(true) @map("is_active")
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  branch         Branch                @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "booking_providers_branch_fkey")
+  doctor         ClinicDoctor?
+  bookings       Booking[]
+  admissions     ClinicAdmission[]
+  operations     ClinicOperation[]
+  teamOf         ClinicOperationTeam[]
+  hours          BookingHours[]
+  absences       BookingAbsence[]
+  clinicReports  ClinicMedicalReport[]
+  contractPrices ClinicInsurerPrice[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, userId])
@@ -4672,37 +4673,38 @@ model ClinicDoctor {
 }
 
 model ClinicPatient {
-  id               String            @id @default(uuid(7)) @db.Uuid
-  tenantId         String            @map("tenant_id") @db.Uuid
-  fileNo           String            @map("file_no")
+  id               String                @id @default(uuid(7)) @db.Uuid
+  tenantId         String                @map("tenant_id") @db.Uuid
+  fileNo           String                @map("file_no")
   name             String
   phone            String?
-  nationalId       String?           @map("national_id")
-  birthDate        DateTime?         @map("birth_date") @db.Date
+  nationalId       String?               @map("national_id")
+  birthDate        DateTime?             @map("birth_date") @db.Date
   gender           ClinicGender?
   address          String?
-  emergencyContact String?           @map("emergency_contact")
-  bloodGroup       String?           @map("blood_group")
+  emergencyContact String?               @map("emergency_contact")
+  bloodGroup       String?               @map("blood_group")
   allergies        String?
   chronic          String?
-  medicalNotes     String?           @map("medical_notes")
-  insurerId        String?           @map("insurer_id") @db.Uuid
-  memberNo         String?           @map("member_no")
-  copayPercent     Int?              @map("copay_percent")
-  policyExpiry     DateTime?         @map("policy_expiry") @db.Date
-  insurer          ClinicInsurer?    @relation(fields: [tenantId, insurerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_patients_insurer_fkey")
-  isActive         Boolean           @default(true) @map("is_active")
-  createdBy        String            @map("created_by") @db.Uuid
-  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  medicalNotes     String?               @map("medical_notes")
+  insurerId        String?               @map("insurer_id") @db.Uuid
+  memberNo         String?               @map("member_no")
+  copayPercent     Int?                  @map("copay_percent")
+  policyExpiry     DateTime?             @map("policy_expiry") @db.Date
+  insurer          ClinicInsurer?        @relation(fields: [tenantId, insurerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_patients_insurer_fkey")
+  isActive         Boolean               @default(true) @map("is_active")
+  createdBy        String                @map("created_by") @db.Uuid
+  createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
   bookings         Booking[]
   visits           ClinicVisit[]
   claims           ClinicClaim[]
   orders           ClinicOrder[]
   admissions       ClinicAdmission[]
-  extraClaims ClinicExtraClaim[]
+  extraClaims      ClinicExtraClaim[]
   emergencies      ClinicEmergency[]
   medicalReports   ClinicMedicalReport[]
+  approvals        ClinicApproval[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, fileNo])
@@ -4712,31 +4714,32 @@ model ClinicPatient {
 }
 
 model Booking {
-  id          String          @id @default(uuid(7)) @db.Uuid
-  tenantId    String          @map("tenant_id") @db.Uuid
-  providerId  String          @map("provider_id") @db.Uuid
-  branchId    String          @map("branch_id") @db.Uuid
-  patientId   String?         @map("patient_id") @db.Uuid
-  date        DateTime        @db.Date
-  startMinute Int?            @map("start_minute")
+  id          String             @id @default(uuid(7)) @db.Uuid
+  tenantId    String             @map("tenant_id") @db.Uuid
+  providerId  String             @map("provider_id") @db.Uuid
+  branchId    String             @map("branch_id") @db.Uuid
+  patientId   String?            @map("patient_id") @db.Uuid
+  date        DateTime           @db.Date
+  startMinute Int?               @map("start_minute")
   duration    Int
-  queueNo     Int             @map("queue_no")
-  status      BookingStatus   @default(booked)
-  followUp    Boolean         @default(false) @map("follow_up")
+  queueNo     Int                @map("queue_no")
+  status      BookingStatus      @default(booked)
+  followUp    Boolean            @default(false) @map("follow_up")
   reason      String?
-  arrivedAt   DateTime?       @map("arrived_at") @db.Timestamptz(6)
-  invoiceId   String?         @map("invoice_id") @db.Uuid
-  createdBy   String          @map("created_by") @db.Uuid
-  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
-  provider    BookingProvider @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "bookings_provider_fkey")
-  branch      Branch          @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "bookings_branch_fkey")
-  patient     ClinicPatient?  @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "bookings_patient_fkey")
+  arrivedAt   DateTime?          @map("arrived_at") @db.Timestamptz(6)
+  invoiceId   String?            @map("invoice_id") @db.Uuid
+  createdBy   String             @map("created_by") @db.Uuid
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  provider    BookingProvider    @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "bookings_provider_fkey")
+  branch      Branch             @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "bookings_branch_fkey")
+  patient     ClinicPatient?     @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "bookings_patient_fkey")
   visit       ClinicVisit?
   claim       ClinicClaim?
   orders      ClinicOrder[]
   extraClaims ClinicExtraClaim[]
   emergency   ClinicEmergency?
+  approvals   ClinicApproval[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, providerId, date, queueNo], map: "bookings_queue_key")
@@ -4837,28 +4840,35 @@ model ClinicDispenseLine {
 }
 
 model ClinicSettings {
-  tenantId      String  @id @map("tenant_id") @db.Uuid
-  serviceItemId String? @map("service_item_id") @db.Uuid
-  taxCodeId     String? @map("tax_code_id") @db.Uuid
-  customerId    String? @map("customer_id") @db.Uuid
+  tenantId      String   @id @map("tenant_id") @db.Uuid
+  serviceItemId String?  @map("service_item_id") @db.Uuid
+  taxCodeId     String?  @map("tax_code_id") @db.Uuid
+  customerId    String?  @map("customer_id") @db.Uuid
   emergencyFee  Decimal? @map("emergency_fee") @db.Decimal(20, 6)
 
   @@map("clinic_settings")
 }
 
 model ClinicInsurer {
-  id           String          @id @default(uuid(7)) @db.Uuid
-  tenantId     String          @map("tenant_id") @db.Uuid
-  name         String
-  customerId   String          @map("customer_id") @db.Uuid
-  copayPercent Int             @default(0) @map("copay_percent")
-  copayMax     Decimal?        @map("copay_max") @db.Decimal(20, 6)
-  isActive     Boolean         @default(true) @map("is_active")
-  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
-  patients     ClinicPatient[]
-  claims       ClinicClaim[]
-  extraClaims ClinicExtraClaim[]
+  id             String               @id @default(uuid(7)) @db.Uuid
+  tenantId       String               @map("tenant_id") @db.Uuid
+  name           String
+  customerId     String               @map("customer_id") @db.Uuid
+  copayPercent   Int                  @default(0) @map("copay_percent")
+  copayMax       Decimal?             @map("copay_max") @db.Decimal(20, 6)
+  isActive       Boolean              @default(true) @map("is_active")
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  patients       ClinicPatient[]
+  claims         ClinicClaim[]
+  extraClaims    ClinicExtraClaim[]
   pharmacyClaims PharmacyClaim[]
+  approvalAbove  Decimal?             @map("approval_above") @db.Decimal(20, 6)
+  contractNo     String?              @map("contract_no")
+  contractFrom   DateTime?            @map("contract_from") @db.Date
+  contractTo     DateTime?            @map("contract_to") @db.Date
+  rates          ClinicInsurerRate[]
+  prices         ClinicInsurerPrice[]
+  approvals      ClinicApproval[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
@@ -4900,14 +4910,15 @@ enum ClinicOrderStatus {
 }
 
 model ClinicTest {
-  id       String         @id @default(uuid(7)) @db.Uuid
-  tenantId String         @map("tenant_id") @db.Uuid
-  name     String
-  kind     ClinicTestKind
-  price    Decimal        @default(0) @db.Decimal(20, 6)
-  isActive Boolean        @default(true) @map("is_active")
-  orders   ClinicOrder[]
-  items    ClinicTestItem[]
+  id             String               @id @default(uuid(7)) @db.Uuid
+  tenantId       String               @map("tenant_id") @db.Uuid
+  name           String
+  kind           ClinicTestKind
+  price          Decimal              @default(0) @db.Decimal(20, 6)
+  isActive       Boolean              @default(true) @map("is_active")
+  orders         ClinicOrder[]
+  items          ClinicTestItem[]
+  contractPrices ClinicInsurerPrice[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
@@ -4915,25 +4926,25 @@ model ClinicTest {
 }
 
 model ClinicOrder {
-  id        String            @id @default(uuid(7)) @db.Uuid
-  tenantId  String            @map("tenant_id") @db.Uuid
-  bookingId String?           @map("booking_id") @db.Uuid
+  id             String             @id @default(uuid(7)) @db.Uuid
+  tenantId       String             @map("tenant_id") @db.Uuid
+  bookingId      String?            @map("booking_id") @db.Uuid
   /// An order made during a stay has this instead of a booking.
-  admissionId String?         @map("admission_id") @db.Uuid
-  patientId String            @map("patient_id") @db.Uuid
-  testId    String            @map("test_id") @db.Uuid
-  name      String
-  kind      ClinicTestKind
-  price     Decimal           @db.Decimal(20, 6)
-  status    ClinicOrderStatus @default(requested)
-  result    String?
-  resultBy  String?           @map("result_by") @db.Uuid
-  resultAt  DateTime?         @map("result_at") @db.Timestamptz(6)
-  invoiceId String?           @map("invoice_id") @db.Uuid
+  admissionId    String?            @map("admission_id") @db.Uuid
+  patientId      String             @map("patient_id") @db.Uuid
+  testId         String             @map("test_id") @db.Uuid
+  name           String
+  kind           ClinicTestKind
+  price          Decimal            @db.Decimal(20, 6)
+  status         ClinicOrderStatus  @default(requested)
+  result         String?
+  resultBy       String?            @map("result_by") @db.Uuid
+  resultAt       DateTime?          @map("result_at") @db.Timestamptz(6)
+  invoiceId      String?            @map("invoice_id") @db.Uuid
   /// Billed to an insurer: the order is not asked of the patient again.
-  claimId   String?           @map("claim_id") @db.Uuid
-  createdBy String            @map("created_by") @db.Uuid
-  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  claimId        String?            @map("claim_id") @db.Uuid
+  createdBy      String             @map("created_by") @db.Uuid
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   /// Per company. Kept after a rejection so that the number is never given again.
   sampleNo       Int?               @map("sample_no")
   sampledAt      DateTime?          @map("sampled_at") @db.Timestamptz(6)
@@ -4945,19 +4956,20 @@ model ClinicOrder {
   criticalSeenAt DateTime?          @map("critical_seen_at") @db.Timestamptz(6)
   criticalSeenBy String?            @map("critical_seen_by") @db.Uuid
   lines          ClinicResultLine[]
-  booking   Booking?          @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_booking_fkey")
-  patient   ClinicPatient     @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_patient_fkey")
-  test      ClinicTest        @relation(fields: [tenantId, testId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_test_fkey")
-  claim     ClinicExtraClaim? @relation(fields: [tenantId, claimId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_claim_fkey")
+  booking        Booking?           @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_booking_fkey")
+  patient        ClinicPatient      @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_patient_fkey")
+  test           ClinicTest         @relation(fields: [tenantId, testId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_test_fkey")
+  claim          ClinicExtraClaim?  @relation(fields: [tenantId, claimId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_claim_fkey")
 
-  admission ClinicAdmission?  @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_admission_fkey")
+  admission     ClinicAdmission?     @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_admission_fkey")
+  approvalLines ClinicApprovalLine[]
 
+  @@unique([tenantId, id])
+  @@unique([tenantId, sampleNo])
   @@index([tenantId, bookingId])
   @@index([tenantId, admissionId])
   @@index([tenantId, patientId])
   @@index([tenantId, status, createdAt], map: "clinic_orders_tenant_id_status_idx")
-  @@unique([tenantId, id])
-  @@unique([tenantId, sampleNo])
   @@map("clinic_orders")
 }
 
@@ -5062,12 +5074,13 @@ model ClinicBed {
 }
 
 model ClinicProcedure {
-  id         String            @id @default(uuid(7)) @db.Uuid
-  tenantId   String            @map("tenant_id") @db.Uuid
-  name       String
-  price      Decimal           @default(0) @db.Decimal(20, 6)
-  isActive   Boolean           @default(true) @map("is_active")
-  operations ClinicOperation[]
+  id             String               @id @default(uuid(7)) @db.Uuid
+  tenantId       String               @map("tenant_id") @db.Uuid
+  name           String
+  price          Decimal              @default(0) @db.Decimal(20, 6)
+  isActive       Boolean              @default(true) @map("is_active")
+  operations     ClinicOperation[]
+  contractPrices ClinicInsurerPrice[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
@@ -5075,45 +5088,46 @@ model ClinicProcedure {
 }
 
 model ClinicAdmission {
-  id            String                @id @default(uuid(7)) @db.Uuid
-  tenantId      String                @map("tenant_id") @db.Uuid
-  patientId     String                @map("patient_id") @db.Uuid
-  providerId    String                @map("provider_id") @db.Uuid
-  bedId         String                @map("bed_id") @db.Uuid
-  branchId      String                @map("branch_id") @db.Uuid
-  status        ClinicAdmissionStatus @default(admitted)
+  id            String                    @id @default(uuid(7)) @db.Uuid
+  tenantId      String                    @map("tenant_id") @db.Uuid
+  patientId     String                    @map("patient_id") @db.Uuid
+  providerId    String                    @map("provider_id") @db.Uuid
+  bedId         String                    @map("bed_id") @db.Uuid
+  branchId      String                    @map("branch_id") @db.Uuid
+  status        ClinicAdmissionStatus     @default(admitted)
   reason        String?
   summary       String?
-  admittedDay   DateTime              @map("admitted_day") @db.Date
-  dischargedDay DateTime?             @map("discharged_day") @db.Date
-  dailyPrice    Decimal               @map("daily_price") @db.Decimal(20, 6)
-  segmentDay    DateTime              @map("segment_day") @db.Date
-  nightsBefore  Int                   @default(0) @map("nights_before")
-  billedBefore  Decimal               @default(0) @map("billed_before") @db.Decimal(20, 6)
-  total         Decimal?              @db.Decimal(20, 6)
-  totalReason   String?               @map("total_reason")
-  invoiceId     String?               @map("invoice_id") @db.Uuid
-  createdBy     String                @map("created_by") @db.Uuid
-  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  admittedDay   DateTime                  @map("admitted_day") @db.Date
+  dischargedDay DateTime?                 @map("discharged_day") @db.Date
+  dailyPrice    Decimal                   @map("daily_price") @db.Decimal(20, 6)
+  segmentDay    DateTime                  @map("segment_day") @db.Date
+  nightsBefore  Int                       @default(0) @map("nights_before")
+  billedBefore  Decimal                   @default(0) @map("billed_before") @db.Decimal(20, 6)
+  total         Decimal?                  @db.Decimal(20, 6)
+  totalReason   String?                   @map("total_reason")
+  invoiceId     String?                   @map("invoice_id") @db.Uuid
+  createdBy     String                    @map("created_by") @db.Uuid
+  createdAt     DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
   notes         ClinicAdmissionNote[]
   operations    ClinicOperation[]
   supplies      ClinicSupply[]
   deposits      ClinicDeposit[]
-  patient       ClinicPatient         @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_patient_fkey")
-  provider      BookingProvider       @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_provider_fkey")
-  bed           ClinicBed             @relation(fields: [tenantId, bedId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_bed_fkey")
-  branch        Branch                @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_branch_fkey")
-  extraClaims ClinicExtraClaim[]
-  orders      ClinicOrder[]
-  vitals      ClinicVital[]
-  medOrders   ClinicMedOrder[]
+  patient       ClinicPatient             @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_patient_fkey")
+  provider      BookingProvider           @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_provider_fkey")
+  bed           ClinicBed                 @relation(fields: [tenantId, bedId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_bed_fkey")
+  branch        Branch                    @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_branch_fkey")
+  extraClaims   ClinicExtraClaim[]
+  orders        ClinicOrder[]
+  vitals        ClinicVital[]
+  medOrders     ClinicMedOrder[]
   emergency     ClinicEmergency?
   condition     ClinicDischargeCondition?
   instructions  String?
-  followUpDate  DateTime?             @map("follow_up_date") @db.Date
-  dischargeMeds String?               @map("discharge_meds")
+  followUpDate  DateTime?                 @map("follow_up_date") @db.Date
+  dischargeMeds String?                   @map("discharge_meds")
   diagnoses     ClinicDiagnosis[]
   reports       ClinicMedicalReport[]
+  approvals     ClinicApproval[]
 
   @@unique([tenantId, id])
   @@index([tenantId, status])
@@ -5182,18 +5196,18 @@ model ClinicOperatingRoom {
 }
 
 model ClinicOperation {
-  id          String                @id @default(uuid(7)) @db.Uuid
-  tenantId    String                @map("tenant_id") @db.Uuid
-  admissionId String                @map("admission_id") @db.Uuid
-  procedureId String                @map("procedure_id") @db.Uuid
-  surgeonId   String                @map("surgeon_id") @db.Uuid
-  name        String
-  price       Decimal               @db.Decimal(20, 6)
-  date        DateTime              @db.Date
-  startMinute Int?                  @map("start_minute")
-  status      ClinicOperationStatus @default(scheduled)
-  report      String?
-  createdBy   String                @map("created_by") @db.Uuid
+  id              String                 @id @default(uuid(7)) @db.Uuid
+  tenantId        String                 @map("tenant_id") @db.Uuid
+  admissionId     String                 @map("admission_id") @db.Uuid
+  procedureId     String                 @map("procedure_id") @db.Uuid
+  surgeonId       String                 @map("surgeon_id") @db.Uuid
+  name            String
+  price           Decimal                @db.Decimal(20, 6)
+  date            DateTime               @db.Date
+  startMinute     Int?                   @map("start_minute")
+  status          ClinicOperationStatus  @default(scheduled)
+  report          String?
+  createdBy       String                 @map("created_by") @db.Uuid
   roomId          String?                @map("room_id") @db.Uuid
   durationMinutes Int?                   @map("duration_minutes")
   anesthesia      ClinicAnesthesia?
@@ -5210,12 +5224,13 @@ model ClinicOperation {
   postop          String?
   reportBy        String?                @map("report_by") @db.Uuid
   reportAt        DateTime?              @map("report_at") @db.Timestamptz(6)
-  admission   ClinicAdmission       @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_operations_admission_fkey")
-  procedure   ClinicProcedure       @relation(fields: [tenantId, procedureId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_operations_procedure_fkey")
-  surgeon     BookingProvider       @relation(fields: [tenantId, surgeonId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_operations_surgeon_fkey")
+  admission       ClinicAdmission        @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_operations_admission_fkey")
+  procedure       ClinicProcedure        @relation(fields: [tenantId, procedureId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_operations_procedure_fkey")
+  surgeon         BookingProvider        @relation(fields: [tenantId, surgeonId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_operations_surgeon_fkey")
   room            ClinicOperatingRoom?   @relation(fields: [tenantId, roomId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_operations_room_fkey")
   team            ClinicOperationTeam[]
   checks          ClinicOperationCheck[]
+  approvalLines   ClinicApprovalLine[]
 
   @@unique([tenantId, id])
   @@index([tenantId, admissionId], map: "clinic_operations_admission_idx")
@@ -5260,27 +5275,27 @@ model ClinicOperationCheck {
 
 /// A sales rep of a distribution company: a van warehouse of their own and the salesperson their sales carry.
 model DistRep {
-  id             String      @id @default(uuid(7)) @db.Uuid
-  tenantId       String      @map("tenant_id") @db.Uuid
+  id             String           @id @default(uuid(7)) @db.Uuid
+  tenantId       String           @map("tenant_id") @db.Uuid
   name           String
-  userId         String?     @map("user_id") @db.Uuid
-  salespersonId  String      @map("salesperson_id") @db.Uuid
-  branchId       String      @map("branch_id") @db.Uuid
-  vanWarehouseId String      @map("van_warehouse_id") @db.Uuid
+  userId         String?          @map("user_id") @db.Uuid
+  salespersonId  String           @map("salesperson_id") @db.Uuid
+  branchId       String           @map("branch_id") @db.Uuid
+  vanWarehouseId String           @map("van_warehouse_id") @db.Uuid
   phone          String?
-  vehiclePlate   String?     @map("vehicle_plate")
-  isActive       Boolean     @default(true) @map("is_active")
-  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
-  cashAccountId  String?     @map("cash_account_id") @db.Uuid
+  vehiclePlate   String?          @map("vehicle_plate")
+  isActive       Boolean          @default(true) @map("is_active")
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  cashAccountId  String?          @map("cash_account_id") @db.Uuid
   ops            DistRepOp[]
   settlements    DistSettlement[]
-  cashAccount    Account?    @relation(fields: [tenantId, cashAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_reps_cash_account_fkey")
+  cashAccount    Account?         @relation(fields: [tenantId, cashAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_reps_cash_account_fkey")
   routes         DistRoute[]
   visits         DistVisit[]
-  salesperson    Salesperson @relation(fields: [tenantId, salespersonId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_reps_salesperson_fkey")
-  branch         Branch      @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_reps_branch_fkey")
-  van            Warehouse   @relation(fields: [tenantId, vanWarehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_reps_van_fkey")
+  salesperson    Salesperson      @relation(fields: [tenantId, salespersonId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_reps_salesperson_fkey")
+  branch         Branch           @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_reps_branch_fkey")
+  van            Warehouse        @relation(fields: [tenantId, vanWarehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_reps_van_fkey")
 
   loads DistLoad[]
 
@@ -5680,6 +5695,7 @@ model ReLease {
 
   /// The management fee agreed when the contract was signed.
   feePercent Decimal @default(0) @map("fee_percent") @db.Decimal(5, 2)
+
   @@unique([tenantId, id])
   @@unique([tenantId, number])
   @@index([tenantId, unitId])
@@ -5728,6 +5744,7 @@ model ReCollection {
   feePercent        Decimal @default(0) @map("fee_percent") @db.Decimal(5, 2)
   feeMoveId         String? @map("fee_move_id") @db.Uuid
   feeReturnedMoveId String? @map("fee_returned_move_id") @db.Uuid
+
   @@index([tenantId, installmentId])
   @@map("re_collections")
 }
@@ -6011,7 +6028,7 @@ model ScScore {
 
 /// Transport and car rental: one row per company.
 model FlSettings {
-  tenantId   String  @id @map("tenant_id") @db.Uuid
+  tenantId     String  @id @map("tenant_id") @db.Uuid
   tripItemId   String? @map("trip_item_id") @db.Uuid
   rentalItemId String? @map("rental_item_id") @db.Uuid
 
@@ -6106,30 +6123,30 @@ model FlExpense {
 
 /// A car rented by the day: booked, handed over, returned and invoiced. Prices include tax.
 model FlRental {
-  id             String    @id @default(uuid(7)) @db.Uuid
-  tenantId       String    @map("tenant_id") @db.Uuid
-  branchId       String    @map("branch_id") @db.Uuid
+  id             String      @id @default(uuid(7)) @db.Uuid
+  tenantId       String      @map("tenant_id") @db.Uuid
+  branchId       String      @map("branch_id") @db.Uuid
   number         String
-  vehicleId      String    @map("vehicle_id") @db.Uuid
-  customerId     String    @map("customer_id") @db.Uuid
-  status         String    @default("booked")
-  startDate      DateTime  @map("start_date") @db.Date
-  endDate        DateTime  @map("end_date") @db.Date
-  dailyRate      Decimal   @map("daily_rate") @db.Decimal(20, 6)
-  taxCodeId      String    @map("tax_code_id") @db.Uuid
-  kmPerDay       Int?      @map("km_per_day")
-  extraKmPrice   Decimal   @default(0) @map("extra_km_price") @db.Decimal(20, 6)
-  renterName     String?   @map("renter_name")
-  renterIdNumber String?   @map("renter_id_number")
-  licenseNumber  String?   @map("license_number")
-  licenseExpiry  DateTime? @map("license_expiry") @db.Date
-  kmOut          Int?      @map("km_out")
-  kmIn           Int?      @map("km_in")
-  returnedOn     DateTime? @map("returned_on") @db.Date
-  invoiceId      String?   @map("invoice_id") @db.Uuid
+  vehicleId      String      @map("vehicle_id") @db.Uuid
+  customerId     String      @map("customer_id") @db.Uuid
+  status         String      @default("booked")
+  startDate      DateTime    @map("start_date") @db.Date
+  endDate        DateTime    @map("end_date") @db.Date
+  dailyRate      Decimal     @map("daily_rate") @db.Decimal(20, 6)
+  taxCodeId      String      @map("tax_code_id") @db.Uuid
+  kmPerDay       Int?        @map("km_per_day")
+  extraKmPrice   Decimal     @default(0) @map("extra_km_price") @db.Decimal(20, 6)
+  renterName     String?     @map("renter_name")
+  renterIdNumber String?     @map("renter_id_number")
+  licenseNumber  String?     @map("license_number")
+  licenseExpiry  DateTime?   @map("license_expiry") @db.Date
+  kmOut          Int?        @map("km_out")
+  kmIn           Int?        @map("km_in")
+  returnedOn     DateTime?   @map("returned_on") @db.Date
+  invoiceId      String?     @map("invoice_id") @db.Uuid
   notes          String?
-  createdBy      String    @map("created_by") @db.Uuid
-  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy      String      @map("created_by") @db.Uuid
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   payments       FlPayment[]
 
   @@unique([tenantId, id])
@@ -6427,32 +6444,32 @@ enum ClinicDoseStatus {
 
 /// A doctor's medication order during a stay. Never edited: stopped, and a new one written.
 model ClinicMedOrder {
-  id          String          @id @default(uuid(7)) @db.Uuid
-  tenantId    String          @map("tenant_id") @db.Uuid
-  admissionId String          @map("admission_id") @db.Uuid
-  itemId      String?         @map("item_id") @db.Uuid
-  drug        String
-  dose        String
-  route       ClinicMedRoute
-  kind        ClinicMedKind
-  everyHours  Int?            @map("every_hours")
+  id           String          @id @default(uuid(7)) @db.Uuid
+  tenantId     String          @map("tenant_id") @db.Uuid
+  admissionId  String          @map("admission_id") @db.Uuid
+  itemId       String?         @map("item_id") @db.Uuid
+  drug         String
+  dose         String
+  route        ClinicMedRoute
+  kind         ClinicMedKind
+  everyHours   Int?            @map("every_hours")
   /// Minutes of the day on the company's clock.
-  times       Int[]           @default([])
-  startAt     DateTime        @map("start_at") @db.Timestamptz(6)
-  endAt       DateTime?       @map("end_at") @db.Timestamptz(6)
-  maxPerDay   Int?            @map("max_per_day")
+  times        Int[]           @default([])
+  startAt      DateTime        @map("start_at") @db.Timestamptz(6)
+  endAt        DateTime?       @map("end_at") @db.Timestamptz(6)
+  maxPerDay    Int?            @map("max_per_day")
   instructions String?
-  reason      String?
-  allergyAck  Boolean         @default(false) @map("allergy_ack")
-  createdBy   String          @map("created_by") @db.Uuid
-  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
-  stoppedAt   DateTime?       @map("stopped_at") @db.Timestamptz(6)
-  stoppedBy   String?         @map("stopped_by") @db.Uuid
-  stopReason  String?         @map("stop_reason")
-  admission   ClinicAdmission @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_med_orders_admission_fkey")
-  item        Item?           @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_med_orders_item_fkey")
-  doses       ClinicMedDose[]
-  supplies    ClinicSupply[]
+  reason       String?
+  allergyAck   Boolean         @default(false) @map("allergy_ack")
+  createdBy    String          @map("created_by") @db.Uuid
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  stoppedAt    DateTime?       @map("stopped_at") @db.Timestamptz(6)
+  stoppedBy    String?         @map("stopped_by") @db.Uuid
+  stopReason   String?         @map("stop_reason")
+  admission    ClinicAdmission @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_med_orders_admission_fkey")
+  item         Item?           @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_med_orders_item_fkey")
+  doses        ClinicMedDose[]
+  supplies     ClinicSupply[]
 
   @@unique([tenantId, id])
   @@index([tenantId, admissionId], map: "clinic_med_orders_admission_idx")
@@ -6675,4 +6692,114 @@ model ProjectLineCost {
   @@index([tenantId, projectId])
   @@index([tenantId, journalLineId])
   @@map("project_line_costs")
+}
+
+/// What a contract says of one kind of service; no row means list price and covered.
+model ClinicInsurerRate {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  tenantId        String        @map("tenant_id") @db.Uuid
+  insurerId       String        @map("insurer_id") @db.Uuid
+  kind            String
+  discountPercent Decimal       @default(0) @map("discount_percent") @db.Decimal(5, 2)
+  covered         Boolean       @default(true)
+  copayPercent    Int?          @map("copay_percent")
+  needsApproval   Boolean       @default(false) @map("needs_approval")
+  insurer         ClinicInsurer @relation(fields: [tenantId, insurerId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "clinic_insurer_rates_insurer_fkey")
+
+  @@unique([tenantId, insurerId, kind], map: "clinic_insurer_rates_kind_key")
+  @@map("clinic_insurer_rates")
+}
+
+/// A named service of a contract: a test, an operation or a doctor's fee.
+model ClinicInsurerPrice {
+  id            String           @id @default(uuid(7)) @db.Uuid
+  tenantId      String           @map("tenant_id") @db.Uuid
+  insurerId     String           @map("insurer_id") @db.Uuid
+  testId        String?          @map("test_id") @db.Uuid
+  procedureId   String?          @map("procedure_id") @db.Uuid
+  providerId    String?          @map("provider_id") @db.Uuid
+  price         Decimal?         @db.Decimal(20, 6)
+  covered       Boolean          @default(true)
+  needsApproval Boolean          @default(false) @map("needs_approval")
+  insurer       ClinicInsurer    @relation(fields: [tenantId, insurerId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "clinic_insurer_prices_insurer_fkey")
+  test          ClinicTest?      @relation(fields: [tenantId, testId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "clinic_insurer_prices_test_fkey")
+  procedure     ClinicProcedure? @relation(fields: [tenantId, procedureId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "clinic_insurer_prices_procedure_fkey")
+  provider      BookingProvider? @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "clinic_insurer_prices_provider_fkey")
+
+  @@unique([tenantId, insurerId, testId], map: "clinic_insurer_prices_test_key")
+  @@unique([tenantId, insurerId, procedureId], map: "clinic_insurer_prices_procedure_key")
+  @@unique([tenantId, insurerId, providerId], map: "clinic_insurer_prices_provider_key")
+  @@map("clinic_insurer_prices")
+}
+
+/// A prior approval asked of an insurer, and its reply.
+model ClinicApproval {
+  id             String               @id @default(uuid(7)) @db.Uuid
+  tenantId       String               @map("tenant_id") @db.Uuid
+  number         Int
+  patientId      String               @map("patient_id") @db.Uuid
+  insurerId      String               @map("insurer_id") @db.Uuid
+  memberNo       String?              @map("member_no")
+  bookingId      String?              @map("booking_id") @db.Uuid
+  admissionId    String?              @map("admission_id") @db.Uuid
+  status         String               @default("requested")
+  approvalNo     String?              @map("approval_no")
+  approvedAmount Decimal?             @map("approved_amount") @db.Decimal(20, 6)
+  validFrom      DateTime?            @map("valid_from") @db.Date
+  validTo        DateTime?            @map("valid_to") @db.Date
+  requestNote    String?              @map("request_note")
+  replyNote      String?              @map("reply_note")
+  cancelReason   String?              @map("cancel_reason")
+  requestedBy    String               @map("requested_by") @db.Uuid
+  requestedAt    DateTime             @default(now()) @map("requested_at") @db.Timestamptz(6)
+  repliedBy      String?              @map("replied_by") @db.Uuid
+  repliedAt      DateTime?            @map("replied_at") @db.Timestamptz(6)
+  sentAt         DateTime?            @map("sent_at") @db.Timestamptz(6)
+  lines          ClinicApprovalLine[]
+  uses           ClinicApprovalUse[]
+  patient        ClinicPatient        @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_approvals_patient_fkey")
+  insurer        ClinicInsurer        @relation(fields: [tenantId, insurerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_approvals_insurer_fkey")
+  booking        Booking?             @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_approvals_booking_fkey")
+  admission      ClinicAdmission?     @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_approvals_admission_fkey")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number], map: "clinic_approvals_number_key")
+  @@index([tenantId, bookingId], map: "clinic_approvals_booking_idx")
+  @@index([tenantId, admissionId], map: "clinic_approvals_admission_idx")
+  @@map("clinic_approvals")
+}
+
+model ClinicApprovalLine {
+  id            String           @id @default(uuid(7)) @db.Uuid
+  tenantId      String           @map("tenant_id") @db.Uuid
+  approvalId    String           @map("approval_id") @db.Uuid
+  position      Int
+  orderId       String?          @map("order_id") @db.Uuid
+  operationId   String?          @map("operation_id") @db.Uuid
+  kind          String?
+  name          String
+  listPrice     Decimal          @map("list_price") @db.Decimal(20, 6)
+  contractPrice Decimal          @map("contract_price") @db.Decimal(20, 6)
+  decision      String           @default("pending")
+  approval      ClinicApproval   @relation(fields: [tenantId, approvalId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_approval_lines_approval_fkey")
+  order         ClinicOrder?     @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_approval_lines_order_fkey")
+  operation     ClinicOperation? @relation(fields: [tenantId, operationId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_approval_lines_operation_fkey")
+
+  @@index([tenantId, approvalId], map: "clinic_approval_lines_approval_idx")
+  @@map("clinic_approval_lines")
+}
+
+/// A claim invoice billed under an approval.
+model ClinicApprovalUse {
+  id         String         @id @default(uuid(7)) @db.Uuid
+  tenantId   String         @map("tenant_id") @db.Uuid
+  approvalId String         @map("approval_id") @db.Uuid
+  invoiceId  String         @map("invoice_id") @db.Uuid
+  amount     Decimal        @db.Decimal(20, 6)
+  approval   ClinicApproval @relation(fields: [tenantId, approvalId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_approval_uses_approval_fkey")
+  invoice    SalesInvoice   @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_approval_uses_invoice_fkey")
+
+  @@index([tenantId, approvalId], map: "clinic_approval_uses_approval_idx")
+  @@index([tenantId, invoiceId], map: "clinic_approval_uses_invoice_idx")
+  @@map("clinic_approval_uses")
 }

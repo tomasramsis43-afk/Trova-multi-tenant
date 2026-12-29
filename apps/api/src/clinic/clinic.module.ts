@@ -7,7 +7,10 @@ import { InventoryModule } from '../inventory/inventory.module.js';
 import { BookingModule } from '../booking/booking.module.js';
 import { SalesModule } from '../sales/sales.module.js';
 import { AppointmentsService } from './appointments.service.js';
+import { ApprovalsController } from './approvals.controller.js';
+import { ApprovalsService } from './approvals.service.js';
 import { ClinicBillingService } from './billing.service.js';
+import { ContractService } from './contracts.service.js';
 import { OperationsController } from './operations.controller.js';
 import { OperationsService } from './operations.service.js';
 import { InsuranceService } from './insurance.service.js';
@@ -35,6 +38,7 @@ import { VisitsService } from './visits.service.js';
     OperationsController,
     StayController,
     RecordsController,
+    ApprovalsController,
   ],
   providers: [
     ClinicSetupService,
@@ -46,6 +50,8 @@ import { VisitsService } from './visits.service.js';
     MedicalReportsService,
     EmergencyService,
     ClinicBillingService,
+    ContractService,
+    ApprovalsService,
     InsuranceService,
     LabService,
     InpatientService,

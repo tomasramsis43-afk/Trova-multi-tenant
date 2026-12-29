@@ -1,5 +1,16 @@
 /** Error codes of the clinic API, in the words the user reads. */
 export const CLINIC_ERRORS: Record<string, string> = {
+  CONTRACT_ENDED: 'عقد شركة التأمين غير سارٍ في يوم الخدمة. يُحصّل المبلغ من المريض.',
+  NOT_COVERED: 'لا يغطي عقد شركة التأمين أيًّا من هذه البنود. يُحصّل المبلغ من المريض.',
+  NOTHING_TO_CLAIM: 'لا يوجد مبلغ تُطالَب به شركة التأمين حسب العقد. حصّل المبلغ من المريض.',
+  CONTRACT_SERVICE_NOT_FOUND: 'الخدمة غير موجودة في العقد.',
+  APPROVAL_REQUIRED: 'توجد بنود تحتاج إلى موافقة مسبقة سارية من شركة التأمين.',
+  APPROVAL_EXCEEDED: 'المطلوب من شركة التأمين أكبر من المبلغ الموافق عليه.',
+  APPROVAL_NOT_FOUND: 'طلب الموافقة غير موجود.',
+  APPROVAL_CANCELLED: 'طلب الموافقة ملغى.',
+  APPROVAL_IN_USE: 'استُخدمت الموافقة في مطالبة قائمة، فلا يمكن تعديلها أو إلغاؤها.',
+  APPROVAL_LINES_CHANGED: 'تغيّرت بنود الطلب. أغلقه وافتحه من جديد.',
+  APPROVAL_NO_REQUIRED: 'أدخل رقم الموافقة كما ورد من شركة التأمين.',
   EMERGENCY_NOT_FOUND: 'حالة الطوارئ غير موجودة.',
   EMERGENCY_OPEN: 'للمريض حالة طوارئ مفتوحة. تابعها من قائمة الطوارئ.',
   EMERGENCY_RANGE_TOO_LARGE: 'في هذه الفترة حالات كثيرة. اختر فترة أقصر.',

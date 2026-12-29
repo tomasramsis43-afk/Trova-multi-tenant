@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
-import { add, compare, div, isZero, mul, roundToCurrency, sub } from '@trova/money';
+import { add, compare, isZero, roundToCurrency, sub } from '@trova/money';
 import type { BranchScope } from '../authz/branch-scope.js';
 import { JournalService } from '../accounting/journal.service.js';
 import { createRefund, refundedFrom } from '../accounting/refunds.js';
@@ -14,16 +14,22 @@ import { liveInvoices } from '../projects/billed.js';
 import { ReceiptService, receivingAccounts } from '../sales/receipt.service.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
 import { audit, companyDay, type Ctx } from './common.js';
+import {
+  billView,
+  ContractService,
+  spreadTotal,
+  stayLines,
+  type BillLine,
+  type Cover,
+  type Covered,
+} from './contracts.service.js';
+import { copayOf } from './contract.js';
 import { walkInCustomer } from './walk-in.js';
+
+export { copayOf };
 
 /** Exemptions that need the buyer's national id, which the walk-in customer does not have. */
 const NEEDS_BUYER_ID = ['VATEX-SA-HEA', 'VATEX-SA-EDU'];
-
-/** What the patient pays of an insured fee: the share, never above the cap. */
-export function copayOf(fee: string, percent: number, max: string | null, currency: string) {
-  const share = roundToCurrency(div(mul(fee, String(percent)), '100', 6), currency);
-  return max !== null && compare(share, max) > 0 ? roundToCurrency(max, currency) : share;
-}
 
 /**
  * The desk works inside the appointment's branch: its warehouse, and only cash and bank accounts
@@ -51,13 +57,35 @@ function contentOf(orders: { kind: string }[]): OrdersContent {
 const feeLine = (b: { emergency: unknown; provider: { name: string } }) =>
   `${b.emergency ? 'كشف طوارئ' : 'كشف'}: ${b.provider.name}`;
 
-/** `total` is the whole bill the desk was shown; needed when it goes to an insurer. */
+/**
+ * `total` is the whole bill the desk was shown; needed when it goes to an insurer. `billed` is
+ * the insurer's part it was shown; needed once a contract changes it.
+ */
 interface CollectInput {
   accountId?: string;
   amount: string;
   total?: string;
+  billed?: string;
   insured?: boolean;
   approvalNo?: string;
+}
+
+/** Why nothing can go to the insurer, as the error the desk reads. */
+const refusal = (cover: Cover | null) =>
+  new ConflictException({
+    code:
+      cover?.none === 'CONTRACT_ENDED' ||
+      cover?.none === 'NOT_COVERED' ||
+      cover?.none === 'NOTHING_TO_CLAIM'
+        ? cover.none
+        : 'NO_POLICY',
+  });
+
+/** The desk must have been shown what is about to be billed. */
+function sameFigure(cover: Covered, shown: string | undefined, code: string): void {
+  if (shown === undefined ? cover.changed : compare(shown, cover.billed) !== 0) {
+    throw new ConflictException({ code });
+  }
 }
 
 /**
@@ -70,6 +98,7 @@ export class ClinicBillingService {
     private readonly invoices: SalesInvoiceService,
     private readonly receipts: ReceiptService,
     private readonly journal: JournalService,
+    private readonly contracts: ContractService,
   ) {}
 
   async settings(tx: TenantTx, tenantId: string) {
@@ -142,7 +171,7 @@ export class ClinicBillingService {
             insurer: true,
           },
         },
-        claim: { select: { invoiceId: true, patientShare: true } },
+        claim: { select: { invoiceId: true, patientShare: true, approvalNo: true } },
         emergency: { select: { fee: true } },
       },
     });
@@ -252,8 +281,29 @@ export class ClinicBillingService {
     return (await liveInvoices(tx, ids)).size > 0;
   }
 
-  /** What the desk shows before taking the money. */
-  async preview(tx: TenantTx, id: string) {
+  /** The visit's fee as one line of a contract bill. */
+  private async visitCover(
+    tx: TenantTx,
+    b: Awaited<ReturnType<ClinicBillingService['booking']>>,
+    id: string,
+    fee: string,
+  ) {
+    const doctor = await tx.clinicDoctor.findFirst({
+      where: { providerId: b.providerId },
+      select: { fee: true },
+    });
+    // The price agreed for a doctor is for a full visit, never more than a follow-up was charged.
+    const other = b.emergency !== null || (!!doctor?.fee && compare(fee, doctor.fee.toFixed()) < 0);
+    return this.contracts.cover(
+      tx,
+      b.tenantId,
+      { patientId: b.patient.id, on: b.date, bookingId: id, emergency: b.emergency !== null },
+      [{ key: 'visit', kind: 'visit', target: `provider:${b.providerId}`, list: fee, other }],
+    );
+  }
+
+  /** What the desk shows before taking the money. `amount`: the fee as typed, if it was. */
+  async preview(tx: TenantTx, id: string, amount?: string) {
     const b = await this.booking(tx, id);
     const doctor = await tx.clinicDoctor.findFirst({
       where: { providerId: b.providerId },
@@ -279,17 +329,29 @@ export class ClinicBillingService {
             percent: p.copayPercent ?? p.insurer.copayPercent,
             max: p.insurer.copayMax?.toFixed() ?? null,
             expired: p.policyExpiry !== null && p.policyExpiry < b.date,
+            ended: false,
           }
         : null;
+    const base = (b.emergency?.fee ?? doctor?.fee)?.toFixed() ?? '0';
+    let bill = null;
+    const list = amount ?? base;
+    if (policy && !policy.expired && resend === null && share === null && !isZero(list)) {
+      const cover = await this.visitCover(tx, b, id, list);
+      if (cover.none === 'CONTRACT_ENDED') policy.ended = true;
+      else if (cover.none !== 'NO_POLICY' && cover.none !== 'POLICY_EXPIRED') {
+        bill = { list, ...billView(cover), notCovered: cover.none !== null };
+      }
+    }
     return {
       patient: p.name,
       doctor: b.provider.name,
-      fee: open ? owed : (resend ?? share ?? (b.emergency?.fee ?? doctor?.fee)?.toFixed() ?? '0'),
+      fee: open ? owed : (resend ?? share ?? base),
       // What is already billed is collected whole: the amount is not typed again.
       fixed: open || resend !== null || share !== null,
       resend: resend !== null,
       collected: done,
       policy,
+      bill,
       accounts: accounts
         .filter((a) => a.isActive && (!a.currency || a.currency === tenant.baseCurrency))
         .map((a) => ({ id: a.id, code: a.code, nameAr: a.nameAr })),
@@ -355,6 +417,7 @@ export class ClinicBillingService {
       approvalNo?: string;
       /** What the desk was shown: refused if the policy changed since. */
       patientShare?: string;
+      billed?: string;
     },
   ) {
     // One collection per appointment: a second press waits here, then finds the invoice.
@@ -408,23 +471,22 @@ export class ClinicBillingService {
         throw new ConflictException({ code: 'POLICY_EXPIRED' });
       }
       const fee = roundToCurrency(input.amount, baseCurrency);
-      cash =
-        resend !== null
-          ? '0'
-          : copayOf(
-              fee,
-              p.copayPercent ?? p.insurer.copayPercent,
-              p.insurer.copayMax?.toFixed() ?? null,
-              baseCurrency,
-            );
-      if (
-        resend === null &&
-        input.patientShare !== undefined &&
-        compare(cash, input.patientShare) !== 0
-      ) {
-        throw new ConflictException({ code: 'SHARE_CHANGED' });
+      let cover: Covered | null = null;
+      let rest = fee;
+      cash = '0';
+      // A claim sent again keeps its amount: nothing is priced a second time.
+      if (resend === null) {
+        const found = await this.visitCover(tx, b, bookingId, fee);
+        if (found.none !== null) throw refusal(found);
+        cover = found;
+        cash = found.patient;
+        rest = found.billed;
+        if (input.patientShare !== undefined && compare(cash, input.patientShare) !== 0) {
+          throw new ConflictException({ code: 'SHARE_CHANGED' });
+        }
+        sameFigure(found, input.billed, 'SHARE_CHANGED');
+        this.contracts.enforce(found);
       }
-      const rest = sub(fee, cash);
       // Taken before the invoice: two desks billing one insurer queue instead of deadlocking.
       await tx.$executeRaw`SELECT 1 FROM customers WHERE id = ${p.insurer.customerId}::uuid FOR UPDATE`;
       if (compare(rest, '0') > 0) {
@@ -442,7 +504,8 @@ export class ClinicBillingService {
           patientId: p.id,
           insurerId: p.insurer.id,
           memberNo: p.memberNo,
-          approvalNo: input.approvalNo ?? null,
+          approvalNo:
+            cover?.approvalNo ?? input.approvalNo ?? (resend !== null ? b.claim!.approvalNo : null),
           invoiceId: doc.id,
           // What the patient paid stays theirs when the insurer's part is sent again.
           patientShare: resend !== null ? b.claim!.patientShare.toFixed() : cash,
@@ -455,6 +518,8 @@ export class ClinicBillingService {
           update: data,
           select: { id: true },
         });
+        if (cover) await this.contracts.recordUses(tx, ctx.tenantId, cover, doc.id);
+        else await this.contracts.moveUses(tx, ctx.tenantId, b.claim!.invoiceId, doc.id);
         claimed = { invoiceId: doc.id, amount: doc.total };
       }
     }
@@ -515,32 +580,6 @@ export class ClinicBillingService {
     };
   }
 
-  /**
-   * What a patient's policy would carry of a bill dated `on`; null when nothing: no active
-   * insurer, an expired policy, or a share that is the whole bill.
-   */
-  private async cover(tx: TenantTx, tenantId: string, patientId: string, total: string, on: Date) {
-    const p = await tx.clinicPatient.findUniqueOrThrow({
-      where: { id: patientId },
-      select: { memberNo: true, copayPercent: true, policyExpiry: true, insurer: true },
-    });
-    if (!p.insurer?.isActive || (p.policyExpiry && p.policyExpiry < on)) return null;
-    const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
-      where: { id: tenantId },
-      select: { baseCurrency: true },
-    });
-    // A price with more places than the currency would leave a crumb nobody can be billed.
-    const whole = roundToCurrency(total, baseCurrency);
-    const share = copayOf(
-      whole,
-      p.copayPercent ?? p.insurer.copayPercent,
-      p.insurer.copayMax?.toFixed() ?? null,
-      baseCurrency,
-    );
-    if (compare(share, whole) >= 0) return null;
-    return { insurer: p.insurer, memberNo: p.memberNo, share, total: whole };
-  }
-
   /** Bills the insurer's part and keeps the claim; the invoice says neither who nor why. */
   private async claimExtra(
     tx: TenantTx,
@@ -552,12 +591,8 @@ export class ClinicBillingService {
       bookingId?: string;
       admissionId?: string;
       patientId: string;
-      cover: {
-        insurer: { id: string; customerId: string };
-        memberNo: string | null;
-        share: string;
-        total: string;
-      };
+      cover: Covered;
+      patientShare: string;
       approvalNo?: string;
       date: Date;
     },
@@ -572,7 +607,7 @@ export class ClinicBillingService {
       at,
       input.description,
       input.cover.insurer.customerId,
-      sub(input.cover.total, input.cover.share),
+      input.cover.billed,
       input.date,
       { serviceItemId: s.serviceItemId, taxCodeId: s.taxCodeId },
     );
@@ -585,14 +620,41 @@ export class ClinicBillingService {
         patientId: input.patientId,
         insurerId: input.cover.insurer.id,
         memberNo: input.cover.memberNo,
-        approvalNo: input.approvalNo ?? null,
+        approvalNo: input.cover.approvalNo ?? input.approvalNo ?? null,
         invoiceId: doc.id,
-        patientShare: input.cover.share,
+        patientShare: input.patientShare,
         createdBy: ctx.userId,
       },
       select: { id: true },
     });
+    await this.contracts.recordUses(tx, ctx.tenantId, input.cover, doc.id);
     return { id: claim.id, invoiceId: doc.id, amount: doc.total };
+  }
+
+  /** The visit's tests and services that are about to be billed, priced by the contract. */
+  private async testsCover(
+    tx: TenantTx,
+    b: Awaited<ReturnType<ClinicBillingService['booking']>>,
+    bookingId: string,
+    orderIds: string[],
+  ) {
+    const orders = await tx.clinicOrder.findMany({
+      where: { id: { in: orderIds } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, testId: true, kind: true, price: true },
+    });
+    const lines: BillLine[] = orders.map((o) => ({
+      key: `order:${o.id}`,
+      kind: o.kind,
+      target: `test:${o.testId}`,
+      list: o.price.toFixed(),
+    }));
+    return this.contracts.cover(
+      tx,
+      b.tenantId,
+      { patientId: b.patient.id, on: b.date, bookingId, emergency: b.emergency !== null },
+      lines,
+    );
   }
 
   /**
@@ -648,9 +710,16 @@ export class ClinicBillingService {
       const counts = (o: (typeof own)[number]) => !!o.claim && live.has(o.claim.invoiceId);
       const again = uncovered.find((o) => counts(o) && !isZero(o.claim!.patientShare.toFixed()));
       if (again) {
+        // What the insurer did not cover was on the same invoice as the share: both are due again.
+        const beside = uncovered.filter(
+          (o) => !counts(o) && again.invoiceId !== null && o.invoiceId === again.invoiceId,
+        );
+        const share = again.claim!.patientShare.toFixed();
         debts.set(bookingId, {
-          ids: uncovered.filter((o) => o.claim?.id === again.claim!.id).map((o) => o.id),
-          total: again.claim!.patientShare.toFixed(),
+          ids: [...uncovered.filter((o) => o.claim?.id === again.claim!.id), ...beside].map(
+            (o) => o.id,
+          ),
+          total: beside.length ? add(share, ...beside.map((o) => o.price.toFixed())) : share,
           invoiceId: null,
           shareOnly: true,
         });
@@ -680,16 +749,14 @@ export class ClinicBillingService {
     const due = (await this.testDebts(tx, [id])).get(id);
     const { baseCurrency } = await tx.tenant.findFirstOrThrow({ select: { baseCurrency: true } });
     const accounts = await receivingAccounts(tx, deskScope(b.branchId));
-    const covered =
-      due && !due.invoiceId && !due.shareOnly
-        ? await this.cover(tx, b.tenantId, b.patient.id, due.total, b.date)
-        : null;
+    const cover =
+      due && !due.invoiceId && !due.shareOnly ? await this.testsCover(tx, b, id, due.ids) : null;
     return {
       patient: b.patient.name,
       count: due?.ids.length ?? 0,
       content: due?.content ?? 'tests',
       total: due?.total ?? '0',
-      insurance: covered && { insurer: covered.insurer.name, share: covered.share },
+      ...this.offer(cover),
       accounts: accounts
         .filter((a) => a.isActive && (!a.currency || a.currency === baseCurrency))
         .map((a) => ({ id: a.id, code: a.code, nameAr: a.nameAr })),
@@ -703,42 +770,55 @@ export class ClinicBillingService {
     const due = (await this.testDebts(tx, [bookingId])).get(bookingId);
     if (!due) throw new ConflictException({ code: 'FEE_COLLECTED' });
     const date = new Date(`${await companyDay(tx, ctx.tenantId)}T00:00:00.000Z`);
-    let covered = null;
+    let covered: Covered | null = null;
     if (input.insured) {
       // A bill already made is collected as it is.
-      covered =
-        due.invoiceId || due.shareOnly
-          ? null
-          : await this.cover(tx, ctx.tenantId, b.patient.id, due.total, b.date);
-      if (!covered) throw new ConflictException({ code: 'NO_POLICY' });
+      const found =
+        due.invoiceId || due.shareOnly ? null : await this.testsCover(tx, b, bookingId, due.ids);
+      if (found?.none !== null || isZero(found.billed)) throw refusal(found);
+      covered = found;
       // The insurer's part follows the whole bill, not only the share the desk was shown.
       if (!input.total || compare(input.total, due.total) !== 0) {
         throw new ConflictException({ code: 'TESTS_CHANGED' });
       }
+      sameFigure(covered, input.billed, 'TESTS_CHANGED');
     }
     // `amount` is the cash the desk was shown.
-    const total = covered ? covered.share : due.total;
+    const total = covered ? covered.patient : due.total;
     if (compare(input.amount, total) !== 0) {
       throw new ConflictException({ code: covered ? 'SHARE_CHANGED' : 'TESTS_CHANGED' });
     }
+    if (covered) this.contracts.enforce(covered);
     if (!isZero(total) && !input.accountId) {
       throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
     }
     let claimed: { amount: string; invoiceId: string } | null = null;
+    // The orders that go on the patient's invoice, if there is one.
+    let invoiced = due.ids;
     if (covered) {
+      const { uncoveredKeys } = covered;
+      const outside = due.ids.filter((o) => uncoveredKeys.has(`order:${o}`));
+      const inside = due.ids.filter((o) => !uncoveredKeys.has(`order:${o}`));
       const claim = await this.claimExtra(tx, ctx, b, {
         kind: 'tests',
         description: ORDERS_LINE[due.content!],
         bookingId,
         patientId: b.patient.id,
         cover: covered,
+        patientShare: covered.share,
         approvalNo: input.approvalNo,
         date,
       });
       await tx.clinicOrder.updateMany({
-        where: { id: { in: due.ids } },
+        where: { id: { in: inside } },
         data: { claimId: claim.id, invoiceId: null },
       });
+      await tx.clinicOrder.updateMany({
+        where: { id: { in: outside } },
+        data: { claimId: null, invoiceId: null },
+      });
+      // With no share, the invoice is the uncovered orders' alone.
+      if (isZero(covered.share)) invoiced = outside;
       claimed = claim;
     }
     let taken: { invoiceId: string; receiptId: string; amount: string } | null = null;
@@ -765,7 +845,7 @@ export class ClinicBillingService {
         });
         invoiceId = doc.id;
         amount = doc.total;
-        await tx.clinicOrder.updateMany({ where: { id: { in: due.ids } }, data: { invoiceId } });
+        await tx.clinicOrder.updateMany({ where: { id: { in: invoiced } }, data: { invoiceId } });
       }
       const receipt = await this.receipts.create(tx, ctx, deskScope(b.branchId), {
         requestId: randomUUID(),
@@ -1030,28 +1110,78 @@ export class ClinicBillingService {
       dischargedDay: a.dischargedDay!.toISOString().slice(0, 10),
       total: due?.total ?? '0',
       ...(await this.split(tx, id, due)),
-      insurance: await this.stayCover(tx, id, a, due),
+      ...(await this.stayOffer(tx, id, a, due)),
       accounts: accounts
         .filter((x) => x.isActive && (!x.currency || x.currency === baseCurrency))
         .map((x) => ({ id: x.id, code: x.code, nameAr: x.nameAr })),
     };
   }
 
-  /** What the desk shows if the stay goes to the insurer. */
+  /** What the screen offers: the insurer with its figures, or why it cannot take the bill. */
+  private offer(cover: Cover | null) {
+    const none = cover?.none;
+    return {
+      insurance:
+        cover?.none === null && !isZero(cover.billed)
+          ? { insurer: cover.insurer.name, share: cover.patient, bill: billView(cover) }
+          : null,
+      // Said only when the contract is why.
+      refused:
+        none === 'CONTRACT_ENDED' || none === 'NOT_COVERED' || none === 'NOTHING_TO_CLAIM'
+          ? none
+          : null,
+    };
+  }
+
+  private async stayOffer(
+    tx: TenantTx,
+    id: string,
+    a: Parameters<ClinicBillingService['stayCover']>[2],
+    due: { total: string; invoiceId: string | null; shareOnly?: boolean } | undefined,
+  ) {
+    if (!due || due.invoiceId || due.shareOnly) return this.offer(null);
+    const { insurance, refused } = this.offer(await this.stayCover(tx, id, a, due.total));
+    return {
+      insurance: insurance && {
+        ...insurance,
+        ...(await this.split(tx, id, { total: insurance.share, invoiceId: null })),
+      },
+      refused,
+    };
+  }
+
+  /** The stay's parts under the contract; their list total is the one the stay keeps. */
   private async stayCover(
     tx: TenantTx,
     id: string,
-    a: { tenantId: string; admittedDay: Date; patient: { id: string } },
-    due: { total: string; invoiceId: string | null; shareOnly?: boolean } | undefined,
+    a: {
+      tenantId: string;
+      admittedDay: Date;
+      dischargedDay: Date | null;
+      patient: { id: string };
+    },
+    total: string,
   ) {
-    if (!due || due.invoiceId || due.shareOnly) return null;
-    const covered = await this.cover(tx, a.tenantId, a.patient.id, due.total, a.admittedDay);
-    if (!covered) return null;
-    return {
-      insurer: covered.insurer.name,
-      share: covered.share,
-      ...(await this.split(tx, id, { total: covered.share, invoiceId: null })),
-    };
+    const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
+      where: { id: a.tenantId },
+      select: { baseCurrency: true },
+    });
+    const lines = spreadTotal(
+      await stayLines(tx, id, a.dischargedDay!, ['done']),
+      total,
+      baseCurrency,
+    );
+    return this.contracts.cover(
+      tx,
+      a.tenantId,
+      {
+        patientId: a.patient.id,
+        on: a.admittedDay,
+        until: a.dischargedDay!,
+        admissionId: id,
+      },
+      lines,
+    );
   }
 
   /** How much of the bill the deposits cover, and what is still to be paid now. */
@@ -1092,24 +1222,25 @@ export class ClinicBillingService {
     const due = (await this.stayDebts(tx, [id])).get(id);
     if (!due) throw new ConflictException({ code: 'FEE_COLLECTED' });
     const date = new Date(`${await companyDay(tx, ctx.tenantId)}T00:00:00.000Z`);
-    let covered = null;
+    let covered: Covered | null = null;
     if (input.insured) {
-      covered =
-        due.invoiceId || due.shareOnly
-          ? null
-          : await this.cover(tx, ctx.tenantId, a.patient.id, due.total, a.admittedDay);
-      if (!covered) throw new ConflictException({ code: 'NO_POLICY' });
+      const found =
+        due.invoiceId || due.shareOnly ? null : await this.stayCover(tx, id, a, due.total);
+      if (found?.none !== null || isZero(found.billed)) throw refusal(found);
+      covered = found;
       // The insurer's part follows the whole bill, not only the share the desk was shown.
       if (!input.total || compare(input.total, due.total) !== 0) {
         throw new ConflictException({ code: 'STAY_DUE_CHANGED' });
       }
+      sameFigure(covered, input.billed, 'STAY_DUE_CHANGED');
     }
     // What the patient owes, and of it the cash expected beside the deposits.
-    const bill = covered ? covered.share : due.total;
+    const bill = covered ? covered.patient : due.total;
     const { toPay } = await this.split(tx, id, { total: bill, invoiceId: due.invoiceId });
     if (compare(input.amount, toPay) !== 0) {
       throw new ConflictException({ code: 'STAY_DUE_CHANGED' });
     }
+    if (covered) this.contracts.enforce(covered);
     if (!isZero(toPay) && !input.accountId) {
       throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
     }
@@ -1121,6 +1252,8 @@ export class ClinicBillingService {
         admissionId: id,
         patientId: a.patient.id,
         cover: covered,
+        // Contents of a finished stay do not change: all the patient owes is kept on the claim.
+        patientShare: covered.patient,
         approvalNo: input.approvalNo,
         date,
       });
