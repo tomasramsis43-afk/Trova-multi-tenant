@@ -1,5 +1,12 @@
 /** Error codes of the clinic API, in the words the user reads. */
 export const CLINIC_ERRORS: Record<string, string> = {
+  OUTSIDE_HOURS: 'هذا الوقت خارج مواعيد عمل الطبيب. أكّد الحجز خارجها أو اختر وقتًا آخر.',
+  PROVIDER_AWAY: 'الطبيب غير متاح في هذا الوقت بسبب إجازة أو غياب. اختر وقتًا أو يومًا آخر.',
+  HOURS_OVERLAP: 'فترات العمل في اليوم الواحد متداخلة. صحّح الأوقات.',
+  ABSENCE_OVERLAP: 'توجد إجازة مسجّلة في الفترة نفسها.',
+  ABSENCE_PAST: 'لا يمكن تسجيل إجازة في فترة انقضت.',
+  ABSENCE_TOO_LONG: 'لا يمكن أن تتجاوز مدة الإجازة 366 يومًا.',
+  ABSENCE_NOT_FOUND: 'الإجازة غير موجودة.',
   WALK_IN_TODAY: 'الحضور من غير موعد يكون ليوم النهارده.',
   SLOT_TAKEN: 'هذا الموعد محجوز لمريض آخر. اختر وقتًا غيره.',
   ALREADY_BOOKED: 'للمريض حجز قائم عند هذا الطبيب في اليوم نفسه.',

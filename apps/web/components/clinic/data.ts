@@ -59,6 +59,35 @@ export interface Appointment {
     hasAllergy: boolean | null;
   };
 }
+export interface Slots {
+  /** False: no working hours were entered, so any time is taken. */
+  scheduled: boolean;
+  away: boolean;
+  slots: number[];
+  next: string | null;
+}
+export interface Absence {
+  id: string;
+  from: string;
+  to: string;
+  startMinute: number | null;
+  endMinute: number | null;
+}
+export interface Schedule {
+  hours: { weekday: number; startMinute: number; endMinute: number }[];
+  absences: Absence[];
+}
+export interface AbsenceMade {
+  id: string;
+  /** How many appointments it hits; `affected` names them for who may see appointments. */
+  count: number;
+  affected: {
+    id: string;
+    date: string;
+    startMinute: number | null;
+    patient: { name: string; phone: string | null };
+  }[];
+}
 export interface PatientRow {
   id: string;
   fileNo: string;

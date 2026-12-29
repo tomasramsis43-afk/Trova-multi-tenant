@@ -32,6 +32,11 @@ const BookDialog = dynamic(
   { ssr: false },
 );
 
+const RescheduleDialog = dynamic(
+  () => import('../../../components/clinic/reschedule-dialog').then((m) => m.RescheduleDialog),
+  { ssr: false },
+);
+
 /** The next step of each status, and what the button says. */
 const NEXT: Partial<Record<AppointmentStatus, [AppointmentStatus, string][]>> = {
   booked: [
@@ -69,6 +74,7 @@ export default function ClinicDayPage() {
   const [booking, setBooking] = useState(false);
   const [collecting, setCollecting] = useState<string | null>(null);
   const [billingTests, setBillingTests] = useState<string | null>(null);
+  const [moving, setMoving] = useState<Appointment | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const rows = day.data?.query === query ? day.data.rows : null;
@@ -187,6 +193,15 @@ export default function ClinicDayPage() {
                               </button>
                             ))
                           : null}
+                        {manage && r.status === 'booked' ? (
+                          <button
+                            type="button"
+                            className="t-btn t-btn-ghost"
+                            onClick={() => setMoving(r)}
+                          >
+                            {tr('تغيير الموعد')}
+                          </button>
+                        ) : null}
                         {may('records.view') && SEEN.includes(r.status) ? (
                           <Link className="t-btn t-btn-ghost" href={`/clinic/visits/${r.id}`}>
                             {tr('الكشف')}
@@ -245,6 +260,17 @@ export default function ClinicDayPage() {
           onClose={() => setBillingTests(null)}
           onSaved={() => {
             setBillingTests(null);
+            day.reload();
+          }}
+        />
+      ) : null}
+      {moving ? (
+        <RescheduleDialog
+          appointment={moving}
+          date={date}
+          onClose={() => setMoving(null)}
+          onSaved={() => {
+            setMoving(null);
             day.reload();
           }}
         />

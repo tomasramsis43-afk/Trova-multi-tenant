@@ -2,6 +2,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -33,6 +34,7 @@ import { InsuranceService } from './insurance.service.js';
 import { LabService } from './lab.service.js';
 import { ctxOf, inTenant, may, money, need, phone, seesRecords, text, uuid } from './common.js';
 import { MEDICAL_FIELDS, PatientsService } from './patients.service.js';
+import { ScheduleService } from './schedule.service.js';
 import { ClinicSetupService } from './setup.service.js';
 import { SuppliesService } from './supplies.service.js';
 import { VisitsService } from './visits.service.js';
@@ -108,11 +110,40 @@ const AppointmentBody = z.strictObject({
   duration: z.number().int().min(5).max(240).optional(),
   followUp: z.boolean().optional(),
   reason: text(500).optional(),
+  outsideHours: z.boolean().optional(),
 });
 const StatusBody = z.strictObject({
   status: z.enum(['booked', 'arrived', 'in_room', 'done', 'cancelled', 'no_show']),
 });
-const RescheduleBody = z.strictObject({ date: DateOnly, startMinute: minute });
+const RescheduleBody = z.strictObject({
+  date: DateOnly,
+  startMinute: minute,
+  outsideHours: z.boolean().optional(),
+});
+const endMinute = z.number().int().min(1).max(1440);
+const HoursBody = z.strictObject({
+  hours: z
+    .array(
+      z
+        .strictObject({ weekday: z.number().int().min(0).max(6), startMinute: minute, endMinute })
+        .refine((h) => h.startMinute < h.endMinute),
+    )
+    .max(50),
+});
+const AbsenceBody = z
+  .strictObject({
+    from: DateOnly,
+    to: DateOnly,
+    startMinute: minute.optional(),
+    endMinute: endMinute.optional(),
+  })
+  // Part of a day names both ends and stays on that day.
+  .refine((b) =>
+    b.startMinute === undefined
+      ? b.endMinute === undefined
+      : b.endMinute !== undefined && b.startMinute < b.endMinute && b.from === b.to,
+  );
+const SlotsQuery = z.strictObject({ date: DateOnly, except: uuid.optional() });
 
 const vital = (min: number, max: number) => z.number().int().min(min).max(max).nullable();
 const measure = (min: number, max: number) => z.number().min(min).max(max).nullable();
@@ -257,6 +288,7 @@ export class ClinicController {
     private readonly lab: LabService,
     private readonly inpatient: InpatientService,
     private readonly supplies: SuppliesService,
+    private readonly schedules: ScheduleService,
   ) {}
 
   private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
@@ -322,6 +354,53 @@ export class ClinicController {
   ) {
     await this.inTenant(req, (tx) => this.setup.updateDoctor(tx, ctxOf(req), id, b));
     return { ok: true };
+  }
+
+  @Get('doctors/:id/schedule')
+  @RequireAnyPermission('clinic.appointments.view', 'clinic.setup.manage')
+  doctorSchedule(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, (tx) => this.schedules.get(tx, ctxOf(req), id));
+  }
+
+  @Put('doctors/:id/hours')
+  @RequirePermission('clinic.setup.manage')
+  async saveHours(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(HoursBody)) b: z.infer<typeof HoursBody>,
+  ) {
+    await this.inTenant(req, (tx) => this.schedules.setHours(tx, ctxOf(req), id, b.hours));
+    return { ok: true };
+  }
+
+  @Post('doctors/:id/absences')
+  @HttpCode(201)
+  @RequireAnyPermission('clinic.setup.manage', 'clinic.appointments.manage')
+  addAbsence(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(AbsenceBody)) b: z.infer<typeof AbsenceBody>,
+  ) {
+    return this.inTenant(req, (tx) =>
+      this.schedules.addAbsence(tx, ctxOf(req), id, b, may(req, 'clinic.appointments.view')),
+    );
+  }
+
+  @Delete('absences/:id')
+  @RequireAnyPermission('clinic.setup.manage', 'clinic.appointments.manage')
+  async removeAbsence(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    await this.inTenant(req, (tx) => this.schedules.removeAbsence(tx, ctxOf(req), id));
+    return { ok: true };
+  }
+
+  @Get('doctors/:id/slots')
+  @RequirePermission('clinic.appointments.view')
+  slots(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Query(new ZodPipe(SlotsQuery)) q: z.infer<typeof SlotsQuery>,
+  ) {
+    return this.inTenant(req, (tx) => this.schedules.slots(tx, ctxOf(req), id, q.date, q.except));
   }
 
   @Get('patients')
@@ -424,9 +503,7 @@ export class ClinicController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(RescheduleBody)) b: z.infer<typeof RescheduleBody>,
   ) {
-    await this.inTenant(req, (tx) =>
-      this.appointments.reschedule(tx, ctxOf(req), id, b.date, b.startMinute),
-    );
+    await this.inTenant(req, (tx) => this.appointments.reschedule(tx, ctxOf(req), id, b));
     return { ok: true };
   }
 

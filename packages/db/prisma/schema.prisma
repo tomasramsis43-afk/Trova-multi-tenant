@@ -4538,10 +4538,45 @@ model BookingProvider {
   bookings    Booking[]
   admissions  ClinicAdmission[]
   operations  ClinicOperation[]
+  hours       BookingHours[]
+  absences    BookingAbsence[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, userId])
   @@map("booking_providers")
+}
+
+/// One working period of a weekday (0 is Sunday). A provider with none takes any time.
+model BookingHours {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  tenantId    String          @map("tenant_id") @db.Uuid
+  providerId  String          @map("provider_id") @db.Uuid
+  weekday     Int
+  startMinute Int             @map("start_minute")
+  endMinute   Int             @map("end_minute")
+  provider    BookingProvider @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "booking_hours_provider_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, providerId])
+  @@map("booking_hours")
+}
+
+/// Whole days, or part of one day when the minutes are set. No reason: it can be private.
+model BookingAbsence {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  tenantId    String          @map("tenant_id") @db.Uuid
+  providerId  String          @map("provider_id") @db.Uuid
+  fromDate    DateTime        @map("from_date") @db.Date
+  toDate      DateTime        @map("to_date") @db.Date
+  startMinute Int?            @map("start_minute")
+  endMinute   Int?            @map("end_minute")
+  createdBy   String          @map("created_by") @db.Uuid
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  provider    BookingProvider @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "booking_absences_provider_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, providerId, toDate])
+  @@map("booking_absences")
 }
 
 model ClinicDoctor {

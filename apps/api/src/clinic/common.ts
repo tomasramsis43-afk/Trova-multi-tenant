@@ -34,14 +34,34 @@ export function need(req: AuthzRequest, permission: string): void {
 /** Allergies, chronic conditions and medical notes. */
 export const seesRecords = (req: AuthzRequest): boolean => may(req, 'clinic.records.view');
 
-/** Today on the company's own calendar. */
-export async function companyDay(tx: TenantTx, tenantId: string): Promise<string> {
+/** The day and the minute of the day on the company's own clock. */
+export async function companyNow(
+  tx: TenantTx,
+  tenantId: string,
+): Promise<{ date: string; minute: number }> {
   const { timezone } = await tx.tenant.findUniqueOrThrow({
     where: { id: tenantId },
     select: { timezone: true },
   });
-  return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date());
+  const now = new Date();
+  const [hour, minute] = new Intl.DateTimeFormat('en-GB', {
+    timeZone: timezone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  })
+    .format(now)
+    .split(':')
+    .map(Number);
+  return {
+    date: new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(now),
+    minute: hour! * 60 + minute!,
+  };
 }
+
+/** Today on the company's own calendar. */
+export const companyDay = async (tx: TenantTx, tenantId: string): Promise<string> =>
+  (await companyNow(tx, tenantId)).date;
 
 /** Ids and file numbers only: patient details never go into the audit log. */
 export function audit(
