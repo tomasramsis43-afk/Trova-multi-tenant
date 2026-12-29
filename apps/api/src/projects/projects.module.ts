@@ -9,6 +9,9 @@ import { SubcontractsController } from './subcontracts.controller.js';
 import { BillingController } from './billing.controller.js';
 import { BillingService } from './billing.service.js';
 import { ProjectsController } from './projects.controller.js';
+import { ChangeOrdersService } from './change-orders.service.js';
+import { ChangeOrdersController, EstimatesController } from './contracting.controller.js';
+import { EstimatesService } from './estimates.service.js';
 import { ProjectsService } from './projects.service.js';
 import { TasksController } from './tasks.controller.js';
 import { TasksService } from './tasks.service.js';
@@ -21,12 +24,16 @@ import { TimeService } from './time.service.js';
   controllers: [
     TasksController,
     TimeController,
+    EstimatesController,
     BillingController,
+    ChangeOrdersController,
     SubcontractsController,
     ProjectsController,
   ],
   providers: [
     BillingService,
+    ChangeOrdersService,
+    EstimatesService,
     ProjectsService,
     SubcontractService,
     TasksService,

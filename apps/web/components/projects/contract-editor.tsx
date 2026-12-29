@@ -60,12 +60,15 @@ export function ContractEditor({
   retentionPercent,
   manage,
   busy,
+  locked,
   onSave,
 }: {
   contract: ContractLine[];
   retentionPercent: string | null;
   manage: boolean;
   busy: boolean;
+  /** A change order was approved: only the retention is edited here. */
+  locked?: boolean;
   onSave: (body: {
     retentionPercent: string | null;
     lines: { id?: string; description: string; qty: string; unitPrice: string }[];
@@ -114,6 +117,9 @@ export function ContractEditor({
     <section className="t-panel" aria-labelledby="h-contract">
       <div className="t-panel-b t-stack">
         <h2 id="h-contract">{tr('بنود العقد')}</h2>
+        {locked && manage ? (
+          <p className="t-muted">{tr('بعد اعتماد أمر تغيير، تتغير البنود بأمر تغيير آخر فقط.')}</p>
+        ) : null}
         {!manage ? (
           <ul className="t-rows">
             {contract.map((l) => (
@@ -137,6 +143,7 @@ export function ContractEditor({
                       className="t-input"
                       maxLength={500}
                       value={r.description}
+                      disabled={locked}
                       onChange={(e) => set(i, { description: e.target.value })}
                     />
                   </div>
@@ -147,6 +154,7 @@ export function ContractEditor({
                         inputMode="decimal"
                         dir="ltr"
                         value={r.qty}
+                        disabled={locked}
                         onChange={(e) => set(i, { qty: latin(e.target.value) })}
                       />
                       <Field
@@ -154,6 +162,7 @@ export function ContractEditor({
                         inputMode="decimal"
                         dir="ltr"
                         value={r.unitPrice}
+                        disabled={locked}
                         onChange={(e) => set(i, { unitPrice: latin(e.target.value) })}
                       />
                     </>
@@ -164,7 +173,7 @@ export function ContractEditor({
                       dir="ltr"
                       value={r.value}
                       // A claimed line may grow in quantity only, never in price.
-                      disabled={r.claimed}
+                      disabled={r.claimed || locked}
                       error={r.value && !above0(VALUE, r.value) ? tr('مبلغ غير صحيح') : null}
                       onChange={(e) => set(i, { value: latin(e.target.value) })}
                     />
@@ -175,13 +184,13 @@ export function ContractEditor({
                     <input
                       type="checkbox"
                       checked={r.byQty}
-                      disabled={r.claimed && r.byQty}
+                      disabled={locked || (r.claimed && r.byQty)}
                       onChange={(e) => toggle(i, e.target.checked)}
                     />
                     {tr('بالكمية والسعر')}
                   </label>
                   {r.byQty ? <span className="t-num t-muted">{money(worth(r))}</span> : null}
-                  {!r.claimed && rows.length > 1 ? (
+                  {!locked && !r.claimed && rows.length > 1 ? (
                     <button
                       type="button"
                       className="t-btn t-btn-danger-quiet t-push"
@@ -193,13 +202,15 @@ export function ContractEditor({
                 </div>
               </div>
             ))}
-            <button
-              type="button"
-              className="t-btn t-btn-secondary"
-              onClick={() => setEdited([...rows, EMPTY])}
-            >
-              {tr('إضافة بند')}
-            </button>
+            {locked ? null : (
+              <button
+                type="button"
+                className="t-btn t-btn-secondary"
+                onClick={() => setEdited([...rows, EMPTY])}
+              >
+                {tr('إضافة بند')}
+              </button>
+            )}
             <Field
               label={tr('نسبة المحتجز %')}
               inputMode="decimal"

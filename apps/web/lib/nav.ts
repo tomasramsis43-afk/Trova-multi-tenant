@@ -950,6 +950,16 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['مستخلص', 'claims'],
   },
   {
+    id: 'estimates',
+    title: 'المقايسات',
+    href: '/projects/estimates',
+    group: 'projects',
+    anyOf: ['projects.finance.view'],
+    wholeCompany: 'projects.projects.view_all',
+    module: 'projects',
+    keywords: ['مقايسة', 'عرض سعر', 'تسعير', 'estimates'],
+  },
+  {
     id: 'money',
     title: 'الماليات',
     href: '/money',

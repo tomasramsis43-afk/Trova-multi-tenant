@@ -4329,6 +4329,7 @@ model ProjectContractLine {
   description String
   qty         Decimal @db.Decimal(20, 4)
   unitPrice   Decimal @map("unit_price") @db.Decimal(20, 6)
+  unitCost    Decimal? @map("unit_cost") @db.Decimal(20, 6)
 
   @@map("project_contract_lines")
 }
@@ -6467,4 +6468,83 @@ model ClinicMedDose {
   @@unique([tenantId, id])
   @@index([tenantId, orderId, at], map: "clinic_med_doses_order_idx")
   @@map("clinic_med_doses")
+}
+
+model ProjectChangeOrder {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  projectId  String    @map("project_id") @db.Uuid
+  number     Int
+  date       DateTime  @db.Date
+  title      String
+  reference  String?
+  status     String    @default("draft")
+  value      Decimal   @db.Decimal(20, 6)
+  approvedAt DateTime? @map("approved_at") @db.Timestamptz(6)
+  approvedBy String?   @map("approved_by") @db.Uuid
+  createdBy  String    @map("created_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  lines ProjectChangeLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, projectId, number])
+  @@map("project_change_orders")
+}
+
+model ProjectChangeLine {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  tenantId       String             @map("tenant_id") @db.Uuid
+  changeId       String             @map("change_id") @db.Uuid
+  lineNo         Int                @map("line_no")
+  contractLineId String?            @map("contract_line_id") @db.Uuid
+  description    String
+  oldQty         Decimal?           @map("old_qty") @db.Decimal(20, 4)
+  qty            Decimal            @db.Decimal(20, 4)
+  unitPrice      Decimal            @map("unit_price") @db.Decimal(20, 6)
+  value          Decimal            @db.Decimal(20, 6)
+  change         ProjectChangeOrder @relation(fields: [tenantId, changeId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, changeId])
+  @@map("project_change_lines")
+}
+
+model ProjectEstimate {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  number     Int
+  customerId String    @map("customer_id") @db.Uuid
+  title      String
+  date       DateTime  @db.Date
+  validUntil DateTime? @map("valid_until") @db.Date
+  status     String    @default("open")
+  notes      String?
+  projectId  String?   @map("project_id") @db.Uuid
+  createdBy  String    @map("created_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  lines ProjectEstimateLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@index([tenantId, projectId])
+  @@map("project_estimates")
+}
+
+model ProjectEstimateLine {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  tenantId    String          @map("tenant_id") @db.Uuid
+  estimateId  String          @map("estimate_id") @db.Uuid
+  lineNo      Int             @map("line_no")
+  description String
+  unit        String?
+  qty         Decimal         @db.Decimal(20, 4)
+  unitCost    Decimal         @map("unit_cost") @db.Decimal(20, 6)
+  unitPrice   Decimal         @map("unit_price") @db.Decimal(20, 6)
+  estimate    ProjectEstimate @relation(fields: [tenantId, estimateId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, estimateId])
+  @@map("project_estimate_lines")
 }
