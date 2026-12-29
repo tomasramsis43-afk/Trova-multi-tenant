@@ -489,7 +489,7 @@ export const sales: Dictionary = {
   'رقم الخصم': 'Deduction no.',
   'ضريبة المبلغ المقدم': 'VAT on the advance',
   'اختر ضريبة المبلغ المقدم قبل الحفظ.': 'Choose the VAT on the advance before saving.',
-  'بدون ضريبة (تأمين مسترد أو مبلغ زائد)': 'No VAT (refundable deposit or overpayment)',
+  'بدون ضريبة (مبلغ ضمان مسترد أو مبلغ زائد)': 'No VAT (refundable deposit or overpayment)',
   'تستحق ضريبة القيمة المضافة على المبلغ المستلم مقدمًا من تاريخ استلامه.':
     'VAT is due on an amount received in advance from the date it is received.',
   'المبلغ المقدم {amount} {currency}، منه ضريبة {tax}':

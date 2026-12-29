@@ -418,7 +418,7 @@ function Editor() {
             >
               <option value="">{tr('اختر')}</option>
               <TaxChoices codes={refs.data.advanceTaxCodes} />
-              <option value="none">{tr('بدون ضريبة (تأمين مسترد أو مبلغ زائد)')}</option>
+              <option value="none">{tr('بدون ضريبة (مبلغ ضمان مسترد أو مبلغ زائد)')}</option>
             </SelectField>
             <p className="t-muted">
               {tr('تستحق ضريبة القيمة المضافة على المبلغ المستلم مقدمًا من تاريخ استلامه.')}
