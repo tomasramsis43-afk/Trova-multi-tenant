@@ -23,6 +23,7 @@ import {
   type Cover,
   type Covered,
 } from './contracts.service.js';
+import { sourceOf, splitOf, writeSplit, type SplitLine } from './billed-lines.js';
 import { copayOf } from './contract.js';
 import { walkInCustomer } from './walk-in.js';
 
@@ -52,6 +53,22 @@ function contentOf(orders: { kind: string }[]): OrdersContent {
   const services = orders.filter((o) => o.kind === 'service').length;
   return !services ? 'tests' : services === orders.length ? 'services' : 'both';
 }
+
+/** The patient's or the insurer's side of an insured bill, as invoice lines. */
+const sideOf = (
+  cover: Covered,
+  side: 'patient' | 'insurer',
+  parent: { bookingId?: string; admissionId?: string },
+  only?: Set<string>,
+): SplitLine[] =>
+  cover.parts
+    .filter((p) => !only || only.has(p.key))
+    .map((p) => ({
+      ...sourceOf(p.key, parent),
+      kind: p.kind,
+      amount: p[side],
+      whole: add(p.patient, p.insurer),
+    }));
 
 /** The fee line of a visit; an emergency examination says so. */
 const feeLine = (b: { emergency: unknown; provider: { name: string } }) =>
@@ -368,6 +385,7 @@ export class ClinicBillingService {
     amount: string,
     date: Date,
     settings: { serviceItemId: string; taxCodeId: string },
+    split: SplitLine[],
   ) {
     const warehouse = await tx.warehouse.findFirst({
       where: { branchId: b.branchId, isActive: true },
@@ -400,7 +418,13 @@ export class ClinicBillingService {
       where: { id: doc.id },
       select: { total: true },
     });
-    return { id: doc.id, total: total.toFixed() };
+    const invoice = { id: doc.id, total: total.toFixed() };
+    const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+      select: { baseCurrency: true },
+    });
+    await writeSplit(tx, ctx.tenantId, invoice, split, baseCurrency);
+    return invoice;
   }
 
   /**
@@ -462,6 +486,8 @@ export class ClinicBillingService {
     };
 
     let cash = input.amount;
+    // The cover of a bill being split between the insurer and the patient now.
+    let covered: Covered | null = null;
     let claimed: { invoiceId: string; amount: string } | null = null;
     if (input.insured) {
       const p = b.patient;
@@ -486,6 +512,7 @@ export class ClinicBillingService {
         }
         sameFigure(found, input.billed, 'SHARE_CHANGED');
         this.contracts.enforce(found);
+        covered = found;
       }
       // Taken before the invoice: two desks billing one insurer queue instead of deadlocking.
       await tx.$executeRaw`SELECT 1 FROM customers WHERE id = ${p.insurer.customerId}::uuid FOR UPDATE`;
@@ -499,6 +526,8 @@ export class ClinicBillingService {
           rest,
           date,
           settings(),
+          // Sent again: the split of the invoice it replaces.
+          cover ? sideOf(cover, 'insurer', { bookingId }) : await splitOf(tx, b.claim!.invoiceId),
         );
         const data = {
           patientId: p.id,
@@ -540,7 +569,14 @@ export class ClinicBillingService {
       } else {
         const need = settings();
         customerId = await walkInCustomer(tx, ctx.tenantId, s!.customerId);
-        const doc = await this.invoice(tx, ctx, b, feeLine(b), customerId, cash, date, need);
+        // The patient's share collected again keeps the split of the invoice taken back.
+        const split =
+          claim && b.invoiceId
+            ? await splitOf(tx, b.invoiceId)
+            : covered
+              ? sideOf(covered, 'patient', { bookingId })
+              : [{ bookingId, kind: 'visit', amount: cash, whole: cash }];
+        const doc = await this.invoice(tx, ctx, b, feeLine(b), customerId, cash, date, need, split);
         invoiceId = doc.id;
         total = doc.total;
       }
@@ -610,6 +646,7 @@ export class ClinicBillingService {
       input.cover.billed,
       input.date,
       { serviceItemId: s.serviceItemId, taxCodeId: s.taxCodeId },
+      sideOf(input.cover, 'insurer', input),
     );
     const claim = await tx.clinicExtraClaim.create({
       data: {
@@ -839,10 +876,34 @@ export class ClinicBillingService {
         }
         customerId = await walkInCustomer(tx, ctx.tenantId, s.customerId);
         const line = ORDERS_LINE[due.content!];
-        const doc = await this.invoice(tx, ctx, b, line, customerId, total, date, {
-          serviceItemId: s.serviceItemId,
-          taxCodeId: s.taxCodeId,
+        const orders = await tx.clinicOrder.findMany({
+          where: { id: { in: invoiced } },
+          select: { id: true, kind: true, price: true, invoiceId: true },
         });
+        const before = due.shareOnly ? orders.find((o) => o.invoiceId)?.invoiceId : null;
+        const split = covered
+          ? sideOf(covered, 'patient', {}, new Set(invoiced.map((o) => `order:${o}`)))
+          : due.shareOnly
+            ? before
+              ? await splitOf(tx, before, invoiced)
+              : []
+            : orders.map((o) => ({
+                orderId: o.id,
+                kind: o.kind,
+                amount: o.price.toFixed(),
+                whole: o.price.toFixed(),
+              }));
+        const doc = await this.invoice(
+          tx,
+          ctx,
+          b,
+          line,
+          customerId,
+          total,
+          date,
+          { serviceItemId: s.serviceItemId, taxCodeId: s.taxCodeId },
+          split,
+        );
         invoiceId = doc.id;
         amount = doc.total;
         await tx.clinicOrder.updateMany({ where: { id: { in: invoiced } }, data: { invoiceId } });
@@ -1081,6 +1142,7 @@ export class ClinicBillingService {
         tenantId: true,
         status: true,
         branchId: true,
+        invoiceId: true,
         admittedDay: true,
         dischargedDay: true,
         patient: { select: { id: true, fileNo: true, name: true } },
@@ -1148,6 +1210,30 @@ export class ClinicBillingService {
       },
       refused,
     };
+  }
+
+  /** A cash stay's lines at list prices, a total set by hand spread over them. */
+  private async staySplit(
+    tx: TenantTx,
+    id: string,
+    a: { tenantId: string; dischargedDay: Date | null },
+    total: string,
+  ): Promise<SplitLine[]> {
+    const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
+      where: { id: a.tenantId },
+      select: { baseCurrency: true },
+    });
+    const lines = spreadTotal(
+      await stayLines(tx, id, a.dischargedDay!, ['done']),
+      total,
+      baseCurrency,
+    );
+    return lines.map((l) => ({
+      ...sourceOf(l.key, { admissionId: id }),
+      kind: l.kind,
+      amount: l.list,
+      whole: l.list,
+    }));
   }
 
   /** The stay's parts under the contract; their list total is the one the stay keeps. */
@@ -1287,10 +1373,14 @@ export class ClinicBillingService {
         customerId,
         bill,
         date,
-        {
-          serviceItemId: s.serviceItemId,
-          taxCodeId: s.taxCodeId,
-        },
+        { serviceItemId: s.serviceItemId, taxCodeId: s.taxCodeId },
+        covered
+          ? sideOf(covered, 'patient', { admissionId: id })
+          : due.shareOnly
+            ? a.invoiceId
+              ? await splitOf(tx, a.invoiceId)
+              : []
+            : await this.staySplit(tx, id, a, bill),
       );
       invoiceId = doc.id;
       amount = doc.total;

@@ -882,6 +882,17 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['تأمين', 'مطالبات', 'insurance'],
   },
   {
+    id: 'clinic-payouts',
+    title: 'مستحقات الأطباء',
+    href: '/clinic/payouts',
+    group: 'clinic',
+    // A doctor, who writes medical records, sees their own statement here.
+    anyOf: ['clinic.payouts.manage', 'clinic.records.write'],
+    module: 'clinic',
+    wholeCompany: 'clinic.payouts.manage',
+    keywords: ['نسبة الطبيب', 'كشف حساب الطبيب', 'مستحقات', 'payouts', 'doctor share'],
+  },
+  {
     id: 'clinic-lab',
     title: 'المختبر والأشعة',
     href: '/clinic/lab',

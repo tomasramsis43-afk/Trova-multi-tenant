@@ -520,4 +520,11 @@ export const DONE: readonly string[] = [
   'components/clinic/operation-report.tsx',
   'app/(app)/clinic/operations/page.tsx',
   'app/(app)/clinic/operations/[id]/page.tsx',
+  'components/clinic/payout-data.ts',
+  'components/clinic/payout-lines.tsx',
+  'components/clinic/payout-preview.tsx',
+  'components/clinic/payout-rules.tsx',
+  'components/clinic/payout-dialogs.tsx',
+  'app/(app)/clinic/payouts/page.tsx',
+  'app/(app)/clinic/payouts/[id]/page.tsx',
 ];

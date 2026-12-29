@@ -1541,6 +1541,7 @@ model SalesInvoice {
   clinicExtraClaims ClinicExtraClaim[]
   pharmacyClaims PharmacyClaim[]
   approvalUses ClinicApprovalUse[]
+  clinicBilledLines ClinicBilledLine[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, number])
@@ -4619,6 +4620,9 @@ model BookingProvider {
   absences    BookingAbsence[]
   clinicReports ClinicMedicalReport[]
   contractPrices ClinicInsurerPrice[]
+  shareRules ClinicShareRule[]
+  shareSettlements ClinicShareSettlement[]
+  doctorEntries ClinicDoctorEntry[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, userId])
@@ -4740,6 +4744,7 @@ model Booking {
   extraClaims ClinicExtraClaim[]
   emergency   ClinicEmergency?
   approvals   ClinicApproval[]
+  billedLines ClinicBilledLine[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, providerId, date, queueNo], map: "bookings_queue_key")
@@ -4919,6 +4924,7 @@ model ClinicTest {
   orders   ClinicOrder[]
   items    ClinicTestItem[]
   contractPrices ClinicInsurerPrice[]
+  shareRules ClinicShareRule[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
@@ -4963,6 +4969,7 @@ model ClinicOrder {
 
   admission ClinicAdmission?  @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_admission_fkey")
   approvalLines ClinicApprovalLine[]
+  billedLines ClinicBilledLine[]
 
   @@index([tenantId, bookingId])
   @@index([tenantId, admissionId])
@@ -5081,6 +5088,7 @@ model ClinicProcedure {
   isActive   Boolean           @default(true) @map("is_active")
   operations ClinicOperation[]
   contractPrices ClinicInsurerPrice[]
+  shareRules ClinicShareRule[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
@@ -5128,6 +5136,7 @@ model ClinicAdmission {
   diagnoses     ClinicDiagnosis[]
   reports       ClinicMedicalReport[]
   approvals     ClinicApproval[]
+  billedLines ClinicBilledLine[]
 
   @@unique([tenantId, id])
   @@index([tenantId, status])
@@ -5231,6 +5240,7 @@ model ClinicOperation {
   team            ClinicOperationTeam[]
   checks          ClinicOperationCheck[]
   approvalLines   ClinicApprovalLine[]
+  billedLines ClinicBilledLine[]
 
   @@unique([tenantId, id])
   @@index([tenantId, admissionId], map: "clinic_operations_admission_idx")
@@ -6782,4 +6792,122 @@ model ClinicApprovalUse {
   @@index([tenantId, approvalId], map: "clinic_approval_uses_approval_idx")
   @@index([tenantId, invoiceId], map: "clinic_approval_uses_invoice_idx")
   @@map("clinic_approval_uses")
+}
+
+/// How one clinic invoice splits into what was billed for; the rows add up to its total.
+model ClinicBilledLine {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  invoiceId   String   @map("invoice_id") @db.Uuid
+  bookingId   String?  @map("booking_id") @db.Uuid
+  orderId     String?  @map("order_id") @db.Uuid
+  operationId String?  @map("operation_id") @db.Uuid
+  admissionId String?  @map("admission_id") @db.Uuid
+  kind        String
+  amount      Decimal  @db.Decimal(20, 6)
+  /// The service's whole price, the patient's and the insurer's parts together.
+  whole       Decimal  @db.Decimal(20, 6)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  invoice SalesInvoice @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_billed_lines_invoice_fkey")
+  booking Booking? @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_billed_lines_booking_fkey")
+  order ClinicOrder? @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_billed_lines_order_fkey")
+  operation ClinicOperation? @relation(fields: [tenantId, operationId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_billed_lines_operation_fkey")
+  admission ClinicAdmission? @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_billed_lines_admission_fkey")
+  settled     ClinicShareSettlementLine[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, invoiceId], map: "clinic_billed_lines_invoice_idx")
+  @@map("clinic_billed_lines")
+}
+
+/// Append only: the newest rule effective on the day of service counts.
+model ClinicShareRule {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  providerId    String   @map("provider_id") @db.Uuid
+  kind          String
+  role          String?
+  testId        String?  @map("test_id") @db.Uuid
+  procedureId   String?  @map("procedure_id") @db.Uuid
+  mode          String
+  value         Decimal  @default(0) @db.Decimal(20, 6)
+  basis         String   @default("collected")
+  effectiveFrom DateTime @map("effective_from") @db.Date
+  createdBy     String   @map("created_by") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  provider BookingProvider @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_share_rules_provider_fkey")
+  test ClinicTest? @relation(fields: [tenantId, testId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_share_rules_test_fkey")
+  procedure ClinicProcedure? @relation(fields: [tenantId, procedureId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_share_rules_procedure_fkey")
+
+  @@index([tenantId, providerId], map: "clinic_share_rules_provider_idx")
+  @@map("clinic_share_rules")
+}
+
+model ClinicShareSettlement {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  tenantId         String    @map("tenant_id") @db.Uuid
+  number           Int
+  providerId       String    @map("provider_id") @db.Uuid
+  until            DateTime  @db.Date
+  total            Decimal   @db.Decimal(20, 6)
+  expenseAccountId String    @map("expense_account_id") @db.Uuid
+  payableAccountId String    @map("payable_account_id") @db.Uuid
+  journalEntryId   String    @map("journal_entry_id") @db.Uuid
+  createdBy        String    @map("created_by") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  reversedAt       DateTime? @map("reversed_at") @db.Timestamptz(6)
+  reversedBy       String?   @map("reversed_by") @db.Uuid
+  reversalReason   String?   @map("reversal_reason")
+  reversalEntryId  String?   @map("reversal_entry_id") @db.Uuid
+  provider BookingProvider @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_share_settlements_provider_fkey")
+  lines            ClinicShareSettlementLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number], map: "clinic_share_settlements_number_key")
+  @@index([tenantId, providerId], map: "clinic_share_settlements_provider_idx")
+  @@map("clinic_share_settlements")
+}
+
+model ClinicShareSettlementLine {
+  id           String  @id @default(uuid(7)) @db.Uuid
+  tenantId     String  @map("tenant_id") @db.Uuid
+  settlementId String  @map("settlement_id") @db.Uuid
+  billedLineId String  @map("billed_line_id") @db.Uuid
+  role         String
+  base         Decimal @db.Decimal(20, 6)
+  mode         String
+  value        Decimal @db.Decimal(20, 6)
+  basis        String
+  amount       Decimal @db.Decimal(20, 6)
+  settlement ClinicShareSettlement @relation(fields: [tenantId, settlementId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_share_settlement_lines_settlement_fkey")
+  billed ClinicBilledLine @relation(fields: [tenantId, billedLineId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_share_settlement_lines_billed_fkey")
+
+  @@index([tenantId, settlementId], map: "clinic_share_settlement_lines_settlement_idx")
+  @@map("clinic_share_settlement_lines")
+}
+
+/// Payments, bonuses, deductions and the opening balance; reversed, never deleted.
+model ClinicDoctorEntry {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  tenantId         String    @map("tenant_id") @db.Uuid
+  requestId        String    @map("request_id") @db.Uuid
+  providerId       String    @map("provider_id") @db.Uuid
+  kind             String
+  amount           Decimal   @db.Decimal(20, 6)
+  date             DateTime  @db.Date
+  note             String?
+  accountId        String    @map("account_id") @db.Uuid
+  payableAccountId String    @map("payable_account_id") @db.Uuid
+  journalEntryId   String    @map("journal_entry_id") @db.Uuid
+  createdBy        String    @map("created_by") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  reversedAt       DateTime? @map("reversed_at") @db.Timestamptz(6)
+  reversedBy       String?   @map("reversed_by") @db.Uuid
+  reversalReason   String?   @map("reversal_reason")
+  reversalEntryId  String?   @map("reversal_entry_id") @db.Uuid
+  provider BookingProvider @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_doctor_entries_provider_fkey")
+
+  @@unique([tenantId, requestId], map: "clinic_doctor_entries_request_key")
+  @@index([tenantId, providerId], map: "clinic_doctor_entries_provider_idx")
+  @@map("clinic_doctor_entries")
 }
