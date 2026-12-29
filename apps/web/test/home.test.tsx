@@ -133,7 +133,7 @@ describe('home page', () => {
   it('shows the sentence, the timeline, the breaking point and the figures', async () => {
     mount();
     expect((await heading()).textContent).toContain('سداد المورد ماجد');
-    expect(screen.getByRole('group', { name: 'المسار المالي' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'مسار التدفق النقدي' })).toBeTruthy();
     expect(within(card()).getByRole('link', { name: 'افتح الفاتورة' }).getAttribute('href')).toBe(
       '/purchases/invoices?id=u2',
     );
@@ -170,7 +170,7 @@ describe('home page', () => {
 
   it('saves and removes the safe limit', async () => {
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'غيّر حدك الآمن' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'تعديل الحد الأدنى للسيولة' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('المبلغ'), { target: { value: 'كثير' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
@@ -179,23 +179,23 @@ describe('home page', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ amount: '20000' });
-    expect(screen.getByText(/حدك الآمن 20,000/)).toBeTruthy();
+    expect(screen.getByText(/الحد الأدنى للسيولة 20,000/)).toBeTruthy();
   });
 
   it('hides the limit button without the permission', async () => {
     access.isOwner = false;
     access.permissions = ['accounting.reports.view'];
     mount();
-    await screen.findByRole('group', { name: 'المسار المالي' });
-    expect(screen.queryByRole('button', { name: /حدك الآمن/ })).toBeNull();
+    await screen.findByRole('group', { name: 'مسار التدفق النقدي' });
+    expect(screen.queryByRole('button', { name: /الحد الأدنى للسيولة/ })).toBeNull();
     expect(within(card()).queryByRole('link')).toBeNull();
   });
 
   it('works with a server that has no timeline yet', async () => {
     delete replies['/v1/accounting/reports/cash-timeline'];
     mount();
-    expect((await heading()).textContent).toBe('معك اليوم 84,320 ر.س.');
-    expect(screen.queryByRole('group', { name: 'المسار المالي' })).toBeNull();
+    expect((await heading()).textContent).toBe('رصيدك النقدي اليوم 84,320 ر.س.');
+    expect(screen.queryByRole('group', { name: 'مسار التدفق النقدي' })).toBeNull();
     expect(screen.getByRole('heading', { name: 'أرقام الشهر' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'ينتظر قرارك' })).toBeTruthy();
   });
@@ -206,7 +206,7 @@ describe('home page', () => {
     const retry = await screen.findByRole('button', { name: 'إعادة المحاولة' });
     replies['/v1/accounting/reports/cash-timeline'] = { status: 200, body: TIMELINE };
     fireEvent.click(retry);
-    expect(await screen.findByRole('group', { name: 'المسار المالي' })).toBeTruthy();
+    expect(await screen.findByRole('group', { name: 'مسار التدفق النقدي' })).toBeTruthy();
   });
 
   it('welcomes a user without the reports and asks for no money data', async () => {

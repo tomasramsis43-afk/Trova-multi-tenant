@@ -86,12 +86,13 @@ export const CLINIC_REPORTS: readonly ReportInfo[] = [
   {
     id: 'clinic-collections',
     title: 'التحصيل اليومي',
-    about: 'المبالغ المستلمة في كل خزينة أو بنك، ومنها العربون، ناقص المردود والملغى، كلٌّ في يومه.',
+    about:
+      'المبالغ المستلمة في كل صندوق أو بنك، ومنها الدفعات المقدمة، ناقص المردود والملغى، كلٌّ في يومه.',
     group: 'clinic',
     period: 'range',
     columns: [
       DAY,
-      { key: 'account', title: 'الخزينة أو البنك' },
+      { key: 'account', title: 'الصندوق أو البنك' },
       {
         key: 'payer',
         title: 'الدافع',
@@ -123,7 +124,7 @@ export const CLINIC_REPORTS: readonly ReportInfo[] = [
     id: 'clinic-debts',
     title: 'المبالغ المتبقية على المرضى',
     about:
-      'ما على كل مريض حتى الآن من فواتير وتحاليل وإقامات بعد خصم العربون، بخلاف ما على شركات التأمين. الكشوف غير المحصلة لها تقريرها.',
+      'ما على كل مريض حتى الآن من فواتير وتحاليل وإقامات بعد خصم الدفعات المقدمة، بخلاف ما على شركات التأمين. الكشوف غير المحصلة لها تقريرها.',
     group: 'clinic',
     period: 'now',
     bar: 'open',
@@ -330,7 +331,7 @@ export const CLINIC_REPORTS: readonly ReportInfo[] = [
       { key: 'used', title: 'أيام الإشغال', type: 'count' },
       { key: 'available', title: 'الأيام المتاحة', type: 'count' },
       { key: 'occupancy', title: 'نسبة الإشغال', type: 'percent' },
-      { key: 'admitted', title: 'حالات الدخول', type: 'count' },
+      { key: 'admitted', title: 'حالات الإدخال', type: 'count' },
       { key: 'discharged', title: 'حالات الخروج', type: 'count' },
       { key: 'stay', title: 'متوسط الإقامة بالأيام', type: 'decimal' },
     ],
@@ -349,15 +350,16 @@ export const CLINIC_REPORTS: readonly ReportInfo[] = [
       FILE_NO,
       PATIENT,
       DOCTOR,
-      { key: 'since', title: 'تاريخ الدخول', type: 'date' },
+      { key: 'since', title: 'تاريخ الإدخال', type: 'date' },
       { key: 'days', title: 'الأيام', type: 'count' },
       { key: 'insurer', title: 'شركة التأمين' },
     ],
   },
   {
     id: 'clinic-stays',
-    title: 'حالات الدخول والخروج',
-    about: 'كل إقامة بدأت أو انتهت في الفترة، وقيمتها وما فُوتر منها، والمتبقي بعد خصم العربون.',
+    title: 'حالات الإدخال والخروج',
+    about:
+      'كل إقامة بدأت أو انتهت في الفترة، وقيمتها وما فُوتر منها، والمتبقي بعد خصم الدفعات المقدمة.',
     group: 'clinic',
     period: 'range',
     screen: 'clinic-inpatient',
@@ -366,7 +368,7 @@ export const CLINIC_REPORTS: readonly ReportInfo[] = [
       PATIENT,
       DOCTOR,
       { key: 'ward', title: 'القسم الداخلي' },
-      { key: 'admitted', title: 'تاريخ الدخول', type: 'date' },
+      { key: 'admitted', title: 'تاريخ الإدخال', type: 'date' },
       { key: 'discharged', title: 'تاريخ الخروج', type: 'date' },
       { key: 'days', title: 'الأيام', type: 'count' },
       { key: 'status', title: 'الحالة', labels: { admitted: 'مقيم', discharged: 'خرج' } },

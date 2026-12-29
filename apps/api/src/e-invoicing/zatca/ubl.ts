@@ -89,8 +89,8 @@ export interface DocLine {
 }
 
 export interface TaxDocument {
-  /** 388 invoice, 381 credit note, 383 debit note. */
-  type: '388' | '381' | '383';
+  /** 388 invoice, 381 credit note, 383 debit note, 386 advance payment invoice. */
+  type: '388' | '381' | '383' | '386';
   simplified: boolean;
   exported: boolean;
   number: string;

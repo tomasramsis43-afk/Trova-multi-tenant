@@ -1,7 +1,7 @@
 import type { Dictionary } from '../index';
 
 export const marketing: Dictionary = {
-  '{name} أوقف الرسائل، فتخطيناه.': '{name} opted out, so we skipped them.',
+  'ألغى {name} الاشتراك في الرسائل، فتم تخطيه.': '{name} opted out, so we skipped them.',
   الحملات: 'Campaigns',
   'أُرسلت تجربة إلى {string}.': 'A test was sent to {string}.',
   'أرسل تجربة لبريدي': 'Send a test to my email',

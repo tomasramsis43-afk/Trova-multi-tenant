@@ -39,7 +39,7 @@ export default function DriversPage() {
   return (
     <>
       <div className="t-ph">
-        <h1>{tr('السائقين')}</h1>
+        <h1>{tr('السائقون')}</h1>
         <div className="t-row t-push">
           <Link href="/fleet/vehicles" className="t-btn t-btn-ghost">
             {tr('السيارات')}

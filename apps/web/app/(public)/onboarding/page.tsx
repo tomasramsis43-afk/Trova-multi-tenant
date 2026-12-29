@@ -162,7 +162,7 @@ export default function OnboardingPage() {
         <div>
           <h2 style={{ fontSize: 'var(--fs-18)', margin: 0 }}>{tr('الأقسام')}</h2>
           <p className="t-hint">
-            {tr('فعّلنا الأقسام المناسبة لنشاطك. عدّلها كما تحب.')}
+            {tr('فعّلنا الأقسام المناسبة لنشاطك. عدّلها كما تريد.')}
             {later.length > 0
               ? ` ${tr('ويناسب نشاطك وسيتاح لاحقًا: {apps}.', {
                   apps: later.map((k) => tr(appName(k))).join(tr('، ')),

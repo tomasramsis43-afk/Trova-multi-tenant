@@ -75,7 +75,9 @@ export default function PayrollSettingsPage() {
       ) : null}
       {noTax ? (
         <Alert tone="warn" title={tr('اختر حساب ضريبة المرتبات المستحقة.')}>
-          {tr('إن لم يكن موجودًا فأضف حساب خصوم باسم «ضريبة المرتبات المستحقة» من دليل الحسابات.')}
+          {tr(
+            'إن لم يكن موجودًا فأضف من دليل الحسابات حساب التزامات باسم «ضريبة المرتبات المستحقة».',
+          )}
         </Alert>
       ) : null}
       <section className="t-panel">
@@ -113,7 +115,7 @@ export default function PayrollSettingsPage() {
           </span>
           {provision ? (
             <SelectField
-              label={tr('حساب مخصص نهاية الخدمة (خصوم)')}
+              label={tr('حساب مخصص نهاية الخدمة (التزامات)')}
               value={provisionAccount}
               disabled={!manage}
               onChange={(e) => setEos((v) => ({ ...v, account: e.target.value }))}

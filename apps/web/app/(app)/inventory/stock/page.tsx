@@ -35,8 +35,8 @@ const MOVE_KIND: Record<string, string> = {
   transfer_out: 'تحويل صادر',
   adjustment_out: 'تسوية نقص',
   internal_use: 'استخدام داخلي',
-  production_out: 'صرف خامات للإنتاج',
-  production_return: 'خامات مرتجعة من الإنتاج',
+  production_out: 'صرف مواد خام للإنتاج',
+  production_return: 'مواد خام مرتجعة من الإنتاج',
   production_in: 'استلام إنتاج تام',
   production_undo: 'عكس إنتاج تام',
   cost_adjustment: 'تسوية تكلفة',
@@ -58,6 +58,7 @@ interface Move {
   unitCost: string;
   totalCost: string;
   memo: string | null;
+  sourceType?: string;
 }
 interface Lot {
   itemId: string;
@@ -284,7 +285,11 @@ export default function StockPage() {
               empty={tr('لا توجد حركات')}
               row={(m) => [
                 formatDate(m.date),
-                <span key="k">{tr(MOVE_KIND[m.kind] ?? m.kind)}</span>,
+                <span key="k">
+                  {m.sourceType === 'stock_adjustment_reversal' && m.kind !== 'cost_adjustment'
+                    ? tr('عكس تسوية')
+                    : tr(MOVE_KIND[m.kind] ?? m.kind)}
+                </span>,
                 <span key="w">{names.warehouse(m.warehouseId)}</span>,
                 formatQty(m.qty),
                 formatAmount(m.unitCost, 4),

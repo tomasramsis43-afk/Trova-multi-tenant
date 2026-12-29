@@ -1,7 +1,8 @@
 import type { TenantTx } from '@trova/db';
 import { compare } from '@trova/money';
 import { fmt } from '../../accounting/dates.js';
-import type { Source } from '../queue.js';
+import { documentQuantity } from '../../sales/price-note.js';
+import type { EtaSource } from '../queue.js';
 import type { Problem } from '../zatca/client.js';
 import {
   discountShare,
@@ -135,7 +136,7 @@ interface RawLine {
   rate: string;
 }
 
-async function rawDocument(tx: TenantTx, source: Source) {
+async function rawDocument(tx: TenantTx, source: EtaSource) {
   if ('invoiceId' in source) {
     const d = await tx.salesInvoice.findUniqueOrThrow({
       where: { id: source.invoiceId },
@@ -178,8 +179,36 @@ async function rawDocument(tx: TenantTx, source: Source) {
       l,
     ]),
   );
+  // Lines whose price was lowered before this note: the sale's price no longer gives their net.
+  const lowered = new Set(
+    (
+      await tx.salesCreditNoteLine.findMany({
+        where: {
+          qty: 0,
+          creditNote: { invoiceId: d.invoiceId, status: 'posted', postedAt: { lt: d.postedAt! } },
+        },
+        select: { invoiceLineNo: true },
+      })
+    ).map((l) => l.invoiceLineNo),
+  );
   const lines = d.lines.map((l): RawLine => {
     const s = sold.get(l.invoiceLineNo)!;
+    const own = { itemId: s.itemId, taxCodeId: s.taxCodeId, description: s.description };
+    const rate = s.taxRate.toFixed();
+    // A price reduction is one of itself at the amount taken off.
+    if (l.qty.isZero()) {
+      const one = documentQuantity('0', l.net.toFixed(), s.unitPrice.toFixed());
+      return { ...own, ...one, discount: '0', rate };
+    }
+    if (lowered.has(l.invoiceLineNo)) {
+      return {
+        ...own,
+        qty: l.qty.toFixed(),
+        // No price to start from: the net alone sets it.
+        ...packPricing(l.qty.toFixed(), '0', '1', l.net.toFixed()),
+        rate,
+      };
+    }
     return {
       itemId: s.itemId,
       taxCodeId: s.taxCodeId,
@@ -223,7 +252,7 @@ export type EtaDrafted =
 export async function etaDraft(
   tx: TenantTx,
   tenantId: string,
-  source: Source,
+  source: EtaSource,
   connection: { registrationNumber: string; activityCode: string },
 ): Promise<EtaDrafted> {
   const { doc, foreign, corrects, lines: raw } = await rawDocument(tx, source);

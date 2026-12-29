@@ -72,7 +72,7 @@ export function StayFeeDialog({
 
   return (
     <Dialog
-      title={tr('تحصيل الإقامة')}
+      title={tr('تحصيل رسوم القسم الداخلي')}
       onClose={onClose}
       footer={
         <DialogButtons
@@ -109,13 +109,13 @@ export function StayFeeDialog({
           ) : null}
           {Number(view!.deposit) > 0 ? (
             <p>
-              {tr('من العربون')}: <b>{money(view!.deposit)}</b> · {tr('المطلوب دلوقتي')}:{' '}
+              {tr('من الدفعة المقدمة')}: <b>{money(view!.deposit)}</b> · {tr('المطلوب الآن')}:{' '}
               <b>{money(view!.toPay)}</b>
             </p>
           ) : null}
           {Number(view!.excess) > 0 ? (
             <p className="t-muted">
-              {tr('للمريض باقي من العربون')}: {money(view!.excess)}
+              {tr('للمريض رصيد متبقٍّ من الدفعة المقدمة')}: {money(view!.excess)}
             </p>
           ) : null}
           {needsCash ? (

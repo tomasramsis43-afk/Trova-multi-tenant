@@ -239,7 +239,7 @@ describe('the tracks', () => {
     expect(await screen.findByText('المرحلة: جديد')).toBeTruthy();
     expect(screen.queryByRole('slider')).toBeNull();
     expect(screen.queryByRole('button', { name: /انقل إلى/ })).toBeNull();
-    expect(screen.queryByRole('link', { name: /كسبناها/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /رابحة/ })).toBeNull();
   });
 
   it('switches to the columns and remembers it', async () => {
@@ -340,10 +340,13 @@ describe('an opportunity', () => {
   it('asks why it was lost', async () => {
     replies['POST /v1/crm/leads/l1/close'] = ok({ id: 'l1' });
     mount(<LeadPage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'خسرناها' }));
-    expect(button('إغلاق كخاسرة').disabled).toBe(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'إغلاق كخاسرة' }));
+    const confirm = within(screen.getByRole('dialog')).getByRole('button', {
+      name: 'إغلاق كخاسرة',
+    }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
     type('السبب', 'السعر');
-    fireEvent.click(button('إغلاق كخاسرة'));
+    fireEvent.click(confirm);
     await waitFor(() =>
       expect(sent('POST', '/v1/crm/leads/l1/close')).toEqual([{ status: 'lost', reason: 'السعر' }]),
     );

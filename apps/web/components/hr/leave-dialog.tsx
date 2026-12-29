@@ -106,7 +106,7 @@ export function LeaveDialog({
           dir="ltr"
           placeholder={calendar > 0 ? String(calendar) : ''}
           value={days}
-          hint={tr('عدّلها لو في المدة عطلات لا تُحسب.')}
+          hint={tr('عدّلها إذا كان في المدة عطلات لا تُحسب.')}
           error={fits ? null : tr('لا تزيد على أيام المدة')}
           onChange={(e) => setDays(latin(e.target.value))}
         />

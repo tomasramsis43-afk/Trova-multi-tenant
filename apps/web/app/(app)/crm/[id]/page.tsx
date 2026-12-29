@@ -123,7 +123,7 @@ export default function LeadPage() {
                 disabled={busy}
                 onClick={() => setAsking('lost')}
               >
-                {tr('خسرناها')}
+                {tr('إغلاق كخاسرة')}
               </button>
               <button
                 type="button"
@@ -136,7 +136,7 @@ export default function LeadPage() {
                   })
                 }
               >
-                {tr('ربحناها')}
+                {tr('إغلاق كرابحة')}
               </button>
             </>
           ) : null}

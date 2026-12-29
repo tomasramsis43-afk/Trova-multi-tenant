@@ -28,7 +28,7 @@ export const RESTAURANT_ERRORS: Record<string, string> = {
   LINE_CANCELLED: 'الصنف ملغي بالفعل.',
   ITEM_TRACKED: 'الصنف متتبع بتشغيلة أو رقم تسلسلي، ولا يدخل قائمة المطعم.',
   ITEM_NOT_SELLABLE: 'الصنف يحتاج سعر بيع ورمز ضريبة حتى يُباع.',
-  ITEM_SOLD_OUT: 'الصنف أو أحد خياراته خلص اليوم.',
+  ITEM_SOLD_OUT: 'نفد الصنف أو أحد خياراته اليوم.',
   ITEM_NOT_ON_MENU: 'الصنف لم يعد في القائمة. حدّث الصفحة.',
   OPTIONS_INVALID: 'راجع خيارات الصنف: العدد المطلوب من كل مجموعة.',
   ORDER_NOT_FOUND: 'الطلب غير موجود.',

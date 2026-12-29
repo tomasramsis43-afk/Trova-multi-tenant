@@ -36,12 +36,12 @@ export function CheckInDialog({ stay, onClose, onSaved }: Props) {
 
   return (
     <Dialog
-      title={tr('تسكين الغرفة {room}', { room: stay.room })}
+      title={tr('تسجيل وصول الغرفة {room}', { room: stay.room })}
       onClose={onClose}
       footer={
         <DialogButtons
           onClose={onClose}
-          label={tr('سكّن')}
+          label={tr('تسجيل الوصول')}
           disabled={busy || !valid}
           onSave={() =>
             void save(() =>
@@ -227,7 +227,7 @@ export function EditDialog({ stay, options, onClose, onSaved }: Props & { option
         ))}
       </SelectField>
       <SelectField label={tr('الضريبة')} value={taxCodeId} onChange={(e) => setTax(e.target.value)}>
-        <option value="">{tr('من غير تغيير')}</option>
+        <option value="">{tr('بدون تغيير')}</option>
         {options.taxCodes.map((x) => (
           <option key={x.id} value={x.id}>
             {x.nameAr}
@@ -267,7 +267,7 @@ export function CheckoutDialog({
 
   return (
     <Dialog
-      title={tr('خروج النزيل وإصدار الفاتورة')}
+      title={tr('تسجيل المغادرة وإصدار الفاتورة')}
       onClose={onClose}
       footer={
         <DialogButtons
@@ -299,7 +299,7 @@ export function CheckoutDialog({
             checked={leaveNow}
             onChange={(e) => setLeaveNow(e.target.checked)}
           />
-          {tr('مغادرة مبكرة: احسب لحد النهارده بس')}
+          {tr('مغادرة مبكرة: احتساب حتى اليوم فقط')}
         </label>
       ) : null}
       <p>
@@ -317,7 +317,7 @@ export function CheckoutDialog({
               checked={onAccount}
               onChange={(e) => setOnAccount(e.target.checked)}
             />
-            {tr('سيب الباقي على حساب العميل')}
+            {tr('ترك المتبقي على حساب العميل')}
           </label>
           {onAccount ? (
             <Field
@@ -383,9 +383,9 @@ export function CloseDialog({
       }
     >
       {error ? <Alert tone="bad" title={error} /> : null}
-      <p>{tr('الغرفة هتتفتح للحجز تاني.')}</p>
+      <p>{tr('ستُتاح الغرفة للحجز مرة أخرى.')}</p>
       {held && !collect ? (
-        <Alert tone="bad" title={tr('فيه دفعة مقدمة. اللي بيحصّل هو اللي يقفل الحجز.')} />
+        <Alert tone="bad" title={tr('توجد دفعة مقدمة. من يقوم بالتحصيل هو من يغلق الحجز.')} />
       ) : null}
       {held && collect ? (
         <>
@@ -397,7 +397,7 @@ export function CloseDialog({
             onChange={(e) => setFee(e.target.value)}
             hint={
               within
-                ? tr('هيترد للنزيل {amount}', { amount: formatAmount(back.toFixed(2)) })
+                ? tr('سيُرد إلى النزيل {amount}', { amount: formatAmount(back.toFixed(2)) })
                 : tr('الرسم أكبر من المدفوع.')
             }
           />

@@ -18,6 +18,7 @@ import { isTransientDbError } from '../common/db-errors.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { SettlementService } from '../restaurant/settlement.service.js';
 import { CreditNoteService } from '../sales/credit-note.service.js';
+import { notedByLine, type Noted } from '../sales/price-note.js';
 import { controlAccount } from '../sales/posting.js';
 import { effectivePrice, tillPrices } from '../sales/list-prices.js';
 import { offersOn } from '../sales/offers.js';
@@ -208,6 +209,16 @@ export async function sellableLots(
     lots.set(itemId, [...(lots.get(itemId) ?? []), { ...lot, qty }]);
   }
   return lots;
+}
+
+/** A sold line as a return sees it: all of it, or what a price reduction left. */
+function remainingOf(
+  line: { qty: { toFixed(): string }; net: { toFixed(): string }; tax: { toFixed(): string } },
+  noted: Noted | undefined,
+): { qty: string; net: string; tax: string } {
+  const [qty, net, tax] = [line.qty.toFixed(), line.net.toFixed(), line.tax.toFixed()];
+  if (!noted?.priced) return { qty, net, tax };
+  return { qty: sub(qty, noted.qty), net: sub(net, noted.net), tax: sub(tax, noted.tax) };
 }
 
 @Injectable()
@@ -830,12 +841,15 @@ export class PosService {
     const returned = new Map<number, string>();
     const take = (lineNo: number, q: string) =>
       returned.set(lineNo, add(returned.get(lineNo) ?? '0', q));
-    const credited = await tx.salesCreditNoteLine.groupBy({
-      by: ['invoiceLineNo'],
-      where: { creditNote: { invoiceId: sale.invoiceId, status: 'posted' } },
-      _sum: { qty: true },
-    });
-    for (const c of credited) take(c.invoiceLineNo, c._sum.qty?.toFixed() ?? '0');
+    const credited = notedByLine(
+      await tx.salesCreditNoteLine.findMany({
+        where: { creditNote: { invoiceId: sale.invoiceId, status: 'posted' } },
+        select: { invoiceLineNo: true, qty: true, net: true, tax: true },
+      }),
+    );
+    // After a price reduction the till is given what is left of the line, as the credit note
+    // values a return of it.
+    for (const [lineNo, c] of credited) if (!c.priced) take(lineNo, c.qty);
     // Money already went out for these too, although they are not in the books yet.
     const waiting = await tx.posSale.findMany({
       where: { originalSaleId: sale.id, status: { not: 'posted' } },
@@ -862,9 +876,7 @@ export class PosService {
         lineNo: l.lineNo,
         name: names.get(l.itemId) ?? '',
         lotCode: l.lotCode,
-        qty: l.qty.toFixed(),
-        net: l.net.toFixed(),
-        tax: l.tax.toFixed(),
+        ...remainingOf(l, credited.get(l.lineNo)),
         returned: returned.get(l.lineNo) ?? '0',
         // The till then splits what was paid, as the credit note does.
         ...(l.grossUnitPrice !== null ? { priceIncludesTax: true as const } : {}),

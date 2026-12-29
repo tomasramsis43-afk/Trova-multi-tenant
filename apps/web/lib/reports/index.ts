@@ -59,7 +59,7 @@ const SCREEN_REPORTS: readonly ReportLink[] = [
     group: 'accounting',
   },
   {
-    title: 'الميزانية',
+    title: 'قائمة المركز المالي',
     about: 'الأصول والالتزامات وحقوق الملكية في تاريخ محدد.',
     href: '/accounting/reports?tab=balance',
     screen: 'reports',
@@ -108,8 +108,8 @@ const SCREEN_REPORTS: readonly ReportLink[] = [
     group: 'sales',
   },
   {
-    title: 'الإشغال وكشف النزلاء',
-    about: 'نسبة الإشغال ومتوسط سعر الليلة وكشف النزلاء.',
+    title: 'الإشغال وسجل النزلاء',
+    about: 'نسبة الإشغال ومتوسط سعر الليلة وسجل النزلاء.',
     href: '/hotel/report',
     screen: 'hotel-report',
     group: 'hotel',

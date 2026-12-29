@@ -113,8 +113,8 @@ export interface Statement {
 
 export const LINE_KINDS = {
   rent: 'إيجار محصّل',
-  deposit: 'خصم من تأمين',
-  payout: 'توريد للمالك',
+  deposit: 'خصم من مبلغ ضمان',
+  payout: 'سداد مستحقات المالك',
   expense: 'مصروف على المالك',
   fee: 'أتعاب الإدارة',
 } as const;
@@ -140,7 +140,7 @@ export interface Sale {
 
 export const UNIT_KINDS = { residential: 'سكني', commercial: 'تجاري', other: 'أخرى' } as const;
 export const UNIT_STATUS = {
-  vacant: 'فاضية',
+  vacant: 'شاغرة',
   rented: 'مؤجرة',
   reserved: 'محجوزة',
   sold: 'مباعة',

@@ -113,7 +113,7 @@ export default function WithholdingPage() {
             />
             {tr('مفعّلة')}
           </label>
-          {account(tr('حساب المستقطع من الموردين (خصوم)'), 'payableAccountId', 'liability')}
+          {account(tr('حساب المستقطع من الموردين (التزامات)'), 'payableAccountId', 'liability')}
           {account(tr('حساب المستقطع من العملاء (أصول)'), 'receivableAccountId', 'asset')}
         </div>
         {manage ? (

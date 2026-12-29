@@ -1259,12 +1259,29 @@ model StockAdjustment {
   offsetAccount Account               @relation(fields: [tenantId, offsetAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_adjustments_offset_account_fkey")
   journalEntry  JournalEntry?         @relation(fields: [tenantId, journalEntryId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_adjustments_journal_fkey")
   counts        StockCount[]
+  reversal      StockAdjustmentReversal?
 
   @@unique([tenantId, id])
   @@unique([tenantId, number])
   @@index([tenantId, date])
   @@index([tenantId, projectId])
   @@map("stock_adjustments")
+}
+
+/// Undoes a posted adjustment: its own stock moves and journal entry. Never changes.
+model StockAdjustmentReversal {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  tenantId       String          @map("tenant_id") @db.Uuid
+  adjustmentId   String          @map("adjustment_id") @db.Uuid
+  date           DateTime        @db.Date
+  reason         String
+  journalEntryId String          @map("journal_entry_id") @db.Uuid
+  createdBy      String          @map("created_by") @db.Uuid
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  adjustment     StockAdjustment @relation(fields: [tenantId, adjustmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "stock_adjustment_reversals_adjustment_fkey")
+
+  @@unique([tenantId, adjustmentId])
+  @@map("stock_adjustment_reversals")
 }
 
 model StockAdjustmentLine {
@@ -1681,6 +1698,53 @@ model SalesReceiptReversal {
 
   @@unique([tenantId, receiptId])
   @@map("sales_receipt_reversals")
+}
+
+/// Saudi VAT on money received before the supply, as an invoice on the receipt. Never changes.
+model SalesAdvanceInvoice {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  receiptId      String   @map("receipt_id") @db.Uuid
+  branchId       String   @map("branch_id") @db.Uuid
+  number         String
+  date           DateTime @db.Date
+  taxCodeId      String   @map("tax_code_id") @db.Uuid
+  rate           Decimal  @db.Decimal(6, 3)
+  gross          Decimal  @db.Decimal(20, 6)
+  net            Decimal  @db.Decimal(20, 6)
+  tax            Decimal  @db.Decimal(20, 6)
+  journalEntryId String   @map("journal_entry_id") @db.Uuid
+  createdBy      String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@index([tenantId, receiptId], map: "sales_advance_invoices_receipt_idx")
+  @@index([tenantId, date], map: "sales_advance_invoices_date_idx")
+  @@map("sales_advance_invoices")
+}
+
+/// The part of an advance invoice taken back as its money was used, refunded or reversed.
+model SalesAdvanceRelease {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  advanceId      String   @map("advance_id") @db.Uuid
+  number         String
+  date           DateTime @db.Date
+  reason         String
+  invoiceId      String?  @map("invoice_id") @db.Uuid
+  gross          Decimal  @db.Decimal(20, 6)
+  net            Decimal  @db.Decimal(20, 6)
+  tax            Decimal  @db.Decimal(20, 6)
+  journalEntryId String?  @map("journal_entry_id") @db.Uuid
+  createdBy      String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@index([tenantId, advanceId], map: "sales_advance_releases_advance_idx")
+  @@index([tenantId, date], map: "sales_advance_releases_date_idx")
+  @@map("sales_advance_releases")
 }
 
 enum SalesOrderKind {
@@ -2592,6 +2656,8 @@ model EinvoiceDocument {
   tenantId     String    @map("tenant_id") @db.Uuid
   invoiceId    String?   @map("invoice_id") @db.Uuid
   creditNoteId String?   @map("credit_note_id") @db.Uuid
+  advanceId    String?   @map("advance_id") @db.Uuid
+  advanceReleaseId String? @map("advance_release_id") @db.Uuid
   status       String    @default("pending")
   simplified   Boolean?
   unitId       String?   @map("unit_id") @db.Uuid
@@ -4538,10 +4604,45 @@ model BookingProvider {
   bookings    Booking[]
   admissions  ClinicAdmission[]
   operations  ClinicOperation[]
+  hours       BookingHours[]
+  absences    BookingAbsence[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, userId])
   @@map("booking_providers")
+}
+
+/// One working period of a weekday (0 is Sunday). A provider with none takes any time.
+model BookingHours {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  tenantId    String          @map("tenant_id") @db.Uuid
+  providerId  String          @map("provider_id") @db.Uuid
+  weekday     Int
+  startMinute Int             @map("start_minute")
+  endMinute   Int             @map("end_minute")
+  provider    BookingProvider @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "booking_hours_provider_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, providerId])
+  @@map("booking_hours")
+}
+
+/// Whole days, or part of one day when the minutes are set. No reason: it can be private.
+model BookingAbsence {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  tenantId    String          @map("tenant_id") @db.Uuid
+  providerId  String          @map("provider_id") @db.Uuid
+  fromDate    DateTime        @map("from_date") @db.Date
+  toDate      DateTime        @map("to_date") @db.Date
+  startMinute Int?            @map("start_minute")
+  endMinute   Int?            @map("end_minute")
+  createdBy   String          @map("created_by") @db.Uuid
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  provider    BookingProvider @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "booking_absences_provider_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, providerId, toDate])
+  @@map("booking_absences")
 }
 
 model ClinicDoctor {
@@ -4742,6 +4843,7 @@ model ClinicTest {
   price    Decimal        @default(0) @db.Decimal(20, 6)
   isActive Boolean        @default(true) @map("is_active")
   orders   ClinicOrder[]
+  items    ClinicTestItem[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
@@ -4766,6 +4868,17 @@ model ClinicOrder {
   claimId   String?           @map("claim_id") @db.Uuid
   createdBy String            @map("created_by") @db.Uuid
   createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// Per company. Kept after a rejection so that the number is never given again.
+  sampleNo       Int?               @map("sample_no")
+  sampledAt      DateTime?          @map("sampled_at") @db.Timestamptz(6)
+  sampledBy      String?            @map("sampled_by") @db.Uuid
+  sampleRejected String?            @map("sample_rejected")
+  verifiedAt     DateTime?          @map("verified_at") @db.Timestamptz(6)
+  verifiedBy     String?            @map("verified_by") @db.Uuid
+  correctedAt    DateTime?          @map("corrected_at") @db.Timestamptz(6)
+  criticalSeenAt DateTime?          @map("critical_seen_at") @db.Timestamptz(6)
+  criticalSeenBy String?            @map("critical_seen_by") @db.Uuid
+  lines          ClinicResultLine[]
   booking   Booking           @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_booking_fkey")
   patient   ClinicPatient     @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_patient_fkey")
   test      ClinicTest        @relation(fields: [tenantId, testId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_test_fkey")
@@ -4774,7 +4887,80 @@ model ClinicOrder {
   @@index([tenantId, bookingId])
   @@index([tenantId, patientId])
   @@index([tenantId, status, createdAt], map: "clinic_orders_tenant_id_status_idx")
+  @@unique([tenantId, id])
+  @@unique([tenantId, sampleNo])
   @@map("clinic_orders")
+}
+
+enum ClinicItemKind {
+  number
+  text
+}
+
+enum ClinicResultFlag {
+  normal
+  low
+  high
+  critical_low
+  critical_high
+  abnormal
+}
+
+/// What one test measures.
+model ClinicTestItem {
+  id         String            @id @default(uuid(7)) @db.Uuid
+  tenantId   String            @map("tenant_id") @db.Uuid
+  testId     String            @map("test_id") @db.Uuid
+  position   Int
+  name       String
+  unit       String?
+  kind       ClinicItemKind
+  normalText String?           @map("normal_text")
+  test       ClinicTest        @relation(fields: [tenantId, testId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "clinic_test_items_test_fkey")
+  ranges     ClinicTestRange[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, testId])
+  @@map("clinic_test_items")
+}
+
+model ClinicTestRange {
+  id           String         @id @default(uuid(7)) @db.Uuid
+  tenantId     String         @map("tenant_id") @db.Uuid
+  itemId       String         @map("item_id") @db.Uuid
+  gender       ClinicGender?
+  /// Age in days, from min up to but not including max.
+  minDays      Int?           @map("min_days")
+  maxDays      Int?           @map("max_days")
+  low          Decimal?       @db.Decimal(20, 6)
+  high         Decimal?       @db.Decimal(20, 6)
+  criticalLow  Decimal?       @map("critical_low") @db.Decimal(20, 6)
+  criticalHigh Decimal?       @map("critical_high") @db.Decimal(20, 6)
+  item         ClinicTestItem @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "clinic_test_ranges_item_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, itemId])
+  @@map("clinic_test_ranges")
+}
+
+/// A snapshot of one reported value: the catalogue may change without touching it.
+model ClinicResultLine {
+  id         String            @id @default(uuid(7)) @db.Uuid
+  tenantId   String            @map("tenant_id") @db.Uuid
+  orderId    String            @map("order_id") @db.Uuid
+  position   Int
+  name       String
+  unit       String?
+  value      String
+  low        Decimal?          @db.Decimal(20, 6)
+  high       Decimal?          @db.Decimal(20, 6)
+  normalText String?           @map("normal_text")
+  flag       ClinicResultFlag?
+  order      ClinicOrder       @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "clinic_result_lines_order_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, orderId])
+  @@map("clinic_result_lines")
 }
 
 enum ClinicAdmissionStatus {
@@ -5793,4 +5979,29 @@ model FlPayment {
   @@unique([tenantId, receiptId])
   @@index([tenantId, rentalId])
   @@map("fl_payments")
+}
+
+model SalesInvoiceCorrection {
+  tenantId     String   @map("tenant_id") @db.Uuid
+  oldInvoiceId String   @map("old_invoice_id") @db.Uuid
+  newInvoiceId String?  @map("new_invoice_id") @db.Uuid
+  creditNoteId String   @map("credit_note_id") @db.Uuid
+  reason       String
+  createdBy    String   @map("created_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@id([tenantId, oldInvoiceId])
+  @@unique([tenantId, newInvoiceId])
+  @@map("sales_invoice_corrections")
+}
+
+model SalesInvoiceCorrectionMoney {
+  tenantId     String  @map("tenant_id") @db.Uuid
+  oldInvoiceId String  @map("old_invoice_id") @db.Uuid
+  receiptId    String  @map("receipt_id") @db.Uuid
+  amount       Decimal @db.Decimal(20, 6)
+  position     Int
+
+  @@id([tenantId, oldInvoiceId, receiptId])
+  @@map("sales_invoice_correction_money")
 }

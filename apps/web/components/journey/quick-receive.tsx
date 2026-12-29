@@ -89,7 +89,7 @@ export function QuickReceive({ onClose }: { onClose: () => void }) {
   return (
     <Dialog
       wide
-      title={tr('استلم جهاز')}
+      title={tr('استلام جهاز')}
       onClose={close}
       footer={
         <>
@@ -99,7 +99,7 @@ export function QuickReceive({ onClose }: { onClose: () => void }) {
             disabled={busy || !valid}
             onClick={() => void submit()}
           >
-            {tr('استلمته')}
+            {tr('تم الاستلام')}
           </button>
           <button type="button" className="t-btn t-btn-ghost" onClick={close}>
             {tr('إلغاء')}
@@ -199,7 +199,7 @@ export function QuickReceive({ onClose }: { onClose: () => void }) {
           ) : null}
           {back?.hasOpenOrder ? (
             <p className="t-muted" role="status">
-              {tr('على الجهاز ده أمر صيانة مفتوح. راجعه قبل ما تفتح أمر تاني.')}
+              {tr('يوجد أمر صيانة مفتوح لهذا الجهاز. راجعه قبل فتح أمر آخر.')}
             </p>
           ) : null}
           {back ? null : (

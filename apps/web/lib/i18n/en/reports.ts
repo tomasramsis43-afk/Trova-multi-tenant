@@ -53,7 +53,7 @@ export const reports: Dictionary = {
   'الأرصدة والتقييم وحركة الأصناف في المستودعات.':
     'Balances, valuation and item movements in the warehouses.',
   'الفرص الرابحة والخاسرة وأسباب الخسارة.': 'Won and lost deals, and why they were lost.',
-  'نسبة الإشغال ومتوسط سعر الليلة وكشف النزلاء.':
+  'نسبة الإشغال ومتوسط سعر الليلة وسجل النزلاء.':
     'Occupancy, average daily rate and the guest list.',
   'إيراد كل سيارة ومصروفاتها وصافيها.': 'Revenue, expenses and net of each vehicle.',
 
@@ -85,9 +85,9 @@ export const reports: Dictionary = {
   الحالات: 'Cases',
   'النسبة من الإيراد': 'Share of revenue',
   'التحصيل اليومي': 'Daily collections',
-  'المبالغ المستلمة في كل خزينة أو بنك، ومنها العربون، ناقص المردود والملغى، كلٌّ في يومه.':
+  'المبالغ المستلمة في كل صندوق أو بنك، ومنها الدفعات المقدمة، ناقص المردود والملغى، كلٌّ في يومه.':
     'Received in each cash box or bank, deposits included, less refunds and voids, each on its day.',
-  'الخزينة أو البنك': 'Cash box or bank',
+  'الصندوق أو البنك': 'Cash box or bank',
   الدافع: 'Payer',
   السندات: 'Vouchers',
   'المردود والملغى': 'Refunded and voided',
@@ -97,7 +97,7 @@ export const reports: Dictionary = {
     'Finished visits with no invoice, and the doctor’s consultation price.',
   مراجعة: 'Follow-up',
   'المبالغ المتبقية على المرضى': 'Outstanding patient balances',
-  'ما على كل مريض حتى الآن من فواتير وتحاليل وإقامات بعد خصم العربون، بخلاف ما على شركات التأمين. الكشوف غير المحصلة لها تقريرها.':
+  'ما على كل مريض حتى الآن من فواتير وتحاليل وإقامات بعد خصم الدفعات المقدمة، بخلاف ما على شركات التأمين. الكشوف غير المحصلة لها تقريرها.':
     'What each patient owes to date for invoices, tests and stays, less deposits, apart from insurers. Visits not billed have their own report.',
   'أقدم مبلغ': 'Oldest amount',
   'عمر الدين بالأيام': 'Age in days',
@@ -163,7 +163,7 @@ export const reports: Dictionary = {
   'نسبة الإشغال': 'Occupancy rate',
   'متوسط الإقامة بالأيام': 'Average stay in days',
   'حالات الخروج': 'Discharges',
-  'حالات الدخول': 'Admissions',
+  'حالات الإدخال': 'Admissions',
   'القسم الداخلي': 'Ward',
   'أيام الإشغال': 'Occupied bed days',
   'الأيام المتاحة': 'Available bed days',
@@ -171,9 +171,10 @@ export const reports: Dictionary = {
   'من يشغل كل سرير ومنذ متى والطبيب المسؤول عنه.':
     'Who is in each bed, since when, and the doctor in charge.',
   'المقيمون الآن': 'Inpatients now',
-  'حالات الدخول والخروج': 'Admissions and discharges',
-  'كل إقامة بدأت أو انتهت في الفترة، وقيمتها وما فُوتر منها، والمتبقي بعد خصم العربون.':
+  'حالات الإدخال والخروج': 'Admissions and discharges',
+  'كل إقامة بدأت أو انتهت في الفترة، وقيمتها وما فُوتر منها، والمتبقي بعد خصم الدفعات المقدمة.':
     'Each stay that began or ended in the period: its value, what was billed, and what is left after deposits.',
+  'تاريخ الإدخال': 'Admitted on',
   'تاريخ الخروج': 'Discharged on',
   خرج: 'Discharged',
   الإقامات: 'Stays',

@@ -146,8 +146,15 @@ const COMMON: TemplateAccount[] = [
   {
     code: '2116',
     parent: '21',
-    nameAr: 'تأمينات المستأجرين',
+    nameAr: 'مبالغ ضمان المستأجرين',
     nameEn: 'Tenant security deposits',
+    type: 'liability',
+  },
+  {
+    code: '2117',
+    parent: '21',
+    nameAr: 'ضريبة دفعات العملاء المقدمة',
+    nameEn: 'VAT on customer advances',
     type: 'liability',
   },
   {

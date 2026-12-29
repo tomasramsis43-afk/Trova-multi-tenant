@@ -3,12 +3,12 @@ import type { Dictionary } from '../index';
 export const manufacturing: Dictionary = {
   'ما تحتاجه أوامر الإنتاج المخططة، والناقص أولًا.':
     'What planned production orders need, shortages first.',
-  'لا توجد أوامر مخططة تحتاج خامات': 'No planned orders need materials',
+  'لا توجد أوامر مخططة تحتاج إلى مواد خام': 'No planned orders need materials',
   المادة: 'Material',
   الناقص: 'Shortage',
   الأوامر: 'Orders',
-  'خامات صُرفت': 'Materials issued',
-  الخامات: 'Materials',
+  'مواد خام صُرفت': 'Materials issued',
+  'المواد الخام': 'Materials',
   'أجور مخططة': 'Planned labor',
   'أجور التصنيع': 'Manufacturing labor',
   'مصاريف مخططة': 'Planned overheads',
@@ -20,7 +20,7 @@ export const manufacturing: Dictionary = {
   'الكمية المنتجة': 'Produced quantity',
   ' · تالف {scrapQty}': ' · Scrap {scrapQty}',
   'التاريخ المخطط': 'Planned date',
-  'مستودع الخامات': 'Materials warehouse',
+  'مستودع المواد الخام': 'Materials warehouse',
   'مستودع المنتج': 'Product warehouse',
   المخطط: 'Planned',
   المستهلك: 'Consumed',
@@ -28,31 +28,31 @@ export const manufacturing: Dictionary = {
   'ملخص التكلفة': 'Cost summary',
   'عكس أمر الإنتاج': 'Reverse production order',
   'إلغاء أمر الإنتاج': 'Cancel production order',
-  'يخرج المنتج التام من المخزون وترجع الخامات إليه بتكلفتها، ويُرحَّل قيد عكسي.':
+  'يخرج المنتج التام من المخزون وترجع المواد الخام إليه بتكلفتها، ويُرحَّل قيد عكسي.':
     'The finished product leaves stock and the materials return to it at their cost, and a reversing entry is posted.',
-  'ترجع الخامات المصروفة كلها إلى المخزون.': 'All issued materials return to stock.',
-  'لم تخرج أي خامات بعد. يبقى الأمر في السجل ملغى.':
+  'ترجع المواد الخام المصروفة كلها إلى المخزون.': 'All issued materials return to stock.',
+  'لم تخرج أي مواد خام بعد. يبقى الأمر في السجل ملغى.':
     'No materials have left stock yet. The order stays on record as cancelled.',
   'السبب (اختياري)': 'Reason (optional)',
   مخططة: 'Planned',
   'قيد التنفيذ': 'In progress',
   'أمر إنتاج جديد': 'New production order',
   'بحث برقم الأمر أو المنتج': 'Search by order number or product',
-  'ابدأ بأول وصفة': 'Start with your first recipe',
-  'أمر الإنتاج يحتاج وصفة تحدد خامات المنتج.':
+  'ابدأ بأول قائمة مكونات': 'Start with your first recipe',
+  'يحتاج أمر الإنتاج إلى قائمة مكونات تحدد المواد الخام للمنتج.':
     "A production order needs a recipe that lists the product's materials.",
-  'أنشئ أول وصفة': 'Create your first recipe',
-  'اطلب ممن يدير الوصفات إضافتها.': 'Ask whoever manages recipes to add them.',
+  'أنشئ أول قائمة مكونات': 'Create your first recipe',
+  'اطلب ممن يدير قوائم المكونات إضافتها.': 'Ask whoever manages recipes to add them.',
   'لا توجد أوامر إنتاج بعد': 'No production orders yet',
   'أنشئ أمرًا لتخطيط أول دفعة.': 'Create an order to plan your first batch.',
   'ستظهر هنا الأوامر عند إنشائها.': 'Orders will appear here once created.',
   'مكونات كل منتج أو طبق.': 'The components of each product or dish.',
-  'وصفة جديدة': 'New recipe',
-  'لا توجد وصفات مطابقة': 'No matching recipes',
-  'لا توجد وصفات بعد': 'No recipes yet',
-  'أضف وصفة لمنتج تصنعه، أو لطبق تُخصم مكوناته عند بيعه.':
+  'قائمة مكونات جديدة': 'New recipe',
+  'لا توجد قوائم مكونات مطابقة': 'No matching recipes',
+  'لا توجد قوائم مكونات بعد': 'No recipes yet',
+  'أضف قائمة مكونات لمنتج تصنعه، أو لطبق تُخصم مكوناته عند بيعه.':
     'Add a recipe for a product you make, or for a dish whose components are deducted when it is sold.',
-  'ستظهر هنا الوصفات عند إضافتها.': 'Recipes will appear here once added.',
+  'ستظهر هنا قوائم المكونات عند إضافتها.': 'Recipes will appear here once added.',
   '{n} مكونات': 'Components: {n}',
   الهامش: 'Margin',
   'تكلفة بعض المكونات غير معروفة': 'The cost of some components is unknown',
@@ -70,11 +70,11 @@ export const manufacturing: Dictionary = {
   'افتح إعدادات التصنيع': 'Open manufacturing settings',
   'تعديل أمر الإنتاج': 'Edit production order',
   'إنشاء الأمر': 'Create order',
-  'اختر منتجًا له وصفة': 'Choose a product that has a recipe',
+  'اختر منتجًا له قائمة مكونات': 'Choose a product that has a recipe',
   'مستودع المنتج التام': 'Finished product warehouse',
-  'نفس مستودع الخامات': 'Same as materials warehouse',
-  'ليست لديك صلاحية إضافة الوصفات.': 'You do not have permission to add recipes.',
-  'حُفظت الوصفة.': 'The recipe was saved.',
+  'مستودع المواد الخام نفسه': 'Same as materials warehouse',
+  'ليست لديك صلاحية إضافة قوائم المكونات.': 'You do not have permission to add recipes.',
+  'حُفظت قائمة المكونات.': 'The recipe was saved.',
   'تكلفة الدفعة ({outputQty} {baseUnit})': 'Batch cost ({outputQty} {baseUnit})',
   'التكلفة التقديرية الحالية': 'Current estimated cost',
   'هامش الربح': 'Profit margin',
@@ -85,9 +85,9 @@ export const manufacturing: Dictionary = {
   'أضف مكونًا واحدًا على الأقل': 'Add at least one component',
   'أكمل المادة والكمية في كل سطر': 'Fill in the material and quantity on every line',
   'المادة مكررة في أكثر من سطر': 'The material is repeated in more than one line',
-  'اختر صنفًا ليست له وصفة': 'Choose an item that has no recipe',
+  'اختر صنفًا ليست له قائمة مكونات': 'Choose an item that has no recipe',
   ' (غير مخزني)': ' (non-stock)',
-  'الكمية التي تنتجها الوصفة{value}': 'Quantity the recipe produces{value}',
+  'الكمية التي تنتجها قائمة المكونات{value}': 'Quantity the recipe produces{value}',
   'أجور التصنيع للدفعة': 'Manufacturing labor per batch',
   'مصاريف أخرى للدفعة': 'Other expenses per batch',
   'هذا الصنف غير مخزني: عند ترحيل فاتورة بيعه (ومنها الكاشير) تُخصم مكوناته من مستودع الفاتورة تلقائيًا.':
@@ -101,17 +101,17 @@ export const manufacturing: Dictionary = {
   'نسبة الهالك {n}': 'Scrap rate {n}',
   'حذف المكون {n}': 'Delete component {n}',
   'إضافة مكون': 'Add component',
-  'الوصفة فعالة': 'The recipe is active',
-  'حفظ الوصفة': 'Save recipe',
-  'حذف الوصفة': 'Delete recipe',
-  'تُحذف الوصفة. أوامر الإنتاج السابقة تبقى بخاماتها.':
+  'قائمة المكونات فعّالة': 'The recipe is active',
+  'حفظ قائمة المكونات': 'Save recipe',
+  'حذف قائمة المكونات': 'Delete recipe',
+  'تُحذف قائمة المكونات. تبقى أوامر الإنتاج السابقة بموادها الخام.':
     'The recipe is deleted. Previous production orders keep their materials.',
   'التاريخ قبل تاريخ بدء الإنتاج': 'The date is before the production start date',
   'لا يُقبل تاريخ في المستقبل': 'A future date is not accepted',
   'أضف مادة واحدة على الأقل': 'Add at least one material',
   'اكتب ما استُهلك فعلًا وما أُنتج. الزيادة تُصرف من المخزون والباقي يرجع إليه.':
     'Write what was actually consumed and produced. Extra is issued from stock and the rest returns to it.',
-  'تخرج هذه الخامات من المخزون إلى الإنتاج.': 'These materials leave stock into production.',
+  'تخرج هذه المواد الخام من المخزون إلى الإنتاج.': 'These materials leave stock into production.',
   'تشغيلة {name}{nth}': 'Batch of {name}{nth}',
   'المتاح {qty}': 'available {qty}',
   '، تنتهي {value}': ', expires {value}',
@@ -155,7 +155,7 @@ export const manufacturing: Dictionary = {
     'The returned materials exceed what is left in work in progress after the partial outputs.',
   'قيمة المنتجات الثانوية أكبر من تكلفة الإنتاج.':
     'The by-products are worth more than the production cost.',
-  'المنتج الثانوي صنف مخزني فعال من غير تشغيلات أو أرقام تسلسلية.':
+  'المنتج الثانوي صنف مخزني فعال بدون تشغيلات أو أرقام تسلسلية.':
     'A by-product is an active stock item without batches or serial numbers.',
   'أجور هذا الأمر تُحسب من وقت الخطوات.':
     'The labor of this order is calculated from the step times.',
@@ -188,7 +188,8 @@ export const manufacturing: Dictionary = {
   'تكلفة الساعة {rate}': 'Hourly cost {rate}',
   'اسم مركز العمل': 'Work center name',
   'أمر إنتاج للناقص': 'Produce the shortage',
-  'لا توجد في الأمر أصناف لها وصفة إنتاج.': 'The order has no items with a production recipe.',
+  'لا توجد في الأمر أصناف لها قائمة مكونات للإنتاج.':
+    'The order has no items with a production recipe.',
   'المطلوب {a} · المتاح {b} · قيد الإنتاج {c}':
     'Required {a} \u00b7 Available {b} \u00b7 In production {c}',
   'إنشاء أمر بـ {qty}': 'Create an order for {qty}',

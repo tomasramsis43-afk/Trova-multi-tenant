@@ -17,6 +17,9 @@ interface DocRow {
   id: string;
   invoiceId: string | null;
   creditNoteId: string | null;
+  advanceId?: string | null;
+  advanceReleaseId?: string | null;
+  receiptId?: string | null;
   number: string | null;
   status: EInvoiceStatus;
   problems: Problem[];
@@ -137,6 +140,24 @@ export function SwitchPanel({
   );
 }
 
+/** The number, leading to where the document can be seen. */
+function DocumentName({ doc: d }: { doc: DocRow }) {
+  const href = d.invoiceId
+    ? `/sales/invoices/${d.invoiceId}`
+    : d.creditNoteId
+      ? `/sales/credit-notes/${d.creditNoteId}`
+      : d.receiptId
+        ? `/sales/receipts/${d.receiptId}`
+        : null;
+  return (
+    <>
+      {href ? <Link href={href}>{d.number ?? '—'}</Link> : (d.number ?? '—')}
+      {d.advanceId ? <span className="t-sub">{tr('دفعة مقدمة')}</span> : null}
+      {d.advanceReleaseId ? <span className="t-sub">{tr('خصم من دفعة مقدمة')}</span> : null}
+    </>
+  );
+}
+
 export function Documents({
   system,
   version,
@@ -221,15 +242,7 @@ export function Documents({
               {list.data.map((d) => (
                 <tr key={d.id}>
                   <td className="t-num">
-                    <Link
-                      href={
-                        d.invoiceId
-                          ? `/sales/invoices/${d.invoiceId}`
-                          : `/sales/credit-notes/${d.creditNoteId}`
-                      }
-                    >
-                      {d.number ?? '—'}
-                    </Link>
+                    <DocumentName doc={d} />
                   </td>
                   <td className="t-num">{formatDateTime(d.createdAt)}</td>
                   <td>

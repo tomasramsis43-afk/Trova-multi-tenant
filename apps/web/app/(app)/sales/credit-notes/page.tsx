@@ -70,6 +70,7 @@ export default function CreditNotesPage() {
                   <tr key={r.id}>
                     <td className="t-num">
                       <Link href={`/sales/credit-notes/${r.id}`}>{r.number ?? tr('مسودة')}</Link>
+                      {r.priceOnly ? <span className="t-sub">{tr('تخفيض سعر')}</span> : null}
                     </td>
                     <td>{customerLabel(customers.byId.get(r.customerId))}</td>
                     <td className="t-num">{formatDate(r.date)}</td>

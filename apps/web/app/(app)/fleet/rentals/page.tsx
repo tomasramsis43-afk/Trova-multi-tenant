@@ -60,13 +60,13 @@ export default function RentalsPage() {
         value={view}
         onChange={(e) => setView(e.target.value as 'open' | 'all')}
       >
-        <option value="open">{tr('المحجوزة واللي مع العملاء')}</option>
+        <option value="open">{tr('المحجوزة والمؤجرة حاليًا')}</option>
         <option value="all">{tr('الأحدث')}</option>
       </SelectField>
       {!data.data ? (
         <Pending error={data.error} retry={data.reload} />
       ) : data.data.rentals.length === 0 ? (
-        <Empty title={tr('مفيش حجوزات هنا')} icon="info" />
+        <Empty title={tr('لا توجد حجوزات هنا')} icon="info" />
       ) : (
         <div className="t-tablewrap">
           <table className="t-table t-cardlist">

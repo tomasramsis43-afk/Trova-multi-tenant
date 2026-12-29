@@ -23,11 +23,13 @@ import { AuthzService } from '../authz/authz.service.js';
 import { BranchScoped, branchScope, branchWhere } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
+  RequireAnyPermission,
   RequireModule,
   RequirePermission,
   type AuthzRequest,
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
+import { writeAudit } from '../common/audit.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { expectVisible, lockOrder } from '../maintenance/orders.service.js';
 import { AttachmentsService, type ParentType } from './attachments.service.js';
@@ -51,6 +53,8 @@ interface Parent {
   module: string;
   /** Left out: decided per record, as the document's own routes do. */
   view?: string;
+  /** Where several roles read the files: any one of these. */
+  viewAny?: [string, ...string[]];
   write?: string;
   branches?: boolean;
   /** Throws unless the caller reaches the document, and may do this with its files. */
@@ -96,6 +100,41 @@ const PARENTS: Parent[] = [
     view: 'hr.employees.view',
     write: 'hr.employees.manage',
     check: async (tx, _req, id) => found(await tx.employee.count({ where: { id } })),
+  },
+  {
+    type: 'clinic_order',
+    path: 'clinic-orders',
+    module: 'clinic',
+    viewAny: ['clinic.records.view', 'clinic.lab.manage'],
+    write: 'clinic.lab.manage',
+    check: async (tx, req, id, action) => {
+      // Locked while its files change, so that it cannot be cancelled or verified meanwhile.
+      if (action !== 'read') {
+        await tx.$executeRaw`SELECT 1 FROM clinic_orders WHERE id = ${id}::uuid FOR UPDATE`;
+      }
+      const order = await tx.clinicOrder.findUnique({
+        where: { id },
+        select: { status: true, verifiedAt: true },
+      });
+      if (!order) throw missing();
+      if (action === 'read') {
+        // Who read results is kept.
+        await writeAudit(tx, {
+          tenantId: req.auth!.tenantId!,
+          actorId: req.auth!.userId,
+          action: 'clinic.order.view',
+          entity: 'clinic_order',
+          entityId: id,
+          after: {},
+        });
+        return;
+      }
+      if (order.status === 'cancelled') throw new ConflictException({ code: 'ORDER_CLOSED' });
+      const verify = 'clinic.lab.verify';
+      if (action !== 'add' && order.verifiedAt && !AuthzService.allows(req.grants!, verify)) {
+        throw new ForbiddenException({ code: 'PERMISSION_DENIED', permission: verify });
+      }
+    },
   },
   {
     type: 'maintenance_order',
@@ -149,7 +188,11 @@ const none: MethodDecorator = () => {};
 
 /** The same four routes for every kind of document, each behind that document's permissions. */
 function controllerFor(parent: Parent): Type<unknown> {
-  const view = parent.view ? RequirePermission(parent.view) : none;
+  const view = parent.viewAny
+    ? RequireAnyPermission(...parent.viewAny)
+    : parent.view
+      ? RequirePermission(parent.view)
+      : none;
   const write = parent.write ? RequirePermission(parent.write) : none;
   const branch = parent.branches ? BranchScoped() : none;
 

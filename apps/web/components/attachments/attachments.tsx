@@ -7,7 +7,12 @@ import { tr } from '../../lib/i18n';
 import { messageFor } from '../../lib/errors';
 
 export type AttachmentKind =
-  'purchase-invoices' | 'expenses' | 'journal' | 'employees' | 'maintenance-orders';
+  | 'purchase-invoices'
+  | 'expenses'
+  | 'journal'
+  | 'employees'
+  | 'maintenance-orders'
+  | 'clinic-orders';
 
 interface FileRow {
   id: string;

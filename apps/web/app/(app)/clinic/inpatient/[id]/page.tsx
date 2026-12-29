@@ -73,7 +73,7 @@ export default function StayPage() {
           <div className="t-panel-b" style={{ whiteSpace: 'pre-wrap' }}>
             {a.reason ? (
               <p>
-                <b>{tr('سبب الدخول')}:</b> {a.reason}
+                <b>{tr('سبب الإدخال')}:</b> {a.reason}
               </p>
             ) : null}
             {a.summary ? (
@@ -87,7 +87,7 @@ export default function StayPage() {
 
       <section className="t-panel" aria-labelledby="h-ops">
         <div className="t-panel-h">
-          <h2 id="h-ops">{tr('العمليات')}</h2>
+          <h2 id="h-ops">{tr('العمليات الجراحية')}</h2>
         </div>
         <div className="t-panel-b">
           {a.operations.length ? (
@@ -97,7 +97,7 @@ export default function StayPage() {
               ))}
             </ul>
           ) : (
-            <p className="t-muted">{tr('لا توجد عمليات')}</p>
+            <p className="t-muted">{tr('لا توجد عمليات جراحية')}</p>
           )}
           {open ? <Schedule id={id} from={a.admittedDay} busy={busy} send={send} /> : null}
         </div>
@@ -123,7 +123,7 @@ export default function StayPage() {
                       disabled={busy}
                       onClick={() => void send(`supplies/${s.id}/return`, {})}
                     >
-                      {tr('رجّع للمخزن')}
+                      {tr('إرجاع إلى المستودع')}
                     </button>
                   ) : null}
                 </li>
@@ -298,7 +298,7 @@ function Schedule({
           }).then((ok) => ok && setProcedure(''))
         }
       >
-        {tr('جدولة عملية')}
+        {tr('جدولة عملية جراحية')}
       </button>
     </>
   );
@@ -366,7 +366,7 @@ function Give({ id, busy, send }: { id: string; busy: boolean; send: Send }) {
         </SelectField>
         {(found.data?.warehouses.length ?? 0) > 1 ? (
           <SelectField
-            label={tr('من مخزن')}
+            label={tr('من مستودع')}
             value={from}
             onChange={(e) => setWarehouse(e.target.value)}
           >
@@ -409,7 +409,7 @@ function Give({ id, busy, send }: { id: string; busy: boolean; send: Send }) {
           })
         }
       >
-        {tr('اصرف')}
+        {tr('صرف', undefined, 'supplies')}
       </button>
     </>
   );

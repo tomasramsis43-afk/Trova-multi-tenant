@@ -48,7 +48,7 @@ export default function StudentsPage() {
       {!data.data ? (
         <Pending error={data.error} retry={data.reload} />
       ) : data.data.length === 0 ? (
-        <Empty title={tr('لسه مفيش حاجة هنا')} icon="info" />
+        <Empty title={tr('لا يوجد شيء هنا بعد')} icon="info" />
       ) : (
         <section className="t-panel t-panel-b">
           <ul>

@@ -32,7 +32,7 @@ const REPLIES: Record<string, unknown> = {
   'GET /v1/me/access': { access: ACCESS },
   'GET /v1/roles': [
     { id: 'owner', key: 'owner', nameAr: 'المالك' },
-    { id: 'seller', key: 'seller', nameAr: 'بائع' },
+    { id: 'seller', key: 'seller', nameAr: 'موظف مبيعات' },
   ],
   'GET /v1/branches': [
     { id: 'b1', nameAr: 'الرياض' },
@@ -79,7 +79,7 @@ const mount = async () => {
       <MembersPage />
     </SessionProvider>,
   );
-  await screen.findByText('بائع (الرياض)');
+  await screen.findByText('موظف مبيعات (الرياض)');
 };
 const bodyOf = async (method: string) => {
   await waitFor(() => expect(calls.some((c) => c.method === method)).toBe(true));
@@ -120,7 +120,7 @@ describe('giving a role for some branches', () => {
 });
 
 describe('the scope of a role', () => {
-  const scope = () => screen.getByLabelText('نطاق دور بائع') as HTMLSelectElement;
+  const scope = () => screen.getByLabelText('نطاق دور موظف مبيعات') as HTMLSelectElement;
   const openDialog = () => {
     fireEvent.click(screen.getByRole('button', { name: 'الأدوار' }));
     return within(screen.getByRole('dialog'));
@@ -129,8 +129,8 @@ describe('the scope of a role', () => {
   it('comes back as it was when the role is checked again', async () => {
     await mount();
     const dialog = openDialog();
-    fireEvent.click(dialog.getByLabelText('بائع'));
-    fireEvent.click(dialog.getByLabelText('بائع'));
+    fireEvent.click(dialog.getByLabelText('موظف مبيعات'));
+    fireEvent.click(dialog.getByLabelText('موظف مبيعات'));
     expect(scope().value).toBe('branches');
     fireEvent.click(dialog.getByRole('button', { name: 'حفظ' }));
     expect(await bodyOf('PUT')).toEqual({
@@ -147,7 +147,7 @@ describe('the scope of a role', () => {
           <MembersPage />
         </SessionProvider>,
       );
-      await screen.findByText('بائع (فرع محدد)');
+      await screen.findByText('موظف مبيعات (فرع محدد)');
       expect(screen.getByRole('alert').textContent).toContain('تعذّر تحميل الفروع');
 
       fireEvent.click(screen.getByRole('button', { name: 'دعوة مستخدم' }));
@@ -168,8 +168,8 @@ describe('the scope of a role', () => {
 
       // The branches the member already has are kept as they are.
       const dialog = openDialog();
-      fireEvent.click(dialog.getByLabelText('بائع'));
-      fireEvent.click(dialog.getByLabelText('بائع'));
+      fireEvent.click(dialog.getByLabelText('موظف مبيعات'));
+      fireEvent.click(dialog.getByLabelText('موظف مبيعات'));
       fireEvent.click(dialog.getByRole('button', { name: 'حفظ' }));
       expect(await bodyOf('PUT')).toEqual({
         roles: [{ roleId: 'seller', scopeType: 'branch', scopeId: 'b1' }],

@@ -306,4 +306,9 @@ export const purchases: Dictionary = {
   'اكتب الكمية وسعر الوحدة.': 'Enter the quantity and unit price.',
   'اختر تاريخ الفاتورة.': 'Choose the invoice date.',
   'اكتب سعر الصرف.': 'Enter the exchange rate.',
+  'نوع المرتجع': 'Return type',
+  'حُفظت مسودة تخفيض السعر. رحّلها لإثبات القيد.':
+    'The price reduction was saved as a draft. Post it to record the entry.',
+  'الترحيل يخفّض المستحق للمورد ويثبت القيد دون إخراج بضاعة، ولا يمكن تعديله بعده.':
+    'Posting lowers what you owe the supplier and records the entry without sending goods out. It cannot be edited afterwards.',
 };

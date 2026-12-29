@@ -57,7 +57,7 @@ function Suggest({ salesOrderId, onClose }: { salesOrderId: string; onClose: () 
       <FailureAlert failure={failure} />
       {data.error ? <p className="t-error">{data.error}</p> : null}
       {data.data && !data.data.lines.length ? (
-        <p>{tr('لا توجد في الأمر أصناف لها وصفة إنتاج.')}</p>
+        <p>{tr('لا توجد في الأمر أصناف لها قائمة مكونات للإنتاج.')}</p>
       ) : null}
       {data.data?.lines.map((l) => (
         <div key={l.itemId} className="t-row">

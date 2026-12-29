@@ -79,7 +79,7 @@ export default function ReservationsPage() {
       <div className="t-ph">
         <div>
           <h1>{tr('الحجوزات')}</h1>
-          <p>{tr('حجز الطاولات من غير عربون.')}</p>
+          <p>{tr('حجز الطاولات بدون دفعة مقدمة.')}</p>
         </div>
         <div className="t-row t-push">
           <BranchPicker branches={branches} value={branchId} onChange={choose} />

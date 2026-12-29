@@ -25,6 +25,7 @@ interface Row {
   warehouseId: string;
   memo: string | null;
   lineCount: number;
+  reversed?: boolean;
 }
 
 export default function AdjustmentsPage() {
@@ -133,8 +134,10 @@ export default function AdjustmentsPage() {
                     <td>{whName.get(r.warehouseId) ?? ''}</td>
                     <td className="n t-num">{r.lineCount}</td>
                     <td>
-                      <span className={`t-badge ${ADJ_STATUS[r.status].tone}`}>
-                        {tr(ADJ_STATUS[r.status].text)}
+                      <span
+                        className={`t-badge ${r.reversed ? 'is-bad' : ADJ_STATUS[r.status].tone}`}
+                      >
+                        {r.reversed ? tr('معكوسة') : tr(ADJ_STATUS[r.status].text)}
                       </span>
                     </td>
                   </tr>

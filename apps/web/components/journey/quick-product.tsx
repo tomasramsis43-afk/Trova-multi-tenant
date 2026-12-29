@@ -82,9 +82,9 @@ export function QuickProduct({
       : !name.trim()
         ? tr('اكتب اسم المنتج')
         : !used.length || used.some((l) => !l.name.trim() || !qtyOk(l.qty) || !l.unit.trim())
-          ? tr('اكتب اسم كل خامة وكميتها ووحدتها')
+          ? tr('اكتب اسم كل مادة خام وكميتها ووحدتها')
           : new Set(names).size !== names.length || names.includes(name.trim())
-            ? tr('الخامة مكررة أو بنفس اسم المنتج')
+            ? tr('المادة الخام مكررة أو تحمل اسم المنتج نفسه')
             : null;
   const valid = !problem;
 
@@ -107,7 +107,7 @@ export function QuickProduct({
       const other = used.findIndex((l, i) => found[i] && found[i]!.baseUnit !== l.unit.trim());
       if (other >= 0) {
         setClash(
-          tr('«{name}» مسجلة بوحدة «{unit}». اكتب الكمية بنفس الوحدة.', {
+          tr('«{name}» مسجلة بوحدة «{unit}». اكتب الكمية بالوحدة نفسها.', {
             name: used[other]!.name.trim(),
             unit: found[other]!.baseUnit,
           }),
@@ -179,7 +179,7 @@ export function QuickProduct({
           onChange={(e) => setWages(e.target.value)}
         />
       ) : null}
-      <p className="t-hint">{tr('خامات القطعة الواحدة')}</p>
+      <p className="t-hint">{tr('المواد الخام للقطعة الواحدة')}</p>
       <RecipeLines lines={lines} busy={busy} onChange={setLines} />
       {problem && (name || used.length || price || wages) ? (
         <p className="t-muted">{problem}</p>
@@ -221,7 +221,7 @@ export function RecipeLines({
           <div
             key={l.key}
             role="group"
-            aria-label={tr('الخامة {n}', { n })}
+            aria-label={tr('المادة الخام {n}', { n })}
             style={{
               display: 'grid',
               gridTemplateColumns: '1fr 1fr',
@@ -233,8 +233,8 @@ export function RecipeLines({
           >
             <div style={{ gridColumn: '1 / -1' }}>
               <Field
-                label={tr('اسم الخامة')}
-                aria-label={tr('اسم الخامة {n}', { n })}
+                label={tr('اسم المادة الخام')}
+                aria-label={tr('اسم المادة الخام {n}', { n })}
                 maxLength={200}
                 readOnly={busy}
                 value={l.name}
@@ -271,7 +271,7 @@ export function RecipeLines({
           onChange([...lines, { key: lines.at(-1)!.key + 1, name: '', qty: '', unit: UNITS[0]! }])
         }
       >
-        {tr('خامة أخرى')}
+        {tr('مادة خام أخرى')}
       </button>
     </>
   );

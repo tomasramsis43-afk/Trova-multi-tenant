@@ -57,7 +57,7 @@ export default function DuePage() {
       {!list.data ? (
         <Pending error={list.error} retry={list.reload} />
       ) : list.data.rows.length === 0 ? (
-        <Empty title={tr('مفيش أقساط مستحقة')} icon="check" />
+        <Empty title={tr('لا توجد أقساط مستحقة')} icon="check" />
       ) : (
         <section className="t-panel t-panel-b">
           {late.length ? (
@@ -115,7 +115,7 @@ export default function DuePage() {
                           className="t-btn t-btn-secondary t-btn-sm"
                           onClick={() => setOpen(r)}
                         >
-                          {tr('حصّل')}
+                          {tr('تحصيل')}
                         </button>
                       ) : null}
                     </td>

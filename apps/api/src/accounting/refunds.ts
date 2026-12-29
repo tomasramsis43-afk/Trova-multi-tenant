@@ -4,6 +4,7 @@ import { add, compare, roundToCurrency, sub } from '@trova/money';
 import { z } from 'zod';
 import { branchWhere, inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { writeAudit } from '../common/audit.js';
+import { settleAdvances } from '../sales/advances.js';
 import { nextSalesNumber, controlAccount } from '../sales/posting.js';
 import { DateOnly, fmt, toDate } from './dates.js';
 import type { JournalService } from './journal.service.js';
@@ -223,6 +224,7 @@ export async function createRefund(
   );
   const other = sub(available, add('0', ...free.map((a) => a.left)));
   let rest = compare(other, '0') > 0 ? sub(input.amount, other) : input.amount;
+  const used: string[] = [];
   for (const a of free) {
     if (compare(rest, '0') <= 0) break;
     const take = compare(a.left, rest) < 0 ? a.left : rest;
@@ -236,6 +238,13 @@ export async function createRefund(
       select: { id: true },
     });
     rest = sub(rest, take);
+    used.push(a.id);
+  }
+  // A customer's advance money left: the tax charged on it goes back too.
+  if (party === 'customer') {
+    for (const receiptId of used) {
+      await settleAdvances(tx, journal, ctx, receiptId, { date, reason: 'refund' });
+    }
   }
   await writeAudit(tx, {
     tenantId: ctx.tenantId,

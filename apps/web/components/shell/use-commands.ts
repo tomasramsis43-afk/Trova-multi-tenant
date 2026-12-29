@@ -94,8 +94,8 @@ function figureSentence(figure: Figure, s: Summary & { currency?: string }, curr
     salesMonth: tr('مبيعات هذا الشهر {money}', { money }),
     profitMonth: tr('ربح مبيعات هذا الشهر {money}', { money }),
     cash: tr('في الصندوق والبنك {money}', { money }),
-    receivable: tr('لك عند العملاء {money}', { money }),
-    payable: tr('عليك للموردين {money}', { money }),
+    receivable: tr('مستحق على العملاء {money}', { money }),
+    payable: tr('مستحق للموردين {money}', { money }),
   }[figure];
 }
 

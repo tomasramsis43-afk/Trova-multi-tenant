@@ -15,8 +15,8 @@ export type Outcome = 'sold' | 'visited' | 'no_sale' | 'closed';
 export const OUTCOME: Record<Outcome, { text: string; tone: string }> = {
   sold: { text: 'بيع', tone: 'is-ok' },
   visited: { text: 'تمت الزيارة', tone: 'is-info' },
-  no_sale: { text: 'من غير بيع', tone: 'is-warn' },
-  closed: { text: 'المحل مقفول', tone: 'is-bad' },
+  no_sale: { text: 'بدون بيع', tone: 'is-warn' },
+  closed: { text: 'المحل مغلق', tone: 'is-bad' },
 };
 
 export interface Rep {
@@ -106,7 +106,7 @@ export interface VanStock {
 }
 export const LOAD_STATUS: Record<Load['status'], { text: string; tone: string }> = {
   requested: { text: 'في الانتظار', tone: 'is-warn' },
-  loaded: { text: 'اتحمل', tone: 'is-ok' },
+  loaded: { text: 'حُمِّل', tone: 'is-ok' },
   rejected: { text: 'مرفوض', tone: 'is-bad' },
 };
 

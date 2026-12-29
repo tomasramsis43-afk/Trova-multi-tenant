@@ -320,7 +320,7 @@ describe('production orders', () => {
     replies[`GET ${M}/orders?limit=200`] = ok([]);
     replies[`GET ${M}/options`] = ok({ ...OPTIONS, products: [] });
     mount(<OrdersPage />);
-    const link = await screen.findByRole('link', { name: 'أنشئ أول وصفة' });
+    const link = await screen.findByRole('link', { name: 'أنشئ أول قائمة مكونات' });
     expect(link.getAttribute('href')).toBe('/manufacturing/recipes/new');
   });
 
@@ -494,7 +494,7 @@ describe('recipes', () => {
     type('الكمية 1', '0.002');
     type('الوحدة 1', 'شوال');
     type('نسبة الهالك 1', '5');
-    press('حفظ الوصفة');
+    press('حفظ قائمة المكونات');
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith('/manufacturing/recipes/r9'));
     expect(sent('POST')[0]!.body).toEqual({
       itemId: 'd1',
@@ -510,9 +510,9 @@ describe('recipes', () => {
     mount(<RecipePage />);
     const summary = await screen.findByRole('region', { name: 'ملخص التكلفة' });
     expect(summary.textContent).toContain('60.00%');
-    fireEvent.click(screen.getByLabelText('الوصفة فعالة'));
-    press('حفظ الوصفة');
-    await screen.findByText('حُفظت الوصفة.');
+    fireEvent.click(screen.getByLabelText('قائمة المكونات فعّالة'));
+    press('حفظ قائمة المكونات');
+    await screen.findByText('حُفظت قائمة المكونات.');
     expect(sent('PUT')[0]!.body).toMatchObject({ isActive: false, labourCost: '40' });
   });
 
@@ -521,7 +521,7 @@ describe('recipes', () => {
     only('manufacturing.recipes.view');
     mount(<RecipePage />);
     expect(await screen.findByText('دقيق')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'حفظ الوصفة' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'حفظ قائمة المكونات' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'ملخص التكلفة' })).toBeNull();
     expect(calls.some((c) => c.path.includes('candidates'))).toBe(false);
   });
@@ -573,6 +573,6 @@ describe('the items screen', () => {
     fireEvent.click(await screen.findByRole('button', { name: /إيقاف/ }));
     const buttons = within(screen.getByRole('dialog')).getAllByRole('button');
     fireEvent.click(buttons.at(-1)!);
-    expect(await screen.findByText(/مستخدم في وصفة فعالة/)).toBeTruthy();
+    expect(await screen.findByText(/مستخدم في قائمة مكونات فعّالة/)).toBeTruthy();
   });
 });

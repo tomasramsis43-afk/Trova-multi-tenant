@@ -62,14 +62,14 @@ function Money({ project }: { project: ProjectDetail }) {
         {budget !== null ? (
           <div className="t-panel-b" style={{ display: 'grid', gap: 6 }}>
             <span>
-              {tr('المصروف من الميزانية')} <span className="t-num">{money(f.cost)}</span>{' '}
+              {tr('المصروف من الموازنة')} <span className="t-num">{money(f.cost)}</span>{' '}
               {tr('من', undefined, 'of')} <span className="t-num">{money(budget)}</span> {currency}{' '}
               {used !== null ? <span className="t-num">({used}%)</span> : null}{' '}
-              {over ? <span className="t-badge is-bad">{tr('تجاوز الميزانية')}</span> : null}
+              {over ? <span className="t-badge is-bad">{tr('تجاوز الموازنة')}</span> : null}
             </span>
             <Meter
               percent={used ?? (over ? 100 : 0)}
-              label={tr('المصروف من الميزانية')}
+              label={tr('المصروف من الموازنة')}
               bad={over}
             />
           </div>
@@ -132,7 +132,7 @@ export function Overview({ project, onChange }: { project: ProjectDetail; onChan
     [tr('أُغلق'), p.closedAt ? formatDate(p.closedAt) : null],
     // With the accounting app off there are no figures to draw, only what was agreed.
     [tr('قيمة العقد'), !finance && p.contractValue !== null ? money(p.contractValue) : null],
-    [tr('ميزانية التكلفة'), !finance && p.budget !== null ? money(p.budget) : null],
+    [tr('موازنة التكلفة'), !finance && p.budget !== null ? money(p.budget) : null],
     [tr('تكلفة الساعة'), p.hourlyCost !== null ? money(p.hourlyCost) : null],
   ];
 
