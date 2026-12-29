@@ -9,6 +9,7 @@ import {
   withheldOf,
   type WithholdingValue,
 } from '../../../../../components/accounting/withholding-field';
+import { TaxChoices, taxInside } from '../../../../../components/sales/advance';
 import {
   ChequeFields,
   chequeReady,
@@ -71,6 +72,8 @@ function Editor() {
   const [reference, setReference] = useState('');
   const [withholding, setWithholding] = useState<WithholdingValue | null>(null);
   const [memo, setMemo] = useState('');
+  /** Saudi: a tax code, 'none', or not answered yet. No default on purpose. */
+  const [advanceTax, setAdvanceTax] = useState('');
   const [values, setValues] = useState<Allocated>({});
   /** Null until picked: the company's currency, unless only foreign invoices are open. */
   const [picked, setPicked] = useState<string | null>(null);
@@ -97,7 +100,12 @@ function Editor() {
   }, []);
 
   const refs = useLoad(async () => {
-    const { branches, accounts, withholdingRates = [] } = await receiptOptions();
+    const {
+      branches,
+      accounts,
+      withholdingRates = [],
+      advanceTaxCodes = [],
+    } = await receiptOptions();
     const active = branches.filter((b) => b.isActive);
     if (active.length === 1) setBranchId(active[0]!.id);
     const usable = accounts.filter(
@@ -111,7 +119,7 @@ function Editor() {
     // Money goes to the cash box unless another account is picked, or the buyer paid by transfer.
     const box = usable.find((a) => a.code === (params.get('bank') ? '1102' : '1101'));
     if (box) setAccountId((id) => id || box.id);
-    return { branches: active, withholdingRates, accounts: usable };
+    return { branches: active, withholdingRates, advanceTaxCodes, accounts: usable };
   }, 'refs');
   const open = useLoad(async () => {
     if (!customerId) return null;
@@ -163,7 +171,17 @@ function Editor() {
     : '0';
   const diff = typed && amountOk ? sub(amount, settled) : '0';
   const unusual = compare(mul(diff.replace(/^-/, ''), '100'), mul(settled, '5')) > 0;
+  // Money received before there is an invoice for it: its VAT is due now.
+  const advance = amountOk && check.valid ? sub(gross, check.sum) : '0';
+  const askTax =
+    Boolean(refs.data?.advanceTaxCodes.length && invoices) &&
+    !foreign &&
+    !cheque &&
+    compare(advance, '0') > 0;
+  const taxCode = askTax ? refs.data!.advanceTaxCodes.find((c) => c.id === advanceTax) : undefined;
+  const unanswered = askTax && !taxCode && advanceTax !== 'none';
   const valid =
+    !unanswered &&
     Boolean(customerId && branchId && date) &&
     (cheque ? chequeReady(cheque) && !foreign : Boolean(accountId)) &&
     amountOk &&
@@ -190,6 +208,7 @@ function Editor() {
           date,
           amount,
           ...(withholding ? { withholding } : {}),
+          ...(taxCode ? { advanceTaxCodeId: taxCode.id } : {}),
           ...(foreign ? { currency: foreign, fxAmount: check.sum } : {}),
           ...(reference.trim() ? { reference: reference.trim() } : {}),
           ...(memo.trim() ? { memo: memo.trim() } : {}),
@@ -388,6 +407,33 @@ function Editor() {
             </div>
           </>
         )}
+        {askTax ? (
+          <div className="t-panel-b">
+            <SelectField
+              label={tr('ضريبة المبلغ المقدم')}
+              value={advanceTax}
+              required
+              error={unanswered ? tr('اختر ضريبة المبلغ المقدم قبل الحفظ.') : null}
+              onChange={(e) => setAdvanceTax(e.target.value)}
+            >
+              <option value="">{tr('اختر')}</option>
+              <TaxChoices codes={refs.data.advanceTaxCodes} />
+              <option value="none">{tr('بدون ضريبة (تأمين مسترد أو مبلغ زائد)')}</option>
+            </SelectField>
+            <p className="t-muted">
+              {tr('تستحق ضريبة القيمة المضافة على المبلغ المستلم مقدمًا من تاريخ استلامه.')}
+            </p>
+            {taxCode ? (
+              <p role="status">
+                {tr('المبلغ المقدم {amount} {currency}، منه ضريبة {tax}', {
+                  amount: money(advance),
+                  currency,
+                  tax: money(taxInside(advance, taxCode.rate, currency)),
+                })}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
         <div className="t-panel-f">
           <button type="submit" className="t-btn t-btn-primary" disabled={busy || !valid}>
             {tr('حفظ وترحيل')}
@@ -409,6 +455,7 @@ function Editor() {
             amount: money(amount),
             currency,
           })}
+          {taxCode ? ` ${tr('وتصدر فاتورة دفعة مقدمة بالمبلغ غير الموزع.')}` : ''}
           {unusual ? (
             <label className="t-row">
               <input

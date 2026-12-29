@@ -243,6 +243,38 @@ describe('correcting a posted invoice', () => {
     },
   );
 
+  it('charges the VAT once when the money was a taxed advance', async () => {
+    const c = await setup();
+    const receipt = await c.pay('92', undefined, '92', { advanceTaxCodeId: c.tax });
+    const taxed = async () => {
+      const { vat, vatLedger } = await books(c);
+      expect(vatLedger).toBe(vat);
+      return vat;
+    };
+    expect(await taxed()).toBe(12);
+    const id = await c.sold('4');
+    await send(c.s, 'post', `/v1/sales/receipts/${receipt}/allocations`, {
+      allocations: [{ invoiceId: id, amount: '92' }],
+    }).expect((r) => expect(r.status).toBeLessThan(300));
+    expect(await taxed()).toBe(12);
+
+    const { draftId } = (await c.correct(id).expect(200)).body;
+    // Unused money again, and offered an advance invoice of its own.
+    expect(await taxed()).toBe(0);
+    const unused = async () =>
+      Number((await get(c.s, `/v1/sales/receipts/${receipt}`).expect(200)).body.untaxedAdvance);
+    expect(await unused()).toBe(92);
+    await c.edit(draftId, '2');
+    await c.post(draftId).expect(200);
+    expect(await allocations(c)).toEqual([[receipt, draftId, '46']]);
+    expect(await taxed()).toBe(6);
+    expect(await unused()).toBe(46);
+    await send(c.s, 'post', `/v1/sales/receipts/${receipt}/advance-invoices`, {
+      taxCodeId: c.tax,
+    }).expect(201);
+    expect(await taxed()).toBe(12);
+  });
+
   it('puts two part payments back in the order they came', async () => {
     const c = await setup();
     const id = await c.sold('4');

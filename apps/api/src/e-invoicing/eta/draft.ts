@@ -1,7 +1,7 @@
 import type { TenantTx } from '@trova/db';
 import { compare } from '@trova/money';
 import { fmt } from '../../accounting/dates.js';
-import type { Source } from '../queue.js';
+import type { EtaSource } from '../queue.js';
 import type { Problem } from '../zatca/client.js';
 import {
   discountShare,
@@ -135,7 +135,7 @@ interface RawLine {
   rate: string;
 }
 
-async function rawDocument(tx: TenantTx, source: Source) {
+async function rawDocument(tx: TenantTx, source: EtaSource) {
   if ('invoiceId' in source) {
     const d = await tx.salesInvoice.findUniqueOrThrow({
       where: { id: source.invoiceId },
@@ -223,7 +223,7 @@ export type EtaDrafted =
 export async function etaDraft(
   tx: TenantTx,
   tenantId: string,
-  source: Source,
+  source: EtaSource,
   connection: { registrationNumber: string; activityCode: string },
 ): Promise<EtaDrafted> {
   const { doc, foreign, corrects, lines: raw } = await rawDocument(tx, source);

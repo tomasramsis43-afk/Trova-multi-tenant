@@ -1683,6 +1683,53 @@ model SalesReceiptReversal {
   @@map("sales_receipt_reversals")
 }
 
+/// Saudi VAT on money received before the supply, as an invoice on the receipt. Never changes.
+model SalesAdvanceInvoice {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  receiptId      String   @map("receipt_id") @db.Uuid
+  branchId       String   @map("branch_id") @db.Uuid
+  number         String
+  date           DateTime @db.Date
+  taxCodeId      String   @map("tax_code_id") @db.Uuid
+  rate           Decimal  @db.Decimal(6, 3)
+  gross          Decimal  @db.Decimal(20, 6)
+  net            Decimal  @db.Decimal(20, 6)
+  tax            Decimal  @db.Decimal(20, 6)
+  journalEntryId String   @map("journal_entry_id") @db.Uuid
+  createdBy      String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@index([tenantId, receiptId], map: "sales_advance_invoices_receipt_idx")
+  @@index([tenantId, date], map: "sales_advance_invoices_date_idx")
+  @@map("sales_advance_invoices")
+}
+
+/// The part of an advance invoice taken back as its money was used, refunded or reversed.
+model SalesAdvanceRelease {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  advanceId      String   @map("advance_id") @db.Uuid
+  number         String
+  date           DateTime @db.Date
+  reason         String
+  invoiceId      String?  @map("invoice_id") @db.Uuid
+  gross          Decimal  @db.Decimal(20, 6)
+  net            Decimal  @db.Decimal(20, 6)
+  tax            Decimal  @db.Decimal(20, 6)
+  journalEntryId String?  @map("journal_entry_id") @db.Uuid
+  createdBy      String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@index([tenantId, advanceId], map: "sales_advance_releases_advance_idx")
+  @@index([tenantId, date], map: "sales_advance_releases_date_idx")
+  @@map("sales_advance_releases")
+}
+
 enum SalesOrderKind {
   quote
   order
@@ -2592,6 +2639,8 @@ model EinvoiceDocument {
   tenantId     String    @map("tenant_id") @db.Uuid
   invoiceId    String?   @map("invoice_id") @db.Uuid
   creditNoteId String?   @map("credit_note_id") @db.Uuid
+  advanceId    String?   @map("advance_id") @db.Uuid
+  advanceReleaseId String? @map("advance_release_id") @db.Uuid
   status       String    @default("pending")
   simplified   Boolean?
   unitId       String?   @map("unit_id") @db.Uuid

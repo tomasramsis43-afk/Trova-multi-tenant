@@ -203,6 +203,7 @@ export const DONE: readonly string[] = [
   'components/sales/allocations.tsx',
   'components/sales/amounts.ts',
   'components/sales/common.tsx',
+  'components/sales/advance.tsx',
   'components/sales/data.ts',
   'components/sales/doc-editor.tsx',
   'components/sales/doc-sheet.tsx',

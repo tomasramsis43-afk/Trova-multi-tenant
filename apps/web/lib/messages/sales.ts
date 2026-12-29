@@ -1,5 +1,9 @@
 /** Error codes of the sales API, in the words the user reads. */
 export const SALES_ERRORS: Record<string, string> = {
+  ADVANCE_NOTHING_TO_TAX: 'لا يوجد مبلغ مقدم يحتاج فاتورة ضريبة.',
+  ADVANCE_TAX_SAUDI_ONLY: 'فاتورة الدفعة المقدمة للشركات السعودية فقط.',
+  ADVANCE_CHEQUE_PENDING: 'الشيك لم يُحصَّل بعد. أصدر فاتورة الدفعة المقدمة بعد تحصيله.',
+  ADVANCE_TAX_CODE_INVALID: 'اختر ضريبة مفعّلة ونسبتها أكبر من صفر.',
   INVOICE_FROM_CLAIM: 'الفاتورة من مستخلص أو إفراج محتجز. احذف المسودة وأنشئها من المشروع.',
   CREDIT_NOTE_RETENTION: 'فاتورة الإفراج عن المحتجز لا يصدر عليها إشعار دائن.',
   CLAIM_PARTIAL_CREDIT: 'فاتورة المستخلص ذات المحتجز تُلغى بإشعار دائن بكامل قيمتها فقط.',

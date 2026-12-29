@@ -16,6 +16,8 @@ export const INVOICE_REFERENCES = {
   'sales_credit_notes.invoice_id': 'handled',
   'sales_receipt_allocations.invoice_id': 'handled',
   'sales_invoices.corrects_invoice_id': 'handled',
+  // The tax released when the money was used stays released: the replacement carries it in full.
+  'sales_advance_releases.invoice_id': 'handled',
   // Sent through their own queue, like any invoice and its credit note.
   'einvoice_documents.invoice_id': 'handled',
   'eta_documents.invoice_id': 'handled',

@@ -326,6 +326,7 @@ export const TOPICS_EN: Record<string, TopicText> = {
           'In “Sales invoices” click “New invoice” and add the items.',
           'Review the draft then post it. Posting issues the stock and writes the entry.',
           'Record the collection from the invoice itself or from “Receipts”, and allocate it to open invoices.',
+          'In Saudi Arabia: if you receive money before there is an invoice, choose its VAT when saving the receipt (or use “Advance payment invoice” on the receipt page), and print that invoice. When the money is used on an invoice it is deducted automatically.',
           '“Sales invoices” opens on the unpaid ones. The mark in the middle is the due date: orange is past it, blue is still before it. The buttons above the table show overdue, paid, drafts or all.',
           'To remind a late customer click “Remind them”, review the message then “Open WhatsApp” or “Copy message”. Trova sends nothing by itself; you press send.',
           'The invoice page shows the “Deal journey” from quote to collection, and the “Next step” required from you.',

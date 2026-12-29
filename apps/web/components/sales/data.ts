@@ -241,6 +241,37 @@ export interface Receipt extends ReceiptRow {
   /** No invoice id: it is in a branch the reader has no access to. */
   allocations: { invoiceId: string | null; amount: string; fxAmount?: string | null }[];
   reversal: { date: string; reason: string } | null;
+  /** Saudi VAT on advances. Missing on a server that has not been redeployed yet. */
+  untaxedAdvance?: string;
+  advances?: AdvanceInvoice[];
+}
+
+export interface AdvanceInvoice {
+  id: string;
+  number: string;
+  date: string;
+  rate: string;
+  gross: string;
+  net: string;
+  tax: string;
+  releasedGross: string;
+  releasedTax: string;
+  releases: {
+    id: string;
+    number: string;
+    date: string;
+    reason: 'allocation' | 'refund' | 'reversal';
+    invoiceId: string | null;
+    gross: string;
+    tax: string;
+  }[];
+  eInvoice: EInvoice | null;
+}
+
+export interface AdvanceTaxCode {
+  id: string;
+  nameAr: string;
+  rate: string;
 }
 
 export interface OpenInvoice {
@@ -261,12 +292,14 @@ export async function receiptOptions(): Promise<{
   branches: BranchView[];
   accounts: Account[];
   withholdingRates?: { id: string; name: string; rate: string }[];
+  advanceTaxCodes?: AdvanceTaxCode[];
 }> {
   try {
     const found = await api<{
       branches: BranchView[];
       accounts: Account[];
       withholdingRates?: { id: string; name: string; rate: string }[];
+      advanceTaxCodes?: AdvanceTaxCode[];
     }>('/v1/sales/receipts/options');
     if (Array.isArray(found.accounts) && Array.isArray(found.branches)) return found;
   } catch {

@@ -1955,6 +1955,7 @@ describe('everything that did not opt in', () => {
         'shared InventoryController.barcodes',
         'shared InventoryController.categories',
         'shared SalesMasterController.salespeople',
+        'scoped ReceiptsController.advance',
         'scoped ReceiptsController.allocate',
         'scoped ReceiptsController.create',
         'scoped ReceiptsController.list',

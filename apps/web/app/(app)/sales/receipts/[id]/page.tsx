@@ -4,6 +4,7 @@ import { add, compare, isZero, sub } from '@trova/money';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
+import { AdvancePanels, IssueAdvanceDialog } from '../../../../../components/sales/advance';
 import {
   AllocationTable,
   checkAllocations,
@@ -52,6 +53,8 @@ export default function ReceiptPage() {
   const [open, setOpen] = useState<OpenInvoice[] | null>(null);
   const [values, setValues] = useState<Allocated>({});
   const [reversing, setReversing] = useState(false);
+  const [issuing, setIssuing] = useState(false);
+  const [printingAdvance, setPrintingAdvance] = useState(false);
   const [revDate, setRevDate] = useState(today());
   const [reason, setReason] = useState('');
   const { busy, error, notice, run } = useAction();
@@ -129,6 +132,18 @@ export default function ReceiptPage() {
               onClick={() => void startAllocating()}
             >
               {tr('توزيع على فواتير')}
+            </button>
+          ) : null}
+          {live &&
+          compare(receipt.untaxedAdvance ?? '0', '0') > 0 &&
+          can(access, 'sales.receipts.create') ? (
+            <button
+              type="button"
+              className="t-btn t-btn-secondary"
+              disabled={busy}
+              onClick={() => setIssuing(true)}
+            >
+              {tr('فاتورة دفعة مقدمة')}
             </button>
           ) : null}
           {live && can(access, 'sales.receipts.reverse') ? (
@@ -238,6 +253,26 @@ export default function ReceiptPage() {
           </div>
         ) : null}
       </section>
+      <AdvancePanels
+        receiptId={id}
+        receiptNumber={receipt.number}
+        customerId={receipt.customerId}
+        advances={receipt.advances ?? []}
+        numbers={numbers}
+        onPrinting={setPrintingAdvance}
+        onChanged={state.reload}
+      />
+      {issuing ? (
+        <IssueAdvanceDialog
+          receiptId={id}
+          amount={receipt.untaxedAdvance!}
+          onClose={() => setIssuing(false)}
+          onDone={() => {
+            setIssuing(false);
+            state.reload();
+          }}
+        />
+      ) : null}
       {open ? (
         <Dialog
           wide
@@ -322,7 +357,7 @@ export default function ReceiptPage() {
           />
         </Dialog>
       ) : null}
-      {isEn() ? (
+      {isEn() && !printingAdvance ? (
         <ReceiptPaper
           receipt={receipt}
           customer={customers.byId.get(receipt.customerId)}

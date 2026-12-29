@@ -27,6 +27,8 @@ export const SOURCE_TYPE: Record<string, string> = {
   'sales.invoice': 'فاتورة مبيعات',
   'sales.credit_note': 'إشعار دائن',
   'sales.receipt': 'سند قبض',
+  'sales.advance': 'ضريبة دفعة مقدمة',
+  'sales.advance_release': 'خصم ضريبة دفعة مقدمة',
   'sales.commission': 'عمولة مبيعات',
   'dist.settlement': 'توريد نقدية المندوب',
   'clinic.supplies': 'مستلزمات القسم الداخلي',
