@@ -158,17 +158,19 @@ describe('subcontracts', () => {
     }).expect(201);
     const id = (await claim(c, '30', '200')).body.invoiceId as string;
     await post(c, id).expect(200);
-    const give = async (qty: string) => {
+    const give = async (line: { qty: string } | { amount: string }) => {
       const draft = await send(c.s, 'post', '/v1/purchases/returns', {
         invoiceId: id,
         date: '2027-01-25',
         reason: 'خطأ',
-        lines: [{ invoiceLineNo: 1, qty }],
+        lines: [{ invoiceLineNo: 1, ...line }],
       }).expect(201);
       return send(c.s, 'post', `/v1/purchases/returns/${draft.body.id}/post`);
     };
-    expect((await give('10')).body.code).toBe('SUB_CLAIM_PARTIAL_RETURN');
-    expect((await give('30')).status).toBe(200);
+    expect((await give({ qty: '10' })).body.code).toBe('SUB_CLAIM_PARTIAL_RETURN');
+    // A lower price with no goods back is a partial note too.
+    expect((await give({ amount: '100' })).body.code).toBe('SUB_CLAIM_PARTIAL_RETURN');
+    expect((await give({ qty: '30' })).status).toBe(200);
     const now = await overview(c);
     expect(now).toMatchObject({ retentionHeld: '0', advanceAvailable: '500' });
     expect(now.claims).toEqual([]);
