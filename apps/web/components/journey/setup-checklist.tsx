@@ -111,6 +111,10 @@ const STEPS: Record<SetupStepId, { title: string; hint: string }> = {
   booking: { title: 'أول حجز', hint: 'النزيل والغرفة والتواريخ' },
   group: { title: 'أول فصل أو دورة', hint: 'الاسم والرسوم وتاريخ البداية' },
   student: { title: 'أول تسجيل', hint: 'الطالب وولي الأمر والأقساط' },
+  vehicle: { title: 'أول سيارة', hint: 'رقم اللوحة والعداد ومواعيد الورق' },
+  driver: { title: 'أول سائق', hint: 'اسمه ورخصته' },
+  trip: { title: 'أول رحلة', hint: 'العميل والمسار والسيارة والسعر' },
+  rental: { title: 'أول حجز', hint: 'العميل والسيارة والتواريخ' },
 };
 
 /** What a line of business calls its own details. */
@@ -128,6 +132,8 @@ const COMPANY_TITLE: Record<string, string> = {
   hotel: 'بيانات الفندق',
   school: 'بيانات المدرسة',
   training: 'بيانات المركز',
+  transport: 'بيانات الشركة',
+  car_rental: 'بيانات المكتب',
 };
 const SHOP_TITLE = 'بيانات المحل';
 
@@ -228,6 +234,19 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
         id === 'group' ? can(access, 'school.students.manage') : can(access, 'school.enroll');
       return may ? (
         <Link className="t-btn t-btn-primary" href="/school">
+          {label}
+        </Link>
+      ) : null;
+    }
+    if (id === 'vehicle' || id === 'driver' || id === 'trip' || id === 'rental') {
+      const [permission, href] = {
+        vehicle: ['fleet.vehicles.manage', '/fleet/vehicles'],
+        driver: ['fleet.vehicles.manage', '/fleet/drivers'],
+        trip: ['fleet.trips.manage', '/fleet'],
+        rental: ['fleet.rentals.manage', '/fleet/rentals'],
+      }[id];
+      return can(access, permission!) ? (
+        <Link className="t-btn t-btn-primary" href={href!}>
           {label}
         </Link>
       ) : null;

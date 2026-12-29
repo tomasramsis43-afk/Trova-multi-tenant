@@ -36,7 +36,11 @@ export type SetupStepId =
   | 'rooms'
   | 'group'
   | 'student'
-  | 'booking';
+  | 'booking'
+  | 'vehicle'
+  | 'driver'
+  | 'trip'
+  | 'rental';
 
 export interface SectorJourney {
   /** What the business is about: decides the job, the tasks of the day and the profit screen. */
@@ -51,7 +55,9 @@ export interface SectorJourney {
     | 'distribution'
     | 'property'
     | 'lodging'
-    | 'education';
+    | 'education'
+    | 'transport'
+    | 'rental';
   /** A training center says courses and trainees where a school says classes and students. */
   training?: boolean;
   tabs: readonly JourneyTab[];
@@ -253,6 +259,31 @@ const LODGING: SectorJourney = {
   steps: ['company', 'rooms', 'booking'],
 };
 
+/** Transport: trips, the cars that make them and who drives. */
+const TRANSPORT: SectorJourney = {
+  kind: 'transport',
+  tabs: [
+    { screen: 'home', title: 'اليوم', href: '/', icon: 'home' },
+    { screen: 'fleet-trips', title: 'الرحلات', href: '/fleet', icon: 'board' },
+    { screen: 'fleet-vehicles', title: 'السيارات', href: '/fleet/vehicles', icon: 'truck' },
+    { screen: 'fleet-drivers', title: 'السائقين', href: '/fleet/drivers', icon: 'contacts' },
+    { screen: 'money', title: 'الفلوس', href: '/money', icon: 'wallet' },
+  ],
+  steps: ['company', 'vehicle', 'driver', 'trip'],
+};
+
+/** Car rental: who books, which car is out, and the money. */
+const RENTAL: SectorJourney = {
+  kind: 'rental',
+  tabs: [
+    { screen: 'home', title: 'اليوم', href: '/', icon: 'home' },
+    { screen: 'fleet-rentals', title: 'التأجير', href: '/fleet/rentals', icon: 'invoice' },
+    { screen: 'fleet-vehicles', title: 'السيارات', href: '/fleet/vehicles', icon: 'truck' },
+    { screen: 'money', title: 'الفلوس', href: '/money', icon: 'wallet' },
+  ],
+  steps: ['company', 'vehicle', 'rental'],
+};
+
 /** Pharmacies: a shop whose shelf is medicines, with batches that expire. */
 const PHARMACY: SectorJourney = {
   ...RETAIL,
@@ -291,6 +322,8 @@ const JOURNEYS: Readonly<Record<string, SectorJourney>> = {
   training: TRAINING,
   real_estate: PROPERTY,
   hotel: LODGING,
+  transport: TRANSPORT,
+  car_rental: RENTAL,
   contracting: {
     kind: 'projects',
     tabs: [
@@ -366,6 +399,11 @@ export interface SetupFacts {
   /** School: a class to study in, and someone enrolled in it. */
   hasGroup: boolean | null;
   hasStudent: boolean | null;
+  /** Fleet: a car, someone to drive it, and its first trip or booking. */
+  hasVehicle: boolean | null;
+  hasDriver: boolean | null;
+  hasTrip: boolean | null;
+  hasRental: boolean | null;
 }
 
 export interface SetupStep {
@@ -400,6 +438,10 @@ export function setupSteps(journey: SectorJourney, facts: SetupFacts): SetupStep
     booking: facts.hasBooking,
     group: facts.hasGroup,
     student: facts.hasStudent,
+    vehicle: facts.hasVehicle,
+    driver: facts.hasDriver,
+    trip: facts.hasTrip,
+    rental: facts.hasRental,
   };
   return journey.steps.flatMap((id) => (done[id] === null ? [] : [{ id, done: done[id]! }]));
 }

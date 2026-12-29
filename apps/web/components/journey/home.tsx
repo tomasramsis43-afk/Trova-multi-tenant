@@ -257,6 +257,20 @@ export function JourneyHome({ reports }: { reports: boolean }) {
               {tr('حصّل رسوم')}
             </Link>
           ) : null}
+          {journeyOf(access.company.sector)?.kind === 'transport' &&
+          access.modules.includes('fleet') &&
+          can(access, 'fleet.trips.manage') ? (
+            <Link className="t-btn t-btn-primary" href="/fleet">
+              {tr('رحلة جديدة')}
+            </Link>
+          ) : null}
+          {journeyOf(access.company.sector)?.kind === 'rental' &&
+          access.modules.includes('fleet') &&
+          can(access, 'fleet.rentals.manage') ? (
+            <Link className="t-btn t-btn-primary" href="/fleet/rentals">
+              {tr('حجز جديد')}
+            </Link>
+          ) : null}
           {shop?.slug ? <ShopLink slug={shop.slug} /> : null}
         </div>
         <Tasks timeline={timeline} />
