@@ -274,6 +274,23 @@ describe('medication orders and their record', () => {
     await h.dose(max, { status: 'missed', note: 'x' }).expect(400);
   });
 
+  it('warns on an allergy by the ingredient of the item chosen', async () => {
+    const h = await ward('ingredient');
+    const a = await h.admit({ allergies: 'بنسلين' });
+    const itemId = await h.made('/v1/inventory/items', {
+      sku: 'HB',
+      nameAr: 'دواء الفرع',
+      nameEn: 'Brand',
+      baseUnit: 'pcs',
+    });
+    await h.order(a.url, { itemId, drug: 'دواء الفرع' }).expect(201);
+    await send(h.c.s, 'put', `/v1/pharmacy/drugs/${itemId}`, {
+      ingredient: 'Flucloxacillin',
+    }).expect(200);
+    const hit = await h.order(a.url, { itemId, drug: 'دواء الفرع' }).expect(409);
+    expect(hit.body.code).toBe('ALLERGY_WARNING');
+  });
+
   it('warns on an allergy, replaces atomically and stops at discharge', async () => {
     const h = await ward('allergy');
     const a = await h.admit({ allergies: 'البنسلين، أسبرين' });
@@ -284,8 +301,8 @@ describe('medication orders and their record', () => {
       .id as string;
     const change = (body: object) =>
       h.post(`/v1/clinic/med-orders/${id}/replace`, {
-        drug: 'Ibuprofen',
-        dose: '400 mg',
+        drug: 'Paracetamol',
+        dose: '1 g',
         route: 'oral',
         kind: 'interval',
         everyHours: 12,
@@ -293,6 +310,8 @@ describe('medication orders and their record', () => {
         ...body,
       });
     await change({ drug: 'أسبرين' }).expect(409);
+    // Aspirin's family: another of the same kind warns too.
+    await change({ drug: 'Ibuprofen' }).expect(409);
     const rows = async () => h.read<any[]>(`${a.url}/med-orders`);
     expect((await rows()).find((o) => o.id === id).stoppedAt).toBeNull();
     await change({}).expect(201);

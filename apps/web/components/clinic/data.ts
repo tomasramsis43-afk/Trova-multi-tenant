@@ -133,6 +133,13 @@ export interface RxLine {
   frequency: string | null;
   duration: string | null;
   note: string | null;
+  id?: string;
+  /** The pharmacy's medicine and how much of it. */
+  itemId?: string | null;
+  qty?: string | null;
+  allergyAck?: boolean;
+  /** How much of it the pharmacy has handed over. */
+  state?: 'none' | 'partial' | 'done';
 }
 export interface VisitNote {
   updatedAt: string | null;

@@ -35,6 +35,7 @@ export const INVOICE_REFERENCES = {
   'clinic_orders.invoice_id': 'feature',
   'clinic_admissions.invoice_id': 'feature',
   'clinic_extra_claims.invoice_id': 'feature',
+  'clinic_dispenses.invoice_id': 'feature',
   'pharmacy_claims.invoice_id': 'feature',
   'installments.invoice_id': 'feature',
   're_sales.invoice_id': 'feature',

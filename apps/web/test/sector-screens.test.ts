@@ -93,3 +93,12 @@ describe('screens of each line of business', () => {
     expect(commandAllowed(parseCommand('فاتورة لمكتب الوادي')!, access('hospital'))).toBe(true);
   });
 });
+
+describe('dispensing prescriptions', () => {
+  it('needs both the pharmacy and the clinic', () => {
+    expect(ids('hospital')).toContain('pharmacy-prescriptions');
+    expect(ids('pharmacy')).toContain('pharmacy-prescriptions');
+    expect(ids('hospital', without('clinic'))).not.toContain('pharmacy-prescriptions');
+    expect(ids('clinic', without('pharmacy'))).not.toContain('pharmacy-prescriptions');
+  });
+});

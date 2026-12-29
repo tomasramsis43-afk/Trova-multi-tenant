@@ -404,6 +404,8 @@ export const AUDIT_ACTION: Record<string, string> = {
   'clinic.claims.view': 'عرض مطالبات التأمين',
   'pharmacy.insurance.sale': 'صرف على التأمين',
   'pharmacy.claims.view': 'عرض مطالبات الصيدلية',
+  'pharmacy.prescriptions.view': 'عرض الوصفة الطبية في الصيدلية',
+  'pharmacy.prescription.dispense': 'صرف وصفة طبية',
   'clinic.visit.save': 'حفظ الكشف والوصفة الطبية',
   'clinic.fee.collect': 'تحصيل كشف',
   'clinic.settings.update': 'تعديل إعدادات تحصيل العيادة',

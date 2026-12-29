@@ -266,12 +266,15 @@ export class StayService {
     const item = input.itemId
       ? await tx.item.findFirst({
           where: { id: input.itemId, isStocked: true, isActive: true },
-          select: { nameAr: true },
+          select: { nameAr: true, drugInfo: { select: { ingredient: true } } },
         })
       : null;
     if (input.itemId && !item) throw new BadRequestException({ code: 'ITEM_NOT_FOUND' });
     const allergies = a.patient.allergies;
-    if (!input.allergyAck && allergyHit(allergies, input.drug, item?.nameAr)) {
+    if (
+      !input.allergyAck &&
+      allergyHit(allergies, input.drug, item?.nameAr, item?.drugInfo?.ingredient)
+    ) {
       throw new ConflictException({ code: 'ALLERGY_WARNING', match: true, allergies });
     }
     const now = Date.now();

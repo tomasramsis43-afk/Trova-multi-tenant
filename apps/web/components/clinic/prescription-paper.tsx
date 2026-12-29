@@ -1,5 +1,6 @@
 'use client';
 
+import { shortQty } from '../pharmacy/data';
 import { A4Document } from '../print/a4-document';
 import type { VisitFile, VisitNote } from './data';
 
@@ -15,6 +16,7 @@ export function PrescriptionPaper({
   unsaved: boolean;
 }) {
   const { patient, appointment } = file;
+  const counted = visit.lines.some((l) => l.qty);
   return (
     <A4Document
       title="وصفة طبية"
@@ -34,6 +36,7 @@ export function PrescriptionPaper({
             <thead>
               <tr>
                 <th>الدواء</th>
+                {counted ? <th>الكمية</th> : null}
                 <th>الجرعة</th>
                 <th>التكرار</th>
                 <th>المدة</th>
@@ -44,6 +47,11 @@ export function PrescriptionPaper({
               {visit.lines.map((l, i) => (
                 <tr key={i}>
                   <td>{l.drug}</td>
+                  {counted ? (
+                    <td>
+                      <bdi>{l.qty ? shortQty(l.qty) : ''}</bdi>
+                    </td>
+                  ) : null}
                   <td>{l.dose}</td>
                   <td>{l.frequency}</td>
                   <td>{l.duration}</td>

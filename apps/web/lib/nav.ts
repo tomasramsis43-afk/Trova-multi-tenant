@@ -66,6 +66,8 @@ export interface Screen {
   wholeCompany?: string;
   /** The company must have this module switched on. */
   module?: string;
+  /** A second module it cannot work without. */
+  alsoModule?: string;
   /** Only where e-invoicing with the tax authority exists (Saudi Arabia, Egypt). */
   eInvoicing?: boolean;
   /** Only for a company whose line of business has its own short road (lib/journey). */
@@ -656,6 +658,16 @@ export const SCREENS: readonly Screen[] = [
     anyOf: ['inventory.stock.view'],
     module: 'pharmacy',
     keywords: ['تشغيلات', 'منتهي', 'expiry'],
+  },
+  {
+    id: 'pharmacy-prescriptions',
+    title: 'صرف الوصفات', // terminology-ignore: medical prescriptions, not recipes
+    href: '/pharmacy/prescriptions',
+    group: 'pharmacy',
+    anyOf: ['pharmacy.prescriptions.dispense'],
+    module: 'pharmacy',
+    alsoModule: 'clinic',
+    keywords: ['وصفة', 'وصفات', 'صرف', 'prescriptions'],
   },
   {
     id: 'pharmacy-insurance',
@@ -1282,6 +1294,7 @@ export function canSee(screen: Screen, access: Access | null): boolean {
   if (screen.journey && !journeyOf(access.company?.sector)) return false;
   if (screen.eInvoicing && !access.eInvoicing) return false;
   if (screen.module && !access.modules.includes(screen.module)) return false;
+  if (screen.alsoModule && !access.modules.includes(screen.alsoModule)) return false;
   if (screen.anyOf && !screen.anyOf.some((p) => access.permissions.includes(p))) return false;
   if (screen.wholeCompany && access.branchOnly?.includes(screen.wholeCompany)) return false;
   return suits(screen.id, access);

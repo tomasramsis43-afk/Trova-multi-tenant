@@ -122,6 +122,8 @@ export const CLINIC_ERRORS: Record<string, string> = {
   SALES_SETTINGS_MISSING: 'إعداد حسابات المبيعات ناقص.',
   NOT_DISCHARGED: 'لم يخرج المريض بعد.',
   PATIENT_NOT_HERE: 'سجّل حضور المريض أولًا ثم اكتب الكشف.',
+  RX_LINE_DISPENSED: 'صُرف هذا الدواء من الصيدلية، فلا يمكن تعديله أو حذفه.',
+  RX_LINE_NOT_FOUND: 'تغيّرت الوصفة الطبية. حدّث الصفحة وحاول مرة أخرى.',
   APPOINTMENT_NOT_FOUND: 'الموعد غير موجود.',
   APPOINTMENT_CLOSED: 'الموعد ملغى أو لم يحضر المريض.',
   FEE_COLLECTED: 'رسوم هذا الكشف محصّلة من قبل.',

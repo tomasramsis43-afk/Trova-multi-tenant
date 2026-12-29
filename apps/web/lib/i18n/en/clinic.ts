@@ -771,4 +771,19 @@ export const clinic: Dictionary = {
   'المريض على الأكسجين': 'The patient is on oxygen',
   'آخر علامات حيوية': 'Latest vital signs',
   'جرعات متأخرة: {n}': 'Late doses: {n}',
+  'لم تُصرف': 'Not dispensed',
+  'صُرف جزء منها': 'Partly dispensed',
+  صُرفت: 'Dispensed',
+  'الدواء {n}': 'Medicine {n}',
+  'أدوية من الصيدلية': 'Medicines from the pharmacy',
+  'من الصيدلية': 'From the pharmacy',
+  'إلغاء الربط': 'Unlink',
+  'تنبيه حساسية': 'Allergy warning',
+  'كتابة الدواء رغم الحساسية': 'Prescribe despite the allergy',
+  'الدواء «{drug}» يطابق حساسية مسجّلة للمريض.':
+    '«{drug}» matches an allergy recorded for this patient.',
+  'صُرف هذا الدواء من الصيدلية، فلا يمكن تعديله أو حذفه.':
+    'The pharmacy dispensed this medicine, so it cannot be changed or removed.',
+  'تغيّرت الوصفة الطبية. حدّث الصفحة وحاول مرة أخرى.':
+    'The prescription changed. Reload the page and try again.',
 };
