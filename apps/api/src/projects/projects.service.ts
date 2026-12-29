@@ -323,6 +323,8 @@ export class ProjectsService {
     ) {
       throw new ConflictException({ code: 'PROJECT_IN_USE' });
     }
+    // An estimate that became this project can become another one.
+    await tx.projectEstimate.updateMany({ where, data: { status: 'open', projectId: null } });
     await tx.project.delete({ where: { id }, select: { id: true } });
     await tx.costCenter.delete({ where: { id: project.costCenterId }, select: { id: true } });
     await this.audit(tx, ctx, 'projects.project.delete', id, { code: project.code });

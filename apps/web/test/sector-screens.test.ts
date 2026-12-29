@@ -70,7 +70,12 @@ describe('screens of each line of business', () => {
         ?.screens.map((s) => s.title),
     ).toEqual(['الأصناف والخدمات']);
     expect(ids('grocery')).not.toContain('sales-orders');
-    expect(ids('distribution')).toEqual(expect.arrayContaining(ids(null)));
+    // Everything but estimates, which price site work.
+    expect(ids('distribution')).toEqual(
+      expect.arrayContaining(ids(null).filter((id) => id !== 'estimates')),
+    );
+    expect(ids('distribution')).not.toContain('estimates');
+    expect(ids('contracting')).toContain('estimates');
   });
 
   it('hides nothing without a known line of business', () => {

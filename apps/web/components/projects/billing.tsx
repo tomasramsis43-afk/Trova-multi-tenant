@@ -5,6 +5,7 @@ import { api } from '../../lib/api';
 import { tr } from '../../lib/i18n';
 import { today } from '../../lib/ledger';
 import { can } from '../../lib/nav';
+import { buildsSites } from '../../lib/sector-screens';
 import { useSession } from '../../lib/session';
 import { Messages, useAction, useLoad } from '../sales/common';
 import { ITEMS, type Item, type TaxCode, type Warehouse } from '../sales/data';
@@ -12,6 +13,7 @@ import { Loading } from '../ui';
 import type { Billing, Send, Target } from './billing-data';
 import { ClaimForm } from './claim-form';
 import { ClaimOptions } from './claim-options';
+import { ChangeOrders } from './change-orders';
 import { ClaimsHistory } from './claims-history';
 import { ContractEditor } from './contract-editor';
 import { PROJECTS, type ProjectDetail } from './data';
@@ -92,6 +94,7 @@ export function ProjectBilling({
       retentionPercent={b.retentionPercent}
       manage={manage}
       busy={busy}
+      locked={b.contractLocked}
       onSave={(body) => send('contract', 'PUT', body, tr('حُفظ العقد.'))}
     />
   );
@@ -147,6 +150,9 @@ export function ProjectBilling({
           <summary>{tr('تفاصيل العقد')}</summary>
           {contract}
         </details>
+      ) : null}
+      {buildsSites(access.company.sector) && b.contract.length > 0 ? (
+        <ChangeOrders base={base} contract={b.contract} manage={manage} onChanged={reload} />
       ) : null}
       <ClaimsHistory
         billing={b}
