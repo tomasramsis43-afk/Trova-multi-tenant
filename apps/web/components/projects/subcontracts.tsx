@@ -8,7 +8,15 @@ import { tr } from '../../lib/i18n';
 import { today } from '../../lib/ledger';
 import { can } from '../../lib/nav';
 import { useSession } from '../../lib/session';
-import { ConfirmDialog, latin, Messages, useAction, useLoad, useMoney } from '../sales/common';
+import {
+  ConfirmDialog,
+  latin,
+  Messages,
+  salesMessage,
+  useAction,
+  useLoad,
+  useMoney,
+} from '../sales/common';
 import { ITEMS, type Item, type TaxCode, type Warehouse } from '../sales/data';
 import { Alert, Dialog, Empty, Field, Loading, SelectField } from '../ui';
 import { ClaimOptions } from './claim-options';
@@ -509,7 +517,9 @@ function BillDialog({
   const [ref, setRef] = useState(
     release ? '' : `SUB-${projectCode}-${contract.number}-${contract.nextClaimNumber}`,
   );
-  const [result, setResult] = useState<{ invoiceId: string; posted: boolean } | null>(null);
+  const [result, setResult] = useState<{ invoiceId: string; posted: boolean; why?: string } | null>(
+    null,
+  );
   const { busy, error, run } = useAction();
   if (!lists) return null;
 
@@ -548,16 +558,20 @@ function BillDialog({
             body: { ...body, ...(Number(advance) > 0 ? { advance } : {}), lines },
           }).then((r) => r.invoiceId);
       let posted = false;
+      let why: string | undefined;
       if (can(access, 'purchases.invoices.post')) {
         // The draft stands whatever the post answers; it is opened and posted from there.
         posted = await api<{ status: string }>(`/v1/purchases/invoices/${made}/post`, {
           method: 'POST',
         }).then(
           (p) => p.status === 'posted',
-          () => false,
+          (err: unknown) => {
+            why = salesMessage(err);
+            return false;
+          },
         );
       }
-      setResult({ invoiceId: made, posted });
+      setResult({ invoiceId: made, posted, why });
     });
   }
 
@@ -584,7 +598,9 @@ function BillDialog({
               ? tr('اعتُمدت فاتورة المقاول.')
               : tr('حُفظت فاتورة المقاول مسودة، وتحتاج إلى من يعتمدها.')
           }
-        />
+        >
+          {result.why}
+        </Alert>
       </Dialog>
     );
   }
