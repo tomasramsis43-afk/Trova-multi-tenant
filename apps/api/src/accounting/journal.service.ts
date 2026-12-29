@@ -323,6 +323,7 @@ export class JournalService implements OnModuleInit {
       select: {
         status: true,
         number: true,
+        date: true,
         branchId: true,
         sourceType: true,
         reversalOfId: true,
@@ -335,6 +336,8 @@ export class JournalService implements OnModuleInit {
     // A document's entry is corrected by its own counter-document, or the two would disagree.
     if (orig.sourceType !== 'manual') throw new ConflictException({ code: 'ENTRY_FROM_DOCUMENT' });
     if (orig.reversalOfId) throw new ConflictException({ code: 'CANNOT_REVERSE_A_REVERSAL' });
+    // Dated earlier, it would take the amount off a month that never held it.
+    if (date < orig.date) throw new BadRequestException({ code: 'REVERSAL_BEFORE_ENTRY' });
 
     const period = await this.periodFor(tx, date, allowSoftClosed);
     const rev = await tx.journalEntry.create({

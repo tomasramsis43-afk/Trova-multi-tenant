@@ -164,7 +164,10 @@ export default function JournalEntryPage() {
             <button
               type="button"
               className="t-btn t-btn-secondary"
-              onClick={() => setReversing(true)}
+              onClick={() => {
+                if (entry.date > today()) setRevDate(entry.date);
+                setReversing(true);
+              }}
               disabled={busy}
             >
               {tr('عكس القيد')}
@@ -277,6 +280,7 @@ export default function JournalEntryPage() {
             label={tr('تاريخ القيد العكسي')}
             type="date"
             value={revDate}
+            min={entry.date}
             onChange={(e) => setRevDate(e.target.value)}
           />
           <Field

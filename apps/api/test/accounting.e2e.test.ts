@@ -316,6 +316,11 @@ describe('journal', () => {
     const b = await books();
     const id = await draft(b.o.s, b, '2027-02-01', '750.50', '5103', '1102');
     await send(b.o.s, 'post', `/v1/accounting/journal/${id}/post`).expect(200);
+    // January is still open, but it never held this entry.
+    const before = await send(b.o.s, 'post', `/v1/accounting/journal/${id}/reverse`, {
+      date: '2027-01-31',
+    }).expect(400);
+    expect(before.body.code).toBe('REVERSAL_BEFORE_ENTRY');
     const rev = await send(b.o.s, 'post', `/v1/accounting/journal/${id}/reverse`, {
       date: '2027-02-03',
     }).expect(201);

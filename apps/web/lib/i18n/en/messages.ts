@@ -836,6 +836,7 @@ export const messages: Dictionary = {
   'سند الصرف موزَّع على فاتورة في فرع آخر. عكسه يحتاج صلاحية على ذلك الفرع.':
     'The payment is allocated to an invoice of another branch. Reversing it needs permission there.',
   'السند معكوس بالفعل.': 'The voucher is already reversed.',
+  'تاريخ العكس قبل تاريخ القيد.': 'The reversal date is before the entry date.',
   'تاريخ العكس قبل تاريخ السند.': 'The reversal date is before the voucher date.',
   'تكلفة الصنف غير صحيحة.': 'The item cost is not valid.',
   'تكلفة الصنف مطلوبة.': 'The item cost is required.',
