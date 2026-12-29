@@ -174,3 +174,25 @@ export const CLINIC_ERRORS: Record<string, string> = {
   REPORT_CANCELLED: 'أُلغي هذا التقرير من قبل.',
   REST_DAYS_REQUIRED: 'اكتب عدد أيام الراحة.',
 };
+
+/** The payouts screens: the same codes mean something else here. */
+export const PAYOUT_ERRORS: Record<string, string> = {
+  ...CLINIC_ERRORS,
+  NOT_FOUND: 'مستحقات الأطباء غير متاحة الآن. حاول بعد قليل.',
+  SHARE_CHANGED: 'تغيّر المبلغ المستحق. راجع البنود ثم أعد الاعتماد.',
+  NOTHING_TO_SETTLE: 'لا يوجد مبلغ لتسويته حتى هذا التاريخ.',
+  UNTIL_BEFORE_SETTLED: 'التاريخ أقدم من آخر تسوية لهذا الطبيب. اختر تاريخها أو ما بعده.',
+  DATE_IN_FUTURE: 'لا يُقبل تاريخ بعد اليوم.',
+  ACCOUNT_INVALID: 'اختر الحسابات المطلوبة.',
+  AMOUNT_INVALID: 'اكتب مبلغًا صحيحًا أكبر من صفر.',
+  REASON_REQUIRED: 'اكتب السبب.',
+  PAYMENT_EXCEEDS_BALANCE: 'الدفعة أكبر من الرصيد المستحق للطبيب.',
+  BALANCE_USED: 'صُرف هذا المبلغ للطبيب. ألغِ الدفعة أولًا ثم أعد المحاولة.',
+  ALREADY_REVERSED: 'أُلغي من قبل.',
+  NOT_NEWEST: 'تُلغى أحدث تسوية سارية للطبيب فقط.',
+  OPENING_EXISTS: 'سُجّل الرصيد الافتتاحي لهذا الطبيب من قبل.',
+  OPENING_AFTER_SETTLEMENT: 'يُسجَّل الرصيد الافتتاحي قبل أول تسوية.',
+  RULE_INVALID: 'راجع بيانات القاعدة. النسبة لا تزيد على 100.',
+  RULE_DATE_SETTLED: 'تبدأ القاعدة بعد آخر يوم سُوّيت مستحقات الطبيب عنه. اختر تاريخًا بعده.',
+  REQUEST_ID_REUSED: 'أُرسل هذا الطلب من قبل. أغلق النافذة وافتحها من جديد.',
+};

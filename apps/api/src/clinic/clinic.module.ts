@@ -23,6 +23,8 @@ import { RecordsController } from './records.controller.js';
 import { EmergencyController } from './emergency.controller.js';
 import { EmergencyService } from './emergency.service.js';
 import { PatientsService } from './patients.service.js';
+import { PayoutsController } from './payouts.controller.js';
+import { PayoutsService } from './payouts.service.js';
 import { ScheduleService } from './schedule.service.js';
 import { ClinicSetupService } from './setup.service.js';
 import { StayController } from './stay.controller.js';
@@ -39,6 +41,7 @@ import { VisitsService } from './visits.service.js';
     StayController,
     RecordsController,
     ApprovalsController,
+    PayoutsController,
   ],
   providers: [
     ClinicSetupService,
@@ -58,6 +61,7 @@ import { VisitsService } from './visits.service.js';
     OperationsService,
     SuppliesService,
     StayService,
+    PayoutsService,
     AuthzService,
     PermissionGuard,
   ],

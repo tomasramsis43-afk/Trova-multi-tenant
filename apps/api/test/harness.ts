@@ -2,13 +2,14 @@ import 'reflect-metadata';
 import { randomBytes } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect } from 'vitest';
 import { currentStep, totpAt } from '../src/auth/totp.js';
 import { createApp } from '../src/bootstrap.js';
 import { RateLimiter } from '../src/common/rate-limiter.js';
 import { loadEnv } from '../src/config/env.js';
 import { MemoryMailer } from '../src/mail/mailer.js';
-import { createTestDb, type TestDb } from '../../../packages/db/test/setup-db.js';
+import pg from 'pg';
+import { ADMIN_URL, createTestDb, type TestDb } from '../../../packages/db/test/setup-db.js';
 
 export let db: TestDb;
 export let app: INestApplication;
@@ -90,6 +91,30 @@ export async function ownerOf(
   };
 }
 
+/** Clinic invoices whose billed lines do not add up to their total. */
+async function unsplit(): Promise<string[]> {
+  if (!db) return [];
+  const url = new URL(ADMIN_URL);
+  url.pathname = `/${db.name}`;
+  const client = new pg.Client({ connectionString: url.toString() });
+  await client.connect();
+  try {
+    const { rows } = await client.query<{ bad: string }>(`
+      WITH clinic AS (
+        SELECT invoice_id AS id FROM bookings UNION SELECT invoice_id FROM clinic_claims
+        UNION SELECT invoice_id FROM clinic_orders UNION SELECT invoice_id FROM clinic_admissions
+        UNION SELECT invoice_id FROM clinic_extra_claims
+        UNION SELECT invoice_id FROM clinic_billed_lines)
+      SELECT i.number || ' ' || i.total || ' <> ' || coalesce(sum(l.amount), 0) AS bad
+        FROM clinic c JOIN sales_invoices i ON i.id = c.id
+        LEFT JOIN clinic_billed_lines l ON l.invoice_id = i.id
+       GROUP BY i.id, i.number, i.total HAVING coalesce(sum(l.amount), 0) <> i.total`);
+    return rows.map((r) => r.bad);
+  } finally {
+    await client.end();
+  }
+}
+
 /** Call once at the top of a test file. */
 export function useApp(env: Record<string, string> = {}): void {
   beforeAll(async () => {
@@ -107,6 +132,8 @@ export function useApp(env: Record<string, string> = {}): void {
   }, 120_000);
 
   afterAll(async () => {
+    // Every clinic invoice the file made splits into lines that add up to it.
+    expect(await unsplit()).toEqual([]);
     await app?.close();
     await db?.drop();
   });

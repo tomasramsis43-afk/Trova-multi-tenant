@@ -50,6 +50,8 @@ export const PRESET_ROLES: readonly PresetRole[] = [
       // What each repair order cost and earned.
       'maintenance.orders.view',
       'maintenance.costs.view',
+      // The shares owed to doctors are expenses the accountant books and pays.
+      'clinic.payouts.manage',
     ],
   },
   {
