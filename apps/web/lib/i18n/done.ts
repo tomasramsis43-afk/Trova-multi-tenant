@@ -3,6 +3,14 @@
  * them to that. This list only grows.
  */
 export const DONE: readonly string[] = [
+  'lib/messages/fleet.ts',
+  'components/fleet/data.ts',
+  'components/fleet/dialogs.tsx',
+  'app/(app)/fleet/page.tsx',
+  'app/(app)/fleet/vehicles/page.tsx',
+  'app/(app)/fleet/vehicles/[id]/page.tsx',
+  'app/(app)/fleet/drivers/page.tsx',
+  'app/(app)/fleet/report/page.tsx',
   'lib/auto-text.ts',
   'lib/messages/school.ts',
   'components/school/data.ts',

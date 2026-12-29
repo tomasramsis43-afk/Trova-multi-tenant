@@ -49,6 +49,7 @@ export const HIDDEN_SCREENS: Readonly<Record<string, Ids>> = {
   nonprofit: ['labels'],
   school: [...PROJECT_BASED, 'sales-orders'],
   training: [...OFFICE, 'sales-orders'],
+  transport: ['sales-offers', 'sales-commissions', ...RETAIL_PRICING],
 };
 
 type Company = Pick<Access, 'modules'> & { company?: { sector?: string | null } };

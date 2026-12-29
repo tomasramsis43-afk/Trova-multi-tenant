@@ -123,6 +123,18 @@ export const PRESET_ROLES: readonly PresetRole[] = [
     permissions: ['branches.view', 'hotel.rooms.view', 'hotel.housekeeping'],
   },
   {
+    key: 'std_dispatcher',
+    nameAr: 'مسؤول تشغيل النقل',
+    nameEn: 'Transport dispatcher',
+    modules: ['fleet'],
+    permissions: [
+      'branches.view',
+      'fleet.vehicles.view',
+      ...keys('fleet.trips', 'view', 'manage'),
+      ...keys('sales.customers', 'view', 'manage'),
+    ],
+  },
+  {
     key: 'std_registrar',
     nameAr: 'مسؤول تسجيل ورسوم',
     nameEn: 'Registrar',
