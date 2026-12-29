@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { localParts } from '../src/clinic/doses.js';
 import { company, get, join, send, useApp, type Sess } from './harness.js';
 
 useApp();
 
-const DAY = new Date().toISOString().slice(0, 10);
+// The clinic's own day: UTC is still yesterday for three hours after midnight in Riyadh.
+const DAY = localParts(new Date(), 'Asia/Riyadh').date;
 const day = (offset: number) =>
   new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 

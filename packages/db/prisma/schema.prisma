@@ -114,6 +114,7 @@ model Branch {
   clinicAdmissions ClinicAdmission[]
 
   distReps DistRep[]
+  clinicHandovers ClinicHandover[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -4593,6 +4594,7 @@ model ClinicDepartment {
   createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   branch    Branch         @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_departments_branch_fkey")
   doctors   ClinicDoctor[]
+  referrals ClinicReferral[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, branchId, name])
@@ -4623,6 +4625,11 @@ model BookingProvider {
   shareRules ClinicShareRule[]
   shareSettlements ClinicShareSettlement[]
   doctorEntries ClinicDoctorEntry[]
+  consents ClinicConsent[]
+  referralsFrom ClinicReferral[] @relation("ReferralFrom")
+  referralsTo ClinicReferral[] @relation("ReferralTo")
+  referralsAccepted ClinicReferral[] @relation("ReferralAccepted")
+  stayDoctors ClinicStayDoctor[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, userId])
@@ -4709,6 +4716,8 @@ model ClinicPatient {
   emergencies      ClinicEmergency[]
   medicalReports   ClinicMedicalReport[]
   approvals        ClinicApproval[]
+  consents ClinicConsent[]
+  referrals ClinicReferral[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, fileNo])
@@ -4745,6 +4754,9 @@ model Booking {
   emergency   ClinicEmergency?
   approvals   ClinicApproval[]
   billedLines ClinicBilledLine[]
+  consents ClinicConsent[]
+  referrals ClinicReferral[] @relation("ReferralSource")
+  referredHere ClinicReferral[] @relation("ReferralNewBooking")
 
   @@unique([tenantId, id])
   @@unique([tenantId, providerId, date, queueNo], map: "bookings_queue_key")
@@ -4850,6 +4862,7 @@ model ClinicSettings {
   taxCodeId     String? @map("tax_code_id") @db.Uuid
   customerId    String? @map("customer_id") @db.Uuid
   emergencyFee  Decimal? @map("emergency_fee") @db.Decimal(20, 6)
+  requireConsent Boolean @default(false) @map("require_consent")
 
   @@map("clinic_settings")
 }
@@ -5137,6 +5150,11 @@ model ClinicAdmission {
   reports       ClinicMedicalReport[]
   approvals     ClinicApproval[]
   billedLines ClinicBilledLine[]
+  consents ClinicConsent[]
+  referrals ClinicReferral[]
+  doctors ClinicStayDoctor[]
+  handoverPatients ClinicHandoverPatient[]
+  handoverTasks ClinicHandoverTask[]
 
   @@unique([tenantId, id])
   @@index([tenantId, status])
@@ -5241,6 +5259,8 @@ model ClinicOperation {
   checks          ClinicOperationCheck[]
   approvalLines   ClinicApprovalLine[]
   billedLines ClinicBilledLine[]
+  consentOverride Json? @map("consent_override")
+  consents ClinicConsent[]
 
   @@unique([tenantId, id])
   @@index([tenantId, admissionId], map: "clinic_operations_admission_idx")
@@ -6334,6 +6354,8 @@ model ClinicEmergency {
   booking        Booking?                @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_emergencies_booking_fkey")
   admission      ClinicAdmission?        @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_emergencies_admission_fkey")
   triages        ClinicTriage[]
+  handoverPatients ClinicHandoverPatient[]
+  handoverTasks ClinicHandoverTask[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, caseNo])
@@ -6910,4 +6932,280 @@ model ClinicDoctorEntry {
   @@unique([tenantId, requestId], map: "clinic_doctor_entries_request_key")
   @@index([tenantId, providerId], map: "clinic_doctor_entries_provider_idx")
   @@map("clinic_doctor_entries")
+}
+
+enum ClinicConsentKind {
+  general
+  procedure
+  anesthesia
+  transfusion
+  photography
+  refusal
+  other
+}
+
+enum ClinicConsentStatus {
+  prepared
+  signed
+  refused
+  withdrawn
+  cancelled
+}
+
+enum ClinicReferralKind {
+  consultation
+  transfer
+}
+
+enum ClinicReferralUrgency {
+  routine
+  urgent
+  emergency
+}
+
+enum ClinicReferralStatus {
+  sent
+  accepted
+  declined
+  answered
+  cancelled
+}
+
+enum ClinicHandoverTeam {
+  nursing
+  doctors
+}
+
+enum ClinicHandoverStatus {
+  draft
+  handed_over
+  received
+}
+
+enum ClinicHandoverSeverity {
+  stable
+  watch
+  critical
+}
+
+model ClinicConsentTemplate {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  kind ClinicConsentKind
+  titleAr String @map("title_ar")
+  titleEn String @map("title_en")
+  bodyAr String @map("body_ar")
+  bodyEn String? @map("body_en")
+  validityDays Int @map("validity_days") @default(30)
+  isActive Boolean @map("is_active") @default(true)
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @map("created_at") @default(now()) @db.Timestamptz(6)
+  consents ClinicConsent[]
+
+  @@unique([tenantId, id])
+  @@map("clinic_consent_templates")
+}
+
+model ClinicConsent {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  patientId String @map("patient_id") @db.Uuid
+  bookingId String? @map("booking_id") @db.Uuid
+  admissionId String? @map("admission_id") @db.Uuid
+  operationId String? @map("operation_id") @db.Uuid
+  templateId String @map("template_id") @db.Uuid
+  kind ClinicConsentKind
+  form Json
+  details Json
+  providerId String @map("provider_id") @db.Uuid
+  language String @default("ar")
+  status ClinicConsentStatus @default(prepared)
+  signature Json?
+  signedAt DateTime? @map("signed_at") @db.Timestamptz(6)
+  validUntil DateTime? @map("valid_until") @db.Date
+  recordedBy String? @map("recorded_by") @db.Uuid
+  recordedAt DateTime? @map("recorded_at") @db.Timestamptz(6)
+  withdrawnAt DateTime? @map("withdrawn_at") @db.Timestamptz(6)
+  withdrawnBy String? @map("withdrawn_by") @db.Uuid
+  withdrawnWho String? @map("withdrawn_who")
+  withdrawReason String? @map("withdraw_reason")
+  cancelledAt DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  cancelledBy String? @map("cancelled_by") @db.Uuid
+  cancelReason String? @map("cancel_reason")
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @map("created_at") @default(now()) @db.Timestamptz(6)
+  patient ClinicPatient @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_consents_patient_fkey")
+  booking Booking? @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_consents_booking_fkey")
+  admission ClinicAdmission? @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_consents_admission_fkey")
+  operation ClinicOperation? @relation(fields: [tenantId, operationId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_consents_operation_fkey")
+  template ClinicConsentTemplate @relation(fields: [tenantId, templateId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_consents_template_fkey")
+  provider BookingProvider @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_consents_provider_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, patientId], map: "clinic_consents_patient_idx")
+  @@index([tenantId, bookingId], map: "clinic_consents_booking_idx")
+  @@index([tenantId, admissionId], map: "clinic_consents_admission_idx")
+  @@index([tenantId, operationId], map: "clinic_consents_operation_idx")
+  @@map("clinic_consents")
+}
+
+model ClinicReferral {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  patientId String @map("patient_id") @db.Uuid
+  bookingId String? @map("booking_id") @db.Uuid
+  admissionId String? @map("admission_id") @db.Uuid
+  fromProviderId String @map("from_provider_id") @db.Uuid
+  toProviderId String? @map("to_provider_id") @db.Uuid
+  toDepartmentId String? @map("to_department_id") @db.Uuid
+  outsideFacility String? @map("outside_facility")
+  kind ClinicReferralKind
+  urgency ClinicReferralUrgency @default(routine)
+  reason String
+  summary String?
+  status ClinicReferralStatus @default(sent)
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @map("created_at") @default(now()) @db.Timestamptz(6)
+  acceptedProviderId String? @map("accepted_provider_id") @db.Uuid
+  acceptedBy String? @map("accepted_by") @db.Uuid
+  acceptedAt DateTime? @map("accepted_at") @db.Timestamptz(6)
+  newBookingId String? @map("new_booking_id") @db.Uuid
+  declinedBy String? @map("declined_by") @db.Uuid
+  declinedAt DateTime? @map("declined_at") @db.Timestamptz(6)
+  declineReason String? @map("decline_reason")
+  cancelledBy String? @map("cancelled_by") @db.Uuid
+  cancelledAt DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  cancelReason String? @map("cancel_reason")
+  opinion String?
+  recommendations String?
+  answeredBy String? @map("answered_by") @db.Uuid
+  answeredAt DateTime? @map("answered_at") @db.Timestamptz(6)
+  seenAt DateTime? @map("seen_at") @db.Timestamptz(6)
+  patient ClinicPatient @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_referrals_patient_fkey")
+  booking Booking? @relation("ReferralSource", fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_referrals_booking_fkey")
+  admission ClinicAdmission? @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_referrals_admission_fkey")
+  fromProvider BookingProvider @relation("ReferralFrom", fields: [tenantId, fromProviderId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_referrals_from_fkey")
+  toProvider BookingProvider? @relation("ReferralTo", fields: [tenantId, toProviderId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_referrals_to_fkey")
+  toDepartment ClinicDepartment? @relation(fields: [tenantId, toDepartmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_referrals_department_fkey")
+  acceptedProvider BookingProvider? @relation("ReferralAccepted", fields: [tenantId, acceptedProviderId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_referrals_accepted_fkey")
+  newBooking Booking? @relation("ReferralNewBooking", fields: [tenantId, newBookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_referrals_new_booking_fkey")
+  addenda ClinicReferralAddendum[]
+  stayDoctors ClinicStayDoctor[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status], map: "clinic_referrals_status_idx")
+  @@index([tenantId, bookingId], map: "clinic_referrals_booking_idx")
+  @@index([tenantId, admissionId], map: "clinic_referrals_admission_idx")
+  @@index([tenantId, createdBy], map: "clinic_referrals_sender_idx")
+  @@map("clinic_referrals")
+}
+
+model ClinicReferralAddendum {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  referralId String @map("referral_id") @db.Uuid
+  text String
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @map("created_at") @default(now()) @db.Timestamptz(6)
+  referral ClinicReferral @relation(fields: [tenantId, referralId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_referral_addenda_referral_fkey")
+
+  @@index([tenantId, referralId], map: "clinic_referral_addenda_referral_idx")
+  @@map("clinic_referral_addenda")
+}
+
+model ClinicStayDoctor {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  admissionId String @map("admission_id") @db.Uuid
+  providerId String @map("provider_id") @db.Uuid
+  fromAt DateTime @map("from_at") @db.Timestamptz(6)
+  referralId String? @map("referral_id") @db.Uuid
+  createdBy String @map("created_by") @db.Uuid
+  admission ClinicAdmission @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_stay_doctors_admission_fkey")
+  provider BookingProvider @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_stay_doctors_provider_fkey")
+  referral ClinicReferral? @relation(fields: [tenantId, referralId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_stay_doctors_referral_fkey")
+
+  @@index([tenantId, admissionId, fromAt], map: "clinic_stay_doctors_admission_idx")
+  @@map("clinic_stay_doctors")
+}
+
+model ClinicHandover {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  branchId String @map("branch_id") @db.Uuid
+  ward String?
+  team ClinicHandoverTeam
+  shift String
+  date DateTime @db.Date
+  minute Int
+  status ClinicHandoverStatus @default(draft)
+  writerId String @map("writer_id") @db.Uuid
+  createdAt DateTime @map("created_at") @default(now()) @db.Timestamptz(6)
+  handedAt DateTime? @map("handed_at") @db.Timestamptz(6)
+  receivedBy String? @map("received_by") @db.Uuid
+  receivedAt DateTime? @map("received_at") @db.Timestamptz(6)
+  receiveNote String? @map("receive_note")
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_handovers_branch_fkey")
+  patients ClinicHandoverPatient[]
+  tasks ClinicHandoverTask[]
+  addenda ClinicHandoverAddendum[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, branchId, date], map: "clinic_handovers_ward_idx")
+  @@map("clinic_handovers")
+}
+
+model ClinicHandoverPatient {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  handoverId String @map("handover_id") @db.Uuid
+  admissionId String? @map("admission_id") @db.Uuid
+  emergencyId String? @map("emergency_id") @db.Uuid
+  snapshot Json?
+  situation String?
+  severity ClinicHandoverSeverity?
+  newTasks Json @map("new_tasks") @default("[]")
+  departed Boolean @default(false)
+  handover ClinicHandover @relation(fields: [tenantId, handoverId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_handover_patients_handover_fkey")
+  admission ClinicAdmission? @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_handover_patients_admission_fkey")
+  emergency ClinicEmergency? @relation(fields: [tenantId, emergencyId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_handover_patients_emergency_fkey")
+
+  @@unique([tenantId, handoverId, admissionId], map: "clinic_handover_patients_admission_key")
+  @@unique([tenantId, handoverId, emergencyId], map: "clinic_handover_patients_emergency_key")
+  @@map("clinic_handover_patients")
+}
+
+model ClinicHandoverTask {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  handoverId String @map("handover_id") @db.Uuid
+  team ClinicHandoverTeam
+  admissionId String? @map("admission_id") @db.Uuid
+  emergencyId String? @map("emergency_id") @db.Uuid
+  text String
+  dueAt DateTime? @map("due_at") @db.Timestamptz(6)
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @map("created_at") @default(now()) @db.Timestamptz(6)
+  doneAt DateTime? @map("done_at") @db.Timestamptz(6)
+  doneBy String? @map("done_by") @db.Uuid
+  handover ClinicHandover @relation(fields: [tenantId, handoverId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_handover_tasks_handover_fkey")
+  admission ClinicAdmission? @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_handover_tasks_admission_fkey")
+  emergency ClinicEmergency? @relation(fields: [tenantId, emergencyId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_handover_tasks_emergency_fkey")
+
+  @@index([tenantId, admissionId], map: "clinic_handover_tasks_admission_idx")
+  @@index([tenantId, emergencyId], map: "clinic_handover_tasks_emergency_idx")
+  @@map("clinic_handover_tasks")
+}
+
+model ClinicHandoverAddendum {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  handoverId String @map("handover_id") @db.Uuid
+  text String
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @map("created_at") @default(now()) @db.Timestamptz(6)
+  handover ClinicHandover @relation(fields: [tenantId, handoverId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_handover_addenda_handover_fkey")
+
+  @@index([tenantId, handoverId], map: "clinic_handover_addenda_handover_idx")
+  @@map("clinic_handover_addenda")
 }

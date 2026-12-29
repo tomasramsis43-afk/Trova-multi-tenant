@@ -12,6 +12,7 @@ import {
   type Appointment,
   type AppointmentStatus,
 } from '../../../components/clinic/data';
+import { ReferralsInbox } from '../../../components/clinic/referrals';
 import { errorText, Pending, StatusBadge, useLoad } from '../../../components/purchases/common';
 import { Alert, Empty, Field, SelectField } from '../../../components/ui';
 import { api } from '../../../lib/api';
@@ -108,6 +109,7 @@ export default function ClinicDayPage() {
           </div>
         ) : null}
       </div>
+      {may('records.view') ? <ReferralsInbox /> : null}
       <div className="t-row" style={{ flexWrap: 'wrap', alignItems: 'end' }}>
         <Field
           label={tr('اليوم')}

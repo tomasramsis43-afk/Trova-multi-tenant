@@ -108,7 +108,7 @@ async function billedRows(tx: TenantTx, zone: string, where: Prisma.Sql): Promis
              to_char(i.date, 'YYYY-MM-DD') AS invoiced,
              (op.id IS NULL OR op.status = 'done')
                AND (b.id IS NULL OR b.status NOT IN ('cancelled', 'no_show')) AS performed,
-             coalesce(b.provider_id, ob.provider_id, w.provider_id, a.provider_id,
+             coalesce(b.provider_id, ob.provider_id, w.provider_id, h.provider_id, a.provider_id,
                       op.surgeon_id) AS "doctorId",
              p.file_no AS "fileNo", p.name AS patient, coalesce(o.name, op.name) AS service,
              i.number AS invoice, i.total::text AS total, i.net_total::text AS net,
@@ -125,6 +125,12 @@ async function billedRows(tx: TenantTx, zone: string, where: Prisma.Sql): Promis
             JOIN clinic_doctors d ON d.provider_id = pr.id
            WHERE o.admission_id IS NOT NULL AND pr.user_id = o.created_by
         ) w ON true
+        -- After a transfer of care, the doctor who was responsible when it was ordered.
+        LEFT JOIN LATERAL (
+          SELECT provider_id FROM clinic_stay_doctors
+           WHERE admission_id = a.id AND from_at <= o.created_at
+           ORDER BY from_at DESC LIMIT 1
+        ) h ON true
         LEFT JOIN clinic_operations op ON op.id = l.operation_id
         LEFT JOIN clinic_admissions oa ON oa.id = op.admission_id
         JOIN clinic_patients p ON p.id = coalesce(b.patient_id, o.patient_id, oa.patient_id)

@@ -527,4 +527,12 @@ export const DONE: readonly string[] = [
   'components/clinic/payout-dialogs.tsx',
   'app/(app)/clinic/payouts/page.tsx',
   'app/(app)/clinic/payouts/[id]/page.tsx',
+  'components/clinic/consent-data.ts',
+  'components/clinic/consent-override.tsx',
+  'components/clinic/consent-templates.tsx',
+  'components/clinic/consents.tsx',
+  'components/clinic/handover-data.ts',
+  'components/clinic/referrals.tsx',
+  'app/(app)/clinic/handover/page.tsx',
+  'app/(app)/clinic/handover/[id]/page.tsx',
 ];
