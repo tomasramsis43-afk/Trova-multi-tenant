@@ -203,7 +203,7 @@ export function ProjectDialog({
 }
 
 /** Search and pick, as the sales document editor does. */
-function CustomerFields({
+export function CustomerFields({
   value,
   current,
   onChange,
