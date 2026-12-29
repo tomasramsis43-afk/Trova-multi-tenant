@@ -568,6 +568,10 @@ export class StayService {
   /** What a discharge leaves behind: tests with no result yet, and orders that will stop. */
   async dischargeCheck(tx: TenantTx, id: string, records: boolean) {
     await this.admission(tx, id);
+    const stay = await tx.clinicAdmission.findUniqueOrThrow({
+      where: { id },
+      select: { summary: true },
+    });
     const pending = await tx.clinicOrder.findMany({
       where: { admissionId: id, status: 'requested' },
       select: { id: true, name: true },
@@ -581,7 +585,12 @@ export class StayService {
       },
     });
     // The desk hears how many; which test says why someone came.
-    return { pendingTests: pending.length, tests: records ? pending : [], medOrders };
+    return {
+      pendingTests: pending.length,
+      tests: records ? pending : [],
+      medOrders,
+      hasSummary: records && stay.summary !== null,
+    };
   }
 }
 

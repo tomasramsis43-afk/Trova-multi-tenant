@@ -719,6 +719,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Shop settings',
   },
   {
+    key: 'shop.reports.view',
+    module: 'shop',
+    nameAr: 'عرض تقارير المتجر وأرباح منتجاته',
+    nameEn: 'View online shop reports and profit',
+  },
+  {
     key: 'clinic.patients.view',
     module: 'clinic',
     nameAr: 'عرض المرضى',
@@ -929,6 +935,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Sell units on instalments',
   },
   {
+    key: 'realestate.reports.view',
+    module: 'real_estate',
+    nameAr: 'عرض تقارير العقارات وإيراداتها',
+    nameEn: 'View real estate reports and income',
+  },
+  {
     key: 'fleet.vehicles.view',
     module: 'fleet',
     nameAr: 'عرض السيارات والسائقين',
@@ -1019,6 +1031,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Record attendance and grades',
   },
   {
+    key: 'school.reports.view',
+    module: 'school',
+    nameAr: 'عرض تقارير المدرسة ورسومها',
+    nameEn: 'View school reports and fees',
+  },
+  {
     key: 'hotel.rooms.view',
     module: 'hotel',
     nameAr: 'عرض الغرف وأنواعها وحالتها',
@@ -1053,6 +1071,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     module: 'hotel',
     nameAr: 'تغيير حالة الغرفة (نظيفة، تحتاج تنظيف، خارج الخدمة)',
     nameEn: 'Change room state (clean, needs cleaning, out of order)',
+  },
+  {
+    key: 'hotel.reports.view',
+    module: 'hotel',
+    nameAr: 'عرض تقارير الفندق وإيراداته',
+    nameEn: 'View hotel reports and revenue',
   },
 ] as const;
 

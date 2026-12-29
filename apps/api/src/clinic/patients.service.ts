@@ -104,7 +104,12 @@ export class PatientsService {
       where: { patientId: id, ...(visits ? {} : { id: { in: [] } }) },
       include: {
         provider: { select: { name: true } },
-        visit: { select: { diagnosis: true } },
+        visit: {
+          select: {
+            diagnosis: true,
+            diagnoses: { select: { code: true, name: true }, orderBy: { position: 'asc' } },
+          },
+        },
         emergency: { select: { id: true } },
       },
       orderBy: [{ date: 'desc' }, { queueNo: 'desc' }],
@@ -144,6 +149,7 @@ export class PatientsService {
         doctor: b.provider.name,
         // Medical: null for who may not read records.
         diagnosis: medical ? (b.visit?.diagnosis ?? null) : null,
+        diagnoses: medical ? (b.visit?.diagnoses ?? []) : [],
       })),
     };
   }

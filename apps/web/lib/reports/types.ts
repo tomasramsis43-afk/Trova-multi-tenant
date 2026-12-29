@@ -47,4 +47,6 @@ export interface ReportInfo {
   bar?: string;
   /** The screen in lib/nav whose line of business this report belongs to, when it is not all. */
   screen?: string;
+  /** Only for a company that builds sites and gives work out to subcontractors. */
+  sites?: boolean;
 }

@@ -336,7 +336,14 @@ function StayActions({ bed, beds, onChanged }: { bed: Bed; beds: Bed[]; onChange
               {check?.medOrders ? (
                 <p>{tr('تُوقف أوامر الأدوية السارية عند الخروج: {n}', { n: check.medOrders })}</p>
               ) : null}
-              {may('records.write') ? (
+              {may('records.write') && check?.hasSummary ? (
+                <p>
+                  {tr('ملخص الخروج محفوظ في ملف المريض.')}{' '}
+                  <Link href={`/clinic/inpatient/${bed.occupant!.admissionId}`}>
+                    {tr('ملف الإقامة')}
+                  </Link>
+                </p>
+              ) : may('records.write') ? (
                 <div className="t-field">
                   <label className="t-label" htmlFor="summary">
                     {tr('ملخص الخروج (اختياري)')}

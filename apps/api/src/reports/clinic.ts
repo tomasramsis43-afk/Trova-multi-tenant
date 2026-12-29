@@ -535,16 +535,30 @@ const diagnoses: ReportDef = {
   period: 'range',
   sums: ['visits'],
   async run(q) {
+    // Coded diagnoses count by code; a visit with none of them counts by the words typed in it.
     const rows = await q.tx.$queryRaw<Row[]>`
-      SELECT min(btrim(t.diagnosis)) AS diagnosis, count(*)::int AS visits,
-             count(DISTINCT t.patient_id)::int AS patients,
-             ${percent(Prisma.sql`count(*)`, Prisma.sql`sum(count(*)) OVER ()`)} AS share
-        FROM clinic_visits t
-        JOIN bookings b ON b.tenant_id = t.tenant_id AND b.id = t.booking_id
-       WHERE btrim(coalesce(t.diagnosis, '')) <> '' AND ${dates(q, Prisma.sql`b.date`)}
-         AND ${q.inBranch(Prisma.sql`b.branch_id`)}
-       GROUP BY lower(regexp_replace(btrim(t.diagnosis), '\\s+', ' ', 'g'))
-       ORDER BY count(*) DESC, 1
+      WITH seen AS (
+        SELECT t.tenant_id, t.id, t.patient_id, t.diagnosis
+          FROM clinic_visits t
+          JOIN bookings b ON b.tenant_id = t.tenant_id AND b.id = t.booking_id
+         WHERE ${dates(q, Prisma.sql`b.date`)} AND ${q.inBranch(Prisma.sql`b.branch_id`)}
+      ), said AS (
+        SELECT v.id, v.patient_id, d.code, d.name
+          FROM seen v
+          JOIN clinic_diagnoses d ON d.tenant_id = v.tenant_id AND d.visit_id = v.id
+        UNION ALL
+        SELECT v.id, v.patient_id, NULL, v.diagnosis
+          FROM seen v
+         WHERE btrim(coalesce(v.diagnosis, '')) <> '' AND NOT EXISTS (
+           SELECT 1 FROM clinic_diagnoses d WHERE d.tenant_id = v.tenant_id AND d.visit_id = v.id)
+      )
+      SELECT code, min(btrim(name)) AS diagnosis, count(DISTINCT id)::int AS visits,
+             count(DISTINCT patient_id)::int AS patients,
+             ${percent(Prisma.sql`count(DISTINCT id)`, Prisma.sql`sum(count(DISTINCT id)) OVER ()`)} AS share
+        FROM said
+       GROUP BY code, CASE WHEN code IS NULL
+                           THEN lower(regexp_replace(btrim(name), '\\s+', ' ', 'g')) END
+       ORDER BY count(DISTINCT id) DESC, 2
        LIMIT 5001`;
     return { rows };
   },

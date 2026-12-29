@@ -22,6 +22,8 @@ import { ReasonDialog } from '../../../../../components/clinic/stay-common';
 import { GiveSupply } from '../../../../../components/clinic/give-supply';
 import { ReportDialog } from '../../../../../components/clinic/report-dialog';
 import { ServicesPanel } from '../../../../../components/clinic/services-panel';
+import { ReportButtons } from '../../../../../components/clinic/medical-report';
+import { StayDischarge } from '../../../../../components/clinic/stay-discharge';
 import { MarPanel } from '../../../../../components/clinic/stay-mar';
 import { MedOrdersPanel } from '../../../../../components/clinic/stay-meds';
 import { VitalsPanel } from '../../../../../components/clinic/stay-vitals';
@@ -40,6 +42,7 @@ const TABS = {
   meds: 'الأدوية',
   tests: 'التحاليل والخدمات',
   follow: 'المتابعة',
+  discharge: 'التشخيص وملخص الخروج',
 } as const;
 
 /**
@@ -56,6 +59,8 @@ export default function StayPage() {
   const [report, setReport] = useState<string | null>(null);
   // A change to orders or doses is read again by the lists beside it.
   const [meds, setMeds] = useState(0);
+  /** A medical report is open: nothing else on the page may hold a paper to print. */
+  const [reporting, setReporting] = useState(false);
 
   async function send(path: string, body: object): Promise<boolean> {
     setBusy(true);
@@ -95,9 +100,18 @@ export default function StayPage() {
           </p>
           {a.status === 'admitted' ? <WatchBadges watch={a.watch} /> : null}
         </div>
-        <Link className="t-btn t-btn-ghost" href="/clinic/inpatient">
-          {tr('رجوع')}
-        </Link>
+        <div className="t-row t-push" style={{ flexWrap: 'wrap' }}>
+          {a.status === 'cancelled' ? null : (
+            <ReportButtons
+              source={{ admissionId: id }}
+              kinds={a.status === 'discharged' ? ['medical', 'discharge'] : ['medical']}
+              onOpen={setReporting}
+            />
+          )}
+          <Link className="t-btn t-btn-ghost" href="/clinic/inpatient">
+            {tr('رجوع')}
+          </Link>
+        </div>
       </div>
       {a.patient.allergies ? (
         <Alert tone="bad" title={`${tr('الحساسية')}: ${a.patient.allergies}`} />
@@ -133,11 +147,11 @@ export default function StayPage() {
         ))}
       </div>
 
-      {tab === 'vitals' ? (
+      {!reporting && tab === 'vitals' ? (
         <VitalsPanel id={id} canRecord={records && a.status !== 'cancelled'} onChanged={changed} />
       ) : null}
 
-      {tab === 'meds' ? (
+      {!reporting && tab === 'meds' ? (
         <div style={{ display: 'grid', gap: 16 }}>
           <MedOrdersPanel
             key={`orders-${meds}`}
@@ -162,12 +176,20 @@ export default function StayPage() {
         </div>
       ) : null}
 
-      {tab === 'tests' ? (
+      {!reporting && tab === 'tests' ? (
         <div style={{ display: 'grid', gap: 16 }}>
           <VisitOrders base={`admissions/${id}`} canWrite={open} onPrint={setReport} />
           <ServicesPanel base={`admissions/${id}`} open={admitted} />
           {report ? <ReportDialog orderId={report} onClose={() => setReport(null)} /> : null}
         </div>
+      ) : null}
+
+      {tab === 'discharge' ? (
+        <StayDischarge
+          stay={a}
+          canWrite={writable && may('records.write') && a.status !== 'cancelled'}
+          onSaved={changed}
+        />
       ) : null}
 
       {tab !== 'follow' ? null : (
