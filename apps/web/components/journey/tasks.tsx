@@ -18,6 +18,7 @@ import { qty, type OrderRow, type Requirement } from '../manufacturing/data';
 import type { OrderRow as MaintRow } from '../maintenance/data';
 import { DIST, type Summary } from '../distribution/data';
 import { PHARM, type ExpiryRow } from '../pharmacy/data';
+import { RE, type DueRow, type LeaseRow } from '../real-estate/data';
 import { CLN, clock, STATUS, type Appointment } from '../clinic/data';
 import type { OrderRow as PurchaseOrder } from '../purchases/types';
 import type { ProjectRow } from '../projects/data';
@@ -216,6 +217,53 @@ async function distributionTasks(access: Access): Promise<Task[]> {
     }));
 }
 
+/** How long before a lease ends it is time to renew it or find the next tenant. */
+const RENEW_DAYS = 60;
+
+/** A property office's day: rent and instalments owed, then leases about to end. */
+async function propertyTasks(access: Access): Promise<Task[]> {
+  if (
+    journeyOf(access.company.sector)?.kind !== 'property' ||
+    !access.modules.includes('real_estate')
+  )
+    return [];
+  const rents = can(access, 'realestate.leases.view');
+  const [due, leases] = await Promise.all([
+    rents || can(access, 'realestate.sales.view')
+      ? api<DueRow[]>(`${RE}/due?days=7`).catch(() => [])
+      : [],
+    rents ? api<LeaseRow[]>(`${RE}/leases?status=active`).catch(() => []) : [],
+  ]);
+  const currency = currencyLabel(access.company.baseCurrency);
+  const owed: Task[] = due.map((d) => ({
+    key: `due-${d.id}`,
+    title: `${d.tenant}: ${d.property} ${d.unit}`,
+    note: d.overdue
+      ? tr('متأخر {amount} {currency}', { amount: money(d.open), currency })
+      : tr('{amount} {currency} يوم {date}', {
+          amount: money(d.open),
+          currency,
+          date: formatDate(d.dueDate),
+        }),
+    href: '/realestate/due',
+    action: can(access, 'realestate.collect') ? tr('حصّل') : tr('افتح'),
+  }));
+  const ending: Task[] = leases
+    .filter((l) => {
+      const days = daysBetween(today(), l.endDate);
+      return days >= 0 && days <= RENEW_DAYS;
+    })
+    .sort((a, b) => a.endDate.localeCompare(b.endDate))
+    .map((l) => ({
+      key: `ending-${l.id}`,
+      title: `${l.tenant}: ${l.property} ${l.unit}`,
+      note: tr('العقد ينتهي {date}', { date: formatDate(l.endDate) }),
+      href: `/realestate/leases/${l.id}`,
+      action: tr('راجعه'),
+    }));
+  return pickInTurn([owed, ending], ROWS);
+}
+
 /** A pharmacy's day: batches that are expired or will be soon. */
 async function pharmacyTasks(access: Access): Promise<Task[]> {
   if (!access.modules.includes('pharmacy') || !canCompany(access, 'inventory.stock.view'))
@@ -410,6 +458,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
       clinicTasks(access).catch(() => [] as Task[]),
       distributionTasks(access).catch(() => [] as Task[]),
       pharmacyTasks(access).catch(() => [] as Task[]),
+      propertyTasks(access).catch(() => [] as Task[]),
     ]).then(
       ([
         projects,
@@ -423,6 +472,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
         visits,
         rounds,
         expiring,
+        properties,
       ]) =>
         !stop &&
         setFound({
@@ -434,6 +484,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
             ...visits,
             ...rounds,
             ...expiring,
+            ...properties,
             ...orders,
             ...repairs.filter((r) => !r.key.startsWith('ready-')),
             ...shop,

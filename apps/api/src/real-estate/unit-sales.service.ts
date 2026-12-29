@@ -161,6 +161,8 @@ export class UnitSalesService {
       customerId: input.customerId,
       warehouseId: warehouse.id,
       date,
+      // Not late as a whole until the last instalment is: each one is chased on its own.
+      dueDate: plan.at(-1)!.dueDate,
       memo: `عقد بيع ${number}، ${property.name}، وحدة ${unit.code}`,
       lines: [
         {

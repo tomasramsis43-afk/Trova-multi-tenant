@@ -105,6 +105,8 @@ const STEPS: Record<SetupStepId, { title: string; hint: string }> = {
   patient: { title: 'أول مريض', hint: 'يكفي الاسم والجوال' },
   rep: { title: 'أول مندوب', hint: 'اسمه، وسيارته بتتعمل لوحدها' },
   route: { title: 'أول خط سير', hint: 'أيامه وعملاؤه بالترتيب' },
+  property: { title: 'أول عقار', hint: 'اسمه ووحداته' },
+  lease: { title: 'أول عقد', hint: 'إيجار أو بيع لوحدة فاضية' },
 };
 
 /** What a line of business calls its own details. */
@@ -118,6 +120,7 @@ const COMPANY_TITLE: Record<string, string> = {
   clinic: 'بيانات العيادة',
   hospital: 'بيانات المستشفى',
   distribution: 'بيانات الشركة',
+  real_estate: 'بيانات المكتب',
 };
 const SHOP_TITLE = 'بيانات المحل';
 
@@ -189,6 +192,18 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
           {label}
         </Link>
       );
+    }
+    // Both are made on the properties screen, where each unit has its own buttons.
+    if (id === 'property' || id === 'lease') {
+      const may =
+        id === 'property'
+          ? can(access, 'realestate.properties.manage')
+          : can(access, 'realestate.leases.manage') || can(access, 'realestate.sales.manage');
+      return may ? (
+        <Link className="t-btn t-btn-primary" href="/realestate">
+          {label}
+        </Link>
+      ) : null;
     }
     if (id === 'customer') {
       return canCompany(access, 'sales.customers.manage') ? button(() => setAdding(id)) : null;

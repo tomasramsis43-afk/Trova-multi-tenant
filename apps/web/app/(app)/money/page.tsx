@@ -7,6 +7,7 @@ import { Messages, Segments, useLoad, useMoney } from '../../../components/sales
 import type { Summary } from '../../../components/home/figures';
 import { BalanceFigure } from '../../../components/journey/balance-figure';
 import { OpeningMoney } from '../../../components/journey/opening-money';
+import { IncomePanel } from '../../../components/real-estate/income-panel';
 import type { RecipeRow } from '../../../components/manufacturing/data';
 import { Empty, Loading } from '../../../components/ui';
 import { api, ApiError } from '../../../lib/api';
@@ -579,6 +580,11 @@ export default function MoneyPage() {
       ) : journeyOf(access.company.sector)?.kind === 'retail' ? (
         reports ? (
           <ItemProfit />
+        ) : null
+      ) : journeyOf(access.company.sector)?.kind === 'property' ? (
+        access.modules.includes('real_estate') &&
+        (can(access, 'realestate.leases.view') || can(access, 'realestate.sales.view')) ? (
+          <IncomePanel />
         ) : null
       ) : journeyOf(access.company.sector)?.kind === 'online' ? (
         reports ? (

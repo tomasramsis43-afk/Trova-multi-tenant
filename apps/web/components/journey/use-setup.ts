@@ -11,6 +11,7 @@ import { can, canCompany, type Access } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { PROJECTS, type ProjectRow } from '../projects/data';
 import { R, type Area, type Menu } from '../restaurant/data';
+import { RE, type Property } from '../real-estate/data';
 import { SHOP, type SettingsReply } from '../shop-admin/data';
 
 /** Projects looked into for a contract or for work left to claim. */
@@ -118,6 +119,17 @@ async function shopOpen() {
   return Boolean(s.settings?.isOpen && s.sitePublished);
 }
 
+/** Whether a unit was ever let or sold; null for who may read neither. */
+async function signed(access: Access): Promise<boolean | null> {
+  const paths = [
+    can(access, 'realestate.leases.view') ? `${RE}/leases` : null,
+    can(access, 'realestate.sales.view') ? `${RE}/sales` : null,
+  ].filter((p) => p !== null);
+  if (!paths.length) return null;
+  const lists = await Promise.all(paths.map((p) => api<unknown[]>(p)));
+  return lists.some((l) => l.length > 0);
+}
+
 async function firstContract() {
   const all = await Promise.all(
     ['', '?status=done'].map((q) => api<ProjectRow[]>(`${PROJECTS}${q}`)),
@@ -198,6 +210,7 @@ async function load(access: Access): Promise<Setup> {
   const online = journey.kind === 'online' && access.modules.includes('shop');
   const clinic = journey.kind === 'clinic' && access.modules.includes('clinic');
   const distribution = journey.kind === 'distribution' && access.modules.includes('distribution');
+  const property = journey.kind === 'property' && access.modules.includes('real_estate');
   const [
     company,
     customers,
@@ -215,6 +228,8 @@ async function load(access: Access): Promise<Setup> {
     patient,
     rep,
     route,
+    units,
+    contracts,
   ] = await Promise.all([
     can(access, 'company.settings.view')
       ? api<{ legalName: string; vatNumber: string | null }>('/v1/company').catch(() => null)
@@ -294,6 +309,13 @@ async function load(access: Access): Promise<Setup> {
           () => null,
         )
       : null,
+    property && can(access, 'realestate.properties.view')
+      ? api<Property[]>(`${RE}/properties`).then(
+          (r) => r.some((p) => p.units.length > 0),
+          () => null,
+        )
+      : null,
+    property ? signed(access).catch(() => null) : null,
   ]);
   const steps = setupSteps(journey, {
     // Only who may edit the company is asked to fill it in.
@@ -315,6 +337,8 @@ async function load(access: Access): Promise<Setup> {
     hasPatient: patient,
     hasRep: rep,
     hasRoute: route,
+    hasProperty: units,
+    hasLease: contracts,
   });
   const complete = steps.every((s) => s.done);
   return {

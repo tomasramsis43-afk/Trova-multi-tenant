@@ -172,6 +172,10 @@ describe('leases on the company’s own property', () => {
     await send(c.s, 'post', path, { ...body, requestId: randomUUID(), amount: '2000' }).expect(201);
     expect((await get(c.s, '/v1/realestate/due?days=0').expect(200)).body).toEqual([]);
 
+    const [mine] = (await get(c.s, '/v1/realestate/income').expect(200)).body;
+    expect([Number(mine.rent), Number(mine.forOwner), mine.owner]).toEqual([3000, 0, null]);
+    expect((await get(c.s, `/v1/realestate/income?to=${day(-1)}`).expect(200)).body).toEqual([]);
+
     // Deposit: taken up to the contract's, part kept, the rest returned.
     const dep = `/v1/realestate/leases/${id}/deposit`;
     await send(c.s, 'post', dep, {
@@ -290,6 +294,10 @@ describe('money taken once, and only for time that was used', () => {
 
     await send(c.s, 'post', `/v1/realestate/leases/${id}/end`, { date: day(0) }).expect(200);
     await send(c.s, 'post', `/v1/realestate/collections/${ahead}/reverse`).expect(200);
+    const [theirs] = (await get(c.s, '/v1/realestate/income').expect(200)).body;
+    expect([Number(theirs.rent), Number(theirs.forOwner), Number(theirs.fee)]).toEqual([
+      0, 3000, 150,
+    ]);
     const due = (await get(c.s, '/v1/realestate/due?days=365').expect(200)).body;
     expect(due).toEqual([]);
     expect((await detail(c, id)).installments[2]!.cancelled).toBe(true);
@@ -458,6 +466,9 @@ describe('selling a unit on instalments', () => {
       };
     const plan = (await sale()).installments;
     expect(plan).toHaveLength(8);
+    const bill = (await get(c.s, `/v1/sales/invoices/${(await sale()).invoiceId}`).expect(200))
+      .body as { dueDate: string };
+    expect(bill.dueDate.slice(0, 10)).toBe((plan.at(-1) as unknown as { dueDate: string }).dueDate);
     expect(plan.reduce((sum, r) => sum + Number(r.amount), 0)).toBeCloseTo(100000, 2);
     const due = (await get(c.s, '/v1/realestate/due?days=0').expect(200)).body;
     expect(due.map((d: { saleId: string; open: string }) => [d.saleId, Number(d.open)])).toEqual([
@@ -468,6 +479,8 @@ describe('selling a unit on instalments', () => {
     await send(c.s, 'post', path, pay).expect(201);
     await send(c.s, 'post', path, pay).expect(201);
     await send(c.s, 'post', path, { ...pay, amount: '1' }).expect(409);
+    const [sold] = (await get(c.s, '/v1/realestate/income').expect(200)).body;
+    expect(Number(sold.sales)).toBe(10000);
     await send(c.s, 'post', path, { ...pay, requestId: randomUUID(), amount: '1' }).expect(409);
     expect(Number((await sale()).paid)).toBe(10000);
     const properties = (await get(c.s, '/v1/realestate/properties').expect(200)).body;
@@ -475,6 +488,7 @@ describe('selling a unit on instalments', () => {
     const other = await setup();
     await get(other.c.s, `/v1/realestate/sales/${id}`).expect(404);
     expect((await get(other.c.s, '/v1/realestate/sales').expect(200)).body).toEqual([]);
+    expect((await get(other.c.s, '/v1/realestate/income').expect(200)).body).toEqual([]);
   });
 
   it('keeps credits apart from money received and respects a lease still running', async () => {

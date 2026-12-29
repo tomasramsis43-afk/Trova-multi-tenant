@@ -25,6 +25,7 @@ import {
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { ctxOf, inTenant, text, uuid } from '../restaurant/common.js';
+import { propertyIncome } from './income.js';
 import { LeasesService } from './leases.service.js';
 import { OwnersService } from './owners.service.js';
 import { PropertiesService } from './properties.service.js';
@@ -80,6 +81,7 @@ const LeaseBody = z.strictObject({
 });
 const ListQuery = z.strictObject({ status: z.enum(['active', 'ended']).optional() });
 const DueQuery = z.strictObject({ days: z.coerce.number().int().min(0).max(365).default(30) });
+const IncomeQuery = z.strictObject({ from: DateOnly.optional(), to: DateOnly.optional() });
 const EndBody = z.strictObject({ date: DateOnly });
 const CollectBody = z.strictObject({
   requestId: uuid,
@@ -383,6 +385,18 @@ export class RealEstateController {
       const sales = await this.unitSales.due(tx, ctxOf(req), saleScope, q.days);
       return [...rents, ...sales].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
     });
+  }
+
+  @Get('income')
+  @RequireAnyPermission('realestate.leases.view', 'realestate.sales.view')
+  @BranchScoped()
+  income(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(IncomeQuery)) q: z.infer<typeof IncomeQuery>,
+  ) {
+    const rentScope = scopeFor(req.grants!, 'realestate.leases.view');
+    const saleScope = scopeFor(req.grants!, 'realestate.sales.view');
+    return inTenant(this.prisma, req, (tx) => propertyIncome(tx, rentScope, saleScope, q));
   }
 
   @Get('sales')

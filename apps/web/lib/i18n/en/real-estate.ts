@@ -174,4 +174,21 @@ export const realEstate: Dictionary = {
   'حد ائتمان العميل لا يسمح بالفاتورة دي.':
     "The customer's credit limit does not allow this invoice.",
   'إشعارات دائنة: {amount}': 'Credit notes: {amount}',
+  'أول عقار': 'First property',
+  'اسمه ووحداته': 'Its name and units',
+  'أول عقد': 'First contract',
+  'إيجار أو بيع لوحدة فاضية': 'Let or sell a vacant unit',
+  'بيانات المكتب': 'Office details',
+  'متأخر {amount} {currency}': 'Overdue {amount} {currency}',
+  '{amount} {currency} يوم {date}': '{amount} {currency} on {date}',
+  'العقد ينتهي {date}': 'The lease ends {date}',
+  راجعه: 'Review',
+  'حصّل دفعة': 'Collect a payment',
+  التحصيل: 'Collections',
+  'تحصيل كل عقار': 'Money in per property',
+  'هذه السنة': 'This year',
+  'لا يوجد تحصيل في هذه الفترة': 'Nothing was collected in this period',
+  'منها {amount} للمالك {owner}، وأتعابك عنها {fee}':
+    '{amount} of it belongs to the owner {owner}; your fee on it is {fee}',
+  'منها {amount} من بيع وحدات': '{amount} of it from unit sales',
 };
