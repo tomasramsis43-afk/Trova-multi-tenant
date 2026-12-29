@@ -23,3 +23,25 @@ export const PHARMACY_ERRORS: Record<string, string> = {
   DATE_RANGE: 'تاريخ البداية بعد النهاية.',
   CREDIT_LIMIT_EXCEEDED: 'الحد الائتماني لشركة التأمين لا يسمح بهذه الفاتورة.',
 };
+
+/** The same, where prescriptions are dispensed: the list has its own limits. */
+export const PRESCRIPTION_ERRORS: Record<string, string> = {
+  ...PHARMACY_ERRORS,
+  PRESCRIPTION_NOT_FOUND: 'الوصفة الطبية غير موجودة.',
+  APPOINTMENT_CLOSED: 'الموعد ملغى أو لم يحضر المريض، فلا تُصرف وصفته.',
+  RX_LINE_NOT_FOUND: 'تغيّرت الوصفة الطبية. حدّث الصفحة وحاول مرة أخرى.',
+  RX_LINE_REPEATED: 'تكرر دواء في الطلب. حدّث الصفحة وحاول مرة أخرى.',
+  RX_LINE_DISPENSED: 'صُرف هذا الدواء من قبل. حدّث الصفحة.',
+  RX_QTY_EXCEEDED: 'الكمية أكبر من المتبقي في الوصفة.',
+  RX_SUBSTITUTE: 'البديل يجب أن يكون بالمادة الفعالة نفسها.',
+  ALLERGY_WARNING: 'الدواء يطابق حساسية مسجّلة للمريض. راجعها وأكّد ذلك ثم احسب الإجمالي.',
+  NO_POLICY: 'لا توجد للمريض وثيقة تأمين سارية.',
+  POLICY_EXPIRED: 'وثيقة التأمين منتهية.',
+  SHARE_CHANGED: 'تغيّر السعر أو التشغيلة أو نسبة التحمل. أعد حساب الإجمالي.',
+  LOT_INSUFFICIENT: 'رصيد التشغيلة لا يكفي. أعد حساب الإجمالي.',
+  TOTAL_MISMATCH: 'تغيّر الإجمالي. أعد حسابه.',
+  ACCOUNT_INVALID: 'اختر حساب نقدية أو بنك.',
+  CREDIT_LIMIT_EXCEEDED: 'الحد الائتماني للعميل لا يسمح بهذه الفاتورة.',
+  DATE_RANGE: 'اختر فترة صحيحة لا تزيد على 92 يومًا.',
+  RANGE_TOO_LARGE: 'في هذه الفترة وصفات كثيرة. اختر فترة أقصر أو ابحث عن المريض.',
+};

@@ -32,9 +32,9 @@ export const HIDDEN_SCREENS: Readonly<Record<string, Ids>> = {
   clinic: [...CARE, ...RETAIL_PRICING, 'clinic-inpatient', 'clinic-emergency'],
   // Price lists and labels come back with the pharmacy app (hiddenFor).
   hospital: [...CARE, ...RETAIL_PRICING],
-  optics: ['sales-commissions', 'clinic-emergency'],
-  salon: [...QUOTES, 'price-lists', 'clinic-emergency'],
-  gym: ['sales-commissions', ...RETAIL_PRICING, 'clinic-emergency'],
+  optics: ['sales-commissions', 'clinic-emergency', 'pharmacy-prescriptions'],
+  salon: [...QUOTES, 'price-lists', 'clinic-emergency', 'pharmacy-prescriptions'],
+  gym: ['sales-commissions', ...RETAIL_PRICING, 'clinic-emergency', 'pharmacy-prescriptions'],
   contracting: PROJECT_BASED,
   engineering: OFFICE,
   real_estate: [...PROJECT_BASED, 'sales-orders'],

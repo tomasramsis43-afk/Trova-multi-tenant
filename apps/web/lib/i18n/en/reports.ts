@@ -88,8 +88,8 @@ export const reports: Dictionary = {
   الحالات: 'Cases',
   'النسبة من الإيراد': 'Share of revenue',
   'التحصيل اليومي': 'Daily collections',
-  'المبالغ المستلمة في كل صندوق أو بنك، ومنها الدفعات المقدمة، ناقص المردود والملغى، كلٌّ في يومه.':
-    'Received in each cash box or bank, deposits included, less refunds and voids, each on its day.',
+  'المبالغ المستلمة في كل صندوق أو بنك، ومنها الدفعات المقدمة والأدوية المصروفة بوصفة طبية، ناقص المردود والملغى، كلٌّ في يومه.':
+    'Received in each cash box or bank, deposits and dispensed prescriptions included, less refunds and voids, each on its day.',
   'الصندوق أو البنك': 'Cash box or bank',
   الدافع: 'Payer',
   السندات: 'Vouchers',

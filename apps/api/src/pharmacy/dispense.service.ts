@@ -115,16 +115,20 @@ export class DispenseService {
     }));
   }
 
-  /** The lines as they will be invoiced, batches picked nearest expiry first, and the split. */
-  async quote(tx: TenantTx, ctx: Ctx, scope: BranchScope, input: DispenseInput) {
+  /** The lines as they will be invoiced to this customer, batches picked nearest expiry first. */
+  async priced(
+    tx: TenantTx,
+    ctx: Ctx,
+    scope: BranchScope,
+    customerId: string,
+    input: { warehouseId: string; lines: { itemId: string; qty: string }[] },
+  ) {
     await requireWarehouse(tx, scope, input.warehouseId);
     const warehouse = await tx.warehouse.findFirst({
       where: { id: input.warehouseId, isActive: true },
       select: { id: true },
     });
     if (!warehouse) throw new BadRequestException({ code: 'WAREHOUSE_NOT_FOUND' });
-    const insurer = await tx.clinicInsurer.findUnique({ where: { id: input.insurerId } });
-    if (!insurer?.isActive) throw new ConflictException({ code: 'INSURER_NOT_FOUND' });
     const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
       where: { id: ctx.tenantId },
       select: { baseCurrency: true },
@@ -147,7 +151,7 @@ export class DispenseService {
         })
       ).map((i) => [i.id, i]),
     );
-    const listed = await listPrices(tx, insurer.customerId, ids);
+    const listed = await listPrices(tx, customerId, ids);
     // Less what a till sold and has not posted yet.
     const lots = await sellableLots(tx, input.warehouseId);
     const lines = [];
@@ -179,8 +183,16 @@ export class DispenseService {
         });
       }
     }
+    return { lines, total, currency: baseCurrency };
+  }
+
+  /** The lines and how the bill splits between the patient and the insurer. */
+  async quote(tx: TenantTx, ctx: Ctx, scope: BranchScope, input: DispenseInput) {
+    const insurer = await tx.clinicInsurer.findUnique({ where: { id: input.insurerId } });
+    if (!insurer?.isActive) throw new ConflictException({ code: 'INSURER_NOT_FOUND' });
+    const { lines, total, currency } = await this.priced(tx, ctx, scope, insurer.customerId, input);
     const percent = input.copayPercent ?? insurer.copayPercent;
-    const share = copayOf(total, percent, insurer.copayMax?.toFixed() ?? null, baseCurrency);
+    const share = copayOf(total, percent, insurer.copayMax?.toFixed() ?? null, currency);
     return {
       lines,
       total,
@@ -232,22 +244,74 @@ export class DispenseService {
       WHERE id = (SELECT customer_id FROM clinic_insurers WHERE id = ${input.insurerId}::uuid)
         FOR UPDATE`;
     const quote = await this.quote(tx, ctx, scope, input);
+    this.expectAsShown(quote, input);
+    const sale = await this.post(tx, ctx, scope, quote, {
+      customerId: quote.customerId,
+      warehouseId: input.warehouseId,
+      accountId: input.accountId,
+      memo: input.approvalNo ? `تأمين ${input.approvalNo}` : 'تأمين',
+    });
+    await tx.pharmacyClaim.create({
+      data: {
+        id: input.requestId,
+        tenantId: ctx.tenantId,
+        branchId: sale.branchId,
+        insurerId: input.insurerId,
+        invoiceId: sale.invoiceId,
+        patientName: input.patientName,
+        memberNo: input.memberNo ?? null,
+        approvalNo: input.approvalNo ?? null,
+        patientShare: quote.patientShare,
+        receiptId: sale.receiptId,
+        createdBy: ctx.userId,
+      },
+      select: { id: true },
+    });
+    // Ids only: the patient's details never go into the audit log.
+    await writeAudit(tx, {
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'pharmacy.insurance.sale',
+      entity: 'sales_invoice',
+      entityId: sale.invoiceId,
+      after: { insurerId: input.insurerId },
+    });
+    return { invoiceId: sale.invoiceId, number: sale.number };
+  }
+
+  /** Refused when the bill, the share or the batches are not those the pharmacist was shown. */
+  expectAsShown(
+    quote: { total: string; patientShare: string; lines: SellInput['picked'] },
+    shown: Pick<SellInput, 'total' | 'patientShare' | 'picked'>,
+  ): void {
     if (
-      compare(quote.patientShare, input.patientShare) !== 0 ||
-      compare(quote.total, input.total) !== 0 ||
-      picks(quote.lines) !== picks(input.picked)
+      compare(quote.patientShare, shown.patientShare) !== 0 ||
+      compare(quote.total, shown.total) !== 0 ||
+      picks(quote.lines) !== picks(shown.picked)
     ) {
       throw new ConflictException({ code: 'SHARE_CHANGED' });
     }
-    if (compare(quote.patientShare, '0') > 0 && !input.accountId) {
+  }
+
+  /** The posted invoice of a quote, and the receipt of what the patient pays of it. */
+  async post(
+    tx: TenantTx,
+    ctx: Ctx,
+    scope: BranchScope,
+    quote: Pick<Awaited<ReturnType<DispenseService['priced']>>, 'lines' | 'total'> & {
+      patientShare: string;
+    },
+    to: { customerId: string; warehouseId: string; accountId?: string; memo: string },
+  ) {
+    if (compare(quote.patientShare, '0') > 0 && !to.accountId) {
       throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
     }
     const date = toDate(await companyDay(tx, ctx.tenantId));
     const doc = await this.invoices.createDraft(tx, ctx, scope, {
-      customerId: quote.customerId,
-      warehouseId: input.warehouseId,
+      customerId: to.customerId,
+      warehouseId: to.warehouseId,
       date,
-      memo: input.approvalNo ? `تأمين ${input.approvalNo}` : 'تأمين',
+      memo: to.memo,
       lines: quote.lines.map(({ name: _name, amount: _amount, ...line }) => line),
     });
     const posted = await this.invoices.postOrSubmit(tx, ctx, scope, doc.id, quote.patientShare);
@@ -265,41 +329,16 @@ export class DispenseService {
       // Money goes into a cash or bank account of the warehouse's branch, never any asset.
       ({ id: receiptId } = await this.receipts.create(tx, ctx, deskScope(invoice.branchId), {
         requestId: randomUUID(),
-        customerId: quote.customerId,
+        customerId: to.customerId,
         branchId: invoice.branchId,
-        accountId: input.accountId!,
+        accountId: to.accountId!,
         date,
         amount: quote.patientShare,
         reference: invoice.number ?? undefined,
         allocations: [{ invoiceId: doc.id, amount: quote.patientShare }],
       }));
     }
-    await tx.pharmacyClaim.create({
-      data: {
-        id: input.requestId,
-        tenantId: ctx.tenantId,
-        branchId: invoice.branchId,
-        insurerId: input.insurerId,
-        invoiceId: doc.id,
-        patientName: input.patientName,
-        memberNo: input.memberNo ?? null,
-        approvalNo: input.approvalNo ?? null,
-        patientShare: quote.patientShare,
-        receiptId,
-        createdBy: ctx.userId,
-      },
-      select: { id: true },
-    });
-    // Ids only: the patient's details never go into the audit log.
-    await writeAudit(tx, {
-      tenantId: ctx.tenantId,
-      actorId: ctx.userId,
-      action: 'pharmacy.insurance.sale',
-      entity: 'sales_invoice',
-      entityId: doc.id,
-      after: { insurerId: input.insurerId },
-    });
-    return { invoiceId: doc.id, number: invoice.number };
+    return { invoiceId: doc.id, number: invoice.number, branchId: invoice.branchId, receiptId };
   }
 
   /** What was dispensed on insurance between two days, and how much insurers still owe. */

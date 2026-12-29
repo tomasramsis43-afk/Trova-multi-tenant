@@ -15,9 +15,23 @@ import { EmergencyNote } from '../../../../../components/clinic/emergency-note';
 import { ServicesPanel } from '../../../../../components/clinic/services-panel';
 import { PrescriptionPaper } from '../../../../../components/clinic/prescription-paper';
 import { latin } from '../../../../../components/inventory/common';
-import { errorText, grid, Pending, useLoad } from '../../../../../components/purchases/common';
+import {
+  ConfirmDialog,
+  errorText,
+  grid,
+  Pending,
+  useLoad,
+} from '../../../../../components/purchases/common';
+import {
+  lineOf,
+  qtyOk,
+  RxLines,
+  rowsOf,
+  type RxRow,
+} from '../../../../../components/clinic/rx-lines';
 import { Alert, Field } from '../../../../../components/ui';
-import { api } from '../../../../../lib/api';
+import { api, ApiError } from '../../../../../lib/api';
+import { useSession } from '../../../../../lib/session';
 import { formatDate } from '../../../../../lib/format';
 import { CLINIC_ERRORS } from '../../../../../lib/messages/clinic';
 import { tr } from '../../../../../lib/i18n';
@@ -46,25 +60,6 @@ const TEXTS = [
   ['notes', 'ملاحظات الطبيب', 4000],
 ] as const;
 
-const RX = [
-  ['drug', 'الدواء', 200],
-  ['dose', 'الجرعة', 100],
-  ['frequency', 'التكرار', 100],
-  ['duration', 'المدة', 100],
-  ['note', 'تعليمات', 300],
-] as const;
-
-type Row = Record<(typeof RX)[number][0], string> & { key: number };
-
-const emptyRow = (key: number): Row => ({
-  key,
-  drug: '',
-  dose: '',
-  frequency: '',
-  duration: '',
-  note: '',
-});
-
 function VisitForm({ file }: { file: VisitFile }) {
   const { may, writable } = useClinicAccess();
   const canWrite = may('records.write') && writable;
@@ -76,17 +71,12 @@ function VisitForm({ file }: { file: VisitFile }) {
     Object.fromEntries(TEXTS.map(([k]) => [k, v?.[k] ?? ''])),
   );
   const [followUp, setFollowUp] = useState(v?.followUpDate ?? '');
-  const [rows, setRows] = useState<Row[]>(() =>
-    v?.lines.length
-      ? v.lines.map((l, i) => ({
-          key: i,
-          drug: l.drug,
-          dose: l.dose ?? '',
-          frequency: l.frequency ?? '',
-          duration: l.duration ?? '',
-          note: l.note ?? '',
-        }))
-      : [emptyRow(0)],
+  const [rows, setRows] = useState<RxRow[]>(() => rowsOf(v));
+  const { access } = useSession();
+  const pharmacy = access.modules?.includes('pharmacy') ?? false;
+  /** The line the patient's allergies stopped the save at. */
+  const [warning, setWarning] = useState<{ key: number; drug: string; allergies: string } | null>(
+    null,
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -96,9 +86,13 @@ function VisitForm({ file }: { file: VisitFile }) {
   const [report, setReport] = useState<string | null>(null);
   /** What is on the server: the prescription is printed from it, not from the form. */
   const [kept, setKept] = useState<VisitNote | null>(v);
-  const bad = VITALS.some(([k]) => vitals[k] !== '' && !/^\d{1,3}(\.\d)?$/.test(vitals[k]!));
+  const bad =
+    VITALS.some(([k]) => vitals[k] !== '' && !/^\d{1,3}(\.\d)?$/.test(vitals[k]!)) ||
+    rows.some((r) => !qtyOk(r.qty));
 
-  async function save() {
+  async function save(current: RxRow[] = rows) {
+    const sent = current.filter((r) => r.drug.trim());
+    setWarning(null);
     setBusy(true);
     setError(null);
     setSaved(false);
@@ -111,26 +105,35 @@ function VisitForm({ file }: { file: VisitFile }) {
       diagnosis: texts.diagnosis!.trim() || null,
       notes: texts.notes!.trim() || null,
       followUpDate: followUp || null,
-      lines: rows
-        .filter((r) => r.drug.trim())
-        .map((r) => ({
-          drug: r.drug.trim(),
-          dose: r.dose.trim() || null,
-          frequency: r.frequency.trim() || null,
-          duration: r.duration.trim() || null,
-          note: r.note.trim() || null,
-        })),
+      lines: sent.map(lineOf),
     };
     try {
-      const { updatedAt } = await api<{ updatedAt: string }>(`${CLN}/appointments/${a.id}/visit`, {
-        method: 'PUT',
-        body: note,
-      });
+      const { updatedAt, lines } = await api<{ updatedAt: string; lines?: string[] }>(
+        `${CLN}/appointments/${a.id}/visit`,
+        { method: 'PUT', body: note },
+      );
+      // The next save must send back the ids the server now holds.
+      const ids = new Map(sent.map((r, i) => [r.key, lines?.[i]]));
+      setRows(
+        current.map((r) => {
+          const id = ids.get(r.key);
+          return id ? { ...r, id, state: r.id === id ? (r.state ?? 'none') : 'none' } : r;
+        }),
+      );
       setKept({ ...note, updatedAt });
       setDirty(false);
       setSaved(true);
     } catch (err) {
-      setError(errorText(err, CLINIC_ERRORS));
+      const refused = err instanceof ApiError && err.code === 'ALLERGY_WARNING' ? err : null;
+      const row = refused ? sent[Number(refused.details.line)] : undefined;
+      if (refused && row) {
+        setRows(current);
+        setWarning({
+          key: row.key,
+          drug: String(refused.details.drug),
+          allergies: String(refused.details.allergies),
+        });
+      } else setError(errorText(err, CLINIC_ERRORS));
     }
     setBusy(false);
   }
@@ -222,44 +225,12 @@ function VisitForm({ file }: { file: VisitFile }) {
             <h2>{tr('الوصفة الطبية')}</h2>
           </div>
           <div className="t-panel-b">
-            {rows.map((r, i) => (
-              <div key={r.key} style={grid}>
-                {RX.map(([k, label, max]) => (
-                  <Field
-                    key={k}
-                    label={tr(label)}
-                    maxLength={max}
-                    value={r[k]}
-                    onChange={(e) =>
-                      edit(() =>
-                        setRows(
-                          rows.map((x) => (x.key === r.key ? { ...x, [k]: e.target.value } : x)),
-                        ),
-                      )
-                    }
-                  />
-                ))}
-                {rows.length > 1 ? (
-                  <button
-                    type="button"
-                    className="t-linkbtn"
-                    aria-label={tr('حذف الدواء {n}', { n: i + 1 })}
-                    onClick={() => edit(() => setRows(rows.filter((x) => x.key !== r.key)))}
-                  >
-                    {tr('حذف')}
-                  </button>
-                ) : null}
-              </div>
-            ))}
-            {rows.length < 40 ? (
-              <button
-                type="button"
-                className="t-btn t-btn-ghost"
-                onClick={() => edit(() => setRows([...rows, emptyRow(rows.at(-1)!.key + 1)]))}
-              >
-                {tr('دواء آخر')}
-              </button>
-            ) : null}
+            <RxLines
+              rows={rows}
+              pharmacy={{ on: pharmacy, suggest: pharmacy && canWrite }}
+              appointmentId={a.id}
+              onChange={(next) => edit(() => setRows(next))}
+            />
           </div>
         </section>
       </fieldset>
@@ -274,6 +245,28 @@ function VisitForm({ file }: { file: VisitFile }) {
         >
           {tr('حفظ الكشف')}
         </button>
+      ) : null}
+      {warning ? (
+        <ConfirmDialog
+          title={tr('تنبيه حساسية')}
+          confirm={tr('كتابة الدواء رغم الحساسية')}
+          danger
+          busy={busy}
+          onClose={() => setWarning(null)}
+          onConfirm={() => {
+            const next = rows.map((r) => (r.key === warning.key ? { ...r, allergyAck: true } : r));
+            setRows(next);
+            void save(next);
+          }}
+        >
+          <Alert
+            tone="bad"
+            title={tr('الدواء «{drug}» يطابق حساسية مسجّلة للمريض.', { drug: warning.drug })}
+          />
+          <p>
+            {tr('الحساسية')}: <bdi>{warning.allergies}</bdi>
+          </p>
+        </ConfirmDialog>
       ) : null}
       <VisitOrders base={`appointments/${a.id}`} canWrite={canWrite} onPrint={setReport} />
       <ServicesPanel
