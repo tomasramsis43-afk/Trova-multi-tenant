@@ -3,6 +3,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import type { TenantTx } from '@trova/db';
 import { toDate } from '../accounting/dates.js';
 import { branchWhere, type BranchScope } from '../authz/branch-scope.js';
+import { requireExact } from '../real-estate/common.js';
 import { expectBranch, isDuplicate, type Ctx } from '../restaurant/common.js';
 import { audit, findVehicle, isoOrNull, requireBranch } from './common.js';
 
@@ -12,6 +13,7 @@ export interface VehicleInput {
   name: string;
   year?: number | null;
   odometer?: number;
+  dailyRate?: string | null;
   registrationExpiry?: string | null;
   insuranceExpiry?: string | null;
   inspectionExpiry?: string | null;
@@ -56,6 +58,7 @@ export class FleetRegistryService {
       name: v.name,
       year: v.year,
       odometer: v.odometer,
+      dailyRate: v.dailyRate?.toFixed() ?? null,
       status: v.status,
       onRoad: onRoad.has(v.id),
       registrationExpiry: isoOrNull(v.registrationExpiry),
@@ -68,6 +71,7 @@ export class FleetRegistryService {
   async createVehicle(tx: TenantTx, ctx: Ctx, scope: BranchScope, input: VehicleInput) {
     await expectBranch(tx, input.branchId);
     requireBranch(scope, input.branchId, 'BRANCH_NOT_FOUND');
+    if (input.dailyRate) await requireExact(tx, input.dailyRate);
     try {
       const vehicle = await tx.flVehicle.create({
         data: {
@@ -77,6 +81,7 @@ export class FleetRegistryService {
           name: input.name,
           year: input.year ?? null,
           odometer: input.odometer ?? 0,
+          dailyRate: input.dailyRate ?? null,
           registrationExpiry: optionalDate(input.registrationExpiry),
           insuranceExpiry: optionalDate(input.insuranceExpiry),
           inspectionExpiry: optionalDate(input.inspectionExpiry),
@@ -107,6 +112,13 @@ export class FleetRegistryService {
     ) {
       throw new ConflictException({ code: 'VEHICLE_ON_ROAD' });
     }
+    if (
+      patch.status === 'out_of_service' &&
+      (await tx.flRental.count({ where: { vehicleId: id, status: 'active' } }))
+    ) {
+      throw new ConflictException({ code: 'VEHICLE_RENTED' });
+    }
+    if (patch.dailyRate) await requireExact(tx, patch.dailyRate);
     try {
       await tx.flVehicle.update({
         where: { id },
@@ -115,6 +127,7 @@ export class FleetRegistryService {
           name: patch.name,
           year: patch.year,
           odometer: patch.odometer,
+          dailyRate: patch.dailyRate,
           status: patch.status,
           registrationExpiry: optionalDate(patch.registrationExpiry),
           insuranceExpiry: optionalDate(patch.insuranceExpiry),

@@ -2,7 +2,13 @@ export const FLEET = '/v1/fleet';
 
 export interface Options {
   currency: string;
-  branches: { id: string; nameAr: string }[];
+  saleTaxId?: string | null;
+  branches: {
+    id: string;
+    nameAr: string;
+    /** Cash and bank accounts this branch's desk may receive into. */
+    accounts: { id: string; code: string; nameAr: string }[];
+  }[];
   taxCodes: { id: string; nameAr: string; rate: string }[];
   accounts: { id: string; code: string; nameAr: string; type: 'asset' | 'expense' }[];
 }
@@ -13,6 +19,7 @@ export interface Vehicle {
   name: string;
   year: number | null;
   odometer: number;
+  dailyRate: string | null;
   status: 'active' | 'out_of_service';
   onRoad: boolean;
   registrationExpiry: string | null;
@@ -96,3 +103,68 @@ export const WARN_DAYS = 30;
 
 export const daysLeft = (date: string, today: string): number =>
   Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000);
+
+export type RentalStatus = 'booked' | 'active' | 'returned' | 'cancelled';
+export interface RentalRow {
+  id: string;
+  number: string;
+  status: RentalStatus;
+  plate: string;
+  customer: string;
+  startDate: string;
+  endDate: string;
+  dailyRate: string;
+}
+export interface FreeCar {
+  id: string;
+  plate: string;
+  name: string;
+  dailyRate: string | null;
+}
+export interface Rental extends RentalRow {
+  branchId: string;
+  today: string;
+  vehicle: string;
+  odometer: number;
+  phone: string | null;
+  kmPerDay: number | null;
+  extraKmPrice: string;
+  renterName: string | null;
+  renterIdNumber: string | null;
+  licenseNumber: string | null;
+  licenseExpiry: string | null;
+  kmOut: number | null;
+  kmIn: number | null;
+  returnedOn: string | null;
+  notes: string | null;
+  charges: { id: string; description: string; amount: string }[];
+  payments: {
+    receiptId: string;
+    number: string;
+    date: string;
+    amount: string;
+    left: string;
+    reversed: boolean;
+  }[];
+  deposits: string;
+  invoiceId: string | null;
+  invoiceNumber: string | null;
+  invoiceTotal: string | null;
+  owed: string;
+}
+export interface Quote {
+  days: number;
+  rent: string;
+  extraKm: number;
+  extraKmAmount: string;
+  charges: string;
+  total: string;
+  deposits: string;
+}
+
+export const RENTAL_STATUS: Record<RentalStatus, { text: string; tone: string }> = {
+  booked: { text: 'محجوزة', tone: 'is-info' },
+  active: { text: 'مع العميل', tone: 'is-warn' },
+  returned: { text: 'رجعت', tone: 'is-ok' },
+  cancelled: { text: 'ملغية', tone: 'is-bad' },
+};

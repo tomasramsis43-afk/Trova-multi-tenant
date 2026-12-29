@@ -144,7 +144,7 @@ export const APP_GROUPS: readonly AppGroup[] = [
       {
         key: 'fleet',
         name: 'النقل وتأجير السيارات',
-        hint: 'السيارات والسائقين والرحلات وربحيتها',
+        hint: 'السيارات والرحلات والحجز والتأجير',
         icon: 'truck',
         needs: ['sales', 'accounting'],
       },
@@ -357,8 +357,11 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
     ],
   },
   {
-    title: 'النقل',
-    items: [industry('transport', 'نقل وشحن', [...TRADE, 'hr', 'payroll', 'fleet'])],
+    title: 'النقل والتأجير',
+    items: [
+      industry('transport', 'نقل وشحن', [...TRADE, 'hr', 'payroll', 'fleet']),
+      industry('car_rental', 'تأجير سيارات', [...SERVICE, 'crm', 'website', 'fleet']),
+    ],
   },
   {
     title: 'التعليم',

@@ -7,6 +7,7 @@ import { SalesModule } from '../sales/sales.module.js';
 import { FleetExpensesService } from './expenses.service.js';
 import { FleetController } from './fleet.controller.js';
 import { FleetRegistryService } from './registry.service.js';
+import { RentalsService } from './rentals.service.js';
 import { TripsService } from './trips.service.js';
 
 @Module({
@@ -15,6 +16,7 @@ import { TripsService } from './trips.service.js';
   providers: [
     FleetRegistryService,
     TripsService,
+    RentalsService,
     FleetExpensesService,
     AuthzService,
     PermissionGuard,

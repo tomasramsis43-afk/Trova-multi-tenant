@@ -557,6 +557,7 @@ describe('ready roles', () => {
       '20270128010000_hotel_role',
       '20270129010000_school_role',
       '20270130010000_fleet_role',
+      '20270131010000_fleet_rentals_role',
     ]
       .map((m) =>
         readFileSync(

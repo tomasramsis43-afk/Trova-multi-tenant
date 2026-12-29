@@ -56,7 +56,8 @@ export async function advances(tx: TenantTx, party: Party, partyId: string) {
            ${
              c
                ? Prisma.sql`(EXISTS (SELECT 1 FROM clinic_deposits cd WHERE cd.receipt_id = d.id)
-                  OR EXISTS (SELECT 1 FROM htl_payments hp WHERE hp.receipt_id = d.id))`
+                  OR EXISTS (SELECT 1 FROM htl_payments hp WHERE hp.receipt_id = d.id)
+                  OR EXISTS (SELECT 1 FROM fl_payments fp WHERE fp.receipt_id = d.id))`
                : Prisma.sql`false`
            } AS held,
            (d.amount + d.withheld

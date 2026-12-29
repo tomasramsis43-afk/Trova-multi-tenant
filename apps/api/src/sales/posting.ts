@@ -74,7 +74,8 @@ export async function nextSalesNumber(
     | 'USL'
     | 'RSV'
     | 'ENR'
-    | 'TRP',
+    | 'TRP'
+    | 'RNT',
   year: number,
 ): Promise<string> {
   await tx.$executeRaw`

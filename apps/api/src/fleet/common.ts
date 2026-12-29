@@ -74,6 +74,29 @@ export async function billedAmounts<T extends Billing & { id: string }>(
   return billed;
 }
 
+/** Each invoice before tax, less the credit notes posted against it. */
+export async function invoiceNets(tx: TenantTx, ids: string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map();
+  const [invoices, notes] = await Promise.all([
+    tx.salesInvoiceLine.findMany({
+      where: { invoiceId: { in: ids }, invoice: { status: { not: 'rejected' } } },
+      select: { invoiceId: true, net: true },
+    }),
+    tx.salesCreditNoteLine.findMany({
+      where: { creditNote: { invoiceId: { in: ids }, status: 'posted' } },
+      select: { net: true, creditNote: { select: { invoiceId: true } } },
+    }),
+  ]);
+  const nets = new Map<string, string>();
+  for (const l of invoices)
+    nets.set(l.invoiceId, add(nets.get(l.invoiceId) ?? '0', l.net.toFixed()));
+  for (const n of notes) {
+    const id = n.creditNote.invoiceId;
+    nets.set(id, sub(nets.get(id) ?? '0', n.net.toFixed()));
+  }
+  return nets;
+}
+
 export async function findVehicle(tx: TenantTx, scope: BranchScope, id: string) {
   const vehicle = await tx.flVehicle.findUnique({ where: { id } });
   if (!vehicle) throw new NotFoundException({ code: 'VEHICLE_NOT_FOUND' });
@@ -88,3 +111,9 @@ export async function lockTrip(tx: TenantTx, scope: BranchScope, id: string) {
   requireBranch(scope, trip.branchId, 'TRIP_NOT_FOUND');
   return trip;
 }
+
+/** The desk works inside one branch: its warehouse and its cash accounts. */
+export const deskScope = (branchId: string): BranchScope => ({
+  kind: 'branches',
+  ids: new Set([branchId]),
+});

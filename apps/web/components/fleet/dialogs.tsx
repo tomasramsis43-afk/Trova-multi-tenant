@@ -70,11 +70,14 @@ function BranchField({
 export function VehicleDialog({
   vehicle,
   options,
+  rental,
   onClose,
   onSaved,
 }: {
   vehicle?: Vehicle;
   options: Options;
+  /** Car rental: the car has a price per day. */
+  rental?: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -83,24 +86,28 @@ export function VehicleDialog({
   const [name, setName] = useState(vehicle?.name ?? '');
   const [year, setYear] = useState(vehicle?.year ? String(vehicle.year) : '');
   const [odometer, setOdometer] = useState(vehicle ? String(vehicle.odometer) : '');
+  const [rate, setRate] = useState(vehicle?.dailyRate ?? '');
   const [registration, setRegistration] = useState(vehicle?.registrationExpiry ?? '');
   const [insurance, setInsurance] = useState(vehicle?.insuranceExpiry ?? '');
   const [inspection, setInspection] = useState(vehicle?.inspectionExpiry ?? '');
   const [status, setStatus] = useState(vehicle?.status ?? 'active');
   const { busy, error, save } = useSave(onSaved);
   const km = latin(odometer);
+  const daily = latin(rate);
   const y = latin(year);
   const valid =
     plate.trim() !== '' &&
     name.trim() !== '' &&
     branchId !== '' &&
     (km === '' || isKm(km)) &&
+    (daily === '' || (isMoney(daily) && Number(daily) > 0)) &&
     (y === '' || /^\d{4}$/.test(y));
   const body = {
     plate: plate.trim(),
     name: name.trim(),
     year: y ? Number(y) : null,
     ...(km ? { odometer: Number(km) } : {}),
+    ...(rental ? { dailyRate: daily || null } : {}),
     registrationExpiry: registration || null,
     insuranceExpiry: insurance || null,
     inspectionExpiry: inspection || null,
@@ -148,6 +155,14 @@ export function VehicleDialog({
           value={odometer}
           onChange={(e) => setOdometer(e.target.value)}
         />
+        {rental ? (
+          <Field
+            label={tr('سعر اليوم شامل الضريبة')}
+            inputMode="decimal"
+            value={rate}
+            onChange={(e) => setRate(e.target.value)}
+          />
+        ) : null}
         <Field
           label={tr('انتهاء الاستمارة')}
           type="date"
@@ -460,7 +475,9 @@ export function InvoiceDialog({
   onSaved: () => void;
 }) {
   const [taxCodeId, setTax] = useState(
-    (options.taxCodes.find((t) => Number(t.rate) > 0) ?? options.taxCodes[0])?.id ?? '',
+    options.saleTaxId ??
+      (options.taxCodes.find((t) => Number(t.rate) > 0) ?? options.taxCodes[0])?.id ??
+      '',
   );
   const { busy, error, save } = useSave(onSaved);
   return (

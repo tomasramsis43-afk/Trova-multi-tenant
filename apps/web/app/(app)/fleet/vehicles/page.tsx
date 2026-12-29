@@ -101,6 +101,7 @@ export default function VehiclesPage() {
         <VehicleDialog
           vehicle={open === 'new' ? undefined : open}
           options={data.data.options}
+          rental={access.company.sector !== 'transport'}
           onClose={() => setOpen(null)}
           onSaved={() => {
             setOpen(null);
