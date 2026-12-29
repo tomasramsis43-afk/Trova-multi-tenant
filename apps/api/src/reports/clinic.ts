@@ -565,6 +565,7 @@ const prescriptions: ReportDef = {
         JOIN clinic_visits t ON t.tenant_id = l.tenant_id AND t.id = l.visit_id
         JOIN bookings b ON b.tenant_id = t.tenant_id AND b.id = t.booking_id
        WHERE ${dates(q, Prisma.sql`b.date`)} AND ${q.inBranch(Prisma.sql`b.branch_id`)}
+         AND l.removed_at IS NULL
        GROUP BY lower(regexp_replace(btrim(l.drug), '\\s+', ' ', 'g'))
        ORDER BY count(*) DESC, 1
        LIMIT 5001`;

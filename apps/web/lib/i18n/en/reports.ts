@@ -27,6 +27,9 @@ export const reports: Dictionary = {
   '{d} ي {h} س': '{d}d {h}h',
   '{h} س {m} د': '{h}h {m}m',
   '{m} د': '{m}m',
+  'المعروض أول {n} من {all} صف. الإجمالي وملف Excel للكل.':
+    'Showing the first {n} of {all} rows. The total and the Excel file cover all.',
+  'عرض كل الصفوف': 'Show all rows',
   أمس: 'Yesterday',
   'هذا الأسبوع': 'This week',
   'الشهر الماضي': 'Last month',
@@ -85,8 +88,8 @@ export const reports: Dictionary = {
   الحالات: 'Cases',
   'النسبة من الإيراد': 'Share of revenue',
   'التحصيل اليومي': 'Daily collections',
-  'المبالغ المستلمة في كل صندوق أو بنك، ومنها الدفعات المقدمة، ناقص المردود والملغى، كلٌّ في يومه.':
-    'Received in each cash box or bank, deposits included, less refunds and voids, each on its day.',
+  'المبالغ المستلمة في كل صندوق أو بنك، ومنها الدفعات المقدمة والأدوية المصروفة بوصفة طبية، ناقص المردود والملغى، كلٌّ في يومه.':
+    'Received in each cash box or bank, deposits and dispensed prescriptions included, less refunds and voids, each on its day.',
   'الصندوق أو البنك': 'Cash box or bank',
   الدافع: 'Payer',
   السندات: 'Vouchers',

@@ -9,7 +9,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { Prisma } from '@trova/db';
+import { Prisma, type TenantTx } from '@trova/db';
 import { add } from '@trova/money';
 import { z } from 'zod';
 import { DateOnly, addDays, toDate } from '../accounting/dates.js';
@@ -93,7 +93,7 @@ export class ReportsController {
     }
     const ids = q.branchId ? [q.branchId] : scope.kind === 'company' ? null : [...scope.ids];
     const ctx = ctxOf(req);
-    return inTenant(this.prisma, req, async (tx) => {
+    const read = async (tx: TenantTx) => {
       const { timezone, baseCurrency } = await tx.tenant.findUniqueOrThrow({
         where: { id: ctx.tenantId },
         select: { timezone: true, baseCurrency: true },
@@ -108,7 +108,7 @@ export class ReportsController {
         from = toDate(q.from);
         to = toDate(q.to);
         if (from > to) throw new BadRequestException({ code: 'DATE_RANGE' });
-        if (addDays(from, LONGEST_DAYS) < to) {
+        if (addDays(from, def.days ?? LONGEST_DAYS) < to) {
           throw new BadRequestException({ code: 'RANGE_TOO_LARGE' });
         }
       }
@@ -123,7 +123,8 @@ export class ReportsController {
         inBranch: (column) =>
           ids ? Prisma.sql`${column} = ANY(${ids}::uuid[])` : Prisma.sql`true`,
       });
-      if (rows.length > MOST_ROWS) throw new BadRequestException({ code: 'RANGE_TOO_LARGE' });
+      if (rows.length > (def.most ?? MOST_ROWS))
+        throw new BadRequestException({ code: 'RANGE_TOO_LARGE' });
       if (def.personal) {
         await writeAudit(tx, {
           tenantId: ctx.tenantId,
@@ -139,6 +140,8 @@ export class ReportsController {
         totals[key] = add('0', ...rows.map((r) => String(r[key] ?? '0')));
       }
       return { id: def.id, rows, totals, figures: figures ?? {} };
-    });
+    };
+    // A year of a busy company takes longer than an ordinary screen is allowed.
+    return this.prisma.forContext(ctx, read, { timeout: 60_000 });
   }
 }
