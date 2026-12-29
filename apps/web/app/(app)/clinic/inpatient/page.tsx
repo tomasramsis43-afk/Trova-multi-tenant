@@ -9,9 +9,12 @@ import {
   type AdmissionRow,
   type Bed,
   type Department,
+  type DischargeCheck,
   type Procedure,
 } from '../../../../components/clinic/data';
+import { DueDoses } from '../../../../components/clinic/due-doses';
 import { StayFeeDialog } from '../../../../components/clinic/stay-fee-dialog';
+import { WatchBadges } from '../../../../components/clinic/watch-badges';
 import { latin } from '../../../../components/inventory/common';
 import {
   DialogButtons,
@@ -33,16 +36,34 @@ export default function InpatientPage() {
   const sees = may('inpatient.manage');
   // A discharge on the bed board shows in the list below without a press.
   const [changes, setChanges] = useState(0);
+  const [tab, setTab] = useState<'beds' | 'doses'>('beds');
+  const records = may('records.view');
   return (
     <>
       <div className="t-ph">
         <h1>{tr('القسم الداخلي والجراحة')}</h1>
       </div>
-      {sees || may('setup.manage') ? (
-        <Beds writable={writable} onChanged={() => setChanges((n) => n + 1)} />
+      {records ? (
+        <div className="t-seg" role="group" aria-label={tr('عرض')} style={{ marginBottom: 12 }}>
+          <button type="button" aria-pressed={tab === 'beds'} onClick={() => setTab('beds')}>
+            {tr('الأسرّة والمرضى')}
+          </button>
+          <button type="button" aria-pressed={tab === 'doses'} onClick={() => setTab('doses')}>
+            {tr('الجرعات المستحقة')}
+          </button>
+        </div>
       ) : null}
-      {sees || may('billing.collect') ? <Discharged key={changes} writable={writable} /> : null}
-      {may('setup.manage') ? <Procedures writable={writable} /> : null}
+      {tab === 'doses' ? (
+        <DueDoses canRecord={writable && (may('records.write') || may('nursing.write'))} />
+      ) : (
+        <>
+          {sees || may('setup.manage') ? (
+            <Beds writable={writable} onChanged={() => setChanges((n) => n + 1)} />
+          ) : null}
+          {sees || may('billing.collect') ? <Discharged key={changes} writable={writable} /> : null}
+          {may('setup.manage') ? <Procedures writable={writable} /> : null}
+        </>
+      )}
     </>
   );
 }
@@ -101,6 +122,7 @@ function Beds({ writable, onChanged }: { writable: boolean; onChanged: () => voi
                         <span className="t-muted">
                           {b.occupant.doctor} · {formatDate(b.occupant.since)}
                         </span>
+                        <WatchBadges watch={b.occupant.watch} />
                       </>
                     ) : b.taken ? (
                       <span className="t-badge is-warn">{tr('مشغول')}</span>
@@ -205,12 +227,35 @@ function StayActions({ bed, beds, onChanged }: { bed: Bed; beds: Bed[]; onChange
   const free = beds.filter((b) => b.isActive && !b.taken && b.branch.id === bed.branch.id);
   const url = `${CLN}/admissions/${bed.occupant!.admissionId}`;
   const [undoing, setUndoing] = useState(false);
+  const [check, setCheck] = useState<DischargeCheck | null>(null);
+
+  async function loadCheck() {
+    try {
+      setCheck(await api<DischargeCheck>(`${url}/discharge-check`));
+    } catch (err) {
+      setError(errorText(err, CLINIC_ERRORS));
+    }
+  }
+
+  async function cancelTest(orderId: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`${CLN}/orders/${orderId}/cancel`, { method: 'POST', body: {} });
+    } catch (err) {
+      setError(errorText(err, CLINIC_ERRORS));
+    }
+    await loadCheck();
+    setBusy(false);
+  }
 
   function show(what: 'transfer' | 'discharge') {
     setError(null);
     setTo('');
     setUndoing(false);
     setOpen(what);
+    setCheck(null);
+    if (what === 'discharge') void loadCheck();
   }
 
   async function send(path: string, body: object) {
@@ -263,6 +308,34 @@ function StayActions({ bed, beds, onChanged }: { bed: Bed; beds: Bed[]; onChange
             </SelectField>
           ) : (
             <>
+              {check?.pendingTests ? (
+                <Alert
+                  tone="warn"
+                  title={tr('فحوص بانتظار النتيجة: {n}. تُحتسب في الفاتورة وتُسجَّل نتائجها لاحقًا.', {
+                    n: check.pendingTests,
+                  })}
+                />
+              ) : null}
+              {check?.tests.length && may('records.write') ? (
+                <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gap: 8 }}>
+                  {check.tests.map((t) => (
+                    <li key={t.id} className="t-row" style={{ flexWrap: 'wrap' }}>
+                      <span>{t.name}</span>
+                      <button
+                        type="button"
+                        className="t-linkbtn t-push"
+                        disabled={busy}
+                        onClick={() => void cancelTest(t.id)}
+                      >
+                        {tr('إلغاء الطلب')}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {check?.medOrders ? (
+                <p>{tr('تُوقف أوامر الأدوية السارية عند الخروج: {n}', { n: check.medOrders })}</p>
+              ) : null}
               {may('records.write') ? (
                 <div className="t-field">
                   <label className="t-label" htmlFor="summary">

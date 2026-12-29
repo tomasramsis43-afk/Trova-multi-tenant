@@ -11,6 +11,8 @@ import {
 } from '../../../../../components/clinic/data';
 import { VisitOrders } from '../../../../../components/clinic/visit-orders';
 import { ReportDialog } from '../../../../../components/clinic/report-dialog';
+import { EmergencyNote } from '../../../../../components/clinic/emergency-note';
+import { ServicesPanel } from '../../../../../components/clinic/services-panel';
 import { PrescriptionPaper } from '../../../../../components/clinic/prescription-paper';
 import { latin } from '../../../../../components/inventory/common';
 import { errorText, grid, Pending, useLoad } from '../../../../../components/purchases/common';
@@ -166,9 +168,13 @@ function VisitForm({ file }: { file: VisitFile }) {
           ) : null}
         </div>
       </div>
+      {file.emergency ? <EmergencyNote emergency={file.emergency} /> : null}
       {p.allergies ? <Alert tone="bad" title={`${tr('الحساسية')}: ${p.allergies}`} /> : null}
       {p.chronic ? <Alert tone="warn" title={`${tr('أمراض مزمنة')}: ${p.chronic}`} /> : null}
-      <fieldset disabled={!canWrite} style={{ border: 0, padding: 0, margin: 0 }}>
+      <fieldset
+        disabled={!canWrite}
+        style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: 'grid', gap: 16 }}
+      >
         <section className="t-panel">
           <div className="t-panel-h">
             <h2>{tr('العلامات الحيوية')}</h2>
@@ -187,7 +193,7 @@ function VisitForm({ file }: { file: VisitFile }) {
           </div>
         </section>
         <section className="t-panel">
-          <div className="t-panel-b">
+          <div className="t-panel-b" style={{ display: 'grid', gap: 12 }}>
             {TEXTS.map(([k, label, max]) => (
               <div key={k} className="t-field">
                 <label className="t-label" htmlFor={k}>
@@ -269,7 +275,11 @@ function VisitForm({ file }: { file: VisitFile }) {
           {tr('حفظ الكشف')}
         </button>
       ) : null}
-      <VisitOrders appointmentId={a.id} canWrite={canWrite} onPrint={setReport} />
+      <VisitOrders base={`appointments/${a.id}`} canWrite={canWrite} onPrint={setReport} />
+      <ServicesPanel
+        base={`appointments/${a.id}`}
+        open={a.status === 'arrived' || a.status === 'in_room'}
+      />
       {report ? (
         <ReportDialog orderId={report} onClose={() => setReport(null)} />
       ) : kept?.lines.length ? (

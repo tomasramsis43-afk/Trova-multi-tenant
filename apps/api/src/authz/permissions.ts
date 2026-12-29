@@ -773,6 +773,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Nursing notes and inpatient supplies',
   },
   {
+    key: 'clinic.emergency.manage',
+    module: 'clinic',
+    nameAr: 'استقبال حالات الطوارئ ومتابعتها',
+    nameEn: 'Receive and follow emergency cases',
+  },
+  {
     key: 'clinic.billing.adjust',
     module: 'clinic',
     nameAr: 'تعديل حساب القسم الداخلي بعد الخروج',

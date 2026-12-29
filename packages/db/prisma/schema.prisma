@@ -108,6 +108,7 @@ model Branch {
   bookingProviders   BookingProvider[]
   bookings           Booking[]
 
+  clinicEmergencies ClinicEmergency[]
   clinicBeds       ClinicBed[]
   clinicAdmissions ClinicAdmission[]
 
@@ -1139,6 +1140,8 @@ model Item {
   clinicSupplies ClinicSupply[]
   distLoadLines  DistLoadLine[]
   offers SalesOffer[]
+
+  medOrders ClinicMedOrder[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, sku])
@@ -4689,6 +4692,7 @@ model ClinicPatient {
   orders           ClinicOrder[]
   admissions       ClinicAdmission[]
   extraClaims ClinicExtraClaim[]
+  emergencies      ClinicEmergency[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, fileNo])
@@ -4722,6 +4726,7 @@ model Booking {
   claim       ClinicClaim?
   orders      ClinicOrder[]
   extraClaims ClinicExtraClaim[]
+  emergency   ClinicEmergency?
 
   @@unique([tenantId, id])
   @@unique([tenantId, providerId, date, queueNo], map: "bookings_queue_key")
@@ -4780,6 +4785,7 @@ model ClinicSettings {
   serviceItemId String? @map("service_item_id") @db.Uuid
   taxCodeId     String? @map("tax_code_id") @db.Uuid
   customerId    String? @map("customer_id") @db.Uuid
+  emergencyFee  Decimal? @map("emergency_fee") @db.Decimal(20, 6)
 
   @@map("clinic_settings")
 }
@@ -4827,6 +4833,8 @@ model ClinicClaim {
 enum ClinicTestKind {
   lab
   imaging
+  /// A priced treatment service (suturing, dressing): billed like a test, with no result.
+  service
 }
 
 enum ClinicOrderStatus {
@@ -4853,7 +4861,9 @@ model ClinicTest {
 model ClinicOrder {
   id        String            @id @default(uuid(7)) @db.Uuid
   tenantId  String            @map("tenant_id") @db.Uuid
-  bookingId String            @map("booking_id") @db.Uuid
+  bookingId String?           @map("booking_id") @db.Uuid
+  /// An order made during a stay has this instead of a booking.
+  admissionId String?         @map("admission_id") @db.Uuid
   patientId String            @map("patient_id") @db.Uuid
   testId    String            @map("test_id") @db.Uuid
   name      String
@@ -4879,12 +4889,15 @@ model ClinicOrder {
   criticalSeenAt DateTime?          @map("critical_seen_at") @db.Timestamptz(6)
   criticalSeenBy String?            @map("critical_seen_by") @db.Uuid
   lines          ClinicResultLine[]
-  booking   Booking           @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_booking_fkey")
+  booking   Booking?          @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_booking_fkey")
   patient   ClinicPatient     @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_patient_fkey")
   test      ClinicTest        @relation(fields: [tenantId, testId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_test_fkey")
   claim     ClinicExtraClaim? @relation(fields: [tenantId, claimId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_claim_fkey")
 
+  admission ClinicAdmission?  @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_admission_fkey")
+
   @@index([tenantId, bookingId])
+  @@index([tenantId, admissionId])
   @@index([tenantId, patientId])
   @@index([tenantId, status, createdAt], map: "clinic_orders_tenant_id_status_idx")
   @@unique([tenantId, id])
@@ -5034,6 +5047,10 @@ model ClinicAdmission {
   bed           ClinicBed             @relation(fields: [tenantId, bedId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_bed_fkey")
   branch        Branch                @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_branch_fkey")
   extraClaims ClinicExtraClaim[]
+  orders      ClinicOrder[]
+  vitals      ClinicVital[]
+  medOrders   ClinicMedOrder[]
+  emergency     ClinicEmergency?
 
   @@unique([tenantId, id])
   @@index([tenantId, status])
@@ -5176,6 +5193,8 @@ model ClinicSupply {
   cost        Decimal         @db.Decimal(20, 6)
   date        DateTime        @db.Date
   returned    Boolean         @default(false)
+  medOrderId  String?         @map("med_order_id") @db.Uuid
+  medOrder    ClinicMedOrder? @relation(fields: [tenantId, medOrderId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_supplies_med_order_fkey")
   createdBy   String          @map("created_by") @db.Uuid
   createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   admission   ClinicAdmission @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_supplies_admission_fkey")
@@ -5981,6 +6000,102 @@ model FlPayment {
   @@map("fl_payments")
 }
 
+enum ClinicEmergencyStatus {
+  waiting
+  treating
+  closed
+  cancelled
+}
+
+enum ClinicEmergencyOutcome {
+  discharged
+  admitted
+  transferred
+  left
+  deceased
+}
+
+enum ClinicEmergencyArrival {
+  walk_in
+  ambulance
+  police
+  transfer
+}
+
+enum ClinicConsciousness {
+  alert
+  voice
+  pain
+  unresponsive
+}
+
+/// One visit to the emergency department. A booking follows once a doctor takes the case.
+model ClinicEmergency {
+  id             String                  @id @default(uuid(7)) @db.Uuid
+  tenantId       String                  @map("tenant_id") @db.Uuid
+  branchId       String                  @map("branch_id") @db.Uuid
+  caseNo         Int                     @map("case_no")
+  patientId      String                  @map("patient_id") @db.Uuid
+  status         ClinicEmergencyStatus   @default(waiting)
+  outcome        ClinicEmergencyOutcome?
+  arrival        ClinicEmergencyArrival  @default(walk_in)
+  companionName  String?                 @map("companion_name")
+  companionPhone String?                 @map("companion_phone")
+  complaint      String?
+  /// The latest triage level, 1 the most urgent.
+  level          Int?
+  triagedAt      DateTime?               @map("triaged_at") @db.Timestamptz(6)
+  treatedAt      DateTime?               @map("treated_at") @db.Timestamptz(6)
+  closedAt       DateTime?               @map("closed_at") @db.Timestamptz(6)
+  closedBy       String?                 @map("closed_by") @db.Uuid
+  closingNote    String?                 @map("closing_note")
+  transferredTo  String?                 @map("transferred_to")
+  bookingId      String?                 @map("booking_id") @db.Uuid
+  admissionId    String?                 @map("admission_id") @db.Uuid
+  /// The examination fee as it was when a doctor first took the case.
+  fee            Decimal?                @db.Decimal(20, 6)
+  createdBy      String                  @map("created_by") @db.Uuid
+  /// The arrival.
+  createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  branch         Branch                  @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_emergencies_branch_fkey")
+  patient        ClinicPatient           @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_emergencies_patient_fkey")
+  booking        Booking?                @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_emergencies_booking_fkey")
+  admission      ClinicAdmission?        @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_emergencies_admission_fkey")
+  triages        ClinicTriage[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, caseNo])
+  @@unique([tenantId, bookingId])
+  @@unique([tenantId, admissionId])
+  @@index([tenantId, status])
+  @@index([tenantId, closedAt])
+  @@map("clinic_emergencies")
+}
+
+/// One assessment. A later one is a new row; none is edited.
+model ClinicTriage {
+  id            String               @id @default(uuid(7)) @db.Uuid
+  tenantId      String               @map("tenant_id") @db.Uuid
+  emergencyId   String               @map("emergency_id") @db.Uuid
+  level         Int
+  bpSystolic    Int?                 @map("bp_systolic")
+  bpDiastolic   Int?                 @map("bp_diastolic")
+  pulse         Int?
+  temperature   Decimal?             @db.Decimal(4, 1)
+  oxygen        Int?
+  respiration   Int?
+  pain          Int?
+  consciousness ClinicConsciousness?
+  note          String?
+  createdBy     String               @map("created_by") @db.Uuid
+  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  emergency     ClinicEmergency      @relation(fields: [tenantId, emergencyId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "clinic_triages_emergency_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, emergencyId])
+  @@map("clinic_triages")
+}
+
 model SalesInvoiceCorrection {
   tenantId     String   @map("tenant_id") @db.Uuid
   oldInvoiceId String   @map("old_invoice_id") @db.Uuid
@@ -6004,4 +6119,118 @@ model SalesInvoiceCorrectionMoney {
 
   @@id([tenantId, oldInvoiceId, receiptId])
   @@map("sales_invoice_correction_money")
+}
+
+/// Vital signs of a stay. Never edited; a mistaken row is voided and stays readable.
+model ClinicVital {
+  id            String               @id @default(uuid(7)) @db.Uuid
+  tenantId      String               @map("tenant_id") @db.Uuid
+  admissionId   String               @map("admission_id") @db.Uuid
+  takenAt       DateTime             @map("taken_at") @db.Timestamptz(6)
+  takenBy       String               @map("taken_by") @db.Uuid
+  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  bpSystolic    Int?                 @map("bp_systolic")
+  bpDiastolic   Int?                 @map("bp_diastolic")
+  pulse         Int?
+  temperature   Decimal?             @db.Decimal(4, 1)
+  oxygen        Int?
+  respiration   Int?
+  pain          Int?
+  consciousness ClinicConsciousness?
+  onOxygen      Boolean              @default(false) @map("on_oxygen")
+  /// mg/dL
+  glucose       Decimal?             @db.Decimal(6, 1)
+  note          String?
+  voidedAt      DateTime?            @map("voided_at") @db.Timestamptz(6)
+  voidedBy      String?              @map("voided_by") @db.Uuid
+  voidReason    String?              @map("void_reason")
+  admission     ClinicAdmission      @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_vitals_admission_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, admissionId, takenAt], map: "clinic_vitals_admission_idx")
+  @@map("clinic_vitals")
+}
+
+enum ClinicMedRoute {
+  oral
+  iv
+  im
+  sc
+  sublingual
+  inhaled
+  topical
+  rectal
+  drops
+  other
+}
+
+enum ClinicMedKind {
+  once
+  interval
+  times
+  prn
+}
+
+enum ClinicDoseStatus {
+  given
+  held
+  refused
+  missed
+}
+
+/// A doctor's medication order during a stay. Never edited: stopped, and a new one written.
+model ClinicMedOrder {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  tenantId    String          @map("tenant_id") @db.Uuid
+  admissionId String          @map("admission_id") @db.Uuid
+  itemId      String?         @map("item_id") @db.Uuid
+  drug        String
+  dose        String
+  route       ClinicMedRoute
+  kind        ClinicMedKind
+  everyHours  Int?            @map("every_hours")
+  /// Minutes of the day on the company's clock.
+  times       Int[]           @default([])
+  startAt     DateTime        @map("start_at") @db.Timestamptz(6)
+  endAt       DateTime?       @map("end_at") @db.Timestamptz(6)
+  maxPerDay   Int?            @map("max_per_day")
+  instructions String?
+  reason      String?
+  allergyAck  Boolean         @default(false) @map("allergy_ack")
+  createdBy   String          @map("created_by") @db.Uuid
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  stoppedAt   DateTime?       @map("stopped_at") @db.Timestamptz(6)
+  stoppedBy   String?         @map("stopped_by") @db.Uuid
+  stopReason  String?         @map("stop_reason")
+  admission   ClinicAdmission @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_med_orders_admission_fkey")
+  item        Item?           @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_med_orders_item_fkey")
+  doses       ClinicMedDose[]
+  supplies    ClinicSupply[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, admissionId], map: "clinic_med_orders_admission_idx")
+  @@map("clinic_med_orders")
+}
+
+/// What happened to one dose. A partial unique index keeps one standing record per due time.
+model ClinicMedDose {
+  id         String           @id @default(uuid(7)) @db.Uuid
+  tenantId   String           @map("tenant_id") @db.Uuid
+  orderId    String           @map("order_id") @db.Uuid
+  /// Null for a dose given when needed.
+  dueAt      DateTime?        @map("due_at") @db.Timestamptz(6)
+  status     ClinicDoseStatus
+  at         DateTime         @db.Timestamptz(6)
+  by         String           @db.Uuid
+  dose       String?
+  note       String?
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  voidedAt   DateTime?        @map("voided_at") @db.Timestamptz(6)
+  voidedBy   String?          @map("voided_by") @db.Uuid
+  voidReason String?          @map("void_reason")
+  order      ClinicMedOrder   @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_med_doses_order_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, orderId, at], map: "clinic_med_doses_order_idx")
+  @@map("clinic_med_doses")
 }

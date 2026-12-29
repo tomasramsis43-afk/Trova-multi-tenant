@@ -334,6 +334,25 @@ export const AUDIT_ACTION: Record<string, string> = {
   'realestate.rent_item.create': 'إنشاء صنف الإيجار',
   'pharmacy.drug.save': 'تعديل بيانات دواء',
   'pharmacy.drug.remove': 'حذف بيانات دواء',
+  'clinic.emergency.create': 'تسجيل حالة طوارئ',
+  'clinic.emergency.update': 'تعديل بيانات حالة طوارئ',
+  'clinic.emergency.view': 'فتح حالة طوارئ',
+  'clinic.emergency.triage': 'فرز حالة طوارئ',
+  'clinic.emergency.assign': 'تعيين طبيب لحالة طوارئ',
+  'clinic.emergency.handover': 'تحويل حالة طوارئ إلى طبيب آخر',
+  'clinic.emergency.close': 'إغلاق حالة طوارئ',
+  'clinic.emergency.cancel': 'إلغاء تسجيل حالة طوارئ',
+  'clinic.order.service': 'تسجيل خدمة علاجية',
+  'clinic.vitals.view': 'عرض العلامات الحيوية',
+  'clinic.vitals.record': 'تسجيل علامات حيوية',
+  'clinic.vitals.void': 'إبطال قراءة علامات حيوية',
+  'clinic.med_order.view': 'عرض أوامر الأدوية',
+  'clinic.med_order.create': 'أمر دواء',
+  'clinic.med_order.stop': 'إيقاف أمر دواء',
+  'clinic.med_order.stop_all': 'إيقاف أوامر الأدوية',
+  'clinic.dose.record': 'تسجيل إعطاء جرعة',
+  'clinic.dose.void': 'إبطال تسجيل جرعة',
+  'clinic.mar.view': 'عرض سجل إعطاء الأدوية',
   'clinic.department.create': 'إضافة قسم',
   'clinic.department.update': 'تعديل قسم',
   'clinic.doctor.create': 'إضافة طبيب',
@@ -460,4 +479,38 @@ export const AUDIT_ACTION: Record<string, string> = {
   'shop.order.ship': 'شحن طلب المتجر',
   'shop.order.deliver': 'تسليم طلب المتجر',
   'shop.order.cancel': 'إلغاء طلب المتجر',
+};
+
+/** Inpatient medication and the early warning score. */
+export const MED_ROUTE = {
+  oral: 'بالفم',
+  iv: 'وريدي',
+  im: 'عضلي',
+  sc: 'تحت الجلد',
+  sublingual: 'تحت اللسان',
+  inhaled: 'استنشاق',
+  topical: 'موضعي',
+  rectal: 'شرجي',
+  drops: 'قطرة',
+  other: 'طريقة أخرى',
+} as const;
+
+export const DOSE_STATUS: Record<
+  'given' | 'held' | 'refused' | 'missed',
+  { text: string; tone: string }
+> = {
+  given: { text: 'أُعطيت', tone: 'is-ok' },
+  held: { text: 'أُرجئت', tone: 'is-warn' },
+  refused: { text: 'رفضها المريض', tone: 'is-warn' },
+  missed: { text: 'فاتت', tone: 'is-bad' },
+};
+
+export const NEWS_RISK: Record<
+  'low' | 'low_medium' | 'medium' | 'high',
+  { text: string; tone: string }
+> = {
+  low: { text: 'خطر منخفض', tone: 'is-ok' },
+  low_medium: { text: 'خطر منخفض إلى متوسط', tone: 'is-warn' },
+  medium: { text: 'خطر متوسط', tone: 'is-warn' },
+  high: { text: 'خطر مرتفع', tone: 'is-bad' },
 };

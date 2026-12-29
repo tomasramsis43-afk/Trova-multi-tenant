@@ -12,26 +12,32 @@ import { InsuranceService } from './insurance.service.js';
 import { InpatientService } from './inpatient.service.js';
 import { LabService } from './lab.service.js';
 import { ClinicController } from './clinic.controller.js';
+import { EmergencyController } from './emergency.controller.js';
+import { EmergencyService } from './emergency.service.js';
 import { PatientsService } from './patients.service.js';
 import { ScheduleService } from './schedule.service.js';
 import { ClinicSetupService } from './setup.service.js';
+import { StayController } from './stay.controller.js';
+import { StayService } from './stay.service.js';
 import { SuppliesService } from './supplies.service.js';
 import { VisitsService } from './visits.service.js';
 
 @Module({
   imports: [AuthModule, BookingModule, SalesModule, InventoryModule, AccountingModule],
-  controllers: [ClinicController],
+  controllers: [ClinicController, EmergencyController, StayController],
   providers: [
     ClinicSetupService,
     PatientsService,
     AppointmentsService,
     ScheduleService,
     VisitsService,
+    EmergencyService,
     ClinicBillingService,
     InsuranceService,
     LabService,
     InpatientService,
     SuppliesService,
+    StayService,
     AuthzService,
     PermissionGuard,
   ],

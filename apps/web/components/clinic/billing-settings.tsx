@@ -5,8 +5,10 @@ import { useState } from 'react';
 import { api } from '../../lib/api';
 import { CLINIC_ERRORS } from '../../lib/messages/clinic';
 import { errorText, grid, Pending, useLoad } from '../purchases/common';
-import { Alert, SelectField } from '../ui';
-import { CLN, type BillingSettings } from './data';
+import { Alert, Field, SelectField } from '../ui';
+import { latin } from '../inventory/common';
+import { suits } from '../../lib/sector-screens';
+import { CLN, useClinicAccess, type BillingSettings } from './data';
 import { tr } from '../../lib/i18n';
 
 /** Which service and tax a visit fee is billed as. */
@@ -14,12 +16,17 @@ export function BillingSettingsPanel() {
   const state = useLoad(() => api<BillingSettings>(`${CLN}/billing-settings`), '', CLINIC_ERRORS);
   const [item, setItem] = useState<string | null>(null);
   const [tax, setTax] = useState<string | null>(null);
+  const [fee, setFee] = useState<string | null>(null);
+  const { access } = useClinicAccess();
+  const emergencies = suits('clinic-emergency', access);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const s = state.data;
   const itemId = item ?? s?.serviceItemId ?? '';
   const taxId = tax ?? s?.taxCodeId ?? '';
+  const emergencyFee = fee ?? s?.emergencyFee ?? '';
+  const feeOk = !emergencyFee || /^\d{1,12}(\.\d{1,3})?$/.test(emergencyFee);
 
   async function save() {
     setBusy(true);
@@ -28,7 +35,11 @@ export function BillingSettingsPanel() {
     try {
       await api(`${CLN}/billing-settings`, {
         method: 'PUT',
-        body: { serviceItemId: itemId, taxCodeId: taxId },
+        body: {
+          serviceItemId: itemId,
+          taxCodeId: taxId,
+          ...(emergencies ? { emergencyFee: emergencyFee || null } : {}),
+        },
       });
       setSaved(true);
     } catch (err) {
@@ -79,11 +90,21 @@ export function BillingSettingsPanel() {
                   </option>
                 ))}
               </SelectField>
+              {emergencies ? (
+                <Field
+                  label={tr('رسوم كشف الطوارئ')}
+                  hint={tr('شامل الضريبة. إذا تُركت فارغة تُحصّل رسوم كشف الطبيب.')}
+                  inputMode="decimal"
+                  dir="ltr"
+                  value={emergencyFee}
+                  onChange={(e) => setFee(latin(e.target.value))}
+                />
+              ) : null}
             </div>
             <button
               type="button"
               className="t-btn t-btn-secondary"
-              disabled={busy || !itemId || !taxId}
+              disabled={busy || !itemId || !taxId || !feeOk}
               onClick={() => void save()}
             >
               {tr('حفظ')}

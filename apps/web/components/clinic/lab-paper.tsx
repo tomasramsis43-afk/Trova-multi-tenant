@@ -18,6 +18,7 @@ export function LabReportPaper({ order }: { order: OrderDetail }) {
     ['الجنس', patient.gender ? (patient.gender === 'male' ? 'ذكر' : 'أنثى') : null],
     ['العمر', age ? `${age.n} ${AGE[age.unit]}` : null],
     ['الطبيب', order.doctor],
+    ...(order.bed ? [['السرير', order.bed] as [string, string]] : []),
     ['تاريخ الطلب', formatDateTime(order.requestedAt)],
     ['تاريخ سحب العينة', formatDateTime(order.sampledAt) || null],
     ['تاريخ النتيجة', formatDateTime(order.resultAt)],
