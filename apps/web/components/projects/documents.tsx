@@ -17,6 +17,8 @@ interface Doc {
   number: string | null;
   status: string;
   date: string;
+  /** A stock adjustment that was undone. */
+  reversed?: boolean;
 }
 interface Documents {
   sales: (Doc & { kind: 'quote' | 'order' | 'invoice' | 'credit_note'; total: string })[] | null;
@@ -79,7 +81,11 @@ export function ProjectDocuments({ projectId, closed }: { projectId: string; clo
                   </td>
                   <td className="t-num">{formatDate(r.date)}</td>
                   <td>
-                    <StatusBadge status={r.status} />
+                    {r.reversed ? (
+                      <span className="t-badge is-bad">{tr('معكوسة')}</span>
+                    ) : (
+                      <StatusBadge status={r.status} />
+                    )}
                   </td>
                   {r.total !== undefined ? <td className="n t-num">{money(r.total)}</td> : null}
                 </tr>

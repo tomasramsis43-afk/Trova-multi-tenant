@@ -1,5 +1,9 @@
 /** Error codes of the sales API, in the words the user reads. */
 export const SALES_ERRORS: Record<string, string> = {
+  ADVANCE_NOTHING_TO_TAX: 'لا يوجد مبلغ مقدم يحتاج فاتورة ضريبة.',
+  ADVANCE_TAX_SAUDI_ONLY: 'فاتورة الدفعة المقدمة للشركات السعودية فقط.',
+  ADVANCE_CHEQUE_PENDING: 'الشيك لم يُحصَّل بعد. أصدر فاتورة الدفعة المقدمة بعد تحصيله.',
+  ADVANCE_TAX_CODE_INVALID: 'اختر ضريبة مفعّلة ونسبتها أكبر من صفر.',
   INVOICE_FROM_CLAIM: 'الفاتورة من مستخلص أو إفراج محتجز. احذف المسودة وأنشئها من المشروع.',
   CREDIT_NOTE_RETENTION: 'فاتورة الإفراج عن المحتجز لا يصدر عليها إشعار دائن.',
   CLAIM_PARTIAL_CREDIT: 'فاتورة المستخلص ذات المحتجز تُلغى بإشعار دائن بكامل قيمتها فقط.',
@@ -10,6 +14,18 @@ export const SALES_ERRORS: Record<string, string> = {
   DEBIT_NOTE_DATE: 'تاريخ الإشعار المدين لا يسبق تاريخ الفاتورة.',
   DEBIT_NOTE_STOCK_ITEM: 'الإشعار المدين للرسوم والخدمات فقط، لا للأصناف المخزنية.',
   DEBIT_NOTE_ETA: 'الإشعار المدين غير مدعوم مع الفاتورة الإلكترونية المصرية بعد.',
+  CORRECT_DEBIT_NOTE: 'الإشعار المدين لا يُصحَّح من هنا. استخدم الإشعار الدائن.',
+  INVOICE_FROM_DOCUMENT:
+    'الفاتورة مرتبطة بمستند آخر (أمر بيع أو عقد أو حجز أو غيره). صحّحها من مصدرها أو بإشعار دائن.',
+  FX_CORRECT_UNSUPPORTED: 'تصحيح فاتورة بعملة أجنبية غير مدعوم بعد. استخدم الإشعار الدائن.',
+  INVOICE_ALREADY_CORRECTED: 'سبق تصحيح هذه الفاتورة.',
+  INVOICE_HAS_DEBIT_NOTES: 'على الفاتورة إشعار مدين. ألغه أولًا بإشعار دائن.',
+  INVOICE_HAS_CREDIT_NOTES: 'على الفاتورة إشعار دائن، فلا تُصحَّح من هنا.',
+  CORRECT_RECIPE_UNSUPPORTED: 'تحتوي الفاتورة على أصناف خُصمت مكوناتها من المخزون، فلا تُصحَّح من هنا.',
+  WITHHOLDING_CORRECT_UNSUPPORTED:
+    'حُصِّل جزء من الفاتورة مع خصم ضريبة من المنبع. اعكس سند القبض أولًا.',
+  CORRECTION_NEEDS_APPROVAL:
+    'الإشعار الدائن يحتاج موافقة حسب سياسة الشركة، فلا يتم التصحيح في خطوة واحدة. أنشئ الإشعار الدائن وأرسله للموافقة.',
   PRICE_LIST_NAME_TAKEN: 'اسم قائمة الأسعار مستخدم من قبل.',
   MONTH_NOT_ENDED: 'لم ينتهِ الشهر بعد.',
   COMMISSION_APPROVED: 'اعتُمدت عمولة هذا الشهر من قبل.',
@@ -90,4 +106,7 @@ export const SALES_ERRORS: Record<string, string> = {
   INVOICE_LINE_NOT_FOUND: 'سطر الفاتورة غير موجود.',
   RETURN_EXCEEDS_SOLD: 'كمية المرتجع أكبر من المتبقي من الكمية المباعة.',
   ZERO_VALUE_CREDIT_NOTE: 'قيمة الإشعار صفر.',
+  MIXED_NOTE_LINES: 'المستند إما إرجاع بضاعة أو تخفيض سعر، ولا يجمع بينهما.',
+  PRICE_NOTE_EXCEEDS_LINE: 'قيمة التخفيض أكبر من المتبقي من قيمة سطر الفاتورة.',
+  FX_PRICE_NOTE_UNSUPPORTED: 'تخفيض السعر دون إرجاع بضاعة غير متاح لفاتورة بعملة أجنبية.',
 };

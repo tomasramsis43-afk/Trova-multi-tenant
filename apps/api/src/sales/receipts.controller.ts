@@ -35,6 +35,7 @@ import {
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { advanceTaxCodes, advanceView } from './advances.js';
 import { receivingAccounts, ReceiptService } from './receipt.service.js';
 
 const money = z.string().regex(/^\d{1,14}(\.\d{1,6})?$/);
@@ -56,6 +57,7 @@ const ReceiptBody = z
       .optional(),
     fxAmount: money.optional(),
     reference: z.string().trim().min(1).max(100).optional(),
+    advanceTaxCodeId: z.string().uuid().optional(),
     memo: z.string().trim().max(500).optional(),
     allocations: z
       .array(
@@ -77,6 +79,7 @@ const AllocateBody = z.strictObject({
     .min(1)
     .max(200),
 });
+const AdvanceBody = z.strictObject({ taxCodeId: z.string().uuid() });
 const ReverseBody = z.strictObject({ date: DateOnly, reason: z.string().trim().min(1).max(500) });
 
 const ListQuery = z.strictObject({
@@ -173,6 +176,7 @@ export class ReceiptsController {
       }),
       accounts: await receivingAccounts(tx, scope),
       withholdingRates: await withholdingOptions(tx),
+      advanceTaxCodes: await advanceTaxCodes(tx, req.auth!.tenantId!),
     }));
   }
 
@@ -338,6 +342,7 @@ export class ReceiptsController {
       amount: d.amount.toFixed(),
       withheld: d.withheld.toFixed(),
       cheque: await this.inTenant(req, (tx) => chequeOf(tx, { receiptId: id })),
+      ...(await this.inTenant(req, (tx) => advanceView(tx, req.auth!.tenantId!, scope, id))),
       fxAmount: d.fxAmount?.toFixed() ?? null,
       reversal: d.reversal ? { ...d.reversal, date: fmt(d.reversal.date) } : null,
       allocations: d.allocations.map((a) => ({
@@ -378,6 +383,20 @@ export class ReceiptsController {
       this.receipts.allocate(tx, this.ctx(req), branchScope(req), id, body.allocations),
     );
     return { id };
+  }
+
+  @Post(':id/advance-invoices')
+  @HttpCode(201)
+  @RequirePermission('sales.receipts.create')
+  @BranchScoped()
+  async advance(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(AdvanceBody)) body: z.infer<typeof AdvanceBody>,
+  ) {
+    return this.inTenant(req, (tx) =>
+      this.receipts.advanceInvoice(tx, this.ctx(req), branchScope(req), id, body.taxCodeId),
+    );
   }
 
   @Post(':id/reverse')

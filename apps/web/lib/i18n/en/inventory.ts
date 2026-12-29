@@ -11,8 +11,16 @@ export const inventory: Dictionary = {
   'رُحّل في': 'Posted on',
   'قيد اليومية': 'Journal entry',
   'ترحيل التسوية': 'Post adjustment',
-  'ستتحرك الأرصدة ويُكتب قيد محاسبي. لا يمكن التراجع بعد الترحيل.':
-    'Balances will move and a journal entry is written. This cannot be undone after posting.',
+  'عكس التسوية': 'Reverse adjustment',
+  'عكس تسوية': 'Adjustment reversal',
+  معكوسة: 'Reversed',
+  'عُكست بتاريخ {date}': 'Reversed on {date}',
+  'عُكست التسوية: أُعيدت الأرصدة وسُجّل قيد عكسي.':
+    'The adjustment was reversed: balances were restored and a reversing entry was recorded.',
+  'تُعكس حركات المخزون وقيد اليومية بحركات وقيد جديدين، وتبقى التسوية كما هي في السجل.':
+    'New stock moves and a new journal entry undo this one; the adjustment itself stays on record.',
+  'ستتحرك الأرصدة ويُكتب قيد محاسبي. لا تُعدَّل التسوية بعد ترحيلها، ويُصحَّح الخطأ بعكسها.':
+    'Balances will move and a journal entry will be written. A posted adjustment is not edited; reverse it to correct a mistake.',
   'ستُحذف مسودة التسوية نهائيًا.': 'The adjustment draft will be deleted permanently.',
   'اختر الصنف': 'Choose the item',
   'أدخل كمية غير صفرية': 'Enter a non-zero quantity',

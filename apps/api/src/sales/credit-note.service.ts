@@ -26,6 +26,13 @@ import { isOn } from '../integrations/switch.js';
 import { StockService, type StockCtx } from '../inventory/stock.service.js';
 import { tagProject } from '../projects/project-link.js';
 import { controlAccount, costAdjustmentLines, nextSalesNumber } from './posting.js';
+import {
+  isPriceOnly,
+  NOTHING_NOTED,
+  notedByLine,
+  priceShare,
+  type NoteLineInput,
+} from './price-note.js';
 import type { InvoicePostResult } from './sales-invoice.service.js';
 
 export const CREDIT_NOTE_DOC = 'sales.credit_note';
@@ -35,12 +42,14 @@ export interface CreditNoteInput {
   date: Date;
   /** Printed on the note; tax rules require one. */
   reason: string;
-  lines: { invoiceLineNo: number; qty: string }[];
+  /** All quantities (goods back) or all amounts (a lower price, the goods stay). */
+  lines: NoteLineInput[];
 }
 
 /**
  * Sales returns. A credit note takes back part of a posted invoice at the invoice's own prices
- * and tax, and puts the goods back at the cost they left with.
+ * and tax, and puts the goods back at the cost they left with. A note of amounts only lowers the
+ * price: nothing moves in stock.
  *
  * A note on a foreign invoice is at the invoice's rate. Line rounding and the rounding of earlier
  * settlements can differ by a halala, so the note that uses up the foreign amount takes all the
@@ -193,7 +202,7 @@ export class CreditNoteService implements OnModuleInit {
       invoiceId: doc.invoiceId,
       date: doc.date,
       reason: doc.reason,
-      lines: doc.lines.map((l) => ({ invoiceLineNo: l.invoiceLineNo, qty: l.qty.toFixed() })),
+      lines: await this.asInput(tx, doc.invoiceId, doc.lines),
     });
     // Another note posted since this one was saved can move a rounding cent: save it again.
     if (
@@ -222,6 +231,7 @@ export class CreditNoteService implements OnModuleInit {
     let cost = '0';
     let adjustment = '0';
     for (const l of fresh) {
+      if (isZero(l.qty)) continue;
       const sold = await tx.stockMove.findFirst({
         where: { idempotencyKey: `inv:${doc.invoiceId}:${l.invoiceLineNo}` },
         select: { itemId: true, totalCost: true, lotCode: true },
@@ -271,13 +281,16 @@ export class CreditNoteService implements OnModuleInit {
     if (!isZero(tax)) {
       lines.push({ accountId: await controlAccount(tx, 'vat_output'), debit: tax });
     }
-    lines.push({
-      accountId: await controlAccount(tx, 'ar'),
-      ...owed,
-      partyType: 'customer',
-      partyId: header.customerId,
-      description: 'Credit note',
-    });
+    // Goods returned after their whole price was taken off are worth nothing.
+    if (!isZero(total)) {
+      lines.push({
+        accountId: await controlAccount(tx, 'ar'),
+        ...owed,
+        partyType: 'customer',
+        partyId: header.customerId,
+        description: 'Credit note',
+      });
+    }
     if (!isZero(costAmount)) {
       lines.push({ accountId: await controlAccount(tx, 'inventory'), debit: costAmount });
       lines.push({ accountId: settings.cogsAccountId, credit: costAmount });
@@ -294,6 +307,8 @@ export class CreditNoteService implements OnModuleInit {
       const account = await realizedAccount(tx, ctx.tenantId);
       lines.push(realizedFxLine(account, 'receivable', total, settled)!);
     }
+    // Worth nothing and moving no cost: there is nothing to record.
+    if (!lines.length) throw new BadRequestException({ code: 'ZERO_VALUE_CREDIT_NOTE' });
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: doc.date,
       branchId: header.branchId,
@@ -344,6 +359,32 @@ export class CreditNoteService implements OnModuleInit {
   }
 
   // ---------- internals ----------
+
+  /** The stored lines as they were asked for, to work them out again. */
+  private async asInput(
+    tx: TenantTx,
+    invoiceId: string,
+    lines: {
+      invoiceLineNo: number;
+      qty: { toFixed(): string };
+      net: { toFixed(): string };
+      tax: { toFixed(): string };
+    }[],
+  ): Promise<NoteLineInput[]> {
+    const inside = new Set(
+      (
+        await tx.salesInvoiceLine.findMany({
+          where: { invoiceId, grossUnitPrice: { not: null } },
+          select: { lineNo: true },
+        })
+      ).map((l) => l.lineNo),
+    );
+    return lines.map(({ invoiceLineNo, qty, net, tax }) => {
+      if (!isZero(qty.toFixed())) return { invoiceLineNo, qty: qty.toFixed() };
+      const amount = inside.has(invoiceLineNo) ? add(net.toFixed(), tax.toFixed()) : net.toFixed();
+      return { invoiceLineNo, amount };
+    });
+  }
 
   private async refuseEInvoicing(tx: TenantTx, tenantId: string): Promise<void> {
     if ((await isOn(tx, tenantId, 'zatca')) || (await isOn(tx, tenantId, 'eta'))) {
@@ -472,21 +513,44 @@ export class CreditNoteService implements OnModuleInit {
     if (new Set(input.lines.map((l) => l.invoiceLineNo)).size !== input.lines.length) {
       throw new BadRequestException({ code: 'DUPLICATE_LINE' });
     }
-    const returned = await tx.salesCreditNoteLine.groupBy({
-      by: ['invoiceLineNo'],
-      where: { creditNote: { invoiceId: input.invoiceId, status: 'posted' } },
-      _sum: { qty: true },
-    });
-    const before = new Map(returned.map((r) => [r.invoiceLineNo, r._sum.qty?.toFixed() ?? '0']));
+    const priceOnly = isPriceOnly(input.lines);
+    // The difference in the rate would be neither a return nor a realised gain.
+    if (priceOnly && invoice.currency) {
+      throw new ConflictException({ code: 'FX_PRICE_NOTE_UNSUPPORTED' });
+    }
+    const noted = notedByLine(
+      await tx.salesCreditNoteLine.findMany({
+        where: { creditNote: { invoiceId: input.invoiceId, status: 'posted' } },
+        select: { invoiceLineNo: true, qty: true, net: true, tax: true },
+      }),
+    );
     const sold = new Map(invoice.lines.map((l) => [l.lineNo, l]));
 
     const lines = input.lines.map((l, i) => {
       const line = sold.get(l.invoiceLineNo);
       if (!line) throw new BadRequestException({ code: 'INVOICE_LINE_NOT_FOUND' });
-      if (compare(l.qty, '0') <= 0) throw new BadRequestException({ code: 'QTY_INVALID' });
       const soldQty = line.qty.toFixed();
-      const returnedBefore = before.get(l.invoiceLineNo) ?? '0';
-      if (compare(add(returnedBefore, l.qty), soldQty) > 0) {
+      const before = noted.get(l.invoiceLineNo) ?? NOTHING_NOTED;
+      const returnedBefore = before.qty;
+      const sale = { net: line.net.toFixed(), tax: line.tax.toFixed() };
+      const left = { net: sub(sale.net, before.net), tax: sub(sale.tax, before.tax) };
+      const inclusive = line.grossUnitPrice !== null;
+      const at = { lineNo: i + 1, invoiceLineNo: l.invoiceLineNo, soldQty, returnedBefore };
+      if (priceOnly) {
+        const amount = l.amount!;
+        const share = priceShare({
+          invoiceLineNo: l.invoiceLineNo,
+          amount,
+          inclusive,
+          line: sale,
+          left,
+          scale,
+        });
+        return { ...at, qty: '0', ...share, fxNet: null, fxTax: null, priced: false };
+      }
+      const qty = l.qty!;
+      if (compare(qty, '0') <= 0) throw new BadRequestException({ code: 'QTY_INVALID' });
+      if (compare(add(returnedBefore, qty), soldQty) > 0) {
         throw new ConflictException({
           code: 'RETURN_EXCEEDS_SOLD',
           invoiceLineNo: l.invoiceLineNo,
@@ -495,26 +559,26 @@ export class CreditNoteService implements OnModuleInit {
       }
       const { currency } = invoice;
       const fxShare = (amount: string) =>
-        shareOf(amount, soldQty, returnedBefore, l.qty, currencyDecimals(currency!));
-      const sale = { net: line.net.toFixed(), tax: line.tax.toFixed() };
+        shareOf(amount, soldQty, returnedBefore, qty, currencyDecimals(currency!));
+      // After a price reduction, what is left of the line is what its remaining units are worth.
+      const [whole, done, value] = before.priced
+        ? [sub(soldQty, returnedBefore), '0', left]
+        : [soldQty, returnedBefore, sale];
       // Priced with the tax inside: what was paid is split first, so no extra cent goes back.
-      const { net, tax } =
-        line.grossUnitPrice !== null
-          ? shareOfGross(sale, soldQty, returnedBefore, l.qty, scale)
-          : {
-              net: shareOf(sale.net, soldQty, returnedBefore, l.qty, scale),
-              tax: shareOf(sale.tax, soldQty, returnedBefore, l.qty, scale),
-            };
+      const { net, tax } = inclusive
+        ? shareOfGross(value, whole, done, qty, scale)
+        : {
+            net: shareOf(value.net, whole, done, qty, scale),
+            tax: shareOf(value.tax, whole, done, qty, scale),
+          };
       return {
-        lineNo: i + 1,
-        invoiceLineNo: l.invoiceLineNo,
-        qty: l.qty,
+        ...at,
+        qty,
         net,
         tax,
         fxNet: currency ? fxShare(line.fxNet!.toFixed()) : null,
         fxTax: currency ? fxShare(line.fxTax!.toFixed()) : null,
-        soldQty,
-        returnedBefore,
+        priced: before.priced,
       };
     });
     const netTotal = add('0', ...lines.map((l) => l.net));
@@ -524,7 +588,7 @@ export class CreditNoteService implements OnModuleInit {
     const fxNetTotal = currency ? add('0', ...lines.map((l) => l.fxNet!)) : null;
     const fxTaxTotal = currency ? add('0', ...lines.map((l) => l.fxTax!)) : null;
     const fxTotal = currency ? add(fxNetTotal!, fxTaxTotal!) : null;
-    if (isZero(total) || (fxTotal && isZero(fxTotal))) {
+    if ((isZero(total) && !lines.some((l) => l.priced)) || (fxTotal && isZero(fxTotal))) {
       throw new BadRequestException({ code: 'ZERO_VALUE_CREDIT_NOTE' });
     }
     return {

@@ -47,6 +47,8 @@ const DOCUMENT_SELECT = {
   id: true,
   invoiceId: true,
   creditNoteId: true,
+  advanceId: true,
+  advanceReleaseId: true,
   status: true,
   simplified: true,
   unitId: true,
@@ -56,8 +58,18 @@ const DOCUMENT_SELECT = {
 } as const;
 
 const json = (problems: Problem[]) => problems as unknown as Prisma.InputJsonValue;
-const sourceOf = (d: { invoiceId: string | null; creditNoteId: string | null }): Source =>
-  d.invoiceId ? { invoiceId: d.invoiceId } : { creditNoteId: d.creditNoteId! };
+interface Sources {
+  invoiceId: string | null;
+  creditNoteId: string | null;
+  advanceId: string | null;
+  advanceReleaseId: string | null;
+}
+const sourceOf = (d: Sources): Source => {
+  if (d.invoiceId) return { invoiceId: d.invoiceId };
+  if (d.creditNoteId) return { creditNoteId: d.creditNoteId };
+  if (d.advanceId) return { advanceId: d.advanceId };
+  return { advanceReleaseId: d.advanceReleaseId! };
+};
 
 /**
  * Issues e-invoices for posted sales documents (docs/COMPLIANCE.md). Each document goes
@@ -268,16 +280,20 @@ export class EInvoicingService implements OnModuleInit {
   }
 
   private async numberOf(tx: TenantTx, source: Source): Promise<string> {
-    const row =
-      'invoiceId' in source
-        ? await tx.salesInvoice.findUnique({
-            where: { id: source.invoiceId },
-            select: { number: true },
-          })
-        : await tx.salesCreditNote.findUnique({
-            where: { id: source.creditNoteId },
-            select: { number: true },
-          });
+    const select = { number: true } as const;
+    let row;
+    if ('invoiceId' in source) {
+      row = await tx.salesInvoice.findUnique({ where: { id: source.invoiceId }, select });
+    } else if ('creditNoteId' in source) {
+      row = await tx.salesCreditNote.findUnique({ where: { id: source.creditNoteId }, select });
+    } else if ('advanceId' in source) {
+      row = await tx.salesAdvanceInvoice.findUnique({ where: { id: source.advanceId }, select });
+    } else {
+      row = await tx.salesAdvanceRelease.findUnique({
+        where: { id: source.advanceReleaseId },
+        select,
+      });
+    }
     return row?.number ?? '';
   }
 
@@ -317,7 +333,8 @@ export class EInvoicingService implements OnModuleInit {
       SELECT d.status, count(*)::int AS n FROM einvoice_documents d
        WHERE d.status <> 'rejected' OR NOT EXISTS (
          SELECT 1 FROM einvoice_documents o
-          WHERE (o.invoice_id = d.invoice_id OR o.credit_note_id = d.credit_note_id)
+          WHERE (o.invoice_id = d.invoice_id OR o.credit_note_id = d.credit_note_id
+                 OR o.advance_id = d.advance_id OR o.advance_release_id = d.advance_release_id)
             AND o.id <> d.id AND o.created_at > d.created_at)
        GROUP BY d.status`;
     return {
@@ -378,7 +395,14 @@ export class EInvoicingService implements OnModuleInit {
     await tx.$executeRaw`SELECT 1 FROM einvoice_documents WHERE id = ${id}::uuid FOR UPDATE`;
     const doc = await tx.einvoiceDocument.findUnique({
       where: { id },
-      select: { invoiceId: true, creditNoteId: true, status: true, createdAt: true },
+      select: {
+        invoiceId: true,
+        creditNoteId: true,
+        advanceId: true,
+        advanceReleaseId: true,
+        status: true,
+        createdAt: true,
+      },
     });
     if (!doc) throw new NotFoundException({ code: 'E_INVOICE_NOT_FOUND' });
     let next = id;
@@ -433,6 +457,8 @@ export class EInvoicingService implements OnModuleInit {
         id: true,
         invoiceId: true,
         creditNoteId: true,
+        advanceId: true,
+        advanceReleaseId: true,
         status: true,
         simplified: true,
         counter: true,
@@ -442,25 +468,52 @@ export class EInvoicingService implements OnModuleInit {
         answeredAt: true,
       },
     });
-    const ids = (key: 'invoiceId' | 'creditNoteId') => rows.flatMap((r) => r[key] ?? []);
+    type Key = keyof Sources;
+    const ids = (key: Key) => rows.flatMap((r) => r[key] ?? []);
     const select = { id: true, number: true } as const;
+    const where = (key: Key) => ({ where: { id: { in: ids(key) } }, select });
     const numbers = new Map(
       [
-        ...(await tx.salesInvoice.findMany({ where: { id: { in: ids('invoiceId') } }, select })),
-        ...(await tx.salesCreditNote.findMany({
-          where: { id: { in: ids('creditNoteId') } },
-          select,
-        })),
+        ...(await tx.salesInvoice.findMany(where('invoiceId'))),
+        ...(await tx.salesCreditNote.findMany(where('creditNoteId'))),
+        ...(await tx.salesAdvanceInvoice.findMany(where('advanceId'))),
+        ...(await tx.salesAdvanceRelease.findMany(where('advanceReleaseId'))),
       ].map((d) => [d.id, d.number]),
     );
-    return rows.map((r) => ({ ...r, number: numbers.get(r.invoiceId ?? r.creditNoteId!) ?? null }));
+    // An advance, or a release of one, is shown on its receipt's page.
+    const released = await tx.salesAdvanceRelease.findMany({
+      where: { id: { in: ids('advanceReleaseId') } },
+      select: { id: true, advanceId: true },
+    });
+    const advances = new Map(
+      (
+        await tx.salesAdvanceInvoice.findMany({
+          where: { id: { in: [...ids('advanceId'), ...released.map((r) => r.advanceId)] } },
+          select: { id: true, receiptId: true },
+        })
+      ).map((a) => [a.id, a.receiptId]),
+    );
+    const advanceOf = new Map(released.map((r) => [r.id, r.advanceId]));
+    return rows.map((r) => ({
+      ...r,
+      receiptId: advances.get(r.advanceId ?? advanceOf.get(r.advanceReleaseId ?? '') ?? '') ?? null,
+      number:
+        numbers.get(r.invoiceId ?? r.creditNoteId ?? r.advanceId ?? r.advanceReleaseId!) ?? null,
+    }));
   }
 
   /** The stored file: ZATCA's copy when it gave one back, ours otherwise. */
   async file(tx: TenantTx, id: string): Promise<{ name: string; xml: string }> {
     const doc = await tx.einvoiceDocument.findUnique({
       where: { id },
-      select: { invoiceId: true, creditNoteId: true, xml: true, clearedXml: true },
+      select: {
+        invoiceId: true,
+        creditNoteId: true,
+        advanceId: true,
+        advanceReleaseId: true,
+        xml: true,
+        clearedXml: true,
+      },
     });
     const xml = doc?.clearedXml ?? doc?.xml;
     if (!doc || !xml) throw new NotFoundException({ code: 'E_INVOICE_NOT_FOUND' });

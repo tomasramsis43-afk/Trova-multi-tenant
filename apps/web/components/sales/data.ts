@@ -154,6 +154,11 @@ export interface Invoice {
   correctsNumber?: string | null;
   correctionReason?: string | null;
   debitNotes?: { id: string; number: string | null; status: string; total: string }[];
+  /** Whether «تصحيح الفاتورة» may be offered. All three are missing on an older server. */
+  correctable?: boolean;
+  /** The invoice made in this one's place, and the one this was made in place of. */
+  replacedBy?: { id: string; number: string | null } | null;
+  replaces?: { id: string; number: string | null } | null;
 }
 
 export interface Order extends Omit<Invoice, 'status' | 'dueDate'> {
@@ -172,6 +177,8 @@ export interface Order extends Omit<Invoice, 'status' | 'dueDate'> {
 
 export interface ListRow {
   id: string;
+  /** Credit notes that lower a price without taking goods back. */
+  priceOnly?: boolean;
   number: string | null;
   status: string;
   date: string;
@@ -186,6 +193,8 @@ export interface ListRow {
 
 export interface CreditNote {
   id: string;
+  /** The note lowers the price and takes no goods back. */
+  priceOnly?: boolean;
   number: string | null;
   status: 'draft' | 'pending_approval' | 'posted' | 'rejected';
   date: string;
@@ -236,6 +245,37 @@ export interface Receipt extends ReceiptRow {
   /** No invoice id: it is in a branch the reader has no access to. */
   allocations: { invoiceId: string | null; amount: string; fxAmount?: string | null }[];
   reversal: { date: string; reason: string } | null;
+  /** Saudi VAT on advances. Missing on a server that has not been redeployed yet. */
+  untaxedAdvance?: string;
+  advances?: AdvanceInvoice[];
+}
+
+export interface AdvanceInvoice {
+  id: string;
+  number: string;
+  date: string;
+  rate: string;
+  gross: string;
+  net: string;
+  tax: string;
+  releasedGross: string;
+  releasedTax: string;
+  releases: {
+    id: string;
+    number: string;
+    date: string;
+    reason: 'allocation' | 'refund' | 'reversal';
+    invoiceId: string | null;
+    gross: string;
+    tax: string;
+  }[];
+  eInvoice: EInvoice | null;
+}
+
+export interface AdvanceTaxCode {
+  id: string;
+  nameAr: string;
+  rate: string;
 }
 
 export interface OpenInvoice {
@@ -256,12 +296,14 @@ export async function receiptOptions(): Promise<{
   branches: BranchView[];
   accounts: Account[];
   withholdingRates?: { id: string; name: string; rate: string }[];
+  advanceTaxCodes?: AdvanceTaxCode[];
 }> {
   try {
     const found = await api<{
       branches: BranchView[];
       accounts: Account[];
       withholdingRates?: { id: string; name: string; rate: string }[];
+      advanceTaxCodes?: AdvanceTaxCode[];
     }>('/v1/sales/receipts/options');
     if (Array.isArray(found.accounts) && Array.isArray(found.branches)) return found;
   } catch {

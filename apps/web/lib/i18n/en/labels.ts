@@ -24,6 +24,7 @@ export const labels: Dictionary = {
   'عكس إعادة تقييم العملات': 'Currency revaluation reversal',
   'تصفية فرق عملة': 'Exchange difference settlement',
   'تسوية مخزون': 'Stock adjustment',
+  'عكس تسوية مخزون': 'Stock adjustment reversal',
   'شراء أصل': 'Asset purchase',
   'عكس إهلاك': 'Depreciation reversal',
   'عكس استبعاد أصل': 'Asset disposal reversal',

@@ -6,7 +6,9 @@ export const E_INVOICE_QUEUE = 'e_invoicing.send';
 /** With the worker's growing pauses the last try comes about a day after the first. */
 const ATTEMPTS = 20;
 
-export type Source = { invoiceId: string } | { creditNoteId: string };
+/** What Egypt's system takes: advance invoices are a Saudi rule. */
+export type EtaSource = { invoiceId: string } | { creditNoteId: string };
+export type Source = EtaSource | { advanceId: string } | { advanceReleaseId: string };
 
 export async function enqueueDocument(tx: TenantTx, documentId: string): Promise<void> {
   await enqueue(tx, E_INVOICE_QUEUE, { documentId }, { maxAttempts: ATTEMPTS });
@@ -28,7 +30,9 @@ export async function queueEInvoice(
   source: Source,
   till = false,
 ): Promise<void> {
-  if (await isOn(tx, tenantId, 'eta')) await queueEta(tx, tenantId, source, till);
+  if (('invoiceId' in source || 'creditNoteId' in source) && (await isOn(tx, tenantId, 'eta'))) {
+    await queueEta(tx, tenantId, source, till);
+  }
   if (!(await isOn(tx, tenantId, 'zatca'))) return;
   const doc = await tx.einvoiceDocument.create({
     data: { tenantId, ...source },
@@ -40,7 +44,7 @@ export async function queueEInvoice(
 async function queueEta(
   tx: TenantTx,
   tenantId: string,
-  source: Source,
+  source: EtaSource,
   till: boolean,
 ): Promise<void> {
   // In Egypt a till sale is an e-receipt, a different system that is not built yet.
@@ -96,7 +100,9 @@ export async function eInvoiceOf(tx: TenantTx, source: Source) {
       answeredAt: true,
     },
   });
-  if (!doc) return etaInvoiceOf(tx, source);
+  if (!doc) {
+    return 'invoiceId' in source || 'creditNoteId' in source ? etaInvoiceOf(tx, source) : null;
+  }
   const { unitId, ...rest } = doc;
   const unit = unitId
     ? await tx.zatcaUnit.findUnique({ where: { id: unitId }, select: { environment: true } })
@@ -105,7 +111,7 @@ export async function eInvoiceOf(tx: TenantTx, source: Source) {
 }
 
 /** Told apart from a ZATCA document by `authority`. */
-async function etaInvoiceOf(tx: TenantTx, source: Source) {
+async function etaInvoiceOf(tx: TenantTx, source: EtaSource) {
   const doc = await tx.etaDocument.findFirst({
     where: source,
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],

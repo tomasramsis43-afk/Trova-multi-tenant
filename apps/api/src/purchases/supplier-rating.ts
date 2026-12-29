@@ -101,7 +101,12 @@ async function returns(tx: TenantTx, supplierId: string, since: Date) {
   });
   // The returns of these invoices only, so the share cannot pass the whole.
   const back = await tx.purchaseReturn.aggregate({
-    where: { invoiceId: { in: invoices.map((i) => i.id) }, status: 'posted' },
+    where: {
+      invoiceId: { in: invoices.map((i) => i.id) },
+      status: 'posted',
+      // A price reduction sends nothing back.
+      lines: { some: { qty: { gt: 0 } } },
+    },
     _sum: { netTotal: true },
   });
   const total = invoices.reduce((sum, i) => add(sum, i.netTotal.toFixed()), '0');

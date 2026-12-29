@@ -14,6 +14,9 @@ export interface Adjustment {
   journalEntryId: string | null;
   postedAt: string | null;
   projectId?: string | null;
+  /** Both left out by an older server. */
+  reversal?: { date: string; reason: string } | null;
+  reversible?: boolean;
   project?: ProjectRef | null;
   lines: {
     lineNo: number;
