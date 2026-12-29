@@ -304,6 +304,16 @@ export class ContractService {
       ...bill,
       changed,
       uncoveredKeys: new Set(priced.filter((l) => !l.covered).map((l) => l.key)),
+      // Who pays what of each line, for the invoices' split.
+      parts: priced.map((l, i) => {
+        const rest = l.covered ? sub(l.price, shares[i]!) : '0';
+        return {
+          key: l.key,
+          kind: l.kind,
+          patient: l.covered ? shares[i]! : l.list,
+          insurer: compare(rest, '0') > 0 ? rest : '0',
+        };
+      }),
       approvalNo: approvals.find((a) => carried.has(a.id) && a.approvalNo)?.approvalNo ?? null,
       uses: [...carried].map(([approvalId, amount]) => ({ approvalId, amount })),
       missing,

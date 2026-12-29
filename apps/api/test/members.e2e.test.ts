@@ -564,6 +564,7 @@ describe('ready roles', () => {
       '20270211000000_reports_permissions',
       '20270211010000_clinic_prescriptions_role',
       '20270212000000_reports_permissions_2',
+      '20270215010000_clinic_payouts_role',
     ]
       .map((m) =>
         readFileSync(

@@ -803,6 +803,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Correct a discharged stay total',
   },
   {
+    key: 'clinic.payouts.manage',
+    module: 'clinic',
+    nameAr: 'تسوية مستحقات الأطباء وصرفها',
+    nameEn: "Settle and pay doctors' shares",
+  },
+  {
     key: 'clinic.reports.view',
     module: 'clinic',
     nameAr: 'عرض تقارير العيادة وإيراداتها',
