@@ -134,6 +134,7 @@ export class ChangeOrdersService {
     const project = await lockProject(tx, projectId, 'update');
     const order = await this.draft(tx, projectId, id);
     // Priced again: the contract or its claims may have moved since the draft was saved.
+    const stored = order.lines;
     const { lines, value } = await this.price(tx, ctx.tenantId, projectId, {
       date: day(order.date)!,
       title: order.title,
@@ -143,6 +144,26 @@ export class ChangeOrdersService {
           : { description: l.description, qty: l.qty.toFixed(), unitPrice: l.unitPrice.toFixed() },
       ),
     });
+    // What the client agreed to is what was saved: a contract that moved since needs a new look.
+    const moved = stored.some((l, i) => {
+      if (!l.contractLineId) return false;
+      const now = lines[i]!;
+      return (
+        compare(l.oldQty!.toFixed(), now.oldQty!) !== 0 ||
+        compare(l.unitPrice.toFixed(), now.unitPrice) !== 0
+      );
+    });
+    if (moved) throw new ConflictException({ code: 'CHANGE_ORDER_STALE' });
+    const left =
+      (await tx.projectContractLine.count({ where: { projectId } })) -
+      lines.filter((l) => l.contractLineId && isZero(l.qty)).length +
+      lines.filter((l) => !l.contractLineId).length;
+    if (left < 1) throw new ConflictException({ code: 'CHANGE_EMPTIES_CONTRACT' });
+    const contractValue = project.contractValue && add(project.contractValue.toFixed(), value);
+    // The value typed on the project can be less than what the order takes out.
+    if (contractValue && compare(contractValue, '0') < 0) {
+      throw new ConflictException({ code: 'CHANGE_BELOW_ZERO' });
+    }
     const last = await tx.projectContractLine.aggregate({
       where: { projectId },
       _max: { lineNo: true },
@@ -180,10 +201,10 @@ export class ChangeOrdersService {
       data: { status: 'approved', value, approvedAt: new Date(), approvedBy: ctx.userId },
       select: { id: true },
     });
-    if (project.contractValue) {
+    if (contractValue) {
       await tx.project.update({
         where: { id: projectId },
-        data: { contractValue: add(project.contractValue.toFixed(), value) },
+        data: { contractValue },
         select: { id: true },
       });
     }
@@ -235,7 +256,7 @@ export class ChangeOrdersService {
         isZero(l.qty) &&
         (await tx.projectClaimLine.count({ where: { contractLineId: line.id } }))
       ) {
-        throw new ConflictException({ code: 'CONTRACT_LINE_CLAIMED' });
+        throw new ConflictException({ code: 'CONTRACT_LINE_IN_HISTORY' });
       }
       lines.push({
         contractLineId: line.id as string | null,

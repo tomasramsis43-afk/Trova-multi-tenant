@@ -31,7 +31,8 @@ const valid = (r: Row) =>
   QTY.test(r.qty) &&
   compare(r.qty, '0') > 0 &&
   PRICE.test(r.unitCost) &&
-  PRICE.test(r.unitPrice);
+  PRICE.test(r.unitPrice) &&
+  compare(r.unitPrice, '0') > 0;
 
 const touched = (r: Row) => Boolean(r.description || r.qty || r.unitCost || r.unitPrice || r.unit);
 
@@ -165,7 +166,7 @@ export function EstimateDialog({
                 <input
                   id={`est-${i}`}
                   className="t-input"
-                  maxLength={500}
+                  maxLength={460}
                   value={r.description}
                   onChange={(e) => set(i, { description: e.target.value })}
                 />

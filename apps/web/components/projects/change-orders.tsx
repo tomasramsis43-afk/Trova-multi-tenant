@@ -63,7 +63,11 @@ export function ChangeOrders({
   onChanged: () => void;
 }) {
   const { money } = useMoney();
-  const data = useLoad(() => api<Changes>(`${base}/changes`), `${base}|${contract.length}`);
+  const data = useLoad(
+    () => api<Changes>(`${base}/changes`),
+    // Any change to the contract's figures shows in the totals.
+    `${base}|${contract.map((l) => `${l.qty}x${l.unitPrice}`).join()}`,
+  );
   const { busy, error, run } = useAction();
   const [editing, setEditing] = useState<Order | 'new' | null>(null);
   const [asking, setAsking] = useState<{ order: Order; action: 'approve' | 'delete' } | null>(null);
@@ -257,9 +261,10 @@ function ChangeDialog({
   );
   const { busy, error, run } = useAction();
 
-  const changedLines = contract.filter(
-    (l) => moved[l.id] !== undefined && moved[l.id] !== '' && moved[l.id] !== trim(l.qty),
-  );
+  const changedLines = contract.filter((l) => {
+    const v = moved[l.id];
+    return v !== undefined && v !== '' && !(QTY.test(v) && compare(v, l.qty) === 0);
+  });
   const badQty = changedLines.filter(
     (l) => !QTY.test(moved[l.id]!) || compare(moved[l.id]!, l.claimedQty) < 0,
   );
@@ -347,33 +352,26 @@ function ChangeDialog({
         onChange={(e) => setReference(e.target.value)}
       />
       <h3>{tr('تعديل بنود العقد')}</h3>
-      {contract.map((l) =>
-        isValueLine(l.qty) ? (
-          <label className="t-check-row" key={l.id}>
-            <input
-              type="checkbox"
-              checked={moved[l.id] === '0'}
-              disabled={compare(l.claimedQty, '0') > 0}
-              onChange={(e) => setMoved((m) => ({ ...m, [l.id]: e.target.checked ? '0' : '' }))}
-            />
-            {tr('إلغاء البند: {name}', { name: l.description })}
-          </label>
-        ) : (
-          <Field
-            key={l.id}
-            label={tr('الكمية الجديدة: {name}', { name: l.description })}
-            hint={tr('الحالية {now}، المستخلص {claimed}', {
-              now: qtyText(l.qty),
-              claimed: qtyText(l.claimedQty),
-            })}
-            inputMode="decimal"
-            dir="ltr"
-            value={moved[l.id] ?? ''}
-            error={badQty.includes(l) ? tr('أقل من المستخلص أو غير صحيحة') : null}
-            onChange={(e) => setMoved((m) => ({ ...m, [l.id]: latin(e.target.value) }))}
-          />
-        ),
-      )}
+      <p className="t-muted">
+        {tr(
+          'اترك الخانة فارغة لبند لا يتغير، واكتب 0 لإلغائه. البند المقطوع كميته 100 تعني كامله.',
+        )}
+      </p>
+      {contract.map((l) => (
+        <Field
+          key={l.id}
+          label={tr('الكمية الجديدة: {name}', { name: l.description })}
+          hint={tr('الحالية {now}، المستخلص {claimed}', {
+            now: qtyText(l.qty),
+            claimed: qtyText(l.claimedQty),
+          })}
+          inputMode="decimal"
+          dir="ltr"
+          value={moved[l.id] ?? ''}
+          error={badQty.includes(l) ? tr('أقل من المستخلص أو غير صحيحة') : null}
+          onChange={(e) => setMoved((m) => ({ ...m, [l.id]: latin(e.target.value) }))}
+        />
+      ))}
       <h3>{tr('بنود جديدة')}</h3>
       {added.map((r, i) => (
         <div className="t-line" key={i}>

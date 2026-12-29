@@ -201,7 +201,6 @@ export const projects: Dictionary = {
   'موضوع التغيير': 'Subject of the change',
   'مرجع العميل (اختياري)': 'Client reference (optional)',
   'تعديل بنود العقد': 'Change contract items',
-  'إلغاء البند: {name}': 'Omit item: {name}',
   'الكمية الجديدة: {name}': 'New quantity: {name}',
   'الحالية {now}، المستخلص {claimed}': 'Now {now}, claimed {claimed}',
   'أقل من المستخلص أو غير صحيحة': 'Below what was claimed, or invalid',
@@ -226,4 +225,13 @@ export const projects: Dictionary = {
   'إنشاء المشروع': 'Create project',
   'يصبح المشروع للعميل نفسه، وعقده بنود المقايسة بأسعار البيع، وموازنته التكلفة التقديرية.':
     'The project is for the same client, its contract is the estimate items at selling prices, and its budget is the estimated cost.',
+  'تغيّر العقد بعد حفظ المسودة. افتحها للتعديل وراجع أثرها ثم احفظها واعتمدها.':
+    'The contract changed after the draft was saved. Open it, check its effect, save and approve it.',
+  'لا يُلغي أمر التغيير كل بنود العقد.': 'A change order cannot remove every contract item.',
+  'قيمة العقد المسجلة في المشروع أقل من قيمة التخفيض. صحّحها أولًا من تعديل المشروع.':
+    "The project's recorded contract value is less than the reduction. Correct it first in the project details.",
+  'البند ذُكر في مستخلص من قبل، فلا يُلغى من العقد. يمكن تخفيض كميته.':
+    'The item was named in a claim before, so it cannot be removed. Its quantity can be reduced.',
+  'اترك الخانة فارغة لبند لا يتغير، واكتب 0 لإلغائه. البند المقطوع كميته 100 تعني كامله.':
+    'Leave a field empty for an unchanged item, and type 0 to remove it. For a lump-sum item, 100 means all of it.',
 };

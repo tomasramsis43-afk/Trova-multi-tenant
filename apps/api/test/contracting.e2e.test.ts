@@ -145,4 +145,36 @@ describe('change orders', () => {
       })),
     }).expect(200);
   });
+
+  it('refuses an approval the contract has moved under, or one that empties it', async () => {
+    const c = await setup();
+    const id = (await send(c.s, 'post', '/v1/projects/estimates', c.estimate()).expect(201)).body
+      .id as string;
+    const { projectId } = (
+      await send(c.s, 'post', `/v1/projects/estimates/${id}/convert`, {}).expect(200)
+    ).body;
+    const base = `/v1/projects/${projectId}`;
+    const [tiles, paint] = (await get(c.s, `${base}/billing`).expect(200)).body.contract;
+    const draft = async (lines: unknown[]) =>
+      (
+        await send(c.s, 'post', `${base}/changes`, {
+          date: '2027-02-01',
+          title: 'تعديل',
+          lines,
+        }).expect(201)
+      ).body.id as string;
+    const approve = (cid: string) => send(c.s, 'post', `${base}/changes/${cid}/approve`);
+    const empty = await draft([
+      { contractLineId: tiles.id, qty: '0' },
+      { contractLineId: paint.id, qty: '0' },
+    ]);
+    expect((await approve(empty)).body.code).toBe('CHANGE_EMPTIES_CONTRACT');
+    const first = await draft([{ contractLineId: tiles.id, qty: '120' }]);
+    const second = await draft([{ contractLineId: tiles.id, qty: '130' }]);
+    await approve(first).expect(200);
+    expect((await approve(second)).body.code).toBe('CHANGE_ORDER_STALE');
+    await send(c.s, 'patch', base, { contractValue: '100' }).expect(200);
+    const down = await draft([{ contractLineId: tiles.id, qty: '10' }]);
+    expect((await approve(down)).body.code).toBe('CHANGE_BELOW_ZERO');
+  });
 });

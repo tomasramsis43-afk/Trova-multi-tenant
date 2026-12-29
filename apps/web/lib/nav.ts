@@ -945,7 +945,7 @@ export const SCREENS: readonly Screen[] = [
     href: '/projects/estimates',
     group: 'projects',
     anyOf: ['projects.finance.view'],
-    wholeCompany: 'projects.finance.view',
+    wholeCompany: 'projects.projects.view_all',
     module: 'projects',
     keywords: ['مقايسة', 'عرض سعر', 'تسعير', 'estimates'],
   },

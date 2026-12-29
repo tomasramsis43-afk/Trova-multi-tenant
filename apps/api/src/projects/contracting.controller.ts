@@ -63,11 +63,12 @@ const EstimateBody = z.strictObject({
   lines: z
     .array(
       z.strictObject({
-        description: text(500),
+        // With its unit it becomes a contract description, which holds 500.
+        description: text(460),
         unit: text(30).nullable().optional(),
         qty: qty.refine((q) => Number(q) > 0),
         unitCost: price,
-        unitPrice: price,
+        unitPrice: price.refine((p) => Number(p) > 0),
       }),
     )
     .min(1)

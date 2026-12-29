@@ -15,6 +15,11 @@ export const PROJECTS_ERRORS: Record<string, string> = {
   CONTRACT_HAS_CHANGES: 'بعد اعتماد أمر تغيير، تتغير بنود العقد بأمر تغيير آخر فقط.',
   CHANGE_ORDER_NOT_FOUND: 'أمر التغيير غير موجود أو حُذف.',
   CHANGE_ORDER_APPROVED: 'أمر التغيير معتمد، فلا يُعدَّل ولا يُحذف.',
+  CHANGE_ORDER_STALE: 'تغيّر العقد بعد حفظ المسودة. افتحها للتعديل وراجع أثرها ثم احفظها واعتمدها.',
+  CHANGE_EMPTIES_CONTRACT: 'لا يُلغي أمر التغيير كل بنود العقد.',
+  CHANGE_BELOW_ZERO:
+    'قيمة العقد المسجلة في المشروع أقل من قيمة التخفيض. صحّحها أولًا من تعديل المشروع.',
+  CONTRACT_LINE_IN_HISTORY: 'البند ذُكر في مستخلص من قبل، فلا يُلغى من العقد. يمكن تخفيض كميته.',
   CHANGE_NO_LINES: 'أضف تغييرًا واحدًا على الأقل.',
   CHANGE_LINE_INCOMPLETE: 'أكمل وصف البند الجديد وكميته وسعره.',
   CHANGE_LINE_UNCHANGED: 'أحد البنود كميته لم تتغير.',
