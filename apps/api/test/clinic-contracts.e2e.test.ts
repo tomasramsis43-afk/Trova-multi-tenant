@@ -4,7 +4,8 @@ import { company, get, join, send, useApp, type Sess } from './harness.js';
 
 useApp();
 
-const DAY = new Date().toISOString().slice(0, 10);
+// The company is Saudi: its today starts three hours before UTC's.
+const DAY = new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10);
 const day = (offset: number) =>
   new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 

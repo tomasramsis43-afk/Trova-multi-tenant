@@ -13,6 +13,8 @@ export interface Adjustment {
   memo: string | null;
   journalEntryId: string | null;
   postedAt: string | null;
+  contractLineId?: string | null;
+  contractLineName?: string | null;
   projectId?: string | null;
   /** Both left out by an older server. */
   reversal?: { date: string; reason: string } | null;

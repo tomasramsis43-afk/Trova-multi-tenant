@@ -16,6 +16,7 @@ import { ClaimOptions } from './claim-options';
 import { ChangeOrders } from './change-orders';
 import { ClaimsHistory } from './claims-history';
 import { ContractEditor } from './contract-editor';
+import { LineBudgets } from './line-budgets';
 import { PROJECTS, type ProjectDetail } from './data';
 import { MilestoneBilling } from './milestone-billing';
 
@@ -153,6 +154,9 @@ export function ProjectBilling({
       ) : null}
       {buildsSites(access.company.sector) && b.contract.length > 0 ? (
         <ChangeOrders base={base} contract={b.contract} manage={manage} onChanged={reload} />
+      ) : null}
+      {buildsSites(access.company.sector) && b.contract.length > 0 ? (
+        <LineBudgets base={base} projectId={project.id} contract={b.contract} manage={manage} />
       ) : null}
       <ClaimsHistory
         billing={b}
