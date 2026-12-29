@@ -79,7 +79,7 @@ export default function DrugsPage() {
         </button>
         <label className="t-check">
           <input type="checkbox" checked={missing} onChange={(e) => setMissing(e.target.checked)} />
-          {tr('أصناف من غير بيانات دواء')}
+          {tr('أصناف بدون بيانات دواء')}
         </label>
       </form>
       {!list.data ? (
@@ -105,7 +105,7 @@ export default function DrugsPage() {
                         {d.name}
                         <small className="t-muted"> {describeDrug(d)}</small>
                         {d.prescription ? (
-                          <span className="t-badge is-info">{tr('بوصفة')}</span>
+                          <span className="t-badge is-info">{tr('بوصفة طبية')}</span>
                         ) : null}
                       </td>
                       <td data-label={tr('السعر')} className="t-num">
@@ -150,7 +150,7 @@ export default function DrugsPage() {
             </div>
           ) : (
             <Empty
-              title={missing ? tr('كل الأصناف ليها بيانات دواء') : tr('لا توجد أدوية بعد')}
+              title={missing ? tr('لكل الأصناف بيانات دواء') : tr('لا توجد أدوية بعد')}
               icon="info"
             />
           )}

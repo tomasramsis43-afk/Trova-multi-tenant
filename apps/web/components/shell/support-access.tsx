@@ -48,11 +48,11 @@ export function SupportAccessPanel() {
         {error ? <Alert tone="bad" title={error} /> : null}
         <p>
           {until
-            ? tr('دعم Trova يقدر يطّلع على بيانات الشركة حتى {until}، من غير أي تعديل.', {
+            ? tr('يمكن لدعم Trova الاطلاع على بيانات الشركة حتى {until}، دون أي تعديل.', {
                 until: formatDateTime(until),
               })
             : tr(
-                'دعم Trova لا يرى بيانات شركتك. اسمح له مؤقتًا لو احتجت مساعدة؛ يطّلع فقط ولا يعدّل، ولا يرى الرواتب.',
+                'دعم Trova لا يرى بيانات شركتك. اسمح له مؤقتًا إذا احتجت إلى مساعدة؛ يطّلع فقط ولا يعدّل، ولا يرى الرواتب.',
               )}
         </p>
         <div className="t-row">

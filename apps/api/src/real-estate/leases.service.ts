@@ -708,7 +708,7 @@ export class LeasesService {
       branchId: lease.branchId,
       sourceType: 'realestate.deposit',
       sourceId: input.requestId,
-      memo: `تأمين عقد ${lease.number}`,
+      memo: `مبلغ ضمان العقد ${lease.number}`,
       lines:
         input.kind === 'receive'
           ? [

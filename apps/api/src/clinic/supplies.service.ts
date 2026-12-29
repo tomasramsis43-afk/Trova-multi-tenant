@@ -182,7 +182,7 @@ export class SuppliesService {
         branchId: a.branchId,
         sourceType: SOURCE,
         sourceId: row.id,
-        memo: 'مستلزمات إقامة',
+        memo: 'مستلزمات القسم الداخلي',
         lines: [
           { accountId: await this.cogs(tx, ctx.tenantId), debit: cost },
           { accountId: await controlAccount(tx, 'inventory'), credit: cost },
@@ -242,7 +242,7 @@ export class SuppliesService {
         sourceType: SOURCE,
         sourceId: s.id,
         purpose: 'reverse',
-        memo: 'مستلزمات إقامة',
+        memo: 'مستلزمات القسم الداخلي',
         lines,
       });
     }

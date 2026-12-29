@@ -325,7 +325,7 @@ describe('a project', () => {
     const figures = screen.getByRole('region', { name: 'أرقام المشروع' });
     expect(within(figures).getByText('3,400.00')).toBeTruthy();
     expect(within(figures).getByText('6,000.00')).toBeTruthy();
-    expect(within(figures).getByText('تجاوز الميزانية')).toBeTruthy();
+    expect(within(figures).getByText('تجاوز الموازنة')).toBeTruthy();
     expect(within(figures).getByText(/غير مقيد في الدفاتر ولا يدخل في الربح/)).toBeTruthy();
   });
 

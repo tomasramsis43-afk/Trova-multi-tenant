@@ -96,7 +96,7 @@ export default function TripsPage() {
         }}
       >
         <option value="open">{tr('المخططة والخارجة')}</option>
-        <option value="unbilled">{tr('سلمت ولسه ما اتفوترتش')}</option>
+        <option value="unbilled">{tr('سُلِّمت ولم تُفوتر بعد')}</option>
         <option value="all">{tr('آخر الرحلات')}</option>
       </SelectField>
       {!data.data ? (
@@ -114,11 +114,11 @@ export default function TripsPage() {
               >
                 {tr('أصدر فاتورة للمحدد')}
               </button>
-              <span className="t-muted">{tr('اختار رحلات عميل واحد')}</span>
+              <span className="t-muted">{tr('اختر رحلات عميل واحد')}</span>
             </div>
           ) : null}
           {shown.length === 0 ? (
-            <Empty title={tr('مفيش رحلات هنا')} icon="info" />
+            <Empty title={tr('لا توجد رحلات هنا')} icon="info" />
           ) : (
             <div className="t-tablewrap">
               <table className="t-table t-cardlist">
@@ -244,7 +244,7 @@ export default function TripsPage() {
             )
           }
         >
-          {tr('الرحلة الملغية ما بتتفوترش.')}
+          {tr('لا تُصدر فاتورة للرحلة الملغاة.')}
         </ConfirmDialog>
       ) : null}
       {billing && data.data ? (

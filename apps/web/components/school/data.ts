@@ -134,7 +134,7 @@ const TRAINING_WORDS = {
   groupName: 'اسم الدورة',
   level: 'المستوى (اختياري)',
   teacher: 'المدرب (اختياري)',
-  students: 'المتدربين',
+  students: 'المتدربون',
   student: 'متدرب',
   newStudent: 'متدرب جديد',
   payer: 'المسدد (العميل)',

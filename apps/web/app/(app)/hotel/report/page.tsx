@@ -39,7 +39,7 @@ function guestCsv(rows: GuestRow[]): string {
       tr('رقم الهوية'),
       tr('الجنسية'),
       tr('الغرفة'),
-      tr('تاريخ الدخول'),
+      tr('تاريخ الوصول'),
       tr('تاريخ المغادرة'),
       tr('الحجز'),
     ],
@@ -83,7 +83,7 @@ export default function HotelReportPage() {
   return (
     <>
       <div className="t-ph">
-        <h1>{tr('الإشغال وكشف النزلاء')}</h1>
+        <h1>{tr('الإشغال وسجل النزلاء')}</h1>
       </div>
       <section className="t-panel t-panel-b">
         <div className="t-row">
@@ -154,14 +154,14 @@ export default function HotelReportPage() {
       {list ? (
         <section className="t-panel">
           <div className="t-panel-h">
-            <h2>{tr('كشف النزلاء (شموس)')}</h2>
+            <h2>{tr('سجل النزلاء (شموس)')}</h2>
           </div>
           <div className="t-panel-b">
             <p className="t-muted">
               {tr('كل من سكن في الفترة ببيانات هويته. نزّله وارفعه أو انقله على منصة «شموس».')}
             </p>
             {file.error ? <Alert tone="bad" title={file.error} /> : null}
-            {empty ? <p>{tr('مفيش نزلاء في الفترة دي.')}</p> : null}
+            {empty ? <p>{tr('لا يوجد نزلاء في هذه الفترة.')}</p> : null}
             <button
               type="button"
               className="t-btn t-btn-primary"
@@ -174,7 +174,7 @@ export default function HotelReportPage() {
                 })
               }
             >
-              {tr('تنزيل الكشف')}
+              {tr('تنزيل السجل')}
             </button>
           </div>
         </section>

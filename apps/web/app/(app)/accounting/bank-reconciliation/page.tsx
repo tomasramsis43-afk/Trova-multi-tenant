@@ -257,7 +257,7 @@ export default function BankReconciliationPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>{tr('تسوية البنك')}</h1>
+          <h1>{tr('التسوية البنكية')}</h1>
           <p className="t-muted">
             {tr('طابق حركات كشف البنك مع القيود المرحّلة. المطابقة لا تغيّر أي قيد.')}
           </p>

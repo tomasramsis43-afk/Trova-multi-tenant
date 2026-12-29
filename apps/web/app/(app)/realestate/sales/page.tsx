@@ -25,7 +25,7 @@ export default function SalesPage() {
       {!list.data ? (
         <Pending error={list.error} retry={list.reload} />
       ) : list.data.length === 0 ? (
-        <Empty title={tr('مفيش وحدات مباعة. البيع من زرار «بيع» على الوحدة الفاضية.')} />
+        <Empty title={tr('لا توجد وحدات مباعة. يتم البيع من زر «بيع» على الوحدة الشاغرة.')} />
       ) : (
         <div className="t-tablewrap">
           <table className="t-table t-cardlist">

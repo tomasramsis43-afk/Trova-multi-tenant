@@ -80,7 +80,7 @@ export default function FleetReportPage() {
                     {r.trips}
                     {r.unbilled ? (
                       <span className="t-badge is-warn">
-                        {tr('{n} لسه ما اتفوترتش', { n: r.unbilled })}
+                        {tr('{n} لم تُفوتر بعد', { n: r.unbilled })}
                       </span>
                     ) : null}
                   </td>

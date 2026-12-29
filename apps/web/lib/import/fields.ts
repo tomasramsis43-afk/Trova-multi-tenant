@@ -71,7 +71,7 @@ const party = (who: string, whoEn: string[]): ImportField[] => [
   {
     key: 'code',
     label: 'الرمز',
-    hint: 'حروف لاتينية وأرقام. لو فارغ يعطيه البرنامج رمزًا تلقائيًا.',
+    hint: 'حروف لاتينية وأرقام. إذا كان الحقل فارغًا يعطيه البرنامج رمزًا تلقائيًا.',
     aliases: [
       'الكود',
       'الرقم',
@@ -202,7 +202,7 @@ export const IMPORT_TYPES: readonly ImportType[] = [
       {
         key: 'type',
         label: 'النوع',
-        hint: 'أصول، التزامات، حقوق ملكية، إيرادات، أو مصروفات. لو فارغ يأخذ نوع الحساب الأب.',
+        hint: 'أصول، التزامات، حقوق ملكية، إيرادات، أو مصروفات. إذا كان الحقل فارغًا يأخذ نوع الحساب الأب.',
         aliases: ['نوع الحساب', 'التصنيف', 'type', 'account type'],
         example: 'أصول',
       },
@@ -327,7 +327,7 @@ export const IMPORT_TYPES: readonly ImportType[] = [
       {
         key: 'baseUnit',
         label: 'الوحدة',
-        hint: 'لو فارغة تصبح «قطعة».',
+        hint: 'إذا تُرك فارغًا يصبح «قطعة».',
         aliases: [
           'وحدة القياس',
           'الوحدة الاساسية',
@@ -341,7 +341,7 @@ export const IMPORT_TYPES: readonly ImportType[] = [
       {
         key: 'isStocked',
         label: 'مخزني',
-        hint: 'نعم أو لا، أو منتج وخدمة. لو فارغ يعتبر مخزنيًا.',
+        hint: 'نعم أو لا، أو منتج وخدمة. إذا كان الحقل فارغًا يعتبر مخزنيًا.',
         aliases: [
           'نوع الصنف',
           'نوع المنتج',
@@ -363,7 +363,7 @@ export const IMPORT_TYPES: readonly ImportType[] = [
       {
         key: 'salePrice',
         label: 'سعر البيع قبل الضريبة',
-        hint: 'للأسعار من غير الضريبة. املأ عمود سعر واحد بس لكل صنف.',
+        hint: 'للأسعار غير شاملة الضريبة. املأ عمود سعر واحد فقط لكل صنف.',
         aliases: [
           ...PLAIN_PRICE,
           'السعر قبل الضريبة',
@@ -380,7 +380,7 @@ export const IMPORT_TYPES: readonly ImportType[] = [
       {
         key: 'salePriceGross',
         label: 'سعر البيع شامل الضريبة',
-        hint: 'اللي الزبون بيدفعه، والبرنامج يحسب الضريبة من جواه.',
+        hint: 'السعر الذي يدفعه العميل، ويحسب البرنامج الضريبة المتضمنة فيه.',
         aliases: [
           'السعر شامل الضريبة',
           'شامل الضريبة',
@@ -467,7 +467,7 @@ export const IMPORT_TYPES: readonly ImportType[] = [
       {
         key: 'branch',
         label: 'الفرع',
-        hint: 'رمز الفرع أو اسمه. لازم لو عندك أكثر من فرع.',
+        hint: 'رمز الفرع أو اسمه. مطلوب إذا كان لديك أكثر من فرع.',
         aliases: ['رمز الفرع', 'اسم الفرع', 'branch', 'branch code'],
         example: '',
       },
@@ -496,20 +496,20 @@ export const IMPORT_TYPES: readonly ImportType[] = [
       {
         key: 'openingAccumulated',
         label: 'مجمع الإهلاك',
-        hint: 'الإهلاك حتى نهاية الشهر السابق للبدء. اكتب 0 لو الأصل لم يُهلك.',
+        hint: 'الإهلاك حتى نهاية الشهر السابق للبدء. اكتب 0 إذا لم يُهلك الأصل.',
         aliases: ['الإهلاك المتراكم', 'مجمع الاستهلاك', 'accumulated depreciation'],
         example: '35000',
       },
       {
         key: 'salvageValue',
-        label: 'قيمة الخردة',
-        aliases: ['القيمة التخريدية', 'القيمة المتبقية', 'salvage value', 'residual value'],
+        label: 'القيمة المتبقية',
+        aliases: ['القيمة التخريدية', 'قيمة الخردة', 'salvage value', 'residual value'],
         example: '0',
       },
       {
         key: 'usefulLifeYears',
         label: 'العمر بالسنوات',
-        hint: 'لو لم تربط العمر بالسنوات أو بالأشهر يُستخدم عمر الفئة.',
+        hint: 'إذا لم تربط العمر بالسنوات أو بالأشهر يُستخدم عمر الفئة.',
         aliases: ['العمر الإنتاجي بالسنوات', 'عدد سنوات الإهلاك', 'useful life years'],
         example: '5',
       },
@@ -522,7 +522,7 @@ export const IMPORT_TYPES: readonly ImportType[] = [
       {
         key: 'openingMonths',
         label: 'الأشهر المهلكة سابقًا',
-        hint: 'لو فارغ يُحسب من تاريخ الاقتناء.',
+        hint: 'إذا كان الحقل فارغًا يُحسب من تاريخ الاقتناء.',
         aliases: ['عدد الأشهر المهلكة', 'months depreciated'],
         example: '',
       },
@@ -531,7 +531,7 @@ export const IMPORT_TYPES: readonly ImportType[] = [
   {
     kind: 'leads',
     title: 'فرص البيع',
-    about: 'يضيف فرص بيع مفتوحة. المرحلة باسمها عندك، والمسؤول ببريده.',
+    about: 'يضيف فرص بيع مفتوحة. المرحلة باسمها المسجل لديك، والمسؤول ببريده.',
     permission: 'crm.leads.manage',
     module: 'crm',
     maxRows: 5000,
@@ -574,7 +574,7 @@ export const IMPORT_TYPES: readonly ImportType[] = [
       {
         key: 'owner',
         label: 'المسؤول',
-        hint: 'بريد المستخدم. لو فارغ تكون الفرصة لك.',
+        hint: 'بريد المستخدم. إذا كان الحقل فارغًا تكون الفرصة لك.',
         aliases: ['بريد المسؤول', 'owner', 'owner email'],
         example: '',
       },
@@ -621,7 +621,7 @@ export const IMPORT_TYPES: readonly ImportType[] = [
       {
         key: 'branch',
         label: 'الفرع',
-        hint: 'رمز الفرع أو اسمه. لازم لو عندك أكثر من فرع.',
+        hint: 'رمز الفرع أو اسمه. مطلوب إذا كان لديك أكثر من فرع.',
         aliases: ['رمز الفرع', 'اسم الفرع', 'branch', 'branch code'],
         example: '',
       },
@@ -687,7 +687,7 @@ export const IMPORT_TYPES: readonly ImportType[] = [
       {
         key: 'contractType',
         label: 'نوع العقد',
-        hint: 'محدد المدة أو غير محدد المدة. لو فارغ يعتبر غير محدد.',
+        hint: 'محدد المدة أو غير محدد المدة. إذا كان الحقل فارغًا يعتبر غير محدد.',
         aliases: ['العقد', 'contract type'],
         example: '',
       },
@@ -700,7 +700,7 @@ export const IMPORT_TYPES: readonly ImportType[] = [
       {
         key: 'annualLeaveDays',
         label: 'الإجازة السنوية (أيام)',
-        hint: 'لو فارغ تحسب حسب النظام.',
+        hint: 'إذا كان الحقل فارغًا تحسب حسب النظام.',
         aliases: ['ايام الاجازة السنوية', 'annual leave days'],
         example: '',
       },
@@ -754,7 +754,7 @@ export const IMPORT_TYPES: readonly ImportType[] = [
       {
         key: 'payMethod',
         label: 'طريقة الدفع',
-        hint: 'تحويل أو نقدًا. لو فارغ يعتبر تحويلًا.',
+        hint: 'تحويل أو نقدًا. إذا كان الحقل فارغًا يعتبر تحويلًا.',
         aliases: ['payment method', 'pay method'],
         example: '',
         permission: PAY_DATA,
@@ -776,7 +776,7 @@ export const IMPORT_TYPES: readonly ImportType[] = [
       {
         key: 'insuranceScheme',
         label: 'التأمينات الاجتماعية',
-        hint: 'sa_old أو sa_new أو sa_expat أو eg أو غير مشترك. لازم مع بيانات البنك.',
+        hint: 'sa_old أو sa_new أو sa_expat أو eg أو غير مشترك. مطلوب مع بيانات البنك.',
         aliases: ['نظام التأمينات', 'insurance scheme'],
         example: '',
         permission: PAY_DATA,
@@ -821,7 +821,7 @@ export const IMPORT_TYPES: readonly ImportType[] = [
       {
         key: 'warehouseCode',
         label: 'رمز المستودع',
-        hint: 'لازم لو عندك أكثر من مستودع.',
+        hint: 'مطلوب إذا كان لديك أكثر من مستودع.',
         aliases: [
           'المستودع',
           'المخزن',
@@ -934,7 +934,7 @@ export const IMPORT_TYPES: readonly ImportType[] = [
       {
         key: 'partyCode',
         label: 'رمز العميل / المورد',
-        hint: 'لازم لحسابات العملاء والموردين: سطر لكل عميل أو مورد.',
+        hint: 'مطلوب لحسابات العملاء والموردين: سطر لكل عميل أو مورد.',
         aliases: [
           'العميل',
           'المورد',

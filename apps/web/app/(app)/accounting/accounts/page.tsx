@@ -235,7 +235,7 @@ export default function AccountsPage() {
                       </span>
                       {a.controlKind ? (
                         <span className="t-badge is-info" style={{ marginInlineStart: 6 }}>
-                          {tr('حساب رقابة')}
+                          {tr('حساب مراقبة')}
                         </span>
                       ) : null}
                     </td>

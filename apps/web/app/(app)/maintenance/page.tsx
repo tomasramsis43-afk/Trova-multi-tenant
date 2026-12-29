@@ -71,7 +71,7 @@ export default function MaintenanceOrdersPage() {
                 className="t-btn t-btn-primary"
                 onClick={() => setReceiving(true)}
               >
-                {tr('استلم جهاز')}
+                {tr('استلام جهاز')}
               </button>
             ) : null}
             {mayReport ? (

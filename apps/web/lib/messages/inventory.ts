@@ -12,7 +12,7 @@ export const INVENTORY_ERRORS: Record<string, string> = {
   ITEM_NOT_FOUND: 'الصنف غير موجود.',
   TRACKING_LOCKED: 'لا يمكن تغيير نوع التتبع بعد وجود حركات على الصنف.',
   ITEM_IN_RECIPE:
-    'الصنف مستخدم في وصفة فعالة، فلا يُوقف ولا يتغير تتبعه. عدّل الوصفة في «التصنيع» أولًا.',
+    'الصنف مستخدم في قائمة مكونات فعّالة، فلا يمكن إيقافه أو تغيير تتبعه. عدّل القائمة في «التصنيع» أولًا.',
   ITEM_HAS_STOCK: 'الصنف له رصيد. صفّر الرصيد قبل إيقافه.',
   DUPLICATE_UNIT: 'وحدة مكررة، أو تطابق وحدة الأساس.',
   ADJUSTMENT_NOT_FOUND: 'التسوية غير موجودة.',
@@ -22,7 +22,7 @@ export const INVENTORY_ERRORS: Record<string, string> = {
   ADJUSTMENT_NEEDS_LINES: 'أضف سطرًا واحدًا على الأقل.',
   NO_INVENTORY_ACCOUNT: 'لا يوجد حساب مخزون نشط في دليل الحسابات.',
   ZERO_VALUE_ADJUSTMENT: 'قيمة التسوية صفر، فلا يوجد قيد يُرحَّل.',
-  OFFSET_ACCOUNT_INVALID: 'اختر حسابًا مقابلًا نشطًا يقبل الترحيل وليس حساب رقابة.',
+  OFFSET_ACCOUNT_INVALID: 'اختر حسابًا مقابلًا نشطًا يقبل الترحيل وليس حساب مراقبة.',
   OPENING_OFFSET_MUST_BE_EQUITY: 'الرصيد الافتتاحي يحتاج حسابًا مقابلًا من حقوق الملكية.',
   DUPLICATE_ITEM: 'الصنف مكرر بنفس التشغيلة أو الرقم التسلسلي.',
   ITEM_NOT_STOCKABLE: 'أحد الأصناف موقوف أو غير مخزني.',

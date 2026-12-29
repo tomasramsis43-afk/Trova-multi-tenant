@@ -168,7 +168,7 @@ export function LeaseDialog({
         ))}
       </SelectField>
       <Field
-        label={tr('التأمين (اختياري)')}
+        label={tr('مبلغ الضمان (اختياري)')}
         inputMode="decimal"
         value={deposit}
         onChange={(e) => setDeposit(e.target.value)}

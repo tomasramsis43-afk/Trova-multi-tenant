@@ -504,7 +504,9 @@ export function ReturnDialog({
             </b>
           </p>
           {deposit ? (
-            <p>{tr('من التأمين المحفوظ: {amount}', { amount: formatAmount(String(deposit)) })}</p>
+            <p>
+              {tr('من مبلغ الضمان المحفوظ: {amount}', { amount: formatAmount(String(deposit)) })}
+            </p>
           ) : null}
           <div style={grid}>
             <Field
@@ -512,7 +514,7 @@ export function ReturnDialog({
               inputMode="decimal"
               value={paid ?? rest}
               onChange={(e) => setPaid(e.target.value)}
-              hint={tr('اللي ما يتدفعش يفضل على حساب العميل')}
+              hint={tr('المبلغ غير المدفوع يبقى على حساب العميل')}
             />
             <SelectField
               label={tr('الحساب')}

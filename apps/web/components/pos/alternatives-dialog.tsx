@@ -59,7 +59,7 @@ export function AlternativesDialog({
     >
       {onBatches ? (
         <p className="pos-muted">
-          {tr('مفيش تشغيلة صالحة للبيع من {name} على الجهاز ده.', { name: item.nameAr })}
+          {tr('لا توجد تشغيلة صالحة للبيع من {name} على هذا الجهاز.', { name: item.nameAr })}
         </p>
       ) : null}
       {list.length ? (
@@ -90,7 +90,7 @@ export function AlternativesDialog({
           ))}
         </div>
       ) : (
-        <p className="pos-empty">{tr('مفيش بديل بنفس المادة الفعالة')}</p>
+        <p className="pos-empty">{tr('لا يوجد بديل بالمادة الفعالة نفسها')}</p>
       )}
     </Dialog>
   );

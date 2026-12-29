@@ -57,7 +57,7 @@ export default function VehiclesPage() {
         <div className="t-row t-push">
           {suits('fleet-drivers', access) ? (
             <Link href="/fleet/drivers" className="t-btn t-btn-ghost">
-              {tr('السائقين')}
+              {tr('السائقون')}
             </Link>
           ) : null}
           {manage ? (

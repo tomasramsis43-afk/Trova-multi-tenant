@@ -169,7 +169,7 @@ export function QuickOrder({ onClose, onMore }: { onClose: () => void; onMore?: 
               disabled={busy || !ready}
               onClick={() => submit(false)}
             >
-              {tr('احفظ من غير بدء')}
+              {tr('حفظ بدون بدء')}
             </button>
             <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
               {tr('إغلاق')}
@@ -183,8 +183,8 @@ export function QuickOrder({ onClose, onMore }: { onClose: () => void; onMore?: 
         <Pending error={base.error} retry={base.reload} />
       ) : recipes.length === 0 ? (
         <p>
-          {tr('أمر الإنتاج يحتاج وصفة تحدد خامات المنتج.')}{' '}
-          <Link href="/manufacturing/recipes/new">{tr('أنشئ أول وصفة')}</Link>
+          {tr('يحتاج أمر الإنتاج إلى قائمة مكونات تحدد المواد الخام للمنتج.')}{' '}
+          <Link href="/manufacturing/recipes/new">{tr('أنشئ أول قائمة مكونات')}</Link>
         </p>
       ) : (
         <div className="t-stack">
@@ -193,7 +193,7 @@ export function QuickOrder({ onClose, onMore }: { onClose: () => void; onMore?: 
             value={chosen}
             onChange={(e) => setRecipeId(e.target.value)}
           >
-            <option value="">{tr('اختر منتجًا له وصفة')}</option>
+            <option value="">{tr('اختر منتجًا له قائمة مكونات')}</option>
             {recipes.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.item.nameAr}
@@ -250,7 +250,7 @@ export function QuickOrder({ onClose, onMore }: { onClose: () => void; onMore?: 
               {total !== null && materials !== null && compare(total, materials) > 0 ? (
                 <li>
                   <span className="t-grow">
-                    <b>{tr('أجور ومصاريف')}</b>
+                    <b>{tr('أجور ومصروفات')}</b>
                   </span>
                   <b className="t-num">
                     {money(sub(total, materials), access.company.baseCurrency)}

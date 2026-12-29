@@ -107,7 +107,7 @@ export function BookDialog({
       }
     >
       {options.taxCodes.length === 0 ? (
-        <Alert tone="bad" title={tr('مفيش رموز ضريبة. ضيفها من إعدادات المبيعات.')} />
+        <Alert tone="bad" title={tr('لا توجد رموز ضريبة. أضفها من إعدادات المبيعات.')} />
       ) : null}
       {error || free.error ? <Alert tone="bad" title={error ?? free.error!} /> : null}
       <Field

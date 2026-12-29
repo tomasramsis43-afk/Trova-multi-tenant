@@ -43,7 +43,7 @@ export default function LeasesPage() {
       {!list.data ? (
         <Pending error={list.error} retry={list.reload} />
       ) : list.data.length === 0 ? (
-        <Empty title={tr('مفيش عقود هنا')} />
+        <Empty title={tr('لا توجد عقود هنا')} />
       ) : (
         <section className="t-panel">
           <div className="t-tablewrap">

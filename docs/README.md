@@ -33,4 +33,5 @@
 | + | [INTEGRATIONS.md](INTEGRATIONS.md) | WhatsApp، البريد، الصرف، الاستيراد، الطباعة |
 | + | [LEGAL.md](LEGAL.md) | الشروط والخصوصية وSLA |
 | + | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | الألوان والخطوط |
+| + | [TERMINOLOGY.md](TERMINOLOGY.md) | المصطلحات المعتمدة لكل نص يشوفه المستخدم |
 | + | [TROVA_WEBSITE_INTEGRATION.md](TROVA_WEBSITE_INTEGRATION.md) | الربط بموقع Trova |

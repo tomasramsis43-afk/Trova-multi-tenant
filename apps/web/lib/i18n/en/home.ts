@@ -38,16 +38,17 @@ export const home: Dictionary = {
     'Ask the company owner for permission to the sections you work on.',
   'سجّل أول فاتورة': 'Record your first invoice',
   'سجّل أول قيد': 'Record your first journal entry',
-  'تعذّر تحميل المسار المالي.': 'Could not load the cash timeline.',
-  'معك اليوم {money} {currency}.': 'You have {money} {currency} today.',
-  'اضبط حدك الآمن': 'Set your safe limit',
-  'غيّر حدك الآمن': 'Change your safe limit',
+  'تعذّر تحميل مسار التدفق النقدي.': 'Could not load the cash timeline.',
+  'رصيدك النقدي اليوم {money} {currency}.': 'You have {money} {currency} today.',
+  'تحديد الحد الأدنى للسيولة': 'Set your safe limit',
+  'تعديل الحد الأدنى للسيولة': 'Change your safe limit',
   'حدك الآمن': 'Your safe limit',
+  'الحد الأدنى للسيولة': 'Your safe limit',
   'إزالة الحد': 'Remove the limit',
   إلغاء: 'Cancel',
   حفظ: 'Save',
   المبلغ: 'Amount',
-  'أقل رصيد تحب أن يبقى معك في الصندوق والبنك. ننبهك قبل أن تنزل تحته.':
+  'أقل رصيد تريد أن يبقى في الصندوق والبنك. ننبهك قبل أن ينخفض الرصيد عنه.':
     'The lowest balance you want to keep in cash and bank. We warn you before you drop below it.',
   'اكتب مبلغًا صحيحًا، مثل 40000.': 'Enter a valid amount, such as 40000.',
   'اليوم: {title}': 'Today: {title}',
@@ -55,8 +56,8 @@ export const home: Dictionary = {
   'مستحقات مجمّعة ({n})': 'Grouped dues ({n})',
   'عدة حركات ({n})': 'Several movements ({n})',
   الرصيد: 'Balance',
-  'المسار المالي': 'Cash timeline',
-  'حدك الآمن {money}': 'Your safe limit {money}',
+  'مسار التدفق النقدي': 'Cash timeline',
+  'الحد الأدنى للسيولة {money}': 'Your safe limit {money}',
   'ما حدث وما هو قادم': 'What happened and what is coming',
   'عرض كخط زمني': 'Show as a timeline',
   'عرض كقائمة': 'Show as a list',
@@ -92,22 +93,23 @@ export const home: Dictionary = {
   'فاتورتا عملاء متأخرتان': 'two overdue customer invoices',
   '{n} فواتير عملاء متأخرة': '{n} overdue customer invoices',
   '{n} فاتورة عملاء متأخرة': '{n} overdue customer invoices',
-  'لم تُسجَّل حركة مالية بعد.': 'No money has moved yet.',
+  'لم تُسجَّل أي حركة نقدية بعد.': 'No money has moved yet.',
   'سجّل أول فاتورة أو قيد، فيظهر هنا ما دخل وما هو قادم.':
     'Record your first invoice or journal entry, and what came in and what is coming will show here.',
-  'معك اليوم {money} {currency}': 'You have {money} {currency} today',
+  'رصيدك النقدي اليوم {money} {currency}': 'You have {money} {currency} today',
   '{have}، ورصيدك تحت الصفر.': '{have}, and your balance is below zero.',
-  '{have}، وهو أقل من حدك الآمن {limit}.': '{have}, which is below your safe limit of {limit}.',
+  '{have}، وهو أقل من الحد الأدنى للسيولة {limit}.':
+    '{have}, which is below your safe limit of {limit}.',
   '{have}، لكن {subject} {verb} بها إلى {after}.':
     '{have}, but {subject} {verb} it down to {after}.',
   '{have}، ولا يُتوقع أن ينزل رصيدك تحت الصفر حتى {date}.':
     '{have}, and your balance is not expected to drop below zero through {date}.',
-  '{have}، ورصيدك المتوقع فوق حدك الآمن حتى {date}.':
+  '{have}، ورصيدك المتوقع أعلى من الحد الأدنى للسيولة حتى {date}.':
     '{have}, and your expected balance stays above your safe limit through {date}.',
   ' قبل {date}': ' before {date}',
   'ليعود رصيدك فوق الصفر': 'to bring your balance back above zero',
   'حتى لا ينزل رصيدك تحت الصفر': 'to keep your balance from dropping below zero',
-  'ليعود رصيدك فوق حدك الآمن': 'to bring your balance back above your safe limit',
+  'ليعود رصيدك أعلى من الحد الأدنى للسيولة': 'to bring your balance back above your safe limit',
   'ليبقى رصيدك آمنًا': 'to keep your balance safe',
   'تحصيل فاتورة {party} المتأخرة ({amount}){before} يكفي {goal}.':
     'Collecting the overdue invoice of {party} ({amount}){before} is enough {goal}.',

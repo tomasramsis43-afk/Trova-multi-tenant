@@ -17,9 +17,9 @@ export function PrescriptionPaper({
   const { patient, appointment } = file;
   return (
     <A4Document
-      title="روشتة"
+      title="وصفة طبية"
       number={null}
-      warning={unsaved ? 'نسخة قديمة: في تعديل ما اتحفظش' : null}
+      warning={unsaved ? 'نسخة قديمة: توجد تعديلات لم تُحفظ' : null}
       partyLabel="المريض"
       customer={{ nameAr: `${patient.name} (${patient.fileNo})`, vatNumber: null, address: null }}
       dates={[['التاريخ', appointment.date]]}

@@ -84,14 +84,14 @@ const OFFICE_NAMES: Names = {
   screens: { items: 'الأصناف والخدمات' },
 };
 const KITCHEN_NAMES: Names = {
-  groups: { manufacturing: { title: 'الوصفات والتحضير', hint: 'مكونات الأصناف وتحضيرها' } },
+  groups: { manufacturing: { title: 'المكونات والتحضير', hint: 'مكونات الأصناف وتحضيرها' } },
 };
 
 const TRAINING_NAMES: Names = {
   groups: { school: { title: 'التدريب', hint: 'الدورات والمتدربون' } },
   screens: {
     'school-groups': 'الدورات',
-    'school-students': 'المتدربين',
+    'school-students': 'المتدربون',
     items: 'الأصناف والخدمات',
   },
 };

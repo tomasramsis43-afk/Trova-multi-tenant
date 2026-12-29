@@ -179,7 +179,7 @@ export function ImportScreen({ initial }: { initial: string | null }) {
         <div className="t-ph">
           <h1>{tr('استيراد البيانات')}</h1>
         </div>
-        <Empty title={tr('لا توجد بيانات تقدر تستوردها')} icon="info">
+        <Empty title={tr('لا توجد بيانات يمكنك استيرادها')} icon="info">
           {tr('الاستيراد يحتاج صلاحية إضافة نفس البيانات. اطلبها من مدير الشركة.')}
         </Empty>
       </>

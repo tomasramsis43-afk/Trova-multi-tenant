@@ -170,7 +170,7 @@ export default function RealEstatePage() {
                                 className="t-btn t-btn-secondary t-btn-sm"
                                 onClick={() => setOpen({ kind: 'lease', property: p, unit: u })}
                               >
-                                {tr('أجّر')}
+                                {tr('تأجير', undefined, 'unit')}
                               </button>
                             ) : null}
                             {sell && !p.ownerId && u.isActive && u.status === 'vacant' ? (
@@ -198,7 +198,7 @@ export default function RealEstatePage() {
                   </table>
                 </div>
               ) : (
-                <p className="t-panel-b">{tr('مفيش وحدات بعد')}</p>
+                <p className="t-panel-b">{tr('لا توجد وحدات بعد')}</p>
               )}
             </section>
           ))}

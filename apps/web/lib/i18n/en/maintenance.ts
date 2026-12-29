@@ -183,7 +183,7 @@ export const maintenance: Dictionary = {
   'do::صرف قطع غيار': 'Issue spare parts',
   'أجور الصيانة': 'Maintenance labor',
   'أجور الصيانة (شامل الضريبة)': 'Maintenance labor (including tax)',
-  'العميل هيدفع {total}': 'The customer pays {total}',
+  'سيدفع العميل {total}': 'The customer pays {total}',
   'فاتورة للعميل': 'Invoice the customer',
   'إنشاء مسودة الفاتورة': 'Create draft invoice',
   'صنف الخدمة': 'Service item',

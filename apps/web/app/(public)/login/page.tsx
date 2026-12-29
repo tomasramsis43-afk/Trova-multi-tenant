@@ -58,7 +58,7 @@ function LoginForm() {
       setError({
         text:
           staff && err instanceof ApiError && err.code === 'INVALID_CREDENTIALS'
-            ? tr('كود الشركة أو اسم المستخدم أو كلمة المرور غير صحيحة.')
+            ? tr('رمز الشركة أو اسم المستخدم أو كلمة المرور غير صحيحة.')
             : messageFor(err),
         unverified: err instanceof ApiError && err.code === 'EMAIL_NOT_VERIFIED',
       });
@@ -102,7 +102,7 @@ function LoginForm() {
         {staff ? (
           <>
             <Field
-              label={tr('كود الشركة')}
+              label={tr('رمز الشركة')}
               autoComplete="organization"
               dir="ltr"
               required
