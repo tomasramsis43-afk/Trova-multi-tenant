@@ -8,9 +8,9 @@ export const welcome: Dictionary = {
   'تروفا يجمع البيع والمخزون والرواتب والحسابات في مكان واحد، ويوضح لك كل يوم ما معك الآن وما هو قادم.':
     'Trova brings sales, stock, payroll and accounting together, and shows you every day what you have now and what is coming.',
   'ابدأ تجربة 14 يومًا': 'Start a 14-day trial',
-  'خط الفلوس: ما حدث على اليمين وما هو قادم على اليسار':
+  'الخط المالي: ما حدث على اليمين وما هو قادم على اليسار':
     'Money line: the past on the right, what is coming on the left',
-  'خط الفلوس: ما حدث على اليسار وما هو قادم على اليمين':
+  'الخط المالي: ما حدث على اليسار وما هو قادم على اليمين':
     'Money line: the past on the left, what is coming on the right',
   'تحصيل من عميل': 'Customer payment',
   'إيجار المعرض': 'Showroom rent',

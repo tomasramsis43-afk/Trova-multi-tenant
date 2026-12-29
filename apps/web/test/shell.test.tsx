@@ -101,7 +101,7 @@ describe('pinned sections', () => {
     expect(pills()).toEqual(['نقطة البيع', 'المطاعم', 'المبيعات', 'الموقع والمتجر']);
   });
 
-  it('pins and unpins from the sections page, the bar following at once, five at most', async () => {
+  it('pins and unpins from the sections page, the bar following at once, with no limit', async () => {
     await mount(
       <>
         <SectionsNav />
@@ -113,11 +113,14 @@ describe('pinned sections', () => {
     press('ثبّت المحاسبة');
     press('ثبّت الإعدادات');
     expect(pills()).toEqual(['نقطة البيع', 'المبيعات', 'الموقع والمتجر', 'المحاسبة', 'الإعدادات']);
-    expect(screen.getByRole('button', { name: 'ثبّت المخزون' }).hasAttribute('disabled')).toBe(true);
+    expect(document.querySelector('.t-navwrap.is-many')).toBeNull();
+    press('ثبّت المخزون');
+    expect(pills()).toContain('المخزون');
+    expect(document.querySelector('.t-navwrap.is-many')).not.toBeNull();
     expect(
       screen.getByRole('button', { name: 'ألغ التثبيت المحاسبة' }).getAttribute('aria-pressed'),
     ).toBe('true');
-    expect(JSON.parse(window.localStorage.getItem('trova-pins:u1')!)).toHaveLength(5);
+    expect(JSON.parse(window.localStorage.getItem('trova-pins:u1')!)).toHaveLength(6);
   });
 
   it('skips a pin the user can no longer see, without forgetting it', async () => {
@@ -192,6 +195,7 @@ describe('sections page', () => {
     const found = (q: string) => searchScreens(q, [...SCREENS]).map((s) => s.href);
     expect(found('كل الأقسام')).toContain('/sections');
     expect(found('الرئيسية')).toContain('/');
+    expect(searchScreens('الفلوس', [...SCREENS]).map((x) => x.href)).toContain('/money');
   });
 });
 

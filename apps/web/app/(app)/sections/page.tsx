@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useMemo } from 'react';
 import { journeyOf } from '../../../lib/journey';
 import { navGroups, type GroupId } from '../../../lib/nav';
-import { MAX_PINS, usePins } from '../../../lib/pins';
+import { usePins } from '../../../lib/pins';
 import { useSession } from '../../../lib/session';
 import { tr } from '../../../lib/i18n';
 
@@ -35,17 +35,13 @@ export default function SectionsPage() {
   const groups = useMemo(() => navGroups(access), [access]);
   const journey = journeyOf(access.company.sector);
   const { pins, toggle } = usePins(me.user.id, groups, journey !== null);
-  const full = pins.length >= MAX_PINS;
 
   return (
     <>
       <div className="t-ph">
         <div>
           <h1>{journey ? tr('المزيد') : tr('كل الأقسام')}</h1>
-          <p>
-            {tr('ثبّت ما تستخدمه كثيرًا ليظهر في الشريط العلوي، حتى {n} أقسام.', { n: MAX_PINS })}
-          </p>
-          <p role="status">{full ? tr('الشريط ممتلئ. ألغ تثبيت قسم لتثبّت غيره.') : ''}</p>
+          <p>{tr('ثبّت ما تستخدمه كثيرًا ليظهر في الشريط العلوي.')}</p>
         </div>
       </div>
       <div className="t-sections">
@@ -69,7 +65,6 @@ export default function SectionsPage() {
                         className="t-btn t-btn-secondary t-pin"
                         aria-pressed={pinned}
                         aria-label={`${label} ${tr(g.title)}`}
-                        disabled={!pinned && full}
                         onClick={() => toggle(g.id)}
                       >
                         {label}

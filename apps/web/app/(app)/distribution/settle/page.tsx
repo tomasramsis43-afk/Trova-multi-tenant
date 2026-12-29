@@ -221,7 +221,7 @@ function SettleForm({ repId, day, onSaved }: { repId: string; day: Day; onSaved:
 
   return (
     <section className="t-panel t-panel-b">
-      <h2>{tr('استلام الفلوس والجرد')}</h2>
+      <h2>{tr('استلام النقدية والجرد')}</h2>
       {error ? <Alert tone="bad" title={error} /> : null}
       <Field
         label={tr('المبلغ المستلم')}

@@ -181,7 +181,7 @@ export const distribution: Dictionary = {
   'التسويات السابقة': 'Past settlements',
   الدفاتر: 'Books',
   'اختر الحساب المستلم.': 'Choose the receiving account.',
-  'استلام الفلوس والجرد': 'Cash handover and count',
+  'استلام النقدية والجرد': 'Cash handover and count',
   'يدخل في حساب': 'Into account',
   'هعدّ البضاعة اللي على السيارة': 'Count the goods on the van',
   'حساب فرق الجرد': 'Count difference account',
