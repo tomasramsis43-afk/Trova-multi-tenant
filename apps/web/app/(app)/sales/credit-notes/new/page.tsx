@@ -339,22 +339,24 @@ function NoteForm({
               </table>
             </div>
             <div className="t-panel-b t-row">
-              <button
-                type="button"
-                className="t-btn t-btn-ghost t-btn-sm"
-                hidden={priceOnly}
-                onClick={() =>
-                  setQtys(
-                    Object.fromEntries(
-                      rows
-                        .filter((r) => !isZero(r.left))
-                        .map((r) => [r.line.lineNo, qtyText(r.left)]),
-                    ),
-                  )
-                }
-              >
-                {tr('إرجاع كل المتبقي')}
-              </button>
+              {priceOnly ? null : (
+                <button
+                  type="button"
+                  className="t-btn t-btn-ghost t-btn-sm"
+
+                  onClick={() =>
+                    setQtys(
+                      Object.fromEntries(
+                        rows
+                          .filter((r) => !isZero(r.left))
+                          .map((r) => [r.line.lineNo, qtyText(r.left)]),
+                      ),
+                    )
+                  }
+                >
+                  {tr('إرجاع كل المتبقي')}
+                </button>
+              )}
               <span className="t-push t-num" role="status" aria-label={tr('الإجماليات')}>
                 {tr('الصافي')} {shown(foreign ? fxNet : net)} {tr('· الضريبة')}{' '}
                 {shown(foreign ? fxTax : tax)} ·{' '}
