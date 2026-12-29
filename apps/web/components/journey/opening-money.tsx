@@ -27,7 +27,7 @@ export function OpeningMoney({ onDone }: { onDone: () => void }) {
   return (
     <>
       <button type="button" className="t-linkbtn" onClick={() => setOpen(true)}>
-        {tr('كان معك فلوس قبل ما تبدأ؟ سجّلها')}
+        {tr('كان معك رصيد قبل ما تبدأ؟ سجّلها')}
       </button>
       {open ? (
         <OpeningDialog
@@ -77,7 +77,7 @@ function OpeningDialog({ onClose }: { onClose: (tried: boolean) => void }) {
     setError(null);
     const body = {
       date: today(),
-      memo: tr('الفلوس اللي بدأنا بيها'),
+      memo: tr('الرصيد اللي بدأنا بيه'),
       lines: [
         { accountId, debit: value },
         { accountId: capitalId, credit: value },
@@ -123,7 +123,7 @@ function OpeningDialog({ onClose }: { onClose: (tried: boolean) => void }) {
 
   return (
     <Dialog
-      title={tr('الفلوس اللي بدأت بيها')}
+      title={tr('الرصيد اللي بدأت بيه')}
       onClose={() => onClose(tried.current)}
       footer={
         <>

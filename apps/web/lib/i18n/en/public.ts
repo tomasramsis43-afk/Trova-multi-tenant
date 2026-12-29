@@ -138,9 +138,8 @@ export const publicPages: Dictionary = {
   'الشراء والتشغيل': 'Buying and operations',
   المال: 'Money',
   'الناس والعمل': 'People and work',
-  'ثبّت ما تستخدمه كثيرًا ليظهر في الشريط العلوي، حتى {n} أقسام.':
-    'Pin what you use often to show it in the top bar, up to {n} sections.',
-  'الشريط ممتلئ. ألغ تثبيت قسم لتثبّت غيره.': 'The bar is full. Unpin a section to pin another.',
+  'ثبّت ما تستخدمه كثيرًا ليظهر في الشريط العلوي.':
+    'Pin what you use often to show it in the top bar.',
   'ألغ التثبيت': 'Unpin',
   ثبّت: 'Pin',
   '{n} غير مقروءة': '{n} unread',

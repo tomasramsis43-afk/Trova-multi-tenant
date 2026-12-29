@@ -79,7 +79,7 @@ export function TimelineChart({
         className="t-tl-plot"
         dir="ltr"
         role="group"
-        aria-label={tr('مسار الفلوس')}
+        aria-label={tr('المسار المالي')}
         style={{ height: CHART_HEIGHT }}
       >
         <svg width="100%" height={CHART_HEIGHT} aria-hidden="true">

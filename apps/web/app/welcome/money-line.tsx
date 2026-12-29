@@ -133,8 +133,8 @@ function Chart({ drawing }: { drawing: Drawing }) {
       role="img"
       aria-label={
         ltr
-          ? tr('خط الفلوس: ما حدث على اليسار وما هو قادم على اليمين')
-          : tr('خط الفلوس: ما حدث على اليمين وما هو قادم على اليسار')
+          ? tr('الخط المالي: ما حدث على اليسار وما هو قادم على اليمين')
+          : tr('الخط المالي: ما حدث على اليمين وما هو قادم على اليسار')
       }
     >
       <rect className="hp-under" x={Math.min(x(0), x(today))} y="252" width={today} height="128" />

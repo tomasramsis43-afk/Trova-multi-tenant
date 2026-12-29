@@ -196,7 +196,7 @@ export function headline(t: CashTimeline): Headline {
   if (isEmptyTimeline(t)) {
     return {
       kind: 'empty',
-      title: tr('لم تُسجَّل حركة فلوس بعد.'),
+      title: tr('لم تُسجَّل حركة مالية بعد.'),
       detail: tr('سجّل أول فاتورة أو قيد، فيظهر هنا ما دخل وما هو قادم.'),
     };
   }

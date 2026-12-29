@@ -492,6 +492,22 @@
   }
 }
 
+/* More than five pins: the pills get a row of their own and wrap, so all of them show at
+   every width that shows pins (phones keep home and "all sections"). */
+@media (min-width: 761px) {
+  .t-app .t-top:has(.t-navwrap.is-many) .t-navwrap {
+    order: 3;
+    width: 100%;
+  }
+  .t-app .t-navwrap.is-many .t-nav {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .t-app .t-navwrap.is-many .t-pill-pin[data-pin] {
+    display: inline-flex;
+  }
+}
+
 /* ---------- Page ---------- */
 .t-page {
   max-width: 1400px;
