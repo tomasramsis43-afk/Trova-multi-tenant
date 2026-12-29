@@ -117,4 +117,53 @@ export const pharmacy: Dictionary = {
   'تغيّر الإجمالي. أعد حساب التحمل.': 'The total changed. Work out the share again.',
   'صرف على التأمين': 'Insurance dispensing',
   'عرض مطالبات الصيدلية': 'Viewed pharmacy claims',
+  'صرف الوصفات': 'Prescriptions',
+  وصفات: 'prescriptions',
+  'عرض الوصفة الطبية في الصيدلية': 'View a prescription at the pharmacy',
+  'صرف وصفة طبية': 'Dispense a prescription',
+  'لم تكتمل': 'Not completed',
+  'اسم المريض أو رقم الملف أو الجوال': 'Patient name, file number or mobile',
+  'عدد الأدوية: {n}': 'Medicines: {n}',
+  'لا توجد وصفات في هذه الفترة': 'No prescriptions in this period',
+  'الوصفة الطبية غير موجودة.': 'The prescription was not found.',
+  'الموعد ملغى أو لم يحضر المريض، فلا تُصرف وصفته.':
+    'The appointment was cancelled or missed, so its prescription is not dispensed.',
+  'تكرر دواء في الطلب. حدّث الصفحة وحاول مرة أخرى.':
+    'A medicine is repeated in the request. Reload and try again.',
+  'صُرف هذا الدواء من قبل. حدّث الصفحة.': 'This medicine was already dispensed. Reload the page.',
+  'الكمية أكبر من المتبقي في الوصفة.': 'The quantity is more than is left on the prescription.',
+  'البديل يجب أن يكون بالمادة الفعالة نفسها.': 'A substitute must have the same active ingredient.',
+  'الدواء يطابق حساسية مسجّلة للمريض. راجعها وأكّد ذلك ثم احسب الإجمالي.':
+    'The medicine matches a recorded allergy. Review it, confirm, then calculate the total.',
+  'لا توجد للمريض وثيقة تأمين سارية.': 'The patient has no valid insurance policy.',
+  'تغيّر السعر أو التشغيلة أو نسبة التحمل. أعد حساب الإجمالي.':
+    'The price, batch or co-pay changed. Calculate the total again.',
+  'رصيد التشغيلة لا يكفي. أعد حساب الإجمالي.':
+    'The batch does not hold enough. Calculate the total again.',
+  'تغيّر الإجمالي. أعد حسابه.': 'The total changed. Calculate it again.',
+  'اختر فترة صحيحة لا تزيد على 92 يومًا.': 'Choose a valid period of at most 92 days.',
+  'في هذه الفترة وصفات كثيرة. اختر فترة أقصر أو ابحث عن المريض.':
+    'Too many prescriptions in this period. Choose a shorter one or search for the patient.',
+  'رجوع إلى القائمة': 'Back to the list',
+  'العمر: {n}': 'Age: {n}',
+  'الوزن: {n} كجم': 'Weight: {n} kg',
+  'لم تُسجَّل في الملف': 'None recorded in the file',
+  'تم الصرف بفاتورة {number}': 'Dispensed on invoice {number}',
+  'الأدوية المطلوبة': 'Prescribed medicines',
+  'المطلوب {qty}، صُرف منه {given}': 'Prescribed {qty}, dispensed {given}',
+  'الكمية المصروفة': 'Quantity to dispense',
+  'المتوفر أقل من الكمية المطلوبة.': 'Less on hand than the quantity asked for.',
+  'هذا الدواء يطابق حساسية مسجّلة للمريض.':
+    'This medicine matches an allergy recorded for the patient.',
+  'راجعت الحساسية مع الطبيب أو المريض': 'I checked the allergy with the doctor or the patient',
+  'ابحث عن صنف لصرف {drug}': 'Find an item to dispense for {drug}',
+  'لا توجد وثيقة تأمين في ملف المريض.': 'The patient file has no insurance policy.',
+  'نسبة تحمل المريض {n}%': 'Patient co-pay {n}%',
+  'شركة التأمين موقوفة.': 'The insurer is inactive.',
+  'يدفع المريض': 'Patient pays',
+  'استلام المبلغ في': 'Receive into',
+  'احسب الإجمالي': 'Calculate total',
+  'ما صُرف من قبل': 'Dispensed before',
+  'لا يمكن بيع هذا الصنف. راجع سعر البيع والضريبة في شاشة الأصناف.':
+    'This item cannot be sold. Check its sale price and tax on the items screen.',
 };

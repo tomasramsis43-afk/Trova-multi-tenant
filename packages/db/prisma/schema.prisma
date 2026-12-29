@@ -4757,6 +4757,7 @@ model ClinicVisit {
   booking      Booking                  @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_visits_booking_fkey")
   patient      ClinicPatient            @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_visits_patient_fkey")
   lines        ClinicPrescriptionLine[]
+  dispenses    ClinicDispense[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, bookingId])
@@ -4765,19 +4766,62 @@ model ClinicVisit {
 }
 
 model ClinicPrescriptionLine {
-  id        String      @id @default(uuid(7)) @db.Uuid
-  tenantId  String      @map("tenant_id") @db.Uuid
-  visitId   String      @map("visit_id") @db.Uuid
-  lineNo    Int         @map("line_no")
-  drug      String
-  dose      String?
-  frequency String?
-  duration  String?
-  note      String?
-  visit     ClinicVisit @relation(fields: [tenantId, visitId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "clinic_prescription_lines_visit_fkey")
+  id         String               @id @default(uuid(7)) @db.Uuid
+  tenantId   String               @map("tenant_id") @db.Uuid
+  visitId    String               @map("visit_id") @db.Uuid
+  lineNo     Int                  @map("line_no")
+  drug       String
+  dose       String?
+  frequency  String?
+  duration   String?
+  note       String?
+  /// The pharmacy's medicine, when the doctor chose one.
+  itemId     String?              @map("item_id") @db.Uuid
+  qty        Decimal?             @db.Decimal(20, 4)
+  allergyAck Boolean              @default(false) @map("allergy_ack")
+  removedAt  DateTime?            @map("removed_at") @db.Timestamptz(6)
+  visit      ClinicVisit          @relation(fields: [tenantId, visitId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "clinic_prescription_lines_visit_fkey")
+  dispensed  ClinicDispenseLine[]
 
-  @@unique([tenantId, visitId, lineNo], map: "clinic_prescription_lines_visit_key")
+  // One line per number among those not removed: a partial index, in the migration only.
+  @@unique([tenantId, id])
+  @@index([tenantId, visitId], map: "clinic_prescription_lines_visit_idx")
   @@map("clinic_prescription_lines")
+}
+
+/// Medicines handed over against a prescription; `id` is the caller's own request.
+model ClinicDispense {
+  id          String               @id @db.Uuid
+  tenantId    String               @map("tenant_id") @db.Uuid
+  visitId     String               @map("visit_id") @db.Uuid
+  branchId    String               @map("branch_id") @db.Uuid
+  warehouseId String               @map("warehouse_id") @db.Uuid
+  invoiceId   String               @map("invoice_id") @db.Uuid
+  receiptId   String?              @map("receipt_id") @db.Uuid
+  insured     Boolean
+  createdBy   String               @map("created_by") @db.Uuid
+  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  visit       ClinicVisit          @relation(fields: [tenantId, visitId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_dispenses_visit_fkey")
+  lines       ClinicDispenseLine[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, visitId], map: "clinic_dispenses_visit_idx")
+  @@map("clinic_dispenses")
+}
+
+model ClinicDispenseLine {
+  id         String                 @id @default(uuid(7)) @db.Uuid
+  tenantId   String                 @map("tenant_id") @db.Uuid
+  dispenseId String                 @map("dispense_id") @db.Uuid
+  lineId     String                 @map("line_id") @db.Uuid
+  itemId     String                 @map("item_id") @db.Uuid
+  qty        Decimal                @db.Decimal(20, 4)
+  dispense   ClinicDispense         @relation(fields: [tenantId, dispenseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_dispense_lines_dispense_fkey")
+  line       ClinicPrescriptionLine @relation(fields: [tenantId, lineId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_dispense_lines_line_fkey")
+
+  @@index([tenantId, dispenseId], map: "clinic_dispense_lines_dispense_idx")
+  @@index([tenantId, lineId], map: "clinic_dispense_lines_line_idx")
+  @@map("clinic_dispense_lines")
 }
 
 model ClinicSettings {

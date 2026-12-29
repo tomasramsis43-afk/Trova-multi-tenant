@@ -14,6 +14,7 @@ import { liveInvoices } from '../projects/billed.js';
 import { ReceiptService, receivingAccounts } from '../sales/receipt.service.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
 import { audit, companyDay, type Ctx } from './common.js';
+import { walkInCustomer } from './walk-in.js';
 
 /** Exemptions that need the buyer's national id, which the walk-in customer does not have. */
 const NEEDS_BUYER_ID = ['VATEX-SA-HEA', 'VATEX-SA-EDU'];
@@ -58,9 +59,6 @@ interface CollectInput {
   insured?: boolean;
   approvalNo?: string;
 }
-
-const CUSTOMER_CODE = 'CLINIC-CASH';
-const CUSTOMER = 'مرضى العيادة (نقدي)';
 
 /**
  * Takes a visit's fee at the desk: an ordinary sales invoice and its cash receipt, to one walk-in
@@ -298,22 +296,6 @@ export class ClinicBillingService {
     };
   }
 
-  private async customer(tx: TenantTx, tenantId: string, saved: string | null) {
-    if (saved) {
-      const c = await tx.customer.findUnique({ where: { id: saved }, select: { isActive: true } });
-      if (c?.isActive) return saved;
-    }
-    // Saving the billing settings locks nothing: two first collections may arrive together.
-    const made = await tx.customer.upsert({
-      where: { tenantId_code: { tenantId, code: CUSTOMER_CODE } },
-      create: { tenantId, code: CUSTOMER_CODE, nameAr: CUSTOMER, nameEn: 'Clinic cash patients' },
-      update: { isActive: true },
-      select: { id: true },
-    });
-    await tx.clinicSettings.update({ where: { tenantId }, data: { customerId: made.id } });
-    return made.id;
-  }
-
   /** A posted invoice of one visit, to the walk-in customer or to an insurer. */
   private async invoice(
     tx: TenantTx,
@@ -492,7 +474,7 @@ export class ClinicBillingService {
         total = owed;
       } else {
         const need = settings();
-        customerId = await this.customer(tx, ctx.tenantId, s!.customerId);
+        customerId = await walkInCustomer(tx, ctx.tenantId, s!.customerId);
         const doc = await this.invoice(tx, ctx, b, feeLine(b), customerId, cash, date, need);
         invoiceId = doc.id;
         total = doc.total;
@@ -775,7 +757,7 @@ export class ClinicBillingService {
         if (!s?.serviceItemId || !s.taxCodeId) {
           throw new ConflictException({ code: 'CLINIC_BILLING_NOT_SET' });
         }
-        customerId = await this.customer(tx, ctx.tenantId, s.customerId);
+        customerId = await walkInCustomer(tx, ctx.tenantId, s.customerId);
         const line = ORDERS_LINE[due.content!];
         const doc = await this.invoice(tx, ctx, b, line, customerId, total, date, {
           serviceItemId: s.serviceItemId,
@@ -903,7 +885,7 @@ export class ClinicBillingService {
     }
     const receipt = await this.receipts.create(tx, ctx, deskScope(a.branchId), {
       requestId: input.requestId,
-      customerId: await this.customer(tx, ctx.tenantId, s.customerId),
+      customerId: await walkInCustomer(tx, ctx.tenantId, s.customerId),
       branchId: a.branchId,
       accountId: input.accountId,
       date: new Date(`${await companyDay(tx, ctx.tenantId)}T00:00:00.000Z`),
@@ -1163,7 +1145,7 @@ export class ClinicBillingService {
       if (!s?.serviceItemId || !s.taxCodeId) {
         throw new ConflictException({ code: 'CLINIC_BILLING_NOT_SET' });
       }
-      customerId = await this.customer(tx, ctx.tenantId, s.customerId);
+      customerId = await walkInCustomer(tx, ctx.tenantId, s.customerId);
       const doc = await this.invoice(
         tx,
         ctx,

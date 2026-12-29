@@ -153,7 +153,17 @@ const RxLine = z.strictObject({
   frequency: text(100).nullable().optional(),
   duration: text(100).nullable().optional(),
   note: text(300).nullable().optional(),
+  id: uuid.optional(),
+  itemId: uuid.nullable().optional(),
+  qty: z
+    .string()
+    .regex(/^\d{1,9}(\.\d{1,4})?$/)
+    .refine((v) => Number(v) > 0)
+    .nullable()
+    .optional(),
+  allergyAck: z.boolean().optional(),
 });
+const DrugsQuery = z.strictObject({ q: text(100), appointmentId: uuid });
 const VisitBody = z.strictObject({
   /** The note as it was read; null for the first save. */
   updatedAt: z.string().datetime().nullable(),
@@ -578,6 +588,14 @@ export class ClinicController {
     // Nobody overwrites what they may not read.
     need(req, 'clinic.records.view');
     return this.inTenant(req, (tx) => this.visits.save(tx, ctxOf(req), id, b));
+  }
+
+  /** For the prescription; nothing without the pharmacy app. */
+  @Get('drugs')
+  @RequirePermission('clinic.records.write')
+  drugs(@Req() req: AuthzRequest, @Query(new ZodPipe(DrugsQuery)) q: z.infer<typeof DrugsQuery>) {
+    if (!req.access!.modules.has('pharmacy')) return [];
+    return this.inTenant(req, (tx) => this.visits.drugs(tx, q.appointmentId, q.q));
   }
 
   @Get('billing-settings')

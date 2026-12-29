@@ -833,6 +833,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Edit medicine details',
   },
   {
+    key: 'pharmacy.prescriptions.dispense',
+    module: 'pharmacy',
+    nameAr: 'صرف الوصفات الطبية', // terminology-ignore: medical prescriptions, not recipes
+    nameEn: 'Dispense prescriptions',
+  },
+  {
     key: 'pharmacy.insurance.sell',
     module: 'pharmacy',
     nameAr: 'الصرف على التأمين ومتابعة المطالبات',
