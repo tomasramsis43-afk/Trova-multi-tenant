@@ -59,6 +59,35 @@ export interface Appointment {
     hasAllergy: boolean | null;
   };
 }
+export interface Slots {
+  /** False: no working hours were entered, so any time is taken. */
+  scheduled: boolean;
+  away: boolean;
+  slots: number[];
+  next: string | null;
+}
+export interface Absence {
+  id: string;
+  from: string;
+  to: string;
+  startMinute: number | null;
+  endMinute: number | null;
+}
+export interface Schedule {
+  hours: { weekday: number; startMinute: number; endMinute: number }[];
+  absences: Absence[];
+}
+export interface AbsenceMade {
+  id: string;
+  /** How many appointments it hits; `affected` names them for who may see appointments. */
+  count: number;
+  affected: {
+    id: string;
+    date: string;
+    startMinute: number | null;
+    patient: { name: string; phone: string | null };
+  }[];
+}
 export interface PatientRow {
   id: string;
   fileNo: string;
@@ -194,19 +223,86 @@ export interface ClinicTest {
   kind: TestKind;
   price: string;
   isActive: boolean;
+  /** How many measurements it reports. */
+  items: number;
+}
+export type ResultFlag = 'normal' | 'low' | 'high' | 'critical_low' | 'critical_high' | 'abnormal';
+export interface Bounds {
+  low: string | null;
+  high: string | null;
+  criticalLow: string | null;
+  criticalHigh: string | null;
+}
+export interface ResultLine {
+  name: string;
+  unit: string | null;
+  value: string;
+  low: string | null;
+  high: string | null;
+  normalText: string | null;
+  flag: ResultFlag | null;
 }
 export interface Order {
   id: string;
   name: string;
   kind: TestKind;
   status: 'requested' | 'done' | 'cancelled';
+  requestedAt: string;
+  doctor: string;
+  sampleNo: number | null;
+  sampledAt: string | null;
   result: string | null;
+  resultAt: string | null;
+  verifiedAt: string | null;
+  correctedAt: string | null;
+  critical: boolean;
+}
+/** An order as the doctor's side reads it. */
+export interface OrderResult extends Order {
+  lines: ResultLine[];
+  criticalSeenAt: string | null;
+  attachments: number;
 }
 export interface QueuedOrder extends Order {
-  requestedAt: string;
   patient: string;
   fileNo: string;
-  doctor: string;
+  sampleRejected: string | null;
+}
+export interface OrderItem {
+  id: string;
+  name: string;
+  unit: string | null;
+  kind: 'number' | 'text';
+  normalText: string | null;
+  range: Bounds | null;
+  previous: { value: string; at: string } | null;
+}
+/** One order with what is needed to fill and to print it. */
+export interface OrderDetail extends Order {
+  patient: {
+    name: string;
+    fileNo: string;
+    gender: 'male' | 'female' | null;
+    ageDays: number | null;
+  };
+  sampleRejected: string | null;
+  verifiedBy: string | null;
+  criticalSeenAt: string | null;
+  lines: ResultLine[];
+  items: OrderItem[];
+}
+export interface ItemRange extends Bounds {
+  gender: 'male' | 'female' | null;
+  minDays: number | null;
+  maxDays: number | null;
+}
+export interface TestItem {
+  id: string;
+  name: string;
+  unit: string | null;
+  kind: 'number' | 'text';
+  normalText: string | null;
+  ranges: ItemRange[];
 }
 export interface TestsFee {
   patient: string;

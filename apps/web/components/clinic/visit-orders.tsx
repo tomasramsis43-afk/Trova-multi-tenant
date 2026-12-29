@@ -5,19 +5,23 @@ import { api } from '../../lib/api';
 import { CLINIC_ERRORS } from '../../lib/messages/clinic';
 import { errorText, Pending, useLoad } from '../purchases/common';
 import { Alert, SelectField } from '../ui';
-import { CLN, KIND, type ClinicTest, type Order } from './data';
+import { CLN, type ClinicTest, type OrderResult } from './data';
+import { OrderResultView } from './order-result';
 import { tr } from '../../lib/i18n';
 
 /** What the doctor asked the lab and imaging for at this visit, and what came back. */
 export function VisitOrders({
   appointmentId,
   canWrite,
+  onPrint,
 }: {
   appointmentId: string;
   canWrite: boolean;
+  /** Opens a verified report; the page decides what is on paper. */
+  onPrint: (orderId: string) => void;
 }) {
   const orders = useLoad(
-    () => api<Order[]>(`${CLN}/appointments/${appointmentId}/orders`),
+    () => api<OrderResult[]>(`${CLN}/appointments/${appointmentId}/orders`),
     appointmentId,
     CLINIC_ERRORS,
   );
@@ -53,25 +57,21 @@ export function VisitOrders({
           <ul>
             {orders.data.map((o) => (
               <li key={o.id}>
-                <b>{o.name}</b> <span className="t-muted">{tr(KIND[o.kind])}</span>
-                {o.status === 'done' ? (
-                  <div style={{ whiteSpace: 'pre-wrap' }}>{o.result}</div>
-                ) : (
-                  <>
-                    {' '}
-                    <span className="t-badge is-warn">{tr('في انتظار النتيجة')}</span>{' '}
-                    {canWrite ? (
-                      <button
-                        type="button"
-                        className="t-linkbtn"
-                        disabled={busy}
-                        onClick={() => void send(`orders/${o.id}/cancel`, {})}
-                      >
-                        {tr('إلغاء الطلب')}
-                      </button>
-                    ) : null}
-                  </>
-                )}
+                <OrderResultView
+                  order={o}
+                  onChanged={orders.reload}
+                  onPrint={() => onPrint(o.id)}
+                />
+                {o.status === 'requested' && canWrite ? (
+                  <button
+                    type="button"
+                    className="t-linkbtn"
+                    disabled={busy}
+                    onClick={() => void send(`orders/${o.id}/cancel`, {})}
+                  >
+                    {tr('إلغاء الطلب')}
+                  </button>
+                ) : null}
               </li>
             ))}
           </ul>

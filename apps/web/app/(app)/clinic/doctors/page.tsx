@@ -14,9 +14,17 @@ const DoctorDialog = dynamic(
   { ssr: false },
 );
 
+const ScheduleDialog = dynamic(
+  () => import('../../../../components/clinic/schedule-dialog').then((m) => m.ScheduleDialog),
+  { ssr: false },
+);
+
 export default function ClinicDoctorsPage() {
   const { access, may, writable } = useClinicAccess();
   const manage = may('setup.manage') && writable;
+  // The desk records absences; the working week is set up with the doctors.
+  const absences = (manage || may('appointments.manage')) && writable;
+  const [scheduleOf, setScheduleOf] = useState<Doctor | null>(null);
   const doctors = useDoctors();
   const [open, setOpen] = useState<Doctor | 'new' | null>(null);
 
@@ -67,6 +75,15 @@ export default function ClinicDoctorsPage() {
                         </span>
                       </td>
                       <td>
+                        {absences ? (
+                          <button
+                            type="button"
+                            className="t-btn t-btn-ghost"
+                            onClick={() => setScheduleOf(d)}
+                          >
+                            {tr('الدوام والإجازات')}
+                          </button>
+                        ) : null}
                         {manage ? (
                           <button
                             type="button"
@@ -88,6 +105,14 @@ export default function ClinicDoctorsPage() {
         </section>
       )}
       {manage ? <BillingSettingsPanel /> : null}
+      {scheduleOf ? (
+        <ScheduleDialog
+          doctor={scheduleOf}
+          editHours={manage}
+          editAbsences={absences}
+          onClose={() => setScheduleOf(null)}
+        />
+      ) : null}
       {open ? (
         <DoctorDialog
           doctor={open === 'new' ? undefined : open}

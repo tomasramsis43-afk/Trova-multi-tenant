@@ -559,6 +559,7 @@ describe('ready roles', () => {
       '20270130010000_fleet_role',
       '20270131010000_fleet_rentals_role',
       '20270201000000_role_names',
+      '20270202010000_clinic_lab_verify_role',
     ]
       .map((m) =>
         readFileSync(
