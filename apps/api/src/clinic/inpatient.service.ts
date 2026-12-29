@@ -10,6 +10,8 @@ import { toDate } from '../accounting/dates.js';
 import { liveInvoices } from '../projects/billed.js';
 import { ClinicBillingService } from './billing.service.js';
 import { audit, companyDay, expectBranch, isDuplicate, type Ctx } from './common.js';
+import { stopAll } from './stay.service.js';
+import { stayWatch } from './watch.js';
 
 export interface BedInput {
   branchId?: string;
@@ -40,8 +42,11 @@ export class InpatientService {
     return toDate(await companyDay(tx, ctx.tenantId));
   }
 
-  /** Without the right to admit, a bed is only taken or free: no names. */
-  async beds(tx: TenantTx, names: boolean) {
+  /**
+   * Without the right to admit, a bed is only taken or free: no names. The latest vital signs
+   * and the late doses are for who reads medical files.
+   */
+  async beds(tx: TenantTx, ctx: Ctx, names: boolean, records: boolean) {
     const rows = await tx.clinicBed.findMany({
       include: {
         branch: { select: { id: true, nameAr: true } },
@@ -57,6 +62,13 @@ export class InpatientService {
       },
       orderBy: [{ branchId: 'asc' }, { ward: 'asc' }, { name: 'asc' }],
     });
+    const watch = records
+      ? await stayWatch(
+          tx,
+          ctx.tenantId,
+          rows.flatMap((b) => b.admissions.map((a) => a.id)),
+        )
+      : null;
     return rows.map((b) => {
       const a = b.admissions[0];
       return {
@@ -75,6 +87,7 @@ export class InpatientService {
                 fileNo: a.patient.fileNo,
                 doctor: a.provider.name,
                 since: day(a.admittedDay),
+                watch: watch?.get(a.id) ?? null,
               }
             : null,
       };
@@ -153,7 +166,7 @@ export class InpatientService {
   }
 
   /** Who is in, or who left and may still owe. */
-  async list(tx: TenantTx, status: 'admitted' | 'discharged') {
+  async list(tx: TenantTx, ctx: Ctx, status: 'admitted' | 'discharged', records: boolean) {
     const include = {
       extraClaims: { select: { invoiceId: true } },
       patient: { select: { name: true, fileNo: true } },
@@ -186,6 +199,14 @@ export class InpatientService {
       });
     }
     const rows = [...latest, ...older];
+    const watch =
+      records && status === 'admitted'
+        ? await stayWatch(
+            tx,
+            ctx.tenantId,
+            rows.map((a) => a.id),
+          )
+        : null;
     const live = await liveInvoices(
       tx,
       rows.flatMap((a) => [a.invoiceId, ...a.extraClaims.map((c) => c.invoiceId)]),
@@ -200,6 +221,7 @@ export class InpatientService {
       admittedDay: day(a.admittedDay),
       dischargedDay: a.dischargedDay ? day(a.dischargedDay) : null,
       due: due.has(a.id),
+      watch: watch?.get(a.id) ?? null,
       total: a.total?.toFixed() ?? null,
       adjustable:
         status === 'discharged' &&
@@ -245,6 +267,7 @@ export class InpatientService {
       summary: a.summary,
       admittedDay: day(a.admittedDay),
       dischargedDay: a.dischargedDay ? day(a.dischargedDay) : null,
+      watch: (await stayWatch(tx, ctx.tenantId, [id])).get(id)!,
       supplies: a.supplies.map((s) => ({
         id: s.id,
         name: s.name,
@@ -393,7 +416,13 @@ export class InpatientService {
       where: { admissionId: id, returned: false },
       select: { amount: true },
     });
+    // Tests and services of the stay, those still awaiting a result among them.
+    const orders = await tx.clinicOrder.findMany({
+      where: { admissionId: id, status: { not: 'cancelled' } },
+      select: { price: true },
+    });
     const total = add(
+      ...orders.map((o) => o.price.toFixed()),
       ...supplies.map((s) => s.amount.toFixed()),
       a.billedBefore.toFixed(),
       mul(a.dailyPrice.toFixed(), String(n)),
@@ -403,6 +432,7 @@ export class InpatientService {
       where: { id },
       data: { status: 'discharged', dischargedDay: today, summary, total },
     });
+    await stopAll(tx, ctx, id, 'خروج المريض');
     await audit(tx, ctx, 'admission.discharge', 'clinic_admission', id);
   }
 
@@ -418,6 +448,21 @@ export class InpatientService {
     if (await tx.clinicOperation.count({ where: { admissionId: id, status: 'done' } })) {
       throw new ConflictException({ code: 'OPERATION_DONE' });
     }
+    // A sample, a result or a given dose is part of the file: that stay is discharged instead.
+    const worked = await tx.clinicOrder.count({
+      where: {
+        admissionId: id,
+        status: { not: 'cancelled' },
+        OR: [{ status: 'done' }, { sampledAt: { not: null } }],
+      },
+    });
+    if (worked) throw new ConflictException({ code: 'ORDERS_STARTED' });
+    // Doses lock their order: a record being written is waited for.
+    await tx.$executeRaw`SELECT 1 FROM clinic_med_orders WHERE admission_id = ${id}::uuid FOR UPDATE`;
+    const doses = await tx.clinicMedDose.count({
+      where: { order: { admissionId: id }, status: 'given', voidedAt: null },
+    });
+    if (doses) throw new ConflictException({ code: 'DOSES_GIVEN' });
     // Money taken ahead is given back from the accounts first.
     if (compare(await this.billing.depositLeft(tx, id), '0') > 0) {
       throw new ConflictException({ code: 'DEPOSIT_HELD' });
@@ -426,6 +471,11 @@ export class InpatientService {
       where: { admissionId: id },
       data: { status: 'cancelled' },
     });
+    await tx.clinicOrder.updateMany({
+      where: { admissionId: id, status: 'requested' },
+      data: { status: 'cancelled' },
+    });
+    await stopAll(tx, ctx, id, 'إلغاء الإدخال');
     await tx.clinicAdmission.update({ where: { id }, data: { status: 'cancelled' } });
     await audit(tx, ctx, 'admission.cancel', 'clinic_admission', id);
   }

@@ -314,6 +314,7 @@ const SupplyBody = z.strictObject({
     .regex(/^\d{1,9}(\.\d{1,4})?$/)
     .refine((v) => Number(v) > 0),
   lotCode: text(100).optional(),
+  medOrderId: uuid.optional(),
 });
 const AdjustBody = z.strictObject({ total: money, reason: text(300) });
 /** Supplies move stock and post to the books: both apps must be on. */
@@ -827,7 +828,10 @@ export class ClinicController {
   @Get('beds')
   @RequireAnyPermission('clinic.inpatient.manage', 'clinic.setup.manage')
   beds(@Req() req: AuthzRequest) {
-    return this.inTenant(req, (tx) => this.inpatient.beds(tx, may(req, 'clinic.inpatient.manage')));
+    const names = may(req, 'clinic.inpatient.manage');
+    return this.inTenant(req, (tx) =>
+      this.inpatient.beds(tx, ctxOf(req), names, names && seesRecords(req)),
+    );
   }
 
   @Post('beds')
@@ -881,7 +885,9 @@ export class ClinicController {
     @Req() req: AuthzRequest,
     @Query(new ZodPipe(AdmissionsQuery)) b: z.infer<typeof AdmissionsQuery>,
   ) {
-    return this.inTenant(req, (tx) => this.inpatient.list(tx, b.status));
+    return this.inTenant(req, (tx) =>
+      this.inpatient.list(tx, ctxOf(req), b.status, seesRecords(req)),
+    );
   }
 
   @Post('admissions')

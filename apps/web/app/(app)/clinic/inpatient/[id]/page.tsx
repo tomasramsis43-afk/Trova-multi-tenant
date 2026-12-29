@@ -11,8 +11,15 @@ import {
   useDoctors,
   type Procedure,
   type Stay,
-  type SupplyItems,
 } from '../../../../../components/clinic/data';
+import { GiveSupply } from '../../../../../components/clinic/give-supply';
+import { ReportDialog } from '../../../../../components/clinic/report-dialog';
+import { ServicesPanel } from '../../../../../components/clinic/services-panel';
+import { MarPanel } from '../../../../../components/clinic/stay-mar';
+import { MedOrdersPanel } from '../../../../../components/clinic/stay-meds';
+import { VitalsPanel } from '../../../../../components/clinic/stay-vitals';
+import { VisitOrders } from '../../../../../components/clinic/visit-orders';
+import { WatchBadges } from '../../../../../components/clinic/watch-badges';
 import { latin } from '../../../../../components/inventory/common';
 import { errorText, grid, Pending, useLoad } from '../../../../../components/purchases/common';
 import { Alert, Field, SelectField } from '../../../../../components/ui';
@@ -22,13 +29,27 @@ import { today } from '../../../../../lib/ledger';
 import { CLINIC_ERRORS } from '../../../../../lib/messages/clinic';
 import { isEn, tr } from '../../../../../lib/i18n';
 
-/** One stay as the doctor reads it: why, the follow-up notes and the operations. */
+const TABS = {
+  vitals: 'العلامات الحيوية',
+  meds: 'الأدوية',
+  tests: 'التحاليل والخدمات',
+  follow: 'المتابعة',
+} as const;
+
+/**
+ * One stay as the doctor and the nurse read it: vital signs, medication, tests and services,
+ * operations, supplies and notes.
+ */
 export default function StayPage() {
   const { id } = useParams<{ id: string }>();
   const { may, writable } = useClinicAccess();
   const stay = useLoad(() => api<Stay>(`${CLN}/admissions/${id}`), id, CLINIC_ERRORS);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<keyof typeof TABS>('vitals');
+  const [report, setReport] = useState<string | null>(null);
+  // A change to orders or doses is read again by the lists beside it.
+  const [meds, setMeds] = useState(0);
 
   async function send(path: string, body: object): Promise<boolean> {
     setBusy(true);
@@ -50,6 +71,13 @@ export default function StayPage() {
   const admitted = a.status === 'admitted' && writable;
   const open = admitted && may('records.write');
   const nursing = admitted && may('nursing.write');
+  // Records of the last day may still be completed after a discharge.
+  const records = writable && (may('records.write') || may('nursing.write'));
+  const changed = () => stay.reload();
+  const medsChanged = () => {
+    setMeds((n) => n + 1);
+    stay.reload();
+  };
   return (
     <>
       <div className="t-ph">
@@ -59,6 +87,7 @@ export default function StayPage() {
             {a.patient.fileNo} · {a.doctor} · {a.bed.name} · {formatDate(a.admittedDay)}
             {a.dischargedDay ? ` - ${formatDate(a.dischargedDay)}` : ''}
           </p>
+          {a.status === 'admitted' ? <WatchBadges watch={a.watch} /> : null}
         </div>
         <Link className="t-btn t-btn-ghost" href="/clinic/inpatient">
           {tr('رجوع')}
@@ -85,79 +114,133 @@ export default function StayPage() {
         </section>
       ) : null}
 
-      <section className="t-panel" aria-labelledby="h-ops">
-        <div className="t-panel-h">
-          <h2 id="h-ops">{tr('العمليات الجراحية')}</h2>
-        </div>
-        <div className="t-panel-b">
-          {a.operations.length ? (
-            <ul>
-              {a.operations.map((o) => (
-                <Operation key={o.id} o={o} open={open} busy={busy} send={send} />
-              ))}
-            </ul>
-          ) : (
-            <p className="t-muted">{tr('لا توجد عمليات جراحية')}</p>
-          )}
-          {open ? <Schedule id={id} from={a.admittedDay} busy={busy} send={send} /> : null}
-        </div>
-      </section>
+      <div
+        className="t-seg"
+        role="group"
+        aria-label={tr('أقسام الملف')}
+        style={{ marginBlock: 12 }}
+      >
+        {(Object.keys(TABS) as (keyof typeof TABS)[]).map((k) => (
+          <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}>
+            {tr(TABS[k])}
+          </button>
+        ))}
+      </div>
 
-      <section className="t-panel" aria-labelledby="h-supplies">
-        <div className="t-panel-h">
-          <h2 id="h-supplies">{tr('الأدوية والمستلزمات')}</h2>
-        </div>
-        <div className="t-panel-b">
-          {a.supplies.length ? (
-            <ul>
-              {a.supplies.map((s) => (
-                <li key={s.id}>
-                  <b>{s.name}</b>{' '}
-                  <span className="t-muted">
-                    × {s.qty} · {formatAmount(s.amount, 2)}
-                  </span>{' '}
-                  {nursing ? (
-                    <button
-                      type="button"
-                      className="t-linkbtn"
-                      disabled={busy}
-                      onClick={() => void send(`supplies/${s.id}/return`, {})}
-                    >
-                      {tr('إرجاع إلى المستودع')}
-                    </button>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="t-muted">{tr('لم يُصرف شيء')}</p>
-          )}
-          {nursing ? <Give id={id} busy={busy} send={send} /> : null}
-        </div>
-      </section>
+      {tab === 'vitals' ? (
+        <VitalsPanel id={id} canRecord={records && a.status !== 'cancelled'} onChanged={changed} />
+      ) : null}
 
-      <section className="t-panel" aria-labelledby="h-notes">
-        <div className="t-panel-h">
-          <h2 id="h-notes">{tr('ملاحظات المتابعة')}</h2>
+      {tab === 'meds' ? (
+        <div style={{ display: 'grid', gap: 16 }}>
+          <MedOrdersPanel
+            key={`orders-${meds}`}
+            id={id}
+            allergies={a.patient.allergies}
+            canOrder={open}
+            canSupply={nursing}
+            onChanged={medsChanged}
+          />
+          <MarPanel
+            key={`mar-${meds}`}
+            id={id}
+            patient={{
+              name: a.patient.name,
+              fileNo: a.patient.fileNo,
+              bed: a.bed.name,
+              allergies: a.patient.allergies,
+            }}
+            canRecord={records && a.status !== 'cancelled'}
+            onChanged={changed}
+          />
         </div>
-        <div className="t-panel-b">
-          {open || nursing ? <NoteForm id={id} busy={busy} send={send} /> : null}
-          {a.notes.length ? (
-            <ul>
-              {a.notes.map((n) => (
-                <li key={n.id}>
-                  <div style={{ whiteSpace: 'pre-wrap' }}>{n.text}</div>
-                  <span className="t-muted">
-                    {new Date(n.at).toLocaleString(isEn() ? 'en' : 'ar-EG-u-nu-latn')} · {n.by}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="t-muted">{tr('لا توجد ملاحظات')}</p>
-          )}
+      ) : null}
+
+      {tab === 'tests' ? (
+        <div style={{ display: 'grid', gap: 16 }}>
+          <VisitOrders base={`admissions/${id}`} canWrite={open} onPrint={setReport} />
+          <ServicesPanel base={`admissions/${id}`} open={admitted} />
+          {report ? <ReportDialog orderId={report} onClose={() => setReport(null)} /> : null}
         </div>
-      </section>
+      ) : null}
+
+      {tab !== 'follow' ? null : (
+        <div style={{ display: 'grid', gap: 16 }}>
+          <section className="t-panel" aria-labelledby="h-ops">
+            <div className="t-panel-h">
+              <h2 id="h-ops">{tr('العمليات الجراحية')}</h2>
+            </div>
+            <div className="t-panel-b">
+              {a.operations.length ? (
+                <ul>
+                  {a.operations.map((o) => (
+                    <Operation key={o.id} o={o} open={open} busy={busy} send={send} />
+                  ))}
+                </ul>
+              ) : (
+                <p className="t-muted">{tr('لا توجد عمليات جراحية')}</p>
+              )}
+              {open ? <Schedule id={id} from={a.admittedDay} busy={busy} send={send} /> : null}
+            </div>
+          </section>
+
+          <section className="t-panel" aria-labelledby="h-supplies">
+            <div className="t-panel-h">
+              <h2 id="h-supplies">{tr('الأدوية والمستلزمات')}</h2>
+            </div>
+            <div className="t-panel-b">
+              {a.supplies.length ? (
+                <ul>
+                  {a.supplies.map((s) => (
+                    <li key={s.id}>
+                      <b>{s.name}</b>{' '}
+                      <span className="t-muted">
+                        × {s.qty} · {formatAmount(s.amount, 2)}
+                      </span>{' '}
+                      {nursing ? (
+                        <button
+                          type="button"
+                          className="t-linkbtn"
+                          disabled={busy}
+                          onClick={() => void send(`supplies/${s.id}/return`, {})}
+                        >
+                          {tr('إرجاع إلى المستودع')}
+                        </button>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="t-muted">{tr('لم يُصرف شيء')}</p>
+              )}
+              {nursing ? <GiveSupply id={id} busy={busy} send={send} /> : null}
+            </div>
+          </section>
+
+          <section className="t-panel" aria-labelledby="h-notes">
+            <div className="t-panel-h">
+              <h2 id="h-notes">{tr('ملاحظات المتابعة')}</h2>
+            </div>
+            <div className="t-panel-b">
+              {open || nursing ? <NoteForm id={id} busy={busy} send={send} /> : null}
+              {a.notes.length ? (
+                <ul>
+                  {a.notes.map((n) => (
+                    <li key={n.id}>
+                      <div style={{ whiteSpace: 'pre-wrap' }}>{n.text}</div>
+                      <span className="t-muted">
+                        {new Date(n.at).toLocaleString(isEn() ? 'en' : 'ar-EG-u-nu-latn')} · {n.by}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="t-muted">{tr('لا توجد ملاحظات')}</p>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
     </>
   );
 }
@@ -330,87 +413,5 @@ function NoteForm({ id, busy, send }: { id: string; busy: boolean; send: Send })
         {tr('أضف')}
       </button>
     </div>
-  );
-}
-
-function Give({ id, busy, send }: { id: string; busy: boolean; send: Send }) {
-  const [q, setQ] = useState('');
-  const found = useLoad(
-    () =>
-      api<SupplyItems>(
-        `${CLN}/admissions/${id}/supply-items${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`,
-      ),
-    q.trim(),
-    CLINIC_ERRORS,
-  );
-  const [item, setItem] = useState('');
-  const [warehouse, setWarehouse] = useState('');
-  const [qty, setQty] = useState('1');
-  const [lot, setLot] = useState('');
-  // One number for one give: sending it again after a lost answer gives once.
-  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
-  const picked = found.data?.items.find((i) => i.id === item);
-  const from = warehouse || found.data?.warehouses[0]?.id || '';
-  const qtyOk = /^\d{1,9}(\.\d{1,4})?$/.test(qty) && Number(qty) > 0;
-  return (
-    <>
-      <div style={grid}>
-        <Field label={tr('ابحث عن صنف')} value={q} onChange={(e) => setQ(e.target.value)} />
-        <SelectField label={tr('الصنف')} value={item} onChange={(e) => setItem(e.target.value)}>
-          <option value="">{tr('اختر')}</option>
-          {found.data?.items.map((i) => (
-            <option key={i.id} value={i.id}>
-              {i.nameAr}
-            </option>
-          ))}
-        </SelectField>
-        {(found.data?.warehouses.length ?? 0) > 1 ? (
-          <SelectField
-            label={tr('من مستودع')}
-            value={from}
-            onChange={(e) => setWarehouse(e.target.value)}
-          >
-            {found.data!.warehouses.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.nameAr}
-              </option>
-            ))}
-          </SelectField>
-        ) : null}
-        <Field
-          label={tr('الكمية')}
-          inputMode="decimal"
-          dir="ltr"
-          value={qty}
-          onChange={(e) => setQty(latin(e.target.value))}
-        />
-        {picked && picked.tracking !== 'none' ? (
-          <Field label={tr('رقم التشغيلة')} value={lot} onChange={(e) => setLot(e.target.value)} />
-        ) : null}
-      </div>
-      <button
-        type="button"
-        className="t-btn t-btn-secondary"
-        disabled={busy || !picked || !from || !qtyOk || (picked.tracking !== 'none' && !lot.trim())}
-        onClick={() =>
-          void send(`admissions/${id}/supplies`, {
-            requestId,
-            itemId: item,
-            warehouseId: from,
-            qty,
-            ...(picked!.tracking === 'none' ? {} : { lotCode: lot.trim() }),
-          }).then((ok) => {
-            if (ok) {
-              setItem('');
-              setQty('1');
-              setLot('');
-              setRequestId(crypto.randomUUID());
-            }
-          })
-        }
-      >
-        {tr('صرف', undefined, 'supplies')}
-      </button>
-    </>
   );
 }

@@ -95,6 +95,14 @@ export function StayFeeDialog({
           <p>
             {tr('المبلغ')}: <b>{money(fee.data.total)}</b>
           </p>
+          {fee.data.orders ? (
+            <p className="t-muted">
+              {tr('تشمل الفاتورة تحاليل وأشعة وخدمات علاجية ({n}) بمبلغ {amount}', {
+                n: fee.data.orders.count,
+                amount: money(fee.data.orders.total),
+              })}
+            </p>
+          ) : null}
           <InsuranceChoice
             insurance={insurance}
             used={useInsurance}

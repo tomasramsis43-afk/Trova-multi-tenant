@@ -650,7 +650,7 @@ export class ClinicBillingService {
         content?: OrdersContent;
       }
     >();
-    for (const bookingId of new Set(orders.map((o) => o.bookingId))) {
+    for (const bookingId of new Set(orders.map((o) => o.bookingId!))) {
       const own = orders.filter((o) => o.bookingId === bookingId);
       const owed = own.find((o) => o.invoiceId && owing.has(o.invoiceId))?.invoiceId;
       if (owed) {
@@ -1034,7 +1034,15 @@ export class ClinicBillingService {
     const due = (await this.stayDebts(tx, [id])).get(id);
     const { baseCurrency } = await tx.tenant.findFirstOrThrow({ select: { baseCurrency: true } });
     const accounts = await receivingAccounts(tx, deskScope(a.branchId));
+    // How many tests and services, and what they come to: never which.
+    const orders = await tx.clinicOrder.findMany({
+      where: { admissionId: id, status: { not: 'cancelled' } },
+      select: { price: true },
+    });
     return {
+      orders: orders.length
+        ? { count: orders.length, total: add('0', ...orders.map((o) => o.price.toFixed())) }
+        : null,
       patient: a.patient.name,
       admittedDay: a.admittedDay.toISOString().slice(0, 10),
       dischargedDay: a.dischargedDay!.toISOString().slice(0, 10),

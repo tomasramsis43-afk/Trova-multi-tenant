@@ -145,6 +145,13 @@ function Queue({ writable }: { writable: boolean }) {
                       </td>
                       <td data-label={tr('المريض')}>
                         {o.patient} <span className="t-muted">{o.fileNo}</span>
+                        {o.inpatient ? (
+                          <>
+                            {' '}
+                            <span className="t-badge is-info">{tr('منوّم')}</span>{' '}
+                            <span className="t-muted">{o.bed}</span>
+                          </>
+                        ) : null}
                       </td>
                       <td data-label={tr('الطبيب')}>{o.doctor}</td>
                       <td data-label={tr('العينة')}>

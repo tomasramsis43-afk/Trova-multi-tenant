@@ -115,6 +115,7 @@ export class SuppliesService {
       warehouseId: string;
       qty: string;
       lotCode?: string;
+      medOrderId?: string;
     },
   ): Promise<void> {
     const a = await this.open(tx, admissionId);
@@ -136,6 +137,12 @@ export class SuppliesService {
       where: { id: input.itemId, isStocked: true, isActive: true },
     });
     if (!item) throw new BadRequestException({ code: 'ITEM_NOT_FOUND' });
+    if (
+      input.medOrderId &&
+      !(await tx.clinicMedOrder.count({ where: { id: input.medOrderId, admissionId } }))
+    ) {
+      throw new BadRequestException({ code: 'MED_ORDER_NOT_FOUND' });
+    }
     const unitPrice = await this.price(tx, ctx, item);
     const currency = await this.currency(tx, ctx.tenantId);
     const date = toDate(await companyDay(tx, ctx.tenantId));
@@ -153,6 +160,7 @@ export class SuppliesService {
         itemId: item.id,
         warehouseId: warehouse.id,
         lotCode: input.lotCode ?? null,
+        medOrderId: input.medOrderId ?? null,
         name: item.nameAr,
         qty: input.qty,
         unitPrice,

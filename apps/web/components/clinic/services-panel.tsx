@@ -9,24 +9,21 @@ import { errorText, Pending, useLoad } from '../purchases/common';
 import { Alert, SelectField } from '../ui';
 import { CLN, useClinicAccess, type ClinicTest, type Service } from './data';
 
-/** The treatment services of one visit: recorded by a doctor or a nurse, billed with the tests. */
+/** The treatment services of a visit or a stay: recorded by a doctor or a nurse, then billed. */
 export function ServicesPanel({
-  appointmentId,
+  base,
   open,
   onChanged,
 }: {
-  appointmentId: string;
+  /** `appointments/{id}` or `admissions/{id}`. */
+  base: string;
   /** The patient is here: services can be recorded. */
   open: boolean;
   onChanged?: () => void;
 }) {
   const { may, writable } = useClinicAccess();
   const mayRecord = writable && (may('records.write') || may('nursing.write'));
-  const list = useLoad(
-    () => api<Service[]>(`${CLN}/appointments/${appointmentId}/services`),
-    appointmentId,
-    CLINIC_ERRORS,
-  );
+  const list = useLoad(() => api<Service[]>(`${CLN}/${base}/services`), base, CLINIC_ERRORS);
   const tests = useLoad(() => api<ClinicTest[]>(`${CLN}/tests`), '', CLINIC_ERRORS);
   const [picked, setPicked] = useState('');
   const [busy, setBusy] = useState(false);
@@ -100,9 +97,7 @@ export function ServicesPanel({
               type="button"
               className="t-btn t-btn-secondary"
               disabled={busy || !picked}
-              onClick={() =>
-                void send(`appointments/${appointmentId}/services`, { testIds: [picked] })
-              }
+              onClick={() => void send(`${base}/services`, { testIds: [picked] })}
             >
               {tr('تسجيل الخدمة')}
             </button>

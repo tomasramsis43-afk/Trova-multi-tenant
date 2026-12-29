@@ -1141,6 +1141,8 @@ model Item {
   distLoadLines  DistLoadLine[]
   offers SalesOffer[]
 
+  medOrders ClinicMedOrder[]
+
   @@unique([tenantId, id])
   @@unique([tenantId, sku])
   @@map("items")
@@ -4859,7 +4861,9 @@ model ClinicTest {
 model ClinicOrder {
   id        String            @id @default(uuid(7)) @db.Uuid
   tenantId  String            @map("tenant_id") @db.Uuid
-  bookingId String            @map("booking_id") @db.Uuid
+  bookingId String?           @map("booking_id") @db.Uuid
+  /// An order made during a stay has this instead of a booking.
+  admissionId String?         @map("admission_id") @db.Uuid
   patientId String            @map("patient_id") @db.Uuid
   testId    String            @map("test_id") @db.Uuid
   name      String
@@ -4885,12 +4889,15 @@ model ClinicOrder {
   criticalSeenAt DateTime?          @map("critical_seen_at") @db.Timestamptz(6)
   criticalSeenBy String?            @map("critical_seen_by") @db.Uuid
   lines          ClinicResultLine[]
-  booking   Booking           @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_booking_fkey")
+  booking   Booking?          @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_booking_fkey")
   patient   ClinicPatient     @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_patient_fkey")
   test      ClinicTest        @relation(fields: [tenantId, testId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_test_fkey")
   claim     ClinicExtraClaim? @relation(fields: [tenantId, claimId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_claim_fkey")
 
+  admission ClinicAdmission?  @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_admission_fkey")
+
   @@index([tenantId, bookingId])
+  @@index([tenantId, admissionId])
   @@index([tenantId, patientId])
   @@index([tenantId, status, createdAt], map: "clinic_orders_tenant_id_status_idx")
   @@unique([tenantId, id])
@@ -5040,6 +5047,9 @@ model ClinicAdmission {
   bed           ClinicBed             @relation(fields: [tenantId, bedId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_bed_fkey")
   branch        Branch                @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_branch_fkey")
   extraClaims ClinicExtraClaim[]
+  orders      ClinicOrder[]
+  vitals      ClinicVital[]
+  medOrders   ClinicMedOrder[]
   emergency     ClinicEmergency?
 
   @@unique([tenantId, id])
@@ -5183,6 +5193,8 @@ model ClinicSupply {
   cost        Decimal         @db.Decimal(20, 6)
   date        DateTime        @db.Date
   returned    Boolean         @default(false)
+  medOrderId  String?         @map("med_order_id") @db.Uuid
+  medOrder    ClinicMedOrder? @relation(fields: [tenantId, medOrderId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_supplies_med_order_fkey")
   createdBy   String          @map("created_by") @db.Uuid
   createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   admission   ClinicAdmission @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_supplies_admission_fkey")
@@ -6107,4 +6119,118 @@ model SalesInvoiceCorrectionMoney {
 
   @@id([tenantId, oldInvoiceId, receiptId])
   @@map("sales_invoice_correction_money")
+}
+
+/// Vital signs of a stay. Never edited; a mistaken row is voided and stays readable.
+model ClinicVital {
+  id            String               @id @default(uuid(7)) @db.Uuid
+  tenantId      String               @map("tenant_id") @db.Uuid
+  admissionId   String               @map("admission_id") @db.Uuid
+  takenAt       DateTime             @map("taken_at") @db.Timestamptz(6)
+  takenBy       String               @map("taken_by") @db.Uuid
+  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  bpSystolic    Int?                 @map("bp_systolic")
+  bpDiastolic   Int?                 @map("bp_diastolic")
+  pulse         Int?
+  temperature   Decimal?             @db.Decimal(4, 1)
+  oxygen        Int?
+  respiration   Int?
+  pain          Int?
+  consciousness ClinicConsciousness?
+  onOxygen      Boolean              @default(false) @map("on_oxygen")
+  /// mg/dL
+  glucose       Decimal?             @db.Decimal(6, 1)
+  note          String?
+  voidedAt      DateTime?            @map("voided_at") @db.Timestamptz(6)
+  voidedBy      String?              @map("voided_by") @db.Uuid
+  voidReason    String?              @map("void_reason")
+  admission     ClinicAdmission      @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_vitals_admission_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, admissionId, takenAt], map: "clinic_vitals_admission_idx")
+  @@map("clinic_vitals")
+}
+
+enum ClinicMedRoute {
+  oral
+  iv
+  im
+  sc
+  sublingual
+  inhaled
+  topical
+  rectal
+  drops
+  other
+}
+
+enum ClinicMedKind {
+  once
+  interval
+  times
+  prn
+}
+
+enum ClinicDoseStatus {
+  given
+  held
+  refused
+  missed
+}
+
+/// A doctor's medication order during a stay. Never edited: stopped, and a new one written.
+model ClinicMedOrder {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  tenantId    String          @map("tenant_id") @db.Uuid
+  admissionId String          @map("admission_id") @db.Uuid
+  itemId      String?         @map("item_id") @db.Uuid
+  drug        String
+  dose        String
+  route       ClinicMedRoute
+  kind        ClinicMedKind
+  everyHours  Int?            @map("every_hours")
+  /// Minutes of the day on the company's clock.
+  times       Int[]           @default([])
+  startAt     DateTime        @map("start_at") @db.Timestamptz(6)
+  endAt       DateTime?       @map("end_at") @db.Timestamptz(6)
+  maxPerDay   Int?            @map("max_per_day")
+  instructions String?
+  reason      String?
+  allergyAck  Boolean         @default(false) @map("allergy_ack")
+  createdBy   String          @map("created_by") @db.Uuid
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  stoppedAt   DateTime?       @map("stopped_at") @db.Timestamptz(6)
+  stoppedBy   String?         @map("stopped_by") @db.Uuid
+  stopReason  String?         @map("stop_reason")
+  admission   ClinicAdmission @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_med_orders_admission_fkey")
+  item        Item?           @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_med_orders_item_fkey")
+  doses       ClinicMedDose[]
+  supplies    ClinicSupply[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, admissionId], map: "clinic_med_orders_admission_idx")
+  @@map("clinic_med_orders")
+}
+
+/// What happened to one dose. A partial unique index keeps one standing record per due time.
+model ClinicMedDose {
+  id         String           @id @default(uuid(7)) @db.Uuid
+  tenantId   String           @map("tenant_id") @db.Uuid
+  orderId    String           @map("order_id") @db.Uuid
+  /// Null for a dose given when needed.
+  dueAt      DateTime?        @map("due_at") @db.Timestamptz(6)
+  status     ClinicDoseStatus
+  at         DateTime         @db.Timestamptz(6)
+  by         String           @db.Uuid
+  dose       String?
+  note       String?
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  voidedAt   DateTime?        @map("voided_at") @db.Timestamptz(6)
+  voidedBy   String?          @map("voided_by") @db.Uuid
+  voidReason String?          @map("void_reason")
+  order      ClinicMedOrder   @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_med_doses_order_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, orderId, at], map: "clinic_med_doses_order_idx")
+  @@map("clinic_med_doses")
 }

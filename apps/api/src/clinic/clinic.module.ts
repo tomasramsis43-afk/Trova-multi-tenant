@@ -17,12 +17,14 @@ import { EmergencyService } from './emergency.service.js';
 import { PatientsService } from './patients.service.js';
 import { ScheduleService } from './schedule.service.js';
 import { ClinicSetupService } from './setup.service.js';
+import { StayController } from './stay.controller.js';
+import { StayService } from './stay.service.js';
 import { SuppliesService } from './supplies.service.js';
 import { VisitsService } from './visits.service.js';
 
 @Module({
   imports: [AuthModule, BookingModule, SalesModule, InventoryModule, AccountingModule],
-  controllers: [ClinicController, EmergencyController],
+  controllers: [ClinicController, EmergencyController, StayController],
   providers: [
     ClinicSetupService,
     PatientsService,
@@ -35,6 +37,7 @@ import { VisitsService } from './visits.service.js';
     LabService,
     InpatientService,
     SuppliesService,
+    StayService,
     AuthzService,
     PermissionGuard,
   ],

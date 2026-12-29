@@ -9,22 +9,19 @@ import { CLN, type ClinicTest, type OrderResult } from './data';
 import { OrderResultView } from './order-result';
 import { tr } from '../../lib/i18n';
 
-/** What the doctor asked the lab and imaging for at this visit, and what came back. */
+/** What the doctor asked the lab and imaging for at a visit or during a stay, and what came back. */
 export function VisitOrders({
-  appointmentId,
+  base,
   canWrite,
   onPrint,
 }: {
-  appointmentId: string;
+  /** `appointments/{id}` or `admissions/{id}`. */
+  base: string;
   canWrite: boolean;
   /** Opens a verified report; the page decides what is on paper. */
   onPrint: (orderId: string) => void;
 }) {
-  const orders = useLoad(
-    () => api<OrderResult[]>(`${CLN}/appointments/${appointmentId}/orders`),
-    appointmentId,
-    CLINIC_ERRORS,
-  );
+  const orders = useLoad(() => api<OrderResult[]>(`${CLN}/${base}/orders`), base, CLINIC_ERRORS);
   const tests = useLoad(() => api<ClinicTest[]>(`${CLN}/tests`), '', CLINIC_ERRORS);
   const [picked, setPicked] = useState('');
   const [busy, setBusy] = useState(false);
@@ -96,9 +93,7 @@ export function VisitOrders({
               type="button"
               className="t-btn t-btn-secondary"
               disabled={busy || !picked}
-              onClick={() =>
-                void send(`appointments/${appointmentId}/orders`, { testIds: [picked] })
-              }
+              onClick={() => void send(`${base}/orders`, { testIds: [picked] })}
             >
               {tr('طلب')}
             </button>
