@@ -504,4 +504,13 @@ export const sales: Dictionary = {
   'اختر ضريبة مفعّلة ونسبتها أكبر من صفر.': 'Choose an active tax with a rate above zero.',
   'ضريبة دفعة مقدمة': 'VAT on advance',
   'خصم ضريبة دفعة مقدمة': 'Advance VAT released',
+  'تخفيض سعر': 'Price reduction',
+  'إرجاع بضاعة': 'Return goods',
+  'تخفيض السعر بدون إرجاع بضاعة': 'Price reduction without returning goods',
+  'المتبقي من قيمة السطر': 'Line value left',
+  'قيمة التخفيض': 'Reduction',
+  'قيمة التخفيض، السطر {lineNo}': 'Reduction, line {lineNo}',
+  'نوع الإشعار': 'Note type',
+  'سيُخفَّض رصيد العميل بمبلغ {amount} {currency} دون إرجاع بضاعة. لا يمكن التراجع بعد الترحيل.':
+    'The customer balance will be reduced by {amount} {currency} and no goods come back. This cannot be undone after posting.',
 };

@@ -1,16 +1,24 @@
 'use client';
 
-import { add, compare, currencyDecimals, isZero, shareOfGross, sub } from '@trova/money';
+import { add, compare, isZero, sub } from '@trova/money';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState, type FormEvent } from 'react';
 import { QTY, returnShare } from '../../../../../components/sales/amounts';
+import {
+  NOTHING_NOTED,
+  notedByLine,
+  reducedValue,
+  returnedValue,
+  valueLeft,
+} from '../../../../../components/sales/price-note';
 import {
   fieldGrid,
   latin,
   Messages,
   packHint,
   qtyText,
+  Segments,
   useAction,
   useLoad,
   useMoney,
@@ -31,7 +39,7 @@ import { formatDate } from '../../../../../lib/format';
 import { today } from '../../../../../lib/ledger';
 import { tr } from '../../../../../lib/i18n';
 
-/** The invoice and how much of each of its lines posted notes already took back. */
+/** The invoice and what posted notes already took off each of its lines. */
 async function returnable(invoiceId: string) {
   const [invoice, notes] = await Promise.all([
     api<Invoice>(`/v1/sales/invoices/${invoiceId}`),
@@ -42,11 +50,7 @@ async function returnable(invoiceId: string) {
       .filter((n) => n.status === 'posted')
       .map((n) => api<CreditNote>(`/v1/sales/credit-notes/${n.id}`)),
   );
-  const returned = new Map<number, string>();
-  for (const l of posted.flatMap((n) => n.lines)) {
-    returned.set(l.invoiceLineNo, add(returned.get(l.invoiceLineNo) ?? '0', l.qty));
-  }
-  return { invoice, returned };
+  return { invoice, noted: notedByLine(posted.flatMap((n) => n.lines)) };
 }
 
 function NoteForm({
@@ -64,9 +68,14 @@ function NoteForm({
   const [invoiceId, setInvoiceId] = useState(note?.invoiceId ?? invoiceParam);
   const [date, setDate] = useState(note?.date ?? today());
   const [reason, setReason] = useState(note?.reason ?? '');
+  const [chosenKind, setKind] = useState<'goods' | 'price'>(note?.priceOnly ? 'price' : 'goods');
   const [qtys, setQtys] = useState<Record<number, string>>(
-    Object.fromEntries((note?.lines ?? []).map((l) => [l.invoiceLineNo, qtyText(l.qty)])),
+    Object.fromEntries(
+      (note?.priceOnly ? [] : (note?.lines ?? [])).map((l) => [l.invoiceLineNo, qtyText(l.qty)]),
+    ),
   );
+  // Amounts typed here; a line not typed in shows what the draft saved.
+  const [amounts, setAmounts] = useState<Record<number, string>>({});
   const invoices = useLoad(
     () => api<ListRow[]>('/v1/sales/invoices?status=posted&limit=200'),
     'posted',
@@ -76,30 +85,44 @@ function NoteForm({
 
   const data = source.data?.invoice.id === invoiceId ? source.data : null;
   const foreign = data?.invoice.currency ?? null;
+  // A foreign invoice takes goods back only.
+  const priceOnly = chosenKind === 'price' && !foreign;
   const share = (amount: string, l: { qty: string }, before: string, qty: string, of: string) =>
     returnShare(amount, l.qty, before, qty, of);
   const rows = (data?.invoice.lines ?? []).map((l) => {
-    const before = data!.returned.get(l.lineNo) ?? '0';
+    const noted = data!.noted.get(l.lineNo) ?? NOTHING_NOTED;
+    const before = noted.qty;
     const left = sub(l.qty, before);
+    const inclusive = l.grossUnitPrice != null;
+    const value = valueLeft(l, noted, inclusive);
+    const saved =
+      note?.priceOnly && note.invoiceId === invoiceId
+        ? note.lines.find((x) => x.invoiceLineNo === l.lineNo)
+        : undefined;
+    const amount =
+      amounts[l.lineNo] ?? (saved ? (inclusive ? add(saved.net, saved.tax) : saved.net) : '');
     const qty = qtys[l.lineNo] ?? '';
-    const given = qty !== '' && !(QTY.test(qty) && isZero(qty));
-    const ok = given && QTY.test(qty) && compare(qty, left) <= 0;
-    // Priced with the tax inside: what was paid is split first, as credit-note.service.ts does.
-    const inside =
-      ok && l.grossUnitPrice != null
-        ? shareOfGross(l, l.qty, before, qty, currencyDecimals(currency))
-        : null;
+    const entered = priceOnly ? amount : qty;
+    const given = entered !== '' && !(QTY.test(entered) && isZero(entered));
+    const lowered = given && priceOnly ? reducedValue(l, noted, amount, currency, inclusive) : null;
+    const ok = given && (priceOnly ? lowered !== null : QTY.test(qty) && compare(qty, left) <= 0);
+    const taken =
+      ok && !priceOnly ? returnedValue(l, noted, qty, currency, inclusive) : (lowered ?? null);
+    const back = ok && !priceOnly && foreign;
     return {
       line: l,
       before,
       left,
+      value,
+      inclusive,
+      amount,
       qty,
       given,
       ok,
-      net: ok ? (inside?.net ?? share(l.net, l, before, qty, currency)) : '0',
-      tax: ok ? (inside?.tax ?? share(l.tax, l, before, qty, currency)) : '0',
-      fxNet: ok && foreign ? share(l.fxNet!, l, before, qty, foreign) : '0',
-      fxTax: ok && foreign ? share(l.fxTax!, l, before, qty, foreign) : '0',
+      net: taken?.net ?? '0',
+      tax: taken?.tax ?? '0',
+      fxNet: back ? share(l.fxNet!, l, before, qty, foreign) : '0',
+      fxTax: back ? share(l.fxTax!, l, before, qty, foreign) : '0',
     };
   });
   const chosen = rows.filter((r) => r.given);
@@ -130,7 +153,10 @@ function NoteForm({
       invoiceId,
       date,
       reason: reason.trim(),
-      lines: chosen.map((r) => ({ invoiceLineNo: r.line.lineNo, qty: r.qty })),
+      lines: chosen.map((r) => ({
+        invoiceLineNo: r.line.lineNo,
+        ...(priceOnly ? { amount: r.amount } : { qty: r.qty }),
+      })),
     };
     void run(async () => {
       const r = await api<{ id: string }>(
@@ -148,6 +174,19 @@ function NoteForm({
       </div>
       <Messages error={error ?? source.error ?? invoices.error} />
       <section className="t-panel">
+        {foreign ? null : (
+          <div className="t-panel-b">
+            <Segments
+              label={tr('نوع الإشعار')}
+              value={chosenKind}
+              options={[
+                ['goods', tr('إرجاع بضاعة')],
+                ['price', tr('تخفيض السعر بدون إرجاع بضاعة')],
+              ]}
+              onChange={setKind}
+            />
+          </div>
+        )}
         <div className="t-panel-b" style={fieldGrid}>
           <SelectField
             label={tr('الفاتورة')}
@@ -156,6 +195,7 @@ function NoteForm({
             onChange={(e) => {
               setInvoiceId(e.target.value);
               setQtys({});
+              setAmounts({});
             }}
           >
             <option value="">{tr('اختر فاتورة مرحّلة')}</option>
@@ -200,9 +240,18 @@ function NoteForm({
                 <thead>
                   <tr>
                     <th>{tr('الصنف')}</th>
-                    <th className="n">{tr('المباع')}</th>
-                    <th className="n">{tr('المرتجع سابقًا')}</th>
-                    <th style={{ minWidth: 110 }}>{tr('كمية المرتجع')}</th>
+                    {priceOnly ? (
+                      <>
+                        <th className="n">{tr('المتبقي من قيمة السطر')}</th>
+                        <th style={{ minWidth: 130 }}>{tr('قيمة التخفيض')}</th>
+                      </>
+                    ) : (
+                      <>
+                        <th className="n">{tr('المباع')}</th>
+                        <th className="n">{tr('المرتجع سابقًا')}</th>
+                        <th style={{ minWidth: 110 }}>{tr('كمية المرتجع')}</th>
+                      </>
+                    )}
                     <th className="n">{tr('الصافي')}</th>
                     <th className="n">{tr('الضريبة')}</th>
                   </tr>
@@ -214,31 +263,70 @@ function NoteForm({
                         {r.line.description ?? itemLabel(items.byId.get(r.line.itemId))}
                         {packHint(r.line.pack, items.byId.get(r.line.itemId))}
                       </td>
-                      <td data-label={tr('المباع')} className="n t-num">
-                        {qtyText(r.line.qty)}
-                      </td>
-                      <td data-label={tr('المرتجع سابقًا')} className="n t-num">
-                        {qtyText(r.before)}
-                      </td>
-                      <td data-label={tr('كمية المرتجع')}>
-                        <input
-                          className="t-input t-num"
-                          dir="ltr"
-                          inputMode="decimal"
-                          aria-label={tr('كمية المرتجع، السطر {lineNo}', { lineNo: r.line.lineNo })}
-                          aria-invalid={r.given && !r.ok ? true : undefined}
-                          disabled={isZero(r.left)}
-                          value={r.qty}
-                          onChange={(e) =>
-                            setQtys((q) => ({ ...q, [r.line.lineNo]: latin(e.target.value) }))
-                          }
-                        />
-                        {r.given && !r.ok ? (
-                          <span className="t-error">
-                            {tr('المتاح')} {qtyText(r.left)}
-                          </span>
-                        ) : null}
-                      </td>
+                      {priceOnly ? (
+                        <>
+                          <td data-label={tr('المتبقي من قيمة السطر')} className="n t-num">
+                            {money(r.value)}
+                          </td>
+                          <td data-label={tr('قيمة التخفيض')}>
+                            <input
+                              className="t-input t-num"
+                              dir="ltr"
+                              inputMode="decimal"
+                              aria-label={tr('قيمة التخفيض، السطر {lineNo}', {
+                                lineNo: r.line.lineNo,
+                              })}
+                              aria-invalid={r.given && !r.ok ? true : undefined}
+                              disabled={isZero(r.value)}
+                              value={r.amount}
+                              onChange={(e) =>
+                                setAmounts((a) => ({
+                                  ...a,
+                                  [r.line.lineNo]: latin(e.target.value),
+                                }))
+                              }
+                            />
+                            <span className="t-sub">
+                              {r.inclusive ? tr('شامل الضريبة') : tr('قبل الضريبة')}
+                            </span>
+                            {r.given && !r.ok ? (
+                              <span className="t-error">
+                                {tr('المتاح')} {money(r.value)}
+                              </span>
+                            ) : null}
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          <td data-label={tr('المباع')} className="n t-num">
+                            {qtyText(r.line.qty)}
+                          </td>
+                          <td data-label={tr('المرتجع سابقًا')} className="n t-num">
+                            {qtyText(r.before)}
+                          </td>
+                          <td data-label={tr('كمية المرتجع')}>
+                            <input
+                              className="t-input t-num"
+                              dir="ltr"
+                              inputMode="decimal"
+                              aria-label={tr('كمية المرتجع، السطر {lineNo}', {
+                                lineNo: r.line.lineNo,
+                              })}
+                              aria-invalid={r.given && !r.ok ? true : undefined}
+                              disabled={isZero(r.left)}
+                              value={r.qty}
+                              onChange={(e) =>
+                                setQtys((q) => ({ ...q, [r.line.lineNo]: latin(e.target.value) }))
+                              }
+                            />
+                            {r.given && !r.ok ? (
+                              <span className="t-error">
+                                {tr('المتاح')} {qtyText(r.left)}
+                              </span>
+                            ) : null}
+                          </td>
+                        </>
+                      )}
                       <td data-label={tr('الصافي')} className="n t-num">
                         {r.ok ? shown(foreign ? r.fxNet : r.net) : ''}
                       </td>
@@ -254,6 +342,7 @@ function NoteForm({
               <button
                 type="button"
                 className="t-btn t-btn-ghost t-btn-sm"
+                hidden={priceOnly}
                 onClick={() =>
                   setQtys(
                     Object.fromEntries(

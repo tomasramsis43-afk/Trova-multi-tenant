@@ -106,4 +106,7 @@ export const SALES_ERRORS: Record<string, string> = {
   INVOICE_LINE_NOT_FOUND: 'سطر الفاتورة غير موجود.',
   RETURN_EXCEEDS_SOLD: 'كمية المرتجع أكبر من المتبقي من الكمية المباعة.',
   ZERO_VALUE_CREDIT_NOTE: 'قيمة الإشعار صفر.',
+  MIXED_NOTE_LINES: 'المستند إما إرجاع بضاعة أو تخفيض سعر، ولا يجمع بينهما.',
+  PRICE_NOTE_EXCEEDS_LINE: 'قيمة التخفيض أكبر من المتبقي من قيمة سطر الفاتورة.',
+  FX_PRICE_NOTE_UNSUPPORTED: 'تخفيض السعر دون إرجاع بضاعة غير متاح لفاتورة بعملة أجنبية.',
 };

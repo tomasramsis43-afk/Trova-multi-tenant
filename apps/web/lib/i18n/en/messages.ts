@@ -1047,4 +1047,10 @@ export const messages: Dictionary = {
     'It was collected with withholding tax. Reverse the receipt first.',
   'الإشعار الدائن يحتاج موافقة حسب سياسة الشركة، فلا يتم التصحيح في خطوة واحدة. أنشئ الإشعار الدائن وأرسله للموافقة.':
     'The company policy requires approval for the credit note, so it cannot be corrected in one step. Create the credit note and send it for approval.',
+  'المستند إما إرجاع بضاعة أو تخفيض سعر، ولا يجمع بينهما.':
+    'A document either returns goods or lowers prices, not both.',
+  'قيمة التخفيض أكبر من المتبقي من قيمة سطر الفاتورة.':
+    'The reduction is more than what is left of the invoice line.',
+  'تخفيض السعر دون إرجاع بضاعة غير متاح لفاتورة بعملة أجنبية.':
+    'A price reduction without returning goods is not available for a foreign currency invoice.',
 };

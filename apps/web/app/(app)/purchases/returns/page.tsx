@@ -2,7 +2,7 @@
 
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
-import { add, compare, sub } from '@trova/money';
+import { add, compare, isZero, sub } from '@trova/money';
 import {
   ConfirmDialog,
   DialogButtons,
@@ -14,7 +14,14 @@ import {
   money,
   useLoad,
 } from '../../../../components/purchases/common';
-import { packHint } from '../../../../components/sales/common';
+import { latin, packHint, Segments } from '../../../../components/sales/common';
+import {
+  NOTHING_NOTED,
+  notedByLine,
+  reducedValue,
+  returnedValue,
+  valueLeft,
+} from '../../../../components/sales/price-note';
 import { share } from '../../../../components/purchases/return-preview';
 import type {
   Invoice,
@@ -128,6 +135,7 @@ function Returns() {
                       >
                         <span className="t-num">{r.number ?? tr('مسودة')}</span>
                       </button>
+                      {r.priceOnly ? <span className="t-sub">{tr('تخفيض سعر')}</span> : null}
                     </td>
                     <td className="t-num">{formatDate(r.date)}</td>
                     <td>{names.get(r.supplierId) ?? ''}</td>
@@ -154,9 +162,13 @@ function Returns() {
         <ReturnEditor
           {...editing}
           onClose={() => setEditing(null)}
-          onSaved={(id) => {
+          onSaved={(id, priceOnly) => {
             setEditing(null);
-            setNotice(tr('حُفظت مسودة المرتجع. رحّلها لإخراج المخزون وإثبات القيد.'));
+            setNotice(
+              priceOnly
+                ? tr('حُفظت مسودة تخفيض السعر. رحّلها لإثبات القيد.')
+                : tr('حُفظت مسودة المرتجع. رحّلها لإخراج المخزون وإثبات القيد.'),
+            );
             setShowing(id);
             list.reload();
           }}
@@ -183,13 +195,19 @@ function ReturnEditor({
   invoiceId: initial,
   onClose,
   onSaved,
-}: Editing & { onClose: () => void; onSaved: (id: string) => void }) {
+}: Editing & { onClose: () => void; onSaved: (id: string, priceOnly: boolean) => void }) {
   const currency = useSession().access.company.baseCurrency;
   const [invoiceId, setInvoiceId] = useState(initial);
   const [date, setDate] = useState(draft?.date ?? today());
   const [reason, setReason] = useState(draft?.reason ?? '');
+  const [chosenKind, setKind] = useState<'goods' | 'price'>(draft?.priceOnly ? 'price' : 'goods');
   const [qtys, setQtys] = useState<Record<number, string>>(() =>
-    Object.fromEntries((draft?.lines ?? []).map((l) => [l.invoiceLineNo, l.qty])),
+    Object.fromEntries(
+      (draft?.priceOnly ? [] : (draft?.lines ?? [])).map((l) => [l.invoiceLineNo, l.qty]),
+    ),
+  );
+  const [amounts, setAmounts] = useState<Record<number, string>>(() =>
+    Object.fromEntries((draft?.priceOnly ? draft.lines : []).map((l) => [l.invoiceLineNo, l.net])),
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -204,7 +222,7 @@ function ReturnEditor({
       units: new Map(items.map((i) => [i.id, i])),
     };
   });
-  // The invoice, and how much of each line earlier posted returns already took back.
+  // The invoice, and what earlier posted returns already took off each line.
   const source = useLoad(async () => {
     if (!invoiceId) return null;
     const [invoice, rows] = await Promise.all([
@@ -216,32 +234,41 @@ function ReturnEditor({
         .filter((r) => r.status === 'posted')
         .map((r) => api<ReturnDoc>(`/v1/purchases/returns/${r.id}`)),
     );
-    const returned = new Map<number, string>();
-    for (const l of posted.flatMap((r) => r.lines)) {
-      returned.set(l.invoiceLineNo, add(returned.get(l.invoiceLineNo) ?? '0', l.qty));
-    }
-    return { invoice, returned };
+    return { invoice, noted: notedByLine(posted.flatMap((r) => r.lines)) };
   }, invoiceId);
 
   const src = source.data?.invoice.id === invoiceId ? source.data : null;
   const fx = src?.invoice.currency ?? null;
+  // A foreign invoice sends goods back only.
+  const priceOnly = chosenKind === 'price' && !fx;
   const rows = (src?.invoice.lines ?? []).map((l) => {
-    const before = src!.returned.get(l.lineNo) ?? '0';
+    const noted = src!.noted.get(l.lineNo) ?? NOTHING_NOTED;
+    const before = noted.qty;
     const remaining = sub(l.qty, before);
+    const value = valueLeft(l, noted, false);
     const qty = (qtys[l.lineNo] ?? '').trim();
-    const ok = isQty(qty) && compare(qty, '0') > 0 && compare(qty, remaining) <= 0;
+    const amount = (amounts[l.lineNo] ?? '').trim();
+    const lowered = priceOnly && amount ? reducedValue(l, noted, amount, currency, false) : null;
+    const ok = priceOnly
+      ? lowered !== null
+      : isQty(qty) && compare(qty, '0') > 0 && compare(qty, remaining) <= 0;
+    const taken = ok && !priceOnly ? returnedValue(l, noted, qty, currency, false) : lowered;
+    const back = ok && !priceOnly && fx;
     return {
       line: l,
       remaining,
+      value,
       qty,
+      amount,
+      entered: priceOnly ? amount : qty,
       ok,
-      net: ok ? share(l.net, l.qty, before, qty, currency) : '0',
-      tax: ok ? share(l.tax, l.qty, before, qty, currency) : '0',
-      fxNet: ok && fx ? share(l.fxNet!, l.qty, before, qty, fx) : '0',
-      fxTax: ok && fx ? share(l.fxTax!, l.qty, before, qty, fx) : '0',
+      net: taken?.net ?? '0',
+      tax: taken?.tax ?? '0',
+      fxNet: back ? share(l.fxNet!, l.qty, before, qty, fx) : '0',
+      fxTax: back ? share(l.fxTax!, l.qty, before, qty, fx) : '0',
     };
   });
-  const chosen = rows.filter((r) => r.qty);
+  const chosen = rows.filter((r) => r.entered);
   const netTotal = add('0', ...chosen.map((r) => r.net));
   const taxTotal = add('0', ...chosen.map((r) => r.tax));
   const total = add(netTotal, taxTotal);
@@ -262,15 +289,18 @@ function ReturnEditor({
       invoiceId,
       date,
       reason: reason.trim(),
-      lines: chosen.map((r) => ({ invoiceLineNo: r.line.lineNo, qty: r.qty })),
+      lines: chosen.map((r) => ({
+        invoiceLineNo: r.line.lineNo,
+        ...(priceOnly ? { amount: r.amount } : { qty: r.qty }),
+      })),
     };
     try {
       if (draft) {
         await api(`/v1/purchases/returns/${draft.id}`, { method: 'PUT', body });
-        onSaved(draft.id);
+        onSaved(draft.id, priceOnly);
       } else {
         const r = await api<{ id: string }>('/v1/purchases/returns', { method: 'POST', body });
-        onSaved(r.id);
+        onSaved(r.id, priceOnly);
       }
     } catch (err) {
       setError(errorText(err));
@@ -290,6 +320,17 @@ function ReturnEditor({
         <Pending error={lookups.error} retry={lookups.reload} />
       ) : (
         <>
+          {fx ? null : (
+            <Segments
+              label={tr('نوع المرتجع')}
+              value={chosenKind}
+              options={[
+                ['goods', tr('إرجاع بضاعة')],
+                ['price', tr('تخفيض السعر بدون إرجاع بضاعة')],
+              ]}
+              onChange={setKind}
+            />
+          )}
           <div style={grid}>
             <SelectField
               label={tr('الفاتورة المرحّلة')}
@@ -298,6 +339,7 @@ function ReturnEditor({
               onChange={(e) => {
                 setInvoiceId(e.target.value);
                 setQtys({});
+                setAmounts({});
               }}
             >
               <option value="">{tr('اختر الفاتورة')}</option>
@@ -326,40 +368,88 @@ function ReturnEditor({
           ) : (
             <>
               <div className="t-tablewrap">
-                <table className="t-table">
+                <table className="t-table t-cardlist">
                   <thead>
                     <tr>
                       <th>{tr('الصنف')}</th>
-                      <th className="n">{tr('المشترى')}</th>
-                      <th className="n">{tr('المتبقي')}</th>
-                      <th style={{ minWidth: 100 }}>{tr('المرتجع')}</th>
+                      {priceOnly ? (
+                        <>
+                          <th className="n">{tr('المتبقي من قيمة السطر')}</th>
+                          <th style={{ minWidth: 130 }}>{tr('قيمة التخفيض')}</th>
+                        </>
+                      ) : (
+                        <>
+                          <th className="n">{tr('المشترى')}</th>
+                          <th className="n">{tr('المتبقي')}</th>
+                          <th style={{ minWidth: 100 }}>{tr('المرتجع')}</th>
+                        </>
+                      )}
                     </tr>
                   </thead>
                   <tbody>
                     {rows.map((r) => (
                       <tr key={r.line.lineNo}>
-                        <td>
+                        <td className="c-wide">
                           {lookups.data!.items.get(r.line.itemId) ?? r.line.itemId}
                           {packHint(r.line.pack, lookups.data!.units.get(r.line.itemId))}
                         </td>
-                        <td className="n t-num">{r.line.qty}</td>
-                        <td className="n t-num">{r.remaining}</td>
-                        <td>
-                          <input
-                            className="t-input t-num"
-                            inputMode="decimal"
-                            dir="ltr"
-                            aria-label={tr('الكمية المرتجعة، السطر {lineNo}', {
-                              lineNo: r.line.lineNo,
-                            })}
-                            aria-invalid={r.qty && !r.ok ? true : undefined}
-                            disabled={compare(r.remaining, '0') <= 0}
-                            value={qtys[r.line.lineNo] ?? ''}
-                            onChange={(e) =>
-                              setQtys((q) => ({ ...q, [r.line.lineNo]: e.target.value }))
-                            }
-                          />
-                        </td>
+                        {priceOnly ? (
+                          <>
+                            <td data-label={tr('المتبقي من قيمة السطر')} className="n t-num">
+                              {money(r.value, currency)}
+                            </td>
+                            <td data-label={tr('قيمة التخفيض')}>
+                              <input
+                                className="t-input t-num"
+                                inputMode="decimal"
+                                dir="ltr"
+                                aria-label={tr('قيمة التخفيض، السطر {lineNo}', {
+                                  lineNo: r.line.lineNo,
+                                })}
+                                aria-invalid={r.amount && !r.ok ? true : undefined}
+                                disabled={isZero(r.value)}
+                                value={amounts[r.line.lineNo] ?? ''}
+                                onChange={(e) =>
+                                  setAmounts((a) => ({
+                                    ...a,
+                                    [r.line.lineNo]: latin(e.target.value),
+                                  }))
+                                }
+                              />
+                              <span className="t-sub">{tr('قبل الضريبة')}</span>
+                              {r.amount && !r.ok ? (
+                                <span className="t-error">
+                                  {tr('المتاح')} {money(r.value, currency)}
+                                </span>
+                              ) : null}
+                            </td>
+                          </>
+                        ) : (
+                          <>
+                            <td data-label={tr('المشترى')} className="n t-num">
+                              {r.line.qty}
+                            </td>
+                            <td data-label={tr('المتبقي')} className="n t-num">
+                              {r.remaining}
+                            </td>
+                            <td data-label={tr('المرتجع')}>
+                              <input
+                                className="t-input t-num"
+                                inputMode="decimal"
+                                dir="ltr"
+                                aria-label={tr('الكمية المرتجعة، السطر {lineNo}', {
+                                  lineNo: r.line.lineNo,
+                                })}
+                                aria-invalid={r.qty && !r.ok ? true : undefined}
+                                disabled={compare(r.remaining, '0') <= 0}
+                                value={qtys[r.line.lineNo] ?? ''}
+                                onChange={(e) =>
+                                  setQtys((q) => ({ ...q, [r.line.lineNo]: e.target.value }))
+                                }
+                              />
+                            </td>
+                          </>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -453,7 +543,9 @@ function ReturnView({
         onConfirm={() => void run(asking)}
       >
         {asking === 'post'
-          ? tr('الترحيل يخرج المخزون ويثبت القيد، ولا يمكن تعديل المرتجع بعده.')
+          ? d?.priceOnly
+            ? tr('الترحيل يخفّض المستحق للمورد ويثبت القيد دون إخراج بضاعة، ولا يمكن تعديله بعده.')
+            : tr('الترحيل يخرج المخزون ويثبت القيد، ولا يمكن تعديل المرتجع بعده.')
           : tr('تُحذف المسودة نهائيًا.')}
       </ConfirmDialog>
     );
@@ -514,7 +606,7 @@ function ReturnView({
                 {d.lines.map((l) => (
                   <tr key={l.lineNo}>
                     <td className="t-num">{l.invoiceLineNo}</td>
-                    <td className="n t-num">{l.qty}</td>
+                    <td className="n t-num">{isZero(l.qty) ? tr('تخفيض سعر') : l.qty}</td>
                     <td className="n t-num">{money(fx ? l.fxNet! : l.net, written)}</td>
                     <td className="n t-num">{money(fx ? l.fxTax! : l.tax, written)}</td>
                   </tr>

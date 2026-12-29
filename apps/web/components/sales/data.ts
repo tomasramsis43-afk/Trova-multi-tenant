@@ -177,6 +177,8 @@ export interface Order extends Omit<Invoice, 'status' | 'dueDate'> {
 
 export interface ListRow {
   id: string;
+  /** Credit notes that lower a price without taking goods back. */
+  priceOnly?: boolean;
   number: string | null;
   status: string;
   date: string;
@@ -191,6 +193,8 @@ export interface ListRow {
 
 export interface CreditNote {
   id: string;
+  /** The note lowers the price and takes no goods back. */
+  priceOnly?: boolean;
   number: string | null;
   status: 'draft' | 'pending_approval' | 'posted' | 'rejected';
   date: string;

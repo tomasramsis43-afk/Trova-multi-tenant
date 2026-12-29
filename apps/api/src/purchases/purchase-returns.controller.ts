@@ -34,12 +34,19 @@ const ReturnBody = z.strictObject({
   invoiceId: z.string().uuid(),
   date: DateOnly,
   reason: z.string().trim().min(1).max(500),
+  // Goods going back (qty), or a lower price with the goods staying (amount).
   lines: z
     .array(
-      z.strictObject({
-        invoiceLineNo: z.number().int().min(1),
-        qty: z.string().regex(/^\d{1,12}(\.\d{1,4})?$/),
-      }),
+      z.union([
+        z.strictObject({
+          invoiceLineNo: z.number().int().min(1),
+          qty: z.string().regex(/^\d{1,12}(\.\d{1,4})?$/),
+        }),
+        z.strictObject({
+          invoiceLineNo: z.number().int().min(1),
+          amount: z.string().regex(/^\d{1,12}(\.\d{1,6})?$/),
+        }),
+      ]),
     )
     .min(1)
     .max(500),
@@ -98,14 +105,16 @@ export class PurchaseReturnsController {
           total: true,
           currency: true,
           fxTotal: true,
+          lines: { select: { qty: true }, take: 1 },
         },
         orderBy: [{ date: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
         take: q.limit,
         skip: q.offset,
       }),
     );
-    return rows.map((r) => ({
+    return rows.map(({ lines, ...r }) => ({
       ...r,
+      priceOnly: lines[0]?.qty.isZero() ?? false,
       date: fmt(r.date),
       total: r.total.toFixed(),
       fxTotal: r.fxTotal?.toFixed() ?? null,
@@ -156,6 +165,7 @@ export class PurchaseReturnsController {
     if (!d) throw new NotFoundException({ code: 'RETURN_NOT_FOUND' });
     return {
       ...d,
+      priceOnly: d.lines.every((l) => l.qty.isZero()),
       date: fmt(d.date),
       netTotal: d.netTotal.toFixed(),
       taxTotal: d.taxTotal.toFixed(),

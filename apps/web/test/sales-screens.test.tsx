@@ -517,7 +517,7 @@ describe('credit notes', () => {
     };
     replies['GET /v1/sales/credit-notes/n1'] = {
       status: 200,
-      body: { lines: [{ invoiceLineNo: 1, qty: '1' }] },
+      body: { lines: [{ invoiceLineNo: 1, qty: '1', net: '33.33', tax: '5.00' }] },
     };
     replies['POST /v1/sales/credit-notes'] = { status: 201, body: { id: 'n2' } };
     mount(<CreditNoteNewPage />);

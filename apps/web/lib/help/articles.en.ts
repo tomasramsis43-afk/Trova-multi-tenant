@@ -350,6 +350,7 @@ export const TOPICS_EN: Record<string, TopicText> = {
         ],
         notes: [
           'The credit note of a foreign currency invoice is in its currency, at the same exchange rate.',
+          'To lower an invoice’s price without returning goods, choose “Price reduction without returning goods” and enter the reduction for each line (not available for a foreign currency invoice).',
         ],
         keywords: ['return', 'refund'],
       },
@@ -395,6 +396,7 @@ export const TOPICS_EN: Record<string, TopicText> = {
         notes: [
           'A foreign currency invoice is not linked to a purchase order, and is written in the base unit.',
           'Bank transfer fees are recorded with a separate expense voucher, not within the supplier payment.',
+          'When the supplier lowers the price and no goods go back, create a return, choose “Price reduction without returning goods” and enter the reduction before tax (not available for a foreign currency invoice).',
           'Its return is at the original invoice price.',
         ],
         keywords: ['payment', 'supplier', 'return', 'currency', 'dollar'],

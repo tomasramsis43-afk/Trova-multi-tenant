@@ -1,6 +1,7 @@
 import type { TenantTx } from '@trova/db';
 import { compare } from '@trova/money';
 import { fmt } from '../accounting/dates.js';
+import { documentQuantity } from '../sales/price-note.js';
 import type { Source } from './queue.js';
 import type { Problem } from './zatca/client.js';
 import {
@@ -264,8 +265,7 @@ async function rawLines(tx: TenantTx, source: Source) {
         description: s.description,
         taxCodeId: s.taxCodeId,
         rate: s.taxRate.toFixed(),
-        unitPrice: s.unitPrice.toFixed(),
-        qty: l.qty.toFixed(),
+        ...documentQuantity(l.qty.toFixed(), l.net.toFixed(), s.unitPrice.toFixed()),
         net: l.net.toFixed(),
         tax: l.tax.toFixed(),
       };

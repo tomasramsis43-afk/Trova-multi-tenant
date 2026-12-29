@@ -230,6 +230,84 @@ export class StockService {
   }
 
   /**
+   * How much of the item is on hand in a warehouse, locked until the transaction ends; on FIFO,
+   * how much is left of the layer that `layerMoveId` created. `pool` names those units, so a
+   * caller asking twice can tell it was given the same ones.
+   */
+  async holding(
+    tx: TenantTx,
+    ctx: StockCtx,
+    input: { itemId: string; warehouseId: string; layerMoveId?: string },
+  ): Promise<{ qty: string; pool: string }> {
+    const method = await this.method(tx, ctx);
+    const bal = await this.lockBalance(tx, ctx.tenantId, input.itemId, input.warehouseId);
+    if (method !== 'fifo') {
+      return { qty: compare(bal.qty, '0') > 0 ? bal.qty : '0', pool: input.itemId };
+    }
+    const layer = await this.layerOf(tx, input);
+    return { qty: layer?.qtyRemaining.toFixed() ?? '0', pool: input.layerMoveId ?? input.itemId };
+  }
+
+  /**
+   * Lower the value on hand without taking quantity (a supplier's price reduction). On FIFO the
+   * layer `layerMoveId` created gets cheaper. The value never goes below zero: what was really
+   * taken, rounded to `scale` decimals, is returned for the caller to post.
+   */
+  async revalue(
+    tx: TenantTx,
+    ctx: StockCtx,
+    input: MoveBase & { amount: string; scale: number; layerMoveId?: string },
+  ): Promise<string> {
+    const replay = await this.replay(tx, input.idempotencyKey);
+    if (replay) return replay.totalCost;
+    const method = await this.method(tx, ctx);
+    const bal = await this.lockBalance(tx, ctx.tenantId, input.itemId, input.warehouseId);
+    let cap = compare(bal.value, '0') > 0 ? bal.value : '0';
+    const layer = method === 'fifo' ? await this.layerOf(tx, input) : null;
+    if (method === 'fifo') {
+      const worth = layer
+        ? round(mul(layer.qtyRemaining.toFixed(), layer.unitCost.toFixed()), COST_SCALE)
+        : '0';
+      if (compare(worth, cap) < 0) cap = worth;
+    }
+    const limit = round(cap, input.scale, 'down');
+    const asked = round(input.amount, input.scale);
+    const taken = compare(asked, limit) > 0 ? limit : asked;
+    if (compare(taken, '0') <= 0) return '0';
+
+    await tx.stockMove.create({
+      data: {
+        tenantId: ctx.tenantId,
+        itemId: input.itemId,
+        warehouseId: input.warehouseId,
+        kind: 'cost_adjustment',
+        date: input.date,
+        qty: '0',
+        unitCost: '0',
+        totalCost: sub('0', taken),
+        sourceType: input.sourceType,
+        sourceId: input.sourceId ?? null,
+        idempotencyKey: input.idempotencyKey ?? null,
+        createdBy: ctx.userId,
+      },
+      select: { id: true },
+    });
+    if (layer) {
+      const unit = sub(
+        layer.unitCost.toFixed(),
+        round(div(taken, layer.qtyRemaining.toFixed(), 10), COST_SCALE),
+      );
+      await tx.fifoLayer.update({
+        where: { id: layer.id },
+        data: { unitCost: compare(unit, '0') > 0 ? unit : '0' },
+        select: { id: true },
+      });
+    }
+    await this.writeBalance(tx, ctx.tenantId, input, bal.qty, sub(bal.value, taken));
+    return taken;
+  }
+
+  /**
    * Move stock between two warehouses of the company at the cost it holds now: no profit.
    * FIFO keeps the received stock as one layer at the average transferred cost.
    */
@@ -265,6 +343,27 @@ export class StockService {
   }
 
   // ---------- internals ----------
+
+  private async method(tx: TenantTx, ctx: StockCtx): Promise<'weighted_average' | 'fifo'> {
+    const tenant = await tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+      select: { costingMethod: true },
+    });
+    return tenant.costingMethod;
+  }
+
+  /** What is left in this warehouse of the FIFO layer a receipt opened. */
+  private async layerOf(tx: TenantTx, input: { warehouseId: string; layerMoveId?: string }) {
+    if (!input.layerMoveId) return null;
+    return tx.fifoLayer.findFirst({
+      where: {
+        moveId: input.layerMoveId,
+        warehouseId: input.warehouseId,
+        qtyRemaining: { gt: 0 },
+      },
+      select: { id: true, qtyRemaining: true, unitCost: true },
+    });
+  }
 
   private positive(value: string, code: string): string {
     const v = round(value, QTY_SCALE);
