@@ -143,7 +143,7 @@ function Money() {
   if (state.kind === 'error') {
     return (
       <>
-        <h1 className="t-today-h">{tr('تعذّر تحميل مسار الفلوس.')}</h1>
+        <h1 className="t-today-h">{tr('تعذّر تحميل المسار المالي.')}</h1>
         <Alert tone="bad" title={state.message} />
         <div>
           <button type="button" className="t-btn t-btn-primary" onClick={() => void load()}>

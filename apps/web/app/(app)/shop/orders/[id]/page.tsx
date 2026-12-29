@@ -186,7 +186,7 @@ export default function ShopOrderPage() {
               disabled={busy}
               onClick={() => void collect()}
             >
-              {tr('حصّل الفلوس')}
+              {tr('حصّل المبلغ')}
             </button>
           ) : null}
           {paid ? <span className="t-badge is-ok">{tr('لا مبلغ متبقٍ')}</span> : null}

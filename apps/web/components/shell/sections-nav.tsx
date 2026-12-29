@@ -10,6 +10,9 @@ import { useSession } from '../../lib/session';
 import { Icon } from '../icon';
 import { tr } from '../../lib/i18n';
 
+/** More pins than this do not fit beside the rest of the bar: they get a row of their own. */
+const ONE_ROW = 5;
+
 function Badge({ count }: { count: number }) {
   if (count <= 0) return null;
   return (
@@ -87,7 +90,7 @@ export function SectionsNav({ badges = {} }: { badges?: Partial<Record<GroupId, 
   );
 
   return (
-    <div className="t-navwrap" ref={ref}>
+    <div className={`t-navwrap${pins.length > ONE_ROW ? ' is-many' : ''}`} ref={ref}>
       <nav className="t-nav" aria-label={tr('التنقل الرئيسي')} data-tour="dock">
         {tabs ? (
           tabs.map((t) => (

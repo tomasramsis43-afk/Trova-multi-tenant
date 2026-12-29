@@ -106,7 +106,7 @@ describe('headline', () => {
       upcoming: [],
       overdue: { count: 0, total: '0', items: [] },
     };
-    expect(text(none)).toMatchObject({ kind: 'empty', title: 'لم تُسجَّل حركة فلوس بعد.' });
+    expect(text(none)).toMatchObject({ kind: 'empty', title: 'لم تُسجَّل حركة مالية بعد.' });
   });
 });
 
