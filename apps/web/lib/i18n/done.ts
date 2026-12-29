@@ -440,4 +440,13 @@ export const DONE: readonly string[] = [
   'components/projects/milestone-billing.tsx',
   'app/(app)/money/page.tsx',
   'app/(app)/projects/claims/page.tsx',
+  'app/(app)/reports/page.tsx',
+  'app/(app)/reports/[id]/page.tsx',
+  'app/(app)/reports/layout.tsx',
+  'components/reports/report-view.tsx',
+  'lib/messages/reports.ts',
+  'lib/reports/clinic.ts',
+  'lib/reports/format.ts',
+  'lib/reports/index.ts',
+  'lib/reports/periods.ts',
 ];

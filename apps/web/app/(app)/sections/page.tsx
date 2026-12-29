@@ -25,7 +25,7 @@ const COLUMNS: { title: string; groups: GroupId[] }[] = [
       'fleet',
     ],
   },
-  { title: 'المال', groups: ['accounting', 'assets', 'approvals'] },
+  { title: 'المال', groups: ['reports', 'accounting', 'assets', 'approvals'] },
   { title: 'الناس والعمل', groups: ['people', 'projects', 'settings'] },
 ];
 
