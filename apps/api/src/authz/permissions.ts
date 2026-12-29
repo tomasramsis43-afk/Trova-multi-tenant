@@ -785,6 +785,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Correct a discharged stay total',
   },
   {
+    key: 'clinic.reports.view',
+    module: 'clinic',
+    nameAr: 'عرض تقارير العيادة وإيراداتها',
+    nameEn: 'View clinic reports and revenue',
+  },
+  {
     key: 'clinic.setup.manage',
     module: 'clinic',
     nameAr: 'إعداد الأقسام والأطباء',

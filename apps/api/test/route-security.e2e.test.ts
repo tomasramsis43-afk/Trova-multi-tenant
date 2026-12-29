@@ -63,6 +63,9 @@ const ANY_MEMBER = [
   'POST /v1/attachments/maintenance-orders/:parentId',
   // Checks in the handler for any of the sales, purchase or journal permissions.
   'GET /v1/accounting/fx-rates/latest',
+  // Lists or runs a report only with that report's own permissions, checked in the handler.
+  'GET /v1/reports',
+  'GET /v1/reports/:id',
   // Messages from Trova staff, for everyone in the company.
   'GET /v1/announcements',
   'GET /v1/me',
