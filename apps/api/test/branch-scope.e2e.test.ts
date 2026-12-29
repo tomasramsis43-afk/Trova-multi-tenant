@@ -1931,6 +1931,7 @@ describe('everything that did not opt in', () => {
         'scoped CreditNotesController.remove',
         'scoped CreditNotesController.replace',
         'scoped InventoryController.warehouses',
+        'scoped OperationsController.board',
         ...['quotes', 'orders'].flatMap(() =>
           ['cancel', 'confirm', 'convert', 'create', 'list', 'one', 'replace'].map(
             (n) => `scoped OrdersController.${n}`,

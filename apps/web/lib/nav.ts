@@ -902,6 +902,16 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['الإقامة والعمليات', 'أسرة', 'تنويم', 'عمليات', 'inpatient', 'beds'],
   },
   {
+    id: 'clinic-operations',
+    title: 'العمليات الجراحية',
+    href: '/clinic/operations',
+    group: 'clinic',
+    anyOf: ['clinic.inpatient.manage', 'clinic.records.view', 'clinic.setup.manage'],
+    module: 'clinic',
+    wholeCompany: 'clinic.inpatient.manage',
+    keywords: ['غرف العمليات', 'جراحة', 'تخدير', 'operations', 'surgery'],
+  },
+  {
     id: 'assets',
     title: 'سجل الأصول الثابتة',
     href: '/assets',

@@ -5,13 +5,20 @@ import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import {
   CLN,
-  clock,
-  minutesOf,
   useClinicAccess,
   useDoctors,
   type Procedure,
+  type Room,
   type Stay,
 } from '../../../../../components/clinic/data';
+import {
+  emptyPlan,
+  planBody,
+  PlanFields,
+  usePlanSend,
+} from '../../../../../components/clinic/operation-fields';
+import { OPERATION_STATUS, timeRange } from '../../../../../components/clinic/operation-labels';
+import { ReasonDialog } from '../../../../../components/clinic/stay-common';
 import { GiveSupply } from '../../../../../components/clinic/give-supply';
 import { ReportDialog } from '../../../../../components/clinic/report-dialog';
 import { ServicesPanel } from '../../../../../components/clinic/services-panel';
@@ -20,9 +27,8 @@ import { MedOrdersPanel } from '../../../../../components/clinic/stay-meds';
 import { VitalsPanel } from '../../../../../components/clinic/stay-vitals';
 import { VisitOrders } from '../../../../../components/clinic/visit-orders';
 import { WatchBadges } from '../../../../../components/clinic/watch-badges';
-import { latin } from '../../../../../components/inventory/common';
-import { errorText, grid, Pending, useLoad } from '../../../../../components/purchases/common';
-import { Alert, Field, SelectField } from '../../../../../components/ui';
+import { errorText, Pending, useLoad } from '../../../../../components/purchases/common';
+import { Alert, Field } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
 import { formatAmount, formatDate } from '../../../../../lib/format';
 import { today } from '../../../../../lib/ledger';
@@ -174,13 +180,20 @@ export default function StayPage() {
               {a.operations.length ? (
                 <ul>
                   {a.operations.map((o) => (
-                    <Operation key={o.id} o={o} open={open} busy={busy} send={send} />
+                    <Operation
+                      key={o.id}
+                      o={o}
+                      open={open}
+                      busy={busy}
+                      send={send}
+                      onChanged={changed}
+                    />
                   ))}
                 </ul>
               ) : (
                 <p className="t-muted">{tr('لا توجد عمليات جراحية')}</p>
               )}
-              {open ? <Schedule id={id} from={a.admittedDay} busy={busy} send={send} /> : null}
+              {open ? <Schedule stay={a} onSaved={changed} /> : null}
             </div>
           </section>
 
@@ -252,27 +265,37 @@ function Operation({
   open,
   busy,
   send,
+  onChanged,
 }: {
   o: Stay['operations'][number];
   open: boolean;
   busy: boolean;
   send: Send;
+  onChanged: () => void;
 }) {
   const [report, setReport] = useState('');
+  const [cancel, setCancel] = useState(false);
+  // One with no room and not started is still ended from here, as before rooms.
+  const quick = open && o.status === 'scheduled' && !o.room;
   return (
     <li>
-      <b>{o.name}</b>{' '}
+      <Link href={`/clinic/operations/${o.id}`}>
+        <b>{o.name}</b>
+      </Link>{' '}
       <span className="t-muted">
         {o.surgeon} · {formatDate(o.date)}
-        {o.startMinute === null ? '' : ` · ${clock(o.startMinute)}`}
-      </span>
-      {o.status === 'done' ? (
-        <>
-          {' '}
-          <span className="t-badge is-ok">{tr('تمت')}</span>
-          {o.report ? <div style={{ whiteSpace: 'pre-wrap' }}>{o.report}</div> : null}
-        </>
-      ) : open ? (
+        {o.startMinute === null ? '' : ' · '}
+        <bdi>{timeRange(o.startMinute, o.durationMinutes)}</bdi>
+        {o.room ? ` · ${o.room}` : ''}
+      </span>{' '}
+      <span className={`t-badge ${OPERATION_STATUS[o.status].tone}`}>
+        {tr(OPERATION_STATUS[o.status].text)}
+      </span>{' '}
+      {o.urgent ? <span className="t-badge is-bad">{tr('عاجلة')}</span> : null}
+      {o.status === 'done' && o.report ? (
+        <div style={{ whiteSpace: 'pre-wrap' }}>{o.report}</div>
+      ) : null}
+      {quick ? (
         <div className="t-row" style={{ alignItems: 'end', flexWrap: 'wrap' }}>
           <Field
             label={tr('تقرير العملية (اختياري)')}
@@ -294,96 +317,75 @@ function Operation({
             type="button"
             className="t-linkbtn"
             disabled={busy}
-            onClick={() => void send(`operations/${o.id}/cancel`, {})}
+            onClick={() => setCancel(true)}
           >
             {tr('إلغاء العملية')}
           </button>
         </div>
       ) : null}
+      {cancel ? (
+        <ReasonDialog
+          title={tr('إلغاء العملية')}
+          label={tr('سبب الإلغاء')}
+          path={`operations/${o.id}/cancel`}
+          onClose={() => setCancel(false)}
+          onSaved={() => {
+            setCancel(false);
+            onChanged();
+          }}
+        />
+      ) : null}
     </li>
   );
 }
 
-function Schedule({
-  id,
-  from,
-  busy,
-  send,
-}: {
-  id: string;
-  from: string;
-  busy: boolean;
-  send: Send;
-}) {
+function Schedule({ stay, onSaved }: { stay: Stay; onSaved: () => void }) {
   const list = useLoad(() => api<Procedure[]>(`${CLN}/procedures`), '', CLINIC_ERRORS);
+  const rooms = useLoad(() => api<Room[]>(`${CLN}/operating-rooms`), '', CLINIC_ERRORS);
   const doctors = useDoctors();
-  const [procedure, setProcedure] = useState('');
-  const [surgeon, setSurgeon] = useState('');
-  const [date, setDate] = useState(today() > from ? today() : from);
-  const [time, setTime] = useState('');
-  const minute = minutesOf(time);
+  const first = () => emptyPlan(today() > stay.admittedDay ? today() : stay.admittedDay);
+  const [plan, setPlan] = useState(first);
+  const { busy, error, appointments, run, changed } = usePlanSend();
   const active = list.data?.filter((p) => p.isActive) ?? [];
-  if (!active.length) return null;
+  if (!active.length || !rooms.data) return null;
+  const own = rooms.data.filter((r) => r.branch.id === stay.branchId && r.isActive);
+  const body = planBody(plan, own.length > 0, false);
+  const send = (ack: boolean) => {
+    if (!body) return;
+    void run(`admissions/${stay.id}/operations`, 'POST', body, ack).then((ok) => {
+      if (!ok) return;
+      setPlan(first());
+      onSaved();
+    });
+  };
   return (
-    <>
-      <div style={grid}>
-        <SelectField
-          label={tr('العملية')}
-          value={procedure}
-          onChange={(e) => setProcedure(e.target.value)}
-        >
-          <option value="">{tr('اختر')}</option>
-          {active.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </SelectField>
-        <SelectField
-          label={tr('الجرّاح')}
-          value={surgeon}
-          onChange={(e) => setSurgeon(e.target.value)}
-        >
-          <option value="">{tr('اختر الطبيب')}</option>
-          {doctors.data
-            ?.filter((d) => d.isActive)
-            .map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-        </SelectField>
-        <Field
-          label={tr('اليوم')}
-          type="date"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-        />
-        <Field
-          label={tr('الساعة')}
-          placeholder="10:30"
-          dir="ltr"
-          value={time}
-          error={time && minute === null ? tr('اكتبها هكذا: 14:30') : null}
-          onChange={(e) => setTime(latin(e.target.value))}
-        />
-      </div>
+    <div style={{ display: 'grid', gap: 12 }}>
+      <PlanFields
+        plan={plan}
+        onChange={(next) => {
+          setPlan(next);
+          changed();
+        }}
+        procedures={active}
+        doctors={(doctors.data ?? []).filter((d) => d.isActive)}
+        rooms={own}
+      />
+      {error ? <Alert tone="bad" title={error} /> : null}
+      {appointments ? (
+        <button type="button" className="t-btn t-btn-secondary" onClick={() => send(true)}>
+          {tr('متابعة رغم المواعيد المحجوزة')}
+        </button>
+      ) : null}
       <button
         type="button"
         className="t-btn t-btn-secondary"
-        disabled={busy || !procedure || !surgeon || !date || (!!time && minute === null)}
-        onClick={() =>
-          void send(`admissions/${id}/operations`, {
-            procedureId: procedure,
-            surgeonId: surgeon,
-            date,
-            ...(minute === null ? {} : { startMinute: minute }),
-          }).then((ok) => ok && setProcedure(''))
-        }
+        style={{ justifySelf: 'start' }}
+        disabled={busy || !body}
+        onClick={() => send(false)}
       >
         {tr('جدولة عملية جراحية')}
       </button>
-    </>
+    </div>
   );
 }
 

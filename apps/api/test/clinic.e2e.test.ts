@@ -750,9 +750,9 @@ describe('clinic inpatient', () => {
     await send(reception, 'post', `${url}/discharge`, {}).expect(409);
     let stay = (await get(c.s, url).expect(200)).body;
     await send(c.s, 'post', `/v1/clinic/operations/${stay.operations[0].id}/done`, {}).expect(409);
-    await send(c.s, 'post', `/v1/clinic/operations/${stay.operations[0].id}/cancel`, {}).expect(
-      200,
-    );
+    await send(c.s, 'post', `/v1/clinic/operations/${stay.operations[0].id}/cancel`, {
+      reason: 'moved',
+    }).expect(200);
     await send(c.s, 'post', `${url}/operations`, {
       procedureId: surgery,
       surgeonId: doctor,
