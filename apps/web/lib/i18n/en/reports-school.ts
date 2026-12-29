@@ -1,0 +1,80 @@
+import type { Dictionary } from '../index';
+
+export const schoolReports: Dictionary = {
+  'الفصل أو الدورة': 'Class or course',
+  الطالب: 'Student',
+  'ولي الأمر': 'Guardian',
+  'حضور متأخر': 'Late',
+  'غياب بعذر': 'Excused absence',
+  السجلات: 'Records',
+  'نسبة الحضور': 'Attendance rate',
+  'متوسط النسبة المئوية': 'Average percentage',
+  'نسبة من حقق 50% فأكثر': 'Scored 50% or more',
+  'الطاقة الاستيعابية والإشغال': 'Capacity and fill rate',
+  'المسجلون حاليًا في كل فصل أو دورة مقارنة بالسعة. نسبة الإشغال الإجمالية للنشطة ذات السعة المحددة فقط.':
+    'Now enrolled in each class or course against its capacity. The overall fill rate covers only running ones with a capacity set.',
+  المسجلون: 'Enrolled',
+  'المعلم أو المدرب': 'Teacher or trainer',
+  السعة: 'Capacity',
+  'لم تبدأ': 'Not started',
+  'رصيد دائن': 'Credit balance',
+  'المقاعد الشاغرة': 'Free places',
+  'حركة التسجيل والانسحاب': 'Enrolments and withdrawals',
+  'التسجيلات القائمة أول الفترة، والجديدة، والمنسحبة، والقائمة آخرها لكل فصل أو دورة.':
+    'Enrolments at the start of the period, new ones, withdrawals and those at its end, for each class or course.',
+  'تسجيلات جديدة': 'New enrolments',
+  انسحابات: 'Withdrawals',
+  'آخر الفترة': 'Closing',
+  'الطلاب حسب المرحلة والعمر': 'Students by stage and age',
+  'الطلاب المسجلون حاليًا في كل مرحلة حسب أعمارهم اليوم. من سُجل في مرحلتين يظهر في كلتيهما.':
+    'Students now enrolled in each stage, by their age today. One enrolled in two stages appears in both.',
+  'عدد الطلاب': 'Number of students',
+  'أقل من 6 سنوات': 'Under 6',
+  'من 6 إلى 11': '6 to 11',
+  'من 12 إلى 14': '12 to 14',
+  'من 15 إلى 17': '15 to 17',
+  '18 سنة فأكثر': '18 and over',
+  'الرسوم والتحصيل حسب الفصل': 'Fees and collection by class',
+  'المستحق على التسجيلات حتى الآن شاملًا الضريبة: المفوتر بعد الإشعارات الدائنة، وما لم يُفوتر، والمحصل، والمتبقي. ما سُدد زيادة على الفاتورة رصيد دائن.':
+    'Fees owed on enrolments to date, tax included: invoiced less credit notes, not yet invoiced, collected and remaining. Money paid beyond an invoice is a credit balance.',
+  التسجيلات: 'Enrolments',
+  'الرسوم المستحقة': 'Fees due',
+  'غير المفوتر': 'Not invoiced',
+  'ما تجاوز تاريخ استحقاقه ولم يُسدد لكل طالب وولي أمره، موزعًا على أيام التأخير، شاملًا الضريبة.':
+    'Unpaid past its due date for each student and guardian, by days overdue, tax included.',
+  'الأقساط المتأخرة': 'Overdue instalments',
+  'أيام التأخير': 'Days overdue',
+  'التحصيل اليومي للرسوم': 'Daily fee collections',
+  'ما سُدد من فواتير الرسوم في كل صندوق أو بنك، ناقص السندات الملغاة في يوم إلغائها. لا يشمل المبالغ المردودة من الحسابات. الدفعة المقدمة الموزعة لاحقًا تظهر بتاريخ سند قبضها، فقد تتغير أيام سابقة.':
+    'Paid against fee invoices into each cash box or bank, less voided vouchers on the day voided. Refunds made in accounting are not included. An advance allocated later shows on its receipt date, so past days can change.',
+  'الخصومات الممنوحة': 'Discounts granted',
+  'خصومات التسجيلات المسجلة في الفترة من الرسوم شاملة الضريبة، ومنها من انسحب لاحقًا.':
+    'Discounts off the tax-inclusive fee on enrolments dated in the period, including students who left later.',
+  'رقم التسجيل': 'Enrolment number',
+  'الرسوم قبل الخصم': 'Fee before discount',
+  'الرسوم بعد الخصم': 'Fee after discount',
+  'نسبة الحضور حسب الفصل': 'Attendance rate by class',
+  'سجلات الحضور المدونة في الفترة. الحاضر والمتأخر حضور، والغياب بعذر لا يُحسب حضورًا.':
+    'Attendance recorded in the period. Present and late count as attending; an excused absence does not.',
+  'أيام رصد الحضور': 'Days recorded',
+  'الطلاب الأكثر غيابًا': 'Students with most absences',
+  'من سُجل عليه غياب بلا عذر في الفترة، الأكثر غيابًا أولًا، مع ولي الأمر للمتابعة.':
+    'Students with unexcused absences in the period, most first, with the guardian to follow up.',
+  'آخر غياب': 'Last absence',
+  'نتائج التقييمات حسب الفصل': 'Assessment results by class',
+  'متوسط وأعلى وأدنى درجة لكل تقييم في الفترة، من الدرجات المرصودة فقط. لا توجد درجة نجاح محددة، فتُعرض نسبة من حقق النصف.':
+    'Average, highest and lowest of each assessment in the period, from recorded scores only. No pass mark is set, so the share scoring half or more is shown.',
+  'اسم التقييم': 'Assessment name',
+  'الدرجة العظمى': 'Maximum score',
+  'المرصود لهم': 'Scored',
+  'متوسط الدرجة': 'Average score',
+  'أعلى درجة': 'Highest',
+  'أدنى درجة': 'Lowest',
+  'نتائج الطلاب': 'Student results',
+  'مجموع درجات كل طالب ونسبته في تقييمات الفترة المرصودة له.':
+    'Each student’s total and percentage over the period’s assessments they were scored in.',
+  التقييمات: 'Assessments',
+  'مجموع الدرجات': 'Total score',
+  'من أصل': 'Out of',
+  'النسبة المئوية': 'Percentage',
+};

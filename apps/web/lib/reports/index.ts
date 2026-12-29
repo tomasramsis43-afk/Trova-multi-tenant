@@ -1,11 +1,23 @@
 import { SCREENS, canSee, type Access, type GroupId } from '../nav';
-import { suits } from '../sector-screens';
+import { buildsSites, suits } from '../sector-screens';
 import { CLINIC_REPORTS } from './clinic';
 import { POS_REPORTS } from './pos';
 import { RESTAURANT_REPORTS } from './restaurant';
 import { PHARMACY_REPORTS } from './pharmacy';
 import { DISTRIBUTION_REPORTS } from './distribution';
 import { INVENTORY_REPORTS } from './inventory';
+import { REAL_ESTATE_REPORTS } from './realestate';
+import { HOTEL_REPORTS } from './hotel';
+import { SCHOOL_REPORTS } from './school';
+import { FLEET_REPORTS } from './fleet';
+import { MANUFACTURING_REPORTS } from './manufacturing';
+import { MAINTENANCE_REPORTS } from './maintenance';
+import { PROJECTS_REPORTS } from './projects';
+import { SHOP_REPORTS } from './shop';
+import { PEOPLE_REPORTS } from './people';
+import { SALES_REPORTS } from './sales';
+import { PURCHASES_REPORTS } from './purchases';
+import { ASSETS_REPORTS } from './assets';
 import type { ReportInfo } from './types';
 
 export * from './types';
@@ -18,11 +30,24 @@ export const REPORTS: readonly ReportInfo[] = [
   ...PHARMACY_REPORTS,
   ...DISTRIBUTION_REPORTS,
   ...INVENTORY_REPORTS,
+  ...REAL_ESTATE_REPORTS,
+  ...HOTEL_REPORTS,
+  ...SCHOOL_REPORTS,
+  ...FLEET_REPORTS,
+  ...MANUFACTURING_REPORTS,
+  ...MAINTENANCE_REPORTS,
+  ...PROJECTS_REPORTS,
+  ...SHOP_REPORTS,
+  ...PEOPLE_REPORTS,
+  ...SALES_REPORTS,
+  ...PURCHASES_REPORTS,
+  ...ASSETS_REPORTS,
 ];
 
 /** Whether the report belongs to this company's line of business. The server checks the rest. */
 export const suitsReport = (report: ReportInfo, access: Access): boolean =>
-  !report.screen || suits(report.screen, access);
+  (!report.screen || suits(report.screen, access)) &&
+  (!report.sites || buildsSites(access.company?.sector));
 
 export interface ReportLink {
   title: string;
