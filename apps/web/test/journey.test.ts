@@ -113,6 +113,10 @@ describe('first steps', () => {
     hasBooking: null,
     hasGroup: null,
     hasStudent: null,
+    hasVehicle: null,
+    hasDriver: null,
+    hasTrip: null,
+    hasRental: null,
   };
   const done = (over: Partial<SetupFacts>) =>
     setupSteps(journey, { ...facts, ...over }).map((s) => s.done);
@@ -180,6 +184,10 @@ describe('a shop', () => {
       hasBooking: null,
       hasGroup: null,
       hasStudent: null,
+      hasVehicle: null,
+      hasDriver: null,
+      hasTrip: null,
+      hasRental: null,
     };
     expect(setupSteps(journeyOf('grocery')!, facts)).toEqual([
       { id: 'company', done: true },
@@ -242,6 +250,10 @@ describe('a factory', () => {
       hasBooking: null,
       hasGroup: null,
       hasStudent: null,
+      hasVehicle: null,
+      hasDriver: null,
+      hasTrip: null,
+      hasRental: null,
     };
     expect(setupSteps(journeyOf('factory')!, facts)).toEqual([
       { id: 'company', done: true },
@@ -308,5 +320,19 @@ describe('what is asked of the user', () => {
       'd2',
     ]);
     expect(pickInTurn([[], []], 5)).toEqual([]);
+  });
+});
+
+describe('transport and car rental', () => {
+  it('gives each its own tabs, with nothing of the other', () => {
+    const hrefs = (sector: string) => journeyOf(sector)!.tabs.map((t) => t.href);
+    expect(hrefs('transport')).toEqual([
+      '/',
+      '/fleet',
+      '/fleet/vehicles',
+      '/fleet/drivers',
+      '/money',
+    ]);
+    expect(hrefs('car_rental')).toEqual(['/', '/fleet/rentals', '/fleet/vehicles', '/money']);
   });
 });

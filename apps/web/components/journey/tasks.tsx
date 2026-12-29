@@ -21,6 +21,7 @@ import { PHARM, type ExpiryRow } from '../pharmacy/data';
 import { RE, type DueRow, type LeaseRow } from '../real-estate/data';
 import { CLN, clock, STATUS, type Appointment } from '../clinic/data';
 import { HOTEL, type Board } from '../hotel/data';
+import { daysLeft, FLEET, WARN_DAYS, type RentalRow, type Trip, type Vehicle } from '../fleet/data';
 import { SCHOOL, type DueRow as FeeRow, type GroupRow } from '../school/data';
 import type { OrderRow as PurchaseOrder } from '../purchases/types';
 import type { ProjectRow } from '../projects/data';
@@ -306,6 +307,79 @@ async function lodgingTasks(access: Access): Promise<Task[]> {
   return pickInTurn([leaving, coming, dirty], ROWS);
 }
 
+/** A fleet's day: trips or cars due, and papers about to lapse. */
+async function fleetTasks(access: Access): Promise<Task[]> {
+  const kind = journeyOf(access.company.sector)?.kind;
+  if ((kind !== 'transport' && kind !== 'rental') || !access.modules.includes('fleet')) return [];
+  const now = today();
+  const [trips, rentals, vehicles] = await Promise.all([
+    kind === 'transport' && can(access, 'fleet.trips.view')
+      ? api<Trip[]>(`${FLEET}/trips?open=true`).catch(() => [])
+      : [],
+    kind === 'rental' && can(access, 'fleet.rentals.view')
+      ? api<RentalRow[]>(`${FLEET}/rentals?open=true`).catch(() => [])
+      : [],
+    can(access, 'fleet.vehicles.view') ? api<Vehicle[]>(`${FLEET}/vehicles`).catch(() => []) : [],
+  ]);
+  const due: Task[] = trips
+    .filter((r) => r.status === 'started' || r.tripDate <= now)
+    .map((r) => ({
+      key: `trip-${r.id}`,
+      title: tr('{plate}: من {from} إلى {to}', {
+        plate: r.plate,
+        from: r.origin,
+        to: r.destination,
+      }),
+      note:
+        r.status === 'started'
+          ? tr('في الطريق')
+          : r.tripDate < now
+            ? tr('فات ميعادها')
+            : tr('ميعادها النهارده'),
+      href: '/fleet',
+      action: tr('افتح'),
+    }));
+  const back: Task[] = rentals
+    .filter((r) => r.status === 'active' && r.endDate <= now)
+    .map((r) => ({
+      key: `back-${r.id}`,
+      title: `${r.plate}: ${r.customer}`,
+      note: r.endDate < now ? tr('متأخرة عن الرجوع') : tr('ترجع النهارده'),
+      href: `/fleet/rentals/${r.id}`,
+      action: tr('افتح'),
+    }));
+  const out: Task[] = rentals
+    .filter((r) => r.status === 'booked' && r.startDate <= now)
+    .map((r) => ({
+      key: `out-${r.id}`,
+      title: `${r.plate}: ${r.customer}`,
+      // Past its return date the server refuses the hand-over until the dates change.
+      note: r.endDate <= now ? tr('مدة الحجز خلصت') : tr('ميعاد التسليم'),
+      href: `/fleet/rentals/${r.id}`,
+      action: tr('افتح'),
+    }));
+  const papers: Task[] = vehicles
+    .filter(
+      (v) =>
+        v.status === 'active' &&
+        [v.registrationExpiry, v.insuranceExpiry, v.inspectionExpiry].some(
+          (d) => d && daysLeft(d, now) <= WARN_DAYS,
+        ),
+    )
+    .map((v) => ({
+      key: `papers-${v.id}`,
+      title: `${v.plate}: ${v.name}`,
+      note: [v.registrationExpiry, v.insuranceExpiry, v.inspectionExpiry].some(
+        (d) => d && daysLeft(d, now) < 0,
+      )
+        ? tr('ورق السيارة منتهي')
+        : tr('ورق السيارة بينتهي'),
+      href: `/fleet/vehicles/${v.id}`,
+      action: tr('افتح'),
+    }));
+  return pickInTurn([back, out, due, papers], ROWS);
+}
+
 /** A school's day: fees owed, and classes whose register is not taken yet. */
 async function schoolTasks(access: Access): Promise<Task[]> {
   if (journeyOf(access.company.sector)?.kind !== 'education' || !access.modules.includes('school'))
@@ -538,6 +612,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
       propertyTasks(access).catch(() => [] as Task[]),
       lodgingTasks(access).catch(() => [] as Task[]),
       schoolTasks(access).catch(() => [] as Task[]),
+      fleetTasks(access).catch(() => [] as Task[]),
     ]).then(
       ([
         projects,
@@ -554,6 +629,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
         properties,
         stays,
         classes,
+        cars,
       ]) =>
         !stop &&
         setFound({
@@ -568,6 +644,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
             ...properties,
             ...stays,
             ...classes,
+            ...cars,
             ...orders,
             ...repairs.filter((r) => !r.key.startsWith('ready-')),
             ...shop,

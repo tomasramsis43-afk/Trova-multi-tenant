@@ -171,6 +171,7 @@ export class FleetController {
   @RequireAnyPermission(
     'fleet.vehicles.view',
     'fleet.rentals.view',
+    'fleet.trips.view',
     'fleet.invoice',
     'fleet.collect',
   )
