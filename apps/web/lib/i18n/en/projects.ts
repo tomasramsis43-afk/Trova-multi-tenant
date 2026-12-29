@@ -126,4 +126,40 @@ export const projects: Dictionary = {
   'project::حذف المرحلة': 'Delete milestone',
   'project::تعديل المرحلة': 'Edit milestone',
   'project::المرحلة': 'Milestone',
+  'عقد مقاولة باطن': 'Subcontract',
+  'لا توجد عقود مقاولي باطن': 'No subcontracts yet',
+  'سجّل عقد كل مقاول باطن لتتابع مستخلصاته والمحتجز منه وتدخل تكلفتها في المشروع.':
+    "Record each subcontractor's contract to follow their claims and retention, and carry the cost into the project.",
+  مغلق: 'Closed',
+  'المنجز {done} من {qty}': 'Done {done} of {qty}',
+  'الإفراج عن المحتجز': 'Release retention',
+  'دفعة للمقاول': 'Pay the subcontractor',
+  'حذف العقد': 'Delete contract',
+  'يُحذف عقد المقاول من الباطن وبنوده.': 'The subcontract and its lines are deleted.',
+  'تعديل العقد': 'Edit contract',
+  'المقاول من الباطن (مورد)': 'Subcontractor (supplier)',
+  'إضافة مورد جديد': 'Add a new supplier',
+  'وصف الأعمال': 'Scope of work',
+  'تاريخ العقد': 'Contract date',
+  'حالة العقد': 'Contract status',
+  'اعتُمدت فاتورة المقاول.': "The subcontractor's invoice is posted.",
+  'حُفظت فاتورة المقاول مسودة، وتحتاج إلى من يعتمدها.':
+    "The subcontractor's invoice is saved as a draft and needs someone to post it.",
+  'اكتب الكمية المنجزة حتى الآن من كل بند.': 'Enter the quantity done to date on each line.',
+  'رقم فاتورة المقاول': "Subcontractor's invoice number",
+  'عقد المقاول من الباطن غير موجود أو حُذف.': 'The subcontract was not found or was deleted.',
+  'أضف بندًا واحدًا على الأقل.': 'Add at least one line.',
+  'العقد عليه مستخلصات، فلا يُحذف. أغلقه بدلًا من ذلك.':
+    'The contract has claims, so it cannot be deleted. Close it instead.',
+  'العقد مغلق، فلا تضاف إليه مستخلصات.': 'The contract is closed, so no claims are added to it.',
+  'لا توجد دفعات مقدمة كافية غير مخصصة لهذا المقاول.':
+    'There are not enough unallocated advances for this subcontractor.',
+  'فاتورة مستخلص المقاول تُلغى بمردود بكامل قيمتها فقط.':
+    "A subcontractor's claim invoice is cancelled only by returning all of it.",
+  'فاتورة مستخلص أو إفراج عن محتجز لا تُعدَّل. احذف المسودة وأنشئها من المشروع.':
+    'A claim or retention-release invoice cannot be edited. Delete the draft and create it from the project.',
+  'فاتورة الإفراج عن المحتجز لا تُرتجع.': 'A retention-release invoice cannot be returned.',
+  'هذا السند محتجز مستخلص، ولا يُلغى إلا بمردود فاتورة المستخلص.':
+    "This voucher holds a claim's retention; it is reversed only by returning the claim invoice.",
+  'مقاولو الباطن': 'Subcontractors',
 };

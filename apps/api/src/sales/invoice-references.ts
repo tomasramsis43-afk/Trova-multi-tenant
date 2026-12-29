@@ -48,6 +48,8 @@ export const INVOICE_REFERENCES = {
   'purchase_invoice_lines.invoice_id': 'purchase',
   'purchase_returns.invoice_id': 'purchase',
   'supplier_payment_allocations.invoice_id': 'purchase',
+  'project_sub_claims.invoice_id': 'purchase',
+  'project_sub_releases.invoice_id': 'purchase',
 } as const;
 
 export interface CorrectableInvoice {

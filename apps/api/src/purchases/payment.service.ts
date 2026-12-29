@@ -60,6 +60,8 @@ export interface PaymentInput {
   cheque?: ChequeInput;
   /** Tax held back: it settles the invoices beside the cash in `amount`. */
   withholding?: WithholdingInput;
+  /** Retention set aside by the server itself: the account is not a money account, and nobody approves it. */
+  held?: boolean;
   /** `amount` on a base payment, `fxAmount` on a foreign one. */
   allocations: { invoiceId: string; amount?: string; fxAmount?: string }[];
 }
@@ -233,6 +235,7 @@ export class PaymentService implements OnModuleInit {
       select: { baseCurrency: true },
     });
     const id = crypto.randomUUID();
+    if (input.held) return this.book(tx, ctx, input, checked);
     const res = await this.approvals.submit(tx, {
       tenantId: ctx.tenantId,
       docType: PAYMENT_DOC,
@@ -345,7 +348,7 @@ export class PaymentService implements OnModuleInit {
       throw new BadRequestException({ code: 'BRANCH_NOT_FOUND' });
     }
     // Money leaves by the same rule as it arrives (receipt.service.ts).
-    if (!input.cheque) {
+    if (!input.cheque && !input.held) {
       const [account] = await receivingAccounts(tx, scope, input.accountId);
       if (!account?.isActive) throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
       // Money in another currency is not booked yet: refused here, not as an unbalanced entry.
@@ -685,8 +688,13 @@ export class PaymentService implements OnModuleInit {
     scope: BranchScope,
     id: string,
     input: { date: Date; reason: string },
+    /** Set by the server only, to take a retention back with its claim. */
+    held = false,
   ): Promise<void> {
     const r = await this.lockLive(tx, scope, id);
+    if (!held && (await tx.projectSubClaim.count({ where: { retentionPaymentId: id } }))) {
+      throw new ConflictException({ code: 'PAYMENT_IS_RETENTION' });
+    }
     // Reversing reopens every invoice on the payment, so all of them must be within reach.
     if (scope.kind === 'branches') {
       const beyond = await tx.purchaseInvoice.count({

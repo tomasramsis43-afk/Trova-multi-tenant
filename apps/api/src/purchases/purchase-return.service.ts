@@ -63,6 +63,12 @@ export class PurchaseReturnService implements OnModuleInit {
     private readonly approvals: ApprovalsService,
   ) {}
 
+  private readonly postedHooks: ((tx: TenantTx, ctx: StockCtx, id: string) => Promise<void>)[] = [];
+
+  onPosted(fn: (tx: TenantTx, ctx: StockCtx, id: string) => Promise<void>): void {
+    this.postedHooks.push(fn);
+  }
+
   onModuleInit(): void {
     this.approvals.onDecided(RETURN_DOC, async (tx, req) => {
       if (req.status === 'approved') {
@@ -164,7 +170,7 @@ export class PurchaseReturnService implements OnModuleInit {
       throw new ConflictException({ code: 'RETURN_NOT_OPEN' });
     }
     // Reversing a payment locks the supplier only: taken first, in the order payments take them.
-    if (doc.currency) {
+    if (doc.currency || (await tx.projectSubClaim.count({ where: { invoiceId: doc.invoiceId } }))) {
       await tx.$executeRaw`SELECT 1 FROM suppliers WHERE id = ${doc.supplierId}::uuid FOR UPDATE`;
     }
     // Notes on one invoice queue up here, so together they can never exceed it.
@@ -372,6 +378,7 @@ export class PurchaseReturnService implements OnModuleInit {
           : {}),
       },
     });
+    for (const hook of this.postedHooks) await hook(tx, ctx, id);
     return number;
   }
 
@@ -488,6 +495,7 @@ export class PurchaseReturnService implements OnModuleInit {
       where: { id: input.invoiceId },
       select: {
         status: true,
+        retentionAccountId: true,
         date: true,
         branchId: true,
         warehouseId: true,
@@ -499,6 +507,10 @@ export class PurchaseReturnService implements OnModuleInit {
     });
     if (!invoice) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
     if (invoice.status !== 'posted') throw new ConflictException({ code: 'INVOICE_NOT_POSTED' });
+    // Returning a release would take the money off the expense it was never booked to.
+    if (invoice.retentionAccountId) {
+      throw new ConflictException({ code: 'RETENTION_INVOICE_NOT_RETURNABLE' });
+    }
     if (input.date < invoice.date) {
       throw new BadRequestException({ code: 'RETURN_BEFORE_INVOICE' });
     }

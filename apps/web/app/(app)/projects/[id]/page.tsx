@@ -19,6 +19,7 @@ import {
 import { ProjectBilling } from '../../../../components/projects/billing';
 import { ProjectDocuments } from '../../../../components/projects/documents';
 import { Overview } from '../../../../components/projects/overview';
+import { ProjectSubcontracts } from '../../../../components/projects/subcontracts';
 import { ProjectDialog } from '../../../../components/projects/project-dialog';
 import { TaskBoard } from '../../../../components/projects/task-board';
 import { TaskDialog } from '../../../../components/projects/task-dialog';
@@ -36,14 +37,16 @@ import { api } from '../../../../lib/api';
 import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 import { tr } from '../../../../lib/i18n';
+import { buildsSites } from '../../../../lib/sector-screens';
 
-type Tab = 'overview' | 'tasks' | 'time' | 'documents' | 'billing';
+type Tab = 'overview' | 'tasks' | 'time' | 'documents' | 'billing' | 'subcontracts';
 const TABS: [Tab, string][] = [
   ['overview', 'نظرة عامة'],
   ['tasks', 'المهام'],
   ['time', 'الوقت'],
   ['documents', 'المستندات'],
   ['billing', 'الفوترة'],
+  ['subcontracts', 'مقاولو الباطن'],
 ];
 
 function ProjectView() {
@@ -147,10 +150,14 @@ function ProjectView() {
           label={tr('أقسام المشروع')}
           value={tab}
           onChange={show}
-          options={TABS.filter(
-            ([k]) =>
-              k !== 'billing' ||
-              (can(access, 'projects.finance.view') && access.modules.includes('sales')),
+          options={TABS.filter(([k]) =>
+            k === 'billing'
+              ? can(access, 'projects.finance.view') && access.modules.includes('sales')
+              : k === 'subcontracts'
+                ? can(access, 'projects.finance.view') &&
+                  access.modules.includes('purchases') &&
+                  buildsSites(access.company?.sector)
+                : true,
           ).map(([k, text]) => [k, tr(text)])}
         />
       </div>
@@ -161,6 +168,7 @@ function ProjectView() {
           claiming={params.get('claim') === '1'}
         />
       ) : null}
+      {tab === 'subcontracts' ? <ProjectSubcontracts project={p} /> : null}
       {tab === 'overview' ? <Overview project={p} onChange={project.reload} /> : null}
       {tab === 'tasks' ? <Tasks project={p} /> : null}
       {tab === 'time' ? <Time project={p} /> : null}

@@ -93,6 +93,13 @@ export class PurchaseInvoiceService implements OnModuleInit {
     private readonly approvals: ApprovalsService,
   ) {}
 
+  private readonly postedHooks: ((tx: TenantTx, ctx: StockCtx, id: string) => Promise<void>)[] = [];
+
+  /** Run inside the posting transaction, after the entry is written. */
+  onPosted(fn: (tx: TenantTx, ctx: StockCtx, id: string) => Promise<void>): void {
+    this.postedHooks.push(fn);
+  }
+
   onModuleInit(): void {
     this.approvals.onDecided(PURCHASE_DOC, async (tx, req) => {
       if (req.status === 'approved') {
@@ -111,7 +118,13 @@ export class PurchaseInvoiceService implements OnModuleInit {
     });
   }
 
-  async createDraft(tx: TenantTx, ctx: StockCtx, input: PurchaseInput): Promise<{ id: string }> {
+  async createDraft(
+    tx: TenantTx,
+    ctx: StockCtx,
+    input: PurchaseInput,
+    /** A project that may be closed: a finished project is still billed. */
+    closed?: string,
+  ): Promise<{ id: string }> {
     const order = input.orderId
       ? await tx.purchaseOrder.findUnique({
           where: { id: input.orderId },
@@ -119,7 +132,7 @@ export class PurchaseInvoiceService implements OnModuleInit {
         })
       : null;
     const projectId = input.projectId === undefined ? order?.projectId : input.projectId;
-    await checkProject(tx, projectId, { was: order?.projectId });
+    await checkProject(tx, projectId, { was: closed ?? order?.projectId });
     const keptPacks = await this.orderPacks(tx, input.orderId);
     const { header, lines } = await this.build(tx, ctx.tenantId, {
       ...input,
@@ -138,6 +151,13 @@ export class PurchaseInvoiceService implements OnModuleInit {
 
   async replaceDraft(tx: TenantTx, ctx: StockCtx, id: string, input: PurchaseInput): Promise<void> {
     const { projectId: was, currency } = await this.editable(tx, id);
+    // A subcontract claim's retention and a release's account were worked out from the lines.
+    if (
+      (await tx.projectSubClaim.count({ where: { invoiceId: id } })) ||
+      (await tx.projectSubRelease.count({ where: { invoiceId: id } }))
+    ) {
+      throw new ConflictException({ code: 'SUB_INVOICE_LOCKED' });
+    }
     // A client that knows nothing of currencies must not turn 100 dollars into 100 riyals.
     if (currency && input.currency === undefined) {
       throw new BadRequestException({ code: 'FX_CURRENCY_REQUIRED' });
@@ -217,6 +237,7 @@ export class PurchaseInvoiceService implements OnModuleInit {
         fxRate: true,
         fxTotal: true,
         projectId: true,
+        retentionAccountId: true,
         lines: { orderBy: { lineNo: 'asc' } },
       },
     });
@@ -276,6 +297,8 @@ export class PurchaseInvoiceService implements OnModuleInit {
         variance = add(variance, sub(net, receivedValue));
         continue;
       }
+      // Releasing retention moves a debt back to the subcontractor: the cost was booked already.
+      if (doc.retentionAccountId) continue;
       if (!stocked.has(l.itemId)) {
         expense = add(expense, net);
         continue;
@@ -299,6 +322,9 @@ export class PurchaseInvoiceService implements OnModuleInit {
 
     const total = doc.total.toFixed();
     const lines: LineInput[] = [];
+    if (doc.retentionAccountId) {
+      lines.push({ accountId: doc.retentionAccountId, debit: total });
+    }
     if (!isZero(stockValue)) {
       lines.push({ accountId: await controlAccount(tx, 'inventory'), debit: stockValue });
     }
@@ -384,6 +410,7 @@ export class PurchaseInvoiceService implements OnModuleInit {
       entityId: id,
       after: { number, journalNumber: entry.number, total },
     });
+    for (const hook of this.postedHooks) await hook(tx, ctx, id);
     return number;
   }
 

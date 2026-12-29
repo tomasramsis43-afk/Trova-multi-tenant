@@ -33,6 +33,53 @@ export interface ContractInput {
   lines: { id?: string; description: string; qty: string; unitPrice: string }[];
 }
 
+/** What an invoice from a project is written with when the person picks nothing. */
+export async function billDefaults(tx: TenantTx, tenantId: string, branches: BranchScope) {
+  const { vatNumber } = await tx.tenant.findUniqueOrThrow({
+    where: { id: tenantId },
+    select: { vatNumber: true },
+  });
+  const vatRegistered = Boolean(vatNumber);
+  // The warehouse decides the invoice's branch: with a choice of branches, it is the person's.
+  const warehouses = await tx.warehouse.findMany({
+    where: { isActive: true, ...branchWhere(branches) },
+    select: { id: true, branchId: true },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  });
+  const oneBranch = new Set(warehouses.map((w) => w.branchId)).size === 1;
+  const service = { isStocked: false, isActive: true };
+  const item =
+    (await tx.item.findFirst({
+      where: { ...service, sku: SERVICE_SKU },
+      select: { id: true },
+    })) ??
+    (await tx.item.findFirst({
+      where: service,
+      select: { id: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    }));
+  // Tax codes have no creation date: their ids are time ordered.
+  const codes = await tx.taxCode.findMany({
+    where: { isActive: true },
+    select: { id: true, rate: true, category: true },
+    orderBy: { id: 'asc' },
+  });
+  const zeros = codes.filter((c) => c.rate.isZero());
+  const zero = zeros.find((c) => c.category === 'O') ?? zeros[0];
+  // A company that is not registered for VAT must not charge it.
+  const tax = vatRegistered ? codes.find((c) => c.category === 'S') : zero;
+  return {
+    vatRegistered,
+    defaults: {
+      warehouseId: oneBranch ? warehouses[0]!.id : null,
+      itemId: item?.id ?? null,
+      taxCodeId: tax?.id ?? null,
+      zeroTaxCodeId: zero?.id ?? null,
+      taxRate: tax?.rate.toFixed() ?? null,
+    },
+  };
+}
+
 @Injectable()
 export class BillingService implements OnModuleInit {
   constructor(
@@ -605,54 +652,7 @@ export class BillingService implements OnModuleInit {
       advanceAvailable: project.customerId
         ? (await this.advanceMoney(tx, project.customerId)).available
         : '0',
-      ...(await this.defaults(tx, tenantId, sales)),
-    };
-  }
-
-  /** What an invoice from a project is written with when the person picks nothing. */
-  private async defaults(tx: TenantTx, tenantId: string, sales: BranchScope) {
-    const { vatNumber } = await tx.tenant.findUniqueOrThrow({
-      where: { id: tenantId },
-      select: { vatNumber: true },
-    });
-    const vatRegistered = Boolean(vatNumber);
-    // The warehouse decides the invoice's branch: with a choice of branches, it is the person's.
-    const warehouses = await tx.warehouse.findMany({
-      where: { isActive: true, ...branchWhere(sales) },
-      select: { id: true, branchId: true },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    });
-    const oneBranch = new Set(warehouses.map((w) => w.branchId)).size === 1;
-    const service = { isStocked: false, isActive: true };
-    const item =
-      (await tx.item.findFirst({
-        where: { ...service, sku: SERVICE_SKU },
-        select: { id: true },
-      })) ??
-      (await tx.item.findFirst({
-        where: service,
-        select: { id: true },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      }));
-    // Tax codes have no creation date: their ids are time ordered.
-    const codes = await tx.taxCode.findMany({
-      where: { isActive: true },
-      select: { id: true, rate: true, category: true },
-      orderBy: { id: 'asc' },
-    });
-    const zeros = codes.filter((c) => c.rate.isZero());
-    const zero = zeros.find((c) => c.category === 'O') ?? zeros[0];
-    // A company that is not registered for VAT must not charge it.
-    const tax = vatRegistered ? codes.find((c) => c.category === 'S') : zero;
-    return {
-      vatRegistered,
-      defaults: {
-        warehouseId: oneBranch ? warehouses[0]!.id : null,
-        itemId: item?.id ?? null,
-        taxCodeId: tax?.id ?? null,
-        zeroTaxCodeId: zero?.id ?? null,
-        taxRate: tax?.rate.toFixed() ?? null,
-      },
+      ...(await billDefaults(tx, tenantId, sales)),
     };
   }
 
