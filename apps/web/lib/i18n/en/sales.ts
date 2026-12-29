@@ -464,4 +464,11 @@ export const sales: Dictionary = {
   'أسعار الملف شاملة الضريبة': 'Prices in the file include VAT',
   'الكوبون {code}: خصم {amount} شامل الضريبة ·': 'Coupon {code}: {amount} off, VAT included ·',
   'الكوبون {code}: خصم {amount} ·': 'Coupon {code}: {amount} off ·',
+  'تصحيح الفاتورة': 'Correct invoice',
+  'تاريخ التصحيح': 'Correction date',
+  'إلغاء وفتح نسخة للتعديل': 'Cancel it and open a copy to edit',
+  'تُلغى الفاتورة {number} بإشعار دائن بكامل قيمتها، وتُفتح نسخة منها لتعديلها وترحيلها. وتنتقل المبالغ المدفوعة عليها إلى الفاتورة الجديدة عند ترحيلها.':
+    'Invoice {number} will be cancelled with a credit note for its full amount, and a copy opens for you to edit and post. Money paid on it moves to the new invoice when you post it.',
+  'بديلة عن فاتورة': 'Replaces invoice',
+  'حلّت محلها فاتورة': 'Replaced by invoice',
 };

@@ -17,6 +17,7 @@ import { invoicedByLine } from './order-remaining.js';
 import { nextSalesNumber } from './posting.js';
 import { COMPANY_SCOPE, inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { SalesInvoiceService, type InvoiceInput } from './sales-invoice.service.js';
+import { savedLine } from './saved-lines.js';
 
 export type OrderKind = 'quote' | 'order';
 export type OrderInput = InvoiceInput & { validUntil?: Date };
@@ -317,21 +318,7 @@ export class SalesOrderService implements OnModuleInit {
       memo: doc.memo ?? undefined,
       projectId: doc.projectId,
       fromDocument: true,
-      lines: doc.lines.map((l) => {
-        const pack = packOf(l);
-        const gross = l.grossUnitPrice?.toFixed();
-        return {
-          itemId: l.itemId,
-          description: l.description ?? undefined,
-          ...(pack
-            ? { pack: gross ? { ...pack, unitPrice: gross } : pack }
-            : { qty: l.qty.toFixed(), unitPrice: gross ?? l.unitPrice.toFixed() }),
-          ...(gross ? { priceIncludesTax: true as const } : {}),
-          discount: (l.grossDiscount ?? l.discount).toFixed(),
-          taxCodeId: l.taxCodeId,
-          lotCode: l.lotCode ?? undefined,
-        };
-      }),
+      lines: doc.lines.map(savedLine),
     };
   }
 

@@ -5794,3 +5794,28 @@ model FlPayment {
   @@index([tenantId, rentalId])
   @@map("fl_payments")
 }
+
+model SalesInvoiceCorrection {
+  tenantId     String   @map("tenant_id") @db.Uuid
+  oldInvoiceId String   @map("old_invoice_id") @db.Uuid
+  newInvoiceId String?  @map("new_invoice_id") @db.Uuid
+  creditNoteId String   @map("credit_note_id") @db.Uuid
+  reason       String
+  createdBy    String   @map("created_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@id([tenantId, oldInvoiceId])
+  @@unique([tenantId, newInvoiceId])
+  @@map("sales_invoice_corrections")
+}
+
+model SalesInvoiceCorrectionMoney {
+  tenantId     String  @map("tenant_id") @db.Uuid
+  oldInvoiceId String  @map("old_invoice_id") @db.Uuid
+  receiptId    String  @map("receipt_id") @db.Uuid
+  amount       Decimal @db.Decimal(20, 6)
+  position     Int
+
+  @@id([tenantId, oldInvoiceId, receiptId])
+  @@map("sales_invoice_correction_money")
+}

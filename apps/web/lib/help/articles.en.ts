@@ -330,9 +330,10 @@ export const TOPICS_EN: Record<string, TopicText> = {
           'To remind a late customer click “Remind them”, review the message then “Open WhatsApp” or “Copy message”. Trova sends nothing by itself; you press send.',
           'The invoice page shows the “Deal journey” from quote to collection, and the “Next step” required from you.',
           'To print on A4 open the invoice (or quote or credit note) and click print.',
+          'If a posted invoice is wrong, click “Correct invoice”: it is cancelled with a credit note, a copy opens to edit and post, and the payments move to the new one.',
         ],
         notes: [
-          'A posted invoice cannot be edited. For returns or corrections use a credit note.',
+          'A posted invoice cannot be edited. For returns use a credit note, and for mistakes “Correct invoice” (not shown for an invoice made by another screen or in a foreign currency).',
           'What you see of the deal journey and the buttons depends on your permissions.',
           'A foreign currency invoice: choose the “Invoice currency” and review the exchange rate (what one unit is worth in the company currency). Item prices are converted automatically, and its receipt is in its currency.',
           'A foreign currency invoice is not sent to e-invoicing, and no debit note is made on it.',

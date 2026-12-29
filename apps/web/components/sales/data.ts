@@ -154,6 +154,11 @@ export interface Invoice {
   correctsNumber?: string | null;
   correctionReason?: string | null;
   debitNotes?: { id: string; number: string | null; status: string; total: string }[];
+  /** Whether «تصحيح الفاتورة» may be offered. All three are missing on an older server. */
+  correctable?: boolean;
+  /** The invoice made in this one's place, and the one this was made in place of. */
+  replacedBy?: { id: string; number: string | null } | null;
+  replaces?: { id: string; number: string | null } | null;
 }
 
 export interface Order extends Omit<Invoice, 'status' | 'dueDate'> {

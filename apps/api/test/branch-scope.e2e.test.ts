@@ -1972,6 +1972,7 @@ describe('everything that did not opt in', () => {
         'scoped Recurring:sales-invoices.resume',
         'scoped Recurring:sales-invoices.skip',
         'scoped Recurring:sales-invoices.source',
+        'scoped SalesInvoicesController.correct',
         'scoped SalesInvoicesController.create',
         'scoped SalesInvoicesController.journey',
         'scoped SalesInvoicesController.list',

@@ -20,6 +20,7 @@ import {
   type ListRow,
   type OpenInvoice,
 } from '../../../../../components/sales/data';
+import { CorrectDialog } from '../../../../../components/sales/correct-dialog';
 import { DocSheet } from '../../../../../components/sales/doc-sheet';
 import { InvoiceJourney } from '../../../../../components/sales/invoice-journey';
 import { NextStep } from '../../../../../components/sales/invoice-next';
@@ -76,7 +77,7 @@ export default function InvoicePage() {
     }
     return { invoice, notes, open, fxOpen, journey: journey && { ...journey, open, fxOpen } };
   }, id);
-  const [asking, setAsking] = useState<'post' | 'delete' | 'remind' | null>(null);
+  const [asking, setAsking] = useState<'post' | 'delete' | 'remind' | 'correct' | null>(null);
   const { busy, error, notice, run } = useAction();
 
   async function post() {
@@ -210,6 +211,20 @@ export default function InvoicePage() {
               </Link>
             </p>
           ) : null}
+          {invoice.replaces ? (
+            <p className="t-muted">
+              {tr('بديلة عن فاتورة')}{' '}
+              <Link href={`/sales/invoices/${invoice.replaces.id}`}>{invoice.replaces.number}</Link>
+            </p>
+          ) : null}
+          {invoice.replacedBy ? (
+            <p className="t-muted">
+              {tr('حلّت محلها فاتورة')}{' '}
+              <Link href={`/sales/invoices/${invoice.replacedBy.id}`}>
+                {invoice.replacedBy.number ?? tr('مسودة')}
+              </Link>
+            </p>
+          ) : null}
           {invoice.salesperson ? (
             <p className="t-muted">{tr('المندوب: {name}', { name: invoice.salesperson.name })}</p>
           ) : null}
@@ -285,6 +300,15 @@ export default function InvoicePage() {
               >
                 {tr('إشعار دائن')}
               </Link>
+            ) : null}
+            {invoice.correctable ? (
+              <button
+                type="button"
+                className="t-btn t-btn-secondary"
+                onClick={() => setAsking('correct')}
+              >
+                {tr('تصحيح الفاتورة')}
+              </button>
             ) : null}
             {/* The recurring screen is under accounting, in the company's currency only. */}
             {!isDebit &&
@@ -368,6 +392,9 @@ export default function InvoicePage() {
         >
           {tr('ستُحذف هذه المسودة ولا يمكن استرجاعها.')}
         </ConfirmDialog>
+      ) : null}
+      {asking === 'correct' ? (
+        <CorrectDialog invoice={invoice} onClose={() => setAsking(null)} />
       ) : null}
       {asking === 'remind' && due !== null ? (
         <ReminderDialog
