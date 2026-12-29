@@ -27,6 +27,10 @@ export async function createApp(env: Env): Promise<INestApplication> {
   app.use('/v1/imports', (req: Request, res: Response, next: NextFunction) =>
     importJson(req, res, next),
   );
+  // A thousand diagnosis codes at a time.
+  app.use('/v1/clinic/diagnosis-codes/import', (req: Request, res: Response, next: NextFunction) =>
+    importJson(req, res, next),
+  );
   // A bank statement's lines.
   app.use(
     '/v1/accounting/bank-reconciliation',

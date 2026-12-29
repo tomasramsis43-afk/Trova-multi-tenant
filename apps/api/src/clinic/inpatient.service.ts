@@ -4,11 +4,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { TenantTx } from '@trova/db';
+import type { Prisma, TenantTx } from '@trova/db';
 import { add, mul, compare } from '@trova/money';
 import { toDate } from '../accounting/dates.js';
 import { liveInvoices } from '../projects/billed.js';
 import { ClinicBillingService } from './billing.service.js';
+import { byPosition, diagnosisView } from './diagnoses.service.js';
 import { audit, companyDay, expectBranch, isDuplicate, type Ctx } from './common.js';
 import { stopAll } from './stay.service.js';
 import { stayWatch } from './watch.js';
@@ -244,6 +245,7 @@ export class InpatientService {
           include: { surgeon: { select: { name: true } }, room: { select: { name: true } } },
           orderBy: [{ date: 'asc' }, { startMinute: 'asc' }, { id: 'asc' }],
         },
+        diagnoses: byPosition,
         supplies: { where: { returned: false }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
       },
     });
@@ -266,6 +268,14 @@ export class InpatientService {
       branchId: a.branchId,
       reason: a.reason,
       summary: a.summary,
+      condition: a.condition,
+      instructions: a.instructions,
+      dischargeMeds: a.dischargeMeds,
+      followUpDate: a.followUpDate ? day(a.followUpDate) : null,
+      diagnoses: {
+        admission: a.diagnoses.filter((d) => d.stage === 'admission').map(diagnosisView),
+        discharge: a.diagnoses.filter((d) => d.stage === 'discharge').map(diagnosisView),
+      },
       admittedDay: day(a.admittedDay),
       dischargedDay: a.dischargedDay ? day(a.dischargedDay) : null,
       watch: (await stayWatch(tx, ctx.tenantId, [id])).get(id)!,
@@ -406,6 +416,39 @@ export class InpatientService {
     await audit(tx, ctx, 'admission.transfer', 'clinic_admission', id);
   }
 
+  /**
+   * The discharge summary: drafted while the patient is in, finished before or after leaving.
+   * Someone who died or left against advice has no follow-up.
+   */
+  async saveSummary(
+    tx: TenantTx,
+    ctx: Ctx,
+    id: string,
+    input: {
+      summary?: string | null;
+      condition?: Prisma.ClinicAdmissionUpdateInput['condition'];
+      instructions?: string | null;
+      dischargeMeds?: string | null;
+      followUpDate?: string | null;
+    },
+  ): Promise<void> {
+    await tx.$executeRaw`SELECT 1 FROM clinic_admissions WHERE id = ${id}::uuid FOR UPDATE`;
+    const a = await tx.clinicAdmission.findUnique({ where: { id } });
+    if (!a) throw new NotFoundException({ code: 'ADMISSION_NOT_FOUND' });
+    if (a.status === 'cancelled') throw new ConflictException({ code: 'ADMISSION_CLOSED' });
+    const condition = input.condition === undefined ? a.condition : input.condition;
+    const noReturn = condition === 'deceased' || condition === 'against_advice';
+    const { followUpDate, ...fields } = input;
+    await tx.clinicAdmission.update({
+      where: { id },
+      data: {
+        ...fields,
+        followUpDate: noReturn ? null : followUpDate ? toDate(followUpDate) : followUpDate,
+      },
+    });
+    await audit(tx, ctx, 'admission.summary', 'clinic_admission', id);
+  }
+
   async discharge(tx: TenantTx, ctx: Ctx, id: string, summary?: string): Promise<void> {
     const a = await this.open(tx, id);
     const operations = await tx.clinicOperation.findMany({ where: { admissionId: id } });
@@ -454,6 +497,10 @@ export class InpatientService {
     });
     if (operated) {
       throw new ConflictException({ code: 'OPERATION_DONE' });
+    }
+    // A paper already handed to the patient names this stay: it is cancelled first.
+    if (await tx.clinicMedicalReport.count({ where: { admissionId: id, cancelledAt: null } })) {
+      throw new ConflictException({ code: 'REPORT_ISSUED' });
     }
     // A sample, a result or a given dose is part of the file: that stay is discharged instead.
     const worked = await tx.clinicOrder.count({

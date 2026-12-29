@@ -124,6 +124,7 @@ export interface Patient extends PatientRow {
     emergency: boolean;
     doctor: string;
     diagnosis: string | null;
+    diagnoses?: { code: string | null; name: string }[];
   }[];
 }
 
@@ -155,6 +156,71 @@ export interface VisitNote {
   notes: string | null;
   followUpDate: string | null;
   lines: RxLine[];
+  /** Left out of a save, they stay as they are. */
+  diagnoses?: Diagnosis[];
+}
+export interface Diagnosis {
+  code: string | null;
+  name: string;
+  kind: 'principal' | 'secondary';
+  certainty: 'confirmed' | 'provisional';
+}
+export type Condition =
+  'improved' | 'recovered' | 'unchanged' | 'against_advice' | 'transferred' | 'deceased';
+export const CONDITION: Record<Condition, string> = {
+  improved: 'تحسنت الحالة',
+  recovered: 'شُفي',
+  unchanged: 'لم تتغير الحالة',
+  against_advice: 'خروج على غير المشورة الطبية',
+  transferred: 'محوَّل إلى منشأة أخرى',
+  deceased: 'متوفى',
+};
+/** Nobody to see again, and no rest to prescribe. */
+export const noReturn = (c: string) => c === 'deceased' || c === 'against_advice';
+export interface ReportRow {
+  id: string;
+  number: number;
+  kind: 'medical' | 'discharge';
+  issuedDay: string;
+  doctor: string;
+  cancelled: boolean;
+  cancelReason: string | null;
+}
+export interface ReportDraft {
+  recipient: string;
+  complaint: string | null;
+  diagnoses: Diagnosis[];
+  details: string | null;
+  operations: string | null;
+  condition: Condition | null;
+  instructions: string | null;
+  medicines: string | null;
+  followUpDate: string | null;
+}
+export interface MedicalReport {
+  id: string;
+  number: number;
+  kind: 'medical' | 'discharge';
+  recipient: string;
+  purpose: string | null;
+  restDays: number | null;
+  restFrom: string | null;
+  cancelled: boolean;
+  cancelReason: string | null;
+  body: Omit<ReportDraft, 'recipient'> & {
+    patient: {
+      name: string;
+      fileNo: string;
+      nationalId: string | null;
+      age: number | null;
+      gender: 'male' | 'female' | null;
+    };
+    doctor: { name: string; specialty: string | null };
+    visitDate: string | null;
+    admittedDay: string | null;
+    dischargedDay: string | null;
+    issuedDay: string;
+  };
 }
 export type Arrival = 'walk_in' | 'ambulance' | 'police' | 'transfer';
 export type Outcome = 'discharged' | 'admitted' | 'transferred' | 'left' | 'deceased';
@@ -463,6 +529,11 @@ export interface Stay {
     status: Exclude<OperationStatus, 'cancelled'>;
     report: string | null;
   }[];
+  condition?: Condition | null;
+  instructions?: string | null;
+  dischargeMeds?: string | null;
+  followUpDate?: string | null;
+  diagnoses?: { admission: Diagnosis[]; discharge: Diagnosis[] };
 }
 
 export type OperationStatus = 'scheduled' | 'in_progress' | 'done' | 'cancelled';
@@ -734,4 +805,6 @@ export interface DischargeCheck {
   pendingTests: number;
   tests: { id: string; name: string }[];
   medOrders: number;
+  /** A summary was drafted on the stay's file. */
+  hasSummary?: boolean;
 }

@@ -9,6 +9,12 @@ import { add, compare } from '@trova/money';
 import { toDate } from '../accounting/dates.js';
 import { allergyHit } from './allergy.js';
 import { audit, type Ctx } from './common.js';
+import {
+  byPosition,
+  DiagnosesService,
+  diagnosisView,
+  type DiagnosisInput,
+} from './diagnoses.service.js';
 import { dispensedOf, dispenseState } from './dispensed.js';
 
 export interface PrescriptionLine {
@@ -38,6 +44,8 @@ export interface VisitInput {
   followUpDate?: string | null;
   updatedAt: string | null;
   lines: PrescriptionLine[];
+  /** Missing: left as they are. Empty: cleared. */
+  diagnoses?: DiagnosisInput[];
 }
 
 const num = (v: { toNumber(): number } | null) => v?.toNumber() ?? null;
@@ -70,6 +78,8 @@ const unchanged = (old: SavedLine, l: PrescriptionLine): boolean =>
 /** The doctor's note and prescription of one appointment. Medical: records permissions only. */
 @Injectable()
 export class VisitsService {
+  constructor(private readonly diagnoses: DiagnosesService) {}
+
   private async appointment(tx: TenantTx, bookingId: string) {
     const b = await tx.booking.findUnique({
       where: { id: bookingId },
@@ -77,7 +87,10 @@ export class VisitsService {
         provider: { select: { name: true } },
         patient: true,
         visit: {
-          include: { lines: { where: { removedAt: null }, orderBy: { lineNo: 'asc' } } },
+          include: {
+            lines: { where: { removedAt: null }, orderBy: { lineNo: 'asc' } },
+            diagnoses: byPosition,
+          },
         },
         emergency: {
           include: { triages: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1 } },
@@ -135,6 +148,7 @@ export class VisitsService {
         diagnosis: v.diagnosis,
         notes: v.notes,
         followUpDate: day(v.followUpDate),
+        diagnoses: v.diagnoses.map(diagnosisView),
         lines: v.lines.map((l) => ({
           id: l.id,
           itemId: l.itemId,
@@ -167,7 +181,7 @@ export class VisitsService {
     if (b.status !== 'arrived' && b.status !== 'in_room' && b.status !== 'done') {
       throw new ConflictException({ code: 'PATIENT_NOT_HERE' });
     }
-    const { lines, followUpDate, updatedAt, ...fields } = input;
+    const { lines, followUpDate, updatedAt, diagnoses, ...fields } = input;
     // Someone saved since this screen was opened: their words are not overwritten unread.
     if ((b.visit?.updatedAt.toISOString() ?? null) !== updatedAt) {
       throw new ConflictException({ code: 'VISIT_CHANGED' });
@@ -197,6 +211,7 @@ export class VisitsService {
       lines,
       b.patient.allergies,
     );
+    if (diagnoses) await this.diagnoses.replace(tx, ctx, { visitId: visit.id }, diagnoses);
     await audit(tx, ctx, 'visit.save', 'booking', bookingId);
     return { updatedAt: visit.updatedAt.toISOString(), lines: ids };
   }
