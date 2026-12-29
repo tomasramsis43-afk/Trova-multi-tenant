@@ -123,6 +123,27 @@ export const PRESET_ROLES: readonly PresetRole[] = [
     permissions: ['branches.view', 'hotel.rooms.view', 'hotel.housekeeping'],
   },
   {
+    key: 'std_registrar',
+    nameAr: 'مسؤول تسجيل ورسوم',
+    nameEn: 'Registrar',
+    modules: ['school'],
+    permissions: [
+      'branches.view',
+      ...keys('school.students', 'view', 'manage'),
+      'school.fees.view',
+      'school.enroll',
+      'school.collect',
+      ...keys('sales.customers', 'view', 'manage'),
+    ],
+  },
+  {
+    key: 'std_teacher',
+    nameAr: 'معلم أو مدرب',
+    nameEn: 'Teacher',
+    modules: ['school'],
+    permissions: ['branches.view', 'school.students.view', 'school.attendance'],
+  },
+  {
     key: 'std_storekeeper',
     nameAr: 'أمين مخزن',
     nameEn: 'Storekeeper',

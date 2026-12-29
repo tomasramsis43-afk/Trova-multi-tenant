@@ -50,6 +50,7 @@ const OWN: readonly GroupId[] = [
   'projects',
   'maintenance',
   'hotel',
+  'school',
 ];
 
 /**

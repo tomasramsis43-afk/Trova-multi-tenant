@@ -1,0 +1,159 @@
+import { journeyOf } from '../../lib/journey';
+
+export const SCHOOL = '/v1/school';
+
+export interface Options {
+  currency: string;
+  branches: {
+    id: string;
+    nameAr: string;
+    accounts: { id: string; code: string; nameAr: string }[];
+  }[];
+  taxCodes: { id: string; nameAr: string; rate: string }[];
+}
+export interface Group {
+  id: string;
+  branchId: string;
+  name: string;
+  level: string | null;
+  teacher: string | null;
+  /** Null for who may not see money. */
+  fee: string | null;
+  startsOn: string;
+  endsOn: string | null;
+  capacity: number | null;
+  isActive: boolean;
+}
+export interface GroupRow extends Group {
+  students: number;
+  running: boolean;
+  attendanceToday: boolean;
+}
+export interface GroupDetail extends Group {
+  enrollments: {
+    id: string;
+    studentId: string;
+    student: string;
+    number: string;
+    status: 'active' | 'withdrawn';
+  }[];
+}
+export interface Student {
+  id: string;
+  name: string;
+  customerId: string;
+  payer: string;
+  phone: string | null;
+  idNumber: string | null;
+  birthDate: string | null;
+  notes: string | null;
+  isActive: boolean;
+}
+export interface Installment {
+  id: string;
+  seq: number;
+  dueDate: string;
+  amount: string;
+  paid: string;
+  open: string;
+  invoiceId: string | null;
+  cancelled: boolean;
+}
+export interface Enrollment {
+  id: string;
+  number: string;
+  branchId: string;
+  studentId: string;
+  student: string;
+  groupId: string;
+  group: string;
+  payer: string;
+  phone: string | null;
+  date: string;
+  total: string;
+  discount: string;
+  status: 'active' | 'withdrawn';
+  withdrawnOn: string | null;
+  installments: Installment[];
+}
+export interface DueRow {
+  id: string;
+  enrollmentId: string;
+  branchId: string;
+  student: string;
+  group: string;
+  payer: string;
+  phone: string | null;
+  seq: number;
+  dueDate: string;
+  amount: string;
+  open: string;
+  overdue: boolean;
+}
+export interface FeeReportRow {
+  id: string;
+  name: string;
+  agreed: string;
+  collected: string;
+  open: string;
+  overdue: string;
+}
+export type Mark = 'present' | 'absent' | 'late' | 'excused';
+export const MARKS: Record<Mark, string> = {
+  present: 'حاضر',
+  absent: 'غائب',
+  late: 'متأخر',
+  excused: 'بعذر',
+};
+export interface Sheet {
+  date: string;
+  students: { enrollmentId: string; student: string; status: Mark | null }[];
+}
+export interface Grades {
+  assessments: { id: string; title: string; maxScore: string; date: string }[];
+  students: { enrollmentId: string; student: string; scores: Record<string, string> }[];
+}
+export interface StudentRecord {
+  id: string;
+  name: string;
+  enrollments: {
+    id: string;
+    number: string;
+    group: string;
+    status: 'active' | 'withdrawn';
+    date: string;
+    attendance: Partial<Record<Mark, number>>;
+    scores: { title: string; score: string; maxScore: string }[];
+  }[];
+}
+
+const TRAINING_WORDS = {
+  groups: 'الدورات',
+  group: 'دورة',
+  newGroup: 'دورة جديدة',
+  groupName: 'اسم الدورة',
+  level: 'المستوى (اختياري)',
+  teacher: 'المدرب (اختياري)',
+  students: 'المتدربين',
+  student: 'متدرب',
+  newStudent: 'متدرب جديد',
+  payer: 'المسدد (العميل)',
+  enroll: 'تسجيل متدرب',
+};
+const SCHOOL_WORDS = {
+  groups: 'الفصول',
+  group: 'فصل',
+  newGroup: 'فصل جديد',
+  groupName: 'اسم الفصل',
+  level: 'الصف (اختياري)',
+  teacher: 'معلم الفصل (اختياري)',
+  students: 'الطلاب',
+  student: 'طالب',
+  newStudent: 'طالب جديد',
+  payer: 'ولي الأمر (العميل)',
+  enroll: 'تسجيل طالب',
+};
+
+/** A school and a training center use different words for the same things. */
+export const words = (sector: string | null | undefined) =>
+  journeyOf(sector)?.training ? TRAINING_WORDS : SCHOOL_WORDS;

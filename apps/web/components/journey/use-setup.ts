@@ -212,6 +212,10 @@ async function load(access: Access): Promise<Setup> {
   const distribution = journey.kind === 'distribution' && access.modules.includes('distribution');
   const property = journey.kind === 'property' && access.modules.includes('real_estate');
   const lodging = journey.kind === 'lodging' && access.modules.includes('hotel');
+  const education =
+    journey.kind === 'education' &&
+    access.modules.includes('school') &&
+    can(access, 'school.students.view');
   const [
     company,
     customers,
@@ -233,6 +237,7 @@ async function load(access: Access): Promise<Setup> {
     contracts,
     rooms,
     bookings,
+    classes,
   ] = await Promise.all([
     can(access, 'company.settings.view')
       ? api<{ legalName: string; vatNumber: string | null }>('/v1/company').catch(() => null)
@@ -331,6 +336,7 @@ async function load(access: Access): Promise<Setup> {
           () => null,
         )
       : null,
+    education ? api<{ students: number }[]>('/v1/school/groups').catch(() => null) : null,
   ]);
   const steps = setupSteps(journey, {
     // Only who may edit the company is asked to fill it in.
@@ -356,6 +362,8 @@ async function load(access: Access): Promise<Setup> {
     hasLease: contracts,
     hasRooms: rooms,
     hasBooking: bookings,
+    hasGroup: classes ? classes.length > 0 : null,
+    hasStudent: classes ? classes.some((c) => c.students > 0) : null,
   });
   const complete = steps.every((s) => s.done);
   return {

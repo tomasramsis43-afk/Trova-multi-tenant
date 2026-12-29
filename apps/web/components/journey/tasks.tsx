@@ -21,6 +21,7 @@ import { PHARM, type ExpiryRow } from '../pharmacy/data';
 import { RE, type DueRow, type LeaseRow } from '../real-estate/data';
 import { CLN, clock, STATUS, type Appointment } from '../clinic/data';
 import { HOTEL, type Board } from '../hotel/data';
+import { SCHOOL, type DueRow as FeeRow, type GroupRow } from '../school/data';
 import type { OrderRow as PurchaseOrder } from '../purchases/types';
 import type { ProjectRow } from '../projects/data';
 import { ReminderDialog, type Reminder } from '../sales/reminder-dialog';
@@ -305,6 +306,41 @@ async function lodgingTasks(access: Access): Promise<Task[]> {
   return pickInTurn([leaving, coming, dirty], ROWS);
 }
 
+/** A school's day: fees owed, and classes whose register is not taken yet. */
+async function schoolTasks(access: Access): Promise<Task[]> {
+  if (journeyOf(access.company.sector)?.kind !== 'education' || !access.modules.includes('school'))
+    return [];
+  const training = journeyOf(access.company.sector)?.training;
+  const [due, groups] = await Promise.all([
+    can(access, 'school.fees.view') ? api<FeeRow[]>(`${SCHOOL}/due?days=7`).catch(() => []) : [],
+    can(access, 'school.attendance') ? api<GroupRow[]>(`${SCHOOL}/groups`).catch(() => []) : [],
+  ]);
+  const currency = currencyLabel(access.company.baseCurrency);
+  const owed: Task[] = due.map((d) => ({
+    key: `fee-${d.id}`,
+    title: `${d.student}: ${d.group}`,
+    note: d.overdue
+      ? tr('متأخر {amount} {currency}', { amount: money(d.open), currency })
+      : tr('{amount} {currency} يوم {date}', {
+          amount: money(d.open),
+          currency,
+          date: formatDate(d.dueDate),
+        }),
+    href: '/school/due',
+    action: can(access, 'school.collect') ? tr('حصّل') : tr('افتح'),
+  }));
+  const registers: Task[] = groups
+    .filter((g) => g.running && g.students > 0 && !g.attendanceToday)
+    .map((g) => ({
+      key: `register-${g.id}`,
+      title: g.name,
+      note: tr('لسه ما اتسجلش حضور النهارده'),
+      href: `/school/groups/${g.id}`,
+      action: training ? tr('افتح الدورة') : tr('افتح الفصل'),
+    }));
+  return pickInTurn([owed, registers], ROWS);
+}
+
 /** A pharmacy's day: batches that are expired or will be soon. */
 async function pharmacyTasks(access: Access): Promise<Task[]> {
   if (!access.modules.includes('pharmacy') || !canCompany(access, 'inventory.stock.view'))
@@ -501,6 +537,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
       pharmacyTasks(access).catch(() => [] as Task[]),
       propertyTasks(access).catch(() => [] as Task[]),
       lodgingTasks(access).catch(() => [] as Task[]),
+      schoolTasks(access).catch(() => [] as Task[]),
     ]).then(
       ([
         projects,
@@ -516,6 +553,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
         expiring,
         properties,
         stays,
+        classes,
       ]) =>
         !stop &&
         setFound({
@@ -529,6 +567,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
             ...expiring,
             ...properties,
             ...stays,
+            ...classes,
             ...orders,
             ...repairs.filter((r) => !r.key.startsWith('ready-')),
             ...shop,

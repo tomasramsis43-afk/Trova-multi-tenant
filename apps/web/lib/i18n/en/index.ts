@@ -23,6 +23,7 @@ import { distribution } from './distribution';
 import { pharmacy } from './pharmacy';
 import { realEstate } from './real-estate';
 import { hotel } from './hotel';
+import { school } from './school';
 import { maintenance } from './maintenance';
 import { imports } from './imports';
 import { crm } from './crm';
@@ -75,6 +76,7 @@ const en: Dictionary = {
   ...pharmacy,
   ...realEstate,
   ...hotel,
+  ...school,
   ...manufacturing,
   ...marketing,
   ...billing,

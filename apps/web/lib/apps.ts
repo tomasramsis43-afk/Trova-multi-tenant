@@ -142,6 +142,13 @@ export const APP_GROUPS: readonly AppGroup[] = [
         needs: ['sales', 'accounting'],
       },
       {
+        key: 'school',
+        name: 'المدارس والتدريب',
+        hint: 'الفصول والطلاب والرسوم والحضور',
+        icon: 'badge',
+        needs: ['sales', 'accounting'],
+      },
+      {
         key: 'maintenance',
         name: 'الصيانة',
         hint: 'أعطال المعدات والصيانة الدورية',
@@ -343,6 +350,13 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
     ],
   },
   {
+    title: 'التعليم',
+    items: [
+      industry('school', 'مدرسة أو حضانة', [...TRADE, 'payroll', 'website', 'school']),
+      industry('training', 'مركز تدريب أو دروس', [...SERVICE, 'hr', 'crm', 'website', 'school']),
+    ],
+  },
+  {
     title: 'الخدمات',
     items: [
       industry('consulting', 'محاسبة أو استشارات', [...SERVICE, 'crm', 'projects']),
@@ -374,6 +388,7 @@ const SPECIALTY = new Set([
   'pharmacy',
   'real_estate',
   'hotel',
+  'school',
 ]);
 
 /**

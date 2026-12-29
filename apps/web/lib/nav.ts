@@ -44,6 +44,7 @@ export type GroupId =
   | 'pharmacy'
   | 'realestate'
   | 'hotel'
+  | 'school'
   | 'assets'
   | 'projects'
   | 'people'
@@ -709,6 +710,33 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['مالك', 'توريد', 'أتعاب', 'owner'],
   },
   {
+    id: 'school-groups',
+    title: 'الفصول',
+    href: '/school',
+    group: 'school',
+    anyOf: ['school.students.view'],
+    module: 'school',
+    keywords: ['فصل', 'دورة', 'حضور', 'درجات', 'class'],
+  },
+  {
+    id: 'school-students',
+    title: 'الطلاب',
+    href: '/school/students',
+    group: 'school',
+    anyOf: ['school.students.view'],
+    module: 'school',
+    keywords: ['طالب', 'متدرب', 'ولي أمر', 'student'],
+  },
+  {
+    id: 'school-due',
+    title: 'أقساط الرسوم',
+    href: '/school/due',
+    group: 'school',
+    anyOf: ['school.fees.view'],
+    module: 'school',
+    keywords: ['رسوم', 'تحصيل', 'متأخرات', 'fees'],
+  },
+  {
     id: 'hotel-board',
     title: 'الغرف اليوم',
     href: '/hotel',
@@ -1160,6 +1188,7 @@ export const GROUPS: readonly Group[] = [
   { id: 'pharmacy', title: 'الصيدلية', hint: 'الأدوية والصلاحية' },
   { id: 'realestate', title: 'العقارات', hint: 'الوحدات والعقود والتحصيل' },
   { id: 'hotel', title: 'الفندق', hint: 'الغرف والحجوزات' },
+  { id: 'school', title: 'المدرسة', hint: 'الفصول والطلاب والرسوم' },
   { id: 'clinic', title: 'العيادة', hint: 'المواعيد وملفات المرضى' },
   { id: 'people', title: 'الموظفون', hint: 'الملفات والإجازات والرواتب' },
   { id: 'approvals', title: 'الموافقات', hint: 'المستندات بانتظار قرارك والتفويض' },
