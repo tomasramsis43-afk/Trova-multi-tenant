@@ -21,6 +21,7 @@ const COLUMNS: { title: string; groups: GroupId[] }[] = [
       'pharmacy',
       'realestate',
       'hotel',
+      'school',
     ],
   },
   { title: 'المال', groups: ['accounting', 'assets', 'approvals'] },

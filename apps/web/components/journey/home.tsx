@@ -250,6 +250,13 @@ export function JourneyHome({ reports }: { reports: boolean }) {
               {tr('حجز جديد')}
             </Link>
           ) : null}
+          {journeyOf(access.company.sector)?.kind === 'education' &&
+          access.modules.includes('school') &&
+          can(access, 'school.collect') ? (
+            <Link className="t-btn t-btn-primary" href="/school/due">
+              {tr('حصّل رسوم')}
+            </Link>
+          ) : null}
           {shop?.slug ? <ShopLink slug={shop.slug} /> : null}
         </div>
         <Tasks timeline={timeline} />

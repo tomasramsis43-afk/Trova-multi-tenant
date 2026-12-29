@@ -109,6 +109,8 @@ const STEPS: Record<SetupStepId, { title: string; hint: string }> = {
   lease: { title: 'أول عقد', hint: 'إيجار أو بيع لوحدة فاضية' },
   rooms: { title: 'الغرف', hint: 'أنواعها وأسعارها وأرقامها' },
   booking: { title: 'أول حجز', hint: 'النزيل والغرفة والتواريخ' },
+  group: { title: 'أول فصل أو دورة', hint: 'الاسم والرسوم وتاريخ البداية' },
+  student: { title: 'أول تسجيل', hint: 'الطالب وولي الأمر والأقساط' },
 };
 
 /** What a line of business calls its own details. */
@@ -124,6 +126,8 @@ const COMPANY_TITLE: Record<string, string> = {
   distribution: 'بيانات الشركة',
   real_estate: 'بيانات المكتب',
   hotel: 'بيانات الفندق',
+  school: 'بيانات المدرسة',
+  training: 'بيانات المركز',
 };
 const SHOP_TITLE = 'بيانات المحل';
 
@@ -215,6 +219,15 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
           : can(access, 'hotel.reservations.manage');
       return may ? (
         <Link className="t-btn t-btn-primary" href={id === 'rooms' ? '/hotel/rooms' : '/hotel'}>
+          {label}
+        </Link>
+      ) : null;
+    }
+    if (id === 'group' || id === 'student') {
+      const may =
+        id === 'group' ? can(access, 'school.students.manage') : can(access, 'school.enroll');
+      return may ? (
+        <Link className="t-btn t-btn-primary" href="/school">
           {label}
         </Link>
       ) : null;

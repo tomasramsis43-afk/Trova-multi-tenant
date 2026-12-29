@@ -4,6 +4,16 @@
  */
 export const DONE: readonly string[] = [
   'lib/auto-text.ts',
+  'lib/messages/school.ts',
+  'components/school/data.ts',
+  'components/school/dialogs.tsx',
+  'components/school/attendance.tsx',
+  'app/(app)/school/page.tsx',
+  'app/(app)/school/groups/[id]/page.tsx',
+  'app/(app)/school/students/page.tsx',
+  'app/(app)/school/students/[id]/page.tsx',
+  'app/(app)/school/enrollments/[id]/page.tsx',
+  'app/(app)/school/due/page.tsx',
   'lib/messages/hotel.ts',
   'components/hotel/data.ts',
   'components/hotel/dialogs.tsx',

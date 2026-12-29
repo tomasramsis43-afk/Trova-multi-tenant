@@ -881,6 +881,42 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Sell units on instalments',
   },
   {
+    key: 'school.students.view',
+    module: 'school',
+    nameAr: 'عرض الطلاب والفصول والدورات',
+    nameEn: 'View students, classes and courses',
+  },
+  {
+    key: 'school.students.manage',
+    module: 'school',
+    nameAr: 'إضافة الطلاب والفصول والدورات وتعديلها',
+    nameEn: 'Add and edit students, classes and courses',
+  },
+  {
+    key: 'school.fees.view',
+    module: 'school',
+    nameAr: 'عرض الرسوم والأقساط المستحقة',
+    nameEn: 'View fees and instalments due',
+  },
+  {
+    key: 'school.enroll',
+    module: 'school',
+    nameAr: 'تسجيل الطلاب وسحبهم وتحديد الرسوم',
+    nameEn: 'Enrol and withdraw students and set fees',
+  },
+  {
+    key: 'school.collect',
+    module: 'school',
+    nameAr: 'تحصيل الرسوم',
+    nameEn: 'Collect fees',
+  },
+  {
+    key: 'school.attendance',
+    module: 'school',
+    nameAr: 'تسجيل الحضور والدرجات',
+    nameEn: 'Record attendance and grades',
+  },
+  {
     key: 'hotel.rooms.view',
     module: 'hotel',
     nameAr: 'عرض الغرف وأنواعها وحالتها',

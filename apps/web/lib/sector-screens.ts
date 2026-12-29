@@ -47,6 +47,8 @@ export const HIDDEN_SCREENS: Readonly<Record<string, Ids>> = {
   agency: OFFICE,
   field_service: REPAIRS,
   nonprofit: ['labels'],
+  school: [...PROJECT_BASED, 'sales-orders'],
+  training: [...OFFICE, 'sales-orders'],
 };
 
 type Company = Pick<Access, 'modules'> & { company?: { sector?: string | null } };
@@ -83,7 +85,17 @@ const KITCHEN_NAMES: Names = {
   groups: { manufacturing: { title: 'الوصفات والتحضير', hint: 'مكونات الأصناف وتحضيرها' } },
 };
 
+const TRAINING_NAMES: Names = {
+  groups: { school: { title: 'التدريب', hint: 'الدورات والمتدربون' } },
+  screens: {
+    'school-groups': 'الدورات',
+    'school-students': 'المتدربين',
+    items: 'الأصناف والخدمات',
+  },
+};
+
 const NAMES: Readonly<Record<string, Names>> = {
+  training: TRAINING_NAMES,
   hospital: { groups: { clinic: { title: 'المستشفى' } } },
   engineering: OFFICE_NAMES,
   consulting: OFFICE_NAMES,

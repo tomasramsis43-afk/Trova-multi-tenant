@@ -34,6 +34,8 @@ export type SetupStepId =
   | 'property'
   | 'lease'
   | 'rooms'
+  | 'group'
+  | 'student'
   | 'booking';
 
 export interface SectorJourney {
@@ -48,7 +50,10 @@ export interface SectorJourney {
     | 'clinic'
     | 'distribution'
     | 'property'
-    | 'lodging';
+    | 'lodging'
+    | 'education';
+  /** A training center says courses and trainees where a school says classes and students. */
+  training?: boolean;
   tabs: readonly JourneyTab[];
   steps: readonly SetupStepId[];
 }
@@ -193,6 +198,32 @@ const DISTRIBUTION: SectorJourney = {
 };
 
 /** Real estate: properties and their units, contracts, and collecting what is due. */
+/** Schools: classes, students, what is owed in fees, and who came today. */
+const SCHOOL: SectorJourney = {
+  kind: 'education',
+  tabs: [
+    { screen: 'home', title: 'اليوم', href: '/', icon: 'home' },
+    { screen: 'school-groups', title: 'الفصول', href: '/school', icon: 'board' },
+    { screen: 'school-students', title: 'الطلاب', href: '/school/students', icon: 'contacts' },
+    { screen: 'school-due', title: 'التحصيل', href: '/school/due', icon: 'till' },
+    { screen: 'money', title: 'الفلوس', href: '/money', icon: 'wallet' },
+  ],
+  steps: ['company', 'group', 'student'],
+};
+
+/** Training centers: the same day, in courses and trainees. */
+const TRAINING: SectorJourney = {
+  ...SCHOOL,
+  training: true,
+  tabs: SCHOOL.tabs.map((t) =>
+    t.screen === 'school-groups'
+      ? { ...t, title: 'الدورات' }
+      : t.screen === 'school-students'
+        ? { ...t, title: 'المتدربين' }
+        : t,
+  ),
+};
+
 const PROPERTY: SectorJourney = {
   kind: 'property',
   tabs: [
@@ -256,6 +287,8 @@ const JOURNEYS: Readonly<Record<string, SectorJourney>> = {
   clinic: CLINIC,
   hospital: CLINIC,
   distribution: DISTRIBUTION,
+  school: SCHOOL,
+  training: TRAINING,
   real_estate: PROPERTY,
   hotel: LODGING,
   contracting: {
@@ -330,6 +363,9 @@ export interface SetupFacts {
   /** Hotel: rooms to sell, and someone who booked one. */
   hasRooms: boolean | null;
   hasBooking: boolean | null;
+  /** School: a class to study in, and someone enrolled in it. */
+  hasGroup: boolean | null;
+  hasStudent: boolean | null;
 }
 
 export interface SetupStep {
@@ -362,6 +398,8 @@ export function setupSteps(journey: SectorJourney, facts: SetupFacts): SetupStep
     lease: facts.hasLease,
     rooms: facts.hasRooms,
     booking: facts.hasBooking,
+    group: facts.hasGroup,
+    student: facts.hasStudent,
   };
   return journey.steps.flatMap((id) => (done[id] === null ? [] : [{ id, done: done[id]! }]));
 }
