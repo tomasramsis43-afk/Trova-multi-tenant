@@ -425,6 +425,96 @@ describe('clinic reports', () => {
     });
   });
 
+  it('follows emergency cases, treatment services and what was ordered during a stay', async () => {
+    const { c, doctor } = await hospital();
+    const { s } = c;
+    const service = await post(c, '/v1/clinic/tests', {
+      name: 'Dressing',
+      kind: 'service',
+      price: '115',
+    });
+    const iron = await post(c, '/v1/clinic/tests', { name: 'Iron', kind: 'lab', price: '70' });
+    const base = await read(s, 'clinic-services');
+    const arrive = async (name: string, level: number | null, arrival: string) => {
+      const patient = await post(c, '/v1/clinic/patients', { name });
+      const { id } = await post(c, '/v1/clinic/emergencies', { patientId: patient.id, arrival });
+      if (level) await post(c, `/v1/clinic/emergencies/${id}/triage`, { level });
+      return id;
+    };
+    const treated = await arrive('Hani', 3, 'ambulance');
+    const { bookingId } = (await post(c, `/v1/clinic/emergencies/${treated}/doctor`, {
+      doctorId: doctor.id,
+    })) as unknown as { bookingId: string };
+    await post(c, `/v1/clinic/appointments/${bookingId}/services`, { testIds: [service.id] });
+    await post(c, `/v1/clinic/appointments/${bookingId}/tests-fee`, {
+      accountId: c.acc['1101'],
+      amount: '115',
+    });
+    await post(c, `/v1/clinic/emergencies/${treated}/close`, { outcome: 'discharged' });
+    const gone = await arrive('Left', 5, 'walk_in');
+    await post(c, `/v1/clinic/emergencies/${gone}/doctor`, { doctorId: doctor.id });
+    await post(c, `/v1/clinic/emergencies/${gone}/close`, { outcome: 'left' });
+    await arrive('Waiting', null, 'walk_in');
+    const mistake = await arrive('Mistake', null, 'walk_in');
+    await post(c, `/v1/clinic/emergencies/${mistake}/cancel`, { reason: 'x' });
+
+    expect((await read(s, 'clinic-emergency-daily')).rows).toEqual([
+      expect.objectContaining({
+        day: DAY,
+        cases: 3,
+        walkIn: 2,
+        ambulance: 1,
+        discharged: 1,
+        left: 1,
+        open: 1,
+      }),
+    ]);
+    const levels = await read(s, 'clinic-emergency-levels');
+    expect(levels.rows).toEqual([
+      expect.objectContaining({ level: '3', cases: 1, inTarget: '100.0', toDoctor: 0 }),
+      expect.objectContaining({ level: '5', cases: 1, left: 1 }),
+      expect.objectContaining({ level: 'none', cases: 1, toTriage: null, inTarget: null }),
+    ]);
+    // Its own fee waits to be taken, and leaving it is no missed appointment.
+    expect((await read(s, 'clinic-uncollected')).rows).toContainEqual(
+      expect.objectContaining({ patient: 'Hani', kind: 'emergency', fee: '200.00' }),
+    );
+    expect((await read(s, 'clinic-missed')).rows.map((r) => r.patient)).toEqual(['Nour']);
+    const services = await read(s, 'clinic-services');
+    expect(services.rows).toContainEqual(
+      expect.objectContaining({ kind: 'service', cases: 1, net: '100.00', total: '115.00' }),
+    );
+    expect(Number(services.totals.total) - Number(base.totals.total)).toBe(115);
+    expect((await read(s, 'clinic-doctors')).rows[0]).toMatchObject({ tests: '447.83' });
+
+    // Nour is in bed: a test ordered there is waited for and counted, and billed with the stay.
+    const [stay] = (await get(s, '/v1/clinic/admissions?status=admitted').expect(200)).body as {
+      id: string;
+    }[];
+    await post(c, `/v1/clinic/admissions/${stay!.id}/orders`, { testIds: [iron.id] });
+    expect((await read(s, 'clinic-pending-tests', '')).rows).toContainEqual(
+      expect.objectContaining({ test: 'Iron', patient: 'Nour', doctor: 'Dr. A' }),
+    );
+    expect((await read(s, 'clinic-tests')).rows).toContainEqual(
+      expect.objectContaining({ test: 'Iron', requested: 1, pending: 1, net: '0.00' }),
+    );
+    const order = await post(c, `/v1/clinic/admissions/${stay!.id}/med-orders`, {
+      drug: 'Paracetamol',
+      dose: '1 g',
+      route: 'oral',
+      kind: 'prn',
+      reason: 'pain',
+    });
+    await post(c, `/v1/clinic/med-orders/${order.id}/doses`, { status: 'given' });
+    expect((await read(s, 'clinic-doses')).rows).toEqual([
+      { drug: 'Paracetamol', stays: 1, given: 1, held: 0, refused: 0, missed: 0, share: '100.0' },
+    ]);
+    await post(c, `/v1/clinic/admissions/${stay!.id}/discharge`);
+    expect((await read(s, 'clinic-debts', '')).rows).toContainEqual(
+      expect.objectContaining({ patient: 'Nour', unbilled: '370.00' }),
+    );
+  });
+
   it('refuses a period or a report that makes no sense', async () => {
     const c = await company();
     await get(c.s, '/v1/reports/nothing').expect(404);

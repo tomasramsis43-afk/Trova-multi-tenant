@@ -5,7 +5,7 @@ const FILE_NO: Column = { key: 'fileNo', title: 'رقم الملف' };
 const PATIENT: Column = { key: 'patient', title: 'المريض' };
 const PHONE: Column = { key: 'phone', title: 'الجوال' };
 const DOCTOR: Column = { key: 'doctor', title: 'الطبيب' };
-const TEST_KINDS = { lab: 'تحليل', imaging: 'أشعة' };
+const TEST_KINDS = { lab: 'تحليل', imaging: 'أشعة', service: 'خدمة علاجية' };
 
 const PERFORMANCE: readonly Column[] = [
   { key: 'booked', title: 'الحجوزات', type: 'count' },
@@ -14,9 +14,18 @@ const PERFORMANCE: readonly Column[] = [
   { key: 'missed', title: 'ملغاة أو لم يحضر', type: 'count' },
   { key: 'missedShare', title: 'نسبة عدم الإتمام', type: 'percent' },
   { key: 'visits', title: 'إيراد الكشوف', type: 'money' },
-  { key: 'tests', title: 'إيراد التحاليل والأشعة', type: 'money' },
+  { key: 'tests', title: 'إيراد التحاليل والأشعة والخدمات العلاجية', type: 'money' },
   { key: 'stays', title: 'إيراد الإقامة والعمليات', type: 'money' },
   { key: 'net', title: 'صافي الإيراد', type: 'money' },
+];
+
+const OUTCOMES: readonly Column[] = [
+  { key: 'discharged', title: 'خروج', type: 'count' },
+  { key: 'admitted', title: 'إدخال', type: 'count' },
+  { key: 'transferred', title: 'تحويل إلى منشأة أخرى', type: 'count' },
+  { key: 'left', title: 'مغادرة قبل اكتمال العلاج', type: 'count' },
+  { key: 'deceased', title: 'وفاة', type: 'count' },
+  { key: 'open', title: 'ما زالت مفتوحة', type: 'count' },
 ];
 
 export const CLINIC_REPORTS: readonly ReportInfo[] = [
@@ -74,7 +83,13 @@ export const CLINIC_REPORTS: readonly ReportInfo[] = [
       {
         key: 'kind',
         title: 'الخدمة',
-        labels: { visit: 'الكشوف', lab: 'التحاليل', imaging: 'الأشعة', stay: 'الإقامة والعمليات' },
+        labels: {
+          visit: 'الكشوف',
+          lab: 'التحاليل',
+          imaging: 'الأشعة',
+          service: 'الخدمات العلاجية',
+          stay: 'الإقامة والعمليات',
+        },
       },
       { key: 'cases', title: 'الحالات', type: 'count' },
       { key: 'net', title: 'الصافي قبل الضريبة', type: 'money' },
@@ -107,7 +122,7 @@ export const CLINIC_REPORTS: readonly ReportInfo[] = [
   {
     id: 'clinic-uncollected',
     title: 'زيارات منجزة بلا تحصيل',
-    about: 'زيارات انتهت ولم تصدر لها فاتورة، مع سعر كشف الطبيب.',
+    about: 'زيارات انتهت ولم تصدر لها فاتورة، مع سعر الكشف.',
     group: 'clinic',
     period: 'range',
     columns: [
@@ -116,7 +131,11 @@ export const CLINIC_REPORTS: readonly ReportInfo[] = [
       PATIENT,
       PHONE,
       DOCTOR,
-      { key: 'followUp', title: 'النوع', labels: { true: 'مراجعة', false: 'كشف' } },
+      {
+        key: 'kind',
+        title: 'النوع',
+        labels: { visit: 'كشف', follow_up: 'مراجعة', emergency: 'كشف طوارئ' },
+      },
       { key: 'fee', title: 'سعر الكشف', type: 'money' },
     ],
   },
@@ -209,7 +228,7 @@ export const CLINIC_REPORTS: readonly ReportInfo[] = [
     period: 'range',
     bar: 'arrivals',
     columns: [
-      { key: 'hour', title: 'الساعة', type: 'count' },
+      { key: 'hour', title: 'الساعة', type: 'time' },
       { key: 'arrivals', title: 'المرضى', type: 'count' },
       { key: 'share', title: 'النسبة', type: 'percent' },
       { key: 'sun', title: 'الأحد', type: 'count' },
@@ -279,8 +298,9 @@ export const CLINIC_REPORTS: readonly ReportInfo[] = [
   },
   {
     id: 'clinic-tests',
-    title: 'التحاليل والأشعة',
-    about: 'المطلوب والمنجز من كل فحص، ومتوسط وقت ظهور النتيجة، وما فُوتر عنه.',
+    title: 'التحاليل والأشعة والخدمات العلاجية',
+    about:
+      'المطلوب والمنجز من كل فحص أو خدمة، ومتوسط وقت ظهور النتيجة، وما فُوتر عنه. طلبات المقيمين إيرادها ضمن الإقامة.',
     group: 'clinic',
     period: 'range',
     bar: 'requested',
@@ -410,6 +430,72 @@ export const CLINIC_REPORTS: readonly ReportInfo[] = [
       { key: 'patients', title: 'الإقامات', type: 'count' },
       { key: 'amount', title: 'القيمة على المرضى', type: 'money' },
       { key: 'cost', title: 'التكلفة', type: 'money' },
+    ],
+  },
+  {
+    id: 'clinic-doses',
+    title: 'إعطاء الأدوية للمقيمين',
+    about: 'الجرعات المسجلة لكل دواء حسب نتيجتها. الجرعات الملغى تسجيلها لا تُحسب.',
+    group: 'clinic',
+    period: 'range',
+    bar: 'given',
+    screen: 'clinic-inpatient',
+    columns: [
+      { key: 'drug', title: 'الدواء' },
+      { key: 'stays', title: 'الإقامات', type: 'count' },
+      { key: 'given', title: 'أُعطيت', type: 'count' },
+      { key: 'held', title: 'أُرجئت', type: 'count' },
+      { key: 'refused', title: 'رفضها المريض', type: 'count' },
+      { key: 'missed', title: 'فاتت', type: 'count' },
+      { key: 'share', title: 'نسبة الإعطاء', type: 'percent' },
+    ],
+  },
+  {
+    id: 'clinic-emergency-daily',
+    title: 'حالات الطوارئ اليومية',
+    about: 'الحالات الواردة كل يوم حسب طريقة الوصول، ونتيجة كل منها.',
+    group: 'clinic',
+    period: 'range',
+    bar: 'cases',
+    screen: 'clinic-emergency',
+    columns: [
+      DAY,
+      { key: 'cases', title: 'الحالات', type: 'count' },
+      { key: 'walkIn', title: 'حضور مباشر', type: 'count' },
+      { key: 'ambulance', title: 'سيارة إسعاف', type: 'count' },
+      { key: 'police', title: 'الشرطة', type: 'count' },
+      { key: 'transfer', title: 'تحويل من منشأة أخرى', type: 'count' },
+      ...OUTCOMES,
+    ],
+  },
+  {
+    id: 'clinic-emergency-levels',
+    title: 'أوقات الانتظار في الطوارئ',
+    about:
+      'متوسط الوقت من التسجيل حتى الفرز وحتى الطبيب لكل درجة، ونسبة من عاينهم الطبيب ضمن الوقت المستهدف لدرجتهم.',
+    group: 'clinic',
+    period: 'range',
+    bar: 'cases',
+    screen: 'clinic-emergency',
+    columns: [
+      {
+        key: 'level',
+        title: 'درجة الفرز',
+        labels: {
+          '1': 'إنعاش',
+          '2': 'حرجة',
+          '3': 'عاجلة',
+          '4': 'أقل إلحاحًا',
+          '5': 'غير عاجلة',
+          none: 'بلا فرز',
+        },
+      },
+      { key: 'cases', title: 'الحالات', type: 'count' },
+      { key: 'toTriage', title: 'الانتظار حتى الفرز', type: 'duration' },
+      { key: 'toDoctor', title: 'الانتظار حتى الطبيب', type: 'duration' },
+      { key: 'inTarget', title: 'ضمن الوقت المستهدف', type: 'percent' },
+      { key: 'stayed', title: 'متوسط مدة البقاء', type: 'duration' },
+      ...OUTCOMES,
     ],
   },
 ];

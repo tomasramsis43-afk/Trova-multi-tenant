@@ -63,7 +63,7 @@ export const reports: Dictionary = {
   'ملغاة أو لم يحضر': 'Cancelled or no-show',
   'نسبة عدم الإتمام': 'Not completed %',
   'إيراد الكشوف': 'Consultation revenue',
-  'إيراد التحاليل والأشعة': 'Lab and imaging revenue',
+  'إيراد التحاليل والأشعة والخدمات العلاجية': 'Lab, imaging and treatment revenue',
   'إيراد الإقامة والعمليات': 'Stay and surgery revenue',
   'صافي الإيراد': 'Net revenue',
   'الحركة اليومية': 'Daily activity',
@@ -93,8 +93,8 @@ export const reports: Dictionary = {
   'المردود والملغى': 'Refunded and voided',
   'صافي التحصيل': 'Net collected',
   'زيارات منجزة بلا تحصيل': 'Completed visits not billed',
-  'زيارات انتهت ولم تصدر لها فاتورة، مع سعر كشف الطبيب.':
-    'Finished visits with no invoice, and the doctor’s consultation price.',
+  'زيارات انتهت ولم تصدر لها فاتورة، مع سعر الكشف.':
+    'Finished visits with no invoice, and the consultation price.',
   مراجعة: 'Follow-up',
   'المبالغ المتبقية على المرضى': 'Outstanding patient balances',
   'ما على كل مريض حتى الآن من فواتير وتحاليل وإقامات بعد خصم الدفعات المقدمة، بخلاف ما على شركات التأمين. الكشوف غير المحصلة لها تقريرها.':
@@ -147,8 +147,27 @@ export const reports: Dictionary = {
   'الأدوية الأكثر وصفًا': 'Most prescribed medicines',
   'عدد مرات وصف كل دواء في وصفات الفترة.': 'How often each medicine was prescribed in the period.',
   'مرات الوصف': 'Times prescribed',
-  'المطلوب والمنجز من كل فحص، ومتوسط وقت ظهور النتيجة، وما فُوتر عنه.':
-    'Ordered and completed for each test, average time to result, and what was billed.',
+  'المطلوب والمنجز من كل فحص أو خدمة، ومتوسط وقت ظهور النتيجة، وما فُوتر عنه. طلبات المقيمين إيرادها ضمن الإقامة.':
+    'Ordered and completed for each test or service, average time to result, and what was billed. Inpatient orders are billed within the stay.',
+  'التحاليل والأشعة والخدمات العلاجية': 'Tests, imaging and treatment services',
+  'إعطاء الأدوية للمقيمين': 'Inpatient medication administration',
+  'الجرعات المسجلة لكل دواء حسب نتيجتها. الجرعات الملغى تسجيلها لا تُحسب.':
+    'Recorded doses of each medicine by result. Voided records are not counted.',
+  'نسبة الإعطاء': 'Given %',
+  'حالات الطوارئ اليومية': 'Daily emergency cases',
+  'الحالات الواردة كل يوم حسب طريقة الوصول، ونتيجة كل منها.':
+    'Cases arriving each day by means of arrival, and how each ended.',
+  'أوقات الانتظار في الطوارئ': 'Emergency waiting times',
+  'متوسط الوقت من التسجيل حتى الفرز وحتى الطبيب لكل درجة، ونسبة من عاينهم الطبيب ضمن الوقت المستهدف لدرجتهم.':
+    'Average time from registration to triage and to a doctor at each level, and the share seen within the level’s target.',
+  'كشف طوارئ': 'Emergency examination',
+  'درجة الفرز': 'Triage level',
+  'بلا فرز': 'Not triaged',
+  'الانتظار حتى الفرز': 'Wait to triage',
+  'الانتظار حتى الطبيب': 'Wait to doctor',
+  'ضمن الوقت المستهدف': 'Within target',
+  'متوسط مدة البقاء': 'Average length of stay',
+  'ما زالت مفتوحة': 'Still open',
   المنجز: 'Completed',
   'قيد الانتظار': 'Waiting',
   'متوسط وقت النتيجة': 'Average time to result',

@@ -108,7 +108,7 @@ const performance = (by: 'doctor' | 'department') => async (q: ReportInput) => {
     ), earned AS (
       SELECT s.provider_id,
              coalesce(sum(s.net) FILTER (WHERE s.kind = 'visit'), 0) AS visits,
-             coalesce(sum(s.net) FILTER (WHERE s.kind IN ('lab', 'imaging')), 0) AS tests,
+             coalesce(sum(s.net) FILTER (WHERE s.kind IN ('lab', 'imaging', 'service')), 0) AS tests,
              coalesce(sum(s.net) FILTER (WHERE s.kind = 'stay'), 0) AS stays
         FROM ${SERVICES(q)} s
        GROUP BY s.provider_id
@@ -237,11 +237,15 @@ const uncollected: ReportDef = {
   async run(q) {
     const rows = await q.tx.$queryRaw<Row[]>`
       SELECT to_char(b.date, 'YYYY-MM-DD') AS day, p.file_no AS "fileNo", p.name AS patient,
-             p.phone, v.name AS doctor, b.follow_up::text AS "followUp", d.fee::text AS fee
+             p.phone, v.name AS doctor,
+             CASE WHEN g.id IS NOT NULL THEN 'emergency' WHEN b.follow_up THEN 'follow_up'
+                  ELSE 'visit' END AS kind,
+             round(coalesce(g.fee, d.fee), 2)::text AS fee
         FROM bookings b
         JOIN clinic_patients p ON p.tenant_id = b.tenant_id AND p.id = b.patient_id
         JOIN booking_providers v ON v.tenant_id = b.tenant_id AND v.id = b.provider_id
         JOIN clinic_doctors d ON d.tenant_id = b.tenant_id AND d.provider_id = b.provider_id
+        LEFT JOIN clinic_emergencies g ON g.tenant_id = b.tenant_id AND g.booking_id = b.id
         LEFT JOIN clinic_claims c ON c.tenant_id = b.tenant_id AND c.booking_id = b.id
        WHERE b.status = 'done' AND ${dates(q, Prisma.sql`b.date`)}
          AND ${q.inBranch(Prisma.sql`b.branch_id`)}
@@ -401,6 +405,9 @@ const missed: ReportDef = {
         JOIN booking_providers v ON v.tenant_id = b.tenant_id AND v.id = b.provider_id
        WHERE b.status IN ('cancelled', 'no_show') AND ${dates(q, Prisma.sql`b.date`)}
          AND ${q.inBranch(Prisma.sql`b.branch_id`)}
+         -- Who left the emergency department never had an appointment.
+         AND NOT EXISTS (SELECT 1 FROM clinic_emergencies g
+                          WHERE g.tenant_id = b.tenant_id AND g.booking_id = b.id)
        ORDER BY b.date, b.start_minute NULLS LAST, b.queue_no
        LIMIT 5001`;
     return { rows };
@@ -444,7 +451,7 @@ const busy: ReportDef = {
   sums: ['arrivals'],
   async run(q) {
     const rows = await q.tx.$queryRaw<Row[]>`
-      SELECT x.hour, count(*)::int AS arrivals,
+      SELECT x.hour * 60 AS hour, count(*)::int AS arrivals,
              ${percent(Prisma.sql`count(*)`, Prisma.sql`sum(count(*)) OVER ()`)} AS share,
              count(*) FILTER (WHERE x.dow = 0)::int AS sun, count(*) FILTER (WHERE x.dow = 1)::int AS mon,
              count(*) FILTER (WHERE x.dow = 2)::int AS tue, count(*) FILTER (WHERE x.dow = 3)::int AS wed,
@@ -551,15 +558,20 @@ const tests: ReportDef = {
              count(*) FILTER (WHERE o.status = 'requested')::int AS pending,
              count(*) FILTER (WHERE o.status = 'cancelled')::int AS cancelled,
              round(avg(extract(epoch FROM o.result_at - o.created_at) / 60)
-               FILTER (WHERE o.status = 'done'))::int AS minutes,
+               FILTER (WHERE o.status = 'done' AND o.kind <> 'service'))::int AS minutes,
              round(coalesce(sum(m.net), 0), 2)::text AS net
         FROM clinic_orders o
         JOIN clinic_tests t ON t.tenant_id = o.tenant_id AND t.id = o.test_id
-        JOIN bookings b ON b.tenant_id = o.tenant_id AND b.id = o.booking_id
+        LEFT JOIN bookings b ON b.tenant_id = o.tenant_id AND b.id = o.booking_id
+        LEFT JOIN clinic_admissions a ON a.tenant_id = o.tenant_id AND a.id = o.admission_id
         LEFT JOIN (SELECT s.source_id, sum(s.net) AS net FROM ${SERVICES(q)} s
-                    WHERE s.kind IN ('lab', 'imaging') GROUP BY s.source_id) m
+                    WHERE s.kind IN ('lab', 'imaging', 'service') GROUP BY s.source_id) m
           ON m.source_id = o.id
-       WHERE ${dates(q, Prisma.sql`b.date`)} AND ${q.inBranch(Prisma.sql`b.branch_id`)}
+       WHERE ${dates(
+         q,
+         Prisma.sql`coalesce(b.date, (o.created_at AT TIME ZONE ${q.timezone})::date)`,
+       )}
+         AND ${q.inBranch(Prisma.sql`coalesce(b.branch_id, a.branch_id)`)}
        GROUP BY t.id, t.name, t.kind
        ORDER BY count(*) DESC, t.name`;
     return { rows };
@@ -579,10 +591,13 @@ const pendingTests: ReportDef = {
              v.name AS doctor,
              (extract(epoch FROM now() - o.created_at) / 60)::int AS waiting
         FROM clinic_orders o
-        JOIN bookings b ON b.tenant_id = o.tenant_id AND b.id = o.booking_id
+        LEFT JOIN bookings b ON b.tenant_id = o.tenant_id AND b.id = o.booking_id
+        LEFT JOIN clinic_admissions a ON a.tenant_id = o.tenant_id AND a.id = o.admission_id
         JOIN clinic_patients p ON p.tenant_id = o.tenant_id AND p.id = o.patient_id
-        JOIN booking_providers v ON v.tenant_id = b.tenant_id AND v.id = b.provider_id
-       WHERE o.status = 'requested' AND ${q.inBranch(Prisma.sql`b.branch_id`)}
+        JOIN booking_providers v
+          ON v.tenant_id = o.tenant_id AND v.id = coalesce(b.provider_id, a.provider_id)
+       WHERE o.status = 'requested'
+         AND ${q.inBranch(Prisma.sql`coalesce(b.branch_id, a.branch_id)`)}
        ORDER BY o.created_at
        LIMIT 5001`;
     return { rows };
@@ -759,6 +774,100 @@ const supplies: ReportDef = {
   },
 };
 
+/** The emergency cases that arrived in the period, less those registered by mistake. */
+const CASES = (q: ReportInput) => Prisma.sql`(
+  SELECT e.*, (e.created_at AT TIME ZONE ${q.timezone})::date AS day,
+         extract(epoch FROM e.triaged_at - e.created_at) / 60 AS to_triage,
+         extract(epoch FROM e.treated_at - e.created_at) / 60 AS to_doctor,
+         extract(epoch FROM e.closed_at - e.created_at) / 60 AS stayed
+    FROM clinic_emergencies e
+   WHERE e.status <> 'cancelled' AND ${q.inBranch(Prisma.sql`e.branch_id`)}
+     AND ${dates(q, Prisma.sql`(e.created_at AT TIME ZONE ${q.timezone})::date`)}
+)`;
+
+const OUTCOMES = Prisma.sql`
+  count(*) FILTER (WHERE e.outcome = 'discharged')::int AS discharged,
+  count(*) FILTER (WHERE e.outcome = 'admitted')::int AS admitted,
+  count(*) FILTER (WHERE e.outcome = 'transferred')::int AS transferred,
+  count(*) FILTER (WHERE e.outcome = 'left')::int AS "left",
+  count(*) FILTER (WHERE e.outcome = 'deceased')::int AS deceased,
+  count(*) FILTER (WHERE e.outcome IS NULL)::int AS open`;
+const OUTCOME_KEYS = ['discharged', 'admitted', 'transferred', 'left', 'deceased', 'open'] as const;
+
+const emergencyLevels: ReportDef = {
+  id: 'clinic-emergency-levels',
+  module: 'clinic',
+  needs: [SEES],
+  period: 'range',
+  sums: ['cases', ...OUTCOME_KEYS],
+  async run(q) {
+    // The most minutes to a doctor by level: LEVELS in the web's emergency-board.ts.
+    const rows = await q.tx.$queryRaw<Row[]>`
+      SELECT coalesce(e.level::text, 'none') AS level, count(*)::int AS cases,
+             round(avg(e.to_triage))::int AS "toTriage", round(avg(e.to_doctor))::int AS "toDoctor",
+             ${percent(
+               Prisma.sql`count(*) FILTER (WHERE floor(e.to_doctor)
+                 <= (ARRAY[0, 15, 30, 60, 120])[e.level])`,
+               Prisma.sql`count(*) FILTER (WHERE e.to_doctor IS NOT NULL AND e.level IS NOT NULL)`,
+             )} AS "inTarget",
+             round(avg(e.stayed))::int AS stayed, ${OUTCOMES}
+        FROM ${CASES(q)} e
+       GROUP BY e.level
+       ORDER BY e.level NULLS LAST`;
+    return { rows };
+  },
+};
+
+const emergencyDaily: ReportDef = {
+  id: 'clinic-emergency-daily',
+  module: 'clinic',
+  needs: [SEES],
+  period: 'range',
+  sums: ['cases', 'walkIn', 'ambulance', 'police', 'transfer', ...OUTCOME_KEYS],
+  async run(q) {
+    const rows = await q.tx.$queryRaw<Row[]>`
+      SELECT to_char(e.day, 'YYYY-MM-DD') AS day, count(*)::int AS cases,
+             count(*) FILTER (WHERE e.arrival = 'walk_in')::int AS "walkIn",
+             count(*) FILTER (WHERE e.arrival = 'ambulance')::int AS ambulance,
+             count(*) FILTER (WHERE e.arrival = 'police')::int AS police,
+             count(*) FILTER (WHERE e.arrival = 'transfer')::int AS transfer, ${OUTCOMES}
+        FROM ${CASES(q)} e
+       GROUP BY e.day
+       ORDER BY e.day`;
+    return { rows };
+  },
+};
+
+const doses: ReportDef = {
+  id: 'clinic-doses',
+  module: 'clinic',
+  needs: [SEES, 'clinic.records.view'],
+  period: 'range',
+  sums: ['given', 'held', 'refused', 'missed'],
+  async run(q) {
+    const rows = await q.tx.$queryRaw<Row[]>`
+      SELECT min(btrim(m.drug)) AS drug, count(DISTINCT m.admission_id)::int AS stays,
+             count(*) FILTER (WHERE d.status = 'given')::int AS given,
+             count(*) FILTER (WHERE d.status = 'held')::int AS held,
+             count(*) FILTER (WHERE d.status = 'refused')::int AS refused,
+             count(*) FILTER (WHERE d.status = 'missed')::int AS missed,
+             ${percent(
+               Prisma.sql`count(*) FILTER (WHERE d.status = 'given')`,
+               Prisma.sql`count(*)`,
+             )} AS share
+        FROM clinic_med_doses d
+        JOIN clinic_med_orders m ON m.tenant_id = d.tenant_id AND m.id = d.order_id
+        JOIN clinic_admissions a ON a.tenant_id = m.tenant_id AND a.id = m.admission_id
+       WHERE d.voided_at IS NULL
+         AND ${dates(q, Prisma.sql`(d.at AT TIME ZONE ${q.timezone})::date`)}
+         AND ${q.inBranch(Prisma.sql`a.branch_id`)}
+       GROUP BY lower(regexp_replace(btrim(m.drug), '\\s+', ' ', 'g'))
+       ORDER BY count(*) DESC, 1
+       LIMIT 5001`;
+    return { rows };
+  },
+};
+
 export const CLINIC_REPORTS: readonly ReportDef[] = [
   daily,
   doctors,
@@ -781,4 +890,7 @@ export const CLINIC_REPORTS: readonly ReportDef[] = [
   stays,
   operations,
   supplies,
+  doses,
+  emergencyDaily,
+  emergencyLevels,
 ];
