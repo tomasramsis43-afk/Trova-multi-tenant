@@ -6,6 +6,7 @@ export const DONE: readonly string[] = [
   'lib/auto-text.ts',
   'lib/messages/real-estate.ts',
   'components/real-estate/data.ts',
+  'components/real-estate/income-panel.tsx',
   'components/real-estate/dialogs.tsx',
   'components/real-estate/lease-dialog.tsx',
   'components/real-estate/collect-dialog.tsx',

@@ -80,6 +80,7 @@ export interface DueRow {
   /** A rent instalment has its lease, a unit sale's has its sale. */
   leaseId?: string;
   saleId?: string;
+  invoiceId?: string | null;
   number: string;
   branchId: string;
   tenant: string;
@@ -145,3 +146,14 @@ export const UNIT_STATUS = {
   sold: 'مباعة',
 } as const;
 export const FREQUENCIES = { 1: 'شهري', 3: 'ربع سنوي', 6: 'نصف سنوي', 12: 'سنوي' } as const;
+
+/** What a property brought in over a period. */
+export interface IncomeRow {
+  id: string;
+  name: string;
+  owner: string | null;
+  rent: string;
+  sales: string;
+  forOwner: string;
+  fee: string;
+}

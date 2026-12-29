@@ -61,6 +61,8 @@ export interface InvoiceInput {
   customerId: string;
   warehouseId: string;
   date: Date;
+  /** Set by the server for a sale paid by instalments; otherwise the customer's terms decide. */
+  dueDate?: Date;
   memo?: string;
   /** Left out when replacing: the document keeps the project it has. */
   projectId?: string | null;
@@ -722,8 +724,9 @@ export class SalesInvoiceService implements OnModuleInit {
     if (isZero(total)) throw new BadRequestException({ code: 'ZERO_VALUE_INVOICE' });
     const fxNetTotal = currency ? add('0', ...lines.map((l) => l.fxNet!)) : null;
     const fxTaxTotal = currency ? add('0', ...lines.map((l) => l.fxTax!)) : null;
-    const dueDate = new Date(input.date);
-    dueDate.setUTCDate(dueDate.getUTCDate() + customer.paymentTermsDays);
+    const terms = new Date(input.date);
+    terms.setUTCDate(terms.getUTCDate() + customer.paymentTermsDays);
+    const dueDate = input.dueDate ?? terms;
     return {
       header: {
         branchId: wh.branchId,

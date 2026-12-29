@@ -50,6 +50,7 @@ describe('the road of an activity', () => {
       expect(journeyOf(sector)?.steps).toEqual(['company', 'menu', 'tables', 'till']);
     }
     expect(journeyOf('distribution')?.steps).toEqual(['company', 'items', 'rep', 'route']);
+    expect(journeyOf('real_estate')?.steps).toEqual(['company', 'property', 'lease']);
     expect(journeyOf('contracting')?.steps).toEqual(['company', 'customer', 'project']);
     for (const sector of ['retail', 'bakery', 'toString', null, undefined]) {
       expect(journeyOf(sector)).toBeNull();
@@ -106,6 +107,8 @@ describe('first steps', () => {
     hasPatient: null,
     hasRep: null,
     hasRoute: null,
+    hasProperty: null,
+    hasLease: null,
   };
   const done = (over: Partial<SetupFacts>) =>
     setupSteps(journey, { ...facts, ...over }).map((s) => s.done);
@@ -167,6 +170,8 @@ describe('a shop', () => {
       hasPatient: null,
       hasRep: null,
       hasRoute: null,
+      hasProperty: null,
+      hasLease: null,
     };
     expect(setupSteps(journeyOf('grocery')!, facts)).toEqual([
       { id: 'company', done: true },
@@ -223,6 +228,8 @@ describe('a factory', () => {
       hasPatient: null,
       hasRep: null,
       hasRoute: null,
+      hasProperty: null,
+      hasLease: null,
     };
     expect(setupSteps(journeyOf('factory')!, facts)).toEqual([
       { id: 'company', done: true },

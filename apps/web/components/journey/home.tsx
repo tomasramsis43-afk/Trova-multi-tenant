@@ -236,6 +236,13 @@ export function JourneyHome({ reports }: { reports: boolean }) {
               {tr('حجز موعد')}
             </button>
           ) : null}
+          {journeyOf(access.company.sector)?.kind === 'property' &&
+          access.modules.includes('real_estate') &&
+          can(access, 'realestate.collect') ? (
+            <Link className="t-btn t-btn-primary" href="/realestate/due">
+              {tr('حصّل دفعة')}
+            </Link>
+          ) : null}
           {shop?.slug ? <ShopLink slug={shop.slug} /> : null}
         </div>
         <Tasks timeline={timeline} />

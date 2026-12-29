@@ -30,7 +30,9 @@ export type SetupStepId =
   | 'doctor'
   | 'patient'
   | 'rep'
-  | 'route';
+  | 'route'
+  | 'property'
+  | 'lease';
 
 export interface SectorJourney {
   /** What the business is about: decides the job, the tasks of the day and the profit screen. */
@@ -42,7 +44,8 @@ export interface SectorJourney {
     | 'service'
     | 'online'
     | 'clinic'
-    | 'distribution';
+    | 'distribution'
+    | 'property';
   tabs: readonly JourneyTab[];
   steps: readonly SetupStepId[];
 }
@@ -186,6 +189,19 @@ const DISTRIBUTION: SectorJourney = {
   steps: ['company', 'items', 'rep', 'route'],
 };
 
+/** Real estate: properties and their units, contracts, and collecting what is due. */
+const PROPERTY: SectorJourney = {
+  kind: 'property',
+  tabs: [
+    { screen: 'home', title: 'اليوم', href: '/', icon: 'home' },
+    { screen: 'realestate-properties', title: 'العقارات', href: '/realestate', icon: 'board' },
+    { screen: 'realestate-leases', title: 'العقود', href: '/realestate/leases', icon: 'invoice' },
+    { screen: 'realestate-due', title: 'التحصيل', href: '/realestate/due', icon: 'till' },
+    { screen: 'money', title: 'الفلوس', href: '/money', icon: 'wallet' },
+  ],
+  steps: ['company', 'property', 'lease'],
+};
+
 /** Pharmacies: a shop whose shelf is medicines, with batches that expire. */
 const PHARMACY: SectorJourney = {
   ...RETAIL,
@@ -220,6 +236,7 @@ const JOURNEYS: Readonly<Record<string, SectorJourney>> = {
   clinic: CLINIC,
   hospital: CLINIC,
   distribution: DISTRIBUTION,
+  real_estate: PROPERTY,
   contracting: {
     kind: 'projects',
     tabs: [
@@ -286,6 +303,9 @@ export interface SetupFacts {
   /** Distribution: someone to send out, and a round for them. */
   hasRep: boolean | null;
   hasRoute: boolean | null;
+  /** Real estate: a unit to offer, and someone in it or who bought one. */
+  hasProperty: boolean | null;
+  hasLease: boolean | null;
 }
 
 export interface SetupStep {
@@ -314,6 +334,8 @@ export function setupSteps(journey: SectorJourney, facts: SetupFacts): SetupStep
     patient: facts.hasPatient,
     rep: facts.hasRep,
     route: facts.hasRoute,
+    property: facts.hasProperty,
+    lease: facts.hasLease,
   };
   return journey.steps.flatMap((id) => (done[id] === null ? [] : [{ id, done: done[id]! }]));
 }

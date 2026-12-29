@@ -2034,6 +2034,7 @@ describe('everything that did not opt in', () => {
         'scoped RealEstateController.end',
         'scoped RealEstateController.deposit',
         'scoped RealEstateController.due',
+        'scoped RealEstateController.income',
         'scoped RealEstateController.invoice',
         'scoped RealEstateController.collect',
         'scoped RealEstateController.reverse',

@@ -25,6 +25,7 @@ import {
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { ctxOf, inTenant, text, uuid } from '../restaurant/common.js';
+import { propertyIncome } from './income.js';
 import { LeasesService } from './leases.service.js';
 import { OwnersService } from './owners.service.js';
 import { PropertiesService } from './properties.service.js';
@@ -78,8 +79,12 @@ const LeaseBody = z.strictObject({
   externalNo: text(60).nullable().optional(),
   notes: text(500).nullable().optional(),
 });
-const ListQuery = z.strictObject({ status: z.enum(['active', 'ended']).optional() });
+const ListQuery = z.strictObject({
+  status: z.enum(['active', 'ended']).optional(),
+  endingWithin: z.coerce.number().int().min(0).max(365).optional(),
+});
 const DueQuery = z.strictObject({ days: z.coerce.number().int().min(0).max(365).default(30) });
+const IncomeQuery = z.strictObject({ from: DateOnly.optional(), to: DateOnly.optional() });
 const EndBody = z.strictObject({ date: DateOnly });
 const CollectBody = z.strictObject({
   requestId: uuid,
@@ -320,7 +325,9 @@ export class RealEstateController {
   @BranchScoped()
   leaseList(@Req() req: AuthzRequest, @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>) {
     const scope = branchScope(req);
-    return inTenant(this.prisma, req, (tx) => this.leases.list(tx, scope, q.status));
+    return inTenant(this.prisma, req, (tx) =>
+      this.leases.list(tx, ctxOf(req), scope, q.status, q.endingWithin),
+    );
   }
 
   @Get('leases/:id')
@@ -383,6 +390,18 @@ export class RealEstateController {
       const sales = await this.unitSales.due(tx, ctxOf(req), saleScope, q.days);
       return [...rents, ...sales].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
     });
+  }
+
+  @Get('income')
+  @RequireAnyPermission('realestate.leases.view', 'realestate.sales.view')
+  @BranchScoped()
+  income(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(IncomeQuery)) q: z.infer<typeof IncomeQuery>,
+  ) {
+    const rentScope = scopeFor(req.grants!, 'realestate.leases.view');
+    const saleScope = scopeFor(req.grants!, 'realestate.sales.view');
+    return inTenant(this.prisma, req, (tx) => propertyIncome(tx, rentScope, saleScope, q));
   }
 
   @Get('sales')
