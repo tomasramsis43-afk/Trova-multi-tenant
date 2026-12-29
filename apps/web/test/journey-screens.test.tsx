@@ -175,7 +175,7 @@ describe('the bar', () => {
       'المشاريع',
       'المستخلصات',
       'المشتريات',
-      'الفلوس',
+      'الماليات',
       'المزيد',
     ]);
     const tabs = screen.getByRole('navigation', { name: 'الأقسام الأساسية' });
@@ -197,7 +197,7 @@ describe('the bar', () => {
     mount(<SectionsNav />);
     const found = items(await bar());
     expect(found.at(-1)).toBe('كل الأقسام');
-    expect(found).not.toContain('الفلوس');
+    expect(found).not.toContain('الماليات');
     expect(found).toContain('المبيعات');
   });
 });
@@ -1450,7 +1450,7 @@ describe('collecting a shop order', () => {
 
   it('invoices, posts, then opens the receipt', async () => {
     mount(<ShopOrderPage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'حصّل الفلوس' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'حصّل المبلغ' }));
     await waitFor(() =>
       expect(nav.router.push).toHaveBeenCalledWith('/sales/receipts/new?customer=c1&invoice=v1'),
     );

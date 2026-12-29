@@ -133,7 +133,7 @@ describe('home page', () => {
   it('shows the sentence, the timeline, the breaking point and the figures', async () => {
     mount();
     expect((await heading()).textContent).toContain('سداد المورد ماجد');
-    expect(screen.getByRole('group', { name: 'مسار الفلوس' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'المسار المالي' })).toBeTruthy();
     expect(within(card()).getByRole('link', { name: 'افتح الفاتورة' }).getAttribute('href')).toBe(
       '/purchases/invoices?id=u2',
     );
@@ -186,7 +186,7 @@ describe('home page', () => {
     access.isOwner = false;
     access.permissions = ['accounting.reports.view'];
     mount();
-    await screen.findByRole('group', { name: 'مسار الفلوس' });
+    await screen.findByRole('group', { name: 'المسار المالي' });
     expect(screen.queryByRole('button', { name: /حدك الآمن/ })).toBeNull();
     expect(within(card()).queryByRole('link')).toBeNull();
   });
@@ -195,7 +195,7 @@ describe('home page', () => {
     delete replies['/v1/accounting/reports/cash-timeline'];
     mount();
     expect((await heading()).textContent).toBe('معك اليوم 84,320 ر.س.');
-    expect(screen.queryByRole('group', { name: 'مسار الفلوس' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'المسار المالي' })).toBeNull();
     expect(screen.getByRole('heading', { name: 'أرقام الشهر' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'ينتظر قرارك' })).toBeTruthy();
   });
@@ -206,7 +206,7 @@ describe('home page', () => {
     const retry = await screen.findByRole('button', { name: 'إعادة المحاولة' });
     replies['/v1/accounting/reports/cash-timeline'] = { status: 200, body: TIMELINE };
     fireEvent.click(retry);
-    expect(await screen.findByRole('group', { name: 'مسار الفلوس' })).toBeTruthy();
+    expect(await screen.findByRole('group', { name: 'المسار المالي' })).toBeTruthy();
   });
 
   it('welcomes a user without the reports and asks for no money data', async () => {

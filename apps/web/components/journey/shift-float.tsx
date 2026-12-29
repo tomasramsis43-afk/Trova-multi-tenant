@@ -72,12 +72,9 @@ export function ShiftFloat({
         >
           {error ? <Alert tone="bad" title={error} /> : null}
           <p>
-            {tr(
-              'سجّلها لو فلوس العهدة دي جديدة على الشغل (مش من الخزنة). بتتسجل {amount} رأس مال.',
-              {
-                amount: money(gap.amount),
-              },
-            )}
+            {tr('سجّلها لو مبلغ العهدة ده جديد على الشغل (مش من الخزنة). بتتسجل {amount} رأس مال.', {
+              amount: money(gap.amount),
+            })}
           </p>
         </Dialog>
       ) : null}
