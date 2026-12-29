@@ -10,9 +10,11 @@ export const journey: Dictionary = {
   'ربح المشاريع هذا الشهر': 'Project profit this month',
   المستخلصات: 'Claims',
   مستخلص: 'claim',
-  الفلوس: 'Money',
+  الماليات: 'Money',
   قبض: 'Receive',
   مكسب: 'profit',
+  الفلوس: 'cash',
+  المنيو: 'Menu',
   'سنجهّز لك الحسابات والضريبة والقائمة على نشاطك.':
     'We will set up your accounts, tax and menu for your line of business.',
   'اختيار الأقسام بنفسي': 'Choose the sections myself',

@@ -175,7 +175,7 @@ describe('the bar', () => {
       'المشاريع',
       'المستخلصات',
       'المشتريات',
-      'الفلوس',
+      'الماليات',
       'المزيد',
     ]);
     const tabs = screen.getByRole('navigation', { name: 'الأقسام الأساسية' });
@@ -197,7 +197,7 @@ describe('the bar', () => {
     mount(<SectionsNav />);
     const found = items(await bar());
     expect(found.at(-1)).toBe('كل الأقسام');
-    expect(found).not.toContain('الفلوس');
+    expect(found).not.toContain('الماليات');
     expect(found).toContain('المبيعات');
   });
 });

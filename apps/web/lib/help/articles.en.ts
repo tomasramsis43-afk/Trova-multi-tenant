@@ -55,7 +55,7 @@ export const TOPICS_EN: Record<string, TopicText> = {
         summary: 'The top bar, All sections, the search bar at the bottom and keyboard shortcuts.',
         steps: [
           'At the top of the screen: “Today”, then your pinned sections. Click a section to see its screens.',
-          'From “All sections” you reach everything you have permission for, and you can pin up to 5 sections to the top bar. Pins are saved on this device.',
+          'From “All sections” you reach everything you have permission for, and you can pin any sections you like to the top bar. Pins are saved on this device.',
           'Type a screen name in the bar at the bottom of the page, or press Ctrl K, then Enter to open it.',
           'You can also type what you want, in Arabic: «فاتورة لمكتب الوادي» (an invoice for a customer), «عرض سعر لشركة الريم» (a quote), «قبض 500 من مكتب الوادي» (a receipt), «فواتير مكتب الوادي» (a customer’s invoices), «الفواتير المتأخرة» (overdue invoices), «كشف حساب مكتب الوادي» (a statement), or an invoice number such as 148.',
           'For figures: «كم بعنا اليوم» (sales today), «كم بعنا هذا الشهر» (sales this month), «أرباح الشهر» (this month’s profit), «كم معي» (cash), «كم لي عند العملاء» (receivables), «كم علي للموردين» (payables).',

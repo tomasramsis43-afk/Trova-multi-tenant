@@ -487,7 +487,7 @@ function Debtors() {
   );
 }
 
-/** «الفلوس»: the cash now, the three everyday vouchers, and what earns. */
+/** «الماليات»: the cash now, the three everyday vouchers, and what earns. */
 export default function MoneyPage() {
   const { access } = useSession();
   const { money, currency } = useMoney();
@@ -527,7 +527,7 @@ export default function MoneyPage() {
   return (
     <>
       <div className="t-ph">
-        <h1>{tr('الفلوس')}</h1>
+        <h1>{tr('الماليات')}</h1>
       </div>
       <Messages error={summary.error} />
       {summary.data?.cash ? (
