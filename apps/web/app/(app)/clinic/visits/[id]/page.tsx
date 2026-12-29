@@ -9,6 +9,8 @@ import {
   type VisitFile,
   type VisitNote,
 } from '../../../../../components/clinic/data';
+import { DiagnosisEditor, diagnosesBody } from '../../../../../components/clinic/diagnoses';
+import { ReportButtons } from '../../../../../components/clinic/medical-report';
 import { VisitOrders } from '../../../../../components/clinic/visit-orders';
 import { ReportDialog } from '../../../../../components/clinic/report-dialog';
 import { EmergencyNote } from '../../../../../components/clinic/emergency-note';
@@ -56,7 +58,7 @@ const VITALS = [
 
 const TEXTS = [
   ['complaint', 'الشكوى', 2000],
-  ['diagnosis', 'التشخيص', 2000],
+  ['diagnosis', 'ملاحظات التشخيص', 2000],
   ['notes', 'ملاحظات الطبيب', 4000],
 ] as const;
 
@@ -72,6 +74,9 @@ function VisitForm({ file }: { file: VisitFile }) {
   );
   const [followUp, setFollowUp] = useState(v?.followUpDate ?? '');
   const [rows, setRows] = useState<RxRow[]>(() => rowsOf(v));
+  const [diagnoses, setDiagnoses] = useState(v?.diagnoses ?? []);
+  /** A medical report is open: it takes the prescription's place on paper. */
+  const [reporting, setReporting] = useState(false);
   const { access } = useSession();
   const pharmacy = access.modules?.includes('pharmacy') ?? false;
   /** The line the patient's allergies stopped the save at. */
@@ -106,6 +111,7 @@ function VisitForm({ file }: { file: VisitFile }) {
       notes: texts.notes!.trim() || null,
       followUpDate: followUp || null,
       lines: sent.map(lineOf),
+      ...diagnosesBody(diagnoses, kept?.diagnoses),
     };
     try {
       const { updatedAt, lines } = await api<{ updatedAt: string; lines?: string[] }>(
@@ -158,6 +164,13 @@ function VisitForm({ file }: { file: VisitFile }) {
           <Link className="t-btn t-btn-ghost" href={`/clinic/patients/${p.id}`}>
             {tr('ملف المريض')}
           </Link>
+          <ReportButtons
+            source={{ appointmentId: a.id }}
+            kinds={['medical']}
+            disabled={!kept?.updatedAt || dirty}
+            title={dirty || !kept?.updatedAt ? tr('احفظ الكشف قبل إصدار التقرير.') : undefined}
+            onOpen={setReporting}
+          />
           {kept?.lines.length ? (
             <button
               type="button"
@@ -197,6 +210,12 @@ function VisitForm({ file }: { file: VisitFile }) {
         </section>
         <section className="t-panel">
           <div className="t-panel-b" style={{ display: 'grid', gap: 12 }}>
+            <DiagnosisEditor
+              label={tr('التشخيص')}
+              value={diagnoses}
+              disabled={!canWrite}
+              onChange={(next) => edit(() => setDiagnoses(next))}
+            />
             {TEXTS.map(([k, label, max]) => (
               <div key={k} className="t-field">
                 <label className="t-label" htmlFor={k}>
@@ -275,7 +294,7 @@ function VisitForm({ file }: { file: VisitFile }) {
       />
       {report ? (
         <ReportDialog orderId={report} onClose={() => setReport(null)} />
-      ) : kept?.lines.length ? (
+      ) : !reporting && kept?.lines.length ? (
         <PrescriptionPaper file={file} visit={kept} unsaved={dirty} />
       ) : null}
     </>

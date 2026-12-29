@@ -4614,6 +4614,7 @@ model BookingProvider {
   teamOf      ClinicOperationTeam[]
   hours       BookingHours[]
   absences    BookingAbsence[]
+  clinicReports ClinicMedicalReport[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, userId])
@@ -4698,6 +4699,7 @@ model ClinicPatient {
   admissions       ClinicAdmission[]
   extraClaims ClinicExtraClaim[]
   emergencies      ClinicEmergency[]
+  medicalReports   ClinicMedicalReport[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, fileNo])
@@ -4763,6 +4765,8 @@ model ClinicVisit {
   patient      ClinicPatient            @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_visits_patient_fkey")
   lines        ClinicPrescriptionLine[]
   dispenses    ClinicDispense[]
+  diagnoses    ClinicDiagnosis[]
+  reports      ClinicMedicalReport[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, bookingId])
@@ -5101,6 +5105,12 @@ model ClinicAdmission {
   vitals      ClinicVital[]
   medOrders   ClinicMedOrder[]
   emergency     ClinicEmergency?
+  condition     ClinicDischargeCondition?
+  instructions  String?
+  followUpDate  DateTime?             @map("follow_up_date") @db.Date
+  dischargeMeds String?               @map("discharge_meds")
+  diagnoses     ClinicDiagnosis[]
+  reports       ClinicMedicalReport[]
 
   @@unique([tenantId, id])
   @@index([tenantId, status])
@@ -6467,4 +6477,102 @@ model ClinicMedDose {
   @@unique([tenantId, id])
   @@index([tenantId, orderId, at], map: "clinic_med_doses_order_idx")
   @@map("clinic_med_doses")
+}
+
+enum ClinicDiagnosisKind {
+  principal
+  secondary
+}
+
+enum ClinicDiagnosisCertainty {
+  confirmed
+  provisional
+}
+
+enum ClinicDiagnosisStage {
+  admission
+  discharge
+}
+
+enum ClinicReportKind {
+  medical
+  discharge
+}
+
+enum ClinicDischargeCondition {
+  improved
+  recovered
+  unchanged
+  against_advice
+  transferred
+  deceased
+}
+
+/// The facility's own diagnosis list; it wins over the built-in one, code by code.
+model ClinicDiagnosisCode {
+  id       String  @id @default(uuid(7)) @db.Uuid
+  tenantId String  @map("tenant_id") @db.Uuid
+  code     String
+  nameAr   String? @map("name_ar")
+  nameEn   String? @map("name_en")
+  isActive Boolean @default(true) @map("is_active")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("clinic_diagnosis_codes")
+}
+
+/// Of a visit, or of a stay at admission or discharge. Partial unique indexes are in the migration.
+model ClinicDiagnosis {
+  id          String                   @id @default(uuid(7)) @db.Uuid
+  tenantId    String                   @map("tenant_id") @db.Uuid
+  visitId     String?                  @map("visit_id") @db.Uuid
+  admissionId String?                  @map("admission_id") @db.Uuid
+  stage       ClinicDiagnosisStage?
+  code        String?
+  name        String
+  kind        ClinicDiagnosisKind
+  certainty   ClinicDiagnosisCertainty
+  position    Int
+  createdBy   String                   @map("created_by") @db.Uuid
+  createdAt   DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  visit       ClinicVisit?             @relation(fields: [tenantId, visitId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_diagnoses_visit_fkey")
+  admission   ClinicAdmission?         @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_diagnoses_admission_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, visitId], map: "clinic_diagnoses_visit_idx")
+  @@index([tenantId, admissionId], map: "clinic_diagnoses_admission_idx")
+  @@map("clinic_diagnoses")
+}
+
+/// A medical or discharge report as it was handed out: cancelled and issued again, never edited.
+model ClinicMedicalReport {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  tenantId     String           @map("tenant_id") @db.Uuid
+  number       Int
+  patientId    String           @map("patient_id") @db.Uuid
+  visitId      String?          @map("visit_id") @db.Uuid
+  admissionId  String?          @map("admission_id") @db.Uuid
+  providerId   String           @map("provider_id") @db.Uuid
+  kind         ClinicReportKind
+  language     String           @default("ar")
+  recipient    String
+  purpose      String?
+  body         Json
+  restDays     Int?             @map("rest_days")
+  restFrom     DateTime?        @map("rest_from") @db.Date
+  issuedAt     DateTime         @default(now()) @map("issued_at") @db.Timestamptz(6)
+  issuedBy     String           @map("issued_by") @db.Uuid
+  cancelledAt  DateTime?        @map("cancelled_at") @db.Timestamptz(6)
+  cancelledBy  String?          @map("cancelled_by") @db.Uuid
+  cancelReason String?          @map("cancel_reason")
+  patient      ClinicPatient    @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_medical_reports_patient_fkey")
+  visit        ClinicVisit?     @relation(fields: [tenantId, visitId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_medical_reports_visit_fkey")
+  admission    ClinicAdmission? @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_medical_reports_admission_fkey")
+  provider     BookingProvider  @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_medical_reports_provider_fkey")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@index([tenantId, patientId], map: "clinic_medical_reports_patient_idx")
+  @@map("clinic_medical_reports")
 }

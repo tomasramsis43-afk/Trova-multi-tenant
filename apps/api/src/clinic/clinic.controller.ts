@@ -36,6 +36,7 @@ import { ctxOf, inTenant, may, money, need, phone, seesRecords, text, uuid } fro
 import { MEDICAL_FIELDS, PatientsService } from './patients.service.js';
 import { ScheduleService } from './schedule.service.js';
 import { ClinicSetupService } from './setup.service.js';
+import { DiagnosisList } from './diagnoses.service.js';
 import { SuppliesService } from './supplies.service.js';
 import { VisitsService } from './visits.service.js';
 
@@ -179,6 +180,7 @@ const VisitBody = z.strictObject({
   notes: text(4000).nullable().optional(),
   followUpDate: DateOnly.nullable().optional(),
   lines: z.array(RxLine).max(40),
+  diagnoses: DiagnosisList.optional(),
 });
 const BillingSettingsBody = z.strictObject({
   serviceItemId: uuid,

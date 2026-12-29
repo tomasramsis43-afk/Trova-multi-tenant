@@ -271,11 +271,12 @@ export const CLINIC_REPORTS: readonly ReportInfo[] = [
   {
     id: 'clinic-diagnoses',
     title: 'التشخيصات الأكثر تكرارًا',
-    about: 'عدد الزيارات لكل تشخيص كما كتبه الأطباء، من غير أسماء مرضى.',
+    about: 'عدد الزيارات لكل تشخيص، بالرمز أو كما كتبه الأطباء، من غير أسماء مرضى.',
     group: 'clinic',
     period: 'range',
     bar: 'visits',
     columns: [
+      { key: 'code', title: 'الرمز' },
       { key: 'diagnosis', title: 'التشخيص' },
       { key: 'visits', title: 'الزيارات', type: 'count' },
       { key: 'patients', title: 'المرضى', type: 'count' },

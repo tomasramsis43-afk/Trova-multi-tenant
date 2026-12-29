@@ -13,6 +13,8 @@ import {
   useClinicAccess,
   type Patient,
 } from '../../../../../components/clinic/data';
+import { DiagnosisText } from '../../../../../components/clinic/diagnoses';
+import { PatientReports } from '../../../../../components/clinic/medical-report';
 import { PatientResults } from '../../../../../components/clinic/patient-results';
 import { Pending, StatusBadge, useLoad } from '../../../../../components/purchases/common';
 import { Empty } from '../../../../../components/ui';
@@ -118,6 +120,7 @@ export default function ClinicPatientPage() {
         </section>
       ) : null}
       {may('records.view') ? <PatientResults patientId={p.id} /> : null}
+      {may('records.view') ? <PatientReports patientId={p.id} /> : null}
       <section className="t-panel" aria-labelledby="h-visits">
         <div className="t-panel-h">
           <h2 id="h-visits">{tr('الزيارات والمواعيد')}</h2>
@@ -151,7 +154,16 @@ export default function ClinicPatientPage() {
                     {p.medical ? (
                       <td data-label={tr('التشخيص')}>
                         {['arrived', 'in_room', 'done'].includes(a.status) ? (
-                          <Link href={`/clinic/visits/${a.id}`}>{a.diagnosis ?? tr('الكشف')}</Link>
+                          <Link href={`/clinic/visits/${a.id}`}>
+                            {a.diagnoses?.length
+                              ? a.diagnoses.map((d, i) => (
+                                  <span key={i}>
+                                    {i ? ' · ' : ''}
+                                    <DiagnosisText d={d} />
+                                  </span>
+                                ))
+                              : (a.diagnosis ?? tr('الكشف'))}
+                          </Link>
                         ) : null}
                       </td>
                     ) : null}

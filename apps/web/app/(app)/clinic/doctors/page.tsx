@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic';
 import { useState } from 'react';
 import { useClinicAccess, useDoctors, type Doctor } from '../../../../components/clinic/data';
+import { DiagnosisCodesPanel } from '../../../../components/clinic/diagnosis-codes';
 import { BillingSettingsPanel } from '../../../../components/clinic/billing-settings';
 import { Pending } from '../../../../components/purchases/common';
 import { Empty } from '../../../../components/ui';
@@ -105,6 +106,7 @@ export default function ClinicDoctorsPage() {
         </section>
       )}
       {manage ? <BillingSettingsPanel /> : null}
+      {manage ? <DiagnosisCodesPanel /> : null}
       {scheduleOf ? (
         <ScheduleDialog
           doctor={scheduleOf}

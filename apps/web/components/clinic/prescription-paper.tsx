@@ -31,7 +31,25 @@ export function PrescriptionPaper({
       body={
         <>
           <p>الطبيب: {appointment.doctor}</p>
-          {visit.diagnosis ? <p>التشخيص: {visit.diagnosis}</p> : null}
+          {visit.diagnoses?.length ? (
+            <p>
+              التشخيص:{' '}
+              {visit.diagnoses.map((d, i) => (
+                <span key={i}>
+                  {i ? '، ' : ''}
+                  {d.name}
+                  {d.code ? (
+                    <>
+                      {' '}
+                      (<bdi dir="ltr">{d.code}</bdi>)
+                    </>
+                  ) : null}
+                </span>
+              ))}
+            </p>
+          ) : visit.diagnosis ? (
+            <p>التشخيص: {visit.diagnosis}</p>
+          ) : null}
           <table>
             <thead>
               <tr>
