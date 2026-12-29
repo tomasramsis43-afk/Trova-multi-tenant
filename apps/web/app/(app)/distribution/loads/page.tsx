@@ -81,7 +81,7 @@ export default function LoadsPage() {
         {rep && van.data?.repId && !repId ? (
           <div className="t-row t-push">
             <button type="button" className="t-btn t-btn-primary" onClick={() => setAsking(true)}>
-              {tr('اطلب تحميل')}
+              {tr('طلب تحميل')}
             </button>
           </div>
         ) : null}
@@ -122,7 +122,7 @@ export default function LoadsPage() {
                           className="t-btn t-btn-primary"
                           onClick={() => setMoving({ rep: l.rep, direction: 'load', request: l })}
                         >
-                          {tr('حمّل')}
+                          {tr('تحميل')}
                         </button>
                         <button
                           type="button"
@@ -138,7 +138,7 @@ export default function LoadsPage() {
               ))}
             </ul>
           ) : (
-            <Empty title={tr('مفيش طلبات')} icon="info" />
+            <Empty title={tr('لا توجد طلبات')} icon="info" />
           )}
         </section>
       )}
@@ -178,7 +178,7 @@ export default function LoadsPage() {
               ))}
             </ul>
           ) : (
-            <Empty title={tr('السيارة فاضية.')} icon="info" />
+            <Empty title={tr('السيارة فارغة.')} icon="info" />
           )}
         </section>
       ) : null}

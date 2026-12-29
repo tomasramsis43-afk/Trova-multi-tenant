@@ -170,7 +170,7 @@ export const PRESET_ROLES: readonly PresetRole[] = [
   },
   {
     key: 'std_storekeeper',
-    nameAr: 'أمين مخزن',
+    nameAr: 'أمين مستودع',
     nameEn: 'Storekeeper',
     modules: ['inventory'],
     permissions: [
@@ -186,7 +186,7 @@ export const PRESET_ROLES: readonly PresetRole[] = [
   },
   {
     key: 'std_sales',
-    nameAr: 'بائع',
+    nameAr: 'موظف مبيعات',
     nameEn: 'Salesperson',
     modules: ['sales', 'crm'],
     permissions: [
@@ -214,7 +214,7 @@ export const PRESET_ROLES: readonly PresetRole[] = [
   },
   {
     key: 'std_waiter',
-    nameAr: 'ويتر',
+    nameAr: 'نادل',
     nameEn: 'Waiter',
     modules: ['restaurant'],
     permissions: [...keys('restaurant.orders', 'view', 'manage')],
@@ -337,7 +337,7 @@ export const PRESET_ROLES: readonly PresetRole[] = [
   },
   {
     key: 'std_lab_tech',
-    nameAr: 'فني معمل وأشعة',
+    nameAr: 'فني مختبر وأشعة',
     nameEn: 'Lab and imaging technician',
     modules: ['clinic'],
     permissions: ['branches.view', 'clinic.lab.manage'],

@@ -36,7 +36,7 @@ export default function MarketingPage() {
           {manage ? (
             <>
               <Link className="t-btn t-btn-secondary" href="/marketing/optouts">
-                {tr('من أوقف الرسائل')}
+                {tr('قائمة إلغاء الاشتراك')}
               </Link>
               <button type="button" className="t-btn t-btn-primary" onClick={() => setAdding(true)}>
                 {tr('حملة جديدة')}

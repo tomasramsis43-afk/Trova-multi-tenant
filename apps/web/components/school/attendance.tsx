@@ -34,7 +34,7 @@ export function Attendance({ groupId, writable }: { groupId: string; writable: b
         // Never show one day's marks under another's date.
         <Pending error={sheet.error} retry={sheet.reload} />
       ) : sheet.data.students.length === 0 ? (
-        <Empty title={tr('مفيش حد مسجل في اليوم ده')} icon="info" />
+        <Empty title={tr('لا يوجد مسجلون في هذا اليوم')} icon="info" />
       ) : (
         // A new form for each day, so its marks start from what that day holds.
         <Register
@@ -116,7 +116,7 @@ function Register({
             )
           }
         >
-          {done ? tr('اتسجل') : tr('سجّل الحضور')}
+          {done ? tr('سُجِّل') : tr('تسجيل الحضور')}
         </button>
       ) : null}
     </>
@@ -177,7 +177,7 @@ export function GradesPanel({ groupId, writable }: { groupId: string; writable: 
         </div>
       ) : null}
       {!current ? (
-        <Empty title={tr('مفيش تقييمات لسه')} icon="info" />
+        <Empty title={tr('لا توجد تقييمات بعد')} icon="info" />
       ) : (
         <>
           <div className="t-row" role="group" aria-label={tr('التقييم')}>

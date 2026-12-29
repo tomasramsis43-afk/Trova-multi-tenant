@@ -43,7 +43,7 @@ const TABS: [Tab, string][] = [
   ['trial', 'ميزان المراجعة'],
   ['ledger', 'دفتر الأستاذ'],
   ['income', 'قائمة الدخل'],
-  ['balance', 'الميزانية'],
+  ['balance', 'قائمة المركز المالي'],
   ['vat', 'ضريبة القيمة المضافة'],
   ['statement', 'كشف حساب'],
   ['aging', 'أعمار الديون'],
@@ -596,7 +596,7 @@ function Balance({ data }: { data: BalanceSheet }) {
         <table className="t-table t-cardlist">
           <tbody>
             <SectionRows title={tr('الأصول')} section={data.assets} />
-            <SectionRows title={tr('الخصوم')} section={data.liabilities} />
+            <SectionRows title={tr('الالتزامات')} section={data.liabilities} />
             <SectionRows title={tr('حقوق الملكية')} section={data.equity} />
             <tr>
               <td colSpan={2}>{tr('نتيجة السنة غير المقفلة')}</td>
@@ -605,7 +605,7 @@ function Balance({ data }: { data: BalanceSheet }) {
           </tbody>
           <tfoot>
             <tr>
-              <td colSpan={2}>{tr('إجمالي الخصوم وحقوق الملكية')}</td>
+              <td colSpan={2}>{tr('إجمالي الالتزامات وحقوق الملكية')}</td>
               <td className="n t-num">{formatAmount(data.totalLiabilitiesAndEquity)}</td>
             </tr>
           </tfoot>

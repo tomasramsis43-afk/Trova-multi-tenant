@@ -48,7 +48,7 @@ export function ShiftFloat({
   return (
     <>
       <button type="button" className="t-linkbtn" onClick={() => setOpen(true)}>
-        {tr('عهدة الوردية فيها {amount} مش في الدفاتر. سجّلها', { amount: money(gap.amount) })}
+        {tr('في عهدة الوردية {amount} غير مقيدة في الدفاتر. سجّلها', { amount: money(gap.amount) })}
       </button>
       {open ? (
         <Dialog
@@ -65,7 +65,7 @@ export function ShiftFloat({
                 disabled={busy}
                 onClick={() => void save()}
               >
-                {tr('سجّلها')}
+                {tr('تسجيل المبلغ')}
               </button>
             </>
           }
@@ -73,7 +73,7 @@ export function ShiftFloat({
           {error ? <Alert tone="bad" title={error} /> : null}
           <p>
             {tr(
-              'سجّلها لو فلوس العهدة دي جديدة على الشغل (مش من الخزنة). بتتسجل {amount} رأس مال.',
+              'سجّلها إذا كانت نقدية هذه العهدة أموالًا جديدة على النشاط (ليست من الصندوق). يُسجَّل مبلغ {amount} ضمن رأس المال.',
               {
                 amount: money(gap.amount),
               },

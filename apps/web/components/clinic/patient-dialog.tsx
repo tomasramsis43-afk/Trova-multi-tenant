@@ -173,7 +173,7 @@ export function PatientDialog({
             />
             <Field
               label={tr('نسبة تحمل المريض % (اختياري)')}
-              hint={tr('فاضي: نسبة الشركة')}
+              hint={tr('فارغ: نسبة الشركة')}
               inputMode="numeric"
               dir="ltr"
               value={form.copayPercent}

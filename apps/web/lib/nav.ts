@@ -232,7 +232,7 @@ export const SCREENS: readonly Screen[] = [
   },
   {
     id: 'marketing-optouts',
-    title: 'من أوقف الرسائل',
+    title: 'قائمة إلغاء الاشتراك',
     href: '/marketing/optouts',
     group: 'sales',
     anyOf: ['marketing.campaigns.manage'],
@@ -277,7 +277,7 @@ export const SCREENS: readonly Screen[] = [
   },
   {
     id: 'sales-commissions',
-    title: 'عمولات البائعين',
+    title: 'عمولات المبيعات',
     href: '/sales/commissions',
     group: 'sales',
     anyOf: ['sales.settings.manage', 'accounting.journal.post'],
@@ -528,7 +528,7 @@ export const SCREENS: readonly Screen[] = [
   },
   {
     id: 'manufacturing-recipes',
-    title: 'الوصفات',
+    title: 'قوائم المكونات',
     href: '/manufacturing/recipes',
     group: 'manufacturing',
     anyOf: ['manufacturing.recipes.view'],
@@ -537,7 +537,7 @@ export const SCREENS: readonly Screen[] = [
   },
   {
     id: 'manufacturing-materials',
-    title: 'احتياج الخامات',
+    title: 'احتياج المواد الخام',
     href: '/manufacturing/materials',
     group: 'manufacturing',
     anyOf: ['manufacturing.orders.view'],
@@ -601,7 +601,7 @@ export const SCREENS: readonly Screen[] = [
   },
   {
     id: 'distribution-settle',
-    title: 'تسوية آخر اليوم',
+    title: 'التسوية اليومية',
     href: '/distribution/settle',
     group: 'distribution',
     anyOf: ['distribution.settle.manage'],
@@ -766,7 +766,7 @@ export const SCREENS: readonly Screen[] = [
   },
   {
     id: 'fleet-drivers',
-    title: 'السائقين',
+    title: 'السائقون',
     href: '/fleet/drivers',
     group: 'fleet',
     anyOf: ['fleet.vehicles.view'],
@@ -811,7 +811,7 @@ export const SCREENS: readonly Screen[] = [
   },
   {
     id: 'hotel-report',
-    title: 'الإشغال وكشف النزلاء',
+    title: 'الإشغال وسجل النزلاء',
     href: '/hotel/report',
     group: 'hotel',
     anyOf: ['hotel.rooms.manage', 'hotel.reservations.manage'],
@@ -860,17 +860,17 @@ export const SCREENS: readonly Screen[] = [
   },
   {
     id: 'clinic-lab',
-    title: 'المعمل والأشعة',
+    title: 'المختبر والأشعة',
     href: '/clinic/lab',
     group: 'clinic',
     anyOf: ['clinic.lab.manage', 'clinic.setup.manage'],
     module: 'clinic',
     wholeCompany: 'clinic.lab.manage',
-    keywords: ['تحاليل', 'أشعة', 'lab'],
+    keywords: ['تحاليل', 'أشعة', 'معمل', 'lab'],
   },
   {
     id: 'clinic-inpatient',
-    title: 'الإقامة والعمليات',
+    title: 'القسم الداخلي والجراحة',
     href: '/clinic/inpatient',
     group: 'clinic',
     anyOf: ['clinic.inpatient.manage', 'clinic.setup.manage'],
@@ -1045,7 +1045,7 @@ export const SCREENS: readonly Screen[] = [
   },
   {
     id: 'bank-reconciliation',
-    title: 'تسوية البنك',
+    title: 'التسوية البنكية',
     href: '/accounting/bank-reconciliation',
     group: 'accounting',
     anyOf: ['accounting.journal.view'],
@@ -1225,7 +1225,7 @@ export const GROUPS: readonly Group[] = [
   { id: 'web', title: 'الموقع والمتجر', hint: 'موقع الشركة وطلبات المتجر' },
   { id: 'purchases', title: 'المشتريات', hint: 'الموردون والفواتير والمدفوعات' },
   { id: 'inventory', title: 'المخزون', hint: 'الأصناف والأرصدة والجرد' },
-  { id: 'manufacturing', title: 'التصنيع', hint: 'الوصفات وأوامر الإنتاج' },
+  { id: 'manufacturing', title: 'التصنيع', hint: 'قوائم المكونات وأوامر الإنتاج' },
   { id: 'maintenance', title: 'الصيانة', hint: 'الأعطال والصيانة الدورية' },
   { id: 'accounting', title: 'المحاسبة', hint: 'القيود والتقارير المالية' },
   { id: 'assets', title: 'الأصول', hint: 'الأصول الثابتة والإهلاك' },

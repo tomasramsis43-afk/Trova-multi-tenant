@@ -55,7 +55,7 @@ function EndDialog({
       }
     >
       {error ? <Alert tone="bad" title={error} /> : null}
-      <p>{tr('الأقساط اللي لسه ما بدأتش فترتها ولا اتحصل منها حاجة هتتلغى.')}</p>
+      <p>{tr('ستُلغى الأقساط التي لم تبدأ فترتها ولم يُحصَّل منها شيء.')}</p>
       <Field
         label={tr('تاريخ الإنهاء')}
         type="date"
@@ -132,11 +132,11 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
             : ''}
           {l.externalNo ? ` · ${tr('رقم إيجار')} ${l.externalNo}` : ''}
         </p>
-        {l.managed ? <p>{tr('الإيجار يتحصل لحساب مالك العقار.')}</p> : null}
+        {l.managed ? <p>{tr('يُحصَّل الإيجار لحساب مالك العقار.')}</p> : null}
         {Number(l.deposit) > 0 ? (
           <div className="t-row">
             <span>
-              {tr('التأمين المحفوظ {held} من {all}', {
+              {tr('مبلغ الضمان المحفوظ {held} من {all}', {
                 held: formatAmount(l.depositHeld),
                 all: formatAmount(l.deposit),
               })}
@@ -149,7 +149,7 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
                     className="t-btn t-btn-secondary t-btn-sm"
                     onClick={() => setOpen({ kind: 'deposit', move: 'receive' })}
                   >
-                    {tr('استلم التأمين')}
+                    {tr('استلام مبلغ الضمان')}
                   </button>
                 ) : null}
                 {held > 0 ? (
@@ -159,14 +159,14 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
                       className="t-btn t-btn-ghost t-btn-sm"
                       onClick={() => setOpen({ kind: 'deposit', move: 'refund' })}
                     >
-                      {tr('رد التأمين')}
+                      {tr('رد مبلغ الضمان')}
                     </button>
                     <button
                       type="button"
                       className="t-btn t-btn-ghost t-btn-sm"
                       onClick={() => setOpen({ kind: 'deposit', move: 'deduct' })}
                     >
-                      {tr('خصم تلفيات من التأمين')}
+                      {tr('خصم تلفيات من مبلغ الضمان')}
                     </button>
                   </>
                 ) : null}
@@ -222,7 +222,7 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
                           className="t-btn t-btn-secondary t-btn-sm"
                           onClick={() => setOpen({ kind: 'collect', row: r })}
                         >
-                          {tr('حصّل')}
+                          {tr('تحصيل')}
                         </button>
                         {!l.managed && !r.invoiceId ? (
                           <button
@@ -255,7 +255,7 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
                                 )
                               }
                             >
-                              {tr('ألغِ تحصيل {amount}', { amount: formatAmount(c.amount) })}
+                              {tr('إلغاء تحصيل {amount}', { amount: formatAmount(c.amount) })}
                             </button>
                           ))
                       : null}
@@ -281,10 +281,10 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
         <MoneyDialog
           title={
             open.move === 'receive'
-              ? tr('استلام التأمين')
+              ? tr('استلام مبلغ الضمان')
               : open.move === 'refund'
-                ? tr('رد التأمين')
-                : tr('خصم تلفيات من التأمين')
+                ? tr('رد مبلغ الضمان')
+                : tr('خصم تلفيات من مبلغ الضمان')
           }
           branchId={l.branchId}
           options={options}

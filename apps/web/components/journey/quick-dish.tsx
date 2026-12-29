@@ -32,7 +32,7 @@ const already = (code: string, seen: () => void) => (err: unknown) => {
 /** The section to put a dish in, and the station that cooks it; made the first time. */
 async function place(branchId: string, section: string, kitchen: boolean) {
   const menu = await api<Menu>(`${R}/menu?branchId=${branchId}`);
-  const name = section.trim() || tr('المنيو');
+  const name = section.trim() || tr('قائمة الطعام');
   const sectionId =
     menu.sections.find((s) => s.name === name)?.id ??
     (await api<{ id: string }>(`${R}/sections`, { method: 'POST', body: { name } })).id;
@@ -71,9 +71,9 @@ export function QuickDish({ registered, onClose }: { registered: boolean; onClos
     : value === null
       ? tr('اكتب سعر البيع')
       : used.some((l) => !l.name.trim() || !qtyOk(l.qty) || !l.unit.trim())
-        ? tr('اكتب اسم كل خامة وكميتها ووحدتها')
+        ? tr('اكتب اسم كل مادة خام وكميتها ووحدتها')
         : new Set(names).size !== names.length || names.includes(name.trim())
-          ? tr('الخامة مكررة أو بنفس اسم المنتج')
+          ? tr('المادة الخام مكررة أو تحمل اسم المنتج نفسه')
           : null;
 
   function save() {
@@ -87,7 +87,7 @@ export function QuickDish({ registered, onClose }: { registered: boolean; onClos
       // Something bought and sold as it is (a bottle) goes on the menu itself, with no recipe.
       const bottle = await findItem(name.trim());
       if (bottle && used.length) {
-        setClash(tr('«{name}» صنف له رصيد في المخزن: يضاف من غير مقادير.', { name: name.trim() }));
+        setClash(tr('«{name}» صنف له رصيد في المستودع: يُضاف بدون مكونات.', { name: name.trim() }));
         return;
       }
       const found: (ItemRow | null)[] = [];
@@ -95,7 +95,7 @@ export function QuickDish({ registered, onClose }: { registered: boolean; onClos
       const other = used.findIndex((l, i) => found[i] && found[i]!.baseUnit !== l.unit.trim());
       if (other >= 0) {
         setClash(
-          tr('«{name}» مسجلة بوحدة «{unit}». اكتب الكمية بنفس الوحدة.', {
+          tr('«{name}» مسجلة بوحدة «{unit}». اكتب الكمية بالوحدة نفسها.', {
             name: used[other]!.name.trim(),
             unit: found[other]!.baseUnit,
           }),
@@ -143,9 +143,12 @@ export function QuickDish({ registered, onClose }: { registered: boolean; onClos
       }).catch(already('ITEM_ON_MENU', seen));
       if (there) {
         setKept(
-          tr('«{name}» كان مسجلًا: حدّثنا سعره. قسمه من المنيو ومقاديره من الوصفات.', {
-            name: name.trim(),
-          }),
+          tr(
+            '«{name}» كان مسجلًا، فحدّثنا سعره. يُعدَّل قسمه من قائمة الطعام ومكوناته من قوائم المكونات.',
+            {
+              name: name.trim(),
+            },
+          ),
         );
       }
       setName('');
@@ -168,22 +171,22 @@ export function QuickDish({ registered, onClose }: { registered: boolean; onClos
         notice={kept ?? (added ? tr('أضفنا {n}', { n: added }) : null)}
       />
       <Field
-        label={tr('اسم الأكلة أو المشروب')}
+        label={tr('اسم الطبق أو المشروب')}
         maxLength={200}
         readOnly={busy}
         value={name}
         onChange={(e) => setName(e.target.value)}
       />
       <Field
-        label={tr('سعر البيع (اللي الزبون بيدفعه)')}
-        hint={registered ? tr('الضريبة جوه السعر، والبرنامج يحسبها لوحده.') : undefined}
+        label={tr('سعر البيع (ما يدفعه العميل)')}
+        hint={registered ? tr('السعر شامل الضريبة، ويحسبها البرنامج تلقائيًا.') : undefined}
         inputMode="decimal"
         readOnly={busy}
         value={price}
         onChange={(e) => setPrice(e.target.value)}
       />
       <Field
-        label={tr('القسم في المنيو (اختياري)')}
+        label={tr('القسم في قائمة الطعام (اختياري)')}
         maxLength={60}
         readOnly={busy}
         value={section}
@@ -191,13 +194,13 @@ export function QuickDish({ registered, onClose }: { registered: boolean; onClos
       />
       <label className="t-check">
         <input type="checkbox" checked={kitchen} onChange={(e) => setKitchen(e.target.checked)} />
-        {tr('يروح المطبخ عند الطلب')}
+        {tr('يُرسل إلى المطبخ عند الطلب')}
       </label>
       {recipes ? (
         <details className="t-disclosure">
-          <summary>{tr('مقاديره، لحساب مكسبه (اختياري)')}</summary>
+          <summary>{tr('مكوناته، لحساب ربحه (اختياري)')}</summary>
           <div className="t-stack">
-            <p className="t-hint">{tr('خامات الوحدة الواحدة المباعة')}</p>
+            <p className="t-hint">{tr('المواد الخام للوحدة الواحدة المباعة')}</p>
             <RecipeLines lines={lines} busy={busy} onChange={setLines} />
           </div>
         </details>
@@ -205,7 +208,7 @@ export function QuickDish({ registered, onClose }: { registered: boolean; onClos
       {problem && (name || price || used.length) ? <p className="t-muted">{problem}</p> : null}
       <div className="t-row">
         <button type="submit" className="t-btn t-btn-primary" disabled={busy || Boolean(problem)}>
-          {tr('أضف للمنيو')}
+          {tr('أضف إلى قائمة الطعام')}
         </button>
         <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
           {tr('تم')}

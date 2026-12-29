@@ -39,7 +39,7 @@ export const billing: Dictionary = {
   'بند العقد غير موجود. حدّث الصفحة.': 'The contract line was not found. Refresh the page.',
   'بند العقد': 'Contract line',
   'بيانات الفاتورة': 'Invoice details',
-  'حجز الطاولات من غير عربون.': 'Table bookings without a deposit.',
+  'حجز الطاولات بدون دفعة مقدمة.': 'Table bookings without a deposit.',
   حجز: 'Book',
   'حدّد سعر فوترة الساعة للمشروع أو للشخص أولًا.':
     'Set an hourly billing rate for the project or the person first.',

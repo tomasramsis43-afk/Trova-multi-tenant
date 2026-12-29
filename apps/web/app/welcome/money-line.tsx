@@ -14,7 +14,7 @@ const RENT = 'إيجار المعرض';
 const SALES = 'مبيعات الأسبوع';
 const SUPPLIER = 'فاتورة مورد';
 const PAYROLL = 'الرواتب';
-const LATE = 'فاتورة متأخرة لو حصّلتها';
+const LATE = 'فاتورة متأخرة إذا حصّلتها';
 
 type Drawing = {
   name: 'wide' | 'mid' | 'narrow';
@@ -133,8 +133,8 @@ function Chart({ drawing }: { drawing: Drawing }) {
       role="img"
       aria-label={
         ltr
-          ? tr('خط الفلوس: ما حدث على اليسار وما هو قادم على اليمين')
-          : tr('خط الفلوس: ما حدث على اليمين وما هو قادم على اليسار')
+          ? tr('مسار التدفق النقدي: ما حدث على اليسار وما هو قادم على اليمين')
+          : tr('مسار التدفق النقدي: ما حدث على اليمين وما هو قادم على اليسار')
       }
     >
       <rect className="hp-under" x={Math.min(x(0), x(today))} y="252" width={today} height="128" />
@@ -160,7 +160,7 @@ function Chart({ drawing }: { drawing: Drawing }) {
         );
       })}
       <text className="hp-floor" x={x(width - 16)} y={safeY} direction={dir}>
-        {tr('حدّك الآمن')}
+        {tr('الحد الأدنى للسيولة')}
       </text>
       <text className="hp-note" x={x(width - 16)} y="366" direction={dir}>
         {tr('أرقام للتوضيح')}

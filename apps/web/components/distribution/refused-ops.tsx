@@ -53,7 +53,7 @@ export function RefusedOps() {
   if (!list.data?.length) return null;
   return (
     <section className="t-panel t-panel-b">
-      <h2>{tr('عمليات من الموبايل محتاجة مراجعة')}</h2>
+      <h2>{tr('عمليات من الجوال تحتاج إلى مراجعة')}</h2>
       {error ? <Alert tone="bad" title={error} /> : null}
       <ul className="t-list">
         {list.data.map((r) => (
@@ -70,7 +70,7 @@ export function RefusedOps() {
               </span>
               <span className="t-muted">
                 {' '}
-                {tr(DISTRIBUTION_ERRORS[r.errorCode ?? ''] ?? 'العملية ما اتقبلتش.')}
+                {tr(DISTRIBUTION_ERRORS[r.errorCode ?? ''] ?? 'لم تُقبل العملية.')}
               </span>
               {r.lines.map((l, i) => (
                 <span key={i} className="t-muted" style={{ display: 'block' }}>
@@ -97,7 +97,7 @@ export function RefusedOps() {
                     disabled={busy}
                     onClick={() => void decide(r.id, 'retry')}
                   >
-                    {tr('سجّلها كده')}
+                    {tr('تسجيلها كما هي')}
                   </button>
                 ) : null}
                 <button
@@ -106,7 +106,7 @@ export function RefusedOps() {
                   disabled={busy}
                   onClick={() => void decide(r.id, 'void')}
                 >
-                  {tr('استبعدها')}
+                  {tr('استبعاد')}
                 </button>
               </span>
             ) : null}

@@ -37,7 +37,7 @@ export default function RequirementsPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>{tr('احتياج الخامات')}</h1>
+          <h1>{tr('احتياج المواد الخام')}</h1>
           <p className="t-muted">{tr('ما تحتاجه أوامر الإنتاج المخططة، والناقص أولًا.')}</p>
         </div>
         {buys ? (
@@ -70,7 +70,7 @@ export default function RequirementsPage() {
       ) : (
         <section className="t-panel">
           {rows.length === 0 ? (
-            <Empty title={tr('لا توجد أوامر مخططة تحتاج خامات')} />
+            <Empty title={tr('لا توجد أوامر مخططة تحتاج إلى مواد خام')} />
           ) : (
             <div className="t-tablewrap">
               <table className="t-table">

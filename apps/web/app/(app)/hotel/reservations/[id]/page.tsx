@@ -75,7 +75,7 @@ export default function StayPage() {
               className="t-btn t-btn-primary"
               onClick={() => setOpen({ kind: 'check-in' })}
             >
-              {tr('تسكين')}
+              {tr('تسجيل الوصول')}
             </button>
           ) : null}
           {collect && s?.status === 'checked_in' ? (
@@ -84,7 +84,7 @@ export default function StayPage() {
               className="t-btn t-btn-primary"
               onClick={() => setOpen({ kind: 'checkout' })}
             >
-              {tr('خروج النزيل')}
+              {tr('تسجيل المغادرة')}
             </button>
           ) : null}
         </div>
@@ -95,7 +95,7 @@ export default function StayPage() {
         <>
           {action.error ? <Alert tone="bad" title={action.error} /> : null}
           {s.cancelled ? (
-            <Alert tone="bad" title={tr('الفاتورة اتلغت بإشعار دائن من المبيعات.')} />
+            <Alert tone="bad" title={tr('أُلغيت الفاتورة بإشعار دائن من المبيعات.')} />
           ) : null}
           <section className="t-panel t-panel-b">
             <p>

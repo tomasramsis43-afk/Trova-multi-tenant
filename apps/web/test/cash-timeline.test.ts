@@ -49,7 +49,7 @@ describe('headline', () => {
   it('names the payroll that takes the balance under the limit, and the invoice that covers it', () => {
     expect(headline(base)).toEqual({
       kind: 'breaks',
-      title: 'معك اليوم 84,320 ر.س، لكن رواتب 31 ديسمبر تنزل بها إلى 31,300.',
+      title: 'رصيدك النقدي اليوم 84,320 ر.س، لكن رواتب 31 ديسمبر تنزل بها إلى 31,300.',
       detail: 'تحصيل فاتورة مكتب الوادي المتأخرة (29,670) قبل 31 ديسمبر يكفي ليبقى رصيدك آمنًا.',
     });
   });
@@ -82,17 +82,18 @@ describe('headline', () => {
 
   it('says when the balance is already under the limit or under zero', () => {
     expect(text({ balance: '100.5' }).title).toBe(
-      'معك اليوم 100.50 ر.س، وهو أقل من حدك الآمن 40,000.',
+      'رصيدك النقدي اليوم 100.50 ر.س، وهو أقل من الحد الأدنى للسيولة 40,000.',
     );
     expect(text({ balance: '-500', safeLimit: null }).title).toBe(
-      'معك اليوم \u200e-500 ر.س، ورصيدك تحت الصفر.',
+      'رصيدك النقدي اليوم \u200e-500 ر.س، ورصيدك تحت الصفر.',
     );
   });
 
   it('says how far the balance stays safe, with or without a limit', () => {
     const calm = { upcoming: [], overdue: { count: 0, total: '0', items: [] } };
     expect(text(calm)).toMatchObject({
-      title: 'معك اليوم 84,320 ر.س، ورصيدك المتوقع فوق حدك الآمن حتى 22 يناير.',
+      title:
+        'رصيدك النقدي اليوم 84,320 ر.س، ورصيدك المتوقع أعلى من الحد الأدنى للسيولة حتى 22 يناير.',
       detail: null,
     });
     expect(text({ ...calm, safeLimit: null }).title).toContain('تحت الصفر حتى 22 يناير.');
@@ -106,7 +107,7 @@ describe('headline', () => {
       upcoming: [],
       overdue: { count: 0, total: '0', items: [] },
     };
-    expect(text(none)).toMatchObject({ kind: 'empty', title: 'لم تُسجَّل حركة فلوس بعد.' });
+    expect(text(none)).toMatchObject({ kind: 'empty', title: 'لم تُسجَّل أي حركة نقدية بعد.' });
   });
 });
 

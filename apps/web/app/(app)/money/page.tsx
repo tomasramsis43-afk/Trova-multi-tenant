@@ -42,7 +42,7 @@ type Period = 'month' | 'all';
 function outcome(profit: string, money: (v: string) => string): string {
   return compare(profit, '0') < 0
     ? tr('خسارة {amount}', { amount: money(sub('0', profit)) })
-    : tr('مكسب {amount}', { amount: money(profit) });
+    : tr('ربح {amount}', { amount: money(profit) });
 }
 
 function ProjectProfit() {
@@ -73,7 +73,7 @@ function ProjectProfit() {
   return (
     <section className="t-panel" aria-labelledby="h-profit">
       <div className="t-panel-b t-stack">
-        <h2 id="h-profit">{tr('مكسب كل مشروع')}</h2>
+        <h2 id="h-profit">{tr('ربح كل مشروع')}</h2>
         <Segments<Period>
           label={tr('الفترة')}
           value={period}
@@ -160,10 +160,10 @@ function ItemProfit({ factory = false, online = false }: { factory?: boolean; on
   return (
     <section className="t-panel" aria-labelledby="h-earns">
       <div className="t-panel-b t-stack">
-        <h2 id="h-earns">{factory ? tr('كل منتج بيكسب كام') : tr('أكثر ما يكسّبك')}</h2>
+        <h2 id="h-earns">{factory ? tr('ربح كل منتج') : tr('الأعلى ربحًا')}</h2>
         <p className="t-muted">
           {factory
-            ? tr('هذا الشهر، بعد الخامات والأجور')
+            ? tr('هذا الشهر، بعد المواد الخام والأجور')
             : online
               ? tr('هذا الشهر، بعد تكلفة الشراء. أجرة شركة الشحن لا تُخصم هنا، سجّلها مصروفًا.')
               : tr('هذا الشهر، بعد تكلفة الشراء')}
@@ -178,8 +178,8 @@ function ItemProfit({ factory = false, online = false }: { factory?: boolean; on
         {uncosted ? (
           <p className="t-hint">
             {factory
-              ? tr('بعض المنتجات بلا تكلفة، أنتجها بأمر إنتاج ليظهر المكسب الحقيقي.')
-              : tr('بعض الأصناف بلا تكلفة شراء، سجّل مشترياتها ليظهر المكسب الحقيقي.')}
+              ? tr('بعض المنتجات بلا تكلفة. أنتجها بأمر إنتاج ليظهر الربح الحقيقي.')
+              : tr('بعض الأصناف بلا تكلفة شراء. سجّل مشترياتها ليظهر الربح الحقيقي.')}
           </p>
         ) : null}
       </div>
@@ -263,8 +263,8 @@ function DishProfit() {
   return (
     <section className="t-panel" aria-labelledby="h-earns">
       <div className="t-panel-b t-stack">
-        <h2 id="h-earns">{tr('كل صنف بيكسب كام')}</h2>
-        <p className="t-muted">{tr('هذا الشهر، والتكلفة محسوبة من المقادير بأسعار اليوم')}</p>
+        <h2 id="h-earns">{tr('ربح كل صنف')}</h2>
+        <p className="t-muted">{tr('هذا الشهر، والتكلفة محسوبة من المكونات بأسعار اليوم')}</p>
         <Messages error={found.error} />
         {data && rows.length ? (
           <p>
@@ -275,8 +275,8 @@ function DishProfit() {
         {rows.some((r) => r.cost === null) ? (
           <p className="t-hint">
             {costs
-              ? tr('الأصناف بلا مقادير أو بلا سعر شراء لخاماتها لا يظهر مكسبها.')
-              : tr('تكلفة الأكلة من مقاديرها، ولا تظهر لصلاحيات حسابك.')}
+              ? tr('لا يظهر ربح الأصناف التي بلا مكونات أو بلا سعر شراء لموادها الخام.')
+              : tr('تُحسب تكلفة الطبق من مكوناته، ولا تسمح صلاحيات حسابك بعرضها.')}
           </p>
         ) : null}
       </div>
@@ -357,7 +357,7 @@ function JobProfit() {
   return (
     <section className="t-panel" aria-labelledby="h-jobs">
       <div className="t-panel-b t-stack">
-        <h2 id="h-jobs">{tr('مكسب كل أمر صيانة')}</h2>
+        <h2 id="h-jobs">{tr('ربح كل أمر صيانة')}</h2>
         <p className="t-muted">{tr('بعد قطع الغيار والأجور المسجلة على الأمر')}</p>
         <Segments<Period>
           label={tr('الفترة')}
@@ -470,7 +470,7 @@ function Debtors() {
   return (
     <section className="t-panel" aria-labelledby="h-owing">
       <div className="t-panel-h">
-        <h2 id="h-owing">{tr('لك عند العملاء')}</h2>
+        <h2 id="h-owing">{tr('مستحق على العملاء')}</h2>
       </div>
       <ul className="t-rows">
         {owing.map((r) => (
@@ -514,7 +514,7 @@ export default function MoneyPage() {
     journeyOf(access.company.sector)?.kind === 'restaurant' &&
     access.modules.includes('purchases') &&
     can(access, 'purchases.invoices.create')
-      ? { href: '/purchases/invoices?new=1', label: tr('شراء خامات') }
+      ? { href: '/purchases/invoices?new=1', label: tr('شراء مواد خام') }
       : null,
     access.modules.includes('purchases') && can(access, 'purchases.payments.create')
       ? { href: '/purchases/payments?new=1', label: tr('دفع لمورد') }
@@ -532,13 +532,13 @@ export default function MoneyPage() {
       <Messages error={summary.error} />
       {summary.data?.cash ? (
         <section className="t-journey-hero">
-          <p>{tr('معك اليوم')}</p>
+          <p>{tr('الرصيد النقدي اليوم')}</p>
           <strong>
             <BalanceFigure value={summary.data.cash} /> {currencyLabel(currency)}
           </strong>
           {summary.data.retentionHeld && compare(summary.data.retentionHeld, '0') > 0 ? (
             <p>
-              {tr('ولك كمان {held} محتجزة عند العملاء لحد تسليم الأعمال', {
+              {tr('ولك أيضًا {held} محتجزة لدى العملاء حتى تسليم الأعمال', {
                 held: money(summary.data.retentionHeld),
               })}
             </p>

@@ -658,7 +658,7 @@ export class RentalsService {
       accountId: input.accountId,
       date: await this.today(tx, ctx),
       amount: input.amount,
-      memo: `تأمين أو دفعة، تأجير ${r.number}`,
+      memo: `ضمان أو دفعة، تأجير ${r.number}`,
       allocations: [],
     });
     if (!sent) {

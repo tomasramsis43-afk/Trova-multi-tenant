@@ -84,7 +84,7 @@ export function CollectDialog({
 
   return (
     <Dialog
-      title={tr('تحصيل قيمة الكشف')}
+      title={tr('تحصيل رسوم الكشف')}
       onClose={onClose}
       footer={
         <DialogButtons
@@ -105,7 +105,10 @@ export function CollectDialog({
           </p>
           {fee.data.collected ? <Alert tone="info" title={tr('القيمة محصّلة من قبل')} /> : null}
           {resend ? (
-            <Alert tone="warn" title={tr('مطالبة التأمين اتلغت. ممكن تترسل للشركة من جديد.')} />
+            <Alert
+              tone="warn"
+              title={tr('أُلغيت مطالبة التأمين. يمكن إرسالها إلى الشركة من جديد.')}
+            />
           ) : null}
           {policy ? (
             policy.expired ? (

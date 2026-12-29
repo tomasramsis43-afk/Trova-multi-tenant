@@ -67,7 +67,7 @@ export default function FeesDuePage() {
       ) : (
         <>
           {list.data.rows.length === 0 ? (
-            <Empty title={tr('مفيش أقساط مستحقة')} icon="check" />
+            <Empty title={tr('لا توجد أقساط مستحقة')} icon="check" />
           ) : (
             <section className="t-panel t-panel-b">
               {late.length ? (
@@ -115,7 +115,7 @@ export default function FeesDuePage() {
                               className="t-btn t-btn-secondary t-btn-sm"
                               onClick={() => setOpen(r)}
                             >
-                              {tr('حصّل')}
+                              {tr('تحصيل')}
                             </button>
                           ) : null}
                         </td>

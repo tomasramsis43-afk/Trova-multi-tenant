@@ -103,13 +103,13 @@ const FACTORY: SectorJourney = {
     { screen: 'manufacturing-orders', title: 'الإنتاج', href: '/manufacturing', icon: 'board' },
     {
       screen: 'stock',
-      title: 'الخامات',
+      title: 'المواد الخام',
       href: '/inventory/stock',
       icon: 'inventory',
       // Without the right to balances: what the planned orders need.
       fallback: {
         screen: 'manufacturing-materials',
-        title: 'الخامات',
+        title: 'المواد الخام',
         href: '/manufacturing/materials',
         icon: 'inventory',
       },
@@ -128,7 +128,7 @@ const RESTAURANT: SectorJourney = {
     { screen: 'kitchen', title: 'المطبخ', href: '/kitchen', icon: 'meal' },
     {
       screen: 'restaurant-menu',
-      title: 'المنيو',
+      title: 'قائمة الطعام',
       href: '/restaurant/menu',
       icon: 'inventory',
       // A cashier has no menu to keep: the till takes its place.
@@ -225,7 +225,7 @@ const TRAINING: SectorJourney = {
     t.screen === 'school-groups'
       ? { ...t, title: 'الدورات' }
       : t.screen === 'school-students'
-        ? { ...t, title: 'المتدربين' }
+        ? { ...t, title: 'المتدربون' }
         : t,
   ),
 };
@@ -266,7 +266,7 @@ const TRANSPORT: SectorJourney = {
     { screen: 'home', title: 'اليوم', href: '/', icon: 'home' },
     { screen: 'fleet-trips', title: 'الرحلات', href: '/fleet', icon: 'board' },
     { screen: 'fleet-vehicles', title: 'السيارات', href: '/fleet/vehicles', icon: 'truck' },
-    { screen: 'fleet-drivers', title: 'السائقين', href: '/fleet/drivers', icon: 'contacts' },
+    { screen: 'fleet-drivers', title: 'السائقون', href: '/fleet/drivers', icon: 'contacts' },
     { screen: 'money', title: 'الفلوس', href: '/money', icon: 'wallet' },
   ],
   steps: ['company', 'vehicle', 'driver', 'trip'],

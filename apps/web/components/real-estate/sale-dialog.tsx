@@ -132,7 +132,7 @@ export function SaleDialog({
         onChange={(e) => setPrice(e.target.value)}
       />
       <Field
-        label={tr('المقدم (اختياري)')}
+        label={tr('الدفعة المقدمة (اختياري)')}
         inputMode="decimal"
         value={down}
         onChange={(e) => setDown(e.target.value)}
@@ -167,7 +167,11 @@ export function SaleDialog({
           </option>
         ))}
       </SelectField>
-      <p>{tr('في السعودية بيع العقار عليه ضريبة تصرفات عقارية مش قيمة مضافة؛ راجع محاسبك.')}</p>
+      <p>
+        {tr(
+          'في السعودية يخضع بيع العقار لضريبة التصرفات العقارية لا لضريبة القيمة المضافة؛ راجع محاسبك.',
+        )}
+      </p>
       <Field
         label={tr('رقم الصك أو العقد (اختياري)')}
         value={externalNo}

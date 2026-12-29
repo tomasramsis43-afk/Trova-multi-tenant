@@ -20,18 +20,18 @@ const summary = (open: string, overdue: string, late: number): InvoiceSummary =>
 describe('the headline', () => {
   it('says what is owed and what is late', () => {
     expect(listHeadline(summary('119735.00', '38670.00', 2), 'SAR')).toBe(
-      'لك عند العملاء 119,735\u00a0ر.س، منها 38,670 متأخرة',
+      'مستحق على العملاء 119,735\u00a0ر.س، منها 38,670 متأخرة',
     );
   });
   it('covers no debt, nothing late and one late invoice', () => {
     expect(listHeadline(summary('0.00', '0.00', 0), 'SAR')).toBe(
-      'لا توجد مبالغ مستحقة لك عند العملاء',
+      'لا توجد مبالغ مستحقة على العملاء',
     );
     expect(listHeadline(summary('500.50', '0', 0), 'EGP')).toBe(
-      'لك عند العملاء 500.50\u00a0ج.م، ولا شيء منها متأخر',
+      'مستحق على العملاء 500.50\u00a0ج.م، ولا شيء منها متأخر',
     );
     expect(listHeadline(summary('900', '100', 1), 'SAR')).toBe(
-      'لك عند العملاء 900\u00a0ر.س، منها 100 متأخرة في فاتورة واحدة',
+      'مستحق على العملاء 900\u00a0ر.س، منها 100 متأخرة في فاتورة واحدة',
     );
   });
 });

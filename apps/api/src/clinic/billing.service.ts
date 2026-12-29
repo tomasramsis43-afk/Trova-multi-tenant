@@ -881,7 +881,7 @@ export class ClinicBillingService {
       accountId: input.accountId,
       date: new Date(`${await companyDay(tx, ctx.tenantId)}T00:00:00.000Z`),
       amount: input.amount,
-      memo: `عربون إقامة، ملف ${a.patient.fileNo}`,
+      memo: `دفعة مقدمة للقسم الداخلي، ملف ${a.patient.fileNo}`,
       allocations: [],
     });
     if (!sent) {
@@ -928,7 +928,7 @@ export class ClinicBillingService {
         accountId: input.accountId,
         date: await companyDay(tx, ctx.tenantId),
         amount: input.amount,
-        memo: `رد عربون، ملف ${d.admission.patient.fileNo}`,
+        memo: `رد دفعة مقدمة، ملف ${d.admission.patient.fileNo}`,
       },
       await receivingAccounts(tx, deskScope(branchId)),
       receiptId,
@@ -1100,7 +1100,7 @@ export class ClinicBillingService {
     if (covered) {
       claimed = await this.claimExtra(tx, ctx, a, {
         kind: 'stay',
-        description: 'إقامة وعمليات',
+        description: 'القسم الداخلي والعمليات الجراحية',
         admissionId: id,
         patientId: a.patient.id,
         cover: covered,
@@ -1129,10 +1129,19 @@ export class ClinicBillingService {
         throw new ConflictException({ code: 'CLINIC_BILLING_NOT_SET' });
       }
       customerId = await this.customer(tx, ctx.tenantId, s.customerId);
-      const doc = await this.invoice(tx, ctx, a, 'إقامة وعمليات', customerId, bill, date, {
-        serviceItemId: s.serviceItemId,
-        taxCodeId: s.taxCodeId,
-      });
+      const doc = await this.invoice(
+        tx,
+        ctx,
+        a,
+        'القسم الداخلي والعمليات الجراحية',
+        customerId,
+        bill,
+        date,
+        {
+          serviceItemId: s.serviceItemId,
+          taxCodeId: s.taxCodeId,
+        },
+      );
       invoiceId = doc.id;
       amount = doc.total;
       await tx.clinicAdmission.update({ where: { id }, data: { invoiceId } });

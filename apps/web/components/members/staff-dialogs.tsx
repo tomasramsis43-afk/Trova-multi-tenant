@@ -121,7 +121,7 @@ export function NewStaffDialog({
         {code ? null : (
           <>
             <Field
-              label={tr('كود الشركة')}
+              label={tr('رمز الشركة')}
               value={newCode}
               onChange={(e) => setNewCode(e.target.value.toLowerCase())}
               pattern="[a-z0-9][a-z0-9\-]{2,29}"
@@ -282,7 +282,7 @@ export function CredentialsDialog({
         <dd dir="ltr" style={{ margin: 0, textAlign: 'start', overflowWrap: 'anywhere' }}>
           {link}
         </dd>
-        <dt>{tr('كود الشركة')}</dt>
+        <dt>{tr('رمز الشركة')}</dt>
         <dd dir="ltr" style={{ margin: 0, textAlign: 'start' }}>
           {credentials.code}
         </dd>

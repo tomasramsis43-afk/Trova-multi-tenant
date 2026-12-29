@@ -144,7 +144,7 @@ export function RequestDialog({ onClose, onSaved }: { onClose: () => void; onSav
             className="t-btn t-btn-ghost t-push"
             onClick={() => setLines(lines.filter((_, i) => i !== n))}
           >
-            {tr('شيل')}
+            {tr('إزالة')}
           </button>
         </div>
       ))}
@@ -283,7 +283,7 @@ export function MoveDialog({
         ))}
       </SelectField>
       {van.data && !van.data.length && direction === 'unload' ? (
-        <p className="t-muted">{tr('السيارة فاضية.')}</p>
+        <p className="t-muted">{tr('السيارة فارغة.')}</p>
       ) : null}
       {lines.map((l, n) => (
         <div key={`${l.itemId}:${n}`} className="t-row">
@@ -323,7 +323,7 @@ export function MoveDialog({
                 )
               }
             >
-              {tr('تشغيلة تانية')}
+              {tr('تشغيلة أخرى')}
             </button>
           ) : null}
         </div>

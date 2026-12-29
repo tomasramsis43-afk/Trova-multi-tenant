@@ -143,7 +143,7 @@ function Money() {
   if (state.kind === 'error') {
     return (
       <>
-        <h1 className="t-today-h">{tr('تعذّر تحميل مسار الفلوس.')}</h1>
+        <h1 className="t-today-h">{tr('تعذّر تحميل مسار التدفق النقدي.')}</h1>
         <Alert tone="bad" title={state.message} />
         <div>
           <button type="button" className="t-btn t-btn-primary" onClick={() => void load()}>
@@ -165,7 +165,7 @@ function Money() {
           {head
             ? head.title
             : summary
-              ? tr('معك اليوم {money} {currency}.', {
+              ? tr('رصيدك النقدي اليوم {money} {currency}.', {
                   money: money(summary.cash),
                   currency: currencyLabel(access.company.baseCurrency),
                 })
@@ -176,7 +176,9 @@ function Money() {
         {head?.detail ? <p className="t-today-sub">{head.detail}</p> : null}
         {timeline && mayLimit ? (
           <button type="button" className="t-linkbtn" onClick={() => setEditing(true)}>
-            {timeline.safeLimit === null ? tr('اضبط حدك الآمن') : tr('غيّر حدك الآمن')}
+            {timeline.safeLimit === null
+              ? tr('تحديد الحد الأدنى للسيولة')
+              : tr('تعديل الحد الأدنى للسيولة')}
           </button>
         ) : null}
       </header>

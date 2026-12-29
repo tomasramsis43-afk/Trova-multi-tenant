@@ -38,8 +38,8 @@ export interface Journey {
 }
 
 export function listHeadline(s: InvoiceSummary, currency: string): string {
-  if (isZero(s.open)) return tr('لا توجد مبالغ مستحقة لك عند العملاء');
-  const owed = tr('لك عند العملاء {amount} {value}', {
+  if (isZero(s.open)) return tr('لا توجد مبالغ مستحقة على العملاء');
+  const owed = tr('مستحق على العملاء {amount} {value}', {
     amount: money(s.open),
     value: currencyLabel(currency),
   });

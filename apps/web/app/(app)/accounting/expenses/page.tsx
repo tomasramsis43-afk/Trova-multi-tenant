@@ -54,7 +54,7 @@ interface Voucher {
 const API = '/v1/accounting/expense-vouchers';
 const OWN = {
   ACCOUNT_INVALID: 'اختر حساب مصروف وحساب صندوق أو بنك يقبلان الترحيل.',
-  TAX_CODE_NOT_FOUND: 'كود الضريبة غير متاح.',
+  TAX_CODE_NOT_FOUND: 'رمز الضريبة غير متاح.',
   REQUEST_ID_REUSED: 'حُفظ سند بهذا الطلب من قبل ببيانات مختلفة. راجع القائمة ثم أعد فتح الصفحة.',
 };
 const STATUS = { draft: 'لم يُرحّل بعد', posted: 'مرحّل', reversed: 'معكوس' } as const;

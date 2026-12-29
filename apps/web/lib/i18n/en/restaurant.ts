@@ -1,7 +1,7 @@
 import type { Dictionary } from '../index';
 
 export const restaurant: Dictionary = {
-  'الأسعار من بطاقة الصنف كما كُتبت فيها. «خلص» يخص الفرع المختار ويُلغى يدويًا.':
+  'الأسعار من بطاقة الصنف كما كُتبت فيها. «نفد» يخص الفرع المختار ويُلغى يدويًا.':
     'Prices come from the item card, as typed there. "Sold out" applies to the chosen branch and is cleared by hand.',
   'إضافة صنف': 'Add item',
   'أقسام القائمة': 'Menu sections',
@@ -52,7 +52,7 @@ export const restaurant: Dictionary = {
   'محطة المطبخ': 'Kitchen station',
   'بدون محطة (يُعتبر جاهزًا عند الإرسال)': 'No station (ready as soon as it is sent)',
   'مجموعات الخيارات': 'Option groups',
-  '{name} خلص': '{name} sold out',
+  '{name}: نفد': '{name} sold out',
   'أصناف القائمة': 'Menu items',
   'غير متاح للبيع': 'Not for sale',
   'لا توجد أصناف في هذا القسم.': 'No items in this section.',

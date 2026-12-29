@@ -53,7 +53,7 @@ export function Figures({
           const project = key === 'profitMonth' && projectProfit !== undefined;
           return (
             <div key={key}>
-              <dt>{project ? tr('مكسب المشاريع هذا الشهر') : tr(label)}</dt>
+              <dt>{project ? tr('ربح المشاريع هذا الشهر') : tr(label)}</dt>
               <dd className="t-num">{formatAmount(project ? projectProfit : summary[key])}</dd>
             </div>
           );

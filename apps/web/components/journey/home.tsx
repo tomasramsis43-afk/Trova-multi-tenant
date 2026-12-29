@@ -124,7 +124,7 @@ export function JourneyHome({ reports }: { reports: boolean }) {
         <div className="t-today-lead">
           {summary ? (
             <section className="t-journey-hero">
-              <p>{tr('معك اليوم')}</p>
+              <p>{tr('الرصيد النقدي اليوم')}</p>
               <strong>
                 <BalanceFigure value={summary.cash} /> {currencyLabel(access.company.baseCurrency)}
               </strong>
@@ -132,7 +132,7 @@ export function JourneyHome({ reports }: { reports: boolean }) {
                 journeyOf(access.company.sector)?.kind ?? '',
               ) && summary.salesCountToday !== undefined ? (
                 <p>
-                  {tr('بعت اليوم بـ {amount} قبل الضريبة في {n} فاتورة', {
+                  {tr('بعت اليوم بمبلغ {amount} قبل الضريبة في {n} فاتورة', {
                     amount: money(summary.salesToday),
                     n: summary.salesCountToday,
                   })}
@@ -155,18 +155,18 @@ export function JourneyHome({ reports }: { reports: boolean }) {
               <p>
                 {compare(summary.receivable, '0') < 0
                   ? // Returned goods already paid for: the shop owes the buyer until it pays back.
-                    tr('للعملاء عندك {credit}، وعليك {payable} للموردين', {
+                    tr('أرصدة دائنة للعملاء {credit}، ومستحق للموردين {payable}', {
                       credit: money(sub('0', summary.receivable)),
                       payable: money(summary.payable),
                     })
-                  : tr('لك {receivable} عند العملاء، وعليك {payable} للموردين', {
+                  : tr('مستحق على العملاء {receivable}، ومستحق للموردين {payable}', {
                       receivable: money(summary.receivable),
                       payable: money(summary.payable),
                     })}
               </p>
               {summary.retentionHeld && compare(summary.retentionHeld, '0') > 0 ? (
                 <p>
-                  {tr('ولك كمان {held} محتجزة عند العملاء لحد تسليم الأعمال', {
+                  {tr('ولك أيضًا {held} محتجزة لدى العملاء حتى تسليم الأعمال', {
                     held: money(summary.retentionHeld),
                   })}
                 </p>
@@ -201,7 +201,7 @@ export function JourneyHome({ reports }: { reports: boolean }) {
           access.modules.includes('restaurant') &&
           can(access, 'restaurant.orders.manage') ? (
             <Link className="t-btn t-btn-primary" href="/restaurant">
-              {tr('خد طلب جديد')}
+              {tr('طلب جديد')}
             </Link>
           ) : journeyOf(access.company.sector)?.kind === 'restaurant' &&
             access.modules.includes('pos') &&
@@ -225,7 +225,7 @@ export function JourneyHome({ reports }: { reports: boolean }) {
               className="t-btn t-btn-primary"
               onClick={() => setReceiving(true)}
             >
-              {tr('استلم جهاز')}
+              {tr('استلام جهاز')}
             </button>
           ) : null}
           {journeyOf(access.company.sector)?.kind === 'clinic' &&
@@ -240,7 +240,7 @@ export function JourneyHome({ reports }: { reports: boolean }) {
           access.modules.includes('real_estate') &&
           can(access, 'realestate.collect') ? (
             <Link className="t-btn t-btn-primary" href="/realestate/due">
-              {tr('حصّل دفعة')}
+              {tr('تحصيل دفعة')}
             </Link>
           ) : null}
           {journeyOf(access.company.sector)?.kind === 'lodging' &&
@@ -254,7 +254,7 @@ export function JourneyHome({ reports }: { reports: boolean }) {
           access.modules.includes('school') &&
           can(access, 'school.collect') ? (
             <Link className="t-btn t-btn-primary" href="/school/due">
-              {tr('حصّل رسوم')}
+              {tr('تحصيل رسوم')}
             </Link>
           ) : null}
           {journeyOf(access.company.sector)?.kind === 'transport' &&
@@ -293,7 +293,9 @@ export function JourneyHome({ reports }: { reports: boolean }) {
       ) : null}
       {timeline && mayLimit ? (
         <button type="button" className="t-linkbtn" onClick={() => setEditing(true)}>
-          {timeline.safeLimit === null ? tr('اضبط حدك الآمن') : tr('غيّر حدك الآمن')}
+          {timeline.safeLimit === null
+            ? tr('تحديد الحد الأدنى للسيولة')
+            : tr('تعديل الحد الأدنى للسيولة')}
         </button>
       ) : null}
       {summary ? (

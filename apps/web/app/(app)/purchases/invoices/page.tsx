@@ -484,7 +484,7 @@ function InvoiceView({
               className="t-btn t-btn-primary"
               href={`/purchases/payments?new=1&invoice=${d.id}`}
             >
-              {tr('ادفع')}
+              {tr('سداد')}
             </Link>
           ) : null}
           {d?.status === 'posted' && can(access, 'purchases.invoices.create') ? (

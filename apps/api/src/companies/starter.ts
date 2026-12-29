@@ -179,7 +179,7 @@ export async function ensureStarter(
             tenantId,
             branchId: branch.id,
             code: 'MAIN',
-            nameAr: 'المخزن الرئيسي',
+            nameAr: 'المستودع الرئيسي',
             nameEn: 'Main store',
           },
           select: { id: true },

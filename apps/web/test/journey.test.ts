@@ -214,11 +214,11 @@ describe('a factory', () => {
     );
 
   it('has orders, production and materials between today and money', () => {
-    expect(titles(factory())).toEqual(['اليوم', 'الطلبيات', 'الإنتاج', 'الخامات', 'الفلوس']);
+    expect(titles(factory())).toEqual(['اليوم', 'الطلبيات', 'الإنتاج', 'المواد الخام', 'الفلوس']);
     const noStock = factory({
       permissions: ['manufacturing.orders.view', 'accounting.reports.view'],
     });
-    expect(journeyTabs(noStock).find((t) => t.title === 'الخامات')?.href).toBe(
+    expect(journeyTabs(noStock).find((t) => t.title === 'المواد الخام')?.href).toBe(
       '/manufacturing/materials',
     );
     expect(activeTab('/manufacturing/orders/x', journeyTabs(factory()))).toBe('/manufacturing');

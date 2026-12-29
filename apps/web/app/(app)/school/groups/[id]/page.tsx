@@ -103,7 +103,7 @@ export default function GroupPage({ params }: { params: Promise<{ id: string }> 
       ) : tab === 'grades' ? (
         <GradesPanel groupId={id} writable={writable} />
       ) : group.enrollments.length === 0 ? (
-        <Empty title={tr('لسه مفيش حد مسجل')} icon="info" />
+        <Empty title={tr('لا يوجد مسجلون بعد')} icon="info" />
       ) : (
         <section className="t-panel t-panel-b">
           <ul>

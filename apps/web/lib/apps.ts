@@ -103,7 +103,7 @@ export const APP_GROUPS: readonly AppGroup[] = [
       {
         key: 'manufacturing',
         name: 'التصنيع',
-        hint: 'الوصفات وأوامر الإنتاج',
+        hint: 'قوائم المكونات وأوامر الإنتاج',
         icon: 'factory',
         needs: ['accounting', 'inventory'],
       },

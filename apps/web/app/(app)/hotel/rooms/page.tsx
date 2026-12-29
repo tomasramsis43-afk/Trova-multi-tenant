@@ -376,7 +376,7 @@ function FeeForm({
       <div className="t-panel-b">
         {error ? <Alert tone="bad" title={error} /> : null}
         <p className="t-muted">
-          {tr('لو عندك رسم إشغال للبلدية أو رسم خدمة، اكتب نسبته. راجع النسبة مع محاسبك.')}
+          {tr('إذا كان لديك رسم إشغال للبلدية أو رسم خدمة، فاكتب نسبته. راجع النسبة مع محاسبك.')}
         </p>
         <Field
           label={tr('النسبة %')}

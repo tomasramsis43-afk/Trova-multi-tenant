@@ -27,7 +27,7 @@ export function OpeningMoney({ onDone }: { onDone: () => void }) {
   return (
     <>
       <button type="button" className="t-linkbtn" onClick={() => setOpen(true)}>
-        {tr('كان معك فلوس قبل ما تبدأ؟ سجّلها')}
+        {tr('هل كان لديك رصيد نقدي قبل البدء؟ سجّله')}
       </button>
       {open ? (
         <OpeningDialog
@@ -77,7 +77,7 @@ function OpeningDialog({ onClose }: { onClose: (tried: boolean) => void }) {
     setError(null);
     const body = {
       date: today(),
-      memo: tr('الفلوس اللي بدأنا بيها'),
+      memo: tr('الرصيد النقدي الذي بدأنا به'),
       lines: [
         { accountId, debit: value },
         { accountId: capitalId, credit: value },
@@ -123,7 +123,7 @@ function OpeningDialog({ onClose }: { onClose: (tried: boolean) => void }) {
 
   return (
     <Dialog
-      title={tr('الفلوس اللي بدأت بيها')}
+      title={tr('الرصيد النقدي الذي بدأت به')}
       onClose={() => onClose(tried.current)}
       footer={
         <>
@@ -141,7 +141,7 @@ function OpeningDialog({ onClose }: { onClose: (tried: boolean) => void }) {
               className="t-btn t-btn-primary"
               disabled={busy || !valid}
             >
-              {tr('سجّلها')}
+              {tr('تسجيل المبلغ')}
             </button>
           )}
         </>
@@ -153,14 +153,14 @@ function OpeningDialog({ onClose }: { onClose: (tried: boolean) => void }) {
           <Alert tone="info" title={tr('أُرسل القيد للموافقة. يُرحَّل بعد اعتماده.')} />
         ) : null}
         {already ? (
-          <Alert tone="info" title={tr('المبلغ الأول اتسجل بالفعل. راجعه في قيود اليومية.')} />
+          <Alert tone="info" title={tr('سُجِّل المبلغ الأول بالفعل. راجعه في قيود اليومية.')} />
         ) : null}
         {lacking ? (
           <Alert tone="warn" title={tr('لا يوجد حساب صندوق أو بنك أو رأس مال في دليل الحسابات.')} />
         ) : null}
         {accounts.error ? <Alert tone="bad" title={accounts.error} /> : null}
         <SelectField
-          label={tr('موجودة فين؟')}
+          label={tr('أين يوجد المبلغ؟')}
           value={accountId}
           onChange={(e) => setAccount(e.target.value)}
         >
@@ -168,7 +168,7 @@ function OpeningDialog({ onClose }: { onClose: (tried: boolean) => void }) {
         </SelectField>
         {!standard && equity.length ? (
           <SelectField
-            label={tr('تتسجل على أي حساب؟')}
+            label={tr('على أي حساب يُسجَّل؟')}
             value={equityId}
             onChange={(e) => setEquity(e.target.value)}
           >
@@ -184,7 +184,7 @@ function OpeningDialog({ onClose }: { onClose: (tried: boolean) => void }) {
           autoFocus
         />
         <p className="t-muted" style={{ margin: 0 }}>
-          {tr('بتتسجل رأس مال، ومن غيرها «معك اليوم» بيطلع بالسالب.')}
+          {tr('يُسجَّل المبلغ ضمن رأس المال، وبدونه يظهر «الرصيد النقدي اليوم» بالسالب.')}
         </p>
       </form>
     </Dialog>

@@ -54,7 +54,7 @@ export default function SettlePage() {
   return (
     <>
       <div className="t-ph">
-        <h1>{tr('تسوية آخر اليوم')}</h1>
+        <h1>{tr('التسوية اليومية')}</h1>
       </div>
       {!reps.data ? (
         <Pending error={reps.error} retry={reps.reload} />
@@ -98,7 +98,7 @@ function RepDay({ repId, writable }: { repId: string; writable: boolean }) {
     [tr('فواتير البيع'), `${day.salesCount} · ${day.salesTotal}`],
     [tr('المرتجعات'), day.returnsTotal],
     [tr('المحصّل'), day.collected],
-    [tr('المفروض مع المندوب'), day.cashExpected],
+    [tr('المتوقع مع المندوب'), day.cashExpected],
   ];
   return (
     <>
@@ -111,9 +111,9 @@ function RepDay({ repId, writable }: { repId: string; writable: boolean }) {
           setDate(e.target.value);
         }}
       />
-      {done ? <Alert tone="info" title={tr('اتسجلت التسوية.')} /> : null}
+      {done ? <Alert tone="info" title={tr('سُجِّلت التسوية.')} /> : null}
       {day.waiting ? (
-        <Alert tone="warn" title={tr('فيه عمليات من الموبايل لسه محتاجة مراجعة في «الزيارات».')} />
+        <Alert tone="warn" title={tr('توجد عمليات من الجوال لم تُراجَع بعد في «الزيارات».')} />
       ) : null}
       <section className="t-panel t-panel-b">
         <h2>{day.date}</h2>
@@ -221,7 +221,7 @@ function SettleForm({ repId, day, onSaved }: { repId: string; day: Day; onSaved:
 
   return (
     <section className="t-panel t-panel-b">
-      <h2>{tr('استلام الفلوس والجرد')}</h2>
+      <h2>{tr('توريد النقدية والجرد')}</h2>
       {error ? <Alert tone="bad" title={error} /> : null}
       <Field
         label={tr('المبلغ المستلم')}
@@ -248,12 +248,10 @@ function SettleForm({ repId, day, onSaved }: { repId: string; day: Day; onSaved:
             checked={counting}
             onChange={(e) => setCounting(e.target.checked)}
           />
-          {tr('هعدّ البضاعة اللي على السيارة')}
+          {tr('سأجرد البضاعة الموجودة على السيارة')}
         </label>
       ) : null}
-      {counting ? (
-        <p className="t-muted">{tr('اتأكد إن موبايل المندوب اتزامن قبل العدّ.')}</p>
-      ) : null}
+      {counting ? <p className="t-muted">{tr('تأكد من مزامنة جوال المندوب قبل الجرد.')}</p> : null}
       {counting
         ? day.stock.map((l) => (
             <Field
@@ -292,7 +290,7 @@ function SettleForm({ repId, day, onSaved }: { repId: string; day: Day; onSaved:
         disabled={busy}
         onClick={() => void submit()}
       >
-        {tr('سجّل التسوية')}
+        {tr('تسجيل التسوية')}
       </button>
     </section>
   );

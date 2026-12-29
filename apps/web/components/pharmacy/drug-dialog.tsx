@@ -113,7 +113,7 @@ export function DrugDialog({
             />
             <Field
               label={tr('سعر البيع (اختياري)')}
-              hint={gross ? tr('الضريبة جوه السعر، والبرنامج يحسبها لوحده.') : undefined}
+              hint={gross ? tr('السعر شامل الضريبة، ويحسبها البرنامج تلقائيًا.') : undefined}
               error={badPrice ? tr('رقم غير صحيح') : null}
               inputMode="decimal"
               dir="ltr"
@@ -133,7 +133,7 @@ export function DrugDialog({
         )}
         <Field
           label={tr('المادة الفعالة')}
-          hint={tr('البدائل بتتعرف من نفس المادة، فاكتبها بنفس الشكل كل مرة.')}
+          hint={tr('تُعرف البدائل من تطابق المادة الفعالة، فاكتبها بالصيغة نفسها كل مرة.')}
           maxLength={200}
           value={form.ingredient}
           onChange={(e) => set({ ingredient: e.target.value })}
@@ -183,7 +183,7 @@ const FORMS = [
   'قطرة',
   'مرهم أو كريم',
   'حقن',
-  'لبوس',
+  'تحاميل',
   'بخاخ',
   'مستلزم طبي',
 ];

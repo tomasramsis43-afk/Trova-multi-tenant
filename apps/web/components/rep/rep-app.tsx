@@ -53,7 +53,7 @@ export function RepApp({ call = api as Call }: { call?: Call }) {
       } else if (offline(err)) {
         setOfflineNow(true);
         setState(saved ? 'ready' : 'problem');
-        if (!saved) setProblem(tr('محتاج إنترنت أول مرة عشان تحمّل خط سيرك.'));
+        if (!saved) setProblem(tr('تحتاج إلى الإنترنت في المرة الأولى لتحميل خط سيرك.'));
       } else {
         // A server fault must not take the screen away: the rep works on from what is saved.
         setProblem(errorText(err, DISTRIBUTION_ERRORS));
@@ -78,7 +78,7 @@ export function RepApp({ call = api as Call }: { call?: Call }) {
     return (
       <div className="t-app">
         <main className="t-page">
-          <Empty title={tr('سجّل الدخول عشان تكمل')} icon="info">
+          <Empty title={tr('سجّل الدخول للمتابعة')} icon="info">
             <Link className="t-btn t-btn-primary" href="/login">
               {tr('دخول')}
             </Link>
@@ -93,7 +93,7 @@ export function RepApp({ call = api as Call }: { call?: Call }) {
         <main className="t-page">
           <Alert tone="bad" title={problem ?? ''} />
           <button type="button" className="t-btn" onClick={() => void refresh()}>
-            {tr('حاول تاني')}
+            {tr('إعادة المحاولة')}
           </button>
         </main>
       </div>
@@ -111,7 +111,7 @@ export function RepApp({ call = api as Call }: { call?: Call }) {
       enqueue(snapshot.rep.id, op);
     } catch {
       setDone(null);
-      setProblem(tr('الموبايل مش قادر يحفظ العملية. فضّي مساحة وحاول تاني.'));
+      setProblem(tr('تعذّر على الجوال حفظ العملية. أفرغ مساحة وحاول مرة أخرى.'));
       return false;
     }
     setProblem(null);
@@ -136,7 +136,7 @@ export function RepApp({ call = api as Call }: { call?: Call }) {
           </div>
         </div>
         {offlineNow ? (
-          <Alert tone="warn" title={tr('مفيش إنترنت. اللي بتسجله محفوظ على الموبايل.')} />
+          <Alert tone="warn" title={tr('لا يوجد اتصال بالإنترنت. ما تسجله محفوظ على الجوال.')} />
         ) : null}
         {waiting ? <Alert tone="info" title={`${tr('في انتظار الإرسال')}: ${waiting}`} /> : null}
         {problem ? <Alert tone="bad" title={problem} /> : null}
@@ -144,14 +144,14 @@ export function RepApp({ call = api as Call }: { call?: Call }) {
 
         {refused.length ? (
           <section className="t-panel rep-panel">
-            <h2>{tr('محتاجة مراجعة المشرف')}</h2>
+            <h2>{tr('تحتاج إلى مراجعة المشرف')}</h2>
             <ul className="t-list">
               {refused.map((q) => (
                 <li key={q.op.id} className="t-list-row t-row">
                   <span>
                     <strong>{nameOf(q.op.customerId)}</strong>{' '}
                     <span className="t-muted">
-                      {tr(DISTRIBUTION_ERRORS[q.errorCode ?? ''] ?? 'العملية ما اتقبلتش.')}
+                      {tr(DISTRIBUTION_ERRORS[q.errorCode ?? ''] ?? 'لم تُقبل العملية.')}
                     </span>
                   </span>
                   <button
@@ -162,7 +162,7 @@ export function RepApp({ call = api as Call }: { call?: Call }) {
                       setQueue(savedQueue(snapshot.rep.id));
                     }}
                   >
-                    {tr('اخفِ')}
+                    {tr('إخفاء')}
                   </button>
                 </li>
               ))}
@@ -215,7 +215,7 @@ export function RepApp({ call = api as Call }: { call?: Call }) {
             </ul>
           </section>
         ) : (
-          <Empty title={tr('مفيش عملاء على خط سير اليوم ده')} icon="info" />
+          <Empty title={tr('لا يوجد عملاء على خط سير هذا اليوم')} icon="info" />
         )}
       </main>
     </div>
