@@ -27,6 +27,9 @@ export const reports: Dictionary = {
   '{d} ي {h} س': '{d}d {h}h',
   '{h} س {m} د': '{h}h {m}m',
   '{m} د': '{m}m',
+  'المعروض أول {n} من {all} صف. الإجمالي وملف Excel للكل.':
+    'Showing the first {n} of {all} rows. The total and the Excel file cover all.',
+  'عرض كل الصفوف': 'Show all rows',
   أمس: 'Yesterday',
   'هذا الأسبوع': 'This week',
   'الشهر الماضي': 'Last month',

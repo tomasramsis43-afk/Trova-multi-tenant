@@ -1,12 +1,24 @@
 import { SCREENS, canSee, type Access, type GroupId } from '../nav';
 import { suits } from '../sector-screens';
 import { CLINIC_REPORTS } from './clinic';
+import { POS_REPORTS } from './pos';
+import { RESTAURANT_REPORTS } from './restaurant';
+import { PHARMACY_REPORTS } from './pharmacy';
+import { DISTRIBUTION_REPORTS } from './distribution';
+import { INVENTORY_REPORTS } from './inventory';
 import type { ReportInfo } from './types';
 
 export * from './types';
 
 /** Every operational report, each line of business in its own file. */
-export const REPORTS: readonly ReportInfo[] = [...CLINIC_REPORTS];
+export const REPORTS: readonly ReportInfo[] = [
+  ...CLINIC_REPORTS,
+  ...POS_REPORTS,
+  ...RESTAURANT_REPORTS,
+  ...PHARMACY_REPORTS,
+  ...DISTRIBUTION_REPORTS,
+  ...INVENTORY_REPORTS,
+];
 
 /** Whether the report belongs to this company's line of business. The server checks the rest. */
 export const suitsReport = (report: ReportInfo, access: Access): boolean =>

@@ -24,6 +24,11 @@ import { pharmacy } from './pharmacy';
 import { realEstate } from './real-estate';
 import { fleet } from './fleet';
 import { reports } from './reports';
+import { posReports } from './reports-pos';
+import { restaurantReports } from './reports-restaurant';
+import { pharmacyReports } from './reports-pharmacy';
+import { distributionReports } from './reports-distribution';
+import { inventoryReports } from './reports-inventory';
 import { hotel } from './hotel';
 import { school } from './school';
 import { maintenance } from './maintenance';
@@ -81,6 +86,11 @@ const en: Dictionary = {
   ...school,
   ...fleet,
   ...reports,
+  ...posReports,
+  ...restaurantReports,
+  ...pharmacyReports,
+  ...distributionReports,
+  ...inventoryReports,
   ...manufacturing,
   ...marketing,
   ...billing,

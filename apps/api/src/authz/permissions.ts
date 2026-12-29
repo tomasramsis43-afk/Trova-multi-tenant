@@ -485,6 +485,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'View POS sales',
   },
   {
+    key: 'pos.reports.view',
+    module: 'pos',
+    nameAr: 'عرض تقارير نقاط البيع وأرباح الأصناف',
+    nameEn: 'View point of sale reports',
+  },
+  {
     key: 'inventory.adjustments.view',
     module: 'inventory',
     nameAr: 'عرض تسويات المخزون',
@@ -573,6 +579,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     module: 'restaurant',
     nameAr: 'القائمة والطاولات ومحطات المطبخ',
     nameEn: 'Menu, tables and kitchen stations',
+  },
+  {
+    key: 'restaurant.reports.view',
+    module: 'restaurant',
+    nameAr: 'عرض تقارير المطعم وأرباح الأصناف',
+    nameEn: 'View restaurant reports and item profit',
   },
   {
     key: 'manufacturing.recipes.view',
@@ -827,6 +839,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Set up reps and routes',
   },
   {
+    key: 'distribution.reports.view',
+    module: 'distribution',
+    nameAr: 'عرض تقارير التوزيع وأداء المناديب',
+    nameEn: 'View distribution reports and rep performance',
+  },
+  {
     key: 'pharmacy.drugs.view',
     module: 'pharmacy',
     nameAr: 'عرض الأدوية وبدائلها وتواريخ الصلاحية',
@@ -849,6 +867,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     module: 'pharmacy',
     nameAr: 'إضافة شركات التأمين وتعديلها',
     nameEn: 'Add and edit insurance companies',
+  },
+  {
+    key: 'pharmacy.reports.view',
+    module: 'pharmacy',
+    nameAr: 'عرض تقارير الصيدلية وأرباحها',
+    nameEn: 'View pharmacy reports and profit',
   },
   {
     key: 'realestate.properties.view',

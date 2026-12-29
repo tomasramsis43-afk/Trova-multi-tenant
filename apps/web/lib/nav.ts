@@ -1016,6 +1016,10 @@ export const SCREENS: readonly Screen[] = [
     // One permission each kind of report needs; the server lists the ones that open.
     anyOf: [
       'accounting.reports.view',
+      'pos.reports.view',
+      'restaurant.reports.view',
+      'pharmacy.reports.view',
+      'distribution.reports.view',
       'clinic.reports.view',
       'clinic.appointments.view',
       'clinic.records.view',
