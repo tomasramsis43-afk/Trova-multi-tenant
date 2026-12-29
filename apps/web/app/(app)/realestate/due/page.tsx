@@ -59,7 +59,7 @@ export default function DuePage() {
       ) : list.data.rows.length === 0 ? (
         <Empty title={tr('مفيش أقساط مستحقة')} icon="check" />
       ) : (
-        <section className="t-panel">
+        <section className="t-panel t-panel-b">
           {late.length ? (
             <p>
               {tr('متأخر: {n} قسط بمبلغ {amount}', {

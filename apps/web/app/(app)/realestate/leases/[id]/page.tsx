@@ -112,7 +112,7 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
         </div>
       </div>
       {act.error ? <Alert tone="bad" title={act.error} /> : null}
-      <section className="t-panel">
+      <section className="t-panel t-panel-b">
         <p>
           <span dir="ltr">{l.number}</span> · {l.tenant}
           {l.phone ? (
