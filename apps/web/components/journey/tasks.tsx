@@ -51,6 +51,8 @@ interface Task {
   action: string;
   href?: string;
   remind?: Reminder;
+  /** The invoice behind it, so the same debt is not listed twice. */
+  invoiceId?: string | null;
 }
 
 /** A restaurant's day: dishes waiting to be served, to be sent, and tables to close. */
@@ -232,11 +234,14 @@ async function propertyTasks(access: Access): Promise<Task[]> {
     rents || can(access, 'realestate.sales.view')
       ? api<DueRow[]>(`${RE}/due?days=7`).catch(() => [])
       : [],
-    rents ? api<LeaseRow[]>(`${RE}/leases?status=active`).catch(() => []) : [],
+    rents
+      ? api<LeaseRow[]>(`${RE}/leases?status=active&endingWithin=${RENEW_DAYS}`).catch(() => [])
+      : [],
   ]);
   const currency = currencyLabel(access.company.baseCurrency);
   const owed: Task[] = due.map((d) => ({
     key: `due-${d.id}`,
+    invoiceId: d.invoiceId,
     title: `${d.tenant}: ${d.property} ${d.unit}`,
     note: d.overdue
       ? tr('متأخر {amount} {currency}', { amount: money(d.open), currency })
@@ -248,19 +253,13 @@ async function propertyTasks(access: Access): Promise<Task[]> {
     href: '/realestate/due',
     action: can(access, 'realestate.collect') ? tr('حصّل') : tr('افتح'),
   }));
-  const ending: Task[] = leases
-    .filter((l) => {
-      const days = daysBetween(today(), l.endDate);
-      return days >= 0 && days <= RENEW_DAYS;
-    })
-    .sort((a, b) => a.endDate.localeCompare(b.endDate))
-    .map((l) => ({
-      key: `ending-${l.id}`,
-      title: `${l.tenant}: ${l.property} ${l.unit}`,
-      note: tr('العقد ينتهي {date}', { date: formatDate(l.endDate) }),
-      href: `/realestate/leases/${l.id}`,
-      action: tr('راجعه'),
-    }));
+  const ending: Task[] = leases.map((l) => ({
+    key: `ending-${l.id}`,
+    title: `${l.tenant}: ${l.property} ${l.unit}`,
+    note: tr('العقد ينتهي {date}', { date: formatDate(l.endDate) }),
+    href: `/realestate/leases/${l.id}`,
+    action: tr('راجعه'),
+  }));
   return pickInTurn([owed, ending], ROWS);
 }
 
@@ -498,7 +497,10 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
     };
   }, [access.companyId]);
 
-  const late: Task[] = (timeline?.overdue.items ?? []).map((i) => ({
+  // A rent already listed with «حصّل» is not listed again as a late invoice.
+  const collecting = new Set((found?.work ?? []).map((t) => t.invoiceId));
+  const overdue = (timeline?.overdue.items ?? []).filter((i) => !collecting.has(i.id));
+  const late: Task[] = overdue.map((i) => ({
     key: `late-${i.id}`,
     title: tr('{party} متأخر في السداد', { party: i.party }),
     note: tr('باقي عليه {amount} {currency}', { amount: money(i.amount), currency }),

@@ -79,7 +79,10 @@ const LeaseBody = z.strictObject({
   externalNo: text(60).nullable().optional(),
   notes: text(500).nullable().optional(),
 });
-const ListQuery = z.strictObject({ status: z.enum(['active', 'ended']).optional() });
+const ListQuery = z.strictObject({
+  status: z.enum(['active', 'ended']).optional(),
+  endingWithin: z.coerce.number().int().min(0).max(365).optional(),
+});
 const DueQuery = z.strictObject({ days: z.coerce.number().int().min(0).max(365).default(30) });
 const IncomeQuery = z.strictObject({ from: DateOnly.optional(), to: DateOnly.optional() });
 const EndBody = z.strictObject({ date: DateOnly });
@@ -322,7 +325,9 @@ export class RealEstateController {
   @BranchScoped()
   leaseList(@Req() req: AuthzRequest, @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>) {
     const scope = branchScope(req);
-    return inTenant(this.prisma, req, (tx) => this.leases.list(tx, scope, q.status));
+    return inTenant(this.prisma, req, (tx) =>
+      this.leases.list(tx, ctxOf(req), scope, q.status, q.endingWithin),
+    );
   }
 
   @Get('leases/:id')

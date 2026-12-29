@@ -80,6 +80,7 @@ export interface DueRow {
   /** A rent instalment has its lease, a unit sale's has its sale. */
   leaseId?: string;
   saleId?: string;
+  invoiceId?: string | null;
   number: string;
   branchId: string;
   tenant: string;

@@ -191,4 +191,5 @@ export const realEstate: Dictionary = {
   'منها {amount} للمالك {owner}، وأتعابك عنها {fee}':
     '{amount} of it belongs to the owner {owner}; your fee on it is {fee}',
   'منها {amount} من بيع وحدات': '{amount} of it from unit sales',
+  'المقبوض قبل خصم أي مبالغ رُدّت للعملاء.': 'Money received, before any refunds to customers.',
 };

@@ -283,10 +283,23 @@ export class LeasesService {
     return { customers, unit };
   }
 
-  async list(tx: TenantTx, scope: BranchScope, status?: 'active' | 'ended') {
+  /** `endingWithin`: only those running out in that many days, the soonest first. */
+  async list(
+    tx: TenantTx,
+    ctx: Ctx,
+    scope: BranchScope,
+    status?: 'active' | 'ended',
+    endingWithin?: number,
+  ) {
+    let ending = {};
+    if (endingWithin !== undefined) {
+      const from = toDate(await companyDay(tx, ctx.tenantId));
+      const to = new Date(from.getTime() + endingWithin * 86_400_000);
+      ending = { endDate: { gte: from, lte: to } };
+    }
     const leases = await tx.reLease.findMany({
-      where: { ...(status ? { status } : {}), ...branchWhere(scope) },
-      orderBy: { createdAt: 'desc' },
+      where: { ...(status ? { status } : {}), ...ending, ...branchWhere(scope) },
+      orderBy: endingWithin === undefined ? { createdAt: 'desc' } : { endDate: 'asc' },
       take: 500,
     });
     const { customers, unit } = await this.names(tx, leases);
@@ -406,6 +419,7 @@ export class LeasesService {
         {
           id: r.id,
           leaseId: l.id,
+          invoiceId: r.invoiceId,
           number: l.number,
           branchId: l.branchId,
           tenant: customers.get(l.customerId)?.nameAr ?? '',

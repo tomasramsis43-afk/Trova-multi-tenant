@@ -49,6 +49,7 @@ export function IncomePanel() {
             <b className="t-num">{money(add('0', ...rows.map(got)))}</b> {currencyLabel(currency)}
           </p>
         ) : null}
+        <small className="t-muted">{tr('المقبوض قبل خصم أي مبالغ رُدّت للعملاء.')}</small>
       </div>
       {!rows ? (
         found.error ? null : (

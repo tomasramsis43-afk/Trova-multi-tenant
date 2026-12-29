@@ -48,23 +48,22 @@ export async function propertyIncome(
     select: { id: true, sourceId: true },
   });
   const leaseOf = new Map(collected.map((r) => [r.id, r.sourceId]));
-  const billed = await tx.installment.findMany({
-    where: { source: 'lease', invoiceId: { not: null }, ...branchWhere(rentScope) },
-    select: { sourceId: true, invoiceId: true },
-  });
   const leases = new Map(
     (
       await tx.reLease.findMany({
-        where: { id: { in: [...collected, ...billed].map((r) => r.sourceId) } },
+        where: { id: { in: collected.map((r) => r.sourceId) } },
         select: { id: true, unitId: true, ownerId: true },
       })
     ).map((l) => [l.id, l]),
   );
+  const paidFor = new Map<string, Set<string>>();
   for (const c of collections) {
     const lease = leases.get(leaseOf.get(c.installmentId)!)!;
     const amount = c.amount.toFixed();
     put(lease.unitId, 'forOwner', amount);
     put(lease.unitId, 'fee', round(div(mul(amount, c.feePercent.toFixed()), '100', 6), decimals));
+    // Whose money it was when the contract was signed, whoever owns the property now.
+    paidFor.set(lease.unitId, (paidFor.get(lease.unitId) ?? new Set()).add(lease.ownerId!));
   }
 
   /** What was received on these invoices in the range, added to each one's unit. */
@@ -79,15 +78,7 @@ export async function propertyIncome(
     });
     for (const r of got) put(unitOf.get(r.invoiceId)!, key, r._sum.amount?.toFixed() ?? '0');
   };
-  // An owner's invoices here are the management fee, already counted above.
-  await receipts(
-    'rent',
-    new Map(
-      billed
-        .filter((r) => !leases.get(r.sourceId)!.ownerId)
-        .map((r) => [r.invoiceId!, leases.get(r.sourceId)!.unitId]),
-    ),
-  );
+  await receipts('rent', await rentInvoices(tx, rentScope));
   const sales = await tx.reSale.findMany({
     where: branchWhere(saleScope),
     select: { unitId: true, invoiceId: true },
@@ -100,7 +91,7 @@ export async function propertyIncome(
   });
   const properties = await tx.reProperty.findMany({
     where: { id: { in: units.map((u) => u.propertyId) } },
-    select: { id: true, name: true, ownerId: true },
+    select: { id: true, name: true },
   });
   const owners = new Map(
     (await tx.reOwner.findMany({ select: { id: true, name: true } })).map((o) => [o.id, o.name]),
@@ -118,12 +109,47 @@ export async function propertyIncome(
         }),
         zero,
       );
+      const ids = new Set(
+        units.filter((u) => u.propertyId === p.id).flatMap((u) => [...(paidFor.get(u.id) ?? [])]),
+      );
       return {
         id: p.id,
         name: p.name,
-        owner: p.ownerId ? (owners.get(p.ownerId) ?? null) : null,
+        owner: [...ids].map((id) => owners.get(id)).join('، ') || null,
         ...total,
       };
     })
     .sort((a, b) => compare(add(b.rent, b.sales, b.forOwner), add(a.rent, a.sales, a.forOwner)));
+}
+
+/**
+ * Every rent invoice of the company's own units and the unit it was for. An instalment keeps only
+ * its latest invoice, and money taken on one since credited is still money that came in, so they
+ * are found by the rent item and the contract number written on them.
+ */
+async function rentInvoices(tx: TenantTx, scope: BranchScope): Promise<Map<string, string>> {
+  const settings = await tx.reSettings.findFirst({ select: { rentItemId: true } });
+  if (!settings?.rentItemId) return new Map();
+  const leases = new Map(
+    (
+      await tx.reLease.findMany({
+        where: { ownerId: null, ...branchWhere(scope) },
+        select: { number: true, unitId: true, customerId: true },
+      })
+    ).map((l) => [l.number, l]),
+  );
+  const lines = await tx.salesInvoiceLine.findMany({
+    where: { itemId: settings.rentItemId },
+    select: { invoiceId: true },
+  });
+  const invoices = await tx.salesInvoice.findMany({
+    where: { id: { in: lines.map((l) => l.invoiceId) } },
+    select: { id: true, memo: true, customerId: true },
+  });
+  return new Map(
+    invoices.flatMap((i) => {
+      const lease = leases.get(/^عقد (.+?)،/.exec(i.memo ?? '')?.[1] ?? '');
+      return lease?.customerId === i.customerId ? [[i.id, lease.unitId] as const] : [];
+    }),
+  );
 }

@@ -356,6 +356,7 @@ export class UnitSalesService {
             .map((r) => ({
               id: r.id,
               saleId: s.id,
+              invoiceId: s.invoiceId,
               number: s.number,
               branchId: s.branchId,
               tenant: s.buyer,

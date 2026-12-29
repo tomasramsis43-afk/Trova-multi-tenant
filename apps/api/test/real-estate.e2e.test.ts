@@ -176,6 +176,19 @@ describe('leases on the company’s own property', () => {
     expect([Number(mine.rent), Number(mine.forOwner), mine.owner]).toEqual([3000, 0, null]);
     expect((await get(c.s, `/v1/realestate/income?to=${day(-1)}`).expect(200)).body).toEqual([]);
 
+    // The bill credited and made again: what was received on the first one stays counted.
+    const bill = (await detail(c, id)).installments[0]!.invoiceId as string;
+    const credit = await send(c.s, 'post', '/v1/sales/credit-notes', {
+      invoiceId: bill,
+      date: day(0),
+      reason: 'خطأ',
+      lines: [{ invoiceLineNo: 1, qty: '1' }],
+    }).expect(201);
+    await send(c.s, 'post', `/v1/sales/credit-notes/${credit.body.id}/post`).expect(200);
+    await send(c.s, 'post', `/v1/realestate/installments/${first[0]!.id}/invoice`).expect(200);
+    const [kept] = (await get(c.s, '/v1/realestate/income').expect(200)).body;
+    expect(Number(kept.rent)).toBe(3000);
+
     // Deposit: taken up to the contract's, part kept, the rest returned.
     const dep = `/v1/realestate/leases/${id}/deposit`;
     await send(c.s, 'post', dep, {
