@@ -104,7 +104,7 @@ export default function RealEstatePage() {
           ) : null}
           {data.data.properties.map((p) => (
             <section className="t-panel" key={p.id}>
-              <div className="t-row">
+              <div className="t-panel-h">
                 <h2>{p.name}</h2>
                 <span className="t-badge">{p.owner ?? tr('ملك الشركة')}</span>
                 {manage ? (
@@ -198,7 +198,7 @@ export default function RealEstatePage() {
                   </table>
                 </div>
               ) : (
-                <p>{tr('مفيش وحدات بعد')}</p>
+                <p className="t-panel-b">{tr('مفيش وحدات بعد')}</p>
               )}
             </section>
           ))}

@@ -121,7 +121,7 @@ export default function OwnersPage() {
           {!s ? (
             <Pending error={statement.error} retry={statement.reload} />
           ) : (
-            <section className="t-panel">
+            <section className="t-panel t-panel-b">
               <p>
                 {tr('المتاح للمالك: {amount}', { amount: formatAmount(s.available) })}
                 {Number(s.feeDue) !== 0

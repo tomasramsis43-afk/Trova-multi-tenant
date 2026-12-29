@@ -46,7 +46,7 @@ export default function SalePage({ params }: { params: Promise<{ id: string }> }
       {!s ? (
         <Pending error={data.error} retry={data.reload} />
       ) : (
-        <section className="t-panel">
+        <section className="t-panel t-panel-b">
           <p>
             {s.buyer} · {s.property} - {s.unit} · {formatDate(s.date)}
           </p>
