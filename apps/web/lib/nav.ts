@@ -902,6 +902,16 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['الإقامة والعمليات', 'أسرة', 'تنويم', 'عمليات', 'inpatient', 'beds'],
   },
   {
+    id: 'clinic-operations',
+    title: 'العمليات الجراحية',
+    href: '/clinic/operations',
+    group: 'clinic',
+    anyOf: ['clinic.inpatient.manage', 'clinic.records.view', 'clinic.setup.manage'],
+    module: 'clinic',
+    wholeCompany: 'clinic.inpatient.manage',
+    keywords: ['غرف العمليات', 'جراحة', 'تخدير', 'operations', 'surgery'],
+  },
+  {
     id: 'assets',
     title: 'سجل الأصول الثابتة',
     href: '/assets',
@@ -938,6 +948,16 @@ export const SCREENS: readonly Screen[] = [
     module: 'projects',
     journey: true,
     keywords: ['مستخلص', 'claims'],
+  },
+  {
+    id: 'estimates',
+    title: 'المقايسات',
+    href: '/projects/estimates',
+    group: 'projects',
+    anyOf: ['projects.finance.view'],
+    wholeCompany: 'projects.projects.view_all',
+    module: 'projects',
+    keywords: ['مقايسة', 'عرض سعر', 'تسعير', 'estimates'],
   },
   {
     id: 'money',

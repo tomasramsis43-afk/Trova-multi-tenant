@@ -301,13 +301,6 @@ const AdmitBody = z.strictObject({
 const TransferBody = z.strictObject({ bedId: uuid });
 const DischargeBody = z.strictObject({ summary: text(4000).optional() });
 const NoteBody = z.strictObject({ text: text(4000) });
-const OperationBody = z.strictObject({
-  procedureId: uuid,
-  surgeonId: uuid,
-  date: DateOnly,
-  startMinute: minute.optional(),
-});
-const DoneBody = z.strictObject({ report: text(4000).optional() });
 const StayFeeBody = TestsFeeBody;
 const DepositBody = z.strictObject({
   requestId: uuid,
@@ -966,41 +959,6 @@ export class ClinicController {
   ) {
     need(req, 'clinic.records.view');
     await this.inTenant(req, (tx) => this.inpatient.note(tx, ctxOf(req), id, b.text));
-    return { ok: true };
-  }
-
-  @Post('admissions/:id/operations')
-  @HttpCode(201)
-  @RequirePermission('clinic.records.write')
-  async schedule(
-    @Req() req: AuthzRequest,
-    @Param('id', new ParseUUIDPipe()) id: string,
-    @Body(new ZodPipe(OperationBody)) b: z.infer<typeof OperationBody>,
-  ) {
-    need(req, 'clinic.records.view');
-    await this.inTenant(req, (tx) => this.inpatient.schedule(tx, ctxOf(req), id, b));
-    return { ok: true };
-  }
-
-  @Post('operations/:id/done')
-  @HttpCode(200)
-  @RequirePermission('clinic.records.write')
-  async operationDone(
-    @Req() req: AuthzRequest,
-    @Param('id', new ParseUUIDPipe()) id: string,
-    @Body(new ZodPipe(DoneBody)) b: z.infer<typeof DoneBody>,
-  ) {
-    need(req, 'clinic.records.view');
-    await this.inTenant(req, (tx) => this.inpatient.done(tx, ctxOf(req), id, b.report));
-    return { ok: true };
-  }
-
-  @Post('operations/:id/cancel')
-  @HttpCode(200)
-  @RequirePermission('clinic.records.write')
-  async cancelOperation(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    need(req, 'clinic.records.view');
-    await this.inTenant(req, (tx) => this.inpatient.cancelOperation(tx, ctxOf(req), id));
     return { ok: true };
   }
 

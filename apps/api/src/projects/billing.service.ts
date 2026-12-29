@@ -215,6 +215,20 @@ export class BillingService implements OnModuleInit {
       throw new BadRequestException({ code: 'CONTRACT_LINE_NOT_FOUND' });
     }
     const kept = new Map(input.lines.flatMap((l) => (l.id ? [[l.id, l] as const] : [])));
+    // After an approved change order, quantities and prices move only through another one.
+    if (await tx.projectChangeOrder.count({ where: { projectId, status: 'approved' } })) {
+      const same =
+        input.lines.length === old.length &&
+        old.every((l) => {
+          const next = kept.get(l.id);
+          return (
+            next &&
+            compare(next.qty, l.qty.toFixed()) === 0 &&
+            compare(next.unitPrice, l.unitPrice.toFixed()) === 0
+          );
+        });
+      if (!same) throw new ConflictException({ code: 'CONTRACT_HAS_CHANGES' });
+    }
     for (const l of old) {
       // A line a claim names stays, even when the claim's invoice is gone.
       const used = await tx.projectClaimLine.count({ where: { contractLineId: l.id } });
@@ -261,7 +275,7 @@ export class BillingService implements OnModuleInit {
   }
 
   /** Quantity and value that standing claims billed on each contract line. */
-  private async claimedTotals(tx: TenantTx, projectId: string) {
+  async claimedTotals(tx: TenantTx, projectId: string) {
     const total = new Map<string, { qty: string; value: string }>();
     for (const c of await this.liveClaims(tx, projectId)) {
       for (const l of c.lines) {
@@ -628,6 +642,8 @@ export class BillingService implements OnModuleInit {
         .filter((m) => m.invoiceId && live.has(m.invoiceId))
         .map((m) => m.id),
       unbilledMinutes: unbilled.reduce((n, t) => n + t.minutes, 0),
+      contractLocked:
+        (await tx.projectChangeOrder.count({ where: { projectId, status: 'approved' } })) > 0,
       contract: (
         await tx.projectContractLine.findMany({ where: { projectId }, orderBy: { lineNo: 'asc' } })
       ).map((l) => ({

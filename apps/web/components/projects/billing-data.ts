@@ -6,6 +6,8 @@ export interface Billing {
   people: { userId: string; rate: string }[];
   billedMilestoneIds: string[];
   unbilledMinutes: number;
+  /** An approved change order: items move only through another one. Missing on an older server. */
+  contractLocked?: boolean;
   contract: {
     id: string;
     description: string;
