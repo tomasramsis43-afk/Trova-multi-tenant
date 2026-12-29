@@ -554,6 +554,7 @@ describe('ready roles', () => {
       '20270125010000_real_estate_role',
       '20270126010000_real_estate_payouts_role',
       '20270127010000_real_estate_sales_role',
+      '20270128010000_hotel_role',
     ]
       .map((m) =>
         readFileSync(

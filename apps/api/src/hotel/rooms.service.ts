@@ -1,0 +1,289 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { TenantTx } from '@trova/db';
+import { toDate } from '../accounting/dates.js';
+import { branchWhere, type BranchScope } from '../authz/branch-scope.js';
+import { companyDay } from '../clinic/common.js';
+import { expectBranch, isDuplicate } from '../restaurant/common.js';
+import { receivingAccounts } from '../sales/receipt.service.js';
+import { audit, deskScope, iso, lockRoom, roomTaken, type Ctx } from './common.js';
+
+export interface TypeInput {
+  name?: string;
+  nightlyPrice?: string;
+  maxGuests?: number;
+  isActive?: boolean;
+}
+export interface RoomInput {
+  branchId?: string;
+  typeId?: string;
+  number?: string;
+  floor?: string | null;
+  isActive?: boolean;
+}
+
+@Injectable()
+export class RoomsService {
+  /** What the forms need. */
+  async options(tx: TenantTx, scope: BranchScope) {
+    const branches = await tx.branch.findMany({
+      where: {
+        isActive: true,
+        ...(scope.kind === 'company' ? {} : { id: { in: [...scope.ids] } }),
+      },
+      select: { id: true, nameAr: true },
+      orderBy: { code: 'asc' },
+    });
+    const { baseCurrency, vatNumber } = await tx.tenant.findFirstOrThrow({
+      select: { baseCurrency: true, vatNumber: true },
+    });
+    const out = [];
+    for (const b of branches) {
+      const accounts = (await receivingAccounts(tx, deskScope(b.id)))
+        .filter((a) => a.isActive && (!a.currency || a.currency === baseCurrency))
+        .map((a) => ({ id: a.id, code: a.code, nameAr: a.nameAr }));
+      out.push({ ...b, accounts });
+    }
+    const taxCodes = await tx.taxCode.findMany({
+      where: { isActive: true },
+      select: { id: true, nameAr: true, rate: true, category: true },
+      orderBy: { code: 'asc' },
+    });
+    // The same rule as the other apps: with a VAT number the standard rate, without one none.
+    const zero = taxCodes.filter((t) => t.rate.isZero());
+    const usual = vatNumber
+      ? taxCodes.find((t) => t.category === 'S' && !t.rate.isZero())
+      : (zero.find((t) => t.category === 'O') ?? zero[0]);
+    return {
+      saleTaxId: usual?.id ?? null,
+      currency: baseCurrency,
+      branches: out,
+      taxCodes: taxCodes.map((t) => ({ id: t.id, nameAr: t.nameAr, rate: t.rate.toFixed() })),
+    };
+  }
+
+  async settings(tx: TenantTx) {
+    const s = await tx.htlSettings.findFirst();
+    return { feePercent: s?.feePercent.toFixed() ?? '0', feeName: s?.feeName ?? null };
+  }
+
+  async saveSettings(
+    tx: TenantTx,
+    ctx: Ctx,
+    input: { feePercent: string; feeName?: string | null },
+  ) {
+    const data = { feePercent: input.feePercent, feeName: input.feeName ?? null };
+    await tx.htlSettings.upsert({
+      where: { tenantId: ctx.tenantId },
+      create: { tenantId: ctx.tenantId, ...data },
+      update: data,
+      select: { tenantId: true },
+    });
+    await audit(tx, ctx, 'settings.update', 'tenant', ctx.tenantId, data);
+  }
+
+  async types(tx: TenantTx) {
+    const rows = await tx.htlRoomType.findMany({ orderBy: { name: 'asc' } });
+    return rows.map((t) => ({
+      id: t.id,
+      name: t.name,
+      nightlyPrice: t.nightlyPrice.toFixed(),
+      maxGuests: t.maxGuests,
+      isActive: t.isActive,
+    }));
+  }
+
+  async createType(
+    tx: TenantTx,
+    ctx: Ctx,
+    input: TypeInput & { name: string; nightlyPrice: string },
+  ) {
+    try {
+      const row = await tx.htlRoomType.create({
+        data: { ...input, tenantId: ctx.tenantId },
+        select: { id: true },
+      });
+      await audit(tx, ctx, 'room_type.create', 'htl_room_type', row.id);
+      return row;
+    } catch (err) {
+      if (isDuplicate(err)) throw new ConflictException({ code: 'ROOM_TYPE_EXISTS' });
+      throw err;
+    }
+  }
+
+  async updateType(tx: TenantTx, ctx: Ctx, id: string, input: TypeInput) {
+    if (!(await tx.htlRoomType.count({ where: { id } }))) {
+      throw new NotFoundException({ code: 'ROOM_TYPE_NOT_FOUND' });
+    }
+    try {
+      await tx.htlRoomType.update({ where: { id }, data: input, select: { id: true } });
+    } catch (err) {
+      if (isDuplicate(err)) throw new ConflictException({ code: 'ROOM_TYPE_EXISTS' });
+      throw err;
+    }
+    await audit(tx, ctx, 'room_type.update', 'htl_room_type', id, input);
+  }
+
+  private async expectType(tx: TenantTx, id: string): Promise<void> {
+    const t = await tx.htlRoomType.findUnique({ where: { id }, select: { isActive: true } });
+    if (!t?.isActive) throw new BadRequestException({ code: 'ROOM_TYPE_NOT_FOUND' });
+  }
+
+  async createRoom(
+    tx: TenantTx,
+    ctx: Ctx,
+    scope: BranchScope,
+    input: RoomInput & { branchId: string; typeId: string; number: string },
+  ) {
+    if (scope.kind !== 'company' && !scope.ids.has(input.branchId)) {
+      throw new NotFoundException({ code: 'BRANCH_NOT_FOUND' });
+    }
+    await expectBranch(tx, input.branchId);
+    await this.expectType(tx, input.typeId);
+    try {
+      const row = await tx.htlRoom.create({
+        data: { ...input, tenantId: ctx.tenantId },
+        select: { id: true },
+      });
+      await audit(tx, ctx, 'room.create', 'htl_room', row.id);
+      return row;
+    } catch (err) {
+      if (isDuplicate(err)) throw new ConflictException({ code: 'ROOM_EXISTS' });
+      throw err;
+    }
+  }
+
+  async updateRoom(
+    tx: TenantTx,
+    ctx: Ctx,
+    scope: BranchScope,
+    id: string,
+    input: Omit<RoomInput, 'branchId'>,
+  ) {
+    await lockRoom(tx, scope, id);
+    if (input.typeId) await this.expectType(tx, input.typeId);
+    if (input.isActive === false) {
+      const open = await tx.htlReservation.count({
+        where: { roomId: id, status: { in: ['booked', 'checked_in'] } },
+      });
+      if (open) throw new ConflictException({ code: 'ROOM_HAS_RESERVATIONS' });
+    }
+    try {
+      await tx.htlRoom.update({ where: { id }, data: input, select: { id: true } });
+    } catch (err) {
+      if (isDuplicate(err)) throw new ConflictException({ code: 'ROOM_EXISTS' });
+      throw err;
+    }
+    await audit(tx, ctx, 'room.update', 'htl_room', id, input);
+  }
+
+  /** Cleaned, needs cleaning, or out of order. */
+  async setState(
+    tx: TenantTx,
+    ctx: Ctx,
+    scope: BranchScope,
+    id: string,
+    state: 'clean' | 'dirty' | 'out_of_order',
+  ) {
+    await lockRoom(tx, scope, id);
+    if (state === 'out_of_order') {
+      const inside = await tx.htlReservation.count({ where: { roomId: id, status: 'checked_in' } });
+      if (inside) throw new ConflictException({ code: 'ROOM_OCCUPIED' });
+    }
+    await tx.htlRoom.update({ where: { id }, data: { state }, select: { id: true } });
+    await audit(tx, ctx, 'room.state', 'htl_room', id, { state });
+  }
+
+  /** Every room as it is today. Without the right to see stays, no guest names or numbers. */
+  async board(tx: TenantTx, ctx: Ctx, scope: BranchScope, names: boolean) {
+    const today = toDate(await companyDay(tx, ctx.tenantId));
+    const rooms = await tx.htlRoom.findMany({
+      where: { isActive: true, ...branchWhere(scope) },
+    });
+    const types = new Map((await tx.htlRoomType.findMany()).map((t) => [t.id, t]));
+    const stays = await tx.htlReservation.findMany({
+      where: {
+        roomId: { in: rooms.map((r) => r.id) },
+        OR: [{ status: 'checked_in' }, { status: 'booked', arrival: { lte: today } }],
+      },
+      orderBy: { arrival: 'asc' },
+    });
+    const guests = new Map(
+      (
+        await tx.customer.findMany({
+          where: { id: { in: stays.map((s) => s.customerId) } },
+          select: { id: true, nameAr: true },
+        })
+      ).map((c) => [c.id, c.nameAr]),
+    );
+    const brief = (s: (typeof stays)[number] | undefined) =>
+      s
+        ? {
+            ...(names ? { id: s.id, number: s.number, guest: guests.get(s.customerId) ?? '' } : {}),
+            arrival: iso(s.arrival),
+            departure: iso(s.departure),
+          }
+        : null;
+    return {
+      today: iso(today),
+      rooms: rooms
+        .map((r) => {
+          const inside = stays.find((s) => s.roomId === r.id && s.status === 'checked_in');
+          // A booking nobody came for must not hide today's arrival.
+          const waiting = stays.filter((s) => s.roomId === r.id && s.status === 'booked');
+          const coming = waiting.find((s) => s.departure > today) ?? waiting[0];
+          return {
+            id: r.id,
+            branchId: r.branchId,
+            number: r.number,
+            floor: r.floor,
+            typeId: r.typeId,
+            type: types.get(r.typeId)?.name ?? '',
+            state: r.state,
+            occupied: Boolean(inside),
+            departing: Boolean(inside && inside.departure <= today),
+            stay: brief(inside),
+            arriving: brief(coming),
+          };
+        })
+        .sort((a, b) => a.number.localeCompare(b.number, 'ar', { numeric: true })),
+    };
+  }
+
+  /** The rooms that can be sold over a period. */
+  async available(
+    tx: TenantTx,
+    ctx: Ctx,
+    scope: BranchScope,
+    arrival: string,
+    departure: string,
+    except?: string,
+  ) {
+    const from = toDate(arrival);
+    const to = toDate(departure);
+    if (to <= from) throw new BadRequestException({ code: 'DATES_INVALID' });
+    const today = toDate(await companyDay(tx, ctx.tenantId));
+    const rooms = await tx.htlRoom.findMany({
+      where: { isActive: true, state: { not: 'out_of_order' }, ...branchWhere(scope) },
+    });
+    const types = new Map((await tx.htlRoomType.findMany()).map((t) => [t.id, t]));
+    const free = [];
+    for (const r of rooms) {
+      if (await roomTaken(tx, r.id, from, to, today, except)) continue;
+      const t = types.get(r.typeId)!;
+      free.push({
+        id: r.id,
+        branchId: r.branchId,
+        number: r.number,
+        type: t.name,
+        nightlyPrice: t.nightlyPrice.toFixed(),
+        maxGuests: t.maxGuests,
+      });
+    }
+    return free.sort((a, b) => a.number.localeCompare(b.number, 'ar', { numeric: true }));
+  }
+}

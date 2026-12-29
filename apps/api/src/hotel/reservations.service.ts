@@ -1,0 +1,371 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { TenantTx } from '@trova/db';
+import { mul, roundToCurrency } from '@trova/money';
+import { toDate } from '../accounting/dates.js';
+import { branchWhere, type BranchScope } from '../authz/branch-scope.js';
+import { companyDay } from '../clinic/common.js';
+import { nextSalesNumber } from '../sales/posting.js';
+import {
+  audit,
+  expectFree,
+  iso,
+  lockReservation,
+  lockRoom,
+  nightsBetween,
+  type Ctx,
+} from './common.js';
+import { StayMoneyService } from './money.service.js';
+
+export interface GuestInput {
+  name: string;
+  idType: 'national' | 'residence' | 'passport' | 'gcc';
+  idNumber: string;
+  nationality: string;
+}
+export interface ReservationInput {
+  roomId: string;
+  customerId: string;
+  arrival: string;
+  departure: string;
+  nightlyRate: string;
+  taxCodeId: string;
+  adults?: number;
+  children?: number;
+  source?: string | null;
+  notes?: string | null;
+}
+export type ReservationPatch = Partial<
+  Pick<
+    ReservationInput,
+    | 'roomId'
+    | 'arrival'
+    | 'departure'
+    | 'nightlyRate'
+    | 'adults'
+    | 'children'
+    | 'notes'
+    | 'taxCodeId'
+  >
+>;
+
+const MAX_NIGHTS = 365;
+
+function period(arrival: Date, departure: Date): void {
+  const nights = nightsBetween(arrival, departure);
+  if (nights < 1 || nights > MAX_NIGHTS) throw new BadRequestException({ code: 'DATES_INVALID' });
+}
+
+@Injectable()
+export class ReservationsService {
+  constructor(private readonly money: StayMoneyService) {}
+
+  private async today(tx: TenantTx, ctx: Ctx): Promise<Date> {
+    return toDate(await companyDay(tx, ctx.tenantId));
+  }
+
+  async list(
+    tx: TenantTx,
+    scope: BranchScope,
+    status: 'booked' | 'checked_in' | 'checked_out' | 'cancelled' | 'no_show' | undefined,
+  ) {
+    const rows = await tx.htlReservation.findMany({
+      where: { ...(status ? { status } : {}), ...branchWhere(scope) },
+      orderBy:
+        status === 'booked' || status === 'checked_in'
+          ? [{ arrival: 'asc' }, { number: 'asc' }]
+          : [{ arrival: 'desc' }, { number: 'desc' }],
+      take: 300,
+    });
+    const rooms = new Map(
+      (
+        await tx.htlRoom.findMany({
+          where: { id: { in: rows.map((r) => r.roomId) } },
+          select: { id: true, number: true },
+        })
+      ).map((r) => [r.id, r.number]),
+    );
+    const guests = new Map(
+      (
+        await tx.customer.findMany({
+          where: { id: { in: rows.map((r) => r.customerId) } },
+          select: { id: true, nameAr: true },
+        })
+      ).map((c) => [c.id, c.nameAr]),
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      number: r.number,
+      status: r.status,
+      room: rooms.get(r.roomId) ?? '',
+      guest: guests.get(r.customerId) ?? '',
+      arrival: iso(r.arrival),
+      departure: iso(r.departure),
+      nightlyRate: r.nightlyRate.toFixed(),
+    }));
+  }
+
+  async get(tx: TenantTx, ctx: Ctx, scope: BranchScope, id: string, fullIds: boolean) {
+    const r = await tx.htlReservation.findUnique({ where: { id } });
+    if (!r || (scope.kind !== 'company' && !scope.ids.has(r.branchId))) {
+      throw new NotFoundException({ code: 'RESERVATION_NOT_FOUND' });
+    }
+    const room = await tx.htlRoom.findUniqueOrThrow({ where: { id: r.roomId } });
+    const customer = await tx.customer.findUniqueOrThrow({
+      where: { id: r.customerId },
+      select: { nameAr: true, phone: true },
+    });
+    const guests = await tx.htlGuest.findMany({
+      where: { reservationId: id },
+      orderBy: { createdAt: 'asc' },
+    });
+    const charges = await tx.htlCharge.findMany({
+      where: { reservationId: id, voided: false },
+      orderBy: { createdAt: 'asc' },
+    });
+    const { baseCurrency } = await tx.tenant.findFirstOrThrow({ select: { baseCurrency: true } });
+    return {
+      id: r.id,
+      number: r.number,
+      status: r.status,
+      branchId: r.branchId,
+      roomId: r.roomId,
+      room: room.number,
+      customerId: r.customerId,
+      guest: customer.nameAr,
+      phone: customer.phone,
+      arrival: iso(r.arrival),
+      departure: iso(r.departure),
+      today: iso(await this.today(tx, ctx)),
+      nightlyRate: r.nightlyRate.toFixed(),
+      adults: r.adults,
+      children: r.children,
+      source: r.source,
+      notes: r.notes,
+      guests: guests.map((g) => ({
+        name: g.name,
+        idType: g.idType,
+        // Whoever only reads sees the end of the number.
+        idNumber: fullIds ? g.idNumber : `••••${g.idNumber.slice(-4)}`,
+        nationality: g.nationality,
+      })),
+      charges: charges.map((c) => ({
+        id: c.id,
+        description: c.description,
+        qty: c.qty.toFixed(),
+        unitPrice: c.unitPrice.toFixed(),
+        amount: roundToCurrency(mul(c.unitPrice.toFixed(), c.qty.toFixed()), baseCurrency),
+      })),
+      ...(await this.money.folio(tx, ctx, r)),
+    };
+  }
+
+  private async expectParty(tx: TenantTx, customerId: string, taxCodeId: string): Promise<void> {
+    const customer = await tx.customer.findUnique({
+      where: { id: customerId },
+      select: { isActive: true },
+    });
+    if (!customer?.isActive) throw new BadRequestException({ code: 'CUSTOMER_NOT_FOUND' });
+    const tax = await tx.taxCode.findUnique({
+      where: { id: taxCodeId },
+      select: { isActive: true },
+    });
+    if (!tax?.isActive) throw new BadRequestException({ code: 'TAX_CODE_NOT_FOUND' });
+  }
+
+  async create(tx: TenantTx, ctx: Ctx, scope: BranchScope, input: ReservationInput) {
+    // Two desks booking one room queue on the room, so both cannot pass the check.
+    const room = await lockRoom(tx, scope, input.roomId);
+    if (!room.isActive || room.state === 'out_of_order') {
+      throw new ConflictException({ code: 'ROOM_NOT_AVAILABLE' });
+    }
+    await this.expectParty(tx, input.customerId, input.taxCodeId);
+    // Found out now rather than at check-out, when the desk cannot fix it.
+    if (!(await tx.warehouse.count({ where: { branchId: room.branchId, isActive: true } }))) {
+      throw new ConflictException({ code: 'BRANCH_HAS_NO_WAREHOUSE' });
+    }
+    const arrival = toDate(input.arrival);
+    const departure = toDate(input.departure);
+    period(arrival, departure);
+    const today = await this.today(tx, ctx);
+    if (arrival < today) throw new BadRequestException({ code: 'ARRIVAL_PAST' });
+    await expectFree(tx, room.id, arrival, departure, today);
+    const branch = await tx.branch.findUniqueOrThrow({
+      where: { id: room.branchId },
+      select: { code: true },
+    });
+    const number = await nextSalesNumber(
+      tx,
+      ctx.tenantId,
+      room.branchId,
+      branch.code,
+      'RSV',
+      arrival.getUTCFullYear(),
+    );
+    const r = await tx.htlReservation.create({
+      data: {
+        tenantId: ctx.tenantId,
+        branchId: room.branchId,
+        roomId: room.id,
+        customerId: input.customerId,
+        number,
+        arrival,
+        departure,
+        nightlyRate: input.nightlyRate,
+        taxCodeId: input.taxCodeId,
+        adults: input.adults ?? 1,
+        children: input.children ?? 0,
+        source: input.source ?? null,
+        notes: input.notes ?? null,
+        createdBy: ctx.userId,
+      },
+      select: { id: true },
+    });
+    await audit(tx, ctx, 'reservation.create', 'htl_reservation', r.id, { number });
+    return { id: r.id, number };
+  }
+
+  /** Dates, room, price and counts. A guest who is in may move room or stay longer. */
+  async update(tx: TenantTx, ctx: Ctx, scope: BranchScope, id: string, input: ReservationPatch) {
+    const r = await lockReservation(tx, scope, id);
+    if (r.status !== 'booked' && r.status !== 'checked_in') {
+      throw new ConflictException({ code: 'RESERVATION_CLOSED' });
+    }
+    const inside = r.status === 'checked_in';
+    const arrival = input.arrival ? toDate(input.arrival) : r.arrival;
+    if (inside && arrival.getTime() !== r.arrival.getTime()) {
+      throw new ConflictException({ code: 'ALREADY_CHECKED_IN' });
+    }
+    const departure = input.departure ? toDate(input.departure) : r.departure;
+    period(arrival, departure);
+    const today = await this.today(tx, ctx);
+    if (arrival.getTime() !== r.arrival.getTime() && arrival < today) {
+      throw new BadRequestException({ code: 'ARRIVAL_PAST' });
+    }
+    if (inside && departure < today) throw new BadRequestException({ code: 'DATES_INVALID' });
+    const roomId = input.roomId ?? r.roomId;
+    // The old room first, then the new: a swap between two desks waits instead of crossing.
+    const moving = roomId !== r.roomId;
+    if (input.taxCodeId) await this.expectParty(tx, r.customerId, input.taxCodeId);
+    const room = await lockRoom(tx, scope, roomId);
+    if (room.branchId !== r.branchId) throw new BadRequestException({ code: 'ROOM_OTHER_BRANCH' });
+    if (moving) {
+      if (!room.isActive || room.state === 'out_of_order') {
+        throw new ConflictException({ code: 'ROOM_NOT_AVAILABLE' });
+      }
+      if (inside && room.state !== 'clean') throw new ConflictException({ code: 'ROOM_NOT_READY' });
+      // Someone due out today is still in until they check out.
+      if (inside && (await tx.htlReservation.count({ where: { roomId, status: 'checked_in' } }))) {
+        throw new ConflictException({ code: 'ROOM_OCCUPIED' });
+      }
+    }
+    await expectFree(tx, roomId, arrival, departure, today, id);
+    await tx.htlReservation.update({
+      where: { id },
+      data: {
+        roomId,
+        arrival,
+        departure,
+        ...(input.nightlyRate ? { nightlyRate: input.nightlyRate } : {}),
+        ...(input.adults === undefined ? {} : { adults: input.adults }),
+        ...(input.children === undefined ? {} : { children: input.children }),
+        ...(input.notes === undefined ? {} : { notes: input.notes }),
+        ...(input.taxCodeId ? { taxCodeId: input.taxCodeId } : {}),
+      },
+      select: { id: true },
+    });
+    if (moving && inside) {
+      await tx.htlRoom.update({
+        where: { id: r.roomId },
+        data: { state: 'dirty' },
+        select: { id: true },
+      });
+    }
+    await audit(tx, ctx, 'reservation.update', 'htl_reservation', id, input);
+  }
+
+  /** The guest arrives: the room must be free and clean, and every guest has their papers. */
+  async checkIn(tx: TenantTx, ctx: Ctx, scope: BranchScope, id: string, guests: GuestInput[]) {
+    const r = await lockReservation(tx, scope, id);
+    if (r.status !== 'booked') throw new ConflictException({ code: 'RESERVATION_CLOSED' });
+    const today = await this.today(tx, ctx);
+    if (r.arrival > today) throw new ConflictException({ code: 'CHECK_IN_EARLY' });
+    if (r.departure <= today) throw new ConflictException({ code: 'CHECK_IN_LATE' });
+    const room = await lockRoom(tx, scope, r.roomId);
+    if (await tx.htlReservation.count({ where: { roomId: room.id, status: 'checked_in' } })) {
+      throw new ConflictException({ code: 'ROOM_OCCUPIED' });
+    }
+    if (!room.isActive || room.state === 'out_of_order') {
+      throw new ConflictException({ code: 'ROOM_NOT_AVAILABLE' });
+    }
+    if (room.state !== 'clean') throw new ConflictException({ code: 'ROOM_NOT_READY' });
+    await tx.htlGuest.deleteMany({ where: { reservationId: id } });
+    await tx.htlGuest.createMany({
+      data: guests.map((g) => ({ ...g, tenantId: ctx.tenantId, reservationId: id })),
+    });
+    await tx.htlReservation.update({
+      where: { id },
+      data: { status: 'checked_in', checkedInAt: new Date() },
+      select: { id: true },
+    });
+    // Identity numbers stay out of the audit log.
+    await audit(tx, ctx, 'check_in', 'htl_reservation', id, { guests: guests.length });
+  }
+
+  async addCharge(
+    tx: TenantTx,
+    ctx: Ctx,
+    scope: BranchScope,
+    id: string,
+    input: { description: string; qty: string; unitPrice: string },
+  ) {
+    const r = await lockReservation(tx, scope, id);
+    if (r.status !== 'booked' && r.status !== 'checked_in') {
+      throw new ConflictException({ code: 'RESERVATION_CLOSED' });
+    }
+    const row = await tx.htlCharge.create({
+      data: { ...input, tenantId: ctx.tenantId, reservationId: id, createdBy: ctx.userId },
+      select: { id: true },
+    });
+    await audit(tx, ctx, 'charge.add', 'htl_reservation', id, {
+      chargeId: row.id,
+      amount: mul(input.unitPrice, input.qty),
+    });
+    return row;
+  }
+
+  async voidCharge(tx: TenantTx, ctx: Ctx, scope: BranchScope, id: string, chargeId: string) {
+    const r = await lockReservation(tx, scope, id);
+    if (r.status !== 'booked' && r.status !== 'checked_in') {
+      throw new ConflictException({ code: 'RESERVATION_CLOSED' });
+    }
+    const n = await tx.htlCharge.updateMany({
+      where: { id: chargeId, reservationId: id, voided: false },
+      data: { voided: true },
+    });
+    if (!n.count) throw new NotFoundException({ code: 'CHARGE_NOT_FOUND' });
+    await audit(tx, ctx, 'charge.void', 'htl_reservation', id, { chargeId });
+  }
+
+  /** A booking that will not happen. Money held for it is given back first. */
+  async close(
+    tx: TenantTx,
+    ctx: Ctx,
+    scope: BranchScope,
+    id: string,
+    status: 'cancelled' | 'no_show',
+  ) {
+    const r = await lockReservation(tx, scope, id);
+    if (r.status !== 'booked') throw new ConflictException({ code: 'RESERVATION_CLOSED' });
+    if (status === 'no_show' && r.arrival > (await this.today(tx, ctx))) {
+      throw new ConflictException({ code: 'CHECK_IN_EARLY' });
+    }
+    if (await this.money.holdsMoney(tx, id)) throw new ConflictException({ code: 'DEPOSIT_HELD' });
+    await tx.htlReservation.update({ where: { id }, data: { status }, select: { id: true } });
+    await audit(tx, ctx, `reservation.${status}`, 'htl_reservation', id);
+  }
+}

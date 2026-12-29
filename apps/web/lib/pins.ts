@@ -43,7 +43,14 @@ function save(userId: string, ids: string[]): void {
 }
 
 // What sets a line of business apart.
-const OWN: readonly GroupId[] = ['pos', 'restaurant', 'manufacturing', 'projects', 'maintenance'];
+const OWN: readonly GroupId[] = [
+  'pos',
+  'restaurant',
+  'manufacturing',
+  'projects',
+  'maintenance',
+  'hotel',
+];
 
 /**
  * Four sections after home, leaving out settings and approvals. A company with one or two

@@ -362,7 +362,8 @@ export class BillingService implements OnModuleInit {
   /** The customer's money not yet set against an invoice, oldest first. */
   private async advanceMoney(tx: TenantTx, customerId: string) {
     const rows = (await advances(tx, 'customer', customerId)).filter(
-      (r) => !r.pending && compare(r.left, '0') > 0,
+      // A patient's or a hotel guest's deposit stays with its stay.
+      (r) => !r.pending && !r.held && compare(r.left, '0') > 0,
     );
     return { rows, available: add('0', ...rows.map((r) => r.left)) };
   }

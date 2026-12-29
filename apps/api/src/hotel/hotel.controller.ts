@@ -1,0 +1,416 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { z } from 'zod';
+import { DateOnly } from '../accounting/dates.js';
+import { SessionGuard } from '../auth/session.guard.js';
+import { AuthzService } from '../authz/authz.service.js';
+import { BranchScoped, BranchShared, branchScope } from '../authz/branch-scope.js';
+import {
+  PermissionGuard,
+  RequireAnyPermission,
+  RequireModule,
+  RequirePermission,
+  type AuthzRequest,
+} from '../authz/permission.guard.js';
+import { ZodPipe } from '../common/zod.pipe.js';
+import { PrismaService } from '../database/prisma.service.js';
+import { ctxOf, inTenant, text, uuid } from '../restaurant/common.js';
+import { StayMoneyService } from './money.service.js';
+import { ReservationsService } from './reservations.service.js';
+import { RoomsService } from './rooms.service.js';
+
+const money = z.string().regex(/^\d{1,12}(\.\d{1,4})?$/);
+const positive = money.refine((v) => Number(v) > 0);
+const percent = z
+  .string()
+  .regex(/^\d{1,3}(\.\d{1,2})?$/)
+  .refine((v) => Number(v) <= 100);
+const count = z.number().int().min(0).max(20);
+
+const Type = {
+  name: text(80),
+  nightlyPrice: positive,
+  maxGuests: z.number().int().min(1).max(20).optional(),
+};
+const TypeBody = z.strictObject(Type);
+const TypePatch = z.strictObject({ ...Type, isActive: z.boolean() }).partial();
+const Room = { typeId: uuid, number: text(20), floor: text(20).nullable().optional() };
+const RoomBody = z.strictObject({ ...Room, branchId: uuid });
+const RoomPatch = z.strictObject({ ...Room, isActive: z.boolean() }).partial();
+const StateBody = z.strictObject({ state: z.enum(['clean', 'dirty', 'out_of_order']) });
+const SettingsBody = z.strictObject({
+  feePercent: percent,
+  feeName: text(80).nullable().optional(),
+});
+const Reservation = {
+  roomId: uuid,
+  arrival: DateOnly,
+  departure: DateOnly,
+  nightlyRate: positive,
+  adults: count.min(1).optional(),
+  children: count.optional(),
+  notes: text(500).nullable().optional(),
+  taxCodeId: uuid.optional(),
+};
+const ReservationBody = z.strictObject({
+  ...Reservation,
+  customerId: uuid,
+  taxCodeId: uuid,
+  source: text(60).nullable().optional(),
+});
+const ReservationPatchBody = z.strictObject(Reservation).partial();
+const ListQuery = z.strictObject({
+  status: z.enum(['booked', 'checked_in', 'checked_out', 'cancelled', 'no_show']).optional(),
+});
+const PeriodQuery = z.strictObject({
+  arrival: DateOnly,
+  departure: DateOnly,
+  except: uuid.optional(),
+});
+const CheckInBody = z.strictObject({
+  guests: z
+    .array(
+      z.strictObject({
+        name: text(160),
+        idType: z.enum(['national', 'residence', 'passport', 'gcc']),
+        idNumber: text(40),
+        nationality: text(60),
+      }),
+    )
+    .min(1)
+    .max(20),
+});
+const ChargeBody = z.strictObject({
+  description: text(160),
+  qty: z
+    .string()
+    .regex(/^\d{1,6}(\.\d{1,3})?$/)
+    .refine((v) => Number(v) > 0),
+  unitPrice: positive,
+});
+const PaymentBody = z.strictObject({ requestId: uuid, accountId: uuid, amount: positive });
+const CheckoutBody = z.strictObject({
+  departure: DateOnly,
+  total: money,
+  accountId: uuid.optional(),
+  amount: money,
+  onAccount: z.boolean().optional(),
+});
+
+@Controller('hotel')
+@UseGuards(SessionGuard, PermissionGuard)
+@RequireModule('hotel')
+export class HotelController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly rooms: RoomsService,
+    private readonly reservations: ReservationsService,
+    private readonly money: StayMoneyService,
+  ) {}
+
+  @Get('options')
+  @RequireAnyPermission('hotel.reservations.view', 'hotel.rooms.manage', 'hotel.collect')
+  @BranchScoped()
+  options(@Req() req: AuthzRequest) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.rooms.options(tx, scope));
+  }
+
+  @Get('board')
+  @RequirePermission('hotel.rooms.view')
+  @BranchScoped()
+  board(@Req() req: AuthzRequest) {
+    const scope = branchScope(req);
+    const names = AuthzService.allows(req.grants!, 'hotel.reservations.view');
+    return inTenant(this.prisma, req, (tx) => this.rooms.board(tx, ctxOf(req), scope, names));
+  }
+
+  @Get('availability')
+  @RequirePermission('hotel.reservations.view')
+  @BranchScoped()
+  availability(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(PeriodQuery)) q: z.infer<typeof PeriodQuery>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) =>
+      this.rooms.available(tx, ctxOf(req), scope, q.arrival, q.departure, q.except),
+    );
+  }
+
+  @Get('settings')
+  @RequirePermission('hotel.rooms.view')
+  @BranchShared()
+  settings(@Req() req: AuthzRequest) {
+    return inTenant(this.prisma, req, (tx) => this.rooms.settings(tx));
+  }
+
+  @Put('settings')
+  @RequirePermission('hotel.rooms.manage')
+  async saveSettings(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(SettingsBody)) body: z.infer<typeof SettingsBody>,
+  ) {
+    await inTenant(this.prisma, req, (tx) => this.rooms.saveSettings(tx, ctxOf(req), body));
+    return { ok: true };
+  }
+
+  @Get('room-types')
+  @RequirePermission('hotel.rooms.view')
+  @BranchShared()
+  types(@Req() req: AuthzRequest) {
+    return inTenant(this.prisma, req, (tx) => this.rooms.types(tx));
+  }
+
+  @Post('room-types')
+  @HttpCode(201)
+  @RequirePermission('hotel.rooms.manage')
+  createType(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(TypeBody)) body: z.infer<typeof TypeBody>,
+  ) {
+    return inTenant(this.prisma, req, (tx) => this.rooms.createType(tx, ctxOf(req), body));
+  }
+
+  @Patch('room-types/:id')
+  @RequirePermission('hotel.rooms.manage')
+  async updateType(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(TypePatch)) body: z.infer<typeof TypePatch>,
+  ) {
+    await inTenant(this.prisma, req, (tx) => this.rooms.updateType(tx, ctxOf(req), id, body));
+    return { id };
+  }
+
+  @Post('rooms')
+  @HttpCode(201)
+  @RequirePermission('hotel.rooms.manage')
+  @BranchScoped()
+  createRoom(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(RoomBody)) body: z.infer<typeof RoomBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.rooms.createRoom(tx, ctxOf(req), scope, body));
+  }
+
+  @Patch('rooms/:id')
+  @RequirePermission('hotel.rooms.manage')
+  @BranchScoped()
+  async updateRoom(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(RoomPatch)) body: z.infer<typeof RoomPatch>,
+  ) {
+    const scope = branchScope(req);
+    await inTenant(this.prisma, req, (tx) =>
+      this.rooms.updateRoom(tx, ctxOf(req), scope, id, body),
+    );
+    return { id };
+  }
+
+  @Post('rooms/:id/state')
+  @HttpCode(200)
+  @RequirePermission('hotel.housekeeping')
+  @BranchScoped()
+  async roomState(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(StateBody)) body: z.infer<typeof StateBody>,
+  ) {
+    const scope = branchScope(req);
+    await inTenant(this.prisma, req, (tx) =>
+      this.rooms.setState(tx, ctxOf(req), scope, id, body.state),
+    );
+    return { id };
+  }
+
+  @Get('reservations')
+  @RequirePermission('hotel.reservations.view')
+  @BranchScoped()
+  list(@Req() req: AuthzRequest, @Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.reservations.list(tx, scope, q.status));
+  }
+
+  @Get('reservations/:id')
+  @RequirePermission('hotel.reservations.view')
+  @BranchScoped()
+  get(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    const fullIds = AuthzService.allows(req.grants!, 'hotel.reservations.manage');
+    return inTenant(this.prisma, req, (tx) =>
+      this.reservations.get(tx, ctxOf(req), scope, id, fullIds),
+    );
+  }
+
+  @Post('reservations')
+  @HttpCode(201)
+  @RequirePermission('hotel.reservations.manage')
+  @BranchScoped()
+  create(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(ReservationBody)) body: z.infer<typeof ReservationBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) =>
+      this.reservations.create(tx, ctxOf(req), scope, body),
+    );
+  }
+
+  @Patch('reservations/:id')
+  @RequirePermission('hotel.reservations.manage')
+  @BranchScoped()
+  async update(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(ReservationPatchBody)) body: z.infer<typeof ReservationPatchBody>,
+  ) {
+    const scope = branchScope(req);
+    await inTenant(this.prisma, req, (tx) =>
+      this.reservations.update(tx, ctxOf(req), scope, id, body),
+    );
+    return { id };
+  }
+
+  @Post('reservations/:id/check-in')
+  @HttpCode(200)
+  @RequirePermission('hotel.reservations.manage')
+  @BranchScoped()
+  async checkIn(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(CheckInBody)) body: z.infer<typeof CheckInBody>,
+  ) {
+    const scope = branchScope(req);
+    await inTenant(this.prisma, req, (tx) =>
+      this.reservations.checkIn(tx, ctxOf(req), scope, id, body.guests),
+    );
+    return { id };
+  }
+
+  @Post('reservations/:id/cancel')
+  @HttpCode(200)
+  @RequirePermission('hotel.reservations.manage')
+  @BranchScoped()
+  async cancel(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    await inTenant(this.prisma, req, (tx) =>
+      this.reservations.close(tx, ctxOf(req), scope, id, 'cancelled'),
+    );
+    return { id };
+  }
+
+  @Post('reservations/:id/no-show')
+  @HttpCode(200)
+  @RequirePermission('hotel.reservations.manage')
+  @BranchScoped()
+  async noShow(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    await inTenant(this.prisma, req, (tx) =>
+      this.reservations.close(tx, ctxOf(req), scope, id, 'no_show'),
+    );
+    return { id };
+  }
+
+  @Post('reservations/:id/charges')
+  @HttpCode(201)
+  @RequirePermission('hotel.reservations.manage')
+  @BranchScoped()
+  addCharge(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(ChargeBody)) body: z.infer<typeof ChargeBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) =>
+      this.reservations.addCharge(tx, ctxOf(req), scope, id, body),
+    );
+  }
+
+  @Post('reservations/:id/charges/:chargeId/void')
+  @HttpCode(200)
+  @RequirePermission('hotel.reservations.manage')
+  @BranchScoped()
+  async voidCharge(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('chargeId', new ParseUUIDPipe()) chargeId: string,
+  ) {
+    const scope = branchScope(req);
+    await inTenant(this.prisma, req, (tx) =>
+      this.reservations.voidCharge(tx, ctxOf(req), scope, id, chargeId),
+    );
+    return { id };
+  }
+
+  @Post('reservations/:id/payments')
+  @HttpCode(201)
+  @RequirePermission('hotel.collect')
+  @BranchScoped()
+  pay(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(PaymentBody)) body: z.infer<typeof PaymentBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) =>
+      this.money.takePayment(tx, ctxOf(req), scope, id, body),
+    );
+  }
+
+  @Post('reservations/:id/payments/:receiptId/refund')
+  @HttpCode(201)
+  @RequirePermission('hotel.collect')
+  @BranchScoped()
+  refund(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('receiptId', new ParseUUIDPipe()) receiptId: string,
+    @Body(new ZodPipe(PaymentBody)) body: z.infer<typeof PaymentBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) =>
+      this.money.refundPayment(tx, ctxOf(req), scope, id, receiptId, body),
+    );
+  }
+
+  @Post('reservations/:id/check-out')
+  @HttpCode(200)
+  @RequirePermission('hotel.collect')
+  @BranchScoped()
+  checkOut(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(CheckoutBody)) body: z.infer<typeof CheckoutBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.money.checkout(tx, ctxOf(req), scope, id, body));
+  }
+
+  @Post('reservations/:id/collect')
+  @HttpCode(201)
+  @RequirePermission('hotel.collect')
+  @BranchScoped()
+  collect(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(PaymentBody)) body: z.infer<typeof PaymentBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.money.collect(tx, ctxOf(req), scope, id, body));
+  }
+}

@@ -1,0 +1,232 @@
+import { randomUUID } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { billOf } from '../src/hotel/common.js';
+import { company, get, member, send, useApp, type Co } from './harness.js';
+
+useApp();
+
+const day = (offset: number) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(
+    new Date(Date.now() + offset * 86_400_000),
+  );
+
+async function setup() {
+  const c = await company('2026-01-01');
+  const tax = (
+    await send(c.s, 'post', '/v1/sales/tax-codes', {
+      code: 'S15',
+      nameAr: 'ضريبة 15',
+      nameEn: 'VAT 15',
+      rate: '15',
+      category: 'S',
+    }).expect(201)
+  ).body.id as string;
+  const guest = (
+    await send(c.s, 'post', '/v1/sales/customers', {
+      code: 'G1',
+      nameAr: 'نزيل',
+      nameEn: 'Guest',
+    }).expect(201)
+  ).body.id as string;
+  await send(c.s, 'put', '/v1/sales/settings', {
+    revenueAccountId: c.pick('revenue'),
+    returnsAccountId: c.pick('revenue'),
+    cogsAccountId: c.pick('expense'),
+  }).expect(200);
+  const { branches } = (await get(c.s, '/v1/hotel/options').expect(200)).body;
+  const cash = branches[0].accounts.find((a: { code: string }) => a.code === '1101').id as string;
+  const type = (
+    await send(c.s, 'post', '/v1/hotel/room-types', {
+      name: 'غرفة مزدوجة',
+      nightlyPrice: '199.99',
+    }).expect(201)
+  ).body.id as string;
+  const room = async (number: string) =>
+    (
+      await send(c.s, 'post', '/v1/hotel/rooms', {
+        branchId: c.branch,
+        typeId: type,
+        number,
+      }).expect(201)
+    ).body.id as string;
+  return { c, tax, guest, cash, type, room };
+}
+
+type X = Awaited<ReturnType<typeof setup>>;
+
+async function book(x: X, roomId: string, from = 0, to = 3) {
+  return await send(x.c.s, 'post', '/v1/hotel/reservations', {
+    roomId,
+    customerId: x.guest,
+    arrival: day(from),
+    departure: day(to),
+    nightlyRate: '199.99',
+    taxCodeId: x.tax,
+  });
+}
+
+const papers = {
+  guests: [{ name: 'محمد', idType: 'national', idNumber: '1000000001', nationality: 'سعودي' }],
+};
+
+const folio = async (c: Co, id: string) =>
+  (await get(c.s, `/v1/hotel/reservations/${id}`).expect(200)).body;
+
+describe('the bill of a stay', () => {
+  it('adds the fee on the room price alone', () => {
+    expect(
+      billOf({
+        nights: 3,
+        rate: '199.99',
+        charges: [{ qty: '2', unitPrice: '15' }],
+        feePercent: '5',
+        currency: 'SAR',
+      }),
+    ).toEqual({ nights: 3, room: '599.97', services: '30', fee: '30.00', total: '659.97' });
+  });
+});
+
+describe('a hotel stay', () => {
+  it('books without overlap, checks in with papers and bills at check-out', async () => {
+    const x = await setup();
+    const { c } = x;
+    await send(c.s, 'put', '/v1/hotel/settings', {
+      feePercent: '5',
+      feeName: 'رسم البلدية',
+    }).expect(200);
+    const r101 = await x.room('101');
+    const first = await book(x, r101).then((r) => r);
+    expect(first.status).toBe(201);
+    const id = first.body.id as string;
+    expect((await book(x, r101, 2, 4)).status).toBe(409);
+    // The day one leaves, another may arrive.
+    expect((await book(x, r101, 3, 4)).status).toBe(201);
+    expect(
+      (await get(c.s, `/v1/hotel/availability?arrival=${day(0)}&departure=${day(1)}`).expect(200))
+        .body,
+    ).toEqual([]);
+
+    const paid = { requestId: randomUUID(), accountId: x.cash, amount: '200' };
+    const a = await send(c.s, 'post', `/v1/hotel/reservations/${id}/payments`, paid).expect(201);
+    const again = await send(c.s, 'post', `/v1/hotel/reservations/${id}/payments`, paid).expect(
+      201,
+    );
+    expect(again.body.receiptId).toBe(a.body.receiptId);
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/cancel`).expect(409);
+
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-in`, { guests: [] }).expect(400);
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-in`, papers).expect(200);
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/charges`, {
+      description: 'غسيل',
+      qty: '2',
+      unitPrice: '15',
+    }).expect(201);
+
+    const before = await folio(c, id);
+    expect(before.bill).toMatchObject({ nights: 3, total: '659.97' });
+    expect(Number(before.deposits)).toBe(200);
+    // Gone the day they came is one night.
+    expect(before.leaveNow).toMatchObject({ nights: 1, departure: day(1) });
+
+    const out = `/v1/hotel/reservations/${id}/check-out`;
+    const body = { departure: day(3), total: '659.97', accountId: x.cash, amount: '459.97' };
+    await send(c.s, 'post', out, { ...body, total: '600' }).expect(409);
+    await send(c.s, 'post', out, { ...body, amount: '400' }).expect(409);
+    await send(c.s, 'post', out, { ...body, departure: day(0) }).expect(400);
+    await send(c.s, 'post', out, body).expect(200);
+    await send(c.s, 'post', out, body).expect(409);
+
+    const after = await folio(c, id);
+    expect(after.status).toBe('checked_out');
+    expect(after.invoiceTotal).toBe('659.97');
+    expect(Number(after.owed)).toBe(0);
+    expect(Number(after.deposits)).toBe(0);
+    const board = (await get(c.s, '/v1/hotel/board').expect(200)).body;
+    expect(board.rooms[0]).toMatchObject({ state: 'dirty', occupied: false });
+    await send(c.s, 'post', `/v1/hotel/rooms/${r101}/state`, { state: 'clean' }).expect(200);
+  });
+
+  it('leaves a balance on account, collects it later, and returns an unused deposit', async () => {
+    const x = await setup();
+    const { c } = x;
+    const r1 = await x.room('1');
+    const id = (await book(x, r1, 0, 2)).body.id as string;
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-in`, papers).expect(200);
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-out`, {
+      departure: day(2),
+      total: '399.98',
+      amount: '0',
+      onAccount: true,
+    }).expect(200);
+    expect(Number((await folio(c, id)).owed)).toBe(399.98);
+    const pay = { requestId: randomUUID(), accountId: x.cash, amount: '399.98' };
+    const got = await send(c.s, 'post', `/v1/hotel/reservations/${id}/collect`, pay).expect(201);
+    const same = await send(c.s, 'post', `/v1/hotel/reservations/${id}/collect`, pay).expect(201);
+    expect(same.body.receiptId).toBe(got.body.receiptId);
+    expect(Number((await folio(c, id)).owed)).toBe(0);
+
+    // A cancelled booking: the money is given back from the stay, then it can be cancelled.
+    const r2 = await x.room('2');
+    const later = (await book(x, r2, 5, 6)).body.id as string;
+    const dep = await send(c.s, 'post', `/v1/hotel/reservations/${later}/payments`, {
+      requestId: randomUUID(),
+      accountId: x.cash,
+      amount: '100',
+    }).expect(201);
+    await send(
+      c.s,
+      'post',
+      `/v1/hotel/reservations/${later}/payments/${dep.body.receiptId}/refund`,
+      { requestId: randomUUID(), accountId: x.cash, amount: '100' },
+    ).expect(201);
+    await send(c.s, 'post', `/v1/hotel/reservations/${later}/cancel`).expect(200);
+  });
+
+  it('moves only into a room nobody is in, and counts the debt against the limit', async () => {
+    const x = await setup();
+    const { c } = x;
+    await send(c.s, 'patch', `/v1/sales/customers/${x.guest}`, { creditLimit: '100' }).expect(200);
+    const [r1, r2] = [await x.room('1'), await x.room('2')];
+    const a = (await book(x, r1, 0, 2)).body.id as string;
+    const b = (await book(x, r2, 0, 1)).body.id as string;
+    for (const id of [a, b]) {
+      await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-in`, papers).expect(200);
+    }
+    await send(c.s, 'patch', `/v1/hotel/reservations/${a}`, { roomId: r2 }).expect(409);
+    await send(c.s, 'post', `/v1/hotel/reservations/${a}/payments`, {
+      requestId: randomUUID(),
+      accountId: x.cash,
+      amount: '1000',
+    }).expect(201);
+    // 399.98 on the bill, 1000 held: nothing is left owing, so the limit does not stop it.
+    await send(c.s, 'post', `/v1/hotel/reservations/${a}/check-out`, {
+      departure: day(2),
+      total: '399.98',
+      amount: '0',
+    }).expect(200);
+    const after = await folio(c, a);
+    expect(Number(after.deposits)).toBeCloseTo(600.02);
+    // A guest who leaves the day they came pays that night.
+    expect((await folio(c, b)).leaveNow).toBeNull();
+    const reader = await member(c, 'reader@example.com', ['hotel.reservations.view']);
+    const seen = (await get(reader, `/v1/hotel/reservations/${b}`).expect(200)).body;
+    expect(seen.guests[0].idNumber).toBe('••••0001');
+  });
+
+  it('keeps names from those who may only clean, and needs the module', async () => {
+    const x = await setup();
+    const { c } = x;
+    const r1 = await x.room('1');
+    await book(x, r1, 0, 1);
+    const cleaner = await member(c, 'clean@example.com', [
+      'hotel.rooms.view',
+      'hotel.housekeeping',
+    ]);
+    const rooms = (await get(cleaner, '/v1/hotel/board').expect(200)).body.rooms;
+    expect(rooms[0].arriving).toEqual({ arrival: day(0), departure: day(1) });
+    await get(cleaner, '/v1/hotel/reservations').expect(403);
+    await send(cleaner, 'post', `/v1/hotel/rooms/${r1}/state`, { state: 'dirty' }).expect(200);
+    const id = (await get(c.s, '/v1/hotel/reservations').expect(200)).body[0].id as string;
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-in`, papers).expect(409);
+  });
+});

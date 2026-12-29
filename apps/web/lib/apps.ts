@@ -135,6 +135,13 @@ export const APP_GROUPS: readonly AppGroup[] = [
         needs: ['sales', 'accounting'],
       },
       {
+        key: 'hotel',
+        name: 'الفندق',
+        hint: 'الغرف والحجوزات والنزلاء',
+        icon: 'building',
+        needs: ['sales', 'accounting'],
+      },
+      {
         key: 'maintenance',
         name: 'الصيانة',
         hint: 'أعطال المعدات والصيانة الدورية',
@@ -297,7 +304,7 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
       ]),
       industry('cafe', 'مقهى', [...SHOP, 'restaurant', 'manufacturing', 'fixed_assets', 'hr']),
       industry('bakery', 'مخبز أو حلويات', [...SHOP, 'manufacturing', 'fixed_assets', 'shop']),
-      industry('hotel', 'فندق أو شقق مفروشة', [...TRADE, 'hr', 'maintenance', 'website']),
+      industry('hotel', 'فندق أو شقق مفروشة', [...TRADE, 'hr', 'maintenance', 'website', 'hotel']),
     ],
   },
   {
@@ -366,6 +373,7 @@ const SPECIALTY = new Set([
   'distribution',
   'pharmacy',
   'real_estate',
+  'hotel',
 ]);
 
 /**
