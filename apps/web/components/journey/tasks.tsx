@@ -20,6 +20,7 @@ import { DIST, type Summary } from '../distribution/data';
 import { PHARM, type ExpiryRow } from '../pharmacy/data';
 import { RE, type DueRow, type LeaseRow } from '../real-estate/data';
 import { CLN, clock, STATUS, type Appointment } from '../clinic/data';
+import { HOTEL, type Board } from '../hotel/data';
 import type { OrderRow as PurchaseOrder } from '../purchases/types';
 import type { ProjectRow } from '../projects/data';
 import { ReminderDialog, type Reminder } from '../sales/reminder-dialog';
@@ -263,6 +264,47 @@ async function propertyTasks(access: Access): Promise<Task[]> {
   return pickInTurn([owed, ending], ROWS);
 }
 
+/** A hotel's day: who is due to arrive and leave, and the rooms still to be cleaned. */
+async function lodgingTasks(access: Access): Promise<Task[]> {
+  if (journeyOf(access.company.sector)?.kind !== 'lodging' || !access.modules.includes('hotel'))
+    return [];
+  if (!can(access, 'hotel.rooms.view')) return [];
+  const { today, rooms } = await api<Board>(`${HOTEL}/board`);
+  // Who may only clean sees rooms, not who is coming or leaving.
+  const desk = can(access, 'hotel.reservations.view');
+  const name = (room: string, guest: string | undefined) =>
+    guest ? tr('غرفة {room}: {guest}', { room, guest }) : tr('غرفة {room}', { room });
+  const link = (id: string | undefined) => (id ? `/hotel/reservations/${id}` : '/hotel');
+  const leaving: Task[] = rooms
+    .filter((r) => desk && r.occupied && r.stay && r.stay.departure <= today)
+    .map((r) => ({
+      key: `leave-${r.id}`,
+      title: name(r.number, r.stay!.guest),
+      note: tr('مغادر اليوم'),
+      href: link(r.stay!.id),
+      action: tr('افتح'),
+    }));
+  const coming: Task[] = rooms
+    .filter((r) => desk && r.arriving && r.arriving.arrival <= today)
+    .map((r) => ({
+      key: `arrive-${r.id}`,
+      title: name(r.number, r.arriving!.guest),
+      note: r.arriving!.arrival < today ? tr('متأخر عن الوصول') : tr('واصل اليوم'),
+      href: link(r.arriving!.id),
+      action: r.arriving!.arrival < today ? tr('افتح') : tr('سكّن'),
+    }));
+  const dirty: Task[] = rooms
+    .filter((r) => !r.occupied && r.state === 'dirty')
+    .map((r) => ({
+      key: `clean-${r.id}`,
+      title: tr('غرفة {room}', { room: r.number }),
+      note: tr('تحتاج تنظيف'),
+      href: '/hotel',
+      action: tr('افتح'),
+    }));
+  return pickInTurn([leaving, coming, dirty], ROWS);
+}
+
 /** A pharmacy's day: batches that are expired or will be soon. */
 async function pharmacyTasks(access: Access): Promise<Task[]> {
   if (!access.modules.includes('pharmacy') || !canCompany(access, 'inventory.stock.view'))
@@ -458,6 +500,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
       distributionTasks(access).catch(() => [] as Task[]),
       pharmacyTasks(access).catch(() => [] as Task[]),
       propertyTasks(access).catch(() => [] as Task[]),
+      lodgingTasks(access).catch(() => [] as Task[]),
     ]).then(
       ([
         projects,
@@ -472,6 +515,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
         rounds,
         expiring,
         properties,
+        stays,
       ]) =>
         !stop &&
         setFound({
@@ -484,6 +528,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
             ...rounds,
             ...expiring,
             ...properties,
+            ...stays,
             ...orders,
             ...repairs.filter((r) => !r.key.startsWith('ready-')),
             ...shop,

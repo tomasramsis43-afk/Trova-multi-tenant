@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
 import { toDate } from '../accounting/dates.js';
-import { branchWhere, type BranchScope } from '../authz/branch-scope.js';
+import { branchWhere, inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { companyDay } from '../clinic/common.js';
 import { expectBranch, isDuplicate } from '../restaurant/common.js';
 import { receivingAccounts } from '../sales/receipt.service.js';
@@ -199,7 +199,7 @@ export class RoomsService {
   }
 
   /** Every room as it is today. Without the right to see stays, no guest names or numbers. */
-  async board(tx: TenantTx, ctx: Ctx, scope: BranchScope, names: boolean) {
+  async board(tx: TenantTx, ctx: Ctx, scope: BranchScope, named: BranchScope) {
     const today = toDate(await companyDay(tx, ctx.tenantId));
     const rooms = await tx.htlRoom.findMany({
       where: { isActive: true, ...branchWhere(scope) },
@@ -220,10 +220,12 @@ export class RoomsService {
         })
       ).map((c) => [c.id, c.nameAr]),
     );
-    const brief = (s: (typeof stays)[number] | undefined) =>
+    const brief = (s: (typeof stays)[number] | undefined, branchId: string) =>
       s
         ? {
-            ...(names ? { id: s.id, number: s.number, guest: guests.get(s.customerId) ?? '' } : {}),
+            ...(inBranchScope(named, branchId)
+              ? { id: s.id, number: s.number, guest: guests.get(s.customerId) ?? '' }
+              : {}),
             arrival: iso(s.arrival),
             departure: iso(s.departure),
           }
@@ -246,8 +248,8 @@ export class RoomsService {
             state: r.state,
             occupied: Boolean(inside),
             departing: Boolean(inside && inside.departure <= today),
-            stay: brief(inside),
-            arriving: brief(coming),
+            stay: brief(inside, r.branchId),
+            arriving: brief(coming, r.branchId),
           };
         })
         .sort((a, b) => a.number.localeCompare(b.number, 'ar', { numeric: true })),

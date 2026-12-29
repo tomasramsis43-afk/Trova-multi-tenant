@@ -343,3 +343,79 @@ export function CheckoutDialog({
     </Dialog>
   );
 }
+
+/** Cancel or no-show. With a deposit, says how much is kept as a fee and returns the rest. */
+export function CloseDialog({
+  stay,
+  options,
+  status,
+  collect,
+  onClose,
+  onSaved,
+}: Props & { options: Options; status: 'cancel' | 'no-show'; collect: boolean }) {
+  const held = Number(stay.deposits) > 0;
+  const accounts = options.branches.find((b) => b.id === stay.branchId)?.accounts ?? [];
+  const [fee, setFee] = useState('0');
+  const [accountId, setAccount] = useState(accounts[0]?.id ?? '');
+  const { busy, error, save } = useSave(onSaved);
+  const value = latin(fee) || '0';
+  const within = isMoney(value) && Number(value) <= Number(stay.deposits);
+  const back = within ? Number(stay.deposits) - Number(value) : 0;
+  const valid = !held || (collect && within && (back <= 0 || accountId !== ''));
+
+  return (
+    <Dialog
+      title={status === 'cancel' ? tr('إلغاء الحجز') : tr('لم يحضر')}
+      onClose={onClose}
+      footer={
+        <DialogButtons
+          onClose={onClose}
+          disabled={busy || !valid}
+          onSave={() =>
+            void save(() =>
+              api(`${HOTEL}/reservations/${stay.id}/${status}`, {
+                method: 'POST',
+                body: held ? { fee: value, accountId: back > 0 ? accountId : undefined } : {},
+              }),
+            )
+          }
+        />
+      }
+    >
+      {error ? <Alert tone="bad" title={error} /> : null}
+      <p>{tr('الغرفة هتتفتح للحجز تاني.')}</p>
+      {held && !collect ? (
+        <Alert tone="bad" title={tr('فيه دفعة مقدمة. اللي بيحصّل هو اللي يقفل الحجز.')} />
+      ) : null}
+      {held && collect ? (
+        <>
+          <p>{tr('مدفوع مقدمًا {amount}', { amount: formatAmount(stay.deposits) })}</p>
+          <Field
+            label={tr('رسم إلغاء يتخصم من الدفعة')}
+            inputMode="decimal"
+            value={fee}
+            onChange={(e) => setFee(e.target.value)}
+            hint={
+              within
+                ? tr('هيترد للنزيل {amount}', { amount: formatAmount(back.toFixed(2)) })
+                : tr('الرسم أكبر من المدفوع.')
+            }
+          />
+          {back > 0 ? (
+            <SelectField
+              label={tr('الحساب')}
+              value={accountId}
+              onChange={(e) => setAccount(e.target.value)}
+            >
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.code} {a.nameAr}
+                </option>
+              ))}
+            </SelectField>
+          ) : null}
+        </>
+      ) : null}
+    </Dialog>
+  );
+}

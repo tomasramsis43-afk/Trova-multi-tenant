@@ -15,8 +15,7 @@ import {
 import { z } from 'zod';
 import { DateOnly } from '../accounting/dates.js';
 import { SessionGuard } from '../auth/session.guard.js';
-import { AuthzService } from '../authz/authz.service.js';
-import { BranchScoped, BranchShared, branchScope } from '../authz/branch-scope.js';
+import { BranchScoped, BranchShared, branchScope, scopeFor } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
   RequireAnyPermission,
@@ -28,6 +27,7 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { ctxOf, inTenant, text, uuid } from '../restaurant/common.js';
 import { StayMoneyService } from './money.service.js';
+import { HotelReportsService } from './reports.service.js';
 import { ReservationsService } from './reservations.service.js';
 import { RoomsService } from './rooms.service.js';
 
@@ -79,6 +79,7 @@ const PeriodQuery = z.strictObject({
   departure: DateOnly,
   except: uuid.optional(),
 });
+const RangeQuery = z.strictObject({ from: DateOnly, to: DateOnly });
 const CheckInBody = z.strictObject({
   guests: z
     .array(
@@ -100,6 +101,8 @@ const ChargeBody = z.strictObject({
     .refine((v) => Number(v) > 0),
   unitPrice: positive,
 });
+// What happens to the deposit of a booking that is cancelled; nothing held needs no body.
+const CloseBody = z.strictObject({ fee: money.optional(), accountId: uuid.optional() }).optional();
 const PaymentBody = z.strictObject({ requestId: uuid, accountId: uuid, amount: positive });
 const CheckoutBody = z.strictObject({
   departure: DateOnly,
@@ -108,6 +111,17 @@ const CheckoutBody = z.strictObject({
   amount: money,
   onAccount: z.boolean().optional(),
 });
+
+/** Moving the deposit (keeping it or giving it back) takes the collect permission. */
+function settlement(req: AuthzRequest, body: { fee?: string; accountId?: string }) {
+  if (body.fee === undefined && !body.accountId) return undefined;
+  // The service holds this to the reservation's own branch.
+  return {
+    fee: body.fee ?? '0',
+    accountId: body.accountId,
+    collect: scopeFor(req.grants!, 'hotel.collect'),
+  };
+}
 
 @Controller('hotel')
 @UseGuards(SessionGuard, PermissionGuard)
@@ -118,6 +132,7 @@ export class HotelController {
     private readonly rooms: RoomsService,
     private readonly reservations: ReservationsService,
     private readonly money: StayMoneyService,
+    private readonly reports: HotelReportsService,
   ) {}
 
   @Get('options')
@@ -133,7 +148,7 @@ export class HotelController {
   @BranchScoped()
   board(@Req() req: AuthzRequest) {
     const scope = branchScope(req);
-    const names = AuthzService.allows(req.grants!, 'hotel.reservations.view');
+    const names = scopeFor(req.grants!, 'hotel.reservations.view');
     return inTenant(this.prisma, req, (tx) => this.rooms.board(tx, ctxOf(req), scope, names));
   }
 
@@ -148,6 +163,22 @@ export class HotelController {
     return inTenant(this.prisma, req, (tx) =>
       this.rooms.available(tx, ctxOf(req), scope, q.arrival, q.departure, q.except),
     );
+  }
+
+  @Get('report')
+  @RequirePermission('hotel.rooms.manage')
+  @BranchScoped()
+  report(@Req() req: AuthzRequest, @Query(new ZodPipe(RangeQuery)) q: z.infer<typeof RangeQuery>) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.reports.occupancy(tx, ctxOf(req), scope, q));
+  }
+
+  @Get('guests')
+  @RequirePermission('hotel.reservations.manage')
+  @BranchScoped()
+  guests(@Req() req: AuthzRequest, @Query(new ZodPipe(RangeQuery)) q: z.infer<typeof RangeQuery>) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.reports.guests(tx, ctxOf(req), scope, q));
   }
 
   @Get('settings')
@@ -251,7 +282,7 @@ export class HotelController {
   @BranchScoped()
   get(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
     const scope = branchScope(req);
-    const fullIds = AuthzService.allows(req.grants!, 'hotel.reservations.manage');
+    const fullIds = scopeFor(req.grants!, 'hotel.reservations.manage');
     return inTenant(this.prisma, req, (tx) =>
       this.reservations.get(tx, ctxOf(req), scope, id, fullIds),
     );
@@ -306,10 +337,15 @@ export class HotelController {
   @HttpCode(200)
   @RequirePermission('hotel.reservations.manage')
   @BranchScoped()
-  async cancel(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+  async cancel(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(CloseBody)) body: z.infer<typeof CloseBody>,
+  ) {
     const scope = branchScope(req);
+    const settle = settlement(req, body ?? {});
     await inTenant(this.prisma, req, (tx) =>
-      this.reservations.close(tx, ctxOf(req), scope, id, 'cancelled'),
+      this.reservations.close(tx, ctxOf(req), scope, id, 'cancelled', settle),
     );
     return { id };
   }
@@ -318,10 +354,15 @@ export class HotelController {
   @HttpCode(200)
   @RequirePermission('hotel.reservations.manage')
   @BranchScoped()
-  async noShow(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+  async noShow(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(CloseBody)) body: z.infer<typeof CloseBody>,
+  ) {
     const scope = branchScope(req);
+    const settle = settlement(req, body ?? {});
     await inTenant(this.prisma, req, (tx) =>
-      this.reservations.close(tx, ctxOf(req), scope, id, 'no_show'),
+      this.reservations.close(tx, ctxOf(req), scope, id, 'no_show', settle),
     );
     return { id };
   }

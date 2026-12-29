@@ -32,7 +32,9 @@ export type SetupStepId =
   | 'rep'
   | 'route'
   | 'property'
-  | 'lease';
+  | 'lease'
+  | 'rooms'
+  | 'booking';
 
 export interface SectorJourney {
   /** What the business is about: decides the job, the tasks of the day and the profit screen. */
@@ -45,7 +47,8 @@ export interface SectorJourney {
     | 'online'
     | 'clinic'
     | 'distribution'
-    | 'property';
+    | 'property'
+    | 'lodging';
   tabs: readonly JourneyTab[];
   steps: readonly SetupStepId[];
 }
@@ -202,6 +205,23 @@ const PROPERTY: SectorJourney = {
   steps: ['company', 'property', 'lease'],
 };
 
+/** Hotels and furnished apartments: rooms, who is coming and leaving, and the money. */
+const LODGING: SectorJourney = {
+  kind: 'lodging',
+  tabs: [
+    { screen: 'home', title: 'اليوم', href: '/', icon: 'home' },
+    { screen: 'hotel-board', title: 'الغرف', href: '/hotel', icon: 'board' },
+    {
+      screen: 'hotel-reservations',
+      title: 'الحجوزات',
+      href: '/hotel/reservations',
+      icon: 'invoice',
+    },
+    { screen: 'money', title: 'الفلوس', href: '/money', icon: 'wallet' },
+  ],
+  steps: ['company', 'rooms', 'booking'],
+};
+
 /** Pharmacies: a shop whose shelf is medicines, with batches that expire. */
 const PHARMACY: SectorJourney = {
   ...RETAIL,
@@ -237,6 +257,7 @@ const JOURNEYS: Readonly<Record<string, SectorJourney>> = {
   hospital: CLINIC,
   distribution: DISTRIBUTION,
   real_estate: PROPERTY,
+  hotel: LODGING,
   contracting: {
     kind: 'projects',
     tabs: [
@@ -306,6 +327,9 @@ export interface SetupFacts {
   /** Real estate: a unit to offer, and someone in it or who bought one. */
   hasProperty: boolean | null;
   hasLease: boolean | null;
+  /** Hotel: rooms to sell, and someone who booked one. */
+  hasRooms: boolean | null;
+  hasBooking: boolean | null;
 }
 
 export interface SetupStep {
@@ -336,6 +360,8 @@ export function setupSteps(journey: SectorJourney, facts: SetupFacts): SetupStep
     route: facts.hasRoute,
     property: facts.hasProperty,
     lease: facts.hasLease,
+    rooms: facts.hasRooms,
+    booking: facts.hasBooking,
   };
   return journey.steps.flatMap((id) => (done[id] === null ? [] : [{ id, done: done[id]! }]));
 }

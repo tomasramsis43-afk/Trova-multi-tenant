@@ -736,6 +736,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['سعر', 'شقة', 'رسوم'],
   },
   {
+    id: 'hotel-report',
+    title: 'الإشغال وكشف النزلاء',
+    href: '/hotel/report',
+    group: 'hotel',
+    anyOf: ['hotel.rooms.manage', 'hotel.reservations.manage'],
+    module: 'hotel',
+    keywords: ['شموس', 'إشغال', 'تقرير', 'occupancy'],
+  },
+  {
     id: 'clinic-appointments',
     title: 'المواعيد',
     href: '/clinic',

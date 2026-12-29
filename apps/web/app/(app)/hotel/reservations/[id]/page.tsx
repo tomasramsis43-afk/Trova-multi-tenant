@@ -16,9 +16,10 @@ import {
   ChargeDialog,
   CheckInDialog,
   CheckoutDialog,
+  CloseDialog,
   EditDialog,
 } from '../../../../../components/hotel/stay-dialogs';
-import { ConfirmDialog, Pending, useLoad } from '../../../../../components/purchases/common';
+import { Pending, useLoad } from '../../../../../components/purchases/common';
 import { Alert } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
 import { formatAmount, formatDate } from '../../../../../lib/format';
@@ -204,7 +205,7 @@ export default function StayPage() {
                     {tr('الإجمالي')} {formatAmount(s.bill.total)}
                   </strong>
                 </p>
-              ) : (
+              ) : s.invoiceId || s.status === 'checked_out' ? (
                 <p>
                   {tr('الفاتورة')}{' '}
                   {s.invoiceId ? (
@@ -213,7 +214,7 @@ export default function StayPage() {
                   · {formatAmount(s.invoiceTotal ?? '0')} ·{' '}
                   {tr('المتبقي {amount}', { amount: formatAmount(s.owed ?? '0') })}
                 </p>
-              )}
+              ) : null}
               <div className="t-row">
                 {collect && active ? (
                   <button
@@ -308,20 +309,14 @@ export default function StayPage() {
             />
           ) : null}
           {open?.kind === 'close' ? (
-            <ConfirmDialog
-              title={open.status === 'cancel' ? tr('إلغاء الحجز') : tr('لم يحضر')}
-              confirm={tr('تأكيد')}
-              danger
-              busy={action.busy}
+            <CloseDialog
+              stay={s}
+              options={data.data.options}
+              status={open.status}
+              collect={collect}
               onClose={close}
-              onConfirm={() =>
-                void action.save(() =>
-                  api(`${HOTEL}/reservations/${s.id}/${open.status}`, { method: 'POST' }),
-                )
-              }
-            >
-              <p>{tr('الغرفة هتتفتح للحجز تاني.')}</p>
-            </ConfirmDialog>
+              onSaved={saved}
+            />
           ) : null}
         </>
       )}
