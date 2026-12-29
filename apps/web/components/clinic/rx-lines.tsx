@@ -168,8 +168,10 @@ function Row({
                     setTyped('');
                   }}
                 >
-                  <bdi>{d.name}</bdi> · <bdi>{describeDrug(d)}</bdi> · {tr('المتوفر')}:{' '}
-                  <bdi>{shortQty(d.qty)}</bdi>
+                  <span style={{ textAlign: 'start' }}>
+                    <bdi>{d.name}</bdi> · <bdi>{describeDrug(d)}</bdi> · {tr('المتوفر')}:{' '}
+                    <bdi>{shortQty(d.qty)}</bdi>
+                  </span>
                 </button>
               ))}
             </div>

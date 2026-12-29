@@ -74,11 +74,7 @@ const FAMILIES: Readonly<Record<string, Family>> = {
     also: 'cephalosporin',
   }),
   cephalosporin: family({
-    starts: [
-      'cef',
-      'ceph',
-      'سيف',
-    ],
+    starts: ['cef', 'ceph', 'سيف'],
   }),
   sulfonamide: family({
     starts: [
