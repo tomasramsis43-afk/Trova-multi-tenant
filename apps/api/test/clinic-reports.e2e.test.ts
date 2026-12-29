@@ -147,6 +147,26 @@ async function hospital() {
   return { c, idle, first, doctor };
 }
 
+/** Credits the one invoice of this total in full. */
+async function credit(c: Co, total: number) {
+  const list = (await get(c.s, '/v1/sales/invoices').expect(200)).body as {
+    id: string;
+    total: string;
+  }[];
+  const [found, twin] = list.filter((i) => Number(i.total) === total);
+  expect(twin).toBeUndefined();
+  const note = await post(c, '/v1/sales/credit-notes', {
+    invoiceId: found!.id,
+    date: DAY,
+    reason: 'x',
+    lines: [{ invoiceLineNo: 1, qty: '1' }],
+  });
+  await post(c, `/v1/sales/credit-notes/${note.id}/post`);
+  return (await get(c.s, `/v1/sales/invoices/${found!.id}`).expect(200)).body as {
+    customerId: string;
+  };
+}
+
 describe('reports catalogue', () => {
   it('names real modules and permissions, once each', () => {
     const modules = new Set(MODULES.map((m) => m.key as string));
@@ -334,24 +354,10 @@ describe('clinic reports', () => {
     const { c, first } = await hospital();
     const { s } = c;
     const cash = c.acc['1101'];
-    const list = (await get(s, '/v1/sales/invoices').expect(200)).body as {
-      id: string;
-      total: string;
-    }[];
-    const invoiceId = list.find((i) => Number(i.total) === 200)!.id;
-    const invoice = (await get(s, `/v1/sales/invoices/${invoiceId}`).expect(200)).body as {
-      customerId: string;
-    };
-    const note = await post(c, '/v1/sales/credit-notes', {
-      invoiceId,
-      date: DAY,
-      reason: 'x',
-      lines: [{ invoiceLineNo: 1, qty: '1' }],
-    });
-    await post(c, `/v1/sales/credit-notes/${note.id}/post`);
+    const { customerId } = await credit(c, 200);
     const refund = await post(c, '/v1/sales/receipts/refunds', {
       requestId: randomUUID(),
-      partyId: invoice.customerId,
+      partyId: customerId,
       branchId: c.branch,
       accountId: cash,
       date: DAY,
@@ -405,6 +411,12 @@ describe('clinic reports', () => {
         days: 0,
       }),
     ]);
+    // Mona's share is credited while the insurer's part stands: the desk asks for it again.
+    await credit(c, 40);
+    expect((await read(s, 'clinic-debts', '')).rows[1]).toMatchObject({
+      patient: 'Mona',
+      unbilled: '40.00',
+    });
     const stays = await read(s, 'clinic-stays');
     expect(stays.rows.find((r) => r.patient === 'Sara')).toMatchObject({
       total: '300.00',

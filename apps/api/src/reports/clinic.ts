@@ -298,6 +298,13 @@ const UNBILLED = Prisma.sql`(
        WHERE o.status <> 'cancelled' AND NOT ${counts(Prisma.sql`o.invoice_id`)}
        GROUP BY o.patient_id, b.branch_id, b.id, c.id
     ) t
+  UNION ALL
+  -- A visit the insurer was billed for, whose patient's own share is to be taken again.
+  SELECT NULL, b.patient_id, b.branch_id, b.date, c.patient_share
+    FROM clinic_claims c
+    JOIN bookings b ON b.tenant_id = c.tenant_id AND b.id = c.booking_id
+   WHERE b.status NOT IN ('cancelled', 'no_show') AND ${counts(Prisma.sql`c.invoice_id`)}
+     AND NOT ${counts(Prisma.sql`b.invoice_id`)}
 )`;
 
 const debts: ReportDef = {
@@ -693,9 +700,11 @@ const stays: ReportDef = {
         JOIN booking_providers v ON v.tenant_id = a.tenant_id AND v.id = a.provider_id
         CROSS JOIN LATERAL (
           SELECT sum(x.total) AS billed, sum(x.open) AS open FROM ${BILLS} x
-           WHERE x.id = a.invoice_id OR x.id IN (
-             SELECT e.invoice_id FROM clinic_extra_claims e
-              WHERE e.tenant_id = a.tenant_id AND e.admission_id = a.id)) x
+           -- One list of ids: an OR here would read every invoice for every stay.
+           WHERE x.id = ANY (ARRAY(
+             SELECT a.invoice_id
+             UNION SELECT e.invoice_id FROM clinic_extra_claims e
+                    WHERE e.tenant_id = a.tenant_id AND e.admission_id = a.id))) x
        WHERE a.status <> 'cancelled' AND ${q.inBranch(Prisma.sql`a.branch_id`)}
          AND (${dates(q, Prisma.sql`a.admitted_day`)} OR ${dates(q, Prisma.sql`a.discharged_day`)})
        ORDER BY a.admitted_day, p.file_no
