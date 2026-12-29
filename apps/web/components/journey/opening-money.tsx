@@ -27,7 +27,7 @@ export function OpeningMoney({ onDone }: { onDone: () => void }) {
   return (
     <>
       <button type="button" className="t-linkbtn" onClick={() => setOpen(true)}>
-        {tr('كان معك فلوس قبل ما تبدأ؟ سجّلها')}
+        {tr('كان معك رصيد قبل ما تبدأ؟ سجّلها')}
       </button>
       {open ? (
         <OpeningDialog

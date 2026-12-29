@@ -13,7 +13,7 @@ export const journey: Dictionary = {
   الماليات: 'Money',
   قبض: 'Receive',
   مكسب: 'profit',
-  فلوس: 'cash',
+  الفلوس: 'cash',
   'سنجهّز لك الحسابات والضريبة والقائمة على نشاطك.':
     'We will set up your accounts, tax and menu for your line of business.',
   'اختيار الأقسام بنفسي': 'Choose the sections myself',
@@ -122,7 +122,7 @@ export const journey: Dictionary = {
   'عهدة الوردية فيها {amount} مش في الدفاتر. سجّلها':
     '{amount} of the shift float is not in the books. Record it',
   'عهدة فتح الوردية': 'Shift opening float',
-  'سجّلها لو فلوس العهدة دي جديدة على الشغل (مش من الخزنة). بتتسجل {amount} رأس مال.':
+  'سجّلها لو مبلغ العهدة ده جديد على الشغل (مش من الخزنة). بتتسجل {amount} رأس مال.':
     'Record it if this float is new money for the business (not from the safe). {amount} is booked as capital.',
   'العميل هيدفع بالشبكة؟ المدير يضيف طريقة دفع من «إدارة نقاط البيع».':
     'Card payment? A manager adds a payment method in Point of sale admin.',
@@ -332,7 +332,7 @@ export const journey: Dictionary = {
   'حصّل المبلغ': 'Collect the money',
   'لا مبلغ متبقٍ': 'Nothing left to collect',
   حصّله: 'Collect it',
-  'كان معك فلوس قبل ما تبدأ؟ سجّلها': 'Had money before you started? Record it',
+  'كان معك رصيد قبل ما تبدأ؟ سجّلها': 'Had money before you started? Record it',
   'الرصيد اللي بدأنا بيه': 'Money we started with',
   'الرصيد اللي بدأت بيه': 'The money you started with',
   سجّلها: 'Record it',

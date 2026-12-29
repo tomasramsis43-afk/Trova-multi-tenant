@@ -195,6 +195,7 @@ describe('sections page', () => {
     const found = (q: string) => searchScreens(q, [...SCREENS]).map((s) => s.href);
     expect(found('كل الأقسام')).toContain('/sections');
     expect(found('الرئيسية')).toContain('/');
+    expect(searchScreens('الفلوس', [...SCREENS]).map((x) => x.href)).toContain('/money');
   });
 });
 

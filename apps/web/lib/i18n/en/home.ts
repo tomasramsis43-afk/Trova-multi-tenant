@@ -92,7 +92,7 @@ export const home: Dictionary = {
   'فاتورتا عملاء متأخرتان': 'two overdue customer invoices',
   '{n} فواتير عملاء متأخرة': '{n} overdue customer invoices',
   '{n} فاتورة عملاء متأخرة': '{n} overdue customer invoices',
-  'لم تُسجَّل حركة فلوس بعد.': 'No money has moved yet.',
+  'لم تُسجَّل حركة مالية بعد.': 'No money has moved yet.',
   'سجّل أول فاتورة أو قيد، فيظهر هنا ما دخل وما هو قادم.':
     'Record your first invoice or journal entry, and what came in and what is coming will show here.',
   'معك اليوم {money} {currency}': 'You have {money} {currency} today',
