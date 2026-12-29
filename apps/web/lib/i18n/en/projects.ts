@@ -154,8 +154,8 @@ export const projects: Dictionary = {
   'العقد مغلق، فلا تضاف إليه مستخلصات.': 'The contract is closed, so no claims are added to it.',
   'لا توجد دفعات مقدمة كافية غير مخصصة لهذا المقاول.':
     'There are not enough unallocated advances for this subcontractor.',
-  'فاتورة المستخلص ذات المحتجز تُلغى بمردود بكامل قيمتها فقط.':
-    'A claim invoice with retention is cancelled only by returning all of it.',
+  'فاتورة مستخلص المقاول تُلغى بمردود بكامل قيمتها فقط.':
+    "A subcontractor's claim invoice is cancelled only by returning all of it.",
   'فاتورة مستخلص أو إفراج عن محتجز لا تُعدَّل. احذف المسودة وأنشئها من المشروع.':
     'A claim or retention-release invoice cannot be edited. Delete the draft and create it from the project.',
   'فاتورة الإفراج عن المحتجز لا تُرتجع.': 'A retention-release invoice cannot be returned.',

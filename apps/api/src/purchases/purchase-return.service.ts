@@ -150,7 +150,7 @@ export class PurchaseReturnService implements OnModuleInit {
       throw new ConflictException({ code: 'RETURN_NOT_OPEN' });
     }
     // Reversing a payment locks the supplier only: taken first, in the order payments take them.
-    if (doc.currency) {
+    if (doc.currency || (await tx.projectSubClaim.count({ where: { invoiceId: doc.invoiceId } }))) {
       await tx.$executeRaw`SELECT 1 FROM suppliers WHERE id = ${doc.supplierId}::uuid FOR UPDATE`;
     }
     // Notes on one invoice queue up here, so together they can never exceed it.

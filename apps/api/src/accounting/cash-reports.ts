@@ -13,7 +13,7 @@ export const MONEY_ACCOUNT = Prisma.sql`((a.code LIKE '1101%' OR a.code LIKE '11
   UNION SELECT proceeds_account_id FROM asset_disposals WHERE proceeds_account_id IS NOT NULL))
   AND NOT EXISTS (SELECT 1 FROM cheque_settings q
                    WHERE a.id IN (q.collection_account_id, q.payable_account_id))
-  AND NOT EXISTS (SELECT 1 FROM retention_settings t WHERE t.account_id = a.id)
+  AND NOT EXISTS (SELECT 1 FROM retention_settings t WHERE a.id IN (t.account_id, t.payable_account_id))
   AND NOT EXISTS (SELECT 1 FROM withholding_settings w
                    WHERE a.id IN (w.payable_account_id, w.receivable_account_id)))`;
 

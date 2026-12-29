@@ -17,7 +17,7 @@ export const PROJECTS_ERRORS: Record<string, string> = {
   SUBCONTRACT_HAS_CLAIMS: 'العقد عليه مستخلصات، فلا يُحذف. أغلقه بدلًا من ذلك.',
   SUBCONTRACT_CLOSED: 'العقد مغلق، فلا تضاف إليه مستخلصات.',
   SUB_ADVANCE_NOT_AVAILABLE: 'لا توجد دفعات مقدمة كافية غير مخصصة لهذا المقاول.',
-  SUB_CLAIM_PARTIAL_RETURN: 'فاتورة المستخلص ذات المحتجز تُلغى بمردود بكامل قيمتها فقط.',
+  SUB_CLAIM_PARTIAL_RETURN: 'فاتورة مستخلص المقاول تُلغى بمردود بكامل قيمتها فقط.',
   SUB_INVOICE_LOCKED: 'فاتورة مستخلص أو إفراج عن محتجز لا تُعدَّل. احذف المسودة وأنشئها من المشروع.',
   RETENTION_INVOICE_NOT_RETURNABLE: 'فاتورة الإفراج عن المحتجز لا تُرتجع.',
   PAYMENT_IS_RETENTION: 'هذا السند محتجز مستخلص، ولا يُلغى إلا بمردود فاتورة المستخلص.',

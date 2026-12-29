@@ -427,8 +427,13 @@ export class SubcontractService implements OnModuleInit {
           await this.payments.openInvoices(tx, COMPANY_SCOPE, c.supplierId, [...invoices.keys()])
         ).map((i) => [i.id, i.open]),
       );
+      const last = await tx.projectSubClaim.aggregate({
+        where: { subcontractId: c.id },
+        _max: { number: true },
+      });
       out.push({
         id: c.id,
+        nextClaimNumber: (last._max.number ?? 0) + 1,
         number: c.number,
         title: c.title,
         date: fmt(c.date),
@@ -543,7 +548,7 @@ export class SubcontractService implements OnModuleInit {
 
   /**
    * Returning a whole claim takes its retention back with it and frees the money set against its
-   * invoice as an advance again. Returning part of one is refused while retention is held on it.
+   * invoice as an advance again. Returning part of one is refused.
    */
   private async returnPosted(tx: TenantTx, ctx: StockCtx, returnId: string): Promise<void> {
     const note = await tx.purchaseReturn.findUniqueOrThrow({
@@ -557,15 +562,15 @@ export class SubcontractService implements OnModuleInit {
       select: { projectId: true, supplierId: true },
     });
     await lockProject(tx, contract.projectId, 'update');
+    // A claim is cancelled whole: part of one would stay counted as claimed work.
+    if ((await liveBills(tx, [note.invoiceId])).size) {
+      throw new ConflictException({ code: 'SUB_CLAIM_PARTIAL_RETURN' });
+    }
     const paymentId = claim.retentionPaymentId;
     const holding =
       paymentId && !(await tx.supplierPaymentReversal.count({ where: { paymentId } }))
         ? paymentId
         : null;
-    if ((await liveBills(tx, [note.invoiceId])).size) {
-      if (holding) throw new ConflictException({ code: 'SUB_CLAIM_PARTIAL_RETURN' });
-      return;
-    }
     if (holding) {
       if (compare(await this.held(tx, claim.subcontractId), claim.retention.toFixed()) < 0) {
         throw new ConflictException({ code: 'RETENTION_RELEASED' });

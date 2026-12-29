@@ -104,6 +104,10 @@ describe('subcontracts', () => {
     let now = await overview(c);
     expect(now.claims[0]).toMatchObject({ open: '2950', retention: '300', advance: '200' });
     expect(now.retentionHeld).toBe('300');
+    // Holding retention moves no money: only the advance left the till.
+    const cash = async () =>
+      (await get(c.s, '/v1/accounting/reports/summary?date=2027-12-31').expect(200)).body.cash;
+    expect(Number(await cash())).toBe(-500);
     expect(now.advanceAvailable).toBe('300');
     // The project carries the cost.
     const project = (await get(c.s, `/v1/projects/${c.project}`).expect(200)).body;
@@ -126,6 +130,12 @@ describe('subcontracts', () => {
     await post(c, released).expect(200);
     now = await overview(c);
     expect(now.retentionHeld).toBe('200');
+    // The release is no new purchase: not on the tax return.
+    const vat = (
+      await get(c.s, '/v1/accounting/reports/vat?from=2027-01-01&to=2027-12-31').expect(200)
+    ).body;
+    expect(JSON.stringify(vat.purchases)).not.toContain('"O"');
+    expect(Number(await cash())).toBe(-500);
     // Releasing adds no cost.
     const after = (await get(c.s, `/v1/projects/${c.project}`).expect(200)).body;
     expect(Number(after.finance.cost)).toBe(3000);

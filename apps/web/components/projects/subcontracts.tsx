@@ -47,6 +47,7 @@ interface Contract {
   retentionPercent: string | null;
   lines: Line[];
   claims: Claim[];
+  nextClaimNumber: number;
   retentionHeld: string;
   advanceAvailable: string;
 }
@@ -257,6 +258,7 @@ export function ProjectSubcontracts({ project }: { project: ProjectDetail }) {
       {claiming || releasing ? (
         <BillDialog
           base={base}
+          projectCode={project.code}
           contract={(claiming ?? releasing)!}
           release={Boolean(releasing)}
           data={d}
@@ -479,6 +481,7 @@ function ContractDialog({
 /** A claim (how much of each line is done) or the release of what we held. */
 function BillDialog({
   base,
+  projectCode,
   contract,
   release,
   data,
@@ -488,6 +491,7 @@ function BillDialog({
   onSaved,
 }: {
   base: string;
+  projectCode: string;
   contract: Contract;
   release: boolean;
   data: Data;
@@ -503,7 +507,7 @@ function BillDialog({
   const [advance, setAdvance] = useState('');
   const [amount, setAmount] = useState('');
   const [ref, setRef] = useState(
-    release ? '' : `SUB-${contract.number}-${contract.claims.length + 1}`,
+    release ? '' : `SUB-${projectCode}-${contract.number}-${contract.nextClaimNumber}`,
   );
   const [result, setResult] = useState<{ invoiceId: string; posted: boolean } | null>(null);
   const { busy, error, run } = useAction();

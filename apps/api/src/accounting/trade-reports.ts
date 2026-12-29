@@ -177,6 +177,7 @@ function purchases(tx: TenantTx, by: TradeGroup, from: Date, to: Date) {
           FROM purchase_invoice_lines l
           JOIN purchase_invoices d ON d.id = l.invoice_id
          WHERE d.status = 'posted' AND d.date BETWEEN ${from}::date AND ${to}::date
+           AND d.retention_account_id IS NULL
         UNION ALL
         SELECT ${returnKey}, -r.qty, -r.net
           FROM purchase_return_lines r
