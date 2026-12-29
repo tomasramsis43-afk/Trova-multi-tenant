@@ -28,6 +28,7 @@ export const MODULES: readonly ModuleDef[] = [
   { key: 'real_estate', nameAr: 'العقارات', nameEn: 'Real estate' },
   { key: 'hotel', nameAr: 'الفنادق والشقق المفروشة', nameEn: 'Hotels and furnished apartments' },
   { key: 'school', nameAr: 'المدارس ومراكز التدريب', nameEn: 'Schools and training centers' },
+  { key: 'fleet', nameAr: 'النقل وتأجير السيارات', nameEn: 'Transport and car rental' },
   { key: 'approvals', nameAr: 'الموافقات', nameEn: 'Approvals' },
   { key: 'e_invoicing', nameAr: 'الفوترة الإلكترونية', nameEn: 'E-invoicing' },
   { key: 'website', nameAr: 'الموقع الإلكتروني', nameEn: 'Website' },
@@ -56,6 +57,7 @@ export const SPECIALTY_MODULES: ReadonlySet<string> = new Set([
   'real_estate',
   'hotel',
   'school',
+  'fleet',
 ]);
 
 // The specialty modules of each line of business (Tenant.sector). Same choices as
@@ -92,6 +94,7 @@ export const SECTOR_MODULES: Readonly<Record<string, readonly string[]>> = {
   nonprofit: ['projects'],
   school: ['school'],
   training: ['school'],
+  transport: ['fleet'],
   other: [...SPECIALTY_MODULES],
 };
 

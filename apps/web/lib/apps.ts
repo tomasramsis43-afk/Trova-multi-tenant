@@ -142,6 +142,13 @@ export const APP_GROUPS: readonly AppGroup[] = [
         needs: ['sales', 'accounting'],
       },
       {
+        key: 'fleet',
+        name: 'النقل وتأجير السيارات',
+        hint: 'السيارات والسائقين والرحلات وربحيتها',
+        icon: 'truck',
+        needs: ['sales', 'accounting'],
+      },
+      {
         key: 'school',
         name: 'المدارس والتدريب',
         hint: 'الفصول والطلاب والرسوم والحضور',
@@ -350,6 +357,10 @@ export const INDUSTRY_GROUPS: readonly IndustryGroup[] = [
     ],
   },
   {
+    title: 'النقل',
+    items: [industry('transport', 'نقل وشحن', [...TRADE, 'hr', 'payroll', 'fleet'])],
+  },
+  {
     title: 'التعليم',
     items: [
       industry('school', 'مدرسة أو حضانة', [...TRADE, 'payroll', 'website', 'school']),
@@ -389,6 +400,7 @@ const SPECIALTY = new Set([
   'real_estate',
   'hotel',
   'school',
+  'fleet',
 ]);
 
 /**

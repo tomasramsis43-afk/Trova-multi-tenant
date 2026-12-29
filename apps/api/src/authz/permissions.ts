@@ -881,6 +881,42 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Sell units on instalments',
   },
   {
+    key: 'fleet.vehicles.view',
+    module: 'fleet',
+    nameAr: 'عرض السيارات والسائقين',
+    nameEn: 'View vehicles and drivers',
+  },
+  {
+    key: 'fleet.vehicles.manage',
+    module: 'fleet',
+    nameAr: 'إضافة السيارات والسائقين وتعديلهم',
+    nameEn: 'Add and edit vehicles and drivers',
+  },
+  {
+    key: 'fleet.trips.view',
+    module: 'fleet',
+    nameAr: 'عرض الرحلات',
+    nameEn: 'View trips',
+  },
+  {
+    key: 'fleet.trips.manage',
+    module: 'fleet',
+    nameAr: 'تسجيل الرحلات ومتابعتها',
+    nameEn: 'Record and follow trips',
+  },
+  {
+    key: 'fleet.invoice',
+    module: 'fleet',
+    nameAr: 'فوترة الرحلات',
+    nameEn: 'Invoice trips',
+  },
+  {
+    key: 'fleet.reports.view',
+    module: 'fleet',
+    nameAr: 'عرض مصروفات السيارات وربحيتها',
+    nameEn: 'View vehicle costs and profit',
+  },
+  {
     key: 'school.students.view',
     module: 'school',
     nameAr: 'عرض الطلاب والفصول والدورات',

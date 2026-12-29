@@ -44,6 +44,7 @@ export type GroupId =
   | 'pharmacy'
   | 'realestate'
   | 'hotel'
+  | 'fleet'
   | 'school'
   | 'assets'
   | 'projects'
@@ -737,6 +738,42 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['رسوم', 'تحصيل', 'متأخرات', 'fees'],
   },
   {
+    id: 'fleet-trips',
+    title: 'الرحلات',
+    href: '/fleet',
+    group: 'fleet',
+    anyOf: ['fleet.trips.view'],
+    module: 'fleet',
+    keywords: ['رحلة', 'شحنة', 'نقل', 'trip'],
+  },
+  {
+    id: 'fleet-vehicles',
+    title: 'السيارات',
+    href: '/fleet/vehicles',
+    group: 'fleet',
+    anyOf: ['fleet.vehicles.view'],
+    module: 'fleet',
+    keywords: ['سيارة', 'شاحنة', 'استمارة', 'تأمين', 'vehicle'],
+  },
+  {
+    id: 'fleet-drivers',
+    title: 'السائقين',
+    href: '/fleet/drivers',
+    group: 'fleet',
+    anyOf: ['fleet.vehicles.view'],
+    module: 'fleet',
+    keywords: ['سائق', 'رخصة', 'driver'],
+  },
+  {
+    id: 'fleet-report',
+    title: 'ربحية السيارات',
+    href: '/fleet/report',
+    group: 'fleet',
+    anyOf: ['fleet.reports.view'],
+    module: 'fleet',
+    keywords: ['ربح', 'مصروفات', 'وقود', 'report'],
+  },
+  {
     id: 'hotel-board',
     title: 'الغرف اليوم',
     href: '/hotel',
@@ -1189,6 +1226,7 @@ export const GROUPS: readonly Group[] = [
   { id: 'realestate', title: 'العقارات', hint: 'الوحدات والعقود والتحصيل' },
   { id: 'hotel', title: 'الفندق', hint: 'الغرف والحجوزات' },
   { id: 'school', title: 'المدرسة', hint: 'الفصول والطلاب والرسوم' },
+  { id: 'fleet', title: 'النقل', hint: 'السيارات والرحلات' },
   { id: 'clinic', title: 'العيادة', hint: 'المواعيد وملفات المرضى' },
   { id: 'people', title: 'الموظفون', hint: 'الملفات والإجازات والرواتب' },
   { id: 'approvals', title: 'الموافقات', hint: 'المستندات بانتظار قرارك والتفويض' },

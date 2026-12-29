@@ -5634,3 +5634,93 @@ model ScScore {
   @@id([assessmentId, enrollmentId])
   @@map("sc_scores")
 }
+
+/// Transport and car rental: one row per company.
+model FlSettings {
+  tenantId   String  @id @map("tenant_id") @db.Uuid
+  tripItemId String? @map("trip_item_id") @db.Uuid
+
+  @@map("fl_settings")
+}
+
+model FlVehicle {
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  tenantId           String    @map("tenant_id") @db.Uuid
+  branchId           String    @map("branch_id") @db.Uuid
+  plate              String
+  name               String
+  year               Int?
+  odometer           Int       @default(0)
+  status             String    @default("active")
+  registrationExpiry DateTime? @map("registration_expiry") @db.Date
+  insuranceExpiry    DateTime? @map("insurance_expiry") @db.Date
+  inspectionExpiry   DateTime? @map("inspection_expiry") @db.Date
+  notes              String?
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, plate])
+  @@map("fl_vehicles")
+}
+
+model FlDriver {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  branchId      String    @map("branch_id") @db.Uuid
+  name          String
+  phone         String?
+  licenseNumber String?   @map("license_number")
+  licenseExpiry DateTime? @map("license_expiry") @db.Date
+  isActive      Boolean   @default(true) @map("is_active")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, branchId])
+  @@map("fl_drivers")
+}
+
+model FlTrip {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  branchId      String   @map("branch_id") @db.Uuid
+  number        String
+  vehicleId     String   @map("vehicle_id") @db.Uuid
+  driverId      String   @map("driver_id") @db.Uuid
+  customerId    String   @map("customer_id") @db.Uuid
+  origin        String
+  destination   String
+  cargo         String?
+  tripDate      DateTime @map("trip_date") @db.Date
+  /// Before tax.
+  price         Decimal  @db.Decimal(20, 6)
+  status        String   @default("planned")
+  odometerStart Int?     @map("odometer_start")
+  odometerEnd   Int?     @map("odometer_end")
+  invoiceId     String?  @map("invoice_id") @db.Uuid
+  notes         String?
+  createdBy     String   @map("created_by") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@index([tenantId, status])
+  @@index([tenantId, vehicleId, tripDate])
+  @@map("fl_trips")
+}
+
+/// What a vehicle cost: the money itself is the expense voucher in `entryId`.
+model FlExpense {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  vehicleId String   @map("vehicle_id") @db.Uuid
+  tripId    String?  @map("trip_id") @db.Uuid
+  kind      String
+  entryId   String   @map("entry_id") @db.Uuid
+  odometer  Int?
+  createdBy String   @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, entryId])
+  @@index([tenantId, vehicleId])
+  @@map("fl_expenses")
+}

@@ -1,0 +1,130 @@
+'use client';
+
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { useState } from 'react';
+import {
+  EXPENSE_KINDS,
+  FLEET,
+  type Options,
+  type Trip,
+  type Vehicle,
+  type VehicleExpense,
+} from '../../../../../components/fleet/data';
+import { ExpenseDialog } from '../../../../../components/fleet/dialogs';
+import { money, Pending, useLoad } from '../../../../../components/purchases/common';
+import { Empty } from '../../../../../components/ui';
+import { api } from '../../../../../lib/api';
+import { formatDate } from '../../../../../lib/format';
+import { tr } from '../../../../../lib/i18n';
+import { FLEET_ERRORS } from '../../../../../lib/messages/fleet';
+import { can } from '../../../../../lib/nav';
+import { useSession } from '../../../../../lib/session';
+
+export default function VehiclePage() {
+  const { id } = useParams<{ id: string }>();
+  const { access } = useSession();
+  const sees = can(access, 'fleet.reports.view');
+  const record = access.subscription.writable && can(access, 'accounting.journal.post');
+  const [adding, setAdding] = useState(false);
+  const data = useLoad(
+    async () => {
+      const [vehicles, options, expenses, trips] = await Promise.all([
+        api<Vehicle[]>(`${FLEET}/vehicles`),
+        api<Options>(`${FLEET}/options`),
+        sees
+          ? api<VehicleExpense[]>(`${FLEET}/vehicles/${id}/expenses`)
+          : Promise.resolve([] as VehicleExpense[]),
+        can(access, 'fleet.trips.view')
+          ? api<Trip[]>(`${FLEET}/trips?vehicleId=${id}`)
+          : Promise.resolve([] as Trip[]),
+      ]);
+      return { vehicle: vehicles.find((v) => v.id === id), options, expenses, trips };
+    },
+    id,
+    FLEET_ERRORS,
+  );
+  const v = data.data?.vehicle;
+
+  return (
+    <>
+      <div className="t-ph">
+        <h1>{v ? `${v.plate} ${v.name}` : tr('السيارة')}</h1>
+        <div className="t-row t-push">
+          <Link href="/fleet/vehicles" className="t-btn t-btn-ghost">
+            {tr('السيارات')}
+          </Link>
+          {v && record ? (
+            <button type="button" className="t-btn t-btn-primary" onClick={() => setAdding(true)}>
+              {tr('سجل مصروف')}
+            </button>
+          ) : null}
+        </div>
+      </div>
+      {!data.data ? (
+        <Pending error={data.error} retry={data.reload} />
+      ) : !v ? (
+        <Empty title={tr('السيارة غير موجودة.')} icon="info" />
+      ) : (
+        <>
+          <p className="t-muted">
+            {tr('عداد الكيلومترات')}: {v.odometer}
+          </p>
+          {sees ? (
+            <section className="t-panel t-panel-b">
+              <h2>{tr('المصروفات')}</h2>
+              {data.data.expenses.length === 0 ? (
+                <p className="t-muted">{tr('مفيش مصروفات لسه')}</p>
+              ) : (
+                <ul>
+                  {data.data.expenses.map((e) => (
+                    <li key={e.id} className="t-row">
+                      <span>{tr(EXPENSE_KINDS[e.kind])}</span>
+                      <span>{formatDate(e.date)}</span>
+                      <b>{money(e.total, data.data!.options.currency)}</b>
+                      {e.status === 'draft' ? (
+                        <span className="t-badge is-warn">{tr('مستني اعتماد')}</span>
+                      ) : e.status === 'reversed' ? (
+                        <span className="t-badge is-bad">{tr('معكوس')}</span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ) : null}
+          <section className="t-panel t-panel-b">
+            <h2>{tr('آخر الرحلات')}</h2>
+            {data.data.trips.length === 0 ? (
+              <p className="t-muted">{tr('مفيش رحلات هنا')}</p>
+            ) : (
+              <ul>
+                {data.data.trips.slice(0, 20).map((t) => (
+                  <li key={t.id} className="t-row">
+                    <span>
+                      {t.origin} ← {t.destination}
+                    </span>
+                    <span>{formatDate(t.tripDate)}</span>
+                    <span>{t.customer}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
+      {adding && v && data.data ? (
+        <ExpenseDialog
+          vehicle={v}
+          options={data.data.options}
+          trips={data.data.trips}
+          onClose={() => setAdding(false)}
+          onSaved={() => {
+            setAdding(false);
+            data.reload();
+          }}
+        />
+      ) : null}
+    </>
+  );
+}

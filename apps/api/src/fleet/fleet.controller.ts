@@ -1,0 +1,320 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { z } from 'zod';
+import { DateOnly } from '../accounting/dates.js';
+import { ExpenseBody } from '../accounting/expense-voucher.js';
+import { SessionGuard } from '../auth/session.guard.js';
+import { AuthzService } from '../authz/authz.service.js';
+import { BranchScoped, branchScope } from '../authz/branch-scope.js';
+import {
+  PermissionGuard,
+  RequireModule,
+  RequirePermission,
+  type AuthzRequest,
+} from '../authz/permission.guard.js';
+import { ZodPipe } from '../common/zod.pipe.js';
+import { PrismaService } from '../database/prisma.service.js';
+import { ctxOf, inTenant, text, uuid } from '../restaurant/common.js';
+import { EXPENSE_KINDS, FleetExpensesService } from './expenses.service.js';
+import { FleetRegistryService } from './registry.service.js';
+import { TripsService } from './trips.service.js';
+
+const money = z.string().regex(/^\d{1,12}(\.\d{1,4})?$/);
+const km = z.number().int().min(0).max(100_000_000);
+const day = DateOnly.nullable().optional();
+
+const Vehicle = {
+  plate: text(30),
+  name: text(120),
+  year: z.number().int().min(1950).max(2100).nullable().optional(),
+  odometer: km.optional(),
+  registrationExpiry: day,
+  insuranceExpiry: day,
+  inspectionExpiry: day,
+  notes: text(500).nullable().optional(),
+};
+const VehicleBody = z.strictObject({ ...Vehicle, branchId: uuid });
+const VehiclePatch = z
+  .strictObject({ ...Vehicle, status: z.enum(['active', 'out_of_service']) })
+  .partial();
+const Driver = {
+  name: text(120),
+  phone: text(30).nullable().optional(),
+  licenseNumber: text(40).nullable().optional(),
+  licenseExpiry: day,
+};
+const DriverBody = z.strictObject({ ...Driver, branchId: uuid });
+const DriverPatch = z.strictObject({ ...Driver, isActive: z.boolean() }).partial();
+const Trip = {
+  vehicleId: uuid,
+  driverId: uuid,
+  customerId: uuid,
+  origin: text(120),
+  destination: text(120),
+  cargo: text(200).nullable().optional(),
+  tripDate: DateOnly,
+  price: money,
+  notes: text(500).nullable().optional(),
+};
+const TripBody = z.strictObject(Trip);
+const TripPatch = z.strictObject(Trip).partial();
+const TripQuery = z.strictObject({
+  status: z.enum(['planned', 'started', 'delivered', 'cancelled']).optional(),
+  unbilled: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+  vehicleId: uuid.optional(),
+});
+const MoveBody = z.strictObject({
+  status: z.enum(['started', 'delivered', 'cancelled']),
+  odometer: km.optional(),
+});
+const InvoiceBody = z.strictObject({
+  tripIds: z.array(uuid).min(1).max(100),
+  taxCodeId: uuid,
+});
+const ExpenseBodyFleet = ExpenseBody.omit({ branchId: true, payee: true, projectId: true }).extend({
+  kind: z.enum(EXPENSE_KINDS),
+  payee: text(160).optional(),
+  tripId: uuid.optional(),
+  odometer: km.optional(),
+});
+const ReportQuery = z.strictObject({ from: DateOnly, to: DateOnly });
+
+@Controller('fleet')
+@UseGuards(SessionGuard, PermissionGuard)
+@RequireModule('fleet')
+export class FleetController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly registry: FleetRegistryService,
+    private readonly trips: TripsService,
+    private readonly expenses: FleetExpensesService,
+  ) {}
+
+  /** What the forms offer: branches, tax codes and, for who records expenses, the accounts. */
+  @Get('options')
+  @RequirePermission('fleet.vehicles.view')
+  @BranchScoped()
+  options(@Req() req: AuthzRequest) {
+    const scope = branchScope(req);
+    const books = AuthzService.allows(req.grants!, 'accounting.journal.post');
+    return inTenant(this.prisma, req, async (tx) => {
+      const tenant = await tx.tenant.findUniqueOrThrow({
+        where: { id: req.auth!.tenantId! },
+        select: { baseCurrency: true },
+      });
+      const [branches, taxCodes, accounts] = await Promise.all([
+        tx.branch.findMany({
+          where: {
+            isActive: true,
+            ...(scope.kind === 'company' ? {} : { id: { in: [...scope.ids] } }),
+          },
+          select: { id: true, nameAr: true },
+          orderBy: { code: 'asc' },
+        }),
+        tx.taxCode.findMany({
+          where: { isActive: true },
+          select: { id: true, nameAr: true, rate: true },
+          orderBy: { code: 'asc' },
+        }),
+        books
+          ? tx.account.findMany({
+              where: {
+                isActive: true,
+                isPostable: true,
+                controlKind: null,
+                type: { in: ['asset', 'expense'] },
+                OR: [{ currency: null }, { currency: tenant.baseCurrency }],
+              },
+              select: { id: true, code: true, nameAr: true, type: true },
+              orderBy: { code: 'asc' },
+            })
+          : [],
+      ]);
+      return {
+        currency: tenant.baseCurrency,
+        branches,
+        taxCodes: taxCodes.map((t) => ({ ...t, rate: t.rate.toFixed() })),
+        accounts,
+      };
+    });
+  }
+
+  @Get('vehicles')
+  @RequirePermission('fleet.vehicles.view')
+  @BranchScoped()
+  vehicles(@Req() req: AuthzRequest) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.registry.vehicles(tx, scope));
+  }
+
+  @Post('vehicles')
+  @HttpCode(201)
+  @RequirePermission('fleet.vehicles.manage')
+  @BranchScoped()
+  createVehicle(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(VehicleBody)) body: z.infer<typeof VehicleBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) =>
+      this.registry.createVehicle(tx, ctxOf(req), scope, body),
+    );
+  }
+
+  @Patch('vehicles/:id')
+  @RequirePermission('fleet.vehicles.manage')
+  @BranchScoped()
+  async updateVehicle(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(VehiclePatch)) body: z.infer<typeof VehiclePatch>,
+  ) {
+    const scope = branchScope(req);
+    await inTenant(this.prisma, req, (tx) =>
+      this.registry.updateVehicle(tx, ctxOf(req), scope, id, body),
+    );
+    return { id };
+  }
+
+  @Get('drivers')
+  @RequirePermission('fleet.vehicles.view')
+  @BranchScoped()
+  drivers(@Req() req: AuthzRequest) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.registry.drivers(tx, scope));
+  }
+
+  @Post('drivers')
+  @HttpCode(201)
+  @RequirePermission('fleet.vehicles.manage')
+  @BranchScoped()
+  createDriver(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(DriverBody)) body: z.infer<typeof DriverBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) =>
+      this.registry.createDriver(tx, ctxOf(req), scope, body),
+    );
+  }
+
+  @Patch('drivers/:id')
+  @RequirePermission('fleet.vehicles.manage')
+  @BranchScoped()
+  async updateDriver(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(DriverPatch)) body: z.infer<typeof DriverPatch>,
+  ) {
+    const scope = branchScope(req);
+    await inTenant(this.prisma, req, (tx) =>
+      this.registry.updateDriver(tx, ctxOf(req), scope, id, body),
+    );
+    return { id };
+  }
+
+  @Get('trips')
+  @RequirePermission('fleet.trips.view')
+  @BranchScoped()
+  list(@Req() req: AuthzRequest, @Query(new ZodPipe(TripQuery)) q: z.infer<typeof TripQuery>) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.trips.list(tx, scope, q));
+  }
+
+  @Post('trips')
+  @HttpCode(201)
+  @RequirePermission('fleet.trips.manage')
+  @BranchScoped()
+  create(@Req() req: AuthzRequest, @Body(new ZodPipe(TripBody)) body: z.infer<typeof TripBody>) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.trips.create(tx, ctxOf(req), scope, body));
+  }
+
+  @Patch('trips/:id')
+  @RequirePermission('fleet.trips.manage')
+  @BranchScoped()
+  async update(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(TripPatch)) body: z.infer<typeof TripPatch>,
+  ) {
+    const scope = branchScope(req);
+    await inTenant(this.prisma, req, (tx) => this.trips.update(tx, ctxOf(req), scope, id, body));
+    return { id };
+  }
+
+  @Post('trips/:id/status')
+  @HttpCode(200)
+  @RequirePermission('fleet.trips.manage')
+  @BranchScoped()
+  async move(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(MoveBody)) body: z.infer<typeof MoveBody>,
+  ) {
+    const scope = branchScope(req);
+    await inTenant(this.prisma, req, (tx) => this.trips.move(tx, ctxOf(req), scope, id, body));
+    return { id };
+  }
+
+  @Post('trips/invoice')
+  @HttpCode(201)
+  @RequirePermission('fleet.invoice')
+  @BranchScoped()
+  invoice(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(InvoiceBody)) body: z.infer<typeof InvoiceBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.trips.invoice(tx, ctxOf(req), scope, body));
+  }
+
+  @Get('vehicles/:id/expenses')
+  @RequirePermission('fleet.reports.view')
+  @BranchScoped()
+  expenseList(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.expenses.list(tx, scope, id));
+  }
+
+  /** Writes a journal entry, so it needs the accounting permissions themselves. */
+  @Post('vehicles/:id/expenses')
+  @HttpCode(201)
+  @RequirePermission('accounting.journal.post')
+  @BranchScoped()
+  record(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(ExpenseBodyFleet)) body: z.infer<typeof ExpenseBodyFleet>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) =>
+      this.expenses.record(tx, ctxOf(req), req.grants!, scope, id, body),
+    );
+  }
+
+  @Get('report')
+  @RequirePermission('fleet.reports.view')
+  @BranchScoped()
+  report(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(ReportQuery)) q: z.infer<typeof ReportQuery>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.expenses.report(tx, scope, q.from, q.to));
+  }
+}
