@@ -49,6 +49,7 @@ export type GroupId =
   | 'assets'
   | 'projects'
   | 'people'
+  | 'reports'
   | 'accounting'
   | 'approvals'
   | 'settings'
@@ -1008,6 +1009,28 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['إعدادات الرواتب', 'payroll settings'],
   },
   {
+    id: 'activity-reports',
+    title: 'كل التقارير',
+    href: '/reports',
+    group: 'reports',
+    // One permission each kind of report needs; the server lists the ones that open.
+    anyOf: [
+      'accounting.reports.view',
+      'clinic.reports.view',
+      'clinic.appointments.view',
+      'clinic.records.view',
+      'clinic.lab.manage',
+      'clinic.inpatient.manage',
+      // The reports with a screen of their own.
+      'inventory.stock.view',
+      'crm.leads.view',
+      'hotel.rooms.manage',
+      'hotel.reservations.manage',
+      'fleet.reports.view',
+    ],
+    keywords: ['تقرير', 'تقارير', 'إحصائيات', 'reports'],
+  },
+  {
     id: 'accounts',
     title: 'دليل الحسابات',
     href: '/accounting/accounts',
@@ -1238,6 +1261,7 @@ export const GROUPS: readonly Group[] = [
   { id: 'manufacturing', title: 'التصنيع', hint: 'قوائم المكونات وأوامر الإنتاج' },
   { id: 'maintenance', title: 'الصيانة', hint: 'الأعطال والصيانة الدورية' },
   { id: 'accounting', title: 'المحاسبة', hint: 'القيود والتقارير المالية' },
+  { id: 'reports', title: 'التقارير', hint: 'تقارير النشاط والتقارير المالية' },
   { id: 'assets', title: 'الأصول', hint: 'الأصول الثابتة والإهلاك' },
   { id: 'projects', title: 'المشاريع', hint: 'المهام والساعات والربحية' },
   { id: 'distribution', title: 'التوزيع', hint: 'المناديب وخطوط السير' },

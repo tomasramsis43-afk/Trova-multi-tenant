@@ -245,7 +245,7 @@ describe('the tracks', () => {
   it('switches to the columns and remembers it', async () => {
     mount(<LeadsPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'أعمدة' }));
-    expect(screen.getByRole('region', { name: 'جديد' })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: 'جديد' })).toBeTruthy();
     expect(screen.queryByRole('slider')).toBeNull();
     cleanup();
     mount(<LeadsPage />);

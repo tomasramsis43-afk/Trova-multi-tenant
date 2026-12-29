@@ -1,0 +1,114 @@
+/* The reports page and one report (app/(app)/reports). */
+.t-reports {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.t-report-card {
+  display: block;
+  height: 100%;
+  padding: var(--s4);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  text-decoration: none;
+}
+.t-report-card:hover {
+  border-color: var(--accent);
+}
+.t-report-card strong {
+  display: block;
+  margin-bottom: 4px;
+}
+.t-report-card span {
+  font-size: var(--fs-13);
+  color: var(--muted);
+}
+.t-report-group {
+  margin-bottom: var(--s6);
+}
+.t-app .t-report-group h2 {
+  margin-bottom: var(--s3);
+}
+.t-report-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+  align-items: end;
+}
+.t-report-filters .t-field {
+  min-width: 150px;
+}
+.t-report-periods {
+  margin-bottom: var(--s3);
+}
+.t-report-paper .t-stats {
+  margin-bottom: var(--s4);
+}
+.t-report-sort {
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+/* A thin bar under the figure, as wide as its part of the largest one. */
+.t-report-bar {
+  display: block;
+  height: 4px;
+  margin-top: 3px;
+  background: linear-gradient(var(--accent), var(--accent)) no-repeat;
+  background-size: var(--part) 100%;
+  background-position: right;
+  border-radius: 2px;
+}
+[dir='ltr'] .t-report-bar {
+  background-position: left;
+}
+.t-report-head {
+  display: none;
+}
+@media print {
+  /* A page of its own name: this sheet stays loaded after leaving the reports, and an invoice
+     printed then must keep its own paper. */
+  @page trova-report {
+    size: A4 landscape;
+    margin: 12mm;
+  }
+  body:has(.t-report-paper) {
+    page: trova-report;
+  }
+  body:has(.t-report-paper) :is(.t-slim, .t-alert) {
+    display: none;
+  }
+  .t-report-head {
+    display: block;
+    margin-bottom: 6mm;
+  }
+  .t-report-screen,
+  .t-report-bar {
+    display: none !important;
+  }
+  .t-report-paper .t-tablewrap {
+    overflow: visible;
+    padding: 0;
+  }
+  .t-report-paper .t-table {
+    font-size: 8.5pt;
+  }
+  .t-report-paper .t-table th {
+    position: static;
+    white-space: normal;
+  }
+  .t-report-paper .t-table td {
+    height: auto;
+  }
+  .t-report-paper tr {
+    break-inside: avoid;
+  }
+}

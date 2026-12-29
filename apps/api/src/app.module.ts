@@ -29,6 +29,7 @@ import { FixedAssetsModule } from './fixed-assets/fixed-assets.module.js';
 import { PosModule } from './pos/pos.module.js';
 import { ProjectsModule } from './projects/projects.module.js';
 import { PurchasesModule } from './purchases/purchases.module.js';
+import { ReportsModule } from './reports/reports.module.js';
 import { RecurringModule } from './recurring/recurring.module.js';
 import { RestaurantModule } from './restaurant/restaurant.module.js';
 import { SalesModule } from './sales/sales.module.js';
@@ -66,6 +67,7 @@ export class AppModule {
         PurchasesModule,
         PosModule,
         RecurringModule,
+        ReportsModule,
         RestaurantModule,
         EInvoicingModule,
         FixedAssetsModule,
