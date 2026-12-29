@@ -95,6 +95,7 @@ export const SECTOR_MODULES: Readonly<Record<string, readonly string[]>> = {
   school: ['school'],
   training: ['school'],
   transport: ['fleet'],
+  car_rental: ['fleet'],
   other: [...SPECIALTY_MODULES],
 };
 

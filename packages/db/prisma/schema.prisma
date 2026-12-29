@@ -1639,6 +1639,7 @@ model SalesReceipt {
   allocations    SalesReceiptAllocation[]
   clinicDeposits ClinicDeposit[]
   htlPayments    HtlPayment[]
+  flPayments     FlPayment[]
   reversal       SalesReceiptReversal?
 
   withheld          Decimal  @default(0) @db.Decimal(20, 6)
@@ -5638,7 +5639,8 @@ model ScScore {
 /// Transport and car rental: one row per company.
 model FlSettings {
   tenantId   String  @id @map("tenant_id") @db.Uuid
-  tripItemId String? @map("trip_item_id") @db.Uuid
+  tripItemId   String? @map("trip_item_id") @db.Uuid
+  rentalItemId String? @map("rental_item_id") @db.Uuid
 
   @@map("fl_settings")
 }
@@ -5655,6 +5657,8 @@ model FlVehicle {
   registrationExpiry DateTime? @map("registration_expiry") @db.Date
   insuranceExpiry    DateTime? @map("insurance_expiry") @db.Date
   inspectionExpiry   DateTime? @map("inspection_expiry") @db.Date
+  /// Rental price per day, tax included.
+  dailyRate          Decimal?  @map("daily_rate") @db.Decimal(20, 6)
   notes              String?
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
@@ -5725,4 +5729,68 @@ model FlExpense {
   @@unique([tenantId, entryId])
   @@index([tenantId, vehicleId])
   @@map("fl_expenses")
+}
+
+/// A car rented by the day: booked, handed over, returned and invoiced. Prices include tax.
+model FlRental {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  branchId       String    @map("branch_id") @db.Uuid
+  number         String
+  vehicleId      String    @map("vehicle_id") @db.Uuid
+  customerId     String    @map("customer_id") @db.Uuid
+  status         String    @default("booked")
+  startDate      DateTime  @map("start_date") @db.Date
+  endDate        DateTime  @map("end_date") @db.Date
+  dailyRate      Decimal   @map("daily_rate") @db.Decimal(20, 6)
+  taxCodeId      String    @map("tax_code_id") @db.Uuid
+  kmPerDay       Int?      @map("km_per_day")
+  extraKmPrice   Decimal   @default(0) @map("extra_km_price") @db.Decimal(20, 6)
+  renterName     String?   @map("renter_name")
+  renterIdNumber String?   @map("renter_id_number")
+  licenseNumber  String?   @map("license_number")
+  licenseExpiry  DateTime? @map("license_expiry") @db.Date
+  kmOut          Int?      @map("km_out")
+  kmIn           Int?      @map("km_in")
+  returnedOn     DateTime? @map("returned_on") @db.Date
+  invoiceId      String?   @map("invoice_id") @db.Uuid
+  notes          String?
+  createdBy      String    @map("created_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  payments       FlPayment[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@index([tenantId, vehicleId, startDate])
+  @@index([tenantId, status])
+  @@map("fl_rentals")
+}
+
+model FlRentalCharge {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  rentalId    String   @map("rental_id") @db.Uuid
+  description String
+  amount      Decimal  @db.Decimal(20, 6)
+  voided      Boolean  @default(false)
+  createdBy   String   @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([tenantId, rentalId])
+  @@map("fl_rental_charges")
+}
+
+model FlPayment {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  rentalId  String   @map("rental_id") @db.Uuid
+  receiptId String   @map("receipt_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  rental  FlRental     @relation(fields: [tenantId, rentalId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fl_payments_rental_fkey")
+  receipt SalesReceipt @relation(fields: [tenantId, receiptId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fl_payments_receipt_fkey")
+
+  @@unique([tenantId, receiptId])
+  @@index([tenantId, rentalId])
+  @@map("fl_payments")
 }

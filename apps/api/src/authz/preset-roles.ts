@@ -135,6 +135,19 @@ export const PRESET_ROLES: readonly PresetRole[] = [
     ],
   },
   {
+    key: 'std_rental_desk',
+    nameAr: 'موظف تأجير',
+    nameEn: 'Rental desk',
+    modules: ['fleet'],
+    permissions: [
+      'branches.view',
+      'fleet.vehicles.view',
+      ...keys('fleet.rentals', 'view', 'manage'),
+      'fleet.collect',
+      ...keys('sales.customers', 'view', 'manage'),
+    ],
+  },
+  {
     key: 'std_registrar',
     nameAr: 'مسؤول تسجيل ورسوم',
     nameEn: 'Registrar',

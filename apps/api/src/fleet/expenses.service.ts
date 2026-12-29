@@ -9,7 +9,7 @@ import { JournalService } from '../accounting/journal.service.js';
 import type { Grants } from '../authz/authz.service.js';
 import { branchWhere, type BranchScope } from '../authz/branch-scope.js';
 import type { Ctx } from '../restaurant/common.js';
-import { audit, billedAmounts, findVehicle, iso } from './common.js';
+import { audit, billedAmounts, findVehicle, invoiceNets, iso } from './common.js';
 
 export const EXPENSE_KINDS = [
   'fuel',
@@ -166,6 +166,15 @@ export class FleetExpensesService {
       select: { id: true, vehicleId: true, invoiceId: true, invoiceLineNo: true },
     });
     const earned = await billedAmounts(tx, trips);
+    // A returned car earns its invoice before tax, less what credit notes took back.
+    const rentals = await tx.flRental.findMany({
+      where: { vehicleId: { in: ids }, status: 'returned', returnedOn: { gte: start, lte: end } },
+      select: { vehicleId: true, invoiceId: true },
+    });
+    const rented = await invoiceNets(
+      tx,
+      rentals.flatMap((r) => r.invoiceId ?? []),
+    );
     const expenses = await tx.flExpense.findMany({
       where: { vehicleId: { in: ids } },
       select: { vehicleId: true, entryId: true },
@@ -185,7 +194,12 @@ export class FleetExpensesService {
     const rows = vehicles.map((v) => {
       const mine = trips.filter((t) => t.vehicleId === v.id);
       const billed = mine.filter((t) => earned.has(t.id));
-      const revenue = add('0', ...billed.map((t) => earned.get(t.id)!));
+      const hired = rentals.filter((r) => r.vehicleId === v.id);
+      const revenue = add(
+        '0',
+        ...billed.map((t) => earned.get(t.id)!),
+        ...hired.map((r) => rented.get(r.invoiceId!) ?? '0'),
+      );
       const cost = add(
         '0',
         ...expenses
@@ -196,7 +210,7 @@ export class FleetExpensesService {
         vehicleId: v.id,
         plate: v.plate,
         name: v.name,
-        trips: mine.length,
+        trips: mine.length + hired.length,
         unbilled: mine.length - billed.length,
         revenue,
         cost,

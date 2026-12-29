@@ -12,6 +12,7 @@ export interface VehicleInput {
   name: string;
   year?: number | null;
   odometer?: number;
+  dailyRate?: string | null;
   registrationExpiry?: string | null;
   insuranceExpiry?: string | null;
   inspectionExpiry?: string | null;
@@ -56,6 +57,7 @@ export class FleetRegistryService {
       name: v.name,
       year: v.year,
       odometer: v.odometer,
+      dailyRate: v.dailyRate?.toFixed() ?? null,
       status: v.status,
       onRoad: onRoad.has(v.id),
       registrationExpiry: isoOrNull(v.registrationExpiry),
@@ -77,6 +79,7 @@ export class FleetRegistryService {
           name: input.name,
           year: input.year ?? null,
           odometer: input.odometer ?? 0,
+          dailyRate: input.dailyRate ?? null,
           registrationExpiry: optionalDate(input.registrationExpiry),
           insuranceExpiry: optionalDate(input.insuranceExpiry),
           inspectionExpiry: optionalDate(input.inspectionExpiry),
@@ -115,6 +118,7 @@ export class FleetRegistryService {
           name: patch.name,
           year: patch.year,
           odometer: patch.odometer,
+          dailyRate: patch.dailyRate,
           status: patch.status,
           registrationExpiry: optionalDate(patch.registrationExpiry),
           insuranceExpiry: optionalDate(patch.insuranceExpiry),

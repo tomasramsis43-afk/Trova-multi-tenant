@@ -905,6 +905,24 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Record and follow trips',
   },
   {
+    key: 'fleet.rentals.view',
+    module: 'fleet',
+    nameAr: 'عرض حجوزات وعقود التأجير',
+    nameEn: 'View rentals',
+  },
+  {
+    key: 'fleet.rentals.manage',
+    module: 'fleet',
+    nameAr: 'حجز السيارات وتسليمها',
+    nameEn: 'Book and hand over cars',
+  },
+  {
+    key: 'fleet.collect',
+    module: 'fleet',
+    nameAr: 'استلام السيارات وتحصيل الإيجار',
+    nameEn: 'Take cars back and collect rent',
+  },
+  {
     key: 'fleet.invoice',
     module: 'fleet',
     nameAr: 'فوترة الرحلات',
