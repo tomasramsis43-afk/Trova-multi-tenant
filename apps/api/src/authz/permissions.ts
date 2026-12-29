@@ -880,6 +880,42 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameAr: 'بيع الوحدات بالأقساط',
     nameEn: 'Sell units on instalments',
   },
+  {
+    key: 'hotel.rooms.view',
+    module: 'hotel',
+    nameAr: 'عرض الغرف وأنواعها وحالتها',
+    nameEn: 'View rooms, types and their state',
+  },
+  {
+    key: 'hotel.rooms.manage',
+    module: 'hotel',
+    nameAr: 'إضافة الغرف وأنواعها وأسعارها وإعدادات الفندق',
+    nameEn: 'Manage rooms, types, prices and hotel settings',
+  },
+  {
+    key: 'hotel.reservations.view',
+    module: 'hotel',
+    nameAr: 'عرض الحجوزات والنزلاء',
+    nameEn: 'View reservations and guests',
+  },
+  {
+    key: 'hotel.reservations.manage',
+    module: 'hotel',
+    nameAr: 'الحجز والتسكين والخدمات الإضافية',
+    nameEn: 'Book, check guests in and add extras',
+  },
+  {
+    key: 'hotel.collect',
+    module: 'hotel',
+    nameAr: 'تحصيل المبالغ وتسجيل خروج النزيل',
+    nameEn: 'Take money and check guests out',
+  },
+  {
+    key: 'hotel.housekeeping',
+    module: 'hotel',
+    nameAr: 'تغيير حالة الغرفة (نظيفة، تحتاج تنظيف، خارج الخدمة)',
+    nameEn: 'Change room state (clean, needs cleaning, out of order)',
+  },
 ] as const;
 
 export const PERMISSION_KEYS = new Set(PERMISSIONS.map((p) => p.key));

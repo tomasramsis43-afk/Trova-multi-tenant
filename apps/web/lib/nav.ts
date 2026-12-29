@@ -43,6 +43,7 @@ export type GroupId =
   | 'distribution'
   | 'pharmacy'
   | 'realestate'
+  | 'hotel'
   | 'assets'
   | 'projects'
   | 'people'
@@ -708,6 +709,33 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['مالك', 'توريد', 'أتعاب', 'owner'],
   },
   {
+    id: 'hotel-board',
+    title: 'الغرف اليوم',
+    href: '/hotel',
+    group: 'hotel',
+    anyOf: ['hotel.rooms.view'],
+    module: 'hotel',
+    keywords: ['غرفة', 'فندق', 'تسكين', 'نظافة'],
+  },
+  {
+    id: 'hotel-reservations',
+    title: 'الحجوزات',
+    href: '/hotel/reservations',
+    group: 'hotel',
+    anyOf: ['hotel.reservations.view'],
+    module: 'hotel',
+    keywords: ['حجز', 'نزيل', 'booking'],
+  },
+  {
+    id: 'hotel-rooms',
+    title: 'أنواع الغرف وأسعارها',
+    href: '/hotel/rooms',
+    group: 'hotel',
+    anyOf: ['hotel.rooms.manage'],
+    module: 'hotel',
+    keywords: ['سعر', 'شقة', 'رسوم'],
+  },
+  {
     id: 'clinic-appointments',
     title: 'المواعيد',
     href: '/clinic',
@@ -1122,6 +1150,7 @@ export const GROUPS: readonly Group[] = [
   { id: 'distribution', title: 'التوزيع', hint: 'المناديب وخطوط السير' },
   { id: 'pharmacy', title: 'الصيدلية', hint: 'الأدوية والصلاحية' },
   { id: 'realestate', title: 'العقارات', hint: 'الوحدات والعقود والتحصيل' },
+  { id: 'hotel', title: 'الفندق', hint: 'الغرف والحجوزات' },
   { id: 'clinic', title: 'العيادة', hint: 'المواعيد وملفات المرضى' },
   { id: 'people', title: 'الموظفون', hint: 'الملفات والإجازات والرواتب' },
   { id: 'approvals', title: 'الموافقات', hint: 'المستندات بانتظار قرارك والتفويض' },

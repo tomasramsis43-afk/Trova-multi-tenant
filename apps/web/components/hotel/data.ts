@@ -1,0 +1,125 @@
+export const HOTEL = '/v1/hotel';
+
+export interface Options {
+  currency: string;
+  saleTaxId: string | null;
+  branches: {
+    id: string;
+    nameAr: string;
+    accounts: { id: string; code: string; nameAr: string }[];
+  }[];
+  taxCodes: { id: string; nameAr: string; rate: string }[];
+}
+export interface RoomType {
+  id: string;
+  name: string;
+  nightlyPrice: string;
+  maxGuests: number;
+  isActive: boolean;
+}
+export interface Brief {
+  id?: string;
+  number?: string;
+  guest?: string;
+  arrival: string;
+  departure: string;
+}
+export interface BoardRoom {
+  id: string;
+  branchId: string;
+  number: string;
+  floor: string | null;
+  typeId: string;
+  type: string;
+  state: 'clean' | 'dirty' | 'out_of_order';
+  occupied: boolean;
+  departing: boolean;
+  stay: Brief | null;
+  arriving: Brief | null;
+}
+export interface Board {
+  today: string;
+  rooms: BoardRoom[];
+}
+export interface FreeRoom {
+  id: string;
+  branchId: string;
+  number: string;
+  type: string;
+  nightlyPrice: string;
+  maxGuests: number;
+}
+export type Status = 'booked' | 'checked_in' | 'checked_out' | 'cancelled' | 'no_show';
+export interface ReservationRow {
+  id: string;
+  number: string;
+  status: Status;
+  room: string;
+  guest: string;
+  arrival: string;
+  departure: string;
+  nightlyRate: string;
+}
+export interface Guest {
+  name: string;
+  idType: 'national' | 'residence' | 'passport' | 'gcc';
+  idNumber: string;
+  nationality: string;
+}
+export interface Bill {
+  nights: number;
+  room: string;
+  services: string;
+  fee: string;
+  total: string;
+  departure: string;
+}
+export interface Payment {
+  receiptId: string;
+  number: string;
+  date: string;
+  amount: string;
+  left: string;
+  reversed: boolean;
+}
+export interface Stay extends ReservationRow {
+  branchId: string;
+  roomId: string;
+  customerId: string;
+  phone: string | null;
+  today: string;
+  adults: number;
+  children: number;
+  source: string | null;
+  notes: string | null;
+  guests: Guest[];
+  charges: { id: string; description: string; qty: string; unitPrice: string; amount: string }[];
+  bill: Bill | null;
+  leaveNow?: Bill | null;
+  invoiceId: string | null;
+  invoiceNumber?: string | null;
+  invoiceTotal?: string | null;
+  cancelled?: boolean;
+  owed?: string;
+  deposits: string;
+  payments: Payment[];
+}
+
+export const STATUS_TEXT: Record<Status, { text: string; tone: string }> = {
+  booked: { text: 'محجوز', tone: 'is-info' },
+  checked_in: { text: 'مقيم', tone: 'is-ok' },
+  checked_out: { text: 'غادر', tone: '' },
+  cancelled: { text: 'ملغي', tone: 'is-bad' },
+  no_show: { text: 'لم يحضر', tone: 'is-warn' },
+};
+export const ROOM_STATE: Record<BoardRoom['state'], { text: string; tone: string }> = {
+  clean: { text: 'نظيفة', tone: 'is-ok' },
+  dirty: { text: 'تحتاج تنظيف', tone: 'is-warn' },
+  out_of_order: { text: 'خارج الخدمة', tone: 'is-bad' },
+};
+export const ID_TYPES: Record<Guest['idType'], string> = {
+  national: 'هوية وطنية',
+  residence: 'إقامة',
+  passport: 'جواز سفر',
+  gcc: 'هوية خليجية',
+};

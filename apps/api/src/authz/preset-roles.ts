@@ -102,6 +102,27 @@ export const PRESET_ROLES: readonly PresetRole[] = [
     ],
   },
   {
+    key: 'std_hotel_reception',
+    nameAr: 'موظف استقبال',
+    nameEn: 'Front desk',
+    modules: ['hotel'],
+    permissions: [
+      'branches.view',
+      'hotel.rooms.view',
+      ...keys('hotel.reservations', 'view', 'manage'),
+      'hotel.collect',
+      'hotel.housekeeping',
+      ...keys('sales.customers', 'view', 'manage'),
+    ],
+  },
+  {
+    key: 'std_housekeeping',
+    nameAr: 'مشرف نظافة',
+    nameEn: 'Housekeeping',
+    modules: ['hotel'],
+    permissions: ['branches.view', 'hotel.rooms.view', 'hotel.housekeeping'],
+  },
+  {
     key: 'std_storekeeper',
     nameAr: 'أمين مخزن',
     nameEn: 'Storekeeper',
