@@ -110,6 +110,7 @@ model Branch {
 
   clinicEmergencies ClinicEmergency[]
   clinicBeds       ClinicBed[]
+  clinicOperatingRooms ClinicOperatingRoom[]
   clinicAdmissions ClinicAdmission[]
 
   distReps DistRep[]
@@ -4610,6 +4611,7 @@ model BookingProvider {
   bookings    Booking[]
   admissions  ClinicAdmission[]
   operations  ClinicOperation[]
+  teamOf      ClinicOperationTeam[]
   hours       BookingHours[]
   absences    BookingAbsence[]
 
@@ -5031,6 +5033,7 @@ enum ClinicAdmissionStatus {
 
 enum ClinicOperationStatus {
   scheduled
+  in_progress
   done
   cancelled
 }
@@ -5117,6 +5120,54 @@ model ClinicAdmissionNote {
   @@map("clinic_admission_notes")
 }
 
+enum ClinicAnesthesia {
+  general
+  spinal
+  epidural
+  regional
+  local
+  sedation
+  none
+}
+
+enum ClinicSide {
+  left
+  right
+  both
+  na
+}
+
+enum ClinicTeamRole {
+  assistant
+  anesthetist
+  scrub_nurse
+  circulating_nurse
+  technician
+  other
+}
+
+enum ClinicCheckStage {
+  sign_in
+  time_out
+  sign_out
+}
+
+model ClinicOperatingRoom {
+  id               String            @id @default(uuid(7)) @db.Uuid
+  tenantId         String            @map("tenant_id") @db.Uuid
+  branchId         String            @map("branch_id") @db.Uuid
+  name             String
+  turnoverMinutes  Int               @default(0) @map("turnover_minutes")
+  isActive         Boolean           @default(true) @map("is_active")
+  outOfServiceNote String?           @map("out_of_service_note")
+  operations       ClinicOperation[]
+  branch           Branch            @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_operating_rooms_branch_fkey")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, branchId, name], map: "clinic_operating_rooms_name_key")
+  @@map("clinic_operating_rooms")
+}
+
 model ClinicOperation {
   id          String                @id @default(uuid(7)) @db.Uuid
   tenantId    String                @map("tenant_id") @db.Uuid
@@ -5130,12 +5181,68 @@ model ClinicOperation {
   status      ClinicOperationStatus @default(scheduled)
   report      String?
   createdBy   String                @map("created_by") @db.Uuid
+  roomId          String?                @map("room_id") @db.Uuid
+  durationMinutes Int?                   @map("duration_minutes")
+  anesthesia      ClinicAnesthesia?
+  side            ClinicSide?
+  urgent          Boolean                @default(false)
+  revision        Int                    @default(0)
+  startedAt       DateTime?              @map("started_at") @db.Timestamptz(6)
+  endedAt         DateTime?              @map("ended_at") @db.Timestamptz(6)
+  cancelReason    String?                @map("cancel_reason")
+  findings        String?
+  complications   String?
+  bloodLossMl     Int?                   @map("blood_loss_ml")
+  specimens       String?
+  postop          String?
+  reportBy        String?                @map("report_by") @db.Uuid
+  reportAt        DateTime?              @map("report_at") @db.Timestamptz(6)
   admission   ClinicAdmission       @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_operations_admission_fkey")
   procedure   ClinicProcedure       @relation(fields: [tenantId, procedureId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_operations_procedure_fkey")
   surgeon     BookingProvider       @relation(fields: [tenantId, surgeonId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_operations_surgeon_fkey")
+  room            ClinicOperatingRoom?   @relation(fields: [tenantId, roomId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_operations_room_fkey")
+  team            ClinicOperationTeam[]
+  checks          ClinicOperationCheck[]
 
+  @@unique([tenantId, id])
   @@index([tenantId, admissionId], map: "clinic_operations_admission_idx")
+  @@index([tenantId, date], map: "clinic_operations_date_idx")
   @@map("clinic_operations")
+}
+
+/// A doctor of the clinic, or anyone else by name.
+model ClinicOperationTeam {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  tenantId    String           @map("tenant_id") @db.Uuid
+  operationId String           @map("operation_id") @db.Uuid
+  role        ClinicTeamRole
+  providerId  String?          @map("provider_id") @db.Uuid
+  name        String?
+  operation   ClinicOperation  @relation(fields: [tenantId, operationId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_operation_team_operation_fkey")
+  provider    BookingProvider? @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_operation_team_provider_fkey")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, operationId, providerId], map: "clinic_operation_team_provider_key")
+  @@index([tenantId, operationId], map: "clinic_operation_team_operation_idx")
+  @@map("clinic_operation_team")
+}
+
+/// One signing of a stage of the surgical safety checklist. Never changed.
+model ClinicOperationCheck {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  tenantId    String           @map("tenant_id") @db.Uuid
+  operationId String           @map("operation_id") @db.Uuid
+  stage       ClinicCheckStage
+  revision    Int
+  answers     Json
+  note        String?
+  signedBy    String           @map("signed_by") @db.Uuid
+  signedAt    DateTime         @default(now()) @map("signed_at") @db.Timestamptz(6)
+  operation   ClinicOperation  @relation(fields: [tenantId, operationId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_operation_checks_operation_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, operationId, signedAt], map: "clinic_operation_checks_operation_idx")
+  @@map("clinic_operation_checks")
 }
 
 /// A sales rep of a distribution company: a van warehouse of their own and the salesperson their sales carry.
@@ -5495,6 +5602,7 @@ model ReOwner {
 
   /// The owner as a customer of the management fee, made on the first charge.
   customerId String? @map("customer_id") @db.Uuid
+
   @@unique([tenantId, id])
   @@map("re_owners")
 }

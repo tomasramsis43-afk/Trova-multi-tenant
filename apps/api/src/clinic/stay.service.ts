@@ -70,7 +70,7 @@ function happened(at: string | undefined): Date {
   return new Date(t);
 }
 
-async function names(tx: TenantTx, ids: (string | null)[]) {
+export async function names(tx: TenantTx, ids: (string | null)[]) {
   const users = await tx.user.findMany({
     where: { id: { in: [...new Set(ids.filter((id): id is string => id !== null))] } },
     select: { id: true, email: true },

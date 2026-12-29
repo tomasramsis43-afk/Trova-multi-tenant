@@ -760,11 +760,12 @@ const operations: ReportDef = {
   module: 'clinic',
   needs: [SEES],
   period: 'range',
-  sums: ['done', 'scheduled', 'cancelled', 'value'],
+  sums: ['done', 'inProgress', 'scheduled', 'cancelled', 'value'],
   async run(q) {
     const rows = await q.tx.$queryRaw<Row[]>`
       SELECT r.name AS procedure, v.name AS surgeon,
              count(*) FILTER (WHERE o.status = 'done')::int AS done,
+             count(*) FILTER (WHERE o.status = 'in_progress')::int AS "inProgress",
              count(*) FILTER (WHERE o.status = 'scheduled')::int AS scheduled,
              count(*) FILTER (WHERE o.status = 'cancelled')::int AS cancelled,
              round(coalesce(sum(o.price) FILTER (WHERE o.status = 'done'), 0), 2)::text AS value

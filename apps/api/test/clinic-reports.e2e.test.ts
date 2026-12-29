@@ -305,6 +305,7 @@ describe('clinic reports', () => {
         procedure: 'Appendix',
         surgeon: 'Dr. A',
         done: 1,
+        inProgress: 0,
         value: '2000.00',
       }),
     ]);

@@ -450,15 +450,118 @@ export interface Stay {
   watch?: Watch;
   supplies: { id: string; name: string; qty: string; amount: string }[];
   notes: { id: string; text: string; at: string; by: string }[];
+  branchId: string;
   operations: {
     id: string;
     name: string;
     surgeon: string;
     date: string;
     startMinute: number | null;
-    status: 'scheduled' | 'done';
+    durationMinutes: number | null;
+    room: string | null;
+    urgent: boolean;
+    status: Exclude<OperationStatus, 'cancelled'>;
     report: string | null;
   }[];
+}
+
+export type OperationStatus = 'scheduled' | 'in_progress' | 'done' | 'cancelled';
+export type Anesthesia =
+  'general' | 'spinal' | 'epidural' | 'regional' | 'local' | 'sedation' | 'none';
+export type Side = 'left' | 'right' | 'both' | 'na';
+export type TeamRole =
+  'assistant' | 'anesthetist' | 'scrub_nurse' | 'circulating_nurse' | 'technician' | 'other';
+export type Stage = 'sign_in' | 'time_out' | 'sign_out';
+
+export interface Room {
+  id: string;
+  name: string;
+  branch: { id: string; name: string };
+  turnoverMinutes: number;
+  isActive: boolean;
+  outOfServiceNote: string | null;
+}
+export interface OperationCard {
+  id: string;
+  admissionId: string;
+  date: string;
+  startMinute: number | null;
+  durationMinutes: number | null;
+  status: OperationStatus;
+  surgeon: string;
+  patient: string;
+  fileNo: string;
+  /** Null without the right to medical files. */
+  medical: {
+    name: string;
+    anesthesia: Anesthesia | null;
+    side: Side | null;
+    urgent: boolean;
+  } | null;
+}
+export interface OperationBoard {
+  date: string;
+  today: string;
+  rooms: (Room & { operations: OperationCard[] })[];
+  unassigned: OperationCard[];
+}
+export interface TeamMember {
+  role: TeamRole;
+  providerId: string | null;
+  name: string;
+}
+export interface OperationFile {
+  id: string;
+  today: string;
+  status: OperationStatus;
+  name: string;
+  procedureId: string;
+  surgeon: { id: string; name: string };
+  date: string;
+  startMinute: number | null;
+  durationMinutes: number | null;
+  room: { id: string; name: string } | null;
+  anesthesia: Anesthesia | null;
+  side: Side | null;
+  urgent: boolean;
+  startedAt: string | null;
+  endedAt: string | null;
+  cancelReason: string | null;
+  report: string | null;
+  findings: string | null;
+  complications: string | null;
+  bloodLossMl: number | null;
+  specimens: string | null;
+  postop: string | null;
+  reportBy: string | null;
+  reportAt: string | null;
+  patient: {
+    id: string;
+    name: string;
+    fileNo: string;
+    allergies: string | null;
+    gender: 'male' | 'female' | null;
+    birthDate: string | null;
+  };
+  stay: {
+    id: string;
+    status: 'admitted' | 'discharged' | 'cancelled';
+    admittedDay: string;
+    branchId: string;
+  };
+  bed: string;
+  team: TeamMember[];
+  checklist: Record<Stage, { key: string; na: boolean }[]>;
+  checks: {
+    id: string;
+    stage: Stage;
+    answers: Record<string, 'done' | 'na'>;
+    note: string | null;
+    by: string;
+    at: string;
+    current: boolean;
+  }[];
+  missing: Stage[];
 }
 export interface SupplyItems {
   warehouses: { id: string; nameAr: string }[];

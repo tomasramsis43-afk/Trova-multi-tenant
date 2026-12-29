@@ -484,4 +484,11 @@ export const DONE: readonly string[] = [
   'lib/reports/format.ts',
   'lib/reports/index.ts',
   'lib/reports/periods.ts',
+  'components/clinic/operation-labels.ts',
+  'components/clinic/operation-fields.tsx',
+  'components/clinic/operation-dialogs.tsx',
+  'components/clinic/operation-checklist.tsx',
+  'components/clinic/operation-report.tsx',
+  'app/(app)/clinic/operations/page.tsx',
+  'app/(app)/clinic/operations/[id]/page.tsx',
 ];

@@ -8,6 +8,8 @@ import { BookingModule } from '../booking/booking.module.js';
 import { SalesModule } from '../sales/sales.module.js';
 import { AppointmentsService } from './appointments.service.js';
 import { ClinicBillingService } from './billing.service.js';
+import { OperationsController } from './operations.controller.js';
+import { OperationsService } from './operations.service.js';
 import { InsuranceService } from './insurance.service.js';
 import { InpatientService } from './inpatient.service.js';
 import { LabService } from './lab.service.js';
@@ -24,7 +26,7 @@ import { VisitsService } from './visits.service.js';
 
 @Module({
   imports: [AuthModule, BookingModule, SalesModule, InventoryModule, AccountingModule],
-  controllers: [ClinicController, EmergencyController, StayController],
+  controllers: [ClinicController, EmergencyController, OperationsController, StayController],
   providers: [
     ClinicSetupService,
     PatientsService,
@@ -36,6 +38,7 @@ import { VisitsService } from './visits.service.js';
     InsuranceService,
     LabService,
     InpatientService,
+    OperationsService,
     SuppliesService,
     StayService,
     AuthzService,

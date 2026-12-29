@@ -404,11 +404,12 @@ export const CLINIC_REPORTS: readonly ReportInfo[] = [
     group: 'clinic',
     period: 'range',
     bar: 'done',
-    screen: 'clinic-inpatient',
+    screen: 'clinic-operations',
     columns: [
       { key: 'procedure', title: 'العملية' },
       { key: 'surgeon', title: 'الجراح' },
       { key: 'done', title: 'منفذة', type: 'count' },
+      { key: 'inProgress', title: 'جارية', type: 'count' },
       { key: 'scheduled', title: 'مجدولة', type: 'count' },
       { key: 'cancelled', title: 'ملغاة', type: 'count' },
       { key: 'value', title: 'القيمة', type: 'money' },

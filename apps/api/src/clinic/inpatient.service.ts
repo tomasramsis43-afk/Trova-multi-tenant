@@ -241,7 +241,7 @@ export class InpatientService {
         notes: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 200 },
         operations: {
           where: { status: { not: 'cancelled' } },
-          include: { surgeon: { select: { name: true } } },
+          include: { surgeon: { select: { name: true } }, room: { select: { name: true } } },
           orderBy: [{ date: 'asc' }, { startMinute: 'asc' }, { id: 'asc' }],
         },
         supplies: { where: { returned: false }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
@@ -263,6 +263,7 @@ export class InpatientService {
       patient: a.patient,
       doctor: a.provider.name,
       bed: { id: a.bed.id, name: `${a.bed.ward} · ${a.bed.name}` },
+      branchId: a.branchId,
       reason: a.reason,
       summary: a.summary,
       admittedDay: day(a.admittedDay),
@@ -286,6 +287,9 @@ export class InpatientService {
         surgeon: o.surgeon.name,
         date: day(o.date),
         startMinute: o.startMinute,
+        durationMinutes: o.durationMinutes,
+        room: o.room?.name ?? null,
+        urgent: o.urgent,
         status: o.status,
         report: o.report,
       })),
@@ -405,7 +409,7 @@ export class InpatientService {
   async discharge(tx: TenantTx, ctx: Ctx, id: string, summary?: string): Promise<void> {
     const a = await this.open(tx, id);
     const operations = await tx.clinicOperation.findMany({ where: { admissionId: id } });
-    if (operations.some((o) => o.status === 'scheduled')) {
+    if (operations.some((o) => o.status === 'scheduled' || o.status === 'in_progress')) {
       throw new ConflictException({ code: 'OPERATION_PENDING' });
     }
     const today = await this.today(tx, ctx);
@@ -445,7 +449,10 @@ export class InpatientService {
     if (given || notes || a.nightsBefore + nights(a.segmentDay, await this.today(tx, ctx)) > 0) {
       throw new ConflictException({ code: 'STAY_STARTED' });
     }
-    if (await tx.clinicOperation.count({ where: { admissionId: id, status: 'done' } })) {
+    const operated = await tx.clinicOperation.count({
+      where: { admissionId: id, status: { in: ['in_progress', 'done'] } },
+    });
+    if (operated) {
       throw new ConflictException({ code: 'OPERATION_DONE' });
     }
     // A sample, a result or a given dose is part of the file: that stay is discharged instead.
@@ -468,8 +475,8 @@ export class InpatientService {
       throw new ConflictException({ code: 'DEPOSIT_HELD' });
     }
     await tx.clinicOperation.updateMany({
-      where: { admissionId: id },
-      data: { status: 'cancelled' },
+      where: { admissionId: id, status: 'scheduled' },
+      data: { status: 'cancelled', cancelReason: 'إلغاء الإدخال' },
     });
     await tx.clinicOrder.updateMany({
       where: { admissionId: id, status: 'requested' },
@@ -515,62 +522,5 @@ export class InpatientService {
       data: { tenantId: ctx.tenantId, admissionId: id, text, createdBy: ctx.userId },
     });
     await audit(tx, ctx, 'admission.note', 'clinic_admission', id);
-  }
-
-  async schedule(
-    tx: TenantTx,
-    ctx: Ctx,
-    id: string,
-    input: { procedureId: string; surgeonId: string; date: string; startMinute?: number },
-  ): Promise<void> {
-    const a = await this.open(tx, id);
-    await this.doctor(tx, input.surgeonId);
-    const p = await tx.clinicProcedure.findUnique({ where: { id: input.procedureId } });
-    if (!p?.isActive) throw new BadRequestException({ code: 'PROCEDURE_NOT_FOUND' });
-    if (toDate(input.date) < a.admittedDay) {
-      throw new BadRequestException({ code: 'OPERATION_BEFORE_ADMISSION' });
-    }
-    await tx.clinicOperation.create({
-      data: {
-        tenantId: ctx.tenantId,
-        admissionId: id,
-        procedureId: p.id,
-        surgeonId: input.surgeonId,
-        name: p.name,
-        price: p.price,
-        date: toDate(input.date),
-        startMinute: input.startMinute,
-        createdBy: ctx.userId,
-      },
-    });
-    await audit(tx, ctx, 'operation.schedule', 'clinic_admission', id);
-  }
-
-  private async scheduled(tx: TenantTx, id: string) {
-    const found = await tx.clinicOperation.findUnique({
-      where: { id },
-      select: { admissionId: true },
-    });
-    if (!found) throw new NotFoundException({ code: 'OPERATION_NOT_FOUND' });
-    // The stay first: a discharge in progress is waited for.
-    await this.open(tx, found.admissionId);
-    const o = await tx.clinicOperation.findUniqueOrThrow({ where: { id } });
-    if (o.status !== 'scheduled') throw new ConflictException({ code: 'OPERATION_CLOSED' });
-    return o;
-  }
-
-  async done(tx: TenantTx, ctx: Ctx, id: string, report?: string): Promise<void> {
-    const o = await this.scheduled(tx, id);
-    if (o.date > (await this.today(tx, ctx))) {
-      throw new ConflictException({ code: 'OPERATION_NOT_YET' });
-    }
-    await tx.clinicOperation.update({ where: { id }, data: { status: 'done', report } });
-    await audit(tx, ctx, 'operation.done', 'clinic_operation', id);
-  }
-
-  async cancelOperation(tx: TenantTx, ctx: Ctx, id: string): Promise<void> {
-    await this.scheduled(tx, id);
-    await tx.clinicOperation.update({ where: { id }, data: { status: 'cancelled' } });
-    await audit(tx, ctx, 'operation.cancel', 'clinic_operation', id);
   }
 }
