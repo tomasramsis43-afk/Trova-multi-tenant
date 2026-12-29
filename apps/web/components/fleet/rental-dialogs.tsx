@@ -8,15 +8,11 @@ import { today } from '../../lib/ledger';
 import { FLEET_ERRORS } from '../../lib/messages/fleet';
 import { latin } from '../inventory/common';
 import { DialogButtons, grid, money, useLoad } from '../purchases/common';
-import { CUSTOMERS, type Customer } from '../sales/data';
+import type { Customer } from '../sales/data';
 import { Alert, Dialog, Field, SelectField } from '../ui';
+import { CustomerPick } from './customer-pick';
 import { FLEET, type FreeCar, type Options, type Quote, type Rental } from './data';
 import { isMoney, useSave } from './dialogs';
-
-const matches = (c: Customer, q: string) =>
-  `${c.nameAr} ${c.nameEn} ${c.code} ${c.phone ?? ''}`
-    .toLowerCase()
-    .includes(q.trim().toLowerCase());
 
 const isKm = (v: string) => /^\d{1,8}$/.test(v);
 const nextDay = (day: string) =>
@@ -36,19 +32,7 @@ export function BookDialog({
   const [startDate, setStart] = useState(today());
   const [endDate, setEnd] = useState(nextDay(today()));
   const [vehicleId, setVehicle] = useState('');
-  const [list, setList] = useState(customers);
   const [customerId, setCustomer] = useState('');
-  const [search, setSearch] = useState('');
-  // The list holds the first page only; an older customer is found by name or mobile.
-  const find = (q: string) => {
-    setSearch(q);
-    if (q.trim().length < 2) return;
-    void api<Customer[]>(`${CUSTOMERS}?q=${encodeURIComponent(q.trim())}&limit=50`).then(
-      (found) =>
-        setList((old) => [...old, ...found.filter((c) => !old.some((o) => o.id === c.id))]),
-      () => undefined,
-    );
-  };
   const [rate, setRate] = useState('');
   const [taxCodeId, setTax] = useState(
     options.saleTaxId ??
@@ -136,21 +120,7 @@ export function BookDialog({
           </option>
         ))}
       </SelectField>
-      <Field label={tr('بحث عن عميل')} value={search} onChange={(e) => find(e.target.value)} />
-      <SelectField
-        label={tr('العميل')}
-        value={customerId}
-        onChange={(e) => setCustomer(e.target.value)}
-      >
-        <option value="">{tr('اختر')}</option>
-        {list
-          .filter((c) => c.id === customerId || (c.isActive && matches(c, search)))
-          .map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.nameAr}
-            </option>
-          ))}
-      </SelectField>
+      <CustomerPick customers={customers} value={customerId} onChange={setCustomer} />
       <div style={grid}>
         <Field
           label={tr('سعر اليوم شامل الضريبة')}

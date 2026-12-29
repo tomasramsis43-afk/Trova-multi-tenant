@@ -212,6 +212,14 @@ async function load(access: Access): Promise<Setup> {
   const distribution = journey.kind === 'distribution' && access.modules.includes('distribution');
   const property = journey.kind === 'property' && access.modules.includes('real_estate');
   const lodging = journey.kind === 'lodging' && access.modules.includes('hotel');
+  const fleet = access.modules.includes('fleet');
+  const transport = journey.kind === 'transport' && fleet;
+  const renting = journey.kind === 'rental' && fleet;
+  const any = (path: string) =>
+    api<unknown[]>(path).then(
+      (r) => r.length > 0,
+      () => null,
+    );
   const education =
     journey.kind === 'education' &&
     access.modules.includes('school') &&
@@ -238,6 +246,10 @@ async function load(access: Access): Promise<Setup> {
     rooms,
     bookings,
     classes,
+    vehicles,
+    drivers,
+    trips,
+    rentals,
   ] = await Promise.all([
     can(access, 'company.settings.view')
       ? api<{ legalName: string; vatNumber: string | null }>('/v1/company').catch(() => null)
@@ -337,6 +349,10 @@ async function load(access: Access): Promise<Setup> {
         )
       : null,
     education ? api<{ students: number }[]>('/v1/school/groups').catch(() => null) : null,
+    (transport || renting) && can(access, 'fleet.vehicles.view') ? any('/v1/fleet/vehicles') : null,
+    transport && can(access, 'fleet.vehicles.view') ? any('/v1/fleet/drivers') : null,
+    transport && can(access, 'fleet.trips.view') ? any('/v1/fleet/trips') : null,
+    renting && can(access, 'fleet.rentals.view') ? any('/v1/fleet/rentals') : null,
   ]);
   const steps = setupSteps(journey, {
     // Only who may edit the company is asked to fill it in.
@@ -364,6 +380,10 @@ async function load(access: Access): Promise<Setup> {
     hasBooking: bookings,
     hasGroup: classes ? classes.length > 0 : null,
     hasStudent: classes ? classes.some((c) => c.students > 0) : null,
+    hasVehicle: vehicles,
+    hasDriver: drivers,
+    hasTrip: trips,
+    hasRental: rentals,
   });
   const complete = steps.every((s) => s.done);
   return {
