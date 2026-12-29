@@ -13,6 +13,9 @@ import { Alert, Dialog, Field, SelectField } from '../ui';
 import { messageFor } from '../../lib/errors';
 import { tr } from '../../lib/i18n';
 
+// A draft made before the wording changed is still the same draft.
+const OLD_MEMO = 'الفلوس اللي بدأنا بيها'; // i18n-ignore terminology-ignore: saved data
+
 export function OpeningMoney({ onDone }: { onDone: () => void }) {
   const { access } = useSession();
   const [open, setOpen] = useState(false);
@@ -89,7 +92,7 @@ function OpeningDialog({ onClose }: { onClose: (tried: boolean) => void }) {
         const drafts = await api<{ id: string; memo: string | null }[]>(
           '/v1/accounting/journal?status=draft&limit=200',
         );
-        draft.current = drafts.find((d) => d.memo === body.memo)?.id ?? null;
+        draft.current = drafts.find((d) => d.memo === body.memo || d.memo === OLD_MEMO)?.id ?? null;
       }
       const figures = `${accountId} ${capitalId} ${value}`;
       if (draft.current) {

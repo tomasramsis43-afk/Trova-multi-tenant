@@ -67,7 +67,7 @@ export const realEstate: Dictionary = {
   '{rented} مؤجرة من {all} وحدة': '{rented} of {all} units rented',
   'ابدأ بإضافة أول عقار ثم وحداته': 'Start by adding a property, then its units',
   حتى: 'Until',
-  تأجير: 'Lease',
+  'unit::تأجير': 'Lease',
   'لا توجد وحدات بعد': 'No units yet',
   'المستحق الآن': 'Due now',
   'لا توجد أقساط مستحقة': 'No instalments due',

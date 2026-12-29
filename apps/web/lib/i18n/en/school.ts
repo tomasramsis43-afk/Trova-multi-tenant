@@ -54,7 +54,7 @@ export const school: Dictionary = {
   'الرسوم كاملة شاملة الضريبة': 'Full fee, tax included',
   'تاريخ النهاية (اختياري)': 'End date (optional)',
   'أقصى عدد (اختياري)': 'Capacity (optional)',
-  مفعّل: 'Running',
+  'group::مفعّل': 'Running',
   'بحث بالاسم أو الجوال': 'Search by name or mobile',
   'تاريخ الميلاد (اختياري)': 'Date of birth (optional)',
   مستمر: 'Active',

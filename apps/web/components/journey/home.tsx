@@ -201,7 +201,7 @@ export function JourneyHome({ reports }: { reports: boolean }) {
           access.modules.includes('restaurant') &&
           can(access, 'restaurant.orders.manage') ? (
             <Link className="t-btn t-btn-primary" href="/restaurant">
-              {tr('طلب جديد')}
+              {tr('طلب جديد', undefined, 'table')}
             </Link>
           ) : journeyOf(access.company.sector)?.kind === 'restaurant' &&
             access.modules.includes('pos') &&

@@ -4,7 +4,7 @@ export const recurring: Dictionary = {
   أسبوعيًا: 'Weekly',
   'كل ثلاثة أشهر': 'Every three months',
   المستودع: 'Warehouse',
-  'اختر المستودع': 'Choose a warehouse',
+  'اختر المستودع': 'Choose the warehouse',
   'اختر الضريبة': 'Choose a tax',
   'تعديل القالب': 'Edit template',
   'قالب جديد': 'New template',

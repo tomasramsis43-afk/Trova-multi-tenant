@@ -237,7 +237,7 @@ export const SCREENS: readonly Screen[] = [
     group: 'sales',
     anyOf: ['marketing.campaigns.manage'],
     module: 'marketing',
-    keywords: ['إلغاء الاشتراك', 'إيقاف الرسائل', 'unsubscribe'],
+    keywords: ['من أوقف الرسائل', 'إلغاء الاشتراك', 'إيقاف الرسائل', 'unsubscribe'],
   },
   {
     id: 'sales-invoices',
@@ -282,7 +282,7 @@ export const SCREENS: readonly Screen[] = [
     group: 'sales',
     anyOf: ['sales.settings.manage', 'accounting.journal.post'],
     module: 'sales',
-    keywords: ['عمولة', 'هدف', 'commission'],
+    keywords: ['عمولات البائعين', 'عمولة', 'هدف', 'commission'],
   },
   {
     id: 'sales-orders',
@@ -533,7 +533,7 @@ export const SCREENS: readonly Screen[] = [
     group: 'manufacturing',
     anyOf: ['manufacturing.recipes.view'],
     module: 'manufacturing',
-    keywords: ['وصفة', 'مكونات', 'تكلفة المنتج', 'recipe', 'bom'],
+    keywords: ['الوصفات', 'وصفة', 'مكونات', 'تكلفة المنتج', 'recipe', 'bom'],
   },
   {
     id: 'manufacturing-materials',
@@ -542,7 +542,7 @@ export const SCREENS: readonly Screen[] = [
     group: 'manufacturing',
     anyOf: ['manufacturing.orders.view'],
     module: 'manufacturing',
-    keywords: ['مواد ناقصة', 'خامات', 'تخطيط', 'requirements'],
+    keywords: ['احتياج الخامات', 'مواد ناقصة', 'خامات', 'تخطيط', 'requirements'],
   },
   {
     id: 'manufacturing-settings',
@@ -606,7 +606,7 @@ export const SCREENS: readonly Screen[] = [
     group: 'distribution',
     anyOf: ['distribution.settle.manage'],
     module: 'distribution',
-    keywords: ['تسوية', 'توريد', 'جرد', 'settlement'],
+    keywords: ['تسوية آخر اليوم', 'تسوية', 'توريد', 'جرد', 'settlement'],
   },
   {
     id: 'distribution-loads',
@@ -771,7 +771,7 @@ export const SCREENS: readonly Screen[] = [
     group: 'fleet',
     anyOf: ['fleet.vehicles.view'],
     module: 'fleet',
-    keywords: ['سائق', 'رخصة', 'driver'],
+    keywords: ['السائقين', 'سائق', 'رخصة', 'driver'],
   },
   {
     id: 'fleet-report',
@@ -816,7 +816,7 @@ export const SCREENS: readonly Screen[] = [
     group: 'hotel',
     anyOf: ['hotel.rooms.manage', 'hotel.reservations.manage'],
     module: 'hotel',
-    keywords: ['شموس', 'إشغال', 'تقرير', 'occupancy'],
+    keywords: ['كشف النزلاء', 'شموس', 'إشغال', 'تقرير', 'occupancy'],
   },
   {
     id: 'clinic-appointments',
@@ -866,7 +866,7 @@ export const SCREENS: readonly Screen[] = [
     anyOf: ['clinic.lab.manage', 'clinic.setup.manage'],
     module: 'clinic',
     wholeCompany: 'clinic.lab.manage',
-    keywords: ['تحاليل', 'أشعة', 'معمل', 'lab'],
+    keywords: ['المعمل', 'تحاليل', 'أشعة', 'معمل', 'lab'],
   },
   {
     id: 'clinic-inpatient',
@@ -876,7 +876,7 @@ export const SCREENS: readonly Screen[] = [
     anyOf: ['clinic.inpatient.manage', 'clinic.setup.manage'],
     module: 'clinic',
     wholeCompany: 'clinic.inpatient.manage',
-    keywords: ['أسرة', 'تنويم', 'عمليات', 'inpatient', 'beds'],
+    keywords: ['الإقامة والعمليات', 'أسرة', 'تنويم', 'عمليات', 'inpatient', 'beds'],
   },
   {
     id: 'assets',

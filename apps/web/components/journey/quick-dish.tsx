@@ -29,12 +29,16 @@ const already = (code: string, seen: () => void) => (err: unknown) => {
   seen();
 };
 
+const OLD_SECTION = 'المنيو'; // i18n-ignore terminology-ignore: saved data
+
 /** The section to put a dish in, and the station that cooks it; made the first time. */
 async function place(branchId: string, section: string, kitchen: boolean) {
   const menu = await api<Menu>(`${R}/menu?branchId=${branchId}`);
   const name = section.trim() || tr('قائمة الطعام');
   const sectionId =
     menu.sections.find((s) => s.name === name)?.id ??
+    // What the first section was called before; restaurants still have it.
+    (section.trim() ? undefined : menu.sections.find((s) => s.name === OLD_SECTION)?.id) ??
     (await api<{ id: string }>(`${R}/sections`, { method: 'POST', body: { name } })).id;
   if (!kitchen) return { sectionId, stationId: null };
   const stations = await api<Named[]>(`${R}/stations`);

@@ -122,7 +122,7 @@ export default function LoadsPage() {
                           className="t-btn t-btn-primary"
                           onClick={() => setMoving({ rep: l.rep, direction: 'load', request: l })}
                         >
-                          {tr('تحميل')}
+                          {tr('تحميل', undefined, 'vehicle')}
                         </button>
                         <button
                           type="button"

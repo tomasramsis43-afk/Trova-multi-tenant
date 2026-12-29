@@ -5,7 +5,7 @@ export const crm: Dictionary = {
   'الإغلاق المتوقع': 'Expected close',
   المسؤول: 'Owner',
   أُضيفت: 'Added',
-  'إغلاق كخاسرة': 'We lost it',
+  'إغلاق كخاسرة': 'Close as lost',
   'مبروك، أُغلقت الفرصة كرابحة.': 'Congratulations, the opportunity was closed as won.',
   'إغلاق كرابحة': 'We won it',
   'أُعيد فتح الفرصة.': 'The opportunity was reopened.',

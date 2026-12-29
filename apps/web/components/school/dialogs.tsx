@@ -138,7 +138,7 @@ export function GroupDialog({
       {group ? (
         <label className="t-check">
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
-          {tr('مفعّل')}
+          {tr('مفعّل', undefined, 'group')}
         </label>
       ) : null}
     </Dialog>

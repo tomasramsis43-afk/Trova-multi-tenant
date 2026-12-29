@@ -170,7 +170,7 @@ export default function RealEstatePage() {
                                 className="t-btn t-btn-secondary t-btn-sm"
                                 onClick={() => setOpen({ kind: 'lease', property: p, unit: u })}
                               >
-                                {tr('تأجير')}
+                                {tr('تأجير', undefined, 'unit')}
                               </button>
                             ) : null}
                             {sell && !p.ownerId && u.isActive && u.status === 'vacant' ? (

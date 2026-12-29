@@ -106,7 +106,7 @@ export function RefusedOps() {
                   disabled={busy}
                   onClick={() => void decide(r.id, 'void')}
                 >
-                  {tr('استبعاد')}
+                  {tr('استبعاد', undefined, 'operation')}
                 </button>
               </span>
             ) : null}

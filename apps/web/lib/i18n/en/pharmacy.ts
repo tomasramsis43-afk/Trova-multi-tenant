@@ -29,7 +29,7 @@ export const pharmacy: Dictionary = {
   قطرة: 'Drops',
   'مرهم أو كريم': 'Ointment or cream',
   حقن: 'Injection',
-  تحاميل: 'Suppositories',
+  لبوس: 'Suppositories',
   بخاخ: 'Spray',
   'مستلزم طبي': 'Medical supply',
   'رقم غير صحيح': 'Not a valid number',

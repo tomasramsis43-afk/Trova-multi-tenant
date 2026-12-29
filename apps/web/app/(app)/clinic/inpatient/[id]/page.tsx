@@ -409,7 +409,7 @@ function Give({ id, busy, send }: { id: string; busy: boolean; send: Send }) {
           })
         }
       >
-        {tr('صرف')}
+        {tr('صرف', undefined, 'supplies')}
       </button>
     </>
   );

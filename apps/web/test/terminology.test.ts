@@ -11,7 +11,7 @@ const BANNED = new Set(
   (
     'مفيش لسه ولسه اللي واللي باللي ده دي كده مش ومش دلوقتي النهارده بكره علشان عشان تاني تانية ' +
     'فين إزاي ليه بتاع بتاعك محتاج محتاجة محتاجين ميعاد ميعادها ينفعش زرار القايمة لو زي ' +
-    'فلوس مكسب مكسبك المكسب الزبون زبون الموبايل موبايل الخزنة الشبكة العربون عربون الروشتة روشتة ' +
+    'الفلوس فلوس مكسب مكسبك المكسب الزبون زبون الموبايل موبايل الخزنة الشبكة العربون عربون الروشتة روشتة ' +
     'المنيو الوصفات المعمل بائع البائعين الخامات خامات فاضي فاضية ويتر'
   ).split(' '),
 );
@@ -34,6 +34,7 @@ function problems(path: string) {
   const code = readFileSync(path, 'utf8');
   const kind = path.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
   const file = ts.createSourceFile(path, code, ts.ScriptTarget.Latest, true, kind);
+  const lines = code.split('\n');
   const found: string[] = [];
   function visit(node: ts.Node) {
     if (ts.isPropertyAssignment(node) && SKIP_LISTS.has(node.name.getText(file))) return;
@@ -43,11 +44,11 @@ function problems(path: string) {
       ts.isTemplateMiddleOrTemplateTail(node) ||
       ts.isTemplateHead(node)
     ) {
+      const line = file.getLineAndCharacterOfPosition(node.getStart(file)).line;
+      if (lines[line]!.includes('terminology-ignore')) return;
       for (const word of node.text.match(/[\u0621-\u0652]+/g) ?? []) {
         if (BANNED.has(word) || COLLOQUIAL_VERB.test(word))
-          found.push(
-            `${path}:${file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1} «${word}»`,
-          );
+          found.push(`${path}:${line + 1} «${word}»`);
       }
     }
     ts.forEachChild(node, visit);
