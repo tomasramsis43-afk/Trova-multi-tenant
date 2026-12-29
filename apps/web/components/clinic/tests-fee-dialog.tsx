@@ -7,6 +7,7 @@ import { CLINIC_ERRORS } from '../../lib/messages/clinic';
 import { DialogButtons, errorText, Pending, useLoad } from '../purchases/common';
 import { Alert, Dialog, SelectField } from '../ui';
 import { CLN, useClinicAccess, type TestsFee } from './data';
+import { BillBreakdown, blocks, Refused } from './bill-breakdown';
 import { InsuranceChoice } from './insurance-choice';
 import { tr } from '../../lib/i18n';
 
@@ -47,6 +48,7 @@ export function TestsFeeDialog({
   const useInsurance = Boolean(insurance && insured);
   const toPay = (useInsurance ? insurance!.share : fee.data?.total) ?? '0';
   const needsCash = Number(toPay) > 0;
+  const bill = useInsurance ? insurance!.bill : undefined;
 
   async function submit() {
     setBusy(true);
@@ -61,6 +63,8 @@ export function TestsFeeDialog({
             ? {
                 insured: true,
                 total: fee.data!.total,
+                // Sent only when the contract speaks: an older server refuses unknown fields.
+                ...(bill?.contract ? { billed: bill.billed } : {}),
                 ...(approval.trim() ? { approvalNo: approval.trim() } : {}),
               }
             : {}),
@@ -80,7 +84,7 @@ export function TestsFeeDialog({
       footer={
         <DialogButtons
           onClose={onClose}
-          disabled={busy || (needsCash && !picked) || !fee.data?.count}
+          disabled={busy || (needsCash && !picked) || !fee.data?.count || blocks(bill)}
           label={tr('تحصيل')}
           onSave={() => void submit()}
         />
@@ -105,6 +109,7 @@ export function TestsFeeDialog({
               {tr('على المريض')}: <b>{formatAmount(toPay, 2)}</b>
             </p>
           ) : null}
+          <Refused why={fee.data.refused} />
           <InsuranceChoice
             insurance={insurance}
             used={useInsurance}
@@ -112,6 +117,7 @@ export function TestsFeeDialog({
             approval={approval}
             onApproval={setApproval}
           />
+          <BillBreakdown bill={bill} />
           {needsCash ? (
             <SelectField
               label={tr('يدخل في')}

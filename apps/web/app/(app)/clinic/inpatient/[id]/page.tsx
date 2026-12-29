@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
+import { ApprovalPanel } from '../../../../../components/clinic/approvals';
 import {
   CLN,
   useClinicAccess,
@@ -134,6 +135,9 @@ export default function StayPage() {
         </section>
       ) : null}
 
+      {a.status === 'cancelled' ? null : (
+        <ApprovalPanel source={{ admissionId: id }} onOpen={setReporting} />
+      )}
       <div
         className="t-seg"
         role="group"

@@ -10,13 +10,44 @@ import { toDate } from '../accounting/dates.js';
 import { liveInvoices } from '../projects/billed.js';
 import { ReceiptService } from '../sales/receipt.service.js';
 import { audit, isDuplicate, type Ctx } from './common.js';
+import type { ServiceKind } from './contract.js';
 
 export interface InsurerInput {
   name?: string;
   copayPercent?: number;
   copayMax?: string | null;
   isActive?: boolean;
+  approvalAbove?: string | null;
+  contractNo?: string | null;
+  contractFrom?: string | null;
+  contractTo?: string | null;
 }
+
+export interface RateInput {
+  kind: ServiceKind;
+  discountPercent: string;
+  covered: boolean;
+  copayPercent: number | null;
+  needsApproval: boolean;
+}
+
+export interface PriceInput {
+  testId?: string;
+  procedureId?: string;
+  providerId?: string;
+  price: string | null;
+  covered: boolean;
+  needsApproval: boolean;
+}
+
+const day = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
+
+/** The dates as the database takes them; a date left out stays as it is. */
+const dated = <T extends InsurerInput>({ contractFrom, contractTo, ...rest }: T) => ({
+  ...rest,
+  contractFrom: contractFrom ? toDate(contractFrom) : contractFrom,
+  contractTo: contractTo ? toDate(contractTo) : contractTo,
+});
 
 /** Insurance companies and what each is claimed for. */
 @Injectable()
@@ -31,11 +62,16 @@ export class InsuranceService {
       copayPercent: i.copayPercent,
       copayMax: i.copayMax?.toFixed() ?? null,
       isActive: i.isActive,
+      approvalAbove: i.approvalAbove?.toFixed() ?? null,
+      contractNo: i.contractNo,
+      contractFrom: day(i.contractFrom),
+      contractTo: day(i.contractTo),
     }));
   }
 
   /** The insurer gets a customer record of its own: what it owes is followed in sales. */
   async create(tx: TenantTx, ctx: Ctx, input: InsurerInput & { name: string }) {
+    this.expectDates(input.contractFrom, input.contractTo);
     if (await tx.clinicInsurer.count({ where: { name: input.name } })) {
       throw new ConflictException({ code: 'INSURER_EXISTS' });
     }
@@ -54,7 +90,7 @@ export class InsuranceService {
     });
     try {
       const row = await tx.clinicInsurer.create({
-        data: { ...input, tenantId: ctx.tenantId, customerId: customer.id },
+        data: { ...dated(input), tenantId: ctx.tenantId, customerId: customer.id },
         select: { id: true },
       });
       await audit(tx, ctx, 'insurer.create', 'clinic_insurer', row.id);
@@ -68,11 +104,15 @@ export class InsuranceService {
   async update(tx: TenantTx, ctx: Ctx, id: string, input: InsurerInput): Promise<void> {
     const before = await tx.clinicInsurer.findUnique({
       where: { id },
-      select: { customerId: true },
+      select: { customerId: true, contractFrom: true, contractTo: true },
     });
     if (!before) throw new NotFoundException({ code: 'INSURER_NOT_FOUND' });
+    this.expectDates(
+      input.contractFrom === undefined ? day(before.contractFrom) : input.contractFrom,
+      input.contractTo === undefined ? day(before.contractTo) : input.contractTo,
+    );
     try {
-      await tx.clinicInsurer.update({ where: { id }, data: input });
+      await tx.clinicInsurer.update({ where: { id }, data: dated(input) });
     } catch (err) {
       if (isDuplicate(err)) throw new ConflictException({ code: 'INSURER_EXISTS' });
       throw err;
@@ -86,6 +126,111 @@ export class InsuranceService {
       });
     }
     await audit(tx, ctx, 'insurer.update', 'clinic_insurer', id);
+  }
+
+  private expectDates(from?: string | null, to?: string | null): void {
+    if (from && to && from > to) throw new BadRequestException({ code: 'DATE_RANGE' });
+  }
+
+  private async expectInsurer(tx: TenantTx, id: string): Promise<void> {
+    if (!(await tx.clinicInsurer.count({ where: { id } }))) {
+      throw new NotFoundException({ code: 'INSURER_NOT_FOUND' });
+    }
+  }
+
+  /** The rows of one contract, each named service with its list price. */
+  async contract(tx: TenantTx, id: string) {
+    await this.expectInsurer(tx, id);
+    const rates = await tx.clinicInsurerRate.findMany({ where: { insurerId: id } });
+    const prices = await tx.clinicInsurerPrice.findMany({
+      where: { insurerId: id },
+      include: {
+        test: { select: { name: true, price: true } },
+        procedure: { select: { name: true, price: true } },
+        provider: { select: { name: true } },
+      },
+      orderBy: { id: 'asc' },
+    });
+    const fees = new Map(
+      (
+        await tx.clinicDoctor.findMany({
+          where: { providerId: { in: prices.flatMap((p) => p.providerId ?? []) } },
+          select: { providerId: true, fee: true },
+        })
+      ).map((d) => [d.providerId, d.fee]),
+    );
+    return {
+      rates: rates.map((r) => ({
+        kind: r.kind as ServiceKind,
+        discountPercent: r.discountPercent.toFixed(),
+        covered: r.covered,
+        copayPercent: r.copayPercent,
+        needsApproval: r.needsApproval,
+      })),
+      prices: prices.map((p) => ({
+        id: p.id,
+        testId: p.testId,
+        procedureId: p.procedureId,
+        providerId: p.providerId,
+        name: (p.test ?? p.procedure ?? p.provider)!.name,
+        listPrice:
+          (p.test?.price ?? p.procedure?.price ?? fees.get(p.providerId!))?.toFixed() ?? null,
+        price: p.price?.toFixed() ?? null,
+        covered: p.covered,
+        needsApproval: p.needsApproval,
+      })),
+    };
+  }
+
+  /** The kinds' rows as a whole; one that says nothing is not kept. */
+  async saveRates(tx: TenantTx, ctx: Ctx, id: string, rates: RateInput[]): Promise<void> {
+    await this.expectInsurer(tx, id);
+    await tx.$executeRaw`SELECT 1 FROM clinic_insurers WHERE id = ${id}::uuid FOR UPDATE`;
+    await tx.clinicInsurerRate.deleteMany({ where: { insurerId: id } });
+    await tx.clinicInsurerRate.createMany({
+      data: rates
+        .filter(
+          (r) =>
+            !r.covered ||
+            r.needsApproval ||
+            r.copayPercent !== null ||
+            compare(r.discountPercent, '0') > 0,
+        )
+        .map((r) => ({ ...r, tenantId: ctx.tenantId, insurerId: id })),
+    });
+    await audit(tx, ctx, 'insurer.contract', 'clinic_insurer', id);
+  }
+
+  async setPrice(tx: TenantTx, ctx: Ctx, id: string, input: PriceInput): Promise<void> {
+    await this.expectInsurer(tx, id);
+    const { testId, procedureId, providerId, ...rest } = input;
+    const found = testId
+      ? await tx.clinicTest.count({ where: { id: testId } })
+      : procedureId
+        ? await tx.clinicProcedure.count({ where: { id: procedureId } })
+        : await tx.clinicDoctor.count({ where: { providerId } });
+    if (!found) throw new BadRequestException({ code: 'CONTRACT_SERVICE_NOT_FOUND' });
+    const target = testId ? { testId } : procedureId ? { procedureId } : { providerId };
+    await tx.$executeRaw`SELECT 1 FROM clinic_insurers WHERE id = ${id}::uuid FOR UPDATE`;
+    const old = await tx.clinicInsurerPrice.findFirst({
+      where: { insurerId: id, ...target },
+      select: { id: true },
+    });
+    if (old) await tx.clinicInsurerPrice.update({ where: { id: old.id }, data: rest });
+    else {
+      await tx.clinicInsurerPrice.create({
+        data: { ...rest, ...target, tenantId: ctx.tenantId, insurerId: id },
+      });
+    }
+    await audit(tx, ctx, 'insurer.price_set', 'clinic_insurer', id, target);
+  }
+
+  async removePrice(tx: TenantTx, ctx: Ctx, id: string, priceId: string): Promise<void> {
+    const { count } = await tx.clinicInsurerPrice.deleteMany({
+      where: { id: priceId, insurerId: id },
+    });
+    if (!count) throw new NotFoundException({ code: 'CONTRACT_SERVICE_NOT_FOUND' });
+    await audit(tx, ctx, 'insurer.price_remove', 'clinic_insurer', id, { priceId });
   }
 
   /** What was billed to insurers between two days, and how much of it is still owed. */
