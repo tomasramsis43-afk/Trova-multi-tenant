@@ -43,7 +43,7 @@ export function VisitOrders({
     setBusy(false);
   }
 
-  const active = tests.data?.filter((t) => t.isActive) ?? [];
+  const active = tests.data?.filter((t) => t.isActive && t.kind !== 'service') ?? [];
   return (
     <section className="t-panel" aria-labelledby="h-orders">
       <div className="t-panel-h">

@@ -10,6 +10,13 @@ import { CLN, useClinicAccess, type TestsFee } from './data';
 import { InsuranceChoice } from './insurance-choice';
 import { tr } from '../../lib/i18n';
 
+const TITLE = {
+  tests: 'تحصيل التحاليل',
+  services: 'تحصيل الخدمات العلاجية',
+  both: 'تحصيل التحاليل والخدمات العلاجية',
+} as const;
+const COUNT = { tests: 'عدد الفحوص', services: 'عدد الخدمات', both: 'عدد البنود' } as const;
+
 /** Takes the price of the requested tests. Their names stay off the desk and the invoice. */
 export function TestsFeeDialog({
   appointmentId,
@@ -68,7 +75,7 @@ export function TestsFeeDialog({
 
   return (
     <Dialog
-      title={tr('تحصيل التحاليل')}
+      title={tr(TITLE[fee.data?.content ?? 'tests'])}
       onClose={onClose}
       footer={
         <DialogButtons
@@ -85,7 +92,7 @@ export function TestsFeeDialog({
       ) : (
         <>
           <p>
-            <b>{fee.data.patient}</b> · {tr('عدد الفحوص')}: {fee.data.count}
+            <b>{fee.data.patient}</b> · {tr(COUNT[fee.data.content ?? 'tests'])}: {fee.data.count}
           </p>
           <p>
             {tr('المبلغ')}:{' '}

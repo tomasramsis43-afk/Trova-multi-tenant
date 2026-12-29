@@ -829,6 +829,16 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['حجز', 'دور', 'عيادة', 'appointments'],
   },
   {
+    id: 'clinic-emergency',
+    title: 'الطوارئ',
+    href: '/clinic/emergency',
+    group: 'clinic',
+    anyOf: ['clinic.emergency.manage'],
+    module: 'clinic',
+    wholeCompany: 'clinic.emergency.manage',
+    keywords: ['الإسعاف', 'الفرز', 'حالة طارئة', 'emergency', 'triage'],
+  },
+  {
     id: 'clinic-patients',
     title: 'المرضى',
     href: '/clinic/patients',

@@ -24,7 +24,7 @@ import {
 
 export interface TestInput {
   name?: string;
-  kind?: 'lab' | 'imaging';
+  kind?: 'lab' | 'imaging' | 'service';
   price?: string;
   isActive?: boolean;
 }
@@ -142,9 +142,13 @@ export class LabService {
   /** Replaces the whole list. Results already written keep their own copy. */
   async saveItems(tx: TenantTx, ctx: Ctx, testId: string, items: ItemInput[]): Promise<void> {
     await tx.$executeRaw`SELECT 1 FROM clinic_tests WHERE id = ${testId}::uuid FOR UPDATE`;
-    if (!(await tx.clinicTest.count({ where: { id: testId } }))) {
-      throw new NotFoundException({ code: 'TEST_NOT_FOUND' });
-    }
+    const test = await tx.clinicTest.findUnique({
+      where: { id: testId },
+      select: { kind: true },
+    });
+    if (!test) throw new NotFoundException({ code: 'TEST_NOT_FOUND' });
+    // A service has no result, so nothing to measure.
+    if (test.kind === 'service') throw new BadRequestException({ code: 'SERVICE_NO_ITEMS' });
     // The earlier value of an item is found by its name, so a name is used once.
     if (new Set(items.map((i) => i.name.toLowerCase())).size !== items.length) {
       throw new BadRequestException({ code: 'ITEM_DUPLICATE' });
@@ -192,7 +196,7 @@ export class LabService {
   async createTest(
     tx: TenantTx,
     ctx: Ctx,
-    input: TestInput & { name: string; kind: 'lab' | 'imaging' },
+    input: TestInput & { name: string; kind: 'lab' | 'imaging' | 'service' },
   ) {
     try {
       const row = await tx.clinicTest.create({
@@ -228,7 +232,8 @@ export class LabService {
     take?: number,
   ) {
     const rows = await tx.clinicOrder.findMany({
-      where: { ...where, status: { not: 'cancelled' } },
+      // Services have no result: they are listed on their own.
+      where: { ...where, status: { not: 'cancelled' }, kind: { not: 'service' } },
       include: withLines,
       orderBy: [{ createdAt: order }, { id: order }],
       ...(take ? { take } : {}),
@@ -286,7 +291,7 @@ export class LabService {
       throw new ConflictException({ code: 'PATIENT_NOT_HERE' });
     }
     const tests = await tx.clinicTest.findMany({
-      where: { id: { in: testIds }, isActive: true },
+      where: { id: { in: testIds }, isActive: true, kind: { not: 'service' } },
     });
     if (tests.length !== testIds.length) {
       throw new BadRequestException({ code: 'TEST_NOT_FOUND' });
@@ -311,19 +316,88 @@ export class LabService {
     await audit(tx, ctx, 'order.request', 'booking', bookingId);
   }
 
+  /** The treatment services of one appointment, and whether each is on a bill already. */
+  async services(tx: TenantTx, bookingId: string) {
+    const rows = await tx.clinicOrder.findMany({
+      where: { bookingId, kind: 'service', status: { not: 'cancelled' } },
+      include: { claim: { select: { invoiceId: true } } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    const live = await liveInvoices(
+      tx,
+      rows.flatMap((o) => [o.invoiceId, o.claim?.invoiceId ?? null]),
+    );
+    return rows.map((o) => ({
+      id: o.id,
+      name: o.name,
+      price: o.price.toFixed(),
+      at: o.createdAt.toISOString(),
+      billed: live.has(o.invoiceId ?? '') || live.has(o.claim?.invoiceId ?? ''),
+    }));
+  }
+
+  /** A service given: billed like a test, and done the moment it is recorded. */
+  async recordServices(tx: TenantTx, ctx: Ctx, bookingId: string, testIds: string[]) {
+    await tx.$executeRaw`SELECT 1 FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
+    const b = await tx.booking.findUnique({
+      where: { id: bookingId },
+      select: { status: true, patientId: true },
+    });
+    if (!b?.patientId) throw new NotFoundException({ code: 'APPOINTMENT_NOT_FOUND' });
+    if (b.status !== 'arrived' && b.status !== 'in_room') {
+      throw new ConflictException({ code: 'PATIENT_NOT_HERE' });
+    }
+    const services = await tx.clinicTest.findMany({
+      where: { id: { in: testIds }, isActive: true, kind: 'service' },
+    });
+    if (services.length !== testIds.length) {
+      throw new BadRequestException({ code: 'TEST_NOT_FOUND' });
+    }
+    const now = new Date();
+    await tx.clinicOrder.createMany({
+      data: services.map((t) => ({
+        tenantId: ctx.tenantId,
+        bookingId,
+        patientId: b.patientId!,
+        testId: t.id,
+        name: t.name,
+        kind: t.kind,
+        price: t.price,
+        status: 'done' as const,
+        resultBy: ctx.userId,
+        resultAt: now,
+        createdBy: ctx.userId,
+      })),
+    });
+    await audit(tx, ctx, 'order.service', 'booking', bookingId);
+  }
+
+  /** A lab or imaging order, locked. A service has no sample and no result. */
   private async locked(tx: TenantTx, id: string) {
     await tx.$executeRaw`SELECT 1 FROM clinic_orders WHERE id = ${id}::uuid FOR UPDATE`;
     const o = await tx.clinicOrder.findUnique({ where: { id } });
-    if (!o) throw new NotFoundException({ code: 'ORDER_NOT_FOUND' });
+    if (!o || o.kind === 'service') throw new NotFoundException({ code: 'ORDER_NOT_FOUND' });
     return o;
   }
 
-  async cancel(tx: TenantTx, ctx: Ctx, id: string): Promise<void> {
+  /** `mayTests`: may cancel what a doctor asked for; without it, a service only. */
+  async cancel(tx: TenantTx, ctx: Ctx, id: string, mayTests: boolean): Promise<void> {
     // The appointment first, as the desk does: a collection in progress is waited for.
     await tx.$executeRaw`SELECT 1 FROM bookings WHERE id =
       (SELECT booking_id FROM clinic_orders WHERE id = ${id}::uuid) FOR UPDATE`;
-    const o = await this.locked(tx, id);
-    if (o.status !== 'requested') throw new ConflictException({ code: 'ORDER_CLOSED' });
+    await tx.$executeRaw`SELECT 1 FROM clinic_orders WHERE id = ${id}::uuid FOR UPDATE`;
+    const o = await tx.clinicOrder.findUnique({ where: { id } });
+    if (!o) throw new NotFoundException({ code: 'ORDER_NOT_FOUND' });
+    const service = o.kind === 'service';
+    if (!service && !mayTests) {
+      throw new ForbiddenException({
+        code: 'PERMISSION_DENIED',
+        permission: 'clinic.records.write',
+      });
+    }
+    if (o.status !== (service ? 'done' : 'requested')) {
+      throw new ConflictException({ code: 'ORDER_CLOSED' });
+    }
     // Billed to the patient or to an insurer: either way the money comes back first.
     const claim = o.claimId
       ? await tx.clinicExtraClaim.findUnique({
@@ -343,7 +417,7 @@ export class LabService {
     const waiting = status === 'requested';
     const rows = await tx.clinicOrder.findMany({
       where: {
-        kind,
+        kind: kind ?? { not: 'service' },
         status: waiting ? 'requested' : 'done',
         ...(status === 'unverified' ? { verifiedAt: null } : {}),
       },
@@ -401,7 +475,7 @@ export class LabService {
    */
   async detail(tx: TenantTx, ctx: Ctx, id: string) {
     const o = await tx.clinicOrder.findUnique({ where: { id }, include: withLines });
-    if (!o) throw new NotFoundException({ code: 'ORDER_NOT_FOUND' });
+    if (!o || o.kind === 'service') throw new NotFoundException({ code: 'ORDER_NOT_FOUND' });
     await audit(tx, ctx, 'order.view', 'clinic_order', id);
     const { who, patient } = await this.who(tx, ctx, o);
     const items = await this.itemsOf(tx, o.testId);

@@ -452,5 +452,12 @@ export const DONE: readonly string[] = [
   'components/clinic/result-table.tsx',
   'components/clinic/test-items-dialog.tsx',
   'components/clinic/visit-orders.tsx',
+  'app/(app)/clinic/emergency/page.tsx',
+  'components/clinic/emergency-board.ts',
+  'components/clinic/emergency-dialogs.tsx',
+  'components/clinic/emergency-fields.tsx',
+  'components/clinic/emergency-note.tsx',
+  'components/clinic/emergency-parts.tsx',
+  'components/clinic/services-panel.tsx',
   'app/(app)/projects/claims/page.tsx',
 ];

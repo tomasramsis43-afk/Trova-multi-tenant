@@ -23,7 +23,7 @@ import { tr } from '../../../../lib/i18n';
 
 const KIND: Record<Claim['kind'], string> = {
   visit: 'كشف',
-  tests: 'تحاليل وأشعة',
+  tests: 'الفحوص والخدمات العلاجية',
   stay: 'القسم الداخلي والعمليات الجراحية',
 };
 const STATUS: Record<Claim['status'], { text: string; tone: string }> = {

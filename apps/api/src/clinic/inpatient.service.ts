@@ -295,9 +295,24 @@ export class InpatientService {
   async admit(
     tx: TenantTx,
     ctx: Ctx,
-    input: { patientId: string; doctorId: string; bedId: string; reason?: string },
+    input: {
+      patientId: string;
+      doctorId: string;
+      bedId: string;
+      reason?: string;
+      /** The emergency board is closing the patient's case into this bed. */
+      fromEmergency?: boolean;
+    },
   ) {
     await this.doctor(tx, input.doctorId);
+    if (
+      !input.fromEmergency &&
+      (await tx.clinicEmergency.count({
+        where: { patientId: input.patientId, status: { in: ['waiting', 'treating'] } },
+      }))
+    ) {
+      throw new ConflictException({ code: 'ADMIT_FROM_EMERGENCY' });
+    }
     if (!(await tx.clinicPatient.count({ where: { id: input.patientId, isActive: true } }))) {
       throw new BadRequestException({ code: 'PATIENT_NOT_FOUND' });
     }

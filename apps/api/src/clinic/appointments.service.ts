@@ -25,6 +25,8 @@ export class AppointmentsService {
         date: toDate(q.date),
         providerId: q.doctorId,
         patientId: { not: null },
+        // Followed and closed from the emergency board.
+        emergency: { is: null },
         provider: q.mine ? { userId: ctx.userId } : undefined,
       },
       include: {
@@ -79,7 +81,15 @@ export class AppointmentsService {
     return { id: row.id, queueNo: row.queueNo };
   }
 
-  async move(tx: TenantTx, ctx: Ctx, id: string, to: Status): Promise<void> {
+  private async expectNotEmergency(tx: TenantTx, bookingId: string): Promise<void> {
+    if (await tx.clinicEmergency.count({ where: { bookingId } })) {
+      throw new ConflictException({ code: 'EMERGENCY_BOOKING' });
+    }
+  }
+
+  /** `fromEmergency`: the emergency board is closing its own case. */
+  async move(tx: TenantTx, ctx: Ctx, id: string, to: Status, fromEmergency = false): Promise<void> {
+    if (!fromEmergency) await this.expectNotEmergency(tx, id);
     if (to === 'cancelled' || to === 'no_show') {
       // Waits for a collection in progress, then refuses while the money is in the books.
       await tx.$executeRaw`SELECT 1 FROM bookings WHERE id = ${id}::uuid FOR UPDATE`;
@@ -102,6 +112,7 @@ export class AppointmentsService {
     id: string,
     to: { date: string; startMinute: number; outsideHours?: boolean },
   ) {
+    await this.expectNotEmergency(tx, id);
     await this.bookings.reschedule(tx, id, to.date, to.startMinute, to.outsideHours);
     await audit(tx, ctx, 'appointment.reschedule', 'booking', id);
   }

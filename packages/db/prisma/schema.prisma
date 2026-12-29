@@ -108,6 +108,7 @@ model Branch {
   bookingProviders   BookingProvider[]
   bookings           Booking[]
 
+  clinicEmergencies ClinicEmergency[]
   clinicBeds       ClinicBed[]
   clinicAdmissions ClinicAdmission[]
 
@@ -4689,6 +4690,7 @@ model ClinicPatient {
   orders           ClinicOrder[]
   admissions       ClinicAdmission[]
   extraClaims ClinicExtraClaim[]
+  emergencies      ClinicEmergency[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, fileNo])
@@ -4722,6 +4724,7 @@ model Booking {
   claim       ClinicClaim?
   orders      ClinicOrder[]
   extraClaims ClinicExtraClaim[]
+  emergency   ClinicEmergency?
 
   @@unique([tenantId, id])
   @@unique([tenantId, providerId, date, queueNo], map: "bookings_queue_key")
@@ -4780,6 +4783,7 @@ model ClinicSettings {
   serviceItemId String? @map("service_item_id") @db.Uuid
   taxCodeId     String? @map("tax_code_id") @db.Uuid
   customerId    String? @map("customer_id") @db.Uuid
+  emergencyFee  Decimal? @map("emergency_fee") @db.Decimal(20, 6)
 
   @@map("clinic_settings")
 }
@@ -4827,6 +4831,8 @@ model ClinicClaim {
 enum ClinicTestKind {
   lab
   imaging
+  /// A priced treatment service (suturing, dressing): billed like a test, with no result.
+  service
 }
 
 enum ClinicOrderStatus {
@@ -5034,6 +5040,7 @@ model ClinicAdmission {
   bed           ClinicBed             @relation(fields: [tenantId, bedId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_bed_fkey")
   branch        Branch                @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_admissions_branch_fkey")
   extraClaims ClinicExtraClaim[]
+  emergency     ClinicEmergency?
 
   @@unique([tenantId, id])
   @@index([tenantId, status])
@@ -5979,6 +5986,102 @@ model FlPayment {
   @@unique([tenantId, receiptId])
   @@index([tenantId, rentalId])
   @@map("fl_payments")
+}
+
+enum ClinicEmergencyStatus {
+  waiting
+  treating
+  closed
+  cancelled
+}
+
+enum ClinicEmergencyOutcome {
+  discharged
+  admitted
+  transferred
+  left
+  deceased
+}
+
+enum ClinicEmergencyArrival {
+  walk_in
+  ambulance
+  police
+  transfer
+}
+
+enum ClinicConsciousness {
+  alert
+  voice
+  pain
+  unresponsive
+}
+
+/// One visit to the emergency department. A booking follows once a doctor takes the case.
+model ClinicEmergency {
+  id             String                  @id @default(uuid(7)) @db.Uuid
+  tenantId       String                  @map("tenant_id") @db.Uuid
+  branchId       String                  @map("branch_id") @db.Uuid
+  caseNo         Int                     @map("case_no")
+  patientId      String                  @map("patient_id") @db.Uuid
+  status         ClinicEmergencyStatus   @default(waiting)
+  outcome        ClinicEmergencyOutcome?
+  arrival        ClinicEmergencyArrival  @default(walk_in)
+  companionName  String?                 @map("companion_name")
+  companionPhone String?                 @map("companion_phone")
+  complaint      String?
+  /// The latest triage level, 1 the most urgent.
+  level          Int?
+  triagedAt      DateTime?               @map("triaged_at") @db.Timestamptz(6)
+  treatedAt      DateTime?               @map("treated_at") @db.Timestamptz(6)
+  closedAt       DateTime?               @map("closed_at") @db.Timestamptz(6)
+  closedBy       String?                 @map("closed_by") @db.Uuid
+  closingNote    String?                 @map("closing_note")
+  transferredTo  String?                 @map("transferred_to")
+  bookingId      String?                 @map("booking_id") @db.Uuid
+  admissionId    String?                 @map("admission_id") @db.Uuid
+  /// The examination fee as it was when a doctor first took the case.
+  fee            Decimal?                @db.Decimal(20, 6)
+  createdBy      String                  @map("created_by") @db.Uuid
+  /// The arrival.
+  createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  branch         Branch                  @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_emergencies_branch_fkey")
+  patient        ClinicPatient           @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_emergencies_patient_fkey")
+  booking        Booking?                @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_emergencies_booking_fkey")
+  admission      ClinicAdmission?        @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_emergencies_admission_fkey")
+  triages        ClinicTriage[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, caseNo])
+  @@unique([tenantId, bookingId])
+  @@unique([tenantId, admissionId])
+  @@index([tenantId, status])
+  @@index([tenantId, closedAt])
+  @@map("clinic_emergencies")
+}
+
+/// One assessment. A later one is a new row; none is edited.
+model ClinicTriage {
+  id            String               @id @default(uuid(7)) @db.Uuid
+  tenantId      String               @map("tenant_id") @db.Uuid
+  emergencyId   String               @map("emergency_id") @db.Uuid
+  level         Int
+  bpSystolic    Int?                 @map("bp_systolic")
+  bpDiastolic   Int?                 @map("bp_diastolic")
+  pulse         Int?
+  temperature   Decimal?             @db.Decimal(4, 1)
+  oxygen        Int?
+  respiration   Int?
+  pain          Int?
+  consciousness ClinicConsciousness?
+  note          String?
+  createdBy     String               @map("created_by") @db.Uuid
+  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  emergency     ClinicEmergency      @relation(fields: [tenantId, emergencyId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "clinic_triages_emergency_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, emergencyId])
+  @@map("clinic_triages")
 }
 
 model SalesInvoiceCorrection {

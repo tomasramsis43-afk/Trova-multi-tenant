@@ -320,6 +320,7 @@ export const PRESET_ROLES: readonly PresetRole[] = [
       ...keys('clinic.records', 'view', 'write'),
       'clinic.inpatient.manage',
       'clinic.nursing.write',
+      'clinic.emergency.manage',
     ],
   },
   {
@@ -333,6 +334,7 @@ export const PRESET_ROLES: readonly PresetRole[] = [
       ...keys('clinic.appointments', 'view', 'manage'),
       'clinic.billing.collect',
       'clinic.inpatient.manage',
+      'clinic.emergency.manage',
     ],
   },
   {
@@ -375,6 +377,7 @@ export const PRESET_ROLES: readonly PresetRole[] = [
       'clinic.records.view',
       'clinic.inpatient.manage',
       'clinic.nursing.write',
+      'clinic.emergency.manage',
     ],
   },
 ];

@@ -31,6 +31,13 @@ export interface NewBooking {
   patientId?: string | null;
   /** The desk confirmed a time outside the working hours. */
   outsideHours?: boolean;
+  /**
+   * An emergency: seen now, whatever the doctor's hours, absences or other bookings say.
+   * A walk-in only.
+   */
+  urgent?: boolean;
+  /** Where the patient is, when it is not where the provider usually sits. */
+  branchId?: string;
 }
 
 export interface Hours extends Period {
@@ -98,7 +105,14 @@ export class BookingService {
     patientId: string,
   ): Promise<void> {
     const open = await tx.booking.count({
-      where: { providerId, date, patientId, status: { in: ['booked', 'arrived', 'in_room'] } },
+      where: {
+        providerId,
+        date,
+        patientId,
+        status: { in: ['booked', 'arrived', 'in_room'] },
+        // An emergency visit is no appointment: it never stands in the way of one.
+        emergency: { is: null },
+      },
     });
     if (open) throw new ConflictException({ code: 'ALREADY_BOOKED' });
   }
@@ -131,17 +145,21 @@ export class BookingService {
       throw new BadRequestException({ code: 'WALK_IN_TODAY' });
     }
     const duration = input.duration ?? provider.slotMinutes;
-    await this.expectAtWork(
-      tx,
-      provider.id,
-      date,
-      input.startMinute === null ? null : { startMinute: input.startMinute, duration },
-      input.outsideHours,
-    );
+    if (!input.urgent) {
+      await this.expectAtWork(
+        tx,
+        provider.id,
+        date,
+        input.startMinute === null ? null : { startMinute: input.startMinute, duration },
+        input.outsideHours,
+      );
+    }
     if (input.startMinute !== null) {
       await this.expectFree(tx, provider.id, date, input.startMinute, duration);
     }
-    if (input.patientId) await this.expectNotBooked(tx, provider.id, date, input.patientId);
+    if (input.patientId && !input.urgent) {
+      await this.expectNotBooked(tx, provider.id, date, input.patientId);
+    }
     const last = await tx.booking.aggregate({
       where: { providerId: provider.id, date },
       _max: { queueNo: true },
@@ -151,13 +169,13 @@ export class BookingService {
       data: {
         tenantId,
         providerId: provider.id,
-        branchId: provider.branchId,
+        branchId: input.branchId ?? provider.branchId,
         patientId: input.patientId ?? null,
         date,
         startMinute: input.startMinute,
         duration,
         queueNo: (last._max.queueNo ?? 0) + 1,
-        status: walkIn ? 'arrived' : 'booked',
+        status: input.urgent ? 'in_room' : walkIn ? 'arrived' : 'booked',
         arrivedAt: walkIn ? new Date() : null,
         followUp: input.followUp ?? false,
         reason: input.reason ?? null,
@@ -171,6 +189,25 @@ export class BookingService {
     if (!found) throw new NotFoundException({ code: 'BOOKING_NOT_FOUND' });
     await this.lockProvider(tx, found.providerId);
     return (await tx.booking.findUnique({ where: { id } }))!;
+  }
+
+  /** Another provider takes the booking over, at the end of their queue of that day. */
+  async handover(tx: TenantTx, id: string, providerId: string): Promise<void> {
+    const found = await tx.booking.findUnique({ where: { id }, select: { providerId: true } });
+    if (!found) throw new NotFoundException({ code: 'BOOKING_NOT_FOUND' });
+    // Always in the same order, so two handovers crossing each other do not deadlock.
+    for (const each of [found.providerId, providerId].sort()) await this.lockProvider(tx, each);
+    const provider = await tx.bookingProvider.findUniqueOrThrow({ where: { id: providerId } });
+    if (!provider.isActive) throw new ConflictException({ code: 'PROVIDER_INACTIVE' });
+    const { date } = await tx.booking.findUniqueOrThrow({ where: { id }, select: { date: true } });
+    const last = await tx.booking.aggregate({
+      where: { providerId, date },
+      _max: { queueNo: true },
+    });
+    await tx.booking.update({
+      where: { id },
+      data: { providerId, queueNo: (last._max.queueNo ?? 0) + 1 },
+    });
   }
 
   async move(tx: TenantTx, id: string, to: Status) {

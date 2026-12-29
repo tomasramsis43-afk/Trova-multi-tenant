@@ -137,7 +137,10 @@ export default function ClinicPatientPage() {
               <tbody>
                 {p.appointments.map((a) => (
                   <tr key={a.id}>
-                    <td data-label={tr('اليوم')}>{formatDate(a.date)}</td>
+                    <td data-label={tr('اليوم')}>
+                      {formatDate(a.date)}{' '}
+                      {a.emergency ? <span className="t-badge is-bad">{tr('طوارئ')}</span> : null}
+                    </td>
                     <td data-label={tr('الساعة')}>
                       {a.startMinute === null ? tr('بدون موعد') : clock(a.startMinute)}
                     </td>
