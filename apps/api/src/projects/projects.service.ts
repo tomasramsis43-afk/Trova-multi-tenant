@@ -317,7 +317,10 @@ export class ProjectsService {
     // Tasks first: they hold on to their milestones.
     await tx.projectTask.deleteMany({ where });
     await tx.projectMilestone.deleteMany({ where });
-    if (await tx.projectClaim.count({ where })) {
+    if (
+      (await tx.projectClaim.count({ where })) ||
+      (await tx.projectSubcontract.count({ where }))
+    ) {
       throw new ConflictException({ code: 'PROJECT_IN_USE' });
     }
     await tx.project.delete({ where: { id }, select: { id: true } });

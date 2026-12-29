@@ -32,6 +32,8 @@ import { SuppliersController } from './suppliers.controller.js';
     PurchaseSettingsController,
     PaymentsController,
   ],
+  // What a project's subcontracts are billed and paid through.
+  exports: [PurchaseInvoiceService, PurchaseReturnService, PaymentService],
   providers: [
     PurchaseRequestService,
     PurchaseOrderService,

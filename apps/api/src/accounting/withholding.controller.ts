@@ -130,7 +130,8 @@ export class WithholdingController {
              AND (${MONEY_ACCOUNT}
                OR EXISTS (SELECT 1 FROM cheque_settings q
                            WHERE a.id IN (q.collection_account_id, q.payable_account_id))
-               OR EXISTS (SELECT 1 FROM retention_settings t WHERE t.account_id = a.id))`;
+               OR EXISTS (SELECT 1 FROM retention_settings t
+                           WHERE a.id IN (t.account_id, t.payable_account_id)))`;
         if (!ok || taken) throw new BadRequestException({ code: 'ACCOUNT_INVALID', account: key });
       }
       if (b.enabled && !b.payableAccountId && !b.receivableAccountId) {
