@@ -30,8 +30,13 @@ function files(dir: string): string[] {
   });
 }
 
+const badWords = (text: string) =>
+  (text.match(/[\u0621-\u0652]+/g) ?? []).filter((w) => BANNED.has(w) || COLLOQUIAL_VERB.test(w));
+
 function problems(path: string) {
   const code = readFileSync(path, 'utf8');
+  // Parsing every file is slow: only those holding such a word, maybe in a comment, need it.
+  if (!badWords(code).length) return [];
   const kind = path.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
   const file = ts.createSourceFile(path, code, ts.ScriptTarget.Latest, true, kind);
   const lines = code.split('\n');
@@ -46,10 +51,7 @@ function problems(path: string) {
     ) {
       const line = file.getLineAndCharacterOfPosition(node.getStart(file)).line;
       if (lines[line]!.includes('terminology-ignore')) return;
-      for (const word of node.text.match(/[\u0621-\u0652]+/g) ?? []) {
-        if (BANNED.has(word) || COLLOQUIAL_VERB.test(word))
-          found.push(`${path}:${line + 1} «${word}»`);
-      }
+      for (const word of badWords(node.text)) found.push(`${path}:${line + 1} «${word}»`);
     }
     ts.forEachChild(node, visit);
   }
@@ -65,5 +67,5 @@ describe('screen text follows docs/TERMINOLOGY.md', () => {
     ];
     expect(paths.length).toBeGreaterThan(300);
     expect(paths.flatMap(problems)).toEqual([]);
-  });
+  }, 30_000);
 });
