@@ -28,7 +28,8 @@ type Raw = { category: string; rate: string; net: string; tax: string };
 
 /**
  * The figures for a VAT return, from posted documents, checked against the VAT accounts.
- * Sales: invoices and debit notes less credit notes. Purchases: invoices less returns.
+ * Sales: invoices, debit notes and advance invoices, less credit notes and released advances.
+ * Purchases: invoices less returns.
  */
 export async function vatReturn(tx: TenantTx, from: Date, to: Date, currency: string) {
   const sales = await tx.$queryRaw<Raw[]>`
@@ -46,6 +47,17 @@ export async function vatReturn(tx: TenantTx, from: Date, to: Date, currency: st
         JOIN sales_invoice_lines l ON l.invoice_id = n.invoice_id AND l.line_no = r.invoice_line_no
         JOIN tax_codes c ON c.id = l.tax_code_id
        WHERE n.status = 'posted' AND n.date BETWEEN ${from}::date AND ${to}::date
+      UNION ALL
+      SELECT c.category, a.rate, a.net, a.tax
+        FROM sales_advance_invoices a
+        JOIN tax_codes c ON c.id = a.tax_code_id
+       WHERE a.date BETWEEN ${from}::date AND ${to}::date
+      UNION ALL
+      SELECT c.category, a.rate, -r.net, -r.tax
+        FROM sales_advance_releases r
+        JOIN sales_advance_invoices a ON a.id = r.advance_id
+        JOIN tax_codes c ON c.id = a.tax_code_id
+       WHERE r.date BETWEEN ${from}::date AND ${to}::date
     ) x GROUP BY category, rate ORDER BY category, rate`;
   const purchases = await tx.$queryRaw<Raw[]>`
     SELECT category, rate::text AS rate, sum(net)::text AS net, sum(tax)::text AS tax FROM (

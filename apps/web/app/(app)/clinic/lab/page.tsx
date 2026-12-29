@@ -109,11 +109,13 @@ function Queue({ writable }: { writable: boolean }) {
           onChange={(e) => setKind(e.target.value as '' | TestKind)}
         >
           <option value="">{tr('الكل')}</option>
-          {Object.entries(KIND).map(([k, v]) => (
-            <option key={k} value={k}>
-              {tr(v)}
-            </option>
-          ))}
+          {Object.entries(KIND)
+            .filter(([k]) => k !== 'service')
+            .map(([k, v]) => (
+              <option key={k} value={k}>
+                {tr(v)}
+              </option>
+            ))}
         </SelectField>
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
@@ -143,6 +145,13 @@ function Queue({ writable }: { writable: boolean }) {
                       </td>
                       <td data-label={tr('المريض')}>
                         {o.patient} <span className="t-muted">{o.fileNo}</span>
+                        {o.inpatient ? (
+                          <>
+                            {' '}
+                            <span className="t-badge is-info">{tr('منوّم')}</span>{' '}
+                            <span className="t-muted">{o.bed}</span>
+                          </>
+                        ) : null}
                       </td>
                       <td data-label={tr('الطبيب')}>{o.doctor}</td>
                       <td data-label={tr('العينة')}>
@@ -298,16 +307,21 @@ function RejectDialog({
 
 function TestList({ writable }: { writable: boolean }) {
   const tests = useLoad(() => api<ClinicTest[]>(`${CLN}/tests`), '', CLINIC_ERRORS);
-  const [open, setOpen] = useState<ClinicTest | 'new' | null>(null);
+  const [open, setOpen] = useState<ClinicTest | 'new' | 'service' | null>(null);
   const [items, setItems] = useState<ClinicTest | null>(null);
   return (
     <section className="t-panel" aria-labelledby="h-tests">
       <div className="t-panel-h">
-        <h2 id="h-tests">{tr('قائمة الفحوص وأسعارها')}</h2>
+        <h2 id="h-tests">{tr('الفحوص والخدمات العلاجية وأسعارها')}</h2>
         {writable ? (
-          <button type="button" className="t-btn t-btn-ghost t-push" onClick={() => setOpen('new')}>
-            {tr('فحص جديد')}
-          </button>
+          <div className="t-row t-push" style={{ flexWrap: 'wrap' }}>
+            <button type="button" className="t-btn t-btn-ghost" onClick={() => setOpen('new')}>
+              {tr('فحص جديد')}
+            </button>
+            <button type="button" className="t-btn t-btn-ghost" onClick={() => setOpen('service')}>
+              {tr('خدمة علاجية جديدة')}
+            </button>
+          </div>
         ) : null}
       </div>
       {!tests.data ? (
@@ -317,7 +331,7 @@ function TestList({ writable }: { writable: boolean }) {
           <table className="t-table t-cardlist">
             <thead>
               <tr>
-                <th>{tr('الفحص')}</th>
+                <th>{tr('الاسم')}</th>
                 <th>{tr('النوع')}</th>
                 <th>{tr('السعر')}</th>
                 <th />
@@ -326,7 +340,7 @@ function TestList({ writable }: { writable: boolean }) {
             <tbody>
               {tests.data.map((t) => (
                 <tr key={t.id}>
-                  <td data-label={tr('الفحص')} className="c-title">
+                  <td data-label={tr('الاسم')} className="c-title">
                     {t.name}
                     {t.isActive ? null : <span className="t-badge is-bad">{tr('موقوف')}</span>}
                   </td>
@@ -374,7 +388,8 @@ function TestList({ writable }: { writable: boolean }) {
       ) : null}
       {open ? (
         <TestDialog
-          test={open === 'new' ? undefined : open}
+          test={typeof open === 'string' ? undefined : open}
+          service={open === 'service' || (typeof open !== 'string' && open.kind === 'service')}
           onClose={() => setOpen(null)}
           onSaved={() => {
             setOpen(null);
@@ -388,15 +403,17 @@ function TestList({ writable }: { writable: boolean }) {
 
 function TestDialog({
   test,
+  service,
   onClose,
   onSaved,
 }: {
   test?: ClinicTest;
+  service: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [name, setName] = useState(test?.name ?? '');
-  const [kind, setKind] = useState<TestKind>(test?.kind ?? 'lab');
+  const [kind, setKind] = useState<TestKind>(test?.kind ?? (service ? 'service' : 'lab'));
   const [price, setPrice] = useState(test?.price ?? '');
   const [active, setActive] = useState(test?.isActive ?? true);
   const [busy, setBusy] = useState(false);
@@ -420,7 +437,15 @@ function TestDialog({
 
   return (
     <Dialog
-      title={test ? tr('تعديل فحص') : tr('فحص جديد')}
+      title={
+        service
+          ? test
+            ? tr('تعديل خدمة علاجية')
+            : tr('خدمة علاجية جديدة')
+          : test
+            ? tr('تعديل فحص')
+            : tr('فحص جديد')
+      }
       onClose={onClose}
       footer={
         <DialogButtons
@@ -432,22 +457,26 @@ function TestDialog({
     >
       {error ? <Alert tone="bad" title={error} /> : null}
       <Field
-        label={tr('اسم الفحص')}
+        label={service ? tr('اسم الخدمة') : tr('اسم الفحص')}
         maxLength={160}
         value={name}
         onChange={(e) => setName(e.target.value)}
       />
-      <SelectField
-        label={tr('النوع')}
-        value={kind}
-        onChange={(e) => setKind(e.target.value as TestKind)}
-      >
-        {Object.entries(KIND).map(([k, v]) => (
-          <option key={k} value={k}>
-            {tr(v)}
-          </option>
-        ))}
-      </SelectField>
+      {service ? null : (
+        <SelectField
+          label={tr('النوع')}
+          value={kind}
+          onChange={(e) => setKind(e.target.value as TestKind)}
+        >
+          {Object.entries(KIND)
+            .filter(([k]) => k !== 'service')
+            .map(([k, v]) => (
+              <option key={k} value={k}>
+                {tr(v)}
+              </option>
+            ))}
+        </SelectField>
+      )}
       <Field
         label={tr('السعر')}
         hint={tr('شامل الضريبة')}

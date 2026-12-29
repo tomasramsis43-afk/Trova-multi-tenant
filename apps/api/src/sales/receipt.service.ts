@@ -32,6 +32,7 @@ import {
 import { branchWhere, inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { writeAudit } from '../common/audit.js';
 import type { StockCtx } from '../inventory/stock.service.js';
+import { issueAdvance, settleAdvances } from './advances.js';
 import { controlAccount, nextSalesNumber } from './posting.js';
 
 export interface ReceiptInput {
@@ -56,6 +57,8 @@ export interface ReceiptInput {
   /** `amount` on a base receipt, `fxAmount` on a foreign one. */
   /** Set by the server only, never read from a request. */
   held?: boolean;
+  /** Saudi: issue an advance invoice, at this tax code, for whatever stays unallocated. */
+  advanceTaxCodeId?: string;
   allocations: { invoiceId: string; amount?: string; fxAmount?: string }[];
 }
 
@@ -435,7 +438,26 @@ export class ReceiptService {
         ...(currency ? { currency, fxAmount: input.fxAmount } : {}),
       },
     });
+    const unallocated = sub(
+      add(input.amount, wht?.amount ?? '0'),
+      add('0', ...settled.map((s) => s.amount)),
+    );
+    if (input.advanceTaxCodeId && !currency && compare(unallocated, '0') > 0) {
+      await issueAdvance(tx, this.journal, ctx, id, input.advanceTaxCodeId);
+    }
     return { id, number };
+  }
+
+  /** The advance invoice of money already received and not yet taxed. */
+  async advanceInvoice(
+    tx: TenantTx,
+    ctx: StockCtx,
+    scope: BranchScope,
+    id: string,
+    taxCodeId: string,
+  ): Promise<{ id: string; number: string }> {
+    await this.lockLive(tx, scope, id);
+    return issueAdvance(tx, this.journal, ctx, id, taxCodeId);
   }
 
   /** The terms of a foreign receipt, before any invoice is looked at. */
@@ -581,9 +603,18 @@ export class ReceiptService {
         throw new ConflictException({ code: 'ALLOCATION_EXCEEDS_OPEN', open: due });
       }
     }
-    await tx.salesReceiptAllocation.createMany({
-      data: allocations.map((a) => ({ ...a, tenantId: ctx.tenantId, receiptId: id })),
-    });
+    // One at a time, so that each invoice gets its own release of the taxed advance.
+    for (const a of allocations) {
+      await tx.salesReceiptAllocation.create({
+        data: { ...a, tenantId: ctx.tenantId, receiptId: id },
+        select: { id: true },
+      });
+      await settleAdvances(tx, this.journal, ctx, id, {
+        date: open.get(a.invoiceId)!.date,
+        reason: 'allocation',
+        invoiceId: a.invoiceId,
+      });
+    }
     await writeAudit(tx, {
       tenantId: ctx.tenantId,
       actorId: ctx.userId,
@@ -647,6 +678,7 @@ export class ReceiptService {
       },
       select: { id: true },
     });
+    await settleAdvances(tx, this.journal, ctx, id, { date: input.date, reason: 'reversal' });
     await writeAudit(tx, {
       tenantId: ctx.tenantId,
       actorId: ctx.userId,

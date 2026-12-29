@@ -58,6 +58,7 @@ interface Move {
   unitCost: string;
   totalCost: string;
   memo: string | null;
+  sourceType?: string;
 }
 interface Lot {
   itemId: string;
@@ -284,7 +285,11 @@ export default function StockPage() {
               empty={tr('لا توجد حركات')}
               row={(m) => [
                 formatDate(m.date),
-                <span key="k">{tr(MOVE_KIND[m.kind] ?? m.kind)}</span>,
+                <span key="k">
+                  {m.sourceType === 'stock_adjustment_reversal' && m.kind !== 'cost_adjustment'
+                    ? tr('عكس تسوية')
+                    : tr(MOVE_KIND[m.kind] ?? m.kind)}
+                </span>,
                 <span key="w">{names.warehouse(m.warehouseId)}</span>,
                 formatQty(m.qty),
                 formatAmount(m.unitCost, 4),

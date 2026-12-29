@@ -33,6 +33,23 @@ const deskScope = (branchId: string): BranchScope => ({
   ids: new Set([branchId]),
 });
 
+/** What a bill of orders is called: the invoice says the kind of thing, never which. */
+type OrdersContent = 'tests' | 'services' | 'both';
+const ORDERS_LINE: Record<OrdersContent, string> = {
+  tests: 'تحاليل وأشعة',
+  services: 'خدمات علاجية',
+  both: 'تحاليل وأشعة وخدمات علاجية',
+};
+
+function contentOf(orders: { kind: string }[]): OrdersContent {
+  const services = orders.filter((o) => o.kind === 'service').length;
+  return !services ? 'tests' : services === orders.length ? 'services' : 'both';
+}
+
+/** The fee line of a visit; an emergency examination says so. */
+const feeLine = (b: { emergency: unknown; provider: { name: string } }) =>
+  `${b.emergency ? 'كشف طوارئ' : 'كشف'}: ${b.provider.name}`;
+
 /** `total` is the whole bill the desk was shown; needed when it goes to an insurer. */
 interface CollectInput {
   accountId?: string;
@@ -73,12 +90,18 @@ export class ClinicBillingService {
     return {
       serviceItemId: s?.serviceItemId ?? null,
       taxCodeId: s?.taxCodeId ?? null,
+      emergencyFee: s?.emergencyFee?.toFixed() ?? null,
       items,
       taxCodes,
     };
   }
 
-  async save(tx: TenantTx, ctx: Ctx, input: { serviceItemId: string; taxCodeId: string }) {
+  /** `emergencyFee` left out: as it was. Null: an emergency is charged the doctor's fee. */
+  async save(
+    tx: TenantTx,
+    ctx: Ctx,
+    input: { serviceItemId: string; taxCodeId: string; emergencyFee?: string | null },
+  ) {
     const item = await tx.item.count({
       where: { id: input.serviceItemId, isActive: true, isStocked: false },
     });
@@ -122,6 +145,7 @@ export class ClinicBillingService {
           },
         },
         claim: { select: { invoiceId: true, patientShare: true } },
+        emergency: { select: { fee: true } },
       },
     });
     if (!b?.patient) throw new NotFoundException({ code: 'APPOINTMENT_NOT_FOUND' });
@@ -262,7 +286,7 @@ export class ClinicBillingService {
     return {
       patient: p.name,
       doctor: b.provider.name,
-      fee: open ? owed : (resend ?? share ?? doctor?.fee.toFixed() ?? '0'),
+      fee: open ? owed : (resend ?? share ?? (b.emergency?.fee ?? doctor?.fee)?.toFixed() ?? '0'),
       // What is already billed is collected whole: the amount is not typed again.
       fixed: open || resend !== null || share !== null,
       resend: resend !== null,
@@ -426,7 +450,7 @@ export class ClinicBillingService {
           tx,
           ctx,
           b,
-          `كشف: ${b.provider.name}`,
+          feeLine(b),
           p.insurer.customerId,
           rest,
           date,
@@ -469,16 +493,7 @@ export class ClinicBillingService {
       } else {
         const need = settings();
         customerId = await this.customer(tx, ctx.tenantId, s!.customerId);
-        const doc = await this.invoice(
-          tx,
-          ctx,
-          b,
-          `كشف: ${b.provider.name}`,
-          customerId,
-          cash,
-          date,
-          need,
-        );
+        const doc = await this.invoice(tx, ctx, b, feeLine(b), customerId, cash, date, need);
         invoiceId = doc.id;
         total = doc.total;
       }
@@ -508,7 +523,7 @@ export class ClinicBillingService {
       amount: taken?.amount ?? '0',
       claimInvoiceId: claimed?.invoiceId,
       claimed: claimed?.amount,
-      fee: doctor?.fee.toFixed() ?? '0',
+      fee: (b.emergency?.fee ?? doctor?.fee)?.toFixed() ?? '0',
     });
     return {
       invoiceId: taken?.invoiceId ?? null,
@@ -610,6 +625,7 @@ export class ClinicBillingService {
         id: true,
         bookingId: true,
         price: true,
+        kind: true,
         invoiceId: true,
         claim: { select: { id: true, invoiceId: true, patientShare: true } },
       },
@@ -626,9 +642,15 @@ export class ClinicBillingService {
     /** `shareOnly`: the insurer was billed already, so what is left is the patient's alone. */
     const debts = new Map<
       string,
-      { ids: string[]; total: string; invoiceId: string | null; shareOnly?: boolean }
+      {
+        ids: string[];
+        total: string;
+        invoiceId: string | null;
+        shareOnly?: boolean;
+        content?: OrdersContent;
+      }
     >();
-    for (const bookingId of new Set(orders.map((o) => o.bookingId))) {
+    for (const bookingId of new Set(orders.map((o) => o.bookingId!))) {
       const own = orders.filter((o) => o.bookingId === bookingId);
       const owed = own.find((o) => o.invoiceId && owing.has(o.invoiceId))?.invoiceId;
       if (owed) {
@@ -660,6 +682,9 @@ export class ClinicBillingService {
         invoiceId: null,
       });
     }
+    for (const debt of debts.values()) {
+      debt.content = contentOf(orders.filter((o) => debt.ids.includes(o.id)));
+    }
     return debts;
   }
 
@@ -680,6 +705,7 @@ export class ClinicBillingService {
     return {
       patient: b.patient.name,
       count: due?.ids.length ?? 0,
+      content: due?.content ?? 'tests',
       total: due?.total ?? '0',
       insurance: covered && { insurer: covered.insurer.name, share: covered.share },
       accounts: accounts
@@ -720,7 +746,7 @@ export class ClinicBillingService {
     if (covered) {
       const claim = await this.claimExtra(tx, ctx, b, {
         kind: 'tests',
-        description: 'تحاليل وأشعة',
+        description: ORDERS_LINE[due.content!],
         bookingId,
         patientId: b.patient.id,
         cover: covered,
@@ -750,7 +776,8 @@ export class ClinicBillingService {
           throw new ConflictException({ code: 'CLINIC_BILLING_NOT_SET' });
         }
         customerId = await this.customer(tx, ctx.tenantId, s.customerId);
-        const doc = await this.invoice(tx, ctx, b, 'تحاليل وأشعة', customerId, total, date, {
+        const line = ORDERS_LINE[due.content!];
+        const doc = await this.invoice(tx, ctx, b, line, customerId, total, date, {
           serviceItemId: s.serviceItemId,
           taxCodeId: s.taxCodeId,
         });
@@ -1007,7 +1034,15 @@ export class ClinicBillingService {
     const due = (await this.stayDebts(tx, [id])).get(id);
     const { baseCurrency } = await tx.tenant.findFirstOrThrow({ select: { baseCurrency: true } });
     const accounts = await receivingAccounts(tx, deskScope(a.branchId));
+    // How many tests and services, and what they come to: never which.
+    const orders = await tx.clinicOrder.findMany({
+      where: { admissionId: id, status: { not: 'cancelled' } },
+      select: { price: true },
+    });
     return {
+      orders: orders.length
+        ? { count: orders.length, total: add('0', ...orders.map((o) => o.price.toFixed())) }
+        : null,
       patient: a.patient.name,
       admittedDay: a.admittedDay.toISOString().slice(0, 10),
       dischargedDay: a.dischargedDay!.toISOString().slice(0, 10),

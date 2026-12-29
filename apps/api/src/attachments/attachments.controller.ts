@@ -114,9 +114,10 @@ const PARENTS: Parent[] = [
       }
       const order = await tx.clinicOrder.findUnique({
         where: { id },
-        select: { status: true, verifiedAt: true },
+        select: { status: true, verifiedAt: true, kind: true },
       });
-      if (!order) throw missing();
+      // A treatment service has no result, so no result files.
+      if (!order || order.kind === 'service') throw missing();
       if (action === 'read') {
         // Who read results is kept.
         await writeAudit(tx, {

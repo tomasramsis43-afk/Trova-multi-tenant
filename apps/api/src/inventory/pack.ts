@@ -97,7 +97,7 @@ export function packColumns(p: Pack | undefined) {
   };
 }
 
-interface PackRow {
+export interface PackRow {
   packUnit: string | null;
   packFactor: { toFixed(): string } | null;
   packQty: { toFixed(): string } | null;

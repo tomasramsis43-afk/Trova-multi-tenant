@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   HttpCode,
   NotFoundException,
@@ -18,7 +19,14 @@ import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { DateOnly, fmt, toDate } from '../accounting/dates.js';
 import { SessionGuard } from '../auth/session.guard.js';
-import { BranchScoped, branchScope, branchWhere, inBranchScope } from '../authz/branch-scope.js';
+import {
+  BranchScoped,
+  branchScope,
+  branchWhere,
+  inBranchScope,
+  scopeFor,
+  type BranchScope,
+} from '../authz/branch-scope.js';
 import {
   PermissionGuard,
   RequireModule,
@@ -42,6 +50,8 @@ import {
   invoiceSummary,
   openAmounts,
 } from './invoice-overview.js';
+import { InvoiceCorrectionService } from './invoice-correction.service.js';
+import { correctionBlock } from './invoice-references.js';
 import { SalesLineBody } from './line-body.js';
 import { SalesInvoiceService, type InvoiceInput } from './sales-invoice.service.js';
 
@@ -85,6 +95,11 @@ const ListQuery = z
   .refine((q) => !q.view || q.date, { path: ['date'] })
   .refine((q) => !q.view || !q.status, { path: ['status'] });
 
+const CorrectBody = z.strictObject({
+  date: DateOnly,
+  reason: z.string().trim().min(1).max(500),
+});
+
 const SummaryQuery = z.strictObject({ date: DateOnly });
 
 @Controller('sales/invoices')
@@ -94,6 +109,7 @@ export class SalesInvoicesController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly invoices: SalesInvoiceService,
+    private readonly corrections: InvoiceCorrectionService,
   ) {}
 
   private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
@@ -102,6 +118,33 @@ export class SalesInvoicesController {
 
   private ctx(req: AuthzRequest) {
     return { tenantId: req.auth!.tenantId!, userId: req.auth!.userId };
+  }
+
+  /** Where the caller may both write an invoice and post it; `scope` is where they may post. */
+  private writeAndPost(req: AuthzRequest, scope: BranchScope): BranchScope {
+    const write = scopeFor(req.grants!, 'sales.invoices.create');
+    if (write.kind === 'company') return scope;
+    if (scope.kind === 'company') return write;
+    return { kind: 'branches', ids: new Set([...scope.ids].filter((id) => write.ids.has(id))) };
+  }
+
+  /** The invoice this one replaces and the one replacing it, each named only to who may read it. */
+  private async replacements(tx: TenantTx, scope: BranchScope, id: string) {
+    const links = await tx.salesInvoiceCorrection.findMany({
+      where: { OR: [{ oldInvoiceId: id }, { newInvoiceId: id }] },
+      select: { oldInvoiceId: true, newInvoiceId: true },
+    });
+    const other = async (otherId: string | null | undefined) =>
+      otherId
+        ? await tx.salesInvoice.findFirst({
+            where: { id: otherId, ...branchWhere(scope) },
+            select: { id: true, number: true },
+          })
+        : null;
+    return {
+      replacedBy: await other(links.find((l) => l.oldInvoiceId === id)?.newInvoiceId),
+      replaces: await other(links.find((l) => l.newInvoiceId === id)?.oldInvoiceId),
+    };
   }
 
   private input(body: z.infer<typeof InvoiceBody>): InvoiceInput {
@@ -227,6 +270,7 @@ export class SalesInvoicesController {
           salespersonId: true,
           correctsInvoiceId: true,
           correctionReason: true,
+          retentionAccountId: true,
           corrects: { select: { number: true, branchId: true } },
           debitNotes: {
             where: branchWhere(scope),
@@ -265,6 +309,14 @@ export class SalesInvoicesController {
       return (
         doc && {
           ...doc,
+          ...(await this.replacements(tx, scope, id)),
+          // Whether «تصحيح الفاتورة» is offered to this caller.
+          correctable:
+            (req.access?.writable ?? false) &&
+            (['sales.invoices.create', 'sales.invoices.post'] as const).every((key) =>
+              inBranchScope(scopeFor(req.grants!, key), doc.branchId),
+            ) &&
+            (await correctionBlock(tx, doc)) === null,
           projectId,
           project: await projectRef(tx, projectId),
           salesperson: doc.salespersonId
@@ -283,6 +335,7 @@ export class SalesInvoicesController {
     return {
       ...d,
       corrects: undefined,
+      retentionAccountId: undefined,
       isDebitNote: d.correctsInvoiceId !== null,
       correctsInvoiceId: original ? d.correctsInvoiceId : null,
       correctsNumber: original?.number ?? null,
@@ -383,6 +436,29 @@ export class SalesInvoicesController {
   async post(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
     return this.inTenant(req, (tx) =>
       this.invoices.postOrSubmit(tx, this.ctx(req), branchScope(req), id),
+    );
+  }
+
+  /** «تصحيح الفاتورة»: credit the posted invoice in full and open a copy of it to edit. */
+  @Post(':id/correct')
+  @HttpCode(200)
+  @RequirePermission('sales.invoices.post')
+  @BranchScoped()
+  async correct(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(CorrectBody)) body: z.infer<typeof CorrectBody>,
+  ) {
+    const scope = this.writeAndPost(req, branchScope(req));
+    if (scope.kind === 'branches' && !scope.ids.size) {
+      throw new ForbiddenException({
+        code: 'PERMISSION_DENIED',
+        permission: 'sales.invoices.create',
+      });
+    }
+    const date = toDate(body.date);
+    return this.inTenant(req, (tx) =>
+      this.corrections.correct(tx, this.ctx(req), scope, id, { date, reason: body.reason }),
     );
   }
 }

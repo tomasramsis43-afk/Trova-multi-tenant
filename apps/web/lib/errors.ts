@@ -144,6 +144,7 @@ const MESSAGES: Record<string, string> = {
   CANNOT_REVERSE_A_REVERSAL: 'لا يمكن عكس قيد عكسي.',
   CLOSE_EARLIER_PERIODS_FIRST: 'أقفل الفترات الأقدم أولًا.',
   CONTROL_ACCOUNT: 'هذا حساب مراقبة، يُرحَّل عليه من المستندات فقط.',
+  REVERSAL_BEFORE_ENTRY: 'تاريخ العكس قبل تاريخ القيد.',
   ENTRY_FROM_DOCUMENT: 'القيد مولّد من مستند، ولا يُعدّل يدويًا.',
   ENTRY_NEEDS_TWO_LINES: 'القيد يحتاج سطرين على الأقل.',
   ENTRY_NOT_POSTED: 'القيد غير مرحّل.',

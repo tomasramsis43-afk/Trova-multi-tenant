@@ -16,7 +16,7 @@ import { OutsideUnavailable } from '../../integrations/outside-call.service.js';
 import { isOn, setSwitch } from '../../integrations/switch.js';
 import { JobWorker, type ClaimedJob } from '../../jobs/worker.service.js';
 import { NotifyService } from '../../notifications/notify.service.js';
-import { enqueueEta, ETA_QUEUE, type Source } from '../queue.js';
+import { enqueueEta, ETA_QUEUE, type EtaSource } from '../queue.js';
 import type { Problem } from '../zatca/client.js';
 import {
   EtaClient,
@@ -48,7 +48,7 @@ const RETRY_BATCH = 50;
 const FIRST_LOOK_MS = 20_000;
 
 const json = (problems: Problem[]) => problems as unknown as Prisma.InputJsonValue;
-const sourceOf = (d: { invoiceId: string | null; creditNoteId: string | null }): Source =>
+const sourceOf = (d: { invoiceId: string | null; creditNoteId: string | null }): EtaSource =>
   d.invoiceId ? { invoiceId: d.invoiceId } : { creditNoteId: d.creditNoteId! };
 
 /**

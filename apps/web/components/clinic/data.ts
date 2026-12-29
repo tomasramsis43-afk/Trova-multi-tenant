@@ -121,6 +121,7 @@ export interface Patient extends PatientRow {
     startMinute: number | null;
     status: AppointmentStatus;
     followUp: boolean;
+    emergency: boolean;
     doctor: string;
     diagnosis: string | null;
   }[];
@@ -148,6 +149,69 @@ export interface VisitNote {
   followUpDate: string | null;
   lines: RxLine[];
 }
+export type Arrival = 'walk_in' | 'ambulance' | 'police' | 'transfer';
+export type Outcome = 'discharged' | 'admitted' | 'transferred' | 'left' | 'deceased';
+export type Consciousness = 'alert' | 'voice' | 'pain' | 'unresponsive';
+export interface Triage {
+  level: number;
+  at: string;
+  /** The rest is missing for who may not see vital signs. */
+  bpSystolic?: number | null;
+  bpDiastolic?: number | null;
+  pulse?: number | null;
+  temperature?: number | null;
+  oxygen?: number | null;
+  respiration?: number | null;
+  pain?: number | null;
+  consciousness?: Consciousness | null;
+  note?: string | null;
+}
+export interface Emergency {
+  id: string;
+  caseNo: number;
+  status: 'waiting' | 'treating' | 'closed' | 'cancelled';
+  outcome: Outcome | null;
+  arrival: Arrival;
+  level: number | null;
+  complaint: string | null;
+  createdAt: string;
+  treatedAt: string | null;
+  closedAt: string | null;
+  triagedAt: string | null;
+  vitals: Triage | null;
+  patient: {
+    id: string;
+    fileNo: string;
+    name: string;
+    gender: 'male' | 'female' | null;
+    birthDate: string | null;
+    phone: string | null;
+    hasAllergy: boolean | null;
+  };
+  doctor: { id: string; name: string } | null;
+  /** The signed-in user is the doctor of this case. */
+  mine: boolean;
+  bookingId: string | null;
+  feePaid: boolean;
+  feeDue: boolean;
+  testsDue: boolean;
+}
+export interface EmergencyFile extends Emergency {
+  companionName: string | null;
+  companionPhone: string | null;
+  transferredTo: string | null;
+  closingNote: string | null;
+  admissionId: string | null;
+  triages: (Triage & { id: string; by: string })[];
+}
+export interface Service {
+  id: string;
+  name: string;
+  price: string;
+  at: string;
+  billed: boolean;
+}
+
 export interface VisitFile {
   appointment: {
     id: string;
@@ -166,6 +230,13 @@ export interface VisitFile {
     chronic: string | null;
   };
   visit: VisitNote | null;
+  /** The emergency case this visit belongs to. */
+  emergency?: {
+    id: string;
+    caseNo: number;
+    complaint: string | null;
+    triage: Triage | null;
+  } | null;
 }
 export interface FeePreview {
   patient: string;
@@ -186,6 +257,7 @@ export interface FeePreview {
 export interface BillingSettings {
   serviceItemId: string | null;
   taxCodeId: string | null;
+  emergencyFee: string | null;
   items: { id: string; nameAr: string }[];
   taxCodes: { id: string; nameAr: string }[];
 }
@@ -215,8 +287,13 @@ export interface Claim {
   status: 'open' | 'paid' | 'cancelled';
 }
 
-export type TestKind = 'lab' | 'imaging';
-export const KIND: Record<TestKind, string> = { lab: 'تحليل', imaging: 'أشعة' };
+/** `service` is a priced treatment (suturing, dressing): billed like a test, with no result. */
+export type TestKind = 'lab' | 'imaging' | 'service';
+export const KIND: Record<TestKind, string> = {
+  lab: 'تحليل',
+  imaging: 'أشعة',
+  service: 'خدمة علاجية',
+};
 export interface ClinicTest {
   id: string;
   name: string;
@@ -249,6 +326,9 @@ export interface Order {
   status: 'requested' | 'done' | 'cancelled';
   requestedAt: string;
   doctor: string;
+  /** Ward and bed of an order made during a stay; `inpatient` while the patient is still in. */
+  bed?: string | null;
+  inpatient?: boolean;
   sampleNo: number | null;
   sampledAt: string | null;
   result: string | null;
@@ -307,6 +387,7 @@ export interface TestItem {
 export interface TestsFee {
   patient: string;
   count: number;
+  content: 'tests' | 'services' | 'both';
   total: string;
   /** The patient's share if the tests go to the insurer. */
   insurance: { insurer: string; share: string } | null;
@@ -327,6 +408,7 @@ export interface Bed {
     fileNo: string;
     doctor: string;
     since: string;
+    watch?: Watch | null;
   } | null;
 }
 export interface Procedure {
@@ -346,6 +428,7 @@ export interface AdmissionRow {
   due: boolean;
   total: string | null;
   adjustable: boolean;
+  watch?: Watch | null;
 }
 export interface Stay {
   id: string;
@@ -357,6 +440,7 @@ export interface Stay {
   summary: string | null;
   admittedDay: string;
   dischargedDay: string | null;
+  watch?: Watch;
   supplies: { id: string; name: string; qty: string; amount: string }[];
   notes: { id: string; text: string; at: string; by: string }[];
   operations: {
@@ -378,6 +462,8 @@ export interface StayFee {
   admittedDay: string;
   dischargedDay: string;
   total: string;
+  /** Tests and services inside the bill: how many and how much, never which. */
+  orders?: { count: number; total: string } | null;
   deposit: string;
   toPay: string;
   /** Deposit money above the bill, still the patient's. */
@@ -405,6 +491,9 @@ export interface Deposits {
 }
 
 /** 615 → "10:15". */
+/** Several times in one line, each kept whole and in order in Arabic text. */
+export const clocks = (minutes: readonly number[]): string =>
+  minutes.map((m) => `\u2068${clock(m)}\u2069`).join(' · ');
 export const clock = (minute: number): string =>
   `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
 
@@ -428,3 +517,111 @@ export function useClinicAccess() {
 }
 
 export const useDoctors = () => useLoad(() => api<Doctor[]>(`${CLN}/doctors`), '', CLINIC_ERRORS);
+
+export type NewsRisk = 'low' | 'low_medium' | 'medium' | 'high';
+export type News =
+  | { score: number; risk: NewsRisk; reason: null }
+  | { score: null; risk: null; reason: 'incomplete' | 'age_unknown' | 'child' };
+
+/** The latest vital signs and the doses left without a record, for one admitted patient. */
+export interface Watch {
+  vitals: { at: string; score: number | null; risk: NewsRisk | null } | null;
+  overdue: number;
+}
+
+export interface Voided {
+  at: string;
+  by: string;
+  reason: string;
+}
+export interface Vital {
+  id: string;
+  takenAt: string;
+  by: string;
+  bpSystolic: number | null;
+  bpDiastolic: number | null;
+  pulse: number | null;
+  temperature: number | null;
+  oxygen: number | null;
+  respiration: number | null;
+  pain: number | null;
+  consciousness: Consciousness | null;
+  onOxygen: boolean;
+  glucose: number | null;
+  note: string | null;
+  voided: Voided | null;
+  news2: News;
+}
+
+export type MedRoute =
+  'oral' | 'iv' | 'im' | 'sc' | 'sublingual' | 'inhaled' | 'topical' | 'rectal' | 'drops' | 'other';
+export type MedKind = 'once' | 'interval' | 'times' | 'prn';
+export interface MedOrder {
+  id: string;
+  itemId: string | null;
+  itemName: string | null;
+  drug: string;
+  dose: string;
+  route: MedRoute;
+  kind: MedKind;
+  everyHours: number | null;
+  times: number[];
+  startAt: string;
+  endAt: string | null;
+  maxPerDay: number | null;
+  instructions: string | null;
+  reason: string | null;
+  createdAt: string;
+  by: string | null;
+  stoppedAt: string | null;
+  stoppedBy: string | null;
+  stopReason: string | null;
+}
+export interface MedOrderRow extends MedOrder {
+  next: string | null;
+  nextLocal: { date: string; minute: number } | null;
+  ended: boolean;
+}
+
+export type DoseStatus = 'given' | 'held' | 'refused' | 'missed';
+export interface Dose {
+  id: string;
+  dueAt: string | null;
+  status: DoseStatus;
+  at: string;
+  by: string;
+  dose: string | null;
+  note: string | null;
+  voided: Voided | null;
+}
+export interface Mar {
+  date: string;
+  /** Today on the company's calendar. */
+  today: string;
+  orders: (MedOrder & {
+    slots: { dueAt: string; minute: number; dose: Dose | null; voided: Dose[]; late: boolean }[];
+    prn: (Dose & { minute: number })[];
+    running: boolean;
+  })[];
+}
+export interface DueDose {
+  admissionId: string;
+  ward: string;
+  bed: string;
+  patient: string;
+  fileNo: string;
+  allergies: string | null;
+  orderId: string;
+  drug: string;
+  dose: string;
+  route: MedRoute;
+  dueAt: string;
+  date: string;
+  minute: number;
+  late: boolean;
+}
+export interface DischargeCheck {
+  pendingTests: number;
+  tests: { id: string; name: string }[];
+  medOrders: number;
+}

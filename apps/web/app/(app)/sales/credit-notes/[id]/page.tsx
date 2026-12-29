@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { compare } from '@trova/money';
+import { compare, isZero } from '@trova/money';
 import {
   ConfirmDialog,
   Messages,
@@ -114,6 +114,7 @@ export default function CreditNotePage() {
           </p>
         </div>
         <div className="t-row t-push">
+          {note.priceOnly ? <span className="t-badge">{tr('تخفيض سعر')}</span> : null}
           <StatusBadge status={note.status} />
           {credit && compare(credit, '0') > 0 ? (
             <Link
@@ -190,7 +191,7 @@ export default function CreditNotePage() {
                       {sold?.description ?? itemLabel(items.byId.get(sold?.itemId ?? ''))}
                       {packHint(sold?.pack, items.byId.get(sold?.itemId ?? ''))}
                     </td>
-                    <td className="n t-num">{qtyText(l.qty)}</td>
+                    <td className="n t-num">{isZero(l.qty) ? tr('تخفيض سعر') : qtyText(l.qty)}</td>
                     <td className="n t-num">{shown(l.net)}</td>
                     <td className="n t-num">{shown(l.tax)}</td>
                   </tr>
@@ -225,6 +226,7 @@ export default function CreditNotePage() {
             key: l.lineNo,
             name: sold?.description ?? itemLabel(items.byId.get(sold?.itemId ?? '')),
             qty: l.qty,
+            ...(isZero(l.qty) ? { qtyLabel: 'تخفيض سعر' } : {}), // i18n-ignore
             unitPrice: null,
             discount: null,
             net: l.net,
@@ -248,7 +250,9 @@ export default function CreditNotePage() {
           onConfirm={() => void post()}
         >
           {tr(
-            'سيُخفَّض رصيد العميل بمبلغ {amount} {currency} وتعود البضاعة للمخزون. لا يمكن التراجع بعد الترحيل.',
+            note.priceOnly
+              ? 'سيُخفَّض رصيد العميل بمبلغ {amount} {currency} دون إرجاع بضاعة. لا يمكن التراجع بعد الترحيل.'
+              : 'سيُخفَّض رصيد العميل بمبلغ {amount} {currency} وتعود البضاعة للمخزون. لا يمكن التراجع بعد الترحيل.',
             { amount: shown(totals.total), currency: foreign ?? currency },
           )}
         </ConfirmDialog>

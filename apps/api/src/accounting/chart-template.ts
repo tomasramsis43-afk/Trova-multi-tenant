@@ -151,6 +151,13 @@ const COMMON: TemplateAccount[] = [
     type: 'liability',
   },
   {
+    code: '2117',
+    parent: '21',
+    nameAr: 'ضريبة دفعات العملاء المقدمة',
+    nameEn: 'VAT on customer advances',
+    type: 'liability',
+  },
+  {
     code: '22',
     parent: '2',
     nameAr: 'الالتزامات غير المتداولة',
