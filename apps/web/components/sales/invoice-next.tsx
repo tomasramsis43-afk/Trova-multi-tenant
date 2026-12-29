@@ -90,6 +90,14 @@ export function NextStep({
       </div>
     );
   }
+  if (invoice.replacedBy) {
+    return (
+      <div className="t-next">
+        <h2>{tr('أُلغيت الفاتورة')}</h2>
+        <p>{tr('أُلغيت بإشعار دائن وحلّت محلها فاتورة أخرى، ولا شيء ينتظرك فيها.')}</p>
+      </div>
+    );
+  }
   if (due !== null && isZero(due)) {
     return (
       <div className="t-next">

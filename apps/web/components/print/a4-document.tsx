@@ -96,6 +96,8 @@ export interface A4Line {
   key: number;
   name: string;
   qty: string;
+  /** Said in place of the quantity on a line that has none, such as a price reduction. */
+  qtyLabel?: string;
   unitPrice: string | null;
   discount: string | null;
   /** As typed with the tax inside; printed under the figures before tax. */
@@ -210,7 +212,7 @@ export function A4Document(doc: A4DocumentProps) {
                     <td className="a4-item">{l.name}</td>
                     <td className="n">
                       <span className="a4-qty">
-                        {qtyText(l.qty)}
+                        {l.qtyLabel ?? qtyText(l.qty)}
                         {l.unit ? ` ${l.unit}` : ''}
                       </span>
                       {l.inBase ? <div className="a4-sub a4-base">{l.inBase}</div> : null}

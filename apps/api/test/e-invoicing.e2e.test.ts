@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import pg from 'pg';
 import request from 'supertest';
@@ -326,6 +326,44 @@ describe('connecting to ZATCA', () => {
 });
 
 describe('issuing e-invoices', () => {
+  it('sends an advance invoice as 386 and its release as a credit note on it', async () => {
+    const c = await live();
+    const get1 = async (path: string) => (await get(c.s, path).expect(200)).body;
+    const branchId = (await get1('/v1/branches'))[0].id;
+    const accounts = (await get1('/v1/accounting/accounts')) as { code: string; id: string }[];
+    const taxCodeId = (await get1('/v1/sales/tax-codes'))[0].id;
+    const receipt = await c.created('/v1/sales/receipts', {
+      requestId: randomUUID(),
+      customerId: c.business,
+      branchId,
+      accountId: accounts.find((a) => a.code === '1101')!.id,
+      date: TODAY,
+      amount: '115',
+      advanceTaxCodeId: taxCodeId,
+    });
+    await work();
+    const [advance] = (await get1(`/v1/sales/receipts/${receipt}`)).advances;
+    expect(advance.eInvoice).toMatchObject({ status: 'cleared', simplified: false });
+
+    const invoice = await c.invoice(c.business);
+    await send(c.s, 'post', `/v1/sales/receipts/${receipt}/allocations`, {
+      allocations: [{ invoiceId: invoice, amount: '103.5' }],
+    }).expect(200);
+    await work();
+    const of = (type: string) =>
+      zatca.documents.find((d) => d.xml.includes(`>${type}</cbc:InvoiceTypeCode>`));
+    expect(of('386')).toBeDefined();
+    const release = of('381');
+    expect(release!.xml).toContain(`<cbc:ID>${advance.number}</cbc:ID>`);
+    const list = await get1('/v1/e-invoicing/documents');
+    expect(list.map((r: { number: string }) => r.number.slice(0, 3)).sort()).toEqual([
+      'ADC',
+      'ADV',
+      'INV',
+    ]);
+    expect((await get1('/v1/e-invoicing')).counts).toEqual({ cleared: 3 });
+  });
+
   it('reports a simplified invoice, clears a standard one, and chains them', async () => {
     const c = await live();
     const first = await c.invoice(c.person);

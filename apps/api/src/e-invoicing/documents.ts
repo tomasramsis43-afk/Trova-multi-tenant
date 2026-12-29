@@ -1,6 +1,7 @@
 import type { TenantTx } from '@trova/db';
 import { compare } from '@trova/money';
 import { fmt } from '../accounting/dates.js';
+import { documentQuantity } from '../sales/price-note.js';
 import type { Source } from './queue.js';
 import type { Problem } from './zatca/client.js';
 import {
@@ -156,7 +157,8 @@ function issuedAt(
 }
 
 interface RawLine {
-  itemId: string;
+  /** None on an advance, which is described instead. */
+  itemId: string | null;
   description: string | null;
   qty: string;
   unitPrice: string;
@@ -166,7 +168,53 @@ interface RawLine {
   taxCodeId: string;
 }
 
+/** An advance invoice, or a release of it, as a document of one line. */
+async function rawAdvance(
+  tx: TenantTx,
+  source: { advanceId: string } | { advanceReleaseId: string },
+) {
+  const release =
+    'advanceReleaseId' in source
+      ? await tx.salesAdvanceRelease.findUniqueOrThrow({
+          where: { id: source.advanceReleaseId },
+        })
+      : null;
+  const advance = await tx.salesAdvanceInvoice.findUniqueOrThrow({
+    where: { id: release ? release.advanceId : (source as { advanceId: string }).advanceId },
+  });
+  const { customerId } = await tx.salesReceipt.findUniqueOrThrow({
+    where: { id: advance.receiptId },
+    select: { customerId: true },
+  });
+  const d = release ?? advance;
+  const reasons: Record<string, string> = {
+    allocation: 'تسوية الدفعة المقدمة على فاتورة',
+    refund: 'رد الدفعة المقدمة',
+    reversal: 'إلغاء سند القبض',
+  };
+  return {
+    doc: { customerId, number: d.number, date: d.date, postedAt: d.createdAt },
+    foreign: false,
+    reason: release ? reasons[release.reason]! : null,
+    corrects: release ? advance.number : null,
+    original: { advanceId: advance.id },
+    lines: [
+      {
+        itemId: null,
+        description: 'دفعة مقدمة',
+        taxCodeId: advance.taxCodeId,
+        rate: advance.rate.toFixed(),
+        qty: '1',
+        unitPrice: d.net.toFixed(),
+        net: d.net.toFixed(),
+        tax: d.tax.toFixed(),
+      } satisfies RawLine,
+    ],
+  };
+}
+
 async function rawLines(tx: TenantTx, source: Source) {
+  if ('advanceId' in source || 'advanceReleaseId' in source) return rawAdvance(tx, source);
   if ('invoiceId' in source) {
     const d = await tx.salesInvoice.findUniqueOrThrow({
       where: { id: source.invoiceId },
@@ -184,7 +232,7 @@ async function rawLines(tx: TenantTx, source: Source) {
       foreign: d.currency !== null,
       reason: d.correctionReason,
       corrects: original?.number ?? null,
-      invoiceId: original?.id ?? d.id,
+      original: { invoiceId: original?.id ?? d.id },
       lines: d.lines.map((l): RawLine => ({
         ...l,
         qty: l.qty.toFixed(),
@@ -209,7 +257,7 @@ async function rawLines(tx: TenantTx, source: Source) {
     foreign: invoice.currency !== null,
     reason: d.reason,
     corrects: invoice.number,
-    invoiceId: invoice.id,
+    original: { invoiceId: invoice.id },
     lines: d.lines.map((l): RawLine => {
       const s = sold.get(l.invoiceLineNo)!;
       return {
@@ -217,8 +265,7 @@ async function rawLines(tx: TenantTx, source: Source) {
         description: s.description,
         taxCodeId: s.taxCodeId,
         rate: s.taxRate.toFixed(),
-        unitPrice: s.unitPrice.toFixed(),
-        qty: l.qty.toFixed(),
+        ...documentQuantity(l.qty.toFixed(), l.net.toFixed(), s.unitPrice.toFixed()),
         net: l.net.toFixed(),
         tax: l.tax.toFixed(),
       };
@@ -226,9 +273,16 @@ async function rawLines(tx: TenantTx, source: Source) {
   };
 }
 
-/** Turns a posted invoice or credit note into a tax document, or says what is missing. */
+/** Turns a posted invoice, note or advance into a tax document, or says what is missing. */
 export async function draftOf(tx: TenantTx, tenantId: string, source: Source): Promise<Drafted> {
-  const { doc, foreign, reason, corrects, invoiceId, lines: raw } = await rawLines(tx, source);
+  const {
+    doc,
+    foreign,
+    reason,
+    corrects,
+    original: first,
+    lines: raw,
+  } = await rawLines(tx, source);
   // The amounts above are the base ones: a document built from them would state wrong figures.
   if (foreign) return { ok: false, problems: [{ code: 'FX_EINVOICE_UNSUPPORTED' }] };
   const seller = await sellerOf(tx, tenantId);
@@ -237,7 +291,7 @@ export async function draftOf(tx: TenantTx, tenantId: string, source: Source): P
   const items = new Map(
     (
       await tx.item.findMany({
-        where: { id: { in: raw.map((l) => l.itemId) } },
+        where: { id: { in: raw.flatMap((l) => l.itemId ?? []) } },
         select: { id: true, nameAr: true },
       })
     ).map((i) => [i.id, i.nameAr]),
@@ -269,7 +323,7 @@ export async function draftOf(tx: TenantTx, tenantId: string, source: Source): P
     }
     flagged.add(t.id);
     return {
-      name: l.description ?? items.get(l.itemId) ?? '-',
+      name: l.description ?? items.get(l.itemId ?? '') ?? '-',
       qty: l.qty,
       unitPrice: l.unitPrice,
       net: l.net,
@@ -288,7 +342,7 @@ export async function draftOf(tx: TenantTx, tenantId: string, source: Source): P
   const original =
     corrects !== null
       ? await tx.einvoiceDocument.findFirst({
-          where: { invoiceId, simplified: { not: null } },
+          where: { ...first, simplified: { not: null } },
           orderBy: { createdAt: 'desc' },
           select: { simplified: true },
         })
@@ -313,13 +367,10 @@ export async function draftOf(tx: TenantTx, tenantId: string, source: Source): P
     };
   }
 
-  const till = await tx.posSale.findFirst({
-    where:
-      'invoiceId' in source
-        ? { invoiceId: source.invoiceId }
-        : { creditNoteId: source.creditNoteId },
-    select: { soldAt: true },
-  });
+  const till =
+    'invoiceId' in source || 'creditNoteId' in source
+      ? await tx.posSale.findFirst({ where: source, select: { soldAt: true } })
+      : null;
   const { today, ...issued } = issuedAt(
     fmt(doc.date),
     till?.soldAt ?? doc.postedAt ?? new Date(),
@@ -332,7 +383,14 @@ export async function draftOf(tx: TenantTx, tenantId: string, source: Source): P
   return {
     ok: true,
     draft: {
-      type: !('invoiceId' in source) ? '381' : corrects !== null ? '383' : '388',
+      type:
+        'advanceId' in source
+          ? '386'
+          : !('invoiceId' in source)
+            ? '381'
+            : corrects !== null
+              ? '383'
+              : '388',
       simplified,
       exported,
       number: doc.number!,

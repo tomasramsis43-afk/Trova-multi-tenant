@@ -157,7 +157,9 @@ function sales(tx: TenantTx, by: TradeGroup, from: Date, to: Date) {
         UNION ALL
         SELECT ${g.late}, 0, 0, -m.total_cost
           FROM stock_moves m
-         WHERE m.kind = 'cost_adjustment' AND m.date BETWEEN ${from}::date AND ${to}::date
+         -- A supplier's price reduction lowers what stock is worth, not what any sale cost.
+         WHERE m.kind = 'cost_adjustment' AND m.source_type <> 'purchase_return'
+           AND m.date BETWEEN ${from}::date AND ${to}::date
       ) x
       LEFT JOIN ${g.master} t ON t.id = x.id
      GROUP BY x.id, ${g.code}, ${g.name}

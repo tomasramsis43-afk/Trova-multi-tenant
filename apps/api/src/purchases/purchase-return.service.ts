@@ -6,7 +6,16 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
-import { add, compare, div, isZero, mul, roundToCurrency, sub } from '@trova/money';
+import {
+  add,
+  compare,
+  currencyDecimals,
+  div,
+  isZero,
+  mul,
+  roundToCurrency,
+  sub,
+} from '@trova/money';
 import { realizedAccount, realizedFxLine } from '../accounting/fx.js';
 import { JournalService, type LineInput } from '../accounting/journal.service.js';
 import { ApprovalsService } from '../approvals/approvals.service.js';
@@ -14,6 +23,13 @@ import { writeAudit } from '../common/audit.js';
 import { StockService, type StockCtx } from '../inventory/stock.service.js';
 import { tagProject } from '../projects/project-link.js';
 import { controlAccount, nextSalesNumber } from '../sales/posting.js';
+import {
+  isPriceOnly,
+  NOTHING_NOTED,
+  notedByLine,
+  priceShare,
+  type NoteLineInput,
+} from '../sales/price-note.js';
 import type { PurchasePostResult } from './purchase-invoice.service.js';
 
 export const RETURN_DOC = 'purchases.return';
@@ -23,13 +39,17 @@ export interface ReturnInput {
   date: Date;
   /** Printed on the note; tax rules require one. */
   reason: string;
-  lines: { invoiceLineNo: number; qty: string }[];
+  /** All quantities (goods back) or all amounts (a lower price, the goods stay). */
+  lines: NoteLineInput[];
 }
 
 /**
  * Purchase returns. Takes back part of a posted purchase invoice at the invoice's own prices and
  * tax. Stock leaves at its current cost; the difference from the invoice price goes to the
  * purchases expense account.
+ *
+ * A return of amounts only lowers the price: the share of the goods still on hand comes off the
+ * stock value, the share of the goods already gone off the purchases expense account.
  *
  * A return of a foreign invoice is at the invoice's rate. Line rounding and the rounding of
  * earlier settlements can differ by a halala, so the return that uses up the foreign amount
@@ -154,7 +174,12 @@ export class PurchaseReturnService implements OnModuleInit {
       invoiceId: doc.invoiceId,
       date: doc.date,
       reason: doc.reason,
-      lines: doc.lines.map((l) => ({ invoiceLineNo: l.invoiceLineNo, qty: l.qty.toFixed() })),
+      // Purchase prices are before tax.
+      lines: doc.lines.map((l) =>
+        isZero(l.qty.toFixed())
+          ? { invoiceLineNo: l.invoiceLineNo, amount: l.net.toFixed() }
+          : { invoiceLineNo: l.invoiceLineNo, qty: l.qty.toFixed() },
+      ),
     });
     // Another note posted since this one was saved can move a rounding cent: save it again.
     if (
@@ -178,9 +203,12 @@ export class PurchaseReturnService implements OnModuleInit {
       select: { code: true },
     });
 
+    const money = (v: string) => roundToCurrency(v, tenant.baseCurrency);
     let cost = '0';
     let stockNet = '0';
     let expense = '0';
+    // Units on hand already counted by an earlier line of this document.
+    const counted = new Map<string, string>();
     for (const l of fresh) {
       // Goods of an order came in with their receipt, any others with the invoice itself.
       const received = await tx.purchaseInvoiceLine.findFirst({
@@ -189,17 +217,47 @@ export class PurchaseReturnService implements OnModuleInit {
           lineNo: l.invoiceLineNo,
           receiptLineId: { not: null },
         },
-        select: { itemId: true, lotCode: true },
+        select: { itemId: true, lotCode: true, receiptLineId: true },
       });
       const bought =
         received ??
         (await tx.stockMove.findFirst({
           where: { idempotencyKey: `pinv:${doc.invoiceId}:${l.invoiceLineNo}` },
-          select: { itemId: true, lotCode: true },
+          select: { id: true, itemId: true, lotCode: true },
         }));
       // A line that never moved stock was booked to expense.
       if (!bought) {
         expense = add(expense, l.net);
+        continue;
+      }
+      if (isZero(l.qty)) {
+        const move = {
+          itemId: bought.itemId,
+          warehouseId: header.warehouseId,
+          layerMoveId: received
+            ? await this.receiptMove(tx, received.receiptLineId!)
+            : (bought as { id: string }).id,
+        };
+        const held = await this.stock.holding(tx, ctx, move);
+        const used = counted.get(held.pool) ?? '0';
+        const free = sub(held.qty, used);
+        const bill = sub(l.soldQty, l.returnedBefore);
+        const covered = compare(free, bill) < 0 ? free : bill;
+        let taken = '0';
+        if (compare(covered, '0') > 0) {
+          counted.set(held.pool, add(used, covered));
+          taken = await this.stock.revalue(tx, ctx, {
+            ...move,
+            date: doc.date,
+            sourceType: 'purchase_return',
+            sourceId: id,
+            amount: money(div(mul(l.net, covered), bill, 10)),
+            scale: currencyDecimals(tenant.baseCurrency),
+            idempotencyKey: `pret:${id}:${l.lineNo}`,
+          });
+        }
+        cost = add(cost, taken);
+        stockNet = add(stockNet, l.net);
         continue;
       }
       const r = await this.stock.issue(tx, ctx, {
@@ -216,7 +274,7 @@ export class PurchaseReturnService implements OnModuleInit {
       cost = add(cost, r.totalCost);
       stockNet = add(stockNet, l.net);
     }
-    const costAmount = roundToCurrency(cost, tenant.baseCurrency);
+    const costAmount = money(cost);
     const variance = sub(stockNet, costAmount);
 
     const tax = doc.taxTotal.toFixed();
@@ -232,15 +290,17 @@ export class PurchaseReturnService implements OnModuleInit {
           baseAmount: settled,
         }
       : { debit: total };
-    const lines: LineInput[] = [
-      {
+    const lines: LineInput[] = [];
+    // Goods returned after their whole price was taken off are worth nothing.
+    if (!isZero(total)) {
+      lines.push({
         accountId: await controlAccount(tx, 'ap'),
         ...owed,
         partyType: 'supplier',
         partyId: header.supplierId,
         description: 'Purchase return',
-      },
-    ];
+      });
+    }
     if (!isZero(tax)) {
       lines.push({ accountId: await controlAccount(tx, 'vat_input'), credit: tax });
     }
@@ -266,6 +326,8 @@ export class PurchaseReturnService implements OnModuleInit {
       const account = await realizedAccount(tx, ctx.tenantId);
       lines.push(realizedFxLine(account, 'payable', total, settled)!);
     }
+    // Worth nothing and moving no cost: there is nothing to record.
+    if (!lines.length) throw new BadRequestException({ code: 'ZERO_VALUE_RETURN' });
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: doc.date,
       branchId: header.branchId,
@@ -314,6 +376,19 @@ export class PurchaseReturnService implements OnModuleInit {
   }
 
   // ---------- internals ----------
+
+  /** The stock move that brought in goods received against an order. */
+  private async receiptMove(tx: TenantTx, receiptLineId: string): Promise<string | undefined> {
+    const line = await tx.goodsReceiptLine.findUniqueOrThrow({
+      where: { id: receiptLineId },
+      select: { receiptId: true, lineNo: true },
+    });
+    const move = await tx.stockMove.findFirst({
+      where: { idempotencyKey: `grn:${line.receiptId}:${line.lineNo}` },
+      select: { id: true },
+    });
+    return move?.id;
+  }
 
   /**
    * The base value a foreign return takes off what is owed on its invoice. Call with the
@@ -430,21 +505,42 @@ export class PurchaseReturnService implements OnModuleInit {
     if (new Set(input.lines.map((l) => l.invoiceLineNo)).size !== input.lines.length) {
       throw new BadRequestException({ code: 'DUPLICATE_LINE' });
     }
-    const returned = await tx.purchaseReturnLine.groupBy({
-      by: ['invoiceLineNo'],
-      where: { purchaseReturn: { invoiceId: input.invoiceId, status: 'posted' } },
-      _sum: { qty: true },
-    });
-    const before = new Map(returned.map((r) => [r.invoiceLineNo, r._sum.qty?.toFixed() ?? '0']));
+    const priceOnly = isPriceOnly(input.lines);
+    // The difference in the rate would be neither a return nor a realised gain.
+    if (priceOnly && invoice.currency) {
+      throw new ConflictException({ code: 'FX_PRICE_NOTE_UNSUPPORTED' });
+    }
+    const noted = notedByLine(
+      await tx.purchaseReturnLine.findMany({
+        where: { purchaseReturn: { invoiceId: input.invoiceId, status: 'posted' } },
+        select: { invoiceLineNo: true, qty: true, net: true, tax: true },
+      }),
+    );
     const sold = new Map(invoice.lines.map((l) => [l.lineNo, l]));
 
     const lines = input.lines.map((l, i) => {
       const line = sold.get(l.invoiceLineNo);
       if (!line) throw new BadRequestException({ code: 'INVOICE_LINE_NOT_FOUND' });
-      if (compare(l.qty, '0') <= 0) throw new BadRequestException({ code: 'QTY_INVALID' });
       const soldQty = line.qty.toFixed();
-      const returnedBefore = before.get(l.invoiceLineNo) ?? '0';
-      if (compare(add(returnedBefore, l.qty), soldQty) > 0) {
+      const before = noted.get(l.invoiceLineNo) ?? NOTHING_NOTED;
+      const returnedBefore = before.qty;
+      const bought = { net: line.net.toFixed(), tax: line.tax.toFixed() };
+      const left = { net: sub(bought.net, before.net), tax: sub(bought.tax, before.tax) };
+      const at = { lineNo: i + 1, invoiceLineNo: l.invoiceLineNo, soldQty, returnedBefore };
+      if (priceOnly) {
+        const share = priceShare({
+          invoiceLineNo: l.invoiceLineNo,
+          amount: l.amount!,
+          inclusive: false,
+          line: bought,
+          left,
+          scale: currencyDecimals(tenant.baseCurrency),
+        });
+        return { ...at, qty: '0', ...share, fxNet: null, fxTax: null, priced: false };
+      }
+      const qty = l.qty!;
+      if (compare(qty, '0') <= 0) throw new BadRequestException({ code: 'QTY_INVALID' });
+      if (compare(add(returnedBefore, qty), soldQty) > 0) {
         throw new ConflictException({
           code: 'RETURN_EXCEEDS_PURCHASED',
           invoiceLineNo: l.invoiceLineNo,
@@ -453,18 +549,22 @@ export class PurchaseReturnService implements OnModuleInit {
       }
       const { currency } = invoice;
       const foreign = (v: string) => roundToCurrency(v, currency!);
+      // After a price reduction, what is left of the line is what its remaining units are worth.
+      const [whole, done, value] = before.priced
+        ? [sub(soldQty, returnedBefore), '0', left]
+        : [soldQty, returnedBefore, bought];
       return {
-        lineNo: i + 1,
-        invoiceLineNo: l.invoiceLineNo,
-        qty: l.qty,
-        net: this.share(line.net.toFixed(), soldQty, returnedBefore, l.qty, money),
-        tax: this.share(line.tax.toFixed(), soldQty, returnedBefore, l.qty, money),
+        ...at,
+        qty,
+        net: this.share(value.net, whole, done, qty, money),
+        tax: this.share(value.tax, whole, done, qty, money),
         fxNet: currency
-          ? this.share(line.fxNet!.toFixed(), soldQty, returnedBefore, l.qty, foreign)
+          ? this.share(line.fxNet!.toFixed(), soldQty, returnedBefore, qty, foreign)
           : null,
         fxTax: currency
-          ? this.share(line.fxTax!.toFixed(), soldQty, returnedBefore, l.qty, foreign)
+          ? this.share(line.fxTax!.toFixed(), soldQty, returnedBefore, qty, foreign)
           : null,
+        priced: before.priced,
       };
     });
     const netTotal = add('0', ...lines.map((l) => l.net));
@@ -474,7 +574,7 @@ export class PurchaseReturnService implements OnModuleInit {
     const fxNetTotal = currency ? add('0', ...lines.map((l) => l.fxNet!)) : null;
     const fxTaxTotal = currency ? add('0', ...lines.map((l) => l.fxTax!)) : null;
     const fxTotal = currency ? add(fxNetTotal!, fxTaxTotal!) : null;
-    if (isZero(total) || (fxTotal && isZero(fxTotal))) {
+    if ((isZero(total) && !lines.some((l) => l.priced)) || (fxTotal && isZero(fxTotal))) {
       throw new BadRequestException({ code: 'ZERO_VALUE_RETURN' });
     }
     return {

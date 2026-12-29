@@ -125,6 +125,8 @@ export interface OpenInvoice {
 }
 export interface ReturnRow {
   id: string;
+  /** Lowers the price and sends no goods back. */
+  priceOnly?: boolean;
   number: string | null;
   status: DocStatus;
   date: string;

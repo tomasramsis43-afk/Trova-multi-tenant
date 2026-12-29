@@ -84,6 +84,8 @@ const zero = (code: string, over: Partial<DocLine> = {}) =>
     ...over,
   });
 
+const advanceLine = line({ name: 'دفعة مقدمة', qty: '1', unitPrice: '100', net: '100', tax: '15' });
+
 /** Every shape the app can issue. `ZATCA_XML_DIR` saves them, to run ZATCA's own rules on them. */
 const SHAPES: Record<string, Partial<TaxDocument>> = {
   standard: {},
@@ -91,6 +93,14 @@ const SHAPES: Record<string, Partial<TaxDocument>> = {
   'simplified-named': {
     simplified: true,
     buyer: { name: 'عميل', vatNumber: null, id: null, address: null },
+  },
+  'standard-advance': { type: '386', number: 'ADV-1', lines: [advanceLine] },
+  'simplified-advance-release': {
+    type: '381',
+    simplified: true,
+    buyer: null,
+    corrects: { number: 'ADV-1', reason: 'رد الدفعة المقدمة' },
+    lines: [advanceLine],
   },
   'standard-credit': { type: '381', corrects: { number: 'INV-1', reason: 'رد بضاعة' } },
   'simplified-credit': {
@@ -314,5 +324,16 @@ describe('ZATCA unit', () => {
     expect(certificate.serialNumber).toBe(BigInt(`0x${x509.serialNumber}`).toString());
     expect(certificate.signature[0]).toBe(0x30);
     expect(certificate.digest).toBe(hexDigest(certificate.base64));
+  });
+
+  it('writes an advance invoice as 386 and its release as a 381 naming it', () => {
+    const advance = buildXml(doc(SHAPES['standard-advance']));
+    expect(advance).toContain('<cbc:InvoiceTypeCode name="0100000">386</cbc:InvoiceTypeCode>');
+    expect(advance).not.toContain('cac:BillingReference');
+    expect(advance).toContain('<cbc:PayableAmount currencyID="SAR">115.00</cbc:PayableAmount>');
+    const release = buildXml(doc(SHAPES['simplified-advance-release']));
+    expect(release).toContain('<cbc:InvoiceTypeCode name="0200000">381</cbc:InvoiceTypeCode>');
+    expect(release).toMatch(/cac:InvoiceDocumentReference>\s*<cbc:ID>ADV-1</);
+    expect(release).toContain('<cbc:InstructionNote>رد الدفعة المقدمة</cbc:InstructionNote>');
   });
 });

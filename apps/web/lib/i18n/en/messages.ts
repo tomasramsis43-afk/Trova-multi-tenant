@@ -531,6 +531,9 @@ export const messages: Dictionary = {
     'The item has stock. Bring the balance to zero before deactivating.',
   'وحدة مكررة، أو تطابق وحدة الأساس.': 'Duplicate unit, or the same as the base unit.',
   'التسوية غير موجودة.': 'The adjustment does not exist.',
+  'لا تُعكس إلا تسوية مرحَّلة.': 'Only a posted adjustment can be reversed.',
+  'عُكست هذه التسوية من قبل.': 'This adjustment has already been reversed.',
+  'تاريخ العكس قبل تاريخ التسوية.': 'The reversal date is before the adjustment date.',
   'هذه التسوية ناتجة عن جرد، ولا تُعدّل. احذفها أو رحّلها كما هي.':
     'This adjustment comes from a stock count and cannot be edited. Delete or post it as it is.',
   'التسوية ليست مسودة، ولا يمكن تعديلها.': 'The adjustment is not a draft and cannot be edited.',
@@ -837,6 +840,7 @@ export const messages: Dictionary = {
   'سند الصرف موزَّع على فاتورة في فرع آخر. عكسه يحتاج صلاحية على ذلك الفرع.':
     'The payment is allocated to an invoice of another branch. Reversing it needs permission there.',
   'السند معكوس بالفعل.': 'The voucher is already reversed.',
+  'تاريخ العكس قبل تاريخ القيد.': 'The reversal date is before the entry date.',
   'تاريخ العكس قبل تاريخ السند.': 'The reversal date is before the voucher date.',
   'تكلفة الصنف غير صحيحة.': 'The item cost is not valid.',
   'تكلفة الصنف مطلوبة.': 'The item cost is required.',
@@ -1026,4 +1030,27 @@ export const messages: Dictionary = {
     'The withholding base exceeds the pre-tax net of the allocated invoices.',
   'يوجد فرق جرد سابق لنفس الأصناف لم يُرحَّل بعد. رحّله أولاً.':
     'An earlier count difference for these items is not posted yet. Post it first.',
+  'الإشعار المدين لا يُصحَّح من هنا. استخدم الإشعار الدائن.':
+    'A debit note is not corrected from here. Use a credit note.',
+  'الفاتورة مرتبطة بمستند آخر (أمر بيع أو عقد أو حجز أو غيره). صحّحها من مصدرها أو بإشعار دائن.':
+    'The invoice belongs to another screen (a sales order, contract, booking or similar). Correct it there or with a credit note.',
+  'تصحيح فاتورة بعملة أجنبية غير مدعوم بعد. استخدم الإشعار الدائن.':
+    'Correcting a foreign currency invoice is not supported yet. Use a credit note.',
+  'سبق تصحيح هذه الفاتورة.': 'This invoice has already been corrected.',
+  'على الفاتورة إشعار مدين. ألغه أولًا بإشعار دائن.':
+    'The invoice has a debit note. Cancel it with a credit note first.',
+  'على الفاتورة إشعار دائن، فلا تُصحَّح من هنا.':
+    'The invoice has a credit note, so it cannot be corrected from here.',
+  'تحتوي الفاتورة على أصناف خُصمت مكوناتها من المخزون، فلا تُصحَّح من هنا.':
+    'It has items whose ingredients were taken from stock, so it cannot be corrected from here.',
+  'حُصِّل جزء من الفاتورة مع خصم ضريبة من المنبع. اعكس سند القبض أولًا.':
+    'It was collected with withholding tax. Reverse the receipt first.',
+  'الإشعار الدائن يحتاج موافقة حسب سياسة الشركة، فلا يتم التصحيح في خطوة واحدة. أنشئ الإشعار الدائن وأرسله للموافقة.':
+    'The company policy requires approval for the credit note, so it cannot be corrected in one step. Create the credit note and send it for approval.',
+  'المستند إما إرجاع بضاعة أو تخفيض سعر، ولا يجمع بينهما.':
+    'A document either returns goods or lowers prices, not both.',
+  'قيمة التخفيض أكبر من المتبقي من قيمة سطر الفاتورة.':
+    'The reduction is more than what is left of the invoice line.',
+  'تخفيض السعر دون إرجاع بضاعة غير متاح لفاتورة بعملة أجنبية.':
+    'A price reduction without returning goods is not available for a foreign currency invoice.',
 };
