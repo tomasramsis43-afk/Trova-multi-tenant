@@ -23,12 +23,8 @@ export const realEstate: Dictionary = {
   'المبلغ أكبر من التأمين المحفوظ.': 'The amount is more than the deposit held.',
   'العملية دي اتسجلت قبل كده. حدّث الصفحة وراجع.':
     'This was already recorded. Refresh the page and check.',
-  'سياسة الاعتماد في الشركة بتوقف فاتورة الإيجار دي.':
-    "The company's approval policy holds this rent invoice.",
   'الفرع ده محتاج مستودع واحد على الأقل (من شاشة المخزون) علشان تطلع الفاتورة.':
     'This branch needs at least one warehouse (Inventory) before invoices can be raised.',
-  'حد ائتمان المستأجر لا يسمح بالفاتورة دي.':
-    "The tenant's credit limit does not allow this invoice.",
   'دليل الحسابات ناقص مجموعة الالتزامات المتداولة.':
     'The chart of accounts is missing the current liabilities group.',
   سكني: 'Residential',
@@ -145,4 +141,37 @@ export const realEstate: Dictionary = {
   'الأتعاب المستحقة اتغيرت. حدّث الصفحة وراجع.': 'The fee due has changed. Refresh and check.',
   'فيه أتعاب لم تُخصم: {amount} قبل الضريبة. اخصمها الأول.':
     'Fees of {amount} before tax are not yet charged. Charge them first.',
+  'الوحدة دي مباعة.': 'This unit is sold.',
+  'الوحدة دي لمالك تاني؛ البيع لوحدات الشركة بس.':
+    "This unit belongs to another owner; only the company's own units can be sold.",
+  'أول قسط لازم يكون في تاريخ البيع أو بعده.':
+    'The first instalment must be on or after the sale date.',
+  'عقد البيع غير موجود.': 'Sale contract not found.',
+  مباعة: 'Sold',
+  'بيع الوحدات': 'Unit sales',
+  'عقد البيع': 'Sale contract',
+  'مفيش وحدات مباعة. البيع من زرار «بيع» على الوحدة الفاضية.':
+    'No units sold yet. Sell from the Sell button on a vacant unit.',
+  'رقم العقد': 'Contract number',
+  المشتري: 'Buyer',
+  المحصل: 'Collected',
+  'عقد بيع {number}': 'Sale contract {number}',
+  'السعر {price}، المحصل {paid}': 'Price {price}, collected {paid}',
+  'بيع وحدة {unit}': 'Sell unit {unit}',
+  'مشتري جديد': 'New buyer',
+  'المقدم (اختياري)': 'Down payment (optional)',
+  'عدد الأقساط على الباقي': 'Number of instalments for the rest',
+  'أول قسط (اختياري)': 'First instalment (optional)',
+  'في السعودية بيع العقار عليه ضريبة تصرفات عقارية مش قيمة مضافة؛ راجع محاسبك.':
+    'In Saudi Arabia a property sale carries the real estate transaction tax, not VAT; check with your accountant.',
+  'رقم الصك أو العقد (اختياري)': 'Deed or contract number (optional)',
+  تمليك: 'ownership',
+  مشتري: 'buyer',
+  'تاريخ البيع ما ينفعش يكون بعد النهارده.': 'The sale date cannot be after today.',
+  'تاريخ التحصيل قبل تاريخ الفاتورة.': 'The collection date is before the invoice date.',
+  'سياسة الاعتماد في الشركة بتوقف الفاتورة دي.':
+    "The company's approval policy stops this invoice.",
+  'حد ائتمان العميل لا يسمح بالفاتورة دي.':
+    "The customer's credit limit does not allow this invoice.",
+  'إشعارات دائنة: {amount}': 'Credit notes: {amount}',
 };

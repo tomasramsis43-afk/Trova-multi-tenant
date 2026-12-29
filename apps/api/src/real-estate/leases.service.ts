@@ -24,6 +24,7 @@ import {
   ownerFunds,
   requireActive,
   requireExact,
+  soldUnits,
   tenantDeposits,
   voided,
 } from './common.js';
@@ -126,6 +127,9 @@ export class LeasesService {
       (scope.kind !== 'company' && !scope.ids.has(property.branchId))
     ) {
       throw new NotFoundException({ code: 'UNIT_NOT_FOUND' });
+    }
+    if ((await soldUnits(tx, [unit.id])).size) {
+      throw new ConflictException({ code: 'UNIT_SOLD' });
     }
     const customer = await tx.customer.findUnique({
       where: { id: input.customerId },

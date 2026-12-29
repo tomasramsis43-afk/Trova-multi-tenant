@@ -868,6 +868,18 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameAr: 'توريد الملاك وخصم الأتعاب ومصروفاتهم',
     nameEn: 'Pay owners, charge the fee and record their expenses',
   },
+  {
+    key: 'realestate.sales.view',
+    module: 'real_estate',
+    nameAr: 'عرض عقود بيع الوحدات',
+    nameEn: 'View unit sales',
+  },
+  {
+    key: 'realestate.sales.manage',
+    module: 'real_estate',
+    nameAr: 'بيع الوحدات بالأقساط',
+    nameEn: 'Sell units on instalments',
+  },
 ] as const;
 
 export const PERMISSION_KEYS = new Set(PERMISSIONS.map((p) => p.key));

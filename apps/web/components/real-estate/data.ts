@@ -8,7 +8,8 @@ export interface Unit {
   area: string | null;
   defaultRent: string | null;
   isActive: boolean;
-  status: 'vacant' | 'rented' | 'reserved';
+  status: 'vacant' | 'rented' | 'reserved' | 'sold';
+  saleId: string | null;
   leaseId: string | null;
   tenant: string | null;
   until: string | null;
@@ -76,7 +77,9 @@ export interface Lease extends LeaseRow {
 }
 export interface DueRow {
   id: string;
-  leaseId: string;
+  /** A rent instalment has its lease, a unit sale's has its sale. */
+  leaseId?: string;
+  saleId?: string;
   number: string;
   branchId: string;
   tenant: string;
@@ -115,6 +118,30 @@ export const LINE_KINDS = {
   fee: 'أتعاب الإدارة',
 } as const;
 
+export interface Sale {
+  id: string;
+  number: string;
+  branchId: string;
+  buyer: string;
+  phone: string | null;
+  property: string;
+  unit: string;
+  date: string;
+  price: string;
+  /** Received from the buyer, whatever became of the sale. */
+  paid: string;
+  credited: string;
+  cancelled: boolean;
+  invoiceId: string;
+  externalNo: string | null;
+  installments: { id: string; seq: number; dueDate: string; amount: string; paid: string }[];
+}
+
 export const UNIT_KINDS = { residential: 'سكني', commercial: 'تجاري', other: 'أخرى' } as const;
-export const UNIT_STATUS = { vacant: 'فاضية', rented: 'مؤجرة', reserved: 'محجوزة' } as const;
+export const UNIT_STATUS = {
+  vacant: 'فاضية',
+  rented: 'مؤجرة',
+  reserved: 'محجوزة',
+  sold: 'مباعة',
+} as const;
 export const FREQUENCIES = { 1: 'شهري', 3: 'ربع سنوي', 6: 'نصف سنوي', 12: 'سنوي' } as const;

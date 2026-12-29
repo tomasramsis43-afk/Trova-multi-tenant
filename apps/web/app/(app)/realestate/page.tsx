@@ -14,6 +14,7 @@ import {
 } from '../../../components/real-estate/data';
 import { PropertyDialog, UnitDialog } from '../../../components/real-estate/dialogs';
 import { LeaseDialog } from '../../../components/real-estate/lease-dialog';
+import { SaleDialog } from '../../../components/real-estate/sale-dialog';
 import { CUSTOMERS, type Customer } from '../../../components/sales/data';
 import { Empty } from '../../../components/ui';
 import { api } from '../../../lib/api';
@@ -26,6 +27,7 @@ import { useSession } from '../../../lib/session';
 type Open =
   | { kind: 'property'; property?: Property }
   | { kind: 'unit'; property: Property; unit?: Unit }
+  | { kind: 'sale'; property: Property; unit: Unit }
   | { kind: 'lease'; property: Property; unit: Unit }
   | null;
 
@@ -34,6 +36,7 @@ export default function RealEstatePage() {
   const writable = access.subscription.writable;
   const manage = writable && can(access, 'realestate.properties.manage');
   const lease = writable && can(access, 'realestate.leases.manage');
+  const sell = writable && can(access, 'realestate.sales.manage');
   const [open, setOpen] = useState<Open>(null);
   const data = useLoad(
     async () => {
@@ -68,6 +71,11 @@ export default function RealEstatePage() {
           <Link href="/realestate/leases" className="t-btn t-btn-ghost">
             {tr('العقود')}
           </Link>
+          {can(access, 'realestate.sales.view') ? (
+            <Link href="/realestate/sales" className="t-btn t-btn-ghost">
+              {tr('بيع الوحدات')}
+            </Link>
+          ) : null}
           {manage ? (
             <button
               type="button"
@@ -148,6 +156,8 @@ export default function RealEstatePage() {
                           <td data-label={tr('المستأجر')}>
                             {u.leaseId ? (
                               <Link href={`/realestate/leases/${u.leaseId}`}>{u.tenant}</Link>
+                            ) : u.saleId ? (
+                              <Link href={`/realestate/sales/${u.saleId}`}>{tr('عقد البيع')}</Link>
                             ) : null}
                           </td>
                           <td data-label={tr('حتى')} className="t-num">
@@ -161,6 +171,15 @@ export default function RealEstatePage() {
                                 onClick={() => setOpen({ kind: 'lease', property: p, unit: u })}
                               >
                                 {tr('أجّر')}
+                              </button>
+                            ) : null}
+                            {sell && !p.ownerId && u.isActive && u.status === 'vacant' ? (
+                              <button
+                                type="button"
+                                className="t-btn t-btn-ghost t-btn-sm"
+                                onClick={() => setOpen({ kind: 'sale', property: p, unit: u })}
+                              >
+                                {tr('بيع')}
                               </button>
                             ) : null}
                             {manage ? (
@@ -196,6 +215,16 @@ export default function RealEstatePage() {
             <UnitDialog
               propertyId={open.property.id}
               unit={open.unit}
+              onClose={close}
+              onSaved={saved}
+            />
+          ) : null}
+          {open?.kind === 'sale' ? (
+            <SaleDialog
+              property={open.property}
+              unit={open.unit}
+              customers={data.data.customers}
+              options={data.data.options}
               onClose={close}
               onSaved={saved}
             />
