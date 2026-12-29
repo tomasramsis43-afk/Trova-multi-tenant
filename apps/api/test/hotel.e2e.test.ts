@@ -1,7 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { billOf } from '../src/hotel/common.js';
-import { company, get, member, send, useApp, type Co } from './harness.js';
+import {
+  company,
+  get,
+  member,
+  send,
+  signUpAndIn,
+  tokenFromLastMail,
+  useApp,
+  type Co,
+} from './harness.js';
 
 useApp();
 
@@ -228,5 +237,75 @@ describe('a hotel stay', () => {
     await send(cleaner, 'post', `/v1/hotel/rooms/${r1}/state`, { state: 'dirty' }).expect(200);
     const id = (await get(c.s, '/v1/hotel/reservations').expect(200)).body[0].id as string;
     await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-in`, papers).expect(409);
+  });
+});
+
+describe('cancellation fee, occupancy and the guest list', () => {
+  it('keeps part of a deposit as a fee and gives the rest back', async () => {
+    const x = await setup();
+    const { c } = x;
+    const id = (await book(x, await x.room('1'), 0, 2)).body.id as string;
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/payments`, {
+      requestId: randomUUID(),
+      accountId: x.cash,
+      amount: '150',
+    }).expect(201);
+    const cancel = (body: object) => send(c.s, 'post', `/v1/hotel/reservations/${id}/cancel`, body);
+    expect((await cancel({}).expect(409)).body.code).toBe('DEPOSIT_HELD');
+    expect((await cancel({ fee: '151', accountId: x.cash }).expect(409)).body.code).toBe(
+      'FEE_ABOVE_DEPOSIT',
+    );
+    expect((await cancel({ fee: '50' }).expect(400)).body.code).toBe('ACCOUNT_INVALID');
+    const desk = await member(c, 'desk@example.com', [
+      'hotel.reservations.view',
+      'hotel.reservations.manage',
+    ]);
+    await send(desk, 'post', `/v1/hotel/reservations/${id}/cancel`, {
+      fee: '50',
+      accountId: x.cash,
+    }).expect(403);
+    // A desk tied to this branch, with collect on it, may keep the fee itself.
+    const role = (
+      await send(c.s, 'post', '/v1/roles', {
+        key: 'local_desk',
+        nameAr: 'استقبال الفرع',
+        nameEn: 'Branch desk',
+        permissions: ['hotel.reservations.view', 'hotel.reservations.manage', 'hotel.collect'],
+      }).expect(201)
+    ).body.id as string;
+    await send(c.s, 'post', '/v1/invitations', {
+      email: 'local@example.com',
+      roleId: role,
+      scopeType: 'branch',
+      scopeId: c.branch,
+    }).expect(201);
+    const token = tokenFromLastMail('local@example.com');
+    const local = await signUpAndIn('local@example.com');
+    await send(local, 'post', '/v1/invitations/accept', { token }).expect(200);
+    await send(local, 'post', `/v1/hotel/reservations/${id}/cancel`, {
+      fee: '50',
+      accountId: x.cash,
+    }).expect(200);
+    const after = await folio(c, id);
+    expect(after).toMatchObject({ status: 'cancelled', bill: null, owed: '0', deposits: '0' });
+    expect(Number(after.invoiceTotal)).toBe(50);
+  });
+
+  it('counts the nights sold and lists who checked in', async () => {
+    const x = await setup();
+    const { c } = x;
+    const id = (await book(x, await x.room('1'), 0, 3)).body.id as string;
+    await x.room('2');
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-in`, papers).expect(200);
+    const report = (await get(c.s, `/v1/hotel/report?from=${day(0)}&to=${day(1)}`).expect(200))
+      .body;
+    expect(report).toMatchObject({ rooms: 2, nightsSold: 2, nightsAvailable: 4, occupancy: 50 });
+    expect(report.averageRate).toBe('199.99');
+    const list = (await get(c.s, `/v1/hotel/guests?from=${day(0)}&to=${day(0)}`).expect(200)).body;
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ room: '1', name: 'محمد', idNumber: '1000000001' });
+    await get(c.s, `/v1/hotel/guests?from=${day(1)}&to=${day(0)}`).expect(400);
+    const viewer = await member(c, 'viewer@example.com', ['hotel.reservations.view']);
+    await get(viewer, `/v1/hotel/guests?from=${day(0)}&to=${day(0)}`).expect(403);
   });
 });

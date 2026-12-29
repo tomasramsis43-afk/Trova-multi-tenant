@@ -21,6 +21,7 @@ export const HOTEL_ERRORS: Record<string, string> = {
   TAX_CODE_NOT_FOUND: 'رمز الضريبة غير موجود.',
   CHARGE_NOT_FOUND: 'الخدمة غير موجودة.',
   DEPOSIT_HELD: 'فيه دفعة محجوزة للنزيل. رجّعها الأول.',
+  FEE_ABOVE_DEPOSIT: 'الرسم أكبر من المبلغ المدفوع مقدمًا.',
   NOT_CHECKED_IN: 'النزيل مش مقيم.',
   NOT_CHECKED_OUT: 'النزيل لسه ما غادرش.',
   STAY_CHANGED: 'الحساب اتغير. راجع المبالغ وجرّب تاني.',

@@ -211,6 +211,7 @@ async function load(access: Access): Promise<Setup> {
   const clinic = journey.kind === 'clinic' && access.modules.includes('clinic');
   const distribution = journey.kind === 'distribution' && access.modules.includes('distribution');
   const property = journey.kind === 'property' && access.modules.includes('real_estate');
+  const lodging = journey.kind === 'lodging' && access.modules.includes('hotel');
   const [
     company,
     customers,
@@ -230,6 +231,8 @@ async function load(access: Access): Promise<Setup> {
     route,
     units,
     contracts,
+    rooms,
+    bookings,
   ] = await Promise.all([
     can(access, 'company.settings.view')
       ? api<{ legalName: string; vatNumber: string | null }>('/v1/company').catch(() => null)
@@ -316,6 +319,18 @@ async function load(access: Access): Promise<Setup> {
         )
       : null,
     property ? signed(access).catch(() => null) : null,
+    lodging && can(access, 'hotel.rooms.view')
+      ? api<{ rooms: unknown[] }>('/v1/hotel/board').then(
+          (r) => r.rooms.length > 0,
+          () => null,
+        )
+      : null,
+    lodging && can(access, 'hotel.reservations.view')
+      ? api<unknown[]>('/v1/hotel/reservations').then(
+          (r) => r.length > 0,
+          () => null,
+        )
+      : null,
   ]);
   const steps = setupSteps(journey, {
     // Only who may edit the company is asked to fill it in.
@@ -339,6 +354,8 @@ async function load(access: Access): Promise<Setup> {
     hasRoute: route,
     hasProperty: units,
     hasLease: contracts,
+    hasRooms: rooms,
+    hasBooking: bookings,
   });
   const complete = steps.every((s) => s.done);
   return {

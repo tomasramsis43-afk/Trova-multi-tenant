@@ -124,7 +124,8 @@ export class StayMoneyService {
       left,
       reversed,
     }));
-    if (r.status === 'checked_out') {
+    // A stay left, or one closed with a fee, shows its invoice; a plain cancellation owes nothing.
+    if (r.status === 'checked_out' || r.invoiceId) {
       const invoice = r.invoiceId
         ? await tx.salesInvoice.findUnique({
             where: { id: r.invoiceId },
@@ -141,6 +142,9 @@ export class StayMoneyService {
         deposits,
         payments,
       };
+    }
+    if (r.status === 'cancelled' || r.status === 'no_show') {
+      return { bill: null, invoiceId: null, deposits, payments };
     }
     // Leaving early is billed up to today; staying on is billed up to today too.
     const today = toDate(await companyDay(tx, ctx.tenantId));
@@ -277,12 +281,7 @@ export class StayMoneyService {
 
   /** The stay's invoice: the nights, each extra, and the fee on the room price. */
   private async invoice(tx: TenantTx, ctx: Ctx, r: Reservation, departure: Date) {
-    const warehouse = await tx.warehouse.findFirst({
-      where: { branchId: r.branchId, isActive: true },
-      select: { id: true },
-      orderBy: { createdAt: 'asc' },
-    });
-    if (!warehouse) throw new ConflictException({ code: 'BRANCH_HAS_NO_WAREHOUSE' });
+    const warehouse = await this.warehouse(tx, r.branchId);
     const room = await tx.htlRoom.findUniqueOrThrow({
       where: { id: r.roomId },
       select: { number: true },
@@ -307,7 +306,7 @@ export class StayMoneyService {
     const scope = deskScope(r.branchId);
     const doc = await this.invoices.createDraft(tx, ctx, scope, {
       customerId: r.customerId,
-      warehouseId: warehouse.id,
+      warehouseId: warehouse,
       date: toDate(await companyDay(tx, ctx.tenantId)),
       memo: `حجز ${r.number}، غرفة ${room.number}`,
       lines: [
@@ -321,6 +320,97 @@ export class StayMoneyService {
       ],
     });
     return { id: doc.id, scope };
+  }
+
+  /**
+   * A booking that will not happen: keeps `fee` out of the deposit on its own invoice and gives the
+   * rest back in the same step. A fee of zero gives everything back.
+   */
+  async settleClosed(
+    tx: TenantTx,
+    ctx: Ctx,
+    r: Reservation,
+    input: { fee: string; accountId?: string },
+  ): Promise<string | null> {
+    await tx.$executeRaw`SELECT 1 FROM customers WHERE id = ${r.customerId}::uuid FOR UPDATE`;
+    const held = (await this.held(tx, r.id)).filter((h) => h.customerId === r.customerId);
+    const deposits = add('0', ...held.map((h) => h.left));
+    if (compare(input.fee, deposits) > 0)
+      throw new ConflictException({ code: 'FEE_ABOVE_DEPOSIT' });
+    const rest = sub(deposits, input.fee);
+    if (compare(rest, '0') > 0 && !input.accountId) {
+      throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
+    }
+    const scope = deskScope(r.branchId);
+    const today = await companyDay(tx, ctx.tenantId);
+    let invoiceId: string | null = null;
+    let remaining = input.fee;
+    if (compare(input.fee, '0') > 0) {
+      const warehouse = await this.warehouse(tx, r.branchId);
+      const doc = await this.invoices.createDraft(tx, ctx, scope, {
+        customerId: r.customerId,
+        warehouseId: warehouse,
+        date: toDate(today),
+        memo: `حجز ${r.number}`,
+        lines: [
+          {
+            itemId: await this.item(tx, ctx, 'serviceItemId'),
+            description: 'رسم إلغاء الحجز',
+            qty: '1',
+            unitPrice: input.fee,
+            priceIncludesTax: true,
+            taxCodeId: r.taxCodeId,
+          },
+        ],
+      });
+      const { total } = await tx.salesInvoice.findUniqueOrThrow({
+        where: { id: doc.id },
+        select: { total: true },
+      });
+      const posted = await this.invoices.postOrSubmit(tx, ctx, scope, doc.id, total.toFixed());
+      if (posted.status !== 'posted') throw new ConflictException({ code: 'FEE_NEEDS_APPROVAL' });
+      invoiceId = doc.id;
+      remaining = total.toFixed();
+    }
+    for (const h of held) {
+      let left = h.left;
+      const part = compare(left, remaining) > 0 ? remaining : left;
+      if (invoiceId && compare(part, '0') > 0) {
+        await this.receipts.allocate(tx, ctx, scope, h.receiptId, [{ invoiceId, amount: part }]);
+        remaining = sub(remaining, part);
+        left = sub(left, part);
+      }
+      if (compare(left, '0') <= 0) continue;
+      await createRefund(
+        tx,
+        this.journal,
+        ctx,
+        scope,
+        'customer',
+        {
+          requestId: randomUUID(),
+          partyId: r.customerId,
+          branchId: r.branchId,
+          accountId: input.accountId!,
+          date: today,
+          amount: left,
+          memo: `رد دفعة، حجز ${r.number}`,
+        },
+        await receivingAccounts(tx, scope),
+        h.receiptId,
+      );
+    }
+    return invoiceId;
+  }
+
+  private async warehouse(tx: TenantTx, branchId: string): Promise<string> {
+    const warehouse = await tx.warehouse.findFirst({
+      where: { branchId, isActive: true },
+      select: { id: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (!warehouse) throw new ConflictException({ code: 'BRANCH_HAS_NO_WAREHOUSE' });
+    return warehouse.id;
   }
 
   /**

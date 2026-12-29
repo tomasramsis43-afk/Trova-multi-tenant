@@ -1,13 +1,14 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
 import { mul, roundToCurrency } from '@trova/money';
 import { toDate } from '../accounting/dates.js';
-import { branchWhere, type BranchScope } from '../authz/branch-scope.js';
+import { branchWhere, inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { companyDay } from '../clinic/common.js';
 import { nextSalesNumber } from '../sales/posting.js';
 import {
@@ -109,11 +110,12 @@ export class ReservationsService {
     }));
   }
 
-  async get(tx: TenantTx, ctx: Ctx, scope: BranchScope, id: string, fullIds: boolean) {
+  async get(tx: TenantTx, ctx: Ctx, scope: BranchScope, id: string, idScope: BranchScope) {
     const r = await tx.htlReservation.findUnique({ where: { id } });
     if (!r || (scope.kind !== 'company' && !scope.ids.has(r.branchId))) {
       throw new NotFoundException({ code: 'RESERVATION_NOT_FOUND' });
     }
+    const fullIds = inBranchScope(idScope, r.branchId);
     const room = await tx.htlRoom.findUniqueOrThrow({ where: { id: r.roomId } });
     const customer = await tx.customer.findUniqueOrThrow({
       where: { id: r.customerId },
@@ -358,14 +360,33 @@ export class ReservationsService {
     scope: BranchScope,
     id: string,
     status: 'cancelled' | 'no_show',
+    settle?: { fee: string; accountId?: string; collect: BranchScope },
   ) {
     const r = await lockReservation(tx, scope, id);
+    // Moving the deposit takes the collect permission on this branch.
+    if (settle && !inBranchScope(settle.collect, r.branchId)) {
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', permission: 'hotel.collect' });
+    }
     if (r.status !== 'booked') throw new ConflictException({ code: 'RESERVATION_CLOSED' });
     if (status === 'no_show' && r.arrival > (await this.today(tx, ctx))) {
       throw new ConflictException({ code: 'CHECK_IN_EARLY' });
     }
-    if (await this.money.holdsMoney(tx, id)) throw new ConflictException({ code: 'DEPOSIT_HELD' });
-    await tx.htlReservation.update({ where: { id }, data: { status }, select: { id: true } });
-    await audit(tx, ctx, `reservation.${status}`, 'htl_reservation', id);
+    let invoiceId: string | null = null;
+    if (await this.money.holdsMoney(tx, id)) {
+      // Money is never left behind without the desk saying what happens to it.
+      if (!settle) throw new ConflictException({ code: 'DEPOSIT_HELD' });
+      invoiceId = await this.money.settleClosed(tx, ctx, r, settle);
+    } else if (settle && Number(settle.fee) > 0) {
+      throw new ConflictException({ code: 'FEE_ABOVE_DEPOSIT' });
+    }
+    await tx.htlReservation.update({
+      where: { id },
+      data: { status, invoiceId },
+      select: { id: true },
+    });
+    await audit(tx, ctx, `reservation.${status}`, 'htl_reservation', id, {
+      invoiceId,
+      fee: settle?.fee ?? '0',
+    });
   }
 }
