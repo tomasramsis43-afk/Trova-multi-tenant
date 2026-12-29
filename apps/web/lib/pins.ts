@@ -5,7 +5,6 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import type { GroupId, NavGroup } from './nav';
 
-export const MAX_PINS = 5;
 const EVENT = 'trova:pins-changed';
 const key = (userId: string) => `trova-pins:${userId}`;
 
@@ -71,8 +70,7 @@ export function pinnedIds(userId: string, groups: NavGroup[], own = false): Grou
   const chosen = stored(userId) ?? (own ? [] : defaults(groups));
   return chosen
     .map((id) => groups.find((g) => g.id === id && g.id !== 'home')?.id)
-    .filter((id) => id !== undefined)
-    .slice(0, MAX_PINS);
+    .filter((id) => id !== undefined);
 }
 
 export function togglePin(userId: string, id: GroupId, groups: NavGroup[], own = false): void {
@@ -84,7 +82,7 @@ export function togglePin(userId: string, id: GroupId, groups: NavGroup[], own =
       userId,
       all.filter((x) => x !== id),
     );
-  else if (shown.length < MAX_PINS) save(userId, [...shown, id, ...all.filter(hidden)]);
+  else save(userId, [...shown, id, ...all.filter(hidden)]);
 
   function hidden(x: string): boolean {
     return x !== id && !groups.some((g) => g.id === x);

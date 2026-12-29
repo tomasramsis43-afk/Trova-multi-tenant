@@ -52,7 +52,7 @@ export const settings: Dictionary = {
   'نزل الملف. احفظه في مكان آمن.': 'The file was downloaded. Keep it somewhere safe.',
   'ملف مضغوط فيه جدول CSV لكل نوع من بياناتك، يفتح في Excel. أسماء الملفات والأعمدة بالإنجليزية.':
     'A compressed file with a CSV table for each kind of your data, which opens in Excel. File and column names are in English.',
-  'فيه بيانات العملاء والموظفين ورواتبهم، فخليه عند مدير الشركة. صور الموقع ومفاتيح الربط مش فيه.':
+  'يحتوي على بيانات العملاء والموظفين ورواتبهم، فاحتفظ به لدى مدير الشركة. ولا يتضمن صور الموقع ولا مفاتيح الربط.':
     'It holds customer and employee data, including salaries, so leave it with the company manager. Website images and connection keys are not included.',
   'تنزيل كل البيانات': 'Download all data',
   'أُرسلت دعوة إلى {email}.': 'Invitation sent to {email}.',
@@ -106,22 +106,22 @@ export const settings: Dictionary = {
   'هذا المستخدم يدخل ببريده، ويغيّر كلمة المرور بنفسه.':
     'This user signs in by email and changes the password themselves.',
   'غيّر كلمة مرورك من صفحة أمان الحساب.': 'Change your own password from the account security page.',
-  'اختر كود الشركة أولًا.': 'Choose the company code first.',
-  'كود الشركة مستخدم في شركة أخرى. اختر غيره.':
+  'اختر رمز الشركة أولًا.': 'Choose the company code first.',
+  'رمز الشركة مستخدم في شركة أخرى. اختر غيره.':
     'Another company uses this code. Choose a different one.',
   'اسم المستخدم مستخدم بالفعل في شركتك.': 'That username is already used in your company.',
-  'كود الشركة أو اسم المستخدم أو كلمة المرور غير صحيحة.':
+  'رمز الشركة أو اسم المستخدم أو كلمة المرور غير صحيحة.':
     'The company code, username or password is wrong.',
   'طريقة الدخول': 'How to sign in',
   بالبريد: 'With email',
   'موظف باسم مستخدم': 'Employee with a username',
-  'كود الشركة': 'Company code',
+  'رمز الشركة': 'Company code',
   'اسم المستخدم': 'Username',
   'نسيت كلمة المرور؟ اطلب من مدير شركتك تعيين كلمة جديدة.':
     'Forgot your password? Ask your company manager to set a new one.',
   'تغيير كلمة المرور': 'Change password',
   'موظف جديد باسم مستخدم': 'New employee with a username',
-  'كود الشركة لدخول الموظفين: {code}': 'Company code for employee sign-in: {code}',
+  'رمز الشركة لدخول الموظفين: {code}': 'Company code for employee sign-in: {code}',
   'member::تشغيل': 'Switch on',
   'كلمة مرور مؤقتة': 'Temporary password',
   'اقتراح كلمة مرور': 'Suggest a password',

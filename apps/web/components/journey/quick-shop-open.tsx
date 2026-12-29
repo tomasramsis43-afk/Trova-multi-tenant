@@ -90,7 +90,7 @@ export function QuickShopOpen({ onClose }: { onClose: () => void }) {
   if (opened) {
     return (
       <div className="t-stack">
-        <p role="status">{tr('متجرك مفتوح. ابعت الرابط لعملائك.')}</p>
+        <p role="status">{tr('متجرك مفتوح. أرسل الرابط إلى عملائك.')}</p>
         <ShopLink slug={opened} />
         <button type="button" className="t-btn t-btn-primary" onClick={onClose}>
           {tr('تم')}
@@ -180,13 +180,13 @@ export function QuickShopOpen({ onClose }: { onClose: () => void }) {
       {needMethod ? (
         <>
           <Check
-            label={tr('العميل يستلم من المحل، من غير توصيل')}
+            label={tr('يستلم العميل من المحل، بدون توصيل')}
             checked={pickup}
             onChange={setPickup}
           />
           {pickup ? null : (
             <Field
-              label={tr('رسوم التوصيل اللي العميل بيدفعها (فارغة = مجانًا)')}
+              label={tr('رسوم التوصيل التي يدفعها العميل (فارغة = مجانًا)')}
               inputMode="decimal"
               dir="ltr"
               readOnly={busy}

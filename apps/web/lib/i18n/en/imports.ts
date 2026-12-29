@@ -1,7 +1,7 @@
 import type { Dictionary } from '../index';
 
 export const imports: Dictionary = {
-  'لا توجد بيانات تقدر تستوردها': 'There is no data you can import',
+  'لا توجد بيانات يمكنك استيرادها': 'There is no data you can import',
   'الاستيراد يحتاج صلاحية إضافة نفس البيانات. اطلبها من مدير الشركة.':
     'Importing needs permission to add the same data. Ask the company administrator for it.',
   'من Excel أو CSV، أو من ملفات التصدير من برنامجك السابق.':
@@ -61,7 +61,7 @@ export const imports: Dictionary = {
     'Review them then post them; balances do not appear in reports before posting.',
   'المسودة {value}': 'Draft {value}',
   'فتح المسودة': 'Open draft',
-  'حروف لاتينية وأرقام. لو فارغ يعطيه البرنامج رمزًا تلقائيًا.':
+  'حروف لاتينية وأرقام. إذا كان الحقل فارغًا يعطيه البرنامج رمزًا تلقائيًا.':
     'Latin letters and digits. If empty, a code is assigned automatically.',
   'الرقم الضريبي': 'VAT number',
   'مهلة السداد (أيام)': 'Payment terms (days)',
@@ -71,7 +71,7 @@ export const imports: Dictionary = {
   'رمز الحساب': 'Account code',
   'اسم الحساب بالعربية': 'Account name in Arabic',
   'اسم الحساب بالإنجليزية': 'Account name in English',
-  'أصول، التزامات، حقوق ملكية، إيرادات، أو مصروفات. لو فارغ يأخذ نوع الحساب الأب.':
+  'أصول، التزامات، حقوق ملكية، إيرادات، أو مصروفات. إذا كان الحقل فارغًا يأخذ نوع الحساب الأب.':
     "Assets, liabilities, equity, revenue or expenses. If empty, it takes the parent account's type.",
   'رمز الحساب الأب': 'Parent account code',
   'حساب تجميعي': 'Group account',
@@ -90,17 +90,17 @@ export const imports: Dictionary = {
   'رمز الصنف': 'Item code',
   'حروف لاتينية وأرقام و . _ - بدون مسافات.': 'Latin letters, digits and . _ - without spaces.',
   الباركود: 'Barcode',
-  'لو فارغة تصبح «قطعة».': 'If empty, the unit is saved as the Arabic word for piece.',
+  'إذا تُرك فارغًا يصبح «قطعة».': 'If empty, the unit is saved as the Arabic word for piece.',
   مخزني: 'Stocked',
-  'نعم أو لا، أو منتج وخدمة. لو فارغ يعتبر مخزنيًا.':
+  'نعم أو لا، أو منتج وخدمة. إذا كان الحقل فارغًا يعتبر مخزنيًا.':
     'Yes or no, or product and service. If empty it is treated as stocked.',
   التتبع: 'Tracking',
   'بدون، تشغيلات، أو أرقام تسلسلية.': 'None, batches or serial numbers.',
   'سعر البيع قبل الضريبة': 'Sale price before tax',
-  'للأسعار من غير الضريبة. املأ عمود سعر واحد بس لكل صنف.':
+  'للأسعار غير شاملة الضريبة. املأ عمود سعر واحد فقط لكل صنف.':
     'For prices without tax. Fill one price column only for each item.',
   'سعر البيع شامل الضريبة': 'Sale price including tax',
-  'اللي الزبون بيدفعه، والبرنامج يحسب الضريبة من جواه.':
+  'السعر الذي يدفعه العميل، ويحسب البرنامج الضريبة المتضمنة فيه.':
     'What the customer pays; the program takes the tax out of it.',
   'رمز الضريبة': 'Tax code',
   'رمز ضريبة مسجل في البرنامج، أو نسبتها مثل 15%.':
@@ -112,24 +112,25 @@ export const imports: Dictionary = {
   'رمز الأصل': 'Asset code',
   'اسم الأصل': 'Asset name',
   'رمز الفئة أو اسمها كما في «فئات الأصول».': 'The category code or name as in “Asset categories”.',
-  'رمز الفرع أو اسمه. لازم لو عندك أكثر من فرع.':
+  'رمز الفرع أو اسمه. مطلوب إذا كان لديك أكثر من فرع.':
     'The branch code or name. Required if you have more than one branch.',
   'تاريخ الاقتناء': 'Acquisition date',
   'مجمع الإهلاك': 'Accumulated depreciation',
-  'الإهلاك حتى نهاية الشهر السابق للبدء. اكتب 0 لو الأصل لم يُهلك.':
+  'الإهلاك حتى نهاية الشهر السابق للبدء. اكتب 0 إذا لم يُهلك الأصل.':
     'Depreciation up to the end of the month before the start. Write 0 if the asset has not been depreciated.',
-  'قيمة الخردة': 'Salvage value',
+  'القيمة المتبقية': 'Residual value',
   'العمر بالسنوات': 'Life in years',
-  'لو لم تربط العمر بالسنوات أو بالأشهر يُستخدم عمر الفئة.':
+  'إذا لم تربط العمر بالسنوات أو بالأشهر يُستخدم عمر الفئة.':
     "If you do not map life in years or months, the category's life is used.",
   'العمر بالأشهر': 'Life in months',
   'الأشهر المهلكة سابقًا': 'Months already depreciated',
-  'لو فارغ يُحسب من تاريخ الاقتناء.': 'If empty, it is calculated from the acquisition date.',
+  'إذا كان الحقل فارغًا يُحسب من تاريخ الاقتناء.':
+    'If empty, it is calculated from the acquisition date.',
   'رصيد المخزون الافتتاحي': 'Opening stock',
   'كمية وتكلفة كل صنف في كل مستودع. يُحفظ كمسودات تراجعها ثم ترحّلها.':
     'Quantity and cost of each item in each warehouse. Saved as drafts that you review then post.',
   'رمز المستودع': 'Warehouse code',
-  'لازم لو عندك أكثر من مستودع.': 'Required if you have more than one warehouse.',
+  'مطلوب إذا كان لديك أكثر من مستودع.': 'Required if you have more than one warehouse.',
   'التشغيلة / الرقم التسلسلي': 'Batch / serial number',
   'للأصناف المتتبعة فقط.': 'For tracked items only.',
   'تاريخ الانتهاء': 'Expiry date',
@@ -139,24 +140,26 @@ export const imports: Dictionary = {
   مدين: 'Debit',
   دائن: 'Credit',
   'رمز العميل / المورد': 'Customer / supplier code',
-  'لازم لحسابات العملاء والموردين: سطر لكل عميل أو مورد.':
+  'مطلوب لحسابات العملاء والموردين: سطر لكل عميل أو مورد.':
     'Required for customer and supplier accounts: one line per customer or supplier.',
   البيان: 'Description',
   'يضيف موظفين جددًا ببياناتهم. أعمدة الراتب والبنك تظهر لمن له صلاحية تعديل الرواتب فقط.':
     'Adds new employees with their details. Salary and bank columns appear only for those who may edit salaries.',
   'رمز الدولة بحرفين مثل SA أو EG.': 'Two-letter country code such as SA or EG.',
-  'محدد المدة أو غير محدد المدة. لو فارغ يعتبر غير محدد.':
+  'محدد المدة أو غير محدد المدة. إذا كان الحقل فارغًا يعتبر غير محدد.':
     'Fixed-term or open-ended. Empty means open-ended.',
   'الإجازة السنوية (أيام)': 'Annual leave (days)',
-  'لو فارغ تحسب حسب النظام.': 'If empty, as the law says.',
+  'إذا كان الحقل فارغًا تحسب حسب النظام.': 'If empty, as the law says.',
   'يسري من تاريخ التعيين.': 'Effective from the hire date.',
-  'تحويل أو نقدًا. لو فارغ يعتبر تحويلًا.': 'Bank transfer or cash. Empty means bank transfer.',
-  'sa_old أو sa_new أو sa_expat أو eg أو غير مشترك. لازم مع بيانات البنك.':
+  'تحويل أو نقدًا. إذا كان الحقل فارغًا يعتبر تحويلًا.':
+    'Bank transfer or cash. Empty means bank transfer.',
+  'sa_old أو sa_new أو sa_expat أو eg أو غير مشترك. مطلوب مع بيانات البنك.':
     'sa_old, sa_new, sa_expat, eg or none. Required with bank details.',
   'الأجر المسجل في التأمينات': 'Insured wage',
-  'يضيف فرص بيع مفتوحة. المرحلة باسمها عندك، والمسؤول ببريده.':
+  'يضيف فرص بيع مفتوحة. المرحلة باسمها المسجل لديك، والمسؤول ببريده.':
     'Adds open opportunities. Give the stage by its name and the owner by email.',
   'عنوان الفرصة': 'Opportunity title',
   'جهة الاتصال': 'Contact',
-  'بريد المستخدم. لو فارغ تكون الفرصة لك.': "The user's email. If empty, the opportunity is yours.",
+  'بريد المستخدم. إذا كان الحقل فارغًا تكون الفرصة لك.':
+    "The user's email. If empty, the opportunity is yours.",
 };

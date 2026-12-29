@@ -79,7 +79,7 @@ export function TimelineChart({
         className="t-tl-plot"
         dir="ltr"
         role="group"
-        aria-label={tr('مسار الفلوس')}
+        aria-label={tr('مسار التدفق النقدي')}
         style={{ height: CHART_HEIGHT }}
       >
         <svg width="100%" height={CHART_HEIGHT} aria-hidden="true">
@@ -101,7 +101,7 @@ export function TimelineChart({
         </svg>
         {data.safeLimit !== null ? (
           <span className="t-tl-limitname" dir={dir}>
-            {tr('حدك الآمن {money}', { money: money(data.safeLimit) })}
+            {tr('الحد الأدنى للسيولة {money}', { money: money(data.safeLimit) })}
           </span>
         ) : null}
         <span className="t-tl-todayname" dir={dir} style={{ left: plan.todayX + 8 }}>

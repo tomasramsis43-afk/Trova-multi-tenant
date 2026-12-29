@@ -205,7 +205,9 @@ export function RegisterDevice({
     e.preventDefault();
     if (!/^\d{4,6}$/.test(pin)) return setError(tr('رمز PIN من 4 إلى 6 أرقام'));
     if (!form.name.trim() || !form.warehouseId || !form.cashAccountId || !form.customerId) {
-      return setError(tr('أكمل كل الحقول. تحتاج مستودعًا وحساب صندوق وعميلًا نقديًا بدون حد ائتمان.'));
+      return setError(
+        tr('أكمل كل الحقول. تحتاج إلى مستودع وحساب صندوق وعميل نقدي بدون حد ائتماني.'),
+      );
     }
     setBusy(true);
     setError('');

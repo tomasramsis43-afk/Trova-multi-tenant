@@ -36,7 +36,7 @@ export default function ExpiryPage() {
           </Link>
           {adjust ? (
             <Link href="/inventory/adjustments/new" className="t-btn t-btn-secondary">
-              {tr('إعدام منتهي (تسوية مخزون)')}
+              {tr('إتلاف الأصناف المنتهية (تسوية مخزون)')}
             </Link>
           ) : null}
         </div>
@@ -107,7 +107,7 @@ export default function ExpiryPage() {
               </table>
             </div>
           ) : (
-            <Empty title={tr('مفيش تشغيلات منتهية أو قرّبت')} />
+            <Empty title={tr('لا توجد تشغيلات منتهية أو توشك على الانتهاء')} />
           )}
         </section>
       )}

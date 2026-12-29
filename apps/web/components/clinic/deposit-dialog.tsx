@@ -60,7 +60,7 @@ export function DepositDialog({
 
   return (
     <Dialog
-      title={`${tr('العربون')} · ${patient}`}
+      title={`${tr('الدفعة المقدمة')} · ${patient}`}
       onClose={onClose}
       footer={
         <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
@@ -98,12 +98,12 @@ export function DepositDialog({
               ))}
             </ul>
           ) : (
-            <p className="t-muted">{tr('لا يوجد عربون')}</p>
+            <p className="t-muted">{tr('لا توجد دفعة مقدمة')}</p>
           )}
           <div style={grid}>
             {admitted && writable ? (
               <Field
-                label={tr('مبلغ العربون')}
+                label={tr('مبلغ الدفعة المقدمة')}
                 inputMode="decimal"
                 dir="ltr"
                 value={amount}
@@ -129,7 +129,7 @@ export function DepositDialog({
               disabled={busy || !picked || !amountOk}
               onClick={() => void send('deposits', amount)}
             >
-              {tr('استلم العربون')}
+              {tr('استلام الدفعة المقدمة')}
             </button>
           ) : null}
         </>

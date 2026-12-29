@@ -14,13 +14,13 @@ export const accounting: Dictionary = {
   'يعدّها مدير الحسابات من هذه الشاشة.': 'The accounts manager sets it up from this screen.',
   'بحث في الحسابات': 'Search accounts',
   'الرمز أو الاسم': 'Code or name',
-  'حساب رقابة': 'Control account',
+  'حساب مراقبة': 'Control account',
   'تعديل حساب': 'Edit account',
   'الحساب الأب': 'Parent account',
   'حساب تجميعي، لا يُرحَّل عليه': 'Group account, nothing is posted to it',
   'اختر حساب مصروف وحساب صندوق أو بنك يقبلان الترحيل.':
     'Choose an expense account and a cash or bank account that accept posting.',
-  'كود الضريبة غير متاح.': 'The tax code is not available.',
+  'رمز الضريبة غير متاح.': 'The tax code is not available.',
   'حُفظ سند بهذا الطلب من قبل ببيانات مختلفة. راجع القائمة ثم أعد فتح الصفحة.':
     'A voucher was already saved for this request with different details. Check the list, then reopen the page.',
   'لم يُرحّل بعد': 'Not posted yet',
@@ -152,10 +152,10 @@ export const accounting: Dictionary = {
   'صافي الدخل': 'Net income',
   'الميزانية غير متوازنة. راجع القيود قبل الاعتماد.':
     'The balance sheet does not balance. Check the entries before relying on it.',
-  الخصوم: 'Liabilities',
+  الالتزامات: 'Liabilities',
   'حقوق الملكية': 'Equity',
   'نتيجة السنة غير المقفلة': 'Result of the year not yet closed',
-  'إجمالي الخصوم وحقوق الملكية': 'Total liabilities and equity',
+  'إجمالي الالتزامات وحقوق الملكية': 'Total liabilities and equity',
   'خارج نطاق الضريبة': 'Out of VAT scope',
   '{rate}٪': '{rate}%',
   'إجمالي المستندات': 'Documents total',
@@ -186,7 +186,7 @@ export const accounting: Dictionary = {
   'التدفقات {activity}': 'Cash flow {activity}',
   'صافي التغير': 'Net change',
   'النقدية آخر الفترة': 'Cash at the end of the period',
-  'تسوية البنك': 'Bank reconciliation',
+  'التسوية البنكية': 'Bank reconciliation',
   'آخر كشف بتاريخ غير تاريخ التسوية، لذلك لا يُحسب الفرق.':
     'The latest statement is dated differently from the reconciliation, so no difference is shown.',
   'كشف البنك': 'Bank statement',
@@ -269,7 +269,7 @@ export const accounting: Dictionary = {
   'لا توجد نسب جاهزة. راجع النسب والحسابات والمعالجة مع محاسبك قبل التفعيل.':
     'No rates are built in. Review the rates, accounts and treatment with your accountant before switching it on.',
   مفعّلة: 'Enabled',
-  'حساب المستقطع من الموردين (خصوم)': 'Account for tax withheld from suppliers (liability)',
+  'حساب المستقطع من الموردين (التزامات)': 'Account for tax withheld from suppliers (liability)',
   'حساب المستقطع من العملاء (أصول)': 'Account for tax withheld by customers (asset)',
   حفظ: 'Save',
   'لم يُحدد': 'Not set',

@@ -41,7 +41,7 @@ export default function OptoutsPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>{tr('من أوقف الرسائل')}</h1>
+          <h1>{tr('قائمة إلغاء الاشتراك')}</h1>
           <p className="t-muted">
             <Link href="/marketing">{tr('الحملات')}</Link> {tr('· لا تصلهم أي حملة.')}
           </p>

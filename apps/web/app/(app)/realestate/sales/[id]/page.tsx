@@ -93,7 +93,7 @@ export default function SalePage({ params }: { params: Promise<{ id: string }> }
                           className="t-btn t-btn-secondary t-btn-sm"
                           onClick={() => setOpen(r)}
                         >
-                          {tr('حصّل')}
+                          {tr('تحصيل')}
                         </button>
                       ) : null}
                     </td>

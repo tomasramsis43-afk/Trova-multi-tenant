@@ -155,7 +155,7 @@ export function StepDialog({
       <p className="t-muted">
         {finish
           ? tr('اكتب ما استُهلك فعلًا وما أُنتج. الزيادة تُصرف من المخزون والباقي يرجع إليه.')
-          : tr('تخرج هذه الخامات من المخزون إلى الإنتاج.')}
+          : tr('تخرج هذه المواد الخام من المخزون إلى الإنتاج.')}
       </p>
       <Field
         label={finish ? tr('تاريخ الإنهاء') : tr('تاريخ البدء')}
@@ -166,7 +166,7 @@ export function StepDialog({
         onChange={(e) => setDate(e.target.value)}
       />
 
-      <h3>{tr('الخامات')}</h3>
+      <h3>{tr('المواد الخام')}</h3>
       {rows.map((r, i) => (
         <div key={r.itemId} style={block} role="group" aria-label={r.name}>
           <b>

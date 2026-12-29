@@ -252,7 +252,7 @@ export default function MembersPage() {
       </div>
       {error ? <Alert tone="bad" title={error} /> : null}
       {notice ? <Alert tone="info" title={notice} /> : null}
-      {code ? <p className="t-muted">{tr('كود الشركة لدخول الموظفين: {code}', { code })}</p> : null}
+      {code ? <p className="t-muted">{tr('رمز الشركة لدخول الموظفين: {code}', { code })}</p> : null}
       {noBranches}
       <section className="t-panel">
         {!members ? (

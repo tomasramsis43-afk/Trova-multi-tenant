@@ -320,7 +320,7 @@ export class OwnersService {
     }
     const date = toDate(input.date ?? (await companyDay(tx, ctx.tenantId)));
     const memo =
-      kind === 'payout' ? `توريد للمالك ${owner.name}` : `مصروف لحساب المالك ${owner.name}`;
+      kind === 'payout' ? `سداد مستحقات المالك ${owner.name}` : `مصروف لحساب المالك ${owner.name}`;
     return this.record(tx, ctx, ownerId, kind, input, input.amount, date, memo, null);
   }
 

@@ -63,13 +63,13 @@ export function AdmitDialog({
 
   return (
     <Dialog
-      title={`${tr('دخول مريض')} · ${bed.ward} · ${bed.name}`}
+      title={`${tr('إدخال مريض')} · ${bed.ward} · ${bed.name}`}
       onClose={onClose}
       footer={
         <DialogButtons
           onClose={onClose}
           disabled={busy || !chosen || !picked}
-          label={tr('أدخل')}
+          label={tr('إدخال')}
           onSave={() => void submit()}
         />
       }
@@ -123,7 +123,7 @@ export function AdmitDialog({
       )}
       {may('records.write') ? (
         <Field
-          label={tr('سبب الدخول (اختياري)')}
+          label={tr('سبب الإدخال (اختياري)')}
           hint={tr('معلومة طبية، لا يراها الاستقبال')}
           maxLength={500}
           value={reason}

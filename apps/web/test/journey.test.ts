@@ -58,12 +58,12 @@ describe('the road of an activity', () => {
   });
 
   it('has five tabs, and drops what the user may not open', () => {
-    expect(titles(access())).toEqual(['اليوم', 'المشاريع', 'المستخلصات', 'المشتريات', 'الفلوس']);
+    expect(titles(access())).toEqual(['اليوم', 'المشاريع', 'المستخلصات', 'المشتريات', 'الماليات']);
     expect(titles(access({ permissions: ['projects.projects.view'] }))).toEqual([
       'اليوم',
       'المشاريع',
     ]);
-    expect(titles(access({ modules: ['accounting'] }))).toEqual(['اليوم', 'الفلوس']);
+    expect(titles(access({ modules: ['accounting'] }))).toEqual(['اليوم', 'الماليات']);
     expect(titles(access({ branchOnly: ['projects.finance.view'] }))).not.toContain('المستخلصات');
   });
 
@@ -153,8 +153,8 @@ describe('a shop', () => {
     );
 
   it('has the till as its second tab', () => {
-    expect(titles(shop())).toEqual(['اليوم', 'البيع', 'الأصناف', 'المشتريات', 'الفلوس']);
-    expect(titles(shop({ modules: ['accounting'] }))).toEqual(['اليوم', 'الفلوس']);
+    expect(titles(shop())).toEqual(['اليوم', 'البيع', 'الأصناف', 'المشتريات', 'الماليات']);
+    expect(titles(shop({ modules: ['accounting'] }))).toEqual(['اليوم', 'الماليات']);
     expect(titles(shop({ branchOnly: ['pos.sales.create'] }))).not.toContain('البيع');
   });
 
@@ -214,11 +214,11 @@ describe('a factory', () => {
     );
 
   it('has orders, production and materials between today and money', () => {
-    expect(titles(factory())).toEqual(['اليوم', 'الطلبيات', 'الإنتاج', 'الخامات', 'الفلوس']);
+    expect(titles(factory())).toEqual(['اليوم', 'الطلبيات', 'الإنتاج', 'المواد الخام', 'الماليات']);
     const noStock = factory({
       permissions: ['manufacturing.orders.view', 'accounting.reports.view'],
     });
-    expect(journeyTabs(noStock).find((t) => t.title === 'الخامات')?.href).toBe(
+    expect(journeyTabs(noStock).find((t) => t.title === 'المواد الخام')?.href).toBe(
       '/manufacturing/materials',
     );
     expect(activeTab('/manufacturing/orders/x', journeyTabs(factory()))).toBe('/manufacturing');

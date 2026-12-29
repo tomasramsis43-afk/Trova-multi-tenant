@@ -343,6 +343,6 @@ describe('screen', () => {
     cleanup();
     current = access({ permissions: [] });
     mount();
-    await waitFor(() => screen.getByText('لا توجد بيانات تقدر تستوردها'));
+    await waitFor(() => screen.getByText('لا توجد بيانات يمكنك استيرادها'));
   });
 });
