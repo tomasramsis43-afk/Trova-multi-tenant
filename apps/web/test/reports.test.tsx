@@ -77,6 +77,8 @@ describe('the catalogue', () => {
     expect(suitsReport(beds, session.access as never)).toBe(true);
     expect(suitsReport(beds, clinic)).toBe(false);
     expect(screenReports(clinic).map((r) => r.screen)).not.toContain('hotel-report');
+    const subcontracts = REPORTS.find((r) => r.id === 'proj-subcontracts')!;
+    expect(suitsReport(subcontracts, clinic)).toBe(false);
   });
 });
 

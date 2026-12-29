@@ -29,6 +29,14 @@ import { restaurantReports } from './reports-restaurant';
 import { pharmacyReports } from './reports-pharmacy';
 import { distributionReports } from './reports-distribution';
 import { inventoryReports } from './reports-inventory';
+import { realEstateReports } from './reports-realestate';
+import { hotelReports } from './reports-hotel';
+import { schoolReports } from './reports-school';
+import { fleetReports } from './reports-fleet';
+import { manufacturingReports } from './reports-manufacturing';
+import { maintenanceReports } from './reports-maintenance';
+import { projectsReports } from './reports-projects';
+import { shopReports } from './reports-shop';
 import { hotel } from './hotel';
 import { school } from './school';
 import { maintenance } from './maintenance';
@@ -91,6 +99,14 @@ const en: Dictionary = {
   ...pharmacyReports,
   ...distributionReports,
   ...inventoryReports,
+  ...realEstateReports,
+  ...hotelReports,
+  ...schoolReports,
+  ...fleetReports,
+  ...manufacturingReports,
+  ...maintenanceReports,
+  ...projectsReports,
+  ...shopReports,
   ...manufacturing,
   ...marketing,
   ...billing,

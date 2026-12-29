@@ -3717,6 +3717,7 @@ model MaintOrder {
   @@unique([tenantId, number])
   @@index([tenantId, status])
   @@index([tenantId, equipmentId])
+  @@index([tenantId, equipmentId, finishedOn], map: "maint_orders_equipment_finished_idx")
   @@map("maint_orders")
 }
 

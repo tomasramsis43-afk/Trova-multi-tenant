@@ -99,6 +99,7 @@ export const PRESET_ROLES: readonly PresetRole[] = [
       'realestate.collect',
       'realestate.payouts',
       ...keys('realestate.sales', 'view', 'manage'),
+      'realestate.reports.view',
       ...keys('sales.customers', 'view', 'manage'),
     ],
   },
