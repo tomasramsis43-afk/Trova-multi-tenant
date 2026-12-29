@@ -7,6 +7,7 @@ export const DONE: readonly string[] = [
   'components/fleet/data.ts',
   'components/fleet/dialogs.tsx',
   'components/fleet/rental-dialogs.tsx',
+  'components/fleet/customer-pick.tsx',
   'app/(app)/fleet/rentals/page.tsx',
   'app/(app)/fleet/rentals/[id]/page.tsx',
   'app/(app)/fleet/page.tsx',

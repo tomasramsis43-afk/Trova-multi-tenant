@@ -7,8 +7,9 @@ import { today } from '../../lib/ledger';
 import { FLEET_ERRORS } from '../../lib/messages/fleet';
 import { latin } from '../inventory/common';
 import { DialogButtons, errorText, grid } from '../purchases/common';
-import { CUSTOMERS, type Customer } from '../sales/data';
+import type { Customer } from '../sales/data';
 import { Alert, Dialog, Field, SelectField } from '../ui';
+import { CustomerPick } from './customer-pick';
 import {
   EXPENSE_KINDS,
   FLEET,
@@ -18,11 +19,6 @@ import {
   type Trip,
   type Vehicle,
 } from './data';
-
-const matches = (c: Customer, q: string) =>
-  `${c.nameAr} ${c.nameEn} ${c.code} ${c.phone ?? ''}`
-    .toLowerCase()
-    .includes(q.trim().toLowerCase());
 
 /** Sends one form; the dialog stays open with the reason when the server says no. */
 export function useSave(onSaved: () => void) {
@@ -295,18 +291,6 @@ export function TripDialog({
   const [cargo, setCargo] = useState(trip?.cargo ?? '');
   const [tripDate, setDate] = useState(trip?.tripDate ?? today());
   const [price, setPrice] = useState(trip?.price ?? '');
-  const [list, setList] = useState(customers);
-  const [search, setSearch] = useState('');
-  // The list holds the first page only; an older customer is found by name or mobile.
-  const find = (q: string) => {
-    setSearch(q);
-    if (q.trim().length < 2) return;
-    void api<Customer[]>(`${CUSTOMERS}?q=${encodeURIComponent(q.trim())}&limit=50`).then(
-      (found) =>
-        setList((old) => [...old, ...found.filter((c) => !old.some((o) => o.id === c.id))]),
-      () => undefined,
-    );
-  };
   const { busy, error, save } = useSave(onSaved);
   const vehicle = vehicles.find((v) => v.id === vehicleId);
   const mine = drivers.filter(
@@ -351,21 +335,7 @@ export function TripDialog({
       }
     >
       {error ? <Alert tone="bad" title={error} /> : null}
-      <Field label={tr('بحث عن عميل')} value={search} onChange={(e) => find(e.target.value)} />
-      <SelectField
-        label={tr('العميل')}
-        value={customerId}
-        onChange={(e) => setCustomer(e.target.value)}
-      >
-        <option value="">{tr('اختر')}</option>
-        {list
-          .filter((c) => c.id === customerId || (c.isActive && matches(c, search)))
-          .map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.nameAr}
-            </option>
-          ))}
-      </SelectField>
+      <CustomerPick customers={customers} value={customerId} onChange={setCustomer} />
       <div style={grid}>
         <Field label={tr('من')} value={origin} onChange={(e) => setOrigin(e.target.value)} />
         <Field

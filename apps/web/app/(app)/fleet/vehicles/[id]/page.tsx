@@ -19,6 +19,7 @@ import { formatDate } from '../../../../../lib/format';
 import { tr } from '../../../../../lib/i18n';
 import { FLEET_ERRORS } from '../../../../../lib/messages/fleet';
 import { can, canCompany } from '../../../../../lib/nav';
+import { suits } from '../../../../../lib/sector-screens';
 import { useSession } from '../../../../../lib/session';
 
 export default function VehiclePage() {
@@ -40,7 +41,7 @@ export default function VehiclePage() {
         sees
           ? api<VehicleExpense[]>(`${FLEET}/vehicles/${id}/expenses`)
           : Promise.resolve([] as VehicleExpense[]),
-        can(access, 'fleet.trips.view')
+        suits('fleet-trips', access) && can(access, 'fleet.trips.view')
           ? api<Trip[]>(`${FLEET}/trips?vehicleId=${id}`)
           : Promise.resolve([] as Trip[]),
       ]);
@@ -98,24 +99,26 @@ export default function VehiclePage() {
               )}
             </section>
           ) : null}
-          <section className="t-panel t-panel-b">
-            <h2>{tr('آخر الرحلات')}</h2>
-            {data.data.trips.length === 0 ? (
-              <p className="t-muted">{tr('مفيش رحلات هنا')}</p>
-            ) : (
-              <ul>
-                {data.data.trips.slice(0, 20).map((t) => (
-                  <li key={t.id} className="t-row">
-                    <span>
-                      {t.origin} ← {t.destination}
-                    </span>
-                    <span>{formatDate(t.tripDate)}</span>
-                    <span>{t.customer}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+          {suits('fleet-trips', access) ? (
+            <section className="t-panel t-panel-b">
+              <h2>{tr('آخر الرحلات')}</h2>
+              {data.data.trips.length === 0 ? (
+                <p className="t-muted">{tr('مفيش رحلات هنا')}</p>
+              ) : (
+                <ul>
+                  {data.data.trips.slice(0, 20).map((t) => (
+                    <li key={t.id} className="t-row">
+                      <span>
+                        {t.origin} ← {t.destination}
+                      </span>
+                      <span>{formatDate(t.tripDate)}</span>
+                      <span>{t.customer}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ) : null}
         </>
       )}
       {adding && v && data.data ? (
