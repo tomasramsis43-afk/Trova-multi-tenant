@@ -1,5 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
+import { add, compare, sub } from '@trova/money';
 import { inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { writeAudit } from '../common/audit.js';
 import type { Ctx } from '../restaurant/common.js';
@@ -30,6 +31,47 @@ export function audit(
 /** A vehicle, a driver or a trip of a branch outside the scope answers like one that does not exist. */
 export function requireBranch(scope: BranchScope, branchId: string, code: string): void {
   if (!inBranchScope(scope, branchId)) throw new NotFoundException({ code });
+}
+
+export interface Billing {
+  invoiceId: string | null;
+  invoiceLineNo: number | null;
+}
+
+/**
+ * What each billed trip still earns before tax: its invoice line less what credit notes took back
+ * from that line. A trip whose line was taken back whole is not billed, and can be billed again.
+ */
+export async function billedAmounts<T extends Billing & { id: string }>(
+  tx: TenantTx,
+  trips: T[],
+): Promise<Map<string, string>> {
+  const ids = [...new Set(trips.flatMap((t) => t.invoiceId ?? []))];
+  if (!ids.length) return new Map();
+  const where = { invoiceId: { in: ids } };
+  const lines = await tx.salesInvoiceLine.findMany({
+    where: { ...where, invoice: { status: { not: 'rejected' } } },
+    select: { invoiceId: true, lineNo: true, net: true },
+  });
+  const credits = await tx.salesCreditNoteLine.findMany({
+    where: { creditNote: { ...where, status: 'posted' } },
+    select: { invoiceLineNo: true, net: true, creditNote: { select: { invoiceId: true } } },
+  });
+  const key = (invoiceId: string | null, lineNo: number | null) => `${invoiceId}:${lineNo}`;
+  const nets = new Map(lines.map((l) => [key(l.invoiceId, l.lineNo), l.net.toFixed()]));
+  const billed = new Map<string, string>();
+  for (const t of trips) {
+    const net = nets.get(key(t.invoiceId, t.invoiceLineNo));
+    if (net === undefined) continue;
+    const taken = credits
+      .filter(
+        (c) => key(c.creditNote.invoiceId, c.invoiceLineNo) === key(t.invoiceId, t.invoiceLineNo),
+      )
+      .map((c) => c.net.toFixed());
+    const left = sub(net, add('0', ...taken));
+    if (compare(left, '0') > 0) billed.set(t.id, left);
+  }
+  return billed;
 }
 
 export async function findVehicle(tx: TenantTx, scope: BranchScope, id: string) {

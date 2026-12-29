@@ -18,14 +18,19 @@ import { api } from '../../../../../lib/api';
 import { formatDate } from '../../../../../lib/format';
 import { tr } from '../../../../../lib/i18n';
 import { FLEET_ERRORS } from '../../../../../lib/messages/fleet';
-import { can } from '../../../../../lib/nav';
+import { can, canCompany } from '../../../../../lib/nav';
 import { useSession } from '../../../../../lib/session';
 
 export default function VehiclePage() {
   const { id } = useParams<{ id: string }>();
   const { access } = useSession();
   const sees = can(access, 'fleet.reports.view');
-  const record = access.subscription.writable && can(access, 'accounting.journal.post');
+  // The voucher is written for the whole company's books.
+  const record =
+    access.subscription.writable &&
+    access.modules.includes('accounting') &&
+    canCompany(access, 'accounting.journal.post') &&
+    canCompany(access, 'accounting.journal.create');
   const [adding, setAdding] = useState(false);
   const data = useLoad(
     async () => {

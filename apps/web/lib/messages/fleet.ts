@@ -22,6 +22,7 @@ export const FLEET_ERRORS: Record<string, string> = {
   AMOUNT_INVALID: 'المبلغ غير صحيح.',
   ACCOUNT_INVALID: 'اختر حساب نقدية وحساب مصروف.',
   REQUEST_ID_REUSED: 'العملية دي اتسجلت قبل كده. حدّث الصفحة وراجع.',
+  INVOICE_NEEDS_APPROVAL: 'سياسة الاعتماد في الشركة بتوقف فاتورة الرحلات.',
   SALES_SETTINGS_MISSING: 'حدد حسابات المبيعات في إعدادات المبيعات الأول.',
   CREDIT_LIMIT_EXCEEDED: 'حد ائتمان العميل لا يسمح بالفاتورة.',
 };

@@ -39,9 +39,11 @@ export default function TripsPage() {
   const data = useLoad(
     async () => {
       const [trips, vehicles, drivers, options, customers] = await Promise.all([
-        api<Trip[]>(`${FLEET}/trips${view === 'unbilled' ? '?unbilled=true' : ''}`),
-        api<Vehicle[]>(`${FLEET}/vehicles`),
-        api<Driver[]>(`${FLEET}/drivers`),
+        api<Trip[]>(
+          `${FLEET}/trips${view === 'all' ? '' : view === 'open' ? '?open=true' : '?unbilled=true'}`,
+        ),
+        can(access, 'fleet.vehicles.view') ? api<Vehicle[]>(`${FLEET}/vehicles`) : [],
+        can(access, 'fleet.vehicles.view') ? api<Driver[]>(`${FLEET}/drivers`) : [],
         api<Options>(`${FLEET}/options`),
         can(access, 'sales.customers.view')
           ? api<Customer[]>(`${CUSTOMERS}?limit=200`)
@@ -62,8 +64,7 @@ export default function TripsPage() {
   };
   const cancel = useSave(done);
   const all = data.data?.trips ?? [];
-  const shown =
-    view === 'open' ? all.filter((t) => t.status === 'planned' || t.status === 'started') : all;
+  const shown = all;
   const chosen = all.filter((t) => picked.includes(t.id));
   const oneCustomer =
     chosen.length > 0 &&

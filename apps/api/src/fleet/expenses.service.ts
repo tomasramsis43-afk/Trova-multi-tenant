@@ -8,9 +8,8 @@ import { createExpenseVoucher, type ExpenseInput } from '../accounting/expense-v
 import { JournalService } from '../accounting/journal.service.js';
 import type { Grants } from '../authz/authz.service.js';
 import { branchWhere, type BranchScope } from '../authz/branch-scope.js';
-import { liveInvoices } from '../projects/billed.js';
 import type { Ctx } from '../restaurant/common.js';
-import { audit, findVehicle, iso } from './common.js';
+import { audit, billedAmounts, findVehicle, iso } from './common.js';
 
 export const EXPENSE_KINDS = [
   'fuel',
@@ -52,6 +51,8 @@ export class FleetExpensesService {
     vehicleId: string,
     input: VehicleExpenseInput,
   ) {
+    // The odometer is read and raised under the same lock as a delivery.
+    await tx.$executeRaw`SELECT 1 FROM fl_vehicles WHERE id = ${vehicleId}::uuid FOR UPDATE`;
     const vehicle = await findVehicle(tx, scope, vehicleId);
     const { kind, payee, tripId, odometer, ...money } = input;
     if (tripId) {
@@ -162,12 +163,9 @@ export class FleetExpensesService {
     const ids = vehicles.map((v) => v.id);
     const trips = await tx.flTrip.findMany({
       where: { vehicleId: { in: ids }, status: 'delivered', tripDate: { gte: start, lte: end } },
-      select: { vehicleId: true, price: true, invoiceId: true },
+      select: { id: true, vehicleId: true, invoiceId: true, invoiceLineNo: true },
     });
-    const live = await liveInvoices(
-      tx,
-      trips.map((t) => t.invoiceId),
-    );
+    const earned = await billedAmounts(tx, trips);
     const expenses = await tx.flExpense.findMany({
       where: { vehicleId: { in: ids } },
       select: { vehicleId: true, entryId: true },
@@ -186,8 +184,8 @@ export class FleetExpensesService {
     );
     const rows = vehicles.map((v) => {
       const mine = trips.filter((t) => t.vehicleId === v.id);
-      const billed = mine.filter((t) => t.invoiceId && live.has(t.invoiceId));
-      const revenue = add('0', ...billed.map((t) => t.price.toFixed()));
+      const billed = mine.filter((t) => earned.has(t.id));
+      const revenue = add('0', ...billed.map((t) => earned.get(t.id)!));
       const cost = add(
         '0',
         ...expenses

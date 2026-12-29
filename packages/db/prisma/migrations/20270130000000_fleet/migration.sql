@@ -62,6 +62,7 @@ CREATE TABLE "fl_trips" (
     "odometer_start" INTEGER,
     "odometer_end" INTEGER,
     "invoice_id" UUID,
+    "invoice_line_no" INTEGER,
     "notes" TEXT,
     "created_by" UUID NOT NULL,
     "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,

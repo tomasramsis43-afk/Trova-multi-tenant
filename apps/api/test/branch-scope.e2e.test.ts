@@ -2043,7 +2043,6 @@ describe('everything that did not opt in', () => {
         'scoped FleetController.list',
         'scoped FleetController.move',
         'scoped FleetController.options',
-        'scoped FleetController.record',
         'scoped FleetController.report',
         'scoped FleetController.update',
         'scoped FleetController.updateDriver',

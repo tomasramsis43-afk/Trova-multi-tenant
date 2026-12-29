@@ -5697,6 +5697,8 @@ model FlTrip {
   odometerStart Int?     @map("odometer_start")
   odometerEnd   Int?     @map("odometer_end")
   invoiceId     String?  @map("invoice_id") @db.Uuid
+  /// The trip's own line on that invoice: a credit note may take back one trip and not the others.
+  invoiceLineNo Int?     @map("invoice_line_no")
   notes         String?
   createdBy     String   @map("created_by") @db.Uuid
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)

@@ -9,12 +9,19 @@ import type { TenantTx } from '@trova/db';
 import { toDate } from '../accounting/dates.js';
 import { branchWhere, type BranchScope } from '../authz/branch-scope.js';
 import { companyDay } from '../clinic/common.js';
-import { liveInvoices } from '../projects/billed.js';
 import { requireExact } from '../real-estate/common.js';
 import { isDuplicate, type Ctx } from '../restaurant/common.js';
 import { nextSalesNumber } from '../sales/posting.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
-import { audit, findVehicle, iso, lockTrip, requireBranch } from './common.js';
+import {
+  audit,
+  billedAmounts,
+  findVehicle,
+  iso,
+  lockTrip,
+  requireBranch,
+  type Billing,
+} from './common.js';
 
 export type TripStatus = 'planned' | 'started' | 'delivered' | 'cancelled';
 
@@ -43,25 +50,22 @@ export class TripsService {
   async list(
     tx: TenantTx,
     scope: BranchScope,
-    q: { status?: TripStatus; unbilled?: boolean; vehicleId?: string },
+    q: { status?: TripStatus; unbilled?: boolean; open?: boolean; vehicleId?: string },
   ) {
     const rows = await tx.flTrip.findMany({
       where: {
         ...branchWhere(scope),
         ...(q.status ? { status: q.status } : {}),
         ...(q.vehicleId ? { vehicleId: q.vehicleId } : {}),
+        ...(q.open ? { status: { in: ['planned', 'started'] } } : {}),
         ...(q.unbilled ? { status: 'delivered' } : {}),
       },
       orderBy: [{ tripDate: 'desc' }, { number: 'desc' }],
-      // Unbilled trips are filtered below, so none of them may be cut off by the limit.
-      take: q.unbilled ? undefined : 300,
+      // Work still to do is never cut off: trips to drive, and trips to bill (filtered below).
+      take: q.unbilled || q.open ? undefined : 300,
     });
-    const live = await liveInvoices(
-      tx,
-      rows.map((t) => t.invoiceId),
-    );
-    const billed = (id: string | null) => Boolean(id && live.has(id));
-    const shown = q.unbilled ? rows.filter((t) => !billed(t.invoiceId)) : rows;
+    const billed = await billedAmounts(tx, rows);
+    const shown = q.unbilled ? rows.filter((t) => !billed.has(t.id)) : rows;
     const [vehicles, drivers, customers] = await Promise.all([
       tx.flVehicle.findMany({
         where: { id: { in: shown.map((t) => t.vehicleId) } },
@@ -95,7 +99,7 @@ export class TripsService {
       tripDate: iso(t.tripDate),
       price: t.price.toFixed(),
       status: t.status,
-      invoiceId: billed(t.invoiceId) ? t.invoiceId : null,
+      invoiceId: billed.has(t.id) ? t.invoiceId : null,
       notes: t.notes,
     }));
   }
@@ -160,8 +164,8 @@ export class TripsService {
     return { id: trip.id, number };
   }
 
-  private async expectUnbilled(tx: TenantTx, invoiceId: string | null): Promise<void> {
-    if (invoiceId && (await liveInvoices(tx, [invoiceId])).size) {
+  private async expectUnbilled(tx: TenantTx, trip: Billing & { id: string }): Promise<void> {
+    if ((await billedAmounts(tx, [trip])).size) {
       throw new ConflictException({ code: 'TRIP_BILLED' });
     }
   }
@@ -175,7 +179,7 @@ export class TripsService {
   ): Promise<void> {
     const trip = await lockTrip(tx, scope, id);
     if (trip.status === 'cancelled') throw new ConflictException({ code: 'TRIP_CLOSED' });
-    await this.expectUnbilled(tx, trip.invoiceId);
+    await this.expectUnbilled(tx, trip);
     // Once the truck has left, who drove and on what is history.
     const moved =
       (patch.vehicleId && patch.vehicleId !== trip.vehicleId) ||
@@ -300,14 +304,7 @@ export class TripsService {
     if (trips.some((t) => t.status !== 'delivered')) {
       throw new ConflictException({ code: 'TRIP_NOT_DELIVERED' });
     }
-    if (
-      (
-        await liveInvoices(
-          tx,
-          trips.map((t) => t.invoiceId),
-        )
-      ).size
-    ) {
+    if ((await billedAmounts(tx, trips)).size) {
       throw new ConflictException({ code: 'TRIP_BILLED' });
     }
     if (trips.some((t) => t.price.isZero())) {
@@ -340,8 +337,16 @@ export class TripsService {
       })),
     });
     const posted = await this.invoices.postOrSubmit(tx, ctx, scope, doc.id);
-    await tx.flTrip.updateMany({ where: { id: { in: ids } }, data: { invoiceId: doc.id } });
+    if (posted.status !== 'posted') throw new ConflictException({ code: 'INVOICE_NEEDS_APPROVAL' });
+    // Lines are numbered in the order they were given.
+    for (const [i, t] of trips.entries()) {
+      await tx.flTrip.update({
+        where: { id: t.id },
+        data: { invoiceId: doc.id, invoiceLineNo: i + 1 },
+        select: { id: true },
+      });
+    }
     await audit(tx, ctx, 'trips.invoice', 'sales_invoice', doc.id, { trips: ids.length });
-    return { invoiceId: doc.id, status: posted.status };
+    return { invoiceId: doc.id };
   }
 }

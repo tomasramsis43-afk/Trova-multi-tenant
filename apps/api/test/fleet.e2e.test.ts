@@ -89,7 +89,6 @@ describe('fleet: vehicles and trips', () => {
     await bill([first, second]).expect(409);
     await move(x, second, 'delivered').expect(200);
     const invoice = (await bill([first, second]).expect(201)).body;
-    expect(invoice.status).toBe('posted');
     await bill([first]).expect(409);
     await send(x.c.s, 'patch', `/v1/fleet/trips/${first}`, { price: '1' }).expect(409);
 
@@ -124,6 +123,41 @@ describe('fleet: vehicles and trips', () => {
     expect(Number(report.rows[0].revenue)).toBe(1500);
     expect(Number(report.rows[0].cost)).toBe(230);
     expect(Number(report.rows[0].profit)).toBe(1270);
+  });
+
+  it('bills again only the trip a credit note took back, and corrects a wrong odometer', async () => {
+    const x = await setup();
+    const truck = await x.vehicle('Z 1');
+    const driver = await x.driver('سائق');
+    const client = await x.customer('C9');
+    const a = (await trip(x, truck, driver, client).expect(201)).body.id as string;
+    const b = (await trip(x, truck, driver, client, '500').expect(201)).body.id as string;
+    await move(x, a, 'delivered', 9_000_000).expect(200);
+    await move(x, b, 'delivered').expect(200);
+    const bill = (ids: string[]) =>
+      send(x.c.s, 'post', '/v1/fleet/trips/invoice', { tripIds: ids, taxCodeId: x.tax });
+    const { invoiceId } = (await bill([a, b]).expect(201)).body;
+
+    const note = (
+      await send(x.c.s, 'post', '/v1/sales/credit-notes', {
+        invoiceId,
+        date: day(0),
+        reason: 'خطأ',
+        lines: [{ invoiceLineNo: 1, qty: '1' }],
+      }).expect(201)
+    ).body.id as string;
+    await send(x.c.s, 'post', `/v1/sales/credit-notes/${note}/post`).expect(200);
+    const unbilled = (await get(x.c.s, '/v1/fleet/trips?unbilled=true').expect(200)).body;
+    const gone = unbilled.map((t: { id: string }) => t.id);
+    expect(gone).toHaveLength(1);
+    const report = (await get(x.c.s, `/v1/fleet/report?from=${day(-1)}&to=${day(1)}`).expect(200))
+      .body;
+    expect(Number(report.rows[0].revenue)).toBe(gone[0] === a ? 500 : 1000);
+    await bill(gone).expect(201);
+
+    await send(x.c.s, 'patch', `/v1/fleet/vehicles/${truck}`, { odometer: 1200 }).expect(200);
+    const open = (await get(x.c.s, '/v1/fleet/trips?open=true').expect(200)).body;
+    expect(open).toEqual([]);
   });
 
   it('refuses trips of different customers on one invoice and hides another company', async () => {

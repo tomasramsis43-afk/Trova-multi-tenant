@@ -1,10 +1,5 @@
 // The company's vehicles and drivers.
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
 import { toDate } from '../accounting/dates.js';
 import { branchWhere, type BranchScope } from '../authz/branch-scope.js';
@@ -112,9 +107,6 @@ export class FleetRegistryService {
     ) {
       throw new ConflictException({ code: 'VEHICLE_ON_ROAD' });
     }
-    if (patch.odometer !== undefined && patch.odometer < vehicle.odometer) {
-      throw new BadRequestException({ code: 'ODOMETER_BACKWARDS' });
-    }
     try {
       await tx.flVehicle.update({
         where: { id },
@@ -135,7 +127,13 @@ export class FleetRegistryService {
       if (isDuplicate(err)) throw new ConflictException({ code: 'PLATE_EXISTS' });
       throw err;
     }
-    await audit(tx, ctx, 'vehicle.update', 'fl_vehicle', id, { status: patch.status });
+    // A wrong reading is corrected here, so the old and new values are kept.
+    await audit(tx, ctx, 'vehicle.update', 'fl_vehicle', id, {
+      status: patch.status,
+      ...(patch.odometer !== undefined && patch.odometer !== vehicle.odometer
+        ? { odometer: { from: vehicle.odometer, to: patch.odometer } }
+        : {}),
+    });
   }
 
   async drivers(tx: TenantTx, scope: BranchScope) {

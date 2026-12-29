@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   HttpCode,
   Param,
@@ -16,9 +17,10 @@ import { DateOnly } from '../accounting/dates.js';
 import { ExpenseBody } from '../accounting/expense-voucher.js';
 import { SessionGuard } from '../auth/session.guard.js';
 import { AuthzService } from '../authz/authz.service.js';
-import { BranchScoped, branchScope } from '../authz/branch-scope.js';
+import { BranchScoped, branchScope, COMPANY_SCOPE } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
+  RequireAnyPermission,
   RequireModule,
   RequirePermission,
   type AuthzRequest,
@@ -75,6 +77,10 @@ const TripQuery = z.strictObject({
     .enum(['true', 'false'])
     .transform((v) => v === 'true')
     .optional(),
+  open: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
   vehicleId: uuid.optional(),
 });
 const MoveBody = z.strictObject({
@@ -106,7 +112,7 @@ export class FleetController {
 
   /** What the forms offer: branches, tax codes and, for who records expenses, the accounts. */
   @Get('options')
-  @RequirePermission('fleet.vehicles.view')
+  @RequireAnyPermission('fleet.vehicles.view', 'fleet.invoice')
   @BranchScoped()
   options(@Req() req: AuthzRequest) {
     const scope = branchScope(req);
@@ -295,15 +301,17 @@ export class FleetController {
   @Post('vehicles/:id/expenses')
   @HttpCode(201)
   @RequirePermission('accounting.journal.post')
-  @BranchScoped()
   record(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(ExpenseBodyFleet)) body: z.infer<typeof ExpenseBodyFleet>,
   ) {
-    const scope = branchScope(req);
+    // A company without accounting keeps no books to write this into.
+    if (!req.access!.modules.has('accounting')) {
+      throw new ForbiddenException({ code: 'MODULE_DISABLED', module: 'accounting' });
+    }
     return inTenant(this.prisma, req, (tx) =>
-      this.expenses.record(tx, ctxOf(req), req.grants!, scope, id, body),
+      this.expenses.record(tx, ctxOf(req), req.grants!, COMPANY_SCOPE, id, body),
     );
   }
 
