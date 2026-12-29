@@ -223,19 +223,86 @@ export interface ClinicTest {
   kind: TestKind;
   price: string;
   isActive: boolean;
+  /** How many measurements it reports. */
+  items: number;
+}
+export type ResultFlag = 'normal' | 'low' | 'high' | 'critical_low' | 'critical_high' | 'abnormal';
+export interface Bounds {
+  low: string | null;
+  high: string | null;
+  criticalLow: string | null;
+  criticalHigh: string | null;
+}
+export interface ResultLine {
+  name: string;
+  unit: string | null;
+  value: string;
+  low: string | null;
+  high: string | null;
+  normalText: string | null;
+  flag: ResultFlag | null;
 }
 export interface Order {
   id: string;
   name: string;
   kind: TestKind;
   status: 'requested' | 'done' | 'cancelled';
+  requestedAt: string;
+  doctor: string;
+  sampleNo: number | null;
+  sampledAt: string | null;
   result: string | null;
+  resultAt: string | null;
+  verifiedAt: string | null;
+  correctedAt: string | null;
+  critical: boolean;
+}
+/** An order as the doctor's side reads it. */
+export interface OrderResult extends Order {
+  lines: ResultLine[];
+  criticalSeenAt: string | null;
+  attachments: number;
 }
 export interface QueuedOrder extends Order {
-  requestedAt: string;
   patient: string;
   fileNo: string;
-  doctor: string;
+  sampleRejected: string | null;
+}
+export interface OrderItem {
+  id: string;
+  name: string;
+  unit: string | null;
+  kind: 'number' | 'text';
+  normalText: string | null;
+  range: Bounds | null;
+  previous: { value: string; at: string } | null;
+}
+/** One order with what is needed to fill and to print it. */
+export interface OrderDetail extends Order {
+  patient: {
+    name: string;
+    fileNo: string;
+    gender: 'male' | 'female' | null;
+    ageDays: number | null;
+  };
+  sampleRejected: string | null;
+  verifiedBy: string | null;
+  criticalSeenAt: string | null;
+  lines: ResultLine[];
+  items: OrderItem[];
+}
+export interface ItemRange extends Bounds {
+  gender: 'male' | 'female' | null;
+  minDays: number | null;
+  maxDays: number | null;
+}
+export interface TestItem {
+  id: string;
+  name: string;
+  unit: string | null;
+  kind: 'number' | 'text';
+  normalText: string | null;
+  ranges: ItemRange[];
 }
 export interface TestsFee {
   patient: string;

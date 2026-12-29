@@ -860,7 +860,7 @@ export const SCREENS: readonly Screen[] = [
   },
   {
     id: 'clinic-lab',
-    title: 'المعمل والأشعة',
+    title: 'المختبر والأشعة',
     href: '/clinic/lab',
     group: 'clinic',
     anyOf: ['clinic.lab.manage', 'clinic.setup.manage'],

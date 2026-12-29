@@ -59,6 +59,15 @@ export async function companyNow(
   };
 }
 
+/** The day a moment fell on, on the company's own calendar. */
+export async function companyDateOf(tx: TenantTx, tenantId: string, at: Date): Promise<string> {
+  const { timezone } = await tx.tenant.findUniqueOrThrow({
+    where: { id: tenantId },
+    select: { timezone: true },
+  });
+  return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(at);
+}
+
 /** Today on the company's own calendar. */
 export const companyDay = async (tx: TenantTx, tenantId: string): Promise<string> =>
   (await companyNow(tx, tenantId)).date;

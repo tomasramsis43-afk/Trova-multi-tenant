@@ -9,6 +9,11 @@ import {
   type QueuedOrder,
   type TestKind,
 } from '../../../../components/clinic/data';
+import { SampleLabelPaper } from '../../../../components/clinic/lab-paper';
+import { ReportDialog } from '../../../../components/clinic/report-dialog';
+import { ResultDialog } from '../../../../components/clinic/result-dialog';
+import { ResultBadges } from '../../../../components/clinic/result-table';
+import { TestItemsDialog } from '../../../../components/clinic/test-items-dialog';
 import { latin } from '../../../../components/inventory/common';
 import {
   DialogButtons,
@@ -18,7 +23,7 @@ import {
 } from '../../../../components/purchases/common';
 import { Alert, Dialog, Empty, Field, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
-import { formatAmount } from '../../../../lib/format';
+import { formatAmount, formatDateTime } from '../../../../lib/format';
 import { CLINIC_ERRORS } from '../../../../lib/messages/clinic';
 import { tr } from '../../../../lib/i18n';
 
@@ -27,7 +32,7 @@ export default function ClinicLabPage() {
   return (
     <>
       <div className="t-ph">
-        <h1>{tr('المعمل والأشعة')}</h1>
+        <h1>{tr('المختبر والأشعة')}</h1>
       </div>
       {may('lab.manage') ? <Queue writable={writable} /> : null}
       {may('setup.manage') ? <TestList writable={writable} /> : null}
@@ -35,26 +40,83 @@ export default function ClinicLabPage() {
   );
 }
 
+type QueueStatus = 'requested' | 'unverified' | 'done';
+
 function Queue({ writable }: { writable: boolean }) {
-  const [status, setStatus] = useState<'requested' | 'done'>('requested');
+  const [status, setStatus] = useState<QueueStatus>('requested');
+  const [kind, setKind] = useState<'' | TestKind>('');
+  const key = `${status}&${kind}`;
   const queue = useLoad(
-    async () => ({ status, rows: await api<QueuedOrder[]>(`${CLN}/orders?status=${status}`) }),
-    status,
+    async () => ({
+      key,
+      rows: await api<QueuedOrder[]>(
+        `${CLN}/orders?status=${status}${kind ? `&kind=${kind}` : ''}`,
+      ),
+    }),
+    key,
     CLINIC_ERRORS,
   );
-  const [open, setOpen] = useState<QueuedOrder | null>(null);
-  const rows = queue.data?.status === status ? queue.data.rows : null;
+  const [open, setOpen] = useState<string | null>(null);
+  const [report, setReport] = useState<string | null>(null);
+  const [rejecting, setRejecting] = useState<QueuedOrder | null>(null);
+  const [label, setLabel] = useState<QueuedOrder | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const rows = queue.data?.key === key ? queue.data.rows : null;
+
+  async function sample(o: QueuedOrder) {
+    setBusy(true);
+    setError(null);
+    try {
+      const { sampleNo } = await api<{ sampleNo: number }>(`${CLN}/orders/${o.id}/sample`, {
+        method: 'POST',
+      });
+      // Offered at once: the tube is in the technician's hand.
+      setLabel({ ...o, sampleNo });
+    } catch (err) {
+      setError(errorText(err, CLINIC_ERRORS));
+    }
+    queue.reload();
+    setBusy(false);
+  }
+
+  const button = (text: string, onClick: () => void, tone = 'ghost') => (
+    <button
+      type="button"
+      className={`t-btn t-btn-${tone} t-btn-sm`}
+      disabled={busy}
+      onClick={onClick}
+    >
+      {text}
+    </button>
+  );
 
   return (
     <>
-      <SelectField
-        label={tr('الطلبات')}
-        value={status}
-        onChange={(e) => setStatus(e.target.value as typeof status)}
-      >
-        <option value="requested">{tr('في انتظار النتيجة')}</option>
-        <option value="done">{tr('ظهرت نتيجتها')}</option>
-      </SelectField>
+      <div className="t-row" style={{ flexWrap: 'wrap' }}>
+        <SelectField
+          label={tr('الطلبات')}
+          value={status}
+          onChange={(e) => setStatus(e.target.value as QueueStatus)}
+        >
+          <option value="requested">{tr('بانتظار النتيجة')}</option>
+          <option value="unverified">{tr('بانتظار الاعتماد')}</option>
+          <option value="done">{tr('النتائج المسجلة')}</option>
+        </SelectField>
+        <SelectField
+          label={tr('القسم')}
+          value={kind}
+          onChange={(e) => setKind(e.target.value as '' | TestKind)}
+        >
+          <option value="">{tr('الكل')}</option>
+          {Object.entries(KIND).map(([k, v]) => (
+            <option key={k} value={k}>
+              {tr(v)}
+            </option>
+          ))}
+        </SelectField>
+      </div>
+      {error ? <Alert tone="bad" title={error} /> : null}
       {!rows ? (
         <Pending error={queue.error} retry={queue.reload} />
       ) : (
@@ -67,6 +129,8 @@ function Queue({ writable }: { writable: boolean }) {
                     <th>{tr('الفحص')}</th>
                     <th>{tr('المريض')}</th>
                     <th>{tr('الطبيب')}</th>
+                    <th>{tr('العينة')}</th>
+                    <th>{tr('منذ')}</th>
                     <th />
                   </tr>
                 </thead>
@@ -74,22 +138,42 @@ function Queue({ writable }: { writable: boolean }) {
                   {rows.map((o) => (
                     <tr key={o.id}>
                       <td data-label={tr('الفحص')} className="c-title">
-                        {o.name} <span className="t-muted">{tr(KIND[o.kind])}</span>
+                        {o.name} <span className="t-muted">{tr(KIND[o.kind])}</span>{' '}
+                        <ResultBadges order={o} />
                       </td>
                       <td data-label={tr('المريض')}>
                         {o.patient} <span className="t-muted">{o.fileNo}</span>
                       </td>
                       <td data-label={tr('الطبيب')}>{o.doctor}</td>
-                      <td>
-                        {writable ? (
-                          <button
-                            type="button"
-                            className="t-btn t-btn-secondary"
-                            onClick={() => setOpen(o)}
-                          >
-                            {o.status === 'done' ? tr('تعديل') : tr('اكتب النتيجة')}
-                          </button>
+                      <td data-label={tr('العينة')}>
+                        {o.sampleNo !== null ? (
+                          <bdi>{o.sampleNo}</bdi>
+                        ) : o.sampleRejected ? (
+                          <span className="t-badge is-bad">
+                            {tr('عينة مرفوضة: {reason}', { reason: o.sampleRejected })}
+                          </span>
                         ) : null}
+                      </td>
+                      <td data-label={tr('منذ')}>{formatDateTime(o.requestedAt)}</td>
+                      <td>
+                        <div className="t-row" style={{ flexWrap: 'wrap' }}>
+                          {writable && o.status === 'requested' && o.kind === 'lab' ? (
+                            o.sampleNo === null ? (
+                              button(tr('تسجيل سحب العينة'), () => void sample(o), 'secondary')
+                            ) : (
+                              <>
+                                {button(tr('ملصق العينة'), () => setLabel(o))}
+                                {button(tr('رفض العينة'), () => setRejecting(o))}
+                              </>
+                            )
+                          ) : null}
+                          {button(
+                            o.status === 'done' ? tr('عرض وتعديل') : tr('إدخال النتيجة'),
+                            () => setOpen(o.id),
+                            'secondary',
+                          )}
+                          {o.verifiedAt ? button(tr('طباعة التقرير'), () => setReport(o.id)) : null}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -103,10 +187,26 @@ function Queue({ writable }: { writable: boolean }) {
       )}
       {open ? (
         <ResultDialog
-          order={open}
-          onClose={() => setOpen(null)}
+          orderId={open}
+          onClose={() => {
+            setOpen(null);
+            // Files may have been added without saving.
+            queue.reload();
+          }}
           onSaved={() => {
             setOpen(null);
+            queue.reload();
+          }}
+        />
+      ) : null}
+      {report ? <ReportDialog orderId={report} onClose={() => setReport(null)} /> : null}
+      {label ? <LabelDialog order={label} onClose={() => setLabel(null)} /> : null}
+      {rejecting ? (
+        <RejectDialog
+          order={rejecting}
+          onClose={() => setRejecting(null)}
+          onSaved={() => {
+            setRejecting(null);
             queue.reload();
           }}
         />
@@ -115,7 +215,36 @@ function Queue({ writable }: { writable: boolean }) {
   );
 }
 
-function ResultDialog({
+function LabelDialog({ order, onClose }: { order: QueuedOrder; onClose: () => void }) {
+  return (
+    <Dialog
+      title={tr('عينة رقم {n}', { n: order.sampleNo! })}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="t-btn t-btn-ghost" onClick={onClose}>
+            {tr('إغلاق')}
+          </button>
+          <button type="button" className="t-btn t-btn-primary" onClick={() => window.print()}>
+            {tr('طباعة الملصق')}
+          </button>
+        </>
+      }
+    >
+      <p>
+        {order.patient} · {order.fileNo} · {order.name}
+      </p>
+      <SampleLabelPaper
+        sampleNo={order.sampleNo!}
+        patient={order.patient}
+        fileNo={order.fileNo}
+        test={order.name}
+      />
+    </Dialog>
+  );
+}
+
+function RejectDialog({
   order,
   onClose,
   onSaved,
@@ -124,7 +253,7 @@ function ResultDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [result, setResult] = useState(order.result ?? '');
+  const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -132,9 +261,9 @@ function ResultDialog({
     setBusy(true);
     setError(null);
     try {
-      await api(`${CLN}/orders/${order.id}/result`, {
+      await api(`${CLN}/orders/${order.id}/reject-sample`, {
         method: 'POST',
-        body: { result: result.trim() },
+        body: { reason: reason.trim() },
       });
       onSaved();
     } catch (err) {
@@ -145,31 +274,24 @@ function ResultDialog({
 
   return (
     <Dialog
-      wide
-      title={`${order.name} · ${order.patient}`}
+      title={tr('رفض العينة')}
       onClose={onClose}
       footer={
         <DialogButtons
           onClose={onClose}
-          disabled={busy || !result.trim()}
+          disabled={busy || !reason.trim()}
           onSave={() => void submit()}
         />
       }
     >
       {error ? <Alert tone="bad" title={error} /> : null}
-      <div className="t-field">
-        <label className="t-label" htmlFor="result">
-          {tr('النتيجة')}
-        </label>
-        <textarea
-          id="result"
-          className="t-input"
-          rows={8}
-          maxLength={4000}
-          value={result}
-          onChange={(e) => setResult(e.target.value)}
-        />
-      </div>
+      <Field
+        label={tr('سبب الرفض')}
+        hint={tr('مثل: عينة متجلطة أو متحللة أو غير كافية')}
+        maxLength={500}
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+      />
     </Dialog>
   );
 }
@@ -177,6 +299,7 @@ function ResultDialog({
 function TestList({ writable }: { writable: boolean }) {
   const tests = useLoad(() => api<ClinicTest[]>(`${CLN}/tests`), '', CLINIC_ERRORS);
   const [open, setOpen] = useState<ClinicTest | 'new' | null>(null);
+  const [items, setItems] = useState<ClinicTest | null>(null);
   return (
     <section className="t-panel" aria-labelledby="h-tests">
       <div className="t-panel-h">
@@ -211,13 +334,22 @@ function TestList({ writable }: { writable: boolean }) {
                   <td data-label={tr('السعر')}>{formatAmount(t.price, 2)}</td>
                   <td>
                     {writable ? (
-                      <button
-                        type="button"
-                        className="t-btn t-btn-ghost"
-                        onClick={() => setOpen(t)}
-                      >
-                        {tr('تعديل')}
-                      </button>
+                      <div className="t-row">
+                        <button
+                          type="button"
+                          className="t-btn t-btn-ghost"
+                          onClick={() => setOpen(t)}
+                        >
+                          {tr('تعديل')}
+                        </button>
+                        <button
+                          type="button"
+                          className="t-btn t-btn-ghost"
+                          onClick={() => setItems(t)}
+                        >
+                          {tr('البنود والمعدلات ({n})', { n: t.items })}
+                        </button>
+                      </div>
                     ) : null}
                   </td>
                 </tr>
@@ -226,8 +358,18 @@ function TestList({ writable }: { writable: boolean }) {
           </table>
         </div>
       ) : (
-        <Empty title={tr('أضف التحاليل وأنواع الأشعة اللي بتعملها')} icon="info" />
+        <Empty title={tr('أضف التحاليل وفحوص الأشعة التي تقدمها المنشأة')} icon="info" />
       )}
+      {items ? (
+        <TestItemsDialog
+          test={items}
+          onClose={() => setItems(null)}
+          onSaved={() => {
+            setItems(null);
+            tests.reload();
+          }}
+        />
+      ) : null}
       {open ? (
         <TestDialog
           test={open === 'new' ? undefined : open}

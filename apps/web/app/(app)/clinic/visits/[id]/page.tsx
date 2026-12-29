@@ -10,6 +10,7 @@ import {
   type VisitNote,
 } from '../../../../../components/clinic/data';
 import { VisitOrders } from '../../../../../components/clinic/visit-orders';
+import { ReportDialog } from '../../../../../components/clinic/report-dialog';
 import { PrescriptionPaper } from '../../../../../components/clinic/prescription-paper';
 import { latin } from '../../../../../components/inventory/common';
 import { errorText, grid, Pending, useLoad } from '../../../../../components/purchases/common';
@@ -89,6 +90,8 @@ function VisitForm({ file }: { file: VisitFile }) {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [dirty, setDirty] = useState(false);
+  /** A lab report open for printing takes the prescription's place on paper. */
+  const [report, setReport] = useState<string | null>(null);
   /** What is on the server: the prescription is printed from it, not from the form. */
   const [kept, setKept] = useState<VisitNote | null>(v);
   const bad = VITALS.some(([k]) => vitals[k] !== '' && !/^\d{1,3}(\.\d)?$/.test(vitals[k]!));
@@ -266,8 +269,12 @@ function VisitForm({ file }: { file: VisitFile }) {
           {tr('حفظ الكشف')}
         </button>
       ) : null}
-      <VisitOrders appointmentId={a.id} canWrite={canWrite} />
-      {kept?.lines.length ? <PrescriptionPaper file={file} visit={kept} unsaved={dirty} /> : null}
+      <VisitOrders appointmentId={a.id} canWrite={canWrite} onPrint={setReport} />
+      {report ? (
+        <ReportDialog orderId={report} onClose={() => setReport(null)} />
+      ) : kept?.lines.length ? (
+        <PrescriptionPaper file={file} visit={kept} unsaved={dirty} />
+      ) : null}
     </>
   );
 }

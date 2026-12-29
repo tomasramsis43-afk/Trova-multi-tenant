@@ -355,7 +355,7 @@ export const AUDIT_ACTION: Record<string, string> = {
   'clinic.order.request': 'طلب فحوص',
   'clinic.order.cancel': 'إلغاء طلب فحص',
   'clinic.order.result': 'كتابة نتيجة فحص',
-  'clinic.order.list': 'عرض طلبات المعمل',
+  'clinic.order.list': 'عرض طلبات المختبر',
   'clinic.supply.give': 'صرف مستلزمات لمقيم',
   'clinic.supply.return': 'رد مستلزمات للمخزن',
   'clinic.admission.adjust': 'تعديل حساب إقامة',
