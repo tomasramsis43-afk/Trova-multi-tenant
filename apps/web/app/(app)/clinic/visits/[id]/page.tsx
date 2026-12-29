@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
+import { ApprovalPanel } from '../../../../../components/clinic/approvals';
 import {
   CLN,
   useClinicAccess,
@@ -288,6 +289,7 @@ function VisitForm({ file }: { file: VisitFile }) {
         </ConfirmDialog>
       ) : null}
       <VisitOrders base={`appointments/${a.id}`} canWrite={canWrite} onPrint={setReport} />
+      <ApprovalPanel source={{ appointmentId: a.id }} onOpen={setReporting} />
       <ServicesPanel
         base={`appointments/${a.id}`}
         open={a.status === 'arrived' || a.status === 'in_room'}

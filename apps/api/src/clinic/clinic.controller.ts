@@ -31,6 +31,7 @@ import { AppointmentsService } from './appointments.service.js';
 import { ClinicBillingService } from './billing.service.js';
 import { InpatientService } from './inpatient.service.js';
 import { InsuranceService } from './insurance.service.js';
+import { SERVICE_KINDS } from './contract.js';
 import { LabService } from './lab.service.js';
 import { ctxOf, inTenant, may, money, need, phone, seesRecords, text, uuid } from './common.js';
 import { MEDICAL_FIELDS, PatientsService } from './patients.service.js';
@@ -193,12 +194,49 @@ const CollectBody = z.strictObject({
   insured: z.boolean().optional(),
   approvalNo: text(50).optional(),
   patientShare: money.optional(),
+  billed: money.optional(),
 });
+const FeeQuery = z.strictObject({ amount: money.optional() });
 const InsurerFields = {
   name: text(160),
   copayPercent: z.number().int().min(0).max(100),
   copayMax: money.nullable(),
+  approvalAbove: money.nullable(),
+  contractNo: text(100).nullable(),
+  contractFrom: DateOnly.nullable(),
+  contractTo: DateOnly.nullable(),
 };
+const percent = z.number().int().min(0).max(100);
+const RatesBody = z.strictObject({
+  rates: z
+    .array(
+      z
+        .strictObject({
+          kind: z.enum(SERVICE_KINDS),
+          discountPercent: z
+            .string()
+            .regex(/^\d{1,3}(\.\d{1,2})?$/)
+            .refine((v) => Number(v) <= 100),
+          covered: z.boolean(),
+          copayPercent: percent.nullable(),
+          needsApproval: z.boolean(),
+        })
+        // Supplies are never put on a request, so they cannot wait for one.
+        .refine((r) => r.kind !== 'supply' || !r.needsApproval),
+    )
+    .max(SERVICE_KINDS.length)
+    .refine((list) => new Set(list.map((r) => r.kind)).size === list.length),
+});
+const PriceBody = z
+  .strictObject({
+    testId: uuid.optional(),
+    procedureId: uuid.optional(),
+    providerId: uuid.optional(),
+    price: money.nullable(),
+    covered: z.boolean(),
+    needsApproval: z.boolean(),
+  })
+  .refine((b) => [b.testId, b.procedureId, b.providerId].filter(Boolean).length === 1);
 const InsurerBody = z.strictObject(InsurerFields).partial().required({ name: true });
 const InsurerPatch = z
   .strictObject({ ...InsurerFields, isActive: z.boolean() })
@@ -273,6 +311,7 @@ const TestsFeeBody = z.strictObject({
   accountId: uuid.optional(),
   amount: money,
   total: money.optional(),
+  billed: money.optional(),
   insured: z.boolean().optional(),
   approvalNo: text(50).optional(),
 });
@@ -611,8 +650,12 @@ export class ClinicController {
 
   @Get('appointments/:id/fee')
   @RequirePermission('clinic.billing.collect')
-  fee(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    return this.inTenant(req, (tx) => this.billing.preview(tx, id));
+  fee(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Query(new ZodPipe(FeeQuery)) q: z.infer<typeof FeeQuery>,
+  ) {
+    return this.inTenant(req, (tx) => this.billing.preview(tx, id, q.amount));
   }
 
   @Post('appointments/:id/fee')
@@ -651,6 +694,45 @@ export class ClinicController {
   ) {
     await this.inTenant(req, (tx) => this.insurance.update(tx, ctxOf(req), id, b));
     return { ok: true };
+  }
+
+  @Get('insurers/:id/contract')
+  @RequirePermission('clinic.setup.manage')
+  contract(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, (tx) => this.insurance.contract(tx, id));
+  }
+
+  @Put('insurers/:id/contract')
+  @RequirePermission('clinic.setup.manage')
+  async saveContract(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(RatesBody)) b: z.infer<typeof RatesBody>,
+  ) {
+    await this.inTenant(req, (tx) => this.insurance.saveRates(tx, ctxOf(req), id, b.rates));
+    return { ok: true };
+  }
+
+  @Put('insurers/:id/prices')
+  @RequirePermission('clinic.setup.manage')
+  async setPrice(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(PriceBody)) b: z.infer<typeof PriceBody>,
+  ) {
+    await this.inTenant(req, (tx) => this.insurance.setPrice(tx, ctxOf(req), id, b));
+    return { ok: true };
+  }
+
+  @Delete('insurers/:id/prices/:priceId')
+  @HttpCode(204)
+  @RequirePermission('clinic.setup.manage')
+  async removePrice(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('priceId', new ParseUUIDPipe()) priceId: string,
+  ) {
+    await this.inTenant(req, (tx) => this.insurance.removePrice(tx, ctxOf(req), id, priceId));
   }
 
   @Get('claims')

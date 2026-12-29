@@ -138,6 +138,26 @@ const PARENTS: Parent[] = [
     },
   },
   {
+    // The insurer's written reply names what was asked for: medical records, so records only.
+    type: 'clinic_approval',
+    path: 'clinic-approvals',
+    module: 'clinic',
+    view: 'clinic.records.view',
+    write: 'clinic.records.view',
+    check: async (tx, req, id, action) => {
+      const found = await tx.clinicApproval.findUnique({ where: { id }, select: { status: true } });
+      if (!found) throw missing();
+      if (action === 'read') return;
+      if (!AuthzService.allows(req.grants!, 'clinic.billing.collect')) {
+        throw new ForbiddenException({
+          code: 'PERMISSION_DENIED',
+          permission: 'clinic.billing.collect',
+        });
+      }
+      if (found.status === 'cancelled') throw new ConflictException({ code: 'APPROVAL_CANCELLED' });
+    },
+  },
+  {
     type: 'maintenance_order',
     path: 'maintenance-orders',
     module: 'maintenance',

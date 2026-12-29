@@ -15,11 +15,17 @@ export const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_PER_DOCUMENT = 20;
 
 export type ParentType =
-  'purchase_invoice' | 'expense' | 'journal' | 'employee' | 'maintenance_order' | 'clinic_order';
+  | 'purchase_invoice'
+  | 'expense'
+  | 'journal'
+  | 'employee'
+  | 'maintenance_order'
+  | 'clinic_order'
+  | 'clinic_approval';
 
 /** A file name there can say what is wrong with a patient: it stays out of the audit log. */
 const named = (parentType: ParentType, fileName: string) =>
-  parentType === 'clinic_order' ? {} : { fileName };
+  parentType.startsWith('clinic_') ? {} : { fileName };
 
 export interface Ctx {
   tenantId: string;

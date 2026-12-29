@@ -1540,6 +1540,7 @@ model SalesInvoice {
   retentionAccountId String? @map("retention_account_id") @db.Uuid
   clinicExtraClaims ClinicExtraClaim[]
   pharmacyClaims PharmacyClaim[]
+  approvalUses ClinicApprovalUse[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, number])
@@ -4617,6 +4618,7 @@ model BookingProvider {
   hours       BookingHours[]
   absences    BookingAbsence[]
   clinicReports ClinicMedicalReport[]
+  contractPrices ClinicInsurerPrice[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, userId])
@@ -4702,6 +4704,7 @@ model ClinicPatient {
   extraClaims ClinicExtraClaim[]
   emergencies      ClinicEmergency[]
   medicalReports   ClinicMedicalReport[]
+  approvals        ClinicApproval[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, fileNo])
@@ -4736,6 +4739,7 @@ model Booking {
   orders      ClinicOrder[]
   extraClaims ClinicExtraClaim[]
   emergency   ClinicEmergency?
+  approvals   ClinicApproval[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, providerId, date, queueNo], map: "bookings_queue_key")
@@ -4858,6 +4862,13 @@ model ClinicInsurer {
   claims       ClinicClaim[]
   extraClaims ClinicExtraClaim[]
   pharmacyClaims PharmacyClaim[]
+  approvalAbove Decimal?        @map("approval_above") @db.Decimal(20, 6)
+  contractNo    String?         @map("contract_no")
+  contractFrom  DateTime?       @map("contract_from") @db.Date
+  contractTo    DateTime?       @map("contract_to") @db.Date
+  rates         ClinicInsurerRate[]
+  prices        ClinicInsurerPrice[]
+  approvals     ClinicApproval[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
@@ -4907,6 +4918,7 @@ model ClinicTest {
   isActive Boolean        @default(true) @map("is_active")
   orders   ClinicOrder[]
   items    ClinicTestItem[]
+  contractPrices ClinicInsurerPrice[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
@@ -4950,6 +4962,7 @@ model ClinicOrder {
   claim     ClinicExtraClaim? @relation(fields: [tenantId, claimId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_claim_fkey")
 
   admission ClinicAdmission?  @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_orders_admission_fkey")
+  approvalLines ClinicApprovalLine[]
 
   @@index([tenantId, bookingId])
   @@index([tenantId, admissionId])
@@ -5067,6 +5080,7 @@ model ClinicProcedure {
   price      Decimal           @default(0) @db.Decimal(20, 6)
   isActive   Boolean           @default(true) @map("is_active")
   operations ClinicOperation[]
+  contractPrices ClinicInsurerPrice[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
@@ -5113,6 +5127,7 @@ model ClinicAdmission {
   dischargeMeds String?               @map("discharge_meds")
   diagnoses     ClinicDiagnosis[]
   reports       ClinicMedicalReport[]
+  approvals     ClinicApproval[]
 
   @@unique([tenantId, id])
   @@index([tenantId, status])
@@ -5215,6 +5230,7 @@ model ClinicOperation {
   room            ClinicOperatingRoom?   @relation(fields: [tenantId, roomId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_operations_room_fkey")
   team            ClinicOperationTeam[]
   checks          ClinicOperationCheck[]
+  approvalLines   ClinicApprovalLine[]
 
   @@unique([tenantId, id])
   @@index([tenantId, admissionId], map: "clinic_operations_admission_idx")
@@ -6656,4 +6672,114 @@ model ProjectEstimateLine {
   @@unique([tenantId, id])
   @@index([tenantId, estimateId])
   @@map("project_estimate_lines")
+}
+
+/// What a contract says of one kind of service; no row means list price and covered.
+model ClinicInsurerRate {
+  id              String  @id @default(uuid(7)) @db.Uuid
+  tenantId        String  @map("tenant_id") @db.Uuid
+  insurerId       String  @map("insurer_id") @db.Uuid
+  kind            String
+  discountPercent Decimal @default(0) @map("discount_percent") @db.Decimal(5, 2)
+  covered         Boolean @default(true)
+  copayPercent    Int?    @map("copay_percent")
+  needsApproval   Boolean @default(false) @map("needs_approval")
+  insurer ClinicInsurer @relation(fields: [tenantId, insurerId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "clinic_insurer_rates_insurer_fkey")
+
+  @@unique([tenantId, insurerId, kind], map: "clinic_insurer_rates_kind_key")
+  @@map("clinic_insurer_rates")
+}
+
+/// A named service of a contract: a test, an operation or a doctor's fee.
+model ClinicInsurerPrice {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  insurerId     String   @map("insurer_id") @db.Uuid
+  testId        String?  @map("test_id") @db.Uuid
+  procedureId   String?  @map("procedure_id") @db.Uuid
+  providerId    String?  @map("provider_id") @db.Uuid
+  price         Decimal? @db.Decimal(20, 6)
+  covered       Boolean  @default(true)
+  needsApproval Boolean  @default(false) @map("needs_approval")
+  insurer ClinicInsurer @relation(fields: [tenantId, insurerId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "clinic_insurer_prices_insurer_fkey")
+  test ClinicTest? @relation(fields: [tenantId, testId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "clinic_insurer_prices_test_fkey")
+  procedure ClinicProcedure? @relation(fields: [tenantId, procedureId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "clinic_insurer_prices_procedure_fkey")
+  provider BookingProvider? @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "clinic_insurer_prices_provider_fkey")
+
+  @@unique([tenantId, insurerId, testId], map: "clinic_insurer_prices_test_key")
+  @@unique([tenantId, insurerId, procedureId], map: "clinic_insurer_prices_procedure_key")
+  @@unique([tenantId, insurerId, providerId], map: "clinic_insurer_prices_provider_key")
+  @@map("clinic_insurer_prices")
+}
+
+/// A prior approval asked of an insurer, and its reply.
+model ClinicApproval {
+  id             String               @id @default(uuid(7)) @db.Uuid
+  tenantId       String               @map("tenant_id") @db.Uuid
+  number         Int
+  patientId      String               @map("patient_id") @db.Uuid
+  insurerId      String               @map("insurer_id") @db.Uuid
+  memberNo       String?              @map("member_no")
+  bookingId      String?              @map("booking_id") @db.Uuid
+  admissionId    String?              @map("admission_id") @db.Uuid
+  status         String               @default("requested")
+  approvalNo     String?              @map("approval_no")
+  approvedAmount Decimal?             @map("approved_amount") @db.Decimal(20, 6)
+  validFrom      DateTime?            @map("valid_from") @db.Date
+  validTo        DateTime?            @map("valid_to") @db.Date
+  requestNote    String?              @map("request_note")
+  replyNote      String?              @map("reply_note")
+  cancelReason   String?              @map("cancel_reason")
+  requestedBy    String               @map("requested_by") @db.Uuid
+  requestedAt    DateTime             @default(now()) @map("requested_at") @db.Timestamptz(6)
+  repliedBy      String?              @map("replied_by") @db.Uuid
+  repliedAt      DateTime?            @map("replied_at") @db.Timestamptz(6)
+  sentAt         DateTime?            @map("sent_at") @db.Timestamptz(6)
+  lines          ClinicApprovalLine[]
+  uses           ClinicApprovalUse[]
+  patient ClinicPatient @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_approvals_patient_fkey")
+  insurer ClinicInsurer @relation(fields: [tenantId, insurerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_approvals_insurer_fkey")
+  booking Booking? @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_approvals_booking_fkey")
+  admission ClinicAdmission? @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_approvals_admission_fkey")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number], map: "clinic_approvals_number_key")
+  @@index([tenantId, bookingId], map: "clinic_approvals_booking_idx")
+  @@index([tenantId, admissionId], map: "clinic_approvals_admission_idx")
+  @@map("clinic_approvals")
+}
+
+model ClinicApprovalLine {
+  id            String  @id @default(uuid(7)) @db.Uuid
+  tenantId      String  @map("tenant_id") @db.Uuid
+  approvalId    String  @map("approval_id") @db.Uuid
+  position      Int
+  orderId       String? @map("order_id") @db.Uuid
+  operationId   String? @map("operation_id") @db.Uuid
+  kind          String?
+  name          String
+  listPrice     Decimal @map("list_price") @db.Decimal(20, 6)
+  contractPrice Decimal @map("contract_price") @db.Decimal(20, 6)
+  decision      String  @default("pending")
+  approval ClinicApproval @relation(fields: [tenantId, approvalId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_approval_lines_approval_fkey")
+  order ClinicOrder? @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_approval_lines_order_fkey")
+  operation ClinicOperation? @relation(fields: [tenantId, operationId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_approval_lines_operation_fkey")
+
+  @@index([tenantId, approvalId], map: "clinic_approval_lines_approval_idx")
+  @@map("clinic_approval_lines")
+}
+
+/// A claim invoice billed under an approval.
+model ClinicApprovalUse {
+  id         String  @id @default(uuid(7)) @db.Uuid
+  tenantId   String  @map("tenant_id") @db.Uuid
+  approvalId String  @map("approval_id") @db.Uuid
+  invoiceId  String  @map("invoice_id") @db.Uuid
+  amount     Decimal @db.Decimal(20, 6)
+  approval ClinicApproval @relation(fields: [tenantId, approvalId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_approval_uses_approval_fkey")
+  invoice SalesInvoice @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_approval_uses_invoice_fkey")
+
+  @@index([tenantId, approvalId], map: "clinic_approval_uses_approval_idx")
+  @@index([tenantId, invoiceId], map: "clinic_approval_uses_invoice_idx")
+  @@map("clinic_approval_uses")
 }

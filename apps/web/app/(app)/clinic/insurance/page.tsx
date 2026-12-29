@@ -3,6 +3,8 @@
 import { add } from '@trova/money';
 import Link from 'next/link';
 import { useState } from 'react';
+import { ApprovalList } from '../../../../components/clinic/approvals';
+import { ContractDialog } from '../../../../components/clinic/contract-dialog';
 import { CLN, useClinicAccess, type Claim, type Insurer } from '../../../../components/clinic/data';
 import { latin } from '../../../../components/inventory/common';
 import {
@@ -37,6 +39,9 @@ export default function ClinicInsurancePage() {
   const manage = may('setup.manage') && writable;
   const insurers = useLoad(() => api<Insurer[]>(`${CLN}/insurers`), '', CLINIC_ERRORS);
   const [editing, setEditing] = useState<Insurer | 'new' | null>(null);
+  const [contract, setContract] = useState<Insurer | null>(null);
+  const [tab, setTab] = useState<'insurers' | 'approvals'>('insurers');
+  const approvals = may('billing.collect') || may('records.view');
 
   return (
     <>
@@ -50,7 +55,26 @@ export default function ClinicInsurancePage() {
           </div>
         ) : null}
       </div>
-      {!insurers.data ? (
+      {approvals ? (
+        <div className="t-seg" role="group" aria-label={tr('أقسام التأمين')}>
+          <button
+            type="button"
+            aria-pressed={tab === 'insurers'}
+            onClick={() => setTab('insurers')}
+          >
+            {tr('الشركات والمطالبات')}
+          </button>
+          <button
+            type="button"
+            aria-pressed={tab === 'approvals'}
+            onClick={() => setTab('approvals')}
+          >
+            {tr('الموافقات المسبقة')}
+          </button>
+        </div>
+      ) : null}
+      {tab === 'approvals' ? <ApprovalList insurers={insurers.data ?? []} /> : null}
+      {tab !== 'insurers' ? null : !insurers.data ? (
         <Pending error={insurers.error} retry={insurers.reload} />
       ) : (
         <section className="t-panel">
@@ -90,6 +114,15 @@ export default function ClinicInsurancePage() {
                             {tr('تعديل')}
                           </button>
                         ) : null}
+                        {manage && i.approvalAbove !== undefined ? (
+                          <button
+                            type="button"
+                            className="t-btn t-btn-ghost"
+                            onClick={() => setContract(i)}
+                          >
+                            {tr('العقد')}
+                          </button>
+                        ) : null}
                       </td>
                     </tr>
                   ))}
@@ -101,7 +134,10 @@ export default function ClinicInsurancePage() {
           )}
         </section>
       )}
-      {may('billing.collect') && insurers.data?.length ? <Claims insurers={insurers.data} /> : null}
+      {tab === 'insurers' && may('billing.collect') && insurers.data?.length ? (
+        <Claims insurers={insurers.data} />
+      ) : null}
+      {contract ? <ContractDialog insurer={contract} onClose={() => setContract(null)} /> : null}
       {editing ? (
         <InsurerDialog
           insurer={editing === 'new' ? undefined : editing}
@@ -275,8 +311,13 @@ function InsurerDialog({
   const [percent, setPercent] = useState(String(insurer?.copayPercent ?? 0));
   const [max, setMax] = useState(insurer?.copayMax ?? '');
   const [active, setActive] = useState(insurer?.isActive ?? true);
+  const [contractNo, setContractNo] = useState(insurer?.contractNo ?? '');
+  const [from, setFrom] = useState(insurer?.contractFrom ?? '');
+  const [to, setTo] = useState(insurer?.contractTo ?? '');
+  const [above, setAbove] = useState(insurer?.approvalAbove ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const aboveOk = !above || /^\d{1,12}(\.\d{1,3})?$/.test(above);
   const percentOk = /^(100|\d{1,2})$/.test(percent);
   const maxOk = !max || /^\d{1,12}(\.\d{1,3})?$/.test(max);
 
@@ -288,6 +329,19 @@ function InsurerDialog({
       copayPercent: Number(percent),
       copayMax: max || null,
       ...(insurer ? { isActive: active } : {}),
+      // Only what was changed: an older server refuses fields it does not know.
+      ...Object.fromEntries(
+        (
+          [
+            ['contractNo', contractNo.trim(), insurer?.contractNo],
+            ['contractFrom', from, insurer?.contractFrom],
+            ['contractTo', to, insurer?.contractTo],
+            ['approvalAbove', above, insurer?.approvalAbove],
+          ] as const
+        )
+          .filter(([, value, was]) => value !== (was ?? ''))
+          .map(([key, value]) => [key, value || null]),
+      ),
     };
     try {
       await api(insurer ? `${CLN}/insurers/${insurer.id}` : `${CLN}/insurers`, {
@@ -308,7 +362,7 @@ function InsurerDialog({
       footer={
         <DialogButtons
           onClose={onClose}
-          disabled={busy || !name.trim() || !percentOk || !maxOk}
+          disabled={busy || !name.trim() || !percentOk || !maxOk || !aboveOk}
           onSave={() => void submit()}
         />
       }
@@ -337,6 +391,34 @@ function InsurerDialog({
         dir="ltr"
         value={max}
         onChange={(e) => setMax(latin(e.target.value))}
+      />
+      <Field
+        label={tr('رقم العقد (اختياري)')}
+        maxLength={100}
+        value={contractNo}
+        onChange={(e) => setContractNo(e.target.value)}
+      />
+      <div style={grid}>
+        <Field
+          label={tr('بداية العقد (اختياري)')}
+          type="date"
+          value={from}
+          onChange={(e) => setFrom(e.target.value)}
+        />
+        <Field
+          label={tr('نهاية العقد (اختياري)')}
+          type="date"
+          value={to}
+          onChange={(e) => setTo(e.target.value)}
+        />
+      </div>
+      <Field
+        label={tr('مبلغ يوجب الموافقة المسبقة (اختياري)')}
+        hint={tr('عندما يبلغه المطلوب من شركة التأمين')}
+        inputMode="decimal"
+        dir="ltr"
+        value={above}
+        onChange={(e) => setAbove(latin(e.target.value))}
       />
       {insurer ? (
         <label className="t-check">

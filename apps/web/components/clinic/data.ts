@@ -324,7 +324,11 @@ export interface FeePreview {
     percent: number;
     max: string | null;
     expired: boolean;
+    /** The contract was not running on the day of the visit. Absent from an older server. */
+    ended?: boolean;
   } | null;
+  /** The bill under the contract, priced by the server. Absent from an older server. */
+  bill?: (Bill & { list: string; notCovered: boolean }) | null;
   accounts: { id: string; code: string; nameAr: string }[];
 }
 export interface BillingSettings {
@@ -341,6 +345,11 @@ export interface Insurer {
   copayPercent: number;
   copayMax: string | null;
   isActive: boolean;
+  /** The contract's fields: absent from an older server. */
+  approvalAbove?: string | null;
+  contractNo?: string | null;
+  contractFrom?: string | null;
+  contractTo?: string | null;
 }
 export interface Claim {
   id: string;
@@ -463,7 +472,8 @@ export interface TestsFee {
   content: 'tests' | 'services' | 'both';
   total: string;
   /** The patient's share if the tests go to the insurer. */
-  insurance: { insurer: string; share: string } | null;
+  insurance: { insurer: string; share: string; bill?: Bill } | null;
+  refused?: Refusal | null;
   accounts: { id: string; code: string; nameAr: string }[];
 }
 
@@ -655,7 +665,9 @@ export interface StayFee {
     deposit: string;
     toPay: string;
     excess: string;
+    bill?: Bill;
   } | null;
+  refused?: Refusal | null;
   accounts: { id: string; code: string; nameAr: string }[];
 }
 
@@ -807,4 +819,121 @@ export interface DischargeCheck {
   medOrders: number;
   /** A summary was drafted on the stay's file. */
   hasSummary?: boolean;
+}
+
+/** Why the contract keeps a bill from the insurer. */
+export type Refusal = 'CONTRACT_ENDED' | 'NOT_COVERED' | 'NOTHING_TO_CLAIM';
+
+/** An insured bill under the contract: figures and counts, never names. */
+export interface Bill {
+  /** The contract changes the bill or waits for an approval: show and send its figures. */
+  contract: boolean;
+  covered: string;
+  uncovered: string;
+  uncoveredCount: number;
+  share: string;
+  patient: string;
+  billed: string;
+  approval: {
+    missing: number;
+    exceeded: { approved: string; amount: string } | null;
+    emergency: boolean;
+  };
+}
+
+export type ServiceKind = 'visit' | 'lab' | 'imaging' | 'service' | 'operation' | 'room' | 'supply';
+export interface KindRate {
+  kind: ServiceKind;
+  discountPercent: string;
+  covered: boolean;
+  copayPercent: number | null;
+  needsApproval: boolean;
+}
+export interface NamedPrice {
+  id: string;
+  testId: string | null;
+  procedureId: string | null;
+  providerId: string | null;
+  name: string;
+  listPrice: string | null;
+  price: string | null;
+  covered: boolean;
+  needsApproval: boolean;
+}
+export interface Contract {
+  rates: KindRate[];
+  prices: NamedPrice[];
+}
+
+export type ApprovalStatus = 'requested' | 'approved' | 'partial' | 'rejected' | 'cancelled';
+export type ApprovalSource = { appointmentId: string } | { admissionId: string };
+export interface ApprovalRow {
+  id: string;
+  number: number;
+  status: ApprovalStatus;
+  patient: string;
+  fileNo: string;
+  insurer: string;
+  approvalNo: string | null;
+  approvedAmount: string | null;
+  validTo: string | null;
+  requestedAt: string;
+  waitingHours: number | null;
+  expired: boolean;
+  expiring: boolean;
+  lines: number;
+  approvedLines: number;
+  used: boolean;
+}
+export interface Approval {
+  id: string;
+  number: number;
+  status: ApprovalStatus;
+  patient: string;
+  fileNo: string;
+  birthDate: string | null;
+  gender: 'male' | 'female' | null;
+  insurer: string;
+  contractNo: string | null;
+  memberNo: string | null;
+  approvalNo: string | null;
+  approvedAmount: string | null;
+  validFrom: string | null;
+  validTo: string | null;
+  requestedAt: string;
+  repliedAt: string | null;
+  sentAt: string | null;
+  requestedBy: string | null;
+  serviceDay: string;
+  stay: boolean;
+  used: boolean;
+  lines: {
+    id: string;
+    name: string | null;
+    listPrice: string;
+    price: string;
+    decision: 'pending' | 'approved' | 'rejected';
+  }[];
+  /** Null for who does not read medical records. */
+  medical: {
+    doctor: string;
+    note: string | null;
+    replyNote: string | null;
+    cancelReason: string | null;
+    diagnoses: { code: string | null; name: string }[];
+  } | null;
+}
+export interface ApprovalDraft {
+  insurer: string;
+  note: string;
+  lines: {
+    orderId?: string;
+    operationId?: string;
+    kind?: 'visit' | 'room';
+    name: string;
+    listPrice: string;
+    price: string;
+    covered: boolean;
+    needsApproval: boolean;
+  }[];
 }

@@ -9,6 +9,7 @@ import { CLINIC_ERRORS } from '../../lib/messages/clinic';
 import { latin } from '../inventory/common';
 import { DialogButtons, errorText, Pending, useLoad } from '../purchases/common';
 import { Alert, Dialog, Field, SelectField } from '../ui';
+import { BillBreakdown, blocks, Refused } from './bill-breakdown';
 import { CLN, useClinicAccess, type FeePreview } from './data';
 import { tr } from '../../lib/i18n';
 
@@ -43,11 +44,27 @@ export function CollectDialog({
   const policy = fee.data?.policy ?? null;
   // An insured patient is billed to the insurer unless the desk says otherwise.
   const resend = Boolean(fee.data?.resend);
-  const useInsurance = Boolean(policy && !policy.expired && (resend || (insured ?? true)));
+  const ended = Boolean(policy?.ended);
+  const useInsurance = Boolean(
+    policy && !policy.expired && !ended && (resend || (insured ?? true)),
+  );
   const typedOk = /^\d{1,12}(\.\d{1,3})?$/.test(amount) && Number(amount) > 0;
   const currency = access.company.baseCurrency;
+  // A server with contracts prices a typed fee itself; an older one sends no `bill` at all.
+  const ask =
+    fee.data?.bill !== undefined && policy && !resend && typed !== null && typedOk ? typed : '';
+  const priced = useLoad(
+    async () =>
+      ask ? await api<FeePreview>(`${CLN}/appointments/${appointmentId}/fee?amount=${ask}`) : null,
+    `${appointmentId}:${ask}`,
+    CLINIC_ERRORS,
+  );
+  const current = !ask ? fee.data?.bill : priced.data?.bill?.list === ask ? priced.data.bill : null;
+  const pricing = Boolean(ask) && !current;
+  const bill = useInsurance && !resend && current?.contract ? current : undefined;
   let patientShare = amount;
   if (resend) patientShare = '0';
+  else if (bill) patientShare = bill.patient;
   else if (useInsurance && typedOk) {
     patientShare = roundToCurrency(div(mul(amount, String(policy!.percent)), '100', 6), currency);
     if (policy!.max !== null && compare(patientShare, policy!.max) > 0) {
@@ -70,6 +87,7 @@ export function CollectDialog({
             ? {
                 insured: true,
                 patientShare,
+                ...(bill ? { billed: bill.billed } : {}),
                 ...(approval.trim() ? { approvalNo: approval.trim() } : {}),
               }
             : {}),
@@ -89,7 +107,13 @@ export function CollectDialog({
       footer={
         <DialogButtons
           onClose={onClose}
-          disabled={busy || !valid || Boolean(fee.data?.collected) || (resend && !useInsurance)}
+          disabled={
+            busy ||
+            !valid ||
+            Boolean(fee.data?.collected) ||
+            (resend && !useInsurance) ||
+            (useInsurance && (pricing || Boolean(bill?.notCovered) || blocks(bill)))
+          }
           label={tr('تحصيل')}
           onSave={() => void submit()}
         />
@@ -113,6 +137,8 @@ export function CollectDialog({
           {policy ? (
             policy.expired ? (
               <Alert tone="warn" title={tr('وثيقة التأمين منتهية، التحصيل على المريض')} />
+            ) : ended ? (
+              <Refused why="CONTRACT_ENDED" />
             ) : (
               <label className="t-check">
                 <input
@@ -134,12 +160,14 @@ export function CollectDialog({
               onChange={(e) => setApproval(latin(e.target.value))}
             />
           ) : null}
-          {useInsurance && typedOk ? (
+          {bill?.notCovered ? <Refused why="NOT_COVERED" /> : null}
+          {useInsurance && typedOk && !pricing && !bill?.notCovered ? (
             <p>
               {tr('على المريض')}: <b>{patientShare}</b> · {tr('على التأمين')}:{' '}
-              <b>{sub(roundToCurrency(amount, currency), patientShare)}</b>
+              <b>{bill ? bill.billed : sub(roundToCurrency(amount, currency), patientShare)}</b>
             </p>
           ) : null}
+          {bill && !bill.notCovered ? <BillBreakdown bill={bill} /> : null}
           <Field
             label={`${tr('المبلغ')} (${currencyLabel(access.company.baseCurrency)})`}
             hint={tr('شامل الضريبة')}
