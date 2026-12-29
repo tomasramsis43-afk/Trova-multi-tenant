@@ -114,8 +114,10 @@ export class FeesService {
     await requireExact(tx, discount);
     const net = sub(total, discount);
     if (compare(net, '0') < 0) throw new BadRequestException({ code: 'DISCOUNT_ABOVE_FEE' });
+    // A standalone upper bound, so the array below is visibly limited (CodeQL reads this form).
+    if (input.count > MAX_INSTALLMENTS) throw new BadRequestException({ code: 'PLAN_INVALID' });
     const count = compare(net, '0') === 0 ? 0 : input.count;
-    if (compare(net, '0') > 0 && (count < 1 || count > MAX_INSTALLMENTS)) {
+    if (compare(net, '0') > 0 && count < 1) {
       throw new BadRequestException({ code: 'PLAN_INVALID' });
     }
     const first = toDate(input.firstDue ?? iso(date));
