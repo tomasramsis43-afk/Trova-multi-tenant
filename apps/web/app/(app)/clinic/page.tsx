@@ -226,7 +226,7 @@ export default function ClinicDayPage() {
                             className="t-btn t-btn-ghost"
                             onClick={() => setBillingTests(r.id)}
                           >
-                            {tr('تحصيل التحاليل')}
+                            {tr('تحصيل الفحوص والخدمات')}
                           </button>
                         ) : null}
                       </td>

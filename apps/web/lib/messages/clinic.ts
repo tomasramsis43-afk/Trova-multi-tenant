@@ -1,5 +1,15 @@
 /** Error codes of the clinic API, in the words the user reads. */
 export const CLINIC_ERRORS: Record<string, string> = {
+  EMERGENCY_NOT_FOUND: 'حالة الطوارئ غير موجودة.',
+  EMERGENCY_OPEN: 'للمريض حالة طوارئ مفتوحة. تابعها من قائمة الطوارئ.',
+  EMERGENCY_RANGE_TOO_LARGE: 'في هذه الفترة حالات كثيرة. اختر فترة أقصر.',
+  ADMIT_FROM_EMERGENCY:
+    'للمريض حالة طوارئ مفتوحة. أدخله إلى القسم الداخلي عند إنهاء الحالة من شاشة الطوارئ.',
+  EMERGENCY_CLOSED: 'أُغلقت الحالة، فلا يمكن تعديلها.',
+  EMERGENCY_HAS_VISIT: 'تولّى طبيب هذه الحالة. تُعدّل بيانات المريض من ملفه، ولا يُلغى التسجيل.',
+  EMERGENCY_NO_DOCTOR: 'عيّن طبيبًا للحالة أولًا.',
+  EMERGENCY_BOOKING: 'هذا الكشف لحالة طوارئ، وتُدار من شاشة الطوارئ.',
+  SERVICE_NO_ITEMS: 'الخدمة العلاجية ليست لها بنود نتائج.',
   OUTSIDE_HOURS: 'هذا الوقت خارج مواعيد عمل الطبيب. أكّد الحجز خارجها أو اختر وقتًا آخر.',
   PROVIDER_AWAY: 'الطبيب غير متاح في هذا الوقت بسبب إجازة أو غياب. اختر وقتًا أو يومًا آخر.',
   HOURS_OVERLAP: 'فترات العمل في اليوم الواحد متداخلة. صحّح الأوقات.',

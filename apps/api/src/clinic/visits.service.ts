@@ -1,5 +1,5 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import type { TenantTx } from '@trova/db';
+import type { Prisma, TenantTx } from '@trova/db';
 import { toDate } from '../accounting/dates.js';
 import { audit, type Ctx } from './common.js';
 
@@ -30,6 +30,20 @@ export interface VisitInput {
 const num = (v: { toNumber(): number } | null) => v?.toNumber() ?? null;
 export const day = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
 
+export const triageView = (t: Prisma.ClinicTriageGetPayload<object>) => ({
+  level: t.level,
+  bpSystolic: t.bpSystolic,
+  bpDiastolic: t.bpDiastolic,
+  pulse: t.pulse,
+  temperature: num(t.temperature),
+  oxygen: t.oxygen,
+  respiration: t.respiration,
+  pain: t.pain,
+  consciousness: t.consciousness,
+  note: t.note,
+  at: t.createdAt.toISOString(),
+});
+
 /** The doctor's note and prescription of one appointment. Medical: records permissions only. */
 @Injectable()
 export class VisitsService {
@@ -40,6 +54,9 @@ export class VisitsService {
         provider: { select: { name: true } },
         patient: true,
         visit: { include: { lines: { orderBy: { lineNo: 'asc' } } } },
+        emergency: {
+          include: { triages: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1 } },
+        },
       },
     });
     if (!b?.patient) throw new NotFoundException({ code: 'APPOINTMENT_NOT_FOUND' });
@@ -50,6 +67,8 @@ export class VisitsService {
     const b = await this.appointment(tx, bookingId);
     const p = b.patient;
     const v = b.visit;
+    const e = b.emergency;
+    const t = e?.triages[0];
     // Who read a medical record is kept, like who changed it.
     await audit(tx, ctx, 'visit.view', 'booking', bookingId);
     return {
@@ -89,6 +108,13 @@ export class VisitsService {
           duration: l.duration,
           note: l.note,
         })),
+      },
+      /** Read only here: triage is written on the emergency board. */
+      emergency: e && {
+        id: e.id,
+        caseNo: e.caseNo,
+        complaint: e.complaint,
+        triage: t ? triageView(t) : null,
       },
     };
   }

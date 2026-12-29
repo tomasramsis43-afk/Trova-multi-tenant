@@ -170,7 +170,11 @@ const VisitBody = z.strictObject({
   followUpDate: DateOnly.nullable().optional(),
   lines: z.array(RxLine).max(40),
 });
-const BillingSettingsBody = z.strictObject({ serviceItemId: uuid, taxCodeId: uuid });
+const BillingSettingsBody = z.strictObject({
+  serviceItemId: uuid,
+  taxCodeId: uuid,
+  emergencyFee: money.nullable().optional(),
+});
 const CollectBody = z.strictObject({
   accountId: uuid.optional(),
   amount: money,
@@ -190,7 +194,7 @@ const InsurerPatch = z
   .refine((b) => Object.keys(b).length > 0);
 const TestFields = {
   name: text(160),
-  kind: z.enum(['lab', 'imaging']),
+  kind: z.enum(['lab', 'imaging', 'service']),
   price: money,
 };
 const TestBody = z.strictObject(TestFields).partial().required({ name: true, kind: true });
@@ -369,7 +373,11 @@ export class ClinicController {
   }
 
   @Get('doctors')
-  @RequireAnyPermission('clinic.appointments.view', 'clinic.setup.manage')
+  @RequireAnyPermission(
+    'clinic.appointments.view',
+    'clinic.setup.manage',
+    'clinic.emergency.manage',
+  )
   doctors(@Req() req: AuthzRequest) {
     // The fee is what the patient is asked to pay: the reception needs it.
     return this.inTenant(req, (tx) => this.setup.doctors(tx, true));
@@ -706,11 +714,31 @@ export class ClinicController {
     return { ok: true };
   }
 
+  @Get('appointments/:id/services')
+  @RequirePermission('clinic.records.view')
+  services(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, (tx) => this.lab.services(tx, id));
+  }
+
+  @Post('appointments/:id/services')
+  @HttpCode(201)
+  @RequireAnyPermission('clinic.records.write', 'clinic.nursing.write')
+  async recordServices(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(RequestBody)) b: z.infer<typeof RequestBody>,
+  ) {
+    need(req, 'clinic.records.view');
+    await this.inTenant(req, (tx) => this.lab.recordServices(tx, ctxOf(req), id, b.testIds));
+    return { ok: true };
+  }
+
   @Post('orders/:id/cancel')
   @HttpCode(200)
-  @RequirePermission('clinic.records.write')
+  @RequireAnyPermission('clinic.records.write', 'clinic.nursing.write')
   async cancelOrder(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    await this.inTenant(req, (tx) => this.lab.cancel(tx, ctxOf(req), id));
+    const mayTests = may(req, 'clinic.records.write');
+    await this.inTenant(req, (tx) => this.lab.cancel(tx, ctxOf(req), id, mayTests));
     return { ok: true };
   }
 

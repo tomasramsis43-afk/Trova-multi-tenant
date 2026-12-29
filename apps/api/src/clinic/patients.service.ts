@@ -105,6 +105,7 @@ export class PatientsService {
       include: {
         provider: { select: { name: true } },
         visit: { select: { diagnosis: true } },
+        emergency: { select: { id: true } },
       },
       orderBy: [{ date: 'desc' }, { queueNo: 'desc' }],
       take: 50,
@@ -139,6 +140,7 @@ export class PatientsService {
         startMinute: b.startMinute,
         status: b.status,
         followUp: b.followUp,
+        emergency: b.emergency !== null,
         doctor: b.provider.name,
         // Medical: null for who may not read records.
         diagnosis: medical ? (b.visit?.diagnosis ?? null) : null,
