@@ -59,7 +59,7 @@ export default function ProductionOrderPage() {
   const issued = o.materials.map(costOf).filter((c): c is string => c !== null);
   const materialCost = o.materialCost ?? (issued.length ? total(issued) : null);
   const summary: [string, string | null][] = [
-    [o.status === 'in_progress' ? tr('خامات صُرفت') : tr('الخامات'), materialCost],
+    [o.status === 'in_progress' ? tr('مواد خام صُرفت') : tr('المواد الخام'), materialCost],
     [open ? tr('أجور مخططة') : tr('أجور التصنيع'), o.labourCost],
     [open ? tr('مصاريف مخططة') : tr('مصاريف التصنيع'), o.overheadCost],
     [tr('تكلفة الإنتاج'), o.productCost],
@@ -173,15 +173,15 @@ export default function ProductionOrderPage() {
           <Fact label={tr('التاريخ المخطط')}>{formatDate(o.plannedDate)}</Fact>
           {o.startedOn ? <Fact label={tr('بدأ في')}>{formatDate(o.startedOn)}</Fact> : null}
           {o.finishedOn ? <Fact label={tr('انتهى في')}>{formatDate(o.finishedOn)}</Fact> : null}
-          <Fact label={tr('مستودع الخامات')}>{o.warehouse.name}</Fact>
+          <Fact label={tr('مستودع المواد الخام')}>{o.warehouse.name}</Fact>
           <Fact label={tr('مستودع المنتج')}>{o.outputWarehouse.name}</Fact>
           {o.notes ? <Fact label={tr('ملاحظات')}>{o.notes}</Fact> : null}
         </dl>
       </section>
 
-      <section className="t-panel" aria-label={tr('الخامات')}>
+      <section className="t-panel" aria-label={tr('المواد الخام')}>
         <div className="t-panel-h">
-          <h2>{tr('الخامات')}</h2>
+          <h2>{tr('المواد الخام')}</h2>
           {o.status === 'planned' &&
           o.materials.some((m) => /[1-9]/.test(m.short ?? '')) &&
           access.modules.includes('purchases') &&
@@ -433,10 +433,10 @@ function CloseDialog({
     >
       <p>
         {reverse
-          ? tr('يخرج المنتج التام من المخزون وترجع الخامات إليه بتكلفتها، ويُرحَّل قيد عكسي.')
+          ? tr('يخرج المنتج التام من المخزون وترجع المواد الخام إليه بتكلفتها، ويُرحَّل قيد عكسي.')
           : order.status === 'in_progress'
-            ? tr('ترجع الخامات المصروفة كلها إلى المخزون.')
-            : tr('لم تخرج أي خامات بعد. يبقى الأمر في السجل ملغى.')}
+            ? tr('ترجع المواد الخام المصروفة كلها إلى المخزون.')
+            : tr('لم تخرج أي مواد خام بعد. يبقى الأمر في السجل ملغى.')}
       </p>
       <FailureAlert failure={failure} />
       {reverse ? (

@@ -243,7 +243,7 @@ describe('اليوم', () => {
     mount(<HomePage />);
     expect(await screen.findByText(/الفوترة الإلكترونية متوقفة/)).toBeTruthy();
     // The running project has work left to claim.
-    const make = await screen.findByRole('link', { name: 'اعمله: فيلا النرجس' });
+    const make = await screen.findByRole('link', { name: 'أنشئه: فيلا النرجس' });
     expect(make.getAttribute('href')).toBe('/projects/p1?tab=billing&claim=1');
     expect(screen.queryByRole('heading', { name: /بقيت/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'إخفاء' }));
@@ -289,9 +289,9 @@ describe('اليوم', () => {
       projects: { monthRevenue: '220000', monthCost: '82000', monthProfit: '138000' },
     });
     mount(<HomePage />);
-    expect(await screen.findByText('مكسب المشاريع هذا الشهر')).toBeTruthy();
+    expect(await screen.findByText('ربح المشاريع هذا الشهر')).toBeTruthy();
     expect(screen.queryByText('ربح مبيعات الشهر')).toBeNull();
-    expect(screen.getByText(/عند العملاء/).textContent).toContain('81,000');
+    expect(screen.getByText(/مستحق على العملاء .*ومستحق للموردين/).textContent).toContain('81,000');
   });
 
   it('is untouched for another activity', async () => {
@@ -629,10 +629,10 @@ describe('a shop', () => {
     const box = await screen.findByRole('region', { name: /بقيت/ });
     fireEvent.click(within(box).getByRole('button', { name: 'ابدأ' }));
     fireEvent.change(await screen.findByLabelText('اسم الصنف'), { target: { value: 'حليب' } });
-    fireEvent.change(screen.getByLabelText('سعر البيع (اللي الزبون بيدفعه)'), {
+    fireEvent.change(screen.getByLabelText('سعر البيع (ما يدفعه العميل)'), {
       target: { value: '6' },
     });
-    expect(screen.getByText('الضريبة جوه السعر، والبرنامج يحسبها لوحده.')).toBeTruthy();
+    expect(screen.getByText('السعر شامل الضريبة، ويحسبها البرنامج تلقائيًا.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'أضف الصنف' }));
     await waitFor(() => expect(sent('POST', '/v1/inventory/items')).toHaveLength(1));
     expect(sent('POST', '/v1/inventory/items')[0]!.body).toMatchObject({
@@ -689,10 +689,10 @@ describe('a shop', () => {
       total: { net: '100', cost: '0', profit: '100' },
     });
     mount(<MoneyPage />);
-    const box = await screen.findByRole('region', { name: 'أكثر ما يكسّبك' });
+    const box = await screen.findByRole('region', { name: 'الأعلى ربحًا' });
     await waitFor(() => expect(box.textContent).toContain('حليب'));
     expect(box.textContent).toContain('بلا تكلفة شراء');
-    expect(screen.queryByRole('region', { name: 'مكسب كل مشروع' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'ربح كل مشروع' })).toBeNull();
   });
 });
 
@@ -748,10 +748,10 @@ describe('a factory', () => {
     mount(<HomePage />);
     const box = await screen.findByRole('region', { name: /بقيت/ });
     expect(box.textContent).toContain('بيانات المصنع');
-    expect(box.textContent).toContain('رصيد الخامات');
+    expect(box.textContent).toContain('رصيد المواد الخام');
     fireEvent.click(within(box).getByRole('button', { name: 'ابدأ' }));
     fireEvent.change(await screen.findByLabelText('اسم المنتج'), { target: { value: 'مكتب' } });
-    fireEvent.change(screen.getByLabelText('اسم الخامة 1'), { target: { value: 'خشب' } });
+    fireEvent.change(screen.getByLabelText('اسم المادة الخام 1'), { target: { value: 'خشب' } });
     fireEvent.change(screen.getByLabelText('الكمية 1'), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'احفظ المنتج' }));
     await waitFor(() => expect(sent('POST', '/v1/manufacturing/recipes')).toHaveLength(1));
@@ -819,7 +819,7 @@ describe('a factory', () => {
     fireEvent.click(within(box).getByRole('button', { name: 'ابدأ' }));
     fireEvent.change(await screen.findByLabelText('كمية خشب'), { target: { value: '100' } });
     fireEvent.change(screen.getByLabelText('تكلفة الوحدة من خشب'), { target: { value: '90' } });
-    fireEvent.click(screen.getByRole('button', { name: 'سجّل الرصيد' }));
+    fireEvent.click(screen.getByRole('button', { name: 'تسجيل الرصيد' }));
     await waitFor(() => expect(sent('POST', '/v1/inventory/adjustments/d/post')).toHaveLength(1));
     expect(sent('POST', '/v1/inventory/adjustments')[0]!.body).toMatchObject({
       kind: 'opening',
@@ -858,7 +858,7 @@ describe('a factory', () => {
     const box = await screen.findByRole('region', { name: /بقيت/ });
     fireEvent.click(within(box).getByRole('button', { name: 'ابدأ' }));
     fireEvent.change(await screen.findByLabelText('اسم المنتج'), { target: { value: 'مكتب' } });
-    fireEvent.change(screen.getByLabelText('اسم الخامة 1'), { target: { value: 'خشب' } });
+    fireEvent.change(screen.getByLabelText('اسم المادة الخام 1'), { target: { value: 'خشب' } });
     fireEvent.change(screen.getByLabelText('الكمية 1'), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'احفظ المنتج' }));
     expect(await screen.findByText(/مسجلة بوحدة «متر»/)).toBeTruthy();
@@ -882,7 +882,7 @@ describe('a factory', () => {
     fireEvent.click(within(box).getByRole('button', { name: 'ابدأ' }));
     fireEvent.change(await screen.findByLabelText('كمية خشب'), { target: { value: '100' } });
     fireEvent.change(screen.getByLabelText('تكلفة الوحدة من خشب'), { target: { value: '90' } });
-    const save = () => screen.getByRole('button', { name: 'سجّل الرصيد' }) as HTMLButtonElement;
+    const save = () => screen.getByRole('button', { name: 'تسجيل الرصيد' }) as HTMLButtonElement;
     await waitFor(() => expect(save().disabled).toBe(false));
     fireEvent.click(save());
     await waitFor(() => expect(sent('DELETE', '/v1/inventory/adjustments/d')).toHaveLength(1));
@@ -953,16 +953,16 @@ describe('a restaurant', () => {
     const box = await screen.findByRole('region', { name: /بقيت/ });
     expect(box.textContent).toContain('بيانات المطعم');
     fireEvent.click(within(box).getByRole('button', { name: 'ابدأ' }));
-    fireEvent.change(await screen.findByLabelText('اسم الأكلة أو المشروب'), {
+    fireEvent.change(await screen.findByLabelText('اسم الطبق أو المشروب'), {
       target: { value: 'شاورما' },
     });
-    fireEvent.change(screen.getByLabelText('سعر البيع (اللي الزبون بيدفعه)'), {
+    fireEvent.change(screen.getByLabelText('سعر البيع (ما يدفعه العميل)'), {
       target: { value: '20' },
     });
-    fireEvent.click(screen.getByText('مقاديره، لحساب مكسبه (اختياري)'));
-    fireEvent.change(screen.getByLabelText('اسم الخامة 1'), { target: { value: 'دجاج' } });
+    fireEvent.click(screen.getByText('مكوناته، لحساب ربحه (اختياري)'));
+    fireEvent.change(screen.getByLabelText('اسم المادة الخام 1'), { target: { value: 'دجاج' } });
     fireEvent.change(screen.getByLabelText('الكمية 1'), { target: { value: '0.2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'أضف للمنيو' }));
+    fireEvent.click(screen.getByRole('button', { name: 'أضف إلى قائمة الطعام' }));
     await waitFor(() => expect(sent('POST', '/v1/restaurant/menu-items')).toHaveLength(1));
     const items = sent('POST', '/v1/inventory/items').map((c) => c.body);
     expect(items[0]).toMatchObject({ nameAr: 'شاورما', isStocked: false, salePriceGross: '20' });
@@ -984,7 +984,7 @@ describe('a restaurant', () => {
 
   it('adds numbered tables in a dining room, only those missing', async () => {
     replies['GET /v1/restaurant/menu'] = ok({
-      sections: [{ id: 's1', name: 'المنيو', items: [{ id: 'm1' }] }],
+      sections: [{ id: 's1', name: 'قائمة الطعام', items: [{ id: 'm1' }] }],
       groups: [],
       soldOut: [],
     });
@@ -993,7 +993,7 @@ describe('a restaurant', () => {
     mount(<HomePage />);
     const box = await screen.findByRole('region', { name: /بقيت/ });
     fireEvent.click(within(box).getByRole('button', { name: 'ابدأ' }));
-    fireEvent.change(await screen.findByLabelText('كم طاولة عندك؟'), { target: { value: '3' } });
+    fireEvent.change(await screen.findByLabelText('كم طاولة لديك؟'), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'أضف الطاولات' }));
     await waitFor(() => expect(sent('POST', '/v1/restaurant/tables')).toHaveLength(3));
     expect(sent('POST', '/v1/restaurant/tables')[0]!.body).toEqual({
@@ -1048,20 +1048,20 @@ describe('a restaurant', () => {
       { item: { id: 'd1' }, unitCost: '5', isActive: true },
     ]);
     mount(<MoneyPage />);
-    const box = await screen.findByRole('region', { name: 'كل صنف بيكسب كام' });
+    const box = await screen.findByRole('region', { name: 'ربح كل صنف' });
     await waitFor(() => expect(box.textContent).toContain('شاورما'));
-    expect(box.textContent).toMatch(/مكسب 30/);
+    expect(box.textContent).toMatch(/ربح 30/);
     expect(box.textContent).toContain('بلا تكلفة');
     expect(box.textContent).not.toContain('دجاج');
-    expect(box.textContent).toMatch(/مكسب 4[^0-9]/);
-    expect(await screen.findAllByRole('region', { name: 'لك عند العملاء' })).toHaveLength(1);
+    expect(box.textContent).toMatch(/ربح 4[^0-9]/);
+    expect(await screen.findAllByRole('region', { name: 'مستحق على العملاء' })).toHaveLength(1);
   });
 
   it('does not add a dish while the company tax details are unknown', async () => {
     delete replies['GET /v1/company'];
     mount(<HomePage />);
     const box = await screen.findByRole('region', { name: /بقيت/ });
-    expect(box.textContent).toContain('المنيو');
+    expect(box.textContent).toContain('قائمة الطعام');
     expect(within(box).queryByRole('button', { name: 'ابدأ' })).toBeNull();
   });
 });
@@ -1118,12 +1118,13 @@ describe('a repair shop', () => {
       return inner(url, init);
     });
     mount(<HomePage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'استلم جهاز' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'استلام جهاز' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(await within(dialog).findByLabelText('العميل'), { target: { value: 'c1' } });
     fireEvent.change(within(dialog).getByLabelText('الجهاز'), { target: { value: 'غسالة' } });
     fireEvent.change(within(dialog).getByLabelText('العطل'), { target: { value: 'لا تعصر' } });
-    const press = () => fireEvent.click(within(dialog).getByRole('button', { name: 'استلمته' }));
+    const press = () =>
+      fireEvent.click(within(dialog).getByRole('button', { name: 'تم الاستلام' }));
     press();
     await within(dialog).findByRole('alert');
     press();
@@ -1161,7 +1162,7 @@ describe('a repair shop', () => {
     });
     replies['POST /v1/maintenance/receive'] = ok({ id: 'o1' }, 201);
     mount(<HomePage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'استلم جهاز' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'استلام جهاز' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(await within(dialog).findByLabelText('العميل'), { target: { value: 'c1' } });
     fireEvent.change(within(dialog).getByLabelText('أجهزة العميل المسجلة'), {
@@ -1169,7 +1170,7 @@ describe('a repair shop', () => {
     });
     expect(within(dialog).queryByLabelText('الجهاز')).toBeNull();
     fireEvent.change(within(dialog).getByLabelText('العطل'), { target: { value: 'لا تبرد' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'استلمته' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'تم الاستلام' }));
     await waitFor(() => expect(nav.router.push).toHaveBeenCalledWith('/maintenance/orders/o1'));
     const body = sent('POST', '/v1/maintenance/receive')[0]!.body;
     expect(body).toMatchObject({ customerId: 'c1', equipmentId: 'e1' });
@@ -1191,14 +1192,14 @@ describe('a repair shop', () => {
     replies['POST /v1/sales/customers'] = ok({ id: 'c9', code: 'C-0001' }, 201);
     replies['POST /v1/maintenance/receive'] = ok({ id: 'o1' }, 201);
     mount(<HomePage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'استلم جهاز' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'استلام جهاز' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(await within(dialog).findByLabelText('اسم العميل'), {
       target: { value: 'منى' },
     });
     fireEvent.change(within(dialog).getByLabelText('الجهاز'), { target: { value: 'ثلاجة' } });
     fireEvent.change(within(dialog).getByLabelText('العطل'), { target: { value: 'لا تبرد' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'استلمته' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'تم الاستلام' }));
     await waitFor(() => expect(nav.router.push).toHaveBeenCalledWith('/maintenance/orders/o1'));
     expect(sent('POST', '/v1/sales/customers')).toHaveLength(1);
     expect(sent('POST', '/v1/maintenance/receive')[0]!.body).toMatchObject({ customerId: 'c9' });
@@ -1227,7 +1228,7 @@ describe('a repair shop', () => {
       return inner(url, init);
     });
     mount(<HomePage />);
-    const give = await screen.findByRole('link', { name: /سلّمه وحاسب/ });
+    const give = await screen.findByRole('link', { name: /التسليم والمحاسبة/ });
     expect(give.getAttribute('href')).toBe('/maintenance/orders/done1');
     expect(screen.getByRole('link', { name: /ابدأه/ }).getAttribute('href')).toBe(
       '/maintenance/orders/open1',
@@ -1382,7 +1383,7 @@ describe('a product for an online shop', () => {
 
   const fill = (name: string) => {
     fireEvent.change(screen.getByLabelText('اسم المنتج'), { target: { value: name } });
-    fireEvent.change(screen.getByLabelText('سعر البيع (اللي العميل بيدفعه)'), {
+    fireEvent.change(screen.getByLabelText('سعر البيع (ما يدفعه العميل)'), {
       target: { value: '50' },
     });
   };
@@ -1450,7 +1451,7 @@ describe('collecting a shop order', () => {
 
   it('invoices, posts, then opens the receipt', async () => {
     mount(<ShopOrderPage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'حصّل المبلغ' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'تحصيل المبلغ' }));
     await waitFor(() =>
       expect(nav.router.push).toHaveBeenCalledWith('/sales/receipts/new?customer=c1&invoice=v1'),
     );

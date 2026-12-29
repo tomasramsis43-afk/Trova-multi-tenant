@@ -245,11 +245,11 @@ function SalesEditor({ value, onChange }: EditorProps) {
             ))}
         </SelectField>
         <SelectField
-          label={tr('المخزن')}
+          label={tr('المستودع')}
           value={text(value.warehouseId)}
           onChange={(e) => set({ warehouseId: e.target.value })}
         >
-          <option value="">{tr('اختر المخزن')}</option>
+          <option value="">{tr('اختر المستودع')}</option>
           {warehouses.map((w) => (
             <option key={w.id} value={w.id}>
               {w.nameAr}

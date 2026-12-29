@@ -126,7 +126,7 @@ function Sale({
       const amount = typedNumber(typed, 4);
       if (!amount || compare(amount, '0') <= 0) throw new Error(tr('الكمية غير صحيحة.'));
       if (compare(amount, i.qty) > 0)
-        throw new Error(`${i.name}: ${tr('أكبر من اللي على السيارة.')}`);
+        throw new Error(`${i.name}: ${tr('أكبر من الكمية الموجودة على السيارة.')}`);
       const lot = lots[i.itemId] ?? '';
       if (i.tracking !== 'none') {
         if (!lot) throw new Error(`${i.name}: ${tr('اختر التشغيلة.')}`);
@@ -176,14 +176,14 @@ function Sale({
           total: priced.total,
           paid: cash ? priced.total : '0',
         },
-        `${tr('اتسجل البيع')}: ${priced.total} ${currency}`,
+        `${tr('سُجِّل البيع')}: ${priced.total} ${currency}`,
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : tr('الكمية غير صحيحة.'));
     }
   }
 
-  if (!items.length) return <p className="t-muted">{tr('السيارة فاضية.')}</p>;
+  if (!items.length) return <p className="t-muted">{tr('السيارة فارغة.')}</p>;
   return (
     <>
       {error ? <Alert tone="bad" title={error} /> : null}
@@ -269,7 +269,7 @@ function Collect({
         setError(null);
         onRecord(
           { ...base(shop.id), kind: 'collect', amount },
-          `${tr('اتسجل التحصيل')}: ${amount} ${currency}`,
+          `${tr('سُجِّل التحصيل')}: ${amount} ${currency}`,
         );
       }}
     >
@@ -281,7 +281,7 @@ function Collect({
         onChange={(e) => setText(e.target.value)}
       />
       <button type="submit" className="t-btn t-btn-primary">
-        {tr('سجّل التحصيل')}
+        {tr('تسجيل التحصيل')}
       </button>
     </form>
   );
@@ -294,7 +294,9 @@ function Return({ shop, onRecord }: { shop: Shop; onRecord: OnRecord }) {
   const [error, setError] = useState<string | null>(null);
   const invoice = shop.invoices.find((i) => i.id === invoiceId);
   if (!shop.invoices.length) {
-    return <p className="t-muted">{tr('مفيش فواتير من سيارتك للعميل ده في آخر 30 يوم.')}</p>;
+    return (
+      <p className="t-muted">{tr('لا توجد فواتير من سيارتك لهذا العميل خلال آخر 30 يومًا.')}</p>
+    );
   }
 
   function send() {
@@ -320,7 +322,7 @@ function Return({ shop, onRecord }: { shop: Shop; onRecord: OnRecord }) {
         lines,
         reason: reason.trim(),
       },
-      tr('اتسجل المرتجع.'),
+      tr('سُجِّل المرتجع.'),
     );
   }
 
@@ -374,7 +376,7 @@ function Return({ shop, onRecord }: { shop: Shop; onRecord: OnRecord }) {
         onChange={(e) => setReason(e.target.value)}
       />
       <button type="button" className="t-btn t-btn-primary" onClick={send}>
-        {tr('سجّل المرتجع')}
+        {tr('تسجيل المرتجع')}
       </button>
     </>
   );
@@ -398,7 +400,7 @@ function Visit({ shop, onRecord }: { shop: Shop; onRecord: OnRecord }) {
               ...(note.trim() ? { note: note.trim() } : {}),
               ...where,
             },
-            tr('اتسجلت الزيارة.'),
+            tr('سُجِّلت الزيارة.'),
           );
           if (!saved) setBusy(false);
         });
@@ -422,7 +424,7 @@ function Visit({ shop, onRecord }: { shop: Shop; onRecord: OnRecord }) {
         onChange={(e) => setNote(e.target.value)}
       />
       <button type="submit" className="t-btn t-btn-primary" disabled={busy}>
-        {tr('سجّل الزيارة')}
+        {tr('تسجيل الزيارة')}
       </button>
     </form>
   );

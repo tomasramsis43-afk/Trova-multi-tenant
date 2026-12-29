@@ -66,7 +66,9 @@ function MfaForm() {
         <SubmitButton busy={busy}>{tr('تأكيد')}</SubmitButton>
       </form>
       <p>
-        <Link href={`/login?next=${encodeURIComponent(next)}`}>{tr('ارجع لتسجيل الدخول')}</Link>
+        <Link href={`/login?next=${encodeURIComponent(next)}`}>
+          {tr('العودة إلى تسجيل الدخول')}
+        </Link>
       </p>
     </AuthCard>
   );

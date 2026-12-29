@@ -88,7 +88,7 @@ export default function CampaignPage() {
         const res = await post(`recipients/${r.id}/whatsapp`);
         if (res.optedOut) {
           tab?.close();
-          return tr('{name} أوقف الرسائل، فتخطيناه.', { name: r.name });
+          return tr('ألغى {name} الاشتراك في الرسائل، فتم تخطيه.', { name: r.name });
         }
         if (tab) {
           tab.opener = null;

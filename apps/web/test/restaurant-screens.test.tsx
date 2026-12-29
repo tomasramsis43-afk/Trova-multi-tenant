@@ -455,7 +455,7 @@ describe('menu, setup and history', () => {
     access({ isOwner: false, permissions: ['restaurant.orders.manage'] });
     replies['PUT /v1/restaurant/sold-out'] = ok({});
     mount(<RestaurantMenuPage />);
-    fireEvent.click(await screen.findByLabelText('شاي خلص'));
+    fireEvent.click(await screen.findByLabelText('شاي: نفد'));
     await waitFor(() =>
       expect(sent('PUT', '/v1/restaurant/sold-out')).toEqual([
         { branchId: 'b1', itemId: 'i2', soldOut: true },
@@ -471,7 +471,7 @@ describe('menu, setup and history', () => {
     ]);
     replies['POST /v1/restaurant/menu-items'] = ok({ id: 'm7' }, 201);
     mount(<RestaurantMenuPage />);
-    await screen.findByLabelText('شاي خلص');
+    await screen.findByLabelText('شاي: نفد');
     fireEvent.click(button('إضافة صنف'));
     fireEvent.click(await screen.findByRole('button', { name: /عصير/ }));
     type('محطة المطبخ', 's1');

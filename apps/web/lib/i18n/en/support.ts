@@ -4,7 +4,7 @@ export const support: Dictionary = {
   'المقالة غير موجودة': 'Article not found',
   'كل المقالات': 'All articles',
   'لم تجد ما تحتاجه؟': "Didn't find what you need?",
-  'شروحات قصيرة، وتذاكر دعم لو احتجت مساعدة منا.':
+  'شروحات قصيرة، وتذاكر دعم إذا احتجت إلى مساعدة منا.':
     'Short guides, and support tickets if you need our help.',
   'جولة تعريفية': 'Guided tour',
   'ابحث في المساعدة': 'Search help',

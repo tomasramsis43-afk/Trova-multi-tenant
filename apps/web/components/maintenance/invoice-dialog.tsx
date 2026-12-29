@@ -213,7 +213,7 @@ export function InvoiceDialog({
           {total !== null ? (
             <p style={{ margin: 0, gridColumn: '1 / -1' }}>
               <b>
-                {tr('العميل هيدفع {total}', {
+                {tr('سيدفع العميل {total}', {
                   total: `${formatAmount(total)} ${currency}`,
                 })}
               </b>

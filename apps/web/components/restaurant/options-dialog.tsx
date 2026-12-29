@@ -94,7 +94,7 @@ export function OptionsDialog({
               >
                 <span>{o.name}</span>
                 {o.soldOut ? (
-                  <small>{tr('خلص')}</small>
+                  <small>{tr('نفد')}</small>
                 ) : o.itemId && o.unitPrice ? (
                   <small className="t-num">
                     +{money(shelfPrice({ ...o, unitPrice: o.unitPrice }, currency))}

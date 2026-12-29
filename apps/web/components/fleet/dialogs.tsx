@@ -566,11 +566,7 @@ export function ExpenseDialog({
           value={date}
           onChange={(e) => setDate(e.target.value)}
         />
-        <SelectField
-          label={tr('اتدفع من')}
-          value={cashId}
-          onChange={(e) => setCash(e.target.value)}
-        >
+        <SelectField label={tr('دُفع من')} value={cashId} onChange={(e) => setCash(e.target.value)}>
           {cash.map((a) => (
             <option key={a.id} value={a.id}>
               {a.code} {a.nameAr}

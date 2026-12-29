@@ -13,7 +13,7 @@ import { money, useSave } from './dialogs';
 export type OwnerAction = 'payout' | 'expense' | 'fee';
 
 const TITLES = {
-  payout: 'توريد للمالك',
+  payout: 'سداد مستحقات المالك',
   expense: 'مصروف على المالك',
   fee: 'خصم أتعاب الإدارة',
 } as const;
@@ -83,7 +83,7 @@ export function OwnerDialog({
       {action === 'payout' && Number(feeDue) > 0 ? (
         <Alert
           tone="warn"
-          title={tr('فيه أتعاب لم تُخصم: {amount} قبل الضريبة. اخصمها الأول.', {
+          title={tr('توجد أتعاب لم تُخصم: {amount} قبل الضريبة. اخصمها أولًا.', {
             amount: formatAmount(feeDue),
           })}
         />

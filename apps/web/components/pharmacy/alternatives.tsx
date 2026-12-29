@@ -76,7 +76,7 @@ export function Alternatives({ drug, onClose }: { drug: Drug; onClose: () => voi
           </table>
         </div>
       ) : (
-        <Empty title={tr('مفيش بديل بنفس المادة الفعالة')} icon="info" />
+        <Empty title={tr('لا يوجد بديل بالمادة الفعالة نفسها')} icon="info" />
       )}
     </Dialog>
   );

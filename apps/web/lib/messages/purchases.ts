@@ -79,7 +79,7 @@ export const PURCHASES_ERRORS: Record<string, string> = {
     'سند الصرف موزَّع على فاتورة في فرع آخر. عكسه يحتاج صلاحية على ذلك الفرع.',
   PAYMENT_REVERSED: 'السند معكوس بالفعل.',
   REVERSAL_BEFORE_PAYMENT: 'تاريخ العكس قبل تاريخ السند.',
-  CONTROL_ACCOUNT_MISSING: 'أحد حسابات الرقابة غير مُعدّ. أكمل إعداد المحاسبة أولًا.',
+  CONTROL_ACCOUNT_MISSING: 'أحد حسابات المراقبة غير مُعدّ. أكمل إعداد المحاسبة أولًا.',
   COST_INVALID: 'تكلفة الصنف غير صحيحة.',
   COST_REQUIRED: 'تكلفة الصنف مطلوبة.',
   INSUFFICIENT_STOCK: 'الرصيد في المستودع لا يكفي لهذه الكمية.',

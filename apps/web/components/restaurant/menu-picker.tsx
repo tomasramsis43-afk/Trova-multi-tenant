@@ -61,7 +61,7 @@ export function MenuPicker({
             >
               <b>{i.name}</b>
               {i.soldOut ? (
-                <span className="t-badge is-bad">{tr('خلص')}</span>
+                <span className="t-badge is-bad">{tr('نفد')}</span>
               ) : !i.sellable ? (
                 <span className="t-badge is-warn">{tr('غير متاح للبيع')}</span>
               ) : (

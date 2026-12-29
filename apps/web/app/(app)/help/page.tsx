@@ -34,7 +34,7 @@ function HelpCenter() {
       <div className="t-ph">
         <div>
           <h1>{tr('مركز المساعدة')}</h1>
-          <p className="t-muted">{tr('شروحات قصيرة، وتذاكر دعم لو احتجت مساعدة منا.')}</p>
+          <p className="t-muted">{tr('شروحات قصيرة، وتذاكر دعم إذا احتجت إلى مساعدة منا.')}</p>
         </div>
         <div className="t-row t-push">
           <button type="button" className="t-btn t-btn-secondary" onClick={startTour}>

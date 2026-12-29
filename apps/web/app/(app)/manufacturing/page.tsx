@@ -66,7 +66,7 @@ export default function ProductionOrdersPage() {
         <div className="t-row t-push">
           {may('recipes.view') ? (
             <Link href="/manufacturing/recipes" className="t-btn t-btn-secondary">
-              {tr('الوصفات')}
+              {tr('قوائم المكونات')}
             </Link>
           ) : null}
           {manage ? (
@@ -103,12 +103,12 @@ export default function ProductionOrdersPage() {
             search || status ? (
               <Empty title={tr('لا توجد أوامر مطابقة')} icon="info" />
             ) : noRecipe ? (
-              <Empty title={tr('ابدأ بأول وصفة')} icon="info">
-                {tr('أمر الإنتاج يحتاج وصفة تحدد خامات المنتج.')}{' '}
+              <Empty title={tr('ابدأ بأول قائمة مكونات')} icon="info">
+                {tr('يحتاج أمر الإنتاج إلى قائمة مكونات تحدد المواد الخام للمنتج.')}{' '}
                 {may('recipes.manage') ? (
-                  <Link href="/manufacturing/recipes/new">{tr('أنشئ أول وصفة')}</Link>
+                  <Link href="/manufacturing/recipes/new">{tr('أنشئ أول قائمة مكونات')}</Link>
                 ) : (
-                  tr('اطلب ممن يدير الوصفات إضافتها.')
+                  tr('اطلب ممن يدير قوائم المكونات إضافتها.')
                 )}
               </Empty>
             ) : (

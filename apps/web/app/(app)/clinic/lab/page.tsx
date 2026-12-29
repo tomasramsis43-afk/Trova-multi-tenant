@@ -27,7 +27,7 @@ export default function ClinicLabPage() {
   return (
     <>
       <div className="t-ph">
-        <h1>{tr('المعمل والأشعة')}</h1>
+        <h1>{tr('المختبر والأشعة')}</h1>
       </div>
       {may('lab.manage') ? <Queue writable={writable} /> : null}
       {may('setup.manage') ? <TestList writable={writable} /> : null}
@@ -226,7 +226,7 @@ function TestList({ writable }: { writable: boolean }) {
           </table>
         </div>
       ) : (
-        <Empty title={tr('أضف التحاليل وأنواع الأشعة اللي بتعملها')} icon="info" />
+        <Empty title={tr('أضف التحاليل وأنواع الأشعة التي تُجريها')} icon="info" />
       )}
       {open ? (
         <TestDialog

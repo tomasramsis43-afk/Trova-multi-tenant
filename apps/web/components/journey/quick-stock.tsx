@@ -155,10 +155,10 @@ export function QuickStock({ onDone, onCancel }: { onDone: () => void; onCancel:
       }}
     >
       <Messages error={error} notice={notice} />
-      {waiting.data ? <p className="t-muted">{tr('في رصيد افتتاحي مستني الاعتماد.')}</p> : null}
+      {waiting.data ? <p className="t-muted">{tr('يوجد رصيد افتتاحي بانتظار الاعتماد.')}</p> : null}
       {materials.length === 0 ? (
         <>
-          <p>{tr('كل خامات الوصفات لها رصيد.')}</p>
+          <p>{tr('لكل المواد الخام في قوائم المكونات رصيد.')}</p>
           {full}
         </>
       ) : (
@@ -200,7 +200,7 @@ export function QuickStock({ onDone, onCancel }: { onDone: () => void; onCancel:
             className="t-btn t-btn-primary"
             disabled={busy || !valid || sentForApproval || waiting.data !== false}
           >
-            {tr('سجّل الرصيد')}
+            {tr('تسجيل الرصيد')}
           </button>
         ) : null}
         <button type="button" className="t-btn t-btn-ghost" onClick={onCancel}>

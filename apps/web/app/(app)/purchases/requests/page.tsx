@@ -591,7 +591,7 @@ function RequestView({
         }))}
         notes={[
           d.neededDate ? `مطلوب التوريد قبل ${formatDate(d.neededDate)}` : null, // i18n-ignore
-          'برجاء إرسال أسعاركم ومدة التوريد وصلاحية العرض.', // i18n-ignore
+          'يُرجى إرسال أسعاركم ومدة التوريد وصلاحية العرض.', // i18n-ignore
         ]}
       />
       {d.quotes && (d.quotes.length > 0 || open) ? (

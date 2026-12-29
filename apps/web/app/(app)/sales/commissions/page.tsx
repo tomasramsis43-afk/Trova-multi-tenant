@@ -75,7 +75,7 @@ export default function CommissionsPage() {
           payableAccountId: payable,
         },
       });
-      return tr('اتعتمدت العمولة واتسجل قيدها.');
+      return tr('اعتُمدت العمولة وسُجِّل قيدها.');
     });
     if (ok) report.reload();
   }
@@ -99,11 +99,11 @@ export default function CommissionsPage() {
   return (
     <>
       <div className="t-ph">
-        <h1>{tr('عمولات البائعين')}</h1>
+        <h1>{tr('عمولات المبيعات')}</h1>
       </div>
       <p className="t-muted">
         {tr(
-          'المبيعات قبل الضريبة بعد المرتجعات، والتحصيل (شامل الضريبة) من فواتير البائع، حسب تاريخ المستند.',
+          'المبيعات قبل الضريبة بعد المرتجعات، والتحصيل (شامل الضريبة) من فواتير موظف المبيعات، حسب تاريخ المستند.',
         )}
       </p>
       <Messages error={error ?? report.error} notice={notice} />
@@ -122,7 +122,7 @@ export default function CommissionsPage() {
       {!report.data ? (
         <Loading />
       ) : !report.data.rows.length ? (
-        <Empty title={tr('لا يوجد بائعون بعد')} icon="info" />
+        <Empty title={tr('لا يوجد موظفو مبيعات بعد')} icon="info" />
       ) : (
         <section className="t-panel">
           <ul className="t-list">
@@ -195,7 +195,8 @@ export default function CommissionsPage() {
           }}
         >
           <p>
-            {asking.name}: {asking.figures.amount}. {tr('الاعتماد بيعمل قيد، ومفيش إلغاء من هنا.')}
+            {asking.name}: {asking.figures.amount}.{' '}
+            {tr('يُنشئ الاعتماد قيدًا محاسبيًا، ولا يمكن إلغاؤه من هنا.')}
           </p>
         </ConfirmDialog>
       ) : null}

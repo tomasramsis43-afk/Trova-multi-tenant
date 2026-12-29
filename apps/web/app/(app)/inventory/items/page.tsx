@@ -137,7 +137,7 @@ export default function ItemsPage() {
       tax: formatAmount(tax),
     });
   } else if (priced) {
-    priceHint = tr('الزبون هيدفع {total}', {
+    priceHint = tr('سيدفع العميل {total}', {
       total: formatAmount(shelfPrice({ unitPrice: price, taxRate: rate }, currency)),
     });
   }

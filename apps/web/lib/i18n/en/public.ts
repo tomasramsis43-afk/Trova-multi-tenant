@@ -87,7 +87,7 @@ export const publicPages: Dictionary = {
   'ما نشاط شركتك؟': 'What does your company do?',
   'نختار لك الأقسام المناسبة، وتقدر تغيّرها طوال فترة التجربة.':
     'We pick the apps that suit you, and you can change them any time during the trial.',
-  'فعّلنا الأقسام المناسبة لنشاطك. عدّلها كما تحب.':
+  'فعّلنا الأقسام المناسبة لنشاطك. عدّلها كما تريد.':
     'We switched on the apps that suit your business. Change them as you like.',
   'اختر نشاط شركتك أولًا.': "Choose your company's line of business first.",
   'ويناسب نشاطك وسيتاح لاحقًا: {apps}.': 'Also suited to your business and coming later: {apps}.',
@@ -178,15 +178,14 @@ export const publicPages: Dictionary = {
   'لا يمكن لمالك الشركة استخدام الشركة دون هذه الحماية.':
     'The company owner cannot use the company without this protection.',
   'رمز التحقق الحالي': 'Current verification code',
-  'ارجع لتسجيل الدخول': 'Back to sign in',
   'انتهت مهلة رمز التحقق. سجّل الدخول من جديد.':
     'The time for the verification code ran out. Sign in again.',
   'الدخول بكلمة المرور فقط. الرمز مطلوب للوحة المالك.':
     'Sign-in uses the password only. The code is asked for the owner panel.',
   'طلب الرمز عند الدخول': 'Code at sign-in',
-  'تقدر تدخل بكلمة المرور فقط، ويفضل الرمز مطلوبًا للوحة المالك. ساعتها أي حد يعرف كلمة المرور يقدر يدخل شركتك.':
+  'يمكنك الدخول بكلمة المرور فقط، ويظل الرمز مطلوبًا للوحة المالك. وعندئذ يمكن لأي شخص يعرف كلمة المرور أن يدخل شركتك.':
     'You can sign in with the password only; the code stays required for the owner panel. Anyone who knows the password can then get into your company.',
-  'أي حد يعرف كلمة المرور يقدر يدخل شركتك. اطلب الرمز عند كل دخول لحماية أقوى.':
+  'يمكن لأي شخص يعرف كلمة المرور أن يدخل شركتك. اطلب الرمز عند كل دخول لحماية أقوى.':
     'Anyone who knows the password can get into your company. Ask for the code at every sign-in for stronger protection.',
   'لا تطلب الرمز عند الدخول': 'Do not ask for the code at sign-in',
   'اطلب الرمز عند كل دخول': 'Ask for the code at every sign-in',

@@ -108,7 +108,7 @@ function Orders() {
     return (
       <>
         {need === 'failed' ? (
-          <Alert tone="warn" title={tr('تعذّر حساب الخامات الناقصة، أضف السطور بنفسك.')} />
+          <Alert tone="warn" title={tr('تعذّر حساب المواد الخام الناقصة. أضف السطور بنفسك.')} />
         ) : need ? (
           <Alert
             tone="warn"

@@ -660,7 +660,7 @@ describe('purchase orders and goods receipts', () => {
     const roleId = (
       await send(c.s, 'post', '/v1/roles', {
         key: 'keeper',
-        nameAr: 'أمين مخزن',
+        nameAr: 'أمين مستودع',
         nameEn: 'Storekeeper',
         permissions: [
           'purchases.orders.view',

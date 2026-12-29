@@ -171,7 +171,7 @@ export function ProjectDialog({
           {finance ? (
             <>
               {money('contractValue', tr('قيمة العقد'))}
-              {money('budget', tr('ميزانية التكلفة'))}
+              {money('budget', tr('موازنة التكلفة'))}
               {money('hourlyCost', tr('تكلفة الساعة'))}
             </>
           ) : null}

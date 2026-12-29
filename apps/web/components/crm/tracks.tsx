@@ -86,7 +86,7 @@ export function Tracks({ stages, list, onMove, failed }: Props) {
         <div className="t-track-head" aria-hidden="true">
           <div className="t-track-cell">
             <div className="t-way">
-              {[...stages.map((s) => s.name), tr('كسبناها')].map((name, i) => (
+              {[...stages.map((s) => s.name), tr('رابحة')].map((name, i) => (
                 <span key={i} className="t-way-label" style={at(i, stages.length)} title={name}>
                   {name}
                 </span>
@@ -236,7 +236,7 @@ function Rail({
   const [dragging, setDragging] = useState(false);
   const count = stages.length;
   const shown = preview ?? index;
-  const shownName = stages[shown]?.name ?? tr('كسبناها');
+  const shownName = stages[shown]?.name ?? tr('رابحة');
   const href = `/crm/${lead.id}`;
 
   /** The nearest point to the pointer; `count` is the winning end. */
@@ -303,7 +303,7 @@ function Rail({
         style={{ width: `${(shown / count) * 100}%`, height: width, marginTop: -width / 2 }}
       />
       {[...stages, null].map((s, i) => {
-        const label = s?.name ?? tr('كسبناها');
+        const label = s?.name ?? tr('رابحة');
         if (!onMove) {
           return <span key={i} className="t-way-dot" style={at(i, count)} title={label} />;
         }
@@ -326,8 +326,8 @@ function Rail({
             tabIndex={-1}
             className="t-way-dot"
             style={at(i, count)}
-            title={tr('كسبناها: تُغلق من صفحة الفرصة')}
-            aria-label={tr('كسبناها: افتح صفحة الفرصة لإغلاقها')}
+            title={tr('رابحة: تُغلق من صفحة الفرصة')}
+            aria-label={tr('رابحة: افتح صفحة الفرصة لإغلاقها')}
           />
         );
       })}

@@ -91,7 +91,7 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   {
     key: 'accounting.journal.control',
     module: 'accounting',
-    nameAr: 'قيود يدوية على حسابات التحكم',
+    nameAr: 'قيود يدوية على حسابات المراقبة',
     nameEn: 'Manual lines on control accounts',
   },
   {
@@ -103,7 +103,7 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   {
     key: 'accounting.period.post_soft_closed',
     module: 'accounting',
-    nameAr: 'الترحيل في فترة مقفلة مبدئيًا',
+    nameAr: 'الترحيل في فترة مقفلة مؤقتًا',
     nameEn: 'Post in a soft-closed period',
   },
   {
@@ -577,13 +577,13 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   {
     key: 'manufacturing.recipes.view',
     module: 'manufacturing',
-    nameAr: 'عرض الوصفات',
+    nameAr: 'عرض قوائم المكونات',
     nameEn: 'View recipes',
   },
   {
     key: 'manufacturing.recipes.manage',
     module: 'manufacturing',
-    nameAr: 'إدارة الوصفات',
+    nameAr: 'إدارة قوائم المكونات',
     nameEn: 'Manage recipes',
   },
   {
@@ -745,19 +745,19 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   {
     key: 'clinic.billing.collect',
     module: 'clinic',
-    nameAr: 'تحصيل قيمة الكشف',
+    nameAr: 'تحصيل رسوم الكشف',
     nameEn: 'Collect visit fees',
   },
   {
     key: 'clinic.lab.manage',
     module: 'clinic',
-    nameAr: 'نتائج المعمل والأشعة',
+    nameAr: 'نتائج المختبر والأشعة',
     nameEn: 'Lab and imaging results',
   },
   {
     key: 'clinic.inpatient.manage',
     module: 'clinic',
-    nameAr: 'الإقامة: إدخال ونقل وخروج',
+    nameAr: 'القسم الداخلي: إدخال ونقل وخروج',
     nameEn: 'Admit, move and discharge inpatients',
   },
   {
@@ -769,7 +769,7 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   {
     key: 'clinic.billing.adjust',
     module: 'clinic',
-    nameAr: 'تعديل حساب إقامة بعد الخروج',
+    nameAr: 'تعديل حساب القسم الداخلي بعد الخروج',
     nameEn: 'Correct a discharged stay total',
   },
   {
@@ -799,7 +799,7 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   {
     key: 'distribution.settle.manage',
     module: 'distribution',
-    nameAr: 'تسوية آخر اليوم واستلام فلوس المندوب',
+    nameAr: 'التسوية اليومية وتوريد نقدية المندوب',
     nameEn: "Settle a rep's day and take over their cash",
   },
   {
@@ -859,13 +859,13 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   {
     key: 'realestate.collect',
     module: 'real_estate',
-    nameAr: 'تحصيل الإيجار والتأمين',
+    nameAr: 'تحصيل الإيجار ومبلغ الضمان',
     nameEn: 'Collect rent and deposits',
   },
   {
     key: 'realestate.payouts',
     module: 'real_estate',
-    nameAr: 'توريد الملاك وخصم الأتعاب ومصروفاتهم',
+    nameAr: 'سداد مستحقات الملاك وخصم الأتعاب والمصروفات',
     nameEn: 'Pay owners, charge the fee and record their expenses',
   },
   {
@@ -991,7 +991,7 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   {
     key: 'hotel.reservations.manage',
     module: 'hotel',
-    nameAr: 'الحجز والتسكين والخدمات الإضافية',
+    nameAr: 'الحجز وتسجيل الوصول والخدمات الإضافية',
     nameEn: 'Book, check guests in and add extras',
   },
   {

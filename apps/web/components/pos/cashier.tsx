@@ -808,7 +808,7 @@ export function Cashier({
                 >
                   <b>{i.nameAr}</b>
                   <small className="t-num">{i.barcode ?? i.sku}</small>
-                  {i.drug?.prescription ? <small>{tr('بوصفة')}</small> : null}
+                  {i.drug?.prescription ? <small>{tr('بوصفة طبية')}</small> : null}
                   <span className="pos-price t-num">{money(shelfPrice(i, config.currency))}</span>
                 </button>
               ))}

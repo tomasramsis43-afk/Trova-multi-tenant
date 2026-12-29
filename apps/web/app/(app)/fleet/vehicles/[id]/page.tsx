@@ -62,7 +62,7 @@ export default function VehiclePage() {
           </Link>
           {v && record ? (
             <button type="button" className="t-btn t-btn-primary" onClick={() => setAdding(true)}>
-              {tr('سجل مصروف')}
+              {tr('تسجيل مصروف')}
             </button>
           ) : null}
         </div>
@@ -80,7 +80,7 @@ export default function VehiclePage() {
             <section className="t-panel t-panel-b">
               <h2>{tr('المصروفات')}</h2>
               {data.data.expenses.length === 0 ? (
-                <p className="t-muted">{tr('مفيش مصروفات لسه')}</p>
+                <p className="t-muted">{tr('لا توجد مصروفات بعد')}</p>
               ) : (
                 <ul>
                   {data.data.expenses.map((e) => (
@@ -89,7 +89,7 @@ export default function VehiclePage() {
                       <span>{formatDate(e.date)}</span>
                       <b>{money(e.total, data.data!.options.currency)}</b>
                       {e.status === 'draft' ? (
-                        <span className="t-badge is-warn">{tr('مستني اعتماد')}</span>
+                        <span className="t-badge is-warn">{tr('بانتظار الاعتماد')}</span>
                       ) : e.status === 'reversed' ? (
                         <span className="t-badge is-bad">{tr('معكوس')}</span>
                       ) : null}
@@ -103,7 +103,7 @@ export default function VehiclePage() {
             <section className="t-panel t-panel-b">
               <h2>{tr('آخر الرحلات')}</h2>
               {data.data.trips.length === 0 ? (
-                <p className="t-muted">{tr('مفيش رحلات هنا')}</p>
+                <p className="t-muted">{tr('لا توجد رحلات هنا')}</p>
               ) : (
                 <ul>
                   {data.data.trips.slice(0, 20).map((t) => (

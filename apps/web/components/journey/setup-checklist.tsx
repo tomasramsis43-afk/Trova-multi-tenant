@@ -93,20 +93,20 @@ const STEPS: Record<SetupStepId, { title: string; hint: string }> = {
   project: { title: 'أول مشروع', hint: 'اسمه وقيمته وبنود العقد' },
   items: { title: 'الأصناف', hint: 'اسم وسعر، أو من ملف Excel' },
   till: { title: 'افتح الكاشير', hint: 'وبيع أول فاتورة' },
-  recipe: { title: 'أول منتج', hint: 'خاماته وكمياتها' },
-  materials: { title: 'رصيد الخامات', hint: 'اللي في المخزن دلوقتي' },
-  menu: { title: 'المنيو', hint: 'أكلاتك وأسعارها' },
+  recipe: { title: 'أول منتج', hint: 'المواد الخام وكمياتها' },
+  materials: { title: 'رصيد المواد الخام', hint: 'الموجود في المستودع حاليًا' },
+  menu: { title: 'قائمة الطعام', hint: 'أطباقك وأسعارها' },
   tables: { title: 'الطاولات', hint: 'عددها في الصالة' },
   device: { title: 'استلم أول جهاز', hint: 'العميل والجهاز والعطل' },
   parts: { title: 'قطع الغيار', hint: 'سعرها ورصيدك منها' },
   webProducts: { title: 'المنتجات', hint: 'الصورة والسعر والكمية' },
-  delivery: { title: 'التوصيل والدفع', hint: 'وبعدها ابعت رابط متجرك للناس' },
+  delivery: { title: 'التوصيل والدفع', hint: 'ثم أرسل رابط متجرك إلى العملاء' },
   doctor: { title: 'أول طبيب', hint: 'القسم وسعر الكشف' },
   patient: { title: 'أول مريض', hint: 'يكفي الاسم والجوال' },
-  rep: { title: 'أول مندوب', hint: 'اسمه، وسيارته بتتعمل لوحدها' },
+  rep: { title: 'أول مندوب', hint: 'اسمه، وتُنشأ سيارته تلقائيًا' },
   route: { title: 'أول خط سير', hint: 'أيامه وعملاؤه بالترتيب' },
   property: { title: 'أول عقار', hint: 'اسمه ووحداته' },
-  lease: { title: 'أول عقد', hint: 'إيجار أو بيع لوحدة فاضية' },
+  lease: { title: 'أول عقد', hint: 'إيجار أو بيع لوحدة شاغرة' },
   rooms: { title: 'الغرف', hint: 'أنواعها وأسعارها وأرقامها' },
   booking: { title: 'أول حجز', hint: 'النزيل والغرفة والتواريخ' },
   group: { title: 'أول فصل أو دورة', hint: 'الاسم والرسوم وتاريخ البداية' },
@@ -349,7 +349,7 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
         {taxKnown && setup.untaxed.length && canCompany(access, 'inventory.items.manage') ? (
           <p className="t-slim">
             <span>
-              {tr('{n} أصناف بسعر ومن غير ضريبة، فلا تظهر في الكاشير', { n: setup.untaxed.length })}
+              {tr('{n} أصناف بسعر وبدون ضريبة، فلا تظهر في الكاشير', { n: setup.untaxed.length })}
             </span>
             <button
               type="button"
@@ -375,7 +375,9 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
               <small>{s.done ? tr('تم') : tr(STEPS[s.id].hint)}</small>
               {s.id === 'till' && can(access, 'pos.devices.manage') ? (
                 <small>
-                  <Link href="/pos-admin">{tr('تقبل شبكة؟ أضف طريقة الدفع من هنا')}</Link>
+                  <Link href="/pos-admin">
+                    {tr('هل تقبل الدفع بالبطاقة؟ أضف طريقة الدفع من هنا')}
+                  </Link>
                 </small>
               ) : null}
               {s.id === 'company' && !s.done ? (
@@ -450,7 +452,7 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
       {adding === 'menu' ? (
         <Dialog
           wide
-          title={tr('المنيو')}
+          title={tr('قائمة الطعام')}
           onClose={() => {
             setAdding(null);
             onChange();
@@ -590,7 +592,7 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
         </Dialog>
       ) : null}
       {adding === 'materials' ? (
-        <Dialog wide title={tr('رصيد الخامات')} onClose={() => setAdding(null)} footer={null}>
+        <Dialog wide title={tr('رصيد المواد الخام')} onClose={() => setAdding(null)} footer={null}>
           <QuickStock
             onCancel={() => setAdding(null)}
             onDone={() => {

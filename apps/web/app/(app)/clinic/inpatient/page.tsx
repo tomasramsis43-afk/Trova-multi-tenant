@@ -36,7 +36,7 @@ export default function InpatientPage() {
   return (
     <>
       <div className="t-ph">
-        <h1>{tr('الإقامة والعمليات')}</h1>
+        <h1>{tr('القسم الداخلي والجراحة')}</h1>
       </div>
       {sees || may('setup.manage') ? (
         <Beds writable={writable} onChanged={() => setChanges((n) => n + 1)} />
@@ -105,7 +105,7 @@ function Beds({ writable, onChanged }: { writable: boolean; onChanged: () => voi
                     ) : b.taken ? (
                       <span className="t-badge is-warn">{tr('مشغول')}</span>
                     ) : (
-                      <span className="t-badge is-ok">{tr('فاضي')}</span>
+                      <span className="t-badge is-ok">{tr('شاغر')}</span>
                     )}
                   </td>
                   <td data-label={tr('سعر الليلة')}>{formatAmount(b.dailyPrice, 2)}</td>
@@ -116,7 +116,7 @@ function Beds({ writable, onChanged }: { writable: boolean; onChanged: () => voi
                         className="t-btn t-btn-secondary"
                         onClick={() => setAdmit(b)}
                       >
-                        {tr('دخول مريض')}
+                        {tr('إدخال مريض')}
                       </button>
                     ) : null}
                     {writable && may('inpatient.manage') && b.occupant ? (
@@ -141,7 +141,7 @@ function Beds({ writable, onChanged }: { writable: boolean; onChanged: () => voi
                           })
                         }
                       >
-                        {tr('العربون')}
+                        {tr('الدفعة المقدمة')}
                       </button>
                     ) : null}
                     {setup ? (
@@ -284,7 +284,7 @@ function StayActions({ bed, beds, onChanged }: { bed: Bed; beds: Bed[]; onChange
                 disabled={busy}
                 onClick={() => (undoing ? void send('cancel', {}) : setUndoing(true))}
               >
-                {undoing ? tr('اضغط تاني لتأكيد إلغاء الدخول') : tr('الدخول اتسجل بالغلط: إلغاؤه')}
+                {undoing ? tr('اضغط مرة أخرى لتأكيد إلغاء الإدخال') : tr('إلغاء إدخال سُجِّل بالخطأ')}
               </button>
             </>
           )}
@@ -307,7 +307,7 @@ function Discharged({ writable }: { writable: boolean }) {
   return (
     <section className="t-panel" aria-labelledby="h-out">
       <div className="t-panel-h">
-        <h2 id="h-out">{tr('خرجوا')}</h2>
+        <h2 id="h-out">{tr('المغادرون')}</h2>
         <button type="button" className="t-btn t-btn-ghost t-push" onClick={list.reload}>
           {tr('تحديث')}
         </button>
@@ -352,7 +352,7 @@ function Discharged({ writable }: { writable: boolean }) {
                     ) : null}
                     {may('billing.collect') ? (
                       <button type="button" className="t-linkbtn" onClick={() => setDeposits(a)}>
-                        {tr('العربون')}
+                        {tr('الدفعة المقدمة')}
                       </button>
                     ) : null}
                     {a.adjustable && writable && may('billing.adjust') ? (
@@ -560,10 +560,10 @@ function Procedures({ writable }: { writable: boolean }) {
   return (
     <section className="t-panel" aria-labelledby="h-proc">
       <div className="t-panel-h">
-        <h2 id="h-proc">{tr('قائمة العمليات وأسعارها')}</h2>
+        <h2 id="h-proc">{tr('قائمة العمليات الجراحية وأسعارها')}</h2>
         {writable ? (
           <button type="button" className="t-btn t-btn-ghost t-push" onClick={() => setOpen('new')}>
-            {tr('عملية جديدة')}
+            {tr('عملية جراحية جديدة')}
           </button>
         ) : null}
       </div>
@@ -604,7 +604,7 @@ function Procedures({ writable }: { writable: boolean }) {
           </table>
         </div>
       ) : (
-        <Empty title={tr('أضف العمليات اللي بتعملها وأسعارها')} icon="info" />
+        <Empty title={tr('أضف العمليات الجراحية التي تُجريها وأسعارها')} icon="info" />
       )}
       {open ? (
         <ProcedureDialog
@@ -652,7 +652,7 @@ function ProcedureDialog({
 
   return (
     <Dialog
-      title={procedure ? tr('تعديل عملية') : tr('عملية جديدة')}
+      title={procedure ? tr('تعديل عملية') : tr('عملية جراحية جديدة')}
       onClose={onClose}
       footer={
         <DialogButtons

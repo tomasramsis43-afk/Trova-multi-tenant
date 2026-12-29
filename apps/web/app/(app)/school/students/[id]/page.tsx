@@ -40,7 +40,7 @@ export default function StudentPage({ params }: { params: Promise<{ id: string }
         </div>
       </div>
       {s.enrollments.length === 0 ? (
-        <Empty title={tr('لسه مش مسجل في حاجة')} icon="info" />
+        <Empty title={tr('غير مسجل في أي فصل أو دورة بعد')} icon="info" />
       ) : (
         s.enrollments.map((e) => (
           <section className="t-panel" key={e.id}>
@@ -77,7 +77,7 @@ export default function StudentPage({ params }: { params: Promise<{ id: string }
                   ))}
                 </ul>
               ) : (
-                <p>{tr('مفيش درجات لسه')}</p>
+                <p>{tr('لا توجد درجات بعد')}</p>
               )}
             </div>
           </section>

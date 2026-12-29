@@ -104,7 +104,7 @@ export function OrderDialog({
               value={form.itemId}
               onChange={(e) => set({ itemId: e.target.value })}
             >
-              <option value="">{tr('اختر منتجًا له وصفة')}</option>
+              <option value="">{tr('اختر منتجًا له قائمة مكونات')}</option>
               {options.data.products.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.sku} {p.nameAr}
@@ -121,7 +121,7 @@ export function OrderDialog({
             onChange={(e) => set({ plannedQty: latin(e.target.value) })}
           />
           <SelectField
-            label={tr('مستودع الخامات')}
+            label={tr('مستودع المواد الخام')}
             value={warehouseId}
             onChange={(e) => set({ warehouseId: e.target.value, outputWarehouseId: '' })}
           >
@@ -137,7 +137,7 @@ export function OrderDialog({
             value={form.outputWarehouseId}
             onChange={(e) => set({ outputWarehouseId: e.target.value })}
           >
-            <option value="">{tr('نفس مستودع الخامات')}</option>
+            <option value="">{tr('مستودع المواد الخام نفسه')}</option>
             {outputs.map((w) => (
               <option key={w.id} value={w.id}>
                 {w.name}

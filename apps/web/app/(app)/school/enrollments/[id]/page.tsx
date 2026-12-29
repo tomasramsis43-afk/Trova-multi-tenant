@@ -34,12 +34,12 @@ function WithdrawDialog({
   const { busy, error, save } = useSave(() => onSaved(ahead.current));
   return (
     <Dialog
-      title={tr('سحب التسجيل')}
+      title={tr('تسجيل انسحاب')}
       onClose={onClose}
       footer={
         <DialogButtons
           onClose={onClose}
-          label={tr('سحب التسجيل')}
+          label={tr('تسجيل انسحاب')}
           disabled={busy || !date}
           onSave={() =>
             void save(async () => {
@@ -54,7 +54,7 @@ function WithdrawDialog({
       }
     >
       {error ? <Alert tone="bad" title={error} /> : null}
-      <p>{tr('الأقساط اللي ميعادها لسه ما جاش ومالهاش فاتورة هتتلغى.')}</p>
+      <p>{tr('ستُلغى الأقساط التي لم يحن موعدها وليست لها فاتورة.')}</p>
       <Field
         label={tr('تاريخ الانسحاب')}
         type="date"
@@ -105,7 +105,7 @@ export default function EnrollmentPage({ params }: { params: Promise<{ id: strin
           </Link>
           {writable && e.status === 'active' && can(access, 'school.enroll') ? (
             <button type="button" className="t-btn t-btn-ghost" onClick={() => setLeaving(true)}>
-              {tr('سحب التسجيل')}
+              {tr('تسجيل انسحاب')}
             </button>
           ) : null}
         </div>
@@ -126,7 +126,7 @@ export default function EnrollmentPage({ params }: { params: Promise<{ id: strin
         <Alert
           tone="warn"
           title={tr(
-            '{n} قسط متفوتر أو مدفوع لمدة لاحقة. اعمل إشعار دائن من المبيعات لو مش مستحق.',
+            '{n} قسط مفوتر أو مدفوع لمدة لاحقة. أصدر إشعارًا دائنًا من المبيعات إذا لم يكن مستحقًا.',
             {
               n: ahead,
             },
@@ -188,7 +188,7 @@ export default function EnrollmentPage({ params }: { params: Promise<{ id: strin
                             className="t-btn t-btn-secondary t-btn-sm"
                             onClick={() => setRow(r)}
                           >
-                            {tr('حصّل')}
+                            {tr('تحصيل')}
                           </button>
                         ) : null}
                       </>

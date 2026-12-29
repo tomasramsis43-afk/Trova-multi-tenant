@@ -195,7 +195,7 @@ export const pos: Dictionary = {
   'رصيد الصندوق عند الفتح': 'Opening cash in the drawer',
   'فتح الوردية': 'Open the shift',
   'رمز PIN من 4 إلى 6 أرقام': 'The PIN is 4 to 6 digits',
-  'أكمل كل الحقول. تحتاج مستودعًا وحساب صندوق وعميلًا نقديًا بدون حد ائتمان.':
+  'أكمل كل الحقول. تحتاج إلى مستودع وحساب صندوق وعميل نقدي بدون حد ائتماني.':
     'Fill in all fields. You need a warehouse, a cash account and a cash customer without a credit limit.',
   'تسجيل هذا الجهاز كنقطة بيع': 'Register this device as a point of sale',
   'رمز الجهاز': 'Device code',
@@ -234,7 +234,7 @@ export const pos: Dictionary = {
   'تأكيد الدفع': 'Confirm payment',
   نقدي: 'Cash',
   'المبلغ المدفوع عبر {name}': 'Amount paid by {name}',
-  'نفّذ العملية على جهاز الدفع أولًا، ثم أكّد هنا. اكتب مبلغًا أقل لو جزء من الفاتورة نقدًا.':
+  'نفّذ العملية على جهاز الدفع أولًا، ثم أكّد هنا. اكتب مبلغًا أقل إذا كان جزء من الفاتورة نقدًا.':
     'Run the payment on the terminal first, then confirm here. Enter a smaller amount if part of the total is paid in cash.',
   'الباقي من الفاتورة يُدفع نقدًا.': 'The rest of the total is paid in cash.',
   'اكتب مبلغًا أكبر من صفر ولا يزيد على المطلوب.':

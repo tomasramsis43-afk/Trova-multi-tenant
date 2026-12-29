@@ -174,7 +174,7 @@ export const hr: Dictionary = {
   'الحسابات التي يُرحَّل عليها كل مسير وكل سلفة.': 'The accounts every run and advance is posted to.',
   'هذه حسابات مقترحة. راجعها مع محاسبك ثم احفظها.':
     'These are suggested accounts. Review them with your accountant, then save.',
-  'إن لم يكن موجودًا فأضف حساب خصوم باسم «ضريبة المرتبات المستحقة» من دليل الحسابات.':
+  'إن لم يكن موجودًا فأضف من دليل الحسابات حساب التزامات باسم «ضريبة المرتبات المستحقة».':
     'If it does not exist, add a liability account named "Salary tax payable" from the chart of accounts.',
   'حُفظت حسابات الرواتب.': 'Payroll accounts saved.',
   سنوية: 'Annual',
@@ -247,7 +247,8 @@ export const hr: Dictionary = {
   'نوع الإجازة': 'Leave type',
   'قبل يوم البداية': 'Before the start day',
   'الأيام المحسوبة': 'Days counted',
-  'عدّلها لو في المدة عطلات لا تُحسب.': 'Change it if the period has holidays that do not count.',
+  'عدّلها إذا كان في المدة عطلات لا تُحسب.':
+    'Change it if the period has holidays that do not count.',
   'لا تزيد على أيام المدة': 'Cannot exceed the days of the period',
   'نسبة الأجر %': 'Pay percentage %',
   'من 0 إلى 100': 'From 0 to 100',
@@ -324,7 +325,7 @@ export const hr: Dictionary = {
     'Post a monthly end of service provision with the payroll',
   'تقدير من قواعد مكافأة نهاية الخدمة لشهر المسير فقط، ولا يشمل ما استحق قبل تفعيله. يحتاج مراجعة المحاسب.':
     "Estimated from the end of service rules for the payroll month only; what was earned before turning it on is not included. Needs your accountant's review.",
-  'حساب مخصص نهاية الخدمة (خصوم)': 'End of service provision account (liability)',
+  'حساب مخصص نهاية الخدمة (التزامات)': 'End of service provision account (liability)',
   'سداد سلفة': 'Advance repayment',
   'تسجيل السداد': 'Record repayment',
   'أكبر من صفر ولا يزيد على المتبقي': 'More than zero and no more than what is left',
