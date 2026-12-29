@@ -471,6 +471,9 @@ export const sales: Dictionary = {
     'Invoice {number} will be cancelled with a credit note for its full amount, and a copy opens for you to edit and post. Money paid on it moves to the new invoice when you post it.',
   'بديلة عن فاتورة': 'Replaces invoice',
   'حلّت محلها فاتورة': 'Replaced by invoice',
+  'أُلغيت الفاتورة': 'Invoice cancelled',
+  'أُلغيت بإشعار دائن وحلّت محلها فاتورة أخرى، ولا شيء ينتظرك فيها.':
+    'Cancelled with a credit note and replaced by another invoice. Nothing is waiting for you here.',
   'خاضع للضريبة {rate}%': 'Taxable at {rate}%',
   'فاتورة دفعة مقدمة': 'Advance payment invoice',
   'مبلغ الفاتورة (شامل الضريبة):': 'Invoice amount (VAT included):',

@@ -193,7 +193,7 @@ export default function InvoicePage() {
               {due !== null && due !== dueTotal ? (
                 <span className="t-muted">
                   {isZero(due)
-                    ? tr('مسددة بالكامل')
+                    ? tr(invoice.replacedBy ? 'أُلغيت الفاتورة' : 'مسددة بالكامل')
                     : tr('المتبقي {amount} {value}', {
                         amount: shown(due),
                         value: currencyLabel(dueIn ?? currency),
