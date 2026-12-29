@@ -1,14 +1,15 @@
 'use client';
 
-import { compare } from '@trova/money';
+import { compare, div } from '@trova/money';
 import Link from 'next/link';
 import { useState } from 'react';
 import { api } from '../../lib/api';
+import { trim } from '../../lib/claims';
 import { formatDate } from '../../lib/format';
 import { tr } from '../../lib/i18n';
 import { can } from '../../lib/nav';
 import { useSession } from '../../lib/session';
-import { latin, Messages, qtyText, useAction, useLoad, useMoney } from '../sales/common';
+import { latin, Messages, useAction, useLoad, useMoney } from '../sales/common';
 import { Dialog, Field, Loading, SelectField } from '../ui';
 import type { Billing } from './billing-data';
 
@@ -19,8 +20,6 @@ interface Cost {
   memo: string | null;
   account: string;
   amount: string;
-  /** Came with the reversal of an entry: it follows that entry's share. */
-  mirrored?: boolean;
 }
 
 interface Item {
@@ -108,11 +107,7 @@ export function LineBudgets({
                         tr('لم تحدد تكلفة تقديرية')
                       ) : (
                         <>
-                          {tr('الموازنة')} <span className="t-num">{money(l.budget!)}</span> (
-                          <span className="t-num">
-                            {qtyText(l.qty)} × {money(l.unitCost)}
-                          </span>
-                          )
+                          {tr('الموازنة')} <span className="t-num">{money(l.budget!)}</span>
                         </>
                       )}
                       {' · '}
@@ -153,7 +148,7 @@ export function LineBudgets({
                           <li key={`${c.journalLineId}-${i}`}>
                             <span className="t-grow t-muted">{costText(c).join(' · ')}</span>
                             <span className="t-num">{money(c.amount)}</span>
-                            {manage && !c.mirrored ? (
+                            {manage ? (
                               <button
                                 type="button"
                                 className="t-btn t-btn-danger-quiet"
@@ -257,18 +252,21 @@ function UnitCostDialog({
   onClose: () => void;
   onSave: (unitCost: string | null) => void;
 }) {
-  const [value, setValue] = useState(item.unitCost ?? '');
+  // Asked for the whole item: one given as a single amount has no unit a person knows.
+  const [value, setValue] = useState(item.budget ?? '');
   const typed = latin(value);
   const ready = typed === '' || AMOUNT.test(typed);
   return (
     <Dialog
       title={tr('التكلفة التقديرية')}
       onClose={onClose}
-      footer={footer(busy, ready, onClose, () => onSave(typed === '' ? null : typed))}
+      footer={footer(busy, ready, onClose, () =>
+        onSave(typed === '' ? null : trim(div(typed, item.qty, 6))),
+      )}
     >
       <Field
-        label={tr('تكلفة الوحدة التقديرية')}
-        hint={tr('{name}، الكمية {qty}', { name: item.description, qty: qtyText(item.qty) })}
+        label={tr('تكلفة البند المتوقعة كاملة')}
+        hint={item.description}
         inputMode="decimal"
         dir="ltr"
         value={value}

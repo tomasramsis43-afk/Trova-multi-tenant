@@ -270,6 +270,15 @@ describe('item budgets', () => {
 
     await send(c.s, 'put', `${base}/budget/lines/${paint.id}`, { unitCost: '12' }).expect(200);
     expect((await budget()).lines[1]).toMatchObject({ budget: '600', remaining: '550' });
+    // The same work written as one amount keeps its expected cost.
+    await send(c.s, 'put', `${base}/contract`, {
+      retentionPercent: null,
+      lines: [
+        { id: tiles.id, description: tiles.description, qty: '1', unitPrice: '10000' },
+        { id: paint.id, description: paint.description, qty: '50', unitPrice: '20' },
+      ],
+    }).expect(200);
+    expect((await budget()).lines[0].budget).toBe('6000');
     const other = await company();
     await get(other.s, `${base}/budget`).expect(404);
   });

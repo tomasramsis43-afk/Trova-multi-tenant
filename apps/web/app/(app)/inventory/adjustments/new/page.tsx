@@ -105,14 +105,13 @@ function Editor() {
         setMemo(d.memo ?? '');
         setProjectId(d.projectId ?? '');
         setProject(d.project ?? null);
-        if (d.contractLineId) {
-          setItem({ id: d.contractLineId, name: d.contractLineName ?? '' });
-        }
+        const toItem = !!d.contractLineId;
+        if (toItem) setItem({ id: d.contractLineId!, name: d.contractLineName ?? '' });
         setLines(
           d.lines.map((l) => ({
             key: nextKey++,
             itemId: l.itemId,
-            qty: d.contractLineId ? l.qty.replace(/^-/, '') : l.qty,
+            qty: toItem ? l.qty.replace(/^-/, '') : l.qty,
             unitCost: l.unitCost ?? '',
             lotCode: l.lotCode ?? '',
             expiryDate: l.expiryDate ?? '',

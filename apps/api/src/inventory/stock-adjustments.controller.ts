@@ -81,6 +81,14 @@ const ListQuery = z.strictObject({
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
 
+/** The contract item materials went to; nothing once it is out of the contract. */
+async function contractItem(tx: TenantTx, id: string | null) {
+  const line =
+    id &&
+    (await tx.projectContractLine.findUnique({ where: { id }, select: { description: true } }));
+  return { contractLineId: line ? id : null, contractLineName: line ? line.description : null };
+}
+
 /** Opening balances and stock corrections (docs/INVENTORY_RULES.md). */
 @Controller('inventory/adjustments')
 @UseGuards(SessionGuard, PermissionGuard)
@@ -221,16 +229,7 @@ export class StockAdjustmentsController {
         }),
         projectId,
         project: await projectRef(tx, projectId),
-        contractLineId: projectId ? found.contractLineId : null,
-        contractLineName:
-          projectId && found.contractLineId
-            ? ((
-                await tx.projectContractLine.findUnique({
-                  where: { id: found.contractLineId },
-                  select: { description: true },
-                })
-              )?.description ?? null)
-            : null,
+        ...(await contractItem(tx, projectId ? found.contractLineId : null)),
       };
     });
     if (!d) throw new NotFoundException({ code: 'ADJUSTMENT_NOT_FOUND' });

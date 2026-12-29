@@ -251,9 +251,9 @@ export const projects: Dictionary = {
   'إزالة من البند': 'Remove from item',
   'تكاليف المشروع غير الموزعة على البنود': 'Project costs not assigned to items',
   'تحميلها على بند': 'Assign to item',
-  '{name}، الكمية {qty}': '{name}, quantity {qty}',
   'اختر البند': 'Choose the item',
   'يمكن تحميل جزء منه وتوزيع الباقي على بند آخر.':
     'You can assign part of it and put the rest on another item.',
   'أدخل مبلغًا لا يزيد على التكلفة': 'Enter an amount no larger than the cost',
+  'تكلفة البند المتوقعة كاملة': 'Expected cost of the whole item',
 };

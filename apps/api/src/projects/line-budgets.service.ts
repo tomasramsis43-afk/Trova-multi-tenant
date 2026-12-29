@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
-import { Prisma, type TenantTx } from '@trova/db';
+import type { TenantTx } from '@trova/db';
 import { add, compare, isZero, mul, roundToCurrency, sub } from '@trova/money';
 import { writeAudit } from '../common/audit.js';
 import { day, lockProject } from './projects.service.js';
@@ -18,13 +18,6 @@ interface CostLine {
   memo: string | null;
   account: string;
   amount: string;
-}
-
-interface Share {
-  journalLineId: string;
-  contractLineId: string;
-  amount: string;
-  mirrored: boolean;
 }
 
 /**
@@ -66,10 +59,7 @@ export class LineBudgetsService {
         budget,
         actual,
         remaining: budget && sub(budget, actual),
-        costs: own.map((s) => ({
-          ...shown(byId.get(s.journalLineId)!, s.amount),
-          mirrored: s.mirrored,
-        })),
+        costs: own.map((s) => shown(byId.get(s.journalLineId)!, s.amount)),
       };
     });
     const unallocated = costs.flatMap((c) => {
@@ -164,7 +154,10 @@ export class LineBudgetsService {
 
   // ---------- internals ----------
 
-  /** The project's expense lines in posted entries, as `projectFinance` counts its cost. */
+  /**
+   * The project's expense lines that stand. A reversed entry and the one reversing it cancel out,
+   * so both are left out, with whatever was on an item from either.
+   */
   private costLines(tx: TenantTx, projectId: string) {
     return tx.$queryRaw<CostLine[]>`
       SELECT l.id, e.date, e.number, e.memo, a.name_ar AS account,
@@ -173,30 +166,22 @@ export class LineBudgetsService {
         JOIN journal_lines l ON l.cost_center_id = p.cost_center_id
         JOIN journal_entries e ON e.id = l.entry_id
         JOIN accounts a ON a.id = l.account_id
-       WHERE p.id = ${projectId}::uuid AND e.status IN ('posted', 'reversed')
+       WHERE p.id = ${projectId}::uuid AND e.status = 'posted' AND e.reversal_of_id IS NULL
          AND a.type = 'expense' AND l.debit_base <> l.credit_base
+         AND NOT EXISTS (
+           SELECT 1 FROM stock_adjustment_reversals r
+             JOIN stock_adjustments s ON s.id = r.adjustment_id
+            WHERE e.id IN (r.journal_entry_id, s.journal_entry_id))
        ORDER BY e.date, e.number, l.line_no`;
   }
 
-  /**
-   * What is on the items. An entry that reverses another (`reversal_of_id`) takes the same shares
-   * back, line for line, without anyone putting them there.
-   */
-  private shares(tx: TenantTx, projectId: string) {
-    const own = Prisma.sql`c.project_id = ${projectId}::uuid`;
-    return tx.$queryRaw<Share[]>`
-      SELECT c.journal_line_id AS "journalLineId", c.contract_line_id AS "contractLineId",
-             c.amount::text AS amount, false AS mirrored
-        FROM project_line_costs c WHERE ${own}
-      UNION ALL
-      SELECT r.id, c.contract_line_id, (-c.amount)::text, true
-        FROM project_line_costs c
-        JOIN journal_lines o ON o.id = c.journal_line_id
-        JOIN journal_entries re ON re.reversal_of_id = o.entry_id
-                               AND re.status IN ('posted', 'reversed')
-        JOIN journal_lines r ON r.entry_id = re.id AND r.line_no = o.line_no
-                            AND r.account_id = o.account_id
-       WHERE ${own}`;
+  private async shares(tx: TenantTx, projectId: string) {
+    const rows = await tx.projectLineCost.findMany({ where: { projectId } });
+    return rows.map((r) => ({
+      journalLineId: r.journalLineId,
+      contractLineId: r.contractLineId,
+      amount: r.amount.toFixed(),
+    }));
   }
 
   private async currency(tx: TenantTx, tenantId: string): Promise<string> {

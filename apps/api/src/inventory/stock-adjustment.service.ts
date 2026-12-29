@@ -116,7 +116,12 @@ export class StockAdjustmentService implements OnModuleInit {
     }
     const branchId = await this.validate(tx, input, projectId);
     // Kept while the project stays; another project has other items.
-    const contractLineId = input.contractLineId ?? (projectId === was ? wasLine : null);
+    // One whose item a change order has since taken out is dropped, so the draft can be saved.
+    const kept =
+      projectId === was && wasLine
+        ? (await tx.projectContractLine.count({ where: { id: wasLine } })) > 0
+        : false;
+    const contractLineId = input.contractLineId ?? (kept ? wasLine : null);
     await this.checkIssue(tx, input, projectId, contractLineId);
     await tx.stockAdjustment.update({
       where: { id },
@@ -269,6 +274,8 @@ export class StockAdjustmentService implements OnModuleInit {
       lines,
     });
     if (doc.contractLineId && doc.projectId) {
+      // Holds off a change of the contract while the item is looked up and written to.
+      await tx.$executeRaw`SELECT 1 FROM projects WHERE id = ${doc.projectId}::uuid FOR SHARE`;
       await this.costToLine(tx, ctx, doc.projectId, doc.contractLineId, entry.id);
     }
     const number = await this.nextNumber(
@@ -322,7 +329,6 @@ export class StockAdjustmentService implements OnModuleInit {
         branchId: true,
         warehouseId: true,
         offsetAccountId: true,
-        journalEntryId: true,
         projectId: true,
         reversal: { select: { id: true } },
         // Last line first: what was done last is undone first.
@@ -407,7 +413,6 @@ export class StockAdjustmentService implements OnModuleInit {
       memo: input.reason,
       lines,
     });
-    await this.returnFromLine(tx, ctx, doc.journalEntryId!, entry.id);
     await tx.stockAdjustmentReversal.create({
       data: {
         ...input,
@@ -479,43 +484,6 @@ export class StockAdjustmentService implements OnModuleInit {
           createdBy: ctx.userId,
         })),
     });
-  }
-
-  /** A reversed issue takes its cost back off whatever items it was put on. */
-  private async returnFromLine(
-    tx: TenantTx,
-    ctx: StockCtx,
-    originalId: string,
-    reversalId: string,
-  ): Promise<void> {
-    const original = await tx.journalLine.findMany({
-      where: { entryId: originalId },
-      select: { id: true, accountId: true, debitBase: true },
-    });
-    const costs = await tx.projectLineCost.findMany({
-      where: { journalLineId: { in: original.map((l) => l.id) } },
-    });
-    const back = await tx.journalLine.findMany({
-      where: { entryId: reversalId },
-      select: { id: true, accountId: true, creditBase: true },
-    });
-    for (const c of costs) {
-      const from = original.find((l) => l.id === c.journalLineId)!;
-      const to = back.find(
-        (l) => l.accountId === from.accountId && l.creditBase.equals(from.debitBase),
-      );
-      if (!to) continue;
-      await tx.projectLineCost.create({
-        data: {
-          tenantId: ctx.tenantId,
-          projectId: c.projectId,
-          contractLineId: c.contractLineId,
-          journalLineId: to.id,
-          amount: c.amount.negated(),
-          createdBy: ctx.userId,
-        },
-      });
-    }
   }
 
   private async inventoryAccount(tx: TenantTx): Promise<{ id: string }> {
