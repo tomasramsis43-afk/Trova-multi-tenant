@@ -187,4 +187,6 @@ export const fleet: Dictionary = {
   'ترجع النهارده': 'Returns today',
   'ميعاد التسليم': 'Hand-over is due',
   'ورق السيارة بينتهي': "The car's papers are running out",
+  'مدة الحجز خلصت': 'The booking period is over',
+  'ورق السيارة منتهي': "The car's papers have expired",
 };

@@ -245,7 +245,8 @@ export function SetupChecklist({ setup, onChange }: { setup: Setup; onChange: ()
         trip: ['fleet.trips.manage', '/fleet'],
         rental: ['fleet.rentals.manage', '/fleet/rentals'],
       }[id];
-      return can(access, permission!) ? (
+      // The screen behind the button is read with the matching view permission.
+      return can(access, permission!) && can(access, permission!.replace('.manage', '.view')) ? (
         <Link className="t-btn t-btn-primary" href={href!}>
           {label}
         </Link>

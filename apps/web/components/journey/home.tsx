@@ -259,6 +259,7 @@ export function JourneyHome({ reports }: { reports: boolean }) {
           ) : null}
           {journeyOf(access.company.sector)?.kind === 'transport' &&
           access.modules.includes('fleet') &&
+          can(access, 'fleet.trips.view') &&
           can(access, 'fleet.trips.manage') ? (
             <Link className="t-btn t-btn-primary" href="/fleet">
               {tr('رحلة جديدة')}
@@ -266,6 +267,7 @@ export function JourneyHome({ reports }: { reports: boolean }) {
           ) : null}
           {journeyOf(access.company.sector)?.kind === 'rental' &&
           access.modules.includes('fleet') &&
+          can(access, 'fleet.rentals.view') &&
           can(access, 'fleet.rentals.manage') ? (
             <Link className="t-btn t-btn-primary" href="/fleet/rentals">
               {tr('حجز جديد')}

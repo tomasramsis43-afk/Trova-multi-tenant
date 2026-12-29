@@ -353,7 +353,8 @@ async function fleetTasks(access: Access): Promise<Task[]> {
     .map((r) => ({
       key: `out-${r.id}`,
       title: `${r.plate}: ${r.customer}`,
-      note: tr('ميعاد التسليم'),
+      // Past its return date the server refuses the hand-over until the dates change.
+      note: r.endDate <= now ? tr('مدة الحجز خلصت') : tr('ميعاد التسليم'),
       href: `/fleet/rentals/${r.id}`,
       action: tr('افتح'),
     }));
@@ -368,7 +369,11 @@ async function fleetTasks(access: Access): Promise<Task[]> {
     .map((v) => ({
       key: `papers-${v.id}`,
       title: `${v.plate}: ${v.name}`,
-      note: tr('ورق السيارة بينتهي'),
+      note: [v.registrationExpiry, v.insuranceExpiry, v.inspectionExpiry].some(
+        (d) => d && daysLeft(d, now) < 0,
+      )
+        ? tr('ورق السيارة منتهي')
+        : tr('ورق السيارة بينتهي'),
       href: `/fleet/vehicles/${v.id}`,
       action: tr('افتح'),
     }));

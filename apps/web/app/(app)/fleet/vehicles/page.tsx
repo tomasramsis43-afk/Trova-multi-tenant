@@ -18,6 +18,7 @@ import { tr } from '../../../../lib/i18n';
 import { today } from '../../../../lib/ledger';
 import { FLEET_ERRORS } from '../../../../lib/messages/fleet';
 import { can } from '../../../../lib/nav';
+import { suits } from '../../../../lib/sector-screens';
 import { useSession } from '../../../../lib/session';
 
 function Paper({ label, date }: { label: string; date: string | null }) {
@@ -54,9 +55,11 @@ export default function VehiclesPage() {
       <div className="t-ph">
         <h1>{tr('السيارات')}</h1>
         <div className="t-row t-push">
-          <Link href="/fleet/drivers" className="t-btn t-btn-ghost">
-            {tr('السائقين')}
-          </Link>
+          {suits('fleet-drivers', access) ? (
+            <Link href="/fleet/drivers" className="t-btn t-btn-ghost">
+              {tr('السائقين')}
+            </Link>
+          ) : null}
           {manage ? (
             <button type="button" className="t-btn t-btn-primary" onClick={() => setOpen('new')}>
               {tr('سيارة جديدة')}
