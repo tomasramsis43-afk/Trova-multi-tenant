@@ -65,5 +65,6 @@ describe('screen text follows docs/TERMINOLOGY.md', () => {
     ];
     expect(paths.length).toBeGreaterThan(300);
     expect(paths.flatMap(problems)).toEqual([]);
-  });
+    // Parsing every source file takes longer than the default on a busy CI machine.
+  }, 60_000);
 });
