@@ -478,6 +478,7 @@ export const DONE: readonly string[] = [
   'app/(app)/projects/estimates/page.tsx',
   'app/(app)/projects/estimates/[id]/page.tsx',
   'components/projects/change-orders.tsx',
+  'components/projects/line-budgets.tsx',
   'components/projects/estimate-dialog.tsx',
   'components/projects/estimate-state.ts',
   'app/(app)/reports/page.tsx',

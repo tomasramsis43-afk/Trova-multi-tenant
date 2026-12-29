@@ -180,6 +180,7 @@ export default function AdjustmentPage() {
         </Alert>
       ) : null}
       <ProjectLink project={d.project} />
+      {d.contractLineName ? <p>{tr('البند: {name}', { name: d.contractLineName })}</p> : null}
       {d.status === 'pending_approval' ? (
         <Alert tone="info" title={tr('بانتظار الموافقة قبل الترحيل.')} />
       ) : null}

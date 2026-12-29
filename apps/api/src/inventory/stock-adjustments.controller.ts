@@ -53,6 +53,7 @@ const AdjustmentBody = z.strictObject({
   offsetAccountId: z.string().uuid(),
   memo: z.string().trim().max(500).optional(),
   projectId: z.string().uuid().nullable().optional(),
+  contractLineId: z.string().uuid().optional(),
   lines: z
     .array(
       z.strictObject({
@@ -106,6 +107,7 @@ export class StockAdjustmentsController {
       offsetAccountId: body.offsetAccountId,
       memo: body.memo,
       projectId: body.projectId,
+      contractLineId: body.contractLineId,
       lines: body.lines.map(({ expiryDate, ...l }) => ({
         ...l,
         ...(expiryDate ? { expiryDate: toDate(expiryDate) } : {}),
@@ -187,6 +189,7 @@ export class StockAdjustmentsController {
           journalEntryId: true,
           postedAt: true,
           projectId: true,
+          contractLineId: true,
           reversal: { select: { date: true, reason: true } },
           lines: {
             select: {
@@ -218,6 +221,16 @@ export class StockAdjustmentsController {
         }),
         projectId,
         project: await projectRef(tx, projectId),
+        contractLineId: projectId ? found.contractLineId : null,
+        contractLineName:
+          projectId && found.contractLineId
+            ? ((
+                await tx.projectContractLine.findUnique({
+                  where: { id: found.contractLineId },
+                  select: { description: true },
+                })
+              )?.description ?? null)
+            : null,
       };
     });
     if (!d) throw new NotFoundException({ code: 'ADJUSTMENT_NOT_FOUND' });

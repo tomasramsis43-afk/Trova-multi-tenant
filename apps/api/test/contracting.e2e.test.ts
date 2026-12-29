@@ -178,3 +178,99 @@ describe('change orders', () => {
     expect((await approve(down)).body.code).toBe('CHANGE_BELOW_ZERO');
   });
 });
+
+describe('item budgets', () => {
+  it('puts issued materials and other costs on items, and takes back what is reversed', async () => {
+    const c = await setup();
+    const id = (await send(c.s, 'post', '/v1/projects/estimates', c.estimate()).expect(201)).body
+      .id as string;
+    const { projectId } = (
+      await send(c.s, 'post', `/v1/projects/estimates/${id}/convert`, {}).expect(200)
+    ).body;
+    const base = `/v1/projects/${projectId}`;
+    const budget = async () => (await get(c.s, `${base}/budget`).expect(200)).body;
+    const [tiles, paint] = (await budget()).lines;
+    expect(tiles).toMatchObject({ budget: '6000', actual: '0', remaining: '6000' });
+
+    const move = async (body: Record<string, unknown>) => {
+      const doc = (
+        await send(c.s, 'post', '/v1/inventory/adjustments', {
+          warehouseId: c.wh,
+          date: '2027-02-01',
+          ...body,
+        }).expect(201)
+      ).body.id as string;
+      await send(c.s, 'post', `/v1/inventory/adjustments/${doc}/post`).expect(200);
+      return doc;
+    };
+    await move({
+      kind: 'opening',
+      offsetAccountId: c.pick('equity'),
+      lines: [{ itemId: c.itemA, qty: '10', unitCost: '100' }],
+    });
+    const issue = {
+      kind: 'adjustment',
+      offsetAccountId: c.pick('expense'),
+      projectId,
+      contractLineId: tiles.id,
+      lines: [{ itemId: c.itemA, qty: '-3' }],
+    };
+    // Only stock going out, to an expense account, to an item of this project.
+    for (const [patch, code] of [
+      [{ lines: [{ itemId: c.itemA, qty: '1', unitCost: '1' }] }, 'ISSUE_ONLY_OUT'],
+      [{ offsetAccountId: c.pick('revenue') }, 'ISSUE_NEEDS_EXPENSE_ACCOUNT'],
+      [{ projectId: null }, 'CONTRACT_LINE_NOT_FOUND'],
+    ] as const) {
+      const res = await send(c.s, 'post', '/v1/inventory/adjustments', {
+        warehouseId: c.wh,
+        date: '2027-02-01',
+        ...issue,
+        ...patch,
+      });
+      expect(res.body.code).toBe(code);
+    }
+    const doc = await move(issue);
+    let b = await budget();
+    expect(b.lines[0]).toMatchObject({ actual: '300', remaining: '5700' });
+    expect(b.unallocated).toEqual([]);
+
+    // A cost from anywhere else waits until it is put on an item, in parts if need be.
+    await move({
+      kind: 'adjustment',
+      offsetAccountId: c.pick('expense'),
+      projectId,
+      lines: [{ itemId: c.itemA, qty: '-2' }],
+    });
+    const free = (await budget()).unallocated[0];
+    expect(free.amount).toBe('200');
+    const put = (contractLineId: string, amount?: string) =>
+      send(c.s, 'post', `${base}/budget/costs`, {
+        journalLineId: free.journalLineId,
+        contractLineId,
+        amount,
+      });
+    expect((await put(paint.id, '250')).body.code).toBe('COST_OVER_AMOUNT');
+    await put(paint.id, '50').expect(200);
+    await put(tiles.id).expect(200);
+    b = await budget();
+    expect(b.totals).toMatchObject({ actual: '500', unallocated: '0' });
+    await send(c.s, 'post', `${base}/budget/costs/remove`, {
+      journalLineId: free.journalLineId,
+      contractLineId: tiles.id,
+    }).expect(200);
+    expect((await budget()).totals).toMatchObject({ actual: '350', unallocated: '150' });
+
+    await send(c.s, 'post', `/v1/inventory/adjustments/${doc}/reverse`, {
+      date: '2027-02-02',
+      reason: 'خطأ',
+    }).expect(200);
+    b = await budget();
+    expect(b.lines[0]).toMatchObject({ actual: '0' });
+    expect(b.totals).toMatchObject({ actual: '50', unallocated: '150' });
+
+    await send(c.s, 'put', `${base}/budget/lines/${paint.id}`, { unitCost: '12' }).expect(200);
+    expect((await budget()).lines[1]).toMatchObject({ budget: '600', remaining: '550' });
+    const other = await company();
+    await get(other.s, `${base}/budget`).expect(404);
+  });
+});

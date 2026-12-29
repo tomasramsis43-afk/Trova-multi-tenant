@@ -20,6 +20,10 @@ export const PROJECTS_ERRORS: Record<string, string> = {
   CHANGE_BELOW_ZERO:
     'قيمة العقد المسجلة في المشروع أقل من قيمة التخفيض. صحّحها أولًا من تعديل المشروع.',
   CONTRACT_LINE_IN_HISTORY: 'البند ذُكر في مستخلص من قبل، فلا يُلغى من العقد. يمكن تخفيض كميته.',
+  COST_NOT_FOUND: 'التكلفة غير موجودة. حدّث الصفحة.',
+  COST_OVER_AMOUNT: 'المبلغ أكبر من التكلفة غير الموزعة.',
+  ISSUE_ONLY_OUT: 'صرف المواد على البند كميات خارجة من المخزون فقط.',
+  ISSUE_NEEDS_EXPENSE_ACCOUNT: 'اختر حساب مصروف لصرف المواد على البند.',
   CHANGE_NO_LINES: 'أضف تغييرًا واحدًا على الأقل.',
   CHANGE_LINE_INCOMPLETE: 'أكمل وصف البند الجديد وكميته وسعره.',
   CHANGE_LINE_UNCHANGED: 'أحد البنود كميته لم تتغير.',
