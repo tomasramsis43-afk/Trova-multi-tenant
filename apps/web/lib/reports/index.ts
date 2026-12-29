@@ -14,6 +14,10 @@ import { MANUFACTURING_REPORTS } from './manufacturing';
 import { MAINTENANCE_REPORTS } from './maintenance';
 import { PROJECTS_REPORTS } from './projects';
 import { SHOP_REPORTS } from './shop';
+import { PEOPLE_REPORTS } from './people';
+import { SALES_REPORTS } from './sales';
+import { PURCHASES_REPORTS } from './purchases';
+import { ASSETS_REPORTS } from './assets';
 import type { ReportInfo } from './types';
 
 export * from './types';
@@ -34,6 +38,10 @@ export const REPORTS: readonly ReportInfo[] = [
   ...MAINTENANCE_REPORTS,
   ...PROJECTS_REPORTS,
   ...SHOP_REPORTS,
+  ...PEOPLE_REPORTS,
+  ...SALES_REPORTS,
+  ...PURCHASES_REPORTS,
+  ...ASSETS_REPORTS,
 ];
 
 /** Whether the report belongs to this company's line of business. The server checks the rest. */

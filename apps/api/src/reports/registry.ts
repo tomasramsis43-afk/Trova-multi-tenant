@@ -12,6 +12,10 @@ import { MANUFACTURING_REPORTS } from './manufacturing.js';
 import { MAINTENANCE_REPORTS } from './maintenance.js';
 import { PROJECTS_REPORTS } from './projects.js';
 import { SHOP_REPORTS } from './shop.js';
+import { PEOPLE_REPORTS } from './people.js';
+import { SALES_REPORTS } from './sales.js';
+import { PURCHASES_REPORTS } from './purchases.js';
+import { ASSETS_REPORTS } from './assets.js';
 import type { ReportDef } from './types.js';
 
 /** Every report the server knows. Each line of business keeps its own in its own file. */
@@ -30,4 +34,8 @@ export const REPORTS: readonly ReportDef[] = [
   ...MAINTENANCE_REPORTS,
   ...PROJECTS_REPORTS,
   ...SHOP_REPORTS,
+  ...PEOPLE_REPORTS,
+  ...SALES_REPORTS,
+  ...PURCHASES_REPORTS,
+  ...ASSETS_REPORTS,
 ];

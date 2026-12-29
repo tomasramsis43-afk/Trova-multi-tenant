@@ -37,6 +37,10 @@ import { manufacturingReports } from './reports-manufacturing';
 import { maintenanceReports } from './reports-maintenance';
 import { projectsReports } from './reports-projects';
 import { shopReports } from './reports-shop';
+import { peopleReports } from './reports-people';
+import { salesReports } from './reports-sales';
+import { purchasesReports } from './reports-purchases';
+import { assetsReports } from './reports-assets';
 import { hotel } from './hotel';
 import { school } from './school';
 import { maintenance } from './maintenance';
@@ -107,6 +111,10 @@ const en: Dictionary = {
   ...maintenanceReports,
   ...projectsReports,
   ...shopReports,
+  ...peopleReports,
+  ...salesReports,
+  ...purchasesReports,
+  ...assetsReports,
   ...manufacturing,
   ...marketing,
   ...billing,
