@@ -342,13 +342,15 @@ function TestList({ writable }: { writable: boolean }) {
                         >
                           {tr('تعديل')}
                         </button>
-                        <button
-                          type="button"
-                          className="t-btn t-btn-ghost"
-                          onClick={() => setItems(t)}
-                        >
-                          {tr('البنود والمعدلات ({n})', { n: t.items })}
-                        </button>
+                        {t.kind === 'lab' ? (
+                          <button
+                            type="button"
+                            className="t-btn t-btn-ghost"
+                            onClick={() => setItems(t)}
+                          >
+                            {tr('البنود والمعدلات ({n})', { n: t.items })}
+                          </button>
+                        ) : null}
                       </div>
                     ) : null}
                   </td>

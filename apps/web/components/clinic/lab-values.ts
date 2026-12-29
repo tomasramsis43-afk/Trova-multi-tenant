@@ -51,7 +51,10 @@ export function rangeText(
   upTo: string,
   from: string,
 ): string {
-  if (r.low !== null && r.high !== null) return `${r.low} - ${r.high}`;
+  if (r.low !== null && r.high !== null) {
+    // Isolated left to right: in an Arabic line the two numbers would change places.
+    return `\u2066${r.low} - ${r.high}\u2069`;
+  }
   if (r.high !== null) return `${upTo} ${r.high}`;
   if (r.low !== null) return `${from} ${r.low}`;
   return r.normalText ?? '';
