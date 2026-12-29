@@ -144,7 +144,8 @@ async function hospital() {
   await post(c, `/v1/clinic/admissions/${stay.id}/discharge`);
   await post(c, `/v1/clinic/admissions/${stay.id}/fee`, { accountId: cash, amount: '1800' });
   await admit(nour.id, two.id);
-  return { c, idle, first, doctor };
+  const billing = { serviceItemId: service.id, taxCodeId: tax.id };
+  return { c, idle, first, doctor, billing };
 }
 
 /** Credits the one invoice of this total in full. */
@@ -426,7 +427,7 @@ describe('clinic reports', () => {
   });
 
   it('follows emergency cases, treatment services and what was ordered during a stay', async () => {
-    const { c, doctor } = await hospital();
+    const { c, doctor, billing } = await hospital();
     const { s } = c;
     const service = await post(c, '/v1/clinic/tests', {
       name: 'Dressing',
@@ -450,10 +451,18 @@ describe('clinic reports', () => {
       accountId: c.acc['1101'],
       amount: '115',
     });
+    // Worse later, but level 3 when the doctor came.
+    await post(c, `/v1/clinic/emergencies/${treated}/triage`, { level: 1 });
     await post(c, `/v1/clinic/emergencies/${treated}/close`, { outcome: 'discharged' });
     const gone = await arrive('Left', 5, 'walk_in');
     await post(c, `/v1/clinic/emergencies/${gone}/doctor`, { doctorId: doctor.id });
     await post(c, `/v1/clinic/emergencies/${gone}/close`, { outcome: 'left' });
+    await send(s, 'put', '/v1/clinic/billing-settings', { ...billing, emergencyFee: '0' }).expect(
+      200,
+    );
+    const free = await arrive('Free', 4, 'police');
+    await post(c, `/v1/clinic/emergencies/${free}/doctor`, { doctorId: doctor.id });
+    await post(c, `/v1/clinic/emergencies/${free}/close`, { outcome: 'discharged' });
     await arrive('Waiting', null, 'walk_in');
     const mistake = await arrive('Mistake', null, 'walk_in');
     await post(c, `/v1/clinic/emergencies/${mistake}/cancel`, { reason: 'x' });
@@ -461,10 +470,11 @@ describe('clinic reports', () => {
     expect((await read(s, 'clinic-emergency-daily')).rows).toEqual([
       expect.objectContaining({
         day: DAY,
-        cases: 3,
+        cases: 4,
         walkIn: 2,
         ambulance: 1,
-        discharged: 1,
+        police: 1,
+        discharged: 2,
         left: 1,
         open: 1,
       }),
@@ -472,6 +482,7 @@ describe('clinic reports', () => {
     const levels = await read(s, 'clinic-emergency-levels');
     expect(levels.rows).toEqual([
       expect.objectContaining({ level: '3', cases: 1, inTarget: '100.0', toDoctor: 0 }),
+      expect.objectContaining({ level: '4', cases: 1, discharged: 1 }),
       expect.objectContaining({ level: '5', cases: 1, left: 1 }),
       expect.objectContaining({ level: 'none', cases: 1, toTriage: null, inTarget: null }),
     ]);
@@ -479,7 +490,12 @@ describe('clinic reports', () => {
     expect((await read(s, 'clinic-uncollected')).rows).toContainEqual(
       expect.objectContaining({ patient: 'Hani', kind: 'emergency', fee: '200.00' }),
     );
+    expect((await read(s, 'clinic-uncollected')).rows).toHaveLength(2);
     expect((await read(s, 'clinic-missed')).rows.map((r) => r.patient)).toEqual(['Nour']);
+    expect((await read(s, 'clinic-daily')).rows[0]).toMatchObject({ booked: 6, cancelled: 0 });
+    expect((await read(s, 'clinic-doctors')).rows[0]).toMatchObject({ booked: 6, missed: 1 });
+    // Three appointments that came, and four emergencies.
+    expect((await read(s, 'clinic-busy')).totals.arrivals).toBe('7');
     const services = await read(s, 'clinic-services');
     expect(services.rows).toContainEqual(
       expect.objectContaining({ kind: 'service', cases: 1, net: '100.00', total: '115.00' }),

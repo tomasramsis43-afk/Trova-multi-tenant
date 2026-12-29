@@ -51,6 +51,26 @@ const SERVICES = (q: ReportInput) => Prisma.sql`(
      AND ${q.inBranch(Prisma.sql`a.branch_id`)}
 )`;
 
+/** A booking that was ever an appointment: who left the emergency department unseen had none. */
+const APPOINTED = Prisma.sql`(b.status <> 'cancelled' OR NOT EXISTS (
+  SELECT 1 FROM clinic_emergencies g WHERE g.tenant_id = b.tenant_id AND g.booking_id = b.id))`;
+
+/** The emergency cases that arrived in the period, less those registered by mistake. */
+const CASES = (q: ReportInput) => Prisma.sql`(
+  SELECT e.id, e.arrival, e.outcome, e.created_at, (e.created_at AT TIME ZONE ${q.timezone})::date AS day,
+         -- The level the doctor found: a later assessment does not rewrite the wait.
+         coalesce((SELECT t.level FROM clinic_triages t
+                    WHERE t.tenant_id = e.tenant_id AND t.emergency_id = e.id
+                      AND t.created_at <= e.treated_at
+                    ORDER BY t.created_at DESC, t.id DESC LIMIT 1), e.level) AS level,
+         extract(epoch FROM e.triaged_at - e.created_at) / 60 AS to_triage,
+         extract(epoch FROM e.treated_at - e.created_at) / 60 AS to_doctor,
+         extract(epoch FROM e.closed_at - e.created_at) / 60 AS stayed
+    FROM clinic_emergencies e
+   WHERE e.status <> 'cancelled' AND ${q.inBranch(Prisma.sql`e.branch_id`)}
+     AND ${dates(q, Prisma.sql`(e.created_at AT TIME ZONE ${q.timezone})::date`)}
+)`;
+
 const daily: ReportDef = {
   id: 'clinic-daily',
   module: 'clinic',
@@ -76,7 +96,7 @@ const daily: ReportDef = {
                       AND p.status = 'done' AND p.date < b.date))::int AS first_time
             FROM bookings b
            WHERE b.patient_id IS NOT NULL AND ${dates(q, Prisma.sql`b.date`)}
-             AND ${q.inBranch(Prisma.sql`b.branch_id`)}
+             AND ${q.inBranch(Prisma.sql`b.branch_id`)} AND ${APPOINTED}
            GROUP BY b.date
         ) b ON b.date = g.day
         LEFT JOIN (SELECT s.date, sum(s.net) AS net FROM ${SERVICES(q)} s GROUP BY s.date) m
@@ -103,7 +123,7 @@ const performance = (by: 'doctor' | 'department') => async (q: ReportInput) => {
              count(*)::int AS booked
         FROM bookings b
        WHERE b.patient_id IS NOT NULL AND ${dates(q, Prisma.sql`b.date`)}
-         AND ${q.inBranch(Prisma.sql`b.branch_id`)}
+         AND ${q.inBranch(Prisma.sql`b.branch_id`)} AND ${APPOINTED}
        GROUP BY b.provider_id
     ), earned AS (
       SELECT s.provider_id,
@@ -249,6 +269,8 @@ const uncollected: ReportDef = {
         LEFT JOIN clinic_claims c ON c.tenant_id = b.tenant_id AND c.booking_id = b.id
        WHERE b.status = 'done' AND ${dates(q, Prisma.sql`b.date`)}
          AND ${q.inBranch(Prisma.sql`b.branch_id`)}
+         -- A free emergency examination owes nothing.
+         AND (g.id IS NULL OR g.fee > 0)
          AND NOT EXISTS (SELECT 1 FROM ${BILLS} x
                           WHERE x.id IN (b.invoice_id, c.invoice_id) AND x.total > 0)
        ORDER BY b.date, b.queue_no
@@ -405,9 +427,7 @@ const missed: ReportDef = {
         JOIN booking_providers v ON v.tenant_id = b.tenant_id AND v.id = b.provider_id
        WHERE b.status IN ('cancelled', 'no_show') AND ${dates(q, Prisma.sql`b.date`)}
          AND ${q.inBranch(Prisma.sql`b.branch_id`)}
-         -- Who left the emergency department never had an appointment.
-         AND NOT EXISTS (SELECT 1 FROM clinic_emergencies g
-                          WHERE g.tenant_id = b.tenant_id AND g.booking_id = b.id)
+         AND ${APPOINTED}
        ORDER BY b.date, b.start_minute NULLS LAST, b.queue_no
        LIMIT 5001`;
     return { rows };
@@ -463,6 +483,13 @@ const busy: ReportDef = {
             FROM bookings b
            WHERE b.arrived_at IS NOT NULL AND b.patient_id IS NOT NULL
              AND ${dates(q, Prisma.sql`b.date`)} AND ${q.inBranch(Prisma.sql`b.branch_id`)}
+             AND NOT EXISTS (SELECT 1 FROM clinic_emergencies g
+                              WHERE g.tenant_id = b.tenant_id AND g.booking_id = b.id)
+          UNION ALL
+          -- An emergency arrives when it is registered, not when a doctor takes it.
+          SELECT extract(hour FROM e.created_at AT TIME ZONE ${q.timezone})::int,
+                 extract(dow FROM e.day)::int
+            FROM ${CASES(q)} e
         ) x
        GROUP BY x.hour ORDER BY x.hour`;
     return { rows };
@@ -773,17 +800,6 @@ const supplies: ReportDef = {
     return { rows };
   },
 };
-
-/** The emergency cases that arrived in the period, less those registered by mistake. */
-const CASES = (q: ReportInput) => Prisma.sql`(
-  SELECT e.*, (e.created_at AT TIME ZONE ${q.timezone})::date AS day,
-         extract(epoch FROM e.triaged_at - e.created_at) / 60 AS to_triage,
-         extract(epoch FROM e.treated_at - e.created_at) / 60 AS to_doctor,
-         extract(epoch FROM e.closed_at - e.created_at) / 60 AS stayed
-    FROM clinic_emergencies e
-   WHERE e.status <> 'cancelled' AND ${q.inBranch(Prisma.sql`e.branch_id`)}
-     AND ${dates(q, Prisma.sql`(e.created_at AT TIME ZONE ${q.timezone})::date`)}
-)`;
 
 const OUTCOMES = Prisma.sql`
   count(*) FILTER (WHERE e.outcome = 'discharged')::int AS discharged,
