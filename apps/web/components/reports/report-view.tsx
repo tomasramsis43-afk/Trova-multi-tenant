@@ -32,6 +32,9 @@ interface Choice {
   branchId: string;
 }
 
+/** Rows drawn at first: more make a phone stutter. */
+const SHOWN = 1000;
+
 /** Numbers by size, the rest by how it reads; what is missing always comes last. */
 function compareCells(a: Row, b: Row, column: Column): number {
   const [x, y] = [a[column.key] ?? null, b[column.key] ?? null];
@@ -61,6 +64,7 @@ export function ReportView({
 }: Choice & { report: ReportInfo; onChange: (next: Choice) => void }) {
   const { access } = useSession();
   const [query, setQuery] = useState('');
+  const [whole, setWhole] = useState(false);
   const [sort, setSort] = useState<{ key: string; down: boolean } | null>(null);
   const ranged = report.period === 'range';
   const wrong = ranged && from > to;
@@ -100,6 +104,8 @@ export function ReportView({
       return sort.down && !empty(a) && !empty(b) ? -d : d;
     });
   }, [data, columns, query, sort]);
+  // A very long table is drawn only when asked for; the file and the totals are of all of it.
+  const shown = whole ? rows : rows.slice(0, SHOWN);
   const part = useMemo(() => parts(data?.rows ?? [], report.bar), [data, report.bar]);
 
   const { company } = access;
@@ -302,7 +308,7 @@ export function ReportView({
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((r, i) => (
+                    {shown.map((r, i) => (
                       <tr key={i}>
                         {columns.map((c) => {
                           const text = cellText(r[c.key], c);
@@ -353,6 +359,23 @@ export function ReportView({
                     </tfoot>
                   ) : null}
                 </table>
+                {shown.length < rows.length ? (
+                  <p className="t-row">
+                    <span>
+                      {tr('المعروض أول {n} من {all} صف. الإجمالي وملف Excel للكل.', {
+                        n: shown.length,
+                        all: rows.length,
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      className="t-btn t-btn-secondary t-report-screen"
+                      onClick={() => setWhole(true)}
+                    >
+                      {tr('عرض كل الصفوف')}
+                    </button>
+                  </p>
+                ) : null}
               </div>
             )}
           </section>
