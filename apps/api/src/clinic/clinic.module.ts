@@ -13,6 +13,7 @@ import { InpatientService } from './inpatient.service.js';
 import { LabService } from './lab.service.js';
 import { ClinicController } from './clinic.controller.js';
 import { PatientsService } from './patients.service.js';
+import { ScheduleService } from './schedule.service.js';
 import { ClinicSetupService } from './setup.service.js';
 import { SuppliesService } from './supplies.service.js';
 import { VisitsService } from './visits.service.js';
@@ -24,6 +25,7 @@ import { VisitsService } from './visits.service.js';
     ClinicSetupService,
     PatientsService,
     AppointmentsService,
+    ScheduleService,
     VisitsService,
     ClinicBillingService,
     InsuranceService,

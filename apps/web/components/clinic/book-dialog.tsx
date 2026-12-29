@@ -5,10 +5,10 @@ import { useState } from 'react';
 import { api } from '../../lib/api';
 import { today } from '../../lib/ledger';
 import { CLINIC_ERRORS } from '../../lib/messages/clinic';
-import { latin } from '../inventory/common';
 import { DialogButtons, errorText, grid, Pending, useLoad } from '../purchases/common';
 import { Alert, Dialog, Field, SelectField } from '../ui';
-import { CLN, minutesOf, useClinicAccess, useDoctors, type PatientRow } from './data';
+import { CLN, useClinicAccess, useDoctors, type PatientRow } from './data';
+import { useSlotTime } from './slot-picker';
 import { tr } from '../../lib/i18n';
 
 const PatientDialog = dynamic(() => import('./patient-dialog').then((m) => m.PatientDialog), {
@@ -48,7 +48,6 @@ export function BookDialog({
   );
   const [doctor, setDoctor] = useState(doctorId ?? '');
   const [day, setDay] = useState(date ?? today());
-  const [time, setTime] = useState('');
   const [walkIn, setWalkIn] = useState(false);
   const [followUp, setFollowUp] = useState(false);
   const [reason, setReason] = useState('');
@@ -57,8 +56,8 @@ export function BookDialog({
   const active = doctors.data?.filter((d) => d.isActive) ?? [];
   const only = active.length === 1 ? active[0]!.id : '';
   const picked = doctor || only;
-  const minute = minutesOf(time);
-  const valid = Boolean(chosen && picked && day && (walkIn || minute !== null));
+  const time = useSlotTime(walkIn ? '' : picked, day);
+  const valid = Boolean(chosen && picked && day && (walkIn || time.ready));
 
   async function submit() {
     setBusy(true);
@@ -70,7 +69,8 @@ export function BookDialog({
           patientId: chosen!.id,
           doctorId: picked,
           date: walkIn ? today() : day,
-          ...(walkIn ? {} : { startMinute: minute }),
+          ...(walkIn ? {} : { startMinute: time.minute }),
+          ...(!walkIn && time.outsideHours ? { outsideHours: true } : {}),
           ...(followUp ? { followUp: true } : {}),
           ...(reason.trim() ? { reason: reason.trim() } : {}),
         },
@@ -78,6 +78,7 @@ export function BookDialog({
       onSaved();
     } catch (err) {
       setError(errorText(err, CLINIC_ERRORS));
+      time.refused(err);
       setBusy(false);
     }
   }
@@ -174,16 +175,6 @@ export function BookDialog({
                 onChange={(e) => setDay(e.target.value)}
               />
             )}
-            {walkIn ? null : (
-              <Field
-                label={tr('الساعة')}
-                placeholder="10:30"
-                dir="ltr"
-                value={time}
-                error={time && minute === null ? tr('اكتبها هكذا: 14:30') : null}
-                onChange={(e) => setTime(latin(e.target.value))}
-              />
-            )}
             <Field
               label={tr('سبب الزيارة (اختياري)')}
               hint={tr('معلومة غير طبية، يراها الاستقبال')}
@@ -192,6 +183,7 @@ export function BookDialog({
               onChange={(e) => setReason(e.target.value)}
             />
           </div>
+          {walkIn ? null : time.view(setDay)}
           <label className="t-check">
             <input type="checkbox" checked={walkIn} onChange={(e) => setWalkIn(e.target.checked)} />
             {tr('حضر الآن بدون موعد')}

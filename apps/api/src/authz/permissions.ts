@@ -755,6 +755,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Lab and imaging results',
   },
   {
+    key: 'clinic.lab.verify',
+    module: 'clinic',
+    nameAr: 'اعتماد نتائج المختبر والأشعة',
+    nameEn: 'Verify lab and imaging results',
+  },
+  {
     key: 'clinic.inpatient.manage',
     module: 'clinic',
     nameAr: 'القسم الداخلي: إدخال ونقل وخروج',

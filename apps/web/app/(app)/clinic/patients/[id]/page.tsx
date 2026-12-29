@@ -13,6 +13,7 @@ import {
   useClinicAccess,
   type Patient,
 } from '../../../../../components/clinic/data';
+import { PatientResults } from '../../../../../components/clinic/patient-results';
 import { Pending, StatusBadge, useLoad } from '../../../../../components/purchases/common';
 import { Empty } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
@@ -116,6 +117,7 @@ export default function ClinicPatientPage() {
           </div>
         </section>
       ) : null}
+      {may('records.view') ? <PatientResults patientId={p.id} /> : null}
       <section className="t-panel" aria-labelledby="h-visits">
         <div className="t-panel-h">
           <h2 id="h-visits">{tr('الزيارات والمواعيد')}</h2>

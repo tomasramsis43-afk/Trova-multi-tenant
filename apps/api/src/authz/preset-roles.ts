@@ -340,7 +340,7 @@ export const PRESET_ROLES: readonly PresetRole[] = [
     nameAr: 'فني مختبر وأشعة',
     nameEn: 'Lab and imaging technician',
     modules: ['clinic'],
-    permissions: ['branches.view', 'clinic.lab.manage'],
+    permissions: ['branches.view', 'clinic.lab.manage', 'clinic.lab.verify'],
   },
   {
     key: 'std_sales_rep',

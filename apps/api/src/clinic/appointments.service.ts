@@ -96,8 +96,13 @@ export class AppointmentsService {
     await audit(tx, ctx, `appointment.${to}`, 'booking', id);
   }
 
-  async reschedule(tx: TenantTx, ctx: Ctx, id: string, date: string, startMinute: number) {
-    await this.bookings.reschedule(tx, id, date, startMinute);
+  async reschedule(
+    tx: TenantTx,
+    ctx: Ctx,
+    id: string,
+    to: { date: string; startMinute: number; outsideHours?: boolean },
+  ) {
+    await this.bookings.reschedule(tx, id, to.date, to.startMinute, to.outsideHours);
     await audit(tx, ctx, 'appointment.reschedule', 'booking', id);
   }
 }

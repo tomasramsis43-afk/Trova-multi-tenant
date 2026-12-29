@@ -15,7 +15,11 @@ export const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_PER_DOCUMENT = 20;
 
 export type ParentType =
-  'purchase_invoice' | 'expense' | 'journal' | 'employee' | 'maintenance_order';
+  'purchase_invoice' | 'expense' | 'journal' | 'employee' | 'maintenance_order' | 'clinic_order';
+
+/** A file name there can say what is wrong with a patient: it stays out of the audit log. */
+const named = (parentType: ParentType, fileName: string) =>
+  parentType === 'clinic_order' ? {} : { fileName };
 
 export interface Ctx {
   tenantId: string;
@@ -105,7 +109,11 @@ export class AttachmentsService {
       select: { id: true },
     });
     await this.storage.put(tx, ctx.tenantId, file.id, bytes);
-    await this.audit(tx, ctx, 'attachment.add', file.id, { parentType, parentId, fileName });
+    await this.audit(tx, ctx, 'attachment.add', file.id, {
+      parentType,
+      parentId,
+      ...named(parentType, fileName),
+    });
     return file;
   }
 
@@ -125,7 +133,11 @@ export class AttachmentsService {
   ): Promise<void> {
     const { fileName } = await this.find(tx, parentType, parentId, id);
     await tx.attachment.deleteMany({ where: { id } });
-    await this.audit(tx, ctx, 'attachment.delete', id, { parentType, parentId, fileName });
+    await this.audit(tx, ctx, 'attachment.delete', id, {
+      parentType,
+      parentId,
+      ...named(parentType, fileName),
+    });
   }
 
   private async find(tx: TenantTx, parentType: ParentType, parentId: string, id: string) {

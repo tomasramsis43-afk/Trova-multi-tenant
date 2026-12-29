@@ -2,6 +2,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -33,6 +34,7 @@ import { InsuranceService } from './insurance.service.js';
 import { LabService } from './lab.service.js';
 import { ctxOf, inTenant, may, money, need, phone, seesRecords, text, uuid } from './common.js';
 import { MEDICAL_FIELDS, PatientsService } from './patients.service.js';
+import { ScheduleService } from './schedule.service.js';
 import { ClinicSetupService } from './setup.service.js';
 import { SuppliesService } from './supplies.service.js';
 import { VisitsService } from './visits.service.js';
@@ -108,11 +110,40 @@ const AppointmentBody = z.strictObject({
   duration: z.number().int().min(5).max(240).optional(),
   followUp: z.boolean().optional(),
   reason: text(500).optional(),
+  outsideHours: z.boolean().optional(),
 });
 const StatusBody = z.strictObject({
   status: z.enum(['booked', 'arrived', 'in_room', 'done', 'cancelled', 'no_show']),
 });
-const RescheduleBody = z.strictObject({ date: DateOnly, startMinute: minute });
+const RescheduleBody = z.strictObject({
+  date: DateOnly,
+  startMinute: minute,
+  outsideHours: z.boolean().optional(),
+});
+const endMinute = z.number().int().min(1).max(1440);
+const HoursBody = z.strictObject({
+  hours: z
+    .array(
+      z
+        .strictObject({ weekday: z.number().int().min(0).max(6), startMinute: minute, endMinute })
+        .refine((h) => h.startMinute < h.endMinute),
+    )
+    .max(50),
+});
+const AbsenceBody = z
+  .strictObject({
+    from: DateOnly,
+    to: DateOnly,
+    startMinute: minute.optional(),
+    endMinute: endMinute.optional(),
+  })
+  // Part of a day names both ends and stays on that day.
+  .refine((b) =>
+    b.startMinute === undefined
+      ? b.endMinute === undefined
+      : b.endMinute !== undefined && b.startMinute < b.endMinute && b.from === b.to,
+  );
+const SlotsQuery = z.strictObject({ date: DateOnly, except: uuid.optional() });
 
 const vital = (min: number, max: number) => z.number().int().min(min).max(max).nullable();
 const measure = (min: number, max: number) => z.number().min(min).max(max).nullable();
@@ -174,8 +205,54 @@ const RequestBody = z.strictObject({
     .max(40)
     .refine((ids) => new Set(ids).size === ids.length),
 });
-const QueueQuery = z.strictObject({ status: z.enum(['requested', 'done']).default('requested') });
-const ResultBody = z.strictObject({ result: text(4000) });
+const QueueQuery = z.strictObject({
+  status: z.enum(['requested', 'unverified', 'done']).default('requested'),
+  kind: z.enum(['lab', 'imaging']).optional(),
+});
+const readAt = z.string().datetime();
+const ResultBody = z.strictObject({
+  result: text(4000).optional(),
+  lines: z
+    .array(z.strictObject({ itemId: uuid, value: text(200), abnormal: z.boolean().optional() }))
+    .max(60)
+    .optional(),
+  verify: z.boolean().optional(),
+  resultAt: readAt.nullable().optional(),
+});
+const VerifyBody = z.strictObject({ resultAt: readAt });
+const RejectBody = z.strictObject({ reason: text(500) });
+/** Values can be below zero (a base excess). */
+const bound = z
+  .string()
+  .regex(/^-?\d{1,12}(\.\d{1,6})?$/)
+  .nullable()
+  .optional();
+const days = z.number().int().min(0).max(73_000).nullable().optional();
+const ItemsBody = z.strictObject({
+  items: z
+    .array(
+      z.strictObject({
+        name: text(100),
+        unit: text(40).nullable().optional(),
+        kind: z.enum(['number', 'text']),
+        normalText: text(200).nullable().optional(),
+        ranges: z
+          .array(
+            z.strictObject({
+              gender: z.enum(['male', 'female']).nullable().optional(),
+              minDays: days,
+              maxDays: days,
+              low: bound,
+              high: bound,
+              criticalLow: bound,
+              criticalHigh: bound,
+            }),
+          )
+          .max(20),
+      }),
+    )
+    .max(60),
+});
 const TestsFeeBody = z.strictObject({
   accountId: uuid.optional(),
   amount: money,
@@ -257,6 +334,7 @@ export class ClinicController {
     private readonly lab: LabService,
     private readonly inpatient: InpatientService,
     private readonly supplies: SuppliesService,
+    private readonly schedules: ScheduleService,
   ) {}
 
   private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
@@ -322,6 +400,53 @@ export class ClinicController {
   ) {
     await this.inTenant(req, (tx) => this.setup.updateDoctor(tx, ctxOf(req), id, b));
     return { ok: true };
+  }
+
+  @Get('doctors/:id/schedule')
+  @RequireAnyPermission('clinic.appointments.view', 'clinic.setup.manage')
+  doctorSchedule(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, (tx) => this.schedules.get(tx, ctxOf(req), id));
+  }
+
+  @Put('doctors/:id/hours')
+  @RequirePermission('clinic.setup.manage')
+  async saveHours(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(HoursBody)) b: z.infer<typeof HoursBody>,
+  ) {
+    await this.inTenant(req, (tx) => this.schedules.setHours(tx, ctxOf(req), id, b.hours));
+    return { ok: true };
+  }
+
+  @Post('doctors/:id/absences')
+  @HttpCode(201)
+  @RequireAnyPermission('clinic.setup.manage', 'clinic.appointments.manage')
+  addAbsence(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(AbsenceBody)) b: z.infer<typeof AbsenceBody>,
+  ) {
+    return this.inTenant(req, (tx) =>
+      this.schedules.addAbsence(tx, ctxOf(req), id, b, may(req, 'clinic.appointments.view')),
+    );
+  }
+
+  @Delete('absences/:id')
+  @RequireAnyPermission('clinic.setup.manage', 'clinic.appointments.manage')
+  async removeAbsence(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    await this.inTenant(req, (tx) => this.schedules.removeAbsence(tx, ctxOf(req), id));
+    return { ok: true };
+  }
+
+  @Get('doctors/:id/slots')
+  @RequirePermission('clinic.appointments.view')
+  slots(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Query(new ZodPipe(SlotsQuery)) q: z.infer<typeof SlotsQuery>,
+  ) {
+    return this.inTenant(req, (tx) => this.schedules.slots(tx, ctxOf(req), id, q.date, q.except));
   }
 
   @Get('patients')
@@ -424,9 +549,7 @@ export class ClinicController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(RescheduleBody)) b: z.infer<typeof RescheduleBody>,
   ) {
-    await this.inTenant(req, (tx) =>
-      this.appointments.reschedule(tx, ctxOf(req), id, b.date, b.startMinute),
-    );
+    await this.inTenant(req, (tx) => this.appointments.reschedule(tx, ctxOf(req), id, b));
     return { ok: true };
   }
 
@@ -541,6 +664,29 @@ export class ClinicController {
     return { ok: true };
   }
 
+  @Get('tests/:id/items')
+  @RequireAnyPermission('clinic.setup.manage', 'clinic.lab.manage')
+  testItems(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, (tx) => this.lab.items(tx, id));
+  }
+
+  @Put('tests/:id/items')
+  @RequirePermission('clinic.setup.manage')
+  async saveTestItems(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(ItemsBody)) b: z.infer<typeof ItemsBody>,
+  ) {
+    await this.inTenant(req, (tx) => this.lab.saveItems(tx, ctxOf(req), id, b.items));
+    return { ok: true };
+  }
+
+  @Get('patients/:id/orders')
+  @RequirePermission('clinic.records.view')
+  patientOrders(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, (tx) => this.lab.ofPatient(tx, ctxOf(req), id));
+  }
+
   @Get('appointments/:id/orders')
   @RequirePermission('clinic.records.view')
   orders(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
@@ -571,7 +717,32 @@ export class ClinicController {
   @Get('orders')
   @RequirePermission('clinic.lab.manage')
   queue(@Req() req: AuthzRequest, @Query(new ZodPipe(QueueQuery)) q: z.infer<typeof QueueQuery>) {
-    return this.inTenant(req, (tx) => this.lab.queue(tx, ctxOf(req), q.status));
+    return this.inTenant(req, (tx) => this.lab.queue(tx, ctxOf(req), q.status, q.kind));
+  }
+
+  @Get('orders/:id')
+  @RequireAnyPermission('clinic.lab.manage', 'clinic.records.view')
+  order(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, (tx) => this.lab.detail(tx, ctxOf(req), id));
+  }
+
+  @Post('orders/:id/sample')
+  @HttpCode(200)
+  @RequirePermission('clinic.lab.manage')
+  sample(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.inTenant(req, (tx) => this.lab.sample(tx, ctxOf(req), id));
+  }
+
+  @Post('orders/:id/reject-sample')
+  @HttpCode(200)
+  @RequirePermission('clinic.lab.manage')
+  async rejectSample(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(RejectBody)) b: z.infer<typeof RejectBody>,
+  ) {
+    await this.inTenant(req, (tx) => this.lab.rejectSample(tx, ctxOf(req), id, b.reason));
+    return { ok: true };
   }
 
   @Post('orders/:id/result')
@@ -582,7 +753,29 @@ export class ClinicController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(ResultBody)) b: z.infer<typeof ResultBody>,
   ) {
-    await this.inTenant(req, (tx) => this.lab.result(tx, ctxOf(req), id, b.result));
+    if (b.verify) need(req, 'clinic.lab.verify');
+    const mayVerify = may(req, 'clinic.lab.verify');
+    await this.inTenant(req, (tx) => this.lab.result(tx, ctxOf(req), id, b, mayVerify));
+    return { ok: true };
+  }
+
+  @Post('orders/:id/verify')
+  @HttpCode(200)
+  @RequirePermission('clinic.lab.verify')
+  async verify(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(VerifyBody)) b: z.infer<typeof VerifyBody>,
+  ) {
+    await this.inTenant(req, (tx) => this.lab.verify(tx, ctxOf(req), id, b.resultAt));
+    return { ok: true };
+  }
+
+  @Post('orders/:id/critical-seen')
+  @HttpCode(200)
+  @RequirePermission('clinic.records.view')
+  async criticalSeen(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    await this.inTenant(req, (tx) => this.lab.criticalSeen(tx, ctxOf(req), id));
     return { ok: true };
   }
 
