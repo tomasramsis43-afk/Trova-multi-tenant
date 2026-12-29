@@ -24,7 +24,7 @@ import { tr } from '../../../../lib/i18n';
 const KIND: Record<Claim['kind'], string> = {
   visit: 'كشف',
   tests: 'تحاليل وأشعة',
-  stay: 'إقامة وعمليات',
+  stay: 'القسم الداخلي والعمليات الجراحية',
 };
 const STATUS: Record<Claim['status'], { text: string; tone: string }> = {
   open: { text: 'لم تسدد', tone: 'is-warn' },

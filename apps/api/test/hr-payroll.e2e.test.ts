@@ -204,7 +204,7 @@ async function roleWith(c: Co, key: string, permissions: string[]): Promise<Sess
 describe('employees', () => {
   it('are added, found, changed and removed', async () => {
     const c = await company();
-    const id = await c.hire({ phone: '0500000001', department: 'المخزن' });
+    const id = await c.hire({ phone: '0500000001', department: 'المستودع' });
     const body = { branchId: c.branch, code: 'E1', nameAr: 'أحمد', hireDate: '2021-01-01' };
     expect(await code(send(c.s, 'post', '/v1/hr/employees', body), 409)).toBe(
       'EMPLOYEE_CODE_TAKEN',

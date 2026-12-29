@@ -42,13 +42,13 @@ export default function RecipesPage() {
     <>
       <div className="t-ph">
         <div>
-          <h1>{tr('الوصفات')}</h1>
+          <h1>{tr('قوائم المكونات')}</h1>
           <p className="t-muted">{tr('مكونات كل منتج أو طبق.')}</p>
         </div>
         {manage ? (
           <div className="t-row t-push">
             <Link href="/manufacturing/recipes/new" className="t-btn t-btn-primary">
-              {tr('وصفة جديدة')}
+              {tr('قائمة مكونات جديدة')}
             </Link>
           </div>
         ) : null}
@@ -70,12 +70,12 @@ export default function RecipesPage() {
         <section className="t-panel">
           {rows.length === 0 ? (
             search ? (
-              <Empty title={tr('لا توجد وصفات مطابقة')} icon="info" />
+              <Empty title={tr('لا توجد قوائم مكونات مطابقة')} icon="info" />
             ) : (
-              <Empty title={tr('لا توجد وصفات بعد')} icon="info">
+              <Empty title={tr('لا توجد قوائم مكونات بعد')} icon="info">
                 {manage
-                  ? tr('أضف وصفة لمنتج تصنعه، أو لطبق تُخصم مكوناته عند بيعه.')
-                  : tr('ستظهر هنا الوصفات عند إضافتها.')}
+                  ? tr('أضف قائمة مكونات لمنتج تصنعه، أو لطبق تُخصم مكوناته عند بيعه.')
+                  : tr('ستظهر هنا قوائم المكونات عند إضافتها.')}
               </Empty>
             )
           ) : (

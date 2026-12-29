@@ -186,7 +186,7 @@ export function BookDialog({
           {walkIn ? null : time.view(setDay)}
           <label className="t-check">
             <input type="checkbox" checked={walkIn} onChange={(e) => setWalkIn(e.target.checked)} />
-            {tr('حضر الآن من غير موعد')}
+            {tr('حضر الآن بدون موعد')}
           </label>
           <label className="t-check">
             <input

@@ -3,8 +3,8 @@ import type { Dictionary } from '../index';
 export const recurring: Dictionary = {
   أسبوعيًا: 'Weekly',
   'كل ثلاثة أشهر': 'Every three months',
-  المخزن: 'Warehouse',
-  'اختر المخزن': 'Choose a warehouse',
+  المستودع: 'Warehouse',
+  'اختر المستودع': 'Choose the warehouse',
   'اختر الضريبة': 'Choose a tax',
   'تعديل القالب': 'Edit template',
   'قالب جديد': 'New template',

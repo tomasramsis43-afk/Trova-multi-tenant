@@ -212,7 +212,7 @@ describe('rates', () => {
 
     const role = await send(b.o.s, 'post', '/v1/roles', {
       key: 'seller',
-      nameAr: 'بائع',
+      nameAr: 'موظف مبيعات',
       nameEn: 'Seller',
       permissions: ['sales.invoices.create'],
     }).expect(201);

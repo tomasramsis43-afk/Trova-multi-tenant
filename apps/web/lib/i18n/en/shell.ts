@@ -47,9 +47,9 @@ export const shell: Dictionary = {
   'شاشات {group}': '{group} screens',
   'إنشاء سريع': 'Quick create',
   'دخول دعم Trova': 'Trova support access',
-  'دعم Trova يقدر يطّلع على بيانات الشركة حتى {until}، من غير أي تعديل.':
+  'يمكن لدعم Trova الاطلاع على بيانات الشركة حتى {until}، دون أي تعديل.':
     "Trova support can view the company's data until {until}, without changing anything.",
-  'دعم Trova لا يرى بيانات شركتك. اسمح له مؤقتًا لو احتجت مساعدة؛ يطّلع فقط ولا يعدّل، ولا يرى الرواتب.':
+  'دعم Trova لا يرى بيانات شركتك. اسمح له مؤقتًا إذا احتجت إلى مساعدة؛ يطّلع فقط ولا يعدّل، ولا يرى الرواتب.':
     "Trova support cannot see your company's data. Allow it for a while if you need help; it can only view, not edit, and cannot see payroll.",
   'السماح 24 ساعة': 'Allow for 24 hours',
   'إنهاء الآن': 'End now',
@@ -76,7 +76,7 @@ export const shell: Dictionary = {
   'كل ما تراه يخص هذه الشركة. بدّل بينها من هنا.':
     'Everything you see belongs to this company. Switch between companies here.',
   'طلبات الموافقة وردود الدعم تصلك هنا.': 'Approval requests and support replies reach you here.',
-  'شرح الشاشة التي أنت فيها، وتذاكر الدعم لو احتجت مساعدة.':
+  'شرح الشاشة التي أنت فيها، وتذاكر الدعم إذا احتجت إلى مساعدة.':
     'An explanation of the screen you are on, and support tickets if you need help.',
   '{n} من {total}': '{n} of {total}',
   تم: 'Done',
@@ -91,8 +91,8 @@ export const shell: Dictionary = {
   'مبيعات هذا الشهر {money}': 'Sales this month {money}',
   'ربح مبيعات هذا الشهر {money}': 'Gross profit on sales this month {money}',
   'في الصندوق والبنك {money}': 'In cash and bank {money}',
-  'لك عند العملاء {money}': 'Customers owe you {money}',
-  'عليك للموردين {money}': 'You owe suppliers {money}',
+  'مستحق على العملاء {money}': 'Customers owe you {money}',
+  'مستحق للموردين {money}': 'You owe suppliers {money}',
   'سند قبض جديد بمبلغ {amount}': 'New receipt for {amount}',
   'سند قبض جديد': 'New receipt',
   'تقرير كشف الحساب': 'Account statement report',

@@ -115,8 +115,8 @@ export function QuickItem({ registered, onClose }: { registered: boolean; onClos
         onChange={(e) => setName(e.target.value)}
       />
       <Field
-        label={tr('سعر البيع (اللي الزبون بيدفعه)')}
-        hint={registered ? tr('الضريبة جوه السعر، والبرنامج يحسبها لوحده.') : undefined}
+        label={tr('سعر البيع (ما يدفعه العميل)')}
+        hint={registered ? tr('السعر شامل الضريبة، ويحسبها البرنامج تلقائيًا.') : undefined}
         inputMode="decimal"
         readOnly={busy}
         value={price}
@@ -144,7 +144,7 @@ export function QuickItem({ registered, onClose }: { registered: boolean; onClos
       </div>
       {access.permissions.includes('inventory.items.manage') ? (
         <p className="t-hint">
-          <Link href="/imports">{tr('عندك ملف Excel؟ استورد الأصناف منه')}</Link>
+          <Link href="/imports">{tr('هل لديك ملف Excel؟ استورد الأصناف منه')}</Link>
         </p>
       ) : null}
     </form>

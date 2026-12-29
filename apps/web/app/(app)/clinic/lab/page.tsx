@@ -360,7 +360,7 @@ function TestList({ writable }: { writable: boolean }) {
           </table>
         </div>
       ) : (
-        <Empty title={tr('أضف التحاليل وفحوص الأشعة التي تقدمها المنشأة')} icon="info" />
+        <Empty title={tr('أضف التحاليل وأنواع الأشعة التي تُجريها')} icon="info" />
       )}
       {items ? (
         <TestItemsDialog

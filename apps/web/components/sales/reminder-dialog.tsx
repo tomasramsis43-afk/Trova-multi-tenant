@@ -74,7 +74,7 @@ export function ReminderDialog({
       await navigator.clipboard.writeText(text);
       setCopied(tr('نُسخت الرسالة.'));
     } catch {
-      setCopied(tr('تعذّر النسخ. حدّد النص وانسخه بيدك.'));
+      setCopied(tr('تعذّر النسخ. حدّد النص وانسخه يدويًا.'));
     }
   }
 

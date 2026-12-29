@@ -165,7 +165,7 @@ export default function RentalPage() {
                 className="t-btn t-btn-secondary"
                 onClick={() => setOpen({ kind: 'deposit' })}
               >
-                {tr('خذ تأمين أو دفعة')}
+                {tr('تحصيل ضمان أو دفعة')}
               </button>
             ) : null}
           </div>
@@ -200,7 +200,7 @@ export default function RentalPage() {
           ) : null}
           {r.payments.length ? (
             <section className="t-panel t-panel-b">
-              <h2>{tr('التأمين والدفعات')}</h2>
+              <h2>{tr('الضمان والدفعات')}</h2>
               <ul>
                 {r.payments.map((p) => (
                   <li key={p.receiptId} className="t-row">
@@ -242,7 +242,7 @@ export default function RentalPage() {
                       className="t-btn t-btn-primary t-btn-sm"
                       onClick={() => setOpen({ kind: 'collect' })}
                     >
-                      {tr('حصّل')}
+                      {tr('تحصيل')}
                     </button>
                   ) : null}
                 </p>
@@ -270,7 +270,7 @@ export default function RentalPage() {
       ) : null}
       {r && data.data && open?.kind === 'deposit' ? (
         <MoneyDialog
-          title={tr('خذ تأمين أو دفعة')}
+          title={tr('تحصيل ضمان أو دفعة')}
           options={data.data.options}
           branchId={r.branchId}
           initial=""
@@ -292,7 +292,7 @@ export default function RentalPage() {
       ) : null}
       {r && data.data && open?.kind === 'collect' ? (
         <MoneyDialog
-          title={tr('حصّل')}
+          title={tr('تحصيل')}
           options={data.data.options}
           branchId={r.branchId}
           initial={r.owed}
@@ -312,7 +312,7 @@ export default function RentalPage() {
             void action.save(() => api(`${FLEET}/rentals/${r.id}/cancel`, { method: 'POST' }))
           }
         >
-          {tr('لو فيه تأمين محفوظ رده الأول.')}
+          {tr('إذا وُجد مبلغ ضمان محفوظ فردّه أولًا.')}
         </ConfirmDialog>
       ) : null}
     </>

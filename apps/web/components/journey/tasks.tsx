@@ -112,7 +112,10 @@ async function retailTasks(access: Access): Promise<Task[]> {
   if (low.length) {
     out.push({
       key: 'low-stock',
-      title: low.length === 1 ? tr('صنف قرب يخلص') : tr('{n} أصناف قربت تخلص', { n: low.length }),
+      title:
+        low.length === 1
+          ? tr('صنف أوشك على النفاد')
+          : tr('{n} أصناف أوشكت على النفاد', { n: low.length }),
       note: tr('أولها {item}', { item: low[0]!.name ?? low[0]!.sku }),
       href: can(access, 'purchases.orders.view') ? '/purchases/orders' : '/inventory/stock',
       action: can(access, 'purchases.orders.view') ? tr('اطلبها') : tr('افتح'),
@@ -167,7 +170,7 @@ async function serviceTasks(access: Access): Promise<Task[]> {
   );
   return [
     ...recent.map((o) => ({
-      ...task(o, tr('جاهز للتسليم'), tr('سلّمه وحاسب')),
+      ...task(o, tr('جاهز للتسليم'), tr('التسليم والمحاسبة')),
       key: `ready-${o.id}`,
     })),
     ...open.map((o) =>
@@ -254,7 +257,7 @@ async function propertyTasks(access: Access): Promise<Task[]> {
           date: formatDate(d.dueDate),
         }),
     href: '/realestate/due',
-    action: can(access, 'realestate.collect') ? tr('حصّل') : tr('افتح'),
+    action: can(access, 'realestate.collect') ? tr('تحصيل') : tr('افتح'),
   }));
   const ending: Task[] = leases.map((l) => ({
     key: `ending-${l.id}`,
@@ -291,9 +294,9 @@ async function lodgingTasks(access: Access): Promise<Task[]> {
     .map((r) => ({
       key: `arrive-${r.id}`,
       title: name(r.number, r.arriving!.guest),
-      note: r.arriving!.arrival < today ? tr('متأخر عن الوصول') : tr('واصل اليوم'),
+      note: r.arriving!.arrival < today ? tr('متأخر عن الوصول') : tr('يصل اليوم'),
       href: link(r.arriving!.id),
-      action: r.arriving!.arrival < today ? tr('افتح') : tr('سكّن'),
+      action: r.arriving!.arrival < today ? tr('افتح') : tr('تسجيل الوصول'),
     }));
   const dirty: Task[] = rooms
     .filter((r) => !r.occupied && r.state === 'dirty')
@@ -334,8 +337,8 @@ async function fleetTasks(access: Access): Promise<Task[]> {
         r.status === 'started'
           ? tr('في الطريق')
           : r.tripDate < now
-            ? tr('فات ميعادها')
-            : tr('ميعادها النهارده'),
+            ? tr('فات موعدها')
+            : tr('موعدها اليوم'),
       href: '/fleet',
       action: tr('افتح'),
     }));
@@ -344,7 +347,7 @@ async function fleetTasks(access: Access): Promise<Task[]> {
     .map((r) => ({
       key: `back-${r.id}`,
       title: `${r.plate}: ${r.customer}`,
-      note: r.endDate < now ? tr('متأخرة عن الرجوع') : tr('ترجع النهارده'),
+      note: r.endDate < now ? tr('متأخرة عن الرجوع') : tr('موعد إعادتها اليوم'),
       href: `/fleet/rentals/${r.id}`,
       action: tr('افتح'),
     }));
@@ -354,7 +357,7 @@ async function fleetTasks(access: Access): Promise<Task[]> {
       key: `out-${r.id}`,
       title: `${r.plate}: ${r.customer}`,
       // Past its return date the server refuses the hand-over until the dates change.
-      note: r.endDate <= now ? tr('مدة الحجز خلصت') : tr('ميعاد التسليم'),
+      note: r.endDate <= now ? tr('انتهت مدة الحجز') : tr('موعد التسليم'),
       href: `/fleet/rentals/${r.id}`,
       action: tr('افتح'),
     }));
@@ -373,7 +376,7 @@ async function fleetTasks(access: Access): Promise<Task[]> {
         (d) => d && daysLeft(d, now) < 0,
       )
         ? tr('ورق السيارة منتهي')
-        : tr('ورق السيارة بينتهي'),
+        : tr('مستندات السيارة توشك على الانتهاء'),
       href: `/fleet/vehicles/${v.id}`,
       action: tr('افتح'),
     }));
@@ -401,14 +404,14 @@ async function schoolTasks(access: Access): Promise<Task[]> {
           date: formatDate(d.dueDate),
         }),
     href: '/school/due',
-    action: can(access, 'school.collect') ? tr('حصّل') : tr('افتح'),
+    action: can(access, 'school.collect') ? tr('تحصيل') : tr('افتح'),
   }));
   const registers: Task[] = groups
     .filter((g) => g.running && g.students > 0 && !g.attendanceToday)
     .map((g) => ({
       key: `register-${g.id}`,
       title: g.name,
-      note: tr('لسه ما اتسجلش حضور النهارده'),
+      note: tr('لم يُسجَّل حضور اليوم بعد'),
       href: `/school/groups/${g.id}`,
       action: training ? tr('افتح الدورة') : tr('افتح الفصل'),
     }));
@@ -425,7 +428,7 @@ async function pharmacyTasks(access: Access): Promise<Task[]> {
   return [
     {
       key: 'expiry',
-      title: tr('أدوية منتهية أو قرّبت تنتهي'),
+      title: tr('أدوية منتهية أو توشك على الانتهاء'),
       note: expired
         ? tr('{n} تشغيلة، منها {expired} منتهية', { n: rows.length, expired })
         : tr('{n} تشغيلة خلال 30 يوم', { n: rows.length }),
@@ -473,7 +476,7 @@ async function factoryTasks(access: Access): Promise<Task[]> {
     out.push({
       key: `short-${r.itemId}-${r.warehouse.id}`,
       title: tr('{item} ناقص', { item: r.nameAr }),
-      note: tr('محتاج {qty} {unit} للأوامر المخططة', { qty: qty(r.short), unit: r.baseUnit }),
+      note: tr('مطلوب {qty} {unit} للأوامر المخططة', { qty: qty(r.short), unit: r.baseUnit }),
       href: buys
         ? `/purchases/orders?need=1&warehouse=${r.warehouse.id}`
         : '/manufacturing/materials',
@@ -554,18 +557,18 @@ async function shopTasks(access: Access): Promise<Task[]> {
   );
   return [
     ...line(fresh, tr('جهّزه'), value),
-    ...line(accepted, tr('ابعته'), value),
-    ...line(shipped, collects ? tr('سلّمه وحصّل') : tr('سلّمه'), value),
+    ...line(accepted, tr('أرسله'), value),
+    ...line(shipped, collects ? tr('التسليم والتحصيل') : tr('سلّمه'), value),
     // Handed over with no invoice: the money shows nowhere else.
-    ...line(collects ? delivered.filter((o) => o.invoiced === false) : [], tr('حصّله'), value),
+    ...line(collects ? delivered.filter((o) => o.invoiced === false) : [], tr('تحصيل'), value),
     ...(out.length
       ? [
           {
             key: 'shop-out',
             title:
               out.length === 1
-                ? tr('منتج خلص من المتجر')
-                : tr('{n} منتجات خلصت من المتجر', { n: out.length }),
+                ? tr('منتج نفد من المتجر')
+                : tr('{n} منتجات نفدت من المتجر', { n: out.length }),
             note: tr('أولها {item}', { item: out[0]!.title ?? out[0]!.itemName }),
             href: '/shop/products',
             action: tr('افتح'),
@@ -682,7 +685,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
       const link = pay
         ? {
             href: `/purchases/payments?new=1${id ? `&invoice=${encodeURIComponent(id)}` : ''}`,
-            action: tr('ادفع'),
+            action: tr('سداد'),
           }
         : eventAction(e, access);
       if (!link) return [];
@@ -716,7 +719,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
     title: p.name,
     note: tr('جاهز لمستخلص جديد'),
     href: `/projects/${p.id}?tab=billing&claim=1`,
-    action: tr('اعمله'),
+    action: tr('أنشئه'),
   }));
   const others: Task[] = (found?.decisions ?? []).map((d) => ({ ...d }));
   // Tables are their own kind, so a busy room does not hide the rest.

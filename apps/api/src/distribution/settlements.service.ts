@@ -216,7 +216,7 @@ export class SettlementsService {
       const entry = await this.journal.postSystemEntry(tx, ctx, {
         date: new Date(date),
         branchId: rep.branchId,
-        memo: `توريد المندوب ${rep.name}`,
+        memo: `توريد نقدية المندوب ${rep.name}`,
         sourceType: 'dist.settlement',
         sourceId: input.id,
         lines: [

@@ -196,12 +196,12 @@ export function headline(t: CashTimeline): Headline {
   if (isEmptyTimeline(t)) {
     return {
       kind: 'empty',
-      title: tr('لم تُسجَّل حركة مالية بعد.'),
+      title: tr('لم تُسجَّل أي حركة نقدية بعد.'),
       detail: tr('سجّل أول فاتورة أو قيد، فيظهر هنا ما دخل وما هو قادم.'),
     };
   }
   const floor = t.safeLimit ?? '0';
-  const have = tr('معك اليوم {money} {currency}', {
+  const have = tr('رصيدك النقدي اليوم {money} {currency}', {
     money: money(t.balance),
     currency: currencyLabel(t.currency),
   });
@@ -214,7 +214,10 @@ export function headline(t: CashTimeline): Headline {
     title =
       t.safeLimit === null
         ? tr('{have}، ورصيدك تحت الصفر.', { have })
-        : tr('{have}، وهو أقل من حدك الآمن {limit}.', { have, limit: money(t.safeLimit) });
+        : tr('{have}، وهو أقل من الحد الأدنى للسيولة {limit}.', {
+            have,
+            limit: money(t.safeLimit),
+          });
   } else if (broken) {
     kind = 'breaks';
     const c = cause(broken);
@@ -231,7 +234,10 @@ export function headline(t: CashTimeline): Headline {
             have,
             date: dayMonth(t.to),
           })
-        : tr('{have}، ورصيدك المتوقع فوق حدك الآمن حتى {date}.', { have, date: dayMonth(t.to) });
+        : tr('{have}، ورصيدك المتوقع أعلى من الحد الأدنى للسيولة حتى {date}.', {
+            have,
+            date: dayMonth(t.to),
+          });
   }
   return { kind, title, detail: overdueLine(t, floor, broken?.date ?? null) };
 }
@@ -255,7 +261,7 @@ function overdueLine(t: CashTimeline, floor: string, breaksOn: string | null): s
           ? tr('ليعود رصيدك فوق الصفر')
           : tr('حتى لا ينزل رصيدك تحت الصفر')
         : under
-          ? tr('ليعود رصيدك فوق حدك الآمن')
+          ? tr('ليعود رصيدك أعلى من الحد الأدنى للسيولة')
           : tr('ليبقى رصيدك آمنًا');
     return tr('تحصيل فاتورة {party} المتأخرة ({amount}){before} يكفي {goal}.', {
       party: one.party,

@@ -42,12 +42,12 @@ export function MenuItems({
     <label className="t-check rs-touch">
       <input
         type="checkbox"
-        aria-label={tr('{name} خلص', { name })}
+        aria-label={tr('{name}: نفد', { name })}
         checked={soldOut}
         disabled={busy}
         onChange={(e) => toggle(itemId, e.target.checked)}
       />
-      {tr('خلص')}
+      {tr('نفد')}
     </label>
   );
 

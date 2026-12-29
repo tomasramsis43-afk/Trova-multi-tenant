@@ -52,7 +52,7 @@ export function RecipeEditor({ id }: { id?: string }) {
   const [notice, setNotice] = useState<string | null>(null);
 
   if (!manage && !id) {
-    return <Alert tone="warn" title={tr('ليست لديك صلاحية إضافة الوصفات.')} />;
+    return <Alert tone="warn" title={tr('ليست لديك صلاحية إضافة قوائم المكونات.')} />;
   }
   if ((id && !recipe.data) || (manage && !choices.data)) {
     return (
@@ -72,9 +72,9 @@ export function RecipeEditor({ id }: { id?: string }) {
       <div className="t-ph">
         <div>
           <p>
-            <Link href="/manufacturing/recipes">{tr('الوصفات')}</Link>
+            <Link href="/manufacturing/recipes">{tr('قوائم المكونات')}</Link>
           </p>
-          <h1>{data ? data.item.nameAr : tr('وصفة جديدة')}</h1>
+          <h1>{data ? data.item.nameAr : tr('قائمة مكونات جديدة')}</h1>
           {data ? (
             <p>
               <span className={`t-badge ${KIND[data.kind].tone}`}>{tr(KIND[data.kind].text)}</span>
@@ -89,7 +89,7 @@ export function RecipeEditor({ id }: { id?: string }) {
           recipe={data}
           choices={choices.data!}
           onSaved={() => {
-            setNotice(tr('حُفظت الوصفة.'));
+            setNotice(tr('حُفظت قائمة المكونات.'));
             recipe.reload();
           }}
         />
@@ -306,7 +306,7 @@ function Form({
                 value={itemId}
                 onChange={(e) => setItemId(e.target.value)}
               >
-                <option value="">{tr('اختر صنفًا ليست له وصفة')}</option>
+                <option value="">{tr('اختر صنفًا ليست له قائمة مكونات')}</option>
                 {choices.products.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.sku} {p.nameAr}
@@ -316,7 +316,9 @@ function Form({
               </SelectField>
             )}
             <Field
-              label={tr('الكمية التي تنتجها الوصفة{value}', { value: unit ? ` (${unit})` : '' })}
+              label={tr('الكمية التي تنتجها قائمة المكونات{value}', {
+                value: unit ? ` (${unit})` : '',
+              })}
               inputMode="decimal"
               dir="ltr"
               value={outputQty}
@@ -488,7 +490,7 @@ function Form({
                 checked={active}
                 onChange={(e) => setActive(e.target.checked)}
               />
-              {tr('الوصفة فعالة')}
+              {tr('قائمة المكونات فعّالة')}
             </label>
           ) : null}
           <FailureAlert failure={failure} />
@@ -496,7 +498,7 @@ function Form({
         </div>
         <div className="t-panel-f">
           <SubmitButton busy={busy || !valid} className="t-btn t-btn-primary">
-            {tr('حفظ الوصفة')}
+            {tr('حفظ قائمة المكونات')}
           </SubmitButton>
           {recipe ? (
             <button
@@ -504,14 +506,14 @@ function Form({
               className="t-btn t-btn-danger-quiet t-push"
               onClick={() => setDeleting(true)}
             >
-              {tr('حذف الوصفة')}
+              {tr('حذف قائمة المكونات')}
             </button>
           ) : null}
         </div>
       </section>
       {deleting && recipe ? (
         <ConfirmDialog
-          title={tr('حذف الوصفة')}
+          title={tr('حذف قائمة المكونات')}
           confirm={tr('نعم، احذفها')}
           danger
           busy={busy}
@@ -523,7 +525,7 @@ function Form({
             }).then((ok) => ok || setDeleting(false))
           }
         >
-          {tr('تُحذف الوصفة. أوامر الإنتاج السابقة تبقى بخاماتها.')}
+          {tr('تُحذف قائمة المكونات. تبقى أوامر الإنتاج السابقة بموادها الخام.')}
         </ConfirmDialog>
       ) : null}
     </form>

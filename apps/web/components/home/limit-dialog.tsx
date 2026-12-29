@@ -51,7 +51,7 @@ export function LimitDialog({
 
   return (
     <Dialog
-      title={tr('حدك الآمن')}
+      title={tr('الحد الأدنى للسيولة')}
       onClose={onClose}
       footer={
         <>
@@ -83,7 +83,7 @@ export function LimitDialog({
           autoFocus
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
-          hint={tr('أقل رصيد تحب أن يبقى معك في الصندوق والبنك. ننبهك قبل أن تنزل تحته.')}
+          hint={tr('أقل رصيد تريد أن يبقى في الصندوق والبنك. ننبهك قبل أن ينخفض الرصيد عنه.')}
           error={invalid ? tr('اكتب مبلغًا صحيحًا، مثل 40000.') : null}
         />
       </form>

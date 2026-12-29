@@ -60,7 +60,7 @@ export function QuickTables({ onDone, onCancel }: { onDone: () => void; onCancel
       <Messages error={branchError ?? error} />
       <BranchPicker branches={branches} value={branchId} onChange={choose} />
       <Field
-        label={tr('كم طاولة عندك؟')}
+        label={tr('كم طاولة لديك؟')}
         inputMode="numeric"
         readOnly={busy}
         value={count}

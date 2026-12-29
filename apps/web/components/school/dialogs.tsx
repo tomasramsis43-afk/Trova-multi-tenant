@@ -138,7 +138,7 @@ export function GroupDialog({
       {group ? (
         <label className="t-check">
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
-          {tr('شغال')}
+          {tr('مفعّل', undefined, 'group')}
         </label>
       ) : null}
     </Dialog>
@@ -333,7 +333,7 @@ export function EnrollDialog({
       footer={
         <DialogButtons
           onClose={onClose}
-          label={tr('سجّل')}
+          label={tr('تسجيل')}
           disabled={busy || !valid}
           onSave={() =>
             void save(() =>
@@ -356,7 +356,7 @@ export function EnrollDialog({
       }
     >
       {options.taxCodes.length === 0 ? (
-        <Alert tone="bad" title={tr('مفيش رموز ضريبة. ضيفها من إعدادات المبيعات.')} />
+        <Alert tone="bad" title={tr('لا توجد رموز ضريبة. أضفها من إعدادات المبيعات.')} />
       ) : null}
       {error ? <Alert tone="bad" title={error} /> : null}
       {found.error ? <Alert tone="bad" title={found.error} /> : null}
@@ -402,8 +402,8 @@ export function EnrollDialog({
         onChange={(e) => setFrequency(Number(e.target.value))}
       >
         <option value="1">{tr('شهر')}</option>
-        <option value="3">{tr('3 شهور')}</option>
-        <option value="6">{tr('6 شهور')}</option>
+        <option value="3">{tr('3 أشهر')}</option>
+        <option value="6">{tr('6 أشهر')}</option>
         <option value="12">{tr('سنة')}</option>
       </SelectField>
       <Field

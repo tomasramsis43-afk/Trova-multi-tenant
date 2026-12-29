@@ -553,7 +553,7 @@ describe('billing the parts', () => {
     type('المستودع', 'w1');
     type('صنف الخدمة', 's1');
     type('رمز الضريبة', 't1');
-    expect(screen.getByText(/العميل هيدفع 100\.00/)).toBeTruthy();
+    expect(screen.getByText(/سيدفع العميل 100\.00/)).toBeTruthy();
     confirm('إنشاء مسودة الفاتورة');
     await waitFor(() => expect(sent('POST')).toHaveLength(1));
     expect(sent('POST')[0]!.body).toMatchObject({

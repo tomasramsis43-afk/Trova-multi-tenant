@@ -202,7 +202,7 @@ describe('items', () => {
     expect(screen.getByText('قبل الضريبة 40.00 والضريبة 6.00')).toBeTruthy();
     click('قبل الضريبة');
     expect((screen.getByLabelText('سعر البيع') as HTMLInputElement).value).toBe('40');
-    expect(screen.getByText('الزبون هيدفع 46.00')).toBeTruthy();
+    expect(screen.getByText('سيدفع العميل 46.00')).toBeTruthy();
     click('شامل الضريبة');
     expect((screen.getByLabelText('سعر البيع') as HTMLInputElement).value).toBe('46');
     click('حفظ');

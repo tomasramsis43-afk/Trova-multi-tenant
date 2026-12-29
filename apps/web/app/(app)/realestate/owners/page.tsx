@@ -76,7 +76,7 @@ export default function OwnersPage() {
       {!base.data ? (
         <Pending error={base.error} retry={base.reload} />
       ) : base.data.owners.length === 0 ? (
-        <Empty title={tr('مفيش ملاك لسه')} icon="info" />
+        <Empty title={tr('لا يوجد ملاك بعد')} icon="info" />
       ) : (
         <>
           <div className="t-row">
@@ -136,7 +136,7 @@ export default function OwnersPage() {
                     disabled={Number(s.available) <= 0}
                     onClick={() => setAction('payout')}
                   >
-                    {tr('توريد للمالك')}
+                    {tr('سداد مستحقات المالك')}
                   </button>
                   <button
                     type="button"
@@ -157,7 +157,7 @@ export default function OwnersPage() {
               ) : null}
               <p>{tr('رصيد أول المدة: {amount}', { amount: formatAmount(s.opening) })}</p>
               {s.lines.length === 0 ? (
-                <Empty title={tr('مفيش حركة في المدة دي')} icon="check" />
+                <Empty title={tr('لا توجد حركة في هذه المدة')} icon="check" />
               ) : (
                 <div className="t-tablewrap">
                   <table className="t-table t-cardlist">
@@ -191,7 +191,7 @@ export default function OwnersPage() {
                                 className="t-btn t-btn-ghost t-btn-sm"
                                 disabled={undo.busy}
                                 onClick={() =>
-                                  window.confirm(tr('تلغي العملية دي؟')) &&
+                                  window.confirm(tr('هل تريد إلغاء هذه العملية؟')) &&
                                   void undo.save(() =>
                                     api(`${RE}/owner-moves/${l.moveId}/reverse`, {
                                       method: 'POST',

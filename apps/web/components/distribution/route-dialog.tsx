@@ -162,7 +162,7 @@ export function RouteDialog({
                 checked={form.isActive}
                 onChange={(e) => set({ isActive: e.target.checked })}
               />
-              {tr('الخط شغّال')}
+              {tr('خط السير مفعّل')}
             </label>
           ) : null}
           <h3>{tr('العملاء بالترتيب')}</h3>
@@ -179,7 +179,7 @@ export function RouteDialog({
                       type="button"
                       className="t-btn t-btn-ghost"
                       disabled={i === 0}
-                      aria-label={tr('لفوق')}
+                      aria-label={tr('لأعلى')}
                       onClick={() => move(i, -1)}
                     >
                       ↑
@@ -188,7 +188,7 @@ export function RouteDialog({
                       type="button"
                       className="t-btn t-btn-ghost"
                       disabled={i === form.stops.length - 1}
-                      aria-label={tr('لتحت')}
+                      aria-label={tr('لأسفل')}
                       onClick={() => move(i, 1)}
                     >
                       ↓
@@ -198,14 +198,14 @@ export function RouteDialog({
                       className="t-btn t-btn-ghost"
                       onClick={() => set({ stops: form.stops.filter((x) => x.id !== s.id) })}
                     >
-                      {tr('شيل')}
+                      {tr('إزالة')}
                     </button>
                   </span>
                 </li>
               ))}
             </ol>
           ) : (
-            <p className="t-muted">{tr('لسه ما أضفتش عملاء.')}</p>
+            <p className="t-muted">{tr('لم تُضِف عملاء بعد.')}</p>
           )}
           <Field
             label={tr('ابحث عن عميل لإضافته')}

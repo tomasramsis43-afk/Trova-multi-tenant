@@ -212,7 +212,7 @@ export function NewAsset({ onClose, onSaved }: { onClose: () => void; onSaved: (
               onChange={(e) => set({ acquisitionDate: e.target.value })}
             />
             {num(tr('التكلفة قبل الضريبة'), 'cost')}
-            {num(tr('قيمة الخردة'), 'salvage')}
+            {num(tr('القيمة المتبقية'), 'salvage')}
             <Field
               label={tr('العمر بالأشهر (فارغ: عمر الفئة)')}
               inputMode="numeric"

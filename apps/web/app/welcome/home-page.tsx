@@ -52,7 +52,7 @@ export function HomePage() {
           <div className="hp-lead-row">
             <p>
               {tr(
-                'تروفا يجمع البيع والمخزون والرواتب والحسابات في مكان واحد، ويوضح لك كل يوم ما معك الآن وما هو قادم.',
+                'يجمع تروفا البيع والمخزون والرواتب والحسابات في مكان واحد، ويوضح لك كل يوم رصيدك الحالي وما هو قادم.',
               )}
             </p>
             <a className="hp-cta hp-cta-peach" href="/register">
@@ -65,7 +65,7 @@ export function HomePage() {
 
       <main>
         <section id="work" className="hp-wrap hp-block">
-          <h2>{tr('برنامج يتكلم لغة شغلك')}</h2>
+          <h2>{tr('برنامج يتحدث لغة عملك')}</h2>
           <p className="hp-sub">{tr('اختر نشاطك، فتظهر لك الأقسام التي تحتاجها فقط.')}</p>
           <ActivityPicker />
         </section>
@@ -99,7 +99,7 @@ export function HomePage() {
               height={800}
               loading="lazy"
               decoding="async"
-              alt={tr('شاشة اليوم في تروفا على الموبايل: الرصيد الحالي والمدفوعات القادمة')}
+              alt={tr('شاشة اليوم في تروفا على الجوال: الرصيد الحالي والمدفوعات القادمة')}
             />
           </div>
           <div id="trust" className="hp-safety-text">
@@ -117,7 +117,7 @@ export function HomePage() {
 
         <section className="hp-band">
           <div className="hp-wrap hp-band-in">
-            <h2>{tr('جرّبه على شغلك 14 يومًا مجانًا')}</h2>
+            <h2>{tr('جرّبه على عملك 14 يومًا مجانًا')}</h2>
             <a className="hp-cta hp-cta-ink" href="/register">
               {tr('ابدأ تجربة 14 يومًا')}
             </a>

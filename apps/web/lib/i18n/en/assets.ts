@@ -102,7 +102,7 @@ export const assets: Dictionary = {
   'اسم الأصل': 'Asset name',
   'تاريخ الاقتناء': 'Acquisition date',
   'التكلفة قبل الضريبة': 'Cost before VAT',
-  'قيمة الخردة': 'Salvage value',
+  'القيمة المتبقية': 'Residual value',
   'العمر بالأشهر (فارغ: عمر الفئة)': "Life in months (empty: the category's)",
   'حساب الدفع أو الاستحقاق': 'Payment or payable account',
   'الإهلاك المتراكم سابقًا': 'Depreciation accumulated before',

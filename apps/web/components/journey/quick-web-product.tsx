@@ -154,15 +154,15 @@ export function QuickWebProduct({
         onChange={(e) => setName(e.target.value)}
       />
       <Field
-        label={tr('سعر البيع (اللي العميل بيدفعه)')}
-        hint={registered ? tr('الضريبة جوه السعر، والبرنامج يحسبها لوحده.') : undefined}
+        label={tr('سعر البيع (ما يدفعه العميل)')}
+        hint={registered ? tr('السعر شامل الضريبة، ويحسبها البرنامج تلقائيًا.') : undefined}
         inputMode="decimal"
         readOnly={busy}
         value={price}
         onChange={(e) => setPrice(e.target.value)}
       />
       <Check
-        label={tr('بصنعه عند الطلب، من غير مخزون')}
+        label={tr('أصنعه عند الطلب، بدون مخزون')}
         checked={toOrder}
         disabled={busy || made !== null}
         onChange={setToOrder}

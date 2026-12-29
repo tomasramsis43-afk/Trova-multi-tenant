@@ -112,6 +112,7 @@ export function useSlotTime(doctorId: string, day: string, except?: string) {
             <button
               type="button"
               className="t-linkbtn"
+              style={{ alignSelf: 'start', justifySelf: 'start' }}
               onClick={() => setOtherFor(typing ? '' : key)}
             >
               {typing ? tr('العودة إلى الأوقات المتاحة') : tr('وقت آخر')}

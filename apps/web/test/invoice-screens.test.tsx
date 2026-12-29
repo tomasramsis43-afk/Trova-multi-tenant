@@ -133,7 +133,7 @@ describe('the list', () => {
   it('opens on the unpaid invoices, under what is owed', async () => {
     mount(<InvoicesPage />);
     expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe(
-      'لك عند العملاء 30,170\u00a0ر.س، منها 29,670 متأخرة في فاتورة واحدة',
+      'مستحق على العملاء 30,170\u00a0ر.س، منها 29,670 متأخرة في فاتورة واحدة',
     );
     expect(await screen.findByText('متأخرة 7 أيام')).toBeTruthy();
     expect(screen.getByText('بعد 3 أيام')).toBeTruthy();

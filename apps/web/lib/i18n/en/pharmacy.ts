@@ -15,7 +15,7 @@ export const pharmacy: Dictionary = {
   'اسم الدواء التجاري': 'Brand name',
   'سعر البيع (اختياري)': 'Sale price (optional)',
   'المادة الفعالة': 'Active ingredient',
-  'البدائل بتتعرف من نفس المادة، فاكتبها بنفس الشكل كل مرة.':
+  'تُعرف البدائل من تطابق المادة الفعالة، فاكتبها بالصيغة نفسها كل مرة.':
     'Alternatives are matched by ingredient, so spell it the same way every time.',
   'التركيز (اختياري)': 'Strength (optional)',
   'الشكل الدوائي': 'Dosage form',
@@ -36,23 +36,24 @@ export const pharmacy: Dictionary = {
   'بدائل {name}': 'Alternatives to {name}',
   الدواء: 'Medicine',
   'التشغيلات وتحديث القائمة': 'Batches and refresh',
-  'مفيش تشغيلة صالحة للبيع من {name} على الجهاز ده.': 'This till has no sellable batch of {name}.',
-  'الدواء اتحفظ قبل كده باسم مختلف. اقفل النافذة وراجع القايمة.':
+  'لا توجد تشغيلة صالحة للبيع من {name} على هذا الجهاز.':
+    'This till has no sellable batch of {name}.',
+  'حُفظ الدواء من قبل باسم مختلف. أغلق النافذة وراجع القائمة.':
     'This medicine was already saved under another name. Close and check the list.',
   السعر: 'Price',
   المتوفر: 'On hand',
   'أقرب صلاحية': 'Next expiry',
   'تركيز أو شكل مختلف': 'Different strength or form',
-  'مفيش بديل بنفس المادة الفعالة': 'No alternative with the same ingredient',
+  'لا يوجد بديل بالمادة الفعالة نفسها': 'No alternative with the same ingredient',
   'ابحث بالاسم أو المادة الفعالة أو الباركود': 'Search by name, ingredient or barcode',
   بحث: 'Search',
-  'أصناف من غير بيانات دواء': 'Items without medicine details',
-  بوصفة: 'Rx',
+  'أصناف بدون بيانات دواء': 'Items without medicine details',
+  'بوصفة طبية': 'Rx',
   'أضف بيانات الدواء': 'Add medicine details',
   البدائل: 'Alternatives',
-  'كل الأصناف ليها بيانات دواء': 'Every item has medicine details',
+  'لكل الأصناف بيانات دواء': 'Every item has medicine details',
   'لا توجد أدوية بعد': 'No medicines yet',
-  'إعدام منتهي (تسوية مخزون)': 'Write off expired (stock adjustment)',
+  'إتلاف الأصناف المنتهية (تسوية مخزون)': 'Write off expired (stock adjustment)',
   المدة: 'Window',
   المنتهي: 'Expired',
   'خلال {n} يوم': 'Within {n} days',
@@ -62,16 +63,16 @@ export const pharmacy: Dictionary = {
   التكلفة: 'Cost',
   منتهي: 'Expired',
   'بعد {n} يوم': 'In {n} days',
-  'مفيش تشغيلات منتهية أو قرّبت': 'No batches expired or close',
+  'لا توجد تشغيلات منتهية أو توشك على الانتهاء': 'No batches expired or close',
   'متوفر {n}': '{n} in stock',
   '{name} يصرف بوصفة طبية، تأكد منها.': '{name} is prescription only, check it.',
-  'أدوية منتهية أو قرّبت تنتهي': 'Medicines expired or expiring soon',
+  'أدوية منتهية أو توشك على الانتهاء': 'Medicines expired or expiring soon',
   '{n} تشغيلة، منها {expired} منتهية': '{n} batches, {expired} expired',
   '{n} تشغيلة خلال 30 يوم': '{n} batches within 30 days',
   'افتح الصلاحية': 'Open expiry',
   'بيانات الدواء غير موجودة.': 'The medicine details were not found.',
   'الصنف غير موجود.': 'The item was not found.',
-  'كود الصنف مستخدم.': 'The item code is taken.',
+  'رمز الصنف مستخدم.': 'The item code is taken.',
   'الباركود مستخدم لصنف آخر.': 'The barcode belongs to another item.',
   'رمز الضريبة غير موجود.': 'The tax code was not found.',
   'تعديل بيانات دواء': 'Edit medicine details',
@@ -88,32 +89,32 @@ export const pharmacy: Dictionary = {
   'احسب التحمل': 'Work out the share',
   'تعديل شركة التأمين': 'Edit insurance company',
   'أقصى مبلغ يتحمله المريض (اختياري)': 'Most the patient pays (optional)',
-  'شركة التأمين دي موجودة.': 'This insurance company already exists.',
+  'شركة التأمين هذه موجودة من قبل.': 'This insurance company already exists.',
   'شركة التأمين غير موجودة أو موقوفة.': 'The insurance company was not found or is stopped.',
-  'فيه صنف من غير سعر بيع أو ضريبة. أضفهم من شاشة الأصناف.':
+  'يوجد صنف بدون سعر بيع أو ضريبة. أضفهما من شاشة الأصناف.':
     'An item has no sale price or tax. Add them on the items screen.',
   'صنف له أرقام تسلسلية لا يُصرف من هنا.': 'An item with serial numbers cannot be dispensed here.',
   'الكمية الصالحة للبيع في المستودع لا تكفي.':
     'The warehouse does not hold enough sellable quantity.',
-  'السعر أو التشغيلة أو نسبة التحمل اتغيرت. احسب التحمل تاني.':
+  'تغيّر السعر أو التشغيلة أو نسبة التحمل. أعد حساب التحمل.':
     'The price, batch or patient share changed. Work it out again.',
-  'سياسة الاعتماد في الشركة بتوقف الفاتورة دي، فما اتصرفتش.':
+  'تمنع سياسة الاعتماد في الشركة إصدار هذه الفاتورة، فلم يتم الصرف.':
     'A company approval policy holds this invoice, so nothing was dispensed.',
-  'حدد حسابات المبيعات في إعدادات المبيعات الأول.':
+  'حدد أولًا حسابات المبيعات في إعدادات المبيعات.':
     'Set the sales accounts in the sales settings first.',
   'اختر حساب نقدية أو بنك لتحمل المريض.': 'Choose a cash or bank account for the patient share.',
-  'حد ائتمان شركة التأمين لا يسمح بالفاتورة دي.':
+  'الحد الائتماني لشركة التأمين لا يسمح بهذه الفاتورة.':
     'The insurer credit limit does not allow this invoice.',
   'رقم الموافقة': 'Approval number',
   'تحمل المريض': 'Patient share',
   'الإجمالي {total}، والمتبقي على التأمين {owed}': 'Total {total}, still owed by insurers {owed}',
   'اعكس سند قبض تحمل المريض': 'Reverse the patient share receipt',
   'على المريض {amount}': 'Patient owes {amount}',
-  'الصرف ده اتسجل قبل كده. راجع المطالبات قبل ما تعيده.':
+  'سُجِّل هذا الصرف من قبل. راجع المطالبات قبل إعادته.':
     'This dispensing is already recorded. Check the claims before repeating it.',
-  'رصيد التشغيلة لا يكفي. احسب التحمل تاني.':
+  'رصيد التشغيلة لا يكفي. أعد حساب التحمل.':
     'The batch does not hold enough. Work out the share again.',
-  'الإجمالي اتغير. احسب التحمل تاني.': 'The total changed. Work out the share again.',
+  'تغيّر الإجمالي. أعد حساب التحمل.': 'The total changed. Work out the share again.',
   'صرف على التأمين': 'Insurance dispensing',
   'عرض مطالبات الصيدلية': 'Viewed pharmacy claims',
 };

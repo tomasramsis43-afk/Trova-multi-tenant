@@ -77,7 +77,7 @@ export default function DistributionDayPage() {
                     <th>{tr('المندوب')}</th>
                     <th>{tr('المطلوب')}</th>
                     <th>{tr('تمت')}</th>
-                    <th>{tr('من غير بيع')}</th>
+                    <th>{tr('بدون بيع')}</th>
                     <th />
                   </tr>
                 </thead>
@@ -89,14 +89,14 @@ export default function DistributionDayPage() {
                       </td>
                       <td data-label={tr('المطلوب')}>{r.planned}</td>
                       <td data-label={tr('تمت')}>{r.visited}</td>
-                      <td data-label={tr('من غير بيع')}>{r.noSale}</td>
+                      <td data-label={tr('بدون بيع')}>{r.noSale}</td>
                       <td>
                         <button
                           type="button"
                           className="t-btn t-btn-ghost"
                           onClick={() => setRepId(r.id)}
                         >
-                          {tr('اعرض خطه')}
+                          {tr('عرض خط سيره')}
                         </button>
                       </td>
                     </tr>
@@ -147,7 +147,7 @@ export default function DistributionDayPage() {
                     {s.visit ? <StatusBadge status={s.visit.outcome} of={OUTCOME} /> : null}
                     {manage ? (
                       <button type="button" className="t-btn" onClick={() => setVisiting(s)}>
-                        {s.visit ? tr('عدّل') : tr('سجّل الزيارة')}
+                        {s.visit ? tr('تعديل') : tr('تسجيل الزيارة')}
                       </button>
                     ) : null}
                   </span>
@@ -155,11 +155,11 @@ export default function DistributionDayPage() {
               ))}
             </ul>
           ) : (
-            <Empty title={tr('مفيش عملاء على خط سير اليوم ده')} icon="info" />
+            <Empty title={tr('لا يوجد عملاء على خط سير هذا اليوم')} icon="info" />
           )}
         </section>
       ) : !follows ? (
-        <Empty title={tr('حسابك مش مربوط بمندوب. اطلب من المشرف يربطه.')} icon="info" />
+        <Empty title={tr('حسابك غير مربوط بمندوب. اطلب من المشرف ربطه.')} icon="info" />
       ) : null}
       {visiting ? (
         <VisitDialog

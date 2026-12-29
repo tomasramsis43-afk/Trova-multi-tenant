@@ -158,10 +158,10 @@ function VisitForm({ file }: { file: VisitFile }) {
               type="button"
               className="t-btn t-btn-secondary"
               disabled={dirty}
-              title={dirty ? tr('في تعديل ما اتحفظش. احفظ الكشف قبل الطباعة.') : undefined}
+              title={dirty ? tr('توجد تعديلات لم تُحفظ. احفظ الكشف قبل الطباعة.') : undefined}
               onClick={() => window.print()}
             >
-              {tr('طباعة الروشتة')}
+              {tr('طباعة الوصفة الطبية')}
             </button>
           ) : null}
         </div>
@@ -213,7 +213,7 @@ function VisitForm({ file }: { file: VisitFile }) {
         </section>
         <section className="t-panel">
           <div className="t-panel-h">
-            <h2>{tr('الروشتة')}</h2>
+            <h2>{tr('الوصفة الطبية')}</h2>
           </div>
           <div className="t-panel-b">
             {rows.map((r, i) => (
