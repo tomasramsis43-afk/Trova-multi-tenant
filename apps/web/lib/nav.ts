@@ -62,8 +62,11 @@ export interface Screen {
   group: GroupId;
   /** Shown when the user has any of these permissions. None: everyone in the company. */
   anyOf?: string[];
-  /** Not shown to someone who holds this permission for some branches only. */
-  wholeCompany?: string;
+  /**
+   * Not shown to someone who holds this permission for some branches only. A list: shown to who
+   * holds any of them for the whole company.
+   */
+  wholeCompany?: string | string[];
   /** The company must have this module switched on. */
   module?: string;
   /** A second module it cannot work without. */
@@ -77,6 +80,24 @@ export interface Screen {
   /** A "create" shortcut rather than a list. */
   create?: boolean;
 }
+
+/** Anyone who works in the clinic, as the server's CLINIC_STAFF. */
+const CLINIC_STAFF = [
+  'clinic.patients.manage',
+  'clinic.appointments.manage',
+  'clinic.records.write',
+  'clinic.nursing.write',
+  'clinic.billing.collect',
+  'clinic.billing.adjust',
+  'clinic.inpatient.manage',
+  'clinic.emergency.manage',
+  'clinic.lab.manage',
+  'clinic.lab.verify',
+  'clinic.setup.manage',
+  'clinic.payouts.manage',
+  'clinic.equipment.manage',
+  'clinic.quality.manage',
+];
 
 export const SCREENS: readonly Screen[] = [
   {
@@ -971,6 +992,36 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['ورديات', 'تسليم', 'تمريض', 'handover', 'shift'],
   },
   {
+    id: 'clinic-equipment',
+    title: 'الأجهزة الطبية',
+    href: '/clinic/equipment',
+    group: 'clinic',
+    anyOf: CLINIC_STAFF,
+    module: 'clinic',
+    wholeCompany: CLINIC_STAFF,
+    keywords: ['صيانة وقائية', 'معايرة', 'عطل جهاز', 'medical equipment', 'calibration'],
+  },
+  {
+    id: 'clinic-quality',
+    title: 'الجودة والحوادث',
+    href: '/clinic/quality',
+    group: 'clinic',
+    anyOf: CLINIC_STAFF,
+    module: 'clinic',
+    wholeCompany: CLINIC_STAFF,
+    keywords: ['تقرير حادث', 'أخطاء دوائية', 'سقوط', 'incident', 'quality', 'OVR'],
+  },
+  {
+    id: 'clinic-immunizations',
+    title: 'التطعيمات',
+    href: '/clinic/immunizations',
+    group: 'clinic',
+    anyOf: ['clinic.records.view', 'clinic.setup.manage'],
+    module: 'clinic',
+    wholeCompany: 'clinic.records.view',
+    keywords: ['لقاح', 'تطعيم', 'vaccines', 'immunization'],
+  },
+  {
     id: 'assets',
     title: 'سجل الأصول الثابتة',
     href: '/assets',
@@ -1407,7 +1458,9 @@ export function canSee(screen: Screen, access: Access | null): boolean {
   if (screen.module && !access.modules.includes(screen.module)) return false;
   if (screen.alsoModule && !access.modules.includes(screen.alsoModule)) return false;
   if (screen.anyOf && !screen.anyOf.some((p) => access.permissions.includes(p))) return false;
-  if (screen.wholeCompany && access.branchOnly?.includes(screen.wholeCompany)) return false;
+  const whole = screen.wholeCompany;
+  if (typeof whole === 'string' && access.branchOnly?.includes(whole)) return false;
+  if (Array.isArray(whole) && !whole.some((p) => canCompany(access, p))) return false;
   return suits(screen.id, access);
 }
 

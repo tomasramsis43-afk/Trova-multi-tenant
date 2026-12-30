@@ -20,6 +20,7 @@ import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { SessionGuard } from '../auth/session.guard.js';
 import { AuthzService } from '../authz/authz.service.js';
+import { CLINIC_STAFF } from '../clinic/common.js';
 import { BranchScoped, branchScope, branchWhere } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
@@ -199,6 +200,20 @@ const PARENTS: Parent[] = [
       // There is nothing signed to scan before the signature is recorded.
       if (consent.status === 'prepared' || consent.status === 'cancelled') {
         throw new ConflictException({ code: 'CONSENT_STATUS', status: consent.status });
+      }
+    },
+  },
+  {
+    // The certificate of a device check: part of its history, so it is added and never removed.
+    type: 'clinic_device_event',
+    path: 'clinic-device-checks',
+    module: 'clinic',
+    viewAny: [...CLINIC_STAFF],
+    write: 'clinic.equipment.manage',
+    check: async (tx, _req, id, action) => {
+      found(await tx.clinicDeviceEvent.count({ where: { id, kind: 'check' } }));
+      if (typeof action === 'object') {
+        throw new ConflictException({ code: 'DEVICE_FILE_KEPT' });
       }
     },
   },

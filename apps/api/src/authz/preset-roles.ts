@@ -385,4 +385,18 @@ export const PRESET_ROLES: readonly PresetRole[] = [
       'clinic.emergency.manage',
     ],
   },
+  {
+    key: 'std_biomed',
+    nameAr: 'مسؤول الأجهزة الطبية',
+    nameEn: 'Medical equipment officer',
+    modules: ['clinic'],
+    permissions: ['branches.view', 'clinic.equipment.manage'],
+  },
+  {
+    key: 'std_quality',
+    nameAr: 'مسؤول الجودة',
+    nameEn: 'Quality officer',
+    modules: ['clinic'],
+    permissions: ['branches.view', 'clinic.quality.manage'],
+  },
 ];

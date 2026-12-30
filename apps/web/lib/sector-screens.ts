@@ -14,6 +14,8 @@ const OFFICE: Ids = [...PROJECT_BASED, ...NO_STOCK];
 const REPAIRS: Ids = ['sales-offers', 'sales-commissions', 'price-lists'];
 const EATERY: Ids = [...QUOTES, ...RETAIL_PRICING];
 const CARE: Ids = ['sales-orders', 'sales-offers', 'sales-commissions'];
+// Screens of a care provider alone.
+const PROVIDER: Ids = ['clinic-equipment', 'clinic-quality', 'clinic-immunizations'];
 
 /** The screens each line of business does not get; a web test keeps the keys in step. */
 export const HIDDEN_SCREENS: Readonly<Record<string, Ids>> = {
@@ -28,7 +30,7 @@ export const HIDDEN_SCREENS: Readonly<Record<string, Ids>> = {
   cafe: EATERY,
   bakery: ['sales-commissions'],
   hotel: PROJECT_BASED,
-  pharmacy: [...QUOTES, 'clinic-emergency', 'clinic-payouts'],
+  pharmacy: [...QUOTES, ...PROVIDER, 'clinic-emergency', 'clinic-payouts'],
   clinic: [
     ...CARE,
     ...RETAIL_PRICING,
@@ -39,11 +41,25 @@ export const HIDDEN_SCREENS: Readonly<Record<string, Ids>> = {
   ],
   // Price lists and labels come back with the pharmacy app (hiddenFor).
   hospital: [...CARE, ...RETAIL_PRICING],
-  optics: ['sales-commissions', 'clinic-emergency', 'clinic-payouts', 'pharmacy-prescriptions'],
-  salon: [...QUOTES, 'price-lists', 'clinic-emergency', 'clinic-payouts', 'pharmacy-prescriptions'],
+  optics: [
+    'sales-commissions',
+    ...PROVIDER,
+    'clinic-emergency',
+    'clinic-payouts',
+    'pharmacy-prescriptions',
+  ],
+  salon: [
+    ...QUOTES,
+    ...PROVIDER,
+    'price-lists',
+    'clinic-emergency',
+    'clinic-payouts',
+    'pharmacy-prescriptions',
+  ],
   gym: [
     'sales-commissions',
     ...RETAIL_PRICING,
+    ...PROVIDER,
     'clinic-emergency',
     'clinic-payouts',
     'pharmacy-prescriptions',

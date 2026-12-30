@@ -803,6 +803,18 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Correct a discharged stay total',
   },
   {
+    key: 'clinic.equipment.manage',
+    module: 'clinic',
+    nameAr: 'إدارة الأجهزة الطبية وصيانتها',
+    nameEn: 'Manage medical equipment and its checks',
+  },
+  {
+    key: 'clinic.quality.manage',
+    module: 'clinic',
+    nameAr: 'مراجعة تقارير الحوادث والإجراءات التصحيحية',
+    nameEn: 'Review incident reports and corrective actions',
+  },
+  {
     key: 'clinic.payouts.manage',
     module: 'clinic',
     nameAr: 'تسوية مستحقات الأطباء وصرفها',

@@ -24,7 +24,8 @@ export type ParentType =
   | 'clinic_approval'
   | 'site_log'
   | 'bank_guarantee'
-  | 'clinic_consent';
+  | 'clinic_consent'
+  | 'clinic_device_event';
 
 /** A file name there can say what is wrong with a patient: it stays out of the audit log. */
 const named = (parentType: ParentType, fileName: string) =>

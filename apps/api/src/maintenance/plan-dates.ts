@@ -10,7 +10,7 @@ export interface Rule {
 }
 
 /** `count` units after `date`; a month end stays inside the month it lands in. */
-function after(date: string, count: number, unit: Unit): string {
+export function after(date: string, count: number, unit: Unit): string {
   const d = toDate(date);
   if (unit === 'day' || unit === 'week') {
     return fmt(addDays(d, unit === 'week' ? count * 7 : count));

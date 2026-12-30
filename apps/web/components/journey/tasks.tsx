@@ -21,6 +21,13 @@ import { DIST, type Summary } from '../distribution/data';
 import { PHARM, type ExpiryRow } from '../pharmacy/data';
 import { RE, type DueRow, type LeaseRow } from '../real-estate/data';
 import { CLN, clock, STATUS, type Appointment } from '../clinic/data';
+import { CHECK, DEVICE_STATUS, type DueList } from '../clinic/equipment-data';
+import {
+  INCIDENT_SEVERITY,
+  INCIDENT_TYPE,
+  type IncidentRow,
+  type MyAction,
+} from '../clinic/quality-data';
 import { HOTEL, type Board } from '../hotel/data';
 import { daysLeft, FLEET, WARN_DAYS, type RentalRow, type Trip, type Vehicle } from '../fleet/data';
 import { SCHOOL, type DueRow as FeeRow, type GroupRow } from '../school/data';
@@ -205,6 +212,52 @@ async function clinicTasks(access: Access): Promise<Task[]> {
       href: '/clinic',
       action: tr('افتح المواعيد'),
     }));
+}
+
+/** Devices owing a check or not working, corrective actions given to you, unread reports. */
+async function careQualityTasks(access: Access): Promise<Task[]> {
+  if (journeyOf(access.company.sector)?.kind !== 'clinic' || !access.modules.includes('clinic'))
+    return [];
+  const [due, actions, fresh] = await Promise.all([
+    canCompany(access, 'clinic.equipment.manage')
+      ? api<DueList>(`${CLN}/devices-due?within=7`).catch(() => null)
+      : null,
+    api<MyAction[]>(`${CLN}/quality-actions/mine`).catch(() => []),
+    canCompany(access, 'clinic.quality.manage')
+      ? api<IncidentRow[]>(`${CLN}/incidents?status=new`).catch(() => [])
+      : [],
+  ]);
+  const devices: Task[] = [
+    ...(due?.down ?? []).map((d) => ({
+      key: `device-${d.id}`,
+      title: d.name,
+      note: tr(DEVICE_STATUS[d.status].text),
+      href: `/clinic/equipment/${d.id}`,
+      action: tr('افتح'),
+    })),
+    ...(due?.checks ?? []).map((c) => ({
+      key: `check-${c.device.id}-${c.kind}`,
+      title: c.device.name,
+      note: `${tr(CHECK[c.kind])} · ${formatDate(c.nextDue)}`,
+      href: `/clinic/equipment/${c.device.id}`,
+      action: tr('افتح'),
+    })),
+  ];
+  const mine: Task[] = actions.map((a) => ({
+    key: `action-${a.id}`,
+    title: a.text,
+    note: `${a.incident} · ${formatDate(a.dueDate)}`,
+    href: '/clinic/quality',
+    action: tr('افتح'),
+  }));
+  const reports: Task[] = fresh.map((r) => ({
+    key: `incident-${r.id}`,
+    title: `${r.number} · ${tr(INCIDENT_TYPE[r.type])}`,
+    note: tr(INCIDENT_SEVERITY[r.severity]),
+    href: `/clinic/quality/${r.id}`,
+    action: tr('راجعه'),
+  }));
+  return pickInTurn([reports, mine, devices], ROWS);
 }
 
 /** A distribution company's day: which reps still have shops to visit. */
@@ -641,6 +694,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
       serviceTasks(access).catch(() => [] as Task[]),
       shopTasks(access).catch(() => [] as Task[]),
       clinicTasks(access).catch(() => [] as Task[]),
+      careQualityTasks(access).catch(() => [] as Task[]),
       distributionTasks(access).catch(() => [] as Task[]),
       pharmacyTasks(access).catch(() => [] as Task[]),
       propertyTasks(access).catch(() => [] as Task[]),
@@ -659,6 +713,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
         repairs,
         orders,
         visits,
+        care,
         rounds,
         expiring,
         properties,
@@ -675,6 +730,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
           ready: repairs.filter((r) => r.key.startsWith('ready-')),
           work: [
             ...guarantees,
+            ...care,
             ...visits,
             ...rounds,
             ...expiring,
