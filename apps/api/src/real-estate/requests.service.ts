@@ -134,6 +134,7 @@ export class RequestsService {
         closedOn: r.closedOn ? iso(r.closedOn) : null,
         cost: r.cost?.toFixed() ?? null,
         recharged: r.chargeId !== null,
+        fromTenant: r.createdBy === null,
         unit: u.code,
         property: p.name,
         managed: p.ownerId !== null,

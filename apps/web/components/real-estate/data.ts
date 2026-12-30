@@ -61,6 +61,7 @@ export interface UnitRequest {
   closedOn: string | null;
   cost: string | null;
   recharged: boolean;
+  fromTenant: boolean;
   unit: string;
   property: string;
   managed: boolean;

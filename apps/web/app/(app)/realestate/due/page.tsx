@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { MoneyDialog } from '../../../../components/real-estate/collect-dialog';
 import { RE, type DueRow, type Options } from '../../../../components/real-estate/data';
 import { Pending, useLoad } from '../../../../components/purchases/common';
+import { waLink } from '../../../../components/site-admin/data';
 import { Empty } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { formatAmount, formatDate } from '../../../../lib/format';
@@ -15,6 +16,12 @@ import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 
 const WINDOWS = [0, 30, 90];
+
+/** Sent to the tenant, so it stays in Arabic whatever the screen's language. */
+function reminder(r: DueRow, company: string): string {
+  const when = r.overdue ? 'استحق' : 'يستحق'; // i18n-ignore: sent to the tenant
+  return `مرحبًا ${r.tenant}، نذكّركم بمبلغ ${formatAmount(r.open)} ${when} بتاريخ ${formatDate(r.dueDate)} عن ${r.property} - ${r.unit}. ${company}`; // i18n-ignore
+}
 
 export default function DuePage() {
   const { access } = useSession();
@@ -29,6 +36,7 @@ export default function DuePage() {
     String(days),
     REAL_ESTATE_ERRORS,
   );
+  const company = access.company.tradeName ?? access.company.legalName;
   const late = list.data?.rows.filter((r) => r.overdue) ?? [];
 
   return (
@@ -109,6 +117,16 @@ export default function DuePage() {
                       {formatAmount(r.open)}
                     </td>
                     <td>
+                      {r.phone ? (
+                        <a
+                          className="t-btn t-btn-ghost t-btn-sm"
+                          target="_blank"
+                          rel="noreferrer"
+                          href={`${waLink(r.phone, access.company.countryCode)}?text=${encodeURIComponent(reminder(r, company))}`}
+                        >
+                          {tr('تذكير واتساب')}
+                        </a>
+                      ) : null}
                       {collect ? (
                         <button
                           type="button"

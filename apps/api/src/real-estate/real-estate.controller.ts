@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -26,6 +27,7 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { ctxOf, inTenant, text, uuid } from '../restaurant/common.js';
 import { BillsService } from './bills.service.js';
+import { PortalService } from './portal.service.js';
 import { propertyIncome } from './income.js';
 import { LeasesService } from './leases.service.js';
 import { OwnersService } from './owners.service.js';
@@ -211,6 +213,7 @@ export class RealEstateController {
     private readonly unitSales: UnitSalesService,
     private readonly requests: RequestsService,
     private readonly bills: BillsService,
+    private readonly portal: PortalService,
   ) {}
 
   @Get('options')
@@ -503,6 +506,32 @@ export class RealEstateController {
     return inTenant(this.prisma, req, (tx) =>
       this.leases.list(tx, ctxOf(req), scope, q.status, q.endingWithin),
     );
+  }
+
+  @Get('leases/:id/portal')
+  @RequirePermission('realestate.leases.view')
+  @BranchScoped()
+  portalStatus(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.portal.status(tx, scope, id));
+  }
+
+  @Post('leases/:id/portal')
+  @HttpCode(201)
+  @RequirePermission('realestate.leases.manage')
+  @BranchScoped()
+  createPortalLink(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.portal.create(tx, ctxOf(req), scope, id));
+  }
+
+  @Delete('leases/:id/portal')
+  @HttpCode(204)
+  @RequirePermission('realestate.leases.manage')
+  @BranchScoped()
+  async revokePortalLink(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    await inTenant(this.prisma, req, (tx) => this.portal.revoke(tx, ctxOf(req), scope, id));
   }
 
   @Get('leases/:id')
