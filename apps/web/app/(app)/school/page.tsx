@@ -23,7 +23,7 @@ export default function SchoolPage() {
   const [open, setOpen] = useState(false);
   const data = useLoad(
     async () => ({
-      groups: await api<GroupRow[]>(`${SCHOOL}/groups`),
+      groups: await api<GroupRow[]>(`${SCHOOL}/groups?kind=class`),
       options: manage ? await api<Options>(`${SCHOOL}/options`) : null,
     }),
     '',

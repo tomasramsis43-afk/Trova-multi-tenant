@@ -6394,6 +6394,11 @@ model ScGroup {
   teacher   String?
   /// The class teacher as a record; `teacher` is the older free text.
   teacherId String?   @map("teacher_id") @db.Uuid
+  /// 'class', or 'bus' for a transport route: seats, fee and subscribers like a class, with the
+  /// driver's name in `teacher`.
+  kind        String    @default("class")
+  plate       String?
+  driverPhone String?   @map("driver_phone")
   fee       Decimal   @db.Decimal(20, 6)
   startsOn  DateTime  @map("starts_on") @db.Date
   endsOn    DateTime? @map("ends_on") @db.Date

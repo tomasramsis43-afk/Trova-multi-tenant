@@ -87,7 +87,7 @@ export const HIDDEN_SCREENS: Readonly<Record<string, Ids>> = {
   field_service: REPAIRS,
   nonprofit: ['labels'],
   school: [...PROJECT_BASED, 'sales-orders'],
-  training: [...OFFICE, 'sales-orders'],
+  training: [...OFFICE, 'sales-orders', 'school-transport'],
   transport: ['sales-offers', 'sales-commissions', ...RETAIL_PRICING, 'fleet-rentals'],
   car_rental: [...OFFICE, 'sales-orders', 'fleet-trips', 'fleet-contracts', 'fleet-drivers'],
 };

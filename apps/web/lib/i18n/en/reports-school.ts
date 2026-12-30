@@ -84,4 +84,14 @@ export const schoolReports: Dictionary = {
   المواد: 'Subjects',
   'الحصص أسبوعيًا': 'Lessons a week',
   'الساعات أسبوعيًا': 'Hours a week',
+  'خطوط النقل المدرسي': 'School transport routes',
+  'كل خط وسائقه ومقاعده وعدد المشتركين ورسومه المستحقة والمحصلة.':
+    'Each route with its driver, seats, riders and fees agreed and collected.',
+  الخط: 'Route',
+  'رقم اللوحة': 'Plate number',
+  السائق: 'Driver',
+  المشتركون: 'Riders',
+  الرسوم: 'Fees',
+  المحصل: 'Collected',
+  المتبقي: 'Remaining',
 };

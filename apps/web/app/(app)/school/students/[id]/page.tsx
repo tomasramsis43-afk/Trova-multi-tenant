@@ -50,19 +50,23 @@ export default function StudentPage({ params }: { params: Promise<{ id: string }
               {e.status === 'withdrawn' ? (
                 <span className="t-badge is-bad">{tr('منسحب')}</span>
               ) : null}
-              <Link
-                className="t-btn t-btn-ghost t-btn-sm t-push"
-                href={`/school/certificates/${e.id}`}
-              >
-                {tr('الشهادة')}
-              </Link>
+              {e.kind === 'bus' ? (
+                <span className="t-badge t-push">{tr('النقل المدرسي')}</span>
+              ) : (
+                <Link
+                  className="t-btn t-btn-ghost t-btn-sm t-push"
+                  href={`/school/certificates/${e.id}`}
+                >
+                  {tr('الشهادة')}
+                </Link>
+              )}
               {can(access, 'school.fees.view') ? (
                 <Link className="t-btn t-btn-ghost t-btn-sm" href={`/school/enrollments/${e.id}`}>
                   {tr('الرسوم والأقساط')}
                 </Link>
               ) : null}
             </div>
-            <div className="t-panel-b">
+            <div className="t-panel-b" hidden={e.kind === 'bus'}>
               <p>
                 {(Object.keys(MARKS) as Mark[])
                   .map((m) => `${tr(MARKS[m])} ${e.attendance[m] ?? 0}`)

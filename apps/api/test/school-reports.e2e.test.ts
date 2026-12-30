@@ -52,6 +52,7 @@ const NOW = [
   'school-fees',
   'school-overdue',
   'school-teacher-load',
+  'school-transport',
 ];
 const IDS = [...RANGED, ...NOW];
 
@@ -466,7 +467,7 @@ describe('school reports', () => {
 
     const manager = await member(c, 'school-manager@example.com', ['school.reports.view']);
     const open = ['school-enrollment', 'school-movement', 'school-ages', 'school-fees'];
-    open.push('school-collections', 'school-teacher-load');
+    open.push('school-collections', 'school-teacher-load', 'school-transport');
     for (const id of IDS) {
       const query = NOW.includes(id) ? '' : TODAY;
       await get(manager, `/v1/reports/${id}?${query}`).expect(open.includes(id) ? 200 : 403);

@@ -18,6 +18,10 @@ export interface Group {
   level: string | null;
   teacher: string | null;
   teacherId: string | null;
+  /** 'bus' is a transport route; its driver's name is in `teacher`. */
+  kind: 'class' | 'bus';
+  plate: string | null;
+  driverPhone: string | null;
   /** Null for who may not see money. */
   fee: string | null;
   startsOn: string;
@@ -37,6 +41,9 @@ export interface GroupDetail extends Group {
     student: string;
     number: string;
     status: 'active' | 'withdrawn';
+    /** A route's riders only. */
+    pickup?: string | null;
+    phone?: string | null;
   }[];
 }
 export interface Student {
@@ -128,6 +135,7 @@ export interface StudentRecord {
     id: string;
     number: string;
     group: string;
+    kind: 'class' | 'bus';
     status: 'active' | 'withdrawn';
     date: string;
     attendance: Partial<Record<Mark, number>>;

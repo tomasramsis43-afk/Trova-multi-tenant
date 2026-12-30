@@ -12,7 +12,7 @@ import type { BranchScope } from '../authz/branch-scope.js';
 import { inBranchScope } from '../authz/branch-scope.js';
 import type { Ctx } from '../restaurant/common.js';
 import type { Classes } from './access.js';
-import { audit, findGroup, lockGroup } from './common.js';
+import { audit, findGroup, lockGroup, requireClassKind } from './common.js';
 
 export interface PeriodInput {
   subjectId: string;
@@ -289,6 +289,7 @@ export class TimetableService {
 
   async addPeriod(tx: TenantTx, ctx: Ctx, scope: BranchScope, groupId: string, input: PeriodInput) {
     const group = await lockGroup(tx, scope, groupId);
+    requireClassKind(group);
     if (!group.isActive) throw new ConflictException({ code: 'GROUP_CLOSED' });
     await lockTimetable(tx, ctx.tenantId);
     const slot = await this.slotOf(tx, input);

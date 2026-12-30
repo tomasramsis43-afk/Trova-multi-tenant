@@ -41,5 +41,6 @@ export const SCHOOL_ERRORS: Record<string, string> = {
   GRADES_INVALID: 'يجب أن تتدرج نسب التقديرات من الأعلى إلى الأدنى.',
   GUARDIAN_NOT_FOUND: 'لا يوجد طلاب لولي الأمر هذا.',
   SAME_GROUP: 'اختر وجهة مختلفة عن الحالية.',
+  GROUP_NOT_CLASS: 'هذا الإجراء للفصول والدورات، وليس لخطوط النقل.',
   MEMBER_IS_TEACHER: 'هذا المستخدم مربوط بمعلم آخر.',
 };

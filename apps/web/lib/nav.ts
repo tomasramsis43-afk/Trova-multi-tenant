@@ -948,6 +948,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['جدول', 'حصة', 'مادة', 'timetable'],
   },
   {
+    id: 'school-transport',
+    title: 'النقل المدرسي',
+    href: '/school/transport',
+    group: 'school',
+    anyOf: ['school.students.view'],
+    module: 'school',
+    keywords: ['باص', 'حافلة', 'خط', 'سائق', 'bus'],
+  },
+  {
     id: 'school-staff',
     title: 'المواد والمعلمون',
     href: '/school/teachers',

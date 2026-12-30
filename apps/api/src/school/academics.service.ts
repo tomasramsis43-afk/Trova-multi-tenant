@@ -12,7 +12,7 @@ import type { BranchScope } from '../authz/branch-scope.js';
 import { companyDay } from '../clinic/common.js';
 import type { Ctx } from '../restaurant/common.js';
 import type { Classes } from './access.js';
-import { audit, findGroup, iso, lockGroup } from './common.js';
+import { audit, findGroup, iso, lockGroup, requireClassKind } from './common.js';
 
 export type Mark = 'present' | 'absent' | 'late' | 'excused';
 
@@ -49,7 +49,7 @@ export class AcademicsService {
   }
 
   async attendance(tx: TenantTx, ctx: Ctx, scope: BranchScope, groupId: string, date?: string) {
-    await findGroup(tx, scope, groupId);
+    requireClassKind(await findGroup(tx, scope, groupId));
     const day = toDate(date ?? (await companyDay(tx, ctx.tenantId)));
     const roster = this.onDay(await this.roster(tx, groupId), day);
     const marks = new Map(
@@ -77,7 +77,7 @@ export class AcademicsService {
     date: string,
     marks: { enrollmentId: string; status: Mark; was?: Mark | null }[],
   ) {
-    await lockGroup(tx, scope, groupId);
+    requireClassKind(await lockGroup(tx, scope, groupId));
     const day = toDate(date);
     if (day > toDate(await companyDay(tx, ctx.tenantId))) {
       throw new BadRequestException({ code: 'ATTENDANCE_IN_FUTURE' });
@@ -116,7 +116,7 @@ export class AcademicsService {
 
   /** Every assessment of a class with each student's score. */
   async grades(tx: TenantTx, scope: BranchScope, groupId: string) {
-    await findGroup(tx, scope, groupId);
+    requireClassKind(await findGroup(tx, scope, groupId));
     const assessments = await tx.scAssessment.findMany({
       where: { groupId },
       orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
@@ -162,7 +162,7 @@ export class AcademicsService {
     groupId: string,
     input: AssessmentInput,
   ) {
-    await lockGroup(tx, scope, groupId);
+    requireClassKind(await lockGroup(tx, scope, groupId));
     const date = toDate(input.date ?? (await companyDay(tx, ctx.tenantId)));
     if (input.subjectId) {
       const subject = await tx.scSubject.findUnique({
@@ -251,9 +251,9 @@ export class AcademicsService {
       (
         await tx.scGroup.findMany({
           where: { id: { in: places.map((p) => p.groupId) } },
-          select: { id: true, name: true },
+          select: { id: true, name: true, kind: true },
         })
-      ).map((g) => [g.id, g.name]),
+      ).map((g) => [g.id, g]),
     );
     const ids = places.map((p) => p.id);
     const tallies = await tx.scAttendance.groupBy({
@@ -275,7 +275,8 @@ export class AcademicsService {
       enrollments: places.map((p) => ({
         id: p.id,
         number: p.number,
-        group: groups.get(p.groupId) ?? '',
+        group: groups.get(p.groupId)?.name ?? '',
+        kind: groups.get(p.groupId)?.kind ?? 'class',
         status: p.status,
         date: iso(p.date),
         attendance: Object.fromEntries(

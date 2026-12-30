@@ -143,3 +143,50 @@ describe('the certificate', () => {
     await get(teacher, `/v1/school/certificates/${eid}`).expect(404);
   });
 });
+
+describe('the school bus', () => {
+  it('takes seats and fees as a class does, and stays out of what is a class’s', async () => {
+    const x = await setup();
+    await x.settings().expect(200);
+    const bus = await x.group('خط الشمال', {
+      kind: 'bus',
+      capacity: 1,
+      fee: '600',
+      teacher: 'أبو علي',
+      driverPhone: '0500000000',
+      plate: 'أ ب ج 123',
+    });
+    const cls = await x.group('الأول');
+    const a = await x.student('أحمد');
+    const b = await x.student('سارة');
+    await x.enroll(cls, a).expect(201);
+    // No sibling discount on a seat.
+    const seat = (await x.enroll(bus, b, { notes: 'أمام المسجد' }).expect(201)).body.id;
+    expect((await x.plan(seat)).discount).toBe('0');
+    expect((await x.enroll(bus, a).expect(409)).body.code).toBe('GROUP_FULL');
+    const list = async (kind: string) =>
+      (await get(x.c.s, `/v1/school/groups?kind=${kind}`).expect(200)).body;
+    expect(await list('class')).toHaveLength(1);
+    expect(await list('bus')).toHaveLength(1);
+    const route = (await get(x.c.s, `/v1/school/groups/${bus}`).expect(200)).body;
+    expect(route.enrollments).toMatchObject([{ pickup: 'أمام المسجد' }]);
+    const math = await x.post('/v1/school/subjects', { name: 'م' });
+    for (const res of [
+      await send(x.c.s, 'post', `/v1/school/groups/${bus}/periods`, {
+        subjectId: math,
+        weekday: 0,
+        starts: '08:00',
+        ends: '09:00',
+      }),
+      await send(x.c.s, 'post', `/v1/school/groups/${bus}/assessments`, {
+        title: 'x',
+        maxScore: '10',
+      }),
+      await get(x.c.s, `/v1/school/certificates/${seat}`),
+    ]) {
+      expect(res.body.code).toBe('GROUP_NOT_CLASS');
+    }
+    const { rows } = (await get(x.c.s, '/v1/reports/school-transport').expect(200)).body;
+    expect(rows).toMatchObject([{ driver: 'أبو علي', riders: 1, free: 0, open: '600.00' }]);
+  });
+});

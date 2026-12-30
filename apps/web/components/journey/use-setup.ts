@@ -348,7 +348,7 @@ async function load(access: Access): Promise<Setup> {
           () => null,
         )
       : null,
-    education ? api<{ students: number }[]>('/v1/school/groups').catch(() => null) : null,
+    education ? api<{ students: number }[]>('/v1/school/groups?kind=class').catch(() => null) : null,
     (transport || renting) && can(access, 'fleet.vehicles.view') ? any('/v1/fleet/vehicles') : null,
     transport && can(access, 'fleet.vehicles.view') ? any('/v1/fleet/drivers') : null,
     transport && can(access, 'fleet.trips.view') ? any('/v1/fleet/trips') : null,

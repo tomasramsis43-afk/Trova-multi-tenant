@@ -5,7 +5,7 @@ import type { TenantTx } from '@trova/db';
 import { add } from '@trova/money';
 import { inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import type { Ctx } from '../restaurant/common.js';
-import { audit, iso } from './common.js';
+import { audit, iso, requireClassKind } from './common.js';
 import { markName, type SettingsInput, settingsOf } from './family-rules.js';
 import { FeesService } from './fees.service.js';
 
@@ -96,6 +96,7 @@ export class FamilyService {
       select: { name: true },
     });
     const group = await tx.scGroup.findUniqueOrThrow({ where: { id: e.groupId } });
+    requireClassKind(group);
     const scores = await tx.scScore.findMany({ where: { enrollmentId } });
     const assessments = new Map(
       (

@@ -46,11 +46,14 @@ const isMoney = (v: string) => /^\d{1,12}(\.\d{1,4})?$/.test(v);
 
 export function GroupDialog({
   group,
+  bus = group?.kind === 'bus',
   branches,
   onClose,
   onSaved,
 }: {
   group?: Group;
+  /** A transport route instead of a class. */
+  bus?: boolean;
   branches: { id: string; nameAr: string }[];
   onClose: () => void;
   onSaved: () => void;
@@ -60,6 +63,9 @@ export function GroupDialog({
   const [name, setName] = useState(group?.name ?? '');
   const [level, setLevel] = useState(group?.level ?? '');
   const [teacherId, setTeacher] = useState(group?.teacherId ?? '');
+  const [driver, setDriver] = useState(group?.kind === 'bus' ? (group.teacher ?? '') : '');
+  const [driverPhone, setPhone] = useState(group?.driverPhone ?? '');
+  const [plate, setPlate] = useState(group?.plate ?? '');
   const staff = useLoad(() => api<Teachers>(`${SCHOOL}/teachers`), '', SCHOOL_ERRORS);
   const [fee, setFee] = useState(group?.fee ?? '');
   const [startsOn, setStarts] = useState(group?.startsOn ?? today());
@@ -82,10 +88,18 @@ export function GroupDialog({
     save(() => {
       const body = {
         name: name.trim(),
-        level: level.trim() || null,
-        teacherId: teacherId || null,
-        // A name typed before there were teacher records is replaced once a teacher is chosen.
-        ...(teacherId ? { teacher: null } : {}),
+        ...(bus
+          ? {
+              teacher: driver.trim() || null,
+              driverPhone: latin(driverPhone).trim() || null,
+              plate: plate.trim() || null,
+            }
+          : {
+              level: level.trim() || null,
+              teacherId: teacherId || null,
+              // A name typed before there were teacher records is replaced once a teacher is chosen.
+              ...(teacherId ? { teacher: null } : {}),
+            }),
         fee: price,
         startsOn,
         endsOn: endsOn || null,
@@ -93,35 +107,64 @@ export function GroupDialog({
       };
       return api(group ? `${SCHOOL}/groups/${group.id}` : `${SCHOOL}/groups`, {
         method: group ? 'PATCH' : 'POST',
-        body: group ? { ...body, isActive: active } : { ...body, branchId },
+        body: group
+          ? { ...body, isActive: active }
+          : { ...body, branchId, kind: bus ? 'bus' : 'class' },
       });
     });
 
   return (
     <Dialog
-      title={group ? tr('تعديل') : tr(w.newGroup)}
+      title={group ? tr('تعديل') : bus ? tr('خط جديد') : tr(w.newGroup)}
       onClose={onClose}
       footer={
         <DialogButtons onClose={onClose} onSave={() => void submit()} disabled={busy || !valid} />
       }
     >
       {error ? <Alert tone="bad" title={error} /> : null}
-      <Field label={tr(w.groupName)} value={name} onChange={(e) => setName(e.target.value)} />
-      <Field label={tr(w.level)} value={level} onChange={(e) => setLevel(e.target.value)} />
-      <SelectField
-        label={tr(w.classTeacher)}
-        value={teacherId}
-        onChange={(e) => setTeacher(e.target.value)}
-      >
-        <option value="">{group?.teacher && !group.teacherId ? group.teacher : '—'}</option>
-        {(staff.data?.teachers ?? [])
-          .filter((t) => t.isActive || t.id === group?.teacherId)
-          .map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-      </SelectField>
+      <Field
+        label={bus ? tr('اسم الخط') : tr(w.groupName)}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+      {bus ? (
+        <>
+          <Field
+            label={tr('اسم السائق')}
+            value={driver}
+            onChange={(e) => setDriver(e.target.value)}
+          />
+          <Field
+            label={tr('جوال السائق')}
+            inputMode="tel"
+            value={driverPhone}
+            onChange={(e) => setPhone(e.target.value)}
+          />
+          <Field
+            label={tr('رقم اللوحة')}
+            value={plate}
+            onChange={(e) => setPlate(e.target.value)}
+          />
+        </>
+      ) : (
+        <Field label={tr(w.level)} value={level} onChange={(e) => setLevel(e.target.value)} />
+      )}
+      {bus ? null : (
+        <SelectField
+          label={tr(w.classTeacher)}
+          value={teacherId}
+          onChange={(e) => setTeacher(e.target.value)}
+        >
+          <option value="">{group?.teacher && !group.teacherId ? group.teacher : '—'}</option>
+          {(staff.data?.teachers ?? [])
+            .filter((t) => t.isActive || t.id === group?.teacherId)
+            .map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+        </SelectField>
+      )}
       <Field
         label={tr('الرسوم كاملة شاملة الضريبة')}
         inputMode="decimal"
@@ -141,7 +184,7 @@ export function GroupDialog({
         onChange={(e) => setEnds(e.target.value)}
       />
       <Field
-        label={tr('أقصى عدد (اختياري)')}
+        label={bus ? tr('عدد المقاعد (اختياري)') : tr('أقصى عدد (اختياري)')}
         inputMode="numeric"
         value={capacity}
         onChange={(e) => setCapacity(e.target.value)}
@@ -321,6 +364,8 @@ export function EnrollDialog({
   const { access } = useSession();
   const w = words(access.company.sector);
   const [studentId, setStudent] = useState('');
+  const bus = group.kind === 'bus';
+  const [pickup, setPickup] = useState('');
   const [total, setTotal] = useState(group.fee ?? '');
   const [search, setSearch] = useState('');
   // Asked of the server, so that no one is out of reach however many students there are.
@@ -396,6 +441,7 @@ export function EnrollDialog({
                   total: full,
                   // Left out, the server applies the sibling rule.
                   ...(typed === null ? {} : { discount: off }),
+                  ...(bus && pickup.trim() ? { notes: pickup.trim() } : {}),
                   count: Number(parts),
                   frequencyMonths: frequency,
                   firstDue,
@@ -432,6 +478,13 @@ export function EnrollDialog({
             percent: Number(sibling.percent),
             names: sibling.names.join('، '), // i18n-ignore
           })}
+        />
+      ) : null}
+      {bus ? (
+        <Field
+          label={tr('نقطة الركوب')}
+          value={pickup}
+          onChange={(e) => setPickup(e.target.value)}
         />
       ) : null}
       <Field

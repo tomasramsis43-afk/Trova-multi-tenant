@@ -60,6 +60,7 @@ export async function siblingsOf(
       await tx.scGroup.findMany({
         where: {
           id: { in: places.map((p) => p.groupId) },
+          kind: 'class',
           startsOn: {
             gte: new Date(group.startsOn.getTime() - SAME_YEAR_DAYS * 86_400_000),
             lte: new Date(group.startsOn.getTime() + SAME_YEAR_DAYS * 86_400_000),

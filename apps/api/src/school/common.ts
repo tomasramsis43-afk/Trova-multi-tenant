@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
 import { inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { writeAudit } from '../common/audit.js';
@@ -54,4 +54,9 @@ export async function lockEnrollment(tx: TenantTx, scope: BranchScope, id: strin
     throw new NotFoundException({ code: 'ENROLLMENT_NOT_FOUND' });
   }
   return enrollment;
+}
+
+/** Lessons, marks, certificates and promotion are a class's, not a bus route's. */
+export function requireClassKind(group: { kind: string }): void {
+  if (group.kind !== 'class') throw new BadRequestException({ code: 'GROUP_NOT_CLASS' });
 }

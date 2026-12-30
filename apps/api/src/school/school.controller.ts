@@ -53,8 +53,14 @@ const Group = {
   endsOn: DateOnly.nullable().optional(),
   capacity: z.number().int().min(1).max(10000).nullable().optional(),
 };
-const GroupBody = z.strictObject({ ...Group, branchId: uuid });
-const GroupPatch = z.strictObject({ ...Group, isActive: z.boolean() }).partial();
+const Bus = {
+  plate: text(20).nullable().optional(),
+  driverPhone: text(30).nullable().optional(),
+};
+const Kind = z.enum(['class', 'bus']);
+const GroupBody = z.strictObject({ ...Group, ...Bus, branchId: uuid, kind: Kind.optional() });
+const GroupPatch = z.strictObject({ ...Group, ...Bus, isActive: z.boolean() }).partial();
+const GroupsQuery = z.strictObject({ kind: Kind.optional() });
 const Student = {
   name: text(160),
   customerId: uuid,
@@ -195,11 +201,14 @@ export class SchoolController {
   @Get('groups')
   @RequirePermission('school.students.view')
   @BranchScoped()
-  groups(@Req() req: AuthzRequest) {
+  groups(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(GroupsQuery)) q: z.infer<typeof GroupsQuery>,
+  ) {
     const scope = branchScope(req);
     const money = seesFees(req);
     return inTenant(this.prisma, req, async (tx) =>
-      this.registry.groups(tx, ctxOf(req), scope, money, await classesOf(tx, req)),
+      this.registry.groups(tx, ctxOf(req), scope, money, await classesOf(tx, req), q.kind),
     );
   }
 
@@ -209,7 +218,9 @@ export class SchoolController {
   group(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
     const scope = branchScope(req);
     const money = seesFees(req);
-    return this.inClass(req, id, (tx) => this.registry.group(tx, scope, id, money));
+    // Who to phone about a route's riders.
+    const contacts = AuthzService.allows(req.grants!, 'school.students.manage') || money;
+    return this.inClass(req, id, (tx) => this.registry.group(tx, scope, id, money, contacts));
   }
 
   @Post('groups')

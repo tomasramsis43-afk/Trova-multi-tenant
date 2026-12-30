@@ -18,7 +18,15 @@ import type { Ctx } from '../restaurant/common.js';
 import { nextSalesNumber } from '../sales/posting.js';
 import { ReceiptService, receivingAccounts } from '../sales/receipt.service.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
-import { audit, deskScope, findGroup, iso, lockEnrollment, lockGroup } from './common.js';
+import {
+  audit,
+  deskScope,
+  findGroup,
+  iso,
+  lockEnrollment,
+  lockGroup,
+  requireClassKind,
+} from './common.js';
 import { siblingsOf } from './family-rules.js';
 
 export interface EnrollInput {
@@ -120,7 +128,9 @@ export class FeesService {
     if (date > toDate(today)) throw new BadRequestException({ code: 'ENROLL_IN_FUTURE' });
     const total = input.total ?? group.fee.toFixed();
     // Left out, a brother's or sister's discount applies.
-    const discount = input.discount ?? (await siblingsOf(tx, student, group, total)).discount;
+    const discount =
+      input.discount ??
+      (group.kind === 'class' ? (await siblingsOf(tx, student, group, total)).discount : '0');
     await requireExact(tx, total);
     await requireExact(tx, discount);
     const net = sub(total, discount);
@@ -190,6 +200,7 @@ export class FeesService {
     const group = await findGroup(tx, scope, groupId);
     const student = await tx.scStudent.findUnique({ where: { id: studentId } });
     if (!student) throw new NotFoundException({ code: 'STUDENT_NOT_FOUND' });
+    if (group.kind !== 'class') return { names: [], percent: '0', discount: '0' };
     return siblingsOf(tx, student, group, group.fee.toFixed());
   }
 
@@ -202,8 +213,8 @@ export class FeesService {
     // Both classes are locked in one order, so two promotions cannot wait on each other.
     const first = fromId < input.targetGroupId ? fromId : input.targetGroupId;
     const second = first === fromId ? input.targetGroupId : fromId;
-    await lockGroup(tx, scope, first);
-    await lockGroup(tx, scope, second);
+    requireClassKind(await lockGroup(tx, scope, first));
+    requireClassKind(await lockGroup(tx, scope, second));
     if (fromId === input.targetGroupId) throw new BadRequestException({ code: 'SAME_GROUP' });
     const places = await tx.scEnrollment.findMany({
       where: { groupId: fromId, status: 'active', studentId: { in: input.studentIds } },
