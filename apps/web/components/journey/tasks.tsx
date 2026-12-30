@@ -9,6 +9,7 @@ import { currencyLabel, formatDate, formatDateTime } from '../../lib/format';
 import { today } from '../../lib/ledger';
 import { journeyOf } from '../../lib/journey';
 import { can, canCompany, type Access } from '../../lib/nav';
+import { buildsSites } from '../../lib/sector-screens';
 import { SHOP, type OrderList, type OrderRow as ShopOrder, type Product } from '../shop-admin/data';
 import { useSession } from '../../lib/session';
 import { loadDecisions, type Decision } from '../home/decisions';
@@ -25,6 +26,7 @@ import { daysLeft, FLEET, WARN_DAYS, type RentalRow, type Trip, type Vehicle } f
 import { SCHOOL, type DueRow as FeeRow, type GroupRow } from '../school/data';
 import type { OrderRow as PurchaseOrder } from '../purchases/types';
 import type { ProjectRow } from '../projects/data';
+import { GUARANTEES, TYPES, type Guarantees } from '../projects/guarantee-data';
 import { ReminderDialog, type Reminder } from '../sales/reminder-dialog';
 import { Loading } from '../ui';
 import { projectsToClaim } from './use-setup';
@@ -308,6 +310,35 @@ async function lodgingTasks(access: Access): Promise<Task[]> {
       action: tr('افتح'),
     }));
   return pickInTurn([leaving, coming, dirty], ROWS);
+}
+
+/** Letters of guarantee that ran out or are about to, to be extended or asked back. */
+async function guaranteeTasks(access: Access): Promise<Task[]> {
+  if (
+    !buildsSites(access.company.sector) ||
+    !access.modules.includes('projects') ||
+    !can(access, 'projects.finance.view') ||
+    !can(access, 'projects.projects.view_all')
+  ) {
+    return [];
+  }
+  const { items } = await api<Guarantees>(GUARANTEES);
+  return (
+    items
+      .filter((g) => g.warning)
+      // The nearest to today first: an old expired one must not hide one about to expire.
+      .sort((a, b) => Math.abs(a.daysLeft) - Math.abs(b.daysLeft))
+      .map((g) => ({
+        key: `guarantee-${g.id}`,
+        title: tr('خطاب ضمان {type} رقم {number}', { type: tr(TYPES[g.type]), number: g.number }),
+        note:
+          g.warning === 'expired'
+            ? tr('انتهت صلاحيته {date}', { date: formatDate(g.expiryDate) })
+            : tr('ينتهي {date}', { date: formatDate(g.expiryDate) }),
+        href: '/projects/guarantees',
+        action: tr('افتح'),
+      }))
+  );
 }
 
 /** A fleet's day: trips or cars due, and papers about to lapse. */
@@ -616,6 +647,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
       lodgingTasks(access).catch(() => [] as Task[]),
       schoolTasks(access).catch(() => [] as Task[]),
       fleetTasks(access).catch(() => [] as Task[]),
+      guaranteeTasks(access).catch(() => [] as Task[]),
     ]).then(
       ([
         projects,
@@ -633,6 +665,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
         stays,
         classes,
         cars,
+        guarantees,
       ]) =>
         !stop &&
         setFound({
@@ -641,6 +674,7 @@ export function Tasks({ timeline }: { timeline: CashTimeline | null }) {
           tables,
           ready: repairs.filter((r) => r.key.startsWith('ready-')),
           work: [
+            ...guarantees,
             ...visits,
             ...rounds,
             ...expiring,

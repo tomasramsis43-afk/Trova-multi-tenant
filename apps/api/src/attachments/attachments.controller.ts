@@ -32,6 +32,8 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { writeAudit } from '../common/audit.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { expectVisible, lockOrder } from '../maintenance/orders.service.js';
+import { expectSeenProject, projectScope } from '../projects/project-link.js';
+import { lockOpen } from '../projects/projects.service.js';
 import { AttachmentsService, type ParentType } from './attachments.service.js';
 
 const UploadBody = z.strictObject({
@@ -56,6 +58,8 @@ interface Parent {
   /** Where several roles read the files: any one of these. */
   viewAny?: [string, ...string[]];
   write?: string;
+  /** Where several roles add and remove: any one of these. */
+  writeAny?: [string, ...string[]];
   branches?: boolean;
   /** Throws unless the caller reaches the document, and may do this with its files. */
   check(tx: TenantTx, req: AuthzRequest, id: string, action: Action): Promise<void>;
@@ -199,6 +203,46 @@ const PARENTS: Parent[] = [
     },
   },
   {
+    // Photos of a day on site.
+    type: 'site_log',
+    path: 'site-logs',
+    module: 'projects',
+    view: 'projects.projects.view',
+    writeAny: ['projects.projects.manage', 'projects.tasks.manage'],
+    check: async (tx, req, id, action) => {
+      const log = await tx.projectSiteLog.findUnique({
+        where: { id },
+        select: { projectId: true },
+      });
+      if (!log) throw missing();
+      await expectSeenProject(tx, projectScope(req.grants!, req.auth!.userId), log.projectId);
+      if (action === 'read') return;
+      await lockOpen(tx, log.projectId);
+      // Held while its files change, so that it cannot be deleted meanwhile.
+      await tx.$executeRaw`SELECT 1 FROM project_site_logs WHERE id = ${id}::uuid FOR UPDATE`;
+      if (!(await tx.projectSiteLog.count({ where: { id } }))) throw missing();
+    },
+  },
+  {
+    type: 'bank_guarantee',
+    path: 'bank-guarantees',
+    module: 'projects',
+    view: 'projects.finance.view',
+    write: 'projects.projects.manage',
+    check: async (tx, req, id, action) => {
+      for (const permission of ['projects.finance.view', 'projects.projects.view_all']) {
+        if (!AuthzService.allows(req.grants!, permission)) {
+          throw new ForbiddenException({ code: 'PERMISSION_DENIED', permission });
+        }
+      }
+      // Held while its files change, so that it cannot be deleted meanwhile.
+      if (action !== 'read') {
+        await tx.$executeRaw`SELECT 1 FROM project_guarantees WHERE id = ${id}::uuid FOR UPDATE`;
+      }
+      found(await tx.projectGuarantee.count({ where: { id } }));
+    },
+  },
+  {
     type: 'maintenance_order',
     path: 'maintenance-orders',
     module: 'maintenance',
@@ -255,7 +299,11 @@ function controllerFor(parent: Parent): Type<unknown> {
     : parent.view
       ? RequirePermission(parent.view)
       : none;
-  const write = parent.write ? RequirePermission(parent.write) : none;
+  const write = parent.writeAny
+    ? RequireAnyPermission(...parent.writeAny)
+    : parent.write
+      ? RequirePermission(parent.write)
+      : none;
   const branch = parent.branches ? BranchScoped() : none;
 
   @Controller(`attachments/${parent.path}`)

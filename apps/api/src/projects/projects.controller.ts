@@ -245,10 +245,14 @@ export class ProjectsController {
   /** For the project pickers of documents and time entries. */
   @Get('options')
   @RequirePermission('projects.projects.view')
-  async options(@Req() req: AuthzRequest) {
+  async options(@Req() req: AuthzRequest, @Query('closed') closed?: string) {
     return this.inTenant(req, (tx) =>
       tx.project.findMany({
-        where: { status: { in: ['active', 'on_hold'] }, AND: [this.scope(req)] },
+        // Closed ones are asked for where paperwork outlives the work: letters of guarantee.
+        where: {
+          ...(closed === 'true' ? {} : { status: { in: ['active', 'on_hold'] } }),
+          AND: [this.scope(req)],
+        },
         select: { id: true, code: true, name: true, customerId: true, status: true },
         orderBy: { code: 'asc' },
       }),
