@@ -54,5 +54,9 @@ export const MANUFACTURING_ERRORS: Record<string, string> = {
   CHECK_LIMITS_INVALID: 'معيار القياس يحتاج حدًا أدنى أو أقصى صحيحًا، ومعيار المطابقة بلا حدود.',
   ACCEPTED_ABOVE_INSPECTED: 'الكمية المقبولة أكبر من الكمية المفحوصة.',
   CONCESSION_NEEDS_NOTE: 'قبول كمية مع معيار غير مطابق يحتاج ملاحظة توضح سبب القبول.',
+  SUBCONTRACTOR_REQUIRED: 'أجر التصنيع لدى الغير يحتاج اختيار المورد.',
+  SUPPLIER_NOT_FOUND: 'المورد غير موجود أو موقوف.',
+  ORDER_NOT_SUBCONTRACTED: 'أمر الإنتاج ليس تصنيعًا لدى الغير.',
+  SERVICE_ITEM_REQUIRED: 'اختر صنف خدمة غير مخزني.',
   NAME_TAKEN: 'الاسم مستخدم بالفعل.',
 };

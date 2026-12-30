@@ -39,6 +39,26 @@ const COSTING: readonly Column[] = [
 
 export const MANUFACTURING_REPORTS: readonly ReportInfo[] = [
   {
+    id: 'mfg-subcontract',
+    title: 'التصنيع لدى الغير',
+    about:
+      'أوامر الإنتاج المسندة إلى مورد مُصنِّع: الأجر المسجل في الأمر، وقيمة المواد الخام التي لديه للأوامر قيد التنفيذ، وما رُحّل من فواتيره قبل الضريبة.',
+    group: 'manufacturing',
+    period: 'range',
+    columns: [
+      PLANNED_DAY,
+      NUMBER,
+      { key: 'supplier', title: 'المورد المُصنِّع' },
+      PRODUCT,
+      STATUS,
+      PLANNED,
+      PRODUCED,
+      { key: 'fee', title: 'أجر المورد المُصنِّع', type: 'money' },
+      { key: 'materials', title: 'قيمة المواد لدى المورد', type: 'money' },
+      { key: 'invoiced', title: 'المفوتر من المورد', type: 'money' },
+    ],
+  },
+  {
     id: 'mfg-quality',
     title: 'نتائج فحص الجودة حسب الصنف',
     about:

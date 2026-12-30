@@ -1357,3 +1357,65 @@ describe('manufacturing: quality inspection', () => {
     await plan(other, c.flour, 'receipt').expect(400);
   });
 });
+
+describe('manufacturing: subcontracting', () => {
+  it('carries the fee into the product and clears it with the subcontractor invoice', async () => {
+    const c = await factory();
+    await c.basics();
+    await c.cakeRecipe();
+    await send(c.s, 'put', '/v1/purchases/settings', { expenseAccountId: c.acc['5101'] });
+    const supplier = (
+      await send(c.s, 'post', '/v1/purchases/suppliers', {
+        code: 'SUB',
+        nameAr: 'مصنع خارجي',
+        nameEn: 'Maker',
+      }).expect(201)
+    ).body.id as string;
+    const service = await c.item('MAKING', { isStocked: false });
+    const { id, number } = await c.plan('10', { subcontractorId: supplier, subcontractFee: '60' });
+    const before = await c.order(id);
+    expect(before).toMatchObject({ labourCost: '60', subcontractor: { id: supplier }, steps: [] });
+    await c.finish(id, [c.m(c.flour, '5'), c.m(c.sugar, '2')], '10').expect(200);
+    const done = await c.order(id);
+    // 5 flour at 2, 2 sugar at 4, 60 fee, 10 overhead.
+    expect(Number(done.productCost)).toBe(88);
+    const absorbedBefore = await c.balance('5110');
+    expect(absorbedBefore).toBe(-70);
+    const bill = await send(c.s, 'post', `/v1/manufacturing/orders/${id}/subcontract-invoice`, {
+      itemId: service,
+      taxCodeId: c.tax,
+      supplierRef: 'INV-7',
+      date: TODAY,
+      amount: '60',
+    }).expect(201);
+    await send(c.s, 'post', `/v1/purchases/invoices/${bill.body.id}/post`).expect(200);
+    // The service clears the fee from the absorbed costs, not the purchases expense.
+    expect(await c.balance('5110')).toBe(-10);
+    expect(await c.balance('5101')).toBe(0);
+    expect((await c.order(id)).invoices).toMatchObject([{ id: bill.body.id, status: 'posted' }]);
+    expect(number).toBeTruthy();
+    await c.books();
+  });
+
+  it('refuses a fee without a subcontractor, a stocked service and an unsubcontracted bill', async () => {
+    const c = await factory();
+    await c.cakeRecipe();
+    const res = await send(c.s, 'post', '/v1/manufacturing/orders', {
+      itemId: c.cake,
+      plannedQty: '1',
+      warehouseId: c.wh,
+      plannedDate: TODAY,
+      subcontractFee: '5',
+    }).expect(400);
+    expect(res.body.code).toBe('SUBCONTRACTOR_REQUIRED');
+    const { id } = await c.plan('1');
+    const bill = await send(c.s, 'post', `/v1/manufacturing/orders/${id}/subcontract-invoice`, {
+      itemId: c.flour,
+      taxCodeId: c.tax,
+      supplierRef: 'X',
+      date: TODAY,
+      amount: '5',
+    }).expect(409);
+    expect(bill.body.code).toBe('ORDER_NOT_SUBCONTRACTED');
+  });
+});

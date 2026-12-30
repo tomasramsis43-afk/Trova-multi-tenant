@@ -14,6 +14,7 @@ import {
   type OrderDetail,
   type OrderMaterial,
 } from '../../../../../components/manufacturing/data';
+import { BillDialog } from '../../../../../components/manufacturing/bill-dialog';
 import { OrderDialog } from '../../../../../components/manufacturing/order-dialog';
 import { PartDialog } from '../../../../../components/manufacturing/part-dialog';
 import { StepDialog } from '../../../../../components/manufacturing/step-dialog';
@@ -32,7 +33,7 @@ import { MANUFACTURING_ERRORS } from '../../../../../lib/messages/manufacturing'
 import { can } from '../../../../../lib/nav';
 import { tr } from '../../../../../lib/i18n';
 
-type Asking = 'start' | 'finish' | 'part' | 'edit' | 'cancel' | 'reverse' | null;
+type Asking = 'start' | 'finish' | 'part' | 'edit' | 'cancel' | 'reverse' | 'bill' | null;
 
 export default function ProductionOrderPage() {
   const { id } = useParams<{ id: string }>();
@@ -60,7 +61,10 @@ export default function ProductionOrderPage() {
   const materialCost = o.materialCost ?? (issued.length ? total(issued) : null);
   const summary: [string, string | null][] = [
     [o.status === 'in_progress' ? tr('مواد خام صُرفت') : tr('المواد الخام'), materialCost],
-    [open ? tr('أجور مخططة') : tr('أجور التصنيع'), o.labourCost],
+    [
+      o.subcontractor ? tr('أجر المورد المُصنِّع') : open ? tr('أجور مخططة') : tr('أجور التصنيع'),
+      o.labourCost,
+    ],
     [open ? tr('مصاريف مخططة') : tr('مصاريف التصنيع'), o.overheadCost],
     [tr('تكلفة الإنتاج'), o.productCost],
     [tr('تكلفة الوحدة'), o.unitCost],
@@ -103,6 +107,20 @@ export default function ProductionOrderPage() {
                 {tr('تعديل')}
               </button>
             </>
+          ) : null}
+          {o.subcontractor &&
+          o.status !== 'cancelled' &&
+          o.status !== 'reversed' &&
+          costs &&
+          access.modules.includes('purchases') &&
+          can(access, 'purchases.invoices.create') ? (
+            <button
+              type="button"
+              className="t-btn t-btn-secondary"
+              onClick={() => setAsking('bill')}
+            >
+              {tr('فاتورة المورد المُصنِّع')}
+            </button>
           ) : null}
           {manage && o.status === 'in_progress' ? (
             <button
@@ -175,6 +193,18 @@ export default function ProductionOrderPage() {
           {o.finishedOn ? <Fact label={tr('انتهى في')}>{formatDate(o.finishedOn)}</Fact> : null}
           <Fact label={tr('مستودع المواد الخام')}>{o.warehouse.name}</Fact>
           <Fact label={tr('مستودع المنتج')}>{o.outputWarehouse.name}</Fact>
+          {o.subcontractor ? (
+            <Fact label={tr('المورد المُصنِّع')}>{o.subcontractor.nameAr}</Fact>
+          ) : null}
+          {o.invoices?.length ? (
+            <Fact label={tr('فواتير المورد المُصنِّع')}>
+              {o.invoices.map((i) => (
+                <Link key={i.id} href={`/purchases/invoices?id=${i.id}`}>
+                  {i.number ?? tr('مسودة')}{' '}
+                </Link>
+              ))}
+            </Fact>
+          ) : null}
           {o.notes ? <Fact label={tr('ملاحظات')}>{o.notes}</Fact> : null}
         </dl>
       </section>
@@ -359,6 +389,9 @@ export default function ProductionOrderPage() {
       ) : null}
       {asking === 'part' ? (
         <PartDialog order={o} onClose={() => setAsking(null)} onDone={done} />
+      ) : null}
+      {asking === 'bill' ? (
+        <BillDialog order={o} onClose={() => setAsking(null)} onSaved={done} />
       ) : null}
       {asking === 'edit' ? (
         <OrderDialog order={o} onClose={() => setAsking(null)} onSaved={done} />

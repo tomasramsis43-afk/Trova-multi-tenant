@@ -4,6 +4,7 @@ import { AuthModule } from '../auth/auth.module.js';
 import { AuthzService } from '../authz/authz.service.js';
 import { PermissionGuard } from '../authz/permission.guard.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
+import { PurchasesModule } from '../purchases/purchases.module.js';
 import { ManufacturingOrderService } from './order.service.js';
 import { OrdersController } from './orders.controller.js';
 import { PlanningService } from './planning.service.js';
@@ -13,9 +14,10 @@ import { RecipesController } from './recipes.controller.js';
 import { RecipesService } from './recipes.service.js';
 import { MfgSettingsController } from './settings.controller.js';
 import { MfgSettingsService } from './settings.service.js';
+import { SubcontractService } from './subcontract.service.js';
 
 @Module({
-  imports: [AuthModule, AccountingModule, InventoryModule],
+  imports: [AuthModule, AccountingModule, InventoryModule, PurchasesModule],
   controllers: [RecipesController, OrdersController, MfgSettingsController, QualityController],
   providers: [
     RecipesService,
@@ -23,6 +25,7 @@ import { MfgSettingsService } from './settings.service.js';
     ManufacturingOrderService,
     MfgSettingsService,
     QualityService,
+    SubcontractService,
     AuthzService,
     PermissionGuard,
   ],

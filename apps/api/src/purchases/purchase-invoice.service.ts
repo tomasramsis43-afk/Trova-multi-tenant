@@ -101,6 +101,14 @@ export class PurchaseInvoiceService implements OnModuleInit {
     this.postedHooks.push(fn);
   }
 
+  private async absorbed(tx: TenantTx, tenantId: string): Promise<string> {
+    const settings = await tx.mfgSettings.findUnique({ where: { tenantId } });
+    if (!settings?.absorbedAccountId) {
+      throw new ConflictException({ code: 'MFG_ACCOUNT_MISSING', account: 'absorbed' });
+    }
+    return settings.absorbedAccountId;
+  }
+
   onModuleInit(): void {
     this.approvals.onDecided(PURCHASE_DOC, async (tx, req) => {
       if (req.status === 'approved') {
@@ -239,6 +247,7 @@ export class PurchaseInvoiceService implements OnModuleInit {
         fxTotal: true,
         projectId: true,
         retentionAccountId: true,
+        mfgOrderId: true,
         lines: { orderBy: { lineNo: 'asc' } },
       },
     });
@@ -348,7 +357,9 @@ export class PurchaseInvoiceService implements OnModuleInit {
       });
       if (!settings) throw new ConflictException({ code: 'PURCHASE_SETTINGS_MISSING' });
       const accountId = settings.expenseAccountId;
-      if (!isZero(expense)) lines.push({ accountId, debit: expense });
+      // A subcontractor's work was already put into the goods: it clears the absorbed costs.
+      const service = doc.mfgOrderId ? await this.absorbed(tx, ctx.tenantId) : accountId;
+      if (!isZero(expense)) lines.push({ accountId: service, debit: expense });
       const description = 'Purchase price difference';
       if (compare(variance, '0') > 0) lines.push({ accountId, debit: variance, description });
       if (compare(variance, '0') < 0) {

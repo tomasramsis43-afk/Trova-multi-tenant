@@ -57,6 +57,8 @@ export interface Options {
   warehouses: WarehouseRef[];
   products: (ItemRef & { outputQty: string })[];
   materials: Material[];
+  /** Missing on an older server. */
+  suppliers?: { id: string; name: string }[];
 }
 export interface RecipeRow {
   id: string;
@@ -147,6 +149,8 @@ export interface OrderDetail {
   reversedOn: string | null;
   closeReason: string | null;
   notes: string | null;
+  subcontractor?: { id: string; nameAr: string } | null;
+  invoices?: { id: string; number: string | null; status: string }[];
   warehouse: { id: string; name: string };
   outputWarehouse: { id: string; name: string };
   labourCost: string | null;
