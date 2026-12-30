@@ -300,4 +300,6 @@ export const manufacturing: Dictionary = {
   'أجر التصنيع المتفق عليه (للأمر كله)': 'Agreed fee (whole order)',
   'أجر التصنيع لدى الغير يحتاج اختيار المورد.': 'A subcontracting fee needs a supplier.',
   'أمر الإنتاج ليس تصنيعًا لدى الغير.': 'This order is not subcontracted.',
+  'للأمر فاتورة مُرحّلة من المصنع الخارجي. أرجع الفاتورة أولًا ثم أعد المحاولة.':
+    'This order has a posted invoice from the subcontractor. Return that invoice first, then try again.',
 };

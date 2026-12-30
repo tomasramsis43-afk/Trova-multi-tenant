@@ -57,6 +57,8 @@ export const MANUFACTURING_ERRORS: Record<string, string> = {
   SUBCONTRACTOR_REQUIRED: 'أجر التصنيع لدى الغير يحتاج اختيار المورد.',
   SUPPLIER_NOT_FOUND: 'المورد غير موجود أو موقوف.',
   ORDER_NOT_SUBCONTRACTED: 'أمر الإنتاج ليس تصنيعًا لدى الغير.',
+  ORDER_HAS_SUBCONTRACT_INVOICE:
+    'للأمر فاتورة مُرحّلة من المصنع الخارجي. أرجع الفاتورة أولًا ثم أعد المحاولة.',
   SERVICE_ITEM_REQUIRED: 'اختر صنف خدمة غير مخزني.',
   NAME_TAKEN: 'الاسم مستخدم بالفعل.',
 };

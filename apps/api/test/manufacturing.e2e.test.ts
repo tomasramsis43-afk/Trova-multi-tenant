@@ -1395,6 +1395,57 @@ describe('manufacturing: subcontracting', () => {
     expect((await c.order(id)).invoices).toMatchObject([{ id: bill.body.id, status: 'posted' }]);
     expect(number).toBeTruthy();
     await c.books();
+    // Returning the bill puts the fee back in the absorbed costs.
+    const back = await send(c.s, 'post', '/v1/purchases/returns', {
+      invoiceId: bill.body.id,
+      date: TODAY,
+      reason: 'خطأ',
+      lines: [{ invoiceLineNo: 1, qty: '1' }],
+    }).expect(201);
+    await send(c.s, 'post', `/v1/purchases/returns/${back.body.id}/post`).expect(200);
+    expect(await c.balance('5110')).toBe(-70);
+    expect(await c.balance('5101')).toBe(0);
+    await c.books();
+  });
+
+  it('keeps an order whose subcontractor was billed, and drops the link of a late bill', async () => {
+    const c = await factory();
+    await c.basics();
+    await c.cakeRecipe();
+    await send(c.s, 'put', '/v1/purchases/settings', { expenseAccountId: c.acc['5101'] });
+    const supplier = (
+      await send(c.s, 'post', '/v1/purchases/suppliers', {
+        code: 'SUB',
+        nameAr: 'مصنع خارجي',
+        nameEn: 'Maker',
+      }).expect(201)
+    ).body.id as string;
+    const service = await c.item('MAKING', { isStocked: false });
+    const bill = async (order: string, ref: string) =>
+      (
+        await send(c.s, 'post', `/v1/manufacturing/orders/${order}/subcontract-invoice`, {
+          itemId: service,
+          taxCodeId: c.tax,
+          supplierRef: ref,
+          date: TODAY,
+          amount: '60',
+        }).expect(201)
+      ).body.id as string;
+    const billed = await c.plan('10', { subcontractorId: supplier, subcontractFee: '60' });
+    await send(c.s, 'post', `/v1/purchases/invoices/${await bill(billed.id, 'A')}/post`).expect(
+      200,
+    );
+    const refused = await send(c.s, 'post', `/v1/manufacturing/orders/${billed.id}/cancel`, {});
+    expect(refused.body.code).toBe('ORDER_HAS_SUBCONTRACT_INVOICE');
+
+    const late = await c.plan('10', { subcontractorId: supplier, subcontractFee: '60' });
+    const draft = await bill(late.id, 'B');
+    await send(c.s, 'post', `/v1/manufacturing/orders/${late.id}/cancel`, {}).expect(200);
+    await send(c.s, 'post', `/v1/purchases/invoices/${draft}/post`).expect(200);
+    // Only the first bill cleared absorbed costs; the late one is an ordinary expense.
+    expect(await c.balance('5110')).toBe(60);
+    expect(await c.balance('5101')).toBe(60);
+    await c.books();
   });
 
   it('refuses a fee without a subcontractor, a stocked service and an unsubcontracted bill', async () => {

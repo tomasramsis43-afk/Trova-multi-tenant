@@ -93,7 +93,10 @@ export function OrderDialog({
       const body: Record<string, unknown> = Object.fromEntries(
         Object.entries(values).filter(([k, v]) => before[k as keyof typeof values] !== v),
       );
-      if (charge !== undefined && charge !== order.labourCost) body.subcontractFee = charge;
+      // With a new subcontractor the fee is sent even if unchanged: the server drops it otherwise.
+      if (charge !== undefined && (charge !== order.labourCost || 'subcontractorId' in body)) {
+        body.subcontractFee = charge;
+      }
       if (Object.keys(body).length) {
         await api(`${MFG}/orders/${order.id}`, { method: 'PATCH', body });
       }

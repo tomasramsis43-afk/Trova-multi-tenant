@@ -135,7 +135,7 @@ export class OrdersController {
   }
 
   @Get('subcontract-options')
-  @RequirePermission('manufacturing.orders.manage')
+  @RequirePermission('purchases.invoices.create')
   subcontractOptions(@Req() req: AuthzRequest) {
     return this.inTenant(req, (tx) => this.subcontracts.options(tx));
   }

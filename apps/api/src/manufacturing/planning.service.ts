@@ -9,6 +9,7 @@ import { add, compare, div, mul, round, sub } from '@trova/money';
 import { fmt, toDate } from '../accounting/dates.js';
 import { invoicedByLine } from '../sales/order-remaining.js';
 import { nextSalesNumber } from '../sales/posting.js';
+import { assertNoSubcontractBill } from './subcontract-billing.js';
 import { audit, type Ctx } from './common.js';
 import { stepsCost } from './order.service.js';
 import { baseNeed } from './recipe-consumption.js';
@@ -225,6 +226,7 @@ export class PlanningService {
     const qty = input.plannedQty ?? was;
     // Changing who does the work brings the labour back from the recipe or away from it.
     const moved = subcontractorId !== order.subcontractorId;
+    if (moved) await assertNoSubcontractBill(tx, id);
     const rescale = compare(qty, was) !== 0 || moved;
 
     let materials = input.materials;
@@ -248,6 +250,8 @@ export class PlanningService {
     }
     // Only the worker changed: the order's own materials stay.
     if (compare(qty, was) === 0) materials = input.materials;
+    // Back in the house with no recipe: the subcontractor's fee is not labour.
+    if (moved && !subcontractorId && !routing && costs) costs = { ...costs, labourCost: '0' };
     if (subcontractorId) {
       const scaled = div(mul(order.labourCost.toFixed(), qty), was, 6);
       const fee = input.subcontractFee ?? (moved ? '0' : scaled);
