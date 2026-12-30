@@ -313,15 +313,32 @@ export function Cashier({
   function addLine(item: CatalogItem, lotCode?: string) {
     if (order) return setMessage(LOCKED);
     setMessage('');
+    const step = item.tracking === 'serial' ? 1 : (item.drug?.scanQty ?? 1);
     const line: CartItem = { item, qty: 1, ...(lotCode !== undefined ? { lotCode } : {}) };
     const same = cart.find((l) => lineKey(l) === lineKey(line));
-    if (same) return setQty(same, same.qty + 1);
+    const room = roomFor(line) - (same?.qty ?? 0);
+    // Less than a whole pack is left: add what there is, and say so.
+    const short = step > 1 && room < step;
+    if (same) {
+      setQty(same, same.qty + step);
+    } else {
+      line.qty = Math.max(1, Math.min(step, roomFor(line)));
+    }
+    const note = short
+      ? tr('أضيف {n} {unit} فقط من {name}، أقل من عبوة.', {
+          n: Math.max(0, room),
+          unit: item.baseUnit,
+          name: item.nameAr,
+        })
+      : '';
+    if (same) return setMessage(note);
     // The server takes at most this many lines in one sale.
     if (cart.length >= MAX_LINES) {
       return setMessage(tr('الحد الأقصى {max} سطر في الفاتورة الواحدة.', { max: MAX_LINES }));
     }
     setCart((c) => [...c, line]);
     sayPrescription(item);
+    if (note) setMessage(note);
   }
   function sayPrescription(item: CatalogItem) {
     if (item.drug?.prescription) {
@@ -930,6 +947,23 @@ export function Cashier({
                         {money(shelfPrice(item, config.currency))} × {qty}
                         {line.weighed ? ` ${item.baseUnit}` : ''}
                       </div>
+                      {!order && !line.weighed
+                        ? drugOfLine(line)?.packs?.map((p) => (
+                            <button
+                              type="button"
+                              key={p.unit}
+                              className="t-btn t-btn-ghost t-btn-sm"
+                              disabled={qty + p.factor > roomFor(line)}
+                              aria-label={tr('إضافة {unit} من {name}', {
+                                unit: p.unit,
+                                name: label,
+                              })}
+                              onClick={() => setQty(line, qty + p.factor)}
+                            >
+                              + {p.unit} ({p.factor} {item.baseUnit})
+                            </button>
+                          ))
+                        : null}
                     </div>
                     <b className="t-num">
                       {money(lineTotal(toCartLines([line])[0]!, config.currency))}

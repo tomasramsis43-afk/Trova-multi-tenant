@@ -21,6 +21,7 @@ export const PHARMACY_ERRORS: Record<string, string> = {
   PATIENT_NOT_FOUND: 'ملف المريض غير موجود.',
   INTERACTION_INVALID: 'اكتب مادة فعالة واحدة في كل خانة، ومختلفتين.',
   INTERACTION_NOT_FOUND: 'التعارض غير موجود.',
+  ZERO_VALUE_INVOICE: 'إجمالي المستند صفر.',
   CONTROLLED_HAS_SALES: 'صُرف هذا الدواء وهو مراقب، فيبقى في السجل ولا تُلغى علامته ولا بياناته.',
   SALE_NEEDS_APPROVAL: 'تمنع سياسة الاعتماد في الشركة إصدار هذه الفاتورة، فلم يتم الصرف.',
   SALES_SETTINGS_MISSING: 'حدد أولًا حسابات المبيعات في إعدادات المبيعات.',

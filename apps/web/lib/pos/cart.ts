@@ -34,6 +34,10 @@ export interface CatalogItem {
     controlled?: boolean;
     /** The single ingredients, as interactions are matched. */
     parts?: string[];
+    /** Whole packs of the base unit, such as a box of strips. */
+    packs?: { unit: string; factor: number }[];
+    /** How many base units one scan or tap adds; absent is one. */
+    scanQty?: number;
   };
 }
 
