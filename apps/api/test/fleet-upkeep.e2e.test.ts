@@ -169,3 +169,145 @@ describe('fleet: upkeep and car condition', () => {
     await get(other.s, files('hand-over')).expect(404);
   });
 });
+
+describe('fleet: waybill, return legs and monthly contracts', () => {
+  async function haul() {
+    const x = await setup();
+    const driverId = (
+      await send(x.c.s, 'post', '/v1/fleet/drivers', {
+        branchId: x.c.branch,
+        name: 'سعيد',
+      }).expect(201)
+    ).body.id as string;
+    const trip = (extra: object = {}) =>
+      send(x.c.s, 'post', '/v1/fleet/trips', {
+        vehicleId: x.car,
+        driverId,
+        customerId: x.customer,
+        origin: 'الرياض',
+        destination: 'جدة',
+        tripDate: day(0),
+        price: '100',
+        ...extra,
+      });
+    const status = (id: string, body: object) =>
+      send(x.c.s, 'post', `/v1/fleet/trips/${id}/status`, body);
+    return { x, trip, status };
+  }
+
+  it('keeps who received the load and links one return leg to its trip', async () => {
+    const { x, trip, status } = await haul();
+    const out = (await trip({ consigneeName: 'مخزن جدة', cargoQty: '20 طرد' }).expect(201)).body
+      .id as string;
+    const back = { origin: 'جدة', destination: 'الرياض', returnOfId: out };
+    const home = (await trip(back).expect(201)).body.id as string;
+    await trip(back).expect(409);
+    await trip({ returnOfId: home }).expect(409);
+    const files = `/v1/attachments/trip-deliveries/${out}`;
+    await send(x.c.s, 'post', files, { fileName: 'pod.png', data: PNG }).expect(409);
+    await status(out, { status: 'delivered', receivedBy: 'خالد' }).expect(200);
+    await send(x.c.s, 'post', files, { fileName: 'pod.png', data: PNG }).expect(201);
+    await send(x.c.s, 'post', `/v1/fleet/trips/${out}/proof`, { receivedBy: 'خالد علي' }).expect(
+      200,
+    );
+    const one = (await get(x.c.s, `/v1/fleet/trips/${out}`).expect(200)).body;
+    expect(one).toMatchObject({
+      consigneeName: 'مخزن جدة',
+      receivedBy: 'خالد علي',
+      deliveredOn: day(0),
+      hasReturn: true,
+    });
+    expect((await get(x.c.s, `/v1/fleet/trips/${home}`).expect(200)).body.returnOf).toBe(
+      one.number,
+    );
+    const other = await company('2026-01-01');
+    await get(other.s, `/v1/fleet/trips/${out}`).expect(404);
+  });
+
+  it('bills a contract month once and never bills its trips on their own', async () => {
+    const { x, trip, status } = await haul();
+    const month = day(0).slice(0, 7);
+    const contract = (
+      await send(x.c.s, 'post', '/v1/fleet/contracts', {
+        branchId: x.c.branch,
+        customerId: x.customer,
+        description: 'نقل يومي',
+        monthlyPrice: '3000',
+        taxCodeId: x.tax,
+        startDate: `${month}-01`,
+      }).expect(201)
+    ).body.id as string;
+    await trip({ contractId: contract }).expect(400);
+    const id = (await trip({ contractId: contract, price: '0' }).expect(201)).body.id as string;
+    await send(x.c.s, 'patch', `/v1/fleet/trips/${id}`, { price: '5' }).expect(409);
+    await status(id, { status: 'delivered' }).expect(200);
+    await send(x.c.s, 'post', '/v1/fleet/trips/invoice', {
+      tripIds: [id],
+      taxCodeId: x.tax,
+    }).expect(409);
+    expect((await get(x.c.s, '/v1/fleet/trips?unbilled=true').expect(200)).body).toEqual([]);
+    const url = `/v1/fleet/contracts/${contract}/invoice`;
+    await send(x.c.s, 'post', url, { month: '2025-01' }).expect(400);
+    const { invoiceId } = (await send(x.c.s, 'post', url, { month }).expect(201)).body;
+    await send(x.c.s, 'post', url, { month }).expect(409);
+    const report = (await get(x.c.s, `/v1/fleet/report?from=${month}-01&to=${day(0)}`).expect(200))
+      .body;
+    expect(Number(report.rows[0].revenue)).toBe(3000);
+    // Credited whole, the month is due again.
+    const note = (
+      await send(x.c.s, 'post', '/v1/sales/credit-notes', {
+        invoiceId,
+        date: day(0),
+        reason: 'خطأ',
+        lines: [{ invoiceLineNo: 1, qty: '1' }],
+      }).expect(201)
+    ).body.id as string;
+    await send(x.c.s, 'post', `/v1/sales/credit-notes/${note}/post`).expect(200);
+    const listed = (await get(x.c.s, '/v1/fleet/contracts').expect(200)).body[0];
+    expect(listed.due).toContain(month);
+  });
+});
+
+describe('fleet: contract and round-trip edges', () => {
+  it('keeps return legs in order, contracts open to trips they hold and revenue on trip days', async () => {
+    const x = await setup();
+    const month = day(0).slice(0, 7);
+    const driverId = (
+      await send(x.c.s, 'post', '/v1/fleet/drivers', { branchId: x.c.branch, name: 'سعيد' }).expect(
+        201,
+      )
+    ).body.id as string;
+    const trip = (extra: object) =>
+      send(x.c.s, 'post', '/v1/fleet/trips', {
+        vehicleId: x.car,
+        driverId,
+        customerId: x.customer,
+        origin: 'الرياض',
+        destination: 'جدة',
+        tripDate: day(0),
+        price: '100',
+        ...extra,
+      });
+    const out = (await trip({}).expect(201)).body.id as string;
+    const back = (await trip({ returnOfId: out, tripDate: day(2) }).expect(201)).body.id as string;
+    await send(x.c.s, 'patch', `/v1/fleet/trips/${out}`, { tripDate: day(3) }).expect(400);
+    await send(x.c.s, 'patch', `/v1/fleet/trips/${back}`, { tripDate: day(-1) }).expect(400);
+
+    const contract = (
+      await send(x.c.s, 'post', '/v1/fleet/contracts', {
+        branchId: x.c.branch,
+        customerId: x.customer,
+        description: 'نقل',
+        monthlyPrice: '900',
+        taxCodeId: x.tax,
+        startDate: `${month}-01`,
+      }).expect(201)
+    ).body.id as string;
+    await trip({ contractId: contract, price: '0' }).expect(201);
+    const url = `/v1/fleet/contracts/${contract}`;
+    await send(x.c.s, 'patch', url, { endDate: day(-1) }).expect(
+      day(-1) < `${month}-01` ? 400 : 409,
+    );
+    await send(x.c.s, 'patch', url, { monthlyPrice: '1000', taxCodeId: x.tax }).expect(200);
+  });
+});

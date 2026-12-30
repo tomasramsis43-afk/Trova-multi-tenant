@@ -4,6 +4,7 @@ import { AuthModule } from '../auth/auth.module.js';
 import { AuthzService } from '../authz/authz.service.js';
 import { PermissionGuard } from '../authz/permission.guard.js';
 import { SalesModule } from '../sales/sales.module.js';
+import { FleetContractsService } from './contracts.service.js';
 import { FleetExpensesService } from './expenses.service.js';
 import { FleetController } from './fleet.controller.js';
 import { FleetRegistryService } from './registry.service.js';
@@ -18,6 +19,7 @@ import { TripsService } from './trips.service.js';
     FleetUpkeepService,
     FleetRegistryService,
     TripsService,
+    FleetContractsService,
     RentalsService,
     FleetExpensesService,
     AuthzService,

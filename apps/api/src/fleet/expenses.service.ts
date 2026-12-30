@@ -2,7 +2,7 @@
 // books, its approval policy and a reversal stay the accounting module's.
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
-import { add, sub } from '@trova/money';
+import { add, sub, allocate, compare } from '@trova/money';
 import { toDate } from '../accounting/dates.js';
 import { createExpenseVoucher, type ExpenseInput } from '../accounting/expense-voucher.js';
 import { JournalService } from '../accounting/journal.service.js';
@@ -150,6 +150,49 @@ export class FleetExpensesService {
     }));
   }
 
+  /**
+   * A billed contract month is shared by that month's delivered trips of the contract, so each car
+   * gets its part on the days it drove, like any trip. A month with no delivered trip is not put
+   * on any car.
+   */
+  private async contractShares(tx: TenantTx, scope: BranchScope, start: Date, end: Date) {
+    const first = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
+    const bills = await tx.flContractInvoice.findMany({
+      where: { month: { gte: first, lte: end } },
+    });
+    const nets = await invoiceNets(
+      tx,
+      bills.map((b) => b.invoiceId),
+    );
+    const shares = new Map<string, string>();
+    for (const b of bills) {
+      const net = nets.get(b.invoiceId) ?? '0';
+      if (compare(net, '0') <= 0) continue;
+      const next = new Date(Date.UTC(b.month.getUTCFullYear(), b.month.getUTCMonth() + 1, 1));
+      const trips = await tx.flTrip.findMany({
+        where: {
+          ...branchWhere(scope),
+          contractId: b.contractId,
+          status: 'delivered',
+          tripDate: { gte: b.month, lt: next },
+        },
+        select: { vehicleId: true, tripDate: true },
+        orderBy: { number: 'asc' },
+      });
+      if (!trips.length) continue;
+      const parts = allocate(
+        net,
+        trips.map(() => '1'),
+        2,
+      );
+      trips.forEach((t, i) => {
+        if (t.tripDate < start || t.tripDate > end) return;
+        shares.set(t.vehicleId, add(shares.get(t.vehicleId) ?? '0', parts[i]!));
+      });
+    }
+    return shares;
+  }
+
   /** Each vehicle: what its trips billed before tax, what it cost, and the difference. */
   async report(tx: TenantTx, scope: BranchScope, from: string, to: string) {
     const start = toDate(from);
@@ -185,7 +228,13 @@ export class FleetExpensesService {
         status: 'delivered',
         tripDate: { gte: start, lte: end },
       },
-      select: { id: true, vehicleId: true, invoiceId: true, invoiceLineNo: true },
+      select: {
+        id: true,
+        vehicleId: true,
+        invoiceId: true,
+        invoiceLineNo: true,
+        contractId: true,
+      },
     });
     const earned = await billedAmounts(tx, trips);
     // A returned car earns its invoice before tax, less what credit notes took back.
@@ -250,6 +299,7 @@ export class FleetExpensesService {
       tx,
       posted.map((p) => p.id),
     );
+    const contracted = await this.contractShares(tx, scope, start, end);
     const rows = vehicles.map((v) => {
       const mine = trips.filter((t) => t.vehicleId === v.id);
       const billed = mine.filter((t) => earned.has(t.id));
@@ -261,6 +311,7 @@ export class FleetExpensesService {
         ...fines
           .filter((f) => finedCar.get(f.rentalId) === v.id)
           .map((f) => rented.get(f.invoiceId) ?? '0'),
+        contracted.get(v.id) ?? '0',
       );
       const cost = add(
         '0',
@@ -273,7 +324,7 @@ export class FleetExpensesService {
         plate: v.plate,
         name: v.name,
         trips: mine.length + hired.length,
-        unbilled: mine.length - billed.length,
+        unbilled: mine.filter((t) => !t.contractId && !earned.has(t.id)).length,
         revenue,
         cost,
         profit: sub(revenue, cost),

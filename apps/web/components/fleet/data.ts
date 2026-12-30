@@ -76,6 +76,40 @@ export interface Trip {
   status: TripStatus;
   invoiceId: string | null;
   notes: string | null;
+  consigneeName: string | null;
+  consigneePhone: string | null;
+  cargoQty: string | null;
+  receivedBy: string | null;
+  deliveryNotes: string | null;
+  deliveredOn: string | null;
+  returnOfId: string | null;
+  returnOf: string | null;
+  hasReturn: boolean;
+  contractId: string | null;
+  contract: string | null;
+}
+export interface TripDetail extends Trip {
+  vehicle: string;
+  driverPhone: string | null;
+  licenseNumber: string | null;
+  customerPhone: string | null;
+  odometerStart: number | null;
+  odometerEnd: number | null;
+}
+export interface Contract {
+  id: string;
+  number: string;
+  branchId: string;
+  customerId: string;
+  customer: string;
+  description: string;
+  monthlyPrice: string;
+  taxCodeId: string;
+  startDate: string;
+  endDate: string | null;
+  trips: number;
+  billed: { month: string; invoiceId: string }[];
+  due: string[];
 }
 export type ExpenseKind =
   'fuel' | 'toll' | 'driver' | 'maintenance' | 'insurance' | 'fine' | 'other';

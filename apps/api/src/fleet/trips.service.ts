@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
+import { compare } from '@trova/money';
 import { toDate } from '../accounting/dates.js';
 import { branchWhere, type BranchScope } from '../authz/branch-scope.js';
 import { companyDay } from '../clinic/common.js';
@@ -36,8 +37,18 @@ export interface TripInput {
   tripDate: string;
   price: string;
   notes?: string | null;
+  consigneeName?: string | null;
+  consigneePhone?: string | null;
+  cargoQty?: string | null;
+  returnOfId?: string;
+  contractId?: string;
 }
-export type TripPatch = Partial<TripInput>;
+export type TripPatch = Partial<Omit<TripInput, 'returnOfId' | 'contractId'>>;
+
+export interface ProofInput {
+  receivedBy: string;
+  deliveryNotes?: string | null;
+}
 
 export interface InvoiceTripsInput {
   tripIds: string[];
@@ -51,15 +62,22 @@ export class TripsService {
   async list(
     tx: TenantTx,
     scope: BranchScope,
-    q: { status?: TripStatus; unbilled?: boolean; open?: boolean; vehicleId?: string },
+    q: {
+      id?: string;
+      status?: TripStatus;
+      unbilled?: boolean;
+      open?: boolean;
+      vehicleId?: string;
+    },
   ) {
     const rows = await tx.flTrip.findMany({
       where: {
         ...branchWhere(scope),
+        ...(q.id ? { id: q.id } : {}),
         ...(q.status ? { status: q.status } : {}),
         ...(q.vehicleId ? { vehicleId: q.vehicleId } : {}),
         ...(q.open ? { status: { in: ['planned', 'started'] } } : {}),
-        ...(q.unbilled ? { status: 'delivered' } : {}),
+        ...(q.unbilled ? { status: 'delivered', contractId: null } : {}),
       },
       orderBy: [{ tripDate: 'desc' }, { number: 'desc' }],
       // Work still to do is never cut off: trips to drive, and trips to bill (filtered below).
@@ -67,7 +85,8 @@ export class TripsService {
     });
     const billed = await billedAmounts(tx, rows);
     const shown = q.unbilled ? rows.filter((t) => !billed.has(t.id)) : rows;
-    const [vehicles, drivers, customers] = await Promise.all([
+    const ids = shown.map((t) => t.id);
+    const [vehicles, drivers, customers, links, contracts] = await Promise.all([
       tx.flVehicle.findMany({
         where: { id: { in: shown.map((t) => t.vehicleId) } },
         select: { id: true, plate: true },
@@ -80,7 +99,23 @@ export class TripsService {
         where: { id: { in: shown.map((t) => t.customerId) } },
         select: { id: true, nameAr: true },
       }),
+      tx.flTrip.findMany({
+        where: {
+          OR: [
+            { id: { in: shown.flatMap((t) => t.returnOfId ?? []) } },
+            { returnOfId: { in: ids }, status: { not: 'cancelled' } },
+          ],
+        },
+        select: { id: true, number: true, returnOfId: true },
+      }),
+      tx.flContract.findMany({
+        where: { id: { in: shown.flatMap((t) => t.contractId ?? []) } },
+        select: { id: true, number: true },
+      }),
     ]);
+    const numbers = new Map(links.map((l) => [l.id, l.number]));
+    const returned = new Set(links.map((l) => l.returnOfId));
+    const contract = new Map(contracts.map((c) => [c.id, c.number]));
     const plate = new Map(vehicles.map((v) => [v.id, v.plate]));
     const driver = new Map(drivers.map((d) => [d.id, d.name]));
     const customer = new Map(customers.map((c) => [c.id, c.nameAr]));
@@ -102,7 +137,108 @@ export class TripsService {
       status: t.status,
       invoiceId: billed.has(t.id) ? t.invoiceId : null,
       notes: t.notes,
+      consigneeName: t.consigneeName,
+      consigneePhone: t.consigneePhone,
+      cargoQty: t.cargoQty,
+      receivedBy: t.receivedBy,
+      deliveryNotes: t.deliveryNotes,
+      deliveredOn: t.deliveredOn ? iso(t.deliveredOn) : null,
+      returnOfId: t.returnOfId,
+      returnOf: t.returnOfId ? (numbers.get(t.returnOfId) ?? null) : null,
+      hasReturn: returned.has(t.id),
+      contractId: t.contractId,
+      contract: t.contractId ? (contract.get(t.contractId) ?? null) : null,
     }));
+  }
+
+  /** One trip with what its waybill prints. */
+  async one(tx: TenantTx, scope: BranchScope, id: string) {
+    const found = await tx.flTrip.findFirst({ where: { id, ...branchWhere(scope) } });
+    if (!found) throw new NotFoundException({ code: 'TRIP_NOT_FOUND' });
+    const rows = await this.list(tx, scope, { id });
+    const [driver, vehicle, customer] = await Promise.all([
+      tx.flDriver.findUniqueOrThrow({
+        where: { id: found.driverId },
+        select: { phone: true, licenseNumber: true },
+      }),
+      tx.flVehicle.findUniqueOrThrow({ where: { id: found.vehicleId }, select: { name: true } }),
+      tx.customer.findUniqueOrThrow({
+        where: { id: found.customerId },
+        select: { phone: true },
+      }),
+    ]);
+    return {
+      ...rows[0]!,
+      vehicle: vehicle.name,
+      driverPhone: driver.phone,
+      licenseNumber: driver.licenseNumber,
+      customerPhone: customer.phone,
+      odometerStart: found.odometerStart,
+      odometerEnd: found.odometerEnd,
+    };
+  }
+
+  /** The two legs stay one customer's, the return not before the way out. */
+  private async expectRoundTrip(
+    tx: TenantTx,
+    trip: { id: string; returnOfId: string | null; customerId: string },
+    patch: TripPatch,
+  ): Promise<void> {
+    const back = await tx.flTrip.findFirst({
+      where: { returnOfId: trip.id, status: { not: 'cancelled' } },
+      select: { tripDate: true },
+    });
+    if (patch.customerId && patch.customerId !== trip.customerId && (trip.returnOfId || back)) {
+      throw new ConflictException({ code: 'RETURN_NOT_ALLOWED' });
+    }
+    if (!patch.tripDate) return;
+    const date = toDate(patch.tripDate);
+    const out = trip.returnOfId
+      ? await tx.flTrip.findUnique({ where: { id: trip.returnOfId }, select: { tripDate: true } })
+      : null;
+    if ((out && date < out.tripDate) || (back && date > back.tripDate)) {
+      throw new BadRequestException({ code: 'DATES_INVALID' });
+    }
+  }
+
+  /** A return leg goes back for the same customer, once. */
+  private async expectReturnOf(
+    tx: TenantTx,
+    scope: BranchScope,
+    branchId: string,
+    input: TripInput,
+  ): Promise<void> {
+    const out = await lockTrip(tx, scope, input.returnOfId!);
+    if (out.branchId !== branchId || out.status === 'cancelled' || out.returnOfId) {
+      throw new ConflictException({ code: 'RETURN_NOT_ALLOWED' });
+    }
+    if (out.customerId !== input.customerId) {
+      throw new BadRequestException({ code: 'RETURN_NOT_ALLOWED' });
+    }
+    if (toDate(input.tripDate) < out.tripDate) {
+      throw new BadRequestException({ code: 'DATES_INVALID' });
+    }
+    if (await tx.flTrip.count({ where: { returnOfId: out.id, status: { not: 'cancelled' } } })) {
+      throw new ConflictException({ code: 'RETURN_EXISTS' });
+    }
+  }
+
+  private async expectContract(
+    tx: TenantTx,
+    branchId: string,
+    contractId: string,
+    customerId: string,
+    date: Date,
+  ): Promise<void> {
+    // Shared with other trips; ending the contract waits until this trip is in.
+    await tx.$executeRaw`SELECT 1 FROM fl_contracts WHERE id = ${contractId}::uuid FOR SHARE`;
+    const c = await tx.flContract.findUnique({ where: { id: contractId } });
+    if (!c || c.branchId !== branchId || c.customerId !== customerId) {
+      throw new NotFoundException({ code: 'CONTRACT_NOT_FOUND' });
+    }
+    if (date < c.startDate || (c.endDate && date > c.endDate)) {
+      throw new ConflictException({ code: 'TRIP_OUTSIDE_CONTRACT' });
+    }
   }
 
   private async expectParts(
@@ -135,6 +271,13 @@ export class TripsService {
       select: { code: true },
     });
     const date = toDate(input.tripDate);
+    if (input.returnOfId) await this.expectReturnOf(tx, scope, vehicle.branchId, input);
+    if (input.contractId) {
+      await this.expectContract(tx, vehicle.branchId, input.contractId, input.customerId, date);
+      if (compare(input.price, '0') !== 0) {
+        throw new BadRequestException({ code: 'TRIP_IN_CONTRACT' });
+      }
+    }
     // Held so that workshop days cannot be recorded between the check and the trip.
     await tx.$executeRaw`SELECT 1 FROM fl_vehicles WHERE id = ${input.vehicleId}::uuid FOR UPDATE`;
     await expectNotInService(tx, input.vehicleId, date);
@@ -160,6 +303,11 @@ export class TripsService {
         tripDate: date,
         price: input.price,
         notes: input.notes ?? null,
+        consigneeName: input.consigneeName ?? null,
+        consigneePhone: input.consigneePhone ?? null,
+        cargoQty: input.cargoQty ?? null,
+        returnOfId: input.returnOfId ?? null,
+        contractId: input.contractId ?? null,
         createdBy: ctx.userId,
       },
       select: { id: true },
@@ -197,6 +345,19 @@ export class TripsService {
       });
     }
     if (patch.price !== undefined) await requireExact(tx, patch.price);
+    await this.expectRoundTrip(tx, trip, patch);
+    if (trip.contractId) {
+      if (patch.price !== undefined && compare(patch.price, '0') !== 0) {
+        throw new ConflictException({ code: 'TRIP_IN_CONTRACT' });
+      }
+      await this.expectContract(
+        tx,
+        trip.branchId,
+        trip.contractId,
+        patch.customerId ?? trip.customerId,
+        patch.tripDate ? toDate(patch.tripDate) : trip.tripDate,
+      );
+    }
     if ((patch.vehicleId || patch.tripDate) && trip.status === 'planned') {
       await tx.$executeRaw`SELECT 1 FROM fl_vehicles WHERE id = ${patch.vehicleId ?? trip.vehicleId}::uuid FOR UPDATE`;
       await expectNotInService(
@@ -217,6 +378,9 @@ export class TripsService {
         tripDate: patch.tripDate ? toDate(patch.tripDate) : undefined,
         price: patch.price,
         notes: patch.notes,
+        consigneeName: patch.consigneeName,
+        consigneePhone: patch.consigneePhone,
+        cargoQty: patch.cargoQty,
       },
       select: { id: true },
     });
@@ -229,7 +393,12 @@ export class TripsService {
     ctx: Ctx,
     scope: BranchScope,
     id: string,
-    input: { status: Exclude<TripStatus, 'planned'>; odometer?: number },
+    input: {
+      status: Exclude<TripStatus, 'planned'>;
+      odometer?: number;
+      receivedBy?: string;
+      deliveryNotes?: string | null;
+    },
   ): Promise<void> {
     const trip = await lockTrip(tx, scope, id);
     const allowed: Record<string, TripStatus[]> = {
@@ -267,7 +436,14 @@ export class TripsService {
         data: {
           status: input.status,
           ...(input.status === 'started' ? { odometerStart: odometer } : {}),
-          ...(input.status === 'delivered' ? { odometerEnd: odometer } : {}),
+          ...(input.status === 'delivered'
+            ? {
+                odometerEnd: odometer,
+                receivedBy: input.receivedBy ?? null,
+                deliveryNotes: input.deliveryNotes ?? null,
+                deliveredOn: toDate(await companyDay(tx, ctx.tenantId)),
+              }
+            : {}),
         },
         select: { id: true },
       });
@@ -285,7 +461,23 @@ export class TripsService {
     await audit(tx, ctx, `trip.${input.status}`, 'fl_trip', id);
   }
 
-  private async tripItem(tx: TenantTx, ctx: Ctx): Promise<string> {
+  /** Who received the load, when it was not written down at delivery or was written wrong. */
+  async proof(tx: TenantTx, ctx: Ctx, scope: BranchScope, id: string, input: ProofInput) {
+    const trip = await lockTrip(tx, scope, id);
+    if (trip.status !== 'delivered') throw new ConflictException({ code: 'TRIP_NOT_DELIVERED' });
+    await tx.flTrip.update({
+      where: { id },
+      data: { receivedBy: input.receivedBy, deliveryNotes: input.deliveryNotes ?? null },
+      select: { id: true },
+    });
+    await audit(tx, ctx, 'trip.proof', 'fl_trip', id, {
+      before: { receivedBy: trip.receivedBy, deliveryNotes: trip.deliveryNotes },
+      after: { receivedBy: input.receivedBy, deliveryNotes: input.deliveryNotes ?? null },
+    });
+  }
+
+  /** The service every transport invoice sells, made on first use. */
+  async tripItem(tx: TenantTx, ctx: Ctx): Promise<string> {
     await tx.$executeRaw`
       INSERT INTO fl_settings (tenant_id) VALUES (${ctx.tenantId}::uuid) ON CONFLICT DO NOTHING`;
     await tx.$executeRaw`SELECT 1 FROM fl_settings WHERE tenant_id = ${ctx.tenantId}::uuid FOR UPDATE`;
@@ -321,6 +513,9 @@ export class TripsService {
     const first = trips[0]!;
     if (trips.some((t) => t.customerId !== first.customerId || t.branchId !== first.branchId)) {
       throw new BadRequestException({ code: 'TRIPS_MIXED' });
+    }
+    if (trips.some((t) => t.contractId)) {
+      throw new ConflictException({ code: 'TRIP_IN_CONTRACT' });
     }
     if (trips.some((t) => t.status !== 'delivered')) {
       throw new ConflictException({ code: 'TRIP_NOT_DELIVERED' });

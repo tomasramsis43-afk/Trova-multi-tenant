@@ -6382,6 +6382,16 @@ model FlTrip {
   /// The trip's own line on that invoice: a credit note may take back one trip and not the others.
   invoiceLineNo Int?     @map("invoice_line_no")
   notes         String?
+  consigneeName  String?   @map("consignee_name")
+  consigneePhone String?   @map("consignee_phone")
+  cargoQty       String?   @map("cargo_qty")
+  receivedBy     String?   @map("received_by")
+  deliveryNotes  String?   @map("delivery_notes")
+  deliveredOn    DateTime? @map("delivered_on") @db.Date
+  /// The outbound trip, on a return leg.
+  returnOfId     String?   @map("return_of_id") @db.Uuid
+  /// A monthly contract pays for the trip: it has no price of its own.
+  contractId     String?   @map("contract_id") @db.Uuid
   createdBy     String   @map("created_by") @db.Uuid
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
@@ -6390,6 +6400,42 @@ model FlTrip {
   @@index([tenantId, status])
   @@index([tenantId, vehicleId, tripDate])
   @@map("fl_trips")
+}
+
+/// A customer's transport for a fixed monthly price, billed month by month.
+model FlContract {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  branchId     String    @map("branch_id") @db.Uuid
+  number       String
+  customerId   String    @map("customer_id") @db.Uuid
+  description  String
+  /// Before tax.
+  monthlyPrice Decimal   @map("monthly_price") @db.Decimal(20, 6)
+  taxCodeId    String    @map("tax_code_id") @db.Uuid
+  startDate    DateTime  @map("start_date") @db.Date
+  endDate      DateTime? @map("end_date") @db.Date
+  createdBy    String    @map("created_by") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@map("fl_contracts")
+}
+
+model FlContractInvoice {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  contractId String   @map("contract_id") @db.Uuid
+  /// The first day of the billed month.
+  month      DateTime @db.Date
+  invoiceId  String   @map("invoice_id") @db.Uuid
+  createdBy  String   @map("created_by") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, contractId, month])
+  @@map("fl_contract_invoices")
 }
 
 /// What a vehicle cost: the money itself is the expense voucher in `entryId`.

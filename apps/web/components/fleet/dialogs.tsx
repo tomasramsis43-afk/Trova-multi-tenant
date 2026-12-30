@@ -16,6 +16,7 @@ import {
   type Driver,
   type ExpenseKind,
   type Options,
+  type Contract,
   type Trip,
   type Vehicle,
 } from './data';
@@ -305,21 +306,30 @@ export function TripDialog({
   vehicles,
   drivers,
   customers,
+  returnOf,
+  contracts = [],
   onClose,
   onSaved,
 }: {
   trip?: Trip;
+  /** A return leg: the same customer and car, the road the other way. */
+  returnOf?: Trip;
+  contracts?: Contract[];
   vehicles: Vehicle[];
   drivers: Driver[];
   customers: Customer[];
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [vehicleId, setVehicle] = useState(trip?.vehicleId ?? '');
-  const [driverId, setDriver] = useState(trip?.driverId ?? '');
-  const [customerId, setCustomer] = useState(trip?.customerId ?? '');
-  const [origin, setOrigin] = useState(trip?.origin ?? '');
-  const [destination, setDestination] = useState(trip?.destination ?? '');
+  const [vehicleId, setVehicle] = useState(trip?.vehicleId ?? returnOf?.vehicleId ?? '');
+  const [driverId, setDriver] = useState(trip?.driverId ?? returnOf?.driverId ?? '');
+  const [customerId, setCustomer] = useState(trip?.customerId ?? returnOf?.customerId ?? '');
+  const [origin, setOrigin] = useState(trip?.origin ?? returnOf?.destination ?? '');
+  const [destination, setDestination] = useState(trip?.destination ?? returnOf?.origin ?? '');
+  const [consigneeName, setConsignee] = useState(trip?.consigneeName ?? '');
+  const [consigneePhone, setConsigneePhone] = useState(trip?.consigneePhone ?? '');
+  const [cargoQty, setCargoQty] = useState(trip?.cargoQty ?? '');
+  const [contractId, setContract] = useState(trip?.contractId ?? returnOf?.contractId ?? '');
   const [cargo, setCargo] = useState(trip?.cargo ?? '');
   const [tripDate, setDate] = useState(trip?.tripDate ?? today());
   const [price, setPrice] = useState(trip?.price ?? '');
@@ -328,7 +338,17 @@ export function TripDialog({
   const mine = drivers.filter(
     (d) => (d.isActive && d.branchId === vehicle?.branchId) || d.id === trip?.driverId,
   );
-  const value = latin(price);
+  const offered = contracts.filter(
+    (c) =>
+      c.customerId === customerId &&
+      c.branchId === vehicle?.branchId &&
+      c.startDate <= tripDate &&
+      (!c.endDate || c.endDate >= tripDate),
+  );
+  // A saved trip keeps its contract; a new one drops a choice that no longer fits.
+  const chosen = trip ? trip.contractId : offered.some((c) => c.id === contractId) && contractId;
+  // A contract pays for its trips by the month, so they carry no price of their own.
+  const value = chosen ? '0' : latin(price);
   const valid =
     vehicleId &&
     driverId &&
@@ -346,11 +366,26 @@ export function TripDialog({
     cargo: cargo.trim() || null,
     tripDate,
     price: value,
+    consigneeName: consigneeName.trim() || null,
+    consigneePhone: consigneePhone.trim() || null,
+    cargoQty: cargoQty.trim() || null,
+    ...(trip
+      ? {}
+      : {
+          ...(returnOf ? { returnOfId: returnOf.id } : {}),
+          ...(chosen ? { contractId: chosen } : {}),
+        }),
   };
 
   return (
     <Dialog
-      title={trip ? tr('تعديل الرحلة') : tr('رحلة جديدة')}
+      title={
+        trip
+          ? tr('تعديل الرحلة')
+          : returnOf
+            ? tr('رحلة عودة للرحلة {number}', { number: returnOf.number })
+            : tr('رحلة جديدة')
+      }
       onClose={onClose}
       footer={
         <DialogButtons
@@ -367,7 +402,27 @@ export function TripDialog({
       }
     >
       {error ? <Alert tone="bad" title={error} /> : null}
-      <CustomerPick customers={customers} value={customerId} onChange={setCustomer} />
+      {returnOf || trip?.returnOfId || trip?.contractId ? (
+        <p>
+          {tr('العميل')}: {(trip ?? returnOf)!.customer}
+        </p>
+      ) : (
+        <CustomerPick customers={customers} value={customerId} onChange={setCustomer} />
+      )}
+      {!trip && offered.length ? (
+        <SelectField
+          label={tr('ضمن عقد شهري')}
+          value={chosen || ''}
+          onChange={(e) => setContract(e.target.value)}
+        >
+          <option value="">{tr('بدون عقد، بسعر الرحلة')}</option>
+          {offered.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.number} · {c.description}
+            </option>
+          ))}
+        </SelectField>
+      ) : null}
       <div style={grid}>
         <Field label={tr('من')} value={origin} onChange={(e) => setOrigin(e.target.value)} />
         <Field
@@ -407,14 +462,32 @@ export function TripDialog({
           value={tripDate}
           onChange={(e) => setDate(e.target.value)}
         />
+        {chosen ? null : (
+          <Field
+            label={tr('سعر الرحلة قبل الضريبة')}
+            inputMode="decimal"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+          />
+        )}
+        <Field label={tr('الحمولة')} value={cargo} onChange={(e) => setCargo(e.target.value)} />
         <Field
-          label={tr('سعر الرحلة قبل الضريبة')}
-          inputMode="decimal"
-          value={price}
-          onChange={(e) => setPrice(e.target.value)}
+          label={tr('العدد أو الوزن')}
+          value={cargoQty}
+          onChange={(e) => setCargoQty(e.target.value)}
+        />
+        <Field
+          label={tr('المرسل إليه')}
+          value={consigneeName}
+          onChange={(e) => setConsignee(e.target.value)}
+        />
+        <Field
+          label={tr('جوال المرسل إليه')}
+          inputMode="tel"
+          value={consigneePhone}
+          onChange={(e) => setConsigneePhone(e.target.value)}
         />
       </div>
-      <Field label={tr('الحمولة')} value={cargo} onChange={(e) => setCargo(e.target.value)} />
     </Dialog>
   );
 }
@@ -432,6 +505,8 @@ export function MoveDialog({
   onSaved: () => void;
 }) {
   const [odometer, setOdometer] = useState('');
+  const [receivedBy, setReceivedBy] = useState('');
+  const [deliveryNotes, setDeliveryNotes] = useState('');
   const { busy, error, save } = useSave(onSaved);
   const km = latin(odometer);
   return (
@@ -446,7 +521,12 @@ export function MoveDialog({
             void save(() =>
               api(`${FLEET}/trips/${trip.id}/status`, {
                 method: 'POST',
-                body: { status, ...(km ? { odometer: Number(km) } : {}) },
+                body: {
+                  status,
+                  ...(km ? { odometer: Number(km) } : {}),
+                  ...(receivedBy.trim() ? { receivedBy: receivedBy.trim() } : {}),
+                  ...(deliveryNotes.trim() ? { deliveryNotes: deliveryNotes.trim() } : {}),
+                },
               }),
             )
           }
@@ -461,6 +541,20 @@ export function MoveDialog({
         value={odometer}
         onChange={(e) => setOdometer(e.target.value)}
       />
+      {status === 'delivered' ? (
+        <>
+          <Field
+            label={tr('اسم المستلم')}
+            value={receivedBy}
+            onChange={(e) => setReceivedBy(e.target.value)}
+          />
+          <Field
+            label={tr('ملاحظات التسليم')}
+            value={deliveryNotes}
+            onChange={(e) => setDeliveryNotes(e.target.value)}
+          />
+        </>
+      ) : null}
     </Dialog>
   );
 }

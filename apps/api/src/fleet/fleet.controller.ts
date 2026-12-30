@@ -36,6 +36,7 @@ import { PrismaService } from '../database/prisma.service.js';
 import { receivingAccounts } from '../sales/receipt.service.js';
 import { ctxOf, inTenant, text, uuid } from '../restaurant/common.js';
 import { deskScope } from './common.js';
+import { FleetContractsService } from './contracts.service.js';
 import { EXPENSE_KINDS, FleetExpensesService } from './expenses.service.js';
 import { FleetRegistryService } from './registry.service.js';
 import { RentalsService } from './rentals.service.js';
@@ -95,8 +96,18 @@ const Trip = {
   price: money,
   notes: text(500).nullable().optional(),
 };
-const TripBody = z.strictObject(Trip);
-const TripPatch = z.strictObject(Trip).partial();
+const Waybill = {
+  consigneeName: text(120).nullable().optional(),
+  consigneePhone: text(30).nullable().optional(),
+  cargoQty: text(80).nullable().optional(),
+};
+const TripBody = z.strictObject({
+  ...Trip,
+  ...Waybill,
+  returnOfId: uuid.optional(),
+  contractId: uuid.optional(),
+});
+const TripPatch = z.strictObject({ ...Trip, ...Waybill }).partial();
 const TripQuery = z.strictObject({
   status: z.enum(['planned', 'started', 'delivered', 'cancelled']).optional(),
   unbilled: z
@@ -112,7 +123,31 @@ const TripQuery = z.strictObject({
 const MoveBody = z.strictObject({
   status: z.enum(['started', 'delivered', 'cancelled']),
   odometer: km.optional(),
+  receivedBy: text(120).optional(),
+  deliveryNotes: text(500).nullable().optional(),
 });
+const ProofBody = z.strictObject({
+  receivedBy: text(120),
+  deliveryNotes: text(500).nullable().optional(),
+});
+const ContractBody = z.strictObject({
+  branchId: uuid,
+  customerId: uuid,
+  description: text(300),
+  monthlyPrice: money.refine((v) => Number(v) > 0),
+  taxCodeId: uuid,
+  startDate: DateOnly,
+  endDate: DateOnly.nullable().optional(),
+});
+const ContractPatch = z
+  .strictObject({
+    description: text(300),
+    monthlyPrice: money.refine((v) => Number(v) > 0),
+    taxCodeId: uuid,
+    endDate: DateOnly.nullable(),
+  })
+  .partial();
+const BillMonthBody = z.strictObject({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) });
 const InvoiceBody = z.strictObject({
   tripIds: z.array(uuid).min(1).max(100),
   taxCodeId: uuid,
@@ -236,6 +271,7 @@ export class FleetController {
     private readonly expenses: FleetExpensesService,
     private readonly rentals: RentalsService,
     private readonly upkeep: FleetUpkeepService,
+    private readonly contracts: FleetContractsService,
   ) {}
 
   /** What the forms offer: branches, tax codes and, for who records expenses, the accounts. */
@@ -437,6 +473,78 @@ export class FleetController {
   ) {
     const scope = branchScope(req);
     return inTenant(this.prisma, req, (tx) => this.trips.invoice(tx, ctxOf(req), scope, body));
+  }
+
+  @Get('trips/:id')
+  @RequirePermission('fleet.trips.view')
+  @BranchScoped()
+  one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.trips.one(tx, scope, id));
+  }
+
+  @Post('trips/:id/proof')
+  @HttpCode(200)
+  @RequirePermission('fleet.trips.manage')
+  @BranchScoped()
+  async proof(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(ProofBody)) body: z.infer<typeof ProofBody>,
+  ) {
+    const scope = branchScope(req);
+    await inTenant(this.prisma, req, (tx) => this.trips.proof(tx, ctxOf(req), scope, id, body));
+    return { id };
+  }
+
+  @Get('contracts')
+  @RequirePermission('fleet.trips.view')
+  @BranchScoped()
+  contractList(@Req() req: AuthzRequest) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.contracts.list(tx, ctxOf(req), scope));
+  }
+
+  @Post('contracts')
+  @HttpCode(201)
+  @RequirePermission('fleet.trips.manage')
+  @BranchScoped()
+  createContract(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(ContractBody)) body: z.infer<typeof ContractBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.contracts.create(tx, ctxOf(req), scope, body));
+  }
+
+  @Patch('contracts/:id')
+  @RequirePermission('fleet.trips.manage')
+  @BranchScoped()
+  async updateContract(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(ContractPatch)) body: z.infer<typeof ContractPatch>,
+  ) {
+    const scope = branchScope(req);
+    await inTenant(this.prisma, req, (tx) =>
+      this.contracts.update(tx, ctxOf(req), scope, id, body),
+    );
+    return { id };
+  }
+
+  @Post('contracts/:id/invoice')
+  @HttpCode(201)
+  @RequirePermission('fleet.invoice')
+  @BranchScoped()
+  billMonth(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(BillMonthBody)) body: z.infer<typeof BillMonthBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) =>
+      this.contracts.bill(tx, ctxOf(req), scope, id, body.month),
+    );
   }
 
   @Get('vehicles/:id/expenses')

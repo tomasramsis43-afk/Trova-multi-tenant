@@ -5,6 +5,7 @@ import { useState } from 'react';
 import {
   FLEET,
   TRIP_STATUS,
+  type Contract,
   type Driver,
   type Options,
   type Trip,
@@ -29,7 +30,7 @@ export default function TripsPage() {
   const manage = writable && can(access, 'fleet.trips.manage');
   const bill = writable && can(access, 'fleet.invoice');
   const [view, setView] = useState<View>('open');
-  const [dialog, setDialog] = useState<Trip | 'new' | null>(null);
+  const [dialog, setDialog] = useState<Trip | 'new' | { backFrom: Trip } | null>(null);
   const [moving, setMoving] = useState<{ trip: Trip; status: 'started' | 'delivered' } | null>(
     null,
   );
@@ -38,7 +39,7 @@ export default function TripsPage() {
   const [billing, setBilling] = useState(false);
   const data = useLoad(
     async () => {
-      const [trips, vehicles, drivers, options, customers] = await Promise.all([
+      const [trips, vehicles, drivers, options, customers, contracts] = await Promise.all([
         api<Trip[]>(
           `${FLEET}/trips${view === 'all' ? '' : view === 'open' ? '?open=true' : '?unbilled=true'}`,
         ),
@@ -48,8 +49,9 @@ export default function TripsPage() {
         can(access, 'sales.customers.view')
           ? api<Customer[]>(`${CUSTOMERS}?limit=200`)
           : Promise.resolve([] as Customer[]),
+        api<Contract[]>(`${FLEET}/contracts`),
       ]);
-      return { trips, vehicles, drivers, options, customers };
+      return { trips, vehicles, drivers, options, customers, contracts };
     },
     view,
     FLEET_ERRORS,
@@ -77,6 +79,9 @@ export default function TripsPage() {
       <div className="t-ph">
         <h1>{tr('الرحلات')}</h1>
         <div className="t-row t-push">
+          <Link href="/fleet/contracts" className="t-btn t-btn-ghost">
+            {tr('عقود النقل الشهرية')}
+          </Link>
           <Link href="/fleet/vehicles" className="t-btn t-btn-ghost">
             {tr('السيارات')}
           </Link>
@@ -148,10 +153,16 @@ export default function TripsPage() {
                             }
                           />
                         ) : null}{' '}
-                        {t.origin} ← {t.destination}
+                        <Link href={`/fleet/trips/${t.id}`}>
+                          {t.origin} ← {t.destination}
+                        </Link>
                         <div className="t-muted">
                           {t.number} · {formatDate(t.tripDate)}
                           {t.cargo ? ` · ${t.cargo}` : ''}
+                          {t.returnOf
+                            ? ` · ${tr('عودة الرحلة {number}', { number: t.returnOf })}`
+                            : ''}
+                          {t.contract ? ` · ${tr('عقد {number}', { number: t.contract })}` : ''}
                         </div>
                       </td>
                       <td data-label={tr('العميل')}>{t.customer}</td>
@@ -167,7 +178,7 @@ export default function TripsPage() {
                         ) : null}
                       </td>
                       <td data-label={tr('السعر')}>
-                        {money(t.price, data.data!.options.currency)}
+                        {t.contract ? tr('ضمن العقد') : money(t.price, data.data!.options.currency)}
                       </td>
                       <td className="c-wide">
                         <span className="t-row">
@@ -187,6 +198,15 @@ export default function TripsPage() {
                               onClick={() => setMoving({ trip: t, status: 'delivered' })}
                             >
                               {tr('وصلت')}
+                            </button>
+                          ) : null}
+                          {manage && t.status !== 'cancelled' && !t.returnOfId && !t.hasReturn ? (
+                            <button
+                              type="button"
+                              className="t-btn t-btn-ghost t-btn-sm"
+                              onClick={() => setDialog({ backFrom: t })}
+                            >
+                              {tr('رحلة عودة')}
                             </button>
                           ) : null}
                           {manage && t.status !== 'cancelled' && !t.invoiceId ? (
@@ -219,7 +239,9 @@ export default function TripsPage() {
       )}
       {dialog && data.data ? (
         <TripDialog
-          trip={dialog === 'new' ? undefined : dialog}
+          trip={dialog === 'new' || 'backFrom' in dialog ? undefined : dialog}
+          returnOf={dialog !== 'new' && 'backFrom' in dialog ? dialog.backFrom : undefined}
+          contracts={data.data.contracts}
           vehicles={data.data.vehicles}
           drivers={data.data.drivers}
           customers={data.data.customers}
