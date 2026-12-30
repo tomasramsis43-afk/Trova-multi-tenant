@@ -76,6 +76,7 @@ describe('distribution: reps, routes and visits', () => {
     await send(person, 'post', '/v1/distribution/visits', {
       customerId: shops[1],
       outcome: 'no_sale',
+      reason: 'has_stock',
       note: 'عنده بضاعة',
       latitude: 24.7,
       longitude: 46.6,
@@ -84,7 +85,10 @@ describe('distribution: reps, routes and visits', () => {
       customerId: shops[1],
       outcome: 'closed',
     }).expect(201);
-    expect((await round(person)).stops[0]!.visit!.outcome).toBe('closed');
+    expect((await round(person)).stops[0]!.visit).toMatchObject({
+      outcome: 'closed',
+      reason: null,
+    });
     // Not on the rep's routes.
     await send(person, 'post', '/v1/distribution/visits', {
       customerId: shops[2],
@@ -324,6 +328,67 @@ describe("distribution: the rep's phone", () => {
       code: string;
     }[];
     expect(accounts.filter((a) => a.code === 'REP-1')).toHaveLength(1);
+  });
+
+  it('sends damaged returns to their own store and moves goods between vans', async () => {
+    const { c, person, rep, item, tax, shops } = await loadedVan();
+    await push(person, sale(shops[1]!, item, tax, '0'));
+    const invoice = (await snapshot(person)).customers.find((x) => x.id === shops[1])!.invoices[0]!;
+    const back = {
+      id: randomUUID(),
+      at: new Date().toISOString(),
+      customerId: shops[1],
+      kind: 'return',
+      invoiceId: invoice.id,
+      lines: [{ invoiceLineNo: 1, qty: '1' }],
+      reason: 'crushed',
+      condition: 'damaged',
+    };
+    expect((await push(person, back))[0]!.status).toBe('posted');
+    await push(person, back);
+    // Ten loaded, two sold, the damaged one does not come back on sale.
+    expect((await snapshot(person)).items[0]!.qty).toBe('8');
+    const stores = (await get(c.s, '/v1/distribution/stores').expect(200)).body as {
+      id: string;
+      code: string;
+      damaged: boolean;
+    }[];
+    const damaged = stores.at(-1)!;
+    expect(damaged).toMatchObject({ code: 'DMG', damaged: true });
+    await send(c.s, 'post', '/v1/distribution/van-moves', {
+      id: randomUUID(),
+      repId: rep,
+      direction: 'load',
+      warehouseId: damaged.id,
+      lines: [{ itemId: item, qty: '1' }],
+    }).expect(400);
+
+    const other = (
+      await send(c.s, 'post', '/v1/distribution/reps', { name: 'Ali', branchId: c.branch }).expect(
+        201,
+      )
+    ).body.id as string;
+    const swap = (qty: string, toRepId: string, id = randomUUID()) =>
+      send(c.s, 'post', '/v1/distribution/van-swaps', {
+        id,
+        repId: rep,
+        toRepId,
+        lines: [{ itemId: item, qty }],
+      });
+    await swap('9', other).expect(409);
+    await swap('1', rep).expect(400);
+    await send(person, 'post', '/v1/distribution/van-swaps', {
+      id: randomUUID(),
+      repId: rep,
+      toRepId: other,
+      lines: [{ itemId: item, qty: '1' }],
+    }).expect(403);
+    const id = randomUUID();
+    await swap('3', other, id).expect(200);
+    await swap('3', other, id).expect(200);
+    expect((await snapshot(person)).items[0]!.qty).toBe('5');
+    const theirs = (await get(c.s, `/v1/distribution/van?repId=${other}`).expect(200)).body;
+    expect(theirs.items).toMatchObject([{ itemId: item, qty: '3' }]);
   });
 
   it('keeps what it cannot accept for a supervisor, who retries or sets it aside', async () => {

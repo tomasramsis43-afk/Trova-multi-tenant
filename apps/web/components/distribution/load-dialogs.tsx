@@ -170,14 +170,17 @@ export function MoveDialog({
   request,
   direction,
   held,
+  others,
   vanWarehouseId,
   onClose,
   onSaved,
 }: {
   rep: { id: string; name: string };
   request?: Load;
-  direction: 'load' | 'unload';
-  /** On an unload, what the van holds now: it starts filled. */
+  direction: 'load' | 'unload' | 'swap';
+  /** For a transfer between vans: the vans it can go to. */
+  others?: { id: string; name: string }[];
+  /** On an unload or a transfer, what the van holds now. */
   held?: { itemId: string; name: string; unit: string; tracking: string; qty: string }[];
   /** The lots of a return are picked from the van. */
   vanWarehouseId?: string | null;
@@ -185,7 +188,7 @@ export function MoveDialog({
   onSaved: () => void;
 }) {
   const stores = useLoad(
-    () => api<{ id: string; code: string; nameAr: string }[]>(`${DIST}/stores`),
+    () => api<{ id: string; code: string; nameAr: string; damaged: boolean }[]>(`${DIST}/stores`),
     '',
     DISTRIBUTION_ERRORS,
   );
@@ -210,21 +213,24 @@ export function MoveDialog({
           name: h.name,
           unit: h.unit,
           tracking: h.tracking,
-          // A tracked item is returned lot by lot, so it starts empty.
-          qty: h.tracking === 'none' ? h.qty : '',
+          // A tracked item moves lot by lot, and a transfer to a van is typed item by item.
+          qty: h.tracking === 'none' && direction === 'unload' ? h.qty : '',
           lotCode: '',
         })),
   );
   const [storeId, setStoreId] = useState('');
+  const [toRepId, setToRepId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Sending the same move twice must not move it twice.
   const [moveId] = useState(() => crypto.randomUUID());
-  const store = storeId || stores.data?.[0]?.id || '';
+  const offered = stores.data?.filter((s) => direction !== 'load' || !s.damaged);
+  const store = storeId || offered?.[0]?.id || '';
+  const target = toRepId || others?.[0]?.id || '';
   // The warehouse the goods leave, whose lots are picked from.
   const from = direction === 'load' ? store : (vanWarehouseId ?? '');
   const valid =
-    Boolean(store) &&
+    Boolean(direction === 'swap' ? target : store) &&
     lines.every((l) => l.qty === '' || isQty(l.qty)) &&
     lines.some((l) => l.qty !== '' && positive(l.qty)) &&
     lines.every((l) => l.tracking === 'none' || !positive(l.qty || '0') || l.lotCode);
@@ -236,15 +242,22 @@ export function MoveDialog({
       .filter((l) => l.qty !== '' && positive(l.qty))
       .map((l) => ({ itemId: l.itemId, qty: l.qty, ...(l.lotCode ? { lotCode: l.lotCode } : {}) }));
     try {
-      await (request
-        ? api(`${DIST}/loads/${request.id}/approve`, {
-            method: 'POST',
-            body: { fromWarehouseId: store, lines: moved },
-          })
-        : api(`${DIST}/van-moves`, {
-            method: 'POST',
-            body: { id: moveId, repId: rep.id, direction, warehouseId: store, lines: moved },
-          }));
+      if (request) {
+        await api(`${DIST}/loads/${request.id}/approve`, {
+          method: 'POST',
+          body: { fromWarehouseId: store, lines: moved },
+        });
+      } else if (direction === 'swap') {
+        await api(`${DIST}/van-swaps`, {
+          method: 'POST',
+          body: { id: moveId, repId: rep.id, toRepId: target, lines: moved },
+        });
+      } else {
+        await api(`${DIST}/van-moves`, {
+          method: 'POST',
+          body: { id: moveId, repId: rep.id, direction, warehouseId: store, lines: moved },
+        });
+      }
       onSaved();
     } catch (err) {
       setError(errorText(err, DISTRIBUTION_ERRORS));
@@ -258,7 +271,9 @@ export function MoveDialog({
       title={
         direction === 'load'
           ? tr('تحميل سيارة {name}', { name: rep.name })
-          : tr('استرجاع من سيارة {name}', { name: rep.name })
+          : direction === 'unload'
+            ? tr('استرجاع من سيارة {name}', { name: rep.name })
+            : tr('تحويل من سيارة {name}', { name: rep.name })
       }
       onClose={onClose}
       footer={
@@ -267,22 +282,36 @@ export function MoveDialog({
     >
       {error ? <Alert tone="bad" title={error} /> : null}
       {request?.note ? <p className="t-muted">{request.note}</p> : null}
-      <SelectField
-        label={direction === 'load' ? tr('من مستودع') : tr('إلى مستودع')}
-        value={store}
-        onChange={(e) => {
-          setStoreId(e.target.value);
-          // A lot picked from the other store is not in this one.
-          if (direction === 'load') setLines(lines.map((l) => ({ ...l, lotCode: '' })));
-        }}
-      >
-        {stores.data?.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.nameAr}
-          </option>
-        ))}
-      </SelectField>
-      {van.data && !van.data.length && direction === 'unload' ? (
+      {direction === 'swap' ? (
+        <SelectField
+          label={tr('إلى سيارة')}
+          value={target}
+          onChange={(e) => setToRepId(e.target.value)}
+        >
+          {others?.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.name}
+            </option>
+          ))}
+        </SelectField>
+      ) : (
+        <SelectField
+          label={direction === 'load' ? tr('من مستودع') : tr('إلى مستودع')}
+          value={store}
+          onChange={(e) => {
+            setStoreId(e.target.value);
+            // A lot picked from the other store is not in this one.
+            if (direction === 'load') setLines(lines.map((l) => ({ ...l, lotCode: '' })));
+          }}
+        >
+          {offered?.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.nameAr}
+            </option>
+          ))}
+        </SelectField>
+      )}
+      {van.data && !van.data.length && direction !== 'load' ? (
         <p className="t-muted">{tr('السيارة فارغة.')}</p>
       ) : null}
       {lines.map((l, n) => (

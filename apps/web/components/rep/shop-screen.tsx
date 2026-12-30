@@ -3,6 +3,7 @@
 import { add, compare, offerDiscounts, offersRunning, type Offer } from '@trova/money';
 import { useState } from 'react';
 import { tr } from '../../lib/i18n';
+import { NO_SALE_REASONS } from '../../lib/messages/distribution';
 import { priceSale } from '../../lib/pos/sale';
 import { typedNumber, type Op, type Outcome, type Shop, type VanItem } from '../../lib/rep/queue';
 import { OUTCOME } from '../distribution/data';
@@ -291,6 +292,7 @@ function Return({ shop, onRecord }: { shop: Shop; onRecord: OnRecord }) {
   const [invoiceId, setInvoiceId] = useState('');
   const [qty, setQty] = useState<{ [line: number]: string }>({});
   const [reason, setReason] = useState('');
+  const [condition, setCondition] = useState<'good' | 'damaged' | 'expired'>('good');
   const [error, setError] = useState<string | null>(null);
   const invoice = shop.invoices.find((i) => i.id === invoiceId);
   if (!shop.invoices.length) {
@@ -321,6 +323,7 @@ function Return({ shop, onRecord }: { shop: Shop; onRecord: OnRecord }) {
         invoiceId: invoice.id,
         lines,
         reason: reason.trim(),
+        ...(condition !== 'good' ? { condition } : {}),
       },
       tr('سُجِّل المرتجع.'),
     );
@@ -369,6 +372,15 @@ function Return({ shop, onRecord }: { shop: Shop; onRecord: OnRecord }) {
             ))}
         </ul>
       ) : null}
+      <SelectField
+        label={tr('حالة البضاعة المرتجعة')}
+        value={condition}
+        onChange={(e) => setCondition(e.target.value as 'good' | 'damaged' | 'expired')}
+      >
+        <option value="good">{tr('سليمة (ترجع للبيع من السيارة)')}</option>
+        <option value="damaged">{tr('تالفة (تذهب لمستودع التالف)')}</option>
+        <option value="expired">{tr('منتهية الصلاحية (تذهب لمستودع التالف)')}</option>
+      </SelectField>
       <Field
         label={tr('سبب المرتجع')}
         maxLength={300}
@@ -384,12 +396,14 @@ function Return({ shop, onRecord }: { shop: Shop; onRecord: OnRecord }) {
 
 function Visit({ shop, onRecord }: { shop: Shop; onRecord: OnRecord }) {
   const [outcome, setOutcome] = useState<Exclude<Outcome, 'sold'>>('visited');
+  const [why, setWhy] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        if (outcome === 'no_sale' && !why) return;
         setBusy(true);
         void position().then((where) => {
           const saved = onRecord(
@@ -397,6 +411,7 @@ function Visit({ shop, onRecord }: { shop: Shop; onRecord: OnRecord }) {
               ...base(shop.id),
               kind: 'visit',
               outcome,
+              ...(outcome === 'no_sale' ? { reason: why } : {}),
               ...(note.trim() ? { note: note.trim() } : {}),
               ...where,
             },
@@ -417,6 +432,21 @@ function Visit({ shop, onRecord }: { shop: Shop; onRecord: OnRecord }) {
           </option>
         ))}
       </SelectField>
+      {outcome === 'no_sale' ? (
+        <SelectField
+          label={tr('سبب عدم البيع')}
+          required
+          value={why}
+          onChange={(e) => setWhy(e.target.value)}
+        >
+          <option value="">{tr('اختر')}</option>
+          {Object.entries(NO_SALE_REASONS).map(([key, label]) => (
+            <option key={key} value={key}>
+              {tr(label)}
+            </option>
+          ))}
+        </SelectField>
+      ) : null}
       <Field
         label={tr('ملاحظة (اختياري)')}
         maxLength={500}

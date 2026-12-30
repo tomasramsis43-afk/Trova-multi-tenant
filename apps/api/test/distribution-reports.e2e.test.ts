@@ -249,6 +249,7 @@ describe('distribution reports', () => {
         customer: 'محل مغلق',
         phone: '0501',
         outcome: 'no_sale',
+        reason: null,
         note: 'لديه مخزون',
       },
     ]);

@@ -78,10 +78,13 @@ export type Op = { id: string; at: string; customerId: string } & (
       invoiceId: string;
       lines: { invoiceLineNo: number; qty: string }[];
       reason: string;
+      /** Damaged and expired goods do not go back on sale. */
+      condition?: 'damaged' | 'expired';
     }
   | {
       kind: 'visit';
       outcome: Exclude<Outcome, 'sold'>;
+      reason?: string;
       note?: string;
       latitude?: number;
       longitude?: number;
@@ -245,7 +248,7 @@ export function withPending(snapshot: Snapshot, queue: Queued[]): Snapshot {
       if (!invoice) continue;
       for (const r of op.lines) {
         const line = invoice.lines.find((l) => l.lineNo === r.invoiceLineNo);
-        if (line) move(line.itemId, line.lotCode, r.qty);
+        if (line && !op.condition) move(line.itemId, line.lotCode, r.qty);
       }
       shop.invoices = shop.invoices.map((i) =>
         i.id !== invoice.id

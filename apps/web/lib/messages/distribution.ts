@@ -18,6 +18,7 @@ export const DISTRIBUTION_ERRORS: Record<string, string> = {
   NOTHING_TO_LOAD: 'اكتب كمية لصنف واحد على الأقل.',
   NOT_ON_VAN: 'الكمية أكبر من الموجود على السيارة.',
   STORE_NOT_FOUND: 'المستودع غير موجود.',
+  SAME_VAN: 'اختر سيارة مختلفة.',
   LOT_REQUIRED: 'اختر التشغيلة.',
   LOT_INSUFFICIENT: 'الكمية في التشغيلة أقل من المطلوب.',
   LOT_NOT_TRACKED: 'هذا الصنف ليست له تشغيلات.',
@@ -50,4 +51,16 @@ export const DISTRIBUTION_ERRORS: Record<string, string> = {
   RETURN_EXCEEDS_SOLD: 'الكمية المرتجعة أكبر من الباقي في الفاتورة.',
   INVOICE_NOT_FOUND: 'الفاتورة غير موجودة.',
   AMOUNT_INVALID: 'المبلغ غير صحيح.',
+};
+
+/** Why a visit ended without a sale, as the server takes it. */
+export const NO_SALE_REASONS: Record<string, string> = {
+  has_stock: 'لديه مخزون كافٍ',
+  price: 'السعر غير مناسب',
+  no_cash: 'لا تتوفر سيولة',
+  owner_absent: 'صاحب المحل غير موجود',
+  competitor: 'يتعامل مع منافس',
+  credit_hold: 'موقوف ائتمانيًا',
+  no_demand: 'لا يوجد طلب على الأصناف',
+  other: 'سبب آخر',
 };

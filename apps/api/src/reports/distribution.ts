@@ -60,7 +60,7 @@ const MONEY = (q: ReportInput) => Prisma.sql`(
 )`;
 
 const VISITS = (q: ReportInput) => Prisma.sql`(
-  SELECT v.rep_id, v.date, v.customer_id, v.outcome, v.note
+  SELECT v.rep_id, v.date, v.customer_id, v.outcome, v.reason, v.note
     FROM dist_visits v
     JOIN dist_reps p ON p.tenant_id = v.tenant_id AND p.id = v.rep_id
    WHERE ${dates(q, Prisma.sql`v.date`)} AND ${q.inBranch(Prisma.sql`p.branch_id`)}
@@ -209,7 +209,7 @@ const noSale: ReportDef = {
   async run(q) {
     const rows = await q.tx.$queryRaw<Row[]>`
       SELECT to_char(v.date, 'YYYY-MM-DD') AS day, p.name AS rep, c.name_ar AS customer, c.phone,
-             v.outcome, v.note
+             v.outcome, v.reason, v.note
         FROM ${VISITS(q)} v
         JOIN dist_reps p ON p.id = v.rep_id
         JOIN customers c ON c.id = v.customer_id

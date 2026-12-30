@@ -9,7 +9,7 @@ import type { TenantTx } from '@trova/db';
 import { add, compare, sub } from '@trova/money';
 import { COMPANY_SCOPE } from '../authz/branch-scope.js';
 import { StockTransferService, type Draft } from '../inventory/stock-transfer.service.js';
-import { audit, companyDay, type Ctx } from './common.js';
+import { audit, companyDay, DAMAGED_CODE, type Ctx } from './common.js';
 
 export interface LineInput {
   itemId: string;
@@ -58,11 +58,67 @@ export class LoadsService {
     const vans = (await tx.distRep.findMany({ select: { vanWarehouseId: true } })).map(
       (r) => r.vanWarehouseId,
     );
-    return tx.warehouse.findMany({
+    const rows = await tx.warehouse.findMany({
       where: { isActive: true, id: { notIn: vans } },
       select: { id: true, code: true, nameAr: true },
       orderBy: { code: 'asc' },
     });
+    // The damaged store last, so that it is never the one offered first.
+    return rows
+      .map((w) => ({ ...w, damaged: w.code === DAMAGED_CODE }))
+      .sort((a, b) => Number(a.damaged) - Number(b.damaged));
+  }
+
+  /** The company's warehouse for damaged and expired goods, opened the first time it is needed. */
+  private async damagedStore(tx: TenantTx, ctx: Ctx, branchId: string) {
+    const lock = `dist-damaged:${ctx.tenantId}`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))`;
+    const found = await tx.warehouse.findFirst({ where: { code: DAMAGED_CODE } });
+    if (found) {
+      if (!found.isActive) {
+        await tx.warehouse.update({ where: { id: found.id }, data: { isActive: true } });
+      }
+      return found.id;
+    }
+    const made = await tx.warehouse.create({
+      data: {
+        tenantId: ctx.tenantId,
+        branchId,
+        code: DAMAGED_CODE,
+        nameAr: 'مستودع التالف والمنتهي',
+        nameEn: 'Damaged and expired goods',
+      },
+    });
+    return made.id;
+  }
+
+  /** Moves what a credit note just put back on the van on to the damaged goods warehouse. */
+  async setAside(tx: TenantTx, ctx: Ctx, repId: string, creditNoteId: string): Promise<void> {
+    const rep = await this.rep(tx, repId);
+    const moves = await tx.stockMove.findMany({
+      where: {
+        sourceType: 'sales_credit_note',
+        sourceId: creditNoteId,
+        warehouseId: rep.vanWarehouseId,
+      },
+      select: { itemId: true, qty: true, lotCode: true },
+      orderBy: [{ itemId: 'asc' }, { lotCode: 'asc' }],
+    });
+    // Services put nothing back.
+    if (!moves.length) return;
+    const lines = moves.map((m) => ({
+      itemId: m.itemId,
+      qty: m.qty.toFixed(),
+      ...(m.lotCode ? { lotCode: m.lotCode } : {}),
+    }));
+    await this.transfers.postNow(tx, ctx, COMPANY_SCOPE, randomUUID(), {
+      fromWarehouseId: rep.vanWarehouseId,
+      toWarehouseId: await this.damagedStore(tx, ctx, rep.branchId),
+      date: await companyDay(tx, ctx.tenantId),
+      memo: rep.name,
+      lines: await this.withExpiry(tx, rep.vanWarehouseId, lines),
+    });
+    await audit(tx, ctx, 'van.damaged', 'dist_rep', repId, { creditNoteId });
   }
 
   /** What is on a rep's van now. */
@@ -237,6 +293,9 @@ export class LoadsService {
     if (!store?.isActive || (await tx.distRep.count({ where: { vanWarehouseId: storeId } }))) {
       throw new BadRequestException({ code: 'STORE_NOT_FOUND' });
     }
+    if (direction === 'load' && store.code === DAMAGED_CODE) {
+      throw new BadRequestException({ code: 'STORE_NOT_FOUND' });
+    }
     const moved = lines.filter((l) => compare(l.qty, '0') > 0);
     if (!moved.length) throw new BadRequestException({ code: 'NOTHING_TO_LOAD' });
     const [from, to] =
@@ -263,6 +322,44 @@ export class LoadsService {
     await this.transfers.postNow(tx, ctx, COMPANY_SCOPE, transferId, body);
     if (direction === 'unload') await audit(tx, ctx, 'van.unload', 'dist_rep', repId);
     else await audit(tx, ctx, 'van.load', 'dist_rep', repId);
+    return transferId;
+  }
+
+  /** Goods from one rep's van to another's, without passing by a store. */
+  async swap(
+    tx: TenantTx,
+    ctx: Ctx,
+    repId: string,
+    toRepId: string,
+    lines: LineInput[],
+    transferId: string,
+  ): Promise<string> {
+    if (repId === toRepId) throw new BadRequestException({ code: 'SAME_VAN' });
+    // Locked in id order: two opposite transfers cannot wait on each other.
+    for (const id of [repId, toRepId].sort()) {
+      await tx.$executeRaw`SELECT 1 FROM dist_reps WHERE id = ${id}::uuid FOR UPDATE`;
+    }
+    const from = await this.rep(tx, repId);
+    const to = await this.rep(tx, toRepId);
+    const moved = lines.filter((l) => compare(l.qty, '0') > 0);
+    if (!moved.length) throw new BadRequestException({ code: 'NOTHING_TO_LOAD' });
+    const lock = `transfer:${ctx.tenantId}:${transferId}`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))`;
+    const done = await tx.stockMove.count({
+      where: { sourceType: 'stock_transfer', sourceId: transferId },
+    });
+    if (!done) {
+      if (!to.isActive) throw new BadRequestException({ code: 'REP_NOT_FOUND' });
+      await this.expectOnVan(tx, from.vanWarehouseId, moved);
+    }
+    await this.transfers.postNow(tx, ctx, COMPANY_SCOPE, transferId, {
+      fromWarehouseId: from.vanWarehouseId,
+      toWarehouseId: to.vanWarehouseId,
+      date: await companyDay(tx, ctx.tenantId),
+      memo: `من ${from.name} إلى ${to.name}`,
+      lines: await this.withExpiry(tx, from.vanWarehouseId, moved),
+    });
+    await audit(tx, ctx, 'van.swap', 'dist_rep', repId, { toRepId });
     return transferId;
   }
 

@@ -15,7 +15,8 @@ import { effectivePrice, listPrices } from '../sales/list-prices.js';
 import { offersOn } from '../sales/offers.js';
 import { ReceiptService } from '../sales/receipt.service.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
-import { audit, isDuplicate, type Ctx } from './common.js';
+import { audit, isDuplicate, type Ctx, type NoSaleReason } from './common.js';
+import { LoadsService } from './loads.service.js';
 import { VisitsService } from './visits.service.js';
 
 export type SaleOp = {
@@ -40,11 +41,14 @@ export type ReturnOp = {
   invoiceId: string;
   lines: { invoiceLineNo: number; qty: string }[];
   reason: string;
+  /** Damaged and expired goods go to their own warehouse, not back on sale. */
+  condition?: 'good' | 'damaged' | 'expired';
 };
 
 export type VisitOp = {
   kind: 'visit';
   outcome: 'visited' | 'no_sale' | 'closed';
+  reason?: NoSaleReason;
   note?: string;
   latitude?: number;
   longitude?: number;
@@ -95,6 +99,7 @@ export class OpsService {
     private readonly receipts: ReceiptService,
     private readonly creditNotes: CreditNoteService,
     private readonly visits: VisitsService,
+    private readonly loads: LoadsService,
   ) {}
 
   /** In the order given: a later operation may count on an earlier one. */
@@ -354,7 +359,7 @@ export class OpsService {
         outcome: 'sold',
         createdBy: ctx.userId,
       },
-      update: { outcome: 'sold' },
+      update: { outcome: 'sold', reason: null },
     });
     return { docId: draft.id, number: posted.number };
   }
@@ -413,6 +418,9 @@ export class OpsService {
     });
     const posted = await this.creditNotes.postOrSubmit(tx, ctx, COMPANY_SCOPE, draft.id);
     if (posted.status !== 'posted') throw new ConflictException({ code: 'APPROVAL_REQUIRED' });
+    if (op.condition && op.condition !== 'good') {
+      await this.loads.setAside(tx, ctx, rep.id, draft.id);
+    }
     return { docId: draft.id, number: posted.number };
   }
 

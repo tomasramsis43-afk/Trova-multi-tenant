@@ -78,4 +78,7 @@ export const distributionReports: Dictionary = {
   'الأصناف الموجودة الآن في كل سيارة وقيمتها بالتكلفة.':
     'Items on each van now and their value at cost.',
   'القيمة بالتكلفة': 'Value at cost',
+  السبب: 'Reason',
+  'كل زيارة لم ينتج عنها بيع من الهاتف، مع سبب عدم البيع وملاحظة المندوب.':
+    'Every visit with no sale from the phone, with the reason and the rep note.',
 };

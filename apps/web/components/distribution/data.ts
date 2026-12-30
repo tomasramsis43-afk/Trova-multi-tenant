@@ -61,7 +61,12 @@ export interface Round {
   stops: {
     route: string | null;
     customer: Shop;
-    visit: { outcome: Outcome; note: string | null; visitedAt: string } | null;
+    visit: {
+      outcome: Outcome;
+      reason: string | null;
+      note: string | null;
+      visitedAt: string;
+    } | null;
   }[];
 }
 export interface Summary {

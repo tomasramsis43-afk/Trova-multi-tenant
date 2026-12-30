@@ -1,3 +1,4 @@
+import { NO_SALE_REASONS } from '../messages/distribution';
 import type { Column, ReportInfo } from './types';
 
 const DAY: Column = { key: 'day', title: 'التاريخ', type: 'date' };
@@ -16,6 +17,8 @@ const OUTCOME: Column = {
     closed: 'المحل مغلق',
   },
 };
+
+const REASON: Column = { key: 'reason', title: 'السبب', labels: NO_SALE_REASONS };
 
 const ACTIVITY: readonly Column[] = [
   { key: 'visits', title: 'الزيارات', type: 'count' },
@@ -102,10 +105,10 @@ export const DISTRIBUTION_REPORTS: readonly ReportInfo[] = [
   {
     id: 'dist-no-sale',
     title: 'الزيارات بدون بيع',
-    about: 'كل زيارة لم ينتج عنها بيع من الهاتف، مع الملاحظة التي كتبها المندوب عن السبب.',
+    about: 'كل زيارة لم ينتج عنها بيع من الهاتف، مع سبب عدم البيع وملاحظة المندوب.',
     group: 'distribution',
     period: 'range',
-    columns: [DAY, REP, CUSTOMER, PHONE, OUTCOME, { key: 'note', title: 'ملاحظة المندوب' }],
+    columns: [DAY, REP, CUSTOMER, PHONE, OUTCOME, REASON, { key: 'note', title: 'ملاحظة المندوب' }],
   },
   {
     id: 'dist-quiet-customers',

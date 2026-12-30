@@ -1,11 +1,12 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
-import { audit, companyDay, weekdayOf, type Ctx } from './common.js';
+import { audit, companyDay, weekdayOf, type Ctx, type NoSaleReason } from './common.js';
 
 export interface VisitInput {
   repId?: string;
   customerId: string;
   outcome: 'visited' | 'no_sale' | 'closed';
+  reason?: NoSaleReason;
   note?: string;
   latitude?: number;
   longitude?: number;
@@ -115,6 +116,7 @@ export class VisitsService {
         visit: v
           ? {
               outcome: v.outcome,
+              reason: v.reason,
               note: v.note,
               visitedAt: v.visitedAt.toISOString(),
               latitude: v.latitude?.toNumber() ?? null,
@@ -155,8 +157,10 @@ export class VisitsService {
       },
     };
     const found = await tx.distVisit.findUnique({ where: key });
+    const outcome = found?.outcome === 'sold' ? 'sold' : input.outcome;
     const data = {
-      outcome: found?.outcome === 'sold' ? 'sold' : input.outcome,
+      outcome,
+      reason: outcome === 'no_sale' ? (input.reason ?? null) : null,
       note: input.note ?? null,
       // A correction sent without a location keeps the one already taken.
       latitude: input.latitude ?? found?.latitude ?? null,
