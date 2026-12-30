@@ -352,4 +352,33 @@ export const maintenance: Dictionary = {
   'أعمال إضافية': 'Extra work',
   'السعر شامل الضريبة': 'Price with tax',
   'السعر قبل الضريبة': 'Price before tax',
+  كيلومتر: 'km',
+  'ساعة تشغيل': 'running hour',
+  'حدّد وحدة العداد للمعدة أولًا.': 'Set the meter unit of the equipment first.',
+  'القراءة أقل من آخر قراءة. إن تغيّر العداد سجّلها كتصحيح.':
+    'The reading is lower than the last one. If the meter changed, record it as a correction.',
+  'خطط صيانة تعتمد على هذا العداد. أزل العداد منها أولًا.':
+    'Maintenance plans count on this meter. Remove the meter from them first.',
+  'اختر قطع غيار من أصناف المخزون.': 'Pick spare parts from stock items.',
+  'تسجيل قراءة العداد': 'Record meter reading',
+  'القراءة ({unit})': 'Reading ({unit})',
+  العداد: 'Meter',
+  'لم تُسجَّل قراءة بعد.': 'No reading yet.',
+  'استحقت صيانة بالعداد وأُنشئ أمرها.':
+    'Maintenance came due by the meter and its order was raised.',
+  'قطع تُستبدل في كل مرة (اختياري)': 'Parts replaced every time (optional)',
+  'وأيضًا كل كذا {unit} (اختياري)': 'And also every so many {unit} (optional)',
+  'يُنشأ الأمر عند أقرب الموعدين: التاريخ أو العداد':
+    'The order is raised by date or meter, whichever comes first',
+  'رقم أكبر من صفر': 'A number above zero',
+  'وكل {every} {unit}، القادم عند {next}': 'And every {every} {unit}, next at {next}',
+  القطع: 'Parts',
+  'بدون عداد': 'No meter',
+  'إضافة قطع الخطة ({parts})': 'Add the plan’s parts ({parts})',
+  'قطع الخطة': 'Plan parts',
+  'نوع القراءة': 'Kind of reading',
+  'قراءة عادية': 'Normal reading',
+  'تصحيح قراءة سُجلت خطأ': 'Correcting a mistaken reading',
+  'العداد استُبدل': 'The meter was replaced',
+  'لم تُضف من قطع الخطة: {names}': 'Not added from the plan’s parts: {names}',
 };

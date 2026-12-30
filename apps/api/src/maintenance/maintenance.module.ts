@@ -13,6 +13,7 @@ import { EquipmentService } from './equipment.service.js';
 import { MaintOrdersController } from './orders.controller.js';
 import { OrdersService } from './orders.service.js';
 import { PartsService } from './parts.service.js';
+import { MetersService } from './meters.service.js';
 import { PlansService } from './plans.service.js';
 import { ReceiveService } from './receive.service.js';
 import { MaintQuotesService } from './quotes.service.js';
@@ -32,6 +33,7 @@ import { MaintSettingsService } from './settings.service.js';
   providers: [
     EquipmentService,
     PlansService,
+    MetersService,
     ContractsService,
     VisitsService,
     MaintQuotesService,

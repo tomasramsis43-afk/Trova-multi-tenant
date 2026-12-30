@@ -146,6 +146,7 @@ function IssueDialog({
   const [q, setQ] = useState('');
   const [search, setSearch] = useState('');
   const [lines, setLines] = useState<Line[]>([]);
+  const [missing, setMissing] = useState<string[]>([]);
   // One per dialog: however often it is pressed, the parts leave the stock once.
   const [requestId] = useState(() => crypto.randomUUID());
   const { busy, failure, save } = useMntSave(
@@ -277,6 +278,44 @@ function IssueDialog({
                 ))}
               </div>
             </>
+          ) : null}
+          {warehouseId && order.planParts?.length && !lines.length ? (
+            <button
+              type="button"
+              className="t-btn t-btn-secondary t-btn-sm"
+              disabled={busy}
+              onClick={() =>
+                void save(async () => {
+                  const picked: Line[] = [];
+                  const missed: string[] = [];
+                  for (const p of order.planParts!) {
+                    const hits = await api<PartsItem[]>(
+                      `${MNT}/parts-items?${new URLSearchParams({ warehouseId, q: p.sku })}`,
+                    );
+                    const item = hits.find((i) => i.itemId === p.itemId);
+                    // A tracked part still needs its lot picked.
+                    if (!item) missed.push(p.nameAr);
+                    else if (item.tracking === 'serial') {
+                      for (let n = 0; n < Number(p.qty); n += 1) {
+                        picked.push({ item, qty: '1', lotCode: '' });
+                      }
+                    } else picked.push({ item, qty: p.qty, lotCode: '' });
+                  }
+                  setLines(picked);
+                  setMissing(missed);
+                })
+              }
+            >
+              {tr('إضافة قطع الخطة ({parts})', {
+                parts: order.planParts.map((p) => `${p.nameAr} × ${p.qty}`).join(' · '),
+              })}
+            </button>
+          ) : null}
+          {missing.length ? (
+            <Alert
+              tone="warn"
+              title={tr('لم تُضف من قطع الخطة: {names}', { names: missing.join(' · ') })}
+            />
           ) : null}
           {lines.map((l, i) => (
             <div key={i} style={grid}>

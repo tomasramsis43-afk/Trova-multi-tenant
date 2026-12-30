@@ -709,3 +709,20 @@ describe('repair quotes', () => {
     });
   });
 });
+
+describe('meters and replaced parts', () => {
+  it('records a reading and says when an order came due', async () => {
+    nav.id = 'e1';
+    replies[`GET ${M}/equipment/e1`] = ok({
+      ...EQUIPMENT,
+      meter: { unit: 'km', value: '1000', on: '2026-01-01' },
+    });
+    replies[`POST ${M}/equipment/e1/readings`] = ok({ raised: ['o9'] }, 201);
+    mount(<EquipmentPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'تسجيل قراءة العداد' }));
+    type('القراءة (كيلومتر)', '6000');
+    confirm('حفظ');
+    expect(await screen.findByText('استحقت صيانة بالعداد وأُنشئ أمرها.')).toBeTruthy();
+    expect(sent('POST')[0]!.body).toEqual({ value: '6000' });
+  });
+});

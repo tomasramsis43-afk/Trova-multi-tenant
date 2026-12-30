@@ -14,6 +14,7 @@ import {
   type Equipment,
   type EquipmentRef,
   type Options,
+  METER_UNIT,
 } from './data';
 import { tr } from '../../lib/i18n';
 
@@ -45,6 +46,7 @@ export function EquipmentDialog({
     purchasedOn: equipment?.purchasedOn?.slice(0, 10) ?? '',
     warrantyUntil: equipment?.warrantyUntil?.slice(0, 10) ?? '',
     assetId: equipment?.asset?.id ?? '',
+    meterUnit: equipment?.meter?.unit ?? '',
     customerId: equipment?.customer?.id ?? '',
     responsibleId: equipment?.responsible?.userId ?? '',
     notes: equipment?.notes ?? '',
@@ -171,6 +173,21 @@ export function EquipmentDialog({
           {text('serialNo', tr('الرقم التسلسلي'))}
           {text('purchasedOn', tr('تاريخ الشراء'), 'date')}
           {text('warrantyUntil', tr('الضمان حتى'), 'date')}
+          {/* A server not yet redeployed knows no meters. */}
+          {equipment && equipment.meter === undefined ? null : (
+            <SelectField
+              label={tr('العداد')}
+              value={form.meterUnit}
+              onChange={(e) => set({ meterUnit: e.target.value })}
+            >
+              <option value="">{tr('بدون عداد')}</option>
+              {Object.entries(METER_UNIT).map(([id, name]) => (
+                <option key={id} value={id}>
+                  {tr(name)}
+                </option>
+              ))}
+            </SelectField>
+          )}
           {assetList.length ? (
             <SelectField
               label={tr('الأصل الثابت المرتبط')}

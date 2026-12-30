@@ -110,6 +110,8 @@ const ANY_MEMBER = [
   'GET /v1/maintenance/orders',
   'GET /v1/maintenance/orders/:id',
   'PATCH /v1/maintenance/orders/:id',
+  // Needs one of three rights, checked in the handler once the body is read.
+  'POST /v1/maintenance/equipment/:id/readings',
   'POST /v1/maintenance/orders',
   // Visits: own orders only without the view right, and only the assignee signs.
   'GET /v1/maintenance/calendar',

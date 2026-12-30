@@ -24,8 +24,20 @@ import {
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
-import { canSeeCosts, ctxOf, inTenant, may, needAny, text, usesParts, uuid } from './common.js';
+import {
+  canSeeCosts,
+  ctxOf,
+  inTenant,
+  may,
+  needAny,
+  text,
+  usesParts,
+  uuid,
+  need,
+  quantity,
+} from './common.js';
 import { EquipmentService } from './equipment.service.js';
+import { MetersService } from './meters.service.js';
 import { PlansService } from './plans.service.js';
 
 const short = text(200).nullable();
@@ -44,7 +56,15 @@ const Fields = {
   customerId: uuid.nullable(),
   responsibleId: uuid.nullable(),
   notes: text(2000).nullable(),
+  meterUnit: z.enum(['km', 'hour']).nullable(),
 };
+/** Kilometres or hours, to one decimal. */
+const reading = z.string().regex(/^\d{1,10}(\.\d)?$/);
+const distance = reading.refine((v) => /[1-9]/.test(v));
+const ReadingBody = z.strictObject({
+  value: reading,
+  correction: z.enum(['replaced', 'mistake']).optional(),
+});
 const CreateBody = z.strictObject(Fields).partial().required({ name: true, branchId: true });
 const UpdateBody = z
   .strictObject({ ...Fields, isActive: z.boolean() })
@@ -60,6 +80,8 @@ const PlanFields = {
   leadDays: z.number().int().min(0).max(90),
   fromCompletion: z.boolean(),
   assigneeId: uuid.nullable(),
+  meterEvery: distance.nullable(),
+  parts: z.array(z.strictObject({ itemId: uuid, qty: quantity })).max(30),
 };
 const PlanBody = z
   .strictObject({ equipmentId: uuid, ...PlanFields })
@@ -75,6 +97,7 @@ const ListQuery = z.strictObject({
   active: z.enum(['true', 'false']).optional(),
   limit: z.coerce.number().int().min(1).max(500).default(200),
 });
+const PartsQuery = z.strictObject({ q: text(100) });
 const PlansQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(500).default(200),
 });
@@ -87,6 +110,7 @@ export class EquipmentController {
     private readonly prisma: PrismaService,
     private readonly equipment: EquipmentService,
     private readonly plans: PlansService,
+    private readonly meters: MetersService,
   ) {}
 
   private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
@@ -109,6 +133,15 @@ export class EquipmentController {
         parts: may(req, 'maintenance.parts.issue') && usesParts(req),
       }),
     );
+  }
+
+  @Get('plan-parts')
+  @RequirePermission('maintenance.equipment.manage')
+  partChoices(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(PartsQuery)) q: z.infer<typeof PartsQuery>,
+  ) {
+    return this.inTenant(req, (tx) => this.equipment.partChoices(tx, q.q));
   }
 
   @Get('assets-options')
@@ -159,6 +192,24 @@ export class EquipmentController {
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<void> {
     await this.inTenant(req, (tx) => this.equipment.remove(tx, ctxOf(req), id));
+  }
+
+  /** Whoever works on a device may note what its meter says. */
+  @Post('equipment/:id/readings')
+  @HttpCode(201)
+  readMeter(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(ReadingBody)) b: z.infer<typeof ReadingBody>,
+  ) {
+    needAny(
+      req,
+      'maintenance.orders.report',
+      'maintenance.orders.manage',
+      'maintenance.equipment.manage',
+    );
+    if (b.correction) need(req, 'maintenance.equipment.manage');
+    return this.inTenant(req, (tx) => this.meters.read(tx, ctxOf(req), id, b));
   }
 
   @Get('plans')

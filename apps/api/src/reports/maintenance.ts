@@ -382,11 +382,13 @@ const compliance: ReportDef = {
   period: 'range',
   sums: ['due', 'onTime', 'late', 'overdue', 'skipped'],
   async run(q) {
-    const onTime = Prisma.sql`count(*) FILTER (WHERE o.status = 'done' AND o.finished_on <= o.plan_due)`;
+    // An order the meter raised was due when it was raised.
+    const due = Prisma.sql`(CASE WHEN o.by_meter THEN o.due_date ELSE o.plan_due END)`;
+    const onTime = Prisma.sql`count(*) FILTER (WHERE o.status = 'done' AND o.finished_on <= ${due})`;
     const found = await q.tx.$queryRaw<Row[]>`
       SELECT e.code, e.name AS equipment, p.title AS plan, count(*)::int AS due,
              ${onTime}::int AS "onTime",
-             count(*) FILTER (WHERE o.status = 'done' AND o.finished_on > o.plan_due)::int AS late,
+             count(*) FILTER (WHERE o.status = 'done' AND o.finished_on > ${due})::int AS late,
              count(*) FILTER (WHERE o.status IN ('open', 'in_progress'))::int AS overdue,
              count(*) FILTER (WHERE o.status = 'cancelled')::int AS skipped,
              ${percent(onTime, Prisma.sql`count(*)`)} AS compliance,
@@ -395,9 +397,9 @@ const compliance: ReportDef = {
         FROM maint_orders o
         JOIN maint_plans p ON p.tenant_id = o.tenant_id AND p.id = o.plan_id
         JOIN maint_equipment e ON e.tenant_id = p.tenant_id AND e.id = p.equipment_id
-       WHERE ${dates(q, Prisma.sql`o.plan_due`)} AND ${q.inBranch(Prisma.sql`o.branch_id`)}
+       WHERE ${dates(q, Prisma.sql`${due}`)} AND ${q.inBranch(Prisma.sql`o.branch_id`)}
          -- An order not yet past its day has neither met it nor missed it.
-         AND (o.status IN ('done', 'cancelled') OR o.plan_due < ${q.today}::date)
+         AND (o.status IN ('done', 'cancelled') OR ${due} < ${q.today}::date)
        GROUP BY p.id, p.title, e.code, e.name
        ORDER BY e.code, p.title
        LIMIT 5001`;

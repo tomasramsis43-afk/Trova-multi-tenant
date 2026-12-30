@@ -14,7 +14,7 @@ import { liveInvoices } from '../projects/billed.js';
 import { nextSalesNumber } from '../sales/posting.js';
 import { activeMember, audit, people, type Ctx } from './common.js';
 import { coveringContract } from './coverage.js';
-import { lockPlan, openOrder, PlansService } from './plans.service.js';
+import { lockPlan, openOrder, PlansService, partNames, planParts } from './plans.service.js';
 import { expectNoPendingQuote, quoteOf } from './quotes.service.js';
 import { expectFree } from './visits.service.js';
 
@@ -323,6 +323,18 @@ export class OrdersService {
       where: { tenantId_orderId: { tenantId: ctx.tenantId, orderId: id } },
     });
     const quote = await quoteOf(tx, id);
+    // What the plan says to replace, ready for whoever issues the parts.
+    const planned = o.planId
+      ? planParts(
+          (
+            await tx.maintPlan.findUniqueOrThrow({
+              where: { id: o.planId },
+              select: { parts: true },
+            })
+          ).parts,
+        )
+      : [];
+    const partName = await partNames(tx, planned);
     const costs = orderCosts(o);
     const seen = (v: string) => (viewer.costs ? v : null);
     return {
@@ -330,6 +342,7 @@ export class OrdersService {
       description: o.description,
       branch: { id: o.branch.id, name: o.branch.nameAr },
       plan: o.plan,
+      planParts: planned.map(partName),
       contract,
       visitAt: iso(o.visitAt),
       visitMinutes: o.visitMinutes,
