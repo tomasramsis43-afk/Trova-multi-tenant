@@ -66,6 +66,12 @@ const ANY_MEMBER = [
   'GET /v1/attachments/maintenance-orders/:parentId',
   'GET /v1/attachments/maintenance-orders/:parentId/:id',
   'POST /v1/attachments/maintenance-orders/:parentId',
+  // Incident reports: the writer, the reviewer or quality, decided per record.
+  'GET /v1/clinic/incidents',
+  'GET /v1/clinic/incidents/:id',
+  // A corrective action belongs to the person it was given to.
+  'GET /v1/clinic/quality-actions/mine',
+  'POST /v1/clinic/quality-actions/:id/done',
   // Checks in the handler for any of the sales, purchase or journal permissions.
   'GET /v1/accounting/fx-rates/latest',
   // Lists or runs a report only with that report's own permissions, checked in the handler.

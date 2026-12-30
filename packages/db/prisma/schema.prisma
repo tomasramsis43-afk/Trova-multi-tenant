@@ -117,6 +117,8 @@ model Branch {
   clinicHandovers ClinicHandover[]
   clinicCalls ClinicCall[]
   clinicCallDisplays ClinicCallDisplay[]
+  clinicDevices ClinicDevice[]
+  clinicIncidents ClinicIncident[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -1074,6 +1076,7 @@ model Warehouse {
 
   distReps       DistRep[]
   clinicSupplies ClinicSupply[]
+  clinicImmunizations ClinicImmunization[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -1146,6 +1149,8 @@ model Item {
   offers SalesOffer[]
 
   medOrders ClinicMedOrder[]
+  clinicVaccines ClinicVaccine[]
+  clinicImmunizations ClinicImmunization[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, sku])
@@ -1459,6 +1464,7 @@ model Supplier {
   isActive         Boolean  @default(true) @map("is_active")
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  clinicDevices ClinicDevice[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -2311,6 +2317,7 @@ model Asset {
   createdBy         String           @map("created_by") @db.Uuid
   createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   maintEquipment    MaintEquipment[]
+  clinicDevices ClinicDevice[]
 
   @@unique([tenantId, id])
   // The code is unique among assets whose purchase was not reversed: a partial index in SQL.
@@ -4727,6 +4734,8 @@ model ClinicPatient {
   consents ClinicConsent[]
   referrals ClinicReferral[]
   appointmentRequests ClinicAppointmentRequest[]
+  incidents ClinicIncident[]
+  immunizations ClinicImmunization[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, fileNo])
@@ -4768,6 +4777,7 @@ model Booking {
   referredHere ClinicReferral[] @relation("ReferralNewBooking")
   calls ClinicCall[]
   appointmentRequests ClinicAppointmentRequest[]
+  immunizations ClinicImmunization[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, providerId, date, queueNo], map: "bookings_queue_key")
@@ -7373,4 +7383,277 @@ model ProjectGuarantee {
   @@index([tenantId, status, expiryDate])
   @@index([tenantId, projectId])
   @@map("project_guarantees")
+}
+
+enum ClinicDeviceCriticality {
+  low
+  medium
+  high
+}
+
+enum ClinicDeviceStatus {
+  working
+  out_of_order
+  under_repair
+  retired
+}
+
+enum ClinicDeviceCheckKind {
+  preventive
+  calibration
+  electrical
+}
+
+enum ClinicDeviceEventKind {
+  check
+  fault
+  repair_start
+  repaired
+  retired
+}
+
+enum ClinicIncidentType {
+  medication
+  fall
+  infection
+  equipment
+  transfusion
+  identification
+  violence
+  other
+}
+
+enum ClinicIncidentSeverity {
+  near_miss
+  no_harm
+  minor
+  moderate
+  severe
+  sentinel
+}
+
+enum ClinicIncidentStatus {
+  new
+  under_review
+  closed
+}
+
+model ClinicDevice {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  code String
+  name String
+  category String?
+  manufacturer String?
+  model String?
+  serial String?
+  branchId String @map("branch_id") @db.Uuid
+  place String?
+  supplierId String? @map("supplier_id") @db.Uuid
+  purchaseDate DateTime? @map("purchase_date") @db.Date
+  warrantyUntil DateTime? @map("warranty_until") @db.Date
+  assetId String? @map("asset_id") @db.Uuid
+  criticality ClinicDeviceCriticality @default(medium)
+  status ClinicDeviceStatus @default(working)
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @map("created_at") @default(now()) @db.Timestamptz(6)
+  plans ClinicDevicePlan[]
+  events ClinicDeviceEvent[]
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_devices_branch_fkey")
+  supplier Supplier? @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_devices_supplier_fkey")
+  asset Asset? @relation(fields: [tenantId, assetId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_devices_asset_fkey")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("clinic_devices")
+}
+
+model ClinicDevicePlan {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  deviceId String @map("device_id") @db.Uuid
+  kind ClinicDeviceCheckKind
+  intervalDays Int @map("interval_days")
+  nextDue DateTime @map("next_due") @db.Date
+  lastDone DateTime? @map("last_done") @db.Date
+  isActive Boolean @map("is_active") @default(true)
+  device ClinicDevice @relation(fields: [tenantId, deviceId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_device_plans_device_fkey")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, deviceId, kind], map: "clinic_device_plans_kind_key")
+  @@index([tenantId, nextDue], map: "clinic_device_plans_due_idx")
+  @@map("clinic_device_plans")
+}
+
+model ClinicDeviceEvent {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  deviceId String @map("device_id") @db.Uuid
+  kind ClinicDeviceEventKind
+  checkKind ClinicDeviceCheckKind? @map("check_kind")
+  passed Boolean?
+  date DateTime @db.Date
+  doneBy String? @map("done_by")
+  notes String?
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @map("created_at") @default(now()) @db.Timestamptz(6)
+  device ClinicDevice @relation(fields: [tenantId, deviceId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_device_events_device_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, deviceId], map: "clinic_device_events_device_idx")
+  @@map("clinic_device_events")
+}
+
+model ClinicIncident {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  number Int
+  branchId String @map("branch_id") @db.Uuid
+  date DateTime @db.Date
+  minute Int
+  place String
+  type ClinicIncidentType
+  severity ClinicIncidentSeverity
+  patientId String? @map("patient_id") @db.Uuid
+  description String
+  immediateAction String? @map("immediate_action")
+  hideReporter Boolean @map("hide_reporter") @default(false)
+  reportedBy String @map("reported_by") @db.Uuid
+  createdAt DateTime @map("created_at") @default(now()) @db.Timestamptz(6)
+  status ClinicIncidentStatus @default(new)
+  assigneeId String? @map("assignee_id") @db.Uuid
+  rootCause String? @map("root_cause")
+  closedAt DateTime? @map("closed_at") @db.Timestamptz(6)
+  closedBy String? @map("closed_by") @db.Uuid
+  actions ClinicIncidentAction[]
+  events ClinicIncidentEvent[]
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_incidents_branch_fkey")
+  patient ClinicPatient? @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_incidents_patient_fkey")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number], map: "clinic_incidents_number_key")
+  @@index([tenantId, reportedBy], map: "clinic_incidents_reporter_idx")
+  @@map("clinic_incidents")
+}
+
+model ClinicIncidentAction {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  incidentId String @map("incident_id") @db.Uuid
+  text String
+  ownerId String @map("owner_id") @db.Uuid
+  dueDate DateTime @map("due_date") @db.Date
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @map("created_at") @default(now()) @db.Timestamptz(6)
+  doneAt DateTime? @map("done_at") @db.Timestamptz(6)
+  doneBy String? @map("done_by") @db.Uuid
+  doneNote String? @map("done_note")
+  cancelledAt DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  cancelReason String? @map("cancel_reason")
+  incident ClinicIncident @relation(fields: [tenantId, incidentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_incident_actions_incident_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, incidentId], map: "clinic_incident_actions_incident_idx")
+  @@index([tenantId, ownerId], map: "clinic_incident_actions_owner_idx")
+  @@map("clinic_incident_actions")
+}
+
+model ClinicIncidentEvent {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  incidentId String @map("incident_id") @db.Uuid
+  kind String
+  note String?
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @map("created_at") @default(now()) @db.Timestamptz(6)
+  incident ClinicIncident @relation(fields: [tenantId, incidentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_incident_events_incident_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, incidentId], map: "clinic_incident_events_incident_idx")
+  @@map("clinic_incident_events")
+}
+
+model ClinicVaccine {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  name String
+  itemId String? @map("item_id") @db.Uuid
+  isActive Boolean @map("is_active") @default(true)
+  createdAt DateTime @map("created_at") @default(now()) @db.Timestamptz(6)
+  doses ClinicVaccineDose[]
+  immunizations ClinicImmunization[]
+  item Item? @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_vaccines_item_fkey")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name], map: "clinic_vaccines_name_key")
+  @@map("clinic_vaccines")
+}
+
+model ClinicVaccineDose {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  vaccineId String @map("vaccine_id") @db.Uuid
+  doseNo Int @map("dose_no")
+  dueAge Int @map("due_age")
+  dueUnit String @map("due_unit")
+  minIntervalDays Int? @map("min_interval_days")
+  isActive Boolean @map("is_active") @default(true)
+  vaccine ClinicVaccine @relation(fields: [tenantId, vaccineId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_vaccine_doses_vaccine_fkey")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, vaccineId, doseNo], map: "clinic_vaccine_doses_no_key")
+  @@map("clinic_vaccine_doses")
+}
+
+model ClinicImmunization {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  patientId String @map("patient_id") @db.Uuid
+  vaccineId String @map("vaccine_id") @db.Uuid
+  doseNo Int @map("dose_no")
+  givenOn DateTime @map("given_on") @db.Date
+  lotNo String? @map("lot_no")
+  expiry DateTime? @db.Date
+  site String?
+  givenBy String @map("given_by")
+  here Boolean
+  outsidePlace String? @map("outside_place")
+  note String?
+  allergyAck Boolean @map("allergy_ack") @default(false)
+  earlyAck Boolean @map("early_ack") @default(false)
+  expiredAck Boolean @map("expired_ack") @default(false)
+  itemId String? @map("item_id") @db.Uuid
+  warehouseId String? @map("warehouse_id") @db.Uuid
+  cost Decimal? @db.Decimal(20, 6)
+  bookingId String? @map("booking_id") @db.Uuid
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @map("created_at") @default(now()) @db.Timestamptz(6)
+  voidedAt DateTime? @map("voided_at") @db.Timestamptz(6)
+  voidedBy String? @map("voided_by") @db.Uuid
+  voidReason String? @map("void_reason")
+  history ClinicImmunizationHistory[]
+  vaccine ClinicVaccine @relation(fields: [tenantId, vaccineId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_immunizations_vaccine_fkey")
+  patient ClinicPatient @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_immunizations_patient_fkey")
+  item Item? @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_immunizations_item_fkey")
+  warehouse Warehouse? @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_immunizations_warehouse_fkey")
+  booking Booking? @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_immunizations_booking_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, patientId], map: "clinic_immunizations_patient_idx")
+  @@map("clinic_immunizations")
+}
+
+model ClinicImmunizationHistory {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  immunizationId String @map("immunization_id") @db.Uuid
+  before Json
+  reason String
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @map("created_at") @default(now()) @db.Timestamptz(6)
+  immunization ClinicImmunization @relation(fields: [tenantId, immunizationId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_immunization_history_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, immunizationId], map: "clinic_immunization_history_idx")
+  @@map("clinic_immunization_history")
 }

@@ -32,6 +32,12 @@ import { MedicalReportsService } from './medical-reports.service.js';
 import { RecordsController } from './records.controller.js';
 import { EmergencyController } from './emergency.controller.js';
 import { EmergencyService } from './emergency.service.js';
+import { EquipmentController } from './equipment.controller.js';
+import { EquipmentService } from './equipment.service.js';
+import { ImmunizationsController } from './immunizations.controller.js';
+import { ImmunizationsService } from './immunizations.service.js';
+import { QualityController } from './quality.controller.js';
+import { QualityService } from './quality.service.js';
 import { HandoverController } from './handover.controller.js';
 import { HandoverService } from './handover.service.js';
 import { ReferralsController } from './referrals.controller.js';
@@ -69,6 +75,9 @@ import { VisitsService } from './visits.service.js';
     FrontController,
     PublicAppointmentsController,
     PublicDisplayController,
+    EquipmentController,
+    QualityController,
+    ImmunizationsController,
   ],
   providers: [
     ClinicSetupService,
@@ -94,6 +103,9 @@ import { VisitsService } from './visits.service.js';
     HandoverService,
     CallsService,
     AppointmentRequestsService,
+    EquipmentService,
+    QualityService,
+    ImmunizationsService,
     AuthzService,
     PermissionGuard,
   ],

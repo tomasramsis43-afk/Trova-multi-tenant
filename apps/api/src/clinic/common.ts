@@ -31,6 +31,27 @@ export function need(req: AuthzRequest, permission: string): void {
   throw new ForbiddenException({ code: 'PERMISSION_DENIED', permission });
 }
 
+/**
+ * Anyone who works in the clinic: a right that only reads (an auditor, a support visit) is not
+ * enough to report a fault or an incident.
+ */
+export const CLINIC_STAFF = [
+  'clinic.patients.manage',
+  'clinic.appointments.manage',
+  'clinic.records.write',
+  'clinic.nursing.write',
+  'clinic.billing.collect',
+  'clinic.billing.adjust',
+  'clinic.inpatient.manage',
+  'clinic.emergency.manage',
+  'clinic.lab.manage',
+  'clinic.lab.verify',
+  'clinic.setup.manage',
+  'clinic.payouts.manage',
+  'clinic.equipment.manage',
+  'clinic.quality.manage',
+] as const;
+
 /** Allergies, chronic conditions and medical notes. */
 export const seesRecords = (req: AuthzRequest): boolean => may(req, 'clinic.records.view');
 
