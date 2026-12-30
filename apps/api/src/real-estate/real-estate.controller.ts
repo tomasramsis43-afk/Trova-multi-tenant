@@ -113,6 +113,7 @@ const EndBody = z.strictObject({
   date: DateOnly,
   prorate: z.boolean().optional(),
   fee: money.optional(),
+  refundAccountId: uuid.optional(),
 });
 const EndPreviewQuery = z.strictObject({
   date: DateOnly,
@@ -474,7 +475,10 @@ export class RealEstateController {
     @Body(new ZodPipe(EndBody)) body: z.infer<typeof EndBody>,
   ) {
     const scope = branchScope(req);
-    return inTenant(this.prisma, req, (tx) => this.leases.end(tx, ctxOf(req), scope, id, body));
+    const collects = scopeFor(req.grants!, 'realestate.collect');
+    return inTenant(this.prisma, req, (tx) =>
+      this.leases.end(tx, ctxOf(req), scope, id, body, collects),
+    );
   }
 
   @Get('leases/:id/end-preview')

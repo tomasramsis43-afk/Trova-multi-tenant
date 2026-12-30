@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -10,7 +11,7 @@ import { add, compare, div, mul, roundToCurrency, sub } from '@trova/money';
 import { toDate } from '../accounting/dates.js';
 import { JournalService } from '../accounting/journal.service.js';
 import { reversalLines } from '../accounting/reversal-lines.js';
-import { branchWhere, type BranchScope } from '../authz/branch-scope.js';
+import { branchWhere, inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { companyDay } from '../clinic/common.js';
 import { liveInvoices } from '../projects/billed.js';
 import type { Ctx } from '../restaurant/common.js';
@@ -857,15 +858,17 @@ export class LeasesService {
     },
   ) {
     const funds = await ownerFunds(tx, ctx.tenantId);
+    const back = compare(input.amount, '0') < 0;
+    const money = back ? sub('0', input.amount) : input.amount;
     const entry = await this.journal.postSystemEntry(tx, ctx, {
       date: input.date,
       branchId: lease.branchId,
       sourceType: 'realestate.collection',
       sourceId: input.requestId,
-      memo: `تحصيل إيجار لحساب المالك، عقد ${lease.number}، قسط ${row.seq}`,
+      memo: `${back ? 'رد إيجار للمستأجر' : 'تحصيل إيجار لحساب المالك'}، عقد ${lease.number}، قسط ${row.seq}`,
       lines: [
-        { accountId: input.accountId, debit: input.amount },
-        { accountId: funds, credit: input.amount },
+        { accountId: back ? funds : input.accountId, debit: money },
+        { accountId: back ? input.accountId : funds, credit: money },
       ],
     });
     const branch = await tx.branch.findUniqueOrThrow({
@@ -930,6 +933,17 @@ export class LeasesService {
     if (lease.ownerId) await lockOwner(tx, lease.ownerId);
     const row = await tx.reCollection.findUniqueOrThrow({ where: { id } });
     if (row.reversedAt) throw new ConflictException({ code: 'COLLECTION_REVERSED' });
+    // A refund is not undone, and nor is money it has already given back.
+    const rest = await tx.reCollection.aggregate({
+      where: { installmentId: row.installmentId, reversedAt: null, id: { not: id } },
+      _sum: { amount: true },
+    });
+    if (
+      compare(row.amount.toFixed(), '0') < 0 ||
+      compare(rest._sum.amount?.toFixed() ?? '0', '0') < 0
+    ) {
+      throw new ConflictException({ code: 'REFUND_NOT_REVERSIBLE' });
+    }
     await this.reverse(tx, ctx, row, toDate(await companyDay(tx, ctx.tenantId)));
   }
 
@@ -1123,9 +1137,29 @@ export class LeasesService {
         );
       }
       if (compare(used, amount) >= 0) continue;
-      changes.push({ row: r, used, paid: p.paid, invoiceId: p.invoiceId });
+      changes.push({
+        row: r,
+        used,
+        paid: p.paid,
+        invoiceId: p.invoiceId,
+        // What the invoice still asks beyond the days used, whatever it was already credited.
+        credit: p.invoiceId ? await this.uncredited(tx, p.invoiceId, used) : '0',
+      });
     }
     return { date, changes, ahead };
+  }
+
+  private async uncredited(tx: TenantTx, invoiceId: string, used: string): Promise<string> {
+    const { total } = await tx.salesInvoice.findUniqueOrThrow({
+      where: { id: invoiceId },
+      select: { total: true },
+    });
+    const earlier = await tx.salesCreditNote.aggregate({
+      where: { invoiceId, status: 'posted' },
+      _sum: { total: true },
+    });
+    const over = sub(sub(total.toFixed(), earlier._sum.total?.toFixed() ?? '0'), used);
+    return compare(over, '0') > 0 ? over : '0';
   }
 
   /** What an ending would do, without doing it. */
@@ -1144,9 +1178,7 @@ export class LeasesService {
       ahead,
       // What the tenant no longer owes, of which what was already billed or taken comes back.
       relieved: sum(changes.map((c) => sub(c.row.amount.toFixed(), c.used))),
-      creditedOnInvoices: sum(
-        changes.filter((c) => c.invoiceId).map((c) => sub(c.row.amount.toFixed(), c.used)),
-      ),
+      creditedOnInvoices: sum(changes.map((c) => c.credit)),
       returnedFromCollections: sum(
         lease.ownerId
           ? changes.filter((c) => compare(c.paid, c.used) > 0).map((c) => sub(c.paid, c.used))
@@ -1167,7 +1199,8 @@ export class LeasesService {
     ctx: Ctx,
     scope: BranchScope,
     id: string,
-    input: { date: string; prorate?: boolean; fee?: string },
+    input: { date: string; prorate?: boolean; fee?: string; refundAccountId?: string },
+    collects: BranchScope,
   ) {
     const lease = await lockLease(tx, scope, id);
     requireActive(lease);
@@ -1177,19 +1210,39 @@ export class LeasesService {
       input.date,
       input.prorate ?? false,
     );
+    const refunds = lease.ownerId ? changes.filter((c) => compare(c.paid, c.used) > 0) : [];
+    // Money moves with it: the same right as taking or returning it by hand.
+    if (
+      !inBranchScope(collects, lease.branchId) &&
+      (refunds.length || changes.some((c) => compare(c.credit, '0') > 0))
+    ) {
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED' });
+    }
+    if (refunds.length) {
+      const accounts = await receivingAccounts(
+        tx,
+        deskScope(lease.branchId),
+        input.refundAccountId,
+      );
+      if (!input.refundAccountId || !accounts.some((a) => a.isActive)) {
+        throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
+      }
+      await lockOwner(tx, lease.ownerId!);
+    }
     for (const c of changes) {
       if (lease.ownerId) {
-        if (compare(c.paid, c.used) > 0)
-          await this.shrinkCollections(tx, ctx, lease, c.row, c.used);
-      } else if (c.invoiceId) {
-        await this.creditUnused(
-          tx,
-          ctx,
-          lease,
-          c.invoiceId,
-          sub(c.row.amount.toFixed(), c.used),
-          input.date,
-        );
+        if (compare(c.paid, c.used) > 0) {
+          await this.refundCollected(
+            tx,
+            ctx,
+            lease,
+            c.row,
+            sub(c.paid, c.used),
+            input.refundAccountId!,
+          );
+        }
+      } else if (compare(c.credit, '0') > 0) {
+        await this.creditUnused(tx, ctx, lease, c.invoiceId!, c.credit, input.date);
       }
       await tx.installment.update({
         where: { id: c.row.id },
@@ -1239,20 +1292,13 @@ export class LeasesService {
     ctx: Ctx,
     lease: { branchId: string; number: string },
     invoiceId: string,
-    unused: string,
+    amount: string,
     on: string,
   ) {
     const invoice = await tx.salesInvoice.findUniqueOrThrow({
       where: { id: invoiceId },
-      select: { total: true, date: true, lines: { select: { lineNo: true } } },
+      select: { date: true, lines: { select: { lineNo: true } } },
     });
-    const earlier = await tx.salesCreditNote.aggregate({
-      where: { invoiceId, status: 'posted' },
-      _sum: { total: true },
-    });
-    const left = sub(invoice.total.toFixed(), earlier._sum.total?.toFixed() ?? '0');
-    const amount = compare(unused, left) > 0 ? left : unused;
-    if (compare(amount, '0') <= 0) return;
     const today = toDate(await companyDay(tx, ctx.tenantId));
     const scope = deskScope(lease.branchId);
     const doc = await this.creditNotes.createDraft(tx, ctx, scope, {
@@ -1267,30 +1313,26 @@ export class LeasesService {
     }
   }
 
-  /** Takes back what was collected on a period and takes again only what the days used cost. */
-  private async shrinkCollections(
+  /** Gives back from the chosen account what was collected beyond the days used. */
+  private async refundCollected(
     tx: TenantTx,
     ctx: Ctx,
-    lease: { id: string; ownerId: string | null; branchId: string; number: string },
+    lease: { branchId: string; number: string },
     row: { id: string; seq: number },
-    keep: string,
+    amount: string,
+    accountId: string,
   ) {
-    await lockOwner(tx, lease.ownerId!);
-    const taken = await tx.reCollection.findMany({
+    const last = await tx.reCollection.findFirstOrThrow({
       where: { installmentId: row.id, reversedAt: null },
-      orderBy: { createdAt: 'asc' },
+      orderBy: { createdAt: 'desc' },
+      select: { feePercent: true },
     });
-    const today = toDate(await companyDay(tx, ctx.tenantId));
-    for (const c of taken) await this.reverse(tx, ctx, c, today);
-    if (compare(keep, '0') > 0) {
-      const last = taken[taken.length - 1]!;
-      await this.collectForOwner(tx, ctx, lease, row, {
-        requestId: randomUUID(),
-        accountId: last.accountId,
-        amount: keep,
-        date: today,
-        feePercent: last.feePercent.toFixed(),
-      });
-    }
+    await this.collectForOwner(tx, ctx, lease, row, {
+      requestId: randomUUID(),
+      accountId,
+      amount: sub('0', amount),
+      date: toDate(await companyDay(tx, ctx.tenantId)),
+      feePercent: last.feePercent.toFixed(),
+    });
   }
 }

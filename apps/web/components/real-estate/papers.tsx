@@ -116,23 +116,26 @@ export function RentReceiptPaper({
   collection: Installment['collections'][number];
 }) {
   const { money, currency } = useMoney();
+  // A negative amount is rent given back to a tenant who left early.
+  const back = collection.amount.startsWith('-');
+  const amount = back ? collection.amount.slice(1) : collection.amount;
   return (
     <A4Document
-      title="إيصال استلام إيجار"
+      title={back ? 'إيصال رد إيجار' : 'إيصال استلام إيجار'}
       number={collection.number}
       warning={collection.reversed ? 'إيصال ملغى' : null}
       dates={[['التاريخ', collection.date]]}
       customer={party(l)}
-      partyLabel="استلمنا من"
+      partyLabel={back ? 'رُد إلى' : 'استلمنا من'}
       lines={[]}
-      totals={{ netTotal: collection.amount, taxTotal: '0', total: collection.amount }}
-      notes={['هذا المبلغ محصّل لحساب مالك العقار وليس فاتورة ضريبية.']}
+      totals={{ netTotal: amount, taxTotal: '0', total: amount }}
+      notes={['هذا المبلغ لحساب مالك العقار وليس فاتورة ضريبية.']}
       body={
         <>
           <p>
             المبلغ:{' '}
             <b>
-              {money(collection.amount)} {currency}
+              {money(amount)} {currency}
             </b>
           </p>
           <p>
@@ -144,7 +147,9 @@ export function RentReceiptPaper({
           </p>
           {l.owner ? <p>لحساب المالك: {l.owner}</p> : null}
           <p>في حساب: {collection.account}</p>
-          <p style={{ marginTop: '14mm' }}>توقيع المستلم: ....................</p>
+          <p style={{ marginTop: '14mm' }}>
+            {back ? 'توقيع المستأجر' : 'توقيع المستلم'}: ....................
+          </p>
         </>
       }
     />

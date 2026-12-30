@@ -85,7 +85,7 @@ interface Inst {
   paid: string;
   invoiceId: string | null;
   cancelled: boolean;
-  collections: { id: string; reversed: boolean }[];
+  collections: { id: string; reversed: boolean; amount?: string }[];
 }
 const detail = async (c: Co, id: string) =>
   (await get(c.s, `/v1/realestate/leases/${id}`).expect(200)).body as {
@@ -784,6 +784,36 @@ describe('ending a lease early', () => {
     expect(rows.reduce((s, r) => s + Number(r.due), 0)).toBeCloseTo(used + 500, 1);
   });
 
+  it('keeps a part payment, and credits only what was not already credited', async () => {
+    const x = await setup();
+    const { c } = x;
+    const id = await lease(c, x, await unit(c), { deposit: '0' });
+    const first = (await detail(c, id)).installments[0]!;
+    await send(c.s, 'post', `/v1/realestate/installments/${first.id}/collect`, {
+      requestId: randomUUID(),
+      accountId: x.cash,
+      amount: '1000',
+    }).expect(201);
+    const bill = (await detail(c, id)).installments[0]!.invoiceId!;
+    const credit = await send(c.s, 'post', '/v1/sales/credit-notes', {
+      invoiceId: bill,
+      date: day(0),
+      reason: 'خصم',
+      lines: [{ invoiceLineNo: 1, amount: '500' }],
+    }).expect(201);
+    await send(c.s, 'post', `/v1/sales/credit-notes/${credit.body.id}/post`).expect(200);
+    await send(c.s, 'post', `/v1/realestate/leases/${id}/end`, {
+      date: day(0),
+      prorate: true,
+    }).expect(200);
+    const after = (await detail(c, id)).installments[0]!;
+    expect(Number(after.paid)).toBe(1000);
+    const rows = (await get(c.s, `/v1/reports/re-dues?from=${day(-60)}&to=${day(0)}`).expect(200))
+      .body.rows as { due: string; collected: string }[];
+    expect(rows.reduce((s, r) => s + Number(r.collected), 0)).toBeCloseTo(1000, 1);
+    expect(rows.reduce((s, r) => s + Number(r.due), 0)).toBeCloseTo(Number(after.amount), 1);
+  });
+
   it('returns rent collected for an owner beyond the days used', async () => {
     const x = await setup();
     const { c } = x;
@@ -796,13 +826,28 @@ describe('ending a lease early', () => {
       accountId: x.cash,
       amount: '3000',
     }).expect(201);
+    const end = { date: day(0), prorate: true };
+    // Money goes back, so the account it comes from must be said.
+    await send(c.s, 'post', `/v1/realestate/leases/${id}/end`, end).expect(400);
     await send(c.s, 'post', `/v1/realestate/leases/${id}/end`, {
-      date: day(0),
-      prorate: true,
+      ...end,
+      refundAccountId: x.cash,
     }).expect(200);
     const after = (await detail(c, id)).installments[0]!;
     expect(Number(after.paid)).toBe(Number(after.amount));
-    expect(after.collections.filter((k) => !k.reversed)).toHaveLength(1);
+    expect(after.collections).toHaveLength(2);
+    const refund = after.collections.find((k) => Number(k.amount) < 0)!;
+    await send(c.s, 'post', `/v1/realestate/collections/${refund.id}/reverse`).expect(409);
+    const original = after.collections.find((k) => k.id !== refund.id)!;
+    await send(c.s, 'post', `/v1/realestate/collections/${original.id}/reverse`).expect(409);
+    const paid = (
+      await get(c.s, `/v1/reports/re-collections?from=${day(-1)}&to=${day(1)}`).expect(200)
+    ).body.rows as { taken: string; back: string; net: string }[];
+    expect(paid.reduce((s, r) => s + Number(r.net), 0)).toBeCloseTo(Number(after.amount), 2);
+    expect(paid.reduce((s, r) => s + Number(r.back), 0)).toBeCloseTo(
+      3000 - Number(after.amount),
+      2,
+    );
     expect((await get(c.s, '/v1/realestate/due?days=0').expect(200)).body).toEqual([]);
   });
 });

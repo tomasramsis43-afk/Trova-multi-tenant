@@ -244,4 +244,10 @@ export const realEstate: Dictionary = {
   'غرامة الإنهاء': 'Early termination penalty',
   'تمنع سياسة الاعتماد في الشركة إصدار الإشعار الدائن.':
     "The company's approval policy does not allow raising the credit note.",
+  'وما دُفع منه زيادة يبقى رصيدًا للمستأجر يُرد من المبيعات.':
+    'Anything paid beyond it stays as credit for the tenant, refunded from Sales.',
+  'يُصرف المبلغ المردود من': 'Pay the returned amount from',
+  'إيصال رد {amount}': 'Refund receipt {amount}',
+  'لا يمكن إلغاء تحصيل رُدّ جزء منه، ولا إلغاء الرد نفسه.':
+    'A collection partly given back cannot be reversed, nor can the refund itself.',
 };

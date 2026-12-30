@@ -17,7 +17,7 @@ import {
 } from '../../../../../components/real-estate/lease-changes';
 import { LeaseDialog } from '../../../../../components/real-estate/lease-dialog';
 import { DialogButtons, Pending, useLoad } from '../../../../../components/purchases/common';
-import { Alert, Dialog, Field } from '../../../../../components/ui';
+import { Alert, Dialog, Field, SelectField } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
 import { formatAmount, formatDate } from '../../../../../lib/format';
 import { tr } from '../../../../../lib/i18n';
@@ -50,16 +50,19 @@ interface Preview {
 /** Ending early, with what it does to the money shown before it is done. */
 function EndDialog({
   id,
+  accounts,
   onClose,
   onSaved,
 }: {
   id: string;
+  accounts: Options['branches'][number]['accounts'];
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [date, setDate] = useState(today());
   const [prorate, setProrate] = useState(true);
   const [fee, setFee] = useState('');
+  const [refundFrom, setRefundFrom] = useState(accounts[0]?.id ?? '');
   const { busy, error, save } = useSave(onSaved);
   const charge = latin(fee);
   const preview = useLoad(
@@ -68,6 +71,7 @@ function EndDialog({
     REAL_ESTATE_ERRORS,
   );
   const p = preview.data;
+  const refunds = Number(p?.returnedFromCollections ?? 0) > 0;
   return (
     <Dialog
       title={tr('إنهاء العقد')}
@@ -79,11 +83,16 @@ function EndDialog({
             void save(() =>
               api(`${RE}/leases/${id}/end`, {
                 method: 'POST',
-                body: { date, prorate, ...(Number(charge) > 0 ? { fee: charge } : {}) },
+                body: {
+                  date,
+                  prorate,
+                  ...(Number(charge) > 0 ? { fee: charge } : {}),
+                  ...(refunds ? { refundAccountId: refundFrom } : {}),
+                },
               }),
             )
           }
-          disabled={busy || !date || !money(charge) || !p}
+          disabled={busy || !date || !money(charge) || !p || (refunds && !refundFrom)}
           label={tr('إنهاء العقد')}
         />
       }
@@ -116,7 +125,8 @@ function EndDialog({
             <li>
               {tr('يصدر إشعار دائن على الفواتير بمبلغ {amount}', {
                 amount: formatAmount(p.creditedOnInvoices),
-              })}
+              })}{' '}
+              {tr('وما دُفع منه زيادة يبقى رصيدًا للمستأجر يُرد من المبيعات.')}
             </li>
           ) : null}
           {Number(p.returnedFromCollections) > 0 ? (
@@ -137,6 +147,19 @@ function EndDialog({
             </li>
           ) : null}
         </ul>
+      ) : null}
+      {refunds ? (
+        <SelectField
+          label={tr('يُصرف المبلغ المردود من')}
+          value={refundFrom}
+          onChange={(e) => setRefundFrom(e.target.value)}
+        >
+          {accounts.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.code} {a.nameAr}
+            </option>
+          ))}
+        </SelectField>
       ) : null}
     </Dialog>
   );
@@ -380,12 +403,14 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
                           href={`/realestate/leases/${l.id}/receipts/${c.id}`}
                           className="t-btn t-btn-ghost t-btn-sm"
                         >
-                          {tr('إيصال {amount}', { amount: formatAmount(c.amount) })}
+                          {Number(c.amount) < 0
+                            ? tr('إيصال رد {amount}', { amount: formatAmount(c.amount.slice(1)) })
+                            : tr('إيصال {amount}', { amount: formatAmount(c.amount) })}
                         </Link>
                       ))}
                     {collect
                       ? r.collections
-                          .filter((c) => !c.reversed)
+                          .filter((c) => !c.reversed && Number(c.amount) > 0)
                           .map((c) => (
                             <button
                               type="button"
@@ -482,7 +507,12 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
         </Dialog>
       ) : null}
       {open?.kind === 'end' ? (
-        <EndDialog id={l.id} onClose={() => setOpen(null)} onSaved={saved} />
+        <EndDialog
+          id={l.id}
+          accounts={options?.branches.find((b) => b.id === l.branchId)?.accounts ?? []}
+          onClose={() => setOpen(null)}
+          onSaved={saved}
+        />
       ) : null}
     </>
   );

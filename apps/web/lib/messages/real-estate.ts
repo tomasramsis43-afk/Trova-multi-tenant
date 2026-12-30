@@ -46,5 +46,6 @@ export const REAL_ESTATE_ERRORS: Record<string, string> = {
   LEASE_STARTED: 'بدأ العقد؛ أنهِه بدل إلغائه.',
   LEASE_HAS_MONEY: 'على العقد فواتير أو تحصيلات أو مبلغ ضمان مستلم؛ ألغها أو ردّها أولًا.',
   CREDIT_NEEDS_APPROVAL: 'تمنع سياسة الاعتماد في الشركة إصدار الإشعار الدائن.',
+  REFUND_NOT_REVERSIBLE: 'لا يمكن إلغاء تحصيل رُدّ جزء منه، ولا إلغاء الرد نفسه.',
   CHART_GROUP_MISSING: 'دليل الحسابات ناقص مجموعة الالتزامات المتداولة.',
 };
