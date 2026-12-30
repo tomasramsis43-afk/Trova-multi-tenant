@@ -11,6 +11,8 @@ import { LeasesService } from './leases.service.js';
 
 /** How many requests from the tenant may wait at once, so a link cannot flood the desk. */
 const MAX_OPEN = 5;
+/** How long after the contract's last day its page still opens, for what is left to settle. */
+const DAYS_AFTER = 90;
 
 export const hashLink = (token: string) => createHash('sha256').update(token).digest('hex');
 
@@ -61,14 +63,16 @@ export class PortalService {
     await audit(tx, ctx, 'portal.revoke', 're_lease', lease.id, {});
   }
 
-  /** The contract behind a link; unknown, revoked and called off are one answer. */
-  private async leaseOf(tx: TenantTx, tokenHash: string) {
+  /** The contract behind a link; unknown, revoked, long over and called off are one answer. */
+  private async leaseOf(tx: TenantTx, tenantId: string, tokenHash: string) {
     const link = await tx.reTenantLink.findFirst({
       where: { tokenHash, revokedAt: null },
       select: { leaseId: true },
     });
     const lease = link ? await tx.reLease.findUnique({ where: { id: link.leaseId } }) : null;
-    if (!lease || lease.status === 'cancelled') {
+    const today = toDate(await companyDay(tx, tenantId));
+    const last = lease?.endedOn ?? lease?.endDate;
+    if (!lease || lease.status === 'cancelled' || +today - +last! > DAYS_AFTER * 86_400_000) {
       throw new NotFoundException({ code: 'PORTAL_LINK_NOT_FOUND' });
     }
     return lease;
@@ -76,14 +80,15 @@ export class PortalService {
 
   /** What the tenant sees: their own contract, what is due on it, and their requests. */
   async view(tx: TenantTx, tenantId: string, tokenHash: string) {
-    const lease = await this.leaseOf(tx, tokenHash);
+    const lease = await this.leaseOf(tx, tenantId, tokenHash);
     const full = await this.leases.get(tx, { kind: 'company' }, lease.id);
     const company = await tx.tenant.findFirstOrThrow({
       select: { legalName: true, tradeName: true, baseCurrency: true },
     });
     const today = await companyDay(tx, tenantId);
     const requests = await tx.reRequest.findMany({
-      where: { leaseId: lease.id },
+      // Their own reports only: what the desk writes down is not for the tenant.
+      where: { leaseId: lease.id, createdBy: null },
       orderBy: { createdAt: 'desc' },
       take: 20,
       select: { title: true, status: true, reportedOn: true },
@@ -112,7 +117,7 @@ export class PortalService {
             overdue: compare(open, '0') > 0 && i.dueDate < today,
           };
         }),
-      canRequest: full.status === 'active',
+      canRequest: full.status === 'active' && full.endDate >= today,
       requests: requests.map((r) => ({
         title: r.title,
         status: r.status,
@@ -127,9 +132,14 @@ export class PortalService {
     tokenHash: string,
     input: { title: string; details: string | null },
   ) {
-    const found = await this.leaseOf(tx, tokenHash);
+    const found = await this.leaseOf(tx, tenantId, tokenHash);
     const lease = await lockLease(tx, { kind: 'company' }, found.id);
-    if (lease.status !== 'active') throw new ConflictException({ code: 'LEASE_ENDED' });
+    // Asked again under the lock: the link may have been stopped meanwhile.
+    await this.leaseOf(tx, tenantId, tokenHash);
+    const today = toDate(await companyDay(tx, tenantId));
+    if (lease.status !== 'active' || lease.endDate < today) {
+      throw new ConflictException({ code: 'LEASE_ENDED' });
+    }
     const open = await tx.reRequest.count({
       where: { leaseId: lease.id, status: 'open', createdBy: null },
     });
@@ -142,7 +152,7 @@ export class PortalService {
         leaseId: lease.id,
         title: input.title,
         details: input.details,
-        reportedOn: toDate(await companyDay(tx, tenantId)),
+        reportedOn: today,
       },
       select: { id: true },
     });

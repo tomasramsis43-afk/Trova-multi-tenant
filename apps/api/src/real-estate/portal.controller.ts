@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   Inject,
   NotFoundException,
@@ -58,6 +59,7 @@ export class PublicTenantPortalController {
   }
 
   @Get()
+  @Header('Cache-Control', 'no-store')
   view(@Req() req: Caller & { header(name: string): string | undefined }) {
     this.limit(req, 'tenant-portal', 30);
     return this.inCompany(req, (tx, tenantId, hash) => this.portal.view(tx, tenantId, hash));

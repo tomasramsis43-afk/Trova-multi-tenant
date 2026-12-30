@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
+import { RateLimiter } from '../src/common/rate-limiter.js';
 import { schedule } from '../src/real-estate/schedule.js';
 import { app, company, get, join, member, send, useApp, type Co } from './harness.js';
 
@@ -1096,7 +1097,9 @@ describe('the tenant’s page', () => {
         .set('x-tenant-token', second)
         .send({ title });
     for (let i = 0; i < 5; i++) await report(`عطل ${i}`).expect(201);
-    await report('عطل زائد').expect(429);
+    // The limiter also counts five a minute: cleared, so the cap on open ones is what answers.
+    app.get(RateLimiter).clear();
+    expect((await report('عطل زائد').expect(409)).body.code).toBe('TOO_MANY_REQUESTS');
     const [row] = (await get(c.s, '/v1/realestate/requests').expect(200)).body;
     expect([row.fromTenant, row.tenant]).toEqual([true, 'مستأجر']);
     await send(c.s, 'delete', link).expect(204);

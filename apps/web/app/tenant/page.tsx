@@ -41,13 +41,26 @@ export default function TenantPage() {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
 
+  // Another link pasted in the same tab: forget the contract shown.
+  useEffect(() => {
+    const again = () => {
+      setData(null);
+      setState('loading');
+      setSaid(null);
+      setTick((t) => t + 1);
+    };
+    window.addEventListener('hashchange', again);
+    return () => window.removeEventListener('hashchange', again);
+  }, []);
+
   useEffect(() => {
     let stopped = false;
     fetch(URL_, { headers: headers(), cache: 'no-store', credentials: 'omit' }).then(
       async (res) => {
         const body = res.ok ? ((await res.json()) as Statement) : null;
         if (stopped) return;
-        setData(body);
+        // A failed refresh keeps what is shown; a stopped link does not.
+        if (body || res.status === 404) setData(body);
         setState(body ? 'ok' : res.status === 404 ? 'gone' : 'offline');
       },
       () => {
@@ -75,10 +88,15 @@ export default function TenantPage() {
         setSaid('وصل بلاغك.');
         setTick((t) => t + 1);
       } else {
+        const { code } = (await res.json().catch(() => ({}))) as { code?: string };
         setSaid(
-          res.status === 409 || res.status === 429
-            ? 'لديك بلاغات قيد المتابعة. حاول لاحقًا أو اتصل بالإدارة.'
-            : 'تعذر إرسال البلاغ.',
+          code === 'TOO_MANY_REQUESTS'
+            ? 'لديك بلاغات قيد المتابعة. انتظر إنجازها أو اتصل بالإدارة.'
+            : code === 'LEASE_ENDED'
+              ? 'انتهى العقد. اتصل بالإدارة.'
+              : res.status === 429
+                ? 'محاولات كثيرة. حاول بعد دقيقة.'
+                : 'تعذر إرسال البلاغ.',
         );
       }
     } catch {
@@ -111,6 +129,7 @@ export default function TenantPage() {
       <p className="t-num">
         {formatDate(data.startDate)} إلى {formatDate(data.endDate)}
       </p>
+      {data.canRequest ? null : <p>انتهى هذا العقد. لو جُدِّد، اطلب من الإدارة رابط العقد الجديد.</p>}
       {Number(data.depositHeld) > 0 ? (
         <p>مبلغ الضمان المحفوظ: {formatAmount(data.depositHeld)}</p>
       ) : null}
