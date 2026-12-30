@@ -132,7 +132,9 @@ export default function TenantPage() {
         من <span className="t-num">{formatDate(data.startDate)}</span> إلى{' '}
         <span className="t-num">{formatDate(data.endDate)}</span>
       </p>
-      {data.canRequest ? null : <p>انتهى هذا العقد. لو جُدِّد، اطلب من الإدارة رابط العقد الجديد.</p>}
+      {data.canRequest ? null : (
+        <p>انتهى هذا العقد. إذا جُدِّد، فاطلب من الإدارة رابط العقد الجديد.</p>
+      )}
       {Number(data.depositHeld) > 0 ? (
         <p>مبلغ الضمان المحفوظ: {formatAmount(data.depositHeld)}</p>
       ) : null}
