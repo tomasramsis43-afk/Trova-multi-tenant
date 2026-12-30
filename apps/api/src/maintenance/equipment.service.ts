@@ -345,6 +345,9 @@ export class EquipmentService {
     if (await tx.maintPlan.count({ where: { equipmentId: id, contractId: { not: null } } })) {
       throw new ConflictException({ code: 'EQUIPMENT_UNDER_CONTRACT' });
     }
+    if (await tx.mfgWorkCentre.count({ where: { equipmentId: id } })) {
+      throw new ConflictException({ code: 'EQUIPMENT_AT_WORK_CENTRE' });
+    }
     await tx.maintPlan.deleteMany({ where: { equipmentId: id } });
     await tx.maintEquipment.delete({ where: { id }, select: { id: true } });
     await audit(tx, ctx, 'equipment.delete', 'maint_equipment', id, { code: old.code });

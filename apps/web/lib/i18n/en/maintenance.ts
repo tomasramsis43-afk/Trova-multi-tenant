@@ -381,4 +381,6 @@ export const maintenance: Dictionary = {
   'تصحيح قراءة سُجلت خطأ': 'Correcting a mistaken reading',
   'العداد استُبدل': 'The meter was replaced',
   'لم تُضف من قطع الخطة: {names}': 'Not added from the plan’s parts: {names}',
+  'المعدة مربوطة بمركز عمل في التصنيع. افصلها عنه أولًا.':
+    'This equipment is linked to a manufacturing work centre. Unlink it first.',
 };

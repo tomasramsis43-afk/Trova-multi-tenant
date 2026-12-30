@@ -445,6 +445,13 @@ export class ManufacturingOrderService {
         data: { reversedOn: date },
       });
     }
+    if (isFinal && !whole) {
+      // Open again: its steps have work to do, on the floor and in the schedule.
+      await tx.mfgOrderStep.updateMany({
+        where: { orderId: id },
+        data: { actualMinutes: null, doneAt: null },
+      });
+    }
     if (isFinal) {
       await tx.mfgOrderByproduct.updateMany({
         where: { orderId: id },

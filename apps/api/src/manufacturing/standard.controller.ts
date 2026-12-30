@@ -43,7 +43,8 @@ export class StandardCostController {
   @RequirePermission('manufacturing.recipes.view')
   list(@Req() req: AuthzRequest) {
     seeing(req);
-    return inTenant(this.prisma, req, (tx) => this.standards.list(tx));
+    // Every recipe is rolled up: give it the long limit.
+    return this.prisma.forContext(ctxOf(req), (tx) => this.standards.list(tx), { timeout: 60_000 });
   }
 
   @Post(':itemId')

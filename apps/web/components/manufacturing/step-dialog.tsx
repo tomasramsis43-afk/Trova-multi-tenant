@@ -106,10 +106,11 @@ export function StepDialog({
                   : {}),
                 ...(routed
                   ? {
-                      steps: order.steps.map((s) => ({
-                        no: s.no,
-                        minutes: minutes[s.no] || timed(s) || s.plannedMinutes,
-                      })),
+                      // Only what was typed: the server takes the floor's timer for the rest,
+                      // a running session included, or else the planned minutes.
+                      steps: order.steps
+                        .filter((s) => minutes[s.no])
+                        .map((s) => ({ no: s.no, minutes: minutes[s.no]! })),
                     }
                   : {}),
                 ...(order.byProducts.length
