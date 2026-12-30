@@ -234,4 +234,26 @@ export const projects: Dictionary = {
     'The item was named in a claim before, so it cannot be removed. Its quantity can be reduced.',
   'اترك الخانة فارغة لبند لا يتغير، واكتب 0 لإلغائه. البند المقطوع كميته 100 تعني كامله.':
     'Leave a field empty for an unchanged item, and type 0 to remove it. For a lump-sum item, 100 means all of it.',
+  'التكلفة غير موجودة. حدّث الصفحة.': 'The cost was not found. Refresh the page.',
+  'المبلغ أكبر من التكلفة غير الموزعة.': 'The amount exceeds the unassigned cost.',
+  'صرف المواد على البند كميات خارجة من المخزون فقط.': 'Issuing to an item takes stock out only.',
+  'اختر حساب مصروف لصرف المواد على البند.':
+    'Choose an expense account to issue materials to an item.',
+  'صرف مواد على بند': 'Issue materials to an item',
+  'البند: {name}': 'Item: {name}',
+  'موازنة البنود': 'Item budgets',
+  الموازنة: 'Budget',
+  'المنصرف على البنود': 'Spent on items',
+  'تكاليف لم توزع': 'Unassigned costs',
+  'لم تحدد تكلفة تقديرية': 'No estimated cost set',
+  'تجاوز {amount}': 'Over by {amount}',
+  'تفاصيل المنصرف': 'Spending details',
+  'إزالة من البند': 'Remove from item',
+  'تكاليف المشروع غير الموزعة على البنود': 'Project costs not assigned to items',
+  'تحميلها على بند': 'Assign to item',
+  'اختر البند': 'Choose the item',
+  'يمكن تحميل جزء منه وتوزيع الباقي على بند آخر.':
+    'You can assign part of it and put the rest on another item.',
+  'أدخل مبلغًا لا يزيد على التكلفة': 'Enter an amount no larger than the cost',
+  'تكلفة البند المتوقعة كاملة': 'Expected cost of the whole item',
 };

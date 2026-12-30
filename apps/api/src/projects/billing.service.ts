@@ -80,6 +80,18 @@ export async function billDefaults(tx: TenantTx, tenantId: string, branches: Bra
   };
 }
 
+/** A line's unit cost after its quantity and price changed without changing its value. */
+function restated(
+  was: { qty: { toFixed(): string }; unitPrice: { toFixed(): string }; unitCost: unknown },
+  next: { qty: string; unitPrice: string },
+): string | null {
+  const before = was.qty.toFixed();
+  if (compare(before, next.qty) === 0) return null;
+  const value = mul(before, was.unitPrice.toFixed());
+  if (compare(value, mul(next.qty, next.unitPrice)) !== 0) return null;
+  return div(mul(String(was.unitCost), before), next.qty, 6);
+}
+
 @Injectable()
 export class BillingService implements OnModuleInit {
   constructor(
@@ -244,8 +256,16 @@ export class BillingService implements OnModuleInit {
     }
     for (const [i, { id, ...fields }] of input.lines.entries()) {
       const data = { ...fields, lineNo: i + 1 };
-      if (id) await tx.projectContractLine.update({ where: { id }, data, select: { id: true } });
-      else {
+      if (id) {
+        // The same work written another way (one amount, or quantity and price) costs the same.
+        const was = old.find((l) => l.id === id)!;
+        const unitCost = was.unitCost && restated(was, fields);
+        await tx.projectContractLine.update({
+          where: { id },
+          data: { ...data, ...(unitCost ? { unitCost } : {}) },
+          select: { id: true },
+        });
+      } else {
         await tx.projectContractLine.create({
           data: { ...data, projectId, tenantId: ctx.tenantId },
           select: { id: true },

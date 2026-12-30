@@ -45,6 +45,12 @@ const blank = (itemId = ''): Line => ({
   expiryDate: '',
 });
 
+/** The quantity as the server takes it: an issue is stock going out. */
+const signed = (typed: string, issue: boolean) => {
+  const qty = latin(typed);
+  return issue && qty ? `-${qty}` : qty;
+};
+
 /** What is wrong with one line, in the words the user reads; null when it can be sent. */
 function problem(l: Line, kind: string, tracking: Item['tracking']): string | null {
   const qty = latin(l.qty);
@@ -80,6 +86,11 @@ function Editor() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(!draftId);
+  /** Materials issued to a contract item: quantities are typed as what leaves the store. */
+  const [item, setItem] = useState<{ id: string; name: string } | null>(() => {
+    const id = draftId ? null : params.get('line');
+    return id ? { id, name: params.get('lineName') ?? '' } : null;
+  });
 
   useEffect(() => {
     if (!draftId) return;
@@ -94,11 +105,13 @@ function Editor() {
         setMemo(d.memo ?? '');
         setProjectId(d.projectId ?? '');
         setProject(d.project ?? null);
+        const toItem = !!d.contractLineId;
+        if (toItem) setItem({ id: d.contractLineId!, name: d.contractLineName ?? '' });
         setLines(
           d.lines.map((l) => ({
             key: nextKey++,
             itemId: l.itemId,
-            qty: l.qty,
+            qty: toItem ? l.qty.replace(/^-/, '') : l.qty,
             unitCost: l.unitCost ?? '',
             lotCode: l.lotCode ?? '',
             expiryDate: l.expiryDate ?? '',
@@ -119,6 +132,7 @@ function Editor() {
   const duplicate = new Set(keys).size !== keys.length;
   // Material issued to a project is a cost (or gives income back), never an opening balance.
   const picked = kind === 'opening' ? '' : (projectId ?? '');
+  const sent = (l: Line): Line => ({ ...l, qty: signed(l.qty, !!item) });
   const offset = accounts.data?.find((a) => a.id === accountId);
   const wrongAccount =
     canPickProject(access) &&
@@ -134,7 +148,8 @@ function Editor() {
     used.length > 0 &&
     used.length <= 500 &&
     !duplicate &&
-    used.every((l) => !problem(l, kind, trackingOf(l)));
+    used.every((l) => !problem(sent(l), kind, trackingOf(l))) &&
+    (!item || (!!picked && offset?.type === 'expense'));
 
   const set = (key: number, patch: Partial<Line>) =>
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -156,8 +171,9 @@ function Editor() {
       date,
       offsetAccountId: accountId,
       memo: memo.trim() || undefined,
+      ...(item ? { contractLineId: item.id } : {}),
       lines: used.map((l) => {
-        const qty = latin(l.qty);
+        const qty = signed(l.qty, !!item);
         const up = compare(qty, '0') > 0;
         const tracked = trackingOf(l) !== 'none';
         return {
@@ -188,15 +204,18 @@ function Editor() {
     return (error ?? loadError) ? <Alert tone="bad" title={error ?? loadError!} /> : <Loading />;
   }
 
-  const choices = offsetChoices(accounts.data).filter(
-    (a) => kind !== 'opening' || a.type === 'equity',
+  const choices = offsetChoices(accounts.data).filter((a) =>
+    item ? a.type === 'expense' : kind !== 'opening' || a.type === 'equity',
   );
 
   return (
     <form onSubmit={submit} noValidate>
       <div className="t-ph">
-        <h1>{draftId ? tr('تعديل مسودة تسوية') : tr('تسوية جديدة')}</h1>
+        <h1>
+          {item ? tr('صرف مواد على بند') : draftId ? tr('تعديل مسودة تسوية') : tr('تسوية جديدة')}
+        </h1>
       </div>
+      {item ? <p>{tr('البند: {name}', { name: item.name })}</p> : null}
       {(error ?? loadError) ? <Alert tone="bad" title={error ?? loadError!} /> : null}
       <section className="t-panel">
         <div
@@ -207,20 +226,22 @@ function Editor() {
             gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
           }}
         >
-          <SelectField
-            label={tr('النوع')}
-            value={kind}
-            onChange={(e) => {
-              setKind(e.target.value as Adjustment['kind']);
-              setAccountId('');
-            }}
-          >
-            {Object.entries(ADJ_KIND).map(([k, v]) => (
-              <option key={k} value={k}>
-                {tr(v)}
-              </option>
-            ))}
-          </SelectField>
+          {item ? null : (
+            <SelectField
+              label={tr('النوع')}
+              value={kind}
+              onChange={(e) => {
+                setKind(e.target.value as Adjustment['kind']);
+                setAccountId('');
+              }}
+            >
+              {Object.entries(ADJ_KIND).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {tr(v)}
+                </option>
+              ))}
+            </SelectField>
+          )}
           <SelectField
             label={tr('المستودع')}
             value={warehouseId}
@@ -241,7 +262,7 @@ function Editor() {
             value={date}
             onChange={(e) => setDate(e.target.value)}
           />
-          {kind === 'opening' ? null : (
+          {kind === 'opening' || item ? null : (
             <ProjectSelect value={picked} current={project} onChange={setProjectId} />
           )}
           <SelectField
@@ -266,7 +287,7 @@ function Editor() {
         </div>
         <div className="t-panel-b">
           <ItemFinder search={search} onPick={add} />
-          {kind === 'adjustment' ? (
+          {kind === 'adjustment' && !item ? (
             <span className="t-hint">{tr('الكمية الموجبة تزيد المخزون، والسالبة تنقصه.')}</span>
           ) : null}
         </div>
@@ -285,8 +306,8 @@ function Editor() {
               {lines.map((l, i) => {
                 const tracking = trackingOf(l);
                 const qty = latin(l.qty);
-                const down = qty.startsWith('-');
-                const why = l.itemId || l.qty ? problem(l, kind, tracking) : null;
+                const down = !!item || qty.startsWith('-');
+                const why = l.itemId || l.qty ? problem(sent(l), kind, tracking) : null;
                 return (
                   <tr key={l.key}>
                     <td>

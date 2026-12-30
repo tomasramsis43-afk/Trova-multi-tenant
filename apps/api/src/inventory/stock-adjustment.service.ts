@@ -37,6 +37,8 @@ export interface AdjustmentInput {
   memo?: string;
   /** Material issued to a project. Left out when replacing: the document keeps what it has. */
   projectId?: string | null;
+  /** The contract item of that project these materials are issued to. */
+  contractLineId?: string;
   lines: AdjustmentLineInput[];
 }
 
@@ -80,6 +82,7 @@ export class StockAdjustmentService implements OnModuleInit {
   async createDraft(tx: TenantTx, ctx: StockCtx, input: AdjustmentInput): Promise<{ id: string }> {
     await checkProject(tx, input.projectId);
     const branchId = await this.validate(tx, input, input.projectId);
+    await this.checkIssue(tx, input, input.projectId, input.contractLineId);
     const doc = await tx.stockAdjustment.create({
       data: {
         tenantId: ctx.tenantId,
@@ -90,6 +93,7 @@ export class StockAdjustmentService implements OnModuleInit {
         offsetAccountId: input.offsetAccountId,
         memo: input.memo ?? null,
         projectId: input.projectId,
+        contractLineId: input.contractLineId ?? null,
         createdBy: ctx.userId,
       },
       select: { id: true },
@@ -104,13 +108,21 @@ export class StockAdjustmentService implements OnModuleInit {
     id: string,
     input: AdjustmentInput,
   ): Promise<void> {
-    const { projectId: was } = await this.editable(tx, id);
+    const { projectId: was, contractLineId: wasLine } = await this.editable(tx, id);
     const projectId = input.projectId === undefined ? was : input.projectId;
     await checkProject(tx, projectId, { was });
     if (await tx.stockCount.findFirst({ where: { adjustmentId: id }, select: { id: true } })) {
       throw new ConflictException({ code: 'FROM_STOCK_COUNT' });
     }
     const branchId = await this.validate(tx, input, projectId);
+    // Kept while the project stays; another project has other items.
+    // One whose item a change order has since taken out is dropped, so the draft can be saved.
+    const kept =
+      projectId === was && wasLine
+        ? (await tx.projectContractLine.count({ where: { id: wasLine } })) > 0
+        : false;
+    const contractLineId = input.contractLineId ?? (kept ? wasLine : null);
+    await this.checkIssue(tx, input, projectId, contractLineId);
     await tx.stockAdjustment.update({
       where: { id },
       data: {
@@ -121,6 +133,7 @@ export class StockAdjustmentService implements OnModuleInit {
         offsetAccountId: input.offsetAccountId,
         memo: input.memo ?? null,
         projectId,
+        contractLineId,
       },
       select: { id: true },
     });
@@ -186,6 +199,7 @@ export class StockAdjustmentService implements OnModuleInit {
         offsetAccountId: true,
         memo: true,
         projectId: true,
+        contractLineId: true,
         branch: { select: { code: true } },
         lines: { orderBy: { lineNo: 'asc' } },
       },
@@ -259,6 +273,11 @@ export class StockAdjustmentService implements OnModuleInit {
       memo: doc.memo ?? undefined,
       lines,
     });
+    if (doc.contractLineId && doc.projectId) {
+      // Holds off a change of the contract while the item is looked up and written to.
+      await tx.$executeRaw`SELECT 1 FROM projects WHERE id = ${doc.projectId}::uuid FOR SHARE`;
+      await this.costToLine(tx, ctx, doc.projectId, doc.contractLineId, entry.id);
+    }
     const number = await this.nextNumber(
       tx,
       ctx.tenantId,
@@ -416,6 +435,57 @@ export class StockAdjustmentService implements OnModuleInit {
 
   // ---------- internals ----------
 
+  /** Materials issued to a contract item: stock going out, to an expense account. */
+  private async checkIssue(
+    tx: TenantTx,
+    input: AdjustmentInput,
+    projectId: string | null | undefined,
+    contractLineId: string | null | undefined,
+  ): Promise<void> {
+    if (!contractLineId) return;
+    const found =
+      projectId &&
+      (await tx.projectContractLine.count({ where: { id: contractLineId, projectId } }));
+    if (!found) throw new BadRequestException({ code: 'CONTRACT_LINE_NOT_FOUND' });
+    if (input.kind !== 'adjustment' || input.lines.some((l) => compare(l.qty, '0') > 0)) {
+      throw new BadRequestException({ code: 'ISSUE_ONLY_OUT' });
+    }
+    const account = await tx.account.findUnique({
+      where: { id: input.offsetAccountId },
+      select: { type: true },
+    });
+    if (account?.type !== 'expense') {
+      throw new BadRequestException({ code: 'ISSUE_NEEDS_EXPENSE_ACCOUNT' });
+    }
+  }
+
+  private async costToLine(
+    tx: TenantTx,
+    ctx: StockCtx,
+    projectId: string,
+    contractLineId: string,
+    entryId: string,
+  ): Promise<void> {
+    // Gone if a change order took the item out: the cost then waits to be put on another.
+    if (!(await tx.projectContractLine.count({ where: { id: contractLineId, projectId } }))) return;
+    const lines = await tx.journalLine.findMany({
+      where: { entryId, debitBase: { gt: 0 }, account: { type: 'expense' } },
+      select: { id: true, debitBase: true, costCenterId: true },
+    });
+    await tx.projectLineCost.createMany({
+      data: lines
+        .filter((l) => l.costCenterId)
+        .map((l) => ({
+          tenantId: ctx.tenantId,
+          projectId,
+          contractLineId,
+          journalLineId: l.id,
+          amount: l.debitBase,
+          createdBy: ctx.userId,
+        })),
+    });
+  }
+
   private async inventoryAccount(tx: TenantTx): Promise<{ id: string }> {
     const inventory = await tx.account.findFirst({
       where: { controlKind: 'inventory', isPostable: true, isActive: true },
@@ -459,7 +529,7 @@ export class StockAdjustmentService implements OnModuleInit {
     await tx.$executeRaw`SELECT 1 FROM stock_adjustments WHERE id = ${id}::uuid FOR UPDATE`;
     const doc = await tx.stockAdjustment.findUnique({
       where: { id },
-      select: { status: true, projectId: true },
+      select: { status: true, projectId: true, contractLineId: true },
     });
     if (!doc) throw new NotFoundException({ code: 'ADJUSTMENT_NOT_FOUND' });
     if (doc.status === 'pending_approval') {

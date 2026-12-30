@@ -53,6 +53,7 @@ const AdjustmentBody = z.strictObject({
   offsetAccountId: z.string().uuid(),
   memo: z.string().trim().max(500).optional(),
   projectId: z.string().uuid().nullable().optional(),
+  contractLineId: z.string().uuid().optional(),
   lines: z
     .array(
       z.strictObject({
@@ -80,6 +81,14 @@ const ListQuery = z.strictObject({
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
 
+/** The contract item materials went to; nothing once it is out of the contract. */
+async function contractItem(tx: TenantTx, id: string | null) {
+  const line =
+    id &&
+    (await tx.projectContractLine.findUnique({ where: { id }, select: { description: true } }));
+  return { contractLineId: line ? id : null, contractLineName: line ? line.description : null };
+}
+
 /** Opening balances and stock corrections (docs/INVENTORY_RULES.md). */
 @Controller('inventory/adjustments')
 @UseGuards(SessionGuard, PermissionGuard)
@@ -106,6 +115,7 @@ export class StockAdjustmentsController {
       offsetAccountId: body.offsetAccountId,
       memo: body.memo,
       projectId: body.projectId,
+      contractLineId: body.contractLineId,
       lines: body.lines.map(({ expiryDate, ...l }) => ({
         ...l,
         ...(expiryDate ? { expiryDate: toDate(expiryDate) } : {}),
@@ -187,6 +197,7 @@ export class StockAdjustmentsController {
           journalEntryId: true,
           postedAt: true,
           projectId: true,
+          contractLineId: true,
           reversal: { select: { date: true, reason: true } },
           lines: {
             select: {
@@ -218,6 +229,7 @@ export class StockAdjustmentsController {
         }),
         projectId,
         project: await projectRef(tx, projectId),
+        ...(await contractItem(tx, projectId ? found.contractLineId : null)),
       };
     });
     if (!d) throw new NotFoundException({ code: 'ADJUSTMENT_NOT_FOUND' });

@@ -27,6 +27,7 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { ChangeOrdersService } from './change-orders.service.js';
 import { EstimatesService } from './estimates.service.js';
+import { LineBudgetsService } from './line-budgets.service.js';
 import { expectSeenProject, projectScope } from './project-link.js';
 
 const uuid = z.string().uuid();
@@ -84,6 +85,9 @@ const ConvertBody = z.strictObject({
     .nullable()
     .optional(),
 });
+const UnitCostBody = z.strictObject({ unitCost: price.nullable() });
+const CostBody = z.strictObject({ journalLineId: uuid, contractLineId: uuid });
+const AllocateBody = CostBody.extend({ amount: price.optional() });
 const StatusBody = z.strictObject({ status: z.enum(['open', 'rejected']) });
 
 function expectFinance(req: AuthzRequest): void {
@@ -170,6 +174,70 @@ export class ChangeOrdersController {
   ) {
     await this.run(req, id, (tx) => this.changes.approve(tx, ctxOf(req), id, cid));
     return { id: cid };
+  }
+}
+
+/** The budget of each contract item against what was spent on it. */
+@Controller('projects/:id/budget')
+@UseGuards(SessionGuard, PermissionGuard)
+@RequireModule('projects')
+export class LineBudgetsController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly budgets: LineBudgetsService,
+  ) {}
+
+  private run<T>(req: AuthzRequest, id: string, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
+    expectFinance(req);
+    const scope = projectScope(req.grants!, req.auth!.userId);
+    return this.prisma.forContext(ctxOf(req), async (tx) => {
+      await expectSeenProject(tx, scope, id);
+      return fn(tx);
+    });
+  }
+
+  @Get()
+  @RequirePermission('projects.projects.view')
+  overview(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.run(req, id, (tx) => this.budgets.overview(tx, ctxOf(req).tenantId, id));
+  }
+
+  @Put('lines/:lid')
+  @RequirePermission('projects.projects.manage')
+  async unitCost(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('lid', new ParseUUIDPipe()) lid: string,
+    @Body(new ZodPipe(UnitCostBody)) body: z.infer<typeof UnitCostBody>,
+  ) {
+    await this.run(req, id, (tx) =>
+      this.budgets.setUnitCost(tx, ctxOf(req), id, lid, body.unitCost),
+    );
+    return { id: lid };
+  }
+
+  @Post('costs')
+  @HttpCode(200)
+  @RequirePermission('projects.projects.manage')
+  async allocate(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(AllocateBody)) body: z.infer<typeof AllocateBody>,
+  ) {
+    await this.run(req, id, (tx) => this.budgets.allocate(tx, ctxOf(req), id, body));
+    return { id };
+  }
+
+  @Post('costs/remove')
+  @HttpCode(200)
+  @RequirePermission('projects.projects.manage')
+  async unallocate(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(CostBody)) body: z.infer<typeof CostBody>,
+  ) {
+    await this.run(req, id, (tx) => this.budgets.unallocate(tx, ctxOf(req), id, body));
+    return { id };
   }
 }
 

@@ -1250,6 +1250,7 @@ model StockAdjustment {
   offsetAccountId String                @map("offset_account_id") @db.Uuid
   memo            String?
   projectId       String?               @map("project_id") @db.Uuid
+  contractLineId  String?               @map("contract_line_id") @db.Uuid
   status          StockAdjustmentStatus @default(draft)
   journalEntryId  String?               @map("journal_entry_id") @db.Uuid
   createdBy       String                @map("created_by") @db.Uuid
@@ -7208,4 +7209,22 @@ model ClinicHandoverAddendum {
 
   @@index([tenantId, handoverId], map: "clinic_handover_addenda_handover_idx")
   @@map("clinic_handover_addenda")
+}
+
+/// A share of one journal line's cost put on a contract item.
+model ProjectLineCost {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  projectId      String   @map("project_id") @db.Uuid
+  contractLineId String   @map("contract_line_id") @db.Uuid
+  journalLineId  String   @map("journal_line_id") @db.Uuid
+  amount         Decimal  @db.Decimal(20, 6)
+  createdBy      String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, contractLineId, journalLineId])
+  @@index([tenantId, projectId])
+  @@index([tenantId, journalLineId])
+  @@map("project_line_costs")
 }
