@@ -3546,6 +3546,7 @@ model MfgRecipeLine {
 
 model MfgOrder {
   subcontractorId   String?               @map("subcontractor_id") @db.Uuid
+  standardId        String?               @map("standard_id") @db.Uuid
   id                String                @id @default(uuid(7)) @db.Uuid
   tenantId          String                @map("tenant_id") @db.Uuid
   number            String
@@ -3691,6 +3692,7 @@ model MaintEquipment {
   meterValue    Decimal?     @map("meter_value") @db.Decimal(12, 1)
   meterOn       DateTime?    @map("meter_on") @db.Date
   readings      MaintMeterReading[]
+  workCentres   MfgWorkCentre[]
   plans         MaintPlan[]
   orders        MaintOrder[]
 
@@ -4587,6 +4589,12 @@ model MfgWorkCentre {
   name       String
   hourlyCost Decimal @map("hourly_cost") @db.Decimal(20, 6)
   isActive   Boolean @default(true) @map("is_active")
+  /// Hours it can work in a day; null means no limit.
+  dailyHours  Decimal? @map("daily_hours") @db.Decimal(5, 2)
+  /// 0 is Sunday.
+  workDays    Int[]    @default([0, 1, 2, 3, 4]) @map("work_days") @db.SmallInt
+  equipmentId String?  @map("equipment_id") @db.Uuid
+  equipment   MaintEquipment? @relation(fields: [tenantId, equipmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_work_centres_equipment_fkey")
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
@@ -4615,6 +4623,11 @@ model MfgOrderStep {
   hourlyCost     Decimal  @map("hourly_cost") @db.Decimal(20, 6)
   plannedMinutes Decimal  @map("planned_minutes") @db.Decimal(12, 2)
   actualMinutes  Decimal? @map("actual_minutes") @db.Decimal(12, 2)
+  /// The shop floor's timer.
+  runningSince   DateTime? @map("running_since") @db.Timestamptz(6)
+  spentMinutes   Decimal   @default(0) @map("spent_minutes") @db.Decimal(12, 2)
+  doneAt         DateTime? @map("done_at") @db.Timestamptz(6)
+  workerId       String?   @map("worker_id") @db.Uuid
   order          MfgOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_order_steps_tenant_id_order_id_fkey")
 
   @@id([tenantId, orderId, no])
@@ -8659,4 +8672,22 @@ model MfgInspection {
   @@index([tenantId, orderId])
   @@index([tenantId, date])
   @@map("mfg_inspections")
+}
+
+/// Append-only: the standard of one unit of a product as it was set.
+model MfgStandardCost {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  itemId       String   @map("item_id") @db.Uuid
+  /// [{ itemId, qty, unitCost }] for one unit of the product.
+  lines        Json
+  materialCost Decimal  @map("material_cost") @db.Decimal(20, 6)
+  labourCost   Decimal  @map("labour_cost") @db.Decimal(20, 6)
+  overheadCost Decimal  @map("overhead_cost") @db.Decimal(20, 6)
+  setBy        String   @map("set_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, itemId, createdAt])
+  @@map("mfg_standard_costs")
 }

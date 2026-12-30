@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   ConflictException,
   Controller,
@@ -41,6 +42,15 @@ const CentreBody = z.strictObject({
   name: text(80),
   hourlyCost: money,
   isActive: z.boolean().default(true),
+  // Left out, each of these stays as it is.
+  dailyHours: z
+    .string()
+    .regex(/^\d{1,2}(\.\d{1,2})?$/)
+    .refine((v) => Number(v) > 0 && Number(v) <= 24)
+    .nullable()
+    .optional(),
+  workDays: z.array(z.int().min(0).max(6)).min(1).max(7).optional(),
+  equipmentId: uuid.nullable().optional(),
 });
 
 const SettingsBody = z.strictObject({
@@ -63,14 +73,35 @@ export class MfgSettingsController {
   async centres(@Req() req: AuthzRequest) {
     const seen = canSeeCosts(req);
     const rows = await inTenant(this.prisma, req, (tx) =>
-      tx.mfgWorkCentre.findMany({ orderBy: { name: 'asc' } }),
+      tx.mfgWorkCentre.findMany({
+        include: { equipment: { select: { name: true } } },
+        orderBy: { name: 'asc' },
+      }),
     );
     return rows.map((c) => ({
       id: c.id,
       name: c.name,
       isActive: c.isActive,
       hourlyCost: seen ? c.hourlyCost.toFixed() : null,
+      dailyHours: c.dailyHours?.toFixed() ?? null,
+      workDays: c.workDays,
+      equipmentId: c.equipmentId,
+      machine: c.equipment?.name ?? null,
     }));
+  }
+
+  /** The company's own machines a work centre can stand on; none without the maintenance app. */
+  @Get('machines')
+  @RequirePermission('manufacturing.settings.manage')
+  machines(@Req() req: AuthzRequest) {
+    return inTenant(this.prisma, req, (tx) =>
+      tx.maintEquipment.findMany({
+        where: { isActive: true, customerId: null },
+        select: { id: true, name: true, code: true },
+        orderBy: { name: 'asc' },
+        take: 500,
+      }),
+    );
   }
 
   @Post('work-centres')
@@ -102,6 +133,12 @@ export class MfgSettingsController {
       return await inTenant(this.prisma, req, async (tx) => {
         if (id && !(await tx.mfgWorkCentre.count({ where: { id } }))) {
           throw new NotFoundException({ code: 'WORK_CENTRE_NOT_FOUND' });
+        }
+        if (
+          body.equipmentId &&
+          !(await tx.maintEquipment.count({ where: { id: body.equipmentId, customerId: null } }))
+        ) {
+          throw new BadRequestException({ code: 'EQUIPMENT_NOT_FOUND' });
         }
         const row = id
           ? await tx.mfgWorkCentre.update({ where: { id }, data: body, select: { id: true } })

@@ -11,6 +11,11 @@ import { PlanningService } from './planning.service.js';
 import { QualityController } from './quality.controller.js';
 import { QualityService } from './quality.service.js';
 import { RecipesController } from './recipes.controller.js';
+import { StandardCostController } from './standard.controller.js';
+import { StandardCostService } from './standard.service.js';
+import { ShopFloorController } from './shop-floor.controller.js';
+import { ShopFloorService } from './shop-floor.service.js';
+import { ScheduleService } from './schedule.service.js';
 import { RecipesService } from './recipes.service.js';
 import { MfgSettingsController } from './settings.controller.js';
 import { MfgSettingsService } from './settings.service.js';
@@ -18,7 +23,14 @@ import { SubcontractService } from './subcontract.service.js';
 
 @Module({
   imports: [AuthModule, AccountingModule, InventoryModule, PurchasesModule],
-  controllers: [RecipesController, OrdersController, MfgSettingsController, QualityController],
+  controllers: [
+    RecipesController,
+    StandardCostController,
+    ShopFloorController,
+    OrdersController,
+    MfgSettingsController,
+    QualityController,
+  ],
   providers: [
     RecipesService,
     PlanningService,
@@ -26,6 +38,9 @@ import { SubcontractService } from './subcontract.service.js';
     MfgSettingsService,
     QualityService,
     SubcontractService,
+    ScheduleService,
+    ShopFloorService,
+    StandardCostService,
     AuthzService,
     PermissionGuard,
   ],

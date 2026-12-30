@@ -109,6 +109,36 @@ export interface WorkCentre {
   name: string;
   isActive: boolean;
   hourlyCost: string | null;
+  dailyHours: string | null;
+  workDays: number[];
+  equipmentId: string | null;
+  machine: string | null;
+}
+export interface Schedule {
+  dates: string[];
+  centres: {
+    id: string;
+    name: string;
+    machine: { id: string; name: string } | null;
+    days: {
+      date: string;
+      working: boolean;
+      load: number;
+      capacity: number | null;
+      stopped: boolean;
+      service: string | null;
+    }[];
+  }[];
+  orders: {
+    id: string;
+    number: string;
+    status: OrderStatus;
+    product: string;
+    plannedDate: string;
+    start: string | null;
+    finish: string | null;
+    late: boolean;
+  }[];
 }
 export interface OrderRow {
   id: string;
@@ -150,6 +180,7 @@ export interface OrderDetail {
   closeReason: string | null;
   notes: string | null;
   subcontractor?: { id: string; nameAr: string } | null;
+  variances?: Variances | null;
   invoices?: { id: string; number: string | null; status: string }[];
   warehouse: { id: string; name: string };
   outputWarehouse: { id: string; name: string };
@@ -166,6 +197,7 @@ export interface OrderDetail {
     workCentre: string;
     plannedMinutes: string;
     actualMinutes: string | null;
+    spentMinutes?: string;
   }[];
   byProducts: (ItemRef & { plannedQty: string; madeQty: string | null })[];
   outputs: {
@@ -176,6 +208,42 @@ export interface OrderDetail {
     cost: string | null;
   }[];
   entries: { id: string; number: string | null; date: string }[];
+}
+export interface StandardRow {
+  itemId: string;
+  sku: string;
+  nameAr: string;
+  baseUnit: string;
+  standard: { unitCost: string; setAt: string } | null;
+  current: string | null;
+}
+export interface Variances {
+  standardCost: string;
+  price: string;
+  usage: string;
+  labour: string;
+  overhead: string;
+  total: string;
+}
+export interface FloorStep {
+  no: number;
+  name: string;
+  workCentreId: string;
+  plannedMinutes: string;
+  spentMinutes: string;
+  runningSince: string | null;
+  done: boolean;
+}
+export interface ShopFloor {
+  centres: { id: string; name: string }[];
+  orders: {
+    id: string;
+    number: string;
+    product: string;
+    unit: string;
+    qty: string;
+    steps: FloorStep[];
+  }[];
 }
 export interface Requirement {
   itemId: string;

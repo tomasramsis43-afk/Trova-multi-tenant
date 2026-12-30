@@ -317,6 +317,36 @@ export default function ProductionOrderPage() {
         </section>
       ) : null}
 
+      {o.variances ? (
+        <section className="t-panel" aria-label={tr('انحرافات التكلفة المعيارية')}>
+          <div className="t-panel-h">
+            <h2>{tr('انحرافات التكلفة المعيارية')}</h2>
+            <span className="t-muted t-push">{tr('الموجب تكلفة أعلى من المعيار')}</span>
+          </div>
+          <div className="t-tablewrap">
+            <table className="t-table">
+              <tbody>
+                {(
+                  [
+                    [tr('التكلفة المعيارية للكمية المنتجة'), o.variances.standardCost],
+                    [tr('انحراف أسعار المواد'), o.variances.price],
+                    [tr('انحراف كمية المواد'), o.variances.usage],
+                    [tr('انحراف الأجور'), o.variances.labour],
+                    [tr('انحراف التكاليف غير المباشرة'), o.variances.overhead],
+                    [tr('إجمالي الانحراف'), o.variances.total],
+                  ] as const
+                ).map(([label, value]) => (
+                  <tr key={label}>
+                    <td>{label}</td>
+                    <td className="n t-num">{value}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+
       {o.outputs.length ? (
         <section className="t-panel" aria-label={tr('المنتج التام')}>
           <div className="t-panel-h">

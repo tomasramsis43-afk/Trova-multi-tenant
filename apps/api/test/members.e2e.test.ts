@@ -571,6 +571,7 @@ describe('ready roles', () => {
       '20270802010000_pharmacy_patients_role',
       '20270901010000_restaurant_waste_role',
       '20271001010000_mfg_quality_roles',
+      '20271005010000_mfg_shop_floor_roles',
     ]
       .map((m) =>
         readFileSync(

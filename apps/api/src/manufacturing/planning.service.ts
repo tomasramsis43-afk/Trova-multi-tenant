@@ -1,3 +1,4 @@
+import { variances, type StandardLine } from './standard.js';
 import {
   BadRequestException,
   ConflictException,
@@ -72,7 +73,11 @@ async function onOrder(tx: TenantTx, itemIds: string[]): Promise<Map<string, str
 }
 
 /** What `qty` of the product takes, following the recipe. */
-async function fromRecipe(tx: TenantTx, where: { id: string } | { itemId: string }, qty: string) {
+export async function fromRecipe(
+  tx: TenantTx,
+  where: { id: string } | { itemId: string },
+  qty: string,
+) {
   const found = await tx.mfgRecipe.findFirst({
     where: { ...where, ...('itemId' in where ? { isActive: true } : {}) },
     include: {
@@ -513,6 +518,8 @@ export class PlanningService {
             })
           ).map((i) => ({ id: i.id, number: i.number, status: i.status }))
         : [],
+      variances:
+        seeCosts && o.status === 'done' && o.standardId ? await this.variancesOf(tx, o) : null,
       warehouse: { id: o.warehouse.id, name: o.warehouse.nameAr },
       outputWarehouse: { id: o.outputWarehouse.id, name: o.outputWarehouse.nameAr },
       labourCost: seen(o.labourCost),
@@ -563,6 +570,7 @@ export class PlanningService {
         hourlyCost: seen(s.hourlyCost),
         plannedMinutes: s.plannedMinutes.toFixed(),
         actualMinutes: s.actualMinutes?.toFixed() ?? null,
+        spentMinutes: s.spentMinutes.toFixed(),
       })),
       byProducts: byItems.map((i) => {
         const b = o.byproducts.find((x) => x.itemId === i.id)!;
@@ -585,6 +593,34 @@ export class PlanningService {
       })),
       entries: entries.map((e) => ({ ...e, date: fmt(e.date) })),
     };
+  }
+
+  private async variancesOf(
+    tx: TenantTx,
+    o: {
+      standardId: string | null;
+      producedQty: { toFixed(): string } | null;
+      labourCost: { toFixed(): string };
+      overheadCost: { toFixed(): string };
+      consumption: { itemId: string; qty: { toFixed(): string }; cost: { toFixed(): string } }[];
+    },
+  ) {
+    const s = await tx.mfgStandardCost.findUniqueOrThrow({ where: { id: o.standardId! } });
+    return variances(
+      {
+        lines: s.lines as unknown as StandardLine[],
+        labourCost: s.labourCost.toFixed(),
+        overheadCost: s.overheadCost.toFixed(),
+      },
+      o.producedQty!.toFixed(),
+      o.consumption.map((c) => ({
+        itemId: c.itemId,
+        qty: c.qty.toFixed(),
+        cost: c.cost.toFixed(),
+      })),
+      o.labourCost.toFixed(),
+      o.overheadCost.toFixed(),
+    );
   }
 
   /** What the planned orders need from each warehouse, shortages first. */

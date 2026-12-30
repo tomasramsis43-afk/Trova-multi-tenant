@@ -29,6 +29,10 @@ const block = {
 } as const;
 
 /** Starting takes materials out; finishing states what was really used and made. */
+/** What the floor's timer recorded for a step, if anything. */
+const timed = (s: { spentMinutes?: string }) =>
+  s.spentMinutes && /[1-9]/.test(s.spentMinutes) ? s.spentMinutes : '';
+
 export function StepDialog({
   order,
   mode,
@@ -102,10 +106,11 @@ export function StepDialog({
                   : {}),
                 ...(routed
                   ? {
-                      steps: order.steps.map((s) => ({
-                        no: s.no,
-                        minutes: minutes[s.no] || s.plannedMinutes,
-                      })),
+                      // Only what was typed: the server takes the floor's timer for the rest,
+                      // a running session included, or else the planned minutes.
+                      steps: order.steps
+                        .filter((s) => minutes[s.no])
+                        .map((s) => ({ no: s.no, minutes: minutes[s.no]! })),
                     }
                   : {}),
                 ...(order.byProducts.length
@@ -376,7 +381,7 @@ export function StepDialog({
                 label={tr('الدقائق الفعلية: {name}', { name: s.name })}
                 inputMode="decimal"
                 dir="ltr"
-                placeholder={s.plannedMinutes}
+                placeholder={timed(s) || s.plannedMinutes}
                 value={minutes[s.no] ?? ''}
                 onChange={(e) => setMinutes((all) => ({ ...all, [s.no]: latin(e.target.value) }))}
               />

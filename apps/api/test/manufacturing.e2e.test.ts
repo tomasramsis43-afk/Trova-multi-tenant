@@ -1470,3 +1470,141 @@ describe('manufacturing: subcontracting', () => {
     expect(bill.body.code).toBe('ORDER_NOT_SUBCONTRACTED');
   });
 });
+
+describe('manufacturing: work centre scheduling', () => {
+  it('lays open orders on the capacity and stops a centre whose machine is down', async () => {
+    const f = await factory();
+    await f.basics();
+    const branch = (await get(f.s, '/v1/branches').expect(200)).body[0].id as string;
+    const machine = (
+      await send(f.s, 'post', '/v1/maintenance/equipment', {
+        name: 'Mixer',
+        branchId: branch,
+      }).expect(201)
+    ).body.id as string;
+    const centre = (
+      await send(f.s, 'post', '/v1/manufacturing/settings/work-centres', {
+        name: 'Oven',
+        hourlyCost: '60',
+        dailyHours: '1',
+        workDays: [0, 1, 2, 3, 4, 5, 6],
+        equipmentId: machine,
+      }).expect(201)
+    ).body.id as string;
+    await f.recipe(f.cake, {
+      outputQty: '10',
+      lines: [{ itemId: f.flour, qty: '5' }],
+      steps: [{ name: 'bake', workCentreId: centre, minutes: '45' }],
+    });
+    const first = await f.plan('10');
+    const second = await f.plan('10');
+    const view = async () => (await get(f.s, '/v1/manufacturing/schedule').expect(200)).body;
+    let v = await view();
+    const [today, tomorrow] = v.dates as string[];
+    expect(v.centres[0].days.slice(0, 2)).toMatchObject([
+      { date: today, load: 60, capacity: 60 },
+      { date: tomorrow, load: 30, capacity: 60 },
+    ]);
+    expect(v.orders).toMatchObject([
+      { id: first.id, start: today, finish: today },
+      { id: second.id, start: today, finish: tomorrow },
+    ]);
+    // Renaming the centre or switching it keeps its capacity.
+    await send(f.s, 'put', `/v1/manufacturing/settings/work-centres/${centre}`, {
+      name: 'Oven 1',
+      hourlyCost: '60',
+    }).expect(200);
+    await send(f.s, 'post', '/v1/maintenance/orders', {
+      equipmentId: machine,
+      title: 'Broken',
+      downFrom: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+    }).expect(201);
+    v = await view();
+    expect(v.centres[0]).toMatchObject({ name: 'Oven 1', machine: { id: machine } });
+    expect(v.centres[0].days[0]).toMatchObject({ load: 0, capacity: 0, stopped: true });
+    expect(v.orders[0]).toMatchObject({ start: null, finish: null, late: true });
+  });
+});
+
+describe('manufacturing: standard cost', () => {
+  it('freezes the standard and splits the difference of a finished order', async () => {
+    const c = await factory();
+    await c.basics();
+    await c.cakeRecipe();
+    const set = await send(c.s, 'post', `/v1/manufacturing/standard-costs/${c.cake}`).expect(201);
+    expect(set.body.id).toBeTruthy();
+    const [row] = (await get(c.s, '/v1/manufacturing/standard-costs').expect(200)).body;
+    // 5 flour at 2, 2 sugar at 4, 20 labour, 10 overhead, for 10 cakes.
+    expect(row).toMatchObject({ itemId: c.cake, standard: { unitCost: '4.8' }, current: '4.8' });
+    const { id } = await c.plan('10');
+    // One more flour than the standard, and 5 more labour.
+    await c
+      .finish(id, [c.m(c.flour, '6'), c.m(c.sugar, '2')], '10', { labourCost: '25' })
+      .expect(200);
+    expect((await c.order(id)).variances).toEqual({
+      standardCost: '48.00',
+      price: '0.00',
+      usage: '2.00',
+      labour: '5.00',
+      overhead: '0.00',
+      total: '7.00',
+    });
+  });
+
+  it('refuses a standard without a recipe or without a cost', async () => {
+    const c = await factory();
+    const none = await send(c.s, 'post', `/v1/manufacturing/standard-costs/${c.cake}`).expect(404);
+    expect(none.body.code).toBe('RECIPE_NOT_FOUND');
+    await c.cakeRecipe();
+    const res = await send(c.s, 'post', `/v1/manufacturing/standard-costs/${c.cake}`).expect(409);
+    expect(res.body.code).toBe('STANDARD_COST_MISSING');
+  });
+});
+
+describe('manufacturing: shop floor', () => {
+  it('times the steps and the finish takes the timed minutes', async () => {
+    const f = await factory();
+    await f.basics();
+    const centre = (
+      await send(f.s, 'post', '/v1/manufacturing/settings/work-centres', {
+        name: 'Oven',
+        hourlyCost: '60',
+      }).expect(201)
+    ).body.id as string;
+    await f.recipe(f.cake, {
+      outputQty: '10',
+      lines: [{ itemId: f.flour, qty: '5' }],
+      steps: [{ name: 'bake', workCentreId: centre, minutes: '30' }],
+    });
+    const { id } = await f.plan('10');
+    const step = (action: string) =>
+      send(f.s, 'post', `/v1/manufacturing/shop-floor/orders/${id}/steps/1/${action}`);
+    const floor = async () => (await get(f.s, '/v1/manufacturing/shop-floor').expect(200)).body;
+    // Not released yet: nothing on the floor and no timer.
+    expect((await floor()).orders).toEqual([]);
+    expect((await step('start').expect(409)).body.code).toBe('ORDER_NOT_STARTED');
+    await f.act(id, 'start', { date: TODAY, materials: [f.m(f.flour, '5')] }).expect(200);
+    await step('start').expect(200);
+    await step('start').expect(200);
+    // As if 45 minutes had passed.
+    await sql(
+      f.o.companyId,
+      `UPDATE mfg_order_steps SET running_since = now() - interval '45 minutes' WHERE order_id = $1`,
+      [id],
+    );
+    await step('done').expect(200);
+    const shown = (await floor()).orders[0].steps[0];
+    expect(shown).toMatchObject({ done: true, runningSince: null });
+    expect(Math.round(Number(shown.spentMinutes))).toBe(45);
+    expect(JSON.stringify(await floor())).not.toContain('hourlyCost');
+    await f.finish(id, [f.m(f.flour, '5')], '10').expect(200);
+    const done = await f.order(id);
+    expect(Math.round(Number(done.steps[0].actualMinutes))).toBe(45);
+    expect(Math.round(Number(done.labourCost))).toBe(45);
+    await step('start').expect(409);
+    // A worker holding only the floor screen sees it, and nothing of the orders or their costs.
+    const worker = await member(f.o, 'floor@mfg.example.com', ['manufacturing.shopfloor.use']);
+    await get(worker, '/v1/manufacturing/shop-floor').expect(200);
+    await get(worker, '/v1/manufacturing/orders').expect(403);
+  });
+});

@@ -43,6 +43,7 @@ export const MAINTENANCE_ERRORS: Record<string, string> = {
   EQUIPMENT_CODE_TAKEN: 'رمز المعدة مستخدم من قبل.',
   EQUIPMENT_INACTIVE: 'المعدة خارج الخدمة. أعد تفعيلها أولًا.',
   EQUIPMENT_IN_USE: 'للمعدة أوامر صيانة، فلا تُحذف. أخرجها من الخدمة بدلًا من ذلك.',
+  EQUIPMENT_AT_WORK_CENTRE: 'المعدة مربوطة بمركز عمل في التصنيع. افصلها عنه أولًا.',
   EQUIPMENT_HAS_OPEN_ORDERS: 'للمعدة أوامر صيانة مفتوحة. أنهها أو ألغها أولًا.',
   PLAN_NOT_FOUND: 'خطة الصيانة غير موجودة أو حُذفت.',
   PLAN_IN_USE: 'للخطة أوامر صيانة، فلا تُحذف. أوقفها بدلًا من ذلك.',
