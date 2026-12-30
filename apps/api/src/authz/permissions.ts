@@ -737,6 +737,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Add and edit patients',
   },
   {
+    key: 'clinic.patients.merge',
+    module: 'clinic',
+    nameAr: 'دمج ملفات المرضى المكررة',
+    nameEn: 'Merge duplicate patient files',
+  },
+  {
     key: 'clinic.appointments.view',
     module: 'clinic',
     nameAr: 'عرض المواعيد',

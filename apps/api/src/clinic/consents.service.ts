@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { addDays, fmt, toDate } from '../accounting/dates.js';
 import { STARTERS, type ConsentKind } from './consent-starters.js';
 import { neededFor, signerError, signersFor, type NeededKind } from './consents.js';
-import { audit, companyDateOf, companyDay, type Ctx } from './common.js';
+import { audit, companyDateOf, companyDay, type Ctx, expectNotMerged } from './common.js';
 import { names } from './stay.service.js';
 import { ageYears } from './watch.js';
 
@@ -410,6 +410,7 @@ export class ConsentsService {
     let where: Prisma.ClinicConsentWhereInput;
     let entity: [string, string];
     if ('patientId' in source) {
+      await expectNotMerged(tx, source.patientId);
       where = { patientId: source.patientId };
       entity = ['clinic_patient', source.patientId];
     } else if ('appointmentId' in source) {

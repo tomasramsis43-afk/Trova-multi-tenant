@@ -80,9 +80,9 @@ const PatientFields = {
   address: text(500).nullable(),
   emergencyContact: text(200).nullable(),
   bloodGroup: z.enum(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']).nullable(),
-  allergies: text(1000).nullable(),
-  chronic: text(1000).nullable(),
-  medicalNotes: text(4000).nullable(),
+  allergies: text(10000).nullable(),
+  chronic: text(10000).nullable(),
+  medicalNotes: text(20000).nullable(),
   insurerId: uuid.nullable(),
   memberNo: text(50).nullable(),
   copayPercent: z.number().int().min(0).max(100).nullable(),
@@ -90,9 +90,14 @@ const PatientFields = {
 };
 const PatientBody = z.strictObject(PatientFields).partial().required({ name: true });
 const PatientPatch = z
-  .strictObject({ ...PatientFields, isActive: z.boolean() })
+  .strictObject({
+    ...PatientFields,
+    isActive: z.boolean(),
+    /** Optional: a web app loaded before this was added does not send it. */
+    expectedUpdatedAt: z.iso.datetime(),
+  })
   .partial()
-  .refine((b) => Object.keys(b).length > 0);
+  .refine((b) => Object.keys(b).some((k) => k !== 'expectedUpdatedAt'));
 const PatientsQuery = z.strictObject({
   q: text(100).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),

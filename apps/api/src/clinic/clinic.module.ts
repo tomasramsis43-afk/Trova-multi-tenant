@@ -46,6 +46,8 @@ import { HandoverController } from './handover.controller.js';
 import { HandoverService } from './handover.service.js';
 import { ReferralsController } from './referrals.controller.js';
 import { ReferralsService } from './referrals.service.js';
+import { PatientMergeController } from './patient-merge.controller.js';
+import { PatientMergeService } from './patient-merge.service.js';
 import { PatientsService } from './patients.service.js';
 import { PayoutsController } from './payouts.controller.js';
 import { PayoutsService } from './payouts.service.js';
@@ -84,10 +86,12 @@ import { VisitsService } from './visits.service.js';
     ImmunizationsController,
     BloodController,
     SterilizationController,
+    PatientMergeController,
   ],
   providers: [
     ClinicSetupService,
     PatientsService,
+    PatientMergeService,
     AppointmentsService,
     ScheduleService,
     VisitsService,

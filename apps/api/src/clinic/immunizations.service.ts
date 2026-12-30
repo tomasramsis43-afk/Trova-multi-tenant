@@ -10,7 +10,7 @@ import { fmt, toDate } from '../accounting/dates.js';
 import { JournalService } from '../accounting/journal.service.js';
 import { StockService } from '../inventory/stock.service.js';
 import { controlAccount, costAdjustmentLines } from '../sales/posting.js';
-import { audit, companyDay, isDuplicate, type Ctx } from './common.js';
+import { audit, companyDay, isDuplicate, type Ctx, expectNotMerged } from './common.js';
 import { LabService } from './lab.service.js';
 import { names } from './stay.service.js';
 import {
@@ -156,6 +156,7 @@ export class ImmunizationsService {
   }
 
   private async patient(tx: TenantTx, id: string) {
+    await expectNotMerged(tx, id);
     const p = await tx.clinicPatient.findUnique({
       where: { id },
       select: { id: true, name: true, fileNo: true, birthDate: true, allergies: true },

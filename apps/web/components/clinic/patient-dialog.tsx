@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { api } from '../../lib/api';
+import { api, ApiError } from '../../lib/api';
 import { CLINIC_ERRORS } from '../../lib/messages/clinic';
 import { latin } from '../inventory/common';
 import { DialogButtons, errorText, grid, useLoad } from '../purchases/common';
@@ -18,12 +18,15 @@ export function PatientDialog({
   phone,
   onClose,
   onSaved,
+  onStale,
 }: {
   patient?: Patient;
   name?: string;
   phone?: string;
   onClose: () => void;
   onSaved: (id: string, name: string) => void;
+  /** The file changed since this dialog was opened: it is to be read again. */
+  onStale?: () => void;
 }) {
   const { may } = useClinicAccess();
   const writesRecords = may('records.view') && may('records.write');
@@ -44,6 +47,8 @@ export function PatientDialog({
     copayPercent: patient?.insurance?.copayPercent?.toString() ?? '',
     policyExpiry: patient?.insurance?.policyExpiry ?? '',
   }));
+  // Taken with the values above: a newer file is never saved over with older ones.
+  const [version] = useState(() => patient?.updatedAt);
   const insurers = useLoad(() => api<Insurer[]>(`${CLN}/insurers`), '', CLINIC_ERRORS);
   const [form, setForm] = useState(before);
   const [busy, setBusy] = useState(false);
@@ -73,11 +78,17 @@ export function PatientDialog({
         const made = await api<{ id: string }>(`${CLN}/patients`, { method: 'POST', body });
         onSaved(made.id, form.name.trim());
       } else {
-        if (keys.length) await api(`${CLN}/patients/${patient.id}`, { method: 'PATCH', body });
+        if (keys.length) {
+          await api(`${CLN}/patients/${patient.id}`, {
+            method: 'PATCH',
+            body: { ...body, expectedUpdatedAt: version },
+          });
+        }
         onSaved(patient.id, form.name.trim());
       }
     } catch (err) {
       setError(errorText(err, CLINIC_ERRORS));
+      if (err instanceof ApiError && err.code === 'PATIENT_CHANGED') onStale?.();
       setBusy(false);
     }
   }
@@ -206,19 +217,19 @@ export function PatientDialog({
             </SelectField>
             <Field
               label={tr('الحساسية')}
-              maxLength={1000}
+              maxLength={10000}
               value={form.allergies}
               onChange={(e) => set({ allergies: e.target.value })}
             />
             <Field
               label={tr('أمراض مزمنة')}
-              maxLength={1000}
+              maxLength={10000}
               value={form.chronic}
               onChange={(e) => set({ chronic: e.target.value })}
             />
             <Field
               label={tr('ملاحظات طبية')}
-              maxLength={4000}
+              maxLength={20000}
               value={form.medicalNotes}
               onChange={(e) => set({ medicalNotes: e.target.value })}
             />

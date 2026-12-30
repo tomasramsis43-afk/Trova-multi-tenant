@@ -33,6 +33,7 @@ const MESSAGES: Record<string, string> = {
   ...PURCHASES_ERRORS,
   ...SALES_ERRORS,
   NETWORK_ERROR: 'تعذّر الاتصال بالخادم. تحقق من الإنترنت ثم أعد المحاولة.',
+  TRY_AGAIN: 'تعارضت هذه العملية مع عملية أخرى. أعد المحاولة.',
   SERVER_ERROR: 'حدث خطأ في الخادم. أعد المحاولة بعد قليل.',
   REQUEST_FAILED: 'لم يكتمل الطلب. أعد المحاولة.',
   VALIDATION_FAILED: 'بعض البيانات غير صحيحة. راجع الحقول ثم أعد المحاولة.',

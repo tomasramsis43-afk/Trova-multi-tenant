@@ -203,4 +203,7 @@ export const labels: Dictionary = {
   'تعديل إعدادات ضريبة الاستقطاع': 'Update withholding settings',
   'إضافة نسبة استقطاع': 'Add withholding rate',
   'تعديل نسبة استقطاع': 'Update withholding rate',
+  'دمج ملف مريض مكرر': 'Merge a duplicate patient file',
+  'دمج هذا الملف في ملف آخر': 'Merged this file into another',
+  'فتح سجل دمج ملف مريض': "View a patient file's merge log",
 };

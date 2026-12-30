@@ -3,8 +3,8 @@
 import { BloodPanel } from '../../../../../components/clinic/blood-panel';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
-import { useState } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import {
   ageOf,
   CLN,
@@ -18,6 +18,7 @@ import { ConsentPanel } from '../../../../../components/clinic/consents';
 import { DiagnosisText } from '../../../../../components/clinic/diagnoses';
 import { ImmunizationPanel } from '../../../../../components/clinic/immunization-panel';
 import { PatientReports } from '../../../../../components/clinic/medical-report';
+import { MergeHistory } from '../../../../../components/clinic/merge-history';
 import { PatientResults } from '../../../../../components/clinic/patient-results';
 import { Pending, StatusBadge, useLoad } from '../../../../../components/purchases/common';
 import { Empty } from '../../../../../components/ui';
@@ -36,17 +37,30 @@ const BookDialog = dynamic(
   { ssr: false },
 );
 
+const MergeDialog = dynamic(
+  () => import('../../../../../components/clinic/merge-dialog').then((m) => m.MergeDialog),
+  { ssr: false },
+);
+
 export default function ClinicPatientPage() {
   const { id } = useParams<{ id: string }>();
   const { may, writable } = useClinicAccess();
   const file = useLoad(() => api<Patient>(`${CLN}/patients/${id}`), id, CLINIC_ERRORS);
   const [editing, setEditing] = useState(false);
   const [booking, setBooking] = useState(false);
+  const [merging, setMerging] = useState(false);
+  const router = useRouter();
   const p = file.data;
-  if (!p) return <Pending error={file.error} retry={file.reload} />;
+  const keptId = p?.mergedInto?.id;
+  // A merged file is only a pointer: go to the file that was kept.
+  useEffect(() => {
+    if (keptId) router.replace(`/clinic/patients/${keptId}`);
+  }, [keptId, router]);
+  if (!p || keptId) return <Pending error={file.error} retry={file.reload} />;
   const age = ageOf(p.birthDate, today());
   const info: [string, string | null][] = [
     [tr('رقم الملف'), p.fileNo],
+    [tr('ملفات دُمجت فيه'), p.mergedFiles?.join(tr('، ')) || null],
     [tr('الجوال'), p.phone],
     [tr('رقم الهوية'), p.nationalId],
     [tr('العمر'), age === null ? null : String(age)],
@@ -100,6 +114,15 @@ export default function ClinicPatientPage() {
                 onClick={() => setEditing(true)}
               >
                 {tr('تعديل')}
+              </button>
+            ) : null}
+            {may('patients.merge') && may('records.view') && may('records.write') ? (
+              <button
+                type="button"
+                className="t-btn t-btn-secondary"
+                onClick={() => setMerging(true)}
+              >
+                {tr('دمج ملف مكرر')}
               </button>
             ) : null}
           </div>
@@ -182,10 +205,20 @@ export default function ClinicPatientPage() {
         )}
       </section>
       <ConsentPanel source={{ patientId: p.id }} />
+      {p.mergedFiles?.length && may('records.view') ? <MergeHistory patientId={p.id} /> : null}
+      {merging ? (
+        <MergeDialog
+          patient={p}
+          onClose={() => setMerging(false)}
+          // The panels below load by themselves: the whole page is read again.
+          onMerged={() => window.location.reload()}
+        />
+      ) : null}
       {editing ? (
         <PatientDialog
           patient={p}
           onClose={() => setEditing(false)}
+          onStale={file.reload}
           onSaved={() => {
             setEditing(false);
             file.reload();

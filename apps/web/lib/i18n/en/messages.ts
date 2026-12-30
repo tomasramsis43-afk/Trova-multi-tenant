@@ -4,6 +4,8 @@ export const messages: Dictionary = {
   'تعذّر الاتصال بالخادم. تحقق من الإنترنت ثم أعد المحاولة.':
     'Could not reach the server. Check your internet connection and try again.',
   'حدث خطأ في الخادم. أعد المحاولة بعد قليل.': 'A server error happened. Try again shortly.',
+  'تعارضت هذه العملية مع عملية أخرى. أعد المحاولة.':
+    'This conflicted with another operation. Try again.',
   'لم يكتمل الطلب. أعد المحاولة.': 'The request did not complete. Try again.',
   'بعض البيانات غير صحيحة. راجع الحقول ثم أعد المحاولة.':
     'Some data is not valid. Check the fields and try again.',

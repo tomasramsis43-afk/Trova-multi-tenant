@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import type { Prisma, TenantTx } from '@trova/db';
 import { fmt, toDate } from '../accounting/dates.js';
-import { audit, companyDateOf, companyDay, type Ctx } from './common.js';
+import { audit, companyDateOf, companyDay, type Ctx, expectNotMerged } from './common.js';
 import { byPosition, diagnosisView, ranked, writtenCode } from './diagnoses.service.js';
 import type { DiagnosisInput } from './diagnoses.service.js';
 import { ageYears } from './watch.js';
@@ -212,6 +212,7 @@ export class MedicalReportsService {
   }
 
   async list(tx: TenantTx, ctx: Ctx, patientId: string) {
+    await expectNotMerged(tx, patientId);
     const rows = await tx.clinicMedicalReport.findMany({
       where: { patientId },
       orderBy: { number: 'desc' },

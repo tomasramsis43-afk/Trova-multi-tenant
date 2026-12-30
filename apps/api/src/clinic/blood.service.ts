@@ -22,7 +22,15 @@ import {
   type Component,
   type Screening,
 } from './blood-rules.js';
-import { audit, companyDay, companyNow, expectBranch, isDuplicate, type Ctx } from './common.js';
+import {
+  audit,
+  companyDay,
+  companyNow,
+  expectBranch,
+  isDuplicate,
+  type Ctx,
+  expectNotMerged,
+} from './common.js';
 import { addDays } from './doses.js';
 import { LabService } from './lab.service.js';
 import { QualityService } from './quality.service.js';
@@ -621,6 +629,7 @@ export class BloodService {
       select: { id: true, nameAr: true },
       orderBy: { createdAt: 'asc' },
     });
+    await expectNotMerged(tx, id);
     await audit(tx, ctx, 'blood.patient_view', 'clinic_patient', id);
     return {
       name: p.name,
@@ -690,8 +699,10 @@ export class BloodService {
   }
 
   /** One change to, or decision on, a patient's group at a time. */
-  private lockGroup(tx: TenantTx, ctx: Ctx, patientId: string) {
-    return this.serial(tx, ctx, `clinic_blood_group:${patientId}`);
+  private async lockGroup(tx: TenantTx, ctx: Ctx, patientId: string) {
+    await this.serial(tx, ctx, `clinic_blood_group:${patientId}`);
+    // A merge that ran meanwhile moved this file's groups and crossmatches: start again.
+    await expectNotMerged(tx, patientId);
   }
 
   /** The test was made before the group last changed. */

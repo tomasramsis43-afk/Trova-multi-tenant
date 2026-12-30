@@ -116,6 +116,11 @@ export interface Medical {
   medicalNotes: string | null;
 }
 export interface Patient extends PatientRow {
+  /** Set on a file merged into another; absent from a server without merging. */
+  mergedInto?: { id: string; fileNo: string } | null;
+  mergedFiles?: string[];
+  /** The version of the file; absent from a server that does not check it. */
+  updatedAt?: string;
   nationalId: string | null;
   address: string | null;
   emergencyContact: string | null;
