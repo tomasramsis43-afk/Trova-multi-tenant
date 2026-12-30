@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { api } from '../../lib/api';
 import { today } from '../../lib/ledger';
 import { tr } from '../../lib/i18n';
-import { can } from '../../lib/nav';
+import { can, canCompany } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { latin } from '../inventory/common';
 import { DialogButtons } from '../purchases/common';
@@ -96,7 +96,8 @@ export function CloseRequestDialog({
   // The server checks again: these only hide what would be refused.
   const mayPay = request.managed
     ? can(access, 'realestate.payouts')
-    : can(access, 'accounting.journal.post') && can(access, 'accounting.journal.create');
+    : canCompany(access, 'accounting.journal.post') &&
+      canCompany(access, 'accounting.journal.create');
   const accounts = options.branches.find((b) => b.id === request.branchId)?.accounts ?? [];
   const [requestId] = useState(() => crypto.randomUUID());
   const [date, setDate] = useState(today());

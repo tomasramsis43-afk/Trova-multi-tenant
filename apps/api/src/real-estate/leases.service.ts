@@ -829,7 +829,8 @@ export class LeasesService {
         accountId: input.accountId,
         amount: input.amount,
         date,
-        feePercent: lease.feePercent!.toFixed(),
+        // A charge passed through (a repair, a utility bill, a penalty) earns no management fee.
+        feePercent: row.note ? '0' : lease.feePercent!.toFixed(),
       });
       return { id: input.requestId };
     }
@@ -853,7 +854,7 @@ export class LeasesService {
     tx: TenantTx,
     ctx: Ctx,
     lease: { branchId: string; number: string },
-    row: { id: string; seq: number },
+    row: { id: string; seq: number; note: string | null },
     input: {
       requestId: string;
       accountId: string;
@@ -870,7 +871,7 @@ export class LeasesService {
       branchId: lease.branchId,
       sourceType: 'realestate.collection',
       sourceId: input.requestId,
-      memo: `${back ? 'رد إيجار للمستأجر' : 'تحصيل إيجار لحساب المالك'}، عقد ${lease.number}، قسط ${row.seq}`,
+      memo: `${back ? 'رد إيجار للمستأجر' : 'تحصيل إيجار لحساب المالك'}، عقد ${lease.number}، ${row.note ?? `قسط ${row.seq}`}`,
       lines: [
         { accountId: back ? funds : input.accountId, debit: money },
         { accountId: back ? input.accountId : funds, credit: money },
@@ -1311,7 +1312,7 @@ export class LeasesService {
     tx: TenantTx,
     ctx: Ctx,
     lease: { branchId: string; number: string },
-    row: { id: string; seq: number },
+    row: { id: string; seq: number; note: string | null },
     amount: string,
     accountId: string,
   ) {

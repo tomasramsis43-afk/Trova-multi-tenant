@@ -436,7 +436,11 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
       </section>
       {open?.kind === 'collect' && options ? (
         <MoneyDialog
-          title={tr('تحصيل القسط {n}', { n: open.row.seq })}
+          title={
+            open.row.note
+              ? tr('تحصيل: {title}', { title: open.row.note })
+              : tr('تحصيل القسط {n}', { n: open.row.seq })
+          }
           branchId={l.branchId}
           options={options}
           initial={left(open.row)}

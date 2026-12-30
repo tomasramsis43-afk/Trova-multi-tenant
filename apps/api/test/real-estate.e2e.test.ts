@@ -888,6 +888,17 @@ describe('maintenance requests on units', () => {
       accountId: x.cash,
       amount: '150',
     }).expect(201);
+    // Payment used once cannot close a second request.
+    const other = (
+      await send(c.s, 'post', '/v1/realestate/requests', { unitId, title: 'تسريب مياه' }).expect(
+        201,
+      )
+    ).body.id as string;
+    await send(c.s, 'post', `/v1/realestate/requests/${other}/done`, {
+      ...body,
+      recharge: undefined,
+      expenseAccountId: accounts[0]!.id,
+    }).expect(409);
   });
 
   it('takes a managed unit’s repair out of the owner’s money, and cancels an unwanted one', async () => {

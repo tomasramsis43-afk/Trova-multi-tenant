@@ -269,4 +269,8 @@ export const realEstate: Dictionary = {
   'طلب الصيانة غير موجود.': 'Maintenance request not found.',
   'أُغلق هذا الطلب من قبل.': 'This request is already closed.',
   'لا يوجد عقد ساري لتحميل المستأجر.': 'There is no running contract to charge the tenant on.',
+  'تحصيل: {title}': 'Collect: {title}',
+  'لا يمكن أن يكون تاريخ البلاغ بعد اليوم.': 'The report date cannot be after today.',
+  'تمنع سياسة الاعتماد في الشركة ترحيل المصروف الآن.':
+    "The company's approval policy does not allow posting the expense now.",
 };

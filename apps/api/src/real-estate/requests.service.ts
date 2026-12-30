@@ -62,6 +62,7 @@ export class RequestsService {
     const { unit, property } = await this.unit(tx, scope, input.unitId);
     const today = await companyDay(tx, ctx.tenantId);
     const day = toDate(input.date ?? today);
+    if (day > toDate(today)) throw new BadRequestException({ code: 'DATE_IN_FUTURE' });
     // Who lives there now, if anyone.
     const lease = await tx.reLease.findFirst({
       where: {
@@ -164,6 +165,13 @@ export class RequestsService {
     return row;
   }
 
+  /** The same payment cannot close two requests. */
+  private async unused(tx: TenantTx, link: { ownerMoveId?: string; expenseEntryId?: string }) {
+    if (await tx.reRequest.count({ where: link })) {
+      throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
+    }
+  }
+
   /**
    * The work is done. A cost is booked as the company's expense, or taken out of the owner's money
    * for a managed property; and what the tenant must pay of it becomes a charge on their contract.
@@ -203,6 +211,7 @@ export class RequestsService {
             note: row.title,
           })
         ).id;
+        await this.unused(tx, { ownerMoveId });
       } else {
         if (!AuthzService.allows(grants, 'accounting.journal.post')) {
           throw new ForbiddenException({
@@ -222,7 +231,12 @@ export class RequestsService {
           taxCodeId: input.taxCodeId,
           memo: `صيانة ${property.name}: ${row.title}`.slice(0, 500),
         });
+        // A voucher waiting for approval is not yet a cost; refusing it would strand the request.
+        if (voucher.status === 'pending_approval') {
+          throw new ConflictException({ code: 'EXPENSE_NEEDS_APPROVAL' });
+        }
         expenseEntryId = voucher.entryId;
+        await this.unused(tx, { expenseEntryId });
       }
     }
     let chargeId: string | null = null;

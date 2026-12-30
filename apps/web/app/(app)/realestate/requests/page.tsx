@@ -57,7 +57,7 @@ export default function RequestsPage() {
       <div className="t-ph">
         <h1>{tr('طلبات الصيانة')}</h1>
         <div className="t-row t-push">
-          {manage && form.data ? (
+          {manage && form.data?.properties.length ? (
             <button type="button" className="t-btn t-btn-primary" onClick={() => setOpen('new')}>
               {tr('طلب جديد')}
             </button>
@@ -77,7 +77,7 @@ export default function RequestsPage() {
           </button>
         ))}
       </div>
-      {act.error ? <Alert tone="bad" title={act.error} /> : null}
+      {(act.error ?? form.error) ? <Alert tone="bad" title={(act.error ?? form.error)!} /> : null}
       {!list.data ? (
         <Pending error={list.error} retry={list.reload} />
       ) : list.data.length === 0 ? (

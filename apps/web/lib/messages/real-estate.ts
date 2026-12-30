@@ -50,5 +50,7 @@ export const REAL_ESTATE_ERRORS: Record<string, string> = {
   REQUEST_NOT_FOUND: 'طلب الصيانة غير موجود.',
   REQUEST_CLOSED: 'أُغلق هذا الطلب من قبل.',
   NO_TENANT_TO_CHARGE: 'لا يوجد عقد ساري لتحميل المستأجر.',
+  DATE_IN_FUTURE: 'لا يمكن أن يكون تاريخ البلاغ بعد اليوم.',
+  EXPENSE_NEEDS_APPROVAL: 'تمنع سياسة الاعتماد في الشركة ترحيل المصروف الآن.',
   CHART_GROUP_MISSING: 'دليل الحسابات ناقص مجموعة الالتزامات المتداولة.',
 };
