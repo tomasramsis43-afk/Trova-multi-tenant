@@ -1,5 +1,6 @@
 import {
   Body,
+  ConflictException,
   Controller,
   Delete,
   Get,
@@ -169,6 +170,13 @@ function drugRows(
        AND (${filter.exclude ?? null}::uuid IS NULL OR i.id <> ${filter.exclude ?? null}::uuid)
      ORDER BY i.name_ar, i.sku
      LIMIT 200`;
+}
+
+/** A medicine sold while controlled stays in the register: its history must not disappear. */
+async function keepRegister(tx: TenantTx, itemId: string): Promise<void> {
+  if (await tx.stockMove.count({ where: { itemId, kind: 'sale_issue' } })) {
+    throw new ConflictException({ code: 'CONTROLLED_HAS_SALES' });
+  }
 }
 
 @Controller('pharmacy')
@@ -378,7 +386,16 @@ export class PharmacyController {
     return inTenant(this.prisma, req, async (tx) => {
       const item = await tx.item.findFirst({ where: { id: itemId }, select: { id: true } });
       if (!item) throw new NotFoundException({ code: 'ITEM_NOT_FOUND' });
-      const data = { ...body, ingredientKey: ingredientKey(body.ingredient) };
+      const before = await tx.drugInfo.findFirst({ where: { itemId } });
+      const controlled = body.controlled ?? before?.controlled ?? false;
+      if (before?.controlled && !controlled) await keepRegister(tx, itemId);
+      const data = {
+        ...body,
+        controlled,
+        // A controlled medicine is always a prescription one.
+        prescription: body.prescription || controlled,
+        ingredientKey: ingredientKey(body.ingredient),
+      };
       await tx.drugInfo.upsert({
         where: { tenantId_itemId: { tenantId: ctx.tenantId, itemId } },
         create: { tenantId: ctx.tenantId, itemId, ...data },
@@ -401,6 +418,8 @@ export class PharmacyController {
   remove(@Req() req: AuthzRequest, @Param('itemId', new ParseUUIDPipe()) itemId: string) {
     const ctx = ctxOf(req);
     return inTenant(this.prisma, req, async (tx) => {
+      const before = await tx.drugInfo.findFirst({ where: { itemId } });
+      if (before?.controlled) await keepRegister(tx, itemId);
       const { count } = await tx.drugInfo.deleteMany({ where: { itemId } });
       if (!count) throw new NotFoundException({ code: 'DRUG_NOT_FOUND' });
       await writeAudit(tx, {

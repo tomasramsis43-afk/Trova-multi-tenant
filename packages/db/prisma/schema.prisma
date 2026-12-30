@@ -5800,6 +5800,8 @@ model PharmacyRxRecord {
   recipientName String?  @map("recipient_name")
   recipientId   String?  @map("recipient_id")
   createdBy     String   @map("created_by") @db.Uuid
+  /// What each correction replaced, with who made it and when.
+  history       Json     @default("[]")
   updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@id([tenantId, invoiceId])

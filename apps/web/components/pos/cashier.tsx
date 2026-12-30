@@ -282,6 +282,8 @@ export function Cashier({
   const rxAsked = pharmacyRx && cart.some((l) => drugOfLine(l)?.prescription);
   const rxNeeded = pharmacyRx && cart.some((l) => drugOfLine(l)?.controlled);
   const rxShort = rxNeeded && !rxComplete(rx);
+  // Typed for one customer: gone with the medicine it was for, so it cannot follow to the next.
+  if (!rxAsked && !rxNeeded && rx !== EMPTY_RX) setRx(EMPTY_RX);
   const canPay = priced !== null && discountOk && canSign && !short && !badLink && !rxShort;
   const LOCKED = tr('الأصناف مقفلة أثناء دفع طلب. ألغِ ربط الطلب لتبدأ بيعًا آخر.');
 
@@ -553,7 +555,7 @@ export function Cashier({
         receipt: data,
         ...(member ? { loyalty: { phone: member, ...(points ? { points } : {}) } } : {}),
         // Only with a medicine that calls for it: nothing is left over from another sale.
-        ...(rxAsked && rxBody(rx) ? { rx: rxBody(rx) } : {}),
+        ...((rxAsked || rxNeeded) && rxBody(rx) ? { rx: rxBody(rx) } : {}),
       });
       reset();
       setOpen({ kind: 'receipt', number: `${config.deviceCode}-${sale.seq}`, data, fresh: true });

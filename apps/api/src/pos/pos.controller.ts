@@ -29,6 +29,7 @@ import {
   type AuthzRequest,
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
+import { AuthzService } from '../authz/authz.service.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { effectivePrice, tillPrices, type Price } from '../sales/list-prices.js';
 import { offersFrom } from '../sales/offers.js';
@@ -121,6 +122,16 @@ async function drawerAccounts(tx: TenantTx, scope: BranchScope, id?: string) {
 }
 
 /** The lines of a refused sale that name an item. Nothing in it is trusted. */
+/** The prescription and recipient on a signed sale are the register's to show, nobody else's. */
+function withoutRx(payload: string): string {
+  try {
+    const { rx, ...rest } = JSON.parse(payload) as { rx?: unknown };
+    return rx === undefined ? payload : JSON.stringify(rest);
+  } catch {
+    return '';
+  }
+}
+
 function refusedItems(payload: string): { itemId: string; qty: string }[] {
   const line = z.object({ itemId: z.string().uuid(), qty: z.string().max(20) });
   try {
@@ -862,8 +873,10 @@ export class PosController {
       });
       const itemName = new Map(items.map((i) => [i.id, i.nameAr]));
       const userName = new Map(users.map((u) => [u.id, loginName(u.email)]));
+      const recipients = AuthzService.allows(req.grants!, 'pharmacy.register.view');
       return rows.map(({ syncedBy, ...r }, n) => ({
         ...r,
+        payload: recipients ? r.payload : withoutRx(r.payload),
         cashier: userName.get(syncedBy) ?? null,
         items: lines[n]!.map((l) => ({ name: itemName.get(l.itemId) ?? null, qty: l.qty })),
       }));

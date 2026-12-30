@@ -166,6 +166,10 @@ export const pharmacy: Dictionary = {
   'ما صُرف من قبل': 'Dispensed before',
   'لا يمكن بيع هذا الصنف. راجع سعر البيع والضريبة في شاشة الأصناف.':
     'This item cannot be sold. Check its sale price and tax on the items screen.',
+  'معدّل {n}': 'Edited {n}',
+  كان: 'was',
+  'صُرف هذا الدواء وهو مراقب، فيبقى في السجل ولا تُلغى علامته ولا بياناته.':
+    'This medicine was sold while controlled, so it stays in the register and keeps its mark and details.',
   'سجل الأدوية المراقبة': 'Controlled medicines register',
   'دواء مراقب (يُقيَّد في سجل الأدوية المراقبة)':
     'Controlled medicine (recorded in the controlled register)',

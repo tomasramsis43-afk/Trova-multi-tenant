@@ -42,10 +42,27 @@ export async function saveRx(
     recipientName: rx.recipientName ?? null,
     recipientId: rx.recipientId ?? null,
   };
+  const key = { tenantId_invoiceId: { tenantId: ctx.tenantId, invoiceId } };
+  const before = await tx.pharmacyRxRecord.findUnique({ where: key });
+  // A register is corrected, never rewritten: what a value replaced is kept.
+  const replaced = before
+    ? Object.fromEntries(
+        Object.entries(data).flatMap(([k, v]) => {
+          const old = before[k as keyof typeof data];
+          return old && old !== v ? [[k, old]] : [];
+        }),
+      )
+    : {};
+  const history = Object.keys(replaced).length
+    ? [
+        ...(before!.history as object[]),
+        { at: new Date().toISOString(), by: ctx.userId, ...replaced },
+      ]
+    : undefined;
   await tx.pharmacyRxRecord.upsert({
-    where: { tenantId_invoiceId: { tenantId: ctx.tenantId, invoiceId } },
+    where: key,
     create: { tenantId: ctx.tenantId, invoiceId, createdBy: ctx.userId, ...data },
-    update: data,
+    update: { ...data, history },
     select: { invoiceId: true },
   });
 }

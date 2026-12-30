@@ -15,7 +15,7 @@ import { api } from '../../../../lib/api';
 import { formatDate } from '../../../../lib/format';
 import { tr } from '../../../../lib/i18n';
 import { PHARMACY_ERRORS } from '../../../../lib/messages/pharmacy';
-import { canCompany } from '../../../../lib/nav';
+import { can } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 
 interface Drug {
@@ -43,6 +43,15 @@ interface Row {
   recipientName: string | null;
   recipientId: string | null;
   missing: boolean;
+  history:
+    | {
+        at: string;
+        rxNumber?: string;
+        doctor?: string;
+        recipientName?: string;
+        recipientId?: string;
+      }[]
+    | null;
 }
 
 interface Register {
@@ -76,7 +85,8 @@ const monthStart = () => `${today().slice(0, 8)}01`;
 
 export default function ControlledPage() {
   const { access } = useSession();
-  const canEdit = canCompany(access, 'pharmacy.register.manage') && access.subscription.writable;
+  // A branch pharmacist too: the server keeps each to their own branches.
+  const canEdit = can(access, 'pharmacy.register.manage') && access.subscription.writable;
   const drugs = useLoad(() => api<Drug[]>(`${PHARM}/controlled`), '', PHARMACY_ERRORS);
   const [picked, setPicked] = useState('');
   const [from, setFrom] = useState(monthStart);
@@ -204,6 +214,19 @@ export default function ControlledPage() {
                           <td data-label={tr('المستلم')}>
                             {x.recipientName}
                             {x.recipientId ? <div className="t-num">{x.recipientId}</div> : null}
+                            {x.history?.length ? (
+                              <details>
+                                <summary>{tr('معدّل {n}', { n: x.history.length })}</summary>
+                                {x.history.map((h) => (
+                                  <div key={h.at} className="t-muted">
+                                    <bdi>{formatDate(h.at.slice(0, 10))}</bdi>: {tr('كان')}{' '}
+                                    {[h.rxNumber, h.doctor, h.recipientName, h.recipientId]
+                                      .filter(Boolean)
+                                      .join(' · ')}
+                                  </div>
+                                ))}
+                              </details>
+                            ) : null}
                             {x.missing ? (
                               <span className="t-badge is-bad">{tr('بيانات ناقصة')}</span>
                             ) : null}

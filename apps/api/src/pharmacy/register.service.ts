@@ -27,6 +27,8 @@ export interface RegisterRow {
   recipientName: string | null;
   recipientId: string | null;
   missing: boolean;
+  /** The values that corrections replaced, oldest first. */
+  history: ({ at: string } & Partial<Record<string, string>>)[] | null;
 }
 
 /** The controlled medicines register: every movement of one medicine with the balance after it. */
@@ -76,7 +78,8 @@ export class RegisterService {
            AND (${own}::uuid[] IS NULL OR m.warehouse_id = ANY (${own}::uuid[]))
       )
       SELECT m.id, m.date::text AS date, m.kind::text AS kind,
-             COALESCE(si.number, cn.number, pi.number, gr.number) AS number,
+             COALESCE(si.number, cn.number, pi.number, gr.number, sa.number, st.number, pr.number)
+               AS number,
              w.name_ar AS warehouse, m.lot_code AS "lotCode",
              COALESCE(c.name_ar, sp.name_ar, gs.name_ar) AS party,
              CASE WHEN m.qty > 0 THEN m.qty::text END AS "qtyIn",
@@ -84,7 +87,7 @@ export class RegisterService {
              m.balance::text AS balance,
              COALESCE(si.id, cn.invoice_id) AS "invoiceId",
              r.rx_number AS "rxNumber", r.doctor, r.recipient_name AS "recipientName",
-             r.recipient_id AS "recipientId",
+             r.recipient_id AS "recipientId", r.history,
              (si.id IS NOT NULL AND m.qty < 0
                AND (r.rx_number IS NULL OR r.doctor IS NULL OR r.recipient_name IS NULL
                     OR r.recipient_id IS NULL)) AS missing
@@ -97,6 +100,11 @@ export class RegisterService {
           ON m.source_type = 'purchase_invoice' AND pi.id::text = m.source_id
         LEFT JOIN goods_receipts gr ON m.source_type = 'goods_receipt' AND gr.id::text = m.source_id
         LEFT JOIN suppliers gs ON gs.id = gr.supplier_id
+        LEFT JOIN stock_adjustments sa
+          ON m.source_type IN ('stock_adjustment', 'stock_adjustment_reversal')
+         AND sa.id::text = m.source_id
+        LEFT JOIN stock_transfers st ON m.source_type = 'stock_transfer' AND st.id::text = m.source_id
+        LEFT JOIN purchase_returns pr ON m.source_type = 'purchase_return' AND pr.id::text = m.source_id
         LEFT JOIN customers c ON c.id = si.customer_id
         LEFT JOIN suppliers sp ON sp.id = pi.supplier_id
         LEFT JOIN pharmacy_rx_records r ON r.invoice_id = COALESCE(si.id, cn.invoice_id)

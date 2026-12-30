@@ -140,6 +140,20 @@ describe('pharmacy: the controlled medicines register', () => {
     await send(c.s, 'put', `/v1/pharmacy/controlled/records/${invoice}`, RX).expect(200);
     const after = (await get(c.s, path).expect(200)).body;
     expect(after.rows[1]).toMatchObject({ missing: false, ...RX });
+    // A correction keeps what it replaced.
+    await send(c.s, 'put', `/v1/pharmacy/controlled/records/${invoice}`, {
+      ...RX,
+      doctor: 'د. منى',
+    }).expect(200);
+    const corrected = (await get(c.s, path).expect(200)).body.rows[1];
+    expect(corrected.history).toMatchObject([{ doctor: RX.doctor }]);
+    // Sold while controlled: neither the mark nor the medicine's details come off.
+    const off = await send(c.s, 'put', `/v1/pharmacy/drugs/${med}`, {
+      ingredient: 'tramadol',
+      controlled: false,
+    }).expect(409);
+    expect(off.body.code).toBe('CONTROLLED_HAS_SALES');
+    await send(c.s, 'delete', `/v1/pharmacy/drugs/${med}`).expect(409);
   });
 
   it('keeps the register to its permissions and to its own company', async () => {

@@ -9,6 +9,8 @@ CREATE TABLE "pharmacy_rx_records" (
     "recipient_name" TEXT,
     "recipient_id" TEXT,
     "created_by" UUID NOT NULL,
+    -- What each correction replaced, with who made it and when.
+    "history" JSONB NOT NULL DEFAULT '[]',
     "updated_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "pharmacy_rx_records_pkey" PRIMARY KEY ("tenant_id", "invoice_id")
 );
