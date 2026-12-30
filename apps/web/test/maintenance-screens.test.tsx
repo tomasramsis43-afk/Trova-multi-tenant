@@ -657,3 +657,55 @@ describe('technician visits', () => {
     await waitFor(() => expect(sent('DELETE')).toHaveLength(1));
   });
 });
+
+const QUOTE = {
+  id: 'q1',
+  status: 'pending',
+  lines: [{ description: 'ضاغط', qty: '1', unitPrice: '1000' }],
+  taxCodeId: 't1',
+  pricesIncludeTax: false,
+  net: '1000',
+  tax: '150',
+  total: '1150',
+  validUntil: '2099-01-01',
+  notes: null,
+  approverName: null,
+  method: null,
+  reason: null,
+};
+const CUSTOMER = { id: 'c1', nameAr: 'شركة النيل' };
+
+describe('repair quotes', () => {
+  it('holds the start buttons until the customer answers, and records the approval', async () => {
+    replies[`GET ${M}/orders/o1`] = ok({ ...ORDER, customer: CUSTOMER, quote: QUOTE });
+    replies[`POST ${M}/orders/o1/quote/q1/decision`] = ok({ ok: true });
+    mount(<OrderPage />);
+    await screen.findByRole('region', { name: 'عرض السعر' });
+    expect(screen.queryByRole('button', { name: 'بدء العمل' })).toBeNull();
+    press('تسجيل موافقة العميل');
+    confirm('تسجيل الموافقة');
+    await waitFor(() => expect(sent('POST')).toHaveLength(1));
+    expect(sent('POST')[0]!.body).toEqual({
+      approved: true,
+      approverName: 'شركة النيل',
+      method: 'in_person',
+    });
+  });
+
+  it('writes a new quote line by line', async () => {
+    replies[`GET ${M}/orders/o1`] = ok({ ...ORDER, customer: CUSTOMER, quote: null });
+    replies['GET /v1/sales/tax-codes'] = ok([{ id: 't1', nameAr: 'أساسية', isActive: true }]);
+    replies[`POST ${M}/orders/o1/quote`] = ok({ id: 'q1' }, 201);
+    mount(<OrderPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'عرض سعر جديد' }));
+    fireEvent.change(await screen.findByLabelText('بيان البند 1'), { target: { value: 'ضاغط' } });
+    type('سعر البند 1', '1000');
+    type('رمز الضريبة', 't1');
+    confirm('حفظ العرض');
+    await waitFor(() => expect(sent('POST')).toHaveLength(1));
+    expect(sent('POST')[0]!.body).toMatchObject({
+      lines: [{ description: 'ضاغط', qty: '1', unitPrice: '1000' }],
+      taxCodeId: 't1',
+    });
+  });
+});

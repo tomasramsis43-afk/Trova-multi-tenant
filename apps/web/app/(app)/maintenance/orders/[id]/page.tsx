@@ -23,7 +23,9 @@ import {
 } from '../../../../../components/maintenance/order-dialogs';
 import { InvoiceDialog } from '../../../../../components/maintenance/invoice-dialog';
 import { PartsSection } from '../../../../../components/maintenance/parts';
+import { QuotePaper, QuoteSection } from '../../../../../components/maintenance/quote';
 import { SignatureDialog } from '../../../../../components/maintenance/signature-pad';
+import { useSeller } from '../../../../../components/print/a4-document';
 import { VisitDialog } from '../../../../../components/maintenance/visit-dialog';
 import { VisitPaper } from '../../../../../components/maintenance/visit-paper';
 import { ConfirmDialog, money, Pending, useLoad } from '../../../../../components/purchases/common';
@@ -54,6 +56,9 @@ export default function MaintenanceOrderPage() {
   const order = useLoad(() => api<Order>(`${MNT}/orders/${id}`), id, MAINTENANCE_ERRORS);
   const [asking, setAsking] = useState<Asking>(null);
   const { busy, failure, save } = useMntSave();
+  const [paper, setPaper] = useState<'visit' | 'quote'>('visit');
+  // Fetched with the page, so it is there when the quote is printed.
+  const seller = useSeller();
   const options = useLoad(
     () => (may('orders.manage') ? api<Options>(`${MNT}/options`) : Promise.resolve(null)),
     String(may('orders.manage')),
@@ -119,8 +124,10 @@ export default function MaintenanceOrderPage() {
         </div>
       </div>
       <div className="t-row mnt-hits">
-        {work && o.status === 'open' ? button(tr('بدء العمل'), 'start', 't-btn-primary') : null}
-        {work && open
+        {work && o.status === 'open' && o.quote?.status !== 'pending'
+          ? button(tr('بدء العمل'), 'start', 't-btn-primary')
+          : null}
+        {work && open && o.quote?.status !== 'pending'
           ? button(tr('إنهاء'), 'finish', o.status === 'open' ? 't-btn-secondary' : 't-btn-primary')
           : null}
         {work && open && o.isDown ? (
@@ -161,7 +168,21 @@ export default function MaintenanceOrderPage() {
       </div>
       {order.error ? <Alert tone="bad" title={order.error} /> : null}
       <FailureAlert failure={failure} />
-      <VisitPaper order={o} />
+      {paper === 'quote' && o.quote && 'total' in o.quote ? (
+        <QuotePaper order={o} quote={o.quote} seller={seller} />
+      ) : (
+        <VisitPaper order={o} />
+      )}
+      <QuoteSection
+        order={o}
+        onChange={() => order.reload()}
+        onPrint={() => {
+          setPaper('quote');
+          window.addEventListener('afterprint', () => setPaper('visit'), { once: true });
+          // The paper mounts first.
+          setTimeout(() => window.print(), 100);
+        }}
+      />
       {asking === 'visit' && options.data ? (
         <VisitDialog
           order={{

@@ -146,6 +146,8 @@ export interface Order extends OrderRow {
   /** Absent on a server that has not been redeployed. */
   visitAt?: string | null;
   visitMinutes?: number | null;
+  /** Only the state for whoever may not see prices. */
+  quote?: Quote | Pick<Quote, 'status'> | null;
   signature?: { signerName: string; signedAt: string; image: string } | null;
   planDue: string | null;
   reportedBy: Person;
@@ -174,6 +176,22 @@ export interface PartsItem {
   lots: { code: string; qty: string; expiryDate: string | null }[];
 }
 
+export interface Quote {
+  id: string;
+  status: 'pending' | 'approved' | 'rejected';
+  lines: { description: string; qty: string; unitPrice: string }[];
+  taxCodeId: string;
+  pricesIncludeTax: boolean;
+  net: string;
+  tax: string;
+  total: string;
+  validUntil: string;
+  notes: string | null;
+  approverName: string | null;
+  method: 'in_person' | 'phone' | 'message' | null;
+  reason: string | null;
+}
+
 export interface VisitCard {
   id: string;
   number: string;
@@ -188,6 +206,7 @@ export interface VisitCard {
   location: string | null;
   customer: { name: string; phone: string | null; address: string | null } | null;
   signed: boolean;
+  quotePending?: boolean;
 }
 export interface Calendar {
   date: string;

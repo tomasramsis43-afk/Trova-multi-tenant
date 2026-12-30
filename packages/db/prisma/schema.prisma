@@ -1489,6 +1489,7 @@ model TaxCode {
   items         Item[]
   expenses      ExpenseVoucher[]
   maintContracts MaintContract[]
+  maintQuotes MaintQuote[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -3738,6 +3739,7 @@ model MaintOrder {
 
   customerId String? @map("customer_id") @db.Uuid
   invoiceId  String? @map("invoice_id") @db.Uuid
+  quotes MaintQuote[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, number])
@@ -3785,6 +3787,34 @@ model MaintPartLine {
 
   @@id([tenantId, issueId, lineNo])
   @@map("maint_part_lines")
+}
+
+model MaintQuote {
+  id               String     @id @default(uuid(7)) @db.Uuid
+  tenantId         String     @map("tenant_id") @db.Uuid
+  orderId          String     @map("order_id") @db.Uuid
+  lines            Json
+  taxCodeId        String     @map("tax_code_id") @db.Uuid
+  pricesIncludeTax Boolean    @map("prices_include_tax")
+  net              Decimal    @db.Decimal(20, 6)
+  tax              Decimal    @db.Decimal(20, 6)
+  total            Decimal    @db.Decimal(20, 6)
+  validUntil       DateTime   @map("valid_until") @db.Date
+  notes            String?
+  status           String     @default("pending")
+  approverName     String?    @map("approver_name")
+  method           String?
+  reason           String?
+  decidedAt        DateTime?  @map("decided_at") @db.Timestamptz(6)
+  decidedBy        String?    @map("decided_by") @db.Uuid
+  createdBy        String     @map("created_by") @db.Uuid
+  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  order            MaintOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "maint_quotes_order_fkey")
+  taxCode          TaxCode    @relation(fields: [tenantId, taxCodeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_quotes_tax_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, orderId])
+  @@map("maint_quotes")
 }
 
 model MaintSignature {

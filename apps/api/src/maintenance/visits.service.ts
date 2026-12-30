@@ -48,6 +48,7 @@ export interface VisitCard {
   location: string | null;
   customer: { name: string; phone: string | null; address: string | null } | null;
   signed: boolean;
+  quotePending: boolean;
 }
 
 /** The technicians' days, and the signature a customer gives on the work. */
@@ -152,6 +153,7 @@ export class VisitsService {
       include: {
         equipment: { select: { name: true, location: true } },
         signature: { select: { orderId: true } },
+        quotes: { where: { status: 'pending' }, select: { id: true } },
       },
     });
     const customers = new Map(
@@ -195,6 +197,7 @@ export class VisitsService {
             }
           : null,
         signed: o.signature !== null,
+        quotePending: o.quotes.length > 0,
       };
     });
   }
