@@ -109,11 +109,15 @@ describe('restaurant serving order', () => {
     }).expect(200);
     expect((marked.body as { updated: string[] }).updated).toEqual([]);
 
-    await post(r.c.s, `/v1/restaurant/orders/${id}/fire`);
+    const fire = (course: number) =>
+      send(r.c.s, 'post', `/v1/restaurant/orders/${id}/fire`, { course });
+    await fire(2).expect(200);
     expect(await held(r, id)).toEqual(['CAKE']);
-    await post(r.c.s, `/v1/restaurant/orders/${id}/fire`);
+    // The same tap again does not call for the dessert.
+    await fire(2).expect(409);
+    await fire(3).expect(200);
     expect(await held(r, id)).toEqual([]);
-    await send(r.c.s, 'post', `/v1/restaurant/orders/${id}/fire`, {}).expect(409);
+    await fire(3).expect(409);
   });
 
   it('keeps a new dish with its course that is still waiting', async () => {

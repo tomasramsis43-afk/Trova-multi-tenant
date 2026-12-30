@@ -151,6 +151,25 @@ export function OrderScreen({ id }: { id: string }) {
     });
   }
 
+  const waiting = o.lines.filter((l) => l.held && l.status === 'sent');
+
+  /** The kitchen gets its slip again, now for what was called for. */
+  async function fire() {
+    const before = o!.lines;
+    await change(async () => {
+      const course = Math.min(...waiting.map((l) => l.course ?? 0));
+      const res = await api<{ lines: string[] }>(`${base}/fire`, {
+        method: 'POST',
+        body: { course },
+      });
+      const fired = before.filter((l) => res.lines.includes(l.id));
+      setTicket({
+        round: fired[0]?.round ?? 1,
+        lines: fired.map((l) => ({ ...l, held: false })),
+      });
+    });
+  }
+
   const served = (lines: OrderLine[]) =>
     void act('POST', 'lines/served', { lineIds: lines.map((l) => l.id) });
   const status = ORDER_STATUS[o.status];
@@ -312,14 +331,12 @@ export function OrderScreen({ id }: { id: string }) {
                   {fresh.length ? ` (${fresh.length})` : ''}
                 </button>
               ) : null}
-              {manage &&
-              o.status === 'open' &&
-              o.lines.some((l) => l.held && l.status === 'sent') ? (
+              {manage && o.status !== 'cancelled' && waiting.length ? (
                 <button
                   type="button"
                   className="t-btn t-btn-secondary"
                   disabled={busy}
-                  onClick={() => void act('POST', 'fire', {})}
+                  onClick={() => void fire()}
                 >
                   {tr('قدّم المرحلة التالية')}
                 </button>

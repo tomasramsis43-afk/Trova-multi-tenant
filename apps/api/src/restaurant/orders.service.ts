@@ -550,14 +550,18 @@ export class OrdersService {
   }
 
   /** Calls for the next course: what was held for it starts cooking now. */
-  async fire(tx: TenantTx, ctx: Ctx, orderId: string) {
-    const order = await lockOpenOrder(tx, orderId);
+  async fire(tx: TenantTx, ctx: Ctx, orderId: string, expected: number) {
+    // A table may pay before its main course is called for.
+    const order = await lockOrder(tx, orderId);
+    if (order.status === 'cancelled') throw new ConflictException({ code: 'ORDER_CLOSED' });
     const held = await tx.restaurantOrderLine.findMany({
       where: { orderId, held: true, status: { not: 'cancelled' } },
       select: { id: true, course: true },
     });
     if (!held.length) throw new ConflictException({ code: 'NOTHING_HELD' });
     const course = Math.min(...held.map((l) => l.course ?? 0));
+    // A second tap, or a second waiter, must not call for the course after.
+    if (course !== expected) throw new ConflictException({ code: 'COURSE_CHANGED' });
     const ids = held.filter((l) => (l.course ?? 0) === course).map((l) => l.id);
     await tx.restaurantOrderLine.updateMany({
       where: { id: { in: ids } },

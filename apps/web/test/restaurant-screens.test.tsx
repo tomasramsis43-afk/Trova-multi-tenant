@@ -389,7 +389,9 @@ describe('an order', () => {
     mount(<OrderPage />);
     expect(await screen.findByText('مؤجل')).toBeTruthy();
     fireEvent.click(button('قدّم المرحلة التالية'));
-    await waitFor(() => expect(sent('POST', '/v1/restaurant/orders/o1/fire')).toEqual([{}]));
+    await waitFor(() =>
+      expect(sent('POST', '/v1/restaurant/orders/o1/fire')).toEqual([{ course: 2 }]),
+    );
   });
 
   it('offers no voiding or cancelling without the permission', async () => {

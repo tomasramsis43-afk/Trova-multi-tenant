@@ -245,4 +245,5 @@ export const restaurant: Dictionary = {
   'الأطباق الرئيسية': 'Main courses',
   الحلويات: 'Desserts',
   'قدّم المرحلة التالية': 'Serve the next course',
+  'طُلبت هذه المرحلة بالفعل. حدّث الصفحة.': 'This course was already called for. Refresh the page.',
 };
