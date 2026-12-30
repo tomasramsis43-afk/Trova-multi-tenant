@@ -5,8 +5,9 @@ import { company, get, join, member, send, useApp, type Co } from './harness.js'
 
 useApp();
 
+// The company's own day (Riyadh): UTC is still yesterday for three hours after its midnight.
 const day = (offset: number) =>
-  new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  new Date(Date.now() + 3 * 3_600_000 + offset * 86_400_000).toISOString().slice(0, 10);
 
 async function setup() {
   const c = await company('2026-01-01');
