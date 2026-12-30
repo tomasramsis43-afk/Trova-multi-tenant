@@ -3659,6 +3659,10 @@ model MaintEquipment {
   updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
   branch        Branch       @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_equipment_branch_fkey")
   asset         Asset?       @relation(fields: [tenantId, assetId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_equipment_asset_fkey")
+  meterUnit     String?      @map("meter_unit")
+  meterValue    Decimal?     @map("meter_value") @db.Decimal(12, 1)
+  meterOn       DateTime?    @map("meter_on") @db.Date
+  readings      MaintMeterReading[]
   plans         MaintPlan[]
   orders        MaintOrder[]
 
@@ -3688,6 +3692,10 @@ model MaintPlan {
   /// Set on a plan made by a maintenance contract: it stops at `endsOn`.
   contractId     String?        @map("contract_id") @db.Uuid
   endsOn         DateTime?      @map("ends_on") @db.Date
+  meterEvery     Decimal?       @map("meter_every") @db.Decimal(12, 1)
+  meterNext      Decimal?       @map("meter_next") @db.Decimal(12, 1)
+  /// The parts replaced each time: [{ itemId, qty }].
+  parts          Json           @default("[]")
   createdBy      String         @map("created_by") @db.Uuid
   createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -3727,6 +3735,8 @@ model MaintOrder {
   externalCost Decimal          @default(0) @map("external_cost") @db.Decimal(20, 6)
   closeReason  String?          @map("close_reason")
   /// When the technician is to be there.
+  byMeter       Boolean   @default(false) @map("by_meter")
+  closeMeter    Decimal?  @map("close_meter") @db.Decimal(12, 1)
   visitAt      DateTime?        @map("visit_at") @db.Timestamptz(6)
   visitMinutes Int?             @map("visit_minutes")
   createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -3787,6 +3797,21 @@ model MaintPartLine {
 
   @@id([tenantId, issueId, lineNo])
   @@map("maint_part_lines")
+}
+
+model MaintMeterReading {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  tenantId    String         @map("tenant_id") @db.Uuid
+  equipmentId String         @map("equipment_id") @db.Uuid
+  value       Decimal        @db.Decimal(12, 1)
+  readOn      DateTime       @map("read_on") @db.Date
+  correction  Boolean        @default(false)
+  createdBy   String         @map("created_by") @db.Uuid
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  equipment   MaintEquipment @relation(fields: [tenantId, equipmentId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "maint_meter_readings_equipment_fkey")
+
+  @@index([tenantId, equipmentId, createdAt])
+  @@map("maint_meter_readings")
 }
 
 model MaintQuote {

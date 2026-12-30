@@ -265,6 +265,11 @@ export default function MaintenanceOrderPage() {
           <Fact label={tr('المسؤول')}>{o.assignee?.email ?? tr('لم يُحدد')}</Fact>
           <Fact label={tr('تاريخ البلاغ')}>{formatDateTime(o.createdAt)}</Fact>
           {o.dueDate ? <Fact label={tr('الاستحقاق')}>{formatDate(o.dueDate)}</Fact> : null}
+          {o.planParts?.length ? (
+            <Fact label={tr('قطع الخطة')}>
+              {o.planParts.map((x) => `${x.nameAr} × ${x.qty}`).join(' · ')}
+            </Fact>
+          ) : null}
           {o.visitAt ? <Fact label={tr('موعد الزيارة')}>{formatDateTime(o.visitAt)}</Fact> : null}
           {o.signature ? (
             <Fact label={tr('توقيع العميل')}>

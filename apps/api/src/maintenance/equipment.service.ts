@@ -11,6 +11,7 @@ import { PlansService } from './plans.service.js';
 import { loginName } from '../auth/staff.js';
 
 export interface EquipmentInput {
+  meterUnit?: 'km' | 'hour' | null;
   name?: string;
   code?: string;
   category?: string | null;
@@ -77,6 +78,7 @@ export class EquipmentService {
         isActive: true,
         serialNo: true,
         customerId: true,
+        meterUnit: true,
         orders: { where: OPEN, select: { downFrom: true, downTo: true } },
       },
       orderBy: { code: 'asc' },
@@ -130,6 +132,17 @@ export class EquipmentService {
       customers,
       categories: categories.map((c) => c.category!),
     };
+  }
+
+  /** Stock items a plan may name as the parts it replaces. */
+  partChoices(tx: TenantTx, q: string) {
+    const contains = { contains: q, mode: 'insensitive' } as const;
+    return tx.item.findMany({
+      where: { isStocked: true, isActive: true, OR: [{ sku: contains }, { nameAr: contains }] },
+      select: { id: true, sku: true, nameAr: true, baseUnit: true },
+      orderBy: { sku: 'asc' },
+      take: 20,
+    });
   }
 
   assetOptions(tx: TenantTx) {
@@ -206,6 +219,13 @@ export class EquipmentService {
       customer,
       responsible: person(e.responsibleId),
       notes: e.notes,
+      meter: e.meterUnit
+        ? {
+            unit: e.meterUnit,
+            value: e.meterValue?.toFixed() ?? null,
+            on: day(e.meterOn),
+          }
+        : null,
       plans: await this.plans.list(tx, { equipmentId: id }),
       totals: {
         orders: orders.filter((o) => o.status === 'done').length,
@@ -262,6 +282,14 @@ export class EquipmentService {
       await expectMember(tx, input.responsibleId);
     }
     if (input.code && input.code !== old.code) await this.expectFreeCode(tx, input.code);
+    // A plan counting kilometres cannot be left counting hours, or nothing.
+    if (
+      input.meterUnit !== undefined &&
+      input.meterUnit !== old.meterUnit &&
+      (await tx.maintPlan.count({ where: { equipmentId: id, meterEvery: { not: null } } }))
+    ) {
+      throw new ConflictException({ code: 'METER_IN_USE' });
+    }
     // Asked after the device is locked, so a contract being written now is seen.
     if (
       input.customerId !== undefined &&
@@ -282,10 +310,16 @@ export class EquipmentService {
       throw new ConflictException({ code: 'EQUIPMENT_HAS_OPEN_ORDERS' });
     }
     const { purchasedOn, warrantyUntil, ...fields } = input;
+    // Another unit, another count.
+    const reset =
+      input.meterUnit !== undefined && input.meterUnit !== old.meterUnit
+        ? { meterValue: null, meterOn: null }
+        : {};
     await tx.maintEquipment.update({
       where: { id },
       data: {
         ...fields,
+        ...reset,
         purchasedOn: dateOrNull(purchasedOn),
         warrantyUntil: dateOrNull(warrantyUntil),
       },
