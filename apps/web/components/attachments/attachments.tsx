@@ -20,7 +20,8 @@ export type AttachmentKind =
   | 'clinic-consents'
   | 'clinic-device-checks'
   | 'rental-hand-over'
-  | 'rental-return';
+  | 'rental-return'
+  | 'trip-deliveries';
 
 interface FileRow {
   id: string;
@@ -41,7 +42,12 @@ const base64 = (file: File) =>
 
 /** A site gets photos every day, so theirs are made small even when under the limit. */
 const PHOTO_BYTES = 400 * 1024;
-const PHOTOS: AttachmentKind[] = ['site-logs', 'rental-hand-over', 'rental-return'];
+const PHOTOS: AttachmentKind[] = [
+  'site-logs',
+  'rental-hand-over',
+  'rental-return',
+  'trip-deliveries',
+];
 
 /** A phone photo is often over the limit: it is redrawn smaller, as a JPEG, before it goes. */
 async function fitted(file: File, over: number): Promise<File> {

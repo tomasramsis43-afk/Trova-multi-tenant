@@ -76,6 +76,7 @@ export async function nextSalesNumber(
     | 'RSV'
     | 'ENR'
     | 'TRP'
+    | 'TRC'
     | 'RNT'
     | 'ADV'
     | 'ADC'

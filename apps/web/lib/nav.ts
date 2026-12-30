@@ -828,6 +828,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['رحلة', 'شحنة', 'نقل', 'trip'],
   },
   {
+    id: 'fleet-contracts',
+    title: 'عقود النقل الشهرية',
+    href: '/fleet/contracts',
+    group: 'fleet',
+    anyOf: ['fleet.trips.view'],
+    module: 'fleet',
+    keywords: ['عقد', 'نقل شهري', 'contract'],
+  },
+  {
     id: 'fleet-rentals',
     title: 'التأجير',
     href: '/fleet/rentals',

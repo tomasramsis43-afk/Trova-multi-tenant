@@ -106,7 +106,7 @@ const tripRoutes: ReportDef = {
              count(*) ${DELIVERED}::int AS delivered,
              count(*) FILTER (WHERE t.status = 'cancelled')::int AS cancelled,
              ${VALUE}::text AS value,
-             round(avg(t.price) ${DELIVERED}, 2)::text AS "avgPrice",
+             round(avg(t.price) FILTER (WHERE t.status = 'delivered' AND t.contract_id IS NULL), 2)::text AS "avgPrice",
              round(avg(${KM}) ${DELIVERED})::int AS "avgKm"
         FROM ${TRIPS(q)}
        GROUP BY 1, 2
@@ -157,7 +157,8 @@ const unbilled: ReportDef = {
         JOIN customers c ON c.id = t.customer_id
         JOIN fl_vehicles v ON v.id = t.vehicle_id
         JOIN fl_drivers d ON d.id = t.driver_id
-       WHERE t.status = 'delivered' AND ${q.inBranch(Prisma.sql`t.branch_id`)}
+       WHERE t.status = 'delivered' AND t.contract_id IS NULL
+         AND ${q.inBranch(Prisma.sql`t.branch_id`)}
          AND NOT EXISTS (
            SELECT 1
              FROM sales_invoice_lines l

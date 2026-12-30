@@ -45,6 +45,7 @@ export const INVOICE_REFERENCES = {
   'htl_reservations.invoice_id': 'feature',
   'fl_trips.invoice_id': 'feature',
   'fl_rentals.invoice_id': 'feature',
+  'fl_contract_invoices.invoice_id': 'feature',
   'fl_rental_fines.invoice_id': 'feature',
   // These name the document without a foreign key, so the test cannot find them.
   'recurring_occurrences.doc_id': 'feature',

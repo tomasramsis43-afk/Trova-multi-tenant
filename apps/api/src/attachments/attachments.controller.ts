@@ -284,6 +284,30 @@ const PARENTS: Parent[] = [
       if (!open) throw new ConflictException({ code: 'PHOTOS_KEPT' });
     },
   })),
+  // The signed waybill or a photo of the load as it was received.
+  {
+    type: 'trip_delivery',
+    path: 'trip-deliveries',
+    module: 'fleet',
+    view: 'fleet.trips.view',
+    write: 'fleet.trips.manage',
+    branches: true,
+    check: async (tx, req, id, action) => {
+      if (action !== 'read') {
+        await tx.$executeRaw`SELECT 1 FROM fl_trips WHERE id = ${id}::uuid FOR UPDATE`;
+      }
+      const trip = await tx.flTrip.findFirst({
+        where: { id, ...branchWhere(branchScope(req)) },
+        select: { status: true },
+      });
+      if (!trip) throw missing();
+      if (action === 'read') return;
+      // Proof of delivery is evidence: added on the road or after, and kept once delivered.
+      if (trip.status !== 'started' && !(trip.status === 'delivered' && action === 'add')) {
+        throw new ConflictException({ code: 'PHOTOS_KEPT' });
+      }
+    },
+  },
   {
     type: 'maintenance_order',
     path: 'maintenance-orders',

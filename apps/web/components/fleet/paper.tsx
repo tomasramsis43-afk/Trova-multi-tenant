@@ -3,7 +3,7 @@
 import { formatDate } from '../../lib/format';
 import { A4Document } from '../print/a4-document';
 import { useMoney } from '../sales/common';
-import { FUEL, type Rental } from './data';
+import { FUEL, type Rental, type TripDetail } from './data';
 
 /** The rental contract on paper, Arabic like other documents: the clauses are the company's own. */
 export function RentalPaper({ rental: r, terms }: { rental: Rental; terms: string | null }) {
@@ -82,6 +82,65 @@ export function RentalPaper({ rental: r, terms }: { rental: Rental; terms: strin
               <tr>
                 <td>توقيع المؤجر: ....................</td>
                 <td>توقيع المستأجر: ....................</td>
+              </tr>
+            </tbody>
+          </table>
+        </>
+      }
+    />
+  );
+}
+
+/** The waybill that rides with the load; signed at the other end it is the proof of delivery. */
+export function WaybillPaper({ trip: t }: { trip: TripDetail }) {
+  const rows: [string, string | null][] = [
+    ['من', t.origin],
+    ['إلى', t.destination],
+    ['الحمولة', t.cargo],
+    ['العدد أو الوزن', t.cargoQty],
+    ['المرسل إليه', t.consigneeName],
+    ['جوال المرسل إليه', t.consigneePhone],
+    ['السيارة', `${t.plate} - ${t.vehicle}`],
+    ['السائق', t.driver],
+    ['جوال السائق', t.driverPhone],
+    ['رخصة القيادة', t.licenseNumber],
+    ['رحلة العودة للرحلة', t.returnOf],
+    ['عقد النقل', t.contract],
+    ['المستلم', t.receivedBy],
+    ['تاريخ الاستلام', t.deliveredOn ? formatDate(t.deliveredOn) : null],
+    ['ملاحظات التسليم', t.deliveryNotes],
+  ];
+  return (
+    <A4Document
+      title="بوليصة شحن"
+      number={t.number}
+      warning={t.status === 'cancelled' ? 'رحلة ملغاة' : null}
+      dates={[['تاريخ الرحلة', t.tripDate]]}
+      customer={{ nameAr: t.customer, vatNumber: null, address: t.customerPhone }}
+      partyLabel="المرسل"
+      lines={[]}
+      totals={{ netTotal: '0', taxTotal: '0', total: '0' }}
+      notes={[]}
+      body={
+        <>
+          <table className="a4-lines">
+            <tbody>
+              {rows.map(([label, value]) =>
+                value ? (
+                  <tr key={label}>
+                    <td className="a4-item">{label}</td>
+                    <td>{value}</td>
+                  </tr>
+                ) : null,
+              )}
+            </tbody>
+          </table>
+          <p>استلمت الحمولة الموضحة أعلاه سليمة وكاملة، ما لم تُذكر ملاحظة.</p>
+          <table className="a4-lines" style={{ marginTop: '14mm' }}>
+            <tbody>
+              <tr>
+                <td>توقيع السائق: ....................</td>
+                <td>اسم المستلم وتوقيعه: ....................</td>
               </tr>
             </tbody>
           </table>
