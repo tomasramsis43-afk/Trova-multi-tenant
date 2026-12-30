@@ -101,7 +101,8 @@ export class PublicMenuController {
   @Get('requests/:id')
   @Header('Cache-Control', 'no-store')
   status(@Req() req: Guest, @Param('id', new ParseUUIDPipe()) id: string) {
-    this.limit(req, 'table-menu-status', 60);
+    // The restaurant's Wi-Fi puts every waiting guest behind one address.
+    this.limit(req, 'table-menu-status', 300);
     return this.inCompany(req, (tx, _, token) => this.qr.status(tx, token, id));
   }
 }
@@ -119,14 +120,16 @@ export class QrController {
   @Post('tables/:id/qr')
   @HttpCode(200)
   @RequirePermission('restaurant.settings.manage')
+  @BranchScoped()
   async link(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(LinkBody)) body: z.infer<typeof LinkBody>,
   ) {
-    const token = await inTenant(this.prisma, req, (tx) =>
-      this.qr.link(tx, ctxOf(req), id, body.renew),
-    );
+    const token = await inTenant(this.prisma, req, async (tx) => {
+      await requireOwn(tx, branchScope(req), 'restaurant_tables', id, 'TABLE_NOT_FOUND');
+      return this.qr.link(tx, ctxOf(req), id, body.renew);
+    });
     return { token };
   }
 

@@ -318,7 +318,10 @@ export default function TableMenuPage() {
               className="t-input"
               maxLength={300}
               value={note}
-              onChange={(e) => setNote(e.target.value)}
+              onChange={(e) => {
+                setNote(e.target.value);
+                setRequestId(null);
+              }}
             />
           </label>
           {problem ? (

@@ -2259,6 +2259,7 @@ describe('everything that did not opt in', () => {
         'scoped OrdersController.list',
         'scoped OrdersController.merge',
         'scoped QrController.accept',
+        'scoped QrController.link',
         'scoped QrController.pending',
         'scoped QrController.reject',
         'scoped ReservationsController.create',

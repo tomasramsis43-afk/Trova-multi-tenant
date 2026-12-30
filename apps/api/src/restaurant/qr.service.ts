@@ -126,19 +126,31 @@ export class QrService {
       },
     });
     if (pending >= MAX_PENDING) throw new ConflictException({ code: 'QR_TOO_MANY' });
-    // Only what the menu offers now; options are checked as a waiter's are, on accepting.
+    // Only what the menu offers now, with each dish's choices as a waiter's are checked: one that
+    // could never be accepted must not take the table's place in the queue.
     const view = await this.view(tx, tenantId, token);
-    const names = new Map(view.sections.flatMap((s) => s.items.map((i) => [i.itemId, i.name])));
-    const options = new Map(view.groups.flatMap((g) => g.options.map((o) => [o.id, o.name])));
+    const items = new Map(view.sections.flatMap((s) => s.items.map((i) => [i.itemId, i])));
     const lines = body.lines.map((l) => {
-      const name = names.get(l.itemId);
-      if (!name) throw new ConflictException({ code: 'ITEM_NOT_ON_MENU' });
-      const picked = (l.optionIds ?? []).map((id) => {
-        const found = options.get(id);
-        if (!found) throw new ConflictException({ code: 'OPTION_NOT_FOUND' });
-        return { id, name: found };
+      const item = items.get(l.itemId);
+      if (!item) throw new ConflictException({ code: 'ITEM_NOT_ON_MENU' });
+      const ids = l.optionIds ?? [];
+      const groups = view.groups.filter((g) => item.groupIds.includes(g.id));
+      const picked = groups.flatMap((g) => {
+        const chosen = g.options.filter((o) => ids.includes(o.id));
+        if (chosen.length < g.minChoices || chosen.length > g.maxChoices) {
+          throw new ConflictException({ code: 'OPTION_NOT_FOUND' });
+        }
+        return chosen.map((o) => ({ id: o.id, name: o.name }));
       });
-      return { itemId: l.itemId, name, qty: l.qty, note: l.note ?? null, options: picked };
+      // Every id sent is one of this dish's, once.
+      if (picked.length !== ids.length) throw new ConflictException({ code: 'OPTION_NOT_FOUND' });
+      return {
+        itemId: l.itemId,
+        name: item.name,
+        qty: l.qty,
+        note: l.note ?? null,
+        options: picked,
+      };
     });
     await tx.restaurantQrRequest.create({
       data: {
