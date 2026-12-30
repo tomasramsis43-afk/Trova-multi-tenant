@@ -179,4 +179,28 @@ export const school: Dictionary = {
   'بلا حساب دخول': 'No sign-in account',
   'لم يُسند إليك فصل بعد. يربط مدير المدرسة حسابك من صفحة المواد والمعلمين.':
     'No class is assigned to you yet. The school manager links your account on the Subjects and teachers page.',
+  'يجب أن تتدرج نسب التقديرات من الأعلى إلى الأدنى.':
+    'The mark thresholds must go down from the highest.',
+  'لا يوجد طلاب لولي الأمر هذا.': 'This guardian has no students.',
+  'اختر وجهة مختلفة عن الحالية.': 'Choose a different destination.',
+  'تعديل إعدادات المدرسة': 'Changed school settings',
+  'ترقية طلاب إلى السنة الجديدة': 'Moved students to the new year',
+  'خصم الإخوة {percent}% لوجود {names}': 'Sibling discount {percent}%: {names} enrolled',
+  'الترقية للسنة الجديدة': 'Move up to the new year',
+  ترقية: 'Move up',
+  'تُطبَّق رسوم الجديد وخصم الإخوة على كل منهم، وتبقى المستحقات السابقة كما هي.':
+    'Each gets the new fee and any sibling discount; what is already owed stays.',
+  'الانتقال إلى': 'Move to',
+  'إيقاف القديم بعد الترقية': 'Switch off the old one afterwards',
+  الشهادة: 'Certificate',
+  'اضغط «طباعة» لطباعة الورقة أو حفظها ملف PDF.':
+    'Press Print to print the sheet or save it as PDF.',
+  المجموع: 'Total',
+  المتبقي: 'Remaining',
+  'خصم الإخوة والتقديرات': 'Sibling discount and mark names',
+  'خصم الأخ الثاني وما بعده (%)': 'Discount for the second child onwards (%)',
+  'ممتاز من (%)': 'Excellent from (%)',
+  'جيد جدًا من (%)': 'Very good from (%)',
+  'جيد من (%)': 'Good from (%)',
+  'مقبول من (%)': 'Pass from (%)',
 };

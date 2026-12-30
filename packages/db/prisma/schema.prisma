@@ -6328,6 +6328,13 @@ model HtlPayment {
 model ScSettings {
   tenantId  String  @id @map("tenant_id") @db.Uuid
   feeItemId String? @map("fee_item_id") @db.Uuid
+  /// Percent off the fee suggested for a second child of the same guardian.
+  siblingDiscount Decimal @default(0) @map("sibling_discount") @db.Decimal(5, 2)
+  /// Lowest percentage of each mark name on the certificate.
+  excellentFrom   Int     @default(90) @map("excellent_from")
+  veryGoodFrom    Int     @default(80) @map("very_good_from")
+  goodFrom        Int     @default(65) @map("good_from")
+  passFrom        Int     @default(50) @map("pass_from")
 
   @@map("sc_settings")
 }

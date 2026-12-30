@@ -2,8 +2,15 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { SCHOOL, words, type Subject, type Teachers } from '../../../../components/school/data';
+import {
+  SCHOOL,
+  words,
+  type Settings,
+  type Subject,
+  type Teachers,
+} from '../../../../components/school/data';
 import { useSave } from '../../../../components/school/dialogs';
+import { latin } from '../../../../components/inventory/common';
 import { Pending, useLoad } from '../../../../components/purchases/common';
 import { Alert, Empty, Field, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
@@ -24,6 +31,7 @@ export default function StaffPage() {
     async () => ({
       subjects: await api<Subject[]>(`${SCHOOL}/subjects`),
       staff: await api<Teachers>(`${SCHOOL}/teachers`),
+      settings: await api<Settings>(`${SCHOOL}/settings`),
     }),
     '',
     SCHOOL_ERRORS,
@@ -34,7 +42,7 @@ export default function StaffPage() {
     data.reload();
   });
   if (!data.data) return <Pending error={data.error} retry={data.reload} />;
-  const { subjects, staff } = data.data;
+  const { subjects, staff, settings } = data.data;
   const patch = (path: string, body: object) =>
     void save(() => api(`${SCHOOL}/${path}`, { method: 'PATCH', body }));
   const add = (path: string, body: object) =>
@@ -169,6 +177,84 @@ export default function StaffPage() {
           )}
         </div>
       </section>
+      <SettingsPanel settings={settings} manage={manage} onSaved={data.reload} />
     </>
+  );
+}
+
+const GRADE_FIELDS = [
+  ['excellentFrom', 'ممتاز من (%)'],
+  ['veryGoodFrom', 'جيد جدًا من (%)'],
+  ['goodFrom', 'جيد من (%)'],
+  ['passFrom', 'مقبول من (%)'],
+] as const;
+
+/** The sibling discount and the lowest percentage of each mark name on certificates. */
+function SettingsPanel({
+  settings,
+  manage,
+  onSaved,
+}: {
+  settings: Settings;
+  manage: boolean;
+  onSaved: () => void;
+}) {
+  const [discount, setDiscount] = useState(String(Number(settings.siblingDiscount)));
+  const [grades, setGrades] = useState<Record<string, string>>(() =>
+    Object.fromEntries(GRADE_FIELDS.map(([k]) => [k, String(settings[k])])),
+  );
+  const { busy, error, save } = useSave(onSaved);
+  const off = latin(discount);
+  const values = GRADE_FIELDS.map(([k]) => Number(latin(grades[k] ?? '')));
+  const valid =
+    /^\d{1,3}(\.\d{1,2})?$/.test(off) &&
+    Number(off) <= 100 &&
+    values.every((v, i) => Number.isInteger(v) && v >= 1 && v <= 100 && (!i || v < values[i - 1]!));
+  return (
+    <section className="t-panel">
+      <div className="t-panel-h">
+        <h2>{tr('خصم الإخوة والتقديرات')}</h2>
+      </div>
+      <div className="t-panel-b">
+        {error ? <Alert tone="bad" title={error} /> : null}
+        <Field
+          label={tr('خصم الأخ الثاني وما بعده (%)')}
+          inputMode="decimal"
+          disabled={!manage}
+          value={discount}
+          onChange={(e) => setDiscount(e.target.value)}
+        />
+        {GRADE_FIELDS.map(([key, label]) => (
+          <Field
+            key={key}
+            label={tr(label)}
+            inputMode="numeric"
+            disabled={!manage}
+            value={grades[key] ?? ''}
+            onChange={(e) => setGrades({ ...grades, [key]: e.target.value })}
+          />
+        ))}
+        {manage ? (
+          <button
+            type="button"
+            className="t-btn t-btn-primary"
+            disabled={busy || !valid}
+            onClick={() =>
+              void save(() =>
+                api(`${SCHOOL}/settings`, {
+                  method: 'PUT',
+                  body: {
+                    siblingDiscount: off,
+                    ...Object.fromEntries(GRADE_FIELDS.map(([k], i) => [k, values[i]])),
+                  },
+                }),
+              )
+            }
+          >
+            {tr('حفظ')}
+          </button>
+        ) : null}
+      </div>
+    </section>
   );
 }

@@ -119,7 +119,7 @@ const ages: ReportDef = {
         FROM sc_enrollments e
         JOIN sc_groups g ON g.id = e.group_id
         JOIN sc_students s ON s.id = e.student_id
-       WHERE e.status = 'active' AND ${q.inBranch(Prisma.sql`e.branch_id`)}
+       WHERE e.status = 'active' AND g.is_active AND ${q.inBranch(Prisma.sql`e.branch_id`)}
     )`;
     const rows = await q.tx.$queryRaw<Row[]>`
       SELECT x.level,

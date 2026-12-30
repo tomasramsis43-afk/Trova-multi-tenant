@@ -329,6 +329,8 @@ export const AUDIT_ACTION: Record<string, string> = {
   'school.teacher.update': 'تعديل معلم أو مدرب',
   'school.period.create': 'إضافة حصة',
   'school.period.delete': 'حذف حصة',
+  'school.settings.update': 'تعديل إعدادات المدرسة',
+  'school.group.promote': 'ترقية طلاب إلى السنة الجديدة',
   'realestate.owner.create': 'إضافة مالك عقار',
   'realestate.owner.update': 'تعديل مالك عقار',
   'realestate.property.create': 'إضافة عقار',

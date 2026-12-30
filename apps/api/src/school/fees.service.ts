@@ -18,7 +18,8 @@ import type { Ctx } from '../restaurant/common.js';
 import { nextSalesNumber } from '../sales/posting.js';
 import { ReceiptService, receivingAccounts } from '../sales/receipt.service.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
-import { audit, deskScope, iso, lockEnrollment, lockGroup } from './common.js';
+import { audit, deskScope, findGroup, iso, lockEnrollment, lockGroup } from './common.js';
+import { siblingsOf } from './family-rules.js';
 
 export interface EnrollInput {
   groupId: string;
@@ -32,6 +33,15 @@ export interface EnrollInput {
   firstDue?: string;
   taxCodeId: string;
   notes?: string | null;
+}
+export interface PromoteInput {
+  targetGroupId: string;
+  studentIds: string[];
+  count: number;
+  frequencyMonths: number;
+  firstDue?: string;
+  taxCodeId: string;
+  closeSource: boolean;
 }
 export interface FeeCollectInput {
   /** Chosen by the caller: sending the same one again takes the money once. */
@@ -109,7 +119,8 @@ export class FeesService {
     const date = toDate(input.date ?? today);
     if (date > toDate(today)) throw new BadRequestException({ code: 'ENROLL_IN_FUTURE' });
     const total = input.total ?? group.fee.toFixed();
-    const discount = input.discount ?? '0';
+    // Left out, a brother's or sister's discount applies.
+    const discount = input.discount ?? (await siblingsOf(tx, student, group, total)).discount;
     await requireExact(tx, total);
     await requireExact(tx, discount);
     const net = sub(total, discount);
@@ -172,6 +183,70 @@ export class FeesService {
     });
     await audit(tx, ctx, 'enrollment.create', 'sc_enrollment', enrollment.id, { number });
     return { id: enrollment.id, number };
+  }
+
+  /** What a new enrolment of this student in this class would take off for a sibling. */
+  async sibling(tx: TenantTx, scope: BranchScope, groupId: string, studentId: string) {
+    const group = await findGroup(tx, scope, groupId);
+    const student = await tx.scStudent.findUnique({ where: { id: studentId } });
+    if (!student) throw new NotFoundException({ code: 'STUDENT_NOT_FOUND' });
+    return siblingsOf(tx, student, group, group.fee.toFixed());
+  }
+
+  /**
+   * Moves students to another class for the new year in one step: each is enrolled there with its
+   * fee and the sibling discount, on the same plan. All or none. Their old places and what they
+   * owe stay; the old class can be switched off.
+   */
+  async promote(tx: TenantTx, ctx: Ctx, scope: BranchScope, fromId: string, input: PromoteInput) {
+    // Both classes are locked in one order, so two promotions cannot wait on each other.
+    const first = fromId < input.targetGroupId ? fromId : input.targetGroupId;
+    const second = first === fromId ? input.targetGroupId : fromId;
+    await lockGroup(tx, scope, first);
+    await lockGroup(tx, scope, second);
+    if (fromId === input.targetGroupId) throw new BadRequestException({ code: 'SAME_GROUP' });
+    const places = await tx.scEnrollment.findMany({
+      where: { groupId: fromId, status: 'active', studentId: { in: input.studentIds } },
+      select: { studentId: true },
+    });
+    if (places.length !== input.studentIds.length) {
+      throw new NotFoundException({ code: 'ENROLLMENT_NOT_FOUND' });
+    }
+    const there = new Set(
+      (
+        await tx.scEnrollment.findMany({
+          where: {
+            groupId: input.targetGroupId,
+            status: 'active',
+            studentId: { in: input.studentIds },
+          },
+          select: { studentId: true },
+        })
+      ).map((e) => e.studentId),
+    );
+    const moving = input.studentIds.filter((id) => !there.has(id));
+    for (const studentId of moving) {
+      await this.enroll(tx, ctx, scope, {
+        groupId: input.targetGroupId,
+        studentId,
+        count: input.count,
+        frequencyMonths: input.frequencyMonths,
+        firstDue: input.firstDue,
+        taxCodeId: input.taxCodeId,
+      });
+    }
+    if (input.closeSource) {
+      await tx.scGroup.update({
+        where: { id: fromId },
+        data: { isActive: false },
+        select: { id: true },
+      });
+    }
+    await audit(tx, ctx, 'group.promote', 'sc_group', fromId, {
+      to: input.targetGroupId,
+      moved: moving.length,
+    });
+    return { moved: moving.length, already: there.size };
   }
 
   /**
@@ -256,6 +331,7 @@ export class FeesService {
       student: student?.name ?? '',
       groupId: e.groupId,
       group: group?.name ?? '',
+      customerId: e.customerId,
       payer: payer?.nameAr ?? '',
       phone: payer?.phone ?? null,
       date: iso(e.date),

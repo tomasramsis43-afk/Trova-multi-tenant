@@ -50,11 +50,14 @@ export default function StudentPage({ params }: { params: Promise<{ id: string }
               {e.status === 'withdrawn' ? (
                 <span className="t-badge is-bad">{tr('منسحب')}</span>
               ) : null}
+              <Link
+                className="t-btn t-btn-ghost t-btn-sm t-push"
+                href={`/school/certificates/${e.id}`}
+              >
+                {tr('الشهادة')}
+              </Link>
               {can(access, 'school.fees.view') ? (
-                <Link
-                  className="t-btn t-btn-ghost t-btn-sm t-push"
-                  href={`/school/enrollments/${e.id}`}
-                >
+                <Link className="t-btn t-btn-ghost t-btn-sm" href={`/school/enrollments/${e.id}`}>
                   {tr('الرسوم والأقساط')}
                 </Link>
               ) : null}

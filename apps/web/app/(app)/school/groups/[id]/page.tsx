@@ -7,9 +7,11 @@ import {
   SCHOOL,
   words,
   type GroupDetail,
+  type GroupRow,
   type Options,
 } from '../../../../../components/school/data';
 import { EnrollDialog, GroupDialog } from '../../../../../components/school/dialogs';
+import { PromoteDialog } from '../../../../../components/school/promote-dialog';
 import { Pending, useLoad } from '../../../../../components/purchases/common';
 import { Empty } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
@@ -35,11 +37,12 @@ export default function GroupPage({ params }: { params: Promise<{ id: string }> 
   const teach = can(access, 'school.attendance');
   const money = can(access, 'school.fees.view');
   const [tab, setTab] = useState<Tab>('students');
-  const [open, setOpen] = useState<'enroll' | 'edit' | null>(null);
+  const [open, setOpen] = useState<'enroll' | 'edit' | 'promote' | null>(null);
   const data = useLoad(
     async () => ({
       group: await api<GroupDetail>(`${SCHOOL}/groups/${id}`),
       options: enroll || manage ? await api<Options>(`${SCHOOL}/options`) : null,
+      groups: enroll ? await api<GroupRow[]>(`${SCHOOL}/groups`) : [],
     }),
     id,
     SCHOOL_ERRORS,
@@ -49,7 +52,7 @@ export default function GroupPage({ params }: { params: Promise<{ id: string }> 
     data.reload();
   };
   if (!data.data) return <Pending error={data.error} retry={data.reload} />;
-  const { group, options } = data.data;
+  const { group, options, groups } = data.data;
   const inside = new Set(
     group.enrollments.filter((e) => e.status === 'active').map((e) => e.studentId),
   );
@@ -65,6 +68,11 @@ export default function GroupPage({ params }: { params: Promise<{ id: string }> 
           {manage ? (
             <button type="button" className="t-btn t-btn-ghost" onClick={() => setOpen('edit')}>
               {tr('تعديل')}
+            </button>
+          ) : null}
+          {enroll && inside.size ? (
+            <button type="button" className="t-btn t-btn-ghost" onClick={() => setOpen('promote')}>
+              {tr('الترقية للسنة الجديدة')}
             </button>
           ) : null}
           {enroll && group.isActive ? (
@@ -113,11 +121,14 @@ export default function GroupPage({ params }: { params: Promise<{ id: string }> 
                 {e.status === 'withdrawn' ? (
                   <span className="t-badge is-bad">{tr('منسحب')}</span>
                 ) : null}
+                <Link
+                  className="t-btn t-btn-ghost t-btn-sm t-push"
+                  href={`/school/certificates/${e.id}`}
+                >
+                  {tr('الشهادة')}
+                </Link>
                 {money ? (
-                  <Link
-                    className="t-btn t-btn-ghost t-btn-sm t-push"
-                    href={`/school/enrollments/${e.id}`}
-                  >
+                  <Link className="t-btn t-btn-ghost t-btn-sm" href={`/school/enrollments/${e.id}`}>
                     {tr('الرسوم والأقساط')}
                   </Link>
                 ) : null}
@@ -126,6 +137,15 @@ export default function GroupPage({ params }: { params: Promise<{ id: string }> 
           </ul>
         </section>
       )}
+      {open === 'promote' && options ? (
+        <PromoteDialog
+          group={group}
+          groups={groups}
+          options={options}
+          onClose={() => setOpen(null)}
+          onSaved={saved}
+        />
+      ) : null}
       {open === 'enroll' && options ? (
         <EnrollDialog
           group={group}

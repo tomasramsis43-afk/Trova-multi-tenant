@@ -111,7 +111,7 @@ export default function EnrollmentPage({ params }: { params: Promise<{ id: strin
         </div>
       </div>
       <p>
-        {e.number} · {e.payer}{' '}
+        {e.number} · <Link href={`/school/guardians/${e.customerId}`}>{e.payer}</Link>{' '}
         {e.phone ? (
           <a href={`tel:${e.phone}`} dir="ltr">
             {e.phone}

@@ -38,5 +38,8 @@ export const SCHOOL_ERRORS: Record<string, string> = {
   SUBJECT_EXISTS: 'توجد مادة بهذا الاسم.',
   TEACHER_NOT_FOUND: 'المعلم غير موجود أو موقوف.',
   MEMBER_NOT_FOUND: 'المستخدم غير موجود أو موقوف.',
+  GRADES_INVALID: 'يجب أن تتدرج نسب التقديرات من الأعلى إلى الأدنى.',
+  GUARDIAN_NOT_FOUND: 'لا يوجد طلاب لولي الأمر هذا.',
+  SAME_GROUP: 'اختر وجهة مختلفة عن الحالية.',
   MEMBER_IS_TEACHER: 'هذا المستخدم مربوط بمعلم آخر.',
 };
