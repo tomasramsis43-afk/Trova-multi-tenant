@@ -13,7 +13,9 @@ export type AttachmentKind =
   | 'employees'
   | 'maintenance-orders'
   | 'clinic-orders'
-  | 'clinic-approvals';
+  | 'clinic-approvals'
+  | 'site-logs'
+  | 'bank-guarantees';
 
 interface FileRow {
   id: string;
@@ -30,6 +32,26 @@ const base64 = (file: File) =>
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(file);
   });
+
+/** A phone photo is often over the limit: it is redrawn smaller, as a JPEG, before it goes. */
+async function fitted(file: File): Promise<File> {
+  if (file.size <= MAX_BYTES || !file.type.startsWith('image/')) return file;
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const context = canvas.getContext('2d');
+  if (!context) return file;
+  // A see-through PNG would turn black as a JPEG.
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.85));
+  return blob
+    ? new File([blob], `${file.name.replace(/\.[^.]*$/, '')}.jpg`, { type: 'image/jpeg' })
+    : file;
+}
 
 /** The files of one document: download, and add or remove for who may change it. */
 export function Attachments({
@@ -72,13 +94,20 @@ export function Attachments({
   }
 
   function pick(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+    const picked = e.target.files?.[0];
     e.target.value = '';
-    if (!file) return;
-    if (file.size > MAX_BYTES) return setError(tr('الملف أكبر من 2 ميجابايت.'));
-    void act(async () =>
-      api(path, { method: 'POST', body: { fileName: file.name, data: await base64(file) } }),
-    );
+    if (!picked) return;
+    const tooBig = () => setError(tr('الملف أكبر من 2 ميجابايت.'));
+    if (picked.size > MAX_BYTES && !picked.type.startsWith('image/')) return tooBig();
+    void act(async () => {
+      // A picture the browser cannot redraw is sent as it is, and judged by its size.
+      const file = await fitted(picked).catch(() => picked);
+      if (file.size > MAX_BYTES) return tooBig();
+      await api(path, {
+        method: 'POST',
+        body: { fileName: file.name, data: await base64(file) },
+      });
+    });
   }
 
   return (

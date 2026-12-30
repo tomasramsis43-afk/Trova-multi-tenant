@@ -310,6 +310,9 @@ export class ProjectsService {
       () => tx.journalLine.count({ where: centre }),
       () => tx.employee.count({ where: centre }),
       () => tx.payrollSlip.count({ where: centre }),
+      // Records of the site and of the bank; their files hang on them.
+      () => tx.projectSiteLog.count({ where }),
+      () => tx.projectGuarantee.count({ where }),
     ];
     for (const count of uses) {
       if ((await count()) > 0) throw new ConflictException({ code: 'PROJECT_IN_USE' });

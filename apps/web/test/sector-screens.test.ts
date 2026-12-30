@@ -70,12 +70,13 @@ describe('screens of each line of business', () => {
         ?.screens.map((s) => s.title),
     ).toEqual(['الأصناف والخدمات']);
     expect(ids('grocery')).not.toContain('sales-orders');
-    // Everything but estimates, which price site work.
+    // Everything but the screens of site work: estimates and letters of guarantee.
+    const site = ['estimates', 'guarantees'];
     expect(ids('distribution')).toEqual(
-      expect.arrayContaining(ids(null).filter((id) => id !== 'estimates')),
+      expect.arrayContaining(ids(null).filter((id) => !site.includes(id))),
     );
-    expect(ids('distribution')).not.toContain('estimates');
-    expect(ids('contracting')).toContain('estimates');
+    for (const id of site) expect(ids('distribution')).not.toContain(id);
+    expect(ids('contracting')).toEqual(expect.arrayContaining(site));
   });
 
   it('hides nothing without a known line of business', () => {

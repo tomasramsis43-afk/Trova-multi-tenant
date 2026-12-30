@@ -64,10 +64,11 @@ type Company = Pick<Access, 'modules'> & { company?: { sector?: string | null } 
 function hiddenFor(access: Company): Ids {
   const sector = access.company?.sector;
   if (!sector || !Object.hasOwn(HIDDEN_SCREENS, sector)) return [];
-  // Estimates of bills of quantities are how site work is priced.
+  // Estimates of bills of quantities are how site work is priced, and tenders and contracts for
+  // it are what banks guarantee.
   const hidden = buildsSites(sector)
     ? HIDDEN_SCREENS[sector]!
-    : [...HIDDEN_SCREENS[sector]!, 'estimates'];
+    : [...HIDDEN_SCREENS[sector]!, 'estimates', 'guarantees'];
   // A hospital with its own pharmacy prices medicines and labels them.
   return sector === 'hospital' && access.modules.includes('pharmacy')
     ? hidden.filter((id) => !RETAIL_PRICING.includes(id))

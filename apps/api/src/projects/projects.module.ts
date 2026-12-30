@@ -22,6 +22,9 @@ import { TasksController } from './tasks.controller.js';
 import { TasksService } from './tasks.service.js';
 import { TimeController } from './time.controller.js';
 import { TimeService } from './time.service.js';
+import { GuaranteesService } from './guarantees.service.js';
+import { GuaranteesController, SiteDiaryController } from './site.controller.js';
+import { SiteDiaryService } from './site-diary.service.js';
 
 @Module({
   imports: [AuthModule, SalesModule, PurchasesModule],
@@ -30,6 +33,9 @@ import { TimeService } from './time.service.js';
     TasksController,
     TimeController,
     EstimatesController,
+    // Before `projects/:id`, like the estimates.
+    GuaranteesController,
+    SiteDiaryController,
     BillingController,
     ChangeOrdersController,
     LineBudgetsController,
@@ -40,6 +46,8 @@ import { TimeService } from './time.service.js';
     BillingService,
     ChangeOrdersService,
     EstimatesService,
+    GuaranteesService,
+    SiteDiaryService,
     LineBudgetsService,
     ProjectsService,
     SubcontractService,

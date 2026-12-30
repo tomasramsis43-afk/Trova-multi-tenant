@@ -20,6 +20,7 @@ import { ProjectBilling } from '../../../../components/projects/billing';
 import { ProjectDocuments } from '../../../../components/projects/documents';
 import { Overview } from '../../../../components/projects/overview';
 import { ProjectSubcontracts } from '../../../../components/projects/subcontracts';
+import { SiteDiary } from '../../../../components/projects/site-diary';
 import { ProjectDialog } from '../../../../components/projects/project-dialog';
 import { TaskBoard } from '../../../../components/projects/task-board';
 import { TaskDialog } from '../../../../components/projects/task-dialog';
@@ -39,11 +40,12 @@ import { useSession } from '../../../../lib/session';
 import { tr } from '../../../../lib/i18n';
 import { buildsSites } from '../../../../lib/sector-screens';
 
-type Tab = 'overview' | 'tasks' | 'time' | 'documents' | 'billing' | 'subcontracts';
+type Tab = 'overview' | 'tasks' | 'time' | 'documents' | 'billing' | 'subcontracts' | 'diary';
 const TABS: [Tab, string][] = [
   ['overview', 'نظرة عامة'],
   ['tasks', 'المهام'],
   ['time', 'الوقت'],
+  ['diary', 'يومية الموقع'],
   ['documents', 'المستندات'],
   ['billing', 'الفوترة'],
   ['subcontracts', 'مقاولو الباطن'],
@@ -157,7 +159,9 @@ function ProjectView() {
                 ? can(access, 'projects.finance.view') &&
                   access.modules.includes('purchases') &&
                   buildsSites(access.company?.sector)
-                : true,
+                : k === 'diary'
+                  ? buildsSites(access.company?.sector)
+                  : true,
           ).map(([k, text]) => [k, tr(text)])}
         />
       </div>
@@ -169,6 +173,7 @@ function ProjectView() {
         />
       ) : null}
       {tab === 'subcontracts' ? <ProjectSubcontracts project={p} /> : null}
+      {tab === 'diary' ? <SiteDiary project={p} /> : null}
       {tab === 'overview' ? <Overview project={p} onChange={project.reload} /> : null}
       {tab === 'tasks' ? <Tasks project={p} /> : null}
       {tab === 'time' ? <Time project={p} /> : null}
