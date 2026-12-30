@@ -2,6 +2,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   HttpCode,
@@ -43,6 +44,7 @@ import {
 import { expectVisible, lockOrder, OrdersService, type Viewer } from './orders.service.js';
 import { PartsService } from './parts.service.js';
 import { ReceiveService } from './receive.service.js';
+import { VisitsService } from './visits.service.js';
 
 const instant = z.string().datetime({ offset: true });
 const note = text(2000).nullable();
@@ -85,12 +87,19 @@ const PatchBody = z
     externalCost: money,
     downFrom: instant.nullable(),
     downTo: instant.nullable(),
+    visitAt: instant.nullable(),
+    visitMinutes: z.number().int().min(15).max(1440),
   })
   .partial()
   .refine((b) => Object.keys(b).length > 0);
 /** What whoever does the work records about it; the rest is for the manager. */
 const WORK_FIELDS = ['workDone', 'vendor', 'downFrom', 'downTo', 'labourCost', 'externalCost'];
 
+const DayQuery = z.strictObject({ date: DateOnly, mine: z.enum(['true', 'false']).optional() });
+const SignBody = z.strictObject({
+  signerName: text(100),
+  image: z.string().base64().max(90_000),
+});
 const StartBody = z.strictObject({ date: DateOnly });
 const FinishBody = z.strictObject({
   date: DateOnly,
@@ -184,6 +193,7 @@ export class MaintOrdersController {
     private readonly parts: PartsService,
     private readonly billing: MaintBillingService,
     private readonly intake: ReceiveService,
+    private readonly visits: VisitsService,
   ) {}
 
   private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
@@ -236,6 +246,44 @@ export class MaintOrdersController {
       throw new ForbiddenException({ code: 'PERMISSION_DENIED', permission });
     }
     return this.inTenant(req, (tx) => this.billing.profit(tx, q));
+  }
+
+  /** The day of every technician; whoever may not see all orders gets only their own. */
+  @Get('calendar')
+  calendar(@Req() req: AuthzRequest, @Query(new ZodPipe(DayQuery)) q: z.infer<typeof DayQuery>) {
+    const viewer = viewerOf(req);
+    const own = !viewer.view || q.mine === 'true';
+    return this.inTenant(req, async (tx) => {
+      const ctx = ctxOf(req);
+      const day = await this.visits.day(tx, ctx, viewer, q.date, own ? viewer.userId : undefined);
+      const shown = [...day.visits, ...day.unscheduled].map((v) => v.assigneeId);
+      return {
+        ...day,
+        technicians: viewer.view ? await this.visits.technicians(tx, ctx, viewer, shown) : [],
+      };
+    });
+  }
+
+  @Post('orders/:id/signature')
+  @HttpCode(201)
+  async sign(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(SignBody)) b: z.infer<typeof SignBody>,
+  ) {
+    await this.inTenant(req, (tx) =>
+      this.visits.sign(tx, ctxOf(req), viewerOf(req), id, b, (order) =>
+        this.expectWorker(req, order),
+      ),
+    );
+    return { ok: true };
+  }
+
+  @Delete('orders/:id/signature')
+  @HttpCode(204)
+  @RequirePermission('maintenance.orders.manage')
+  async unsign(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    await this.inTenant(req, (tx) => this.visits.unsign(tx, ctxOf(req), id));
   }
 
   @Get('orders/:id')

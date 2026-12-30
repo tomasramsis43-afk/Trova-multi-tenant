@@ -10,7 +10,9 @@ vi.mock('next/navigation', () => ({
 }));
 
 import EquipmentPage from '../app/(app)/maintenance/equipment/[id]/page';
+import CalendarPage from '../app/(app)/maintenance/calendar/page';
 import OrderPage from '../app/(app)/maintenance/orders/[id]/page';
+import TodayPage from '../app/(app)/maintenance/today/page';
 import OrdersPage from '../app/(app)/maintenance/page';
 import PlansPage from '../app/(app)/maintenance/plans/page';
 import SettingsPage from '../app/(app)/maintenance/settings/page';
@@ -238,7 +240,7 @@ describe('the menu', () => {
       visibleScreens(who)
         .map((s) => s.id)
         .filter((id) => id.startsWith('maintenance')),
-    ).toEqual(['maintenance-orders']);
+    ).toEqual(['maintenance-orders', 'maintenance-visits']);
     expect(navGroups(who).map((g) => g.id)).toContain('maintenance');
     expect(navGroups({ ...who, modules: [] }).map((g) => g.id)).not.toContain('maintenance');
     expect(articlesForScreen(who, '/maintenance/plans').map((a) => a.id)).toEqual([
@@ -559,5 +561,99 @@ describe('billing the parts', () => {
     expect(sent('POST')[0]!.body).toMatchObject({
       charges: [{ amount: '100', priceIncludesTax: true }],
     });
+  });
+});
+
+const VISIT = {
+  id: 'o1',
+  number: 'MNT-1-2026-000001',
+  title: 'تسريب',
+  status: 'open',
+  urgent: false,
+  visitAt: '2026-01-05T06:00:00.000Z',
+  visitMinutes: 60,
+  dueDate: null,
+  assigneeId: 'u2',
+  equipment: 'مضخة',
+  location: null,
+  customer: { name: 'شركة النيل', phone: '0500000000', address: 'الرياض' },
+  signed: false,
+};
+const CALENDAR = {
+  date: '2026-01-05',
+  visits: [VISIT],
+  unscheduled: [{ ...VISIT, id: 'o2', title: 'صيانة دورية', visitAt: null, customer: null }],
+  technicians: [TECH, { userId: 'u3', email: 'idle@b.co' }],
+};
+const day = () => new Date().toLocaleDateString('en-CA');
+
+/** jsdom has no canvas: enough of one to draw a signature on. */
+function fakeCanvas() {
+  const ctx = { beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), stroke: vi.fn() };
+  HTMLCanvasElement.prototype.getContext = vi.fn(() => ctx) as never;
+  HTMLCanvasElement.prototype.toDataURL = () => 'data:image/png;base64,iVBOR';
+  HTMLCanvasElement.prototype.setPointerCapture = vi.fn();
+}
+
+describe('technician visits', () => {
+  it('shows each technician’s day, who is free, and books a waiting order', async () => {
+    const path = `GET ${M}/calendar?date=${day()}`;
+    replies[path] = ok({ ...CALENDAR, date: day() });
+    replies[`PATCH ${M}/orders/o2`] = ok({});
+    mount(<CalendarPage />);
+    expect(await screen.findByRole('region', { name: 'tech' })).toBeTruthy();
+    expect(screen.getByText('فنيون بلا زيارات: idle')).toBeTruthy();
+    press('جدولة');
+    type('الفني', 'u2');
+    confirm('حفظ الموعد');
+    await waitFor(() => expect(sent('PATCH')).toHaveLength(1));
+    expect(sent('PATCH')[0]!.body).toEqual({
+      assigneeId: 'u2',
+      visitAt: toIso(`${day()}T09:00`),
+      visitMinutes: 60,
+    });
+  });
+
+  it('gives the technician their visits, a number to call, and takes the signature', async () => {
+    fakeCanvas();
+    replies[`GET ${M}/calendar?date=${day()}&mine=true`] = ok({
+      ...CALENDAR,
+      date: day(),
+      visits: [{ ...VISIT, status: 'done' }],
+      unscheduled: [],
+    });
+    replies[`POST ${M}/orders/o1/signature`] = ok({}, 201);
+    mount(<TodayPage />);
+    const phone = await screen.findByRole('link', { name: '0500000000' });
+    expect(phone.getAttribute('href')).toBe('tel:0500000000');
+    press('توقيع العميل');
+    const save = within(screen.getByRole('dialog')).getByRole<HTMLButtonElement>('button', {
+      name: 'حفظ التوقيع',
+    });
+    expect(save.disabled).toBe(true);
+    const pad = screen.getByLabelText('مساحة التوقيع');
+    fireEvent.pointerDown(pad, { clientX: 1, clientY: 1 });
+    fireEvent.pointerMove(pad, { clientX: 20, clientY: 9 });
+    fireEvent.pointerUp(pad);
+    fireEvent.click(save);
+    await waitFor(() => expect(sent('POST')).toHaveLength(1));
+    expect(sent('POST')[0]!.body).toEqual({ signerName: 'شركة النيل', image: 'iVBOR' });
+  });
+
+  it('shows a signature on the order and lets the manager remove it', async () => {
+    replies[`GET ${M}/orders/o1`] = ok({
+      ...ORDER,
+      status: 'done',
+      visitAt: '2026-01-05T06:00:00.000Z',
+      visitMinutes: 60,
+      signature: { signerName: 'سالم', signedAt: '2026-01-05T07:00:00.000Z', image: 'iVBOR' },
+    });
+    replies[`DELETE ${M}/orders/o1/signature`] = ok(undefined, 204);
+    mount(<OrderPage />);
+    expect((await screen.findAllByText(/سالم/)).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'توقيع العميل' })).toBeNull();
+    press('حذف التوقيع');
+    confirm('حذف التوقيع');
+    await waitFor(() => expect(sent('DELETE')).toHaveLength(1));
   });
 });

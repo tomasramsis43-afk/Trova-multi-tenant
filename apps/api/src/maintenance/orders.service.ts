@@ -15,6 +15,7 @@ import { nextSalesNumber } from '../sales/posting.js';
 import { activeMember, audit, people, type Ctx } from './common.js';
 import { coveringContract } from './coverage.js';
 import { lockPlan, openOrder, PlansService } from './plans.service.js';
+import { expectFree } from './visits.service.js';
 
 export type OrderStatus = 'open' | 'in_progress' | 'done' | 'cancelled';
 
@@ -51,6 +52,8 @@ export interface OrderPatch {
   externalCost?: string;
   downFrom?: string | null;
   downTo?: string | null;
+  visitAt?: string | null;
+  visitMinutes?: number;
 }
 
 export interface FinishInput {
@@ -310,6 +313,9 @@ export class OrdersService {
     });
     const now = toDate(await today(tx, ctx.tenantId));
     const contract = await contractOf(tx, o);
+    const signature = await tx.maintSignature.findUnique({
+      where: { tenantId_orderId: { tenantId: ctx.tenantId, orderId: id } },
+    });
     const costs = orderCosts(o);
     const seen = (v: string) => (viewer.costs ? v : null);
     return {
@@ -318,6 +324,15 @@ export class OrdersService {
       branch: { id: o.branch.id, name: o.branch.nameAr },
       plan: o.plan,
       contract,
+      visitAt: iso(o.visitAt),
+      visitMinutes: o.visitMinutes,
+      signature: signature
+        ? {
+            signerName: signature.signerName,
+            signedAt: signature.signedAt.toISOString(),
+            image: Buffer.from(signature.image).toString('base64'),
+          }
+        : null,
       planDue: day(o.planDue),
       reportedBy: person(o.reportedBy),
       customer,
@@ -439,7 +454,22 @@ export class OrdersService {
     const newAssignee =
       input.assigneeId && input.assigneeId !== order.assigneeId ? input.assigneeId : null;
     if (newAssignee) await expectMember(tx, newAssignee);
-    const { dueDate, downFrom, downTo, labourCost, externalCost, ...fields } = input;
+    const {
+      dueDate,
+      downFrom,
+      downTo,
+      labourCost,
+      externalCost,
+      visitAt,
+      visitMinutes,
+      ...fields
+    } = input;
+    const at = visitAt === undefined ? order.visitAt : visitAt ? new Date(visitAt) : null;
+    const minutes = at ? (visitMinutes ?? order.visitMinutes ?? 60) : null;
+    const assignee = input.assigneeId === undefined ? order.assigneeId : input.assigneeId;
+    if (visitAt !== undefined || visitMinutes !== undefined || input.assigneeId !== undefined) {
+      await expectFree(tx, ctx, order.id, assignee, at, minutes);
+    }
     const from = downFrom === undefined ? order.downFrom : downFrom ? this.moment(downFrom) : null;
     // Taking back the breakdown takes back its end too.
     const to =
@@ -460,6 +490,8 @@ export class OrdersService {
         dueDate: dueDate === undefined ? undefined : dueDate ? toDate(dueDate) : null,
         downFrom: from,
         downTo: to,
+        visitAt: at,
+        visitMinutes: minutes,
       },
       select: { id: true },
     });
@@ -563,9 +595,12 @@ export class OrdersService {
     if (!isActive) throw new ConflictException({ code: 'EQUIPMENT_INACTIVE' });
     await tx.maintOrder.update({
       where: { id },
-      data: { status: 'in_progress', finishedOn: null },
+      // Its old time may have been given to someone else since.
+      data: { status: 'in_progress', finishedOn: null, visitAt: null, visitMinutes: null },
       select: { id: true },
     });
+    // What the customer signed for is about to change.
+    await tx.maintSignature.deleteMany({ where: { orderId: id } });
     await audit(tx, ctx, 'order.reopen', 'maint_order', id, { number: order.number });
     return { status: 'in_progress' as const };
   }

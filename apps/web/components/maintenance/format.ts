@@ -45,3 +45,6 @@ export function toLocalInput(value: string | Date | null): string {
 
 /** A datetime-local value (browser's zone) as the ISO moment the API takes. */
 export const toIso = (local: string): string => new Date(local).toISOString();
+
+/** A member as a short name: the part of an email before the @. */
+export const loginLabel = (login: string | undefined): string | undefined => login?.split('@')[0];
