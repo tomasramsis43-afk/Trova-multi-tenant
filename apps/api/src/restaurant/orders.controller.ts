@@ -95,6 +95,8 @@ const VoidBody = z.strictObject({ qty, reason: text(300) });
 const ServedBody = z.strictObject({ lineIds: z.array(uuid).min(1).max(200) });
 const CancelBody = z.strictObject({ reason: text(300) });
 
+const FireBody = z.strictObject({ course: z.number().int().min(1).max(3) });
+
 @Controller('restaurant')
 @UseGuards(SessionGuard, PermissionGuard)
 @RequireModule('restaurant')
@@ -272,6 +274,18 @@ export class OrdersController {
   @BranchScoped()
   send(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
     return this.onOrder(req, id, (tx) => this.orders.send(tx, id));
+  }
+
+  @Post('orders/:id/fire')
+  @HttpCode(200)
+  @RequirePermission('restaurant.orders.manage')
+  @BranchScoped()
+  fire(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(FireBody)) body: z.infer<typeof FireBody>,
+  ) {
+    return this.onOrder(req, id, (tx) => this.orders.fire(tx, ctxOf(req), id, body.course));
   }
 
   @Post('orders/:id/lines/served')

@@ -2257,6 +2257,7 @@ describe('everything that did not opt in', () => {
         'scoped ReservationsController.list',
         'scoped ReservationsController.update',
         'scoped OrdersController.removeLine',
+        'scoped OrdersController.fire',
         'scoped OrdersController.send',
         'scoped OrdersController.served',
         'scoped OrdersController.update',

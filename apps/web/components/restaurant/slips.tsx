@@ -110,6 +110,7 @@ export function KitchenSlip({
                   <tr key={l.id}>
                     <td>
                       <b>{l.name}</b>
+                      {l.held ? <div>مؤجل حتى يُطلب</div> : null}
                       {l.options.length ? (
                         <div>{l.options.map((o) => o.name).join('، ')}</div>
                       ) : null}

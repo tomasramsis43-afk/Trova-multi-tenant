@@ -235,4 +235,15 @@ export const restaurant: Dictionary = {
   'لماذا لم يُسلّم؟': 'Why was it not delivered?',
   'رجع دون تسليم': 'Returned undelivered',
   'تراجع عن التسليم': 'Undo',
+  'لا توجد مرحلة مؤجلة في هذا الطلب.': 'No course is waiting in this order.',
+  مؤجل: 'Held',
+  'ترتيب التقديم': 'Serving order',
+  'المرحلة اللاحقة تنتظر في المطبخ حتى يطلبها النادل. «فورًا» تُحضَّر عند الإرسال.':
+    'A later course waits in the kitchen until the waiter calls for it. “Immediately” is prepared when sent.',
+  فورًا: 'Immediately',
+  المقبلات: 'Starters',
+  'الأطباق الرئيسية': 'Main courses',
+  الحلويات: 'Desserts',
+  'قدّم المرحلة التالية': 'Serve the next course',
+  'طُلبت هذه المرحلة بالفعل. حدّث الصفحة.': 'This course was already called for. Refresh the page.',
 };

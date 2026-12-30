@@ -49,7 +49,10 @@ export class KitchenService {
       tickets.set(key, [...(tickets.get(key) ?? []), line]);
     }
     return [...tickets.values()].map((mine) => {
-      const { orderId, round, sentAt, order } = mine[0]!;
+      const { orderId, round, order } = mine[0]!;
+      // The card's age is of what is being cooked, not of a course still waiting.
+      const cooking = mine.find((l) => !l.held && ['sent', 'preparing'].includes(l.status));
+      const { sentAt } = cooking ?? mine[0]!;
       return {
         orderId,
         number: order.number,
@@ -65,6 +68,8 @@ export class KitchenService {
           qty: l.qty,
           note: l.note,
           status: l.status,
+          course: l.course,
+          held: l.held,
           stationId: l.stationId,
         })),
       };
@@ -94,6 +99,8 @@ export class KitchenService {
       where: {
         id: { in: lineIds },
         status: { in: [...IN_KITCHEN] },
+        // A held course is not started before it is called for.
+        held: false,
         order: { status: { not: 'cancelled' }, ...own },
       },
       select: { id: true },

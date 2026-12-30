@@ -138,12 +138,35 @@ export function OrderScreen({ id }: { id: string }) {
   async function send() {
     const before = o!.lines;
     await change(async () => {
-      const res = await api<{ round: number; lines: string[] }>(`${base}/send`, {
+      const res = await api<{ round: number; lines: string[]; held?: string[] }>(`${base}/send`, {
         method: 'POST',
         body: {},
       });
       const sent = new Set(res.lines);
-      setTicket({ round: res.round, lines: before.filter((l) => sent.has(l.id)) });
+      const held = new Set(res.held);
+      setTicket({
+        round: res.round,
+        lines: before.filter((l) => sent.has(l.id)).map((l) => ({ ...l, held: held.has(l.id) })),
+      });
+    });
+  }
+
+  const waiting = o.lines.filter((l) => l.held && l.status === 'sent');
+
+  /** The kitchen gets its slip again, now for what was called for. */
+  async function fire() {
+    const before = o!.lines;
+    await change(async () => {
+      const course = Math.min(...waiting.map((l) => l.course ?? 0));
+      const res = await api<{ lines: string[] }>(`${base}/fire`, {
+        method: 'POST',
+        body: { course },
+      });
+      const fired = before.filter((l) => res.lines.includes(l.id));
+      setTicket({
+        round: fired[0]?.round ?? 1,
+        lines: fired.map((l) => ({ ...l, held: false })),
+      });
     });
   }
 
@@ -306,6 +329,16 @@ export function OrderScreen({ id }: { id: string }) {
                 >
                   {tr('إرسال للمطبخ')}
                   {fresh.length ? ` (${fresh.length})` : ''}
+                </button>
+              ) : null}
+              {manage && o.status !== 'cancelled' && waiting.length ? (
+                <button
+                  type="button"
+                  className="t-btn t-btn-secondary"
+                  disabled={busy}
+                  onClick={() => void fire()}
+                >
+                  {tr('قدّم المرحلة التالية')}
                 </button>
               ) : null}
               {manage && ready.length && o.status !== 'cancelled' ? (

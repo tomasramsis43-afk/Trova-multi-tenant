@@ -11,6 +11,7 @@ import {
   type Named,
   type OptionGroup,
 } from '../../../../components/restaurant/data';
+import { CourseList } from '../../../../components/restaurant/course-list';
 import { MenuItemDialog } from '../../../../components/restaurant/menu-item-dialog';
 import { MenuItems } from '../../../../components/restaurant/menu-items';
 import { NameList } from '../../../../components/restaurant/name-list';
@@ -81,6 +82,7 @@ export default function RestaurantMenuPage() {
                 items={menu.data.sections}
                 onChanged={menu.reload}
               />
+              <CourseList sections={menu.data.sections} onChanged={menu.reload} />
               <OptionGroups groups={groups.data ?? []} onChanged={changed} />
             </div>
           ) : null}

@@ -28,6 +28,7 @@ export function OrderLines({
       {lines.map((l) => {
         const status = LINE_STATUS[l.status];
         const fresh = l.status === 'new';
+        const held = l.held && l.status === 'sent';
         return (
           <li key={l.id} className="t-list-row rs-line" data-status={l.status}>
             <div className="rs-line-main">
@@ -46,7 +47,9 @@ export function OrderLines({
                 </span>
               ) : null}
               <span className="t-row">
-                <span className={`t-badge ${status.tone}`}>{tr(status.text)}</span>
+                <span className={`t-badge ${held ? '' : status.tone}`}>
+                  {tr(held ? 'مؤجل' : status.text)}
+                </span>
                 {l.paidQty > 0 ? (
                   <span className="t-badge is-ok">
                     {l.paidQty >= l.qty ? tr('مدفوع') : tr('مدفوع {n}', { n: l.paidQty })}

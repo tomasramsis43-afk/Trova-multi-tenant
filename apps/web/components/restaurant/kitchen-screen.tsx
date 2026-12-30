@@ -80,7 +80,12 @@ export function KitchenScreen() {
   const known = useRef<{ query: string; keys: Set<string> } | null>(null);
   useEffect(() => {
     if (!tickets.data) return;
-    const keys = new Set(tickets.data.map(ticketKey));
+    // Per dish, so that calling for a held course is heard too.
+    const keys = new Set(
+      tickets.data.flatMap((t) =>
+        t.lines.filter((l) => !l.held && l.status !== 'cancelled').map((l) => l.id),
+      ),
+    );
     const before = known.current;
     known.current = { query, keys };
     if (sound && before?.query === query && [...keys].some((k) => !before.keys.has(k))) beep();
@@ -211,8 +216,18 @@ function TicketCard({
 }) {
   const age = minutesSince(t.sentAt);
   const live = t.lines.filter((l) => l.status !== 'cancelled');
-  const waiting = live.filter((l) => l.status !== 'ready');
-  const tone = !waiting.length ? 'done' : age >= VERY_LATE ? 'bad' : age >= LATE ? 'warn' : 'ok';
+  const startable = live.filter((l) => !l.held);
+  const waiting = startable.filter((l) => l.status !== 'ready');
+  // A ticket that only holds a later course is not late.
+  const tone = !waiting.length
+    ? startable.length < live.length
+      ? 'ok'
+      : 'done'
+    : age >= VERY_LATE
+      ? 'bad'
+      : age >= LATE
+        ? 'warn'
+        : 'ok';
   const title = orderTitleText(t);
   return (
     <article className="rs-card" data-age={tone} aria-label={title}>
@@ -229,7 +244,7 @@ function TicketCard({
           key={l.id}
           className="rs-kline"
           data-status={l.status}
-          disabled={busy || l.status === 'cancelled'}
+          disabled={busy || l.status === 'cancelled' || l.held}
           onClick={() => onMove([l], next(l.status))}
         >
           <b className="t-num">{l.qty}×</b>
@@ -238,10 +253,12 @@ function TicketCard({
             {l.options.length ? <span>{l.options.join(tr('، '))}</span> : null}
             {l.note ? <span className="rs-notes">{l.note}</span> : null}
           </span>
-          <span className={`t-badge ${LINE_STATUS[l.status].tone}`}>
-            {l.status === 'sent'
-              ? tr('جديد', undefined, 'kitchen')
-              : tr(LINE_STATUS[l.status].text)}
+          <span className={`t-badge ${l.held ? '' : LINE_STATUS[l.status].tone}`}>
+            {l.held && l.status !== 'cancelled'
+              ? tr('مؤجل')
+              : l.status === 'sent'
+                ? tr('جديد', undefined, 'kitchen')
+                : tr(LINE_STATUS[l.status].text)}
           </span>
         </button>
       ))}
@@ -250,7 +267,7 @@ function TicketCard({
           type="button"
           className="t-btn t-btn-primary rs-touch"
           disabled={busy}
-          onClick={() => onMove(live, 'ready')}
+          onClick={() => onMove(startable, 'ready')}
         >
           {tr('الكل جاهز')}
         </button>

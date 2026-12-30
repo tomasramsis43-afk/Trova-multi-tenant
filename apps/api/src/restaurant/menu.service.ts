@@ -66,6 +66,7 @@ export class MenuService {
     });
     return {
       sections: sections.map((s) => ({
+        course: s.course,
         id: s.id,
         name: s.name,
         items: s.items.map((m) => ({
@@ -235,6 +236,15 @@ export class MenuService {
     await this.setGroups(tx, ctx, row.id, groupIds);
     await audit(tx, ctx, 'menu_item.create', 'restaurant_menu_item', row.id, input);
     return row;
+  }
+
+  async setCourse(tx: TenantTx, ctx: Ctx, sectionId: string, course: number | null) {
+    const { count } = await tx.restaurantMenuSection.updateMany({
+      where: { id: sectionId },
+      data: { course },
+    });
+    if (!count) throw new NotFoundException({ code: 'SECTION_NOT_FOUND' });
+    await audit(tx, ctx, 'section.course', 'restaurant_menu_section', sectionId, { course });
   }
 
   private async menuItem(tx: TenantTx, id: string) {

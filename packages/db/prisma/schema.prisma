@@ -3223,6 +3223,8 @@ model RestaurantMenuSection {
   tenantId String               @map("tenant_id") @db.Uuid
   name     String
   position Int
+  // 1 starter, 2 main, 3 dessert; empty goes out with whatever is sent.
+  course   Int?
   items    RestaurantMenuItem[]
 
   @@unique([tenantId, id])
@@ -3351,6 +3353,9 @@ model RestaurantOrderLine {
   stationId    String?              @map("station_id") @db.Uuid
   round        Int?
   status       RestaurantLineStatus @default(new)
+  course       Int?
+  // Sent, but the kitchen waits for the waiter to call for it.
+  held         Boolean              @default(false)
   cancelReason String?              @map("cancel_reason")
   cancelledAt  DateTime?            @map("cancelled_at") @db.Timestamptz(6)
   createdBy    String               @map("created_by") @db.Uuid

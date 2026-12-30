@@ -174,6 +174,8 @@ export class OrdersService {
         paidQty: l.paidQty,
         note: l.note,
         status: l.status,
+        course: l.course,
+        held: l.held,
         round: l.round,
         stationId: l.stationId,
         ...priceOf(items.get(l.itemId)),
@@ -303,6 +305,7 @@ export class OrdersService {
     const menu = await tx.restaurantMenuItem.findMany({
       where: { itemId: { in: fresh.map((l) => l.itemId) } },
       include: {
+        section: { select: { course: true } },
         groups: {
           include: { group: { include: { options: { orderBy: { position: 'asc' } } } } },
           orderBy: { position: 'asc' },
@@ -360,6 +363,8 @@ export class OrdersService {
         qty: line.qty,
         note: line.note ?? null,
         stationId: entry.stationId,
+        // Courses are for a table eating in; takeaway and delivery leave together.
+        course: order.kind === 'dine_in' ? entry.section.course : null,
         createdBy: ctx.userId,
         // One apart, so they read back in the order they were taken.
         createdAt: new Date(now + i),
@@ -505,7 +510,7 @@ export class OrdersService {
     await lockOpenOrder(tx, orderId);
     const fresh = await tx.restaurantOrderLine.findMany({
       where: { orderId, status: 'new' },
-      select: { id: true, stationId: true },
+      select: { id: true, stationId: true, course: true },
       orderBy: LINE_ORDER,
     });
     if (fresh.length === 0) throw new ConflictException({ code: 'NOTHING_TO_SEND' });
@@ -516,17 +521,57 @@ export class OrdersService {
     const round = (last._max.round ?? 0) + 1;
     const now = new Date();
     await this.serviceCharge(tx, orderId);
+    // A later course waits while an earlier one is still on the way to the table.
+    const pending = await tx.restaurantOrderLine.findMany({
+      where: { orderId, course: { not: null }, status: { in: ['sent', 'preparing', 'ready'] } },
+      select: { course: true, held: true },
+    });
+    const due = [...fresh, ...pending].flatMap((l) => (l.course ? [l.course] : []));
+    const first = due.length ? Math.min(...due) : 0;
+    const called = new Set(pending.filter((l) => l.held).map((l) => l.course));
+    const waits = (l: { course: number | null; stationId: string | null }) =>
+      l.stationId !== null && l.course !== null && (l.course > first || called.has(l.course));
     const at = (ids: string[]) => ({ id: { in: ids } });
     await tx.restaurantOrderLine.updateMany({
-      where: at(fresh.filter((l) => l.stationId !== null).map((l) => l.id)),
+      where: at(fresh.filter((l) => l.stationId !== null && !waits(l)).map((l) => l.id)),
       data: { status: 'sent', round, sentAt: now },
+    });
+    await tx.restaurantOrderLine.updateMany({
+      where: at(fresh.filter(waits).map((l) => l.id)),
+      data: { status: 'sent', held: true, round, sentAt: now },
     });
     await tx.restaurantOrderLine.updateMany({
       where: at(fresh.filter((l) => l.stationId === null).map((l) => l.id)),
       data: { status: 'ready', round, sentAt: now, readyAt: now },
     });
     await this.delivery.applyFee(tx, orderId);
-    return { round, lines: fresh.map((l) => l.id) };
+    const held = fresh.filter(waits).map((l) => l.id);
+    return { round, lines: fresh.map((l) => l.id), ...(held.length ? { held } : {}) };
+  }
+
+  /** Calls for the next course: what was held for it starts cooking now. */
+  async fire(tx: TenantTx, ctx: Ctx, orderId: string, expected: number) {
+    // A table may pay before its main course is called for.
+    const order = await lockOrder(tx, orderId);
+    if (order.status === 'cancelled') throw new ConflictException({ code: 'ORDER_CLOSED' });
+    const held = await tx.restaurantOrderLine.findMany({
+      where: { orderId, held: true, status: { not: 'cancelled' } },
+      select: { id: true, course: true },
+    });
+    if (!held.length) throw new ConflictException({ code: 'NOTHING_HELD' });
+    const course = Math.min(...held.map((l) => l.course ?? 0));
+    // A second tap, or a second waiter, must not call for the course after.
+    if (course !== expected) throw new ConflictException({ code: 'COURSE_CHANGED' });
+    const ids = held.filter((l) => (l.course ?? 0) === course).map((l) => l.id);
+    await tx.restaurantOrderLine.updateMany({
+      where: { id: { in: ids } },
+      data: { held: false, sentAt: new Date() },
+    });
+    await audit(tx, ctx, 'order.fire', 'restaurant_order', orderId, {
+      number: order.number,
+      course,
+    });
+    return { course, lines: ids };
   }
 
   /** Taking back part of a line splits it, so what was voided stays on record. */
