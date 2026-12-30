@@ -37,6 +37,9 @@ const PUBLIC = [
   // The waiting-room screen: the secret of its link, in a header, is the credential.
   'GET /v1/public/queue-display',
   // A tenant's own page: the secret of their link, in a header, is the credential; rate limited.
+  'GET /v1/public/table-menu',
+  'GET /v1/public/table-menu/requests/:id',
+  'POST /v1/public/table-menu/requests',
   'GET /v1/public/tenant-portal',
   'POST /v1/public/tenant-portal/requests',
   'GET /v1/public/sites/:slug',

@@ -30,6 +30,8 @@ export const RESTAURANT_ERRORS: Record<string, string> = {
   CARD_REQUIRED: 'طريقة «بطاقة هدية» تحتاج رمز البطاقة.',
   GIFT_CARD_SHORT: 'رصيد البطاقة لا يكفي لهذه العملية.',
   GIFT_CARD_UNKNOWN: 'البطاقة المذكورة غير موجودة.',
+  QR_REQUEST_NOT_FOUND: 'الطلب غير موجود.',
+  QR_ALREADY_HANDLED: 'رد زميلك على هذا الطلب. حدّث الصفحة.',
   NOTHING_HELD: 'لا توجد مرحلة مؤجلة في هذا الطلب.',
   DELIVERY_DETAILS_REQUIRED: 'طلب التوصيل يحتاج الجوال والعنوان.',
   LINE_NOT_SENT: 'الصنف لم يُرسل بعد. احذفه بدلًا من إلغائه.',

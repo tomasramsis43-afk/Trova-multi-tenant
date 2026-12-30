@@ -15,6 +15,7 @@ import {
   type OrderRow,
 } from '../../../components/restaurant/data';
 import { OpenOrderDialog } from '../../../components/restaurant/open-order-dialog';
+import { QrRequests } from '../../../components/restaurant/qr-requests';
 import { useMoney } from '../../../components/sales/common';
 import { Alert, Empty, Loading } from '../../../components/ui';
 import { api } from '../../../lib/api';
@@ -76,6 +77,7 @@ export default function FloorPage() {
         </div>
       </div>
       {(branchError ?? error) ? <Alert tone="bad" title={(branchError ?? error)!} /> : null}
+      {branchId ? <QrRequests branchId={branchId} manage={manage} /> : null}
       {!data ? (
         error || branchError ? null : (
           <Loading />
