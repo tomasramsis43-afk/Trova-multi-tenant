@@ -581,6 +581,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Menu, tables and kitchen stations',
   },
   {
+    key: 'restaurant.giftcards.manage',
+    module: 'restaurant',
+    nameAr: 'بيع بطاقات الهدايا وشحن الأرصدة',
+    nameEn: 'Sell gift cards and load balances',
+  },
+  {
     key: 'restaurant.waste.manage',
     module: 'restaurant',
     nameAr: 'تسجيل الهالك والتالف',

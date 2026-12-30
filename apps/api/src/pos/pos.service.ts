@@ -16,6 +16,7 @@ import { JOURNAL_DOC, JournalService } from '../accounting/journal.service.js';
 import { writeAudit } from '../common/audit.js';
 import { isTransientDbError } from '../common/db-errors.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { GiftCardService } from '../restaurant/gift-card.service.js';
 import { SettlementService } from '../restaurant/settlement.service.js';
 import { CreditNoteService } from '../sales/credit-note.service.js';
 import { notedByLine, type Noted } from '../sales/price-note.js';
@@ -69,7 +70,14 @@ const salePayload = z.strictObject({
     .max(MAX_LINES),
   /** What was paid by other means than cash. The rest of the total is cash in the drawer. */
   payments: z
-    .array(z.strictObject({ methodId: z.string().uuid(), amount }))
+    .array(
+      z.strictObject({
+        methodId: z.string().uuid(),
+        amount,
+        /** The gift card or prepaid balance paid from, on the method that is for cards. */
+        card: z.string().trim().min(4).max(40).optional(),
+      }),
+    )
     .min(1)
     .max(10)
     .optional(),
@@ -98,7 +106,11 @@ const salePayload = z.strictObject({
     .regex(/^\d{7,15}$/)
     .optional(),
 });
-const SalePayload = salePayload.refine((p) => compare(paidOtherwise(p), p.total) <= 0);
+// One card a sale: the books and the card's own record follow a single payment from it.
+const SalePayload = salePayload.refine(
+  (p) =>
+    compare(paidOtherwise(p), p.total) <= 0 && (p.payments?.filter((x) => x.card).length ?? 0) <= 1,
+);
 type SalePayload = z.infer<typeof salePayload>;
 
 /** Goods taken back from an earlier sale; total is the money handed back. */
@@ -240,6 +252,7 @@ export class PosService {
     private readonly journal: JournalService,
     private readonly restaurant: SettlementService,
     private readonly approvals: ApprovalsService,
+    private readonly giftCards: GiftCardService,
   ) {}
 
   /** Sales are taken in order; the first refused one stops the batch so the chain holds. */
@@ -534,7 +547,10 @@ export class PosService {
     const original = isReturn(parsed) ? await this.original(tx, parsed.originalTxnId) : null;
     // Only here, where the sale is new: sending it again must not pay the order again.
     const flags = isReturn(parsed)
-      ? await this.returnFlags(tx, ctx, parsed)
+      ? [
+          ...(await this.returnFlags(tx, ctx, parsed)),
+          ...(await this.returnCardFlags(tx, original?.id, parsed.methodId)),
+        ]
       : [
           ...(await this.flags(
             tx,
@@ -546,6 +562,7 @@ export class PosService {
             parsed.loyalty,
             parsed.rx,
           )),
+          ...(await this.cardFlags(tx, parsed)),
           ...(parsed.order
             ? await this.restaurant.settle(tx, parsed.order, {
                 branchId: device.branchId,
@@ -578,7 +595,11 @@ export class PosService {
       select: { id: true },
     });
     // Points follow the money: now, and not when the books catch up.
-    if (device.isActive) await this.points(tx, ctx, created.id, parsed, original?.id);
+    if (device.isActive) {
+      await this.points(tx, ctx, created.id, parsed, original?.id);
+      // Money taken leaves the card now; a return puts it back only once it has posted.
+      if (!isReturn(parsed)) await this.cards(tx, ctx, created.id, parsed);
+    }
     return device.isActive ? created : this.held(created.id, parsed.seq, REVOKED);
   }
 
@@ -591,6 +612,62 @@ export class PosService {
   ): Promise<void> {
     if (!isReturn(p)) await recordSalePoints(tx, ctx.tenantId, id, p);
     else if (originalSaleId) await recordReturnPoints(tx, ctx.tenantId, id, originalSaleId);
+  }
+
+  private async cardFlags(tx: TenantTx, p: SalePayload): Promise<string[]> {
+    const flags = [];
+    for (const paid of p.payments ?? []) {
+      if (paid.card) flags.push(...(await this.giftCards.check(tx, paid.card, paid.amount)));
+    }
+    return flags;
+  }
+
+  /** Money a card paid should go back to the card, not out of the drawer. */
+  private async returnCardFlags(
+    tx: TenantTx,
+    originalSaleId: string | undefined,
+    methodId: string | undefined,
+  ): Promise<string[]> {
+    if (!originalSaleId || !(await this.giftCards.paidByCard(tx, originalSaleId))) return [];
+    const toCard = methodId && (await this.method(tx, methodId)).isGiftCard;
+    return toCard ? [] : ['GIFT_CARD_CASHED'];
+  }
+
+  /** Takes the money off the gift card a sale was paid with. Safe to call again. */
+  private async cards(tx: TenantTx, ctx: Ctx, id: string, p: SalePayload): Promise<void> {
+    for (const paid of p.payments ?? []) {
+      if (paid.card) await this.giftCards.reserve(tx, ctx, id, paid.card, paid.amount);
+    }
+  }
+
+  /** The books' side of a card payment or its return: off the clearing account, to the balances. */
+  private async cardEntries(
+    tx: TenantTx,
+    ctx: Ctx,
+    id: string,
+    device: PosDevice,
+    p: Payload,
+    date: Date,
+  ): Promise<void> {
+    const paid = await tx.restaurantGiftCardEntry.findFirst({
+      where: { posSaleId: id, kind: { in: ['redeem', 'return'] } },
+    });
+    if (!paid) {
+      const expected = isReturn(p)
+        ? Boolean(p.methodId && (await this.method(tx, p.methodId)).isGiftCard)
+        : p.payments?.some((x) => x.card);
+      if (expected) throw new ConflictException({ code: 'CARD_NOT_FOUND' });
+      return;
+    }
+    const method = isReturn(p) ? p.methodId : p.payments!.find((x) => x.card)!.methodId;
+    await this.giftCards.post(tx, ctx, {
+      sourceId: paid.id,
+      kind: paid.kind as 'redeem' | 'return',
+      amount: paid.amount.abs().toFixed(),
+      accountId: await this.methodAccount(tx, method!),
+      branchId: device.branchId,
+      date,
+    });
   }
 
   /** Reported to the device as failed: it is received, and only a manager can take it further. */
@@ -615,6 +692,11 @@ export class PosService {
     if (sale.afterClose) await this.addToClosedShift(tx, ctx, device, sale);
     // A sale held for a manager gets its points now; others have them already.
     await this.points(tx, ctx, id, p, sale.originalSaleId ?? undefined);
+    if (!isReturn(p)) await this.cards(tx, ctx, id, p);
+    else if (p.methodId && sale.originalSaleId && (await this.method(tx, p.methodId)).isGiftCard) {
+      await this.giftCards.giveBack(tx, ctx, id, sale.originalSaleId, p.total);
+    }
+    await this.cardEntries(tx, ctx, id, device, p, date);
     await tx.posSale.update({
       where: { id },
       data: { ...data, status: 'posted', errorCode: null },
@@ -705,12 +787,16 @@ export class PosService {
 
   /** Where a method's money lands. A method switched off since the sale still counts. */
   private async methodAccount(tx: TenantTx, id: string): Promise<string> {
+    return (await this.method(tx, id)).accountId;
+  }
+
+  private async method(tx: TenantTx, id: string) {
     const method = await tx.posPaymentMethod.findUnique({
       where: { id },
-      select: { accountId: true },
+      select: { accountId: true, isGiftCard: true },
     });
     if (!method) throw new ConflictException({ code: 'PAYMENT_METHOD_NOT_FOUND' });
-    return method.accountId;
+    return method;
   }
 
   /** Returns the invoice it became. */
@@ -742,9 +828,13 @@ export class PosService {
     const parts = [];
     for (const paid of p.payments ?? []) {
       // The stored sale is locked and posts once, so these receipts need no key of their own.
+      const method = await this.method(tx, paid.methodId);
+      if (method.isGiftCard !== Boolean(paid.card)) {
+        throw new ConflictException({ code: 'CARD_REQUIRED' });
+      }
       parts.push({
         requestId: randomUUID(),
-        accountId: await this.methodAccount(tx, paid.methodId),
+        accountId: method.accountId,
         amount: paid.amount,
       });
     }

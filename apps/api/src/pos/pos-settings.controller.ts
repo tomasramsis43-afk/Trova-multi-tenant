@@ -120,7 +120,7 @@ export class PosSettingsController {
   methods(@Req() req: AuthzRequest) {
     return this.inTenant(req, (tx) =>
       tx.posPaymentMethod.findMany({
-        select: { id: true, name: true, accountId: true, isActive: true },
+        select: { id: true, name: true, accountId: true, isActive: true, isGiftCard: true },
         orderBy: { createdAt: 'asc' },
       }),
     );
@@ -154,8 +154,14 @@ export class PosSettingsController {
     @Body(new ZodPipe(MethodPatch)) body: z.infer<typeof MethodPatch>,
   ) {
     return this.inTenant(req, async (tx) => {
-      if (!(await tx.posPaymentMethod.findUnique({ where: { id }, select: { id: true } }))) {
-        throw new NotFoundException({ code: 'PAYMENT_METHOD_NOT_FOUND' });
+      const known = await tx.posPaymentMethod.findUnique({
+        where: { id },
+        select: { isGiftCard: true, accountId: true },
+      });
+      if (!known) throw new NotFoundException({ code: 'PAYMENT_METHOD_NOT_FOUND' });
+      // Card money passes through its own account; another one would leave it there.
+      if (known.isGiftCard && body.accountId && body.accountId !== known.accountId) {
+        throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
       }
       if (body.accountId) await checkMoneyAccount(tx, body.accountId);
       if (body.name) await this.nameFree(tx, body.name, id);

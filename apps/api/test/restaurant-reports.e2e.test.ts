@@ -456,7 +456,9 @@ describe('restaurant reports', () => {
     const there = await scoped('there@rest-reports.test', other.id);
     const stranger = (await company(`${DAY.slice(0, 4)}-01-01`)).s;
     expect((await read(here, 'rest-daily')).rows).toEqual(daily.rows);
-    for (const r of RESTAURANT_REPORTS) {
+    // A gift card is spent in any branch, so its report is the company's alone.
+    await get(there, `/v1/reports/rest-gift-cards?from=${DAY}&to=${DAY}`).expect(403);
+    for (const r of RESTAURANT_REPORTS.filter((x) => x.id !== 'rest-gift-cards')) {
       expect((await read(there, r.id)).rows, r.id).toEqual([]);
       expect((await read(stranger, r.id)).rows, r.id).toEqual([]);
       await get(there, `/v1/reports/${r.id}?from=${DAY}&to=${DAY}&branchId=${c.branch}`).expect(

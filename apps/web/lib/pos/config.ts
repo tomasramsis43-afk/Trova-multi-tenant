@@ -22,6 +22,8 @@ export interface PosConfig {
 export interface PaymentMethod {
   id: string;
   name: string;
+  /** Paid from a gift card or prepaid balance: needs its code, checked with the server. */
+  isGiftCard?: boolean;
 }
 
 /** Highest discount a cashier may give without a supervisor (approved prototype). */

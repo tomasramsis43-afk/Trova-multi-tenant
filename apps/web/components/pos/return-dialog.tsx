@@ -48,6 +48,8 @@ export function ReturnDialog({
 
   const priced = sale ? priceReturn(sale, units, config.currency) : null;
   const method = methods.find((m) => m.id === methodId);
+  /** Paid in full from a gift card: the money goes back to that card and nowhere else. */
+  const [toCard, setToCard] = useState(false);
   const nothingLeft = sale !== null && sale.lines.every((l) => unitsLeft(l) === 0);
 
   async function find() {
@@ -60,6 +62,7 @@ export function ReturnDialog({
       setSale(found);
       // Back the way it came, unless the cashier says otherwise.
       setMethodId(found.methodId ?? '');
+      setToCard(!!methods.find((m) => m.id === found.methodId)?.isGiftCard);
       setUnits({});
     } catch (err) {
       const own = err instanceof ApiError ? POS_ERRORS[err.code] : undefined;
@@ -260,16 +263,19 @@ export function ReturnDialog({
           </label>
           <select
             id="return-method"
+            disabled={toCard}
             className="t-select"
             value={method ? methodId : ''}
             onChange={(e) => setMethodId(e.target.value)}
           >
             <option value="">{tr('نقدًا')}</option>
-            {methods.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
+            {methods
+              .filter((m) => !m.isGiftCard || toCard)
+              .map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
           </select>
         </>
       ) : null}

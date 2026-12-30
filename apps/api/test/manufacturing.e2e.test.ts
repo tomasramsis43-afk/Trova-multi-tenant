@@ -799,7 +799,8 @@ describe('manufacturing: production orders', () => {
     const [made] = await sql(c.o.companyId, 'SELECT code FROM accounts WHERE id = $1', [
       after.wipAccountId,
     ]);
-    expect(made.code).toBe('1109');
+    // 1109 is the chart's own (gift card clearing), so the next free code is taken.
+    expect(made.code).toBe('1110');
     // Code 5110 given to something else is not taken for the absorbed costs.
     const d = await factory({ settings: false });
     await send(d.s, 'patch', `/v1/accounting/accounts/${d.acc['5110']}`, {

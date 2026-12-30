@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AccountingModule } from '../accounting/accounting.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
 import { AuthzService } from '../authz/authz.service.js';
@@ -16,10 +17,11 @@ import { DeliveryService } from './delivery.service.js';
 import { SetupController } from './setup.controller.js';
 import { SetupService } from './setup.service.js';
 import { WasteController } from './waste.controller.js';
+import { GiftCardService } from './gift-card.service.js';
 import { WasteService } from './waste.service.js';
 
 @Module({
-  imports: [AuthModule, InventoryModule],
+  imports: [AuthModule, InventoryModule, AccountingModule],
   controllers: [
     ReservationsController,
     SetupController,
@@ -36,10 +38,11 @@ import { WasteService } from './waste.service.js';
     KitchenService,
     SettlementService,
     WasteService,
+    GiftCardService,
     DeliveryService,
     AuthzService,
     PermissionGuard,
   ],
-  exports: [SettlementService],
+  exports: [SettlementService, GiftCardService],
 })
 export class RestaurantModule {}

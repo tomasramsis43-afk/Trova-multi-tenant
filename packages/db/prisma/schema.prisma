@@ -2468,6 +2468,8 @@ model PosPaymentMethod {
   tenantId  String   @map("tenant_id") @db.Uuid
   name      String
   accountId String   @map("account_id") @db.Uuid
+  /// Paid out of a gift card or prepaid balance; its account only passes the money through.
+  isGiftCard Boolean @default(false) @map("is_gift_card")
   isActive  Boolean  @default(true) @map("is_active")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
@@ -8553,4 +8555,37 @@ model RestaurantDeliveryZone {
   @@unique([tenantId, id])
   @@unique([tenantId, branchId, name])
   @@map("restaurant_delivery_zones")
+}
+
+model RestaurantGiftCard {
+  id        String   @id @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  code      String
+  holder    String?
+  phone     String?
+  createdBy String   @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("restaurant_gift_cards")
+}
+
+/// The card's balance is the sum of these; a load, a refund, a payment and its return.
+model RestaurantGiftCardEntry {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  cardId    String   @map("card_id") @db.Uuid
+  kind      String
+  amount    Decimal  @db.Decimal(20, 6)
+  posSaleId String?  @map("pos_sale_id") @db.Uuid
+  requestId String?  @map("request_id") @db.Uuid
+  accountId String?  @map("account_id") @db.Uuid
+  createdBy String   @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, requestId])
+  @@unique([tenantId, posSaleId, kind])
+  @@index([tenantId, cardId])
+  @@map("restaurant_gift_card_entries")
 }

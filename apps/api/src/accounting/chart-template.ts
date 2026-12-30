@@ -73,6 +73,13 @@ const COMMON: TemplateAccount[] = [
     type: 'asset',
   },
   {
+    code: '1109',
+    parent: '11',
+    nameAr: 'تسوية بطاقات الهدايا',
+    nameEn: 'Gift card clearing',
+    type: 'asset',
+  },
+  {
     code: '12',
     parent: '1',
     nameAr: 'الأصول غير المتداولة',
@@ -155,6 +162,13 @@ const COMMON: TemplateAccount[] = [
     parent: '21',
     nameAr: 'ضريبة دفعات العملاء المقدمة',
     nameEn: 'VAT on customer advances',
+    type: 'liability',
+  },
+  {
+    code: '2118',
+    parent: '21',
+    nameAr: 'أرصدة بطاقات الهدايا المدفوعة مقدمًا',
+    nameEn: 'Gift card balances',
     type: 'liability',
   },
   {
