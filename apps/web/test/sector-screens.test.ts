@@ -74,9 +74,17 @@ describe('screens of each line of business', () => {
     // contracts sold to repair customers.
     const site = ['estimates', 'guarantees'];
     const repairs = ['maintenance-contracts'];
+    const hospital = ['clinic-blood-bank', 'clinic-sterilization'];
     expect(ids('distribution')).toEqual(
-      expect.arrayContaining(ids(null).filter((id) => ![...site, ...repairs].includes(id))),
+      expect.arrayContaining(
+        ids(null).filter((id) => ![...site, ...repairs, ...hospital].includes(id)),
+      ),
     );
+    for (const id of hospital) {
+      expect(ids('hospital')).toContain(id);
+      expect(ids('clinic')).not.toContain(id);
+      expect(ids('pharmacy')).not.toContain(id);
+    }
     for (const id of repairs) expect(ids('restaurant')).not.toContain(id);
     expect(ids('field_service')).toEqual(expect.arrayContaining(repairs));
     for (const id of site) expect(ids('distribution')).not.toContain(id);

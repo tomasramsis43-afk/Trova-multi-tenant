@@ -121,6 +121,7 @@ model Branch {
   clinicDevices ClinicDevice[]
   clinicIncidents ClinicIncident[]
 
+  bloodRequests ClinicBloodRequest[]
   @@unique([tenantId, id])
   @@unique([tenantId, code])
   @@map("branches")
@@ -4794,6 +4795,8 @@ model ClinicPatient {
   incidents ClinicIncident[]
   immunizations ClinicImmunization[]
 
+  bloodGroups ClinicBloodGroup[]
+  bloodRequests ClinicBloodRequest[]
   @@unique([tenantId, id])
   @@unique([tenantId, fileNo])
   @@unique([tenantId, nationalId])
@@ -5063,6 +5066,7 @@ model ClinicOrder {
   approvalLines ClinicApprovalLine[]
   billedLines ClinicBilledLine[]
 
+  allocations ClinicBloodAllocation[]
   @@index([tenantId, bookingId])
   @@index([tenantId, admissionId])
   @@index([tenantId, patientId])
@@ -5235,6 +5239,7 @@ model ClinicAdmission {
   handoverPatients ClinicHandoverPatient[]
   handoverTasks ClinicHandoverTask[]
 
+  bloodRequests ClinicBloodRequest[]
   @@unique([tenantId, id])
   @@index([tenantId, status])
   @@map("clinic_admissions")
@@ -5341,6 +5346,8 @@ model ClinicOperation {
   consentOverride Json? @map("consent_override")
   consents ClinicConsent[]
 
+  bloodRequests ClinicBloodRequest[]
+  setUses ClinicSetUse[]
   @@unique([tenantId, id])
   @@index([tenantId, admissionId], map: "clinic_operations_admission_idx")
   @@index([tenantId, date], map: "clinic_operations_date_idx")
@@ -6436,6 +6443,7 @@ model ClinicEmergency {
   handoverPatients ClinicHandoverPatient[]
   handoverTasks ClinicHandoverTask[]
 
+  bloodRequests ClinicBloodRequest[]
   @@unique([tenantId, id])
   @@unique([tenantId, caseNo])
   @@unique([tenantId, bookingId])
@@ -7587,6 +7595,7 @@ model ClinicIncident {
   branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_incidents_branch_fkey")
   patient ClinicPatient? @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_incidents_patient_fkey")
 
+  allocations ClinicBloodAllocation[]
   @@unique([tenantId, id])
   @@unique([tenantId, number], map: "clinic_incidents_number_key")
   @@index([tenantId, reportedBy], map: "clinic_incidents_reporter_idx")
@@ -7713,4 +7722,323 @@ model ClinicImmunizationHistory {
   @@unique([tenantId, id])
   @@index([tenantId, immunizationId], map: "clinic_immunization_history_idx")
   @@map("clinic_immunization_history")
+}
+
+// ---------- Blood bank and sterilization ----------
+
+enum ClinicBloodComponent {
+  whole_blood
+  packed_red_cells
+  plasma
+  platelets
+  cryoprecipitate
+}
+
+enum ClinicAbo {
+  O
+  A
+  B
+  AB
+}
+
+enum ClinicBloodUnitStatus {
+  stock
+  issued
+  transfused
+  discarded
+}
+
+enum ClinicBloodUrgency {
+  routine
+  urgent
+  emergency
+}
+
+enum ClinicInstrumentState {
+  dirty
+  washed
+  packed
+  in_load
+  sterile
+  issued
+  used
+}
+
+enum ClinicLoadStatus {
+  running
+  passed
+  failed
+}
+
+model ClinicBloodGroup {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  patientId String @map("patient_id") @db.Uuid
+  abo ClinicAbo
+  rhPositive Boolean @map("rh_positive")
+  note String?
+  verifiedBy String @map("verified_by") @db.Uuid
+  verifiedAt DateTime @map("verified_at") @default(now()) @db.Timestamptz(6)
+  patient ClinicPatient @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_blood_groups_patient_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, patientId], map: "clinic_blood_groups_patient_idx")
+  @@map("clinic_blood_groups")
+}
+
+model ClinicBloodDonor {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  donorNo Int @map("donor_no")
+  name String
+  phone String?
+  nationalId String? @map("national_id")
+  birthDate DateTime? @map("birth_date") @db.Date
+  gender ClinicGender?
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @map("created_at") @default(now()) @db.Timestamptz(6)
+  donations ClinicBloodDonation[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, donorNo], map: "clinic_blood_donors_no_key")
+  @@unique([tenantId, nationalId], map: "clinic_blood_donors_national_id_key")
+  @@map("clinic_blood_donors")
+}
+
+model ClinicBloodDonation {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  donorId String @map("donor_id") @db.Uuid
+  date DateTime @db.Date
+  answers Json
+  accepted Boolean
+  note String?
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @map("created_at") @default(now()) @db.Timestamptz(6)
+  donor ClinicBloodDonor @relation(fields: [tenantId, donorId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_blood_donations_donor_fkey")
+  units ClinicBloodUnit[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, donorId], map: "clinic_blood_donations_donor_idx")
+  @@map("clinic_blood_donations")
+}
+
+model ClinicBloodUnit {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  unitNo String @map("unit_no")
+  component ClinicBloodComponent
+  abo ClinicAbo
+  rhPositive Boolean @map("rh_positive")
+  volumeMl Int @map("volume_ml")
+  collectedOn DateTime @map("collected_on") @db.Date
+  expiresOn DateTime @map("expires_on") @db.Date
+  sourceName String? @map("source_name")
+  donationId String? @map("donation_id") @db.Uuid
+  place String
+  status ClinicBloodUnitStatus @default(stock)
+  hivPositive Boolean? @map("hiv_positive")
+  hbvPositive Boolean? @map("hbv_positive")
+  hcvPositive Boolean? @map("hcv_positive")
+  syphilisPositive Boolean? @map("syphilis_positive")
+  malariaPositive Boolean? @map("malaria_positive")
+  screenedBy String? @map("screened_by") @db.Uuid
+  screenedAt DateTime? @map("screened_at") @db.Timestamptz(6)
+  discardReason String? @map("discard_reason")
+  discardedBy String? @map("discarded_by") @db.Uuid
+  discardedAt DateTime? @map("discarded_at") @db.Timestamptz(6)
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @map("created_at") @default(now()) @db.Timestamptz(6)
+  donation ClinicBloodDonation? @relation(fields: [tenantId, donationId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_blood_units_donation_fkey")
+  allocations ClinicBloodAllocation[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, unitNo], map: "clinic_blood_units_number_key")
+  @@index([tenantId, status, component], map: "clinic_blood_units_status_idx")
+  @@map("clinic_blood_units")
+}
+
+model ClinicBloodRequest {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  number Int
+  branchId String @map("branch_id") @db.Uuid
+  patientId String @map("patient_id") @db.Uuid
+  admissionId String? @map("admission_id") @db.Uuid
+  emergencyId String? @map("emergency_id") @db.Uuid
+  operationId String? @map("operation_id") @db.Uuid
+  component ClinicBloodComponent
+  units Int
+  urgency ClinicBloodUrgency
+  reason String
+  emergencyReason String? @map("emergency_reason")
+  emergencyBy String? @map("emergency_by") @db.Uuid
+  emergencyAt DateTime? @map("emergency_at") @db.Timestamptz(6)
+  requestedBy String @map("requested_by") @db.Uuid
+  createdAt DateTime @map("created_at") @default(now()) @db.Timestamptz(6)
+  cancelledAt DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  cancelReason String? @map("cancel_reason")
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_blood_requests_branch_fkey")
+  patient ClinicPatient @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_blood_requests_patient_fkey")
+  admission ClinicAdmission? @relation(fields: [tenantId, admissionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_blood_requests_admission_fkey")
+  emergency ClinicEmergency? @relation(fields: [tenantId, emergencyId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_blood_requests_emergency_fkey")
+  operation ClinicOperation? @relation(fields: [tenantId, operationId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_blood_requests_operation_fkey")
+  allocations ClinicBloodAllocation[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number], map: "clinic_blood_requests_number_key")
+  @@index([tenantId, patientId], map: "clinic_blood_requests_patient_idx")
+  @@map("clinic_blood_requests")
+}
+
+model ClinicBloodAllocation {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  requestId String @map("request_id") @db.Uuid
+  unitId String @map("unit_id") @db.Uuid
+  compatible Boolean?
+  testedBy String? @map("tested_by") @db.Uuid
+  testedAt DateTime? @map("tested_at") @db.Timestamptz(6)
+  reservedUntil DateTime? @map("reserved_until") @db.Timestamptz(6)
+  releasedAt DateTime? @map("released_at") @db.Timestamptz(6)
+  issuedAt DateTime? @map("issued_at") @db.Timestamptz(6)
+  issuedBy String? @map("issued_by") @db.Uuid
+  collectedBy String? @map("collected_by")
+  emergency Boolean @default(false)
+  returnedAt DateTime? @map("returned_at") @db.Timestamptz(6)
+  returnedBy String? @map("returned_by") @db.Uuid
+  returnNote String? @map("return_note")
+  checkedBy String? @map("checked_by") @db.Uuid
+  checkedAt DateTime? @map("checked_at") @db.Timestamptz(6)
+  secondBy String? @map("second_by") @db.Uuid
+  startedAt DateTime? @map("started_at") @db.Timestamptz(6)
+  preTemperature Decimal? @map("pre_temperature") @db.Decimal(5, 1)
+  prePulse Int? @map("pre_pulse")
+  preBp String? @map("pre_bp")
+  endedAt DateTime? @map("ended_at") @db.Timestamptz(6)
+  endedBy String? @map("ended_by") @db.Uuid
+  postTemperature Decimal? @map("post_temperature") @db.Decimal(5, 1)
+  postPulse Int? @map("post_pulse")
+  postBp String? @map("post_bp")
+  endNote String? @map("end_note")
+  reaction String?
+  incidentId String? @map("incident_id") @db.Uuid
+  orderId String? @map("order_id") @db.Uuid
+  createdAt DateTime @map("created_at") @default(now()) @db.Timestamptz(6)
+  request ClinicBloodRequest @relation(fields: [tenantId, requestId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_blood_allocations_request_fkey")
+  unit ClinicBloodUnit @relation(fields: [tenantId, unitId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_blood_allocations_unit_fkey")
+  incident ClinicIncident? @relation(fields: [tenantId, incidentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_blood_allocations_incident_fkey")
+  order ClinicOrder? @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_blood_allocations_order_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, requestId], map: "clinic_blood_allocations_request_idx")
+  @@index([tenantId, unitId], map: "clinic_blood_allocations_unit_idx")
+  @@map("clinic_blood_allocations")
+}
+
+model ClinicSterilizer {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  name String
+  place String?
+  biologicalRequired Boolean @map("biological_required") @default(true)
+  isActive Boolean @map("is_active") @default(true)
+  createdAt DateTime @map("created_at") @default(now()) @db.Timestamptz(6)
+  loads ClinicSterilizationLoad[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name], map: "clinic_sterilizers_name_key")
+  @@map("clinic_sterilizers")
+}
+
+model ClinicSterilizationLoad {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  sterilizerId String @map("sterilizer_id") @db.Uuid
+  cycleNo Int @map("cycle_no")
+  date DateTime @db.Date
+  programme String
+  biologicalRequired Boolean @map("biological_required")
+  status ClinicLoadStatus @default(running)
+  temperature Decimal? @db.Decimal(5, 1)
+  minutes Int?
+  pressureKpa Int? @map("pressure_kpa")
+  physicalPass Boolean? @map("physical_pass")
+  chemicalPass Boolean? @map("chemical_pass")
+  resultBy String? @map("result_by") @db.Uuid
+  resultAt DateTime? @map("result_at") @db.Timestamptz(6)
+  biologicalPass Boolean? @map("biological_pass")
+  biologicalBy String? @map("biological_by") @db.Uuid
+  biologicalAt DateTime? @map("biological_at") @db.Timestamptz(6)
+  operatorId String @map("operator_id") @db.Uuid
+  createdAt DateTime @map("created_at") @default(now()) @db.Timestamptz(6)
+  sterilizer ClinicSterilizer @relation(fields: [tenantId, sterilizerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_sterilization_loads_sterilizer_fkey")
+  sets ClinicInstrumentSet[]
+  loadSets ClinicLoadSet[]
+  setUses ClinicSetUse[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, sterilizerId, cycleNo], map: "clinic_sterilization_loads_cycle_key")
+  @@map("clinic_sterilization_loads")
+}
+
+model ClinicInstrumentSet {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  code String
+  name String
+  contents String
+  place String?
+  sterileDays Int @map("sterile_days")
+  state ClinicInstrumentState @default(dirty)
+  loadId String? @map("load_id") @db.Uuid
+  sterileUntil DateTime? @map("sterile_until") @db.Date
+  isActive Boolean @map("is_active") @default(true)
+  createdAt DateTime @map("created_at") @default(now()) @db.Timestamptz(6)
+  load ClinicSterilizationLoad? @relation(fields: [tenantId, loadId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_instrument_sets_load_fkey")
+  loadSets ClinicLoadSet[]
+  setUses ClinicSetUse[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code], map: "clinic_instrument_sets_code_key")
+  @@map("clinic_instrument_sets")
+}
+
+model ClinicLoadSet {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  loadId String @map("load_id") @db.Uuid
+  setId String @map("set_id") @db.Uuid
+  load ClinicSterilizationLoad @relation(fields: [tenantId, loadId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_load_sets_load_fkey")
+  set ClinicInstrumentSet @relation(fields: [tenantId, setId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_load_sets_set_fkey")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, loadId, setId], map: "clinic_load_sets_set_key")
+  @@index([tenantId, setId], map: "clinic_load_sets_by_set_idx")
+  @@map("clinic_load_sets")
+}
+
+model ClinicSetUse {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  setId String @map("set_id") @db.Uuid
+  loadId String @map("load_id") @db.Uuid
+  operationId String? @map("operation_id") @db.Uuid
+  ward String?
+  issuedBy String @map("issued_by") @db.Uuid
+  issuedAt DateTime @map("issued_at") @default(now()) @db.Timestamptz(6)
+  usedBy String? @map("used_by") @db.Uuid
+  usedAt DateTime? @map("used_at") @db.Timestamptz(6)
+  returnedUnused Boolean @map("returned_unused") @default(false)
+  closedBy String? @map("closed_by") @db.Uuid
+  closedAt DateTime? @map("closed_at") @db.Timestamptz(6)
+  set ClinicInstrumentSet @relation(fields: [tenantId, setId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_set_uses_set_fkey")
+  load ClinicSterilizationLoad @relation(fields: [tenantId, loadId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_set_uses_load_fkey")
+  operation ClinicOperation? @relation(fields: [tenantId, operationId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_set_uses_operation_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, setId], map: "clinic_set_uses_set_idx")
+  @@index([tenantId, operationId], map: "clinic_set_uses_operation_idx")
+  @@index([tenantId, loadId], map: "clinic_set_uses_load_idx")
+  @@map("clinic_set_uses")
 }

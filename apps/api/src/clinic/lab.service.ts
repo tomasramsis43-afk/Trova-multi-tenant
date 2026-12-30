@@ -332,7 +332,7 @@ export class LabService {
     at: { bookingId?: string; admissionId?: string; patientId: string },
     testIds: string[],
     service: boolean,
-  ): Promise<void> {
+  ): Promise<string[]> {
     const tests = await tx.clinicTest.findMany({
       where: {
         id: { in: testIds },
@@ -356,7 +356,7 @@ export class LabService {
     const given = service
       ? { status: 'done' as const, resultBy: ctx.userId, resultAt: new Date() }
       : {};
-    await tx.clinicOrder.createMany({
+    const made = await tx.clinicOrder.createManyAndReturn({
       data: tests.map((t) => ({
         ...parent,
         ...given,
@@ -368,6 +368,7 @@ export class LabService {
         price: t.price,
         createdBy: ctx.userId,
       })),
+      select: { id: true },
     });
     await audit(
       tx,
@@ -376,6 +377,7 @@ export class LabService {
       at.bookingId ? 'booking' : 'clinic_admission',
       (at.bookingId ?? at.admissionId)!,
     );
+    return made.map((m) => m.id);
   }
 
   async request(tx: TenantTx, ctx: Ctx, bookingId: string, testIds: string[]): Promise<void> {
@@ -430,11 +432,11 @@ export class LabService {
   /** A service given: billed like a test, and done the moment it is recorded. */
   async recordServices(tx: TenantTx, ctx: Ctx, bookingId: string, testIds: string[]) {
     const at = await this.visit(tx, bookingId, ['arrived', 'in_room']);
-    await this.add(tx, ctx, at, testIds, true);
+    return this.add(tx, ctx, at, testIds, true);
   }
 
   async recordStayServices(tx: TenantTx, ctx: Ctx, admissionId: string, testIds: string[]) {
-    await this.add(tx, ctx, await this.stay(tx, admissionId), testIds, true);
+    return this.add(tx, ctx, await this.stay(tx, admissionId), testIds, true);
   }
 
   /** A lab or imaging order, locked. A service has no sample and no result. */

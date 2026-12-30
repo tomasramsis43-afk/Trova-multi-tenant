@@ -20,6 +20,7 @@ import {
   TEAM_ROLE,
   timeRange,
 } from '../../../../../components/clinic/operation-labels';
+import { OperationSets } from '../../../../../components/clinic/operation-sets';
 import { OperationPaper } from '../../../../../components/clinic/operation-paper';
 import { OperationReportForm } from '../../../../../components/clinic/operation-report';
 import {
@@ -230,6 +231,8 @@ export default function OperationPage() {
           onOpen={setConsent}
           onChanged={file.reload}
         />
+
+        <OperationSets operationId={id} live={scheduled || running} />
 
         {o.status === 'cancelled' ? null : (
           <section className="t-panel" aria-labelledby="h-checks">

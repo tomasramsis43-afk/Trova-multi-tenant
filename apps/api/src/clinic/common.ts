@@ -50,6 +50,8 @@ export const CLINIC_STAFF = [
   'clinic.payouts.manage',
   'clinic.equipment.manage',
   'clinic.quality.manage',
+  'clinic.blood.manage',
+  'clinic.sterilization.manage',
 ] as const;
 
 /** Allergies, chronic conditions and medical notes. */
