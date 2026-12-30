@@ -598,6 +598,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['جدولة', 'طاقة', 'مراكز العمل', 'ماكينة', 'schedule', 'capacity'],
   },
   {
+    id: 'manufacturing-standard-costs',
+    title: 'التكلفة المعيارية',
+    href: '/manufacturing/standard-costs',
+    group: 'manufacturing',
+    anyOf: ['manufacturing.costs.view'],
+    module: 'manufacturing',
+    keywords: ['معيارية', 'انحراف', 'standard cost', 'variance'],
+  },
+  {
     id: 'manufacturing-quality',
     title: 'فحص الجودة',
     href: '/manufacturing/quality',

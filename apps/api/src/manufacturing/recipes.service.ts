@@ -45,7 +45,7 @@ export async function materialOptions(tx: TenantTx) {
  * What a base unit of each item costs today: the average over all warehouses, or the last
  * receipt when none is on hand. Items never received are left out.
  */
-async function unitCosts(tx: TenantTx, itemIds: string[]): Promise<Map<string, string>> {
+export async function unitCosts(tx: TenantTx, itemIds: string[]): Promise<Map<string, string>> {
   const held = await tx.stockBalance.groupBy({
     by: ['itemId'],
     where: { itemId: { in: itemIds } },

@@ -1525,3 +1525,38 @@ describe('manufacturing: work centre scheduling', () => {
     expect(v.orders[0]).toMatchObject({ start: null, finish: null, late: true });
   });
 });
+
+describe('manufacturing: standard cost', () => {
+  it('freezes the standard and splits the difference of a finished order', async () => {
+    const c = await factory();
+    await c.basics();
+    await c.cakeRecipe();
+    const set = await send(c.s, 'post', `/v1/manufacturing/standard-costs/${c.cake}`).expect(201);
+    expect(set.body.id).toBeTruthy();
+    const [row] = (await get(c.s, '/v1/manufacturing/standard-costs').expect(200)).body;
+    // 5 flour at 2, 2 sugar at 4, 20 labour, 10 overhead, for 10 cakes.
+    expect(row).toMatchObject({ itemId: c.cake, standard: { unitCost: '4.8' }, current: '4.8' });
+    const { id } = await c.plan('10');
+    // One more flour than the standard, and 5 more labour.
+    await c
+      .finish(id, [c.m(c.flour, '6'), c.m(c.sugar, '2')], '10', { labourCost: '25' })
+      .expect(200);
+    expect((await c.order(id)).variances).toEqual({
+      standardCost: '48.00',
+      price: '0.00',
+      usage: '2.00',
+      labour: '5.00',
+      overhead: '0.00',
+      total: '7.00',
+    });
+  });
+
+  it('refuses a standard without a recipe or without a cost', async () => {
+    const c = await factory();
+    const none = await send(c.s, 'post', `/v1/manufacturing/standard-costs/${c.cake}`).expect(404);
+    expect(none.body.code).toBe('RECIPE_NOT_FOUND');
+    await c.cakeRecipe();
+    const res = await send(c.s, 'post', `/v1/manufacturing/standard-costs/${c.cake}`).expect(409);
+    expect(res.body.code).toBe('STANDARD_COST_MISSING');
+  });
+});

@@ -21,6 +21,7 @@ import { JournalService, type LineInput } from '../accounting/journal.service.js
 import { StockService, type MoveResult } from '../inventory/stock.service.js';
 import { today } from '../projects/projects.service.js';
 import { controlAccount, costAdjustmentLines } from '../sales/posting.js';
+import { latestStandard } from './standard.js';
 import { assertNoSubcontractBill } from './subcontract-billing.js';
 import { audit, currencyOf, type Ctx } from './common.js';
 import { useProductionInspection } from './quality-gate.js';
@@ -229,6 +230,7 @@ export class ManufacturingOrderService {
       where: { id },
       data: {
         status: 'done',
+        standardId: order.standardId ?? (await latestStandard(tx, order.itemId)),
         finishedOn: date,
         wipAmount: '0',
         ...all,
@@ -292,7 +294,11 @@ export class ManufacturingOrderService {
     });
     await tx.mfgOrder.update({
       where: { id },
-      data: { wipAmount: sub(wip, material), ...all },
+      data: {
+        wipAmount: sub(wip, material),
+        standardId: order.standardId ?? (await latestStandard(tx, order.itemId)),
+        ...all,
+      },
       select: { id: true },
     });
     await audit(tx, ctx, 'order.finish_part', 'mfg_order', id, { number: order.number, qty });

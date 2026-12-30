@@ -17,6 +17,7 @@ const EATERY: Ids = [
   ...RETAIL_PRICING,
   'manufacturing-quality',
   'manufacturing-schedule',
+  'manufacturing-standard-costs',
 ];
 const CARE: Ids = ['sales-orders', 'sales-offers', 'sales-commissions'];
 // Screens of a care provider alone.

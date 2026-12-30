@@ -3546,6 +3546,7 @@ model MfgRecipeLine {
 
 model MfgOrder {
   subcontractorId   String?               @map("subcontractor_id") @db.Uuid
+  standardId        String?               @map("standard_id") @db.Uuid
   id                String                @id @default(uuid(7)) @db.Uuid
   tenantId          String                @map("tenant_id") @db.Uuid
   number            String
@@ -8666,4 +8667,22 @@ model MfgInspection {
   @@index([tenantId, orderId])
   @@index([tenantId, date])
   @@map("mfg_inspections")
+}
+
+/// Append-only: the standard of one unit of a product as it was set.
+model MfgStandardCost {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  itemId       String   @map("item_id") @db.Uuid
+  /// [{ itemId, qty, unitCost }] for one unit of the product.
+  lines        Json
+  materialCost Decimal  @map("material_cost") @db.Decimal(20, 6)
+  labourCost   Decimal  @map("labour_cost") @db.Decimal(20, 6)
+  overheadCost Decimal  @map("overhead_cost") @db.Decimal(20, 6)
+  setBy        String   @map("set_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, itemId, createdAt])
+  @@map("mfg_standard_costs")
 }

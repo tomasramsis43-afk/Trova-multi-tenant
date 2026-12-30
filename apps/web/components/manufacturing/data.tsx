@@ -180,6 +180,7 @@ export interface OrderDetail {
   closeReason: string | null;
   notes: string | null;
   subcontractor?: { id: string; nameAr: string } | null;
+  variances?: Variances | null;
   invoices?: { id: string; number: string | null; status: string }[];
   warehouse: { id: string; name: string };
   outputWarehouse: { id: string; name: string };
@@ -206,6 +207,22 @@ export interface OrderDetail {
     cost: string | null;
   }[];
   entries: { id: string; number: string | null; date: string }[];
+}
+export interface StandardRow {
+  itemId: string;
+  sku: string;
+  nameAr: string;
+  baseUnit: string;
+  standard: { unitCost: string; setAt: string } | null;
+  current: string | null;
+}
+export interface Variances {
+  standardCost: string;
+  price: string;
+  usage: string;
+  labour: string;
+  overhead: string;
+  total: string;
 }
 export interface Requirement {
   itemId: string;

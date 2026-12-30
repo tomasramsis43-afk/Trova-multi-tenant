@@ -10,6 +10,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 import ItemsPage from '../app/(app)/inventory/items/page';
+import StandardCostsPage from '../app/(app)/manufacturing/standard-costs/page';
 import SchedulePage from '../app/(app)/manufacturing/schedule/page';
 import RequirementsPage from '../app/(app)/manufacturing/materials/page';
 import OrderPage from '../app/(app)/manufacturing/orders/[id]/page';
@@ -569,6 +570,18 @@ describe('work centre schedule', () => {
     expect(screen.getByText('متأخر عن موعده')).toBeTruthy();
     press('نقل الموعد');
     await waitFor(() => expect(sent('PATCH')[0]?.body).toEqual({ plannedDate: '2027-01-04' }));
+  });
+});
+
+describe('standard costs', () => {
+  it('sets the standard from the recipe at todays prices', async () => {
+    replies[`GET ${M}/standard-costs`] = ok([
+      { itemId: 'p1', sku: 'BR', nameAr: 'خبز', baseUnit: 'قطعة', standard: null, current: '2.5' },
+    ]);
+    replies[`POST ${M}/standard-costs/p1`] = ok({ id: 's1' });
+    mount(<StandardCostsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'تثبيت المعيار' }));
+    await waitFor(() => expect(sent('POST')[0]?.path).toBe(`${M}/standard-costs/p1`));
   });
 });
 
