@@ -73,6 +73,8 @@ export interface SaleInput extends DocumentInput {
   order?: { id: string; lines: { id: string; qty: number }[] };
   /** The loyalty member, and points spent. Only for a server that said it takes them. */
   loyalty?: { phone: string; points?: number };
+  /** The prescription and recipient. Only for a server that said it takes them. */
+  rx?: { rxNumber?: string; doctor?: string; recipientName?: string; recipientId?: string };
 }
 
 /** Goods taken back. `lineNo` counts the original sale's lines from 1; total is the money paid out. */
@@ -148,6 +150,7 @@ export function signSale(keys: DeviceKeys, ctx: SaleContext, state: ChainState, 
           },
         }
       : {}),
+    ...(sale.rx ? { rx: sale.rx } : {}),
   });
 }
 

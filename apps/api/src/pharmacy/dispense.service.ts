@@ -15,6 +15,7 @@ import { sellableLots, type SellableLot } from '../pos/pos.service.js';
 import { effectivePrice, listPrices } from '../sales/list-prices.js';
 import { ReceiptService, receivingAccounts } from '../sales/receipt.service.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
+import { requireRx, saveRx, type Rx } from './rx.js';
 
 const deskScope = (branchId: string): BranchScope => ({
   kind: 'branches',
@@ -36,6 +37,8 @@ export interface SellInput extends DispenseInput {
   memberNo?: string;
   approvalNo?: string;
   accountId?: string;
+  /** Required when a line is a controlled medicine. */
+  rx?: Rx;
   /** The bill and batches the pharmacist was shown: refused if any of it changed since. */
   total: string;
   patientShare: string;
@@ -250,6 +253,7 @@ export class DispenseService {
       warehouseId: input.warehouseId,
       accountId: input.accountId,
       memo: input.approvalNo ? `تأمين ${input.approvalNo}` : 'تأمين',
+      rx: input.rx,
     });
     await tx.pharmacyClaim.create({
       data: {
@@ -301,8 +305,13 @@ export class DispenseService {
     quote: Pick<Awaited<ReturnType<DispenseService['priced']>>, 'lines' | 'total'> & {
       patientShare: string;
     },
-    to: { customerId: string; warehouseId: string; accountId?: string; memo: string },
+    to: { customerId: string; warehouseId: string; accountId?: string; memo: string; rx?: Rx },
   ) {
+    await requireRx(
+      tx,
+      quote.lines.map((l) => l.itemId),
+      to.rx,
+    );
     if (compare(quote.patientShare, '0') > 0 && !to.accountId) {
       throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
     }
@@ -324,6 +333,7 @@ export class DispenseService {
     if (compare(invoice.total.toFixed(), quote.total) !== 0) {
       throw new ConflictException({ code: 'TOTAL_MISMATCH' });
     }
+    await saveRx(tx, ctx, doc.id, to.rx);
     let receiptId: string | null = null;
     if (compare(quote.patientShare, '0') > 0) {
       // Money goes into a cash or bank account of the warehouse's branch, never any asset.

@@ -37,6 +37,7 @@ export function DrugDialog({
     form: drug?.form ?? '',
     manufacturer: drug?.manufacturer ?? '',
     prescription: drug?.prescription ?? false,
+    controlled: drug?.controlled ?? false,
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -78,6 +79,7 @@ export function DrugDialog({
           form: form.form.trim() || null,
           manufacturer: form.manufacturer.trim() || null,
           prescription: form.prescription,
+          controlled: form.controlled,
         },
       });
       onSaved();
@@ -166,9 +168,23 @@ export function DrugDialog({
           <input
             type="checkbox"
             checked={form.prescription}
+            disabled={form.controlled}
             onChange={(e) => set({ prescription: e.target.checked })}
           />
           {tr('يصرف بوصفة طبية')}
+        </label>
+        <label className="t-check">
+          <input
+            type="checkbox"
+            checked={form.controlled}
+            onChange={(e) =>
+              set({
+                controlled: e.target.checked,
+                ...(e.target.checked ? { prescription: true } : {}),
+              })
+            }
+          />
+          {tr('دواء مراقب (يُقيَّد في سجل الأدوية المراقبة)')}
         </label>
       </div>
     </Dialog>

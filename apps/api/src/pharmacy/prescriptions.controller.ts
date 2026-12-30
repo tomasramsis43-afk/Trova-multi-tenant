@@ -26,6 +26,7 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { ctxOf, inTenant, text, type Ctx } from '../restaurant/common.js';
 import { DispenseService } from './dispense.service.js';
+import { RxFields } from './rx.js';
 import { PrescriptionsService } from './prescriptions.service.js';
 
 const uuid = z.string().uuid();
@@ -55,6 +56,7 @@ const SellBody = z.strictObject({
   ...Fields,
   requestId: uuid,
   accountId: uuid.optional(),
+  rx: RxFields.optional(),
   total: amount,
   patientShare: amount,
   picked: z

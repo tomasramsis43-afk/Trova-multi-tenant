@@ -41,6 +41,7 @@ type View =
       restaurant: boolean;
       scalePrefix: string | null;
       loyalty: Loyalty | null;
+      pharmacyRx: boolean;
       methods: PaymentMethod[];
     };
 
@@ -113,6 +114,7 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
           restaurantOrders?: boolean;
           scalePrefix?: string;
           loyalty?: Loyalty;
+          pharmacyRx?: boolean;
           vatNumber?: string | null;
           logo?: string | null;
           taxQr?: boolean;
@@ -124,6 +126,7 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
         await store.setMeta('restaurantOrders', state.restaurantOrders === true);
         await store.setMeta('scalePrefix', state.scalePrefix ?? null);
         await store.setMeta('loyalty', state.loyalty ?? null);
+        await store.setMeta('pharmacyRx', state.pharmacyRx === true);
         // An older server sends no list, and would refuse a sale that names a method.
         await store.setMeta('paymentMethods', state.paymentMethods ?? []);
         if (state.vatNumber !== undefined) {
@@ -151,6 +154,7 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
       scalePrefix: (await store.getMeta<string | null>('scalePrefix')) ?? null,
       loyalty: (await store.getMeta<Loyalty | null>('loyalty')) ?? null,
       methods: (await store.getMeta<PaymentMethod[]>('paymentMethods')) ?? [],
+      pharmacyRx: (await store.getMeta<boolean>('pharmacyRx')) ?? false,
     });
   }, [store, call]);
 
@@ -255,6 +259,7 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
             restaurant={view.restaurant}
             scalePrefix={view.scalePrefix}
             loyalty={view.loyalty}
+            pharmacyRx={view.pharmacyRx}
             openOrder={wanted}
             onOrderOpened={opened}
             methods={view.methods}

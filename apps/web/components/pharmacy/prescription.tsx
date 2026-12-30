@@ -13,6 +13,7 @@ import { ageOf, GENDER } from '../clinic/data';
 import { latin } from '../inventory/common';
 import { errorText, grid, Pending, useLoad } from '../purchases/common';
 import { Alert, Field, SelectField } from '../ui';
+import { EMPTY_RX, RxFields, rxBody, type Rx } from './rx-fields';
 import { describeDrug, PHARM, shortQty } from './data';
 
 interface Choice {
@@ -183,6 +184,8 @@ export function Prescription({ visitId, onBack }: { visitId: string; onBack: () 
   const [flagged, setFlagged] = useState<string[]>([]);
   const [insured, setInsured] = useState(false);
   const [approvalNo, setApprovalNo] = useState('');
+  /** Null until typed: it then starts from the visit's doctor and patient. */
+  const [typed, setRx] = useState<Rx | null>(null);
   const [accountId, setAccountId] = useState('');
   /** The bill shown, with the id its sale is sent under: sending it again sells once. */
   const [quote, setQuote] = useState<(Quote & { requestId: string }) | null>(null);
@@ -213,6 +216,7 @@ export function Prescription({ visitId, onBack }: { visitId: string; onBack: () 
     );
   }
 
+  const rx = typed ?? { ...EMPTY_RX, doctor: d.doctor, recipientName: d.patient.name };
   const at = warehouse || d.warehouseId || '';
   const accounts = d.warehouses.find((w) => w.id === at)?.accounts ?? [];
   const account = accounts.some((a) => a.id === accountId) ? accountId : (accounts[0]?.id ?? '');
@@ -288,6 +292,7 @@ export function Prescription({ visitId, onBack }: { visitId: string; onBack: () 
             requestId: quote!.requestId,
             ...(compare(quote!.patientShare, '0') > 0 ? { accountId: account } : {}),
             ...(byInsurance && approvalNo.trim() ? { approvalNo: approvalNo.trim() } : {}),
+            ...(rxBody(rx) ? { rx: rxBody(rx) } : {}),
             total: quote!.total,
             patientShare: quote!.patientShare,
             picked: quote!.lines.map(({ itemId, qty, lotCode }) => ({
@@ -303,6 +308,7 @@ export function Prescription({ visitId, onBack }: { visitId: string; onBack: () 
       setPicks({});
       setFlagged([]);
       setApprovalNo('');
+      setRx(null);
       load.reload();
     });
 
@@ -581,6 +587,7 @@ export function Prescription({ visitId, onBack }: { visitId: string; onBack: () 
                     ))}
                   </SelectField>
                 ) : null}
+                <RxFields value={rx} onChange={setRx} />
                 <button
                   type="button"
                   className="t-btn t-btn-primary"

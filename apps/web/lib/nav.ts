@@ -740,6 +740,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['تشغيلات', 'منتهي', 'expiry'],
   },
   {
+    id: 'pharmacy-controlled',
+    title: 'سجل الأدوية المراقبة',
+    href: '/pharmacy/controlled',
+    group: 'pharmacy',
+    anyOf: ['pharmacy.register.view'],
+    module: 'pharmacy',
+    keywords: ['مراقب', 'سجل', 'controlled'],
+  },
+  {
     id: 'pharmacy-prescriptions',
     title: 'صرف الوصفات', // terminology-ignore: medical prescriptions, not recipes
     href: '/pharmacy/prescriptions',

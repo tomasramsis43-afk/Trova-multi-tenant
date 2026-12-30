@@ -729,6 +729,37 @@ describe('point of sale', () => {
     ]);
   });
 
+  it('keeps the prescription of a controlled medicine, and flags a sale without it', async () => {
+    const t = await till();
+    await send(t.s, 'patch', `/v1/inventory/items/${t.itemA}`, {
+      salePrice: '20',
+      saleTaxCodeId: t.tax,
+    }).expect(200);
+    await send(t.s, 'put', `/v1/pharmacy/drugs/${t.itemA}`, {
+      ingredient: 'tramadol',
+      controlled: true,
+    }).expect(200);
+    const state = (await get(t.s, `/v1/pos/devices/${t.device}/state`).expect(200)).body;
+    expect(state.pharmacyRx).toBe(true);
+    const rx = { rxNumber: 'R1', doctor: 'Dr', recipientName: 'N', recipientId: '1' };
+    await t.sync([t.sale('1', '23', {}, { rx }), t.sale('1', '23')]);
+    const sales = (await get(t.s, '/v1/pos/sales').expect(200)).body as { flags: string[] }[];
+    expect(sales.map((x) => x.flags)).toEqual(expect.arrayContaining([[], ['RX_MISSING']]));
+    const day = '2027-01-10';
+    const reg = (
+      await get(
+        t.s,
+        `/v1/pharmacy/controlled/register?itemId=${t.itemA}&from=${day}&to=${day}`,
+      ).expect(200)
+    ).body as { rows: { missing: boolean; recipientId: string | null }[] };
+    expect(reg.rows.map((r) => [r.missing, r.recipientId])).toEqual(
+      expect.arrayContaining([
+        [false, '1'],
+        [true, null],
+      ]),
+    );
+  });
+
   it('gives loyalty points, spends them as a discount and takes them back on a return', async () => {
     const t = await till();
     await send(t.s, 'patch', `/v1/inventory/items/${t.itemA}`, {

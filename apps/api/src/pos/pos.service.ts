@@ -25,6 +25,7 @@ import { offersOn } from '../sales/offers.js';
 import { ReceiptService } from '../sales/receipt.service.js';
 import { COMPANY_SCOPE } from '../authz/branch-scope.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
+import { anyControlled, RxFields, rxComplete, saveRx } from '../pharmacy/rx.js';
 import { balanceByPhone, loyaltyOf, recordReturnPoints, recordSalePoints } from './loyalty.js';
 
 export interface Ctx {
@@ -88,6 +89,8 @@ const salePayload = z.strictObject({
       points: z.number().int().min(1).max(1_000_000_000).optional(),
     })
     .optional(),
+  /** The prescription and recipient, on medicines that call for them. */
+  rx: RxFields.optional(),
 });
 const SalePayload = salePayload.refine((p) => compare(paidOtherwise(p), p.total) <= 0);
 type SalePayload = z.infer<typeof salePayload>;
@@ -347,6 +350,7 @@ export class PosService {
     day: Date,
     at: Date,
     loyalty?: SalePayload['loyalty'],
+    rx?: SalePayload['rx'],
   ): Promise<string[]> {
     const tenant = await tx.tenant.findUniqueOrThrow({
       where: { id: ctx.tenantId },
@@ -392,6 +396,16 @@ export class PosService {
       if (!rates || (await balanceByPhone(tx, loyalty.phone, true)) < loyalty.points) {
         flags.push('LOYALTY_OVERDRAWN');
       }
+    }
+    // A till that was offline, or an older one, may have sold without the register's data.
+    if (
+      !rxComplete(rx) &&
+      (await anyControlled(
+        tx,
+        lines.map((l) => l.itemId),
+      ))
+    ) {
+      flags.push('RX_MISSING');
     }
     const over = lines.map((l, i) => {
       // Rounded as the device rounds it, so exactly 10% is never flagged for a fraction.
@@ -524,6 +538,7 @@ export class PosService {
             await this.companyDay(tx, ctx, soldAt),
             soldAt,
             parsed.loyalty,
+            parsed.rx,
           )),
           ...(parsed.order
             ? await this.restaurant.settle(tx, parsed.order, {
@@ -716,6 +731,7 @@ export class PosService {
       throw new ConflictException({ code: 'TOTAL_MISMATCH' });
     }
     await this.invoices.post(tx, ctx, invoice.id, { allowNegativeStock: true, till: true });
+    await saveRx(tx, ctx, invoice.id, p.rx);
     const parts = [];
     for (const paid of p.payments ?? []) {
       // The stored sale is locked and posts once, so these receipts need no key of their own.

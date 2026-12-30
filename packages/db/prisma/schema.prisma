@@ -5778,6 +5778,8 @@ model DrugInfo {
   form          String?
   manufacturer  String?
   prescription  Boolean  @default(false)
+  /// Kept in the controlled register; sold only with a doctor and a recipient recorded.
+  controlled    Boolean  @default(false)
   updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   item Item @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "drug_infos_item_fkey")
@@ -5786,6 +5788,22 @@ model DrugInfo {
   @@unique([tenantId, itemId])
   @@index([tenantId, ingredientKey])
   @@map("drug_infos")
+}
+
+/// The prescription and the person who received, beside a sales invoice. The foreign key is
+/// declared in the migration only.
+model PharmacyRxRecord {
+  tenantId      String   @map("tenant_id") @db.Uuid
+  invoiceId     String   @map("invoice_id") @db.Uuid
+  rxNumber      String?  @map("rx_number")
+  doctor        String?
+  recipientName String?  @map("recipient_name")
+  recipientId   String?  @map("recipient_id")
+  createdBy     String   @map("created_by") @db.Uuid
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@id([tenantId, invoiceId])
+  @@map("pharmacy_rx_records")
 }
 
 /// Medicines dispensed on insurance; `id` is the caller's own, so sending it twice sells once.

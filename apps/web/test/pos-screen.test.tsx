@@ -118,6 +118,40 @@ describe('cashier', () => {
     await waitFor(async () => expect(await store.listSales('pending')).toHaveLength(1));
   });
 
+  it('asks for the prescription and recipient before selling a controlled medicine', async () => {
+    const drug = {
+      ingredient: 'tramadol',
+      key: 'tramadol',
+      strength: null,
+      form: null,
+      prescription: true,
+      controlled: true,
+    };
+    const store = await setup([{ ...ITEM, drug }], offline, { pharmacyRx: true });
+    scan('6281001');
+    expect(payButton().disabled).toBe(true);
+    for (const [label, value] of [
+      ['رقم الوصفة', 'R1'],
+      ['اسم الطبيب', 'د. سالم'],
+      ['اسم المستلم', 'أحمد'],
+      ['رقم هوية المستلم', '1020'],
+    ]) {
+      fireEvent.change(screen.getByLabelText(label!), { target: { value } });
+    }
+    expect(payButton().disabled).toBe(false);
+    fireEvent.click(payButton());
+    fireEvent.change(screen.getByLabelText('المبلغ المستلم'), { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('button', { name: 'تأكيد الدفع' }));
+    await screen.findByText('فاتورة ضريبية مبسطة');
+    const [sale] = await store.listSales('pending');
+    expect(JSON.parse(sale!.payload).rx).toEqual({
+      rxNumber: 'R1',
+      doctor: 'د. سالم',
+      recipientName: 'أحمد',
+      recipientId: '1020',
+    });
+  });
+
   it('holds a sale and brings it back', async () => {
     await setup();
     scan('6281001');

@@ -140,12 +140,14 @@ const drugOf = (d: {
   strength: string | null;
   form: string | null;
   prescription: boolean;
+  controlled: boolean;
 }) => ({
   ingredient: d.ingredient,
   key: d.ingredientKey,
   strength: d.strength,
   form: d.form,
   prescription: d.prescription,
+  controlled: d.controlled,
 });
 
 @Controller('pos')
@@ -407,6 +409,8 @@ export class PosController {
         ...(settings?.scalePrefix ? { scalePrefix: settings.scalePrefix } : {}),
         // A till names a member on a sale only once it has seen this.
         ...(loyalty ? { loyalty } : {}),
+        // A till sends prescription data only once it has seen this.
+        ...(req.access!.modules.has('pharmacy') ? { pharmacyRx: true } : {}),
       };
     });
   }
