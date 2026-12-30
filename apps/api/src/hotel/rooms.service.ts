@@ -7,8 +7,10 @@ import {
 import type { TenantTx } from '@trova/db';
 import { toDate } from '../accounting/dates.js';
 import { add } from '@trova/money';
+import { OWNER_ROLE } from '../authz/permissions.js';
 import { branchWhere, inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { companyDay } from '../clinic/common.js';
+import { people } from '../maintenance/common.js';
 import { expectBranch, isDuplicate } from '../restaurant/common.js';
 import { receivingAccounts } from '../sales/receipt.service.js';
 import { audit, deskScope, iso, lockRoom, nightsBetween, roomTaken, type Ctx } from './common.js';
@@ -266,8 +268,60 @@ export class RoomsService {
       const inside = await tx.htlReservation.count({ where: { roomId: id, status: 'checked_in' } });
       if (inside) throw new ConflictException({ code: 'ROOM_OCCUPIED' });
     }
-    await tx.htlRoom.update({ where: { id }, data: { state }, select: { id: true } });
+    await tx.htlRoom.update({
+      where: { id },
+      data: { state, ...(state === 'clean' ? { cleanerId: null } : {}) },
+      select: { id: true },
+    });
     await audit(tx, ctx, 'room.state', 'htl_room', id, { state });
+  }
+
+  /** Members who may clean: the owner and whoever holds the housekeeping permission. */
+  async cleaners(tx: TenantTx, ctx: Ctx) {
+    const members = await tx.membership.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        status: 'active',
+        expiresAt: null,
+        roles: {
+          some: {
+            role: {
+              OR: [
+                { key: OWNER_ROLE },
+                { permissions: { some: { permissionKey: 'hotel.housekeeping' } } },
+              ],
+            },
+          },
+        },
+      },
+      select: { userId: true },
+    });
+    const person = await people(
+      tx,
+      members.map((m) => m.userId),
+    );
+    return members
+      .map((m) => ({ id: m.userId, name: person(m.userId)!.email }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** Who is to clean these rooms; `userId` null takes the request back. */
+  async assign(
+    tx: TenantTx,
+    ctx: Ctx,
+    scope: BranchScope,
+    roomIds: string[],
+    userId: string | null,
+  ) {
+    if (userId && !(await this.cleaners(tx, ctx)).some((c) => c.id === userId)) {
+      throw new BadRequestException({ code: 'CLEANER_NOT_FOUND' });
+    }
+    for (const id of [...roomIds].sort()) {
+      const room = await lockRoom(tx, scope, id);
+      if (room.state !== 'dirty') throw new ConflictException({ code: 'ROOM_NOT_DIRTY' });
+      await tx.htlRoom.update({ where: { id }, data: { cleanerId: userId }, select: { id: true } });
+    }
+    await audit(tx, ctx, 'room.assign', 'tenant', ctx.tenantId, { rooms: roomIds.length, userId });
   }
 
   /** Every room as it is today. Without the right to see stays, no guest names or numbers. */
@@ -292,6 +346,7 @@ export class RoomsService {
         })
       ).map((c) => [c.id, c.nameAr]),
     );
+    const names = new Map((await this.cleaners(tx, ctx)).map((c) => [c.id, c.name]));
     const brief = (s: (typeof stays)[number] | undefined, branchId: string) =>
       s
         ? {
@@ -318,6 +373,8 @@ export class RoomsService {
             typeId: r.typeId,
             type: types.get(r.typeId)?.name ?? '',
             state: r.state,
+            cleaner: r.cleanerId ? (names.get(r.cleanerId) ?? null) : null,
+            mine: r.cleanerId === ctx.userId,
             occupied: Boolean(inside),
             departing: Boolean(inside && inside.departure <= today),
             stay: brief(inside, r.branchId),

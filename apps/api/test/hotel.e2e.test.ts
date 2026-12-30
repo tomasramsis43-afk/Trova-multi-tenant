@@ -508,3 +508,84 @@ describe('a group booking', () => {
     expect(total).toBeCloseTo(839.96, 2);
   });
 });
+
+describe('cleaning and the minibar', () => {
+  it('asks a worker to clean a room and forgets it once clean', async () => {
+    const x = await setup();
+    const { c } = x;
+    const r1 = await x.room('101');
+    const [cleaner] = (await get(c.s, '/v1/hotel/cleaners').expect(200)).body;
+    await send(c.s, 'post', '/v1/hotel/rooms/assign', { roomIds: [r1], userId: cleaner.id }).expect(
+      409,
+    );
+    await send(c.s, 'post', `/v1/hotel/rooms/${r1}/state`, { state: 'dirty' }).expect(200);
+    await send(c.s, 'post', '/v1/hotel/rooms/assign', {
+      roomIds: [r1],
+      userId: randomUUID(),
+    }).expect(400);
+    await send(c.s, 'post', '/v1/hotel/rooms/assign', { roomIds: [r1], userId: cleaner.id }).expect(
+      200,
+    );
+    const board = async () => (await get(c.s, '/v1/hotel/board').expect(200)).body.rooms[0];
+    expect(await board()).toMatchObject({ mine: true, cleaner: cleaner.name });
+    await send(c.s, 'post', `/v1/hotel/rooms/${r1}/state`, { state: 'clean' }).expect(200);
+    expect(await board()).toMatchObject({ mine: false, cleaner: null });
+  });
+
+  it('takes minibar goods from the store when the stay is invoiced', async () => {
+    const x = await setup();
+    const { c } = x;
+    await send(c.s, 'put', '/v1/hotel/settings', { feePercent: '0', weekendDays: [] }).expect(200);
+    const item = (
+      await send(c.s, 'post', '/v1/inventory/items', {
+        sku: 'WATER',
+        nameAr: 'ماء',
+        nameEn: 'Water',
+        baseUnit: 'قارورة',
+      }).expect(201)
+    ).body.id as string;
+    const r1 = await x.room('101');
+    const { id } = (await book(x, r1, 0, 1)).body;
+    const add = (qty: string) =>
+      send(c.s, 'post', `/v1/hotel/reservations/${id}/charges`, {
+        description: 'ماء',
+        qty,
+        unitPrice: '5',
+        itemId: item,
+      });
+    await add('1').expect(409);
+    const warehouse = (await get(c.s, '/v1/inventory/warehouses').expect(200)).body.find(
+      (w: { branchId: string }) => w.branchId === c.branch,
+    ).id;
+    const opening = (
+      await send(c.s, 'post', '/v1/inventory/adjustments', {
+        kind: 'opening',
+        warehouseId: warehouse,
+        date: day(0),
+        offsetAccountId: c.pick('equity'),
+        lines: [{ itemId: item, qty: '3', unitCost: '1' }],
+      }).expect(201)
+    ).body.id as string;
+    await send(c.s, 'post', `/v1/inventory/adjustments/${opening}/post`).expect(200);
+    const stock = async () =>
+      (await get(c.s, `/v1/hotel/reservations/${id}/items`)).body.find(
+        (g: { id: string }) => g.id === item,
+      );
+    expect((await stock()).available).toBe('3');
+    await add('2').expect(201);
+    await add('2').expect(409);
+    expect((await stock()).available).toBe('1');
+
+    // The bill moves the two bottles out of the store.
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-in`, papers).expect(200);
+    const { bill } = await folio(c, id);
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-out`, {
+      departure: day(1),
+      total: bill.total,
+      amount: bill.total,
+      accountId: x.cash,
+    }).expect(200);
+    const [held] = (await get(c.s, `/v1/inventory/stock?itemId=${item}`).expect(200)).body;
+    expect(Number(held.qty)).toBe(1);
+  });
+});

@@ -53,6 +53,10 @@ const Room = { typeId: uuid, number: text(20), floor: text(20).nullable().option
 const RoomBody = z.strictObject({ ...Room, branchId: uuid });
 const RoomPatch = z.strictObject({ ...Room, isActive: z.boolean() }).partial();
 const StateBody = z.strictObject({ state: z.enum(['clean', 'dirty', 'out_of_order']) });
+const AssignBody = z.strictObject({
+  roomIds: z.array(uuid).min(1).max(100),
+  userId: uuid.nullable(),
+});
 const SettingsBody = z.strictObject({
   feePercent: percent,
   feeName: text(80).nullable().optional(),
@@ -107,6 +111,7 @@ const CheckInBody = z.strictObject({
 });
 const ChargeBody = z.strictObject({
   description: text(160),
+  itemId: uuid.optional(),
   qty: z
     .string()
     .regex(/^\d{1,6}(\.\d{1,3})?$/)
@@ -309,6 +314,36 @@ export class HotelController {
       this.rooms.updateRoom(tx, ctxOf(req), scope, id, body),
     );
     return { id };
+  }
+
+  @Get('cleaners')
+  @RequirePermission('hotel.housekeeping')
+  @BranchShared()
+  cleaners(@Req() req: AuthzRequest) {
+    return inTenant(this.prisma, req, (tx) => this.rooms.cleaners(tx, ctxOf(req)));
+  }
+
+  @Post('rooms/assign')
+  @HttpCode(200)
+  @RequirePermission('hotel.housekeeping')
+  @BranchScoped()
+  async assign(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(AssignBody)) body: z.infer<typeof AssignBody>,
+  ) {
+    const scope = branchScope(req);
+    await inTenant(this.prisma, req, (tx) =>
+      this.rooms.assign(tx, ctxOf(req), scope, body.roomIds, body.userId),
+    );
+    return { ok: true };
+  }
+
+  @Get('reservations/:id/items')
+  @RequirePermission('hotel.reservations.manage')
+  @BranchScoped()
+  items(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.reservations.items(tx, scope, id));
   }
 
   @Post('rooms/:id/state')

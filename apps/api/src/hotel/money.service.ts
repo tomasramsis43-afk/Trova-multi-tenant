@@ -465,8 +465,9 @@ export class StayMoneyService {
         ...rateRuns(await this.rates(tx, r, departure)).map((run) =>
           line(roomItem, `إقامة غرفة ${room.number}`, String(run.nights), run.rate),
         ),
+        // Goods bill as themselves, so they leave the store with the invoice.
         ...charges.map((c) =>
-          line(serviceItem!, c.description, c.qty.toFixed(), c.unitPrice.toFixed()),
+          line(c.itemId ?? serviceItem!, c.description, c.qty.toFixed(), c.unitPrice.toFixed()),
         ),
         ...(isZero(bill.fee)
           ? []

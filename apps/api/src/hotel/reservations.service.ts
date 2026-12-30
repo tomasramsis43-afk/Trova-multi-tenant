@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, type TenantTx } from '@trova/db';
-import { mul, roundToCurrency } from '@trova/money';
+import { compare, mul, roundToCurrency, sub } from '@trova/money';
 import { toDate } from '../accounting/dates.js';
 import { branchWhere, inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { companyDay } from '../clinic/common.js';
@@ -165,6 +165,7 @@ export class ReservationsService {
       })),
       charges: charges.map((c) => ({
         id: c.id,
+        goods: Boolean(c.itemId),
         description: c.description,
         qty: c.qty.toFixed(),
         unitPrice: c.unitPrice.toFixed(),
@@ -378,12 +379,13 @@ export class ReservationsService {
     ctx: Ctx,
     scope: BranchScope,
     id: string,
-    input: { description: string; qty: string; unitPrice: string },
+    input: { description: string; qty: string; unitPrice: string; itemId?: string },
   ) {
     const r = await lockReservation(tx, scope, id);
     if (r.status !== 'booked' && r.status !== 'checked_in') {
       throw new ConflictException({ code: 'RESERVATION_CLOSED' });
     }
+    if (input.itemId) await this.expectStock(tx, r.branchId, input.itemId, input.qty);
     const row = await tx.htlCharge.create({
       data: { ...input, tenantId: ctx.tenantId, reservationId: id, createdBy: ctx.userId },
       select: { id: true },
@@ -393,6 +395,77 @@ export class ReservationsService {
       amount: mul(input.unitPrice, input.qty),
     });
     return row;
+  }
+
+  /** The goods a desk may add to a bill, with what the branch still has of each. */
+  async items(tx: TenantTx, scope: BranchScope, id: string) {
+    const r = await tx.htlReservation.findUnique({ where: { id }, select: { branchId: true } });
+    if (!r || !inBranchScope(scope, r.branchId)) {
+      throw new NotFoundException({ code: 'RESERVATION_NOT_FOUND' });
+    }
+    const items = await tx.item.findMany({
+      where: { isStocked: true, isActive: true, tracking: 'none' },
+      select: { id: true, nameAr: true, salePriceGross: true },
+      orderBy: { nameAr: 'asc' },
+      take: 500,
+    });
+    const free = await this.freeStock(
+      tx,
+      r.branchId,
+      items.map((i) => i.id),
+    );
+    return items.map((i) => ({
+      id: i.id,
+      nameAr: i.nameAr,
+      price: i.salePriceGross?.toFixed() ?? null,
+      available: free.get(i.id) ?? '0',
+    }));
+  }
+
+  /** What the branch's store holds less what open stays already took and have not been billed. */
+  private async freeStock(tx: TenantTx, branchId: string, itemIds: string[]) {
+    const warehouse = await tx.warehouse.findFirst({
+      where: { branchId, isActive: true },
+      select: { id: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (!warehouse) throw new ConflictException({ code: 'BRANCH_HAS_NO_WAREHOUSE' });
+    const balances = await tx.stockBalance.findMany({
+      where: { warehouseId: warehouse.id, itemId: { in: itemIds } },
+      select: { itemId: true, qty: true },
+    });
+    const taken = await tx.$queryRaw<{ itemId: string; qty: string }[]>`
+      SELECT c.item_id AS "itemId", sum(c.qty)::text AS qty
+        FROM htl_charges c
+        JOIN htl_reservations r ON r.tenant_id = c.tenant_id AND r.id = c.reservation_id
+       WHERE r.branch_id = ${branchId}::uuid AND r.status IN ('booked', 'checked_in')
+         AND NOT c.voided AND c.item_id IS NOT NULL
+       GROUP BY c.item_id`;
+    const used = new Map(taken.map((t) => [t.itemId, t.qty]));
+    return new Map(
+      balances.map((b) => [b.itemId, sub(b.qty.toFixed(), used.get(b.itemId) ?? '0')]),
+    );
+  }
+
+  /** Goods must be there to hand over, unless the company sells below zero. */
+  private async expectStock(tx: TenantTx, branchId: string, itemId: string, qty: string) {
+    const item = await tx.item.findUnique({
+      where: { id: itemId },
+      select: { isStocked: true, isActive: true, tracking: true },
+    });
+    if (!item?.isActive || !item.isStocked || item.tracking !== 'none') {
+      throw new BadRequestException({ code: 'ITEM_NOT_FOUND' });
+    }
+    const { negativeStockPolicy } = await tx.tenant.findFirstOrThrow({
+      select: { negativeStockPolicy: true },
+    });
+    if (negativeStockPolicy !== 'block') return;
+    // Two desks taking the last bottle queue on the item.
+    await tx.$executeRaw`SELECT 1 FROM items WHERE id = ${itemId}::uuid FOR UPDATE`;
+    const free = await this.freeStock(tx, branchId, [itemId]);
+    if (compare(free.get(itemId) ?? '0', qty) < 0) {
+      throw new ConflictException({ code: 'INSUFFICIENT_STOCK' });
+    }
   }
 
   async voidCharge(tx: TenantTx, ctx: Ctx, scope: BranchScope, id: string, chargeId: string) {

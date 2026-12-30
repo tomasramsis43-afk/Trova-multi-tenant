@@ -207,4 +207,17 @@ export const hotel: Dictionary = {
   'فاتورة المجموعة': 'Group invoice',
   'سجّل وصول الغرف الباقية أو ألغِها أو افصلها قبل مغادرة المجموعة.':
     'Check in, cancel or take out the remaining rooms before the group leaves.',
+  'العامل غير موجود أو لا يملك صلاحية النظافة.':
+    'The worker was not found or may not do housekeeping.',
+  'الغرفة لا تحتاج إلى تنظيف.': 'The room does not need cleaning.',
+  'الصنف غير موجود أو لا يصلح للبيع من الغرفة.':
+    'The item was not found or cannot be sold to a room.',
+  'الكمية المتاحة في المخزون لا تكفي.': 'Not enough stock.',
+  'صنف من المخزون (مثلًا الميني بار، اختياري)': 'Stock item (e.g. minibar, optional)',
+  'خدمة بدون مخزون': 'Service without stock',
+  'المتاح {n}': 'Available {n}',
+  'توزيع التنظيف': 'Assign cleaning',
+  'غرفي المطلوب تنظيفها فقط': 'Only rooms assigned to me',
+  'للتنظيف: {name}': 'Cleaning: {name}',
+  'بدون عامل (إلغاء التوزيع)': 'No worker (unassign)',
 };

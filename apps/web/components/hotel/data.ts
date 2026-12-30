@@ -42,6 +42,8 @@ export interface BoardRoom {
   typeId: string;
   type: string;
   state: 'clean' | 'dirty' | 'out_of_order';
+  cleaner: string | null;
+  mine: boolean;
   occupied: boolean;
   departing: boolean;
   stay: Brief | null;
@@ -107,7 +109,14 @@ export interface Stay extends ReservationRow {
   source: string | null;
   notes: string | null;
   guests: Guest[];
-  charges: { id: string; description: string; qty: string; unitPrice: string; amount: string }[];
+  charges: {
+    id: string;
+    goods: boolean;
+    description: string;
+    qty: string;
+    unitPrice: string;
+    amount: string;
+  }[];
   bill: Bill | null;
   leaveNow?: Bill | null;
   invoiceId: string | null;
@@ -170,6 +179,13 @@ export interface Group {
   invoiceId: string | null;
   waiting: boolean;
   inside: number;
+}
+
+export interface Goods {
+  id: string;
+  nameAr: string;
+  price: string | null;
+  available: string;
 }
 
 export const STATUS_TEXT: Record<Status, { text: string; tone: string }> = {
