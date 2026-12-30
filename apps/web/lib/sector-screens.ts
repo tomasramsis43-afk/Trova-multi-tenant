@@ -12,7 +12,7 @@ const PROJECT_BASED: Ids = ['sales-offers', 'sales-commissions', ...RETAIL_PRICI
 const NO_STOCK: Ids = ['warehouses', 'stock', 'adjustments', 'counts', 'transfers'];
 const OFFICE: Ids = [...PROJECT_BASED, ...NO_STOCK];
 const REPAIRS: Ids = ['sales-offers', 'sales-commissions', 'price-lists'];
-const EATERY: Ids = [...QUOTES, ...RETAIL_PRICING];
+const EATERY: Ids = [...QUOTES, ...RETAIL_PRICING, 'manufacturing-quality'];
 const CARE: Ids = ['sales-orders', 'sales-offers', 'sales-commissions'];
 // Screens of a care provider alone.
 const PROVIDER: Ids = ['clinic-equipment', 'clinic-quality', 'clinic-immunizations'];

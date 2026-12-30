@@ -1155,6 +1155,7 @@ model Item {
   clinicImmunizations ClinicImmunization[]
 
   distTargets DistTargetItem[]
+  qualityPlans MfgQualityPlan[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, sku])
@@ -8611,4 +8612,48 @@ model RestaurantQrRequest {
   @@unique([tenantId, id])
   @@index([tenantId, branchId, status, createdAt])
   @@map("restaurant_qr_requests")
+}
+
+/// Quality inspection plan of an item at one stage (goods receipt or production).
+model MfgQualityPlan {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  itemId    String   @map("item_id") @db.Uuid
+  stage     String
+  isActive  Boolean  @default(true) @map("is_active")
+  checks    Json
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  item      Item     @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_quality_plans_tenant_id_item_id_fkey")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, itemId, stage])
+  @@map("mfg_quality_plans")
+}
+
+model MfgInspection {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  stage        String
+  itemId       String    @map("item_id") @db.Uuid
+  branchId     String    @map("branch_id") @db.Uuid
+  receiptId    String?   @map("receipt_id") @db.Uuid
+  orderLineId  String?   @map("order_line_id") @db.Uuid
+  lotCode      String    @default("") @map("lot_code")
+  orderId      String?   @map("order_id") @db.Uuid
+  date         DateTime  @db.Date
+  inspectedQty Decimal   @map("inspected_qty") @db.Decimal(20, 4)
+  acceptedQty  Decimal   @map("accepted_qty") @db.Decimal(20, 4)
+  rejectedQty  Decimal   @map("rejected_qty") @db.Decimal(20, 4)
+  results      Json
+  note         String?
+  inspectedBy  String    @map("inspected_by") @db.Uuid
+  usedAt       DateTime? @map("used_at") @db.Timestamptz(6)
+  supersededAt DateTime? @map("superseded_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, receiptId])
+  @@index([tenantId, orderId])
+  @@index([tenantId, date])
+  @@map("mfg_inspections")
 }

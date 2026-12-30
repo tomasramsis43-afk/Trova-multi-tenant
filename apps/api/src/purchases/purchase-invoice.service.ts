@@ -14,6 +14,7 @@ import { writeAudit } from '../common/audit.js';
 import { checkPacks, packColumns, packsOn, packToBase, type Pack } from '../inventory/pack.js';
 import { StockService, type StockCtx } from '../inventory/stock.service.js';
 import { checkProject, tagProject } from '../projects/project-link.js';
+import { inspectedItems } from '../manufacturing/quality-gate.js';
 import { controlAccount, costAdjustmentLines, nextSalesNumber } from '../sales/posting.js';
 import { matchOrder } from './order-matching.js';
 
@@ -279,6 +280,8 @@ export class PurchaseInvoiceService implements OnModuleInit {
       tenant.baseCurrency,
       id,
     );
+    // Goods of an inspected item come in by a goods receipt, where they are inspected.
+    const inspected = await inspectedItems(tx, 'receipt', [...stocked]);
     let stockValue = '0';
     let expense = '0';
     let adjustment = '0';
@@ -302,6 +305,9 @@ export class PurchaseInvoiceService implements OnModuleInit {
       if (!stocked.has(l.itemId)) {
         expense = add(expense, net);
         continue;
+      }
+      if (inspected.has(l.itemId)) {
+        throw new ConflictException({ code: 'INSPECTION_NEEDS_RECEIPT', itemId: l.itemId });
       }
       const r = await this.stock.receive(tx, ctx, {
         kind: 'purchase_receipt',

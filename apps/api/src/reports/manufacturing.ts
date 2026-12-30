@@ -40,6 +40,30 @@ const ENDED = (q: ReportInput) => Prisma.sql`(
      AND ${q.inBranch(Prisma.sql`o.branch_id`)}
 )`;
 
+const quality: ReportDef = {
+  id: 'mfg-quality',
+  module: 'manufacturing',
+  needs: [SEES],
+  period: 'range',
+  sums: ['inspections'],
+  async run(q) {
+    const rows = await q.tx.$queryRaw<Row[]>`
+      SELECT i.sku, i.name_ar AS product, i.base_unit AS unit, x.stage,
+             count(*)::int AS inspections, sum(x.inspected_qty)::text AS inspected,
+             sum(x.accepted_qty)::text AS accepted, sum(x.rejected_qty)::text AS rejected,
+             ${percent(Prisma.sql`sum(x.rejected_qty)`, Prisma.sql`sum(x.inspected_qty)`)}
+               AS "rejectedPct"
+        FROM mfg_inspections x
+        JOIN items i ON i.tenant_id = x.tenant_id AND i.id = x.item_id
+       WHERE x.superseded_at IS NULL AND ${dates(q, Prisma.sql`x.date`)}
+         AND ${q.inBranch(Prisma.sql`x.branch_id`)}
+       GROUP BY i.id, i.sku, i.name_ar, i.base_unit, x.stage
+       ORDER BY i.sku, x.stage
+       LIMIT 5001`;
+    return { rows };
+  },
+};
+
 const daily: ReportDef = {
   id: 'mfg-daily',
   module: 'manufacturing',
@@ -334,6 +358,7 @@ const orderCost: ReportDef = {
 };
 
 export const MANUFACTURING_REPORTS: readonly ReportDef[] = [
+  quality,
   daily,
   yields,
   orders,
