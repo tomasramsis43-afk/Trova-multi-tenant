@@ -274,4 +274,14 @@ export const restaurant: Dictionary = {
   الرصيد: 'Balance',
   'إذا اخترت درج كاشير عليه وردية مفتوحة، يُحسب المبلغ ضمن ما في الدرج.':
     'If you pick a till drawer with an open shift, the amount counts in its cash.',
+  'الطلب غير موجود.': 'The order does not exist.',
+  'رد زميلك على هذا الطلب. حدّث الصفحة.':
+    'A colleague already answered this request. Refresh the page.',
+  'طلبات من الطاولات': 'Requests from tables',
+  قبول: 'Accept',
+  رفض: 'Reject',
+  'رمز قائمة الطاولة {name}': 'Menu code for table {name}',
+  'تنزيل الصورة للطباعة': 'Download the image to print',
+  'إصدار رمز جديد وإلغاء القديم': 'Make a new code and retire the old one',
+  'رمز QR لقائمة الطاولة': 'QR code for the table menu',
 };

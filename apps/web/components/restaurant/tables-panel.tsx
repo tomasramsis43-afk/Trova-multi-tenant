@@ -1,5 +1,7 @@
 'use client';
 
+import { TableQr } from './table-qr';
+
 import { useState } from 'react';
 import { api } from '../../lib/api';
 import { latin } from '../sales/common';
@@ -164,6 +166,7 @@ function TableDialog({
           {tr('الطاولة تستقبل طلبات')}
         </label>
       ) : null}
+      {table?.isActive ? <TableQr tableId={table.id} name={table.name} /> : null}
     </Dialog>
   );
 }

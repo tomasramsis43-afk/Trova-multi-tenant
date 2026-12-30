@@ -3200,8 +3200,11 @@ model RestaurantTable {
   seats    Int
   position Int
   isActive Boolean           @default(true) @map("is_active")
+  /// The link on the table's QR code; empty until one is printed.
+  qrToken  String?           @unique @map("qr_token")
   area     RestaurantArea    @relation(fields: [tenantId, areaId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "restaurant_tables_area_fkey")
   orders   RestaurantOrder[]
+  requests RestaurantQrRequest[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, areaId, name])
@@ -8588,4 +8591,24 @@ model RestaurantGiftCardEntry {
   @@unique([tenantId, posSaleId, kind])
   @@index([tenantId, cardId])
   @@map("restaurant_gift_card_entries")
+}
+
+/// What a guest sent from the table's QR page; staff accept it into an order or turn it down.
+model RestaurantQrRequest {
+  id        String          @id @db.Uuid
+  tenantId  String          @map("tenant_id") @db.Uuid
+  branchId  String          @map("branch_id") @db.Uuid
+  tableId   String          @map("table_id") @db.Uuid
+  lines     Json
+  note      String?
+  status    String          @default("pending")
+  orderId   String?         @map("order_id") @db.Uuid
+  handledBy String?         @map("handled_by") @db.Uuid
+  handledAt DateTime?       @map("handled_at") @db.Timestamptz(6)
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  table     RestaurantTable @relation(fields: [tenantId, tableId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "restaurant_qr_requests_table_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, branchId, status, createdAt])
+  @@map("restaurant_qr_requests")
 }

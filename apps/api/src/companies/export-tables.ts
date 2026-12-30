@@ -27,6 +27,7 @@ export const EXCLUDED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   shop_orders: ['key_hash'],
   clinic_call_displays: ['token_hash'],
   re_tenant_links: ['token_hash'],
+  restaurant_tables: ['qr_token'],
   // Pictures: large, and the person has the originals.
   site_images: ['bytes'],
   // The logo as a data URL: longer than a spreadsheet cell holds.
