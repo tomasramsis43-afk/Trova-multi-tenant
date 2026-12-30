@@ -177,4 +177,6 @@ export const school: Dictionary = {
     'A teacher linked to a user sees only their own classes when signed in.',
   المستخدم: 'User',
   'بلا حساب دخول': 'No sign-in account',
+  'لم يُسند إليك فصل بعد. يربط مدير المدرسة حسابك من صفحة المواد والمعلمين.':
+    'No class is assigned to you yet. The school manager links your account on the Subjects and teachers page.',
 };

@@ -48,7 +48,14 @@ export default function SchoolPage() {
       {!data.data ? (
         <Pending error={data.error} retry={data.reload} />
       ) : data.data.groups.length === 0 ? (
-        <Empty title={tr('لا يوجد شيء هنا بعد')} icon="info" />
+        <Empty
+          title={
+            can(access, 'school.classes.view_all')
+              ? tr('لا يوجد شيء هنا بعد')
+              : tr('لم يُسند إليك فصل بعد. يربط مدير المدرسة حسابك من صفحة المواد والمعلمين.')
+          }
+          icon="info"
+        />
       ) : (
         <section className="t-panel t-panel-b">
           <div className="t-tablewrap">

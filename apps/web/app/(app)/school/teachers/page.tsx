@@ -9,14 +9,15 @@ import { Alert, Empty, Field, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { tr } from '../../../../lib/i18n';
 import { SCHOOL_ERRORS } from '../../../../lib/messages/school';
-import { can } from '../../../../lib/nav';
+import { canCompany } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 
 /** The school's subjects and teachers. A teacher linked to a user sees only their own classes. */
 export default function StaffPage() {
   const { access } = useSession();
   const w = words(access.company.sector);
-  const manage = access.subscription.writable && can(access, 'school.students.manage');
+  // Subjects and teachers are the whole company's, so a branch's role does not change them.
+  const manage = access.subscription.writable && canCompany(access, 'school.students.manage');
   const [subject, setSubject] = useState('');
   const [name, setName] = useState('');
   const data = useLoad(

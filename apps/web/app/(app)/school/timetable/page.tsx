@@ -18,7 +18,7 @@ import { Alert, Empty, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { tr } from '../../../../lib/i18n';
 import { SCHOOL_ERRORS } from '../../../../lib/messages/school';
-import { can } from '../../../../lib/nav';
+import { can, canCompany } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 
 /** The week's lessons, of all classes or of one class or teacher. It prints as shown. */
@@ -26,6 +26,7 @@ export default function TimetablePage() {
   const { access } = useSession();
   const w = words(access.company.sector);
   const manage = access.subscription.writable && can(access, 'school.students.manage');
+  const staffLink = access.subscription.writable && canCompany(access, 'school.students.manage');
   const [group, setGroup] = useState('');
   const [teacher, setTeacher] = useState('');
   const [adding, setAdding] = useState(false);
@@ -55,7 +56,7 @@ export default function TimetablePage() {
       <div className="t-ph">
         <h1>{tr('جدول الحصص')}</h1>
         <div className="t-row t-push">
-          {manage ? (
+          {staffLink ? (
             <Link href="/school/teachers" className="t-btn t-btn-ghost">
               {tr(w.staff)}
             </Link>
