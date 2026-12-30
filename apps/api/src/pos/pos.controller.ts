@@ -96,7 +96,7 @@ const LimitQuery = SalesQuery.pick({ limit: true });
  * The accounts a branch user may set against a drawer: the money accounts a receipt may use
  * (receipt.service.ts) and, for a small expense, the expense accounts.
  */
-async function ownDrawerAccounts(tx: TenantTx, scope: BranchScope): Promise<string[]> {
+export async function ownDrawerAccounts(tx: TenantTx, scope: BranchScope): Promise<string[]> {
   const money = await receivingAccounts(tx, scope);
   const spent = await tx.account.findMany({ where: { type: 'expense' }, select: { id: true } });
   return [...money, ...spent].map((a) => a.id);
@@ -416,7 +416,7 @@ export class PosController {
       });
       const paymentMethods = await tx.posPaymentMethod.findMany({
         where: { isActive: true },
-        select: { id: true, name: true },
+        select: { id: true, name: true, isGiftCard: true },
         orderBy: { createdAt: 'asc' },
       });
       const settings = await tx.posSettings.findUnique({
