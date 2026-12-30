@@ -30,3 +30,11 @@
   margin: 6px 0 0;
   padding-inline-start: 18px;
 }
+.mnt-sign {
+  width: 100%;
+  height: auto;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: #fff;
+  touch-action: none;
+}

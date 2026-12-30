@@ -143,6 +143,10 @@ export interface Order extends OrderRow {
   branch: { id: string; name: string };
   plan: { id: string; title: string } | null;
   contract?: { id: string; number: string; includesParts: boolean } | null;
+  /** Absent on a server that has not been redeployed. */
+  visitAt?: string | null;
+  visitMinutes?: number | null;
+  signature?: { signerName: string; signedAt: string; image: string } | null;
   planDue: string | null;
   reportedBy: Person;
   customer: CustomerRef;
@@ -168,6 +172,28 @@ export interface PartsItem {
   tracking: 'none' | 'batch' | 'serial';
   onHand: string;
   lots: { code: string; qty: string; expiryDate: string | null }[];
+}
+
+export interface VisitCard {
+  id: string;
+  number: string;
+  title: string;
+  status: OrderStatus;
+  urgent: boolean;
+  visitAt: string | null;
+  visitMinutes: number | null;
+  dueDate: string | null;
+  assigneeId: string | null;
+  equipment: string;
+  location: string | null;
+  customer: { name: string; phone: string | null; address: string | null } | null;
+  signed: boolean;
+}
+export interface Calendar {
+  date: string;
+  visits: VisitCard[];
+  unscheduled: VisitCard[];
+  technicians: { userId: string; email: string }[];
 }
 
 export type ContractState = 'active' | 'expired' | 'ended';

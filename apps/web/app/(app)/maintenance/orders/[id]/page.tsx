@@ -12,6 +12,7 @@ import {
   OrderBadges,
   useMntAccess,
   useMntSave,
+  type Options,
   type Order,
 } from '../../../../../components/maintenance/data';
 import {
@@ -22,6 +23,9 @@ import {
 } from '../../../../../components/maintenance/order-dialogs';
 import { InvoiceDialog } from '../../../../../components/maintenance/invoice-dialog';
 import { PartsSection } from '../../../../../components/maintenance/parts';
+import { SignatureDialog } from '../../../../../components/maintenance/signature-pad';
+import { VisitDialog } from '../../../../../components/maintenance/visit-dialog';
+import { VisitPaper } from '../../../../../components/maintenance/visit-paper';
 import { ConfirmDialog, money, Pending, useLoad } from '../../../../../components/purchases/common';
 import { Alert } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
@@ -31,7 +35,17 @@ import { formatDate, formatDateTime } from '../../../../../lib/format';
 import { MAINTENANCE_ERRORS } from '../../../../../lib/messages/maintenance';
 import { tr } from '../../../../../lib/i18n';
 
-type Asking = 'start' | 'finish' | 'edit' | 'cancel' | 'reopen' | 'invoice' | null;
+type Asking =
+  | 'start'
+  | 'finish'
+  | 'edit'
+  | 'cancel'
+  | 'reopen'
+  | 'invoice'
+  | 'visit'
+  | 'sign'
+  | 'unsign'
+  | null;
 
 export default function MaintenanceOrderPage() {
   const { id } = useParams<{ id: string }>();
@@ -40,6 +54,11 @@ export default function MaintenanceOrderPage() {
   const order = useLoad(() => api<Order>(`${MNT}/orders/${id}`), id, MAINTENANCE_ERRORS);
   const [asking, setAsking] = useState<Asking>(null);
   const { busy, failure, save } = useMntSave();
+  const options = useLoad(
+    () => (may('orders.manage') ? api<Options>(`${MNT}/options`) : Promise.resolve(null)),
+    String(may('orders.manage')),
+    MAINTENANCE_ERRORS,
+  );
 
   if (!order.data) return <Pending error={order.error} retry={order.reload} />;
   const o = order.data;
@@ -123,6 +142,15 @@ export default function MaintenanceOrderPage() {
           </button>
         ) : null}
         {work && open ? button(tr('تعديل'), 'edit') : null}
+        {o.can.manage && open && o.visitAt !== undefined
+          ? button(tr('جدولة الزيارة'), 'visit')
+          : null}
+        {work && o.status === 'done' && o.signature === null
+          ? button(tr('توقيع العميل'), 'sign')
+          : null}
+        <button type="button" className="t-btn t-btn-secondary" onClick={() => window.print()}>
+          {tr('طباعة تقرير الزيارة')}
+        </button>
         {o.can.manage && open ? button(tr('إلغاء الأمر'), 'cancel', 't-btn-danger-quiet') : null}
         {canInvoice
           ? button(shop ? tr('تسليم وفاتورة') : tr('فاتورة للعميل'), 'invoice', 't-btn-primary')
@@ -133,6 +161,45 @@ export default function MaintenanceOrderPage() {
       </div>
       {order.error ? <Alert tone="bad" title={order.error} /> : null}
       <FailureAlert failure={failure} />
+      <VisitPaper order={o} />
+      {asking === 'visit' && options.data ? (
+        <VisitDialog
+          order={{
+            id: o.id,
+            visitAt: o.visitAt,
+            visitMinutes: o.visitMinutes,
+            assigneeId: o.assignee?.userId ?? null,
+          }}
+          people={options.data.people}
+          onClose={() => setAsking(null)}
+          onDone={done}
+        />
+      ) : null}
+      {asking === 'unsign' ? (
+        <ConfirmDialog
+          title={tr('حذف التوقيع')}
+          confirm={tr('حذف التوقيع')}
+          danger
+          busy={busy}
+          onClose={() => setAsking(null)}
+          onConfirm={() =>
+            void save(async () => {
+              await api(`${MNT}/orders/${o.id}/signature`, { method: 'DELETE' });
+              done();
+            })
+          }
+        >
+          {tr('يُحذف توقيع العميل نهائيًا، ويلزم أن يوقّع من جديد.')}
+        </ConfirmDialog>
+      ) : null}
+      {asking === 'sign' ? (
+        <SignatureDialog
+          orderId={o.id}
+          name={o.customer?.nameAr}
+          onClose={() => setAsking(null)}
+          onDone={done}
+        />
+      ) : null}
       {o.closeReason ? (
         <Alert
           tone="info"
@@ -177,6 +244,27 @@ export default function MaintenanceOrderPage() {
           <Fact label={tr('المسؤول')}>{o.assignee?.email ?? tr('لم يُحدد')}</Fact>
           <Fact label={tr('تاريخ البلاغ')}>{formatDateTime(o.createdAt)}</Fact>
           {o.dueDate ? <Fact label={tr('الاستحقاق')}>{formatDate(o.dueDate)}</Fact> : null}
+          {o.visitAt ? <Fact label={tr('موعد الزيارة')}>{formatDateTime(o.visitAt)}</Fact> : null}
+          {o.signature ? (
+            <Fact label={tr('توقيع العميل')}>
+              <img
+                src={`data:image/png;base64,${o.signature.image}`}
+                alt={tr('توقيع العميل')}
+                style={{ maxWidth: 200, background: '#fff', display: 'block' }}
+              />
+              {o.signature.signerName} · {formatDateTime(o.signature.signedAt)}
+              {o.can.manage ? (
+                <button
+                  type="button"
+                  className="t-btn t-btn-danger-quiet t-btn-sm"
+                  disabled={busy}
+                  onClick={() => setAsking('unsign')}
+                >
+                  {tr('حذف التوقيع')}
+                </button>
+              ) : null}
+            </Fact>
+          ) : null}
           {o.startedOn ? <Fact label={tr('بدأ في')}>{formatDate(o.startedOn)}</Fact> : null}
           {o.finishedOn ? <Fact label={tr('انتهى في')}>{formatDate(o.finishedOn)}</Fact> : null}
           {o.downFrom ? <Fact label={tr('متوقفة منذ')}>{formatDateTime(o.downFrom)}</Fact> : null}

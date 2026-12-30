@@ -105,6 +105,9 @@ const ANY_MEMBER = [
   'GET /v1/maintenance/orders/:id',
   'PATCH /v1/maintenance/orders/:id',
   'POST /v1/maintenance/orders',
+  // Visits: own orders only without the view right, and only the assignee signs.
+  'GET /v1/maintenance/calendar',
+  'POST /v1/maintenance/orders/:id/signature',
   'POST /v1/maintenance/orders/:id/finish',
   'POST /v1/maintenance/orders/:id/start',
   // Every member can write to support and read their own tickets.

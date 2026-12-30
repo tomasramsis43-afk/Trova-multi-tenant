@@ -3718,8 +3718,12 @@ model MaintOrder {
   labourCost   Decimal          @default(0) @map("labour_cost") @db.Decimal(20, 6)
   externalCost Decimal          @default(0) @map("external_cost") @db.Decimal(20, 6)
   closeReason  String?          @map("close_reason")
+  /// When the technician is to be there.
+  visitAt      DateTime?        @map("visit_at") @db.Timestamptz(6)
+  visitMinutes Int?             @map("visit_minutes")
   createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  signature    MaintSignature?
   equipment    MaintEquipment   @relation(fields: [tenantId, equipmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_orders_equipment_fkey")
   branch       Branch           @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_orders_branch_fkey")
   plan         MaintPlan?       @relation(fields: [tenantId, planId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_orders_plan_fkey")
@@ -3774,6 +3778,20 @@ model MaintPartLine {
 
   @@id([tenantId, issueId, lineNo])
   @@map("maint_part_lines")
+}
+
+model MaintSignature {
+  tenantId   String     @map("tenant_id") @db.Uuid
+  orderId    String     @map("order_id") @db.Uuid
+  signerName String     @map("signer_name")
+  image      Bytes
+  takenBy    String     @map("taken_by") @db.Uuid
+  signedAt   DateTime   @default(now()) @map("signed_at") @db.Timestamptz(6)
+  order      MaintOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "maint_signatures_order_fkey")
+
+  @@id([tenantId, orderId])
+  @@unique([tenantId, orderId])
+  @@map("maint_signatures")
 }
 
 model MaintContract {
