@@ -56,6 +56,7 @@ export const MANUFACTURING_ERRORS: Record<string, string> = {
   CONCESSION_NEEDS_NOTE: 'قبول كمية مع معيار غير مطابق يحتاج ملاحظة توضح سبب القبول.',
   SUBCONTRACTOR_REQUIRED: 'أجر التصنيع لدى الغير يحتاج اختيار المورد.',
   SUPPLIER_NOT_FOUND: 'المورد غير موجود أو موقوف.',
+  EQUIPMENT_NOT_FOUND: 'المعدة غير موجودة أو حُذفت.',
   ORDER_NOT_SUBCONTRACTED: 'أمر الإنتاج ليس تصنيعًا لدى الغير.',
   ORDER_HAS_SUBCONTRACT_INVOICE:
     'للأمر فاتورة مُرحّلة من المصنع الخارجي. أرجع الفاتورة أولًا ثم أعد المحاولة.',

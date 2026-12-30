@@ -11,6 +11,7 @@ import { PlanningService } from './planning.service.js';
 import { QualityController } from './quality.controller.js';
 import { QualityService } from './quality.service.js';
 import { RecipesController } from './recipes.controller.js';
+import { ScheduleService } from './schedule.service.js';
 import { RecipesService } from './recipes.service.js';
 import { MfgSettingsController } from './settings.controller.js';
 import { MfgSettingsService } from './settings.service.js';
@@ -26,6 +27,7 @@ import { SubcontractService } from './subcontract.service.js';
     MfgSettingsService,
     QualityService,
     SubcontractService,
+    ScheduleService,
     AuthzService,
     PermissionGuard,
   ],

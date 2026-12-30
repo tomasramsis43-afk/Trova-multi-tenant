@@ -1470,3 +1470,58 @@ describe('manufacturing: subcontracting', () => {
     expect(bill.body.code).toBe('ORDER_NOT_SUBCONTRACTED');
   });
 });
+
+describe('manufacturing: work centre scheduling', () => {
+  it('lays open orders on the capacity and stops a centre whose machine is down', async () => {
+    const f = await factory();
+    await f.basics();
+    const branch = (await get(f.s, '/v1/branches').expect(200)).body[0].id as string;
+    const machine = (
+      await send(f.s, 'post', '/v1/maintenance/equipment', {
+        name: 'Mixer',
+        branchId: branch,
+      }).expect(201)
+    ).body.id as string;
+    const centre = (
+      await send(f.s, 'post', '/v1/manufacturing/settings/work-centres', {
+        name: 'Oven',
+        hourlyCost: '60',
+        dailyHours: '1',
+        workDays: [0, 1, 2, 3, 4, 5, 6],
+        equipmentId: machine,
+      }).expect(201)
+    ).body.id as string;
+    await f.recipe(f.cake, {
+      outputQty: '10',
+      lines: [{ itemId: f.flour, qty: '5' }],
+      steps: [{ name: 'bake', workCentreId: centre, minutes: '45' }],
+    });
+    const first = await f.plan('10');
+    const second = await f.plan('10');
+    const view = async () => (await get(f.s, '/v1/manufacturing/schedule').expect(200)).body;
+    let v = await view();
+    const [today, tomorrow] = v.dates as string[];
+    expect(v.centres[0].days.slice(0, 2)).toMatchObject([
+      { date: today, load: 60, capacity: 60 },
+      { date: tomorrow, load: 30, capacity: 60 },
+    ]);
+    expect(v.orders).toMatchObject([
+      { id: first.id, start: today, finish: today },
+      { id: second.id, start: today, finish: tomorrow },
+    ]);
+    // Renaming the centre or switching it keeps its capacity.
+    await send(f.s, 'put', `/v1/manufacturing/settings/work-centres/${centre}`, {
+      name: 'Oven 1',
+      hourlyCost: '60',
+    }).expect(200);
+    await send(f.s, 'post', '/v1/maintenance/orders', {
+      equipmentId: machine,
+      title: 'Broken',
+      downFrom: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+    }).expect(201);
+    v = await view();
+    expect(v.centres[0]).toMatchObject({ name: 'Oven 1', machine: { id: machine } });
+    expect(v.centres[0].days[0]).toMatchObject({ load: 0, capacity: 0, stopped: true });
+    expect(v.orders[0]).toMatchObject({ start: null, finish: null, late: true });
+  });
+});

@@ -3691,6 +3691,7 @@ model MaintEquipment {
   meterValue    Decimal?     @map("meter_value") @db.Decimal(12, 1)
   meterOn       DateTime?    @map("meter_on") @db.Date
   readings      MaintMeterReading[]
+  workCentres   MfgWorkCentre[]
   plans         MaintPlan[]
   orders        MaintOrder[]
 
@@ -4587,6 +4588,12 @@ model MfgWorkCentre {
   name       String
   hourlyCost Decimal @map("hourly_cost") @db.Decimal(20, 6)
   isActive   Boolean @default(true) @map("is_active")
+  /// Hours it can work in a day; null means no limit.
+  dailyHours  Decimal? @map("daily_hours") @db.Decimal(5, 2)
+  /// 0 is Sunday.
+  workDays    Int[]    @default([0, 1, 2, 3, 4]) @map("work_days") @db.SmallInt
+  equipmentId String?  @map("equipment_id") @db.Uuid
+  equipment   MaintEquipment? @relation(fields: [tenantId, equipmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "mfg_work_centres_equipment_fkey")
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])

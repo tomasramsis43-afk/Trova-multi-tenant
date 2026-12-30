@@ -10,6 +10,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 import ItemsPage from '../app/(app)/inventory/items/page';
+import SchedulePage from '../app/(app)/manufacturing/schedule/page';
 import RequirementsPage from '../app/(app)/manufacturing/materials/page';
 import OrderPage from '../app/(app)/manufacturing/orders/[id]/page';
 import OrdersPage from '../app/(app)/manufacturing/page';
@@ -242,7 +243,7 @@ describe('the menu', () => {
       visibleScreens(who)
         .map((s) => s.id)
         .filter((id) => id.startsWith('manufacturing')),
-    ).toEqual(['manufacturing-orders', 'manufacturing-materials']);
+    ).toEqual(['manufacturing-orders', 'manufacturing-schedule', 'manufacturing-materials']);
     const ids = navGroups(who).map((g) => g.id);
     expect(ids).toContain('manufacturing');
     expect(navGroups({ ...who, modules: [] }).map((g) => g.id)).not.toContain('manufacturing');
@@ -525,6 +526,49 @@ describe('recipes', () => {
     expect(screen.queryByRole('button', { name: 'حفظ قائمة المكونات' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'ملخص التكلفة' })).toBeNull();
     expect(calls.some((c) => c.path.includes('candidates'))).toBe(false);
+  });
+});
+
+describe('work centre schedule', () => {
+  it('shows the load of each day and moves a late order to its first free day', async () => {
+    replies[`GET ${M}/schedule`] = ok({
+      dates: ['2027-01-03'],
+      centres: [
+        {
+          id: 'c1',
+          name: 'الفرن',
+          machine: { id: 'e1', name: 'خلاط' },
+          days: [
+            {
+              date: '2027-01-03',
+              working: true,
+              load: 60,
+              capacity: 60,
+              stopped: false,
+              service: null,
+            },
+          ],
+        },
+      ],
+      orders: [
+        {
+          id: 'o1',
+          number: ROW.number,
+          status: 'planned',
+          product: 'خبز',
+          plannedDate: '2027-01-03',
+          start: '2027-01-04',
+          finish: '2027-01-04',
+          late: true,
+        },
+      ],
+    });
+    replies[`PATCH ${M}/orders/o1`] = ok({ id: 'o1' });
+    mount(<SchedulePage />);
+    expect(await screen.findByText('1/1')).toBeTruthy();
+    expect(screen.getByText('متأخر عن موعده')).toBeTruthy();
+    press('نقل الموعد');
+    await waitFor(() => expect(sent('PATCH')[0]?.body).toEqual({ plannedDate: '2027-01-04' }));
   });
 });
 

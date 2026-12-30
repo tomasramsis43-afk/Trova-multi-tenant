@@ -109,6 +109,36 @@ export interface WorkCentre {
   name: string;
   isActive: boolean;
   hourlyCost: string | null;
+  dailyHours: string | null;
+  workDays: number[];
+  equipmentId: string | null;
+  machine: string | null;
+}
+export interface Schedule {
+  dates: string[];
+  centres: {
+    id: string;
+    name: string;
+    machine: { id: string; name: string } | null;
+    days: {
+      date: string;
+      working: boolean;
+      load: number;
+      capacity: number | null;
+      stopped: boolean;
+      service: string | null;
+    }[];
+  }[];
+  orders: {
+    id: string;
+    number: string;
+    status: OrderStatus;
+    product: string;
+    plannedDate: string;
+    start: string | null;
+    finish: string | null;
+    late: boolean;
+  }[];
 }
 export interface OrderRow {
   id: string;

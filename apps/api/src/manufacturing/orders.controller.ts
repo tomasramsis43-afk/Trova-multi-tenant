@@ -35,6 +35,7 @@ import {
 } from './common.js';
 import { ManufacturingOrderService } from './order.service.js';
 import { PlanningService } from './planning.service.js';
+import { ScheduleService } from './schedule.service.js';
 import { SubcontractService } from './subcontract.service.js';
 
 const planned = z.strictObject({ itemId: uuid, qty: positive(quantity) });
@@ -122,10 +123,17 @@ export class OrdersController {
     private readonly planning: PlanningService,
     private readonly orders: ManufacturingOrderService,
     private readonly subcontracts: SubcontractService,
+    private readonly schedules: ScheduleService,
   ) {}
 
   private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
     return this.prisma.forContext(ctxOf(req), fn, LONG);
+  }
+
+  @Get('schedule')
+  @RequirePermission('manufacturing.orders.view')
+  schedule(@Req() req: AuthzRequest) {
+    return this.inTenant(req, (tx) => this.schedules.view(tx, req.auth!.tenantId!, 14));
   }
 
   @Get('options')

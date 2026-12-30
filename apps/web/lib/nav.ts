@@ -589,6 +589,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['الوصفات', 'وصفة', 'مكونات', 'تكلفة المنتج', 'recipe', 'bom'],
   },
   {
+    id: 'manufacturing-schedule',
+    title: 'جدولة مراكز العمل',
+    href: '/manufacturing/schedule',
+    group: 'manufacturing',
+    anyOf: ['manufacturing.orders.view'],
+    module: 'manufacturing',
+    keywords: ['جدولة', 'طاقة', 'مراكز العمل', 'ماكينة', 'schedule', 'capacity'],
+  },
+  {
     id: 'manufacturing-quality',
     title: 'فحص الجودة',
     href: '/manufacturing/quality',
