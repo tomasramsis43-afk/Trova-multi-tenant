@@ -58,8 +58,10 @@ export class ContractsController {
     return inTenant(this.prisma, req, fn);
   }
 
+  /** Contract prices and what was collected are money: not for everyone who sees orders. */
   private view(req: AuthzRequest): void {
     needAny(req, 'maintenance.orders.view', 'maintenance.orders.manage');
+    needAny(req, 'maintenance.costs.view', 'maintenance.orders.manage');
   }
 
   @Get('options')
@@ -98,13 +100,18 @@ export class ContractsController {
     if (!req.access!.modules.has('sales')) {
       throw new ForbiddenException({ code: 'MODULE_DISABLED', module: 'sales' });
     }
-    const permission = 'sales.invoices.create';
-    const scope = scopeFor(req.grants!, permission);
-    if (scope.kind === 'branches' && !scope.ids.size) {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', permission });
-    }
+    // The invoice is posted at once, so both permissions are needed.
+    const [scope, postScope] = ['sales.invoices.create', 'sales.invoices.post'].map(
+      (permission) => {
+        const found = scopeFor(req.grants!, permission);
+        if (found.kind === 'branches' && !found.ids.size) {
+          throw new ForbiddenException({ code: 'PERMISSION_DENIED', permission });
+        }
+        return found;
+      },
+    );
     return this.inTenant(req, (tx) =>
-      this.contracts.invoice(tx, ctxOf(req), scope, id, installmentId),
+      this.contracts.invoice(tx, ctxOf(req), scope!, postScope!, id, installmentId),
     );
   }
 

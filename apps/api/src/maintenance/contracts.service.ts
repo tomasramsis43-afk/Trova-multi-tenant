@@ -1,13 +1,14 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
-import { compare, sub } from '@trova/money';
+import { add, compare, sub } from '@trova/money';
 import { addDays, fmt, toDate } from '../accounting/dates.js';
-import type { BranchScope } from '../authz/branch-scope.js';
+import { inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { liveInvoices } from '../projects/billed.js';
 import { expectMember, today } from '../projects/projects.service.js';
 import { monthsAfter, schedule } from '../real-estate/schedule.js';
@@ -16,6 +17,7 @@ import { nextSalesNumber } from '../sales/posting.js';
 import { ReceiptService } from '../sales/receipt.service.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
 import { audit, people, type Ctx } from './common.js';
+import { runsOnOrAfter } from './coverage.js';
 import { PlansService } from './plans.service.js';
 
 export interface ContractInput {
@@ -46,9 +48,9 @@ const notFound = () => new NotFoundException({ code: 'CONTRACT_NOT_FOUND' });
 
 type Contract = NonNullable<Awaited<ReturnType<TenantTx['maintContract']['findUnique']>>>;
 
-/** Running, or over: ended early, or past its last day. */
-const stateOf = (c: Pick<Contract, 'status' | 'endDate'>, day: string) =>
-  c.status === 'ended' ? 'ended' : iso(c.endDate) < day ? 'expired' : 'active';
+/** Running, or over: ended early from that day, or past its last day. */
+const stateOf = (c: Pick<Contract, 'endedOn' | 'endDate'>, day: string) =>
+  c.endedOn && iso(c.endedOn) <= day ? 'ended' : iso(c.endDate) < day ? 'expired' : 'active';
 
 /** Annual maintenance contracts: scheduled visits for a customer, paid in instalments. */
 @Injectable()
@@ -151,7 +153,7 @@ export class ContractsService {
     const taken = await tx.maintPlan.count({
       where: {
         equipmentId: { in: ids },
-        contract: { status: 'active', startDate: { lte: end }, endDate: { gte: start } },
+        contract: { startDate: { lte: end }, ...runsOnOrAfter(start) },
       },
     });
     if (taken) throw new ConflictException({ code: 'EQUIPMENT_UNDER_CONTRACT' });
@@ -299,7 +301,7 @@ export class ContractsService {
       const open = p.orders.some((o) => o.status === 'open' || o.status === 'in_progress');
       for (let n = 0; ; n += 1) {
         const d = monthsAfter(p.nextDue, n * p.every);
-        if (d > c.endDate) break;
+        if (d > (p.endsOn ?? c.endDate)) break;
         if (!(n === 0 && open)) dates.push({ date: iso(d), equipment: p.equipment });
       }
       return dates;
@@ -330,6 +332,8 @@ export class ContractsService {
         periodTo: r.periodTo ? iso(r.periodTo) : null,
         amount: r.amount.toFixed(),
         paid: r.paid,
+        credited: r.credited,
+        open: r.open,
         invoiceId: r.invoiceId,
         cancelled: r.cancelled,
         overdue: !r.cancelled && r.open !== '0' && iso(r.dueDate) <= day,
@@ -353,6 +357,7 @@ export class ContractsService {
     tx: TenantTx,
     ctx: Ctx,
     scope: BranchScope,
+    postScope: BranchScope,
     contractId: string,
     installmentId: string,
   ): Promise<{ invoiceId: string }> {
@@ -364,13 +369,22 @@ export class ContractsService {
     if (row.invoiceId && (await liveInvoices(tx, [row.invoiceId])).size) {
       return { invoiceId: row.invoiceId };
     }
-    if (row.cancelled) throw new ConflictException({ code: 'INSTALLMENT_CANCELLED' });
+    // A period that would start after an early end is never billed, again included.
+    if (row.cancelled || (c.endedOn && row.periodFrom && row.periodFrom > c.endedOn)) {
+      throw new ConflictException({ code: 'INSTALLMENT_CANCELLED' });
+    }
     const warehouse = await tx.warehouse.findFirst({
       where: { branchId: c.branchId, isActive: true },
       select: { id: true },
       orderBy: { createdAt: 'asc' },
     });
     if (!warehouse) throw new ConflictException({ code: 'WAREHOUSE_NOT_FOUND' });
+    if (!inBranchScope(postScope, c.branchId)) {
+      throw new ForbiddenException({
+        code: 'PERMISSION_DENIED',
+        permission: 'sales.invoices.post',
+      });
+    }
     const text = `عقد صيانة ${c.number}، قسط ${row.seq}`;
     const doc = await this.invoices.createDraft(tx, ctx, scope, {
       customerId: c.customerId,
@@ -410,8 +424,11 @@ export class ContractsService {
   async end(tx: TenantTx, ctx: Ctx, id: string, on: string) {
     const c = await this.lock(tx, id);
     if (c.status !== 'active') throw new ConflictException({ code: 'CONTRACT_ENDED' });
-    const date = toDate(on);
-    if (date < c.startDate || date > c.endDate) {
+    let date = toDate(on);
+    // One that has not started is called off altogether, as ending the day before it.
+    const before = addDays(c.startDate, -1);
+    if (date < before && iso(c.startDate) > (await today(tx, ctx.tenantId))) date = before;
+    if (date < before || date > c.endDate) {
       throw new BadRequestException({ code: 'END_DATE_OUTSIDE_CONTRACT' });
     }
     const later = await tx.installment.findMany({
@@ -431,15 +448,23 @@ export class ContractsService {
       where: { id: { in: drop.map((r) => r.id) } },
       data: { cancelled: true },
     });
-    const plans = await tx.maintPlan.findMany({ where: { contractId: id }, select: { id: true } });
+    // Plans, then their orders: the order every change of an order takes them in.
+    await tx.$executeRaw`
+      SELECT 1 FROM maint_plans WHERE contract_id = ${id}::uuid ORDER BY id FOR UPDATE`;
+    const plans = await tx.maintPlan.findMany({ where: { contractId: id } });
+    const planIds = plans.map((p) => p.id);
+    await tx.maintPlan.updateMany({ where: { contractId: id }, data: { endsOn: date } });
+    // Visits up to the end are still owed.
     await tx.maintPlan.updateMany({
-      where: { contractId: id },
-      data: { isActive: false, endsOn: date },
+      where: { contractId: id, nextDue: { gt: date } },
+      data: { isActive: false },
     });
+    await tx.$executeRaw`
+      SELECT 1 FROM maint_orders WHERE plan_id = ANY(${planIds}::uuid[]) ORDER BY id FOR UPDATE`;
     // Visits raised for after the end, with nothing issued to them, are called off.
     const visits = await tx.maintOrder.findMany({
       where: {
-        planId: { in: plans.map((p) => p.id) },
+        planId: { in: planIds },
         status: 'open',
         dueDate: { gt: date },
         issues: { none: {} },
@@ -457,7 +482,7 @@ export class ContractsService {
     });
     await audit(tx, ctx, 'contract.end', 'maint_contract', id, {
       number: c.number,
-      on,
+      on: iso(date),
       dropped: drop.length,
       cancelledVisits: visits.length,
     });
@@ -487,12 +512,23 @@ export class ContractsService {
         : []
       ).map((i) => [i.id, i.open]),
     );
+    // Credit notes lower what is owed without any money having come in.
+    const notes = await tx.salesCreditNote.findMany({
+      where: { invoiceId: { in: [...live] }, status: 'posted' },
+      select: { invoiceId: true, total: true },
+    });
+    const creditedOf = new Map<string, string>();
+    for (const n of notes) {
+      creditedOf.set(n.invoiceId, add(creditedOf.get(n.invoiceId) ?? '0', n.total.toFixed()));
+    }
+    const atLeastZero = (v: string) => (compare(v, '0') > 0 ? v : '0');
     return {
       rows: rows.map((r) => {
         const billed = r.invoiceId && live.has(r.invoiceId) ? r.invoiceId : null;
-        const paid = billed ? sub(r.amount.toFixed(), open.get(billed) ?? '0') : '0';
-        const left = sub(r.amount.toFixed(), paid);
-        return { ...r, invoiceId: billed, paid, open: compare(left, '0') > 0 ? left : '0' };
+        const left = billed ? atLeastZero(open.get(billed) ?? '0') : r.amount.toFixed();
+        const credited = billed ? (creditedOf.get(billed) ?? '0') : '0';
+        const paid = billed ? atLeastZero(sub(sub(r.amount.toFixed(), left), credited)) : '0';
+        return { ...r, invoiceId: billed, paid, credited, open: left };
       }),
     };
   }
@@ -503,9 +539,9 @@ export class ContractsService {
     for (const sku of ITEM_SKUS) {
       const found = await tx.item.findFirst({
         where: { sku },
-        select: { id: true, isStocked: true },
+        select: { id: true, isStocked: true, isActive: true },
       });
-      if (found && !found.isStocked) return found.id;
+      if (found && !found.isStocked && found.isActive) return found.id;
       if (found) continue;
       const item = await tx.item.create({
         data: {

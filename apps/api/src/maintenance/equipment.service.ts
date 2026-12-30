@@ -2,9 +2,10 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import type { Prisma, TenantTx } from '@trova/db';
 import { add } from '@trova/money';
 import { fmt, toDate } from '../accounting/dates.js';
-import { expectMember } from '../projects/projects.service.js';
+import { expectMember, today } from '../projects/projects.service.js';
 import { expectBranch } from '../restaurant/common.js';
 import { audit, people, type Ctx } from './common.js';
+import { runsOnOrAfter } from './coverage.js';
 import { downtimeHours, orderCosts } from './orders.service.js';
 import { PlansService } from './plans.service.js';
 import { loginName } from '../auth/staff.js';
@@ -261,10 +262,16 @@ export class EquipmentService {
       await expectMember(tx, input.responsibleId);
     }
     if (input.code && input.code !== old.code) await this.expectFreeCode(tx, input.code);
+    // Asked after the device is locked, so a contract being written now is seen.
     if (
       input.customerId !== undefined &&
       input.customerId !== old.customerId &&
-      plans.some((p) => p.contractId && p.isActive)
+      (await tx.maintContract.count({
+        where: {
+          plans: { some: { equipmentId: id } },
+          ...runsOnOrAfter(toDate(await today(tx, ctx.tenantId))),
+        },
+      }))
     ) {
       throw new ConflictException({ code: 'EQUIPMENT_UNDER_CONTRACT' });
     }

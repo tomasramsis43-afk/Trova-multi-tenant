@@ -195,7 +195,8 @@ export class PlansService {
     if (await tx.maintOrder.count({ where: later })) return;
     const due = fmt(order.planDue!);
     // A skipped occurrence counts from the later of its date and today.
-    const reference = done || doneOn > due ? doneOn : due;
+    // A contract owes every visit, so a late one does not swallow the next.
+    const reference = plan.contractId ? due : done || doneOn > due ? doneOn : due;
     const next = toDate(nextDue(rule(plan), due, reference));
     await tx.maintPlan.update({
       where: { id: plan.id },

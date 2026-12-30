@@ -206,6 +206,8 @@ export interface Contract extends Omit<ContractRow, 'customer' | 'overdue'> {
     periodTo: string | null;
     amount: string;
     paid: string;
+    credited: string;
+    open: string;
     invoiceId: string | null;
     cancelled: boolean;
     overdue: boolean;

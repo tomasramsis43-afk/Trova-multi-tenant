@@ -588,7 +588,7 @@ export const SCREENS: readonly Screen[] = [
     title: 'عقود الصيانة',
     href: '/maintenance/contracts',
     group: 'maintenance',
-    anyOf: ['maintenance.orders.view', 'maintenance.orders.manage'],
+    anyOf: ['maintenance.orders.manage', 'maintenance.costs.view'],
     module: 'maintenance',
     keywords: ['عقد سنوي', 'أقساط', 'زيارات', 'AMC'],
   },

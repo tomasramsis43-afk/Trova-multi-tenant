@@ -13,6 +13,7 @@ import { expectMember, today } from '../projects/projects.service.js';
 import { liveInvoices } from '../projects/billed.js';
 import { nextSalesNumber } from '../sales/posting.js';
 import { activeMember, audit, people, type Ctx } from './common.js';
+import { coveringContract } from './coverage.js';
 import { lockPlan, openOrder, PlansService } from './plans.service.js';
 
 export type OrderStatus = 'open' | 'in_progress' | 'done' | 'cancelled';
@@ -131,6 +132,18 @@ const visibleTo = (viewer: Viewer): Prisma.MaintOrderWhereInput =>
 
 const notFound = () => new NotFoundException({ code: 'ORDER_NOT_FOUND' });
 
+/** The contract that covers an order's device on its date. */
+export async function contractOf(
+  tx: TenantTx,
+  o: { equipmentId: string; customerId: string | null; dueDate: Date | null; createdAt: Date },
+) {
+  if (!o.customerId) return null;
+  return tx.maintContract.findFirst({
+    where: coveringContract(o.equipmentId, o.customerId, o.dueDate ?? toDate(fmt(o.createdAt))),
+    select: { id: true, number: true, includesParts: true },
+  });
+}
+
 /** Every change of an order starts here, so two of them never work from the same picture. */
 export async function lockOrder(tx: TenantTx, id: string) {
   await tx.$executeRaw`SELECT 1 FROM maint_orders WHERE id = ${id}::uuid FOR UPDATE`;
@@ -220,7 +233,15 @@ export class OrdersService {
 
   private async unbilledIds(tx: TenantTx): Promise<string[]> {
     const done = await tx.maintOrder.findMany({
-      where: { status: 'done', customerId: { not: null } },
+      // A contract's visit is paid by its instalments unless it used parts left out of them.
+      where: {
+        status: 'done',
+        customerId: { not: null },
+        NOT: {
+          plan: { contract: { isNot: null } },
+          OR: [{ plan: { contract: { includesParts: true } } }, { issues: { none: {} } }],
+        },
+      },
       select: { id: true, invoiceId: true },
     });
     const live = await liveInvoices(
@@ -288,17 +309,7 @@ export class OrdersService {
       orderBy: { number: 'asc' },
     });
     const now = toDate(await today(tx, ctx.tenantId));
-    // The contract that covers this device on the day the order was raised.
-    const raised = toDate(fmt(o.createdAt));
-    const contract = await tx.maintContract.findFirst({
-      where: {
-        startDate: { lte: o.dueDate ?? raised },
-        endDate: { gte: o.dueDate ?? raised },
-        status: 'active',
-        plans: { some: { equipmentId: o.equipmentId } },
-      },
-      select: { id: true, number: true, includesParts: true },
-    });
+    const contract = await contractOf(tx, o);
     const costs = orderCosts(o);
     const seen = (v: string) => (viewer.costs ? v : null);
     return {

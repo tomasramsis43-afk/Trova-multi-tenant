@@ -266,4 +266,6 @@ export const maintenance: Dictionary = {
     'Instalments after the end date were already invoiced. Issue a credit note for them.',
   'تتوقف الزيارات بعد هذا التاريخ، وتُلغى الأقساط التي لم تبدأ فترتها ولم تصدر فاتورتها.':
     'Visits stop after this date, and unbilled instalments whose period has not started are cancelled.',
+  'قطع الغيار مشمولة في عقد الصيانة، فلا تُضاف للفاتورة.':
+    'Spare parts are included in the maintenance contract, so they are not added to the invoice.',
 };

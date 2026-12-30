@@ -140,7 +140,7 @@ describe('maintenance contracts', () => {
   it('ends early: unstarted instalments go, visits after the date are called off', async () => {
     const c = await setup();
     const id = (await c.contract({ firstVisit: day(30) }).expect(201)).body.id as string;
-    const late = await send(c.s, 'post', `${API}/contracts/${id}/end`, { date: day(-1) });
+    const late = await send(c.s, 'post', `${API}/contracts/${id}/end`, { date: day(-2) });
     expect(late.body.code).toBe('END_DATE_OUTSIDE_CONTRACT');
     const done = await send(c.s, 'post', `${API}/contracts/${id}/end`, { date: TODAY }).expect(200);
     expect(done.body).toEqual({ dropped: 3, ahead: 0 });
@@ -148,8 +148,77 @@ describe('maintenance contracts', () => {
     expect(v.state).toBe('ended');
     expect(v.installments.filter((i) => !i.cancelled)).toHaveLength(1);
     expect(v.planned).toEqual([]);
-    // The device is free for a new contract.
-    await c.contract().expect(201);
+    // The device is free for a new contract from the next day.
+    await c.contract({ startDate: day(1), firstVisit: day(1) }).expect(201);
+  });
+
+  it('never invoices a period after an early end, a credited one included', async () => {
+    const c = await setup();
+    const id = (await c.contract().expect(201)).body.id as string;
+    const [, second] = (await c.read(id)).installments;
+    const path = `${API}/contracts/${id}/installments/${second!.id}/invoice`;
+    const invoice = (await send(c.s, 'post', path).expect(201)).body.invoiceId as string;
+    const done = await send(c.s, 'post', `${API}/contracts/${id}/end`, { date: TODAY }).expect(200);
+    expect(done.body).toEqual({ dropped: 2, ahead: 1 });
+    const note = await send(c.s, 'post', '/v1/sales/credit-notes', {
+      invoiceId: invoice,
+      date: TODAY,
+      reason: 'إنهاء العقد',
+      lines: [{ invoiceLineNo: 1, qty: '1' }],
+    }).expect(201);
+    await send(c.s, 'post', `/v1/sales/credit-notes/${note.body.id}/post`).expect(200);
+    const after = (await c.read(id)).installments[1]!;
+    expect(after.paid).toBe('0');
+    expect((await send(c.s, 'post', path)).body.code).toBe('INSTALLMENT_CANCELLED');
+  });
+
+  it('keeps the visits owed up to a later end date, and can call off an unstarted one', async () => {
+    const c = await setup();
+    const id = (await c.contract({ firstVisit: day(20) }).expect(201)).body.id as string;
+    await send(c.s, 'post', `${API}/contracts/${id}/end`, { date: day(45) }).expect(200);
+    const v = await c.read(id);
+    expect(v.state).toBe('active');
+    expect(v.planned.map((p) => p.date)).toEqual([day(20), day(20)]);
+    // The device is still under it until then.
+    const moved = await send(c.s, 'patch', `${API}/equipment/${c.ac}`, { customerId: c.other });
+    expect(moved.body.code).toBe('EQUIPMENT_UNDER_CONTRACT');
+
+    const next = (await c.contract({ startDate: day(60), firstVisit: day(60) }).expect(201)).body
+      .id as string;
+    const off = await send(c.s, 'post', `${API}/contracts/${next}/end`, { date: TODAY });
+    expect(off.body).toEqual({ dropped: 4, ahead: 0 });
+    expect((await c.read(next)).planned).toEqual([]);
+  });
+
+  it('asks for the posting permission to invoice an instalment', async () => {
+    const c = await setup();
+    const id = (await c.contract().expect(201)).body.id as string;
+    const [first] = (await c.read(id)).installments;
+    const clerk = await member(c as Co, `clerk-${randomUUID().slice(0, 8)}@example.com`, [
+      'maintenance.orders.manage',
+      'sales.invoices.create',
+    ]);
+    const res = await send(
+      clerk,
+      'post',
+      `${API}/contracts/${id}/installments/${first!.id}/invoice`,
+    );
+    expect(res.status).toBe(403);
+  });
+
+  it('goes on to the next visit after the last one closes, and leaves included parts off', async () => {
+    const c = await setup();
+    const id = (await c.contract({ includesParts: true, visitMonths: 12 }).expect(201)).body
+      .id as string;
+    const [visit] = (await c.read(id)).visits;
+    await send(c.s, 'post', `${API}/orders/${visit!.id}/finish`, { date: TODAY }).expect(200);
+    const after = await c.read(id);
+    expect(after.planned).toEqual([]);
+    // Nothing to bill on a covered visit: it is not waiting for an invoice.
+    const waiting = (await get(c.s, `${API}/orders?status=done&unbilled=true`).expect(200)).body;
+    expect(waiting).toEqual([]);
+    const moved = await send(c.s, 'patch', `${API}/equipment/${c.ac}`, { customerId: c.other });
+    expect(moved.body.code).toBe('EQUIPMENT_UNDER_CONTRACT');
   });
 
   it('keeps one company’s contracts from another, and from those without permission', async () => {

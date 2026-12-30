@@ -37,7 +37,11 @@ export default function MaintenanceContractPage({ params }: { params: Promise<{ 
   const { may, access } = useMntAccess();
   const writable = access.subscription.writable;
   const manage = may('orders.manage') && writable;
-  const bill = manage && access.modules.includes('sales') && can(access, 'sales.invoices.create');
+  const bill =
+    manage &&
+    access.modules.includes('sales') &&
+    can(access, 'sales.invoices.create') &&
+    can(access, 'sales.invoices.post');
   const data = useLoad(
     async () => ({
       contract: await api<Contract>(`${MNT}/contracts/${id}`),
@@ -78,7 +82,7 @@ export default function MaintenanceContractPage({ params }: { params: Promise<{ 
               {tr('تجديد العقد')}
             </button>
           ) : null}
-          {manage && c.state === 'active' ? (
+          {manage && c.state === 'active' && !c.endedOn ? (
             <button
               type="button"
               className="t-btn t-btn-danger-quiet"
@@ -137,12 +141,15 @@ export default function MaintenanceContractPage({ params }: { params: Promise<{ 
                 <span className="t-muted" style={{ display: 'block' }}>
                   {tr('موعد {date}', { date: formatDate(i.dueDate) })}
                   {Number(i.paid) > 0 ? ` · ${tr('المحصّل')} ${money(i.paid, currency)}` : ''}
+                  {Number(i.credited) > 0
+                    ? ` · ${tr('إشعار دائن')} ${money(i.credited, currency)}`
+                    : ''}
                 </span>
               </span>
               <span className="t-row mnt-side">
                 {i.cancelled ? <span className="t-badge">{tr('ملغى')}</span> : null}
                 {i.overdue ? <span className="t-badge is-bad">{tr('مستحق')}</span> : null}
-                {!i.cancelled && Number(i.paid) >= Number(i.amount) ? (
+                {!i.cancelled && Number(i.open) === 0 && Number(i.paid) > 0 ? (
                   <span className="t-badge is-ok">{tr('مسدد')}</span>
                 ) : null}
                 {i.invoiceId ? (
