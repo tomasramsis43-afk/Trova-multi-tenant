@@ -774,6 +774,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['صيانة', 'بلاغ', 'maintenance'],
   },
   {
+    id: 'realestate-bills',
+    title: 'المرافق والخدمات',
+    href: '/realestate/bills',
+    group: 'realestate',
+    anyOf: ['realestate.leases.view'],
+    module: 'real_estate',
+    keywords: ['مياه', 'كهرباء', 'utility', 'bill'],
+  },
+  {
     id: 'realestate-owners',
     title: 'أرصدة الملاك',
     href: '/realestate/owners',

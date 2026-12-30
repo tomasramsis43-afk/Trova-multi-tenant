@@ -69,6 +69,34 @@ export interface UnitRequest {
   chargeable: boolean;
 }
 
+export interface BillShare {
+  unit: string;
+  tenant: string | null;
+  amount: string;
+  charged: boolean;
+}
+
+export interface Bill {
+  id: string;
+  branchId: string;
+  property: string;
+  managed: boolean;
+  kind: keyof typeof BILL_KINDS;
+  note: string | null;
+  date: string;
+  dueDate: string;
+  total: string;
+  paid: 'owner' | 'company' | null;
+  cancelled: boolean;
+  shares: BillShare[];
+}
+
+export const BILL_KINDS = {
+  water: 'مياه',
+  electricity: 'كهرباء',
+  service: 'خدمات مشتركة',
+} as const;
+
 export interface Installment {
   id: string;
   seq: number;

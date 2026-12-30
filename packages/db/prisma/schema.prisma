@@ -5970,6 +5970,44 @@ model ReRequest {
   @@map("re_requests")
 }
 
+/// A water, electricity or service bill of a property, split among its units.
+model ReBill {
+  id             String    @id @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  branchId       String    @map("branch_id") @db.Uuid
+  propertyId     String    @map("property_id") @db.Uuid
+  kind           String
+  billDate       DateTime  @map("bill_date") @db.Date
+  dueDate        DateTime  @map("due_date") @db.Date
+  total          Decimal   @db.Decimal(20, 6)
+  method         String
+  occupiedOnly   Boolean   @default(false) @map("occupied_only")
+  note           String?
+  expenseEntryId String?   @map("expense_entry_id") @db.Uuid
+  ownerMoveId    String?   @map("owner_move_id") @db.Uuid
+  cancelledAt    DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  createdBy      String    @map("created_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, billDate])
+  @@map("re_bills")
+}
+
+model ReBillShare {
+  id       String  @id @default(uuid(7)) @db.Uuid
+  tenantId String  @map("tenant_id") @db.Uuid
+  billId   String  @map("bill_id") @db.Uuid
+  unitId   String  @map("unit_id") @db.Uuid
+  leaseId  String? @map("lease_id") @db.Uuid
+  chargeId String? @map("charge_id") @db.Uuid
+  amount   Decimal @db.Decimal(20, 6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, billId])
+  @@map("re_bill_shares")
+}
+
 model ReOwnerMove {
   id              String    @id @db.Uuid
   tenantId        String    @map("tenant_id") @db.Uuid

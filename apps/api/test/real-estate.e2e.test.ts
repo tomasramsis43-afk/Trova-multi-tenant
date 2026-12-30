@@ -931,3 +931,110 @@ describe('maintenance requests on units', () => {
     await send(c.s, 'post', `/v1/realestate/requests/${second}/cancel`).expect(409);
   });
 });
+
+describe('utility and service bills', () => {
+  async function building(x: Awaited<ReturnType<typeof setup>>, ownerId?: string) {
+    const { c } = x;
+    const property = (
+      await send(c.s, 'post', '/v1/realestate/properties', {
+        name: 'برج',
+        branchId: c.branch,
+        ...(ownerId ? { ownerId, feePercent: '5' } : {}),
+      }).expect(201)
+    ).body.id as string;
+    const units: string[] = [];
+    for (const [code, area] of [
+      ['1', '100'],
+      ['2', '50'],
+      ['3', '50'],
+    ]) {
+      units.push(
+        (
+          await send(c.s, 'post', `/v1/realestate/properties/${property}/units`, {
+            code,
+            area,
+            kind: 'residential',
+          }).expect(201)
+        ).body.id as string,
+      );
+    }
+    return { property, units };
+  }
+
+  it('splits by area, charges the tenants and takes the bill from the owner until cancelled', async () => {
+    const x = await setup();
+    const { c } = x;
+    const owner = (await send(c.s, 'post', '/v1/realestate/owners', { name: 'المالك' }).expect(201))
+      .body.id as string;
+    const b = await building(x, owner);
+    const first = await lease(c, x, b.units[0]!, { deposit: '0' });
+    await lease(c, x, b.units[1]!, { deposit: '0' });
+    const split = { propertyId: b.property, total: '100.01', method: 'area' };
+    const preview = (await send(c.s, 'post', '/v1/realestate/bills/preview', split).expect(200))
+      .body as { amount: string; tenant: string | null }[];
+    expect(preview.map((p) => [Number(p.amount), p.tenant !== null])).toEqual([
+      [50.01, true],
+      [25, true],
+      [25, false],
+    ]);
+    const body = {
+      ...split,
+      requestId: randomUUID(),
+      kind: 'electricity',
+      dueDate: day(10),
+      accountId: x.cash,
+    };
+    await send(c.s, 'post', '/v1/realestate/bills', body).expect(201);
+    await send(c.s, 'post', '/v1/realestate/bills', body).expect(201);
+    const statement = async () =>
+      Number(
+        (
+          await get(c.s, `/v1/realestate/owners/${owner}/statement?branchId=${c.branch}`).expect(
+            200,
+          )
+        ).body.closing,
+      );
+    expect(await statement()).toBe(-100.01);
+    const [row] = (await get(c.s, '/v1/realestate/bills').expect(200)).body;
+    expect([row.paid, row.shares.map((s: { charged: boolean }) => s.charged)]).toEqual([
+      'owner',
+      [true, true, false],
+    ]);
+    const charge = (await detail(c, first)).installments.at(-1)!;
+    expect(Number(charge.amount)).toBe(50.01);
+    await send(c.s, 'post', `/v1/realestate/bills/${body.requestId}/cancel`).expect(200);
+    await send(c.s, 'post', `/v1/realestate/bills/${body.requestId}/cancel`).expect(409);
+    expect(await statement()).toBe(0);
+    expect((await detail(c, first)).installments.some((i) => i.id === charge.id)).toBe(false);
+  });
+
+  it('books a company bill as its expense, and keeps a bill whose charge was collected', async () => {
+    const x = await setup();
+    const { c } = x;
+    const b = await building(x);
+    const id = await lease(c, x, b.units[0]!, { deposit: '0' });
+    const accounts = (await get(c.s, '/v1/realestate/requests/accounts').expect(200)).body as {
+      id: string;
+    }[];
+    const body = {
+      propertyId: b.property,
+      requestId: randomUUID(),
+      kind: 'water',
+      total: '90',
+      dueDate: day(5),
+      unitId: b.units[0]!,
+      accountId: x.cash,
+      expenseAccountId: accounts[0]!.id,
+    };
+    await send(c.s, 'post', '/v1/realestate/bills', { ...body, dueDate: day(-1) }).expect(400);
+    await send(c.s, 'post', '/v1/realestate/bills', body).expect(201);
+    const charge = (await detail(c, id)).installments.at(-1)!;
+    expect(Number(charge.amount)).toBe(90);
+    await send(c.s, 'post', `/v1/realestate/installments/${charge.id}/collect`, {
+      requestId: randomUUID(),
+      accountId: x.cash,
+      amount: '90',
+    }).expect(201);
+    await send(c.s, 'post', `/v1/realestate/bills/${body.requestId}/cancel`).expect(409);
+  });
+});

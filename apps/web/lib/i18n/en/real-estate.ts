@@ -273,4 +273,38 @@ export const realEstate: Dictionary = {
   'لا يمكن أن يكون تاريخ البلاغ بعد اليوم.': 'The report date cannot be after today.',
   'تمنع سياسة الاعتماد في الشركة ترحيل المصروف الآن.':
     "The company's approval policy does not allow posting the expense now.",
+  'لا توجد وحدات تتوزع عليها الفاتورة.': 'There are no units to split the bill among.',
+  'أدخل مساحة كل وحدة أولًا، أو وزّع الفاتورة بالتساوي.':
+    'Enter the area of every unit first, or split the bill equally.',
+  'لا يمكن أن يسبق تاريخ الاستحقاق تاريخ الفاتورة.': 'The due date cannot be before the bill date.',
+  'أُلغيت هذه الفاتورة من قبل.': 'This bill is already cancelled.',
+  'لا يمكن الإلغاء بعد فوترة أحد المستأجرين أو تسجيل تحصيل عليه.':
+    'It cannot be cancelled once a tenant has been invoiced or has paid towards it.',
+  مياه: 'Water',
+  كهرباء: 'Electricity',
+  'خدمات مشتركة': 'Shared services',
+  'المرافق والخدمات': 'Utilities and services',
+  'فاتورة مرافق جديدة': 'New utility bill',
+  'تُضاف حصة كل مستأجر على عقده، وتظهر مع أقساطه للتحصيل.':
+    "Each tenant's share is added to their contract and collected with their instalments.",
+  'لا توجد فواتير مسجلة': 'No bills recorded',
+  'توزيع الحصص': 'Shares',
+  'تستحق {date}': 'Due {date}',
+  'خُصمت من المالك': 'Deducted from the owner',
+  'سُجلت مصروفًا': 'Recorded as an expense',
+  'تُلغى حصص المستأجرين. يبقى قيد المصروف، ويُعكس من «قيود اليومية».':
+    'The tenant shares are removed. The expense entry stays; reverse it from Journal entries.',
+  'تُلغى حصص المستأجرين من عقودهم.': "The tenants' shares are removed from their contracts.",
+  'إلغاء الفاتورة': 'Cancel the bill',
+  'نوع الفاتورة': 'Bill type',
+  تخص: 'For',
+  'كل وحدات العقار': 'All units of the property',
+  'طريقة التوزيع': 'How to split',
+  بالتساوي: 'Equally',
+  'حسب مساحة الوحدة': 'By unit area',
+  'وزّعها على الوحدات المؤجرة فقط': 'Split among rented units only',
+  'دُفعت الآن من (اختياري)': 'Paid now from (optional)',
+  'لم تُدفع بعد': 'Not paid yet',
+  'عرض التوزيع': 'Show the split',
+  'شاغرة، لا تُحمَّل على أحد': 'vacant, charged to no one',
 };

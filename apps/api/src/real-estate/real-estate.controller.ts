@@ -25,6 +25,7 @@ import {
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { ctxOf, inTenant, text, uuid } from '../restaurant/common.js';
+import { BillsService } from './bills.service.js';
 import { propertyIncome } from './income.js';
 import { LeasesService } from './leases.service.js';
 import { OwnersService } from './owners.service.js';
@@ -120,6 +121,25 @@ const DoneBody = z.strictObject({
   taxCodeId: uuid.optional(),
   recharge: positive.optional(),
 });
+const SplitShape = {
+  propertyId: uuid,
+  date: DateOnly.optional(),
+  total: positive,
+  unitId: uuid.optional(),
+  method: z.enum(['equal', 'area']).optional(),
+  occupiedOnly: z.boolean().optional(),
+};
+const SplitBody = z.strictObject(SplitShape);
+const BillBody = z.strictObject({
+  ...SplitShape,
+  requestId: uuid,
+  kind: z.enum(['water', 'electricity', 'service']),
+  dueDate: DateOnly,
+  note: text(100).nullable().optional(),
+  accountId: uuid.optional(),
+  expenseAccountId: uuid.optional(),
+  taxCodeId: uuid.optional(),
+});
 const ListQuery = z.strictObject({
   status: z.enum(['active', 'ended']).optional(),
   endingWithin: z.coerce.number().int().min(0).max(365).optional(),
@@ -190,6 +210,7 @@ export class RealEstateController {
     private readonly ownerMoney: OwnersService,
     private readonly unitSales: UnitSalesService,
     private readonly requests: RequestsService,
+    private readonly bills: BillsService,
   ) {}
 
   @Get('options')
@@ -425,6 +446,53 @@ export class RealEstateController {
   cancelRequest(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
     const scope = branchScope(req);
     return inTenant(this.prisma, req, (tx) => this.requests.cancel(tx, ctxOf(req), scope, id));
+  }
+
+  @Get('bills')
+  @RequirePermission('realestate.leases.view')
+  @BranchScoped()
+  billList(@Req() req: AuthzRequest) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.bills.list(tx, scope));
+  }
+
+  @Post('bills/preview')
+  @HttpCode(200)
+  @RequirePermission('realestate.leases.manage')
+  @BranchScoped()
+  previewBill(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(SplitBody)) body: z.infer<typeof SplitBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.bills.preview(tx, ctxOf(req), scope, body));
+  }
+
+  @Post('bills')
+  @HttpCode(201)
+  @RequirePermission('realestate.leases.manage')
+  @BranchScoped()
+  createBill(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(BillBody)) body: z.infer<typeof BillBody>,
+  ) {
+    const scope = branchScope(req);
+    const payouts = scopeFor(req.grants!, 'realestate.payouts');
+    return inTenant(this.prisma, req, (tx) =>
+      this.bills.create(tx, ctxOf(req), scope, req.grants!, payouts, body),
+    );
+  }
+
+  @Post('bills/:id/cancel')
+  @HttpCode(200)
+  @RequirePermission('realestate.leases.manage')
+  @BranchScoped()
+  cancelBill(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    const payouts = scopeFor(req.grants!, 'realestate.payouts');
+    return inTenant(this.prisma, req, (tx) =>
+      this.bills.cancel(tx, ctxOf(req), scope, payouts, id),
+    );
   }
 
   @Get('leases')

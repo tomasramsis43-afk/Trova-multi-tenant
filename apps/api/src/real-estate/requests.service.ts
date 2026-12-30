@@ -1,20 +1,18 @@
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
-import { compare } from '@trova/money';
 import { toDate } from '../accounting/dates.js';
-import { createExpenseVoucher } from '../accounting/expense-voucher.js';
 import { JournalService } from '../accounting/journal.service.js';
-import { AuthzService, type Grants } from '../authz/authz.service.js';
+import type { Grants } from '../authz/authz.service.js';
 import { branchWhere, inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { companyDay } from '../clinic/common.js';
 import type { Ctx } from '../restaurant/common.js';
 import { addCharge, audit, lockLease, requireExact } from './common.js';
+import { payCost } from './costs.js';
 import { OwnersService } from './owners.service.js';
 
 export interface RequestInput {
@@ -191,53 +189,26 @@ export class RequestsService {
     let expenseEntryId: string | null = null;
     let ownerMoveId: string | null = null;
     if (input.cost) {
-      await requireExact(tx, input.cost);
-      if (compare(input.cost, '0') <= 0) throw new BadRequestException({ code: 'AMOUNT_INVALID' });
-      if (!input.accountId) throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
-      if (property.ownerId) {
-        if (!inBranchScope(payouts, row.branchId)) {
-          throw new ForbiddenException({
-            code: 'PERMISSION_DENIED',
-            permission: 'realestate.payouts',
-          });
-        }
-        ownerMoveId = (
-          await this.owners.pay(tx, ctx, payouts, property.ownerId, 'expense', {
-            requestId: input.requestId,
-            branchId: row.branchId,
-            accountId: input.accountId,
-            date: day,
-            amount: input.cost,
-            note: row.title,
-          })
-        ).id;
-        await this.unused(tx, { ownerMoveId });
-      } else {
-        if (!AuthzService.allows(grants, 'accounting.journal.post')) {
-          throw new ForbiddenException({
-            code: 'PERMISSION_DENIED',
-            permission: 'accounting.journal.post',
-          });
-        }
-        if (!input.expenseAccountId) throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
-        const voucher = await createExpenseVoucher(tx, this.journal, ctx, grants, {
+      ({ expenseEntryId, ownerMoveId } = await payCost(
+        tx,
+        ctx,
+        { owners: this.owners, journal: this.journal },
+        grants,
+        payouts,
+        property.ownerId,
+        {
           requestId: input.requestId,
           date: day,
+          amount: input.cost,
           branchId: row.branchId,
-          payee: row.title.slice(0, 160),
-          cashAccountId: input.accountId,
+          accountId: input.accountId,
           expenseAccountId: input.expenseAccountId,
-          total: input.cost,
           taxCodeId: input.taxCodeId,
-          memo: `صيانة ${property.name}: ${row.title}`.slice(0, 500),
-        });
-        // A voucher waiting for approval is not yet a cost; refusing it would strand the request.
-        if (voucher.status === 'pending_approval') {
-          throw new ConflictException({ code: 'EXPENSE_NEEDS_APPROVAL' });
-        }
-        expenseEntryId = voucher.entryId;
-        await this.unused(tx, { expenseEntryId });
-      }
+          title: row.title,
+          memo: `صيانة ${property.name}: ${row.title}`,
+        },
+      ));
+      await this.unused(tx, ownerMoveId ? { ownerMoveId } : { expenseEntryId: expenseEntryId! });
     }
     let chargeId: string | null = null;
     if (input.recharge) {

@@ -48,6 +48,8 @@ export const DONE: readonly string[] = [
   'app/(app)/realestate/page.tsx',
   'app/(app)/realestate/requests/page.tsx',
   'components/real-estate/requests.tsx',
+  'app/(app)/realestate/bills/page.tsx',
+  'components/real-estate/bills.tsx',
   'app/(app)/realestate/due/page.tsx',
   'app/(app)/realestate/owners/page.tsx',
   'app/(app)/realestate/sales/page.tsx',
