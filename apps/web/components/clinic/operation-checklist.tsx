@@ -5,7 +5,7 @@ import { formatDateTime } from '../../lib/format';
 import { tr } from '../../lib/i18n';
 import { Alert, Field } from '../ui';
 import type { OperationFile, Stage } from './data';
-import { CHECK_ITEM, STAGE } from './operation-labels';
+import { CHECK_ITEM, consentList, STAGE } from './operation-labels';
 
 type Answers = Record<string, 'done' | 'na'>;
 
@@ -87,6 +87,16 @@ export function ChecklistStage({
             >
               <legend style={{ float: 'inline-start' }}>
                 {tr(CHECK_ITEM[item.key] ?? item.key)}
+                {/* The recorded state beside it; the answer stays the person's own check. */}
+                {item.key === 'consent' && operation.consent ? (
+                  <span
+                    className={`t-badge ${operation.consent.missing.length ? 'is-warn' : 'is-ok'}`}
+                  >
+                    {operation.consent.missing.length
+                      ? tr('غير مسجّل: {list}', { list: consentList(operation.consent.missing) })
+                      : tr('الإقرار الموقّع مسجّل')}
+                  </span>
+                ) : null}
               </legend>
               <div className="t-seg">
                 {(item.na ? (['done', 'na'] as const) : (['done'] as const)).map((v) => (

@@ -5,10 +5,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Prisma, TenantTx } from '@trova/db';
+import { z } from 'zod';
 import { fmt, toDate } from '../accounting/dates.js';
 import { inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { CHECKLIST, complete, STAGES, type Answers, type Stage } from './checklist.js';
-import { audit, companyNow, expectBranch, isDuplicate, type Ctx } from './common.js';
+import { audit, companyDateOf, companyNow, expectBranch, isDuplicate, type Ctx } from './common.js';
+import { consentRequired, consentState, lockTheatre } from './consents.service.js';
 import { addDays, localParts } from './doses.js';
 import { absolute, dayOfMinute, minuteOfDay, overlaps, spanOf, type Span } from './occupancy.js';
 import { names } from './stay.service.js';
@@ -56,6 +58,20 @@ export interface ReportInput {
 
 type Operation = Prisma.ClinicOperationGetPayload<object>;
 
+/** An urgent operation without its consents: two doctors confirmed the need, and why. */
+export interface Override {
+  doctorIds: [string, string];
+  reason: string;
+}
+
+const Kept = z.strictObject({
+  doctors: z.array(z.string()).length(2),
+  reason: z.string().min(1).max(1000),
+  missing: z.array(z.enum(['procedure', 'anesthesia'])).min(1),
+  at: z.string(),
+  by: z.string(),
+});
+
 /** A clock a little ahead of the server's is not "in the future". */
 const SKEW_MS = 2 * 60_000;
 const LIVE = ['scheduled', 'in_progress'] as const;
@@ -93,7 +109,38 @@ export class OperationsService {
    * from the same picture. Always taken after the stay's row lock.
    */
   private async lock(tx: TenantTx, ctx: Ctx): Promise<void> {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`clinic_operations:${ctx.tenantId}`}, 0))`;
+    await lockTheatre(tx, ctx.tenantId);
+  }
+
+  /**
+   * Where the facility asks for it, the operation does not begin without its signed consents.
+   * Returns what to keep on an urgent one that begins without them.
+   */
+  private async consent(
+    tx: TenantTx,
+    ctx: Ctx,
+    o: Operation,
+    day: string,
+    override?: Override,
+  ): Promise<{ consentOverride?: z.infer<typeof Kept> }> {
+    if (!(await consentRequired(tx))) return {};
+    const { missing } = (await consentState(tx, [o], day)).get(o.id)!;
+    if (!missing.length) return {};
+    if (!override || !o.urgent) throw new ConflictException({ code: 'CONSENT_REQUIRED', missing });
+    const found = await tx.clinicDoctor.findMany({
+      where: { providerId: { in: override.doctorIds }, provider: { isActive: true } },
+      select: { provider: { select: { name: true } } },
+    });
+    if (found.length !== 2) throw new BadRequestException({ code: 'TWO_DOCTORS_REQUIRED' });
+    return {
+      consentOverride: Kept.parse({
+        doctors: found.map((d) => d.provider.name),
+        reason: override.reason,
+        missing,
+        at: new Date().toISOString(),
+        by: ctx.userId,
+      }),
+    };
   }
 
   // ---------- Rooms ----------
@@ -486,7 +533,7 @@ export class OperationsService {
     await audit(tx, ctx, 'operation.check', 'clinic_operation', id, { stage: input.stage });
   }
 
-  async start(tx: TenantTx, ctx: Ctx, id: string): Promise<void> {
+  async start(tx: TenantTx, ctx: Ctx, id: string, override?: Override): Promise<void> {
     const { o, stay } = await this.open(tx, ctx, id, ['scheduled']);
     const clock = await wallClock(tx, ctx.tenantId);
     if (fmt(o.date) !== clock.today) throw new ConflictException({ code: 'OPERATION_NOT_TODAY' });
@@ -524,11 +571,14 @@ export class OperationsService {
         });
       }
     }
+    const kept = await this.consent(tx, ctx, o, clock.today, override);
     await tx.clinicOperation.update({
       where: { id },
-      data: { status: 'in_progress', startedAt: new Date() },
+      data: { status: 'in_progress', startedAt: new Date(), ...kept },
     });
-    await audit(tx, ctx, 'operation.start', 'clinic_operation', id);
+    await audit(tx, ctx, 'operation.start', 'clinic_operation', id, {
+      withoutConsent: Boolean(kept.consentOverride),
+    });
   }
 
   /** Actual times as written or corrected: never ahead of the clock, the end after the start. */
@@ -550,9 +600,10 @@ export class OperationsService {
     tx: TenantTx,
     ctx: Ctx,
     id: string,
-    input: { report?: string; startedAt?: string; endedAt?: string },
+    input: { report?: string; startedAt?: string; endedAt?: string; override?: Override },
   ): Promise<void> {
     const { o } = await this.open(tx, ctx, id, LIVE);
+    let kept = {};
     const running = o.status === 'in_progress';
     if (running) {
       if (!(await this.signed(tx, o)).has('sign_out')) {
@@ -562,11 +613,14 @@ export class OperationsService {
       if (o.roomId) throw new ConflictException({ code: 'OPERATION_NOT_STARTED' });
       const { date } = await companyNow(tx, ctx.tenantId);
       if (fmt(o.date) > date) throw new ConflictException({ code: 'OPERATION_NOT_YET' });
+      // Written as done without a start: asked for here as the start would.
+      kept = await this.consent(tx, ctx, o, fmt(o.date), input.override);
     }
     await tx.clinicOperation.update({
       where: { id },
       data: {
         status: 'done',
+        ...kept,
         ...this.times(o, input, running ? new Date() : undefined),
         ...(input.report
           ? { report: input.report, reportBy: ctx.userId, reportAt: new Date() }
@@ -656,8 +710,24 @@ export class OperationsService {
       o.checks.filter((c) => c.revision === o.revision).map((c) => [c.stage, c.id]),
     );
     const a = o.admission;
+    // An operation already begun is judged on the day it began.
+    const day = o.startedAt ? await companyDateOf(tx, ctx.tenantId, o.startedAt) : date;
+    const consent = (await consentState(tx, [o], day)).get(o.id)!;
+    const override = o.consentOverride as z.infer<typeof Kept> | null;
     return {
       id: o.id,
+      consent: {
+        required: await consentRequired(tx),
+        needed: consent.needed,
+        missing: consent.missing,
+        override: override && {
+          doctors: override.doctors,
+          reason: override.reason,
+          missing: override.missing,
+          at: override.at,
+          by: (await names(tx, [override.by]))(override.by),
+        },
+      },
       today: date,
       status: o.status,
       name: o.name,
@@ -742,6 +812,12 @@ export class OperationsService {
       },
     });
     const start = absolute(day, 0);
+    const required = await consentRequired(tx);
+    const consents = await consentState(
+      tx,
+      rows.filter((o) => o.status === 'scheduled'),
+      clock.today > query.date ? clock.today : query.date,
+    );
     const shown = rows
       .filter((o) => inScope(o.admission.branchId))
       .flatMap((o) => {
@@ -753,6 +829,7 @@ export class OperationsService {
           overlaps(span, { from: start, to: start + 1440 });
         if (!today && !runsInto) return [];
         const medical = inBranchScope(records, o.admission.branchId);
+        const consent = consents.get(o.id);
         return [
           {
             roomId: o.roomId,
@@ -765,6 +842,13 @@ export class OperationsService {
               durationMinutes: o.durationMinutes,
               status: o.status,
               surgeon: o.surgeon.name,
+              // Whether the signed forms are there, without saying of what.
+              consent:
+                consent && (required || consent.any)
+                  ? consent.missing.length
+                    ? ('missing' as const)
+                    : ('ok' as const)
+                  : null,
               patient: o.admission.patient.name,
               fileNo: o.admission.patient.fileNo,
               medical: medical

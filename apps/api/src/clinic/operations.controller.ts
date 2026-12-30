@@ -90,10 +90,16 @@ const CheckBody = z.strictObject({
   note: text(1000).optional(),
 });
 const at = z.string().datetime();
+const Override = z.strictObject({
+  doctorIds: z.tuple([uuid, uuid]).refine(([a, b]) => a !== b),
+  reason: text(1000),
+});
+const StartBody = z.strictObject({ override: Override.optional() });
 const DoneBody = z.strictObject({
   report: text(4000).optional(),
   startedAt: at.optional(),
   endedAt: at.optional(),
+  override: Override.optional(),
 });
 const CancelBody = z.strictObject({ reason: text(500) });
 const ReportBody = z.strictObject({
@@ -222,9 +228,15 @@ export class OperationsController {
   @Post('operations/:id/start')
   @HttpCode(200)
   @RequireAnyPermission('clinic.records.write', 'clinic.nursing.write')
-  async start(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+  async start(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(StartBody)) b: z.infer<typeof StartBody>,
+  ) {
     need(req, 'clinic.records.view');
-    await this.inTenant(req, (tx) => this.operations.start(tx, ctxOf(req), id));
+    // Going on without the consents is the doctor's to write.
+    if (b.override) need(req, 'clinic.records.write');
+    await this.inTenant(req, (tx) => this.operations.start(tx, ctxOf(req), id, b.override));
     return { ok: true };
   }
 

@@ -10,6 +10,8 @@ import { AppointmentsService } from './appointments.service.js';
 import { ApprovalsController } from './approvals.controller.js';
 import { ApprovalsService } from './approvals.service.js';
 import { ClinicBillingService } from './billing.service.js';
+import { ConsentsController } from './consents.controller.js';
+import { ConsentsService } from './consents.service.js';
 import { ContractService } from './contracts.service.js';
 import { OperationsController } from './operations.controller.js';
 import { OperationsService } from './operations.service.js';
@@ -22,6 +24,10 @@ import { MedicalReportsService } from './medical-reports.service.js';
 import { RecordsController } from './records.controller.js';
 import { EmergencyController } from './emergency.controller.js';
 import { EmergencyService } from './emergency.service.js';
+import { HandoverController } from './handover.controller.js';
+import { HandoverService } from './handover.service.js';
+import { ReferralsController } from './referrals.controller.js';
+import { ReferralsService } from './referrals.service.js';
 import { PatientsService } from './patients.service.js';
 import { PayoutsController } from './payouts.controller.js';
 import { PayoutsService } from './payouts.service.js';
@@ -42,6 +48,9 @@ import { VisitsService } from './visits.service.js';
     RecordsController,
     ApprovalsController,
     PayoutsController,
+    ConsentsController,
+    ReferralsController,
+    HandoverController,
   ],
   providers: [
     ClinicSetupService,
@@ -62,6 +71,9 @@ import { VisitsService } from './visits.service.js';
     SuppliesService,
     StayService,
     PayoutsService,
+    ConsentsService,
+    ReferralsService,
+    HandoverService,
     AuthzService,
     PermissionGuard,
   ],

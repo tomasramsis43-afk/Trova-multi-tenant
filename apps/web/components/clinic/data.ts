@@ -579,6 +579,8 @@ export interface OperationCard {
     side: Side | null;
     urgent: boolean;
   } | null;
+  /** Null where no consent is asked or written; absent from a server without them. */
+  consent?: 'ok' | 'missing' | null;
 }
 export interface OperationBoard {
   date: string;
@@ -593,6 +595,19 @@ export interface TeamMember {
 }
 export interface OperationFile {
   id: string;
+  /** Absent from a server without consents. */
+  consent?: {
+    required: boolean;
+    needed: ('procedure' | 'anesthesia')[];
+    missing: ('procedure' | 'anesthesia')[];
+    override: {
+      doctors: string[];
+      reason: string;
+      missing: ('procedure' | 'anesthesia')[];
+      at: string;
+      by: string | null;
+    } | null;
+  };
   today: string;
   status: OperationStatus;
   name: string;

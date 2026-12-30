@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- response bodies are asserted, not typed */
 import { randomBytes } from 'node:crypto';
 import pg from 'pg';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CHECKLIST, type Stage } from '../src/clinic/checklist.js';
 import { localParts } from '../src/clinic/doses.js';
 import {
@@ -17,6 +17,7 @@ import {
 } from './harness.js';
 
 useApp();
+afterEach(() => vi.useRealTimers());
 
 /** A Saudi company's clock. */
 const now = () => localParts(new Date(), 'Asia/Riyadh');
@@ -382,6 +383,9 @@ describe('the safety checklist and the operation itself', () => {
 
   it('starts only when ready, holds the room while it runs, ends after the sign out', async () => {
     const h = await theatre();
+    // In the last minutes of the day there is no later slot left, so the clock moves back.
+    if (now().minute >= 1420) vi.setSystemTime(Date.now() - 30 * 60_000);
+
     const one = await h.room('OR 1');
     const second = await h.doctor('Dr Two');
     const stay = await h.admit();
@@ -426,7 +430,7 @@ describe('the safety checklist and the operation itself', () => {
     // The same room, then the same surgeon in another room.
     const next = await h.booked(other, {
       date: now().date,
-      startMinute: Math.min(now().minute + 10, 1435),
+      startMinute: now().minute + 10,
       durationMinutes: 5,
       roomId: one,
       surgeonId: second,

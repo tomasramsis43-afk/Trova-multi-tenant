@@ -13,7 +13,8 @@ export type AttachmentKind =
   | 'employees'
   | 'maintenance-orders'
   | 'clinic-orders'
-  | 'clinic-approvals';
+  | 'clinic-approvals'
+  | 'clinic-consents';
 
 interface FileRow {
   id: string;

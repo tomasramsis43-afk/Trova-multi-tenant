@@ -13,6 +13,7 @@ import {
   useClinicAccess,
   type Patient,
 } from '../../../../../components/clinic/data';
+import { ConsentPanel } from '../../../../../components/clinic/consents';
 import { DiagnosisText } from '../../../../../components/clinic/diagnoses';
 import { PatientReports } from '../../../../../components/clinic/medical-report';
 import { PatientResults } from '../../../../../components/clinic/patient-results';
@@ -176,6 +177,7 @@ export default function ClinicPatientPage() {
           <Empty title={tr('لا توجد مواعيد بعد')} icon="info" />
         )}
       </section>
+      <ConsentPanel source={{ patientId: p.id }} />
       {editing ? (
         <PatientDialog
           patient={p}
