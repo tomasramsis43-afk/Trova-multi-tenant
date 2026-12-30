@@ -52,6 +52,7 @@ export interface Insurer {
 }
 
 export interface DispenseQuote {
+  warnings?: import('./interactions').Warning[];
   lines: { itemId: string; name: string; qty: string; lotCode?: string; amount: string }[];
   total: string;
   copayPercent: number;

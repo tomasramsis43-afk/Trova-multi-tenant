@@ -32,6 +32,8 @@ export interface CatalogItem {
     prescription: boolean;
     /** Missing in a catalogue saved before the register. */
     controlled?: boolean;
+    /** The single ingredients, as interactions are matched. */
+    parts?: string[];
   };
 }
 

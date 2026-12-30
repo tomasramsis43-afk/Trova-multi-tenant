@@ -742,7 +742,14 @@ describe('point of sale', () => {
     const state = (await get(t.s, `/v1/pos/devices/${t.device}/state`).expect(200)).body;
     expect(state.pharmacyRx).toBe(true);
     const rx = { rxNumber: 'R1', doctor: 'Dr', recipientName: 'N', recipientId: '1' };
-    await t.sync([t.sale('1', '23', {}, { rx }), t.sale('1', '23')]);
+    const file = (
+      await send(t.s, 'post', '/v1/pharmacy/patients', { name: 'P', phone: '0500000007' }).expect(
+        201,
+      )
+    ).body.id as string;
+    await t.sync([t.sale('1', '23', {}, { rx, patientPhone: '0500000007' }), t.sale('1', '23')]);
+    const history = (await get(t.s, `/v1/pharmacy/patients/${file}`).expect(200)).body.history;
+    expect(history).toMatchObject([{ itemId: t.itemA }]);
     const sales = (await get(t.s, '/v1/pos/sales').expect(200)).body as { flags: string[] }[];
     expect(sales.map((x) => x.flags)).toEqual(expect.arrayContaining([[], ['RX_MISSING']]));
     const day = '2027-01-10';

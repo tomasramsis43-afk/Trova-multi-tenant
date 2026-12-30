@@ -19,6 +19,8 @@ import { liveInvoices } from '../projects/billed.js';
 import type { Ctx } from '../restaurant/common.js';
 import { DispenseService, type SellInput } from './dispense.service.js';
 import type { Rx } from './rx.js';
+import { itemWarnings } from './interactions.js';
+import { linkPatient } from './patient-link.js';
 
 export interface PrescriptionInput {
   warehouseId: string;
@@ -443,6 +445,10 @@ export class PrescriptionsService {
     const q = await this.build(tx, ctx, scope, v, input);
     // The customer records stay on the server.
     return {
+      warnings: await itemWarnings(
+        tx,
+        q.lines.map((l) => l.itemId),
+      ),
       lines: q.lines,
       total: q.total,
       copayPercent: q.copayPercent,
@@ -505,6 +511,7 @@ export class PrescriptionsService {
         select: { id: true },
       });
     }
+    await linkPatient(tx, ctx.tenantId, sale.invoiceId, v.patient.phone);
     await tx.clinicDispense.create({
       data: {
         id: input.requestId,

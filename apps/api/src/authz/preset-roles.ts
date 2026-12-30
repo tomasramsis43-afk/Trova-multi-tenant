@@ -86,6 +86,7 @@ export const PRESET_ROLES: readonly PresetRole[] = [
       'pharmacy.insurance.sell',
       'pharmacy.prescriptions.dispense',
       ...keys('pharmacy.register', 'view', 'manage'),
+      ...keys('pharmacy.patients', 'view', 'manage'),
       ...keys('inventory.items', 'view', 'manage'),
       'inventory.stock.view',
     ],

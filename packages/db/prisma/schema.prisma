@@ -5808,6 +5808,60 @@ model PharmacyRxRecord {
   @@map("pharmacy_rx_records")
 }
 
+/// The pharmacy's file of a patient: their medicines, and when a refill is due. Foreign keys are
+/// declared in the migration only.
+model PharmacyPatient {
+  id        String   @id @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  name      String
+  /// Digits only.
+  phone     String
+  allergies String?
+  chronic   String?
+  notes     String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, phone])
+  @@map("pharmacy_patients")
+}
+
+model PharmacyPatientSale {
+  tenantId  String @map("tenant_id") @db.Uuid
+  invoiceId String @map("invoice_id") @db.Uuid
+  patientId String @map("patient_id") @db.Uuid
+
+  @@id([tenantId, invoiceId])
+  @@index([tenantId, patientId], map: "pharmacy_patient_sales_patient_idx")
+  @@map("pharmacy_patient_sales")
+}
+
+model PharmacyRefill {
+  tenantId  String   @map("tenant_id") @db.Uuid
+  patientId String   @map("patient_id") @db.Uuid
+  itemId    String   @map("item_id") @db.Uuid
+  days      Int
+  startedOn DateTime @map("started_on") @db.Date
+
+  @@id([tenantId, patientId, itemId])
+  @@map("pharmacy_refills")
+}
+
+/// Interactions the pharmacy adds to the built-in ones.
+model PharmacyInteraction {
+  id       String  @id @db.Uuid
+  tenantId String  @map("tenant_id") @db.Uuid
+  aKey     String  @map("a_key")
+  bKey     String  @map("b_key")
+  a        String
+  b        String
+  severity String
+  note     String?
+
+  @@unique([tenantId, aKey, bKey], map: "pharmacy_interactions_tenant_id_pair_key")
+  @@map("pharmacy_interactions")
+}
+
 /// Medicines dispensed on insurance; `id` is the caller's own, so sending it twice sells once.
 model PharmacyClaim {
   id           String        @id @db.Uuid

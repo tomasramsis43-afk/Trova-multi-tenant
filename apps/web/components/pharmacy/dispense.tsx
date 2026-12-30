@@ -9,6 +9,8 @@ import { PHARMACY_ERRORS } from '../../lib/messages/pharmacy';
 import { latin } from '../inventory/common';
 import { errorText, grid, Pending, useLoad } from '../purchases/common';
 import { Alert, Field, SelectField } from '../ui';
+import { latin as digitsOf } from '../sales/common';
+import { Warnings } from './interactions';
 import { EMPTY_RX, RxFields, rxBody, type Rx } from './rx-fields';
 import { describeDrug, PHARM, shortQty, type DispenseQuote, type Drug, type Insurer } from './data';
 
@@ -36,6 +38,7 @@ export function Dispense({ insurers, onSold }: { insurers: Insurer[]; onSold: ()
   const [accountId, setAccountId] = useState('');
   const [patientName, setPatientName] = useState('');
   const [memberNo, setMemberNo] = useState('');
+  const [patientPhone, setPatientPhone] = useState('');
   const [approvalNo, setApprovalNo] = useState('');
   const [rx, setRx] = useState<Rx>(EMPTY_RX);
   const [percent, setPercent] = useState('');
@@ -104,6 +107,7 @@ export function Dispense({ insurers, onSold }: { insurers: Insurer[]; onSold: ()
           requestId: quote!.requestId,
           patientName: patientName.trim(),
           ...(memberNo.trim() ? { memberNo: memberNo.trim() } : {}),
+          ...(patientPhone.trim() ? { patientPhone: digitsOf(patientPhone.trim()) } : {}),
           ...(approvalNo.trim() ? { approvalNo: approvalNo.trim() } : {}),
           ...(compare(quote!.patientShare, '0') > 0 ? { accountId: account } : {}),
           ...(rxBody(rx) ? { rx: rxBody(rx) } : {}),
@@ -120,6 +124,7 @@ export function Dispense({ insurers, onSold }: { insurers: Insurer[]; onSold: ()
       setQuote(null);
       setPatientName('');
       setMemberNo('');
+      setPatientPhone('');
       setApprovalNo('');
       setRx(EMPTY_RX);
       setPercent('');
@@ -157,6 +162,12 @@ export function Dispense({ insurers, onSold }: { insurers: Insurer[]; onSold: ()
             label={tr('اسم المريض')}
             value={patientName}
             onChange={(e) => setPatientName(e.target.value)}
+          />
+          <Field
+            label={tr('جوال المريض (لملفه الدوائي)')}
+            inputMode="numeric"
+            value={patientPhone}
+            onChange={(e) => setPatientPhone(e.target.value)}
           />
           <Field
             label={tr('رقم العضوية (اختياري)')}
@@ -266,6 +277,7 @@ export function Dispense({ insurers, onSold }: { insurers: Insurer[]; onSold: ()
         ))}
         {quote ? (
           <div data-testid="split">
+            <Warnings list={quote.warnings} />
             {quote.lines.map((l, i) => (
               <div key={i} className="t-row">
                 <span>

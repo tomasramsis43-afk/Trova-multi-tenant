@@ -29,6 +29,7 @@ export interface CheckoutInput {
   order?: SaleInput['order'];
   loyalty?: SaleInput['loyalty'];
   rx?: SaleInput['rx'];
+  patientPhone?: string;
   currency: string;
   receipt: unknown;
   now?: Date;
@@ -92,6 +93,7 @@ export async function checkout(store: PosStore, input: CheckoutInput): Promise<C
       order: input.order,
       loyalty: input.loyalty,
       rx: input.rx,
+      patientPhone: input.patientPhone,
     }),
   );
   return { sale, priced };

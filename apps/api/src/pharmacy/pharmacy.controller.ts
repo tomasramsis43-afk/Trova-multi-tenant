@@ -33,6 +33,7 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { ctxOf, inTenant, text } from '../restaurant/common.js';
 import { DispenseService } from './dispense.service.js';
+import { itemWarnings } from './interactions.js';
 import { RegisterService } from './register.service.js';
 import { RxFields, type Rx } from './rx.js';
 
@@ -92,6 +93,7 @@ const SellBody = z.strictObject({
   approvalNo: text(60).optional(),
   accountId: z.string().uuid().optional(),
   rx: RxFields.optional(),
+  patientPhone: text(30).optional(),
   total: amount,
   patientShare: amount,
   picked: z
@@ -281,6 +283,10 @@ export class PharmacyController {
       const q = await this.dispense.quote(tx, ctxOf(req), scope, body);
       // The insurer's customer record stays on the server.
       return {
+        warnings: await itemWarnings(
+          tx,
+          q.lines.map((l) => l.itemId),
+        ),
         lines: q.lines,
         total: q.total,
         copayPercent: q.copayPercent,
