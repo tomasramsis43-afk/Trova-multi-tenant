@@ -25,10 +25,11 @@ export class PhoneService {
 
   async snapshot(tx: TenantTx, tenantId: string, rep: Rep) {
     const date = await companyDay(tx, tenantId);
-    const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
+    const company = await tx.tenant.findUniqueOrThrow({
       where: { id: tenantId },
-      select: { baseCurrency: true },
+      select: { baseCurrency: true, legalName: true, tradeName: true, vatNumber: true },
     });
+    const { baseCurrency } = company;
     const round = await this.visits.round(tx, rep.id, date);
     const ids = round.map((r) => r.customer.id);
     const stock = await this.loads.stock(tx, rep.id);
@@ -106,6 +107,12 @@ export class PhoneService {
       ).map((i) => [i.id, i.nameAr]),
     );
 
+    const assets = await tx.distAsset.findMany({
+      where: { customerId: { in: ids } },
+      select: { customerId: true, code: true, kind: true, description: true },
+      orderBy: { code: 'asc' },
+    });
+
     const customers = [];
     for (const stop of round) {
       const open = (await this.receipts.openInvoices(tx, COMPANY_SCOPE, stop.customer.id)).filter(
@@ -115,6 +122,9 @@ export class PhoneService {
       customers.push({
         ...stop.customer,
         visit: stop.visit?.outcome ?? null,
+        assets: assets
+          .filter((a) => a.customerId === stop.customer.id)
+          .map(({ code, kind, description }) => ({ code, kind, description })),
         balance: add('0', ...open.map((i) => i.open)),
         prices: Object.fromEntries(listed),
         invoices: invoices
@@ -139,6 +149,7 @@ export class PhoneService {
     return {
       date,
       currency: baseCurrency,
+      company: { name: company.tradeName ?? company.legalName, vatNumber: company.vatNumber },
       rep: { id: rep.id, name: rep.name },
       items: sellable,
       customers,

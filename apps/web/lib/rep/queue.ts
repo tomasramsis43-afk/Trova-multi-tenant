@@ -48,12 +48,15 @@ export interface Shop {
   balance: string;
   prices: Record<string, { unitPrice: string; gross: string | null }>;
   invoices: Invoice[];
+  /** The company's fridges and stands standing here. Absent in an older snapshot. */
+  assets?: { code: string; kind: string; description: string | null }[];
 }
 
 export interface Snapshot {
   date: string;
   currency: string;
   rep: { id: string; name: string };
+  company?: { name: string; vatNumber: string | null };
   items: VanItem[];
   customers: Shop[];
 }

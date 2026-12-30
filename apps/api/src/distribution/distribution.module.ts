@@ -8,6 +8,8 @@ import { SalesModule } from '../sales/sales.module.js';
 import { OpsService } from './ops.service.js';
 import { PhoneService } from './phone.service.js';
 import { DistributionController } from './distribution.controller.js';
+import { FieldController } from './field.controller.js';
+import { FieldService } from './field.service.js';
 import { LoadsService } from './loads.service.js';
 import { SettlementsService } from './settlements.service.js';
 import { RepsService } from './reps.service.js';
@@ -16,8 +18,9 @@ import { VisitsService } from './visits.service.js';
 
 @Module({
   imports: [AuthModule, InventoryModule, SalesModule, AccountingModule],
-  controllers: [DistributionController],
+  controllers: [DistributionController, FieldController],
   providers: [
+    FieldService,
     LoadsService,
     RepsService,
     RoutesService,

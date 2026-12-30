@@ -19,6 +19,12 @@ export const DISTRIBUTION_ERRORS: Record<string, string> = {
   NOT_ON_VAN: 'الكمية أكبر من الموجود على السيارة.',
   STORE_NOT_FOUND: 'المستودع غير موجود.',
   SAME_VAN: 'اختر سيارة مختلفة.',
+  AREA_EXISTS: 'توجد منطقة بهذا الاسم.',
+  AREA_NOT_FOUND: 'المنطقة غير موجودة.',
+  ASSET_EXISTS: 'يوجد أصل بهذا الرمز.',
+  ASSET_NOT_FOUND: 'الأصل غير موجود.',
+  ASSET_RETIRED: 'هذا الأصل مستبعد.',
+  ASSET_THERE_ALREADY: 'الأصل موجود عند هذا العميل بالفعل.',
   LOT_REQUIRED: 'اختر التشغيلة.',
   LOT_INSUFFICIENT: 'الكمية في التشغيلة أقل من المطلوب.',
   LOT_NOT_TRACKED: 'هذا الصنف ليست له تشغيلات.',
@@ -63,4 +69,10 @@ export const NO_SALE_REASONS: Record<string, string> = {
   credit_hold: 'موقوف ائتمانيًا',
   no_demand: 'لا يوجد طلب على الأصناف',
   other: 'سبب آخر',
+};
+
+export const ASSET_KINDS: Record<string, string> = {
+  fridge: 'ثلاجة',
+  stand: 'ستاند عرض',
+  other: 'أصل آخر',
 };
