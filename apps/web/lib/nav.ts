@@ -97,6 +97,8 @@ const CLINIC_STAFF = [
   'clinic.payouts.manage',
   'clinic.equipment.manage',
   'clinic.quality.manage',
+  'clinic.blood.manage',
+  'clinic.sterilization.manage',
 ];
 
 export const SCREENS: readonly Screen[] = [
@@ -1010,6 +1012,26 @@ export const SCREENS: readonly Screen[] = [
     module: 'clinic',
     wholeCompany: CLINIC_STAFF,
     keywords: ['تقرير حادث', 'أخطاء دوائية', 'سقوط', 'incident', 'quality', 'OVR'],
+  },
+  {
+    id: 'clinic-blood-bank',
+    title: 'بنك الدم',
+    href: '/clinic/blood-bank',
+    group: 'clinic',
+    anyOf: ['clinic.blood.manage', 'clinic.records.view'],
+    module: 'clinic',
+    wholeCompany: ['clinic.blood.manage', 'clinic.records.view'],
+    keywords: ['نقل دم', 'متبرعون', 'توافق', 'فصيلة', 'blood bank', 'transfusion'],
+  },
+  {
+    id: 'clinic-sterilization',
+    title: 'التعقيم المركزي',
+    href: '/clinic/sterilization',
+    group: 'clinic',
+    anyOf: ['clinic.sterilization.manage'],
+    module: 'clinic',
+    wholeCompany: 'clinic.sterilization.manage',
+    keywords: ['تعقيم', 'أدوات جراحية', 'أوتوكلاف', 'CSSD', 'sterilization'],
   },
   {
     id: 'clinic-immunizations',

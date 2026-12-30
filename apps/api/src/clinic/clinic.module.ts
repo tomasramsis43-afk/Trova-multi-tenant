@@ -8,6 +8,10 @@ import { BookingModule } from '../booking/booking.module.js';
 import { SalesModule } from '../sales/sales.module.js';
 import { WebsiteModule } from '../website/website.module.js';
 import { AppointmentsService } from './appointments.service.js';
+import { BloodController } from './blood.controller.js';
+import { BloodService } from './blood.service.js';
+import { SterilizationController } from './sterilization.controller.js';
+import { SterilizationService } from './sterilization.service.js';
 import { CallsService } from './calls.service.js';
 import { FrontController } from './front.controller.js';
 import {
@@ -78,6 +82,8 @@ import { VisitsService } from './visits.service.js';
     EquipmentController,
     QualityController,
     ImmunizationsController,
+    BloodController,
+    SterilizationController,
   ],
   providers: [
     ClinicSetupService,
@@ -106,6 +112,8 @@ import { VisitsService } from './visits.service.js';
     EquipmentService,
     QualityService,
     ImmunizationsService,
+    BloodService,
+    SterilizationService,
     AuthzService,
     PermissionGuard,
   ],

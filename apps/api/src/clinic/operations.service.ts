@@ -7,6 +7,7 @@ import {
 import type { Prisma, TenantTx } from '@trova/db';
 import { z } from 'zod';
 import { fmt, toDate } from '../accounting/dates.js';
+import { lockSterilization, notSterile, takeBackSets } from './sterilization.service.js';
 import { inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { CHECKLIST, complete, STAGES, type Answers, type Stage } from './checklist.js';
 import { audit, companyDateOf, companyNow, expectBranch, isDuplicate, type Ctx } from './common.js';
@@ -571,6 +572,14 @@ export class OperationsService {
         });
       }
     }
+    // A set sent here whose load has failed since, or whose date has passed, is not opened.
+    const sets = await tx.clinicSetUse.findMany({
+      where: { operationId: id, closedAt: null, usedAt: null },
+      include: { set: { include: { load: true } } },
+    });
+    if (sets.some((u) => notSterile(u.set, clock.today))) {
+      throw new ConflictException({ code: 'SETS_NOT_STERILE' });
+    }
     const kept = await this.consent(tx, ctx, o, clock.today, override);
     await tx.clinicOperation.update({
       where: { id },
@@ -631,11 +640,14 @@ export class OperationsService {
   }
 
   async cancel(tx: TenantTx, ctx: Ctx, id: string, reason: string): Promise<void> {
+    // Before the operation's own locks: a set being sent to it is waited for.
+    await lockSterilization(tx, ctx);
     await this.open(tx, ctx, id, ['scheduled']);
     await tx.clinicOperation.update({
       where: { id },
       data: { status: 'cancelled', cancelReason: reason },
     });
+    await takeBackSets(tx, ctx, [id]);
     await audit(tx, ctx, 'operation.cancel', 'clinic_operation', id);
   }
 

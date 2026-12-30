@@ -13,6 +13,7 @@ import { byPosition, diagnosisView } from './diagnoses.service.js';
 import { audit, companyDay, expectBranch, isDuplicate, type Ctx } from './common.js';
 import { stopAll } from './stay.service.js';
 import { stayWatch } from './watch.js';
+import { lockSterilization, takeBackSets } from './sterilization.service.js';
 
 export interface BedInput {
   branchId?: string;
@@ -485,6 +486,7 @@ export class InpatientService {
 
   /** An admission made by mistake: nothing was done in it. */
   async cancel(tx: TenantTx, ctx: Ctx, id: string): Promise<void> {
+    await lockSterilization(tx, ctx);
     const a = await this.open(tx, id);
     // A stay that has begun is discharged and billed, never wiped.
     const notes = await tx.clinicAdmissionNote.count({ where: { admissionId: id } });
@@ -521,6 +523,15 @@ export class InpatientService {
     if (compare(await this.billing.depositLeft(tx, id), '0') > 0) {
       throw new ConflictException({ code: 'DEPOSIT_HELD' });
     }
+    const planned = await tx.clinicOperation.findMany({
+      where: { admissionId: id, status: 'scheduled' },
+      select: { id: true },
+    });
+    await takeBackSets(
+      tx,
+      ctx,
+      planned.map((o) => o.id),
+    );
     await tx.clinicOperation.updateMany({
       where: { admissionId: id, status: 'scheduled' },
       data: { status: 'cancelled', cancelReason: 'إلغاء الإدخال' },

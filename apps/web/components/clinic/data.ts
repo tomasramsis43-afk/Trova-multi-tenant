@@ -1,12 +1,20 @@
 'use client';
 
-import { api } from '../../lib/api';
+import { api, ApiError } from '../../lib/api';
 import { CLINIC_ERRORS } from '../../lib/messages/clinic';
 import { canCompany } from '../../lib/nav';
 import { useSession } from '../../lib/session';
 import { useLoad } from '../purchases/common';
 
 export const CLN = '/v1/clinic';
+
+/** Null for a server that does not have the route (404); any other failure stays a failure. */
+export function orAbsent<T>(request: Promise<T>): Promise<T | 'absent'> {
+  return request.catch((err: unknown) => {
+    if (err instanceof ApiError && err.status === 404) return 'absent' as const;
+    throw err;
+  });
+}
 
 export type AppointmentStatus = 'booked' | 'arrived' | 'in_room' | 'done' | 'cancelled' | 'no_show';
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { BloodPanel } from '../../../../../components/clinic/blood-panel';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -124,6 +125,7 @@ export default function ClinicPatientPage() {
       {may('records.view') ? <PatientResults patientId={p.id} /> : null}
       {may('records.view') ? <PatientReports patientId={p.id} /> : null}
       {may('records.view') ? <ImmunizationPanel patientId={p.id} /> : null}
+      <BloodPanel patientId={p.id} />
       <section className="t-panel" aria-labelledby="h-visits">
         <div className="t-panel-h">
           <h2 id="h-visits">{tr('الزيارات والمواعيد')}</h2>

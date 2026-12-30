@@ -17,6 +17,9 @@ const CARE: Ids = ['sales-orders', 'sales-offers', 'sales-commissions'];
 // Screens of a care provider alone.
 const PROVIDER: Ids = ['clinic-equipment', 'clinic-quality', 'clinic-immunizations'];
 
+// Screens of a hospital alone.
+const HOSPITAL_ONLY: Ids = ['clinic-blood-bank', 'clinic-sterilization'];
+
 /** The screens each line of business does not get; a web test keeps the keys in step. */
 export const HIDDEN_SCREENS: Readonly<Record<string, Ids>> = {
   grocery: QUOTES,
@@ -94,6 +97,7 @@ function hiddenFor(access: Company): Ids {
     ...(buildsSites(sector) ? [] : ['estimates', 'guarantees']),
     // Contracts are sold to customers for their own devices.
     ...(SELLS_REPAIRS.has(sector) ? [] : ['maintenance-contracts']),
+    ...(sector === 'hospital' ? [] : HOSPITAL_ONLY),
   ];
   // A hospital with its own pharmacy prices medicines and labels them.
   return sector === 'hospital' && access.modules.includes('pharmacy')

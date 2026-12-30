@@ -399,4 +399,18 @@ export const PRESET_ROLES: readonly PresetRole[] = [
     modules: ['clinic'],
     permissions: ['branches.view', 'clinic.quality.manage'],
   },
+  {
+    key: 'std_blood_bank',
+    nameAr: 'فني بنك الدم',
+    nameEn: 'Blood bank technician',
+    modules: ['clinic'],
+    permissions: ['branches.view', 'clinic.patients.view', 'clinic.blood.manage'],
+  },
+  {
+    key: 'std_cssd',
+    nameAr: 'فني التعقيم المركزي',
+    nameEn: 'Sterilization technician',
+    modules: ['clinic'],
+    permissions: ['branches.view', 'clinic.sterilization.manage'],
+  },
 ];

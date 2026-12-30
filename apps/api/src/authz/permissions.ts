@@ -815,6 +815,18 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Review incident reports and corrective actions',
   },
   {
+    key: 'clinic.blood.manage',
+    module: 'clinic',
+    nameAr: 'بنك الدم: الوحدات والمتبرعون والفحص والصرف',
+    nameEn: 'Blood bank: units, donors, crossmatch and issue',
+  },
+  {
+    key: 'clinic.sterilization.manage',
+    module: 'clinic',
+    nameAr: 'التعقيم المركزي: أطقم الأدوات ودورات التعقيم وصرفها',
+    nameEn: 'Sterilization: instrument sets, loads and issue',
+  },
+  {
     key: 'clinic.payouts.manage',
     module: 'clinic',
     nameAr: 'تسوية مستحقات الأطباء وصرفها',
