@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import {
   FLEET,
+  FUEL,
   RENTAL_STATUS,
   type Options,
   type Rental,
@@ -18,6 +19,7 @@ import {
   MoneyDialog,
   ReturnDialog,
 } from '../../../../../components/fleet/rental-dialogs';
+import { Attachments } from '../../../../../components/attachments/attachments';
 import { ConfirmDialog, money, Pending, useLoad } from '../../../../../components/purchases/common';
 import { Alert } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
@@ -136,6 +138,45 @@ export default function RentalPage() {
                   {tr('سائق إضافي')}: {r.extraDriverName} · {tr('الرخصة')} {r.extraDriverLicense}
                 </p>
               ) : null}
+            </section>
+          ) : null}
+          {r.fuelOut !== null || r.conditionOut || r.fuelIn !== null || r.conditionIn ? (
+            <section className="t-panel t-panel-b">
+              <h2>{tr('حالة السيارة')}</h2>
+              <p>
+                {tr('عند التسليم')}:{' '}
+                {r.fuelOut !== null ? `${tr('الوقود')} ${tr(FUEL[r.fuelOut]!)}` : ''}{' '}
+                {r.conditionOut}
+              </p>
+              {r.status === 'returned' ? (
+                <p>
+                  {tr('عند الرجوع')}:{' '}
+                  {r.fuelIn !== null ? `${tr('الوقود')} ${tr(FUEL[r.fuelIn]!)}` : ''}{' '}
+                  {r.conditionIn}
+                </p>
+              ) : null}
+            </section>
+          ) : null}
+          {r.status !== 'cancelled' ? (
+            <section className="t-panel t-panel-b">
+              <h2>{tr('صور السيارة عند التسليم')}</h2>
+              <Attachments
+                kind="rental-hand-over"
+                id={r.id}
+                canWrite={(manage || collect) && waiting}
+                canDelete={(manage || collect) && r.status === 'booked'}
+              />
+            </section>
+          ) : null}
+          {r.status === 'active' || r.status === 'returned' ? (
+            <section className="t-panel t-panel-b">
+              <h2>{tr('صور السيارة عند الرجوع')}</h2>
+              <Attachments
+                kind="rental-return"
+                id={r.id}
+                canWrite={manage || collect}
+                canDelete={(manage || collect) && r.status === 'active'}
+              />
             </section>
           ) : null}
           <div className="t-row">

@@ -8,12 +8,14 @@ import { FleetExpensesService } from './expenses.service.js';
 import { FleetController } from './fleet.controller.js';
 import { FleetRegistryService } from './registry.service.js';
 import { RentalsService } from './rentals.service.js';
+import { FleetUpkeepService } from './upkeep.service.js';
 import { TripsService } from './trips.service.js';
 
 @Module({
   imports: [AuthModule, SalesModule, AccountingModule],
   controllers: [FleetController],
   providers: [
+    FleetUpkeepService,
     FleetRegistryService,
     TripsService,
     RentalsService,

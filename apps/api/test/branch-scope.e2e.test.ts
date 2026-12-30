@@ -2006,6 +2006,9 @@ describe('everything that did not opt in', () => {
         'scoped StockCountsController.record',
         'scoped StockCountsController.start',
         ...['add', 'download', 'list', 'remove'].map((n) => `scoped AttachmentsController.${n}`),
+        // The car's photos at hand-over and at return.
+        ...['add', 'download', 'list', 'remove'].map((n) => `scoped AttachmentsController.${n}`),
+        ...['add', 'download', 'list', 'remove'].map((n) => `scoped AttachmentsController.${n}`),
         ...['createDraft', 'drafts', 'one', 'post', 'removeDraft', 'replaceDraft'].map(
           (n) => `scoped StockTransfersController.${n}`,
         ),
@@ -2063,6 +2066,12 @@ describe('everything that did not opt in', () => {
         'scoped FleetController.drivers',
         'scoped FleetController.expenseList',
         'scoped FleetController.fine',
+        'scoped FleetController.upkeepOf',
+        'scoped FleetController.stopPlan',
+        'scoped FleetController.planDone',
+        'scoped FleetController.cancelBlock',
+        'scoped FleetController.addPlan',
+        'scoped FleetController.addBlock',
         'scoped FleetController.invoice',
         'scoped FleetController.list',
         'scoped FleetController.move',

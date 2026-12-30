@@ -219,6 +219,7 @@ const MESSAGES: Record<string, string> = {
   TOO_MANY_ATTACHMENTS: 'وصل المستند إلى أقصى عدد من المرفقات.',
   ATTACHMENTS_FULL: 'امتلأت المساحة المخصصة لمرفقات الشركة.',
   ATTACHMENT_NOT_FOUND: 'المرفق غير موجود.',
+  PHOTOS_KEPT: 'انتهت هذه المرحلة، فالصور محفوظة كما هي.',
 };
 
 export function messageFor(err: unknown): string {

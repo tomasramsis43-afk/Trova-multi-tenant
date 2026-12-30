@@ -83,6 +83,8 @@ export default function VehiclesPage() {
                 ) : v.onRoad ? (
                   <span className="t-badge is-info">{tr('في الطريق')}</span>
                 ) : null}
+                {v.inService ? <span className="t-badge is-warn">{tr('في الصيانة')}</span> : null}
+                {v.serviceDue ? <span className="t-badge is-bad">{tr('صيانة مستحقة')}</span> : null}
                 <Paper label={tr('الاستمارة')} date={v.registrationExpiry} />
                 <Paper label={tr('التأمين')} date={v.insuranceExpiry} />
                 <Paper label={tr('الفحص')} date={v.inspectionExpiry} />

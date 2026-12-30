@@ -40,6 +40,7 @@ import { EXPENSE_KINDS, FleetExpensesService } from './expenses.service.js';
 import { FleetRegistryService } from './registry.service.js';
 import { RentalsService } from './rentals.service.js';
 import { TripsService } from './trips.service.js';
+import { FleetUpkeepService } from './upkeep.service.js';
 
 const money = z.string().regex(/^\d{1,12}(\.\d{1,4})?$/);
 const km = z.number().int().min(0).max(100_000_000);
@@ -123,6 +124,16 @@ const ExpenseBodyFleet = ExpenseBody.omit({ branchId: true, payee: true, project
   odometer: km.optional(),
 });
 const positive = money.refine((v) => Number(v) > 0);
+const fuel = z.number().int().min(0).max(8);
+const PlanBody = z.strictObject({
+  name: text(120),
+  everyKm: z.number().int().min(1).max(1_000_000).nullable().optional(),
+  everyMonths: z.number().int().min(1).max(120).nullable().optional(),
+  lastKm: km.optional(),
+  lastDate: DateOnly.optional(),
+});
+const DoneBody = z.strictObject({ date: DateOnly, odometer: km });
+const BlockBody = z.strictObject({ fromDate: DateOnly, untilDate: DateOnly, reason: text(200) });
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const Rental = {
   startDate: DateOnly,
@@ -171,6 +182,8 @@ const HandOverBody = z.strictObject({
   licenseExpiry: DateOnly,
   kmOut: km,
   pickupTime: clock.optional(),
+  fuelOut: fuel.optional(),
+  conditionOut: text(1000).nullable().optional(),
   extraDriver: z
     .strictObject({ name: text(160), licenseNumber: text(40), licenseExpiry: DateOnly })
     .nullable()
@@ -186,6 +199,8 @@ const ReturnBody = z.strictObject({
   returnDate: DateOnly,
   returnTime: clock.optional(),
   returnBranchId: uuid.optional(),
+  fuelIn: fuel.optional(),
+  conditionIn: text(1000).nullable().optional(),
   kmIn: km,
   total: money,
   accountId: uuid.optional(),
@@ -220,6 +235,7 @@ export class FleetController {
     private readonly trips: TripsService,
     private readonly expenses: FleetExpensesService,
     private readonly rentals: RentalsService,
+    private readonly upkeep: FleetUpkeepService,
   ) {}
 
   /** What the forms offer: branches, tax codes and, for who records expenses, the accounts. */
@@ -298,7 +314,7 @@ export class FleetController {
   @BranchScoped()
   vehicles(@Req() req: AuthzRequest) {
     const scope = branchScope(req);
-    return inTenant(this.prisma, req, (tx) => this.registry.vehicles(tx, scope));
+    return inTenant(this.prisma, req, (tx) => this.registry.vehicles(tx, ctxOf(req), scope));
   }
 
   @Post('vehicles')
@@ -664,6 +680,81 @@ export class FleetController {
       this.rentals.saveTerms(tx, ctxOf(req), body.rentalTerms),
     );
     return body;
+  }
+
+  @Get('vehicles/:id/upkeep')
+  @RequirePermission('fleet.vehicles.view')
+  @BranchScoped()
+  upkeepOf(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.upkeep.get(tx, ctxOf(req), scope, id));
+  }
+
+  @Post('vehicles/:id/service-plans')
+  @HttpCode(201)
+  @RequirePermission('fleet.vehicles.manage')
+  @BranchScoped()
+  addPlan(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(PlanBody)) body: z.infer<typeof PlanBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.upkeep.addPlan(tx, ctxOf(req), scope, id, body));
+  }
+
+  @Post('service-plans/:planId/done')
+  @HttpCode(200)
+  @RequirePermission('fleet.vehicles.manage')
+  @BranchScoped()
+  async planDone(
+    @Req() req: AuthzRequest,
+    @Param('planId', new ParseUUIDPipe()) planId: string,
+    @Body(new ZodPipe(DoneBody)) body: z.infer<typeof DoneBody>,
+  ) {
+    const scope = branchScope(req);
+    await inTenant(this.prisma, req, (tx) => this.upkeep.done(tx, ctxOf(req), scope, planId, body));
+    return { id: planId };
+  }
+
+  @Post('service-plans/:planId/stop')
+  @HttpCode(200)
+  @RequirePermission('fleet.vehicles.manage')
+  @BranchScoped()
+  async stopPlan(@Req() req: AuthzRequest, @Param('planId', new ParseUUIDPipe()) planId: string) {
+    const scope = branchScope(req);
+    await inTenant(this.prisma, req, (tx) => this.upkeep.stopPlan(tx, ctxOf(req), scope, planId));
+    return { id: planId };
+  }
+
+  @Post('vehicles/:id/blocks')
+  @HttpCode(201)
+  @RequirePermission('fleet.vehicles.manage')
+  @BranchScoped()
+  addBlock(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(BlockBody)) body: z.infer<typeof BlockBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) =>
+      this.upkeep.addBlock(tx, ctxOf(req), scope, id, body),
+    );
+  }
+
+  @Post('blocks/:blockId/cancel')
+  @HttpCode(200)
+  @RequirePermission('fleet.vehicles.manage')
+  @BranchScoped()
+  async cancelBlock(
+    @Req() req: AuthzRequest,
+    @Param('blockId', new ParseUUIDPipe()) blockId: string,
+  ) {
+    const scope = branchScope(req);
+    await inTenant(this.prisma, req, (tx) =>
+      this.upkeep.cancelBlock(tx, ctxOf(req), scope, blockId),
+    );
+    return { id: blockId };
   }
 
   @Get('report')

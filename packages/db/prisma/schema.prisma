@@ -6433,6 +6433,10 @@ model FlRental {
   returnBranchId String?   @map("return_branch_id") @db.Uuid
   dropoffFee     Decimal   @default(0) @map("dropoff_fee") @db.Decimal(20, 6)
   rentLines      Int       @default(1) @map("rent_lines")
+  fuelOut        Int?      @map("fuel_out") @db.SmallInt
+  fuelIn         Int?      @map("fuel_in") @db.SmallInt
+  conditionOut   String?   @map("condition_out")
+  conditionIn    String?   @map("condition_in")
   taxCodeId      String    @map("tax_code_id") @db.Uuid
   kmPerDay       Int?      @map("km_per_day")
   extraKmPrice   Decimal   @default(0) @map("extra_km_price") @db.Decimal(20, 6)
@@ -6454,6 +6458,39 @@ model FlRental {
   @@index([tenantId, vehicleId, startDate])
   @@index([tenantId, status])
   @@map("fl_rentals")
+}
+
+model FlServicePlan {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  vehicleId   String   @map("vehicle_id") @db.Uuid
+  name        String
+  everyKm     Int?     @map("every_km")
+  everyMonths Int?     @map("every_months")
+  lastKm      Int      @map("last_km")
+  lastDate    DateTime @map("last_date") @db.Date
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, vehicleId], map: "fl_service_plans_vehicle_idx")
+  @@map("fl_service_plans")
+}
+
+model FlVehicleBlock {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  vehicleId String   @map("vehicle_id") @db.Uuid
+  fromDate  DateTime @map("from_date") @db.Date
+  untilDate DateTime @map("until_date") @db.Date
+  reason    String
+  cancelled Boolean  @default(false)
+  createdBy String   @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, vehicleId, untilDate], map: "fl_vehicle_blocks_vehicle_idx")
+  @@map("fl_vehicle_blocks")
 }
 
 model FlRentalFine {

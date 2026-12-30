@@ -11,7 +11,7 @@ import { DialogButtons, grid, money, useLoad } from '../purchases/common';
 import type { Customer } from '../sales/data';
 import { Alert, Dialog, Field, SelectField } from '../ui';
 import { CustomerPick } from './customer-pick';
-import { FLEET, type FreeCar, type Options, type Quote, type Rental } from './data';
+import { FLEET, FUEL, type FreeCar, type Options, type Quote, type Rental } from './data';
 import { isMoney, useSave } from './dialogs';
 
 const isKm = (v: string) => /^\d{1,8}$/.test(v);
@@ -232,6 +232,8 @@ export function HandOverDialog({
   const [second, setSecond] = useState('');
   const [secondLicense, setSecondLicense] = useState('');
   const [secondExpiry, setSecondExpiry] = useState('');
+  const [fuel, setFuel] = useState('');
+  const [condition, setCondition] = useState('');
   const { busy, error, save } = useSave(onSaved);
   const reading = latin(km);
   const extraAll = second.trim() && secondLicense.trim() && secondExpiry;
@@ -263,6 +265,8 @@ export function HandOverDialog({
                   licenseExpiry: expiry,
                   kmOut: Number(reading),
                   pickupTime: at,
+                  ...(fuel ? { fuelOut: Number(fuel) } : {}),
+                  ...(condition.trim() ? { conditionOut: condition.trim() } : {}),
                   ...(extraAll
                     ? {
                         extraDriver: {
@@ -312,6 +316,7 @@ export function HandOverDialog({
           onChange={(e) => setAt(e.target.value)}
         />
       </div>
+      <ConditionFields fuel={fuel} setFuel={setFuel} note={condition} setNote={setCondition} />
       <p className="t-muted">{tr('سائق إضافي (اختياري)')}</p>
       <div style={grid}>
         <Field label={tr('الاسم')} value={second} onChange={(e) => setSecond(e.target.value)} />
@@ -521,6 +526,8 @@ export function ReturnDialog({
   const [paid, setPaid] = useState<string | null>(null);
   const [at, setAt] = useState(() => new Date().toTimeString().slice(0, 5));
   const [branch, setBranch] = useState(rental.returnBranchId ?? rental.branchId);
+  const [fuel, setFuel] = useState('');
+  const [condition, setCondition] = useState('');
   const clock = rental.pickupTime && at ? `&returnTime=${at}` : '';
   const back = branch !== rental.branchId ? `&returnBranchId=${branch}` : '';
   const reading = latin(km);
@@ -563,6 +570,8 @@ export function ReturnDialog({
                   returnDate,
                   ...(clock ? { returnTime: at } : {}),
                   returnBranchId: branch,
+                  ...(fuel ? { fuelIn: Number(fuel) } : {}),
+                  ...(condition.trim() ? { conditionIn: condition.trim() } : {}),
                   kmIn: Number(reading),
                   total: bill!.total,
                   amount,
@@ -616,6 +625,7 @@ export function ReturnDialog({
           </SelectField>
         ) : null}
       </div>
+      <ConditionFields fuel={fuel} setFuel={setFuel} note={condition} setNote={setCondition} />
       {bill ? (
         <>
           <ul>
@@ -841,5 +851,37 @@ export function RentalTermsDialog({
         />
       </div>
     </Dialog>
+  );
+}
+
+/** Fuel gauge and anything already on the car, at hand-over and at return. */
+function ConditionFields({
+  fuel,
+  setFuel,
+  note,
+  setNote,
+}: {
+  fuel: string;
+  setFuel: (v: string) => void;
+  note: string;
+  setNote: (v: string) => void;
+}) {
+  return (
+    <div style={grid}>
+      <SelectField label={tr('الوقود')} value={fuel} onChange={(e) => setFuel(e.target.value)}>
+        <option value="">{tr('غير محدد')}</option>
+        {FUEL.map((level, i) => (
+          <option key={level} value={i}>
+            {tr(level)}
+          </option>
+        ))}
+      </SelectField>
+      <Field
+        label={tr('ملاحظات على حالة السيارة')}
+        value={note}
+        maxLength={1000}
+        onChange={(e) => setNote(e.target.value)}
+      />
+    </div>
   );
 }
