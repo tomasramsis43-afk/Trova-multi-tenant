@@ -44,6 +44,7 @@ import {
 import { expectVisible, lockOrder, OrdersService, type Viewer } from './orders.service.js';
 import { PartsService } from './parts.service.js';
 import { ReceiveService } from './receive.service.js';
+import { MaintQuotesService } from './quotes.service.js';
 import { VisitsService } from './visits.service.js';
 
 const instant = z.string().datetime({ offset: true });
@@ -94,6 +95,23 @@ const PatchBody = z
   .refine((b) => Object.keys(b).length > 0);
 /** What whoever does the work records about it; the rest is for the manager. */
 const WORK_FIELDS = ['workDone', 'vendor', 'downFrom', 'downTo', 'labourCost', 'externalCost'];
+
+const QuoteBody = z.strictObject({
+  lines: z
+    .array(z.strictObject({ description: text(200), qty: quantity, unitPrice: money }))
+    .min(1)
+    .max(50),
+  taxCodeId: uuid,
+  pricesIncludeTax: z.boolean(),
+  validUntil: DateOnly,
+  notes: note.optional(),
+});
+const DecisionBody = z.strictObject({
+  approved: z.boolean(),
+  approverName: text(100).optional(),
+  method: z.enum(['in_person', 'phone', 'message']).optional(),
+  reason: text(300).optional(),
+});
 
 const DayQuery = z.strictObject({ date: DateOnly, mine: z.enum(['true', 'false']).optional() });
 const SignBody = z.strictObject({
@@ -155,6 +173,8 @@ const InvoiceBody = z.strictObject({
     )
     .max(100)
     .default([]),
+  /** Bill what the customer approved, in place of parts and charges. */
+  fromQuote: z.literal(true).optional(),
   charges: z
     .array(
       z.strictObject({
@@ -194,6 +214,7 @@ export class MaintOrdersController {
     private readonly billing: MaintBillingService,
     private readonly intake: ReceiveService,
     private readonly visits: VisitsService,
+    private readonly quotes: MaintQuotesService,
   ) {}
 
   private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
@@ -284,6 +305,41 @@ export class MaintOrdersController {
   @RequirePermission('maintenance.orders.manage')
   async unsign(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
     await this.inTenant(req, (tx) => this.visits.unsign(tx, ctxOf(req), id));
+  }
+
+  @Post('orders/:id/quote')
+  @HttpCode(201)
+  @RequirePermission('maintenance.orders.manage')
+  quote(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(QuoteBody)) b: z.infer<typeof QuoteBody>,
+  ) {
+    return this.inTenant(req, (tx) => this.quotes.create(tx, ctxOf(req), id, b));
+  }
+
+  @Post('orders/:id/quote/:quoteId/decision')
+  @HttpCode(200)
+  @RequirePermission('maintenance.orders.manage')
+  async decide(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('quoteId', new ParseUUIDPipe()) quoteId: string,
+    @Body(new ZodPipe(DecisionBody)) b: z.infer<typeof DecisionBody>,
+  ) {
+    await this.inTenant(req, (tx) => this.quotes.decide(tx, ctxOf(req), id, quoteId, b));
+    return { ok: true };
+  }
+
+  @Delete('orders/:id/quote/:quoteId')
+  @HttpCode(204)
+  @RequirePermission('maintenance.orders.manage')
+  async withdraw(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('quoteId', new ParseUUIDPipe()) quoteId: string,
+  ) {
+    await this.inTenant(req, (tx) => this.quotes.withdraw(tx, ctxOf(req), id, quoteId));
   }
 
   @Get('orders/:id')

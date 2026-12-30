@@ -14,6 +14,7 @@ import { today } from '../projects/projects.service.js';
 import { controlAccount, costAdjustmentLines } from '../sales/posting.js';
 import { audit, type Ctx } from './common.js';
 import { expectVisible, lockOrder, type Viewer } from './orders.service.js';
+import { expectNoPendingQuote } from './quotes.service.js';
 
 export interface IssueInput {
   /** Becomes the issue's id, so sending the request again finds it. */
@@ -127,6 +128,7 @@ export class PartsService {
       return { id: earlier.id };
     }
     this.expectOpen(order);
+    await expectNoPendingQuote(tx, order.id);
     const date = await this.pastDay(tx, ctx, input.date);
     if (new Set(lines.map((l) => l.key)).size !== lines.length) {
       throw new BadRequestException({ code: 'DUPLICATE_ITEM' });
