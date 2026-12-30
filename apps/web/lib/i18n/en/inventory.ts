@@ -256,4 +256,6 @@ export const inventory: Dictionary = {
   'حذف الباركود {n}': 'Remove barcode {n}',
   'إضافة باركود': 'Add barcode',
   'الباركود مكرر في نفس الصنف.': 'The barcode is repeated on the same item.',
+  'هذه التسوية من سجل الهالك، ولا تُعدّل. احذفها أو رحّلها كما هي.':
+    'This adjustment comes from the waste log and cannot be edited. Delete it or post it as it is.',
 };

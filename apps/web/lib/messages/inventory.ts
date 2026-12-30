@@ -16,6 +16,7 @@ export const INVENTORY_ERRORS: Record<string, string> = {
   ITEM_HAS_STOCK: 'الصنف له رصيد. صفّر الرصيد قبل إيقافه.',
   DUPLICATE_UNIT: 'وحدة مكررة، أو تطابق وحدة الأساس.',
   ADJUSTMENT_NOT_FOUND: 'التسوية غير موجودة.',
+  FROM_WASTE: 'هذه التسوية من سجل الهالك، ولا تُعدّل. احذفها أو رحّلها كما هي.',
   FROM_STOCK_COUNT: 'هذه التسوية ناتجة عن جرد، ولا تُعدّل. احذفها أو رحّلها كما هي.',
   ADJUSTMENT_NOT_DRAFT: 'التسوية ليست مسودة، ولا يمكن تعديلها.',
   ADJUSTMENT_NOT_OPEN: 'التسوية مغلقة، ولا يمكن ترحيلها.',

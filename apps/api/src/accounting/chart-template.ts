@@ -276,6 +276,13 @@ const COMMON: TemplateAccount[] = [
     nameEn: 'Unrealised FX losses',
     type: 'expense',
   },
+  {
+    code: '5114',
+    parent: '5',
+    nameAr: 'هالك وتالف المخزون',
+    nameEn: 'Inventory waste and spoilage',
+    type: 'expense',
+  },
 ];
 
 const BY_COUNTRY: Record<string, TemplateAccount[]> = {

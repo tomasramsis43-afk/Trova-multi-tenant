@@ -510,6 +510,54 @@ const reservations: ReportDef = {
   },
 };
 
+/** Ingredients thrown away, from the stock moves of the logged adjustments; reversed ones are out. */
+const WASTED = (q: ReportInput) => Prisma.sql`(
+  SELECT w.id, w.reason, m.item_id, -m.qty AS qty, -m.total_cost AS cost
+    FROM restaurant_waste w
+    JOIN stock_moves m ON m.tenant_id = w.tenant_id AND m.source_type = 'stock_adjustment'
+     AND m.source_id = w.adjustment_id::text
+   WHERE ${dates(q, Prisma.sql`m.date`)} AND ${q.inBranch(Prisma.sql`w.branch_id`)}
+     AND NOT EXISTS (SELECT 1 FROM stock_adjustment_reversals r
+                      WHERE r.tenant_id = w.tenant_id AND r.adjustment_id = w.adjustment_id)
+)`;
+
+const waste: ReportDef = {
+  id: 'rest-waste',
+  module: 'restaurant',
+  needs: [SEES],
+  period: 'range',
+  sums: ['cost'],
+  async run(q) {
+    const rows = await q.tx.$queryRaw<Row[]>`
+      SELECT i.name_ar AS name, i.base_unit AS unit, sum(x.qty)::text AS qty,
+             round(sum(x.cost), 2)::text AS cost,
+             ${percent(Prisma.sql`sum(x.cost)`, Prisma.sql`sum(sum(x.cost)) OVER ()`)} AS share
+        FROM ${WASTED(q)} x
+        JOIN items i ON i.id = x.item_id
+       GROUP BY i.id, i.name_ar, i.base_unit
+       ORDER BY sum(x.cost) DESC, i.name_ar
+       LIMIT 5001`;
+    return { rows };
+  },
+};
+
+const wasteReasons: ReportDef = {
+  id: 'rest-waste-reasons',
+  module: 'restaurant',
+  needs: [SEES],
+  period: 'range',
+  sums: ['entries', 'cost'],
+  async run(q) {
+    const rows = await q.tx.$queryRaw<Row[]>`
+      SELECT x.reason, count(DISTINCT x.id)::int AS entries, round(sum(x.cost), 2)::text AS cost,
+             ${percent(Prisma.sql`sum(x.cost)`, Prisma.sql`sum(sum(x.cost)) OVER ()`)} AS share
+        FROM ${WASTED(q)} x
+       GROUP BY x.reason
+       ORDER BY sum(x.cost) DESC, x.reason`;
+    return { rows };
+  },
+};
+
 export const RESTAURANT_REPORTS: readonly ReportDef[] = [
   daily,
   kinds,
@@ -523,4 +571,6 @@ export const RESTAURANT_REPORTS: readonly ReportDef[] = [
   stations,
   slowItems,
   reservations,
+  waste,
+  wasteReasons,
 ];

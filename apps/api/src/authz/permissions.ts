@@ -581,6 +581,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Menu, tables and kitchen stations',
   },
   {
+    key: 'restaurant.waste.manage',
+    module: 'restaurant',
+    nameAr: 'تسجيل الهالك والتالف',
+    nameEn: 'Record waste and spoilage',
+  },
+  {
     key: 'restaurant.reports.view',
     module: 'restaurant',
     nameAr: 'عرض تقارير المطعم وأرباح الأصناف',
