@@ -36,6 +36,7 @@ import { classesOf, requireClass } from './access.js';
 import { settingsOf } from './family-rules.js';
 import { FamilyService } from './family.service.js';
 import { FeesService } from './fees.service.js';
+import { MessagesService } from './messages.service.js';
 import { RegistryService } from './registry.service.js';
 import { TimetableService } from './timetable.service.js';
 
@@ -135,6 +136,12 @@ const SubjectPatch = z.strictObject({ name: text(80), isActive: z.boolean() }).p
 const Teacher = { name: text(120), userId: uuid.nullable().optional() };
 const TeacherBody = z.strictObject(Teacher);
 const TeacherPatch = z.strictObject({ ...Teacher, isActive: z.boolean() }).partial();
+const MessageBody = z.strictObject({
+  customerId: uuid.nullable().optional(),
+  groupId: uuid.nullable().optional(),
+  body: text(1000),
+});
+const MessagesQuery = z.strictObject({ customerId: uuid.optional() });
 const SettingsBody = z.strictObject({
   siblingDiscount: z
     .string()
@@ -178,6 +185,7 @@ export class SchoolController {
     private readonly academics: AcademicsService,
     private readonly timetables: TimetableService,
     private readonly family: FamilyService,
+    private readonly messaging: MessagesService,
   ) {}
 
   /** Runs for a class only if the member may open it. */
@@ -612,5 +620,64 @@ export class SchoolController {
       await requireClass(tx, req, enrollment.groupId);
       return this.family.certificate(tx, id);
     });
+  }
+
+  @Get('guardians/:id/portal')
+  @RequirePermission('school.students.manage')
+  @BranchScoped()
+  portal(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.messaging.linkStatus(tx, scope, id));
+  }
+
+  @Post('guardians/:id/portal')
+  @HttpCode(201)
+  @RequirePermission('school.students.manage')
+  @BranchScoped()
+  createPortal(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.messaging.createLink(tx, ctxOf(req), scope, id));
+  }
+
+  @Delete('guardians/:id/portal')
+  @RequirePermission('school.students.manage')
+  @BranchScoped()
+  async removePortal(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    await inTenant(this.prisma, req, (tx) => this.messaging.revokeLink(tx, ctxOf(req), scope, id));
+    return { id };
+  }
+
+  @Get('messages')
+  @RequirePermission('school.students.manage')
+  @BranchScoped()
+  messages(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(MessagesQuery)) q: z.infer<typeof MessagesQuery>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.messaging.list(tx, scope, q.customerId));
+  }
+
+  @Post('messages')
+  @HttpCode(201)
+  @RequirePermission('school.students.manage')
+  @BranchScoped()
+  sendMessage(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(MessageBody)) body: z.infer<typeof MessageBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.messaging.send(tx, ctxOf(req), scope, body));
+  }
+
+  @Post('messages/:id/read')
+  @HttpCode(200)
+  @RequirePermission('school.students.manage')
+  @BranchScoped()
+  async readMessage(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    await inTenant(this.prisma, req, (tx) => this.messaging.markRead(tx, scope, id));
+    return { id };
   }
 }

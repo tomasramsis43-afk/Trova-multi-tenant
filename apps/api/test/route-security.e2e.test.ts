@@ -42,6 +42,8 @@ const PUBLIC = [
   'POST /v1/public/table-menu/requests',
   'GET /v1/public/tenant-portal',
   'POST /v1/public/tenant-portal/requests',
+  'GET /v1/public/guardian-portal',
+  'POST /v1/public/guardian-portal/messages',
   'GET /v1/public/sites/:slug',
   // Only while the clinic takes requests; rate limited, with a honeypot.
   'GET /v1/public/sites/:slug/appointments',

@@ -957,6 +957,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['باص', 'حافلة', 'خط', 'سائق', 'bus'],
   },
   {
+    id: 'school-messages',
+    title: 'رسائل أولياء الأمور',
+    href: '/school/messages',
+    group: 'school',
+    anyOf: ['school.students.manage'],
+    module: 'school',
+    keywords: ['رسالة', 'إعلان', 'ولي أمر', 'message'],
+  },
+  {
     id: 'school-staff',
     title: 'المواد والمعلمون',
     href: '/school/teachers',

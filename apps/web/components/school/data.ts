@@ -258,3 +258,18 @@ const SCHOOL_WORDS = {
 /** A school and a training center use different words for the same things. */
 export const words = (sector: string | null | undefined) =>
   journeyOf(sector)?.training ? TRAINING_WORDS : SCHOOL_WORDS;
+
+export interface Message {
+  id: string;
+  direction: 'out' | 'in';
+  customerId: string | null;
+  guardian: string | null;
+  group: string | null;
+  body: string;
+  at: string;
+  read: boolean;
+}
+export interface Inbox {
+  unread: number;
+  messages: Message[];
+}

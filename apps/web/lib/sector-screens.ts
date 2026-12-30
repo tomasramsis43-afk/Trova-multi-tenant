@@ -152,6 +152,7 @@ const TRAINING_NAMES: Names = {
     'school-groups': 'الدورات',
     'school-students': 'المتدربون',
     'school-staff': 'المواد والمدربون',
+    'school-messages': 'رسائل المتدربين',
     items: 'الأصناف والخدمات',
   },
 };

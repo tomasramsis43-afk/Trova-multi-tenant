@@ -1,18 +1,24 @@
 'use client';
 
 import Link from 'next/link';
-import { use } from 'react';
+import { use, useState } from 'react';
 import { SCHOOL, type Family } from '../../../../../components/school/data';
+import { GuardianLinkDialog, MessageDialog } from '../../../../../components/school/messages';
 import { FamilyPaper } from '../../../../../components/school/papers';
 import { Pending, useLoad } from '../../../../../components/purchases/common';
 import { api } from '../../../../../lib/api';
 import { formatAmount } from '../../../../../lib/format';
 import { tr } from '../../../../../lib/i18n';
 import { SCHOOL_ERRORS } from '../../../../../lib/messages/school';
+import { can } from '../../../../../lib/nav';
+import { useSession } from '../../../../../lib/session';
 
 /** One guardian's children together. */
 export default function GuardianPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  const { access } = useSession();
+  const manage = access.subscription.writable && can(access, 'school.students.manage');
+  const [open, setOpen] = useState<'link' | 'message' | null>(null);
   const data = useLoad(() => api<Family>(`${SCHOOL}/guardians/${id}`), id, SCHOOL_ERRORS);
   if (!data.data) return <Pending error={data.error} retry={data.reload} />;
   const f = data.data;
@@ -21,6 +27,24 @@ export default function GuardianPage({ params }: { params: Promise<{ id: string 
       <div className="t-ph">
         <h1>{f.name}</h1>
         <div className="t-row t-push">
+          {manage ? (
+            <>
+              <button
+                type="button"
+                className="t-btn t-btn-secondary"
+                onClick={() => setOpen('link')}
+              >
+                {tr('صفحة ولي الأمر')}
+              </button>
+              <button
+                type="button"
+                className="t-btn t-btn-secondary"
+                onClick={() => setOpen('message')}
+              >
+                {tr('رسالة')}
+              </button>
+            </>
+          ) : null}
           <button type="button" className="t-btn t-btn-primary" onClick={() => window.print()}>
             {tr('طباعة')}
           </button>
@@ -51,6 +75,17 @@ export default function GuardianPage({ params }: { params: Promise<{ id: string 
         </ul>
       </section>
       <FamilyPaper f={f} />
+      {open === 'link' ? (
+        <GuardianLinkDialog customerId={id} phone={f.phone} onClose={() => setOpen(null)} />
+      ) : null}
+      {open === 'message' ? (
+        <MessageDialog
+          to={f.name}
+          customerId={id}
+          onClose={() => setOpen(null)}
+          onSent={() => {}}
+        />
+      ) : null}
     </>
   );
 }
