@@ -131,3 +131,24 @@ export function billOf(input: {
   const fee = roundToCurrency(div(mul(room, input.feePercent), '100', 6), currency);
   return { nights: input.rates.length, room, services, fee, total: add(room, services, fee) };
 }
+
+/**
+ * A deposit taken for a group belongs to the group: before one of its rooms goes its own way, what
+ * it holds moves to another room still open. With no other open room it stays where it is.
+ */
+export async function passDeposit(
+  tx: TenantTx,
+  r: { id: string; groupId: string | null },
+): Promise<void> {
+  if (!r.groupId) return;
+  const heir = await tx.htlReservation.findFirst({
+    where: { groupId: r.groupId, id: { not: r.id }, status: { in: ['booked', 'checked_in'] } },
+    orderBy: { number: 'asc' },
+    select: { id: true },
+  });
+  if (!heir) return;
+  await tx.htlPayment.updateMany({
+    where: { reservationId: r.id },
+    data: { reservationId: heir.id },
+  });
+}

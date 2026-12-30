@@ -220,4 +220,6 @@ export const hotel: Dictionary = {
   'غرفي المطلوب تنظيفها فقط': 'Only rooms assigned to me',
   'للتنظيف: {name}': 'Cleaning: {name}',
   'بدون عامل (إلغاء التوزيع)': 'No worker (unassign)',
+  'دفعة المجموعة تبقى لباقي الغرف ما لم تُخصم منها رسوم إلغاء.':
+    'The group deposit stays with the other rooms unless a cancellation fee is taken from it.',
 };

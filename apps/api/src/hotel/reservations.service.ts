@@ -18,6 +18,7 @@ import {
   lockReservation,
   lockRoom,
   nightsBetween,
+  passDeposit,
   type Ctx,
 } from './common.js';
 import { StayMoneyService } from './money.service.js';
@@ -500,6 +501,8 @@ export class ReservationsService {
       throw new ConflictException({ code: 'CHECK_IN_EARLY' });
     }
     let invoiceId: string | null = null;
+    // Unless a fee is to be kept out of it, a group's deposit stays with the group.
+    if (!settle || Number(settle.fee) === 0) await passDeposit(tx, r);
     if (await this.money.holdsMoney(tx, id)) {
       // Money is never left behind without the desk saying what happens to it.
       if (!settle) throw new ConflictException({ code: 'DEPOSIT_HELD' });

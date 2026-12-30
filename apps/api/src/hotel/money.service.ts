@@ -196,6 +196,8 @@ export class StayMoneyService {
     let lines: { description: string; qty: string; unitPrice: string; total: string }[] = [];
     let total = '0';
     let departure = r.departure;
+    /** Debit notes are money owed beside the stay's invoice. */
+    const extraIds: string[] = [];
     if (r.invoiceId) {
       const invoice = await tx.salesInvoice.findUniqueOrThrow({
         where: { id: r.invoiceId },
@@ -203,14 +205,22 @@ export class StayMoneyService {
           total: true,
           lines: {
             orderBy: { lineNo: 'asc' },
-            select: { description: true, qty: true, unitPrice: true, net: true, tax: true },
+            select: {
+              description: true,
+              qty: true,
+              unitPrice: true,
+              grossUnitPrice: true,
+              net: true,
+              tax: true,
+            },
           },
         },
       });
       lines = invoice.lines.map((l) => ({
         description: l.description ?? '',
         qty: l.qty.toFixed(),
-        unitPrice: l.unitPrice.toFixed(),
+        // Hotel prices are typed with the tax inside: show them that way.
+        unitPrice: (l.grossUnitPrice ?? l.unitPrice).toFixed(),
         total: add(l.net.toFixed(), l.tax.toFixed()),
       }));
       total = invoice.total.toFixed();
@@ -237,6 +247,7 @@ export class StayMoneyService {
       }
       for (const n of credits) total = sub(total, n.total.toFixed());
       for (const n of debits) total = add(total, n.total.toFixed());
+      extraIds.push(...debits.map((n) => n.id));
     } else if (folio.bill) {
       departure = toDate(folio.bill.departure);
       const { baseCurrency } = await tx.tenant.findFirstOrThrow({
@@ -270,7 +281,9 @@ export class StayMoneyService {
         reversal: null,
         OR: [
           { htlPayments: { some: { reservationId: r.id } } },
-          ...(r.invoiceId ? [{ allocations: { some: { invoiceId: r.invoiceId } } }] : []),
+          ...(r.invoiceId
+            ? [{ allocations: { some: { invoiceId: { in: [r.invoiceId, ...extraIds] } } } }]
+            : []),
         ],
       },
       orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
@@ -294,7 +307,7 @@ export class StayMoneyService {
         : add(
             '0',
             ...p.allocations
-              .filter((a) => a.invoiceId === r.invoiceId)
+              .filter((a) => a.invoiceId === r.invoiceId || extraIds.includes(a.invoiceId))
               .map((a) => a.amount.toFixed()),
           );
       if (compare(amount, '0') > 0) {
@@ -302,8 +315,10 @@ export class StayMoneyService {
       }
     }
     const paid = add('0', ...payments.map((p) => p.amount));
+    let extra = '0';
+    for (const id of extraIds) extra = add(extra, await this.owed(tx, id));
     const balance = r.invoiceId
-      ? (folio.owed ?? '0')
+      ? add(folio.owed ?? '0', extra)
       : r.status === 'cancelled' || r.status === 'no_show'
         ? '0'
         : sub(total, paid);

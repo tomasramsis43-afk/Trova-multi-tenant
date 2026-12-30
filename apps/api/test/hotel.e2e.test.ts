@@ -589,3 +589,33 @@ describe('cleaning and the minibar', () => {
     expect(Number(held.qty)).toBe(1);
   });
 });
+
+describe('a group deposit', () => {
+  it('stays with the group when the room it was taken on goes its own way', async () => {
+    const x = await setup();
+    const { c } = x;
+    const rooms = [await x.room('101'), await x.room('102'), await x.room('103')];
+    const { id } = (
+      await send(c.s, 'post', '/v1/hotel/groups', {
+        name: 'وفد',
+        customerId: x.guest,
+        roomIds: rooms,
+        arrival: day(0),
+        departure: day(1),
+        taxCodeId: x.tax,
+      }).expect(201)
+    ).body;
+    const view = async () => (await get(c.s, `/v1/hotel/groups/${id}`).expect(200)).body;
+    const [a, b, last] = (await view()).rooms.map((r: { id: string }) => r.id) as string[];
+    await send(c.s, 'post', `/v1/hotel/reservations/${a}/payments`, {
+      requestId: randomUUID(),
+      accountId: x.cash,
+      amount: '300',
+    }).expect(201);
+    await send(c.s, 'post', `/v1/hotel/reservations/${a}/leave-group`).expect(200);
+    expect((await view()).deposits).toBe('300');
+    expect((await folio(c, a!)).deposits).toBe('0');
+    await send(c.s, 'post', `/v1/hotel/reservations/${b}/cancel`, {}).expect(200);
+    expect((await folio(c, last!)).deposits).toBe('300');
+  });
+});

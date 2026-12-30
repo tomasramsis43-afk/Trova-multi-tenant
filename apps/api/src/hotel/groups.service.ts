@@ -7,7 +7,7 @@ import {
 import type { TenantTx } from '@trova/db';
 import { add } from '@trova/money';
 import { branchWhere, inBranchScope, type BranchScope } from '../authz/branch-scope.js';
-import { audit, iso, lockReservation, type Ctx } from './common.js';
+import { audit, iso, lockReservation, passDeposit, type Ctx } from './common.js';
 import { StayMoneyService, type CheckoutInput } from './money.service.js';
 import { ReservationsService } from './reservations.service.js';
 
@@ -42,6 +42,11 @@ export class GroupsService {
       throw new BadRequestException({ code: 'ROOM_OTHER_BRANCH' });
     }
     const branchId = rooms[0]!.branchId;
+    const payer = await tx.customer.findUnique({
+      where: { id: input.customerId },
+      select: { isActive: true },
+    });
+    if (!payer?.isActive) throw new BadRequestException({ code: 'CUSTOMER_NOT_FOUND' });
     const group = await tx.htlGroup.create({
       data: {
         tenantId: ctx.tenantId,
@@ -206,6 +211,7 @@ export class GroupsService {
     if (r.status !== 'booked' && r.status !== 'checked_in') {
       throw new ConflictException({ code: 'RESERVATION_CLOSED' });
     }
+    await passDeposit(tx, r);
     await tx.htlReservation.update({
       where: { id: reservationId },
       data: { groupId: null },

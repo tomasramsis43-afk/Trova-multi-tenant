@@ -431,6 +431,9 @@ export function CloseDialog({
     >
       {error ? <Alert tone="bad" title={error} /> : null}
       <p>{tr('ستُتاح الغرفة للحجز مرة أخرى.')}</p>
+      {stay.groupId && held ? (
+        <p>{tr('دفعة المجموعة تبقى لباقي الغرف ما لم تُخصم منها رسوم إلغاء.')}</p>
+      ) : null}
       {held && !collect ? (
         <Alert tone="bad" title={tr('توجد دفعة مقدمة. من يقوم بالتحصيل هو من يغلق الحجز.')} />
       ) : null}
