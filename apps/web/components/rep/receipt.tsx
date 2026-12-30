@@ -1,6 +1,8 @@
 import { PrintPortal } from '../print/print-portal';
 import { tr } from '../../lib/i18n';
+import { add } from '@trova/money';
 import { formatDateTime } from '../../lib/format';
+import { priceSale } from '../../lib/pos/sale';
 import type { Op, Shop, Snapshot, VanItem } from '../../lib/rep/queue';
 
 export interface Receipt {
@@ -11,7 +13,8 @@ export interface Receipt {
   vatNumber: string | null;
   rep: string;
   customer: string;
-  lines: { name: string; qty: string; price: string | null }[];
+  /** `amount` is the line with tax and after any offer, so that the lines add up to the total. */
+  lines: { name: string; qty: string; amount: string | null }[];
   total: string | null;
   paid: string | null;
   currency: string;
@@ -43,19 +46,26 @@ export function receiptOf(op: Op, shot: Snapshot, shop: Shop, items: VanItem[]):
       lines: op.lines.map((l) => ({
         name: invoice?.lines.find((x) => x.lineNo === l.invoiceLineNo)?.name ?? '',
         qty: l.qty,
-        price: null,
+        amount: null,
       })),
       total: null,
       paid: null,
     };
   }
+  const priced = priceSale(
+    op.lines.map((l) => ({
+      ...l,
+      taxRate: items.find((i) => i.itemId === l.itemId)?.taxRate ?? '0',
+    })),
+    shot.currency,
+  );
   return {
     ...base,
     title: 'إيصال بيع',
-    lines: op.lines.map((l) => ({
+    lines: priced.lines.map((l) => ({
       name: items.find((i) => i.itemId === l.itemId)?.name ?? '',
       qty: l.qty,
-      price: l.unitPrice,
+      amount: add(l.net, l.tax),
     })),
     total: op.total,
     paid: op.paid,
@@ -86,7 +96,7 @@ export function ReceiptPaper({ receipt: r }: { receipt: Receipt }) {
                 <tr key={i}>
                   <td>{l.name}</td>
                   <td dir="ltr">{l.qty}</td>
-                  <td dir="ltr">{l.price ?? ''}</td>
+                  <td dir="ltr">{l.amount ?? ''}</td>
                 </tr>
               ))}
             </tbody>

@@ -24,9 +24,14 @@ export default function AssetsPage() {
   const { may, writable } = useDistributionAccess();
   const manage = may('setup.manage') && writable;
   const load = useLoad(() => api<Asset[]>(`${DIST}/assets`), '', DISTRIBUTION_ERRORS);
+  const [q, setQ] = useState('');
+  // The list offers a page of customers at a time: the search reaches the rest.
   const customers = useLoad(
-    async () => (manage ? api<Shop[]>(`${DIST}/customers`) : []),
-    String(manage),
+    async () =>
+      manage
+        ? api<Shop[]>(`${DIST}/customers${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`)
+        : [],
+    `${manage}:${q}`,
     DISTRIBUTION_ERRORS,
   );
   const [code, setCode] = useState('');
@@ -92,6 +97,13 @@ export default function AssetsPage() {
             {tr('إضافة')}
           </button>
         </form>
+      ) : null}
+      {manage ? (
+        <Field
+          label={tr('ابحث عن عميل لنقل الأصل إليه')}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
       ) : null}
       {!load.data ? (
         <Pending error={load.error} retry={load.reload} />

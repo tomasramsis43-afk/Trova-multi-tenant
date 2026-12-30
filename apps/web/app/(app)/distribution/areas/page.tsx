@@ -52,6 +52,8 @@ export default function AreasPage() {
     }
   }
 
+  const uncoveredCount = load.data?.areas.reduce((n, a) => n + a.customers - a.onRoute, 0) ?? 0;
+
   return (
     <>
       <div className="t-ph">
@@ -143,6 +145,14 @@ export default function AreasPage() {
           </section>
           <section className="t-panel t-panel-b">
             <h2>{tr('عملاء بلا خط سير')}</h2>
+            {uncoveredCount > load.data.uncovered.length ? (
+              <p className="t-muted">
+                {tr('تظهر أول {shown} من {count}.', {
+                  shown: load.data.uncovered.length,
+                  count: uncoveredCount,
+                })}
+              </p>
+            ) : null}
             {load.data.uncovered.length ? (
               <ul className="t-list">
                 {load.data.uncovered.map((c) => (

@@ -318,4 +318,6 @@ export const distribution: Dictionary = {
   ستاند: 'stand',
   'أصول عند العملاء': 'assets at customers',
   أهداف: 'targets',
+  'ابحث عن عميل لنقل الأصل إليه': 'Search for the customer to move the asset to',
+  'تظهر أول {shown} من {count}.': 'Showing the first {shown} of {count}.',
 };
