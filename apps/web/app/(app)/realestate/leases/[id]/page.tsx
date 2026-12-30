@@ -274,8 +274,9 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
             </>
           ) : null}
         </p>
-        <p className="t-num">
-          {formatDate(l.startDate)} {tr('إلى')} {formatDate(l.endDate)}
+        <p>
+          <span className="t-num">{formatDate(l.startDate)}</span> {tr('إلى')}{' '}
+          <span className="t-num">{formatDate(l.endDate)}</span>
           {l.status === 'cancelled' ? ` · ${tr('ملغي')}` : ''}
           {l.status === 'ended' && l.endedOn
             ? ` · ${tr('انتهى {date}', { date: formatDate(l.endedOn) })}`

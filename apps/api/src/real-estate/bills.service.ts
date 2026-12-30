@@ -225,7 +225,7 @@ export class BillsService {
         chargeId = await addCharge(tx, ctx.tenantId, lease, {
           amount: s.amount,
           dueDate: due,
-          note: `${title} (${iso(day)})`.slice(0, 200),
+          note: `${title} بتاريخ ${iso(day).split('-').reverse().join('/')}`.slice(0, 200),
         });
       }
       await tx.reBillShare.create({

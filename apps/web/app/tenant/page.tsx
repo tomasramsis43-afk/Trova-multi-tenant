@@ -2,7 +2,9 @@
 
 // A tenant's own page. Opened by its link alone; the secret is after # in the address.
 
+import { add } from '@trova/money';
 import { useEffect, useState } from 'react';
+import { Field } from '../../components/ui';
 import { formatAmount, formatDate } from '../../lib/format';
 
 interface Statement {
@@ -126,8 +128,9 @@ export default function TenantPage() {
       <p>
         {data.tenant} · {data.property} - {data.unit}
       </p>
-      <p className="t-num">
-        {formatDate(data.startDate)} إلى {formatDate(data.endDate)}
+      <p>
+        من <span className="t-num">{formatDate(data.startDate)}</span> إلى{' '}
+        <span className="t-num">{formatDate(data.endDate)}</span>
       </p>
       {data.canRequest ? null : <p>انتهى هذا العقد. لو جُدِّد، اطلب من الإدارة رابط العقد الجديد.</p>}
       {Number(data.depositHeld) > 0 ? (
@@ -135,28 +138,44 @@ export default function TenantPage() {
       ) : null}
 
       <h2>الأقساط</h2>
-      {owed.length === 0 ? <p>لا توجد مبالغ مستحقة.</p> : null}
+      {owed.length === 0 ? (
+        <p>لا توجد مبالغ مستحقة.</p>
+      ) : (
+        <p>
+          المتأخر حتى اليوم:{' '}
+          <span className="t-num">
+            {formatAmount(add('0', ...owed.filter((i) => i.overdue).map((i) => i.open)))}
+          </span>{' '}
+          {data.currency}
+        </p>
+      )}
       <div className="t-tablewrap">
-        <table className="t-table">
+        <table className="t-table t-cardlist">
           <thead>
             <tr>
               <th>الاستحقاق</th>
               <th>المبلغ</th>
               <th>المدفوع</th>
-              <th>المتبقي ({data.currency})</th>
+              <th>المتبقي</th>
             </tr>
           </thead>
           <tbody>
             {data.installments.map((i, n) => (
               <tr key={n}>
-                <td>
-                  <span className="t-num">{formatDate(i.dueDate)}</span>
-                  {i.note ? <div className="t-muted">{i.note}</div> : null}
+                <td data-label="الاستحقاق" className="c-title">
+                  <span className="t-num">{formatDate(i.dueDate)}</span>{' '}
                   {i.overdue ? <span className="t-badge is-bad">متأخر</span> : null}
+                  {i.note ? <div className="t-muted">{i.note}</div> : null}
                 </td>
-                <td className="t-num">{formatAmount(i.amount)}</td>
-                <td className="t-num">{formatAmount(i.paid)}</td>
-                <td className="t-num">{formatAmount(i.open)}</td>
+                <td data-label="المبلغ" className="t-num">
+                  {formatAmount(i.amount)}
+                </td>
+                <td data-label="المدفوع" className="t-num">
+                  {formatAmount(i.paid)}
+                </td>
+                <td data-label="المتبقي" className="t-num">
+                  {formatAmount(i.open)}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -180,14 +199,18 @@ export default function TenantPage() {
             void send();
           }}
         >
-          <label className="t-field">
-            <span>المشكلة</span>
-            <input value={title} maxLength={160} onChange={(e) => setTitle(e.target.value)} />
-          </label>
-          <label className="t-field">
-            <span>تفاصيل (اختياري)</span>
-            <input value={details} maxLength={1000} onChange={(e) => setDetails(e.target.value)} />
-          </label>
+          <Field
+            label="المشكلة"
+            value={title}
+            maxLength={160}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+          <Field
+            label="تفاصيل (اختياري)"
+            value={details}
+            maxLength={1000}
+            onChange={(e) => setDetails(e.target.value)}
+          />
           <button type="submit" className="t-btn t-btn-primary" disabled={busy || !title.trim()}>
             إرسال البلاغ
           </button>
