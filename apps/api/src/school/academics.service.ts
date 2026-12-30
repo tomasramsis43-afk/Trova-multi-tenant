@@ -11,12 +11,14 @@ import { toDate } from '../accounting/dates.js';
 import type { BranchScope } from '../authz/branch-scope.js';
 import { companyDay } from '../clinic/common.js';
 import type { Ctx } from '../restaurant/common.js';
+import type { Classes } from './access.js';
 import { audit, findGroup, iso, lockGroup } from './common.js';
 
 export type Mark = 'present' | 'absent' | 'late' | 'excused';
 
 export interface AssessmentInput {
   title: string;
+  subjectId?: string | null;
   maxScore: string;
   date?: string;
 }
@@ -124,10 +126,17 @@ export class AcademicsService {
     });
     const roster = await this.roster(tx, groupId);
     const marked = new Set(scores.map((s) => s.enrollmentId));
+    const subjects = new Map(
+      (await tx.scSubject.findMany({ select: { id: true, name: true } })).map((s) => [
+        s.id,
+        s.name,
+      ]),
+    );
     return {
       assessments: assessments.map((a) => ({
         id: a.id,
         title: a.title,
+        subject: a.subjectId ? (subjects.get(a.subjectId) ?? null) : null,
         maxScore: a.maxScore.toFixed(),
         date: iso(a.date),
       })),
@@ -155,10 +164,18 @@ export class AcademicsService {
   ) {
     await lockGroup(tx, scope, groupId);
     const date = toDate(input.date ?? (await companyDay(tx, ctx.tenantId)));
+    if (input.subjectId) {
+      const subject = await tx.scSubject.findUnique({
+        where: { id: input.subjectId },
+        select: { isActive: true },
+      });
+      if (!subject?.isActive) throw new BadRequestException({ code: 'SUBJECT_NOT_FOUND' });
+    }
     const row = await tx.scAssessment.create({
       data: {
         tenantId: ctx.tenantId,
         groupId,
+        subjectId: input.subjectId ?? null,
         title: input.title,
         maxScore: input.maxScore,
         date,
@@ -212,19 +229,24 @@ export class AcademicsService {
   }
 
   /** A student's own record: their classes, attendance and marks. */
-  async record(tx: TenantTx, scope: BranchScope, studentId: string) {
+  async record(tx: TenantTx, scope: BranchScope, classes: Classes, studentId: string) {
     const student = await tx.scStudent.findUnique({
       where: { id: studentId },
       select: { id: true, name: true },
     });
     if (!student) throw new NotFoundException({ code: 'STUDENT_NOT_FOUND' });
-    const places = await tx.scEnrollment.findMany({
+    const found = await tx.scEnrollment.findMany({
       where: {
         studentId,
         ...(scope.kind === 'company' ? {} : { branchId: { in: [...scope.ids] } }),
       },
       orderBy: { createdAt: 'desc' },
     });
+    // A teacher sees the student's record in their own classes only.
+    const places = found.filter((p) => classes.sees({ id: p.groupId, branchId: p.branchId }));
+    if (!classes.all && !places.length) {
+      throw new NotFoundException({ code: 'STUDENT_NOT_FOUND' });
+    }
     const groups = new Map(
       (
         await tx.scGroup.findMany({

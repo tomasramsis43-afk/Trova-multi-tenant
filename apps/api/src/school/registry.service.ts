@@ -12,13 +12,16 @@ import { branchWhere, type BranchScope } from '../authz/branch-scope.js';
 import { companyDay } from '../clinic/common.js';
 import { requireExact } from '../real-estate/common.js';
 import { expectBranch, type Ctx } from '../restaurant/common.js';
+import type { Classes } from './access.js';
 import { audit, findGroup, iso, lockGroup } from './common.js';
+import { checkTeacher, lockTimetable, recheckGroup } from './timetable.service.js';
 
 export interface GroupInput {
   branchId: string;
   name: string;
   level?: string | null;
   teacher?: string | null;
+  teacherId?: string | null;
   fee: string;
   startsOn: string;
   endsOn?: string | null;
@@ -34,12 +37,19 @@ export interface StudentInput {
 
 @Injectable()
 export class RegistryService {
-  async groups(tx: TenantTx, ctx: Ctx, scope: BranchScope, money: boolean) {
-    const groups = await tx.scGroup.findMany({
+  private async teacherNames(tx: TenantTx) {
+    const teachers = await tx.scTeacher.findMany({ select: { id: true, name: true } });
+    return new Map(teachers.map((t) => [t.id, t.name]));
+  }
+
+  async groups(tx: TenantTx, ctx: Ctx, scope: BranchScope, money: boolean, classes: Classes) {
+    const all = await tx.scGroup.findMany({
       where: branchWhere(scope),
       orderBy: [{ isActive: 'desc' }, { startsOn: 'desc' }, { name: 'asc' }],
       take: 500,
     });
+    const groups = all.filter((g) => classes.sees(g));
+    const teachers = await this.teacherNames(tx);
     const ids = groups.map((g) => g.id);
     const counts = new Map(
       (
@@ -65,7 +75,7 @@ export class RegistryService {
     });
     const taken = new Set(places.filter((p) => marked.has(p.id)).map((p) => p.groupId));
     return groups.map((g) => ({
-      ...this.shape(g, money),
+      ...this.shape(g, money, teachers),
       students: counts.get(g.id) ?? 0,
       /** Running today: attendance can be taken. */
       running: g.isActive && g.startsOn <= today && (!g.endsOn || g.endsOn >= today),
@@ -80,6 +90,7 @@ export class RegistryService {
       name: string;
       level: string | null;
       teacher: string | null;
+      teacherId: string | null;
       fee: { toFixed(): string };
       startsOn: Date;
       endsOn: Date | null;
@@ -87,13 +98,15 @@ export class RegistryService {
       isActive: boolean;
     },
     money: boolean,
+    teachers: Map<string, string>,
   ) {
     return {
       id: g.id,
       branchId: g.branchId,
       name: g.name,
       level: g.level,
-      teacher: g.teacher,
+      teacher: (g.teacherId && teachers.get(g.teacherId)) || g.teacher,
+      teacherId: g.teacherId,
       fee: money ? g.fee.toFixed() : null,
       startsOn: iso(g.startsOn),
       endsOn: g.endsOn ? iso(g.endsOn) : null,
@@ -118,7 +131,7 @@ export class RegistryService {
       ).map((s) => [s.id, s.name]),
     );
     return {
-      ...this.shape(g, money),
+      ...this.shape(g, money, await this.teacherNames(tx)),
       enrollments: places
         .map((p) => ({
           id: p.id,
@@ -144,6 +157,7 @@ export class RegistryService {
     }
     await expectBranch(tx, input.branchId);
     await this.checkGroup(tx, input);
+    if (input.teacherId) await checkTeacher(tx, input.teacherId);
     const row = await tx.scGroup.create({
       data: {
         ...input,
@@ -176,6 +190,7 @@ export class RegistryService {
         throw new ConflictException({ code: 'GROUP_FULL' });
       }
     }
+    if (input.teacherId && input.teacherId !== g.teacherId) await checkTeacher(tx, input.teacherId);
     const { startsOn, endsOn, ...rest } = input;
     await tx.scGroup.update({
       where: { id },
@@ -186,13 +201,30 @@ export class RegistryService {
       },
       select: { id: true },
     });
+    // New dates, or a class switched back on, may put its lessons on top of another's.
+    if (startsOn || endsOn !== undefined || input.isActive) {
+      await lockTimetable(tx, ctx.tenantId);
+      await recheckGroup(tx, id);
+    }
     await audit(tx, ctx, 'group.update', 'sc_group', id, {});
   }
 
   /** `manage`: the full ID number; others see only its end. */
-  async students(tx: TenantTx, manage: boolean, search?: string) {
+  async students(tx: TenantTx, manage: boolean, classes: Classes, search?: string) {
+    let ids: string[] | null = null;
+    if (!classes.all) {
+      const groups = await tx.scGroup.findMany({ select: { id: true, branchId: true } });
+      const places = await tx.scEnrollment.findMany({
+        where: { groupId: { in: groups.filter((g) => classes.sees(g)).map((g) => g.id) } },
+        select: { studentId: true },
+      });
+      ids = places.map((p) => p.studentId);
+    }
     const students = await tx.scStudent.findMany({
-      where: search ? { name: { contains: search, mode: 'insensitive' } } : {},
+      where: {
+        ...(search ? { name: { contains: search, mode: 'insensitive' } } : {}),
+        ...(ids ? { id: { in: ids } } : {}),
+      },
       orderBy: [{ isActive: 'desc' }, { name: 'asc' }],
       take: 500,
     });

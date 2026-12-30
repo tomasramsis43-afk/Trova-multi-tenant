@@ -161,6 +161,7 @@ export const PRESET_ROLES: readonly PresetRole[] = [
     permissions: [
       'branches.view',
       ...keys('school.students', 'view', 'manage'),
+      'school.classes.view_all',
       'school.fees.view',
       'school.enroll',
       'school.collect',

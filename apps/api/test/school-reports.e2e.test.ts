@@ -46,7 +46,13 @@ const RANGED = [
   'school-results',
   'school-student-results',
 ];
-const NOW = ['school-enrollment', 'school-ages', 'school-fees', 'school-overdue'];
+const NOW = [
+  'school-enrollment',
+  'school-ages',
+  'school-fees',
+  'school-overdue',
+  'school-teacher-load',
+];
 const IDS = [...RANGED, ...NOW];
 
 /** A class in the main branch and a course in a second one, lived through the screens' calls. */
@@ -460,7 +466,7 @@ describe('school reports', () => {
 
     const manager = await member(c, 'school-manager@example.com', ['school.reports.view']);
     const open = ['school-enrollment', 'school-movement', 'school-ages', 'school-fees'];
-    open.push('school-collections');
+    open.push('school-collections', 'school-teacher-load');
     for (const id of IDS) {
       const query = NOW.includes(id) ? '' : TODAY;
       await get(manager, `/v1/reports/${id}?${query}`).expect(open.includes(id) ? 200 : 403);

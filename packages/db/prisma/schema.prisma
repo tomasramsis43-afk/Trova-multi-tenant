@@ -6333,6 +6333,51 @@ model ScSettings {
 }
 
 /// A class of a school or a course of a training center.
+model ScSubject {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  name      String
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@map("sc_subjects")
+}
+
+model ScTeacher {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  name      String
+  /// The member who signs in as this teacher, and so sees only these classes.
+  userId    String?  @map("user_id") @db.Uuid
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, userId])
+  @@map("sc_teachers")
+}
+
+/// One weekly lesson of a class. Minutes are counted from midnight; weekday 0 is Sunday.
+model ScPeriod {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  groupId   String   @map("group_id") @db.Uuid
+  subjectId String   @map("subject_id") @db.Uuid
+  teacherId String?  @map("teacher_id") @db.Uuid
+  weekday   Int
+  startsMin Int      @map("starts_min")
+  endsMin   Int      @map("ends_min")
+  room      String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, groupId])
+  @@index([tenantId, teacherId])
+  @@map("sc_periods")
+}
+
 model ScGroup {
   id        String    @id @default(uuid(7)) @db.Uuid
   tenantId  String    @map("tenant_id") @db.Uuid
@@ -6340,6 +6385,8 @@ model ScGroup {
   name      String
   level     String?
   teacher   String?
+  /// The class teacher as a record; `teacher` is the older free text.
+  teacherId String?   @map("teacher_id") @db.Uuid
   fee       Decimal   @db.Decimal(20, 6)
   startsOn  DateTime  @map("starts_on") @db.Date
   endsOn    DateTime? @map("ends_on") @db.Date
@@ -6408,6 +6455,7 @@ model ScAssessment {
   id        String   @id @default(uuid(7)) @db.Uuid
   tenantId  String   @map("tenant_id") @db.Uuid
   groupId   String   @map("group_id") @db.Uuid
+  subjectId String?  @map("subject_id") @db.Uuid
   title     String
   maxScore  Decimal  @map("max_score") @db.Decimal(6, 2)
   date      DateTime @db.Date
