@@ -322,4 +322,5 @@ export const pos: Dictionary = {
   'لا يكفي للمبلغ.': 'Not enough for the amount.',
   'دفع ببطاقة هدية رصيدها لا يكفي': 'Paid with a gift card that could not cover it',
   'دفع ببطاقة هدية غير معروفة': 'Paid with an unknown gift card',
+  'بيع ببطاقة هدية رُدّ مبلغه بطريقة أخرى': 'A gift card sale was refunded another way',
 };

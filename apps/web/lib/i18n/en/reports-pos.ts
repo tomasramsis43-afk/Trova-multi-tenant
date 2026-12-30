@@ -84,4 +84,5 @@ export const posReports: Dictionary = {
     'Sales and returns of each till in its branch, with tax.',
   'رصيد البطاقة لا يكفي': 'Card balance too low',
   'بطاقة هدية غير معروفة': 'Unknown gift card',
+  'رد مبلغ بطاقة هدية بغيرها': 'Gift card money refunded another way',
 };

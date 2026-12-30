@@ -124,6 +124,8 @@ describe('gift cards and prepaid balance', () => {
     expect(await balanceOf(c, '2118')).toBe(-85);
     expect(await balanceOf(c, '1109')).toBe(0);
 
+    // Loading a card that exists by typing its code is refused.
+    await load({ amount: '5', code: 'ab1234' }).expect(409);
     const back = document({
       kind: 'return',
       originalTxnId: JSON.parse(sale.payload).clientTxnId,
@@ -164,6 +166,35 @@ describe('gift cards and prepaid balance', () => {
       amount: '1',
       accountId: c.acc['1101'],
     }).expect(400);
+  });
+
+  it('flags card money returned as cash, and leaves the card as it is', async () => {
+    const { c, document, sync, line, load } = await shop();
+    const card = (await load({ amount: '200', code: 'CASHED1' }).expect(201)).body as Card;
+    const method = (
+      (await get(c.s, '/v1/pos/payment-methods').expect(200)).body as {
+        id: string;
+        isGiftCard: boolean;
+      }[]
+    ).find((m) => m.isGiftCard)!.id;
+    const sale = document({
+      total: '115',
+      lines: [line],
+      payments: [{ methodId: method, amount: '115', card: 'CASHED1' }],
+    });
+    const back = document({
+      kind: 'return',
+      originalTxnId: JSON.parse(sale.payload).clientTxnId,
+      reason: 'خطأ',
+      total: '115',
+      lines: [{ lineNo: 1, qty: '1' }],
+    });
+    expect((await sync(sale, back)).map((r) => r.status)).toEqual(['posted', 'posted']);
+    const after = (await get(c.s, `/v1/restaurant/gift-cards/${card.id}`).expect(200)).body as Card;
+    expect(after.balance).toBe('85');
+    expect(await balanceOf(c, '2118')).toBe(-85);
+    const sales = (await get(c.s, '/v1/pos/sales').expect(200)).body as { flags: string[] }[];
+    expect(sales.flatMap((x) => x.flags)).toContain('GIFT_CARD_CASHED');
   });
 
   it('loads once when the same request comes again', async () => {

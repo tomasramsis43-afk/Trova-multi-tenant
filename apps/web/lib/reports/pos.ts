@@ -213,6 +213,7 @@ export const POS_REPORTS: readonly ReportInfo[] = [
           LOYALTY_OVERDRAWN: 'نقاط ولاء تتجاوز الرصيد',
           RETURN_OVER_LIMIT: 'مرتجعات تتجاوز حد الوردية',
           GIFT_CARD_SHORT: 'رصيد البطاقة لا يكفي',
+          GIFT_CARD_CASHED: 'رد مبلغ بطاقة هدية بغيرها',
           GIFT_CARD_UNKNOWN: 'بطاقة هدية غير معروفة',
           RX_MISSING: 'دواء مراقب بدون بيانات الوصفة',
           ORDER_MISMATCH: 'لا تطابق طلب المطعم',

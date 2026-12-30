@@ -272,4 +272,6 @@ export const restaurant: Dictionary = {
   'استرداد المبلغ للعميل': 'Refund to the customer',
   'حركة البطاقة': 'Card history',
   الرصيد: 'Balance',
+  'إذا اخترت درج كاشير عليه وردية مفتوحة، يُحسب المبلغ ضمن ما في الدرج.':
+    'If you pick a till drawer with an open shift, the amount counts in its cash.',
 };

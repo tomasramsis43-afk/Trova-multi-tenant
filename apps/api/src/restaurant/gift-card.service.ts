@@ -81,8 +81,10 @@ export class GiftCardService {
     input: { code?: string; holder?: string | null; phone?: string | null },
   ): Promise<string> {
     const wanted = input.code ? cardCode(input.code) : null;
-    const known = wanted ? await this.find(tx, wanted) : null;
-    if (known) return known.id;
+    // A card that exists is loaded by choosing it, so that nobody tops up another's by a slip.
+    if (wanted && (await this.find(tx, wanted))) {
+      throw new ConflictException({ code: 'CARD_CODE_TAKEN' });
+    }
     const id = randomUUID();
     try {
       await tx.restaurantGiftCard.create({
@@ -208,6 +210,10 @@ export class GiftCardService {
       },
       select: { id: true },
     });
+  }
+
+  async paidByCard(tx: TenantTx, posSaleId: string): Promise<boolean> {
+    return (await tx.restaurantGiftCardEntry.count({ where: { posSaleId, kind: 'redeem' } })) > 0;
   }
 
   /** Money back from a card sale goes back onto the card it came from. */

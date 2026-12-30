@@ -209,6 +209,9 @@ export default function GiftCardsPage() {
                 </option>
               ))}
             </SelectField>
+            <p className="t-muted">
+              {tr('إذا اخترت درج كاشير عليه وردية مفتوحة، يُحسب المبلغ ضمن ما في الدرج.')}
+            </p>
             <div className="t-row">
               <button type="submit" className="t-btn t-btn-primary" disabled={busy || !ready}>
                 {open ? tr('شحن الرصيد') : tr('بيع البطاقة')}

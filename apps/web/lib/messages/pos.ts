@@ -39,6 +39,7 @@ export const POS_FLAG: Record<string, string> = {
   DISCOUNT_HIGH: 'خصم أعلى من 10%',
   RETURN_OVER_LIMIT: 'مرتجعات تتجاوز حد الكاشير',
   GIFT_CARD_SHORT: 'دفع ببطاقة هدية رصيدها لا يكفي',
+  GIFT_CARD_CASHED: 'بيع ببطاقة هدية رُدّ مبلغه بطريقة أخرى',
   GIFT_CARD_UNKNOWN: 'دفع ببطاقة هدية غير معروفة',
   RX_MISSING: 'دواء مراقب بدون بيانات الوصفة',
   ORDER_PAID_TWICE: 'أصناف الطلب دُفعت أكثر من مرة',
