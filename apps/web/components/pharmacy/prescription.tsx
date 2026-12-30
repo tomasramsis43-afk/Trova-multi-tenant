@@ -13,6 +13,7 @@ import { ageOf, GENDER } from '../clinic/data';
 import { latin } from '../inventory/common';
 import { errorText, grid, Pending, useLoad } from '../purchases/common';
 import { Alert, Field, SelectField } from '../ui';
+import { Warnings, type Warning } from './interactions';
 import { EMPTY_RX, RxFields, rxBody, type Rx } from './rx-fields';
 import { describeDrug, PHARM, shortQty } from './data';
 
@@ -75,6 +76,7 @@ interface Detail {
 }
 
 interface Quote {
+  warnings?: Warning[];
   lines: { itemId: string; name: string; qty: string; lotCode?: string; amount: string }[];
   total: string;
   patientShare: string;
@@ -587,6 +589,7 @@ export function Prescription({ visitId, onBack }: { visitId: string; onBack: () 
                     ))}
                   </SelectField>
                 ) : null}
+                <Warnings list={quote.warnings} />
                 <RxFields value={rx} onChange={setRx} />
                 <button
                   type="button"

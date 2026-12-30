@@ -56,6 +56,7 @@ import { reserveBlock, syncPending, type Post } from '../../lib/pos/sync';
 import { Dialog, SelectField } from '../ui';
 import { ThemeToggle } from '../../app/theme-toggle';
 import { AlternativesDialog } from './alternatives-dialog';
+import { Warnings, warningsAmong, type Interaction } from '../pharmacy/interactions';
 import { EMPTY_RX, RxFields, rxBody, rxComplete, type Rx } from '../pharmacy/rx-fields';
 import { LotDialog } from './lot-dialog';
 import { OrdersDialog } from './orders-dialog';
@@ -79,6 +80,7 @@ interface Held {
   /** The loyalty member on it. */
   phone?: string;
   rx?: Rx;
+  patientPhone?: string;
 }
 
 type Open =
@@ -101,6 +103,7 @@ const validPercent = (text: string) =>
   text === '' || (/^\d{1,2}(\.\d{1,2})?$/.test(text) && compare(text, String(MAX_DISCOUNT)) <= 0);
 
 const NO_METHODS: PaymentMethod[] = [];
+const NO_INTERACTIONS: Interaction[] = [];
 const NO_REFRESH = async () => false;
 
 // From the catalogue as last fetched, not from a cart held since yesterday.
@@ -119,6 +122,7 @@ export function Cashier({
   scalePrefix = null,
   loyalty = null,
   pharmacyRx = false,
+  interactions = NO_INTERACTIONS,
   openOrder = null,
   onOrderOpened,
   onRefresh = NO_REFRESH,
@@ -143,6 +147,7 @@ export function Cashier({
   loyalty?: Loyalty | null;
   /** The server takes prescription and recipient data on a sale. */
   pharmacyRx?: boolean;
+  interactions?: Interaction[];
   /** An order to show in the orders list as soon as the till is open. */
   openOrder?: string | null;
   onOrderOpened?: () => void;
@@ -160,6 +165,7 @@ export function Cashier({
   const [spend, setSpend] = useState(false);
   const [lookupFailed, setLookupFailed] = useState(false);
   const [rx, setRx] = useState<Rx>(EMPTY_RX);
+  const [patientPhone, setPatientPhone] = useState('');
   /** Counts balance questions, so a late answer is not applied to someone else. */
   const asked = useRef(0);
   /** Set while the cart pays a restaurant order: its items and quantities are then fixed. */
@@ -284,6 +290,12 @@ export function Cashier({
   const rxShort = rxNeeded && !rxComplete(rx);
   // Typed for one customer: gone with the medicine it was for, so it cannot follow to the next.
   if (!rxAsked && !rxNeeded && rx !== EMPTY_RX) setRx(EMPTY_RX);
+  const medicines = cart.flatMap((l) => {
+    const parts = drugOfLine(l)?.parts;
+    return parts ? [{ name: l.item.nameAr, parts }] : [];
+  });
+  const interacting = warningsAmong(medicines, interactions);
+  if (!medicines.length && patientPhone) setPatientPhone('');
   const canPay = priced !== null && discountOk && canSign && !short && !badLink && !rxShort;
   const LOCKED = tr('الأصناف مقفلة أثناء دفع طلب. ألغِ ربط الطلب لتبدأ بيعًا آخر.');
 
@@ -378,6 +390,7 @@ export function Cashier({
   function reset() {
     setMember('');
     setRx(EMPTY_RX);
+    setPatientPhone('');
     setCart([]);
     setDiscount('');
     setOrder(null);
@@ -394,6 +407,7 @@ export function Cashier({
     ...(order ? { order } : {}),
     ...(phone ? { phone } : {}),
     ...(rxBody(rx) ? { rx } : {}),
+    ...(patientPhone ? { patientPhone } : {}),
   });
   async function hold() {
     await saveHeld([...held, onScreen()]);
@@ -411,6 +425,7 @@ export function Cashier({
     setOrder(sale.order ?? null);
     setMember(sale.phone ?? '');
     setRx(sale.rx ?? EMPTY_RX);
+    setPatientPhone(sale.patientPhone ?? '');
     setOpen(null);
     void saveHeld(next);
   }
@@ -440,6 +455,7 @@ export function Cashier({
     if (cart.length > 0 && !order) await saveHeld([...held, onScreen()]);
     setMember('');
     setRx(EMPTY_RX);
+    setPatientPhone('');
     setCart(made.cart);
     setOrder(made.link);
     setDiscount('');
@@ -556,6 +572,7 @@ export function Cashier({
         ...(member ? { loyalty: { phone: member, ...(points ? { points } : {}) } } : {}),
         // Only with a medicine that calls for it: nothing is left over from another sale.
         ...((rxAsked || rxNeeded) && rxBody(rx) ? { rx: rxBody(rx) } : {}),
+        ...(pharmacyRx && /^\d{7,15}$/.test(patientPhone) ? { patientPhone } : {}),
       });
       reset();
       setOpen({ kind: 'receipt', number: `${config.deviceCode}-${sale.seq}`, data, fresh: true });
@@ -1024,6 +1041,22 @@ export function Cashier({
                   <p className="pos-muted">{tr('تُخصم {n} نقطة من هذا البيع.', { n: points })}</p>
                 ) : null}
               </>
+            ) : null}
+            <Warnings list={interacting} />
+            {pharmacyRx && medicines.length ? (
+              <label className="pos-row">
+                <span>{tr('جوال المريض (لملفه الدوائي)')}</span>
+                <input
+                  className="t-input t-num"
+                  inputMode="numeric"
+                  aria-label={tr('جوال المريض (لملفه الدوائي)')}
+                  placeholder={loyalty ? tr('فارغ = جوال النقاط') : undefined}
+                  value={patientPhone}
+                  onChange={(e) =>
+                    setPatientPhone(latin(e.target.value).replace(/\D/g, '').slice(0, 15))
+                  }
+                />
+              </label>
             ) : null}
             {rxAsked || rxNeeded ? (
               <RxFields value={rx} onChange={setRx} required={rxNeeded} />

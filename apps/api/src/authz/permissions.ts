@@ -917,6 +917,18 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Complete entries of the controlled medicines register',
   },
   {
+    key: 'pharmacy.patients.view',
+    module: 'pharmacy',
+    nameAr: 'عرض الملفات الدوائية للمرضى ومواعيد إعادة الصرف',
+    nameEn: 'View patient medicine files and refill dates',
+  },
+  {
+    key: 'pharmacy.patients.manage',
+    module: 'pharmacy',
+    nameAr: 'إضافة الملفات الدوائية للمرضى وتعديلها',
+    nameEn: 'Add and edit patient medicine files',
+  },
+  {
     key: 'pharmacy.insurance.sell',
     module: 'pharmacy',
     nameAr: 'الصرف على التأمين ومتابعة المطالبات',
@@ -1137,7 +1149,10 @@ export const OWNER_ROLE = 'owner';
  * earns, and patients and their records. The owner gives those out on purpose.
  */
 export const readsAll = (key: string): boolean =>
-  /\.view(_all)?$/.test(key) && key !== 'payroll.runs.view' && !key.startsWith('clinic.');
+  /\.view(_all)?$/.test(key) &&
+  key !== 'payroll.runs.view' &&
+  !key.startsWith('clinic.') &&
+  key !== 'pharmacy.patients.view';
 
 /** System roles created with every company. The owner role always holds every permission. */
 export const SYSTEM_ROLES = [

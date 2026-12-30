@@ -15,6 +15,7 @@ import { sellableLots, type SellableLot } from '../pos/pos.service.js';
 import { effectivePrice, listPrices } from '../sales/list-prices.js';
 import { ReceiptService, receivingAccounts } from '../sales/receipt.service.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
+import { linkPatient } from './patient-link.js';
 import { requireRx, saveRx, type Rx } from './rx.js';
 
 const deskScope = (branchId: string): BranchScope => ({
@@ -39,6 +40,8 @@ export interface SellInput extends DispenseInput {
   accountId?: string;
   /** Required when a line is a controlled medicine. */
   rx?: Rx;
+  /** Puts the sale in this patient's file, when there is one. */
+  patientPhone?: string;
   /** The bill and batches the pharmacist was shown: refused if any of it changed since. */
   total: string;
   patientShare: string;
@@ -255,6 +258,7 @@ export class DispenseService {
       memo: input.approvalNo ? `تأمين ${input.approvalNo}` : 'تأمين',
       rx: input.rx,
     });
+    await linkPatient(tx, ctx.tenantId, sale.invoiceId, input.patientPhone);
     await tx.pharmacyClaim.create({
       data: {
         id: input.requestId,

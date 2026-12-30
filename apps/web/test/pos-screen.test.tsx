@@ -152,6 +152,48 @@ describe('cashier', () => {
     });
   });
 
+  it('warns of an interaction and puts the sale in the patient file by phone', async () => {
+    const med = (id: string, code: string, name: string, part: string) => ({
+      ...ITEM,
+      id,
+      barcode: code,
+      nameAr: name,
+      drug: {
+        ingredient: part,
+        key: part,
+        parts: [part],
+        strength: null,
+        form: null,
+        prescription: false,
+      },
+    });
+    const store = await setup(
+      [
+        med(ITEM.id, '1', 'دواء أ', 'warfarin'),
+        med('22222222-2222-4222-8222-222222222222', '2', 'دواء ب', 'aspirin'),
+      ],
+      offline,
+      {
+        pharmacyRx: true,
+        interactions: [{ a: 'aspirin', b: 'warfarin', severity: 'major', note: null }],
+      },
+    );
+    scan('1');
+    expect(screen.queryByText(/تعارض شديد/)).toBeNull();
+    scan('2');
+    expect(screen.getByText('تعارض شديد: دواء أ + دواء ب')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('جوال المريض (لملفه الدوائي)'), {
+      target: { value: '0500123456' },
+    });
+    // A warning never blocks the sale.
+    fireEvent.click(payButton());
+    fireEvent.change(screen.getByLabelText('المبلغ المستلم'), { target: { value: '23' } });
+    fireEvent.click(screen.getByRole('button', { name: 'تأكيد الدفع' }));
+    await screen.findByText('فاتورة ضريبية مبسطة');
+    const [sale] = await store.listSales('pending');
+    expect(JSON.parse(sale!.payload).patientPhone).toBe('0500123456');
+  });
+
   it('holds a sale and brings it back', async () => {
     await setup();
     scan('6281001');

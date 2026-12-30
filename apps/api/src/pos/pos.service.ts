@@ -25,6 +25,7 @@ import { offersOn } from '../sales/offers.js';
 import { ReceiptService } from '../sales/receipt.service.js';
 import { COMPANY_SCOPE } from '../authz/branch-scope.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
+import { linkPatient } from '../pharmacy/patient-link.js';
 import { anyControlled, RxFields, rxComplete, saveRx } from '../pharmacy/rx.js';
 import { balanceByPhone, loyaltyOf, recordReturnPoints, recordSalePoints } from './loyalty.js';
 
@@ -91,6 +92,11 @@ const salePayload = z.strictObject({
     .optional(),
   /** The prescription and recipient, on medicines that call for them. */
   rx: RxFields.optional(),
+  /** Puts the sale in the patient's medicine file. */
+  patientPhone: z
+    .string()
+    .regex(/^\d{7,15}$/)
+    .optional(),
 });
 const SalePayload = salePayload.refine((p) => compare(paidOtherwise(p), p.total) <= 0);
 type SalePayload = z.infer<typeof salePayload>;
@@ -732,6 +738,7 @@ export class PosService {
     }
     await this.invoices.post(tx, ctx, invoice.id, { allowNegativeStock: true, till: true });
     await saveRx(tx, ctx, invoice.id, p.rx);
+    await linkPatient(tx, ctx.tenantId, invoice.id, p.patientPhone ?? p.loyalty?.phone);
     const parts = [];
     for (const paid of p.payments ?? []) {
       // The stored sale is locked and posts once, so these receipts need no key of their own.

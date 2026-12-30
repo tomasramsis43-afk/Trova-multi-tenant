@@ -14,6 +14,7 @@ import { Alert, Loading } from '../ui';
 import { Cashier } from './cashier';
 import { LockScreen, OpenShift, RegisterDevice } from './gates';
 import { tr } from '../../lib/i18n';
+import type { Interaction } from '../pharmacy/interactions';
 
 interface Access {
   companyId: string;
@@ -42,6 +43,7 @@ type View =
       scalePrefix: string | null;
       loyalty: Loyalty | null;
       pharmacyRx: boolean;
+      interactions: Interaction[];
       methods: PaymentMethod[];
     };
 
@@ -115,6 +117,7 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
           scalePrefix?: string;
           loyalty?: Loyalty;
           pharmacyRx?: boolean;
+          interactions?: Interaction[];
           vatNumber?: string | null;
           logo?: string | null;
           taxQr?: boolean;
@@ -127,6 +130,8 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
         await store.setMeta('scalePrefix', state.scalePrefix ?? null);
         await store.setMeta('loyalty', state.loyalty ?? null);
         await store.setMeta('pharmacyRx', state.pharmacyRx === true);
+        // Its presence also says the server takes a patient's phone on a sale.
+        await store.setMeta('interactions', state.interactions ?? null);
         // An older server sends no list, and would refuse a sale that names a method.
         await store.setMeta('paymentMethods', state.paymentMethods ?? []);
         if (state.vatNumber !== undefined) {
@@ -155,6 +160,7 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
       loyalty: (await store.getMeta<Loyalty | null>('loyalty')) ?? null,
       methods: (await store.getMeta<PaymentMethod[]>('paymentMethods')) ?? [],
       pharmacyRx: (await store.getMeta<boolean>('pharmacyRx')) ?? false,
+      interactions: (await store.getMeta<Interaction[] | null>('interactions')) ?? [],
     });
   }, [store, call]);
 
@@ -260,6 +266,7 @@ export function PosApp({ store: given, call = api as Call }: { store?: PosStore;
             scalePrefix={view.scalePrefix}
             loyalty={view.loyalty}
             pharmacyRx={view.pharmacyRx}
+            interactions={view.interactions}
             openOrder={wanted}
             onOrderOpened={opened}
             methods={view.methods}

@@ -67,7 +67,9 @@ describe('patient merge: every table that names a patient', () => {
          WHERE confrelid = 'clinic_patients'::regclass
         UNION
         SELECT table_name FROM information_schema.columns
-         WHERE table_schema = 'public' AND column_name LIKE '%patient_id%'`);
+         WHERE table_schema = 'public' AND column_name LIKE '%patient_id%'
+           -- The pharmacy's patient files are its own (pharmacy_patients), not the clinic's.
+           AND table_name NOT LIKE 'pharmacy\\_patient%' AND table_name <> 'pharmacy_refills'`);
       // The merge log and a merged file name patients by their own columns, on purpose.
       const tables = rows
         .map((r) => r.t)

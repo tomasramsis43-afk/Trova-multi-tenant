@@ -749,6 +749,24 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['مراقب', 'سجل', 'controlled'],
   },
   {
+    id: 'pharmacy-patients',
+    title: 'ملفات المرضى',
+    href: '/pharmacy/patients',
+    group: 'pharmacy',
+    anyOf: ['pharmacy.patients.view'],
+    module: 'pharmacy',
+    keywords: ['مريض', 'إعادة صرف', 'patients'],
+  },
+  {
+    id: 'pharmacy-interactions',
+    title: 'تعارض الأدوية',
+    href: '/pharmacy/interactions',
+    group: 'pharmacy',
+    anyOf: ['pharmacy.drugs.view'],
+    module: 'pharmacy',
+    keywords: ['تعارض', 'تداخل', 'interactions'],
+  },
+  {
     id: 'pharmacy-prescriptions',
     title: 'صرف الوصفات', // terminology-ignore: medical prescriptions, not recipes
     href: '/pharmacy/prescriptions',

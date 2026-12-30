@@ -39,6 +39,7 @@ import { checkMoneyAccount } from './pos-settings.controller.js';
 import { parsePublicKey, PosService } from './pos.service.js';
 import { receivingAccounts } from '../sales/receipt.service.js';
 import { loginName } from '../auth/staff.js';
+import { allInteractions, ingredients } from '../pharmacy/interactions.js';
 import { balanceByPhone, loyaltyOf } from './loyalty.js';
 
 const money = z.string().regex(/^\d{1,14}(\.\d{1,6})?$/);
@@ -122,11 +123,15 @@ async function drawerAccounts(tx: TenantTx, scope: BranchScope, id?: string) {
 }
 
 /** The lines of a refused sale that name an item. Nothing in it is trusted. */
-/** The prescription and recipient on a signed sale are the register's to show, nobody else's. */
-function withoutRx(payload: string): string {
+/** The fields of a signed sale that not everyone who reviews refused sales may see. */
+function without(payload: string, hidden: string[]): string {
+  if (!hidden.length) return payload;
   try {
-    const { rx, ...rest } = JSON.parse(payload) as { rx?: unknown };
-    return rx === undefined ? payload : JSON.stringify(rest);
+    const sale = JSON.parse(payload) as Record<string, unknown>;
+    if (hidden.every((k) => sale[k] === undefined)) return payload;
+    return JSON.stringify(
+      Object.fromEntries(Object.entries(sale).filter(([k]) => !hidden.includes(k))),
+    );
   } catch {
     return '';
   }
@@ -155,6 +160,7 @@ const drugOf = (d: {
 }) => ({
   ingredient: d.ingredient,
   key: d.ingredientKey,
+  parts: ingredients(d.ingredient),
   strength: d.strength,
   form: d.form,
   prescription: d.prescription,
@@ -421,7 +427,9 @@ export class PosController {
         // A till names a member on a sale only once it has seen this.
         ...(loyalty ? { loyalty } : {}),
         // A till sends prescription data only once it has seen this.
-        ...(req.access!.modules.has('pharmacy') ? { pharmacyRx: true } : {}),
+        ...(req.access!.modules.has('pharmacy')
+          ? { pharmacyRx: true, interactions: await allInteractions(tx) }
+          : {}),
       };
     });
   }
@@ -873,10 +881,13 @@ export class PosController {
       });
       const itemName = new Map(items.map((i) => [i.id, i.nameAr]));
       const userName = new Map(users.map((u) => [u.id, loginName(u.email)]));
-      const recipients = AuthzService.allows(req.grants!, 'pharmacy.register.view');
+      const hidden = [
+        ...(AuthzService.allows(req.grants!, 'pharmacy.register.view') ? [] : ['rx']),
+        ...(AuthzService.allows(req.grants!, 'pharmacy.patients.view') ? [] : ['patientPhone']),
+      ];
       return rows.map(({ syncedBy, ...r }, n) => ({
         ...r,
-        payload: recipients ? r.payload : withoutRx(r.payload),
+        payload: without(r.payload, hidden),
         cashier: userName.get(syncedBy) ?? null,
         items: lines[n]!.map((l) => ({ name: itemName.get(l.itemId) ?? null, qty: l.qty })),
       }));
