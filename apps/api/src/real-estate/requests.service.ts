@@ -12,7 +12,7 @@ import { branchWhere, inBranchScope, type BranchScope } from '../authz/branch-sc
 import { companyDay } from '../clinic/common.js';
 import type { Ctx } from '../restaurant/common.js';
 import { addCharge, audit, lockLease, requireExact } from './common.js';
-import { payCost } from './costs.js';
+import { payCost, unusedPayment } from './costs.js';
 import { OwnersService } from './owners.service.js';
 
 export interface RequestInput {
@@ -163,13 +163,6 @@ export class RequestsService {
     return row;
   }
 
-  /** The same payment cannot close two requests. */
-  private async unused(tx: TenantTx, link: { ownerMoveId?: string; expenseEntryId?: string }) {
-    if (await tx.reRequest.count({ where: link })) {
-      throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
-    }
-  }
-
   /**
    * The work is done. A cost is booked as the company's expense, or taken out of the owner's money
    * for a managed property; and what the tenant must pay of it becomes a charge on their contract.
@@ -188,6 +181,17 @@ export class RequestsService {
     const { property } = await this.unit(tx, scope, row.unitId);
     let expenseEntryId: string | null = null;
     let ownerMoveId: string | null = null;
+    // The contract before the owner, as everywhere else.
+    let lease: Awaited<ReturnType<typeof lockLease>> | null = null;
+    if (input.recharge) {
+      await requireExact(tx, input.recharge);
+      if (!row.leaseId) throw new ConflictException({ code: 'NO_TENANT_TO_CHARGE' });
+      lease = await lockLease(tx, scope, row.leaseId);
+      if (lease.status !== 'active') throw new ConflictException({ code: 'NO_TENANT_TO_CHARGE' });
+      if (input.cost && lease.ownerId !== property.ownerId) {
+        throw new ConflictException({ code: 'BILL_OWNER_CHANGED' });
+      }
+    }
     if (input.cost) {
       ({ expenseEntryId, ownerMoveId } = await payCost(
         tx,
@@ -208,16 +212,12 @@ export class RequestsService {
           memo: `صيانة ${property.name}: ${row.title}`,
         },
       ));
-      await this.unused(tx, ownerMoveId ? { ownerMoveId } : { expenseEntryId: expenseEntryId! });
+      await unusedPayment(tx, { expenseEntryId, ownerMoveId });
     }
     let chargeId: string | null = null;
-    if (input.recharge) {
-      await requireExact(tx, input.recharge);
-      if (!row.leaseId) throw new ConflictException({ code: 'NO_TENANT_TO_CHARGE' });
-      const lease = await lockLease(tx, scope, row.leaseId);
-      if (lease.status !== 'active') throw new ConflictException({ code: 'NO_TENANT_TO_CHARGE' });
+    if (lease) {
       chargeId = await addCharge(tx, ctx.tenantId, lease, {
-        amount: input.recharge,
+        amount: input.recharge!,
         dueDate: toDate(day),
         note: `صيانة: ${row.title}`.slice(0, 200),
       });

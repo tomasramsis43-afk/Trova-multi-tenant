@@ -1005,7 +1005,9 @@ describe('utility and service bills', () => {
     await send(c.s, 'post', `/v1/realestate/bills/${body.requestId}/cancel`).expect(200);
     await send(c.s, 'post', `/v1/realestate/bills/${body.requestId}/cancel`).expect(409);
     expect(await statement()).toBe(0);
-    expect((await detail(c, first)).installments.some((i) => i.id === charge.id)).toBe(false);
+    expect((await detail(c, first)).installments.find((i) => i.id === charge.id)!.cancelled).toBe(
+      true,
+    );
   });
 
   it('books a company bill as its expense, and keeps a bill whose charge was collected', async () => {
@@ -1036,5 +1038,37 @@ describe('utility and service bills', () => {
       amount: '90',
     }).expect(201);
     await send(c.s, 'post', `/v1/realestate/bills/${body.requestId}/cancel`).expect(409);
+  });
+
+  it('asks the tenant of the bill’s date, and cancels after a collection was taken back', async () => {
+    const x = await setup();
+    const { c } = x;
+    const owner = (await send(c.s, 'post', '/v1/realestate/owners', { name: 'المالك' }).expect(201))
+      .body.id as string;
+    const b = await building(x, owner);
+    const id = await lease(c, x, b.units[0]!, { deposit: '0' });
+    await send(c.s, 'post', `/v1/realestate/leases/${id}/end`, { date: day(-5) }).expect(200);
+    const body = {
+      propertyId: b.property,
+      requestId: randomUUID(),
+      kind: 'water',
+      total: '90',
+      date: day(-10),
+      dueDate: day(5),
+    };
+    await send(c.s, 'post', '/v1/realestate/bills', body).expect(201);
+    const charge = (await detail(c, id)).installments.at(-1)!;
+    expect(Number(charge.amount)).toBe(30);
+    await send(c.s, 'post', `/v1/realestate/installments/${charge.id}/collect`, {
+      requestId: randomUUID(),
+      accountId: x.cash,
+      amount: '30',
+    }).expect(201);
+    const cancel = `/v1/realestate/bills/${body.requestId}/cancel`;
+    await send(c.s, 'post', cancel).expect(409);
+    const taken = (await detail(c, id)).installments.at(-1)!.collections[0]!.id;
+    await send(c.s, 'post', `/v1/realestate/collections/${taken}/reverse`).expect(200);
+    await send(c.s, 'post', cancel).expect(200);
+    expect((await detail(c, id)).installments.at(-1)!.cancelled).toBe(true);
   });
 });

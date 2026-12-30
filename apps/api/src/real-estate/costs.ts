@@ -82,3 +82,16 @@ export async function payCost(
   }
   return { expenseEntryId: voucher.entryId, ownerMoveId: null };
 }
+
+/** The same payment cannot stand for two things. */
+export async function unusedPayment(
+  tx: TenantTx,
+  paid: { expenseEntryId: string | null; ownerMoveId: string | null },
+): Promise<void> {
+  const link = paid.ownerMoveId
+    ? { ownerMoveId: paid.ownerMoveId }
+    : { expenseEntryId: paid.expenseEntryId! };
+  if ((await tx.reRequest.count({ where: link })) || (await tx.reBill.count({ where: link }))) {
+    throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
+  }
+}

@@ -58,5 +58,7 @@ export const REAL_ESTATE_ERRORS: Record<string, string> = {
   BILL_NOT_FOUND: 'الفاتورة غير موجودة.',
   BILL_CANCELLED: 'أُلغيت هذه الفاتورة من قبل.',
   CHARGE_HAS_MONEY: 'لا يمكن الإلغاء بعد فوترة أحد المستأجرين أو تسجيل تحصيل عليه.',
+  BILL_OWNER_CHANGED:
+    'أحد العقود موقّع باسم مالك سابق للعقار. سجّل دون دفع، وسجّل الدفع من كشف المالك.',
   CHART_GROUP_MISSING: 'دليل الحسابات ناقص مجموعة الالتزامات المتداولة.',
 };

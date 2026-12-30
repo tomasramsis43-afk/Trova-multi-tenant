@@ -152,11 +152,13 @@ export function BillDialog({
         onChange={(e) => change(setUnit)(e.target.value)}
       >
         <option value="">{tr('كل وحدات العقار')}</option>
-        {property?.units.map((u) => (
-          <option key={u.id} value={u.id}>
-            {u.code}
-          </option>
-        ))}
+        {property?.units
+          .filter((u) => u.status !== 'sold')
+          .map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.code}
+            </option>
+          ))}
       </SelectField>
       {unitId ? null : (
         <>
@@ -261,7 +263,7 @@ export function BillDialog({
         <ul>
           {shares.map((s) => (
             <li key={s.unit}>
-              {s.unit} — {s.tenant ?? tr('شاغرة، لا تُحمَّل على أحد')}:{' '}
+              {s.unit} — {s.tenant ?? tr('لا تُحمَّل على أحد')}:{' '}
               <span className="t-num">{formatAmount(s.amount)}</span>
             </li>
           ))}

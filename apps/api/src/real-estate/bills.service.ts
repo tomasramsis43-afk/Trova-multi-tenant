@@ -14,8 +14,8 @@ import { branchWhere, inBranchScope, type BranchScope } from '../authz/branch-sc
 import { companyDay } from '../clinic/common.js';
 import { liveInvoices } from '../projects/billed.js';
 import type { Ctx } from '../restaurant/common.js';
-import { addCharge, audit, lockLease, requireExact, soldUnits } from './common.js';
-import { payCost } from './costs.js';
+import { addCharge, audit, lockLease, requireExact } from './common.js';
+import { payCost, unusedPayment } from './costs.js';
 import { OwnersService } from './owners.service.js';
 
 export type BillKind = 'water' | 'electricity' | 'service';
@@ -70,25 +70,27 @@ export class BillsService {
     await requireExact(tx, input.total);
     if (compare(input.total, '0') <= 0) throw new BadRequestException({ code: 'AMOUNT_INVALID' });
     const all = await tx.reUnit.findMany({
-      where: { propertyId, ...(input.unitId ? { id: input.unitId } : { isActive: true }) },
+      where: { propertyId, ...(input.unitId ? { id: input.unitId } : {}) },
       orderBy: { code: 'asc' },
     });
     if (input.unitId && !all.length) throw new NotFoundException({ code: 'UNIT_NOT_FOUND' });
-    const sold = await soldUnits(
-      tx,
-      all.map((u) => u.id),
-    );
     const leases = await tx.reLease.findMany({
       where: {
         unitId: { in: all.map((u) => u.id) },
-        status: 'active',
+        // Who rented on the bill's date, even if the contract has ended since.
         startDate: { lte: day },
-        endDate: { gte: day },
+        OR: [
+          { status: 'active', endDate: { gte: day } },
+          { status: 'ended', endedOn: { gte: day } },
+        ],
       },
-      select: { id: true, unitId: true, customerId: true },
+      select: { id: true, unitId: true, customerId: true, ownerId: true },
     });
     const lease = new Map(leases.map((l) => [l.unitId, l]));
-    const units = all.filter((u) => !sold.has(u.id) && (!input.occupiedOnly || lease.has(u.id)));
+    // A sold or vacant unit keeps its part, charged to no one, so the tenants do not pay it.
+    const units = all.filter((u) =>
+      input.occupiedOnly ? lease.has(u.id) : !!input.unitId || u.isActive || lease.has(u.id),
+    );
     if (!units.length) throw new ConflictException({ code: 'NO_UNITS_TO_SHARE' });
     let weights = units.map(() => '1');
     if (!input.unitId && input.method === 'area') {
@@ -117,6 +119,7 @@ export class BillsService {
         unitId: u.id,
         unit: u.code,
         leaseId: l?.id ?? null,
+        ownerId: l?.ownerId ?? null,
         tenant: l ? (customers.get(l.customerId) ?? null) : null,
         amount: amounts[i]!,
       };
@@ -126,7 +129,8 @@ export class BillsService {
   async preview(tx: TenantTx, ctx: Ctx, scope: BranchScope, input: SplitInput) {
     const property = await this.property(tx, scope, input.propertyId);
     const day = toDate(input.date ?? (await companyDay(tx, ctx.tenantId)));
-    return this.split(tx, property.id, day, input);
+    const shares = await this.split(tx, property.id, day, input);
+    return shares.map(({ unit, tenant, amount }) => ({ unit, tenant, amount }));
   }
 
   async create(
@@ -142,7 +146,11 @@ export class BillsService {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${input.requestId}))`;
     const earlier = await tx.reBill.findUnique({ where: { id: input.requestId } });
     if (earlier) {
-      if (earlier.propertyId !== property.id || compare(earlier.total.toFixed(), input.total)) {
+      if (
+        earlier.propertyId !== property.id ||
+        earlier.kind !== input.kind ||
+        compare(earlier.total.toFixed(), input.total)
+      ) {
         throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
       }
       return { id: earlier.id };
@@ -158,6 +166,18 @@ export class BillsService {
       expenseEntryId: null,
       ownerMoveId: null,
     };
+    const charged = shares.filter((s) => s.leaseId && compare(s.amount, '0') > 0);
+    // The tenant's money goes to whoever owned the property when they signed.
+    if (input.accountId && charged.some((s) => s.ownerId !== property.ownerId)) {
+      throw new ConflictException({ code: 'BILL_OWNER_CHANGED' });
+    }
+    // Contracts before the owner, in one order, as everywhere else.
+    const leases = new Map<string, Awaited<ReturnType<typeof lockLease>>>();
+    for (const id of charged.map((s) => s.leaseId!).sort()) {
+      const lease = await lockLease(tx, scope, id);
+      if (lease.status === 'cancelled') throw new ConflictException({ code: 'LEASE_ENDED' });
+      leases.set(id, lease);
+    }
     if (input.accountId) {
       paid = await payCost(
         tx,
@@ -178,6 +198,7 @@ export class BillsService {
           memo: `${title} - ${property.name}`,
         },
       );
+      await unusedPayment(tx, paid);
     }
     await tx.reBill.create({
       data: {
@@ -197,12 +218,10 @@ export class BillsService {
       },
       select: { id: true },
     });
-    // Contracts are locked in one order, so two bills cannot wait for each other.
-    for (const s of [...shares].sort((a, b) => (a.leaseId ?? '').localeCompare(b.leaseId ?? ''))) {
+    for (const s of shares) {
       let chargeId: string | null = null;
-      if (s.leaseId && compare(s.amount, '0') > 0) {
-        const lease = await lockLease(tx, scope, s.leaseId);
-        if (lease.status !== 'active') throw new ConflictException({ code: 'LEASE_ENDED' });
+      const lease = s.leaseId ? leases.get(s.leaseId) : undefined;
+      if (lease) {
         chargeId = await addCharge(tx, ctx.tenantId, lease, {
           amount: s.amount,
           dueDate: due,
@@ -266,6 +285,18 @@ export class BillsService {
       ).map((c) => [c.id, c.nameAr]),
     );
     const tenant = new Map(leases.map((l) => [l.id, customers.get(l.customerId) ?? null]));
+    // A payment taken back from the owner's statement is no longer paid.
+    const reversed = new Set(
+      (
+        await tx.reOwnerMove.findMany({
+          where: {
+            id: { in: bills.flatMap((b) => b.ownerMoveId ?? []) },
+            reversedAt: { not: null },
+          },
+          select: { id: true },
+        })
+      ).map((m) => m.id),
+    );
     return bills.map((b) => ({
       id: b.id,
       branchId: b.branchId,
@@ -276,7 +307,12 @@ export class BillsService {
       date: iso(b.billDate),
       dueDate: iso(b.dueDate),
       total: b.total.toFixed(),
-      paid: b.ownerMoveId ? 'owner' : b.expenseEntryId ? 'company' : null,
+      paid:
+        b.ownerMoveId && !reversed.has(b.ownerMoveId)
+          ? 'owner'
+          : b.expenseEntryId
+            ? 'company'
+            : null,
       cancelled: !!b.cancelledAt,
       shares: shares
         .filter((s) => s.billId === b.id)
@@ -301,17 +337,6 @@ export class BillsService {
       throw new NotFoundException({ code: 'BILL_NOT_FOUND' });
     }
     if (bill.cancelledAt) throw new ConflictException({ code: 'BILL_CANCELLED' });
-    // The owner is locked before the contracts, the same order as when the bill was made.
-    if (bill.ownerMoveId) {
-      if (!inBranchScope(payouts, bill.branchId)) {
-        throw new ForbiddenException({
-          code: 'PERMISSION_DENIED',
-          permission: 'realestate.payouts',
-        });
-      }
-      const move = await tx.reOwnerMove.findUniqueOrThrow({ where: { id: bill.ownerMoveId } });
-      if (!move.reversedAt) await this.owners.reverseMove(tx, ctx, payouts, move.id);
-    }
     const shares = await tx.reBillShare.findMany({
       where: { billId: id, chargeId: { not: null } },
       orderBy: { leaseId: 'asc' },
@@ -326,11 +351,22 @@ export class BillsService {
       tx,
       rows.map((r) => r.invoiceId),
     );
-    if (billed.size || (await tx.reCollection.count({ where: { installmentId: { in: ids } } }))) {
-      throw new ConflictException({ code: 'CHARGE_HAS_MONEY' });
+    const collected = await tx.reCollection.count({
+      where: { installmentId: { in: ids }, reversedAt: null },
+    });
+    if (billed.size || collected) throw new ConflictException({ code: 'CHARGE_HAS_MONEY' });
+    if (bill.ownerMoveId) {
+      if (!inBranchScope(payouts, bill.branchId)) {
+        throw new ForbiddenException({
+          code: 'PERMISSION_DENIED',
+          permission: 'realestate.payouts',
+        });
+      }
+      const move = await tx.reOwnerMove.findUniqueOrThrow({ where: { id: bill.ownerMoveId } });
+      if (!move.reversedAt) await this.owners.reverseMove(tx, ctx, payouts, move.id);
     }
-    await tx.reBillShare.updateMany({ where: { billId: id }, data: { chargeId: null } });
-    await tx.installment.deleteMany({ where: { id: { in: ids } } });
+    // Kept as cancelled: a reversed collection still points at them.
+    await tx.installment.updateMany({ where: { id: { in: ids } }, data: { cancelled: true } });
     await tx.reBill.update({
       where: { id },
       data: { cancelledAt: new Date() },

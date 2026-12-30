@@ -307,4 +307,7 @@ export const realEstate: Dictionary = {
   'لم تُدفع بعد': 'Not paid yet',
   'عرض التوزيع': 'Show the split',
   'شاغرة، لا تُحمَّل على أحد': 'vacant, charged to no one',
+  'أحد العقود موقّع باسم مالك سابق للعقار. سجّل دون دفع، وسجّل الدفع من كشف المالك.':
+    "One contract was signed for a previous owner of the property. Record the bill unpaid, and record the payment from the owner's statement.",
+  'لا تُحمَّل على أحد': 'Charged to no one',
 };

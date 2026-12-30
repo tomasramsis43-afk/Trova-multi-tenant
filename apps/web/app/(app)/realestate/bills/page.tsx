@@ -86,7 +86,7 @@ export default function BillsPage() {
                         <ul>
                           {b.shares.map((s) => (
                             <li key={s.unit}>
-                              {s.unit} — {s.tenant ?? tr('شاغرة')}:{' '}
+                              {s.unit} — {s.tenant ?? tr('لا تُحمَّل على أحد')}:{' '}
                               <span className="t-num">{formatAmount(s.amount)}</span>
                             </li>
                           ))}
@@ -108,7 +108,9 @@ export default function BillsPage() {
                       ) : null}
                     </td>
                     <td>
-                      {manage && !b.cancelled ? (
+                      {manage &&
+                      !b.cancelled &&
+                      (b.paid !== 'owner' || can(access, 'realestate.payouts')) ? (
                         <button
                           type="button"
                           className="t-btn t-btn-ghost t-btn-sm"
