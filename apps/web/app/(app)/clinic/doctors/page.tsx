@@ -2,9 +2,11 @@
 
 import dynamic from 'next/dynamic';
 import { useState } from 'react';
+import { CallDisplaysPanel } from '../../../../components/clinic/call-displays';
 import { useClinicAccess, useDoctors, type Doctor } from '../../../../components/clinic/data';
 import { ConsentTemplatesPanel } from '../../../../components/clinic/consent-templates';
 import { DiagnosisCodesPanel } from '../../../../components/clinic/diagnosis-codes';
+import { WebRequestsSetting } from '../../../../components/clinic/web-requests-setting';
 import { BillingSettingsPanel } from '../../../../components/clinic/billing-settings';
 import { Pending } from '../../../../components/purchases/common';
 import { Empty } from '../../../../components/ui';
@@ -106,6 +108,8 @@ export default function ClinicDoctorsPage() {
           )}
         </section>
       )}
+      {manage ? <CallDisplaysPanel /> : null}
+      {manage && access.modules.includes('website') ? <WebRequestsSetting /> : null}
       {manage ? <BillingSettingsPanel /> : null}
       {manage ? <DiagnosisCodesPanel /> : null}
       {manage ? <ConsentTemplatesPanel /> : null}

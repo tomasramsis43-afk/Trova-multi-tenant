@@ -16,6 +16,7 @@ export interface DoctorInput {
   phone?: string | null;
   fee?: string;
   slotMinutes?: number;
+  room?: string | null;
   isActive?: boolean;
 }
 
@@ -89,6 +90,7 @@ export class ClinicSetupService {
       phone: r.phone,
       fee: withFees ? r.fee.toFixed() : null,
       slotMinutes: r.provider.slotMinutes,
+      room: r.roomLabel,
       isActive: r.provider.isActive,
     }));
   }
@@ -144,6 +146,7 @@ export class ClinicSetupService {
         specialty: input.specialty ?? null,
         phone: input.phone ?? null,
         fee: input.fee ?? '0',
+        roomLabel: input.room ?? null,
       },
     });
     await audit(tx, ctx, 'doctor.create', 'clinic_doctor', provider.id);
@@ -184,6 +187,7 @@ export class ClinicSetupService {
         specialty: input.specialty,
         phone: input.phone,
         fee: input.fee,
+        roomLabel: input.room,
       },
     });
     await audit(tx, ctx, 'doctor.update', 'clinic_doctor', id);

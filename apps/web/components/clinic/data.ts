@@ -37,6 +37,8 @@ export interface Doctor {
   phone: string | null;
   fee: string | null;
   slotMinutes: number;
+  /** Absent from a server without the call screen. */
+  room?: string | null;
   isActive: boolean;
 }
 export interface Appointment {
@@ -48,6 +50,8 @@ export interface Appointment {
   followUp: boolean;
   reason: string | null;
   arrivedAt: string | null;
+  /** Absent from a server without the call screen. */
+  calledAt?: string | null;
   paid: boolean;
   testsDue: boolean;
   doctor: { id: string; name: string };

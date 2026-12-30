@@ -15,11 +15,13 @@ const BLOOD = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 export function PatientDialog({
   patient,
   name,
+  phone,
   onClose,
   onSaved,
 }: {
   patient?: Patient;
   name?: string;
+  phone?: string;
   onClose: () => void;
   onSaved: (id: string, name: string) => void;
 }) {
@@ -27,7 +29,7 @@ export function PatientDialog({
   const writesRecords = may('records.view') && may('records.write');
   const [before] = useState(() => ({
     name: patient?.name ?? name ?? '',
-    phone: patient?.phone ?? '',
+    phone: patient?.phone ?? phone ?? '',
     nationalId: patient?.nationalId ?? '',
     birthDate: patient?.birthDate ?? '',
     gender: patient?.gender ?? '',

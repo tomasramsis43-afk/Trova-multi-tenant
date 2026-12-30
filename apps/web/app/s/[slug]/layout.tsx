@@ -58,6 +58,7 @@ export default async function SiteLayout({ params, children }: Props) {
         shop={Boolean(site.shop)}
         pages={site.pages}
         contact={contact}
+        appointments={site.appointments}
       />
       <main id="st-main">{children}</main>
       <Footer slug={slug} site={site} />
