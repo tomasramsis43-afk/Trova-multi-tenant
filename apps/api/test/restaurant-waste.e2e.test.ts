@@ -126,12 +126,13 @@ describe('restaurant waste', () => {
       expect.objectContaining({ reason: 'preparation', entries: 1, cost: '27.00' }),
     ]);
 
-    // The cost is in the waste account of the ledger.
+    // A second write-off goes to the same account, not to a new one.
     const accounts = (await get(s, '/v1/accounting/accounts').expect(200)).body as {
       code: string;
       id: string;
     }[];
-    expect(accounts.some((a) => a.code === '5114')).toBe(true);
+    await post(s, '/v1/restaurant/waste', entry(c, [{ itemId: bun, qty: '1' }]));
+    expect(accounts.filter((a) => a.code.startsWith('511') && a.code >= '5114')).toHaveLength(1);
   });
 
   it('leaves a reversed write-off out of the reports', async () => {
@@ -180,6 +181,35 @@ describe('restaurant waste', () => {
       400,
     );
     expect(await log(s, c)).toEqual([]);
+  });
+
+  it('reuses the account it last used when the template code is taken, and refuses edits', async () => {
+    const { c, bun } = await restaurant();
+    const { s } = c;
+    const accounts = async () =>
+      (await get(s, '/v1/accounting/accounts').expect(200)).body as {
+        code: string;
+        id: string;
+        nameAr: string;
+      }[];
+    await post(s, '/v1/restaurant/waste', entry(c, [{ itemId: bun, qty: '1' }]));
+    const made = (await accounts()).find((a) => a.code === '5114')!;
+    await send(s, 'patch', `/v1/accounting/accounts/${made.id}`, {
+      version: 1,
+      nameAr: 'فاقد المطبخ',
+      nameEn: 'Kitchen loss',
+    }).expect(200);
+    const before = (await accounts()).length;
+    await post(s, '/v1/restaurant/waste', entry(c, [{ itemId: bun, qty: '1' }]));
+    expect(await accounts()).toHaveLength(before);
+
+    const tomorrow = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    await send(
+      s,
+      'post',
+      '/v1/restaurant/waste',
+      entry(c, [{ itemId: bun, qty: '1' }], { date: tomorrow }),
+    ).expect(400);
   });
 
   it('keeps the log to its company, and hides the cost without the reports permission', async () => {

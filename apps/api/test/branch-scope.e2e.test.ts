@@ -2274,6 +2274,9 @@ describe('everything that did not opt in', () => {
         'shared SetupController.stations',
         'shared SuppliersController.suppliers',
         'shared SuppliersController.taxCodes',
+        'scoped WasteController.list',
+        'scoped WasteController.options',
+        'scoped WasteController.record',
       ].sort(),
     );
   });

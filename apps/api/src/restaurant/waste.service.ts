@@ -1,9 +1,11 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
 import { add, isZero, round } from '@trova/money';
-import { findOrCreate } from '../accounting/template-accounts.js';
+import { findOrCreate, templateAccount, usable } from '../accounting/template-accounts.js';
+import { fmt } from '../accounting/dates.js';
 import { StockAdjustmentService } from '../inventory/stock-adjustment.service.js';
 import { baseNeed } from '../manufacturing/recipe-consumption.js';
+import { today } from '../projects/projects.service.js';
 import { audit, isDuplicate, type Ctx } from './common.js';
 
 export const WASTE_REASONS = [
@@ -37,6 +39,9 @@ export class WasteService {
   constructor(private readonly adjustments: StockAdjustmentService) {}
 
   async record(tx: TenantTx, ctx: Ctx, input: WasteInput) {
+    if (fmt(input.date) > (await today(tx, ctx.tenantId))) {
+      throw new BadRequestException({ code: 'WASTE_DATE_AHEAD' });
+    }
     const keys = new Set(input.lines.map((l) => `${l.itemId}\t${l.lotCode ?? ''}`));
     if (keys.size !== input.lines.length) throw new BadRequestException({ code: 'DUPLICATE_ITEM' });
     const ids = [...new Set(input.lines.map((l) => l.itemId))];
@@ -85,12 +90,7 @@ export class WasteService {
       .sort((a, b) => a.itemId.localeCompare(b.itemId));
     if (!out.length) throw new BadRequestException({ code: 'QTY_INVALID' });
 
-    const offsetAccountId = await findOrCreate(
-      tx,
-      ctx.tenantId,
-      WASTE_ACCOUNT.code,
-      WASTE_ACCOUNT.type,
-    );
+    const offsetAccountId = await this.account(tx, ctx.tenantId);
     const draft = await this.adjustments.createDraft(tx, ctx, {
       kind: 'adjustment',
       warehouseId: input.warehouseId,
@@ -132,6 +132,33 @@ export class WasteService {
       status: posted.status,
     });
     return { id: input.id, ...posted };
+  }
+
+  /**
+   * Where the company's waste goes: the account of its last write-off, or one of the template's
+   * name (its code may be taken by something else), or a new one.
+   */
+  private async account(tx: TenantTx, tenantId: string): Promise<string> {
+    const last = await tx.restaurantWaste.findFirst({
+      orderBy: { createdAt: 'desc' },
+      select: { adjustmentId: true },
+    });
+    const used =
+      last &&
+      (await tx.stockAdjustment.findUnique({
+        where: { id: last.adjustmentId },
+        select: { offsetAccountId: true },
+      }));
+    const { nameAr, nameEn } = await templateAccount(tx, WASTE_ACCOUNT.code, WASTE_ACCOUNT.type);
+    const found = await tx.account.findFirst({
+      where: {
+        ...usable(WASTE_ACCOUNT.type),
+        OR: [...(used ? [{ id: used.offsetAccountId }] : []), { nameAr }, { nameEn }],
+      },
+      orderBy: { code: 'asc' },
+      select: { id: true },
+    });
+    return found?.id ?? findOrCreate(tx, tenantId, WASTE_ACCOUNT.code, WASTE_ACCOUNT.type);
   }
 
   /** Dishes are only known while the recipes app is on. */

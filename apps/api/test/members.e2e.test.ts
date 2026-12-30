@@ -569,6 +569,7 @@ describe('ready roles', () => {
       '20270501010000_clinic_blood_cssd_roles',
       '20270801010000_pharmacy_register_role',
       '20270802010000_pharmacy_patients_role',
+      '20270901010000_restaurant_waste_role',
     ]
       .map((m) =>
         readFileSync(

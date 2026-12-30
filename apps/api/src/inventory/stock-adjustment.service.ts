@@ -114,6 +114,10 @@ export class StockAdjustmentService implements OnModuleInit {
     if (await tx.stockCount.findFirst({ where: { adjustmentId: id }, select: { id: true } })) {
       throw new ConflictException({ code: 'FROM_STOCK_COUNT' });
     }
+    // Its reason and dishes describe these lines; changing them would falsify the waste log.
+    if (await tx.restaurantWaste.count({ where: { adjustmentId: id } })) {
+      throw new ConflictException({ code: 'FROM_WASTE' });
+    }
     const branchId = await this.validate(tx, input, projectId);
     // Kept while the project stays; another project has other items.
     // One whose item a change order has since taken out is dropped, so the draft can be saved.

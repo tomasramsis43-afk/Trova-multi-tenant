@@ -3,13 +3,7 @@ import { z } from 'zod';
 import { DateOnly, fmt, toDate } from '../accounting/dates.js';
 import { SessionGuard } from '../auth/session.guard.js';
 import { requireWarehouse } from '../authz/branch-docs.js';
-import {
-  BranchScoped,
-  branchScope,
-  branchWhere,
-  inBranchScope,
-  scopeFor,
-} from '../authz/branch-scope.js';
+import { BranchScoped, branchScope, inBranchScope, scopeFor } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
   RequireAnyPermission,
@@ -115,17 +109,23 @@ export class WasteController {
     const scope = branchScope(req);
     const money = inBranchScope(scopeFor(req.grants!, 'restaurant.reports.view'), q.branchId);
     return inTenant(this.prisma, req, async (tx) => {
-      const found = await tx.restaurantWaste.findMany({
-        where: { AND: [{ branchId: q.branchId }, branchWhere(scope)] },
+      if (!inBranchScope(scope, q.branchId)) return [];
+      // Narrowed to the period in the database: a branch's log grows without end.
+      const picked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT w.id FROM restaurant_waste w
+          JOIN stock_adjustments a ON a.tenant_id = w.tenant_id AND a.id = w.adjustment_id
+         WHERE w.branch_id = ${q.branchId}::uuid
+           AND a.date BETWEEN ${q.from}::date AND ${q.to}::date
+         ORDER BY a.date DESC, w.created_at DESC
+         LIMIT 500`;
+      const rows = await tx.restaurantWaste.findMany({
+        where: { id: { in: picked.map((p) => p.id) } },
         orderBy: { createdAt: 'desc' },
       });
       const docs = new Map(
         (
           await tx.stockAdjustment.findMany({
-            where: {
-              id: { in: found.map((w) => w.adjustmentId) },
-              date: { gte: toDate(q.from), lte: toDate(q.to) },
-            },
+            where: { id: { in: rows.map((w) => w.adjustmentId) } },
             select: {
               id: true,
               number: true,
@@ -137,7 +137,6 @@ export class WasteController {
           })
         ).map((d) => [d.id, d]),
       );
-      const rows = found.filter((w) => docs.has(w.adjustmentId)).slice(0, 500);
       const ids = rows.flatMap((w) => docs.get(w.adjustmentId)!.lines.map((l) => l.itemId));
       const items = new Map(
         (

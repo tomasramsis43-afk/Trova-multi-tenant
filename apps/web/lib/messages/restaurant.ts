@@ -41,6 +41,7 @@ export const RESTAURANT_ERRORS: Record<string, string> = {
   INSUFFICIENT_STOCK: 'رصيد المخزون لا يكفي لأحد الأصناف.',
   LOT_INSUFFICIENT: 'رصيد التشغيلة لا يكفي.',
   WASTE_ITEM_INVALID: 'أحد الأصناف غير متاح. حدّث الصفحة.',
+  WASTE_DATE_AHEAD: 'تاريخ الهالك لا يكون بعد اليوم.',
   WASTE_NO_RECIPE: 'الصنف ليس له قائمة مكونات. سجّل مكوناته بدلًا منه.',
   WASTE_ALREADY_RECORDED: 'سُجّلت هذه العملية من قبل.',
   WAREHOUSE_NOT_FOUND: 'المستودع غير متاح.',

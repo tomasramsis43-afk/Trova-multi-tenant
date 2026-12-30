@@ -5,7 +5,7 @@ import { latin } from '../../../../components/inventory/common';
 import { BranchPicker } from '../../../../components/restaurant/branch-picker';
 import { R, restaurantMessage, useBranch, useLive } from '../../../../components/restaurant/data';
 import { Alert, Empty, Field, Loading, SelectField } from '../../../../components/ui';
-import { api } from '../../../../lib/api';
+import { api, ApiError } from '../../../../lib/api';
 import { tr } from '../../../../lib/i18n';
 import { today } from '../../../../lib/ledger';
 import { can } from '../../../../lib/nav';
@@ -49,6 +49,8 @@ interface Line {
   lotCode: string;
 }
 
+const listed = (rows: { name: string; qty: string }[]) =>
+  rows.map((l) => `${l.name} × ${latin(l.qty)}`).join('، '); // i18n-ignore
 const blank = (): Line => ({ itemId: '', qty: '', lotCode: '' });
 const monthStart = () => `${today().slice(0, 7)}-01`;
 const valid = (q: string) => /^\d{1,12}(\.\d{1,4})?$/.test(q) && Number(q) > 0;
@@ -124,6 +126,14 @@ export default function RestaurantWastePage() {
       options.reload();
     } catch (err) {
       setError(restaurantMessage(err));
+      // Recorded by an answer that never arrived: start a new form, and show what is there.
+      if (err instanceof ApiError && err.code === 'WASTE_ALREADY_RECORDED') {
+        setLines([blank()]);
+        setNote('');
+        setFormId(crypto.randomUUID());
+        list.reload();
+        options.reload();
+      }
     } finally {
       setBusy(false);
     }
@@ -142,7 +152,14 @@ export default function RestaurantWastePage() {
           </p>
         </div>
         <div className="t-row t-push">
-          <BranchPicker branches={branches} value={branchId} onChange={choose} />
+          <BranchPicker
+            branches={branches}
+            value={branchId}
+            onChange={(id) => {
+              choose(id);
+              setLines((all) => all.map((l) => ({ ...l, lotCode: '' })));
+            }}
+          />
         </div>
       </div>
       {failed ? <Alert tone="bad" title={failed} /> : null}
@@ -291,9 +308,12 @@ export default function RestaurantWastePage() {
                       {e.note ? <div className="t-muted">{e.note}</div> : null}
                     </td>
                     <td data-label={tr('ما سُجّل')}>
-                      {(e.dishes.length ? e.dishes : e.lines)
-                        .map((l) => `${l.name} × ${latin(l.qty)}`)
-                        .join('، ')}
+                      {listed(e.dishes.length ? e.dishes : e.lines)}
+                      {e.dishes.length ? (
+                        <div className="t-muted">
+                          {tr('المكونات الخارجة: {list}', { list: listed(e.lines) })}
+                        </div>
+                      ) : null}
                     </td>
                     <td data-label={tr('الرقم')}>
                       {e.number ?? '—'}

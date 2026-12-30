@@ -190,4 +190,6 @@ export const restaurant: Dictionary = {
   الرقم: 'Number',
   التكلفة: 'Cost',
   'لا يوجد هالك مسجّل في هذه الفترة': 'No waste recorded in this period',
+  'تاريخ الهالك لا يكون بعد اليوم.': 'The waste date cannot be after today.',
+  'المكونات الخارجة: {list}': 'Ingredients taken out: {list}',
 };
