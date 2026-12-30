@@ -2141,6 +2141,7 @@ describe('everything that did not opt in', () => {
         'scoped HotelController.pay',
         'scoped HotelController.refund',
         'scoped HotelController.report',
+        'scoped HotelController.statement',
         'scoped HotelController.roomState',
         'scoped HotelController.update',
         'scoped HotelController.updateRoom',

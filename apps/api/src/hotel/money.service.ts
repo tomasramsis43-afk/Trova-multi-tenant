@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
-import { add, compare, isZero, sub } from '@trova/money';
+import { add, compare, isZero, mul, roundToCurrency, sub } from '@trova/money';
 import { toDate } from '../accounting/dates.js';
 import { JournalService } from '../accounting/journal.service.js';
 import { createRefund, refundedFrom } from '../accounting/refunds.js';
@@ -175,6 +175,147 @@ export class StayMoneyService {
       leaveNow: now ? { ...now, departure: early!.toISOString().slice(0, 10) } : null,
       invoiceId: null,
       deposits,
+      payments,
+    };
+  }
+
+  /**
+   * Everything a guest is handed on paper: the room, the nights and extras, the money received and
+   * what is left. A stay already invoiced reads its invoice, so the paper matches it.
+   */
+  async statement(tx: TenantTx, ctx: Ctx, r: Reservation) {
+    const room = await tx.htlRoom.findUniqueOrThrow({
+      where: { id: r.roomId },
+      select: { number: true, typeId: true },
+    });
+    const type = await tx.htlRoomType.findUniqueOrThrow({
+      where: { id: room.typeId },
+      select: { name: true },
+    });
+    const folio = await this.folio(tx, ctx, r);
+    let lines: { description: string; qty: string; unitPrice: string; total: string }[] = [];
+    let total = '0';
+    let departure = r.departure;
+    if (r.invoiceId) {
+      const invoice = await tx.salesInvoice.findUniqueOrThrow({
+        where: { id: r.invoiceId },
+        select: {
+          total: true,
+          lines: {
+            orderBy: { lineNo: 'asc' },
+            select: { description: true, qty: true, unitPrice: true, net: true, tax: true },
+          },
+        },
+      });
+      lines = invoice.lines.map((l) => ({
+        description: l.description ?? '',
+        qty: l.qty.toFixed(),
+        unitPrice: l.unitPrice.toFixed(),
+        total: add(l.net.toFixed(), l.tax.toFixed()),
+      }));
+      total = invoice.total.toFixed();
+      // Credit and debit notes raised on it from the sales screens.
+      const credits = await tx.salesCreditNote.findMany({
+        where: { invoiceId: r.invoiceId, status: 'posted' },
+        select: { number: true, total: true },
+      });
+      const debits = await tx.salesInvoice.findMany({
+        where: { correctsInvoiceId: r.invoiceId, status: 'posted' },
+        select: { id: true, number: true, total: true },
+      });
+      const note = (description: string, amount: string) => ({
+        description,
+        qty: '1',
+        unitPrice: amount,
+        total: amount,
+      });
+      for (const n of credits) {
+        lines.push(note(`إشعار دائن ${n.number ?? ''}`, sub('0', n.total.toFixed())));
+      }
+      for (const n of debits) {
+        lines.push(note(`إشعار مدين ${n.number ?? ''}`, n.total.toFixed()));
+      }
+      for (const n of credits) total = sub(total, n.total.toFixed());
+      for (const n of debits) total = add(total, n.total.toFixed());
+    } else if (folio.bill) {
+      departure = toDate(folio.bill.departure);
+      const { baseCurrency } = await tx.tenant.findFirstOrThrow({
+        select: { baseCurrency: true },
+      });
+      const line = (description: string, qty: string, unitPrice: string) => ({
+        description,
+        qty,
+        unitPrice,
+        total: roundToCurrency(mul(unitPrice, qty), baseCurrency),
+      });
+      const charges = await tx.htlCharge.findMany({
+        where: { reservationId: r.id, voided: false },
+        orderBy: { createdAt: 'asc' },
+      });
+      const settings = await tx.htlSettings.findFirst();
+      lines = [
+        ...rateRuns(await this.rates(tx, r, departure)).map((run) =>
+          line(`إقامة غرفة ${room.number}`, String(run.nights), run.rate),
+        ),
+        ...charges.map((c) => line(c.description, c.qty.toFixed(), c.unitPrice.toFixed())),
+        ...(isZero(folio.bill.fee)
+          ? []
+          : [line(settings?.feeName || 'رسم على الإقامة', '1', folio.bill.fee)]),
+      ];
+      total = folio.bill.total;
+    }
+    // Deposits of the stay and the money received against its invoice, each receipt once.
+    const receipts = await tx.salesReceipt.findMany({
+      where: {
+        reversal: null,
+        OR: [
+          { htlPayments: { some: { reservationId: r.id } } },
+          ...(r.invoiceId ? [{ allocations: { some: { invoiceId: r.invoiceId } } }] : []),
+        ],
+      },
+      orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
+      select: {
+        id: true,
+        number: true,
+        date: true,
+        amount: true,
+        htlPayments: { select: { reservationId: true } },
+        allocations: { select: { invoiceId: true, amount: true } },
+      },
+    });
+    const payments = [];
+    for (const p of receipts) {
+      // A receipt of the desk for this stay counts in full less refunds; another one only by what
+      // it paid of this invoice.
+      const own = p.htlPayments.some((h) => h.reservationId === r.id);
+      const returned = own ? await refundedFrom(tx, { receiptId: p.id }) : '0';
+      const amount = own
+        ? sub(p.amount.toFixed(), returned)
+        : add(
+            '0',
+            ...p.allocations
+              .filter((a) => a.invoiceId === r.invoiceId)
+              .map((a) => a.amount.toFixed()),
+          );
+      if (compare(amount, '0') > 0) {
+        payments.push({ number: p.number, date: p.date.toISOString().slice(0, 10), amount });
+      }
+    }
+    const paid = add('0', ...payments.map((p) => p.amount));
+    const balance = r.invoiceId
+      ? (folio.owed ?? '0')
+      : r.status === 'cancelled' || r.status === 'no_show'
+        ? '0'
+        : sub(total, paid);
+    return {
+      type: type.name,
+      room: room.number,
+      departure: departure.toISOString().slice(0, 10),
+      invoiceNumber: folio.invoiceNumber ?? null,
+      lines,
+      total,
+      paid,
+      balance,
       payments,
     };
   }

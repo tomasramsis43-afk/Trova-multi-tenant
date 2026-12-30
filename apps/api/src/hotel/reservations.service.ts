@@ -173,6 +173,28 @@ export class ReservationsService {
     };
   }
 
+  async statement(tx: TenantTx, ctx: Ctx, scope: BranchScope, id: string) {
+    const r = await tx.htlReservation.findUnique({ where: { id } });
+    if (!r || !inBranchScope(scope, r.branchId)) {
+      throw new NotFoundException({ code: 'RESERVATION_NOT_FOUND' });
+    }
+    const customer = await tx.customer.findUniqueOrThrow({
+      where: { id: r.customerId },
+      select: { nameAr: true, phone: true },
+    });
+    return {
+      number: r.number,
+      status: r.status,
+      guest: customer.nameAr,
+      phone: customer.phone,
+      arrival: iso(r.arrival),
+      adults: r.adults,
+      children: r.children,
+      today: iso(await this.today(tx, ctx)),
+      ...(await this.money.statement(tx, ctx, r)),
+    };
+  }
+
   private async expectParty(tx: TenantTx, customerId: string, taxCodeId: string): Promise<void> {
     const customer = await tx.customer.findUnique({
       where: { id: customerId },

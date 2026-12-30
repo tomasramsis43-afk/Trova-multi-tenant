@@ -69,6 +69,19 @@ export default function StayPage() {
           <Link href="/hotel/reservations" className="t-btn t-btn-ghost">
             {tr('الحجوزات')}
           </Link>
+          {s?.status === 'booked' || s?.status === 'checked_in' ? (
+            <Link
+              href={`/hotel/reservations/${id}/print/confirmation`}
+              className="t-btn t-btn-ghost"
+            >
+              {tr('تأكيد الحجز')}
+            </Link>
+          ) : null}
+          {s ? (
+            <Link href={`/hotel/reservations/${id}/print/statement`} className="t-btn t-btn-ghost">
+              {tr('كشف الحساب')}
+            </Link>
+          ) : null}
           {manage && s?.status === 'booked' ? (
             <button
               type="button"

@@ -412,4 +412,36 @@ describe('hotel price list', () => {
     expect(invoice.lines.map((l: { qty: string }) => Number(l.qty))).toEqual([1, 1, 1]);
     expect(invoice.total).toBe('899.98');
   });
+
+  it('hands the guest a statement that matches the bill and the invoice', async () => {
+    const x = await setup();
+    const { c } = x;
+    await send(c.s, 'put', '/v1/hotel/settings', { feePercent: '0', weekendDays: [] }).expect(200);
+    const r1 = await x.room('101');
+    const { id } = (await book(x, r1, 0, 2).then((r) => r.body)) as { id: string };
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/payments`, {
+      requestId: randomUUID(),
+      accountId: x.cash,
+      amount: '100',
+    }).expect(201);
+    const statement = async () =>
+      (await get(c.s, `/v1/hotel/reservations/${id}/statement`).expect(200)).body;
+    expect(await statement()).toMatchObject({
+      total: '399.98',
+      paid: '100',
+      balance: '299.98',
+      room: '101',
+    });
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-in`, papers).expect(200);
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-out`, {
+      departure: day(2),
+      total: '399.98',
+      amount: '299.98',
+      accountId: x.cash,
+    }).expect(200);
+    const after = await statement();
+    expect(after).toMatchObject({ total: '399.98', paid: '399.98', balance: '0' });
+    expect(after.payments).toHaveLength(2);
+    expect(after.invoiceNumber).toBeTruthy();
+  });
 });

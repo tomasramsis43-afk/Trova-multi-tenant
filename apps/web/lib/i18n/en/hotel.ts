@@ -188,4 +188,5 @@ export const hotel: Dictionary = {
   'إلى (آخر ليلة)': 'To (last night)',
   'سعر ليلة نهاية الأسبوع (اختياري)': 'Weekend night price (optional)',
   'ليالي نهاية الأسبوع': 'Weekend nights',
+  'تأكيد الحجز': 'Booking confirmation',
 };

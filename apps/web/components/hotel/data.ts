@@ -118,6 +118,26 @@ export interface Stay extends ReservationRow {
   payments: Payment[];
 }
 
+export interface Statement {
+  number: string;
+  status: Status;
+  guest: string;
+  phone: string | null;
+  arrival: string;
+  departure: string;
+  adults: number;
+  children: number;
+  today: string;
+  type: string;
+  room: string;
+  invoiceNumber: string | null;
+  lines: { description: string; qty: string; unitPrice: string; total: string }[];
+  total: string;
+  paid: string;
+  balance: string;
+  payments: { number: string; date: string; amount: string }[];
+}
+
 export const STATUS_TEXT: Record<Status, { text: string; tone: string }> = {
   booked: { text: 'محجوز', tone: 'is-info' },
   checked_in: { text: 'مقيم', tone: 'is-ok' },

@@ -323,6 +323,16 @@ export class HotelController {
     );
   }
 
+  @Get('reservations/:id/statement')
+  @RequirePermission('hotel.reservations.view')
+  @BranchScoped()
+  statement(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) =>
+      this.reservations.statement(tx, ctxOf(req), scope, id),
+    );
+  }
+
   @Post('reservations')
   @HttpCode(201)
   @RequirePermission('hotel.reservations.manage')
