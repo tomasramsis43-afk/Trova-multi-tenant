@@ -9,14 +9,15 @@ import {
   type Lease,
   type Options,
 } from '../../../../../components/real-estate/data';
-import { useSave } from '../../../../../components/real-estate/dialogs';
+import { money, useSave } from '../../../../../components/real-estate/dialogs';
+import { latin } from '../../../../../components/inventory/common';
 import {
   LeaseEditDialog,
   RepriceDialog,
 } from '../../../../../components/real-estate/lease-changes';
 import { LeaseDialog } from '../../../../../components/real-estate/lease-dialog';
 import { DialogButtons, Pending, useLoad } from '../../../../../components/purchases/common';
-import { Alert, Dialog, Field } from '../../../../../components/ui';
+import { Alert, Dialog, Field, SelectField } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
 import { formatAmount, formatDate } from '../../../../../lib/format';
 import { tr } from '../../../../../lib/i18n';
@@ -37,17 +38,40 @@ type Open =
 
 const left = (r: Installment) => (Number(r.amount) - Number(r.paid)).toFixed(2);
 
+interface Preview {
+  dropped: number;
+  ahead: number;
+  relieved: string;
+  creditedOnInvoices: string;
+  returnedFromCollections: string;
+  depositHeld: string;
+}
+
+/** Ending early, with what it does to the money shown before it is done. */
 function EndDialog({
   id,
+  accounts,
   onClose,
   onSaved,
 }: {
   id: string;
+  accounts: Options['branches'][number]['accounts'];
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [date, setDate] = useState(today());
+  const [prorate, setProrate] = useState(true);
+  const [fee, setFee] = useState('');
+  const [refundFrom, setRefundFrom] = useState(accounts[0]?.id ?? '');
   const { busy, error, save } = useSave(onSaved);
+  const charge = latin(fee);
+  const preview = useLoad(
+    () => api<Preview>(`${RE}/leases/${id}/end-preview?date=${date}&prorate=${prorate}`),
+    `${date}-${prorate}`,
+    REAL_ESTATE_ERRORS,
+  );
+  const p = preview.data;
+  const refunds = Number(p?.returnedFromCollections ?? 0) > 0;
   return (
     <Dialog
       title={tr('إنهاء العقد')}
@@ -56,21 +80,87 @@ function EndDialog({
         <DialogButtons
           onClose={onClose}
           onSave={() =>
-            void save(() => api(`${RE}/leases/${id}/end`, { method: 'POST', body: { date } }))
+            void save(() =>
+              api(`${RE}/leases/${id}/end`, {
+                method: 'POST',
+                body: {
+                  date,
+                  prorate,
+                  ...(Number(charge) > 0 ? { fee: charge } : {}),
+                  ...(refunds ? { refundAccountId: refundFrom } : {}),
+                },
+              }),
+            )
           }
-          disabled={busy || !date}
+          disabled={busy || !date || !money(charge) || !p || (refunds && !refundFrom)}
           label={tr('إنهاء العقد')}
         />
       }
     >
       {error ? <Alert tone="bad" title={error} /> : null}
-      <p>{tr('ستُلغى الأقساط التي لم تبدأ فترتها ولم يُحصَّل منها شيء.')}</p>
       <Field
         label={tr('تاريخ الإنهاء')}
         type="date"
         value={date}
         onChange={(e) => setDate(e.target.value)}
       />
+      <label className="t-check">
+        <input type="checkbox" checked={prorate} onChange={(e) => setProrate(e.target.checked)} />
+        {tr('محاسبة الفترة الحالية على الأيام المستخدمة فقط')}
+      </label>
+      <Field
+        label={tr('غرامة الإنهاء المبكر شاملة الضريبة (اختياري)')}
+        inputMode="decimal"
+        value={fee}
+        onChange={(e) => setFee(e.target.value)}
+      />
+      {preview.error ? <Alert tone="bad" title={preview.error} /> : null}
+      {p ? (
+        <ul className="t-rows">
+          <li>
+            {tr('يسقط عن المستأجر {amount}', { amount: formatAmount(p.relieved) })}
+            {p.dropped ? ` · ${tr('أقساط ملغاة: {n}', { n: p.dropped })}` : ''}
+          </li>
+          {Number(p.creditedOnInvoices) > 0 ? (
+            <li>
+              {tr('يصدر إشعار دائن على الفواتير بمبلغ {amount}', {
+                amount: formatAmount(p.creditedOnInvoices),
+              })}{' '}
+              {tr('وما دُفع منه زيادة يبقى رصيدًا للمستأجر يُرد من المبيعات.')}
+            </li>
+          ) : null}
+          {Number(p.returnedFromCollections) > 0 ? (
+            <li>
+              {tr('يُرد للمستأجر من التحصيل {amount}', {
+                amount: formatAmount(p.returnedFromCollections),
+              })}
+            </li>
+          ) : null}
+          {p.ahead ? (
+            <li>{tr('أقساط مفوترة أو محصلة مقدمًا تبقى كما هي: {n}', { n: p.ahead })}</li>
+          ) : null}
+          {Number(p.depositHeld) > 0 ? (
+            <li>
+              {tr('مبلغ الضمان المحفوظ {amount}؛ ردّه أو اخصم منه من صفحة العقد.', {
+                amount: formatAmount(p.depositHeld),
+              })}
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
+      {refunds ? (
+        <SelectField
+          label={tr('يُصرف المبلغ المردود من')}
+          value={refundFrom}
+          onChange={(e) => setRefundFrom(e.target.value)}
+        >
+          {accounts.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.code} {a.nameAr}
+            </option>
+          ))}
+        </SelectField>
+      ) : null}
     </Dialog>
   );
 }
@@ -256,7 +346,7 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
               {l.installments.map((r) => (
                 <tr key={r.id}>
                   <td data-label={tr('القسط')} className="c-title t-num">
-                    {r.seq}
+                    {r.note ?? r.seq}
                   </td>
                   <td data-label={tr('الاستحقاق')} className="t-num">
                     {formatDate(r.dueDate)}
@@ -313,12 +403,14 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
                           href={`/realestate/leases/${l.id}/receipts/${c.id}`}
                           className="t-btn t-btn-ghost t-btn-sm"
                         >
-                          {tr('إيصال {amount}', { amount: formatAmount(c.amount) })}
+                          {Number(c.amount) < 0
+                            ? tr('إيصال رد {amount}', { amount: formatAmount(c.amount.slice(1)) })
+                            : tr('إيصال {amount}', { amount: formatAmount(c.amount) })}
                         </Link>
                       ))}
                     {collect
                       ? r.collections
-                          .filter((c) => !c.reversed)
+                          .filter((c) => !c.reversed && Number(c.amount) > 0)
                           .map((c) => (
                             <button
                               type="button"
@@ -344,7 +436,11 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
       </section>
       {open?.kind === 'collect' && options ? (
         <MoneyDialog
-          title={tr('تحصيل القسط {n}', { n: open.row.seq })}
+          title={
+            open.row.note
+              ? tr('تحصيل: {title}', { title: open.row.note })
+              : tr('تحصيل القسط {n}', { n: open.row.seq })
+          }
           branchId={l.branchId}
           options={options}
           initial={left(open.row)}
@@ -415,7 +511,12 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
         </Dialog>
       ) : null}
       {open?.kind === 'end' ? (
-        <EndDialog id={l.id} onClose={() => setOpen(null)} onSaved={saved} />
+        <EndDialog
+          id={l.id}
+          accounts={options?.branches.find((b) => b.id === l.branchId)?.accounts ?? []}
+          onClose={() => setOpen(null)}
+          onSaved={saved}
+        />
       ) : null}
     </>
   );

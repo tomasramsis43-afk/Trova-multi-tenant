@@ -5894,6 +5894,8 @@ model Installment {
   amount     Decimal   @db.Decimal(20, 6)
   invoiceId  String?   @map("invoice_id") @db.Uuid
   cancelled  Boolean   @default(false)
+  /// What a charge beside the rent is for; a rent instalment has none.
+  note       String?
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@unique([tenantId, id])
@@ -5941,6 +5943,69 @@ model ReDepositMove {
 
   @@index([tenantId, leaseId])
   @@map("re_deposit_moves")
+}
+
+/// A maintenance request on a unit.
+model ReRequest {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  branchId       String    @map("branch_id") @db.Uuid
+  unitId         String    @map("unit_id") @db.Uuid
+  leaseId        String?   @map("lease_id") @db.Uuid
+  title          String
+  details        String?
+  status         String    @default("open")
+  reportedOn     DateTime  @map("reported_on") @db.Date
+  closedOn       DateTime? @map("closed_on") @db.Date
+  cost           Decimal?  @db.Decimal(20, 6)
+  expenseEntryId String?   @map("expense_entry_id") @db.Uuid
+  ownerMoveId    String?   @map("owner_move_id") @db.Uuid
+  chargeId       String?   @map("charge_id") @db.Uuid
+  createdBy      String    @map("created_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status])
+  @@index([tenantId, unitId])
+  @@map("re_requests")
+}
+
+/// A water, electricity or service bill of a property, split among its units.
+model ReBill {
+  id             String    @id @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  branchId       String    @map("branch_id") @db.Uuid
+  propertyId     String    @map("property_id") @db.Uuid
+  kind           String
+  billDate       DateTime  @map("bill_date") @db.Date
+  dueDate        DateTime  @map("due_date") @db.Date
+  total          Decimal   @db.Decimal(20, 6)
+  method         String
+  occupiedOnly   Boolean   @default(false) @map("occupied_only")
+  note           String?
+  expenseEntryId String?   @map("expense_entry_id") @db.Uuid
+  ownerMoveId    String?   @map("owner_move_id") @db.Uuid
+  cancelledAt    DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  createdBy      String    @map("created_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, billDate])
+  @@map("re_bills")
+}
+
+model ReBillShare {
+  id       String  @id @default(uuid(7)) @db.Uuid
+  tenantId String  @map("tenant_id") @db.Uuid
+  billId   String  @map("bill_id") @db.Uuid
+  unitId   String  @map("unit_id") @db.Uuid
+  leaseId  String? @map("lease_id") @db.Uuid
+  chargeId String? @map("charge_id") @db.Uuid
+  amount   Decimal @db.Decimal(20, 6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, billId])
+  @@map("re_bill_shares")
 }
 
 model ReOwnerMove {

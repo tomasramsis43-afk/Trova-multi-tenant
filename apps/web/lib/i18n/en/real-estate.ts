@@ -228,4 +228,86 @@ export const realEstate: Dictionary = {
   'بدأ العقد؛ أنهِه بدل إلغائه.': 'The contract has started; end it instead of cancelling.',
   'على العقد فواتير أو تحصيلات أو مبلغ ضمان مستلم؛ ألغها أو ردّها أولًا.':
     'The contract has invoices, collections or a deposit received; reverse or refund them first.',
+  'محاسبة الفترة الحالية على الأيام المستخدمة فقط':
+    'Charge the current period for the days used only',
+  'غرامة الإنهاء المبكر شاملة الضريبة (اختياري)':
+    'Early termination penalty, tax included (optional)',
+  'يسقط عن المستأجر {amount}': 'The tenant no longer owes {amount}',
+  'أقساط ملغاة: {n}': 'Instalments cancelled: {n}',
+  'يصدر إشعار دائن على الفواتير بمبلغ {amount}':
+    'A credit note of {amount} is raised on the invoices',
+  'يُرد للمستأجر من التحصيل {amount}': '{amount} of the collections is returned to the tenant',
+  'أقساط مفوترة أو محصلة مقدمًا تبقى كما هي: {n}':
+    'Instalments billed or collected ahead stay as they are: {n}',
+  'مبلغ الضمان المحفوظ {amount}؛ ردّه أو اخصم منه من صفحة العقد.':
+    'The deposit held is {amount}; return it or deduct from it on the contract page.',
+  'غرامة الإنهاء': 'Early termination penalty',
+  'تمنع سياسة الاعتماد في الشركة إصدار الإشعار الدائن.':
+    "The company's approval policy does not allow raising the credit note.",
+  'وما دُفع منه زيادة يبقى رصيدًا للمستأجر يُرد من المبيعات.':
+    'Anything paid beyond it stays as credit for the tenant, refunded from Sales.',
+  'يُصرف المبلغ المردود من': 'Pay the returned amount from',
+  'إيصال رد {amount}': 'Refund receipt {amount}',
+  'لا يمكن إلغاء تحصيل رُدّ جزء منه، ولا إلغاء الرد نفسه.':
+    'A collection partly given back cannot be reversed, nor can the refund itself.',
+  'طلبات الصيانة': 'Maintenance requests',
+  المنجزة: 'Done',
+  'لا توجد طلبات هنا': 'No requests here',
+  'أُنجز {date}': 'Done {date}',
+  'حُمّل على المستأجر': 'Charged to the tenant',
+  إنجاز: 'Done',
+  'طلب صيانة': 'Maintenance request',
+  المشكلة: 'The problem',
+  'تفاصيل (اختياري)': 'Details (optional)',
+  'إنجاز: {title}': 'Close: {title}',
+  'تاريخ الإنجاز': 'Completed on',
+  'تكلفة الإصلاح شاملة الضريبة (اختياري)': 'Repair cost, tax included (optional)',
+  'تُخصم من رصيد مالك العقار.': "Deducted from the property owner's balance.",
+  'تُسجل مصروفًا على الشركة.': "Recorded as the company's expense.",
+  'دُفعت من': 'Paid from',
+  'يُحمَّل على المستأجر {name} (اختياري)': 'Charge the tenant {name} (optional)',
+  'طلب الصيانة غير موجود.': 'Maintenance request not found.',
+  'أُغلق هذا الطلب من قبل.': 'This request is already closed.',
+  'لا يوجد عقد ساري لتحميل المستأجر.': 'There is no running contract to charge the tenant on.',
+  'تحصيل: {title}': 'Collect: {title}',
+  'لا يمكن أن يكون تاريخ البلاغ بعد اليوم.': 'The report date cannot be after today.',
+  'تمنع سياسة الاعتماد في الشركة ترحيل المصروف الآن.':
+    "The company's approval policy does not allow posting the expense now.",
+  'لا توجد وحدات تتوزع عليها الفاتورة.': 'There are no units to split the bill among.',
+  'أدخل مساحة كل وحدة أولًا، أو وزّع الفاتورة بالتساوي.':
+    'Enter the area of every unit first, or split the bill equally.',
+  'لا يمكن أن يسبق تاريخ الاستحقاق تاريخ الفاتورة.': 'The due date cannot be before the bill date.',
+  'أُلغيت هذه الفاتورة من قبل.': 'This bill is already cancelled.',
+  'لا يمكن الإلغاء بعد فوترة أحد المستأجرين أو تسجيل تحصيل عليه.':
+    'It cannot be cancelled once a tenant has been invoiced or has paid towards it.',
+  مياه: 'Water',
+  كهرباء: 'Electricity',
+  'خدمات مشتركة': 'Shared services',
+  'المرافق والخدمات': 'Utilities and services',
+  'فاتورة مرافق جديدة': 'New utility bill',
+  'تُضاف حصة كل مستأجر على عقده، وتظهر مع أقساطه للتحصيل.':
+    "Each tenant's share is added to their contract and collected with their instalments.",
+  'لا توجد فواتير مسجلة': 'No bills recorded',
+  'توزيع الحصص': 'Shares',
+  'تستحق {date}': 'Due {date}',
+  'خُصمت من المالك': 'Deducted from the owner',
+  'سُجلت مصروفًا': 'Recorded as an expense',
+  'تُلغى حصص المستأجرين. يبقى قيد المصروف، ويُعكس من «قيود اليومية».':
+    'The tenant shares are removed. The expense entry stays; reverse it from Journal entries.',
+  'تُلغى حصص المستأجرين من عقودهم.': "The tenants' shares are removed from their contracts.",
+  'إلغاء الفاتورة': 'Cancel the bill',
+  'نوع الفاتورة': 'Bill type',
+  تخص: 'For',
+  'كل وحدات العقار': 'All units of the property',
+  'طريقة التوزيع': 'How to split',
+  بالتساوي: 'Equally',
+  'حسب مساحة الوحدة': 'By unit area',
+  'وزّعها على الوحدات المؤجرة فقط': 'Split among rented units only',
+  'دُفعت الآن من (اختياري)': 'Paid now from (optional)',
+  'لم تُدفع بعد': 'Not paid yet',
+  'عرض التوزيع': 'Show the split',
+  'شاغرة، لا تُحمَّل على أحد': 'vacant, charged to no one',
+  'أحد العقود موقّع باسم مالك سابق للعقار. سجّل دون دفع، وسجّل الدفع من كشف المالك.':
+    "One contract was signed for a previous owner of the property. Record the bill unpaid, and record the payment from the owner's statement.",
+  'لا تُحمَّل على أحد': 'Charged to no one',
 };

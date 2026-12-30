@@ -43,7 +43,7 @@ const RENT_DUES = (q: ReportInput) => Prisma.sql`(
     FROM installments i
     JOIN re_leases l ON l.tenant_id = i.tenant_id AND l.id = i.source_id
     LEFT JOIN LATERAL (
-      SELECT greatest(i.amount - coalesce(n.total, 0), o.open) AS amount, o.open
+      SELECT greatest(least(i.amount, d.total - coalesce(n.total, 0)), o.open) AS amount, o.open
         FROM sales_invoices d
         LEFT JOIN ${CREDITS} n ON true
         LEFT JOIN ${RECEIVED} r ON true
@@ -61,7 +61,7 @@ const RENT_DUES = (q: ReportInput) => Prisma.sql`(
     ) m ON true
    WHERE i.source = 'lease' AND NOT i.cancelled AND ${q.inBranch(Prisma.sql`i.branch_id`)}
      -- Time after a contract ended that nothing was billed or collected for is not owed.
-     AND NOT (l.status = 'ended' AND i.period_from > l.ended_on AND b.open IS NULL
+     AND NOT (l.status = 'ended' AND coalesce(i.period_from > l.ended_on, false) AND b.open IS NULL
               AND coalesce(m.paid, 0) = 0)
 )`;
 
@@ -164,8 +164,9 @@ const rentRoll: ReportDef = {
       SELECT x.id::text AS id, x.number, c.name_ar AS tenant, c.phone, p.name AS property,
              u.code AS unit, to_char(x.start_date, 'YYYY-MM-DD') AS start,
              to_char(coalesce(x.ended_on, x.end_date), 'YYYY-MM-DD') AS "end",
-             x.frequency_months AS months, round(i.amount, 2)::text AS amount,
-             round(i.amount * 12 / x.frequency_months, 2)::text AS annual,
+             x.frequency_months AS months, round(CASE WHEN x.status = 'ended' THEN x.amount ELSE i.amount END, 2)::text AS amount,
+             round(CASE WHEN x.status = 'ended' THEN x.amount ELSE i.amount END * 12
+                   / x.frequency_months, 2)::text AS annual,
              round(coalesce(h.held, 0), 2)::text AS deposit
         FROM re_leases x
         ${PLACE}
@@ -342,7 +343,8 @@ const MONEY = (q: ReportInput) => Prisma.sql`(
     ) rent ON true
    WHERE (s.id IS NOT NULL OR rent.found) AND ${dates(q, Prisma.sql`m.date`)} AND ${q.inBranch(Prisma.sql`m.branch_id`)}
   UNION ALL
-  SELECT c.date, c.account_id, 'owner_rent', c.id, c.amount, 1
+  SELECT c.date, c.account_id, 'owner_rent', c.id, c.amount,
+         CASE WHEN c.amount < 0 THEN -1 ELSE 1 END
     FROM re_collections c
    WHERE ${dates(q, Prisma.sql`c.date`)} AND ${q.inBranch(Prisma.sql`c.branch_id`)}
   UNION ALL

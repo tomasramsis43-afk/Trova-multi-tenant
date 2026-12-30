@@ -119,6 +119,32 @@ export async function soldUnits(tx: TenantTx, unitIds: string[]): Promise<Map<st
   return new Map(sales.filter((s) => live.has(s.invoiceId)).map((s) => [s.unitId, s.id]));
 }
 
+/** A charge beside the rent on a contract: a penalty, a repair or a utility bill. */
+export async function addCharge(
+  tx: TenantTx,
+  tenantId: string,
+  lease: { id: string; branchId: string; customerId: string },
+  input: { amount: string; dueDate: Date; note: string },
+): Promise<string> {
+  const last = await tx.installment.aggregate({
+    where: { source: 'lease', sourceId: lease.id },
+    _max: { seq: true },
+  });
+  const row = await tx.installment.create({
+    data: {
+      tenantId,
+      branchId: lease.branchId,
+      source: 'lease',
+      sourceId: lease.id,
+      customerId: lease.customerId,
+      seq: (last._max.seq ?? 0) + 1,
+      ...input,
+    },
+    select: { id: true },
+  });
+  return row.id;
+}
+
 export function requireActive(lease: { status: string }): void {
   if (lease.status !== 'active') throw new ConflictException({ code: 'LEASE_ENDED' });
 }

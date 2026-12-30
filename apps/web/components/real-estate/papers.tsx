@@ -10,7 +10,8 @@ const party = (l: Lease) => ({ nameAr: l.tenant, vatNumber: l.tenantVat, address
 /** The contract on paper, Arabic like other documents: the clauses are the company's own. */
 export function LeasePaper({ lease: l, terms }: { lease: Lease; terms: string | null }) {
   const { money, currency } = useMoney();
-  const rows = l.installments.filter((r) => !r.cancelled);
+  // Charges added later are not part of what was signed.
+  const rows = l.installments.filter((r) => !r.cancelled && !r.note);
   const details: [string, string | null][] = [
     ['العقار', [l.property, l.address].filter(Boolean).join('، ')],
     [
@@ -116,27 +117,31 @@ export function RentReceiptPaper({
   collection: Installment['collections'][number];
 }) {
   const { money, currency } = useMoney();
+  // A negative amount is rent given back to a tenant who left early.
+  const back = collection.amount.startsWith('-');
+  const amount = back ? collection.amount.slice(1) : collection.amount;
   return (
     <A4Document
-      title="إيصال استلام إيجار"
+      title={back ? 'إيصال رد إيجار' : 'إيصال استلام إيجار'}
       number={collection.number}
       warning={collection.reversed ? 'إيصال ملغى' : null}
       dates={[['التاريخ', collection.date]]}
       customer={party(l)}
-      partyLabel="استلمنا من"
+      partyLabel={back ? 'رُد إلى' : 'استلمنا من'}
       lines={[]}
-      totals={{ netTotal: collection.amount, taxTotal: '0', total: collection.amount }}
-      notes={['هذا المبلغ محصّل لحساب مالك العقار وليس فاتورة ضريبية.']}
+      totals={{ netTotal: amount, taxTotal: '0', total: amount }}
+      notes={['هذا المبلغ لحساب مالك العقار وليس فاتورة ضريبية.']}
       body={
         <>
           <p>
             المبلغ:{' '}
             <b>
-              {money(collection.amount)} {currency}
+              {money(amount)} {currency}
             </b>
           </p>
           <p>
-            عن القسط {row.seq} من عقد الإيجار {l.number}، وحدة {l.unit} بعقار {l.property}
+            عن {row.note ?? `القسط ${row.seq}`} من عقد الإيجار {l.number}، وحدة {l.unit} بعقار{' '}
+            {l.property}
             {row.periodFrom && row.periodTo
               ? `، عن الفترة من ${formatDate(row.periodFrom)} إلى ${formatDate(row.periodTo)}`
               : ''}
@@ -144,7 +149,9 @@ export function RentReceiptPaper({
           </p>
           {l.owner ? <p>لحساب المالك: {l.owner}</p> : null}
           <p>في حساب: {collection.account}</p>
-          <p style={{ marginTop: '14mm' }}>توقيع المستلم: ....................</p>
+          <p style={{ marginTop: '14mm' }}>
+            {back ? 'توقيع المستأجر' : 'توقيع المستلم'}: ....................
+          </p>
         </>
       }
     />

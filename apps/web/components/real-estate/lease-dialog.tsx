@@ -44,7 +44,9 @@ export function LeaseDialog({
   const [months, setMonths] = useState('12');
   const [frequency, setFrequency] = useState(String(renewOf?.frequencyMonths ?? 3));
   const [amount, setAmount] = useState(
-    renewOf?.installments.filter((r) => !r.cancelled).at(-1)?.amount ?? unit?.defaultRent ?? '',
+    renewOf?.installments.filter((r) => !r.cancelled && r.periodFrom).at(-1)?.amount ??
+      unit?.defaultRent ??
+      '',
   );
   const [raise, setRaise] = useState(renewOf?.escalationPercent ?? '0');
   const [deposit, setDeposit] = useState(renewOf?.deposit ?? '');

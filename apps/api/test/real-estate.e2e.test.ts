@@ -85,7 +85,7 @@ interface Inst {
   paid: string;
   invoiceId: string | null;
   cancelled: boolean;
-  collections: { id: string; reversed: boolean }[];
+  collections: { id: string; reversed: boolean; amount?: string }[];
 }
 const detail = async (c: Co, id: string) =>
   (await get(c.s, `/v1/realestate/leases/${id}`).expect(200)).body as {
@@ -749,5 +749,326 @@ describe('changing and renewing a lease', () => {
     await send(c.s, 'post', bulk, { ...body, start: 103 }).expect(409);
     const [p] = (await get(c.s, '/v1/realestate/properties').expect(200)).body;
     expect(p.units.map((u: { code: string }) => u.code)).toEqual(['A101', 'A102', 'A103']);
+  });
+});
+
+describe('ending a lease early', () => {
+  it('charges the days used, credits what was billed beyond them and adds the penalty', async () => {
+    const x = await setup();
+    const { c } = x;
+    // Quarter that started 40 days ago; its invoice is already raised for all of it.
+    const id = await lease(c, x, await unit(c), { deposit: '0' });
+    const first = (await detail(c, id)).installments[0]!;
+    await send(c.s, 'post', `/v1/realestate/installments/${first.id}/invoice`).expect(200);
+    const days = (Date.parse(first.periodTo) - Date.parse(first.periodFrom)) / 86_400_000 + 1;
+    const used = Math.round((3000 * 41 * 100) / days) / 100;
+    const q = `/v1/realestate/leases/${id}/end-preview?date=${day(0)}&prorate=true`;
+    const preview = (await get(c.s, q).expect(200)).body;
+    expect(Number(preview.creditedOnInvoices)).toBeCloseTo(3000 - used, 2);
+    expect(preview.dropped).toBe(3);
+    await send(c.s, 'post', `/v1/realestate/leases/${id}/end`, {
+      date: day(0),
+      prorate: true,
+      fee: '500',
+    }).expect(200);
+    const after = (await detail(c, id)).installments;
+    expect(Number(after[0]!.amount)).toBeCloseTo(used, 2);
+    expect(after.filter((i) => !i.cancelled).map((i) => Number(i.amount))).toHaveLength(2);
+    const due = (await get(c.s, '/v1/realestate/due?days=0').expect(200)).body;
+    expect(due.map((d: { open: string }) => Number(d.open))).toEqual([
+      Number(used.toFixed(2)),
+      500,
+    ]);
+    const rows = (await get(c.s, `/v1/reports/re-dues?from=${day(-60)}&to=${day(0)}`).expect(200))
+      .body.rows as { due: string }[];
+    expect(rows.reduce((s, r) => s + Number(r.due), 0)).toBeCloseTo(used + 500, 1);
+  });
+
+  it('keeps a part payment, and credits only what was not already credited', async () => {
+    const x = await setup();
+    const { c } = x;
+    const id = await lease(c, x, await unit(c), { deposit: '0' });
+    const first = (await detail(c, id)).installments[0]!;
+    await send(c.s, 'post', `/v1/realestate/installments/${first.id}/collect`, {
+      requestId: randomUUID(),
+      accountId: x.cash,
+      amount: '1000',
+    }).expect(201);
+    const bill = (await detail(c, id)).installments[0]!.invoiceId!;
+    const credit = await send(c.s, 'post', '/v1/sales/credit-notes', {
+      invoiceId: bill,
+      date: day(0),
+      reason: 'خصم',
+      lines: [{ invoiceLineNo: 1, amount: '500' }],
+    }).expect(201);
+    await send(c.s, 'post', `/v1/sales/credit-notes/${credit.body.id}/post`).expect(200);
+    await send(c.s, 'post', `/v1/realestate/leases/${id}/end`, {
+      date: day(0),
+      prorate: true,
+    }).expect(200);
+    const after = (await detail(c, id)).installments[0]!;
+    expect(Number(after.paid)).toBe(1000);
+    const rows = (await get(c.s, `/v1/reports/re-dues?from=${day(-60)}&to=${day(0)}`).expect(200))
+      .body.rows as { due: string; collected: string }[];
+    expect(rows.reduce((s, r) => s + Number(r.collected), 0)).toBeCloseTo(1000, 1);
+    expect(rows.reduce((s, r) => s + Number(r.due), 0)).toBeCloseTo(Number(after.amount), 1);
+  });
+
+  it('returns rent collected for an owner beyond the days used', async () => {
+    const x = await setup();
+    const { c } = x;
+    const owner = (await send(c.s, 'post', '/v1/realestate/owners', { name: 'المالك' }).expect(201))
+      .body.id as string;
+    const id = await lease(c, x, await unit(c, owner, '9'), { deposit: '0' });
+    const first = (await detail(c, id)).installments[0]!;
+    await send(c.s, 'post', `/v1/realestate/installments/${first.id}/collect`, {
+      requestId: randomUUID(),
+      accountId: x.cash,
+      amount: '3000',
+    }).expect(201);
+    const end = { date: day(0), prorate: true };
+    // Money goes back, so the account it comes from must be said.
+    await send(c.s, 'post', `/v1/realestate/leases/${id}/end`, end).expect(400);
+    await send(c.s, 'post', `/v1/realestate/leases/${id}/end`, {
+      ...end,
+      refundAccountId: x.cash,
+    }).expect(200);
+    const after = (await detail(c, id)).installments[0]!;
+    expect(Number(after.paid)).toBe(Number(after.amount));
+    expect(after.collections).toHaveLength(2);
+    const refund = after.collections.find((k) => Number(k.amount) < 0)!;
+    await send(c.s, 'post', `/v1/realestate/collections/${refund.id}/reverse`).expect(409);
+    const original = after.collections.find((k) => k.id !== refund.id)!;
+    await send(c.s, 'post', `/v1/realestate/collections/${original.id}/reverse`).expect(409);
+    const paid = (
+      await get(c.s, `/v1/reports/re-collections?from=${day(-1)}&to=${day(1)}`).expect(200)
+    ).body.rows as { taken: string; back: string; net: string }[];
+    expect(paid.reduce((s, r) => s + Number(r.net), 0)).toBeCloseTo(Number(after.amount), 2);
+    expect(paid.reduce((s, r) => s + Number(r.back), 0)).toBeCloseTo(
+      3000 - Number(after.amount),
+      2,
+    );
+    expect((await get(c.s, '/v1/realestate/due?days=0').expect(200)).body).toEqual([]);
+  });
+});
+
+describe('maintenance requests on units', () => {
+  it('books the cost as the company’s expense and charges the tenant their part', async () => {
+    const x = await setup();
+    const { c } = x;
+    const unitId = await unit(c);
+    const id = await lease(c, x, unitId, { deposit: '0' });
+    const made = (
+      await send(c.s, 'post', '/v1/realestate/requests', {
+        unitId,
+        title: 'تسريب مياه',
+      }).expect(201)
+    ).body.id as string;
+    const accounts = (await get(c.s, '/v1/realestate/requests/accounts').expect(200)).body as {
+      id: string;
+    }[];
+    const close = `/v1/realestate/requests/${made}/done`;
+    const body = {
+      requestId: randomUUID(),
+      cost: '200',
+      accountId: x.cash,
+      recharge: '150',
+    };
+    await send(c.s, 'post', close, body).expect(400);
+    await send(c.s, 'post', close, { ...body, expenseAccountId: accounts[0]!.id }).expect(200);
+    await send(c.s, 'post', close, { ...body, expenseAccountId: accounts[0]!.id }).expect(409);
+    const [row] = (await get(c.s, '/v1/realestate/requests?status=done').expect(200)).body;
+    expect([Number(row.cost), row.recharged, row.tenant]).toEqual([200, true, 'مستأجر']);
+    const charge = (await get(c.s, `/v1/realestate/leases/${id}`).expect(200)).body.installments.at(
+      -1,
+    );
+    expect([Number(charge.amount), charge.note]).toEqual([150, 'صيانة: تسريب مياه']);
+    await send(c.s, 'post', `/v1/realestate/installments/${charge.id}/collect`, {
+      requestId: randomUUID(),
+      accountId: x.cash,
+      amount: '150',
+    }).expect(201);
+    // Payment used once cannot close a second request.
+    const other = (
+      await send(c.s, 'post', '/v1/realestate/requests', { unitId, title: 'تسريب مياه' }).expect(
+        201,
+      )
+    ).body.id as string;
+    await send(c.s, 'post', `/v1/realestate/requests/${other}/done`, {
+      ...body,
+      recharge: undefined,
+      expenseAccountId: accounts[0]!.id,
+    }).expect(409);
+  });
+
+  it('takes a managed unit’s repair out of the owner’s money, and cancels an unwanted one', async () => {
+    const x = await setup();
+    const { c } = x;
+    const owner = (await send(c.s, 'post', '/v1/realestate/owners', { name: 'المالك' }).expect(201))
+      .body.id as string;
+    const unitId = await unit(c, owner, '5');
+    const make = async () =>
+      (await send(c.s, 'post', '/v1/realestate/requests', { unitId, title: 'كهرباء' }).expect(201))
+        .body.id as string;
+    const first = await make();
+    await send(c.s, 'post', `/v1/realestate/requests/${first}/done`, {
+      requestId: randomUUID(),
+      cost: '300',
+      accountId: x.cash,
+      recharge: '100',
+    }).expect(409);
+    await send(c.s, 'post', `/v1/realestate/requests/${first}/done`, {
+      requestId: randomUUID(),
+      cost: '300',
+      accountId: x.cash,
+    }).expect(200);
+    const statement = (
+      await get(c.s, `/v1/realestate/owners/${owner}/statement?branchId=${c.branch}`).expect(200)
+    ).body;
+    expect(Number(statement.closing)).toBe(-300);
+    const second = await make();
+    await send(c.s, 'post', `/v1/realestate/requests/${second}/cancel`).expect(200);
+    await send(c.s, 'post', `/v1/realestate/requests/${second}/cancel`).expect(409);
+  });
+});
+
+describe('utility and service bills', () => {
+  async function building(x: Awaited<ReturnType<typeof setup>>, ownerId?: string) {
+    const { c } = x;
+    const property = (
+      await send(c.s, 'post', '/v1/realestate/properties', {
+        name: 'برج',
+        branchId: c.branch,
+        ...(ownerId ? { ownerId, feePercent: '5' } : {}),
+      }).expect(201)
+    ).body.id as string;
+    const units: string[] = [];
+    for (const [code, area] of [
+      ['1', '100'],
+      ['2', '50'],
+      ['3', '50'],
+    ]) {
+      units.push(
+        (
+          await send(c.s, 'post', `/v1/realestate/properties/${property}/units`, {
+            code,
+            area,
+            kind: 'residential',
+          }).expect(201)
+        ).body.id as string,
+      );
+    }
+    return { property, units };
+  }
+
+  it('splits by area, charges the tenants and takes the bill from the owner until cancelled', async () => {
+    const x = await setup();
+    const { c } = x;
+    const owner = (await send(c.s, 'post', '/v1/realestate/owners', { name: 'المالك' }).expect(201))
+      .body.id as string;
+    const b = await building(x, owner);
+    const first = await lease(c, x, b.units[0]!, { deposit: '0' });
+    await lease(c, x, b.units[1]!, { deposit: '0' });
+    const split = { propertyId: b.property, total: '100.01', method: 'area' };
+    const preview = (await send(c.s, 'post', '/v1/realestate/bills/preview', split).expect(200))
+      .body as { amount: string; tenant: string | null }[];
+    expect(preview.map((p) => [Number(p.amount), p.tenant !== null])).toEqual([
+      [50.01, true],
+      [25, true],
+      [25, false],
+    ]);
+    const body = {
+      ...split,
+      requestId: randomUUID(),
+      kind: 'electricity',
+      dueDate: day(10),
+      accountId: x.cash,
+    };
+    await send(c.s, 'post', '/v1/realestate/bills', body).expect(201);
+    await send(c.s, 'post', '/v1/realestate/bills', body).expect(201);
+    const statement = async () =>
+      Number(
+        (
+          await get(c.s, `/v1/realestate/owners/${owner}/statement?branchId=${c.branch}`).expect(
+            200,
+          )
+        ).body.closing,
+      );
+    expect(await statement()).toBe(-100.01);
+    const [row] = (await get(c.s, '/v1/realestate/bills').expect(200)).body;
+    expect([row.paid, row.shares.map((s: { charged: boolean }) => s.charged)]).toEqual([
+      'owner',
+      [true, true, false],
+    ]);
+    const charge = (await detail(c, first)).installments.at(-1)!;
+    expect(Number(charge.amount)).toBe(50.01);
+    await send(c.s, 'post', `/v1/realestate/bills/${body.requestId}/cancel`).expect(200);
+    await send(c.s, 'post', `/v1/realestate/bills/${body.requestId}/cancel`).expect(409);
+    expect(await statement()).toBe(0);
+    expect((await detail(c, first)).installments.find((i) => i.id === charge.id)!.cancelled).toBe(
+      true,
+    );
+  });
+
+  it('books a company bill as its expense, and keeps a bill whose charge was collected', async () => {
+    const x = await setup();
+    const { c } = x;
+    const b = await building(x);
+    const id = await lease(c, x, b.units[0]!, { deposit: '0' });
+    const accounts = (await get(c.s, '/v1/realestate/requests/accounts').expect(200)).body as {
+      id: string;
+    }[];
+    const body = {
+      propertyId: b.property,
+      requestId: randomUUID(),
+      kind: 'water',
+      total: '90',
+      dueDate: day(5),
+      unitId: b.units[0]!,
+      accountId: x.cash,
+      expenseAccountId: accounts[0]!.id,
+    };
+    await send(c.s, 'post', '/v1/realestate/bills', { ...body, dueDate: day(-1) }).expect(400);
+    await send(c.s, 'post', '/v1/realestate/bills', body).expect(201);
+    const charge = (await detail(c, id)).installments.at(-1)!;
+    expect(Number(charge.amount)).toBe(90);
+    await send(c.s, 'post', `/v1/realestate/installments/${charge.id}/collect`, {
+      requestId: randomUUID(),
+      accountId: x.cash,
+      amount: '90',
+    }).expect(201);
+    await send(c.s, 'post', `/v1/realestate/bills/${body.requestId}/cancel`).expect(409);
+  });
+
+  it('asks the tenant of the bill’s date, and cancels after a collection was taken back', async () => {
+    const x = await setup();
+    const { c } = x;
+    const owner = (await send(c.s, 'post', '/v1/realestate/owners', { name: 'المالك' }).expect(201))
+      .body.id as string;
+    const b = await building(x, owner);
+    const id = await lease(c, x, b.units[0]!, { deposit: '0' });
+    await send(c.s, 'post', `/v1/realestate/leases/${id}/end`, { date: day(-5) }).expect(200);
+    const body = {
+      propertyId: b.property,
+      requestId: randomUUID(),
+      kind: 'water',
+      total: '90',
+      date: day(-10),
+      dueDate: day(5),
+    };
+    await send(c.s, 'post', '/v1/realestate/bills', body).expect(201);
+    const charge = (await detail(c, id)).installments.at(-1)!;
+    expect(Number(charge.amount)).toBe(30);
+    await send(c.s, 'post', `/v1/realestate/installments/${charge.id}/collect`, {
+      requestId: randomUUID(),
+      accountId: x.cash,
+      amount: '30',
+    }).expect(201);
+    const cancel = `/v1/realestate/bills/${body.requestId}/cancel`;
+    await send(c.s, 'post', cancel).expect(409);
+    const taken = (await detail(c, id)).installments.at(-1)!.collections[0]!.id;
+    await send(c.s, 'post', `/v1/realestate/collections/${taken}/reverse`).expect(200);
+    await send(c.s, 'post', cancel).expect(200);
+    expect((await detail(c, id)).installments.at(-1)!.cancelled).toBe(true);
   });
 });
