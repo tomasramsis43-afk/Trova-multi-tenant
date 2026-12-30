@@ -13,6 +13,7 @@ import { requireExact } from '../real-estate/common.js';
 import { isDuplicate, type Ctx } from '../restaurant/common.js';
 import { nextSalesNumber } from '../sales/posting.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
+import { expectNotInService } from './upkeep.service.js';
 import {
   audit,
   billedAmounts,
@@ -134,6 +135,9 @@ export class TripsService {
       select: { code: true },
     });
     const date = toDate(input.tripDate);
+    // Held so that workshop days cannot be recorded between the check and the trip.
+    await tx.$executeRaw`SELECT 1 FROM fl_vehicles WHERE id = ${input.vehicleId}::uuid FOR UPDATE`;
+    await expectNotInService(tx, input.vehicleId, date);
     const number = await nextSalesNumber(
       tx,
       ctx.tenantId,
@@ -193,6 +197,14 @@ export class TripsService {
       });
     }
     if (patch.price !== undefined) await requireExact(tx, patch.price);
+    if ((patch.vehicleId || patch.tripDate) && trip.status === 'planned') {
+      await tx.$executeRaw`SELECT 1 FROM fl_vehicles WHERE id = ${patch.vehicleId ?? trip.vehicleId}::uuid FOR UPDATE`;
+      await expectNotInService(
+        tx,
+        patch.vehicleId ?? trip.vehicleId,
+        patch.tripDate ? toDate(patch.tripDate) : trip.tripDate,
+      );
+    }
     await tx.flTrip.update({
       where: { id },
       data: {
@@ -238,6 +250,9 @@ export class TripsService {
       (await tx.flRental.count({ where: { vehicleId: trip.vehicleId, status: 'active' } }))
     ) {
       throw new ConflictException({ code: 'VEHICLE_RENTED' });
+    }
+    if (input.status === 'started') {
+      await expectNotInService(tx, trip.vehicleId, toDate(await companyDay(tx, ctx.tenantId)));
     }
     const odometer = input.status === 'cancelled' ? undefined : input.odometer;
     if (

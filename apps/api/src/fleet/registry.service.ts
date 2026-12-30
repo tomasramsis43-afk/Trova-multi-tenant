@@ -6,6 +6,8 @@ import { branchWhere, type BranchScope } from '../authz/branch-scope.js';
 import { requireExact } from '../real-estate/common.js';
 import { expectBranch, isDuplicate, type Ctx } from '../restaurant/common.js';
 import { audit, findVehicle, isoOrNull, requireBranch } from './common.js';
+import { blockedVehicles, dueState } from './upkeep.service.js';
+import { companyDay } from '../clinic/common.js';
 
 export interface VehicleInput {
   branchId: string;
@@ -40,7 +42,7 @@ const optionalDate = (v: string | null | undefined) =>
 
 @Injectable()
 export class FleetRegistryService {
-  async vehicles(tx: TenantTx, scope: BranchScope) {
+  async vehicles(tx: TenantTx, ctx: Ctx, scope: BranchScope) {
     const rows = await tx.flVehicle.findMany({
       where: branchWhere(scope),
       orderBy: [{ status: 'asc' }, { plate: 'asc' }],
@@ -54,7 +56,17 @@ export class FleetRegistryService {
         })
       ).map((t) => t.vehicleId),
     );
+    const today = toDate(await companyDay(tx, ctx.tenantId));
+    const ids = rows.map((v) => v.id);
+    const plans = await tx.flServicePlan.findMany({
+      where: { vehicleId: { in: ids }, isActive: true },
+    });
+    const inService = await blockedVehicles(tx, ids, today, new Date(today.getTime() + 86_400_000));
     return rows.map((v) => ({
+      serviceDue: plans.some(
+        (p) => p.vehicleId === v.id && dueState(p, v.odometer, today).due === 'due',
+      ),
+      inService: inService.has(v.id),
       id: v.id,
       branchId: v.branchId,
       plate: v.plate,

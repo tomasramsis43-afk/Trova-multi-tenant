@@ -20,6 +20,7 @@ import { nextSalesNumber } from '../sales/posting.js';
 import { ReceiptService, receivingAccounts } from '../sales/receipt.service.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
 import { audit, deskScope, findVehicle, iso, isoOrNull, requireBranch } from './common.js';
+import { blockedVehicles, expectNotInService } from './upkeep.service.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const plusDays = (d: Date, n: number): Date => new Date(d.getTime() + n * DAY);
@@ -51,6 +52,9 @@ export interface HandOverInput {
   licenseExpiry: string;
   kmOut: number;
   pickupTime?: string;
+  /** Eighths of a tank, and what was already on the car. */
+  fuelOut?: number;
+  conditionOut?: string | null;
   extraDriver?: { name: string; licenseNumber: string; licenseExpiry: string } | null;
 }
 export interface ReturnInput {
@@ -58,6 +62,8 @@ export interface ReturnInput {
   returnTime?: string;
   /** Left out: the branch agreed at booking, else the car's own. */
   returnBranchId?: string;
+  fuelIn?: number;
+  conditionIn?: string | null;
   kmIn: number;
   /** The whole bill the desk was shown; refused if it changed since. */
   total: string;
@@ -199,7 +205,8 @@ export class RentalsService {
       },
       select: { vehicleId: true, status: true, endDate: true },
     });
-    return new Set(
+    const inService = await blockedVehicles(tx, vehicleIds, start, end);
+    const held = new Set(
       rows
         .filter((r) => {
           // A car not yet back still holds today.
@@ -209,6 +216,7 @@ export class RentalsService {
         })
         .map((r) => r.vehicleId),
     );
+    return new Set([...held, ...inService]);
   }
 
   private period(start: Date, end: Date): void {
@@ -428,6 +436,7 @@ export class RentalsService {
     if (await tx.flTrip.count({ where: { vehicleId: vehicle.id, status: 'started' } })) {
       throw new ConflictException({ code: 'VEHICLE_ON_ROAD' });
     }
+    await expectNotInService(tx, vehicle.id, today);
     if (input.kmOut < vehicle.odometer) {
       throw new BadRequestException({ code: 'ODOMETER_BACKWARDS' });
     }
@@ -442,6 +451,8 @@ export class RentalsService {
           licenseExpiry: toDate(input.licenseExpiry),
           kmOut: input.kmOut,
           handedOn: today,
+          fuelOut: input.fuelOut ?? null,
+          conditionOut: input.conditionOut ?? null,
           pickupTime: input.pickupTime ?? time(new Date(), await this.zone(tx, ctx)),
           extraDriverName: input.extraDriver?.name ?? null,
           extraDriverLicense: input.extraDriver?.licenseNumber ?? null,
@@ -837,6 +848,8 @@ export class RentalsService {
         returnTime: input.returnTime ?? null,
         returnBranchId: backTo === r.branchId ? null : backTo,
         rentLines: bill.parts.length,
+        fuelIn: input.fuelIn ?? null,
+        conditionIn: input.conditionIn ?? null,
         kmIn: input.kmIn,
         invoiceId: doc.id,
       },
@@ -1182,6 +1195,10 @@ export class RentalsService {
       lateHourRate: r.lateHourRate?.toFixed() ?? null,
       pickupTime: r.pickupTime,
       returnTime: r.returnTime,
+      fuelOut: r.fuelOut,
+      fuelIn: r.fuelIn,
+      conditionOut: r.conditionOut,
+      conditionIn: r.conditionIn,
       extraDriverName: r.extraDriverName,
       extraDriverLicense:
         r.extraDriverLicense && !fullIds

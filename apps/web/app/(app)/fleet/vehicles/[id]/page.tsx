@@ -12,6 +12,7 @@ import {
   type VehicleExpense,
 } from '../../../../../components/fleet/data';
 import { ExpenseDialog } from '../../../../../components/fleet/dialogs';
+import { UpkeepPanel } from '../../../../../components/fleet/upkeep';
 import { money, Pending, useLoad } from '../../../../../components/purchases/common';
 import { Empty } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
@@ -32,6 +33,7 @@ export default function VehiclePage() {
     access.modules.includes('accounting') &&
     canCompany(access, 'accounting.journal.post') &&
     canCompany(access, 'accounting.journal.create');
+  const manage = access.subscription.writable && can(access, 'fleet.vehicles.manage');
   const [adding, setAdding] = useState(false);
   const data = useLoad(
     async () => {
@@ -76,6 +78,7 @@ export default function VehiclePage() {
           <p className="t-muted">
             {tr('عداد الكيلومترات')}: {v.odometer}
           </p>
+          <UpkeepPanel vehicle={v} manage={manage} onChange={data.reload} />
           {sees ? (
             <section className="t-panel t-panel-b">
               <h2>{tr('المصروفات')}</h2>

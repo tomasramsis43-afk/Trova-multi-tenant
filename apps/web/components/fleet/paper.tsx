@@ -3,7 +3,7 @@
 import { formatDate } from '../../lib/format';
 import { A4Document } from '../print/a4-document';
 import { useMoney } from '../sales/common';
-import type { Rental } from './data';
+import { FUEL, type Rental } from './data';
 
 /** The rental contract on paper, Arabic like other documents: the clauses are the company's own. */
 export function RentalPaper({ rental: r, terms }: { rental: Rental; terms: string | null }) {
@@ -27,6 +27,8 @@ export function RentalPaper({ rental: r, terms }: { rental: Rental; terms: strin
     ['رسوم التسليم في فرع آخر', Number(r.dropoffFee) ? amount(r.dropoffFee) : null],
     ['مبلغ الضمان والدفعات المحصلة', Number(r.deposits) ? amount(r.deposits) : null],
     ['العداد عند التسليم', r.kmOut === null ? null : String(r.kmOut)],
+    ['الوقود عند التسليم', r.fuelOut === null ? null : FUEL[r.fuelOut]!],
+    ['حالة السيارة عند التسليم', r.conditionOut],
   ];
   const driver: [string, string | null][] = [
     ['اسم السائق', r.renterName],

@@ -5,6 +5,7 @@ import { Alert } from '../ui';
 import { api } from '../../lib/api';
 import { tr } from '../../lib/i18n';
 import { messageFor } from '../../lib/errors';
+import { formatDate } from '../../lib/format';
 
 export type AttachmentKind =
   | 'purchase-invoices'
@@ -17,12 +18,15 @@ export type AttachmentKind =
   | 'site-logs'
   | 'bank-guarantees'
   | 'clinic-consents'
-  | 'clinic-device-checks';
+  | 'clinic-device-checks'
+  | 'rental-hand-over'
+  | 'rental-return';
 
 interface FileRow {
   id: string;
   fileName: string;
   size: number;
+  createdAt?: string;
 }
 
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -37,6 +41,7 @@ const base64 = (file: File) =>
 
 /** A site gets photos every day, so theirs are made small even when under the limit. */
 const PHOTO_BYTES = 400 * 1024;
+const PHOTOS: AttachmentKind[] = ['site-logs', 'rental-hand-over', 'rental-return'];
 
 /** A phone photo is often over the limit: it is redrawn smaller, as a JPEG, before it goes. */
 async function fitted(file: File, over: number): Promise<File> {
@@ -106,7 +111,7 @@ export function Attachments({
     if (picked.size > MAX_BYTES && !picked.type.startsWith('image/')) return tooBig();
     void act(async () => {
       // A picture the browser cannot redraw is sent as it is, and judged by its size.
-      const file = await fitted(picked, kind === 'site-logs' ? PHOTO_BYTES : MAX_BYTES).catch(
+      const file = await fitted(picked, PHOTOS.includes(kind) ? PHOTO_BYTES : MAX_BYTES).catch(
         () => picked,
       );
       if (file.size > MAX_BYTES) return tooBig();
@@ -132,6 +137,9 @@ export function Attachments({
                 {f.fileName}
               </a>
               <span className="t-faint t-num">{Math.ceil(f.size / 1024)} KB</span>
+              {f.createdAt && PHOTOS.includes(kind) ? (
+                <span className="t-faint">{formatDate(f.createdAt.slice(0, 10))}</span>
+              ) : null}
               {canDelete ? (
                 <button
                   type="button"

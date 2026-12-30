@@ -29,7 +29,25 @@ export interface Vehicle {
   insuranceExpiry: string | null;
   inspectionExpiry: string | null;
   notes: string | null;
+  serviceDue: boolean;
+  inService: boolean;
 }
+export interface Upkeep {
+  plans: {
+    id: string;
+    name: string;
+    everyKm: number | null;
+    everyMonths: number | null;
+    lastKm: number;
+    lastDate: string;
+    due: 'due' | 'soon' | 'ok';
+    nextKm: number | null;
+    nextDate: string | null;
+  }[];
+  blocks: { id: string; fromDate: string; untilDate: string; reason: string }[];
+}
+/** The fuel gauge in eighths of a tank. */
+export const FUEL = ['فارغ', '1/8', '1/4', '3/8', '1/2', '5/8', '3/4', '7/8', 'ممتلئ'];
 export interface Driver {
   id: string;
   branchId: string;
@@ -148,6 +166,10 @@ export interface Rental extends RentalRow {
   lateHourRate: string | null;
   pickupTime: string | null;
   returnTime: string | null;
+  fuelOut: number | null;
+  fuelIn: number | null;
+  conditionOut: string | null;
+  conditionIn: string | null;
   extraDriverName: string | null;
   extraDriverLicense: string | null;
   extraDriverLicenseExpiry: string | null;

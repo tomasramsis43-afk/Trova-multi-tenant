@@ -257,6 +257,33 @@ const PARENTS: Parent[] = [
       found(await tx.projectGuarantee.count({ where: { id } }));
     },
   },
+  // The car's state, by photo: at hand-over and at return.
+  ...(['rental_out', 'rental_in'] as const).map((type): Parent => ({
+    type,
+    path: type === 'rental_out' ? 'rental-hand-over' : 'rental-return',
+    module: 'fleet',
+    view: 'fleet.rentals.view',
+    writeAny: ['fleet.rentals.manage', 'fleet.collect'],
+    branches: true,
+    check: async (tx, req, id, action) => {
+      // Held while its files change, so that the rental cannot close meanwhile.
+      if (action !== 'read') {
+        await tx.$executeRaw`SELECT 1 FROM fl_rentals WHERE id = ${id}::uuid FOR UPDATE`;
+      }
+      const rental = await tx.flRental.findFirst({
+        where: { id, ...branchWhere(branchScope(req)) },
+        select: { status: true },
+      });
+      if (!rental) throw missing();
+      if (action === 'read') return;
+      // Photos are evidence: taken while it happens, and not removed once it is over.
+      const open =
+        type === 'rental_out'
+          ? rental.status === 'booked' || (rental.status === 'active' && action === 'add')
+          : rental.status === 'active' || (rental.status === 'returned' && action === 'add');
+      if (!open) throw new ConflictException({ code: 'PHOTOS_KEPT' });
+    },
+  })),
   {
     type: 'maintenance_order',
     path: 'maintenance-orders',
