@@ -21,6 +21,7 @@ import { JournalService, type LineInput } from '../accounting/journal.service.js
 import { StockService, type MoveResult } from '../inventory/stock.service.js';
 import { today } from '../projects/projects.service.js';
 import { controlAccount, costAdjustmentLines } from '../sales/posting.js';
+import { sessionMinutes } from './shop-floor.service.js';
 import { latestStandard } from './standard.js';
 import { assertNoSubcontractBill } from './subcontract-billing.js';
 import { audit, currencyOf, type Ctx } from './common.js';
@@ -546,10 +547,13 @@ export class ManufacturingOrderService {
     }
     const out = [];
     for (const s of steps) {
-      const minutes = actual.get(s.no) ?? s.plannedMinutes.toFixed();
+      // What the floor timed stands unless the supervisor writes another figure.
+      const timed = Number(s.spentMinutes) + (s.runningSince ? sessionMinutes(s.runningSince) : 0);
+      const minutes =
+        actual.get(s.no) ?? (timed > 0 ? timed.toFixed(2) : s.plannedMinutes.toFixed());
       await tx.mfgOrderStep.updateMany({
         where: { orderId, no: s.no },
-        data: { actualMinutes: minutes },
+        data: { actualMinutes: minutes, runningSince: null },
       });
       out.push({ minutes, hourlyCost: s.hourlyCost.toFixed() });
     }

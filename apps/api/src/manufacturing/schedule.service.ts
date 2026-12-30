@@ -62,7 +62,12 @@ export class ScheduleService {
         plannedDate: true,
         item: { select: { nameAr: true } },
         steps: {
-          select: { workCentreId: true, plannedMinutes: true, actualMinutes: true },
+          select: {
+            workCentreId: true,
+            plannedMinutes: true,
+            actualMinutes: true,
+            doneAt: true,
+          },
           orderBy: { no: 'asc' },
         },
       },
@@ -71,9 +76,9 @@ export class ScheduleService {
     const jobs = orders.map((o) => ({
       id: o.id,
       plannedDate: fmt(o.plannedDate),
-      // A step with its actual time recorded is done.
+      // A step marked done on the floor, or with its actual time recorded, needs no more.
       steps: o.steps
-        .filter((s) => s.actualMinutes === null && active.has(s.workCentreId))
+        .filter((s) => s.doneAt === null && s.actualMinutes === null && active.has(s.workCentreId))
         .map((s) => ({ workCentreId: s.workCentreId, minutes: Number(s.plannedMinutes) })),
     }));
     const { load, slots } = schedule(plan, jobs, from);

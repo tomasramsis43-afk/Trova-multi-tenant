@@ -11,6 +11,7 @@ vi.mock('next/navigation', () => ({
 
 import ItemsPage from '../app/(app)/inventory/items/page';
 import StandardCostsPage from '../app/(app)/manufacturing/standard-costs/page';
+import ShopFloorPage from '../app/(app)/manufacturing/shop-floor/page';
 import SchedulePage from '../app/(app)/manufacturing/schedule/page';
 import RequirementsPage from '../app/(app)/manufacturing/materials/page';
 import OrderPage from '../app/(app)/manufacturing/orders/[id]/page';
@@ -582,6 +583,47 @@ describe('standard costs', () => {
     mount(<StandardCostsPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'تثبيت المعيار' }));
     await waitFor(() => expect(sent('POST')[0]?.path).toBe(`${M}/standard-costs/p1`));
+  });
+});
+
+describe('shop floor', () => {
+  it('starts a step and filters by work centre, with no costs on the screen', async () => {
+    replies[`GET ${M}/shop-floor`] = ok({
+      centres: [
+        { id: 'c1', name: 'الفرن' },
+        { id: 'c2', name: 'التعبئة' },
+      ],
+      orders: [
+        {
+          id: 'o1',
+          number: ROW.number,
+          product: 'خبز',
+          unit: 'قطعة',
+          qty: '200',
+          steps: [
+            {
+              no: 1,
+              name: 'خبز العجين',
+              workCentreId: 'c1',
+              plannedMinutes: '30',
+              spentMinutes: '12',
+              runningSince: null,
+              done: false,
+            },
+          ],
+        },
+      ],
+    });
+    replies[`POST ${M}/shop-floor/orders/o1/steps/1/start`] = ok({ ok: true });
+    mount(<ShopFloorPage />);
+    expect(await screen.findByText('12 من 30 دقيقة')).toBeTruthy();
+    type('مركز العمل', 'c2');
+    expect(screen.queryByText('خبز العجين')).toBeNull();
+    type('مركز العمل', 'c1');
+    press('بدء');
+    await waitFor(() =>
+      expect(sent('POST')[0]?.path).toBe(`${M}/shop-floor/orders/o1/steps/1/start`),
+    );
   });
 });
 

@@ -197,6 +197,7 @@ export interface OrderDetail {
     workCentre: string;
     plannedMinutes: string;
     actualMinutes: string | null;
+    spentMinutes?: string;
   }[];
   byProducts: (ItemRef & { plannedQty: string; madeQty: string | null })[];
   outputs: {
@@ -223,6 +224,26 @@ export interface Variances {
   labour: string;
   overhead: string;
   total: string;
+}
+export interface FloorStep {
+  no: number;
+  name: string;
+  workCentreId: string;
+  plannedMinutes: string;
+  spentMinutes: string;
+  runningSince: string | null;
+  done: boolean;
+}
+export interface ShopFloor {
+  centres: { id: string; name: string }[];
+  orders: {
+    id: string;
+    number: string;
+    product: string;
+    unit: string;
+    qty: string;
+    steps: FloorStep[];
+  }[];
 }
 export interface Requirement {
   itemId: string;

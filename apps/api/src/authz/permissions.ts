@@ -647,6 +647,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Inspect and edit inspection plans',
   },
   {
+    key: 'manufacturing.shopfloor.use',
+    module: 'manufacturing',
+    nameAr: 'شاشة العامل في صالة الإنتاج',
+    nameEn: 'Shop floor screen',
+  },
+  {
     key: 'manufacturing.settings.manage',
     module: 'manufacturing',
     nameAr: 'حسابات التصنيع',

@@ -4623,6 +4623,11 @@ model MfgOrderStep {
   hourlyCost     Decimal  @map("hourly_cost") @db.Decimal(20, 6)
   plannedMinutes Decimal  @map("planned_minutes") @db.Decimal(12, 2)
   actualMinutes  Decimal? @map("actual_minutes") @db.Decimal(12, 2)
+  /// The shop floor's timer.
+  runningSince   DateTime? @map("running_since") @db.Timestamptz(6)
+  spentMinutes   Decimal   @default(0) @map("spent_minutes") @db.Decimal(12, 2)
+  doneAt         DateTime? @map("done_at") @db.Timestamptz(6)
+  workerId       String?   @map("worker_id") @db.Uuid
   order          MfgOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "mfg_order_steps_tenant_id_order_id_fkey")
 
   @@id([tenantId, orderId, no])

@@ -13,6 +13,8 @@ import { QualityService } from './quality.service.js';
 import { RecipesController } from './recipes.controller.js';
 import { StandardCostController } from './standard.controller.js';
 import { StandardCostService } from './standard.service.js';
+import { ShopFloorController } from './shop-floor.controller.js';
+import { ShopFloorService } from './shop-floor.service.js';
 import { ScheduleService } from './schedule.service.js';
 import { RecipesService } from './recipes.service.js';
 import { MfgSettingsController } from './settings.controller.js';
@@ -24,6 +26,7 @@ import { SubcontractService } from './subcontract.service.js';
   controllers: [
     RecipesController,
     StandardCostController,
+    ShopFloorController,
     OrdersController,
     MfgSettingsController,
     QualityController,
@@ -36,6 +39,7 @@ import { SubcontractService } from './subcontract.service.js';
     QualityService,
     SubcontractService,
     ScheduleService,
+    ShopFloorService,
     StandardCostService,
     AuthzService,
     PermissionGuard,

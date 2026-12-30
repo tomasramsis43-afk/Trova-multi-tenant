@@ -1560,3 +1560,51 @@ describe('manufacturing: standard cost', () => {
     expect(res.body.code).toBe('STANDARD_COST_MISSING');
   });
 });
+
+describe('manufacturing: shop floor', () => {
+  it('times the steps and the finish takes the timed minutes', async () => {
+    const f = await factory();
+    await f.basics();
+    const centre = (
+      await send(f.s, 'post', '/v1/manufacturing/settings/work-centres', {
+        name: 'Oven',
+        hourlyCost: '60',
+      }).expect(201)
+    ).body.id as string;
+    await f.recipe(f.cake, {
+      outputQty: '10',
+      lines: [{ itemId: f.flour, qty: '5' }],
+      steps: [{ name: 'bake', workCentreId: centre, minutes: '30' }],
+    });
+    const { id } = await f.plan('10');
+    const step = (action: string) =>
+      send(f.s, 'post', `/v1/manufacturing/shop-floor/orders/${id}/steps/1/${action}`);
+    const floor = async () => (await get(f.s, '/v1/manufacturing/shop-floor').expect(200)).body;
+    // Not released yet: nothing on the floor and no timer.
+    expect((await floor()).orders).toEqual([]);
+    expect((await step('start').expect(409)).body.code).toBe('ORDER_NOT_STARTED');
+    await f.act(id, 'start', { date: TODAY, materials: [f.m(f.flour, '5')] }).expect(200);
+    await step('start').expect(200);
+    await step('start').expect(200);
+    // As if 45 minutes had passed.
+    await sql(
+      f.o.companyId,
+      `UPDATE mfg_order_steps SET running_since = now() - interval '45 minutes' WHERE order_id = $1`,
+      [id],
+    );
+    await step('done').expect(200);
+    const shown = (await floor()).orders[0].steps[0];
+    expect(shown).toMatchObject({ done: true, runningSince: null });
+    expect(Math.round(Number(shown.spentMinutes))).toBe(45);
+    expect(JSON.stringify(await floor())).not.toContain('hourlyCost');
+    await f.finish(id, [f.m(f.flour, '5')], '10').expect(200);
+    const done = await f.order(id);
+    expect(Math.round(Number(done.steps[0].actualMinutes))).toBe(45);
+    expect(Math.round(Number(done.labourCost))).toBe(45);
+    await step('start').expect(409);
+    // A worker holding only the floor screen sees it, and nothing of the orders or their costs.
+    const worker = await member(f.o, 'floor@mfg.example.com', ['manufacturing.shopfloor.use']);
+    await get(worker, '/v1/manufacturing/shop-floor').expect(200);
+    await get(worker, '/v1/manufacturing/orders').expect(403);
+  });
+});

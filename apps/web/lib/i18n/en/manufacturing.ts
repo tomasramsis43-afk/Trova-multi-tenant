@@ -347,4 +347,13 @@ export const manufacturing: Dictionary = {
   'إجمالي الانحراف': 'Total variance',
   'إحدى مواد المنتج ليس لها تكلفة بعد. استلمها أولًا ثم ثبّت المعيار.':
     'A material of this product has no cost yet. Receive it first, then set the standard.',
+  'صالة الإنتاج': 'Shop floor',
+  العامل: 'worker',
+  'ابدأ خطوتك، وأوقفها عند التوقف، واضغط «تمت» عند إتمامها.':
+    'Start your step, pause it when you stop, and mark it done when finished.',
+  'كل المراكز': 'All work centres',
+  'لا توجد أوامر قيد التنفيذ لها خطوات': 'No released orders with operation steps',
+  '{a} من {b} دقيقة': '{a} of {b} minutes',
+  بدء: 'Start',
+  'تمت الخطوة': 'Step done',
 };

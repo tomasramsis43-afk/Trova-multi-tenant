@@ -607,6 +607,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['معيارية', 'انحراف', 'standard cost', 'variance'],
   },
   {
+    id: 'manufacturing-shop-floor',
+    title: 'صالة الإنتاج',
+    href: '/manufacturing/shop-floor',
+    group: 'manufacturing',
+    anyOf: ['manufacturing.shopfloor.use'],
+    module: 'manufacturing',
+    keywords: ['العامل', 'خطوات التشغيل', 'shop floor', 'worker'],
+  },
+  {
     id: 'manufacturing-quality',
     title: 'فحص الجودة',
     href: '/manufacturing/quality',

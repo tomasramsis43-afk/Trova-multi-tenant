@@ -570,6 +570,7 @@ export class PlanningService {
         hourlyCost: seen(s.hourlyCost),
         plannedMinutes: s.plannedMinutes.toFixed(),
         actualMinutes: s.actualMinutes?.toFixed() ?? null,
+        spentMinutes: s.spentMinutes.toFixed(),
       })),
       byProducts: byItems.map((i) => {
         const b = o.byproducts.find((x) => x.itemId === i.id)!;
