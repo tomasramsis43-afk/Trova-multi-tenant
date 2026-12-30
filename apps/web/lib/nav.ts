@@ -589,6 +589,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['الوصفات', 'وصفة', 'مكونات', 'تكلفة المنتج', 'recipe', 'bom'],
   },
   {
+    id: 'manufacturing-quality',
+    title: 'فحص الجودة',
+    href: '/manufacturing/quality',
+    group: 'manufacturing',
+    anyOf: ['manufacturing.quality.view'],
+    module: 'manufacturing',
+    keywords: ['جودة', 'فحص', 'مرفوض', 'quality', 'inspection'],
+  },
+  {
     id: 'manufacturing-materials',
     title: 'احتياج المواد الخام',
     href: '/manufacturing/materials',

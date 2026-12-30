@@ -221,4 +221,71 @@ export const manufacturing: Dictionary = {
   'مقاس أو لون من منتج': 'Size or color of a product',
   'منتج مستقل': 'Standalone product',
   'اسم الخيار (مثل: أحمر / L)': 'Option name (e.g. Red / L)',
+  'فحص الجودة': 'Quality inspection',
+  جودة: 'Quality',
+  فحص: 'Inspect',
+  'بانتظار الفحص': 'Awaiting inspection',
+  'سجل الفحوص': 'Inspection log',
+  'نماذج الفحص': 'Inspection plans',
+  'عند الاستلام': 'At receipt',
+  'عند الإنتاج': 'At production',
+  'لا يقل عن {min}': 'At least {min}',
+  'لا يزيد على {max}': 'At most {max}',
+  'لا يوجد ما ينتظر الفحص': 'Nothing is awaiting inspection',
+  'تظهر هنا سندات الاستلام وأوامر الإنتاج للأصناف التي لها نموذج فحص.':
+    'Goods receipts and production orders of items with an inspection plan appear here.',
+  'فحص {name}': 'Inspect {name}',
+  'تسجيل الفحص': 'Record inspection',
+  'تدخل المخزون الكمية المقبولة فقط، ويُعدَّل سند الاستلام بها.':
+    'Only the accepted quantity enters stock, and the goods receipt is changed to it.',
+  'يُسمح بإنتاج الكمية المقبولة فقط، وسجّل المرفوض في التالف.':
+    'Only the accepted quantity can be produced; record the rejected one as scrap.',
+  'الكمية المفحوصة': 'Inspected quantity',
+  'الكمية المقبولة': 'Accepted quantity',
+  'الكمية المرفوضة': 'Rejected quantity',
+  'اختر النتيجة': 'Choose a result',
+  'لا توجد فحوص مسجلة': 'No inspections recorded',
+  'أُعيد تسجيله': 'Recorded again',
+  'مقبول {accepted} من {inspected}': '{accepted} of {inspected} accepted',
+  'نموذج فحص جديد': 'New inspection plan',
+  'لا توجد نماذج فحص': 'No inspection plans',
+  'حدّد معايير الفحص لصنف عند استلامه أو إنتاجه، فلا يدخل المخزون قبل فحصه.':
+    'Set checks for an item at receipt or production; it will not enter stock before inspection.',
+  '{count} معايير': '{count} checks',
+  'تعديل نموذج الفحص': 'Edit inspection plan',
+  'مرحلة الفحص': 'Inspection stage',
+  'معيار الفحص': 'Check',
+  'نوع المعيار': 'Check type',
+  'مطابق أو غير مطابق': 'Pass or fail',
+  'قياس بحدود': 'Measurement with limits',
+  'الحد الأدنى': 'Minimum',
+  'الحد الأقصى': 'Maximum',
+  'حذف المعيار': 'Remove check',
+  'إضافة معيار': 'Add check',
+  'النموذج فعّال': 'Plan is active',
+  'يلزم تسجيل فحص الجودة أولًا من شاشة «فحص الجودة».':
+    'Record a quality inspection first on the Quality inspection screen.',
+  'الكمية المنتجة تختلف عن الكمية المقبولة في فحص الجودة.':
+    'The produced quantity differs from the quantity accepted at inspection.',
+  'سبق فحص هذه الكمية. حدّث الصفحة.': 'This quantity is already inspected. Refresh the page.',
+  'تغيّرت الكمية منذ أن فتحت الفحص. حدّث الصفحة وأعد الفحص.':
+    'The quantity changed since you opened the inspection. Refresh and inspect again.',
+  'رُحّل سند الاستلام، فلا يُسجل له فحص.':
+    'The goods receipt is posted; no inspection can be recorded.',
+  'لا يوجد نموذج فحص فعّال لهذا الصنف.': 'No active inspection plan for this item.',
+  'تغيّر نموذج الفحص. حدّث الصفحة وأعد الفحص.':
+    'The inspection plan changed. Refresh and inspect again.',
+  'أجب عن جميع معايير الفحص.': 'Answer every check.',
+  'معيار القياس يحتاج حدًا أدنى أو أقصى صحيحًا، ومعيار المطابقة بلا حدود.':
+    'A measurement needs a valid minimum or maximum; a pass/fail check has no limits.',
+  'الكمية المقبولة أكبر من الكمية المفحوصة.': 'Accepted quantity exceeds the inspected quantity.',
+  'قبول كمية مع معيار غير مطابق يحتاج ملاحظة توضح سبب القبول.':
+    'Accepting despite a failed check needs a note explaining why.',
+  'لا توجد كمية مقبولة في السند. احذف المسودة.':
+    'The receipt has no accepted quantity. Delete the draft.',
+  'أحد الأصناف يلزمه فحص جودة قبل الترحيل. سجّل الفحص من شاشة «فحص الجودة».':
+    'An item needs a quality inspection before posting. Record it on the Quality inspection screen.',
+  'أحد الأصناف يخضع لفحص الجودة، فاستلمه بسند استلام ليُفحص قبل الفاتورة.':
+    'An item is quality-inspected: receive it with a goods receipt so it is inspected before the invoice.',
+  'اسم المعيار مكرر في النموذج.': 'A check name is repeated in the plan.',
 };

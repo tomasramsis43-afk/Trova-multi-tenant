@@ -7,6 +7,8 @@ import { InventoryModule } from '../inventory/inventory.module.js';
 import { ManufacturingOrderService } from './order.service.js';
 import { OrdersController } from './orders.controller.js';
 import { PlanningService } from './planning.service.js';
+import { QualityController } from './quality.controller.js';
+import { QualityService } from './quality.service.js';
 import { RecipesController } from './recipes.controller.js';
 import { RecipesService } from './recipes.service.js';
 import { MfgSettingsController } from './settings.controller.js';
@@ -14,12 +16,13 @@ import { MfgSettingsService } from './settings.service.js';
 
 @Module({
   imports: [AuthModule, AccountingModule, InventoryModule],
-  controllers: [RecipesController, OrdersController, MfgSettingsController],
+  controllers: [RecipesController, OrdersController, MfgSettingsController, QualityController],
   providers: [
     RecipesService,
     PlanningService,
     ManufacturingOrderService,
     MfgSettingsService,
+    QualityService,
     AuthzService,
     PermissionGuard,
   ],

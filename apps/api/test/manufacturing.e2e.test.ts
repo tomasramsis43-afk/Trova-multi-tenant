@@ -1201,3 +1201,159 @@ describe('manufacturing: guards and access', () => {
     expect(crossed.body.code).toBe('WAREHOUSE_NOT_FOUND');
   });
 });
+
+describe('manufacturing: quality inspection', () => {
+  const plan = (c: Co, itemId: string, stage: 'receipt' | 'production', checks?: object[]) =>
+    send(c.s, 'put', `/v1/manufacturing/quality/plans/${itemId}/${stage}`, {
+      checks: checks ?? [
+        { name: 'الرطوبة', kind: 'measure', max: '14' },
+        { name: 'المظهر', kind: 'pass' },
+      ],
+    });
+  const inspect = (c: Co, body: object) =>
+    send(c.s, 'post', '/v1/manufacturing/quality/inspections', body);
+  const waiting = async (c: Co) =>
+    (await get(c.s, '/v1/manufacturing/quality/waiting').expect(200)).body as Record<
+      string,
+      string
+    >[];
+
+  async function receipt(c: Co, qty: string) {
+    await send(c.s, 'put', '/v1/purchases/settings', { expenseAccountId: c.acc['5101'] });
+    const supplierId = (
+      await send(c.s, 'post', '/v1/purchases/suppliers', {
+        code: 'QS1',
+        nameAr: 'مورد',
+        nameEn: 'Vendor',
+      }).expect(201)
+    ).body.id as string;
+    const orderId = (
+      await send(c.s, 'post', '/v1/purchases/orders', {
+        supplierId,
+        warehouseId: c.wh,
+        date: TODAY,
+        lines: [{ itemId: c.flour, qty, unitPrice: '2', taxCodeId: c.tax }],
+      }).expect(201)
+    ).body.id as string;
+    await send(c.s, 'post', `/v1/purchases/orders/${orderId}/confirm`).expect(200);
+    const lineId = (await get(c.s, `/v1/purchases/orders/${orderId}`).expect(200)).body.lines[0]
+      .id as string;
+    const id = (
+      await send(c.s, 'post', '/v1/purchases/receipts', {
+        orderId,
+        date: TODAY,
+        lines: [{ orderLineId: lineId, qty }],
+      }).expect(201)
+    ).body.id as string;
+    return { id, lineId, supplierId };
+  }
+
+  it('holds a goods receipt until it is inspected and takes in what was accepted', async () => {
+    const c = await factory();
+    await plan(c, c.flour, 'receipt').expect(200);
+    const r = await receipt(c, '100');
+    const post = () => send(c.s, 'post', `/v1/purchases/receipts/${r.id}/post`);
+    expect((await post().expect(409)).body.code).toBe('INSPECTION_REQUIRED');
+    expect(await waiting(c)).toMatchObject([
+      { stage: 'receipt', receiptId: r.id, qty: '100', orderLineId: r.lineId },
+    ]);
+    const body = {
+      stage: 'receipt',
+      receiptId: r.id,
+      orderLineId: r.lineId,
+      inspectedQty: '100',
+      acceptedQty: '90',
+      answers: [
+        { name: 'الرطوبة', value: '15' },
+        { name: 'المظهر', passed: true },
+      ],
+    };
+    expect((await inspect(c, body).expect(400)).body.code).toBe('CONCESSION_NEEDS_NOTE');
+    await inspect(c, { ...body, note: 'رطوبة أعلى، قُبلت الكمية السليمة' }).expect(201);
+    expect((await inspect(c, body).expect(409)).body.code).toBe('INSPECTION_LINE_CHANGED');
+    expect(await waiting(c)).toEqual([]);
+    await post().expect(200);
+    expect(await c.onHand(c.flour)).toEqual(['90', 180]);
+    const [row] = (await get(c.s, '/v1/manufacturing/quality/inspections').expect(200)).body;
+    expect(row).toMatchObject({ inspectedQty: '100', acceptedQty: '90', rejectedQty: '10' });
+    expect(row.results).toMatchObject([{ passed: false }, { passed: true }]);
+    expect((await inspect(c, body).expect(409)).body.code).toBe('INSPECTION_TOO_LATE');
+  });
+
+  it('refuses an empty receipt after full rejection and a direct invoice of inspected goods', async () => {
+    const c = await factory();
+    await plan(c, c.flour, 'receipt').expect(200);
+    const r = await receipt(c, '10');
+    await inspect(c, {
+      stage: 'receipt',
+      receiptId: r.id,
+      orderLineId: r.lineId,
+      inspectedQty: '10',
+      acceptedQty: '0',
+      answers: [
+        { name: 'الرطوبة', value: '20' },
+        { name: 'المظهر', passed: false },
+      ],
+    }).expect(201);
+    const post = await send(c.s, 'post', `/v1/purchases/receipts/${r.id}/post`).expect(409);
+    expect(post.body.code).toBe('RECEIPT_EMPTY');
+    const invoice = (
+      await send(c.s, 'post', '/v1/purchases/invoices', {
+        supplierId: r.supplierId,
+        warehouseId: c.wh,
+        date: TODAY,
+        supplierRef: 'Q-1',
+        lines: [{ itemId: c.flour, qty: '1', unitPrice: '2', taxCodeId: c.tax }],
+      }).expect(201)
+    ).body.id as string;
+    const res = await send(c.s, 'post', `/v1/purchases/invoices/${invoice}/post`).expect(409);
+    expect(res.body.code).toBe('INSPECTION_NEEDS_RECEIPT');
+  });
+
+  it('holds each production run until it is inspected, and each inspection serves once', async () => {
+    const c = await factory();
+    await c.basics();
+    await c.cakeRecipe();
+    await plan(c, c.cake, 'production', [{ name: 'الوزن', kind: 'measure', min: '1' }]).expect(200);
+    const { id } = await c.plan('10');
+    await c.act(id, 'start', { date: TODAY, materials: [c.m(c.flour, '5')] }).expect(200);
+    const part = (qty: string, expectedNo: number) =>
+      c.act(id, 'finish', {
+        date: TODAY,
+        materials: [],
+        outputs: [{ qty }],
+        partial: true,
+        expectedNo,
+      });
+    expect((await part('4', 0).expect(409)).body.code).toBe('INSPECTION_REQUIRED');
+    const insp = (acceptedQty: string) =>
+      inspect(c, {
+        stage: 'production',
+        orderId: id,
+        inspectedQty: '4',
+        acceptedQty,
+        answers: [{ name: 'الوزن', value: '2' }],
+      });
+    await insp('4').expect(201);
+    expect((await part('3', 0).expect(409)).body.code).toBe('INSPECTION_QTY_MISMATCH');
+    await part('4', 0).expect(200);
+    expect((await part('2', 1).expect(409)).body.code).toBe('INSPECTION_REQUIRED');
+  });
+
+  it('keeps plans and inspections to those allowed, and to their own company', async () => {
+    const c = await factory();
+    const clerk = await member(c.o, `quality${seq}@mfg.example.com`, [
+      'manufacturing.quality.view',
+    ]);
+    await get(clerk, '/v1/manufacturing/quality/plans').expect(200);
+    await send(clerk, 'put', `/v1/manufacturing/quality/plans/${c.flour}/receipt`, {
+      checks: [{ name: 'x', kind: 'pass' }],
+    }).expect(403);
+    await plan(c, c.crepe, 'receipt').expect(400);
+    await plan(c, c.flour, 'receipt', [{ name: 'x', kind: 'measure' }]).expect(400);
+    const other = await factory();
+    await plan(c, c.flour, 'receipt').expect(200);
+    expect((await get(other.s, '/v1/manufacturing/quality/plans').expect(200)).body).toEqual([]);
+    await plan(other, c.flour, 'receipt').expect(400);
+  });
+});

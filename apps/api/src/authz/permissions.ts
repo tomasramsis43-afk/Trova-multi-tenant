@@ -635,6 +635,18 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'View manufacturing costs',
   },
   {
+    key: 'manufacturing.quality.view',
+    module: 'manufacturing',
+    nameAr: 'عرض فحص الجودة',
+    nameEn: 'View quality inspections',
+  },
+  {
+    key: 'manufacturing.quality.manage',
+    module: 'manufacturing',
+    nameAr: 'تسجيل فحص الجودة ونماذجه',
+    nameEn: 'Inspect and edit inspection plans',
+  },
+  {
     key: 'manufacturing.settings.manage',
     module: 'manufacturing',
     nameAr: 'حسابات التصنيع',

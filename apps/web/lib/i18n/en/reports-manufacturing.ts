@@ -57,4 +57,8 @@ export const manufacturingReports: Dictionary = {
   'عناصر تكلفة أوامر الإنتاج': 'Cost elements of production orders',
   'المواد الخام والعمالة والتكاليف غير المباشرة لما أنتجه كل أمر، وتكلفة الوحدة من الدفعات دون خصم العكس. لا تظهر الأوامر المنتهية قبل بدء تسجيل الدفعات.':
     'Materials, labour and overheads of what each order produced; unit cost comes from runs without netting reversals. Orders finished before runs were recorded do not appear.',
+  'نتائج فحص الجودة حسب الصنف': 'Quality inspection results by item',
+  'الكميات المفحوصة والمقبولة والمرفوضة من فحوص الاستلام والإنتاج في الفترة. لا يدخل فحص أُعيد تسجيله لنفس الكمية.':
+    'Inspected, accepted and rejected quantities of receipt and production inspections in the period. A re-recorded inspection of the same quantity is left out.',
+  'نسبة الرفض': 'Rejection rate',
 };

@@ -10,6 +10,7 @@ import { JournalService, type LineInput } from '../accounting/journal.service.js
 import { writeAudit } from '../common/audit.js';
 import { StockService, type StockCtx } from '../inventory/stock.service.js';
 import { tagProject } from '../projects/project-link.js';
+import { assertReceiptInspected } from '../manufacturing/quality-gate.js';
 import { controlAccount, costAdjustmentLines, nextSalesNumber } from '../sales/posting.js';
 import { orderProgress, shareOfRest } from './order-matching.js';
 
@@ -78,6 +79,18 @@ export class GoodsReceiptService {
       date: doc.date,
       lines: doc.lines.map((l) => ({ orderLineId: l.orderLineId, qty: l.qty.toFixed() })),
     });
+    // Everything on the draft was rejected at inspection: there is nothing to take in.
+    if (!doc.lines.length) throw new ConflictException({ code: 'RECEIPT_EMPTY' });
+    await assertReceiptInspected(
+      tx,
+      id,
+      doc.lines.map((l) => ({
+        itemId: l.itemId,
+        orderLineId: l.orderLineId,
+        lotCode: l.lotCode,
+        qty: l.qty.toFixed(),
+      })),
+    );
     const { currency, branchCode } = await this.context(tx, ctx, doc.branchId);
 
     let value = '0';

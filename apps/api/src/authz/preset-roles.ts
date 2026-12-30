@@ -240,6 +240,7 @@ export const PRESET_ROLES: readonly PresetRole[] = [
     permissions: [
       ...keys('manufacturing.recipes', 'view', 'manage'),
       ...keys('manufacturing.orders', 'view', 'manage'),
+      ...keys('manufacturing.quality', 'view', 'manage'),
       'inventory.items.view',
       'inventory.warehouses.view',
       'inventory.stock.view',

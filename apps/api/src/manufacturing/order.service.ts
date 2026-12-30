@@ -22,6 +22,7 @@ import { StockService, type MoveResult } from '../inventory/stock.service.js';
 import { today } from '../projects/projects.service.js';
 import { controlAccount, costAdjustmentLines } from '../sales/posting.js';
 import { audit, currencyOf, type Ctx } from './common.js';
+import { useProductionInspection } from './quality-gate.js';
 
 export interface Material {
   itemId: string;
@@ -134,6 +135,7 @@ export class ManufacturingOrderService {
     }
     if (input.partial) return this.finishPart(tx, ctx, order, input);
     const date = await this.stepDate(tx, ctx, input.date, order.startedOn);
+    await useProductionInspection(tx, order, sum(input.outputs.map((o) => o.qty)));
     const currency = await currencyOf(tx, ctx.tenantId);
     const money = (v: string) => roundToCurrency(v, currency);
     const done = await this.completions(tx, id);
@@ -257,6 +259,7 @@ export class ManufacturingOrderService {
     const qty = sum(input.outputs.map((o) => o.qty));
     const remaining = sub(order.plannedQty.toFixed(), sum(done.map((c) => c.qty)));
     if (compare(qty, remaining) >= 0) throw new ConflictException({ code: 'PARTIAL_TOO_MUCH' });
+    await useProductionInspection(tx, order, qty);
     const share = (left: string) =>
       roundToCurrency(shareOf(notNegative(left), remaining, '0', qty, 6), currency);
     const wip = order.wipAmount.toFixed();

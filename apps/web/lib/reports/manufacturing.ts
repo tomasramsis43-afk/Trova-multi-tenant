@@ -39,6 +39,29 @@ const COSTING: readonly Column[] = [
 
 export const MANUFACTURING_REPORTS: readonly ReportInfo[] = [
   {
+    id: 'mfg-quality',
+    title: 'نتائج فحص الجودة حسب الصنف',
+    about:
+      'الكميات المفحوصة والمقبولة والمرفوضة من فحوص الاستلام والإنتاج في الفترة. لا يدخل فحص أُعيد تسجيله لنفس الكمية.',
+    group: 'manufacturing',
+    period: 'range',
+    columns: [
+      SKU,
+      PRODUCT,
+      UNIT,
+      {
+        key: 'stage',
+        title: 'مرحلة الفحص',
+        labels: { receipt: 'عند الاستلام', production: 'عند الإنتاج' },
+      },
+      { key: 'inspections', title: 'عدد الفحوص', type: 'count' },
+      { key: 'inspected', title: 'الكمية المفحوصة', type: 'qty' },
+      { key: 'accepted', title: 'الكمية المقبولة', type: 'qty' },
+      { key: 'rejected', title: 'الكمية المرفوضة', type: 'qty' },
+      { key: 'rejectedPct', title: 'نسبة الرفض', type: 'percent' },
+    ],
+  },
+  {
     id: 'mfg-daily',
     title: 'الإنتاج اليومي حسب المنتج',
     about:

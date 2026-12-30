@@ -13,6 +13,7 @@ import ItemsPage from '../app/(app)/inventory/items/page';
 import RequirementsPage from '../app/(app)/manufacturing/materials/page';
 import OrderPage from '../app/(app)/manufacturing/orders/[id]/page';
 import OrdersPage from '../app/(app)/manufacturing/page';
+import QualityPage from '../app/(app)/manufacturing/quality/page';
 import RecipePage from '../app/(app)/manufacturing/recipes/[id]/page';
 import NewRecipePage from '../app/(app)/manufacturing/recipes/new/page';
 import RecipesPage from '../app/(app)/manufacturing/recipes/page';
@@ -574,5 +575,55 @@ describe('the items screen', () => {
     const buttons = within(screen.getByRole('dialog')).getAllByRole('button');
     fireEvent.click(buttons.at(-1)!);
     expect(await screen.findByText(/مستخدم في قائمة مكونات فعّالة/)).toBeTruthy();
+  });
+});
+
+describe('quality inspection', () => {
+  const Q = `${M}/quality`;
+  const WAITING = {
+    stage: 'receipt',
+    receiptId: 'g1',
+    orderLineId: 'l1',
+    lotCode: '',
+    date: '2020-01-01',
+    reference: 'DN-7',
+    supplier: 'المورد',
+    qty: '100',
+    item: { id: 'm1', sku: 'FL', nameAr: 'دقيق', baseUnit: 'كجم' },
+    checks: [
+      { name: 'الرطوبة', kind: 'measure', max: '14' },
+      { name: 'المظهر', kind: 'pass' },
+    ],
+  };
+
+  it('records an inspection with an answer for each check', async () => {
+    replies[`GET ${Q}/waiting`] = ok([WAITING]);
+    replies[`POST ${Q}/inspections`] = ok({ id: 'i1' }, 201);
+    mount(<QualityPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'فحص' }));
+    const dialog = screen.getByRole('dialog');
+    const save = within(dialog).getByRole('button', { name: 'تسجيل الفحص' });
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText('الكمية المقبولة'), {
+      target: { value: '90' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('الرطوبة (لا يزيد على 14)'), {
+      target: { value: '12' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('المظهر'), { target: { value: 'yes' } });
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
+        stage: 'receipt',
+        receiptId: 'g1',
+        orderLineId: 'l1',
+        inspectedQty: '100',
+        acceptedQty: '90',
+        answers: [
+          { name: 'الرطوبة', value: '12' },
+          { name: 'المظهر', passed: true },
+        ],
+      }),
+    );
   });
 });
