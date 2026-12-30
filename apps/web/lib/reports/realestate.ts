@@ -201,6 +201,7 @@ export const REAL_ESTATE_REPORTS: readonly ReportInfo[] = [
       { key: 'received', title: 'المستلم', type: 'money' },
       { key: 'refunded', title: 'المردود', type: 'money' },
       { key: 'deducted', title: 'المخصوم', type: 'money' },
+      { key: 'carried', title: 'المنقول بالتجديد', type: 'money' },
       { key: 'closing', title: 'المحفوظ آخر الفترة', type: 'money' },
     ],
   },

@@ -153,6 +153,10 @@ export function UnitDialog({
   onSaved: () => void;
 }) {
   const [code, setCode] = useState(unit?.code ?? '');
+  const [many, setMany] = useState(false);
+  const [prefix, setPrefix] = useState('');
+  const [start, setStart] = useState('101');
+  const [count, setCount] = useState('10');
   const [kind, setKind] = useState<Unit['kind']>(unit?.kind ?? 'residential');
   const [floor, setFloor] = useState(unit?.floor ?? '');
   const [area, setArea] = useState(unit?.area ?? '');
@@ -161,17 +165,28 @@ export function UnitDialog({
   const { busy, error, save } = useSave(onSaved);
   const size = latin(area);
   const price = latin(rent);
-  const valid = code.trim() !== '' && /^(\d{1,8}(\.\d{1,2})?)?$/.test(size) && money(price);
+  const first = latin(start);
+  const total = latin(count);
+  const named = many
+    ? /^\d{1,5}$/.test(first) && /^\d{1,3}$/.test(total) && +total >= 1 && +total <= 200
+    : code.trim() !== '';
+  const valid = named && /^(\d{1,8}(\.\d{1,2})?)?$/.test(size) && money(price);
 
   const submit = () =>
     save(() => {
-      const body = {
-        code: code.trim(),
+      const shared = {
         kind,
         floor: floor.trim() || null,
         area: size || null,
         defaultRent: price || null,
       };
+      if (many) {
+        return api(`${RE}/properties/${propertyId}/units/bulk`, {
+          method: 'POST',
+          body: { ...shared, prefix: prefix.trim(), start: Number(first), count: Number(total) },
+        });
+      }
+      const body = { code: code.trim(), ...shared };
       return api(unit ? `${RE}/units/${unit.id}` : `${RE}/properties/${propertyId}/units`, {
         method: unit ? 'PATCH' : 'POST',
         body: unit ? { ...body, isActive: active } : body,
@@ -187,7 +202,36 @@ export function UnitDialog({
       }
     >
       {error ? <Alert tone="bad" title={error} /> : null}
-      <Field label={tr('رقم الوحدة')} value={code} onChange={(e) => setCode(e.target.value)} />
+      {unit ? null : (
+        <label className="t-check">
+          <input type="checkbox" checked={many} onChange={(e) => setMany(e.target.checked)} />
+          {tr('إضافة عدة وحدات مرة واحدة')}
+        </label>
+      )}
+      {many ? (
+        <>
+          <Field
+            label={tr('بادئة الرقم (اختياري)')}
+            value={prefix}
+            maxLength={20}
+            onChange={(e) => setPrefix(e.target.value)}
+          />
+          <Field
+            label={tr('أول رقم')}
+            inputMode="numeric"
+            value={start}
+            onChange={(e) => setStart(e.target.value)}
+          />
+          <Field
+            label={tr('عدد الوحدات')}
+            inputMode="numeric"
+            value={count}
+            onChange={(e) => setCount(e.target.value)}
+          />
+        </>
+      ) : (
+        <Field label={tr('رقم الوحدة')} value={code} onChange={(e) => setCode(e.target.value)} />
+      )}
       <SelectField
         label={tr('النوع')}
         value={kind}

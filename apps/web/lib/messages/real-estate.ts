@@ -39,5 +39,11 @@ export const REAL_ESTATE_ERRORS: Record<string, string> = {
   WAREHOUSE_NOT_FOUND:
     'يحتاج هذا الفرع إلى مستودع واحد على الأقل (من شاشة المخزون) لإصدار الفاتورة.',
   CREDIT_LIMIT_EXCEEDED: 'الحد الائتماني للعميل لا يسمح بهذه الفاتورة.',
+  LEASE_ALREADY_RENEWED: 'جُدِّد هذا العقد من قبل.',
+  RENEWAL_STARTS_TOO_EARLY: 'يجب أن يبدأ التجديد بعد نهاية العقد الحالي.',
+  DEPOSIT_BELOW_HELD: 'لا يمكن أن يقل مبلغ الضمان عن المحفوظ منه؛ ردّ الفرق أولًا.',
+  NO_INSTALLMENTS_TO_CHANGE: 'لا توجد أقساط من هذا التاريخ لم تُفوتر ولم يُحصَّل منها شيء.',
+  LEASE_STARTED: 'بدأ العقد؛ أنهِه بدل إلغائه.',
+  LEASE_HAS_MONEY: 'على العقد فواتير أو تحصيلات أو مبلغ ضمان مستلم؛ ألغها أو ردّها أولًا.',
   CHART_GROUP_MISSING: 'دليل الحسابات ناقص مجموعة الالتزامات المتداولة.',
 };

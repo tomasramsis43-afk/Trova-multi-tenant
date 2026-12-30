@@ -71,6 +71,7 @@ export async function nextSalesNumber(
     | 'MNT'
     | 'TRF'
     | 'LSE'
+    | 'RCL'
     | 'USL'
     | 'RSV'
     | 'ENR'

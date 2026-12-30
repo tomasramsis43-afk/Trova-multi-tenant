@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { TermsDialog } from '../../../../components/real-estate/lease-changes';
 import { Pending, useLoad } from '../../../../components/purchases/common';
 import { FREQUENCIES, RE, type LeaseRow } from '../../../../components/real-estate/data';
 import { Empty } from '../../../../components/ui';
@@ -9,9 +10,14 @@ import { api } from '../../../../lib/api';
 import { formatAmount, formatDate } from '../../../../lib/format';
 import { tr } from '../../../../lib/i18n';
 import { REAL_ESTATE_ERRORS } from '../../../../lib/messages/real-estate';
+import { canCompany } from '../../../../lib/nav';
+import { useSession } from '../../../../lib/session';
 
 export default function LeasesPage() {
   const [status, setStatus] = useState<'active' | 'ended'>('active');
+  const { access } = useSession();
+  const manage = access.subscription.writable && canCompany(access, 'realestate.leases.manage');
+  const [terms, setTerms] = useState<{ contractTerms: string | null } | null>(null);
   const list = useLoad(
     () => api<LeaseRow[]>(`${RE}/leases?status=${status}`),
     status,
@@ -25,6 +31,17 @@ export default function LeasesPage() {
           <Link href="/realestate" className="t-btn t-btn-ghost">
             {tr('العقارات')}
           </Link>
+          {manage ? (
+            <button
+              type="button"
+              className="t-btn t-btn-secondary"
+              onClick={() =>
+                void api<{ contractTerms: string | null }>(`${RE}/contract-terms`).then(setTerms)
+              }
+            >
+              {tr('شروط العقد')}
+            </button>
+          ) : null}
         </div>
       </div>
       <div className="t-row" role="group" aria-label={tr('الحالة')}>
@@ -81,6 +98,13 @@ export default function LeasesPage() {
           </div>
         </section>
       )}
+      {terms ? (
+        <TermsDialog
+          terms={terms.contractTerms}
+          onClose={() => setTerms(null)}
+          onSaved={() => setTerms(null)}
+        />
+      ) : null}
     </>
   );
 }
