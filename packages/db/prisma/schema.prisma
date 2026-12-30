@@ -5788,6 +5788,9 @@ model ReSettings {
   feeItemId           String? @map("fee_item_id") @db.Uuid
   saleItemId          String? @map("sale_item_id") @db.Uuid
 
+    /// The company's own clauses, printed on its lease contracts.
+  contractTerms       String? @map("contract_terms")
+
   @@map("re_settings")
 }
 
@@ -5866,6 +5869,9 @@ model ReLease {
 
   /// The management fee agreed when the contract was signed.
   feePercent Decimal @default(0) @map("fee_percent") @db.Decimal(5, 2)
+  /// The contract this one renews.
+  renewedFromId     String?   @map("renewed_from_id") @db.Uuid
+  @@unique([tenantId, renewedFromId])
   @@unique([tenantId, id])
   @@unique([tenantId, number])
   @@index([tenantId, unitId])
@@ -5914,6 +5920,8 @@ model ReCollection {
   feePercent        Decimal @default(0) @map("fee_percent") @db.Decimal(5, 2)
   feeMoveId         String? @map("fee_move_id") @db.Uuid
   feeReturnedMoveId String? @map("fee_returned_move_id") @db.Uuid
+  /// The receipt's number, for the company that collects for owners.
+  number            String?
   @@index([tenantId, installmentId])
   @@map("re_collections")
 }
@@ -5927,7 +5935,7 @@ model ReDepositMove {
   accountId      String?  @map("account_id") @db.Uuid
   date           DateTime @db.Date
   amount         Decimal  @db.Decimal(20, 6)
-  journalEntryId String   @map("journal_entry_id") @db.Uuid
+  journalEntryId String?  @map("journal_entry_id") @db.Uuid
   createdBy      String   @map("created_by") @db.Uuid
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 

@@ -4,8 +4,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import type { TenantTx } from '@trova/db';
-import { add, compare, sub } from '@trova/money';
+import { add, compare, div, mul, roundToCurrency, sub } from '@trova/money';
 import { toDate } from '../accounting/dates.js';
 import { JournalService } from '../accounting/journal.service.js';
 import { reversalLines } from '../accounting/reversal-lines.js';
@@ -42,6 +43,23 @@ export interface LeaseInput {
   taxCodeId: string;
   externalNo?: string | null;
   notes?: string | null;
+  renewedFromId?: string;
+}
+
+/** A renewal keeps the unit and the tenant; the rest is agreed again. */
+export type RenewInput = Omit<LeaseInput, 'unitId' | 'customerId' | 'renewedFromId'>;
+
+export interface LeaseEdit {
+  externalNo?: string | null;
+  notes?: string | null;
+  deposit?: string;
+  taxCodeId?: string;
+}
+
+export interface RepriceInput {
+  /** The first period that costs the new amount. */
+  from: string;
+  amount: string;
 }
 
 export interface CollectInput {
@@ -145,6 +163,7 @@ export class LeasesService {
       where: { id: ctx.tenantId },
       select: { baseCurrency: true },
     });
+    await requireExact(tx, input.deposit ?? '0');
     const start = toDate(input.startDate);
     const plan = schedule({
       start,
@@ -197,6 +216,7 @@ export class LeasesService {
         taxCodeId: input.taxCodeId,
         externalNo: input.externalNo ?? null,
         notes: input.notes ?? null,
+        renewedFromId: input.renewedFromId ?? null,
         createdBy: ctx.userId,
       },
       select: { id: true },
@@ -213,6 +233,158 @@ export class LeasesService {
     });
     await audit(tx, ctx, 'lease.create', 're_lease', lease.id, { number });
     return { id: lease.id, number };
+  }
+
+  /**
+   * The next contract for the same unit and tenant. The deposit held moves to it, up to what the
+   * new contract asks; anything above stays on the old one to be returned.
+   */
+  async renew(tx: TenantTx, ctx: Ctx, scope: BranchScope, id: string, input: RenewInput) {
+    const old = await lockLease(tx, scope, id);
+    if (old.status === 'cancelled') throw new ConflictException({ code: 'LEASE_ENDED' });
+    if (await tx.reLease.count({ where: { renewedFromId: id } })) {
+      throw new ConflictException({ code: 'LEASE_ALREADY_RENEWED' });
+    }
+    const last = old.endedOn ?? old.endDate;
+    if (toDate(input.startDate) <= last) {
+      throw new BadRequestException({ code: 'RENEWAL_STARTS_TOO_EARLY' });
+    }
+    const made = await this.create(tx, ctx, scope, {
+      ...input,
+      unitId: old.unitId,
+      customerId: old.customerId,
+      renewedFromId: id,
+    });
+    const held = this.held(await tx.reDepositMove.findMany({ where: { leaseId: id } }));
+    const wanted = input.deposit ?? '0';
+    const carried = compare(held, wanted) < 0 ? held : wanted;
+    if (compare(carried, '0') > 0) {
+      const date = toDate(await companyDay(tx, ctx.tenantId));
+      for (const [leaseId, kind] of [
+        [id, 'carry_out'],
+        [made.id, 'carry_in'],
+      ] as const) {
+        await tx.reDepositMove.create({
+          data: {
+            id: randomUUID(),
+            tenantId: ctx.tenantId,
+            branchId: old.branchId,
+            leaseId,
+            kind,
+            date,
+            amount: carried,
+            createdBy: ctx.userId,
+          },
+          select: { id: true },
+        });
+      }
+    }
+    await audit(tx, ctx, 'lease.renew', 're_lease', id, { renewal: made.number, carried });
+    return made;
+  }
+
+  /** The parts of a contract that may change without touching its instalments. */
+  async edit(tx: TenantTx, ctx: Ctx, scope: BranchScope, id: string, input: LeaseEdit) {
+    const lease = await lockLease(tx, scope, id);
+    requireActive(lease);
+    if (input.taxCodeId) {
+      const tax = await tx.taxCode.findUnique({
+        where: { id: input.taxCodeId },
+        select: { isActive: true },
+      });
+      if (!tax?.isActive) throw new BadRequestException({ code: 'TAX_CODE_NOT_FOUND' });
+    }
+    if (input.deposit !== undefined) {
+      await requireExact(tx, input.deposit);
+      const held = this.held(await tx.reDepositMove.findMany({ where: { leaseId: id } }));
+      if (compare(input.deposit, held) < 0) {
+        throw new ConflictException({ code: 'DEPOSIT_BELOW_HELD', held });
+      }
+    }
+    await tx.reLease.update({ where: { id }, data: input, select: { id: true } });
+    await audit(tx, ctx, 'lease.update', 're_lease', id, {
+      before: {
+        externalNo: lease.externalNo,
+        notes: lease.notes,
+        deposit: lease.deposit.toFixed(),
+        taxCodeId: lease.taxCodeId,
+      },
+      after: input,
+    });
+    return { id };
+  }
+
+  /**
+   * A new rent from a period on. Only periods nothing was billed or collected for change; the
+   * contract's yearly raise still applies to the years after.
+   */
+  async reprice(tx: TenantTx, ctx: Ctx, scope: BranchScope, id: string, input: RepriceInput) {
+    const lease = await lockLease(tx, scope, id);
+    requireActive(lease);
+    await requireExact(tx, input.amount);
+    if (compare(input.amount, '0') <= 0) throw new BadRequestException({ code: 'AMOUNT_INVALID' });
+    const rows = await tx.installment.findMany({
+      where: {
+        source: 'lease',
+        sourceId: id,
+        cancelled: false,
+        periodFrom: { gte: toDate(input.from) },
+      },
+      orderBy: { seq: 'asc' },
+    });
+    const paid = await this.paidOf(tx, rows, new Set(lease.ownerId ? [id] : []));
+    const open = rows.filter((r) => {
+      const p = paid.get(r.id)!;
+      return !p.invoiceId && compare(p.paid, '0') === 0;
+    });
+    if (!open.length) throw new ConflictException({ code: 'NO_INSTALLMENTS_TO_CHANGE' });
+    const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+      select: { baseCurrency: true },
+    });
+    const factor = add('1', div(lease.escalationPercent.toFixed(), '100', 6));
+    const yearOf = (seq: number) => Math.floor(((seq - 1) * lease.frequencyMonths) / 12);
+    const base = yearOf(open[0]!.seq);
+    let first = '';
+    for (const r of open) {
+      let amount = input.amount;
+      for (let y = base; y < yearOf(r.seq); y += 1) amount = mul(amount, factor);
+      amount = roundToCurrency(amount, baseCurrency);
+      first ||= amount;
+      await tx.installment.update({
+        where: { id: r.id },
+        data: { amount },
+        select: { id: true },
+      });
+    }
+    // The contract's quoted amount follows only a change that has taken effect.
+    if (open[0]!.periodFrom! <= toDate(await companyDay(tx, ctx.tenantId))) {
+      await tx.reLease.update({ where: { id }, data: { amount: first }, select: { id: true } });
+    }
+    await audit(tx, ctx, 'lease.reprice', 're_lease', id, {
+      from: input.from,
+      before: lease.amount.toFixed(),
+      after: first,
+      changed: open.length,
+    });
+    return { changed: open.length, kept: rows.length - open.length };
+  }
+
+  /** The company's clauses printed on its contracts. */
+  async terms(tx: TenantTx) {
+    const s = await tx.reSettings.findFirst({ select: { contractTerms: true } });
+    return { contractTerms: s?.contractTerms ?? null };
+  }
+
+  async saveTerms(tx: TenantTx, ctx: Ctx, contractTerms: string | null) {
+    await lockSettings(tx, ctx.tenantId);
+    await tx.reSettings.update({
+      where: { tenantId: ctx.tenantId },
+      data: { contractTerms },
+      select: { tenantId: true },
+    });
+    await audit(tx, ctx, 'terms.update', 're_settings', ctx.tenantId, {});
+    return { contractTerms };
   }
 
   /**
@@ -261,24 +433,34 @@ export class LeasesService {
       (
         await tx.customer.findMany({
           where: { id: { in: leases.map((l) => l.customerId) } },
-          select: { id: true, nameAr: true, phone: true },
+          select: { id: true, nameAr: true, phone: true, vatNumber: true },
         })
       ).map((c) => [c.id, c]),
     );
     const units = await tx.reUnit.findMany({
       where: { id: { in: leases.map((l) => l.unitId) } },
-      select: { id: true, code: true, propertyId: true },
+      select: { id: true, code: true, propertyId: true, kind: true, floor: true, area: true },
     });
     const properties = new Map(
       (
         await tx.reProperty.findMany({
           where: { id: { in: units.map((u) => u.propertyId) } },
-          select: { id: true, name: true },
+          select: { id: true, name: true, address: true },
         })
-      ).map((p) => [p.id, p.name]),
+      ).map((p) => [p.id, p]),
     );
     const unit = new Map(
-      units.map((u) => [u.id, { code: u.code, property: properties.get(u.propertyId) ?? '' }]),
+      units.map((u) => [
+        u.id,
+        {
+          code: u.code,
+          kind: u.kind,
+          floor: u.floor,
+          area: u.area?.toFixed() ?? null,
+          property: properties.get(u.propertyId)?.name ?? '',
+          address: properties.get(u.propertyId)?.address ?? null,
+        },
+      ]),
     );
     return { customers, unit };
   }
@@ -295,7 +477,15 @@ export class LeasesService {
     if (endingWithin !== undefined) {
       const from = toDate(await companyDay(tx, ctx.tenantId));
       const to = new Date(from.getTime() + endingWithin * 86_400_000);
-      ending = { endDate: { gte: from, lte: to } };
+      // A contract already renewed needs no one's attention.
+      const renewed = await tx.reLease.findMany({
+        where: { renewedFromId: { not: null } },
+        select: { renewedFromId: true },
+      });
+      ending = {
+        endDate: { gte: from, lte: to },
+        id: { notIn: renewed.map((r) => r.renewedFromId!) },
+      };
     }
     const leases = await tx.reLease.findMany({
       where: { ...(status ? { status } : {}), ...ending, ...branchWhere(scope) },
@@ -318,6 +508,12 @@ export class LeasesService {
     }));
   }
 
+  /** The owner of the property a contract was signed for, if not the company's own. */
+  private async ownerName(tx: TenantTx, ownerId: string | null): Promise<string | null> {
+    if (!ownerId) return null;
+    return (await tx.reOwner.findUnique({ where: { id: ownerId } }))?.name ?? null;
+  }
+
   async get(tx: TenantTx, scope: BranchScope, id: string) {
     const l = await tx.reLease.findUnique({ where: { id } });
     if (!l || (scope.kind !== 'company' && !scope.ids.has(l.branchId))) {
@@ -329,10 +525,28 @@ export class LeasesService {
       orderBy: { seq: 'asc' },
     });
     const paid = await this.paidOf(tx, rows, new Set(l.ownerId ? [id] : []));
+    const renewal = await tx.reLease.findFirst({
+      where: { renewedFromId: id },
+      select: { id: true, number: true },
+    });
+    const from = l.renewedFromId
+      ? await tx.reLease.findUnique({
+          where: { id: l.renewedFromId },
+          select: { id: true, number: true },
+        })
+      : null;
     const collections = await tx.reCollection.findMany({
       where: { installmentId: { in: rows.map((r) => r.id) } },
       orderBy: { createdAt: 'asc' },
     });
+    const accounts = new Map(
+      (
+        await tx.account.findMany({
+          where: { id: { in: collections.map((c) => c.accountId) } },
+          select: { id: true, code: true, nameAr: true },
+        })
+      ).map((a) => [a.id, `${a.code} ${a.nameAr}`]),
+    );
     const moves = await tx.reDepositMove.findMany({
       where: { leaseId: id },
       orderBy: { createdAt: 'asc' },
@@ -343,8 +557,13 @@ export class LeasesService {
       branchId: l.branchId,
       tenant: customers.get(l.customerId)?.nameAr ?? '',
       phone: customers.get(l.customerId)?.phone ?? null,
+      tenantVat: customers.get(l.customerId)?.vatNumber ?? null,
       property: unit.get(l.unitId)?.property ?? '',
+      address: unit.get(l.unitId)?.address ?? null,
       unit: unit.get(l.unitId)?.code ?? '',
+      unitKind: unit.get(l.unitId)?.kind,
+      floor: unit.get(l.unitId)?.floor ?? null,
+      area: unit.get(l.unitId)?.area ?? null,
       startDate: iso(l.startDate),
       endDate: iso(l.endDate),
       frequencyMonths: l.frequencyMonths,
@@ -357,6 +576,10 @@ export class LeasesService {
       status: l.status,
       endedOn: l.endedOn ? iso(l.endedOn) : null,
       managed: l.ownerId !== null,
+      owner: await this.ownerName(tx, l.ownerId),
+      taxCodeId: l.taxCodeId,
+      renewal,
+      renewedFrom: from,
       installments: rows.map((r) => ({
         id: r.id,
         seq: r.seq,
@@ -373,6 +596,8 @@ export class LeasesService {
             id: c.id,
             date: iso(c.date),
             amount: c.amount.toFixed(),
+            number: c.number,
+            account: accounts.get(c.accountId) ?? '',
             reversed: c.reversedAt !== null,
           })),
       })),
@@ -383,7 +608,9 @@ export class LeasesService {
   private held(moves: { kind: string; amount: { toFixed(): string } }[]): string {
     return moves.reduce(
       (held, m) =>
-        m.kind === 'receive' ? add(held, m.amount.toFixed()) : sub(held, m.amount.toFixed()),
+        m.kind === 'receive' || m.kind === 'carry_in'
+          ? add(held, m.amount.toFixed())
+          : sub(held, m.amount.toFixed()),
       '0',
     );
   }
@@ -601,8 +828,21 @@ export class LeasesService {
           { accountId: funds, credit: input.amount },
         ],
       });
+      const branch = await tx.branch.findUniqueOrThrow({
+        where: { id: lease.branchId },
+        select: { code: true },
+      });
+      const number = await nextSalesNumber(
+        tx,
+        ctx.tenantId,
+        lease.branchId,
+        branch.code,
+        'RCL',
+        date.getUTCFullYear(),
+      );
       await tx.reCollection.create({
         data: {
+          number,
           id: input.requestId,
           tenantId: ctx.tenantId,
           branchId: lease.branchId,
@@ -678,6 +918,9 @@ export class LeasesService {
     const held = this.held(await tx.reDepositMove.findMany({ where: { leaseId } }));
     if (input.kind === 'receive') {
       requireActive(lease);
+      if (await tx.reLease.count({ where: { renewedFromId: leaseId } })) {
+        throw new ConflictException({ code: 'LEASE_ALREADY_RENEWED' });
+      }
       if (compare(add(held, input.amount), lease.deposit.toFixed()) > 0) {
         throw new ConflictException({ code: 'DEPOSIT_ABOVE_CONTRACT' });
       }
@@ -737,6 +980,61 @@ export class LeasesService {
     });
     await audit(tx, ctx, `deposit.${input.kind}`, 're_lease', leaseId, { amount });
     return { id: input.requestId };
+  }
+
+  /**
+   * Calls off a contract that has not started and on which nothing was billed or received. A
+   * deposit carried into it goes back to the contract it came from, which may then be renewed again.
+   */
+  async cancel(tx: TenantTx, ctx: Ctx, scope: BranchScope, id: string) {
+    const lease = await lockLease(tx, scope, id);
+    requireActive(lease);
+    const today = toDate(await companyDay(tx, ctx.tenantId));
+    if (lease.startDate <= today) throw new ConflictException({ code: 'LEASE_STARTED' });
+    const rows = await tx.installment.findMany({ where: { source: 'lease', sourceId: id } });
+    const paid = await this.paidOf(tx, rows, new Set(lease.ownerId ? [id] : []));
+    if (rows.some((r) => paid.get(r.id)!.invoiceId || compare(paid.get(r.id)!.paid, '0') > 0)) {
+      throw new ConflictException({ code: 'LEASE_HAS_MONEY' });
+    }
+    const moves = await tx.reDepositMove.findMany({ where: { leaseId: id } });
+    const held = this.held(moves);
+    const carried = this.held(moves.filter((m) => m.kind.startsWith('carry')));
+    if (compare(held, carried) > 0) {
+      throw new ConflictException({ code: 'LEASE_HAS_MONEY' });
+    }
+    if (lease.renewedFromId && compare(held, '0') > 0) {
+      for (const [leaseId, kind] of [
+        [id, 'carry_out'],
+        [lease.renewedFromId, 'carry_in'],
+      ] as const) {
+        await tx.reDepositMove.create({
+          data: {
+            id: randomUUID(),
+            tenantId: ctx.tenantId,
+            branchId: lease.branchId,
+            leaseId,
+            kind,
+            date: today,
+            amount: held,
+            createdBy: ctx.userId,
+          },
+          select: { id: true },
+        });
+      }
+    }
+    await tx.installment.updateMany({
+      where: { source: 'lease', sourceId: id },
+      data: { cancelled: true },
+    });
+    await tx.reLease.update({
+      where: { id },
+      data: { status: 'cancelled', renewedFromId: null },
+      select: { id: true },
+    });
+    await audit(tx, ctx, 'lease.cancel', 're_lease', id, {
+      renewedFrom: lease.renewedFromId,
+    });
+    return { id };
   }
 
   /**

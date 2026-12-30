@@ -199,6 +199,34 @@ export class PropertiesService {
     }
   }
 
+  /** Units numbered one after the other: all are made, or none. */
+  async createUnits(
+    tx: TenantTx,
+    ctx: Ctx,
+    scope: BranchScope,
+    propertyId: string,
+    input: Omit<UnitInput, 'code'> & { prefix: string; start: number; count: number },
+  ) {
+    await this.property(tx, scope, propertyId);
+    const { prefix, start, count, ...rest } = input;
+    const codes = Array.from({ length: count }, (_, i) => `${prefix}${start + i}`);
+    const taken = await tx.reUnit.findFirst({
+      where: { propertyId, code: { in: codes } },
+      select: { code: true },
+    });
+    if (taken) throw new ConflictException({ code: 'UNIT_CODE_TAKEN', unit: taken.code });
+    try {
+      await tx.reUnit.createMany({
+        data: codes.map((code) => ({ tenantId: ctx.tenantId, propertyId, code, ...rest })),
+      });
+    } catch (err) {
+      if (isDuplicate(err)) throw new ConflictException({ code: 'UNIT_CODE_TAKEN' });
+      throw err;
+    }
+    await audit(tx, ctx, 'unit.bulk_create', 're_property', propertyId, { count });
+    return { count };
+  }
+
   async updateUnit(
     tx: TenantTx,
     ctx: Ctx,

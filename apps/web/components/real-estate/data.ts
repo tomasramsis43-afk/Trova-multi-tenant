@@ -49,7 +49,7 @@ export interface LeaseRow {
   endDate: string;
   amount: string;
   frequencyMonths: number;
-  status: 'active' | 'ended';
+  status: 'active' | 'ended' | 'cancelled';
 }
 export interface Installment {
   id: string;
@@ -61,7 +61,14 @@ export interface Installment {
   paid: string;
   invoiceId: string | null;
   cancelled: boolean;
-  collections: { id: string; date: string; amount: string; reversed: boolean }[];
+  collections: {
+    id: string;
+    date: string;
+    amount: string;
+    number: string | null;
+    account: string;
+    reversed: boolean;
+  }[];
 }
 export interface Lease extends LeaseRow {
   branchId: string;
@@ -73,6 +80,15 @@ export interface Lease extends LeaseRow {
   notes: string | null;
   endedOn: string | null;
   managed: boolean;
+  owner: string | null;
+  taxCodeId: string;
+  tenantVat: string | null;
+  address: string | null;
+  unitKind: Unit['kind'];
+  floor: string | null;
+  area: string | null;
+  renewal: { id: string; number: string } | null;
+  renewedFrom: { id: string; number: string } | null;
   installments: Installment[];
 }
 export interface DueRow {

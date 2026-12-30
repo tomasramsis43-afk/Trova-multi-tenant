@@ -10,6 +10,11 @@ import {
   type Options,
 } from '../../../../../components/real-estate/data';
 import { useSave } from '../../../../../components/real-estate/dialogs';
+import {
+  LeaseEditDialog,
+  RepriceDialog,
+} from '../../../../../components/real-estate/lease-changes';
+import { LeaseDialog } from '../../../../../components/real-estate/lease-dialog';
 import { DialogButtons, Pending, useLoad } from '../../../../../components/purchases/common';
 import { Alert, Dialog, Field } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
@@ -24,6 +29,10 @@ type Open =
   | { kind: 'collect'; row: Installment }
   | { kind: 'deposit'; move: 'receive' | 'refund' | 'deduct' }
   | { kind: 'end' }
+  | { kind: 'cancel' }
+  | { kind: 'renew' }
+  | { kind: 'edit' }
+  | { kind: 'reprice' }
   | null;
 
 const left = (r: Installment) => (Number(r.amount) - Number(r.paid)).toFixed(2);
@@ -76,7 +85,7 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
   const data = useLoad(
     async () => ({
       lease: await api<Lease>(`${RE}/leases/${id}`),
-      options: collect ? await api<Options>(`${RE}/options`) : null,
+      options: collect || manage ? await api<Options>(`${RE}/options`) : null,
     }),
     id,
     REAL_ESTATE_ERRORS,
@@ -100,7 +109,46 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
           <Link href="/realestate/leases" className="t-btn t-btn-ghost">
             {tr('العقود')}
           </Link>
+          <Link href={`/realestate/leases/${l.id}/contract`} className="t-btn t-btn-ghost">
+            {tr('طباعة العقد')}
+          </Link>
+          {manage && !l.renewal && l.status !== 'cancelled' ? (
+            <button
+              type="button"
+              className="t-btn t-btn-secondary"
+              onClick={() => setOpen({ kind: 'renew' })}
+            >
+              {tr('تجديد العقد')}
+            </button>
+          ) : null}
           {manage && l.status === 'active' ? (
+            <>
+              <button
+                type="button"
+                className="t-btn t-btn-ghost"
+                onClick={() => setOpen({ kind: 'edit' })}
+              >
+                {tr('تعديل')}
+              </button>
+              <button
+                type="button"
+                className="t-btn t-btn-ghost"
+                onClick={() => setOpen({ kind: 'reprice' })}
+              >
+                {tr('تغيير قيمة الإيجار')}
+              </button>
+            </>
+          ) : null}
+          {manage && l.status === 'active' && l.startDate > today() ? (
+            <button
+              type="button"
+              className="t-btn t-btn-ghost"
+              onClick={() => setOpen({ kind: 'cancel' })}
+            >
+              {tr('إلغاء العقد')}
+            </button>
+          ) : null}
+          {manage && l.status === 'active' && l.startDate <= today() ? (
             <button
               type="button"
               className="t-btn t-btn-secondary"
@@ -127,12 +175,29 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
         </p>
         <p className="t-num">
           {formatDate(l.startDate)} {tr('إلى')} {formatDate(l.endDate)}
+          {l.status === 'cancelled' ? ` · ${tr('ملغي')}` : ''}
           {l.status === 'ended' && l.endedOn
             ? ` · ${tr('انتهى {date}', { date: formatDate(l.endedOn) })}`
             : ''}
           {l.externalNo ? ` · ${tr('رقم إيجار')} ${l.externalNo}` : ''}
         </p>
         {l.managed ? <p>{tr('يُحصَّل الإيجار لحساب مالك العقار.')}</p> : null}
+        {l.renewedFrom ? (
+          <p>
+            {tr('تجديد للعقد')}{' '}
+            <Link href={`/realestate/leases/${l.renewedFrom.id}`} dir="ltr">
+              {l.renewedFrom.number}
+            </Link>
+          </p>
+        ) : null}
+        {l.renewal ? (
+          <p>
+            {tr('جُدِّد بالعقد')}{' '}
+            <Link href={`/realestate/leases/${l.renewal.id}`} dir="ltr">
+              {l.renewal.number}
+            </Link>
+          </p>
+        ) : null}
         {Number(l.deposit) > 0 ? (
           <div className="t-row">
             <span>
@@ -143,7 +208,7 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
             </span>
             {collect && options ? (
               <>
-                {l.status === 'active' && held < Number(l.deposit) ? (
+                {l.status === 'active' && !l.renewal && held < Number(l.deposit) ? (
                   <button
                     type="button"
                     className="t-btn t-btn-secondary t-btn-sm"
@@ -240,6 +305,17 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
                         ) : null}
                       </>
                     ) : null}
+                    {r.collections
+                      .filter((c) => l.managed && !c.reversed)
+                      .map((c) => (
+                        <Link
+                          key={`receipt-${c.id}`}
+                          href={`/realestate/leases/${l.id}/receipts/${c.id}`}
+                          className="t-btn t-btn-ghost t-btn-sm"
+                        >
+                          {tr('إيصال {amount}', { amount: formatAmount(c.amount) })}
+                        </Link>
+                      ))}
                     {collect
                       ? r.collections
                           .filter((c) => !c.reversed)
@@ -295,6 +371,48 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
           onClose={() => setOpen(null)}
           onSaved={saved}
         />
+      ) : null}
+      {open?.kind === 'renew' && options ? (
+        <LeaseDialog
+          renewOf={l}
+          customers={[]}
+          options={options}
+          onClose={() => setOpen(null)}
+          onSaved={saved}
+        />
+      ) : null}
+      {open?.kind === 'edit' && options ? (
+        <LeaseEditDialog
+          lease={l}
+          options={options}
+          onClose={() => setOpen(null)}
+          onSaved={saved}
+        />
+      ) : null}
+      {open?.kind === 'reprice' ? (
+        <RepriceDialog lease={l} onClose={() => setOpen(null)} onSaved={saved} />
+      ) : null}
+      {open?.kind === 'cancel' ? (
+        <Dialog
+          title={tr('إلغاء العقد')}
+          onClose={() => setOpen(null)}
+          footer={
+            <DialogButtons
+              onClose={() => setOpen(null)}
+              disabled={act.busy}
+              label={tr('إلغاء العقد')}
+              onSave={() =>
+                void act.save(async () => {
+                  await api(`${RE}/leases/${l.id}/cancel`, { method: 'POST' });
+                  setOpen(null);
+                })
+              }
+            />
+          }
+        >
+          {act.error ? <Alert tone="bad" title={act.error} /> : null}
+          <p>{tr('يُلغى العقد قبل بدايته، ويعود مبلغ الضمان المنقول إليه إلى العقد السابق.')}</p>
+        </Dialog>
       ) : null}
       {open?.kind === 'end' ? (
         <EndDialog id={l.id} onClose={() => setOpen(null)} onSaved={saved} />

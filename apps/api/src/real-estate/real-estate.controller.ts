@@ -79,6 +79,30 @@ const LeaseBody = z.strictObject({
   externalNo: text(60).nullable().optional(),
   notes: text(500).nullable().optional(),
 });
+const RenewBody = LeaseBody.omit({ unitId: true, customerId: true });
+const LeasePatch = z
+  .strictObject({
+    externalNo: text(60).nullable(),
+    notes: text(500).nullable(),
+    deposit: money,
+    taxCodeId: uuid,
+  })
+  .partial();
+const RepriceBody = z.strictObject({ from: DateOnly, amount: positive });
+const TermsBody = z.strictObject({ contractTerms: text(6000).nullable() });
+const BulkBody = z.strictObject({
+  prefix: z.string().trim().max(20),
+  start: z.number().int().min(0).max(99999),
+  count: z.number().int().min(1).max(200),
+  kind: z.enum(['residential', 'commercial', 'other']),
+  floor: text(20).nullable().optional(),
+  area: z
+    .string()
+    .regex(/^\d{1,8}(\.\d{1,2})?$/)
+    .nullable()
+    .optional(),
+  defaultRent: money.nullable().optional(),
+});
 const ListQuery = z.strictObject({
   status: z.enum(['active', 'ended']).optional(),
   endingWithin: z.coerce.number().int().min(0).max(365).optional(),
@@ -147,6 +171,7 @@ export class RealEstateController {
     'realestate.collect',
     'realestate.payouts',
     'realestate.sales.manage',
+    'realestate.leases.manage',
   )
   @BranchScoped()
   options(@Req() req: AuthzRequest) {
@@ -348,6 +373,87 @@ export class RealEstateController {
   ) {
     const scope = branchScope(req);
     return inTenant(this.prisma, req, (tx) => this.leases.create(tx, ctxOf(req), scope, body));
+  }
+
+  @Post('leases/:id/renew')
+  @HttpCode(201)
+  @RequirePermission('realestate.leases.manage')
+  @BranchScoped()
+  renew(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(RenewBody)) body: z.infer<typeof RenewBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.leases.renew(tx, ctxOf(req), scope, id, body));
+  }
+
+  @Post('leases/:id/cancel')
+  @HttpCode(200)
+  @RequirePermission('realestate.leases.manage')
+  @BranchScoped()
+  cancel(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.leases.cancel(tx, ctxOf(req), scope, id));
+  }
+
+  @Patch('leases/:id')
+  @RequirePermission('realestate.leases.manage')
+  @BranchScoped()
+  editLease(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(LeasePatch)) body: z.infer<typeof LeasePatch>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.leases.edit(tx, ctxOf(req), scope, id, body));
+  }
+
+  @Post('leases/:id/reprice')
+  @HttpCode(200)
+  @RequirePermission('realestate.leases.manage')
+  @BranchScoped()
+  reprice(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(RepriceBody)) body: z.infer<typeof RepriceBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.leases.reprice(tx, ctxOf(req), scope, id, body));
+  }
+
+  @Get('contract-terms')
+  @RequirePermission('realestate.leases.view')
+  @BranchShared()
+  terms(@Req() req: AuthzRequest) {
+    return inTenant(this.prisma, req, (tx) => this.leases.terms(tx));
+  }
+
+  @Post('contract-terms')
+  @HttpCode(200)
+  @RequirePermission('realestate.leases.manage')
+  saveTerms(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(TermsBody)) body: z.infer<typeof TermsBody>,
+  ) {
+    return inTenant(this.prisma, req, (tx) =>
+      this.leases.saveTerms(tx, ctxOf(req), body.contractTerms),
+    );
+  }
+
+  @Post('properties/:id/units/bulk')
+  @HttpCode(201)
+  @RequirePermission('realestate.properties.manage')
+  @BranchScoped()
+  createUnits(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(BulkBody)) body: z.infer<typeof BulkBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) =>
+      this.properties.createUnits(tx, ctxOf(req), scope, id, body),
+    );
   }
 
   @Post('leases/:id/end')

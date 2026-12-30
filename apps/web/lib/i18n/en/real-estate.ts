@@ -191,4 +191,41 @@ export const realEstate: Dictionary = {
     '{amount} of it belongs to the owner {owner}; your fee on it is {fee}',
   'منها {amount} من بيع وحدات': '{amount} of it from unit sales',
   'المقبوض قبل خصم أي مبالغ رُدّت للعملاء.': 'Money received, before any refunds to customers.',
+  'جُدِّد هذا العقد من قبل.': 'This contract has already been renewed.',
+  'يجب أن يبدأ التجديد بعد نهاية العقد الحالي.':
+    'The renewal must start after the current contract ends.',
+  'لا يمكن أن يقل مبلغ الضمان عن المحفوظ منه؛ ردّ الفرق أولًا.':
+    'The deposit cannot be less than the amount held; return the difference first.',
+  'لا توجد أقساط من هذا التاريخ لم تُفوتر ولم يُحصَّل منها شيء.':
+    'There are no instalments from this date that are unbilled and uncollected.',
+  'إضافة عدة وحدات مرة واحدة': 'Add several units at once',
+  'بادئة الرقم (اختياري)': 'Number prefix (optional)',
+  'أول رقم': 'First number',
+  'عدد الوحدات': 'Number of units',
+  'تجديد عقد {unit}': 'Renew the lease of {unit}',
+  'شروط خاصة بالعقد (اختياري)': 'Special terms of this contract (optional)',
+  'شروط العقد': 'Contract terms',
+  'تغيير قيمة الإيجار': 'Change the rent',
+  'تجديد للعقد': 'Renewal of contract',
+  'جُدِّد بالعقد': 'Renewed by contract',
+  'إيصال {amount}': 'Receipt {amount}',
+  'الضريبة الجديدة تسري على الفواتير التي تصدر من الآن.':
+    'A new tax code applies to invoices raised from now on.',
+  'تتغير الأقساط التي تبدأ من هذا التاريخ ولم تُفوتر أو يُحصَّل منها شيء.':
+    'Instalments starting on or after this date that are not billed or collected are changed.',
+  'شروط العقد العامة': 'General contract terms',
+  'تُطبع هذه الشروط في كل عقد إيجار': 'These terms are printed on every lease contract',
+  'عقد الإيجار': 'Lease contract',
+  'اضغط «طباعة» لطباعة العقد أو حفظه ملف PDF. تُعدَّل الشروط العامة من شاشة العقود.':
+    'Press Print to print the contract or save it as a PDF. General terms are edited from the Contracts screen.',
+  'إيصال استلام': 'Payment receipt',
+  'لا يوجد إيصال بهذا الرقم': 'There is no receipt with this number',
+  'المنقول بالتجديد': 'Carried by renewal',
+  'إلغاء العقد': 'Cancel the contract',
+  'يُلغى العقد قبل بدايته، ويعود مبلغ الضمان المنقول إليه إلى العقد السابق.':
+    'The contract is cancelled before it starts, and any deposit carried to it goes back to the previous contract.',
+  'الضريبة الحالية': 'Current tax code',
+  'بدأ العقد؛ أنهِه بدل إلغائه.': 'The contract has started; end it instead of cancelling.',
+  'على العقد فواتير أو تحصيلات أو مبلغ ضمان مستلم؛ ألغها أو ردّها أولًا.':
+    'The contract has invoices, collections or a deposit received; reverse or refund them first.',
 };
