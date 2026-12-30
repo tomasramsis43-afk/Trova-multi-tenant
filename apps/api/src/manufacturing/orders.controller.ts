@@ -35,6 +35,7 @@ import {
 } from './common.js';
 import { ManufacturingOrderService } from './order.service.js';
 import { PlanningService } from './planning.service.js';
+import { SubcontractService } from './subcontract.service.js';
 
 const planned = z.strictObject({ itemId: uuid, qty: positive(quantity) });
 const PlanFields = {
@@ -44,6 +45,8 @@ const PlanFields = {
   plannedDate: DateOnly,
   notes: text(1000).nullable().optional(),
   materials: z.array(planned).max(200).optional(),
+  subcontractorId: uuid.nullable().optional(),
+  subcontractFee: money.optional(),
 };
 const CreateBody = z.strictObject({ itemId: uuid, salesOrderId: uuid.optional(), ...PlanFields });
 const UpdateBody = z
@@ -89,6 +92,13 @@ const FinishBody = z
     expectedNo: lastNo.optional(),
   })
   .refine((b) => !b.partial || b.expectedNo !== undefined, { path: ['expectedNo'] });
+const InvoiceBody = z.strictObject({
+  itemId: uuid,
+  taxCodeId: uuid,
+  supplierRef: text(60),
+  date: DateOnly,
+  amount: positive(money),
+});
 const CancelBody = z.strictObject({ reason: text(500).optional() });
 const ReverseBody = z.strictObject({ date: DateOnly, reason: text(500), expectedNo: lastNo });
 const ListQuery = z.strictObject({
@@ -111,6 +121,7 @@ export class OrdersController {
     private readonly prisma: PrismaService,
     private readonly planning: PlanningService,
     private readonly orders: ManufacturingOrderService,
+    private readonly subcontracts: SubcontractService,
   ) {}
 
   private inTenant<T>(req: AuthzRequest, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
@@ -121,6 +132,23 @@ export class OrdersController {
   @RequirePermission('manufacturing.orders.view')
   options(@Req() req: AuthzRequest) {
     return this.inTenant(req, (tx) => this.planning.options(tx));
+  }
+
+  @Get('subcontract-options')
+  @RequirePermission('purchases.invoices.create')
+  subcontractOptions(@Req() req: AuthzRequest) {
+    return this.inTenant(req, (tx) => this.subcontracts.options(tx));
+  }
+
+  @Post('orders/:id/subcontract-invoice')
+  @HttpCode(201)
+  @RequirePermission('purchases.invoices.create')
+  subcontractInvoice(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(InvoiceBody)) b: z.infer<typeof InvoiceBody>,
+  ) {
+    return this.inTenant(req, (tx) => this.subcontracts.bill(tx, ctxOf(req), id, b));
   }
 
   @Get('requirements')
@@ -154,6 +182,7 @@ export class OrdersController {
   @HttpCode(201)
   @RequirePermission('manufacturing.orders.manage')
   create(@Req() req: AuthzRequest, @Body(new ZodPipe(CreateBody)) b: z.infer<typeof CreateBody>) {
+    checkCostInput(req, b.subcontractFee);
     return this.inTenant(req, (tx) => this.planning.create(tx, ctxOf(req), b));
   }
 
@@ -164,6 +193,7 @@ export class OrdersController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(UpdateBody)) b: z.infer<typeof UpdateBody>,
   ) {
+    checkCostInput(req, b.subcontractFee);
     return this.inTenant(req, (tx) => this.planning.update(tx, ctxOf(req), id, b));
   }
 

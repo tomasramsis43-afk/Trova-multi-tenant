@@ -21,6 +21,7 @@ import { JournalService, type LineInput } from '../accounting/journal.service.js
 import { StockService, type MoveResult } from '../inventory/stock.service.js';
 import { today } from '../projects/projects.service.js';
 import { controlAccount, costAdjustmentLines } from '../sales/posting.js';
+import { assertNoSubcontractBill } from './subcontract-billing.js';
 import { audit, currencyOf, type Ctx } from './common.js';
 import { useProductionInspection } from './quality-gate.js';
 
@@ -306,6 +307,7 @@ export class ManufacturingOrderService {
     if ((await this.completions(tx, id)).length) {
       throw new ConflictException({ code: 'ORDER_HAS_COMPLETIONS' });
     }
+    await assertNoSubcontractBill(tx, id);
     if (order.status === 'in_progress') {
       const date = toDate(await today(tx, ctx.tenantId));
       const currency = await currencyOf(tx, ctx.tenantId);
@@ -350,6 +352,7 @@ export class ManufacturingOrderService {
     }
     // An order finished before completions were recorded has none, and is one whole.
     const whole = isFinal && live.length <= 1;
+    if (whole) await assertNoSubcontractBill(tx, id);
     const date = await this.stepDate(tx, ctx, input.date, last?.date ?? order.finishedOn);
     const currency = await currencyOf(tx, ctx.tenantId);
     const money = (v: string) => roundToCurrency(v, currency);

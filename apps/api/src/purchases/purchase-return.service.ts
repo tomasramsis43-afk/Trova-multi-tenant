@@ -319,7 +319,20 @@ export class PurchaseReturnService implements OnModuleInit {
       });
       if (!settings) throw new ConflictException({ code: 'PURCHASE_SETTINGS_MISSING' });
       const accountId = settings.expenseAccountId;
-      if (!isZero(expense)) lines.push({ accountId, credit: expense });
+      if (!isZero(expense)) {
+        // A subcontractor's bill cleared absorbed costs: its return puts them back.
+        const bill = await tx.purchaseInvoice.findUniqueOrThrow({
+          where: { id: doc.invoiceId },
+          select: { mfgOrderId: true },
+        });
+        const mfg = bill.mfgOrderId
+          ? await tx.mfgSettings.findUnique({ where: { tenantId: ctx.tenantId } })
+          : null;
+        if (bill.mfgOrderId && !mfg?.absorbedAccountId) {
+          throw new ConflictException({ code: 'MFG_ACCOUNT_MISSING', account: 'absorbed' });
+        }
+        lines.push({ accountId: mfg?.absorbedAccountId ?? accountId, credit: expense });
+      }
       if (compare(variance, '0') > 0) lines.push({ accountId, credit: variance });
       if (compare(variance, '0') < 0) lines.push({ accountId, debit: sub('0', variance) });
     }

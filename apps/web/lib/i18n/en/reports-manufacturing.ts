@@ -61,4 +61,8 @@ export const manufacturingReports: Dictionary = {
   'الكميات المفحوصة والمقبولة والمرفوضة من فحوص الاستلام والإنتاج في الفترة. لا يدخل فحص أُعيد تسجيله لنفس الكمية.':
     'Inspected, accepted and rejected quantities of receipt and production inspections in the period. A re-recorded inspection of the same quantity is left out.',
   'نسبة الرفض': 'Rejection rate',
+  'أوامر الإنتاج المسندة إلى مورد مُصنِّع: الأجر المسجل في الأمر، وقيمة المواد الخام التي لديه للأوامر قيد التنفيذ، وما رُحّل من فواتيره قبل الضريبة.':
+    'Orders given to a subcontractor: the fee on the order, materials held for orders in progress, and posted invoices before tax.',
+  'قيمة المواد لدى المورد': 'Materials held by supplier',
+  'المفوتر من المورد': 'Invoiced by supplier',
 };

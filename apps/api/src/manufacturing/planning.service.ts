@@ -9,6 +9,7 @@ import { add, compare, div, mul, round, sub } from '@trova/money';
 import { fmt, toDate } from '../accounting/dates.js';
 import { invoicedByLine } from '../sales/order-remaining.js';
 import { nextSalesNumber } from '../sales/posting.js';
+import { assertNoSubcontractBill } from './subcontract-billing.js';
 import { audit, type Ctx } from './common.js';
 import { stepsCost } from './order.service.js';
 import { baseNeed } from './recipe-consumption.js';
@@ -23,6 +24,9 @@ export interface PlanInput {
   plannedDate: string;
   notes?: string | null;
   materials?: { itemId: string; qty: string }[];
+  /** A supplier who makes the goods from our materials; their charge is the labour cost. */
+  subcontractorId?: string | null;
+  subcontractFee?: string;
 }
 
 const itemSelect = { id: true, sku: true, nameAr: true, baseUnit: true } as const;
@@ -154,6 +158,10 @@ export class PlanningService {
     const materials = input.materials ?? recipe?.materials;
     if (!materials) throw new ConflictException({ code: 'RECIPE_REQUIRED' });
     if (input.materials) await this.checkMaterials(tx, input.itemId, input.materials);
+    if (input.subcontractorId) await this.checkSubcontractor(tx, input.subcontractorId);
+    else if (input.subcontractFee !== undefined) {
+      throw new BadRequestException({ code: 'SUBCONTRACTOR_REQUIRED' });
+    }
     const date = toDate(input.plannedDate);
     const number = await nextSalesNumber(
       tx,
@@ -175,15 +183,24 @@ export class PlanningService {
         outputWarehouseId,
         plannedDate: date,
         notes: input.notes ?? null,
-        labourCost: recipe?.labourCost ?? '0',
+        // A subcontractor does the work: their charge stands in for labour and work centres.
+        labourCost: input.subcontractorId
+          ? (input.subcontractFee ?? '0')
+          : (recipe?.labourCost ?? '0'),
         overheadCost: recipe?.overheadCost ?? '0',
+        subcontractorId: input.subcontractorId ?? null,
         salesOrderId: input.salesOrderId ?? null,
         createdBy: ctx.userId,
       },
       select: { id: true },
     });
     await this.writeMaterials(tx, ctx.tenantId, order.id, materials);
-    await this.writeRouting(tx, ctx.tenantId, order.id, recipe);
+    await this.writeRouting(
+      tx,
+      ctx.tenantId,
+      order.id,
+      input.subcontractorId && recipe ? { ...recipe, steps: [] } : recipe,
+    );
     await audit(tx, ctx, 'order.create', 'mfg_order', order.id, {
       number,
       plannedQty: input.plannedQty,
@@ -199,9 +216,18 @@ export class PlanningService {
     const warehouseId = input.warehouseId ?? order.warehouseId;
     const outputWarehouseId = input.outputWarehouseId ?? order.outputWarehouseId;
     const branch = await this.branchOf(tx, warehouseId, outputWarehouseId);
+    const subcontractorId =
+      input.subcontractorId === undefined ? order.subcontractorId : input.subcontractorId;
+    if (input.subcontractorId) await this.checkSubcontractor(tx, input.subcontractorId);
+    if (input.subcontractFee !== undefined && !subcontractorId) {
+      throw new BadRequestException({ code: 'SUBCONTRACTOR_REQUIRED' });
+    }
     const was = order.plannedQty.toFixed();
     const qty = input.plannedQty ?? was;
-    const rescale = compare(qty, was) !== 0;
+    // Changing who does the work brings the labour back from the recipe or away from it.
+    const moved = subcontractorId !== order.subcontractorId;
+    if (moved) await assertNoSubcontractBill(tx, id);
+    const rescale = compare(qty, was) !== 0 || moved;
 
     let materials = input.materials;
     let costs: { labourCost: string; overheadCost: string } | undefined;
@@ -222,9 +248,24 @@ export class PlanningService {
           qty: div(mul(m.plannedQty.toFixed(), qty), was, 4, 'up'),
         }));
     }
+    // Only the worker changed: the order's own materials stay.
+    if (compare(qty, was) === 0) materials = input.materials;
+    // Back in the house with no recipe: the subcontractor's fee is not labour.
+    if (moved && !subcontractorId && !routing && costs) costs = { ...costs, labourCost: '0' };
+    if (subcontractorId) {
+      const scaled = div(mul(order.labourCost.toFixed(), qty), was, 6);
+      const fee = input.subcontractFee ?? (moved ? '0' : scaled);
+      costs = {
+        overheadCost: costs?.overheadCost ?? order.overheadCost.toFixed(),
+        labourCost: fee,
+      };
+      if (routing) routing = { ...routing, steps: [] };
+      else if (moved) await tx.mfgOrderStep.deleteMany({ where: { orderId: id } });
+    }
     await tx.mfgOrder.update({
       where: { id },
       data: {
+        subcontractorId,
         plannedQty: qty,
         warehouseId,
         outputWarehouseId,
@@ -457,6 +498,21 @@ export class PlanningService {
       reversedOn: o.reversedOn ? fmt(o.reversedOn) : null,
       closeReason: o.closeReason,
       notes: o.notes,
+      subcontractor: o.subcontractorId
+        ? await tx.supplier.findUnique({
+            where: { id: o.subcontractorId },
+            select: { id: true, nameAr: true },
+          })
+        : null,
+      invoices: o.subcontractorId
+        ? (
+            await tx.purchaseInvoice.findMany({
+              where: { mfgOrderId: id },
+              select: { id: true, number: true, status: true },
+              orderBy: { createdAt: 'asc' },
+            })
+          ).map((i) => ({ id: i.id, number: i.number, status: i.status }))
+        : [],
       warehouse: { id: o.warehouse.id, name: o.warehouse.nameAr },
       outputWarehouse: { id: o.outputWarehouse.id, name: o.outputWarehouse.nameAr },
       labourCost: seen(o.labourCost),
@@ -596,6 +652,14 @@ export class PlanningService {
       warehouses: warehouses.map(({ nameAr, ...w }) => ({ ...w, name: nameAr })),
       products: recipes.map((r) => ({ ...r.item, outputQty: r.outputQty.toFixed() })),
       materials: await materialOptions(tx),
+      suppliers: (
+        await tx.supplier.findMany({
+          where: { isActive: true },
+          select: { id: true, nameAr: true },
+          orderBy: { nameAr: 'asc' },
+          take: 500,
+        })
+      ).map((s) => ({ id: s.id, name: s.nameAr })),
     };
   }
 
@@ -611,6 +675,12 @@ export class PlanningService {
       throw new BadRequestException({ code: 'WAREHOUSES_DIFFERENT_BRANCH' });
     }
     return { id: materials.branchId, code: materials.branch.code };
+  }
+
+  private async checkSubcontractor(tx: TenantTx, id: string): Promise<void> {
+    if (!(await tx.supplier.count({ where: { id, isActive: true } }))) {
+      throw new BadRequestException({ code: 'SUPPLIER_NOT_FOUND' });
+    }
   }
 
   private async checkMaterials(

@@ -101,6 +101,31 @@ export class PurchaseInvoiceService implements OnModuleInit {
     this.postedHooks.push(fn);
   }
 
+  /** Whether the order of a bill still expects the work of this supplier. */
+  private async stillSubcontracted(
+    tx: TenantTx,
+    doc: { mfgOrderId: string | null; supplierId: string },
+  ): Promise<boolean> {
+    await tx.$executeRaw`SELECT 1 FROM mfg_orders WHERE id = ${doc.mfgOrderId}::uuid FOR UPDATE`;
+    const order = await tx.mfgOrder.findUnique({
+      where: { id: doc.mfgOrderId! },
+      select: { status: true, subcontractorId: true },
+    });
+    return (
+      order?.subcontractorId === doc.supplierId &&
+      order.status !== 'cancelled' &&
+      order.status !== 'reversed'
+    );
+  }
+
+  private async absorbed(tx: TenantTx, tenantId: string): Promise<string> {
+    const settings = await tx.mfgSettings.findUnique({ where: { tenantId } });
+    if (!settings?.absorbedAccountId) {
+      throw new ConflictException({ code: 'MFG_ACCOUNT_MISSING', account: 'absorbed' });
+    }
+    return settings.absorbedAccountId;
+  }
+
   onModuleInit(): void {
     this.approvals.onDecided(PURCHASE_DOC, async (tx, req) => {
       if (req.status === 'approved') {
@@ -239,6 +264,7 @@ export class PurchaseInvoiceService implements OnModuleInit {
         fxTotal: true,
         projectId: true,
         retentionAccountId: true,
+        mfgOrderId: true,
         lines: { orderBy: { lineNo: 'asc' } },
       },
     });
@@ -348,7 +374,17 @@ export class PurchaseInvoiceService implements OnModuleInit {
       });
       if (!settings) throw new ConflictException({ code: 'PURCHASE_SETTINGS_MISSING' });
       const accountId = settings.expenseAccountId;
-      if (!isZero(expense)) lines.push({ accountId, debit: expense });
+      // A subcontractor's work was already put into the goods: it clears the absorbed costs.
+      const linked = doc.mfgOrderId && (await this.stillSubcontracted(tx, doc));
+      if (doc.mfgOrderId && !linked) {
+        await tx.purchaseInvoice.update({
+          where: { id },
+          data: { mfgOrderId: null },
+          select: { id: true },
+        });
+      }
+      const service = linked ? await this.absorbed(tx, ctx.tenantId) : accountId;
+      if (!isZero(expense)) lines.push({ accountId: service, debit: expense });
       const description = 'Purchase price difference';
       if (compare(variance, '0') > 0) lines.push({ accountId, debit: variance, description });
       if (compare(variance, '0') < 0) {

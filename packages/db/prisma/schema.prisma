@@ -1908,6 +1908,8 @@ model PurchaseInvoice {
   fxTotal        Decimal?              @map("fx_total") @db.Decimal(20, 6)
   /// Set on an invoice that releases retention held from a subcontractor.
   retentionAccountId String?          @map("retention_account_id") @db.Uuid
+  /// Set on a subcontractor's invoice for making goods: its service clears the absorbed costs.
+  mfgOrderId         String?          @map("mfg_order_id") @db.Uuid
   journalEntryId String?               @map("journal_entry_id") @db.Uuid
   createdBy      String                @map("created_by") @db.Uuid
   postedBy       String?               @map("posted_by") @db.Uuid
@@ -3543,6 +3545,7 @@ model MfgRecipeLine {
 }
 
 model MfgOrder {
+  subcontractorId   String?               @map("subcontractor_id") @db.Uuid
   id                String                @id @default(uuid(7)) @db.Uuid
   tenantId          String                @map("tenant_id") @db.Uuid
   number            String

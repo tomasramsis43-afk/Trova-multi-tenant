@@ -256,7 +256,7 @@ describe('manufacturing reports', () => {
     expect(Number(costs.totals.material)).toBe(27.2);
 
     // Quantities alone for one who may not see costs, nothing for one who may see neither.
-    const costly = ['mfg-by-products', 'mfg-unit-cost', 'mfg-order-costs'];
+    const costly = ['mfg-subcontract', 'mfg-by-products', 'mfg-unit-cost', 'mfg-order-costs'];
     const planner = await member(c, 'planner@mfg-reports.test', ['manufacturing.orders.view']);
     const clerk = await member(c, 'clerk@mfg-reports.test', ['manufacturing.recipes.view']);
     for (const r of MANUFACTURING_REPORTS) {

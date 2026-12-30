@@ -288,4 +288,18 @@ export const manufacturing: Dictionary = {
   'أحد الأصناف يخضع لفحص الجودة، فاستلمه بسند استلام ليُفحص قبل الفاتورة.':
     'An item is quality-inspected: receive it with a goods receipt so it is inspected before the invoice.',
   'اسم المعيار مكرر في النموذج.': 'A check name is repeated in the plan.',
+  'أجر المورد المُصنِّع': 'Subcontractor fee',
+  'فاتورة المورد المُصنِّع': 'Subcontractor invoice',
+  'المورد المُصنِّع': 'Subcontractor',
+  'فواتير المورد المُصنِّع': 'Subcontractor invoices',
+  'بند الخدمة': 'Service item',
+  'أضف صنف خدمة (غير مخزني) لأجر التصنيع من شاشة الأصناف.':
+    'Add a service (non-stocked) item for the fee on the Items screen.',
+  'التصنيع لدى الغير': 'Subcontracted production',
+  'التصنيع داخل المنشأة': 'Made in house',
+  'أجر التصنيع المتفق عليه (للأمر كله)': 'Agreed fee (whole order)',
+  'أجر التصنيع لدى الغير يحتاج اختيار المورد.': 'A subcontracting fee needs a supplier.',
+  'أمر الإنتاج ليس تصنيعًا لدى الغير.': 'This order is not subcontracted.',
+  'للأمر فاتورة مُرحّلة من المصنع الخارجي. أرجع الفاتورة أولًا ثم أعد المحاولة.':
+    'This order has a posted invoice from the subcontractor. Return that invoice first, then try again.',
 };

@@ -64,6 +64,37 @@ const quality: ReportDef = {
   },
 };
 
+const subcontract: ReportDef = {
+  id: 'mfg-subcontract',
+  module: 'manufacturing',
+  needs: [SEES, COSTS],
+  period: 'range',
+  sums: ['fee', 'materials', 'invoiced'],
+  async run(q) {
+    const rows = await q.tx.$queryRaw<Row[]>`
+      SELECT ${ORDER}, s.name_ar AS supplier, o.labour_cost::text AS fee,
+             CASE WHEN o.status = 'in_progress' THEN o.wip_amount ELSE 0 END::text AS materials,
+             (coalesce((SELECT sum(l.net) FROM purchase_invoices v
+                         JOIN purchase_invoice_lines l
+                           ON l.tenant_id = v.tenant_id AND l.invoice_id = v.id
+                        WHERE v.tenant_id = o.tenant_id AND v.mfg_order_id = o.id
+                          AND v.status = 'posted'), 0)
+             - coalesce((SELECT sum(r.net_total) FROM purchase_invoices v
+                           JOIN purchase_returns r
+                             ON r.tenant_id = v.tenant_id AND r.invoice_id = v.id
+                          WHERE v.tenant_id = o.tenant_id AND v.mfg_order_id = o.id
+                            AND r.status = 'posted'), 0))::text AS invoiced
+        FROM mfg_orders o
+        JOIN items i ON i.tenant_id = o.tenant_id AND i.id = o.item_id
+        JOIN suppliers s ON s.tenant_id = o.tenant_id AND s.id = o.subcontractor_id
+       WHERE o.status <> 'cancelled' AND ${dates(q, Prisma.sql`o.planned_date`)}
+         AND ${q.inBranch(Prisma.sql`o.branch_id`)}
+       ORDER BY o.planned_date, o.number
+       LIMIT 5001`;
+    return { rows };
+  },
+};
+
 const daily: ReportDef = {
   id: 'mfg-daily',
   module: 'manufacturing',
@@ -359,6 +390,7 @@ const orderCost: ReportDef = {
 
 export const MANUFACTURING_REPORTS: readonly ReportDef[] = [
   quality,
+  subcontract,
   daily,
   yields,
   orders,
