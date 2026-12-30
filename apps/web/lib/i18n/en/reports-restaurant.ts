@@ -67,4 +67,22 @@ export const restaurantReports: Dictionary = {
   'لم تُحدَّد حالته': 'Not yet marked',
   'ضيوف الحاضرين': 'Seated guests',
   'نسبة عدم الحضور': 'No-show rate',
+  'الهالك والتالف حسب الصنف': 'Waste by item',
+  'ما خرج من المخزون هالكًا أو تالفًا وتكلفته، حسب المكوّن. المعكوس من القيود غير محسوب.':
+    'What left stock as waste and its cost, by ingredient. Reversed entries are not counted.',
+  'الهالك والتالف حسب السبب': 'Waste by reason',
+  'عدد مرات التسجيل وتكلفتها لكل سبب، لمعرفة أين يضيع الطعام.':
+    'Number of entries and their cost by reason, to see where food is lost.',
+  'انتهاء الصلاحية': 'Expired',
+  'تلف أو فساد': 'Spoiled',
+  'خطأ في التحضير': 'Preparation error',
+  'مرتجع من العميل': 'Returned by a customer',
+  'كسر أو انسكاب': 'Breakage or spill',
+  'مرات التسجيل': 'Entries',
+  'سبب آخر': 'Other reason',
+  الوحدة: 'Unit',
+  الكمية: 'Quantity',
+  التكلفة: 'Cost',
+  السبب: 'Reason',
+  الصنف: 'Item',
 };

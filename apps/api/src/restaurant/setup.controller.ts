@@ -61,7 +61,12 @@ export class SetupController {
 
   /** Open to the kitchen screen too, which may not read the company's branches. */
   @Get('branches')
-  @RequireAnyPermission('restaurant.orders.view', 'restaurant.kitchen.manage')
+  @RequireAnyPermission(
+    'restaurant.orders.view',
+    'restaurant.kitchen.manage',
+    'restaurant.waste.manage',
+    'restaurant.reports.view',
+  )
   @BranchScoped()
   branches(@Req() req: AuthzRequest) {
     const scope = branchScope(req);

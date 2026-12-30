@@ -354,4 +354,8 @@ export const nav: Dictionary = {
   'ما تبيعه وأسعاره': 'What you sell and its prices',
   'المكونات والتحضير': 'Recipes and preparation',
   'مكونات الأصناف وتحضيرها': 'What items are made of and how',
+  'الهالك والتالف': 'Waste and spoilage',
+  هدر: 'waste',
+  تالف: 'spoiled',
+  فاقد: 'loss',
 };

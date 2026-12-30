@@ -230,7 +230,7 @@ export const PRESET_ROLES: readonly PresetRole[] = [
     nameAr: 'المطبخ',
     nameEn: 'Kitchen',
     modules: ['restaurant'],
-    permissions: ['restaurant.kitchen.manage'],
+    permissions: ['restaurant.kitchen.manage', 'restaurant.waste.manage'],
   },
   {
     key: 'std_production',

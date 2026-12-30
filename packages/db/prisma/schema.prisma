@@ -8496,3 +8496,21 @@ model DistAssetMove {
   @@index([tenantId, assetId])
   @@map("dist_asset_moves")
 }
+
+// Food thrown away: what was logged, and the stock adjustment that took it out of stock.
+model RestaurantWaste {
+  id           String   @id @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  branchId     String   @map("branch_id") @db.Uuid
+  adjustmentId String   @map("adjustment_id") @db.Uuid
+  reason       String
+  note         String?
+  dishes       Json     @default("[]")
+  createdBy    String   @map("created_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, adjustmentId])
+  @@index([tenantId, branchId, createdAt])
+  @@map("restaurant_waste")
+}

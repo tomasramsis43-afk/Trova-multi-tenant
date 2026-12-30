@@ -203,6 +203,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['منيو', 'خيارات', 'خلص', 'menu'],
   },
   {
+    id: 'restaurant-waste',
+    title: 'الهالك والتالف',
+    href: '/restaurant/waste',
+    group: 'restaurant',
+    anyOf: ['restaurant.waste.manage', 'restaurant.reports.view'],
+    module: 'restaurant',
+    keywords: ['هدر', 'تالف', 'فاقد', 'waste'],
+  },
+  {
     id: 'restaurant-setup',
     title: 'الطاولات والمحطات',
     href: '/restaurant/setup',

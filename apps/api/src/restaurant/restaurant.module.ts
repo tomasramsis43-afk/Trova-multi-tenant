@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
+import { InventoryModule } from '../inventory/inventory.module.js';
 import { AuthzService } from '../authz/authz.service.js';
 import { PermissionGuard } from '../authz/permission.guard.js';
 import { KitchenController } from './kitchen.controller.js';
@@ -12,15 +13,18 @@ import { ReservationsController } from './reservations.controller.js';
 import { SettlementService } from './settlement.service.js';
 import { SetupController } from './setup.controller.js';
 import { SetupService } from './setup.service.js';
+import { WasteController } from './waste.controller.js';
+import { WasteService } from './waste.service.js';
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, InventoryModule],
   controllers: [
     ReservationsController,
     SetupController,
     MenuController,
     OrdersController,
     KitchenController,
+    WasteController,
   ],
   providers: [
     SetupService,
@@ -28,6 +32,7 @@ import { SetupService } from './setup.service.js';
     OrdersService,
     KitchenService,
     SettlementService,
+    WasteService,
     AuthzService,
     PermissionGuard,
   ],
