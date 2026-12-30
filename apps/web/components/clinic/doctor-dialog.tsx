@@ -41,6 +41,7 @@ export function DoctorDialog({
     phone: doctor?.phone ?? '',
     fee: doctor?.fee ?? '',
     slotMinutes: String(doctor?.slotMinutes ?? 20),
+    room: doctor?.room ?? '',
     userId: doctor?.userId ?? '',
     isActive: doctor?.isActive ?? true,
   });
@@ -81,6 +82,8 @@ export function DoctorDialog({
         phone: form.phone.trim() || null,
         fee: form.fee || '0',
         slotMinutes: slot,
+        // An older server refuses a field it does not know: nothing empty is sent to it.
+        ...(form.room.trim() || doctor?.room ? { room: form.room.trim() || null } : {}),
         userId: form.userId || null,
         ...(doctor ? { isActive: form.isActive } : {}),
       };
@@ -173,6 +176,13 @@ export function DoctorDialog({
             value={form.slotMinutes}
             error={slotOk ? null : tr('من 5 إلى 240')}
             onChange={(e) => set({ slotMinutes: latin(e.target.value) })}
+          />
+          <Field
+            label={tr('غرفة الكشف (اختياري)')}
+            hint={tr('تظهر على شاشة النداء')}
+            maxLength={40}
+            value={form.room}
+            onChange={(e) => set({ room: e.target.value })}
           />
           <Field
             label={tr('الجوال')}

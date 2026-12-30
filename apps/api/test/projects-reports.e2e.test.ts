@@ -313,7 +313,7 @@ describe('project reports', () => {
       'projects.projects.view',
       'projects.projects.view_all',
     ]);
-    const open = ['proj-milestones', 'proj-overdue-tasks', 'proj-progress'];
+    const open = ['proj-milestones', 'proj-overdue-tasks', 'proj-progress', 'proj-site-resources'];
     expect(await listed(lead)).toEqual(open);
     for (const id of IDS.filter((i) => !open.includes(i))) {
       await get(lead, `/v1/reports/${id}?${RANGE}`).expect(403);
@@ -531,5 +531,180 @@ describe('project reports', () => {
     await get(unpaid, '/v1/reports/proj-subcontracts').expect(403);
     const other = await company(`${DAY.slice(0, 4)}-01-01`);
     expect((await read(other.s, 'proj-subcontracts')).rows).toEqual([]);
+  });
+
+  it('reports item budgets, estimates, change orders, guarantees and the site diary', async () => {
+    const c: Co = await company(`${DAY.slice(0, 4)}-01-01`);
+    const { s } = c;
+    const customerId = (
+      await post(s, '/v1/sales/customers', { code: 'OWN', nameAr: 'المالك', nameEn: 'Owner' })
+    ).id;
+    const estimate = (title: string, date: string, validUntil: string | undefined) =>
+      post(s, '/v1/projects/estimates', {
+        customerId,
+        title,
+        date,
+        validUntil,
+        lines: [
+          { description: 'بلاط', unit: 'م2', qty: '100', unitCost: '60', unitPrice: '100' },
+          { description: 'دهان', qty: '50', unitCost: '10', unitPrice: '20' },
+        ],
+      });
+    const won = (await estimate('تشطيب', DAY, undefined)).id;
+    await estimate('ملحق', ago(5), ago(1));
+    const { projectId } = (await post(s, `/v1/projects/estimates/${won}/convert`)) as unknown as {
+      projectId: string;
+    };
+    const base = `/v1/projects/${projectId}`;
+    const [tiles, paint] = (await get(s, `${base}/billing`).expect(200)).body.contract as {
+      id: string;
+    }[];
+
+    // Stock issued to an item, to the project alone, and once more and taken back.
+    const move = async (body: object) => {
+      const doc = (
+        await post(s, '/v1/inventory/adjustments', { warehouseId: c.wh, date: DAY, ...body })
+      ).id;
+      await send(s, 'post', `/v1/inventory/adjustments/${doc}/post`).expect(200);
+      return doc;
+    };
+    await move({
+      kind: 'opening',
+      offsetAccountId: c.pick('equity'),
+      lines: [{ itemId: c.itemA, qty: '10', unitCost: '100' }],
+    });
+    const issue = (qty: string, contractLineId?: string) =>
+      move({
+        kind: 'adjustment',
+        offsetAccountId: c.pick('expense'),
+        projectId,
+        contractLineId,
+        lines: [{ itemId: c.itemA, qty }],
+      });
+    await issue('-3', tiles!.id);
+    await issue('-2');
+    const undone = await issue('-1', tiles!.id);
+    await send(s, 'post', `/v1/inventory/adjustments/${undone}/reverse`, {
+      date: DAY,
+      reason: 'خطأ',
+    }).expect(200);
+
+    // One approved order (a new item) and one still a draft (less paint).
+    const change = (title: string, lines: object[]) =>
+      post(s, `${base}/changes`, { date: DAY, title, reference: title, lines });
+    const approved = (await change('سور', [{ description: 'سور', qty: '1', unitPrice: '2000' }]))
+      .id;
+    await send(s, 'post', `${base}/changes/${approved}/approve`).expect(200);
+    await change('تخفيض', [{ contractLineId: paint!.id, qty: '40' }]);
+
+    const letter = (number: string, more: object) =>
+      post(s, '/v1/projects/guarantees', {
+        projectId,
+        type: 'performance',
+        bank: 'البنك الأهلي',
+        number,
+        beneficiary: 'المالك',
+        issueDate: ago(60),
+        expiryDate: ago(-10),
+        ...more,
+      });
+    await letter('LG-1', { amount: '5000' });
+    await letter('LG-2', { amount: '1000', expiryDate: ago(1) });
+    const back = (await letter('LG-3', { amount: '700', type: 'bid', projectId: null })).id;
+    await send(s, 'post', `/v1/projects/guarantees/${back}/status`, { status: 'released' }).expect(
+      200,
+    );
+
+    for (const [date, count] of [
+      [ago(1), 4],
+      [DAY, 2],
+    ] as const) {
+      await post(s, `${base}/diary`, {
+        date,
+        work: 'أعمال',
+        lines: [
+          { kind: 'labour', name: 'نجار', count, hours: '8' },
+          { kind: 'equipment', name: 'خلاطة', count: 1 },
+        ],
+      });
+    }
+
+    const items = await read(s, 'proj-budget-items');
+    expect(items.rows).toMatchObject([
+      { kind: 'item', budget: '6000.00', actual: '300.00', remaining: '5700.00', used: '5.0' },
+      { kind: 'item', budget: '500.00', actual: '0.00', remaining: '500.00', used: '0.0' },
+      { kind: 'item', budget: null, actual: '0.00', remaining: null },
+      { kind: 'unallocated', item: null, budget: null, actual: '200.00' },
+    ]);
+    // The same figures as the project's budget screen.
+    const screen = (await get(s, `${base}/budget`).expect(200)).body.totals;
+    expect([Number(screen.budget), Number(screen.actual), Number(screen.unallocated)]).toEqual([
+      6500, 300, 200,
+    ]);
+    expect((await read(s, 'proj-estimate-actual')).rows).toMatchObject([
+      {
+        projectId,
+        number: 1,
+        customer: 'المالك',
+        estimatedCost: '6500.00',
+        actual: '500.00',
+        remaining: '6000.00',
+        used: '7.7',
+        estimatedValue: '11000.00',
+        contract: '13000.00',
+      },
+    ]);
+    const register = await get(s, `/v1/reports/proj-estimates?from=${ago(10)}&to=${DAY}`).expect(
+      200,
+    );
+    expect((register.body as Answer).rows).toMatchObject([
+      { number: 2, status: 'expired', cost: '6500.00', value: '11000.00', margin: '4500.00' },
+      { number: 1, status: 'converted', marginRate: '40.9' },
+    ]);
+    const orders = await read(s, 'proj-changes');
+    expect(orders.rows).toMatchObject([
+      { number: 1, status: 'approved', approvedOn: DAY, value: '2000.00' },
+      { number: 2, status: 'draft', approvedOn: null, value: '-200.00' },
+    ]);
+    expect(Number(orders.figures.approved)).toBe(2000);
+    expect(Number(orders.figures.draft)).toBe(-200);
+    expect((await read(s, 'proj-contract-changes')).rows).toMatchObject([
+      {
+        original: '11000.00',
+        approvedCount: 1,
+        approved: '2000.00',
+        revised: '13000.00',
+        change: '18.2',
+        draftCount: 1,
+        draft: '-200.00',
+      },
+    ]);
+    const letters = await read(s, 'proj-guarantees');
+    expect(letters.rows).toMatchObject([
+      { number: 'LG-2', state: 'expired', daysLeft: -1 },
+      { number: 'LG-1', state: 'expiring', daysLeft: 10 },
+      { number: 'LG-3', state: 'released', daysLeft: null, projectId: null },
+    ]);
+    expect(Object.values(letters.figures).map(Number)).toEqual([6000, 5000, 1000]);
+    const diary = await get(s, `/v1/reports/proj-site-resources?from=${ago(10)}&to=${DAY}`).expect(
+      200,
+    );
+    expect((diary.body as Answer).rows).toMatchObject([
+      { kind: 'labour', resource: 'نجار', days: 2, total: 6, average: '3.00', hours: '16.00' },
+      { kind: 'equipment', resource: 'خلاطة', days: 2, total: 2, average: '1.00', hours: null },
+    ]);
+
+    // Another company sees none of it.
+    const other = await company(`${DAY.slice(0, 4)}-01-01`);
+    for (const id of IDS) expect((await read(other.s, id)).rows).toEqual([]);
+    // Money without the customers' names: no report that names them.
+    const finance = await member(c, 'finance2@example.com', [
+      'projects.projects.view',
+      'projects.projects.view_all',
+      'projects.finance.view',
+    ]);
+    await get(finance, `/v1/reports/proj-estimates?${RANGE}`).expect(403);
+    await get(finance, '/v1/reports/proj-estimate-actual').expect(403);
+    await get(finance, '/v1/reports/proj-guarantees').expect(200);
   });
 });

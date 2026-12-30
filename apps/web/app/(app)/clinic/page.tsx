@@ -12,6 +12,7 @@ import {
   type Appointment,
   type AppointmentStatus,
 } from '../../../components/clinic/data';
+import { unless404 } from '../../../components/clinic/front-data';
 import { ReferralsInbox } from '../../../components/clinic/referrals';
 import { errorText, Pending, StatusBadge, useLoad } from '../../../components/purchases/common';
 import { Alert, Empty, Field, SelectField } from '../../../components/ui';
@@ -57,7 +58,7 @@ const NEXT: Partial<Record<AppointmentStatus, [AppointmentStatus, string][]>> = 
 const SEEN: AppointmentStatus[] = ['arrived', 'in_room', 'done'];
 
 export default function ClinicDayPage() {
-  const { may, writable } = useClinicAccess();
+  const { access, may, writable } = useClinicAccess();
   const manage = may('appointments.manage') && writable;
   const [date, setDate] = useState(today());
   const [doctorId, setDoctorId] = useState('');
@@ -82,11 +83,25 @@ export default function ClinicDayPage() {
   const linked = Boolean(doctors.data?.some((d) => d.userId));
   const waiting = rows?.filter((r) => r.status === 'arrived').length ?? 0;
 
-  async function move(id: string, status: AppointmentStatus) {
+  // Null without the right, or on a server without requests: then nothing is shown.
+  const requests = useLoad(
+    async () =>
+      may('appointments.manage')
+        ? unless404(api<{ pending: number }>(`${CLN}/appointment-requests/count`))
+        : null,
+    query,
+    CLINIC_ERRORS,
+  );
+
+  const move = (id: string, status: AppointmentStatus) =>
+    act(id, `${CLN}/appointments/${id}/status`, { status });
+  const call = (id: string) => act(id, `${CLN}/appointments/${id}/call`);
+
+  async function act(id: string, path: string, body?: object) {
     setBusy(id);
     setError(null);
     try {
-      await api(`${CLN}/appointments/${id}/status`, { method: 'POST', body: { status } });
+      await api(path, { method: 'POST', body });
     } catch (err) {
       setError(errorText(err, CLINIC_ERRORS));
     }
@@ -101,13 +116,21 @@ export default function ClinicDayPage() {
           <h1>{tr('المواعيد')}</h1>
           {rows ? <p className="t-muted">{tr('المنتظرون الآن: {n}', { n: waiting })}</p> : null}
         </div>
-        {manage ? (
-          <div className="t-row t-push">
+        <div className="t-row t-push">
+          {requests.data && (access.modules.includes('website') || requests.data.pending > 0) ? (
+            <Link className="t-btn t-btn-secondary" href="/clinic/requests">
+              {tr('طلبات المواعيد')}
+              {requests.data.pending ? (
+                <span className="t-badge is-warn">{requests.data.pending}</span>
+              ) : null}
+            </Link>
+          ) : null}
+          {manage ? (
             <button type="button" className="t-btn t-btn-primary" onClick={() => setBooking(true)}>
               {tr('حجز موعد')}
             </button>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
       </div>
       {may('records.view') ? <ReferralsInbox /> : null}
       <div className="t-row" style={{ flexWrap: 'wrap', alignItems: 'end' }}>
@@ -182,6 +205,19 @@ export default function ClinicDayPage() {
                         {r.paid ? <span className="t-badge is-ok">{tr('مدفوع')}</span> : null}
                       </td>
                       <td>
+                        {manage &&
+                        r.status === 'arrived' &&
+                        r.calledAt !== undefined &&
+                        date === today() ? (
+                          <button
+                            type="button"
+                            className="t-btn t-btn-primary"
+                            disabled={busy === r.id}
+                            onClick={() => void call(r.id)}
+                          >
+                            {r.calledAt ? tr('إعادة النداء') : tr('نداء')}
+                          </button>
+                        ) : null}
                         {manage
                           ? (NEXT[r.status] ?? []).map(([to, text], i) => (
                               <button

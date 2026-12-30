@@ -31,6 +31,7 @@ export class AppointmentsService {
       },
       include: {
         provider: { select: { id: true, name: true } },
+        calls: { select: { calledAt: true }, orderBy: { calledAt: 'desc' }, take: 1 },
         patient: {
           select: { id: true, fileNo: true, name: true, phone: true, allergies: true },
         },
@@ -52,6 +53,7 @@ export class AppointmentsService {
       reason: b.reason,
       arrivedAt: b.arrivedAt?.toISOString() ?? null,
       doctor: b.provider,
+      calledAt: b.calls[0]?.calledAt.toISOString() ?? null,
       paid: paid.has(b.id),
       testsDue: unpaidTests.has(b.id),
       patient: {

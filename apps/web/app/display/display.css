@@ -1,0 +1,123 @@
+/* A TV across a waiting room: big, high contrast, sized by the screen. */
+.qd {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2vmin;
+  padding: 3vmin;
+  overflow: auto;
+  background: #0b1f33;
+  color: #fff;
+  font-size: max(16px, 2.6vmin);
+}
+.qd h1,
+.qd h2,
+.qd p,
+.qd ul {
+  margin: 0;
+  padding: 0;
+  color: inherit;
+}
+.qd ul {
+  list-style: none;
+}
+.qd-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2vmin;
+}
+.qd-side h2 {
+  font-size: 1.2em;
+}
+.qd-top h1 {
+  font-size: 1.4em;
+}
+.qd-offline {
+  padding: 0.4em 0.8em;
+  border-radius: 0.4em;
+  background: #ffd166;
+  font-weight: 700;
+}
+.qd .qd-offline {
+  color: #1c1300;
+}
+.qd-sound {
+  min-height: 44px;
+  padding: 0.4em 1em;
+  border: 2px solid #fff;
+  border-radius: 0.5em;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.qd-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 3vmin;
+  min-height: 0;
+}
+.qd-now {
+  display: grid;
+  place-items: center;
+  border-radius: 2vmin;
+  background: #fff;
+  color: #0b1f33;
+  text-align: center;
+}
+.qd-latest {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 2em;
+  animation: qd-in 0.6s ease-out;
+}
+.qd-latest b {
+  font-size: 30vmin;
+  line-height: 1.1;
+}
+.qd-latest strong {
+  font-size: 1.6em;
+}
+.qd-side {
+  display: flex;
+  flex-direction: column;
+  gap: 3vmin;
+  overflow: hidden;
+}
+.qd-side li {
+  display: flex;
+  align-items: center;
+  gap: 2vmin;
+  padding: 0.5em 0;
+  border-bottom: 1px solid #ffffff33;
+}
+.qd-side li b {
+  min-width: 2.5em;
+  font-size: 1.8em;
+  text-align: center;
+}
+.qd-message {
+  place-content: center;
+  text-align: center;
+}
+@keyframes qd-in {
+  from {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+}
+@media (orientation: portrait) {
+  .qd-body {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qd-latest {
+    animation: none;
+  }
+}

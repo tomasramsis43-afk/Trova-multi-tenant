@@ -851,6 +851,17 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['حجز', 'دور', 'عيادة', 'appointments'],
   },
   {
+    id: 'clinic-requests',
+    title: 'طلبات المواعيد',
+    href: '/clinic/requests',
+    group: 'clinic',
+    anyOf: ['clinic.appointments.manage'],
+    module: 'clinic',
+    alsoModule: 'website',
+    wholeCompany: 'clinic.appointments.manage',
+    keywords: ['طلب موعد', 'حجز من الموقع', 'appointment requests'],
+  },
+  {
     id: 'clinic-emergency',
     title: 'الطوارئ',
     href: '/clinic/emergency',

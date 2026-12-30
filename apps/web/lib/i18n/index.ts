@@ -28,7 +28,7 @@ export function englishUi(): boolean {
 
 /** The public pages a company's customers open stay Arabic. */
 export function arabicOnly(path: string): boolean {
-  return /^\/(s|u)(\/|$)/.test(path);
+  return /^\/(s|u|display)(\/|$)/.test(path);
 }
 
 /** The same Arabic with two meanings is told apart by its context. */

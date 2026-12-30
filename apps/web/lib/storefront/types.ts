@@ -47,9 +47,18 @@ export interface PublicSite {
   hours: string | null;
   social: Social;
   contactForm: boolean;
+  /** «طلب موعد» is offered; missing on an older server. */
+  appointments?: boolean;
   legal: { legalName: string | null; crNumber: string | null; vatNumber: string | null } | null;
   pages: { slug: string; title: string }[];
   shop: { currency: string; categories: Category[]; featured: PublicProduct[] } | null;
+}
+
+export interface AppointmentChoices {
+  today: string;
+  last: string;
+  departments: { id: string; name: string }[];
+  doctors: { id: string; name: string; departmentId: string }[];
 }
 
 export interface Checkout {
