@@ -84,7 +84,8 @@ export class GuardianPortalService {
               overdue: Number(i.open) > 0 && i.dueDate < today,
             }))
         : [];
-      const current = p.status === 'active' && (!g.endsOn || +g.endsOn >= old);
+      // A class switched off (after promotion, say) is over even with no end date.
+      const current = p.status === 'active' && g.isActive && (!g.endsOn || +g.endsOn >= old);
       if (!current && !money.some((i) => Number(i.open) > 0)) continue;
       const teaches = children.has(p.studentId) && current;
       if (teaches) groupIds.add(g.id);

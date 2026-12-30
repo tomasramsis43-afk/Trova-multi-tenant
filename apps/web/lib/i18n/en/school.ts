@@ -222,8 +222,8 @@ export const school: Dictionary = {
   سائق: 'driver',
   'هذا الإجراء للفصول والدورات، وليس لخطوط النقل.':
     'This is for classes and courses, not transport routes.',
-  'لولي الأمر أبناء في فرع آخر، فينشئ الرابط من يعمل على كل الفروع.':
-    'This guardian has children in another branch, so the link is made by someone who works on all branches.',
+  'ليس كل أبناء ولي الأمر مسجلين في فروعك، فينشئ الرابط من يعمل على كل الفروع.':
+    'Not all of this guardian’s children are enrolled in your branches, so someone who works on all branches makes the link.',
   'الرسالة إلى الجميع يرسلها من يعمل على كل الفروع. اختر فصلًا.':
     'A message to everyone is sent by someone who works on all branches. Choose a class.',
   'اختر جهة واحدة للرسالة.': 'Choose one recipient for the message.',

@@ -130,11 +130,18 @@ export class MessagesService {
             ],
           }
         : {};
-    const rows = await tx.scMessage.findMany({
-      where,
+    // What waits for an answer is listed first, however much was sent after it.
+    const waiting = await tx.scMessage.findMany({
+      where: { AND: [where, { direction: 'in', readAt: null }] },
       orderBy: { createdAt: 'desc' },
       take: PAGE,
     });
+    const latest = await tx.scMessage.findMany({
+      where: { AND: [where, { id: { notIn: waiting.map((m) => m.id) } }] },
+      orderBy: { createdAt: 'desc' },
+      take: PAGE - waiting.length,
+    });
+    const rows = [...waiting, ...latest];
     const names = new Map(
       (
         await tx.customer.findMany({
