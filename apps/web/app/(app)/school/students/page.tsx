@@ -9,7 +9,7 @@ import { Empty, Field } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { tr } from '../../../../lib/i18n';
 import { SCHOOL_ERRORS } from '../../../../lib/messages/school';
-import { canCompany } from '../../../../lib/nav';
+import { can, canCompany } from '../../../../lib/nav';
 import { useSession } from '../../../../lib/session';
 
 export default function StudentsPage() {
@@ -55,7 +55,11 @@ export default function StudentsPage() {
             {data.data.map((s) => (
               <li key={s.id} className="t-row">
                 <Link href={`/school/students/${s.id}`}>{s.name}</Link>
-                <span>{s.payer}</span>
+                {can(access, 'school.fees.view') ? (
+                  <Link href={`/school/guardians/${s.customerId}`}>{s.payer}</Link>
+                ) : (
+                  <span>{s.payer}</span>
+                )}
                 {s.phone ? (
                   <a href={`tel:${s.phone}`} dir="ltr">
                     {s.phone}

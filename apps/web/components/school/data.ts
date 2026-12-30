@@ -18,6 +18,10 @@ export interface Group {
   level: string | null;
   teacher: string | null;
   teacherId: string | null;
+  /** 'bus' is a transport route; its driver's name is in `teacher`. */
+  kind: 'class' | 'bus';
+  plate: string | null;
+  driverPhone: string | null;
   /** Null for who may not see money. */
   fee: string | null;
   startsOn: string;
@@ -37,6 +41,9 @@ export interface GroupDetail extends Group {
     student: string;
     number: string;
     status: 'active' | 'withdrawn';
+    /** A route's riders only. */
+    pickup?: string | null;
+    phone?: string | null;
   }[];
 }
 export interface Student {
@@ -68,6 +75,7 @@ export interface Enrollment {
   student: string;
   groupId: string;
   group: string;
+  customerId: string;
   payer: string;
   phone: string | null;
   date: string;
@@ -127,6 +135,7 @@ export interface StudentRecord {
     id: string;
     number: string;
     group: string;
+    kind: 'class' | 'bus';
     status: 'active' | 'withdrawn';
     date: string;
     attendance: Partial<Record<Mark, number>>;
@@ -165,6 +174,47 @@ export interface Period {
   room: string | null;
 }
 export const WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+
+export interface Settings {
+  siblingDiscount: string;
+  excellentFrom: number;
+  veryGoodFrom: number;
+  goodFrom: number;
+  passFrom: number;
+}
+export interface SiblingDiscount {
+  names: string[];
+  percent: string;
+  discount: string;
+}
+export interface Family {
+  customerId: string;
+  name: string;
+  phone: string | null;
+  students: { id: string; name: string }[];
+  enrollments: {
+    id: string;
+    number: string;
+    studentId: string;
+    student: string;
+    group: string;
+    status: 'active' | 'withdrawn';
+    discount: string;
+    installments: Installment[];
+  }[];
+  totals: { agreed: string; paid: string; open: string };
+}
+export interface Certificate {
+  student: string;
+  group: string;
+  level: string | null;
+  startsOn: string;
+  endsOn: string | null;
+  number: string;
+  subjects: { subject: string | null; score: string; max: string; percent: number; mark: string }[];
+  total: { score: string; max: string; percent: number; mark: string } | null;
+  attendance: Partial<Record<Mark, number>>;
+}
 
 const TRAINING_WORDS = {
   groups: 'الدورات',
@@ -208,3 +258,18 @@ const SCHOOL_WORDS = {
 /** A school and a training center use different words for the same things. */
 export const words = (sector: string | null | undefined) =>
   journeyOf(sector)?.training ? TRAINING_WORDS : SCHOOL_WORDS;
+
+export interface Message {
+  id: string;
+  direction: 'out' | 'in';
+  customerId: string | null;
+  guardian: string | null;
+  group: string | null;
+  body: string;
+  at: string;
+  read: boolean;
+}
+export interface Inbox {
+  unread: number;
+  messages: Message[];
+}

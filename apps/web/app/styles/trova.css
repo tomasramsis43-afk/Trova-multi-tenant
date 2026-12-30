@@ -2123,7 +2123,8 @@ html[dir='ltr'] .t-figures dd {
   .t-top-end,
   .t-top .t-ctx,
   .t-sync,
-  .t-pagehead button {
+  .t-pagehead button,
+  .t-noprint {
     display: none !important;
   }
   /* Paper is white and ink is black, whatever the theme on the screen. */

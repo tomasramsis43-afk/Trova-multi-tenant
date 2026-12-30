@@ -38,5 +38,15 @@ export const SCHOOL_ERRORS: Record<string, string> = {
   SUBJECT_EXISTS: 'توجد مادة بهذا الاسم.',
   TEACHER_NOT_FOUND: 'المعلم غير موجود أو موقوف.',
   MEMBER_NOT_FOUND: 'المستخدم غير موجود أو موقوف.',
+  GRADES_INVALID: 'يجب أن تتدرج نسب التقديرات من الأعلى إلى الأدنى.',
+  GUARDIAN_NOT_FOUND: 'لا يوجد طلاب لولي الأمر هذا.',
+  GUARDIAN_OTHER_BRANCH:
+    'ليس كل أبناء ولي الأمر مسجلين في فروعك، فينشئ الرابط من يعمل على كل الفروع.',
+  MESSAGE_ALL_COMPANY_ONLY: 'الرسالة إلى الجميع يرسلها من يعمل على كل الفروع. اختر فصلًا.',
+  MESSAGE_TARGET_INVALID: 'اختر جهة واحدة للرسالة.',
+  MESSAGE_NOT_FOUND: 'الرسالة غير موجودة.',
+  PORTAL_LINK_NOT_FOUND: 'لا يوجد رابط فعّال.',
+  SAME_GROUP: 'اختر وجهة مختلفة عن الحالية.',
+  GROUP_NOT_CLASS: 'هذا الإجراء للفصول والدورات، وليس لخطوط النقل.',
   MEMBER_IS_TEACHER: 'هذا المستخدم مربوط بمعلم آخر.',
 };

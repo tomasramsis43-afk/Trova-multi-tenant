@@ -33,7 +33,7 @@ export default function TimetablePage() {
   const data = useLoad(
     async () => ({
       periods: await api<Period[]>(`${SCHOOL}/timetable`),
-      groups: await api<GroupRow[]>(`${SCHOOL}/groups`),
+      groups: await api<GroupRow[]>(`${SCHOOL}/groups?kind=class`),
       subjects: await api<Subject[]>(`${SCHOOL}/subjects`),
       staff: await api<Teachers>(`${SCHOOL}/teachers`),
     }),

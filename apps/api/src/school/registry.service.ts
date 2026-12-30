@@ -22,6 +22,9 @@ export interface GroupInput {
   level?: string | null;
   teacher?: string | null;
   teacherId?: string | null;
+  kind?: 'class' | 'bus';
+  plate?: string | null;
+  driverPhone?: string | null;
   fee: string;
   startsOn: string;
   endsOn?: string | null;
@@ -42,9 +45,16 @@ export class RegistryService {
     return new Map(teachers.map((t) => [t.id, t.name]));
   }
 
-  async groups(tx: TenantTx, ctx: Ctx, scope: BranchScope, money: boolean, classes: Classes) {
+  async groups(
+    tx: TenantTx,
+    ctx: Ctx,
+    scope: BranchScope,
+    money: boolean,
+    classes: Classes,
+    kind?: 'class' | 'bus',
+  ) {
     const all = await tx.scGroup.findMany({
-      where: branchWhere(scope),
+      where: { ...branchWhere(scope), ...(kind ? { kind } : {}) },
       orderBy: [{ isActive: 'desc' }, { startsOn: 'desc' }, { name: 'asc' }],
       take: 500,
     });
@@ -91,6 +101,9 @@ export class RegistryService {
       level: string | null;
       teacher: string | null;
       teacherId: string | null;
+      kind: string;
+      plate: string | null;
+      driverPhone: string | null;
       fee: { toFixed(): string };
       startsOn: Date;
       endsOn: Date | null;
@@ -107,6 +120,9 @@ export class RegistryService {
       level: g.level,
       teacher: (g.teacherId && teachers.get(g.teacherId)) || g.teacher,
       teacherId: g.teacherId,
+      kind: g.kind,
+      plate: g.plate,
+      driverPhone: g.driverPhone,
       fee: money ? g.fee.toFixed() : null,
       startsOn: iso(g.startsOn),
       endsOn: g.endsOn ? iso(g.endsOn) : null,
@@ -116,7 +132,7 @@ export class RegistryService {
   }
 
   /** One class with the students in it. */
-  async group(tx: TenantTx, scope: BranchScope, id: string, money: boolean) {
+  async group(tx: TenantTx, scope: BranchScope, id: string, money: boolean, contacts: boolean) {
     const g = await findGroup(tx, scope, id);
     const places = await tx.scEnrollment.findMany({
       where: { groupId: id },
@@ -130,6 +146,18 @@ export class RegistryService {
         })
       ).map((s) => [s.id, s.name]),
     );
+    // A route's list is what the driver is handed: where each rider boards and whom to phone.
+    const bus = g.kind === 'bus';
+    const phones = new Map(
+      bus && contacts
+        ? (
+            await tx.customer.findMany({
+              where: { id: { in: places.map((p) => p.customerId) } },
+              select: { id: true, phone: true },
+            })
+          ).map((c) => [c.id, c.phone])
+        : [],
+    );
     return {
       ...this.shape(g, money, await this.teacherNames(tx)),
       enrollments: places
@@ -139,6 +167,7 @@ export class RegistryService {
           student: students.get(p.studentId) ?? '',
           number: p.number,
           status: p.status,
+          ...(bus ? { pickup: p.notes, phone: phones.get(p.customerId) ?? null } : {}),
         }))
         .sort((a, b) => a.student.localeCompare(b.student, 'ar')),
     };
@@ -158,6 +187,9 @@ export class RegistryService {
     await expectBranch(tx, input.branchId);
     await this.checkGroup(tx, input);
     if (input.teacherId) await checkTeacher(tx, input.teacherId);
+    if (input.kind === 'bus' && input.teacherId) {
+      throw new BadRequestException({ code: 'GROUP_NOT_CLASS' });
+    }
     const row = await tx.scGroup.create({
       data: {
         ...input,
@@ -191,6 +223,9 @@ export class RegistryService {
       }
     }
     if (input.teacherId && input.teacherId !== g.teacherId) await checkTeacher(tx, input.teacherId);
+    if (g.kind === 'bus' && input.teacherId) {
+      throw new BadRequestException({ code: 'GROUP_NOT_CLASS' });
+    }
     const { startsOn, endsOn, ...rest } = input;
     await tx.scGroup.update({
       where: { id },

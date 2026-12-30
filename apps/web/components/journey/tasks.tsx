@@ -491,6 +491,7 @@ async function schoolTasks(access: Access): Promise<Task[]> {
     action: can(access, 'school.collect') ? tr('تحصيل') : tr('افتح'),
   }));
   const registers: Task[] = groups
+    .filter((g) => g.kind === 'class')
     .filter((g) => g.running && g.students > 0 && !g.attendanceToday)
     .map((g) => ({
       key: `register-${g.id}`,

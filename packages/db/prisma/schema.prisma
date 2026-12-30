@@ -6328,6 +6328,13 @@ model HtlPayment {
 model ScSettings {
   tenantId  String  @id @map("tenant_id") @db.Uuid
   feeItemId String? @map("fee_item_id") @db.Uuid
+  /// Percent off the fee suggested for a second child of the same guardian.
+  siblingDiscount Decimal @default(0) @map("sibling_discount") @db.Decimal(5, 2)
+  /// Lowest percentage of each mark name on the certificate.
+  excellentFrom   Int     @default(90) @map("excellent_from")
+  veryGoodFrom    Int     @default(80) @map("very_good_from")
+  goodFrom        Int     @default(65) @map("good_from")
+  passFrom        Int     @default(50) @map("pass_from")
 
   @@map("sc_settings")
 }
@@ -6387,6 +6394,11 @@ model ScGroup {
   teacher   String?
   /// The class teacher as a record; `teacher` is the older free text.
   teacherId String?   @map("teacher_id") @db.Uuid
+  /// 'class', or 'bus' for a transport route: seats, fee and subscribers like a class, with the
+  /// driver's name in `teacher`.
+  kind        String    @default("class")
+  plate       String?
+  driverPhone String?   @map("driver_phone")
   fee       Decimal   @db.Decimal(20, 6)
   startsOn  DateTime  @map("starts_on") @db.Date
   endsOn    DateTime? @map("ends_on") @db.Date
@@ -6474,6 +6486,39 @@ model ScScore {
 
   @@id([assessmentId, enrollmentId])
   @@map("sc_scores")
+}
+
+/// The secret link to a guardian's own page; only its hash is kept.
+model ScGuardianLink {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  customerId String    @map("customer_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  createdBy  String    @map("created_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, customerId])
+  @@map("sc_guardian_links")
+}
+
+/// 'out' from the school (to a guardian, a class, or everyone); 'in' from a guardian.
+model ScMessage {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  direction  String
+  customerId String?   @map("customer_id") @db.Uuid
+  groupId    String?   @map("group_id") @db.Uuid
+  body       String
+  createdBy  String?   @map("created_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  readAt     DateTime? @map("read_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, customerId])
+  @@map("sc_messages")
 }
 
 /// Transport and car rental: one row per company.

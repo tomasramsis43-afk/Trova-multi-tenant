@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../../lib/api';
 import { formatAmount } from '../../lib/format';
 import { tr } from '../../lib/i18n';
@@ -13,7 +13,15 @@ import { QuickCustomer } from '../journey/quick-customer';
 import { DialogButtons, errorText, useLoad } from '../purchases/common';
 import { CUSTOMERS, type Customer } from '../sales/data';
 import { Alert, Dialog, Field, SelectField } from '../ui';
-import { SCHOOL, words, type Group, type Options, type Student, type Teachers } from './data';
+import {
+  SCHOOL,
+  words,
+  type Group,
+  type Options,
+  type SiblingDiscount,
+  type Student,
+  type Teachers,
+} from './data';
 
 /** Sends one form; the dialog stays open with the reason when the server says no. */
 export function useSave(onSaved: () => void) {
@@ -38,11 +46,14 @@ const isMoney = (v: string) => /^\d{1,12}(\.\d{1,4})?$/.test(v);
 
 export function GroupDialog({
   group,
+  bus = group?.kind === 'bus',
   branches,
   onClose,
   onSaved,
 }: {
   group?: Group;
+  /** A transport route instead of a class. */
+  bus?: boolean;
   branches: { id: string; nameAr: string }[];
   onClose: () => void;
   onSaved: () => void;
@@ -52,6 +63,9 @@ export function GroupDialog({
   const [name, setName] = useState(group?.name ?? '');
   const [level, setLevel] = useState(group?.level ?? '');
   const [teacherId, setTeacher] = useState(group?.teacherId ?? '');
+  const [driver, setDriver] = useState(group?.kind === 'bus' ? (group.teacher ?? '') : '');
+  const [driverPhone, setPhone] = useState(group?.driverPhone ?? '');
+  const [plate, setPlate] = useState(group?.plate ?? '');
   const staff = useLoad(() => api<Teachers>(`${SCHOOL}/teachers`), '', SCHOOL_ERRORS);
   const [fee, setFee] = useState(group?.fee ?? '');
   const [startsOn, setStarts] = useState(group?.startsOn ?? today());
@@ -74,10 +88,18 @@ export function GroupDialog({
     save(() => {
       const body = {
         name: name.trim(),
-        level: level.trim() || null,
-        teacherId: teacherId || null,
-        // A name typed before there were teacher records is replaced once a teacher is chosen.
-        ...(teacherId ? { teacher: null } : {}),
+        ...(bus
+          ? {
+              teacher: driver.trim() || null,
+              driverPhone: latin(driverPhone).trim() || null,
+              plate: plate.trim() || null,
+            }
+          : {
+              level: level.trim() || null,
+              teacherId: teacherId || null,
+              // A name typed before there were teacher records is replaced once a teacher is chosen.
+              ...(teacherId ? { teacher: null } : {}),
+            }),
         fee: price,
         startsOn,
         endsOn: endsOn || null,
@@ -85,35 +107,64 @@ export function GroupDialog({
       };
       return api(group ? `${SCHOOL}/groups/${group.id}` : `${SCHOOL}/groups`, {
         method: group ? 'PATCH' : 'POST',
-        body: group ? { ...body, isActive: active } : { ...body, branchId },
+        body: group
+          ? { ...body, isActive: active }
+          : { ...body, branchId, kind: bus ? 'bus' : 'class' },
       });
     });
 
   return (
     <Dialog
-      title={group ? tr('تعديل') : tr(w.newGroup)}
+      title={group ? tr('تعديل') : bus ? tr('خط جديد') : tr(w.newGroup)}
       onClose={onClose}
       footer={
         <DialogButtons onClose={onClose} onSave={() => void submit()} disabled={busy || !valid} />
       }
     >
       {error ? <Alert tone="bad" title={error} /> : null}
-      <Field label={tr(w.groupName)} value={name} onChange={(e) => setName(e.target.value)} />
-      <Field label={tr(w.level)} value={level} onChange={(e) => setLevel(e.target.value)} />
-      <SelectField
-        label={tr(w.classTeacher)}
-        value={teacherId}
-        onChange={(e) => setTeacher(e.target.value)}
-      >
-        <option value="">{group?.teacher && !group.teacherId ? group.teacher : '—'}</option>
-        {(staff.data?.teachers ?? [])
-          .filter((t) => t.isActive || t.id === group?.teacherId)
-          .map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-      </SelectField>
+      <Field
+        label={bus ? tr('اسم الخط') : tr(w.groupName)}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+      {bus ? (
+        <>
+          <Field
+            label={tr('اسم السائق')}
+            value={driver}
+            onChange={(e) => setDriver(e.target.value)}
+          />
+          <Field
+            label={tr('جوال السائق')}
+            inputMode="tel"
+            value={driverPhone}
+            onChange={(e) => setPhone(e.target.value)}
+          />
+          <Field
+            label={tr('رقم اللوحة')}
+            value={plate}
+            onChange={(e) => setPlate(e.target.value)}
+          />
+        </>
+      ) : (
+        <Field label={tr(w.level)} value={level} onChange={(e) => setLevel(e.target.value)} />
+      )}
+      {bus ? null : (
+        <SelectField
+          label={tr(w.classTeacher)}
+          value={teacherId}
+          onChange={(e) => setTeacher(e.target.value)}
+        >
+          <option value="">{group?.teacher && !group.teacherId ? group.teacher : '—'}</option>
+          {(staff.data?.teachers ?? [])
+            .filter((t) => t.isActive || t.id === group?.teacherId)
+            .map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+        </SelectField>
+      )}
       <Field
         label={tr('الرسوم كاملة شاملة الضريبة')}
         inputMode="decimal"
@@ -133,7 +184,7 @@ export function GroupDialog({
         onChange={(e) => setEnds(e.target.value)}
       />
       <Field
-        label={tr('أقصى عدد (اختياري)')}
+        label={bus ? tr('عدد المقاعد (اختياري)') : tr('أقصى عدد (اختياري)')}
         inputMode="numeric"
         value={capacity}
         onChange={(e) => setCapacity(e.target.value)}
@@ -313,6 +364,8 @@ export function EnrollDialog({
   const { access } = useSession();
   const w = words(access.company.sector);
   const [studentId, setStudent] = useState('');
+  const bus = group.kind === 'bus';
+  const [pickup, setPickup] = useState('');
   const [total, setTotal] = useState(group.fee ?? '');
   const [search, setSearch] = useState('');
   // Asked of the server, so that no one is out of reach however many students there are.
@@ -323,13 +376,40 @@ export function EnrollDialog({
     SCHOOL_ERRORS,
   );
   const students = (found.data ?? []).filter((s) => s.isActive && !enrolled.has(s.id));
-  const [discount, setDiscount] = useState('');
+  /** What the user typed; null while the field is left to the sibling rule. */
+  const [typed, setTyped] = useState<string | null>(null);
+  // Filled with the sibling discount when a brother or sister is chosen; still editable.
+  const [sibling, setSibling] = useState<SiblingDiscount | null>(null);
+  useEffect(() => {
+    setSibling(null);
+    setTyped(null);
+    if (!studentId) return;
+    let stop = false;
+    void api<SiblingDiscount>(
+      `${SCHOOL}/sibling-discount?groupId=${group.id}&studentId=${studentId}`,
+    ).then(
+      (s) => {
+        if (stop || Number(s.discount) <= 0) return;
+        setSibling(s);
+      },
+      () => undefined,
+    );
+    return () => {
+      stop = true;
+    };
+  }, [group.id, studentId]);
   const [count, setCount] = useState('1');
   const [frequency, setFrequency] = useState(1);
   const [firstDue, setFirst] = useState(today());
   const [taxCodeId, setTax] = useState(options.taxCodes[0]?.id ?? '');
   const { busy, error, save } = useSave(onSaved);
   const full = latin(total);
+  // Follows the fee as typed; the server rounds it exactly when it is left to the rule.
+  const suggested =
+    sibling && isMoney(full)
+      ? String(Math.round(Number(full) * Number(sibling.percent) * 100) / 10_000)
+      : '';
+  const discount = typed ?? suggested;
   const off = latin(discount) || '0';
   const parts = latin(count);
   const net = Number(full) - Number(off);
@@ -359,7 +439,9 @@ export function EnrollDialog({
                   groupId: group.id,
                   studentId,
                   total: full,
-                  discount: off,
+                  // Left out, the server applies the sibling rule.
+                  ...(typed === null ? {} : { discount: off }),
+                  ...(bus && pickup.trim() ? { notes: pickup.trim() } : {}),
                   count: Number(parts),
                   frequencyMonths: frequency,
                   firstDue,
@@ -389,6 +471,22 @@ export function EnrollDialog({
           </option>
         ))}
       </SelectField>
+      {sibling ? (
+        <Alert
+          tone="info"
+          title={tr('خصم الإخوة {percent}% لوجود {names}', {
+            percent: Number(sibling.percent),
+            names: sibling.names.join('، '), // i18n-ignore
+          })}
+        />
+      ) : null}
+      {bus ? (
+        <Field
+          label={tr('نقطة الركوب')}
+          value={pickup}
+          onChange={(e) => setPickup(e.target.value)}
+        />
+      ) : null}
       <Field
         label={tr('الرسوم شاملة الضريبة')}
         inputMode="decimal"
@@ -399,7 +497,7 @@ export function EnrollDialog({
         label={tr('الخصم (اختياري)')}
         inputMode="decimal"
         value={discount}
-        onChange={(e) => setDiscount(e.target.value)}
+        onChange={(e) => setTyped(e.target.value)}
         hint={
           isMoney(full) && net >= 0
             ? tr('المطلوب {amount}', { amount: formatAmount(String(net)) })

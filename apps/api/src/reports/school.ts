@@ -57,7 +57,7 @@ const enrollment: ReportDef = {
         FROM sc_groups g
         LEFT JOIN (SELECT group_id, count(*)::int AS n FROM sc_enrollments
                     WHERE status = 'active' GROUP BY group_id) e ON e.group_id = g.id
-       WHERE (g.is_active OR e.n > 0) AND ${q.inBranch(Prisma.sql`g.branch_id`)}
+       WHERE g.kind = 'class' AND (g.is_active OR e.n > 0) AND ${q.inBranch(Prisma.sql`g.branch_id`)}
     )`;
     const rows = await q.tx.$queryRaw<Row[]>`
       SELECT br.name_ar AS branch, g.name, g.level, g.teacher,
@@ -97,6 +97,7 @@ const movement: ReportDef = {
           FROM sc_enrollments e
          WHERE e.date <= ${q.to}::date AND ${q.inBranch(Prisma.sql`e.branch_id`)}
          GROUP BY e.group_id
+         HAVING EXISTS (SELECT 1 FROM sc_groups k WHERE k.id = e.group_id AND k.kind = 'class')
       )
       SELECT g.name, g.level, m.start, m.joined, m."left", m."end"
         FROM m
@@ -119,7 +120,7 @@ const ages: ReportDef = {
         FROM sc_enrollments e
         JOIN sc_groups g ON g.id = e.group_id
         JOIN sc_students s ON s.id = e.student_id
-       WHERE e.status = 'active' AND ${q.inBranch(Prisma.sql`e.branch_id`)}
+       WHERE e.status = 'active' AND g.is_active AND g.kind = 'class' AND ${q.inBranch(Prisma.sql`e.branch_id`)}
     )`;
     const rows = await q.tx.$queryRaw<Row[]>`
       SELECT x.level,
@@ -282,6 +283,7 @@ const MARKS = (q: ReportInput) => Prisma.sql`(
   SELECT e.id AS enrollment_id, e.group_id, e.student_id, e.customer_id, a.date, a.status
     FROM sc_attendance a
     JOIN sc_enrollments e ON e.tenant_id = a.tenant_id AND e.id = a.enrollment_id
+    JOIN sc_groups k ON k.tenant_id = e.tenant_id AND k.id = e.group_id AND k.kind = 'class'
    WHERE ${dates(q, Prisma.sql`a.date`)} AND ${q.inBranch(Prisma.sql`e.branch_id`)}
      AND (e.withdrawn_on IS NULL OR a.date <= e.withdrawn_on)
 )`;
@@ -436,6 +438,35 @@ const teacherLoad: ReportDef = {
   },
 };
 
+/** Each bus route with its seats, riders and fees. */
+const transport: ReportDef = {
+  id: 'school-transport',
+  module: 'school',
+  needs: [SEES],
+  period: 'now',
+  sums: ['capacity', 'riders', 'free', 'agreed', 'collected', 'open'],
+  async run(q) {
+    const rows = await q.tx.$queryRaw<Row[]>`
+      SELECT g.name, g.plate, g.teacher AS driver, g.driver_phone AS phone, g.capacity,
+             coalesce(r.n, 0) AS riders,
+             CASE WHEN g.capacity IS NOT NULL THEN greatest(g.capacity - coalesce(r.n, 0), 0) END
+               AS free,
+             round(coalesce(f.agreed, 0), 2)::text AS agreed,
+             round(coalesce(f.paid, 0), 2)::text AS collected,
+             round(coalesce(f.open, 0), 2)::text AS open
+        FROM sc_groups g
+        LEFT JOIN (SELECT group_id, count(*)::int AS n FROM sc_enrollments
+                    WHERE status = 'active' GROUP BY group_id) r ON r.group_id = g.id
+        LEFT JOIN (SELECT x.group_id, sum(x.paid + x.open) AS agreed, sum(x.paid) AS paid,
+                          sum(x.open) AS open
+                     FROM ${FEES(q)} x GROUP BY x.group_id) f ON f.group_id = g.id
+       WHERE g.kind = 'bus' AND (g.is_active OR r.n > 0) AND ${q.inBranch(Prisma.sql`g.branch_id`)}
+       ORDER BY g.name
+       LIMIT 5001`;
+    return { rows };
+  },
+};
+
 export const SCHOOL_REPORTS: readonly ReportDef[] = [
   enrollment,
   movement,
@@ -449,4 +480,5 @@ export const SCHOOL_REPORTS: readonly ReportDef[] = [
   results,
   studentResults,
   teacherLoad,
+  transport,
 ];
