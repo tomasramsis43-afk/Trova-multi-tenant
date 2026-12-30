@@ -740,6 +740,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['تشغيلات', 'منتهي', 'expiry'],
   },
   {
+    id: 'pharmacy-reorder',
+    title: 'اقتراح الشراء',
+    href: '/pharmacy/reorder',
+    group: 'pharmacy',
+    anyOf: ['purchases.orders.create'],
+    module: 'pharmacy',
+    keywords: ['طلب شراء', 'نواقص', 'reorder'],
+  },
+  {
     id: 'pharmacy-controlled',
     title: 'سجل الأدوية المراقبة',
     href: '/pharmacy/controlled',

@@ -2030,6 +2030,7 @@ describe('everything that did not opt in', () => {
         'scoped PharmacyController.controlled',
         'scoped PharmacyController.movements',
         'scoped PharmacyController.record',
+        'scoped PharmacyController.reorder',
         'scoped PatientsController.create',
         'scoped PatientsController.update',
         'scoped PatientsController.remove',

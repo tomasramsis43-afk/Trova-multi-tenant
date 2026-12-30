@@ -194,6 +194,27 @@ describe('cashier', () => {
     expect(JSON.parse(sale!.payload).patientPhone).toBe('0500123456');
   });
 
+  it('adds a medicine by its box, and more boxes by the line button', async () => {
+    const drug = {
+      ingredient: 'paracetamol',
+      key: 'paracetamol',
+      parts: ['paracetamol'],
+      strength: null,
+      form: null,
+      prescription: false,
+      packs: [{ unit: 'علبة', factor: 3 }],
+      scanQty: 3,
+    };
+    await setup([{ ...ITEM, barcode: '7', nameAr: 'باندول', drug }], offline, {
+      pharmacyRx: true,
+    });
+    scan('7');
+    const qty = () => (screen.getByLabelText('كمية باندول') as HTMLInputElement).value;
+    expect(qty()).toBe('3');
+    fireEvent.click(screen.getByLabelText('إضافة علبة من باندول'));
+    expect(qty()).toBe('6');
+  });
+
   it('holds a sale and brings it back', async () => {
     await setup();
     scan('6281001');

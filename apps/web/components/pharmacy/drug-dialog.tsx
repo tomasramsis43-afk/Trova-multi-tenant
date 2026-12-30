@@ -8,7 +8,7 @@ import { PHARMACY_ERRORS } from '../../lib/messages/pharmacy';
 import { parseAmount } from '../../lib/pos/amount';
 import { useSession } from '../../lib/session';
 import { createItem } from '../journey/quick-item';
-import { DialogButtons, errorText, grid } from '../purchases/common';
+import { DialogButtons, errorText, grid, useLoad } from '../purchases/common';
 import { Alert, Dialog, Field, SelectField } from '../ui';
 import { PHARM, type Drug } from './data';
 
@@ -38,7 +38,17 @@ export function DrugDialog({
     manufacturer: drug?.manufacturer ?? '',
     prescription: drug?.prescription ?? false,
     controlled: drug?.controlled ?? false,
+    scanUnit: drug?.scanUnit ?? '',
   });
+  // Only an item that has other units has a choice to make.
+  const units = useLoad(
+    () =>
+      drug
+        ? api<{ unit: string; factor: string }[]>(`/v1/inventory/items/${drug.itemId}/units`)
+        : Promise.resolve([]),
+    drug?.itemId ?? '',
+  );
+  const packs = (units.data ?? []).filter((u) => /^\d+$/.test(u.factor) && Number(u.factor) > 1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
@@ -80,6 +90,7 @@ export function DrugDialog({
           manufacturer: form.manufacturer.trim() || null,
           prescription: form.prescription,
           controlled: form.controlled,
+          scanUnit: form.scanUnit || null,
         },
       });
       onSaved();
@@ -164,6 +175,20 @@ export function DrugDialog({
           value={form.manufacturer}
           onChange={(e) => set({ manufacturer: e.target.value })}
         />
+        {packs.length ? (
+          <SelectField
+            label={tr('المضاف في الكاشير عند المسح')}
+            value={form.scanUnit}
+            onChange={(e) => set({ scanUnit: e.target.value })}
+          >
+            <option value="">{tr('الوحدة الأساسية')}</option>
+            {packs.map((u) => (
+              <option key={u.unit} value={u.unit}>
+                {u.unit} ({u.factor})
+              </option>
+            ))}
+          </SelectField>
+        ) : null}
         <label className="t-check">
           <input
             type="checkbox"

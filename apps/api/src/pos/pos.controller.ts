@@ -150,14 +150,22 @@ function refusedItems(payload: string): { itemId: string; qty: string }[] {
   }
 }
 
-const drugOf = (d: {
-  ingredient: string;
-  ingredientKey: string;
-  strength: string | null;
-  form: string | null;
-  prescription: boolean;
-  controlled: boolean;
-}) => ({
+const drugOf = (
+  d: {
+    ingredient: string;
+    ingredientKey: string;
+    strength: string | null;
+    form: string | null;
+    prescription: boolean;
+    controlled: boolean;
+  },
+  packs: { unit: string; factor: number }[] = [],
+  scanUnit: string | null = null,
+) => ({
+  ...(packs.length ? { packs } : {}),
+  ...(packs.some((p) => p.unit === scanUnit)
+    ? { scanQty: packs.find((p) => p.unit === scanUnit)!.factor }
+    : {}),
   ingredient: d.ingredient,
   key: d.ingredientKey,
   parts: ingredients(d.ingredient),
@@ -345,6 +353,18 @@ export class PosController {
         ),
       );
       const drugs = new Map((await tx.drugInfo.findMany()).map((d) => [d.itemId, d]));
+      // A medicine's whole packs, such as a box of strips: the till still sells base units.
+      const packs = new Map<string, { unit: string; factor: number }[]>();
+      if (drugs.size) {
+        for (const u of await tx.itemUnit.findMany({
+          where: { itemId: { in: [...drugs.keys()] } },
+          orderBy: { factor: 'asc' },
+        })) {
+          const factor = Number(u.factor.toFixed());
+          if (!Number.isInteger(factor) || factor < 2) continue;
+          packs.set(u.itemId, [...(packs.get(u.itemId) ?? []), { unit: u.unit, factor }]);
+        }
+      }
       const further = new Map<string, string[]>();
       for (const b of await tx.itemBarcode.findMany({ orderBy: { code: 'asc' } })) {
         further.set(b.itemId, [...(further.get(b.itemId) ?? []), b.code]);
@@ -361,7 +381,11 @@ export class PosController {
           taxCodeId: saleTaxCode!.id,
           taxRate: saleTaxCode!.rate.toFixed(),
           offers: offers.get(item.id) ?? [],
-          ...(drugs.has(item.id) ? { drug: drugOf(drugs.get(item.id)!) } : {}),
+          ...(drugs.has(item.id)
+            ? {
+                drug: drugOf(drugs.get(item.id)!, packs.get(item.id), drugs.get(item.id)!.scanUnit),
+              }
+            : {}),
           ...(further.has(item.id) ? { barcodes: further.get(item.id) } : {}),
         };
       });

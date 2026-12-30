@@ -18,7 +18,7 @@ import {
 import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { SessionGuard } from '../auth/session.guard.js';
-import { warehouseIds } from '../authz/branch-docs.js';
+import { requireWarehouse, warehouseIds } from '../authz/branch-docs.js';
 import { BranchScoped, BranchShared, branchScope } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
@@ -35,6 +35,7 @@ import { ctxOf, inTenant, text } from '../restaurant/common.js';
 import { DispenseService } from './dispense.service.js';
 import { itemWarnings } from './interactions.js';
 import { RegisterService } from './register.service.js';
+import { reorderRows } from './reorder.js';
 import { RxFields, type Rx } from './rx.js';
 
 const DrugsQuery = z.strictObject({
@@ -49,6 +50,7 @@ const DrugBody = z.strictObject({
   manufacturer: text(120).nullable().default(null),
   prescription: z.boolean().default(false),
   controlled: z.boolean().optional(),
+  scanUnit: z.string().trim().min(1).max(20).nullable().optional(),
 });
 const RegisterQuery = z.strictObject({
   itemId: z.string().uuid(),
@@ -107,6 +109,12 @@ const SellBody = z.strictObject({
     .max(500),
 });
 const SearchQuery = z.strictObject({ warehouseId: z.string().uuid(), q: text(100) });
+const ReorderQuery = z.strictObject({
+  warehouseId: z.string().uuid(),
+  /** The days the sales pace is taken over, and the days of stock to order for. */
+  days: z.coerce.number().int().min(7).max(365).default(30),
+  cover: z.coerce.number().int().min(1).max(180).default(30),
+});
 const ClaimsQuery = z.strictObject({
   from: DateOnly,
   to: DateOnly,
@@ -132,6 +140,7 @@ export interface DrugRow {
   manufacturer: string | null;
   prescription: boolean;
   controlled: boolean;
+  scanUnit: string | null;
   qty: string;
   nextExpiry: string | null;
 }
@@ -149,6 +158,7 @@ function drugRows(
            d.ingredient, d.strength, d.form, d.manufacturer,
            COALESCE(d.prescription, false) AS prescription,
            COALESCE(d.controlled, false) AS controlled,
+           d.scan_unit AS "scanUnit",
            COALESCE((SELECT sum(b.qty) FROM stock_balances b
                       WHERE b.item_id = i.id
                         AND (${own}::uuid[] IS NULL OR b.warehouse_id = ANY (${own}::uuid[]))),
@@ -191,6 +201,22 @@ export class PharmacyController {
     private readonly dispense: DispenseService,
     private readonly register: RegisterService,
   ) {}
+
+  /** What to order, from how fast each medicine sells in this warehouse. */
+  @Get('reorder')
+  @RequirePermission('purchases.orders.create')
+  @BranchScoped()
+  reorder(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(ReorderQuery)) q: z.infer<typeof ReorderQuery>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, async (tx) => {
+      await requireWarehouse(tx, scope, q.warehouseId);
+      const branches = scope.kind === 'company' ? null : [...scope.ids];
+      return reorderRows(tx, await companyDay(tx, req.auth!.tenantId!), q, branches);
+    });
+  }
 
   @Get('controlled')
   @RequirePermission('pharmacy.register.view')

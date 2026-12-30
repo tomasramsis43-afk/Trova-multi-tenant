@@ -5780,6 +5780,8 @@ model DrugInfo {
   prescription  Boolean  @default(false)
   /// Kept in the controlled register; sold only with a doctor and a recipient recorded.
   controlled    Boolean  @default(false)
+  /// The item's unit added at the till by one scan or tap; null is the base unit.
+  scanUnit      String?  @map("scan_unit")
   updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   item Item @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "drug_infos_item_fkey")
