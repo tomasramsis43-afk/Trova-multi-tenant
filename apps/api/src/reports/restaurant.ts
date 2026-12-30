@@ -558,6 +558,61 @@ const wasteReasons: ReportDef = {
   },
 };
 
+/** Delivery orders of the period with the money their posted till sales brought in. */
+const DELIVERIES = (q: ReportInput) => Prisma.sql`(
+  SELECT o.id, o.zone_id, o.driver_id, o.delivered_at, o.returned_at, o.dispatched_at,
+         coalesce((SELECT sum(m.sales - m.returns) FROM ${MONEY} m WHERE m.order_id = o.id), 0) AS net,
+         coalesce((SELECT sum(l.qty * i.sale_price)
+                     FROM restaurant_order_lines l
+                     JOIN items i ON i.id = l.item_id
+                    WHERE l.order_id = o.id AND l.status <> 'cancelled'
+                      AND EXISTS (SELECT 1 FROM restaurant_delivery_zones z
+                                   WHERE z.item_id = l.item_id)), 0) AS fees
+    FROM restaurant_orders o
+   WHERE o.kind = 'delivery' AND o.status <> 'cancelled' AND ${dates(q, Prisma.sql`o.day`)}
+     AND ${q.inBranch(Prisma.sql`o.branch_id`)}
+)`;
+
+const ROAD = Prisma.sql`count(*)::int AS orders,
+  count(*) FILTER (WHERE d.delivered_at IS NOT NULL)::int AS delivered,
+  count(*) FILTER (WHERE d.returned_at IS NOT NULL)::int AS returned,
+  round(avg(extract(epoch FROM d.delivered_at - d.dispatched_at) / 60))::int AS minutes,
+  round(sum(d.fees), 2)::text AS fees, round(sum(d.net), 2)::text AS net`;
+
+const drivers: ReportDef = {
+  id: 'rest-delivery-drivers',
+  module: 'restaurant',
+  needs: [SEES],
+  period: 'range',
+  sums: ['orders', 'delivered', 'returned', 'fees', 'net'],
+  async run(q) {
+    const rows = await q.tx.$queryRaw<Row[]>`
+      SELECT v.name AS driver, ${ROAD}
+        FROM ${DELIVERIES(q)} d
+        LEFT JOIN restaurant_drivers v ON v.id = d.driver_id
+       GROUP BY v.id, v.name
+       ORDER BY count(*) DESC, v.name`;
+    return { rows };
+  },
+};
+
+const zones: ReportDef = {
+  id: 'rest-delivery-zones',
+  module: 'restaurant',
+  needs: [SEES],
+  period: 'range',
+  sums: ['orders', 'delivered', 'returned', 'fees', 'net'],
+  async run(q) {
+    const rows = await q.tx.$queryRaw<Row[]>`
+      SELECT z.name AS zone, ${ROAD}
+        FROM ${DELIVERIES(q)} d
+        LEFT JOIN restaurant_delivery_zones z ON z.id = d.zone_id
+       GROUP BY z.id, z.name
+       ORDER BY count(*) DESC, z.name`;
+    return { rows };
+  },
+};
+
 export const RESTAURANT_REPORTS: readonly ReportDef[] = [
   daily,
   kinds,
@@ -573,4 +628,6 @@ export const RESTAURANT_REPORTS: readonly ReportDef[] = [
   reservations,
   waste,
   wasteReasons,
+  drivers,
+  zones,
 ];

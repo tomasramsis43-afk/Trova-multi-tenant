@@ -47,5 +47,11 @@ export const RESTAURANT_ERRORS: Record<string, string> = {
   WAREHOUSE_NOT_FOUND: 'المستودع غير متاح.',
   LOT_REQUIRED: 'اختر التشغيلة أو الرقم التسلسلي للصنف.',
   ZERO_VALUE_ADJUSTMENT: 'قيمة ما سُجّل صفر. تأكد من تكلفة المكونات في المخزون.',
+  ZONE_NOT_FOUND: 'منطقة التوصيل غير متاحة. حدّث الصفحة.',
+  DRIVER_NOT_FOUND: 'السائق غير متاح. حدّث الصفحة.',
+  DRIVER_REQUIRED: 'اختر السائق أولًا.',
+  ORDER_UNSENT: 'في الطلب أصناف لم تُرسل للمطبخ بعد.',
+  DELIVERY_STATE: 'حالة التوصيل تغيّرت. حدّث الصفحة.',
+  NOT_DELIVERY: 'هذا ليس طلب توصيل.',
   NOTHING_TO_SEND: 'لا توجد أصناف جديدة لإرسالها.',
 };

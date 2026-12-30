@@ -46,6 +46,7 @@ const OrderBody = z
     branchId: uuid,
     kind,
     tableId: uuid.optional(),
+    zoneId: uuid.optional(),
     guests: Details.guests.optional(),
     customerName: Details.customerName.optional(),
     phone: Details.phone.optional(),
@@ -53,10 +54,11 @@ const OrderBody = z
     notes: Details.notes.optional(),
   })
   .refine((o) => (o.kind === 'dine_in') === (o.tableId !== undefined), { path: ['tableId'] })
+  .refine((o) => o.kind === 'delivery' || o.zoneId === undefined, { path: ['zoneId'] })
   .refine((o) => o.kind !== 'delivery' || Boolean(o.phone), { path: ['phone'] })
   .refine((o) => o.kind !== 'delivery' || Boolean(o.address), { path: ['address'] });
 const OrderPatch = z
-  .strictObject({ ...Details, tableId: uuid })
+  .strictObject({ ...Details, tableId: uuid, zoneId: uuid.nullable() })
   .partial()
   .refine((b) => Object.keys(b).length > 0);
 const FloorQuery = z.strictObject({ branchId: uuid });

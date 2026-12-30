@@ -358,4 +358,7 @@ export const nav: Dictionary = {
   هدر: 'waste',
   تالف: 'spoiled',
   فاقد: 'loss',
+  'متابعة التوصيل': 'Delivery tracking',
+  سائق: 'driver',
+  'مندوب توصيل': 'delivery rider',
 };

@@ -1,5 +1,6 @@
 'use client';
 
+import { ZoneSelect } from './zone-select';
 import { useState } from 'react';
 import { api } from '../../lib/api';
 import { tableLabelText } from '../../lib/pos/orders';
@@ -237,6 +238,7 @@ export function DetailsDialog({ order, busy, error, act, onClose }: Props & { or
     phone: order.phone ?? '',
     address: order.address ?? '',
     notes: order.notes ?? '',
+    zoneId: order.zoneId ?? '',
   });
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -261,7 +263,7 @@ export function DetailsDialog({ order, busy, error, act, onClose }: Props & { or
                 customerName: form.customerName.trim() || null,
                 phone: latin(form.phone) || null,
               }),
-          ...(delivery ? { address: form.address.trim() } : {}),
+          ...(delivery ? { address: form.address.trim(), zoneId: form.zoneId || null } : {}),
           notes: form.notes.trim() || null,
         }).then((ok) => ok && onClose())
       }
@@ -297,6 +299,13 @@ export function DetailsDialog({ order, busy, error, act, onClose }: Props & { or
           maxLength={500}
           value={form.address}
           onChange={set('address')}
+        />
+      ) : null}
+      {delivery ? (
+        <ZoneSelect
+          branchId={order.branchId}
+          value={form.zoneId}
+          onChange={(zoneId) => setForm((f) => ({ ...f, zoneId }))}
         />
       ) : null}
       <Field

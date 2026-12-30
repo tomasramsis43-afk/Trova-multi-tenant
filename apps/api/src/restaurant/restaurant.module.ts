@@ -11,6 +11,8 @@ import { OrdersController } from './orders.controller.js';
 import { OrdersService } from './orders.service.js';
 import { ReservationsController } from './reservations.controller.js';
 import { SettlementService } from './settlement.service.js';
+import { DeliveryController } from './delivery.controller.js';
+import { DeliveryService } from './delivery.service.js';
 import { SetupController } from './setup.controller.js';
 import { SetupService } from './setup.service.js';
 import { WasteController } from './waste.controller.js';
@@ -25,6 +27,7 @@ import { WasteService } from './waste.service.js';
     OrdersController,
     KitchenController,
     WasteController,
+    DeliveryController,
   ],
   providers: [
     SetupService,
@@ -33,6 +36,7 @@ import { WasteService } from './waste.service.js';
     KitchenService,
     SettlementService,
     WasteService,
+    DeliveryService,
     AuthzService,
     PermissionGuard,
   ],

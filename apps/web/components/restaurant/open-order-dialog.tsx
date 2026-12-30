@@ -5,6 +5,7 @@ import { api } from '../../lib/api';
 import { orderPlaceText } from '../../lib/pos/orders';
 import { latin } from '../sales/common';
 import { Alert, Dialog, Field } from '../ui';
+import { ZoneSelect } from './zone-select';
 import { R, useRun, type OrderKind } from './data';
 import { tr } from '../../lib/i18n';
 
@@ -27,6 +28,7 @@ export function OpenOrderDialog({
   const [form, setForm] = useState({ guests: '', customerName: '', phone: '', address: '' });
   const { busy, error, run } = useRun();
   const delivery = kind === 'delivery';
+  const [zoneId, setZoneId] = useState('');
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
   const guests = latin(form.guests);
@@ -49,6 +51,7 @@ export function OpenOrderDialog({
           ...(form.customerName.trim() ? { customerName: form.customerName.trim() } : {}),
           ...(form.phone.trim() ? { phone: latin(form.phone) } : {}),
           ...(delivery ? { address: form.address.trim() } : {}),
+          ...(delivery && zoneId ? { zoneId } : {}),
         },
       });
       onOpened(made.id);
@@ -112,6 +115,9 @@ export function OpenOrderDialog({
                 value={form.address}
                 onChange={set('address')}
               />
+            ) : null}
+            {delivery ? (
+              <ZoneSelect branchId={branchId} value={zoneId} onChange={setZoneId} />
             ) : null}
           </>
         )}

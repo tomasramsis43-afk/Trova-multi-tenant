@@ -85,4 +85,17 @@ export const restaurantReports: Dictionary = {
   التكلفة: 'Cost',
   السبب: 'Reason',
   الصنف: 'Item',
+  'أداء السائقين': 'Driver performance',
+  'طلبات التوصيل لكل سائق: ما سُلّم وما رُدّ وزمن الطريق. رسوم التوصيل قبل الضريبة بسعرها الحالي.':
+    'Delivery orders by driver: delivered, returned and road time. Delivery fees before tax at current prices.',
+  سُلّمت: 'Delivered',
+  رُدّت: 'Returned',
+  'متوسط زمن التوصيل': 'Average delivery time',
+  'التوصيل حسب المنطقة': 'Delivery by zone',
+  'طلبات التوصيل وإيرادها ورسومها لكل منطقة.': 'Delivery orders, revenue and fees by zone.',
+  السائق: 'Driver',
+  المنطقة: 'Zone',
+  الطلبات: 'Orders',
+  'رسوم التوصيل': 'Delivery fees',
+  'صافي الإيراد': 'Net revenue',
 };

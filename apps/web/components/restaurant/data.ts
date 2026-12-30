@@ -101,9 +101,34 @@ export interface Order {
   phone: string | null;
   address: string | null;
   notes: string | null;
+  zoneId: string | null;
+  driverId: string | null;
+  delivery: DeliveryState | null;
   cancelReason: string | null;
   openedAt: string;
   lines: OrderLine[];
+}
+
+export type DeliveryState = 'waiting' | 'out' | 'delivered' | 'returned';
+export const DELIVERY_STATE: Record<DeliveryState, { text: string; tone: string }> = {
+  waiting: { text: 'بانتظار الخروج', tone: 'is-info' },
+  out: { text: 'في الطريق', tone: 'is-warn' },
+  delivered: { text: 'سُلّم', tone: 'is-ok' },
+  returned: { text: 'لم يُسلّم', tone: 'is-bad' },
+};
+
+export interface Zone {
+  id: string;
+  name: string;
+  itemId: string | null;
+  isActive: boolean;
+  fee: string | null;
+}
+export interface Driver {
+  id: string;
+  name: string;
+  phone: string | null;
+  isActive: boolean;
 }
 
 export interface Option {

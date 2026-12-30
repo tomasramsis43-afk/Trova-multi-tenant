@@ -11,6 +11,7 @@ import { useMoney } from '../sales/common';
 import { Alert, Loading } from '../ui';
 import { billOf, orderedQty, payableQty } from './bill';
 import {
+  DELIVERY_STATE,
   ORDER_STATUS,
   R,
   useLive,
@@ -157,6 +158,16 @@ export function OrderScreen({ id }: { id: string }) {
           <h1>{orderTitleText(o)}</h1>
           <p>
             <span className={`t-badge ${status.tone}`}>{tr(status.text)}</span>{' '}
+            {o.delivery ? (
+              <>
+                <Link
+                  href="/restaurant/delivery"
+                  className={`t-badge ${DELIVERY_STATE[o.delivery].tone}`}
+                >
+                  {tr(DELIVERY_STATE[o.delivery].text)}
+                </Link>{' '}
+              </>
+            ) : null}
             {[
               o.customerName,
               o.phone,

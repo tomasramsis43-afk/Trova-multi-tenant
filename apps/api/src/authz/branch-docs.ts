@@ -16,7 +16,9 @@ export type BranchTable =
   | 'supplier_payments'
   | 'pos_devices'
   | 'restaurant_orders'
-  | 'restaurant_areas';
+  | 'restaurant_areas'
+  | 'restaurant_delivery_zones'
+  | 'restaurant_drivers';
 
 /** Where the branch of a row is found when it has none of its own. */
 const VIA = {
